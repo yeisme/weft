@@ -218,6 +218,9 @@ func (s *Server) registerRoutes() {
 	// Local Asset Vault & Scoped Media Capability routes (M2).
 	s.registerVaultRoutes()
 
+	// Recipes pipeline & append-only Render Evidence routes (M3).
+	s.registerRecipeEvidenceRoutes()
+
 	// Catch-all for unknown /api/* routes returns structured JSON error envelope.
 	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeErrorCode(w, domain.ErrNotFound, "API endpoint not found", nil)

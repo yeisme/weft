@@ -71,6 +71,7 @@ func main() {
 		log.Fatal(err)
 	}
 	mygo.Bind(host)
+	upCtrl := configureUpdater(cfg, handler, os.Getenv)
 
 	var mainWin *mygo.Window
 	mygo.App.OnSecondInstance(func(_ []string, _ string) {
@@ -81,6 +82,7 @@ func main() {
 	})
 
 	mygo.App.WhenReady(func() {
+		mygo.App.SetMenu(upCtrl.buildAppMenu())
 		devTools := mygo.DevToolsDisabled
 		if cfg.dev {
 			devTools = mygo.DevToolsEnabled
