@@ -177,11 +177,12 @@ func (s *Server) securityMiddleware(next http.Handler) http.Handler {
 					writeErrorCode(w, domain.ErrForbiddenOrigin, "missing or invalid authentication token", nil)
 					return
 				}
-				if r.ContentLength > s.maxBodyBytes {
+				limit := s.bodyLimitForRequest(r)
+				if r.ContentLength > limit {
 					writeErrorCode(w, domain.ErrPayloadTooLarge, "request body exceeds maximum allowed size", nil)
 					return
 				}
-				r.Body = http.MaxBytesReader(w, r.Body, s.maxBodyBytes)
+				r.Body = http.MaxBytesReader(w, r.Body, limit)
 			}
 		}
 
