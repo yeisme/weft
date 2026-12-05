@@ -1,4 +1,4 @@
-export type DesignerMode = 'prompt' | 'contract'
+export type DesignerMode = 'prompt' | 'contract' | 'evidence'
 export type LibraryViewMode = 'table' | 'gallery'
 export type VaultViewMode = 'grid' | 'slots' | 'contact'
 
@@ -96,4 +96,14 @@ export function buildDesignerUrl(params: {
 
 export function buildReposUrl(): string {
   return '/repos'
+}
+
+export function buildRecipesUrl(params?: { repo?: string; id?: string }): string {
+  if (params?.repo && params?.id) {
+    return `/recipes/${encodeURIComponent(params.repo)}/${encodeURIComponent(params.id)}`
+  }
+  if (params?.repo) {
+    return `/recipes?repo=${encodeURIComponent(params.repo)}`
+  }
+  return '/recipes'
 }

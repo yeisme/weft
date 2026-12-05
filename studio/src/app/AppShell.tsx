@@ -12,6 +12,7 @@ import {
   Images,
   Library,
   ShieldAlert,
+  Workflow,
 } from 'lucide-react'
 import { getHealth, getRepoStatus, listRepos } from '../api/endpoints/repos'
 import { Badge } from '../components/ui/Badge'
@@ -22,7 +23,7 @@ import { useDraftsStore } from '../state/drafts'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
 import { CommandPalette } from './CommandPalette'
-import { buildLibraryUrl, buildReposUrl, buildVaultUrl } from './router'
+import { buildLibraryUrl, buildRecipesUrl, buildReposUrl, buildVaultUrl } from './router'
 
 export function AppShell() {
   const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed)
@@ -93,6 +94,8 @@ export function AppShell() {
       const next = new URLSearchParams(searchParams)
       next.set('repo', nextRepoId)
       setSearchParams(next)
+    } else if (location.pathname.startsWith('/recipes')) {
+      navigate(buildRecipesUrl({ repo: nextRepoId }))
     } else {
       navigate(buildLibraryUrl({ repo: nextRepoId }))
     }
@@ -149,6 +152,11 @@ export function AppShell() {
           <NavLink to={buildVaultUrl()} className={navLinkClass}>
             <Images className="h-4 w-4 shrink-0" />
             {!sidebarCollapsed && <span>Vault</span>}
+          </NavLink>
+
+          <NavLink to={buildRecipesUrl({ repo: activeRepoId })} className={navLinkClass}>
+            <Workflow className="h-4 w-4 shrink-0" />
+            {!sidebarCollapsed && <span>Recipes</span>}
           </NavLink>
 
           <div

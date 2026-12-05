@@ -23,6 +23,7 @@ import { host } from '../../host'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { AssetMetadataForm } from './AssetMetadataForm'
+import { EvidenceTimeline } from './EvidenceTimeline'
 import { formatBytes } from './vaultConstants'
 
 interface AssetInspectorProps {
@@ -286,6 +287,8 @@ export function AssetInspector({
           </div>
         )}
       </div>
+
+      <EvidenceTimeline assetId={asset.id} compact />
 
       {!readOnly && (
         <div className="mt-4 border-t border-[var(--border-hairline)] pt-3">

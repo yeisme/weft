@@ -12,6 +12,7 @@ import {
   Moon,
   Search,
   Sun,
+  Workflow,
 } from 'lucide-react'
 import { createJob } from '../api/endpoints/jobs'
 import { formatPromptRepoRef, listSolutions } from '../api/endpoints/solutions'
@@ -19,7 +20,13 @@ import type { RepoDTO, SolutionSummaryDTO } from '../api/types.gen'
 import { host } from '../host'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
-import { buildDesignerUrl, buildLibraryUrl, buildReposUrl, buildVaultUrl } from './router'
+import {
+  buildDesignerUrl,
+  buildLibraryUrl,
+  buildRecipesUrl,
+  buildReposUrl,
+  buildVaultUrl,
+} from './router'
 
 interface CommandPaletteProps {
   activeRepoId?: string
@@ -141,6 +148,17 @@ function CommandPaletteDialog({ activeRepoId, repos, onSelectRepo }: CommandPale
         onSelect: () => {
           setOpen(false)
           navigate(buildVaultUrl())
+        },
+      },
+      {
+        id: 'act-recipes',
+        group: 'Actions',
+        label: 'Inspect Recipe Pipelines',
+        subtitle: 'Read-only topological recipe layers, implicit bindings & conformance',
+        icon: Workflow,
+        onSelect: () => {
+          setOpen(false)
+          navigate(buildRecipesUrl({ repo: activeRepoId }))
         },
       },
       {
