@@ -87,9 +87,11 @@ func IsCode(err error, code string) bool {
 
 // Client is a typed client for Weft's /api/v1 control-plane API.
 type Client struct {
+	endpoint   string
 	baseURL    string
 	token      string
 	timeout    time.Duration
+	transport  http.RoundTripper
 	httpClient *http.Client
 }
 
@@ -122,11 +124,70 @@ func New(opts Options) (*Client, error) {
 	}
 
 	return &Client{
+		endpoint:   ep,
 		baseURL:    baseURL,
 		token:      strings.TrimSpace(opts.Token),
 		timeout:    timeout,
+		transport:  hc.Transport,
 		httpClient: hc,
 	}, nil
+}
+
+// Endpoint returns the original configured endpoint string (unix://... or http(s)://...).
+func (c *Client) Endpoint() string {
+	if c == nil {
+		return ""
+	}
+	return c.endpoint
+}
+
+// BaseURL returns the normalized HTTP base URL used by the underlying RoundTripper.
+func (c *Client) BaseURL() string {
+	if c == nil {
+		return ""
+	}
+	return c.baseURL
+}
+
+// Token returns the configured X-Weft-Token value, if any.
+func (c *Client) Token() string {
+	if c == nil {
+		return ""
+	}
+	return c.token
+}
+
+// Transport returns the underlying HTTP RoundTripper (configured for UDS or TCP).
+func (c *Client) Transport() http.RoundTripper {
+	if c == nil {
+		return nil
+	}
+	if c.transport != nil {
+		return c.transport
+	}
+	return http.DefaultTransport
+}
+
+// CloseIdleConnections closes any idle keep-alive connections on the underlying transport.
+func (c *Client) CloseIdleConnections() {
+	if c == nil || c.httpClient == nil {
+		return
+	}
+	c.httpClient.CloseIdleConnections()
+}
+
+// NewEndpointTransport constructs a base URL and http.RoundTripper suitable for
+// dialing or reverse-proxying to either a Unix Domain Socket (unix://...) or an
+// HTTP(S) control-plane endpoint.
+func NewEndpointTransport(endpoint string) (string, http.RoundTripper, error) {
+	baseURL, tr, err := resolveEndpointTransport(strings.TrimSpace(endpoint), nil)
+	if err != nil {
+		return "", nil, err
+	}
+	if tr == nil {
+		tr = http.DefaultTransport.(*http.Transport).Clone()
+	}
+	return baseURL, tr, nil
 }
 
 func resolveEndpointTransport(ep string, custom http.RoundTripper) (string, http.RoundTripper, error) {
@@ -143,6 +204,9 @@ func resolveEndpointTransport(ep string, custom http.RoundTripper) (string, http
 			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 				return dialer.DialContext(ctx, "unix", sockPath)
 			},
+			MaxIdleConns:        32,
+			MaxIdleConnsPerHost: 32,
+			IdleConnTimeout:     60 * time.Second,
 		}
 		return "http://localhost", tr, nil
 	}
@@ -177,10 +241,36 @@ func (c *Client) ListRepos(ctx context.Context) ([]apitypes.RepoDTO, error) {
 	return out.Items, err
 }
 
+// RegisterRepoByPathRequest registers a local repository directory from a
+// trusted native host (such as the MyGo desktop directory picker) over the
+// authenticated local control plane.
+type RegisterRepoByPathRequest struct {
+	Path         string `json:"path"`
+	ID           string `json:"id,omitempty"`
+	DisplayLabel string `json:"display_label,omitempty"`
+	Description  string `json:"description,omitempty"`
+	RemoteHost   string `json:"remote_host,omitempty"`
+	RemoteRef    string `json:"remote_ref,omitempty"`
+	Scaffold     bool   `json:"scaffold,omitempty"`
+	InitGit      bool   `json:"init_git,omitempty"`
+}
+
 // RegisterRepo calls POST /api/v1/repos.
 func (c *Client) RegisterRepo(ctx context.Context, req apitypes.RegisterRepoRequest) (apitypes.RepoDTO, error) {
 	var out apitypes.RepoDTO
 	_, err := c.doJSON(ctx, http.MethodPost, "/api/v1/repos", req, nil, &out)
+	return out, err
+}
+
+// RegisterRepoByPath calls POST /api/v1/admin/repos for trusted native hosts
+// (e.g., MyGo desktop PickRepository) that selected a directory via an OS
+// dialog and verified repository.json locally in Go.
+func (c *Client) RegisterRepoByPath(ctx context.Context, req RegisterRepoByPathRequest) (apitypes.RepoDTO, error) {
+	if strings.TrimSpace(req.Path) == "" {
+		return apitypes.RepoDTO{}, fmt.Errorf("repository path is required")
+	}
+	var out apitypes.RepoDTO
+	_, err := c.doJSON(ctx, http.MethodPost, "/api/v1/admin/repos", req, nil, &out)
 	return out, err
 }
 
@@ -387,11 +477,16 @@ func (c *Client) Check(ctx context.Context, repoID string) (apitypes.JobDTO, err
 	})
 }
 
-// Drain calls POST /api/v1/admin/drain for graceful version-skew upgrades.
-func (c *Client) Drain(ctx context.Context) (apitypes.DrainResponse, error) {
+// AdminDrain calls POST /api/v1/admin/drain for graceful version-skew upgrades.
+func (c *Client) AdminDrain(ctx context.Context) (apitypes.DrainResponse, error) {
 	var out apitypes.DrainResponse
 	_, err := c.doJSON(ctx, http.MethodPost, "/api/v1/admin/drain", nil, nil, &out)
 	return out, err
+}
+
+// Drain is a compatibility alias for AdminDrain.
+func (c *Client) Drain(ctx context.Context) (apitypes.DrainResponse, error) {
+	return c.AdminDrain(ctx)
 }
 
 func (c *Client) doJSON(ctx context.Context, method, path string, reqPayload any, headers map[string]string, dst any) (http.Header, error) {
