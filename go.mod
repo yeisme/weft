@@ -12,3 +12,5 @@ require (
 )
 
 replace github.com/yeisme/promptrepo => ../yeisme-agent-templates/shared/promptrepo
+
+ignore studio

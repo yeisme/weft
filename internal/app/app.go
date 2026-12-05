@@ -130,6 +130,9 @@ type Runtime struct {
 	baseCtx    context.Context
 	baseCancel context.CancelFunc
 
+	newConnsMu sync.Mutex
+	newConns   map[net.Conn]struct{}
+
 	draining     atomic.Bool
 	drainOnce    sync.Once
 	drainCh      chan struct{}
@@ -340,6 +343,7 @@ func StartServer(ctx context.Context, cfg ServerConfig) (*Runtime, error) {
 		lookupOpts:      cfg.RegistryOpts,
 		baseCtx:         baseCtx,
 		baseCancel:      baseCancel,
+		newConns:        make(map[net.Conn]struct{}),
 		drainCh:         make(chan struct{}),
 		serveErrCh:      make(chan error, 1),
 	}
@@ -368,6 +372,29 @@ func StartServer(ctx context.Context, cfg ServerConfig) (*Runtime, error) {
 	httpSrv.BaseContext = func(net.Listener) context.Context {
 		return baseCtx
 	}
+	httpSrv.ConnState = func(c net.Conn, st http.ConnState) {
+		rt.newConnsMu.Lock()
+		if st == http.StateNew {
+			rt.newConns[c] = struct{}{}
+		} else {
+			delete(rt.newConns, c)
+		}
+		rt.newConnsMu.Unlock()
+	}
+	httpSrv.RegisterOnShutdown(func() {
+		// Unblock speculative/pre-connected 0-byte StateNew sockets immediately
+		// (avoiding net/http's 5s StateNew wait per golang/go#22682) while
+		// leaving active in-flight HTTP requests untouched to drain cleanly.
+		rt.newConnsMu.Lock()
+		conns := make([]net.Conn, 0, len(rt.newConns))
+		for c := range rt.newConns {
+			conns = append(conns, c)
+		}
+		rt.newConnsMu.Unlock()
+		for _, c := range conns {
+			_ = c.Close()
+		}
+	})
 	rt.httpServer = httpSrv
 
 	ln, err := net.Listen("tcp", addr)
