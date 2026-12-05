@@ -246,8 +246,8 @@ export default function App() {
                 <Layers className="h-4 w-4" />
               </div>
               <div>
-                <div className="text-sm font-semibold tracking-tight">Template Studio</div>
-                <div className="text-[11px] text-zinc-500">模板项目设计管理客户端</div>
+                <div className="text-sm font-semibold tracking-tight">Weft Studio</div>
+                <div className="text-[11px] text-zinc-500">提示词模板与契约工坊</div>
               </div>
             </div>
           </div>
