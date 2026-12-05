@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -66,6 +67,11 @@ func SanitizeMap(m map[string]any) map[string]any {
 
 func sanitizeValue(v any) any {
 	switch tv := v.(type) {
+	case nil, bool,
+		int, int8, int16, int32, int64,
+		uint, uint8, uint16, uint32, uint64,
+		float32, float64, json.Number:
+		return tv
 	case string:
 		return SanitizeString(tv)
 	case []string:
@@ -82,26 +88,62 @@ func sanitizeValue(v any) any {
 		return cp
 	case map[string]any:
 		return SanitizeMap(tv)
+	case map[string]string:
+		if len(tv) == 0 {
+			return nil
+		}
+		out := make(map[string]any, len(tv))
+		for k, item := range tv {
+			if isForbiddenPathKey(k) {
+				continue
+			}
+			out[k] = SanitizeString(item)
+		}
+		if len(out) == 0 {
+			return nil
+		}
+		return out
 	case json.RawMessage:
 		return sanitizeRawJSON(tv)
 	default:
-		return v
+		// Defense-in-depth (S8): JSON round-trip any unknown struct, typed slice,
+		// or custom marshaler so nested host paths and forbidden path keys are
+		// always scrubbed rather than serialized verbatim.
+		encoded, err := json.Marshal(tv)
+		if err != nil {
+			return nil
+		}
+		parsed, ok := decodeArbitraryJSON(encoded)
+		if !ok {
+			return nil
+		}
+		return sanitizeValue(parsed)
 	}
+}
+
+func decodeArbitraryJSON(raw []byte) (any, bool) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var parsed any
+	if err := dec.Decode(&parsed); err != nil {
+		return nil, false
+	}
+	return parsed, true
 }
 
 func sanitizeRawJSON(raw json.RawMessage) json.RawMessage {
 	if len(raw) == 0 {
 		return raw
 	}
-	var parsed any
-	if err := json.Unmarshal(raw, &parsed); err != nil {
+	parsed, ok := decodeArbitraryJSON(raw)
+	if !ok {
 		// Fall back to string scrubbing if raw isn't decodable.
 		return json.RawMessage(SanitizeString(string(raw)))
 	}
 	cleaned := sanitizeValue(parsed)
 	encoded, err := json.Marshal(cleaned)
 	if err != nil {
-		return raw
+		return json.RawMessage(SanitizeString(string(raw)))
 	}
 	return json.RawMessage(encoded)
 }

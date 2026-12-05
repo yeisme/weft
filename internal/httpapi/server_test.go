@@ -698,20 +698,41 @@ func TestNoAbsolutePathInResponses(t *testing.T) {
 		t.Fatalf("raw OS PathError leaked username/path: %s", rec.Body.String())
 	}
 
-	// 2. Domain APIError with host path in message and details (including forbidden metadata_path).
+	// 2. Domain APIError with host path in message and details (including forbidden
+	// metadata_path, typed structs, and map[string]string values).
+	type leakyStruct struct {
+		MetadataPath string `json:"metadata_path"`
+		Note         string `json:"note"`
+		Count        int    `json:"count"`
+	}
 	svc.forceErr = domain.NewError(domain.ErrRegistryFailed, "failed reading /Users/bob/templates/solution.json and C:\\Users\\bob\\repo").
 		WithDetails(map[string]any{
 			"metadata_path": "/Users/bob/templates/solutions/image/hero/solution.json",
 			"registry": map[string]any{
 				"error": "open /private/tmp/weft-123/foo: no such file",
 			},
+			"string_map": map[string]string{
+				"root_path": "/Users/bob/templates",
+				"summary":   "failed in /home/bob/work/repo",
+			},
+			"typed_struct": leakyStruct{
+				MetadataPath: "/Users/bob/templates/solutions/image/hero/solution.json",
+				Note:         "see /var/folders/xx/log.txt",
+				Count:        3,
+			},
 		})
 	req2 := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:18990/api/v1/repos/official/status", nil)
 	rec2 := httptest.NewRecorder()
 	h.ServeHTTP(rec2, req2)
 	assertNoAbsolutePath(t, rec2)
-	if strings.Contains(rec2.Body.String(), "metadata_path") || strings.Contains(rec2.Body.String(), "/Users/bob") || strings.Contains(rec2.Body.String(), "/private/tmp") {
-		t.Fatalf("sanitized APIError still leaked forbidden path/key: %s", rec2.Body.String())
+	body2 := rec2.Body.String()
+	for _, forbidden := range []string{"metadata_path", "root_path", "/Users/bob", "/private/tmp", "/home/bob", "/var/folders"} {
+		if strings.Contains(body2, forbidden) {
+			t.Fatalf("sanitized APIError still leaked %q: %s", forbidden, body2)
+		}
+	}
+	if !strings.Contains(body2, `"count":3`) {
+		t.Fatalf("expected non-path struct fields preserved, got: %s", body2)
 	}
 
 	// 3. Dependencies endpoint strips any accidental host path.
