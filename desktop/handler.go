@@ -125,6 +125,14 @@ func (h *appHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 1. Reverse-proxy /api/v1/* to the active daemon control plane.
+	// Block /api/v1/admin/* from WebView JS so privileged admin calls (trusted
+	// repo path registration, drain, vault GC) can only originate from Go native code.
+	if r.URL.Path == "/api/v1/admin" || strings.HasPrefix(r.URL.Path, "/api/v1/admin/") {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":{"code":"FORBIDDEN_ORIGIN","message":"admin endpoints are not accessible from renderer","retryable":false}}`))
+		return
+	}
 	if r.URL.Path == "/api/v1" || strings.HasPrefix(r.URL.Path, "/api/v1/") {
 		if r.Method == http.MethodConnect {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)

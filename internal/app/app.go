@@ -23,27 +23,33 @@ import (
 
 	"github.com/yeisme/weft/internal/client"
 	"github.com/yeisme/weft/internal/daemon"
+	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/events"
 	"github.com/yeisme/weft/internal/httpapi"
 	"github.com/yeisme/weft/internal/kernel"
 	"github.com/yeisme/weft/internal/platform"
 	"github.com/yeisme/weft/internal/registry"
 	"github.com/yeisme/weft/internal/repo"
+	"github.com/yeisme/weft/internal/vault/ingest"
+	"github.com/yeisme/weft/internal/vault/store"
 	"github.com/yeisme/weft/internal/webui"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
 const (
-	// DefaultListenAddr binds an ephemeral loopback TCP port by default.
+	// DefaultListenAddr binds an ephemeral loopback TCP port by default for browser/TCP mode.
 	DefaultListenAddr = "127.0.0.1:0"
 	// DefaultShutdownTimeout bounds graceful HTTP/job drain during shutdown.
 	DefaultShutdownTimeout = 5 * time.Second
+	// DefaultBlobGCRetention is the 30-day grace period before sweeping unreferenced blobs.
+	DefaultBlobGCRetention = store.DefaultBlobGCRetention
 	// EnvEndpoint optionally overrides weftd.json discovery for CLI clients.
 	EnvEndpoint = "WEFT_ENDPOINT"
 )
 
 // Version is the build version reported by weft health and weft doctor.
 // It may be overridden via -ldflags "-X github.com/yeisme/weft/internal/app.Version=...".
-var Version = "0.1.0-m1"
+var Version = "0.2.0"
 
 var allowRootAliasRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
@@ -65,11 +71,13 @@ func (e *AlreadyRunningError) Unwrap() error {
 	return daemon.ErrLockHeld
 }
 
-// ServerConfig configures a Weft HTTP control-plane runtime (weft up or weft serve).
+// ServerConfig configures a Weft HTTP/UDS control-plane runtime (weft up or weft serve).
 type ServerConfig struct {
 	Version         string
 	Addr            string
+	UseUDS          bool
 	DataDir         string
+	ReadOnly        bool
 	EnableUI        bool
 	DevUIURL        string
 	AllowedOrigins  []string
@@ -78,6 +86,7 @@ type ServerConfig struct {
 	TokenOutPath    string
 	WatchInterval   time.Duration
 	DisableWatch    bool
+	IdleTimeout     time.Duration
 	ShutdownTimeout time.Duration
 	RegistryOpts    registry.LookupOptions
 }
@@ -94,12 +103,13 @@ type LocalConfig struct {
 
 // DoctorDaemonStatus reports sanitized live daemon state for weft doctor.
 type DoctorDaemonStatus struct {
-	Running  bool   `json:"running"`
-	Version  string `json:"version,omitempty"`
-	API      int    `json:"api,omitempty"`
-	Role     string `json:"role,omitempty"`
-	Mode     string `json:"mode,omitempty"`
-	Endpoint string `json:"endpoint,omitempty"`
+	Running    bool   `json:"running"`
+	Version    string `json:"version,omitempty"`
+	API        int    `json:"api,omitempty"`
+	Role       string `json:"role,omitempty"`
+	Mode       string `json:"mode,omitempty"`
+	ActiveJobs int    `json:"active_jobs"`
+	Endpoint   string `json:"endpoint,omitempty"`
 }
 
 // DoctorReport is the strictly path-free JSON/text diagnostic report for weft doctor.
@@ -111,16 +121,21 @@ type DoctorReport struct {
 	Daemon       DoctorDaemonStatus         `json:"daemon"`
 }
 
-// Runtime represents a running Weft leader (kernel + httpapi + optional webui +
-// flock/weftd.json discovery).
+// Runtime represents a running Weft leader (kernel + vault + media server +
+// httpapi + optional webui + idle monitor + flock/weftd.json discovery).
 type Runtime struct {
 	version         string
 	paths           platform.Paths
 	svc             *kernel.CoreService
+	vaultSvc        *ingest.Service
+	mediaServer     *httpapi.MediaServer
 	apiServer       *httpapi.Server
 	httpServer      *http.Server
 	listener        net.Listener
+	ctrlListener    *daemon.ControlListener
 	leader          *daemon.Leader
+	idleMonitor     *daemon.IdleMonitor
+	useUDS          bool
 	endpoint        string
 	loginURL        string
 	apiToken        string
@@ -251,19 +266,31 @@ func ValidateLoopbackAddr(addr string) error {
 	return nil
 }
 
-// StartServer wires the full Weft M1 control plane, acquires the single-writer
-// leader lock, publishes weftd.json + token atomically, and begins serving.
+// StartServer wires the full Weft M2 control plane (kernel + Asset Vault +
+// Scoped HMAC MediaServer + UDS/loopback HTTP + IdleMonitor + optional WebUI),
+// acquires the single-writer leader lock, publishes weftd.json atomically, and
+// begins serving.
 func StartServer(ctx context.Context, cfg ServerConfig) (*Runtime, error) {
 	version := strings.TrimSpace(cfg.Version)
 	if version == "" {
 		version = Version
 	}
+
+	useUDS := cfg.UseUDS
 	addr := strings.TrimSpace(cfg.Addr)
-	if addr == "" {
-		addr = DefaultListenAddr
+	if useUDS && cfg.EnableUI {
+		return nil, fmt.Errorf("UI mode requires a loopback HTTP listen address and cannot use --uds")
 	}
-	if err := ValidateLoopbackAddr(addr); err != nil {
-		return nil, err
+	if useUDS && addr != "" {
+		return nil, fmt.Errorf("cannot combine --uds with an explicit --addr")
+	}
+	if !useUDS {
+		if addr == "" {
+			addr = DefaultListenAddr
+		}
+		if err := ValidateLoopbackAddr(addr); err != nil {
+			return nil, err
+		}
 	}
 
 	paths, err := resolvePaths(cfg.DataDir)
@@ -272,12 +299,6 @@ func StartServer(ctx context.Context, cfg ServerConfig) (*Runtime, error) {
 	}
 	if err := platform.EnsureDirs(paths); err != nil {
 		return nil, err
-	}
-
-	// Fast-path check so a fixed-port second process reports the running leader
-	// instead of an opaque "address already in use" error.
-	if daemon.IsLocked(paths.LockPath) {
-		return nil, alreadyRunningError(paths)
 	}
 
 	allowedOrigins := append([]string(nil), cfg.AllowedOrigins...)
@@ -297,35 +318,176 @@ func StartServer(ctx context.Context, cfg ServerConfig) (*Runtime, error) {
 		}
 	}
 
-	apiToken := strings.TrimSpace(cfg.APIToken)
-	if apiToken == "" {
-		apiToken, err = httpapi.GenerateRandomToken()
-		if err != nil {
-			return nil, err
+	// Acquire the exclusive single-writer leader lock BEFORE opening SQLite WAL
+	// or binding weftd.sock so concurrent startups never race on DB/socket state.
+	var leaderLock *daemon.Lock
+	if !cfg.ReadOnly {
+		lk, lockErr := daemon.AcquireLock(paths.LockPath)
+		if lockErr != nil {
+			if errors.Is(lockErr, daemon.ErrLockHeld) {
+				return nil, alreadyRunningError(paths)
+			}
+			return nil, fmt.Errorf("acquire daemon leader lock: %w", lockErr)
 		}
-	}
-	authMgr := httpapi.NewAuthManager(apiToken)
-
-	var oneTimeToken string
-	if cfg.EnableUI {
-		oneTimeToken, err = authMgr.IssueOneTimeToken()
-		if err != nil {
-			return nil, err
-		}
+		leaderLock = lk
 	}
 
-	svc, err := kernel.NewService(kernel.ServiceConfig{
+	var (
+		vaultSvc    *ingest.Service
+		mediaSrv    *httpapi.MediaServer
+		svc         *kernel.CoreService
+		ctrlLn      *daemon.ControlListener
+		ln          net.Listener
+		leader      *daemon.Leader
+		idleMonitor *daemon.IdleMonitor
+		baseCancel  context.CancelFunc
+	)
+	cleanupOnErr := func() {
+		if idleMonitor != nil {
+			idleMonitor.Stop()
+		}
+		if baseCancel != nil {
+			baseCancel()
+		}
+		if leader != nil {
+			_ = leader.Close()
+			leaderLock = nil
+		}
+		if ctrlLn != nil {
+			_ = ctrlLn.Close()
+		} else if ln != nil {
+			_ = ln.Close()
+		}
+		if mediaSrv != nil {
+			_ = mediaSrv.Close()
+		}
+		if svc != nil {
+			_ = svc.Close()
+		}
+		if vaultSvc != nil {
+			_ = vaultSvc.Close()
+		}
+		if leaderLock != nil {
+			_ = leaderLock.Release()
+		}
+	}
+
+	eventHub := events.NewHub(events.DefaultBufferSize)
+	vaultSvc, err = ingest.NewService(ctx, ingest.Config{
+		VaultDir: paths.VaultDir,
+		EventHub: kernel.WrapEventHub(eventHub),
+		ReadOnly: cfg.ReadOnly,
+	})
+	if err != nil {
+		apiErr, isAPI := domain.AsAPIError(err)
+		if !(cfg.ReadOnly && isAPI && apiErr.Code == domain.ErrNotFound) {
+			cleanupOnErr()
+			return nil, fmt.Errorf("initialize asset vault: %w", err)
+		}
+		vaultSvc = nil
+	}
+
+	if vaultSvc != nil {
+		mediaSrv, err = httpapi.NewMediaServer(vaultSvc, httpapi.MediaServerOptions{
+			AllowedOrigin:       httpapi.DefaultMediaAllowedOrigin,
+			ExtraAllowedOrigins: allowedOrigins,
+		})
+		if err != nil {
+			cleanupOnErr()
+			return nil, fmt.Errorf("initialize media server: %w", err)
+		}
+		if err := mediaSrv.Start(); err != nil {
+			cleanupOnErr()
+			return nil, fmt.Errorf("start media server: %w", err)
+		}
+	}
+
+	role := "leader"
+	mode := "rw"
+	if cfg.ReadOnly {
+		role = "readonly"
+		mode = "ro"
+	}
+
+	svc, err = kernel.NewService(kernel.ServiceConfig{
 		Version:       version,
-		Role:          "leader",
-		Mode:          "rw",
+		Role:          role,
+		Mode:          mode,
 		DataDir:       paths.DataDir,
 		AllowedRoots:  cfg.AllowedRoots,
 		RegistryOpts:  cfg.RegistryOpts,
 		WatchInterval: cfg.WatchInterval,
 		DisableWatch:  cfg.DisableWatch,
+		Events:        eventHub,
+		Vault:         vaultSvc,
 	})
 	if err != nil {
+		cleanupOnErr()
 		return nil, err
+	}
+
+	// Bind control-plane listener (UDS in default daemon mode; loopback TCP for
+	// browser UI or explicit --addr).
+	var (
+		endpoint     string
+		httpAddr     string
+		requireToken bool
+	)
+	if useUDS {
+		ctrlLn, err = daemon.ListenControlPlane(paths)
+		if err != nil {
+			cleanupOnErr()
+			if errors.Is(err, daemon.ErrSocketInUse) {
+				return nil, alreadyRunningError(paths)
+			}
+			return nil, fmt.Errorf("listen control plane: %w", err)
+		}
+		ln = ctrlLn.Listener
+		endpoint = ctrlLn.Endpoint
+		requireToken = ctrlLn.RequiresToken || strings.TrimSpace(cfg.APIToken) != "" || strings.TrimSpace(cfg.TokenOutPath) != ""
+	} else {
+		ln, err = net.Listen("tcp", addr)
+		if err != nil {
+			cleanupOnErr()
+			return nil, fmt.Errorf("listen %s: %w", addr, err)
+		}
+		httpAddr = ln.Addr().String()
+		endpoint = "http://" + httpAddr
+		requireToken = true
+		if mediaSrv != nil {
+			_ = mediaSrv.AddAllowedOrigin(endpoint)
+			if host, port, splitErr := net.SplitHostPort(httpAddr); splitErr == nil {
+				if host == "127.0.0.1" {
+					_ = mediaSrv.AddAllowedOrigin("http://localhost:" + port)
+				} else if host == "::1" {
+					_ = mediaSrv.AddAllowedOrigin("http://[::1]:" + port)
+				}
+			}
+		}
+	}
+
+	var (
+		apiToken     string
+		authMgr      *httpapi.AuthManager
+		oneTimeToken string
+	)
+	if requireToken {
+		apiToken = strings.TrimSpace(cfg.APIToken)
+		if apiToken == "" {
+			apiToken, err = httpapi.GenerateRandomToken()
+			if err != nil {
+				cleanupOnErr()
+				return nil, err
+			}
+		}
+		authMgr = httpapi.NewAuthManager(apiToken)
+		if cfg.EnableUI {
+			oneTimeToken, err = authMgr.IssueOneTimeToken()
+			if err != nil {
+				cleanupOnErr()
+				return nil, err
+			}
+		}
 	}
 
 	shutdownTimeout := cfg.ShutdownTimeout
@@ -333,11 +495,24 @@ func StartServer(ctx context.Context, cfg ServerConfig) (*Runtime, error) {
 		shutdownTimeout = DefaultShutdownTimeout
 	}
 
-	baseCtx, baseCancel := context.WithCancel(context.Background())
+	idleMonitor = daemon.NewIdleMonitor(daemon.IdleMonitorOptions{
+		Timeout:        cfg.IdleTimeout,
+		ActiveJobsFunc: svc.ActiveJobs,
+	})
+
+	var baseCtx context.Context
+	baseCtx, baseCancel = context.WithCancel(context.Background())
 	rt := &Runtime{
 		version:         version,
 		paths:           paths,
 		svc:             svc,
+		vaultSvc:        vaultSvc,
+		mediaServer:     mediaSrv,
+		listener:        ln,
+		ctrlListener:    ctrlLn,
+		idleMonitor:     idleMonitor,
+		useUDS:          useUDS,
+		endpoint:        endpoint,
 		apiToken:        apiToken,
 		shutdownTimeout: shutdownTimeout,
 		lookupOpts:      cfg.RegistryOpts,
@@ -347,28 +522,41 @@ func StartServer(ctx context.Context, cfg ServerConfig) (*Runtime, error) {
 		drainCh:         make(chan struct{}),
 		serveErrCh:      make(chan error, 1),
 	}
+	if oneTimeToken != "" {
+		rt.loginURL = fmt.Sprintf("%s/auth/login?token=%s", rt.endpoint, oneTimeToken)
+	}
 
-	// Ensure CoreService implements optional httpapi capability interfaces at compile time.
+	// Ensure CoreService and Runtime implement optional httpapi capability interfaces at compile time.
 	var (
-		_ httpapi.RepoDeleter     = svc
-		_ httpapi.SolutionDeleter = svc
-		_ httpapi.AdminDrainer    = rt
+		_ httpapi.RepoDeleter          = svc
+		_ httpapi.SolutionDeleter      = svc
+		_ httpapi.TrustedRepoRegistrar = svc
+		_ httpapi.AdminDrainer         = rt
 	)
 
+	var vaultGCFn func(context.Context, time.Duration) ([]string, error)
+	if vaultSvc != nil && !cfg.ReadOnly {
+		vaultGCFn = vaultSvc.SweepUnreferencedBlobs
+	}
+
 	apiServer := httpapi.NewServer(svc, httpapi.Options{
-		AllowedOrigins:    allowedOrigins,
-		RequireToken:      true,
-		Auth:              authMgr,
-		EventHub:          svc.Events(),
-		UIHandler:         uiHandler,
-		DependencyChecker: rt.CheckDependencies,
-		DeleteRepo:        svc.DeleteRepo,
-		DeleteSolution:    svc.DeleteSolution,
-		Drain:             rt.Drain,
+		AllowedOrigins:      allowedOrigins,
+		RequireToken:        requireToken,
+		Auth:                authMgr,
+		EventHub:            svc.Events(),
+		UIHandler:           uiHandler,
+		DependencyChecker:   rt.CheckDependencies,
+		DeleteRepo:          svc.DeleteRepo,
+		DeleteSolution:      svc.DeleteSolution,
+		Drain:               rt.Drain,
+		RegisterTrustedRepo: svc.RegisterTrustedLocalRepo,
+		VaultGC:             vaultGCFn,
+		OnSSEStream:         idleMonitor.BeginSSE,
+		MediaServer:         mediaSrv,
 	})
 	rt.apiServer = apiServer
 
-	httpSrv := httpapi.NewHTTPServer(addr, apiServer)
+	httpSrv := httpapi.NewHTTPServer(httpAddr, idleMonitor.WrapHTTP(apiServer))
 	httpSrv.BaseContext = func(net.Listener) context.Context {
 		return baseCtx
 	}
@@ -397,51 +585,15 @@ func StartServer(ctx context.Context, cfg ServerConfig) (*Runtime, error) {
 	})
 	rt.httpServer = httpSrv
 
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		baseCancel()
-		_ = svc.Close()
-		return nil, fmt.Errorf("listen %s: %w", addr, err)
-	}
-	rt.listener = ln
-	rt.endpoint = "http://" + ln.Addr().String()
-	if oneTimeToken != "" {
-		rt.loginURL = fmt.Sprintf("%s/auth/login?token=%s", rt.endpoint, oneTimeToken)
-	}
-
-	leader, err := daemon.AcquireLeader(paths, daemon.Discovery{
-		PID:       os.Getpid(),
-		Version:   version,
-		API:       apitypes.APIVersion,
-		Endpoint:  rt.endpoint,
-		StartedAt: time.Now().UTC(),
-	}, apiToken)
-	if err != nil {
-		_ = ln.Close()
-		baseCancel()
-		_ = svc.Close()
-		if errors.Is(err, daemon.ErrLockHeld) {
-			return nil, alreadyRunningError(paths)
-		}
-		return nil, fmt.Errorf("acquire daemon leader lock: %w", err)
-	}
-	rt.leader = leader
-
-	if tokenOut := strings.TrimSpace(cfg.TokenOutPath); tokenOut != "" {
+	if tokenOut := strings.TrimSpace(cfg.TokenOutPath); tokenOut != "" && apiToken != "" {
 		if err := daemon.WriteTokenFile(tokenOut, apiToken); err != nil {
-			_ = leader.Close()
-			_ = ln.Close()
-			baseCancel()
-			_ = svc.Close()
+			cleanupOnErr()
 			return nil, fmt.Errorf("write --token-out: %w", err)
 		}
 	}
 
 	if err := svc.Start(ctx); err != nil {
-		_ = leader.Close()
-		_ = ln.Close()
-		baseCancel()
-		_ = svc.Close()
+		cleanupOnErr()
 		return nil, fmt.Errorf("start kernel service: %w", err)
 	}
 
@@ -452,13 +604,31 @@ func StartServer(ctx context.Context, cfg ServerConfig) (*Runtime, error) {
 		close(rt.serveErrCh)
 	}()
 
+	if leaderLock != nil {
+		lk := leaderLock
+		leaderLock = nil // ownership transfers to PublishLeader
+		leader, err = daemon.PublishLeader(lk, paths, daemon.Discovery{
+			PID:       os.Getpid(),
+			Version:   version,
+			API:       apitypes.APIVersion,
+			Endpoint:  rt.endpoint,
+			StartedAt: time.Now().UTC(),
+		}, apiToken)
+		if err != nil {
+			_ = httpSrv.Close()
+			cleanupOnErr()
+			return nil, fmt.Errorf("publish daemon discovery: %w", err)
+		}
+		rt.leader = leader
+	}
+
 	return rt, nil
 }
 
-// Endpoint returns the bound loopback HTTP URL (e.g. http://127.0.0.1:54321).
+// Endpoint returns the bound control-plane endpoint (unix://... or http://127.0.0.1:...).
 func (r *Runtime) Endpoint() string { return r.endpoint }
 
-// Addr returns the bound loopback host:port string.
+// Addr returns the bound listener address string.
 func (r *Runtime) Addr() string {
 	if r.listener == nil {
 		return ""
@@ -483,6 +653,15 @@ func (r *Runtime) Discovery() daemon.Discovery {
 // Service returns the underlying *kernel.CoreService.
 func (r *Runtime) Service() *kernel.CoreService { return r.svc }
 
+// Vault returns the underlying *ingest.Service asset vault (may be nil in read-only mode if uninitialized).
+func (r *Runtime) Vault() *ingest.Service { return r.vaultSvc }
+
+// MediaServer returns the underlying loopback *httpapi.MediaServer.
+func (r *Runtime) MediaServer() *httpapi.MediaServer { return r.mediaServer }
+
+// IdleMonitor returns the daemon's *daemon.IdleMonitor.
+func (r *Runtime) IdleMonitor() *daemon.IdleMonitor { return r.idleMonitor }
+
 // HTTPServer returns the configured *http.Server (ReadHeaderTimeout: 5s).
 func (r *Runtime) HTTPServer() *http.Server { return r.httpServer }
 
@@ -491,14 +670,20 @@ func (r *Runtime) CheckDependencies(ctx context.Context) []httpapi.DependencySta
 	return CheckDependencies(ctx, r.lookupOpts)
 }
 
-// Drain implements httpapi.AdminDrainer by reporting active jobs and triggering
-// an asynchronous graceful shutdown so the HTTP drain response flushes cleanly.
+// Drain implements httpapi.AdminDrainer by checking active jobs and triggering
+// an asynchronous graceful shutdown when idle so the HTTP drain response flushes cleanly.
 func (r *Runtime) Drain(_ context.Context) (apitypes.DrainResponse, error) {
-	r.draining.Store(true)
 	active := 0
 	if r.svc != nil {
 		active = r.svc.ActiveJobs()
 	}
+	if active > 0 {
+		return apitypes.DrainResponse{
+			Draining:   false,
+			ActiveJobs: active,
+		}, nil
+	}
+	r.draining.Store(true)
 	r.drainOnce.Do(func() {
 		go func() {
 			time.Sleep(25 * time.Millisecond)
@@ -507,18 +692,24 @@ func (r *Runtime) Drain(_ context.Context) (apitypes.DrainResponse, error) {
 	})
 	return apitypes.DrainResponse{
 		Draining:   true,
-		ActiveJobs: active,
+		ActiveJobs: 0,
 	}, nil
 }
 
-// Wait blocks until ctx is cancelled, POST /api/v1/admin/drain is invoked, or
-// the HTTP server encounters a fatal error, then performs a clean graceful
-// shutdown draining jobs and releasing weftd.lock.
+// Wait blocks until ctx is cancelled, POST /api/v1/admin/drain is invoked,
+// the idle timeout expires, or the HTTP server encounters a fatal error, then
+// performs a clean graceful shutdown draining jobs and releasing weftd.lock.
 func (r *Runtime) Wait(ctx context.Context) error {
+	var idleCh <-chan struct{}
+	if r.idleMonitor != nil {
+		idleCh = r.idleMonitor.IdleCh()
+	}
+
 	var serveErr error
 	select {
 	case <-ctx.Done():
 	case <-r.drainCh:
+	case <-idleCh:
 	case err, ok := <-r.serveErrCh:
 		if ok && err != nil {
 			serveErr = err
@@ -534,9 +725,9 @@ func (r *Runtime) Wait(ctx context.Context) error {
 	return shutdownErr
 }
 
-// Shutdown gracefully drains active HTTP connections and queued jobs, stops the
-// watcher, removes discovery/token files, and releases weftd.lock. Safe to call
-// multiple times.
+// Shutdown gracefully drains active HTTP connections, media server, queued jobs,
+// vault analysis workers, stops the watcher, removes discovery/socket/token files,
+// and releases weftd.lock LAST. Safe to call multiple times.
 func (r *Runtime) Shutdown(ctx context.Context) error {
 	r.shutdownOnce.Do(func() {
 		if ctx == nil {
@@ -552,6 +743,10 @@ func (r *Runtime) Shutdown(ctx context.Context) error {
 			}
 		}
 
+		if r.idleMonitor != nil {
+			r.idleMonitor.Stop()
+		}
+
 		// Cancel base request context so long-lived SSE streams terminate cleanly.
 		if r.baseCancel != nil {
 			r.baseCancel()
@@ -564,11 +759,27 @@ func (r *Runtime) Shutdown(ctx context.Context) error {
 				recordErr(err)
 			}
 		}
+		if r.mediaServer != nil {
+			err := r.mediaServer.Shutdown(ctx)
+			if errors.Is(err, context.DeadlineExceeded) {
+				_ = r.mediaServer.Close()
+			} else {
+				recordErr(err)
+			}
+		}
+		if r.ctrlListener != nil {
+			recordErr(r.ctrlListener.Close())
+		}
 
 		// Allow in-flight background jobs to finish before shutting down the runner.
 		if r.svc != nil {
 			waitForActiveJobs(ctx, r.svc)
 			recordErr(r.svc.Close())
+		}
+
+		// Stop async vault analysis workers and close SQLite WAL cleanly before releasing lock.
+		if r.vaultSvc != nil {
+			recordErr(r.vaultSvc.Close())
 		}
 
 		if r.leader != nil {
@@ -619,46 +830,37 @@ func OpenLocalService(cfg LocalConfig) (*kernel.CoreService, error) {
 	})
 }
 
-// ConnectLeader attempts to connect to a live Weft control-plane leader via
-// WEFT_ENDPOINT or ${WEFT_DATA}/run/weftd.json and verifies readiness via
-// GET /api/v1/health.
-func ConnectLeader(ctx context.Context, dataDir string) (*client.Client, daemon.Discovery, bool) {
+// OpenLocalVault opens the local Asset Vault directly for CLI read-only fallback
+// or single-writer local CLI operations when no leader daemon is running.
+func OpenLocalVault(ctx context.Context, dataDir string, readOnly bool) (*ingest.Service, error) {
 	paths, err := resolvePaths(dataDir)
 	if err != nil {
+		return nil, err
+	}
+	if !readOnly {
+		if err := platform.EnsureDirs(paths); err != nil {
+			return nil, err
+		}
+	}
+	return ingest.NewService(ctx, ingest.Config{
+		VaultDir: paths.VaultDir,
+		ReadOnly: readOnly,
+	})
+}
+
+// ConnectLeader attempts to connect to a live Weft control-plane leader via
+// WEFT_ENDPOINT, ${WEFT_DATA}/run/weftd.json, or default UDS socket and verifies
+// readiness via GET /api/v1/health.
+func ConnectLeader(ctx context.Context, dataDir string) (*client.Client, daemon.Discovery, bool) {
+	resolved, err := daemon.ResolveEndpoint(dataDir)
+	if err != nil || strings.TrimSpace(resolved.Endpoint) == "" {
 		return nil, daemon.Discovery{}, false
 	}
 
-	var disc daemon.Discovery
-	if envEP := strings.TrimSpace(os.Getenv(EnvEndpoint)); envEP != "" {
-		disc = daemon.Discovery{
-			Endpoint:  envEP,
-			API:       apitypes.APIVersion,
-			TokenPath: paths.TokenPath,
-		}
-	} else {
-		d, err := daemon.ReadDiscovery(paths.DiscoveryPath)
-		if err != nil {
-			return nil, daemon.Discovery{}, false
-		}
-		disc = d
-	}
-
-	token := ""
-	if disc.TokenPath != "" {
-		if tok, err := daemon.ReadTokenFile(disc.TokenPath); err == nil {
-			token = tok
-		}
-	}
-	if token == "" && paths.TokenPath != "" {
-		if tok, err := daemon.ReadTokenFile(paths.TokenPath); err == nil {
-			token = tok
-		}
-	}
-
 	c, err := client.New(client.Options{
-		Endpoint: disc.Endpoint,
-		Token:    token,
-		Timeout:  2 * time.Second,
+		Endpoint: resolved.Endpoint,
+		Token:    resolved.Token,
+		Timeout:  client.DefaultTimeout,
 	})
 	if err != nil {
 		return nil, daemon.Discovery{}, false
@@ -668,7 +870,21 @@ func ConnectLeader(ctx context.Context, dataDir string) (*client.Client, daemon.
 	defer cancel()
 	health, err := c.Health(probeCtx)
 	if err != nil {
+		c.CloseIdleConnections()
 		return nil, daemon.Discovery{}, false
+	}
+
+	var disc daemon.Discovery
+	if resolved.Discovery != nil {
+		disc = *resolved.Discovery
+	} else {
+		disc = daemon.Discovery{
+			Endpoint: resolved.Endpoint,
+			API:      health.API,
+		}
+	}
+	if disc.Endpoint == "" {
+		disc.Endpoint = resolved.Endpoint
 	}
 	if disc.Version == "" {
 		disc.Version = health.Version
@@ -745,7 +961,9 @@ func Doctor(ctx context.Context, dataDir string, lookup registry.LookupOptions) 
 			daemonStatus.API = health.API
 			daemonStatus.Role = health.Role
 			daemonStatus.Mode = health.Mode
+			daemonStatus.ActiveJobs = health.ActiveJobs
 		}
+		c.CloseIdleConnections()
 	}
 
 	return DoctorReport{
@@ -839,6 +1057,12 @@ func originFromURL(raw string) (string, bool) {
 		return "", false
 	}
 	return strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host), true
+}
+
+// SafeEndpointLabel formats an endpoint string for CLI/diagnostic output without
+// ever exposing host filesystem paths (e.g. UDS paths become "unix-socket").
+func SafeEndpointLabel(ep string) string {
+	return safeEndpointLabel(ep)
 }
 
 func safeEndpointLabel(ep string) string {

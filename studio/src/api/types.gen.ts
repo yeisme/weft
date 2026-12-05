@@ -44,6 +44,7 @@ export interface HealthResponse {
   api: number
   role: 'leader' | 'client' | 'readonly' | string
   mode: 'rw' | 'ro' | string
+  active_jobs?: number
   started_at: string
 }
 

@@ -147,6 +147,16 @@ func AcquireLeader(paths platform.Paths, d Discovery, apiToken string) (*Leader,
 	if err != nil {
 		return nil, err
 	}
+	return PublishLeader(lk, paths, d, apiToken)
+}
+
+// PublishLeader publishes the optional token file and weftd.json atomically
+// using an already-acquired exclusive weftd.lock. If publishing fails, lk is
+// released cleanly.
+func PublishLeader(lk *Lock, paths platform.Paths, d Discovery, apiToken string) (*Leader, error) {
+	if lk == nil {
+		return nil, fmt.Errorf("leader lock is required")
+	}
 
 	hasToken := false
 	if strings.TrimSpace(apiToken) != "" {

@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"io"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -32,11 +34,14 @@ type Server struct {
 	sseHeartbeat      time.Duration
 	uiHandler         http.Handler
 	dependencyChecker func(ctx context.Context) []DependencyStatus
-	deleteRepo        func(ctx context.Context, repoID string) error
-	deleteSolution    func(ctx context.Context, key domain.SolutionKey, expectedRev string) error
-	drain             func(ctx context.Context) (apitypes.DrainResponse, error)
-	mediaServer       *MediaServer
-	idempotency       *idempotencyStore
+	deleteRepo          func(ctx context.Context, repoID string) error
+	deleteSolution      func(ctx context.Context, key domain.SolutionKey, expectedRev string) error
+	drain               func(ctx context.Context) (apitypes.DrainResponse, error)
+	registerTrustedRepo func(ctx context.Context, absRoot string, in kernel.RegisterRepoInput) (domain.RepoSummary, error)
+	vaultGC             func(ctx context.Context, retention time.Duration) ([]string, error)
+	onSSEStream         func() func()
+	mediaServer         *MediaServer
+	idempotency         *idempotencyStore
 }
 
 // NewServer constructs a configured HTTP API server backed by kernel.Service.
@@ -85,11 +90,14 @@ func NewServer(svc kernel.Service, opts Options) *Server {
 		sseHeartbeat:      heartbeat,
 		uiHandler:         opts.UIHandler,
 		dependencyChecker: depChecker,
-		deleteRepo:        opts.DeleteRepo,
-		deleteSolution:    opts.DeleteSolution,
-		drain:             opts.Drain,
-		mediaServer:       opts.MediaServer,
-		idempotency:       newIdempotencyStore(),
+		deleteRepo:          opts.DeleteRepo,
+		deleteSolution:      opts.DeleteSolution,
+		drain:               opts.Drain,
+		registerTrustedRepo: opts.RegisterTrustedRepo,
+		vaultGC:             opts.VaultGC,
+		onSSEStream:         opts.OnSSEStream,
+		mediaServer:         opts.MediaServer,
+		idempotency:         newIdempotencyStore(),
 	}
 	s.registerRoutes()
 	s.handler = s.securityMiddleware(s.pathGuardMiddleware(s.mux))
@@ -170,10 +178,12 @@ func (s *Server) registerRoutes() {
 	// Browser one-time token login exchange.
 	s.mux.HandleFunc("GET /auth/login", s.handleAuthLogin)
 
-	// Control plane health & sanitized dependencies.
+	// Control plane health, dependencies, and privileged admin routes (UDS or token-only).
 	s.mux.HandleFunc("GET /api/v1/health", s.handleHealth)
 	s.mux.HandleFunc("GET /api/v1/dependencies", s.handleDependencies)
 	s.mux.HandleFunc("POST /api/v1/admin/drain", s.handleDrain)
+	s.mux.HandleFunc("POST /api/v1/admin/repos", s.handleAdminRegisterRepo)
+	s.mux.HandleFunc("POST /api/v1/admin/vault/gc", s.handleAdminVaultGC)
 
 	// Repositories.
 	s.mux.HandleFunc("GET /api/v1/repos", s.handleListRepos)
@@ -241,12 +251,42 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		apiVer = apitypes.APIVersion
 	}
 	WriteJSON(w, http.StatusOK, apitypes.HealthResponse{
-		Version:   info.Version,
-		API:       apiVer,
-		Role:      info.Role,
-		Mode:      info.Mode,
-		StartedAt: info.StartedAt,
+		Version:    info.Version,
+		API:        apiVer,
+		Role:       info.Role,
+		Mode:       info.Mode,
+		ActiveJobs: info.ActiveJobs,
+		StartedAt:  info.StartedAt,
 	})
+}
+
+func isUnixSocketRequest(r *http.Request) bool {
+	addr, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
+	if !ok || addr == nil {
+		return false
+	}
+	netw := strings.ToLower(strings.TrimSpace(addr.Network()))
+	return netw == "unix" || netw == "unixpacket"
+}
+
+// isTrustedAdminRequest ensures privileged admin calls (/api/v1/admin/*) are
+// ONLY accepted over an authenticated UDS listener or a non-browser call bearing
+// a valid X-Weft-Token. Browser cookies, Origin headers, and Sec-Fetch-Site
+// headers are strictly rejected.
+func (s *Server) isTrustedAdminRequest(r *http.Request) bool {
+	if strings.TrimSpace(r.Header.Get("Origin")) != "" {
+		return false
+	}
+	if strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")) != "" {
+		return false
+	}
+	if isUnixSocketRequest(r) {
+		if s.requireAuth {
+			return s.auth != nil && s.auth.ValidateAPIToken(r.Header.Get(TokenHeaderName))
+		}
+		return true
+	}
+	return s.auth != nil && s.auth.ValidateAPIToken(r.Header.Get(TokenHeaderName))
 }
 
 func (s *Server) handleDependencies(w http.ResponseWriter, r *http.Request) {
@@ -265,6 +305,10 @@ func (s *Server) handleDependencies(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDrain(w http.ResponseWriter, r *http.Request) {
+	if !s.isTrustedAdminRequest(r) {
+		writeErrorCode(w, domain.ErrForbiddenOrigin, "admin drain requires authenticated UDS or token-bearing admin call", nil)
+		return
+	}
 	if s.drain != nil {
 		res, err := s.drain(r.Context())
 		if err != nil {
@@ -284,6 +328,122 @@ func (s *Server) handleDrain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeErrorCode(w, domain.ErrDaemonRequired, "admin drain is not enabled", nil)
+}
+
+func (s *Server) handleAdminRegisterRepo(w http.ResponseWriter, r *http.Request) {
+	if !s.isTrustedAdminRequest(r) {
+		writeErrorCode(w, domain.ErrForbiddenOrigin, "admin repo registration requires authenticated UDS or token-bearing admin call", nil)
+		return
+	}
+	if !s.ensureService(w) {
+		return
+	}
+
+	var req struct {
+		Path         string `json:"path"`
+		ID           string `json:"id,omitempty"`
+		DisplayLabel string `json:"display_label,omitempty"`
+		Description  string `json:"description,omitempty"`
+		RemoteHost   string `json:"remote_host,omitempty"`
+		RemoteRef    string `json:"remote_ref,omitempty"`
+		Scaffold     bool   `json:"scaffold,omitempty"`
+		InitGit      bool   `json:"init_git,omitempty"`
+	}
+	if err := decodeJSONBody(r, &req); err != nil {
+		WriteError(w, err)
+		return
+	}
+
+	rawPath := strings.TrimSpace(req.Path)
+	if rawPath == "" || strings.ContainsRune(rawPath, '\x00') || !filepath.IsAbs(rawPath) {
+		writeErrorCode(w, domain.ErrPathDenied, "an absolute local repository path is required", nil)
+		return
+	}
+	evalRoot, err := filepath.EvalSymlinks(filepath.Clean(rawPath))
+	if err != nil {
+		writeErrorCode(w, domain.ErrPathDenied, "repository directory is not accessible", nil)
+		return
+	}
+	if evalRoot == filepath.Dir(evalRoot) {
+		writeErrorCode(w, domain.ErrPathDenied, "filesystem root cannot be registered as a repository", nil)
+		return
+	}
+
+	in := kernel.RegisterRepoInput{
+		ID:           req.ID,
+		DisplayLabel: req.DisplayLabel,
+		Description:  req.Description,
+		RemoteHost:   req.RemoteHost,
+		RemoteRef:    req.RemoteRef,
+		Scaffold:     req.Scaffold,
+		InitGit:      req.InitGit,
+	}
+
+	var repoSummary domain.RepoSummary
+	switch {
+	case s.registerTrustedRepo != nil:
+		repoSummary, err = s.registerTrustedRepo(r.Context(), evalRoot, in)
+	default:
+		registrar, ok := s.svc.(TrustedRepoRegistrar)
+		if !ok {
+			writeErrorCode(w, domain.ErrDaemonRequired, "trusted local repo registration is not enabled", nil)
+			return
+		}
+		repoSummary, err = registrar.RegisterTrustedLocalRepo(r.Context(), evalRoot, in)
+	}
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	WriteJSON(w, http.StatusCreated, toRepoDTO(repoSummary))
+}
+
+func (s *Server) handleAdminVaultGC(w http.ResponseWriter, r *http.Request) {
+	if !s.isTrustedAdminRequest(r) {
+		writeErrorCode(w, domain.ErrForbiddenOrigin, "admin vault gc requires authenticated UDS or token-bearing admin call", nil)
+		return
+	}
+	if s.vaultGC == nil {
+		writeErrorCode(w, domain.ErrDaemonRequired, "vault garbage collection is not enabled", nil)
+		return
+	}
+
+	retention := 30 * 24 * time.Hour
+	rawBody, err := readAllBody(r)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	if len(bytes.TrimSpace(rawBody)) > 0 {
+		var req struct {
+			RetentionSeconds int64 `json:"retention_seconds,omitempty"`
+		}
+		if err := decodeJSONBytes(rawBody, &req); err != nil {
+			WriteError(w, err)
+			return
+		}
+		if req.RetentionSeconds < 0 {
+			writeErrorCode(w, domain.ErrInvalidArgument, "retention_seconds must be non-negative", nil)
+			return
+		}
+		if req.RetentionSeconds > 0 {
+			retention = time.Duration(req.RetentionSeconds) * time.Second
+		}
+	}
+
+	swept, err := s.vaultGC(r.Context(), retention)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	if swept == nil {
+		swept = []string{}
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"retention":   retention.String(),
+		"swept_count": len(swept),
+		"swept_blobs": swept,
+	})
 }
 
 func (s *Server) handleListRepos(w http.ResponseWriter, r *http.Request) {
@@ -1012,6 +1172,11 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			sub.Cancel()
 		}
 	}()
+	if s.onSSEStream != nil {
+		if release := s.onSSEStream(); release != nil {
+			defer release()
+		}
+	}
 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache, no-transform")

@@ -22,7 +22,7 @@ import (
 var embeddedDist embed.FS
 
 // DefaultCSP is the restrictive Content-Security-Policy enforced on all WebUI responses.
-const DefaultCSP = "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'"
+const DefaultCSP = "default-src 'self'; script-src 'self'; connect-src 'self' http://127.0.0.1:*; img-src 'self' data: blob: http://127.0.0.1:*; media-src 'self' blob: http://127.0.0.1:*; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'"
 
 // NewHandler returns an http.Handler serving the embedded dist/ SPA bundle.
 func NewHandler() http.Handler {

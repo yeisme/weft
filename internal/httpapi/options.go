@@ -58,6 +58,13 @@ type AdminDrainer interface {
 	Drain(ctx context.Context) (apitypes.DrainResponse, error)
 }
 
+// TrustedRepoRegistrar is an optional capability interface implemented by
+// services supporting trusted native local directory registration over an
+// authenticated UDS or token-bearing admin call.
+type TrustedRepoRegistrar interface {
+	RegisterTrustedLocalRepo(ctx context.Context, absRoot string, in kernel.RegisterRepoInput) (domain.RepoSummary, error)
+}
+
 // Options configures HTTP security policies, auth, SSE, and optional handlers.
 type Options struct {
 	// AllowedOrigins lists extra trusted origins beyond the server's own local
@@ -92,9 +99,12 @@ type Options struct {
 	DependencyChecker func(ctx context.Context) []DependencyStatus
 
 	// Optional hooks for capabilities not directly on kernel.Service.
-	DeleteRepo     func(ctx context.Context, repoID string) error
-	DeleteSolution func(ctx context.Context, key domain.SolutionKey, expectedRev string) error
-	Drain          func(ctx context.Context) (apitypes.DrainResponse, error)
+	DeleteRepo          func(ctx context.Context, repoID string) error
+	DeleteSolution      func(ctx context.Context, key domain.SolutionKey, expectedRev string) error
+	Drain               func(ctx context.Context) (apitypes.DrainResponse, error)
+	RegisterTrustedRepo func(ctx context.Context, absRoot string, in kernel.RegisterRepoInput) (domain.RepoSummary, error)
+	VaultGC             func(ctx context.Context, retention time.Duration) ([]string, error)
+	OnSSEStream         func() func()
 
 	// MediaServer optionally enables POST /api/v1/vault/media-cap capability minting.
 	MediaServer *MediaServer

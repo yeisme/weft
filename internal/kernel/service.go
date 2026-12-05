@@ -60,6 +60,7 @@ type ServiceConfig struct {
 
 	// Optional overrides for testing or M2/M3 extensions.
 	Registry *registry.Adapter
+	Events   *events.Hub
 	Vault    VaultStore
 	Evidence EvidenceStore
 	Recipes  RecipeService
@@ -136,7 +137,10 @@ func NewService(cfg ServiceConfig) (*CoreService, error) {
 
 	reader := repo.NewReader(store, reg)
 	fsWriter := fsx.NewWriter(filepath.Join(filepath.Clean(dataDir), "trash"))
-	hub := events.NewHub(events.DefaultBufferSize)
+	hub := cfg.Events
+	if hub == nil {
+		hub = events.NewHub(events.DefaultBufferSize)
+	}
 	poller := watch.NewPoller(hub, cfg.WatchInterval)
 	runner := jobs.NewRunner(hub)
 
@@ -212,11 +216,12 @@ func (s *CoreService) ActiveJobs() int {
 // Health returns control-plane readiness and operating mode.
 func (s *CoreService) Health(_ context.Context) (HealthInfo, error) {
 	return HealthInfo{
-		Version:   s.version,
-		API:       1,
-		Role:      s.role,
-		Mode:      s.mode,
-		StartedAt: s.startedAt,
+		Version:    s.version,
+		API:        1,
+		Role:       s.role,
+		Mode:       s.mode,
+		ActiveJobs: s.ActiveJobs(),
+		StartedAt:  s.startedAt,
 	}, nil
 }
 
@@ -293,8 +298,11 @@ func (s *CoreService) RegisterRepo(ctx context.Context, in RegisterRepoInput) (d
 	return summary, nil
 }
 
-// RegisterTrustedLocalRepo registers a local repo directory directly (for CLI / startup / tests).
+// RegisterTrustedLocalRepo registers a local repo directory directly (for CLI / startup / tests / trusted UDS admin).
 func (s *CoreService) RegisterTrustedLocalRepo(ctx context.Context, absRoot string, in RegisterRepoInput) (domain.RepoSummary, error) {
+	if err := s.requireWritable(); err != nil {
+		return domain.RepoSummary{}, err
+	}
 	summary, err := s.store.RegisterTrustedLocal(ctx, absRoot, repo.RegisterInput{
 		ID:           in.ID,
 		DisplayLabel: in.DisplayLabel,
@@ -310,6 +318,9 @@ func (s *CoreService) RegisterTrustedLocalRepo(ctx context.Context, absRoot stri
 	if rec, getErr := s.store.Get(summary.ID); getErr == nil {
 		_ = s.poller.WatchRepo(ctx, rec.ID, rec.RootPath)
 	}
+	_, _ = s.hub.Publish(ctx, domain.EventRepoStatus, domain.RepoStatusPayload{
+		RepoID: summary.ID,
+	})
 	return summary, nil
 }
 
@@ -1137,6 +1148,15 @@ func paramStringAny(m map[string]any, keys ...string) string {
 		}
 	}
 	return ""
+}
+
+// WrapEventHub adapts an *events.Hub into a kernel.EventHub so sibling services
+// (such as internal/vault/ingest) can publish onto the same SSE ring buffer.
+func WrapEventHub(hub *events.Hub) EventHub {
+	if hub == nil {
+		return nil
+	}
+	return eventHubAdapter{hub: hub}
 }
 
 // eventHubAdapter bridges *events.Hub to kernel.EventHub without creating import cycles.

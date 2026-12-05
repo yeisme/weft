@@ -18,6 +18,7 @@ import (
 
 	"github.com/yeisme/weft/internal/app"
 	"github.com/yeisme/weft/internal/client"
+	"github.com/yeisme/weft/internal/daemon"
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/gitx"
 	"github.com/yeisme/weft/internal/httpapi"
@@ -43,6 +44,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return runUp(ctx, args[1:], stdout, stderr)
 	case "serve":
 		return runServe(ctx, args[1:], stdout, stderr)
+	case "daemon":
+		return runDaemon(ctx, args[1:], stdout, stderr)
+	case "vault":
+		return runVault(ctx, args[1:], stdout, stderr)
 	case "ls", "list":
 		return runList(ctx, args[1:], stdout, stderr)
 	case "check", "validate":
@@ -67,27 +72,33 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 }
 
 func printHelp(w io.Writer) {
-	fmt.Fprintln(w, `weft — local-first prompt template & contract workbench
+	fmt.Fprintln(w, `weft — local-first prompt template, contract & asset vault workbench
 
 Usage:
   weft up [--addr 127.0.0.1:0] [--dev-ui URL] [--allow-root alias=/dir] [--no-browser]
       Start single-binary embedded Weft Studio UI + /api/v1 control plane
 
-  weft serve [--addr 127.0.0.1:0] [--allow-root alias=/dir] [--token-out FILE]
-      Start headless /api/v1 control plane with single-leader flock discovery
+  weft serve [--uds | --addr 127.0.0.1:0] [--detach] [--idle-timeout 15m] [--allow-root alias=/dir] [--token-out FILE]
+      Start single-writer /api/v1 control plane (defaults to UDS when --addr is omitted)
 
-  weft ls [--repo ID] [--category C] [--tag T] [--maturity M] [--limit N] [--json] [query]
+  weft daemon <status|stop|restart> [--idle-timeout 15m] [--json]
+      Inspect, drain-stop, or restart the single-writer local daemon
+
+  weft vault <list|ingest|gc> [--no-daemon] [--json]
+      Query, ingest, or garbage-collect assets in the local CAS + SQLite vault
+
+  weft ls [--repo ID] [--category C] [--tag T] [--maturity M] [--limit N] [--no-daemon] [--json] [query]
       List or search solutions (uses live daemon if running, else read-only local)
 
-  weft check [--repo ID] [--json]
+  weft check [--repo ID] [--no-daemon] [--json]
       Run dual verification: template-registry catalog validate + promptrepo strict decode
 
   weft repo register --id ID --path DIR [--label NAME] [--scaffold] [--init-git] [--json]
-  weft repo list [--json]
+  weft repo list [--no-daemon] [--json]
   weft repo rm --id ID [--json]
       Manage trusted local template repositories
 
-  weft sync [status|pull|push] [--repo ID] [--remote R] [--branch B] [--timeout 30s] [--json]
+  weft sync [status|pull|push] [--repo ID] [--remote R] [--branch B] [--timeout 30s] [--no-daemon] [--json]
       Inspect git status (default read-only) or pull/push a repository
 
   weft doctor [--json]
@@ -157,7 +168,10 @@ func runUp(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 func runServe(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	addr := fs.String("addr", app.DefaultListenAddr, "Loopback listen address (default 127.0.0.1:0)")
+	addr := fs.String("addr", "", "Loopback TCP listen address (e.g. 127.0.0.1:0); omit for default UDS control plane")
+	udsFlag := fs.Bool("uds", false, "Bind Unix Domain Socket control plane (${WEFT_DATA}/run/weftd.sock; default when --addr is omitted)")
+	detach := fs.Bool("detach", false, "Run daemon detached in the background")
+	idleTimeout := fs.Duration("idle-timeout", 0, "Exit cleanly after idle duration (default 15m when --detach; 0 disables)")
 	tokenOut := fs.String("token-out", "", "Optional path to write the local API token (0600)")
 	var allowRoots stringListFlag
 	var devOrigins stringListFlag
@@ -171,28 +185,68 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		return 2
 	}
 
+	addrVal := strings.TrimSpace(*addr)
+	if *udsFlag && addrVal != "" {
+		fmt.Fprintln(stderr, "error: --uds and --addr cannot be combined")
+		return 2
+	}
+	useUDS := *udsFlag || addrVal == ""
+	if !useUDS {
+		if err := app.ValidateLoopbackAddr(addrVal); err != nil {
+			fmt.Fprintf(stderr, "error: %v\n", err)
+			return 1
+		}
+	}
+
 	roots, err := app.ParseAllowedRoots(os.Getenv(repo.EnvAllowedRoots), allowRoots)
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 2
 	}
 
+	idleExplicit := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "idle-timeout" {
+			idleExplicit = true
+		}
+	})
+	effectiveIdle := *idleTimeout
+	if effectiveIdle < 0 {
+		fmt.Fprintln(stderr, "error: --idle-timeout must be >= 0")
+		return 2
+	}
+	if *detach && !idleExplicit {
+		effectiveIdle = daemon.DefaultIdleTimeout
+	}
+
+	// Detach parent mode: re-exec a detached child once unless we already are
+	// the detached child process (WEFT_DETACHED_CHILD=1).
+	if *detach && os.Getenv("WEFT_DETACHED_CHILD") != "1" {
+		return spawnDetachedServe(ctx, args, effectiveIdle, stdout, stderr)
+	}
+
 	sigCtx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
 	rt, err := app.StartServer(sigCtx, app.ServerConfig{
-		Addr:           *addr,
+		Addr:           addrVal,
+		UseUDS:         useUDS,
 		EnableUI:       false,
 		AllowedOrigins: devOrigins,
 		AllowedRoots:   roots,
 		TokenOutPath:   *tokenOut,
+		IdleTimeout:    effectiveIdle,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
 	}
 
-	fmt.Fprintf(stdout, "weft serve listening on %s\n", rt.Endpoint())
+	if useUDS {
+		fmt.Fprintf(stdout, "weft serve listening on %s\n", app.SafeEndpointLabel(rt.Endpoint()))
+	} else {
+		fmt.Fprintf(stdout, "weft serve listening on %s\n", rt.Endpoint())
+	}
 	if err := rt.Wait(sigCtx); err != nil {
 		fmt.Fprintf(stderr, "server error: %v\n", err)
 		return 1
@@ -216,6 +270,7 @@ func runList(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	tag := fs.String("tag", "", "Filter by tag")
 	maturity := fs.String("maturity", "", "Filter by maturity")
 	limit := fs.Int("limit", 0, "Maximum results to return (0 for all)")
+	noDaemon := fs.Bool("no-daemon", false, "Force local read-only fallback without contacting daemon")
 	jsonOut := fs.Bool("json", false, "Emit JSON output")
 
 	if err := fs.Parse(reordered); err != nil {
@@ -234,51 +289,54 @@ func runList(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		NextCursor string                        `json:"next_cursor,omitempty"`
 	}
 
-	// Prefer live daemon leader via internal/client when running.
-	if cli, _, ok := app.ConnectLeader(ctx, ""); ok {
-		repos, err := cli.ListRepos(ctx)
-		if err != nil {
-			fmt.Fprintf(stderr, "error: list repos from daemon: %v\n", err)
-			return 1
-		}
-		if len(repos) == 0 {
-			if *jsonOut {
-				return writeJSON(stdout, stderr, lsEnvelope{Source: "daemon", Items: []apitypes.SolutionSummaryDTO{}})
+	// Prefer live daemon leader via internal/client when running (unless --no-daemon).
+	if !*noDaemon {
+		if cli, _, ok := app.ConnectLeader(ctx, ""); ok {
+			defer cli.CloseIdleConnections()
+			repos, err := cli.ListRepos(ctx)
+			if err != nil {
+				fmt.Fprintf(stderr, "error: list repos from daemon: %v\n", err)
+				return 1
 			}
-			fmt.Fprintln(stdout, "No template repositories registered.")
+			if len(repos) == 0 {
+				if *jsonOut {
+					return writeJSON(stdout, stderr, lsEnvelope{Source: "daemon", Items: []apitypes.SolutionSummaryDTO{}})
+				}
+				fmt.Fprintln(stdout, "No template repositories registered.")
+				return 0
+			}
+			targetRepo, err := pickRepoFromDTOs(repos, *repoFlag)
+			if err != nil {
+				fmt.Fprintf(stderr, "error: %v\n", err)
+				return 1
+			}
+			page, err := cli.ListSolutions(ctx, targetRepo, client.ListSolutionsOptions{
+				Query:    query,
+				Category: *category,
+				Tag:      *tag,
+				Maturity: *maturity,
+				Limit:    *limit,
+			})
+			if err != nil {
+				fmt.Fprintf(stderr, "error: list solutions: %v\n", err)
+				return 1
+			}
+			if *jsonOut {
+				items := page.Items
+				if items == nil {
+					items = []apitypes.SolutionSummaryDTO{}
+				}
+				return writeJSON(stdout, stderr, lsEnvelope{
+					Repo:       targetRepo,
+					Source:     "daemon",
+					Total:      page.Total,
+					Items:      items,
+					NextCursor: page.NextCursor,
+				})
+			}
+			printSolutionTable(stdout, targetRepo, page.Items, page.Total)
 			return 0
 		}
-		targetRepo, err := pickRepoFromDTOs(repos, *repoFlag)
-		if err != nil {
-			fmt.Fprintf(stderr, "error: %v\n", err)
-			return 1
-		}
-		page, err := cli.ListSolutions(ctx, targetRepo, client.ListSolutionsOptions{
-			Query:    query,
-			Category: *category,
-			Tag:      *tag,
-			Maturity: *maturity,
-			Limit:    *limit,
-		})
-		if err != nil {
-			fmt.Fprintf(stderr, "error: list solutions: %v\n", err)
-			return 1
-		}
-		if *jsonOut {
-			items := page.Items
-			if items == nil {
-				items = []apitypes.SolutionSummaryDTO{}
-			}
-			return writeJSON(stdout, stderr, lsEnvelope{
-				Repo:       targetRepo,
-				Source:     "daemon",
-				Total:      page.Total,
-				Items:      items,
-				NextCursor: page.NextCursor,
-			})
-		}
-		printSolutionTable(stdout, targetRepo, page.Items, page.Total)
-		return 0
 	}
 
 	// Read-only local fallback when no leader daemon is running.
@@ -337,6 +395,7 @@ func runCheck(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	fs := flag.NewFlagSet("check", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	repoFlag := fs.String("repo", "", "Repository ID (supports 'official' alias lookup)")
+	_ = fs.Bool("no-daemon", false, "Run local read-only verification without contacting daemon")
 	jsonOut := fs.Bool("json", false, "Emit JSON output")
 
 	if err := fs.Parse(reordered); err != nil {
@@ -534,6 +593,7 @@ func runRepoRegister(ctx context.Context, args []string, stdout, stderr io.Write
 func runRepoList(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("repo list", flag.ContinueOnError)
 	fs.SetOutput(stderr)
+	noDaemon := fs.Bool("no-daemon", false, "Force local read-only fallback without contacting daemon")
 	jsonOut := fs.Bool("json", false, "Emit JSON output")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -543,14 +603,20 @@ func runRepoList(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	}
 
 	var items []apitypes.RepoDTO
-	if cli, _, ok := app.ConnectLeader(ctx, ""); ok {
-		repos, err := cli.ListRepos(ctx)
-		if err != nil {
-			fmt.Fprintf(stderr, "error: list repos from daemon: %v\n", err)
-			return 1
+	usedDaemon := false
+	if !*noDaemon {
+		if cli, _, ok := app.ConnectLeader(ctx, ""); ok {
+			defer cli.CloseIdleConnections()
+			repos, err := cli.ListRepos(ctx)
+			if err != nil {
+				fmt.Fprintf(stderr, "error: list repos from daemon: %v\n", err)
+				return 1
+			}
+			items = repos
+			usedDaemon = true
 		}
-		items = repos
-	} else {
+	}
+	if !usedDaemon {
 		svc, err := app.OpenLocalService(app.LocalConfig{ReadOnly: true})
 		if err != nil {
 			fmt.Fprintf(stderr, "error: initialize local service: %v\n", err)
@@ -648,6 +714,7 @@ func runSync(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	remote := fs.String("remote", "", "Optional git remote name")
 	branch := fs.String("branch", "", "Optional git branch name")
 	timeout := fs.Duration("timeout", 0, "Bounded command timeout (default 15s status / 30s network)")
+	noDaemon := fs.Bool("no-daemon", false, "Force local read-only fallback (rejects mutating pull/push)")
 	jsonOut := fs.Bool("json", false, "Emit JSON output")
 
 	if err := fs.Parse(reordered); err != nil {
@@ -670,6 +737,10 @@ func runSync(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	default:
 		fmt.Fprintf(stderr, "error: unsupported sync action %q (allowed: status, pull, push)\n", action)
 		return 2
+	}
+	if *noDaemon && action != "status" {
+		fmt.Fprintf(stderr, "error: %s: git %s requires a writable daemon (disabled by --no-daemon)\n", domain.ErrDaemonRequired, action)
+		return 1
 	}
 
 	dur := *timeout

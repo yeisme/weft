@@ -4,10 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/color"
+	"image/png"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -295,4 +299,271 @@ func initMinimalGitPromptRepo(t *testing.T) string {
 		}
 	}
 	return dir
+}
+
+func shortCLITmpDir(t *testing.T) string {
+	t.Helper()
+	base := "/tmp"
+	if runtime.GOOS == "windows" {
+		base = ""
+	}
+	dir, err := os.MkdirTemp(base, "weft-cli-*")
+	if err != nil {
+		t.Fatalf("MkdirTemp: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
+func writeSamplePNGFile(t *testing.T, dir, name string) string {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, 16, 16))
+	for y := 2; y < 14; y++ {
+		for x := 2; x < 14; x++ {
+			img.SetNRGBA(x, y, color.NRGBA{R: 50, G: 180, B: 220, A: 255})
+		}
+	}
+	p := filepath.Join(dir, name)
+	f, err := os.Create(p)
+	if err != nil {
+		t.Fatalf("create sample png: %v", err)
+	}
+	if err := png.Encode(f, img); err != nil {
+		_ = f.Close()
+		t.Fatalf("encode sample png: %v", err)
+	}
+	_ = f.Close()
+	return p
+}
+
+func TestDaemonAndVaultCLICommandsEndToEnd(t *testing.T) {
+	dataDir := shortCLITmpDir(t)
+	t.Setenv("WEFT_DATA", dataDir)
+	t.Setenv("WEFT_ENDPOINT", "")
+
+	var stdout, stderr bytes.Buffer
+
+	// 1. daemon status when stopped (path-free JSON, clean stderr).
+	code := run(context.Background(), []string{"daemon", "status", "--json"}, &stdout, &stderr)
+	if code != 0 || stderr.Len() != 0 {
+		t.Fatalf("daemon status (stopped) code=%d stderr=%s", code, stderr.String())
+	}
+	var st struct {
+		Running    bool   `json:"running"`
+		Endpoint   string `json:"endpoint"`
+		Role       string `json:"role"`
+		ActiveJobs int    `json:"active_jobs"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &st); err != nil || st.Running {
+		t.Fatalf("unexpected stopped status: err=%v st=%+v raw=%s", err, st, stdout.String())
+	}
+
+	// 2. vault list --no-daemon when empty returns clean 0 items.
+	stdout.Reset()
+	stderr.Reset()
+	code = run(context.Background(), []string{"vault", "list", "--no-daemon", "--json"}, &stdout, &stderr)
+	if code != 0 || stderr.Len() != 0 {
+		t.Fatalf("vault list empty code=%d stderr=%s", code, stderr.String())
+	}
+	var emptyList struct {
+		Source string `json:"source"`
+		Total  int    `json:"total"`
+		Items  []any  `json:"items"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &emptyList); err != nil || emptyList.Source != "local" || emptyList.Total != 0 {
+		t.Fatalf("unexpected empty vault list: err=%v resp=%+v", err, emptyList)
+	}
+
+	// 3. --no-daemon strictly rejects vault ingest and vault gc with DAEMON_REQUIRED.
+	imgPath := writeSamplePNGFile(t, t.TempDir(), "hero_shot.png")
+	stdout.Reset()
+	stderr.Reset()
+	code = run(context.Background(), []string{"vault", "ingest", "--no-daemon", "--file", imgPath}, &stdout, &stderr)
+	if code == 0 || !strings.Contains(stderr.String(), "DAEMON_REQUIRED") {
+		t.Fatalf("expected DAEMON_REQUIRED on vault ingest --no-daemon, code=%d stderr=%s", code, stderr.String())
+	}
+	stdout.Reset()
+	stderr.Reset()
+	code = run(context.Background(), []string{"vault", "gc", "--no-daemon"}, &stdout, &stderr)
+	if code == 0 || !strings.Contains(stderr.String(), "DAEMON_REQUIRED") {
+		t.Fatalf("expected DAEMON_REQUIRED on vault gc --no-daemon, code=%d stderr=%s", code, stderr.String())
+	}
+
+	// 4. Start live UDS daemon in-process and exercise daemon status, vault ingest/list/gc, and daemon stop.
+	rt, err := app.StartServer(context.Background(), app.ServerConfig{
+		UseUDS:       true,
+		DataDir:      dataDir,
+		DisableWatch: true,
+	})
+	if err != nil {
+		t.Fatalf("StartServer(UseUDS): %v", err)
+	}
+	waitDone := make(chan error, 1)
+	go func() {
+		waitDone <- rt.Wait(context.Background())
+	}()
+	defer func() {
+		_ = rt.Shutdown(context.Background())
+	}()
+
+	stdout.Reset()
+	stderr.Reset()
+	code = run(context.Background(), []string{"daemon", "status", "--json"}, &stdout, &stderr)
+	if code != 0 || stderr.Len() != 0 {
+		t.Fatalf("daemon status (running) code=%d stderr=%s", code, stderr.String())
+	}
+	if strings.Contains(stdout.String(), dataDir) || strings.Contains(stdout.String(), "/Users/") {
+		t.Fatalf("daemon status JSON leaked host path: %s", stdout.String())
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &st); err != nil || !st.Running || st.Role != "leader" {
+		t.Fatalf("unexpected running daemon status: err=%v st=%+v", err, st)
+	}
+	if runtime.GOOS != "windows" && st.Endpoint != "unix-socket" {
+		t.Fatalf("expected sanitized unix-socket endpoint, got %q", st.Endpoint)
+	}
+
+	// 5. vault ingest via live UDS daemon (path-free JSON).
+	stdout.Reset()
+	stderr.Reset()
+	code = run(context.Background(), []string{
+		"vault", "ingest", "--file", imgPath, "--title", "CLI Hero", "--kind", "slot", "--slot", "head_core", "--json",
+	}, &stdout, &stderr)
+	if code != 0 || stderr.Len() != 0 {
+		t.Fatalf("vault ingest code=%d stderr=%s stdout=%s", code, stderr.String(), stdout.String())
+	}
+	if strings.Contains(stdout.String(), imgPath) || strings.Contains(stdout.String(), dataDir) || strings.Contains(stdout.String(), "/Users/") {
+		t.Fatalf("vault ingest JSON leaked host path: %s", stdout.String())
+	}
+
+	// 6. vault list via daemon AND via --no-daemon read-only local fallback.
+	stdout.Reset()
+	stderr.Reset()
+	code = run(context.Background(), []string{"vault", "list", "--slot", "head_core", "--json"}, &stdout, &stderr)
+	if code != 0 || stderr.Len() != 0 {
+		t.Fatalf("vault list (daemon) code=%d stderr=%s", code, stderr.String())
+	}
+	var daemonList struct {
+		Source string `json:"source"`
+		Total  int    `json:"total"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &daemonList); err != nil || daemonList.Source != "daemon" || daemonList.Total != 1 {
+		t.Fatalf("unexpected daemon vault list: err=%v resp=%+v raw=%s", err, daemonList, stdout.String())
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	code = run(context.Background(), []string{"vault", "list", "--no-daemon", "--slot", "head_core", "--json"}, &stdout, &stderr)
+	if code != 0 || stderr.Len() != 0 {
+		t.Fatalf("vault list (--no-daemon) code=%d stderr=%s", code, stderr.String())
+	}
+	var localList struct {
+		Source string `json:"source"`
+		Total  int    `json:"total"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &localList); err != nil || localList.Source != "local" || localList.Total != 1 {
+		t.Fatalf("unexpected local --no-daemon vault list: err=%v resp=%+v raw=%s", err, localList, stdout.String())
+	}
+
+	// 7. vault gc via daemon.
+	stdout.Reset()
+	stderr.Reset()
+	code = run(context.Background(), []string{"vault", "gc", "--json"}, &stdout, &stderr)
+	if code != 0 || stderr.Len() != 0 {
+		t.Fatalf("vault gc code=%d stderr=%s", code, stderr.String())
+	}
+	if strings.Contains(stdout.String(), dataDir) || strings.Contains(stdout.String(), "/Users/") {
+		t.Fatalf("vault gc JSON leaked host path: %s", stdout.String())
+	}
+
+	// 8. daemon stop drains cleanly.
+	stdout.Reset()
+	stderr.Reset()
+	code = run(context.Background(), []string{"daemon", "stop", "--json"}, &stdout, &stderr)
+	if code != 0 || stderr.Len() != 0 {
+		t.Fatalf("daemon stop code=%d stderr=%s stdout=%s", code, stderr.String(), stdout.String())
+	}
+	select {
+	case err := <-waitDone:
+		if err != nil {
+			t.Fatalf("daemon Wait returned error after stop: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for daemon Wait to finish after stop")
+	}
+}
+
+func TestDetachedServeAndDaemonRestartSubprocess(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("detached UDS subprocess lifecycle test runs on unix")
+	}
+
+	binDir := shortCLITmpDir(t)
+	weftBin := filepath.Join(binDir, "weft")
+	buildCmd := exec.Command("go", "build", "-o", weftBin, ".")
+	buildCmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOPRIVATE=github.com/yeisme/*")
+	if out, err := buildCmd.CombinedOutput(); err != nil {
+		t.Fatalf("go build ./cmd/weft failed: %v\n%s", err, string(out))
+	}
+
+	dataDir := shortCLITmpDir(t)
+	env := append(os.Environ(), "WEFT_DATA="+dataDir, "WEFT_ENDPOINT=", "WEFT_BIN="+weftBin)
+
+	runBin := func(args ...string) (string, string) {
+		t.Helper()
+		cmd := exec.Command(weftBin, args...)
+		cmd.Env = env
+		var outBuf, errBuf bytes.Buffer
+		cmd.Stdout = &outBuf
+		cmd.Stderr = &errBuf
+		if err := cmd.Run(); err != nil {
+			t.Fatalf("weft %v failed: %v\nstdout: %s\nstderr: %s", args, err, outBuf.String(), errBuf.String())
+		}
+		return outBuf.String(), errBuf.String()
+	}
+
+	// Always clean up detached daemon on test exit.
+	t.Cleanup(func() {
+		cmd := exec.Command(weftBin, "daemon", "stop")
+		cmd.Env = env
+		_ = cmd.Run()
+	})
+
+	// 1. `weft serve --detach --idle-timeout=15m` spawns detached UDS daemon and exits promptly.
+	out, errOut := runBin("serve", "--detach", "--idle-timeout=15m")
+	if errOut != "" || !strings.Contains(out, "detached") || strings.Contains(out, dataDir) {
+		t.Fatalf("unexpected serve --detach output: stdout=%q stderr=%q", out, errOut)
+	}
+
+	// 2. `weft daemon status --json` sees running daemon PID1.
+	stOut, stErr := runBin("daemon", "status", "--json")
+	if stErr != "" {
+		t.Fatalf("daemon status stderr=%q", stErr)
+	}
+	var st1 struct {
+		Running bool `json:"running"`
+		PID     int  `json:"pid"`
+	}
+	if err := json.Unmarshal([]byte(stOut), &st1); err != nil || !st1.Running || st1.PID <= 0 {
+		t.Fatalf("unexpected status #1: err=%v st=%+v raw=%s", err, st1, stOut)
+	}
+
+	// 3. `weft daemon restart --json` cleanly replaces daemon with a new PID2.
+	rstOut, rstErr := runBin("daemon", "restart", "--json")
+	if rstErr != "" || strings.Contains(rstOut, dataDir) {
+		t.Fatalf("daemon restart stderr=%q stdout=%q", rstErr, rstOut)
+	}
+	var rst struct {
+		Restarted bool `json:"restarted"`
+		Running   bool `json:"running"`
+		PID       int  `json:"pid"`
+	}
+	if err := json.Unmarshal([]byte(rstOut), &rst); err != nil || !rst.Restarted || !rst.Running || rst.PID <= 0 || rst.PID == st1.PID {
+		t.Fatalf("unexpected restart result: err=%v rst=%+v prevPID=%d raw=%s", err, rst, st1.PID, rstOut)
+	}
+
+	// 4. `weft daemon stop --json` stops the restarted daemon cleanly.
+	stopOut, stopErr := runBin("daemon", "stop", "--json")
+	if stopErr != "" || !strings.Contains(stopOut, `"stopped": true`) {
+		t.Fatalf("daemon stop stdout=%q stderr=%q", stopOut, stopErr)
+	}
 }

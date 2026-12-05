@@ -264,11 +264,12 @@ type CreateJobInput struct {
 
 // HealthInfo summarizes daemon control-plane readiness and mode.
 type HealthInfo struct {
-	Version   string
-	API       int
-	Role      string // "leader" | "client" | "readonly"
-	Mode      string // "rw" | "ro"
-	StartedAt time.Time
+	Version    string
+	API        int
+	Role       string // "leader" | "client" | "readonly"
+	Mode       string // "rw" | "ro"
+	ActiveJobs int
+	StartedAt  time.Time
 }
 
 // Service is the unified kernel use-case facade consumed by httpapi, daemon,

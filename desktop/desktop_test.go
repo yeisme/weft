@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -714,4 +715,157 @@ func TestAttachOrSpawnFakeSpawner(t *testing.T) {
 	if err != nil || gotBin != bundledWeft {
 		t.Fatalf("resolveWeftBinaryFrom = (%q, %v), want bundled %q", gotBin, err, bundledWeft)
 	}
+}
+
+func TestDesktopMediaProxyAgainstLiveUDSDaemon(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("live UDS desktop proxy integration test runs on unix")
+	}
+
+	repoRoot, err := filepath.Abs("..")
+	if err != nil {
+		t.Fatalf("resolve repo root: %v", err)
+	}
+	binDir := shortDesktopTmpDir(t)
+	weftBin := filepath.Join(binDir, "weft")
+	buildCmd := exec.Command("go", "build", "-o", weftBin, "./cmd/weft")
+	buildCmd.Dir = repoRoot
+	buildCmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOPRIVATE=github.com/yeisme/*")
+	if out, err := buildCmd.CombinedOutput(); err != nil {
+		t.Fatalf("go build ./cmd/weft failed: %v\n%s", err, string(out))
+	}
+
+	dataDir := shortDesktopTmpDir(t)
+	daemonCtx, daemonCancel := context.WithCancel(context.Background())
+	defer daemonCancel()
+
+	var daemonLogs bytes.Buffer
+	daemonCmd := exec.CommandContext(daemonCtx, weftBin, "serve", "--uds")
+	daemonCmd.Env = append(os.Environ(), "WEFT_DATA="+dataDir, "WEFT_ALLOWED_ROOTS=")
+	daemonCmd.Stdout = &daemonLogs
+	daemonCmd.Stderr = &daemonLogs
+	if err := daemonCmd.Start(); err != nil {
+		t.Fatalf("start live weft serve --uds: %v", err)
+	}
+	defer func() {
+		daemonCancel()
+		_ = daemonCmd.Wait()
+	}()
+
+	// Poll discovery file & health probe until live UDS daemon is ready.
+	var ep, tok string
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		ep, tok = resolveDaemonTarget(dataDir, "", func(string) string { return "" })
+		if cli, health, ok := probeDaemon(context.Background(), ep, tok, 300*time.Millisecond); ok && health.Role == "leader" {
+			cli.CloseIdleConnections()
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if !strings.HasPrefix(ep, "unix://") {
+		t.Fatalf("expected live unix:// endpoint, got %q (logs=%s)", ep, daemonLogs.String())
+	}
+
+	cli, err := client.New(client.Options{Endpoint: ep, Token: tok})
+	if err != nil {
+		t.Fatalf("client.New: %v", err)
+	}
+	defer cli.CloseIdleConnections()
+
+	// 1. Ingest a real PNG over UDS.
+	pngBytes := samplePNGBytes(t)
+	ing, err := cli.IngestAsset(context.Background(), bytes.NewReader(pngBytes), "live_hero.png", client.IngestAssetOptions{
+		Kind:        "slot",
+		Slot:        "head_core",
+		Title:       "Live Hero",
+		SourceLabel: "desktop",
+	})
+	if err != nil {
+		t.Fatalf("client.IngestAsset against live UDS daemon: %v", err)
+	}
+
+	// 2. Wire desktop/handler.go appHandler against the live UDS daemon.
+	h := newAppHandler(fstest.MapFS{"index.html": {Data: []byte("ok")}}, ep, tok)
+
+	// 2a. Proxied GET /api/v1/health returns live leader health with active_jobs.
+	hw := httptest.NewRecorder()
+	h.ServeHTTP(hw, httptest.NewRequest(http.MethodGet, "mygo://localhost/api/v1/health", nil))
+	if hw.Code != http.StatusOK {
+		t.Fatalf("proxied /api/v1/health status=%d body=%s", hw.Code, hw.Body.String())
+	}
+	var healthResp apitypes.HealthResponse
+	if err := json.Unmarshal(hw.Body.Bytes(), &healthResp); err != nil {
+		t.Fatalf("decode proxied health: %v", err)
+	}
+	if healthResp.Role != "leader" || healthResp.API != apitypes.APIVersion || healthResp.ActiveJobs != 0 {
+		t.Fatalf("unexpected proxied health: %+v", healthResp)
+	}
+
+	// 2b. Channel 1 /media/{asset_id}/thumb256 & preview1024 stream live derived PNGs with ETag + immutable + 304.
+	mw := httptest.NewRecorder()
+	h.ServeHTTP(mw, httptest.NewRequest(http.MethodGet, "mygo://localhost/media/"+ing.Asset.ID+"/thumb256", nil))
+	if mw.Code != http.StatusOK {
+		t.Fatalf("/media/thumb256 status=%d body=%s", mw.Code, mw.Body.String())
+	}
+	if mw.Header().Get("Content-Type") != "image/png" {
+		t.Fatalf("/media/thumb256 Content-Type=%q, want image/png", mw.Header().Get("Content-Type"))
+	}
+	if cc := mw.Header().Get("Cache-Control"); !strings.Contains(cc, "immutable") {
+		t.Fatalf("/media/thumb256 Cache-Control=%q, want immutable", cc)
+	}
+	etag := mw.Header().Get("ETag")
+	if etag == "" {
+		t.Fatal("/media/thumb256 missing ETag")
+	}
+	if _, err := png.Decode(bytes.NewReader(mw.Body.Bytes())); err != nil {
+		t.Fatalf("/media/thumb256 did not return valid PNG bytes: %v", err)
+	}
+
+	req304 := httptest.NewRequest(http.MethodGet, "mygo://localhost/media/"+ing.Asset.ID+"/thumb256", nil)
+	req304.Header.Set("If-None-Match", etag)
+	mw304 := httptest.NewRecorder()
+	h.ServeHTTP(mw304, req304)
+	if mw304.Code != http.StatusNotModified {
+		t.Fatalf("/media/thumb256 If-None-Match status=%d, want 304", mw304.Code)
+	}
+
+	pw := httptest.NewRecorder()
+	h.ServeHTTP(pw, httptest.NewRequest(http.MethodGet, "mygo://localhost/media/"+ing.Asset.ID+"/preview1024", nil))
+	if pw.Code != http.StatusOK {
+		t.Fatalf("/media/preview1024 status=%d body=%s", pw.Code, pw.Body.String())
+	}
+
+	// 2c. WebView proxy MUST block /api/v1/admin/* with 403 FORBIDDEN_ORIGIN.
+	adminReq := httptest.NewRequest(http.MethodPost, "mygo://localhost/api/v1/admin/repos", bytes.NewBufferString(`{"path":"/tmp"}`))
+	adminW := httptest.NewRecorder()
+	h.ServeHTTP(adminW, adminReq)
+	if adminW.Code != http.StatusForbidden {
+		t.Fatalf("WebView proxy /api/v1/admin/repos status=%d, want 403", adminW.Code)
+	}
+
+	// 2d. Channel 2 RequestMediaCap -> live MediaServer 206 Range streaming.
+	capInfo, err := cli.RequestMediaCap(context.Background(), ing.Asset.ID, "original")
+	if err != nil {
+		t.Fatalf("RequestMediaCap: %v", err)
+	}
+	rangeReq, _ := http.NewRequest(http.MethodGet, capInfo.URL, nil)
+	rangeReq.Header.Set("Origin", "mygo://localhost")
+	rangeReq.Header.Set("Range", "bytes=0-15")
+	rangeResp, err := http.DefaultClient.Do(rangeReq)
+	if err != nil {
+		t.Fatalf("MediaServer Range GET: %v", err)
+	}
+	rangeData, _ := io.ReadAll(rangeResp.Body)
+	rangeResp.Body.Close()
+	if rangeResp.StatusCode != http.StatusPartialContent || !bytes.Equal(rangeData, pngBytes[:16]) {
+		t.Fatalf("MediaServer Range response status=%d got=%x want=%x", rangeResp.StatusCode, rangeData, pngBytes[:16])
+	}
+
+	// 3. Cleanly drain-stop the live UDS daemon subprocess.
+	drainResp, err := cli.AdminDrain(context.Background())
+	if err != nil || !drainResp.Draining {
+		t.Fatalf("AdminDrain live daemon = (%+v, %v)", drainResp, err)
+	}
+	waitForDaemonExit(context.Background(), ep, tok, 300*time.Millisecond, 3*time.Second)
 }

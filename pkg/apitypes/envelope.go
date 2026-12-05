@@ -23,11 +23,12 @@ type ErrorEnvelope struct {
 
 // HealthResponse is returned by GET /api/v1/health.
 type HealthResponse struct {
-	Version   string    `json:"version"`
-	API       int       `json:"api"`
-	Role      string    `json:"role"` // "leader" | "client" | "readonly"
-	Mode      string    `json:"mode"` // "rw" | "ro"
-	StartedAt time.Time `json:"started_at"`
+	Version    string    `json:"version"`
+	API        int       `json:"api"`
+	Role       string    `json:"role"` // "leader" | "client" | "readonly"
+	Mode       string    `json:"mode"` // "rw" | "ro"
+	ActiveJobs int       `json:"active_jobs"`
+	StartedAt  time.Time `json:"started_at"`
 }
 
 // DrainResponse is returned by POST /api/v1/admin/drain.

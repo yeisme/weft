@@ -425,6 +425,30 @@ func (c *Client) DeleteCollectionItem(ctx context.Context, collectionID, assetID
 	return err
 }
 
+// VaultGCResponse is returned by POST /api/v1/admin/vault/gc.
+type VaultGCResponse struct {
+	Retention  string   `json:"retention"`
+	SweptCount int      `json:"swept_count"`
+	SweptBlobs []string `json:"swept_blobs"`
+}
+
+// VaultGC calls POST /api/v1/admin/vault/gc to sweep expired unreferenced blobs
+// through the single-writer daemon.
+func (c *Client) VaultGC(ctx context.Context, retention time.Duration) (VaultGCResponse, error) {
+	req := struct {
+		RetentionSeconds int64 `json:"retention_seconds,omitempty"`
+	}{}
+	if retention > 0 {
+		req.RetentionSeconds = int64(retention / time.Second)
+		if req.RetentionSeconds <= 0 {
+			req.RetentionSeconds = 1
+		}
+	}
+	var out VaultGCResponse
+	_, err := c.doJSON(ctx, http.MethodPost, "/api/v1/admin/vault/gc", req, nil, &out)
+	return out, err
+}
+
 func (c *Client) withStreamTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
 	if ctx == nil {
 		ctx = context.Background()
