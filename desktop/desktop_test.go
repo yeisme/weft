@@ -457,8 +457,8 @@ func TestBindResultsHaveNoAbsolutePaths(t *testing.T) {
 		t.Fatalf("PickRepository = (%+v, %v)", grant, err)
 	}
 	jobRef, err := h.ImportFiles(ctx, ImportOptions{Kind: "slot", Slot: "head_core"})
-	if err != nil || jobRef == nil || jobRef.Imported != 1 {
-		t.Fatalf("ImportFiles = (%+v, %v)", jobRef, err)
+	if err != nil || jobRef == nil || jobRef.Imported != 1 || jobRef.Progress != 1.0 || jobRef.CreatedAt.IsZero() {
+		t.Fatalf("ImportFiles = (%+v, %v), want imported=1 progress=1.0 non-zero created_at", jobRef, err)
 	}
 	pasted, err := h.PasteClipboardToVault(ctx)
 	if err != nil || pasted == nil || pasted.Asset.ID != "ast_01INGESTED" {

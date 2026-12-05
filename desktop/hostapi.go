@@ -82,12 +82,14 @@ type ImportOptions struct {
 
 // JobRef summarizes a native batch import without exposing any host paths.
 type JobRef struct {
-	ID        string   `json:"id"`
-	Kind      string   `json:"kind"`
-	State     string   `json:"state"`
-	AssetIDs  []string `json:"asset_ids,omitempty"`
-	Imported  int      `json:"imported"`
-	DedupeHit int      `json:"dedupe_hit,omitempty"`
+	ID        string    `json:"id"`
+	Kind      string    `json:"kind"`
+	State     string    `json:"state"`
+	Progress  float64   `json:"progress"`
+	CreatedAt time.Time `json:"created_at"`
+	AssetIDs  []string  `json:"asset_ids,omitempty"`
+	Imported  int       `json:"imported"`
+	DedupeHit int       `json:"dedupe_hit,omitempty"`
 }
 
 type daemonAPI interface {
@@ -540,10 +542,13 @@ func (h *Host) handleFileDrop(ctx context.Context, paths []string) {
 }
 
 func (h *Host) ingestLocalFiles(ctx context.Context, d daemonAPI, paths []string, opts ImportOptions, sourceLabel string) (*JobRef, error) {
+	now := time.Now().UTC()
 	ref := &JobRef{
-		ID:    fmt.Sprintf("ingest_%d", time.Now().UTC().UnixNano()),
-		Kind:  "vault_ingest",
-		State: "succeeded",
+		ID:        fmt.Sprintf("ingest_%d", now.UnixNano()),
+		Kind:      "vault_ingest",
+		State:     "succeeded",
+		Progress:  1.0,
+		CreatedAt: now,
 	}
 	for _, p := range paths {
 		resp, err := h.ingestOneLocalFile(ctx, d, p, opts, sourceLabel)

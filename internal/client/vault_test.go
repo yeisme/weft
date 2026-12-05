@@ -167,6 +167,7 @@ func TestClientM2VaultAndUDSTransport(t *testing.T) {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		_ = json.NewEncoder(w).Encode(client.MediaCapability{
 			URL:       "http://127.0.0.1:54321/m/signed-cap",
+			Cap:       "signed-cap",
 			ExpiresAt: time.Now().UTC().Add(10 * time.Minute),
 			AssetID:   body["asset_id"],
 			Variant:   body["variant"],
@@ -206,11 +207,19 @@ func TestClientM2VaultAndUDSTransport(t *testing.T) {
 	mux.HandleFunc("PUT /api/v1/vault/collections/{id}/items", func(w http.ResponseWriter, r *http.Request) {
 		var req apitypes.UpsertCollectionItemRequest
 		_ = json.NewDecoder(r.Body).Decode(&req)
-		_ = json.NewEncoder(w).Encode(apitypes.CollectionItemDTO{
-			CollectionID: r.PathValue("id"),
-			AssetID:      req.AssetID,
-			Position:     req.Position,
-			BindingRole:  req.BindingRole,
+		colID := r.PathValue("id")
+		_ = json.NewEncoder(w).Encode(apitypes.CollectionDTO{
+			ID:       colID,
+			Kind:     "subject_kit",
+			Name:     "Main Kit",
+			Revision: 2,
+			ETag:     `W/"2"`,
+			Items: []apitypes.CollectionItemDTO{{
+				CollectionID: colID,
+				AssetID:      req.AssetID,
+				Position:     req.Position,
+				BindingRole:  req.BindingRole,
+			}},
 		})
 	})
 
@@ -297,7 +306,7 @@ func TestClientM2VaultAndUDSTransport(t *testing.T) {
 
 	// RequestMediaCap.
 	capResp, err := c.RequestMediaCap(ctx, "ast_01TEST", "original")
-	if err != nil || !strings.HasPrefix(capResp.URL, "http://127.0.0.1:") {
+	if err != nil || !strings.HasPrefix(capResp.URL, "http://127.0.0.1:") || capResp.Cap != "signed-cap" {
 		t.Fatalf("RequestMediaCap = (%+v, %v)", capResp, err)
 	}
 
@@ -328,12 +337,12 @@ func TestClientM2VaultAndUDSTransport(t *testing.T) {
 	if err != nil || len(cols.Items) != 1 {
 		t.Fatalf("ListCollections = (%+v, %v)", cols, err)
 	}
-	item, err := c.UpsertCollectionItem(ctx, "col_1", apitypes.UpsertCollectionItemRequest{
+	updatedCol, err := c.UpsertCollectionItem(ctx, "col_1", apitypes.UpsertCollectionItemRequest{
 		AssetID:     "ast_01TEST",
 		Position:    1.5,
 		BindingRole: "identity_source",
 	})
-	if err != nil || item.BindingRole != "identity_source" {
-		t.Fatalf("UpsertCollectionItem = (%+v, %v)", item, err)
+	if err != nil || updatedCol.ID != "col_1" || len(updatedCol.Items) != 1 || updatedCol.Items[0].BindingRole != "identity_source" {
+		t.Fatalf("UpsertCollectionItem = (%+v, %v)", updatedCol, err)
 	}
 }

@@ -60,6 +60,7 @@ type ListLinksOptions struct {
 // loopback capability streaming (originals / >8 MiB / video Range).
 type MediaCapability struct {
 	URL       string    `json:"url"`
+	Cap       string    `json:"cap,omitempty"`
 	ExpiresAt time.Time `json:"expires_at"`
 	AssetID   string    `json:"asset_id,omitempty"`
 	Variant   string    `json:"variant,omitempty"`
@@ -408,9 +409,10 @@ func (c *Client) CreateCollection(ctx context.Context, req apitypes.CreateCollec
 	return out, err
 }
 
-// UpsertCollectionItem calls PUT /api/v1/vault/collections/{id}/items.
-func (c *Client) UpsertCollectionItem(ctx context.Context, collectionID string, req apitypes.UpsertCollectionItemRequest) (apitypes.CollectionItemDTO, error) {
-	var out apitypes.CollectionItemDTO
+// UpsertCollectionItem calls PUT /api/v1/vault/collections/{id}/items and
+// returns the updated CollectionDTO (matching httpapi/vault.go).
+func (c *Client) UpsertCollectionItem(ctx context.Context, collectionID string, req apitypes.UpsertCollectionItemRequest) (apitypes.CollectionDTO, error) {
+	var out apitypes.CollectionDTO
 	path := fmt.Sprintf("/api/v1/vault/collections/%s/items", url.PathEscape(collectionID))
 	_, err := c.doJSON(ctx, http.MethodPut, path, req, nil, &out)
 	return out, err
