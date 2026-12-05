@@ -111,7 +111,9 @@ export function ingestAsset(
   const safeName = sanitizeDisplayFilename(
     input.filename ?? (input.file instanceof File ? input.file.name : undefined),
   )
-  form.append('file', input.file, safeName)
+  // Streaming multipart ingest reads parts sequentially: append metadata BEFORE `file`
+  // so the server captures source_label/slot/title before streaming blob bytes.
+  form.append('source_label', sanitizeSourceLabel(input.source_label))
   if (input.title) form.append('title', input.title)
   if (input.note) form.append('note', input.note)
   if (input.kind) form.append('kind', input.kind)
@@ -119,7 +121,7 @@ export function ingestAsset(
   if (input.view_id) form.append('view_id', input.view_id)
   if (input.rights) form.append('rights', input.rights)
   if (input.sensitivity) form.append('sensitivity', input.sensitivity)
-  form.append('source_label', sanitizeSourceLabel(input.source_label))
+  form.append('file', input.file, safeName)
 
   return request<IngestAssetResponse>(`${BASE}/assets:ingest`, {
     method: 'POST',

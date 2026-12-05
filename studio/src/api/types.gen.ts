@@ -639,7 +639,7 @@ export interface MediaCapRequest {
 
 export interface MediaCapResponse {
   url: string
-  token?: string
+  cap?: string
   expires_at?: string
   asset_id?: string
   variant?: string

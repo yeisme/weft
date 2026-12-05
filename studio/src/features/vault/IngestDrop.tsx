@@ -91,12 +91,20 @@ export function IngestDrop({ defaultSlot, readOnly = false, onIngested }: Ingest
           description: `weft://asset/${res.asset.id}`,
         })
       } else {
-        upsertJob(res)
+        const normalizedJob = {
+          ...res,
+          progress: res.progress ?? (res.state === 'succeeded' ? 1 : 0),
+          created_at: res.created_at || new Date().toISOString(),
+        }
+        upsertJob(normalizedJob)
         onIngested()
         pushToast({
-          tone: 'info',
-          title: 'Desktop import job started',
-          description: res.id,
+          tone: normalizedJob.state === 'succeeded' ? 'success' : 'info',
+          title:
+            normalizedJob.state === 'succeeded'
+              ? 'Desktop import complete'
+              : 'Desktop import job started',
+          description: normalizedJob.id,
         })
       }
     } catch (err) {

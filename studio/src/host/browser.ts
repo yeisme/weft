@@ -83,9 +83,10 @@ export function createBrowserHost(): HostAdapter {
         return null
       }
       const form = new FormData()
-      form.append('file', file, file.name || 'clipboard.png')
+      // Append metadata parts before `file` for streaming multipart ingest.
       form.append('source_label', 'clipboard')
       form.append('kind', 'reference')
+      form.append('file', file, file.name || 'clipboard.png')
       return request<IngestAssetResponse>('/api/v1/vault/assets:ingest', {
         method: 'POST',
         body: form,

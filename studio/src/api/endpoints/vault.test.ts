@@ -145,10 +145,15 @@ describe('Vault API client & dual-channel media resolver', () => {
     expect(calls[0].url).toContain('qa=approved')
     expect(calls[1].url).toBe('/api/v1/vault/assets/ast_1')
 
-    // Ingest strips any path separators from filename and source_label!
+    // Ingest strips any path separators from filename and source_label, AND
+    // appends all metadata fields BEFORE `file` for streaming multipart ingest!
     expect(calls[2].url).toBe('/api/v1/vault/assets:ingest')
     expect(calls[2].body).toBeInstanceOf(FormData)
     const form = calls[2].body as FormData
+    const formKeys = Array.from(form.keys())
+    expect(formKeys[formKeys.length - 1]).toBe('file')
+    expect(formKeys.indexOf('source_label')).toBeLessThan(formKeys.indexOf('file'))
+    expect(formKeys.indexOf('slot')).toBeLessThan(formKeys.indexOf('file'))
     expect(form.get('source_label')).toBe('upload')
     expect((form.get('file') as File).name).toBe('head.png')
 
