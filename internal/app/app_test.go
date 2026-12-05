@@ -3,6 +3,8 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"image"
@@ -18,8 +20,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yeisme/promptrepo"
 	"github.com/yeisme/weft/internal/client"
 	"github.com/yeisme/weft/internal/daemon"
+	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/platform"
 	"github.com/yeisme/weft/internal/registry"
 	"github.com/yeisme/weft/pkg/apitypes"
@@ -708,5 +712,393 @@ func TestUDSDaemonIdleTimeoutTracksSSEAndExitsCleanly(t *testing.T) {
 	paths := platform.ResolvePathsFor(dataDir)
 	if daemon.IsLocked(paths.LockPath) {
 		t.Fatal("expected weftd.lock to be released after idle exit")
+	}
+}
+
+func createM3FixtureRepo(t *testing.T) (repoDir, promptDigest string) {
+	t.Helper()
+	repoDir = filepath.Join(t.TempDir(), "m3-fixture-repo")
+	promptABody := []byte("Describe {{subject}} with cinematic lighting.\n")
+	promptBBody := []byte("Refine {{upstream_brief}} for final render.\n")
+	sumA := sha256.Sum256(promptABody)
+	promptDigest = "sha256:" + hex.EncodeToString(sumA[:])
+	sumB := sha256.Sum256(promptBBody)
+	digestB := "sha256:" + hex.EncodeToString(sumB[:])
+
+	solDirA := filepath.Join(repoDir, "solutions", "image", "hero-step-a-beta")
+	solDirB := filepath.Join(repoDir, "solutions", "image", "hero-step-b-beta")
+	for _, d := range []string{
+		filepath.Join(solDirA, "prompts"),
+		filepath.Join(solDirA, "contracts"),
+		filepath.Join(solDirB, "prompts"),
+		filepath.Join(solDirB, "contracts"),
+		filepath.Join(repoDir, "recipes"),
+	} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", d, err)
+		}
+	}
+
+	writeBytes := func(rel string, body []byte) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(repoDir, rel), body, 0o644); err != nil {
+			t.Fatalf("write %s: %v", rel, err)
+		}
+	}
+
+	writeBytes("repository.json", []byte(`{
+  "schema_version": "v1",
+  "id": "m3demo",
+  "name": "M3 Demo Repo",
+  "default_locale": "en",
+  "taxonomy_version": "v1"
+}`))
+	writeBytes("solutions/image/hero-step-a-beta/prompts/main.en.md", promptABody)
+	writeBytes("solutions/image/hero-step-b-beta/prompts/main.en.md", promptBBody)
+
+	contractA := promptrepo.TemplateContractDocument{
+		SchemaVersion:  promptrepo.TemplateContractSchemaVersion,
+		PackageID:      "image",
+		SolutionID:     "hero-step-a-beta",
+		Version:        "1.0.0-beta.1",
+		Role:           "main",
+		Locale:         "en",
+		TemplatePath:   "solutions/image/hero-step-a-beta/prompts/main.en.md",
+		TemplateDigest: promptDigest,
+		License:        "internal",
+		Permissions:    []string{"preview"},
+		Inputs: []promptrepo.InputDefinition{
+			{Name: "subject", Type: "string", Required: true},
+		},
+	}
+	var err error
+	contractA.Digest, err = promptrepo.CanonicalTemplateContractDigest(contractA)
+	if err != nil {
+		t.Fatalf("CanonicalTemplateContractDigest(A): %v", err)
+	}
+	rawContractA, _ := json.MarshalIndent(contractA, "", "  ")
+	writeBytes("solutions/image/hero-step-a-beta/contracts/main.en.json", rawContractA)
+
+	contractB := promptrepo.TemplateContractDocument{
+		SchemaVersion:  promptrepo.TemplateContractSchemaVersion,
+		PackageID:      "image",
+		SolutionID:     "hero-step-b-beta",
+		Version:        "1.0.0-beta.1",
+		Role:           "main",
+		Locale:         "en",
+		TemplatePath:   "solutions/image/hero-step-b-beta/prompts/main.en.md",
+		TemplateDigest: digestB,
+		License:        "internal",
+		Permissions:    []string{"preview"},
+		Inputs: []promptrepo.InputDefinition{
+			{Name: "upstream_brief", Type: "string", Required: true},
+		},
+	}
+	contractB.Digest, err = promptrepo.CanonicalTemplateContractDigest(contractB)
+	if err != nil {
+		t.Fatalf("CanonicalTemplateContractDigest(B): %v", err)
+	}
+	rawContractB, _ := json.MarshalIndent(contractB, "", "  ")
+	writeBytes("solutions/image/hero-step-b-beta/contracts/main.en.json", rawContractB)
+
+	cat := promptrepo.Catalog{
+		SchemaVersion: promptrepo.CatalogSchemaVersion,
+		Repository: promptrepo.RepositoryMetadata{
+			ID:              "m3demo",
+			Name:            "M3 Demo Repo",
+			DefaultLocale:   "en",
+			TaxonomyVersion: "v1",
+		},
+		GeneratedAt: time.Unix(0, 0).UTC(),
+		Solutions: []promptrepo.Solution{
+			{
+				RepositoryID: "m3demo",
+				PackageID:    "image",
+				ID:           "hero-step-a-beta",
+				Version:      "1.0.0-beta.1",
+				Digest:       promptDigest,
+				Category:     "image",
+				Maturity:     "exploratory",
+				Rights:       "internal",
+				Locales:      map[string]promptrepo.LocalizedText{"en": {Title: "Hero Step A", Summary: "First step"}},
+				Templates: []promptrepo.TemplateRole{
+					{Role: "main", Locale: "en", Path: "solutions/image/hero-step-a-beta/prompts/main.en.md", Digest: promptDigest},
+				},
+			},
+			{
+				RepositoryID: "m3demo",
+				PackageID:    "image",
+				ID:           "hero-step-b-beta",
+				Version:      "1.0.0-beta.1",
+				Digest:       digestB,
+				Category:     "image",
+				Maturity:     "exploratory",
+				Rights:       "internal",
+				Locales:      map[string]promptrepo.LocalizedText{"en": {Title: "Hero Step B", Summary: "Second step"}},
+				Templates: []promptrepo.TemplateRole{
+					{Role: "main", Locale: "en", Path: "solutions/image/hero-step-b-beta/prompts/main.en.md", Digest: digestB},
+				},
+			},
+		},
+	}
+	cat.Digest, err = promptrepo.CanonicalCatalogDigest(cat)
+	if err != nil {
+		t.Fatalf("CanonicalCatalogDigest: %v", err)
+	}
+	catBytes, _ := json.MarshalIndent(cat, "", "  ")
+	writeBytes("catalog.json", catBytes)
+
+	writeBytes("recipes/hero-pipeline.json", []byte(`{
+  "schema_version": "promptrepo.recipe.v0.1",
+  "id": "hero-pipeline",
+  "steps": [
+    {
+      "id": "step_a",
+      "ref": "promptrepo://m3demo/image/hero-step-a-beta@1.0.0-beta.1?locale=en",
+      "role": "main",
+      "bindings": {
+        "subject": {"kind": "field", "ref": "subject"}
+      }
+    },
+    {
+      "id": "step_b",
+      "ref": "promptrepo://m3demo/image/hero-step-b-beta@1.0.0-beta.1?locale=en",
+      "role": "main",
+      "bindings": {
+        "upstream_brief": {
+          "kind": "step_output",
+          "ref": "step_a"
+        }
+      }
+    }
+  ]
+}`))
+	return repoDir, promptDigest
+}
+
+func TestM3RecipesEvidenceImmutabilityStaleDigestAndWatchFolder(t *testing.T) {
+	t.Setenv("WEFT_ALLOWED_ROOTS", "")
+	t.Setenv("WEFT_ENDPOINT", "")
+	t.Setenv("WEFT_WATCH_DIRS", "")
+	dataDir := shortTempDataDir(t)
+
+	// 1. Sensitive watch dir MUST be rejected cleanly at StartServer startup.
+	badWatchParent := t.TempDir()
+	badSSHDir := filepath.Join(badWatchParent, ".ssh")
+	if err := os.MkdirAll(badSSHDir, 0o700); err != nil {
+		t.Fatalf("mkdir .ssh: %v", err)
+	}
+	if _, err := StartServer(context.Background(), ServerConfig{
+		UseUDS:       true,
+		DataDir:      dataDir,
+		DisableWatch: true,
+		WatchDirs:    []string{badSSHDir},
+	}); err == nil {
+		t.Fatal("expected StartServer to reject sensitive .ssh watch directory")
+	}
+
+	// 2. Start live UDS daemon with an explicitly allowlisted WatchFolder directory.
+	dropDir := t.TempDir()
+	rt, err := StartServer(context.Background(), ServerConfig{
+		UseUDS:              true,
+		DataDir:             dataDir,
+		DisableWatch:        true,
+		WatchDirs:           []string{dropDir},
+		WatchFolderInterval: 40 * time.Millisecond,
+	})
+	if err != nil {
+		t.Fatalf("StartServer(M3): %v", err)
+	}
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_ = rt.Shutdown(ctx)
+	}()
+
+	if rt.Service().Evidence() == nil {
+		t.Fatal("expected CoreService.Evidence() to be wired")
+	}
+	if rt.Service().Recipes() == nil {
+		t.Fatal("expected CoreService.Recipes() to be wired")
+	}
+	if rt.WatchFolder() == nil {
+		t.Fatal("expected WatchFolder to be active when WatchDirs is explicitly configured")
+	}
+
+	cli, _, ok := ConnectLeader(context.Background(), dataDir)
+	if !ok {
+		t.Fatal("ConnectLeader failed")
+	}
+	defer cli.CloseIdleConnections()
+
+	// 3. Register M3 fixture repo and verify /api/v1/repos/{r}/recipes & :check live.
+	repoDir, livePromptDigest := createM3FixtureRepo(t)
+	if _, err := cli.RegisterRepoByPath(context.Background(), client.RegisterRepoByPathRequest{
+		ID:           "m3demo",
+		Path:         repoDir,
+		DisplayLabel: "M3 Demo",
+	}); err != nil {
+		t.Fatalf("RegisterRepoByPath: %v", err)
+	}
+
+	recList, err := cli.ListRecipes(context.Background(), "m3demo")
+	if err != nil {
+		t.Fatalf("cli.ListRecipes: %v", err)
+	}
+	if len(recList.Items) != 1 || recList.Items[0].ID != "hero-pipeline" || recList.Items[0].StepCount != 2 {
+		t.Fatalf("unexpected ListRecipes response: %+v", recList)
+	}
+
+	recDetail, err := cli.GetRecipe(context.Background(), "m3demo", "hero-pipeline")
+	if err != nil {
+		t.Fatalf("cli.GetRecipe: %v", err)
+	}
+	if len(recDetail.Edges) != 1 || recDetail.Edges[0].Kind != "implicit" || recDetail.Edges[0].From != "step_a" || recDetail.Edges[0].To != "step_b" {
+		t.Fatalf("expected implicit step_output edge step_a->step_b, got %+v", recDetail.Edges)
+	}
+
+	chkResp, err := cli.CheckRecipe(context.Background(), "m3demo", "hero-pipeline")
+	if err != nil {
+		t.Fatalf("cli.CheckRecipe: %v", err)
+	}
+	if !chkResp.Conformance.Valid || !chkResp.Conformance.Conformant {
+		t.Fatalf("expected conformant recipe, got %+v", chkResp)
+	}
+
+	// 4. Ingest an asset, wait for async analysis + automatic pHash persistence.
+	pngBytes := sampleAlphaPNGBytes(t)
+	ing, err := cli.IngestAsset(context.Background(), bytes.NewReader(pngBytes), "render_out.png", client.IngestAssetOptions{
+		Kind:        "render",
+		Slot:        "head_core",
+		Title:       "Render Output",
+		Rights:      "internal",
+		Sensitivity: "normal",
+	})
+	if err != nil {
+		t.Fatalf("cli.IngestAsset: %v", err)
+	}
+	waitCtx, waitCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	if err := rt.Vault().WaitIdle(waitCtx); err != nil {
+		waitCancel()
+		t.Fatalf("Vault.WaitIdle: %v", err)
+	}
+	waitCancel()
+
+	reloadedAsset, err := rt.Vault().GetAsset(context.Background(), ing.Asset.ID)
+	if err != nil || reloadedAsset.Blob == nil || reloadedAsset.Blob.PHash == nil {
+		t.Fatalf("expected async analyzer OnAnalyzed hook to persist blobs.phash, got asset=%+v err=%v", reloadedAsset, err)
+	}
+
+	// 5. Live /api/v1/vault/evidence: stale digest rejected (409 STALE_TEMPLATE_DIGEST),
+	//    matching live digest succeeds (201), forced stale succeeds with stale_digest=true,
+	//    and PATCH/PUT/DELETE strictly return 409 EVIDENCE_IMMUTABLE!
+	solRef := "promptrepo://m3demo/image/hero-step-a-beta@1.0.0-beta.1"
+	staleDigest := "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+
+	if _, err := cli.RecordEvidence(context.Background(), apitypes.RecordEvidenceRequest{
+		OutputAssetID:  ing.Asset.ID,
+		SolutionRef:    solRef,
+		Role:           "main",
+		Locale:         "en",
+		TemplateDigest: staleDigest,
+		Variables:      map[string]any{"subject": "cyberpunk knight"},
+		Provider:       "eikona",
+		Model:          "flux-dev",
+		Canonical:      true,
+	}); !client.IsCode(err, string(domain.ErrStaleTemplateDigest)) {
+		t.Fatalf("expected 409 STALE_TEMPLATE_DIGEST for stale digest, got err=%v", err)
+	}
+
+	ev1, err := cli.RecordEvidence(context.Background(), apitypes.RecordEvidenceRequest{
+		OutputAssetID:  ing.Asset.ID,
+		SolutionRef:    solRef,
+		Role:           "main",
+		Locale:         "en",
+		TemplateDigest: livePromptDigest,
+		Variables:      map[string]any{"subject": "cyberpunk knight"},
+		Provider:       "eikona",
+		Model:          "flux-dev",
+		Canonical:      true,
+		QAStatus:       "approved",
+	})
+	if err != nil {
+		t.Fatalf("RecordEvidence with live digest failed: %v", err)
+	}
+	if ev1.ID == "" || ev1.StaleDigest || !ev1.Canonical {
+		t.Fatalf("unexpected recorded evidence: %+v", ev1)
+	}
+
+	evForced, err := cli.RecordEvidence(context.Background(), apitypes.RecordEvidenceRequest{
+		OutputAssetID:    ing.Asset.ID,
+		SolutionRef:      solRef,
+		Role:             "main",
+		Locale:           "en",
+		TemplateDigest:   staleDigest,
+		Variables:        map[string]any{"subject": "cyberpunk knight"},
+		ParentEvidenceID: ev1.ID,
+		ForceStale:       true,
+	})
+	if err != nil {
+		t.Fatalf("RecordEvidence with force_stale failed: %v", err)
+	}
+	if !evForced.StaleDigest {
+		t.Fatalf("expected forced stale evidence to have stale_digest=true, got %+v", evForced)
+	}
+
+	evList, err := cli.ListEvidence(context.Background(), client.ListEvidenceOptions{AssetID: ing.Asset.ID})
+	if err != nil || len(evList.Items) != 2 {
+		t.Fatalf("expected 2 evidence records for asset, got %+v err=%v", evList, err)
+	}
+
+	// PATCH /api/v1/vault/evidence/{id} MUST return 409 EVIDENCE_IMMUTABLE over UDS.
+	baseURL, tr, err := client.NewEndpointTransport(rt.Endpoint())
+	if err != nil {
+		t.Fatalf("NewEndpointTransport: %v", err)
+	}
+	rawClient := &http.Client{Transport: tr}
+	defer rawClient.CloseIdleConnections()
+
+	patchReq, _ := http.NewRequest(http.MethodPatch, baseURL+"/api/v1/vault/evidence/"+ev1.ID, bytes.NewBufferString(`{"qa_status":"rejected"}`))
+	patchReq.Header.Set("Content-Type", "application/json")
+	patchResp, err := rawClient.Do(patchReq)
+	if err != nil {
+		t.Fatalf("PATCH /api/v1/vault/evidence/{id}: %v", err)
+	}
+	patchBody, _ := io.ReadAll(patchResp.Body)
+	patchResp.Body.Close()
+	if patchResp.StatusCode != http.StatusConflict || !strings.Contains(string(patchBody), string(domain.ErrEvidenceImmutable)) {
+		t.Fatalf("PATCH evidence status=%d body=%s, want 409 EVIDENCE_IMMUTABLE", patchResp.StatusCode, string(patchBody))
+	}
+
+	// 6. Verify allowlisted WatchFolder ingests a dropped PNG and skips .env files.
+	if err := os.WriteFile(filepath.Join(dropDir, ".env"), []byte("SECRET=123\n"), 0o600); err != nil {
+		t.Fatalf("write .env: %v", err)
+	}
+	watchedImg := image.NewNRGBA(image.Rect(0, 0, 24, 24))
+	for y := 0; y < 24; y++ {
+		for x := 0; x < 24; x++ {
+			watchedImg.SetNRGBA(x, y, color.NRGBA{R: uint8(x * 10), G: uint8(y * 10), B: 180, A: 255})
+		}
+	}
+	var watchedBuf bytes.Buffer
+	if err := png.Encode(&watchedBuf, watchedImg); err != nil {
+		t.Fatalf("encode watched png: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dropDir, "watched_drop.png"), watchedBuf.Bytes(), 0o644); err != nil {
+		t.Fatalf("write watched_drop.png: %v", err)
+	}
+
+	deadline := time.Now().Add(3 * time.Second)
+	foundWatched := false
+	for time.Now().Before(deadline) {
+		listed, lErr := cli.ListAssets(context.Background(), client.ListAssetsOptions{Query: "watched_drop"})
+		if lErr == nil && listed.Total >= 1 {
+			foundWatched = true
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !foundWatched {
+		t.Fatal("expected allowlisted WatchFolder to auto-ingest watched_drop.png")
 	}
 }

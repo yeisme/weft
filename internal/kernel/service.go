@@ -59,6 +59,7 @@ type ServiceConfig struct {
 	DisableWatch  bool
 
 	// Optional overrides for testing or M2/M3 extensions.
+	Store    *repo.Store
 	Registry *registry.Adapter
 	Events   *events.Hub
 	Vault    VaultStore
@@ -125,14 +126,18 @@ func NewService(cfg ServiceConfig) (*CoreService, error) {
 		reg = registry.NewAdapter(cfg.RegistryOpts)
 	}
 
-	store, err := repo.NewStore(repo.StoreConfig{
-		DataDir:       dataDir,
-		AllowedRoots:  cfg.AllowedRoots,
-		GrantResolver: cfg.GrantResolver,
-		Registry:      reg,
-	})
-	if err != nil {
-		return nil, err
+	store := cfg.Store
+	if store == nil {
+		var err error
+		store, err = repo.NewStore(repo.StoreConfig{
+			DataDir:       dataDir,
+			AllowedRoots:  cfg.AllowedRoots,
+			GrantResolver: cfg.GrantResolver,
+			Registry:      reg,
+		})
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	reader := repo.NewReader(store, reg)

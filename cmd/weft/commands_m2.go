@@ -380,11 +380,11 @@ func runDaemonRestart(ctx context.Context, args []string, stdout, stderr io.Writ
 	return 0
 }
 
-// --- weft vault <list|ingest|gc> ---
+// --- weft vault <list|ingest|gc|export|import|push|duplicates|blobs|kit> ---
 
-func runVault(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+func runVault(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: weft vault <list|ingest|gc> [flags]")
+		fmt.Fprintln(stderr, "usage: weft vault <list|ingest|gc|export|import|push|duplicates|blobs|kit> [flags]")
 		return 2
 	}
 	switch args[0] {
@@ -394,14 +394,33 @@ func runVault(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		return runVaultIngest(ctx, args[1:], stdout, stderr)
 	case "gc":
 		return runVaultGC(ctx, args[1:], stdout, stderr)
+	case "export":
+		return runVaultExport(ctx, args[1:], stdout, stderr)
+	case "import":
+		return runVaultImport(ctx, args[1:], stdin, stdout, stderr)
+	case "push":
+		return runVaultPush(ctx, args[1:], stdout, stderr)
+	case "duplicates", "dups":
+		return runVaultDuplicates(ctx, args[1:], stdout, stderr)
+	case "blobs":
+		return runVaultBlobs(ctx, args[1:], stdout, stderr)
+	case "kit":
+		return runVaultKit(ctx, args[1:], stdout, stderr)
 	case "-h", "--help", "help":
 		fmt.Fprintln(stdout, `Usage:
   weft vault list [--q QUERY] [--slot SLOT] [--tag ns:val] [--qa STATUS] [--kind KIND] [--limit N] [--no-daemon] [--json] [query]
   weft vault ingest [--file PATH] [--title T] [--slot S] [--kind K] [--view V] [--rights R] [--sensitivity S] [--tag ns:val] [--no-daemon] [--json] [file]
-  weft vault gc [--retention 720h] [--no-daemon] [--json]`)
+  weft vault gc [--retention 720h] [--no-daemon] [--json]
+  weft vault export [--kit ID|NAME] -o OUT.weftpack [--include-private] [--data-dir DIR] [--json]
+  weft vault import [<IN.weftpack> | --stdin] [--dry-run] [--data-dir DIR] [--json]
+  weft vault push <remote-host> --remote-path PATH [--kit ID|NAME] [--include-private] [--dry-run] [--remote-bin BIN] [--timeout 2m] [--data-dir DIR] [--json]
+  weft vault duplicates <asset-id> [--max-dist 8] [--data-dir DIR] [--json]
+  weft vault blobs [--data-dir DIR] [--json]
+  weft vault kit create --name NAME [--id ID] [--kind subject_kit|board] [--asset AST_ID]... [--json]
+  weft vault kit list [--kind subject_kit|board] [--json]`)
 		return 0
 	default:
-		fmt.Fprintf(stderr, "unknown vault subcommand %q (expected: list, ingest, gc)\n", args[0])
+		fmt.Fprintf(stderr, "unknown vault subcommand %q (expected: list, ingest, gc, export, import, push, duplicates, blobs, kit)\n", args[0])
 		return 2
 	}
 }

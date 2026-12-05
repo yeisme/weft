@@ -30,10 +30,14 @@ import (
 
 func main() {
 	ctx := context.Background()
-	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(runWithIO(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	return runWithIO(ctx, args, os.Stdin, stdout, stderr)
+}
+
+func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		printHelp(stdout)
 		return 0
@@ -44,10 +48,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return runUp(ctx, args[1:], stdout, stderr)
 	case "serve":
 		return runServe(ctx, args[1:], stdout, stderr)
+	case "mcp":
+		return runMCP(ctx, args[1:], stdin, stdout, stderr)
 	case "daemon":
 		return runDaemon(ctx, args[1:], stdout, stderr)
 	case "vault":
-		return runVault(ctx, args[1:], stdout, stderr)
+		return runVault(ctx, args[1:], stdin, stdout, stderr)
 	case "ls", "list":
 		return runList(ctx, args[1:], stdout, stderr)
 	case "check", "validate":
@@ -75,17 +81,20 @@ func printHelp(w io.Writer) {
 	fmt.Fprintln(w, `weft — local-first prompt template, contract & asset vault workbench
 
 Usage:
-  weft up [--addr 127.0.0.1:0] [--dev-ui URL] [--allow-root alias=/dir] [--no-browser]
+  weft up [--addr 127.0.0.1:0] [--dev-ui URL] [--allow-root alias=/dir] [--watch-dir DIR] [--no-browser]
       Start single-binary embedded Weft Studio UI + /api/v1 control plane
 
-  weft serve [--uds | --addr 127.0.0.1:0] [--detach] [--idle-timeout 15m] [--allow-root alias=/dir] [--token-out FILE]
+  weft serve [--uds | --addr 127.0.0.1:0] [--detach] [--idle-timeout 15m] [--allow-root alias=/dir] [--watch-dir DIR] [--token-out FILE]
       Start single-writer /api/v1 control plane (defaults to UDS when --addr is omitted)
+
+  weft mcp [--allow-write] [--allow-ingest-dir DIR]... [--list-tools] [--json]
+      Run the closed 6-tool pure-stdio JSON-RPC 2.0 MCP server (zero network listeners)
 
   weft daemon <status|stop|restart> [--idle-timeout 15m] [--json]
       Inspect, drain-stop, or restart the single-writer local daemon
 
-  weft vault <list|ingest|gc> [--no-daemon] [--json]
-      Query, ingest, or garbage-collect assets in the local CAS + SQLite vault
+  weft vault <list|ingest|gc|export|import|push|duplicates|blobs|kit> [flags]
+      Query, ingest, pack/transfer, deduplicate, or manage kits in the local Asset Vault
 
   weft ls [--repo ID] [--category C] [--tag T] [--maturity M] [--limit N] [--no-daemon] [--json] [query]
       List or search solutions (uses live daemon if running, else read-only local)
@@ -121,8 +130,10 @@ func runUp(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	noBrowser := fs.Bool("no-browser", false, "Do not attempt to open the login URL in a browser")
 	var allowRoots stringListFlag
 	var devOrigins stringListFlag
+	var watchDirs stringListFlag
 	fs.Var(&allowRoots, "allow-root", "Allowlisted workspace root for POST /api/v1/repos (alias=/abs/path, repeatable)")
 	fs.Var(&devOrigins, "dev-origin", "Extra allowlisted loopback Origin (repeatable)")
+	fs.Var(&watchDirs, "watch-dir", "Explicitly allowlisted directory for WatchFolder auto-ingest (off by default, repeatable)")
 
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -136,6 +147,7 @@ func runUp(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 2
 	}
+	effectiveWatchDirs := app.ParseWatchDirs(os.Getenv(app.EnvWatchDirs), watchDirs)
 
 	sigCtx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -146,6 +158,7 @@ func runUp(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		DevUIURL:       *devUI,
 		AllowedOrigins: devOrigins,
 		AllowedRoots:   roots,
+		WatchDirs:      effectiveWatchDirs,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
@@ -175,8 +188,10 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	tokenOut := fs.String("token-out", "", "Optional path to write the local API token (0600)")
 	var allowRoots stringListFlag
 	var devOrigins stringListFlag
+	var watchDirs stringListFlag
 	fs.Var(&allowRoots, "allow-root", "Allowlisted workspace root for POST /api/v1/repos (alias=/abs/path, repeatable)")
 	fs.Var(&devOrigins, "dev-origin", "Extra allowlisted loopback Origin (repeatable)")
+	fs.Var(&watchDirs, "watch-dir", "Explicitly allowlisted directory for WatchFolder auto-ingest (off by default, repeatable)")
 
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -203,6 +218,7 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 2
 	}
+	effectiveWatchDirs := app.ParseWatchDirs(os.Getenv(app.EnvWatchDirs), watchDirs)
 
 	idleExplicit := false
 	fs.Visit(func(f *flag.Flag) {
@@ -234,6 +250,7 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		EnableUI:       false,
 		AllowedOrigins: devOrigins,
 		AllowedRoots:   roots,
+		WatchDirs:      effectiveWatchDirs,
 		TokenOutPath:   *tokenOut,
 		IdleTimeout:    effectiveIdle,
 	})

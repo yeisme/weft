@@ -25,12 +25,16 @@ import (
 	"github.com/yeisme/weft/internal/daemon"
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/events"
+	"github.com/yeisme/weft/internal/evidence"
 	"github.com/yeisme/weft/internal/httpapi"
 	"github.com/yeisme/weft/internal/kernel"
 	"github.com/yeisme/weft/internal/platform"
+	"github.com/yeisme/weft/internal/recipe"
 	"github.com/yeisme/weft/internal/registry"
 	"github.com/yeisme/weft/internal/repo"
+	"github.com/yeisme/weft/internal/vault/cas"
 	"github.com/yeisme/weft/internal/vault/ingest"
+	"github.com/yeisme/weft/internal/vault/phash"
 	"github.com/yeisme/weft/internal/vault/store"
 	"github.com/yeisme/weft/internal/webui"
 	"github.com/yeisme/weft/pkg/apitypes"
@@ -45,6 +49,9 @@ const (
 	DefaultBlobGCRetention = store.DefaultBlobGCRetention
 	// EnvEndpoint optionally overrides weftd.json discovery for CLI clients.
 	EnvEndpoint = "WEFT_ENDPOINT"
+	// EnvWatchDirs optionally configures allowlisted directories for the Vault
+	// WatchFolder ingester (comma-separated, strictly off by default).
+	EnvWatchDirs = "WEFT_WATCH_DIRS"
 )
 
 // Version is the build version reported by weft health and weft doctor.
@@ -73,22 +80,24 @@ func (e *AlreadyRunningError) Unwrap() error {
 
 // ServerConfig configures a Weft HTTP/UDS control-plane runtime (weft up or weft serve).
 type ServerConfig struct {
-	Version         string
-	Addr            string
-	UseUDS          bool
-	DataDir         string
-	ReadOnly        bool
-	EnableUI        bool
-	DevUIURL        string
-	AllowedOrigins  []string
-	AllowedRoots    map[string]string
-	APIToken        string
-	TokenOutPath    string
-	WatchInterval   time.Duration
-	DisableWatch    bool
-	IdleTimeout     time.Duration
-	ShutdownTimeout time.Duration
-	RegistryOpts    registry.LookupOptions
+	Version             string
+	Addr                string
+	UseUDS              bool
+	DataDir             string
+	ReadOnly            bool
+	EnableUI            bool
+	DevUIURL            string
+	AllowedOrigins      []string
+	AllowedRoots        map[string]string
+	WatchDirs           []string
+	WatchFolderInterval time.Duration
+	APIToken            string
+	TokenOutPath        string
+	WatchInterval       time.Duration
+	DisableWatch        bool
+	IdleTimeout         time.Duration
+	ShutdownTimeout     time.Duration
+	RegistryOpts        registry.LookupOptions
 }
 
 // LocalConfig configures a direct in-process CoreService (for CLI read-only or
@@ -121,13 +130,18 @@ type DoctorReport struct {
 	Daemon       DoctorDaemonStatus         `json:"daemon"`
 }
 
-// Runtime represents a running Weft leader (kernel + vault + media server +
-// httpapi + optional webui + idle monitor + flock/weftd.json discovery).
+// Runtime represents a running Weft leader (kernel + vault + evidence + recipes +
+// optional watch folder + media server + httpapi + optional webui + idle monitor +
+// flock/weftd.json discovery).
 type Runtime struct {
 	version         string
 	paths           platform.Paths
 	svc             *kernel.CoreService
 	vaultSvc        *ingest.Service
+	evidenceStore   *evidence.Store
+	recipeSvc       *recipe.Service
+	watchFolder     *phash.WatchFolder
+	watchFolderDone chan struct{}
 	mediaServer     *httpapi.MediaServer
 	apiServer       *httpapi.Server
 	httpServer      *http.Server
@@ -241,6 +255,141 @@ func sanitizeAlias(base string) string {
 		s = s[:64]
 	}
 	return s
+}
+
+// ParseWatchDirs combines WEFT_WATCH_DIRS env entries and explicit CLI
+// --watch-dir entries into a deduplicated slice of raw directory paths.
+// Returns nil when neither is set so WatchFolder remains strictly off by default.
+func ParseWatchDirs(envRaw string, cliEntries []string) []string {
+	var out []string
+	seen := make(map[string]struct{})
+	add := func(raw string) {
+		for _, part := range strings.Split(raw, ",") {
+			trimmed := strings.TrimSpace(part)
+			if trimmed == "" {
+				continue
+			}
+			if _, dup := seen[trimmed]; dup {
+				continue
+			}
+			seen[trimmed] = struct{}{}
+			out = append(out, trimmed)
+		}
+	}
+	if envRaw != "" {
+		add(envRaw)
+	}
+	for _, entry := range cliEntries {
+		add(entry)
+	}
+	return out
+}
+
+// SolutionDigestLookup is the minimal read subset needed to resolve live
+// template digests for promptrepo:// references (satisfied by both
+// *repo.Reader and *kernel.CoreService).
+type SolutionDigestLookup interface {
+	GetSolution(ctx context.Context, key domain.SolutionKey) (domain.Solution, error)
+	ReadFile(ctx context.Context, key domain.SolutionKey, relPath string) (domain.FileContent, error)
+}
+
+// ParseVersionedSolutionRef parses a versioned promptrepo://<repo>/<pkg>/<id>@<ver>[?role=...&locale=...]
+// reference into its SolutionKey, version, and optional query role/locale hints.
+func ParseVersionedSolutionRef(ref string) (key domain.SolutionKey, version, queryRole, queryLocale string, ok bool) {
+	s := strings.TrimSpace(ref)
+	if !strings.HasPrefix(s, "promptrepo://") {
+		return domain.SolutionKey{}, "", "", "", false
+	}
+	rest := strings.TrimPrefix(s, "promptrepo://")
+	if qIdx := strings.IndexByte(rest, '?'); qIdx >= 0 {
+		if vals, err := url.ParseQuery(rest[qIdx+1:]); err == nil {
+			queryRole = strings.TrimSpace(vals.Get("role"))
+			queryLocale = strings.TrimSpace(vals.Get("locale"))
+		}
+		rest = rest[:qIdx]
+	}
+	at := strings.LastIndexByte(rest, '@')
+	if at <= 0 || at == len(rest)-1 {
+		return domain.SolutionKey{}, "", "", "", false
+	}
+	pathPart := strings.Trim(rest[:at], "/")
+	version = strings.TrimSpace(rest[at+1:])
+	if version == "" {
+		return domain.SolutionKey{}, "", "", "", false
+	}
+	parts := strings.Split(pathPart, "/")
+	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
+		return domain.SolutionKey{}, "", "", "", false
+	}
+	return domain.SolutionKey{
+		Repo:    parts[0],
+		Package: parts[1],
+		ID:      parts[2],
+	}, version, queryRole, queryLocale, true
+}
+
+// NewSolutionDigestResolver builds an evidence.DigestResolver backed by a live
+// SolutionDigestLookup (*repo.Reader or *kernel.CoreService). When a referenced
+// repository or solution is not registered locally, it returns ("", nil) so
+// external refs skip local drift comparison cleanly.
+func NewSolutionDigestResolver(lookup SolutionDigestLookup) evidence.DigestResolver {
+	if lookup == nil {
+		return nil
+	}
+	return evidence.DigestResolverFunc(func(ctx context.Context, solutionRef, role, locale string) (string, error) {
+		key, _, qRole, qLocale, ok := ParseVersionedSolutionRef(solutionRef)
+		if !ok {
+			return "", nil
+		}
+		targetRole := strings.TrimSpace(role)
+		if targetRole == "" {
+			targetRole = qRole
+		}
+		if targetRole == "" {
+			targetRole = "main"
+		}
+		targetLocale := strings.TrimSpace(locale)
+		if targetLocale == "" {
+			targetLocale = qLocale
+		}
+		if targetLocale == "" {
+			targetLocale = "en"
+		}
+
+		sol, err := lookup.GetSolution(ctx, key)
+		if err != nil {
+			return "", nil
+		}
+		for _, r := range sol.Roles {
+			if r.Name != targetRole {
+				continue
+			}
+			for _, tmpl := range r.Templates {
+				if tmpl.Locale != targetLocale {
+					continue
+				}
+				if tmpl.RelPath != "" {
+					if fc, rErr := lookup.ReadFile(ctx, sol.Key, tmpl.RelPath); rErr == nil && strings.TrimSpace(fc.SHA256) != "" {
+						return strings.TrimSpace(fc.SHA256), nil
+					}
+				}
+				if strings.TrimSpace(tmpl.TemplateDigest) != "" {
+					return strings.TrimSpace(tmpl.TemplateDigest), nil
+				}
+			}
+			if r.Contract != nil && r.Contract.Locale == targetLocale && strings.TrimSpace(r.Contract.TemplateDigest) != "" {
+				return strings.TrimSpace(r.Contract.TemplateDigest), nil
+			}
+		}
+		return "", nil
+	})
+}
+
+func computeAndPersistBlobPHash(ctx context.Context, casStore *cas.Store, sqlStore *store.Store, sha256Hex string) {
+	if casStore == nil || sqlStore == nil || sqlStore.ReadOnly() || ctx.Err() != nil {
+		return
+	}
+	_, _ = phash.ComputeAndPersist(ctx, casStore, sqlStore, sha256Hex)
 }
 
 // ValidateLoopbackAddr verifies addr targets a local loopback interface
@@ -374,9 +523,10 @@ func StartServer(ctx context.Context, cfg ServerConfig) (*Runtime, error) {
 
 	eventHub := events.NewHub(events.DefaultBufferSize)
 	vaultSvc, err = ingest.NewService(ctx, ingest.Config{
-		VaultDir: paths.VaultDir,
-		EventHub: kernel.WrapEventHub(eventHub),
-		ReadOnly: cfg.ReadOnly,
+		VaultDir:   paths.VaultDir,
+		EventHub:   kernel.WrapEventHub(eventHub),
+		ReadOnly:   cfg.ReadOnly,
+		OnAnalyzed: computeAndPersistBlobPHash,
 	})
 	if err != nil {
 		apiErr, isAPI := domain.AsAPIError(err)
@@ -402,6 +552,44 @@ func StartServer(ctx context.Context, cfg ServerConfig) (*Runtime, error) {
 		}
 	}
 
+	regAdapter := registry.NewAdapter(cfg.RegistryOpts)
+	repoStore, err := repo.NewStore(repo.StoreConfig{
+		DataDir:      paths.DataDir,
+		AllowedRoots: cfg.AllowedRoots,
+		Registry:     regAdapter,
+	})
+	if err != nil {
+		cleanupOnErr()
+		return nil, err
+	}
+	repoReader := repo.NewReader(repoStore, regAdapter)
+	recipeSvc := recipe.NewService(repoStore)
+	digestResolver := NewSolutionDigestResolver(repoReader)
+
+	var evStore *evidence.Store
+	if vaultSvc != nil {
+		evStore, err = evidence.NewStore(vaultSvc.Store(), evidence.Options{
+			DigestResolver: digestResolver,
+		})
+		if err != nil {
+			cleanupOnErr()
+			return nil, fmt.Errorf("initialize evidence store: %w", err)
+		}
+	}
+
+	var watchFolder *phash.WatchFolder
+	if len(cfg.WatchDirs) > 0 && vaultSvc != nil && !cfg.ReadOnly {
+		watchFolder, err = phash.NewWatchFolder(vaultSvc, phash.WatchConfig{
+			AllowedDirs:  cfg.WatchDirs,
+			PollInterval: cfg.WatchFolderInterval,
+			ComputePHash: true,
+		})
+		if err != nil {
+			cleanupOnErr()
+			return nil, fmt.Errorf("initialize watch folder: %w", err)
+		}
+	}
+
 	role := "leader"
 	mode := "rw"
 	if cfg.ReadOnly {
@@ -418,8 +606,12 @@ func StartServer(ctx context.Context, cfg ServerConfig) (*Runtime, error) {
 		RegistryOpts:  cfg.RegistryOpts,
 		WatchInterval: cfg.WatchInterval,
 		DisableWatch:  cfg.DisableWatch,
+		Store:         repoStore,
+		Registry:      regAdapter,
 		Events:        eventHub,
 		Vault:         vaultSvc,
+		Evidence:      evStore,
+		Recipes:       recipeSvc,
 	})
 	if err != nil {
 		cleanupOnErr()
@@ -507,6 +699,9 @@ func StartServer(ctx context.Context, cfg ServerConfig) (*Runtime, error) {
 		paths:           paths,
 		svc:             svc,
 		vaultSvc:        vaultSvc,
+		evidenceStore:   evStore,
+		recipeSvc:       recipeSvc,
+		watchFolder:     watchFolder,
 		mediaServer:     mediaSrv,
 		listener:        ln,
 		ctrlListener:    ctrlLn,
@@ -622,6 +817,15 @@ func StartServer(ctx context.Context, cfg ServerConfig) (*Runtime, error) {
 		rt.leader = leader
 	}
 
+	if watchFolder != nil {
+		done := make(chan struct{})
+		rt.watchFolderDone = done
+		go func() {
+			defer close(done)
+			_ = watchFolder.Run(baseCtx)
+		}()
+	}
+
 	return rt, nil
 }
 
@@ -655,6 +859,15 @@ func (r *Runtime) Service() *kernel.CoreService { return r.svc }
 
 // Vault returns the underlying *ingest.Service asset vault (may be nil in read-only mode if uninitialized).
 func (r *Runtime) Vault() *ingest.Service { return r.vaultSvc }
+
+// Evidence returns the underlying append-only *evidence.Store (may be nil in read-only mode if vault is uninitialized).
+func (r *Runtime) Evidence() *evidence.Store { return r.evidenceStore }
+
+// Recipes returns the underlying read-only *recipe.Service.
+func (r *Runtime) Recipes() *recipe.Service { return r.recipeSvc }
+
+// WatchFolder returns the optional allowlisted *phash.WatchFolder (nil unless explicitly configured).
+func (r *Runtime) WatchFolder() *phash.WatchFolder { return r.watchFolder }
 
 // MediaServer returns the underlying loopback *httpapi.MediaServer.
 func (r *Runtime) MediaServer() *httpapi.MediaServer { return r.mediaServer }
@@ -747,9 +960,15 @@ func (r *Runtime) Shutdown(ctx context.Context) error {
 			r.idleMonitor.Stop()
 		}
 
-		// Cancel base request context so long-lived SSE streams terminate cleanly.
+		// Cancel base request context so long-lived SSE streams and optional WatchFolder terminate cleanly.
 		if r.baseCancel != nil {
 			r.baseCancel()
+		}
+		if r.watchFolderDone != nil {
+			select {
+			case <-r.watchFolderDone:
+			case <-ctx.Done():
+			}
 		}
 		if r.httpServer != nil {
 			err := r.httpServer.Shutdown(ctx)
@@ -819,13 +1038,34 @@ func OpenLocalService(cfg LocalConfig) (*kernel.CoreService, error) {
 		role = "readonly"
 		mode = "ro"
 	}
+	dataDir := strings.TrimSpace(cfg.DataDir)
+	if dataDir == "" {
+		var err error
+		dataDir, err = platform.DataDir()
+		if err != nil {
+			return nil, domain.WrapError(domain.ErrInternal, "failed to resolve weft data directory", err)
+		}
+	}
+	regAdapter := registry.NewAdapter(cfg.RegistryOpts)
+	repoStore, err := repo.NewStore(repo.StoreConfig{
+		DataDir:      dataDir,
+		AllowedRoots: cfg.AllowedRoots,
+		Registry:     regAdapter,
+	})
+	if err != nil {
+		return nil, err
+	}
+	recipeSvc := recipe.NewService(repoStore)
 	return kernel.NewService(kernel.ServiceConfig{
 		Version:      version,
 		Role:         role,
 		Mode:         mode,
-		DataDir:      cfg.DataDir,
+		DataDir:      dataDir,
 		AllowedRoots: cfg.AllowedRoots,
 		RegistryOpts: cfg.RegistryOpts,
+		Store:        repoStore,
+		Registry:     regAdapter,
+		Recipes:      recipeSvc,
 		DisableWatch: true,
 	})
 }
@@ -843,8 +1083,20 @@ func OpenLocalVault(ctx context.Context, dataDir string, readOnly bool) (*ingest
 		}
 	}
 	return ingest.NewService(ctx, ingest.Config{
-		VaultDir: paths.VaultDir,
-		ReadOnly: readOnly,
+		VaultDir:   paths.VaultDir,
+		ReadOnly:   readOnly,
+		OnAnalyzed: computeAndPersistBlobPHash,
+	})
+}
+
+// OpenLocalEvidence opens an append-only *evidence.Store backed by vaultSvc and
+// wired with a live SolutionDigestLookup (may be nil to skip digest resolution).
+func OpenLocalEvidence(vaultSvc *ingest.Service, lookup SolutionDigestLookup) (*evidence.Store, error) {
+	if vaultSvc == nil {
+		return nil, domain.NewError(domain.ErrDaemonRequired, "vault service is not initialized")
+	}
+	return evidence.NewStore(vaultSvc.Store(), evidence.Options{
+		DigestResolver: NewSolutionDigestResolver(lookup),
 	})
 }
 

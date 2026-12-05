@@ -37,6 +37,9 @@ type Config struct {
 	MaxBlobBytes int64
 	// MaxImagePixels overrides cas.DefaultMaxImagePixels (120 MP) when > 0.
 	MaxImagePixels int64
+	// OnAnalyzed is an optional post-analysis hook invoked on each analyzed blob
+	// (e.g. computing and persisting a 64-bit DCT pHash without cyclic imports).
+	OnAnalyzed func(ctx context.Context, casStore *cas.Store, sqlStore *store.Store, sha256Hex string)
 }
 
 // ContentMeta carries HTTP-safe streaming metadata for an opened asset variant.
@@ -60,11 +63,12 @@ type analyzeTask struct {
 // Service implements kernel.VaultStore with content-addressed storage, SQLite
 // WAL persistence, and decoupled async media analysis.
 type Service struct {
-	cas      *cas.Store
-	store    *store.Store
-	events   kernel.EventHub
-	readOnly bool
-	workers  int
+	cas        *cas.Store
+	store      *store.Store
+	events     kernel.EventHub
+	readOnly   bool
+	workers    int
+	onAnalyzed func(ctx context.Context, casStore *cas.Store, sqlStore *store.Store, sha256Hex string)
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -119,14 +123,15 @@ func NewService(ctx context.Context, cfg Config) (*Service, error) {
 
 	svcCtx, cancel := context.WithCancel(context.Background())
 	s := &Service{
-		cas:      casStore,
-		store:    sqlStore,
-		events:   cfg.EventHub,
-		readOnly: cfg.ReadOnly,
-		workers:  workers,
-		ctx:      svcCtx,
-		cancel:   cancel,
-		inFlight: make(map[string]chan struct{}),
+		cas:        casStore,
+		store:      sqlStore,
+		events:     cfg.EventHub,
+		readOnly:   cfg.ReadOnly,
+		workers:    workers,
+		onAnalyzed: cfg.OnAnalyzed,
+		ctx:        svcCtx,
+		cancel:     cancel,
+		inFlight:   make(map[string]chan struct{}),
 	}
 	s.cond = sync.NewCond(&s.queueMu)
 
@@ -260,6 +265,10 @@ func (s *Service) runAnalysisTask(task analyzeTask) {
 		Palette:          res.Palette,
 		AnalysisVersion:  res.AnalysisVersion,
 	})
+
+	if s.onAnalyzed != nil && !s.readOnly && s.ctx.Err() == nil {
+		s.onAnalyzed(s.ctx, s.cas, s.store, task.blob.SHA256)
+	}
 
 	if task.assetID != "" {
 		s.publishAssetEvent(s.ctx, "analyzed", task.assetID, task.revision)

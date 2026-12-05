@@ -3,15 +3,19 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -566,4 +570,401 @@ func TestDetachedServeAndDaemonRestartSubprocess(t *testing.T) {
 	if stopErr != "" || !strings.Contains(stopOut, `"stopped": true`) {
 		t.Fatalf("daemon stop stdout=%q stderr=%q", stopOut, stopErr)
 	}
+}
+
+func TestMCPListToolsMatchesGoldenAndStdioJSONRPCEndToEnd(t *testing.T) {
+	dataDir := shortCLITmpDir(t)
+	t.Setenv("WEFT_DATA", dataDir)
+	t.Setenv("WEFT_ENDPOINT", "")
+
+	// 1. `weft mcp --list-tools --json` MUST match internal/mcpserver/testdata/tools.golden exactly.
+	var stdout, stderr bytes.Buffer
+	code := runWithIO(context.Background(), []string{"mcp", "--list-tools", "--json"}, strings.NewReader(""), &stdout, &stderr)
+	if code != 0 || stderr.Len() != 0 {
+		t.Fatalf("weft mcp --list-tools --json code=%d stderr=%s", code, stderr.String())
+	}
+	var tools []struct {
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &tools); err != nil {
+		t.Fatalf("decode --list-tools JSON: %v\nstdout=%s", err, stdout.String())
+	}
+	names := make([]string, len(tools))
+	for i, item := range tools {
+		names[i] = item.Name
+	}
+	sort.Strings(names)
+	gotGolden := strings.Join(names, "\n") + "\n"
+	wantGoldenBytes, err := os.ReadFile(filepath.Join("..", "..", "internal", "mcpserver", "testdata", "tools.golden"))
+	if err != nil {
+		t.Fatalf("read tools.golden: %v", err)
+	}
+	if gotGolden != string(wantGoldenBytes) {
+		t.Fatalf("--list-tools mismatch vs tools.golden:\ngot:\n%s\nwant:\n%s", gotGolden, string(wantGoldenBytes))
+	}
+
+	// Seed one public-eval normal asset + one user-private asset into local Vault.
+	imgDir := t.TempDir()
+	pubImg := writeSamplePNGFile(t, imgDir, "public_hero.png")
+	privImg := writeGradientPNGFile(t, imgDir, "private_ref.png", 10)
+
+	stdout.Reset()
+	stderr.Reset()
+	code = run(context.Background(), []string{
+		"vault", "ingest", "--file", pubImg, "--title", "MCP Hero", "--kind", "slot", "--slot", "head_core",
+		"--rights", "internal", "--sensitivity", "normal", "--json",
+	}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("ingest public asset failed (code=%d): %s", code, stderr.String())
+	}
+	var ingPub struct {
+		Asset struct {
+			ID string `json:"id"`
+		} `json:"asset"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &ingPub); err != nil || ingPub.Asset.ID == "" {
+		t.Fatalf("decode public ingest: err=%v raw=%s", err, stdout.String())
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	code = run(context.Background(), []string{
+		"vault", "ingest", "--file", privImg, "--title", "MCP Private", "--kind", "reference",
+		"--rights", "user-private", "--sensitivity", "normal", "--json",
+	}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("ingest private asset failed (code=%d): %s", code, stderr.String())
+	}
+
+	// 2. Live stdio JSON-RPC WITHOUT --allow-write:
+	//    initialize + tools/list + weft_asset_search (returns normal only) + weft_evidence_record (WRITE_DISABLED).
+	evDigest := "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	roRequests := strings.Join([]string{
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"weft_asset_search","arguments":{"query":"MCP","limit":10}}}`,
+		fmt.Sprintf(`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"weft_evidence_record","arguments":{"output_asset_id":%q,"solution_ref":"promptrepo://official/image/demo@1.0.0-beta.1","role":"main","locale":"en","template_digest":%q,"variables":{"subject":"hero"}}}}`, ingPub.Asset.ID, evDigest),
+	}, "\n") + "\n"
+
+	stdout.Reset()
+	stderr.Reset()
+	code = runWithIO(context.Background(), []string{"mcp"}, strings.NewReader(roRequests), &stdout, &stderr)
+	if code != 0 || stderr.Len() != 0 {
+		t.Fatalf("weft mcp (read-only) code=%d stderr=%s stdout=%s", code, stderr.String(), stdout.String())
+	}
+	if strings.Contains(stdout.String(), dataDir) || strings.Contains(stdout.String(), imgDir) || strings.Contains(stdout.String(), "/Users/") {
+		t.Fatalf("mcp stdio response leaked host path: %s", stdout.String())
+	}
+
+	roLines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
+	if len(roLines) != 4 {
+		t.Fatalf("expected 4 JSON-RPC responses, got %d:\n%s", len(roLines), stdout.String())
+	}
+
+	// Verify initialize response.
+	if !strings.Contains(roLines[0], `"name":"weft"`) {
+		t.Fatalf("unexpected initialize response: %s", roLines[0])
+	}
+	// Verify tools/list returns exact 6 tools.
+	var listResp struct {
+		Result struct {
+			Tools []struct {
+				Name string `json:"name"`
+			} `json:"tools"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(roLines[1]), &listResp); err != nil || len(listResp.Result.Tools) != 6 {
+		t.Fatalf("unexpected tools/list response: err=%v raw=%s", err, roLines[1])
+	}
+	// Verify weft_asset_search returns MCP Hero and hides user-private MCP Private.
+	if !strings.Contains(roLines[2], `"MCP Hero"`) || strings.Contains(roLines[2], `"MCP Private"`) {
+		t.Fatalf("weft_asset_search privacy filtering failed: %s", roLines[2])
+	}
+	// Verify weft_evidence_record is blocked without --allow-write.
+	if !strings.Contains(roLines[3], `"isError":true`) || !strings.Contains(roLines[3], "WRITE_DISABLED") {
+		t.Fatalf("expected WRITE_DISABLED without --allow-write, got: %s", roLines[3])
+	}
+
+	// 3. Live stdio JSON-RPC WITH --allow-write (attached to a live UDS daemon!).
+	rt, err := app.StartServer(context.Background(), app.ServerConfig{
+		UseUDS:       true,
+		DataDir:      dataDir,
+		DisableWatch: true,
+	})
+	if err != nil {
+		t.Fatalf("StartServer(UseUDS for MCP): %v", err)
+	}
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_ = rt.Shutdown(ctx)
+	}()
+
+	pngBytes, err := os.ReadFile(pubImg)
+	if err != nil {
+		t.Fatalf("read pubImg: %v", err)
+	}
+	rwRequests := strings.Join([]string{
+		fmt.Sprintf(`{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"weft_evidence_record","arguments":{"output_asset_id":%q,"solution_ref":"promptrepo://official/image/demo@1.0.0-beta.1","role":"main","locale":"en","template_digest":%q,"variables":{"subject":"hero","prompt_secret":"top-secret-value"},"provider":"eikona","model":"flux-dev","canonical":true}}}`, ingPub.Asset.ID, evDigest),
+		fmt.Sprintf(`{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"weft_asset_ingest","arguments":{"data_base64":%q,"kind":"slot","slot":"body_core","title":"MCP Base64","rights":"internal","sensitivity":"normal"}}}`, base64.StdEncoding.EncodeToString(pngBytes)),
+	}, "\n") + "\n"
+
+	stdout.Reset()
+	stderr.Reset()
+	code = runWithIO(context.Background(), []string{"mcp", "--allow-write"}, strings.NewReader(rwRequests), &stdout, &stderr)
+	if code != 0 || stderr.Len() != 0 {
+		t.Fatalf("weft mcp --allow-write code=%d stderr=%s stdout=%s", code, stderr.String(), stdout.String())
+	}
+	rwLines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
+	if len(rwLines) != 2 {
+		t.Fatalf("expected 2 JSON-RPC responses in --allow-write mode, got %d:\n%s", len(rwLines), stdout.String())
+	}
+	if strings.Contains(rwLines[0], `"isError":true`) || !strings.Contains(rwLines[0], `"weft://evidence/evd_`) {
+		t.Fatalf("expected successful weft_evidence_record over live daemon, got: %s", rwLines[0])
+	}
+	if strings.Contains(rwLines[0], "top-secret-value") {
+		t.Fatalf("weft_evidence_record leaked unredacted secret: %s", rwLines[0])
+	}
+	if strings.Contains(rwLines[1], `"isError":true`) || !strings.Contains(rwLines[1], `"weft://asset/ast_`) {
+		t.Fatalf("expected successful weft_asset_ingest over live daemon, got: %s", rwLines[1])
+	}
+
+	// Verify audit log under ${WEFT_DATA}/logs/mcp-audit.jsonl contains denied + allowed entries and zero host paths.
+	auditPath := filepath.Join(platform.ResolvePathsFor(dataDir).LogsDir, "mcp-audit.jsonl")
+	auditRaw, err := os.ReadFile(auditPath)
+	if err != nil {
+		t.Fatalf("read mcp-audit.jsonl: %v", err)
+	}
+	auditText := string(auditRaw)
+	if !strings.Contains(auditText, `"WRITE_DISABLED"`) || !strings.Contains(auditText, `"action":"allowed"`) {
+		t.Fatalf("unexpected mcp-audit.jsonl contents:\n%s", auditText)
+	}
+	if strings.Contains(auditText, dataDir) || strings.Contains(auditText, "/Users/") || strings.Contains(auditText, "top-secret-value") {
+		t.Fatalf("mcp-audit.jsonl leaked host path or secret:\n%s", auditText)
+	}
+}
+
+func TestVaultKitWeftpackExportImportBlobsDuplicatesAndPushValidation(t *testing.T) {
+	dataDir := shortCLITmpDir(t)
+	freshDir := shortCLITmpDir(t)
+	t.Setenv("WEFT_DATA", dataDir)
+	t.Setenv("WEFT_ENDPOINT", "")
+
+	imgDir := t.TempDir()
+	img1 := writeGradientPNGFile(t, imgDir, "hero_v1.png", 0)
+	img2 := writeGradientPNGFile(t, imgDir, "hero_v2.png", 2) // visually near-identical to hero_v1!
+	privImg := writeGradientPNGFile(t, imgDir, "private_only.png", 90)
+
+	ingestAsset := func(filePath, title, rights string) string {
+		t.Helper()
+		var out, errBuf bytes.Buffer
+		code := run(context.Background(), []string{
+			"vault", "ingest", "--file", filePath, "--title", title,
+			"--kind", "slot", "--slot", "head_core", "--rights", rights, "--sensitivity", "normal", "--json",
+		}, &out, &errBuf)
+		if code != 0 || errBuf.Len() != 0 {
+			t.Fatalf("ingest %s failed (code=%d): stderr=%s", title, code, errBuf.String())
+		}
+		var resp struct {
+			Asset struct {
+				ID string `json:"id"`
+			} `json:"asset"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &resp); err != nil || resp.Asset.ID == "" {
+			t.Fatalf("decode ingest %s: err=%v raw=%s", title, err, out.String())
+		}
+		return resp.Asset.ID
+	}
+
+	id1 := ingestAsset(img1, "Hero V1", "internal")
+	id2 := ingestAsset(img2, "Hero V2", "internal")
+	idPriv := ingestAsset(privImg, "Private Asset", "user-private")
+
+	// 1. `weft vault kit create --name demo --asset id1 --asset id2 --asset idPriv --json`
+	var stdout, stderr bytes.Buffer
+	code := run(context.Background(), []string{
+		"vault", "kit", "create", "--name", "demo", "--asset", id1, "--asset", id2, "--asset", idPriv, "--json",
+	}, &stdout, &stderr)
+	if code != 0 || stderr.Len() != 0 {
+		t.Fatalf("vault kit create failed (code=%d): stderr=%s stdout=%s", code, stderr.String(), stdout.String())
+	}
+	var kitResp struct {
+		ID    string `json:"id"`
+		Kind  string `json:"kind"`
+		Name  string `json:"name"`
+		Items []any  `json:"items"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &kitResp); err != nil || kitResp.Name != "demo" || kitResp.Kind != "subject_kit" || len(kitResp.Items) != 3 {
+		t.Fatalf("unexpected vault kit create response: err=%v kit=%+v raw=%s", err, kitResp, stdout.String())
+	}
+
+	// 2. `weft vault export --kit demo -o "$TMP/demo.weftpack" --json` (excludes user-private by default!).
+	packPath := filepath.Join(t.TempDir(), "demo.weftpack")
+	stdout.Reset()
+	stderr.Reset()
+	code = run(context.Background(), []string{
+		"vault", "export", "--kit", "demo", "-o", packPath, "--json",
+	}, &stdout, &stderr)
+	if code != 0 || stderr.Len() != 0 {
+		t.Fatalf("vault export failed (code=%d): stderr=%s", code, stderr.String())
+	}
+	if strings.Contains(stdout.String(), packPath) || strings.Contains(stdout.String(), dataDir) || strings.Contains(stdout.String(), "/Users/") {
+		t.Fatalf("vault export JSON leaked host path: %s", stdout.String())
+	}
+	var expResp struct {
+		Schema         string `json:"schema"`
+		Kit            string `json:"kit"`
+		AssetCount     int    `json:"asset_count"`
+		BlobCount      int    `json:"blob_count"`
+		SkippedPrivate int    `json:"skipped_private"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &expResp); err != nil || expResp.Schema != "weft.pack.v1" || expResp.AssetCount != 2 || expResp.SkippedPrivate != 1 {
+		t.Fatalf("unexpected export result: err=%v exp=%+v raw=%s", err, expResp, stdout.String())
+	}
+
+	// 3. `weft vault import "$TMP/demo.weftpack" --dry-run --json` -> conflicts == 0!
+	stdout.Reset()
+	stderr.Reset()
+	code = run(context.Background(), []string{
+		"vault", "import", packPath, "--dry-run", "--json",
+	}, &stdout, &stderr)
+	if code != 0 || stderr.Len() != 0 {
+		t.Fatalf("vault import --dry-run failed (code=%d): stderr=%s", code, stderr.String())
+	}
+	if strings.Contains(stdout.String(), packPath) || strings.Contains(stdout.String(), dataDir) || strings.Contains(stdout.String(), "/Users/") {
+		t.Fatalf("vault import --dry-run JSON leaked host path: %s", stdout.String())
+	}
+	var dryResp struct {
+		DryRun       bool `json:"dry_run"`
+		Conflicts    int  `json:"conflicts"`
+		Deduplicated int  `json:"deduplicated"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &dryResp); err != nil || !dryResp.DryRun || dryResp.Conflicts != 0 || dryResp.Deduplicated < 2 {
+		t.Fatalf("unexpected dry-run import result: err=%v resp=%+v raw=%s", err, dryResp, stdout.String())
+	}
+
+	// 4. Real import into a brand-new Vault (`--data-dir freshDir`), then `--stdin --dry-run`, then `vault blobs`.
+	stdout.Reset()
+	stderr.Reset()
+	code = run(context.Background(), []string{
+		"vault", "import", packPath, "--data-dir", freshDir, "--json",
+	}, &stdout, &stderr)
+	if code != 0 || stderr.Len() != 0 {
+		t.Fatalf("vault import (fresh) failed (code=%d): stderr=%s", code, stderr.String())
+	}
+	var impResp struct {
+		Imported  int `json:"imported"`
+		Conflicts int `json:"conflicts"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &impResp); err != nil || impResp.Imported < 2 || impResp.Conflicts != 0 {
+		t.Fatalf("unexpected fresh import result: err=%v resp=%+v raw=%s", err, impResp, stdout.String())
+	}
+
+	packBytes, err := os.ReadFile(packPath)
+	if err != nil {
+		t.Fatalf("read packPath: %v", err)
+	}
+	stdout.Reset()
+	stderr.Reset()
+	code = runWithIO(context.Background(), []string{
+		"vault", "import", "--stdin", "--dry-run", "--data-dir", freshDir, "--json",
+	}, bytes.NewReader(packBytes), &stdout, &stderr)
+	if code != 0 || stderr.Len() != 0 {
+		t.Fatalf("vault import --stdin --dry-run failed (code=%d): stderr=%s", code, stderr.String())
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &dryResp); err != nil || dryResp.Conflicts != 0 || dryResp.Deduplicated < 2 {
+		t.Fatalf("unexpected stdin dry-run result: err=%v resp=%+v raw=%s", err, dryResp, stdout.String())
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	code = run(context.Background(), []string{"vault", "blobs", "--data-dir", freshDir, "--json"}, &stdout, &stderr)
+	if code != 0 || stderr.Len() != 0 {
+		t.Fatalf("vault blobs failed (code=%d): stderr=%s", code, stderr.String())
+	}
+	var blobsResp struct {
+		Blobs []string `json:"blobs"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &blobsResp); err != nil || len(blobsResp.Blobs) != 2 {
+		t.Fatalf("unexpected vault blobs result: err=%v resp=%+v raw=%s", err, blobsResp, stdout.String())
+	}
+
+	// 5. `weft vault duplicates <id1> --max-dist 8 --json` detects near-duplicate <id2>.
+	stdout.Reset()
+	stderr.Reset()
+	code = run(context.Background(), []string{"vault", "duplicates", id1, "--max-dist", "8", "--json"}, &stdout, &stderr)
+	if code != 0 || stderr.Len() != 0 {
+		t.Fatalf("vault duplicates failed (code=%d): stderr=%s", code, stderr.String())
+	}
+	var dupResp struct {
+		AssetID string `json:"asset_id"`
+		Count   int    `json:"count"`
+		Items   []struct {
+			AssetID  string `json:"asset_id"`
+			Distance int    `json:"distance"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &dupResp); err != nil || dupResp.Count < 1 {
+		t.Fatalf("expected >=1 near-duplicate for %s, got err=%v resp=%+v raw=%s", id1, err, dupResp, stdout.String())
+	}
+	foundID2 := false
+	for _, it := range dupResp.Items {
+		if it.AssetID == id2 && it.Distance <= 8 {
+			foundID2 = true
+		}
+	}
+	if !foundID2 {
+		t.Fatalf("expected %s in near-duplicates list, got %+v", id2, dupResp.Items)
+	}
+
+	// 6. `weft vault push` rejects leading-dash SSH host injection cleanly without executing ssh.
+	stdout.Reset()
+	stderr.Reset()
+	code = run(context.Background(), []string{"vault", "push", "-oProxyCommand=evil", "--remote-path", "/srv/weft"}, &stdout, &stderr)
+	if code == 0 {
+		t.Fatal("expected vault push with leading-dash SSH host to fail")
+	}
+}
+
+func writeGradientPNGFile(t *testing.T, dir, name string, brightnessShift int) string {
+	t.Helper()
+	w, h := 64, 64
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			fx := float64(x) / float64(w)
+			fy := float64(y) / float64(h)
+			v := 35 + 40*fx + 20*fy
+			if fx > 0.68 && fy < 0.72 {
+				v += 75 * (1 - math.Abs(fy-0.35))
+			}
+			dx, dy := (fx-0.46)/0.18, (fy-0.36)/0.22
+			if dx*dx+dy*dy < 1.0 {
+				v = 175 - 55*dx + 25*math.Sin(fx*17)*math.Cos(fy*13)
+			}
+			if fx > 0.08 && fx < 0.24 && fy > 0.65 && fy < 0.90 {
+				v = 215
+			}
+			v += float64(brightnessShift)
+			if v < 0 {
+				v = 0
+			}
+			if v > 255 {
+				v = 255
+			}
+			u := uint8(v)
+			img.SetNRGBA(x, y, color.NRGBA{R: u, G: u, B: u, A: 255})
+		}
+	}
+	p := filepath.Join(dir, name)
+	f, err := os.Create(p)
+	if err != nil {
+		t.Fatalf("create gradient png: %v", err)
+	}
+	if err := png.Encode(f, img); err != nil {
+		_ = f.Close()
+		t.Fatalf("encode gradient png: %v", err)
+	}
+	_ = f.Close()
+	return p
 }
