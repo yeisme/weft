@@ -1,3 +1,8 @@
 bin/
 *.log
 .DS_Store
+*.tsbuildinfo
+go.work
+go.work.sum
+desktop/build/
+desktop/dist/
