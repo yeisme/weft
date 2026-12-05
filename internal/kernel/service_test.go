@@ -418,3 +418,91 @@ func TestCreateWithLocaleDescribeAndDeleteSolution(t *testing.T) {
 		t.Fatalf("CheckRepo after DeleteSolution: chk=%+v err=%v", chk, err)
 	}
 }
+
+func TestCreateJobSolutionIDAliasAndDisableWatch(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// 1. Verify CreateJob accepts "solution_id" (fallback from "id") for contract_refresh,
+	// fixture_validate, and tutorial_validate without returning 400 INVALID_ARGUMENT.
+	var calls [][]string
+	reg := registry.NewAdapter(registry.LookupOptions{})
+	reg.Exec = func(_ context.Context, _ string, args []string, _ []byte) ([]byte, []byte, int, error) {
+		calls = append(calls, append([]string(nil), args...))
+		return []byte(`{"spec_version":"0.1","status":"success","command":"mock"}`), nil, 0, nil
+	}
+
+	repoDir := t.TempDir()
+	if err := os.WriteFile(
+		filepath.Join(repoDir, "repository.json"),
+		[]byte(`{"schema_version":"promptrepo.repository.v0.1","id":"aliasrepo","name":"Alias Repo","default_locale":"en","taxonomy_version":"v1"}`),
+		0o644,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	svc, err := NewService(ServiceConfig{
+		Version:       "0.1.0-test",
+		DataDir:       t.TempDir(),
+		Registry:      reg,
+		WatchInterval: 20 * time.Millisecond,
+		DisableWatch:  true,
+	})
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+	defer svc.Close()
+
+	if _, err := svc.RegisterTrustedLocalRepo(ctx, repoDir, RegisterRepoInput{ID: "aliasrepo"}); err != nil {
+		t.Fatalf("RegisterTrustedLocalRepo: %v", err)
+	}
+
+	for _, kind := range []domain.JobKind{domain.JobContractRefresh, domain.JobFixtureValidate, JobTutorialValidate} {
+		job, err := svc.CreateJob(ctx, CreateJobInput{
+			RepoID: "aliasrepo",
+			Kind:   kind,
+			Params: map[string]any{
+				"package":     "image",
+				"solution_id": "studio-sol-beta",
+				"role":        "main",
+				"locale":      "en",
+			},
+		})
+		if err != nil {
+			t.Fatalf("CreateJob(%s) with solution_id failed: %v", kind, err)
+		}
+		waitCtx, wCancel := context.WithTimeout(ctx, 5*time.Second)
+		done, wErr := svc.WaitJob(waitCtx, job.ID)
+		wCancel()
+		if wErr != nil || done.State != domain.JobSucceeded {
+			t.Fatalf("WaitJob(%s): job=%+v err=%v", kind, done, wErr)
+		}
+	}
+	if len(calls) < 5 {
+		t.Fatalf("expected >=5 registry calls (refresh+build+validate, fixture, tutorial), got %d", len(calls))
+	}
+
+	// 2. Verify DisableWatch=true short-circuits Start(ctx) so no background polling runs.
+	sub, err := svc.Events().Subscribe(ctx, 0)
+	if err != nil {
+		t.Fatalf("Subscribe: %v", err)
+	}
+	defer sub.Cancel()
+
+	if err := svc.Start(ctx); err != nil {
+		t.Fatalf("Start with DisableWatch=true: %v", err)
+	}
+	promptPath := filepath.Join(repoDir, "solutions", "image", "studio-sol-beta", "prompts", "main.en.md")
+	if err := os.MkdirAll(filepath.Dir(promptPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(promptPath, []byte("external edit while watcher disabled\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case ev := <-sub.Events:
+		t.Fatalf("expected zero watcher events when DisableWatch=true, got %+v", ev)
+	case <-time.After(90 * time.Millisecond):
+		// Expected: poller never started.
+	}
+}

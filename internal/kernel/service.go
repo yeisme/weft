@@ -68,10 +68,11 @@ type ServiceConfig struct {
 // CoreService is the concrete M1 implementation of kernel.Service uniting
 // fsx, gitx, registry, repo, events, watch, and jobs behind a single facade.
 type CoreService struct {
-	version   string
-	role      string
-	mode      string
-	startedAt time.Time
+	version      string
+	role         string
+	mode         string
+	startedAt    time.Time
+	disableWatch bool
 
 	store  *repo.Store
 	reader *repo.Reader
@@ -145,29 +146,30 @@ func NewService(cfg ServiceConfig) (*CoreService, error) {
 	}
 
 	svc := &CoreService{
-		version:   version,
-		role:      role,
-		mode:      mode,
-		startedAt: time.Now().UTC(),
-		store:     store,
-		reader:    reader,
-		reg:       reg,
-		fs:        fsWriter,
-		hub:       hub,
-		hubIfc:    eventHubAdapter{hub: hub},
-		poller:    poller,
-		jobs:      runner,
-		vault:     cfg.Vault,
-		evidence:  cfg.Evidence,
-		recipes:   cfg.Recipes,
-		repoLocks: make(map[string]*sync.Mutex),
+		version:      version,
+		role:         role,
+		mode:         mode,
+		startedAt:    time.Now().UTC(),
+		disableWatch: cfg.DisableWatch,
+		store:        store,
+		reader:       reader,
+		reg:          reg,
+		fs:           fsWriter,
+		hub:          hub,
+		hubIfc:       eventHubAdapter{hub: hub},
+		poller:       poller,
+		jobs:         runner,
+		vault:        cfg.Vault,
+		evidence:     cfg.Evidence,
+		recipes:      cfg.Recipes,
+		repoLocks:    make(map[string]*sync.Mutex),
 	}
 	return svc, nil
 }
 
 // Start starts background watchers (no-op if disabled).
 func (s *CoreService) Start(ctx context.Context) error {
-	if s.poller == nil {
+	if s.disableWatch || s.poller == nil {
 		return nil
 	}
 	return s.poller.Start(ctx)
@@ -906,7 +908,7 @@ func (s *CoreService) CreateJob(ctx context.Context, in CreateJobInput) (domain.
 			return domain.Job{}, err
 		}
 		pkg := paramString(params, "package")
-		id := paramString(params, "id")
+		id := paramStringAny(params, "id", "solution_id")
 		role := paramStringDefault(params, "role", "main")
 		locale := paramStringDefault(params, "locale", "en")
 		if pkg == "" || id == "" {
@@ -939,7 +941,7 @@ func (s *CoreService) CreateJob(ctx context.Context, in CreateJobInput) (domain.
 
 	case domain.JobFixtureValidate:
 		pkg := paramString(params, "package")
-		id := paramString(params, "id")
+		id := paramStringAny(params, "id", "solution_id")
 		role := paramStringDefault(params, "role", "main")
 		locale := paramStringDefault(params, "locale", "en")
 		if pkg == "" || id == "" {
@@ -957,7 +959,7 @@ func (s *CoreService) CreateJob(ctx context.Context, in CreateJobInput) (domain.
 
 	case JobTutorialValidate:
 		pkg := paramString(params, "package")
-		id := paramString(params, "id")
+		id := paramStringAny(params, "id", "solution_id")
 		role := paramStringDefault(params, "role", "main")
 		locale := paramStringDefault(params, "locale", "en")
 		if pkg == "" || id == "" {
@@ -1126,6 +1128,15 @@ func paramStringDefault(m map[string]any, k, def string) string {
 		return s
 	}
 	return def
+}
+
+func paramStringAny(m map[string]any, keys ...string) string {
+	for _, k := range keys {
+		if s := paramString(m, k); s != "" {
+			return s
+		}
+	}
+	return ""
 }
 
 // eventHubAdapter bridges *events.Hub to kernel.EventHub without creating import cycles.
