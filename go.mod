@@ -1,4 +1,4 @@
-module github.com/yeisme/template-manager
+module github.com/yeisme/weft
 
 go 1.24
 

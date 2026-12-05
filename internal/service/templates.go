@@ -12,7 +12,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/yeisme/template-manager/internal/model"
+	"github.com/yeisme/weft/internal/model"
 )
 
 var (

@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/yeisme/template-manager/internal/model"
+	"github.com/yeisme/weft/internal/model"
 )
 
 // SyncService handles git status, remote s101 sync, and toolchain dependency checks.

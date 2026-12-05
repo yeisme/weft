@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/yeisme/template-manager/internal/model"
+	"github.com/yeisme/weft/internal/model"
 )
 
 func TestCompilePrompt(t *testing.T) {

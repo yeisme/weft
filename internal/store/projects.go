@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yeisme/template-manager/internal/model"
+	"github.com/yeisme/weft/internal/model"
 )
 
 var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,63}$`)
@@ -29,12 +29,19 @@ func NewProjectStore() (*ProjectStore, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfgDir := filepath.Join(home, ".config", "yeisme", "template-manager")
+	cfgDir := filepath.Join(home, ".config", "yeisme", "weft")
 	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
 		return nil, err
 	}
+	legacyFile := filepath.Join(home, ".config", "yeisme", "template-manager", "projects.json")
+	newFile := filepath.Join(cfgDir, "projects.json")
+	if _, err := os.Stat(newFile); errors.Is(err, os.ErrNotExist) {
+		if data, err := os.ReadFile(legacyFile); err == nil {
+			_ = os.WriteFile(newFile, data, 0o644)
+		}
+	}
 	s := &ProjectStore{
-		filePath: filepath.Join(cfgDir, "projects.json"),
+		filePath: newFile,
 	}
 	if err := s.load(); err != nil {
 		return nil, err

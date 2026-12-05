@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/yeisme/template-manager/internal/model"
-	"github.com/yeisme/template-manager/internal/service"
-	"github.com/yeisme/template-manager/internal/store"
+	"github.com/yeisme/weft/internal/model"
+	"github.com/yeisme/weft/internal/service"
+	"github.com/yeisme/weft/internal/store"
 )
 
 // Server exposes the template-manager REST API.
@@ -61,7 +61,7 @@ func (s *Server) routes() {
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":  "ok",
-		"service": "template-manager",
+		"service": "weft",
 	})
 }
 
