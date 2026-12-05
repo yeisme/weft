@@ -46,6 +46,7 @@ if [[ -z "${SRC_ARG}" ]]; then
   fi
   TARGET_REPO="${TMP_WORK}/repo"
   cp -R "${DEFAULT_OFFICIAL_REPO}" "${TARGET_REPO}"
+  git -C "${TARGET_REPO}" clean -fdq
 else
   if [[ ! -d "${SRC_ARG}/.git" ]]; then
     echo "ERROR: provided repo_dir is not a git repository: ${SRC_ARG}" >&2
@@ -60,16 +61,18 @@ else
     # Never mutate the user's primary official checkout directly.
     TARGET_REPO="${TMP_WORK}/repo"
     cp -R "${ABS_SRC}" "${TARGET_REPO}"
+    git -C "${TARGET_REPO}" clean -fdq
   else
     TARGET_REPO="${ABS_SRC}"
   fi
 fi
 
-# Ensure starting git working tree is clean before roundtrip assertions.
+# Ensure starting git working tree has no tracked modifications before roundtrip assertions.
 if ! git -C "${TARGET_REPO}" diff --quiet; then
   echo "ERROR: target repo has unstaged modifications before roundtrip: ${TARGET_REPO}" >&2
   exit 1
 fi
+BEFORE_STATUS="$(git -C "${TARGET_REPO}" status --porcelain)"
 
 export WEFT_DATA="${TMP_WORK}/weft-data"
 mkdir -p "${WEFT_DATA}"
@@ -167,7 +170,8 @@ if [[ "${REG_STATUS}" != "201" && "${REG_STATUS}" != "200" ]]; then
 fi
 
 PROMPT_LIST="${TMP_WORK}/prompts.list"
-git -C "${TARGET_REPO}" ls-files 'solutions/*/*/prompts/*.md' > "${PROMPT_LIST}"
+git -C "${TARGET_REPO}" ls-files 'solutions/*/*/prompts/*.md' \
+  | awk -F/ 'NF == 5 && $1 == "solutions" && $4 == "prompts"' > "${PROMPT_LIST}"
 TOTAL="$(wc -l < "${PROMPT_LIST}" | tr -d '[:space:]')"
 if [[ "${TOTAL}" -eq 0 ]]; then
   echo "ERROR: no tracked solutions/*/*/prompts/*.md files found in ${TARGET_REPO}" >&2
@@ -227,10 +231,11 @@ done < "${PROMPT_LIST}"
 
 # Assert byte-for-byte zero diff across the entire repository.
 git -C "${TARGET_REPO}" diff --exit-code
-DIRTY="$(git -C "${TARGET_REPO}" status --porcelain)"
-if [[ -n "${DIRTY}" ]]; then
-  echo "ERROR: repository working tree is dirty after roundtrip:" >&2
-  echo "${DIRTY}" >&2
+git -C "${TARGET_REPO}" diff --cached --exit-code
+AFTER_STATUS="$(git -C "${TARGET_REPO}" status --porcelain)"
+if [[ "${AFTER_STATUS}" != "${BEFORE_STATUS}" ]]; then
+  echo "ERROR: repository working tree changed after roundtrip:" >&2
+  echo "${AFTER_STATUS}" >&2
   exit 1
 fi
 

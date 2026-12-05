@@ -6,3 +6,4 @@ go.work
 go.work.sum
 desktop/build/
 desktop/dist/
+internal/webui/dist/assets/
