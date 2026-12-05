@@ -9,6 +9,7 @@ import {
   Database,
   FileCode2,
   GitBranch,
+  Images,
   Library,
   ShieldAlert,
 } from 'lucide-react'
@@ -16,11 +17,12 @@ import { getHealth, getRepoStatus, listRepos } from '../api/endpoints/repos'
 import { Badge } from '../components/ui/Badge'
 import { ThemeToggle } from '../components/ui/ThemeToggle'
 import { JobsDrawer } from '../features/repos/JobsDrawer'
+import { host } from '../host'
 import { useDraftsStore } from '../state/drafts'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
 import { CommandPalette } from './CommandPalette'
-import { buildLibraryUrl, buildReposUrl } from './router'
+import { buildLibraryUrl, buildReposUrl, buildVaultUrl } from './router'
 
 export function AppShell() {
   const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed)
@@ -51,6 +53,14 @@ export function AppShell() {
       setDaemonReadonly(healthQuery.data.mode === 'ro' || healthQuery.data.role === 'readonly')
     }
   }, [healthQuery.data, setDaemonReadonly])
+
+  useEffect(() => {
+    return host.onHostEvent((event) => {
+      if (event.type === 'capsule.handoff' && event.route) {
+        navigate(event.route)
+      }
+    })
+  }, [navigate])
 
   const reposQuery = useQuery({
     queryKey: queryKeys.repos,
@@ -134,6 +144,11 @@ export function AppShell() {
           <NavLink to={buildLibraryUrl({ repo: activeRepoId })} className={navLinkClass}>
             <Library className="h-4 w-4 shrink-0" />
             {!sidebarCollapsed && <span>Library</span>}
+          </NavLink>
+
+          <NavLink to={buildVaultUrl()} className={navLinkClass}>
+            <Images className="h-4 w-4 shrink-0" />
+            {!sidebarCollapsed && <span>Vault</span>}
           </NavLink>
 
           <div

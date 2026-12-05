@@ -9,6 +9,7 @@ import type {
   RepoStatusEventDTO,
   ResyncEventDTO,
   SolutionChangedEventDTO,
+  VaultAssetEventDTO,
 } from './types.gen'
 
 const SSE_ENDPOINT = '/api/v1/events'
@@ -104,6 +105,17 @@ export function handleSSEPayload(
       void qc.invalidateQueries({ queryKey: ['repoFacets'] })
       void qc.invalidateQueries({ queryKey: ['solutions'] })
       void qc.invalidateQueries({ queryKey: ['solution'] })
+      return
+    }
+
+    case 'vault.asset': {
+      const payload = safeParse<VaultAssetEventDTO>(rawData)
+      void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
+      void qc.invalidateQueries({ queryKey: queryKeys.vaultLinksAll })
+      void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
+      if (payload?.asset_id) {
+        void qc.invalidateQueries({ queryKey: queryKeys.vaultAsset(payload.asset_id) })
+      }
       return
     }
 

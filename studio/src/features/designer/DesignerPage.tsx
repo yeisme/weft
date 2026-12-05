@@ -25,6 +25,7 @@ import { PromptEditor, type PromptEditorHandle } from './PromptEditor/editor'
 import { OutlinePanel } from './PromptEditor/outline'
 import { SnippetPanel } from './PromptEditor/SnippetPanel'
 import { RoleRail } from './RoleRail'
+import { LinkedAssetsStrip } from '../library/LinkedAssetsStrip'
 
 export function DesignerPage() {
   const { repo = '', pkg = '', id = '', role: urlRole = 'main' } = useParams()
@@ -162,20 +163,8 @@ export function DesignerPage() {
       }
     },
     [
-      activeRelPath,
-      activeText,
-      draft?.baseEtag,
-      fileKey,
-      fileQuery.data?.etag,
-      id,
-      isReadOnly,
-      markFileConflict,
-      markSaved,
-      pkg,
-      pushToast,
-      qc,
-      repo,
-      upsertJob,
+      activeRelPath, activeText, draft?.baseEtag, fileKey, fileQuery.data?.etag, id, isReadOnly,
+      markFileConflict, markSaved, pkg, pushToast, qc, repo, upsertJob,
     ],
   )
 
@@ -229,6 +218,7 @@ export function DesignerPage() {
   }
 
   const varScopeKey = `${repo}/${pkg}/${id}/${activeRole.name}/${activeLocale}`
+  const versionedSolutionRef = formatPromptRepoRef({ repo, pkg, id, version: solution.version })
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[var(--bg-canvas)]">
@@ -248,6 +238,16 @@ export function DesignerPage() {
         onToggleMirror={() => setShowMirror((v) => !v)}
         onCopyRef={() => void handleCopyRef()}
         onSave={() => void handleSave()}
+      />
+
+      <LinkedAssetsStrip
+        compact
+        repoId={repo}
+        solutionRef={versionedSolutionRef}
+        role={activeRole.name}
+        locale={activeLocale}
+        currentTemplateDigest={activeVariant?.template_digest || activeRole.contract?.template_digest}
+        readOnly={daemonReadonly}
       />
 
       {draft?.conflict && (

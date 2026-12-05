@@ -1,6 +1,7 @@
 import { QueryClient } from '@tanstack/react-query'
 import { isWeftAPIError } from '../api/client'
 import type { ListSolutionsParams } from '../api/endpoints/solutions'
+import type { ListAssetsParams, ListLinksParams } from '../api/endpoints/vault'
 
 export const queryKeys = {
   health: ['health'] as const,
@@ -17,6 +18,13 @@ export const queryKeys = {
   filesForSolution: (repoId: string, pkg: string, id: string) =>
     ['file', repoId, pkg, id] as const,
   job: (jobId: string) => ['job', jobId] as const,
+  vaultAssetsAll: ['vaultAssets'] as const,
+  vaultAssets: (params?: ListAssetsParams) => ['vaultAssets', params ?? {}] as const,
+  vaultAsset: (assetId: string) => ['vaultAsset', assetId] as const,
+  vaultCollectionsAll: ['vaultCollections'] as const,
+  vaultCollections: (kind?: string) => ['vaultCollections', kind ?? 'all'] as const,
+  vaultLinksAll: ['vaultLinks'] as const,
+  vaultLinks: (params?: ListLinksParams) => ['vaultLinks', params ?? {}] as const,
 }
 
 export function createStudioQueryClient(): QueryClient {

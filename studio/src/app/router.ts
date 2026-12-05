@@ -1,4 +1,6 @@
 export type DesignerMode = 'prompt' | 'contract'
+export type LibraryViewMode = 'table' | 'gallery'
+export type VaultViewMode = 'grid' | 'slots' | 'contact'
 
 export interface LibraryUrlParams {
   repo?: string
@@ -8,6 +10,7 @@ export interface LibraryUrlParams {
   maturity?: string
   consumer?: string
   modality?: string
+  view?: LibraryViewMode
 }
 
 export function buildLibraryUrl(params: LibraryUrlParams = {}): string {
@@ -19,12 +22,14 @@ export function buildLibraryUrl(params: LibraryUrlParams = {}): string {
   if (params.maturity) sp.set('maturity', params.maturity)
   if (params.consumer) sp.set('consumer', params.consumer)
   if (params.modality) sp.set('modality', params.modality)
+  if (params.view === 'gallery') sp.set('view', 'gallery')
   const qs = sp.toString()
   return qs ? `/library?${qs}` : '/library'
 }
 
 export function parseLibraryUrlParams(search: URLSearchParams): LibraryUrlParams {
   const get = (key: string) => search.get(key)?.trim() || undefined
+  const rawView = get('view')
   return {
     repo: get('repo'),
     q: get('q'),
@@ -33,6 +38,40 @@ export function parseLibraryUrlParams(search: URLSearchParams): LibraryUrlParams
     maturity: get('maturity'),
     consumer: get('consumer'),
     modality: get('modality'),
+    view: rawView === 'gallery' ? 'gallery' : 'table',
+  }
+}
+
+export interface VaultUrlParams {
+  q?: string
+  slot?: string
+  qa?: string
+  view: VaultViewMode
+  asset?: string
+}
+
+export function buildVaultUrl(params: Partial<VaultUrlParams> = {}): string {
+  const sp = new URLSearchParams()
+  if (params.q) sp.set('q', params.q)
+  if (params.slot) sp.set('slot', params.slot)
+  if (params.qa) sp.set('qa', params.qa)
+  if (params.view && params.view !== 'grid') sp.set('view', params.view)
+  if (params.asset) sp.set('asset', params.asset)
+  const qs = sp.toString()
+  return qs ? `/vault?${qs}` : '/vault'
+}
+
+export function parseVaultUrlParams(search: URLSearchParams): VaultUrlParams {
+  const get = (key: string) => search.get(key)?.trim() || undefined
+  const rawView = get('view')
+  const view: VaultViewMode =
+    rawView === 'slots' || rawView === 'contact' ? rawView : 'grid'
+  return {
+    q: get('q'),
+    slot: get('slot'),
+    qa: get('qa'),
+    view,
+    asset: get('asset'),
   }
 }
 

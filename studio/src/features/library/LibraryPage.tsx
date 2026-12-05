@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
-import { CheckCircle2, Hammer, Plus, Search, X } from 'lucide-react'
+import { CheckCircle2, Hammer, LayoutGrid, Plus, Search, Table2, X } from 'lucide-react'
 import { createJob } from '../../api/endpoints/jobs'
 import { getRepoFacets } from '../../api/endpoints/repos'
 import { listSolutions } from '../../api/endpoints/solutions'
@@ -16,6 +16,7 @@ import { Button } from '../../components/ui/Button'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { FacetBar } from './FacetBar'
+import { GalleryGrid } from './GalleryGrid'
 import { NewSolutionModal } from './NewSolutionModal'
 import { SolutionDrawer } from './SolutionDrawer'
 import { SolutionTable } from './SolutionTable'
@@ -180,6 +181,39 @@ export function LibraryPage() {
           </div>
 
           <div className="flex items-center gap-1.5">
+            <div
+              role="group"
+              aria-label="Library view mode"
+              className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-0.5 text-[11px]"
+            >
+              <button
+                type="button"
+                aria-pressed={filters.view !== 'gallery'}
+                onClick={() => updateFilters({ view: undefined })}
+                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-medium cursor-pointer ${
+                  filters.view !== 'gallery'
+                    ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <Table2 className="h-3 w-3" />
+                Table
+              </button>
+              <button
+                type="button"
+                aria-pressed={filters.view === 'gallery'}
+                onClick={() => updateFilters({ view: 'gallery' })}
+                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-medium cursor-pointer ${
+                  filters.view === 'gallery'
+                    ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <LayoutGrid className="h-3 w-3" />
+                Gallery
+              </button>
+            </div>
+
             <Button variant="secondary" size="sm" onClick={() => void runRepoJob('validate')}>
               <CheckCircle2 className="h-3.5 w-3.5" />
               Validate
@@ -224,13 +258,24 @@ export function LibraryPage() {
           </div>
         )}
 
-        <SolutionTable
-          items={items}
-          selectedKey={selectedRowKey}
-          loading={solutionsQuery.isLoading}
-          onSelect={(sol: SolutionSummaryDTO) => setInspectedKey(sol.key)}
-          onOpenDesigner={(sol: SolutionSummaryDTO) => openDesigner(sol.key)}
-        />
+        {filters.view === 'gallery' ? (
+          <GalleryGrid
+            repoId={repoId}
+            items={items}
+            selectedKey={selectedRowKey}
+            loading={solutionsQuery.isLoading}
+            onSelect={(sol: SolutionSummaryDTO) => setInspectedKey(sol.key)}
+            onOpenDesigner={(sol: SolutionSummaryDTO) => openDesigner(sol.key)}
+          />
+        ) : (
+          <SolutionTable
+            items={items}
+            selectedKey={selectedRowKey}
+            loading={solutionsQuery.isLoading}
+            onSelect={(sol: SolutionSummaryDTO) => setInspectedKey(sol.key)}
+            onOpenDesigner={(sol: SolutionSummaryDTO) => openDesigner(sol.key)}
+          />
+        )}
       </section>
 
       <SolutionDrawer

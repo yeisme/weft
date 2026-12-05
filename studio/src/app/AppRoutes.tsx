@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { DesignerPage } from '../features/designer/DesignerPage'
 import { LibraryPage } from '../features/library/LibraryPage'
 import { ReposPage } from '../features/repos/ReposPage'
+import { VaultPage } from '../features/vault/VaultPage'
 import { AppShell } from './AppShell'
 
 export function StudioRouter() {
@@ -11,6 +12,7 @@ export function StudioRouter() {
         <Route element={<AppShell />}>
           <Route index element={<Navigate to="/library" replace />} />
           <Route path="/library" element={<LibraryPage />} />
+          <Route path="/vault" element={<VaultPage />} />
           <Route path="/s/:repo/:pkg/:id/:role" element={<DesignerPage />} />
           <Route path="/s/:repo/:pkg/:id" element={<DesignerPage />} />
           <Route path="/repos" element={<ReposPage />} />

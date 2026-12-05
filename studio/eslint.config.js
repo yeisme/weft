@@ -27,17 +27,17 @@ export default tseslint.config(
     },
   },
   // Strict Host Boundary Gate:
-  // NO file outside src/host/ may access globalThis.mygo, window.mygo, self.mygo,
-  // bare `mygo`, or `onFileDrop` (per security rule #5 & v2 Architecture Spec §4).
+  // ONLY src/host/mygo.ts may touch globalThis.mygo / .mygo.
+  // NO file anywhere in studio/ may access onFileDrop or listen to mygo:file-drop.
   {
     files: ['src/**/*.{ts,tsx}'],
-    ignores: ['src/host/**/*.{ts,tsx}'],
+    ignores: ['src/host/mygo.ts', 'src/host/index.ts', 'src/host/host.test.ts'],
     rules: {
       'no-restricted-globals': [
         'error',
         {
           name: 'mygo',
-          message: 'Direct access to MyGo runtime is forbidden outside src/host/. Use HostAdapter from src/host.',
+          message: 'Direct access to MyGo runtime is forbidden outside src/host/mygo.ts. Use HostAdapter from src/host.',
         },
         {
           name: 'onFileDrop',
@@ -96,7 +96,7 @@ export default tseslint.config(
         },
         {
           selector: "MemberExpression[property.name='mygo']",
-          message: 'Direct access to .mygo is forbidden outside src/host/.',
+          message: 'Direct access to .mygo is forbidden outside src/host/mygo.ts.',
         },
         {
           selector: "Literal[value='mygo:file-drop']",
@@ -105,9 +105,43 @@ export default tseslint.config(
       ],
     },
   },
-  // Even inside src/host/, onFileDrop & mygo:file-drop remain strictly banned!
+  // Even inside src/host/, onFileDrop & mygo:file-drop remain strictly banned,
+  // and .mygo is blocked outside src/host/mygo.ts!
   {
     files: ['src/host/**/*.{ts,tsx}'],
+    ignores: ['src/host/mygo.ts'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'globalThis',
+          property: 'mygo',
+          message: 'globalThis.mygo may ONLY be accessed inside src/host/mygo.ts.',
+        },
+        {
+          property: 'onFileDrop',
+          message: 'onFileDrop is strictly banned in studio/.',
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "MemberExpression[property.name='mygo']",
+          message: 'Direct access to .mygo is permitted ONLY in src/host/mygo.ts.',
+        },
+        {
+          selector: "Identifier[name='onFileDrop']",
+          message: 'onFileDrop is strictly banned in studio/.',
+        },
+        {
+          selector: "Literal[value='mygo:file-drop']",
+          message: 'Listening to mygo:file-drop in WebView is forbidden.',
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/host/mygo.ts'],
     rules: {
       'no-restricted-properties': [
         'error',

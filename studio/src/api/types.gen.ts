@@ -458,6 +458,45 @@ export interface ResyncEventDTO {
   latest_event_id: number
 }
 
+export type AssetKind =
+  | 'reference'
+  | 'slot'
+  | 'style_anchor'
+  | 'pose'
+  | 'audio_sample'
+  | 'render'
+
+export type AssetSlot =
+  | 'head_core'
+  | 'body_core'
+  | 'surface_coat'
+  | 'wearable'
+  | 'accessory'
+  | 'extension_part'
+  | 'semantic_object'
+  | 'environment_shell'
+  | 'preview'
+
+export type AssetViewID =
+  | 'detail_front'
+  | 'front_left_three_quarter'
+  | 'left_profile'
+  | 'back'
+  | 'right_profile'
+  | 'front_right_three_quarter'
+
+export type AssetRights = 'internal' | 'public-eval' | 'licensed' | 'user-private'
+
+export type AssetSensitivity = 'normal' | 'personal' | 'restricted'
+
+export type QAStatus = 'pending' | 'approved' | 'rejected'
+
+export type CollectionKind = 'board' | 'subject_kit'
+
+export type LinkPurpose = 'cover' | 'example' | 'reference_binding' | 'fixture_visual'
+
+export type MediaVariant = 'thumb256' | 'preview1024' | 'original'
+
 export interface BlobMetaDTO {
   sha256: string
   size: number
@@ -482,14 +521,14 @@ export interface AssetDTO {
   id: string
   blob_sha256: string
   blob?: BlobMetaDTO
-  kind: string
-  slot?: string
-  view_id?: string
+  kind: AssetKind | string
+  slot?: AssetSlot | string
+  view_id?: AssetViewID | string
   title: string
   note?: string
-  rights: string
-  sensitivity: string
-  qa_status: string
+  rights: AssetRights | string
+  sensitivity: AssetSensitivity | string
+  qa_status: QAStatus | string
   source_label?: string
   tags?: AssetTagDTO[]
   thumb_url?: string
@@ -501,8 +540,107 @@ export interface AssetDTO {
   updated_at: string
 }
 
+export interface ListAssetsResponse {
+  items: AssetDTO[]
+  total: number
+  next_cursor?: string
+}
+
 export interface IngestAssetResponse {
   asset: AssetDTO
   dedupe_hit: boolean
   analyze_job?: JobDTO
+}
+
+export interface UpdateAssetRequest {
+  title?: string
+  note?: string
+  kind?: AssetKind | string
+  slot?: AssetSlot | string
+  view_id?: AssetViewID | string
+  rights?: AssetRights | string
+  sensitivity?: AssetSensitivity | string
+  qa_status?: QAStatus | string
+  tags?: AssetTagDTO[]
+}
+
+export interface CollectionItemDTO {
+  collection_id: string
+  asset_id: string
+  position: number
+  binding_role?: string
+  inherit_json?: unknown
+  forbid_json?: unknown
+}
+
+export interface CollectionDTO {
+  id: string
+  kind: CollectionKind | string
+  name: string
+  defaults_json?: unknown
+  items?: CollectionItemDTO[]
+  revision: number
+  etag: string
+  created_at: string
+  updated_at: string
+}
+
+export interface ListCollectionsResponse {
+  items: CollectionDTO[]
+}
+
+export interface CreateCollectionRequest {
+  kind: CollectionKind | string
+  name: string
+  defaults_json?: unknown
+}
+
+export interface UpsertCollectionItemRequest {
+  asset_id: string
+  position: number
+  binding_role?: string
+  inherit_json?: unknown
+  forbid_json?: unknown
+}
+
+export interface TemplateAssetLinkDTO {
+  id: string
+  asset_id: string
+  repo_id: string
+  solution_ref: string
+  role: string
+  locale: string
+  purpose: LinkPurpose | string
+  pinned_template_digest?: string
+  template_drifted?: boolean
+  binding_json?: unknown
+  created_at: string
+}
+
+export interface CreateTemplateAssetLinkRequest {
+  asset_id: string
+  repo_id: string
+  solution_ref: string
+  role?: string
+  locale?: string
+  purpose: LinkPurpose | string
+  pinned_template_digest?: string
+  binding_json?: unknown
+}
+
+export interface ListTemplateAssetLinksResponse {
+  items: TemplateAssetLinkDTO[]
+}
+
+export interface MediaCapRequest {
+  asset_id: string
+  variant?: MediaVariant
+}
+
+export interface MediaCapResponse {
+  url: string
+  token?: string
+  expires_at?: string
+  asset_id?: string
+  variant?: string
 }

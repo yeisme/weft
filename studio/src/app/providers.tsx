@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { WeftEventStream } from '../api/sse'
 import { ToastViewport } from '../components/ui/Toast'
+import { host } from '../host'
 import { installBeforeUnloadGuard, useDraftsStore } from '../state/drafts'
 import { queryClient } from '../state/queryClient'
 import { applyThemeToDocument, useUIStore } from '../state/ui'
@@ -19,6 +20,7 @@ export function AppProviders({ children }: ProvidersProps) {
   }, [theme])
 
   useEffect(() => {
+    void host.refreshCapabilities?.()
     void useDraftsStore.getState().hydrateFromStorage()
     const uninstallGuard = installBeforeUnloadGuard()
     const stream = new WeftEventStream(queryClient)
