@@ -56,8 +56,8 @@ export interface DependencyItemDTO {
   name: string
   found: boolean
   version?: string
-  status?: string
-  note?: string
+  source?: string
+  detail?: string
 }
 
 export interface ListDependenciesResponse {

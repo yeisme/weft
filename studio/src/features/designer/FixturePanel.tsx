@@ -60,7 +60,7 @@ export function FixturePanel({
         kind,
         params: {
           package: solutionKey.package,
-          solution_id: solutionKey.id,
+          id: solutionKey.id,
           role: roleName,
           locale,
         },

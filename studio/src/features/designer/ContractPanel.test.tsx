@@ -10,6 +10,7 @@ import {
   validateInputDraft,
 } from './contractHelpers'
 import { ContractPanel } from './ContractPanel'
+import { FixturePanel } from './FixturePanel'
 
 describe('ContractPanel & contractHelpers', () => {
   afterEach(() => {
@@ -128,5 +129,48 @@ describe('ContractPanel & contractHelpers', () => {
     expect(fetchSpy.mock.calls[0][0]).toBe(
       '/api/v1/repos/official/solutions/image/demo-beta:apply',
     )
+  })
+
+  it('dispatches fixture_validate and tutorial_validate jobs with canonical id param', async () => {
+    const user = userEvent.setup()
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            id: 'job_1',
+            kind: 'fixture_validate',
+            repo_id: 'official',
+            state: 'queued',
+            progress: 0,
+            created_at: new Date().toISOString(),
+          }),
+          { status: 202, headers: { 'Content-Type': 'application/json' } },
+        ),
+      ),
+    )
+
+    render(
+      <FixturePanel
+        solutionKey={{ repo: 'official', package: 'image', id: 'demo-beta' }}
+        roleName="main"
+        locale="en"
+        fixtures={{ total: 0, cases: [] }}
+        tutorials={[{ id: 'tut-1', rel_path: 'tutorials/tut-1.json', locale: 'en', stale: false }]}
+        onLoadCaseVars={vi.fn()}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: /run validation/i }))
+    await user.click(screen.getByRole('button', { name: /validate tutorials/i }))
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    expect(JSON.parse(String(fetchSpy.mock.calls[0][1]?.body))).toEqual({
+      kind: 'fixture_validate',
+      params: { package: 'image', id: 'demo-beta', role: 'main', locale: 'en' },
+    })
+    expect(JSON.parse(String(fetchSpy.mock.calls[1][1]?.body))).toEqual({
+      kind: 'tutorial_validate',
+      params: { package: 'image', id: 'demo-beta', role: 'main', locale: 'en' },
+    })
   })
 })

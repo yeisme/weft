@@ -210,13 +210,18 @@ export function ReposPage() {
                   key={dep.name}
                   className="flex items-center justify-between rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2"
                 >
-                  <div>
-                    <div className="font-mono font-medium text-[var(--text-primary)]">
-                      {dep.name}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 font-mono font-medium text-[var(--text-primary)]">
+                      <span>{dep.name}</span>
+                      {dep.source && (
+                        <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-1 text-[9px] text-[var(--text-muted)]">
+                          {dep.source}
+                        </span>
+                      )}
                     </div>
-                    {dep.version && (
-                      <div className="font-mono text-[10px] text-[var(--text-muted)]">
-                        {dep.version}
+                    {(dep.version || dep.detail) && (
+                      <div className="truncate font-mono text-[10px] text-[var(--text-muted)]">
+                        {[dep.version, dep.detail].filter(Boolean).join(' · ')}
                       </div>
                     )}
                   </div>
