@@ -481,3 +481,132 @@ func TestVaultHTTPEndpointsAndMediaCapabilityServer(t *testing.T) {
 
 	_ = domain.ErrNotFound
 }
+
+func TestVaultListAssetsAndLinksQueryFilters(t *testing.T) {
+	ctx := context.Background()
+	vaultDir := filepath.Join(t.TempDir(), "vault")
+
+	baseMock := newMockService()
+	vaultSvc, err := ingest.NewService(ctx, ingest.Config{
+		VaultDir: vaultDir,
+		EventHub: baseMock.hub,
+	})
+	if err != nil {
+		t.Fatalf("ingest.NewService: %v", err)
+	}
+	defer vaultSvc.Close()
+
+	svc := &vaultMockService{mockService: baseMock, vault: vaultSvc}
+	srv := httpapi.NewServer(svc, httpapi.Options{})
+
+	ingestAsset := func(w, h int, withAlpha bool, query string) apitypes.AssetDTO {
+		t.Helper()
+		raw := makeVaultTestPNG(t, w, h, withAlpha)
+		req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:18990/api/v1/vault/assets:ingest?"+query, bytes.NewReader(raw))
+		req.Header.Set("Content-Type", "image/png")
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, req)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("ingest(%s) status = %d, body=%s", query, rec.Code, rec.Body.String())
+		}
+		var out apitypes.IngestAssetResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatalf("decode ingest: %v", err)
+		}
+		return out.Asset
+	}
+
+	a1 := ingestAsset(40, 40, true, "kind=slot&slot=head_core&view_id=detail_front&rights=internal&sensitivity=normal&title=A1")
+	a2 := ingestAsset(44, 44, true, "kind=slot&slot=head_core&view_id=left_profile&rights=public-eval&sensitivity=personal&title=A2")
+	a3 := ingestAsset(48, 48, true, "kind=slot&slot=head_core&view_id=detail_front&rights=internal&sensitivity=restricted&title=A3")
+	_ = vaultSvc.WaitIdle(ctx)
+
+	// 1. Filter by view_id=detail_front + pagination (limit=1 -> total=2, next_cursor="1").
+	reqV1 := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:18990/api/v1/vault/assets?view_id=detail_front&limit=1", nil)
+	recV1 := httptest.NewRecorder()
+	srv.ServeHTTP(recV1, reqV1)
+	if recV1.Code != http.StatusOK {
+		t.Fatalf("list view_id page1 status = %d, body=%s", recV1.Code, recV1.Body.String())
+	}
+	var page1 apitypes.ListAssetsResponse
+	_ = json.Unmarshal(recV1.Body.Bytes(), &page1)
+	if page1.Total != 2 || len(page1.Items) != 1 || page1.NextCursor != "1" {
+		t.Fatalf("view_id page1 = total:%d len:%d next:%q, want total:2 len:1 next:\"1\"", page1.Total, len(page1.Items), page1.NextCursor)
+	}
+
+	reqV2 := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:18990/api/v1/vault/assets?view_id=detail_front&limit=1&cursor=1", nil)
+	recV2 := httptest.NewRecorder()
+	srv.ServeHTTP(recV2, reqV2)
+	var page2 apitypes.ListAssetsResponse
+	_ = json.Unmarshal(recV2.Body.Bytes(), &page2)
+	if page2.Total != 2 || len(page2.Items) != 1 || page2.NextCursor != "" || page2.Items[0].ID == page1.Items[0].ID {
+		t.Fatalf("view_id page2 unexpected: %+v (page1=%+v)", page2, page1)
+	}
+
+	// 2. Filter by rights=public-eval -> only a2.
+	reqR := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:18990/api/v1/vault/assets?rights=public-eval", nil)
+	recR := httptest.NewRecorder()
+	srv.ServeHTTP(recR, reqR)
+	var respR apitypes.ListAssetsResponse
+	_ = json.Unmarshal(recR.Body.Bytes(), &respR)
+	if respR.Total != 1 || len(respR.Items) != 1 || respR.Items[0].ID != a2.ID {
+		t.Fatalf("rights=public-eval got %+v, want [%s]", respR, a2.ID)
+	}
+
+	// 3. Filter by sensitivity=restricted + view_id=detail_front -> only a3.
+	reqS := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:18990/api/v1/vault/assets?view_id=detail_front&rights=internal&sensitivity=restricted", nil)
+	recS := httptest.NewRecorder()
+	srv.ServeHTTP(recS, reqS)
+	var respS apitypes.ListAssetsResponse
+	_ = json.Unmarshal(recS.Body.Bytes(), &respS)
+	if respS.Total != 1 || len(respS.Items) != 1 || respS.Items[0].ID != a3.ID {
+		t.Fatalf("sensitivity=restricted got %+v, want [%s]", respS, a3.ID)
+	}
+
+	// 4. Invalid view_id / rights / sensitivity enum values return 400 INVALID_ARGUMENT.
+	for _, badQuery := range []string{"view_id=bogus", "rights=bogus", "sensitivity=bogus"} {
+		reqBad := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:18990/api/v1/vault/assets?"+badQuery, nil)
+		recBad := httptest.NewRecorder()
+		srv.ServeHTTP(recBad, reqBad)
+		if recBad.Code != http.StatusBadRequest {
+			t.Fatalf("GET assets?%s status = %d, want 400", badQuery, recBad.Code)
+		}
+	}
+
+	// 5. GET /api/v1/vault/links filters by repo_id, asset_id, and purpose.
+	createLink := func(assetID, repoID, solRef, purpose string) {
+		t.Helper()
+		payload := fmt.Sprintf(`{"asset_id":%q,"repo_id":%q,"solution_ref":%q,"role":"main","locale":"en","purpose":%q}`, assetID, repoID, solRef, purpose)
+		req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:18990/api/v1/vault/links", strings.NewReader(payload))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, req)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create link (%s,%s) status = %d, body=%s", repoID, purpose, rec.Code, rec.Body.String())
+		}
+	}
+	createLink(a1.ID, "official", "promptrepo://official/image/hero@1.0.0", "cover")
+	createLink(a2.ID, "sandbox", "promptrepo://sandbox/image/hero@1.0.0", "cover")
+	createLink(a1.ID, "official", "promptrepo://official/image/hero@1.0.0", "example")
+
+	reqRepo := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:18990/api/v1/vault/links?repo_id=official&purpose=cover", nil)
+	recRepo := httptest.NewRecorder()
+	srv.ServeHTTP(recRepo, reqRepo)
+	if recRepo.Code != http.StatusOK {
+		t.Fatalf("GET links?repo_id=official status = %d", recRepo.Code)
+	}
+	var linksOfficial apitypes.ListTemplateAssetLinksResponse
+	_ = json.Unmarshal(recRepo.Body.Bytes(), &linksOfficial)
+	if len(linksOfficial.Items) != 1 || linksOfficial.Items[0].RepoID != "official" || linksOfficial.Items[0].AssetID != a1.ID || linksOfficial.Items[0].Purpose != "cover" {
+		t.Fatalf("links?repo_id=official&purpose=cover = %+v, want 1 official cover for %s", linksOfficial.Items, a1.ID)
+	}
+
+	reqSandbox := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:18990/api/v1/vault/links?repo_id=sandbox", nil)
+	recSandbox := httptest.NewRecorder()
+	srv.ServeHTTP(recSandbox, reqSandbox)
+	var linksSandbox apitypes.ListTemplateAssetLinksResponse
+	_ = json.Unmarshal(recSandbox.Body.Bytes(), &linksSandbox)
+	if len(linksSandbox.Items) != 1 || linksSandbox.Items[0].RepoID != "sandbox" || linksSandbox.Items[0].AssetID != a2.ID {
+		t.Fatalf("links?repo_id=sandbox = %+v, want 1 sandbox link for %s", linksSandbox.Items, a2.ID)
+	}
+}

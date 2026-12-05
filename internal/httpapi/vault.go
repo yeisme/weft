@@ -399,10 +399,27 @@ func (s *Server) handleVaultListAssets(w http.ResponseWriter, r *http.Request) {
 		qaParam = strings.TrimSpace(q.Get("qa_status"))
 	}
 
+	viewID := domain.AssetViewID(strings.TrimSpace(q.Get("view_id")))
+	if viewID != "" && !viewID.Valid() {
+		writeErrorCode(w, domain.ErrInvalidArgument, "invalid view_id filter", nil)
+		return
+	}
+	rights := domain.AssetRights(strings.TrimSpace(q.Get("rights")))
+	if rights != "" && !rights.Valid() {
+		writeErrorCode(w, domain.ErrInvalidArgument, "invalid rights filter", nil)
+		return
+	}
+	sensitivity := domain.AssetSensitivity(strings.TrimSpace(q.Get("sensitivity")))
+	if sensitivity != "" && !sensitivity.Valid() {
+		writeErrorCode(w, domain.ErrInvalidArgument, "invalid sensitivity filter", nil)
+		return
+	}
+
 	includeRestricted := parseBoolDefault(q.Get("include_restricted"), true)
 	includeUserPrivate := parseBoolDefault(q.Get("include_user_private"), true)
+	cursor := strings.TrimSpace(q.Get("cursor"))
 
-	page, err := vault.ListAssets(r.Context(), kernel.ListAssetsQuery{
+	query := kernel.ListAssetsQuery{
 		Query:              strings.TrimSpace(q.Get("q")),
 		Kind:               domain.AssetKind(strings.TrimSpace(q.Get("kind"))),
 		Slot:               domain.AssetSlot(strings.TrimSpace(q.Get("slot"))),
@@ -411,22 +428,94 @@ func (s *Server) handleVaultListAssets(w http.ResponseWriter, r *http.Request) {
 		TagValue:           tagValue,
 		IncludeRestricted:  includeRestricted,
 		IncludeUserPrivate: includeUserPrivate,
-		Cursor:             strings.TrimSpace(q.Get("cursor")),
+		Cursor:             cursor,
 		Limit:              limit,
-	})
-	if err != nil {
-		WriteError(w, err)
-		return
 	}
 
-	items := make([]apitypes.AssetDTO, len(page.Items))
-	for i, a := range page.Items {
+	var (
+		filtered   []domain.Asset
+		total      int
+		nextCursor string
+	)
+
+	if viewID != "" || rights != "" || sensitivity != "" {
+		// Validate cursor before paginating so invalid cursors fail fast.
+		start := 0
+		if cursor != "" {
+			offset, err := strconv.Atoi(cursor)
+			if err != nil || offset < 0 {
+				writeErrorCode(w, domain.ErrInvalidArgument, "invalid pagination cursor", nil)
+				return
+			}
+			start = offset
+		}
+
+		// Collect full store-filtered set across pages before applying HTTP-level filters
+		// (matching handleListSolutions in server.go:414-461 without truncating pages).
+		scanQuery := query
+		scanQuery.Cursor = ""
+		scanQuery.Limit = 200
+		matched := make([]domain.Asset, 0)
+		for {
+			page, err := vault.ListAssets(r.Context(), scanQuery)
+			if err != nil {
+				WriteError(w, err)
+				return
+			}
+			for _, a := range page.Items {
+				if viewID != "" && a.ViewID != viewID {
+					continue
+				}
+				if rights != "" && a.Rights != rights {
+					continue
+				}
+				if sensitivity != "" && a.Sensitivity != sensitivity {
+					continue
+				}
+				matched = append(matched, a)
+			}
+			if page.NextCursor == "" || page.NextCursor == scanQuery.Cursor {
+				break
+			}
+			scanQuery.Cursor = page.NextCursor
+		}
+
+		total = len(matched)
+		if start > total {
+			start = total
+		}
+		pageSize := limit
+		if pageSize <= 0 {
+			pageSize = 50
+		}
+		if pageSize > 200 {
+			pageSize = 200
+		}
+		end := total
+		if start+pageSize < end {
+			end = start + pageSize
+			nextCursor = strconv.Itoa(end)
+		}
+		filtered = matched[start:end]
+	} else {
+		page, err := vault.ListAssets(r.Context(), query)
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		filtered = page.Items
+		total = page.Total
+		nextCursor = page.NextCursor
+	}
+
+	items := make([]apitypes.AssetDTO, len(filtered))
+	for i, a := range filtered {
 		items[i] = toAssetDTO(a)
 	}
 	WriteJSON(w, http.StatusOK, apitypes.ListAssetsResponse{
 		Items:      items,
-		Total:      page.Total,
-		NextCursor: page.NextCursor,
+		Total:      total,
+		NextCursor: nextCursor,
 	})
 }
 
@@ -698,11 +787,15 @@ func (s *Server) handleVaultListLinks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	currentDigest := strings.TrimSpace(q.Get("current_digest"))
+	repoIDFilter := strings.TrimSpace(q.Get("repo_id"))
 	assetIDFilter := strings.TrimSpace(q.Get("asset_id"))
 	purposeFilter := parsePurposeSet(q.Get("purpose"))
 
 	items := make([]apitypes.TemplateAssetLinkDTO, 0, len(links))
 	for _, l := range links {
+		if repoIDFilter != "" && l.RepoID != repoIDFilter {
+			continue
+		}
 		if assetIDFilter != "" && l.AssetID != assetIDFilter {
 			continue
 		}
