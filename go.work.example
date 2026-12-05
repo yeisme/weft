@@ -1,0 +1,7 @@
+go 1.27.1
+
+use (
+	.
+	./desktop
+	../yeisme-agent-templates/shared/promptrepo
+)
