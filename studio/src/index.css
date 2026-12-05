@@ -1,10 +1,195 @@
 @import "tailwindcss";
 
+:root,
+[data-theme="darkroom"] {
+  color-scheme: dark;
+  --bg-canvas: #111214;
+  --bg-panel: #181a1e;
+  --bg-elevated: #1f2228;
+  --bg-hover: #262a32;
+  --bg-active: #2c313b;
+  --bg-input: #14161a;
+  --border-hairline: #272a30;
+  --border-strong: #373c46;
+  --text-primary: #f1f3f5;
+  --text-secondary: #a2a9b5;
+  --text-muted: #6d7482;
+  --accent: #e4e7ec;
+  --accent-fg: #111214;
+  --accent-subtle: rgba(228, 231, 236, 0.1);
+  --emerald: #34d399;
+  --emerald-bg: rgba(16, 185, 129, 0.14);
+  --emerald-border: rgba(52, 211, 153, 0.35);
+  --amber: #fbbf24;
+  --amber-bg: rgba(245, 158, 11, 0.14);
+  --amber-border: rgba(251, 191, 36, 0.38);
+  --danger: #f87171;
+  --danger-bg: rgba(239, 68, 68, 0.14);
+  --danger-border: rgba(248, 113, 113, 0.38);
+  --info: #7dd3fc;
+  --info-bg: rgba(56, 189, 248, 0.13);
+  --info-border: rgba(125, 211, 252, 0.32);
+  --cm-active-line: rgba(255, 255, 255, 0.035);
+  --cm-selection: rgba(125, 211, 252, 0.22);
+  --cm-locked-bg: rgba(251, 191, 36, 0.05);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg-canvas: #f6f7f9;
+  --bg-panel: #ffffff;
+  --bg-elevated: #f1f3f6;
+  --bg-hover: #e9ecf1;
+  --bg-active: #e0e4ec;
+  --bg-input: #ffffff;
+  --border-hairline: #e2e5ec;
+  --border-strong: #c8ceda;
+  --text-primary: #14161a;
+  --text-secondary: #4c5260;
+  --text-muted: #7a8292;
+  --accent: #181a1e;
+  --accent-fg: #ffffff;
+  --accent-subtle: rgba(24, 26, 30, 0.07);
+  --emerald: #047857;
+  --emerald-bg: rgba(16, 185, 129, 0.12);
+  --emerald-border: rgba(5, 150, 105, 0.32);
+  --amber: #b45309;
+  --amber-bg: rgba(245, 158, 11, 0.14);
+  --amber-border: rgba(217, 119, 6, 0.36);
+  --danger: #b91c1c;
+  --danger-bg: rgba(239, 68, 68, 0.1);
+  --danger-border: rgba(220, 38, 38, 0.32);
+  --info: #0369a1;
+  --info-bg: rgba(14, 165, 233, 0.1);
+  --info-border: rgba(2, 132, 199, 0.3);
+  --cm-active-line: rgba(15, 23, 42, 0.035);
+  --cm-selection: rgba(14, 165, 233, 0.2);
+  --cm-locked-bg: rgba(217, 119, 6, 0.06);
+}
+
 @layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+  }
+
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
-  code, pre, textarea.font-mono, input.font-mono {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  code,
+  pre,
+  kbd,
+  .font-mono {
+    font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }
+
+  * {
+    border-color: var(--border-hairline);
+  }
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+/* CodeMirror 6 source-first darkroom/light integration */
+.cm-weft-host .cm-editor {
+  height: 100%;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.cm-weft-host .cm-scroller {
+  overflow: auto;
+  padding: 12px 0;
+}
+
+.cm-weft-host .cm-content {
+  padding: 0 18px 80px 8px;
+  caret-color: var(--text-primary);
+}
+
+.cm-weft-host .cm-gutters {
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  border-right: 1px solid var(--border-hairline);
+  min-width: 44px;
+}
+
+.cm-weft-host .cm-activeLineGutter {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.cm-weft-host .cm-activeLine {
+  background: var(--cm-active-line);
+}
+
+.cm-weft-host .cm-selectionBackground,
+.cm-weft-host .cm-editor.cm-focused .cm-selectionBackground {
+  background: var(--cm-selection);
+}
+
+.cm-weft-host .cm-cursor {
+  border-left-color: var(--text-primary);
+}
+
+.cm-weft-host .cm-editor.cm-focused {
+  outline: none;
+}
+
+.cm-weft-token {
+  border-radius: 4px;
+  padding: 1px 4px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: filter 120ms ease;
+}
+
+.cm-weft-token:hover {
+  filter: brightness(1.15);
+}
+
+.cm-weft-token-declared {
+  background: var(--emerald-bg);
+  color: var(--emerald);
+  box-shadow: inset 0 0 0 1px var(--emerald-border);
+}
+
+.cm-weft-token-undeclared {
+  background: var(--amber-bg);
+  color: var(--amber);
+  box-shadow: inset 0 0 0 1px var(--amber-border);
+}
+
+.cm-weft-locked-line {
+  background: var(--cm-locked-bg);
+  border-left: 2px solid var(--amber-border);
 }

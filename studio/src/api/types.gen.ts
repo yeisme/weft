@@ -1,0 +1,508 @@
+/**
+ * Wire contract mirror of pkg/apitypes/*.go and internal/domain/*.go.
+ * Zero host absolute paths exist in any DTO.
+ */
+
+export const API_VERSION = 1
+
+export type ErrorCode =
+  | 'INVALID_ARGUMENT'
+  | 'PATH_DENIED'
+  | 'METADATA_FILE_READONLY'
+  | 'FORBIDDEN_ORIGIN'
+  | 'NOT_FOUND'
+  | 'SOLUTION_EXISTS'
+  | 'REPO_BUSY'
+  | 'EVIDENCE_IMMUTABLE'
+  | 'STALE_TEMPLATE_DIGEST'
+  | 'REVISION_CONFLICT'
+  | 'PAYLOAD_TOO_LARGE'
+  | 'UNSUPPORTED_MEDIA'
+  | 'REGISTRY_FAILED'
+  | 'LOCKED'
+  | 'PRECONDITION_REQUIRED'
+  | 'INTERNAL'
+  | 'REGISTRY_UNAVAILABLE'
+  | 'DAEMON_REQUIRED'
+  | 'DAEMON_VERSION_SKEW'
+  | 'DAEMON_BUSY_UPGRADE'
+  | 'DAEMON_UNHEALTHY'
+
+export interface ErrorDetail {
+  code: ErrorCode | string
+  message: string
+  details?: Record<string, unknown>
+  retryable: boolean
+}
+
+export interface ErrorEnvelope {
+  error: ErrorDetail
+}
+
+export interface HealthResponse {
+  version: string
+  api: number
+  role: 'leader' | 'client' | 'readonly' | string
+  mode: 'rw' | 'ro' | string
+  started_at: string
+}
+
+export interface DrainResponse {
+  draining: boolean
+  active_jobs: number
+}
+
+export interface DependencyItemDTO {
+  name: string
+  found: boolean
+  version?: string
+  status?: string
+  note?: string
+}
+
+export interface ListDependenciesResponse {
+  items: DependencyItemDTO[]
+}
+
+export interface RepoGrantDTO {
+  repo_id: string
+  display_label: string
+}
+
+export interface RepoDTO {
+  id: string
+  display_label: string
+  description?: string
+  default_locale?: string
+  taxonomy_version?: string
+  remote_host?: string
+  git_branch?: string
+  created_at?: string
+  updated_at?: string
+}
+
+export interface ListReposResponse {
+  items: RepoDTO[]
+}
+
+export interface RegisterRepoRequest {
+  id?: string
+  display_label?: string
+  description?: string
+  grant_id?: string
+  root_alias?: string
+  rel_subdir?: string
+  remote_host?: string
+  remote_ref?: string
+  scaffold?: boolean
+  init_git?: boolean
+}
+
+export interface RepoStatusDTO {
+  repo_id: string
+  display_label: string
+  catalog_exists: boolean
+  catalog_digest?: string
+  solution_count: number
+  git_branch?: string
+  git_head?: string
+  git_dirty: boolean
+  changed_files?: string[]
+  validation_ok: boolean
+  validation_note?: string
+  checked_at?: string
+}
+
+export interface FacetBucketDTO {
+  value: string
+  count: number
+}
+
+export interface RepoFacetsDTO {
+  categories: FacetBucketDTO[]
+  maturities: FacetBucketDTO[]
+  tags: FacetBucketDTO[]
+  capabilities: FacetBucketDTO[]
+  rights: FacetBucketDTO[]
+  locales: FacetBucketDTO[]
+}
+
+export interface SolutionKeyDTO {
+  repo: string
+  package: string
+  id: string
+}
+
+export interface RevisionDTO {
+  value: string
+  merkle?: string
+  etag: string
+}
+
+export interface LocaleTextDTO {
+  title: string
+  summary: string
+  usage?: string
+  aliases?: string[]
+}
+
+export interface TemplateVariantDTO {
+  locale: string
+  rel_path: string
+  title?: string
+  summary?: string
+  media?: string[]
+  consumers?: string[]
+  template_digest?: string
+}
+
+export type InputType = 'string' | 'integer' | 'number' | 'boolean' | 'enum'
+export type InputSensitivity = 'public' | 'sensitive'
+
+export interface InputSpecDTO {
+  name: string
+  type: InputType
+  required: boolean
+  default?: unknown
+  examples?: unknown[]
+  enum?: unknown[]
+  regex?: string
+  min?: number
+  max?: number
+  min_length?: number
+  max_length?: number
+  labels?: Record<string, string>
+  descriptions?: Record<string, string>
+  sensitive?: boolean
+  sensitivity?: InputSensitivity | string
+}
+
+export interface ContractViewDTO {
+  role: string
+  locale: string
+  rel_path?: string
+  inputs: InputSpecDTO[]
+  template_digest?: string
+  digest?: string
+  digest_fresh: boolean
+  license?: string
+  permissions?: string[]
+}
+
+export interface ConsistencyDTO {
+  declared?: string[]
+  used?: string[]
+  undeclared?: string[]
+  unused?: string[]
+  type_warnings?: string[]
+}
+
+export interface FixtureCaseDTO {
+  name: string
+  rel_path: string
+  role?: string
+  locale?: string
+  variables?: Record<string, unknown>
+  expected_error?: string
+}
+
+export interface FixtureSummaryDTO {
+  total: number
+  cases?: FixtureCaseDTO[]
+}
+
+export interface TutorialRefDTO {
+  id: string
+  rel_path: string
+  locale?: string
+  template_digest?: string
+  contract_digest?: string
+  stale: boolean
+}
+
+export type MirrorState = 'fresh' | 'stale' | 'missing' | 'legacy_registered_zh'
+
+export interface LocaleMirrorDTO {
+  canonical: string
+  mirror_rel?: string
+  state: MirrorState | string
+  basis?: string
+}
+
+export interface RoleDTO {
+  name: string
+  templates: TemplateVariantDTO[]
+  contract?: ContractViewDTO
+  consistency: ConsistencyDTO
+  fixtures: FixtureSummaryDTO
+  tutorials?: TutorialRefDTO[]
+  mirror: LocaleMirrorDTO
+}
+
+export interface SolutionSummaryDTO {
+  key: SolutionKeyDTO
+  version: string
+  digest?: string
+  category: string
+  maturity: string
+  rights: string
+  tags?: string[]
+  capabilities?: string[]
+  locales: Record<string, LocaleTextDTO>
+  role_count: number
+  revision: RevisionDTO
+}
+
+export interface ListSolutionsResponse {
+  items: SolutionSummaryDTO[]
+  total: number
+  next_cursor?: string
+}
+
+export interface SolutionDetailDTO {
+  key: SolutionKeyDTO
+  version: string
+  digest?: string
+  category: string
+  maturity: string
+  rights: string
+  tags?: string[]
+  capabilities?: string[]
+  locales: Record<string, LocaleTextDTO>
+  roles: RoleDTO[]
+  extensions?: Record<string, unknown>
+  revision: RevisionDTO
+}
+
+export interface CreateSolutionRequest {
+  package: string
+  id: string
+  version?: string
+  category?: string
+  maturity?: string
+  rights?: string
+  locale?: string
+  title: string
+  summary: string
+  usage?: string
+  tags?: string[]
+  capabilities?: string[]
+  role?: string
+}
+
+export interface CreateSolutionResponse {
+  solution: SolutionDetailDTO
+  job?: JobDTO
+}
+
+export interface FileContentDTO {
+  rel_path: string
+  content: string
+  sha256: string
+  etag: string
+  read_only: boolean
+}
+
+export interface PutFileRequest {
+  content: string
+}
+
+export interface PutFileResponse {
+  file: FileContentDTO
+  refresh_job?: JobDTO
+}
+
+export type AuthoringOp =
+  | 'contract.input.set'
+  | 'contract.input.remove'
+  | 'contract.validate'
+  | 'contract.refresh'
+  | 'solution.tag.set'
+  | 'solution.capability.set'
+  | 'solution.locale.describe'
+  | 'fixture.case.add'
+  | 'fixture.validate'
+
+export interface AuthoringCommandDTO {
+  op: AuthoringOp | string
+  args?: Record<string, unknown>
+}
+
+export interface ApplyCommandsRequest {
+  commands: AuthoringCommandDTO[]
+  dry_run?: boolean
+}
+
+export interface ApplyCommandsResponse {
+  dry_run: boolean
+  argv_preview: string[][]
+  applied: boolean
+  solution_rev?: string
+  registry_output?: unknown
+  job?: JobDTO
+}
+
+export interface PreviewRequest {
+  package: string
+  solution_id: string
+  role: string
+  locale: string
+  prompt_override?: string
+  variables?: Record<string, unknown>
+}
+
+export interface PreviewIssueDTO {
+  code: string
+  field?: string
+  message: string
+}
+
+export interface PreviewResponse {
+  rendered: string
+  placeholders?: string[]
+  missing?: string[]
+  issues?: PreviewIssueDTO[]
+  ready: boolean
+}
+
+export type JobKind =
+  | 'validate'
+  | 'build'
+  | 'fixture_validate'
+  | 'tutorial_validate'
+  | 'recipe_conformance'
+  | 'contract_refresh'
+  | 'git_pull'
+  | 'git_push'
+  | 'vault_ingest'
+  | 'vault_analyze'
+
+export type JobState = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
+
+export interface CreateJobRequest {
+  kind: JobKind | string
+  params?: Record<string, unknown>
+}
+
+export interface JobDTO {
+  id: string
+  kind: JobKind | string
+  repo_id?: string
+  state: JobState | string
+  progress: number
+  error_code?: string
+  message?: string
+  result?: Record<string, unknown>
+  created_at: string
+  finished_at?: string
+}
+
+export type SSEEventType =
+  | 'solution.changed'
+  | 'repo.status'
+  | 'job.progress'
+  | 'job.done'
+  | 'vault.asset'
+  | 'daemon.state'
+  | 'resync'
+
+export interface SolutionChangedEventDTO {
+  repo: string
+  key: SolutionKeyDTO
+  revision: string
+  rel_paths?: string[]
+  origin: 'weft' | 'external'
+}
+
+export interface RepoStatusEventDTO {
+  repo_id: string
+  git_branch?: string
+  git_head?: string
+  git_dirty: boolean
+  catalog_digest?: string
+  solution_count: number
+}
+
+export interface JobProgressEventDTO {
+  job_id: string
+  kind: string
+  repo_id?: string
+  state: string
+  progress: number
+  message?: string
+}
+
+export interface JobDoneEventDTO {
+  job_id: string
+  kind: string
+  ok: boolean
+  error?: ErrorDetail
+}
+
+export interface VaultAssetEventDTO {
+  op: string
+  asset_id: string
+  revision: number
+}
+
+export interface DaemonStateEventDTO {
+  role: string
+  mode: string
+  active_jobs: number
+  draining: boolean
+}
+
+export interface ResyncEventDTO {
+  reason: string
+  oldest_event_id: number
+  latest_event_id: number
+}
+
+export interface BlobMetaDTO {
+  sha256: string
+  size: number
+  mime: string
+  width?: number
+  height?: number
+  has_alpha?: boolean
+  alpha_coverage?: number
+  edge_fringe_ratio?: number
+  fake_alpha_suspect?: boolean
+  palette?: string[]
+  analysis_version: number
+  created_at: string
+}
+
+export interface AssetTagDTO {
+  ns: string
+  value: string
+}
+
+export interface AssetDTO {
+  id: string
+  blob_sha256: string
+  blob?: BlobMetaDTO
+  kind: string
+  slot?: string
+  view_id?: string
+  title: string
+  note?: string
+  rights: string
+  sensitivity: string
+  qa_status: string
+  source_label?: string
+  tags?: AssetTagDTO[]
+  thumb_url?: string
+  preview_url?: string
+  media_url?: string
+  revision: number
+  etag: string
+  created_at: string
+  updated_at: string
+}
+
+export interface IngestAssetResponse {
+  asset: AssetDTO
+  dedupe_hit: boolean
+  analyze_job?: JobDTO
+}
