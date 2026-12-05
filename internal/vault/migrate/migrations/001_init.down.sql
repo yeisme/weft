@@ -1,0 +1,14 @@
+DROP TABLE IF EXISTS jobs;
+DROP TABLE IF EXISTS asset_fts;
+DROP TRIGGER IF EXISTS evidence_immutable;
+DROP TABLE IF EXISTS render_evidence;
+DROP INDEX IF EXISTS links_by_ref;
+DROP TABLE IF EXISTS template_asset_links;
+DROP TABLE IF EXISTS collection_items;
+DROP TABLE IF EXISTS collections;
+DROP INDEX IF EXISTS asset_tags_lookup;
+DROP TABLE IF EXISTS asset_tags;
+DROP INDEX IF EXISTS assets_blob_sha256;
+DROP INDEX IF EXISTS assets_slot_qa;
+DROP TABLE IF EXISTS assets;
+DROP TABLE IF EXISTS blobs;

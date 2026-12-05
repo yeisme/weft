@@ -35,6 +35,7 @@ type Server struct {
 	deleteRepo        func(ctx context.Context, repoID string) error
 	deleteSolution    func(ctx context.Context, key domain.SolutionKey, expectedRev string) error
 	drain             func(ctx context.Context) (apitypes.DrainResponse, error)
+	mediaServer       *MediaServer
 	idempotency       *idempotencyStore
 }
 
@@ -87,6 +88,7 @@ func NewServer(svc kernel.Service, opts Options) *Server {
 		deleteRepo:        opts.DeleteRepo,
 		deleteSolution:    opts.DeleteSolution,
 		drain:             opts.Drain,
+		mediaServer:       opts.MediaServer,
 		idempotency:       newIdempotencyStore(),
 	}
 	s.registerRoutes()
@@ -202,6 +204,9 @@ func (s *Server) registerRoutes() {
 
 	// SSE domain event stream.
 	s.mux.HandleFunc("GET /api/v1/events", s.handleEvents)
+
+	// Local Asset Vault & Scoped Media Capability routes (M2).
+	s.registerVaultRoutes()
 
 	// Catch-all for unknown /api/* routes returns structured JSON error envelope.
 	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {

@@ -95,6 +95,9 @@ type Options struct {
 	DeleteRepo     func(ctx context.Context, repoID string) error
 	DeleteSolution func(ctx context.Context, key domain.SolutionKey, expectedRev string) error
 	Drain          func(ctx context.Context) (apitypes.DrainResponse, error)
+
+	// MediaServer optionally enables POST /api/v1/vault/media-cap capability minting.
+	MediaServer *MediaServer
 }
 
 // NewHTTPServer constructs an *http.Server with hardened timeouts (S7).
