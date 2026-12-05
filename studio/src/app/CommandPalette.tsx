@@ -7,6 +7,7 @@ import {
   Database,
   FileCode2,
   Hammer,
+  Images,
   Library,
   Moon,
   Search,
@@ -18,7 +19,7 @@ import type { RepoDTO, SolutionSummaryDTO } from '../api/types.gen'
 import { host } from '../host'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
-import { buildDesignerUrl, buildLibraryUrl, buildReposUrl } from './router'
+import { buildDesignerUrl, buildLibraryUrl, buildReposUrl, buildVaultUrl } from './router'
 
 interface CommandPaletteProps {
   activeRepoId?: string
@@ -129,6 +130,17 @@ function CommandPaletteDialog({ activeRepoId, repos, onSelectRepo }: CommandPale
         onSelect: () => {
           setOpen(false)
           navigate(buildLibraryUrl({ repo: activeRepoId }))
+        },
+      },
+      {
+        id: 'act-vault',
+        group: 'Actions',
+        label: 'Open Asset Vault & 9-Slot Board',
+        subtitle: 'Inspect RGBA assets, 9-slot QA lights & 6-view contact sheet',
+        icon: Images,
+        onSelect: () => {
+          setOpen(false)
+          navigate(buildVaultUrl())
         },
       },
       {

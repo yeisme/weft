@@ -8,6 +8,7 @@ import { Drawer } from '../../components/ui/Drawer'
 import { host } from '../../host'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { LinkedAssetsStrip } from './LinkedAssetsStrip'
 
 interface SolutionDrawerProps {
   solutionKey: SolutionKeyDTO | null
@@ -37,6 +38,7 @@ export function SolutionDrawer({
   onOpenDesigner,
 }: SolutionDrawerProps) {
   const pushToast = useUIStore((s) => s.pushToast)
+  const daemonReadonly = useUIStore((s) => s.daemonReadonly)
 
   const detailQuery = useQuery({
     queryKey: solutionKey
@@ -159,6 +161,24 @@ export function SolutionDrawer({
               </p>
             )}
           </div>
+
+          {/* Linked Vault Assets */}
+          <LinkedAssetsStrip
+            repoId={detail.key.repo}
+            solutionRef={formatPromptRepoRef({
+              repo: detail.key.repo,
+              pkg: detail.key.package,
+              id: detail.key.id,
+              version: detail.version,
+            })}
+            role={primaryRole?.name ?? 'main'}
+            locale={primaryLocale}
+            currentTemplateDigest={
+              primaryRole?.templates.find((t) => t.locale === primaryLocale)?.template_digest ||
+              primaryRole?.contract?.template_digest
+            }
+            readOnly={daemonReadonly}
+          />
 
           {/* Roles Matrix */}
           <div>
