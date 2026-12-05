@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Copy, FileCode2, Languages, Save, SlidersHorizontal } from 'lucide-react'
+import { ArrowLeft, Copy, FileCode2, History, Languages, Save, SlidersHorizontal } from 'lucide-react'
 import { buildLibraryUrl, type DesignerMode } from '../../app/router'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
@@ -88,6 +88,18 @@ export function DesignerHeader({
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
             Contract &amp; QA
+          </button>
+          <button
+            type="button"
+            onClick={() => onSwitchMode('evidence')}
+            className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
+              mode === 'evidence'
+                ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <History className="h-3.5 w-3.5" />
+            Evidence
           </button>
         </div>
 

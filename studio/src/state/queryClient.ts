@@ -1,5 +1,6 @@
 import { QueryClient } from '@tanstack/react-query'
 import { isWeftAPIError } from '../api/client'
+import type { ListEvidenceParams } from '../api/endpoints/evidence'
 import type { ListSolutionsParams } from '../api/endpoints/solutions'
 import type { ListAssetsParams, ListLinksParams } from '../api/endpoints/vault'
 
@@ -13,6 +14,9 @@ export const queryKeys = {
     ['solutions', repoId, params ?? {}] as const,
   solutionsForRepo: (repoId: string) => ['solutions', repoId] as const,
   solution: (repoId: string, pkg: string, id: string) => ['solution', repoId, pkg, id] as const,
+  recipesAll: ['recipes'] as const,
+  recipes: (repoId: string) => ['recipes', repoId] as const,
+  recipe: (repoId: string, recipeId: string) => ['recipe', repoId, recipeId] as const,
   file: (repoId: string, pkg: string, id: string, relPath: string) =>
     ['file', repoId, pkg, id, relPath] as const,
   filesForSolution: (repoId: string, pkg: string, id: string) =>
@@ -25,6 +29,8 @@ export const queryKeys = {
   vaultCollections: (kind?: string) => ['vaultCollections', kind ?? 'all'] as const,
   vaultLinksAll: ['vaultLinks'] as const,
   vaultLinks: (params?: ListLinksParams) => ['vaultLinks', params ?? {}] as const,
+  vaultEvidenceAll: ['vaultEvidence'] as const,
+  vaultEvidence: (params?: ListEvidenceParams) => ['vaultEvidence', params ?? {}] as const,
 }
 
 export function createStudioQueryClient(): QueryClient {

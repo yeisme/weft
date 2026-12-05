@@ -15,10 +15,8 @@ import { isDraftDirty, makeFileKey, useDraftsStore } from '../../state/drafts'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { ConflictBanner } from './ConflictBanner'
-import { ConsistencyPanel } from './ConsistencyPanel'
-import { ContractPanel } from './ContractPanel'
+import { DesignerContractWorkspace } from './DesignerContractWorkspace'
 import { DesignerHeader } from './DesignerHeader'
-import { FixturePanel } from './FixturePanel'
 import { MirrorPanel } from './MirrorPanel'
 import { PreviewPanel } from './PreviewPanel'
 import { PromptEditor, type PromptEditorHandle } from './PromptEditor/editor'
@@ -26,6 +24,7 @@ import { OutlinePanel } from './PromptEditor/outline'
 import { SnippetPanel } from './PromptEditor/SnippetPanel'
 import { RoleRail } from './RoleRail'
 import { LinkedAssetsStrip } from '../library/LinkedAssetsStrip'
+import { EvidenceTimeline } from '../vault/EvidenceTimeline'
 
 export function DesignerPage() {
   const { repo = '', pkg = '', id = '', role: urlRole = 'main' } = useParams()
@@ -33,7 +32,9 @@ export function DesignerPage() {
   const navigate = useNavigate()
   const qc = useQueryClient()
 
-  const mode: DesignerMode = searchParams.get('mode') === 'contract' ? 'contract' : 'prompt'
+  const rawMode = searchParams.get('mode')
+  const mode: DesignerMode =
+    rawMode === 'contract' ? 'contract' : rawMode === 'evidence' ? 'evidence' : 'prompt'
   const requestedLocale = searchParams.get('locale') || undefined
   const focusedField = searchParams.get('field') || undefined
 
@@ -333,55 +334,36 @@ export function DesignerPage() {
               contract={activeRole.contract}
             />
           </>
+        ) : mode === 'evidence' ? (
+          <div className="min-h-0 flex-1 overflow-y-auto p-5">
+            <EvidenceTimeline
+              solutionRef={versionedSolutionRef}
+              role={activeRole.name}
+              locale={activeLocale}
+              currentTemplateDigest={
+                activeVariant?.template_digest || activeRole.contract?.template_digest
+              }
+            />
+          </div>
         ) : (
-          <>
-            <div className="min-w-0 flex-1 overflow-hidden">
-              <ContractPanel
-                key={`${solution.key.id}:${activeRole.name}:${activeLocale}:${focusedField ?? ''}`}
-                solutionKey={solution.key}
-                solutionEtag={solution.revision.etag}
-                roleName={activeRole.name}
-                locale={activeLocale}
-                contract={activeRole.contract}
-                focusedField={focusedField}
-                readOnly={daemonReadonly}
-                onApplied={() =>
-                  void qc.invalidateQueries({ queryKey: queryKeys.solution(repo, pkg, id) })
-                }
-              />
-            </div>
-            <aside className="flex w-80 shrink-0 flex-col overflow-hidden border-l border-[var(--border-hairline)] bg-[var(--bg-panel)]">
-              <ConsistencyPanel
-                solutionKey={solution.key}
-                solutionEtag={solution.revision.etag}
-                roleName={activeRole.name}
-                locale={activeLocale}
-                promptText={activeText}
-                contract={activeRole.contract}
-                serverConsistency={activeRole.consistency}
-                readOnly={daemonReadonly}
-                onApplied={() =>
-                  void qc.invalidateQueries({ queryKey: queryKeys.solution(repo, pkg, id) })
-                }
-                onSelectField={(name) => switchMode('contract', name)}
-              />
-              <FixturePanel
-                solutionKey={solution.key}
-                roleName={activeRole.name}
-                locale={activeLocale}
-                fixtures={activeRole.fixtures}
-                tutorials={activeRole.tutorials}
-                onLoadCaseVars={(vars, caseName) => {
-                  setPreviewVarsBatch(varScopeKey, vars)
-                  pushToast({
-                    tone: 'info',
-                    title: `Loaded fixture "${caseName}" into Preview`,
-                  })
-                  switchMode('prompt')
-                }}
-              />
-            </aside>
-          </>
+          <DesignerContractWorkspace
+            solutionKey={solution.key}
+            solutionEtag={solution.revision.etag}
+            activeRole={activeRole}
+            activeLocale={activeLocale}
+            activeText={activeText}
+            focusedField={focusedField}
+            readOnly={daemonReadonly}
+            onApplied={() =>
+              void qc.invalidateQueries({ queryKey: queryKeys.solution(repo, pkg, id) })
+            }
+            onSelectField={(name) => switchMode('contract', name)}
+            onLoadCaseVars={(vars, caseName) => {
+              setPreviewVarsBatch(varScopeKey, vars)
+              pushToast({ tone: 'info', title: `Loaded fixture "${caseName}" into Preview` })
+              switchMode('prompt')
+            }}
+          />
         )}
       </div>
     </div>

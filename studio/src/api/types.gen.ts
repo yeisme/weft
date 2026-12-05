@@ -645,3 +645,145 @@ export interface MediaCapResponse {
   asset_id?: string
   variant?: string
 }
+
+export interface RenderEvidenceDTO {
+  id: string
+  output_asset_id: string
+  solution_ref: string
+  role: string
+  locale: string
+  template_digest: string
+  contract_digest?: string
+  variables_redacted_json: unknown
+  variables_digest: string
+  input_asset_ids?: string[]
+  provider?: string
+  model?: string
+  seed?: string
+  run_id?: string
+  result_id?: string
+  registry_session_ref?: string
+  canonical: boolean
+  qa_status: QAStatus | string
+  failure_tags?: string[]
+  parent_evidence_id?: string
+  stale_digest?: boolean
+  created_at: string
+}
+
+export interface RecordEvidenceRequest {
+  output_asset_id: string
+  solution_ref: string
+  role: string
+  locale: string
+  template_digest: string
+  contract_digest?: string
+  variables: Record<string, unknown>
+  input_asset_ids?: string[]
+  provider?: string
+  model?: string
+  seed?: string
+  run_id?: string
+  result_id?: string
+  registry_session_ref?: string
+  canonical?: boolean
+  qa_status?: QAStatus | string
+  failure_tags?: string[]
+  parent_evidence_id?: string
+  force_stale?: boolean
+}
+
+export interface ListEvidenceResponse {
+  items: RenderEvidenceDTO[]
+}
+
+export type RecipeEdgeKind = 'explicit' | 'implicit'
+
+export type RecipeBindingSourceKind =
+  | 'step_output'
+  | 'preset'
+  | 'runtime_input'
+  | 'literal'
+  | 'field'
+  | 'source'
+
+export interface RecipeBindingDTO {
+  input: string
+  source_kind: RecipeBindingSourceKind | string
+  from_step?: string
+  from_field?: string
+  literal?: unknown
+}
+
+export interface RecipeStepDTO {
+  id: string
+  ref: string
+  role?: string
+  locale?: string
+  depends_on?: string[]
+  bindings?: RecipeBindingDTO[]
+  layer: number
+}
+
+export interface RecipeEdgeDTO {
+  from: string
+  to: string
+  kind: RecipeEdgeKind | string
+  field?: string
+}
+
+export type RecipeFindingSeverity = 'error' | 'warning' | 'info'
+
+export interface RecipeFindingDTO {
+  code: string
+  severity: RecipeFindingSeverity | string
+  step?: string
+  field?: string
+  ref?: string
+  message: string
+}
+
+export interface RecipeConformanceDTO {
+  schema_version?: string
+  conformant: boolean
+  valid: boolean
+  order?: string[]
+  findings?: RecipeFindingDTO[]
+}
+
+export interface RecipeSummaryDTO {
+  id: string
+  schema_version?: string
+  rel_path: string
+  title?: string
+  summary?: string
+  step_count: number
+  edge_count: number
+  has_cycle: boolean
+}
+
+export interface ListRecipesResponse {
+  items: RecipeSummaryDTO[]
+}
+
+export interface RecipeDetailDTO {
+  id: string
+  schema_version?: string
+  rel_path: string
+  title?: string
+  summary?: string
+  steps: RecipeStepDTO[]
+  edges: RecipeEdgeDTO[]
+  layers?: string[][]
+  presets?: Record<string, Record<string, unknown>>
+  has_cycle: boolean
+  conformance?: RecipeConformanceDTO
+}
+
+export interface CheckRecipeResponse {
+  recipe_id: string
+  conformance: RecipeConformanceDTO
+}
+
+export type RecipeDTO = RecipeDetailDTO
+export type RecipeCheckDTO = RecipeConformanceDTO

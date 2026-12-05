@@ -105,6 +105,8 @@ export function handleSSEPayload(
       void qc.invalidateQueries({ queryKey: ['repoFacets'] })
       void qc.invalidateQueries({ queryKey: ['solutions'] })
       void qc.invalidateQueries({ queryKey: ['solution'] })
+      void qc.invalidateQueries({ queryKey: queryKeys.recipesAll })
+      void qc.invalidateQueries({ queryKey: ['recipe'] })
       return
     }
 
@@ -113,6 +115,7 @@ export function handleSSEPayload(
       void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultLinksAll })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
+      void qc.invalidateQueries({ queryKey: queryKeys.vaultEvidenceAll })
       if (payload?.asset_id) {
         void qc.invalidateQueries({ queryKey: queryKeys.vaultAsset(payload.asset_id) })
       }
