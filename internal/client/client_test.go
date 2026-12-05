@@ -6,56 +6,58 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/yeisme/weft/internal/client"
-	"github.com/yeisme/weft/internal/domain"
-	"github.com/yeisme/weft/internal/httpapi"
-	"github.com/yeisme/weft/internal/kernel"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
-type roundtripService struct {
+type roundtripFakeServer struct {
 	mu        sync.Mutex
-	repos     map[string]domain.RepoSummary
-	solutions map[domain.SolutionKey]domain.Solution
-	files     map[string]domain.FileContent
-	jobs      map[string]domain.Job
+	token     string
+	repos     map[string]apitypes.RepoDTO
+	solutions map[string]apitypes.SolutionDetailDTO
+	files     map[string]apitypes.FileContentDTO
+	jobs      map[string]apitypes.JobDTO
 }
 
-func newRoundtripService() *roundtripService {
-	key := domain.SolutionKey{Repo: "official", Package: "image", ID: "portrait-beta"}
+func newRoundtripFakeServer(token string) *roundtripFakeServer {
 	rawPrompt := "# Portrait\nRender {{subject}} with crisp lighting.\n"
 	sum := sha256.Sum256([]byte(rawPrompt))
 	shaHex := hex.EncodeToString(sum[:])
 
-	return &roundtripService{
-		repos: map[string]domain.RepoSummary{
+	solKey := apitypes.SolutionKeyDTO{Repo: "official", Package: "image", ID: "portrait-beta"}
+	return &roundtripFakeServer{
+		token: token,
+		repos: map[string]apitypes.RepoDTO{
 			"official": {ID: "official", DisplayLabel: "Official", DefaultLocale: "en", GitBranch: "main"},
 		},
-		solutions: map[domain.SolutionKey]domain.Solution{
-			key: {
-				Key:      key,
+		solutions: map[string]apitypes.SolutionDetailDTO{
+			"official/image/portrait-beta": {
+				Key:      solKey,
 				Version:  "1.0.0-beta.1",
 				Category: "image",
 				Maturity: "beta",
 				Rights:   "internal",
-				Locales:  map[string]domain.LocaleText{"en": {Title: "Portrait", Summary: "Portrait prompt"}},
-				Roles: []domain.Role{
+				Locales:  map[string]apitypes.LocaleTextDTO{"en": {Title: "Portrait", Summary: "Portrait prompt"}},
+				Roles: []apitypes.RoleDTO{
 					{
 						Name: "main",
-						Templates: []domain.TemplateVariant{
+						Templates: []apitypes.TemplateVariantDTO{
 							{Locale: "en", RelPath: "prompts/main.en.md", Media: []string{"image"}, Consumers: []string{"eikona"}},
 						},
 					},
 				},
-				Revision: domain.Revision{Value: "rev:r1", Merkle: "r1", ETag: `"rev:r1"`},
+				Revision: apitypes.RevisionDTO{Value: "rev:r1", Merkle: "r1", ETag: `"rev:r1"`},
 			},
 		},
-		files: map[string]domain.FileContent{
+		files: map[string]apitypes.FileContentDTO{
 			"official/image/portrait-beta/prompts/main.en.md": {
 				RelPath: "prompts/main.en.md",
 				Content: rawPrompt,
@@ -63,214 +65,309 @@ func newRoundtripService() *roundtripService {
 				ETag:    fmt.Sprintf(`"sha256:%s"`, shaHex),
 			},
 		},
-		jobs: make(map[string]domain.Job),
+		jobs: make(map[string]apitypes.JobDTO),
 	}
 }
 
-func (s *roundtripService) Health(_ context.Context) (kernel.HealthInfo, error) {
-	return kernel.HealthInfo{Version: "0.1.0-m1", API: 1, Role: "leader", Mode: "rw", StartedAt: time.Now().UTC()}, nil
+func (s *roundtripFakeServer) writeErr(w http.ResponseWriter, status int, code, msg string, details map[string]any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(apitypes.ErrorEnvelope{
+		Error: apitypes.ErrorDetail{Code: code, Message: msg, Details: details},
+	})
 }
 
-func (s *roundtripService) ListRepos(_ context.Context) ([]domain.RepoSummary, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := make([]domain.RepoSummary, 0, len(s.repos))
-	for _, r := range s.repos {
-		out = append(out, r)
+func (s *roundtripFakeServer) requireMutatingToken(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		return true
 	}
-	return out, nil
-}
-
-func (s *roundtripService) RegisterRepo(_ context.Context, in kernel.RegisterRepoInput) (domain.RepoSummary, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	r := domain.RepoSummary{ID: in.ID, DisplayLabel: in.DisplayLabel}
-	s.repos[r.ID] = r
-	return r, nil
-}
-
-func (s *roundtripService) DeleteRepo(_ context.Context, repoID string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, ok := s.repos[repoID]; !ok {
-		return domain.NewError(domain.ErrNotFound, "repo not found")
+	if s.token != "" && r.Header.Get(client.TokenHeaderName) != s.token {
+		s.writeErr(w, http.StatusForbidden, "FORBIDDEN_ORIGIN", "missing or invalid token", nil)
+		return false
 	}
-	delete(s.repos, repoID)
-	return nil
+	return true
 }
 
-func (s *roundtripService) RepoStatus(_ context.Context, repoID string) (domain.RepoStatus, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	r, ok := s.repos[repoID]
-	if !ok {
-		return domain.RepoStatus{}, domain.NewError(domain.ErrNotFound, "repo not found")
-	}
-	return domain.RepoStatus{RepoID: r.ID, DisplayLabel: r.DisplayLabel, CatalogExists: true, SolutionCount: len(s.solutions), ValidationOK: true}, nil
-}
-
-func (s *roundtripService) RepoFacets(_ context.Context, repoID string) (domain.RepoFacets, error) {
-	return domain.RepoFacets{Categories: []domain.FacetBucket{{Value: "image", Count: 1}}}, nil
-}
-
-func (s *roundtripService) ListSolutions(_ context.Context, repoID string, _ kernel.ListSolutionsQuery) (kernel.SolutionPage, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	var items []domain.Solution
-	for _, sol := range s.solutions {
-		if sol.Key.Repo == repoID {
-			items = append(items, sol)
+func (s *roundtripFakeServer) handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(apitypes.HealthResponse{
+			Version: "0.1.0-m1", API: apitypes.APIVersion, Role: "leader", Mode: "rw", StartedAt: time.Now().UTC(),
+		})
+	})
+	mux.HandleFunc("GET /api/v1/dependencies", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"items": []client.DependencyStatus{
+				{Name: "template-registry", Found: true, Version: "v0.7.0", Source: "bundled"},
+			},
+		})
+	})
+	mux.HandleFunc("GET /api/v1/repos", func(w http.ResponseWriter, _ *http.Request) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		items := make([]apitypes.RepoDTO, 0, len(s.repos))
+		for _, r := range s.repos {
+			items = append(items, r)
 		}
-	}
-	return kernel.SolutionPage{Items: items, Total: len(items)}, nil
+		_ = json.NewEncoder(w).Encode(apitypes.ListReposResponse{Items: items})
+	})
+	mux.HandleFunc("POST /api/v1/repos", func(w http.ResponseWriter, r *http.Request) {
+		if !s.requireMutatingToken(w, r) {
+			return
+		}
+		var req apitypes.RegisterRepoRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			s.writeErr(w, http.StatusBadRequest, "INVALID_ARGUMENT", "bad json", nil)
+			return
+		}
+		s.mu.Lock()
+		dto := apitypes.RepoDTO{ID: req.ID, DisplayLabel: req.DisplayLabel}
+		s.repos[dto.ID] = dto
+		s.mu.Unlock()
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(dto)
+	})
+	mux.HandleFunc("DELETE /api/v1/repos/{r}", func(w http.ResponseWriter, r *http.Request) {
+		if !s.requireMutatingToken(w, r) {
+			return
+		}
+		id := r.PathValue("r")
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if _, ok := s.repos[id]; !ok {
+			s.writeErr(w, http.StatusNotFound, "NOT_FOUND", "repo not found", nil)
+			return
+		}
+		delete(s.repos, id)
+		_ = json.NewEncoder(w).Encode(map[string]any{"deleted": id})
+	})
+	mux.HandleFunc("GET /api/v1/repos/{r}/status", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("r")
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		repo, ok := s.repos[id]
+		if !ok {
+			s.writeErr(w, http.StatusNotFound, "NOT_FOUND", "repo not found", nil)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(apitypes.RepoStatusDTO{
+			RepoID: repo.ID, DisplayLabel: repo.DisplayLabel, CatalogExists: true,
+			SolutionCount: len(s.solutions), ValidationOK: true,
+		})
+	})
+	mux.HandleFunc("GET /api/v1/repos/{r}/facets", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(apitypes.RepoFacetsDTO{
+			Categories: []apitypes.FacetBucketDTO{{Value: "image", Count: 1}},
+		})
+	})
+	mux.HandleFunc("GET /api/v1/repos/{r}/solutions", func(w http.ResponseWriter, r *http.Request) {
+		repoID := r.PathValue("r")
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		var items []apitypes.SolutionSummaryDTO
+		for _, sol := range s.solutions {
+			if sol.Key.Repo == repoID {
+				items = append(items, apitypes.SolutionSummaryDTO{
+					Key: sol.Key, Version: sol.Version, Category: sol.Category,
+					Maturity: sol.Maturity, Rights: sol.Rights, Locales: sol.Locales,
+					RoleCount: len(sol.Roles), Revision: sol.Revision,
+				})
+			}
+		}
+		_ = json.NewEncoder(w).Encode(apitypes.ListSolutionsResponse{Items: items, Total: len(items)})
+	})
+	mux.HandleFunc("POST /api/v1/repos/{r}/solutions", func(w http.ResponseWriter, r *http.Request) {
+		if !s.requireMutatingToken(w, r) {
+			return
+		}
+		repoID := r.PathValue("r")
+		var req apitypes.CreateSolutionRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			s.writeErr(w, http.StatusBadRequest, "INVALID_ARGUMENT", "bad json", nil)
+			return
+		}
+		k := fmt.Sprintf("%s/%s/%s", repoID, req.Package, req.ID)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if _, exists := s.solutions[k]; exists {
+			s.writeErr(w, http.StatusConflict, "SOLUTION_EXISTS", "solution exists", nil)
+			return
+		}
+		sol := apitypes.SolutionDetailDTO{
+			Key:      apitypes.SolutionKeyDTO{Repo: repoID, Package: req.Package, ID: req.ID},
+			Version:  "1.0.0-beta.1",
+			Category: req.Package,
+			Maturity: "exploratory",
+			Rights:   "internal",
+			Locales:  map[string]apitypes.LocaleTextDTO{"en": {Title: req.Title, Summary: req.Summary}},
+			Revision: apitypes.RevisionDTO{Value: "rev:new", Merkle: "new", ETag: `"rev:new"`},
+		}
+		s.solutions[k] = sol
+		w.Header().Set("ETag", sol.Revision.ETag)
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(apitypes.CreateSolutionResponse{Solution: sol})
+	})
+	mux.HandleFunc("GET /api/v1/repos/{r}/solutions/{pkg}/{id}", func(w http.ResponseWriter, r *http.Request) {
+		k := fmt.Sprintf("%s/%s/%s", r.PathValue("r"), r.PathValue("pkg"), r.PathValue("id"))
+		s.mu.Lock()
+		sol, ok := s.solutions[k]
+		s.mu.Unlock()
+		if !ok {
+			s.writeErr(w, http.StatusNotFound, "NOT_FOUND", "solution not found", nil)
+			return
+		}
+		w.Header().Set("ETag", sol.Revision.ETag)
+		_ = json.NewEncoder(w).Encode(sol)
+	})
+	mux.HandleFunc("DELETE /api/v1/repos/{r}/solutions/{pkg}/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if !s.requireMutatingToken(w, r) {
+			return
+		}
+		k := fmt.Sprintf("%s/%s/%s", r.PathValue("r"), r.PathValue("pkg"), r.PathValue("id"))
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		sol, ok := s.solutions[k]
+		if !ok {
+			s.writeErr(w, http.StatusNotFound, "NOT_FOUND", "solution not found", nil)
+			return
+		}
+		if r.Header.Get("If-Match") != sol.Revision.ETag {
+			s.writeErr(w, http.StatusPreconditionFailed, "REVISION_CONFLICT", "mismatch", map[string]any{"current": sol.Revision.ETag})
+			return
+		}
+		delete(s.solutions, k)
+		_ = json.NewEncoder(w).Encode(map[string]any{"deleted": sol.Key.ID})
+	})
+	mux.HandleFunc("POST /api/v1/repos/{r}/solutions/{pkg}/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if !s.requireMutatingToken(w, r) {
+			return
+		}
+		rawID := r.PathValue("id")
+		if !strings.HasSuffix(rawID, ":apply") {
+			s.writeErr(w, http.StatusNotFound, "NOT_FOUND", "unknown action", nil)
+			return
+		}
+		var req apitypes.ApplyCommandsRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			s.writeErr(w, http.StatusBadRequest, "INVALID_ARGUMENT", "bad json", nil)
+			return
+		}
+		preview := [][]string{{"template-registry", "contract", "input", "set", "--locale", "en"}}
+		_ = json.NewEncoder(w).Encode(apitypes.ApplyCommandsResponse{
+			DryRun:      req.DryRun,
+			Applied:     !req.DryRun,
+			ArgvPreview: preview,
+		})
+	})
+	mux.HandleFunc("GET /api/v1/repos/{r}/solutions/{pkg}/{id}/files/{rel...}", func(w http.ResponseWriter, r *http.Request) {
+		fk := fmt.Sprintf("%s/%s/%s/%s", r.PathValue("r"), r.PathValue("pkg"), r.PathValue("id"), r.PathValue("rel"))
+		s.mu.Lock()
+		fc, ok := s.files[fk]
+		s.mu.Unlock()
+		if !ok {
+			s.writeErr(w, http.StatusNotFound, "NOT_FOUND", "file not found", nil)
+			return
+		}
+		w.Header().Set("ETag", fc.ETag)
+		if strings.Contains(r.Header.Get("Accept"), "text/plain") {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			_, _ = w.Write([]byte(fc.Content))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(fc)
+	})
+	mux.HandleFunc("PUT /api/v1/repos/{r}/solutions/{pkg}/{id}/files/{rel...}", func(w http.ResponseWriter, r *http.Request) {
+		if !s.requireMutatingToken(w, r) {
+			return
+		}
+		fk := fmt.Sprintf("%s/%s/%s/%s", r.PathValue("r"), r.PathValue("pkg"), r.PathValue("id"), r.PathValue("rel"))
+		raw, _ := io.ReadAll(r.Body)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		cur, ok := s.files[fk]
+		if !ok {
+			s.writeErr(w, http.StatusNotFound, "NOT_FOUND", "file not found", nil)
+			return
+		}
+		if r.Header.Get("If-Match") != cur.ETag {
+			s.writeErr(w, http.StatusPreconditionFailed, "REVISION_CONFLICT", "etag mismatch", map[string]any{"current": cur.ETag})
+			return
+		}
+		sum := sha256.Sum256(raw)
+		shaHex := hex.EncodeToString(sum[:])
+		updated := apitypes.FileContentDTO{
+			RelPath: cur.RelPath,
+			Content: string(raw),
+			SHA256:  shaHex,
+			ETag:    fmt.Sprintf(`"sha256:%s"`, shaHex),
+		}
+		s.files[fk] = updated
+		w.Header().Set("ETag", updated.ETag)
+		_ = json.NewEncoder(w).Encode(apitypes.PutFileResponse{File: updated})
+	})
+	mux.HandleFunc("POST /api/v1/repos/{r}/preview", func(w http.ResponseWriter, r *http.Request) {
+		if !s.requireMutatingToken(w, r) {
+			return
+		}
+		var req apitypes.PreviewRequest
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		_ = json.NewEncoder(w).Encode(apitypes.PreviewResponse{
+			Rendered: "preview:" + req.PromptOverride,
+			Ready:    true,
+		})
+	})
+	mux.HandleFunc("POST /api/v1/repos/{r}/jobs", func(w http.ResponseWriter, r *http.Request) {
+		if !s.requireMutatingToken(w, r) {
+			return
+		}
+		var req apitypes.CreateJobRequest
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		j := apitypes.JobDTO{
+			ID:        "job-check-1",
+			Kind:      req.Kind,
+			RepoID:    r.PathValue("r"),
+			State:     "queued",
+			CreatedAt: time.Now().UTC(),
+		}
+		s.mu.Lock()
+		s.jobs[j.ID] = j
+		s.mu.Unlock()
+		w.WriteHeader(http.StatusAccepted)
+		_ = json.NewEncoder(w).Encode(j)
+	})
+	mux.HandleFunc("GET /api/v1/jobs/{id}", func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		j, ok := s.jobs[r.PathValue("id")]
+		s.mu.Unlock()
+		if !ok {
+			s.writeErr(w, http.StatusNotFound, "NOT_FOUND", "job not found", nil)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(j)
+	})
+	mux.HandleFunc("DELETE /api/v1/jobs/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if !s.requireMutatingToken(w, r) {
+			return
+		}
+		id := r.PathValue("id")
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		j, ok := s.jobs[id]
+		if !ok {
+			s.writeErr(w, http.StatusNotFound, "NOT_FOUND", "job not found", nil)
+			return
+		}
+		j.State = "cancelled"
+		s.jobs[id] = j
+		w.WriteHeader(http.StatusNoContent)
+	})
+	return mux
 }
-
-func (s *roundtripService) GetSolution(_ context.Context, key domain.SolutionKey) (domain.Solution, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	sol, ok := s.solutions[key]
-	if !ok {
-		return domain.Solution{}, domain.NewError(domain.ErrNotFound, "solution not found")
-	}
-	return sol, nil
-}
-
-func (s *roundtripService) CreateSolution(_ context.Context, in kernel.CreateSolutionInput) (domain.Solution, *domain.Job, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	key := domain.SolutionKey{Repo: in.RepoID, Package: in.Package, ID: in.ID}
-	if _, exists := s.solutions[key]; exists {
-		return domain.Solution{}, nil, domain.NewError(domain.ErrSolutionExists, "solution exists")
-	}
-	sol := domain.Solution{
-		Key:      key,
-		Version:  "1.0.0-beta.1",
-		Category: in.Package,
-		Maturity: "exploratory",
-		Rights:   "internal",
-		Locales:  map[string]domain.LocaleText{"en": {Title: in.Title, Summary: in.Summary}},
-		Revision: domain.Revision{Value: "rev:new", Merkle: "new", ETag: `"rev:new"`},
-	}
-	s.solutions[key] = sol
-	return sol, nil, nil
-}
-
-func (s *roundtripService) DeleteSolution(_ context.Context, key domain.SolutionKey, expectedRev string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	sol, ok := s.solutions[key]
-	if !ok {
-		return domain.NewError(domain.ErrNotFound, "solution not found")
-	}
-	if expectedRev != sol.Revision.ETag {
-		return domain.NewError(domain.ErrRevisionConflict, "mismatch").WithDetails(map[string]any{"current": sol.Revision.ETag})
-	}
-	delete(s.solutions, key)
-	return nil
-}
-
-func (s *roundtripService) ReadFile(_ context.Context, key domain.SolutionKey, relPath string) (domain.FileContent, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	fk := fmt.Sprintf("%s/%s/%s/%s", key.Repo, key.Package, key.ID, relPath)
-	fc, ok := s.files[fk]
-	if !ok {
-		return domain.FileContent{}, domain.NewError(domain.ErrNotFound, "file not found")
-	}
-	return fc, nil
-}
-
-func (s *roundtripService) WriteFile(_ context.Context, key domain.SolutionKey, relPath string, content []byte, expectedETag string) (domain.FileContent, *domain.Job, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	fk := fmt.Sprintf("%s/%s/%s/%s", key.Repo, key.Package, key.ID, relPath)
-	cur, ok := s.files[fk]
-	if !ok {
-		return domain.FileContent{}, nil, domain.NewError(domain.ErrNotFound, "file not found")
-	}
-	if expectedETag != cur.ETag {
-		return domain.FileContent{}, nil, domain.NewError(domain.ErrRevisionConflict, "etag mismatch").WithDetails(map[string]any{"current": cur.ETag})
-	}
-	sum := sha256.Sum256(content)
-	shaHex := hex.EncodeToString(sum[:])
-	updated := domain.FileContent{
-		RelPath: relPath,
-		Content: string(content),
-		SHA256:  shaHex,
-		ETag:    fmt.Sprintf(`"sha256:%s"`, shaHex),
-	}
-	s.files[fk] = updated
-	return updated, nil, nil
-}
-
-func (s *roundtripService) ApplyCommands(_ context.Context, key domain.SolutionKey, expectedRev string, cmds []domain.AuthoringCommand, dryRun bool) (kernel.ApplyResult, *domain.Job, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	sol, ok := s.solutions[key]
-	if !ok {
-		return kernel.ApplyResult{}, nil, domain.NewError(domain.ErrNotFound, "solution not found")
-	}
-	preview := [][]string{{"template-registry", "contract", "input", "set", "--locale", "en"}}
-	if dryRun {
-		return kernel.ApplyResult{DryRun: true, ArgvPreview: preview}, nil, nil
-	}
-	if expectedRev != sol.Revision.ETag {
-		return kernel.ApplyResult{}, nil, domain.NewError(domain.ErrRevisionConflict, "mismatch")
-	}
-	return kernel.ApplyResult{DryRun: false, Applied: true, ArgvPreview: preview, RegistryOutput: json.RawMessage(`{"status":"success"}`)}, nil, nil
-}
-
-func (s *roundtripService) Preview(_ context.Context, in kernel.PreviewInput) (kernel.PreviewResult, error) {
-	return kernel.PreviewResult{Rendered: "preview:" + in.PromptOverride, Ready: true}, nil
-}
-
-func (s *roundtripService) CreateJob(_ context.Context, in kernel.CreateJobInput) (domain.Job, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	j := domain.Job{ID: "job-check-1", Kind: in.Kind, RepoID: in.RepoID, State: domain.JobQueued, CreatedAt: time.Now().UTC()}
-	s.jobs[j.ID] = j
-	return j, nil
-}
-
-func (s *roundtripService) GetJob(_ context.Context, jobID string) (domain.Job, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	j, ok := s.jobs[jobID]
-	if !ok {
-		return domain.Job{}, domain.NewError(domain.ErrNotFound, "job not found")
-	}
-	return j, nil
-}
-
-func (s *roundtripService) CancelJob(_ context.Context, jobID string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	j, ok := s.jobs[jobID]
-	if !ok {
-		return domain.NewError(domain.ErrNotFound, "job not found")
-	}
-	j.State = domain.JobCancelled
-	s.jobs[jobID] = j
-	return nil
-}
-
-func (s *roundtripService) Recipes() kernel.RecipeService  { return nil }
-func (s *roundtripService) Vault() kernel.VaultStore       { return nil }
-func (s *roundtripService) Evidence() kernel.EvidenceStore { return nil }
-func (s *roundtripService) Events() kernel.EventHub        { return nil }
 
 func TestClientRoundtripAgainstTestServer(t *testing.T) {
-	svc := newRoundtripService()
 	const token = "roundtrip-test-token"
-
-	h := httpapi.NewHandler(svc, httpapi.Options{
-		RequireToken: true,
-		APIToken:     token,
-		DependencyChecker: func(_ context.Context) []httpapi.DependencyStatus {
-			return []httpapi.DependencyStatus{{Name: "template-registry", Found: true, Version: "v0.7.0", Source: "bundled"}}
-		},
-	})
-	ts := httptest.NewServer(h)
+	fake := newRoundtripFakeServer(token)
+	ts := httptest.NewServer(fake.handler())
 	defer ts.Close()
 
 	ctx := context.Background()
@@ -339,14 +436,14 @@ func TestClientRoundtripAgainstTestServer(t *testing.T) {
 	}
 
 	// Stale If-Match returns structured REVISION_CONFLICT error.
-	if _, err := c.PutFile(ctx, "official", "image", "portrait-beta", "prompts/main.en.md", []byte("changed"), `"sha256:stale"`); !client.IsCode(err, string(domain.ErrRevisionConflict)) {
+	if _, err := c.PutFile(ctx, "official", "image", "portrait-beta", "prompts/main.en.md", []byte("changed"), `"sha256:stale"`); !client.IsCode(err, "REVISION_CONFLICT") {
 		t.Fatalf("expected REVISION_CONFLICT, got %v", err)
 	}
 
 	// Apply dry-run & live.
 	dryRes, err := c.ApplyCommands(ctx, "official", "image", "portrait-beta", "", apitypes.ApplyCommandsRequest{
 		DryRun:   true,
-		Commands: []apitypes.AuthoringCommandDTO{{Op: domain.OpContractInputSet, Args: map[string]any{"name": "subject"}}},
+		Commands: []apitypes.AuthoringCommandDTO{{Op: "contract.input.set", Args: map[string]any{"name": "subject"}}},
 	})
 	if err != nil || !dryRes.DryRun || len(dryRes.ArgvPreview) == 0 {
 		t.Fatalf("ApplyCommands dry_run = (%+v, %v)", dryRes, err)
@@ -389,7 +486,7 @@ func TestClientRoundtripAgainstTestServer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("client.New unauth: %v", err)
 	}
-	if _, err := unauthClient.Check(ctx, "official"); !client.IsCode(err, string(domain.ErrForbiddenOrigin)) {
+	if _, err := unauthClient.Check(ctx, "official"); !client.IsCode(err, "FORBIDDEN_ORIGIN") {
 		t.Fatalf("expected FORBIDDEN_ORIGIN for missing token, got %v", err)
 	}
 }
