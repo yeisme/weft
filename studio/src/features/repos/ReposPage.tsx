@@ -35,7 +35,8 @@ function RepoCard({
   onInspectDiff: () => void
   onDeleted: () => void
 }) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
+  const isZh = locale === 'zh-CN'
   const statusQuery = useQuery({
     queryKey: queryKeys.repoStatus(repo.id),
     queryFn: ({ signal }) => getRepoStatus(repo.id, signal),
@@ -44,11 +45,11 @@ function RepoCard({
   const status = statusQuery.data
 
   return (
-    <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4 text-xs space-y-3">
+    <div className="weft-card space-y-4 rounded-3xl p-6 text-xs">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+            <h2 className="text-[16px] font-semibold tracking-tight text-[var(--text-primary)]">
               {repo.display_label}
             </h2>
             <Badge tone="neutral" className="font-mono">
@@ -62,7 +63,7 @@ function RepoCard({
             )}
             {repo.remote_host && (
               <Badge tone="info" className="font-mono">
-                remote: {repo.remote_host}
+                {repo.remote_host}
               </Badge>
             )}
           </div>
@@ -71,68 +72,63 @@ function RepoCard({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <Button variant="secondary" size="xs" onClick={onInspectDiff}>
-            <FileDiff className="h-3 w-3" />
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" size="sm" onClick={onInspectDiff}>
+            <FileDiff className="h-3.5 w-3.5" />
             {t('repos.inspectDiff')}
           </Button>
-          <Button variant="primary" size="xs" onClick={onOpenLibrary}>
-            <ExternalLink className="h-3 w-3" />
+          <Button variant="primary" size="sm" onClick={onOpenLibrary}>
+            <ExternalLink className="h-3.5 w-3.5" />
             {t('repos.openLibrary')}
           </Button>
         </div>
       </div>
 
-      {/* Cached Repository Status (strictly path-free: repo-relative files only) */}
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-[var(--bg-well)] px-4 py-3">
         {statusQuery.isLoading ? (
-          <span className="text-[var(--text-muted)]">Checking cached status…</span>
+          <span className="text-[var(--text-muted)]">
+            {isZh ? '正在检测仓库状态…' : 'Checking status…'}
+          </span>
         ) : status ? (
           <>
             <Badge tone={status.validation_ok ? 'emerald' : 'amber'}>
-              {status.validation_ok ? 'Validation OK' : 'Validation Needed'}
+              {status.validation_ok ? t('repos.validationOk') : t('repos.validationNeeded')}
             </Badge>
-            <Badge tone="neutral">{status.solution_count} solutions</Badge>
+            <Badge tone="neutral">
+              {status.solution_count} {t('library.solutionPlural')}
+            </Badge>
             <Badge tone={status.git_dirty ? 'amber' : 'emerald'}>
               {status.git_dirty
-                ? `${status.changed_files?.length ?? 0} changed`
-                : 'Working tree clean'}
+                ? t('repos.treeChanged', { count: status.changed_files?.length ?? 0 })
+                : t('repos.treeClean')}
             </Badge>
             {status.git_head && (
               <span className="font-mono text-[11px] text-[var(--text-muted)]">
                 HEAD {status.git_head.slice(0, 8)}
               </span>
             )}
-            {status.catalog_digest && (
-              <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                catalog {status.catalog_digest.slice(0, 12)}
-              </span>
-            )}
           </>
         ) : (
-          <span className="text-[var(--text-muted)]">Status unavailable</span>
+          <span className="text-[var(--text-muted)]">
+            {isZh ? '状态暂不可用' : 'Status unavailable'}
+          </span>
         )}
       </div>
 
       {status?.changed_files && status.changed_files.length > 0 && (
-        <div className="space-y-1">
-          <div className="text-[11px] text-[var(--text-muted)]">
-            Changed files (repo-relative):
-          </div>
-          <div className="flex flex-wrap gap-1">
-            {status.changed_files.slice(0, 12).map((rel) => (
-              <span
-                key={rel}
-                className="rounded border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]"
-              >
-                {rel}
-              </span>
-            ))}
-          </div>
+        <div className="flex flex-wrap gap-1.5">
+          {status.changed_files.slice(0, 12).map((rel) => (
+            <span
+              key={rel}
+              className="rounded-full bg-[var(--bg-elevated)] px-2.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]"
+            >
+              {rel}
+            </span>
+          ))}
         </div>
       )}
 
-      <div className="border-t border-[var(--border-hairline)] pt-2.5">
+      <div className="pt-1">
         <SyncPanel repo={repo} readOnly={readOnly} onDeleted={onDeleted} />
       </div>
     </div>
@@ -140,7 +136,8 @@ function RepoCard({
 }
 
 export function ReposPage() {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
+  const isZh = locale === 'zh-CN'
   const qc = useQueryClient()
   const navigate = useNavigate()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
@@ -164,15 +161,15 @@ export function ReposPage() {
   const deps = depsQuery.data?.items ?? []
 
   return (
-    <div className="h-full overflow-y-auto bg-[var(--bg-canvas)] p-6">
-      <div className="mx-auto max-w-5xl space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="h-full overflow-y-auto bg-[var(--bg-canvas)]">
+      <div className="mx-auto max-w-5xl space-y-6 px-6 pb-20 pt-22 sm:px-8">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]">
-              <Database className="h-4 w-4" />
+            <h1 className="flex items-center gap-2.5 text-[22px] font-semibold tracking-tight text-[var(--text-primary)]">
+              <Database className="h-5 w-5 text-[var(--text-muted)]" />
               {t('repos.title')}
             </h1>
-            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{t('repos.subtitle')}</p>
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">{t('repos.subtitle')}</p>
           </div>
           <Button
             variant="primary"
@@ -185,14 +182,13 @@ export function ReposPage() {
           </Button>
         </div>
 
-        {/* Repositories List */}
         {reposQuery.isLoading ? (
           <div className="py-12 text-center text-xs text-[var(--text-muted)]">
-            Loading repositories…
+            {t('repos.loading')}
           </div>
         ) : repos.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-10 text-center text-xs text-[var(--text-muted)]">
-            No repositories registered yet. Click &ldquo;Register Repository&rdquo; to begin.
+          <div className="rounded-3xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">
+            {t('repos.empty')}
           </div>
         ) : (
           <div className="space-y-4">
@@ -209,26 +205,27 @@ export function ReposPage() {
           </div>
         )}
 
-        {/* Sanitized Toolchain Dependencies (ZERO host binary paths!) */}
-        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4 text-xs">
-          <div className="mb-3 flex items-center gap-2 font-semibold text-[var(--text-primary)]">
-            <Wrench className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+        <div className="weft-card rounded-3xl p-6 text-xs">
+          <div className="mb-3.5 flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
+            <Wrench className="h-4 w-4 text-[var(--text-muted)]" />
             {t('repos.toolchain')}
           </div>
           {deps.length === 0 ? (
-            <div className="text-[var(--text-muted)]">No dependency report available.</div>
+            <div className="text-[var(--text-muted)]">
+              {isZh ? '暂无依赖工具链报告。' : 'No dependency report available.'}
+            </div>
           ) : (
-            <div className="grid gap-2 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-3">
               {deps.map((dep) => (
                 <div
                   key={dep.name}
-                  className="flex items-center justify-between rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2"
+                  className="flex items-center justify-between rounded-2xl bg-[var(--bg-well)] px-3.5 py-2.5"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 font-mono font-medium text-[var(--text-primary)]">
                       <span>{dep.name}</span>
                       {dep.source && (
-                        <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-1 text-[9px] text-[var(--text-muted)]">
+                        <span className="rounded-full bg-[var(--bg-elevated)] px-1.5 text-[9px] text-[var(--text-muted)]">
                           {dep.source}
                         </span>
                       )}
@@ -242,12 +239,12 @@ export function ReposPage() {
                   {dep.found ? (
                     <Badge tone="emerald">
                       <CheckCircle2 className="h-3 w-3" />
-                      Ready
+                      {t('repos.ready')}
                     </Badge>
                   ) : (
                     <Badge tone="danger">
                       <XCircle className="h-3 w-3" />
-                      Missing
+                      {t('repos.missing')}
                     </Badge>
                   )}
                 </div>

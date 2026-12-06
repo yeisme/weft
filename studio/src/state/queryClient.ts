@@ -7,6 +7,7 @@ import type { ListAssetsParams, ListLinksParams } from '../api/endpoints/vault'
 export const queryKeys = {
   health: ['health'] as const,
   authStatus: ['authStatus'] as const,
+  mcpStatus: ['mcpStatus'] as const,
   dependencies: ['dependencies'] as const,
   repos: ['repos'] as const,
   repoStatus: (repoId: string) => ['repoStatus', repoId] as const,
@@ -28,6 +29,7 @@ export const queryKeys = {
   vaultAssetsAll: ['vaultAssets'] as const,
   vaultAssets: (params?: ListAssetsParams) => ['vaultAssets', params ?? {}] as const,
   vaultAsset: (assetId: string) => ['vaultAsset', assetId] as const,
+  vaultFacets: ['vaultFacets'] as const,
   vaultCollectionsAll: ['vaultCollections'] as const,
   vaultCollections: (kind?: string) => ['vaultCollections', kind ?? 'all'] as const,
   vaultCollection: (collectionId: string) => ['vaultCollection', collectionId] as const,
@@ -35,6 +37,7 @@ export const queryKeys = {
   vaultLinks: (params?: ListLinksParams) => ['vaultLinks', params ?? {}] as const,
   vaultEvidenceAll: ['vaultEvidence'] as const,
   vaultEvidence: (params?: ListEvidenceParams) => ['vaultEvidence', params ?? {}] as const,
+  vaultEvidenceSummary: (repoId?: string) => ['vaultEvidenceSummary', repoId ?? ''] as const,
 }
 
 export function createStudioQueryClient(): QueryClient {

@@ -68,9 +68,9 @@ describe('ContactSheet 6-view CSS Grid & pure clip-path A/B wipe slider', () => 
       expect(tile).toHaveTextContent(view.id)
     }
 
-    expect(screen.getByTestId('contact-view-detail_front')).toHaveTextContent('approved')
-    expect(screen.getByTestId('contact-view-left_profile')).toHaveTextContent('rejected')
-    expect(screen.getByTestId('contact-view-right_profile')).toHaveTextContent('Missing')
+    expect(screen.getByTestId('contact-view-detail_front')).toHaveTextContent(/approved/i)
+    expect(screen.getByTestId('contact-view-left_profile')).toHaveTextContent(/rejected/i)
+    expect(screen.getByTestId('contact-view-right_profile')).toHaveTextContent(/missing/i)
 
     // A/B wipe slider clips Layer A using CSS inset()
     const layerA = screen.getByTestId('ab-wipe-layer-a')

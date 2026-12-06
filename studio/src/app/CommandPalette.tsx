@@ -10,6 +10,7 @@ import {
   Images,
   Keyboard,
   Languages,
+  Layers,
   Library,
   Moon,
   Search,
@@ -20,11 +21,12 @@ import { createJob } from '../api/endpoints/jobs'
 import { formatPromptRepoRef, listSolutions } from '../api/endpoints/solutions'
 import type { RepoDTO, SolutionSummaryDTO } from '../api/types.gen'
 import { host } from '../host'
-import { useI18n } from '../i18n'
+import { useI18n, type StudioLocale } from '../i18n'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
 import {
   buildDesignerUrl,
+  buildKitsUrl,
   buildLibraryUrl,
   buildRecipesUrl,
   buildReposUrl,
@@ -39,7 +41,7 @@ interface CommandPaletteProps {
 
 interface PaletteItem {
   id: string
-  group: 'Solutions' | 'Repositories' | 'Actions'
+  group: string
   label: string
   subtitle?: string
   badge?: string
@@ -47,7 +49,10 @@ interface PaletteItem {
   onSelect: () => void | Promise<void>
 }
 
-function getDisplayTitle(sol: SolutionSummaryDTO): string {
+function getDisplayTitle(sol: SolutionSummaryDTO, locale: StudioLocale): string {
+  if (locale === 'zh-CN') {
+    return sol.locales?.['zh-CN']?.title || sol.locales?.en?.title || sol.key.id
+  }
   return sol.locales?.en?.title || sol.locales?.['zh-CN']?.title || sol.key.id
 }
 
@@ -71,7 +76,8 @@ export function CommandPalette(props: CommandPaletteProps) {
 }
 
 function CommandPaletteDialog({ activeRepoId, repos, onSelectRepo }: CommandPaletteProps) {
-  const { locale, toggleLocale } = useI18n()
+  const { locale, toggleLocale, t } = useI18n()
+  const isZh = locale === 'zh-CN'
   const setOpen = useUIStore((s) => s.setCommandPaletteOpen)
   const setShortcutsOpen = useUIStore((s) => s.setShortcutsOpen)
   const theme = useUIStore((s) => s.theme)
@@ -99,6 +105,9 @@ function CommandPaletteDialog({ activeRepoId, repos, onSelectRepo }: CommandPale
   const items = useMemo<PaletteItem[]>(() => {
     const list: PaletteItem[] = []
     const needle = query.trim().toLowerCase()
+    const grpAction = isZh ? '快捷操作' : 'Actions'
+    const grpRecipe = isZh ? '创作配方' : 'Recipes'
+    const grpRepo = isZh ? '创意仓库' : 'Repositories'
 
     const triggerRepoJob = async (kind: 'validate' | 'build') => {
       if (!activeRepoId) return
@@ -107,84 +116,31 @@ function CommandPaletteDialog({ activeRepoId, repos, onSelectRepo }: CommandPale
         const job = await createJob(activeRepoId, { kind })
         upsertJob(job)
         setJobsDrawerOpen(true)
-        pushToast({ tone: 'info', title: `Started ${kind} job`, description: `Job ${job.id}` })
+        pushToast({
+          tone: 'info',
+          title: isZh ? `已启动 ${kind === 'validate' ? '校验' : '构建'} 任务` : `Started ${kind} job`,
+          description: job.id,
+        })
       } catch (err) {
         pushToast({
           tone: 'error',
-          title: `Failed to start ${kind}`,
+          title: isZh ? '任务启动失败' : `Failed to start ${kind}`,
           description: err instanceof Error ? err.message : String(err),
         })
       }
     }
 
     const actions: PaletteItem[] = [
-      {
-        id: 'act-validate',
-        group: 'Actions',
-        label: 'Validate Active Repository Catalog',
-        subtitle: activeRepoId ? `Run validate job on ${activeRepoId}` : 'Select a repository first',
-        icon: CheckCircle2,
-        onSelect: () => triggerRepoJob('validate'),
-      },
-      {
-        id: 'act-build',
-        group: 'Actions',
-        label: 'Build Repository Catalog',
-        subtitle: activeRepoId ? `Run catalog build on ${activeRepoId}` : 'Select a repository first',
-        icon: Hammer,
-        onSelect: () => triggerRepoJob('build'),
-      },
-      {
-        id: 'act-library',
-        group: 'Actions',
-        label: 'Go to Solution Library',
-        icon: Library,
-        onSelect: () => { setOpen(false); navigate(buildLibraryUrl({ repo: activeRepoId })) },
-      },
-      {
-        id: 'act-vault',
-        group: 'Actions',
-        label: 'Open Asset Vault & 9-Slot Board',
-        subtitle: 'Inspect RGBA assets, 9-slot QA lights & 6-view contact sheet',
-        icon: Images,
-        onSelect: () => { setOpen(false); navigate(buildVaultUrl()) },
-      },
-      {
-        id: 'act-recipes',
-        group: 'Actions',
-        label: 'Inspect Recipe Pipelines',
-        subtitle: 'Read-only topological recipe layers, implicit bindings & conformance',
-        icon: Workflow,
-        onSelect: () => { setOpen(false); navigate(buildRecipesUrl({ repo: activeRepoId })) },
-      },
-      {
-        id: 'act-repos',
-        group: 'Actions',
-        label: 'Manage Repositories & Sync',
-        icon: Database,
-        onSelect: () => { setOpen(false); navigate(buildReposUrl()) },
-      },
-      {
-        id: 'act-theme',
-        group: 'Actions',
-        label: theme === 'darkroom' ? 'Switch to Light Writing Theme' : 'Switch to Darkroom Theme',
-        icon: theme === 'darkroom' ? Sun : Moon,
-        onSelect: () => { toggleTheme(); setOpen(false) },
-      },
-      {
-        id: 'act-lang',
-        group: 'Actions',
-        label: locale === 'zh-CN' ? 'Switch Language to English (EN)' : '切换界面语言为简体中文 (zh-CN)',
-        icon: Languages,
-        onSelect: () => { toggleLocale(); setOpen(false) },
-      },
-      {
-        id: 'act-shortcuts',
-        group: 'Actions',
-        label: locale === 'zh-CN' ? '查看键盘快捷键 (?)' : 'Show Keyboard Shortcuts (?)',
-        icon: Keyboard,
-        onSelect: () => { setOpen(false); setShortcutsOpen(true) },
-      },
+      { id: 'act-vault', group: grpAction, label: t('nav.vault'), subtitle: isZh ? '全画幅暗房瀑布流与色板筛选' : 'Full-bleed visual darkroom waterfall & palette search', icon: Images, onSelect: () => { setOpen(false); navigate(buildVaultUrl()) } },
+      { id: 'act-kits', group: grpAction, label: t('nav.kits'), subtitle: isZh ? '9 槽位 Bento 主体画板与六视角 A/B 对照' : '9-slot Bento subject board & 6-view A/B sheet', icon: Layers, onSelect: () => { setOpen(false); navigate(buildKitsUrl()) } },
+      { id: 'act-library', group: grpAction, label: t('nav.library'), subtitle: isZh ? '浏览创作配方并进入组装台' : 'Browse creative recipes and launch Compose Studio', icon: Library, onSelect: () => { setOpen(false); navigate(buildLibraryUrl({ repo: activeRepoId })) } },
+      { id: 'act-recipes', group: grpAction, label: t('nav.recipes'), subtitle: isZh ? '查看导演工作流管线与一致性校验' : 'Inspect director pipeline flow & conformance', icon: Workflow, onSelect: () => { setOpen(false); navigate(buildRecipesUrl({ repo: activeRepoId })) } },
+      { id: 'act-repos', group: grpAction, label: t('nav.repos'), icon: Database, onSelect: () => { setOpen(false); navigate(buildReposUrl()) } },
+      { id: 'act-validate', group: grpAction, label: isZh ? '校验当前仓库目录' : 'Validate Active Repository Catalog', subtitle: activeRepoId ?? undefined, icon: CheckCircle2, onSelect: () => triggerRepoJob('validate') },
+      { id: 'act-build', group: grpAction, label: isZh ? '重建仓库目录索引' : 'Build Repository Catalog', subtitle: activeRepoId ?? undefined, icon: Hammer, onSelect: () => triggerRepoJob('build') },
+      { id: 'act-theme', group: grpAction, label: theme === 'darkroom' ? t('theme.switchToLight') : t('theme.switchToDarkroom'), icon: theme === 'darkroom' ? Sun : Moon, onSelect: () => { toggleTheme(); setOpen(false) } },
+      { id: 'act-lang', group: grpAction, label: isZh ? 'Switch Language to English (EN)' : '切换界面语言为简体中文', icon: Languages, onSelect: () => { toggleLocale(); setOpen(false) } },
+      { id: 'act-shortcuts', group: grpAction, label: t('shortcuts.title'), icon: Keyboard, onSelect: () => { setOpen(false); setShortcutsOpen(true) } },
     ]
 
     for (const sol of solutionsQuery.data?.items.slice(0, 12) ?? []) {
@@ -198,8 +154,8 @@ function CommandPaletteDialog({ activeRepoId, repos, onSelectRepo }: CommandPale
       })
       list.push({
         id: `sol-open-${sol.key.package}-${sol.key.id}`,
-        group: 'Solutions',
-        label: getDisplayTitle(sol),
+        group: grpRecipe,
+        label: getDisplayTitle(sol, locale),
         subtitle: `${sol.key.package}/${sol.key.id} · v${sol.version}`,
         badge: sol.category,
         icon: FileCode2,
@@ -211,7 +167,7 @@ function CommandPaletteDialog({ activeRepoId, repos, onSelectRepo }: CommandPale
               pkg: sol.key.package,
               id: sol.key.id,
               role: 'main',
-              mode: 'prompt',
+              mode: 'compose',
             }),
           )
         },
@@ -219,14 +175,14 @@ function CommandPaletteDialog({ activeRepoId, repos, onSelectRepo }: CommandPale
       if (needle.includes('copy') || needle.includes('ref') || needle.length >= 2) {
         list.push({
           id: `sol-copy-${sol.key.package}-${sol.key.id}`,
-          group: 'Solutions',
-          label: `Copy ref: ${sol.key.package}/${sol.key.id}`,
+          group: grpRecipe,
+          label: `${t('library.copyRef')}: ${sol.key.package}/${sol.key.id}`,
           subtitle: ref,
-          badge: 'copy',
+          badge: isZh ? '复制' : 'copy',
           icon: Copy,
           onSelect: async () => {
             await host.copyText(ref)
-            pushToast({ tone: 'success', title: 'Copied promptrepo:// ref', description: ref })
+            pushToast({ tone: 'success', title: t('designer.copied'), description: ref })
             setOpen(false)
           },
         })
@@ -241,10 +197,10 @@ function CommandPaletteDialog({ activeRepoId, repos, onSelectRepo }: CommandPale
       ) {
         list.push({
           id: `repo-${repo.id}`,
-          group: 'Repositories',
-          label: `Switch repo: ${repo.display_label}`,
+          group: grpRepo,
+          label: `${isZh ? '切换仓库' : 'Switch repo'}: ${repo.display_label}`,
           subtitle: repo.id,
-          badge: repo.id === activeRepoId ? 'active' : undefined,
+          badge: repo.id === activeRepoId ? (isZh ? '当前' : 'active') : undefined,
           icon: Database,
           onSelect: () => {
             onSelectRepo(repo.id)
@@ -267,6 +223,7 @@ function CommandPaletteDialog({ activeRepoId, repos, onSelectRepo }: CommandPale
     return list
   }, [
     activeRepoId,
+    isZh,
     locale,
     navigate,
     onSelectRepo,
@@ -277,6 +234,7 @@ function CommandPaletteDialog({ activeRepoId, repos, onSelectRepo }: CommandPale
     setOpen,
     setShortcutsOpen,
     solutionsQuery.data?.items,
+    t,
     theme,
     toggleLocale,
     toggleTheme,
@@ -304,7 +262,7 @@ function CommandPaletteDialog({ activeRepoId, repos, onSelectRepo }: CommandPale
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 pt-[12vh] px-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/65 px-4 pt-[12vh] backdrop-blur-sm"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) setOpen(false)
       }}
@@ -312,10 +270,10 @@ function CommandPaletteDialog({ activeRepoId, repos, onSelectRepo }: CommandPale
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Command Palette"
-        className="w-full max-w-xl overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg-panel)] shadow-2xl"
+        aria-label={t('topbar.command')}
+        className="weft-glass weft-float w-full max-w-xl overflow-hidden rounded-3xl"
       >
-        <div className="flex items-center gap-2.5 border-b border-[var(--border-hairline)] px-4 py-3">
+        <div className="flex items-center gap-3 px-5 py-4">
           <Search className="h-4 w-4 text-[var(--text-muted)]" />
           <input
             ref={inputRef}
@@ -325,18 +283,22 @@ function CommandPaletteDialog({ activeRepoId, repos, onSelectRepo }: CommandPale
               setSelectedIndex(0)
             }}
             onKeyDown={handleKeyDown}
-            placeholder="Search solutions, copy promptrepo:// refs, switch repos, run validate/build..."
+            placeholder={
+              isZh
+                ? '搜索创作配方、复制引用、切换仓库或执行快捷操作…'
+                : 'Search recipes, copy refs, switch repos, or run actions…'
+            }
             className="w-full bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
           />
-          <kbd className="rounded border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]">
+          <kbd className="rounded-full bg-[var(--bg-well)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-muted)]">
             ESC
           </kbd>
         </div>
 
-        <div className="max-h-[55vh] overflow-y-auto p-2">
+        <div className="max-h-[55vh] overflow-y-auto px-2.5 pb-3">
           {items.length === 0 ? (
             <div className="py-10 text-center text-xs text-[var(--text-muted)]">
-              No matching solutions or commands.
+              {isZh ? '未找到匹配的配方或操作。' : 'No matching recipes or actions.'}
             </div>
           ) : (
             items.map((item, idx) => {
@@ -348,10 +310,10 @@ function CommandPaletteDialog({ activeRepoId, repos, onSelectRepo }: CommandPale
                   type="button"
                   onMouseEnter={() => setSelectedIndex(idx)}
                   onClick={() => void item.onSelect()}
-                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors cursor-pointer ${
+                  className={`flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
                     active
                       ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
-                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]/65'
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
@@ -366,7 +328,7 @@ function CommandPaletteDialog({ activeRepoId, repos, onSelectRepo }: CommandPale
                     )}
                   </div>
                   {item.badge && (
-                    <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[10px] text-[var(--text-secondary)]">
+                    <span className="rounded-full bg-[var(--bg-well)] px-2 py-0.5 text-[10px] text-[var(--text-secondary)]">
                       {item.badge}
                     </span>
                   )}

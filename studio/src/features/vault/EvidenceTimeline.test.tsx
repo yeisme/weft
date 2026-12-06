@@ -1,8 +1,9 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RenderEvidenceDTO } from '../../api/types.gen'
+import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { EvidenceTimeline } from './EvidenceTimeline'
 
@@ -56,7 +57,13 @@ const CHILD_CANONICAL: RenderEvidenceDTO = {
   created_at: '2026-12-05T11:20:00Z',
 }
 
+beforeEach(() => {
+  setStudioLocale('en')
+})
+
 afterEach(() => {
+  cleanup()
+  setStudioLocale('zh-CN')
   vi.restoreAllMocks()
 })
 
@@ -75,7 +82,7 @@ describe('EvidenceTimeline immutable lineage display', () => {
     )
 
     // Immutable append-only markers & zero mutation controls
-    expect(screen.getByText('Immutable · Append-only')).toBeInTheDocument()
+    expect(screen.getByText('Append-only')).toBeInTheDocument()
     expect(screen.getAllByText('append-only')).toHaveLength(2)
     expect(screen.queryByRole('button', { name: /delete|edit|update|remove/i })).toBeNull()
 

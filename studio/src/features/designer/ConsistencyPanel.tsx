@@ -4,6 +4,7 @@ import { applyCommands } from '../../api/endpoints/solutions'
 import type { ConsistencyDTO, ContractViewDTO, SolutionKeyDTO } from '../../api/types.gen'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
+import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import {
   buildContractInputRemoveCommand,
@@ -29,7 +30,7 @@ export function ConsistencyPanel({
   solutionKey,
   solutionEtag,
   roleName,
-  locale,
+  locale: templateLocale,
   promptText,
   contract,
   serverConsistency,
@@ -37,6 +38,8 @@ export function ConsistencyPanel({
   onApplied,
   onSelectField,
 }: ConsistencyPanelProps) {
+  const { locale, t } = useI18n()
+  const isZh = locale === 'zh-CN'
   const pushToast = useUIStore((s) => s.pushToast)
   const [busyName, setBusyName] = useState<string | null>(null)
 
@@ -56,7 +59,7 @@ export function ConsistencyPanel({
     try {
       const cmd = buildContractInputSetCommand(
         roleName,
-        locale,
+        templateLocale,
         createEmptyInputDraft(name),
       )
       await applyCommands(
@@ -68,16 +71,11 @@ export function ConsistencyPanel({
       )
       pushToast({
         tone: 'success',
-        title: `Declared input "{{${name}}}"`,
-        description: 'Added via template-registry contract.input.set',
+        title: isZh ? `已声明参数 {{${name}}}` : `Declared input "{{${name}}}"`,
       })
       onApplied()
     } catch (err) {
-      pushToast({
-        tone: 'error',
-        title: `Failed to add "${name}"`,
-        description: err instanceof Error ? err.message : String(err),
-      })
+      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
     } finally {
       setBusyName(null)
     }
@@ -86,7 +84,7 @@ export function ConsistencyPanel({
   const handleQuickRemove = async (name: string) => {
     setBusyName(`rm:${name}`)
     try {
-      const cmd = buildContractInputRemoveCommand(roleName, locale, name)
+      const cmd = buildContractInputRemoveCommand(roleName, templateLocale, name)
       await applyCommands(
         solutionKey.repo,
         solutionKey.package,
@@ -96,15 +94,11 @@ export function ConsistencyPanel({
       )
       pushToast({
         tone: 'info',
-        title: `Removed unused input "${name}"`,
+        title: isZh ? `已移除未使用参数 ${name}` : `Removed unused input "${name}"`,
       })
       onApplied()
     } catch (err) {
-      pushToast({
-        tone: 'error',
-        title: `Failed to remove "${name}"`,
-        description: err instanceof Error ? err.message : String(err),
-      })
+      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
     } finally {
       setBusyName(null)
     }
@@ -113,40 +107,41 @@ export function ConsistencyPanel({
   const isClean = undeclared.length === 0 && unused.length === 0 && typeWarnings.length === 0
 
   return (
-    <div className="border-b border-[var(--border-hairline)] p-3.5 text-xs space-y-3">
+    <div className="space-y-3 border-b border-[var(--border-hairline)] p-4 text-xs">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-          Bidirectional Consistency
+        <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+          {t('consistency.title')}
         </span>
         {isClean ? (
           <Badge tone="emerald">
             <CheckCircle2 className="h-3 w-3" />
-            In Sync
+            {t('consistency.inSync')}
           </Badge>
         ) : (
           <Badge tone="amber">
             <AlertTriangle className="h-3 w-3" />
-            {undeclared.length + unused.length + typeWarnings.length} drift
+            {t('consistency.drift', {
+              count: undeclared.length + unused.length + typeWarnings.length,
+            })}
           </Badge>
         )}
       </div>
 
       {isClean && (
         <p className="text-[11px] text-[var(--text-muted)]">
-          Every <code>{'{{var}}'}</code> in prompt matches a declared input for{' '}
-          <span className="font-mono">{roleName}.{locale}</span>.
+          {t('consistency.cleanDesc', { scope: `${roleName}.${templateLocale}` })}
         </p>
       )}
 
       {undeclared.length > 0 && (
         <div className="space-y-1.5">
           <div className="text-[11px] font-medium text-[var(--amber)]">
-            Undeclared in Contract ({undeclared.length})
+            {t('consistency.undeclared', { count: undeclared.length })}
           </div>
           {undeclared.map((name) => (
             <div
               key={name}
-              className="flex items-center justify-between gap-2 rounded border border-[var(--amber-border)] bg-[var(--amber-bg)] px-2.5 py-1.5"
+              className="flex items-center justify-between gap-2 rounded-xl bg-[var(--amber-bg)] px-3 py-1.5"
             >
               <button
                 type="button"
@@ -162,7 +157,9 @@ export function ConsistencyPanel({
                 onClick={() => void handleQuickAdd(name)}
               >
                 <Plus className="h-3 w-3" />
-                {busyName === `add:${name}` ? 'Adding…' : 'One-click add'}
+                {busyName === `add:${name}`
+                  ? t('consistency.adding')
+                  : t('consistency.quickAdd')}
               </Button>
             </div>
           ))}
@@ -172,12 +169,12 @@ export function ConsistencyPanel({
       {unused.length > 0 && (
         <div className="space-y-1.5">
           <div className="text-[11px] font-medium text-[var(--text-secondary)]">
-            Unused Contract Inputs ({unused.length})
+            {t('consistency.unused', { count: unused.length })}
           </div>
           {unused.map((name) => (
             <div
               key={name}
-              className="flex items-center justify-between gap-2 rounded border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5"
+              className="flex items-center justify-between gap-2 rounded-xl bg-[var(--bg-well)] px-3 py-1.5"
             >
               <button
                 type="button"
@@ -193,7 +190,9 @@ export function ConsistencyPanel({
                 onClick={() => void handleQuickRemove(name)}
               >
                 <Trash2 className="h-3 w-3 text-[var(--danger)]" />
-                {busyName === `rm:${name}` ? 'Removing…' : 'Remove'}
+                {busyName === `rm:${name}`
+                  ? t('consistency.removing')
+                  : t('consistency.remove')}
               </Button>
             </div>
           ))}
@@ -202,11 +201,13 @@ export function ConsistencyPanel({
 
       {typeWarnings.length > 0 && (
         <div className="space-y-1">
-          <div className="text-[11px] font-medium text-[var(--danger)]">Type Warnings</div>
+          <div className="text-[11px] font-medium text-[var(--danger)]">
+            {t('consistency.typeWarnings')}
+          </div>
           {typeWarnings.map((warn) => (
             <div
               key={warn}
-              className="rounded border border-[var(--danger-border)] bg-[var(--danger-bg)] px-2.5 py-1.5 text-[11px] text-[var(--danger)]"
+              className="rounded-xl bg-[var(--danger-bg)] px-3 py-2 text-[11px] text-[var(--danger)]"
             >
               {warn}
             </div>

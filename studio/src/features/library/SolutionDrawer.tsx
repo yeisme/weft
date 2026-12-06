@@ -9,7 +9,7 @@ import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
-import { maturityTone, rightsTone } from './badges'
+import { getCategoryLabel } from './GalleryGrid'
 import { LinkedAssetsStrip } from './LinkedAssetsStrip'
 
 interface SolutionDrawerProps {
@@ -31,7 +31,7 @@ function mirrorBadgeTone(state: string): BadgeTone {
 }
 
 function preferredLocale(role: RoleDTO): string {
-  return role.templates.find((t) => t.locale === 'en')?.locale || role.templates[0]?.locale || 'en'
+  return role.templates.find((tpl) => tpl.locale === 'en')?.locale || role.templates[0]?.locale || 'en'
 }
 
 export function SolutionDrawer({
@@ -39,7 +39,8 @@ export function SolutionDrawer({
   onClose,
   onOpenDesigner,
 }: SolutionDrawerProps) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
+  const isZh = locale === 'zh-CN'
   const pushToast = useUIStore((s) => s.pushToast)
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const authLocked = useUIStore((s) => s.authLocked)
@@ -68,7 +69,7 @@ export function SolutionDrawer({
       })
     : ''
 
-  const handleCopyRef = async (roleName?: string, locale?: string) => {
+  const handleCopyRef = async (roleName?: string, loc?: string) => {
     if (!detail) return
     const ref = formatPromptRepoRef({
       repo: detail.key.repo,
@@ -76,22 +77,22 @@ export function SolutionDrawer({
       id: detail.key.id,
       version: detail.version,
       role: roleName ?? primaryRole?.name ?? 'main',
-      locale: locale ?? primaryLocale,
+      locale: loc ?? primaryLocale,
     })
     await host.copyText(ref)
-    pushToast({ tone: 'success', title: 'Copied promptrepo:// reference', description: ref })
+    pushToast({ tone: 'success', title: t('designer.copied'), description: ref })
   }
+
+  const title = isZh
+    ? detail?.locales?.['zh-CN']?.title || detail?.locales?.en?.title || solutionKey?.id || ''
+    : detail?.locales?.en?.title || detail?.locales?.['zh-CN']?.title || solutionKey?.id || ''
 
   return (
     <Drawer
       open={Boolean(solutionKey)}
       onClose={onClose}
-      title={
-        detail?.locales?.en?.title ||
-        detail?.locales?.['zh-CN']?.title ||
-        solutionKey?.id ||
-        'Solution Inspector'
-      }
+      widthClass="max-w-lg"
+      title={title}
       subtitle={
         solutionKey ? (
           <span className="font-mono text-[11px]">
@@ -116,17 +117,16 @@ export function SolutionDrawer({
       }
     >
       {detailQuery.isLoading ? (
-        <div className="py-8 text-center text-xs text-[var(--text-muted)]">
-          Loading solution details…
+        <div className="py-10 text-center text-xs text-[var(--text-muted)]">
+          {t('designer.loading')}
         </div>
       ) : detailQuery.isError || !detail ? (
-        <div className="rounded-lg border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3 text-xs text-[var(--danger)]">
-          Failed to inspect solution metadata.
+        <div className="rounded-2xl bg-[var(--danger-bg)] p-4 text-xs text-[var(--danger)]">
+          {isZh ? '无法读取配方元数据。' : 'Failed to inspect recipe metadata.'}
         </div>
       ) : (
         <div className="space-y-5 text-xs">
-          {/* Versioned Ref Box */}
-          <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3">
+          <div className="rounded-2xl bg-[var(--bg-well)] p-3.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-medium text-[var(--text-muted)]">
                 {t('library.versionedRef')}
@@ -141,33 +141,26 @@ export function SolutionDrawer({
             </div>
           </div>
 
-          {/* Summaries & Badges */}
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             <div className="flex flex-wrap gap-1.5">
-              <Badge tone="neutral" className="font-mono">
-                {detail.category}
-              </Badge>
-              <Badge tone={maturityTone(detail.maturity)}>{detail.maturity}</Badge>
-              <Badge tone={rightsTone(detail.rights)}>{detail.rights}</Badge>
-              {detail.tags?.map((tag) => (
+              <Badge tone="neutral">{getCategoryLabel(detail.category, t)}</Badge>
+              <Badge tone="neutral">{detail.maturity}</Badge>
+              <Badge tone="neutral">{detail.rights}</Badge>
+              {detail.tags?.slice(0, 6).map((tag) => (
                 <Badge key={tag} tone="neutral" className="font-mono">
                   {tag}
                 </Badge>
               ))}
             </div>
-            {detail.locales?.en?.summary && (
+            {(detail.locales?.['zh-CN']?.summary || detail.locales?.en?.summary) && (
               <p className="leading-relaxed text-[var(--text-secondary)]">
-                {detail.locales.en.summary}
-              </p>
-            )}
-            {detail.locales?.['zh-CN']?.summary && (
-              <p className="leading-relaxed text-[var(--text-muted)]">
-                {detail.locales['zh-CN'].summary}
+                {isZh
+                  ? detail.locales?.['zh-CN']?.summary || detail.locales?.en?.summary
+                  : detail.locales?.en?.summary || detail.locales?.['zh-CN']?.summary}
               </p>
             )}
           </div>
 
-          {/* Linked Vault Assets */}
           <LinkedAssetsStrip
             repoId={detail.key.repo}
             solutionRef={formatPromptRepoRef({
@@ -179,38 +172,30 @@ export function SolutionDrawer({
             role={primaryRole?.name ?? 'main'}
             locale={primaryLocale}
             currentTemplateDigest={
-              primaryRole?.templates.find((t) => t.locale === primaryLocale)?.template_digest ||
-              primaryRole?.contract?.template_digest
+              primaryRole?.templates.find((tpl) => tpl.locale === primaryLocale)
+                ?.template_digest || primaryRole?.contract?.template_digest
             }
             readOnly={writeDisabled}
           />
 
-          {/* Roles Matrix */}
-          <div>
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                <Layers className="h-3.5 w-3.5" />
-                {t('library.rolesMatrix', { count: detail.roles.length })}
-              </h3>
-            </div>
+          <div className="space-y-2.5">
+            <h3 className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-secondary)]">
+              <Layers className="h-3.5 w-3.5" />
+              {t('library.rolesMatrix', { count: detail.roles.length })}
+            </h3>
             <div className="space-y-2">
               {detail.roles.map((role) => {
                 const loc = preferredLocale(role)
-                const undeclared = role.consistency.undeclared?.length ?? 0
-                const unused = role.consistency.unused?.length ?? 0
                 const inputCount = role.contract?.inputs.length ?? 0
                 return (
-                  <div
-                    key={role.name}
-                    className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3"
-                  >
+                  <div key={role.name} className="rounded-2xl bg-[var(--bg-well)] p-3.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
                           {role.name}
                         </span>
                         <Badge tone="neutral">
-                          {role.templates.map((t) => t.locale).join(', ')}
+                          {role.templates.map((tpl) => tpl.locale).join(', ')}
                         </Badge>
                       </div>
                       <div className="flex items-center gap-1">
@@ -226,14 +211,18 @@ export function SolutionDrawer({
                           size="xs"
                           onClick={() => onOpenDesigner(detail.key, role.name, loc)}
                         >
-                          Edit
+                          {t('library.open')}
                         </Button>
                       </div>
                     </div>
 
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <Badge tone="neutral">{inputCount} inputs</Badge>
-                      <Badge tone="neutral">{role.fixtures.total} fixtures</Badge>
+                      <Badge tone="neutral">
+                        {isZh ? `${inputCount} 参数` : `${inputCount} inputs`}
+                      </Badge>
+                      <Badge tone="neutral">
+                        {isZh ? `${role.fixtures.total} 用例` : `${role.fixtures.total} fixtures`}
+                      </Badge>
                       {role.contract && (
                         <Badge tone={role.contract.digest_fresh ? 'emerald' : 'amber'}>
                           {role.contract.digest_fresh ? (
@@ -241,14 +230,14 @@ export function SolutionDrawer({
                           ) : (
                             <AlertTriangle className="h-3 w-3" />
                           )}
-                          {role.contract.digest_fresh ? 'Digest fresh' : 'Digest stale'}
+                          {role.contract.digest_fresh
+                            ? t('contract.digestFresh')
+                            : t('contract.digestStale')}
                         </Badge>
                       )}
                       <Badge tone={mirrorBadgeTone(role.mirror.state)}>
-                        Mirror: {role.mirror.state}
+                        {isZh ? '镜像' : 'Mirror'}: {role.mirror.state}
                       </Badge>
-                      {undeclared > 0 && <Badge tone="amber">{undeclared} undeclared</Badge>}
-                      {unused > 0 && <Badge tone="neutral">{unused} unused</Badge>}
                     </div>
                   </div>
                 )
@@ -256,22 +245,23 @@ export function SolutionDrawer({
             </div>
           </div>
 
-          {/* Primary Role Inputs Summary */}
           {primaryRole?.contract && primaryRole.contract.inputs.length > 0 && (
-            <div>
-              <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                Contract Inputs ({primaryRole.name} · {primaryRole.contract.locale})
+            <div className="space-y-2">
+              <h3 className="text-[11px] font-medium text-[var(--text-secondary)]">
+                {t('library.contractInputs')} ({primaryRole.name})
               </h3>
-              <div className="divide-y divide-[var(--border-hairline)] rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+              <div className="divide-y divide-[var(--border-hairline)] rounded-2xl bg-[var(--bg-well)]">
                 {primaryRole.contract.inputs.map((inp) => (
-                  <div key={inp.name} className="flex items-center justify-between px-3 py-2">
+                  <div key={inp.name} className="flex items-center justify-between px-3.5 py-2.5">
                     <div className="min-w-0">
                       <span className="font-mono text-[11px] font-medium text-[var(--text-primary)]">
                         {inp.name}
                       </span>
-                      {inp.labels?.en && (
+                      {(inp.labels?.['zh-CN'] || inp.labels?.en) && (
                         <span className="ml-2 text-[11px] text-[var(--text-muted)]">
-                          {inp.labels.en}
+                          {isZh
+                            ? inp.labels?.['zh-CN'] || inp.labels?.en
+                            : inp.labels?.en || inp.labels?.['zh-CN']}
                         </span>
                       )}
                     </div>
@@ -279,9 +269,8 @@ export function SolutionDrawer({
                       <Badge tone="neutral" className="font-mono">
                         {inp.type}
                       </Badge>
-                      {inp.required && <Badge tone="amber">req</Badge>}
-                      {(inp.sensitive || inp.sensitivity === 'sensitive') && (
-                        <Badge tone="danger">sensitive</Badge>
+                      {inp.required && (
+                        <Badge tone="amber">{isZh ? '必填' : 'req'}</Badge>
                       )}
                     </div>
                   </div>

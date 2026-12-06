@@ -13,3 +13,10 @@ export function createAuthSession(body: AuthSessionRequest): Promise<AuthStatusR
     body,
   })
 }
+
+export function logoutAuthSession(): Promise<AuthStatusResponse> {
+  return request<AuthStatusResponse>(`${BASE}/logout`, {
+    method: 'POST',
+    body: {},
+  })
+}

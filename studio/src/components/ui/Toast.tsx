@@ -9,11 +9,11 @@ const TONE_ICON: Record<ToastTone, typeof Info> = {
   error: AlertCircle,
 }
 
-const TONE_ACCENT: Record<ToastTone, string> = {
-  info: 'border-[var(--info-border)] text-[var(--info)]',
-  success: 'border-[var(--emerald-border)] text-[var(--emerald)]',
-  warning: 'border-[var(--amber-border)] text-[var(--amber)]',
-  error: 'border-[var(--danger-border)] text-[var(--danger)]',
+const TONE_COLOR: Record<ToastTone, string> = {
+  info: 'text-[var(--info)]',
+  success: 'text-[var(--emerald)]',
+  warning: 'text-[var(--amber)]',
+  error: 'text-[var(--danger)]',
 }
 
 export function ToastViewport() {
@@ -31,16 +31,16 @@ export function ToastViewport() {
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed right-4 bottom-4 z-50 flex w-full max-w-sm flex-col gap-2"
+      className="pointer-events-none fixed bottom-6 right-6 z-50 flex w-full max-w-sm flex-col gap-2"
     >
       {toasts.map((toast) => {
         const Icon = TONE_ICON[toast.tone]
         return (
           <div
             key={toast.id}
-            className={`pointer-events-auto flex items-start gap-2.5 rounded-lg border bg-[var(--bg-panel)] px-3.5 py-2.5 shadow-xl ${TONE_ACCENT[toast.tone]}`}
+            className="weft-glass weft-float pointer-events-auto flex items-start gap-3 rounded-2xl px-4 py-3"
           >
-            <Icon className="mt-0.5 h-4 w-4 shrink-0" />
+            <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${TONE_COLOR[toast.tone]}`} />
             <div className="min-w-0 flex-1">
               <div className="text-xs font-medium text-[var(--text-primary)]">{toast.title}</div>
               {toast.description && (
@@ -53,7 +53,7 @@ export function ToastViewport() {
               type="button"
               onClick={() => dismissToast(toast.id)}
               aria-label="Dismiss notification"
-              className="rounded p-0.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+              className="rounded-full p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
             </button>

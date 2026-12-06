@@ -1,5 +1,7 @@
 import { request } from '../client'
 import type {
+  EvidenceSummaryItemDTO,
+  EvidenceSummaryResponse,
   ListEvidenceResponse,
   QAStatus,
   RecordEvidenceRequest,
@@ -56,4 +58,20 @@ export function recordEvidence(
     idempotencyKey,
     signal,
   })
+}
+
+export async function getEvidenceSummary(
+  repoId?: string,
+  signal?: AbortSignal,
+): Promise<EvidenceSummaryResponse> {
+  const sp = new URLSearchParams()
+  if (repoId) sp.set('repo_id', repoId)
+  const qs = sp.toString()
+  const res = await request<{ items?: EvidenceSummaryItemDTO[] | null }>(
+    `${BASE}/summary${qs ? `?${qs}` : ''}`,
+    { signal },
+  )
+  return {
+    items: Array.isArray(res?.items) ? res.items : [],
+  }
 }

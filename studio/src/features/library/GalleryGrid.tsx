@@ -1,14 +1,17 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, ArrowUpRight, Layers } from 'lucide-react'
+import { AlertTriangle, Info, Layers, Sparkles } from 'lucide-react'
+import { getEvidenceSummary } from '../../api/endpoints/evidence'
 import { formatPromptRepoRef } from '../../api/endpoints/solutions'
 import { listLinks, resolveAssetMediaUrl } from '../../api/endpoints/vault'
-import type { SolutionSummaryDTO, TemplateAssetLinkDTO } from '../../api/types.gen'
+import type {
+  EvidenceSummaryItemDTO,
+  SolutionSummaryDTO,
+  TemplateAssetLinkDTO,
+} from '../../api/types.gen'
 import { Badge } from '../../components/ui/Badge'
-import { Button } from '../../components/ui/Button'
-import { useI18n } from '../../i18n'
+import { useI18n, type TranslationKey } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
-import { maturityTone, rightsTone } from './badges'
 
 interface GalleryGridProps {
   repoId: string
@@ -17,6 +20,31 @@ interface GalleryGridProps {
   loading?: boolean
   onSelect: (sol: SolutionSummaryDTO) => void
   onOpenDesigner: (sol: SolutionSummaryDTO) => void
+}
+
+const CATEGORY_KEY_MAP: Record<string, TranslationKey> = {
+  image: 'library.catImage',
+  video: 'library.catVideo',
+  writing: 'library.catWriting',
+  '3d': 'library.cat3d',
+  audio: 'library.catAudio',
+  design: 'library.catDesign',
+  engineering: 'library.catEngineering',
+  general: 'library.catGeneral',
+  product: 'library.catProduct',
+  research: 'library.catResearch',
+  marketing: 'library.catMarketing',
+  office: 'library.catOffice',
+  agent: 'library.catAgent',
+  learning: 'library.catLearning',
+}
+
+export function getCategoryLabel(
+  category: string,
+  t: (key: TranslationKey) => string,
+): string {
+  const mapped = CATEGORY_KEY_MAP[category]
+  return mapped ? t(mapped) : category
 }
 
 export function isLinkDrifted(
@@ -59,6 +87,27 @@ export function matchSolutionLinks(
     })
 }
 
+export function matchEvidenceSummary(
+  sol: SolutionSummaryDTO,
+  summaries: readonly EvidenceSummaryItemDTO[],
+): EvidenceSummaryItemDTO | undefined {
+  const versionedRef = formatPromptRepoRef({
+    repo: sol.key.repo,
+    pkg: sol.key.package,
+    id: sol.key.id,
+    version: sol.version,
+  })
+  const unversionedPrefix = `promptrepo://${sol.key.repo}/${sol.key.package}/${sol.key.id}`
+  return summaries.find((item) => {
+    const baseRef = item.solution_ref.split('?')[0]
+    return (
+      baseRef === versionedRef ||
+      baseRef === unversionedPrefix ||
+      baseRef.startsWith(`${unversionedPrefix}@`)
+    )
+  })
+}
+
 export function GalleryGrid({
   repoId,
   items,
@@ -75,6 +124,13 @@ export function GalleryGrid({
     enabled: Boolean(repoId),
   })
 
+  const evidenceSummaryQuery = useQuery({
+    queryKey: queryKeys.vaultEvidenceSummary(repoId),
+    queryFn: ({ signal }) => getEvidenceSummary(repoId, signal),
+    enabled: Boolean(repoId),
+    staleTime: 30_000,
+  })
+
   const linksBySolution = useMemo(() => {
     const allLinks = linksQuery.data?.items ?? []
     const map = new Map<string, TemplateAssetLinkDTO[]>()
@@ -85,9 +141,20 @@ export function GalleryGrid({
     return map
   }, [items, linksQuery.data?.items])
 
+  const evidenceBySolution = useMemo(() => {
+    const summaries = evidenceSummaryQuery.data?.items ?? []
+    const map = new Map<string, EvidenceSummaryItemDTO>()
+    for (const sol of items) {
+      const k = `${sol.key.repo}/${sol.key.package}/${sol.key.id}`
+      const matched = matchEvidenceSummary(sol, summaries)
+      if (matched) map.set(k, matched)
+    }
+    return map
+  }, [evidenceSummaryQuery.data?.items, items])
+
   if (loading) {
     return (
-      <div className="flex flex-1 items-center justify-center py-16 text-xs text-[var(--text-muted)]">
+      <div className="flex flex-1 items-center justify-center py-20 text-xs text-[var(--text-muted)]">
         {t('library.loadingGallery')}
       </div>
     )
@@ -95,151 +162,120 @@ export function GalleryGrid({
 
   if (items.length === 0) {
     return (
-      <div className="flex flex-1 items-center justify-center py-16 text-xs text-[var(--text-muted)]">
+      <div className="flex flex-1 items-center justify-center py-20 text-xs text-[var(--text-muted)]">
         {t('library.noMatches')}
       </div>
     )
   }
 
   return (
-    <div className="flex-1 overflow-y-auto p-5">
-      <div
-        data-testid="library-gallery-grid"
-        className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-      >
-        {items.map((sol) => {
-          const rowKey = `${sol.key.repo}/${sol.key.package}/${sol.key.id}`
-          const active = rowKey === selectedKey
-          const matchedLinks = linksBySolution.get(rowKey) ?? []
-          const primaryLink = matchedLinks[0]
-          const drifted = primaryLink ? isLinkDrifted(primaryLink, sol.digest) : false
+    <div
+      data-testid="library-gallery-grid"
+      className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+    >
+      {items.map((sol) => {
+        const rowKey = `${sol.key.repo}/${sol.key.package}/${sol.key.id}`
+        const active = rowKey === selectedKey
+        const matchedLinks = linksBySolution.get(rowKey) ?? []
+        const primaryLink = matchedLinks[0]
+        const evSummary = evidenceBySolution.get(rowKey)
+        const drifted = primaryLink ? isLinkDrifted(primaryLink, sol.digest) : false
 
-          const enTitle = sol.locales?.en?.title
-          const zhTitle = sol.locales?.['zh-CN']?.title
-          const title =
-            locale === 'zh-CN'
-              ? zhTitle || enTitle || sol.key.id
-              : enTitle || zhTitle || sol.key.id
-          const subTitle =
-            locale === 'zh-CN'
-              ? enTitle && enTitle !== title
-                ? enTitle
-                : undefined
-              : zhTitle && zhTitle !== title
-                ? zhTitle
-                : undefined
-          const summary =
-            locale === 'zh-CN'
-              ? sol.locales?.['zh-CN']?.summary || sol.locales?.en?.summary || ''
-              : sol.locales?.en?.summary || sol.locales?.['zh-CN']?.summary || ''
+        // Real visual cover ONLY from Vault template_asset_link OR real evidence summary output asset (ZERO fake covers!)
+        const coverAssetId = primaryLink?.asset_id || evSummary?.latest_output_asset_id || null
 
-          return (
-            <article
-              key={rowKey}
-              data-testid={`gallery-card-${sol.key.id}`}
-              onClick={() => onSelect(sol)}
-              onDoubleClick={() => onOpenDesigner(sol)}
-              className={`group weft-elevation flex flex-col overflow-hidden rounded-xl border transition-all duration-150 cursor-pointer ${
-                active
-                  ? 'border-[var(--info)] bg-[var(--bg-elevated)] ring-1 ring-[var(--info)]/50'
-                  : 'border-[var(--border-hairline)] bg-[var(--bg-panel)] hover:-translate-y-0.5 hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)]/65'
-              }`}
-            >
-              {/* Visual Cover ONLY when backed by a real Vault template_asset_link (ZERO fake covers!) */}
-              {primaryLink ? (
-                <div className="relative aspect-[16/10] w-full overflow-hidden border-b border-[var(--border-hairline)] weft-checkerboard">
-                  <img
-                    src={resolveAssetMediaUrl(primaryLink.asset_id, 'thumb256')}
-                    alt={title}
-                    loading="lazy"
-                    className="h-full w-full object-contain p-2 transition-transform duration-200 group-hover:scale-[1.03]"
-                  />
-                  <div className="absolute left-2.5 top-2.5 flex flex-wrap gap-1">
-                    <Badge tone="neutral" className="backdrop-blur-md">
-                      {primaryLink.purpose}
+        const enTitle = sol.locales?.en?.title
+        const zhTitle = sol.locales?.['zh-CN']?.title
+        const title =
+          locale === 'zh-CN'
+            ? zhTitle || enTitle || sol.key.id
+            : enTitle || zhTitle || sol.key.id
+        const summary =
+          locale === 'zh-CN'
+            ? sol.locales?.['zh-CN']?.summary || sol.locales?.en?.summary || ''
+            : sol.locales?.en?.summary || sol.locales?.['zh-CN']?.summary || ''
+
+        const categoryLabel = getCategoryLabel(sol.category, t)
+
+        return (
+          <article
+            key={rowKey}
+            data-testid={`gallery-card-${sol.key.id}`}
+            onClick={() => onOpenDesigner(sol)}
+            className={`group weft-card flex flex-col overflow-hidden rounded-2xl transition-all duration-200 hover:-translate-y-0.5 hover:bg-[var(--bg-elevated)]/85 cursor-pointer ${
+              active ? 'ring-2 ring-[var(--accent)]/60' : ''
+            }`}
+          >
+            {coverAssetId && (
+              <div className="relative aspect-[16/10] w-full overflow-hidden bg-[var(--bg-canvas)]">
+                <img
+                  src={resolveAssetMediaUrl(coverAssetId, 'preview1024')}
+                  alt={title}
+                  loading="lazy"
+                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#090a0c]/75 via-transparent to-transparent" />
+                {drifted && (
+                  <div className="absolute left-3 top-3">
+                    <Badge tone="amber" className="backdrop-blur-md">
+                      <AlertTriangle className="h-3 w-3" />
+                      {t('library.drifted')}
                     </Badge>
-                    {drifted && (
-                      <Badge
-                        tone="amber"
-                        title="Linked asset pinned_template_digest differs from current template digest"
-                        className="backdrop-blur-md"
-                      >
-                        <AlertTriangle className="h-3 w-3" />
-                        {t('library.drifted')}
-                      </Badge>
-                    )}
                   </div>
-                  {matchedLinks.length > 1 && (
-                    <span className="absolute bottom-2 right-2 rounded-md bg-black/75 px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-primary)] backdrop-blur-sm">
-                      {t('library.linkedMore', { count: matchedLinks.length - 1 })}
-                    </span>
-                  )}
-                </div>
-              ) : (
-                <div className="flex items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--surface-highlight)] px-3.5 py-2.5">
-                  <span className="font-mono text-[10px] font-medium uppercase tracking-widest text-[var(--text-muted)]">
-                    {sol.category}
+                )}
+                {evSummary && evSummary.total_count > 0 && (
+                  <span className="weft-glass absolute bottom-2.5 left-3 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-medium text-[#eceae6]">
+                    <Sparkles className="h-2.5 w-2.5 text-[var(--amber)]" />
+                    {t('library.evidenceCount', { count: evSummary.total_count })}
                   </span>
-                  <span className="font-mono text-[10px] tabular-nums text-[var(--text-muted)]">
-                    v{sol.version}
-                  </span>
-                </div>
-              )}
+                )}
+              </div>
+            )}
 
-              <div className="flex flex-1 flex-col justify-between gap-3 p-3.5 text-xs">
-                <div className="space-y-1.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h3 className="line-clamp-1 text-[13px] font-semibold tracking-tight text-[var(--text-primary)]">
-                        {title}
-                      </h3>
-                      {subTitle && (
-                        <div className="line-clamp-1 text-[11px] text-[var(--text-muted)]">
-                          {subTitle}
-                        </div>
-                      )}
-                    </div>
-                    <Badge tone={maturityTone(sol.maturity)} className="shrink-0">
-                      {sol.maturity}
-                    </Badge>
-                  </div>
-                  <div className="truncate font-mono text-[10px] text-[var(--text-muted)]">
-                    {sol.key.package}/{sol.key.id} · v{sol.version}
-                  </div>
-                  {summary && (
-                    <p className="line-clamp-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
-                      {summary}
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-2.5">
-                  <div className="flex items-center gap-1.5">
-                    <Badge tone={sol.role_count > 1 ? 'info' : 'neutral'}>
-                      <Layers className="h-3 w-3" />
-                      {sol.role_count}{' '}
-                      {sol.role_count === 1 ? t('library.roleSingular') : t('library.rolePlural')}
-                    </Badge>
-                    <Badge tone={rightsTone(sol.rights)}>{sol.rights}</Badge>
-                  </div>
-
-                  <Button
-                    size="xs"
-                    variant="secondary"
+            <div className="flex flex-1 flex-col justify-between gap-4 p-5">
+              <div className="space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <h3 className="line-clamp-2 text-[15px] font-semibold leading-snug tracking-tight text-[var(--text-primary)]">
+                    {title}
+                  </h3>
+                  <button
+                    type="button"
+                    aria-label={`${t('library.inspect')} ${title}`}
+                    title={t('library.inspect')}
                     onClick={(e) => {
                       e.stopPropagation()
-                      onOpenDesigner(sol)
+                      onSelect(sol)
                     }}
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] opacity-0 transition-all hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] group-hover:opacity-100 cursor-pointer"
                   >
-                    {t('library.open')}
-                    <ArrowUpRight className="h-3 w-3" />
-                  </Button>
+                    <Info className="h-3.5 w-3.5" />
+                  </button>
                 </div>
+
+                {summary && (
+                  <p className="line-clamp-2 text-xs leading-relaxed text-[var(--text-secondary)]">
+                    {summary}
+                  </p>
+                )}
               </div>
-            </article>
-          )
-        })}
-      </div>
+
+              <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-[var(--text-muted)]">
+                <div className="flex min-w-0 items-center gap-2 truncate">
+                  <span className="inline-flex items-center gap-1 text-[var(--text-secondary)]">
+                    <Layers className="h-3 w-3 opacity-70" />
+                    {sol.role_count}{' '}
+                    {sol.role_count === 1 ? t('library.roleSingular') : t('library.rolePlural')}
+                  </span>
+                  <span>·</span>
+                  <span className="truncate">{categoryLabel}</span>
+                </div>
+
+                <span className="shrink-0 font-mono text-[10px] opacity-60">v{sol.version}</span>
+              </div>
+            </div>
+          </article>
+        )
+      })}
     </div>
   )
 }

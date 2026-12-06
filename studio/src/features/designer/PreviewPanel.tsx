@@ -190,7 +190,7 @@ export function PreviewPanel({
             onClick={() => void handleCopyRendered()}
           >
             <Copy className="h-3 w-3" />
-            Copy
+            {t('compose.copyPrompt')}
           </Button>
         </div>
 

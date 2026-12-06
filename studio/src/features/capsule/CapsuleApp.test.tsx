@@ -138,7 +138,7 @@ describe('Weft Capsule privacy redaction & instant search workflow', () => {
     const shell = screen.getByTestId('capsule-shell')
     expect(shell).toHaveAttribute('data-expanded', 'false')
 
-    const searchInput = screen.getByLabelText('Search Weft solutions and Vault assets')
+    const searchInput = screen.getByLabelText(/Search Weft recipes and visual assets/i)
     fireEvent.focus(searchInput)
     fireEvent.change(searchInput, { target: { value: 'real' } })
     expect(shell).toHaveAttribute('data-expanded', 'true')

@@ -26,6 +26,13 @@ export interface GitDiffDrawerState {
   path?: string
 }
 
+export type StudioActionKind = 'vault-import' | 'kit-create' | 'solution-create'
+
+export interface StudioActionSignal {
+  kind: StudioActionKind
+  seq: number
+}
+
 const THEME_STORAGE_KEY = 'weft-studio-theme'
 const LOCKS_STORAGE_KEY = 'weft-studio-local-locks'
 const LAST_SOLUTION_STORAGE_KEY = 'weft-studio-last-solution'
@@ -114,9 +121,11 @@ export interface UIState {
   theme: StudioTheme
   sidebarCollapsed: boolean
   commandPaletteOpen: boolean
+  utilityDrawerOpen: boolean
   jobsDrawerOpen: boolean
   shortcutsOpen: boolean
   gitDiffDrawer: GitDiffDrawerState
+  studioActionSignal: StudioActionSignal | null
   lastSolutionRoute: string | null
   sseConnected: boolean
   daemonReadonly: boolean
@@ -129,18 +138,22 @@ export interface UIState {
   previewVars: Record<string, Record<string, string>>
   /** Named variable presets persisted in localStorage per solution/role scope. */
   previewPresets: Record<string, PreviewVarPreset[]>
-  /** Optional subject kit reference_bindings_json staged from 9-Slot Board for Designer Preview. */
+  /** Optional subject kit reference_bindings_json staged from Kits Board for Compose / Designer. */
   pendingKitBindingsJson: string | null
+  /** Optional subject kit id staged from Kits Board for Compose visual binding. */
+  pendingKitId: string | null
 
   setTheme: (theme: StudioTheme) => void
   toggleTheme: () => void
   toggleSidebar: () => void
   setSidebarCollapsed: (collapsed: boolean) => void
   setCommandPaletteOpen: (open: boolean) => void
+  setUtilityDrawerOpen: (open: boolean) => void
   setJobsDrawerOpen: (open: boolean) => void
   setShortcutsOpen: (open: boolean) => void
   openGitDiffDrawer: (repoId?: string, path?: string) => void
   closeGitDiffDrawer: () => void
+  triggerStudioAction: (kind: StudioActionKind) => void
   setLastSolutionRoute: (route: string) => void
   setSseConnected: (connected: boolean) => void
   setDaemonReadonly: (readonly: boolean) => void
@@ -157,18 +170,21 @@ export interface UIState {
   clearPreviewVars: (scopeKey: string) => void
   savePreviewPreset: (scopeKey: string, name: string, vars: Record<string, string>) => void
   deletePreviewPreset: (scopeKey: string, presetId: string) => void
-  setPendingKitBindingsJson: (json: string | null) => void
+  setPendingKitBindingsJson: (json: string | null, kitId?: string | null) => void
 }
 
 let toastSeq = 0
+let actionSeq = 0
 
 export const useUIStore = create<UIState>((set, get) => ({
   theme: loadInitialTheme(),
   sidebarCollapsed: false,
   commandPaletteOpen: false,
+  utilityDrawerOpen: false,
   jobsDrawerOpen: false,
   shortcutsOpen: false,
   gitDiffDrawer: { open: false },
+  studioActionSignal: null,
   lastSolutionRoute: loadInitialLastSolution(),
   sseConnected: false,
   daemonReadonly: false,
@@ -179,6 +195,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   previewVars: {},
   previewPresets: loadInitialPresets(),
   pendingKitBindingsJson: null,
+  pendingKitId: null,
 
   setTheme: (theme) => {
     safeSetStorage(THEME_STORAGE_KEY, theme)
@@ -194,12 +211,14 @@ export const useUIStore = create<UIState>((set, get) => ({
   toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
   setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
+  setUtilityDrawerOpen: (open) => set({ utilityDrawerOpen: open }),
   setJobsDrawerOpen: (open) => set({ jobsDrawerOpen: open }),
   setShortcutsOpen: (open) => set({ shortcutsOpen: open }),
   openGitDiffDrawer: (repoId, path) =>
     set({ gitDiffDrawer: { open: true, repoId, path } }),
   closeGitDiffDrawer: () =>
     set((s) => ({ gitDiffDrawer: { ...s.gitDiffDrawer, open: false } })),
+  triggerStudioAction: (kind) => set({ studioActionSignal: { kind, seq: ++actionSeq } }),
 
   setLastSolutionRoute: (route) => {
     if (!route.startsWith('/s/')) return
@@ -337,5 +356,6 @@ export const useUIStore = create<UIState>((set, get) => ({
     })
   },
 
-  setPendingKitBindingsJson: (json) => set({ pendingKitBindingsJson: json }),
+  setPendingKitBindingsJson: (json, kitId = null) =>
+    set({ pendingKitBindingsJson: json, pendingKitId: json ? kitId ?? null : null }),
 }))

@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SolutionSummaryDTO, TemplateAssetLinkDTO } from '../../api/types.gen'
+import type { EvidenceSummaryItemDTO, SolutionSummaryDTO, TemplateAssetLinkDTO } from '../../api/types.gen'
 import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { GalleryGrid, isLinkDrifted } from './GalleryGrid'
@@ -27,6 +27,17 @@ const SOLUTIONS: SolutionSummaryDTO[] = [
     locales: { en: { title: 'Portrait Linked', summary: 'Has a drifted cover thumbnail' } },
     role_count: 2,
     revision: { value: 'rev1', etag: '"rev:1"' },
+  },
+  {
+    key: { repo: 'official', package: 'video', id: 'evidence-backed' },
+    version: '1.0.0',
+    digest: 'sha256:ev_digest_222',
+    category: 'video',
+    maturity: 'mature',
+    rights: 'internal',
+    locales: { en: { title: 'Evidence Backed', summary: 'Uses latest real output asset from evidence summary' } },
+    role_count: 1,
+    revision: { value: 'rev3', etag: '"rev:3"' },
   },
   {
     key: { repo: 'official', package: 'writing', id: 'plain-unlinked' },
@@ -56,7 +67,18 @@ const LINKS: TemplateAssetLinkDTO[] = [
   },
 ]
 
-describe('GalleryGrid linked covers, drift detection & zero fake covers', () => {
+const EVIDENCE_SUMMARY: EvidenceSummaryItemDTO[] = [
+  {
+    solution_ref: 'promptrepo://official/video/evidence-backed@1.0.0',
+    total_count: 3,
+    approved_count: 2,
+    latest_output_asset_id: 'ast_ev_out_99',
+    latest_created_at: '2026-12-06T12:00:00Z',
+    recent_asset_ids: ['ast_ev_out_99'],
+  },
+]
+
+describe('GalleryGrid linked covers, evidence summary covers, drift detection & zero fake covers', () => {
   it('flags drift whenever pinned_template_digest differs from current digest or server marks template_drifted', () => {
     expect(
       isLinkDrifted({ pinned_template_digest: 'sha256:aaa', template_drifted: false }, 'sha256:bbb'),
@@ -67,13 +89,20 @@ describe('GalleryGrid linked covers, drift detection & zero fake covers', () => 
     expect(isLinkDrifted({ template_drifted: true }, 'sha256:aaa')).toBe(true)
   })
 
-  it('renders linked cover with Drifted badge and crisp minimal fallback for unlinked solutions', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify({ items: LINKS }), {
+  it('renders linked cover, evidence-summary cover, and crisp typographic fallback with zero fake covers', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/api/v1/vault/evidence/summary')) {
+        return new Response(JSON.stringify({ items: EVIDENCE_SUMMARY }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({ items: LINKS }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
-      }),
-    )
+      })
+    })
 
     const qc = createStudioQueryClient()
     render(
@@ -95,10 +124,17 @@ describe('GalleryGrid linked covers, drift detection & zero fake covers', () => 
       expect(linkedCard).toHaveTextContent('Drifted')
     })
 
-    // Unlinked solution MUST render minimal typographic fallback with ZERO <img> tags
+    const evidenceCard = screen.getByTestId('gallery-card-evidence-backed')
+    await waitFor(() => {
+      const img = evidenceCard.querySelector('img')
+      expect(img).not.toBeNull()
+      expect(img?.getAttribute('src')).toContain('ast_ev_out_99')
+    })
+
+    // Unlinked solution with no evidence MUST render minimal typographic fallback with ZERO <img> tags
     const unlinkedCard = screen.getByTestId('gallery-card-plain-unlinked')
     expect(unlinkedCard.querySelectorAll('img').length).toBe(0)
     expect(unlinkedCard).toHaveTextContent('Plain Unlinked')
-    expect(unlinkedCard).toHaveTextContent('writing')
+    expect(unlinkedCard).toHaveTextContent('Writing & Scripts')
   })
 })

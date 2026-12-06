@@ -27,7 +27,9 @@ import type {
   SeedSamplesResponse,
   TemplateAssetLinkDTO,
   UpdateAssetRequest,
+  UpdateCollectionRequest,
   UpsertCollectionItemRequest,
+  VaultFacetsResponse,
 } from '../types.gen'
 
 const BASE = '/api/v1/vault'
@@ -206,6 +208,42 @@ export function createCollection(body: CreateCollectionRequest): Promise<Collect
     method: 'POST',
     body,
   })
+}
+
+export async function patchCollection(
+  collectionId: string,
+  body: UpdateCollectionRequest,
+  ifMatch: string,
+): Promise<CollectionDTO> {
+  const { data, etag } = await requestWithMeta<CollectionDTO>(
+    `${BASE}/collections/${encodePathSegment(collectionId)}`,
+    {
+      method: 'PATCH',
+      body,
+      ifMatch,
+    },
+  )
+  if (etag && !data.etag) {
+    return { ...data, etag }
+  }
+  return data
+}
+
+export function deleteCollection(
+  collectionId: string,
+  ifMatch: string,
+): Promise<{ deleted?: string } | void> {
+  return request<{ deleted?: string } | void>(
+    `${BASE}/collections/${encodePathSegment(collectionId)}`,
+    {
+      method: 'DELETE',
+      ifMatch,
+    },
+  )
+}
+
+export function getVaultFacets(signal?: AbortSignal): Promise<VaultFacetsResponse> {
+  return request<VaultFacetsResponse>(`${BASE}/facets`, { signal })
 }
 
 export function upsertCollectionItem(

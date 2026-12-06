@@ -31,7 +31,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
@@ -39,25 +39,27 @@ export function Modal({
       <div
         role="dialog"
         aria-modal="true"
-        className={`w-full ${widthClass} overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg-panel)] shadow-2xl`}
+        className={`weft-card weft-float w-full ${widthClass} overflow-hidden rounded-3xl`}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
+        <div className="flex items-start justify-between gap-3 px-6 pb-4 pt-5">
           <div>
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">{title}</h2>
+            <h2 className="text-[16px] font-semibold tracking-tight text-[var(--text-primary)]">
+              {title}
+            </h2>
             {subtitle && (
-              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{subtitle}</p>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">{subtitle}</p>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="max-h-[82vh] overflow-y-auto px-5 py-4">{children}</div>
+        <div className="max-h-[82vh] overflow-y-auto px-6 pb-6">{children}</div>
       </div>
     </div>
   )

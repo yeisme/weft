@@ -1,11 +1,17 @@
 import { useMemo, useRef, useState } from 'react'
-import { CheckCircle2, Clock, Columns2, Grid3X3, XCircle } from 'lucide-react'
+import { Check, Columns2, Grid3X3, X } from 'lucide-react'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO, AssetViewID, QAStatus } from '../../api/types.gen'
 import { Badge, type BadgeTone } from '../../components/ui/Badge'
-import { Button } from '../../components/ui/Button'
+import { CustomSelect, type CustomSelectOption } from '../../components/ui/CustomSelect'
 import { useI18n } from '../../i18n'
-import { CANONICAL_SLOTS, CANONICAL_VIEWS } from './vaultConstants'
+import {
+  CANONICAL_SLOTS,
+  CANONICAL_VIEWS,
+  getQaLabel,
+  getSlotLabel,
+  getViewLabel,
+} from './vaultConstants'
 
 interface ContactSheetProps {
   assets: AssetDTO[]
@@ -19,14 +25,8 @@ function qaBadgeTone(qa?: string): BadgeTone {
   return 'neutral'
 }
 
-function qaBadgeIcon(qa?: string) {
-  if (qa === 'approved') return <CheckCircle2 className="h-3 w-3" />
-  if (qa === 'rejected') return <XCircle className="h-3 w-3" />
-  return <Clock className="h-3 w-3" />
-}
-
 export function ContactSheet({ assets, readOnly = false, onQuickQA }: ContactSheetProps) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const [slotFilter, setSlotFilter] = useState<string>('')
   const [viewOverrides, setViewOverrides] = useState<Partial<Record<AssetViewID, string>>>({})
   const [leftId, setLeftId] = useState<string>(() => assets[0]?.id ?? '')
@@ -39,11 +39,20 @@ export function ContactSheet({ assets, readOnly = false, onQuickQA }: ContactShe
     [assets, slotFilter],
   )
 
-  const assetsById = useMemo(() => {
-    const map = new Map<string, AssetDTO>()
-    for (const a of assets) map.set(a.id, a)
-    return map
-  }, [assets])
+  const assetsById = useMemo(() => new Map(assets.map((a) => [a.id, a])), [assets])
+
+  const slotOptions = useMemo<CustomSelectOption[]>(
+    () => [
+      { value: '', label: t('vault.allSlots') },
+      ...CANONICAL_SLOTS.map((s) => ({ value: s.id, label: getSlotLabel(s.id, locale) })),
+    ],
+    [locale, t],
+  )
+
+  const assetOptions = useMemo<CustomSelectOption[]>(
+    () => assets.map((a) => ({ value: a.id, label: a.title || a.id })),
+    [assets],
+  )
 
   const effectiveLeftId = leftId && assetsById.has(leftId) ? leftId : assets[0]?.id ?? ''
   const effectiveRightId =
@@ -60,128 +69,124 @@ export function ContactSheet({ assets, readOnly = false, onQuickQA }: ContactShe
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto bg-[var(--bg-canvas)] p-4">
-      {/* 6-View CSS Grid Contact Sheet (Zero Provider Grid, Zero Canvas Compositing) */}
-      <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <div className="flex flex-col gap-6">
+      {/* 6-View CSS Grid Contact Sheet */}
+      <section className="weft-card rounded-3xl p-5 sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
-              <Grid3X3 className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
+              <Grid3X3 className="h-4 w-4 text-[var(--text-muted)]" />
               {t('contact.title')}
             </h2>
-            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">{t('contact.subtitle')}</p>
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">{t('contact.subtitle')}</p>
           </div>
 
-          <div className="flex items-center gap-2 text-xs">
-            <label htmlFor="contact-slot-filter" className="text-[11px] text-[var(--text-muted)]">
-              {t('contact.slotFilter')}
-            </label>
-            <select
-              id="contact-slot-filter"
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-[var(--text-muted)]">{t('contact.slotFilter')}</span>
+            <CustomSelect
+              variant="compact"
               value={slotFilter}
-              onChange={(e) => setSlotFilter(e.target.value)}
-              className="h-7 rounded border border-[var(--border-strong)] bg-[var(--bg-input)] px-2 text-xs text-[var(--text-primary)]"
-            >
-              <option value="">{t('vault.allSlots')}</option>
-              {CANONICAL_SLOTS.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.id}
-                </option>
-              ))}
-            </select>
+              options={slotOptions}
+              onChange={setSlotFilter}
+              ariaLabel={t('contact.slotFilter')}
+              className="w-40"
+            />
           </div>
         </div>
 
         <div
           data-testid="contact-sheet-grid"
-          className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
+          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
         >
           {CANONICAL_VIEWS.map((view) => {
             const overrideId = viewOverrides[view.id]
             const cellAsset =
               (overrideId ? assetsById.get(overrideId) : undefined) ??
               filteredAssets.find((a) => a.view_id === view.id)
-            const hasAlpha = Boolean(cellAsset?.blob?.has_alpha || cellAsset?.blob?.mime === 'image/png')
+            const viewLabel = getViewLabel(view.id, locale)
+            const cellOptions: CustomSelectOption[] = [
+              { value: '', label: t('contact.autoView', { view: viewLabel }) },
+              ...filteredAssets.map((a) => ({ value: a.id, label: a.title || a.id })),
+            ]
 
             return (
               <div
                 key={view.id}
                 data-testid={`contact-view-${view.id}`}
-                className="flex flex-col overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)]"
+                className="flex flex-col overflow-hidden rounded-2xl bg-[var(--bg-canvas)]"
               >
-                <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5">
+                <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
                   <div className="min-w-0">
-                    <div className="truncate text-[11px] font-semibold text-[var(--text-primary)]">
-                      {view.label}
+                    <div className="truncate text-xs font-medium text-[var(--text-primary)]">
+                      {viewLabel}
                     </div>
-                    <div className="font-mono text-[9px] text-[var(--text-muted)]">{view.id}</div>
+                    <div className="font-mono text-[10px] text-[var(--text-muted)]">{view.id}</div>
                   </div>
                   {cellAsset ? (
                     <Badge tone={qaBadgeTone(cellAsset.qa_status)}>
-                      {qaBadgeIcon(cellAsset.qa_status)}
-                      {cellAsset.qa_status}
+                      {getQaLabel(cellAsset.qa_status, locale)}
                     </Badge>
                   ) : (
                     <Badge tone="neutral">{t('contact.missing')}</Badge>
                   )}
                 </div>
 
-                <div
-                  className={`relative flex aspect-[4/3] items-center justify-center overflow-hidden ${
-                    hasAlpha || !cellAsset ? 'weft-checkerboard' : 'bg-[var(--bg-canvas)]'
-                  }`}
-                >
+                <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-[var(--bg-panel)]/65">
                   {cellAsset ? (
                     <img
                       src={resolveAssetMediaUrl(cellAsset.id, 'preview1024')}
-                      alt={`${view.label} — ${cellAsset.title || cellAsset.id}`}
+                      alt={`${viewLabel} — ${cellAsset.title || cellAsset.id}`}
                       className="h-full w-full object-contain p-2"
                     />
                   ) : (
-                    <span className="font-mono text-[10px] text-[var(--text-muted)]">
-                      No {view.shortLabel} render
+                    <span className="text-[11px] text-[var(--text-muted)]">
+                      {t('contact.noRender', { view: viewLabel })}
                     </span>
                   )}
                 </div>
 
-                <div className="flex items-center justify-between gap-1.5 border-t border-[var(--border-hairline)] bg-[var(--bg-panel)] px-2 py-1.5">
-                  <select
-                    aria-label={`Select asset for ${view.id}`}
+                <div className="flex items-center justify-between gap-2 px-3 py-2">
+                  <CustomSelect
+                    variant="compact"
+                    placement="top"
                     value={cellAsset?.id ?? ''}
-                    onChange={(e) =>
+                    options={cellOptions}
+                    ariaLabel={`Select asset for ${view.id}`}
+                    onChange={(val) =>
                       setViewOverrides((prev) => ({
                         ...prev,
-                        [view.id]: e.target.value || undefined,
+                        [view.id]: val || undefined,
                       }))
                     }
-                    className="h-6 min-w-0 flex-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-input)] px-1.5 text-[10px] text-[var(--text-secondary)]"
-                  >
-                    <option value="">Auto ({view.shortLabel})</option>
-                    {filteredAssets.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.title || a.id}
-                      </option>
-                    ))}
-                  </select>
+                    className="min-w-0 flex-1"
+                  />
 
                   {cellAsset && onQuickQA && !readOnly && (
                     <div className="flex shrink-0 gap-1">
-                      <Button
-                        size="xs"
-                        variant={cellAsset.qa_status === 'approved' ? 'primary' : 'ghost'}
+                      <button
+                        type="button"
                         onClick={() => void onQuickQA(cellAsset, 'approved')}
-                        title="Approve"
+                        title={t('vault.qaApproved')}
+                        className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors cursor-pointer ${
+                          cellAsset.qa_status === 'approved'
+                            ? 'bg-[var(--emerald)] text-[#090a0c]'
+                            : 'bg-[var(--bg-well)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+                        }`}
                       >
-                        ✓
-                      </Button>
-                      <Button
-                        size="xs"
-                        variant={cellAsset.qa_status === 'rejected' ? 'danger' : 'ghost'}
+                        <Check className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => void onQuickQA(cellAsset, 'rejected')}
-                        title="Reject"
+                        title={t('vault.qaRejected')}
+                        className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors cursor-pointer ${
+                          cellAsset.qa_status === 'rejected'
+                            ? 'bg-[var(--danger)] text-[#090a0c]'
+                            : 'bg-[var(--bg-well)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+                        }`}
                       >
-                        ✕
-                      </Button>
+                        <X className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   )}
                 </div>
@@ -191,54 +196,46 @@ export function ContactSheet({ assets, readOnly = false, onQuickQA }: ContactShe
         </div>
       </section>
 
-      {/* Pure CSS clip-path A/B Wipe Comparison Slider */}
-      <section className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      {/* Pure CSS clip-path A/B Wipe Comparison */}
+      <section className="weft-card rounded-3xl p-5 sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
-              <Columns2 className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
+              <Columns2 className="h-4 w-4 text-[var(--text-muted)]" />
               {t('contact.abTitle')}
             </h2>
-            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">{t('contact.abSubtitle')}</p>
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">{t('contact.abSubtitle')}</p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <label className="flex items-center gap-1.5">
-              <span className="font-mono text-[10px] text-[var(--info)]">A</span>
-              <select
-                aria-label="Asset A for wipe comparison"
+          <div className="flex flex-wrap items-center gap-2.5 text-xs">
+            <div className="flex items-center gap-1.5">
+              <span className="font-mono text-[11px] font-semibold text-[var(--info)]">A</span>
+              <CustomSelect
+                variant="compact"
                 value={effectiveLeftId}
-                onChange={(e) => setLeftId(e.target.value)}
-                className="h-7 max-w-[190px] rounded border border-[var(--border-strong)] bg-[var(--bg-input)] px-2 text-xs text-[var(--text-primary)]"
-              >
-                {assets.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.title || a.id}
-                  </option>
-                ))}
-              </select>
-            </label>
+                options={assetOptions}
+                onChange={setLeftId}
+                ariaLabel="Asset A for wipe comparison"
+                className="w-44"
+              />
+            </div>
 
-            <label className="flex items-center gap-1.5">
-              <span className="font-mono text-[10px] text-[var(--amber)]">B</span>
-              <select
-                aria-label="Asset B for wipe comparison"
+            <div className="flex items-center gap-1.5">
+              <span className="font-mono text-[11px] font-semibold text-[var(--amber)]">B</span>
+              <CustomSelect
+                variant="compact"
                 value={effectiveRightId}
-                onChange={(e) => setRightId(e.target.value)}
-                className="h-7 max-w-[190px] rounded border border-[var(--border-strong)] bg-[var(--bg-input)] px-2 text-xs text-[var(--text-primary)]"
-              >
-                {assets.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.title || a.id}
-                  </option>
-                ))}
-              </select>
-            </label>
+                options={assetOptions}
+                onChange={setRightId}
+                ariaLabel="Asset B for wipe comparison"
+                className="w-44"
+              />
+            </div>
           </div>
         </div>
 
         {leftAsset && rightAsset ? (
-          <div className="space-y-3">
+          <div className="space-y-3.5">
             <div
               ref={wipeFrameRef}
               onPointerDown={(e) => {
@@ -246,13 +243,10 @@ export function ContactSheet({ assets, readOnly = false, onQuickQA }: ContactShe
                 updateSplitFromPointer(e.clientX)
               }}
               onPointerMove={(e) => {
-                if (e.buttons === 1) {
-                  updateSplitFromPointer(e.clientX)
-                }
+                if (e.buttons === 1) updateSplitFromPointer(e.clientX)
               }}
-              className="relative mx-auto aspect-[16/9] max-h-[420px] w-full max-w-4xl select-none overflow-hidden rounded-lg border border-[var(--border-strong)] weft-checkerboard cursor-ew-resize"
+              className="weft-checkerboard relative mx-auto aspect-[16/9] max-h-[460px] w-full max-w-4xl select-none overflow-hidden rounded-2xl cursor-ew-resize"
             >
-              {/* Base Layer: Asset B (Right side) */}
               <img
                 src={resolveAssetMediaUrl(rightAsset.id, 'preview1024')}
                 alt={`Asset B: ${rightAsset.title || rightAsset.id}`}
@@ -260,11 +254,10 @@ export function ContactSheet({ assets, readOnly = false, onQuickQA }: ContactShe
                 className="pointer-events-none absolute inset-0 h-full w-full object-contain p-3"
               />
 
-              {/* Top Clipped Layer: Asset A (Left side via pure CSS clip-path) */}
               <div
                 data-testid="ab-wipe-layer-a"
                 style={{ clipPath: `inset(0 ${100 - splitPercent}% 0 0)` }}
-                className="pointer-events-none absolute inset-0 weft-checkerboard"
+                className="weft-checkerboard pointer-events-none absolute inset-0"
               >
                 <img
                   src={resolveAssetMediaUrl(leftAsset.id, 'preview1024')}
@@ -274,23 +267,22 @@ export function ContactSheet({ assets, readOnly = false, onQuickQA }: ContactShe
                 />
               </div>
 
-              {/* Wipe Divider Line */}
               <div
                 style={{ left: `${splitPercent}%` }}
-                className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-[var(--text-primary)] shadow-[0_0_10px_rgba(0,0,0,0.8)]"
+                className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-[var(--accent)] shadow-[0_0_12px_rgba(0,0,0,0.85)]"
               >
-                <div className="absolute left-1/2 top-1/2 flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-panel)] font-mono text-[10px] font-bold text-[var(--text-primary)] shadow-md">
+                <div className="weft-glass absolute left-1/2 top-1/2 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full font-mono text-xs font-bold text-[var(--text-primary)] shadow-lg">
                   ↔
                 </div>
               </div>
 
-              <div className="pointer-events-none absolute left-3 top-3">
-                <Badge tone="info" className="backdrop-blur-sm">
+              <div className="pointer-events-none absolute left-3.5 top-3.5">
+                <Badge tone="info" className="backdrop-blur-md">
                   A · {leftAsset.title || leftAsset.id}
                 </Badge>
               </div>
-              <div className="pointer-events-none absolute right-3 top-3">
-                <Badge tone="amber" className="backdrop-blur-sm">
+              <div className="pointer-events-none absolute right-3.5 top-3.5">
+                <Badge tone="amber" className="backdrop-blur-md">
                   B · {rightAsset.title || rightAsset.id}
                 </Badge>
               </div>
@@ -305,15 +297,15 @@ export function ContactSheet({ assets, readOnly = false, onQuickQA }: ContactShe
                 value={splitPercent}
                 aria-label={t('contact.abSliderLabel')}
                 onChange={(e) => setSplitPercent(Number(e.target.value))}
-                className="h-1.5 flex-1 accent-[var(--info)] cursor-pointer"
+                className="h-1.5 flex-1 accent-[var(--accent)] cursor-pointer"
               />
-              <span className="w-12 text-right font-mono text-[11px] text-[var(--text-primary)]">
+              <span className="w-12 text-right font-mono text-[11px] text-[var(--text-primary)] tabular-nums">
                 {splitPercent}%
               </span>
             </div>
           </div>
         ) : (
-          <div className="rounded-lg border border-dashed border-[var(--border-strong)] py-10 text-center text-xs text-[var(--text-muted)]">
+          <div className="rounded-2xl border border-dashed border-[var(--border-strong)] py-12 text-center text-xs text-[var(--text-muted)]">
             {t('contact.abEmpty')}
           </div>
         )}

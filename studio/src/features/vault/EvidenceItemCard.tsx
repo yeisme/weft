@@ -13,7 +13,9 @@ import {
 import type { RenderEvidenceDTO } from '../../api/types.gen'
 import { buildDesignerUrl, buildVaultUrl } from '../../app/router'
 import { Badge, type BadgeTone } from '../../components/ui/Badge'
+import { useI18n } from '../../i18n'
 import { parsePromptRepoRef } from '../recipes/recipeUtils'
+import { getQaLabel } from './vaultConstants'
 
 interface EvidenceItemCardProps {
   evidence: RenderEvidenceDTO
@@ -73,6 +75,8 @@ export function EvidenceItemCard({
   currentTemplateDigest,
   onFocusEvidence,
 }: EvidenceItemCardProps) {
+  const { locale } = useI18n()
+  const isZh = locale === 'zh-CN'
   const [varsOpen, setVarsOpen] = useState(false)
 
   const parsedRef = parsePromptRepoRef(evidence.solution_ref)
@@ -105,41 +109,34 @@ export function EvidenceItemCard({
       data-canonical={evidence.canonical ? 'true' : 'false'}
       data-parent-evidence-id={evidence.parent_evidence_id ?? ''}
       style={{ marginLeft: indentPx > 0 ? `${indentPx}px` : undefined }}
-      className={`rounded-lg border bg-[var(--bg-canvas)] p-2.5 text-xs transition-colors ${
-        highlighted
-          ? 'border-[var(--info-border)] ring-1 ring-[var(--info-border)]'
-          : 'border-[var(--border-hairline)]'
+      className={`rounded-2xl bg-[var(--bg-well)] p-3.5 text-xs transition-colors ${
+        highlighted ? 'ring-1 ring-[var(--info-border)]' : ''
       }`}
     >
-      {/* Top status badges: Canonical vs Preview, QA, Stale, Immutable */}
       <div className="flex flex-wrap items-center justify-between gap-1.5">
-        <div className="flex flex-wrap items-center gap-1">
-          <span data-testid={`evidence-canonical-pill-${evidence.id}`} data-canonical={evidence.canonical ? 'true' : 'false'}>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span
+            data-testid={`evidence-canonical-pill-${evidence.id}`}
+            data-canonical={evidence.canonical ? 'true' : 'false'}
+          >
             {evidence.canonical ? (
-              <Badge tone="emerald" title="Canonical render evidence">
-                Canonical
-              </Badge>
+              <Badge tone="emerald">{isZh ? '正式出图' : 'Canonical'}</Badge>
             ) : (
-              <Badge tone="amber" title="Preview render (canonical=false)">
-                Preview
-              </Badge>
+              <Badge tone="amber">{isZh ? '预览草稿' : 'Preview'}</Badge>
             )}
           </span>
-          <Badge tone={qaTone(evidence.qa_status)} className="capitalize">
-            {evidence.qa_status}
+          <Badge tone={qaTone(evidence.qa_status)}>
+            {getQaLabel(evidence.qa_status, locale)}
           </Badge>
           {isStale && (
-            <Badge tone="amber" title="Template digest drifted from current template">
+            <Badge tone="amber">
               <AlertTriangle className="h-2.5 w-2.5" />
-              Stale Digest
+              {isZh ? '摘要已过期' : 'Stale Digest'}
             </Badge>
           )}
-          <Badge
-            tone="neutral"
-            title="Append-only immutable render lineage record (cannot be edited or deleted)"
-          >
+          <Badge tone="neutral">
             <Lock className="h-2.5 w-2.5" />
-            append-only
+            {isZh ? '不可篡改' : 'append-only'}
           </Badge>
         </div>
 
@@ -148,14 +145,13 @@ export function EvidenceItemCard({
         </span>
       </div>
 
-      {/* Lineage parent reference */}
       {evidence.parent_evidence_id && (
         <div
           data-testid={`evidence-parent-${evidence.id}`}
-          className="mt-1.5 flex items-center gap-1 font-mono text-[10px] text-[var(--text-secondary)]"
+          className="mt-2 flex items-center gap-1 font-mono text-[10px] text-[var(--text-secondary)]"
         >
           <CornerDownRight className="h-3 w-3 shrink-0 text-[var(--info)]" />
-          <span className="text-[var(--text-muted)]">parent:</span>
+          <span className="text-[var(--text-muted)]">{isZh ? '上游记录:' : 'parent:'}</span>
           {parentInList && onFocusEvidence ? (
             <button
               type="button"
@@ -170,7 +166,6 @@ export function EvidenceItemCard({
         </div>
       )}
 
-      {/* Solution ref + role + locale */}
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         {designerHref && parsedRef ? (
           <Link
@@ -197,15 +192,14 @@ export function EvidenceItemCard({
         </Badge>
       </div>
 
-      {/* Digests & provenance metadata */}
-      <div className="mt-2 grid grid-cols-1 gap-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-2 font-mono text-[10px]">
+      <div className="mt-2.5 grid grid-cols-1 gap-1 rounded-xl bg-[var(--bg-canvas)]/70 p-2.5 font-mono text-[10px]">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[var(--text-muted)]">evidence</span>
+          <span className="text-[var(--text-muted)]">{isZh ? '证据 ID' : 'evidence'}</span>
           <span className="truncate text-[var(--text-secondary)]">{evidence.id}</span>
         </div>
         {!compact && evidence.output_asset_id && (
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[var(--text-muted)]">output_asset</span>
+            <span className="text-[var(--text-muted)]">{isZh ? '输出资产' : 'output_asset'}</span>
             <Link
               to={buildVaultUrl({ asset: evidence.output_asset_id })}
               className="truncate text-[var(--info)] hover:underline"
@@ -215,7 +209,7 @@ export function EvidenceItemCard({
           </div>
         )}
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[var(--text-muted)]">template_digest</span>
+          <span className="text-[var(--text-muted)]">{isZh ? '模板摘要' : 'template_digest'}</span>
           <span
             title={evidence.template_digest}
             className={isStale ? 'truncate text-[var(--amber)]' : 'truncate text-[var(--text-primary)]'}
@@ -223,17 +217,9 @@ export function EvidenceItemCard({
             {shortDigest(evidence.template_digest)}
           </span>
         </div>
-        {evidence.contract_digest && (
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[var(--text-muted)]">contract_digest</span>
-            <span title={evidence.contract_digest} className="truncate text-[var(--text-secondary)]">
-              {shortDigest(evidence.contract_digest)}
-            </span>
-          </div>
-        )}
         {(evidence.provider || evidence.model) && (
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[var(--text-muted)]">provider / model</span>
+            <span className="text-[var(--text-muted)]">{isZh ? '模型引擎' : 'provider / model'}</span>
             <span className="truncate text-[var(--text-primary)]">
               {[evidence.provider, evidence.model].filter(Boolean).join(' · ')}
             </span>
@@ -241,7 +227,7 @@ export function EvidenceItemCard({
         )}
         {(evidence.run_id || evidence.seed) && (
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[var(--text-muted)]">run / seed</span>
+            <span className="text-[var(--text-muted)]">{isZh ? '批次 / 种子' : 'run / seed'}</span>
             <span className="truncate text-[var(--text-secondary)]">
               {[evidence.run_id, evidence.seed ? `seed:${evidence.seed}` : '']
                 .filter(Boolean)
@@ -251,7 +237,7 @@ export function EvidenceItemCard({
         )}
         {evidence.registry_session_ref && (
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[var(--text-muted)]">registry_session</span>
+            <span className="text-[var(--text-muted)]">{isZh ? '会话引用' : 'registry_session'}</span>
             <span
               data-testid={`evidence-session-${evidence.id}`}
               className="inline-flex items-center gap-1 truncate text-[var(--info)]"
@@ -263,7 +249,7 @@ export function EvidenceItemCard({
         )}
         {inputAssets.length > 0 && (
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[var(--text-muted)]">inputs</span>
+            <span className="text-[var(--text-muted)]">{isZh ? '输入资产' : 'inputs'}</span>
             <span className="truncate text-right text-[var(--text-secondary)]">
               {inputAssets.join(', ')}
             </span>
@@ -271,14 +257,13 @@ export function EvidenceItemCard({
         )}
       </div>
 
-      {/* Failure tags (negative_blacklist IDs) */}
       {failureTags.length > 0 && (
         <div
           data-testid={`evidence-failure-tags-${evidence.id}`}
           className="mt-2 flex flex-wrap items-center gap-1"
         >
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--danger)]">
-            Failures:
+          <span className="text-[10px] font-medium text-[var(--danger)]">
+            {isZh ? '缺陷标签:' : 'Failures:'}
           </span>
           {failureTags.map((tag) => (
             <Badge key={tag} tone="danger" className="font-mono">
@@ -288,33 +273,23 @@ export function EvidenceItemCard({
         </div>
       )}
 
-      {/* Toggleable redacted variables viewer */}
       <div className="mt-2">
         <button
           type="button"
           onClick={() => setVarsOpen((open) => !open)}
           aria-expanded={varsOpen}
           data-testid={`evidence-vars-toggle-${evidence.id}`}
-          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+          className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
         >
-          {varsOpen ? (
-            <ChevronDown className="h-3 w-3" />
-          ) : (
-            <ChevronRight className="h-3 w-3" />
-          )}
+          {varsOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
           <FileJson2 className="h-3 w-3 text-[var(--text-muted)]" />
-          <span>Redacted Variables</span>
-          {evidence.variables_digest && (
-            <span className="font-mono text-[10px] text-[var(--text-muted)]">
-              ({shortDigest(evidence.variables_digest)})
-            </span>
-          )}
+          <span>{isZh ? '脱敏变量快照' : 'Redacted Variables'}</span>
         </button>
 
         {varsOpen && (
           <pre
             data-testid={`evidence-vars-json-${evidence.id}`}
-            className="mt-1.5 max-h-48 overflow-auto rounded border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-2 font-mono text-[10px] leading-relaxed text-[var(--text-secondary)]"
+            className="mt-1.5 max-h-48 overflow-auto rounded-xl bg-[var(--bg-canvas)] p-3 font-mono text-[10px] leading-relaxed text-[var(--text-secondary)]"
           >
             {formatRedactedVariables(evidence.variables_redacted_json)}
           </pre>

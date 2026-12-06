@@ -1,6 +1,7 @@
-export type DesignerMode = 'prompt' | 'contract' | 'evidence'
-export type LibraryViewMode = 'table' | 'gallery'
+export type DesignerMode = 'compose' | 'author' | 'prompt' | 'contract' | 'evidence'
+export type LibraryViewMode = 'gallery' | 'table'
 export type VaultViewMode = 'grid' | 'slots' | 'contact'
+export type KitsViewMode = 'board' | 'contact'
 
 export interface LibraryUrlParams {
   repo?: string
@@ -22,7 +23,7 @@ export function buildLibraryUrl(params: LibraryUrlParams = {}): string {
   if (params.maturity) sp.set('maturity', params.maturity)
   if (params.consumer) sp.set('consumer', params.consumer)
   if (params.modality) sp.set('modality', params.modality)
-  if (params.view === 'gallery') sp.set('view', 'gallery')
+  if (params.view === 'table') sp.set('view', 'table')
   const qs = sp.toString()
   return qs ? `/library?${qs}` : '/library'
 }
@@ -38,7 +39,7 @@ export function parseLibraryUrlParams(search: URLSearchParams): LibraryUrlParams
     maturity: get('maturity'),
     consumer: get('consumer'),
     modality: get('modality'),
-    view: rawView === 'gallery' ? 'gallery' : 'table',
+    view: rawView === 'table' ? 'table' : 'gallery',
   }
 }
 
@@ -90,6 +91,27 @@ export function parseVaultUrlParams(search: URLSearchParams): VaultUrlParams {
   }
 }
 
+export interface KitsUrlParams {
+  kit?: string
+  mode: KitsViewMode
+}
+
+export function buildKitsUrl(params: Partial<KitsUrlParams> = {}): string {
+  const sp = new URLSearchParams()
+  if (params.kit) sp.set('kit', params.kit)
+  if (params.mode === 'contact') sp.set('mode', 'contact')
+  const qs = sp.toString()
+  return qs ? `/kits?${qs}` : '/kits'
+}
+
+export function parseKitsUrlParams(search: URLSearchParams): KitsUrlParams {
+  const get = (key: string) => search.get(key)?.trim() || undefined
+  return {
+    kit: get('kit'),
+    mode: get('mode') === 'contact' ? 'contact' : 'board',
+  }
+}
+
 export function buildDesignerUrl(params: {
   repo: string
   pkg: string
@@ -102,7 +124,7 @@ export function buildDesignerUrl(params: {
   const role = params.role || 'main'
   const base = `/s/${encodeURIComponent(params.repo)}/${encodeURIComponent(params.pkg)}/${encodeURIComponent(params.id)}/${encodeURIComponent(role)}`
   const sp = new URLSearchParams()
-  if (params.mode) sp.set('mode', params.mode)
+  if (params.mode && params.mode !== 'compose') sp.set('mode', params.mode)
   if (params.locale) sp.set('locale', params.locale)
   if (params.field) sp.set('field', params.field)
   const qs = sp.toString()

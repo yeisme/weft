@@ -66,18 +66,18 @@ export function ShortcutsModal() {
             <h3 className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               {t(sec.titleKey)}
             </h3>
-            <div className="divide-y divide-[var(--border-hairline)] rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+            <div className="space-y-0.5 rounded-2xl bg-[var(--bg-elevated)]/70 p-1.5">
               {sec.rows.map((row) => (
                 <div
                   key={row.labelKey}
-                  className="flex items-center justify-between gap-3 px-3 py-2"
+                  className="flex items-center justify-between gap-3 rounded-xl px-3 py-2 hover:bg-[var(--bg-hover)]/50"
                 >
                   <span className="text-[var(--text-secondary)]">{t(row.labelKey)}</span>
                   <div className="flex shrink-0 items-center gap-1">
                     {row.keys.map((k) => (
                       <kbd
                         key={k}
-                        className="rounded border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--text-primary)]"
+                        className="rounded-lg bg-[var(--bg-well)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--text-primary)]"
                       >
                         {k}
                       </kbd>
