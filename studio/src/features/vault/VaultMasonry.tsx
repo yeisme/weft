@@ -24,13 +24,17 @@ interface VaultMasonryProps {
   onSeeded: (firstAssetId?: string) => void
 }
 
-function masonryColumnsClass(density: VaultCardDensity): string {
+function masonryColumnsClass(density: VaultCardDensity, count: number): string {
   switch (density) {
     case 'sm':
+      if (count <= 4) return 'columns-2 sm:columns-3 lg:columns-4 gap-3'
+      if (count <= 10) return 'columns-2 sm:columns-4 lg:columns-5 gap-3'
       return 'columns-2 sm:columns-4 lg:columns-5 xl:columns-6 gap-3'
     case 'lg':
       return 'columns-1 sm:columns-2 lg:columns-3 gap-5'
     default:
+      if (count <= 3) return 'columns-1 sm:columns-2 lg:columns-3 gap-4'
+      if (count <= 8) return 'columns-2 sm:columns-3 lg:columns-4 gap-4'
       return 'columns-2 sm:columns-3 lg:columns-4 xl:columns-5 gap-4'
   }
 }
@@ -94,7 +98,9 @@ export function VaultMasonry({
           data-layout={layout}
           data-density={density}
           className={
-            layout === 'masonry' ? masonryColumnsClass(density) : gridColumnsClass(density)
+            layout === 'masonry'
+              ? masonryColumnsClass(density, assets.length)
+              : gridColumnsClass(density)
           }
         >
           {assets.map((asset) => {
