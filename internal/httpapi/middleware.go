@@ -128,7 +128,7 @@ func isReadOnlyComputeRoute(method, path string) bool {
 	if method != http.MethodPost {
 		return false
 	}
-	if path == "/api/v1/auth/session" {
+	if path == "/api/v1/auth/session" || path == "/api/v1/auth/logout" {
 		return true
 	}
 	rest, ok := strings.CutPrefix(path, "/api/v1/repos/")

@@ -88,6 +88,10 @@ func (e *stubEvidenceStore) GetEvidence(_ context.Context, id string) (domain.Re
 	return domain.RenderEvidence{}, domain.NewError(domain.ErrNotFound, "evidence not found")
 }
 
+func (e *stubEvidenceStore) SummarizeEvidence(context.Context, string) ([]domain.SolutionEvidenceSummary, error) {
+	return nil, nil
+}
+
 func (e *stubEvidenceStore) ListEvidence(_ context.Context, q kernel.ListEvidenceQuery) ([]domain.RenderEvidence, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()

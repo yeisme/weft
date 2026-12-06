@@ -24,6 +24,7 @@ func (s *Server) registerRecipeEvidenceRoutes() {
 	// Append-only, immutable Render Evidence routes.
 	s.mux.HandleFunc("GET /api/v1/vault/evidence", s.handleListEvidence)
 	s.mux.HandleFunc("POST /api/v1/vault/evidence", s.handleRecordEvidence)
+	s.mux.HandleFunc("GET /api/v1/vault/evidence/summary", s.handleEvidenceSummary)
 	s.mux.HandleFunc("GET /api/v1/vault/evidence/{id}", s.handleGetEvidence)
 	s.mux.HandleFunc("PUT /api/v1/vault/evidence/{id}", s.handleEvidenceImmutable)
 	s.mux.HandleFunc("PATCH /api/v1/vault/evidence/{id}", s.handleEvidenceImmutable)
@@ -135,6 +136,30 @@ func (s *Server) handleRecipeAction(w http.ResponseWriter, r *http.Request) {
 		RecipeID:    recipeID,
 		Conformance: toRecipeConformanceDTO(conf),
 	})
+}
+
+func (s *Server) handleEvidenceSummary(w http.ResponseWriter, r *http.Request) {
+	es, ok := s.ensureEvidence(w)
+	if !ok {
+		return
+	}
+	summaries, err := es.SummarizeEvidence(r.Context(), strings.TrimSpace(r.URL.Query().Get("repo_id")))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	items := make([]apitypes.SolutionEvidenceSummaryDTO, len(summaries))
+	for i, summary := range summaries {
+		dto := apitypes.SolutionEvidenceSummaryDTO(summary)
+		dto.SolutionRef = SanitizeString(dto.SolutionRef)
+		dto.LatestOutputAssetID = SanitizeString(dto.LatestOutputAssetID)
+		dto.RecentAssetIDs = make([]string, len(summary.RecentAssetIDs))
+		for j, id := range summary.RecentAssetIDs {
+			dto.RecentAssetIDs[j] = SanitizeString(id)
+		}
+		items[i] = dto
+	}
+	WriteJSON(w, http.StatusOK, apitypes.EvidenceSummaryResponse{Items: items})
 }
 
 func (s *Server) handleListEvidence(w http.ResponseWriter, r *http.Request) {

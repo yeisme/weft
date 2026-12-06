@@ -86,6 +86,7 @@ type ServerConfig struct {
 	DataDir             string
 	ReadOnly            bool
 	EnableUI            bool
+	DevReusableToken    bool
 	DevUIURL            string
 	AllowedOrigins      []string
 	AllowedRoots        map[string]string
@@ -659,9 +660,9 @@ func StartServer(ctx context.Context, cfg ServerConfig) (*Runtime, error) {
 	}
 
 	var (
-		apiToken     string
-		authMgr      *httpapi.AuthManager
-		oneTimeToken string
+		apiToken   string
+		authMgr    *httpapi.AuthManager
+		loginToken string
 	)
 	if requireToken {
 		apiToken = strings.TrimSpace(cfg.APIToken)
@@ -674,7 +675,7 @@ func StartServer(ctx context.Context, cfg ServerConfig) (*Runtime, error) {
 		}
 		authMgr = httpapi.NewAuthManager(apiToken)
 		if cfg.EnableUI {
-			oneTimeToken, err = authMgr.IssueOneTimeToken()
+			loginToken, err = startupLoginToken(authMgr, cfg.DevReusableToken)
 			if err != nil {
 				cleanupOnErr()
 				return nil, err
@@ -717,8 +718,8 @@ func StartServer(ctx context.Context, cfg ServerConfig) (*Runtime, error) {
 		drainCh:         make(chan struct{}),
 		serveErrCh:      make(chan error, 1),
 	}
-	if oneTimeToken != "" {
-		rt.loginURL = fmt.Sprintf("%s/auth/login?token=%s", rt.endpoint, oneTimeToken)
+	if loginToken != "" {
+		rt.loginURL = fmt.Sprintf("%s/auth/login?token=%s", rt.endpoint, loginToken)
 	}
 
 	// Ensure CoreService and Runtime implement optional httpapi capability interfaces at compile time.
@@ -840,7 +841,19 @@ func (r *Runtime) Addr() string {
 	return r.listener.Addr().String()
 }
 
-// LoginURL returns the one-time browser login URL when UI mode is enabled.
+func startupLoginToken(auth *httpapi.AuthManager, reusable bool) (string, error) {
+	if !reusable {
+		return auth.IssueOneTimeToken()
+	}
+	token, err := httpapi.GenerateRandomToken()
+	if err != nil {
+		return "", err
+	}
+	auth.RegisterReusableToken(token, 0)
+	return token, nil
+}
+
+// LoginURL returns the startup browser login URL when UI mode is enabled.
 func (r *Runtime) LoginURL() string { return r.loginURL }
 
 // APIToken returns the active local API token for X-Weft-Token authentication.

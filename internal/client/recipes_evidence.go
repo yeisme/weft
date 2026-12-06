@@ -99,6 +99,17 @@ func (c *Client) ListEvidence(ctx context.Context, q ListEvidenceOptions) (apity
 	return out, err
 }
 
+// EvidenceSummary fetches the preferred cover and recent outputs for each solution.
+func (c *Client) EvidenceSummary(ctx context.Context, repoID string) (apitypes.EvidenceSummaryResponse, error) {
+	path := "/api/v1/vault/evidence/summary"
+	if repoID != "" {
+		path += "?repo_id=" + url.QueryEscape(repoID)
+	}
+	var out apitypes.EvidenceSummaryResponse
+	_, err := c.doJSON(ctx, http.MethodGet, path, nil, nil, &out)
+	return out, err
+}
+
 // GetEvidence calls GET /api/v1/vault/evidence/{id}.
 func (c *Client) GetEvidence(ctx context.Context, evidenceID string) (apitypes.RenderEvidenceDTO, error) {
 	if strings.TrimSpace(evidenceID) == "" {

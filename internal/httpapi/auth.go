@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -19,23 +20,28 @@ const (
 	defaultSessionTTL      = 24 * time.Hour
 )
 
+type loginToken struct {
+	expires  time.Time
+	reusable bool
+}
+
 // AuthManager manages local API tokens, single-use browser login tokens, and
 // active HttpOnly session cookies.
 type AuthManager struct {
-	mu       sync.Mutex
-	apiToken string
-	oneTime  map[string]time.Time
-	sessions map[string]time.Time
-	now      func() time.Time
+	mu          sync.Mutex
+	apiToken    string
+	loginTokens map[string]loginToken
+	sessions    map[string]time.Time
+	now         func() time.Time
 }
 
 // NewAuthManager creates an AuthManager with an optional persistent API token.
 func NewAuthManager(apiToken string) *AuthManager {
 	return &AuthManager{
-		apiToken: strings.TrimSpace(apiToken),
-		oneTime:  make(map[string]time.Time),
-		sessions: make(map[string]time.Time),
-		now:      time.Now,
+		apiToken:    strings.TrimSpace(apiToken),
+		loginTokens: make(map[string]loginToken),
+		sessions:    make(map[string]time.Time),
+		now:         time.Now,
 	}
 }
 
@@ -67,6 +73,15 @@ func (a *AuthManager) IssueOneTimeToken() (string, error) {
 
 // RegisterOneTimeToken registers a caller-provided one-time login token.
 func (a *AuthManager) RegisterOneTimeToken(tok string, ttl time.Duration) {
+	a.registerToken(tok, ttl, false)
+}
+
+// RegisterReusableToken registers a development login token with a fixed expiry.
+func (a *AuthManager) RegisterReusableToken(tok string, ttl time.Duration) {
+	a.registerToken(tok, ttl, true)
+}
+
+func (a *AuthManager) registerToken(tok string, ttl time.Duration, reusable bool) {
 	tok = strings.TrimSpace(tok)
 	if tok == "" {
 		return
@@ -77,10 +92,10 @@ func (a *AuthManager) RegisterOneTimeToken(tok string, ttl time.Duration) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.pruneLocked(a.now())
-	a.oneTime[tok] = a.now().Add(ttl)
+	a.loginTokens[tok] = loginToken{expires: a.now().Add(ttl), reusable: reusable}
 }
 
-// ExchangeOneTimeToken validates and consumes a single-use login token,
+// ExchangeOneTimeToken exchanges a login token, consuming single-use tokens,
 // returning a newly minted session identifier.
 func (a *AuthManager) ExchangeOneTimeToken(tok string) (string, bool) {
 	tok = strings.TrimSpace(tok)
@@ -93,8 +108,8 @@ func (a *AuthManager) ExchangeOneTimeToken(tok string) (string, bool) {
 	a.pruneLocked(now)
 
 	matchedKey := ""
-	for candidate, exp := range a.oneTime {
-		if !now.Before(exp) {
+	for candidate, token := range a.loginTokens {
+		if !now.Before(token.expires) {
 			continue
 		}
 		if subtle.ConstantTimeCompare([]byte(candidate), []byte(tok)) == 1 {
@@ -105,8 +120,9 @@ func (a *AuthManager) ExchangeOneTimeToken(tok string) (string, bool) {
 		a.mu.Unlock()
 		return "", false
 	}
-	// Consume immediately so the one-time token cannot be replayed.
-	delete(a.oneTime, matchedKey)
+	if !a.loginTokens[matchedKey].reusable {
+		delete(a.loginTokens, matchedKey)
+	}
 	a.mu.Unlock()
 
 	sessionID, err := a.IssueSession()
@@ -141,6 +157,13 @@ func (a *AuthManager) ValidateAPIToken(candidate string) bool {
 		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(expected), []byte(candidate)) == 1
+}
+
+// RevokeSession invalidates a single browser session.
+func (a *AuthManager) RevokeSession(sessionID string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	delete(a.sessions, sessionID)
 }
 
 // ValidateSession checks whether sessionID corresponds to an active, unexpired session.
@@ -181,9 +204,9 @@ func (a *AuthManager) AuthenticateRequest(r *http.Request) bool {
 }
 
 func (a *AuthManager) pruneLocked(now time.Time) {
-	for k, exp := range a.oneTime {
-		if !now.Before(exp) {
-			delete(a.oneTime, k)
+	for k, token := range a.loginTokens {
+		if !now.Before(token.expires) {
+			delete(a.loginTokens, k)
 		}
 	}
 	for k, exp := range a.sessions {
@@ -215,7 +238,12 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func setSessionCookie(w http.ResponseWriter, r *http.Request, sessionID string) {
+	maxAge := 0
+	if sessionID == "" {
+		maxAge = -1
+	}
 	http.SetCookie(w, &http.Cookie{
+		MaxAge:   maxAge,
 		Name:     SessionCookieName,
 		Value:    sessionID,
 		Path:     "/",
@@ -275,4 +303,18 @@ func (s *Server) handleAuthSession(w http.ResponseWriter, r *http.Request) {
 	}
 	status.Authenticated = true
 	WriteJSON(w, http.StatusOK, status)
+}
+
+func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
+	if r.Body != nil {
+		if _, err := io.Copy(io.Discard, r.Body); err != nil {
+			WriteError(w, err)
+			return
+		}
+	}
+	if cookie, err := r.Cookie(SessionCookieName); err == nil && s.auth != nil {
+		s.auth.RevokeSession(cookie.Value)
+	}
+	setSessionCookie(w, r, "")
+	s.handleAuthStatus(w, r)
 }

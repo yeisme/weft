@@ -120,3 +120,20 @@ type AuthStatusResponse struct {
 type AuthSessionRequest struct {
 	Token string `json:"token"`
 }
+
+type MCPToolSummaryDTO struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+type MCPStatusResponse struct {
+	Ready           bool                `json:"ready"`
+	Transport       string              `json:"transport"`
+	Command         string              `json:"command"`
+	Args            []string            `json:"args"`
+	ToolCount       int                 `json:"tool_count"`
+	Tools           []MCPToolSummaryDTO `json:"tools"`
+	VaultAssetCount int                 `json:"vault_asset_count"`
+	KitCount        int                 `json:"kit_count"`
+	RepoCount       int                 `json:"repo_count"`
+}

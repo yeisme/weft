@@ -1079,6 +1079,12 @@ func (a *daemonMCPAdapter) CreateCollection(_ context.Context, _ domain.Collecti
 	return domain.Collection{}, domain.NewError(domain.ErrInvalidArgument, "collection create is not exposed via MCP")
 }
 
+func (a *daemonMCPAdapter) UpdateCollection(context.Context, string, int64, kernel.UpdateCollectionPatch) (domain.Collection, error) {
+	return domain.Collection{}, domain.NewError(domain.ErrInvalidArgument, "collection mutation is not exposed via MCP")
+}
+func (a *daemonMCPAdapter) DeleteCollection(context.Context, string, int64) error {
+	return domain.NewError(domain.ErrInvalidArgument, "collection mutation is not exposed via MCP")
+}
 func (a *daemonMCPAdapter) UpsertCollectionItem(_ context.Context, _ domain.CollectionItem) error {
 	return domain.NewError(domain.ErrInvalidArgument, "collection mutation is not exposed via MCP")
 }
@@ -1161,6 +1167,18 @@ func (a *daemonMCPAdapter) GetEvidence(ctx context.Context, id string) (domain.R
 		return domain.RenderEvidence{}, mapClientErr(err)
 	}
 	return evidenceDTOToDomain(dto), nil
+}
+
+func (a *daemonMCPAdapter) SummarizeEvidence(ctx context.Context, repoID string) ([]domain.SolutionEvidenceSummary, error) {
+	res, err := a.cli.EvidenceSummary(ctx, repoID)
+	if err != nil {
+		return nil, mapClientErr(err)
+	}
+	items := make([]domain.SolutionEvidenceSummary, len(res.Items))
+	for i, item := range res.Items {
+		items[i] = domain.SolutionEvidenceSummary(item)
+	}
+	return items, nil
 }
 
 func (a *daemonMCPAdapter) ListEvidence(ctx context.Context, q kernel.ListEvidenceQuery) ([]domain.RenderEvidence, error) {
@@ -1350,6 +1368,12 @@ func (emptyReadOnlyVault) GetCollection(context.Context, string) (domain.Collect
 func (emptyReadOnlyVault) CreateCollection(context.Context, domain.Collection) (domain.Collection, error) {
 	return domain.Collection{}, domain.NewError(domain.ErrDaemonRequired, "vault is running in read-only mode")
 }
+func (emptyReadOnlyVault) UpdateCollection(context.Context, string, int64, kernel.UpdateCollectionPatch) (domain.Collection, error) {
+	return domain.Collection{}, domain.NewError(domain.ErrDaemonRequired, "vault is running in read-only mode")
+}
+func (emptyReadOnlyVault) DeleteCollection(context.Context, string, int64) error {
+	return domain.NewError(domain.ErrDaemonRequired, "vault is running in read-only mode")
+}
 func (emptyReadOnlyVault) UpsertCollectionItem(context.Context, domain.CollectionItem) error {
 	return domain.NewError(domain.ErrDaemonRequired, "vault is running in read-only mode")
 }
@@ -1375,6 +1399,9 @@ func (emptyReadOnlyEvidence) RecordEvidence(context.Context, domain.RenderEviden
 }
 func (emptyReadOnlyEvidence) GetEvidence(context.Context, string) (domain.RenderEvidence, error) {
 	return domain.RenderEvidence{}, domain.NewError(domain.ErrNotFound, "render evidence not found")
+}
+func (emptyReadOnlyEvidence) SummarizeEvidence(context.Context, string) ([]domain.SolutionEvidenceSummary, error) {
+	return []domain.SolutionEvidenceSummary{}, nil
 }
 func (emptyReadOnlyEvidence) ListEvidence(context.Context, kernel.ListEvidenceQuery) ([]domain.RenderEvidence, error) {
 	return []domain.RenderEvidence{}, nil

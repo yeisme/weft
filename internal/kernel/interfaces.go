@@ -196,6 +196,13 @@ type UpdateAssetPatch struct {
 	ReplaceTags bool
 }
 
+// UpdateCollectionPatch specifies mutable collection fields. Nil preserves the current value.
+type UpdateCollectionPatch struct {
+	Name         *string
+	Kind         *domain.CollectionKind
+	DefaultsJSON json.RawMessage
+}
+
 // VaultStore manages the local SQLite WAL + CAS Asset Vault, collections,
 // and template_asset_links overlays.
 type VaultStore interface {
@@ -209,6 +216,8 @@ type VaultStore interface {
 	ListCollections(ctx context.Context, kind domain.CollectionKind) ([]domain.Collection, error)
 	GetCollection(ctx context.Context, id string) (domain.Collection, error)
 	CreateCollection(ctx context.Context, col domain.Collection) (domain.Collection, error)
+	UpdateCollection(ctx context.Context, id string, expectedRev int64, patch UpdateCollectionPatch) (domain.Collection, error)
+	DeleteCollection(ctx context.Context, id string, expectedRev int64) error
 	UpsertCollectionItem(ctx context.Context, item domain.CollectionItem) error
 	RemoveCollectionItem(ctx context.Context, collectionID, assetID string) error
 
@@ -228,6 +237,7 @@ type ListEvidenceQuery struct {
 
 // EvidenceStore manages append-only, immutable render_evidence lineage records.
 type EvidenceStore interface {
+	SummarizeEvidence(ctx context.Context, repoID string) ([]domain.SolutionEvidenceSummary, error)
 	RecordEvidence(ctx context.Context, ev domain.RenderEvidence, forceStale bool) (domain.RenderEvidence, error)
 	GetEvidence(ctx context.Context, id string) (domain.RenderEvidence, error)
 	ListEvidence(ctx context.Context, q ListEvidenceQuery) ([]domain.RenderEvidence, error)

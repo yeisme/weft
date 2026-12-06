@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/kernel"
 )
 
 // DefaultBindingRules returns modular-visual-assets-v2 compliant default
@@ -85,6 +86,72 @@ func (s *Store) CreateCollection(ctx context.Context, col domain.Collection) (do
 		return domain.Collection{}, err
 	}
 	return created, nil
+}
+
+// checkCollectionRevision runs under the caller's BEGIN IMMEDIATE transaction.
+func checkCollectionRevision(ctx context.Context, conn *sql.Conn, id string, expectedRev int64) error {
+	var current int64
+	err := conn.QueryRowContext(ctx, "SELECT revision FROM collections WHERE id = ?", id).Scan(&current)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.NewError(domain.ErrNotFound, "collection not found")
+	}
+	if err != nil {
+		return domain.WrapError(domain.ErrInternal, "failed to read collection revision", err)
+	}
+	if expectedRev != current {
+		return domain.NewError(domain.ErrRevisionConflict, "collection revision conflict").WithDetails(map[string]any{"current_revision": current})
+	}
+	return nil
+}
+
+func (s *Store) UpdateCollection(ctx context.Context, id string, expectedRev int64, patch kernel.UpdateCollectionPatch) (domain.Collection, error) {
+	var name *string
+	if patch.Name != nil {
+		trimmed := strings.TrimSpace(*patch.Name)
+		if trimmed == "" {
+			return domain.Collection{}, domain.NewError(domain.ErrInvalidArgument, "collection name is required")
+		}
+		name = &trimmed
+	}
+	if patch.Kind != nil && !patch.Kind.Valid() {
+		return domain.Collection{}, domain.NewError(domain.ErrInvalidArgument, "invalid collection kind")
+	}
+	if patch.DefaultsJSON != nil && !json.Valid(patch.DefaultsJSON) {
+		return domain.Collection{}, domain.NewError(domain.ErrInvalidArgument, "defaults_json must be valid JSON")
+	}
+	var updated domain.Collection
+	err := s.withWriteTx(ctx, func(conn *sql.Conn) error {
+		if err := checkCollectionRevision(ctx, conn, id, expectedRev); err != nil {
+			return err
+		}
+		_, err := conn.ExecContext(ctx, `
+			UPDATE collections SET name = COALESCE(?, name), kind = COALESCE(?, kind),
+			 defaults_json = COALESCE(?, defaults_json), revision = revision + 1, updated_at = ?
+			WHERE id = ?`,
+			name, patch.Kind, nullIfEmpty(string(patch.DefaultsJSON)), formatTime(time.Now().UTC()), id)
+		if err != nil {
+			return domain.WrapError(domain.ErrInternal, "failed to update collection", err)
+		}
+		updated, err = loadCollectionByID(ctx, conn, id)
+		return err
+	})
+	if err != nil {
+		return domain.Collection{}, err
+	}
+	return updated, nil
+}
+
+func (s *Store) DeleteCollection(ctx context.Context, id string, expectedRev int64) error {
+	return s.withWriteTx(ctx, func(conn *sql.Conn) error {
+		if err := checkCollectionRevision(ctx, conn, id, expectedRev); err != nil {
+			return err
+		}
+		// The collection_items foreign key cascades in this transaction.
+		if _, err := conn.ExecContext(ctx, "DELETE FROM collections WHERE id = ?", id); err != nil {
+			return domain.WrapError(domain.ErrInternal, "failed to delete collection", err)
+		}
+		return nil
+	})
 }
 
 // ListCollections lists all collections (optionally filtered by kind) with items.

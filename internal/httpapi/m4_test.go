@@ -74,7 +74,7 @@ func TestSessionAndReadOnlyCompute(t *testing.T) {
 	if r := m4Request(srv, "POST", "auth/session", fmt.Sprintf(`{"token":%q}`, ott)); r.Code != 403 || !strings.Contains(r.Body.String(), "invalid authentication token") {
 		t.Fatalf("replayed token: %d %s", r.Code, r.Body)
 	}
-	for _, path := range []string{"repos/r/preview", "repos/r/recipes/demo:check", "auth/session"} {
+	for _, path := range []string{"repos/r/preview", "repos/r/recipes/demo:check", "auth/session", "auth/logout"} {
 		for _, guard := range []string{"Host", "Origin", "Sec-Fetch-Site", "body", "chunked"} {
 			req := httptest.NewRequest("POST", "http://localhost/api/v1/"+path, strings.NewReader("{}"))
 			want := 403
@@ -145,11 +145,11 @@ func TestSeedVisualFiltersAndBatch(t *testing.T) {
 	}
 	var seed, retry apitypes.SeedSamplesResponse
 	call("POST", "vault/samples:seed", "", 200, &seed)
-	if len(seed.CreatedAssets) != 6 || seed.ReusedCount != 0 || seed.Collection == nil || len(seed.Collection.Items) != 4 {
+	if len(seed.CreatedAssets) != 8 || seed.ReusedCount != 0 || seed.Collection == nil || len(seed.Collection.Items) != 4 {
 		t.Fatalf("bad seed: %+v", seed)
 	}
 	call("POST", "vault/samples:seed", "", 200, &retry)
-	if len(retry.CreatedAssets) != 0 || retry.ReusedCount != 6 || retry.Collection.ID != seed.Collection.ID {
+	if len(retry.CreatedAssets) != 0 || retry.ReusedCount != 8 || retry.Collection.ID != seed.Collection.ID {
 		t.Fatalf("bad retry: %+v", retry)
 	}
 	if err := v.WaitIdle(ctx); err != nil {
@@ -160,7 +160,7 @@ func TestSeedVisualFiltersAndBatch(t *testing.T) {
 	if len(cols.Items) != 1 || len(cols.Items[0].Items) != 4 || cols.Items[0].Items[3].BindingRole != "environment_source" {
 		t.Fatalf("covers: %+v", cols)
 	}
-	for query, total := range map[string]int{"aspect=portrait&alpha=true": 2, "aspect=wide&alpha=false&slot=environment_ref": 1, "aspect=square&alpha=true": 3, "collection_id=" + seed.Collection.ID: 4, "collection_id=missing": 0, "alpha=fake": 0, "color=%23C96b4B&color_dist=442": 6} {
+	for query, total := range map[string]int{"aspect=portrait&alpha=true": 2, "aspect=wide&alpha=false&slot=environment_ref": 1, "aspect=square&alpha=true": 3, "collection_id=" + seed.Collection.ID: 4, "collection_id=missing": 0, "alpha=fake": 0, "color=%23C96b4B&color_dist=442": 8} {
 		var page apitypes.ListAssetsResponse
 		call("GET", "vault/assets?limit=1&"+query, "", 200, &page)
 		if page.Total != total || len(page.Items) != min(1, total) || page.Items == nil {

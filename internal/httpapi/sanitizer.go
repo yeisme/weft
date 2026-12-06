@@ -51,18 +51,15 @@ func SanitizeString(s string) string {
 // SanitizeMap recursively scrubs host absolute paths from all string keys/values
 // inside a structured map.
 func SanitizeMap(m map[string]any) map[string]any {
-	if len(m) == 0 {
+	if m == nil {
 		return nil
 	}
 	out := make(map[string]any, len(m))
 	for k, v := range m {
-		if isForbiddenPathKey(k) {
+		if isForbiddenPathKey(k) || ContainsHostAbsolutePath(k) {
 			continue
 		}
 		out[k] = sanitizeValue(v)
-	}
-	if len(out) == 0 {
-		return nil
 	}
 	return out
 }
@@ -96,7 +93,7 @@ func sanitizeValue(v any) any {
 		}
 		out := make(map[string]any, len(tv))
 		for k, item := range tv {
-			if isForbiddenPathKey(k) {
+			if isForbiddenPathKey(k) || ContainsHostAbsolutePath(k) {
 				continue
 			}
 			out[k] = SanitizeString(item)
