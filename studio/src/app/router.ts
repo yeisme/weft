@@ -46,6 +46,11 @@ export interface VaultUrlParams {
   q?: string
   slot?: string
   qa?: string
+  color?: string
+  aspect?: string
+  alpha?: string
+  collection?: string
+  kit?: string
   view: VaultViewMode
   asset?: string
 }
@@ -55,6 +60,11 @@ export function buildVaultUrl(params: Partial<VaultUrlParams> = {}): string {
   if (params.q) sp.set('q', params.q)
   if (params.slot) sp.set('slot', params.slot)
   if (params.qa) sp.set('qa', params.qa)
+  if (params.color) sp.set('color', params.color)
+  if (params.aspect) sp.set('aspect', params.aspect)
+  if (params.alpha) sp.set('alpha', params.alpha)
+  if (params.collection) sp.set('collection', params.collection)
+  if (params.kit) sp.set('kit', params.kit)
   if (params.view && params.view !== 'grid') sp.set('view', params.view)
   if (params.asset) sp.set('asset', params.asset)
   const qs = sp.toString()
@@ -70,6 +80,11 @@ export function parseVaultUrlParams(search: URLSearchParams): VaultUrlParams {
     q: get('q'),
     slot: get('slot'),
     qa: get('qa'),
+    color: get('color'),
+    aspect: get('aspect'),
+    alpha: get('alpha'),
+    collection: get('collection'),
+    kit: get('kit'),
     view,
     asset: get('asset'),
   }

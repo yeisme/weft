@@ -3,14 +3,18 @@
 :root,
 [data-theme="darkroom"] {
   color-scheme: dark;
-  --bg-canvas: #111214;
-  --bg-panel: #181a1e;
-  --bg-elevated: #1f2228;
-  --bg-hover: #262a32;
-  --bg-active: #2c313b;
-  --bg-input: #14161a;
-  --border-hairline: #272a30;
-  --border-strong: #373c46;
+  --bg-canvas: #101114;
+  --bg-panel: #16181c;
+  --bg-elevated: #1d2026;
+  --bg-hover: #252932;
+  --bg-active: #2c313d;
+  --bg-input: #131519;
+  --surface-highlight: rgba(255, 255, 255, 0.045);
+  --shadow-subtle: 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  --focus-ring: rgba(125, 211, 252, 0.45);
+  --border-hairline: #252830;
+  --border-strong: #373d49;
   --text-primary: #f1f3f5;
   --text-secondary: #a2a9b5;
   --text-muted: #6d7482;
@@ -42,6 +46,10 @@
   --bg-hover: #e9ecf1;
   --bg-active: #e0e4ec;
   --bg-input: #ffffff;
+  --surface-highlight: rgba(15, 23, 42, 0.035);
+  --shadow-subtle: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-float: 0 10px 28px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.06);
+  --focus-ring: rgba(2, 132, 199, 0.38);
   --border-hairline: #e2e5ec;
   --border-strong: #c8ceda;
   --text-primary: #14161a;
@@ -90,6 +98,40 @@
 
   * {
     border-color: var(--border-hairline);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 1px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.weft-elevation {
+  box-shadow: var(--shadow-subtle);
+}
+
+.weft-float {
+  box-shadow: var(--shadow-float);
+}
+
+/* Horizontal scroll strip with subtle right fade cue */
+.weft-scroll-fade-r {
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

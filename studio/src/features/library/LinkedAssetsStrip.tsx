@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Link2, Plus, Unlink } from 'lucide-react'
 import {
@@ -11,6 +11,7 @@ import {
 import type { LinkPurpose } from '../../api/types.gen'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
+import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { LINK_PURPOSES } from '../vault/vaultConstants'
@@ -24,6 +25,10 @@ interface LinkedAssetsStripProps {
   currentTemplateDigest?: string
   readOnly?: boolean
   compact?: boolean
+  hideWhenEmpty?: boolean
+  pickerOpen?: boolean
+  onPickerOpenChange?: (open: boolean) => void
+  onCountChange?: (count: number) => void
 }
 
 export function LinkedAssetsStrip({
@@ -34,13 +39,24 @@ export function LinkedAssetsStrip({
   currentTemplateDigest,
   readOnly = false,
   compact = false,
+  hideWhenEmpty = false,
+  pickerOpen: controlledPickerOpen,
+  onPickerOpenChange,
+  onCountChange,
 }: LinkedAssetsStripProps) {
+  const { t } = useI18n()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
-  const [pickerOpen, setPickerOpen] = useState(false)
+  const [internalPickerOpen, setInternalPickerOpen] = useState(false)
   const [selectedAssetId, setSelectedAssetId] = useState('')
   const [purpose, setPurpose] = useState<LinkPurpose>('cover')
   const [busy, setBusy] = useState(false)
+
+  const pickerOpen = controlledPickerOpen ?? internalPickerOpen
+  const setPickerOpen = (next: boolean) => {
+    setInternalPickerOpen(next)
+    onPickerOpenChange?.(next)
+  }
 
   const linksQuery = useQuery({
     queryKey: queryKeys.vaultLinks({ solution_ref: solutionRef, role, locale }),
@@ -57,6 +73,14 @@ export function LinkedAssetsStrip({
   const links = linksQuery.data?.items ?? []
   const vaultAssets = assetsQuery.data?.items ?? []
   const effectiveAssetId = selectedAssetId || vaultAssets[0]?.id || ''
+
+  useEffect(() => {
+    onCountChange?.(links.length)
+  }, [links.length, onCountChange])
+
+  if (hideWhenEmpty && links.length === 0 && !pickerOpen) {
+    return null
+  }
 
   const handleLink = async () => {
     if (readOnly || !effectiveAssetId) return
@@ -115,7 +139,7 @@ export function LinkedAssetsStrip({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
           <Link2 className="h-3.5 w-3.5" />
-          <span>Linked Assets ({links.length})</span>
+          <span>{t('library.linkedAssets', { count: links.length })}</span>
           <span className="font-mono text-[10px] font-normal normal-case">
             {role} · {locale}
           </span>
@@ -125,10 +149,10 @@ export function LinkedAssetsStrip({
           <Button
             size="xs"
             variant="secondary"
-            onClick={() => setPickerOpen((open) => !open)}
+            onClick={() => setPickerOpen(!pickerOpen)}
           >
             <Plus className="h-3 w-3" />
-            {pickerOpen ? 'Cancel' : 'Link Asset'}
+            {pickerOpen ? t('library.cancel') : t('library.linkAsset')}
           </Button>
         )}
       </div>
@@ -171,7 +195,7 @@ export function LinkedAssetsStrip({
             disabled={busy || !effectiveAssetId}
             onClick={() => void handleLink()}
           >
-            Attach
+            {t('library.attach')}
           </Button>
         </div>
       )}
@@ -201,7 +225,7 @@ export function LinkedAssetsStrip({
                     {drifted && (
                       <Badge tone="amber" title="Pinned template digest drifted">
                         <AlertTriangle className="h-2.5 w-2.5" />
-                        Drifted
+                        {t('library.drifted')}
                       </Badge>
                     )}
                   </div>

@@ -1,12 +1,16 @@
 import { host } from '../../host'
 import { encodePathSegment, request, requestWithMeta } from '../client'
 import type {
+  AssetAlphaFilter,
+  AssetAspectFilter,
   AssetDTO,
   AssetKind,
   AssetRights,
   AssetSensitivity,
   AssetSlot,
   AssetViewID,
+  BatchAssetsRequest,
+  BatchAssetsResponse,
   CollectionDTO,
   CollectionItemDTO,
   CollectionKind,
@@ -20,6 +24,7 @@ import type {
   MediaCapResponse,
   MediaVariant,
   QAStatus,
+  SeedSamplesResponse,
   TemplateAssetLinkDTO,
   UpdateAssetRequest,
   UpsertCollectionItemRequest,
@@ -37,6 +42,11 @@ export interface ListAssetsParams {
   qa?: QAStatus | string
   kind?: AssetKind | string
   view_id?: AssetViewID | string
+  color?: string
+  color_dist?: number
+  aspect?: AssetAspectFilter | string
+  alpha?: AssetAlphaFilter | string
+  collection_id?: string
   cursor?: string
 }
 
@@ -87,6 +97,11 @@ export function listAssets(
   if (params?.qa) sp.set('qa', params.qa)
   if (params?.kind) sp.set('kind', params.kind)
   if (params?.view_id) sp.set('view_id', params.view_id)
+  if (params?.color) sp.set('color', params.color)
+  if (params?.color_dist !== undefined) sp.set('color_dist', String(params.color_dist))
+  if (params?.aspect) sp.set('aspect', params.aspect)
+  if (params?.alpha) sp.set('alpha', params.alpha)
+  if (params?.collection_id) sp.set('collection_id', params.collection_id)
   if (params?.cursor) sp.set('cursor', params.cursor)
   const qs = sp.toString()
   return request<ListAssetsResponse>(`${BASE}/assets${qs ? `?${qs}` : ''}`, { signal })
@@ -172,6 +187,20 @@ export function listCollections(
   return request<ListCollectionsResponse>(`${BASE}/collections${qs ? `?${qs}` : ''}`, { signal })
 }
 
+export async function getCollection(
+  collectionId: string,
+  signal?: AbortSignal,
+): Promise<CollectionDTO> {
+  const { data, etag } = await requestWithMeta<CollectionDTO>(
+    `${BASE}/collections/${encodePathSegment(collectionId)}`,
+    { signal },
+  )
+  if (etag && !data.etag) {
+    return { ...data, etag }
+  }
+  return data
+}
+
 export function createCollection(body: CreateCollectionRequest): Promise<CollectionDTO> {
   return request<CollectionDTO>(`${BASE}/collections`, {
     method: 'POST',
@@ -192,6 +221,32 @@ export function upsertCollectionItem(
       ifMatch,
     },
   )
+}
+
+export function removeCollectionItem(
+  collectionId: string,
+  assetId: string,
+): Promise<void> {
+  return request<void>(
+    `${BASE}/collections/${encodePathSegment(collectionId)}/items/${encodePathSegment(assetId)}`,
+    {
+      method: 'DELETE',
+    },
+  )
+}
+
+export function batchAssets(body: BatchAssetsRequest): Promise<BatchAssetsResponse> {
+  return request<BatchAssetsResponse>(`${BASE}/assets:batch`, {
+    method: 'POST',
+    body,
+  })
+}
+
+export function seedVaultSamples(): Promise<SeedSamplesResponse> {
+  return request<SeedSamplesResponse>(`${BASE}/samples:seed`, {
+    method: 'POST',
+    body: {},
+  })
 }
 
 export function listLinks(

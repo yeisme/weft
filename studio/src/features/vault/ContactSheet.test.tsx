@@ -1,8 +1,18 @@
-import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AssetDTO } from '../../api/types.gen'
+import { setStudioLocale } from '../../i18n'
 import { ContactSheet } from './ContactSheet'
 import { CANONICAL_VIEWS } from './vaultConstants'
+
+beforeEach(() => {
+  setStudioLocale('en')
+})
+
+afterEach(() => {
+  cleanup()
+  setStudioLocale('zh-CN')
+})
 
 function makeViewAsset(id: string, viewId: string, qaStatus = 'approved'): AssetDTO {
   return {

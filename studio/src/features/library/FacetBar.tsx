@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, FilterX } from 'lucide-react'
 import type { FacetBucketDTO, RepoFacetsDTO } from '../../api/types.gen'
 import type { LibraryUrlParams } from '../../app/router'
+import { useI18n } from '../../i18n'
 
 interface FacetBarProps {
   facets?: RepoFacetsDTO
@@ -94,6 +95,7 @@ export function FacetBar({
   onChangeFilter,
   onResetFilters,
 }: FacetBarProps) {
+  const { t } = useI18n()
   const { modalities, consumers, generalTags } = useMemo(() => {
     const tags = facets?.tags ?? []
     const mod: FacetBucketDTO[] = []
@@ -123,7 +125,7 @@ export function FacetBar({
   return (
     <aside className="flex w-56 shrink-0 flex-col border-r border-[var(--border-hairline)] bg-[var(--bg-panel)]">
       <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-3.5 py-2.5">
-        <span className="text-xs font-semibold text-[var(--text-primary)]">Facets</span>
+        <span className="text-xs font-semibold text-[var(--text-primary)]">{t('library.facets')}</span>
         {hasActiveFilter && (
           <button
             type="button"
@@ -131,7 +133,7 @@ export function FacetBar({
             className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             <FilterX className="h-3 w-3" />
-            Reset
+            {t('library.reset')}
           </button>
         )}
       </div>
@@ -139,40 +141,40 @@ export function FacetBar({
       <div className="flex-1 overflow-y-auto px-3.5 pb-4">
         {loading ? (
           <div className="space-y-2 py-4 text-xs text-[var(--text-muted)]">
-            Loading live facets…
+            {t('library.loadingFacets')}
           </div>
         ) : !facets ? (
-          <div className="py-4 text-xs text-[var(--text-muted)]">No facet data.</div>
+          <div className="py-4 text-xs text-[var(--text-muted)]">{t('library.noFacetData')}</div>
         ) : (
           <>
             <FacetSection
-              title="Category"
+              title={t('library.facetCategory')}
               buckets={facets.categories ?? []}
               activeValue={filters.category}
               onSelect={(v) => onChangeFilter({ category: v })}
             />
             <FacetSection
-              title="Maturity"
+              title={t('library.facetMaturity')}
               buckets={facets.maturities ?? []}
               activeValue={filters.maturity}
               onSelect={(v) => onChangeFilter({ maturity: v })}
             />
             <FacetSection
-              title="Modality"
+              title={t('library.facetModality')}
               buckets={modalities}
               stripPrefix="modality:"
               activeValue={filters.modality}
               onSelect={(v) => onChangeFilter({ modality: v })}
             />
             <FacetSection
-              title="Consumer"
+              title={t('library.facetConsumer')}
               buckets={consumers}
               stripPrefix="consumer:"
               activeValue={filters.consumer}
               onSelect={(v) => onChangeFilter({ consumer: v })}
             />
             <FacetSection
-              title="Tags"
+              title={t('library.facetTags')}
               buckets={generalTags}
               activeValue={filters.tag}
               defaultOpen={false}

@@ -49,7 +49,7 @@ export function OutlinePanel({
           No ATX headings (<code>#</code>–<code>######</code>) detected.
         </div>
       ) : (
-        <ul className="max-h-56 space-y-0.5 overflow-y-auto px-2 pb-2.5">
+        <ul className="flex-1 space-y-0.5 overflow-y-auto px-2 pb-2.5">
           {outline.map((item, idx) => {
             const locked = lockedSet.has(item.id)
             const upIdx = findReorderSiblingIndex(outline, idx, 'up')

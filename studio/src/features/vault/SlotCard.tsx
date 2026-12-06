@@ -1,7 +1,10 @@
-import { ShieldCheck, ShieldX } from 'lucide-react'
+import { useState } from 'react'
+import { ChevronDown, ChevronUp, ShieldCheck, ShieldX, SlidersHorizontal } from 'lucide-react'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO } from '../../api/types.gen'
 import { Badge, type BadgeTone } from '../../components/ui/Badge'
+import { useI18n } from '../../i18n'
+import { SlotAssetPickerPopover } from './SlotAssetPickerPopover'
 import {
   BINDING_ROLE_LABELS,
   BINDING_TRAITS,
@@ -55,6 +58,10 @@ export function SlotCard({
   onChangeRole,
   onToggleTrait,
 }: SlotCardProps) {
+  const { t } = useI18n()
+  const [traitsExpanded, setTraitsExpanded] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(false)
+
   const qa = evaluateSlotQA(spec.id, assignedAsset)
   const { inherit, forbid } = normalizeInheritForbid(state.inherit)
   const inheritSet = new Set(inherit)
@@ -63,10 +70,12 @@ export function SlotCard({
     ...assets.filter((a) => a.slot !== spec.id),
   ]
 
+  const visibleTraits = traitsExpanded ? BINDING_TRAITS : inherit
+
   return (
     <section
       data-testid={`slot-card-${spec.id}`}
-      className="flex flex-col gap-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-3 text-xs"
+      className="weft-elevation flex flex-col gap-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-3 text-xs"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -95,13 +104,15 @@ export function SlotCard({
         </Badge>
       </div>
 
-      <div className="flex items-center gap-2.5">
-        <div
-          className={`flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[var(--border-hairline)] ${
-            spec.alphaRequirement === 'requires_opaque'
-              ? 'bg-[var(--bg-canvas)]'
-              : 'weft-checkerboard'
-          }`}
+      <div className="relative flex items-center gap-2.5">
+        <button
+          type="button"
+          title={t('slots.pickAsset')}
+          aria-label={`${t('slots.pickAsset')} ${spec.id}`}
+          onClick={() => setPickerOpen((v) => !v)}
+          className={`flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border transition-colors hover:border-[var(--info)] cursor-pointer ${
+            pickerOpen ? 'border-[var(--info)] ring-1 ring-[var(--info)]' : 'border-[var(--border-hairline)]'
+          } ${spec.alphaRequirement === 'requires_opaque' ? 'bg-[var(--bg-canvas)]' : 'weft-checkerboard'}`}
         >
           {assignedAsset ? (
             <img
@@ -114,7 +125,16 @@ export function SlotCard({
               {spec.alphaRequirement === 'requires_opaque' ? 'OPAQUE' : 'RGBA'}
             </span>
           )}
-        </div>
+        </button>
+
+        <SlotAssetPickerPopover
+          open={pickerOpen}
+          slotId={spec.id}
+          selectedAssetId={state.assetId}
+          assets={assets}
+          onSelect={onSelectAsset}
+          onClose={() => setPickerOpen(false)}
+        />
 
         <div className="min-w-0 flex-1 space-y-1.5">
           <select
@@ -123,7 +143,7 @@ export function SlotCard({
             onChange={(e) => onSelectAsset(e.target.value || null)}
             className="h-7 w-full rounded border border-[var(--border-strong)] bg-[var(--bg-input)] px-1.5 text-[11px] text-[var(--text-primary)]"
           >
-            <option value="">— Unassigned —</option>
+            <option value="">{t('slots.unassigned')}</option>
             {matchingFirst.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.title || a.id}
@@ -161,15 +181,10 @@ export function SlotCard({
         {qa.summary}
       </div>
 
-      <div className="space-y-1">
-        <div className="flex items-center justify-between text-[10px] text-[var(--text-muted)]">
-          <span>
-            Inherit ({inherit.length}) / Forbid ({forbid.length})
-          </span>
-          <span>click to toggle</span>
-        </div>
-        <div className="flex flex-wrap gap-1">
-          {BINDING_TRAITS.map((trait) => {
+      {/* De-noised Trait Matrix: show ONLY green +inherit chips by default, expandable to all 17 traits */}
+      <div className="space-y-1.5">
+        <div className="flex flex-wrap items-center gap-1" data-testid={`slot-traits-list-${spec.id}`}>
+          {visibleTraits.map((trait) => {
             const allowed = inheritSet.has(trait)
             return (
               <button
@@ -193,6 +208,22 @@ export function SlotCard({
             )
           })}
         </div>
+
+        <button
+          type="button"
+          data-testid={`slot-traits-toggle-${spec.id}`}
+          aria-expanded={traitsExpanded}
+          onClick={() => setTraitsExpanded((v) => !v)}
+          className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[10px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
+        >
+          <SlidersHorizontal className="h-2.5 w-2.5" />
+          <span>
+            {traitsExpanded
+              ? t('slots.hideTraits', { inherit: inherit.length, forbid: forbid.length })
+              : t('slots.editTraits', { inherit: inherit.length, forbid: forbid.length })}
+          </span>
+          {traitsExpanded ? <ChevronUp className="h-2.5 w-2.5" /> : <ChevronDown className="h-2.5 w-2.5" />}
+        </button>
       </div>
     </section>
   )

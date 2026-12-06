@@ -6,6 +6,7 @@ import { checkRecipe, getRecipe, listRecipes } from '../../api/endpoints/recipes
 import type { RecipeConformanceDTO, RepoDTO } from '../../api/types.gen'
 import { buildRecipesUrl } from '../../app/router'
 import { Badge } from '../../components/ui/Badge'
+import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { RecipePipeline } from './RecipePipeline'
@@ -16,6 +17,7 @@ interface ShellContext {
 }
 
 export function RecipesPage() {
+  const { t } = useI18n()
   const { activeRepoId } = useOutletContext<ShellContext>()
   const params = useParams<{ repo?: string; id?: string }>()
   const [searchParams] = useSearchParams()
@@ -111,10 +113,10 @@ export function RecipesPage() {
           <div className="mb-2 flex items-center justify-between">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
               <Workflow className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-              <span>Recipes</span>
+              <span>{t('recipes.title')}</span>
             </div>
             <span className="font-mono text-[10px] text-[var(--text-muted)]">
-              {allRecipes.length} total
+              {t('recipes.total', { count: allRecipes.length })}
             </span>
           </div>
 
@@ -123,7 +125,7 @@ export function RecipesPage() {
             <input
               value={filterText}
               onChange={(e) => setFilterText(e.target.value)}
-              placeholder="Filter recipes…"
+              placeholder={t('recipes.filterPlaceholder')}
               aria-label="Filter recipes"
               className="h-7 w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-input)] pl-8 pr-6 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
             />

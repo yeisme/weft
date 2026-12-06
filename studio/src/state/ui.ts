@@ -13,8 +13,23 @@ export interface ToastItem {
   createdAt: number
 }
 
+export interface PreviewVarPreset {
+  id: string
+  name: string
+  vars: Record<string, string>
+  createdAt: string
+}
+
+export interface GitDiffDrawerState {
+  open: boolean
+  repoId?: string
+  path?: string
+}
+
 const THEME_STORAGE_KEY = 'weft-studio-theme'
 const LOCKS_STORAGE_KEY = 'weft-studio-local-locks'
+const LAST_SOLUTION_STORAGE_KEY = 'weft-studio-last-solution'
+const PRESETS_STORAGE_KEY = 'weft-studio-preview-presets'
 
 function safeGetStorage(key: string): string | null {
   try {
@@ -53,6 +68,25 @@ function loadInitialLocks(): Record<string, string[]> {
   return {}
 }
 
+function loadInitialLastSolution(): string | null {
+  const saved = safeGetStorage(LAST_SOLUTION_STORAGE_KEY)
+  return saved && saved.startsWith('/s/') ? saved : null
+}
+
+function loadInitialPresets(): Record<string, PreviewVarPreset[]> {
+  const raw = safeGetStorage(PRESETS_STORAGE_KEY)
+  if (!raw) return {}
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (parsed && typeof parsed === 'object') {
+      return parsed as Record<string, PreviewVarPreset[]>
+    }
+  } catch {
+    // Ignore malformed presets.
+  }
+  return {}
+}
+
 export function applyThemeToDocument(theme: StudioTheme): void {
   if (typeof document !== 'undefined') {
     document.documentElement.dataset.theme = theme
@@ -81,22 +115,36 @@ export interface UIState {
   sidebarCollapsed: boolean
   commandPaletteOpen: boolean
   jobsDrawerOpen: boolean
+  shortcutsOpen: boolean
+  gitDiffDrawer: GitDiffDrawerState
+  lastSolutionRoute: string | null
   sseConnected: boolean
   daemonReadonly: boolean
+  authLocked: boolean
   /** Local-only section locks keyed by fileKey. NEVER written to prompt files. */
   locks: Record<string, string[]>
   toasts: ToastItem[]
   jobs: Record<string, JobDTO>
   /** Test variables persisted across saves, keyed by repo/pkg/id/role/locale. */
   previewVars: Record<string, Record<string, string>>
+  /** Named variable presets persisted in localStorage per solution/role scope. */
+  previewPresets: Record<string, PreviewVarPreset[]>
+  /** Optional subject kit reference_bindings_json staged from 9-Slot Board for Designer Preview. */
+  pendingKitBindingsJson: string | null
 
   setTheme: (theme: StudioTheme) => void
   toggleTheme: () => void
   toggleSidebar: () => void
+  setSidebarCollapsed: (collapsed: boolean) => void
   setCommandPaletteOpen: (open: boolean) => void
   setJobsDrawerOpen: (open: boolean) => void
+  setShortcutsOpen: (open: boolean) => void
+  openGitDiffDrawer: (repoId?: string, path?: string) => void
+  closeGitDiffDrawer: () => void
+  setLastSolutionRoute: (route: string) => void
   setSseConnected: (connected: boolean) => void
   setDaemonReadonly: (readonly: boolean) => void
+  setAuthLocked: (locked: boolean) => void
   toggleLock: (fileKey: string, sectionId: string) => void
   isSectionLocked: (fileKey: string, sectionId: string) => boolean
   pushToast: (toast: Omit<ToastItem, 'id' | 'createdAt'>, durationMs?: number) => string
@@ -106,6 +154,10 @@ export interface UIState {
   patchJob: (jobId: string, patch: Partial<JobDTO>) => void
   setPreviewVar: (scopeKey: string, name: string, value: string) => void
   setPreviewVarsBatch: (scopeKey: string, values: Record<string, string>) => void
+  clearPreviewVars: (scopeKey: string) => void
+  savePreviewPreset: (scopeKey: string, name: string, vars: Record<string, string>) => void
+  deletePreviewPreset: (scopeKey: string, presetId: string) => void
+  setPendingKitBindingsJson: (json: string | null) => void
 }
 
 let toastSeq = 0
@@ -115,12 +167,18 @@ export const useUIStore = create<UIState>((set, get) => ({
   sidebarCollapsed: false,
   commandPaletteOpen: false,
   jobsDrawerOpen: false,
+  shortcutsOpen: false,
+  gitDiffDrawer: { open: false },
+  lastSolutionRoute: loadInitialLastSolution(),
   sseConnected: false,
   daemonReadonly: false,
+  authLocked: false,
   locks: loadInitialLocks(),
   toasts: [],
   jobs: {},
   previewVars: {},
+  previewPresets: loadInitialPresets(),
+  pendingKitBindingsJson: null,
 
   setTheme: (theme) => {
     safeSetStorage(THEME_STORAGE_KEY, theme)
@@ -134,10 +192,24 @@ export const useUIStore = create<UIState>((set, get) => ({
   },
 
   toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
+  setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
   setJobsDrawerOpen: (open) => set({ jobsDrawerOpen: open }),
+  setShortcutsOpen: (open) => set({ shortcutsOpen: open }),
+  openGitDiffDrawer: (repoId, path) =>
+    set({ gitDiffDrawer: { open: true, repoId, path } }),
+  closeGitDiffDrawer: () =>
+    set((s) => ({ gitDiffDrawer: { ...s.gitDiffDrawer, open: false } })),
+
+  setLastSolutionRoute: (route) => {
+    if (!route.startsWith('/s/')) return
+    safeSetStorage(LAST_SOLUTION_STORAGE_KEY, route)
+    set({ lastSolutionRoute: route })
+  },
+
   setSseConnected: (connected) => set({ sseConnected: connected }),
   setDaemonReadonly: (readonly) => set({ daemonReadonly: readonly }),
+  setAuthLocked: (locked) => set({ authLocked: locked }),
 
   toggleLock: (fileKey, sectionId) => {
     set((s) => {
@@ -227,4 +299,43 @@ export const useUIStore = create<UIState>((set, get) => ({
       },
     }))
   },
+
+  clearPreviewVars: (scopeKey) => {
+    set((s) => {
+      const next = { ...s.previewVars }
+      delete next[scopeKey]
+      return { previewVars: next }
+    })
+  },
+
+  savePreviewPreset: (scopeKey, name, vars) => {
+    const trimmed = name.trim()
+    if (!trimmed) return
+    set((s) => {
+      const existing = s.previewPresets[scopeKey] ?? []
+      const filtered = existing.filter((p) => p.name !== trimmed)
+      const preset: PreviewVarPreset = {
+        id: `preset-${Date.now()}`,
+        name: trimmed,
+        vars: { ...vars },
+        createdAt: new Date().toISOString(),
+      }
+      const nextPresets = { ...s.previewPresets, [scopeKey]: [preset, ...filtered] }
+      safeSetStorage(PRESETS_STORAGE_KEY, JSON.stringify(nextPresets))
+      return { previewPresets: nextPresets }
+    })
+  },
+
+  deletePreviewPreset: (scopeKey, presetId) => {
+    set((s) => {
+      const existing = s.previewPresets[scopeKey] ?? []
+      const nextList = existing.filter((p) => p.id !== presetId)
+      const nextPresets = { ...s.previewPresets, [scopeKey]: nextList }
+      if (nextList.length === 0) delete nextPresets[scopeKey]
+      safeSetStorage(PRESETS_STORAGE_KEY, JSON.stringify(nextPresets))
+      return { previewPresets: nextPresets }
+    })
+  },
+
+  setPendingKitBindingsJson: (json) => set({ pendingKitBindingsJson: json }),
 }))

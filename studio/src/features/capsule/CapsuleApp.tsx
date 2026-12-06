@@ -7,6 +7,7 @@ import { formatWeftAssetRef, listAssets } from '../../api/endpoints/vault'
 import type { SolutionSummaryDTO } from '../../api/types.gen'
 import { buildDesignerUrl, buildVaultUrl } from '../../app/router'
 import { host, type HostAdapter } from '../../host'
+import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { CapsuleResultRow, type CapsuleResultItem } from './CapsuleResultRow'
 
@@ -14,11 +15,15 @@ interface CapsuleAppProps {
   adapter?: HostAdapter
 }
 
-function solutionTitle(sol: SolutionSummaryDTO): string {
+function solutionTitle(sol: SolutionSummaryDTO, locale: 'zh-CN' | 'en'): string {
+  if (locale === 'zh-CN') {
+    return sol.locales?.['zh-CN']?.title || sol.locales?.en?.title || sol.key.id
+  }
   return sol.locales?.en?.title || sol.locales?.['zh-CN']?.title || sol.key.id
 }
 
 export function CapsuleApp({ adapter = host }: CapsuleAppProps) {
+  const { locale, t } = useI18n()
   const qc = useQueryClient()
   const inputRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
@@ -61,7 +66,7 @@ export function CapsuleApp({ adapter = host }: CapsuleAppProps) {
       items.push({
         id: `sol:${sol.key.repo}/${sol.key.package}/${sol.key.id}`,
         kind: 'solution',
-        title: solutionTitle(sol),
+        title: solutionTitle(sol, locale),
         subtitle: `${sol.key.package}/${sol.key.id} · v${sol.version}`,
         refText: formatPromptRepoRef({
           repo: sol.key.repo,
@@ -95,7 +100,7 @@ export function CapsuleApp({ adapter = host }: CapsuleAppProps) {
       })
     }
     return items
-  }, [assetsQuery.data?.items, solutionsQuery.data?.items])
+  }, [assetsQuery.data?.items, locale, solutionsQuery.data?.items])
 
   const safeIndex = results.length > 0 ? Math.min(selectedIndex, results.length - 1) : 0
 
@@ -184,7 +189,7 @@ export function CapsuleApp({ adapter = host }: CapsuleAppProps) {
     <div
       data-testid="capsule-shell"
       data-expanded={expanded ? 'true' : 'false'}
-      className={`flex w-[360px] flex-col overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg-panel)] text-[var(--text-primary)] shadow-2xl transition-[height] duration-150 ${
+      className={`weft-float flex w-[360px] flex-col overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg-panel)]/95 text-[var(--text-primary)] backdrop-blur-md transition-[height] duration-150 ${
         expanded ? 'h-[420px]' : 'h-[64px]'
       }`}
     >
@@ -204,7 +209,7 @@ export function CapsuleApp({ adapter = host }: CapsuleAppProps) {
           <Search className="pointer-events-none absolute left-2 h-3.5 w-3.5 text-[var(--text-muted)]" />
           <input
             ref={inputRef}
-            aria-label="Search Weft solutions and Vault assets"
+            aria-label={t('capsule.searchAria')}
             value={query}
             onFocus={() => setFocused(true)}
             onChange={(e) => {
@@ -212,13 +217,13 @@ export function CapsuleApp({ adapter = host }: CapsuleAppProps) {
               setSelectedIndex(0)
             }}
             onKeyDown={handleKeyDown}
-            placeholder="Search prompts & Vault…"
+            placeholder={t('capsule.searchPlaceholder')}
             className="h-9 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] pl-7 pr-6 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
           />
           {query && (
             <button
               type="button"
-              aria-label="Clear search"
+              aria-label={t('library.clearSearch')}
               onClick={() => setQuery('')}
               className="absolute right-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
             >
@@ -230,7 +235,7 @@ export function CapsuleApp({ adapter = host }: CapsuleAppProps) {
         <button
           type="button"
           style={{ ['--app-region' as string]: 'no-drag' }}
-          title="Paste clipboard image into Vault (⌘V)"
+          title={t('capsule.pasteTooltip')}
           aria-label="Paste clipboard image into Vault"
           onClick={() => void handlePaste()}
           className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
@@ -244,7 +249,7 @@ export function CapsuleApp({ adapter = host }: CapsuleAppProps) {
           <div className="flex-1 space-y-1 overflow-y-auto p-2">
             {results.length === 0 ? (
               <div className="py-12 text-center text-[11px] text-[var(--text-muted)]">
-                Type to search catalog templates or Vault assets. Press ⌘V to paste an image.
+                {t('capsule.emptyHint')}
               </div>
             ) : (
               results.map((item, idx) => (
@@ -269,14 +274,14 @@ export function CapsuleApp({ adapter = host }: CapsuleAppProps) {
                 {statusMessage}
               </span>
             ) : (
-              <span>↵ Copy ref · ⌘V Paste to Vault · Esc Collapse</span>
+              <span>{t('capsule.footerHint')}</span>
             )}
             <button
               type="button"
               onClick={() => void handleOpenMain('/vault')}
               className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
             >
-              Open Studio
+              {t('capsule.openStudio')}
             </button>
           </footer>
         </div>

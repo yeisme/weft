@@ -4,6 +4,7 @@ import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO, AssetViewID, QAStatus } from '../../api/types.gen'
 import { Badge, type BadgeTone } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
+import { useI18n } from '../../i18n'
 import { CANONICAL_SLOTS, CANONICAL_VIEWS } from './vaultConstants'
 
 interface ContactSheetProps {
@@ -25,6 +26,7 @@ function qaBadgeIcon(qa?: string) {
 }
 
 export function ContactSheet({ assets, readOnly = false, onQuickQA }: ContactSheetProps) {
+  const { t } = useI18n()
   const [slotFilter, setSlotFilter] = useState<string>('')
   const [viewOverrides, setViewOverrides] = useState<Partial<Record<AssetViewID, string>>>({})
   const [leftId, setLeftId] = useState<string>(() => assets[0]?.id ?? '')
@@ -65,16 +67,14 @@ export function ContactSheet({ assets, readOnly = false, onQuickQA }: ContactShe
           <div>
             <h2 className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
               <Grid3X3 className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-              6-View Modular Contact Sheet (CSS Grid)
+              {t('contact.title')}
             </h2>
-            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-              Local inspection of independent single-view renders per modular-visual-assets-v2.
-            </p>
+            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">{t('contact.subtitle')}</p>
           </div>
 
           <div className="flex items-center gap-2 text-xs">
             <label htmlFor="contact-slot-filter" className="text-[11px] text-[var(--text-muted)]">
-              Slot Filter
+              {t('contact.slotFilter')}
             </label>
             <select
               id="contact-slot-filter"
@@ -82,7 +82,7 @@ export function ContactSheet({ assets, readOnly = false, onQuickQA }: ContactShe
               onChange={(e) => setSlotFilter(e.target.value)}
               className="h-7 rounded border border-[var(--border-strong)] bg-[var(--bg-input)] px-2 text-xs text-[var(--text-primary)]"
             >
-              <option value="">All slots</option>
+              <option value="">{t('vault.allSlots')}</option>
               {CANONICAL_SLOTS.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.id}
@@ -122,7 +122,7 @@ export function ContactSheet({ assets, readOnly = false, onQuickQA }: ContactShe
                       {cellAsset.qa_status}
                     </Badge>
                   ) : (
-                    <Badge tone="neutral">Missing</Badge>
+                    <Badge tone="neutral">{t('contact.missing')}</Badge>
                   )}
                 </div>
 
@@ -197,11 +197,9 @@ export function ContactSheet({ assets, readOnly = false, onQuickQA }: ContactShe
           <div>
             <h2 className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
               <Columns2 className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-              A/B Wipe Comparison (CSS clip-path)
+              {t('contact.abTitle')}
             </h2>
-            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-              Compare two Vault renders pixel-for-pixel without compositing distortion.
-            </p>
+            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">{t('contact.abSubtitle')}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -305,7 +303,7 @@ export function ContactSheet({ assets, readOnly = false, onQuickQA }: ContactShe
                 min={0}
                 max={100}
                 value={splitPercent}
-                aria-label="A/B wipe split percentage"
+                aria-label={t('contact.abSliderLabel')}
                 onChange={(e) => setSplitPercent(Number(e.target.value))}
                 className="h-1.5 flex-1 accent-[var(--info)] cursor-pointer"
               />
@@ -316,7 +314,7 @@ export function ContactSheet({ assets, readOnly = false, onQuickQA }: ContactShe
           </div>
         ) : (
           <div className="rounded-lg border border-dashed border-[var(--border-strong)] py-10 text-center text-xs text-[var(--text-muted)]">
-            Ingest at least one Vault asset to run A/B wipe inspection.
+            {t('contact.abEmpty')}
           </div>
         )}
       </section>

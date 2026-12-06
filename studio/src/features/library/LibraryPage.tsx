@@ -13,6 +13,7 @@ import {
 } from '../../app/router'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
+import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { FacetBar } from './FacetBar'
@@ -27,6 +28,7 @@ interface ShellContext {
 }
 
 export function LibraryPage() {
+  const { t } = useI18n()
   const { activeRepoId } = useOutletContext<ShellContext>()
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
@@ -35,6 +37,8 @@ export function LibraryPage() {
   const upsertJob = useUIStore((s) => s.upsertJob)
   const setJobsDrawerOpen = useUIStore((s) => s.setJobsDrawerOpen)
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
+  const authLocked = useUIStore((s) => s.authLocked)
+  const writeDisabled = daemonReadonly || authLocked
 
   const filters = useMemo(() => parseLibraryUrlParams(searchParams), [searchParams])
   const repoId = filters.repo || activeRepoId
@@ -131,7 +135,7 @@ export function LibraryPage() {
   if (!repoId) {
     return (
       <div className="flex h-full items-center justify-center p-6 text-xs text-[var(--text-secondary)]">
-        No template repository registered yet. Open Repositories to add one.
+        {t('library.noRepo')}
       </div>
     )
   }
@@ -161,22 +165,22 @@ export function LibraryPage() {
               <input
                 value={filters.q ?? ''}
                 onChange={(e) => updateFilters({ q: e.target.value || undefined })}
-                placeholder="Search solutions by ID, title, tag, or summary…"
+                placeholder={t('library.searchPlaceholder')}
                 className="h-7 w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-input)] pl-8 pr-7 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
               />
               {filters.q && (
                 <button
                   type="button"
                   onClick={() => updateFilters({ q: undefined })}
-                  aria-label="Clear search"
+                  aria-label={t('library.clearSearch')}
                   className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
               )}
             </div>
-            <span className="font-mono text-[11px] text-[var(--text-muted)]">
-              {total} {total === 1 ? 'solution' : 'solutions'}
+            <span className="font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+              {total} {total === 1 ? t('library.solutionSingular') : t('library.solutionPlural')}
             </span>
           </div>
 
@@ -197,7 +201,7 @@ export function LibraryPage() {
                 }`}
               >
                 <Table2 className="h-3 w-3" />
-                Table
+                {t('library.viewTable')}
               </button>
               <button
                 type="button"
@@ -210,31 +214,31 @@ export function LibraryPage() {
                 }`}
               >
                 <LayoutGrid className="h-3 w-3" />
-                Gallery
+                {t('library.viewGallery')}
               </button>
             </div>
 
             <Button variant="secondary" size="sm" onClick={() => void runRepoJob('validate')}>
               <CheckCircle2 className="h-3.5 w-3.5" />
-              Validate
+              {t('library.validate')}
             </Button>
             <Button
               variant="secondary"
               size="sm"
-              disabled={daemonReadonly}
+              disabled={writeDisabled}
               onClick={() => void runRepoJob('build')}
             >
               <Hammer className="h-3.5 w-3.5" />
-              Build Catalog
+              {t('library.buildCatalog')}
             </Button>
             <Button
               variant="primary"
               size="sm"
-              disabled={daemonReadonly}
+              disabled={writeDisabled}
               onClick={() => setNewModalOpen(true)}
             >
               <Plus className="h-3.5 w-3.5" />
-              New Solution
+              {t('library.newSolution')}
             </Button>
           </div>
         </div>
@@ -271,9 +275,11 @@ export function LibraryPage() {
           <SolutionTable
             items={items}
             selectedKey={selectedRowKey}
+            activeCategory={filters.category}
             loading={solutionsQuery.isLoading}
             onSelect={(sol: SolutionSummaryDTO) => setInspectedKey(sol.key)}
             onOpenDesigner={(sol: SolutionSummaryDTO) => openDesigner(sol.key)}
+            onToggleCategory={(category) => updateFilters({ category })}
           />
         )}
       </section>

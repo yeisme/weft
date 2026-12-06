@@ -6,8 +6,10 @@ import { Badge, type BadgeTone } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Drawer } from '../../components/ui/Drawer'
 import { host } from '../../host'
+import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { maturityTone, rightsTone } from './badges'
 import { LinkedAssetsStrip } from './LinkedAssetsStrip'
 
 interface SolutionDrawerProps {
@@ -37,8 +39,11 @@ export function SolutionDrawer({
   onClose,
   onOpenDesigner,
 }: SolutionDrawerProps) {
+  const { t } = useI18n()
   const pushToast = useUIStore((s) => s.pushToast)
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
+  const authLocked = useUIStore((s) => s.authLocked)
+  const writeDisabled = daemonReadonly || authLocked
 
   const detailQuery = useQuery({
     queryKey: solutionKey
@@ -105,7 +110,7 @@ export function SolutionDrawer({
             }
           >
             <ExternalLink className="h-3.5 w-3.5" />
-            Open in Designer
+            {t('library.openInDesigner')}
           </Button>
         )
       }
@@ -124,11 +129,11 @@ export function SolutionDrawer({
           <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-medium text-[var(--text-muted)]">
-                Versioned Reference
+                {t('library.versionedRef')}
               </span>
               <Button variant="ghost" size="xs" onClick={() => void handleCopyRef()}>
                 <Copy className="h-3 w-3" />
-                Copy ref
+                {t('library.copyRef')}
               </Button>
             </div>
             <div className="mt-1 break-all font-mono text-[11px] text-[var(--text-primary)]">
@@ -142,8 +147,8 @@ export function SolutionDrawer({
               <Badge tone="neutral" className="font-mono">
                 {detail.category}
               </Badge>
-              <Badge tone="info">{detail.maturity}</Badge>
-              <Badge tone="neutral">{detail.rights}</Badge>
+              <Badge tone={maturityTone(detail.maturity)}>{detail.maturity}</Badge>
+              <Badge tone={rightsTone(detail.rights)}>{detail.rights}</Badge>
               {detail.tags?.map((tag) => (
                 <Badge key={tag} tone="neutral" className="font-mono">
                   {tag}
@@ -177,7 +182,7 @@ export function SolutionDrawer({
               primaryRole?.templates.find((t) => t.locale === primaryLocale)?.template_digest ||
               primaryRole?.contract?.template_digest
             }
-            readOnly={daemonReadonly}
+            readOnly={writeDisabled}
           />
 
           {/* Roles Matrix */}
@@ -185,7 +190,7 @@ export function SolutionDrawer({
             <div className="mb-2 flex items-center justify-between">
               <h3 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                 <Layers className="h-3.5 w-3.5" />
-                Roles Matrix ({detail.roles.length})
+                {t('library.rolesMatrix', { count: detail.roles.length })}
               </h3>
             </div>
             <div className="space-y-2">

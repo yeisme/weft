@@ -787,3 +787,92 @@ export interface CheckRecipeResponse {
 
 export type RecipeDTO = RecipeDetailDTO
 export type RecipeCheckDTO = RecipeConformanceDTO
+
+// --- M4 Wire Contracts: Auth, Vault Visual Filters & Batch, Repo Git ---
+
+export interface AuthStatusResponse {
+  auth_required: boolean
+  authenticated: boolean
+  readonly_mode: boolean
+}
+
+export interface AuthSessionRequest {
+  token: string
+}
+
+export type AssetAspectFilter = 'square' | 'landscape' | 'wide' | 'portrait'
+export type AssetAlphaFilter = 'true' | 'false' | 'fake'
+
+export interface BatchAssetsRequest {
+  asset_ids: string[]
+  qa_status?: QAStatus
+  add_tags?: AssetTagDTO[]
+  remove_tags?: AssetTagDTO[]
+  add_to_collection_id?: string
+  delete?: boolean
+}
+
+export interface BatchAssetFailureDTO {
+  asset_id: string
+  code: string
+  message: string
+}
+
+export interface BatchAssetsResponse {
+  updated_ids: string[]
+  deleted_ids: string[]
+  failed: BatchAssetFailureDTO[]
+}
+
+export interface SeedSamplesResponse {
+  created_assets: AssetDTO[]
+  reused_count: number
+  collection?: CollectionDTO
+}
+
+export interface RepoDiffFileDTO {
+  rel_path: string
+  status: string
+  additions: number
+  deletions: number
+}
+
+export interface RepoDiffResponse {
+  repo_id: string
+  branch?: string
+  head?: string
+  path?: string
+  files: RepoDiffFileDTO[]
+  diff: string
+  truncated: boolean
+}
+
+export interface RepoCommitItemDTO {
+  hash: string
+  short_hash: string
+  author: string
+  authored_at: string
+  subject: string
+  files?: string[]
+}
+
+export interface RepoHistoryResponse {
+  repo_id: string
+  path?: string
+  commits: RepoCommitItemDTO[]
+}
+
+export interface RepoCommitRequest {
+  message: string
+  paths?: string[]
+  validate?: boolean
+}
+
+export interface RepoCommitResponse {
+  ok: boolean
+  commit_hash: string
+  short_hash: string
+  branch?: string
+  committed_files: string[]
+  validated: boolean
+}
