@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/pkg/apitypes"
 )
 
 const (
@@ -93,7 +94,7 @@ func (a *AuthManager) ExchangeOneTimeToken(tok string) (string, bool) {
 
 	matchedKey := ""
 	for candidate, exp := range a.oneTime {
-		if now.After(exp) {
+		if !now.Before(exp) {
 			continue
 		}
 		if subtle.ConstantTimeCompare([]byte(candidate), []byte(tok)) == 1 {
@@ -108,15 +109,22 @@ func (a *AuthManager) ExchangeOneTimeToken(tok string) (string, bool) {
 	delete(a.oneTime, matchedKey)
 	a.mu.Unlock()
 
-	sessionID, err := GenerateRandomToken()
-	if err != nil {
-		return "", false
-	}
+	sessionID, err := a.IssueSession()
+	return sessionID, err == nil
+}
 
+// IssueSession registers a random session valid for 24 hours.
+func (a *AuthManager) IssueSession() (string, error) {
+	id, err := GenerateRandomToken()
+	if err != nil {
+		return "", err
+	}
 	a.mu.Lock()
-	a.sessions[sessionID] = a.now().Add(defaultSessionTTL)
-	a.mu.Unlock()
-	return sessionID, true
+	defer a.mu.Unlock()
+	now := a.now()
+	a.pruneLocked(now)
+	a.sessions[id] = now.Add(defaultSessionTTL)
+	return id, nil
 }
 
 // ValidateAPIToken checks candidate against the configured persistent API token
@@ -148,7 +156,7 @@ func (a *AuthManager) ValidateSession(sessionID string) bool {
 
 	matched := false
 	for candidate, exp := range a.sessions {
-		if now.After(exp) {
+		if !now.Before(exp) {
 			continue
 		}
 		if subtle.ConstantTimeCompare([]byte(candidate), []byte(sessionID)) == 1 {
@@ -174,12 +182,12 @@ func (a *AuthManager) AuthenticateRequest(r *http.Request) bool {
 
 func (a *AuthManager) pruneLocked(now time.Time) {
 	for k, exp := range a.oneTime {
-		if now.After(exp) {
+		if !now.Before(exp) {
 			delete(a.oneTime, k)
 		}
 	}
 	for k, exp := range a.sessions {
-		if now.After(exp) {
+		if !now.Before(exp) {
 			delete(a.sessions, k)
 		}
 	}
@@ -202,6 +210,11 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	setSessionCookie(w, r, sessionID)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func setSessionCookie(w http.ResponseWriter, r *http.Request, sessionID string) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     SessionCookieName,
 		Value:    sessionID,
@@ -210,5 +223,56 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteStrictMode,
 		Secure:   r.TLS != nil,
 	})
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func (s *Server) authStatus(w http.ResponseWriter, r *http.Request) (apitypes.AuthStatusResponse, bool) {
+	if !s.ensureService(w) {
+		return apitypes.AuthStatusResponse{}, false
+	}
+	health, err := s.svc.Health(r.Context())
+	if err != nil {
+		WriteError(w, err)
+		return apitypes.AuthStatusResponse{}, false
+	}
+	return apitypes.AuthStatusResponse{
+		AuthRequired:  s.requireAuth && s.auth != nil,
+		Authenticated: !s.requireAuth || s.auth.AuthenticateRequest(r),
+		ReadonlyMode:  health.Mode == "ro" || health.Role == "readonly",
+	}, true
+}
+
+func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
+	if status, ok := s.authStatus(w, r); ok {
+		WriteJSON(w, http.StatusOK, status)
+	}
+}
+
+func (s *Server) handleAuthSession(w http.ResponseWriter, r *http.Request) {
+	var req apitypes.AuthSessionRequest
+	if err := decodeJSONBody(r, &req); err != nil {
+		WriteError(w, err)
+		return
+	}
+	status, ok := s.authStatus(w, r)
+	if !ok {
+		return
+	}
+	if status.AuthRequired {
+		id, ok := s.auth.ExchangeOneTimeToken(req.Token)
+		if !ok {
+			if !s.auth.ValidateAPIToken(req.Token) {
+				writeErrorCode(w, domain.ErrForbiddenOrigin, "invalid authentication token", nil)
+				return
+			}
+			var err error
+			id, err = s.auth.IssueSession()
+			if err != nil {
+				WriteError(w, err)
+				return
+			}
+		}
+		setSessionCookie(w, r, id)
+	}
+	status.Authenticated = true
+	WriteJSON(w, http.StatusOK, status)
 }

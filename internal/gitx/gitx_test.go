@@ -175,3 +175,81 @@ func TestGitStatusAndLastCommitUnix(t *testing.T) {
 		t.Fatal("expected found=false for untracked file")
 	}
 }
+
+func TestDiffLogAndScopedCommit(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	run := func(args ...string) string {
+		t.Helper()
+		o, e, err := ExecBounded(ctx, DefaultTimeout, root, "git", args...)
+		if err != nil {
+			t.Fatalf("git %v: %s %v", args, e, err)
+		}
+		return string(o)
+	}
+	write := func(path, content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, path), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run("init")
+	run("config", "user.name", "Test Author")
+	run("config", "user.email", "author@example.org")
+	name := "one [1].txt"
+	write(name, "before\n")
+	run("add", "--", name)
+	diff, err := Diff(ctx, root, "", 0)
+	if err != nil || diff.Branch == "" || diff.Head != "" || len(diff.Files) != 1 || diff.Files[0].Additions != 1 || !strings.Contains(diff.Diff, "+before") {
+		t.Fatalf("unborn diff: %+v %v", diff, err)
+	}
+	entries, err := Log(ctx, root, "", 50)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("unborn history: %v %v", entries, err)
+	}
+	_, err = CommitLocal(ctx, root, "initial", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(name, "changed\nnew line\n")
+	write("one 1.txt", "unrelated\n")
+	run("add", "one 1.txt")
+	diff, err = Diff(ctx, root, name, 18)
+	if err != nil || !diff.Truncated || len(diff.Diff) != 18 || len(diff.Files) != 1 || diff.Files[0].Additions != 2 || diff.Files[0].Deletions != 1 {
+		t.Fatalf("filtered diff: %+v %v", diff, err)
+	}
+	for _, p := range []string{"../bad", "/home/test", "C:/test"} {
+		if _, err := Diff(ctx, root, p, 0); err == nil {
+			t.Errorf("accepted diff path %q", p)
+		}
+		if _, err := Log(ctx, root, p, 1); err == nil {
+			t.Errorf("accepted history path %q", p)
+		}
+		if _, err := CommitLocal(ctx, root, "msg", []string{p}); err == nil {
+			t.Errorf("accepted commit path %q", p)
+		}
+	}
+	for _, msg := range []string{"   ", "a\x00b", strings.Repeat("界", 501)} {
+		if _, err := CommitLocal(ctx, root, msg, nil); err == nil {
+			t.Errorf("invalid commit message accepted")
+		}
+	}
+	res, err := CommitLocal(ctx, root, "  scoped  ", []string{name})
+	if err != nil || len(res.CommittedFiles) != 1 || res.CommittedFiles[0] != name {
+		t.Fatalf("commit: %+v %v", res, err)
+	}
+	if got := run("diff", "--cached", "--name-only"); got != "one 1.txt\n" {
+		t.Fatalf("staged sibling changed: %q", got)
+	}
+	entries, err = Log(ctx, root, name, 0)
+	if err != nil || len(entries) != 2 || entries[0].Hash != res.CommitHash || entries[0].Author != "Test Author" || entries[0].Subject != "scoped" || entries[0].AuthoredAt.IsZero() || entries[1].Files[0] != name {
+		t.Fatalf("history: %+v %v", entries, err)
+	}
+	run("--literal-pathspecs", "rm", "--", name)
+	if _, err = CommitLocal(ctx, root, "remove", nil); err != nil {
+		t.Fatalf("staged delete: %v", err)
+	}
+	if _, err = CommitLocal(ctx, root, "empty", nil); err == nil {
+		t.Fatal("empty commit accepted")
+	}
+}

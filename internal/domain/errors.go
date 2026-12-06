@@ -11,6 +11,7 @@ import (
 type ErrorCode string
 
 const (
+	ErrValidationFailed     ErrorCode = "VALIDATION_FAILED"
 	ErrInvalidArgument      ErrorCode = "INVALID_ARGUMENT"
 	ErrPathDenied           ErrorCode = "PATH_DENIED"
 	ErrMetadataFileReadonly ErrorCode = "METADATA_FILE_READONLY"
@@ -51,7 +52,7 @@ func (c ErrorCode) HTTPStatus() int {
 		return http.StatusRequestEntityTooLarge
 	case ErrUnsupportedMedia:
 		return http.StatusUnsupportedMediaType
-	case ErrRegistryFailed:
+	case ErrRegistryFailed, ErrValidationFailed:
 		return http.StatusUnprocessableEntity
 	case ErrLocked:
 		return http.StatusLocked

@@ -30,8 +30,8 @@ func setupRealTestService(t *testing.T) (*CoreService, string, string) {
 	}
 
 	svc, err := NewService(ServiceConfig{
-		Version: "0.1.0-test",
-		DataDir: dataDir,
+		Version:  "0.1.0-test",
+		DataDir:  dataDir,
 		Registry: reg,
 	})
 	if err != nil {
@@ -504,5 +504,66 @@ func TestCreateJobSolutionIDAliasAndDisableWatch(t *testing.T) {
 		t.Fatalf("expected zero watcher events when DisableWatch=true, got %+v", ev)
 	case <-time.After(90 * time.Millisecond):
 		// Expected: poller never started.
+	}
+}
+
+func TestRepoCommitValidationAndEvent(t *testing.T) {
+	svc, id, root := setupRealTestService(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	// Break catalog JSON and keep it out of the selected commit.
+	catalog := filepath.Join(root, "catalog.json")
+	original, err := os.ReadFile(catalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(catalog, []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "draft.txt"), []byte("first\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	req := domain.RepoCommitInput{Message: "save draft", Paths: []string{"draft.txt"}}
+	if _, err := svc.RepoCommit(ctx, id, req); err == nil {
+		t.Fatal("invalid catalog committed")
+	} else if ae, ok := domain.AsAPIError(err); !ok || ae.Code != domain.ErrValidationFailed {
+		t.Fatalf("validation error: %v", err)
+	}
+	sub, err := svc.Events().Subscribe(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sub.Cancel()
+	no := false
+	req.Validate = &no
+	first, err := svc.RepoCommit(ctx, id, req)
+	if err != nil || first.Validated || len(first.CommittedFiles) != 1 || first.CommittedFiles[0] != "draft.txt" {
+		t.Fatalf("scoped commit: %+v %v", first, err)
+	}
+	timeout := time.After(2 * time.Second)
+	for received := false; !received; {
+		select {
+		case ev := <-sub.Events:
+			if ev.Type == domain.EventRepoGitChanged {
+				var info map[string]string
+				if err := json.Unmarshal(ev.Data, &info); err != nil || info["repo_id"] != id || info["commit_hash"] != first.CommitHash {
+					t.Fatalf("event: %s", ev.Data)
+				}
+				received = true
+			}
+		case <-timeout:
+			t.Fatal("missing repo.git.changed")
+		}
+	}
+	if err := os.WriteFile(catalog, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "draft.txt"), []byte("second\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	req.Validate = nil
+	second, err := svc.RepoCommit(ctx, id, req)
+	if err != nil || !second.Validated || second.CommitHash == first.CommitHash {
+		t.Fatalf("validated commit: %+v %v", second, err)
 	}
 }

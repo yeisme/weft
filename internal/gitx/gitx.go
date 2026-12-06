@@ -128,7 +128,8 @@ func ValidateRelPath(rel string) error {
 	if rel == "" {
 		return domain.NewError(domain.ErrInvalidArgument, "relative path must not be empty")
 	}
-	if strings.HasPrefix(rel, "-") || strings.HasPrefix(rel, "/") || strings.ContainsAny(rel, "\x00\r\n\\") {
+	drivePath := len(rel) >= 2 && rel[1] == ':' && (('A' <= rel[0] && rel[0] <= 'Z') || ('a' <= rel[0] && rel[0] <= 'z'))
+	if drivePath || strings.HasPrefix(rel, "-") || strings.HasPrefix(rel, "/") || strings.ContainsAny(rel, "\x00\r\n\\") {
 		return domain.NewError(domain.ErrPathDenied, "relative path is invalid")
 	}
 	for _, seg := range strings.Split(rel, "/") {

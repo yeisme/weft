@@ -208,8 +208,8 @@ func TestMigrationsUpDown(t *testing.T) {
 	defer st.Close()
 
 	ver, err := migrate.Version(ctx, st.DB())
-	if err != nil || ver != 1 {
-		t.Fatalf("initial migration version = (%d, %v), want (1, nil)", ver, err)
+	if err != nil || ver != 2 {
+		t.Fatalf("initial migration version = (%d, %v), want (2, nil)", ver, err)
 	}
 
 	// Verify WAL & foreign_keys PRAGMAs are active.
@@ -234,8 +234,8 @@ func TestMigrationsUpDown(t *testing.T) {
 		t.Fatalf("migrate.Up after Down: %v", err)
 	}
 	ver, err = migrate.Version(ctx, st.DB())
-	if err != nil || ver != 1 {
-		t.Fatalf("version after re-Up = (%d, %v), want (1, nil)", ver, err)
+	if err != nil || ver != 2 {
+		t.Fatalf("version after re-Up = (%d, %v), want (2, nil)", ver, err)
 	}
 }
 

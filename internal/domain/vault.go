@@ -38,6 +38,7 @@ const (
 	SlotAccessory        AssetSlot = "accessory"
 	SlotExtensionPart    AssetSlot = "extension_part"
 	SlotSemanticObject   AssetSlot = "semantic_object"
+	SlotEnvironmentRef   AssetSlot = "environment_ref"
 	SlotEnvironmentShell AssetSlot = "environment_shell"
 	SlotPreview          AssetSlot = "preview"
 )
@@ -53,7 +54,7 @@ func (s AssetSlot) Valid() bool {
 		SlotAccessory,
 		SlotExtensionPart,
 		SlotSemanticObject,
-		SlotEnvironmentShell,
+		SlotEnvironmentShell, SlotEnvironmentRef,
 		SlotPreview:
 		return true
 	default:

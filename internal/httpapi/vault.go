@@ -61,6 +61,8 @@ func (s *Server) bodyLimitForRequest(r *http.Request) int64 {
 func (s *Server) registerVaultRoutes() {
 	// Assets ingest, search, CRUD, and Range content streaming.
 	s.mux.HandleFunc("POST /api/v1/vault/assets:ingest", s.handleVaultIngestAsset)
+	s.mux.HandleFunc("POST /api/v1/vault/assets:batch", s.handleVaultBatch)
+	s.mux.HandleFunc("POST /api/v1/vault/samples:seed", s.handleSeedSamples)
 	s.mux.HandleFunc("GET /api/v1/vault/assets", s.handleVaultListAssets)
 	s.mux.HandleFunc("GET /api/v1/vault/assets/{id}", s.handleVaultGetAsset)
 	s.mux.HandleFunc("PATCH /api/v1/vault/assets/{id}", s.handleVaultPatchAsset)
@@ -233,12 +235,12 @@ func (s *Server) ingestMultipart(r *http.Request, vault kernel.VaultStore) (doma
 	}
 
 	var (
-		meta            ingestMetaFields
-		trailing        ingestMetaFields
-		hasTrailing     bool
-		ingested        bool
-		asset           domain.Asset
-		dedupeHit       bool
+		meta        ingestMetaFields
+		trailing    ingestMetaFields
+		hasTrailing bool
+		ingested    bool
+		asset       domain.Asset
+		dedupeHit   bool
 	)
 
 	for {
@@ -415,6 +417,26 @@ func (s *Server) handleVaultListAssets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	visual, err := parseVisualFilters(q)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	if id := q.Get("collection_id"); id != "" {
+		col, err := vault.GetCollection(r.Context(), id)
+		if apiErr, ok := domain.AsAPIError(err); ok && apiErr.Code == domain.ErrNotFound {
+			WriteJSON(w, http.StatusOK, apitypes.ListAssetsResponse{Items: []apitypes.AssetDTO{}})
+			return
+		}
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		visual.members = make(map[string]bool, len(col.Items))
+		for _, it := range col.Items {
+			visual.members[it.AssetID] = true
+		}
+	}
 	includeRestricted := parseBoolDefault(q.Get("include_restricted"), true)
 	includeUserPrivate := parseBoolDefault(q.Get("include_user_private"), true)
 	cursor := strings.TrimSpace(q.Get("cursor"))
@@ -438,7 +460,7 @@ func (s *Server) handleVaultListAssets(w http.ResponseWriter, r *http.Request) {
 		nextCursor string
 	)
 
-	if viewID != "" || rights != "" || sensitivity != "" {
+	if viewID != "" || rights != "" || sensitivity != "" || visual.active() {
 		// Validate cursor before paginating so invalid cursors fail fast.
 		start := 0
 		if cursor != "" {
@@ -472,7 +494,9 @@ func (s *Server) handleVaultListAssets(w http.ResponseWriter, r *http.Request) {
 				if sensitivity != "" && a.Sensitivity != sensitivity {
 					continue
 				}
-				matched = append(matched, a)
+				if visual.matches(a) {
+					matched = append(matched, a)
+				}
 			}
 			if page.NextCursor == "" || page.NextCursor == scanQuery.Cursor {
 				break
@@ -1075,18 +1099,15 @@ func toAssetDTO(a domain.Asset) apitypes.AssetDTO {
 }
 
 func toCollectionDTO(c domain.Collection) apitypes.CollectionDTO {
-	var items []apitypes.CollectionItemDTO
-	if len(c.Items) > 0 {
-		items = make([]apitypes.CollectionItemDTO, len(c.Items))
-		for i, it := range c.Items {
-			items[i] = apitypes.CollectionItemDTO{
-				CollectionID: it.CollectionID,
-				AssetID:      it.AssetID,
-				Position:     it.Position,
-				BindingRole:  SanitizeString(it.BindingRole),
-				InheritJSON:  sanitizeRawJSON(it.InheritJSON),
-				ForbidJSON:   sanitizeRawJSON(it.ForbidJSON),
-			}
+	items := make([]apitypes.CollectionItemDTO, len(c.Items))
+	for i, it := range c.Items {
+		items[i] = apitypes.CollectionItemDTO{
+			CollectionID: it.CollectionID,
+			AssetID:      it.AssetID,
+			Position:     it.Position,
+			BindingRole:  SanitizeString(it.BindingRole),
+			InheritJSON:  sanitizeRawJSON(it.InheritJSON),
+			ForbidJSON:   sanitizeRawJSON(it.ForbidJSON),
 		}
 	}
 	return apitypes.CollectionDTO{

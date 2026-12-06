@@ -110,3 +110,13 @@ type RepoFacetsDTO struct {
 	Rights       []FacetBucketDTO `json:"rights"`
 	Locales      []FacetBucketDTO `json:"locales"`
 }
+
+type AuthStatusResponse struct {
+	AuthRequired  bool `json:"auth_required"`
+	Authenticated bool `json:"authenticated"`
+	ReadonlyMode  bool `json:"readonly_mode"`
+}
+
+type AuthSessionRequest struct {
+	Token string `json:"token"`
+}
