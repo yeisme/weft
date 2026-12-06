@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { setStudioLocale } from '../../i18n'
 import {
   applySensitivityPolicy,
   buildContractInputSetCommand,
@@ -13,7 +14,13 @@ import { ContractPanel } from './ContractPanel'
 import { FixturePanel } from './FixturePanel'
 
 describe('ContractPanel & contractHelpers', () => {
+  beforeEach(() => {
+    setStudioLocale('en')
+  })
+
   afterEach(() => {
+    cleanup()
+    setStudioLocale('zh-CN')
     vi.restoreAllMocks()
   })
 

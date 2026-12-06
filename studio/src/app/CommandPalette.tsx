@@ -8,6 +8,8 @@ import {
   FileCode2,
   Hammer,
   Images,
+  Keyboard,
+  Languages,
   Library,
   Moon,
   Search,
@@ -18,6 +20,7 @@ import { createJob } from '../api/endpoints/jobs'
 import { formatPromptRepoRef, listSolutions } from '../api/endpoints/solutions'
 import type { RepoDTO, SolutionSummaryDTO } from '../api/types.gen'
 import { host } from '../host'
+import { useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
 import {
@@ -68,7 +71,9 @@ export function CommandPalette(props: CommandPaletteProps) {
 }
 
 function CommandPaletteDialog({ activeRepoId, repos, onSelectRepo }: CommandPaletteProps) {
+  const { locale, toggleLocale } = useI18n()
   const setOpen = useUIStore((s) => s.setCommandPaletteOpen)
+  const setShortcutsOpen = useUIStore((s) => s.setShortcutsOpen)
   const theme = useUIStore((s) => s.theme)
   const toggleTheme = useUIStore((s) => s.toggleTheme)
   const pushToast = useUIStore((s) => s.pushToast)
@@ -134,10 +139,7 @@ function CommandPaletteDialog({ activeRepoId, repos, onSelectRepo }: CommandPale
         group: 'Actions',
         label: 'Go to Solution Library',
         icon: Library,
-        onSelect: () => {
-          setOpen(false)
-          navigate(buildLibraryUrl({ repo: activeRepoId }))
-        },
+        onSelect: () => { setOpen(false); navigate(buildLibraryUrl({ repo: activeRepoId })) },
       },
       {
         id: 'act-vault',
@@ -145,10 +147,7 @@ function CommandPaletteDialog({ activeRepoId, repos, onSelectRepo }: CommandPale
         label: 'Open Asset Vault & 9-Slot Board',
         subtitle: 'Inspect RGBA assets, 9-slot QA lights & 6-view contact sheet',
         icon: Images,
-        onSelect: () => {
-          setOpen(false)
-          navigate(buildVaultUrl())
-        },
+        onSelect: () => { setOpen(false); navigate(buildVaultUrl()) },
       },
       {
         id: 'act-recipes',
@@ -156,30 +155,35 @@ function CommandPaletteDialog({ activeRepoId, repos, onSelectRepo }: CommandPale
         label: 'Inspect Recipe Pipelines',
         subtitle: 'Read-only topological recipe layers, implicit bindings & conformance',
         icon: Workflow,
-        onSelect: () => {
-          setOpen(false)
-          navigate(buildRecipesUrl({ repo: activeRepoId }))
-        },
+        onSelect: () => { setOpen(false); navigate(buildRecipesUrl({ repo: activeRepoId })) },
       },
       {
         id: 'act-repos',
         group: 'Actions',
         label: 'Manage Repositories & Sync',
         icon: Database,
-        onSelect: () => {
-          setOpen(false)
-          navigate(buildReposUrl())
-        },
+        onSelect: () => { setOpen(false); navigate(buildReposUrl()) },
       },
       {
         id: 'act-theme',
         group: 'Actions',
         label: theme === 'darkroom' ? 'Switch to Light Writing Theme' : 'Switch to Darkroom Theme',
         icon: theme === 'darkroom' ? Sun : Moon,
-        onSelect: () => {
-          toggleTheme()
-          setOpen(false)
-        },
+        onSelect: () => { toggleTheme(); setOpen(false) },
+      },
+      {
+        id: 'act-lang',
+        group: 'Actions',
+        label: locale === 'zh-CN' ? 'Switch Language to English (EN)' : '切换界面语言为简体中文 (zh-CN)',
+        icon: Languages,
+        onSelect: () => { toggleLocale(); setOpen(false) },
+      },
+      {
+        id: 'act-shortcuts',
+        group: 'Actions',
+        label: locale === 'zh-CN' ? '查看键盘快捷键 (?)' : 'Show Keyboard Shortcuts (?)',
+        icon: Keyboard,
+        onSelect: () => { setOpen(false); setShortcutsOpen(true) },
       },
     ]
 
@@ -263,6 +267,7 @@ function CommandPaletteDialog({ activeRepoId, repos, onSelectRepo }: CommandPale
     return list
   }, [
     activeRepoId,
+    locale,
     navigate,
     onSelectRepo,
     pushToast,
@@ -270,8 +275,10 @@ function CommandPaletteDialog({ activeRepoId, repos, onSelectRepo }: CommandPale
     repos,
     setJobsDrawerOpen,
     setOpen,
+    setShortcutsOpen,
     solutionsQuery.data?.items,
     theme,
+    toggleLocale,
     toggleTheme,
     upsertJob,
   ])

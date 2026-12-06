@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Database,
   ExternalLink,
+  FileDiff,
   GitBranch,
   Plus,
   Wrench,
@@ -15,6 +16,7 @@ import type { RepoDTO } from '../../api/types.gen'
 import { buildLibraryUrl } from '../../app/router'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
+import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { NewRepoModal } from './NewRepoModal'
@@ -24,13 +26,16 @@ function RepoCard({
   repo,
   readOnly,
   onOpenLibrary,
+  onInspectDiff,
   onDeleted,
 }: {
   repo: RepoDTO
   readOnly: boolean
   onOpenLibrary: () => void
+  onInspectDiff: () => void
   onDeleted: () => void
 }) {
+  const { t } = useI18n()
   const statusQuery = useQuery({
     queryKey: queryKeys.repoStatus(repo.id),
     queryFn: ({ signal }) => getRepoStatus(repo.id, signal),
@@ -66,10 +71,16 @@ function RepoCard({
           )}
         </div>
 
-        <Button variant="primary" size="xs" onClick={onOpenLibrary}>
-          <ExternalLink className="h-3 w-3" />
-          Open Library
-        </Button>
+        <div className="flex items-center gap-1.5">
+          <Button variant="secondary" size="xs" onClick={onInspectDiff}>
+            <FileDiff className="h-3 w-3" />
+            {t('repos.inspectDiff')}
+          </Button>
+          <Button variant="primary" size="xs" onClick={onOpenLibrary}>
+            <ExternalLink className="h-3 w-3" />
+            {t('repos.openLibrary')}
+          </Button>
+        </div>
       </div>
 
       {/* Cached Repository Status (strictly path-free: repo-relative files only) */}
@@ -129,9 +140,13 @@ function RepoCard({
 }
 
 export function ReposPage() {
+  const { t } = useI18n()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
+  const authLocked = useUIStore((s) => s.authLocked)
+  const openGitDiffDrawer = useUIStore((s) => s.openGitDiffDrawer)
+  const writeDisabled = daemonReadonly || authLocked
   const [newRepoOpen, setNewRepoOpen] = useState(false)
 
   const reposQuery = useQuery({
@@ -155,20 +170,18 @@ export function ReposPage() {
           <div>
             <h1 className="flex items-center gap-2 text-base font-semibold text-[var(--text-primary)]">
               <Database className="h-4 w-4" />
-              Template Repositories
+              {t('repos.title')}
             </h1>
-            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-              Registered prompt repositories with per-repo serialized Registry and Git sync jobs.
-            </p>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{t('repos.subtitle')}</p>
           </div>
           <Button
             variant="primary"
             size="md"
-            disabled={daemonReadonly}
+            disabled={writeDisabled}
             onClick={() => setNewRepoOpen(true)}
           >
             <Plus className="h-3.5 w-3.5" />
-            Register Repository
+            {t('repos.register')}
           </Button>
         </div>
 
@@ -187,8 +200,9 @@ export function ReposPage() {
               <RepoCard
                 key={repo.id}
                 repo={repo}
-                readOnly={daemonReadonly}
+                readOnly={writeDisabled}
                 onOpenLibrary={() => navigate(buildLibraryUrl({ repo: repo.id }))}
+                onInspectDiff={() => openGitDiffDrawer(repo.id)}
                 onDeleted={() => void qc.invalidateQueries({ queryKey: queryKeys.repos })}
               />
             ))}
@@ -199,7 +213,7 @@ export function ReposPage() {
         <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4 text-xs">
           <div className="mb-3 flex items-center gap-2 font-semibold text-[var(--text-primary)]">
             <Wrench className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-            Runtime Toolchain Status
+            {t('repos.toolchain')}
           </div>
           {deps.length === 0 ? (
             <div className="text-[var(--text-muted)]">No dependency report available.</div>

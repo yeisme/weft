@@ -4,10 +4,16 @@ import type {
   ListDependenciesResponse,
   ListReposResponse,
   RegisterRepoRequest,
+  RepoCommitRequest,
+  RepoCommitResponse,
+  RepoDiffResponse,
   RepoDTO,
   RepoFacetsDTO,
+  RepoHistoryResponse,
   RepoStatusDTO,
 } from '../types.gen'
+
+export { createAuthSession, getAuthStatus } from './auth'
 
 const BASE = '/api/v1'
 
@@ -42,4 +48,40 @@ export function getRepoStatus(repoId: string, signal?: AbortSignal): Promise<Rep
 
 export function getRepoFacets(repoId: string, signal?: AbortSignal): Promise<RepoFacetsDTO> {
   return request<RepoFacetsDTO>(`${BASE}/repos/${encodePathSegment(repoId)}/facets`, { signal })
+}
+
+export function getRepoDiff(
+  repoId: string,
+  params?: { path?: string },
+  signal?: AbortSignal,
+): Promise<RepoDiffResponse> {
+  const sp = new URLSearchParams()
+  if (params?.path) sp.set('path', params.path)
+  const qs = sp.toString()
+  return request<RepoDiffResponse>(
+    `${BASE}/repos/${encodePathSegment(repoId)}/diff${qs ? `?${qs}` : ''}`,
+    { signal },
+  )
+}
+
+export function getRepoHistory(
+  repoId: string,
+  params?: { path?: string; limit?: number },
+  signal?: AbortSignal,
+): Promise<RepoHistoryResponse> {
+  const sp = new URLSearchParams()
+  if (params?.path) sp.set('path', params.path)
+  if (params?.limit !== undefined) sp.set('limit', String(params.limit))
+  const qs = sp.toString()
+  return request<RepoHistoryResponse>(
+    `${BASE}/repos/${encodePathSegment(repoId)}/history${qs ? `?${qs}` : ''}`,
+    { signal },
+  )
+}
+
+export function commitRepo(repoId: string, body: RepoCommitRequest): Promise<RepoCommitResponse> {
+  return request<RepoCommitResponse>(`${BASE}/repos/${encodePathSegment(repoId)}/commit`, {
+    method: 'POST',
+    body,
+  })
 }

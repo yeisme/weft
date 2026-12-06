@@ -1,11 +1,18 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SolutionSummaryDTO, TemplateAssetLinkDTO } from '../../api/types.gen'
+import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { GalleryGrid, isLinkDrifted } from './GalleryGrid'
 
+beforeEach(() => {
+  setStudioLocale('en')
+})
+
 afterEach(() => {
+  cleanup()
+  setStudioLocale('zh-CN')
   vi.restoreAllMocks()
 })
 

@@ -10,23 +10,24 @@ import {
 } from '../../api/endpoints/solutions'
 import { buildDesignerUrl, buildLibraryUrl, type DesignerMode } from '../../app/router'
 import { Button } from '../../components/ui/Button'
+import { SplitPane } from '../../components/ui/SplitPane'
 import { host } from '../../host'
+import { useI18n } from '../../i18n'
 import { isDraftDirty, makeFileKey, useDraftsStore } from '../../state/drafts'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { LinkedAssetsStrip } from '../library/LinkedAssetsStrip'
+import { EvidenceTimeline } from '../vault/EvidenceTimeline'
 import { ConflictBanner } from './ConflictBanner'
 import { DesignerContractWorkspace } from './DesignerContractWorkspace'
 import { DesignerHeader } from './DesignerHeader'
-import { MirrorPanel } from './MirrorPanel'
+import { DesignerSidebar } from './DesignerSidebar'
 import { PreviewPanel } from './PreviewPanel'
-import { PromptEditor, type PromptEditorHandle } from './PromptEditor/editor'
-import { OutlinePanel } from './PromptEditor/outline'
-import { SnippetPanel } from './PromptEditor/SnippetPanel'
-import { RoleRail } from './RoleRail'
-import { LinkedAssetsStrip } from '../library/LinkedAssetsStrip'
-import { EvidenceTimeline } from '../vault/EvidenceTimeline'
+import { type PromptEditorHandle } from './PromptEditor/editor'
+import { PromptEditorPane } from './PromptEditorPane'
 
 export function DesignerPage() {
+  const { t } = useI18n()
   const { repo = '', pkg = '', id = '', role: urlRole = 'main' } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
@@ -40,11 +41,17 @@ export function DesignerPage() {
 
   const [showMirror, setShowMirror] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [linkPickerOpen, setLinkPickerOpen] = useState(false)
+  const [linkedAssetCount, setLinkedAssetCount] = useState(0)
   const editorRef = useRef<PromptEditorHandle>(null)
 
   const pushToast = useUIStore((s) => s.pushToast)
   const upsertJob = useUIStore((s) => s.upsertJob)
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
+  const authLocked = useUIStore((s) => s.authLocked)
+  const writeDisabled = daemonReadonly || authLocked
+  const openGitDiffDrawer = useUIStore((s) => s.openGitDiffDrawer)
   const setPreviewVarsBatch = useUIStore((s) => s.setPreviewVarsBatch)
   const toggleLock = useUIStore((s) => s.toggleLock)
   const locksMap = useUIStore((s) => s.locks)
@@ -54,6 +61,17 @@ export function DesignerPage() {
   const markSaved = useDraftsStore((s) => s.markSaved)
   const discardDraft = useDraftsStore((s) => s.discardDraft)
   const markFileConflict = useDraftsStore((s) => s.markFileConflict)
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault()
+        setSidebarCollapsed((prev) => !prev)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   const solutionQuery = useQuery({
     queryKey: queryKeys.solution(repo, pkg, id),
@@ -70,10 +88,10 @@ export function DesignerPage() {
   const activeVariant = useMemo(() => {
     if (!activeRole?.templates.length) return undefined
     if (requestedLocale) {
-      const exact = activeRole.templates.find((t) => t.locale === requestedLocale)
+      const exact = activeRole.templates.find((tpl) => tpl.locale === requestedLocale)
       if (exact) return exact
     }
-    return activeRole.templates.find((t) => t.locale === 'en') ?? activeRole.templates[0]
+    return activeRole.templates.find((tpl) => tpl.locale === 'en') ?? activeRole.templates[0]
   }, [activeRole, requestedLocale])
 
   const activeLocale = activeVariant?.locale ?? requestedLocale ?? 'en'
@@ -104,13 +122,14 @@ export function DesignerPage() {
   const dirty = isDraftDirty(draft)
   const isLegacyZh =
     activeLocale === 'zh-CN' && activeRole?.mirror.state === 'legacy_registered_zh'
-  const isReadOnly = daemonReadonly || Boolean(fileQuery.data?.read_only) || isLegacyZh
+  const isReadOnly = writeDisabled || Boolean(fileQuery.data?.read_only) || isLegacyZh
 
   const declaredNames = useMemo(
     () => (activeRole?.contract?.inputs ?? []).map((i) => i.name),
     [activeRole?.contract?.inputs],
   )
   const lockedIds = useMemo(() => (fileKey ? locksMap[fileKey] ?? [] : []), [fileKey, locksMap])
+  const fullEtag = draft?.baseEtag || fileQuery.data?.etag || ''
 
   const switchMode = (nextMode: DesignerMode, field?: string) => {
     const next = new URLSearchParams(searchParams)
@@ -143,6 +162,7 @@ export function DesignerPage() {
         })
         void qc.invalidateQueries({ queryKey: queryKeys.solution(repo, pkg, id) })
         void qc.invalidateQueries({ queryKey: queryKeys.file(repo, pkg, id, activeRelPath) })
+        void qc.invalidateQueries({ queryKey: queryKeys.repoStatus(repo) })
       } catch (err) {
         if (isWeftAPIError(err) && (err.status === 412 || err.code === 'REVISION_CONFLICT')) {
           markFileConflict(fileKey, err.currentETag ?? 'server-updated', 'external')
@@ -185,22 +205,21 @@ export function DesignerPage() {
 
   const handleCopyRef = async () => {
     if (!solution || !activeRole) return
-    const ref = formatPromptRepoRef({
-      repo,
-      pkg,
-      id,
-      version: solution.version,
-      role: activeRole.name,
-      locale: activeLocale,
-    })
+    const ref = formatPromptRepoRef({ repo, pkg, id, version: solution.version, role: activeRole.name, locale: activeLocale })
     await host.copyText(ref)
     pushToast({ tone: 'success', title: 'Copied promptrepo:// ref', description: ref })
+  }
+
+  const handleCopyDigest = async () => {
+    if (!fullEtag) return
+    await host.copyText(fullEtag.replace(/^"|"$/g, ''))
+    pushToast({ tone: 'success', title: t('designer.copiedDigest'), description: fullEtag })
   }
 
   if (solutionQuery.isLoading) {
     return (
       <div className="flex h-full items-center justify-center text-xs text-[var(--text-muted)]">
-        Loading solution designer…
+        {t('designer.loading')}
       </div>
     )
   }
@@ -208,11 +227,9 @@ export function DesignerPage() {
   if (solutionQuery.isError || !solution || !activeRole) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-xs text-[var(--text-secondary)]">
-        <p>
-          Unable to load solution {pkg}/{id}.
-        </p>
+        <p>{t('designer.loadError', { pkg, id })}</p>
         <Link to={buildLibraryUrl({ repo })}>
-          <Button variant="secondary">Back to Library</Button>
+          <Button variant="secondary">{t('designer.backToLibrary')}</Button>
         </Link>
       </div>
     )
@@ -220,6 +237,8 @@ export function DesignerPage() {
 
   const varScopeKey = `${repo}/${pkg}/${id}/${activeRole.name}/${activeLocale}`
   const versionedSolutionRef = formatPromptRepoRef({ repo, pkg, id, version: solution.version })
+  const fullRoleRef = formatPromptRepoRef({ repo, pkg, id, version: solution.version, role: activeRole.name, locale: activeLocale })
+  const currentTemplateDigest = activeVariant?.template_digest || activeRole.contract?.template_digest
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[var(--bg-canvas)]">
@@ -233,22 +252,32 @@ export function DesignerPage() {
         mode={mode}
         dirty={dirty}
         readOnly={isReadOnly}
+        writeDisabled={writeDisabled}
         saving={saving}
         showMirror={showMirror}
+        sidebarCollapsed={sidebarCollapsed}
+        linkedAssetCount={linkedAssetCount}
+        onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
         onSwitchMode={(m) => switchMode(m)}
         onToggleMirror={() => setShowMirror((v) => !v)}
+        onOpenDiffHistory={() => openGitDiffDrawer(repo, `packages/${pkg}/${id}`)}
+        onOpenLinkAsset={() => setLinkPickerOpen(true)}
         onCopyRef={() => void handleCopyRef()}
         onSave={() => void handleSave()}
       />
 
       <LinkedAssetsStrip
         compact
+        hideWhenEmpty
+        pickerOpen={linkPickerOpen}
+        onPickerOpenChange={setLinkPickerOpen}
+        onCountChange={setLinkedAssetCount}
         repoId={repo}
         solutionRef={versionedSolutionRef}
         role={activeRole.name}
         locale={activeLocale}
-        currentTemplateDigest={activeVariant?.template_digest || activeRole.contract?.template_digest}
-        readOnly={daemonReadonly}
+        currentTemplateDigest={currentTemplateDigest}
+        readOnly={writeDisabled}
       />
 
       {draft?.conflict && (
@@ -262,110 +291,101 @@ export function DesignerPage() {
         />
       )}
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <RoleRail
-          solutionKey={solution.key}
-          roles={solution.roles}
-          activeRole={activeRole.name}
-          activeLocale={activeLocale}
-          onSelect={(roleName, loc) =>
-            navigate(buildDesignerUrl({ repo, pkg, id, role: roleName, locale: loc, mode }))
-          }
-        />
-
-        {mode === 'prompt' ? (
-          <>
-            <div className="hidden w-60 shrink-0 flex-col border-r border-[var(--border-hairline)] bg-[var(--bg-panel)] lg:flex">
-              <OutlinePanel
-                text={activeText}
-                lockedIds={lockedIds}
-                readOnly={isReadOnly}
-                onJump={(offset) => editorRef.current?.scrollToOffset(offset)}
-                onReorder={(nextText) => editorRef.current?.applyTextTransaction(nextText)}
-                onToggleLock={(sectionId) => fileKey && toggleLock(fileKey, sectionId)}
-              />
-              <SnippetPanel
-                extensions={solution.extensions}
-                readOnly={isReadOnly}
-                onInsert={(snippet) => editorRef.current?.insertAtCursor(snippet)}
-              />
-            </div>
-
-            <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-              <div className="flex items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-panel)] px-3.5 py-1.5 font-mono text-[11px] text-[var(--text-muted)]">
-                <span>{activeRelPath}</span>
-                <span>{draft?.baseEtag || fileQuery.data?.etag || ''}</span>
-              </div>
-              <div className="min-h-0 flex-1 overflow-hidden">
-                <PromptEditor
-                  ref={editorRef}
-                  value={activeText}
+      <SplitPane
+        fixedSide="left"
+        defaultSize={244}
+        minSize={196}
+        maxSize={360}
+        storageKey="weft-split-designer-left"
+        collapsed={sidebarCollapsed}
+        left={
+          <DesignerSidebar
+            mode={mode}
+            solutionKey={solution.key}
+            roles={solution.roles}
+            activeRole={activeRole.name}
+            activeLocale={activeLocale}
+            text={activeText}
+            lockedIds={lockedIds}
+            extensions={solution.extensions}
+            readOnly={isReadOnly}
+            onSelectRole={(roleName, loc) => navigate(buildDesignerUrl({ repo, pkg, id, role: roleName, locale: loc, mode }))}
+            onJump={(offset) => editorRef.current?.scrollToOffset(offset)}
+            onReorder={(nextText) => editorRef.current?.applyTextTransaction(nextText)}
+            onToggleLock={(sectionId) => fileKey && toggleLock(fileKey, sectionId)}
+            onInsertSnippet={(snippet) => editorRef.current?.insertAtCursor(snippet)}
+          />
+        }
+        right={
+          mode === 'prompt' ? (
+            <SplitPane
+              fixedSide="right"
+              defaultSize={360}
+              minSize={260}
+              maxSize={560}
+              storageKey="weft-split-designer-preview"
+              left={
+                <PromptEditorPane
+                  editorRef={editorRef}
+                  solutionKey={solution.key}
+                  relPath={activeRelPath}
+                  fullEtag={fullEtag}
+                  text={activeText}
                   declaredNames={declaredNames}
                   lockedSectionIds={lockedIds}
                   readOnly={isReadOnly}
+                  showMirror={showMirror}
+                  mirror={activeRole.mirror}
                   onChange={(nextText) => fileKey && updateDraft(fileKey, nextText)}
                   onTokenClick={(tokenName) => switchMode('contract', tokenName)}
-                  onBlockedEdit={() =>
-                    pushToast({
-                      tone: 'warning',
-                      title: 'Section is locally locked',
-                      description: 'Unlock it in the Outline panel to edit that range.',
-                    })
-                  }
+                  onBlockedEdit={() => pushToast({ tone: 'warning', title: 'Section is locally locked', description: 'Unlock it in the Outline tab to edit that range.' })}
                   onSaveShortcut={() => void handleSave()}
+                  onCopyDigest={() => void handleCopyDigest()}
                 />
-              </div>
-              {showMirror && (
-                <div className="h-[42%] shrink-0 overflow-hidden">
-                  <MirrorPanel
-                    solutionKey={solution.key}
-                    canonicalText={activeText}
-                    mirror={activeRole.mirror}
-                  />
-                </div>
-              )}
-            </div>
-
-            <PreviewPanel
-              solutionKey={solution.key}
-              roleName={activeRole.name}
-              locale={activeLocale}
-              promptText={activeText}
-              contract={activeRole.contract}
-            />
-          </>
-        ) : mode === 'evidence' ? (
-          <div className="min-h-0 flex-1 overflow-y-auto p-5">
-            <EvidenceTimeline
-              solutionRef={versionedSolutionRef}
-              role={activeRole.name}
-              locale={activeLocale}
-              currentTemplateDigest={
-                activeVariant?.template_digest || activeRole.contract?.template_digest
+              }
+              right={
+                <PreviewPanel
+                  solutionKey={solution.key}
+                  roleName={activeRole.name}
+                  locale={activeLocale}
+                  promptText={activeText}
+                  contract={activeRole.contract}
+                  promptRef={fullRoleRef}
+                  templateDigest={currentTemplateDigest || fullEtag}
+                />
               }
             />
-          </div>
-        ) : (
-          <DesignerContractWorkspace
-            solutionKey={solution.key}
-            solutionEtag={solution.revision.etag}
-            activeRole={activeRole}
-            activeLocale={activeLocale}
-            activeText={activeText}
-            focusedField={focusedField}
-            readOnly={daemonReadonly}
-            onApplied={() =>
-              void qc.invalidateQueries({ queryKey: queryKeys.solution(repo, pkg, id) })
-            }
-            onSelectField={(name) => switchMode('contract', name)}
-            onLoadCaseVars={(vars, caseName) => {
-              setPreviewVarsBatch(varScopeKey, vars)
-              pushToast({ tone: 'info', title: `Loaded fixture "${caseName}" into Preview` })
-              switchMode('prompt')
-            }}
-          />
-        )}
-      </div>
+          ) : mode === 'evidence' ? (
+            <div className="min-h-0 flex-1 overflow-y-auto p-5">
+              <EvidenceTimeline
+                solutionRef={versionedSolutionRef}
+                role={activeRole.name}
+                locale={activeLocale}
+                currentTemplateDigest={currentTemplateDigest}
+              />
+            </div>
+          ) : (
+            <div className="flex min-h-0 flex-1 overflow-hidden">
+              <DesignerContractWorkspace
+                solutionKey={solution.key}
+                solutionEtag={solution.revision.etag}
+                activeRole={activeRole}
+                activeLocale={activeLocale}
+                activeText={activeText}
+                focusedField={focusedField}
+                readOnly={writeDisabled}
+                onApplied={() => void qc.invalidateQueries({ queryKey: queryKeys.solution(repo, pkg, id) })}
+                onSelectField={(name) => switchMode('contract', name)}
+                onLoadCaseVars={(vars, caseName) => {
+                  setPreviewVarsBatch(varScopeKey, vars)
+                  pushToast({ tone: 'info', title: `Loaded fixture "${caseName}" into Preview` })
+                  switchMode('prompt')
+                }}
+              />
+            </div>
+          )
+        }
+      />
     </div>
   )
 }

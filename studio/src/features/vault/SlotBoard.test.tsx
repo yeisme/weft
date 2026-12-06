@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AssetDTO } from '../../api/types.gen'
 import { createStudioQueryClient } from '../../state/queryClient'
@@ -155,8 +155,16 @@ describe('SlotBoard QA traffic lights & modular-visual-assets-v2 inherit/forbid 
       BINDING_TRAITS.length,
     )
 
-    // Toggling a trait updates inherit/forbid while keeping full partition
+    // By default, SlotCard collapses forbidden traits and renders ONLY the green +inherit chips (3 for head_core)
     const headCard = screen.getByTestId('slot-card-head_core')
+    const headTraitsList = screen.getByTestId('slot-traits-list-head_core')
+    expect(headTraitsList.querySelectorAll('button').length).toBe(3)
+    expect(headCard.querySelector('button[title*="expression"]')).toBeNull()
+
+    // Expanding traits reveals all 17 traits; toggling one keeps full inherit/forbid partition
+    fireEvent.click(screen.getByTestId('slot-traits-toggle-head_core'))
+    expect(headTraitsList.querySelectorAll('button').length).toBe(BINDING_TRAITS.length)
+
     const expressionChip = headCard.querySelector('button[title*="expression"]')!
     fireEvent.click(expressionChip)
     const updated = JSON.parse(
@@ -166,5 +174,87 @@ describe('SlotBoard QA traffic lights & modular-visual-assets-v2 inherit/forbid 
     expect(updatedHead.inherit).toContain('expression')
     expect(updatedHead.forbid).not.toContain('expression')
     expect(updatedHead.inherit.length + updatedHead.forbid.length).toBe(BINDING_TRAITS.length)
+  })
+
+  it('loads saved Subject Kit bindings via kit switcher dropdown', async () => {
+    const headAsset = makeAsset({ id: 'ast_kit_head', title: 'Hero Head', slot: 'head_core' })
+    const coatAsset = makeAsset({ id: 'ast_kit_coat', title: 'Noir Coat', slot: 'wearable' })
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/api/v1/vault/collections?kind=subject_kit')) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 'col_kit_1',
+                kind: 'subject_kit',
+                name: 'detective-noir-v1',
+                items: [
+                  {
+                    collection_id: 'col_kit_1',
+                    asset_id: 'ast_kit_head',
+                    position: 1,
+                    binding_role: 'identity_source',
+                    inherit_json: ['face', 'head_geometry'],
+                  },
+                ],
+                revision: 1,
+                etag: 'W/"1"',
+                created_at: '2026-01-01T00:00:00Z',
+                updated_at: '2026-01-01T00:00:00Z',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.includes('/api/v1/vault/collections/col_kit_1')) {
+        return new Response(
+          JSON.stringify({
+            id: 'col_kit_1',
+            kind: 'subject_kit',
+            name: 'detective-noir-v1',
+            items: [
+              {
+                collection_id: 'col_kit_1',
+                asset_id: 'ast_kit_head',
+                position: 1,
+                binding_role: 'identity_source',
+                inherit_json: ['face', 'head_geometry'],
+              },
+            ],
+            revision: 1,
+            etag: 'W/"1"',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    const qc = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <SlotBoard assets={[headAsset, coatAsset]} />
+      </QueryClientProvider>,
+    )
+
+    const switcher = await screen.findByTestId('slot-kit-switcher')
+    fireEvent.change(switcher, { target: { value: 'col_kit_1' } })
+
+    await waitFor(() => {
+      const parsed = JSON.parse(
+        screen.getByTestId('reference-bindings-json').textContent || '{}',
+      ) as ReferenceBindingsPayload
+      expect(parsed.bindings).toHaveLength(1)
+      expect(parsed.bindings[0].asset_ref).toBe('weft://asset/ast_kit_head')
+      expect(parsed.bindings[0].inherit).toEqual(['face', 'head_geometry'])
+    })
   })
 })

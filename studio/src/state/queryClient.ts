@@ -6,10 +6,13 @@ import type { ListAssetsParams, ListLinksParams } from '../api/endpoints/vault'
 
 export const queryKeys = {
   health: ['health'] as const,
+  authStatus: ['authStatus'] as const,
   dependencies: ['dependencies'] as const,
   repos: ['repos'] as const,
   repoStatus: (repoId: string) => ['repoStatus', repoId] as const,
   repoFacets: (repoId: string) => ['repoFacets', repoId] as const,
+  repoDiff: (repoId: string, path?: string) => ['repoDiff', repoId, path ?? ''] as const,
+  repoHistory: (repoId: string, path?: string) => ['repoHistory', repoId, path ?? ''] as const,
   solutions: (repoId: string, params?: ListSolutionsParams) =>
     ['solutions', repoId, params ?? {}] as const,
   solutionsForRepo: (repoId: string) => ['solutions', repoId] as const,
@@ -27,6 +30,7 @@ export const queryKeys = {
   vaultAsset: (assetId: string) => ['vaultAsset', assetId] as const,
   vaultCollectionsAll: ['vaultCollections'] as const,
   vaultCollections: (kind?: string) => ['vaultCollections', kind ?? 'all'] as const,
+  vaultCollection: (collectionId: string) => ['vaultCollection', collectionId] as const,
   vaultLinksAll: ['vaultLinks'] as const,
   vaultLinks: (params?: ListLinksParams) => ['vaultLinks', params ?? {}] as const,
   vaultEvidenceAll: ['vaultEvidence'] as const,

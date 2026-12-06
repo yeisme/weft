@@ -1,38 +1,58 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { NavLink, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Activity,
   ChevronLeft,
   ChevronRight,
-  Command,
   Database,
   FileCode2,
-  GitBranch,
   Images,
   Library,
-  ShieldAlert,
   Workflow,
 } from 'lucide-react'
+import { getAuthStatus } from '../api/endpoints/auth'
 import { getHealth, getRepoStatus, listRepos } from '../api/endpoints/repos'
+import { AuthBanner } from '../components/ui/AuthBanner'
 import { Badge } from '../components/ui/Badge'
-import { ThemeToggle } from '../components/ui/ThemeToggle'
+import { ShortcutsModal } from '../components/ui/ShortcutsModal'
+import { GitDiffDrawer } from '../features/designer/GitDiffDrawer'
 import { JobsDrawer } from '../features/repos/JobsDrawer'
 import { host } from '../host'
+import { useI18n } from '../i18n'
 import { useDraftsStore } from '../state/drafts'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
 import { CommandPalette } from './CommandPalette'
 import { buildLibraryUrl, buildRecipesUrl, buildReposUrl, buildVaultUrl } from './router'
+import { TopBar } from './TopBar'
+
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  const tag = target.tagName
+  return (
+    tag === 'INPUT' ||
+    tag === 'TEXTAREA' ||
+    tag === 'SELECT' ||
+    target.isContentEditable ||
+    Boolean(target.closest('.cm-editor'))
+  )
+}
 
 export function AppShell() {
+  const { t } = useI18n()
   const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed)
   const toggleSidebar = useUIStore((s) => s.toggleSidebar)
-  const setCommandPaletteOpen = useUIStore((s) => s.setCommandPaletteOpen)
+  const setSidebarCollapsed = useUIStore((s) => s.setSidebarCollapsed)
   const setJobsDrawerOpen = useUIStore((s) => s.setJobsDrawerOpen)
-  const sseConnected = useUIStore((s) => s.sseConnected)
-  const daemonReadonly = useUIStore((s) => s.daemonReadonly)
+  const setShortcutsOpen = useUIStore((s) => s.setShortcutsOpen)
+  const gitDiffDrawer = useUIStore((s) => s.gitDiffDrawer)
+  const openGitDiffDrawer = useUIStore((s) => s.openGitDiffDrawer)
+  const closeGitDiffDrawer = useUIStore((s) => s.closeGitDiffDrawer)
+  const lastSolutionRoute = useUIStore((s) => s.lastSolutionRoute)
+  const setLastSolutionRoute = useUIStore((s) => s.setLastSolutionRoute)
   const setDaemonReadonly = useUIStore((s) => s.setDaemonReadonly)
+  const setAuthLocked = useUIStore((s) => s.setAuthLocked)
   const jobs = useUIStore((s) => s.jobs)
   const dirtyCount = useDraftsStore(
     (s) => Object.values(s.drafts).filter((d) => d.text !== d.baseText).length,
@@ -43,17 +63,49 @@ export function AppShell() {
   const params = useParams<{ repo?: string }>()
   const [searchParams, setSearchParams] = useSearchParams()
 
+  const inDesigner = location.pathname.startsWith('/s/')
+  const prevInDesignerRef = useRef(false)
+
+  useEffect(() => {
+    if (inDesigner) {
+      setLastSolutionRoute(`${location.pathname}${location.search}`)
+      if (!prevInDesignerRef.current) {
+        setSidebarCollapsed(true)
+      }
+    }
+    prevInDesignerRef.current = inDesigner
+  }, [inDesigner, location.pathname, location.search, setLastSolutionRoute, setSidebarCollapsed])
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === '?' && !e.metaKey && !e.ctrlKey && !e.altKey && !isEditableElement(e.target)) {
+        e.preventDefault()
+        setShortcutsOpen(!useUIStore.getState().shortcutsOpen)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [setShortcutsOpen])
+
   const healthQuery = useQuery({
     queryKey: queryKeys.health,
     queryFn: ({ signal }) => getHealth(signal),
     staleTime: 30_000,
   })
 
+  const authQuery = useQuery({
+    queryKey: queryKeys.authStatus,
+    queryFn: ({ signal }) => getAuthStatus(signal),
+    staleTime: 30_000,
+  })
+
   useEffect(() => {
-    if (healthQuery.data) {
-      setDaemonReadonly(healthQuery.data.mode === 'ro' || healthQuery.data.role === 'readonly')
-    }
-  }, [healthQuery.data, setDaemonReadonly])
+    const healthRo =
+      healthQuery.data?.mode === 'ro' || healthQuery.data?.role === 'readonly'
+    const authRo = Boolean(authQuery.data?.readonly_mode)
+    setDaemonReadonly(Boolean(healthRo || authRo))
+    setAuthLocked(Boolean(authQuery.data?.auth_required && !authQuery.data?.authenticated))
+  }, [authQuery.data, healthQuery.data, setAuthLocked, setDaemonReadonly])
 
   useEffect(() => {
     return host.onHostEvent((event) => {
@@ -101,6 +153,10 @@ export function AppShell() {
     }
   }
 
+  const handleOpenDesignerNav = () => {
+    navigate(lastSolutionRoute || buildLibraryUrl({ repo: activeRepoId }))
+  }
+
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium transition-colors ${
       isActive
@@ -110,7 +166,6 @@ export function AppShell() {
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {/* Collapsible Left Icon Rail */}
       <aside
         className={`flex shrink-0 flex-col border-r border-[var(--border-hairline)] bg-[var(--bg-panel)] transition-[width] duration-150 ${
           sidebarCollapsed ? 'w-14' : 'w-52'
@@ -124,14 +179,16 @@ export function AppShell() {
             {!sidebarCollapsed && (
               <div className="min-w-0">
                 <div className="truncate text-xs font-semibold tracking-tight">Weft Studio</div>
-                <div className="truncate text-[10px] text-[var(--text-muted)]">Prompt Workbench</div>
+                <div className="truncate text-[10px] text-[var(--text-muted)]">
+                  {t('brand.subtitle')}
+                </div>
               </div>
             )}
           </div>
           <button
             type="button"
             onClick={toggleSidebar}
-            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={sidebarCollapsed ? t('nav.expandSidebar') : t('nav.collapseSidebar')}
             aria-label="Toggle navigation rail"
             className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
           >
@@ -144,41 +201,63 @@ export function AppShell() {
         </div>
 
         <nav className="flex flex-1 flex-col gap-1 p-2">
-          <NavLink to={buildLibraryUrl({ repo: activeRepoId })} className={navLinkClass}>
+          <NavLink
+            to={buildLibraryUrl({ repo: activeRepoId })}
+            className={navLinkClass}
+            title={sidebarCollapsed ? t('nav.library') : undefined}
+          >
             <Library className="h-4 w-4 shrink-0" />
-            {!sidebarCollapsed && <span>Library</span>}
+            {!sidebarCollapsed && <span>{t('nav.library')}</span>}
           </NavLink>
 
-          <NavLink to={buildVaultUrl()} className={navLinkClass}>
+          <NavLink
+            to={buildVaultUrl()}
+            className={navLinkClass}
+            title={sidebarCollapsed ? t('nav.vault') : undefined}
+          >
             <Images className="h-4 w-4 shrink-0" />
-            {!sidebarCollapsed && <span>Vault</span>}
+            {!sidebarCollapsed && <span>{t('nav.vault')}</span>}
           </NavLink>
 
-          <NavLink to={buildRecipesUrl({ repo: activeRepoId })} className={navLinkClass}>
+          <NavLink
+            to={buildRecipesUrl({ repo: activeRepoId })}
+            className={navLinkClass}
+            title={sidebarCollapsed ? t('nav.recipes') : undefined}
+          >
             <Workflow className="h-4 w-4 shrink-0" />
-            {!sidebarCollapsed && <span>Recipes</span>}
+            {!sidebarCollapsed && <span>{t('nav.recipes')}</span>}
           </NavLink>
 
-          <div
-            className={`flex items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium ${
-              location.pathname.startsWith('/s/')
+          <button
+            type="button"
+            onClick={handleOpenDesignerNav}
+            title={t('nav.designerTooltip')}
+            className={`relative flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs font-medium transition-colors cursor-pointer ${
+              inDesigner
                 ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
-                : 'text-[var(--text-muted)]'
+                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
             }`}
-            title="Select a solution from Library to open Designer"
           >
             <FileCode2 className="h-4 w-4 shrink-0" />
-            {!sidebarCollapsed && (
+            {!sidebarCollapsed ? (
               <span className="flex flex-1 items-center justify-between">
-                <span>Designer</span>
+                <span>{t('nav.designer')}</span>
                 {dirtyCount > 0 && <Badge tone="amber">{dirtyCount}</Badge>}
               </span>
+            ) : (
+              dirtyCount > 0 && (
+                <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[var(--amber)]" />
+              )
             )}
-          </div>
+          </button>
 
-          <NavLink to={buildReposUrl()} className={navLinkClass}>
+          <NavLink
+            to={buildReposUrl()}
+            className={navLinkClass}
+            title={sidebarCollapsed ? t('nav.repos') : undefined}
+          >
             <Database className="h-4 w-4 shrink-0" />
-            {!sidebarCollapsed && <span>Repositories</span>}
+            {!sidebarCollapsed && <span>{t('nav.repos')}</span>}
           </NavLink>
         </nav>
 
@@ -186,12 +265,13 @@ export function AppShell() {
           <button
             type="button"
             onClick={() => setJobsDrawerOpen(true)}
+            title={sidebarCollapsed ? t('nav.jobs') : undefined}
             className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             <Activity className="h-4 w-4 shrink-0" />
             {!sidebarCollapsed && (
               <span className="flex flex-1 items-center justify-between">
-                <span>Jobs</span>
+                <span>{t('nav.jobs')}</span>
                 {runningJobsCount > 0 && <Badge tone="info">{runningJobsCount}</Badge>}
               </span>
             )}
@@ -199,78 +279,15 @@ export function AppShell() {
         </div>
       </aside>
 
-      {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Control Bar */}
-        <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-hairline)] bg-[var(--bg-panel)] px-4">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <label htmlFor="weft-repo-select" className="sr-only">
-              Active repository
-            </label>
-            <select
-              id="weft-repo-select"
-              value={activeRepoId ?? ''}
-              onChange={(e) => handleRepoSelect(e.target.value)}
-              className="h-7 max-w-[220px] rounded-md border border-[var(--border-strong)] bg-[var(--bg-input)] px-2 text-xs font-medium text-[var(--text-primary)] focus:outline-none"
-            >
-              {repos.length === 0 ? (
-                <option value="">No repositories</option>
-              ) : (
-                repos.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.display_label} ({r.id})
-                  </option>
-                ))
-              )}
-            </select>
-
-            {statusQuery.data && (
-              <div className="hidden items-center gap-1.5 md:flex">
-                {statusQuery.data.git_branch && (
-                  <Badge tone="neutral">
-                    <GitBranch className="h-3 w-3" />
-                    {statusQuery.data.git_branch}
-                  </Badge>
-                )}
-                <Badge tone={statusQuery.data.validation_ok ? 'emerald' : 'amber'}>
-                  {statusQuery.data.validation_ok ? 'Catalog Valid' : 'Needs Validation'}
-                </Badge>
-                {statusQuery.data.git_dirty && <Badge tone="amber">Dirty</Badge>}
-              </div>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            {daemonReadonly && (
-              <Badge tone="amber" title="Daemon is running in read-only fallback mode">
-                <ShieldAlert className="h-3 w-3" />
-                Read-only
-              </Badge>
-            )}
-
-            <span
-              className={`h-2 w-2 rounded-full ${
-                sseConnected ? 'bg-[var(--emerald)]' : 'bg-[var(--text-muted)]'
-              }`}
-              title={sseConnected ? 'Live SSE connected' : 'SSE disconnected'}
-            />
-
-            <button
-              type="button"
-              onClick={() => setCommandPaletteOpen(true)}
-              className="inline-flex h-7 items-center gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 text-xs text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
-            >
-              <Command className="h-3 w-3" />
-              <span className="hidden sm:inline">Command</span>
-              <kbd className="rounded border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-1 text-[10px] text-[var(--text-muted)]">
-                ⌘K
-              </kbd>
-            </button>
-
-            <ThemeToggle />
-          </div>
-        </header>
-
+        <TopBar
+          repos={repos}
+          activeRepoId={activeRepoId}
+          status={statusQuery.data}
+          onSelectRepo={handleRepoSelect}
+          onOpenGitDiff={() => openGitDiffDrawer(activeRepoId)}
+        />
+        <AuthBanner authStatus={authQuery.data} />
         <main className="min-h-0 flex-1 overflow-hidden">
           <Outlet context={{ activeRepoId, repos }} />
         </main>
@@ -282,6 +299,13 @@ export function AppShell() {
         onSelectRepo={handleRepoSelect}
       />
       <JobsDrawer />
+      <GitDiffDrawer
+        open={gitDiffDrawer.open}
+        repoId={gitDiffDrawer.repoId ?? activeRepoId}
+        path={gitDiffDrawer.path}
+        onClose={closeGitDiffDrawer}
+      />
+      <ShortcutsModal />
     </div>
   )
 }

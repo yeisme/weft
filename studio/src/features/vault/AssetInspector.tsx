@@ -6,6 +6,7 @@ import {
   FolderOpen,
   Image as ImageIcon,
   Link2,
+  Search,
   Trash2,
   Unlink,
 } from 'lucide-react'
@@ -20,6 +21,7 @@ import type { AssetDTO } from '../../api/types.gen'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { host } from '../../host'
+import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { AssetMetadataForm } from './AssetMetadataForm'
@@ -31,6 +33,7 @@ interface AssetInspectorProps {
   readOnly?: boolean
   onUpdated: (asset: AssetDTO) => void
   onDeleted: (assetId: string) => void
+  onFindSimilarColor?: (hex: string) => void
 }
 
 export function AssetInspector({
@@ -38,7 +41,9 @@ export function AssetInspector({
   readOnly = false,
   onUpdated,
   onDeleted,
+  onFindSimilarColor,
 }: AssetInspectorProps) {
+  const { t } = useI18n()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -219,26 +224,42 @@ export function AssetInspector({
 
       {blob?.palette && blob.palette.length > 0 && (
         <div className="mb-4">
-          <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-            Palette (click to copy HEX)
+          <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <span>Palette</span>
+            <span className="font-normal normal-case">{t('vault.findSimilarColor')}</span>
           </div>
           <div className="grid grid-cols-5 gap-1.5">
             {blob.palette.slice(0, 5).map((hex, idx) => (
-              <button
+              <div
                 key={`${hex}-${idx}`}
-                type="button"
-                onClick={() => void handleCopyHex(hex)}
-                title={`Copy ${hex}`}
-                className="group flex flex-col items-center gap-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-1 hover:border-[var(--border-strong)] cursor-pointer"
+                className="flex flex-col items-center gap-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-1"
               >
-                <span
-                  className="h-5 w-full rounded-sm border border-black/20"
-                  style={{ backgroundColor: hex }}
-                />
-                <span className="font-mono text-[9px] text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]">
-                  {hex.toUpperCase()}
-                </span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyHex(hex)}
+                  title={t('vault.copyHex', { hex: hex.toUpperCase() })}
+                  className="group flex w-full flex-col items-center gap-1 cursor-pointer"
+                >
+                  <span
+                    className="h-5 w-full rounded-sm border border-black/20"
+                    style={{ backgroundColor: hex }}
+                  />
+                  <span className="font-mono text-[9px] text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]">
+                    {hex.toUpperCase()}
+                  </span>
+                </button>
+                {onFindSimilarColor && (
+                  <button
+                    type="button"
+                    onClick={() => onFindSimilarColor(hex.toUpperCase())}
+                    title={`${t('vault.findSimilarColor')} (${hex.toUpperCase()})`}
+                    aria-label={`${t('vault.findSimilarColor')} ${hex.toUpperCase()}`}
+                    className="inline-flex w-full items-center justify-center rounded bg-[var(--bg-elevated)] py-0.5 text-[9px] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--info)] cursor-pointer"
+                  >
+                    <Search className="h-2.5 w-2.5" />
+                  </button>
+                )}
+              </div>
             ))}
           </div>
         </div>
