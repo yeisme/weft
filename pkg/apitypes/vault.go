@@ -235,3 +235,51 @@ type SeedSamplesResponse struct {
 	ReusedCount   int            `json:"reused_count"`
 	Collection    *CollectionDTO `json:"collection"`
 }
+
+type UpdateCollectionRequest struct {
+	Name         *string         `json:"name,omitempty"`
+	Kind         *string         `json:"kind,omitempty"`
+	DefaultsJSON json.RawMessage `json:"defaults_json,omitempty"`
+}
+
+type VaultQACountsDTO struct {
+	Approved int `json:"approved"`
+	Pending  int `json:"pending"`
+	Rejected int `json:"rejected"`
+}
+
+type VaultAspectCountsDTO struct {
+	Square    int `json:"square"`
+	Landscape int `json:"landscape"`
+	Wide      int `json:"wide"`
+	Portrait  int `json:"portrait"`
+}
+
+type VaultAlphaCountsDTO struct {
+	RGBA   int `json:"rgba"`
+	Opaque int `json:"opaque"`
+	Fake   int `json:"fake"`
+}
+
+type VaultFacetsResponse struct {
+	Total     int                  `json:"total"`
+	ByQA      VaultQACountsDTO     `json:"by_qa"`
+	BySlot    []FacetBucketDTO     `json:"by_slot"`
+	ByAspect  VaultAspectCountsDTO `json:"by_aspect"`
+	ByAlpha   VaultAlphaCountsDTO  `json:"by_alpha"`
+	TopColors []string             `json:"top_colors"`
+	Tags      []FacetBucketDTO     `json:"tags"`
+}
+
+type SolutionEvidenceSummaryDTO struct {
+	SolutionRef         string    `json:"solution_ref"`
+	TotalCount          int       `json:"total_count"`
+	ApprovedCount       int       `json:"approved_count"`
+	LatestOutputAssetID string    `json:"latest_output_asset_id"`
+	LatestCreatedAt     time.Time `json:"latest_created_at"`
+	RecentAssetIDs      []string  `json:"recent_asset_ids"`
+}
+
+type EvidenceSummaryResponse struct {
+	Items []SolutionEvidenceSummaryDTO `json:"items"`
+}

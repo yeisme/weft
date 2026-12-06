@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -463,6 +464,63 @@ func (s *Store) ListEvidence(ctx context.Context, q kernel.ListEvidenceQuery) ([
 		return nil, domain.WrapError(domain.ErrInternal, "failed iterating render evidence", err)
 	}
 	return items, nil
+}
+
+// SummarizeEvidence streams a narrow projection in one read snapshot. Only four
+// recent asset IDs per solution survive the scan, regardless of history size.
+func (s *Store) SummarizeEvidence(ctx context.Context, repoID string) ([]domain.SolutionEvidenceSummary, error) {
+	query := `SELECT solution_ref, output_asset_id, qa_status, canonical, created_at FROM render_evidence`
+	var args []any
+	if repoID != "" {
+		query += ` WHERE instr(solution_ref, ?) = 1`
+		args = append(args, "promptrepo://"+repoID+"/")
+	}
+	// UTC RFC3339Nano drops trailing fractional zeros. Strip Z so an exact
+	// second sorts before a fractional timestamp within that second.
+	query += ` ORDER BY rtrim(created_at,'Z') DESC, id DESC`
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, domain.WrapError(domain.ErrInternal, "failed to summarize evidence", err)
+	}
+	defer rows.Close()
+	type group struct {
+		index     int
+		coverRank int
+	}
+	groups := make(map[string]group)
+	items := make([]domain.SolutionEvidenceSummary, 0)
+	for rows.Next() {
+		var ref, asset, created string
+		var qa domain.QAStatus
+		var canonical bool
+		if err := rows.Scan(&ref, &asset, &qa, &canonical, &created); err != nil {
+			return nil, err
+		}
+		g, ok := groups[ref]
+		if !ok {
+			g = group{index: len(items), coverRank: -1}
+			items = append(items, domain.SolutionEvidenceSummary{SolutionRef: ref, LatestCreatedAt: parseTimestamp(created)})
+		}
+		item := &items[g.index]
+		item.TotalCount++
+		rank := 0
+		if qa == domain.QAApproved {
+			item.ApprovedCount++
+			rank = 1
+			if canonical {
+				rank = 2
+			}
+		}
+		if rank > g.coverRank {
+			g.coverRank = rank
+			item.LatestOutputAssetID = asset
+			groups[ref] = g
+		}
+		if len(item.RecentAssetIDs) < 4 && !slices.Contains(item.RecentAssetIDs, asset) {
+			item.RecentAssetIDs = append(item.RecentAssetIDs, asset)
+		}
+	}
+	return items, rows.Err()
 }
 
 type queryRower interface {

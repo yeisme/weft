@@ -76,25 +76,8 @@ func (f visualFilters) matches(a domain.Asset) bool {
 	if b == nil {
 		return f.color == nil && f.aspect == "" && f.alpha == ""
 	}
-	if f.aspect != "" {
-		if b.Width <= 0 || b.Height <= 0 {
-			return false
-		}
-		ratio := float64(b.Width) / float64(b.Height)
-		var aspect string
-		switch {
-		case ratio < 0.9:
-			aspect = "portrait"
-		case ratio <= 1.1:
-			aspect = "square"
-		case ratio < 1.75:
-			aspect = "landscape"
-		default:
-			aspect = "wide"
-		}
-		if f.aspect != aspect {
-			return false
-		}
+	if f.aspect != "" && f.aspect != blobAspect(b) {
+		return false
 	}
 	fake := b.FakeAlphaSuspect != nil && *b.FakeAlphaSuspect
 	switch f.alpha {
@@ -117,16 +100,33 @@ func (f visualFilters) matches(a domain.Asset) bool {
 			if !ok {
 				continue
 			}
-			distanceSquared := 0
-			for i, v := range c {
-				delta := v - f.color[i]
-				distanceSquared += delta * delta
-			}
-			if distanceSquared <= f.distance*f.distance {
+			if rgbDistanceSquared(c, *f.color) <= f.distance*f.distance {
 				return true
 			}
 		}
 		return false
 	}
 	return true
+}
+
+func blobAspect(b *domain.BlobMeta) string {
+	if b.Width <= 0 || b.Height <= 0 {
+		return ""
+	}
+	ratio := float64(b.Width) / float64(b.Height)
+	switch {
+	case ratio < 0.9:
+		return "portrait"
+	case ratio <= 1.1:
+		return "square"
+	case ratio < 1.75:
+		return "landscape"
+	default:
+		return "wide"
+	}
+}
+
+func rgbDistanceSquared(a, b [3]int) int {
+	r, g, blue := a[0]-b[0], a[1]-b[1], a[2]-b[2]
+	return r*r + g*g + blue*blue
 }

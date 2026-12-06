@@ -63,6 +63,7 @@ func (s *Server) registerVaultRoutes() {
 	s.mux.HandleFunc("POST /api/v1/vault/assets:ingest", s.handleVaultIngestAsset)
 	s.mux.HandleFunc("POST /api/v1/vault/assets:batch", s.handleVaultBatch)
 	s.mux.HandleFunc("POST /api/v1/vault/samples:seed", s.handleSeedSamples)
+	s.mux.HandleFunc("GET /api/v1/vault/facets", s.handleVaultFacets)
 	s.mux.HandleFunc("GET /api/v1/vault/assets", s.handleVaultListAssets)
 	s.mux.HandleFunc("GET /api/v1/vault/assets/{id}", s.handleVaultGetAsset)
 	s.mux.HandleFunc("PATCH /api/v1/vault/assets/{id}", s.handleVaultPatchAsset)
@@ -72,6 +73,8 @@ func (s *Server) registerVaultRoutes() {
 	// Collections (boards & 9-slot subject kits).
 	s.mux.HandleFunc("GET /api/v1/vault/collections", s.handleVaultListCollections)
 	s.mux.HandleFunc("POST /api/v1/vault/collections", s.handleVaultCreateCollection)
+	s.mux.HandleFunc("PATCH /api/v1/vault/collections/{id}", s.handleVaultPatchCollection)
+	s.mux.HandleFunc("DELETE /api/v1/vault/collections/{id}", s.handleVaultDeleteCollection)
 	s.mux.HandleFunc("GET /api/v1/vault/collections/{id}", s.handleVaultGetCollection)
 	s.mux.HandleFunc("PUT /api/v1/vault/collections/{id}/items", s.handleVaultUpsertCollectionItem)
 	s.mux.HandleFunc("POST /api/v1/vault/collections/{id}/items", s.handleVaultUpsertCollectionItem)
@@ -745,6 +748,68 @@ func (s *Server) handleVaultGetCollection(w http.ResponseWriter, r *http.Request
 	WriteJSON(w, http.StatusOK, dto)
 }
 
+// A malformed ETag cannot match a stored revision (which starts at one).
+// Let the store distinguish a missing collection from a revision conflict.
+func collectionIfMatch(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	raw := strings.TrimSpace(r.Header.Get("If-Match"))
+	if raw == "" {
+		writeErrorCode(w, domain.ErrPreconditionRequired, "If-Match header is required", nil)
+		return 0, false
+	}
+	rev, _ := parseVaultETagRevision(raw)
+	return rev, true
+}
+
+func (s *Server) handleVaultPatchCollection(w http.ResponseWriter, r *http.Request) {
+	vault, ok := s.ensureVault(w)
+	if !ok {
+		return
+	}
+	rev, ok := collectionIfMatch(w, r)
+	if !ok {
+		return
+	}
+	var req *apitypes.UpdateCollectionRequest
+	if err := decodeJSONBody(r, &req); err != nil {
+		WriteError(w, err)
+		return
+	}
+	if req == nil {
+		writeErrorCode(w, domain.ErrInvalidArgument, "collection patch must be an object", nil)
+		return
+	}
+	patch := kernel.UpdateCollectionPatch{Kind: (*domain.CollectionKind)(req.Kind), DefaultsJSON: sanitizeRawJSON(req.DefaultsJSON)}
+	if req.Name != nil {
+		name := SanitizeString(*req.Name)
+		patch.Name = &name
+	}
+	col, err := vault.UpdateCollection(r.Context(), r.PathValue("id"), rev, patch)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	dto := toCollectionDTO(col)
+	w.Header().Set("ETag", dto.ETag)
+	WriteJSON(w, http.StatusOK, dto)
+}
+
+func (s *Server) handleVaultDeleteCollection(w http.ResponseWriter, r *http.Request) {
+	vault, ok := s.ensureVault(w)
+	if !ok {
+		return
+	}
+	rev, ok := collectionIfMatch(w, r)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	if err := vault.DeleteCollection(r.Context(), id, rev); err != nil {
+		WriteError(w, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]string{"deleted": SanitizeString(id)})
+}
+
 func (s *Server) handleVaultUpsertCollectionItem(w http.ResponseWriter, r *http.Request) {
 	vault, ok := s.ensureVault(w)
 	if !ok {
@@ -1102,8 +1167,8 @@ func toCollectionDTO(c domain.Collection) apitypes.CollectionDTO {
 	items := make([]apitypes.CollectionItemDTO, len(c.Items))
 	for i, it := range c.Items {
 		items[i] = apitypes.CollectionItemDTO{
-			CollectionID: it.CollectionID,
-			AssetID:      it.AssetID,
+			CollectionID: SanitizeString(it.CollectionID),
+			AssetID:      SanitizeString(it.AssetID),
 			Position:     it.Position,
 			BindingRole:  SanitizeString(it.BindingRole),
 			InheritJSON:  sanitizeRawJSON(it.InheritJSON),
@@ -1111,7 +1176,7 @@ func toCollectionDTO(c domain.Collection) apitypes.CollectionDTO {
 		}
 	}
 	return apitypes.CollectionDTO{
-		ID:           c.ID,
+		ID:           SanitizeString(c.ID),
 		Kind:         string(c.Kind),
 		Name:         SanitizeString(c.Name),
 		DefaultsJSON: sanitizeRawJSON(c.DefaultsJSON),

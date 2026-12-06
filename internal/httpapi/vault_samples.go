@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/png"
 	"net/http"
+	"slices"
 
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/kernel"
@@ -24,43 +25,54 @@ type demoSample struct {
 	paint   func() *image.RGBA
 }
 
+// SHA-256 of the four M4 PNGs bound by the original demo kit. Match the
+// original bindings and content so a reseed preserves custom members and assets.
+var previousDemoBlobs = map[string]string{
+	"identity_source":    "de4c937b8717b57cdda944c3bc2822eb97b0f77dd32f7202fec2fc830b727203",
+	"body_source":        "3c0961ffbd80ca97d04c36f464a50fdcb5a48503653f80c436257be81e0e79e9",
+	"wardrobe_source":    "8b44a3d2d021f83bfad62e1c5a560b3623d2fa33aec418f6036ff531dc7461d6",
+	"environment_source": "d013420b8260a1f722970090e3bda867a2f607348031156b306e6895007ce176",
+}
+
 var demoSamples = []demoSample{
 	{
-		"Demo Head Core (Warm Terracotta)", domain.SlotHeadCore, domain.ViewDetailFront,
+		"头模参考 · 暖陶光影 (Head Core)", domain.SlotHeadCore, domain.ViewDetailFront,
 		domain.AssetTag{NS: "style", Value: "studio"}, "identity_source",
 		`["face","head_geometry","scalp_interface"]`,
 		`["hairline","hairstyle","expression","makeup","body_identity","body_proportion","wardrobe","accessories","silhouette","material","color_regions","lighting","background","style_constraints"]`,
 		paintHead,
 	},
 	{
-		"Demo Body Core (Slate Neutral)", domain.SlotBodyCore, domain.ViewFrontLeftThreeQuarter,
+		"体态核心 · 暗调中性人台 (Body Core)", domain.SlotBodyCore, domain.ViewFrontLeftThreeQuarter,
 		domain.AssetTag{NS: "style", Value: "studio"}, "body_source",
 		`["body_identity","body_proportion","silhouette"]`,
 		`["face","head_geometry","scalp_interface","hairline","hairstyle","expression","makeup","wardrobe","accessories","material","color_regions","lighting","background","style_constraints"]`,
 		paintBody,
 	},
 	{
-		"Demo Trench Coat (Emerald Gold)", domain.SlotWearable, domain.ViewFrontLeftThreeQuarter,
+		"祖母绿羊毛风衣 (Wearable)", domain.SlotWearable, domain.ViewFrontLeftThreeQuarter,
 		domain.AssetTag{NS: "style", Value: "editorial"}, "wardrobe_source",
 		`["wardrobe","silhouette","material","color_regions"]`,
 		`["face","head_geometry","scalp_interface","hairline","hairstyle","expression","makeup","body_identity","body_proportion","accessories","lighting","background","style_constraints"]`,
 		paintCoat,
 	},
 	{
-		"Demo Hair & Surface (Violet Silk)", domain.SlotSurfaceCoat, domain.ViewLeftProfile,
+		"紫丝发流表层质感 (Surface Coat)", domain.SlotSurfaceCoat, domain.ViewLeftProfile,
 		domain.AssetTag{NS: "style", Value: "editorial"}, "", "", "", paintSilk,
 	},
 	{
-		"Demo Rainy Neon Street (16:9 Mood)", domain.SlotEnvironmentRef, domain.ViewDetailFront,
+		"雨夜霓虹街景 · 氛围基壳 (16:9)", domain.SlotEnvironmentRef, domain.ViewDetailFront,
 		domain.AssetTag{NS: "mood", Value: "neon"}, "environment_source",
 		`["background","lighting"]`,
 		`["face","head_geometry","scalp_interface","hairline","hairstyle","expression","makeup","body_identity","body_proportion","wardrobe","accessories","silhouette","material","color_regions","style_constraints"]`,
 		paintStreet,
 	},
 	{
-		"Demo Brass Lantern (Amber Prop)", domain.SlotAccessory, domain.ViewBack,
+		"古铜提灯 · 暖光核心道具 (Accessory)", domain.SlotAccessory, domain.ViewBack,
 		domain.AssetTag{NS: "prop", Value: "hero"}, "", "", "", paintLantern,
 	},
+	{"水墨雨巷庭院 · 广角场景 (16:9)", domain.SlotEnvironmentShell, domain.ViewDetailFront, domain.AssetTag{NS: "mood", Value: "inkwash"}, "", "", "", paintCourtyard},
+	{"冷暖双色影棚光效研究 (3:4)", domain.SlotPreview, domain.ViewFrontRightThreeQuarter, domain.AssetTag{NS: "style", Value: "chiaroscuro"}, "", "", "", paintStudio},
 }
 
 func (s *Server) handleSeedSamples(w http.ResponseWriter, r *http.Request) {
@@ -122,10 +134,19 @@ func (s *Server) handleSeedSamples(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, it := range kit {
 		it.CollectionID = col.ID
+		if slices.ContainsFunc(col.Items, func(existing domain.CollectionItem) bool {
+			return existing.AssetID == it.AssetID && existing.Position == it.Position && existing.BindingRole == it.BindingRole && bytes.Equal(existing.InheritJSON, it.InheritJSON) && bytes.Equal(existing.ForbidJSON, it.ForbidJSON)
+		}) {
+			continue
+		}
 		if err := v.UpsertCollectionItem(ctx, it); err != nil {
 			WriteError(w, err)
 			return
 		}
+	}
+	if err := removeReplacedDemoBindings(ctx, v, col, kit); err != nil {
+		WriteError(w, err)
+		return
 	}
 	col, err = v.GetCollection(ctx, col.ID)
 	if err != nil {
@@ -135,6 +156,30 @@ func (s *Server) handleSeedSamples(w http.ResponseWriter, r *http.Request) {
 	dto := toCollectionDTO(col)
 	res.Collection = &dto
 	WriteJSON(w, http.StatusOK, res)
+}
+
+func removeReplacedDemoBindings(ctx context.Context, v kernel.VaultStore, previous domain.Collection, current []domain.CollectionItem) error {
+	for _, old := range previous.Items {
+		matches := slices.ContainsFunc(current, func(it domain.CollectionItem) bool {
+			return it.AssetID != old.AssetID && it.BindingRole == old.BindingRole && it.Position == old.Position && bytes.Equal(it.InheritJSON, old.InheritJSON) && bytes.Equal(it.ForbidJSON, old.ForbidJSON)
+		})
+		if !matches {
+			continue
+		}
+		asset, err := v.GetAsset(ctx, old.AssetID)
+		if e, ok := domain.AsAPIError(err); ok && e.Code == domain.ErrNotFound {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if asset.SourceLabel == "demo" && asset.BlobSHA256 == previousDemoBlobs[old.BindingRole] {
+			if err := v.RemoveCollectionItem(ctx, previous.ID, old.AssetID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func sampleCollection(ctx context.Context, v kernel.VaultStore) (domain.Collection, error) {

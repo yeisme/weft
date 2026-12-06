@@ -297,3 +297,13 @@ type RenderEvidence struct {
 	StaleDigest           bool            `json:"stale_digest,omitempty"`
 	CreatedAt             time.Time       `json:"created_at"`
 }
+
+// SolutionEvidenceSummary keeps the preferred cover separate from the most recent activity.
+type SolutionEvidenceSummary struct {
+	SolutionRef         string
+	TotalCount          int
+	ApprovedCount       int
+	LatestOutputAssetID string
+	LatestCreatedAt     time.Time
+	RecentAssetIDs      []string
+}

@@ -180,9 +180,11 @@ func (s *Server) registerRoutes() {
 	// Browser one-time token login exchange.
 	s.mux.HandleFunc("GET /auth/login", s.handleAuthLogin)
 	s.mux.HandleFunc("GET /api/v1/auth/status", s.handleAuthStatus)
+	s.mux.HandleFunc("POST /api/v1/auth/logout", s.handleAuthLogout)
 	s.mux.HandleFunc("POST /api/v1/auth/session", s.handleAuthSession)
 
 	// Control plane health, dependencies, and privileged admin routes (UDS or token-only).
+	s.mux.HandleFunc("GET /api/v1/mcp/status", s.handleMCPStatus)
 	s.mux.HandleFunc("GET /api/v1/health", s.handleHealth)
 	s.mux.HandleFunc("GET /api/v1/dependencies", s.handleDependencies)
 	s.mux.HandleFunc("POST /api/v1/admin/drain", s.handleDrain)

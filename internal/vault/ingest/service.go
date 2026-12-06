@@ -537,6 +537,14 @@ func (s *Service) CreateCollection(ctx context.Context, col domain.Collection) (
 	return s.store.CreateCollection(ctx, col)
 }
 
+func (s *Service) UpdateCollection(ctx context.Context, id string, expectedRev int64, patch kernel.UpdateCollectionPatch) (domain.Collection, error) {
+	return s.store.UpdateCollection(ctx, id, expectedRev, patch)
+}
+
+func (s *Service) DeleteCollection(ctx context.Context, id string, expectedRev int64) error {
+	return s.store.DeleteCollection(ctx, id, expectedRev)
+}
+
 // UpsertCollectionItem delegates to store.UpsertCollectionItem.
 func (s *Service) UpsertCollectionItem(ctx context.Context, item domain.CollectionItem) error {
 	return s.store.UpsertCollectionItem(ctx, item)

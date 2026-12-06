@@ -81,7 +81,7 @@ func printHelp(w io.Writer) {
 	fmt.Fprintln(w, `weft — local-first prompt template, contract & asset vault workbench
 
 Usage:
-  weft up [--addr 127.0.0.1:0] [--dev-ui URL] [--allow-root alias=/dir] [--watch-dir DIR] [--no-browser]
+  weft up [--addr 127.0.0.1:0] [--dev-ui URL] [--allow-root alias=/dir] [--watch-dir DIR] [--no-browser] [--dev-reusable-token]
       Start single-binary embedded Weft Studio UI + /api/v1 control plane
 
   weft serve [--uds | --addr 127.0.0.1:0] [--detach] [--idle-timeout 15m] [--allow-root alias=/dir] [--watch-dir DIR] [--token-out FILE]
@@ -122,11 +122,16 @@ func (s *stringListFlag) Set(v string) error {
 	return nil
 }
 
+func registerDevReusableTokenFlag(fs *flag.FlagSet) *bool {
+	return fs.Bool("dev-reusable-token", os.Getenv("WEFT_DEV_REUSABLE_TOKEN") == "1", "Allow repeated exchanges of the startup login token until it expires (development only)")
+}
+
 func runUp(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("up", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	addr := fs.String("addr", app.DefaultListenAddr, "Loopback listen address (default 127.0.0.1:0)")
 	devUI := fs.String("dev-ui", "", "Optional loopback dev UI upstream URL (e.g. http://127.0.0.1:5178)")
+	devReusableToken := registerDevReusableTokenFlag(fs)
 	noBrowser := fs.Bool("no-browser", false, "Do not attempt to open the login URL in a browser")
 	var allowRoots stringListFlag
 	var devOrigins stringListFlag
@@ -153,12 +158,13 @@ func runUp(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	defer stop()
 
 	rt, err := app.StartServer(sigCtx, app.ServerConfig{
-		Addr:           *addr,
-		EnableUI:       true,
-		DevUIURL:       *devUI,
-		AllowedOrigins: devOrigins,
-		AllowedRoots:   roots,
-		WatchDirs:      effectiveWatchDirs,
+		Addr:             *addr,
+		EnableUI:         true,
+		DevReusableToken: *devReusableToken,
+		DevUIURL:         *devUI,
+		AllowedOrigins:   devOrigins,
+		AllowedRoots:     roots,
+		WatchDirs:        effectiveWatchDirs,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)

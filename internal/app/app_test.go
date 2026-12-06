@@ -24,6 +24,7 @@ import (
 	"github.com/yeisme/weft/internal/client"
 	"github.com/yeisme/weft/internal/daemon"
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/httpapi"
 	"github.com/yeisme/weft/internal/platform"
 	"github.com/yeisme/weft/internal/registry"
 	"github.com/yeisme/weft/pkg/apitypes"
@@ -1100,5 +1101,21 @@ func TestM3RecipesEvidenceImmutabilityStaleDigestAndWatchFolder(t *testing.T) {
 	}
 	if !foundWatched {
 		t.Fatal("expected allowlisted WatchFolder to auto-ingest watched_drop.png")
+	}
+}
+
+func TestM5StartupLoginToken(t *testing.T) {
+	for _, reusable := range []bool{false, true} {
+		auth := httpapi.NewAuthManager("")
+		token, err := startupLoginToken(auth, reusable)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := auth.ExchangeOneTimeToken(token); !ok {
+			t.Fatal("startup token was not registered")
+		}
+		if _, ok := auth.ExchangeOneTimeToken(token); ok != reusable {
+			t.Errorf("reusable=%t: replay accepted=%t", reusable, ok)
+		}
 	}
 }

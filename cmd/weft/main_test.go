@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"image"
 	"image/color"
@@ -967,4 +968,24 @@ func writeGradientPNGFile(t *testing.T, dir, name string, brightnessShift int) s
 	}
 	_ = f.Close()
 	return p
+}
+
+func TestM5UpReusableTokenOptIn(t *testing.T) {
+	for _, tc := range []struct {
+		env  string
+		args []string
+		want bool
+	}{
+		{"", nil, false}, {"true", nil, false}, {"1", nil, true}, {"", []string{"--dev-reusable-token"}, true}, {"1", []string{"--dev-reusable-token=false"}, false},
+	} {
+		t.Setenv("WEFT_DEV_REUSABLE_TOKEN", tc.env)
+		flags := flag.NewFlagSet("up", flag.ContinueOnError)
+		enabled := registerDevReusableTokenFlag(flags)
+		if err := flags.Parse(tc.args); err != nil {
+			t.Fatal(err)
+		}
+		if *enabled != tc.want {
+			t.Errorf("env=%q args=%v: got %t", tc.env, tc.args, *enabled)
+		}
+	}
 }
