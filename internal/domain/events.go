@@ -49,6 +49,7 @@ type Job struct {
 type EventType string
 
 const (
+	EventRepoGitChanged  EventType = "repo.git.changed"
 	EventSolutionChanged EventType = "solution.changed"
 	EventRepoStatus      EventType = "repo.status"
 	EventJobProgress     EventType = "job.progress"

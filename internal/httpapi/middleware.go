@@ -124,6 +124,29 @@ func isMutatingMethod(method string) bool {
 	}
 }
 
+func isReadOnlyComputeRoute(method, path string) bool {
+	if method != http.MethodPost {
+		return false
+	}
+	if path == "/api/v1/auth/session" {
+		return true
+	}
+	rest, ok := strings.CutPrefix(path, "/api/v1/repos/")
+	if !ok {
+		return false
+	}
+	repo, action, ok := strings.Cut(rest, "/")
+	if !ok || repo == "" {
+		return false
+	}
+	if action == "preview" {
+		return true
+	}
+	recipe, ok := strings.CutPrefix(action, "recipes/")
+	id, check := strings.CutSuffix(recipe, ":check")
+	return ok && check && id != "" && !strings.Contains(id, "/")
+}
+
 // securityMiddleware enforces S1 (Host allowlist, strict Origin guard, no
 // wildcard CORS), browser session/token auth, and S6 (4 MiB MaxBytesReader).
 func (s *Server) securityMiddleware(next http.Handler) http.Handler {
@@ -173,7 +196,7 @@ func (s *Server) securityMiddleware(next http.Handler) http.Handler {
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 
 			if isMutatingMethod(r.Method) {
-				if s.requireAuth && !s.auth.AuthenticateRequest(r) {
+				if s.requireAuth && !isReadOnlyComputeRoute(r.Method, r.URL.Path) && (s.auth == nil || !s.auth.AuthenticateRequest(r)) {
 					writeErrorCode(w, domain.ErrForbiddenOrigin, "missing or invalid authentication token", nil)
 					return
 				}

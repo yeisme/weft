@@ -95,7 +95,7 @@ type CollectionDTO struct {
 	Kind         string              `json:"kind"`
 	Name         string              `json:"name"`
 	DefaultsJSON json.RawMessage     `json:"defaults_json,omitempty"`
-	Items        []CollectionItemDTO `json:"items,omitempty"`
+	Items        []CollectionItemDTO `json:"items"`
 	Revision     int64               `json:"revision"`
 	ETag         string              `json:"etag"`
 	CreatedAt    time.Time           `json:"created_at"`
@@ -207,4 +207,31 @@ type RecordEvidenceRequest struct {
 // ListEvidenceResponse is returned by GET /api/v1/vault/evidence.
 type ListEvidenceResponse struct {
 	Items []RenderEvidenceDTO `json:"items"`
+}
+
+type BatchAssetErrorDTO struct {
+	AssetID string `json:"asset_id"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+type BatchAssetsRequest struct {
+	AssetIDs          []string      `json:"asset_ids"`
+	QAStatus          *string       `json:"qa_status,omitempty"`
+	AddTags           []AssetTagDTO `json:"add_tags,omitempty"`
+	RemoveTags        []AssetTagDTO `json:"remove_tags,omitempty"`
+	AddToCollectionID string        `json:"add_to_collection_id,omitempty"`
+	Delete            bool          `json:"delete,omitempty"`
+}
+
+type BatchAssetsResponse struct {
+	UpdatedIDs []string             `json:"updated_ids"`
+	DeletedIDs []string             `json:"deleted_ids"`
+	Failed     []BatchAssetErrorDTO `json:"failed"`
+}
+
+type SeedSamplesResponse struct {
+	CreatedAssets []AssetDTO     `json:"created_assets"`
+	ReusedCount   int            `json:"reused_count"`
+	Collection    *CollectionDTO `json:"collection"`
 }

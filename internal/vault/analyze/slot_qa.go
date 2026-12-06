@@ -73,9 +73,9 @@ func EvaluateSlotQA(slot domain.AssetSlot, res Result) SlotQAResult {
 		if res.EdgeFringeRatio > 0.25 {
 			addWarning("HIGH_EDGE_FRINGE", "elevated semi-transparent fringe ratio along cutout edges")
 		}
-	case slot == domain.SlotEnvironmentShell:
+	case slot == domain.SlotEnvironmentShell || slot == domain.SlotEnvironmentRef:
 		if res.HasAlpha || res.AlphaCoverage < 0.999 {
-			addError("ENVIRONMENT_NOT_OPAQUE", "environment_shell must be completely opaque with no transparent pixels")
+			addError("ENVIRONMENT_NOT_OPAQUE", "environment asset must be completely opaque with no transparent pixels")
 		}
 	case slot == domain.SlotSemanticObject:
 		if !res.HasAlpha {

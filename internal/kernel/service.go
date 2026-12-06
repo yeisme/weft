@@ -1183,3 +1183,45 @@ func (a eventHubAdapter) Subscribe(ctx context.Context, lastEventID uint64) (Sub
 		Cancel: sub.Cancel,
 	}, nil
 }
+
+func (s *CoreService) RepoDiff(ctx context.Context, repoID, path string, maxBytes int) (domain.DiffResult, error) {
+	rec, err := s.store.Get(repoID)
+	if err != nil {
+		return domain.DiffResult{}, err
+	}
+	return gitx.Diff(ctx, rec.RootPath, path, maxBytes)
+}
+
+func (s *CoreService) RepoHistory(ctx context.Context, repoID, path string, limit int) ([]domain.CommitEntry, error) {
+	rec, err := s.store.Get(repoID)
+	if err != nil {
+		return nil, err
+	}
+	return gitx.Log(ctx, rec.RootPath, path, limit)
+}
+
+func (s *CoreService) RepoCommit(ctx context.Context, repoID string, in domain.RepoCommitInput) (domain.CommitResult, error) {
+	if err := s.requireWritable(); err != nil {
+		return domain.CommitResult{}, err
+	}
+	rec, err := s.store.Get(repoID)
+	if err != nil {
+		return domain.CommitResult{}, err
+	}
+	unlock := s.lockRepoOp(rec.ID)
+	defer unlock()
+	validate := in.Validate == nil || *in.Validate
+	if validate {
+		result, err := s.reg.ValidateCatalog(ctx, rec.RootPath)
+		if err != nil || !result.OK {
+			return domain.CommitResult{}, domain.WrapError(domain.ErrValidationFailed, "catalog validation failed", err)
+		}
+	}
+	result, err := gitx.CommitLocal(ctx, rec.RootPath, in.Message, in.Paths)
+	if err != nil {
+		return domain.CommitResult{}, err
+	}
+	result.Validated = validate
+	_, _ = s.hub.Publish(ctx, domain.EventRepoGitChanged, map[string]string{"repo_id": rec.ID, "commit_hash": result.CommitHash})
+	return result, nil
+}

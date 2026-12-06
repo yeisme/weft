@@ -20,6 +20,8 @@ func DefaultBindingRules(bindingRole string) (inheritJSON json.RawMessage, forbi
 	case "identity_source":
 		return json.RawMessage(`["facial_structure","cranial_shape","skin_tone","eye_color"]`),
 			json.RawMessage(`["expression","makeup","jewelry","wardrobe","background"]`)
+	case "body_source":
+		return json.RawMessage(`["body_proportions","figure_silhouette"]`), json.RawMessage(`["face","wardrobe","background"]`)
 	case "wardrobe_source":
 		return json.RawMessage(`["garment_silhouette","fabric_material","color_regions","layer_order"]`),
 			json.RawMessage(`["face","hairline","expression","body_identity","background"]`)
@@ -99,7 +101,12 @@ func (s *Store) ListCollections(ctx context.Context, kind domain.CollectionKind)
 	}
 	query += ` ORDER BY updated_at DESC, id DESC`
 
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, domain.WrapError(domain.ErrInternal, "failed to list collections", err)
 	}
@@ -117,12 +124,24 @@ func (s *Store) ListCollections(ctx context.Context, kind domain.CollectionKind)
 		return nil, domain.WrapError(domain.ErrInternal, "failed iterating collections", err)
 	}
 
+	if len(cols) == 0 {
+		return cols, nil
+	}
+	index := make(map[string]int, len(cols))
 	for i := range cols {
-		items, err := loadCollectionItems(ctx, s.db, cols[i].ID)
-		if err != nil {
-			return nil, err
-		}
-		cols[i].Items = items
+		index[cols[i].ID] = i
+	}
+	filter := ""
+	if kind != "" {
+		filter = "WHERE collection_id IN (SELECT id FROM collections WHERE kind = ?)"
+	}
+	items, err := queryCollectionItems(ctx, tx, filter, args...)
+	if err != nil {
+		return nil, err
+	}
+	for _, it := range items {
+		i := index[it.CollectionID]
+		cols[i].Items = append(cols[i].Items, it)
 	}
 	return cols, nil
 }
@@ -268,12 +287,14 @@ func scanCollection(sc rowScanner) (domain.Collection, error) {
 }
 
 func loadCollectionItems(ctx context.Context, q dbExecQuerier, collectionID string) ([]domain.CollectionItem, error) {
+	return queryCollectionItems(ctx, q, "WHERE collection_id = ?", collectionID)
+}
+
+func queryCollectionItems(ctx context.Context, q dbExecQuerier, filter string, args ...any) ([]domain.CollectionItem, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT collection_id, asset_id, position, binding_role, inherit_json, forbid_json
+  SELECT collection_id, asset_id, position, binding_role, inherit_json, forbid_json
 		FROM collection_items
-		WHERE collection_id = ?
-		ORDER BY position ASC, asset_id ASC`,
-		collectionID,
+		`+filter+` ORDER BY collection_id, position, asset_id`, args...,
 	)
 	if err != nil {
 		return nil, domain.WrapError(domain.ErrInternal, "failed to load collection items", err)

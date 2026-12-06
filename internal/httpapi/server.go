@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/yeisme/weft/internal/domain"
@@ -23,17 +24,18 @@ import (
 
 // Server exposes the hardened /api/v1 REST + SSE HTTP API and optional UI handler.
 type Server struct {
-	svc               kernel.Service
-	events            kernel.EventHub
-	mux               *http.ServeMux
-	handler           http.Handler
-	allowedOrigins    map[string]struct{}
-	auth              *AuthManager
-	requireAuth       bool
-	maxBodyBytes      int64
-	sseHeartbeat      time.Duration
-	uiHandler         http.Handler
-	dependencyChecker func(ctx context.Context) []DependencyStatus
+	seedMu              sync.Mutex
+	svc                 kernel.Service
+	events              kernel.EventHub
+	mux                 *http.ServeMux
+	handler             http.Handler
+	allowedOrigins      map[string]struct{}
+	auth                *AuthManager
+	requireAuth         bool
+	maxBodyBytes        int64
+	sseHeartbeat        time.Duration
+	uiHandler           http.Handler
+	dependencyChecker   func(ctx context.Context) []DependencyStatus
 	deleteRepo          func(ctx context.Context, repoID string) error
 	deleteSolution      func(ctx context.Context, key domain.SolutionKey, expectedRev string) error
 	drain               func(ctx context.Context) (apitypes.DrainResponse, error)
@@ -80,16 +82,16 @@ func NewServer(svc kernel.Service, opts Options) *Server {
 	}
 
 	s := &Server{
-		svc:               svc,
-		events:            hub,
-		mux:               http.NewServeMux(),
-		allowedOrigins:    buildAllowedOriginSet(opts.AllowedOrigins),
-		auth:              authMgr,
-		requireAuth:       requireAuth,
-		maxBodyBytes:      maxBody,
-		sseHeartbeat:      heartbeat,
-		uiHandler:         opts.UIHandler,
-		dependencyChecker: depChecker,
+		svc:                 svc,
+		events:              hub,
+		mux:                 http.NewServeMux(),
+		allowedOrigins:      buildAllowedOriginSet(opts.AllowedOrigins),
+		auth:                authMgr,
+		requireAuth:         requireAuth,
+		maxBodyBytes:        maxBody,
+		sseHeartbeat:        heartbeat,
+		uiHandler:           opts.UIHandler,
+		dependencyChecker:   depChecker,
 		deleteRepo:          opts.DeleteRepo,
 		deleteSolution:      opts.DeleteSolution,
 		drain:               opts.Drain,
@@ -177,6 +179,8 @@ func hasPathTraversal(r *http.Request) bool {
 func (s *Server) registerRoutes() {
 	// Browser one-time token login exchange.
 	s.mux.HandleFunc("GET /auth/login", s.handleAuthLogin)
+	s.mux.HandleFunc("GET /api/v1/auth/status", s.handleAuthStatus)
+	s.mux.HandleFunc("POST /api/v1/auth/session", s.handleAuthSession)
 
 	// Control plane health, dependencies, and privileged admin routes (UDS or token-only).
 	s.mux.HandleFunc("GET /api/v1/health", s.handleHealth)
@@ -186,6 +190,9 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/v1/admin/vault/gc", s.handleAdminVaultGC)
 
 	// Repositories.
+	s.mux.HandleFunc("GET /api/v1/repos/{r}/diff", s.handleRepoDiff)
+	s.mux.HandleFunc("GET /api/v1/repos/{r}/history", s.handleRepoHistory)
+	s.mux.HandleFunc("POST /api/v1/repos/{r}/commit", s.handleRepoCommit)
 	s.mux.HandleFunc("GET /api/v1/repos", s.handleListRepos)
 	s.mux.HandleFunc("POST /api/v1/repos", s.handleRegisterRepo)
 	s.mux.HandleFunc("DELETE /api/v1/repos/{r}", s.handleDeleteRepo)

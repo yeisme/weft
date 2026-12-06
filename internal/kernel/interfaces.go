@@ -279,6 +279,9 @@ type Service interface {
 
 	ListRepos(ctx context.Context) ([]domain.RepoSummary, error)
 	RegisterRepo(ctx context.Context, in RegisterRepoInput) (domain.RepoSummary, error)
+	RepoDiff(ctx context.Context, repoID, path string, maxBytes int) (domain.DiffResult, error)
+	RepoHistory(ctx context.Context, repoID, path string, limit int) ([]domain.CommitEntry, error)
+	RepoCommit(ctx context.Context, repoID string, in domain.RepoCommitInput) (domain.CommitResult, error)
 	RepoStatus(ctx context.Context, repoID string) (domain.RepoStatus, error)
 	RepoFacets(ctx context.Context, repoID string) (domain.RepoFacets, error)
 

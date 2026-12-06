@@ -16,11 +16,12 @@ import (
 
 var (
 	// Matches common Unix host absolute paths while avoiding URLs and /api/v1 paths.
-	unixHostPathPattern = regexp.MustCompile("(?m)(^|[\\s\"'(=:,\\[])(/(?:Users|home|private|tmp|var|etc|opt|usr|Library|Applications|System|Volumes|run|root|proc|sys|dev|mnt|srv|bin|sbin)(?:/[^\\s\"'`)\\]}:;,\\x60]*)?)")
+	homePathPattern     = regexp.MustCompile(`/(?:Users|home)/[^\s"'()<>\]}:,;]*`)
+	unixHostPathPattern = regexp.MustCompile("(?m)(^|[\\s\"'(=:,\\[+<>\x60-])(/(?:Users|home|private|tmp|var|etc|opt|usr|Library|Applications|System|Volumes|run|root|proc|sys|dev|mnt|srv|bin|sbin)(?:/[^\\s\"'`)\\]}:;,\\x60]*)?)")
 
 	// Matches Windows drive absolute paths (C:\... or C:/...) and UNC paths (\\host\share).
-	winDrivePathPattern = regexp.MustCompile("(?i)(^|[\\s\"'(=:,\\[])([A-Z]:[\\\\/][^\\s\"'`)\\]}:;,\\x60]*)")
-	winUNCPathPattern   = regexp.MustCompile("(^|[\\s\"'(=:,\\[])(\\\\\\\\[A-Za-z0-9._-]+\\\\[^\\s\"'`)\\]}:;,\\x60]*)")
+	winDrivePathPattern = regexp.MustCompile("(?i)(^|[\\s\"'(=:,\\[+<>\x60-])([A-Z]:[\\\\/][^\\s\"'`)\\]}:;,\\x60]*)")
+	winUNCPathPattern   = regexp.MustCompile("(^|[\\s\"'(=:,\\[+<>\x60-])(\\\\\\\\[A-Za-z0-9._-]+\\\\[^\\s\"'`)\\]}:;,\\x60]*)")
 )
 
 // ContainsHostAbsolutePath reports whether s appears to contain a host-specific
@@ -29,7 +30,7 @@ func ContainsHostAbsolutePath(s string) bool {
 	if s == "" {
 		return false
 	}
-	return unixHostPathPattern.MatchString(s) ||
+	return homePathPattern.MatchString(s) || unixHostPathPattern.MatchString(s) ||
 		winDrivePathPattern.MatchString(s) ||
 		winUNCPathPattern.MatchString(s)
 }
@@ -40,7 +41,8 @@ func SanitizeString(s string) string {
 	if s == "" {
 		return s
 	}
-	out := unixHostPathPattern.ReplaceAllString(s, `${1}<redacted-path>`)
+	out := homePathPattern.ReplaceAllString(s, "<redacted-path>")
+	out = unixHostPathPattern.ReplaceAllString(out, `${1}<redacted-path>`)
 	out = winDrivePathPattern.ReplaceAllString(out, `${1}<redacted-path>`)
 	out = winUNCPathPattern.ReplaceAllString(out, `${1}<redacted-path>`)
 	return out

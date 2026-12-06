@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -107,6 +108,14 @@ func (s *Server) handleRecipeAction(w http.ResponseWriter, r *http.Request) {
 	if recipeID == "" {
 		writeErrorCode(w, domain.ErrInvalidArgument, "recipe id is required", nil)
 		return
+	}
+	// The checker has no body parameters. Consume chunked input through the
+	// middleware's MaxBytesReader before doing the computation.
+	if r.Body != nil {
+		if _, err := io.Copy(io.Discard, r.Body); err != nil {
+			WriteError(w, err)
+			return
+		}
 	}
 	rs, ok := s.ensureRecipes(w)
 	if !ok {
