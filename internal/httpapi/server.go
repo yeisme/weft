@@ -19,12 +19,16 @@ import (
 
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/kernel"
+	"github.com/yeisme/weft/internal/platform"
+	"github.com/yeisme/weft/internal/remotes"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
 // Server exposes the hardened /api/v1 REST + SSE HTTP API and optional UI handler.
 type Server struct {
 	seedMu              sync.Mutex
+	remoteMu            sync.RWMutex
+	remotes             *remotes.Service
 	svc                 kernel.Service
 	events              kernel.EventHub
 	mux                 *http.ServeMux
@@ -81,7 +85,11 @@ func NewServer(svc kernel.Service, opts Options) *Server {
 		hub = svc.Events()
 	}
 
+	if opts.DataDir == "" {
+		opts.DataDir, _ = platform.DataDir()
+	}
 	s := &Server{
+		remotes:             remotes.NewService(opts.DataDir),
 		svc:                 svc,
 		events:              hub,
 		mux:                 http.NewServeMux(),
@@ -226,6 +234,7 @@ func (s *Server) registerRoutes() {
 
 	// Local Asset Vault & Scoped Media Capability routes (M2).
 	s.registerVaultRoutes()
+	s.registerStudioRoutes()
 
 	// Recipes pipeline & append-only Render Evidence routes (M3).
 	s.registerRecipeEvidenceRoutes()
@@ -854,6 +863,10 @@ func (s *Server) handleDeleteSolution(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSolutionAction(w http.ResponseWriter, r *http.Request) {
 	rawID := r.PathValue("id")
+	if id, ok := strings.CutSuffix(rawID, ":fork"); ok {
+		s.handleSolutionFork(w, r, id)
+		return
+	}
 	if !strings.HasSuffix(rawID, ":apply") {
 		writeErrorCode(w, domain.ErrNotFound, "API endpoint not found", nil)
 		return

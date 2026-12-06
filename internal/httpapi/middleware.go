@@ -131,6 +131,10 @@ func isReadOnlyComputeRoute(method, path string) bool {
 	if path == "/api/v1/auth/session" || path == "/api/v1/auth/logout" {
 		return true
 	}
+	if rest, ok := strings.CutPrefix(path, "/api/v1/drama/projects/"); ok {
+		id, ok := strings.CutSuffix(rest, ":compile-export")
+		return ok && id != "" && !strings.ContainsAny(id, "/:")
+	}
 	rest, ok := strings.CutPrefix(path, "/api/v1/repos/")
 	if !ok {
 		return false

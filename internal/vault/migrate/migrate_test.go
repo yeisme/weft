@@ -31,11 +31,12 @@ func TestMigrationsUpDown(t *testing.T) {
 	}
 
 	ver, err := migrate.Version(ctx, db)
-	if err != nil || ver != 2 {
-		t.Fatalf("Version = (%d, %v), want (2, nil)", ver, err)
+	if err != nil || ver != 3 {
+		t.Fatalf("Version = (%d, %v), want (3, nil)", ver, err)
 	}
 
 	expectedTables := []string{
+		"drama_projects", "drama_stage_items", "remote_sources",
 		"blobs", "assets", "asset_tags", "collections", "collection_items",
 		"template_asset_links", "render_evidence", "asset_fts", "jobs", "schema_migrations",
 	}
@@ -44,6 +45,28 @@ func TestMigrationsUpDown(t *testing.T) {
 		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?`, tbl).Scan(&cnt); err != nil || cnt != 1 {
 			t.Fatalf("expected table %q after Up, got cnt=%d err=%v", tbl, cnt, err)
 		}
+	}
+
+	var idx string
+	if err := db.QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='index' AND name='drama_stage_order'`).Scan(&idx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO drama_projects(id,title,created_at,updated_at) VALUES('p','episode','','');
+        INSERT INTO drama_stage_items(id,project_id,stage,title,updated_at) VALUES('i','p','story','opening','');
+        INSERT INTO remote_sources(id,name,kind,url,created_at,updated_at) VALUES('r','feed','registry_http','https://example.org','','');`); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{`UPDATE drama_stage_items SET stage='credits'`, `UPDATE drama_stage_items SET status='published'`, `UPDATE remote_sources SET auth_mode='plain'`, `UPDATE remote_sources SET tier='other'`, `UPDATE remote_sources SET kind='file'`} {
+		if _, err := db.ExecContext(ctx, bad); err == nil {
+			t.Fatalf("accepted illegal value: %s", bad)
+		}
+	}
+	if _, err := db.ExecContext(ctx, "DELETE FROM drama_projects WHERE id='p'"); err != nil {
+		t.Fatal(err)
+	}
+	var children int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM drama_stage_items").Scan(&children); err != nil || children != 0 {
+		t.Fatal(children, err)
 	}
 
 	// Verify render_evidence BEFORE UPDATE trigger aborts with EVIDENCE_IMMUTABLE.
@@ -68,6 +91,9 @@ func TestMigrationsUpDown(t *testing.T) {
 	// Down must cleanly remove all schema tables and reset version to 0.
 	if err := migrate.Down(ctx, db); err != nil {
 		t.Fatalf("migrate.Down: %v", err)
+	}
+	if err := migrate.Down(ctx, db); err != nil {
+		t.Fatalf("second Down: %v", err)
 	}
 	ver, err = migrate.Version(ctx, db)
 	if err != nil || ver != 0 {

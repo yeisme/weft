@@ -52,7 +52,7 @@ func (s *Server) MediaServer() *MediaServer {
 }
 
 func (s *Server) bodyLimitForRequest(r *http.Request) int64 {
-	if r.Method == http.MethodPost && r.URL.Path == "/api/v1/vault/assets:ingest" {
+	if r.Method == http.MethodPost && (r.URL.Path == "/api/v1/vault/assets:ingest" || r.URL.Path == "/api/v1/packs:import") {
 		return VaultMaxIngestBytes
 	}
 	return s.maxBodyBytes

@@ -206,6 +206,12 @@ type UpdateCollectionPatch struct {
 // VaultStore manages the local SQLite WAL + CAS Asset Vault, collections,
 // and template_asset_links overlays.
 type VaultStore interface {
+	StudioStore
+	AssetStore
+}
+
+// AssetStore is the asset and collection API used by the MCP adapters.
+type AssetStore interface {
 	IngestAsset(ctx context.Context, in IngestAssetInput) (domain.Asset, bool, error)
 	GetAsset(ctx context.Context, id string) (domain.Asset, error)
 	ListAssets(ctx context.Context, q ListAssetsQuery) (AssetPage, error)

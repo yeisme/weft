@@ -82,18 +82,25 @@ func (s *Server) handleSeedSamples(w http.ResponseWriter, r *http.Request) {
 	}
 	s.seedMu.Lock()
 	defer s.seedMu.Unlock()
-	ctx := r.Context()
+	res, err := seedSamples(r.Context(), v)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, res)
+}
+
+func seedSamples(ctx context.Context, v kernel.VaultStore) (apitypes.SeedSamplesResponse, error) {
+
 	res := apitypes.SeedSamplesResponse{CreatedAssets: []apitypes.AssetDTO{}}
 	var kit []domain.CollectionItem
 	for _, sample := range demoSamples {
 		if err := ctx.Err(); err != nil {
-			WriteError(w, err)
-			return
+			return res, err
 		}
 		var buf bytes.Buffer
 		if err := png.Encode(&buf, sample.paint()); err != nil {
-			WriteError(w, err)
-			return
+			return res, err
 		}
 		asset, hit, err := v.IngestAsset(ctx, kernel.IngestAssetInput{
 			Reader: &buf, Kind: domain.AssetKindSlot, Slot: sample.slot, ViewID: sample.view,
@@ -101,15 +108,13 @@ func (s *Server) handleSeedSamples(w http.ResponseWriter, r *http.Request) {
 			Tags: []domain.AssetTag{{NS: "sample", Value: "demo"}, sample.tag},
 		})
 		if err != nil {
-			WriteError(w, err)
-			return
+			return res, err
 		}
 		if sample.slot != domain.SlotSurfaceCoat && asset.QAStatus != domain.QAApproved {
 			qa := domain.QAApproved
 			asset, err = v.UpdateAsset(ctx, asset.ID, asset.Revision, kernel.UpdateAssetPatch{QAStatus: &qa})
 			if err != nil {
-				WriteError(w, err)
-				return
+				return res, err
 			}
 		}
 		if hit {
@@ -129,8 +134,7 @@ func (s *Server) handleSeedSamples(w http.ResponseWriter, r *http.Request) {
 	}
 	col, err := sampleCollection(ctx, v)
 	if err != nil {
-		WriteError(w, err)
-		return
+		return res, err
 	}
 	for _, it := range kit {
 		it.CollectionID = col.ID
@@ -140,22 +144,19 @@ func (s *Server) handleSeedSamples(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if err := v.UpsertCollectionItem(ctx, it); err != nil {
-			WriteError(w, err)
-			return
+			return res, err
 		}
 	}
 	if err := removeReplacedDemoBindings(ctx, v, col, kit); err != nil {
-		WriteError(w, err)
-		return
+		return res, err
 	}
 	col, err = v.GetCollection(ctx, col.ID)
 	if err != nil {
-		WriteError(w, err)
-		return
+		return res, err
 	}
 	dto := toCollectionDTO(col)
 	res.Collection = &dto
-	WriteJSON(w, http.StatusOK, res)
+	return res, nil
 }
 
 func removeReplacedDemoBindings(ctx context.Context, v kernel.VaultStore, previous domain.Collection, current []domain.CollectionItem) error {

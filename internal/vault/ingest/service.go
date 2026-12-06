@@ -63,6 +63,7 @@ type analyzeTask struct {
 // Service implements kernel.VaultStore with content-addressed storage, SQLite
 // WAL persistence, and decoupled async media analysis.
 type Service struct {
+	kernel.StudioStore
 	cas        *cas.Store
 	store      *store.Store
 	events     kernel.EventHub
@@ -123,15 +124,16 @@ func NewService(ctx context.Context, cfg Config) (*Service, error) {
 
 	svcCtx, cancel := context.WithCancel(context.Background())
 	s := &Service{
-		cas:        casStore,
-		store:      sqlStore,
-		events:     cfg.EventHub,
-		readOnly:   cfg.ReadOnly,
-		workers:    workers,
-		onAnalyzed: cfg.OnAnalyzed,
-		ctx:        svcCtx,
-		cancel:     cancel,
-		inFlight:   make(map[string]chan struct{}),
+		StudioStore: sqlStore,
+		cas:         casStore,
+		store:       sqlStore,
+		events:      cfg.EventHub,
+		readOnly:    cfg.ReadOnly,
+		workers:     workers,
+		onAnalyzed:  cfg.OnAnalyzed,
+		ctx:         svcCtx,
+		cancel:      cancel,
+		inFlight:    make(map[string]chan struct{}),
 	}
 	s.cond = sync.NewCond(&s.queueMu)
 

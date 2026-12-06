@@ -32,7 +32,7 @@ const (
 // Config configures the closed 6-tool stdio MCP server.
 type Config struct {
 	Version           string
-	Vault             kernel.VaultStore
+	Vault             kernel.AssetStore
 	Evidence          kernel.EvidenceStore
 	DigestResolver    evidence.DigestResolver
 	AllowWrite        bool
@@ -43,7 +43,7 @@ type Config struct {
 // Server is Weft's closed 6-tool pure-stdio JSON-RPC 2.0 MCP server.
 type Server struct {
 	version           string
-	vault             kernel.VaultStore
+	vault             kernel.AssetStore
 	evidence          kernel.EvidenceStore
 	resolver          evidence.DigestResolver
 	allowWrite        bool
