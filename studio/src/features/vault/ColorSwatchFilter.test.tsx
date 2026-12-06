@@ -2,14 +2,20 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { logoutAuthSession } from '../../api/endpoints/auth'
+import { getEvidenceSummary } from '../../api/endpoints/evidence'
+import { getMCPStatus } from '../../api/endpoints/mcp'
 import {
   batchAssets,
+  deleteCollection,
   getCollection,
+  getVaultFacets,
   listAssets,
+  patchCollection,
   removeCollectionItem,
   seedVaultSamples,
 } from '../../api/endpoints/vault'
-import { AuthBanner } from '../../components/ui/AuthBanner'
+import { UtilityDrawer } from '../../app/UtilityDrawer'
 import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { RecipePipeline } from '../recipes/RecipePipeline'
@@ -21,7 +27,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('M4 Darkroom Vault ColorSwatchFilter, AuthBanner, Vault APIs & Recipe Compact Flow', () => {
+describe('M4/M5 Darkroom Vault ColorSwatchFilter, UtilityDrawer Auth, Wire APIs & Recipe Compact Default', () => {
   it('selects and clears darkroom palette swatches and custom HEX values', () => {
     const onChange = vi.fn()
     const { rerender } = render(<ColorSwatchFilter value={undefined} onChange={onChange} />)
@@ -39,28 +45,51 @@ describe('M4 Darkroom Vault ColorSwatchFilter, AuthBanner, Vault APIs & Recipe C
     expect(onChange).toHaveBeenCalledWith(undefined)
   })
 
-  it('unlocks read-only auth preview session via POST /api/v1/auth/session', async () => {
+  it('unlocks read-only auth session via UtilityDrawer POST /api/v1/auth/session', async () => {
     setStudioLocale('en')
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(
-        JSON.stringify({ auth_required: true, authenticated: true, readonly_mode: false }),
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/api/v1/auth/session') {
+        return new Response(
+          JSON.stringify({ auth_required: true, authenticated: true, readonly_mode: false }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(
+        JSON.stringify({
+          ready: true,
+          transport: 'stdio',
+          command: 'weft',
+          args: ['mcp'],
+          tool_count: 6,
+          tools: [],
+          vault_asset_count: 12,
+          kit_count: 3,
+          repo_count: 1,
+        }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    )
+      )
+    })
 
     const qc = createStudioQueryClient()
     render(
       <QueryClientProvider client={qc}>
-        <AuthBanner authStatus={{ auth_required: true, authenticated: false, readonly_mode: false }} />
+        <MemoryRouter>
+          <UtilityDrawer
+            open
+            onClose={vi.fn()}
+            onOpenGitDiff={vi.fn()}
+            authStatus={{ auth_required: true, authenticated: false, readonly_mode: false }}
+            activeRepoId="official"
+          />
+        </MemoryRouter>
       </QueryClientProvider>,
     )
 
-    expect(screen.getByTestId('auth-session-banner')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /unlock session/i }))
     fireEvent.change(screen.getByPlaceholderText(/X-Weft-Token/i), {
       target: { value: 'secret-tok-123' },
     })
-    fireEvent.click(screen.getByRole('button', { name: /^unlock$/i }))
+    fireEvent.click(screen.getByTestId('utility-unlock-submit'))
 
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledWith(
@@ -73,11 +102,11 @@ describe('M4 Darkroom Vault ColorSwatchFilter, AuthBanner, Vault APIs & Recipe C
     })
   })
 
-  it('sends M4 Vault filter query params, batch actions, collection helpers, and sample seed', async () => {
-    const urls: Array<{ url: string; method?: string }> = []
+  it('sends M4/M5 Vault, Collection PATCH/DELETE, Facets, MCP, Logout, and Evidence Summary API calls', async () => {
+    const calls: Array<{ url: string; method?: string }> = []
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      urls.push({ url: String(input), method: init?.method })
-      if (init?.method === 'DELETE') {
+      calls.push({ url: String(input), method: init?.method })
+      if (init?.method === 'DELETE' && String(input).includes('/items/')) {
         return new Response(null, { status: 204 })
       }
       return new Response(
@@ -85,6 +114,11 @@ describe('M4 Darkroom Vault ColorSwatchFilter, AuthBanner, Vault APIs & Recipe C
           items: [],
           total: 0,
           id: 'col_1',
+          deleted: 'col_1',
+          ready: true,
+          auth_required: true,
+          authenticated: false,
+          readonly_mode: false,
           updated_ids: ['ast_1'],
           deleted_ids: [],
           failed: [],
@@ -106,19 +140,31 @@ describe('M4 Darkroom Vault ColorSwatchFilter, AuthBanner, Vault APIs & Recipe C
     await removeCollectionItem('col_1', 'ast_1')
     await batchAssets({ asset_ids: ['ast_1'], qa_status: 'approved' })
     await seedVaultSamples()
+    await patchCollection('col_1', { name: 'renamed-kit' }, 'W/"1"')
+    await deleteCollection('col_1', 'W/"2"')
+    await getVaultFacets()
+    await getMCPStatus()
+    await logoutAuthSession()
+    await getEvidenceSummary('official')
 
-    expect(urls[0].url).toContain('color=%23C9A68B')
-    expect(urls[0].url).toContain('color_dist=42')
-    expect(urls[0].url).toContain('aspect=wide')
-    expect(urls[0].url).toContain('alpha=fake')
-    expect(urls[0].url).toContain('collection_id=col_1')
-    expect(urls[1].url).toBe('/api/v1/vault/collections/col_1')
-    expect(urls[2]).toEqual({ url: '/api/v1/vault/collections/col_1/items/ast_1', method: 'DELETE' })
-    expect(urls[3]).toEqual({ url: '/api/v1/vault/assets:batch', method: 'POST' })
-    expect(urls[4]).toEqual({ url: '/api/v1/vault/samples:seed', method: 'POST' })
+    expect(calls[0].url).toContain('color=%23C9A68B')
+    expect(calls[0].url).toContain('color_dist=42')
+    expect(calls[0].url).toContain('aspect=wide')
+    expect(calls[0].url).toContain('alpha=fake')
+    expect(calls[0].url).toContain('collection_id=col_1')
+    expect(calls[1].url).toBe('/api/v1/vault/collections/col_1')
+    expect(calls[2]).toEqual({ url: '/api/v1/vault/collections/col_1/items/ast_1', method: 'DELETE' })
+    expect(calls[3]).toEqual({ url: '/api/v1/vault/assets:batch', method: 'POST' })
+    expect(calls[4]).toEqual({ url: '/api/v1/vault/samples:seed', method: 'POST' })
+    expect(calls[5]).toEqual({ url: '/api/v1/vault/collections/col_1', method: 'PATCH' })
+    expect(calls[6]).toEqual({ url: '/api/v1/vault/collections/col_1', method: 'DELETE' })
+    expect(calls[7].url).toBe('/api/v1/vault/facets')
+    expect(calls[8].url).toBe('/api/v1/mcp/status')
+    expect(calls[9]).toEqual({ url: '/api/v1/auth/logout', method: 'POST' })
+    expect(calls[10].url).toBe('/api/v1/vault/evidence/summary?repo_id=official')
   })
 
-  it('switches RecipePipeline between Detailed Layers and Compact Flow overview', () => {
+  it('defaults RecipePipeline to Compact Flow and switches to Detailed Layers on click', () => {
     render(
       <MemoryRouter>
         <RecipePipeline
@@ -144,10 +190,11 @@ describe('M4 Darkroom Vault ColorSwatchFilter, AuthBanner, Vault APIs & Recipe C
     )
 
     expect(screen.getByTestId('pipeline-summary-bar')).toHaveTextContent('format → final')
-    expect(screen.getByTestId('recipe-pipeline-layers')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByTestId('recipe-view-compact'))
     expect(screen.getByTestId('recipe-compact-flow')).toBeInTheDocument()
     expect(screen.queryByTestId('recipe-pipeline-layers')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('recipe-view-detailed'))
+    expect(screen.getByTestId('recipe-pipeline-layers')).toBeInTheDocument()
+    expect(screen.queryByTestId('recipe-compact-flow')).not.toBeInTheDocument()
   })
 })

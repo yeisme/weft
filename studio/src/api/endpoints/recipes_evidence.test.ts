@@ -98,9 +98,9 @@ describe('Recipes & Immutable Evidence API clients', () => {
     ])
   })
 
-  it('exposes strictly append-only evidence API (list + POST record, zero update/delete)', async () => {
+  it('exposes strictly read + append-only evidence API (list, summary + POST record, zero update/delete)', async () => {
     const exportedKeys = Object.keys(evidenceModule).sort()
-    expect(exportedKeys).toEqual(['listEvidence', 'recordEvidence'])
+    expect(exportedKeys).toEqual(['getEvidenceSummary', 'listEvidence', 'recordEvidence'])
 
     const calls: Array<{ url: string; method?: string; body?: unknown }> = []
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {

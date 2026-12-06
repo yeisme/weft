@@ -410,3 +410,145 @@ export function formatBytes(bytes?: number): string {
   }
   return `${val >= 10 || idx === 0 ? val.toFixed(0) : val.toFixed(1)} ${units[idx]}`
 }
+
+const SLOT_LABELS_ZH: Record<AssetSlot, string> = {
+  head_core: '头模核心',
+  body_core: '体态核心',
+  surface_coat: '发型表层',
+  wearable: '主服装',
+  accessory: '核心配饰',
+  extension_part: '扩展部件',
+  semantic_object: '独立道具',
+  environment_shell: '环境基壳',
+  preview: '综合预览',
+}
+
+const TRAIT_LABELS_ZH: Record<BindingTrait, string> = {
+  face: '脸型',
+  head_geometry: '头骨比例',
+  scalp_interface: '发际线接口',
+  hairline: '发际线',
+  hairstyle: '发型轮廓',
+  expression: '神态表情',
+  makeup: '妆容',
+  body_identity: '体态身份',
+  body_proportion: '身材比例',
+  wardrobe: '服装版型',
+  accessories: '配饰细节',
+  silhouette: '整体轮廓',
+  material: '材质肌理',
+  color_regions: '色块分布',
+  lighting: '光影方向',
+  background: '背景环境',
+  style_constraints: '风格约束',
+}
+
+const VIEW_LABELS_ZH: Record<AssetViewID, string> = {
+  detail_front: '正面特写',
+  front_left_three_quarter: '左前 3/4',
+  left_profile: '左侧 90°',
+  back: '背面 180°',
+  right_profile: '右侧 90°',
+  front_right_three_quarter: '右前 3/4',
+}
+
+const BINDING_ROLE_LABELS_ZH: Record<BindingRole, string> = {
+  identity_source: '身份锁定源',
+  body_source: '体态结构源',
+  surface_coat_source: '发型表层源',
+  wardrobe_source: '服装材质源',
+  accessory_source: '配饰细节源',
+  extension_source: '扩展部件源',
+  object_source: '道具对象源',
+  environment_source: '环境光影源',
+  style_source: '视觉风格源',
+  preview_source: '预览参考源',
+}
+
+export function getSlotLabel(slot: AssetSlot | string, locale: 'zh-CN' | 'en'): string {
+  if (locale === 'zh-CN' && slot in SLOT_LABELS_ZH) {
+    return SLOT_LABELS_ZH[slot as AssetSlot]
+  }
+  const spec = CANONICAL_SLOTS.find((s) => s.id === slot)
+  return spec?.label ?? slot
+}
+
+export function getTraitLabel(trait: BindingTrait | string, locale: 'zh-CN' | 'en'): string {
+  if (locale === 'zh-CN' && trait in TRAIT_LABELS_ZH) {
+    return TRAIT_LABELS_ZH[trait as BindingTrait]
+  }
+  return trait.replace(/_/g, ' ')
+}
+
+export function getViewLabel(viewId: AssetViewID | string, locale: 'zh-CN' | 'en'): string {
+  if (locale === 'zh-CN' && viewId in VIEW_LABELS_ZH) {
+    return VIEW_LABELS_ZH[viewId as AssetViewID]
+  }
+  const spec = CANONICAL_VIEWS.find((v) => v.id === viewId)
+  return spec?.label ?? viewId
+}
+
+export function getBindingRoleLabel(role: BindingRole | string, locale: 'zh-CN' | 'en'): string {
+  if (locale === 'zh-CN' && role in BINDING_ROLE_LABELS_ZH) {
+    return BINDING_ROLE_LABELS_ZH[role as BindingRole]
+  }
+  return role
+}
+
+export function getQaLabel(qa: string, locale: 'zh-CN' | 'en'): string {
+  if (locale === 'zh-CN') {
+    if (qa === 'approved') return '已通过'
+    if (qa === 'rejected') return '已拒绝'
+    return '待审核'
+  }
+  if (qa === 'approved') return 'Approved'
+  if (qa === 'rejected') return 'Rejected'
+  return 'Pending'
+}
+
+export function getRightsLabel(rights: string, locale: 'zh-CN' | 'en'): string {
+  if (locale === 'zh-CN') {
+    if (rights === 'user-private') return '个人私密'
+    if (rights === 'internal') return '内部使用'
+    if (rights === 'public-eval') return '公开评测'
+    if (rights === 'licensed') return '已获授权'
+  }
+  return rights
+}
+
+export function getSensitivityLabel(sens: string, locale: 'zh-CN' | 'en'): string {
+  if (locale === 'zh-CN') {
+    if (sens === 'restricted') return '严格受限'
+    if (sens === 'personal') return '个人肖像'
+    return '常规'
+  }
+  return sens
+}
+
+export function getSlotQASummary(qa: SlotQAResult, locale: 'zh-CN' | 'en'): string {
+  if (locale !== 'zh-CN') return qa.summary
+  switch (qa.code) {
+    case 'UNASSIGNED':
+      return '尚未绑定视觉素材'
+    case 'ANALYSIS_PENDING':
+      return '等待透明通道分析'
+    case 'FAKE_ALPHA_CHECKERBOARD':
+      return '检测到疑似假透明棋盘格'
+    case 'ALPHA_REQUIRED':
+      return '角色槽位需要真实 RGBA 透明底 PNG'
+    case 'HIGH_EDGE_FRINGE':
+      return '边缘半透明杂边偏高'
+    case 'ALPHA_OK':
+      return '真实 RGBA 透明通道已通过'
+    case 'OPAQUE_REQUIRED':
+      return '环境基壳需为 100% 不透明画面'
+    case 'OPAQUE_OK':
+      return '100% 不透明环境画面已通过'
+    case 'PREFERS_ALPHA':
+      return '独立道具建议使用 RGBA 透明底'
+    case 'PREVIEW_NON_CANONICAL':
+      return '综合预览参考（非规范隔离槽位）'
+    default:
+      return qa.summary
+  }
+}

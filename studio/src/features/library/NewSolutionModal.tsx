@@ -4,13 +4,17 @@ import { isWeftAPIError } from '../../api/client'
 import { createSolution } from '../../api/endpoints/solutions'
 import type { RepoFacetsDTO, SolutionDetailDTO, SolutionKeyDTO } from '../../api/types.gen'
 import { Button } from '../../components/ui/Button'
+import { CustomSelect, type CustomSelectOption } from '../../components/ui/CustomSelect'
 import { Modal } from '../../components/ui/Modal'
+import { useI18n } from '../../i18n'
+import { getCategoryLabel } from './GalleryGrid'
 
 const STANDARD_CATEGORIES = [
   'image',
   'video',
   'audio',
   'writing',
+  'design',
   'general',
   'research',
   'product',
@@ -49,13 +53,20 @@ export function NewSolutionModal({
   onCreated,
   onOpenExisting,
 }: NewSolutionModalProps) {
-  const categories = useMemo(() => {
+  const { locale, t } = useI18n()
+  const isZh = locale === 'zh-CN'
+
+  const categoryOptions = useMemo<CustomSelectOption[]>(() => {
     const merged = new Set<string>(STANDARD_CATEGORIES)
     for (const bucket of facets?.categories ?? []) {
       if (bucket.value) merged.add(bucket.value)
     }
-    return Array.from(merged)
-  }, [facets?.categories])
+    return Array.from(merged).map((cat) => ({
+      value: cat,
+      label: getCategoryLabel(cat, t),
+      badge: isZh ? cat : undefined,
+    }))
+  }, [facets?.categories, isZh, t])
 
   const [category, setCategory] = useState('image')
   const [id, setId] = useState('')
@@ -90,11 +101,19 @@ export function NewSolutionModal({
 
     const finalId = normalizedId
     if (!finalId) {
-      setError('Solution ID is required (lowercase ASCII kebab-case ending in -beta).')
+      setError(
+        isZh
+          ? '请填写配方标识（小写英文 kebab-case，自动补齐 -beta 后缀）。'
+          : 'Recipe ID is required (lowercase kebab-case ending in -beta).',
+      )
       return
     }
     if (!titleEn.trim() || !summaryEn.trim()) {
-      setError('Canonical English title and summary are required by repository locale policy.')
+      setError(
+        isZh
+          ? '按仓库基准语言规范，请填写英文标题与简介。'
+          : 'Canonical English title and summary are required.',
+      )
       return
     }
 
@@ -125,7 +144,9 @@ export function NewSolutionModal({
       if (isWeftAPIError(err) && (err.status === 409 || err.code === 'SOLUTION_EXISTS')) {
         setConflictKey({ repo: repoId, package: category, id: finalId })
         setError(
-          `Solution "${category}/${finalId}" already exists (409 SOLUTION_EXISTS). Existing solutions are never overwritten on create.`,
+          isZh
+            ? `配方「${category}/${finalId}」已存在（409），系统不会覆盖已有文件。`
+            : `Recipe "${category}/${finalId}" already exists (409).`,
         )
       } else {
         setError(err instanceof Error ? err.message : String(err))
@@ -139,15 +160,15 @@ export function NewSolutionModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="New Template Solution"
-      subtitle="Orchestrated via template-registry (canonical en locale · -beta ID · 1.0.0-beta.1)"
+      title={t('newSol.title')}
+      subtitle={t('newSol.subtitle')}
     >
-      <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
+      <form onSubmit={handleSubmit} className="space-y-4 text-xs">
         {error && (
-          <div className="rounded-lg border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2.5 text-[var(--danger)]">
+          <div className="rounded-2xl bg-[var(--danger-bg)] p-3.5 text-[var(--danger)]">
             <div className="flex items-start gap-2">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              <div className="flex-1 space-y-1.5">
+              <div className="flex-1 space-y-2">
                 <p>{error}</p>
                 {conflictKey && (
                   <Button
@@ -156,7 +177,9 @@ export function NewSolutionModal({
                     onClick={() => onOpenExisting(conflictKey)}
                   >
                     <ExternalLink className="h-3 w-3" />
-                    Open existing {conflictKey.package}/{conflictKey.id}
+                    {t('newSol.openExisting', {
+                      path: `${conflictKey.package}/${conflictKey.id}`,
+                    })}
                   </Button>
                 )}
               </div>
@@ -165,69 +188,66 @@ export function NewSolutionModal({
         )}
 
         <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="mb-1 block font-medium text-[var(--text-secondary)]">
-              Category / Package *
-            </label>
-            <select
+          <div className="space-y-1.5">
+            <span className="block font-medium text-[var(--text-secondary)]">
+              {t('newSol.category')} *
+            </span>
+            <CustomSelect
+              variant="well"
               value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-input)] px-2.5 py-1.5 font-mono text-xs text-[var(--text-primary)] focus:outline-none"
-            >
-              {categories.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </select>
+              options={categoryOptions}
+              onChange={setCategory}
+              ariaLabel={t('newSol.category')}
+              className="w-full"
+            />
           </div>
-          <div>
-            <label className="mb-1 block font-medium text-[var(--text-secondary)]">
-              Version *
+          <div className="space-y-1.5">
+            <label className="block font-medium text-[var(--text-secondary)]">
+              {t('newSol.version')} *
             </label>
             <input
               required
               value={version}
               onChange={(e) => setVersion(e.target.value)}
-              className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-input)] px-2.5 py-1.5 font-mono text-xs text-[var(--text-primary)] focus:outline-none"
+              className="weft-well h-10 w-full rounded-xl px-3.5 font-mono text-xs"
             />
           </div>
         </div>
 
-        <div>
-          <label className="mb-1 block font-medium text-[var(--text-secondary)]">
-            Solution ID * (auto-suffixed with <code className="font-mono">-beta</code>)
+        <div className="space-y-1.5">
+          <label className="block font-medium text-[var(--text-secondary)]">
+            {t('newSol.id')} *
           </label>
           <input
             required
             value={id}
             onChange={(e) => setId(e.target.value)}
             placeholder="hero-key-visual-beta"
-            className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-input)] px-2.5 py-1.5 font-mono text-xs text-[var(--text-primary)] focus:outline-none"
+            className="weft-well h-10 w-full rounded-xl px-3.5 font-mono text-xs placeholder:text-[var(--text-muted)]"
           />
           {normalizedId && (
-            <div className="mt-1 font-mono text-[11px] text-[var(--text-muted)]">
-              Canonical path: solutions/{category}/{normalizedId}/prompts/main.en.md
+            <div className="font-mono text-[11px] text-[var(--text-muted)]">
+              {t('newSol.canonicalPath')}: solutions/{category}/{normalizedId}/prompts/main.en.md
             </div>
           )}
         </div>
 
-        <div>
-          <label className="mb-1 block font-medium text-[var(--text-secondary)]">
-            English Title (canonical locale: en) *
+        <div className="space-y-1.5">
+          <label className="block font-medium text-[var(--text-secondary)]">
+            {t('newSol.enTitle')} *
           </label>
           <input
             required
             value={titleEn}
             onChange={(e) => setTitleEn(e.target.value)}
             placeholder="Hero Key Visual Asset"
-            className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-input)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none"
+            className="weft-well h-10 w-full rounded-xl px-3.5 text-xs placeholder:text-[var(--text-muted)]"
           />
         </div>
 
-        <div>
-          <label className="mb-1 block font-medium text-[var(--text-secondary)]">
-            English Summary *
+        <div className="space-y-1.5">
+          <label className="block font-medium text-[var(--text-secondary)]">
+            {t('newSol.enSummary')} *
           </label>
           <textarea
             required
@@ -235,37 +255,37 @@ export function NewSolutionModal({
             value={summaryEn}
             onChange={(e) => setSummaryEn(e.target.value)}
             placeholder="Compile a provider-neutral prompt for hero key visual generation."
-            className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-input)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none"
+            className="weft-well w-full resize-none rounded-2xl p-3.5 text-xs placeholder:text-[var(--text-muted)]"
           />
         </div>
 
-        <div>
-          <label className="mb-1 block font-medium text-[var(--text-secondary)]">
-            Usage Notes (optional, English)
+        <div className="space-y-1.5">
+          <label className="block font-medium text-[var(--text-secondary)]">
+            {t('newSol.usage')}
           </label>
           <input
             value={usageEn}
             onChange={(e) => setUsageEn(e.target.value)}
-            placeholder="Bind inputs in Designer and run fixture validation before publish."
-            className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-input)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none"
+            placeholder="Bind inputs in Composer and validate before commit."
+            className="weft-well h-10 w-full rounded-xl px-3.5 text-xs placeholder:text-[var(--text-muted)]"
           />
         </div>
 
-        <div>
-          <label className="mb-1 block font-medium text-[var(--text-secondary)]">
-            Extra Namespaced Tags (comma-separated)
+        <div className="space-y-1.5">
+          <label className="block font-medium text-[var(--text-secondary)]">
+            {t('newSol.extraTags')}
           </label>
           <input
             value={extraTags}
             onChange={(e) => setExtraTags(e.target.value)}
             placeholder="scenario:poster, consumer:eikona"
-            className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-input)] px-2.5 py-1.5 font-mono text-xs text-[var(--text-primary)] focus:outline-none"
+            className="weft-well h-10 w-full rounded-xl px-3.5 font-mono text-xs placeholder:text-[var(--text-muted)]"
           />
-          <div className="mt-1.5 flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-1.5 pt-1">
             {computedTags.map((tag) => (
               <span
                 key={tag}
-                className="rounded border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]"
+                className="rounded-full bg-[var(--bg-well)] px-2.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]"
               >
                 {tag}
               </span>
@@ -273,12 +293,12 @@ export function NewSolutionModal({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-[var(--border-hairline)] pt-3">
+        <div className="flex items-center justify-end gap-2 pt-2">
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {t('library.cancel')}
           </Button>
           <Button variant="primary" type="submit" disabled={submitting}>
-            {submitting ? 'Creating via Registry…' : 'Create Solution'}
+            {submitting ? t('newSol.creating') : t('newSol.create')}
           </Button>
         </div>
       </form>

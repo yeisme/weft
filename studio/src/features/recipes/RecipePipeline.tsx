@@ -9,7 +9,6 @@ import {
   Network,
   RefreshCw,
   ShieldCheck,
-  Workflow,
 } from 'lucide-react'
 import type { RecipeConformanceDTO, RecipeDetailDTO } from '../../api/types.gen'
 import { Badge } from '../../components/ui/Badge'
@@ -25,6 +24,7 @@ interface RecipePipelineProps {
   conformance?: RecipeConformanceDTO | null
   checking?: boolean
   checkError?: string | null
+  defaultViewMode?: 'compact' | 'detailed'
   onCheckConformance: () => void
 }
 
@@ -34,10 +34,12 @@ export function RecipePipeline({
   conformance,
   checking = false,
   checkError = null,
+  defaultViewMode = 'compact',
   onCheckConformance,
 }: RecipePipelineProps) {
-  const { t } = useI18n()
-  const [viewMode, setViewMode] = useState<'detailed' | 'compact'>('detailed')
+  const { locale, t } = useI18n()
+  const isZh = locale === 'zh-CN'
+  const [viewMode, setViewMode] = useState<'compact' | 'detailed'>(defaultViewMode)
 
   const activeConformance = conformance ?? recipe.conformance ?? null
   const layers = useMemo(() => computePipelineLayers(recipe), [recipe])
@@ -67,37 +69,29 @@ export function RecipePipeline({
   const presetEntries = useMemo(() => Object.entries(recipe.presets ?? {}), [recipe.presets])
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[var(--bg-canvas)]">
-      {/* Pipeline Header Bar */}
-      <div className="flex items-start justify-between gap-4 border-b border-[var(--border-hairline)] bg-[var(--bg-panel)] px-5 py-3.5">
-        <div className="min-w-0 flex-1 space-y-1">
+    <div className="flex h-full min-h-0 flex-col bg-[var(--bg-panel)]">
+      {/* Pipeline Header */}
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-hairline)] px-6 py-5">
+        <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <Workflow className="h-4 w-4 text-[var(--text-muted)]" />
-            <h1 className="font-mono text-sm font-semibold text-[var(--text-primary)]">
+            <h1 className="text-[20px] font-semibold tracking-tight text-[var(--text-primary)]">
               {recipe.title || recipe.id}
             </h1>
-            {recipe.title && (
-              <span className="font-mono text-[11px] text-[var(--text-muted)]">{recipe.id}</span>
-            )}
-            <Badge tone="neutral" title="Recipes are inspected as read-only vertical pipelines">
+            <Badge tone="neutral">
               <Lock className="h-2.5 w-2.5" />
               {t('recipes.readOnly')}
             </Badge>
-            {recipe.schema_version && (
-              <Badge tone="neutral" className="font-mono">
-                {recipe.schema_version}
-              </Badge>
-            )}
             {recipe.has_cycle && (
               <Badge tone="danger">
                 <AlertCircle className="h-3 w-3" />
-                Cycle Detected
+                {isZh ? '检测到环' : 'Cycle'}
               </Badge>
             )}
           </div>
-
           {recipe.summary && (
-            <p className="max-w-2xl text-xs text-[var(--text-secondary)]">{recipe.summary}</p>
+            <p className="max-w-2xl text-xs leading-relaxed text-[var(--text-secondary)]">
+              {recipe.summary}
+            </p>
           )}
         </div>
 
@@ -105,35 +99,35 @@ export function RecipePipeline({
           <div
             role="group"
             aria-label="Pipeline view mode"
-            className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-0.5 text-[11px]"
+            className="inline-flex rounded-full bg-[var(--bg-canvas)] p-0.5 text-xs"
           >
-            <button
-              type="button"
-              data-testid="recipe-view-detailed"
-              aria-pressed={viewMode === 'detailed'}
-              onClick={() => setViewMode('detailed')}
-              className={`inline-flex items-center gap-1 rounded px-2 py-1 font-medium cursor-pointer ${
-                viewMode === 'detailed'
-                  ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <LayoutList className="h-3 w-3" />
-              {t('recipes.viewDetailed')}
-            </button>
             <button
               type="button"
               data-testid="recipe-view-compact"
               aria-pressed={viewMode === 'compact'}
               onClick={() => setViewMode('compact')}
-              className={`inline-flex items-center gap-1 rounded px-2 py-1 font-medium cursor-pointer ${
+              className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 font-medium transition-colors cursor-pointer ${
                 viewMode === 'compact'
                   ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
-              <Network className="h-3 w-3" />
+              <Network className="h-3.5 w-3.5" />
               {t('recipes.viewCompact')}
+            </button>
+            <button
+              type="button"
+              data-testid="recipe-view-detailed"
+              aria-pressed={viewMode === 'detailed'}
+              onClick={() => setViewMode('detailed')}
+              className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 font-medium transition-colors cursor-pointer ${
+                viewMode === 'detailed'
+                  ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <LayoutList className="h-3.5 w-3.5" />
+              {t('recipes.viewDetailed')}
             </button>
           </div>
 
@@ -154,50 +148,47 @@ export function RecipePipeline({
         </div>
       </div>
 
-      {/* Pipeline Summary Bar + Legend */}
+      {/* Summary Bar */}
       <div
         data-testid="pipeline-summary-bar"
-        className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-5 py-2 text-[11px] text-[var(--text-muted)]"
+        className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/45 px-6 py-2.5 text-[11px] text-[var(--text-muted)]"
       >
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-3">
           <span className="font-mono text-[var(--text-secondary)]">
-            {recipe.steps.length} steps · {layers.length} layers
+            {t('recipes.stepsCount', { steps: recipe.steps.length, layers: layers.length })}
           </span>
-          <span>·</span>
-          <span className="inline-flex items-center gap-1">
+          <span className="inline-flex items-center gap-1.5">
             <span className="inline-block h-0 w-4 border-t-2 border-solid border-[var(--border-strong)]" />
-            {explicitEdgeCount} explicit
+            {t('recipes.explicitCount', { count: explicitEdgeCount })}
           </span>
-          <span className={`inline-flex items-center gap-1 ${implicitEdgeCount > 0 ? 'text-[var(--amber)]' : ''}`}>
+          <span
+            className={`inline-flex items-center gap-1.5 ${
+              implicitEdgeCount > 0 ? 'text-[var(--amber)]' : ''
+            }`}
+          >
             <span className="inline-block h-0 w-4 border-t-2 border-dashed border-[var(--amber-border)]" />
-            {implicitEdgeCount} implicit
+            {t('recipes.implicitCount', { count: implicitEdgeCount })}
           </span>
           {layers.length > 0 && (
-            <>
-              <span>·</span>
-              <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[var(--text-secondary)]">
-                <GitBranch className="h-3 w-3 text-[var(--info)]" />
-                {t('recipes.entryToTerminal', { entry: entryLabel, terminal: terminalLabel })}
-              </span>
-            </>
+            <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[var(--text-secondary)]">
+              <GitBranch className="h-3 w-3 text-[var(--info)]" />
+              {t('recipes.entryToTerminal', { entry: entryLabel, terminal: terminalLabel })}
+            </span>
           )}
         </div>
         <span className="font-mono text-[10px] text-[var(--text-muted)]">{recipe.rel_path}</span>
       </div>
 
-      {/* Scrollable pipeline body */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-        <div className="mx-auto max-w-5xl space-y-4">
+      {/* Scrollable Body */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+        <div className="mx-auto max-w-5xl space-y-5">
           {checkError && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3.5 py-2.5 text-xs text-[var(--danger)]"
+              className="flex items-start gap-2 rounded-2xl bg-[var(--danger-bg)] px-4 py-3 text-xs text-[var(--danger)]"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <div>
-                <div className="font-semibold">Conformance check request failed</div>
-                <p className="mt-0.5 text-[11px] opacity-90">{checkError}</p>
-              </div>
+              <p>{checkError}</p>
             </div>
           )}
 
@@ -205,10 +196,8 @@ export function RecipePipeline({
             <section
               data-testid="conformance-summary-bar"
               data-conformant={conformancePassed ? 'true' : 'false'}
-              className={`rounded-lg border px-4 py-3 text-xs ${
-                conformancePassed
-                  ? 'border-[var(--emerald-border)] bg-[var(--emerald-bg)]'
-                  : 'border-[var(--danger-border)] bg-[var(--danger-bg)]'
+              className={`rounded-2xl px-4 py-3.5 text-xs ${
+                conformancePassed ? 'bg-[var(--emerald-bg)]' : 'bg-[var(--danger-bg)]'
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -235,21 +224,20 @@ export function RecipePipeline({
                   </Badge>
                   <Badge tone={groupedFindings.errorCount > 0 ? 'danger' : 'neutral'}>
                     {groupedFindings.errorCount}{' '}
-                    {groupedFindings.errorCount === 1 ? 'error' : 'errors'}
+                    {isZh ? '错误' : groupedFindings.errorCount === 1 ? 'error' : 'errors'}
                   </Badge>
                   <Badge tone={groupedFindings.warningCount > 0 ? 'amber' : 'neutral'}>
                     {groupedFindings.warningCount}{' '}
-                    {groupedFindings.warningCount === 1 ? 'warning' : 'warnings'}
+                    {isZh ? '告警' : groupedFindings.warningCount === 1 ? 'warning' : 'warnings'}
                   </Badge>
                 </div>
               </div>
 
               {activeConformance.order && activeConformance.order.length > 0 && (
-                <div className="mt-2 flex flex-wrap items-center gap-1 font-mono text-[11px] text-[var(--text-secondary)]">
-                  <span className="text-[var(--text-muted)]">Order:</span>
+                <div className="mt-2.5 flex flex-wrap items-center gap-1 font-mono text-[11px] text-[var(--text-secondary)]">
                   {activeConformance.order.map((stepId, idx) => (
                     <span key={stepId} className="inline-flex items-center gap-1">
-                      <span className="rounded bg-[var(--bg-panel)] px-1.5 py-0.5 text-[var(--text-primary)]">
+                      <span className="rounded-full bg-[var(--bg-panel)] px-2.5 py-0.5 text-[var(--text-primary)]">
                         {stepId}
                       </span>
                       {idx < activeConformance.order!.length - 1 && (
@@ -261,11 +249,11 @@ export function RecipePipeline({
               )}
 
               {groupedFindings.recipeLevel.length > 0 && (
-                <div className="mt-2.5 space-y-1">
+                <div className="mt-3 space-y-1.5">
                   {groupedFindings.recipeLevel.map((finding, idx) => (
                     <div
                       key={`${finding.code}-${idx}`}
-                      className="rounded border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-[11px]"
+                      className="rounded-xl bg-[var(--bg-panel)] px-3 py-2 text-[11px]"
                     >
                       <span className="font-mono font-semibold uppercase text-[var(--danger)]">
                         {finding.severity} · {finding.code}
@@ -279,8 +267,8 @@ export function RecipePipeline({
           )}
 
           {layers.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-[var(--border-strong)] bg-[var(--bg-panel)] p-8 text-center text-xs text-[var(--text-muted)]">
-              This recipe declares no pipeline steps.
+            <div className="rounded-2xl border border-dashed border-[var(--border-strong)] p-10 text-center text-xs text-[var(--text-muted)]">
+              {isZh ? '该流程管线未声明执行步骤。' : 'This pipeline declares no steps.'}
             </div>
           ) : viewMode === 'compact' ? (
             <RecipeCompactFlow
@@ -299,13 +287,13 @@ export function RecipePipeline({
                 return (
                   <div key={layer.layerIndex} data-testid={`pipeline-layer-${layer.layerIndex}`}>
                     {idx > 0 && <InterLayerConnector edges={incomingLayerEdges} />}
-                    <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-elevated)]/45 p-3">
-                      <div className="mb-2.5 flex items-center justify-between">
-                        <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    <div className="rounded-2xl bg-[var(--bg-canvas)]/70 p-4">
+                      <div className="mb-3 flex items-center justify-between">
+                        <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                           Layer {layer.layerIndex}
                         </span>
                         <span className="font-mono text-[10px] text-[var(--text-muted)]">
-                          {layer.steps.length} {layer.steps.length === 1 ? 'step' : 'steps'}
+                          {layer.steps.length} {isZh ? '步' : layer.steps.length === 1 ? 'step' : 'steps'}
                         </span>
                       </div>
                       <div
@@ -331,20 +319,17 @@ export function RecipePipeline({
           )}
 
           {presetEntries.length > 0 && (
-            <section className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-3.5 text-xs">
-              <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                Recipe Presets ({presetEntries.length})
+            <section className="rounded-2xl bg-[var(--bg-canvas)]/65 p-4 text-xs">
+              <div className="mb-2.5 text-[11px] font-medium text-[var(--text-secondary)]">
+                {t('recipes.presets', { count: presetEntries.length })}
               </div>
-              <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {presetEntries.map(([name, values]) => (
-                  <div
-                    key={name}
-                    className="rounded border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-2.5"
-                  >
+                  <div key={name} className="rounded-xl bg-[var(--bg-panel)] p-3">
                     <div className="font-mono text-[11px] font-semibold text-[var(--text-primary)]">
                       {name}
                     </div>
-                    <pre className="mt-1 overflow-x-auto font-mono text-[10px] text-[var(--text-secondary)]">
+                    <pre className="mt-1.5 overflow-x-auto font-mono text-[10px] text-[var(--text-secondary)]">
                       {JSON.stringify(values, null, 2)}
                     </pre>
                   </div>

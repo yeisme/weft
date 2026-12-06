@@ -120,7 +120,8 @@ describe('ContractPanel & contractHelpers', () => {
 
     await user.click(screen.getByRole('button', { name: /add input/i }))
     await user.type(screen.getByLabelText('Input name'), 'user_token')
-    await user.selectOptions(screen.getByLabelText('Input sensitivity'), 'sensitive')
+    await user.click(screen.getByRole('combobox', { name: 'Input sensitivity' }))
+    await user.click(screen.getByRole('option', { name: /sensitive/i }))
 
     expect(screen.getByLabelText('Default value')).toBeDisabled()
     expect(screen.getByLabelText('Examples')).toBeDisabled()

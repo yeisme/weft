@@ -104,6 +104,10 @@ describe('RecipePipeline read-only vertical view & conformance overlay', () => {
     expect(container.querySelectorAll('[draggable="true"]').length).toBe(0)
     expect(screen.getByText('Read-only')).toBeInTheDocument()
 
+    // M5 defaults to Compact Flow overview; switch to Detailed Layers to inspect bindings
+    expect(screen.getByTestId('recipe-compact-flow')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('recipe-view-detailed'))
+
     // Topological layers L0 -> L1 -> L2
     expect(screen.getByTestId('pipeline-layer-0')).toBeInTheDocument()
     expect(screen.getByTestId('pipeline-layer-1')).toBeInTheDocument()
@@ -180,6 +184,8 @@ describe('RecipePipeline read-only vertical view & conformance overlay', () => {
     expect(summary).toHaveTextContent('Conformance Issues Found')
     expect(summary).toHaveTextContent('1 error')
     expect(summary).toHaveTextContent('1 warning')
+
+    fireEvent.click(screen.getByTestId('recipe-view-detailed'))
 
     const stepBadges = screen.getByTestId('step-finding-badges-scene')
     expect(stepBadges).toHaveTextContent('1 error')
@@ -311,6 +317,10 @@ describe('RecipePipeline read-only vertical view & conformance overlay', () => {
       </QueryClientProvider>,
     )
 
+    await waitFor(() => {
+      expect(screen.getByTestId('recipe-compact-flow')).toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByTestId('recipe-view-detailed'))
     await waitFor(() => {
       expect(screen.getByTestId('step-binding-brief-taste_context')).toBeInTheDocument()
     })

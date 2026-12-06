@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Link2, Plus, Unlink } from 'lucide-react'
 import {
@@ -11,10 +11,11 @@ import {
 import type { LinkPurpose } from '../../api/types.gen'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
+import { CustomSelect, type CustomSelectOption } from '../../components/ui/CustomSelect'
 import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
-import { LINK_PURPOSES } from '../vault/vaultConstants'
+import { LINK_PURPOSES, getSlotLabel } from '../vault/vaultConstants'
 import { isLinkDrifted } from './GalleryGrid'
 
 interface LinkedAssetsStripProps {
@@ -35,7 +36,7 @@ export function LinkedAssetsStrip({
   repoId,
   solutionRef,
   role,
-  locale,
+  locale: templateLocale,
   currentTemplateDigest,
   readOnly = false,
   compact = false,
@@ -44,7 +45,8 @@ export function LinkedAssetsStrip({
   onPickerOpenChange,
   onCountChange,
 }: LinkedAssetsStripProps) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
+  const isZh = locale === 'zh-CN'
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
   const [internalPickerOpen, setInternalPickerOpen] = useState(false)
@@ -59,8 +61,9 @@ export function LinkedAssetsStrip({
   }
 
   const linksQuery = useQuery({
-    queryKey: queryKeys.vaultLinks({ solution_ref: solutionRef, role, locale }),
-    queryFn: ({ signal }) => listLinks({ solution_ref: solutionRef, role, locale }, signal),
+    queryKey: queryKeys.vaultLinks({ solution_ref: solutionRef, role, locale: templateLocale }),
+    queryFn: ({ signal }) =>
+      listLinks({ solution_ref: solutionRef, role, locale: templateLocale }, signal),
     enabled: Boolean(solutionRef),
   })
 
@@ -71,8 +74,37 @@ export function LinkedAssetsStrip({
   })
 
   const links = linksQuery.data?.items ?? []
-  const vaultAssets = assetsQuery.data?.items ?? []
+  const vaultAssets = useMemo(() => assetsQuery.data?.items ?? [], [assetsQuery.data?.items])
   const effectiveAssetId = selectedAssetId || vaultAssets[0]?.id || ''
+
+  const assetOptions = useMemo<CustomSelectOption[]>(() => {
+    if (vaultAssets.length === 0) {
+      return [{ value: '', label: isZh ? '暗房暂无可选资产' : 'No Vault assets available', disabled: true }]
+    }
+    return vaultAssets.map((a) => ({
+      value: a.id,
+      label: a.title || a.id,
+      badge: a.slot ? getSlotLabel(a.slot, locale) : undefined,
+    }))
+  }, [isZh, locale, vaultAssets])
+
+  const purposeOptions = useMemo<CustomSelectOption[]>(
+    () =>
+      LINK_PURPOSES.map((p) => ({
+        value: p,
+        label:
+          isZh
+            ? p === 'cover'
+              ? '封面图'
+              : p === 'example'
+                ? '示例图'
+                : p === 'reference_binding'
+                  ? '主体绑定'
+                  : '用例配图'
+            : p,
+      })),
+    [isZh],
+  )
 
   useEffect(() => {
     onCountChange?.(links.length)
@@ -91,7 +123,7 @@ export function LinkedAssetsStrip({
         repo_id: repoId,
         solution_ref: solutionRef,
         role,
-        locale,
+        locale: templateLocale,
         purpose,
         pinned_template_digest: currentTemplateDigest,
       })
@@ -99,15 +131,10 @@ export function LinkedAssetsStrip({
       setPickerOpen(false)
       pushToast({
         tone: 'success',
-        title: `Linked asset as ${purpose}`,
-        description: `${role} (${locale})`,
+        title: isZh ? '已关联暗房资产' : `Linked asset as ${purpose}`,
       })
     } catch (err) {
-      pushToast({
-        tone: 'error',
-        title: 'Failed to link Vault asset',
-        description: err instanceof Error ? err.message : String(err),
-      })
+      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
     } finally {
       setBusy(false)
     }
@@ -118,13 +145,9 @@ export function LinkedAssetsStrip({
     try {
       await deleteLink(linkId)
       void qc.invalidateQueries({ queryKey: queryKeys.vaultLinksAll })
-      pushToast({ tone: 'info', title: 'Unlinked asset from template' })
+      pushToast({ tone: 'info', title: isZh ? '已解除资产关联' : 'Unlinked asset' })
     } catch (err) {
-      pushToast({
-        tone: 'error',
-        title: 'Failed to unlink asset',
-        description: err instanceof Error ? err.message : String(err),
-      })
+      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
     }
   }
 
@@ -132,25 +155,21 @@ export function LinkedAssetsStrip({
     <div
       className={
         compact
-          ? 'border-b border-[var(--border-hairline)] bg-[var(--bg-panel)] px-3.5 py-2 text-xs'
-          : 'space-y-2'
+          ? 'border-b border-[var(--border-hairline)] bg-[var(--bg-panel)] px-4 py-2.5 text-xs'
+          : 'space-y-2.5'
       }
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+        <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-secondary)]">
           <Link2 className="h-3.5 w-3.5" />
           <span>{t('library.linkedAssets', { count: links.length })}</span>
-          <span className="font-mono text-[10px] font-normal normal-case">
-            {role} · {locale}
+          <span className="font-mono text-[10px] text-[var(--text-muted)]">
+            {role} · {templateLocale}
           </span>
         </div>
 
         {!readOnly && (
-          <Button
-            size="xs"
-            variant="secondary"
-            onClick={() => setPickerOpen(!pickerOpen)}
-          >
+          <Button size="xs" variant="secondary" onClick={() => setPickerOpen(!pickerOpen)}>
             <Plus className="h-3 w-3" />
             {pickerOpen ? t('library.cancel') : t('library.linkAsset')}
           </Button>
@@ -158,37 +177,23 @@ export function LinkedAssetsStrip({
       </div>
 
       {pickerOpen && !readOnly && (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] p-2">
-          <select
-            aria-label="Vault asset to link"
+        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-2xl bg-[var(--bg-well)] p-2.5">
+          <CustomSelect
+            variant="compact"
             value={effectiveAssetId}
-            onChange={(e) => setSelectedAssetId(e.target.value)}
-            className="h-7 min-w-[160px] flex-1 rounded border border-[var(--border-strong)] bg-[var(--bg-input)] px-2 text-xs text-[var(--text-primary)]"
-          >
-            {vaultAssets.length === 0 ? (
-              <option value="">No Vault assets available</option>
-            ) : (
-              vaultAssets.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.title || a.id} {a.slot ? `(${a.slot})` : ''}
-                </option>
-              ))
-            )}
-          </select>
-
-          <select
-            aria-label="Link purpose"
+            options={assetOptions}
+            onChange={setSelectedAssetId}
+            ariaLabel={isZh ? '选择暗房资产' : 'Vault asset to link'}
+            className="min-w-[160px] flex-1"
+          />
+          <CustomSelect
+            variant="compact"
             value={purpose}
-            onChange={(e) => setPurpose(e.target.value as LinkPurpose)}
-            className="h-7 rounded border border-[var(--border-strong)] bg-[var(--bg-input)] px-2 text-xs text-[var(--text-primary)]"
-          >
-            {LINK_PURPOSES.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
-
+            options={purposeOptions}
+            onChange={(val) => setPurpose(val as LinkPurpose)}
+            ariaLabel={isZh ? '关联用途' : 'Link purpose'}
+            className="w-32"
+          />
           <Button
             size="xs"
             variant="primary"
@@ -207,13 +212,13 @@ export function LinkedAssetsStrip({
             return (
               <div
                 key={link.id}
-                className="flex items-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-1.5 pr-2"
+                className="flex items-center gap-2 rounded-2xl bg-[var(--bg-well)] p-1.5 pr-2.5"
               >
-                <div className="h-9 w-9 shrink-0 overflow-hidden rounded border border-[var(--border-hairline)] weft-checkerboard">
+                <div className="h-9 w-9 shrink-0 overflow-hidden rounded-xl bg-[var(--bg-canvas)]">
                   <img
                     src={resolveAssetMediaUrl(link.asset_id, 'thumb256')}
                     alt={link.asset_id}
-                    className="h-full w-full object-contain"
+                    className="h-full w-full object-cover"
                   />
                 </div>
                 <div className="min-w-0">
@@ -223,7 +228,7 @@ export function LinkedAssetsStrip({
                   <div className="mt-0.5 flex items-center gap-1">
                     <Badge tone="neutral">{link.purpose}</Badge>
                     {drifted && (
-                      <Badge tone="amber" title="Pinned template digest drifted">
+                      <Badge tone="amber">
                         <AlertTriangle className="h-2.5 w-2.5" />
                         {t('library.drifted')}
                       </Badge>
@@ -235,7 +240,7 @@ export function LinkedAssetsStrip({
                     type="button"
                     aria-label={`Unlink ${link.asset_id}`}
                     onClick={() => void handleUnlink(link.id)}
-                    className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--danger)] cursor-pointer"
+                    className="rounded-full p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--danger)] cursor-pointer"
                   >
                     <Unlink className="h-3 w-3" />
                   </button>
@@ -247,7 +252,9 @@ export function LinkedAssetsStrip({
       ) : (
         !compact && (
           <p className="text-[11px] text-[var(--text-muted)]">
-            No Vault assets linked to this role/locale yet. Links live in Vault SQLite, never in Git.
+            {isZh
+              ? '当前角色尚未关联暗房资产（关联记录存放在本地暗房数据库，不污染 Git）。'
+              : 'No Vault assets linked yet. Links live in local Vault SQLite, never in Git.'}
           </p>
         )
       )}

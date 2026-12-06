@@ -10,24 +10,20 @@ import {
 } from '../../api/endpoints/solutions'
 import { buildDesignerUrl, buildLibraryUrl, type DesignerMode } from '../../app/router'
 import { Button } from '../../components/ui/Button'
-import { SplitPane } from '../../components/ui/SplitPane'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { isDraftDirty, makeFileKey, useDraftsStore } from '../../state/drafts'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
-import { LinkedAssetsStrip } from '../library/LinkedAssetsStrip'
-import { EvidenceTimeline } from '../vault/EvidenceTimeline'
-import { ConflictBanner } from './ConflictBanner'
-import { DesignerContractWorkspace } from './DesignerContractWorkspace'
-import { DesignerHeader } from './DesignerHeader'
-import { DesignerSidebar } from './DesignerSidebar'
-import { PreviewPanel } from './PreviewPanel'
+import { ComposeStudio } from './ComposeStudio'
+import { DesignerAuthorWorkspace } from './DesignerAuthorWorkspace'
 import { type PromptEditorHandle } from './PromptEditor/editor'
-import { PromptEditorPane } from './PromptEditorPane'
+
+const EMPTY_LOCKS: string[] = []
 
 export function DesignerPage() {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
+  const isZh = locale === 'zh-CN'
   const { repo = '', pkg = '', id = '', role: urlRole = 'main' } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
@@ -35,7 +31,13 @@ export function DesignerPage() {
 
   const rawMode = searchParams.get('mode')
   const mode: DesignerMode =
-    rawMode === 'contract' ? 'contract' : rawMode === 'evidence' ? 'evidence' : 'prompt'
+    rawMode === 'contract'
+      ? 'contract'
+      : rawMode === 'evidence'
+        ? 'evidence'
+        : rawMode === 'author' || rawMode === 'prompt'
+          ? 'prompt'
+          : 'compose'
   const requestedLocale = searchParams.get('locale') || undefined
   const focusedField = searchParams.get('field') || undefined
 
@@ -64,14 +66,14 @@ export function DesignerPage() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b' && mode !== 'compose') {
         e.preventDefault()
         setSidebarCollapsed((prev) => !prev)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
+  }, [mode])
 
   const solutionQuery = useQuery({
     queryKey: queryKeys.solution(repo, pkg, id),
@@ -128,12 +130,13 @@ export function DesignerPage() {
     () => (activeRole?.contract?.inputs ?? []).map((i) => i.name),
     [activeRole?.contract?.inputs],
   )
-  const lockedIds = useMemo(() => (fileKey ? locksMap[fileKey] ?? [] : []), [fileKey, locksMap])
+  const lockedIds = fileKey ? (locksMap[fileKey] ?? EMPTY_LOCKS) : EMPTY_LOCKS
   const fullEtag = draft?.baseEtag || fileQuery.data?.etag || ''
 
   const switchMode = (nextMode: DesignerMode, field?: string) => {
     const next = new URLSearchParams(searchParams)
-    next.set('mode', nextMode)
+    if (nextMode === 'compose') next.delete('mode')
+    else next.set('mode', nextMode === 'prompt' ? 'author' : nextMode)
     next.set('locale', activeLocale)
     if (field) next.set('field', field)
     else next.delete('field')
@@ -145,7 +148,10 @@ export function DesignerPage() {
       if (!activeRelPath || !fileKey || isReadOnly) return
       const ifMatch = overrideEtag ?? draft?.baseEtag ?? fileQuery.data?.etag
       if (!ifMatch) {
-        pushToast({ tone: 'error', title: 'Missing ETag precondition — reload file before saving.' })
+        pushToast({
+          tone: 'error',
+          title: isZh ? '缺少 ETag 版本校验，请刷新后保存。' : 'Missing ETag precondition — reload before saving.',
+        })
         return
       }
       setSaving(true)
@@ -155,10 +161,7 @@ export function DesignerPage() {
         if (res.refresh_job) upsertJob(res.refresh_job)
         pushToast({
           tone: 'success',
-          title: `Saved ${activeRelPath}`,
-          description: res.refresh_job
-            ? `Triggered contract refresh & catalog validation (${res.refresh_job.id})`
-            : 'Exact bytes written atomically.',
+          title: isZh ? `已保存 ${activeRelPath}` : `Saved ${activeRelPath}`,
         })
         void qc.invalidateQueries({ queryKey: queryKeys.solution(repo, pkg, id) })
         void qc.invalidateQueries({ queryKey: queryKeys.file(repo, pkg, id, activeRelPath) })
@@ -167,15 +170,11 @@ export function DesignerPage() {
         if (isWeftAPIError(err) && (err.status === 412 || err.code === 'REVISION_CONFLICT')) {
           markFileConflict(fileKey, err.currentETag ?? 'server-updated', 'external')
           void qc.invalidateQueries({ queryKey: queryKeys.file(repo, pkg, id, activeRelPath) })
-          pushToast({
-            tone: 'warning',
-            title: 'Save conflict (412 REVISION_CONFLICT)',
-            description: 'File changed on disk. Review the conflict banner.',
-          })
+          pushToast({ tone: 'warning', title: isZh ? '文件保存冲突 (412)' : 'Save conflict (412)' })
         } else {
           pushToast({
             tone: 'error',
-            title: 'Save failed',
+            title: isZh ? '保存失败' : 'Save failed',
             description: err instanceof Error ? err.message : String(err),
           })
         }
@@ -185,7 +184,7 @@ export function DesignerPage() {
     },
     [
       activeRelPath, activeText, draft?.baseEtag, fileKey, fileQuery.data?.etag, id, isReadOnly,
-      markFileConflict, markSaved, pkg, pushToast, qc, repo, upsertJob,
+      isZh, markFileConflict, markSaved, pkg, pushToast, qc, repo, upsertJob,
     ],
   )
 
@@ -194,7 +193,7 @@ export function DesignerPage() {
     const fresh = await readFile(repo, pkg, id, activeRelPath)
     discardDraft(fileKey, { etag: fresh.etag, content: fresh.content })
     void qc.invalidateQueries({ queryKey: queryKeys.solution(repo, pkg, id) })
-    pushToast({ tone: 'info', title: 'Reloaded latest content from disk' })
+    pushToast({ tone: 'info', title: isZh ? '已重新加载磁盘最新版本' : 'Reloaded latest from disk' })
   }
 
   const handleForceOverwrite = async () => {
@@ -205,9 +204,11 @@ export function DesignerPage() {
 
   const handleCopyRef = async () => {
     if (!solution || !activeRole) return
-    const ref = formatPromptRepoRef({ repo, pkg, id, version: solution.version, role: activeRole.name, locale: activeLocale })
+    const ref = formatPromptRepoRef({
+      repo, pkg, id, version: solution.version, role: activeRole.name, locale: activeLocale,
+    })
     await host.copyText(ref)
-    pushToast({ tone: 'success', title: 'Copied promptrepo:// ref', description: ref })
+    pushToast({ tone: 'success', title: t('designer.copied'), description: ref })
   }
 
   const handleCopyDigest = async () => {
@@ -237,155 +238,85 @@ export function DesignerPage() {
 
   const varScopeKey = `${repo}/${pkg}/${id}/${activeRole.name}/${activeLocale}`
   const versionedSolutionRef = formatPromptRepoRef({ repo, pkg, id, version: solution.version })
-  const fullRoleRef = formatPromptRepoRef({ repo, pkg, id, version: solution.version, role: activeRole.name, locale: activeLocale })
+  const fullRoleRef = formatPromptRepoRef({
+    repo, pkg, id, version: solution.version, role: activeRole.name, locale: activeLocale,
+  })
   const currentTemplateDigest = activeVariant?.template_digest || activeRole.contract?.template_digest
 
+  if (mode === 'compose') {
+    return (
+      <ComposeStudio
+        solution={solution}
+        activeRole={activeRole}
+        activeLocale={activeLocale}
+        promptText={activeText}
+        promptRef={fullRoleRef}
+        templateDigest={currentTemplateDigest || fullEtag}
+        onSelectRole={(roleName, loc) =>
+          navigate(buildDesignerUrl({ repo, pkg, id, role: roleName, locale: loc, mode: 'compose' }))
+        }
+      />
+    )
+  }
+
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[var(--bg-canvas)]">
-      <DesignerHeader
-        repo={repo}
-        pkg={pkg}
-        id={id}
-        version={solution.version}
-        roleName={activeRole.name}
-        locale={activeLocale}
-        mode={mode}
-        dirty={dirty}
-        readOnly={isReadOnly}
-        writeDisabled={writeDisabled}
-        saving={saving}
-        showMirror={showMirror}
-        sidebarCollapsed={sidebarCollapsed}
-        linkedAssetCount={linkedAssetCount}
-        onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
-        onSwitchMode={(m) => switchMode(m)}
-        onToggleMirror={() => setShowMirror((v) => !v)}
-        onOpenDiffHistory={() => openGitDiffDrawer(repo, `packages/${pkg}/${id}`)}
-        onOpenLinkAsset={() => setLinkPickerOpen(true)}
-        onCopyRef={() => void handleCopyRef()}
-        onSave={() => void handleSave()}
-      />
-
-      <LinkedAssetsStrip
-        compact
-        hideWhenEmpty
-        pickerOpen={linkPickerOpen}
-        onPickerOpenChange={setLinkPickerOpen}
-        onCountChange={setLinkedAssetCount}
-        repoId={repo}
-        solutionRef={versionedSolutionRef}
-        role={activeRole.name}
-        locale={activeLocale}
-        currentTemplateDigest={currentTemplateDigest}
-        readOnly={writeDisabled}
-      />
-
-      {draft?.conflict && (
-        <ConflictBanner
-          conflict={draft.conflict}
-          localText={activeText}
-          serverText={fileQuery.data?.content}
-          busy={saving}
-          onReload={() => void handleReloadConflict()}
-          onForceOverwrite={() => void handleForceOverwrite()}
-        />
-      )}
-
-      <SplitPane
-        fixedSide="left"
-        defaultSize={244}
-        minSize={196}
-        maxSize={360}
-        storageKey="weft-split-designer-left"
-        collapsed={sidebarCollapsed}
-        left={
-          <DesignerSidebar
-            mode={mode}
-            solutionKey={solution.key}
-            roles={solution.roles}
-            activeRole={activeRole.name}
-            activeLocale={activeLocale}
-            text={activeText}
-            lockedIds={lockedIds}
-            extensions={solution.extensions}
-            readOnly={isReadOnly}
-            onSelectRole={(roleName, loc) => navigate(buildDesignerUrl({ repo, pkg, id, role: roleName, locale: loc, mode }))}
-            onJump={(offset) => editorRef.current?.scrollToOffset(offset)}
-            onReorder={(nextText) => editorRef.current?.applyTextTransaction(nextText)}
-            onToggleLock={(sectionId) => fileKey && toggleLock(fileKey, sectionId)}
-            onInsertSnippet={(snippet) => editorRef.current?.insertAtCursor(snippet)}
-          />
-        }
-        right={
-          mode === 'prompt' ? (
-            <SplitPane
-              fixedSide="right"
-              defaultSize={360}
-              minSize={260}
-              maxSize={560}
-              storageKey="weft-split-designer-preview"
-              left={
-                <PromptEditorPane
-                  editorRef={editorRef}
-                  solutionKey={solution.key}
-                  relPath={activeRelPath}
-                  fullEtag={fullEtag}
-                  text={activeText}
-                  declaredNames={declaredNames}
-                  lockedSectionIds={lockedIds}
-                  readOnly={isReadOnly}
-                  showMirror={showMirror}
-                  mirror={activeRole.mirror}
-                  onChange={(nextText) => fileKey && updateDraft(fileKey, nextText)}
-                  onTokenClick={(tokenName) => switchMode('contract', tokenName)}
-                  onBlockedEdit={() => pushToast({ tone: 'warning', title: 'Section is locally locked', description: 'Unlock it in the Outline tab to edit that range.' })}
-                  onSaveShortcut={() => void handleSave()}
-                  onCopyDigest={() => void handleCopyDigest()}
-                />
-              }
-              right={
-                <PreviewPanel
-                  solutionKey={solution.key}
-                  roleName={activeRole.name}
-                  locale={activeLocale}
-                  promptText={activeText}
-                  contract={activeRole.contract}
-                  promptRef={fullRoleRef}
-                  templateDigest={currentTemplateDigest || fullEtag}
-                />
-              }
-            />
-          ) : mode === 'evidence' ? (
-            <div className="min-h-0 flex-1 overflow-y-auto p-5">
-              <EvidenceTimeline
-                solutionRef={versionedSolutionRef}
-                role={activeRole.name}
-                locale={activeLocale}
-                currentTemplateDigest={currentTemplateDigest}
-              />
-            </div>
-          ) : (
-            <div className="flex min-h-0 flex-1 overflow-hidden">
-              <DesignerContractWorkspace
-                solutionKey={solution.key}
-                solutionEtag={solution.revision.etag}
-                activeRole={activeRole}
-                activeLocale={activeLocale}
-                activeText={activeText}
-                focusedField={focusedField}
-                readOnly={writeDisabled}
-                onApplied={() => void qc.invalidateQueries({ queryKey: queryKeys.solution(repo, pkg, id) })}
-                onSelectField={(name) => switchMode('contract', name)}
-                onLoadCaseVars={(vars, caseName) => {
-                  setPreviewVarsBatch(varScopeKey, vars)
-                  pushToast({ tone: 'info', title: `Loaded fixture "${caseName}" into Preview` })
-                  switchMode('prompt')
-                }}
-              />
-            </div>
-          )
-        }
-      />
-    </div>
+    <DesignerAuthorWorkspace
+      editorRef={editorRef}
+      repo={repo}
+      pkg={pkg}
+      id={id}
+      solution={solution}
+      activeRole={activeRole}
+      activeLocale={activeLocale}
+      activeRelPath={activeRelPath}
+      activeText={activeText}
+      declaredNames={declaredNames}
+      lockedIds={lockedIds}
+      fullEtag={fullEtag}
+      currentTemplateDigest={currentTemplateDigest}
+      versionedSolutionRef={versionedSolutionRef}
+      fullRoleRef={fullRoleRef}
+      mode={mode}
+      focusedField={focusedField}
+      draft={draft}
+      serverText={fileQuery.data?.content}
+      dirty={dirty}
+      isReadOnly={isReadOnly}
+      writeDisabled={writeDisabled}
+      saving={saving}
+      showMirror={showMirror}
+      sidebarCollapsed={sidebarCollapsed}
+      linkPickerOpen={linkPickerOpen}
+      linkedAssetCount={linkedAssetCount}
+      onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
+      onSwitchMode={switchMode}
+      onToggleMirror={() => setShowMirror((v) => !v)}
+      onOpenDiffHistory={() => openGitDiffDrawer(repo, `packages/${pkg}/${id}`)}
+      onOpenLinkAsset={() => setLinkPickerOpen(true)}
+      onLinkPickerOpenChange={setLinkPickerOpen}
+      onLinkedAssetCountChange={setLinkedAssetCount}
+      onCopyRef={() => void handleCopyRef()}
+      onCopyDigest={() => void handleCopyDigest()}
+      onSave={() => void handleSave()}
+      onReloadConflict={() => void handleReloadConflict()}
+      onForceOverwrite={() => void handleForceOverwrite()}
+      onSelectRole={(roleName, loc) =>
+        navigate(buildDesignerUrl({ repo, pkg, id, role: roleName, locale: loc, mode: mode === 'prompt' ? 'author' : mode }))
+      }
+      onChangeText={(nextText) => fileKey && updateDraft(fileKey, nextText)}
+      onToggleLock={(sectionId) => fileKey && toggleLock(fileKey, sectionId)}
+      onBlockedEdit={() =>
+        pushToast({ tone: 'warning', title: isZh ? '当前章节已锁定' : 'Section is locally locked' })
+      }
+      onAppliedContract={() => void qc.invalidateQueries({ queryKey: queryKeys.solution(repo, pkg, id) })}
+      onLoadCaseVars={(vars, caseName) => {
+        setPreviewVarsBatch(varScopeKey, vars)
+        pushToast({
+          tone: 'info',
+          title: isZh ? `已将用例「${caseName}」载入预览` : `Loaded fixture "${caseName}"`,
+        })
+        switchMode('prompt')
+      }}
+    />
   )
 }

@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Save } from 'lucide-react'
 import { isWeftAPIError } from '../../api/client'
 import { patchAsset } from '../../api/endpoints/vault'
 import type { AssetDTO, UpdateAssetRequest } from '../../api/types.gen'
 import { Button } from '../../components/ui/Button'
+import { CustomSelect, type CustomSelectOption } from '../../components/ui/CustomSelect'
+import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import {
@@ -13,6 +15,11 @@ import {
   CANONICAL_SLOTS,
   CANONICAL_VIEWS,
   QA_STATUSES,
+  getQaLabel,
+  getRightsLabel,
+  getSensitivityLabel,
+  getSlotLabel,
+  getViewLabel,
 } from './vaultConstants'
 
 interface AssetMetadataFormProps {
@@ -26,6 +33,7 @@ export function AssetMetadataForm({
   readOnly = false,
   onUpdated,
 }: AssetMetadataFormProps) {
+  const { locale, t } = useI18n()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
 
@@ -37,6 +45,44 @@ export function AssetMetadataForm({
   const [sensitivity, setSensitivity] = useState(asset.sensitivity)
   const [qaStatus, setQaStatus] = useState(asset.qa_status)
   const [saving, setSaving] = useState(false)
+
+  const slotOptions = useMemo<CustomSelectOption[]>(
+    () => [
+      { value: '', label: t('lightbox.unassigned') },
+      ...CANONICAL_SLOTS.map((s) => ({
+        value: s.id,
+        label: getSlotLabel(s.id, locale),
+        badge: locale === 'zh-CN' ? s.id : undefined,
+      })),
+    ],
+    [locale, t],
+  )
+
+  const viewOptions = useMemo<CustomSelectOption[]>(
+    () => [
+      { value: '', label: t('lightbox.none') },
+      ...CANONICAL_VIEWS.map((v) => ({
+        value: v.id,
+        label: getViewLabel(v.id, locale),
+      })),
+    ],
+    [locale, t],
+  )
+
+  const qaOptions = useMemo<CustomSelectOption[]>(
+    () => QA_STATUSES.map((q) => ({ value: q, label: getQaLabel(q, locale) })),
+    [locale],
+  )
+
+  const rightsOptions = useMemo<CustomSelectOption[]>(
+    () => ASSET_RIGHTS.map((r) => ({ value: r, label: getRightsLabel(r, locale) })),
+    [locale],
+  )
+
+  const sensitivityOptions = useMemo<CustomSelectOption[]>(
+    () => ASSET_SENSITIVITIES.map((s) => ({ value: s, label: getSensitivityLabel(s, locale) })),
+    [locale],
+  )
 
   const dirty =
     title !== asset.title ||
@@ -64,19 +110,27 @@ export function AssetMetadataForm({
       }
       const updated = await patchAsset(asset.id, payload, ifMatch)
       onUpdated(updated)
-      pushToast({ tone: 'success', title: 'Saved asset metadata', description: updated.id })
+      void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
+      pushToast({
+        tone: 'success',
+        title: locale === 'zh-CN' ? '已保存资产属性' : 'Saved asset metadata',
+        description: updated.title || updated.id,
+      })
     } catch (err) {
       if (isWeftAPIError(err) && (err.status === 412 || err.code === 'REVISION_CONFLICT')) {
         void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
         pushToast({
           tone: 'warning',
-          title: 'Revision conflict (412)',
-          description: 'Asset was updated elsewhere. Reloaded latest revision.',
+          title: locale === 'zh-CN' ? '修订版本冲突 (412)' : 'Revision conflict (412)',
+          description:
+            locale === 'zh-CN'
+              ? '资产已在别处更新，已自动刷新最新版本。'
+              : 'Asset was updated elsewhere. Reloaded latest revision.',
         })
       } else {
         pushToast({
           tone: 'error',
-          title: 'Failed to save metadata',
+          title: locale === 'zh-CN' ? '保存失败' : 'Failed to save metadata',
           description: err instanceof Error ? err.message : String(err),
         })
       }
@@ -86,10 +140,10 @@ export function AssetMetadataForm({
   }
 
   return (
-    <div className="space-y-2.5 border-t border-[var(--border-hairline)] pt-3">
+    <div className="space-y-3 border-t border-[var(--border-hairline)] pt-4">
       <div className="flex items-center justify-between">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-          Metadata · rev {asset.revision}
+        <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+          {t('lightbox.metadata', { rev: asset.revision })}
         </span>
         <Button
           size="xs"
@@ -98,115 +152,100 @@ export function AssetMetadataForm({
           onClick={() => void handleSave()}
         >
           <Save className="h-3 w-3" />
-          {saving ? 'Saving…' : 'Save'}
+          {saving ? t('lightbox.saving') : t('lightbox.save')}
         </Button>
       </div>
 
-      <label className="block space-y-1">
-        <span className="text-[11px] text-[var(--text-muted)]">Title</span>
+      <label className="block space-y-1.5">
+        <span className="text-[11px] text-[var(--text-muted)]">{t('lightbox.title')}</span>
         <input
           value={title}
           disabled={readOnly}
           onChange={(e) => setTitle(e.target.value)}
-          className="h-7 w-full rounded border border-[var(--border-strong)] bg-[var(--bg-input)] px-2 text-xs text-[var(--text-primary)]"
+          className="weft-well h-9 w-full rounded-xl px-3 text-xs text-[var(--text-primary)]"
         />
       </label>
 
-      <div className="grid grid-cols-2 gap-2">
-        <label className="block space-y-1">
-          <span className="text-[11px] text-[var(--text-muted)]">Slot</span>
-          <select
+      <div className="grid grid-cols-2 gap-2.5">
+        <div className="space-y-1.5">
+          <span className="block text-[11px] text-[var(--text-muted)]">{t('lightbox.slot')}</span>
+          <CustomSelect
+            variant="compact"
             value={slot}
             disabled={readOnly}
-            onChange={(e) => setSlot(e.target.value)}
-            className="h-7 w-full rounded border border-[var(--border-strong)] bg-[var(--bg-input)] px-1.5 text-xs text-[var(--text-primary)]"
-          >
-            <option value="">(unassigned)</option>
-            {CANONICAL_SLOTS.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.id}
-              </option>
-            ))}
-          </select>
-        </label>
+            options={slotOptions}
+            onChange={setSlot}
+            ariaLabel={t('lightbox.slot')}
+            className="w-full"
+          />
+        </div>
 
-        <label className="block space-y-1">
-          <span className="text-[11px] text-[var(--text-muted)]">View ID</span>
-          <select
+        <div className="space-y-1.5">
+          <span className="block text-[11px] text-[var(--text-muted)]">{t('lightbox.viewId')}</span>
+          <CustomSelect
+            variant="compact"
             value={viewId}
             disabled={readOnly}
-            onChange={(e) => setViewId(e.target.value)}
-            className="h-7 w-full rounded border border-[var(--border-strong)] bg-[var(--bg-input)] px-1.5 text-xs text-[var(--text-primary)]"
-          >
-            <option value="">(none)</option>
-            {CANONICAL_VIEWS.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.label}
-              </option>
-            ))}
-          </select>
-        </label>
+            options={viewOptions}
+            onChange={setViewId}
+            ariaLabel={t('lightbox.viewId')}
+            className="w-full"
+          />
+        </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-1.5">
-        <label className="block space-y-1">
-          <span className="text-[11px] text-[var(--text-muted)]">QA</span>
-          <select
+      <div className="grid grid-cols-3 gap-2">
+        <div className="space-y-1.5">
+          <span className="block text-[11px] text-[var(--text-muted)]">{t('lightbox.qa')}</span>
+          <CustomSelect
+            variant="compact"
             value={qaStatus}
             disabled={readOnly}
-            onChange={(e) => setQaStatus(e.target.value)}
-            className="h-7 w-full rounded border border-[var(--border-strong)] bg-[var(--bg-input)] px-1 text-[11px] text-[var(--text-primary)]"
-          >
-            {QA_STATUSES.map((q) => (
-              <option key={q} value={q}>
-                {q}
-              </option>
-            ))}
-          </select>
-        </label>
+            options={qaOptions}
+            onChange={setQaStatus}
+            ariaLabel={t('lightbox.qa')}
+            className="w-full"
+          />
+        </div>
 
-        <label className="block space-y-1">
-          <span className="text-[11px] text-[var(--text-muted)]">Rights</span>
-          <select
+        <div className="space-y-1.5">
+          <span className="block text-[11px] text-[var(--text-muted)]">{t('lightbox.rights')}</span>
+          <CustomSelect
+            variant="compact"
             value={rights}
             disabled={readOnly}
-            onChange={(e) => setRights(e.target.value)}
-            className="h-7 w-full rounded border border-[var(--border-strong)] bg-[var(--bg-input)] px-1 text-[11px] text-[var(--text-primary)]"
-          >
-            {ASSET_RIGHTS.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-          </select>
-        </label>
+            options={rightsOptions}
+            onChange={setRights}
+            ariaLabel={t('lightbox.rights')}
+            className="w-full"
+          />
+        </div>
 
-        <label className="block space-y-1">
-          <span className="text-[11px] text-[var(--text-muted)]">Sensitivity</span>
-          <select
+        <div className="space-y-1.5">
+          <span className="block text-[11px] text-[var(--text-muted)]">
+            {t('lightbox.sensitivity')}
+          </span>
+          <CustomSelect
+            variant="compact"
             value={sensitivity}
             disabled={readOnly}
-            onChange={(e) => setSensitivity(e.target.value)}
-            className="h-7 w-full rounded border border-[var(--border-strong)] bg-[var(--bg-input)] px-1 text-[11px] text-[var(--text-primary)]"
-          >
-            {ASSET_SENSITIVITIES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        </label>
+            options={sensitivityOptions}
+            onChange={setSensitivity}
+            ariaLabel={t('lightbox.sensitivity')}
+            className="w-full"
+          />
+        </div>
       </div>
 
-      <label className="block space-y-1">
-        <span className="text-[11px] text-[var(--text-muted)]">Note</span>
+      <label className="block space-y-1.5">
+        <span className="text-[11px] text-[var(--text-muted)]">{t('lightbox.note')}</span>
         <textarea
           rows={2}
           value={note}
           disabled={readOnly}
           onChange={(e) => setNote(e.target.value)}
-          placeholder="Lighting, camera, or QA notes…"
-          className="w-full rounded border border-[var(--border-strong)] bg-[var(--bg-input)] p-2 text-xs text-[var(--text-primary)]"
+          placeholder={t('lightbox.notePlaceholder')}
+          className="weft-well w-full resize-none rounded-xl p-3 text-xs leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
         />
       </label>
     </div>

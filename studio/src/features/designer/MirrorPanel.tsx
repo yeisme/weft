@@ -4,6 +4,7 @@ import { AlertTriangle, Languages } from 'lucide-react'
 import { readFile } from '../../api/endpoints/solutions'
 import type { LocaleMirrorDTO, SolutionKeyDTO } from '../../api/types.gen'
 import { Badge, type BadgeTone } from '../../components/ui/Badge'
+import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { extractOutline } from './PromptEditor/model'
 
@@ -52,6 +53,7 @@ function splitByHeadings(text: string): SectionBlock[] {
 }
 
 export function MirrorPanel({ solutionKey, canonicalText, mirror }: MirrorPanelProps) {
+  const { t } = useI18n()
   const mirrorRel = mirror.mirror_rel || 'docs/template-zh-CN.md'
 
   const mirrorQuery = useQuery({
@@ -74,12 +76,10 @@ export function MirrorPanel({ solutionKey, canonicalText, mirror }: MirrorPanelP
 
   return (
     <div className="flex h-full min-h-0 flex-col border-t border-[var(--border-hairline)] bg-[var(--bg-panel)]">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-3.5 py-2 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-2.5 text-xs">
         <div className="flex items-center gap-2">
           <Languages className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-          <span className="font-semibold text-[var(--text-primary)]">
-            Locale Review Mirror (Read-Only)
-          </span>
+          <span className="font-semibold text-[var(--text-primary)]">{t('mirror.title')}</span>
           <span className="font-mono text-[11px] text-[var(--text-muted)]">{mirrorRel}</span>
         </div>
         <div className="flex items-center gap-1.5">
@@ -93,34 +93,31 @@ export function MirrorPanel({ solutionKey, canonicalText, mirror }: MirrorPanelP
       </div>
 
       {mirror.state === 'legacy_registered_zh' && (
-        <div className="flex items-center gap-2 border-b border-[var(--amber-border)] bg-[var(--amber-bg)] px-3.5 py-2 text-[11px] text-[var(--amber)]">
+        <div className="flex items-center gap-2 bg-[var(--amber-bg)] px-4 py-2 text-[11px] text-[var(--amber)]">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-          <span>
-            Legacy registered <code>zh-CN</code> template (read-only). Canonical prompts must be
-            authored in <code>en</code>; migrate review copy to <code>docs/template-zh-CN.md</code>.
-          </span>
+          <span>{t('mirror.legacyNotice')}</span>
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
+      <div className="min-h-0 flex-1 overflow-y-auto p-3.5">
         {mirror.state === 'missing' ? (
-          <div className="rounded border border-dashed border-[var(--border-hairline)] p-4 text-center text-xs text-[var(--text-muted)]">
-            No Chinese review mirror found at <code className="font-mono">{mirrorRel}</code>.
+          <div className="rounded-2xl border border-dashed border-[var(--border-strong)] p-5 text-center text-xs text-[var(--text-muted)]">
+            {t('mirror.missing', { path: mirrorRel })}
           </div>
         ) : mirrorQuery.isLoading ? (
           <div className="py-6 text-center text-xs text-[var(--text-muted)]">
-            Loading mirror document…
+            {t('mirror.loading')}
           </div>
         ) : mirrorQuery.isError ? (
-          <div className="rounded border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3 text-xs text-[var(--danger)]">
-            Unable to read mirror file <code className="font-mono">{mirrorRel}</code>.
+          <div className="rounded-2xl bg-[var(--danger-bg)] p-3.5 text-xs text-[var(--danger)]">
+            {t('mirror.error', { path: mirrorRel })}
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {pairedRows.map((row) => (
               <div
                 key={row.index}
-                className="grid grid-cols-2 gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-2.5 text-[11px]"
+                className="grid grid-cols-2 gap-3 rounded-2xl bg-[var(--bg-canvas)] p-3 text-[11px]"
               >
                 <div className="min-w-0">
                   <div className="mb-1 truncate font-mono text-[10px] text-[var(--text-muted)]">
@@ -130,7 +127,7 @@ export function MirrorPanel({ solutionKey, canonicalText, mirror }: MirrorPanelP
                     {row.en?.body ?? ''}
                   </pre>
                 </div>
-                <div className="min-w-0 border-l border-[var(--border-hairline)] pl-2.5">
+                <div className="min-w-0 border-l border-[var(--border-hairline)] pl-3">
                   <div className="mb-1 truncate font-mono text-[10px] text-[var(--text-muted)]">
                     zh-CN · {row.zh?.heading ?? '—'}
                   </div>

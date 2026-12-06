@@ -876,3 +876,64 @@ export interface RepoCommitResponse {
   committed_files: string[]
   validated: boolean
 }
+
+// --- M5 Wire Contracts: Collection CRUD, Vault Facets, MCP Status, Auth Logout, Evidence Summary ---
+
+export interface UpdateCollectionRequest {
+  name?: string
+  kind?: CollectionKind | string
+  defaults_json?: unknown
+}
+
+export interface VaultFacetsResponse {
+  total: number
+  by_qa: {
+    approved: number
+    pending: number
+    rejected: number
+  }
+  by_slot: FacetBucketDTO[]
+  by_aspect: {
+    square: number
+    landscape: number
+    wide: number
+    portrait: number
+  }
+  by_alpha: {
+    rgba: number
+    opaque: number
+    fake: number
+  }
+  top_colors: string[]
+  tags: FacetBucketDTO[]
+}
+
+export interface MCPToolSummaryDTO {
+  name: string
+  description: string
+}
+
+export interface MCPStatusResponse {
+  ready: boolean
+  transport: string
+  command: string
+  args: string[]
+  tool_count: number
+  tools: MCPToolSummaryDTO[]
+  vault_asset_count: number
+  kit_count: number
+  repo_count: number
+}
+
+export interface EvidenceSummaryItemDTO {
+  solution_ref: string
+  total_count: number
+  approved_count: number
+  latest_output_asset_id: string
+  latest_created_at: string
+  recent_asset_ids: string[]
+}
+
+export interface EvidenceSummaryResponse {
+  items: EvidenceSummaryItemDTO[]
+}
