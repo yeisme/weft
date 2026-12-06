@@ -1,0 +1,293 @@
+{
+  "cinematic": {
+    "recipe_id": "drama-scene-package-cinematic-v1",
+    "items": [
+      {
+        "stage": "story",
+        "title": "Format",
+        "position": 1,
+        "solution_ref": "promptrepo://official/writing/ai-drama-format-strategy@1.0.0",
+        "role": "main"
+      },
+      {
+        "stage": "story",
+        "title": "Story",
+        "position": 2,
+        "solution_ref": "promptrepo://official/writing/ai-drama-story-architecture@1.0.0",
+        "role": "main"
+      },
+      {
+        "stage": "character",
+        "title": "Character",
+        "position": 3,
+        "solution_ref": "promptrepo://official/writing/ai-drama-character-engine@1.0.0",
+        "role": "main"
+      },
+      {
+        "stage": "scene",
+        "title": "Scene",
+        "position": 4,
+        "solution_ref": "promptrepo://official/writing/ai-drama-scene-writing@1.0.0",
+        "role": "main"
+      },
+      {
+        "stage": "story",
+        "title": "Project Intent",
+        "position": 5,
+        "solution_ref": "promptrepo://official/video/ai-film-multi-profile-production@1.0.0",
+        "role": "project-intent"
+      },
+      {
+        "stage": "character",
+        "title": "Asset Dependency",
+        "position": 6,
+        "solution_ref": "promptrepo://official/video/ai-film-multi-profile-production@1.0.0",
+        "role": "asset-dependency"
+      },
+      {
+        "stage": "scene",
+        "title": "Scene Package",
+        "position": 7,
+        "solution_ref": "promptrepo://official/video/ai-film-multi-profile-production@1.0.0",
+        "role": "scene-package"
+      },
+      {
+        "stage": "shot",
+        "title": "Shot Prompt",
+        "position": 8,
+        "solution_ref": "promptrepo://official/video/ai-film-multi-profile-production@1.0.0",
+        "role": "shot-prompt"
+      },
+      {
+        "stage": "audio",
+        "title": "Shot Audio",
+        "position": 9,
+        "solution_ref": "promptrepo://official/video/ai-film-multi-profile-production@1.0.0",
+        "role": "shot-audio-intent"
+      },
+      {
+        "stage": "shot",
+        "title": "Continuity",
+        "position": 10,
+        "solution_ref": "promptrepo://official/video/ai-film-multi-profile-production@1.0.0",
+        "role": "continuity-review"
+      },
+      {
+        "stage": "story",
+        "title": "Restructure",
+        "position": 11,
+        "solution_ref": "promptrepo://official/video/ai-film-multi-profile-production@1.0.0",
+        "role": "failure-restructure"
+      }
+    ]
+  },
+  "vertical_short": {
+    "recipe_id": "drama-proof-slice-vertical-v1",
+    "items": [
+      {
+        "stage": "story",
+        "title": "Format",
+        "position": 1,
+        "solution_ref": "promptrepo://official/writing/ai-drama-format-strategy@1.0.0",
+        "role": "main"
+      },
+      {
+        "stage": "story",
+        "title": "Story",
+        "position": 2,
+        "solution_ref": "promptrepo://official/writing/ai-drama-story-architecture@1.0.0",
+        "role": "main"
+      },
+      {
+        "stage": "character",
+        "title": "Character",
+        "position": 3,
+        "solution_ref": "promptrepo://official/writing/ai-drama-character-engine@1.0.0",
+        "role": "main"
+      },
+      {
+        "stage": "audio",
+        "title": "Dialogue",
+        "position": 4,
+        "solution_ref": "promptrepo://official/writing/ai-drama-dialogue-engine@1.0.0",
+        "role": "main"
+      },
+      {
+        "stage": "scene",
+        "title": "Scene",
+        "position": 5,
+        "solution_ref": "promptrepo://official/writing/ai-drama-scene-writing@1.0.0",
+        "role": "main"
+      },
+      {
+        "stage": "shot",
+        "title": "Storyboard",
+        "position": 6,
+        "solution_ref": "promptrepo://official/video/ai-drama-storyboard-breakdown@1.0.0",
+        "role": "main"
+      },
+      {
+        "stage": "shot",
+        "title": "Review",
+        "position": 7,
+        "solution_ref": "promptrepo://official/writing/ai-drama-critic-review@1.0.0",
+        "role": "main"
+      }
+    ]
+  },
+  "manga_drama": {
+    "recipe_id": "drama-proof-slice-manga-v1",
+    "items": [
+      {
+        "stage": "story",
+        "title": "Format",
+        "position": 1,
+        "solution_ref": "promptrepo://official/writing/ai-drama-format-strategy@1.0.0",
+        "role": "main"
+      },
+      {
+        "stage": "story",
+        "title": "Story",
+        "position": 2,
+        "solution_ref": "promptrepo://official/writing/ai-drama-story-architecture@1.0.0",
+        "role": "main"
+      },
+      {
+        "stage": "character",
+        "title": "Character",
+        "position": 3,
+        "solution_ref": "promptrepo://official/writing/ai-drama-character-engine@1.0.0",
+        "role": "main"
+      },
+      {
+        "stage": "scene",
+        "title": "Scene",
+        "position": 4,
+        "solution_ref": "promptrepo://official/writing/ai-drama-scene-writing@1.0.0",
+        "role": "main"
+      },
+      {
+        "stage": "shot",
+        "title": "Storyboard",
+        "position": 5,
+        "solution_ref": "promptrepo://official/video/ai-drama-storyboard-breakdown@1.0.0",
+        "role": "main"
+      },
+      {
+        "stage": "shot",
+        "title": "Review",
+        "position": 6,
+        "solution_ref": "promptrepo://official/writing/ai-drama-critic-review@1.0.0",
+        "role": "main"
+      }
+    ]
+  },
+  "audio_drama": {
+    "recipe_id": "drama-proof-slice-audio-v1",
+    "items": [
+      {
+        "stage": "story",
+        "title": "Format",
+        "position": 1,
+        "solution_ref": "promptrepo://official/writing/ai-drama-format-strategy@1.0.0",
+        "role": "main"
+      },
+      {
+        "stage": "story",
+        "title": "Story",
+        "position": 2,
+        "solution_ref": "promptrepo://official/writing/ai-drama-story-architecture@1.0.0",
+        "role": "main"
+      },
+      {
+        "stage": "character",
+        "title": "Character",
+        "position": 3,
+        "solution_ref": "promptrepo://official/writing/ai-drama-character-engine@1.0.0",
+        "role": "main"
+      },
+      {
+        "stage": "audio",
+        "title": "Dialogue",
+        "position": 4,
+        "solution_ref": "promptrepo://official/writing/ai-drama-dialogue-engine@1.0.0",
+        "role": "main"
+      },
+      {
+        "stage": "audio",
+        "title": "Audio Episode",
+        "position": 5,
+        "solution_ref": "promptrepo://official/audio/ai-drama-audio-episode@1.0.0",
+        "role": "main"
+      },
+      {
+        "stage": "shot",
+        "title": "Review",
+        "position": 6,
+        "solution_ref": "promptrepo://official/writing/ai-drama-critic-review@1.0.0",
+        "role": "main"
+      }
+    ]
+  },
+  "brand_micro": {
+    "recipe_id": "drama-brand-microdrama-v1",
+    "items": [
+      {
+        "stage": "story",
+        "title": "Format",
+        "position": 1,
+        "solution_ref": "promptrepo://official/writing/ai-drama-format-strategy@1.0.0",
+        "role": "main"
+      },
+      {
+        "stage": "story",
+        "title": "Story",
+        "position": 2,
+        "solution_ref": "promptrepo://official/writing/ai-drama-story-architecture@1.0.0",
+        "role": "main"
+      },
+      {
+        "stage": "character",
+        "title": "Character",
+        "position": 3,
+        "solution_ref": "promptrepo://official/writing/ai-drama-character-engine@1.0.0",
+        "role": "main"
+      },
+      {
+        "stage": "scene",
+        "title": "Scene",
+        "position": 4,
+        "solution_ref": "promptrepo://official/writing/ai-drama-scene-writing@1.0.0",
+        "role": "main"
+      },
+      {
+        "stage": "shot",
+        "title": "Storyboard",
+        "position": 5,
+        "solution_ref": "promptrepo://official/video/ai-drama-storyboard-breakdown@1.0.0",
+        "role": "main"
+      },
+      {
+        "stage": "story",
+        "title": "Project Intent",
+        "position": 6,
+        "solution_ref": "promptrepo://official/video/ai-film-multi-profile-production@1.0.0",
+        "role": "project-intent"
+      },
+      {
+        "stage": "audio",
+        "title": "Shot Audio",
+        "position": 7,
+        "solution_ref": "promptrepo://official/video/ai-film-multi-profile-production@1.0.0",
+        "role": "shot-audio-intent"
+      },
+      {
+        "stage": "shot",
+        "title": "Continuity",
+        "position": 8,
+        "solution_ref": "promptrepo://official/video/ai-film-multi-profile-production@1.0.0",
+        "role": "continuity-review"
+      }
+    ]
+  }
+}

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 	"sort"
 	"strings"
@@ -52,14 +53,21 @@ func (s *Server) handleVaultFacets(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	res, err := vaultFacets(r.Context(), vault)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, res)
+}
+func vaultFacets(ctx context.Context, vault kernel.VaultStore) (apitypes.VaultFacetsResponse, error) {
 	var res apitypes.VaultFacetsResponse
 	slots, tags, colors := map[string]int{}, map[string]int{}, map[string]int{}
 	q := kernel.ListAssetsQuery{IncludeRestricted: true, IncludeUserPrivate: true, Limit: 200}
 	for {
-		page, err := vault.ListAssets(r.Context(), q)
+		page, err := vault.ListAssets(ctx, q)
 		if err != nil {
-			WriteError(w, err)
-			return
+			return res, err
 		}
 		for _, a := range page.Items {
 			res.Total++
@@ -116,5 +124,5 @@ func (s *Server) handleVaultFacets(w http.ResponseWriter, r *http.Request) {
 	res.Tags = facetBuckets(tags)
 	res.BySlot = facetBuckets(slots)
 	res.TopColors = distinctPalette(colors)
-	WriteJSON(w, http.StatusOK, res)
+	return res, nil
 }

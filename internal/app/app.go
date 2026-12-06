@@ -736,6 +736,7 @@ func StartServer(ctx context.Context, cfg ServerConfig) (*Runtime, error) {
 	}
 
 	apiServer := httpapi.NewServer(svc, httpapi.Options{
+		DataDir:             paths.DataDir,
 		AllowedOrigins:      allowedOrigins,
 		RequireToken:        requireToken,
 		Auth:                authMgr,

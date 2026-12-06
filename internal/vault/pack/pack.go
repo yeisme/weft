@@ -30,7 +30,8 @@ import (
 
 const (
 	// SchemaVersion identifies the .weftpack manifest schema.
-	SchemaVersion = "weft.pack.v1"
+	SchemaVersion   = "weft.pack.v1"
+	SchemaVersionV2 = "weft.pack.v2"
 
 	manifestFileName = "manifest.json"
 	objectDirPrefix  = "objects/sha256/"
@@ -40,18 +41,23 @@ const (
 // Manifest is the path-free JSON index written to manifest.json inside a
 // store-mode .weftpack archive.
 type Manifest struct {
-	Schema      string                     `json:"schema"`
-	ExportedAt  time.Time                  `json:"exported_at"`
-	Kit         string                     `json:"kit,omitempty"`
-	Blobs       []domain.BlobMeta          `json:"blobs,omitempty"`
-	Assets      []domain.Asset             `json:"assets"`
-	Links       []domain.TemplateAssetLink `json:"links"`
-	Collections []domain.Collection        `json:"collections"`
-	Evidence    []domain.RenderEvidence    `json:"evidence"`
+	PackMeta        *PackMeta                  `json:"pack_meta,omitempty"`
+	DramaProjects   []domain.DramaProject      `json:"drama_projects,omitempty"`
+	DramaStageItems []domain.DramaStageItem    `json:"drama_stage_items,omitempty"`
+	Schema          string                     `json:"schema"`
+	ExportedAt      time.Time                  `json:"exported_at"`
+	Kit             string                     `json:"kit,omitempty"`
+	Blobs           []domain.BlobMeta          `json:"blobs,omitempty"`
+	Assets          []domain.Asset             `json:"assets"`
+	Links           []domain.TemplateAssetLink `json:"links"`
+	Collections     []domain.Collection        `json:"collections"`
+	Evidence        []domain.RenderEvidence    `json:"evidence"`
 }
 
 // ExportOptions configures .weftpack export.
 type ExportOptions struct {
+	Project  *domain.DramaProject
+	PackMeta *PackMeta
 	// Kit optionally selects a single collection/subject_kit by ID or name.
 	// When empty, all eligible Vault assets, collections, links, and evidence are exported.
 	Kit string
@@ -88,6 +94,9 @@ type ImportOptions struct {
 // ImportResult reports validation, deduplication, remapping, and conflicts
 // during .weftpack import (strictly path-free).
 type ImportResult struct {
+	ProjectsImported    int               `json:"imported_projects,omitempty"`
+	ItemsImported       int               `json:"imported_items,omitempty"`
+	AssetsDeduplicated  int               `json:"deduplicated_assets,omitempty"`
 	Schema              string            `json:"schema"`
 	DryRun              bool              `json:"dry_run"`
 	Imported            int               `json:"imported"`
@@ -315,6 +324,26 @@ func (p *Packer) ExportToWriter(ctx context.Context, w io.Writer, opts ExportOpt
 		Evidence:    rawEv,
 	}
 
+	if opts.Project != nil {
+		project := *opts.Project
+		manifest.Schema = SchemaVersionV2
+		manifest.PackMeta = opts.PackMeta
+		for _, it := range project.Items {
+			ids := []string{}
+			for _, id := range it.LinkedAssetIDs {
+				if _, ok := exportedAssetIDs[id]; ok {
+					ids = append(ids, id)
+				}
+			}
+			it.LinkedAssetIDs = ids
+			manifest.DramaStageItems = append(manifest.DramaStageItems, it)
+		}
+		project.Items = nil
+		manifest.DramaProjects = []domain.DramaProject{project}
+	}
+	if err := domain.ValidatePublicData(manifest); err != nil {
+		return ExportResult{}, err
+	}
 	manifestBytes, err := marshalNoEscapeIndent(manifest)
 	if err != nil {
 		return ExportResult{}, domain.WrapError(domain.ErrInternal, "failed to encode weftpack manifest", err)
@@ -361,7 +390,7 @@ func (p *Packer) ExportToWriter(ctx context.Context, w io.Writer, opts ExportOpt
 	}
 
 	return ExportResult{
-		Schema:          SchemaVersion,
+		Schema:          manifest.Schema,
 		Kit:             resolvedKit,
 		AssetCount:      len(assets),
 		BlobCount:       blobsWritten,
@@ -403,6 +432,9 @@ func (p *Packer) writeBlobEntry(zw *zip.Writer, sha string, modTime time.Time) e
 }
 
 func (p *Packer) collectExportEntities(ctx context.Context, opts ExportOptions) ([]domain.Asset, []domain.Collection, int, string, error) {
+	if opts.Project != nil {
+		return p.collectDramaEntities(ctx, *opts.Project, opts.IncludePrivate)
+	}
 	kitQuery := strings.TrimSpace(opts.Kit)
 	if kitQuery != "" {
 		col, err := p.findCollectionByIDOrName(ctx, kitQuery)
@@ -770,6 +802,7 @@ func (p *Packer) ImportFromReaderAt(ctx context.Context, r io.ReaderAt, size int
 		if exists {
 			if existingSHA == a.BlobSHA256 && !existingDeleted {
 				// Exact same asset already in local Vault -> deduplicated, zero conflicts.
+				res.AssetsDeduplicated++
 				res.AssetIDMap[a.ID] = a.ID
 				availableAssets[a.ID] = struct{}{}
 				res.Deduplicated++
@@ -968,6 +1001,10 @@ func (p *Packer) ImportFromReaderAt(ctx context.Context, r io.ReaderAt, size int
 		res.EvidenceImported++
 	}
 
+	projects, err := p.planDramaImport(ctx, manifest, &res)
+	if err != nil {
+		return res, err
+	}
 	if opts.DryRun {
 		return res, nil
 	}
@@ -1044,6 +1081,9 @@ func (p *Packer) ImportFromReaderAt(ctx context.Context, r io.ReaderAt, size int
 		}
 	}
 
+	if err := p.store.ImportDramaProjects(ctx, projects); err != nil {
+		return res, err
+	}
 	return res, nil
 }
 
@@ -1221,8 +1261,14 @@ func readManifestEntry(zf *zip.File) (Manifest, error) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return Manifest{}, domain.WrapError(domain.ErrInvalidArgument, "invalid manifest.json in weftpack", err)
 	}
-	if m.Schema != SchemaVersion {
-		return Manifest{}, domain.NewError(domain.ErrInvalidArgument, fmt.Sprintf("unsupported weftpack schema %q (expected %q)", m.Schema, SchemaVersion))
+	if m.Schema != SchemaVersion && m.Schema != SchemaVersionV2 {
+		return Manifest{}, domain.NewError(domain.ErrInvalidArgument, "unsupported weftpack schema")
+	}
+	if m.Schema == SchemaVersion && (len(m.DramaProjects) > 0 || len(m.DramaStageItems) > 0 || m.PackMeta != nil) {
+		return Manifest{}, domain.NewError(domain.ErrInvalidArgument, "drama metadata requires v2")
+	}
+	if err := domain.ValidatePublicData(m); err != nil {
+		return Manifest{}, err
 	}
 	return m, nil
 }

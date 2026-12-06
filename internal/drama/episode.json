@@ -1,0 +1,149 @@
+[
+  {
+    "stage": "story",
+    "title": "午夜来电 · 形式与节奏",
+    "solution_ref": "promptrepo://official/writing/ai-drama-format-strategy@1.0.0",
+    "role": "main",
+    "locale": "en",
+    "position": 1,
+    "variables_json": {
+      "creative_brief_json": "{\"episode\":\"EP01\",\"premise\":\"A night dispatcher hears his missing sister on a disconnected payphone.\",\"turn\":\"Her message is a warning recorded tomorrow.\"}",
+      "genre_preferences_json": "{\"genre\":\"mystery\",\"tone\":\"restrained\",\"audience_promise\":\"decode the call before the last tram\"}",
+      "output_schema_version": "ai-drama-format-strategy-semantic-output-v1",
+      "production_capability_json": "{\"cast\":2,\"sets\":1,\"hero_props\":[\"brass payphone\"],\"night_exteriors\":1}"
+    },
+    "compiled_output": "At 02:17 the last tram stops. A disconnected payphone rings. Hold on its reflection in the wet platform before Lin Shen answers. Cut to black on the voice of his missing sister.",
+    "status": "approved",
+    "icon": "book-open"
+  },
+  {
+    "stage": "story",
+    "title": "三幕节拍 · 倒放的留言",
+    "solution_ref": "promptrepo://official/writing/ai-drama-story-architecture@1.0.0",
+    "role": "main",
+    "locale": "en",
+    "position": 2,
+    "variables_json": {
+      "canon_snapshot_json": "{\"Lin Shen\":[\"left eyebrow notch\",\"emerald wool coat\"],\"phone\":\"two rings, then one breath\"}",
+      "creative_brief_json": "{\"episode\":\"EP01\",\"premise\":\"A night dispatcher hears his missing sister on a disconnected payphone.\",\"turn\":\"Her message is a warning recorded tomorrow.\"}",
+      "format_contract_json": "{\"profile\":\"cinematic\",\"aspect\":\"16:9\",\"duration_seconds\":90,\"locations\":[\"last tram platform\"]}",
+      "output_schema_version": "ai-drama-story-architecture-semantic-output-v1",
+      "task_delta_json": "{\"inciting_incident\":\"02:17 phone call\",\"act_break\":\"recognition\",\"cliffhanger\":\"closed station announcement\"}"
+    },
+    "compiled_output": "Open on the ring. Let Lin recognize a childhood lullaby beneath the static. Reverse the recording at the midpoint. End with a platform announcement naming a station closed twenty years ago.",
+    "status": "ready",
+    "icon": "book-open"
+  },
+  {
+    "stage": "character",
+    "title": "林深 · 头部身份锚点",
+    "solution_ref": "promptrepo://official/video/ai-drama-character-assets@1.0.0",
+    "role": "head-core-bald-v1",
+    "locale": "en",
+    "position": 3,
+    "variables_json": {
+      "age_band": "adult",
+      "design_spec_json": "{\"slot\":\"head_core\",\"subject\":\"Front three-quarter study of Lin Shen, an adult night dispatcher with a square jaw, tired brown eyes and a notch in the left eyebrow. Isolate the bald head on neutral gray. Preserve facial proportions.\"}",
+      "output_schema_version": "character_asset.modular_slot_bundle.v1",
+      "reference_bindings_json": "[]",
+      "render_policy_json": "{\"background\":\"neutral\",\"avoid\":[\"text\",\"watermarks\"],\"one_asset_per_frame\":true}",
+      "schema_version": "eikona.character_asset_prompt_input.v2",
+      "slot_id": "head_core",
+      "style_profile_json": "{\"palette\":[\"sodium amber\",\"petrol blue\"],\"medium\":\"grounded neo-noir\",\"material\":\"wet wool, oxidized brass, glazed tile\",\"camera\":\"50 mm portrait lens\",\"lighting\":\"sodium rim light against cyan rain\",\"negative\":\"watermark, typography\"}",
+      "topology_family": "humanoid",
+      "view_id": "detail_front"
+    },
+    "compiled_output": "Front three-quarter study of Lin Shen, an adult night dispatcher with a square jaw, tired brown eyes and a notch in the left eyebrow. Isolate the bald head on neutral gray. Preserve facial proportions.",
+    "status": "approved",
+    "icon": "user-round"
+  },
+  {
+    "stage": "character",
+    "title": "林深 · 羊毛风衣",
+    "solution_ref": "promptrepo://official/video/ai-drama-character-assets@1.0.0",
+    "role": "wearable-garment-v1",
+    "locale": "en",
+    "position": 4,
+    "variables_json": {
+      "age_band": "adult",
+      "design_spec_json": "{\"slot\":\"wearable\",\"subject\":\"Isolate the emerald wool raincoat. Show water beading on the shoulders, the chipped brass collar button and a folded tram ticket in the breast pocket. Keep the wearer out of frame.\"}",
+      "output_schema_version": "character_asset.modular_slot_bundle.v1",
+      "reference_bindings_json": "[]",
+      "render_policy_json": "{\"background\":\"neutral\",\"avoid\":[\"text\",\"watermarks\"],\"one_asset_per_frame\":true}",
+      "schema_version": "eikona.character_asset_prompt_input.v2",
+      "slot_id": "wearable",
+      "style_profile_json": "{\"palette\":[\"sodium amber\",\"petrol blue\"],\"medium\":\"grounded neo-noir\",\"material\":\"wet wool, oxidized brass, glazed tile\",\"camera\":\"50 mm portrait lens\",\"lighting\":\"sodium rim light against cyan rain\",\"negative\":\"watermark, typography\"}",
+      "topology_family": "humanoid",
+      "view_id": "detail_front"
+    },
+    "compiled_output": "Isolate the emerald wool raincoat. Show water beading on the shoulders, the chipped brass collar button and a folded tram ticket in the breast pocket. Keep the wearer out of frame.",
+    "status": "ready",
+    "icon": "user-round"
+  },
+  {
+    "stage": "scene",
+    "title": "旧站台 · 雨夜空景",
+    "solution_ref": "promptrepo://official/video/ai-drama-background-assets-v2@2.0.0",
+    "role": "empty-scene-shell-v1",
+    "locale": "en",
+    "position": 5,
+    "variables_json": {
+      "design_spec_json": "{\"slot\":\"environment_shell\",\"subject\":\"Empty tram platform after midnight. Frame a rusted payphone against glazed green tile. Sodium light breaks into long streaks on the flooded tracks. Leave the foreground clear for an actor.\"}",
+      "output_schema_version": "character_asset.modular_slot_bundle.v1",
+      "reference_bindings_json": "[]",
+      "render_policy_json": "{\"background\":\"neutral\",\"avoid\":[\"text\",\"watermarks\"],\"one_asset_per_frame\":true}",
+      "schema_version": "eikona.background_asset_prompt_input.v2",
+      "slot_id": "environment_shell",
+      "style_profile_json": "{\"palette\":[\"sodium amber\",\"petrol blue\"],\"medium\":\"grounded neo-noir\",\"material\":\"wet wool, oxidized brass, glazed tile\",\"camera\":\"35 mm lens at platform height\",\"lighting\":\"sodium rim light against cyan rain\",\"negative\":\"watermark, typography\"}",
+      "view_plan_json": "{\"camera_height_m\":1.55,\"lens_mm\":35,\"orientation\":\"platform toward payphone\"}"
+    },
+    "compiled_output": "Empty tram platform after midnight. Frame a rusted payphone against glazed green tile. Sodium light breaks into long streaks on the flooded tracks. Leave the foreground clear for an actor.",
+    "status": "ready",
+    "icon": "map"
+  },
+  {
+    "stage": "shot",
+    "title": "镜头 01 · 电话亭推进",
+    "solution_ref": "promptrepo://official/video/ai-drama-storyboard-breakdown@1.0.0",
+    "role": "main",
+    "locale": "en",
+    "position": 6,
+    "variables_json": {
+      "accepted_story_context_refs_json": "[\"EP01/opening\",\"EP01/reveal\"]",
+      "continuity_facts_json": "{\"Lin Shen\":[\"left eyebrow notch\",\"emerald wool coat\"],\"phone\":\"two rings, then one breath\"}",
+      "direction_json": "{\"lens_mm\":50,\"move\":\"four-second dolly\",\"focus_pull\":\"reflection to hand\",\"duration\":\"4s\",\"camera\":\"50 mm\",\"camera_motion\":\"slow dolly\",\"audio\":\"two relay clicks followed by a telephone ring\"}",
+      "episode_ref": "EP01",
+      "known_entities_json": "[\"Lin Shen\",\"payphone\",\"last tram\"]",
+      "locale": "en",
+      "output_schema_version": "storyboard.semantic_plan.v1",
+      "profile_id": "dialogue-dense-v1",
+      "revision_context_json": "{\"draft\":1,\"locked\":[\"coat\",\"platform geometry\"]}",
+      "schema_version": "scaena.storyboard_prompt_input.v1",
+      "source_segments_json": "[{\"id\":\"S1\",\"start_s\":0,\"end_s\":4,\"action\":\"The phone rings twice.\"},{\"id\":\"S2\",\"start_s\":4,\"end_s\":8,\"action\":\"Lin lifts the receiver.\"}]",
+      "style_lens_summary": "rain-noir"
+    },
+    "compiled_output": "Start wide under the platform canopy. Dolly toward the ringing phone over four seconds. Rack focus to Lin’s hand at the second ring. Hold the chipped brass button in the reflection for the cut.",
+    "status": "ready",
+    "icon": "film"
+  },
+  {
+    "stage": "audio",
+    "title": "声轨 · 末班车来电",
+    "solution_ref": "promptrepo://official/audio/ai-drama-audio-episode@1.0.0",
+    "role": "main",
+    "locale": "en",
+    "position": 7,
+    "variables_json": {
+      "character_and_dialogue_json": "[{\"speaker\":\"sister\",\"line\":\"别上末班车。\",\"position\":\"center, telephone bandpass\"}]",
+      "delivery_target_json": "{\"channels\":\"stereo\",\"duration_seconds\":90,\"mix\":\"dialogue forward\"}",
+      "episode_scope_json": "{\"id\":\"EP01\",\"scene\":\"closed station\",\"time\":\"02:17\"}",
+      "format_contract_json": "{\"profile\":\"cinematic\",\"aspect\":\"16:9\",\"duration_seconds\":90,\"locations\":[\"last tram platform\"]}",
+      "output_schema_version": "ai-drama-audio-episode-semantic-output-v1",
+      "sound_world_constraints_json": "{\"foreground\":\"relay clicks\",\"middle\":\"telephone bell\",\"bed\":\"rain on tile\",\"silence_at\":\"first breath\"}",
+      "story_context_json": "{\"episode\":\"EP01\",\"premise\":\"A night dispatcher hears his missing sister on a disconnected payphone.\",\"turn\":\"Her message is a warning recorded tomorrow.\"}"
+    },
+    "compiled_output": "Begin with rain panned left. Place two dry telephone rings at beats three and five. Cut the rain for one breath, then bring the sister’s whispered line into the center: “别上末班车。”",
+    "status": "ready",
+    "icon": "mic"
+  }
+]

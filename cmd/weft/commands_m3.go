@@ -89,7 +89,7 @@ func runMCP(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	}
 
 	var (
-		vaultStore     kernel.VaultStore
+		vaultStore     kernel.AssetStore
 		evStore        kernel.EvidenceStore
 		digestResolver evidence.DigestResolver
 		cleanups       []func()
@@ -943,14 +943,14 @@ type bytesReadSeekCloser struct {
 func (bytesReadSeekCloser) Close() error { return nil }
 
 // daemonMCPAdapter bridges *client.Client over UDS/loopback HTTP into
-// kernel.VaultStore, kernel.EvidenceStore, and evidence.DigestResolver so
+// kernel.AssetStore, kernel.EvidenceStore, and evidence.DigestResolver so
 // `weft mcp` seamlessly attaches to a running single-writer leader daemon.
 type daemonMCPAdapter struct {
 	cli *client.Client
 }
 
 var (
-	_ kernel.VaultStore       = (*daemonMCPAdapter)(nil)
+	_ kernel.AssetStore       = (*daemonMCPAdapter)(nil)
 	_ kernel.EvidenceStore    = (*daemonMCPAdapter)(nil)
 	_ evidence.DigestResolver = (*daemonMCPAdapter)(nil)
 )
@@ -1339,7 +1339,7 @@ func evidenceDTOToDomain(dto apitypes.RenderEvidenceDTO) domain.RenderEvidence {
 // WEFT_DATA directory before any assets have been ingested.
 type emptyReadOnlyVault struct{}
 
-var _ kernel.VaultStore = emptyReadOnlyVault{}
+var _ kernel.AssetStore = emptyReadOnlyVault{}
 
 func (emptyReadOnlyVault) IngestAsset(context.Context, kernel.IngestAssetInput) (domain.Asset, bool, error) {
 	return domain.Asset{}, false, domain.NewError(domain.ErrDaemonRequired, "vault is running in read-only mode")
