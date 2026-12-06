@@ -45,7 +45,7 @@ export function DramaStageCoverageCard({ stages }: DramaStageCoverageCardProps) 
   const byStage = new Map(stages.map((s) => [s.stage, s]))
   const data = DRAMA_STAGES.map((spec) => {
     const stat = byStage.get(spec.id)
-    const ready = (stat?.ready ?? 0) + (stat?.approved ?? 0)
+    const ready = stat?.ready ?? 0
     const total = stat?.total ?? 0
     const draft = Math.max(0, total - ready)
     return {

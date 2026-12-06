@@ -434,3 +434,58 @@ func TestPushS101DiffPackAndSSHValidation(t *testing.T) {
 		t.Fatal("invalid sha256")
 	}
 }
+
+func TestDramaPackExportSkipsDeletedAssetsAndCollections(t *testing.T) {
+	ctx := context.Background()
+	vault, packer := openTestVault(t)
+
+	liveAsset, _, err := vault.IngestAsset(ctx, kernel.IngestAssetInput{
+		Reader:      bytes.NewReader(makeTestPNG(t, 12, 180, 140)),
+		Kind:        domain.AssetKindSlot,
+		Slot:        domain.SlotHeadCore,
+		Title:       "Live Character Asset",
+		Rights:      domain.RightsInternal,
+		Sensitivity: domain.SensitivityNormal,
+	})
+	if err != nil {
+		t.Fatalf("IngestAsset: %v", err)
+	}
+
+	proj, err := vault.CreateDramaProject(ctx, domain.DramaProject{
+		Title: "Stale Link Regression Drama",
+		Genre: "cinematic",
+		Items: []domain.DramaStageItem{
+			{
+				Stage:           "character",
+				Position:        1,
+				Title:           "Hero Card",
+				KitCollectionID: "col_missing_deleted",
+				LinkedAssetIDs:  []string{liveAsset.ID, "ast_missing_deleted"},
+				Status:          "ready",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateDramaProject: %v", err)
+	}
+
+	var buf bytes.Buffer
+	res, err := packer.ExportToWriter(ctx, &buf, ExportOptions{
+		Project:  &proj,
+		PackMeta: &PackMeta{Name: proj.Title, Tier: "pro"},
+	})
+	if err != nil {
+		t.Fatalf("ExportToWriter with stale links: %v", err)
+	}
+	if res.Schema != SchemaVersionV2 || res.AssetCount != 1 {
+		t.Fatalf("unexpected export result: %+v", res)
+	}
+
+	imp, err := packer.ImportFromReader(ctx, bytes.NewReader(buf.Bytes()), ImportOptions{DryRun: true})
+	if err != nil {
+		t.Fatalf("ImportFromReader dry_run: %v", err)
+	}
+	if imp.Schema != SchemaVersionV2 || imp.ProjectsImported != 1 || imp.ItemsImported != 1 {
+		t.Fatalf("unexpected dry_run import result: %+v", imp)
+	}
+}

@@ -30,6 +30,9 @@ func (p *Packer) collectDramaEntities(ctx context.Context, project domain.DramaP
 		}
 		col, e := p.store.GetCollection(ctx, id)
 		if e != nil {
+			if apiErr, ok := domain.AsAPIError(e); ok && apiErr.Code == domain.ErrNotFound {
+				continue
+			}
 			return nil, nil, 0, "", e
 		}
 		cols = append(cols, col)
@@ -42,6 +45,9 @@ func (p *Packer) collectDramaEntities(ctx context.Context, project domain.DramaP
 	for id := range ids {
 		a, e := p.store.GetAsset(ctx, id)
 		if e != nil {
+			if apiErr, ok := domain.AsAPIError(e); ok && apiErr.Code == domain.ErrNotFound {
+				continue
+			}
 			return nil, nil, 0, "", e
 		}
 		if !isExportEligible(a, private) {

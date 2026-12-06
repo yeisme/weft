@@ -286,7 +286,7 @@ export function KitBentoBoard({
       <div
         className={
           embedded
-            ? 'sticky bottom-2 z-20 mt-4 flex justify-center'
+            ? 'mt-5 flex justify-center'
             : 'fixed bottom-6 left-1/2 z-30 max-w-[94vw] -translate-x-1/2'
         }
       >

@@ -328,7 +328,16 @@ func (p *Packer) ExportToWriter(ctx context.Context, w io.Writer, opts ExportOpt
 		project := *opts.Project
 		manifest.Schema = SchemaVersionV2
 		manifest.PackMeta = opts.PackMeta
+		exportedColIDs := make(map[string]struct{}, len(cleanCollections))
+		for _, col := range cleanCollections {
+			exportedColIDs[col.ID] = struct{}{}
+		}
 		for _, it := range project.Items {
+			if it.KitCollectionID != "" {
+				if _, ok := exportedColIDs[it.KitCollectionID]; !ok {
+					it.KitCollectionID = ""
+				}
+			}
 			ids := []string{}
 			for _, id := range it.LinkedAssetIDs {
 				if _, ok := exportedAssetIDs[id]; ok {

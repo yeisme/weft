@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, Check, Copy, Download, Loader2 } from 'lucide-react'
 import { compileDramaExport } from '../../api/endpoints/drama'
 import type { CompileExportTarget } from '../../api/types.gen'
-import { CreativeIconBadge } from '../../components/icons/CreativeIcon'
+import { CreativeIcon, CreativeIconBadge } from '../../components/icons/CreativeIcon'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
@@ -121,11 +121,13 @@ export function MultiModelExportModal({
                     : 'bg-[var(--bg-well)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                <CreativeIconBadge
-                  icon={spec.icon}
-                  accent={active ? 'ivory' : spec.accent}
-                  size="xs"
-                />
+                {active ? (
+                  <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-fg)]/12 text-[var(--accent-fg)]">
+                    <CreativeIcon name={spec.icon} className="h-3.5 w-3.5" />
+                  </span>
+                ) : (
+                  <CreativeIconBadge icon={spec.icon} accent={spec.accent} size="xs" />
+                )}
                 <span className="line-clamp-1 text-[11px] font-medium">
                   {isZh ? spec.labelZh : spec.labelEn}
                 </span>
