@@ -6,8 +6,10 @@ import type { InputSpecDTO } from '../../api/types.gen'
 import { Button } from '../../components/ui/Button'
 import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
-import { useUIStore } from '../../state/ui'
+import { useUIStore, type PreviewVarPreset } from '../../state/ui'
 import { collectionToBindingsPayload } from '../vault/kitHelpers'
+
+const EMPTY_PRESETS: readonly PreviewVarPreset[] = []
 
 interface PreviewVarsSectionProps {
   scopeKey: string
@@ -24,7 +26,8 @@ export function PreviewVarsSection({
 }: PreviewVarsSectionProps) {
   const { t } = useI18n()
   const savedVars = useUIStore((s) => s.previewVars[scopeKey])
-  const presets = useUIStore((s) => s.previewPresets[scopeKey] ?? [])
+  const rawPresets = useUIStore((s) => s.previewPresets[scopeKey])
+  const presets = rawPresets ?? EMPTY_PRESETS
   const pendingKitBindingsJson = useUIStore((s) => s.pendingKitBindingsJson)
   const setPendingKitBindingsJson = useUIStore((s) => s.setPendingKitBindingsJson)
   const setPreviewVar = useUIStore((s) => s.setPreviewVar)
