@@ -28,7 +28,11 @@ export function createEmptySlotAssignments(): Record<AssetSlot, SlotAssignmentSt
 export function buildAutoSlotAssignments(assets: AssetDTO[]): Record<AssetSlot, SlotAssignmentState> {
   const result = {} as Record<AssetSlot, SlotAssignmentState>
   for (const spec of CANONICAL_SLOTS) {
-    const firstMatch = assets.find((a) => a.slot === spec.id)
+    const firstMatch =
+      assets.find((a) => a.slot === spec.id) ??
+      (spec.id === 'environment_shell'
+        ? assets.find((a) => (a.slot as string | undefined) === 'environment_ref')
+        : undefined)
     result[spec.id] = {
       assetId: firstMatch?.id ?? null,
       bindingRole: spec.defaultBindingRole,
@@ -48,8 +52,9 @@ export function collectionToSlotAssignments(
   for (const item of sortedItems) {
     const asset = assetsById.get(item.asset_id)
     const role = (item.binding_role as BindingRole | undefined) ?? 'identity_source'
+    const assetSlot = asset?.slot as AssetSlot | undefined
     const slot =
-      (asset?.slot as AssetSlot | undefined) ||
+      (assetSlot && assignments[assetSlot] ? assetSlot : undefined) ||
       BINDING_ROLE_TO_SLOT.get(role) ||
       CANONICAL_SLOTS[0].id
     if (!assignments[slot]) continue

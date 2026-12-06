@@ -14,21 +14,53 @@ import (
 )
 
 type demoSample struct {
-	title string
-	slot  domain.AssetSlot
-	view  domain.AssetViewID
-	tag   domain.AssetTag
-	role  string
-	paint func() *image.RGBA
+	title   string
+	slot    domain.AssetSlot
+	view    domain.AssetViewID
+	tag     domain.AssetTag
+	role    string
+	inherit string
+	forbid  string
+	paint   func() *image.RGBA
 }
 
 var demoSamples = []demoSample{
-	{"Demo Head Core (Warm Terracotta)", domain.SlotHeadCore, domain.ViewDetailFront, domain.AssetTag{NS: "style", Value: "studio"}, "identity_source", paintHead},
-	{"Demo Body Core (Slate Neutral)", domain.SlotBodyCore, domain.ViewFrontLeftThreeQuarter, domain.AssetTag{NS: "style", Value: "studio"}, "body_source", paintBody},
-	{"Demo Trench Coat (Emerald Gold)", domain.SlotWearable, domain.ViewFrontLeftThreeQuarter, domain.AssetTag{NS: "style", Value: "editorial"}, "wardrobe_source", paintCoat},
-	{"Demo Hair & Surface (Violet Silk)", domain.SlotSurfaceCoat, domain.ViewLeftProfile, domain.AssetTag{NS: "style", Value: "editorial"}, "", paintSilk},
-	{"Demo Rainy Neon Street (16:9 Mood)", domain.SlotEnvironmentRef, domain.ViewDetailFront, domain.AssetTag{NS: "mood", Value: "neon"}, "environment_source", paintStreet},
-	{"Demo Brass Lantern (Amber Prop)", domain.SlotAccessory, domain.ViewBack, domain.AssetTag{NS: "prop", Value: "hero"}, "", paintLantern},
+	{
+		"Demo Head Core (Warm Terracotta)", domain.SlotHeadCore, domain.ViewDetailFront,
+		domain.AssetTag{NS: "style", Value: "studio"}, "identity_source",
+		`["face","head_geometry","scalp_interface"]`,
+		`["hairline","hairstyle","expression","makeup","body_identity","body_proportion","wardrobe","accessories","silhouette","material","color_regions","lighting","background","style_constraints"]`,
+		paintHead,
+	},
+	{
+		"Demo Body Core (Slate Neutral)", domain.SlotBodyCore, domain.ViewFrontLeftThreeQuarter,
+		domain.AssetTag{NS: "style", Value: "studio"}, "body_source",
+		`["body_identity","body_proportion","silhouette"]`,
+		`["face","head_geometry","scalp_interface","hairline","hairstyle","expression","makeup","wardrobe","accessories","material","color_regions","lighting","background","style_constraints"]`,
+		paintBody,
+	},
+	{
+		"Demo Trench Coat (Emerald Gold)", domain.SlotWearable, domain.ViewFrontLeftThreeQuarter,
+		domain.AssetTag{NS: "style", Value: "editorial"}, "wardrobe_source",
+		`["wardrobe","silhouette","material","color_regions"]`,
+		`["face","head_geometry","scalp_interface","hairline","hairstyle","expression","makeup","body_identity","body_proportion","accessories","lighting","background","style_constraints"]`,
+		paintCoat,
+	},
+	{
+		"Demo Hair & Surface (Violet Silk)", domain.SlotSurfaceCoat, domain.ViewLeftProfile,
+		domain.AssetTag{NS: "style", Value: "editorial"}, "", "", "", paintSilk,
+	},
+	{
+		"Demo Rainy Neon Street (16:9 Mood)", domain.SlotEnvironmentRef, domain.ViewDetailFront,
+		domain.AssetTag{NS: "mood", Value: "neon"}, "environment_source",
+		`["background","lighting"]`,
+		`["face","head_geometry","scalp_interface","hairline","hairstyle","expression","makeup","body_identity","body_proportion","wardrobe","accessories","silhouette","material","color_regions","style_constraints"]`,
+		paintStreet,
+	},
+	{
+		"Demo Brass Lantern (Amber Prop)", domain.SlotAccessory, domain.ViewBack,
+		domain.AssetTag{NS: "prop", Value: "hero"}, "", "", "", paintLantern,
+	},
 }
 
 func (s *Server) handleSeedSamples(w http.ResponseWriter, r *http.Request) {
@@ -74,7 +106,13 @@ func (s *Server) handleSeedSamples(w http.ResponseWriter, r *http.Request) {
 			res.CreatedAssets = append(res.CreatedAssets, toAssetDTO(asset))
 		}
 		if sample.role != "" {
-			kit = append(kit, domain.CollectionItem{AssetID: asset.ID, Position: float64(len(kit) + 1), BindingRole: sample.role})
+			kit = append(kit, domain.CollectionItem{
+				AssetID:     asset.ID,
+				Position:    float64(len(kit) + 1),
+				BindingRole: sample.role,
+				InheritJSON: json.RawMessage(sample.inherit),
+				ForbidJSON:  json.RawMessage(sample.forbid),
+			})
 		}
 	}
 	col, err := sampleCollection(ctx, v)
