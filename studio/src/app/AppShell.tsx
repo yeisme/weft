@@ -10,8 +10,8 @@ import { host } from '../host'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
 import { CommandPalette } from './CommandPalette'
-import { FloatingNav } from './FloatingNav'
-import { buildLibraryUrl, buildRecipesUrl } from './router'
+import { LeftCapsuleNav } from './LeftCapsuleNav'
+import { buildOverviewUrl, buildRecipesUrl, buildTemplatesUrl } from './router'
 import { UtilityDrawer } from './UtilityDrawer'
 
 function isEditableElement(target: EventTarget | null): boolean {
@@ -26,6 +26,8 @@ function isEditableElement(target: EventTarget | null): boolean {
 }
 
 export function AppShell() {
+  const capsuleExpanded = useUIStore((s) => s.capsuleExpanded)
+  const toggleCapsuleExpanded = useUIStore((s) => s.toggleCapsuleExpanded)
   const utilityDrawerOpen = useUIStore((s) => s.utilityDrawerOpen)
   const setUtilityDrawerOpen = useUIStore((s) => s.setUtilityDrawerOpen)
   const setShortcutsOpen = useUIStore((s) => s.setShortcutsOpen)
@@ -54,11 +56,19 @@ export function AppShell() {
       if (e.key === '?' && !e.metaKey && !e.ctrlKey && !e.altKey && !isEditableElement(e.target)) {
         e.preventDefault()
         setShortcutsOpen(!useUIStore.getState().shortcutsOpen)
+      } else if (
+        (e.metaKey || e.ctrlKey) &&
+        !e.shiftKey &&
+        e.key.toLowerCase() === 'b' &&
+        !isEditableElement(e.target)
+      ) {
+        e.preventDefault()
+        toggleCapsuleExpanded()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [setShortcutsOpen])
+  }, [setShortcutsOpen, toggleCapsuleExpanded])
 
   const healthQuery = useQuery({
     queryKey: queryKeys.health,
@@ -110,28 +120,33 @@ export function AppShell() {
 
   const handleRepoSelect = (nextRepoId: string) => {
     if (!nextRepoId) return
-    if (location.pathname.startsWith('/library')) {
+    if (location.pathname.startsWith('/templates') || location.pathname.startsWith('/library')) {
       const next = new URLSearchParams(searchParams)
       next.set('repo', nextRepoId)
       setSearchParams(next)
+    } else if (location.pathname.startsWith('/overview')) {
+      navigate(buildOverviewUrl({ repo: nextRepoId }))
     } else if (location.pathname.startsWith('/recipes')) {
       navigate(buildRecipesUrl({ repo: nextRepoId }))
     } else {
-      navigate(buildLibraryUrl({ repo: nextRepoId }))
+      navigate(buildTemplatesUrl({ repo: nextRepoId }))
     }
   }
 
   return (
-    <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      <FloatingNav
+    <div className="relative flex h-screen w-screen overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <LeftCapsuleNav
         repos={repos}
         activeRepoId={activeRepoId}
         status={statusQuery.data}
         onSelectRepo={handleRepoSelect}
-        onOpenGitDiff={() => openGitDiffDrawer(activeRepoId)}
       />
 
-      <main className="min-h-0 flex-1 overflow-hidden">
+      <main
+        className={`min-h-0 min-w-0 flex-1 overflow-hidden transition-[padding] duration-200 ease-out ${
+          capsuleExpanded ? 'pl-[220px]' : 'pl-[84px]'
+        }`}
+      >
         <Outlet context={{ activeRepoId, repos }} />
       </main>
 

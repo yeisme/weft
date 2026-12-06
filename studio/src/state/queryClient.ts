@@ -38,6 +38,11 @@ export const queryKeys = {
   vaultEvidenceAll: ['vaultEvidence'] as const,
   vaultEvidence: (params?: ListEvidenceParams) => ['vaultEvidence', params ?? {}] as const,
   vaultEvidenceSummary: (repoId?: string) => ['vaultEvidenceSummary', repoId ?? ''] as const,
+  dramaProjects: ['dramaProjects'] as const,
+  dramaProject: (projectId: string) => ['dramaProject', projectId] as const,
+  remoteSources: ['remoteSources'] as const,
+  remoteCatalog: (sourceId: string) => ['remoteCatalog', sourceId] as const,
+  overviewAnalytics: (repoId?: string) => ['overviewAnalytics', repoId ?? ''] as const,
 }
 
 export function createStudioQueryClient(): QueryClient {

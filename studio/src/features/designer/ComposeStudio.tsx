@@ -224,7 +224,7 @@ export function ComposeStudio({
 
   return (
     <div data-testid="compose-studio" className="h-full overflow-y-auto bg-[var(--bg-canvas)]">
-      <div className="mx-auto grid max-w-[1320px] grid-cols-1 items-start gap-8 px-6 pb-16 pt-24 sm:px-8 lg:grid-cols-12">
+      <div className="mx-auto grid max-w-[1320px] grid-cols-1 items-start gap-8 px-6 pb-16 pt-5 sm:px-8 lg:grid-cols-12">
         <section className="flex flex-col gap-6 lg:col-span-5">
           <div className="space-y-3">
             <div className="space-y-1.5">

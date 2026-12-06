@@ -107,7 +107,7 @@ export function RecipesPage() {
   }
 
   return (
-    <div className="h-full overflow-hidden bg-[var(--bg-canvas)] pt-20">
+    <div className="h-full overflow-hidden bg-[var(--bg-canvas)] pt-5">
       <div className="mx-auto flex h-full max-w-[1600px] gap-6 px-6 pb-6 sm:px-8">
         {/* Left Recipe List Card */}
         <aside className="weft-card flex w-72 shrink-0 flex-col overflow-hidden rounded-3xl">

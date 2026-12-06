@@ -58,6 +58,7 @@ interface KitBentoBoardProps {
   readOnly?: boolean
   saving?: boolean
   canSaveAs?: boolean
+  embedded?: boolean
   onSelectAsset: (slot: AssetSlot, assetId: string | null) => void
   onChangeRole: (slot: AssetSlot, role: BindingRole) => void
   onToggleTrait: (slot: AssetSlot, trait: BindingTrait) => void
@@ -72,6 +73,7 @@ export function KitBentoBoard({
   readOnly = false,
   saving = false,
   canSaveAs = false,
+  embedded = false,
   onSelectAsset,
   onChangeRole,
   onToggleTrait,
@@ -281,7 +283,13 @@ export function KitBentoBoard({
       </section>
 
       {/* Bottom-Center Floating Action Dock */}
-      <div className="fixed bottom-6 left-1/2 z-30 max-w-[94vw] -translate-x-1/2">
+      <div
+        className={
+          embedded
+            ? 'sticky bottom-2 z-20 mt-4 flex justify-center'
+            : 'fixed bottom-6 left-1/2 z-30 max-w-[94vw] -translate-x-1/2'
+        }
+      >
         {saveAsOpen && (
           <form
             onSubmit={(e) => {

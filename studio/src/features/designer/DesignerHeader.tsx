@@ -9,6 +9,7 @@ import {
   PanelLeft,
   Save,
   SlidersHorizontal,
+  Wand2,
 } from 'lucide-react'
 import type { DesignerMode } from '../../app/router'
 import { Badge } from '../../components/ui/Badge'
@@ -99,6 +100,14 @@ export function DesignerHeader({
 
       <div className="flex flex-wrap items-center gap-1.5">
         <div className="inline-flex rounded-full bg-[var(--bg-canvas)] p-0.5">
+          <button
+            type="button"
+            onClick={() => onSwitchMode('compose')}
+            className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            <Wand2 className="h-3.5 w-3.5" />
+            {t('nav.modeCompose')}
+          </button>
           <button
             type="button"
             onClick={() => onSwitchMode('prompt')}

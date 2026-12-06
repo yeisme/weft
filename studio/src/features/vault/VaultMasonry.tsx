@@ -92,7 +92,7 @@ export function VaultMasonry({
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto w-[95%] pb-28 pt-20">
+      <div className="mx-auto w-[95%] pb-28 pt-5">
         <div
           data-testid="vault-masonry-grid"
           data-layout={layout}

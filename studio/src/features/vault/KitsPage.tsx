@@ -265,7 +265,7 @@ export function KitsPage() {
 
   return (
     <div className="h-full overflow-y-auto bg-[var(--bg-canvas)]">
-      <div className="mx-auto max-w-[1600px] px-6 pb-28 pt-20 sm:px-8">
+      <div className="mx-auto max-w-[1600px] px-6 pb-28 pt-5 sm:px-8">
         <KitHeaderBar
           kitName={kitName}
           editingName={editingName}

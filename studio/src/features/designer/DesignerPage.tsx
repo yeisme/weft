@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, FileCode2, History, Wand2 } from 'lucide-react'
 import { isWeftAPIError } from '../../api/client'
 import {
   formatPromptRepoRef,
@@ -66,7 +67,7 @@ export function DesignerPage() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b' && mode !== 'compose') {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'b' && mode !== 'compose') {
         e.preventDefault()
         setSidebarCollapsed((prev) => !prev)
       }
@@ -245,17 +246,62 @@ export function DesignerPage() {
 
   if (mode === 'compose') {
     return (
-      <ComposeStudio
-        solution={solution}
-        activeRole={activeRole}
-        activeLocale={activeLocale}
-        promptText={activeText}
-        promptRef={fullRoleRef}
-        templateDigest={currentTemplateDigest || fullEtag}
-        onSelectRole={(roleName, loc) =>
-          navigate(buildDesignerUrl({ repo, pkg, id, role: roleName, locale: loc, mode: 'compose' }))
-        }
-      />
+      <div className="flex h-full min-h-0 flex-col bg-[var(--bg-canvas)]">
+        <div className="mx-auto flex w-full max-w-[1320px] flex-wrap items-center justify-between gap-3 px-6 pt-5 sm:px-8">
+          <button
+            type="button"
+            onClick={() => navigate(buildLibraryUrl({ repo }))}
+            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--bg-panel)] px-3.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>{t('nav.backToGallery')}</span>
+          </button>
+
+          <div className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-panel)] p-1 text-xs">
+            <button
+              type="button"
+              data-testid="designer-nav-compose"
+              onClick={() => switchMode('compose')}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-1 font-semibold text-[var(--accent-fg)] cursor-pointer"
+            >
+              <Wand2 className="h-3.5 w-3.5" />
+              <span>{t('nav.modeCompose')}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="designer-nav-author"
+              onClick={() => switchMode('prompt')}
+              className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <FileCode2 className="h-3.5 w-3.5" />
+              <span>{t('nav.modeAuthor')}</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => openGitDiffDrawer(repo, `packages/${pkg}/${id}`)}
+            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--bg-panel)] px-3.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            <History className="h-3.5 w-3.5" />
+            <span>{t('nav.historyDiff')}</span>
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1">
+          <ComposeStudio
+            solution={solution}
+            activeRole={activeRole}
+            activeLocale={activeLocale}
+            promptText={activeText}
+            promptRef={fullRoleRef}
+            templateDigest={currentTemplateDigest || fullEtag}
+            onSelectRole={(roleName, loc) =>
+              navigate(buildDesignerUrl({ repo, pkg, id, role: roleName, locale: loc, mode: 'compose' }))
+            }
+          />
+        </div>
+      </div>
     )
   }
 

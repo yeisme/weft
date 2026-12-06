@@ -1,0 +1,224 @@
+import { LayoutGrid, Plus, Search, Table2, X } from 'lucide-react'
+import type { RepoFacetsDTO, SolutionSummaryDTO } from '../../api/types.gen'
+import type { LibraryUrlParams, TemplateSourceFilter } from '../../app/router'
+import {
+  CreativeIconBadge,
+  getCategoryIconSpec,
+} from '../../components/icons/CreativeIcon'
+import { Button } from '../../components/ui/Button'
+import { useI18n } from '../../i18n'
+import { GalleryGrid, getCategoryLabel } from '../library/GalleryGrid'
+import { LibraryFilterPopover } from '../library/LibraryFilterPopover'
+import { SolutionTable } from '../library/SolutionTable'
+
+interface LocalTemplatesViewProps {
+  repoId: string
+  facets?: RepoFacetsDTO
+  filters: LibraryUrlParams
+  sourceFilter: TemplateSourceFilter
+  categoryPills: Array<{ value: string; count?: number }>
+  totalAll: number
+  items: SolutionSummaryDTO[]
+  selectedRowKey?: string
+  loading: boolean
+  writeDisabled: boolean
+  onUpdateFilters: (patch: Partial<LibraryUrlParams>) => void
+  onRunRepoJob: (kind: 'validate' | 'build') => void
+  onOpenNewTemplate: () => void
+  onSelect: (sol: SolutionSummaryDTO) => void
+  onOpenDesigner: (sol: SolutionSummaryDTO) => void
+  onFork: (sol: SolutionSummaryDTO) => void
+  onAddToDrama: (sol: SolutionSummaryDTO) => void
+}
+
+export function LocalTemplatesView({
+  repoId,
+  facets,
+  filters,
+  sourceFilter,
+  categoryPills,
+  totalAll,
+  items,
+  selectedRowKey,
+  loading,
+  writeDisabled,
+  onUpdateFilters,
+  onRunRepoJob,
+  onOpenNewTemplate,
+  onSelect,
+  onOpenDesigner,
+  onFork,
+  onAddToDrama,
+}: LocalTemplatesViewProps) {
+  const { locale, t } = useI18n()
+  const isZh = locale === 'zh-CN'
+
+  return (
+    <div className="space-y-5">
+      <section className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-1">
+          <button
+            type="button"
+            onClick={() => onUpdateFilters({ category: undefined })}
+            className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition-all cursor-pointer ${
+              !filters.category
+                ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                : 'bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+            }`}
+          >
+            {t('library.allCount', { count: totalAll })}
+          </button>
+          {categoryPills.map((cat) => {
+            const active = filters.category === cat.value
+            const iconSpec = getCategoryIconSpec(cat.value)
+            return (
+              <button
+                key={cat.value}
+                type="button"
+                onClick={() => onUpdateFilters({ category: active ? undefined : cat.value })}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full py-1 pl-2 pr-3 text-xs font-medium transition-all cursor-pointer ${
+                  active
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                    : 'bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+                }`}
+              >
+                <CreativeIconBadge
+                  icon={iconSpec.icon}
+                  accent={active ? 'ivory' : iconSpec.accent}
+                  size="xs"
+                />
+                <span>{getCategoryLabel(cat.value, t)}</span>
+                {cat.count !== undefined && (
+                  <span className="tabular-nums opacity-65">{cat.count}</span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-full bg-[var(--bg-panel)] p-0.5 text-[11px]">
+            {(
+              [
+                ['all', isZh ? '全部' : 'All'],
+                ['local', isZh ? '本地库' : 'Local'],
+                ['remote', isZh ? '远程同步' : 'Synced'],
+              ] as const
+            ).map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => onUpdateFilters({ source: val })}
+                className={`rounded-full px-2.5 py-1 font-medium transition-colors cursor-pointer ${
+                  sourceFilter === val
+                    ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative w-48 sm:w-56">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+            <input
+              value={filters.q ?? ''}
+              onChange={(e) => onUpdateFilters({ q: e.target.value || undefined })}
+              placeholder={t('library.searchPlaceholder')}
+              className="weft-well h-9 w-full rounded-full pl-9 pr-8 text-xs placeholder:text-[var(--text-muted)]"
+            />
+            {filters.q && (
+              <button
+                type="button"
+                onClick={() => onUpdateFilters({ q: undefined })}
+                aria-label={t('library.clearSearch')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          <LibraryFilterPopover
+            facets={facets}
+            filters={filters}
+            writeDisabled={writeDisabled}
+            onUpdateFilters={onUpdateFilters}
+            onResetFilters={() =>
+              onUpdateFilters({
+                q: undefined,
+                category: undefined,
+                tag: undefined,
+                maturity: undefined,
+                consumer: undefined,
+                modality: undefined,
+              })
+            }
+            onRunRepoJob={onRunRepoJob}
+          />
+
+          <div className="inline-flex rounded-full bg-[var(--bg-panel)] p-0.5 text-xs">
+            <button
+              type="button"
+              aria-pressed={filters.view !== 'table'}
+              onClick={() => onUpdateFilters({ view: 'gallery' })}
+              className={`rounded-full p-1.5 cursor-pointer ${
+                filters.view !== 'table'
+                  ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
+                  : 'text-[var(--text-secondary)]'
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-pressed={filters.view === 'table'}
+              onClick={() => onUpdateFilters({ view: 'table' })}
+              className={`rounded-full p-1.5 cursor-pointer ${
+                filters.view === 'table'
+                  ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
+                  : 'text-[var(--text-secondary)]'
+              }`}
+            >
+              <Table2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={writeDisabled}
+            data-testid="hub-new-template-btn"
+            onClick={onOpenNewTemplate}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>{t('capsuleNav.newTemplate')}</span>
+          </Button>
+        </div>
+      </section>
+
+      {filters.view === 'table' ? (
+        <SolutionTable
+          items={items}
+          selectedKey={selectedRowKey}
+          loading={loading}
+          onSelect={onSelect}
+          onOpenDesigner={onOpenDesigner}
+        />
+      ) : (
+        <GalleryGrid
+          repoId={repoId}
+          items={items}
+          selectedKey={selectedRowKey}
+          loading={loading}
+          writeDisabled={writeDisabled}
+          onSelect={onSelect}
+          onOpenDesigner={onOpenDesigner}
+          onFork={onFork}
+          onAddToDrama={onAddToDrama}
+        />
+      )}
+    </div>
+  )
+}

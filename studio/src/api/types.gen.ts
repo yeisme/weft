@@ -937,3 +937,311 @@ export interface EvidenceSummaryItemDTO {
 export interface EvidenceSummaryResponse {
   items: EvidenceSummaryItemDTO[]
 }
+
+// --- M6 Wire Contracts: AI Drama Studio, Local/Remote Template Hub, Overview Analytics ---
+
+export type DramaGenre =
+  | 'cinematic'
+  | 'vertical_short'
+  | 'manga_drama'
+  | 'brand_micro'
+  | 'audio_drama'
+
+export type DramaStage = 'story' | 'character' | 'scene' | 'shot' | 'audio'
+
+export type DramaItemStatus = 'draft' | 'ready' | 'approved'
+
+export interface DramaStageCountDTO {
+  total: number
+  ready: number
+  approved: number
+}
+
+export interface DramaStageItemDTO {
+  id: string
+  project_id: string
+  stage: DramaStage | string
+  position: number
+  title: string
+  icon?: string
+  solution_ref?: string
+  role?: string
+  locale?: string
+  variables_json?: Record<string, unknown>
+  compiled_output?: string
+  kit_collection_id?: string
+  linked_asset_ids?: string[]
+  status: DramaItemStatus | string
+  updated_at: string
+}
+
+export interface DramaProjectDTO {
+  id: string
+  title: string
+  genre: DramaGenre | string
+  icon?: string
+  accent_color?: string
+  recipe_id?: string
+  repo_id?: string
+  summary?: string
+  bible_json?: Record<string, unknown>
+  items?: DramaStageItemDTO[]
+  stage_counts?: Record<string, DramaStageCountDTO>
+  revision: number
+  etag: string
+  created_at: string
+  updated_at: string
+}
+
+export interface ListDramaProjectsResponse {
+  items: DramaProjectDTO[]
+}
+
+export interface CreateDramaProjectRequest {
+  title: string
+  genre?: DramaGenre | string
+  icon?: string
+  accent_color?: string
+  recipe_id?: string
+  repo_id?: string
+  summary?: string
+  bible_json?: Record<string, unknown>
+  bootstrap_from_blueprint?: boolean
+}
+
+export interface UpdateDramaProjectRequest {
+  title?: string
+  genre?: DramaGenre | string
+  icon?: string
+  accent_color?: string
+  summary?: string
+  bible_json?: Record<string, unknown>
+}
+
+export interface CreateDramaStageItemRequest {
+  stage: DramaStage | string
+  position?: number
+  title: string
+  icon?: string
+  solution_ref?: string
+  role?: string
+  locale?: string
+  variables_json?: Record<string, unknown>
+  compiled_output?: string
+  kit_collection_id?: string
+  linked_asset_ids?: string[]
+  status?: DramaItemStatus | string
+}
+
+export interface UpdateDramaStageItemRequest {
+  stage?: DramaStage | string
+  position?: number
+  title?: string
+  icon?: string
+  solution_ref?: string
+  role?: string
+  locale?: string
+  variables_json?: Record<string, unknown>
+  compiled_output?: string
+  kit_collection_id?: string
+  linked_asset_ids?: string[]
+  status?: DramaItemStatus | string
+}
+
+export interface SeedDemoDramaResponse {
+  project: DramaProjectDTO
+  reused: boolean
+}
+
+export type CompileExportTarget =
+  | 'eikona_scaena'
+  | 'midjourney'
+  | 'flux'
+  | 'kling_seedance'
+  | 'comfyui'
+  | 'storyboard_csv'
+  | 'production_markdown'
+
+export interface CompileExportRequest {
+  target: CompileExportTarget | string
+  item_ids?: string[]
+}
+
+export interface CompileExportResponse {
+  project_id: string
+  target: CompileExportTarget | string
+  format: 'json' | 'text' | 'csv' | 'markdown' | string
+  filename: string
+  content: string
+  item_count: number
+  warnings?: string[]
+}
+
+export interface ExportDramaPackRequest {
+  name?: string
+  author?: string
+  license?: string
+  tier?: string
+  version?: string
+  include_private?: boolean
+}
+
+export interface ImportPackResponse {
+  schema: string
+  dry_run: boolean
+  imported_assets: number
+  deduplicated_assets: number
+  imported_collections: number
+  imported_projects: number
+  imported_items: number
+  issues?: string[]
+}
+
+export type RemoteSourceKind = 'git' | 'registry_http' | 'builtin_market'
+export type RemoteTier = 'free' | 'pro' | 'team' | 'community'
+
+export interface RemoteCatalogItemDTO {
+  id: string
+  package: string
+  name: string
+  title: string
+  summary?: string
+  category?: string
+  icon?: string
+  tier: RemoteTier | string
+  version?: string
+  roles_count?: number
+  tags?: string[]
+  target_models?: string[]
+  solution_ref?: string
+  installed: boolean
+  preview_prompt?: string
+}
+
+export interface RemoteSourceDTO {
+  id: string
+  name: string
+  kind: RemoteSourceKind | string
+  url: string
+  branch_or_tag?: string
+  tier?: RemoteTier | string
+  auth_mode?: string
+  has_token: boolean
+  local_repo_id?: string
+  last_sync_at?: string
+  remote_head?: string
+  updates_available: number
+  item_count: number
+  builtin: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface ListRemoteSourcesResponse {
+  items: RemoteSourceDTO[]
+}
+
+export interface CreateRemoteSourceRequest {
+  name: string
+  kind: 'git' | 'registry_http' | string
+  url: string
+  branch_or_tag?: string
+  tier?: RemoteTier | string
+  auth_mode?: string
+  token?: string
+}
+
+export interface RemoteCatalogResponse {
+  source: RemoteSourceDTO
+  items: RemoteCatalogItemDTO[]
+}
+
+export interface SyncRemoteSourceResponse {
+  source: RemoteSourceDTO
+  synced: boolean
+  updates_available: number
+  message?: string
+}
+
+export interface InstallRemoteItemRequest {
+  item_id: string
+  target_repo_id?: string
+  new_id?: string
+  create_drama_project?: boolean
+}
+
+export interface InstallRemoteItemResponse {
+  installed: boolean
+  kind: 'solution' | 'drama_project' | string
+  repo_id?: string
+  solution_ref?: string
+  drama_project_id?: string
+  message?: string
+}
+
+export interface ForkSolutionRequest {
+  target_repo_id?: string
+  new_package?: string
+  new_id: string
+  title?: string
+}
+
+export interface ForkSolutionResponse {
+  repo_id: string
+  package: string
+  id: string
+  solution_ref: string
+  message?: string
+}
+
+export interface OverviewAnalyticsSummaryDTO {
+  drama_project_count: number
+  drama_completion_pct: number
+  local_template_count: number
+  remote_source_count: number
+  remote_pack_count: number
+  vault_asset_count: number
+  vault_approved_pct: number
+  evidence_count: number
+}
+
+export interface OverviewStageStatDTO {
+  stage: DramaStage | string
+  total: number
+  ready: number
+  approved: number
+}
+
+export interface OverviewTemplateSourcesDTO {
+  local: number
+  remote_subscribed: number
+  remote_available: number
+}
+
+export interface OverviewEvidenceTrendDTO {
+  date: string
+  total: number
+  approved: number
+}
+
+export interface OverviewAnalyticsResponse {
+  repo_id?: string
+  summary: OverviewAnalyticsSummaryDTO
+  drama_stages: OverviewStageStatDTO[]
+  template_categories: FacetBucketDTO[]
+  template_sources: OverviewTemplateSourcesDTO
+  vault_spectrum: string[]
+  vault_qa: {
+    approved: number
+    pending: number
+    rejected: number
+  }
+  vault_aspects: {
+    square: number
+    landscape: number
+    wide: number
+    portrait: number
+  }
+  evidence_trend: OverviewEvidenceTrendDTO[]
+  active_project?: DramaProjectDTO | null
+}

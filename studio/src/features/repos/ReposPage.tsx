@@ -162,7 +162,7 @@ export function ReposPage() {
 
   return (
     <div className="h-full overflow-y-auto bg-[var(--bg-canvas)]">
-      <div className="mx-auto max-w-5xl space-y-6 px-6 pb-20 pt-22 sm:px-8">
+      <div className="mx-auto max-w-5xl space-y-6 px-6 pb-20 pt-6 sm:px-8">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="flex items-center gap-2.5 text-[22px] font-semibold tracking-tight text-[var(--text-primary)]">

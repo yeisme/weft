@@ -112,7 +112,7 @@ export function DesignerAuthorWorkspace({
   useI18n()
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[var(--bg-canvas)] pt-16">
+    <div className="flex h-full min-h-0 flex-col bg-[var(--bg-canvas)] pt-3">
       <DesignerHeader
         pkg={pkg}
         id={id}
