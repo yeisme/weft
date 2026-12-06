@@ -26,7 +26,13 @@ export interface GitDiffDrawerState {
   path?: string
 }
 
-export type StudioActionKind = 'vault-import' | 'kit-create' | 'solution-create'
+export type StudioActionKind =
+  | 'vault-import'
+  | 'kit-create'
+  | 'solution-create'
+  | 'drama-create'
+  | 'remote-add'
+  | 'pack-import'
 
 export interface StudioActionSignal {
   kind: StudioActionKind
@@ -34,6 +40,7 @@ export interface StudioActionSignal {
 }
 
 const THEME_STORAGE_KEY = 'weft-studio-theme'
+const CAPSULE_STORAGE_KEY = 'weft-studio-capsule-expanded'
 const LOCKS_STORAGE_KEY = 'weft-studio-local-locks'
 const LAST_SOLUTION_STORAGE_KEY = 'weft-studio-last-solution'
 const PRESETS_STORAGE_KEY = 'weft-studio-preview-presets'
@@ -59,6 +66,11 @@ function safeSetStorage(key: string, value: string): void {
 function loadInitialTheme(): StudioTheme {
   const saved = safeGetStorage(THEME_STORAGE_KEY)
   return saved === 'light' ? 'light' : 'darkroom'
+}
+
+function loadInitialCapsuleExpanded(): boolean {
+  const saved = safeGetStorage(CAPSULE_STORAGE_KEY)
+  return saved === 'true'
 }
 
 function loadInitialLocks(): Record<string, string[]> {
@@ -119,6 +131,7 @@ export function clearAllToastTimers(): void {
 
 export interface UIState {
   theme: StudioTheme
+  capsuleExpanded: boolean
   sidebarCollapsed: boolean
   commandPaletteOpen: boolean
   utilityDrawerOpen: boolean
@@ -145,6 +158,8 @@ export interface UIState {
 
   setTheme: (theme: StudioTheme) => void
   toggleTheme: () => void
+  setCapsuleExpanded: (expanded: boolean) => void
+  toggleCapsuleExpanded: () => void
   toggleSidebar: () => void
   setSidebarCollapsed: (collapsed: boolean) => void
   setCommandPaletteOpen: (open: boolean) => void
@@ -178,6 +193,7 @@ let actionSeq = 0
 
 export const useUIStore = create<UIState>((set, get) => ({
   theme: loadInitialTheme(),
+  capsuleExpanded: loadInitialCapsuleExpanded(),
   sidebarCollapsed: false,
   commandPaletteOpen: false,
   utilityDrawerOpen: false,
@@ -206,6 +222,16 @@ export const useUIStore = create<UIState>((set, get) => ({
   toggleTheme: () => {
     const next: StudioTheme = get().theme === 'darkroom' ? 'light' : 'darkroom'
     get().setTheme(next)
+  },
+
+  setCapsuleExpanded: (expanded) => {
+    safeSetStorage(CAPSULE_STORAGE_KEY, expanded ? 'true' : 'false')
+    set({ capsuleExpanded: expanded })
+  },
+
+  toggleCapsuleExpanded: () => {
+    const next = !get().capsuleExpanded
+    get().setCapsuleExpanded(next)
   },
 
   toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),

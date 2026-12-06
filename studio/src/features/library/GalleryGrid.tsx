@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, Info, Layers, Sparkles } from 'lucide-react'
+import { AlertTriangle, Clapperboard, GitFork, Info, Layers, Sparkles } from 'lucide-react'
 import { getEvidenceSummary } from '../../api/endpoints/evidence'
 import { formatPromptRepoRef } from '../../api/endpoints/solutions'
 import { listLinks, resolveAssetMediaUrl } from '../../api/endpoints/vault'
@@ -9,6 +9,10 @@ import type {
   SolutionSummaryDTO,
   TemplateAssetLinkDTO,
 } from '../../api/types.gen'
+import {
+  CreativeIconBadge,
+  getCategoryIconSpec,
+} from '../../components/icons/CreativeIcon'
 import { Badge } from '../../components/ui/Badge'
 import { useI18n, type TranslationKey } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
@@ -18,8 +22,11 @@ interface GalleryGridProps {
   items: SolutionSummaryDTO[]
   selectedKey?: string
   loading?: boolean
+  writeDisabled?: boolean
   onSelect: (sol: SolutionSummaryDTO) => void
   onOpenDesigner: (sol: SolutionSummaryDTO) => void
+  onFork?: (sol: SolutionSummaryDTO) => void
+  onAddToDrama?: (sol: SolutionSummaryDTO) => void
 }
 
 const CATEGORY_KEY_MAP: Record<string, TranslationKey> = {
@@ -113,8 +120,11 @@ export function GalleryGrid({
   items,
   selectedKey,
   loading = false,
+  writeDisabled = false,
   onSelect,
   onOpenDesigner,
+  onFork,
+  onAddToDrama,
 }: GalleryGridProps) {
   const { locale, t } = useI18n()
 
@@ -196,6 +206,7 @@ export function GalleryGrid({
             : sol.locales?.en?.summary || sol.locales?.['zh-CN']?.summary || ''
 
         const categoryLabel = getCategoryLabel(sol.category, t)
+        const catIcon = getCategoryIconSpec(sol.category)
 
         return (
           <article
@@ -233,11 +244,19 @@ export function GalleryGrid({
             )}
 
             <div className="flex flex-1 flex-col justify-between gap-4 p-5">
-              <div className="space-y-2">
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="line-clamp-2 text-[15px] font-semibold leading-snug tracking-tight text-[var(--text-primary)]">
-                    {title}
-                  </h3>
+              <div className="space-y-2.5">
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    <CreativeIconBadge
+                      icon={catIcon.icon}
+                      accent={catIcon.accent}
+                      size="sm"
+                      className="mt-0.5"
+                    />
+                    <h3 className="line-clamp-2 text-[15px] font-semibold leading-snug tracking-tight text-[var(--text-primary)]">
+                      {title}
+                    </h3>
+                  </div>
                   <button
                     type="button"
                     aria-label={`${t('library.inspect')} ${title}`}
@@ -259,18 +278,53 @@ export function GalleryGrid({
                 )}
               </div>
 
-              <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-[var(--text-muted)]">
-                <div className="flex min-w-0 items-center gap-2 truncate">
-                  <span className="inline-flex items-center gap-1 text-[var(--text-secondary)]">
-                    <Layers className="h-3 w-3 opacity-70" />
-                    {sol.role_count}{' '}
-                    {sol.role_count === 1 ? t('library.roleSingular') : t('library.rolePlural')}
-                  </span>
-                  <span>·</span>
-                  <span className="truncate">{categoryLabel}</span>
-                </div>
+              <div className="space-y-2.5 pt-1">
+                {(onAddToDrama || onFork) && !writeDisabled && (
+                  <div className="flex flex-wrap items-center gap-1.5 opacity-90 transition-opacity group-hover:opacity-100">
+                    {onAddToDrama && (
+                      <button
+                        type="button"
+                        data-testid={`gallery-add-drama-${sol.key.id}`}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onAddToDrama(sol)
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-well)] px-2.5 py-1 text-[10px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] cursor-pointer"
+                      >
+                        <Clapperboard className="h-3 w-3" />
+                        <span>{t('templates.addToDrama')}</span>
+                      </button>
+                    )}
+                    {onFork && (
+                      <button
+                        type="button"
+                        data-testid={`gallery-fork-${sol.key.id}`}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onFork(sol)
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-well)] px-2.5 py-1 text-[10px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+                      >
+                        <GitFork className="h-3 w-3" />
+                        <span>{t('templates.forkLocal')}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
 
-                <span className="shrink-0 font-mono text-[10px] opacity-60">v{sol.version}</span>
+                <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+                  <div className="flex min-w-0 items-center gap-2 truncate">
+                    <span className="inline-flex items-center gap-1 text-[var(--text-secondary)]">
+                      <Layers className="h-3 w-3 opacity-70" />
+                      {sol.role_count}{' '}
+                      {sol.role_count === 1 ? t('library.roleSingular') : t('library.rolePlural')}
+                    </span>
+                    <span>·</span>
+                    <span className="truncate">{categoryLabel}</span>
+                  </div>
+
+                  <span className="shrink-0 font-mono text-[10px] opacity-60">v{sol.version}</span>
+                </div>
               </div>
             </div>
           </article>

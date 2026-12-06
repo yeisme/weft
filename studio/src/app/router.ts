@@ -2,6 +2,49 @@ export type DesignerMode = 'compose' | 'author' | 'prompt' | 'contract' | 'evide
 export type LibraryViewMode = 'gallery' | 'table'
 export type VaultViewMode = 'grid' | 'slots' | 'contact'
 export type KitsViewMode = 'board' | 'contact'
+export type TemplateHubTab = 'local' | 'remotes' | 'packs'
+export type TemplateSourceFilter = 'all' | 'local' | 'remote'
+
+export interface OverviewUrlParams {
+  repo?: string
+}
+
+export function buildOverviewUrl(params: OverviewUrlParams = {}): string {
+  const sp = new URLSearchParams()
+  if (params.repo) sp.set('repo', params.repo)
+  const qs = sp.toString()
+  return qs ? `/overview?${qs}` : '/overview'
+}
+
+export interface DramaUrlParams {
+  project?: string
+  stage?: string
+  item?: string
+  visualLock?: boolean
+  exportModal?: boolean
+}
+
+export function buildDramaUrl(params: DramaUrlParams = {}): string {
+  const sp = new URLSearchParams()
+  if (params.project) sp.set('project', params.project)
+  if (params.stage) sp.set('stage', params.stage)
+  if (params.item) sp.set('item', params.item)
+  if (params.visualLock) sp.set('visualLock', '1')
+  if (params.exportModal) sp.set('export', '1')
+  const qs = sp.toString()
+  return qs ? `/drama?${qs}` : '/drama'
+}
+
+export function parseDramaUrlParams(search: URLSearchParams): DramaUrlParams {
+  const get = (key: string) => search.get(key)?.trim() || undefined
+  return {
+    project: get('project'),
+    stage: get('stage'),
+    item: get('item'),
+    visualLock: get('visualLock') === '1' || get('visualLock') === 'true',
+    exportModal: get('export') === '1' || get('export') === 'true',
+  }
+}
 
 export interface LibraryUrlParams {
   repo?: string
@@ -12,9 +55,11 @@ export interface LibraryUrlParams {
   consumer?: string
   modality?: string
   view?: LibraryViewMode
+  tab?: TemplateHubTab
+  source?: TemplateSourceFilter
 }
 
-export function buildLibraryUrl(params: LibraryUrlParams = {}): string {
+export function buildTemplatesUrl(params: LibraryUrlParams = {}): string {
   const sp = new URLSearchParams()
   if (params.repo) sp.set('repo', params.repo)
   if (params.q) sp.set('q', params.q)
@@ -24,13 +69,21 @@ export function buildLibraryUrl(params: LibraryUrlParams = {}): string {
   if (params.consumer) sp.set('consumer', params.consumer)
   if (params.modality) sp.set('modality', params.modality)
   if (params.view === 'table') sp.set('view', 'table')
+  if (params.tab && params.tab !== 'local') sp.set('tab', params.tab)
+  if (params.source && params.source !== 'all') sp.set('source', params.source)
   const qs = sp.toString()
-  return qs ? `/library?${qs}` : '/library'
+  return qs ? `/templates?${qs}` : '/templates'
+}
+
+export function buildLibraryUrl(params: LibraryUrlParams = {}): string {
+  return buildTemplatesUrl(params)
 }
 
 export function parseLibraryUrlParams(search: URLSearchParams): LibraryUrlParams {
   const get = (key: string) => search.get(key)?.trim() || undefined
   const rawView = get('view')
+  const rawTab = get('tab')
+  const rawSource = get('source')
   return {
     repo: get('repo'),
     q: get('q'),
@@ -40,6 +93,8 @@ export function parseLibraryUrlParams(search: URLSearchParams): LibraryUrlParams
     consumer: get('consumer'),
     modality: get('modality'),
     view: rawView === 'table' ? 'table' : 'gallery',
+    tab: rawTab === 'remotes' || rawTab === 'packs' ? rawTab : 'local',
+    source: rawSource === 'local' || rawSource === 'remote' ? rawSource : 'all',
   }
 }
 

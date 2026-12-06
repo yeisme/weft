@@ -171,7 +171,7 @@ export function LibraryPage() {
 
   return (
     <div className="h-full overflow-y-auto bg-[var(--bg-canvas)]">
-      <div className="mx-auto max-w-[1600px] px-6 pb-24 pt-20 sm:px-8">
+      <div className="mx-auto max-w-[1600px] px-6 pb-24 pt-5 sm:px-8">
         <section className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-1">
             <button

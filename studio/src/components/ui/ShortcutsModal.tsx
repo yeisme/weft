@@ -18,6 +18,7 @@ const SECTIONS: ShortcutSection[] = [
     titleKey: 'shortcuts.sectionGlobal',
     rows: [
       { keys: ['⌘', 'K'], labelKey: 'shortcuts.cmdK' },
+      { keys: ['⌘', 'B'], labelKey: 'nav.collapseSidebar' },
       { keys: ['?'], labelKey: 'shortcuts.help' },
       { keys: ['Esc'], labelKey: 'shortcuts.esc' },
     ],

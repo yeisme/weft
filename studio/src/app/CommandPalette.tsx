@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import {
   CheckCircle2,
+  Clapperboard,
+  Compass,
   Copy,
   Database,
   FileCode2,
@@ -10,8 +12,7 @@ import {
   Images,
   Keyboard,
   Languages,
-  Layers,
-  Library,
+  LayoutDashboard,
   Moon,
   Search,
   Sun,
@@ -26,10 +27,11 @@ import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
 import {
   buildDesignerUrl,
-  buildKitsUrl,
-  buildLibraryUrl,
+  buildDramaUrl,
+  buildOverviewUrl,
   buildRecipesUrl,
   buildReposUrl,
+  buildTemplatesUrl,
   buildVaultUrl,
 } from './router'
 
@@ -131,9 +133,10 @@ function CommandPaletteDialog({ activeRepoId, repos, onSelectRepo }: CommandPale
     }
 
     const actions: PaletteItem[] = [
+      { id: 'act-overview', group: grpAction, label: t('nav.overview'), subtitle: isZh ? '制片总控 KPI、五阶段覆盖与暗房色域分析' : 'Production KPIs, 5-stage coverage & darkroom spectrum', icon: LayoutDashboard, onSelect: () => { setOpen(false); navigate(buildOverviewUrl({ repo: activeRepoId })) } },
+      { id: 'act-drama', group: grpAction, label: t('nav.drama'), subtitle: isZh ? '五阶段 AI 做剧编排、角色视觉锁与七大引擎导出' : '5-stage AI drama composer, visual lock & multi-model export', icon: Clapperboard, onSelect: () => { setOpen(false); navigate(buildDramaUrl()) } },
+      { id: 'act-templates', group: grpAction, label: t('nav.templates'), subtitle: isZh ? '本地配方、远程 Pro 市场源与 .weftpack 套件包' : 'Local recipes, remote Pro market & .weftpack bundles', icon: Compass, onSelect: () => { setOpen(false); navigate(buildTemplatesUrl({ repo: activeRepoId })) } },
       { id: 'act-vault', group: grpAction, label: t('nav.vault'), subtitle: isZh ? '全画幅暗房瀑布流与色板筛选' : 'Full-bleed visual darkroom waterfall & palette search', icon: Images, onSelect: () => { setOpen(false); navigate(buildVaultUrl()) } },
-      { id: 'act-kits', group: grpAction, label: t('nav.kits'), subtitle: isZh ? '9 槽位 Bento 主体画板与六视角 A/B 对照' : '9-slot Bento subject board & 6-view A/B sheet', icon: Layers, onSelect: () => { setOpen(false); navigate(buildKitsUrl()) } },
-      { id: 'act-library', group: grpAction, label: t('nav.library'), subtitle: isZh ? '浏览创作配方并进入组装台' : 'Browse creative recipes and launch Compose Studio', icon: Library, onSelect: () => { setOpen(false); navigate(buildLibraryUrl({ repo: activeRepoId })) } },
       { id: 'act-recipes', group: grpAction, label: t('nav.recipes'), subtitle: isZh ? '查看导演工作流管线与一致性校验' : 'Inspect director pipeline flow & conformance', icon: Workflow, onSelect: () => { setOpen(false); navigate(buildRecipesUrl({ repo: activeRepoId })) } },
       { id: 'act-repos', group: grpAction, label: t('nav.repos'), icon: Database, onSelect: () => { setOpen(false); navigate(buildReposUrl()) } },
       { id: 'act-validate', group: grpAction, label: isZh ? '校验当前仓库目录' : 'Validate Active Repository Catalog', subtitle: activeRepoId ?? undefined, icon: CheckCircle2, onSelect: () => triggerRepoJob('validate') },
