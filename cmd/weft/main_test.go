@@ -24,6 +24,7 @@ import (
 	"github.com/yeisme/weft/internal/app"
 	"github.com/yeisme/weft/internal/daemon"
 	"github.com/yeisme/weft/internal/platform"
+	"github.com/yeisme/weft/pkg/apitypes"
 )
 
 func TestDoctorJSONNoAbsolutePaths(t *testing.T) {
@@ -666,7 +667,7 @@ func TestMCPListToolsMatchesGoldenAndStdioJSONRPCEndToEnd(t *testing.T) {
 	if !strings.Contains(roLines[0], `"name":"weft"`) {
 		t.Fatalf("unexpected initialize response: %s", roLines[0])
 	}
-	// Verify tools/list returns exact 6 tools.
+	// Verify tools/list returns exact 14 tools.
 	var listResp struct {
 		Result struct {
 			Tools []struct {
@@ -674,7 +675,7 @@ func TestMCPListToolsMatchesGoldenAndStdioJSONRPCEndToEnd(t *testing.T) {
 			} `json:"tools"`
 		} `json:"result"`
 	}
-	if err := json.Unmarshal([]byte(roLines[1]), &listResp); err != nil || len(listResp.Result.Tools) != 6 {
+	if err := json.Unmarshal([]byte(roLines[1]), &listResp); err != nil || len(listResp.Result.Tools) != 14 {
 		t.Fatalf("unexpected tools/list response: err=%v raw=%s", err, roLines[1])
 	}
 	// Verify weft_asset_search returns MCP Hero and hides user-private MCP Private.
@@ -987,5 +988,51 @@ func TestM5UpReusableTokenOptIn(t *testing.T) {
 		if *enabled != tc.want {
 			t.Errorf("env=%q args=%v: got %t", tc.env, tc.args, *enabled)
 		}
+	}
+}
+
+func TestM7CLIStudioAndStdio(t *testing.T) {
+	dir := shortCLITmpDir(t)
+	t.Setenv("WEFT_DATA", dir)
+	t.Setenv("WEFT_ENDPOINT", "")
+	call := func(args ...string) []byte {
+		t.Helper()
+		var out, errs bytes.Buffer
+		if n := runWithIO(t.Context(), args, strings.NewReader(""), &out, &errs); n != 0 || errs.Len() != 0 {
+			t.Fatalf("%s: %d %s", args, n, errs.Bytes())
+		}
+		if !json.Valid(out.Bytes()) {
+			t.Fatalf("%s: invalid JSON: %s", args, out.Bytes())
+		}
+		return out.Bytes()
+	}
+	first := call("drama", "seed", "--json")
+	var seed apitypes.SeedDramaDemoResponse
+	if e := json.Unmarshal(first, &seed); e != nil || seed.Project.ID == "" {
+		t.Fatal(e, string(first))
+	}
+	call("drama", "ls", "--json")
+	call("drama", "show", seed.Project.ID, "--json")
+	dest := filepath.Join(t.TempDir(), "production.md")
+	call("drama", "export", seed.Project.ID, "--target", "production_markdown", "-o", dest, "--json")
+	b, e := os.ReadFile(dest)
+	if e != nil || len(b) < 100 {
+		t.Fatal(e)
+	}
+	call("template", "search", "scene", "--json")
+	call("remote", "ls", "--json")
+	call("remote", "catalog", "--json")
+	for _, client := range []string{"claude", "cursor", "codex", "agy", "json"} {
+		call("mcp", "setup", "--client", client, "--json")
+	}
+	call("mcp", "setup", "--client", "cursor", "--http", "--endpoint", "http://localhost:9999", "--json")
+	raw := call("mcp", "call", "weft_drama_get", "--args", fmt.Sprintf(`{"project_id":%q}`, seed.Project.ID), "--json")
+	if !bytes.Contains(raw, []byte(seed.Project.ID)) {
+		t.Fatal(string(raw))
+	}
+	var out, errs bytes.Buffer
+	frame := `{"jsonrpc":"2.0","id":1,"method":"resources/list"}`
+	if n := runWithIO(t.Context(), []string{"mcp"}, strings.NewReader(frame), &out, &errs); n != 0 || !strings.Contains(out.String(), "weft://drama/"+seed.Project.ID) {
+		t.Fatal(n, out.String(), errs.String())
 	}
 }

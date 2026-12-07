@@ -1,7 +1,4 @@
-// Package mcpserver implements Weft's closed 6-tool pure-stdio JSON-RPC 2.0
-// MCP server for Asset Vault and Render Evidence operations. It NEVER opens
-// network ports, NEVER proxies or duplicates template-registry tools, NEVER
-// deletes assets, NEVER executes providers, and NEVER leaks host absolute paths.
+// Package mcpserver implements the Weft JSON-RPC service for stdio and Streamable HTTP.
 package mcpserver
 
 import (

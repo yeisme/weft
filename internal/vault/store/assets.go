@@ -29,6 +29,9 @@ func (s *Store) CreateAsset(ctx context.Context, asset domain.Asset, blob domain
 	if !cas.IsValidSHA256(blob.SHA256) {
 		return domain.Asset{}, domain.NewError(domain.ErrInvalidArgument, "valid 64-char sha256 digest is required")
 	}
+	if !cas.AllowedMIME(blob.MIME) {
+		return domain.Asset{}, domain.NewError(domain.ErrUnsupportedMedia, "unsupported blob MIME")
+	}
 	if blob.Size <= 0 || strings.TrimSpace(blob.MIME) == "" {
 		return domain.Asset{}, domain.NewError(domain.ErrInvalidArgument, "blob size and mime are required")
 	}
@@ -100,13 +103,13 @@ func (s *Store) CreateAsset(ctx context.Context, asset domain.Asset, blob domain
 	err = s.withWriteTx(ctx, func(conn *sql.Conn) error {
 		_, err := conn.ExecContext(ctx, `
 			INSERT OR IGNORE INTO blobs(
-				sha256, size, mime, width, height,
+				sha256, size, mime, media_kind, duration_ms, width, height,
 				has_alpha, alpha_coverage, edge_fringe_ratio, fake_alpha_suspect,
 				palette, phash, analysis_version, created_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			blob.SHA256,
 			blob.Size,
-			blob.MIME,
+			blob.MIME, cas.MediaKind(blob.MIME), blob.DurationMS,
 			nullInt(blob.Width),
 			nullInt(blob.Height),
 			nullBoolPtr(blob.HasAlpha),
@@ -215,7 +218,7 @@ func (s *Store) GetBlob(ctx context.Context, sha256Hex string) (domain.BlobMeta,
 		return domain.BlobMeta{}, domain.NewError(domain.ErrInvalidArgument, "invalid sha256 digest")
 	}
 	row := s.db.QueryRowContext(ctx, `
-		SELECT sha256, size, mime, width, height,
+		SELECT sha256, size, mime, media_kind, duration_ms, width, height,
 		       has_alpha, alpha_coverage, edge_fringe_ratio, fake_alpha_suspect,
 		       palette, phash, analysis_version, created_at
 		FROM blobs WHERE sha256 = ?`, sha256Hex)
@@ -293,16 +296,16 @@ func (s *Store) UpdateAsset(ctx context.Context, id string, expectedRev int64, p
 	var updated domain.Asset
 	err := s.withWriteTx(ctx, func(conn *sql.Conn) error {
 		var (
-			rowID       int64
-			curRev      int64
-			curTitle    string
-			curNote     string
-			curKind     string
-			curSlot     sql.NullString
-			curViewID   sql.NullString
-			curRights   string
-			curSens     string
-			curQA       string
+			rowID     int64
+			curRev    int64
+			curTitle  string
+			curNote   string
+			curKind   string
+			curSlot   sql.NullString
+			curViewID sql.NullString
+			curRights string
+			curSens   string
+			curQA     string
 		)
 		err := conn.QueryRowContext(ctx, `
 			SELECT rowid, revision, title, note, kind, slot, view_id, rights, sensitivity, qa_status
@@ -596,7 +599,7 @@ func (s *Store) ListAssets(ctx context.Context, q kernel.ListAssetsQuery) (kerne
 		SELECT a.id, a.blob_sha256, a.kind, a.slot, a.view_id,
 		       a.title, a.note, a.rights, a.sensitivity, a.qa_status,
 		       a.source_label, a.revision, a.created_at, a.updated_at, a.deleted_at,
-		       b.sha256, b.size, b.mime, b.width, b.height,
+		       b.sha256, b.size, b.mime, b.media_kind, b.duration_ms, b.width, b.height,
 		       b.has_alpha, b.alpha_coverage, b.edge_fringe_ratio, b.fake_alpha_suspect,
 		       b.palette, b.phash, b.analysis_version, b.created_at
 		` + fromClause + `
@@ -646,7 +649,7 @@ func loadAssetByID(ctx context.Context, q dbExecQuerier, id string) (domain.Asse
 		SELECT a.id, a.blob_sha256, a.kind, a.slot, a.view_id,
 		       a.title, a.note, a.rights, a.sensitivity, a.qa_status,
 		       a.source_label, a.revision, a.created_at, a.updated_at, a.deleted_at,
-		       b.sha256, b.size, b.mime, b.width, b.height,
+		       b.sha256, b.size, b.mime, b.media_kind, b.duration_ms, b.width, b.height,
 		       b.has_alpha, b.alpha_coverage, b.edge_fringe_ratio, b.fake_alpha_suspect,
 		       b.palette, b.phash, b.analysis_version, b.created_at
 		FROM assets a
@@ -709,7 +712,7 @@ func scanBlobMeta(sc rowScanner) (domain.BlobMeta, error) {
 		createdAt string
 	)
 	if err := sc.Scan(
-		&b.SHA256, &b.Size, &b.MIME, &width, &height,
+		&b.SHA256, &b.Size, &b.MIME, &b.MediaKind, &b.DurationMS, &width, &height,
 		&hasAlpha, &alphaCov, &fringe, &fakeAlpha,
 		&palette, &phash, &b.AnalysisVersion, &createdAt,
 	); err != nil {
@@ -748,7 +751,7 @@ func scanAssetWithBlob(sc rowScanner) (domain.Asset, error) {
 		&a.ID, &a.BlobSHA256, &kind, &slot, &viewID,
 		&a.Title, &a.Note, &rights, &sens, &qa,
 		&srcLabel, &a.Revision, &createdAt, &updatedAt, &deletedAt,
-		&b.SHA256, &b.Size, &b.MIME, &width, &height,
+		&b.SHA256, &b.Size, &b.MIME, &b.MediaKind, &b.DurationMS, &width, &height,
 		&hasAlpha, &alphaCov, &fringe, &fakeAlpha,
 		&palette, &phash, &b.AnalysisVersion, &bCreated,
 	); err != nil {

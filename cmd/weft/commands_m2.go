@@ -716,7 +716,7 @@ func runVaultIngest(ctx context.Context, args []string, stdout, stderr io.Writer
 		if cleanTitle == "" {
 			cleanTitle = strings.TrimSuffix(baseName, filepath.Ext(baseName))
 		}
-		asset, dedup, iErr := vaultSvc.IngestAsset(ctx, kernel.IngestAssetInput{
+		asset, dedup, iErr := vaultSvc.IngestAsset(ctx, kernel.IngestAssetInput{FilenameHint: baseName,
 			Reader:      f,
 			Kind:        domain.AssetKind(strings.TrimSpace(*kind)),
 			Slot:        domain.AssetSlot(strings.TrimSpace(*slot)),
@@ -870,9 +870,9 @@ func assetDomainToDTO(a domain.Asset) apitypes.AssetDTO {
 	var blob *apitypes.BlobMetaDTO
 	if a.Blob != nil {
 		blob = &apitypes.BlobMetaDTO{
-			SHA256:           a.Blob.SHA256,
-			Size:             a.Blob.Size,
-			MIME:             a.Blob.MIME,
+			SHA256: a.Blob.SHA256,
+			Size:   a.Blob.Size,
+			MIME:   a.Blob.MIME, MediaKind: a.Blob.MediaKind, DurationMS: a.Blob.DurationMS,
 			Width:            a.Blob.Width,
 			Height:           a.Blob.Height,
 			HasAlpha:         a.Blob.HasAlpha,

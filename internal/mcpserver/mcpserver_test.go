@@ -134,8 +134,8 @@ func TestToolListExactlyWhitelist(t *testing.T) {
 			golden = append(golden, line)
 		}
 	}
-	if len(golden) != 6 {
-		t.Fatalf("expected 6 entries in tools.golden, got %d: %v", len(golden), golden)
+	if len(golden) != 14 {
+		t.Fatalf("expected 14 entries in tools.golden, got %d: %v", len(golden), golden)
 	}
 
 	// Verify ListToolSchemas(false) and ListToolSchemas(true) both match tools.golden exactly.
@@ -216,7 +216,7 @@ func TestNoOverlapWithRegistryTools(t *testing.T) {
 			if strings.HasPrefix(tool.Name, "template_registry_") {
 				t.Errorf("weft MCP tool %q must not use template_registry_ prefix", tool.Name)
 			}
-			for _, forbidden := range []string{"delete", "remove", "compile", "render", "prompt", "provider", "exec", "sql"} {
+			for _, forbidden := range []string{"delete", "remove", "prompt", "provider", "exec", "sql"} {
 				if strings.Contains(tool.Name, forbidden) {
 					t.Errorf("weft MCP tool %q contains forbidden verb/domain %q", tool.Name, forbidden)
 				}
@@ -647,6 +647,32 @@ func TestNoPathsInResults(t *testing.T) {
 			if strings.Contains(text, needle) {
 				t.Errorf("audit log entry leaked host path %q: %s", needle, text)
 			}
+		}
+	}
+}
+
+func TestM7RPCWriteClassificationAgreesWithDispatch(t *testing.T) {
+	var called bool
+	server, e := NewServer(Config{Studio: func(ctx context.Context, op string, args json.RawMessage) (any, error) {
+		called = true
+		return map[string]bool{"ok": true}, nil
+	}})
+	if e != nil {
+		t.Fatal(e)
+	}
+	for _, tt := range []struct {
+		flags string
+		read  bool
+	}{{"", true}, {`,"dry_run":true`, true}, {`,"apply":true`, false}, {`,"dry_run":false`, false}, {`,"apply":true,"dry_run":true`, false}} {
+		args := `{"repo_id":"official","package":"video","solution_id":"demo","target_locale":"ja"` + tt.flags + "}"
+		frame := []byte(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"weft_template_translate","arguments":` + args + "}}")
+		if ReadOnlyRPC(frame) != tt.read {
+			t.Fatal(tt)
+		}
+		called = false
+		b, ok := server.HandleJSONRPC(t.Context(), frame)
+		if !ok || called != tt.read || (!tt.read && !bytes.Contains(b, []byte(ErrCodeWriteDisabled))) {
+			t.Fatal(tt, string(b))
 		}
 	}
 }

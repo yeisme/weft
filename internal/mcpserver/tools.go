@@ -27,7 +27,7 @@ import (
 	"github.com/yeisme/weft/internal/vault/store"
 )
 
-// Exact 6 whitelisted MCP tool names (sorted alphabetically, matching testdata/tools.golden).
+// Original Vault tool names remain stable across transports.
 const (
 	ToolAssetGet       = "weft_asset_get"
 	ToolAssetIngest    = "weft_asset_ingest"
@@ -84,9 +84,9 @@ var allCanonicalSlots = []domain.AssetSlot{
 	domain.SlotPreview,
 }
 
-// ListToolSchemas returns the EXACT 6 whitelisted Weft MCP tools sorted
+// ListToolSchemas returns the whitelisted Weft MCP tools sorted
 // alphabetically by name (matching internal/mcpserver/testdata/tools.golden).
-// Weft MCP never exposes delete, provider execution, or template-registry tools.
+// The same descriptors drive stdio, HTTP and the Studio inspector.
 func ListToolSchemas(allowWrite bool) []ToolDescriptor {
 	f := false
 	writeNote := " (write tool: requires --allow-write; currently disabled)"
@@ -282,18 +282,29 @@ func ListToolSchemas(allowWrite bool) []ToolDescriptor {
 		},
 	}
 
+	tools = append(tools, studioTools...)
 	sort.Slice(tools, func(i, j int) bool { return tools[i].Name < tools[j].Name })
 	return tools
 }
 
-// IsWhitelistedTool reports whether name is one of the 6 closed Weft MCP tools.
-func IsWhitelistedTool(name string) bool {
+// IsVaultTool selects the original Vault/Evidence dispatch surface.
+func IsVaultTool(name string) bool {
 	switch name {
 	case ToolAssetGet, ToolAssetIngest, ToolAssetSearch, ToolEvidenceRecord, ToolKitResolve, ToolTemplateAssets:
 		return true
-	default:
-		return false
 	}
+	return false
+}
+func IsWhitelistedTool(name string) bool {
+	if IsVaultTool(name) {
+		return true
+	}
+	for _, tool := range studioTools {
+		if tool.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 type assetView struct {
@@ -371,7 +382,7 @@ func (s *Server) handleAssetGet(ctx context.Context, rawArgs json.RawMessage) To
 	}
 
 	var extraContent []ContentItem
-	if args.IncludeThumbnail {
+	if args.IncludeThumbnail && (asset.Blob == nil || cas.IsRaster(asset.Blob.MIME)) {
 		thumbBytes, thumbMIME, tErr := s.loadBoundedThumbnail256(ctx, asset.ID)
 		if tErr != nil {
 			return errorToolResult(tErr)
@@ -595,11 +606,12 @@ func (s *Server) handleAssetIngest(ctx context.Context, rawArgs json.RawMessage)
 	}
 
 	var (
-		reader      io.Reader
-		closeFn     func()
-		sourceKind  string
-		sourceLabel string
-		defaultName string
+		reader       io.Reader
+		closeFn      func()
+		sourceKind   string
+		sourceLabel  string
+		defaultName  string
+		filenameHint string
 	)
 
 	if hasPath {
@@ -643,6 +655,7 @@ func (s *Server) handleAssetIngest(ctx context.Context, rawArgs json.RawMessage)
 		sourceKind = "allowlisted_file"
 		sourceLabel = "mcp_local_import"
 		base := filepath.Base(realPath)
+		filenameHint = base
 		defaultName = strings.TrimSuffix(base, filepath.Ext(base))
 	} else {
 		decoded, bErr := DecodeBoundedBase64(args.DataBase64, MaxBase64IngestBytes)
@@ -673,7 +686,7 @@ func (s *Server) handleAssetIngest(ctx context.Context, rawArgs json.RawMessage)
 		title = SanitizeString(defaultName)
 	}
 
-	asset, dedupeHit, err := s.vault.IngestAsset(ctx, kernel.IngestAssetInput{
+	asset, dedupeHit, err := s.vault.IngestAsset(ctx, kernel.IngestAssetInput{FilenameHint: filenameHint,
 		Reader:      reader,
 		Kind:        domain.AssetKind(strings.TrimSpace(args.Kind)),
 		Slot:        domain.AssetSlot(strings.TrimSpace(args.Slot)),

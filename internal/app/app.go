@@ -735,7 +735,7 @@ func StartServer(ctx context.Context, cfg ServerConfig) (*Runtime, error) {
 		vaultGCFn = vaultSvc.SweepUnreferencedBlobs
 	}
 
-	apiServer := httpapi.NewServer(svc, httpapi.Options{
+	apiServer := httpapi.NewServer(svc, httpapi.Options{DigestResolver: digestResolver,
 		DataDir:             paths.DataDir,
 		AllowedOrigins:      allowedOrigins,
 		RequireToken:        requireToken,

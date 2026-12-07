@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 	"time"
 
@@ -17,21 +18,25 @@ func percent(n, d int) int {
 }
 
 func (s *Server) analyticsOverview(w http.ResponseWriter, r *http.Request) {
-	v, ok := s.ensureVault(w)
-	if !ok {
-		return
-	}
-	ctx := r.Context()
-	repoID := r.URL.Query().Get("repo_id")
-	if err := domain.ValidatePublicData(repoID); err != nil {
-		WriteError(w, err)
-		return
-	}
-	out := apitypes.OverviewAnalyticsResponse{RepoID: repoID}
-	projects, e := v.ListDramaProjects(ctx)
+	out, e := s.overview(r.Context(), r.URL.Query().Get("repo_id"))
 	if e != nil {
 		WriteError(w, e)
 		return
+	}
+	WriteJSON(w, 200, out)
+}
+func (s *Server) overview(ctx context.Context, repoID string) (apitypes.OverviewAnalyticsResponse, error) {
+	out := apitypes.OverviewAnalyticsResponse{RepoID: repoID}
+	if e := domain.ValidatePublicData(repoID); e != nil {
+		return out, e
+	}
+	if s.svc == nil || s.svc.Vault() == nil {
+		return out, domain.NewError(domain.ErrDaemonRequired, "vault unavailable")
+	}
+	v := s.svc.Vault()
+	projects, e := v.ListDramaProjects(ctx)
+	if e != nil {
+		return out, e
 	}
 	stages := map[string]apitypes.DramaStageCountDTO{}
 	total, ready := 0, 0
@@ -60,24 +65,23 @@ func (s *Server) analyticsOverview(w http.ResponseWriter, r *http.Request) {
 	out.Summary.DramaCompletionPct = percent(ready, total)
 	repos, e := s.svc.ListRepos(ctx)
 	if e != nil {
-		WriteError(w, e)
-		return
+		return out, e
 	}
+	var solutions []domain.Solution
 	categories := map[string]int{}
 	for _, repo := range repos {
 		if repoID != "" && repo.ID != repoID {
 			continue
 		}
-		page, e := s.svc.ListSolutions(ctx, repo.ID, kernel.ListSolutionsQuery{Limit: 1})
+		page, e := s.svc.ListSolutions(ctx, repo.ID, kernel.ListSolutionsQuery{})
 		if e != nil {
-			WriteError(w, e)
-			return
+			return out, e
 		}
+		solutions = append(solutions, page.Items...)
 		out.Summary.LocalTemplateCount += page.Total
 		facets, e := s.svc.RepoFacets(ctx, repo.ID)
 		if e != nil {
-			WriteError(w, e)
-			return
+			return out, e
 		}
 		for _, b := range facets.Categories {
 			categories[SanitizeString(b.Value)] += b.Count
@@ -87,8 +91,7 @@ func (s *Server) analyticsOverview(w http.ResponseWriter, r *http.Request) {
 	out.TemplateCategories = facetBuckets(categories)
 	sources, e := s.remoteSources(ctx, v)
 	if e != nil {
-		WriteError(w, e)
-		return
+		return out, e
 	}
 	out.Summary.RemoteSourceCount = len(sources)
 	for _, src := range sources {
@@ -100,8 +103,7 @@ func (s *Server) analyticsOverview(w http.ResponseWriter, r *http.Request) {
 	out.TemplateSources.RemoteAvailable = out.Summary.RemotePackCount
 	facets, e := vaultFacets(ctx, v)
 	if e != nil {
-		WriteError(w, e)
-		return
+		return out, e
 	}
 	out.VaultSpectrum = facets.TopColors
 	out.VaultAspects = facets.ByAspect
@@ -111,8 +113,7 @@ func (s *Server) analyticsOverview(w http.ResponseWriter, r *http.Request) {
 	start := time.Now().UTC().AddDate(0, 0, -13)
 	count, days, e := v.EvidenceActivity(ctx, repoID, start.Format(time.DateOnly))
 	if e != nil {
-		WriteError(w, e)
-		return
+		return out, e
 	}
 	out.Summary.EvidenceCount = count
 	byDate := map[string]domain.EvidenceDay{}
@@ -124,5 +125,8 @@ func (s *Server) analyticsOverview(w http.ResponseWriter, r *http.Request) {
 		d := byDate[date]
 		out.EvidenceTrend = append(out.EvidenceTrend, apitypes.EvidenceDayDTO{Date: date, Total: d.Total, Approved: d.Approved})
 	}
-	WriteJSON(w, 200, out)
+	if e := s.insights(ctx, &out, solutions); e != nil {
+		return out, e
+	}
+	return out, domain.ValidatePublicData(out)
 }

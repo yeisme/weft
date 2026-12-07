@@ -149,16 +149,17 @@ type Watcher interface {
 
 // IngestAssetInput provides stream and metadata for content-addressed asset ingestion.
 type IngestAssetInput struct {
-	Reader      io.Reader
-	Kind        domain.AssetKind
-	Slot        domain.AssetSlot
-	ViewID      domain.AssetViewID
-	Title       string
-	Note        string
-	Rights      domain.AssetRights
-	Sensitivity domain.AssetSensitivity
-	SourceLabel string
-	Tags        []domain.AssetTag
+	FilenameHint string
+	Reader       io.Reader
+	Kind         domain.AssetKind
+	Slot         domain.AssetSlot
+	ViewID       domain.AssetViewID
+	Title        string
+	Note         string
+	Rights       domain.AssetRights
+	Sensitivity  domain.AssetSensitivity
+	SourceLabel  string
+	Tags         []domain.AssetTag
 }
 
 // ListAssetsQuery filters vaulted assets (FTS5 trigram + LIKE fallback for <3 chars).

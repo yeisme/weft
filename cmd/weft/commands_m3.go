@@ -27,6 +27,7 @@ import (
 	"github.com/yeisme/weft/internal/vault/ingest"
 	"github.com/yeisme/weft/internal/vault/pack"
 	"github.com/yeisme/weft/internal/vault/phash"
+	"github.com/yeisme/weft/internal/vault/store"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
@@ -40,10 +41,10 @@ func runMCP(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 
 	fs := flag.NewFlagSet("mcp", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	allowWrite := fs.Bool("allow-write", false, "Enable write MCP tools (weft_asset_ingest and weft_evidence_record)")
+	allowWrite := fs.Bool("allow-write", false, "Enable mutating MCP tools")
 	var ingestDirs stringListFlag
 	fs.Var(&ingestDirs, "allow-ingest-dir", "Allowlisted local directory for weft_asset_ingest local_path (repeatable)")
-	listTools := fs.Bool("list-tools", false, "List the closed 6-tool MCP schema whitelist and exit")
+	listTools := fs.Bool("list-tools", false, "List the closed 14-tool MCP schema whitelist and exit")
 	jsonOut := fs.Bool("json", false, "Emit JSON output (for --list-tools)")
 	dataDirFlag := fs.String("data-dir", "", "Override WEFT_DATA directory")
 
@@ -89,6 +90,8 @@ func runMCP(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	}
 
 	var (
+		core           *kernel.CoreService
+		leader         *client.Client
 		vaultStore     kernel.AssetStore
 		evStore        kernel.EvidenceStore
 		digestResolver evidence.DigestResolver
@@ -102,6 +105,7 @@ func runMCP(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 
 	if cli, _, ok := app.ConnectLeader(ctx, paths.DataDir); ok {
 		cleanups = append(cleanups, cli.CloseIdleConnections)
+		leader = cli
 		adapter := &daemonMCPAdapter{cli: cli}
 		vaultStore = adapter
 		evStore = adapter
@@ -109,10 +113,11 @@ func runMCP(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	} else {
 		localSvc, svcErr := app.OpenLocalService(app.LocalConfig{
 			DataDir:  paths.DataDir,
-			ReadOnly: true,
+			ReadOnly: !*allowWrite,
 		})
 		if svcErr == nil {
 			cleanups = append(cleanups, func() { _ = localSvc.Close() })
+			core = localSvc
 			digestResolver = app.NewSolutionDigestResolver(localSvc)
 		}
 
@@ -127,6 +132,7 @@ func runMCP(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 				if errors.Is(lockErr, daemon.ErrLockHeld) {
 					if cli, _, ok := app.ConnectLeader(ctx, paths.DataDir); ok {
 						cleanups = append(cleanups, cli.CloseIdleConnections)
+						leader = cli
 						adapter := &daemonMCPAdapter{cli: cli}
 						vaultStore = adapter
 						evStore = adapter
@@ -154,7 +160,7 @@ func runMCP(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 				evStore = eStore
 			}
 		} else {
-			vSvc, vErr := app.OpenLocalVault(ctx, paths.DataDir, true)
+			vSvc, vErr := openStudioReadVault(ctx, paths)
 			if vErr != nil {
 				if apiErr, ok := domain.AsAPIError(vErr); ok && apiErr.Code == domain.ErrNotFound {
 					vaultStore = emptyReadOnlyVault{}
@@ -176,7 +182,22 @@ func runMCP(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		}
 	}
 
-	srv, err := mcpserver.NewServer(mcpserver.Config{
+	var studio mcpserver.StudioFunc
+	if leader != nil {
+		studio = leader.StudioOperation
+	} else if core != nil {
+		v, _ := vaultStore.(kernel.VaultStore)
+		local := httpapi.NewServer(cliStudio{core, v, evStore}, httpapi.Options{DataDir: paths.DataDir, DigestResolver: digestResolver, OnTelemetry: cliTelemetry(paths.DBPath)})
+		studio = local.StudioOperation
+	}
+	activity := func(ctx context.Context, name, status string, d time.Duration) {
+		// Studio tools forwarded to the leader already record their own call.
+		if leader != nil && !mcpserver.IsVaultTool(name) && name != "initialize" && name != "ping" && name != "tools/list" {
+			return
+		}
+		_ = store.AppendTelemetry(ctx, paths.DBPath, store.NewTelemetry("mcp_call", name, status, d, ""))
+	}
+	srv, err := mcpserver.NewServer(mcpserver.Config{Studio: studio, Telemetry: activity,
 		Version:           app.Version,
 		Vault:             vaultStore,
 		Evidence:          evStore,
@@ -332,7 +353,7 @@ func runVaultImport(ctx context.Context, args []string, stdin io.Reader, stdout,
 	}()
 
 	if *dryRun {
-		vSvc, vErr := app.OpenLocalVault(ctx, paths.DataDir, true)
+		vSvc, vErr := openStudioReadVault(ctx, paths)
 		if vErr != nil {
 			if apiErr, ok := domain.AsAPIError(vErr); ok && apiErr.Code == domain.ErrNotFound {
 				// Pure dry-run on an uninitialized target directory: validate against
@@ -975,7 +996,10 @@ func (a *daemonMCPAdapter) IngestAsset(ctx context.Context, in kernel.IngestAsse
 	for i, t := range in.Tags {
 		tags[i] = apitypes.AssetTagDTO{NS: t.NS, Value: t.Value}
 	}
-	name := strings.TrimSpace(in.Title)
+	name := in.FilenameHint
+	if name == "" {
+		name = strings.TrimSpace(in.Title)
+	}
 	if name == "" {
 		name = "mcp_upload.bin"
 	}
@@ -1243,9 +1267,9 @@ func assetDTOToDomain(dto apitypes.AssetDTO) domain.Asset {
 	var blob *domain.BlobMeta
 	if dto.Blob != nil {
 		blob = &domain.BlobMeta{
-			SHA256:           dto.Blob.SHA256,
-			Size:             dto.Blob.Size,
-			MIME:             dto.Blob.MIME,
+			SHA256: dto.Blob.SHA256,
+			Size:   dto.Blob.Size,
+			MIME:   dto.Blob.MIME, MediaKind: dto.Blob.MediaKind, DurationMS: dto.Blob.DurationMS,
 			Width:            dto.Blob.Width,
 			Height:           dto.Blob.Height,
 			HasAlpha:         dto.Blob.HasAlpha,

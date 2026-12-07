@@ -151,7 +151,7 @@ func (f ingestMetaFields) toIngestInput(r io.Reader, fallbackTitle string) (kern
 		srcLabel = "upload"
 	}
 	return kernel.IngestAssetInput{
-		Reader:      r,
+		Reader: r, FilenameHint: fallbackTitle,
 		Kind:        domain.AssetKind(f.kind),
 		Slot:        domain.AssetSlot(f.slot),
 		ViewID:      domain.AssetViewID(f.viewID),
@@ -267,6 +267,19 @@ func (s *Server) ingestMultipart(r *http.Request, vault kernel.VaultStore) (doma
 			if inErr != nil {
 				_ = part.Close()
 				return domain.Asset{}, false, inErr
+			}
+			in.FilenameHint = part.FileName()
+			// ISO BMFF and WebM share signatures across audio and video tracks.
+			declared, _, _ := mime.ParseMediaType(part.Header.Get("Content-Type"))
+			switch declared {
+			case "audio/mp4":
+				in.FilenameHint += ".m4a"
+			case "audio/webm":
+				in.FilenameHint += ".weba"
+			case "text/plain":
+				if path.Ext(in.FilenameHint) == "" {
+					in.FilenameHint += ".txt"
+				}
 			}
 			asset, dedupeHit, err = vault.IngestAsset(r.Context(), in)
 			_ = part.Close()
@@ -688,6 +701,7 @@ func (s *Server) handleVaultAssetContent(w http.ResponseWriter, r *http.Request)
 		w.Header().Set("Cache-Control", "private, no-cache")
 	}
 
+	setMediaSecurity(w, mimeType)
 	http.ServeContent(w, r, "", modTime, rsc)
 }
 
@@ -1116,9 +1130,9 @@ func toBlobMetaDTO(b *domain.BlobMeta) *apitypes.BlobMetaDTO {
 		return nil
 	}
 	return &apitypes.BlobMetaDTO{
-		SHA256:           b.SHA256,
-		Size:             b.Size,
-		MIME:             b.MIME,
+		SHA256: b.SHA256,
+		Size:   b.Size,
+		MIME:   b.MIME, MediaKind: b.MediaKind, DurationMS: b.DurationMS,
 		Width:            b.Width,
 		Height:           b.Height,
 		HasAlpha:         b.HasAlpha,

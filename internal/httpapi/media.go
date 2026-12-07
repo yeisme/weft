@@ -406,6 +406,7 @@ func (m *MediaServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 
+	setMediaSecurity(w, mimeType)
 	http.ServeContent(w, r, "", modTime, rsc)
 }
 
