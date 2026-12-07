@@ -213,10 +213,31 @@ func insertDramaProject(ctx context.Context, c *sql.Conn, p domain.DramaProject)
 
 // ImportDramaProjects commits every prepared project and its children together.
 func (s *Store) ImportDramaProjects(ctx context.Context, ps []domain.DramaProject) error {
-	if len(ps) == 0 {
+	return s.ImportStudio(ctx, ps, nil)
+}
+func (s *Store) ImportStudio(ctx context.Context, ps []domain.DramaProject, ds []domain.TemplateDemo) error {
+	if len(ps) == 0 && len(ds) == 0 {
 		return nil
 	}
 	return s.withWriteTx(ctx, func(c *sql.Conn) error {
+		for _, d := range ds {
+			if e := ValidateDemo(d); e != nil {
+				return e
+			}
+			if d.Role == "" {
+				d.Role = "main"
+			}
+			if d.VariablesJSON == nil {
+				d.VariablesJSON = map[string]any{}
+			}
+			vars, e := json.Marshal(d.VariablesJSON)
+			if e != nil {
+				return e
+			}
+			if _, e = insertDemo(ctx, c, d, string(vars)); e != nil {
+				return e
+			}
+		}
 		for _, p := range ps {
 			if _, err := insertDramaProject(ctx, c, p); err != nil {
 				return err

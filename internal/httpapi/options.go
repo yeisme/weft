@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/evidence"
 	"github.com/yeisme/weft/internal/kernel"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
@@ -67,7 +68,10 @@ type TrustedRepoRegistrar interface {
 
 // Options configures HTTP security policies, auth, SSE, and optional handlers.
 type Options struct {
-	DataDir string
+	OnTelemetry     func(context.Context, domain.TelemetryEvent)
+	AgentHTTPClient *http.Client
+	DigestResolver  evidence.DigestResolver
+	DataDir         string
 	// AllowedOrigins lists extra trusted origins beyond the server's own local
 	// origin (for example --dev-origin http://127.0.0.1:5178 or mygo://localhost).
 	// Wildcards such as "*" are rejected and never emitted.

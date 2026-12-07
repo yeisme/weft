@@ -1,6 +1,14 @@
 weft_asset_get
 weft_asset_ingest
 weft_asset_search
+weft_drama_compile_export
+weft_drama_get
+weft_drama_list
 weft_evidence_record
 weft_kit_resolve
+weft_remote_catalog
 weft_template_assets
+weft_template_demos
+weft_template_render
+weft_template_search
+weft_template_translate

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/evidence"
 	"github.com/yeisme/weft/internal/kernel"
 	"github.com/yeisme/weft/internal/platform"
 	"github.com/yeisme/weft/internal/remotes"
@@ -26,6 +27,10 @@ import (
 
 // Server exposes the hardened /api/v1 REST + SSE HTTP API and optional UI handler.
 type Server struct {
+	onTelemetry         func(context.Context, domain.TelemetryEvent)
+	agentHTTPClient     *http.Client
+	demoMu              sync.Mutex
+	agentMu             sync.Mutex
 	seedMu              sync.Mutex
 	remoteMu            sync.RWMutex
 	remotes             *remotes.Service
@@ -47,6 +52,7 @@ type Server struct {
 	vaultGC             func(ctx context.Context, retention time.Duration) ([]string, error)
 	onSSEStream         func() func()
 	mediaServer         *MediaServer
+	digestResolver      evidence.DigestResolver
 	idempotency         *idempotencyStore
 }
 
@@ -88,8 +94,8 @@ func NewServer(svc kernel.Service, opts Options) *Server {
 	if opts.DataDir == "" {
 		opts.DataDir, _ = platform.DataDir()
 	}
-	s := &Server{
-		remotes:             remotes.NewService(opts.DataDir),
+	s := &Server{onTelemetry: opts.OnTelemetry, agentHTTPClient: opts.AgentHTTPClient,
+		digestResolver: opts.DigestResolver, remotes: remotes.NewService(opts.DataDir),
 		svc:                 svc,
 		events:              hub,
 		mux:                 http.NewServeMux(),
@@ -235,6 +241,9 @@ func (s *Server) registerRoutes() {
 	// Local Asset Vault & Scoped Media Capability routes (M2).
 	s.registerVaultRoutes()
 	s.registerStudioRoutes()
+	s.registerDemoRoutes()
+	s.registerAgentRoutes()
+	s.mux.HandleFunc("POST /api/v1/mcp", s.handleMCP)
 
 	// Recipes pipeline & append-only Render Evidence routes (M3).
 	s.registerRecipeEvidenceRoutes()
@@ -863,6 +872,10 @@ func (s *Server) handleDeleteSolution(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSolutionAction(w http.ResponseWriter, r *http.Request) {
 	rawID := r.PathValue("id")
+	if id, action, ok := strings.Cut(rawID, ":"); ok && (action == "translate" || action == "apply-translation") {
+		s.handleTranslationAction(w, r, id, action)
+		return
+	}
 	if id, ok := strings.CutSuffix(rawID, ":fork"); ok {
 		s.handleSolutionFork(w, r, id)
 		return

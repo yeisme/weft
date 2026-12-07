@@ -48,7 +48,12 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 		return runUp(ctx, args[1:], stdout, stderr)
 	case "serve":
 		return runServe(ctx, args[1:], stdout, stderr)
+	case "drama", "template", "remote":
+		return runM7(ctx, args[0], args[1:], stdout, stderr)
 	case "mcp":
+		if len(args) > 1 && (args[1] == "setup" || args[1] == "call") {
+			return runM7(ctx, "mcp", args[1:], stdout, stderr)
+		}
 		return runMCP(ctx, args[1:], stdin, stdout, stderr)
 	case "daemon":
 		return runDaemon(ctx, args[1:], stdout, stderr)
@@ -88,7 +93,13 @@ Usage:
       Start single-writer /api/v1 control plane (defaults to UDS when --addr is omitted)
 
   weft mcp [--allow-write] [--allow-ingest-dir DIR]... [--list-tools] [--json]
-      Run the closed 6-tool pure-stdio JSON-RPC 2.0 MCP server (zero network listeners)
+      Run the 14-tool pure-stdio JSON-RPC 2.0 MCP server (zero network listeners)
+
+  weft drama ls|show|seed|export [--target TARGET] [-o FILE] [--json]
+  weft template search|show|render|demos|fork [--vars JSON] [--json]
+  weft remote ls|catalog|sync [--json]
+  weft mcp setup --client claude|cursor|codex|agy|json [--http] [--allow-write]
+  weft mcp call TOOL --args JSON [--allow-write] [--json]
 
   weft daemon <status|stop|restart> [--idle-timeout 15m] [--json]
       Inspect, drain-stop, or restart the single-writer local daemon

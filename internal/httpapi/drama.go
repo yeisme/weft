@@ -9,7 +9,6 @@ import (
 
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/drama"
-	"github.com/yeisme/weft/internal/export"
 	"github.com/yeisme/weft/internal/kernel"
 	"github.com/yeisme/weft/internal/vault/ingest"
 	"github.com/yeisme/weft/internal/vault/pack"
@@ -254,30 +253,12 @@ func (s *Server) dramaAction(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, e)
 			return
 		}
-		items := p.Items
-		if len(req.ItemIDs) > 0 {
-			selected := map[string]bool{}
-			for _, id := range req.ItemIDs {
-				selected[id] = true
-			}
-			items = nil
-			for _, it := range p.Items {
-				if selected[it.ID] {
-					items = append(items, it)
-					delete(selected, it.ID)
-				}
-			}
-			if len(selected) > 0 {
-				writeErrorCode(w, domain.ErrInvalidArgument, "unknown item selection", nil)
-				return
-			}
-		}
-		result, e := export.CompileDramaExport(p, items, req.Target)
+		out, e := s.compileProject(r.Context(), p, req)
 		if e != nil {
 			WriteError(w, e)
 			return
 		}
-		WriteJSON(w, 200, apitypes.CompileExportResponse{ProjectID: p.ID, Target: result.Target, Format: result.Format, Filename: result.Filename, Content: result.Content, ItemCount: result.ItemCount, Warnings: result.Warnings})
+		WriteJSON(w, 200, out)
 	case "export-pack":
 		s.exportPack(w, r, v, p)
 	default:

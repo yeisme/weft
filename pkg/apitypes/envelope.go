@@ -121,12 +121,20 @@ type AuthSessionRequest struct {
 	Token string `json:"token"`
 }
 
+type MCPToolDetailDTO = MCPToolSummaryDTO
 type MCPToolSummaryDTO struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
+	InputSchema map[string]any `json:"input_schema"`
+	ReadOnly    bool           `json:"read_only"`
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
 }
 
 type MCPStatusResponse struct {
+	HTTPEndpoint    string              `json:"http_endpoint"`
+	ResourcesCount  int                 `json:"resources_count"`
+	PromptsCount    int                 `json:"prompts_count"`
+	ClientSnippets  map[string]string   `json:"client_snippets"`
+	RecentCalls     []TelemetryEventDTO `json:"recent_calls"`
 	Ready           bool                `json:"ready"`
 	Transport       string              `json:"transport"`
 	Command         string              `json:"command"`

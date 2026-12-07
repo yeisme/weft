@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/evidence"
@@ -24,13 +25,13 @@ const (
 	// <=20 MiB base64 weft_asset_ingest payloads without unbounded allocation).
 	maxStdioMessageBytes = 32 << 20
 
-	serverInstructions = "Weft MCP provides strictly bounded access to the local Asset Vault and append-only Render Evidence. " +
-		"It never proxies or duplicates template-registry tools (use template-registry mcp for template search, inspection, sessions, compilation, and recipes), " +
-		"never deletes assets, never executes providers, and never exposes host filesystem paths."
+	serverInstructions = "Use Weft to inspect the Vault, drama projects, and templates. Translation previews are read-only. Mutating tools require write permission."
 )
 
-// Config configures the closed 6-tool stdio MCP server.
+// Config configures the 14-tool MCP server.
 type Config struct {
+	Studio            StudioFunc
+	Telemetry         TelemetryFunc
 	Version           string
 	Vault             kernel.AssetStore
 	Evidence          kernel.EvidenceStore
@@ -40,8 +41,10 @@ type Config struct {
 	Audit             AuditLogger
 }
 
-// Server is Weft's closed 6-tool pure-stdio JSON-RPC 2.0 MCP server.
+// Server is Weft's 14-tool JSON-RPC 2.0 MCP server.
 type Server struct {
+	studio            StudioFunc
+	telemetry         TelemetryFunc
 	version           string
 	vault             kernel.AssetStore
 	evidence          kernel.EvidenceStore
@@ -63,7 +66,7 @@ func NewServer(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Server{
+	return &Server{studio: cfg.Studio, telemetry: cfg.Telemetry,
 		version:           version,
 		vault:             cfg.Vault,
 		evidence:          cfg.Evidence,
@@ -155,18 +158,47 @@ type jsonRPCError struct {
 
 // HandleJSONRPC processes a single JSON-RPC 2.0 request or notification and
 // returns the serialized JSON response and whether a response should be emitted.
-func (s *Server) HandleJSONRPC(ctx context.Context, raw []byte) ([]byte, bool) {
+func (s *Server) HandleJSONRPC(ctx context.Context, raw []byte) (reply []byte, respond bool) {
 	var req jsonRPCRequest
 	if err := json.Unmarshal(raw, &req); err != nil {
 		return encodeRPCError(json.RawMessage("null"), -32700, "parse error"), true
 	}
 
 	isNotification := len(bytes.TrimSpace(req.ID)) == 0
+	if !isNotification {
+		var id any
+		if e := json.Unmarshal(req.ID, &id); e != nil {
+			return encodeRPCError(nil, -32600, "invalid request ID"), true
+		}
+		switch id.(type) {
+		case string, float64:
+			if domain.ValidatePublicData(id) != nil {
+				return encodeRPCError(nil, -32600, "invalid request ID"), true
+			}
+		default:
+			return encodeRPCError(nil, -32600, "invalid request ID"), true
+		}
+	}
 	if req.JSONRPC != "2.0" || strings.TrimSpace(req.Method) == "" {
 		if isNotification {
 			return nil, false
 		}
 		return encodeRPCError(req.ID, -32600, "invalid JSON-RPC 2.0 request"), true
+	}
+
+	switch req.Method {
+	case "initialize", "ping", "tools/list", "prompts/list", "prompts/get", "resources/list", "resources/read":
+		if !isNotification && s.telemetry != nil {
+			start := time.Now()
+			defer func() {
+				var result struct{ Error *jsonRPCError }
+				status := "ok"
+				if json.Unmarshal(reply, &result) != nil || result.Error != nil {
+					status = "error"
+				}
+				s.telemetry(ctx, req.Method, status, time.Since(start))
+			}()
+		}
 	}
 
 	switch req.Method {
@@ -191,6 +223,7 @@ func (s *Server) HandleJSONRPC(ctx context.Context, raw []byte) ([]byte, bool) {
 		return encodeRPCResult(req.ID, map[string]any{
 			"protocolVersion": proto,
 			"capabilities": map[string]any{
+				"resources": map[string]any{}, "prompts": map[string]any{},
 				"tools": map[string]any{
 					"listChanged": false,
 				},
@@ -216,6 +249,15 @@ func (s *Server) HandleJSONRPC(ctx context.Context, raw []byte) ([]byte, bool) {
 			"tools": ListToolSchemas(s.allowWrite),
 		}), true
 
+	case "resources/list", "resources/read", "prompts/list", "prompts/get":
+		if isNotification {
+			return nil, false
+		}
+		out, e := s.studioResult(ctx, req.Method, req.Params)
+		if e != nil {
+			return encodeRPCError(req.ID, -32602, "resource or prompt unavailable"), true
+		}
+		return encodeRPCResult(req.ID, out), true
 	case "tools/call":
 		if isNotification {
 			return nil, false
@@ -242,8 +284,18 @@ func (s *Server) HandleJSONRPC(ctx context.Context, raw []byte) ([]byte, bool) {
 	}
 }
 
-// CallTool dispatches directly to one of the 6 whitelisted MCP tools.
-func (s *Server) CallTool(ctx context.Context, name string, rawArgs json.RawMessage) ToolResult {
+// CallTool dispatches directly to one of the whitelisted MCP tools.
+func (s *Server) CallTool(ctx context.Context, name string, rawArgs json.RawMessage) (result ToolResult) {
+	started := time.Now()
+	if s.telemetry != nil && IsWhitelistedTool(name) {
+		defer func() {
+			status := "ok"
+			if result.IsError {
+				status = "error"
+			}
+			s.telemetry(ctx, name, status, time.Since(started))
+		}()
+	}
 	switch name {
 	case ToolAssetGet:
 		return s.handleAssetGet(ctx, rawArgs)
@@ -258,6 +310,16 @@ func (s *Server) CallTool(ctx context.Context, name string, rawArgs json.RawMess
 	case ToolTemplateAssets:
 		return s.handleTemplateAssets(ctx, rawArgs)
 	default:
+		if IsWhitelistedTool(name) {
+			if !s.allowWrite && RequiresWrite(name, rawArgs) {
+				return errorToolResultWithCode(ErrCodeWriteDisabled, "write permission required", nil)
+			}
+			out, e := s.studioResult(ctx, name, rawArgs)
+			if e != nil {
+				return errorToolResult(e)
+			}
+			return okToolResult(out)
+		}
 		return errorToolResult(domain.NewError(domain.ErrInvalidArgument, "unknown or disallowed tool name"))
 	}
 }

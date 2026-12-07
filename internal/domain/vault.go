@@ -188,6 +188,8 @@ func (p LinkPurpose) Valid() bool {
 
 // BlobMeta records content-addressed blob properties and pure-Go media QA results.
 type BlobMeta struct {
+	MediaKind        string    `json:"media_kind,omitempty"`
+	DurationMS       int64     `json:"duration_ms,omitempty"`
 	SHA256           string    `json:"sha256"`
 	Size             int64     `json:"size"`
 	MIME             string    `json:"mime"`

@@ -29,6 +29,7 @@ type TemplateSourcesDTO struct {
 }
 
 type OverviewAnalyticsResponse struct {
+	M7Insights         M7Insights           `json:"m7_insights"`
 	RepoID             string               `json:"repo_id"`
 	Summary            OverviewSummaryDTO   `json:"summary"`
 	DramaStages        []OverviewStageDTO   `json:"drama_stages"`

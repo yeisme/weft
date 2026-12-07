@@ -35,12 +35,14 @@ const (
 
 // BlobInfo summarizes an immutable blob persisted in the CAS.
 type BlobInfo struct {
-	SHA256    string
-	Size      int64
-	MIME      string
-	Width     int
-	Height    int
-	DedupeHit bool
+	MediaKind  string
+	DurationMS int64
+	SHA256     string
+	Size       int64
+	MIME       string
+	Width      int
+	Height     int
+	DedupeHit  bool
 }
 
 // Store manages the content-addressed storage layout under a vault root dir.
@@ -171,6 +173,14 @@ func (s *Store) Exists(sha256Hex string) bool {
 // fsyncs, sets mode 0444, and atomically promotes to objects/sha256/<ab>/<cd>/<64hex>.
 // Duplicate or concurrent same-SHA puts converge safely onto one immutable blob.
 func (s *Store) Put(r io.Reader) (BlobInfo, error) {
+	return s.put(r, "", false)
+}
+
+func (s *Store) PutMedia(r io.Reader, filenameHint string) (BlobInfo, error) {
+	return s.put(r, filenameHint, true)
+}
+
+func (s *Store) put(r io.Reader, hint string, allowMedia bool) (BlobInfo, error) {
 	if r == nil {
 		return BlobInfo{}, domain.NewError(domain.ErrInvalidArgument, "media reader is required")
 	}
@@ -225,11 +235,15 @@ func (s *Store) Put(r io.Reader) (BlobInfo, error) {
 	}
 
 	// Inspect MIME + dimensions BEFORE full decode (decompression bomb guard).
-	mimeType, width, height, err := s.inspectImageFile(tmpFile)
+	mimeType, width, height, err := s.inspectFile(tmpFile, hint, allowMedia)
 	if err != nil {
 		return BlobInfo{}, err
 	}
 
+	duration := int64(0)
+	if mimeType == "audio/wav" {
+		duration = wavDuration(tmpFile, written)
+	}
 	if err := tmpFile.Close(); err != nil {
 		return BlobInfo{}, domain.WrapError(domain.ErrInternal, "failed to finalize staged media blob", err)
 	}
@@ -248,9 +262,9 @@ func (s *Store) Put(r io.Reader) (BlobInfo, error) {
 	// Fast-path dedup check before linking.
 	if info, statErr := os.Stat(dstPath); statErr == nil && info.Mode().IsRegular() {
 		return BlobInfo{
-			SHA256:    digest,
-			Size:      written,
-			MIME:      mimeType,
+			SHA256: digest,
+			Size:   written,
+			MIME:   mimeType, MediaKind: MediaKind(mimeType), DurationMS: duration,
 			Width:     width,
 			Height:    height,
 			DedupeHit: true,
@@ -276,9 +290,9 @@ func (s *Store) Put(r io.Reader) (BlobInfo, error) {
 	}
 
 	return BlobInfo{
-		SHA256:    digest,
-		Size:      written,
-		MIME:      mimeType,
+		SHA256: digest,
+		Size:   written,
+		MIME:   mimeType, MediaKind: MediaKind(mimeType), DurationMS: duration,
 		Width:     width,
 		Height:    height,
 		DedupeHit: dedupeHit,

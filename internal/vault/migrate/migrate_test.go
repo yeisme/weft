@@ -31,11 +31,12 @@ func TestMigrationsUpDown(t *testing.T) {
 	}
 
 	ver, err := migrate.Version(ctx, db)
-	if err != nil || ver != 3 {
-		t.Fatalf("Version = (%d, %v), want (3, nil)", ver, err)
+	if err != nil || ver != 4 {
+		t.Fatalf("Version = (%d, %v), want (4, nil)", ver, err)
 	}
 
 	expectedTables := []string{
+		"template_demos", "agent_providers", "agent_profiles", "agent_runs", "telemetry_events",
 		"drama_projects", "drama_stage_items", "remote_sources",
 		"blobs", "assets", "asset_tags", "collections", "collection_items",
 		"template_asset_links", "render_evidence", "asset_fts", "jobs", "schema_migrations",

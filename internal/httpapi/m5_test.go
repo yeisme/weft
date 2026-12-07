@@ -189,11 +189,11 @@ func TestM5SeedFacetsAndMCPStatus(t *testing.T) {
 	}
 	rec := m4Request(srv, "GET", "mcp/status", "")
 	status := m5JSON[apitypes.MCPStatusResponse](t, rec)
-	if httpapi.ContainsHostAbsolutePath(rec.Body.String()) || !status.Ready || status.Command != "weft" || status.Transport != "stdio" || !slices.Equal(status.Args, []string{"mcp"}) || status.ToolCount != 6 || len(status.Tools) != 6 || status.VaultAssetCount != 8 || status.KitCount != 1 || status.RepoCount != 2 {
+	if httpapi.ContainsHostAbsolutePath(rec.Body.String()) || !status.Ready || status.Command != "weft" || status.Transport != "stdio" || !slices.Equal(status.Args, []string{"mcp"}) || status.ToolCount != 14 || len(status.Tools) != 14 || status.VaultAssetCount != 8 || status.KitCount != 1 || status.RepoCount != 2 {
 		t.Fatalf("MCP status: %s", rec.Body)
 	}
 	for i, tool := range mcpserver.ListToolSchemas(false) {
-		if status.Tools[i] != (apitypes.MCPToolSummaryDTO{Name: tool.Name, Description: tool.Description}) {
+		if status.Tools[i].Name != tool.Name || status.Tools[i].Description != tool.Description || status.Tools[i].ReadOnly != tool.Annotations.ReadOnlyHint || len(status.Tools[i].InputSchema) == 0 {
 			t.Errorf("tool metadata drift for %s", tool.Name)
 		}
 	}

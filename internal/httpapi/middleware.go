@@ -143,6 +143,13 @@ func isReadOnlyComputeRoute(method, path string) bool {
 	if !ok || repo == "" {
 		return false
 	}
+	parts := strings.Split(action, "/")
+	if len(parts) == 3 && parts[0] == "solutions" && parts[1] != "" {
+		id, act, ok := strings.Cut(parts[2], ":")
+		if ok && id != "" && act == "translate" {
+			return true
+		}
+	}
 	if action == "preview" {
 		return true
 	}
@@ -200,7 +207,7 @@ func (s *Server) securityMiddleware(next http.Handler) http.Handler {
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 
 			if isMutatingMethod(r.Method) {
-				if s.requireAuth && !isReadOnlyComputeRoute(r.Method, r.URL.Path) && (s.auth == nil || !s.auth.AuthenticateRequest(r)) {
+				if s.requireAuth && !(r.Method == "POST" && r.URL.Path == "/api/v1/mcp") && !isReadOnlyComputeRoute(r.Method, r.URL.Path) && (s.auth == nil || !s.auth.AuthenticateRequest(r)) {
 					writeErrorCode(w, domain.ErrForbiddenOrigin, "missing or invalid authentication token", nil)
 					return
 				}

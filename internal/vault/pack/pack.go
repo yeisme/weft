@@ -41,6 +41,7 @@ const (
 // Manifest is the path-free JSON index written to manifest.json inside a
 // store-mode .weftpack archive.
 type Manifest struct {
+	TemplateDemos   []domain.TemplateDemo      `json:"template_demos,omitempty"`
 	PackMeta        *PackMeta                  `json:"pack_meta,omitempty"`
 	DramaProjects   []domain.DramaProject      `json:"drama_projects,omitempty"`
 	DramaStageItems []domain.DramaStageItem    `json:"drama_stage_items,omitempty"`
@@ -237,6 +238,11 @@ func (p *Packer) ExportToWriter(ctx context.Context, w io.Writer, opts ExportOpt
 		return ExportResult{}, err
 	}
 
+	demos, assets, err := p.exportDemos(ctx, opts, assets)
+	if err != nil {
+		return ExportResult{}, err
+	}
+	sort.Slice(assets, func(i, j int) bool { return assets[i].ID < assets[j].ID })
 	exportedAssetIDs := make(map[string]struct{}, len(assets))
 	blobMap := make(map[string]domain.BlobMeta, len(assets))
 	for i := range assets {
@@ -313,7 +319,7 @@ func (p *Packer) ExportToWriter(ctx context.Context, w io.Writer, opts ExportOpt
 	}
 
 	now := time.Now().UTC()
-	manifest := Manifest{
+	manifest := Manifest{TemplateDemos: demos,
 		Schema:      SchemaVersion,
 		ExportedAt:  now,
 		Kit:         resolvedKit,
@@ -324,6 +330,9 @@ func (p *Packer) ExportToWriter(ctx context.Context, w io.Writer, opts ExportOpt
 		Evidence:    rawEv,
 	}
 
+	if len(demos) > 0 {
+		manifest.Schema = SchemaVersionV2
+	}
 	if opts.Project != nil {
 		project := *opts.Project
 		manifest.Schema = SchemaVersionV2
@@ -1010,6 +1019,10 @@ func (p *Packer) ImportFromReaderAt(ctx context.Context, r io.ReaderAt, size int
 		res.EvidenceImported++
 	}
 
+	demos, err := p.planDemos(ctx, manifest.TemplateDemos, res.AssetIDMap)
+	if err != nil {
+		return res, err
+	}
 	projects, err := p.planDramaImport(ctx, manifest, &res)
 	if err != nil {
 		return res, err
@@ -1030,7 +1043,7 @@ func (p *Packer) ImportFromReaderAt(ctx context.Context, r io.ReaderAt, size int
 		if openErr != nil {
 			return res, domain.WrapError(domain.ErrInternal, "failed to open blob entry in weftpack", openErr)
 		}
-		info, putErr := p.cas.Put(rc)
+		info, putErr := p.cas.PutMedia(rc, mediaHint(blobMetaBySHA[sha].MIME))
 		_ = rc.Close()
 		if putErr != nil {
 			return res, putErr
@@ -1047,6 +1060,8 @@ func (p *Packer) ImportFromReaderAt(ctx context.Context, r io.ReaderAt, size int
 		if info, ok := casBlobInfos[pa.asset.BlobSHA256]; ok {
 			bm.Size = info.Size
 			bm.MIME = info.MIME
+			bm.MediaKind = info.MediaKind
+			bm.DurationMS = info.DurationMS
 			if bm.Width == 0 {
 				bm.Width = info.Width
 			}
@@ -1090,7 +1105,7 @@ func (p *Packer) ImportFromReaderAt(ctx context.Context, r io.ReaderAt, size int
 		}
 	}
 
-	if err := p.store.ImportDramaProjects(ctx, projects); err != nil {
+	if err := p.store.ImportStudio(ctx, projects, demos); err != nil {
 		return res, err
 	}
 	return res, nil
@@ -1273,7 +1288,7 @@ func readManifestEntry(zf *zip.File) (Manifest, error) {
 	if m.Schema != SchemaVersion && m.Schema != SchemaVersionV2 {
 		return Manifest{}, domain.NewError(domain.ErrInvalidArgument, "unsupported weftpack schema")
 	}
-	if m.Schema == SchemaVersion && (len(m.DramaProjects) > 0 || len(m.DramaStageItems) > 0 || m.PackMeta != nil) {
+	if m.Schema == SchemaVersion && (len(m.TemplateDemos) > 0 || len(m.DramaProjects) > 0 || len(m.DramaStageItems) > 0 || m.PackMeta != nil) {
 		return Manifest{}, domain.NewError(domain.ErrInvalidArgument, "drama metadata requires v2")
 	}
 	if err := domain.ValidatePublicData(m); err != nil {

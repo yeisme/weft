@@ -198,7 +198,7 @@ func (s *Service) WaitIdle(ctx context.Context) error {
 }
 
 func (s *Service) enqueueAnalysis(task analyzeTask) {
-	if s.readOnly {
+	if s.readOnly || !cas.IsRaster(task.blob.MIME) {
 		return
 	}
 	s.queueMu.Lock()
@@ -299,7 +299,7 @@ func (s *Service) IngestAsset(ctx context.Context, in kernel.IngestAssetInput) (
 		return domain.Asset{}, false, domain.NewError(domain.ErrInvalidArgument, "asset reader is required")
 	}
 
-	blobInfo, err := s.cas.Put(in.Reader)
+	blobInfo, err := s.cas.PutMedia(in.Reader, in.FilenameHint)
 	if err != nil {
 		return domain.Asset{}, false, err
 	}
@@ -337,9 +337,9 @@ func (s *Service) IngestAsset(ctx context.Context, in kernel.IngestAssetInput) (
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}, domain.BlobMeta{
-		SHA256:          blobInfo.SHA256,
-		Size:            blobInfo.Size,
-		MIME:            blobInfo.MIME,
+		SHA256: blobInfo.SHA256,
+		Size:   blobInfo.Size,
+		MIME:   blobInfo.MIME, MediaKind: blobInfo.MediaKind, DurationMS: blobInfo.DurationMS,
 		Width:           blobInfo.Width,
 		Height:          blobInfo.Height,
 		AnalysisVersion: 0,
@@ -416,6 +416,9 @@ func (s *Service) OpenContent(ctx context.Context, id string, variant string) (i
 		return nil, ContentMeta{}, domain.NewError(domain.ErrNotFound, "asset blob metadata not found")
 	}
 
+	if !cas.IsRaster(asset.Blob.MIME) {
+		normVariant = "original"
+	}
 	if normVariant == "original" {
 		f, err := s.cas.OpenObject(asset.BlobSHA256)
 		if err != nil {
