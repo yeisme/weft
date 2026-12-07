@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
-	"html/template"
 	"image"
 	"image/color"
 	"image/png"
@@ -17,10 +16,7 @@ import (
 	"github.com/yeisme/weft/internal/vault/store"
 )
 
-const (
-	starterPackSlug = "editorial-design-kit-pack"
-	showcaseCSP     = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:"
-)
+const starterPackSlug = "editorial-design-kit-pack"
 
 func (s *Server) handleStarterSeed(w http.ResponseWriter, r *http.Request) {
 	if s.vaultSvc == nil {
@@ -219,99 +215,4 @@ func makeWarmChordWAV() []byte {
 		_ = binary.Write(&buf, binary.LittleEndian, int16(v/float64(len(freqs))*env*22000))
 	}
 	return buf.Bytes()
-}
-
-var showcaseTmpl = template.Must(template.New("showcase").Parse(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{.Title}} — Weft Pack Showcase</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#F7F5F1;color:#171717;font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;-webkit-font-smoothing:antialiased}
-.wrap{max-width:860px;margin:0 auto;padding:40px 24px 64px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #E3DFD7;padding-bottom:14px;font-size:12px;color:#6E6A63;text-transform:uppercase;letter-spacing:.08em}
-.hero{padding:32px 0 28px;border-bottom:1px solid #E3DFD7}.hero h1{margin:0 0 10px;font-size:34px;line-height:1.15;letter-spacing:-.025em}.summary{margin:0 0 20px;font-size:16px;color:#4B4842;max-width:680px}
-.meta{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.pill{display:inline-flex;align-items:center;padding:5px 11px;border-radius:999px;border:1px solid #DDD8CE;background:#FFF;font-size:12px;font-weight:500}.price{background:#171717;color:#F7F5F1;border-color:#171717;font-variant-numeric:tabular-nums}
-.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}.tag{font-size:12px;color:#66625B;background:#EFECE6;padding:2px 8px;border-radius:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-h2{margin:28px 0 12px;font-size:14px;text-transform:uppercase;letter-spacing:.08em;color:#6E6A63}.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
-.card{background:#FFF;border:1px solid #E3DFD7;border-radius:8px;padding:14px}.card-top{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#78736A;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
-.card h3{margin:0 0 6px;font-size:15px;line-height:1.3}.card p{margin:0;font-size:13px;color:#57534C}
-.install{margin-top:28px;background:#FFF;border:1px solid #E3DFD7;border-radius:8px;padding:18px}pre{margin:10px 0 0;padding:12px 14px;border-radius:6px;background:#171717;color:#F3F1EC;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-x:auto}
-.doc{margin-top:24px;white-space:pre-wrap;background:#FFF;border:1px solid #E3DFD7;border-radius:8px;padding:16px;font-size:13.5px;color:#3A3732}.foot{margin-top:36px;padding-top:16px;border-top:1px solid #E3DFD7;font-size:12px;color:#7D786F;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
-</style></head><body><main class="wrap">
-<div class="top"><span>Weft Creator Pack</span><span>{{.Stage}} · {{.AssetCount}} curated items</span></div>
-<section class="hero">
-<h1>{{.Title}}</h1>
-{{if .Summary}}<p class="summary">{{.Summary}}</p>{{end}}
-<div class="meta"><span class="pill price">{{.PriceLabel}}</span><span class="pill">License: {{.License}}</span><span class="pill">Format: .weftpack (portable CAS archive)</span></div>
-{{if .Tags}}<div class="tags">{{range .Tags}}<span class="tag">#{{.}}</span>{{end}}</div>{{end}}
-</section>
-<h2>Included Assets</h2>
-<div class="list">{{range .Assets}}<article class="card"><div class="card-top"><span>{{.Kind}}</span><span>{{.Role}} · {{.SizeLabel}}</span></div><h3>{{.Title}}</h3>{{if .Desc}}<p>{{.Desc}}</p>{{end}}</article>{{else}}<p class="summary">No assets linked yet.</p>{{end}}</div>
-{{if .Notes}}<h2>Pack Notes</h2><div class="doc">{{.Notes}}</div>{{end}}
-<section class="install"><strong>Import into Weft Studio or CLI</strong><pre>weft pack import {{.Slug}}.weftpack</pre></section>
-<footer class="foot"><span>Packaged with Weft — Local-first Creator Workbench</span><span>Slug: {{.Slug}}</span></footer>
-</main></body></html>`))
-
-func (s *Server) handleProjectShowcaseHTML(w http.ResponseWriter, r *http.Request) {
-	st, ok := s.storeOrErr(w)
-	if !ok {
-		return
-	}
-	proj, err := st.GetProject(r.Context(), strings.TrimSpace(r.PathValue("id")))
-	if err != nil {
-		WriteError(w, err)
-		return
-	}
-	type itemView struct{ Title, Kind, Role, SizeLabel, Desc string }
-	items := make([]itemView, 0, len(proj.Assets))
-	for _, pa := range proj.Assets {
-		iv := itemView{Title: pa.AssetID, Kind: "asset", Role: string(pa.Role), SizeLabel: "—"}
-		if pa.Asset != nil {
-			iv.Title = SanitizeString(pa.Asset.Title)
-			iv.Desc = SanitizeString(pa.Asset.Summary)
-			if iv.Desc == "" {
-				iv.Desc = SanitizeString(pa.Asset.Note)
-			}
-			if pa.Asset.Blob != nil {
-				if pa.Asset.Blob.MediaKind != "" {
-					iv.Kind = pa.Asset.Blob.MediaKind
-				}
-				iv.SizeLabel = fmtBytes(pa.Asset.Blob.Size)
-			}
-		}
-		items = append(items, iv)
-	}
-	price := "Free"
-	if proj.PriceCents > 0 {
-		cur := proj.Currency
-		if cur == "" {
-			cur = "USD"
-		}
-		price = fmt.Sprintf("$%.2f %s", float64(proj.PriceCents)/100.0, cur)
-	}
-	lic := strings.ToUpper(string(proj.LicenseTier))
-	if lic == "" {
-		lic = "PERSONAL"
-	}
-	var buf bytes.Buffer
-	_ = showcaseTmpl.Execute(&buf, map[string]any{
-		"Title": SanitizeString(proj.Title), "Summary": SanitizeString(proj.Summary), "Stage": string(proj.Stage),
-		"License": lic, "PriceLabel": price, "Slug": proj.Slug, "Tags": proj.Tags,
-		"Assets": items, "AssetCount": len(items), "Notes": SanitizeString(proj.MarkdownDoc),
-	})
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Security-Policy", showcaseCSP)
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(buf.Bytes())
-}
-
-func fmtBytes(b int64) string {
-	switch {
-	case b >= 1<<20:
-		return fmt.Sprintf("%.1f MiB", float64(b)/(1<<20))
-	case b >= 1<<10:
-		return fmt.Sprintf("%.1f KiB", float64(b)/(1<<10))
-	default:
-		return fmt.Sprintf("%d B", b)
-	}
 }

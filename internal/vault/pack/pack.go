@@ -11,9 +11,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/yeisme/weft/internal/vault/analyze"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -164,9 +166,6 @@ func (p *Packer) ExportToWriter(ctx context.Context, w io.Writer, opts ExportOpt
 	}
 	writtenBlobs := 0
 	for _, sha := range shas {
-		if !p.cas.Exists(sha) {
-			continue
-		}
 		f, err := p.cas.OpenObject(sha)
 		if err != nil {
 			_ = zw.Close()
@@ -247,16 +246,26 @@ func (p *Packer) ImportFromReaderAt(ctx context.Context, r io.ReaderAt, size int
 	for _, b := range manifest.Blobs {
 		blobMetaMap[b.SHA256] = b
 	}
+	// Older manifests can carry the only MIME hint on the asset itself.
+	for _, a := range manifest.Assets {
+		if a.Blob != nil && blobMetaMap[a.BlobSHA256].MIME == "" {
+			blobMetaMap[a.BlobSHA256] = *a.Blob
+		}
+	}
+	verified := make(map[string]cas.BlobInfo)
 	for sha, zf := range blobFiles {
 		rc, err := zf.Open()
 		if err != nil {
 			return res, err
 		}
 		h, buf := sha256.New(), bytes.Buffer{}
-		_, copyErr := io.Copy(io.MultiWriter(h, &buf), io.LimitReader(rc, cas.DefaultMaxBlobBytes+1))
+		n, copyErr := io.Copy(io.MultiWriter(h, &buf), io.LimitReader(rc, p.cas.MaxBytes()+1))
 		_ = rc.Close()
 		if copyErr != nil {
 			return res, copyErr
+		}
+		if n > p.cas.MaxBytes() {
+			return res, domain.NewError(domain.ErrPayloadTooLarge, "pack object exceeds blob size limit")
 		}
 		if hex.EncodeToString(h.Sum(nil)) != sha {
 			return res, domain.NewError(domain.ErrValidationFailed, "blob sha256 checksum mismatch in weftpack")
@@ -267,14 +276,27 @@ func (p *Packer) ImportFromReaderAt(ctx context.Context, r io.ReaderAt, size int
 			continue
 		}
 		if !dryRun {
-			if _, err := p.cas.PutMedia(bytes.NewReader(buf.Bytes()), hintForMIME(blobMetaMap[sha].MIME)); err != nil {
+			info, err := p.cas.PutMedia(&buf, hintForMIME(blobMetaMap[sha].MIME))
+			if err != nil {
 				return res, err
 			}
-			res.BlobsImported++
+			verified[sha] = info
+			if info.DedupeHit {
+				res.BlobsDeduplicated++
+			} else {
+				res.BlobsImported++
+			}
 		}
 	}
 	for _, a := range manifest.Assets {
-		if existing, found, err := p.store.FindActiveAssetByBlobSHA(ctx, a.BlobSHA256); err == nil && found {
+		if blobFiles[a.BlobSHA256] == nil && !p.cas.Exists(a.BlobSHA256) {
+			return res, domain.NewError(domain.ErrValidationFailed, "asset blob missing from weftpack")
+		}
+		existing, found, err := p.store.FindActiveAssetByBlobSHA(ctx, a.BlobSHA256)
+		if err != nil {
+			return res, err
+		}
+		if found {
 			res.Deduplicated++
 			res.AssetIDMap[a.ID] = existing.ID
 			continue
@@ -288,14 +310,20 @@ func (p *Packer) ImportFromReaderAt(ctx context.Context, r io.ReaderAt, size int
 		if a.Blob != nil {
 			bm = *a.Blob
 		}
-		if bm.SHA256 == "" {
-			bm.SHA256 = a.BlobSHA256
+		bm.SHA256 = a.BlobSHA256
+		if info, ok := verified[a.BlobSHA256]; ok {
+			bm.MIME, bm.Size, bm.DurationMS = info.MIME, info.Size, info.DurationMS
+		} else if existingMeta, err := p.store.GetBlob(ctx, a.BlobSHA256); err == nil {
+			bm = existingMeta
 		}
-		if bm.MIME == "" {
-			bm.MIME = "text/plain"
-		}
-		if bm.Size <= 0 {
-			bm.Size = 1
+		if cas.IsRaster(bm.MIME) {
+			analysis, err := analyze.AnalyzeAndPersist(p.cas, cas.BlobInfo{SHA256: bm.SHA256, MIME: bm.MIME})
+			if err != nil {
+				return res, err
+			}
+			derived := analysis.BlobAnalysis()
+			derived.MIME, derived.Size, derived.CreatedAt, derived.PHash = bm.MIME, bm.Size, bm.CreatedAt, bm.PHash
+			bm = derived
 		}
 		origID := a.ID
 		a.ID, a.SourceLabel = store.NewAssetID(), store.SanitizeSourceLabel(a.SourceLabel)
@@ -323,16 +351,30 @@ func (p *Packer) ImportFromReaderAt(ctx context.Context, r io.ReaderAt, size int
 		}
 	}
 	for _, proj := range manifest.Projects {
-		var mappedIDs []string
+		proj.MarkdownDoc = domain.ReplaceAssetRefs(proj.MarkdownDoc, func(id string) string {
+			mapped := res.AssetIDMap[id]
+			if mapped == "" {
+				return "Unavailable asset"
+			}
+			if mapped != id {
+				res.RewrittenRefs++
+			}
+			return domain.AssetRefPrefix + mapped
+		})
+		proj.CoverAssetID, proj.ID = res.AssetIDMap[proj.CoverAssetID], store.NewProjectID()
+		created, err := p.store.CreateProject(ctx, proj, nil)
+		if err != nil {
+			return res, err
+		}
 		for _, pa := range proj.Assets {
-			if mapped, ok := res.AssetIDMap[pa.AssetID]; ok {
-				mappedIDs = append(mappedIDs, mapped)
+			if mapped := res.AssetIDMap[pa.AssetID]; mapped != "" {
+				if _, err := p.store.LinkProjectAsset(ctx, created.ID, mapped, pa.Role, pa.Position); err != nil {
+					_ = p.store.DeleteProject(context.WithoutCancel(ctx), created.ID)
+					return res, err
+				}
 			}
 		}
-		proj.CoverAssetID, proj.ID = res.AssetIDMap[proj.CoverAssetID], store.NewProjectID()
-		if _, err := p.store.CreateProject(ctx, proj, mappedIDs); err == nil {
-			res.ProjectsImported++
-		}
+		res.ProjectsImported++
 	}
 	return res, nil
 }
@@ -380,18 +422,39 @@ func (p *Packer) collectEntities(ctx context.Context, opts ExportOptions) ([]dom
 	var eligible []domain.Asset
 	skipped := 0
 	for id := range wanted {
-		if a, ok := assetByID[id]; ok {
-			if !opts.IncludePrivate && (a.Rights == domain.RightsUserPrivate || a.Sensitivity != domain.SensitivityNormal) {
-				skipped++
-				continue
-			}
-			eligible = append(eligible, a)
+		a, ok := assetByID[id]
+		if !ok {
+			delete(wanted, id)
+			continue
 		}
+		if !opts.IncludePrivate && a.PackExclusionReason() != "" {
+			delete(wanted, id)
+			skipped++
+			continue
+		}
+		eligible = append(eligible, a)
 	}
 	for i := range projects {
-		for j := range projects[i].Assets {
-			projects[i].Assets[j].Asset = nil
+		proj := &projects[i]
+		proj.Assets = slices.DeleteFunc(proj.Assets, func(pa domain.ProjectAsset) bool { return !wanted[pa.AssetID] })
+		if !wanted[proj.CoverAssetID] {
+			proj.CoverAssetID = ""
 		}
+		proj.MarkdownDoc = domain.ReplaceAssetRefs(proj.MarkdownDoc, func(id string) string {
+			if wanted[id] {
+				return domain.AssetRefPrefix + id
+			}
+			return "Unavailable asset"
+		})
+		for j := range proj.Assets {
+			proj.Assets[j].Asset = nil
+		}
+	}
+	for i := range collections {
+		col := &collections[i]
+		before := len(col.Items)
+		col.Items = slices.DeleteFunc(col.Items, func(it domain.CollectionItem) bool { return !wanted[it.AssetID] })
+		col.ItemCount -= before - len(col.Items)
 	}
 	return eligible, collections, projects, skipped, nil
 }

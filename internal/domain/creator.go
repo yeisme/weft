@@ -1,6 +1,10 @@
 package domain
 
-import "time"
+import (
+	"regexp"
+	"strings"
+	"time"
+)
 
 // ProjectStage tracks a Creator Project from idea through monetization.
 type ProjectStage string
@@ -129,4 +133,25 @@ type AssetUndoSnapshot struct {
 	QA      QAStatus   `json:"qa_status"`
 	Tags    []AssetTag `json:"tags"`
 	Deleted bool       `json:"deleted,omitempty"`
+}
+
+const AssetRefPrefix = "weft://asset/"
+
+var markdownAssetRef = regexp.MustCompile(AssetRefPrefix + `[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*`)
+
+func ReplaceAssetRefs(doc string, replace func(id string) string) string {
+	return markdownAssetRef.ReplaceAllStringFunc(doc, func(ref string) string { return replace(strings.TrimPrefix(ref, AssetRefPrefix)) })
+}
+
+func (a Asset) PackExclusionReason() string {
+	if a.Rights == RightsUserPrivate {
+		return string(a.Rights)
+	}
+	if a.Sensitivity == "" {
+		return "unknown sensitivity"
+	}
+	if a.Sensitivity != SensitivityNormal {
+		return string(a.Sensitivity)
+	}
+	return ""
 }

@@ -124,9 +124,6 @@ func spawnAndWaitDaemon(ctx context.Context, cfg AttachConfig, upgraded bool) (*
 		}
 	}
 	env := []string{"WEFT_DATA=" + cfg.DataDir}
-	if regBin := resolveBundledRegistryFrom(cfg.Executable, runtime.GOOS); regBin != "" {
-		env = append(env, "WEFT_REGISTRY_BIN="+regBin)
-	}
 	if err := cfg.Spawner(ctx, DaemonSpawnRequest{
 		BinaryPath: bin, Args: []string{"serve", "--detach", "--idle-timeout=" + cfg.IdleTimeout.String()},
 		Env: env, DataDir: cfg.DataDir, LogPath: filepath.Join(cfg.DataDir, "logs", "weftd.log"), IdleTimeout: cfg.IdleTimeout,
@@ -277,24 +274,6 @@ func resolveWeftBinaryFrom(executable func() (string, error), goos string, geten
 		return "", fmt.Errorf("locate weft binary: %w", err)
 	}
 	return p, nil
-}
-
-func resolveBundledRegistryFrom(executable func() (string, error), goos string) string {
-	binName := "template-registry"
-	if goos == "windows" {
-		binName = "template-registry.exe"
-	}
-	if executable == nil {
-		return ""
-	}
-	if exe, err := executable(); err == nil && exe != "" {
-		for _, cand := range bundledBinCandidates(filepath.Dir(exe), goos, binName) {
-			if info, err := os.Stat(cand); err == nil && !info.IsDir() {
-				return cand
-			}
-		}
-	}
-	return ""
 }
 
 func bundledBinCandidates(exeDir, goos, binName string) []string {

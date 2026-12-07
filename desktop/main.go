@@ -8,6 +8,8 @@ import (
 	"os"
 
 	"github.com/egoist/mygo"
+
+	"github.com/yeisme/weft/pkg/apitypes"
 )
 
 // renderer holds staged studio/dist assets (including index.html & capsule.html).
@@ -15,7 +17,7 @@ import (
 //go:embed all:renderer
 var renderer embed.FS
 
-var appVersion = "0.8.0"
+var appVersion = apitypes.ReleaseVersion
 
 func main() {
 	cfg, err := resolveConfig(os.Getenv, mygo.IsDev())

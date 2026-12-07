@@ -214,7 +214,6 @@ func TestBuildInsideOutSigningOrder(t *testing.T) {
 		return -1
 	}
 
-	idxReg := idxOf("sign-template-registry")
 	idxWeft := idxOf("sign-weft")
 	idxDesktop := idxOf("sign-weft-desktop")
 	idxBundle := idxOf("sign-app-bundle")
@@ -223,13 +222,12 @@ func TestBuildInsideOutSigningOrder(t *testing.T) {
 	idxVerify := idxOf("verify-signature")
 
 	for name, idx := range map[string]int{
-		"sign-template-registry": idxReg,
-		"sign-weft":              idxWeft,
-		"sign-weft-desktop":      idxDesktop,
-		"sign-app-bundle":        idxBundle,
-		"notarize-submit":        idxNotarize,
-		"notarize-staple":        idxStaple,
-		"verify-signature":       idxVerify,
+		"sign-weft":         idxWeft,
+		"sign-weft-desktop": idxDesktop,
+		"sign-app-bundle":   idxBundle,
+		"notarize-submit":   idxNotarize,
+		"notarize-staple":   idxStaple,
+		"verify-signature":  idxVerify,
 	} {
 		if idx < 0 {
 			t.Fatalf("missing required signing step %q in plan: %+v", name, steps)
@@ -237,9 +235,9 @@ func TestBuildInsideOutSigningOrder(t *testing.T) {
 	}
 
 	// Strict inside-out order: nested Resources/bin/* BEFORE MacOS/weft-desktop BEFORE Weft.app BEFORE notarize/staple/verify.
-	if !(idxReg < idxDesktop && idxWeft < idxDesktop && idxDesktop < idxBundle && idxBundle < idxNotarize && idxNotarize < idxStaple && idxStaple < idxVerify) {
-		t.Fatalf("signing order violated inside-out invariant: reg=%d weft=%d desktop=%d bundle=%d notarize=%d staple=%d verify=%d",
-			idxReg, idxWeft, idxDesktop, idxBundle, idxNotarize, idxStaple, idxVerify)
+	if !(idxWeft == 0 && idxDesktop == 1 && idxBundle == 2 && idxBundle < idxNotarize && idxNotarize < idxStaple && idxStaple < idxVerify) {
+		t.Fatalf("signing order violated inside-out invariant: weft=%d desktop=%d bundle=%d notarize=%d staple=%d verify=%d",
+			idxWeft, idxDesktop, idxBundle, idxNotarize, idxStaple, idxVerify)
 	}
 
 	// Verify exact codesign flags & targets for each signing step.
@@ -259,7 +257,6 @@ func TestBuildInsideOutSigningOrder(t *testing.T) {
 		}
 	}
 
-	assertSignStep(steps[idxReg], "Weft.app/Contents/Resources/bin/template-registry")
 	assertSignStep(steps[idxWeft], "Weft.app/Contents/Resources/bin/weft")
 	assertSignStep(steps[idxDesktop], "Weft.app/Contents/MacOS/weft-desktop")
 	assertSignStep(steps[idxBundle], "Weft.app")
@@ -279,6 +276,9 @@ func TestBuildInsideOutSigningOrder(t *testing.T) {
 
 	// Without notarize profile, notarization steps are omitted while inside-out signing & verify remain.
 	noNotarySteps := runDrySign()
+	if len(noNotarySteps) != 4 {
+		t.Fatalf("expected three signatures and strict verification: %+v", noNotarySteps)
+	}
 	for _, st := range noNotarySteps {
 		if st.Name == "notarize-submit" || st.Name == "notarize-staple" {
 			t.Fatalf("unexpected notarize step %q when WEFT_NOTARIZE_PROFILE is unset", st.Name)

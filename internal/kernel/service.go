@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"time"
+
+	"github.com/yeisme/weft/pkg/apitypes"
 )
 
 // CoreServiceConfig configures the lean kernel CoreService.
@@ -31,7 +33,7 @@ type CoreService struct {
 func NewCoreService(cfg CoreServiceConfig) *CoreService {
 	ver := strings.TrimSpace(cfg.Version)
 	if ver == "" {
-		ver = "0.8.0"
+		ver = apitypes.ReleaseVersion
 	}
 	role := strings.TrimSpace(cfg.Role)
 	mode := strings.TrimSpace(cfg.Mode)
