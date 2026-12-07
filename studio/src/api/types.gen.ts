@@ -45,9 +45,9 @@ export interface HealthResponse {
 
 export interface VaultGCResponse {
   dry_run?: boolean
-  reclaimed_blobs?: number
-  reclaimed_bytes?: number
-  referenced_blobs?: number
+  retention?: string
+  swept_count?: number
+  swept_blobs?: string[]
 }
 
 // §3.2 Universal Assets & SOOTY Search
@@ -422,13 +422,17 @@ export interface UpdateProjectRequest {
 }
 
 export interface ImportPackResponse {
+  schema?: string
   dry_run?: boolean
-  imported_assets?: number
-  deduplicated_assets?: number
-  imported_projects?: number
-  skipped_restricted?: number
-  project_id?: string
-  warnings?: string[]
+  imported?: number
+  deduplicated?: number
+  blobs_verified?: number
+  blobs_imported?: number
+  blobs_deduplicated?: number
+  collections_imported?: number
+  projects_imported?: number
+  asset_id_map?: Record<string, string>
+  issues?: string[]
 }
 
 // §3.7 Approve-Before-Apply & Undo Change Log
@@ -544,7 +548,7 @@ export interface AgentProviderDTO {
   kind: AgentProviderKind
   base_url?: string
   default_model?: string
-  enabled: boolean
+  enabled?: boolean
   is_default: boolean
   has_api_key: boolean
   created_at: string
@@ -557,7 +561,6 @@ export interface CreateAgentProviderRequest {
   base_url?: string
   default_model?: string
   api_key?: string
-  enabled?: boolean
   is_default?: boolean
 }
 
@@ -568,7 +571,6 @@ export interface UpdateAgentProviderRequest {
   default_model?: string
   api_key?: string
   clear_api_key?: boolean
-  enabled?: boolean
   is_default?: boolean
 }
 
@@ -650,7 +652,13 @@ export interface SkillRunDTO {
   mode: 'live_llm' | 'offline_fallback'
   status: string
   response_markdown: string
-  tool_calls?: Array<{ name: string; status?: string; duration_ms?: number }>
+  tool_calls?: Array<{
+    tool: string
+    args_summary?: string
+    status?: string
+    duration_ms?: number
+    result_preview?: string
+  }>
   proposals?: SkillProposalDTO[]
   applied_count: number
   duration_ms: number
@@ -699,8 +707,9 @@ export interface MCPJsonRpcResponse {
 
 // SSE Event Payloads
 export interface VaultAssetEventDTO {
+  op?: string
   asset_id?: string
-  action?: string
+  revision?: number
 }
 
 export interface DaemonStateEventDTO {

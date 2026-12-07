@@ -81,12 +81,12 @@ export function ImportPreviewModal({ preview, onClose, onConfirm }: ImportPrevie
       {preview && (
         <div className="space-y-3 text-xs">
           <div className="space-y-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-rail)] p-3 font-mono text-[11px]">
-            <div>Assets: {preview.imported_assets ?? 0}</div>
-            <div>Deduplicated: {preview.deduplicated_assets ?? 0}</div>
-            <div>Projects: {preview.imported_projects ?? 0}</div>
-            {preview.skipped_restricted ? (
+            <div>Assets: {preview.imported ?? 0}</div>
+            <div>Deduplicated: {preview.deduplicated ?? 0}</div>
+            <div>Projects: {preview.projects_imported ?? 0}</div>
+            {preview.issues && preview.issues.length > 0 ? (
               <div className="text-[var(--star)]">
-                Skipped restricted: {preview.skipped_restricted}
+                Issues: {preview.issues.length}
               </div>
             ) : null}
           </div>

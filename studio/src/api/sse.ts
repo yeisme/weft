@@ -14,12 +14,21 @@ function safeParse<T>(raw: string): T | null {
   }
 }
 
+function parseEventPayload<T>(raw: string): T | null {
+  const parsed = safeParse<Record<string, unknown>>(raw)
+  if (!parsed || typeof parsed !== 'object') return null
+  if ('data' in parsed && parsed.data && typeof parsed.data === 'object') {
+    return parsed.data as T
+  }
+  return parsed as unknown as T
+}
+
 export function handleSSEPayload(eventType: string, rawData: string, qc: QueryClient): void {
   const ui = useUIStore.getState()
 
   switch (eventType) {
     case 'vault.asset': {
-      const payload = safeParse<VaultAssetEventDTO>(rawData)
+      const payload = parseEventPayload<VaultAssetEventDTO>(rawData)
       void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
@@ -60,14 +69,14 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
     }
 
     case 'daemon.state': {
-      const payload = safeParse<DaemonStateEventDTO>(rawData)
+      const payload = parseEventPayload<DaemonStateEventDTO>(rawData)
       if (!payload) return
       ui.setDaemonReadonly(payload.mode === 'ro' || payload.role === 'readonly')
       return
     }
 
     case 'resync': {
-      const payload = safeParse<ResyncEventDTO>(rawData)
+      const payload = parseEventPayload<ResyncEventDTO>(rawData)
       if (payload?.reason) {
         ui.pushToast({
           tone: 'info',

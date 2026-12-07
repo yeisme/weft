@@ -46,7 +46,6 @@ export function ProvidersPanel() {
         base_url: baseUrl.trim() || undefined,
         default_model: model.trim() || undefined,
         api_key: apiKey.trim() || undefined,
-        enabled: true,
         is_default: providers.length === 0,
       })
       setName('')

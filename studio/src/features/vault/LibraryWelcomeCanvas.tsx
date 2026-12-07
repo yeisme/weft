@@ -71,8 +71,8 @@ export function LibraryWelcomeCanvas({
       pushToast({
         tone: 'success',
         title: t('monetize.importedToast', {
-          assets: res.imported_assets ?? 0,
-          projects: res.imported_projects ?? 0,
+          assets: res.imported ?? 0,
+          projects: res.projects_imported ?? 0,
         }),
       })
     } catch (err) {
