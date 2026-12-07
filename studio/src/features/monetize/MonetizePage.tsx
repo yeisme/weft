@@ -9,7 +9,11 @@ import {
   listProjects,
   updateProject,
 } from '../../api/endpoints/projects'
-import type { CreatorProjectDTO, ImportPackResponse, LicenseTier } from '../../api/types.gen'
+import type {
+  CreatorProjectDTO,
+  ImportPackResponse,
+  UpdateProjectRequest,
+} from '../../api/types.gen'
 import { buildBuildUrl } from '../../app/router'
 import { Button } from '../../components/ui/Button'
 import { host } from '../../host'
@@ -83,12 +87,14 @@ export function MonetizePage() {
 
   const handleUpdatePricing = async (
     prj: CreatorProjectDTO,
-    patch: { license_tier?: LicenseTier; price_cents?: number },
+    patch: UpdateProjectRequest,
+    toastMessage?: string,
   ) => {
     try {
       await updateProject(prj.id, patch)
       invalidate()
-      pushToast({ tone: 'success', title: t('common.saved') })
+      void qc.invalidateQueries({ queryKey: queryKeys.projectPackAudit(prj.id) })
+      pushToast({ tone: 'success', title: toastMessage || t('common.saved') })
     } catch (err) {
       pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
     }
@@ -219,7 +225,9 @@ export function MonetizePage() {
                   pushToast({ tone: 'success', title: t('monetize.listingMdCopied') })
                 }}
                 onOpenBuild={() => navigate(buildBuildUrl(prj.id))}
-                onUpdatePricing={(patch) => handleUpdatePricing(prj, patch)}
+                onUpdatePricing={(patch, toastMessage) =>
+                  handleUpdatePricing(prj, patch, toastMessage)
+                }
               />
             ))}
           </div>

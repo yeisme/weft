@@ -3,13 +3,17 @@ import {
   Check,
   Code2,
   Copy,
+  Download,
   Loader2,
   Monitor,
   RefreshCw,
   ShieldCheck,
   Smartphone,
 } from 'lucide-react'
-import { fetchProjectShowcaseHtml } from '../../api/endpoints/projects'
+import {
+  downloadProjectShowcaseHtml,
+  fetchProjectShowcaseHtml,
+} from '../../api/endpoints/projects'
 import type { CreatorProjectDTO } from '../../api/types.gen'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
@@ -82,6 +86,16 @@ export function StorefrontPreviewModal({ project, onClose }: StorefrontPreviewMo
     pushToast({ tone: 'success', title: t('monetize.listingMdCopied') })
   }
 
+  const handleDownloadHtml = async () => {
+    if (!project) return
+    try {
+      await downloadProjectShowcaseHtml(project.id, project.slug)
+      pushToast({ tone: 'success', title: t('monetize.storefrontDownloaded') })
+    } catch (err) {
+      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    }
+  }
+
   return (
     <Modal
       open={Boolean(project)}
@@ -144,6 +158,17 @@ export function StorefrontPreviewModal({ project, onClose }: StorefrontPreviewMo
                   <Code2 className="h-3 w-3" />
                 )}
                 <span>{t('monetize.copyStorefrontHtml')}</span>
+              </Button>
+
+              <Button
+                size="xs"
+                variant="secondary"
+                data-testid="download-storefront-html"
+                disabled={!html}
+                onClick={() => void handleDownloadHtml()}
+              >
+                <Download className="h-3 w-3" />
+                <span>{t('monetize.downloadStorefrontHtml')}</span>
               </Button>
 
               <Button

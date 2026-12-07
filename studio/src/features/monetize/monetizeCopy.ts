@@ -4,7 +4,26 @@ export type CommercialLicenseTab = 'personal' | 'commercial' | 'team' | 'mit'
 
 export function formatMoney(cents: number, currency = 'USD'): string {
   const amount = (cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)
-  return currency === 'CNY' ? `¥${amount}` : `$${amount}`
+  if (currency === 'CNY') return `¥${amount}`
+  if (currency === 'EUR') return `€${amount}`
+  return `$${amount}`
+}
+
+export function currencySymbol(currency = 'USD'): string {
+  if (currency === 'CNY') return '¥'
+  if (currency === 'EUR') return '€'
+  return '$'
+}
+
+export function isValidHttpsUrl(raw: string): boolean {
+  const trimmed = raw.trim()
+  if (!trimmed) return true
+  try {
+    const u = new URL(trimmed)
+    return u.protocol === 'https:' && Boolean(u.hostname)
+  } catch {
+    return false
+  }
 }
 
 export function projectItemCount(prj: CreatorProjectDTO): number {

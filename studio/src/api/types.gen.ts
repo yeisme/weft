@@ -421,6 +421,29 @@ export interface UpdateProjectRequest {
   tags?: string[]
 }
 
+export interface PackAuditItemDTO {
+  asset_id: string
+  title: string
+  role: string
+  media_kind: string
+  size_bytes: number
+  excluded: boolean
+  reason?: string
+}
+
+export interface PackAuditResponse {
+  project_id: string
+  eligible_count: number
+  skipped_private_count: number
+  total_bytes: number
+  has_cover: boolean
+  has_summary: boolean
+  has_checkout_url: boolean
+  ready_to_ship: boolean
+  warnings: string[]
+  items: PackAuditItemDTO[]
+}
+
 export interface ImportPackResponse {
   schema?: string
   dry_run?: boolean
@@ -431,6 +454,7 @@ export interface ImportPackResponse {
   blobs_deduplicated?: number
   collections_imported?: number
   projects_imported?: number
+  rewritten_refs?: number
   asset_id_map?: Record<string, string>
   issues?: string[]
 }

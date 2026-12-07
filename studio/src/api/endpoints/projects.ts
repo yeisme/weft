@@ -4,6 +4,7 @@ import type {
   CreatorProjectDTO,
   ImportPackResponse,
   ListProjectsResponse,
+  PackAuditResponse,
   ProjectAssetRole,
   ProjectStage,
   UpdateProjectRequest,
@@ -107,8 +108,17 @@ export function importPack(file: File, dryRun = false): Promise<ImportPackRespon
   })
 }
 
-export function getProjectShowcaseUrl(projectId: string): string {
-  return `${BASE}/${encodePathSegment(projectId)}/showcase.html`
+export function getProjectPackAudit(
+  projectId: string,
+  signal?: AbortSignal,
+): Promise<PackAuditResponse> {
+  return request<PackAuditResponse>(`${BASE}/${encodePathSegment(projectId)}/pack-audit`, {
+    signal,
+  })
+}
+
+export function getProjectShowcaseUrl(projectId: string, download = false): string {
+  return `${BASE}/${encodePathSegment(projectId)}/showcase.html${download ? '?download=1' : ''}`
 }
 
 export async function fetchProjectShowcaseHtml(
@@ -128,4 +138,30 @@ export async function fetchProjectShowcaseHtml(
     throw new Error(errText || `Storefront preview failed (HTTP ${res.status})`)
   }
   return res.text()
+}
+
+export async function downloadProjectShowcaseHtml(
+  projectId: string,
+  slug: string,
+): Promise<void> {
+  const headers = new Headers({ Accept: 'text/html, */*' })
+  const token = getSessionToken()
+  if (token) headers.set('X-Weft-Token', token)
+  const res = await fetch(getProjectShowcaseUrl(projectId, true), {
+    credentials: 'same-origin',
+    headers,
+  })
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '')
+    throw new Error(errText || `Storefront download failed (HTTP ${res.status})`)
+  }
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${slug || projectId}-storefront.html`
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
 }

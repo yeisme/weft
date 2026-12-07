@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   BarChart3,
@@ -25,46 +25,16 @@ import {
   Terminal,
 } from 'lucide-react'
 import { listProjects } from '../api/endpoints/projects'
-import { getVaultFacets, listCollections } from '../api/endpoints/vault'
+import { addCollectionItem, getVaultFacets, listCollections } from '../api/endpoints/vault'
 import { useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
 import { buildLibraryUrl, parseLibraryUrlParams } from './router'
-
-interface NavRowProps {
-  label: string
-  count?: number
-  active: boolean
-  icon: React.ReactNode
-  onClick: () => void
-}
-
-function NavRow({ label, count, active, icon, onClick }: NavRowProps) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex h-7 w-full items-center justify-between gap-2 rounded-[5px] px-2 text-left text-[12px] transition-colors cursor-pointer ${
-        active
-          ? 'bg-[var(--bg-active)] font-medium text-[var(--ink)]'
-          : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
-      }`}
-    >
-      <span className="flex min-w-0 items-center gap-2">
-        <span className={active ? 'text-[var(--ink)]' : 'text-[var(--ink-3)]'}>{icon}</span>
-        <span className="truncate">{label}</span>
-      </span>
-      {count !== undefined && (
-        <span className="shrink-0 font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
-          {count.toLocaleString()}
-        </span>
-      )}
-    </button>
-  )
-}
+import { LeftRailNavRow as NavRow } from './LeftRailNavRow'
 
 export function LeftRail() {
   const { locale, toggleLocale, t } = useI18n()
+  const qc = useQueryClient()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
@@ -76,7 +46,9 @@ export function LeftRail() {
   const openCaptureModal = useUIStore((s) => s.openCaptureModal)
   const openSmartFolderModal = useUIStore((s) => s.openSmartFolderModal)
   const setShortcutsOpen = useUIStore((s) => s.setShortcutsOpen)
+  const pushToast = useUIStore((s) => s.pushToast)
   const [typesOpen, setTypesOpen] = useState(true)
+  const [dropFolderId, setDropFolderId] = useState<string | null>(null)
 
   const facetsQuery = useQuery({
     queryKey: queryKeys.vaultFacets,
@@ -262,8 +234,30 @@ export function LeftRail() {
                 label={folder.name}
                 count={folder.item_count}
                 active={isLibrary && urlParams.folder === folder.id}
+                dropActive={dropFolderId === folder.id}
                 icon={<Folder className="h-3.5 w-3.5" />}
                 onClick={() => navigate(buildLibraryUrl({ folder: folder.id }))}
+                onDragOver={(e) => {
+                  if (daemonReadonly || !e.dataTransfer.types.includes('application/x-weft-asset-id')) return
+                  e.preventDefault()
+                  e.dataTransfer.dropEffect = 'copy'
+                  setDropFolderId(folder.id)
+                }}
+                onDragLeave={() => setDropFolderId((id) => (id === folder.id ? null : id))}
+                onDrop={async (e) => {
+                  e.preventDefault()
+                  setDropFolderId(null)
+                  const assetId = e.dataTransfer.getData('application/x-weft-asset-id')
+                  if (!assetId || daemonReadonly) return
+                  try {
+                    await addCollectionItem(folder.id, assetId)
+                    void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
+                    void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
+                    pushToast({ tone: 'success', title: t('library.droppedToFolder', { name: folder.name }) })
+                  } catch (err) {
+                    pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+                  }
+                }}
               />
             ))}
           </div>
