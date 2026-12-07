@@ -8,6 +8,7 @@ import { AssetLightbox } from '../AssetLightbox'
 import { AudioStage } from './AudioStage'
 import { DocumentStage } from './DocumentStage'
 import { ImageStage } from './ImageStage'
+import { formatDurationMs, formatTimeSeconds } from './mediaKind'
 import { VideoStage } from './VideoStage'
 
 beforeEach(() => {
@@ -165,5 +166,7 @@ describe('Universal Web-Media Stages & Security Sandboxing', () => {
     expect(screen.queryByTestId('lightbox-inspector-rail')).toBeNull()
     fireEvent.keyDown(window, { key: 'i' })
     expect(screen.getByTestId('lightbox-inspector-rail')).toBeInTheDocument()
+    expect(formatDurationMs(1600)).toBe('0:02')
+    expect(formatTimeSeconds(1.6)).toBe('0:02')
   })
 })

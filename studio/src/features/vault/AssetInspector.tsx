@@ -151,7 +151,7 @@ export function AssetInspector({
   }
 
   return (
-    <div data-testid="asset-inspector-details" className="flex h-full flex-col overflow-y-auto p-3.5 text-xs">
+    <div data-testid="asset-inspector-details" className="h-full overflow-y-auto p-3.5 text-xs">
       <AssetInspectorHeader
         asset={asset}
         titleDraft={activeDraft.title}

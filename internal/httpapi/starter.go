@@ -83,12 +83,19 @@ func (s *Server) handleStarterSeed(w http.ResponseWriter, r *http.Request) {
 		_, _ = st.UpsertTagMeta(ctx, "tag:ai", &g2.ID, strPtr("#2B6CB0"), &pin)
 		_, _ = st.UpsertTagMeta(ctx, "tag:code", &g2.ID, strPtr("#2F855A"), nil)
 	}
+	existingCols, _ := st.ListCollections(ctx, domain.CollectionSmart)
+	seenNames, seenExprs := make(map[string]bool, len(existingCols)), make(map[string]bool, len(existingCols))
+	for _, c := range existingCols {
+		seenNames[strings.ToLower(strings.TrimSpace(c.Name))] = true
+		seenExprs[strings.ToLower(strings.TrimSpace(c.QueryExpr))] = true
+	}
 	for _, sf := range []domain.Collection{
-		{Kind: domain.CollectionSmart, Name: "5-Star Curated", QueryExpr: "rating:>=5", Icon: "star", Color: "#D97706"},
-		{Kind: domain.CollectionSmart, Name: "Ready to Ship", QueryExpr: "stage:realized", Icon: "check", Color: "#2F855A"},
 		{Kind: domain.CollectionSmart, Name: "Visual References", QueryExpr: "type:image", Icon: "image", Color: "#D95D39"},
-		{Kind: domain.CollectionSmart, Name: "Code & Prompts", QueryExpr: "tag:code", Icon: "code", Color: "#2B6CB0"},
+		{Kind: domain.CollectionSmart, Name: "Code & Prompts", QueryExpr: "tag:code OR tag:prompt", Icon: "code", Color: "#2B6CB0"},
 	} {
+		if seenNames[strings.ToLower(sf.Name)] || seenExprs[strings.ToLower(sf.QueryExpr)] {
+			continue
+		}
 		_, _ = st.CreateCollection(ctx, sf)
 	}
 

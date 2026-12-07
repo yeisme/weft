@@ -74,7 +74,7 @@ export function formatDurationMs(ms?: number): string {
 
 export function formatTimeSeconds(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return '0:00'
-  const s = Math.floor(sec)
+  const s = Math.round(sec)
   const min = Math.floor(s / 60)
   const rem = s % 60
   return `${min}:${rem.toString().padStart(2, '0')}`

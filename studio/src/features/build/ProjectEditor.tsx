@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, Check, Plus, Save, Search, Sparkles, Trash2, X } from 'lucide-react'
@@ -109,7 +109,14 @@ export function ProjectEditor({ project, readOnly, onUpdated, onDelete }: Projec
     setDoc((prev) => `${prev}${prev.endsWith('\n') || !prev ? '' : '\n'}${token} `)
   }
 
-  const linked = project.assets ?? []
+  const linked = useMemo(() => project.assets ?? [], [project.assets])
+  const assetTitleMap = useMemo(() => {
+    const map: Record<string, string> = {}
+    for (const link of linked) {
+      if (link.asset?.title) map[link.asset_id] = link.asset.title
+    }
+    return map
+  }, [linked])
   const roleLabel = (role: ProjectAssetRole) =>
     role === 'prototype'
       ? t('build.rolePrototype')
@@ -305,6 +312,7 @@ export function ProjectEditor({ project, readOnly, onUpdated, onDelete }: Projec
                 content={doc}
                 showToolbar={false}
                 emptyText={t('build.blueprintPlaceholder')}
+                assetTitleMap={assetTitleMap}
                 onAssetClick={(assetId) => navigate(buildLibraryUrl({ asset: assetId }))}
               />
             </div>

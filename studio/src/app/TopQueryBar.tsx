@@ -67,7 +67,15 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
 
   const [syntaxOpen, setSyntaxOpen] = useState(false)
   const syntaxRef = useRef<HTMLDivElement>(null)
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const isLibrary = location.pathname === '/' || location.pathname === '/library'
+
+  useEffect(
+    () => () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current)
+    },
+    [],
+  )
 
   useEffect(() => {
     if (!syntaxOpen) return
@@ -81,6 +89,10 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
   }, [syntaxOpen])
 
   const commitQuery = (nextFullQuery: string) => {
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current)
+      debounceRef.current = null
+    }
     const clean = nextFullQuery.trim()
     navigate(
       buildLibraryUrl({
@@ -182,8 +194,21 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
             onChange={(e) => {
               const val = e.target.value
               setInputValue(val)
-              if (isLibrary && (val.endsWith(' ') || !val.includes(':'))) {
+              if (debounceRef.current) {
+                clearTimeout(debounceRef.current)
+                debounceRef.current = null
+              }
+              if (!isLibrary) return
+              if (val.endsWith(' ') || !val.includes(':')) {
                 commitQuery(combineWithPredicates(val))
+              } else {
+                const trimmed = val.trim()
+                if (trimmed && !trimmed.endsWith(':') && !/[><=]$/.test(trimmed)) {
+                  debounceRef.current = setTimeout(() => {
+                    debounceRef.current = null
+                    commitQuery(combineWithPredicates(val))
+                  }, 220)
+                }
               }
             }}
             onKeyDown={(e) => {
@@ -327,8 +352,8 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
 
         <button
           type="button"
-          title="AI Copilot (⌘J)"
-          aria-label="Toggle AI dock"
+          title={`${t('shortcuts.aiDock')} (⌘J)`}
+          aria-label={t('shortcuts.aiDock')}
           onClick={openAiDock}
           className="flex h-7 w-7 items-center justify-center rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
         >

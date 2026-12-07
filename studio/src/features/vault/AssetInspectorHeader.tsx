@@ -47,7 +47,7 @@ export function AssetInspectorHeader({
     <>
       <div
         onClick={() => onOpenLightbox?.(asset)}
-        className="group relative mb-3 overflow-hidden rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] cursor-pointer"
+        className="group relative mb-3 shrink-0 overflow-hidden rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] cursor-pointer"
       >
         {kind === 'image' || kind === 'video' ? (
           <img

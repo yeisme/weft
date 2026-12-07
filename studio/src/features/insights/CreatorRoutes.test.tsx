@@ -6,6 +6,7 @@ import { StudioRoutes } from '../../app/AppRoutes'
 import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { buildTierSummaryLine } from '../monetize/monetizeCopy'
 
 beforeEach(() => {
   setStudioLocale('en')
@@ -235,5 +236,26 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
     await waitFor(() => {
       expect(screen.getByText('weft_find')).toBeInTheDocument()
     })
+
+    // Commercial tier pricing summary stays consistent with active license & price
+    expect(
+      buildTierSummaryLine({
+        id: 'prj_c',
+        slug: 'kit',
+        title: 'Kit',
+        summary: '',
+        stage: 'monetized',
+        markdown_doc: '',
+        license_tier: 'commercial',
+        price_cents: 4900,
+        currency: 'USD',
+        sales_count: 0,
+        revenue_cents: 0,
+        export_count: 0,
+        revision: 1,
+        created_at: '',
+        updated_at: '',
+      }),
+    ).toBe('Personal $25 · Commercial $49 · Team $123')
   })
 })

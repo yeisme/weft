@@ -13,6 +13,7 @@ function renderWeftTokens(
   keyPrefix: string,
   onVariableClick?: (name: string) => void,
   onAssetClick?: (assetId: string) => void,
+  assetTitleMap?: Record<string, string>,
 ): ReactNode {
   const tokens = parseInlineWeftTokens(text)
   if (tokens.length === 1 && tokens[0].kind === 'text') return text
@@ -35,6 +36,7 @@ function renderWeftTokens(
         <AssetRefChip
           key={`${keyPrefix}-a-${idx}`}
           assetId={tok.assetId}
+          title={assetTitleMap?.[tok.assetId]}
           onInspect={onAssetClick}
         />
       )
@@ -48,6 +50,7 @@ export function renderInlineMarkdown(
   keyPrefix: string,
   onVariableClick?: (name: string) => void,
   onAssetClick?: (assetId: string) => void,
+  assetTitleMap?: Record<string, string>,
 ): ReactNode {
   const out: ReactNode[] = []
   let last = 0
@@ -59,7 +62,13 @@ export function renderInlineMarkdown(
     if (m.index > last) {
       out.push(
         <span key={`${keyPrefix}-p-${seq++}`}>
-          {renderWeftTokens(text.slice(last, m.index), `${keyPrefix}-${seq}`, onVariableClick, onAssetClick)}
+          {renderWeftTokens(
+            text.slice(last, m.index),
+            `${keyPrefix}-${seq}`,
+            onVariableClick,
+            onAssetClick,
+            assetTitleMap,
+          )}
         </span>,
       )
     }
@@ -69,19 +78,37 @@ export function renderInlineMarkdown(
     } else if (raw.startsWith('**') && raw.endsWith('**')) {
       out.push(
         <strong key={`${keyPrefix}-b-${seq++}`}>
-          {renderWeftTokens(raw.slice(2, -2), `${keyPrefix}-b-${seq}`, onVariableClick, onAssetClick)}
+          {renderWeftTokens(
+            raw.slice(2, -2),
+            `${keyPrefix}-b-${seq}`,
+            onVariableClick,
+            onAssetClick,
+            assetTitleMap,
+          )}
         </strong>,
       )
     } else if (raw.startsWith('~~') && raw.endsWith('~~')) {
       out.push(
         <del key={`${keyPrefix}-d-${seq++}`}>
-          {renderWeftTokens(raw.slice(2, -2), `${keyPrefix}-d-${seq}`, onVariableClick, onAssetClick)}
+          {renderWeftTokens(
+            raw.slice(2, -2),
+            `${keyPrefix}-d-${seq}`,
+            onVariableClick,
+            onAssetClick,
+            assetTitleMap,
+          )}
         </del>,
       )
     } else if (raw.startsWith('*') && raw.endsWith('*')) {
       out.push(
         <em key={`${keyPrefix}-i-${seq++}`}>
-          {renderWeftTokens(raw.slice(1, -1), `${keyPrefix}-i-${seq}`, onVariableClick, onAssetClick)}
+          {renderWeftTokens(
+            raw.slice(1, -1),
+            `${keyPrefix}-i-${seq}`,
+            onVariableClick,
+            onAssetClick,
+            assetTitleMap,
+          )}
         </em>,
       )
     } else if (raw.startsWith('[')) {
@@ -108,7 +135,13 @@ export function renderInlineMarkdown(
   if (last < text.length) {
     out.push(
       <span key={`${keyPrefix}-e-${seq++}`}>
-        {renderWeftTokens(text.slice(last), `${keyPrefix}-e-${seq}`, onVariableClick, onAssetClick)}
+        {renderWeftTokens(
+          text.slice(last),
+          `${keyPrefix}-e-${seq}`,
+          onVariableClick,
+          onAssetClick,
+          assetTitleMap,
+        )}
       </span>,
     )
   }

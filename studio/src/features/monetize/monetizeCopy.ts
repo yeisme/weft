@@ -49,16 +49,49 @@ export function licensePatchForTab(
   }
 }
 
-export function buildTierSummaryLine(prj: CreatorProjectDTO): string {
-  if (prj.license_tier === 'free' || prj.price_cents === 0) {
-    return 'MIT · Free ($0)'
+function roundWholeUnitCents(cents: number): number {
+  return Math.max(100, Math.round(cents / 100) * 100)
+}
+
+export function resolveTierPrices(prj: CreatorProjectDTO): {
+  personal: number
+  commercial: number
+  team: number
+} {
+  const base = Math.max(0, prj.price_cents)
+  const tab = resolveCommercialTab(prj)
+  if (tab === 'mit' || base === 0) {
+    return { personal: 0, commercial: 0, team: 0 }
   }
-  const base = prj.price_cents
+  if (tab === 'commercial') {
+    return {
+      personal: roundWholeUnitCents(base * 0.5),
+      commercial: base,
+      team: roundWholeUnitCents(base * 2.5),
+    }
+  }
+  if (tab === 'team') {
+    return {
+      personal: roundWholeUnitCents(base * 0.25),
+      commercial: roundWholeUnitCents(base * 0.5),
+      team: base,
+    }
+  }
+  return {
+    personal: base,
+    commercial: roundWholeUnitCents(base * 2),
+    team: roundWholeUnitCents(base * 4),
+  }
+}
+
+export function buildTierSummaryLine(prj: CreatorProjectDTO): string {
+  const tab = resolveCommercialTab(prj)
+  if (tab === 'mit' || prj.price_cents === 0) {
+    return 'MIT · Open License · Free ($0)'
+  }
   const cur = prj.currency || 'USD'
-  const personal = formatMoney(base, cur)
-  const commercial = formatMoney(Math.round((base * 2) / 100) * 100, cur)
-  const team = formatMoney(Math.round((base * 4) / 100) * 100, cur)
-  return `Personal ${personal} · Commercial ${commercial} · Team ${team}`
+  const prices = resolveTierPrices(prj)
+  return `Personal ${formatMoney(prices.personal, cur)} · Commercial ${formatMoney(prices.commercial, cur)} · Team ${formatMoney(prices.team, cur)}`
 }
 
 export function buildGumroadXListingMarkdown(prj: CreatorProjectDTO): string {
@@ -66,6 +99,7 @@ export function buildGumroadXListingMarkdown(prj: CreatorProjectDTO): string {
   const isFree = prj.license_tier === 'free' || prj.price_cents === 0
   const cur = prj.currency || 'USD'
   const headlinePrice = isFree ? 'Free (MIT)' : formatMoney(prj.price_cents, cur)
+  const prices = resolveTierPrices(prj)
   const tagLine = (prj.tags ?? []).map((t) => `#${t}`).join(' ')
   const assetBullets = (prj.assets ?? [])
     .slice(0, 8)
@@ -88,9 +122,9 @@ export function buildGumroadXListingMarkdown(prj: CreatorProjectDTO): string {
     isFree
       ? '- **MIT / Free**: $0 — open for personal & commercial creator workflows'
       : [
-          `- **Personal**: ${formatMoney(prj.price_cents, cur)} — single creator & personal projects`,
-          `- **Commercial**: ${formatMoney(Math.round((prj.price_cents * 2) / 100) * 100, cur)} — unlimited client & commercial use`,
-          `- **Team (up to 10 seats)**: ${formatMoney(Math.round((prj.price_cents * 4) / 100) * 100, cur)} — shared studio rights`,
+          `- **Personal**: ${formatMoney(prices.personal, cur)} — single creator & personal projects`,
+          `- **Commercial**: ${formatMoney(prices.commercial, cur)} — unlimited client & commercial use`,
+          `- **Team (up to 10 seats)**: ${formatMoney(prices.team, cur)} — shared studio rights`,
         ].join('\n'),
     prj.showcase_url ? `\n- **Live Link**: ${prj.showcase_url}` : '',
     prj.markdown_doc ? `\n## Notes\n\n${prj.markdown_doc.trim()}` : '',

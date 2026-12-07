@@ -66,6 +66,7 @@ const MOCK_ASSETS = [
     blob_sha256: 'c'.repeat(64),
     title: 'bitset.go',
     language: 'go',
+    summary: 'Short prose summary that should not hide code excerpt',
     excerpt: 'func (b *Bitset) And(other *Bitset) { ... }',
     stage: 'building',
     rating: 5,
@@ -172,6 +173,7 @@ describe('SOOTY Query Syntax & 3-Pane Creator Workbench', () => {
       expect(screen.getByTestId('asset-tile-ast_img_1')).toBeInTheDocument()
       expect(screen.getByTestId('audio-tile-wave-ast_aud_2')).toBeInTheDocument()
       expect(screen.getByText('bitset.go')).toBeInTheDocument()
+      expect(screen.getByText(/func \(b \*Bitset\)/)).toBeInTheDocument()
       expect(screen.getByText('sooty.app')).toBeInTheDocument()
     })
 

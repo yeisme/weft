@@ -24,7 +24,7 @@ export function HorizontalBarList({
   return (
     <div className="space-y-2">
       {items.map((item) => {
-        const pct = Math.max(2, Math.round((item.count / max) * 100))
+        const pct = item.count > 0 ? Math.max(3, Math.round((item.count / max) * 100)) : 0
         return (
           <button
             key={item.key}
@@ -41,10 +41,12 @@ export function HorizontalBarList({
               </span>
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-[2px] bg-[var(--bg-rail)]">
-              <div
-                className="h-full rounded-[2px] transition-opacity group-hover:opacity-80"
-                style={{ width: `${pct}%`, backgroundColor: accent }}
-              />
+              {pct > 0 && (
+                <div
+                  className="h-full rounded-[2px] transition-opacity group-hover:opacity-80"
+                  style={{ width: `${pct}%`, backgroundColor: accent }}
+                />
+              )}
             </div>
           </button>
         )
@@ -107,6 +109,14 @@ export function VelocitySparkline({ points }: VelocitySparklineProps) {
   )
 }
 
+const FUNNEL_STAGE_COLOR: Record<AssetStage, string> = {
+  spark: '#7A7973',
+  curated: '#2D6AE6',
+  building: '#D95D39',
+  realized: '#149A6E',
+  monetized: '#C58319',
+}
+
 interface FunnelSvgProps {
   stages: Array<{ stage: AssetStage; label: string; count: number; pct: number }>
   onSelectStage: (stage: AssetStage) => void
@@ -116,16 +126,9 @@ export function FunnelSvg({ stages, onSelectStage }: FunnelSvgProps) {
   const max = Math.max(1, ...stages.map((s) => s.count))
   return (
     <div data-testid="insights-funnel-svg" className="grid grid-cols-5 gap-2">
-      {stages.map((st, idx) => {
-        const barH = Math.max(10, Math.round((st.count / max) * 64))
-        const fill =
-          st.stage === 'monetized'
-            ? 'var(--star)'
-            : st.stage === 'realized'
-              ? 'var(--ok)'
-              : st.stage === 'curated'
-                ? 'var(--signal)'
-                : 'var(--ink)'
+      {stages.map((st) => {
+        const barH = st.count > 0 ? Math.max(8, Math.round((st.count / max) * 56)) : 0
+        const fill = FUNNEL_STAGE_COLOR[st.stage] ?? '#7A7973'
         return (
           <button
             key={st.stage}
@@ -133,13 +136,21 @@ export function FunnelSvg({ stages, onSelectStage }: FunnelSvgProps) {
             onClick={() => onSelectStage(st.stage)}
             className="group flex flex-col justify-end rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5 text-left transition-colors hover:border-[var(--line-strong)] cursor-pointer"
           >
-            <div className="mb-2 flex h-16 items-end">
-              <div
-                className="w-full rounded-[3px] transition-opacity group-hover:opacity-85"
-                style={{ height: barH, backgroundColor: fill, opacity: idx === 0 ? 0.85 : 0.9 }}
-              />
+            <div className="mb-2 flex h-16 items-end rounded-[4px] bg-[var(--bg-rail)] p-1">
+              {barH > 0 && (
+                <div
+                  className="w-full rounded-[3px] transition-opacity group-hover:opacity-85"
+                  style={{ height: barH, backgroundColor: fill }}
+                />
+              )}
             </div>
-            <div className="text-[11px] font-medium text-[var(--ink)]">{st.label}</div>
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--ink)]">
+              <span
+                className="h-1.5 w-1.5 shrink-0 rounded-full"
+                style={{ backgroundColor: fill }}
+              />
+              <span className="truncate">{st.label}</span>
+            </div>
             <div className="mt-0.5 flex items-baseline justify-between gap-1 font-mono text-[10px] tabular-nums">
               <span className="font-semibold text-[var(--ink)]">{st.count.toLocaleString()}</span>
               <span className="text-[var(--ink-3)]">{st.pct}%</span>

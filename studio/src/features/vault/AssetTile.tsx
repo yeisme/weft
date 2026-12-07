@@ -4,11 +4,11 @@ import type { AssetDTO, AssetStage } from '../../api/types.gen'
 import { formatDurationMs, resolveAssetMediaKind } from './media/mediaKind'
 
 const STAGE_DOT_COLOR: Record<AssetStage, string> = {
-  spark: '#8c8c86',
-  curated: '#2563eb',
-  building: '#c27803',
-  realized: '#059669',
-  monetized: '#d97706',
+  spark: '#7A7973',
+  curated: '#2D6AE6',
+  building: '#D95D39',
+  realized: '#149A6E',
+  monetized: '#C58319',
 }
 
 function deterministicWaveform(seed: string, count = 28): number[] {
@@ -72,8 +72,10 @@ export function AssetTile({
     asset.source_type === 'mcp' ||
     asset.source_type === 'skill'
 
-  const previewText = asset.summary || asset.excerpt || asset.note || ''
+  const codePreview = asset.excerpt || asset.summary || asset.note || ''
+  const previewText = isCode ? codePreview : asset.summary || asset.excerpt || asset.note || ''
   const topTags = (asset.tags ?? []).slice(0, 2).map(formatTagLabel)
+  const isVisualTile = kind === 'image' || kind === 'video'
 
   const ringClass = active
     ? 'ring-2 ring-[var(--signal)] ring-offset-1 ring-offset-[var(--bg-canvas)] weft-card'
@@ -88,36 +90,41 @@ export function AssetTile({
       data-asset-tile="true"
       data-testid={`asset-tile-${asset.id}`}
       data-selected={active ? 'true' : undefined}
-      role="button"
-      tabIndex={0}
-      onClick={onSelect}
-      onDoubleClick={onOpen}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault()
-          e.stopPropagation()
-          onSelect()
-          onOpen()
-        }
-      }}
       style={height ? { height } : undefined}
-      className={`group relative flex w-full flex-col overflow-hidden rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] text-left transition-[border-color,box-shadow] duration-150 hover:border-[var(--line-strong)] cursor-pointer ${ringClass}`}
+      className={`group relative flex w-full flex-col overflow-hidden rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] text-left transition-[border-color,box-shadow] duration-150 hover:border-[var(--line-strong)] ${ringClass}`}
     >
-      {/* Multi-select checkbox (visible on hover or active batch selection) */}
+      {/* Multi-select checkbox (top-left on visual media; bottom-right on non-image tiles to avoid icon overlap) */}
       <button
         type="button"
         aria-label={`Select ${asset.title || asset.id}`}
         onClick={onToggleCheck}
-        className={`absolute left-2 top-2 z-10 flex h-4 w-4 items-center justify-center rounded-[4px] border transition-opacity cursor-pointer ${
+        className={`absolute ${
+          isVisualTile ? 'left-2 top-2' : 'bottom-2 right-2'
+        } z-10 flex h-4 w-4 items-center justify-center rounded-[4px] border transition-opacity cursor-pointer ${
           checked
             ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--accent-fg)] opacity-100'
             : anyChecked
-              ? 'border-[var(--line-strong)] bg-[var(--bg-surface)]/90 opacity-90'
-              : 'border-[var(--line-strong)] bg-[var(--bg-surface)]/90 opacity-0 group-hover:opacity-100'
+              ? 'border-[var(--line-strong)] bg-[var(--bg-surface)]/95 opacity-95'
+              : 'border-[var(--line-strong)] bg-[var(--bg-surface)]/95 opacity-0 group-hover:opacity-100 focus:opacity-100'
         }`}
       >
         {checked && <Check className="h-2.5 w-2.5 stroke-[3]" />}
       </button>
+
+      <button
+        type="button"
+        onClick={onSelect}
+        onDoubleClick={onOpen}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            e.stopPropagation()
+            onSelect()
+            onOpen()
+          }
+        }}
+        className="flex h-full w-full flex-col overflow-hidden text-left cursor-pointer focus:outline-none"
+      >
 
       {kind === 'image' ? (
         <div className="relative h-full w-full overflow-hidden bg-[var(--bg-rail)]">
@@ -174,14 +181,26 @@ export function AssetTile({
           </div>
         </div>
       ) : kind === 'audio' ? (
-        <div className="flex h-full flex-col justify-between p-3">
+        <div className="flex h-full w-full flex-col justify-between p-3">
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
               <Play className="h-3 w-3 text-[var(--ink-2)]" />
               AUDIO
             </span>
-            <span className="font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
-              {formatDurationMs(asset.blob?.duration_ms)}
+            <span className="flex shrink-0 items-center gap-1.5">
+              {asset.rating > 0 && (
+                <span
+                  data-testid={`tile-rating-${asset.id}`}
+                  className="inline-flex items-center gap-0.5 font-mono text-[10px] tabular-nums text-[var(--star)]"
+                >
+                  <Star className="h-2.5 w-2.5 fill-current" />
+                  {asset.rating}
+                </span>
+              )}
+              <span className="font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
+                {formatDurationMs(asset.blob?.duration_ms)}
+              </span>
+              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: stageColor }} />
             </span>
           </div>
           <svg
@@ -205,55 +224,45 @@ export function AssetTile({
               )
             })}
           </svg>
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center pr-6">
             <span className="truncate text-xs font-medium text-[var(--ink)]">
               {asset.title || asset.id}
-            </span>
-            <span className="flex shrink-0 items-center gap-1.5">
-              {asset.rating > 0 && (
-                <span
-                  data-testid={`tile-rating-${asset.id}`}
-                  className="inline-flex items-center gap-0.5 font-mono text-[10px] tabular-nums text-[var(--star)]"
-                >
-                  <Star className="h-2.5 w-2.5 fill-current" />
-                  {asset.rating}
-                </span>
-              )}
-              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: stageColor }} />
             </span>
           </div>
         </div>
       ) : kind === 'interactive' ? (
-        <div className="flex h-full flex-col overflow-hidden">
+        <div className="flex h-full w-full flex-col overflow-hidden">
           <div className="flex items-center justify-between border-b border-[var(--line)] bg-[var(--bg-rail)] px-2.5 py-1.5">
             <div className="flex items-center gap-1">
               <span className="h-1.5 w-1.5 rounded-full bg-[var(--line-strong)]" />
               <span className="h-1.5 w-1.5 rounded-full bg-[var(--line-strong)]" />
               <span className="h-1.5 w-1.5 rounded-full bg-[var(--line-strong)]" />
             </div>
-            <span className="font-mono text-[9px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
-              HTML
+            <span className="flex items-center gap-1.5">
+              <span className="font-mono text-[9px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
+                HTML
+              </span>
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: stageColor }} />
             </span>
           </div>
           <div className="flex flex-1 flex-col justify-between p-3">
             <div>
-              <div className="line-clamp-2 text-xs font-medium text-[var(--ink)]">
+              <div className="line-clamp-2 break-words text-xs font-medium text-[var(--ink)]">
                 {asset.title || asset.id}
               </div>
               {previewText && (
-                <p className="mt-1.5 line-clamp-3 font-mono text-[10px] leading-relaxed text-[var(--ink-3)]">
+                <p className="mt-1.5 line-clamp-3 break-words font-mono text-[10px] leading-relaxed text-[var(--ink-3)]">
                   {previewText}
                 </p>
               )}
             </div>
-            <div className="mt-2 flex items-center justify-between text-[10px] text-[var(--ink-3)]">
+            <div className="mt-2 flex items-center pr-6 text-[10px] text-[var(--ink-3)]">
               <span className="truncate">{topTags.map((t) => `#${t}`).join(' ')}</span>
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: stageColor }} />
             </div>
           </div>
         </div>
       ) : isCode ? (
-        <div className="flex h-full flex-col overflow-hidden">
+        <div className="flex h-full w-full flex-col overflow-hidden">
           <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--bg-rail)] px-2.5 py-1.5">
             <span className="inline-flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-[var(--ink)]">
               <Code2 className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />
@@ -263,12 +272,12 @@ export function AssetTile({
               {asset.language}
             </span>
           </div>
-          <pre className="weft-fade-bottom flex-1 overflow-hidden p-2.5 font-mono text-[10px] leading-relaxed text-[var(--ink-2)] whitespace-pre-wrap break-all">
-            {previewText || '// empty snippet'}
+          <pre className="weft-fade-bottom flex-1 overflow-hidden p-2.5 font-mono text-[10px] leading-relaxed text-[var(--ink-2)] whitespace-pre-wrap break-words">
+            {codePreview || '// empty snippet'}
           </pre>
         </div>
       ) : (
-        <div className="flex h-full flex-col justify-between p-3">
+        <div className="flex h-full w-full flex-col justify-between p-3">
           <div className="min-h-0 flex-1 overflow-hidden">
             <div className="mb-1.5 flex items-center justify-between gap-2 text-[10px] text-[var(--ink-3)]">
               <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
@@ -306,17 +315,17 @@ export function AssetTile({
                 <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: stageColor }} />
               </span>
             </div>
-            <div className="line-clamp-2 text-xs font-medium leading-snug text-[var(--ink)]">
+            <div className="line-clamp-2 break-words text-xs font-medium leading-snug text-[var(--ink)]">
               {asset.title || asset.id}
             </div>
             {previewText && (
-              <p className="weft-fade-bottom mt-1.5 line-clamp-4 text-[11px] leading-relaxed text-[var(--ink-2)]">
+              <p className="weft-fade-bottom mt-1.5 line-clamp-4 break-words text-[11px] leading-relaxed text-[var(--ink-2)]">
                 {previewText}
               </p>
             )}
           </div>
           {topTags.length > 0 && (
-            <div className="mt-2 flex items-center gap-1.5 overflow-hidden border-t border-[var(--line)] pt-1.5 text-[10px] text-[var(--ink-3)]">
+            <div className="mt-2 flex items-center gap-1.5 overflow-hidden border-t border-[var(--line)] pr-6 pt-1.5 text-[10px] text-[var(--ink-3)]">
               {topTags.map((tag) => (
                 <span key={tag} className="truncate">
                   #{tag}
@@ -326,6 +335,7 @@ export function AssetTile({
           )}
         </div>
       )}
+      </button>
     </div>
   )
 }

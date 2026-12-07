@@ -36,6 +36,7 @@ export interface WeftMarkdownProps {
   emptyText?: string
   maxHeightClass?: string
   testId?: string
+  assetTitleMap?: Record<string, string>
   onVariableClick?: (varName: string) => void
   onAssetClick?: (assetId: string) => void
 }
@@ -63,6 +64,7 @@ export function WeftMarkdown({
   emptyText,
   maxHeightClass = '',
   testId = 'weft-markdown',
+  assetTitleMap,
   onVariableClick,
   onAssetClick,
 }: WeftMarkdownProps) {
@@ -190,7 +192,7 @@ export function WeftMarkdown({
               if (blk.type === 'hr') return <hr key={bIdx} />
               if (blk.type === 'heading') {
                 const sec = sectionByTitle.get(blk.text)
-                const inline = renderInlineMarkdown(blk.text, `h-${bIdx}`, onVariableClick, onAssetClick)
+                const inline = renderInlineMarkdown(blk.text, `h-${bIdx}`, onVariableClick, onAssetClick, assetTitleMap)
                 if (blk.level === 1) return <h1 key={bIdx} id={sec?.id}>{inline}</h1>
                 if (blk.level === 2) {
                   return (
@@ -233,14 +235,14 @@ export function WeftMarkdown({
                         <span>{isZh ? meta.labelZh : meta.labelEn}</span>
                       </div>
                       <div className="text-[var(--ink)]">
-                        {renderInlineMarkdown(marker.remainder, `al-${bIdx}`, onVariableClick, onAssetClick)}
+                        {renderInlineMarkdown(marker.remainder, `al-${bIdx}`, onVariableClick, onAssetClick, assetTitleMap)}
                       </div>
                     </div>
                   )
                 }
                 return (
                   <blockquote key={bIdx}>
-                    {renderInlineMarkdown(blk.text, `bq-${bIdx}`, onVariableClick, onAssetClick)}
+                    {renderInlineMarkdown(blk.text, `bq-${bIdx}`, onVariableClick, onAssetClick, assetTitleMap)}
                   </blockquote>
                 )
               }
@@ -250,7 +252,7 @@ export function WeftMarkdown({
                     <thead>
                       <tr>
                         {blk.headers.map((h, hIdx) => (
-                          <th key={hIdx}>{renderInlineMarkdown(h, `th-${bIdx}-${hIdx}`, onVariableClick, onAssetClick)}</th>
+                          <th key={hIdx}>{renderInlineMarkdown(h, `th-${bIdx}-${hIdx}`, onVariableClick, onAssetClick, assetTitleMap)}</th>
                         ))}
                       </tr>
                     </thead>
@@ -259,7 +261,7 @@ export function WeftMarkdown({
                         <tr key={rIdx}>
                           {row.map((cell, cIdx) => (
                             <td key={cIdx}>
-                              {renderInlineMarkdown(cell, `td-${bIdx}-${rIdx}-${cIdx}`, onVariableClick, onAssetClick)}
+                              {renderInlineMarkdown(cell, `td-${bIdx}-${rIdx}-${cIdx}`, onVariableClick, onAssetClick, assetTitleMap)}
                             </td>
                           ))}
                         </tr>
@@ -277,7 +279,7 @@ export function WeftMarkdown({
                         {item.checked !== undefined && (
                           <input type="checkbox" readOnly checked={item.checked} className="accent-[var(--ink)]" />
                         )}
-                        <span>{renderInlineMarkdown(item.text, `li-${bIdx}-${iIdx}`, onVariableClick, onAssetClick)}</span>
+                        <span>{renderInlineMarkdown(item.text, `li-${bIdx}-${iIdx}`, onVariableClick, onAssetClick, assetTitleMap)}</span>
                       </li>
                     ))}
                   </ListTag>
@@ -285,7 +287,7 @@ export function WeftMarkdown({
               }
               return (
                 <p key={bIdx}>
-                  {renderInlineMarkdown(blk.text, `p-${bIdx}`, onVariableClick, onAssetClick)}
+                  {renderInlineMarkdown(blk.text, `p-${bIdx}`, onVariableClick, onAssetClick, assetTitleMap)}
                 </p>
               )
             })}

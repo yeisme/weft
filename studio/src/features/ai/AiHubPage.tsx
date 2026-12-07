@@ -54,6 +54,17 @@ export function AiHubPage() {
   const changes = changesQuery.data?.items ?? []
   const selectedSkill = skills.find((s) => s.slug === activeSlug) ?? skills[0]
 
+  const invalidateAfterMutation = () => {
+    void qc.invalidateQueries({ queryKey: queryKeys.skillRunsAll })
+    void qc.invalidateQueries({ queryKey: queryKeys.changes })
+    void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
+    void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
+    void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
+    void qc.invalidateQueries({ queryKey: queryKeys.tags })
+    void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
+    void qc.invalidateQueries({ queryKey: queryKeys.insights })
+  }
+
   const handleRunSkill = async () => {
     if (!selectedSkill || daemonReadonly || running) return
     setRunning(true)
@@ -61,6 +72,7 @@ export function AiHubPage() {
       await runSkill(selectedSkill.slug, { prompt: prompt.trim() || undefined })
       setPrompt('')
       void qc.invalidateQueries({ queryKey: queryKeys.skillRunsAll })
+      void qc.invalidateQueries({ queryKey: queryKeys.insights })
       pushToast({ tone: 'success', title: selectedSkill.name })
     } catch (err) {
       pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
@@ -296,10 +308,7 @@ export function AiHubPage() {
                             onClick={async () => {
                               try {
                                 const res = await applySkillProposal(run.id, prop.id)
-                                void qc.invalidateQueries({ queryKey: queryKeys.skillRunsAll })
-                                void qc.invalidateQueries({ queryKey: queryKeys.changes })
-                                void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
-                                void qc.invalidateQueries({ queryKey: queryKeys.tags })
+                                invalidateAfterMutation()
                                 pushToast({ tone: 'success', title: res.message || t('common.applied') })
                                 if (res.change_id) {
                                   setUndoBanner({ changeId: res.change_id, summary: res.message })
@@ -347,8 +356,7 @@ export function AiHubPage() {
                               onClick={async () => {
                                 try {
                                   const res = await undoChange(chg.id)
-                                  void qc.invalidateQueries({ queryKey: queryKeys.changes })
-                                  void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
+                                  invalidateAfterMutation()
                                   pushToast({
                                     tone: 'success',
                                     title: t('library.undoApplied', { count: res.restored_count }),

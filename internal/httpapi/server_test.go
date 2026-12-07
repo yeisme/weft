@@ -265,6 +265,12 @@ func TestStarterSeedAndShowcaseHTML(t *testing.T) {
 	if rec2.Code != http.StatusOK || seed2.Seeded || seed2.AssetCount != seed1.AssetCount || seed2.ProjectCount != seed1.ProjectCount {
 		t.Fatalf("starter:seed must be idempotent: first=%+v second=%+v", seed1, seed2)
 	}
+	sfRec := doJSONReq(t, srv, http.MethodGet, "/api/v1/vault/collections?kind=smart", "", nil)
+	var sfList apitypes.ListCollectionsResponse
+	_ = json.Unmarshal(sfRec.Body.Bytes(), &sfList)
+	if len(sfList.Items) != 6 {
+		t.Fatalf("expected 6 distinct smart folders (4 migration + 2 complementary), got %d", len(sfList.Items))
+	}
 
 	// 3. Verify showcase.html renders storefront with strict sandbox CSP (zero allow-same-origin) & HTML escaping
 	projRec := doJSONReq(t, srv, http.MethodGet, "/api/v1/projects?stage=monetized", "", nil)

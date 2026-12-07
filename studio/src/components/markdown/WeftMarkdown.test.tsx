@@ -88,4 +88,17 @@ describe('WeftMarkdown creator rendering engine', () => {
     expect(screen.getByTestId('weft-md-rendered')).toBeInTheDocument()
     expect(screen.getByTestId('weft-md-source')).toBeInTheDocument()
   })
+
+  it('renders human-readable titles for weft://asset/ chips when assetTitleMap is provided', () => {
+    render(
+      <WeftMarkdown
+        content="Hero Grid: weft://asset/ast_01M983EXAMPLE123456"
+        showToolbar={false}
+        assetTitleMap={{ ast_01M983EXAMPLE123456: 'Swiss Editorial Paper Grid' }}
+      />,
+    )
+    expect(screen.getByTestId('weft-asset-chip-ast_01M983EXAMPLE123456')).toHaveTextContent(
+      'Swiss Editorial Paper Grid',
+    )
+  })
 })
