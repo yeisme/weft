@@ -1,0 +1,57 @@
+# SOOTY query and tags
+
+## Purpose
+
+Let creators use the same expression for interactive search, automation and a continually updated Smart Folder.
+
+## Requirements
+
+### Requirement: Query language and recovery
+
+The parser SHALL support words, double-quoted phrases, `#tag` shorthand, `field:value` predicates, comma alternatives, grouping, implicit AND, and the OR operators `OR`, `或`, `|` and `｜`. Unary `NOT` and a minus prefixed to a word SHALL bind before adjacency, which SHALL bind before OR.
+
+#### Scenario: Resolve a grouped search
+
+- **WHEN** a creator searches `(type:image OR type:video) rating:>=4 -qa:rejected`
+- **THEN** each result belongs to either media kind, has the minimum rating and passes the exclusion
+
+#### Scenario: Continue typing an incomplete expression
+
+- **WHEN** an expression contains an unknown field, an empty known predicate or an unclosed group
+- **THEN** the parser treats an unknown field as text, skips an empty known predicate and accepts the available group contents without a syntax exception
+
+### Requirement: Search fields
+
+The complete field set SHALL be `tag`, `stage`, `type`, `format`, `source`, `folder`, `project`, `rating`, `qa`, `color`, `aspect`, `shape`, `size`, `added`, `has`, `title`, `note`, `url` and `lang`.
+
+#### Scenario: Filter by typed values
+
+- **WHEN** a creator supplies a typed predicate
+- **THEN** numeric comparisons, inclusive ranges, binary size suffixes, UTC date forms, color tones and tag prefixes follow the [operator reference](../../../docs/sooty-query-syntax.md).
+
+### Requirement: Unicode tags and Tag Groups
+
+Tags SHALL support flat values in the default namespace and scoped `namespace:value` keys, normalized to lowercase. Namespaces SHALL use ASCII identifiers and values SHALL accept Unicode letters and digits, including CJK. Tag Groups SHALL support organizing keys with optional group, color and pin metadata.
+
+#### Scenario: Group a scoped tag
+
+- **WHEN** a creator assigns `style:水墨` to a Tag Group
+- **THEN** the tag listing associates the group with the same searchable key and its asset count
+
+### Requirement: Atomic rename and merge
+
+Rename and merge SHALL update asset tag assignments transactionally, deduplicate the destination on each affected asset and log the previous assignments for undo.
+
+#### Scenario: Merge overlapping source tags
+
+- **WHEN** two source keys on one asset merge into an existing target key
+- **THEN** that asset has one target assignment and the logged undo restores its prior assignments
+
+### Requirement: Live Smart Folder counts
+
+A Smart Folder SHALL persist its SOOTY expression and expose its live count by collection ID in the facet snapshot. At the same generation the stored count SHALL be accessible in O(1).
+
+#### Scenario: Rate an asset into a saved search
+
+- **WHEN** a writable client rates an asset from three to four and a Smart Folder contains `rating:>=4`
+- **THEN** the next refreshed snapshot includes it in the count and the saved query returns it

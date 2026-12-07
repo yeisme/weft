@@ -1,0 +1,99 @@
+# CLI and MCP reference
+
+## Choose an execution mode
+
+`weft up` starts Studio and the writable leader on an ephemeral loopback port. `weft serve --detach` starts a headless leader with a 15-minute idle timeout. On Unix its default transport is a Unix domain socket (UDS). Use `weft daemon status --json` to inspect the endpoint. Set `WEFT_DATA` for a separate vault.
+
+Capture, find, tag, insight and skill commands try the discovered leader, then open the local vault if unavailable. Their `--no-daemon` flag skips discovery. A local read needs an initialized database and hydrates the index on each invocation. Pack, vault maintenance and stdio MCP open local services directly. A direct local write has its own index. Use the running server's HTTP import for immediate visibility in Studio. [Command dispatcher and flags](../cmd/weft/main.go) · [Runtime](../internal/app/app.go)
+
+## Command reference
+
+The first column follows `weft`. Angle brackets denote values. Listed defaults reflect the flag parser. Go boolean flags accept `=false`. Most commands below accept flags after their positional arguments. Use `--` before a query beginning with `-`.
+
+| Command and operands | Flags and behavior |
+| --- | --- |
+| `up`, `serve` | `--addr <host:port>`, `--uds`, `--detach`, `--idle-timeout <duration>`, repeatable `--watch-dir <dir>`, `--token-out <file>`, `--dev-ui <url>`, repeatable `--dev-origin <origin>`, `--dev-reusable-token`, `--no-browser`. `up` defaults to `127.0.0.1:0`, serves UI and opens its login URL unless suppressed. `serve` defaults to UDS and honors detachment. The foreground timeout defaults to zero. `--token-out` writes the API token. |
+| `daemon status`, `daemon stop`, `daemon restart` | `--idle-timeout <duration>` (restart, default `15m`), `--json` (structured status/stop). Restart drains the leader if present and prints a spawn message. |
+| `capture file <path>`, `capture url <url>`, `capture thought <text>`, `capture snippet <text>` | `--title <text>`, `--stage <stage>` (default `spark`), `--tags <csv>`, `--collection <id>`, `--lang <language>` (snippet), `--note <text>` (file/URL/snippet), `--auto-tag` (default true for URL/thought/snippet), `--no-daemon`, `--json`. Thought and snippet read up to 8 MiB from stdin with `-` or no text. |
+| `find [query]`, `ls [query]` | `--limit <n>` (50), `--sort <order>` (default `newest`, also `updated`, `rating`, `title`, `recent`), `--stage <stage>`, `--tag <key>`, `--type <media-kind>`, `--no-daemon`, `--json`. |
+| `tag ls`, `tag add <asset-id> <tag>…`, `tag rm <asset-id> <tag>…`, `tag rename <from> <to>`, `tag merge <source>… <target>` | `--no-daemon`, `--json`. Merge takes the final argument as the destination. Standalone `tag ls` emits facet tag buckets, while the daemon returns tag metadata and groups. |
+| `insight`, `insights` | `--no-daemon`, `--json`. Return the current Creator Insights snapshot. |
+| `skill ls`, `skill run <slug>` | `--no-daemon`, `--json`. Run accepts `--query <expr>`, repeatable `--asset <id>`, `--project <id>`, `--prompt <text>` and `--apply`. The latter attempts every proposal. Inspect the run's applied count. |
+| `pack export [file]` | `-o <file>` overrides the positional output path. `--project <id>` takes precedence over `--collection <id>`. Omitting both selects the vault. `--include-private` opts out of public filtering. `--json` prints the export summary. |
+| `pack import <file>` | `--dry-run` verifies the archive without importing. `--json` prints counts and the asset ID map when populated. |
+| `vault gc`, `vault duplicates`, `vault blobs` | `--json` on all three. GC sweeps unreferenced blobs older than `--retention <duration>` (default `24h`). Duplicate grouping uses `--min-group <n>` (2) and perceptual hash `--max-distance <n>` (6). Blobs lists up to 200 recent records. |
+| `mcp` | Serve stdio. `--allow-write` enables protected calls. Repeat `--allow-ingest-dir <dir>` for allowed file roots. `--list-tools` prints the catalog and exits. Add `--json` for input schemas. |
+| `mcp call <tool>` | `--args <json-object>` (default `{}`), `--allow-write`, repeatable `--allow-ingest-dir <dir>`, `--json`. A one-shot JSON-RPC call. Inspect `result.isError` or the RPC error in the response. |
+| `mcp setup` | `--client <name>` (default `claude`, also `cursor`, `codex`, `agy`, `json`, `http`), `--http`, `--allow-write`. Prints configuration. The `http` client selects HTTP. The write switch adds an argument to stdio configurations. |
+| `doctor` | `--json`. Reports vault schema, version, index and daemon state. Unhealthy reports exit 1. |
+| `help`, `-h`, `--help`, no arguments | Print top-level help. Command flag sets also handle `-h`/`--help`. |
+| `version`, `-v`, `--version` | Print the compiled application version. |
+
+## Connect a client
+
+With `weft` on the client process's PATH and the vault initialized, generate the block for your client. Merge the printed entry into that client's MCP configuration, then reload its servers.
+
+```sh
+weft mcp setup --client claude
+weft mcp setup --client cursor
+weft mcp setup --client codex
+weft mcp setup --client agy
+```
+
+Claude Code, Cursor and AGY use this stdio JSON shape. Codex uses the TOML form below.
+
+```json
+{"mcpServers":{"weft":{"command":"weft","args":["mcp"]}}}
+```
+
+```toml
+[mcp_servers.weft]
+command = "weft"
+args = ["mcp"]
+```
+
+For Streamable HTTP, start `weft up --addr 127.0.0.1:17788` and add `--http` to the setup command. The generator uses `http://127.0.0.1:17788/api/v1/mcp`. When using an ephemeral port, substitute the running Studio endpoint. Claude's generated block uses `type: "http"` and `url`, Cursor uses `url`, AGY uses `serverUrl`, and Codex emits `url` in the TOML table. Configure HTTP credentials separately for protected calls. [Setup implementation](../internal/mcpserver/setup.go)
+
+## The ten MCP tools and their input schemas
+
+Weft MCP 2.0 uses JSON-RPC 2.0. The protocol default is `2024-11-05`. Initialization also recognizes `2025-03-26` and `2025-06-18`. Both transports share the same catalog. All inputs are JSON objects. A bare field below is a string, `[]` means array of strings, `bool` means boolean, and `int` means integer. **Required fields are bold.** The advertised schema and invocation-level permission checks are distinct.
+
+| Tool | Input properties | Call permission and result |
+| --- | --- | --- |
+| `weft_asset_get` | **`asset_id`** | Read. Inspect one asset's metadata. Restricted assets are denied. |
+| `weft_capture` | **`mode`**, `title`, `content`, `url`, `local_path`, `language`, `tags[]`, `stage`, `auto_tag:bool` | Write. Modes are `file`, `base64`, `url`, `thought`, `snippet`. Base64 payloads are limited to 20 MiB decoded. See the adapter note below. |
+| `weft_collection_manage` | **`action`**, `collection_id`, `name`, `kind`, `query_expr`, `asset_id` | Write. `create` (kind `folder` or `smart`), `delete`, `add_item`, `remove_item`. |
+| `weft_find` | `query`, `sort`, `limit:int` | Read. Defaults to 20 results, maximum 50. Returns `items`, `total`, `query_ms`, `parsed_tokens`. |
+| `weft_insights` | none | Read. Returns the cached insights snapshot. |
+| `weft_pack_export` | `project_id`, `collection_id`, `include_private:bool` | Write, including default public export. The advertised inputs return an export summary. Use the pack CLI to save the archive. |
+| `weft_project_get` | `project_id` | Read. Omit the ID to list projects. |
+| `weft_skill_run` | **`slug`**, `prompt`, `query`, `asset_ids[]`, `project_id`, `apply:bool` | Read permission for proposal generation. `apply:true` requires write. A writable store also records the run. |
+| `weft_tag_list` | none | Read. Tags, groups and untagged count. |
+| `weft_tag_mutate` | `query`, `asset_ids[]`, `add_tags[]`, `remove_tags[]`, `stage`, `rename_from`, `rename_to`, `dry_run:bool` | Preview with read permission when omitted or true. `dry_run:false` requires write. Supply both rename fields for a rename. |
+
+**Capture adapter compatibility.** The M8 catalog advertises `local_path` and `auto_tag`. The shared service adapter decodes Go fields `Path` and `AutoTag` without those JSON tags. Use `weft capture file` for local paths and the capture CLI for automatic tagging on this base. File mode requires an allowed directory and HTTP MCP has no configured ingest roots. [Published schemas and gates](../internal/mcpserver/tools.go) · [Adapter](../internal/httpapi/mcp.go) · [Golden tool names](../internal/mcpserver/testdata/tools.golden)
+
+| Transport | Read calls and previews | Protected calls |
+| --- | --- | --- |
+| Stdio or `mcp call` | Allowed by default on an initialized local vault. | Start with `--allow-write`. Without it the tool returns `MCP_WRITE_DISABLED`. |
+| `POST /api/v1/mcp` on token-protected loopback HTTP | Accepted without a token after Host/Origin checks. Includes initialization, listing, resources, prompts and read-permission tool calls. | Present `X-Weft-Token` or a valid `weft_session` cookie. Unauthenticated mutations receive HTTP 403. |
+
+HTTP returns JSON for requests and 202 for accepted notifications. The protocol engine under `internal/mcpserver` has no `net/http` dependency. `GET /api/v1/mcp/status` reports the endpoint, tools, resources, prompts and recent calls. [Transport handler](../internal/httpapi/mcp.go) · [Protocol dispatch](../internal/mcpserver/server.go)
+
+### Resources and prompts
+
+`resources/list` advertises `weft://insights`, `weft://tags` and available `weft://project/<id>` and `weft://smart-folder/<id>` entries. `resources/read` also accepts `weft://asset/<id>`, subject to the restricted-asset check. Prompt names are `skill/<slug>`. Use `prompts/list` and `prompts/get` to discover and read enabled skill prompts.
+
+### Approve a change and undo it
+
+1. Run `weft skill run auto-tagger --query '-has:tag' --json`. Read `mode`, `response_markdown` and each proposal's `before_text`, `after_text` and `patch_payload`. With no available provider, the mode is `offline_fallback`. With a successful provider response it is `live_llm`.
+2. Approve the selected proposal in Studio, or send `POST /api/v1/agent/runs/{id}:apply-proposal` with its `proposal_id`. For batch tags/stage, `POST /api/v1/changes:preview` returns a matched count and up to 20 before/after sample items. Supply explicit approved `asset_ids` to `POST /api/v1/changes:apply` to keep a changing query from selecting new items.
+3. Inspect `GET /api/v1/changes`. For logged asset mutations, `POST /api/v1/changes:undo` accepts `{"change_id":"…"}` or `{}` for the latest available entry. The log keeps 20 changes. Project document edits, summary proposals and Smart Folder creation have separate apply paths and do not produce batch undo IDs.
+
+For a one-shot MCP tag preview:
+
+```sh
+weft mcp call weft_tag_mutate --args '{"query":"stage:spark","add_tags":["review"],"dry_run":true}' --json
+```
+
+[Skill engine](../internal/skills/skills.go) · [Batch and undo handlers](../internal/httpapi/projects_changes.go) · [AI capability](../openspec/specs/ai-skills-and-mcp/spec.md)
