@@ -4,6 +4,7 @@ import { AlertTriangle, Check, Copy, Download, Loader2 } from 'lucide-react'
 import { compileDramaExport } from '../../api/endpoints/drama'
 import type { CompileExportTarget } from '../../api/types.gen'
 import { CreativeIcon, CreativeIconBadge } from '../../components/icons/CreativeIcon'
+import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
@@ -219,6 +220,15 @@ export function MultiModelExportModal({
           ) : error ? (
             <div className="flex h-72 items-center justify-center p-6 text-center text-[var(--danger)]">
               {error}
+            </div>
+          ) : result?.format === 'markdown' ? (
+            <div className="max-h-[420px] min-h-[260px] overflow-auto p-5">
+              <WeftMarkdown
+                testId="export-preview-content"
+                content={result.content}
+                showToolbar
+                compact
+              />
             </div>
           ) : (
             <pre

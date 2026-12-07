@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
 import { BookmarkPlus, Check, Copy, Loader2 } from 'lucide-react'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import { HandoffExportPopover } from './HandoffExportPopover'
-import { estimateTokens, parseProseBlocks } from './composeHelpers'
+import { estimateTokens } from './composeHelpers'
 
 interface ComposeOutputCardProps {
   compiledText: string
@@ -31,7 +32,7 @@ export function ComposeOutputCard({
   roleName,
   templateLocale,
   variables,
-  substitutedValues,
+  substitutedValues: _substitutedValues,
   boundAssetIds,
   boundTraitLabels,
   onSaveSnapshot,
@@ -42,10 +43,6 @@ export function ComposeOutputCard({
   const [copiedPrompt, setCopiedPrompt] = useState(false)
 
   const tokenCount = useMemo(() => estimateTokens(compiledText), [compiledText])
-  const blocks = useMemo(
-    () => parseProseBlocks(compiledText, substitutedValues),
-    [compiledText, substitutedValues],
-  )
 
   const payloadJson = useMemo(() => {
     let parsedBindings: unknown
@@ -168,38 +165,12 @@ export function ComposeOutputCard({
 
         {/* Prose vs Payload Content */}
         {viewMode === 'prose' ? (
-          <div data-testid="compose-prose-view" className="space-y-5 pt-1">
-            {blocks.length === 0 ? (
-              <p className="text-sm leading-relaxed text-[var(--text-muted)]">
-                {t('compose.emptyPromptHint')}
-              </p>
-            ) : (
-              blocks.map((block, bIdx) => (
-                <div key={bIdx} className="space-y-1.5">
-                  {block.heading && (
-                    <h3 className="text-[11px] font-medium tracking-wider text-[var(--text-muted)]">
-                      {block.heading}
-                    </h3>
-                  )}
-                  {block.paragraphs.map((segs, pIdx) => (
-                    <p
-                      key={pIdx}
-                      className="whitespace-pre-wrap text-[15px] leading-[1.75] text-[var(--text-primary)]/95"
-                    >
-                      {segs.map((seg, sIdx) =>
-                        seg.highlighted ? (
-                          <span key={sIdx} className="weft-var-chip mx-0.5">
-                            {seg.text}
-                          </span>
-                        ) : (
-                          <span key={sIdx}>{seg.text}</span>
-                        ),
-                      )}
-                    </p>
-                  ))}
-                </div>
-              ))
-            )}
+          <div data-testid="compose-prose-view" className="pt-1">
+            <WeftMarkdown
+              content={compiledText}
+              emptyText={t('compose.emptyPromptHint')}
+              showToolbar
+            />
           </div>
         ) : (
           <div data-testid="compose-payload-view" className="space-y-2 pt-1">

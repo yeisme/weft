@@ -16,6 +16,7 @@ import {
   Globe,
   Headphones,
   Image,
+  Languages,
   Layers,
   LayoutGrid,
   Mic,
@@ -75,6 +76,7 @@ export type CreativeIconName =
   | 'package'
   | 'git-fork'
   | 'check-circle-2'
+  | 'languages'
 
 export type AccentPalette =
   | 'amber'
@@ -163,6 +165,8 @@ export const ACCENT_PALETTE_MAP: ReadonlyMap<string, AccentPaletteEntry> = new M
 export function resolveCreativeIcon(name?: string): LucideIcon {
   if (!name) return Sparkles
   const normalized = name.trim().toLowerCase().replace(/_/g, '-')
+  if (normalized === 'wand') return Wand2
+  if (normalized === 'languages') return Languages
   return CREATIVE_ICON_MAP.get(normalized)?.component ?? Sparkles
 }
 

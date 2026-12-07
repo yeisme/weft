@@ -2,6 +2,8 @@ import { encodePathSegment, encodeRelPath, request, requestWithMeta } from '../c
 import type {
   ApplyCommandsRequest,
   ApplyCommandsResponse,
+  ApplyTemplateTranslationRequest,
+  ApplyTemplateTranslationResponse,
   CreateSolutionRequest,
   CreateSolutionResponse,
   FileContentDTO,
@@ -11,6 +13,8 @@ import type {
   PutFileRequest,
   PutFileResponse,
   SolutionDetailDTO,
+  TemplateTranslateRequest,
+  TemplateTranslateResponse,
 } from '../types.gen'
 
 const BASE = '/api/v1'
@@ -182,6 +186,38 @@ export function previewRender(
       method: 'POST',
       body,
       signal,
+    },
+  )
+}
+
+export function translateSolution(
+  repoId: string,
+  pkg: string,
+  id: string,
+  body: TemplateTranslateRequest,
+  signal?: AbortSignal,
+): Promise<TemplateTranslateResponse> {
+  return request<TemplateTranslateResponse>(
+    `${BASE}/repos/${encodePathSegment(repoId)}/solutions/${encodePathSegment(pkg)}/${encodePathSegment(id)}:translate`,
+    {
+      method: 'POST',
+      body,
+      signal,
+    },
+  )
+}
+
+export function applySolutionTranslation(
+  repoId: string,
+  pkg: string,
+  id: string,
+  body: ApplyTemplateTranslationRequest,
+): Promise<ApplyTemplateTranslationResponse> {
+  return request<ApplyTemplateTranslationResponse>(
+    `${BASE}/repos/${encodePathSegment(repoId)}/solutions/${encodePathSegment(pkg)}/${encodePathSegment(id)}:apply-translation`,
+    {
+      method: 'POST',
+      body,
     },
   )
 }

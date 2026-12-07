@@ -4,8 +4,9 @@ import { Clapperboard } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { createDramaStageItem, listDramaProjects } from '../../api/endpoints/drama'
 import { formatPromptRepoRef } from '../../api/endpoints/solutions'
-import type { DramaStage, SolutionSummaryDTO } from '../../api/types.gen'
+import type { DramaStage, SolutionSummaryDTO, TemplateDemoDTO } from '../../api/types.gen'
 import { buildDramaUrl } from '../../app/router'
+import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect, type CustomSelectOption } from '../../components/ui/CustomSelect'
 import { Modal } from '../../components/ui/Modal'
@@ -17,6 +18,7 @@ import { DRAMA_STAGES, getStageSpec } from '../drama/dramaConstants'
 interface AddToDramaModalProps {
   open: boolean
   solution: SolutionSummaryDTO | null
+  remixDemo?: TemplateDemoDTO | null
   onClose: () => void
 }
 
@@ -30,15 +32,24 @@ function guessStage(solution: SolutionSummaryDTO): DramaStage {
 
 export function AddToDramaModal(props: AddToDramaModalProps) {
   if (!props.open || !props.solution) return null
-  const key = `${props.solution.key.repo}/${props.solution.key.package}/${props.solution.key.id}`
-  return <AddToDramaDialog key={key} solution={props.solution} onClose={props.onClose} />
+  const key = `${props.solution.key.repo}/${props.solution.key.package}/${props.solution.key.id}:${props.remixDemo?.id ?? ''}`
+  return (
+    <AddToDramaDialog
+      key={key}
+      solution={props.solution}
+      remixDemo={props.remixDemo}
+      onClose={props.onClose}
+    />
+  )
 }
 
 function AddToDramaDialog({
   solution,
+  remixDemo,
   onClose,
 }: {
   solution: SolutionSummaryDTO
+  remixDemo?: TemplateDemoDTO | null
   onClose: () => void
 }) {
   const { locale, t } = useI18n()
@@ -56,10 +67,13 @@ function AddToDramaDialog({
   const [selectedProjectId, setSelectedProjectId] = useState('')
   const [stage, setStage] = useState<DramaStage>(() => guessStage(solution))
   const [title, setTitle] = useState(() =>
-    isZh
-      ? solution.locales?.['zh-CN']?.title || solution.locales?.en?.title || solution.key.id
-      : solution.locales?.en?.title || solution.locales?.['zh-CN']?.title || solution.key.id,
+    remixDemo?.title
+      ? remixDemo.title
+      : isZh
+        ? solution.locales?.['zh-CN']?.title || solution.locales?.en?.title || solution.key.id
+        : solution.locales?.en?.title || solution.locales?.['zh-CN']?.title || solution.key.id,
   )
+  const remixVarCount = Object.keys(remixDemo?.variables_json ?? {}).length
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
@@ -96,8 +110,11 @@ function AddToDramaDialog({
           id: solution.key.id,
           version: solution.version,
         }),
-        role: 'main',
+        role: remixDemo?.role || 'main',
         locale: 'en',
+        variables_json: remixDemo?.variables_json,
+        compiled_output: remixDemo?.compiled_preview,
+        linked_asset_ids: remixDemo?.media_asset_id ? [remixDemo.media_asset_id] : undefined,
         status: 'draft',
       })
       void qc.invalidateQueries({ queryKey: queryKeys.dramaProjects })
@@ -141,6 +158,21 @@ function AddToDramaDialog({
         </div>
       ) : (
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4 text-xs">
+          {remixDemo && (
+            <div
+              data-testid="remix-demo-banner"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--emerald-bg)] px-3.5 py-2.5 text-[11px] text-[var(--emerald)]"
+            >
+              <span className="font-medium">
+                {t('demos.remixHint', { count: remixVarCount })}
+              </span>
+              {remixDemo.target_model && (
+                <Badge tone="emerald" className="font-mono uppercase">
+                  {remixDemo.target_model}
+                </Badge>
+              )}
+            </div>
+          )}
           <div className="space-y-1.5">
             <span className="block text-[11px] font-medium text-[var(--text-secondary)]">
               {t('templates.selectDramaProject')}

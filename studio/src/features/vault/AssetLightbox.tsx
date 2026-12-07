@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, PanelRightClose, PanelRightOpen, X } from 'lucide-react'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO, QAStatus } from '../../api/types.gen'
 import { useI18n } from '../../i18n'
 import { LightboxInspectorPane } from './LightboxInspectorPane'
-
-type LightboxBackdrop = 'checker' | 'dark' | 'light'
+import { AudioStage } from './media/AudioStage'
+import { DocumentStage } from './media/DocumentStage'
+import { ImageStage, type LightboxBackdrop } from './media/ImageStage'
+import { VideoStage } from './media/VideoStage'
+import { isSandboxedHtmlOrSvg, resolveAssetMediaKind } from './media/mediaKind'
 
 interface AssetLightboxProps {
   asset?: AssetDTO
+  compareUrl?: string
   hasPrev: boolean
   hasNext: boolean
   readOnly: boolean
@@ -19,10 +23,12 @@ interface AssetLightboxProps {
   onUpdated: (asset: AssetDTO) => void
   onDeleted: (assetId: string) => void
   onFindSimilarColor: (hex: string) => void
+  onSelectAssetId?: (assetId: string) => void
 }
 
 export function AssetLightbox({
   asset,
+  compareUrl,
   hasPrev,
   hasNext,
   readOnly,
@@ -33,9 +39,11 @@ export function AssetLightbox({
   onUpdated,
   onDeleted,
   onFindSimilarColor,
+  onSelectAssetId,
 }: AssetLightboxProps) {
   const { t } = useI18n()
   const [backdrop, setBackdrop] = useState<LightboxBackdrop>('checker')
+  const [inspectorOpen, setInspectorOpen] = useState(true)
 
   useEffect(() => {
     if (!asset) return
@@ -50,7 +58,10 @@ export function AssetLightbox({
         return
       }
       if (editable) return
-      if (e.key === 'ArrowLeft' && hasPrev) {
+      if (e.key.toLowerCase() === 'i' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault()
+        setInspectorOpen((v) => !v)
+      } else if (e.key === 'ArrowLeft' && hasPrev) {
         e.preventDefault()
         onPrev()
       } else if (e.key === 'ArrowRight' && hasNext) {
@@ -74,12 +85,13 @@ export function AssetLightbox({
   if (!asset) return null
 
   const blob = asset.blob
-  const backdropClass =
-    backdrop === 'checker'
-      ? 'weft-checkerboard'
-      : backdrop === 'light'
-        ? 'bg-[#f4f2ed]'
-        : 'bg-[#090a0c]'
+  const mediaKind = resolveAssetMediaKind(asset)
+  const useSandboxedDocument =
+    mediaKind === 'document' ||
+    mediaKind === 'interactive' ||
+    isSandboxedHtmlOrSvg(blob?.mime, mediaKind)
+  const originalUrl = asset.media_url || resolveAssetMediaUrl(asset.id, 'original')
+  const imageUrl = asset.preview_url || resolveAssetMediaUrl(asset.id, 'preview1024')
 
   return (
     <div
@@ -90,98 +102,130 @@ export function AssetLightbox({
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 backdrop-blur-md sm:p-6"
+      className="fixed inset-0 z-50 flex items-stretch gap-3 bg-black/85 p-3 backdrop-blur-md"
     >
-      <div className="weft-card weft-float grid h-[90vh] w-full max-w-6xl grid-cols-1 overflow-hidden rounded-3xl lg:grid-cols-12">
-        <div
-          className={`relative flex min-h-[300px] items-center justify-center lg:col-span-8 ${backdropClass}`}
-        >
-          <img
-            src={resolveAssetMediaUrl(asset.id, 'preview1024')}
-            alt={asset.title || asset.id}
-            className="max-h-[82vh] max-w-full object-contain p-6"
+      {/* Full-bleed Universal Media Stage */}
+      <div className="weft-card weft-float relative flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-3xl">
+        {mediaKind === 'video' ? (
+          <VideoStage src={originalUrl} title={asset.title || asset.id} readOnly={readOnly} />
+        ) : mediaKind === 'audio' ? (
+          <AudioStage
+            src={originalUrl}
+            title={asset.title || asset.id}
+            mime={blob?.mime}
+            durationMs={blob?.duration_ms}
           />
+        ) : useSandboxedDocument ? (
+          <DocumentStage
+            src={originalUrl}
+            mime={blob?.mime}
+            mediaKind={mediaKind}
+            title={asset.title || asset.id}
+            onAssetClick={onSelectAssetId}
+          />
+        ) : (
+          <ImageStage
+            key={asset.id}
+            src={imageUrl}
+            alt={asset.title || asset.id}
+            compareUrl={compareUrl}
+            backdrop={backdrop}
+            onChangeBackdrop={setBackdrop}
+          />
+        )}
 
-          <div className="weft-glass absolute left-4 top-4 flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] text-[var(--text-primary)]">
-            <span className="max-w-[200px] truncate font-medium">{asset.title || asset.id}</span>
-            {blob?.width && blob?.height && (
-              <span className="font-mono text-[var(--text-secondary)]">
-                {blob.width}×{blob.height}
-              </span>
+        {/* Top-left floating metadata pill */}
+        <div className="weft-glass absolute left-4 top-4 z-10 flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] text-[var(--text-primary)]">
+          <span className="max-w-[200px] truncate font-medium">{asset.title || asset.id}</span>
+          {blob?.width && blob?.height && (
+            <span className="font-mono text-[var(--text-secondary)]">
+              {blob.width}×{blob.height}
+            </span>
+          )}
+          <span className="rounded-full bg-[var(--bg-well)] px-2 py-0.5 font-mono text-[9px] uppercase text-[var(--text-muted)]">
+            {mediaKind}
+          </span>
+        </div>
+
+        {/* Top-right inspector toggle & close buttons */}
+        <div className="absolute right-4 top-4 z-10 flex items-center gap-1.5">
+          <button
+            type="button"
+            data-testid="lightbox-toggle-inspector"
+            title={t('lightbox.toggleInspector')}
+            aria-label={t('lightbox.toggleInspector')}
+            aria-pressed={inspectorOpen}
+            onClick={() => setInspectorOpen((v) => !v)}
+            className="weft-glass flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-primary)] transition-transform hover:scale-105 cursor-pointer"
+          >
+            {inspectorOpen ? (
+              <PanelRightClose className="h-4 w-4" />
+            ) : (
+              <PanelRightOpen className="h-4 w-4" />
             )}
-          </div>
-
-          <div className="weft-glass absolute right-4 top-4 flex items-center gap-0.5 rounded-full p-0.5 text-[11px]">
-            {(
-              [
-                ['checker', t('lightbox.backdropChecker')],
-                ['dark', t('lightbox.backdropDark')],
-                ['light', t('lightbox.backdropLight')],
-              ] as const
-            ).map(([mode, label]) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => setBackdrop(mode)}
-                className={`rounded-full px-2.5 py-1 transition-colors cursor-pointer ${
-                  backdrop === mode
-                    ? 'bg-[var(--accent)] font-medium text-[var(--accent-fg)]'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {hasPrev && (
+          </button>
+          {!inspectorOpen && (
             <button
               type="button"
-              onClick={onPrev}
-              aria-label="Previous asset"
-              className="weft-glass absolute left-4 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-[var(--text-primary)] transition-transform hover:scale-105 cursor-pointer"
+              onClick={onClose}
+              aria-label="Close lightbox"
+              className="weft-glass flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-primary)] transition-transform hover:scale-105 cursor-pointer"
             >
-              <ChevronLeft className="h-5 w-5" />
+              <X className="h-4 w-4" />
             </button>
-          )}
-          {hasNext && (
-            <button
-              type="button"
-              onClick={onNext}
-              aria-label="Next asset"
-              className="weft-glass absolute right-4 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-[var(--text-primary)] transition-transform hover:scale-105 cursor-pointer"
-            >
-              <ChevronRight className="h-5 w-5" />
-            </button>
-          )}
-
-          {!readOnly && (
-            <div className="weft-glass absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full p-1 text-[11px]">
-              {(
-                [
-                  ['approved', '1', t('vault.qaApproved')],
-                  ['rejected', '2', t('vault.qaRejected')],
-                  ['pending', '3', t('vault.qaPending')],
-                ] as const
-              ).map(([status, keyHint, label]) => (
-                <button
-                  key={status}
-                  type="button"
-                  onClick={() => void onQuickQA(asset, status)}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-colors cursor-pointer ${
-                    asset.qa_status === status
-                      ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]/65 hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <span className="font-mono text-[10px] opacity-60">{keyHint}</span>
-                  <span>{label}</span>
-                </button>
-              ))}
-            </div>
           )}
         </div>
 
+        {hasPrev && (
+          <button
+            type="button"
+            onClick={onPrev}
+            aria-label="Previous asset"
+            className="weft-glass absolute left-4 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-[var(--text-primary)] transition-transform hover:scale-105 cursor-pointer"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+        )}
+        {hasNext && (
+          <button
+            type="button"
+            onClick={onNext}
+            aria-label="Next asset"
+            className="weft-glass absolute right-4 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-[var(--text-primary)] transition-transform hover:scale-105 cursor-pointer"
+          >
+            <ChevronRight className="h-5 w-5" />
+          </button>
+        )}
+
+        {!readOnly && (
+          <div className="weft-glass absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full p-1 text-[11px]">
+            {(
+              [
+                ['approved', '1', t('vault.qaApproved')],
+                ['rejected', '2', t('vault.qaRejected')],
+                ['pending', '3', t('vault.qaPending')],
+              ] as const
+            ).map(([status, keyHint, label]) => (
+              <button
+                key={status}
+                type="button"
+                onClick={() => void onQuickQA(asset, status)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-colors cursor-pointer ${
+                  asset.qa_status === status
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]/65 hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <span className="font-mono text-[10px] opacity-60">{keyHint}</span>
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Symmetrical Floating Frosted Right Inspector Rail */}
+      {inspectorOpen && (
         <LightboxInspectorPane
           asset={asset}
           readOnly={readOnly}
@@ -190,7 +234,7 @@ export function AssetLightbox({
           onDeleted={onDeleted}
           onFindSimilarColor={onFindSimilarColor}
         />
-      </div>
+      )}
     </div>
   )
 }

@@ -4,7 +4,10 @@ import { Outlet, useLocation, useNavigate, useParams, useSearchParams } from 're
 import { getAuthStatus } from '../api/endpoints/auth'
 import { getHealth, getRepoStatus, listRepos } from '../api/endpoints/repos'
 import { ShortcutsModal } from '../components/ui/ShortcutsModal'
+import { AgentSidebar } from '../features/agent/AgentSidebar'
+import { FloatingAgentOrb } from '../features/agent/FloatingAgentOrb'
 import { GitDiffDrawer } from '../features/designer/GitDiffDrawer'
+import { McpHubPanel } from '../features/mcp/McpHubPanel'
 import { JobsDrawer } from '../features/repos/JobsDrawer'
 import { host } from '../host'
 import { queryKeys } from '../state/queryClient'
@@ -37,6 +40,11 @@ export function AppShell() {
   const setLastSolutionRoute = useUIStore((s) => s.setLastSolutionRoute)
   const setDaemonReadonly = useUIStore((s) => s.setDaemonReadonly)
   const setAuthLocked = useUIStore((s) => s.setAuthLocked)
+  const agentMode = useUIStore((s) => s.agentMode)
+  const agentSidebarWidth = useUIStore((s) => s.agentSidebarWidth)
+  const toggleAgentSurface = useUIStore((s) => s.toggleAgentSurface)
+  const mcpHubOpen = useUIStore((s) => s.mcpHubOpen)
+  const setMcpHubOpen = useUIStore((s) => s.setMcpHubOpen)
 
   const navigate = useNavigate()
   const location = useLocation()
@@ -64,11 +72,18 @@ export function AppShell() {
       ) {
         e.preventDefault()
         toggleCapsuleExpanded()
+      } else if (
+        (e.metaKey || e.ctrlKey) &&
+        !e.shiftKey &&
+        e.key.toLowerCase() === 'j'
+      ) {
+        e.preventDefault()
+        toggleAgentSurface()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [setShortcutsOpen, toggleCapsuleExpanded])
+  }, [setShortcutsOpen, toggleAgentSurface, toggleCapsuleExpanded])
 
   const healthQuery = useQuery({
     queryKey: queryKeys.health,
@@ -143,12 +158,19 @@ export function AppShell() {
       />
 
       <main
+        style={{
+          paddingRight: agentMode === 'docked' ? `${agentSidebarWidth + 24}px` : undefined,
+        }}
         className={`min-h-0 min-w-0 flex-1 overflow-hidden transition-[padding] duration-200 ease-out ${
           capsuleExpanded ? 'pl-[220px]' : 'pl-[84px]'
         }`}
       >
         <Outlet context={{ activeRepoId, repos }} />
       </main>
+
+      <FloatingAgentOrb activeRepoId={activeRepoId} />
+      <AgentSidebar activeRepoId={activeRepoId} />
+      <McpHubPanel open={mcpHubOpen} onClose={() => setMcpHubOpen(false)} />
 
       <UtilityDrawer
         open={utilityDrawerOpen}
