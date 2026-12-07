@@ -31,15 +31,15 @@ function JsonTreeNode({ label, value, depth = 0 }: { label?: string; value: unkn
   if (!isObj) {
     const colorClass =
       typeof value === 'string'
-        ? 'text-[var(--pal-emerald)]'
+        ? 'text-[var(--ok)]'
         : typeof value === 'number'
-          ? 'text-[var(--pal-amber)]'
+          ? 'text-[var(--star)]'
           : typeof value === 'boolean'
-            ? 'text-[var(--pal-violet)]'
-            : 'text-[var(--text-muted)]'
+            ? 'text-[var(--signal)]'
+            : 'text-[var(--ink-3)]'
     return (
       <div className="flex items-start gap-1.5 py-0.5 font-mono text-[11px]" style={{ paddingLeft: depth * 12 }}>
-        {label !== undefined && <span className="text-[var(--pal-sky)]">{label}:</span>}
+        {label !== undefined && <span className="text-[var(--signal)]">{label}:</span>}
         <span className={`break-all ${colorClass}`}>{JSON.stringify(value)}</span>
       </div>
     )
@@ -54,11 +54,11 @@ function JsonTreeNode({ label, value, depth = 0 }: { label?: string; value: unkn
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-1 py-0.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+        className="inline-flex items-center gap-1 py-0.5 text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
       >
         {open ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-        {label !== undefined && <span className="text-[var(--pal-sky)]">{label}:</span>}
-        <span className="text-[var(--text-muted)]">
+        {label !== undefined && <span className="text-[var(--signal)]">{label}:</span>}
+        <span className="text-[var(--ink-3)]">
           {Array.isArray(value) ? `[${entries.length}]` : `{${entries.length}}`}
         </span>
       </button>
@@ -73,13 +73,7 @@ function JsonTreeNode({ label, value, depth = 0 }: { label?: string; value: unkn
   )
 }
 
-export function DocumentStage({
-  src,
-  mime,
-  mediaKind,
-  title,
-  onAssetClick,
-}: DocumentStageProps) {
+export function DocumentStage({ src, mime, mediaKind, title, onAssetClick }: DocumentStageProps) {
   const { t } = useI18n()
   const pushToast = useUIStore((s) => s.pushToast)
   const lowerMime = (mime ?? '').toLowerCase()
@@ -89,10 +83,7 @@ export function DocumentStage({
   const isJson = lowerMime === 'application/json'
 
   const [viewport, setViewport] = useState<'desktop' | 'vertical'>('desktop')
-  const [loadedState, setLoadedState] = useState<{ src: string; text: string }>({
-    src: '',
-    text: '',
-  })
+  const [loadedState, setLoadedState] = useState<{ src: string; text: string }>({ src: '', text: '' })
   const [copied, setCopied] = useState(false)
 
   const loadingText = !isHtmlOrSvg && !isPdf && loadedState.src !== src
@@ -105,14 +96,10 @@ export function DocumentStage({
     void fetch(src, { signal: controller.signal, credentials: 'same-origin' })
       .then((res) => (res.ok ? res.text() : Promise.reject(new Error(`HTTP ${res.status}`))))
       .then((txt) => {
-        if (!cancelled) {
-          setLoadedState({ src, text: txt })
-        }
+        if (!cancelled) setLoadedState({ src, text: txt })
       })
       .catch(() => {
-        if (!cancelled) {
-          setLoadedState({ src, text: '' })
-        }
+        if (!cancelled) setLoadedState({ src, text: '' })
       })
     return () => {
       cancelled = true
@@ -125,30 +112,30 @@ export function DocumentStage({
     await host.copyText(textContent)
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
-    pushToast({ tone: 'success', title: t('designer.copied') })
+    pushToast({ tone: 'success', title: t('common.copied') })
   }
 
   if (isHtmlOrSvg) {
     return (
       <div
         data-testid="media-stage-interactive"
-        className="flex h-full w-full flex-col bg-[var(--bg-canvas)] pt-14"
+        className="flex h-full w-full flex-col bg-[var(--bg-canvas)] pt-12"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-panel)] px-4 py-2 text-[11px]">
-          <span className="inline-flex items-center gap-1.5 font-medium text-[var(--emerald)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-y border-[var(--line)] bg-[var(--bg-rail)] px-4 py-1.5 text-[11px]">
+          <span className="inline-flex items-center gap-1.5 font-medium text-[var(--ok)]">
             <ShieldCheck className="h-3.5 w-3.5" />
             <span>{t('lightbox.sandboxBadge')}</span>
           </span>
-          <div className="inline-flex items-center rounded-full bg-[var(--bg-well)] p-0.5">
+          <div className="inline-flex items-center rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] p-0.5">
             <button
               type="button"
               data-testid="interactive-viewport-desktop"
               aria-pressed={viewport === 'desktop'}
               onClick={() => setViewport('desktop')}
-              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 font-medium cursor-pointer ${
+              className={`inline-flex items-center gap-1 rounded-[4px] px-2.5 py-0.5 font-medium cursor-pointer ${
                 viewport === 'desktop'
                   ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
               }`}
             >
               <Monitor className="h-3 w-3" />
@@ -159,10 +146,10 @@ export function DocumentStage({
               data-testid="interactive-viewport-vertical"
               aria-pressed={viewport === 'vertical'}
               onClick={() => setViewport('vertical')}
-              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 font-medium cursor-pointer ${
+              className={`inline-flex items-center gap-1 rounded-[4px] px-2.5 py-0.5 font-medium cursor-pointer ${
                 viewport === 'vertical'
                   ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
               }`}
             >
               <Smartphone className="h-3 w-3" />
@@ -172,14 +159,13 @@ export function DocumentStage({
         </div>
 
         <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4">
-          {/* STRICT SECURITY INVARIANT: sandbox="allow-scripts" ONLY — NEVER allow-same-origin */}
           <iframe
             data-testid="sandboxed-media-iframe"
             title={title}
             src={src}
             sandbox="allow-scripts"
             style={{ width: viewport === 'vertical' ? '390px' : '100%' }}
-            className="h-full min-h-[420px] rounded-2xl border border-[var(--border-strong)] bg-white shadow-xl transition-[width] duration-200"
+            className="h-full min-h-[420px] rounded-[6px] border border-[var(--line-strong)] bg-white transition-[width] duration-150"
           />
         </div>
       </div>
@@ -188,16 +174,13 @@ export function DocumentStage({
 
   if (isPdf) {
     return (
-      <div
-        data-testid="media-stage-pdf"
-        className="flex h-full w-full flex-col bg-[var(--bg-canvas)] pt-14"
-      >
-        <div className="flex items-center justify-end border-b border-[var(--border-hairline)] bg-[var(--bg-panel)] px-4 py-2">
+      <div data-testid="media-stage-pdf" className="flex h-full w-full flex-col bg-[var(--bg-canvas)] pt-12">
+        <div className="flex items-center justify-end border-y border-[var(--line)] bg-[var(--bg-rail)] px-4 py-1.5">
           <a
             href={src}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-well)] px-3 py-1 text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+            className="inline-flex items-center gap-1.5 rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink)] hover:bg-[var(--bg-hover)]"
           >
             <ExternalLink className="h-3 w-3" />
             <span>{t('lightbox.openNewTab')}</span>
@@ -220,40 +203,36 @@ export function DocumentStage({
   return (
     <div
       data-testid="media-stage-document"
-      className="flex h-full w-full flex-col overflow-hidden bg-[var(--bg-canvas)] p-6 pt-16"
+      className="flex h-full w-full flex-col overflow-hidden bg-[var(--bg-canvas)] p-6 pt-14"
     >
-      <div className="weft-card mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col overflow-hidden rounded-3xl p-5">
-        <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5">
-          <span className="truncate font-mono text-[11px] text-[var(--text-secondary)]">
+      <div className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col overflow-hidden rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] p-5">
+        <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--line)] pb-2.5">
+          <span className="truncate font-mono text-[11px] text-[var(--ink-2)]">
             {title} · {mime || 'text/plain'}
           </span>
           <button
             type="button"
             onClick={() => void handleCopyText()}
-            className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-well)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-[5px] border border-[var(--line)] bg-[var(--bg-rail)] px-2 py-0.5 text-[11px] text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
           >
-            {copied ? <Check className="h-3 w-3 text-[var(--emerald)]" /> : <Copy className="h-3 w-3" />}
-            <span>{copied ? t('designer.copied') : t('markdown.copyCode')}</span>
+            {copied ? <Check className="h-3 w-3 text-[var(--ok)]" /> : <Copy className="h-3 w-3" />}
+            <span>{copied ? t('common.copied') : t('markdown.copyCode')}</span>
           </button>
         </div>
 
         {loadingText ? (
-          <div className="flex flex-1 items-center justify-center gap-2 text-xs text-[var(--text-muted)]">
+          <div className="flex flex-1 items-center justify-center gap-2 text-xs text-[var(--ink-3)]">
             <Loader2 className="h-4 w-4 animate-spin" />
-            <span>{t('designer.loading')}</span>
+            <span>{t('common.loading')}</span>
           </div>
         ) : isMarkdown ? (
-          <WeftMarkdown
-            content={textContent}
-            className="min-h-0 flex-1"
-            onAssetClick={onAssetClick}
-          />
+          <WeftMarkdown content={textContent} className="min-h-0 flex-1" onAssetClick={onAssetClick} />
         ) : isJson && parsedJson !== undefined ? (
           <div data-testid="json-tree-viewer" className="min-h-0 flex-1 overflow-auto p-1">
             <JsonTreeNode value={parsedJson} />
           </div>
         ) : (
-          <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-[var(--text-primary)]">
+          <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-[var(--ink)]">
             {textContent}
           </pre>
         )}

@@ -31,8 +31,10 @@ const HTML_ASSET: AssetDTO = {
     analysis_version: 1,
     created_at: '2026-12-07T00:00:00Z',
   },
-  kind: 'render',
-  title: 'Storyboard Interactive Demo',
+  title: 'Interactive Prototype Demo',
+  stage: 'curated',
+  rating: 4,
+  source_type: 'local',
   rights: 'internal',
   sensitivity: 'normal',
   qa_status: 'approved',
@@ -49,7 +51,7 @@ describe('Universal Web-Media Stages & Security Sandboxing', () => {
         src="/api/v1/vault/assets/ast_html_01/content"
         mime="text/html"
         mediaKind="interactive"
-        title="Storyboard HTML"
+        title="Prototype HTML"
       />,
     )
 
@@ -58,11 +60,9 @@ describe('Universal Web-Media Stages & Security Sandboxing', () => {
     expect(iframe.getAttribute('sandbox')).not.toContain('allow-same-origin')
     expect(iframe).toHaveStyle({ width: '100%' })
 
-    // Switch to vertical drama 390px viewport
     fireEvent.click(screen.getByTestId('interactive-viewport-vertical'))
     expect(iframe).toHaveStyle({ width: '390px' })
 
-    // SVG must also use strict sandbox="allow-scripts"
     rerender(
       <DocumentStage
         src="/api/v1/vault/assets/ast_svg_01/content"
@@ -80,23 +80,23 @@ describe('Universal Web-Media Stages & Security Sandboxing', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
       if (url.includes('doc.md')) {
-        return new Response('## 制片说明\n使用 {{hero_name}} 作为主角。', { status: 200 })
+        return new Response('## 创作说明\n使用 {{palette_name}} 主色板。', { status: 200 })
       }
-      return new Response(JSON.stringify({ scene: 'harbor', fps: 24 }), { status: 200 })
+      return new Response(JSON.stringify({ theme: 'paper', fps: 60 }), { status: 200 })
     })
 
     const { rerender } = render(
-      <DocumentStage src="/doc.md" mime="text/markdown" mediaKind="document" title="Script.md" />,
+      <DocumentStage src="/doc.md" mime="text/markdown" mediaKind="document" title="Spec.md" />,
     )
     await waitFor(() => {
-      expect(screen.getByTestId('weft-var-pill-hero_name')).toHaveTextContent('{{hero_name}}')
+      expect(screen.getByTestId('weft-var-pill-palette_name')).toHaveTextContent('{{palette_name}}')
     })
 
     rerender(
       <DocumentStage src="/meta.json" mime="application/json" mediaKind="document" title="Meta.json" />,
     )
     await waitFor(() => {
-      expect(screen.getByTestId('json-tree-viewer')).toHaveTextContent('harbor')
+      expect(screen.getByTestId('json-tree-viewer')).toHaveTextContent('paper')
     })
   })
 
@@ -112,7 +112,7 @@ describe('Universal Web-Media Stages & Security Sandboxing', () => {
           onChangeBackdrop={vi.fn()}
         />
         <VideoStage src="/clip.mp4" title="Clip" readOnly={false} />
-        <AudioStage src="/voice.wav" title="Dialogue" mime="audio/wav" durationMs={12000} />
+        <AudioStage src="/voice.wav" title="Voice" mime="audio/wav" durationMs={12000} />
       </QueryClientProvider>,
     )
 
@@ -130,12 +130,13 @@ describe('Universal Web-Media Stages & Security Sandboxing', () => {
     expect(screen.getByTestId('audio-ab-clear')).toBeInTheDocument()
   })
 
-  it('renders AssetLightbox with collapsible 3-tab floating inspector toggled via shortcut I', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify({ items: [] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
+  it('renders AssetLightbox with collapsible hairline inspector toggled via shortcut I', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ items: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
     )
 
     const qc = createStudioQueryClient()
@@ -159,11 +160,7 @@ describe('Universal Web-Media Stages & Security Sandboxing', () => {
 
     expect(screen.getByTestId('sandboxed-media-iframe')).toHaveAttribute('sandbox', 'allow-scripts')
     expect(screen.getByTestId('lightbox-inspector-rail')).toBeInTheDocument()
-    expect(screen.getByTestId('lightbox-inspector-rail-tab-overview')).toBeInTheDocument()
-    expect(screen.getByTestId('lightbox-inspector-rail-tab-metadata')).toBeInTheDocument()
-    expect(screen.getByTestId('lightbox-inspector-rail-tab-evidence')).toBeInTheDocument()
 
-    // Toggle inspector via keyboard shortcut 'I'
     fireEvent.keyDown(window, { key: 'i' })
     expect(screen.queryByTestId('lightbox-inspector-rail')).toBeNull()
     fireEvent.keyDown(window, { key: 'i' })

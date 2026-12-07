@@ -1,10 +1,4 @@
-import type {
-  AssetKind,
-  AssetSlot,
-  IngestAssetResponse,
-  JobDTO,
-  RepoGrantDTO,
-} from '../api/types.gen'
+import type { AssetStage, IngestAssetResponse } from '../api/types.gen'
 
 export interface HostCaps {
   readonly nativeDialogs: boolean
@@ -14,17 +8,15 @@ export interface HostCaps {
   readonly capsule: boolean
 }
 
-export type RevealTarget =
-  | { kind: 'asset'; assetId: string }
-  | { kind: 'repo'; repoId: string }
+export type RevealTarget = { kind: 'asset'; assetId: string }
 
 export interface ImportFilesOptions {
-  kind?: AssetKind | string
-  slot?: AssetSlot | string
+  stage?: AssetStage | string
+  collectionId?: string
   multiple?: boolean
 }
 
-export type ImportFilesResult = JobDTO | IngestAssetResponse
+export type ImportFilesResult = IngestAssetResponse | { imported?: number; asset_ids?: string[] }
 
 export type HostEvent =
   | { type: 'capsule.handoff'; route: string }
@@ -34,7 +26,6 @@ export interface HostAdapter {
   readonly kind: 'browser' | 'mygo'
   readonly caps: HostCaps
   refreshCapabilities?(): Promise<HostCaps>
-  pickRepository(): Promise<RepoGrantDTO | null>
   importFiles(opts?: ImportFilesOptions): Promise<ImportFilesResult | null>
   pasteToVault(e?: ClipboardEvent): Promise<IngestAssetResponse | null>
   copyText(text: string): Promise<void>

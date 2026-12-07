@@ -1,0 +1,325 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { StudioRoutes } from '../../app/AppRoutes'
+import { setStudioLocale } from '../../i18n'
+import { createStudioQueryClient } from '../../state/queryClient'
+import { useUIStore } from '../../state/ui'
+import { extractPredicateTokens, removeQueryToken, toggleQueryPredicate } from './querySyntax'
+
+beforeEach(() => {
+  setStudioLocale('en')
+  useUIStore.setState({
+    theme: 'light',
+    sidebarCollapsed: false,
+    inspectorOpen: true,
+    inspectorTab: 'details',
+    selectedAssetId: null,
+    selectedAssetIds: [],
+    captureModalOpen: false,
+    undoBanner: null,
+    daemonReadonly: false,
+    authLocked: false,
+  })
+})
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+const MOCK_ASSETS = [
+  {
+    id: 'ast_img_1',
+    blob_sha256: 'a'.repeat(64),
+    title: 'Lake Poster Reference',
+    stage: 'curated',
+    rating: 5,
+    source_type: 'local',
+    rights: 'internal',
+    sensitivity: 'normal',
+    qa_status: 'approved',
+    tags: [{ ns: 'tag', value: 'ui' }],
+    blob: { sha256: 'a'.repeat(64), size: 204800, mime: 'image/png', media_kind: 'image', width: 1600, height: 1000, palette: ['#6AA68D'], created_at: '2026-12-07T00:00:00Z' },
+    revision: 1,
+    created_at: '2026-12-07T00:00:00Z',
+    updated_at: '2026-12-07T00:00:00Z',
+  },
+  {
+    id: 'ast_aud_2',
+    blob_sha256: 'b'.repeat(64),
+    title: 'Ambient Rain Texture',
+    stage: 'spark',
+    rating: 4,
+    source_type: 'local',
+    rights: 'internal',
+    sensitivity: 'normal',
+    qa_status: 'pending',
+    blob: { sha256: 'b'.repeat(64), size: 512000, mime: 'audio/wav', media_kind: 'audio', duration_ms: 18000, created_at: '2026-12-07T00:00:00Z' },
+    revision: 1,
+    created_at: '2026-12-07T00:00:00Z',
+    updated_at: '2026-12-07T00:00:00Z',
+  },
+  {
+    id: 'ast_code_3',
+    blob_sha256: 'c'.repeat(64),
+    title: 'bitset.go',
+    language: 'go',
+    excerpt: 'func (b *Bitset) And(other *Bitset) { ... }',
+    stage: 'building',
+    rating: 5,
+    source_type: 'cli',
+    rights: 'internal',
+    sensitivity: 'normal',
+    qa_status: 'approved',
+    blob: { sha256: 'c'.repeat(64), size: 2048, mime: 'text/plain', media_kind: 'document', created_at: '2026-12-07T00:00:00Z' },
+    revision: 1,
+    created_at: '2026-12-07T00:00:00Z',
+    updated_at: '2026-12-07T00:00:00Z',
+  },
+  {
+    id: 'ast_web_4',
+    blob_sha256: 'd'.repeat(64),
+    title: 'SOOTY Search Syntax Guide',
+    summary: 'Minimalist query syntax for local-first creative libraries.',
+    source_url: 'https://sooty.app/help/search/',
+    stage: 'curated',
+    rating: 5,
+    source_type: 'web',
+    rights: 'internal',
+    sensitivity: 'normal',
+    qa_status: 'approved',
+    blob: { sha256: 'd'.repeat(64), size: 3000, mime: 'text/markdown', media_kind: 'document', created_at: '2026-12-07T00:00:00Z' },
+    revision: 1,
+    created_at: '2026-12-07T00:00:00Z',
+    updated_at: '2026-12-07T00:00:00Z',
+  },
+]
+
+describe('SOOTY Query Syntax & 3-Pane Creator Workbench', () => {
+  it('parses, toggles, and removes SOOTY query predicates cleanly', () => {
+    const tokens = extractPredicateTokens('tag:ai -tag:archive stage:curated color:#6AA68D "hello"')
+    expect(tokens.map((t) => `${t.negated ? '-' : ''}${t.field}:${t.value}`)).toEqual([
+      'tag:ai',
+      '-tag:archive',
+      'stage:curated',
+      'color:#6AA68D',
+    ])
+    expect(removeQueryToken('tag:ai -tag:archive stage:curated', '-tag:archive')).toBe(
+      'tag:ai stage:curated',
+    )
+    expect(toggleQueryPredicate('tag:ai', 'stage', 'spark')).toBe('tag:ai stage:spark')
+    expect(toggleQueryPredicate('tag:ai stage:spark', 'stage', 'spark')).toBe('tag:ai')
+  })
+
+  it('renders 3-pane SOOTY shell with micro-preview tiles (image, audio waveform, code, web clip) and live query tokens', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.startsWith('/api/v1/auth/status')) {
+        return new Response(
+          JSON.stringify({ auth_required: false, authenticated: true, readonly_mode: false }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.startsWith('/api/v1/vault/facets')) {
+        return new Response(
+          JSON.stringify({
+            total: 4,
+            untagged_count: 1,
+            by_stage: { spark: 1, curated: 2, building: 1, realized: 0, monetized: 0 },
+            by_media_kind: { image: 1, audio: 1, document: 2, video: 0, interactive: 0 },
+            by_source_type: { local: 2, web: 1, cli: 1 },
+            by_aspect: {},
+            by_qa: {},
+            tags: [{ value: 'ui', count: 1 }],
+            top_colors: ['#6AA68D'],
+            smart_folder_counts: {},
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.startsWith('/api/v1/vault/assets')) {
+        return new Response(
+          JSON.stringify({ items: MOCK_ASSETS, total: 4, query_ms: 0.14 }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    const qc = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/library?q=tag:ui+-tag:archive']}>
+          <StudioRoutes />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    expect(screen.getByTestId('weft-shell')).toBeInTheDocument()
+    expect(screen.getByTestId('left-rail')).toBeInTheDocument()
+    expect(screen.getByTestId('top-query-bar')).toBeInTheDocument()
+    expect(screen.getByTestId('right-inspector')).toBeInTheDocument()
+
+    // Live query token chips parsed from URL
+    expect(screen.getAllByTestId('query-token-tag').length).toBe(2)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('asset-tile-ast_img_1')).toBeInTheDocument()
+      expect(screen.getByTestId('audio-tile-wave-ast_aud_2')).toBeInTheDocument()
+      expect(screen.getByText('bitset.go')).toBeInTheDocument()
+      expect(screen.getByText('sooty.app')).toBeInTheDocument()
+    })
+
+    // Toggle hairline filter strip & open 3-source Quick Capture Modal
+    fireEvent.click(screen.getByTestId('toggle-filter-strip'))
+    expect(screen.getByTestId('library-filter-strip')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('top-capture-btn'))
+    await waitFor(() => {
+      expect(screen.getByTestId('capture-tab-local')).toBeInTheDocument()
+      expect(screen.getByTestId('capture-tab-url')).toBeInTheDocument()
+      expect(screen.getByTestId('capture-tab-thought')).toBeInTheDocument()
+    })
+  })
+
+  it('shows First-Launch Welcome Canvas on empty library and seeds curated starter workspace on click', async () => {
+    let seeded = false
+    const calls: string[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      calls.push(`${init?.method ?? 'GET'} ${url}`)
+      if (url.startsWith('/api/v1/auth/status')) {
+        return new Response(
+          JSON.stringify({ auth_required: false, authenticated: true, readonly_mode: false }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url === '/api/v1/vault/starter:seed' && init?.method === 'POST') {
+        seeded = true
+        return new Response(
+          JSON.stringify({ seeded: true, asset_count: 4, project_count: 2 }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.startsWith('/api/v1/vault/assets')) {
+        return new Response(
+          JSON.stringify({ items: seeded ? MOCK_ASSETS : [], total: seeded ? 4 : 0, query_ms: 0.1 }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    const qc = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/library']}>
+          <StudioRoutes />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId('library-welcome-canvas')).toBeInTheDocument()
+    })
+    expect(screen.getByTestId('welcome-capture-btn')).toBeInTheDocument()
+    expect(screen.getByTestId('welcome-import-pack-btn')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('welcome-seed-btn'))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('asset-tile-ast_img_1')).toBeInTheDocument()
+    })
+    expect(calls).toContain('POST /api/v1/vault/starter:seed')
+  })
+
+  it('supports Arrow navigation, 1-5 rating, Space Quick Look, and Cmd+Z undo in library', async () => {
+    const patchBodies: Array<{ url: string; body: unknown }> = []
+    let undoCalled = false
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.startsWith('/api/v1/auth/status')) {
+        return new Response(
+          JSON.stringify({ auth_required: false, authenticated: true, readonly_mode: false }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.startsWith('/api/v1/vault/assets/ast_aud_2') && init?.method === 'PATCH') {
+        const parsed = JSON.parse(String(init.body ?? '{}')) as Record<string, unknown>
+        patchBodies.push({ url, body: parsed })
+        return new Response(
+          JSON.stringify({ ...MOCK_ASSETS[1], rating: parsed.rating ?? 4 }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url === '/api/v1/changes:undo' && init?.method === 'POST') {
+        undoCalled = true
+        return new Response(
+          JSON.stringify({ undone_change_id: 'chg_1', restored_count: 1 }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.startsWith('/api/v1/vault/assets')) {
+        return new Response(
+          JSON.stringify({ items: MOCK_ASSETS, total: 4, query_ms: 0.12 }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    const qc = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/library']}>
+          <StudioRoutes />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId('asset-tile-ast_img_1')).toBeInTheDocument()
+    })
+
+    // ArrowRight selects first, then second tile
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(useUIStore.getState().selectedAssetId).toBe('ast_img_1')
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(useUIStore.getState().selectedAssetId).toBe('ast_aud_2')
+
+    // Digit '5' immediately patches star rating on selected asset
+    fireEvent.keyDown(window, { key: '5' })
+    await waitFor(() => {
+      expect(patchBodies.some((p) => p.url.includes('ast_aud_2'))).toBe(true)
+    })
+    expect(patchBodies[0]?.body).toEqual({ rating: 5 })
+
+    // Space opens Quick Look Lightbox
+    fireEvent.keyDown(window, { key: ' ' })
+    await waitFor(() => {
+      expect(screen.getByTestId('asset-lightbox')).toBeInTheDocument()
+    })
+
+    // Escape closes Lightbox, then Cmd+Z triggers undo
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => {
+      expect(screen.queryByTestId('asset-lightbox')).not.toBeInTheDocument()
+    })
+    fireEvent.keyDown(window, { key: 'z', metaKey: true })
+    await waitFor(() => {
+      expect(undoCalled).toBe(true)
+    })
+  })
+})

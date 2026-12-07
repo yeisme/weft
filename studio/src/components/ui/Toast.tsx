@@ -10,9 +10,9 @@ const TONE_ICON: Record<ToastTone, typeof Info> = {
 }
 
 const TONE_COLOR: Record<ToastTone, string> = {
-  info: 'text-[var(--info)]',
-  success: 'text-[var(--emerald)]',
-  warning: 'text-[var(--amber)]',
+  info: 'text-[var(--signal)]',
+  success: 'text-[var(--ok)]',
+  warning: 'text-[var(--star)]',
   error: 'text-[var(--danger)]',
 }
 
@@ -31,20 +31,20 @@ export function ToastViewport() {
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed bottom-6 right-6 z-50 flex w-full max-w-sm flex-col gap-2"
+      className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-full max-w-xs flex-col gap-1.5"
     >
       {toasts.map((toast) => {
         const Icon = TONE_ICON[toast.tone]
         return (
           <div
             key={toast.id}
-            className="weft-glass weft-float pointer-events-auto flex items-start gap-3 rounded-2xl px-4 py-3"
+            className="weft-popover pointer-events-auto flex items-start gap-2.5 rounded-[8px] border border-[var(--line-strong)] px-3 py-2.5"
           >
-            <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${TONE_COLOR[toast.tone]}`} />
+            <Icon className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${TONE_COLOR[toast.tone]}`} />
             <div className="min-w-0 flex-1">
-              <div className="text-xs font-medium text-[var(--text-primary)]">{toast.title}</div>
+              <div className="text-xs font-medium text-[var(--ink)]">{toast.title}</div>
               {toast.description && (
-                <div className="mt-0.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                <div className="mt-0.5 text-[11px] leading-relaxed text-[var(--ink-2)]">
                   {toast.description}
                 </div>
               )}
@@ -53,9 +53,9 @@ export function ToastViewport() {
               type="button"
               onClick={() => dismissToast(toast.id)}
               aria-label="Dismiss notification"
-              className="rounded-full p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+              className="rounded-[4px] p-0.5 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-3 w-3" />
             </button>
           </div>
         )

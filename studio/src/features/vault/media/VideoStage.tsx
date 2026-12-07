@@ -28,9 +28,7 @@ export function VideoStage({ src, poster, title, readOnly = false }: VideoStageP
 
   const handleSetSpeed = (nextSpeed: number) => {
     setSpeed(nextSpeed)
-    if (videoRef.current) {
-      videoRef.current.playbackRate = nextSpeed
-    }
+    if (videoRef.current) videoRef.current.playbackRate = nextSpeed
   }
 
   const handleStepFrame = (direction: -1 | 1) => {
@@ -61,8 +59,9 @@ export function VideoStage({ src, poster, title, readOnly = false }: VideoStageP
       await ingestAsset({
         file: blob,
         filename: `${title.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40) || 'frame'}-${stamp}ms.png`,
-        title: `${title} · Frame ${(vid.currentTime || 0).toFixed(2)}s`,
-        kind: 'reference',
+        title: `${title} · ${(vid.currentTime || 0).toFixed(2)}s`,
+        stage: 'spark',
+        source_type: 'local',
         source_label: 'video-capture',
       })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
@@ -78,7 +77,7 @@ export function VideoStage({ src, poster, title, readOnly = false }: VideoStageP
   return (
     <div
       data-testid="media-stage-video"
-      className="relative flex h-full w-full flex-col items-center justify-center bg-[#090a0c] p-6 pb-20"
+      className="relative flex h-full w-full flex-col items-center justify-center bg-[#0d0d0c] p-6 pb-20"
     >
       <video
         ref={videoRef}
@@ -88,10 +87,10 @@ export function VideoStage({ src, poster, title, readOnly = false }: VideoStageP
         loop={loop}
         playsInline
         crossOrigin="anonymous"
-        className="max-h-[74vh] max-w-full rounded-2xl bg-black shadow-2xl"
+        className="max-h-[74vh] max-w-full rounded-[6px] bg-black"
       />
 
-      <div className="weft-glass absolute bottom-16 left-1/2 flex -translate-x-1/2 flex-wrap items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px]">
+      <div className="weft-glass absolute bottom-14 left-1/2 flex -translate-x-1/2 flex-wrap items-center gap-1.5 rounded-[6px] px-2.5 py-1 text-[11px]">
         <div className="flex items-center gap-0.5">
           {SPEEDS.map((sp) => (
             <button
@@ -99,10 +98,10 @@ export function VideoStage({ src, poster, title, readOnly = false }: VideoStageP
               type="button"
               data-testid={`video-speed-${sp}`}
               onClick={() => handleSetSpeed(sp)}
-              className={`rounded-full px-2 py-0.5 font-mono text-[10px] transition-colors cursor-pointer ${
+              className={`rounded-[4px] px-1.5 py-0.5 font-mono text-[10px] transition-colors cursor-pointer ${
                 speed === sp
                   ? 'bg-[var(--accent)] font-semibold text-[var(--accent-fg)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
               }`}
             >
               {sp}x
@@ -110,14 +109,14 @@ export function VideoStage({ src, poster, title, readOnly = false }: VideoStageP
           ))}
         </div>
 
-        <span className="h-3.5 w-px bg-[var(--border-strong)]" />
+        <span className="h-3.5 w-px bg-[var(--line-strong)]" />
 
         <button
           type="button"
           data-testid="video-frame-back"
           title={t('lightbox.frameBack')}
           onClick={() => handleStepFrame(-1)}
-          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+          className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
         >
           <SkipBack className="h-3 w-3" />
           <span className="font-mono text-[10px]">-1f</span>
@@ -127,7 +126,7 @@ export function VideoStage({ src, poster, title, readOnly = false }: VideoStageP
           data-testid="video-frame-forward"
           title={t('lightbox.frameForward')}
           onClick={() => handleStepFrame(1)}
-          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+          className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
         >
           <span className="font-mono text-[10px]">+1f</span>
           <SkipForward className="h-3 w-3" />
@@ -138,10 +137,10 @@ export function VideoStage({ src, poster, title, readOnly = false }: VideoStageP
           data-testid="video-loop-toggle"
           aria-pressed={loop}
           onClick={() => setLoop((v) => !v)}
-          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-1 rounded-[4px] px-2 py-0.5 transition-colors cursor-pointer ${
             loop
-              ? 'bg-[var(--emerald-bg)] text-[var(--emerald)]'
-              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              ? 'bg-[var(--ok-bg)] text-[var(--ok)]'
+              : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
           }`}
         >
           <Repeat className="h-3 w-3" />
@@ -150,19 +149,15 @@ export function VideoStage({ src, poster, title, readOnly = false }: VideoStageP
 
         {!readOnly && (
           <>
-            <span className="h-3.5 w-px bg-[var(--border-strong)]" />
+            <span className="h-3.5 w-px bg-[var(--line-strong)]" />
             <button
               type="button"
               data-testid="video-capture-frame-btn"
               disabled={capturing}
               onClick={() => void handleCaptureFrame()}
-              className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)] px-3 py-1 font-medium text-[var(--accent-fg)] transition-opacity hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-[4px] bg-[var(--accent)] px-2.5 py-0.5 font-medium text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-50 cursor-pointer"
             >
-              {capturing ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
-              ) : (
-                <Camera className="h-3 w-3" />
-              )}
+              {capturing ? <Loader2 className="h-3 w-3 animate-spin" /> : <Camera className="h-3 w-3" />}
               <span>{capturing ? t('lightbox.capturingFrame') : t('lightbox.captureFrame')}</span>
             </button>
           </>

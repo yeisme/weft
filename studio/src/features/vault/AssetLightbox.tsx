@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, PanelRightClose, PanelRightOpen, X } from 'l
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO, QAStatus } from '../../api/types.gen'
 import { useI18n } from '../../i18n'
-import { LightboxInspectorPane } from './LightboxInspectorPane'
+import { AssetInspector } from './AssetInspector'
 import { AudioStage } from './media/AudioStage'
 import { DocumentStage } from './media/DocumentStage'
 import { ImageStage, type LightboxBackdrop } from './media/ImageStage'
@@ -23,6 +23,7 @@ interface AssetLightboxProps {
   onUpdated: (asset: AssetDTO) => void
   onDeleted: (assetId: string) => void
   onFindSimilarColor: (hex: string) => void
+  onFilterByTag?: (tag: string) => void
   onSelectAssetId?: (assetId: string) => void
 }
 
@@ -39,6 +40,7 @@ export function AssetLightbox({
   onUpdated,
   onDeleted,
   onFindSimilarColor,
+  onFilterByTag,
   onSelectAssetId,
 }: AssetLightboxProps) {
   const { t } = useI18n()
@@ -58,6 +60,17 @@ export function AssetLightbox({
         return
       }
       if (editable) return
+      const kind = resolveAssetMediaKind(asset)
+      if (
+        e.key === ' ' &&
+        kind !== 'video' &&
+        kind !== 'audio' &&
+        !target?.closest('button, a')
+      ) {
+        e.preventDefault()
+        onClose()
+        return
+      }
       if (e.key.toLowerCase() === 'i' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault()
         setInspectorOpen((v) => !v)
@@ -90,7 +103,7 @@ export function AssetLightbox({
     mediaKind === 'document' ||
     mediaKind === 'interactive' ||
     isSandboxedHtmlOrSvg(blob?.mime, mediaKind)
-  const originalUrl = asset.media_url || resolveAssetMediaUrl(asset.id, 'original')
+  const originalUrl = asset.content_url || resolveAssetMediaUrl(asset.id, 'original')
   const imageUrl = asset.preview_url || resolveAssetMediaUrl(asset.id, 'preview1024')
 
   return (
@@ -102,10 +115,9 @@ export function AssetLightbox({
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
-      className="fixed inset-0 z-50 flex items-stretch gap-3 bg-black/85 p-3 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-stretch bg-black/80"
     >
-      {/* Full-bleed Universal Media Stage */}
-      <div className="weft-card weft-float relative flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-3xl">
+      <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-[var(--bg-canvas)]">
         {mediaKind === 'video' ? (
           <VideoStage src={originalUrl} title={asset.title || asset.id} readOnly={readOnly} />
         ) : mediaKind === 'audio' ? (
@@ -134,21 +146,21 @@ export function AssetLightbox({
           />
         )}
 
-        {/* Top-left floating metadata pill */}
-        <div className="weft-glass absolute left-4 top-4 z-10 flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[11px] text-[var(--text-primary)]">
-          <span className="max-w-[200px] truncate font-medium">{asset.title || asset.id}</span>
+        {/* Top-left metadata pill */}
+        <div className="weft-glass absolute left-3 top-3 z-10 flex items-center gap-2 rounded-[6px] px-2.5 py-1 text-[11px] text-[var(--ink)]">
+          <span className="max-w-[220px] truncate font-medium">{asset.title || asset.id}</span>
           {blob?.width && blob?.height && (
-            <span className="font-mono text-[var(--text-secondary)]">
+            <span className="font-mono text-[var(--ink-2)]">
               {blob.width}×{blob.height}
             </span>
           )}
-          <span className="rounded-full bg-[var(--bg-well)] px-2 py-0.5 font-mono text-[9px] uppercase text-[var(--text-muted)]">
+          <span className="rounded-[4px] bg-[var(--bg-rail)] px-1.5 py-0.5 font-mono text-[9px] uppercase text-[var(--ink-3)]">
             {mediaKind}
           </span>
         </div>
 
-        {/* Top-right inspector toggle & close buttons */}
-        <div className="absolute right-4 top-4 z-10 flex items-center gap-1.5">
+        {/* Top-right controls */}
+        <div className="absolute right-3 top-3 z-10 flex items-center gap-1.5">
           <button
             type="button"
             data-testid="lightbox-toggle-inspector"
@@ -156,24 +168,18 @@ export function AssetLightbox({
             aria-label={t('lightbox.toggleInspector')}
             aria-pressed={inspectorOpen}
             onClick={() => setInspectorOpen((v) => !v)}
-            className="weft-glass flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-primary)] transition-transform hover:scale-105 cursor-pointer"
+            className="weft-glass flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--ink)] cursor-pointer"
           >
-            {inspectorOpen ? (
-              <PanelRightClose className="h-4 w-4" />
-            ) : (
-              <PanelRightOpen className="h-4 w-4" />
-            )}
+            {inspectorOpen ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
           </button>
-          {!inspectorOpen && (
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close lightbox"
-              className="weft-glass flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-primary)] transition-transform hover:scale-105 cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close lightbox"
+            className="weft-glass flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--ink)] cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
 
         {hasPrev && (
@@ -181,9 +187,9 @@ export function AssetLightbox({
             type="button"
             onClick={onPrev}
             aria-label="Previous asset"
-            className="weft-glass absolute left-4 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-[var(--text-primary)] transition-transform hover:scale-105 cursor-pointer"
+            className="weft-glass absolute left-3 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[6px] text-[var(--ink)] cursor-pointer"
           >
-            <ChevronLeft className="h-5 w-5" />
+            <ChevronLeft className="h-4 w-4" />
           </button>
         )}
         {hasNext && (
@@ -191,29 +197,29 @@ export function AssetLightbox({
             type="button"
             onClick={onNext}
             aria-label="Next asset"
-            className="weft-glass absolute right-4 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-[var(--text-primary)] transition-transform hover:scale-105 cursor-pointer"
+            className="weft-glass absolute right-3 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[6px] text-[var(--ink)] cursor-pointer"
           >
-            <ChevronRight className="h-5 w-5" />
+            <ChevronRight className="h-4 w-4" />
           </button>
         )}
 
         {!readOnly && (
-          <div className="weft-glass absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full p-1 text-[11px]">
+          <div className="weft-glass absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-[6px] p-1 text-[11px]">
             {(
               [
-                ['approved', '1', t('vault.qaApproved')],
-                ['rejected', '2', t('vault.qaRejected')],
-                ['pending', '3', t('vault.qaPending')],
+                ['approved', '1', t('inspector.qaApproved')],
+                ['rejected', '2', t('inspector.qaRejected')],
+                ['pending', '3', t('inspector.qaPending')],
               ] as const
             ).map(([status, keyHint, label]) => (
               <button
                 key={status}
                 type="button"
                 onClick={() => void onQuickQA(asset, status)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-0.5 font-medium transition-colors cursor-pointer ${
                   asset.qa_status === status
                     ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]/65 hover:text-[var(--text-primary)]'
+                    : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
                 }`}
               >
                 <span className="font-mono text-[10px] opacity-60">{keyHint}</span>
@@ -224,16 +230,21 @@ export function AssetLightbox({
         )}
       </div>
 
-      {/* Symmetrical Floating Frosted Right Inspector Rail */}
       {inspectorOpen && (
-        <LightboxInspectorPane
-          asset={asset}
-          readOnly={readOnly}
-          onClose={onClose}
-          onUpdated={onUpdated}
-          onDeleted={onDeleted}
-          onFindSimilarColor={onFindSimilarColor}
-        />
+        <aside
+          data-testid="lightbox-inspector-rail"
+          className="h-full w-[296px] shrink-0 border-l border-[var(--line)] bg-[var(--bg-rail)]"
+        >
+          <AssetInspector
+            assetId={asset.id}
+            initialAsset={asset}
+            readOnly={readOnly}
+            onUpdated={onUpdated}
+            onDeleted={onDeleted}
+            onFilterByColor={onFindSimilarColor}
+            onFilterByTag={onFilterByTag}
+          />
+        </aside>
       )}
     </div>
   )

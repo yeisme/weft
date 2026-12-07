@@ -1,55 +1,53 @@
 import { host } from '../../host'
 import { encodePathSegment, request, requestWithMeta } from '../client'
 import type {
-  AssetAlphaFilter,
-  AssetAspectFilter,
   AssetDTO,
-  AssetKind,
   AssetRights,
   AssetSensitivity,
-  AssetSlot,
-  AssetViewID,
+  AssetSortMode,
+  AssetStage,
+  AutoTagRequest,
+  AutoTagResponse,
   BatchAssetsRequest,
   BatchAssetsResponse,
   CollectionDTO,
-  CollectionItemDTO,
   CollectionKind,
   CreateCollectionRequest,
-  CreateTemplateAssetLinkRequest,
   IngestAssetResponse,
-  LinkPurpose,
   ListAssetsResponse,
   ListCollectionsResponse,
-  ListTemplateAssetLinksResponse,
   MediaCapResponse,
+  MediaKind,
   MediaVariant,
   QAStatus,
-  SeedSamplesResponse,
-  TemplateAssetLinkDTO,
+  SourceType,
+  StarterSeedResponse,
+  SummarizeRequest,
+  SummarizeResponse,
   UpdateAssetRequest,
   UpdateCollectionRequest,
-  UpsertCollectionItemRequest,
   VaultFacetsResponse,
 } from '../types.gen'
 
 const BASE = '/api/v1/vault'
 
-/** Threshold above which desktop WebView requests a loopback capability URL for Range streaming. */
 export const LARGE_MEDIA_THRESHOLD_BYTES = 8 * 1024 * 1024
 
 export interface ListAssetsParams {
   q?: string
-  slot?: AssetSlot | string
+  stage?: AssetStage | string
+  type?: MediaKind | string
+  source?: SourceType | string
   tag?: string
-  qa?: QAStatus | string
-  kind?: AssetKind | string
-  view_id?: AssetViewID | string
-  color?: string
-  color_dist?: number
-  aspect?: AssetAspectFilter | string
-  alpha?: AssetAlphaFilter | string
   collection_id?: string
+  project_id?: string
+  color?: string
+  aspect?: string
+  qa?: QAStatus | string
+  rating_min?: number
+  sort?: AssetSortMode
   cursor?: string
+  limit?: number
 }
 
 export interface IngestAssetInput {
@@ -57,21 +55,17 @@ export interface IngestAssetInput {
   filename?: string
   title?: string
   note?: string
-  kind?: AssetKind | string
-  slot?: AssetSlot | string
-  view_id?: AssetViewID | string
-  rights?: AssetRights | string
-  sensitivity?: AssetSensitivity | string
+  summary?: string
+  stage?: AssetStage
+  rating?: number
+  source_type?: SourceType
+  source_url?: string
   source_label?: string
-}
-
-export interface ListLinksParams {
-  asset_id?: string
-  repo_id?: string
-  solution_ref?: string
-  role?: string
-  locale?: string
-  purpose?: LinkPurpose | string
+  language?: string
+  tags?: string[]
+  collection_id?: string
+  rights?: AssetRights
+  sensitivity?: AssetSensitivity
 }
 
 function sanitizeDisplayFilename(name?: string): string {
@@ -82,9 +76,7 @@ function sanitizeDisplayFilename(name?: string): string {
 
 function sanitizeSourceLabel(label?: string): string {
   const cleaned = (label ?? 'upload').trim()
-  if (!cleaned || /[\\/]/.test(cleaned)) {
-    return 'upload'
-  }
+  if (!cleaned || /[\\/]/.test(cleaned)) return 'upload'
   return cleaned.slice(0, 64)
 }
 
@@ -94,17 +86,21 @@ export function listAssets(
 ): Promise<ListAssetsResponse> {
   const sp = new URLSearchParams()
   if (params?.q) sp.set('q', params.q)
-  if (params?.slot) sp.set('slot', params.slot)
+  if (params?.stage) sp.set('stage', params.stage)
+  if (params?.type) sp.set('type', params.type)
+  if (params?.source) sp.set('source', params.source)
   if (params?.tag) sp.set('tag', params.tag)
-  if (params?.qa) sp.set('qa', params.qa)
-  if (params?.kind) sp.set('kind', params.kind)
-  if (params?.view_id) sp.set('view_id', params.view_id)
-  if (params?.color) sp.set('color', params.color)
-  if (params?.color_dist !== undefined) sp.set('color_dist', String(params.color_dist))
-  if (params?.aspect) sp.set('aspect', params.aspect)
-  if (params?.alpha) sp.set('alpha', params.alpha)
   if (params?.collection_id) sp.set('collection_id', params.collection_id)
+  if (params?.project_id) sp.set('project_id', params.project_id)
+  if (params?.color) sp.set('color', params.color)
+  if (params?.aspect) sp.set('aspect', params.aspect)
+  if (params?.qa) sp.set('qa', params.qa)
+  if (params?.rating_min !== undefined && params.rating_min > 0) {
+    sp.set('rating_min', String(params.rating_min))
+  }
+  if (params?.sort) sp.set('sort', params.sort)
   if (params?.cursor) sp.set('cursor', params.cursor)
+  if (params?.limit !== undefined) sp.set('limit', String(params.limit))
   const qs = sp.toString()
   return request<ListAssetsResponse>(`${BASE}/assets${qs ? `?${qs}` : ''}`, { signal })
 }
@@ -114,10 +110,7 @@ export async function getAsset(assetId: string, signal?: AbortSignal): Promise<A
     `${BASE}/assets/${encodePathSegment(assetId)}`,
     { signal },
   )
-  if (etag && !data.etag) {
-    return { ...data, etag }
-  }
-  return data
+  return etag && !data.etag ? { ...data, etag } : data
 }
 
 export function ingestAsset(
@@ -128,14 +121,18 @@ export function ingestAsset(
   const safeName = sanitizeDisplayFilename(
     input.filename ?? (input.file instanceof File ? input.file.name : undefined),
   )
-  // Streaming multipart ingest reads parts sequentially: append metadata BEFORE `file`
-  // so the server captures source_label/slot/title before streaming blob bytes.
+  // Streaming multipart ingest reads metadata fields before the `file` blob part.
   form.append('source_label', sanitizeSourceLabel(input.source_label))
   if (input.title) form.append('title', input.title)
   if (input.note) form.append('note', input.note)
-  if (input.kind) form.append('kind', input.kind)
-  if (input.slot) form.append('slot', input.slot)
-  if (input.view_id) form.append('view_id', input.view_id)
+  if (input.summary) form.append('summary', input.summary)
+  if (input.stage) form.append('stage', input.stage)
+  if (input.rating !== undefined) form.append('rating', String(input.rating))
+  if (input.source_type) form.append('source_type', input.source_type)
+  if (input.source_url) form.append('source_url', input.source_url)
+  if (input.language) form.append('language', input.language)
+  if (input.tags && input.tags.length > 0) form.append('tags', input.tags.join(','))
+  if (input.collection_id) form.append('collection_id', input.collection_id)
   if (input.rights) form.append('rights', input.rights)
   if (input.sensitivity) form.append('sensitivity', input.sensitivity)
   form.append('file', input.file, safeName)
@@ -150,33 +147,59 @@ export function ingestAsset(
 export async function patchAsset(
   assetId: string,
   body: UpdateAssetRequest,
-  ifMatch: string,
+  ifMatch?: string,
 ): Promise<AssetDTO> {
   const { data, etag } = await requestWithMeta<AssetDTO>(
     `${BASE}/assets/${encodePathSegment(assetId)}`,
-    {
-      method: 'PATCH',
-      body,
-      ifMatch,
-    },
+    { method: 'PATCH', body, ifMatch },
   )
-  if (etag && !data.etag) {
-    return { ...data, etag }
-  }
-  return data
+  return etag && !data.etag ? { ...data, etag } : data
 }
 
 export function deleteAsset(
   assetId: string,
-  ifMatch: string,
-): Promise<{ deleted?: string } | void> {
-  return request<{ deleted?: string } | void>(
-    `${BASE}/assets/${encodePathSegment(assetId)}`,
-    {
-      method: 'DELETE',
-      ifMatch,
-    },
+  ifMatch?: string,
+): Promise<{ deleted: string }> {
+  const suffix = ifMatch ? '' : '?force=true'
+  return request<{ deleted: string }>(
+    `${BASE}/assets/${encodePathSegment(assetId)}${suffix}`,
+    { method: 'DELETE', ifMatch },
   )
+}
+
+export function batchAssets(body: BatchAssetsRequest): Promise<BatchAssetsResponse> {
+  return request<BatchAssetsResponse>(`${BASE}/assets:batch`, {
+    method: 'POST',
+    body,
+  })
+}
+
+export function autoTagAsset(
+  assetId: string,
+  body: AutoTagRequest = {},
+): Promise<AutoTagResponse> {
+  return request<AutoTagResponse>(`${BASE}/assets/${encodePathSegment(assetId)}:auto-tag`, {
+    method: 'POST',
+    body,
+  })
+}
+
+export function summarizeAsset(
+  assetId: string,
+  body: SummarizeRequest = {},
+): Promise<SummarizeResponse> {
+  return request<SummarizeResponse>(`${BASE}/assets/${encodePathSegment(assetId)}:summarize`, {
+    method: 'POST',
+    body,
+  })
+}
+
+export function getVaultFacets(signal?: AbortSignal): Promise<VaultFacetsResponse> {
+  return request<VaultFacetsResponse>(`${BASE}/facets`, { signal })
+}
+
+export function seedStarterWorkspace(): Promise<StarterSeedResponse> {
+  return request<StarterSeedResponse>(`${BASE}/starter:seed`, { method: 'POST' })
 }
 
 export function listCollections(
@@ -189,130 +212,45 @@ export function listCollections(
   return request<ListCollectionsResponse>(`${BASE}/collections${qs ? `?${qs}` : ''}`, { signal })
 }
 
-export async function getCollection(
-  collectionId: string,
-  signal?: AbortSignal,
-): Promise<CollectionDTO> {
-  const { data, etag } = await requestWithMeta<CollectionDTO>(
-    `${BASE}/collections/${encodePathSegment(collectionId)}`,
-    { signal },
-  )
-  if (etag && !data.etag) {
-    return { ...data, etag }
-  }
-  return data
+export function createCollection(body: CreateCollectionRequest): Promise<CollectionDTO> {
+  return request<CollectionDTO>(`${BASE}/collections`, { method: 'POST', body })
 }
 
-export function createCollection(body: CreateCollectionRequest): Promise<CollectionDTO> {
-  return request<CollectionDTO>(`${BASE}/collections`, {
-    method: 'POST',
+export function patchCollection(
+  collectionId: string,
+  body: UpdateCollectionRequest,
+): Promise<CollectionDTO> {
+  return request<CollectionDTO>(`${BASE}/collections/${encodePathSegment(collectionId)}`, {
+    method: 'PATCH',
     body,
   })
 }
 
-export async function patchCollection(
+export function deleteCollection(collectionId: string): Promise<{ deleted: string }> {
+  return request<{ deleted: string }>(`${BASE}/collections/${encodePathSegment(collectionId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function addCollectionItem(
   collectionId: string,
-  body: UpdateCollectionRequest,
-  ifMatch: string,
+  assetId: string,
+  position?: number,
 ): Promise<CollectionDTO> {
-  const { data, etag } = await requestWithMeta<CollectionDTO>(
-    `${BASE}/collections/${encodePathSegment(collectionId)}`,
-    {
-      method: 'PATCH',
-      body,
-      ifMatch,
-    },
-  )
-  if (etag && !data.etag) {
-    return { ...data, etag }
-  }
-  return data
-}
-
-export function deleteCollection(
-  collectionId: string,
-  ifMatch: string,
-): Promise<{ deleted?: string } | void> {
-  return request<{ deleted?: string } | void>(
-    `${BASE}/collections/${encodePathSegment(collectionId)}`,
-    {
-      method: 'DELETE',
-      ifMatch,
-    },
-  )
-}
-
-export function getVaultFacets(signal?: AbortSignal): Promise<VaultFacetsResponse> {
-  return request<VaultFacetsResponse>(`${BASE}/facets`, { signal })
-}
-
-export function upsertCollectionItem(
-  collectionId: string,
-  body: UpsertCollectionItemRequest,
-  ifMatch?: string,
-): Promise<CollectionItemDTO | CollectionDTO> {
-  return request<CollectionItemDTO | CollectionDTO>(
-    `${BASE}/collections/${encodePathSegment(collectionId)}/items`,
-    {
-      method: 'PUT',
-      body,
-      ifMatch,
-    },
-  )
+  return request<CollectionDTO>(`${BASE}/collections/${encodePathSegment(collectionId)}/items`, {
+    method: 'POST',
+    body: position !== undefined ? { asset_id: assetId, position } : { asset_id: assetId },
+  })
 }
 
 export function removeCollectionItem(
   collectionId: string,
   assetId: string,
-): Promise<void> {
-  return request<void>(
+): Promise<{ removed: string }> {
+  return request<{ removed: string }>(
     `${BASE}/collections/${encodePathSegment(collectionId)}/items/${encodePathSegment(assetId)}`,
-    {
-      method: 'DELETE',
-    },
+    { method: 'DELETE' },
   )
-}
-
-export function batchAssets(body: BatchAssetsRequest): Promise<BatchAssetsResponse> {
-  return request<BatchAssetsResponse>(`${BASE}/assets:batch`, {
-    method: 'POST',
-    body,
-  })
-}
-
-export function seedVaultSamples(): Promise<SeedSamplesResponse> {
-  return request<SeedSamplesResponse>(`${BASE}/samples:seed`, {
-    method: 'POST',
-    body: {},
-  })
-}
-
-export function listLinks(
-  params?: ListLinksParams,
-  signal?: AbortSignal,
-): Promise<ListTemplateAssetLinksResponse> {
-  const sp = new URLSearchParams()
-  if (params?.asset_id) sp.set('asset_id', params.asset_id)
-  if (params?.repo_id) sp.set('repo_id', params.repo_id)
-  if (params?.solution_ref) sp.set('solution_ref', params.solution_ref)
-  if (params?.role) sp.set('role', params.role)
-  if (params?.locale) sp.set('locale', params.locale)
-  if (params?.purpose) sp.set('purpose', params.purpose)
-  const qs = sp.toString()
-  return request<ListTemplateAssetLinksResponse>(`${BASE}/links${qs ? `?${qs}` : ''}`, { signal })
-}
-
-export function createLink(body: CreateTemplateAssetLinkRequest): Promise<TemplateAssetLinkDTO> {
-  return request<TemplateAssetLinkDTO>(`${BASE}/links`, {
-    method: 'POST',
-    body,
-  })
-}
-
-export function deleteLink(linkId: string): Promise<void> {
-  return request<void>(`${BASE}/links/${encodePathSegment(linkId)}`, {
-    method: 'DELETE',
-  })
 }
 
 export function requestMediaCap(
@@ -327,12 +265,6 @@ export function requestMediaCap(
   })
 }
 
-/**
- * Dual-channel zero-path-leak media URL resolver:
- * - On MyGo desktop host for derived thumb256/preview1024: same-origin `/media/{assetId}/{variant}`
- *   served over `mygo://localhost` with immutable ETag caching and zero Canvas CORS pollution.
- * - On Browser host or `original` variant: `/api/v1/vault/assets/{assetId}/content?variant=...`.
- */
 export function resolveAssetMediaUrl(
   assetId: string,
   variant: MediaVariant = 'thumb256',
@@ -345,43 +277,10 @@ export function resolveAssetMediaUrl(
   return `${BASE}/assets/${encodedId}/content?variant=${encodeURIComponent(variant)}`
 }
 
-export function needsCapabilityMediaStream(
-  asset: Pick<AssetDTO, 'blob'>,
-  variant: MediaVariant = 'original',
-): boolean {
-  if (variant === 'thumb256') return false
-  const mime = asset.blob?.mime ?? ''
-  const size = asset.blob?.size ?? 0
-  if (mime.startsWith('video/') || mime.startsWith('audio/')) {
-    return true
-  }
-  return variant === 'original' && size > LARGE_MEDIA_THRESHOLD_BYTES
-}
-
-/**
- * Resolves a media URL suitable for large (>8 MiB) originals or Range-seekable video/audio.
- * Uses POST /api/v1/vault/media-cap when streaming over loopback capability server is needed,
- * falling back cleanly to resolveAssetMediaUrl if the capability endpoint is unavailable.
- */
-export async function resolveLargeMediaUrl(
-  asset: Pick<AssetDTO, 'id' | 'blob'>,
-  variant: MediaVariant = 'original',
-  hostKind: 'browser' | 'mygo' = host.kind,
-  signal?: AbortSignal,
-): Promise<string> {
-  if (needsCapabilityMediaStream(asset, variant)) {
-    try {
-      const cap = await requestMediaCap(asset.id, variant, signal)
-      if (cap?.url) {
-        return cap.url
-      }
-    } catch {
-      // Fallback to standard HTTP content endpoint.
-    }
-  }
-  return resolveAssetMediaUrl(asset.id, variant, hostKind)
-}
-
 export function formatWeftAssetRef(assetId: string): string {
   return `weft://asset/${assetId}`
+}
+
+export function formatTagLabel(tag: { ns: string; value: string }): string {
+  return !tag.ns || tag.ns === 'tag' ? tag.value : `${tag.ns}:${tag.value}`
 }

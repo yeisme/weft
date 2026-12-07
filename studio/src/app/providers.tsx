@@ -4,7 +4,6 @@ import { WeftEventStream } from '../api/sse'
 import { ToastViewport } from '../components/ui/Toast'
 import { host } from '../host'
 import { useI18nStore } from '../i18n'
-import { installBeforeUnloadGuard, useDraftsStore } from '../state/drafts'
 import { queryClient } from '../state/queryClient'
 import { applyThemeToDocument, useUIStore } from '../state/ui'
 import { ErrorBoundary } from './ErrorBoundary'
@@ -29,13 +28,10 @@ export function AppProviders({ children }: ProvidersProps) {
 
   useEffect(() => {
     void host.refreshCapabilities?.()
-    void useDraftsStore.getState().hydrateFromStorage()
-    const uninstallGuard = installBeforeUnloadGuard()
     const stream = new WeftEventStream(queryClient)
     stream.start()
     return () => {
       stream.stop()
-      uninstallGuard()
     }
   }, [])
 

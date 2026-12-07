@@ -16,10 +16,10 @@ export const ALERT_META: Record<
   AlertKind,
   { border: string; bg: string; color: string; labelZh: string; labelEn: string }
 > = {
-  NOTE: { border: 'var(--info-border)', bg: 'var(--info-bg)', color: 'var(--info)', labelZh: '说明 NOTE', labelEn: 'NOTE' },
-  TIP: { border: 'var(--emerald-border)', bg: 'var(--emerald-bg)', color: 'var(--emerald)', labelZh: '技巧 TIP', labelEn: 'TIP' },
-  IMPORTANT: { border: 'var(--pal-violet)', bg: 'var(--pal-violet-bg)', color: 'var(--pal-violet)', labelZh: '重要 IMPORTANT', labelEn: 'IMPORTANT' },
-  WARNING: { border: 'var(--amber-border)', bg: 'var(--amber-bg)', color: 'var(--amber)', labelZh: '注意 WARNING', labelEn: 'WARNING' },
+  NOTE: { border: 'var(--signal-border)', bg: 'var(--signal-bg)', color: 'var(--signal)', labelZh: '说明 NOTE', labelEn: 'NOTE' },
+  TIP: { border: 'var(--ok-border)', bg: 'var(--ok-bg)', color: 'var(--ok)', labelZh: '技巧 TIP', labelEn: 'TIP' },
+  IMPORTANT: { border: 'var(--line-strong)', bg: 'var(--bg-rail)', color: 'var(--ink)', labelZh: '重要 IMPORTANT', labelEn: 'IMPORTANT' },
+  WARNING: { border: 'var(--star-border)', bg: 'var(--star-bg)', color: 'var(--star)', labelZh: '注意 WARNING', labelEn: 'WARNING' },
   CAUTION: { border: 'var(--danger-border)', bg: 'var(--danger-bg)', color: 'var(--danger)', labelZh: '警示 CAUTION', labelEn: 'CAUTION' },
 }
 
@@ -74,7 +74,8 @@ export function extractMarkdownSections(markdown: string): MarkdownSection[] {
   })
 }
 
-const INLINE_TOKEN_RE = /(\{\{[a-zA-Z0-9_.-]+\}\}|weft:\/\/asset\/[a-zA-Z0-9_.-]+)/g
+const INLINE_TOKEN_RE =
+  /(\{\{[a-zA-Z0-9_.-]+\}\}|weft:\/\/asset\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*)/g
 
 export function parseInlineWeftTokens(text: string): InlineWeftToken[] {
   if (!text) return []
@@ -113,37 +114,10 @@ export function parseAlertMarker(text: string): { kind: AlertKind; remainder: st
 }
 
 const CODE_KEYWORDS = new Set([
-  'const',
-  'let',
-  'var',
-  'function',
-  'return',
-  'if',
-  'else',
-  'for',
-  'while',
-  'import',
-  'export',
-  'from',
-  'type',
-  'interface',
-  'async',
-  'await',
-  'true',
-  'false',
-  'null',
-  'undefined',
-  'func',
-  'package',
-  'struct',
-  'def',
-  'class',
-  'SELECT',
-  'FROM',
-  'WHERE',
-  'INSERT',
-  'UPDATE',
-  'DELETE',
+  'const', 'let', 'var', 'function', 'return', 'if', 'else', 'for', 'while',
+  'import', 'export', 'from', 'type', 'interface', 'async', 'await', 'true',
+  'false', 'null', 'undefined', 'func', 'package', 'struct', 'def', 'class',
+  'SELECT', 'FROM', 'WHERE', 'INSERT', 'UPDATE', 'DELETE',
 ])
 
 const SYNTAX_RE =
@@ -157,9 +131,7 @@ export function tokenizeCodeLine(line: string, lang?: string): SyntaxToken[] {
   SYNTAX_RE.lastIndex = 0
   let m: RegExpExecArray | null = SYNTAX_RE.exec(line)
   while (m !== null) {
-    if (m.index > last) {
-      tokens.push({ type: 'plain', text: line.slice(last, m.index) })
-    }
+    if (m.index > last) tokens.push({ type: 'plain', text: line.slice(last, m.index) })
     const tok = m[0]
     if (tok.startsWith('//') || (isCommentHash && tok.startsWith('#'))) {
       tokens.push({ type: 'comment', text: tok })
@@ -167,11 +139,7 @@ export function tokenizeCodeLine(line: string, lang?: string): SyntaxToken[] {
       tokens.push({ type: 'var', text: tok })
     } else if (tok.startsWith('"') || tok.startsWith("'")) {
       const rest = line.slice(m.index + tok.length)
-      if (/^\s*:/.test(rest)) {
-        tokens.push({ type: 'key', text: tok })
-      } else {
-        tokens.push({ type: 'string', text: tok })
-      }
+      tokens.push({ type: /^\s*:/.test(rest) ? 'key' : 'string', text: tok })
     } else if (/^\d/.test(tok)) {
       tokens.push({ type: 'number', text: tok })
     } else if (/^\s*:/.test(line.slice(m.index + tok.length))) {
@@ -184,8 +152,6 @@ export function tokenizeCodeLine(line: string, lang?: string): SyntaxToken[] {
     last = m.index + tok.length
     m = SYNTAX_RE.exec(line)
   }
-  if (last < line.length) {
-    tokens.push({ type: 'plain', text: line.slice(last) })
-  }
+  if (last < line.length) tokens.push({ type: 'plain', text: line.slice(last) })
   return tokens
 }

@@ -1,0 +1,116 @@
+import type { CreatorProjectDTO, LicenseTier } from '../../api/types.gen'
+
+export type CommercialLicenseTab = 'personal' | 'commercial' | 'team' | 'mit'
+
+export function formatMoney(cents: number, currency = 'USD'): string {
+  const amount = (cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)
+  return currency === 'CNY' ? `¥${amount}` : `$${amount}`
+}
+
+export function projectItemCount(prj: CreatorProjectDTO): number {
+  if (prj.assets && prj.assets.length > 0) return prj.assets.length
+  if (prj.asset_counts) {
+    return Object.values(prj.asset_counts).reduce((sum, n) => sum + (Number(n) || 0), 0)
+  }
+  return 0
+}
+
+export function resolveCommercialTab(prj: CreatorProjectDTO): CommercialLicenseTab | 'private' {
+  if (prj.license_tier === 'free') return 'mit'
+  if (prj.license_tier === 'paid') return 'personal'
+  if (prj.license_tier === 'commercial') {
+    return prj.price_cents >= 9900 ? 'team' : 'commercial'
+  }
+  return 'private'
+}
+
+export function licensePatchForTab(
+  tab: CommercialLicenseTab,
+  currentPriceCents: number,
+): { license_tier: LicenseTier; price_cents: number } {
+  if (tab === 'mit') {
+    return { license_tier: 'free', price_cents: 0 }
+  }
+  if (tab === 'personal') {
+    return {
+      license_tier: 'paid',
+      price_cents: currentPriceCents > 0 && currentPriceCents < 5900 ? currentPriceCents : 2900,
+    }
+  }
+  if (tab === 'commercial') {
+    return {
+      license_tier: 'commercial',
+      price_cents: currentPriceCents >= 4900 && currentPriceCents < 9900 ? currentPriceCents : 5900,
+    }
+  }
+  return {
+    license_tier: 'commercial',
+    price_cents: currentPriceCents >= 9900 ? currentPriceCents : 12900,
+  }
+}
+
+export function buildTierSummaryLine(prj: CreatorProjectDTO): string {
+  if (prj.license_tier === 'free' || prj.price_cents === 0) {
+    return 'MIT · Free ($0)'
+  }
+  const base = prj.price_cents
+  const cur = prj.currency || 'USD'
+  const personal = formatMoney(base, cur)
+  const commercial = formatMoney(Math.round((base * 2) / 100) * 100, cur)
+  const team = formatMoney(Math.round((base * 4) / 100) * 100, cur)
+  return `Personal ${personal} · Commercial ${commercial} · Team ${team}`
+}
+
+export function buildGumroadXListingMarkdown(prj: CreatorProjectDTO): string {
+  const itemCount = projectItemCount(prj)
+  const isFree = prj.license_tier === 'free' || prj.price_cents === 0
+  const cur = prj.currency || 'USD'
+  const headlinePrice = isFree ? 'Free (MIT)' : formatMoney(prj.price_cents, cur)
+  const tagLine = (prj.tags ?? []).map((t) => `#${t}`).join(' ')
+  const assetBullets = (prj.assets ?? [])
+    .slice(0, 8)
+    .map((link) => `- ${link.asset?.title || link.asset_id} (${link.role})`)
+
+  const gumroad = [
+    `# ${prj.title}`,
+    '',
+    prj.summary || 'Curated local-first creator release packaged with Weft.',
+    '',
+    '## What You Get',
+    itemCount > 0
+      ? `- **${itemCount} curated creator assets** bundled inside a verified \`.weftpack\` archive`
+      : '- Portable `.weftpack` archive with SHA-256 content verification',
+    '- Privacy-safe export (zero local host paths, private assets excluded)',
+    '- 1-click import into Weft (`Monetize -> Import .weftpack`)',
+    ...assetBullets,
+    '',
+    '## License & Pricing',
+    isFree
+      ? '- **MIT / Free**: $0 — open for personal & commercial creator workflows'
+      : [
+          `- **Personal**: ${formatMoney(prj.price_cents, cur)} — single creator & personal projects`,
+          `- **Commercial**: ${formatMoney(Math.round((prj.price_cents * 2) / 100) * 100, cur)} — unlimited client & commercial use`,
+          `- **Team (up to 10 seats)**: ${formatMoney(Math.round((prj.price_cents * 4) / 100) * 100, cur)} — shared studio rights`,
+        ].join('\n'),
+    prj.showcase_url ? `\n- **Live Link**: ${prj.showcase_url}` : '',
+    prj.markdown_doc ? `\n## Notes\n\n${prj.markdown_doc.trim()}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
+
+  const xPost = [
+    '---',
+    '### X / Twitter Launch Post',
+    '',
+    `Just shipped **${prj.title}** (${headlinePrice}).`,
+    '',
+    prj.summary || 'Packaged straight from my local Weft creator vault into a portable .weftpack.',
+    itemCount > 0 ? `\nIncludes ${itemCount} curated assets + ready-to-import .weftpack.` : '',
+    prj.showcase_url ? `\nGet it here: ${prj.showcase_url}` : '',
+    tagLine ? `\n${tagLine}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
+
+  return `${gumroad}\n\n${xPost}\n`
+}

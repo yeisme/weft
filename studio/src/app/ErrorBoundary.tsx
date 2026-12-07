@@ -18,7 +18,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   componentDidCatch(_error: Error, _info: ErrorInfo): void {
-    // Error details are captured in state and displayed safely without host paths.
+    // Error details are rendered safely without exposing host paths.
   }
 
   private handleReset = () => {
@@ -26,20 +26,18 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   render() {
-    if (!this.state.error) {
-      return this.props.children
-    }
+    if (!this.state.error) return this.props.children
     return (
       <div className="flex h-full min-h-[320px] items-center justify-center bg-[var(--bg-canvas)] p-6">
-        <div className="w-full max-w-md rounded-xl border border-[var(--danger-border)] bg-[var(--bg-panel)] p-6 shadow-xl">
-          <div className="flex items-center gap-2.5 text-[var(--danger)]">
-            <AlertTriangle className="h-5 w-5 shrink-0" />
-            <h1 className="text-sm font-semibold">Studio encountered an unexpected view error</h1>
+        <div className="w-full max-w-md rounded-[8px] border border-[var(--danger-border)] bg-[var(--bg-surface)] p-5">
+          <div className="flex items-center gap-2 text-[var(--danger)]">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <h1 className="text-sm font-semibold">Weft encountered a view error</h1>
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
-            Unsaved prompt drafts remain preserved in local storage. You can reset this view or reload the studio.
+          <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-2)]">
+            Your local vault data is safe. You can retry rendering this view or reload Weft.
           </p>
-          <pre className="mt-3 max-h-28 overflow-auto rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-2.5 text-[11px] text-[var(--text-muted)]">
+          <pre className="mt-3 max-h-28 overflow-auto rounded-[6px] border border-[var(--line)] bg-[var(--bg-rail)] p-2.5 text-[11px] text-[var(--ink-2)]">
             {this.state.error.message}
           </pre>
           <div className="mt-4 flex items-center justify-end gap-2">
@@ -48,7 +46,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               Try again
             </Button>
             <Button variant="primary" onClick={() => window.location.reload()}>
-              Reload Studio
+              Reload
             </Button>
           </div>
         </div>

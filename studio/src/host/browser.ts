@@ -15,9 +15,7 @@ async function fallbackCopyText(text: string): Promise<void> {
     await navigator.clipboard.writeText(text)
     return
   }
-  if (typeof document === 'undefined') {
-    return
-  }
+  if (typeof document === 'undefined') return
   const textarea = document.createElement('textarea')
   textarea.value = text
   textarea.setAttribute('readonly', '')
@@ -51,9 +49,7 @@ function extractClipboardImage(event?: ClipboardEvent): File | null {
     }
   }
   for (const file of Array.from(dt.files ?? [])) {
-    if (file.type.startsWith('image/')) {
-      return file
-    }
+    if (file.type.startsWith('image/')) return file
   }
   return null
 }
@@ -67,25 +63,16 @@ export function createBrowserHost(): HostAdapter {
       return BROWSER_CAPS
     },
 
-    async pickRepository() {
-      // Browser mode uses NewRepoModal with allowlisted root_alias + rel_subdir.
-      return null
-    },
-
     async importFiles(_opts?: ImportFilesOptions) {
-      // Browser mode uses IngestDrop file input / drag-and-drop multipart upload.
       return null
     },
 
     async pasteToVault(e?: ClipboardEvent) {
       const file = extractClipboardImage(e)
-      if (!file) {
-        return null
-      }
+      if (!file) return null
       const form = new FormData()
-      // Append metadata parts before `file` for streaming multipart ingest.
       form.append('source_label', 'clipboard')
-      form.append('kind', 'reference')
+      form.append('stage', 'spark')
       form.append('file', file, file.name || 'clipboard.png')
       return request<IngestAssetResponse>('/api/v1/vault/assets:ingest', {
         method: 'POST',

@@ -1,4 +1,4 @@
-import type { IngestAssetResponse, RepoGrantDTO } from '../api/types.gen'
+import type { IngestAssetResponse } from '../api/types.gen'
 import type {
   HostAdapter,
   HostCaps,
@@ -17,11 +17,6 @@ interface MyGoGlobalScope {
   mygo?: Partial<MyGoBridge> | null
 }
 
-/**
- * Default capabilities on MyGo WebView windows prior to Host.Capabilities hydration.
- * Per MyGo v0.6.3 runtime findings (#5), StartDataDrag is native-UI-only, so
- * dragOut defaults strictly to false in WebView mode.
- */
 const DEFAULT_MYGO_CAPS: HostCaps = Object.freeze({
   nativeDialogs: true,
   clipboardImage: true,
@@ -31,9 +26,7 @@ const DEFAULT_MYGO_CAPS: HostCaps = Object.freeze({
 })
 
 function resolveBridge(scope: unknown = globalThis): MyGoBridge | null {
-  if (!scope || typeof scope !== 'object') {
-    return null
-  }
+  if (!scope || typeof scope !== 'object') return null
   const candidate = (scope as MyGoGlobalScope).mygo
   if (!candidate || typeof candidate !== 'object' || typeof candidate.call !== 'function') {
     return null
@@ -50,9 +43,7 @@ export function detectMygo(scope: unknown = globalThis): boolean {
 }
 
 function parseHostCaps(raw: unknown): HostCaps {
-  if (!raw || typeof raw !== 'object') {
-    return DEFAULT_MYGO_CAPS
-  }
+  if (!raw || typeof raw !== 'object') return DEFAULT_MYGO_CAPS
   const obj = raw as Record<string, unknown>
   const bool = (camel: string, snake: string, fallback: boolean): boolean => {
     if (typeof obj[camel] === 'boolean') return obj[camel] as boolean
@@ -79,14 +70,8 @@ function isSafeExternalUrl(rawUrl: string): boolean {
 
 export function sanitizeStudioRoute(route: string): string {
   const trimmed = route.trim()
-  if (!trimmed) {
-    return '/library'
-  }
-  if (
-    !trimmed.startsWith('/') ||
-    trimmed.startsWith('//') ||
-    /[\\\r\n\0]/.test(trimmed)
-  ) {
+  if (!trimmed) return '/library'
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || /[\\\r\n\0]/.test(trimmed)) {
     throw new Error('Invalid studio navigation route.')
   }
   return trimmed
@@ -100,9 +85,7 @@ function extractHandoffRoute(payload: unknown): string | null {
       return null
     }
   }
-  if (!payload || typeof payload !== 'object') {
-    return null
-  }
+  if (!payload || typeof payload !== 'object') return null
   const record = payload as Record<string, unknown>
   const candidate =
     typeof record.route === 'string'
@@ -112,9 +95,7 @@ function extractHandoffRoute(payload: unknown): string | null {
         : typeof record.target_route === 'string'
           ? record.target_route
           : ''
-  if (!candidate) {
-    return null
-  }
+  if (!candidate) return null
   try {
     return sanitizeStudioRoute(candidate)
   } catch {
@@ -123,13 +104,9 @@ function extractHandoffRoute(payload: unknown): string | null {
 }
 
 /**
- * Creates the MyGo desktop HostAdapter bound to the 11-method Go Host facade:
- * Capabilities, PickRepository, ImportFiles, PasteClipboardToVault, CopyText,
- * CopyAsset, DragAssetOut, RevealAsset, OpenExternal, ToggleCapsule, OpenMain.
- *
- * Security invariants:
- * - Never touches host absolute paths (opaque IDs and repo grants only).
- * - Never subscribes to file drop events in JS (handled strictly in Go).
+ * Creates the MyGo desktop HostAdapter bound to the 10-method Go Host facade:
+ * Capabilities, ImportFiles, PasteClipboardToVault, CopyText, CopyAsset,
+ * DragAssetOut, RevealAsset, OpenExternal, ToggleCapsule, OpenMain.
  */
 export function createMygoHost(scope: unknown = globalThis): HostAdapter {
   const bridge = resolveBridge(scope)
@@ -142,7 +119,7 @@ export function createMygoHost(scope: unknown = globalThis): HostAdapter {
   const callHost = <T>(method: string, ...args: unknown[]): Promise<T> =>
     bridge.call(`Host.${method}`, ...args) as Promise<T>
 
-  const adapter: HostAdapter = {
+  return {
     kind: 'mygo',
 
     get caps(): HostCaps {
@@ -157,17 +134,6 @@ export function createMygoHost(scope: unknown = globalThis): HostAdapter {
         currentCaps = DEFAULT_MYGO_CAPS
       }
       return currentCaps
-    },
-
-    async pickRepository(): Promise<RepoGrantDTO | null> {
-      const res = await callHost<RepoGrantDTO | null>('PickRepository')
-      if (!res || typeof res.repo_id !== 'string' || !res.repo_id) {
-        return null
-      }
-      return {
-        repo_id: res.repo_id,
-        display_label: res.display_label || res.repo_id,
-      }
     },
 
     async importFiles(opts?: ImportFilesOptions): Promise<ImportFilesResult | null> {
@@ -193,11 +159,7 @@ export function createMygoHost(scope: unknown = globalThis): HostAdapter {
     },
 
     async reveal(target: RevealTarget): Promise<void> {
-      if (target.kind === 'asset') {
-        await callHost<void>('RevealAsset', target.assetId)
-        return
-      }
-      throw new Error('Only asset reveal is supported by desktop host.')
+      await callHost<void>('RevealAsset', target.assetId)
     },
 
     async openExternal(url: string): Promise<void> {
@@ -218,39 +180,28 @@ export function createMygoHost(scope: unknown = globalThis): HostAdapter {
     },
 
     onHostEvent(cb: (e: HostEvent) => void): () => void {
-      if (typeof bridge.on !== 'function') {
-        return () => {}
-      }
-
+      if (typeof bridge.on !== 'function') return () => {}
       const handleHandoff = (payload: unknown) => {
         const route = extractHandoffRoute(payload)
-        if (route) {
-          cb({ type: 'capsule.handoff', route })
-        }
+        if (route) cb({ type: 'capsule.handoff', route })
       }
-
       const handleHostState = (payload: unknown) => {
-        const record = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : {}
+        const record =
+          payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : {}
         const online = typeof record.online === 'boolean' ? record.online : true
         cb({ type: 'host.state', online })
       }
-
       const unsubs = [
         bridge.on('capsule.handoff', handleHandoff),
         bridge.on('CapsuleHandoff', handleHandoff),
         bridge.on('host.state', handleHostState),
         bridge.on('HostState', handleHostState),
       ]
-
       return () => {
         for (const off of unsubs) {
-          if (typeof off === 'function') {
-            off()
-          }
+          if (typeof off === 'function') off()
         }
       }
     },
   }
-
-  return adapter
 }
