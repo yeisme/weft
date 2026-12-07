@@ -228,6 +228,10 @@ func runDaemonStatus(ctx context.Context, args []string, stdout, stderr io.Write
 	}
 
 	st := collectDaemonStatus(ctx, paths)
+	for deadline := time.Now().Add(time.Second); st.Running && st.PID == 0 && time.Now().Before(deadline); {
+		time.Sleep(25 * time.Millisecond)
+		st = collectDaemonStatus(ctx, paths)
+	}
 	if *jsonOut {
 		return writeJSON(stdout, stderr, st)
 	}
@@ -362,6 +366,10 @@ func runDaemonRestart(ctx context.Context, args []string, stdout, stderr io.Writ
 	cli.CloseIdleConnections()
 
 	st := collectDaemonStatus(ctx, paths)
+	for deadline := time.Now().Add(time.Second); st.Running && st.PID == 0 && time.Now().Before(deadline); {
+		time.Sleep(25 * time.Millisecond)
+		st = collectDaemonStatus(ctx, paths)
+	}
 	if *jsonOut {
 		return writeJSON(stdout, stderr, map[string]any{
 			"restarted":   true,

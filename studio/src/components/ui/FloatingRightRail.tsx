@@ -87,9 +87,9 @@ export function FloatingRightRail({
       role={embedded ? 'complementary' : 'dialog'}
       aria-modal={embedded ? undefined : backdrop ? 'true' : undefined}
       style={{ width: `${currentWidth}px`, maxWidth: 'calc(100vw - 24px)' }}
-      className={`weft-glass weft-float relative flex flex-col overflow-hidden rounded-3xl ${
+      className={`weft-glass weft-float flex flex-col overflow-hidden rounded-3xl ${
         embedded
-          ? 'h-full shrink-0'
+          ? 'relative h-full shrink-0'
           : 'fixed bottom-3 right-3 top-3 z-50'
       }`}
     >

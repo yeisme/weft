@@ -216,7 +216,9 @@ export function AgentTeamTab({ agents, providers, writeDisabled }: AgentTeamTabP
               {t('agent.allowedToolsLabel')}
             </span>
             <div className="flex flex-wrap gap-1">
-              {MCP_TOOL_NAMES.map((tool) => {
+              {MCP_TOOL_NAMES.filter(
+                (tool) => tool !== 'weft_asset_ingest' && tool !== 'weft_evidence_record',
+              ).map((tool) => {
                 const active = allowedTools.includes(tool)
                 return (
                   <button

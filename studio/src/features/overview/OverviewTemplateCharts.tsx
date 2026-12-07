@@ -28,6 +28,7 @@ const TOOLTIP_STYLE = {
 }
 
 interface TreemapTileProps {
+  depth?: number
   x?: number
   y?: number
   width?: number
@@ -40,6 +41,7 @@ interface TreemapTileProps {
 }
 
 function CustomTreemapTile({
+  depth = 1,
   x = 0,
   y = 0,
   width = 0,
@@ -50,7 +52,7 @@ function CustomTreemapTile({
   demoCount = 0,
   onSelectCategory,
 }: TreemapTileProps) {
-  if (width < 4 || height < 4) return null
+  if (depth !== 1 || width < 4 || height < 4) return null
   const ratio = count > 0 ? Math.min(1, demoCount / count) : 0
   const fill =
     ratio >= 0.4
@@ -159,6 +161,7 @@ export function TemplateDemoTreemapCard({
             dataKey="size"
             nameKey="name"
             stroke="none"
+            isAnimationActive={false}
             content={<CustomTreemapTile onSelectCategory={onSelectCategory} />}
           >
             <Tooltip contentStyle={TOOLTIP_STYLE} />

@@ -36,6 +36,14 @@ const KIND_COLORS: Record<string, string> = {
   interactive: '#a78bfa',
 }
 
+const KIND_LABELS: Record<string, { zh: string; en: string }> = {
+  image: { zh: '图片', en: 'Image' },
+  video: { zh: '视频', en: 'Video' },
+  audio: { zh: '音频', en: 'Audio' },
+  document: { zh: '文档', en: 'Docs' },
+  interactive: { zh: '交互', en: 'HTML' },
+}
+
 interface MediaKindsMatrixCardProps {
   mediaKinds?: OverviewMediaKindCountDTO[]
   aspects: { square: number; landscape: number; wide: number; portrait: number }
@@ -61,7 +69,7 @@ export function MediaKindsMatrixCard({
           { kind: 'interactive', count: 0 },
         ]
   ).map((m) => ({
-    kind: m.kind,
+    kind: KIND_LABELS[m.kind]?.[isZh ? 'zh' : 'en'] ?? m.kind,
     count: m.count,
     color: KIND_COLORS[m.kind] ?? '#818cf8',
   }))
@@ -98,6 +106,7 @@ export function MediaKindsMatrixCard({
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(154,156,166,0.12)" vertical={false} />
               <XAxis
                 dataKey="kind"
+                interval={0}
                 tick={{ fill: 'var(--text-secondary)', fontSize: 10 }}
                 axisLine={false}
                 tickLine={false}

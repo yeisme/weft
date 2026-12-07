@@ -114,9 +114,10 @@ func (s *Server) agentProviders(w http.ResponseWriter, r *http.Request) {
 	}
 	input := struct {
 		domain.AgentProvider
-		APIKey *string `json:"api_key"`
+		APIKey      *string `json:"api_key"`
+		ClearAPIKey bool    `json:"clear_api_key"`
 	}{AgentProvider: current.AgentProvider}
-	if e := mergeFields(r, &input, "name", "kind", "base_url", "default_model", "api_key", "is_default"); e != nil {
+	if e := mergeFields(r, &input, "name", "kind", "base_url", "default_model", "api_key", "clear_api_key", "is_default"); e != nil {
 		WriteError(w, e)
 		return
 	}
@@ -128,7 +129,9 @@ func (s *Server) agentProviders(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	newKey := oldKey
-	if input.APIKey != nil {
+	if input.ClearAPIKey {
+		newKey = ""
+	} else if input.APIKey != nil {
 		newKey = *input.APIKey
 	}
 	if e = s.publicAgentData(ctx, p.AgentProvider); e != nil {
@@ -154,7 +157,7 @@ func (s *Server) agentProviders(w http.ResponseWriter, r *http.Request) {
 		p.CreatedAt = now
 	}
 	p.UpdatedAt = now
-	if p.CredentialRef == "" || input.APIKey != nil {
+	if p.CredentialRef == "" || input.APIKey != nil || input.ClearAPIKey {
 		p.CredentialRef = "agent-key-" + store.NewULID()
 		if e = creds.SetToken(p.CredentialRef, newKey); e != nil {
 			WriteError(w, e)
@@ -178,7 +181,7 @@ func (s *Server) agentProviders(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, status, p.AgentProvider)
 }
 
-var agentReadTools = []string{"weft_drama_get", "weft_drama_list", "weft_template_search", "weft_template_render", "weft_asset_search", "weft_asset_get", "weft_template_demos", "weft_kit_resolve", "weft_template_assets", "weft_remote_catalog", "weft_drama_compile_export"}
+var agentReadTools = []string{"weft_drama_get", "weft_drama_list", "weft_template_search", "weft_template_render", "weft_template_translate", "weft_asset_search", "weft_asset_get", "weft_template_demos", "weft_kit_resolve", "weft_template_assets", "weft_remote_catalog", "weft_drama_compile_export"}
 
 func (s *Server) agentProfiles(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -223,9 +226,9 @@ func (s *Server) agentProfiles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	status := 200
-	fields := []string{"system_prompt", "provider_id", "model"}
+	fields := []string{"name", "description", "icon", "accent_color", "system_prompt", "provider_id", "model", "allowed_tools", "enabled"}
 	if !p.Builtin {
-		fields = append(fields, "slug", "name", "description", "icon", "accent_color", "allowed_tools", "enabled")
+		fields = append(fields, "slug")
 	}
 	if id == "" {
 		status = 201
