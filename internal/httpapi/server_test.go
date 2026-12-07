@@ -4,14 +4,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/events"
 	"github.com/yeisme/weft/internal/httpapi"
 	"github.com/yeisme/weft/internal/kernel"
@@ -83,7 +86,7 @@ func TestSecurityGuardsAuthAndSandboxCSP(t *testing.T) {
 		t.Fatalf("expected 200 for auth-exempt changes:preview, got %d: %s", rec.Code, rec.Body.String())
 	}
 
-	// 4. HTML interactive asset serves strict sandbox CSP (ZERO allow-same-origin) + HTTP 206 Range!
+	// 4. HTML interactive asset serves the exact sandbox CSP and HTTP 206 ranges.
 	rec = doJSONReq(t, srv, http.MethodPost, "/api/v1/capture/snippet", "test-token", map[string]any{
 		"title": "Demo Card", "content": "<!doctype html><html><body>Hello Weft Sandbox</body></html>", "mime": "text/html",
 	})
@@ -101,7 +104,7 @@ func TestSecurityGuardsAuthAndSandboxCSP(t *testing.T) {
 		t.Fatalf("expected 206 Partial Content, got %d", cRec.Code)
 	}
 	csp := cRec.Header().Get("Content-Security-Policy")
-	if !strings.Contains(csp, "sandbox allow-scripts") || strings.Contains(csp, "allow-same-origin") {
+	if csp != "sandbox allow-scripts; default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" {
 		t.Fatalf("invalid sandbox CSP: %q", csp)
 	}
 	if cRec.Header().Get("X-Content-Type-Options") != "nosniff" {
@@ -234,7 +237,7 @@ func TestEndToEndCreatorWorkbenchAndMCPHTTP(t *testing.T) {
 }
 
 func TestStarterSeedAndShowcaseHTML(t *testing.T) {
-	srv, _ := newTestServer(t)
+	srv, svc := newTestServer(t)
 
 	// 1. starter:seed requires authentication
 	if rec := doJSONReq(t, srv, http.MethodPost, "/api/v1/vault/starter:seed", "", nil); rec.Code != http.StatusForbidden {
@@ -272,7 +275,7 @@ func TestStarterSeedAndShowcaseHTML(t *testing.T) {
 		t.Fatalf("expected 6 distinct smart folders (4 migration + 2 complementary), got %d", len(sfList.Items))
 	}
 
-	// 3. Verify showcase.html renders storefront with strict sandbox CSP (zero allow-same-origin) & HTML escaping
+	// 3. Verify showcase.html renders storefront with the exact sandbox CSP and HTML escaping
 	projRec := doJSONReq(t, srv, http.MethodGet, "/api/v1/projects?stage=monetized", "", nil)
 	var projList apitypes.ListProjectsResponse
 	_ = json.Unmarshal(projRec.Body.Bytes(), &projList)
@@ -280,20 +283,80 @@ func TestStarterSeedAndShowcaseHTML(t *testing.T) {
 		t.Fatalf("expected seeded monetized pack")
 	}
 	packID := projList.Items[0].ID
-	scRec := doJSONReq(t, srv, http.MethodGet, "/api/v1/projects/"+packID+"/showcase.html", "", nil)
-	if scRec.Code != http.StatusOK {
-		t.Fatalf("showcase.html -> %d: %s", scRec.Code, scRec.Body.String())
+	path := "/api/v1/projects/" + packID
+	checkout := "https://gumroad.com/l/weft-kit"
+	for _, bad := range []string{"javascript:alert(1)", "http://example.com", "data:text/html,bad", "https://:443"} {
+		rec := doJSONReq(t, srv, http.MethodPatch, path, "test-token", map[string]string{"showcase_url": bad})
+		if rec.Code != 400 || !strings.Contains(rec.Body.String(), "INVALID_ARGUMENT") {
+			t.Fatalf("accepted %s: %d %s", bad, rec.Code, rec.Body)
+		}
 	}
-	csp := scRec.Header().Get("Content-Security-Policy")
-	if !strings.Contains(csp, "sandbox") || strings.Contains(csp, "allow-same-origin") {
-		t.Fatalf("showcase CSP must include sandbox and forbid allow-same-origin: %q", csp)
+	for _, cur := range []string{"CNY", "eur", "usd", "unknown"} {
+		rec := doJSONReq(t, srv, http.MethodPatch, path, "test-token", map[string]string{"showcase_url": " " + checkout + " ", "currency": cur})
+		var p apitypes.CreatorProjectDTO
+		want := strings.ToUpper(cur)
+		if cur == "unknown" {
+			want = "USD"
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil || rec.Code != 200 || p.Currency != want || p.ShowcaseURL != checkout {
+			t.Fatalf("patch %s: %d %s", cur, rec.Code, rec.Body)
+		}
 	}
-	body := scRec.Body.String()
-	if !strings.Contains(body, "Editorial Design Kit Pack") || !strings.Contains(body, "$49.00 USD") || !strings.Contains(body, ".weftpack") {
-		t.Fatalf("showcase body missing storefront content: %s", body[:min(400, len(body))])
+	private, _, err := svc.IngestAsset(t.Context(), kernel.IngestAssetInput{Reader: strings.NewReader("hidden"), FilenameHint: "private.md", Title: "Secret editorial draft", Rights: domain.RightsUserPrivate})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if strings.Contains(body, "/Users/") {
-		t.Fatalf("showcase body leaked host path")
+	if _, err := svc.Store().LinkProjectAsset(t.Context(), packID, private.ID, domain.RoleInspiration, 20); err != nil {
+		t.Fatal(err)
+	}
+	p, err := svc.Store().GetProject(t.Context(), packID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec = doJSONReq(t, srv, http.MethodPatch, path, "test-token", map[string]string{"markdown_doc": p.MarkdownDoc + "\n- weft://asset/" + private.ID + "\n\n<script>sample</script>"})
+	if rec.Code != 200 {
+		t.Fatal(rec.Body.String())
+	}
+	audit := func(path string) apitypes.PackAuditResponse {
+		t.Helper()
+		rec := doJSONReq(t, srv, http.MethodGet, path+"/pack-audit", "", nil)
+		var a apitypes.PackAuditResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &a); err != nil || rec.Code != 200 || a.Warnings == nil || a.Items == nil {
+			t.Fatalf("audit: %d %s", rec.Code, rec.Body)
+		}
+		return a
+	}
+	a := audit(path)
+	var size int64
+	for _, link := range p.Assets {
+		if link.AssetID != private.ID {
+			size += link.Asset.Blob.Size
+		}
+	}
+	if a.ProjectID != packID || a.EligibleCount != 6 || a.SkippedPrivateCount != 1 || a.TotalBytes != size || !a.HasCover || !a.HasSummary || !a.HasCheckoutURL || !a.ReadyToShip || len(a.Items) != 7 || len(a.Warnings) != 1 || !a.Items[6].Excluded || a.Items[6].Reason != "user-private" {
+		t.Fatalf("audit: %+v", a)
+	}
+	for _, dl := range []string{"1", "true"} {
+		sc := doJSONReq(t, srv, http.MethodGet, path+"/showcase.html?download="+dl, "", nil)
+		const csp = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+		if sc.Code != 200 || sc.Header().Get("Content-Security-Policy") != csp || sc.Header().Get("Content-Disposition") != `attachment; filename="editorial-design-kit-pack-storefront.html"` || sc.Header().Get("X-Content-Type-Options") != "nosniff" || sc.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("storefront: %d %v", sc.Code, sc.Header())
+		}
+		body := sc.Body.String()
+		for _, want := range []string{"<h1>Editorial Design Kit Pack</h1>", `class="banner" src="data:image/`, `class="thumb" src="data:image/`, `class="swatch"`, `href="` + checkout + `" target="_blank" rel="noopener noreferrer"`, "<li>Poster System: Swiss Editorial Paper Grid</li>", "&lt;script&gt;sample", "Personal ", "Commercial $49.00 USD", "Team ", ".weftpack"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("missing %q", want)
+			}
+		}
+		for _, bad := range []string{private.ID, private.Title, "weft://asset/", "<script>", "/Users/", "ZgotmplZ"} {
+			if strings.Contains(body, bad) {
+				t.Errorf("storefront contains %q", bad)
+			}
+		}
+	}
+	rec = doJSONReq(t, srv, http.MethodPatch, path, "test-token", map[string]string{"showcase_url": ""})
+	if rec.Code != 200 || audit(path).HasCheckoutURL {
+		t.Fatal("failed to clear checkout")
 	}
 
 	// 4. Verify XSS payload in project title is HTML-escaped in showcase.html
@@ -303,7 +366,58 @@ func TestStarterSeedAndShowcaseHTML(t *testing.T) {
 	var xp apitypes.CreatorProjectDTO
 	_ = json.Unmarshal(xssProj.Body.Bytes(), &xp)
 	xRec := doJSONReq(t, srv, http.MethodGet, "/api/v1/projects/"+xp.ID+"/showcase.html", "", nil)
-	if xRec.Code != http.StatusOK || strings.Contains(xRec.Body.String(), "<script>alert(1)</script>") {
+	empty := audit("/api/v1/projects/" + xp.ID)
+	if empty.ReadyToShip || len(empty.Items) != 0 || len(empty.Warnings) != 0 {
+		t.Fatalf("empty project: %+v", empty)
+	}
+	if xRec.Code != http.StatusOK || !strings.Contains(xRec.Body.String(), "&lt;script&gt;") || strings.Contains(xRec.Body.String(), "<script>alert(1)</script>") || strings.Contains(xRec.Body.String(), `class="buy"`) {
 		t.Fatalf("showcase.html failed to escape script tag: code=%d", xRec.Code)
+	}
+}
+
+func TestStorefrontImageLimitsAndRestrictedCover(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		size, thumbnails int
+	}{{"thumbnail count", 80, 8}, {"total bytes", 150 << 10, 3}, {"image size", 161 << 10, 0}} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, svc := newTestServer(t)
+			var ids []string
+			for i := range 10 {
+				svg := fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg"><title>%d</title><!--%s--></svg>`, i, strings.Repeat(" ", tc.size))
+				a, _, err := svc.IngestAsset(t.Context(), kernel.IngestAssetInput{Reader: strings.NewReader(svg), FilenameHint: "art.svg", Title: "Illustration", Rights: domain.RightsLicensed})
+				if err != nil {
+					t.Fatal(err)
+				}
+				ids = append(ids, a.ID)
+			}
+			cover, _, err := svc.IngestAsset(t.Context(), kernel.IngestAssetInput{Reader: strings.NewReader(`<svg xmlns="http://www.w3.org/2000/svg"/>`), FilenameHint: "cover.svg", Title: "Restricted cover", Rights: domain.RightsLicensed, Sensitivity: domain.SensitivityRestricted})
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, err := svc.Store().CreateProject(t.Context(), domain.CreatorProject{Title: "Artwork", CoverAssetID: cover.ID, ShowcaseURL: "http://example.com"}, ids)
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := "/api/v1/projects/" + p.ID
+			rec := doJSONReq(t, srv, http.MethodGet, path+"/showcase.html", "", nil)
+			body := rec.Body.String()
+			if rec.Code != 200 || strings.Contains(body, `class="banner"`) || strings.Contains(body, cover.Title) || strings.Contains(body, `class="buy"`) || rec.Header().Get("Content-Disposition") != "" {
+				t.Fatal("restricted cover, legacy checkout, or download header present")
+			}
+			matches := regexp.MustCompile(`src="(data:image/[^"]+)"`).FindAllStringSubmatch(body, -1)
+			total := 0
+			for _, m := range matches {
+				total += len(m[1])
+			}
+			if len(matches) != tc.thumbnails || total > 768<<10 {
+				t.Fatalf("thumbnails=%d, embedded bytes=%d", len(matches), total)
+			}
+			rec = doJSONReq(t, srv, http.MethodGet, path+"/pack-audit", "", nil)
+			var a apitypes.PackAuditResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &a); err != nil || rec.Code != 200 || a.ReadyToShip || a.HasCover || a.HasCheckoutURL || a.EligibleCount != 10 || a.SkippedPrivateCount != 1 || len(a.Items) != 11 || a.Items[10].Reason != "restricted" {
+				t.Fatalf("audit: %s", rec.Body)
+			}
+		})
 	}
 }

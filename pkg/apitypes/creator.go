@@ -203,7 +203,31 @@ type ExportPackRequest struct {
 	IncludePrivate bool `json:"include_private,omitempty"`
 }
 
+type PackAuditItemDTO struct {
+	AssetID   string `json:"asset_id"`
+	Title     string `json:"title"`
+	Role      string `json:"role"`
+	MediaKind string `json:"media_kind"`
+	SizeBytes int64  `json:"size_bytes"`
+	Excluded  bool   `json:"excluded"`
+	Reason    string `json:"reason,omitempty"`
+}
+
+type PackAuditResponse struct {
+	ProjectID           string             `json:"project_id"`
+	EligibleCount       int                `json:"eligible_count"`
+	SkippedPrivateCount int                `json:"skipped_private_count"`
+	TotalBytes          int64              `json:"total_bytes"`
+	HasCover            bool               `json:"has_cover"`
+	HasSummary          bool               `json:"has_summary"`
+	HasCheckoutURL      bool               `json:"has_checkout_url"`
+	ReadyToShip         bool               `json:"ready_to_ship"`
+	Warnings            []string           `json:"warnings"`
+	Items               []PackAuditItemDTO `json:"items"`
+}
+
 type ImportPackResponse struct {
+	RewrittenRefs       int               `json:"rewritten_refs,omitempty"`
 	Schema              string            `json:"schema"`
 	DryRun              bool              `json:"dry_run"`
 	Imported            int               `json:"imported"`

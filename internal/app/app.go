@@ -45,7 +45,7 @@ const (
 	EnvWatchDirs           = "WEFT_WATCH_DIRS"
 )
 
-var Version = "0.8.0"
+var Version = apitypes.ReleaseVersion
 
 type AlreadyRunningError struct {
 	Discovery    daemon.Discovery

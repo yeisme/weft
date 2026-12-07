@@ -1,6 +1,7 @@
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import os from "node:os";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -25,17 +26,15 @@ function readConfigVersion(desktopDir) {
     const m = raw.match(/version:\s*"([^"]+)"/);
     if (m && m[1]) return m[1];
   }
-  const studioPkg = path.resolve(desktopDir, "../studio/package.json");
-  if (existsSync(studioPkg)) {
-    const pkg = JSON.parse(readFileSync(studioPkg, "utf8"));
-    if (pkg.version && typeof pkg.version === "string") return pkg.version;
-  }
-  return "0.2.0";
+  return "1.0.0";
 }
 
 export function parseArgs(argv, desktopDir, env = process.env) {
   let prepare = false;
   let bundle = false;
+  let dmg = false;
+  let tarball = false;
+  let skipUI = false;
   let sign = false;
   let dryRunSign = false;
   let signIdentity = (env.WEFT_SIGN_IDENTITY || "").trim();
@@ -51,6 +50,12 @@ export function parseArgs(argv, desktopDir, env = process.env) {
       prepare = true;
     } else if (arg === "--bundle") {
       bundle = true;
+    } else if (arg === "--dmg") {
+      dmg = true;
+    } else if (arg === "--tarball") {
+      tarball = true;
+    } else if (arg === "--skip-ui") {
+      skipUI = true;
     } else if (arg === "--dry-run-sign") {
       dryRunSign = true;
       sign = true;
@@ -107,8 +112,13 @@ export function parseArgs(argv, desktopDir, env = process.env) {
     version = readConfigVersion(desktopDir);
   }
   const [targetOs, targetArch] = target.split("/");
+  if (dmg && (!bundle || targetOs !== "darwin" || process.platform !== "darwin")) {
+    throw new Error("--dmg requires --bundle with a macOS target on macOS");
+  }
+  if (prepare && (bundle || tarball)) throw new Error("--prepare runs separately from packaging");
+  if (!/^[0-9A-Za-z][0-9A-Za-z.+-]*$/.test(version)) throw new Error("Invalid release version");
   return {
-    prepare,
+    prepare, dmg, tarball, skipUI,
     bundle,
     sign,
     dryRunSign,
@@ -123,18 +133,7 @@ export function parseArgs(argv, desktopDir, env = process.env) {
   };
 }
 
-/**
- * Builds the deterministic inside-out macOS code-signing, optional notarization,
- * and verification command plan for Weft.app.
- *
- * Inside-out ordering is STRICTLY enforced without `--deep`:
- *   1. Contents/Resources/bin/template-registry
- *   2. Contents/Resources/bin/weft
- *   3. Contents/MacOS/weft-desktop
- *   4. Weft.app (NO --deep!)
- *   5. Optional notarization (ditto zip -> xcrun notarytool submit --wait -> xcrun stapler staple)
- *   6. codesign --verify --strict --verbose=2 Weft.app
- */
+// Sign from the innermost executable out, then notarize and verify the bundle.
 export function signingPlan(appBundlePath, opts = {}) {
   const identity = (opts.identity || "").trim();
   if (!identity) {
@@ -142,7 +141,6 @@ export function signingPlan(appBundlePath, opts = {}) {
   }
 
   const normalizedBundle = path.normalize(appBundlePath);
-  const templateRegistryBin = path.join(normalizedBundle, "Contents", "Resources", "bin", "template-registry");
   const weftBin = path.join(normalizedBundle, "Contents", "Resources", "bin", "weft");
   const desktopExe = path.join(normalizedBundle, "Contents", "MacOS", "weft-desktop");
 
@@ -156,11 +154,6 @@ export function signingPlan(appBundlePath, opts = {}) {
   };
 
   const steps = [
-    {
-      name: "sign-template-registry",
-      command: "codesign",
-      args: makeCodesignArgs(templateRegistryBin, false),
-    },
     {
       name: "sign-weft",
       command: "codesign",
@@ -263,23 +256,26 @@ Categories=Development;Graphics;
 function runCommand(command, args, cwd, env) {
   const result = spawnSync(command, args, { cwd, env, stdio: "inherit" });
   if (result.error) throw result.error;
-  if (result.status !== 0) process.exit(result.status ?? 1);
+  if (result.status !== 0) throw new Error(`${command} failed (${result.signal ?? result.status})`);
 }
 
 function executeSigningPlan(appBundlePath, opts, cwd, env) {
-  const steps = signingPlan(appBundlePath, {
-    identity: opts.signIdentity,
-    entitlements: opts.entitlements,
-    notarizeProfile: opts.notarizeProfile,
-    notarizeKeychain: opts.notarizeKeychain,
-  });
-  for (const step of steps) {
-    runCommand(step.command, step.args, cwd, env);
+  const tmp = opts.notarizeProfile ? mkdtempSync(path.join(os.tmpdir(), "weft-notarize-")) : null;
+  try {
+    const steps = signingPlan(appBundlePath, {
+      identity: opts.signIdentity,
+      entitlements: opts.entitlements,
+      notarizeProfile: opts.notarizeProfile,
+      notarizeKeychain: opts.notarizeKeychain,
+      archivePath: tmp && path.join(tmp, "Weft.app.zip"),
+    });
+    for (const step of steps) runCommand(step.command, step.args, cwd, env);
+  } finally {
+    if (tmp) rmSync(tmp, { recursive: true, force: true });
   }
 }
 
-function prepareRenderer(desktopDir) {
-  const studioDist = path.resolve(desktopDir, "../studio/dist");
+function prepareRenderer(desktopDir, studioDist) {
   const rendererDir = path.join(desktopDir, "renderer");
   mkdirSync(rendererDir, { recursive: true });
 
@@ -289,7 +285,7 @@ function prepareRenderer(desktopDir) {
     rmSync(path.join(rendererDir, entry), { recursive: true, force: true });
   }
 
-  if (existsSync(studioDist)) {
+  if (studioDist && existsSync(studioDist)) {
     cpSync(studioDist, rendererDir, { recursive: true });
   }
 
@@ -307,72 +303,41 @@ function prepareRenderer(desktopDir) {
   }
 }
 
-function withRootGoWorkEnv(repoRoot, baseEnv, fn) {
-  const relativePromptRepo = path.resolve(repoRoot, "../yeisme-agent-templates/shared/promptrepo/go.mod");
-  if (baseEnv.GOWORK || existsSync(relativePromptRepo)) {
-    return fn(baseEnv);
-  }
-  const fallbackPromptRepo = "/Users/yeisme/workspace/yeisme-agent-templates/shared/promptrepo";
-  if (!existsSync(path.join(fallbackPromptRepo, "go.mod"))) {
-    return fn(baseEnv);
-  }
-  const tmpDir = mkdtempSync(path.join(os.tmpdir(), "weft-gowork-"));
-  const workPath = path.join(tmpDir, "go.work");
-  writeFileSync(
-    workPath,
-    `go 1.27.1\n\nuse (\n\t${repoRoot}\n)\n\nreplace github.com/yeisme/promptrepo => ${fallbackPromptRepo}\n`,
-  );
+function buildWeft(repoRoot, output, opts, env, studioDist) {
+  const ldflags = `-s -w -X github.com/yeisme/weft/internal/app.Version=${opts.version}`;
+  const compile = () => runCommand("go", ["build", "-trimpath", "-ldflags", ldflags, "-o", output, "./cmd/weft"], repoRoot, env);
+  if (!studioDist) return compile();
+
+  const dist = path.join(repoRoot, "internal/webui/dist");
+  // Exclusive staging also preserves ignored assets and restores on compiler failure.
+  const backup = path.join(path.dirname(dist), ".release-staging");
+  mkdirSync(backup);
+  const saved = path.join(backup, "dist");
   try {
-    return fn({ ...baseEnv, GOWORK: workPath });
+    renameSync(dist, saved);
+    try {
+      cpSync(studioDist, dist, { recursive: true });
+      compile();
+    } finally {
+      rmSync(dist, { recursive: true, force: true });
+      renameSync(saved, dist);
+    }
   } finally {
-    rmSync(tmpDir, { recursive: true, force: true });
+    if (!existsSync(saved)) rmSync(backup, { recursive: true, force: true });
   }
 }
 
-function stageTemplateRegistry(repoRoot, resourcesBinDir, opts, goEnv) {
-  const ext = opts.targetOs === "windows" ? ".exe" : "";
-  const dest = path.join(resourcesBinDir, `template-registry${ext}`);
-  const isHost = opts.target === hostTarget();
-
-  const envOverride = (process.env.WEFT_REGISTRY_BIN || "").trim();
-  if (envOverride && existsSync(envOverride)) {
-    copyFileSync(envOverride, dest);
-    if (opts.targetOs !== "windows") chmodSync(dest, 0o755);
-    return;
+function packageTarball(binary, output, env) {
+  const tmp = mkdtempSync(path.join(os.tmpdir(), "weft-tar-"));
+  try {
+    const name = path.basename(binary);
+    copyFileSync(binary, path.join(tmp, name));
+    const sha = createHash("sha256").update(readFileSync(binary)).digest("hex");
+    writeFileSync(path.join(tmp, "SHA256SUMS"), `${sha}  ${name}\n`);
+    runCommand("tar", ["-czf", output, name, "SHA256SUMS"], tmp, env);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
   }
-
-  const prebuiltCandidates = [
-    path.resolve(repoRoot, "../yeisme-agent-templates/bin/template-registry" + ext),
-    "/Users/yeisme/workspace/yeisme-agent-templates/bin/template-registry" + ext,
-  ];
-  if (isHost) {
-    const prebuilt = prebuiltCandidates.find((p) => existsSync(p));
-    if (prebuilt) {
-      copyFileSync(prebuilt, dest);
-      if (opts.targetOs !== "windows") chmodSync(dest, 0o755);
-      return;
-    }
-  }
-
-  const repoCandidates = [
-    path.resolve(repoRoot, "../yeisme-agent-templates"),
-    "/Users/yeisme/workspace/yeisme-agent-templates",
-  ];
-  const templatesRepo = repoCandidates.find((dir) => existsSync(path.join(dir, "go.mod")));
-  if (templatesRepo) {
-    runCommand(
-      "go",
-      ["build", "-trimpath", "-ldflags", "-s -w", "-o", dest, "./cmd/template-registry"],
-      templatesRepo,
-      goEnv,
-    );
-    if (opts.targetOs !== "windows") chmodSync(dest, 0o755);
-    return;
-  }
-
-  throw new Error(
-    "Unable to locate or build template-registry binary (set WEFT_REGISTRY_BIN or place yeisme-agent-templates sibling repo)",
-  );
 }
 
 function main() {
@@ -394,7 +359,12 @@ function main() {
     return;
   }
 
-  prepareRenderer(desktopDir);
+  const builtUI = path.join(repoRoot, "studio/dist");
+  const studioDist = !opts.skipUI && existsSync(path.join(builtUI, "index.html")) ? builtUI : null;
+  if (opts.bundle && !opts.skipUI && !studioDist) {
+    throw new Error("Build studio/dist with bun run build in studio, or pass --skip-ui");
+  }
+  if (!opts.tarball || opts.bundle) prepareRenderer(desktopDir, studioDist);
 
   if (!opts.prepare) {
     const goEnv = {
@@ -405,7 +375,8 @@ function main() {
       GOPRIVATE: process.env.GOPRIVATE || "github.com/yeisme/*",
     };
     const desktopLdflags = `-s -w -X main.appVersion=${opts.version}`;
-    const weftLdflags = `-s -w -X github.com/yeisme/weft/internal/app.Version=${opts.version}`;
+    const dist = path.join(desktopDir, "dist");
+    let bundledWeft;
     const ext = opts.targetOs === "windows" ? ".exe" : "";
 
     if (opts.bundle) {
@@ -439,29 +410,40 @@ function main() {
       runCommand("go", ["build", "-trimpath", "-ldflags", desktopLdflags, "-o", desktopOut, "."], desktopDir, goEnv);
       if (opts.targetOs !== "windows") chmodSync(desktopOut, 0o755);
 
-      // 2. Build bundled weft CLI/daemon binary (CGO_ENABLED=0).
-      const weftOut = path.join(resourcesBinDir, `weft${ext}`);
-      withRootGoWorkEnv(repoRoot, goEnv, (rootEnv) => {
-        runCommand("go", ["build", "-trimpath", "-ldflags", weftLdflags, "-o", weftOut, "./cmd/weft"], repoRoot, rootEnv);
-      });
-      if (opts.targetOs !== "windows") chmodSync(weftOut, 0o755);
-
-      // 3. Stage bundled template-registry binary (executable).
-      stageTemplateRegistry(repoRoot, resourcesBinDir, opts, goEnv);
-
-      // 4. Optional inside-out macOS code signing, notarization, and strict verification.
+      bundledWeft = path.join(resourcesBinDir, `weft${ext}`);
+      buildWeft(repoRoot, bundledWeft, opts, goEnv, studioDist);
       if (opts.sign && opts.targetOs === "darwin") {
         executeSigningPlan(appBundlePath, opts, desktopDir, process.env);
       }
-    } else {
+      if (opts.dmg) {
+        const output = path.join(dist, `Weft-${opts.version}-${opts.targetArch}.dmg`);
+        runCommand("hdiutil", ["create", "-ov", "-format", "UDZO", "-volname", "Weft", "-srcfolder", bundleDir, output], desktopDir, goEnv);
+      }
+    } else if (!opts.tarball) {
       mkdirSync(path.join(desktopDir, "build"), { recursive: true });
       const outFile = path.join("build", `weft-desktop${ext}`);
       runCommand("go", ["build", "-trimpath", "-ldflags", desktopLdflags, "-o", outFile, "."], desktopDir, goEnv);
     }
+    if (opts.tarball) {
+      mkdirSync(dist, { recursive: true });
+      const output = path.join(dist, `weft-${opts.version}-${opts.targetOs}-${opts.targetArch}.tar.gz`);
+      if (bundledWeft) {
+        packageTarball(bundledWeft, output, goEnv);
+      } else {
+        const tmp = mkdtempSync(path.join(os.tmpdir(), "weft-cli-"));
+        try {
+          const binary = path.join(tmp, `weft${ext}`);
+          buildWeft(repoRoot, binary, opts, goEnv, studioDist);
+          packageTarball(binary, output, goEnv);
+        } finally {
+          rmSync(tmp, { recursive: true, force: true });
+        }
+      }
+    }
   }
 }
 
-const isEntrypoint = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isEntrypoint = process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isEntrypoint) {
   main();
 }

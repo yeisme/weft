@@ -674,6 +674,10 @@ func TestAttachOrSpawnFakeSpawner(t *testing.T) {
 		t.Fatalf("unexpected spawn args: %v", spawnedReq.Args)
 	}
 
+	if !reflect.DeepEqual(spawnedReq.Env, []string{"WEFT_DATA=" + dataDir}) {
+		t.Fatalf("unexpected daemon environment: %v", spawnedReq.Env)
+	}
+
 	// Verify bundled binary priority: Contents/Resources/bin/weft beats WEFT_BIN.
 	appRoot := t.TempDir()
 	macosDir := filepath.Join(appRoot, "Weft.app", "Contents", "MacOS")

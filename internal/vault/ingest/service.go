@@ -215,12 +215,7 @@ func (s *Service) runAnalysisTask(task analyzeTask) {
 	if err != nil {
 		return
 	}
-	hasAlpha, alphaCov, fringe, fakeAlpha := res.HasAlpha, res.AlphaCoverage, res.EdgeFringeRatio, res.FakeAlphaSuspect
-	_ = s.store.UpdateBlobAnalysis(s.ctx, domain.BlobMeta{
-		SHA256: task.blob.SHA256, Width: res.Width, Height: res.Height,
-		HasAlpha: &hasAlpha, AlphaCoverage: &alphaCov, EdgeFringeRatio: &fringe,
-		FakeAlphaSuspect: &fakeAlpha, Palette: res.Palette, AnalysisVersion: res.AnalysisVersion,
-	})
+	_ = s.store.UpdateBlobAnalysis(s.ctx, res.BlobAnalysis())
 	if s.onAnalyzed != nil && !s.readOnly && s.ctx.Err() == nil {
 		s.onAnalyzed(s.ctx, s.cas, s.store, task.blob.SHA256)
 	}

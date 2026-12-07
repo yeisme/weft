@@ -60,7 +60,7 @@ type Server struct {
 func NewServer(cfg Config) (*Server, error) {
 	ver := strings.TrimSpace(cfg.Version)
 	if ver == "" {
-		ver = "0.8.0"
+		ver = apitypes.ReleaseVersion
 	}
 	roots, err := phash.CanonicalizeAllowedDirs(cfg.AllowedIngestDirs)
 	if err != nil {

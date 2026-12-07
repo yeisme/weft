@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -71,6 +72,20 @@ func (s *Server) handleGetProject(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, toProjectDTO(p))
 }
 
+func validCheckout(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "https" && u.Hostname() != ""
+}
+
+func projectCurrency(raw string) string {
+	switch cur := strings.ToUpper(strings.TrimSpace(raw)); cur {
+	case "EUR", "CNY":
+		return cur
+	default:
+		return "USD"
+	}
+}
+
 func (s *Server) handlePatchProject(w http.ResponseWriter, r *http.Request) {
 	st, ok := s.storeOrErr(w)
 	if !ok {
@@ -79,6 +94,16 @@ func (s *Server) handlePatchProject(w http.ResponseWriter, r *http.Request) {
 	var req apitypes.PatchProjectRequest
 	if !decodeOrErr(w, r, &req) {
 		return
+	}
+	if req.ShowcaseURL != nil {
+		*req.ShowcaseURL = strings.TrimSpace(*req.ShowcaseURL)
+		if *req.ShowcaseURL != "" && !validCheckout(*req.ShowcaseURL) {
+			writeErrorCode(w, domain.ErrInvalidArgument, "showcase_url requires an HTTPS URL with a host", nil)
+			return
+		}
+	}
+	if req.Currency != nil {
+		*req.Currency = projectCurrency(*req.Currency)
 	}
 	patch := store.ProjectPatch{
 		Title: req.Title, Summary: req.Summary, MarkdownDoc: req.MarkdownDoc, CoverAssetID: req.CoverAssetID,

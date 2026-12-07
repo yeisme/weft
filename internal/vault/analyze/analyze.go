@@ -42,6 +42,11 @@ type Result struct {
 	PreviewExt       string   `json:"preview_ext,omitempty"`
 }
 
+func (r Result) BlobAnalysis() domain.BlobMeta {
+	return domain.BlobMeta{SHA256: r.SHA256, Width: r.Width, Height: r.Height, HasAlpha: &r.HasAlpha, AlphaCoverage: &r.AlphaCoverage,
+		EdgeFringeRatio: &r.EdgeFringeRatio, FakeAlphaSuspect: &r.FakeAlphaSuspect, Palette: r.Palette, AnalysisVersion: r.AnalysisVersion}
+}
+
 func AnalyzeImage(img image.Image) Result {
 	nrgba := toNRGBA(img)
 	b, alpha, palette := nrgba.Bounds(), AnalyzeAlphaNRGBA(nrgba), ExtractPalette(nrgba, paletteSize)

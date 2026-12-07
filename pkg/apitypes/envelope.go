@@ -7,6 +7,9 @@ import "time"
 // APIVersion is the current major /api/v1 protocol version.
 const APIVersion = 1
 
+// ReleaseVersion identifies builds made without a packaging version override.
+const ReleaseVersion = "1.0.0"
+
 // ErrorDetail is the canonical error body inside ErrorEnvelope.
 type ErrorDetail struct {
 	Code      string         `json:"code"`
