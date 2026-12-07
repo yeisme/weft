@@ -16,6 +16,7 @@ export const queryKeys = {
   projectsAll: ['projects'] as const,
   projects: (stage?: string) => ['projects', stage ?? 'all'] as const,
   project: (id: string) => ['project', id] as const,
+  projectPackAudit: (id: string) => ['projects', id, 'pack-audit'] as const,
   changes: ['changes'] as const,
   insights: ['insights'] as const,
   providers: ['providers'] as const,

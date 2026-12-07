@@ -92,6 +92,23 @@ function mockApiFetch() {
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       )
     }
+    if (url === '/api/v1/projects/prj_01/pack-audit') {
+      return new Response(
+        JSON.stringify({
+          project_id: 'prj_01',
+          eligible_count: 6,
+          skipped_private_count: 1,
+          total_bytes: 18432,
+          has_cover: true,
+          has_summary: true,
+          has_checkout_url: false,
+          ready_to_ship: true,
+          warnings: ['1 private asset excluded'],
+          items: [],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+    }
     if (url === '/api/v1/projects/prj_01/showcase.html') {
       return new Response(
         '<!doctype html><html><body><h1>Warm Paper UI Kit</h1><p>$29 · Personal</p></body></html>',
@@ -206,9 +223,18 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
       expect(screen.getByTestId('license-commercial-prj_01')).toBeInTheDocument()
       expect(screen.getByTestId('license-team-prj_01')).toBeInTheDocument()
       expect(screen.getByTestId('license-mit-prj_01')).toBeInTheDocument()
+      expect(screen.getByTestId('pack-audit-badge-prj_01')).toHaveTextContent('6 eligible · 18.0 KB')
+      expect(screen.getByTestId('checkout-url-prj_01')).toBeInTheDocument()
+      expect(screen.getByTestId('record-sale-prj_01')).toBeInTheDocument()
     })
 
-    // Open live Storefront Preview modal (sandboxed iframe without same-origin + Desktop/Mobile toggle)
+    // Invalid checkout URL shows immediate https:// validation feedback
+    fireEvent.change(screen.getByTestId('checkout-url-prj_01'), {
+      target: { value: 'javascript:alert(1)' },
+    })
+    expect(screen.getByText('Checkout URL must start with https://')).toBeInTheDocument()
+
+    // Open live Storefront Preview modal (sandboxed iframe without same-origin + Desktop/Mobile toggle + Download HTML)
     fireEvent.click(screen.getByTestId('monetize-preview-prj_01'))
     await waitFor(() => {
       const iframe = screen.getByTestId('storefront-preview-iframe')
@@ -216,6 +242,7 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
       expect(iframe.getAttribute('sandbox')).toBe('allow-scripts')
       expect(iframe.getAttribute('sandbox')).not.toContain('same-origin')
       expect(iframe.getAttribute('srcdoc')).toContain('Warm Paper UI Kit')
+      expect(screen.getByTestId('download-storefront-html')).toBeInTheDocument()
     })
 
     fireEvent.click(screen.getByTestId('storefront-viewport-mobile'))

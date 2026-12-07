@@ -320,6 +320,7 @@ export function LibraryPage() {
               }
             }}
             onQuickQA={handleQuickQA}
+            onQuickRate={handleQuickRate}
             onUpdated={() => invalidateVault()}
             onDeleted={() => {
               invalidateVault()

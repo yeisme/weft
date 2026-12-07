@@ -19,8 +19,8 @@ import {
   extractPredicateTokens,
   parseQueryTokens,
   removeQueryToken,
-  SYNTAX_EXAMPLES,
 } from '../features/vault/querySyntax'
+import { QuerySyntaxPopover } from './QuerySyntaxPopover'
 import { buildLibraryUrl, parseLibraryUrlParams } from './router'
 
 interface TopQueryBarProps {
@@ -28,7 +28,7 @@ interface TopQueryBarProps {
 }
 
 export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
-  const { locale, t } = useI18n()
+  const { t } = useI18n()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
@@ -256,34 +256,21 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
           </button>
         </div>
 
-        {/* Syntax Cheatsheet Popover */}
+        {/* Interactive Syntax Cheatsheet & Builder Popover */}
         {syntaxOpen && (
-          <div
-            data-testid="query-syntax-popover"
-            className="weft-popover absolute left-0 top-full z-40 mt-1.5 w-full max-w-md rounded-[8px] border border-[var(--line-strong)] p-3 text-xs"
-          >
-            <div className="mb-1 font-semibold text-[var(--ink)]">{t('query.syntaxTitle')}</div>
-            <p className="mb-2.5 text-[11px] text-[var(--ink-2)]">{t('query.syntaxHint')}</p>
-            <div className="space-y-1">
-              {SYNTAX_EXAMPLES.map((item) => (
-                <button
-                  key={item.expr}
-                  type="button"
-                  onClick={() => {
-                    const next = urlQ ? `${urlQ.trim()} ${item.expr}` : item.expr
-                    commitQuery(next)
-                    setSyntaxOpen(false)
-                  }}
-                  className="flex w-full items-center justify-between gap-2 rounded-[5px] px-2 py-1 text-left hover:bg-[var(--bg-hover)] cursor-pointer"
-                >
-                  <code className="font-mono text-[11px] text-[var(--signal)]">{item.expr}</code>
-                  <span className="text-[11px] text-[var(--ink-2)]">
-                    {locale === 'zh-CN' ? item.descZh : item.descEn}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
+          <QuerySyntaxPopover
+            onInsertExpr={(expr, keepInputFocus) => {
+              if (keepInputFocus) {
+                setInputValue(inputValue ? `${inputValue.trim()} ${expr}` : expr)
+                setSyntaxOpen(false)
+                searchInputRef.current?.focus()
+                return
+              }
+              const next = urlQ ? `${urlQ.trim()} ${expr}` : expr
+              commitQuery(next)
+              setSyntaxOpen(false)
+            }}
+          />
         )}
       </div>
 

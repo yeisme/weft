@@ -1,16 +1,13 @@
-import { Copy, Download, ExternalLink, Eye, Layers } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { AlertTriangle, Copy, Download, ExternalLink, Eye, Layers, ShieldCheck } from 'lucide-react'
+import { getProjectPackAudit } from '../../api/endpoints/projects'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
-import type { CreatorProjectDTO, LicenseTier } from '../../api/types.gen'
+import type { CreatorProjectDTO, UpdateProjectRequest } from '../../api/types.gen'
 import { Button } from '../../components/ui/Button'
 import { useI18n } from '../../i18n'
-import {
-  buildTierSummaryLine,
-  formatMoney,
-  licensePatchForTab,
-  projectItemCount,
-  resolveCommercialTab,
-  type CommercialLicenseTab,
-} from './monetizeCopy'
+import { queryKeys } from '../../state/queryClient'
+import { formatMoney, projectItemCount, resolveCommercialTab } from './monetizeCopy'
+import { PackPricingBar } from './PackPricingBar'
 
 interface PackProductCardProps {
   project: CreatorProjectDTO
@@ -20,22 +17,14 @@ interface PackProductCardProps {
   onExportPack: () => void
   onCopyListing: () => void
   onOpenBuild: () => void
-  onUpdatePricing: (patch: { license_tier?: LicenseTier; price_cents?: number }) => Promise<void>
+  onUpdatePricing: (patch: UpdateProjectRequest, toastMessage?: string) => Promise<void>
 }
 
-const LICENSE_TABS: ReadonlyArray<{
-  id: CommercialLicenseTab
-  labelKey:
-    | 'monetize.licensePaid'
-    | 'monetize.licenseCommercial'
-    | 'monetize.licenseTeam'
-    | 'monetize.licenseMit'
-}> = [
-  { id: 'personal', labelKey: 'monetize.licensePaid' },
-  { id: 'commercial', labelKey: 'monetize.licenseCommercial' },
-  { id: 'team', labelKey: 'monetize.licenseTeam' },
-  { id: 'mit', labelKey: 'monetize.licenseMit' },
-]
+function formatBytesCompact(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${bytes} B`
+}
 
 export function PackProductCard({
   project,
@@ -51,9 +40,18 @@ export function PackProductCard({
   const activeTab = resolveCommercialTab(project)
   const itemCount = projectItemCount(project)
   const isFree = project.license_tier === 'free' || project.price_cents === 0
+  const cur = project.currency || 'USD'
   const coverSrc =
     project.cover_url ||
     (project.cover_asset_id ? resolveAssetMediaUrl(project.cover_asset_id, 'preview1024') : '')
+
+  const auditQuery = useQuery({
+    queryKey: queryKeys.projectPackAudit(project.id),
+    queryFn: ({ signal }) => getProjectPackAudit(project.id, signal),
+    staleTime: 30_000,
+    retry: false,
+  })
+  const audit = auditQuery.data
 
   return (
     <article
@@ -63,12 +61,7 @@ export function PackProductCard({
       {/* Top Specimen / Cover Header */}
       {coverSrc ? (
         <div className="relative h-28 w-full overflow-hidden border-b border-[var(--line)] bg-[var(--bg-rail)]">
-          <img
-            src={coverSrc}
-            alt={project.title}
-            loading="lazy"
-            className="h-full w-full object-cover"
-          />
+          <img src={coverSrc} alt={project.title} loading="lazy" className="h-full w-full object-cover" />
           <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 to-transparent px-3.5 py-2 text-[10px] font-mono text-white">
             <span className="truncate">{project.slug}.weftpack</span>
             <span className="rounded-[4px] bg-black/55 px-1.5 py-0.5 uppercase">
@@ -103,7 +96,7 @@ export function PackProductCard({
         </div>
       )}
 
-      {/* Title, Summary & Prominent Price */}
+      {/* Title, Summary, Tags, Audit & Commercial Controls */}
       <div className="flex flex-1 flex-col justify-between p-4">
         <div>
           <div className="flex items-start justify-between gap-3">
@@ -117,109 +110,58 @@ export function PackProductCard({
                 </p>
               )}
             </div>
-
             <div className="shrink-0 text-right">
               <div className="font-mono text-base font-semibold tabular-nums text-[var(--ink)]">
-                {isFree ? 'Free' : formatMoney(project.price_cents, project.currency)}
+                {isFree ? 'Free' : formatMoney(project.price_cents, cur)}
               </div>
               <div className="font-mono text-[10px] uppercase text-[var(--ink-3)]">
-                {activeTab === 'mit'
-                  ? 'MIT'
-                  : activeTab === 'private'
-                    ? t('monetize.licensePrivate')
-                    : project.currency || 'USD'}
+                {activeTab === 'mit' ? 'MIT' : activeTab === 'private' ? t('monetize.licensePrivate') : cur}
               </div>
             </div>
           </div>
 
-          {(project.tags ?? []).length > 0 && (
-            <div className="mt-2.5 flex flex-wrap items-center gap-1">
-              {(project.tags ?? []).slice(0, 4).map((tag) => (
-                <span
-                  key={tag}
-                  className="rounded-[4px] border border-[var(--line)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-2)]"
-                >
-                  #{tag}
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            {(project.tags ?? []).slice(0, 4).map((tag) => (
+              <span
+                key={tag}
+                className="rounded-[4px] border border-[var(--line)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-2)]"
+              >
+                #{tag}
+              </span>
+            ))}
+            {audit && (
+              <span
+                data-testid={`pack-audit-badge-${project.id}`}
+                className={`ml-auto inline-flex items-center gap-1 rounded-[4px] border px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
+                  audit.ready_to_ship
+                    ? 'border-[var(--line)] bg-[var(--bg-canvas)] text-[var(--ok)]'
+                    : 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]'
+                }`}
+              >
+                {audit.ready_to_ship ? (
+                  <ShieldCheck className="h-3 w-3 shrink-0" />
+                ) : (
+                  <AlertTriangle className="h-3 w-3 shrink-0" />
+                )}
+                <span>
+                  {audit.eligible_count > 0
+                    ? t('monetize.auditReady', {
+                        count: audit.eligible_count,
+                        size: formatBytesCompact(audit.total_bytes),
+                      })
+                    : t('monetize.auditNeedsAssets')}
                 </span>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Clean License & Pricing Bar (Personal / Commercial / Team / MIT) */}
-        <div className="mt-4 space-y-2 rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] p-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div
-              role="group"
-              aria-label={`License for ${project.title}`}
-              className="inline-flex items-center rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] p-0.5 text-[11px]"
-            >
-              {LICENSE_TABS.map((tab) => {
-                const selected = activeTab === tab.id
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    disabled={readOnly}
-                    aria-pressed={selected}
-                    data-testid={`license-${tab.id}-${project.id}`}
-                    onClick={() =>
-                      void onUpdatePricing(licensePatchForTab(tab.id, project.price_cents))
-                    }
-                    className={`rounded-[4px] px-2 py-0.5 font-medium transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
-                      selected
-                        ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                        : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-                    }`}
-                  >
-                    {t(tab.labelKey)}
-                  </button>
-                )
-              })}
-            </div>
-
-            <div className="flex items-center gap-1">
-              <span className="font-mono text-[11px] text-[var(--ink-3)]">
-                {project.currency === 'CNY' ? '¥' : '$'}
+                {audit.skipped_private_count > 0 && (
+                  <span className="text-[var(--ink-3)]">
+                    · {t('monetize.auditExcluded', { count: audit.skipped_private_count })}
+                  </span>
+                )}
               </span>
-              <input
-                key={`${project.id}-${project.price_cents}`}
-                type="number"
-                min={0}
-                step={1}
-                disabled={readOnly}
-                defaultValue={Math.round(project.price_cents / 100)}
-                aria-label={`Price USD for ${project.title}`}
-                onBlur={(e) => {
-                  const nextCents = Math.max(0, Math.round((Number(e.target.value) || 0) * 100))
-                  if (nextCents !== project.price_cents) {
-                    void onUpdatePricing({
-                      price_cents: nextCents,
-                      license_tier:
-                        nextCents === 0
-                          ? 'free'
-                          : project.license_tier === 'free'
-                            ? 'paid'
-                            : project.license_tier,
-                    })
-                  }
-                }}
-                className="h-6 w-16 rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] px-1.5 font-mono text-[11px] tabular-nums text-[var(--ink)] focus:border-[var(--line-strong)] focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
-            <span className="truncate">{buildTierSummaryLine(project)}</span>
-            <span className="flex shrink-0 items-center gap-2.5">
-              <span>{t('monetize.totalExports')}: {project.export_count}</span>
-              <span>{t('monetize.sales')}: {project.sales_count}</span>
-              <span className="font-medium text-[var(--star)]">
-                {formatMoney(project.revenue_cents, project.currency)}
-              </span>
-            </span>
+            )}
           </div>
         </div>
+
+        <PackPricingBar project={project} readOnly={readOnly} onUpdatePricing={onUpdatePricing} />
 
         {/* Commercial Actions Row */}
         <div className="mt-3.5 flex flex-wrap items-center gap-1.5 border-t border-[var(--line)] pt-3">
@@ -232,12 +174,7 @@ export function PackProductCard({
             <Eye className="h-3 w-3" />
             <span>{t('monetize.storefrontPreview')}</span>
           </Button>
-          <Button
-            size="xs"
-            variant="secondary"
-            disabled={exporting}
-            onClick={onExportPack}
-          >
+          <Button size="xs" variant="secondary" disabled={exporting} onClick={onExportPack}>
             <Download className="h-3 w-3" />
             <span>{t('monetize.exportPack')}</span>
           </Button>

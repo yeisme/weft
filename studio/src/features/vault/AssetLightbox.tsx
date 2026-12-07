@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, PanelRightClose, PanelRightOpen, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, PanelRightClose, PanelRightOpen, Star, X } from 'lucide-react'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO, QAStatus } from '../../api/types.gen'
 import { useI18n } from '../../i18n'
@@ -20,6 +20,7 @@ interface AssetLightboxProps {
   onPrev: () => void
   onNext: () => void
   onQuickQA: (asset: AssetDTO, qa: QAStatus) => Promise<void> | void
+  onQuickRate?: (asset: AssetDTO, rating: number) => Promise<void> | void
   onUpdated: (asset: AssetDTO) => void
   onDeleted: (assetId: string) => void
   onFindSimilarColor: (hex: string) => void
@@ -37,6 +38,7 @@ export function AssetLightbox({
   onPrev,
   onNext,
   onQuickQA,
+  onQuickRate,
   onUpdated,
   onDeleted,
   onFindSimilarColor,
@@ -226,6 +228,23 @@ export function AssetLightbox({
                 <span>{label}</span>
               </button>
             ))}
+            {onQuickRate && (
+              <div className="ml-1 flex items-center gap-0.5 border-l border-[var(--line)] pl-2 pr-1">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-label={`Rate ${n} stars`}
+                    onClick={() => void onQuickRate(asset, asset.rating === n ? 0 : n)}
+                    className={`rounded p-0.5 cursor-pointer ${
+                      asset.rating >= n ? 'text-[var(--star)]' : 'text-[var(--ink-3)] hover:text-[var(--star)]'
+                    }`}
+                  >
+                    <Star className={`h-3 w-3 ${asset.rating >= n ? 'fill-current' : ''}`} />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>

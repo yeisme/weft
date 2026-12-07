@@ -87,6 +87,12 @@ export function AssetTile({
 
   return (
     <div
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData('application/x-weft-asset-id', asset.id)
+        e.dataTransfer.setData('text/plain', `weft://asset/${asset.id}`)
+        e.dataTransfer.effectAllowed = 'copyLink'
+      }}
       data-asset-tile="true"
       data-testid={`asset-tile-${asset.id}`}
       data-selected={active ? 'true' : undefined}

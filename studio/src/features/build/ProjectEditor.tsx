@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { ArrowRight, Check, Plus, Save, Search, Sparkles, Trash2, X } from 'lucide-react'
+import { ArrowRight, Check, Plus, Save, Search, Sparkles, Star, Trash2, X } from 'lucide-react'
 import { runSkill } from '../../api/endpoints/ai'
 import {
   addProjectAsset,
@@ -241,6 +241,25 @@ export function ProjectEditor({ project, readOnly, onUpdated, onDelete }: Projec
                       className="text-[var(--signal)] hover:underline cursor-pointer"
                     >
                       +ref
+                    </button>
+                  )}
+                  {!readOnly && link.asset?.blob?.media_kind === 'image' && (
+                    <button
+                      type="button"
+                      title={project.cover_asset_id === link.asset_id ? t('build.currentCover') : t('build.setCover')}
+                      aria-label={t('build.setCover')}
+                      onClick={async () => {
+                        await updateProject(project.id, { cover_asset_id: link.asset_id })
+                        onUpdated()
+                        pushToast({ tone: 'success', title: t('build.coverUpdatedToast') })
+                      }}
+                      className={`inline-flex items-center cursor-pointer ${
+                        project.cover_asset_id === link.asset_id
+                          ? 'text-[var(--star)]'
+                          : 'text-[var(--ink-3)] hover:text-[var(--star)]'
+                      }`}
+                    >
+                      <Star className={`h-2.5 w-2.5 ${project.cover_asset_id === link.asset_id ? 'fill-current' : ''}`} />
                     </button>
                   )}
                 </div>
