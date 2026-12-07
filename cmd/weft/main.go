@@ -20,60 +20,54 @@ import (
 	"github.com/yeisme/weft/internal/client"
 	"github.com/yeisme/weft/internal/daemon"
 	"github.com/yeisme/weft/internal/domain"
-	"github.com/yeisme/weft/internal/gitx"
-	"github.com/yeisme/weft/internal/httpapi"
 	"github.com/yeisme/weft/internal/kernel"
-	"github.com/yeisme/weft/internal/registry"
-	"github.com/yeisme/weft/internal/repo"
+	"github.com/yeisme/weft/internal/mcpserver"
+	"github.com/yeisme/weft/internal/platform"
+	"github.com/yeisme/weft/internal/vault/index"
+	"github.com/yeisme/weft/internal/vault/pack"
+	"github.com/yeisme/weft/internal/vault/phash"
+	"github.com/yeisme/weft/internal/vault/store"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
-func main() {
-	ctx := context.Background()
-	os.Exit(runWithIO(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
-}
+func main() { os.Exit(runWithIO(context.Background(), os.Args[1:], os.Stdin, os.Stdout, os.Stderr)) }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	return runWithIO(ctx, args, os.Stdin, stdout, stderr)
 }
 
 func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if len(args) == 0 {
+	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		printHelp(stdout)
 		return 0
 	}
-
 	switch args[0] {
 	case "up":
-		return runUp(ctx, args[1:], stdout, stderr)
+		return runServerCmd(ctx, true, args[1:], stdout, stderr)
 	case "serve":
-		return runServe(ctx, args[1:], stdout, stderr)
-	case "drama", "template", "remote":
-		return runM7(ctx, args[0], args[1:], stdout, stderr)
-	case "mcp":
-		if len(args) > 1 && (args[1] == "setup" || args[1] == "call") {
-			return runM7(ctx, "mcp", args[1:], stdout, stderr)
-		}
-		return runMCP(ctx, args[1:], stdin, stdout, stderr)
+		return runServerCmd(ctx, false, args[1:], stdout, stderr)
 	case "daemon":
 		return runDaemon(ctx, args[1:], stdout, stderr)
+	case "capture":
+		return runCapture(ctx, args[1:], stdin, stdout, stderr)
+	case "find", "ls":
+		return runFind(ctx, args[1:], stdout, stderr)
+	case "tag":
+		return runTag(ctx, args[1:], stdout, stderr)
+	case "insight", "insights":
+		return runInsight(ctx, args[1:], stdout, stderr)
+	case "skill":
+		return runSkill(ctx, args[1:], stdout, stderr)
+	case "pack":
+		return runPack(ctx, args[1:], stdout, stderr)
 	case "vault":
-		return runVault(ctx, args[1:], stdin, stdout, stderr)
-	case "ls", "list":
-		return runList(ctx, args[1:], stdout, stderr)
-	case "check", "validate":
-		return runCheck(ctx, args[1:], stdout, stderr)
-	case "repo":
-		return runRepo(ctx, args[1:], stdout, stderr)
-	case "sync":
-		return runSync(ctx, args[1:], stdout, stderr)
+		return runVault(ctx, args[1:], stdout, stderr)
+	case "mcp":
+		return runMCP(ctx, args[1:], stdin, stdout, stderr)
 	case "doctor":
 		return runDoctor(ctx, args[1:], stdout, stderr)
 	case "-v", "--version", "version":
-		fmt.Fprintf(stdout, "weft %s (promptrepo %s)\n", app.Version, app.PromptrepoVersion())
-		return 0
-	case "-h", "--help", "help":
-		printHelp(stdout)
+		fmt.Fprintf(stdout, "weft %s\n", app.Version)
 		return 0
 	default:
 		fmt.Fprintf(stderr, "unknown command %q\n\n", args[0])
@@ -83,1123 +77,757 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 }
 
 func printHelp(w io.Writer) {
-	fmt.Fprintln(w, `weft — local-first prompt template, contract & asset vault workbench
-
+	fmt.Fprintln(w, `weft — local-first creator inspiration vault & AI workbench
 Usage:
-  weft up [--addr 127.0.0.1:0] [--dev-ui URL] [--allow-root alias=/dir] [--watch-dir DIR] [--no-browser] [--dev-reusable-token]
-      Start single-binary embedded Weft Studio UI + /api/v1 control plane
-
-  weft serve [--uds | --addr 127.0.0.1:0] [--detach] [--idle-timeout 15m] [--allow-root alias=/dir] [--watch-dir DIR] [--token-out FILE]
-      Start single-writer /api/v1 control plane (defaults to UDS when --addr is omitted)
-
-  weft mcp [--allow-write] [--allow-ingest-dir DIR]... [--list-tools] [--json]
-      Run the 14-tool pure-stdio JSON-RPC 2.0 MCP server (zero network listeners)
-
-  weft drama ls|show|seed|export [--target TARGET] [-o FILE] [--json]
-  weft template search|show|render|demos|fork [--vars JSON] [--json]
-  weft remote ls|catalog|sync [--json]
-  weft mcp setup --client claude|cursor|codex|agy|json [--http] [--allow-write]
-  weft mcp call TOOL --args JSON [--allow-write] [--json]
-
+  weft up|serve [--addr 127.0.0.1:0] [--uds] [--detach] [--idle-timeout 15m] [--watch-dir DIR] [--dev-ui URL] [--no-browser]
   weft daemon <status|stop|restart> [--idle-timeout 15m] [--json]
-      Inspect, drain-stop, or restart the single-writer local daemon
-
-  weft vault <list|ingest|gc|export|import|push|duplicates|blobs|kit> [flags]
-      Query, ingest, pack/transfer, deduplicate, or manage kits in the local Asset Vault
-
-  weft ls [--repo ID] [--category C] [--tag T] [--maturity M] [--limit N] [--no-daemon] [--json] [query]
-      List or search solutions (uses live daemon if running, else read-only local)
-
-  weft check [--repo ID] [--no-daemon] [--json]
-      Run dual verification: template-registry catalog validate + promptrepo strict decode
-
-  weft repo register --id ID --path DIR [--label NAME] [--scaffold] [--init-git] [--json]
-  weft repo list [--no-daemon] [--json]
-  weft repo rm --id ID [--json]
-      Manage trusted local template repositories
-
-  weft sync [status|pull|push] [--repo ID] [--remote R] [--branch B] [--timeout 30s] [--no-daemon] [--json]
-      Inspect git status (default read-only) or pull/push a repository
-
-  weft doctor [--json]
-      Report weft, promptrepo, template-registry, git, ssh, and daemon diagnostics`)
+  weft capture <file|url|thought|snippet> ... [--tags a,b] [--stage spark] [--title T] [--lang L] [--auto-tag] [--no-daemon] [--json]
+  weft find "<query>" [--limit 50] [--sort newest|rating|updated|title|recent] [--no-daemon] [--json]
+  weft tag <ls|add|rm|rename|merge> ... [--no-daemon] [--json]
+  weft insight [--no-daemon] [--json]
+  weft skill <ls|run> [slug] [--query Q] [--asset ID] [--project ID] [--prompt P] [--apply] [--no-daemon] [--json]
+  weft pack <export|import> ... [-o FILE] [--project ID] [--collection ID] [--include-private] [--dry-run] [--json]
+  weft vault <gc|duplicates|blobs> ... [--retention 24h] [--min-group 2] [--json]
+  weft mcp [--allow-write] [--allow-ingest-dir DIR]... [--list-tools] [--json] | setup | call <tool> --args '{...}'
+  weft doctor [--json] | weft version`)
 }
 
-type stringListFlag []string
+type strList []string
 
-func (s *stringListFlag) String() string { return strings.Join(*s, ",") }
-func (s *stringListFlag) Set(v string) error {
-	*s = append(*s, v)
+func (s *strList) String() string     { return strings.Join(*s, ",") }
+func (s *strList) Set(v string) error { *s = append(*s, v); return nil }
+
+func tryLeader(ctx context.Context, noDaemon bool) *client.Client {
+	if noDaemon {
+		return nil
+	}
+	if cli, _, ok := app.ConnectLeader(ctx, ""); ok {
+		return cli
+	}
 	return nil
 }
 
-func registerDevReusableTokenFlag(fs *flag.FlagSet) *bool {
-	return fs.Bool("dev-reusable-token", os.Getenv("WEFT_DEV_REUSABLE_TOKEN") == "1", "Allow repeated exchanges of the startup login token until it expires (development only)")
-}
-
-func runUp(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("up", flag.ContinueOnError)
+func runServerCmd(ctx context.Context, isUp bool, args []string, stdout, stderr io.Writer) int {
+	name, defaultAddr := "serve", ""
+	if isUp {
+		name, defaultAddr = "up", app.DefaultListenAddr
+	}
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	addr := fs.String("addr", app.DefaultListenAddr, "Loopback listen address (default 127.0.0.1:0)")
-	devUI := fs.String("dev-ui", "", "Optional loopback dev UI upstream URL (e.g. http://127.0.0.1:5178)")
-	devReusableToken := registerDevReusableTokenFlag(fs)
-	noBrowser := fs.Bool("no-browser", false, "Do not attempt to open the login URL in a browser")
-	var allowRoots stringListFlag
-	var devOrigins stringListFlag
-	var watchDirs stringListFlag
-	fs.Var(&allowRoots, "allow-root", "Allowlisted workspace root for POST /api/v1/repos (alias=/abs/path, repeatable)")
-	fs.Var(&devOrigins, "dev-origin", "Extra allowlisted loopback Origin (repeatable)")
-	fs.Var(&watchDirs, "watch-dir", "Explicitly allowlisted directory for WatchFolder auto-ingest (off by default, repeatable)")
-
+	addr, tokenOut, devUI := fs.String("addr", defaultAddr, ""), fs.String("token-out", "", ""), fs.String("dev-ui", "", "")
+	useUDS, detach, noBrowser := fs.Bool("uds", false, ""), fs.Bool("detach", false, ""), fs.Bool("no-browser", false, "")
+	devReuse := fs.Bool("dev-reusable-token", os.Getenv("WEFT_DEV_REUSABLE_TOKEN") == "1", "")
+	idleTimeout := fs.Duration("idle-timeout", 0, "")
+	var watchDirs, devOrigins strList
+	fs.Var(&watchDirs, "watch-dir", "")
+	fs.Var(&devOrigins, "dev-origin", "")
 	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
+		return flagExit(err)
 	}
-
-	roots, err := app.ParseAllowedRoots(os.Getenv(repo.EnvAllowedRoots), allowRoots)
-	if err != nil {
-		fmt.Fprintf(stderr, "error: %v\n", err)
-		return 2
+	if *idleTimeout < 0 {
+		return usageErr(stderr, "--idle-timeout must be >= 0")
 	}
-	effectiveWatchDirs := app.ParseWatchDirs(os.Getenv(app.EnvWatchDirs), watchDirs)
-
+	effIdle := *idleTimeout
+	if *detach && effIdle == 0 {
+		effIdle = daemon.DefaultIdleTimeout
+	}
+	if !isUp && *detach && os.Getenv("WEFT_DETACHED_CHILD") != "1" {
+		return spawnDetachedServe(ctx, args, effIdle, stdout, stderr)
+	}
 	sigCtx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-
 	rt, err := app.StartServer(sigCtx, app.ServerConfig{
-		Addr:             *addr,
-		EnableUI:         true,
-		DevReusableToken: *devReusableToken,
-		DevUIURL:         *devUI,
-		AllowedOrigins:   devOrigins,
-		AllowedRoots:     roots,
-		WatchDirs:        effectiveWatchDirs,
+		Addr: strings.TrimSpace(*addr), UseUDS: !isUp && (*useUDS || strings.TrimSpace(*addr) == ""),
+		EnableUI: isUp, DevReusableToken: *devReuse, DevUIURL: *devUI, AllowedOrigins: devOrigins,
+		WatchDirs: app.ParseWatchDirs(os.Getenv(app.EnvWatchDirs), watchDirs), TokenOutPath: *tokenOut, IdleTimeout: effIdle,
 	})
 	if err != nil {
-		fmt.Fprintf(stderr, "error: %v\n", err)
-		return 1
+		return failErr(stderr, err)
 	}
-
-	fmt.Fprintf(stdout, "weft studio listening on %s\n", rt.Endpoint())
-	fmt.Fprintf(stdout, "login url: %s\n", rt.LoginURL())
-	if !*noBrowser {
-		openBrowserBestEffort(rt.LoginURL())
-	}
-
-	if err := rt.Wait(sigCtx); err != nil {
-		fmt.Fprintf(stderr, "server error: %v\n", err)
-		return 1
-	}
-	return 0
-}
-
-func runServe(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	addr := fs.String("addr", "", "Loopback TCP listen address (e.g. 127.0.0.1:0); omit for default UDS control plane")
-	udsFlag := fs.Bool("uds", false, "Bind Unix Domain Socket control plane (${WEFT_DATA}/run/weftd.sock; default when --addr is omitted)")
-	detach := fs.Bool("detach", false, "Run daemon detached in the background")
-	idleTimeout := fs.Duration("idle-timeout", 0, "Exit cleanly after idle duration (default 15m when --detach; 0 disables)")
-	tokenOut := fs.String("token-out", "", "Optional path to write the local API token (0600)")
-	var allowRoots stringListFlag
-	var devOrigins stringListFlag
-	var watchDirs stringListFlag
-	fs.Var(&allowRoots, "allow-root", "Allowlisted workspace root for POST /api/v1/repos (alias=/abs/path, repeatable)")
-	fs.Var(&devOrigins, "dev-origin", "Extra allowlisted loopback Origin (repeatable)")
-	fs.Var(&watchDirs, "watch-dir", "Explicitly allowlisted directory for WatchFolder auto-ingest (off by default, repeatable)")
-
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
+	if isUp {
+		fmt.Fprintf(stdout, "Weft Studio listening on %s\n", rt.Endpoint())
+		if rt.LoginURL() != "" {
+			fmt.Fprintf(stdout, "Open: %s\n", rt.LoginURL())
+			if !*noBrowser {
+				openBrowserBestEffort(rt.LoginURL())
+			}
 		}
-		return 2
-	}
-
-	addrVal := strings.TrimSpace(*addr)
-	if *udsFlag && addrVal != "" {
-		fmt.Fprintln(stderr, "error: --uds and --addr cannot be combined")
-		return 2
-	}
-	useUDS := *udsFlag || addrVal == ""
-	if !useUDS {
-		if err := app.ValidateLoopbackAddr(addrVal); err != nil {
-			fmt.Fprintf(stderr, "error: %v\n", err)
-			return 1
-		}
-	}
-
-	roots, err := app.ParseAllowedRoots(os.Getenv(repo.EnvAllowedRoots), allowRoots)
-	if err != nil {
-		fmt.Fprintf(stderr, "error: %v\n", err)
-		return 2
-	}
-	effectiveWatchDirs := app.ParseWatchDirs(os.Getenv(app.EnvWatchDirs), watchDirs)
-
-	idleExplicit := false
-	fs.Visit(func(f *flag.Flag) {
-		if f.Name == "idle-timeout" {
-			idleExplicit = true
-		}
-	})
-	effectiveIdle := *idleTimeout
-	if effectiveIdle < 0 {
-		fmt.Fprintln(stderr, "error: --idle-timeout must be >= 0")
-		return 2
-	}
-	if *detach && !idleExplicit {
-		effectiveIdle = daemon.DefaultIdleTimeout
-	}
-
-	// Detach parent mode: re-exec a detached child once unless we already are
-	// the detached child process (WEFT_DETACHED_CHILD=1).
-	if *detach && os.Getenv("WEFT_DETACHED_CHILD") != "1" {
-		return spawnDetachedServe(ctx, args, effectiveIdle, stdout, stderr)
-	}
-
-	sigCtx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-
-	rt, err := app.StartServer(sigCtx, app.ServerConfig{
-		Addr:           addrVal,
-		UseUDS:         useUDS,
-		EnableUI:       false,
-		AllowedOrigins: devOrigins,
-		AllowedRoots:   roots,
-		WatchDirs:      effectiveWatchDirs,
-		TokenOutPath:   *tokenOut,
-		IdleTimeout:    effectiveIdle,
-	})
-	if err != nil {
-		fmt.Fprintf(stderr, "error: %v\n", err)
-		return 1
-	}
-
-	if useUDS {
+	} else {
 		fmt.Fprintf(stdout, "weft serve listening on %s\n", app.SafeEndpointLabel(rt.Endpoint()))
-	} else {
-		fmt.Fprintf(stdout, "weft serve listening on %s\n", rt.Endpoint())
 	}
 	if err := rt.Wait(sigCtx); err != nil {
-		fmt.Fprintf(stderr, "server error: %v\n", err)
-		return 1
+		return failErr(stderr, err)
 	}
 	return 0
 }
 
-func runList(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	reordered := reorderFlags(args, map[string]bool{
-		"repo":     true,
-		"category": true,
-		"tag":      true,
-		"maturity": true,
-		"limit":    true,
-	})
-
-	fs := flag.NewFlagSet("ls", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	repoFlag := fs.String("repo", "", "Repository ID")
-	category := fs.String("category", "", "Filter by category")
-	tag := fs.String("tag", "", "Filter by tag")
-	maturity := fs.String("maturity", "", "Filter by maturity")
-	limit := fs.Int("limit", 0, "Maximum results to return (0 for all)")
-	noDaemon := fs.Bool("no-daemon", false, "Force local read-only fallback without contacting daemon")
-	jsonOut := fs.Bool("json", false, "Emit JSON output")
-
-	if err := fs.Parse(reordered); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
-	query := strings.TrimSpace(strings.Join(fs.Args(), " "))
-
-	type lsEnvelope struct {
-		Repo       string                        `json:"repo"`
-		Source     string                        `json:"source"`
-		Total      int                           `json:"total"`
-		Items      []apitypes.SolutionSummaryDTO `json:"items"`
-		NextCursor string                        `json:"next_cursor,omitempty"`
-	}
-
-	// Prefer live daemon leader via internal/client when running (unless --no-daemon).
-	if !*noDaemon {
-		if cli, _, ok := app.ConnectLeader(ctx, ""); ok {
-			defer cli.CloseIdleConnections()
-			repos, err := cli.ListRepos(ctx)
-			if err != nil {
-				fmt.Fprintf(stderr, "error: list repos from daemon: %v\n", err)
-				return 1
-			}
-			if len(repos) == 0 {
-				if *jsonOut {
-					return writeJSON(stdout, stderr, lsEnvelope{Source: "daemon", Items: []apitypes.SolutionSummaryDTO{}})
-				}
-				fmt.Fprintln(stdout, "No template repositories registered.")
-				return 0
-			}
-			targetRepo, err := pickRepoFromDTOs(repos, *repoFlag)
-			if err != nil {
-				fmt.Fprintf(stderr, "error: %v\n", err)
-				return 1
-			}
-			page, err := cli.ListSolutions(ctx, targetRepo, client.ListSolutionsOptions{
-				Query:    query,
-				Category: *category,
-				Tag:      *tag,
-				Maturity: *maturity,
-				Limit:    *limit,
-			})
-			if err != nil {
-				fmt.Fprintf(stderr, "error: list solutions: %v\n", err)
-				return 1
-			}
-			if *jsonOut {
-				items := page.Items
-				if items == nil {
-					items = []apitypes.SolutionSummaryDTO{}
-				}
-				return writeJSON(stdout, stderr, lsEnvelope{
-					Repo:       targetRepo,
-					Source:     "daemon",
-					Total:      page.Total,
-					Items:      items,
-					NextCursor: page.NextCursor,
-				})
-			}
-			printSolutionTable(stdout, targetRepo, page.Items, page.Total)
-			return 0
-		}
-	}
-
-	// Read-only local fallback when no leader daemon is running.
-	svc, err := app.OpenLocalService(app.LocalConfig{ReadOnly: true})
+func spawnDetachedServe(ctx context.Context, rawArgs []string, idle time.Duration, stdout, stderr io.Writer) int {
+	paths, err := app.ResolvePaths("")
 	if err != nil {
-		fmt.Fprintf(stderr, "error: initialize local reader: %v\n", err)
-		return 1
+		return failErr(stderr, err)
 	}
-	defer func() { _ = svc.Close() }()
-
-	repos := svc.Store().List()
-	if len(repos) == 0 {
-		if *jsonOut {
-			return writeJSON(stdout, stderr, lsEnvelope{Source: "local", Items: []apitypes.SolutionSummaryDTO{}})
-		}
-		fmt.Fprintln(stdout, "No template repositories registered.")
-		return 0
+	_ = platform.EnsureDirs(paths)
+	if err := daemon.DefaultSpawner(ctx, daemon.SpawnRequest{
+		Args: append([]string{"serve"}, rawArgs...), Env: []string{"WEFT_DETACHED_CHILD=1", platform.EnvDataDir + "=" + paths.DataDir},
+		DataDir: paths.DataDir, LogPath: filepath.Join(paths.LogsDir, "weftd.log"), IdleTimeout: idle,
+	}); err != nil {
+		return failErr(stderr, err)
 	}
-	targetRepo, err := pickRepoFromSummaries(repos, *repoFlag)
-	if err != nil {
-		fmt.Fprintf(stderr, "error: %v\n", err)
-		return 1
-	}
-
-	page, err := svc.ListSolutions(ctx, targetRepo, kernel.ListSolutionsQuery{
-		Query:    query,
-		Category: *category,
-		Tag:      *tag,
-		Maturity: *maturity,
-		Limit:    *limit,
-	})
-	if err != nil {
-		fmt.Fprintf(stderr, "error: list solutions: %v\n", err)
-		return 1
-	}
-
-	items := make([]apitypes.SolutionSummaryDTO, 0, len(page.Items))
-	for _, sol := range page.Items {
-		items = append(items, solutionSummaryDTO(sol))
-	}
-	if *jsonOut {
-		return writeJSON(stdout, stderr, lsEnvelope{
-			Repo:       targetRepo,
-			Source:     "local",
-			Total:      page.Total,
-			Items:      items,
-			NextCursor: page.NextCursor,
-		})
-	}
-	printSolutionTable(stdout, targetRepo, items, page.Total)
+	fmt.Fprintln(stdout, "weft daemon spawned in background")
 	return 0
 }
 
-func runCheck(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	reordered := reorderFlags(args, map[string]bool{"repo": true})
-	fs := flag.NewFlagSet("check", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	repoFlag := fs.String("repo", "", "Repository ID (supports 'official' alias lookup)")
-	_ = fs.Bool("no-daemon", false, "Run local read-only verification without contacting daemon")
-	jsonOut := fs.Bool("json", false, "Emit JSON output")
-
-	if err := fs.Parse(reordered); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
-
-	svc, err := app.OpenLocalService(app.LocalConfig{ReadOnly: true})
-	if err != nil {
-		fmt.Fprintf(stderr, "error: initialize local service: %v\n", err)
-		return 1
-	}
-	defer func() { _ = svc.Close() }()
-
-	wantRepo := strings.TrimSpace(*repoFlag)
-	if wantRepo != "" {
-		resolvedID, ephemeralRoot, err := resolveCheckRepoTarget(svc, wantRepo)
-		if err != nil {
-			fmt.Fprintf(stderr, "error: %v\n", err)
-			return 1
-		}
-		var res repo.CheckResult
-		if ephemeralRoot != "" {
-			res, err = checkEphemeralRepo(ctx, wantRepo, ephemeralRoot)
-		} else {
-			res, err = svc.CheckRepo(ctx, resolvedID)
-		}
-		if err != nil {
-			fmt.Fprintf(stderr, "error: check repository %q: %v\n", wantRepo, err)
-			return 1
-		}
-		res = sanitizeCheckResult(res)
-		if *jsonOut {
-			if code := writeJSON(stdout, stderr, res); code != 0 {
-				return code
-			}
-		} else {
-			printCheckResult(stdout, res)
-		}
-		if !res.OK {
-			return 1
-		}
-		return 0
-	}
-
-	repos := svc.Store().List()
-	if len(repos) == 0 {
-		fmt.Fprintln(stderr, "error: no repositories registered (register one with: weft repo register --id official --path <dir>)")
-		return 1
-	}
-
-	if len(repos) == 1 {
-		res, err := svc.CheckRepo(ctx, repos[0].ID)
-		if err != nil {
-			fmt.Fprintf(stderr, "error: check repository %q: %v\n", repos[0].ID, err)
-			return 1
-		}
-		res = sanitizeCheckResult(res)
-		if *jsonOut {
-			if code := writeJSON(stdout, stderr, res); code != 0 {
-				return code
-			}
-		} else {
-			printCheckResult(stdout, res)
-		}
-		if !res.OK {
-			return 1
-		}
-		return 0
-	}
-
-	results := make([]repo.CheckResult, 0, len(repos))
-	allOK := true
-	for _, r := range repos {
-		res, err := svc.CheckRepo(ctx, r.ID)
-		if err != nil {
-			res = repo.CheckResult{
-				RepoID: r.ID,
-				OK:     false,
-				CatalogValidate: repo.CheckStepResult{
-					OK:      false,
-					Message: httpapi.SanitizeString(err.Error()),
-				},
-			}
-		}
-		res = sanitizeCheckResult(res)
-		if !res.OK {
-			allOK = false
-		}
-		results = append(results, res)
-	}
-
-	if *jsonOut {
-		if code := writeJSON(stdout, stderr, map[string]any{
-			"ok":    allOK,
-			"items": results,
-		}); code != 0 {
-			return code
-		}
-	} else {
-		for _, res := range results {
-			printCheckResult(stdout, res)
-		}
-	}
-	if !allOK {
-		return 1
-	}
-	return 0
-}
-
-func runRepo(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+func runDaemon(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: weft repo <register|list|rm> [flags]")
-		return 2
+		return usageErr(stderr, "weft daemon <status|stop|restart> [--idle-timeout 15m] [--json]")
+	}
+	fs := flag.NewFlagSet("daemon", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	idle, jsonOut := fs.Duration("idle-timeout", daemon.DefaultIdleTimeout, ""), fs.Bool("json", false, "")
+	if err := fs.Parse(reorderFlags(args[1:], map[string]bool{"idle-timeout": true})); err != nil {
+		return flagExit(err)
 	}
 	switch args[0] {
-	case "register", "add":
-		return runRepoRegister(ctx, args[1:], stdout, stderr)
-	case "ls", "list":
-		return runRepoList(ctx, args[1:], stdout, stderr)
-	case "rm", "remove", "delete":
-		return runRepoRemove(ctx, args[1:], stdout, stderr)
-	case "-h", "--help", "help":
-		fmt.Fprintln(stdout, `Usage:
-  weft repo register --id ID --path DIR [--label NAME] [--description DESC] [--remote-host H] [--remote-ref PATH] [--scaffold] [--init-git] [--json]
-  weft repo list [--json]
-  weft repo rm --id ID [--json]`)
-		return 0
+	case "status":
+		d := app.Doctor(ctx, "").Daemon
+		txt := "stopped\n"
+		if d.Running {
+			txt = fmt.Sprintf("running version=%s api=%d assets=%d endpoint=%s\n", d.Version, d.API, d.IndexedAssets, d.Endpoint)
+		}
+		return printAny(stdout, stderr, *jsonOut, d, txt)
+	case "stop":
+		cli := tryLeader(ctx, false)
+		if cli == nil {
+			return printAny(stdout, stderr, *jsonOut, map[string]any{"stopped": true, "was_running": false}, "daemon already stopped\n")
+		}
+		defer cli.CloseIdleConnections()
+		resp, err := cli.Drain(ctx)
+		if err != nil {
+			return failErr(stderr, err)
+		}
+		return printAny(stdout, stderr, *jsonOut, map[string]any{"stopped": true, "draining": resp.Draining}, "daemon draining\n")
+	case "restart":
+		if cli := tryLeader(ctx, false); cli != nil {
+			_, _ = cli.Drain(ctx)
+			cli.CloseIdleConnections()
+			time.Sleep(150 * time.Millisecond)
+		}
+		return spawnDetachedServe(ctx, []string{"--detach", "--idle-timeout=" + idle.String()}, *idle, stdout, stderr)
 	default:
-		fmt.Fprintf(stderr, "unknown repo subcommand %q\n", args[0])
-		return 2
+		return usageErr(stderr, "weft daemon <status|stop|restart>")
 	}
 }
 
-func runRepoRegister(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("repo register", flag.ContinueOnError)
+func runCapture(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		return usageErr(stderr, "weft capture <file|url|thought|snippet> <target|-> [flags]")
+	}
+	mode := args[0]
+	fs := flag.NewFlagSet("capture", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	id := fs.String("id", "", "Repository ID (defaults to repository.json id)")
-	dirPath := fs.String("path", "", "Local repository directory path")
-	label := fs.String("label", "", "Human-friendly display label")
-	description := fs.String("description", "", "Optional repository description")
-	remoteHost := fs.String("remote-host", "", "Optional SSH host alias (validated)")
-	remoteRef := fs.String("remote-ref", "", "Optional remote repository path (validated)")
-	scaffold := fs.Bool("scaffold", false, "Initialize repository.json if missing")
-	initGit := fs.Bool("init-git", false, "Initialize a git repository if missing")
-	jsonOut := fs.Bool("json", false, "Emit JSON output")
-
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
+	tagsCSV, stage, title := fs.String("tags", "", ""), fs.String("stage", "spark", ""), fs.String("title", "", "")
+	lang, note, colID := fs.String("lang", "", ""), fs.String("note", "", ""), fs.String("collection", "", "")
+	autoTag, noDaemon, jsonOut := fs.Bool("auto-tag", true, ""), fs.Bool("no-daemon", false, ""), fs.Bool("json", false, "")
+	if err := fs.Parse(reorderFlags(args[1:], map[string]bool{"tags": true, "stage": true, "title": true, "lang": true, "note": true, "collection": true})); err != nil {
+		return flagExit(err)
+	}
+	tags, argStr := splitCSV(*tagsCSV), strings.TrimSpace(strings.Join(fs.Args(), " "))
+	body := argStr
+	if (mode == "thought" || mode == "snippet") && (argStr == "-" || argStr == "") {
+		raw, err := io.ReadAll(io.LimitReader(stdin, 8<<20))
+		if err != nil {
+			return failErr(stderr, err)
 		}
-		return 2
+		body = string(raw)
 	}
+	urlReq := apitypes.CaptureURLRequest{URL: argStr, Title: *title, Note: *note, Tags: tags, Stage: *stage, CollectionID: *colID, AutoTag: *autoTag}
+	thoughtReq := apitypes.CaptureThoughtRequest{Title: *title, Content: body, SourceType: "cli", Tags: tags, Stage: *stage, CollectionID: *colID, AutoTag: *autoTag, AutoSummarize: true}
+	snipReq := apitypes.CaptureSnippetRequest{Title: *title, Content: body, Language: *lang, Note: *note, Tags: tags, Stage: *stage, CollectionID: *colID, AutoTag: *autoTag}
 
-	targetPath := strings.TrimSpace(*dirPath)
-	if targetPath == "" && fs.NArg() > 0 {
-		targetPath = strings.TrimSpace(fs.Arg(0))
-	}
-	if targetPath == "" {
-		fmt.Fprintln(stderr, "error: --path is required")
-		return 2
-	}
-
-	svc, err := app.OpenLocalService(app.LocalConfig{ReadOnly: false})
-	if err != nil {
-		fmt.Fprintf(stderr, "error: initialize local service: %v\n", err)
-		return 1
-	}
-	defer func() { _ = svc.Close() }()
-
-	summary, err := svc.RegisterTrustedLocalRepo(ctx, targetPath, kernel.RegisterRepoInput{
-		ID:           strings.TrimSpace(*id),
-		DisplayLabel: strings.TrimSpace(*label),
-		Description:  strings.TrimSpace(*description),
-		RemoteHost:   strings.TrimSpace(*remoteHost),
-		RemoteRef:    strings.TrimSpace(*remoteRef),
-		Scaffold:     *scaffold,
-		InitGit:      *initGit,
-	})
-	if err != nil {
-		fmt.Fprintf(stderr, "error: register repository: %v\n", err)
-		return 1
-	}
-
-	dto := repoSummaryToDTO(summary)
-	if *jsonOut {
-		return writeJSON(stdout, stderr, dto)
-	}
-	fmt.Fprintf(stdout, "registered repository %s (%s)\n", dto.ID, dto.DisplayLabel)
-	return 0
-}
-
-func runRepoList(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("repo list", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	noDaemon := fs.Bool("no-daemon", false, "Force local read-only fallback without contacting daemon")
-	jsonOut := fs.Bool("json", false, "Emit JSON output")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
-
-	var items []apitypes.RepoDTO
-	usedDaemon := false
-	if !*noDaemon {
-		if cli, _, ok := app.ConnectLeader(ctx, ""); ok {
-			defer cli.CloseIdleConnections()
-			repos, err := cli.ListRepos(ctx)
-			if err != nil {
-				fmt.Fprintf(stderr, "error: list repos from daemon: %v\n", err)
-				return 1
+	var (
+		res     any
+		id, ttl string
+		dup     bool
+		err     error
+	)
+	if cli := tryLeader(ctx, *noDaemon); cli != nil {
+		defer cli.CloseIdleConnections()
+		switch mode {
+		case "file":
+			f, oErr := os.Open(argStr)
+			if oErr != nil {
+				return failErr(stderr, oErr)
 			}
-			items = repos
-			usedDaemon = true
-		}
-	}
-	if !usedDaemon {
-		svc, err := app.OpenLocalService(app.LocalConfig{ReadOnly: true})
-		if err != nil {
-			fmt.Fprintf(stderr, "error: initialize local service: %v\n", err)
-			return 1
-		}
-		defer func() { _ = svc.Close() }()
-		repos, err := svc.ListRepos(ctx)
-		if err != nil {
-			fmt.Fprintf(stderr, "error: list repos: %v\n", err)
-			return 1
-		}
-		items = make([]apitypes.RepoDTO, 0, len(repos))
-		for _, r := range repos {
-			items = append(items, repoSummaryToDTO(r))
-		}
-	}
-	if items == nil {
-		items = []apitypes.RepoDTO{}
-	}
-
-	if *jsonOut {
-		return writeJSON(stdout, stderr, apitypes.ListReposResponse{Items: items})
-	}
-	if len(items) == 0 {
-		fmt.Fprintln(stdout, "No template repositories registered.")
-		return 0
-	}
-	for _, r := range items {
-		branch := r.GitBranch
-		if branch == "" {
-			branch = "-"
-		}
-		fmt.Fprintf(stdout, "%-24s %-28s branch=%s\n", r.ID, r.DisplayLabel, branch)
-	}
-	return 0
-}
-
-func runRepoRemove(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	reordered := reorderFlags(args, map[string]bool{"id": true})
-	fs := flag.NewFlagSet("repo rm", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	id := fs.String("id", "", "Repository ID to unregister")
-	jsonOut := fs.Bool("json", false, "Emit JSON output")
-	if err := fs.Parse(reordered); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
-	repoID := strings.TrimSpace(*id)
-	if repoID == "" && fs.NArg() > 0 {
-		repoID = strings.TrimSpace(fs.Arg(0))
-	}
-	if repoID == "" {
-		fmt.Fprintln(stderr, "error: --id is required")
-		return 2
-	}
-
-	if cli, _, ok := app.ConnectLeader(ctx, ""); ok {
-		if err := cli.DeleteRepo(ctx, repoID); err != nil {
-			fmt.Fprintf(stderr, "error: remove repo %q: %v\n", repoID, err)
-			return 1
+			defer f.Close()
+			r, e := cli.IngestAsset(ctx, f, filepath.Base(argStr), client.IngestAssetOptions{Title: *title, Note: *note, Stage: *stage, SourceType: "cli", Tags: tags, CollectionID: *colID})
+			res, id, ttl, dup, err = r, r.Asset.ID, r.Asset.Title, r.Deduplicated, e
+		case "url":
+			r, e := cli.CaptureURL(ctx, urlReq)
+			res, id, ttl, dup, err = r, r.Asset.ID, r.Asset.Title, r.Deduplicated, e
+		case "thought":
+			r, e := cli.CaptureThought(ctx, thoughtReq)
+			res, id, ttl, dup, err = r, r.Asset.ID, r.Asset.Title, r.Deduplicated, e
+		case "snippet":
+			r, e := cli.CaptureSnippet(ctx, snipReq)
+			res, id, ttl, dup, err = r, r.Asset.ID, r.Asset.Title, r.Deduplicated, e
+		default:
+			return usageErr(stderr, "weft capture <file|url|thought|snippet>")
 		}
 	} else {
-		svc, err := app.OpenLocalService(app.LocalConfig{ReadOnly: false})
-		if err != nil {
-			fmt.Fprintf(stderr, "error: initialize local service: %v\n", err)
-			return 1
+		b, oErr := app.OpenLocal(ctx, "", false)
+		if oErr != nil {
+			return failErr(stderr, oErr)
 		}
-		defer func() { _ = svc.Close() }()
-		if err := svc.DeleteRepo(ctx, repoID); err != nil {
-			fmt.Fprintf(stderr, "error: remove repo %q: %v\n", repoID, err)
-			return 1
+		defer b.Close()
+		switch mode {
+		case "file":
+			f, oErr := os.Open(argStr)
+			if oErr != nil {
+				return failErr(stderr, oErr)
+			}
+			defer f.Close()
+			a, d, e := b.Vault.IngestAsset(ctx, kernel.IngestAssetInput{
+				FilenameHint: filepath.Base(argStr), Reader: f, Title: *title, Note: *note,
+				Stage: domain.AssetStage(*stage), SourceType: domain.SourceCLI, SourceLabel: "cli", Tags: parseDomainTags(tags), CollectionID: *colID,
+			})
+			res, id, ttl, dup, err = map[string]any{"asset": a, "deduplicated": d}, a.ID, a.Title, d, e
+		case "url":
+			r, e := b.Capture.CaptureURL(ctx, urlReq)
+			res, id, ttl, dup, err = r, r.Asset.ID, r.Asset.Title, r.Deduplicated, e
+		case "thought":
+			r, e := b.Capture.CaptureThought(ctx, thoughtReq)
+			res, id, ttl, dup, err = r, r.Asset.ID, r.Asset.Title, r.Deduplicated, e
+		case "snippet":
+			r, e := b.Capture.CaptureSnippet(ctx, snipReq)
+			res, id, ttl, dup, err = r, r.Asset.ID, r.Asset.Title, r.Deduplicated, e
+		default:
+			return usageErr(stderr, "weft capture <file|url|thought|snippet>")
 		}
 	}
-
-	if *jsonOut {
-		return writeJSON(stdout, stderr, map[string]any{"deleted": repoID})
+	if err != nil {
+		return failErr(stderr, err)
 	}
-	fmt.Fprintf(stdout, "unregistered repository %s\n", repoID)
-	return 0
+	return printAny(stdout, stderr, *jsonOut, res, fmt.Sprintf("captured %s (%s) deduplicated=%v\n", id, ttl, dup))
 }
 
-func runSync(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	reordered := reorderFlags(args, map[string]bool{
-		"repo":    true,
-		"remote":  true,
-		"branch":  true,
-		"timeout": true,
-	})
-
-	fs := flag.NewFlagSet("sync", flag.ContinueOnError)
+func runFind(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("find", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	repoFlag := fs.String("repo", "", "Repository ID")
-	remote := fs.String("remote", "", "Optional git remote name")
-	branch := fs.String("branch", "", "Optional git branch name")
-	timeout := fs.Duration("timeout", 0, "Bounded command timeout (default 15s status / 30s network)")
-	noDaemon := fs.Bool("no-daemon", false, "Force local read-only fallback (rejects mutating pull/push)")
-	jsonOut := fs.Bool("json", false, "Emit JSON output")
-
-	if err := fs.Parse(reordered); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
+	limit := fs.Int("limit", 50, "")
+	sortBy, stage, tag, mk := fs.String("sort", "newest", ""), fs.String("stage", "", ""), fs.String("tag", "", ""), fs.String("type", "", "")
+	noDaemon, jsonOut := fs.Bool("no-daemon", false, ""), fs.Bool("json", false, "")
+	if err := fs.Parse(reorderFlags(args, map[string]bool{"limit": true, "sort": true, "stage": true, "tag": true, "type": true})); err != nil {
+		return flagExit(err)
 	}
-
-	// Default strictly to safe read-only "status" (NEVER "sync-remote").
-	action := "status"
-	if fs.NArg() > 0 {
-		action = strings.ToLower(strings.TrimSpace(fs.Arg(0)))
-	}
-	switch action {
-	case "status", "pull", "push":
-	case "sync-remote":
-		fmt.Fprintln(stderr, "error: 'sync-remote' has been removed for security; use 'weft sync status' (default), 'pull', or 'push'")
-		return 2
-	default:
-		fmt.Fprintf(stderr, "error: unsupported sync action %q (allowed: status, pull, push)\n", action)
-		return 2
-	}
-	if *noDaemon && action != "status" {
-		fmt.Fprintf(stderr, "error: %s: git %s requires a writable daemon (disabled by --no-daemon)\n", domain.ErrDaemonRequired, action)
-		return 1
-	}
-
-	dur := *timeout
-	if dur <= 0 {
-		if action == "status" {
-			dur = gitx.DefaultTimeout
-		} else {
-			dur = gitx.NetworkTimeout
-		}
-	}
-	opCtx, cancel := context.WithTimeout(ctx, dur)
-	defer cancel()
-
-	svc, err := app.OpenLocalService(app.LocalConfig{ReadOnly: action == "status"})
-	if err != nil {
-		fmt.Fprintf(stderr, "error: initialize local service: %v\n", err)
-		return 1
-	}
-	defer func() { _ = svc.Close() }()
-
-	recs := svc.Store().ListRecords()
-	if len(recs) == 0 {
-		fmt.Fprintln(stderr, "error: no repositories registered")
-		return 1
-	}
-
-	targetRec, err := selectSyncRepo(recs, strings.TrimSpace(*repoFlag))
-	if err != nil {
-		fmt.Fprintf(stderr, "error: %v\n", err)
-		return 1
-	}
-
-	if action == "status" {
-		st, err := gitx.Status(opCtx, targetRec.RootPath)
+	q := strings.TrimSpace(strings.Join(fs.Args(), " "))
+	type row struct{ id, stage, kind, title string }
+	var (
+		payload any
+		rows    []row
+		total   int
+		qms     float64
+	)
+	if cli := tryLeader(ctx, *noDaemon); cli != nil {
+		defer cli.CloseIdleConnections()
+		res, err := cli.ListAssets(ctx, client.ListAssetsOptions{Query: q, Stage: *stage, Tag: *tag, MediaKind: *mk, Sort: *sortBy, Limit: *limit})
 		if err != nil {
-			fmt.Fprintf(stderr, "error: git status failed: %v\n", httpapi.SanitizeString(err.Error()))
-			return 1
+			return failErr(stderr, err)
 		}
-		payload := map[string]any{
-			"repo_id":       targetRec.ID,
-			"action":        "status",
-			"ok":            true,
-			"branch":        st.Branch,
-			"head":          st.Head,
-			"dirty":         st.Dirty,
-			"changed_files": st.ChangedFiles,
-		}
-		if *jsonOut {
-			return writeJSON(stdout, stderr, payload)
-		}
-		state := "clean"
-		if st.Dirty {
-			state = fmt.Sprintf("dirty (%d changed)", len(st.ChangedFiles))
-		}
-		fmt.Fprintf(stdout, "[%s] branch=%s head=%s state=%s\n", targetRec.ID, st.Branch, st.Head, state)
-		return 0
-	}
-
-	// Mutating pull/push: route through live leader job queue if running, else bounded gitx.
-	var syncRes gitx.SyncResult
-	if cli, _, ok := app.ConnectLeader(opCtx, ""); ok {
-		kind := string(domain.JobGitPull)
-		if action == "push" {
-			kind = string(domain.JobGitPush)
-		}
-		params := map[string]any{}
-		if strings.TrimSpace(*remote) != "" {
-			params["remote"] = strings.TrimSpace(*remote)
-		}
-		if strings.TrimSpace(*branch) != "" {
-			params["branch"] = strings.TrimSpace(*branch)
-		}
-		job, err := cli.CreateJob(opCtx, targetRec.ID, apitypes.CreateJobRequest{
-			Kind:   kind,
-			Params: params,
-		})
-		if err != nil {
-			fmt.Fprintf(stderr, "error: enqueue %s job: %v\n", action, httpapi.SanitizeString(err.Error()))
-			return 1
-		}
-		finalJob, err := waitForRemoteJob(opCtx, cli, job.ID)
-		if err != nil {
-			fmt.Fprintf(stderr, "error: wait for %s job: %v\n", action, httpapi.SanitizeString(err.Error()))
-			return 1
-		}
-		if finalJob.State != string(domain.JobSucceeded) {
-			msg := finalJob.Message
-			if msg == "" {
-				msg = finalJob.State
+		payload, total, qms = res, res.Total, res.QueryMS
+		for _, a := range res.Items {
+			k := ""
+			if a.Blob != nil {
+				k = a.Blob.MediaKind
 			}
-			fmt.Fprintf(stderr, "error: git %s failed: %s\n", action, httpapi.SanitizeString(msg))
-			return 1
-		}
-		syncRes.OK = true
-		if v, ok := finalJob.Result["branch"].(string); ok {
-			syncRes.Branch = v
-		}
-		if v, ok := finalJob.Result["head"].(string); ok {
-			syncRes.Head = v
-		}
-		if v, ok := finalJob.Result["note"].(string); ok {
-			syncRes.Note = httpapi.SanitizeString(v)
+			rows = append(rows, row{a.ID, a.Stage, k, a.Title})
 		}
 	} else {
-		opts := gitx.SyncOptions{
-			Remote:  strings.TrimSpace(*remote),
-			Branch:  strings.TrimSpace(*branch),
-			Timeout: dur,
-		}
-		var err error
-		if action == "pull" {
-			syncRes, err = gitx.Pull(opCtx, targetRec.RootPath, opts)
-		} else {
-			syncRes, err = gitx.Push(opCtx, targetRec.RootPath, opts)
-		}
+		b, err := app.OpenLocal(ctx, "", true)
 		if err != nil {
-			fmt.Fprintf(stderr, "error: git %s failed: %v\n", action, httpapi.SanitizeString(err.Error()))
-			return 1
+			return failErr(stderr, err)
 		}
-		syncRes.Note = httpapi.SanitizeString(syncRes.Note)
-	}
-
-	payload := map[string]any{
-		"repo_id": targetRec.ID,
-		"action":  action,
-		"ok":      syncRes.OK,
-		"branch":  syncRes.Branch,
-		"head":    syncRes.Head,
-		"note":    syncRes.Note,
+		defer b.Close()
+		res := b.Index.Search(index.SearchRequest{Query: q, Stage: *stage, Tag: *tag, MediaKind: *mk, Sort: *sortBy, Limit: *limit, IncludeUserPrivate: true})
+		payload, total, qms = res, res.Total, res.QueryMS
+		for _, a := range res.Items {
+			k := ""
+			if a.Blob != nil {
+				k = a.Blob.MediaKind
+			}
+			rows = append(rows, row{a.ID, string(a.Stage), k, a.Title})
+		}
 	}
 	if *jsonOut {
 		return writeJSON(stdout, stderr, payload)
 	}
-	fmt.Fprintf(stdout, "[%s] %s ok=%v branch=%s head=%s", targetRec.ID, action, syncRes.OK, syncRes.Branch, syncRes.Head)
-	if syncRes.Note != "" {
-		fmt.Fprintf(stdout, " (%s)", syncRes.Note)
+	for _, r := range rows {
+		fmt.Fprintf(stdout, "%-26s %-10s %-11s %s\n", r.id, r.stage, r.kind, r.title)
 	}
-	fmt.Fprintln(stdout)
+	fmt.Fprintf(stdout, "\nTotal: %d (%.2f ms)\n", total, qms)
+	return 0
+}
+
+func runTag(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		return usageErr(stderr, "weft tag <ls|add|rm|rename|merge> ...")
+	}
+	sub := args[0]
+	fs := flag.NewFlagSet("tag", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	noDaemon, jsonOut := fs.Bool("no-daemon", false, ""), fs.Bool("json", false, "")
+	if err := fs.Parse(reorderFlags(args[1:], nil)); err != nil {
+		return flagExit(err)
+	}
+	pos := fs.Args()
+	if (sub == "add" || sub == "rm" || sub == "merge") && len(pos) < 2 {
+		return usageErr(stderr, "weft tag "+sub+" <args...>")
+	}
+	if sub == "rename" && len(pos) != 2 {
+		return usageErr(stderr, "weft tag rename <from> <to>")
+	}
+	if cli := tryLeader(ctx, *noDaemon); cli != nil {
+		defer cli.CloseIdleConnections()
+		switch sub {
+		case "ls":
+			r, err := cli.ListTags(ctx)
+			if err != nil {
+				return failErr(stderr, err)
+			}
+			if *jsonOut {
+				return writeJSON(stdout, stderr, r)
+			}
+			for _, t := range r.Items {
+				fmt.Fprintf(stdout, "%-28s %d\n", t.Key, t.Count)
+			}
+			return 0
+		case "add", "rm":
+			req := apitypes.BatchAssetsRequest{AssetIDs: []string{pos[0]}}
+			if sub == "add" {
+				req.AddTags = pos[1:]
+			} else {
+				req.RemoveTags = pos[1:]
+			}
+			r, err := cli.BatchAssets(ctx, req)
+			if err != nil {
+				return failErr(stderr, err)
+			}
+			return printAny(stdout, stderr, *jsonOut, r, fmt.Sprintf("updated=%d change=%s\n", r.Updated, r.ChangeID))
+		case "rename":
+			r, err := cli.RenameTag(ctx, pos[0], pos[1])
+			if err != nil {
+				return failErr(stderr, err)
+			}
+			return printAny(stdout, stderr, *jsonOut, r, fmt.Sprintf("affected=%d change=%s\n", r.Affected, r.ChangeID))
+		case "merge":
+			r, err := cli.MergeTags(ctx, pos[:len(pos)-1], pos[len(pos)-1])
+			if err != nil {
+				return failErr(stderr, err)
+			}
+			return printAny(stdout, stderr, *jsonOut, r, fmt.Sprintf("affected=%d change=%s\n", r.Affected, r.ChangeID))
+		}
+	}
+	b, err := app.OpenLocal(ctx, "", sub == "ls")
+	if err != nil {
+		return failErr(stderr, err)
+	}
+	defer b.Close()
+	switch sub {
+	case "ls":
+		f, _ := b.Index.Facets()
+		if *jsonOut {
+			return writeJSON(stdout, stderr, f.Tags)
+		}
+		for _, t := range f.Tags {
+			fmt.Fprintf(stdout, "%-28s %d\n", t.Value, t.Count)
+		}
+		return 0
+	case "add", "rm":
+		spec := store.BatchMutationSpec{Actor: "cli", AssetIDs: []string{pos[0]}}
+		if sub == "add" {
+			spec.AddTags = parseDomainTags(pos[1:])
+		} else {
+			spec.RemoveTags = parseDomainTags(pos[1:])
+		}
+		r, err := b.Vault.Store().BatchMutateAssets(ctx, spec)
+		if err != nil {
+			return failErr(stderr, err)
+		}
+		return printAny(stdout, stderr, *jsonOut, r, fmt.Sprintf("updated=%d change=%s\n", len(r.UpdatedIDs), r.ChangeID))
+	case "rename":
+		n, chg, _, err := b.Vault.Store().RenameTag(ctx, pos[0], pos[1], "cli")
+		if err != nil {
+			return failErr(stderr, err)
+		}
+		return printAny(stdout, stderr, *jsonOut, map[string]any{"affected": n, "change_id": chg}, fmt.Sprintf("affected=%d change=%s\n", n, chg))
+	case "merge":
+		n, chg, _, err := b.Vault.Store().MergeTags(ctx, pos[:len(pos)-1], pos[len(pos)-1], "cli")
+		if err != nil {
+			return failErr(stderr, err)
+		}
+		return printAny(stdout, stderr, *jsonOut, map[string]any{"affected": n, "change_id": chg}, fmt.Sprintf("affected=%d change=%s\n", n, chg))
+	default:
+		return usageErr(stderr, "weft tag <ls|add|rm|rename|merge>")
+	}
+}
+
+func runInsight(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("insight", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	noDaemon, jsonOut := fs.Bool("no-daemon", false, ""), fs.Bool("json", false, "")
+	if err := fs.Parse(args); err != nil {
+		return flagExit(err)
+	}
+	var ins apitypes.CreatorInsightsResponse
+	if cli := tryLeader(ctx, *noDaemon); cli != nil {
+		defer cli.CloseIdleConnections()
+		r, err := cli.Insights(ctx)
+		if err != nil {
+			return failErr(stderr, err)
+		}
+		ins = r
+	} else {
+		b, err := app.OpenLocal(ctx, "", true)
+		if err != nil {
+			return failErr(stderr, err)
+		}
+		defer b.Close()
+		ins, _ = b.Index.Insights()
+	}
+	if *jsonOut {
+		return writeJSON(stdout, stderr, ins)
+	}
+	fmt.Fprintf(stdout, "Assets: %d (tagged %d%%, untagged %d)\n", ins.Distribution.TotalAssets, ins.Distribution.TaggedPct, ins.Distribution.UntaggedCount)
+	for _, st := range ins.Funnel.Stages {
+		fmt.Fprintf(stdout, "  %-10s %d (%d%%)\n", st.Stage, st.Count, st.Pct)
+	}
+	return 0
+}
+
+func runSkill(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		return usageErr(stderr, "weft skill <ls|run> [slug] [flags]")
+	}
+	sub := args[0]
+	fs := flag.NewFlagSet("skill", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	query, projectID, prompt := fs.String("query", "", ""), fs.String("project", "", ""), fs.String("prompt", "", "")
+	apply, noDaemon, jsonOut := fs.Bool("apply", false, ""), fs.Bool("no-daemon", false, ""), fs.Bool("json", false, "")
+	var assets strList
+	fs.Var(&assets, "asset", "")
+	if err := fs.Parse(reorderFlags(args[1:], map[string]bool{"query": true, "asset": true, "project": true, "prompt": true})); err != nil {
+		return flagExit(err)
+	}
+	if sub == "run" && fs.NArg() == 0 {
+		return usageErr(stderr, "weft skill run <slug>")
+	}
+	req := apitypes.RunSkillRequest{Prompt: *prompt, Query: *query, AssetIDs: assets, ProjectID: *projectID}
+	if cli := tryLeader(ctx, *noDaemon); cli != nil {
+		defer cli.CloseIdleConnections()
+		if sub == "ls" {
+			items, err := cli.ListSkills(ctx)
+			if err != nil {
+				return failErr(stderr, err)
+			}
+			if *jsonOut {
+				return writeJSON(stdout, stderr, items)
+			}
+			for _, s := range items {
+				fmt.Fprintf(stdout, "%-20s %s\n", s.Slug, s.Name)
+			}
+			return 0
+		}
+		if sub == "run" {
+			run, err := cli.RunSkill(ctx, fs.Arg(0), req)
+			if err != nil {
+				return failErr(stderr, err)
+			}
+			if *apply {
+				for _, p := range run.Proposals {
+					if resp, err := cli.ApplyProposal(ctx, run.ID, p.ID); err == nil {
+						run = resp.Run
+					}
+				}
+			}
+			return printAny(stdout, stderr, *jsonOut, run, fmt.Sprintf("[%s] mode=%s proposals=%d applied=%d\n%s\n", run.SkillID, run.Mode, len(run.Proposals), run.AppliedCount, run.ResponseMarkdown))
+		}
+	}
+	b, err := app.OpenLocal(ctx, "", sub == "ls")
+	if err != nil {
+		return failErr(stderr, err)
+	}
+	defer b.Close()
+	switch sub {
+	case "ls":
+		items, err := b.Vault.Store().Profiles(ctx)
+		if err != nil {
+			return failErr(stderr, err)
+		}
+		if *jsonOut {
+			return writeJSON(stdout, stderr, items)
+		}
+		for _, s := range items {
+			fmt.Fprintf(stdout, "%-20s %s\n", s.Slug, s.Name)
+		}
+		return 0
+	case "run":
+		run, err := b.Skills.Run(ctx, fs.Arg(0), req)
+		if err != nil {
+			return failErr(stderr, err)
+		}
+		if *apply {
+			for _, p := range run.Proposals {
+				if upd, _, _, aErr := b.Skills.ApplyProposal(ctx, run.ID, p.ID); aErr == nil {
+					run = upd
+				}
+			}
+		}
+		return printAny(stdout, stderr, *jsonOut, run, fmt.Sprintf("[%s] mode=%s proposals=%d applied=%d\n%s\n", run.AgentID, run.Mode, len(run.Proposals), run.AppliedCount, run.ResponseMarkdown))
+	default:
+		return usageErr(stderr, "weft skill <ls|run>")
+	}
+}
+
+func runPack(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		return usageErr(stderr, "weft pack <export|import> ...")
+	}
+	sub := args[0]
+	fs := flag.NewFlagSet("pack", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	outFile, projectID, colID := fs.String("o", "", ""), fs.String("project", "", ""), fs.String("collection", "", "")
+	includePriv, dryRun, jsonOut := fs.Bool("include-private", false, ""), fs.Bool("dry-run", false, ""), fs.Bool("json", false, "")
+	if err := fs.Parse(reorderFlags(args[1:], map[string]bool{"o": true, "project": true, "collection": true})); err != nil {
+		return flagExit(err)
+	}
+	b, err := app.OpenLocal(ctx, "", sub == "export" || *dryRun)
+	if err != nil {
+		return failErr(stderr, err)
+	}
+	defer b.Close()
+	packer, err := pack.NewPackerFromService(b.Vault)
+	if err != nil {
+		return failErr(stderr, err)
+	}
+	switch sub {
+	case "export":
+		target := strings.TrimSpace(*outFile)
+		if target == "" && fs.NArg() > 0 {
+			target = fs.Arg(0)
+		}
+		res, err := packer.Export(ctx, pack.ExportOptions{ProjectID: *projectID, CollectionID: *colID, OutputPath: target, IncludePrivate: *includePriv})
+		if err != nil {
+			return failErr(stderr, err)
+		}
+		return printAny(stdout, stderr, *jsonOut, res, fmt.Sprintf("exported assets=%d blobs=%d bytes=%d\n", res.AssetCount, res.BlobCount, res.BytesWritten))
+	case "import":
+		if fs.NArg() == 0 {
+			return usageErr(stderr, "weft pack import <file.weftpack>")
+		}
+		res, err := packer.Import(ctx, pack.ImportOptions{InputPath: fs.Arg(0), DryRun: *dryRun})
+		if err != nil {
+			return failErr(stderr, err)
+		}
+		return printAny(stdout, stderr, *jsonOut, res, fmt.Sprintf("imported=%d blobs=%d deduplicated=%d\n", res.Imported, res.BlobsImported, res.Deduplicated))
+	default:
+		return usageErr(stderr, "weft pack <export|import>")
+	}
+}
+
+func runVault(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		return usageErr(stderr, "weft vault <gc|duplicates|blobs>")
+	}
+	sub := args[0]
+	fs := flag.NewFlagSet("vault", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	retention := fs.Duration("retention", 24*time.Hour, "")
+	minGroup, maxDist, jsonOut := fs.Int("min-group", 2, ""), fs.Int("max-distance", 6, ""), fs.Bool("json", false, "")
+	if err := fs.Parse(reorderFlags(args[1:], map[string]bool{"retention": true, "min-group": true, "max-distance": true})); err != nil {
+		return flagExit(err)
+	}
+	b, err := app.OpenLocal(ctx, "", sub != "gc")
+	if err != nil {
+		return failErr(stderr, err)
+	}
+	defer b.Close()
+	switch sub {
+	case "gc":
+		swept, err := b.Vault.SweepUnreferencedBlobs(ctx, *retention)
+		if err != nil {
+			return failErr(stderr, err)
+		}
+		return printAny(stdout, stderr, *jsonOut, map[string]any{"swept_count": len(swept), "swept_blobs": swept}, fmt.Sprintf("swept %d blobs\n", len(swept)))
+	case "duplicates":
+		snap, err := b.Vault.Store().HydrateAllForIndex(ctx)
+		if err != nil {
+			return failErr(stderr, err)
+		}
+		groups, seen := [][]string{}, map[string]bool{}
+		for _, a := range snap.Assets {
+			if seen[a.ID] || a.Blob == nil || a.Blob.PHash == nil {
+				continue
+			}
+			dups, err := phash.FindNearDuplicates(ctx, b.Vault.Store(), *a.Blob.PHash, *maxDist, a.ID)
+			if err != nil || len(dups)+1 < *minGroup {
+				continue
+			}
+			grp := []string{a.ID}
+			seen[a.ID] = true
+			for _, d := range dups {
+				seen[d.AssetID] = true
+				grp = append(grp, d.AssetID)
+			}
+			groups = append(groups, grp)
+		}
+		return printAny(stdout, stderr, *jsonOut, map[string]any{"groups": groups}, fmt.Sprintf("found %d duplicate group(s)\n", len(groups)))
+	case "blobs":
+		rows, err := b.Vault.Store().DB().QueryContext(ctx, `SELECT sha256, mime, size FROM blobs ORDER BY created_at DESC LIMIT 200`)
+		if err != nil {
+			return failErr(stderr, err)
+		}
+		defer rows.Close()
+		type row struct {
+			SHA256 string `json:"sha256"`
+			MIME   string `json:"mime"`
+			Size   int64  `json:"size"`
+		}
+		blobs := []row{}
+		for rows.Next() {
+			var r row
+			if rows.Scan(&r.SHA256, &r.MIME, &r.Size) == nil {
+				blobs = append(blobs, r)
+			}
+		}
+		return printAny(stdout, stderr, *jsonOut, map[string]any{"count": len(blobs), "blobs": blobs}, fmt.Sprintf("blobs: %d\n", len(blobs)))
+	default:
+		return usageErr(stderr, "weft vault <gc|duplicates|blobs>")
+	}
+}
+
+func runMCP(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "setup" {
+		fs := flag.NewFlagSet("mcp setup", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		cliName, httpMode, allowWrite := fs.String("client", "claude", ""), fs.Bool("http", false, ""), fs.Bool("allow-write", false, "")
+		if err := fs.Parse(reorderFlags(args[1:], map[string]bool{"client": true})); err != nil {
+			return flagExit(err)
+		}
+		sn, err := mcpserver.ClientSnippet(*cliName, "http://127.0.0.1:17788/api/v1/mcp", *httpMode || *cliName == "http", *allowWrite)
+		if err != nil {
+			return failErr(stderr, err)
+		}
+		fmt.Fprintln(stdout, sn)
+		return 0
+	}
+	isCall := len(args) > 0 && args[0] == "call"
+	parseArgs := args
+	if isCall {
+		parseArgs = reorderFlags(args[1:], map[string]bool{"args": true, "allow-ingest-dir": true})
+	}
+	fs := flag.NewFlagSet("mcp", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	rawArgs, allowWrite, listTools, jsonOut := fs.String("args", "{}", ""), fs.Bool("allow-write", false, ""), fs.Bool("list-tools", false, ""), fs.Bool("json", false, "")
+	var dirs strList
+	fs.Var(&dirs, "allow-ingest-dir", "")
+	if err := fs.Parse(parseArgs); err != nil {
+		return flagExit(err)
+	}
+	if !isCall && *listTools {
+		tools := mcpserver.ListToolSchemas(*allowWrite)
+		if *jsonOut {
+			return writeJSON(stdout, stderr, tools)
+		}
+		for _, t := range tools {
+			fmt.Fprintf(stdout, "%-24s ro=%-5v %s\n", t.Name, t.ReadOnly, t.Description)
+		}
+		return 0
+	}
+	b, err := app.OpenLocal(ctx, "", !*allowWrite)
+	if err != nil {
+		return failErr(stderr, err)
+	}
+	defer b.Close()
+	srv, err := app.NewLocalMCPServer(b, *allowWrite, dirs)
+	if err != nil {
+		return failErr(stderr, err)
+	}
+	if isCall {
+		if fs.NArg() == 0 {
+			return usageErr(stderr, "weft mcp call <tool> --args '{...}'")
+		}
+		reqBytes, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": fs.Arg(0), "arguments": json.RawMessage(*rawArgs)}})
+		resp, _ := srv.HandleJSONRPC(ctx, reqBytes)
+		if *jsonOut {
+			var parsed any
+			if json.Unmarshal(resp, &parsed) == nil {
+				return writeJSON(stdout, stderr, parsed)
+			}
+		}
+		fmt.Fprintln(stdout, string(resp))
+		return 0
+	}
+	if err := srv.ServeStdio(ctx, stdin, stdout); err != nil {
+		return failErr(stderr, err)
+	}
 	return 0
 }
 
 func runDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	jsonOut := fs.Bool("json", false, "Emit JSON output")
+	jsonOut := fs.Bool("json", false, "")
 	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
+		return flagExit(err)
 	}
-
-	report := app.Doctor(ctx, "", registry.LookupOptions{})
+	r := app.Doctor(ctx, "")
 	if *jsonOut {
-		if code := writeJSON(stdout, stderr, report); code != 0 {
-			return code
+		if c := writeJSON(stdout, stderr, r); c != 0 {
+			return c
 		}
 	} else {
-		fmt.Fprintf(stdout, "weft: %s\n", report.WeftVersion)
-		fmt.Fprintf(stdout, "promptrepo: %s\n", report.Promptrepo)
-		for _, dep := range report.Dependencies {
-			status := "missing"
-			if dep.Found {
-				status = "ok"
-			}
-			line := fmt.Sprintf("  %-18s %-7s", dep.Name, status)
-			if dep.Source != "" {
-				line += fmt.Sprintf(" source=%s", dep.Source)
-			}
-			if dep.Version != "" {
-				line += fmt.Sprintf(" version=%s", dep.Version)
-			}
-			fmt.Fprintln(stdout, line)
-		}
-		if report.Daemon.Running {
-			fmt.Fprintf(stdout, "daemon: running (version=%s api=%d role=%s mode=%s endpoint=%s)\n",
-				report.Daemon.Version, report.Daemon.API, report.Daemon.Role, report.Daemon.Mode, report.Daemon.Endpoint)
-		} else {
-			fmt.Fprintln(stdout, "daemon: stopped")
-		}
+		fmt.Fprintf(stdout, "weft: %s  schema: v%d  indexed: %d  daemon_running: %v\n", r.WeftVersion, r.SchemaVersion, r.IndexedAssets, r.Daemon.Running)
 	}
-	if !report.OK {
+	if !r.OK {
 		return 1
 	}
 	return 0
 }
 
-func resolveCheckRepoTarget(svc *kernel.CoreService, want string) (repoID string, ephemeralRoot string, err error) {
-	if _, getErr := svc.Store().Get(want); getErr == nil {
-		return want, "", nil
-	}
-	if strings.EqualFold(want, "official") {
-		recs := svc.Store().ListRecords()
-		for _, rec := range recs {
-			idLow := strings.ToLower(rec.ID)
-			lblLow := strings.ToLower(rec.DisplayLabel)
-			if strings.Contains(idLow, "official") ||
-				strings.Contains(lblLow, "official") ||
-				strings.Contains(idLow, "yeisme-prompt-templates") ||
-				strings.Contains(lblLow, "yeisme-prompt-templates") {
-				return rec.ID, "", nil
-			}
-		}
-		if len(recs) == 1 {
-			return recs[0].ID, "", nil
-		}
-		if envDir := strings.TrimSpace(os.Getenv("WEFT_OFFICIAL_REPO")); envDir != "" {
-			abs, absErr := filepath.Abs(envDir)
-			if absErr == nil {
-				if info, stErr := os.Stat(filepath.Join(abs, "repository.json")); stErr == nil && !info.IsDir() {
-					return "", abs, nil
-				}
-			}
+func splitCSV(raw string) []string {
+	var out []string
+	for _, p := range strings.Split(raw, ",") {
+		if t := strings.TrimSpace(p); t != "" {
+			out = append(out, t)
 		}
 	}
-	return "", "", fmt.Errorf("repository %q is not registered (register with: weft repo register --id %s --path <dir>)", want, want)
+	return out
 }
 
-func checkEphemeralRepo(ctx context.Context, repoID, absRoot string) (repo.CheckResult, error) {
-	tmpData, err := os.MkdirTemp("", "weft-check-*")
-	if err != nil {
-		return repo.CheckResult{}, err
+func parseDomainTags(raw []string) []domain.AssetTag {
+	out := make([]domain.AssetTag, 0, len(raw))
+	for _, s := range raw {
+		if t, err := domain.ParseTag(s); err == nil {
+			out = append(out, t)
+		}
 	}
-	defer func() { _ = os.RemoveAll(tmpData) }()
-
-	svc, err := app.OpenLocalService(app.LocalConfig{
-		DataDir:  tmpData,
-		ReadOnly: false,
-	})
-	if err != nil {
-		return repo.CheckResult{}, err
-	}
-	defer func() { _ = svc.Close() }()
-
-	summary, err := svc.RegisterTrustedLocalRepo(ctx, absRoot, kernel.RegisterRepoInput{ID: repoID})
-	if err != nil {
-		return repo.CheckResult{}, err
-	}
-	return svc.CheckRepo(ctx, summary.ID)
+	return out
 }
 
-func sanitizeCheckResult(res repo.CheckResult) repo.CheckResult {
-	res.CatalogValidate.Message = httpapi.SanitizeString(res.CatalogValidate.Message)
-	res.CatalogValidate.Details = sanitizeRawJSON(res.CatalogValidate.Details)
-	res.ConsumerStrict.Message = httpapi.SanitizeString(res.ConsumerStrict.Message)
-	res.ConsumerStrict.Details = sanitizeRawJSON(res.ConsumerStrict.Details)
-	return res
+func flagExit(err error) int {
+	if errors.Is(err, flag.ErrHelp) {
+		return 0
+	}
+	return 2
 }
+func failErr(w io.Writer, err error) int   { fmt.Fprintf(w, "error: %v\n", err); return 1 }
+func usageErr(w io.Writer, msg string) int { fmt.Fprintf(w, "usage: %s\n", msg); return 2 }
 
-func sanitizeRawJSON(raw json.RawMessage) json.RawMessage {
-	if len(strings.TrimSpace(string(raw))) == 0 {
-		return nil
+func printAny(stdout, stderr io.Writer, jsonOut bool, payload any, text string) int {
+	if jsonOut {
+		return writeJSON(stdout, stderr, payload)
 	}
-	var parsed any
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return nil
-	}
-	wrapped := httpapi.SanitizeMap(map[string]any{"v": parsed})
-	encoded, err := json.Marshal(wrapped["v"])
-	if err != nil {
-		return nil
-	}
-	return encoded
-}
-
-func printCheckResult(w io.Writer, res repo.CheckResult) {
-	fmt.Fprintf(w, "[%s] ok=%v catalog_validate=%v consumer_strict=%v solutions=%d\n",
-		res.RepoID, res.OK, res.CatalogValidate.OK, res.ConsumerStrict.OK, res.SolutionCount)
-	if !res.CatalogValidate.OK && res.CatalogValidate.Message != "" {
-		fmt.Fprintf(w, "  catalog_validate: %s\n", res.CatalogValidate.Message)
-	}
-	if !res.ConsumerStrict.OK && res.ConsumerStrict.Message != "" {
-		fmt.Fprintf(w, "  consumer_strict: %s\n", res.ConsumerStrict.Message)
-	}
-}
-
-func selectSyncRepo(recs []repo.RegisteredRepo, want string) (repo.RegisteredRepo, error) {
-	if want != "" {
-		for _, r := range recs {
-			if r.ID == want {
-				return r, nil
-			}
-		}
-		return repo.RegisteredRepo{}, fmt.Errorf("repository %q not found", want)
-	}
-	if len(recs) == 1 {
-		return recs[0], nil
-	}
-	ids := make([]string, len(recs))
-	for i, r := range recs {
-		ids[i] = r.ID
-	}
-	return repo.RegisteredRepo{}, fmt.Errorf("multiple repositories registered (%s); pass --repo <id>", strings.Join(ids, ", "))
-}
-
-func waitForRemoteJob(ctx context.Context, cli *client.Client, jobID string) (apitypes.JobDTO, error) {
-	ticker := time.NewTicker(100 * time.Millisecond)
-	defer ticker.Stop()
-	for {
-		job, err := cli.GetJob(ctx, jobID)
-		if err != nil {
-			return apitypes.JobDTO{}, err
-		}
-		switch domain.JobState(job.State) {
-		case domain.JobSucceeded, domain.JobFailed, domain.JobCancelled:
-			return job, nil
-		}
-		select {
-		case <-ctx.Done():
-			return apitypes.JobDTO{}, ctx.Err()
-		case <-ticker.C:
-		}
-	}
-}
-
-func pickRepoFromDTOs(repos []apitypes.RepoDTO, want string) (string, error) {
-	want = strings.TrimSpace(want)
-	if want != "" {
-		for _, r := range repos {
-			if r.ID == want {
-				return r.ID, nil
-			}
-		}
-		if strings.EqualFold(want, "official") && len(repos) == 1 {
-			return repos[0].ID, nil
-		}
-		return "", fmt.Errorf("repository %q not found", want)
-	}
-	for _, r := range repos {
-		if r.ID == "official" {
-			return r.ID, nil
-		}
-	}
-	return repos[0].ID, nil
-}
-
-func pickRepoFromSummaries(repos []domain.RepoSummary, want string) (string, error) {
-	want = strings.TrimSpace(want)
-	if want != "" {
-		for _, r := range repos {
-			if r.ID == want {
-				return r.ID, nil
-			}
-		}
-		if strings.EqualFold(want, "official") && len(repos) == 1 {
-			return repos[0].ID, nil
-		}
-		return "", fmt.Errorf("repository %q not found", want)
-	}
-	for _, r := range repos {
-		if r.ID == "official" {
-			return r.ID, nil
-		}
-	}
-	return repos[0].ID, nil
-}
-
-func repoSummaryToDTO(r domain.RepoSummary) apitypes.RepoDTO {
-	return apitypes.RepoDTO{
-		ID:              r.ID,
-		DisplayLabel:    r.DisplayLabel,
-		Description:     r.Description,
-		DefaultLocale:   r.DefaultLocale,
-		TaxonomyVersion: r.TaxonomyVersion,
-		RemoteHost:      r.RemoteHost,
-		GitBranch:       r.GitBranch,
-		CreatedAt:       r.CreatedAt,
-		UpdatedAt:       r.UpdatedAt,
-	}
-}
-
-func solutionSummaryDTO(sol domain.Solution) apitypes.SolutionSummaryDTO {
-	locales := make(map[string]apitypes.LocaleTextDTO, len(sol.Locales))
-	for code, loc := range sol.Locales {
-		locales[code] = apitypes.LocaleTextDTO{
-			Title:   loc.Title,
-			Summary: loc.Summary,
-			Usage:   loc.Usage,
-			Aliases: loc.Aliases,
-		}
-	}
-	return apitypes.SolutionSummaryDTO{
-		Key: apitypes.SolutionKeyDTO{
-			Repo:    sol.Key.Repo,
-			Package: sol.Key.Package,
-			ID:      sol.Key.ID,
-		},
-		Version:      sol.Version,
-		Digest:       sol.Digest,
-		Category:     sol.Category,
-		Maturity:     sol.Maturity,
-		Rights:       sol.Rights,
-		Tags:         sol.Tags,
-		Capabilities: sol.Capabilities,
-		Locales:      locales,
-		RoleCount:    len(sol.Roles),
-		Revision: apitypes.RevisionDTO{
-			Value:  sol.Revision.Value,
-			Merkle: sol.Revision.Merkle,
-			ETag:   sol.Revision.ETag,
-		},
-	}
-}
-
-func solutionTitle(locales map[string]apitypes.LocaleTextDTO) string {
-	if loc, ok := locales["en"]; ok && loc.Title != "" {
-		return loc.Title
-	}
-	if loc, ok := locales["zh-CN"]; ok && loc.Title != "" {
-		return loc.Title
-	}
-	for _, loc := range locales {
-		if loc.Title != "" {
-			return loc.Title
-		}
-	}
-	return ""
-}
-
-func printSolutionTable(w io.Writer, repoID string, items []apitypes.SolutionSummaryDTO, total int) {
-	for _, it := range items {
-		ref := it.Key.Package + "/" + it.Key.ID
-		fmt.Fprintf(w, "%-10s %-42s %s\n", it.Category, ref, solutionTitle(it.Locales))
-	}
-	fmt.Fprintf(w, "\nRepo: %s  Total: %d\n", repoID, total)
+	fmt.Fprint(stdout, text)
+	return 0
 }
 
 func writeJSON(stdout, stderr io.Writer, v any) int {
@@ -1207,14 +835,11 @@ func writeJSON(stdout, stderr io.Writer, v any) int {
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(v); err != nil {
-		fmt.Fprintf(stderr, "error: encode json: %v\n", err)
-		return 1
+		return failErr(stderr, err)
 	}
 	return 0
 }
 
-// reorderFlags moves flag tokens before positional arguments so callers can
-// place --json / --repo either before or after positional args (e.g. `weft ls foo --json`).
 func reorderFlags(args []string, valueFlags map[string]bool) []string {
 	var flags, pos []string
 	for i := 0; i < len(args); i++ {
@@ -1237,17 +862,9 @@ func reorderFlags(args []string, valueFlags map[string]bool) []string {
 	return append(flags, pos...)
 }
 
-func openBrowserBestEffort(targetURL string) {
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "darwin":
-		cmd = exec.Command("open", targetURL)
-	case "linux":
-		cmd = exec.Command("xdg-open", targetURL)
-	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", targetURL)
-	default:
-		return
+func openBrowserBestEffort(u string) {
+	cmds := map[string][]string{"darwin": {"open", u}, "linux": {"xdg-open", u}, "windows": {"rundll32", "url.dll,FileProtocolHandler", u}}
+	if c, ok := cmds[runtime.GOOS]; ok {
+		_ = exec.Command(c[0], c[1:]...).Start()
 	}
-	_ = cmd.Start()
 }

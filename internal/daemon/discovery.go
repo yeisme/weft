@@ -13,8 +13,6 @@ import (
 	"github.com/yeisme/weft/internal/platform"
 )
 
-// Discovery describes the active Weft control-plane daemon written atomically
-// to ${WEFT_DATA}/run/weftd.json (0600, local machine only — never served over HTTP).
 type Discovery struct {
 	PID       int       `json:"pid"`
 	Version   string    `json:"version"`
@@ -24,7 +22,6 @@ type Discovery struct {
 	StartedAt time.Time `json:"started_at"`
 }
 
-// WriteDiscovery atomically writes d to discoveryPath with 0600 permissions.
 func WriteDiscovery(discoveryPath string, d Discovery) error {
 	if strings.TrimSpace(discoveryPath) == "" {
 		return fmt.Errorf("discovery path is empty")
@@ -41,16 +38,13 @@ func WriteDiscovery(discoveryPath string, d Discovery) error {
 	if d.StartedAt.IsZero() {
 		d.StartedAt = time.Now().UTC()
 	}
-
 	raw, err := json.MarshalIndent(d, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal discovery: %w", err)
 	}
-	raw = append(raw, '\n')
-	return writeFileAtomic0600(discoveryPath, raw)
+	return writeFileAtomic0600(discoveryPath, append(raw, '\n'))
 }
 
-// ReadDiscovery loads and validates weftd.json from discoveryPath.
 func ReadDiscovery(discoveryPath string) (Discovery, error) {
 	raw, err := os.ReadFile(discoveryPath)
 	if err != nil {
@@ -66,16 +60,13 @@ func ReadDiscovery(discoveryPath string) (Discovery, error) {
 	return d, nil
 }
 
-// RemoveDiscovery removes discoveryPath if it exists.
 func RemoveDiscovery(discoveryPath string) error {
-	err := os.Remove(discoveryPath)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
+	if err := os.Remove(discoveryPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
-	return err
+	return nil
 }
 
-// WriteTokenFile atomically stores the local API bearer token with 0600 mode.
 func WriteTokenFile(tokenPath, token string) error {
 	token = strings.TrimSpace(token)
 	if strings.TrimSpace(tokenPath) == "" || token == "" {
@@ -84,7 +75,6 @@ func WriteTokenFile(tokenPath, token string) error {
 	return writeFileAtomic0600(tokenPath, []byte(token+"\n"))
 }
 
-// ReadTokenFile reads and trims the local API token file.
 func ReadTokenFile(tokenPath string) (string, error) {
 	raw, err := os.ReadFile(tokenPath)
 	if err != nil {
@@ -97,24 +87,18 @@ func ReadTokenFile(tokenPath string) (string, error) {
 	return tok, nil
 }
 
-// CleanupStale removes stale weftd.json, token, and socket files ONLY if no
-// live leader currently holds weftd.lock. Returns true if any stale file was removed.
 func CleanupStale(paths platform.Paths) (bool, error) {
-	// If run dir doesn't exist yet, nothing can be stale.
 	if _, err := os.Stat(paths.RunDir); errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
-
 	lk, err := AcquireLock(paths.LockPath)
 	if errors.Is(err, ErrLockHeld) {
-		// Active leader owns the run files; leave them intact.
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = lk.Release() }()
-
 	cleaned := false
 	for _, p := range []string{paths.DiscoveryPath, paths.TokenPath, paths.SocketPath} {
 		if strings.TrimSpace(p) == "" {
@@ -129,7 +113,6 @@ func CleanupStale(paths platform.Paths) (bool, error) {
 	return cleaned, nil
 }
 
-// Leader holds the active single-writer lock and its published discovery files.
 type Leader struct {
 	lock      *Lock
 	paths     platform.Paths
@@ -137,8 +120,6 @@ type Leader struct {
 	hasToken  bool
 }
 
-// AcquireLeader ensures runtime directories exist, acquires weftd.lock, writes
-// the optional token file, and publishes weftd.json atomically.
 func AcquireLeader(paths platform.Paths, d Discovery, apiToken string) (*Leader, error) {
 	if err := platform.EnsureDirs(paths); err != nil {
 		return nil, err
@@ -150,24 +131,18 @@ func AcquireLeader(paths platform.Paths, d Discovery, apiToken string) (*Leader,
 	return PublishLeader(lk, paths, d, apiToken)
 }
 
-// PublishLeader publishes the optional token file and weftd.json atomically
-// using an already-acquired exclusive weftd.lock. If publishing fails, lk is
-// released cleanly.
 func PublishLeader(lk *Lock, paths platform.Paths, d Discovery, apiToken string) (*Leader, error) {
 	if lk == nil {
 		return nil, fmt.Errorf("leader lock is required")
 	}
-
 	hasToken := false
 	if strings.TrimSpace(apiToken) != "" {
 		if err := WriteTokenFile(paths.TokenPath, apiToken); err != nil {
 			_ = lk.Release()
 			return nil, err
 		}
-		d.TokenPath = paths.TokenPath
-		hasToken = true
+		d.TokenPath, hasToken = paths.TokenPath, true
 	}
-
 	if d.PID <= 0 {
 		d.PID = os.Getpid()
 	}
@@ -181,21 +156,11 @@ func PublishLeader(lk *Lock, paths platform.Paths, d Discovery, apiToken string)
 		_ = lk.Release()
 		return nil, err
 	}
-
-	return &Leader{
-		lock:      lk,
-		paths:     paths,
-		discovery: d,
-		hasToken:  hasToken,
-	}, nil
+	return &Leader{lock: lk, paths: paths, discovery: d, hasToken: hasToken}, nil
 }
 
-// Discovery returns the published Discovery metadata for this leader.
-func (l *Leader) Discovery() Discovery {
-	return l.discovery
-}
+func (l *Leader) Discovery() Discovery { return l.discovery }
 
-// Close removes discovery/token runtime files and releases the leader lock.
 func (l *Leader) Close() error {
 	if l == nil {
 		return nil
@@ -223,19 +188,16 @@ func writeFileAtomic0600(targetPath string, data []byte) error {
 	if runtime.GOOS != "windows" {
 		_ = os.Chmod(dir, 0o700)
 	}
-
 	tmp, err := os.CreateTemp(dir, ".weft-tmp-*")
 	if err != nil {
 		return fmt.Errorf("create temp file: %w", err)
 	}
-	tmpPath := tmp.Name()
-	cleanupTmp := true
+	tmpPath, cleanupTmp := tmp.Name(), true
 	defer func() {
 		if cleanupTmp {
 			_ = os.Remove(tmpPath)
 		}
 	}()
-
 	if runtime.GOOS != "windows" {
 		if err := tmp.Chmod(0o600); err != nil {
 			_ = tmp.Close()

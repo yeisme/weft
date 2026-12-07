@@ -8,8 +8,8 @@ import (
 )
 
 const (
-	winDetachedProcess        = 0x00000008
-	winCreateNewProcessGroup  = 0x00000200
+	winDetachedProcess       = 0x00000008
+	winCreateNewProcessGroup = 0x00000200
 )
 
 func configureDetachedProc(cmd *exec.Cmd) {

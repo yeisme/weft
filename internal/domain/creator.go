@@ -1,0 +1,132 @@
+package domain
+
+import "time"
+
+// ProjectStage tracks a Creator Project from idea through monetization.
+type ProjectStage string
+
+const (
+	ProjectIdea      ProjectStage = "idea"
+	ProjectBuilding  ProjectStage = "building"
+	ProjectRealized  ProjectStage = "realized"
+	ProjectMonetized ProjectStage = "monetized"
+)
+
+func (s ProjectStage) Valid() bool {
+	switch s {
+	case ProjectIdea, ProjectBuilding, ProjectRealized, ProjectMonetized:
+		return true
+	default:
+		return false
+	}
+}
+
+// LicenseTier controls how a Creator Pack is licensed and showcased.
+type LicenseTier string
+
+const (
+	LicensePrivate    LicenseTier = "private"
+	LicenseFree       LicenseTier = "free"
+	LicensePaid       LicenseTier = "paid"
+	LicenseCommercial LicenseTier = "commercial"
+)
+
+func (l LicenseTier) Valid() bool {
+	switch l {
+	case LicensePrivate, LicenseFree, LicensePaid, LicenseCommercial:
+		return true
+	default:
+		return false
+	}
+}
+
+// ProjectAssetRole classifies an asset linked into a Creator Project.
+type ProjectAssetRole string
+
+const (
+	RoleInspiration ProjectAssetRole = "inspiration"
+	RolePrototype   ProjectAssetRole = "prototype"
+	RoleDeliverable ProjectAssetRole = "deliverable"
+	RolePackItem    ProjectAssetRole = "pack_item"
+)
+
+func (r ProjectAssetRole) Valid() bool {
+	switch r {
+	case RoleInspiration, RolePrototype, RoleDeliverable, RolePackItem:
+		return true
+	default:
+		return false
+	}
+}
+
+// CreatorProject is a Build / Realize & Monetize workbench project or pack.
+type CreatorProject struct {
+	ID           string         `json:"id"`
+	Slug         string         `json:"slug"`
+	Title        string         `json:"title"`
+	Summary      string         `json:"summary"`
+	Stage        ProjectStage   `json:"stage"`
+	MarkdownDoc  string         `json:"markdown_doc"`
+	CoverAssetID string         `json:"cover_asset_id,omitempty"`
+	LicenseTier  LicenseTier    `json:"license_tier"`
+	PriceCents   int64          `json:"price_cents"`
+	Currency     string         `json:"currency"`
+	SalesCount   int64          `json:"sales_count"`
+	RevenueCents int64          `json:"revenue_cents"`
+	ExportCount  int64          `json:"export_count"`
+	ShowcaseURL  string         `json:"showcase_url,omitempty"`
+	Tags         []string       `json:"tags"`
+	Assets       []ProjectAsset `json:"assets,omitempty"`
+	Revision     int64          `json:"revision"`
+	CreatedAt    time.Time      `json:"created_at"`
+	UpdatedAt    time.Time      `json:"updated_at"`
+}
+
+// ProjectAsset binds a vaulted Asset into a CreatorProject with a role & order.
+type ProjectAsset struct {
+	ProjectID string           `json:"project_id"`
+	AssetID   string           `json:"asset_id"`
+	Role      ProjectAssetRole `json:"role"`
+	Position  float64          `json:"position"`
+	AddedAt   time.Time        `json:"added_at"`
+	Asset     *Asset           `json:"asset,omitempty"`
+}
+
+// TagGroup organizes tags into creator-defined groups with a subtle swatch dot.
+type TagGroup struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	Color     string    `json:"color"`
+	Position  int       `json:"position"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// TagMeta stores optional group membership, color, and pinned state for a tag.
+type TagMeta struct {
+	TagKey    string    `json:"tag_key"`
+	GroupID   string    `json:"group_id,omitempty"`
+	Color     string    `json:"color,omitempty"`
+	Pinned    bool      `json:"pinned"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ChangeLogEntry stores an undoable batch mutation (retains last 20 changes).
+type ChangeLogEntry struct {
+	ID              string    `json:"id"`
+	Actor           string    `json:"actor"`
+	Summary         string    `json:"summary"`
+	AffectedCount   int       `json:"affected_count"`
+	UndoPayloadJSON string    `json:"-"`
+	Undone          bool      `json:"undone"`
+	CreatedAt       time.Time `json:"created_at"`
+}
+
+// AssetUndoSnapshot captures the exact pre-mutation state of one asset for atomic undo.
+type AssetUndoSnapshot struct {
+	AssetID string     `json:"asset_id"`
+	Stage   AssetStage `json:"stage"`
+	Rating  int        `json:"rating"`
+	QA      QAStatus   `json:"qa_status"`
+	Tags    []AssetTag `json:"tags"`
+	Deleted bool       `json:"deleted,omitempty"`
+}

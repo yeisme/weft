@@ -36,9 +36,6 @@ type serverChoiceDisk struct {
 	Label    string `json:"label,omitempty"`
 }
 
-// ServerChoice describes the active local or remote SSH-UDS proxy target
-// (e.g. local weftd.sock or s101 SSH-forwarded unix:// socket) without leaking
-// arbitrary sensitive details.
 type ServerChoice struct {
 	Configured bool   `json:"configured"`
 	Mode       string `json:"mode"`
@@ -46,46 +43,31 @@ type ServerChoice struct {
 	Locked     bool   `json:"locked"`
 }
 
-// serverState manages switching the desktop reverse proxy between the local
-// daemon and a remote SSH-UDS target (e.g. s101) persisted in server.json (0600).
 type serverState struct {
-	mu            sync.Mutex
-	configPath    string
-	locked        bool
-	configured    bool
-	mode          string
-	label         string
-	endpoint      string
-	token         string
-	localEndpoint func() (string, string)
-	onSwitch      func(endpoint, token string)
+	mu                    sync.Mutex
+	configPath            string
+	locked, configured    bool
+	mode, label, endpoint string
+	token                 string
+	localEndpoint         func() (string, string)
+	onSwitch              func(endpoint, token string)
 }
 
 func newServerState(configDir string, cfg desktopConfig, localEndpoint func() (string, string), onSwitch func(endpoint, token string)) *serverState {
 	st := &serverState{
-		configPath:    filepath.Join(configDir, serverChoiceFile),
-		locked:        cfg.endpointLocked,
-		mode:          serverModeLocal,
-		label:         "local",
-		localEndpoint: localEndpoint,
-		onSwitch:      onSwitch,
+		configPath: filepath.Join(configDir, serverChoiceFile), locked: cfg.endpointLocked,
+		mode: serverModeLocal, label: "local", localEndpoint: localEndpoint, onSwitch: onSwitch,
 	}
-
 	if st.locked {
-		st.configured = true
-		st.endpoint = cfg.endpointOverride
-		st.mode = serverModeRemote
+		st.configured, st.endpoint, st.mode = true, cfg.endpointOverride, serverModeRemote
 		if strings.HasPrefix(cfg.endpointOverride, "unix://") || isLoopbackEndpoint(cfg.endpointOverride) {
 			st.mode = serverModeLocal
 		}
 		return st
 	}
-
-	// Default to local endpoint first.
 	if localEndpoint != nil {
 		st.endpoint, st.token = localEndpoint()
 	}
-
 	raw, err := os.ReadFile(st.configPath)
 	if err != nil {
 		return st
@@ -96,16 +78,10 @@ func newServerState(configDir string, cfg desktopConfig, localEndpoint func() (s
 	}
 	switch disk.Mode {
 	case serverModeLocal:
-		st.configured = true
-		st.mode = serverModeLocal
-		st.label = "local"
+		st.configured, st.mode, st.label = true, serverModeLocal, "local"
 	case serverModeRemote:
-		if normalized, err := validateControlEndpoint(disk.Endpoint); err == nil {
-			st.configured = true
-			st.mode = serverModeRemote
-			st.endpoint = normalized
-			st.token = ""
-			st.label = sanitizeLabel(disk.Label, "remote")
+		if norm, err := validateControlEndpoint(disk.Endpoint); err == nil {
+			st.configured, st.mode, st.endpoint, st.token, st.label = true, serverModeRemote, norm, "", sanitizeLabel(disk.Label, "remote")
 		}
 	}
 	return st
@@ -125,16 +101,9 @@ func (s *serverState) currentTarget() (string, string) {
 func (s *serverState) view() ServerChoice {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return ServerChoice{
-		Configured: s.configured,
-		Mode:       s.mode,
-		Label:      s.label,
-		Locked:     s.locked,
-	}
+	return ServerChoice{Configured: s.configured, Mode: s.mode, Label: s.label, Locked: s.locked}
 }
 
-// setTarget validates, probes (for remote targets), atomically persists server.json (0600),
-// and applies the new control-plane target to the desktop reverse proxy.
 func (s *serverState) setTarget(ctx context.Context, mode, rawEndpoint, label string) (ServerChoice, error) {
 	s.mu.Lock()
 	locked := s.locked
@@ -142,7 +111,6 @@ func (s *serverState) setTarget(ctx context.Context, mode, rawEndpoint, label st
 	if locked {
 		return ServerChoice{}, errServerLocked
 	}
-
 	var targetEP, targetTok, cleanLabel string
 	switch mode {
 	case serverModeLocal:
@@ -151,23 +119,18 @@ func (s *serverState) setTarget(ctx context.Context, mode, rawEndpoint, label st
 		}
 		cleanLabel = "local"
 	case serverModeRemote:
-		normalized, err := validateControlEndpoint(rawEndpoint)
+		norm, err := validateControlEndpoint(rawEndpoint)
 		if err != nil {
 			return ServerChoice{}, fmt.Errorf("%w: %v", errInvalidServerEndpoint, err)
 		}
-		if err := probeRemoteTarget(ctx, normalized); err != nil {
+		if err := probeRemoteTarget(ctx, norm); err != nil {
 			return ServerChoice{}, err
 		}
-		targetEP = normalized
-		cleanLabel = sanitizeLabel(label, "remote")
+		targetEP, cleanLabel = norm, sanitizeLabel(label, "remote")
 	default:
 		return ServerChoice{}, errInvalidServerEndpoint
 	}
-
-	disk := serverChoiceDisk{
-		Mode:  mode,
-		Label: cleanLabel,
-	}
+	disk := serverChoiceDisk{Mode: mode, Label: cleanLabel}
 	if mode == serverModeRemote {
 		disk.Endpoint = targetEP
 	}
@@ -175,20 +138,13 @@ func (s *serverState) setTarget(ctx context.Context, mode, rawEndpoint, label st
 	if err != nil {
 		return ServerChoice{}, err
 	}
-	data = append(data, '\n')
-	if err := writeFile0600Atomic(s.configPath, data); err != nil {
+	if err := writeFile0600Atomic(s.configPath, append(data, '\n')); err != nil {
 		return ServerChoice{}, err
 	}
-
 	s.mu.Lock()
-	s.configured = true
-	s.mode = mode
-	s.endpoint = targetEP
-	s.token = targetTok
-	s.label = cleanLabel
+	s.configured, s.mode, s.endpoint, s.token, s.label = true, mode, targetEP, targetTok, cleanLabel
 	onSwitch := s.onSwitch
 	s.mu.Unlock()
-
 	if onSwitch != nil && targetEP != "" {
 		onSwitch(targetEP, targetTok)
 	}
@@ -196,15 +152,11 @@ func (s *serverState) setTarget(ctx context.Context, mode, rawEndpoint, label st
 }
 
 func probeRemoteTarget(ctx context.Context, endpoint string) error {
-	cli, err := client.New(client.Options{
-		Endpoint: endpoint,
-		Timeout:  serverProbeWait,
-	})
+	cli, err := client.New(client.Options{Endpoint: endpoint, Timeout: serverProbeWait})
 	if err != nil {
 		return errInvalidServerEndpoint
 	}
 	defer cli.CloseIdleConnections()
-
 	probeCtx, cancel := context.WithTimeout(ctx, serverProbeWait)
 	defer cancel()
 	health, err := cli.Health(probeCtx)
@@ -218,10 +170,7 @@ func probeRemoteTarget(ctx context.Context, endpoint string) error {
 }
 
 func isLoopbackEndpoint(ep string) bool {
-	if strings.HasPrefix(ep, "http://127.0.0.1") || strings.HasPrefix(ep, "http://localhost") || strings.HasPrefix(ep, "http://[::1]") {
-		return true
-	}
-	return false
+	return strings.HasPrefix(ep, "http://127.0.0.1") || strings.HasPrefix(ep, "http://localhost") || strings.HasPrefix(ep, "http://[::1]")
 }
 
 func sanitizeLabel(raw, fallback string) string {
@@ -230,7 +179,7 @@ func sanitizeLabel(raw, fallback string) string {
 		return fallback
 	}
 	if len(s) > 48 {
-		s = s[:48]
+		return s[:48]
 	}
 	return s
 }
@@ -247,8 +196,7 @@ func writeFile0600Atomic(targetPath string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	tmpPath := tmp.Name()
-	cleanup := true
+	tmpPath, cleanup := tmp.Name(), true
 	defer func() {
 		if cleanup {
 			_ = os.Remove(tmpPath)

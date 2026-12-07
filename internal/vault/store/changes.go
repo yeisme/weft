@@ -1,0 +1,223 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/yeisme/weft/internal/domain"
+)
+
+const maxChangeLogRetention = 20
+
+type BatchMutationSpec struct {
+	Actor, Summary, AddCollectionID, RemoveCollectionID string
+	AssetIDs                                            []string
+	Stage                                               *domain.AssetStage
+	Rating                                              *int
+	QAStatus                                            *domain.QAStatus
+	AddTags, RemoveTags                                 []domain.AssetTag
+	Delete                                              bool
+}
+
+type BatchMutationResult struct {
+	UpdatedIDs, DeletedIDs []string
+	ChangeID               string
+}
+
+func (s *Store) BatchMutateAssets(ctx context.Context, spec BatchMutationSpec) (BatchMutationResult, error) {
+	if len(spec.AssetIDs) == 0 {
+		return BatchMutationResult{}, nil
+	}
+	if (spec.Stage != nil && !spec.Stage.Valid()) || (spec.Rating != nil && (*spec.Rating < 0 || *spec.Rating > 5)) || (spec.QAStatus != nil && !spec.QAStatus.Valid()) {
+		return BatchMutationResult{}, domain.NewError(domain.ErrInvalidArgument, "invalid batch mutation parameter")
+	}
+	addTags, err := validateAndDedupeTags(spec.AddTags)
+	if err != nil {
+		return BatchMutationResult{}, err
+	}
+	remTags, err := validateAndDedupeTags(spec.RemoveTags)
+	if err != nil {
+		return BatchMutationResult{}, err
+	}
+	actor := strings.TrimSpace(spec.Actor)
+	if actor == "" {
+		actor = "user"
+	}
+	var res BatchMutationResult
+	err = s.withWriteTx(ctx, func(conn *sql.Conn) error {
+		seen, validIDs := make(map[string]struct{}, len(spec.AssetIDs)), make([]string, 0, len(spec.AssetIDs))
+		for _, id := range spec.AssetIDs {
+			id = strings.TrimSpace(id)
+			if id == "" {
+				continue
+			}
+			if _, dup := seen[id]; dup {
+				continue
+			}
+			var exists int
+			if conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM assets WHERE id=? AND deleted_at IS NULL`, id).Scan(&exists) == nil && exists == 1 {
+				seen[id] = struct{}{}
+				validIDs = append(validIDs, id)
+			}
+		}
+		if len(validIDs) == 0 {
+			return nil
+		}
+		snaps, err := captureAssetSnapshots(ctx, conn, validIDs)
+		if err != nil {
+			return err
+		}
+		now := formatTime(time.Now().UTC())
+		for _, id := range validIDs {
+			if spec.Delete {
+				var rowID int64
+				_ = conn.QueryRowContext(ctx, `SELECT rowid FROM assets WHERE id=?`, id).Scan(&rowID)
+				if _, err := conn.ExecContext(ctx, `UPDATE assets SET deleted_at=?,updated_at=?,revision=revision+1 WHERE id=?`, now, now, id); err != nil {
+					return err
+				}
+				_, _ = conn.ExecContext(ctx, `DELETE FROM asset_fts WHERE rowid=?`, rowID)
+				res.DeletedIDs = append(res.DeletedIDs, id)
+				continue
+			}
+			if spec.Stage != nil {
+				_, _ = conn.ExecContext(ctx, `UPDATE assets SET stage=? WHERE id=?`, string(*spec.Stage), id)
+			}
+			if spec.Rating != nil {
+				_, _ = conn.ExecContext(ctx, `UPDATE assets SET rating=? WHERE id=?`, *spec.Rating, id)
+			}
+			if spec.QAStatus != nil {
+				_, _ = conn.ExecContext(ctx, `UPDATE assets SET qa_status=? WHERE id=?`, string(*spec.QAStatus), id)
+			}
+			for _, t := range addTags {
+				_, _ = conn.ExecContext(ctx, `INSERT OR IGNORE INTO asset_tags(asset_id,ns,value) VALUES(?,?,?)`, id, t.NS, t.Value)
+			}
+			for _, t := range remTags {
+				_, _ = conn.ExecContext(ctx, `DELETE FROM asset_tags WHERE asset_id=? AND ns=? AND value=?`, id, t.NS, t.Value)
+			}
+			if spec.AddCollectionID != "" {
+				_, _ = conn.ExecContext(ctx, `INSERT OR IGNORE INTO collection_items(collection_id,asset_id,position) VALUES(?,?,0)`, spec.AddCollectionID, id)
+			}
+			if spec.RemoveCollectionID != "" {
+				_, _ = conn.ExecContext(ctx, `DELETE FROM collection_items WHERE collection_id=? AND asset_id=?`, spec.RemoveCollectionID, id)
+			}
+			if err := refreshAssetRevisionAndFTS(ctx, conn, id, now); err != nil {
+				return err
+			}
+			res.UpdatedIDs = append(res.UpdatedIDs, id)
+		}
+		summary := strings.TrimSpace(spec.Summary)
+		if summary == "" {
+			if spec.Delete {
+				summary = fmt.Sprintf("Deleted %d assets", len(res.DeletedIDs))
+			} else {
+				summary = fmt.Sprintf("Updated %d assets", len(res.UpdatedIDs))
+			}
+		}
+		payload, _ := json.Marshal(snaps)
+		res.ChangeID, err = insertChangeLogTx(ctx, conn, actor, summary, len(validIDs), string(payload))
+		return err
+	})
+	return res, err
+}
+
+func (s *Store) ListChanges(ctx context.Context, limit int) ([]domain.ChangeLogEntry, error) {
+	if limit <= 0 || limit > maxChangeLogRetention {
+		limit = maxChangeLogRetention
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id,actor,summary,affected_count,undo_payload_json,undone,created_at FROM change_log ORDER BY created_at DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []domain.ChangeLogEntry{}
+	for rows.Next() {
+		var e domain.ChangeLogEntry
+		var undone int
+		var cr string
+		if rows.Scan(&e.ID, &e.Actor, &e.Summary, &e.AffectedCount, &e.UndoPayloadJSON, &undone, &cr) == nil {
+			e.Undone, e.CreatedAt = undone != 0, parseTime(cr)
+			out = append(out, e)
+		}
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) UndoChange(ctx context.Context, changeID string) (string, []string, error) {
+	var undoneID string
+	var restoredIDs []string
+	err := s.withWriteTx(ctx, func(conn *sql.Conn) error {
+		var payload string
+		var row *sql.Row
+		if strings.TrimSpace(changeID) != "" {
+			row = conn.QueryRowContext(ctx, `SELECT id,undo_payload_json FROM change_log WHERE id=? AND undone=0`, changeID)
+		} else {
+			row = conn.QueryRowContext(ctx, `SELECT id,undo_payload_json FROM change_log WHERE undone=0 ORDER BY created_at DESC LIMIT 1`)
+		}
+		if err := row.Scan(&undoneID, &payload); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return domain.NewError(domain.ErrNotFound, "no undoable change found")
+			}
+			return err
+		}
+		var snaps []domain.AssetUndoSnapshot
+		if err := json.Unmarshal([]byte(payload), &snaps); err != nil {
+			return domain.WrapError(domain.ErrInternal, "corrupt undo payload", err)
+		}
+		now := formatTime(time.Now().UTC())
+		for _, snap := range snaps {
+			_, _ = conn.ExecContext(ctx, `UPDATE assets SET stage=?,rating=?,qa_status=?,deleted_at=NULL,revision=revision+1,updated_at=? WHERE id=?`, string(snap.Stage), snap.Rating, string(snap.QA), now, snap.AssetID)
+			_, _ = conn.ExecContext(ctx, `DELETE FROM asset_tags WHERE asset_id=?`, snap.AssetID)
+			for _, t := range snap.Tags {
+				_, _ = conn.ExecContext(ctx, `INSERT OR IGNORE INTO asset_tags(asset_id,ns,value) VALUES(?,?,?)`, snap.AssetID, t.NS, t.Value)
+			}
+			_ = refreshAssetRevisionAndFTS(ctx, conn, snap.AssetID, now)
+			restoredIDs = append(restoredIDs, snap.AssetID)
+		}
+		_, err := conn.ExecContext(ctx, `UPDATE change_log SET undone=1 WHERE id=?`, undoneID)
+		return err
+	})
+	return undoneID, restoredIDs, err
+}
+
+func insertChangeLogTx(ctx context.Context, conn *sql.Conn, actor, summary string, affected int, payloadJSON string) (string, error) {
+	id := NewChangeID()
+	if _, err := conn.ExecContext(ctx, `INSERT INTO change_log(id,actor,summary,affected_count,undo_payload_json,undone,created_at) VALUES(?,?,?,?,?,0,?)`, id, actor, summary, affected, payloadJSON, formatTime(time.Now().UTC())); err != nil {
+		return "", err
+	}
+	_, _ = conn.ExecContext(ctx, `DELETE FROM change_log WHERE id NOT IN (SELECT id FROM change_log ORDER BY created_at DESC LIMIT ?)`, maxChangeLogRetention)
+	return id, nil
+}
+
+func captureAssetSnapshots(ctx context.Context, conn *sql.Conn, ids []string) ([]domain.AssetUndoSnapshot, error) {
+	tagMap, err := loadAssetsTagsBatch(ctx, conn, ids)
+	if err != nil {
+		return nil, err
+	}
+	snaps := make([]domain.AssetUndoSnapshot, 0, len(ids))
+	for _, id := range ids {
+		var stage, qa string
+		var rating int
+		if conn.QueryRowContext(ctx, `SELECT stage,rating,qa_status FROM assets WHERE id=?`, id).Scan(&stage, &rating, &qa) == nil {
+			snaps = append(snaps, domain.AssetUndoSnapshot{AssetID: id, Stage: domain.AssetStage(stage), Rating: rating, QA: domain.QAStatus(qa), Tags: tagMap[id]})
+		}
+	}
+	return snaps, nil
+}
+
+func refreshAssetRevisionAndFTS(ctx context.Context, conn *sql.Conn, assetID, now string) error {
+	var rowID int64
+	var title, note, summary, excerpt string
+	if conn.QueryRowContext(ctx, `SELECT rowid,title,note,summary,excerpt FROM assets WHERE id=? AND deleted_at IS NULL`, assetID).Scan(&rowID, &title, &note, &summary, &excerpt) != nil {
+		return nil
+	}
+	_, _ = conn.ExecContext(ctx, `UPDATE assets SET revision=revision+1,updated_at=? WHERE id=?`, now, assetID)
+	tags, _ := loadAssetTags(ctx, conn, assetID)
+	_, _ = conn.ExecContext(ctx, `DELETE FROM asset_fts WHERE rowid=?`, rowID)
+	_, err := conn.ExecContext(ctx, `INSERT INTO asset_fts(rowid,title,note,tags) VALUES(?,?,?,?)`, rowID, title, strings.TrimSpace(note+" "+summary+" "+excerpt), formatTagsForFTS(tags))
+	return err
+}

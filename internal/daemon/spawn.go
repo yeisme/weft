@@ -10,36 +10,24 @@ import (
 	"time"
 )
 
-// DefaultIdleTimeout is passed to detached weft serve instances spawned on demand.
 const DefaultIdleTimeout = 15 * time.Minute
 
-// SpawnRequest describes the detached daemon process to launch.
 type SpawnRequest struct {
-	BinaryPath  string
-	Args        []string
-	Env         []string
-	DataDir     string
-	LogPath     string
-	IdleTimeout time.Duration
+	BinaryPath, DataDir, LogPath string
+	Args, Env                    []string
+	IdleTimeout                  time.Duration
 }
 
-// Spawner launches a detached weft daemon process. It is injectable for unit tests.
 type Spawner func(ctx context.Context, req SpawnRequest) error
 
-// DefaultSpawner launches req.BinaryPath detached from the caller's process
-// group/session (setsid on Unix) with stdout/stderr redirected to req.LogPath.
-// The child daemon binds its own UDS/loopback listener and writes weftd.json
-// atomically (avoiding :0 port handoff TOCTOU races).
 func DefaultSpawner(_ context.Context, req SpawnRequest) error {
 	bin := strings.TrimSpace(req.BinaryPath)
 	if bin == "" {
-		resolved, err := resolveWeftBinary()
-		if err != nil {
+		var err error
+		if bin, err = resolveWeftBinary(); err != nil {
 			return err
 		}
-		bin = resolved
 	}
-
 	args := req.Args
 	if len(args) == 0 {
 		idle := req.IdleTimeout
@@ -48,7 +36,6 @@ func DefaultSpawner(_ context.Context, req SpawnRequest) error {
 		}
 		args = []string{"serve", "--detach", "--idle-timeout=" + idle.String()}
 	}
-
 	var logFile *os.File
 	if logPath := strings.TrimSpace(req.LogPath); logPath != "" {
 		if err := os.MkdirAll(filepath.Dir(logPath), 0o700); err != nil {
@@ -61,20 +48,15 @@ func DefaultSpawner(_ context.Context, req SpawnRequest) error {
 		logFile = f
 		defer func() { _ = logFile.Close() }()
 	}
-
 	cmd := exec.Command(bin, args...)
-	cmd.Stdin = nil
 	if logFile != nil {
-		cmd.Stdout = logFile
-		cmd.Stderr = logFile
+		cmd.Stdout, cmd.Stderr = logFile, logFile
 	}
 	cmd.Env = mergeEnv(os.Environ(), req.Env)
 	configureDetachedProc(cmd)
-
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start detached weft daemon: %w", err)
 	}
-	// Release so the daemon outlives the spawning client/desktop process.
 	_ = cmd.Process.Release()
 	return nil
 }
@@ -86,8 +68,7 @@ func resolveWeftBinary() (string, error) {
 		}
 	}
 	if exe, err := os.Executable(); err == nil && exe != "" {
-		base := strings.ToLower(filepath.Base(exe))
-		if base == "weft" || base == "weft.exe" {
+		if base := strings.ToLower(filepath.Base(exe)); base == "weft" || base == "weft.exe" {
 			return exe, nil
 		}
 	}
@@ -108,12 +89,10 @@ func mergeEnv(base, overrides []string) []string {
 		if !ok || k == "" {
 			continue
 		}
-		prefix := k + "="
-		replaced := false
+		prefix, replaced := k+"=", false
 		for i, existing := range out {
 			if strings.HasPrefix(existing, prefix) {
-				out[i] = kv
-				replaced = true
+				out[i], replaced = kv, true
 				break
 			}
 		}

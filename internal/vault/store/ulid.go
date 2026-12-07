@@ -87,5 +87,11 @@ func NewAssetID() string { return "ast_" + NewULID() }
 // NewCollectionID returns a Vault collection identifier ("col_" + ULID).
 func NewCollectionID() string { return "col_" + NewULID() }
 
-// NewLinkID returns a template_asset_links identifier ("lnk_" + ULID).
-func NewLinkID() string { return "lnk_" + NewULID() }
+// NewProjectID returns a Creator Project identifier ("prj_" + ULID).
+func NewProjectID() string { return "prj_" + NewULID() }
+
+// NewTagGroupID returns a Tag Group identifier ("grp_" + ULID).
+func NewTagGroupID() string { return "grp_" + NewULID() }
+
+// NewChangeID returns an undoable Change Log identifier ("chg_" + ULID).
+func NewChangeID() string { return "chg_" + NewULID() }

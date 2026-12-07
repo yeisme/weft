@@ -38,11 +38,23 @@ func TestImportBoundaries(t *testing.T) {
 		t.Fatal("go list returned zero packages for root module")
 	}
 
-	var foundDomain, foundAPITypes bool
+	var foundDomain, foundAPITypes, foundMCP bool
 	for _, pkg := range rootPkgs {
 		for _, dep := range allDeps(pkg) {
 			if dep == "github.com/egoist/mygo" || strings.HasPrefix(dep, "github.com/egoist/mygo/") {
 				t.Errorf("root package %s must not depend on %s", pkg.ImportPath, dep)
+			}
+			if dep == "github.com/yeisme/promptrepo" || strings.HasPrefix(dep, "github.com/yeisme/promptrepo/") {
+				t.Errorf("root package %s must not depend on %s", pkg.ImportPath, dep)
+			}
+		}
+
+		if pkg.ImportPath == "github.com/yeisme/weft/internal/mcpserver" {
+			foundMCP = true
+			for _, imp := range pkg.Imports {
+				if imp == "net" || imp == "net/http" || strings.HasPrefix(imp, "net/http/") {
+					t.Errorf("internal/mcpserver must remain pure stdio with zero net/http imports, found %s", imp)
+				}
 			}
 		}
 
@@ -78,6 +90,9 @@ func TestImportBoundaries(t *testing.T) {
 	}
 	if !foundAPITypes {
 		t.Error("expected github.com/yeisme/weft/pkg/apitypes package in root module")
+	}
+	if !foundMCP {
+		t.Error("expected github.com/yeisme/weft/internal/mcpserver package in root module")
 	}
 
 	desktopDir := filepath.Join(repoRoot, "desktop")
