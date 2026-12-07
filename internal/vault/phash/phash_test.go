@@ -308,7 +308,7 @@ func TestWatchFolderAllowlistSymlinkEscapeAndCASDedupe(t *testing.T) {
 	wf, err := NewWatchFolder(svc, WatchConfig{
 		AllowedDirs:  []string{allowedDir},
 		ComputePHash: true,
-		DefaultKind:  domain.AssetKindReference,
+		DefaultStage: domain.StageSpark,
 	})
 	if err != nil {
 		t.Fatalf("NewWatchFolder: %v", err)

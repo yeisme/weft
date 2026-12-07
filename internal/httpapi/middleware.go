@@ -10,20 +10,12 @@ import (
 	"github.com/yeisme/weft/internal/domain"
 )
 
-// isAllowedHost enforces the strict loopback Host allowlist to block DNS
-// rebinding attacks (S1). Only 127.0.0.1, localhost, and [::1] (with optional
-// valid TCP port) are permitted.
 func isAllowedHost(rawHost string) bool {
 	host := strings.TrimSpace(rawHost)
-	if host == "" {
+	if host == "" || strings.ContainsAny(host, " \t\r\n/@\\") {
 		return false
 	}
-	// Reject whitespace, slashes, or credentials inside Host header.
-	if strings.ContainsAny(host, " \t\r\n/@\\") {
-		return false
-	}
-
-	var name string
+	name := host
 	if strings.HasPrefix(host, "[") {
 		if strings.HasSuffix(host, "]") {
 			name = host[1 : len(host)-1]
@@ -40,28 +32,19 @@ func isAllowedHost(rawHost string) bool {
 			return false
 		}
 		name = h
-	} else {
-		name = host
 	}
-
 	switch strings.ToLower(name) {
 	case "127.0.0.1", "localhost", "::1":
 		return true
-	default:
-		return false
 	}
+	return false
 }
 
 func isValidPort(p string) bool {
-	if p == "" {
-		return false
-	}
 	n, err := strconv.Atoi(p)
-	return err == nil && n >= 1 && n <= 65535
+	return p != "" && err == nil && n >= 1 && n <= 65535
 }
 
-// normalizeOrigin parses an Origin header value into canonical "scheme://host[:port]"
-// form. Wildcards, "null", paths, queries, fragments, and userinfo are rejected.
 func normalizeOrigin(raw string) (string, bool) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || strings.EqualFold(raw, "null") || raw == "*" {
@@ -72,19 +55,7 @@ func normalizeOrigin(raw string) (string, bool) {
 		return "", false
 	}
 	scheme := strings.ToLower(u.Scheme)
-	if scheme != "http" && scheme != "https" && scheme != "mygo" {
-		return "", false
-	}
-	if u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return "", false
-	}
-	if u.Path != "" && u.Path != "/" {
-		return "", false
-	}
-	if u.Path == "/" {
-		return "", false
-	}
-	if !isAllowedHost(u.Host) {
+	if (scheme != "http" && scheme != "https" && scheme != "mygo") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" || !isAllowedHost(u.Host) {
 		return "", false
 	}
 	return scheme + "://" + strings.ToLower(u.Host), true
@@ -105,72 +76,29 @@ func (s *Server) isOriginAllowed(rawOrigin, reqHost string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	hostLower := strings.ToLower(strings.TrimSpace(reqHost))
-	if norm == "http://"+hostLower || norm == "https://"+hostLower {
+	h := strings.ToLower(strings.TrimSpace(reqHost))
+	if norm == "http://"+h || norm == "https://"+h {
 		return rawOrigin, true
 	}
-	if _, ok := s.allowedOrigins[norm]; ok {
-		return rawOrigin, true
-	}
-	return "", false
+	_, ok = s.allowedOrigins[norm]
+	return rawOrigin, ok
 }
 
-func isMutatingMethod(method string) bool {
-	switch method {
-	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
-		return true
-	default:
-		return false
-	}
+func isMutatingMethod(m string) bool {
+	return m == http.MethodPost || m == http.MethodPut || m == http.MethodPatch || m == http.MethodDelete
 }
 
 func isReadOnlyComputeRoute(method, path string) bool {
-	if method != http.MethodPost {
-		return false
-	}
-	if path == "/api/v1/auth/session" || path == "/api/v1/auth/logout" {
-		return true
-	}
-	if rest, ok := strings.CutPrefix(path, "/api/v1/drama/projects/"); ok {
-		id, ok := strings.CutSuffix(rest, ":compile-export")
-		return ok && id != "" && !strings.ContainsAny(id, "/:")
-	}
-	rest, ok := strings.CutPrefix(path, "/api/v1/repos/")
-	if !ok {
-		return false
-	}
-	repo, action, ok := strings.Cut(rest, "/")
-	if !ok || repo == "" {
-		return false
-	}
-	parts := strings.Split(action, "/")
-	if len(parts) == 3 && parts[0] == "solutions" && parts[1] != "" {
-		id, act, ok := strings.Cut(parts[2], ":")
-		if ok && id != "" && act == "translate" {
-			return true
-		}
-	}
-	if action == "preview" {
-		return true
-	}
-	recipe, ok := strings.CutPrefix(action, "recipes/")
-	id, check := strings.CutSuffix(recipe, ":check")
-	return ok && check && id != "" && !strings.Contains(id, "/")
+	return method == http.MethodPost && (path == "/api/v1/auth/session" || path == "/api/v1/auth/logout" || path == "/api/v1/changes:preview")
 }
 
-// securityMiddleware enforces S1 (Host allowlist, strict Origin guard, no
-// wildcard CORS), browser session/token auth, and S6 (4 MiB MaxBytesReader).
 func (s *Server) securityMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// 1. Strict Host allowlist (blocks DNS rebinding on every route).
 		if !isAllowedHost(r.Host) {
 			writeErrorCode(w, domain.ErrForbiddenOrigin, "disallowed Host header", nil)
 			return
 		}
-
-		// 2. Strict Origin validation (NO wildcard ACAO ever).
-		origin := r.Header.Get("Origin")
-		originMatched := false
+		origin, originMatched := r.Header.Get("Origin"), false
 		if origin != "" {
 			matched, ok := s.isOriginAllowed(origin, r.Host)
 			if !ok {
@@ -188,24 +116,16 @@ func (s *Server) securityMiddleware(next http.Handler) http.Handler {
 				w.WriteHeader(http.StatusNoContent)
 				return
 			}
-		} else if r.Method == http.MethodOptions {
-			// Preflight without Origin is disallowed on API routes.
-			if strings.HasPrefix(r.URL.Path, "/api/") {
-				writeErrorCode(w, domain.ErrForbiddenOrigin, "missing Origin on preflight request", nil)
-				return
-			}
+		} else if r.Method == http.MethodOptions && strings.HasPrefix(r.URL.Path, "/api/") {
+			writeErrorCode(w, domain.ErrForbiddenOrigin, "missing Origin on preflight request", nil)
+			return
 		}
-
-		// 3. Reject browser-flagged cross-site requests unless explicitly allowlisted via Origin.
 		if strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")), "cross-site") && !originMatched {
 			writeErrorCode(w, domain.ErrForbiddenOrigin, "cross-site request forbidden", nil)
 			return
 		}
-
-		// 4. API-specific guards: token/cookie auth and request body cap.
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			w.Header().Set("X-Content-Type-Options", "nosniff")
-
 			if isMutatingMethod(r.Method) {
 				if s.requireAuth && !(r.Method == "POST" && r.URL.Path == "/api/v1/mcp") && !isReadOnlyComputeRoute(r.Method, r.URL.Path) && (s.auth == nil || !s.auth.AuthenticateRequest(r)) {
 					writeErrorCode(w, domain.ErrForbiddenOrigin, "missing or invalid authentication token", nil)
@@ -219,7 +139,6 @@ func (s *Server) securityMiddleware(next http.Handler) http.Handler {
 				r.Body = http.MaxBytesReader(w, r.Body, limit)
 			}
 		}
-
 		next.ServeHTTP(w, r)
 	})
 }

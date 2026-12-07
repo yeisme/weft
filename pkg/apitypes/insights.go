@@ -1,69 +1,110 @@
 package apitypes
 
-type RadarDimension struct {
-	Axis    string `json:"axis"`
-	LabelZH string `json:"label_zh"`
-	LabelEN string `json:"label_en"`
-	Score   int    `json:"score"`
+import "time"
+
+// TelemetryEventDTO records one sanitized MCP/Skill/CLI/Capture/Pack event.
+type TelemetryEventDTO struct {
+	ID         string    `json:"id"`
+	Kind       string    `json:"kind"`
+	Name       string    `json:"name"`
+	Status     string    `json:"status"`
+	DurationMS int64     `json:"duration_ms"`
+	CreatedAt  time.Time `json:"created_at"`
 }
 
-type MediaKindCount struct {
+type InsightsIndexStatsDTO struct {
+	IndexedAssets int     `json:"indexed_assets"`
+	LastQueryMS   float64 `json:"last_query_ms"`
+	CacheHit      bool    `json:"cache_hit"`
+}
+
+type MediaKindCountDTO struct {
 	Kind  string `json:"kind"`
 	Count int    `json:"count"`
 }
 
-type DemoCoverage struct {
-	TotalDemos        int              `json:"total_demos"`
-	TemplatesWithDemo int              `json:"templates_with_demo"`
-	CoveragePct       int              `json:"coverage_pct"`
-	ByMediaKind       []MediaKindCount `json:"by_media_kind"`
-}
-
-type TranslationHealth struct {
-	Package   string `json:"package"`
-	Fresh     int    `json:"fresh"`
-	Stale     int    `json:"stale"`
-	MissingZH int    `json:"missing_zh"`
-}
-
-type CategoryTree struct {
-	Category  string `json:"category"`
-	Count     int    `json:"count"`
-	DemoCount int    `json:"demo_count"`
-}
-
-type ExportTargetCount struct {
-	Target string `json:"target"`
+type SourceTypeCountDTO struct {
+	Source string `json:"source"`
 	Count  int    `json:"count"`
 }
 
-type MCPToolActivity struct {
+type TagCountDTO struct {
+	Tag   string `json:"tag"`
+	Count int    `json:"count"`
+}
+
+type DailyVelocityDTO struct {
+	Date  string `json:"date"`
+	Count int    `json:"count"`
+}
+
+type InsightsDistributionDTO struct {
+	TotalAssets   int                  `json:"total_assets"`
+	TotalBytes    int64                `json:"total_bytes"`
+	TaggedPct     int                  `json:"tagged_pct"`
+	UntaggedCount int                  `json:"untagged_count"`
+	ByMediaKind   []MediaKindCountDTO  `json:"by_media_kind"`
+	BySourceType  []SourceTypeCountDTO `json:"by_source_type"`
+	TopTags       []TagCountDTO        `json:"top_tags"`
+	TopColors     []string             `json:"top_colors"`
+	DailyVelocity []DailyVelocityDTO   `json:"daily_velocity"`
+}
+
+type FunnelStageDTO struct {
+	Stage string `json:"stage"`
+	Count int    `json:"count"`
+	Pct   int    `json:"pct"`
+}
+
+type NextActionDTO struct {
+	ID    string `json:"id"`
+	Kind  string `json:"kind"`
+	Title string `json:"title"`
+	Count int    `json:"count"`
+	Query string `json:"query"`
+}
+
+type InsightsFunnelDTO struct {
+	Stages            []FunnelStageDTO `json:"stages"`
+	ActiveProjects    int              `json:"active_projects"`
+	RealizedProjects  int              `json:"realized_projects"`
+	MonetizedPacks    int              `json:"monetized_packs"`
+	TotalExports      int64            `json:"total_exports"`
+	TotalRevenueCents int64            `json:"total_revenue_cents"`
+	Currency          string           `json:"currency"`
+	NextActions       []NextActionDTO  `json:"next_actions"`
+}
+
+type TopToolTelemetryDTO struct {
 	Name       string `json:"name"`
 	Calls      int    `json:"calls"`
-	AvgMS      int    `json:"avg_ms"`
+	AvgMS      int64  `json:"avg_ms"`
 	ErrorCount int    `json:"error_count"`
 }
 
-type AgentActivity struct {
-	AgentID string `json:"agent_id"`
+type SkillTelemetryDTO struct {
+	SkillID string `json:"skill_id"`
 	Runs    int    `json:"runs"`
 	Applied int    `json:"applied"`
 }
 
-type AgentMCPTelemetry struct {
-	TotalAgentRuns   int               `json:"total_agent_runs"`
-	ProposalsApplied int               `json:"proposals_applied"`
-	TotalMCPCalls    int               `json:"total_mcp_calls"`
-	TopTools         []MCPToolActivity `json:"top_tools"`
-	ByAgent          []AgentActivity   `json:"by_agent"`
+type InsightsTelemetryDTO struct {
+	TotalMCPCalls    int                   `json:"total_mcp_calls"`
+	TotalSkillRuns   int                   `json:"total_skill_runs"`
+	TotalCLICmds     int                   `json:"total_cli_cmds"`
+	ProposalsApplied int                   `json:"proposals_applied"`
+	AdoptionPct      int                   `json:"adoption_pct"`
+	AvgLatencyMS     int64                 `json:"avg_latency_ms"`
+	TopTools         []TopToolTelemetryDTO `json:"top_tools"`
+	BySkill          []SkillTelemetryDTO   `json:"by_skill"`
+	RecentEvents     []TelemetryEventDTO   `json:"recent_events"`
 }
 
-type M7Insights struct {
-	RadarDimensions   []RadarDimension    `json:"radar_dimensions"`
-	DemoCoverage      DemoCoverage        `json:"demo_coverage"`
-	TranslationHealth []TranslationHealth `json:"translation_health"`
-	CategoryTreemap   []CategoryTree      `json:"category_treemap"`
-	MediaKinds        []MediaKindCount    `json:"media_kinds"`
-	ExportTargets     []ExportTargetCount `json:"export_targets"`
-	AgentMCPTelemetry AgentMCPTelemetry   `json:"agent_mcp_telemetry"`
+// CreatorInsightsResponse is the O(1) cached 3-in-1 response for GET /api/v1/insights.
+type CreatorInsightsResponse struct {
+	GeneratedAt  time.Time               `json:"generated_at"`
+	IndexStats   InsightsIndexStatsDTO   `json:"index_stats"`
+	Distribution InsightsDistributionDTO `json:"distribution"`
+	Funnel       InsightsFunnelDTO       `json:"funnel"`
+	Telemetry    InsightsTelemetryDTO    `json:"telemetry"`
 }

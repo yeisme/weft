@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"log"
 	"os"
-	"time"
 
 	"github.com/egoist/mygo"
 )
@@ -16,7 +15,7 @@ import (
 //go:embed all:renderer
 var renderer embed.FS
 
-var appVersion = "0.2.0"
+var appVersion = "0.8.0"
 
 func main() {
 	cfg, err := resolveConfig(os.Getenv, mygo.IsDev())
@@ -113,17 +112,6 @@ func main() {
 		if _, err := newWeftTray(TrayActions{
 			OpenStudio:    func() { mainWin.Show(); mainWin.Focus() },
 			ToggleCapsule: func() { capCtrl.toggle() },
-			ValidateActiveRepo: func() {
-				_, cli := handler.snapshot()
-				if cli == nil {
-					return
-				}
-				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-				defer cancel()
-				if repos, err := cli.ListRepos(ctx); err == nil && len(repos) > 0 {
-					_, _ = cli.Check(ctx, repos[0].ID)
-				}
-			},
 			// Desktop quit intentionally leaves daemon alive for active MCP sessions.
 			Quit: func() { mygo.App.Quit() },
 		}); err != nil {

@@ -9,25 +9,26 @@ import (
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
-func TestErrorEnvelopeJSON(t *testing.T) {
+func TestErrorEnvelopeAndFlexTagsJSON(t *testing.T) {
 	env := apitypes.ErrorEnvelope{
-		Error: apitypes.ErrorDetail{
-			Code:      "REVISION_CONFLICT",
-			Message:   "file changed on disk",
-			Details:   map[string]any{"current": `"sha256:abc"`},
-			Retryable: false,
-		},
+		Error: apitypes.ErrorDetail{Code: "REVISION_CONFLICT", Message: "conflict", Retryable: false},
 	}
 	raw, err := json.Marshal(env)
 	if err != nil {
-		t.Fatalf("marshal error envelope: %v", err)
+		t.Fatalf("marshal: %v", err)
 	}
 	var decoded apitypes.ErrorEnvelope
-	if err := json.Unmarshal(raw, &decoded); err != nil {
-		t.Fatalf("unmarshal error envelope: %v", err)
+	if err := json.Unmarshal(raw, &decoded); err != nil || decoded.Error.Code != "REVISION_CONFLICT" {
+		t.Fatalf("roundtrip mismatch: %+v err=%v", decoded, err)
 	}
-	if decoded.Error.Code != env.Error.Code || decoded.Error.Message != env.Error.Message {
-		t.Fatalf("roundtrip mismatch: got %+v, want %+v", decoded, env)
+
+	var f1 apitypes.FlexTagList
+	if err := json.Unmarshal([]byte(`["ai","site:github"]`), &f1); err != nil || len(f1) != 2 {
+		t.Fatalf("FlexTagList string array failed: %v %v", f1, err)
+	}
+	var f2 apitypes.FlexTagList
+	if err := json.Unmarshal([]byte(`[{"ns":"tag","value":"ai"},{"ns":"site","value":"github"}]`), &f2); err != nil || len(f2) != 2 || f2[0] != "ai" || f2[1] != "site:github" {
+		t.Fatalf("FlexTagList object array failed: %v %v", f2, err)
 	}
 }
 
@@ -45,71 +46,37 @@ func TestNoHostAbsolutePathFieldsInAPITypes(t *testing.T) {
 		apitypes.ErrorEnvelope{},
 		apitypes.HealthResponse{},
 		apitypes.DrainResponse{},
-		apitypes.RepoGrantDTO{},
-		apitypes.RepoDTO{},
-		apitypes.ListReposResponse{},
-		apitypes.RegisterRepoRequest{},
-		apitypes.RepoStatusDTO{},
-		apitypes.FacetBucketDTO{},
-		apitypes.RepoFacetsDTO{},
-		apitypes.SolutionKeyDTO{},
-		apitypes.RevisionDTO{},
-		apitypes.LocaleTextDTO{},
-		apitypes.TemplateVariantDTO{},
-		apitypes.InputSpecDTO{},
-		apitypes.ContractViewDTO{},
-		apitypes.ConsistencyDTO{},
-		apitypes.FixtureCaseDTO{},
-		apitypes.FixtureSummaryDTO{},
-		apitypes.TutorialRefDTO{},
-		apitypes.LocaleMirrorDTO{},
-		apitypes.RoleDTO{},
-		apitypes.SolutionSummaryDTO{},
-		apitypes.ListSolutionsResponse{},
-		apitypes.SolutionDetailDTO{},
-		apitypes.CreateSolutionRequest{},
-		apitypes.CreateSolutionResponse{},
-		apitypes.FileContentDTO{},
-		apitypes.PutFileRequest{},
-		apitypes.PutFileResponse{},
-		apitypes.AuthoringCommandDTO{},
-		apitypes.ApplyCommandsRequest{},
-		apitypes.ApplyCommandsResponse{},
-		apitypes.PreviewRequest{},
-		apitypes.PreviewIssueDTO{},
-		apitypes.PreviewResponse{},
-		apitypes.RecipeBindingDTO{},
-		apitypes.RecipeStepDTO{},
-		apitypes.RecipeEdgeDTO{},
-		apitypes.RecipeFindingDTO{},
-		apitypes.RecipeConformanceDTO{},
-		apitypes.RecipeSummaryDTO{},
-		apitypes.RecipeDetailDTO{},
-		apitypes.CheckRecipeResponse{},
+		apitypes.AuthStatusResponse{},
+		apitypes.MCPToolDetailDTO{},
+		apitypes.MCPStatusResponse{},
 		apitypes.BlobMetaDTO{},
 		apitypes.AssetTagDTO{},
 		apitypes.AssetDTO{},
 		apitypes.ListAssetsResponse{},
 		apitypes.IngestAssetResponse{},
 		apitypes.UpdateAssetRequest{},
+		apitypes.BatchAssetsRequest{},
+		apitypes.BatchAssetsResponse{},
+		apitypes.VaultFacetsResponse{},
 		apitypes.CollectionItemDTO{},
 		apitypes.CollectionDTO{},
-		apitypes.CreateCollectionRequest{},
-		apitypes.UpsertCollectionItemRequest{},
-		apitypes.TemplateAssetLinkDTO{},
-		apitypes.CreateTemplateAssetLinkRequest{},
-		apitypes.RenderEvidenceDTO{},
-		apitypes.RecordEvidenceRequest{},
-		apitypes.CreateJobRequest{},
-		apitypes.JobDTO{},
+		apitypes.CaptureSnippetRequest{},
+		apitypes.CaptureURLRequest{},
+		apitypes.CaptureThoughtRequest{},
+		apitypes.TagGroupDTO{},
+		apitypes.TagItemDTO{},
+		apitypes.TagMetaDTO{},
+		apitypes.CreatorProjectDTO{},
+		apitypes.ProjectAssetDTO{},
+		apitypes.ImportPackResponse{},
+		apitypes.ChangeLogDTO{},
+		apitypes.AgentProviderDTO{},
+		apitypes.CreatorSkillDTO{},
+		apitypes.SkillRunDTO{},
+		apitypes.SkillProposalDTO{},
+		apitypes.CreatorInsightsResponse{},
+		apitypes.TelemetryEventDTO{},
 		apitypes.SSEEventDTO{},
-		apitypes.SolutionChangedEventDTO{},
-		apitypes.RepoStatusEventDTO{},
-		apitypes.JobProgressEventDTO{},
-		apitypes.JobDoneEventDTO{},
-		apitypes.VaultAssetEventDTO{},
-		apitypes.DaemonStateEventDTO{},
-		apitypes.ResyncEventDTO{},
 	}
 	for _, sample := range types {
 		rt := reflect.TypeOf(sample)

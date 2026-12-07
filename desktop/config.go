@@ -20,23 +20,16 @@ const (
 	capsulePath  = "/capsule.html"
 )
 
-// pageScope restricts which WebView page paths may invoke a bound Host method.
 type pageScope uint8
 
 const (
-	// scopeMainOnly permits calls ONLY from the main Studio window (NOT /capsule.html).
 	scopeMainOnly pageScope = iota + 1
-	// scopeMainOrCapsule permits calls from both the main Studio window and /capsule.html.
 	scopeMainOrCapsule
 )
 
 type desktopConfig struct {
-	startURL         string
-	devOrigin        string
-	dataDir          string
-	endpointOverride string
-	endpointLocked   bool
-	dev              bool
+	startURL, devOrigin, dataDir, endpointOverride string
+	endpointLocked, dev                            bool
 }
 
 func resolveConfig(getenv func(string) string, dev bool) (desktopConfig, error) {
@@ -47,22 +40,14 @@ func resolveConfig(getenv func(string) string, dev bool) (desktopConfig, error) 
 	if err != nil {
 		return desktopConfig{}, err
 	}
-
-	cfg := desktopConfig{
-		startURL: appOrigin + "/",
-		dataDir:  dataDir,
-		dev:      dev,
-	}
-
+	cfg := desktopConfig{startURL: appOrigin + "/", dataDir: dataDir, dev: dev}
 	if ep := strings.TrimSpace(getenv("WEFT_ENDPOINT")); ep != "" {
-		normalized, err := validateControlEndpoint(ep)
+		norm, err := validateControlEndpoint(ep)
 		if err != nil {
 			return desktopConfig{}, fmt.Errorf("invalid WEFT_ENDPOINT: %w", err)
 		}
-		cfg.endpointOverride = normalized
-		cfg.endpointLocked = true
+		cfg.endpointOverride, cfg.endpointLocked = norm, true
 	}
-
 	if dev {
 		devRaw := strings.TrimSpace(getenv("WEFT_DESKTOP_DEV_URL"))
 		if devRaw == "" {
@@ -73,11 +58,9 @@ func resolveConfig(getenv func(string) string, dev bool) (desktopConfig, error) 
 			if err != nil || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") || !isLoopbackHost(u.Hostname()) {
 				return desktopConfig{}, fmt.Errorf("dev URL must be a loopback HTTP(S) URL without credentials")
 			}
-			cfg.startURL = devRaw
-			cfg.devOrigin = strings.ToLower(u.Scheme + "://" + u.Host)
+			cfg.startURL, cfg.devOrigin = devRaw, strings.ToLower(u.Scheme+"://"+u.Host)
 		}
 	}
-
 	return cfg, nil
 }
 
@@ -87,37 +70,27 @@ func resolveDataDir(goos string, getenv func(string) string, userHomeDir func() 
 			return filepath.Clean(override), nil
 		}
 	}
+	if goos == "windows" && getenv != nil {
+		for _, k := range []string{"LOCALAPPDATA", "APPDATA"} {
+			if v := strings.TrimSpace(getenv(k)); v != "" {
+				return filepath.Join(v, "weft"), nil
+			}
+		}
+	} else if goos != "darwin" && getenv != nil {
+		if xdg := strings.TrimSpace(getenv("XDG_DATA_HOME")); xdg != "" {
+			return filepath.Join(filepath.Clean(xdg), "weft"), nil
+		}
+	}
+	home, err := userHomeDir()
+	if err != nil || strings.TrimSpace(home) == "" {
+		return "", fmt.Errorf("resolve home directory: %w", err)
+	}
 	switch goos {
 	case "darwin":
-		home, err := userHomeDir()
-		if err != nil || strings.TrimSpace(home) == "" {
-			return "", fmt.Errorf("resolve home directory: %w", err)
-		}
 		return filepath.Join(home, "Library", "Application Support", "weft"), nil
 	case "windows":
-		if getenv != nil {
-			if local := strings.TrimSpace(getenv("LOCALAPPDATA")); local != "" {
-				return filepath.Join(local, "weft"), nil
-			}
-			if appData := strings.TrimSpace(getenv("APPDATA")); appData != "" {
-				return filepath.Join(appData, "weft"), nil
-			}
-		}
-		home, err := userHomeDir()
-		if err != nil || strings.TrimSpace(home) == "" {
-			return "", fmt.Errorf("resolve home directory: %w", err)
-		}
 		return filepath.Join(home, "AppData", "Local", "weft"), nil
 	default:
-		if getenv != nil {
-			if xdg := strings.TrimSpace(getenv("XDG_DATA_HOME")); xdg != "" {
-				return filepath.Join(filepath.Clean(xdg), "weft"), nil
-			}
-		}
-		home, err := userHomeDir()
-		if err != nil || strings.TrimSpace(home) == "" {
-			return "", fmt.Errorf("resolve home directory: %w", err)
-		}
 		return filepath.Join(home, ".local", "share", "weft"), nil
 	}
 }
@@ -138,13 +111,10 @@ func validateControlEndpoint(raw string) (string, error) {
 	if err != nil || u.User != nil || u.Hostname() == "" || u.Opaque != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
 		return "", fmt.Errorf("endpoint must be unix:// or an HTTP(S) origin without credentials, path, or query")
 	}
-	switch u.Scheme {
-	case "https":
-	case "http":
-		if !isLoopbackHost(u.Hostname()) {
-			return "", fmt.Errorf("plain HTTP endpoint is only permitted on loopback hosts")
-		}
-	default:
+	if u.Scheme == "http" && !isLoopbackHost(u.Hostname()) {
+		return "", fmt.Errorf("plain HTTP endpoint is only permitted on loopback hosts")
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
 		return "", fmt.Errorf("unsupported endpoint scheme")
 	}
 	return u.Scheme + "://" + strings.ToLower(u.Host), nil
@@ -164,46 +134,35 @@ func allowedOrigin(pageURL, devOrigin string) bool {
 		return false
 	}
 	origin := strings.ToLower(u.Scheme + "://" + u.Host)
-	if origin == appOrigin || origin == altAppOrigin {
-		return true
-	}
-	return devOrigin != "" && origin == strings.ToLower(devOrigin)
+	return origin == appOrigin || origin == altAppOrigin || (devOrigin != "" && origin == strings.ToLower(devOrigin))
 }
 
-func allowedNavigation(raw, devOrigin string) bool {
-	return allowedOrigin(raw, devOrigin)
-}
+func allowedNavigation(raw, devOrigin string) bool { return allowedOrigin(raw, devOrigin) }
 
 func isCapsulePagePath(rawPath string) bool {
 	cleaned := path.Clean("/" + strings.TrimPrefix(rawPath, "/"))
 	return cleaned == capsulePath || strings.HasPrefix(cleaned, capsulePath+"/")
 }
 
-// pagePathAllowed enforces least-privilege page path scoping:
-// /capsule.html is ONLY allowed for scopeMainOrCapsule methods.
 func pagePathAllowed(pageURL string, scope pageScope) bool {
 	u, err := url.Parse(pageURL)
 	if err != nil || u.User != nil || u.Opaque != "" {
 		return false
 	}
-	isCapsule := isCapsulePagePath(u.Path)
 	switch scope {
 	case scopeMainOrCapsule:
 		return true
 	case scopeMainOnly:
-		return !isCapsule
+		return !isCapsulePagePath(u.Path)
 	default:
 		return false
 	}
 }
 
-// trustedCallURL verifies BOTH page origin AND page path against scope.
 func trustedCallURL(pageURL, devOrigin string, scope pageScope) bool {
 	return allowedOrigin(pageURL, devOrigin) && pagePathAllowed(pageURL, scope)
 }
 
-// trustedCall verifies that a MyGo Bind invocation came from the active page of
-// its owning window AND matches both the allowed origin and page path scope.
 func trustedCall(ctx context.Context, devOrigin string, scope pageScope) bool {
 	if ctx == nil {
 		return false

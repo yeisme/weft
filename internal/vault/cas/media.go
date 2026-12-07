@@ -13,11 +13,7 @@ import (
 )
 
 func IsRaster(m string) bool {
-	switch m {
-	case "image/png", "image/gif", "image/jpeg", "image/webp":
-		return true
-	}
-	return false
+	return m == "image/png" || m == "image/gif" || m == "image/jpeg" || m == "image/webp"
 }
 
 func AllowedMIME(m string) bool {
@@ -46,9 +42,6 @@ func MediaKind(m string) string {
 	}
 }
 
-// DetectMedia uses content signatures for binary formats. A filename only refines
-// ambiguous containers and text formats. Callers must serve the resulting MIME
-// with nosniff and sandbox active formats.
 func DetectMedia(head []byte, name string) (string, error) {
 	ext := strings.ToLower(filepath.Ext(name))
 	if m := detectAllowedImageMIME(head); m != "" {
@@ -75,8 +68,14 @@ func DetectMedia(head []byte, name string) (string, error) {
 	case bytes.HasPrefix(head, []byte("ID3")) || len(head) > 2 && head[0] == 0xff && head[1]&0xe0 == 0xe0:
 		return "audio/mpeg", nil
 	case detected == "text/html":
+		if isSourceCodeExt(ext) {
+			return "text/plain", nil
+		}
+		if ext == ".md" || ext == ".markdown" {
+			return "text/markdown", nil
+		}
 		return "text/html", nil
-	case detected == "text/plain" || detected == "text/xml":
+	case detected == "text/plain" || detected == "text/xml" || isSourceCodeExt(ext) && !bytes.ContainsRune(head, 0):
 		switch ext {
 		case ".svg":
 			return "image/svg+xml", nil
@@ -89,15 +88,32 @@ func DetectMedia(head []byte, name string) (string, error) {
 		case ".txt":
 			return "text/plain", nil
 		}
+		if isSourceCodeExt(ext) || (name != "" && detected == "text/plain") {
+			return "text/plain", nil
+		}
 		if bytes.HasPrefix(bytes.TrimSpace(head), []byte("<svg")) {
 			return "image/svg+xml", nil
-		}
-		if name != "" && detected == "text/plain" {
-			return "text/plain", nil
 		}
 	}
 	return "", domain.NewError(domain.ErrUnsupportedMedia, "unsupported web media format")
 }
+
+func isSourceCodeExt(ext string) bool {
+	switch ext {
+	case ".go", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".py", ".rs", ".css", ".scss", ".sql", ".sh", ".zsh", ".bash", ".yaml", ".yml", ".toml", ".xml", ".csv", ".c", ".h", ".cpp", ".java", ".swift", ".kt", ".rb", ".php":
+		return true
+	}
+	return false
+}
+
+var extLang = map[string]string{
+	".go": "go", ".ts": "typescript", ".tsx": "tsx", ".js": "javascript", ".mjs": "javascript", ".jsx": "jsx",
+	".py": "python", ".rs": "rust", ".css": "css", ".scss": "css", ".sql": "sql", ".sh": "shell", ".zsh": "shell",
+	".bash": "shell", ".yaml": "yaml", ".yml": "yaml", ".toml": "toml", ".json": "json", ".html": "html",
+	".htm": "html", ".md": "markdown", ".markdown": "markdown", ".txt": "text",
+}
+
+func LanguageForFilename(name string) string { return extLang[strings.ToLower(filepath.Ext(name))] }
 
 func (s *Store) inspectFile(f *os.File, hint string, allowMedia bool) (string, int, int, error) {
 	if !allowMedia {
@@ -118,26 +134,24 @@ func (s *Store) inspectFile(f *os.File, hint string, allowMedia bool) (string, i
 	return m, 0, 0, nil
 }
 
-// wavDuration walks chunk headers without reading PCM samples. Unknown or
-// truncated files keep duration zero; the CAS still retains the original bytes.
 func wavDuration(f *os.File, size int64) int64 {
-	var header [12]byte
+	var hdr [12]byte
 	var rate, sizePCM int64
 	for off, chunks := int64(12), 0; off+8 <= size && chunks < 1024; chunks++ {
-		if _, e := f.ReadAt(header[:8], off); e != nil {
+		if _, e := f.ReadAt(hdr[:8], off); e != nil {
 			return 0
 		}
-		length := int64(binary.LittleEndian.Uint32(header[4:8]))
+		length := int64(binary.LittleEndian.Uint32(hdr[4:8]))
 		if off+8+length > size {
 			return 0
 		}
-		switch string(header[:4]) {
+		switch string(hdr[:4]) {
 		case "fmt ":
 			if length >= 12 {
-				if _, e := f.ReadAt(header[:4], off+16); e != nil {
+				if _, e := f.ReadAt(hdr[:4], off+16); e != nil {
 					return 0
 				}
-				rate = int64(binary.LittleEndian.Uint32(header[:4]))
+				rate = int64(binary.LittleEndian.Uint32(hdr[:4]))
 			}
 		case "data":
 			sizePCM += length

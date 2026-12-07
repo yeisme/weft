@@ -40,88 +40,61 @@ type discoveryRecord struct {
 	StartedAt time.Time `json:"started_at"`
 }
 
-// DaemonSpawnRequest captures the detached `weft serve` launch parameters.
 type DaemonSpawnRequest struct {
-	BinaryPath  string
-	Args        []string
-	Env         []string
-	DataDir     string
-	LogPath     string
-	IdleTimeout time.Duration
+	BinaryPath, DataDir, LogPath string
+	Args, Env                    []string
+	IdleTimeout                  time.Duration
 }
 
-// DaemonSpawner launches a detached weft daemon process (injectable in tests).
 type DaemonSpawner func(ctx context.Context, req DaemonSpawnRequest) error
 
-// AttachConfig configures desktop's attach-or-spawn control-plane handshake.
 type AttachConfig struct {
-	DataDir          string
-	EndpointOverride string
-	ClientVersion    string
-	ExpectedAPI      int
-	BinaryPath       string
-	IdleTimeout      time.Duration
-	HealthTimeout    time.Duration
-	ReadinessTimeout time.Duration
-	Spawner          DaemonSpawner
-	Getenv           func(string) string
-	Executable       func() (string, error)
+	DataDir, EndpointOverride, ClientVersion, BinaryPath string
+	ExpectedAPI                                          int
+	IdleTimeout, HealthTimeout, ReadinessTimeout         time.Duration
+	Spawner                                              DaemonSpawner
+	Getenv                                               func(string) string
+	Executable                                           func() (string, error)
 }
 
-// AttachedDaemon represents the active control-plane connection for the desktop host.
-// On desktop quit, the daemon is intentionally left running so active MCP
-// sessions stay alive until the daemon's own --idle-timeout expires.
 type AttachedDaemon struct {
-	Client   *client.Client
-	Endpoint string
-	Token    string
-	Health   apitypes.HealthResponse
-	Spawned  bool
-	Upgraded bool
-	ReadOnly bool
+	Client            *client.Client
+	Endpoint, Token   string
+	Health            apitypes.HealthResponse
+	Spawned, Upgraded bool
+	ReadOnly          bool
 }
 
-// AttachOrSpawn discovers a live Weft daemon, upgrades an older idle daemon via
-// POST /api/v1/admin/drain, or spawns a detached `weft serve --detach --idle-timeout=15m`
-// (without any :0 port handoff TOCTOU race) and polls readiness <= 5s.
 func AttachOrSpawn(ctx context.Context, cfg AttachConfig) (*AttachedDaemon, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	expectedAPI := cfg.ExpectedAPI
-	if expectedAPI <= 0 {
-		expectedAPI = apitypes.APIVersion
+	if cfg.ExpectedAPI <= 0 {
+		cfg.ExpectedAPI = apitypes.APIVersion
 	}
-	healthTimeout := cfg.HealthTimeout
-	if healthTimeout <= 0 {
-		healthTimeout = defaultDaemonHealthTimeout
+	if cfg.HealthTimeout <= 0 {
+		cfg.HealthTimeout = defaultDaemonHealthTimeout
 	}
-	readinessTimeout := cfg.ReadinessTimeout
-	if readinessTimeout <= 0 {
-		readinessTimeout = defaultDaemonReadinessTimeout
+	if cfg.ReadinessTimeout <= 0 {
+		cfg.ReadinessTimeout = defaultDaemonReadinessTimeout
 	}
-	idleTimeout := cfg.IdleTimeout
-	if idleTimeout <= 0 {
-		idleTimeout = defaultDaemonIdleTimeout
+	if cfg.IdleTimeout <= 0 {
+		cfg.IdleTimeout = defaultDaemonIdleTimeout
 	}
-	spawner := cfg.Spawner
-	if spawner == nil {
-		spawner = defaultDaemonSpawner
+	if cfg.Spawner == nil {
+		cfg.Spawner = defaultDaemonSpawner
 	}
-	getenv := cfg.Getenv
-	if getenv == nil {
-		getenv = os.Getenv
+	if cfg.Getenv == nil {
+		cfg.Getenv = os.Getenv
 	}
-	executable := cfg.Executable
-	if executable == nil {
-		executable = os.Executable
+	if cfg.Executable == nil {
+		cfg.Executable = os.Executable
 	}
-
-	ep, tok := resolveDaemonTarget(cfg.DataDir, cfg.EndpointOverride, getenv)
-	if cli, health, ok := probeDaemon(ctx, ep, tok, healthTimeout); ok {
-		if health.API != expectedAPI {
+	ep, tok := resolveDaemonTarget(cfg.DataDir, cfg.EndpointOverride, cfg.Getenv)
+	if cli, health, ok := probeDaemon(ctx, ep, tok, cfg.HealthTimeout); ok {
+		if health.API != cfg.ExpectedAPI {
 			cli.CloseIdleConnections()
-			return nil, fmt.Errorf("%w: daemon api=%d want=%d", errDaemonVersionSkew, health.API, expectedAPI)
+			return nil, fmt.Errorf("%w: daemon api=%d want=%d", errDaemonVersionSkew, health.API, cfg.ExpectedAPI)
 		}
 		if cfg.ClientVersion != "" && health.Version != "" && compareSemver(cfg.ClientVersion, health.Version) > 0 {
 			drainCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -131,99 +104,57 @@ func AttachOrSpawn(ctx context.Context, cfg AttachConfig) (*AttachedDaemon, erro
 			if err != nil || !drainResp.Draining || drainResp.ActiveJobs > 0 {
 				return nil, fmt.Errorf("%w: active_jobs=%d", errDaemonBusyUpgrade, drainResp.ActiveJobs)
 			}
-			waitForDaemonExit(ctx, ep, tok, healthTimeout, 2*time.Second)
-			return spawnAndWaitDaemon(ctx, cfg, expectedAPI, healthTimeout, readinessTimeout, idleTimeout, spawner, getenv, executable, true)
+			waitForDaemonExit(ctx, ep, tok, cfg.HealthTimeout, 2*time.Second)
+			return spawnAndWaitDaemon(ctx, cfg, true)
 		}
-		return &AttachedDaemon{
-			Client:   cli,
-			Endpoint: ep,
-			Token:    tok,
-			Health:   health,
-		}, nil
+		return &AttachedDaemon{Client: cli, Endpoint: ep, Token: tok, Health: health}, nil
 	}
-
 	if strings.TrimSpace(cfg.EndpointOverride) != "" {
 		return nil, fmt.Errorf("%w: configured endpoint unreachable", errDaemonUnhealthy)
 	}
-
-	return spawnAndWaitDaemon(ctx, cfg, expectedAPI, healthTimeout, readinessTimeout, idleTimeout, spawner, getenv, executable, false)
+	return spawnAndWaitDaemon(ctx, cfg, false)
 }
 
-func spawnAndWaitDaemon(
-	ctx context.Context,
-	cfg AttachConfig,
-	expectedAPI int,
-	healthTimeout, readinessTimeout, idleTimeout time.Duration,
-	spawner DaemonSpawner,
-	getenv func(string) string,
-	executable func() (string, error),
-	upgraded bool,
-) (*AttachedDaemon, error) {
+func spawnAndWaitDaemon(ctx context.Context, cfg AttachConfig, upgraded bool) (*AttachedDaemon, error) {
 	bin := strings.TrimSpace(cfg.BinaryPath)
 	if bin == "" {
-		resolved, err := resolveWeftBinaryFrom(executable, runtime.GOOS, getenv)
-		if err != nil {
+		var err error
+		if bin, err = resolveWeftBinaryFrom(cfg.Executable, runtime.GOOS, cfg.Getenv); err != nil {
 			return nil, err
 		}
-		bin = resolved
 	}
-
 	env := []string{"WEFT_DATA=" + cfg.DataDir}
-	if regBin := resolveBundledRegistryFrom(executable, runtime.GOOS); regBin != "" {
+	if regBin := resolveBundledRegistryFrom(cfg.Executable, runtime.GOOS); regBin != "" {
 		env = append(env, "WEFT_REGISTRY_BIN="+regBin)
 	}
-
-	req := DaemonSpawnRequest{
-		BinaryPath:  bin,
-		Args:        []string{"serve", "--detach", "--idle-timeout=" + idleTimeout.String()},
-		Env:         env,
-		DataDir:     cfg.DataDir,
-		LogPath:     filepath.Join(cfg.DataDir, "logs", "weftd.log"),
-		IdleTimeout: idleTimeout,
-	}
-
-	if err := spawner(ctx, req); err != nil {
+	if err := cfg.Spawner(ctx, DaemonSpawnRequest{
+		BinaryPath: bin, Args: []string{"serve", "--detach", "--idle-timeout=" + cfg.IdleTimeout.String()},
+		Env: env, DataDir: cfg.DataDir, LogPath: filepath.Join(cfg.DataDir, "logs", "weftd.log"), IdleTimeout: cfg.IdleTimeout,
+	}); err != nil {
 		return nil, fmt.Errorf("spawn weft daemon: %w", err)
 	}
-
-	deadline := time.Now().Add(readinessTimeout)
-	backoff := defaultAttachPollInitial
+	deadline, backoff := time.Now().Add(cfg.ReadinessTimeout), defaultAttachPollInitial
 	for {
-		ep, tok := resolveDaemonTarget(cfg.DataDir, cfg.EndpointOverride, getenv)
-		if cli, health, ok := probeDaemon(ctx, ep, tok, healthTimeout); ok {
-			if health.API != expectedAPI {
+		ep, tok := resolveDaemonTarget(cfg.DataDir, cfg.EndpointOverride, cfg.Getenv)
+		if cli, health, ok := probeDaemon(ctx, ep, tok, cfg.HealthTimeout); ok {
+			if health.API != cfg.ExpectedAPI {
 				cli.CloseIdleConnections()
-				return nil, fmt.Errorf("%w: daemon api=%d want=%d", errDaemonVersionSkew, health.API, expectedAPI)
+				return nil, fmt.Errorf("%w: daemon api=%d want=%d", errDaemonVersionSkew, health.API, cfg.ExpectedAPI)
 			}
-			return &AttachedDaemon{
-				Client:   cli,
-				Endpoint: ep,
-				Token:    tok,
-				Health:   health,
-				Spawned:  true,
-				Upgraded: upgraded,
-			}, nil
+			return &AttachedDaemon{Client: cli, Endpoint: ep, Token: tok, Health: health, Spawned: true, Upgraded: upgraded}, nil
 		}
-
 		remaining := time.Until(deadline)
 		if remaining <= 0 {
-			return nil, fmt.Errorf("%w: daemon did not become ready within %s", errDaemonUnhealthy, readinessTimeout)
+			return nil, fmt.Errorf("%w: daemon did not become ready within %s", errDaemonUnhealthy, cfg.ReadinessTimeout)
 		}
-		wait := backoff
-		if wait > remaining {
-			wait = remaining
-		}
-		timer := time.NewTimer(wait)
+		timer := time.NewTimer(min(backoff, remaining))
 		select {
 		case <-ctx.Done():
 			timer.Stop()
 			return nil, ctx.Err()
 		case <-timer.C:
 		}
-		backoff *= 2
-		if backoff > defaultAttachPollMax {
-			backoff = defaultAttachPollMax
-		}
+		backoff = min(backoff*2, defaultAttachPollMax)
 	}
 }
 
@@ -240,20 +171,15 @@ func defaultDaemonSpawner(_ context.Context, req DaemonSpawnRequest) error {
 		logFile = f
 		defer func() { _ = logFile.Close() }()
 	}
-
 	cmd := exec.Command(req.BinaryPath, req.Args...)
-	cmd.Stdin = nil
 	if logFile != nil {
-		cmd.Stdout = logFile
-		cmd.Stderr = logFile
+		cmd.Stdout, cmd.Stderr = logFile, logFile
 	}
 	cmd.Env = append(os.Environ(), req.Env...)
 	configureDetachedDaemon(cmd)
-
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	// Detach: desktop quit MUST NOT kill the daemon.
 	_ = cmd.Process.Release()
 	return nil
 }
@@ -261,7 +187,6 @@ func defaultDaemonSpawner(_ context.Context, req DaemonSpawnRequest) error {
 func resolveDaemonTarget(dataDir, override string, getenv func(string) string) (string, string) {
 	runDir := filepath.Join(dataDir, "run")
 	defaultTok := readTokenFile(filepath.Join(runDir, "token"))
-
 	if ep := strings.TrimSpace(override); ep != "" {
 		return ep, defaultTok
 	}
@@ -283,8 +208,7 @@ func resolveDaemonTarget(dataDir, override string, getenv func(string) string) (
 			return strings.TrimSpace(rec.Endpoint), tok
 		}
 	}
-	sockPath := filepath.Join(runDir, "weftd.sock")
-	return "unix://" + filepath.ToSlash(sockPath), defaultTok
+	return "unix://" + filepath.ToSlash(filepath.Join(runDir, "weftd.sock")), defaultTok
 }
 
 func readTokenFile(p string) string {
@@ -296,11 +220,7 @@ func readTokenFile(p string) string {
 }
 
 func probeDaemon(ctx context.Context, endpoint, token string, timeout time.Duration) (*client.Client, apitypes.HealthResponse, bool) {
-	cli, err := client.New(client.Options{
-		Endpoint: endpoint,
-		Token:    token,
-		Timeout:  client.DefaultTimeout,
-	})
+	cli, err := client.New(client.Options{Endpoint: endpoint, Token: token, Timeout: client.DefaultTimeout})
 	if err != nil {
 		return nil, apitypes.HealthResponse{}, false
 	}
@@ -315,8 +235,7 @@ func probeDaemon(ctx context.Context, endpoint, token string, timeout time.Durat
 }
 
 func waitForDaemonExit(ctx context.Context, endpoint, token string, healthTimeout, maxWait time.Duration) {
-	deadline := time.Now().Add(maxWait)
-	for time.Now().Before(deadline) {
+	for deadline := time.Now().Add(maxWait); time.Now().Before(deadline); {
 		cli, _, ok := probeDaemon(ctx, endpoint, token, healthTimeout)
 		if !ok {
 			return
@@ -332,8 +251,6 @@ func waitForDaemonExit(ctx context.Context, endpoint, token string, healthTimeou
 	}
 }
 
-// resolveWeftBinaryFrom resolves the bundled weft binary first (Contents/Resources/bin/weft
-// on macOS or resources/bin/weft on Linux/Windows), then WEFT_BIN, then PATH.
 func resolveWeftBinaryFrom(executable func() (string, error), goos string, getenv func(string) string) (string, error) {
 	binName := "weft"
 	if goos == "windows" {
@@ -341,9 +258,7 @@ func resolveWeftBinaryFrom(executable func() (string, error), goos string, geten
 	}
 	if executable != nil {
 		if exe, err := executable(); err == nil && exe != "" {
-			dir := filepath.Dir(exe)
-			candidates := bundledBinCandidates(dir, goos, binName)
-			for _, cand := range candidates {
+			for _, cand := range bundledBinCandidates(filepath.Dir(exe), goos, binName) {
 				if info, err := os.Stat(cand); err == nil && !info.IsDir() {
 					return cand, nil
 				}
@@ -372,13 +287,11 @@ func resolveBundledRegistryFrom(executable func() (string, error), goos string) 
 	if executable == nil {
 		return ""
 	}
-	exe, err := executable()
-	if err != nil || exe == "" {
-		return ""
-	}
-	for _, cand := range bundledBinCandidates(filepath.Dir(exe), goos, binName) {
-		if info, err := os.Stat(cand); err == nil && !info.IsDir() {
-			return cand
+	if exe, err := executable(); err == nil && exe != "" {
+		for _, cand := range bundledBinCandidates(filepath.Dir(exe), goos, binName) {
+			if info, err := os.Stat(cand); err == nil && !info.IsDir() {
+				return cand
+			}
 		}
 	}
 	return ""
@@ -386,31 +299,19 @@ func resolveBundledRegistryFrom(executable func() (string, error), goos string) 
 
 func bundledBinCandidates(exeDir, goos, binName string) []string {
 	if goos == "darwin" {
-		return []string{
-			filepath.Join(exeDir, "..", "Resources", "bin", binName),
-			filepath.Join(exeDir, "resources", "bin", binName),
-			filepath.Join(exeDir, binName),
-		}
+		return []string{filepath.Join(exeDir, "..", "Resources", "bin", binName), filepath.Join(exeDir, "resources", "bin", binName), filepath.Join(exeDir, binName)}
 	}
-	return []string{
-		filepath.Join(exeDir, "resources", "bin", binName),
-		filepath.Join(exeDir, "bin", binName),
-		filepath.Join(exeDir, binName),
-	}
+	return []string{filepath.Join(exeDir, "resources", "bin", binName), filepath.Join(exeDir, "bin", binName), filepath.Join(exeDir, binName)}
 }
 
 func compareSemver(a, b string) int {
-	pa := parseDesktopSemver(a)
-	pb := parseDesktopSemver(b)
+	pa, pb := parseDesktopSemver(a), parseDesktopSemver(b)
 	for i := 0; i < 3; i++ {
-		if pa.nums[i] < pb.nums[i] {
-			return -1
-		}
-		if pa.nums[i] > pb.nums[i] {
-			return 1
+		if pa.nums[i] != pb.nums[i] {
+			return cmpUpdaterInt(pa.nums[i], pb.nums[i])
 		}
 	}
-	if pa.pre == "" && pb.pre == "" {
+	if pa.pre == pb.pre {
 		return 0
 	}
 	if pa.pre == "" {
@@ -419,13 +320,7 @@ func compareSemver(a, b string) int {
 	if pb.pre == "" {
 		return -1
 	}
-	if pa.pre < pb.pre {
-		return -1
-	}
-	if pa.pre > pb.pre {
-		return 1
-	}
-	return 0
+	return strings.Compare(pa.pre, pb.pre)
 }
 
 type desktopSemver struct {
@@ -434,19 +329,14 @@ type desktopSemver struct {
 }
 
 func parseDesktopSemver(raw string) desktopSemver {
-	s := strings.TrimPrefix(strings.TrimSpace(raw), "v")
-	if plus := strings.IndexByte(s, '+'); plus >= 0 {
-		s = s[:plus]
-	}
-	var out desktopSemver
-	if dash := strings.IndexByte(s, '-'); dash >= 0 {
-		out.pre = s[dash+1:]
-		s = s[:dash]
-	}
-	parts := strings.Split(s, ".")
-	for i := 0; i < len(parts) && i < 3; i++ {
-		if n, err := strconv.Atoi(parts[i]); err == nil && n >= 0 {
-			out.nums[i] = n
+	s, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimSpace(raw), "v"), "+")
+	core, pre, _ := strings.Cut(s, "-")
+	out := desktopSemver{pre: pre}
+	for i, part := range strings.Split(core, ".") {
+		if i < 3 {
+			if n, err := strconv.Atoi(part); err == nil && n >= 0 {
+				out.nums[i] = n
+			}
 		}
 	}
 	return out

@@ -249,7 +249,6 @@ func TestMediaRoute(t *testing.T) {
 func TestBindMethodsRequireTrustedCtx(t *testing.T) {
 	expectedMethods := map[string]bool{
 		"Capabilities":          true,
-		"PickRepository":        true,
 		"ImportFiles":           true,
 		"PasteClipboardToVault": true,
 		"CopyText":              true,
@@ -315,21 +314,13 @@ type fakeDaemonForHost struct {
 	sha      string
 }
 
-func (f *fakeDaemonForHost) RegisterRepoByPath(_ context.Context, req client.RegisterRepoByPathRequest) (apitypes.RepoDTO, error) {
-	id := req.ID
-	if id == "" {
-		id = "picked-repo"
-	}
-	return apitypes.RepoDTO{ID: id, DisplayLabel: req.DisplayLabel}, nil
-}
-
 func (f *fakeDaemonForHost) IngestAsset(_ context.Context, r io.Reader, _ string, opts client.IngestAssetOptions) (apitypes.IngestAssetResponse, error) {
 	_, _ = io.Copy(io.Discard, r)
 	return apitypes.IngestAssetResponse{
 		Asset: apitypes.AssetDTO{
 			ID:          "ast_01INGESTED",
 			BlobSHA256:  f.sha,
-			Kind:        "reference",
+			Stage:       "spark",
 			Title:       "ingested",
 			Rights:      "user-private",
 			Sensitivity: "normal",
@@ -369,7 +360,10 @@ type fakeClipboard struct {
 func (f *fakeClipboard) ReadFiles() ([]string, error) { return f.files, nil }
 func (f *fakeClipboard) ReadPNG() ([]byte, error)     { return f.png, nil }
 func (f *fakeClipboard) WriteText(t string) error     { f.writtenText = t; return nil }
-func (f *fakeClipboard) WritePNG(b []byte) error      { f.writtenPNG = append([]byte(nil), b...); return nil }
+func (f *fakeClipboard) WritePNG(b []byte) error {
+	f.writtenPNG = append([]byte(nil), b...)
+	return nil
+}
 
 // TestBindResultsHaveNoAbsolutePaths verifies via static reflection over ALL
 // *Host return struct definitions AND runtime JSON output checks that ZERO
@@ -453,11 +447,7 @@ func TestBindResultsHaveNoAbsolutePaths(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	grant, err := h.PickRepository(ctx)
-	if err != nil || grant == nil || grant.RepoID != "official" {
-		t.Fatalf("PickRepository = (%+v, %v)", grant, err)
-	}
-	jobRef, err := h.ImportFiles(ctx, ImportOptions{Kind: "slot", Slot: "head_core"})
+	jobRef, err := h.ImportFiles(ctx, ImportOptions{Stage: "spark"})
 	if err != nil || jobRef == nil || jobRef.Imported != 1 || jobRef.Progress != 1.0 || jobRef.CreatedAt.IsZero() {
 		t.Fatalf("ImportFiles = (%+v, %v), want imported=1 progress=1.0 non-zero created_at", jobRef, err)
 	}
@@ -472,7 +462,6 @@ func TestBindResultsHaveNoAbsolutePaths(t *testing.T) {
 
 	for name, val := range map[string]any{
 		"Capabilities":          caps,
-		"PickRepository":        grant,
 		"ImportFiles":           jobRef,
 		"PasteClipboardToVault": pasted,
 	} {
@@ -537,9 +526,6 @@ func TestCapsuleLeastPrivilege(t *testing.T) {
 	mainCtx := withPageURL(mainURL)
 
 	// Capsule MUST be forbidden from privileged main-only operations!
-	if _, err := h.PickRepository(capCtx); !errors.Is(err, errForbidden) {
-		t.Fatalf("Capsule PickRepository err=%v, want forbidden", err)
-	}
 	if _, err := h.ImportFiles(capCtx, ImportOptions{}); !errors.Is(err, errForbidden) {
 		t.Fatalf("Capsule ImportFiles err=%v, want forbidden", err)
 	}
@@ -557,7 +543,7 @@ func TestCapsuleLeastPrivilege(t *testing.T) {
 	if _, err := h.PasteClipboardToVault(capCtx); err != nil {
 		t.Fatalf("Capsule PasteClipboardToVault err=%v", err)
 	}
-	if err := h.CopyText(capCtx, "promptrepo://official/image/hero@1.0.0?role=main&locale=en"); err != nil || cb.writtenText == "" {
+	if err := h.CopyText(capCtx, "weft://asset/ast_01DEMO"); err != nil || cb.writtenText == "" {
 		t.Fatalf("Capsule CopyText err=%v", err)
 	}
 	if err := h.CopyAsset(capCtx, "ast_01DEMO"); err != nil || !bytes.HasPrefix(cb.writtenPNG, pngMagic) {
@@ -569,7 +555,7 @@ func TestCapsuleLeastPrivilege(t *testing.T) {
 	if vis, err := h.ToggleCapsule(capCtx); err != nil || !vis || !showedInactive.Load() {
 		t.Fatalf("Capsule ToggleCapsule = (%v, %v, showedInactive=%v)", vis, err, showedInactive.Load())
 	}
-	if err := h.OpenMain(capCtx, "/vault?slot=head_core"); err != nil || handedOffRoute != "/vault?slot=head_core" {
+	if err := h.OpenMain(capCtx, "/library?stage=spark"); err != nil || handedOffRoute != "/library?stage=spark" {
 		t.Fatalf("Capsule OpenMain err=%v route=%q", err, handedOffRoute)
 	}
 	// OpenMain rejects protocol-relative / unsafe routes.
@@ -776,8 +762,7 @@ func TestDesktopMediaProxyAgainstLiveUDSDaemon(t *testing.T) {
 	// 1. Ingest a real PNG over UDS.
 	pngBytes := samplePNGBytes(t)
 	ing, err := cli.IngestAsset(context.Background(), bytes.NewReader(pngBytes), "live_hero.png", client.IngestAssetOptions{
-		Kind:        "slot",
-		Slot:        "head_core",
+		Stage:       "spark",
 		Title:       "Live Hero",
 		SourceLabel: "desktop",
 	})

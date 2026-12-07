@@ -15,21 +15,16 @@ func TestErrorCodeHTTPStatuses(t *testing.T) {
 	cases := map[domain.ErrorCode]int{
 		domain.ErrInvalidArgument:      http.StatusBadRequest,
 		domain.ErrPathDenied:           http.StatusForbidden,
-		domain.ErrMetadataFileReadonly: http.StatusForbidden,
 		domain.ErrForbiddenOrigin:      http.StatusForbidden,
 		domain.ErrNotFound:             http.StatusNotFound,
-		domain.ErrSolutionExists:       http.StatusConflict,
 		domain.ErrRepoBusy:             http.StatusConflict,
-		domain.ErrEvidenceImmutable:    http.StatusConflict,
-		domain.ErrStaleTemplateDigest:  http.StatusConflict,
 		domain.ErrRevisionConflict:     http.StatusPreconditionFailed,
 		domain.ErrPayloadTooLarge:      http.StatusRequestEntityTooLarge,
 		domain.ErrUnsupportedMedia:     http.StatusUnsupportedMediaType,
-		domain.ErrRegistryFailed:       http.StatusUnprocessableEntity,
+		domain.ErrValidationFailed:     http.StatusUnprocessableEntity,
 		domain.ErrLocked:               http.StatusLocked,
 		domain.ErrPreconditionRequired: http.StatusPreconditionRequired,
 		domain.ErrInternal:             http.StatusInternalServerError,
-		domain.ErrRegistryUnavailable:  http.StatusServiceUnavailable,
 		domain.ErrDaemonRequired:       http.StatusServiceUnavailable,
 		domain.ErrDaemonVersionSkew:    http.StatusServiceUnavailable,
 		domain.ErrDaemonBusyUpgrade:    http.StatusServiceUnavailable,
@@ -44,30 +39,36 @@ func TestErrorCodeHTTPStatuses(t *testing.T) {
 
 func TestAPIErrorSanitizesCause(t *testing.T) {
 	secretErr := errors.New("open /Users/secret/private.key: permission denied")
-	err := domain.WrapError(domain.ErrPathDenied, "path is outside repository", secretErr)
+	err := domain.WrapError(domain.ErrPathDenied, "path is outside vault", secretErr)
 	if strings.Contains(err.Error(), "/Users/secret") {
 		t.Fatalf("APIError.Error() leaked cause path: %q", err.Error())
 	}
 	raw, mErr := json.Marshal(err)
-	if mErr != nil {
-		t.Fatalf("json.Marshal(APIError): %v", mErr)
-	}
-	if strings.Contains(string(raw), "/Users/secret") {
-		t.Fatalf("JSON serialized APIError leaked cause path: %s", string(raw))
+	if mErr != nil || strings.Contains(string(raw), "/Users/secret") {
+		t.Fatalf("JSON serialized APIError leaked cause path: %s err=%v", string(raw), mErr)
 	}
 	got, ok := domain.AsAPIError(err)
-	if !ok || got.Code != domain.ErrPathDenied {
-		t.Fatalf("AsAPIError failed: got=%v ok=%v", got, ok)
-	}
-	if !errors.Is(err, secretErr) {
-		t.Fatalf("expected Unwrap to preserve internal cause")
+	if !ok || got.Code != domain.ErrPathDenied || !errors.Is(err, secretErr) {
+		t.Fatalf("AsAPIError/Unwrap failed")
 	}
 }
 
-func TestSolutionKeyRef(t *testing.T) {
-	k := domain.SolutionKey{Repo: "official", Package: "image", ID: "eikona-human-realtexture"}
-	if got := k.Ref("1.0.0-beta.1"); got != "promptrepo://official/image/eikona-human-realtexture@1.0.0-beta.1" {
-		t.Fatalf("unexpected ref: %s", got)
+func TestParseTagAndRedact(t *testing.T) {
+	tg, err := domain.ParseTag("#灵感-UI")
+	if err != nil || tg.NS != "tag" || tg.Value != "灵感-ui" || tg.Key() != "灵感-ui" {
+		t.Fatalf("ParseTag flat CJK = (%+v, %v)", tg, err)
+	}
+	scoped, err := domain.ParseTag("site:github.com")
+	if err != nil || scoped.NS != "site" || scoped.Value != "github.com" || scoped.Key() != "site:github.com" {
+		t.Fatalf("ParseTag scoped = (%+v, %v)", scoped, err)
+	}
+	if _, err := domain.ParseTag("   "); err == nil {
+		t.Fatal("expected empty tag error")
+	}
+
+	redacted := domain.RedactSensitiveText("Key sk-1234567890abcdef at /Users/alice/secret/app.go")
+	if strings.Contains(redacted, "sk-1234567890") || strings.Contains(redacted, "/Users/alice") {
+		t.Fatalf("RedactSensitiveText leaked sensitive text: %q", redacted)
 	}
 }
 
@@ -79,33 +80,20 @@ func TestNoHostAbsolutePathFieldsInDomain(t *testing.T) {
 		"HostPath", "LocalPath", "BinaryPath", "FilePath",
 	}
 	types := []any{
-		domain.Revision{},
-		domain.RepoSummary{},
-		domain.RepoStatus{},
-		domain.SolutionKey{},
-		domain.Solution{},
-		domain.Role{},
-		domain.TemplateVariant{},
-		domain.ContractView{},
-		domain.InputSpec{},
-		domain.LocaleMirror{},
-		domain.Consistency{},
-		domain.FixtureCase{},
-		domain.TutorialRef{},
-		domain.FileContent{},
-		domain.AuthoringCommand{},
-		domain.Recipe{},
-		domain.RecipeStep{},
-		domain.RecipeEdge{},
 		domain.BlobMeta{},
 		domain.Asset{},
 		domain.Collection{},
 		domain.CollectionItem{},
-		domain.TemplateAssetLink{},
-		domain.RenderEvidence{},
-		domain.Job{},
+		domain.CreatorProject{},
+		domain.ProjectAsset{},
+		domain.TagGroup{},
+		domain.TagMeta{},
+		domain.ChangeLogEntry{},
+		domain.AgentProvider{},
+		domain.AgentProfile{},
+		domain.AgentRun{},
+		domain.TelemetryEvent{},
 		domain.Event{},
-		domain.SolutionChangedPayload{},
 		domain.APIError{},
 	}
 	for _, sample := range types {

@@ -17,9 +17,9 @@ func TestHubReplayAndOverflowResync(t *testing.T) {
 
 	// Publish 3 events.
 	for i := 1; i <= 3; i++ {
-		ev, err := hub.Publish(ctx, domain.EventRepoStatus, domain.RepoStatusPayload{
-			RepoID:        "official",
-			SolutionCount: i,
+		ev, err := hub.Publish(ctx, domain.EventVaultAsset, domain.VaultAssetPayload{
+			Op:      "created",
+			AssetID: "asset-1",
 		})
 		if err != nil {
 			t.Fatalf("Publish %d: %v", i, err)
@@ -42,7 +42,7 @@ func TestHubReplayAndOverflowResync(t *testing.T) {
 		t.Fatalf("replayed IDs = (%d, %d), want (2, 3)", ev2.ID, ev3.ID)
 	}
 
-	if _, err := hub.Publish(ctx, domain.EventRepoStatus, domain.RepoStatusPayload{RepoID: "official", SolutionCount: 4}); err != nil {
+	if _, err := hub.Publish(ctx, domain.EventVaultAsset, domain.VaultAssetPayload{Op: "updated", AssetID: "asset-4"}); err != nil {
 		t.Fatal(err)
 	}
 	ev4 := readEventWithTimeout(t, sub.Events)
@@ -52,7 +52,7 @@ func TestHubReplayAndOverflowResync(t *testing.T) {
 
 	// Overflow buffer of size 4 by publishing 4 more events (IDs 5..8 -> ring holds 5,6,7,8).
 	for i := 5; i <= 8; i++ {
-		if _, err := hub.Publish(ctx, domain.EventRepoStatus, domain.RepoStatusPayload{RepoID: "official", SolutionCount: i}); err != nil {
+		if _, err := hub.Publish(ctx, domain.EventVaultAsset, domain.VaultAssetPayload{Op: "updated", AssetID: "asset-x"}); err != nil {
 			t.Fatal(err)
 		}
 	}
