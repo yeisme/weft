@@ -112,7 +112,7 @@ export function PackPricingBar({ project, readOnly, onUpdatePricing }: PackPrici
               if (nextCur !== cur) void onUpdatePricing({ currency: nextCur })
             }}
             options={CURRENCY_OPTIONS}
-            className="w-[68px]"
+            className="w-20"
           />
           <div className="flex items-center gap-1">
             <span className="font-mono text-[11px] text-[var(--ink-3)]">
@@ -168,7 +168,6 @@ export function PackPricingBar({ project, readOnly, onUpdatePricing }: PackPrici
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault()
-                commitCheckoutUrl()
                 e.currentTarget.blur()
               }
             }}

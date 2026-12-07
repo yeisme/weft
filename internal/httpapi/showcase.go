@@ -34,7 +34,7 @@ h2{margin:28px 0 12px;font-size:14px;text-transform:uppercase;letter-spacing:.08
 .card h3{margin:0 0 6px;font-size:15px;line-height:1.3}.card p{margin:0;font-size:13px;color:#57534C}
 .install{margin-top:28px;background:#FFF;border:1px solid #E3DFD7;border-radius:8px;padding:18px}pre{margin:10px 0 0;padding:12px 14px;border-radius:6px;background:#171717;color:#F3F1EC;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-x:auto}
 .doc{margin-top:24px;background:#FFF;border:1px solid #E3DFD7;border-radius:8px;padding:16px;font-size:13.5px;color:#3A3732}.foot{margin-top:36px;padding-top:16px;border-top:1px solid #E3DFD7;font-size:12px;color:#7D786F;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
-.banner,.thumb{display:block;width:100%;object-fit:cover}.banner{max-height:360px;margin:0 0 20px}.thumb{height:140px;margin-bottom:10px}.palette{display:flex;margin:14px 0}.swatch{height:12px;flex:1}.buy{display:inline-block;margin-top:18px;padding:10px 20px;background:#171717;color:white;text-decoration:none;border-radius:4px}
+.banner,.thumb{display:block;width:100%;object-fit:cover}.banner{max-height:210px;margin:0 0 18px;border-radius:6px;border:1px solid #E3DFD7}.thumb{height:140px;margin-bottom:10px;border-radius:5px;border:1px solid #ECE8E0}.palette{display:flex;margin:14px 0;border-radius:4px;overflow:hidden;border:1px solid #E3DFD7}.swatch{height:10px;flex:1}.buy{display:inline-flex;align-items:center;margin-top:16px;padding:9px 18px;background:#171717;color:#F7F5F1;font-size:13px;font-weight:500;text-decoration:none;border-radius:6px}
 </style></head><body><main class="wrap">
 <div class="top"><span>Weft Creator Pack</span><span>{{.Stage}} · {{.AssetCount}} curated items</span></div>
 <section class="hero">
