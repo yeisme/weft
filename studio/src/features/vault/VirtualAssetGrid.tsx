@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { Check, Star } from 'lucide-react'
 import { formatTagLabel, resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO } from '../../api/types.gen'
@@ -16,6 +16,7 @@ interface VirtualAssetGridProps {
   onSelectAsset: (asset: AssetDTO) => void
   onOpenAsset: (asset: AssetDTO) => void
   onToggleCheck: (assetId: string) => void
+  onColumnsChange?: (columns: number) => void
 }
 
 function tileAspectRatio(asset: AssetDTO): number {
@@ -39,6 +40,7 @@ export function VirtualAssetGrid({
   onSelectAsset,
   onOpenAsset,
   onToggleCheck,
+  onColumnsChange,
 }: VirtualAssetGridProps) {
   const { t } = useI18n()
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -47,15 +49,37 @@ export function VirtualAssetGrid({
 
   const isList = viewMode === 'list'
   const rowHeight = isList ? 48 : viewMode === 'justified' ? 204 : 196
+  const gap = isList ? 0 : 12
 
   const win = useVirtualGrid({
     containerRef: scrollRef,
     totalCount: items.length,
     rowHeight,
     minColWidth: viewMode === 'justified' ? 236 : 216,
-    gap: isList ? 0 : 12,
+    gap,
     fixedColumns: isList ? 1 : undefined,
   })
+
+  useEffect(() => {
+    onColumnsChange?.(win.columns)
+  }, [onColumnsChange, win.columns])
+
+  useEffect(() => {
+    if (!selectedAssetId) return
+    const el = scrollRef.current
+    if (!el) return
+    const idx = items.findIndex((a) => a.id === selectedAssetId)
+    if (idx < 0) return
+    const row = Math.floor(idx / Math.max(1, win.columns))
+    const stride = rowHeight + gap
+    const rowTop = row * stride
+    const rowBottom = rowTop + rowHeight
+    if (rowTop < el.scrollTop) {
+      el.scrollTop = Math.max(0, rowTop - 12)
+    } else if (rowBottom > el.scrollTop + el.clientHeight - 24) {
+      el.scrollTop = Math.max(0, rowBottom - el.clientHeight + 28)
+    }
+  }, [gap, items, rowHeight, selectedAssetId, win.columns])
 
   const visibleSlice = items.slice(win.startIndex, win.endIndex)
 
@@ -94,6 +118,7 @@ export function VirtualAssetGrid({
                 return (
                   <div
                     key={asset.id}
+                    data-asset-tile="true"
                     data-testid={`asset-row-${asset.id}`}
                     onClick={() => onSelectAsset(asset)}
                     onDoubleClick={() => onOpenAsset(asset)}

@@ -1,4 +1,4 @@
-import { Check, Code2, FileText, Globe, Play, Sparkles, Terminal } from 'lucide-react'
+import { Check, Code2, FileText, Globe, Play, Sparkles, Star, Terminal } from 'lucide-react'
 import { formatTagLabel, resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO, AssetStage } from '../../api/types.gen'
 import { formatDurationMs, resolveAssetMediaKind } from './media/mediaKind'
@@ -76,27 +76,32 @@ export function AssetTile({
   const topTags = (asset.tags ?? []).slice(0, 2).map(formatTagLabel)
 
   const ringClass = active
-    ? 'ring-2 ring-[var(--signal)] ring-offset-1 ring-offset-[var(--bg-canvas)]'
+    ? 'ring-2 ring-[var(--signal)] ring-offset-1 ring-offset-[var(--bg-canvas)] weft-card'
     : checked
       ? 'ring-2 ring-[var(--ink)]'
       : ''
 
+  const webDomain = isWeb ? extractDomain(asset.source_url, asset.source_label) : ''
+
   return (
     <div
+      data-asset-tile="true"
       data-testid={`asset-tile-${asset.id}`}
+      data-selected={active ? 'true' : undefined}
       role="button"
       tabIndex={0}
       onClick={onSelect}
       onDoubleClick={onOpen}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') onOpen()
-        if (e.key === ' ') {
+        if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault()
+          e.stopPropagation()
           onSelect()
+          onOpen()
         }
       }}
       style={height ? { height } : undefined}
-      className={`group relative flex w-full flex-col overflow-hidden rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] text-left transition-shadow duration-100 hover:border-[var(--line-strong)] cursor-pointer ${ringClass}`}
+      className={`group relative flex w-full flex-col overflow-hidden rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] text-left transition-[border-color,box-shadow] duration-150 hover:border-[var(--line-strong)] cursor-pointer ${ringClass}`}
     >
       {/* Multi-select checkbox (visible on hover or active batch selection) */}
       <button
@@ -122,7 +127,22 @@ export function AssetTile({
             loading="lazy"
             className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.015]"
           />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-black/70 via-black/30 to-transparent px-2.5 pb-2 pt-6 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+          {asset.rating > 0 && (
+            <span
+              data-testid={`tile-rating-${asset.id}`}
+              className={`pointer-events-none absolute right-2 top-2 inline-flex items-center gap-0.5 rounded-[4px] bg-black/65 px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-[#f5b942] transition-opacity duration-150 ${
+                active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+              }`}
+            >
+              <Star className="h-2.5 w-2.5 fill-current" />
+              {asset.rating}
+            </span>
+          )}
+          <div
+            className={`pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-black/75 via-black/35 to-transparent px-2.5 pb-2 pt-6 transition-opacity duration-150 ${
+              active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+            }`}
+          >
             <span className="truncate text-[11px] font-medium text-white">
               {asset.title || asset.id}
             </span>
@@ -189,7 +209,18 @@ export function AssetTile({
             <span className="truncate text-xs font-medium text-[var(--ink)]">
               {asset.title || asset.id}
             </span>
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: stageColor }} />
+            <span className="flex shrink-0 items-center gap-1.5">
+              {asset.rating > 0 && (
+                <span
+                  data-testid={`tile-rating-${asset.id}`}
+                  className="inline-flex items-center gap-0.5 font-mono text-[10px] tabular-nums text-[var(--star)]"
+                >
+                  <Star className="h-2.5 w-2.5 fill-current" />
+                  {asset.rating}
+                </span>
+              )}
+              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: stageColor }} />
+            </span>
           </div>
         </div>
       ) : kind === 'interactive' ? (
@@ -232,7 +263,7 @@ export function AssetTile({
               {asset.language}
             </span>
           </div>
-          <pre className="flex-1 overflow-hidden p-2.5 font-mono text-[10px] leading-relaxed text-[var(--ink-2)] whitespace-pre-wrap break-all">
+          <pre className="weft-fade-bottom flex-1 overflow-hidden p-2.5 font-mono text-[10px] leading-relaxed text-[var(--ink-2)] whitespace-pre-wrap break-all">
             {previewText || '// empty snippet'}
           </pre>
         </div>
@@ -240,33 +271,46 @@ export function AssetTile({
         <div className="flex h-full flex-col justify-between p-3">
           <div className="min-h-0 flex-1 overflow-hidden">
             <div className="mb-1.5 flex items-center justify-between gap-2 text-[10px] text-[var(--ink-3)]">
-              <span className="inline-flex min-w-0 items-center gap-1 truncate">
+              <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
                 {isWeb ? (
-                  <Globe className="h-3 w-3 shrink-0" />
+                  <span className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[3px] border border-[var(--line)] bg-[var(--bg-rail)] font-mono text-[8px] font-semibold uppercase text-[var(--ink-2)]">
+                    {webDomain.charAt(0) || <Globe className="h-2.5 w-2.5" />}
+                  </span>
                 ) : isAiOrigin ? (
                   asset.source_type === 'cli' ? (
-                    <Terminal className="h-3 w-3 shrink-0" />
+                    <Terminal className="h-3 w-3 shrink-0 text-[var(--ink-2)]" />
                   ) : (
-                    <Sparkles className="h-3 w-3 shrink-0" />
+                    <Sparkles className="h-3 w-3 shrink-0 text-[var(--star)]" />
                   )
                 ) : (
                   <FileText className="h-3 w-3 shrink-0" />
                 )}
                 <span className="truncate font-mono">
                   {isWeb
-                    ? extractDomain(asset.source_url, asset.source_label)
+                    ? webDomain
                     : asset.source_type === 'local'
                       ? 'MD'
                       : asset.source_type.replace('_', ' ')}
                 </span>
               </span>
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: stageColor }} />
+              <span className="flex shrink-0 items-center gap-1.5">
+                {asset.rating > 0 && (
+                  <span
+                    data-testid={`tile-rating-${asset.id}`}
+                    className="inline-flex items-center gap-0.5 font-mono text-[10px] tabular-nums text-[var(--star)]"
+                  >
+                    <Star className="h-2.5 w-2.5 fill-current" />
+                    {asset.rating}
+                  </span>
+                )}
+                <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: stageColor }} />
+              </span>
             </div>
             <div className="line-clamp-2 text-xs font-medium leading-snug text-[var(--ink)]">
               {asset.title || asset.id}
             </div>
             {previewText && (
-              <p className="mt-1.5 line-clamp-4 text-[11px] leading-relaxed text-[var(--ink-2)]">
+              <p className="weft-fade-bottom mt-1.5 line-clamp-4 text-[11px] leading-relaxed text-[var(--ink-2)]">
                 {previewText}
               </p>
             )}

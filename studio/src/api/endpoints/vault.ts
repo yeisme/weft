@@ -21,6 +21,7 @@ import type {
   MediaVariant,
   QAStatus,
   SourceType,
+  StarterSeedResponse,
   SummarizeRequest,
   SummarizeResponse,
   UpdateAssetRequest,
@@ -195,6 +196,10 @@ export function summarizeAsset(
 
 export function getVaultFacets(signal?: AbortSignal): Promise<VaultFacetsResponse> {
   return request<VaultFacetsResponse>(`${BASE}/facets`, { signal })
+}
+
+export function seedStarterWorkspace(): Promise<StarterSeedResponse> {
+  return request<StarterSeedResponse>(`${BASE}/starter:seed`, { method: 'POST' })
 }
 
 export function listCollections(

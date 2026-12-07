@@ -60,6 +60,17 @@ export function AssetLightbox({
         return
       }
       if (editable) return
+      const kind = resolveAssetMediaKind(asset)
+      if (
+        e.key === ' ' &&
+        kind !== 'video' &&
+        kind !== 'audio' &&
+        !target?.closest('button, a')
+      ) {
+        e.preventDefault()
+        onClose()
+        return
+      }
       if (e.key.toLowerCase() === 'i' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault()
         setInspectorOpen((v) => !v)

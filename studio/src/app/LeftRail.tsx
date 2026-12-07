@@ -75,6 +75,7 @@ export function LeftRail() {
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const openCaptureModal = useUIStore((s) => s.openCaptureModal)
   const openSmartFolderModal = useUIStore((s) => s.openSmartFolderModal)
+  const setShortcutsOpen = useUIStore((s) => s.setShortcutsOpen)
   const [typesOpen, setTypesOpen] = useState(true)
 
   const facetsQuery = useQuery({
@@ -145,6 +146,7 @@ export function LeftRail() {
           </button>
           <button
             type="button"
+            data-testid="theme-toggle-btn"
             title={t('nav.toggleTheme')}
             aria-label={t('nav.toggleTheme')}
             onClick={toggleTheme}
@@ -343,6 +345,21 @@ export function LeftRail() {
           )}
         </div>
       </nav>
+
+      {/* Quiet Anchored Footer */}
+      <div className="flex h-9 shrink-0 items-center justify-between border-t border-[var(--line)] px-3 text-[11px] text-[var(--ink-3)]">
+        <span className="font-mono text-[10px] tabular-nums">
+          {facets?.total !== undefined ? t('common.itemsCount', { count: facets.total }) : 'Local Vault'}
+        </span>
+        <button
+          type="button"
+          title={t('nav.shortcuts')}
+          onClick={() => setShortcutsOpen(true)}
+          className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+        >
+          <span>?</span>
+        </button>
+      </div>
     </aside>
   )
 }

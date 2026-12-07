@@ -4,7 +4,7 @@ import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-
 import { Lock, RotateCcw, Sparkles, SlidersHorizontal, X } from 'lucide-react'
 import { createAuthSession, getAuthStatus } from '../api/endpoints/auth'
 import { undoChange } from '../api/endpoints/changes'
-import { setSessionToken } from '../api/client'
+import { isWeftAPIError, setSessionToken } from '../api/client'
 import { Button } from '../components/ui/Button'
 import { Modal } from '../components/ui/Modal'
 import { host } from '../host'
@@ -103,22 +103,27 @@ export function AppShell() {
   }, [navigate])
 
   const handleUndo = useCallback(async () => {
-    if (!undoBanner || undoing) return
+    if (daemonReadonly || undoing) return
     setUndoing(true)
     try {
-      const res = await undoChange(undoBanner.changeId)
+      const res = await undoChange(undoBanner?.changeId)
       setUndoBanner(null)
       void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
       void qc.invalidateQueries({ queryKey: queryKeys.tags })
       void qc.invalidateQueries({ queryKey: queryKeys.changes })
+      void qc.invalidateQueries({ queryKey: queryKeys.insights })
       pushToast({ tone: 'success', title: t('library.undoApplied', { count: res.restored_count }) })
     } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      if (!undoBanner && isWeftAPIError(err) && err.status === 404) {
+        pushToast({ tone: 'info', title: t('library.nothingToUndo') })
+      } else {
+        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      }
     } finally {
       setUndoing(false)
     }
-  }, [pushToast, qc, setUndoBanner, t, undoBanner, undoing])
+  }, [daemonReadonly, pushToast, qc, setUndoBanner, t, undoBanner, undoing])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -140,7 +145,7 @@ export function AppShell() {
       } else if (meta && key === 'j') {
         e.preventDefault()
         openAiDock()
-      } else if (meta && key === 'z' && undoBanner && !isEditable(e.target)) {
+      } else if (meta && key === 'z' && !e.shiftKey && !daemonReadonly && !isEditable(e.target)) {
         e.preventDefault()
         void handleUndo()
       } else if (!meta && !e.altKey && !isEditable(e.target)) {

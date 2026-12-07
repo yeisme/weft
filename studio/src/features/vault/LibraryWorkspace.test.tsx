@@ -186,4 +186,140 @@ describe('SOOTY Query Syntax & 3-Pane Creator Workbench', () => {
       expect(screen.getByTestId('capture-tab-thought')).toBeInTheDocument()
     })
   })
+
+  it('shows First-Launch Welcome Canvas on empty library and seeds curated starter workspace on click', async () => {
+    let seeded = false
+    const calls: string[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      calls.push(`${init?.method ?? 'GET'} ${url}`)
+      if (url.startsWith('/api/v1/auth/status')) {
+        return new Response(
+          JSON.stringify({ auth_required: false, authenticated: true, readonly_mode: false }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url === '/api/v1/vault/starter:seed' && init?.method === 'POST') {
+        seeded = true
+        return new Response(
+          JSON.stringify({ seeded: true, asset_count: 4, project_count: 2 }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.startsWith('/api/v1/vault/assets')) {
+        return new Response(
+          JSON.stringify({ items: seeded ? MOCK_ASSETS : [], total: seeded ? 4 : 0, query_ms: 0.1 }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    const qc = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/library']}>
+          <StudioRoutes />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId('library-welcome-canvas')).toBeInTheDocument()
+    })
+    expect(screen.getByTestId('welcome-capture-btn')).toBeInTheDocument()
+    expect(screen.getByTestId('welcome-import-pack-btn')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('welcome-seed-btn'))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('asset-tile-ast_img_1')).toBeInTheDocument()
+    })
+    expect(calls).toContain('POST /api/v1/vault/starter:seed')
+  })
+
+  it('supports Arrow navigation, 1-5 rating, Space Quick Look, and Cmd+Z undo in library', async () => {
+    const patchBodies: Array<{ url: string; body: unknown }> = []
+    let undoCalled = false
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.startsWith('/api/v1/auth/status')) {
+        return new Response(
+          JSON.stringify({ auth_required: false, authenticated: true, readonly_mode: false }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.startsWith('/api/v1/vault/assets/ast_aud_2') && init?.method === 'PATCH') {
+        const parsed = JSON.parse(String(init.body ?? '{}')) as Record<string, unknown>
+        patchBodies.push({ url, body: parsed })
+        return new Response(
+          JSON.stringify({ ...MOCK_ASSETS[1], rating: parsed.rating ?? 4 }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url === '/api/v1/changes:undo' && init?.method === 'POST') {
+        undoCalled = true
+        return new Response(
+          JSON.stringify({ undone_change_id: 'chg_1', restored_count: 1 }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.startsWith('/api/v1/vault/assets')) {
+        return new Response(
+          JSON.stringify({ items: MOCK_ASSETS, total: 4, query_ms: 0.12 }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    const qc = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/library']}>
+          <StudioRoutes />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId('asset-tile-ast_img_1')).toBeInTheDocument()
+    })
+
+    // ArrowRight selects first, then second tile
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(useUIStore.getState().selectedAssetId).toBe('ast_img_1')
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(useUIStore.getState().selectedAssetId).toBe('ast_aud_2')
+
+    // Digit '5' immediately patches star rating on selected asset
+    fireEvent.keyDown(window, { key: '5' })
+    await waitFor(() => {
+      expect(patchBodies.some((p) => p.url.includes('ast_aud_2'))).toBe(true)
+    })
+    expect(patchBodies[0]?.body).toEqual({ rating: 5 })
+
+    // Space opens Quick Look Lightbox
+    fireEvent.keyDown(window, { key: ' ' })
+    await waitFor(() => {
+      expect(screen.getByTestId('asset-lightbox')).toBeInTheDocument()
+    })
+
+    // Escape closes Lightbox, then Cmd+Z triggers undo
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => {
+      expect(screen.queryByTestId('asset-lightbox')).not.toBeInTheDocument()
+    })
+    fireEvent.keyDown(window, { key: 'z', metaKey: true })
+    await waitFor(() => {
+      expect(undoCalled).toBe(true)
+    })
+  })
 })

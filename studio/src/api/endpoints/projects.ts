@@ -106,3 +106,26 @@ export function importPack(file: File, dryRun = false): Promise<ImportPackRespon
     body: form,
   })
 }
+
+export function getProjectShowcaseUrl(projectId: string): string {
+  return `${BASE}/${encodePathSegment(projectId)}/showcase.html`
+}
+
+export async function fetchProjectShowcaseHtml(
+  projectId: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  const headers = new Headers({ Accept: 'text/html, */*' })
+  const token = getSessionToken()
+  if (token) headers.set('X-Weft-Token', token)
+  const res = await fetch(getProjectShowcaseUrl(projectId), {
+    credentials: 'same-origin',
+    headers,
+    signal,
+  })
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '')
+    throw new Error(errText || `Storefront preview failed (HTTP ${res.status})`)
+  }
+  return res.text()
+}

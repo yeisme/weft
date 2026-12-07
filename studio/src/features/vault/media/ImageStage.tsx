@@ -156,7 +156,7 @@ export function ImageStage({ src, alt, compareUrl, backdrop, onChangeBackdrop }:
         />
       )}
 
-      <div className="weft-glass absolute right-14 top-3 flex flex-wrap items-center gap-1 rounded-[6px] p-1 text-[11px]">
+      <div className="weft-glass absolute right-[84px] top-3 flex flex-wrap items-center gap-1 rounded-[6px] p-1 text-[11px]">
         <div className="flex items-center gap-0.5">
           {(
             [

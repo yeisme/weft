@@ -91,6 +91,12 @@ function mockApiFetch() {
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       )
     }
+    if (url === '/api/v1/projects/prj_01/showcase.html') {
+      return new Response(
+        '<!doctype html><html><body><h1>Warm Paper UI Kit</h1><p>$29 · Personal</p></body></html>',
+        { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } },
+      )
+    }
     if (url.startsWith('/api/v1/projects')) {
       return new Response(
         JSON.stringify({
@@ -195,6 +201,29 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
     await waitFor(() => {
       expect(screen.getByTestId('monetize-page')).toBeInTheDocument()
       expect(screen.getByTestId('monetize-row-prj_01')).toBeInTheDocument()
+      expect(screen.getByTestId('license-personal-prj_01')).toBeInTheDocument()
+      expect(screen.getByTestId('license-commercial-prj_01')).toBeInTheDocument()
+      expect(screen.getByTestId('license-team-prj_01')).toBeInTheDocument()
+      expect(screen.getByTestId('license-mit-prj_01')).toBeInTheDocument()
+    })
+
+    // Open live Storefront Preview modal (sandboxed iframe without same-origin + Desktop/Mobile toggle)
+    fireEvent.click(screen.getByTestId('monetize-preview-prj_01'))
+    await waitFor(() => {
+      const iframe = screen.getByTestId('storefront-preview-iframe')
+      expect(iframe).toBeInTheDocument()
+      expect(iframe.getAttribute('sandbox')).toBe('allow-scripts')
+      expect(iframe.getAttribute('sandbox')).not.toContain('same-origin')
+      expect(iframe.getAttribute('srcdoc')).toContain('Warm Paper UI Kit')
+    })
+
+    fireEvent.click(screen.getByTestId('storefront-viewport-mobile'))
+    expect(screen.getByTestId('storefront-preview-iframe')).toHaveStyle({ width: '390px' })
+
+    // Close modal before navigating
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => {
+      expect(screen.queryByTestId('storefront-preview-modal')).not.toBeInTheDocument()
     })
 
     // Navigate to AI & MCP via left rail

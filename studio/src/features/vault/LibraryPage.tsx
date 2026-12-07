@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { BookmarkPlus, Plus, Trash2, Upload, X } from 'lucide-react'
+import { BookmarkPlus } from 'lucide-react'
 import {
   batchAssets,
   getVaultFacets,
@@ -9,20 +9,26 @@ import {
   listCollections,
   patchAsset,
 } from '../../api/endpoints/vault'
-import type { AssetDTO, AssetSortMode, AssetStage, QAStatus } from '../../api/types.gen'
+import type { AssetDTO, AssetSortMode, QAStatus } from '../../api/types.gen'
 import { buildLibraryUrl, parseLibraryUrlParams } from '../../app/router'
 import { Button } from '../../components/ui/Button'
-import { CustomSelect } from '../../components/ui/CustomSelect'
 import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { LibraryFilterStrip } from './LibraryFilterStrip'
 import { toggleQueryPredicate } from './querySyntax'
 import { useLibraryIngest } from './useLibraryIngest'
+import { useLibraryKeyboard } from './useLibraryKeyboard'
 import { VirtualAssetGrid } from './VirtualAssetGrid'
 
 const AssetLightbox = lazy(() =>
   import('./AssetLightbox').then((m) => ({ default: m.AssetLightbox })),
+)
+const LibraryWelcomeCanvas = lazy(() =>
+  import('./LibraryWelcomeCanvas').then((m) => ({ default: m.LibraryWelcomeCanvas })),
+)
+const LibraryBatchBar = lazy(() =>
+  import('./LibraryBatchBar').then((m) => ({ default: m.LibraryBatchBar })),
 )
 
 export function LibraryPage() {
@@ -48,7 +54,7 @@ export function LibraryPage() {
   const pushToast = useUIStore((s) => s.pushToast)
 
   const [limit, setLimit] = useState(120)
-  const [batchTag, setBatchTag] = useState('')
+  const [gridColumns, setGridColumns] = useState(4)
   const query = urlParams.q ?? ''
   const sort: AssetSortMode = urlParams.sort ?? 'newest'
 
@@ -124,6 +130,38 @@ export function LibraryPage() {
     [daemonReadonly, invalidateVault, qc],
   )
 
+  const handleQuickRate = useCallback(
+    async (asset: AssetDTO, rating: number) => {
+      if (daemonReadonly) return
+      try {
+        const next = await patchAsset(asset.id, { rating }, asset.etag)
+        qc.setQueryData(queryKeys.vaultAsset(next.id), next)
+        invalidateVault()
+        pushToast({
+          tone: 'success',
+          title:
+            rating > 0
+              ? t('library.ratedToast', { rating, title: asset.title || asset.id })
+              : t('library.ratingClearedToast', { title: asset.title || asset.id }),
+        })
+      } catch (err) {
+        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      }
+    },
+    [daemonReadonly, invalidateVault, pushToast, qc, t],
+  )
+
+  useLibraryKeyboard({
+    items,
+    columns: viewMode === 'list' ? 1 : gridColumns,
+    selectedAssetId,
+    lightboxOpen: Boolean(lightboxAsset),
+    readOnly: daemonReadonly,
+    onSelectAsset: setSelectedAssetId,
+    onOpenQuickLook: (id) => updateUrl({ asset: id }),
+    onRateAsset: (asset, rating) => void handleQuickRate(asset, rating),
+  })
+
   const runBatch = async (body: Omit<Parameters<typeof batchAssets>[0], 'asset_ids'>, label: string) => {
     if (daemonReadonly || selectedAssetIds.length === 0) return
     try {
@@ -187,87 +225,15 @@ export function LibraryPage() {
 
       {/* Multi-select hairline batch action bar */}
       {selectedAssetIds.length > 0 && !daemonReadonly && (
-        <div
-          data-testid="library-batch-bar"
-          className="flex flex-wrap items-center gap-2 border-b border-[var(--line)] bg-[var(--bg-surface)] px-4 py-1.5 text-xs"
-        >
-          <span className="font-medium tabular-nums text-[var(--ink)]">
-            {t('library.selectedCount', { count: selectedAssetIds.length })}
-          </span>
-          <button
-            type="button"
-            onClick={() => setSelectedAssetIds(items.map((a) => a.id))}
-            className="text-[11px] text-[var(--signal)] hover:underline cursor-pointer"
-          >
-            {t('library.selectAll')}
-          </button>
-
-          <span className="h-3.5 w-px bg-[var(--line)]" />
-
-          <div className="flex items-center gap-1">
-            <input
-              value={batchTag}
-              onChange={(e) => setBatchTag(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && batchTag.trim()) {
-                  const tag = batchTag.trim().replace(/^#/, '')
-                  setBatchTag('')
-                  void runBatch({ add_tags: [tag] }, `+#${tag}`)
-                }
-              }}
-              placeholder={t('library.batchTagPlaceholder')}
-              className="h-7 w-36 rounded-[5px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2 text-[11px] focus:border-[var(--line-strong)] focus:outline-none"
-            />
-          </div>
-
-          <CustomSelect
-            value=""
-            placeholder={t('library.batchStage')}
-            variant="compact"
-            className="w-28"
-            ariaLabel={t('library.batchStage')}
-            options={[
-              { value: 'spark', label: t('stage.spark') },
-              { value: 'curated', label: t('stage.curated') },
-              { value: 'building', label: t('stage.building') },
-              { value: 'realized', label: t('stage.realized') },
-              { value: 'monetized', label: t('stage.monetized') },
-            ]}
-            onChange={(stage) => {
-              if (stage) void runBatch({ stage: stage as AssetStage }, `stage:${stage}`)
-            }}
+        <Suspense fallback={null}>
+          <LibraryBatchBar
+            selectedCount={selectedAssetIds.length}
+            folders={foldersQuery.data?.items ?? []}
+            onSelectAll={() => setSelectedAssetIds(items.map((a) => a.id))}
+            onClearSelection={clearSelection}
+            onRunBatch={runBatch}
           />
-
-          <CustomSelect
-            value=""
-            placeholder={t('library.batchFolder')}
-            variant="compact"
-            className="w-32"
-            ariaLabel={t('library.batchFolder')}
-            options={(foldersQuery.data?.items ?? []).map((f) => ({ value: f.id, label: f.name }))}
-            onChange={(folderId) => {
-              if (folderId) void runBatch({ add_collection_id: folderId }, 'folder')
-            }}
-          />
-
-          <Button
-            size="xs"
-            variant="danger"
-            onClick={() => void runBatch({ delete: true }, t('common.delete'))}
-          >
-            <Trash2 className="h-3 w-3" />
-            {t('common.delete')}
-          </Button>
-
-          <button
-            type="button"
-            onClick={clearSelection}
-            aria-label={t('library.deselect')}
-            className="ml-auto rounded-[5px] p-1 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
+        </Suspense>
       )}
 
       {/* Main Content Canvas */}
@@ -276,34 +242,27 @@ export function LibraryPage() {
           {t('common.loading')}
         </div>
       ) : items.length === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
-          <div className="text-sm font-medium text-[var(--ink)]">
-            {query || urlParams.folder ? t('library.emptyFilteredTitle') : t('library.emptyTitle')}
+        query || urlParams.folder ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+            <div className="text-sm font-medium text-[var(--ink)]">
+              {t('library.emptyFilteredTitle')}
+            </div>
+            <p className="max-w-sm text-xs leading-relaxed text-[var(--ink-2)]">
+              {t('library.emptyFilteredDesc')}
+            </p>
+            <Button variant="secondary" onClick={() => navigate('/library')}>
+              {t('query.clearAll')}
+            </Button>
           </div>
-          <p className="max-w-sm text-xs leading-relaxed text-[var(--ink-2)]">
-            {query || urlParams.folder ? t('library.emptyFilteredDesc') : t('library.emptyDesc')}
-          </p>
-          <div className="mt-1 flex items-center gap-2">
-            {query || urlParams.folder ? (
-              <Button variant="secondary" onClick={() => navigate('/library')}>
-                {t('query.clearAll')}
-              </Button>
-            ) : (
-              !daemonReadonly && (
-                <>
-                  <Button variant="primary" onClick={() => openCaptureModal('local')}>
-                    <Plus className="h-3.5 w-3.5" />
-                    {t('query.capture')}
-                  </Button>
-                  <Button variant="secondary" onClick={() => void handleImportTrigger()}>
-                    <Upload className="h-3.5 w-3.5" />
-                    {t('capture.pickFiles')}
-                  </Button>
-                </>
-              )
-            )}
-          </div>
-        </div>
+        ) : (
+          <Suspense fallback={null}>
+            <LibraryWelcomeCanvas
+              readOnly={daemonReadonly}
+              onCaptureSpark={() => openCaptureModal('local')}
+              onPickFiles={() => void handleImportTrigger()}
+            />
+          </Suspense>
+        )
       ) : (
         <>
           <VirtualAssetGrid
@@ -317,6 +276,7 @@ export function LibraryPage() {
               updateUrl({ asset: asset.id })
             }}
             onToggleCheck={toggleSelectAssetId}
+            onColumnsChange={setGridColumns}
           />
 
           {items.length < total && (

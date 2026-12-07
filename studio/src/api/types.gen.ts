@@ -209,6 +209,12 @@ export interface VaultFacetsResponse {
   smart_folder_counts: Record<string, number>
 }
 
+export interface StarterSeedResponse {
+  seeded: boolean
+  asset_count: number
+  project_count: number
+}
+
 // §3.3 Three-Source AI Capture
 export interface CaptureSnippetRequest {
   title: string

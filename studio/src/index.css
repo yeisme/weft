@@ -28,6 +28,7 @@
   --danger: #dc2626;
   --danger-bg: rgba(220, 38, 38, 0.09);
   --danger-border: rgba(220, 38, 38, 0.24);
+  --shadow-card: 0 1px 2px rgba(20, 20, 19, 0.04);
   --shadow-popover: 0 8px 24px rgba(20, 20, 19, 0.09), 0 0 0 1px var(--line);
   --focus-ring: rgba(37, 99, 235, 0.35);
 
@@ -58,8 +59,8 @@
   --bg-hover: rgba(237, 237, 234, 0.05);
   --bg-active: rgba(237, 237, 234, 0.095);
   --bg-well: rgba(237, 237, 234, 0.04);
-  --line: rgba(237, 237, 234, 0.085);
-  --line-strong: rgba(237, 237, 234, 0.16);
+  --line: rgba(237, 237, 234, 0.095);
+  --line-strong: rgba(237, 237, 234, 0.18);
   --ink: #ededea;
   --ink-2: #9b9b95;
   --ink-3: #686863;
@@ -77,6 +78,7 @@
   --danger: #f87171;
   --danger-bg: rgba(248, 113, 113, 0.12);
   --danger-border: rgba(248, 113, 113, 0.28);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28);
   --shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--line-strong);
   --focus-ring: rgba(96, 165, 250, 0.4);
 
@@ -133,6 +135,15 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.weft-card {
+  box-shadow: var(--shadow-card);
+}
+
+.weft-fade-bottom {
+  -webkit-mask-image: linear-gradient(to bottom, black 72%, transparent 100%);
+  mask-image: linear-gradient(to bottom, black 72%, transparent 100%);
 }
 
 .weft-popover {
