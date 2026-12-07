@@ -12,13 +12,7 @@ interface ImageStageProps {
   onChangeBackdrop: (next: LightboxBackdrop) => void
 }
 
-export function ImageStage({
-  src,
-  alt,
-  compareUrl,
-  backdrop,
-  onChangeBackdrop,
-}: ImageStageProps) {
+export function ImageStage({ src, alt, compareUrl, backdrop, onChangeBackdrop }: ImageStageProps) {
   const { locale, t } = useI18n()
   const isZh = locale === 'zh-CN'
 
@@ -39,10 +33,7 @@ export function ImageStage({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null
-      if (
-        target &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
-      ) {
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
         return
       }
       if (e.key === '0') {
@@ -100,8 +91,8 @@ export function ImageStage({
     backdrop === 'checker'
       ? 'weft-checkerboard'
       : backdrop === 'light'
-        ? 'bg-[#f4f2ed]'
-        : 'bg-[#090a0c]'
+        ? 'bg-[#f7f7f5]'
+        : 'bg-[#111110]'
 
   const adjustZoom = (delta: number) => {
     setZoom((prev) => {
@@ -129,37 +120,21 @@ export function ImageStage({
             draggingSplitRef.current = true
             updateSplitFromClientX(e.clientX)
           }}
-          className="relative flex max-h-[82vh] max-w-[90%] cursor-ew-resize items-center justify-center overflow-hidden rounded-2xl"
+          className="relative flex max-h-[82vh] max-w-[90%] cursor-ew-resize items-center justify-center overflow-hidden rounded-[6px]"
         >
-          <img
-            src={src}
-            alt={alt}
-            draggable={false}
-            className="block max-h-[82vh] max-w-full object-contain"
-          />
-          <div
-            className="absolute inset-0 overflow-hidden"
-            style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
-          >
-            <img
-              src={compareUrl}
-              alt={`${alt} compare`}
-              draggable={false}
-              className="block h-full w-full object-contain"
-            />
+          <img src={src} alt={alt} draggable={false} className="block max-h-[82vh] max-w-full object-contain" />
+          <div className="absolute inset-0 overflow-hidden" style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}>
+            <img src={compareUrl} alt={`${alt} compare`} draggable={false} className="block h-full w-full object-contain" />
           </div>
-          <div
-            className="pointer-events-none absolute bottom-0 top-0 w-0.5 bg-white shadow-[0_0_12px_rgba(0,0,0,0.8)]"
-            style={{ left: `${splitPct}%` }}
-          >
-            <span className="absolute left-1/2 top-1/2 flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[10px] font-bold text-[#090a0c] shadow-lg">
+          <div className="pointer-events-none absolute bottom-0 top-0 w-0.5 bg-white shadow" style={{ left: `${splitPct}%` }}>
+            <span className="absolute left-1/2 top-1/2 flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[10px] font-bold text-[#141413] shadow">
               ⇄
             </span>
           </div>
-          <span className="weft-glass pointer-events-none absolute left-3 top-3 rounded-full px-2.5 py-0.5 text-[10px] font-medium text-[#f2efe9]">
+          <span className="weft-glass pointer-events-none absolute left-3 top-3 rounded-[4px] px-2 py-0.5 text-[10px] font-medium text-[var(--ink)]">
             {isZh ? '对比图' : 'Before'}
           </span>
-          <span className="weft-glass pointer-events-none absolute right-3 top-3 rounded-full px-2.5 py-0.5 text-[10px] font-medium text-[#f2efe9]">
+          <span className="weft-glass pointer-events-none absolute right-3 top-3 rounded-[4px] px-2 py-0.5 text-[10px] font-medium text-[var(--ink)]">
             {isZh ? '成品图' : 'After'}
           </span>
         </div>
@@ -174,17 +149,14 @@ export function ImageStage({
             dragStartRef.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y }
             setPanning(true)
           }}
-          style={{
-            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-          }}
+          style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
           className={`max-h-[82vh] max-w-full object-contain p-6 transition-transform ${
             panning ? 'duration-0 cursor-grabbing' : zoom > 1 ? 'duration-100 cursor-grab' : 'duration-150'
           }`}
         />
       )}
 
-      {/* Top-right backdrop & zoom toolbar */}
-      <div className="weft-glass absolute right-14 top-4 flex flex-wrap items-center gap-1.5 rounded-full p-1 text-[11px]">
+      <div className="weft-glass absolute right-14 top-3 flex flex-wrap items-center gap-1 rounded-[6px] p-1 text-[11px]">
         <div className="flex items-center gap-0.5">
           {(
             [
@@ -197,10 +169,10 @@ export function ImageStage({
               key={mode}
               type="button"
               onClick={() => onChangeBackdrop(mode)}
-              className={`rounded-full px-2.5 py-1 transition-colors cursor-pointer ${
+              className={`rounded-[4px] px-2 py-0.5 transition-colors cursor-pointer ${
                 backdrop === mode
                   ? 'bg-[var(--accent)] font-medium text-[var(--accent-fg)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
               }`}
             >
               {label}
@@ -208,20 +180,20 @@ export function ImageStage({
           ))}
         </div>
 
-        <span className="h-3.5 w-px bg-[var(--border-strong)]" />
+        <span className="h-3.5 w-px bg-[var(--line-strong)]" />
 
-        <div className="flex items-center gap-0.5 px-1">
+        <div className="flex items-center gap-0.5 px-0.5">
           <button
             type="button"
             aria-label="Zoom out"
             onClick={() => adjustZoom(-0.25)}
-            className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="flex h-5 w-5 items-center justify-center rounded-[4px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
           >
             <Minus className="h-3 w-3" />
           </button>
           <span
             data-testid="image-zoom-readout"
-            className="w-10 text-center font-mono text-[10px] tabular-nums text-[var(--text-primary)]"
+            className="w-10 text-center font-mono text-[10px] tabular-nums text-[var(--ink)]"
           >
             {Math.round(zoom * 100)}%
           </span>
@@ -229,7 +201,7 @@ export function ImageStage({
             type="button"
             aria-label="Zoom in"
             onClick={() => adjustZoom(0.25)}
-            className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="flex h-5 w-5 items-center justify-center rounded-[4px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
           >
             <Plus className="h-3 w-3" />
           </button>
@@ -238,7 +210,7 @@ export function ImageStage({
             title={t('lightbox.zoomReset')}
             aria-label={t('lightbox.zoomReset')}
             onClick={resetView}
-            className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="flex h-5 w-5 items-center justify-center rounded-[4px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
           >
             <RotateCcw className="h-3 w-3" />
           </button>
@@ -246,16 +218,16 @@ export function ImageStage({
 
         {compareUrl && (
           <>
-            <span className="h-3.5 w-px bg-[var(--border-strong)]" />
+            <span className="h-3.5 w-px bg-[var(--line-strong)]" />
             <button
               type="button"
               data-testid="image-compare-toggle"
               aria-pressed={compareMode}
               onClick={() => setCompareMode((v) => !v)}
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1 rounded-[4px] px-2 py-0.5 transition-colors cursor-pointer ${
                 compareMode
                   ? 'bg-[var(--accent)] font-medium text-[var(--accent-fg)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
               }`}
             >
               <Columns2 className="h-3 w-3" />

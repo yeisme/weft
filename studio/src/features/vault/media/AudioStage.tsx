@@ -44,9 +44,8 @@ export function AudioStage({ src, title, mime, durationMs }: AudioStageProps) {
     let cancelled = false
     const AudioCtx =
       typeof window !== 'undefined'
-        ? (window.AudioContext ||
-            (window as unknown as { webkitAudioContext?: typeof AudioContext })
-              .webkitAudioContext)
+        ? window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
         : undefined
     if (!AudioCtx) return
 
@@ -78,9 +77,7 @@ export function AudioStage({ src, title, mime, durationMs }: AudioStageProps) {
           void ctx.close().catch(() => undefined)
         }
       })
-      .catch(() => {
-        // Keep graceful fallback peaks when audio decoding is unavailable (e.g. jsdom).
-      })
+      .catch(() => undefined)
 
     return () => {
       cancelled = true
@@ -93,8 +90,7 @@ export function AudioStage({ src, title, mime, durationMs }: AudioStageProps) {
     if (!canvas) return
     const ctx = canvas.getContext('2d')
     if (!ctx) return
-    const width = canvas.width
-    const height = canvas.height
+    const { width, height } = canvas
     ctx.clearRect(0, 0, width, height)
 
     const progress = duration > 0 ? currentTime / duration : 0
@@ -102,17 +98,17 @@ export function AudioStage({ src, title, mime, durationMs }: AudioStageProps) {
     const bPct = loopB !== null && duration > 0 ? loopB / duration : null
 
     if (aPct !== null && bPct !== null && bPct > aPct) {
-      ctx.fillStyle = 'rgba(226, 177, 102, 0.14)'
+      ctx.fillStyle = 'rgba(194, 120, 3, 0.14)'
       ctx.fillRect(aPct * width, 0, (bPct - aPct) * width, height)
     }
 
     const barWidth = width / peaks.length
     peaks.forEach((amp, idx) => {
       const pct = idx / peaks.length
-      const barH = Math.max(8, amp * (height - 16))
+      const barH = Math.max(6, amp * (height - 16))
       const x = idx * barWidth + 1
       const y = (height - barH) / 2
-      ctx.fillStyle = pct <= progress ? '#e2b166' : 'rgba(154, 156, 166, 0.35)'
+      ctx.fillStyle = pct <= progress ? '#d97706' : 'rgba(130, 130, 124, 0.35)'
       ctx.fillRect(x, y, Math.max(2, barWidth - 2.5), barH)
     })
   }, [currentTime, duration, loopA, loopB, peaks])
@@ -120,11 +116,8 @@ export function AudioStage({ src, title, mime, durationMs }: AudioStageProps) {
   const handleTogglePlay = () => {
     const el = audioRef.current
     if (!el) return
-    if (el.paused) {
-      void el.play()
-    } else {
-      el.pause()
-    }
+    if (el.paused) void el.play()
+    else el.pause()
   }
 
   const handleSeekClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -142,17 +135,13 @@ export function AudioStage({ src, title, mime, durationMs }: AudioStageProps) {
       data-testid="media-stage-audio"
       className="flex h-full w-full flex-col items-center justify-center bg-[var(--bg-canvas)] px-8 py-12"
     >
-      <div className="weft-card w-full max-w-2xl space-y-5 rounded-3xl p-6">
+      <div className="w-full max-w-2xl space-y-4 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] p-5">
         <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--pal-teal-bg)] text-[var(--pal-teal)]">
-              <Volume2 className="h-5 w-5" />
-            </span>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Volume2 className="h-4 w-4 shrink-0 text-[var(--ink-2)]" />
             <div className="min-w-0">
-              <div className="truncate text-sm font-semibold text-[var(--text-primary)]">
-                {title}
-              </div>
-              <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-[11px] text-[var(--text-muted)]">
+              <div className="truncate text-sm font-medium text-[var(--ink)]">{title}</div>
+              <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums text-[var(--ink-3)]">
                 <span>{mime || 'audio/*'}</span>
                 {channels && <span>· {channels}ch</span>}
                 <span>
@@ -166,19 +155,19 @@ export function AudioStage({ src, title, mime, durationMs }: AudioStageProps) {
             type="button"
             data-testid="audio-play-toggle"
             onClick={handleTogglePlay}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-fg)] shadow-md transition-transform hover:scale-105 cursor-pointer"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 cursor-pointer"
           >
-            {playing ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5 translate-x-0.5" />}
+            {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 translate-x-0.5" />}
           </button>
         </div>
 
         <canvas
           ref={canvasRef}
           width={640}
-          height={120}
+          height={112}
           data-testid="audio-waveform-canvas"
           onClick={handleSeekClick}
-          className="h-28 w-full cursor-pointer rounded-2xl bg-[var(--bg-well)]"
+          className="h-28 w-full cursor-pointer rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)]"
         />
 
         <audio
@@ -202,7 +191,7 @@ export function AudioStage({ src, title, mime, durationMs }: AudioStageProps) {
         />
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          <div className="flex items-center gap-1 rounded-full bg-[var(--bg-well)] p-0.5">
+          <div className="flex items-center gap-0.5 rounded-[5px] border border-[var(--line)] bg-[var(--bg-rail)] p-0.5">
             {SPEEDS.map((sp) => (
               <button
                 key={sp}
@@ -211,10 +200,10 @@ export function AudioStage({ src, title, mime, durationMs }: AudioStageProps) {
                   setSpeed(sp)
                   if (audioRef.current) audioRef.current.playbackRate = sp
                 }}
-                className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] cursor-pointer ${
+                className={`rounded-[4px] px-2 py-0.5 font-mono text-[10px] cursor-pointer ${
                   speed === sp
                     ? 'bg-[var(--accent)] font-semibold text-[var(--accent-fg)]'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
                 }`}
               >
                 {sp}x
@@ -227,10 +216,10 @@ export function AudioStage({ src, title, mime, durationMs }: AudioStageProps) {
               type="button"
               data-testid="audio-ab-set-a"
               onClick={() => setLoopA(currentTime)}
-              className={`rounded-full px-2.5 py-1 text-[10px] font-medium cursor-pointer ${
+              className={`rounded-[4px] border px-2 py-0.5 text-[10px] font-medium cursor-pointer ${
                 loopA !== null
-                  ? 'bg-[var(--amber-bg)] text-[var(--amber)]'
-                  : 'bg-[var(--bg-well)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  ? 'border-[var(--star-border)] bg-[var(--star-bg)] text-[var(--star)]'
+                  : 'border-[var(--line)] bg-[var(--bg-rail)] text-[var(--ink-2)] hover:text-[var(--ink)]'
               }`}
             >
               {t('lightbox.abLoopSetA')}
@@ -240,10 +229,10 @@ export function AudioStage({ src, title, mime, durationMs }: AudioStageProps) {
               type="button"
               data-testid="audio-ab-set-b"
               onClick={() => setLoopB(currentTime)}
-              className={`rounded-full px-2.5 py-1 text-[10px] font-medium cursor-pointer ${
+              className={`rounded-[4px] border px-2 py-0.5 text-[10px] font-medium cursor-pointer ${
                 loopB !== null
-                  ? 'bg-[var(--amber-bg)] text-[var(--amber)]'
-                  : 'bg-[var(--bg-well)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  ? 'border-[var(--star-border)] bg-[var(--star-bg)] text-[var(--star)]'
+                  : 'border-[var(--line)] bg-[var(--bg-rail)] text-[var(--ink-2)] hover:text-[var(--ink)]'
               }`}
             >
               {t('lightbox.abLoopSetB')}
@@ -257,7 +246,7 @@ export function AudioStage({ src, title, mime, durationMs }: AudioStageProps) {
                   setLoopA(null)
                   setLoopB(null)
                 }}
-                className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-well)] px-2.5 py-1 text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-rail)] px-2 py-0.5 text-[10px] text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
               >
                 <Repeat className="h-3 w-3" />
                 {t('lightbox.abLoopClear')}

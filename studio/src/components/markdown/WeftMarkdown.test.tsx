@@ -15,26 +15,32 @@ afterEach(() => {
 })
 
 const SAMPLE_MD = [
-  '## 角色设定',
-  '主角 {{character_name}} 身穿深绿风衣，参考资产 weft://asset/ast_lin_01。',
+  '## 设计规范',
+  '核心变量 {{theme_name}} 使用暖白纸感，参考视觉资产 weft://asset/ast_ui_01。',
   '',
-  '> [!TIP] 使用 35mm 变形镜头保持雨夜反光。',
+  '> [!TIP] 保持 1px 细线分隔与克制的单强调色。',
   '',
-  '## 场次清单',
-  '| 镜号 | 景别 | 状态 |',
+  '## 交付清单',
+  '| 模块 | 类型 | 状态 |',
   '| --- | --- | --- |',
-  '| S01 | 特写 | ~~草稿~~ 定稿 |',
+  '| M01 | 图标集 | ~~草稿~~ 已落地 |',
   '',
-  '- [x] 角色身份锁',
-  '- [ ] 音频配音',
+  '- [x] 令牌表整理',
+  '- [ ] 打包导出',
   '',
   '```json',
-  '{"lens": "35mm", "subject": "{{character_name}}"}',
+  '{"surface": "#FFFFFF", "theme": "{{theme_name}}"}',
+  '```',
+  '',
+  '```mermaid',
+  'flowchart LR',
+  '  Spark --> Curated',
+  '  Curated --> Monetized',
   '```',
 ].join('\n')
 
-describe('WeftMarkdown darkroom rendering engine', () => {
-  it('renders GFM tables, task lists, GitHub alerts, clickable {{var}} pills, weft://asset/ chips, TOC & 3-mode toggle', async () => {
+describe('WeftMarkdown creator rendering engine', () => {
+  it('renders GFM tables, task lists, callouts, {{var}} pills, weft://asset/ chips, lightweight diagram cards, TOC & 3-mode toggle', async () => {
     const copySpy = vi.spyOn(host, 'copyText').mockResolvedValue(undefined)
     const onVarClick = vi.fn()
     const onAssetClick = vi.fn()
@@ -47,33 +53,31 @@ describe('WeftMarkdown darkroom rendering engine', () => {
       />,
     )
 
-    // Clickable {{variable}} pill
-    const varPill = screen.getByTestId('weft-var-pill-character_name')
-    expect(varPill).toHaveTextContent('{{character_name}}')
+    const varPill = screen.getByTestId('weft-var-pill-theme_name')
+    expect(varPill).toHaveTextContent('{{theme_name}}')
     fireEvent.click(varPill)
-    expect(onVarClick).toHaveBeenCalledWith('character_name')
+    expect(onVarClick).toHaveBeenCalledWith('theme_name')
 
-    // Inline weft://asset/<id> thumbnail badge
-    const assetChip = screen.getByTestId('weft-asset-chip-ast_lin_01')
-    expect(assetChip).toHaveTextContent('ast_lin_01')
+    const assetChip = screen.getByTestId('weft-asset-chip-ast_ui_01')
+    expect(assetChip).toHaveTextContent('ast_ui_01')
     fireEvent.click(assetChip)
-    expect(onAssetClick).toHaveBeenCalledWith('ast_lin_01')
+    expect(onAssetClick).toHaveBeenCalledWith('ast_ui_01')
 
-    // GitHub Alert callout [!TIP]
-    expect(screen.getByTestId('weft-alert-tip')).toHaveTextContent('35mm 变形镜头')
-
-    // GFM table & strikethrough
-    expect(screen.getByText('S01')).toBeInTheDocument()
+    expect(screen.getByTestId('weft-alert-tip')).toHaveTextContent('1px 细线分隔')
+    expect(screen.getByText('M01')).toBeInTheDocument()
     expect(screen.getByText('草稿').tagName.toLowerCase()).toBe('del')
 
+    // Lightweight diagram edge chip + source line (without 5.3 MiB mermaid dependency)
+    expect(screen.getAllByText('Monetized').length).toBeGreaterThanOrEqual(2)
+
     // Code block copy
-    fireEvent.click(screen.getByTestId('weft-code-copy-btn'))
+    fireEvent.click(screen.getAllByTestId('weft-code-copy-btn')[0])
     expect(copySpy).toHaveBeenCalled()
 
     // Collapsible TOC
     fireEvent.click(screen.getByTestId('weft-md-toc-toggle'))
-    expect(screen.getByTestId('weft-md-toc')).toHaveTextContent('角色设定')
-    expect(screen.getByTestId('weft-md-toc')).toHaveTextContent('场次清单')
+    expect(screen.getByTestId('weft-md-toc')).toHaveTextContent('设计规范')
+    expect(screen.getByTestId('weft-md-toc')).toHaveTextContent('交付清单')
 
     // 3-mode toggle: Rendered -> Source -> Split
     fireEvent.click(screen.getByTestId('weft-md-mode-source'))

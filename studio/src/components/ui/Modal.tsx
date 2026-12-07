@@ -31,7 +31,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
@@ -39,27 +39,23 @@ export function Modal({
       <div
         role="dialog"
         aria-modal="true"
-        className={`weft-card weft-float w-full ${widthClass} overflow-hidden rounded-3xl`}
+        className={`weft-popover w-full ${widthClass} overflow-hidden rounded-[8px] border border-[var(--line-strong)]`}
       >
-        <div className="flex items-start justify-between gap-3 px-6 pb-4 pt-5">
-          <div>
-            <h2 className="text-[16px] font-semibold tracking-tight text-[var(--text-primary)]">
-              {title}
-            </h2>
-            {subtitle && (
-              <p className="mt-1 text-xs text-[var(--text-secondary)]">{subtitle}</p>
-            )}
+        <div className="flex items-start justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold tracking-tight text-[var(--ink)]">{title}</h2>
+            {subtitle && <p className="mt-0.5 text-xs text-[var(--ink-2)]">{subtitle}</p>}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
           >
-            <X className="h-4 w-4" />
+            <X className="h-3.5 w-3.5" />
           </button>
         </div>
-        <div className="max-h-[82vh] overflow-y-auto px-6 pb-6">{children}</div>
+        <div className="max-h-[80vh] overflow-y-auto p-4">{children}</div>
       </div>
     </div>
   )

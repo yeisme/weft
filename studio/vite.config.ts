@@ -8,6 +8,16 @@ const capsuleEntry = fileURLToPath(new URL('./capsule.html', import.meta.url))
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  resolve: {
+    alias: [
+      { find: /^react$/, replacement: 'preact/compat' },
+      { find: /^react-dom$/, replacement: 'preact/compat' },
+      { find: /^react-dom\/client$/, replacement: 'preact/compat/client' },
+      { find: /^react-dom\/test-utils$/, replacement: 'preact/test-utils' },
+      { find: /^react\/jsx-runtime$/, replacement: 'preact/jsx-runtime' },
+      { find: /^react\/jsx-dev-runtime$/, replacement: 'preact/jsx-dev-runtime' },
+    ],
+  },
   build: {
     rollupOptions: {
       input: {
@@ -15,18 +25,17 @@ export default defineConfig({
         capsule: capsuleEntry,
       },
       output: {
-        manualChunks: {
-          'react-vendor': ['react', 'react-dom', 'react-router-dom'],
-          'query-state': ['@tanstack/react-query', 'zustand'],
-          codemirror: [
-            'codemirror',
-            '@codemirror/view',
-            '@codemirror/state',
-            '@codemirror/lang-markdown',
-            '@codemirror/language',
-            '@codemirror/commands',
-            '@lezer/highlight',
-          ],
+        manualChunks(id) {
+          if (id.includes('node_modules/preact')) {
+            return 'ui-runtime'
+          }
+          if (id.includes('node_modules/react-router')) {
+            return 'react-router'
+          }
+          if (id.includes('node_modules/@tanstack/react-query') || id.includes('node_modules/zustand')) {
+            return 'query-state'
+          }
+          return undefined
         },
       },
     },

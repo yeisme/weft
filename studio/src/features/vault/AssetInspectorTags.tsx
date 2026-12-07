@@ -1,0 +1,201 @@
+import { useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Plus, Sparkles, X } from 'lucide-react'
+import { addProjectAsset, listProjects } from '../../api/endpoints/projects'
+import { addCollectionItem, listCollections } from '../../api/endpoints/vault'
+import { CustomSelect } from '../../components/ui/CustomSelect'
+import { useI18n } from '../../i18n'
+import { queryKeys } from '../../state/queryClient'
+import { useUIStore } from '../../state/ui'
+
+interface AssetInspectorTagsProps {
+  assetId: string
+  tagLabels: string[]
+  suggestedTags: string[]
+  readOnly: boolean
+  busyAi: boolean
+  onFilterByTag?: (tag: string) => void
+  onUpdateTags: (nextTags: string[]) => Promise<void>
+  onAutoTag: () => Promise<void>
+  onDismissSuggestion: (tag: string) => void
+  onApplyAllSuggestions: () => Promise<void>
+}
+
+export function AssetInspectorTags({
+  assetId,
+  tagLabels,
+  suggestedTags,
+  readOnly,
+  busyAi,
+  onFilterByTag,
+  onUpdateTags,
+  onAutoTag,
+  onDismissSuggestion,
+  onApplyAllSuggestions,
+}: AssetInspectorTagsProps) {
+  const { t } = useI18n()
+  const qc = useQueryClient()
+  const pushToast = useUIStore((s) => s.pushToast)
+  const [tagInput, setTagInput] = useState('')
+
+  const foldersQuery = useQuery({
+    queryKey: queryKeys.vaultCollections('folder'),
+    queryFn: ({ signal }) => listCollections({ kind: 'folder' }, signal),
+    staleTime: 30_000,
+  })
+
+  const projectsQuery = useQuery({
+    queryKey: queryKeys.projectsAll,
+    queryFn: ({ signal }) => listProjects(undefined, signal),
+    staleTime: 30_000,
+  })
+
+  const handleAddTag = async (raw: string) => {
+    const clean = raw.trim().replace(/^#/, '')
+    if (!clean || readOnly) return
+    setTagInput('')
+    if (tagLabels.includes(clean)) return
+    await onUpdateTags([...tagLabels, clean])
+  }
+
+  return (
+    <>
+      <section className="border-b border-[var(--line)] py-3">
+        <div className="mb-1.5 flex items-center justify-between">
+          <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
+            {t('inspector.tags')}
+          </span>
+          {!readOnly && (
+            <button
+              type="button"
+              disabled={busyAi}
+              onClick={() => void onAutoTag()}
+              className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] font-medium text-[var(--signal)] hover:bg-[var(--signal-bg)] cursor-pointer disabled:opacity-40"
+            >
+              <Sparkles className="h-3 w-3" />
+              <span>{t('inspector.autoTag')}</span>
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap gap-1">
+          {tagLabels.map((label) => (
+            <span
+              key={label}
+              className="inline-flex items-center gap-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px] text-[var(--ink)]"
+            >
+              <button
+                type="button"
+                onClick={() => onFilterByTag?.(label)}
+                className="hover:text-[var(--signal)] cursor-pointer"
+              >
+                #{label}
+              </button>
+              {!readOnly && (
+                <button
+                  type="button"
+                  aria-label={`Remove ${label}`}
+                  onClick={() => void onUpdateTags(tagLabels.filter((tg) => tg !== label))}
+                  className="text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
+                >
+                  <X className="h-2.5 w-2.5" />
+                </button>
+              )}
+            </span>
+          ))}
+        </div>
+
+        {!readOnly && (
+          <div className="mt-1.5 flex items-center gap-1">
+            <input
+              value={tagInput}
+              onChange={(e) => setTagInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  void handleAddTag(tagInput)
+                }
+              }}
+              placeholder={t('inspector.addTagPlaceholder')}
+              className="h-7 min-w-0 flex-1 rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-[11px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+            />
+            <button
+              type="button"
+              aria-label="Add tag"
+              onClick={() => void handleAddTag(tagInput)}
+              className="flex h-7 w-7 items-center justify-center rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {suggestedTags.length > 0 && (
+          <div className="mt-2 rounded-[6px] border border-[var(--signal-border)] bg-[var(--signal-bg)] p-2">
+            <div className="mb-1 flex items-center justify-between text-[10px]">
+              <span className="font-medium text-[var(--signal)]">{t('inspector.suggestedTags')}</span>
+              <button
+                type="button"
+                onClick={() => void onApplyAllSuggestions()}
+                className="font-medium text-[var(--signal)] underline cursor-pointer"
+              >
+                {t('inspector.applyAll')}
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {suggestedTags.map((tg) => (
+                <button
+                  key={tg}
+                  type="button"
+                  onClick={() => {
+                    void handleAddTag(tg)
+                    onDismissSuggestion(tg)
+                  }}
+                  className="rounded-[4px] border border-[var(--signal-border)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] text-[var(--ink)] hover:border-[var(--signal)] cursor-pointer"
+                >
+                  + #{tg}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {!readOnly && (
+        <section className="space-y-1.5 border-b border-[var(--line)] py-3">
+          <span className="block text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
+            {t('inspector.foldersAndProjects')}
+          </span>
+          <CustomSelect
+            value=""
+            placeholder={t('inspector.addToFolder')}
+            variant="compact"
+            className="w-full"
+            ariaLabel={t('inspector.addToFolder')}
+            options={(foldersQuery.data?.items ?? []).map((f) => ({ value: f.id, label: f.name }))}
+            onChange={async (folderId) => {
+              if (!folderId) return
+              await addCollectionItem(folderId, assetId)
+              void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
+              pushToast({ tone: 'success', title: t('common.saved') })
+            }}
+          />
+          <CustomSelect
+            value=""
+            placeholder={t('inspector.attachToProject')}
+            variant="compact"
+            className="w-full"
+            ariaLabel={t('inspector.attachToProject')}
+            options={(projectsQuery.data?.items ?? []).map((p) => ({ value: p.id, label: p.title }))}
+            onChange={async (projectId) => {
+              if (!projectId) return
+              await addProjectAsset(projectId, { asset_id: assetId, role: 'inspiration' })
+              void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
+              pushToast({ tone: 'success', title: t('common.saved') })
+            }}
+          />
+        </section>
+      )}
+    </>
+  )
+}

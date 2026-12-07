@@ -1,0 +1,348 @@
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import {
+  BarChart3,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  Code2,
+  Cpu,
+  Film,
+  Folder,
+  FolderSearch,
+  Hammer,
+  Image as ImageIcon,
+  Inbox,
+  Layers,
+  Moon,
+  Music,
+  Package,
+  Plus,
+  Sparkles,
+  Sun,
+  Tag,
+  Terminal,
+} from 'lucide-react'
+import { listProjects } from '../api/endpoints/projects'
+import { getVaultFacets, listCollections } from '../api/endpoints/vault'
+import { useI18n } from '../i18n'
+import { queryKeys } from '../state/queryClient'
+import { useUIStore } from '../state/ui'
+import { buildLibraryUrl, parseLibraryUrlParams } from './router'
+
+interface NavRowProps {
+  label: string
+  count?: number
+  active: boolean
+  icon: React.ReactNode
+  onClick: () => void
+}
+
+function NavRow({ label, count, active, icon, onClick }: NavRowProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex h-7 w-full items-center justify-between gap-2 rounded-[5px] px-2 text-left text-[12px] transition-colors cursor-pointer ${
+        active
+          ? 'bg-[var(--bg-active)] font-medium text-[var(--ink)]'
+          : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
+      }`}
+    >
+      <span className="flex min-w-0 items-center gap-2">
+        <span className={active ? 'text-[var(--ink)]' : 'text-[var(--ink-3)]'}>{icon}</span>
+        <span className="truncate">{label}</span>
+      </span>
+      {count !== undefined && (
+        <span className="shrink-0 font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
+          {count.toLocaleString()}
+        </span>
+      )}
+    </button>
+  )
+}
+
+export function LeftRail() {
+  const { locale, toggleLocale, t } = useI18n()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const [searchParams] = useSearchParams()
+  const urlParams = parseLibraryUrlParams(searchParams)
+
+  const theme = useUIStore((s) => s.theme)
+  const toggleTheme = useUIStore((s) => s.toggleTheme)
+  const daemonReadonly = useUIStore((s) => s.daemonReadonly)
+  const openCaptureModal = useUIStore((s) => s.openCaptureModal)
+  const openSmartFolderModal = useUIStore((s) => s.openSmartFolderModal)
+  const [typesOpen, setTypesOpen] = useState(true)
+
+  const facetsQuery = useQuery({
+    queryKey: queryKeys.vaultFacets,
+    queryFn: ({ signal }) => getVaultFacets(signal),
+    staleTime: 15_000,
+  })
+
+  const collectionsQuery = useQuery({
+    queryKey: queryKeys.vaultCollectionsAll,
+    queryFn: ({ signal }) => listCollections(undefined, signal),
+    staleTime: 20_000,
+  })
+
+  const projectsQuery = useQuery({
+    queryKey: queryKeys.projectsAll,
+    queryFn: ({ signal }) => listProjects(undefined, signal),
+    staleTime: 20_000,
+  })
+
+  const facets = facetsQuery.data
+  const collections = collectionsQuery.data?.items ?? []
+  const smartFolders = collections.filter((c) => c.kind === 'smart')
+  const folders = collections.filter((c) => c.kind === 'folder' || c.kind === 'board')
+  const projects = projectsQuery.data?.items ?? []
+  const monetizedCount = projects.filter((p) => p.stage === 'realized' || p.stage === 'monetized').length
+
+  const isLibrary = location.pathname === '/' || location.pathname === '/library'
+  const q = urlParams.q ?? ''
+
+  return (
+    <aside
+      data-testid="left-rail"
+      className="flex h-full w-[228px] shrink-0 flex-col border-r border-[var(--line)] bg-[var(--bg-rail)] select-none"
+    >
+      {/* Top 44px Wordmark & Quiet Utilities (flush with TopQueryBar) */}
+      <div className="flex h-[44px] shrink-0 items-center justify-between border-b border-[var(--line)] px-3">
+        <button
+          type="button"
+          onClick={() => navigate('/library')}
+          className="flex items-center gap-2 text-[13px] font-semibold tracking-tight text-[var(--ink)] cursor-pointer"
+        >
+          <span className="flex h-5 w-5 items-center justify-center rounded-[4px] bg-[var(--accent)] font-mono text-[11px] font-bold text-[var(--accent-fg)]">
+            W
+          </span>
+          <span>Weft</span>
+        </button>
+
+        <div className="flex items-center gap-0.5">
+          {!daemonReadonly && (
+            <button
+              type="button"
+              title={`${t('query.capture')} (⌘N)`}
+              aria-label={t('query.capture')}
+              onClick={() => openCaptureModal('local')}
+              className="flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          )}
+          <button
+            type="button"
+            title={t('nav.switchLanguage')}
+            onClick={toggleLocale}
+            className="flex h-6 items-center justify-center rounded-[5px] px-1.5 font-mono text-[10px] font-medium text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+          >
+            {locale === 'zh-CN' ? 'EN' : '中'}
+          </button>
+          <button
+            type="button"
+            title={t('nav.toggleTheme')}
+            aria-label={t('nav.toggleTheme')}
+            onClick={toggleTheme}
+            className="flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+          >
+            {theme === 'light' ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
+          </button>
+        </div>
+      </div>
+
+      {/* Scrollable Navigation Sections */}
+      <nav className="min-h-0 flex-1 space-y-4 overflow-y-auto px-2 py-3">
+        {/* WORKSPACE */}
+        <div>
+          <div className="mb-1 px-2 text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
+            {t('nav.workspace')}
+          </div>
+          <div className="space-y-0.5">
+            <NavRow
+              label={t('nav.all')}
+              count={facets?.total}
+              active={isLibrary && !q && !urlParams.folder && urlParams.sort !== 'recent'}
+              icon={<Layers className="h-3.5 w-3.5" />}
+              onClick={() => navigate('/library')}
+            />
+            <NavRow
+              label={t('nav.sparks')}
+              count={facets?.by_stage?.spark}
+              active={isLibrary && q === 'stage:spark'}
+              icon={<Inbox className="h-3.5 w-3.5" />}
+              onClick={() => navigate(buildLibraryUrl({ q: 'stage:spark' }))}
+            />
+            <NavRow
+              label={t('nav.recent')}
+              active={isLibrary && urlParams.sort === 'recent'}
+              icon={<Clock className="h-3.5 w-3.5" />}
+              onClick={() => navigate(buildLibraryUrl({ sort: 'recent' }))}
+            />
+            <NavRow
+              label={t('nav.tags')}
+              count={facets?.tags?.length}
+              active={location.pathname === '/tags'}
+              icon={<Tag className="h-3.5 w-3.5" />}
+              onClick={() => navigate('/tags')}
+            />
+          </div>
+        </div>
+
+        {/* SMART FOLDERS */}
+        <div>
+          <div className="mb-1 flex items-center justify-between px-2">
+            <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
+              {t('nav.smartFolders')}
+            </span>
+            {!daemonReadonly && (
+              <button
+                type="button"
+                title={t('nav.newSmartFolder')}
+                aria-label={t('nav.newSmartFolder')}
+                onClick={() => openSmartFolderModal({ kind: 'smart', initialQuery: q })}
+                className="rounded-[4px] p-0.5 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+              >
+                <Plus className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+          <div className="space-y-0.5">
+            {smartFolders.map((sf) => {
+              const expr = sf.query_expr || ''
+              const liveCount = facets?.smart_folder_counts?.[sf.id] ?? sf.item_count
+              return (
+                <NavRow
+                  key={sf.id}
+                  label={sf.name}
+                  count={liveCount}
+                  active={isLibrary && Boolean(expr) && q === expr}
+                  icon={
+                    sf.color ? (
+                      <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: sf.color }} />
+                    ) : (
+                      <FolderSearch className="h-3.5 w-3.5" />
+                    )
+                  }
+                  onClick={() => navigate(buildLibraryUrl({ q: expr || undefined }))}
+                />
+              )
+            })}
+          </div>
+        </div>
+
+        {/* FOLDERS */}
+        <div>
+          <div className="mb-1 flex items-center justify-between px-2">
+            <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
+              {t('nav.folders')}
+            </span>
+            {!daemonReadonly && (
+              <button
+                type="button"
+                title={t('nav.newFolder')}
+                aria-label={t('nav.newFolder')}
+                onClick={() => openSmartFolderModal({ kind: 'folder' })}
+                className="rounded-[4px] p-0.5 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+              >
+                <Plus className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+          <div className="space-y-0.5">
+            {folders.map((folder) => (
+              <NavRow
+                key={folder.id}
+                label={folder.name}
+                count={folder.item_count}
+                active={isLibrary && urlParams.folder === folder.id}
+                icon={<Folder className="h-3.5 w-3.5" />}
+                onClick={() => navigate(buildLibraryUrl({ folder: folder.id }))}
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* CREATOR SPINE */}
+        <div>
+          <div className="mb-1 px-2 text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
+            {t('nav.creator')}
+          </div>
+          <div className="space-y-0.5">
+            <NavRow
+              label={t('nav.build')}
+              count={projects.length}
+              active={location.pathname.startsWith('/build')}
+              icon={<Hammer className="h-3.5 w-3.5" />}
+              onClick={() => navigate('/build')}
+            />
+            <NavRow
+              label={t('nav.monetize')}
+              count={monetizedCount}
+              active={location.pathname === '/monetize'}
+              icon={<Package className="h-3.5 w-3.5" />}
+              onClick={() => navigate('/monetize')}
+            />
+            <NavRow
+              label={t('nav.insights')}
+              active={location.pathname === '/insights'}
+              icon={<BarChart3 className="h-3.5 w-3.5" />}
+              onClick={() => navigate('/insights')}
+            />
+            <NavRow
+              label={t('nav.aiMcp')}
+              active={location.pathname === '/ai'}
+              icon={<Cpu className="h-3.5 w-3.5" />}
+              onClick={() => navigate('/ai')}
+            />
+          </div>
+        </div>
+
+        {/* TYPES (collapsible) */}
+        <div>
+          <button
+            type="button"
+            onClick={() => setTypesOpen((v) => !v)}
+            className="mb-1 flex w-full items-center justify-between px-2 text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)] hover:text-[var(--ink-2)] cursor-pointer"
+          >
+            <span>{t('nav.types')}</span>
+            {typesOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+          </button>
+          {typesOpen && (
+            <div className="space-y-0.5">
+              {(
+                [
+                  ['image', t('media.image'), ImageIcon],
+                  ['document', t('media.document'), Code2],
+                  ['video', t('media.video'), Film],
+                  ['audio', t('media.audio'), Music],
+                  ['interactive', t('media.interactive'), Terminal],
+                ] as const
+              ).map(([kind, label, Icon]) => (
+                <NavRow
+                  key={kind}
+                  label={label}
+                  count={facets?.by_media_kind?.[kind]}
+                  active={isLibrary && q === `type:${kind}`}
+                  icon={<Icon className="h-3.5 w-3.5" />}
+                  onClick={() => navigate(buildLibraryUrl({ q: `type:${kind}` }))}
+                />
+              ))}
+              <NavRow
+                label={t('tags.untagged')}
+                count={facets?.untagged_count}
+                active={isLibrary && q === '-has:tag'}
+                icon={<Sparkles className="h-3.5 w-3.5" />}
+                onClick={() => navigate(buildLibraryUrl({ q: '-has:tag' }))}
+              />
+            </div>
+          )}
+        </div>
+      </nav>
+    </aside>
+  )
+}

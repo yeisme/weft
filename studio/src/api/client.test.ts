@@ -8,7 +8,7 @@ import {
   setSessionToken,
   WeftAPIError,
 } from './client'
-import { readFile, writeFile } from './endpoints/solutions'
+import { patchAsset } from './endpoints/vault'
 
 describe('api/client', () => {
   afterEach(() => {
@@ -21,62 +21,42 @@ describe('api/client', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(JSON.stringify({ ok: true }), {
         status: 200,
-        headers: { 'Content-Type': 'application/json', ETag: '"rev:abc123"' },
+        headers: { 'Content-Type': 'application/json', ETag: 'W/"2"' },
       }),
     )
 
-    const res = await requestWithMeta<{ ok: boolean }>('/api/v1/repos', {
+    const res = await requestWithMeta<{ ok: boolean }>('/api/v1/projects', {
       method: 'POST',
       headers: { 'X-Custom-Header': 'kept' },
-      body: { id: 'demo' },
-      ifMatch: '"sha256:deadbeef"',
+      body: { title: 'UI Kit' },
+      ifMatch: 'W/"1"',
       idempotencyKey: 'idem-1',
     })
 
     expect(res.data).toEqual({ ok: true })
-    expect(res.etag).toBe('"rev:abc123"')
+    expect(res.etag).toBe('W/"2"')
 
     const [, init] = fetchSpy.mock.calls[0]
     const headers = init?.headers as Headers
     expect(headers.get('Content-Type')).toBe('application/json')
     expect(headers.get('X-Custom-Header')).toBe('kept')
-    expect(headers.get('If-Match')).toBe('"sha256:deadbeef"')
+    expect(headers.get('If-Match')).toBe('W/"1"')
     expect(headers.get('Idempotency-Key')).toBe('idem-1')
     expect(headers.get('X-Weft-Token')).toBe('secret-session-tok')
     expect(init?.credentials).toBe('same-origin')
   })
 
-  it('encodes all path segments and multi-segment relPaths with encodeURIComponent', async () => {
+  it('encodes path segments and decodes 412 REVISION_CONFLICT envelope on patchAsset', async () => {
     expect(encodePathSegment('a/b?c#d 1')).toBe('a%2Fb%3Fc%23d%201')
-    expect(encodeRelPath('prompts/main en#1.md')).toBe('prompts/main%20en%231.md')
+    expect(encodeRelPath('docs/spec v1.md')).toBe('docs/spec%20v1.md')
 
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          rel_path: 'prompts/main.en.md',
-          content: '# Hello\n',
-          sha256: 'abc',
-          etag: '"sha256:abc"',
-          read_only: false,
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    )
-
-    await readFile('repo with space', 'img/pkg', 'sol#1', 'prompts/main en.md')
-    expect(fetchSpy.mock.calls[0][0]).toBe(
-      '/api/v1/repos/repo%20with%20space/solutions/img%2Fpkg/sol%231/files/prompts/main%20en.md',
-    )
-  })
-
-  it('sends If-Match on writeFile and decodes structured 412 REVISION_CONFLICT envelope', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(
         JSON.stringify({
           error: {
             code: 'REVISION_CONFLICT',
-            message: 'ETag mismatch on prompts/main.en.md',
-            details: { current: '"sha256:new999"' },
+            message: 'ETag mismatch on ast_01',
+            details: { current: 'W/"5"' },
             retryable: false,
           },
         }),
@@ -85,14 +65,14 @@ describe('api/client', () => {
     )
 
     try {
-      await writeFile('official', 'image', 'hero-beta', 'prompts/main.en.md', 'hi', '"sha256:old"')
+      await patchAsset('ast_01', { title: 'Updated' }, 'W/"1"')
       expect.unreachable('should have thrown WeftAPIError')
     } catch (err) {
       expect(isWeftAPIError(err)).toBe(true)
       const apiErr = err as WeftAPIError
       expect(apiErr.status).toBe(412)
       expect(apiErr.code).toBe('REVISION_CONFLICT')
-      expect(apiErr.currentETag).toBe('"sha256:new999"')
+      expect(apiErr.currentETag).toBe('W/"5"')
       expect(apiErr.retryable).toBe(false)
     }
   })

@@ -1,0 +1,182 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ingestAsset } from '../../api/endpoints/vault'
+import type { AssetDTO } from '../../api/types.gen'
+import { host } from '../../host'
+import { useI18n } from '../../i18n'
+import { useUIStore } from '../../state/ui'
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  const tag = target.tagName
+  return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable
+}
+
+interface UseLibraryIngestOptions {
+  collectionId?: string
+  writeDisabled: boolean
+  onIngested: (asset?: AssetDTO) => void
+}
+
+export function useLibraryIngest({
+  collectionId,
+  writeDisabled,
+  onIngested,
+}: UseLibraryIngestOptions) {
+  const { t } = useI18n()
+  const pushToast = useUIStore((s) => s.pushToast)
+
+  const [draggingOver, setDraggingOver] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const dragDepthRef = useRef(0)
+
+  const uploadFiles = useCallback(
+    async (files: File[], sourceLabel: 'upload' | 'clipboard' = 'upload') => {
+      if (writeDisabled || files.length === 0) return
+      setUploading(true)
+      let lastAsset: AssetDTO | undefined
+      let dedupeCount = 0
+      try {
+        for (const file of files) {
+          const title = file.name ? file.name.replace(/\.[^/.]+$/, '').slice(0, 80) : 'Untitled'
+          const res = await ingestAsset({
+            file,
+            filename: file.name || 'asset.bin',
+            title,
+            stage: 'spark',
+            source_type: 'local',
+            source_label: sourceLabel,
+            collection_id: collectionId || undefined,
+          })
+          lastAsset = res.asset
+          if (res.deduplicated || res.dedupe_hit) dedupeCount += 1
+        }
+        onIngested(lastAsset)
+        pushToast({
+          tone: 'success',
+          title:
+            files.length === 1
+              ? dedupeCount > 0
+                ? t('library.deduplicated')
+                : t('library.importedOne', { title: lastAsset?.title || 'Asset' })
+              : t('library.importedMany', { count: files.length }),
+        })
+      } catch (err) {
+        pushToast({
+          tone: 'error',
+          title: err instanceof Error ? err.message : String(err),
+        })
+      } finally {
+        setUploading(false)
+      }
+    },
+    [collectionId, onIngested, pushToast, t, writeDisabled],
+  )
+
+  const handleImportTrigger = useCallback(async () => {
+    if (writeDisabled) return
+    if (host.caps.nativeDialogs) {
+      setUploading(true)
+      try {
+        const res = await host.importFiles({ stage: 'spark', collectionId, multiple: true })
+        if (!res) return
+        if ('asset' in res) {
+          onIngested(res.asset)
+          pushToast({
+            tone: 'success',
+            title: t('library.importedOne', { title: res.asset.title || res.asset.id }),
+          })
+        } else {
+          onIngested()
+        }
+      } catch (err) {
+        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      } finally {
+        setUploading(false)
+      }
+      return
+    }
+    fileInputRef.current?.click()
+  }, [collectionId, onIngested, pushToast, t, writeDisabled])
+
+  const handlePaste = useCallback(
+    async (event?: ClipboardEvent) => {
+      if (writeDisabled) return
+      setUploading(true)
+      try {
+        const res = await host.pasteToVault(event)
+        if (!res) return
+        onIngested(res.asset)
+        pushToast({
+          tone: 'success',
+          title: t('library.importedOne', { title: res.asset.title || res.asset.id }),
+        })
+      } catch (err) {
+        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      } finally {
+        setUploading(false)
+      }
+    },
+    [onIngested, pushToast, t, writeDisabled],
+  )
+
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (isEditableTarget(e.target) || writeDisabled) return
+      if (host.kind === 'mygo') {
+        e.preventDefault()
+        void handlePaste()
+        return
+      }
+      const files = Array.from(e.clipboardData?.files ?? []).filter((f) =>
+        f.type.startsWith('image/'),
+      )
+      if (files.length > 0) {
+        e.preventDefault()
+        void uploadFiles(files, 'clipboard')
+      }
+    }
+    const onDragEnter = (e: DragEvent) => {
+      if (writeDisabled || !e.dataTransfer?.types?.includes('Files')) return
+      e.preventDefault()
+      dragDepthRef.current += 1
+      setDraggingOver(true)
+    }
+    const onDragOver = (e: DragEvent) => {
+      if (writeDisabled || !e.dataTransfer?.types?.includes('Files')) return
+      e.preventDefault()
+    }
+    const onDragLeave = () => {
+      dragDepthRef.current = Math.max(0, dragDepthRef.current - 1)
+      if (dragDepthRef.current === 0) setDraggingOver(false)
+    }
+    const onDrop = (e: DragEvent) => {
+      e.preventDefault()
+      dragDepthRef.current = 0
+      setDraggingOver(false)
+      if (writeDisabled) return
+      const files = Array.from(e.dataTransfer?.files ?? [])
+      if (files.length > 0) void uploadFiles(files, 'upload')
+    }
+    window.addEventListener('paste', onPaste)
+    window.addEventListener('dragenter', onDragEnter)
+    window.addEventListener('dragover', onDragOver)
+    window.addEventListener('dragleave', onDragLeave)
+    window.addEventListener('drop', onDrop)
+    return () => {
+      window.removeEventListener('paste', onPaste)
+      window.removeEventListener('dragenter', onDragEnter)
+      window.removeEventListener('dragover', onDragOver)
+      window.removeEventListener('dragleave', onDragLeave)
+      window.removeEventListener('drop', onDrop)
+    }
+  }, [handlePaste, uploadFiles, writeDisabled])
+
+  return {
+    fileInputRef,
+    draggingOver,
+    uploading,
+    uploadFiles,
+    handleImportTrigger,
+  }
+}

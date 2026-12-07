@@ -1,0 +1,152 @@
+import type { AssetStage } from '../../api/types.gen'
+
+export interface BarDatum {
+  key: string
+  label: string
+  count: number
+}
+
+interface HorizontalBarListProps {
+  items: BarDatum[]
+  onSelect?: (key: string) => void
+  accent?: string
+}
+
+export function HorizontalBarList({
+  items,
+  onSelect,
+  accent = 'var(--ink)',
+}: HorizontalBarListProps) {
+  const max = Math.max(1, ...items.map((i) => i.count))
+  if (items.length === 0) {
+    return <div className="py-4 text-[11px] text-[var(--ink-3)]">—</div>
+  }
+  return (
+    <div className="space-y-2">
+      {items.map((item) => {
+        const pct = Math.max(2, Math.round((item.count / max) * 100))
+        return (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => onSelect?.(item.key)}
+            className="group block w-full text-left cursor-pointer"
+          >
+            <div className="mb-1 flex items-center justify-between gap-2 text-[11px]">
+              <span className="truncate text-[var(--ink-2)] group-hover:text-[var(--ink)]">
+                {item.label}
+              </span>
+              <span className="font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
+                {item.count.toLocaleString()}
+              </span>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-[2px] bg-[var(--bg-rail)]">
+              <div
+                className="h-full rounded-[2px] transition-opacity group-hover:opacity-80"
+                style={{ width: `${pct}%`, backgroundColor: accent }}
+              />
+            </div>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+interface VelocitySparklineProps {
+  points: Array<{ date: string; count: number }>
+}
+
+export function VelocitySparkline({ points }: VelocitySparklineProps) {
+  if (points.length === 0) {
+    return <div className="py-6 text-center text-[11px] text-[var(--ink-3)]">—</div>
+  }
+  const max = Math.max(1, ...points.map((p) => p.count))
+  const w = 280
+  const h = 84
+  const padX = 4
+  const padY = 8
+  const barGap = 3
+  const barW = Math.max(4, (w - padX * 2 - barGap * (points.length - 1)) / points.length)
+
+  return (
+    <div>
+      <svg
+        viewBox={`0 0 ${w} ${h}`}
+        className="h-24 w-full"
+        role="img"
+        aria-label="14-day capture velocity"
+        data-testid="insights-velocity-svg"
+      >
+        <line x1="0" y1={h - padY} x2={w} y2={h - padY} stroke="var(--line)" strokeWidth="1" />
+        {points.map((pt, idx) => {
+          const barH = pt.count > 0 ? Math.max(4, ((h - padY * 2) * pt.count) / max) : 2
+          const x = padX + idx * (barW + barGap)
+          const y = h - padY - barH
+          return (
+            <g key={pt.date}>
+              <title>{`${pt.date}: ${pt.count}`}</title>
+              <rect
+                x={x}
+                y={y}
+                width={barW}
+                height={barH}
+                rx="1.5"
+                fill={pt.count > 0 ? 'var(--ink)' : 'var(--line-strong)'}
+                fillOpacity={pt.count > 0 ? 0.85 : 0.4}
+              />
+            </g>
+          )
+        })}
+      </svg>
+      <div className="mt-1 flex items-center justify-between font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
+        <span>{points[0]?.date.slice(5)}</span>
+        <span>{points[points.length - 1]?.date.slice(5)}</span>
+      </div>
+    </div>
+  )
+}
+
+interface FunnelSvgProps {
+  stages: Array<{ stage: AssetStage; label: string; count: number; pct: number }>
+  onSelectStage: (stage: AssetStage) => void
+}
+
+export function FunnelSvg({ stages, onSelectStage }: FunnelSvgProps) {
+  const max = Math.max(1, ...stages.map((s) => s.count))
+  return (
+    <div data-testid="insights-funnel-svg" className="grid grid-cols-5 gap-2">
+      {stages.map((st, idx) => {
+        const barH = Math.max(10, Math.round((st.count / max) * 64))
+        const fill =
+          st.stage === 'monetized'
+            ? 'var(--star)'
+            : st.stage === 'realized'
+              ? 'var(--ok)'
+              : st.stage === 'curated'
+                ? 'var(--signal)'
+                : 'var(--ink)'
+        return (
+          <button
+            key={st.stage}
+            type="button"
+            onClick={() => onSelectStage(st.stage)}
+            className="group flex flex-col justify-end rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5 text-left transition-colors hover:border-[var(--line-strong)] cursor-pointer"
+          >
+            <div className="mb-2 flex h-16 items-end">
+              <div
+                className="w-full rounded-[3px] transition-opacity group-hover:opacity-85"
+                style={{ height: barH, backgroundColor: fill, opacity: idx === 0 ? 0.85 : 0.9 }}
+              />
+            </div>
+            <div className="text-[11px] font-medium text-[var(--ink)]">{st.label}</div>
+            <div className="mt-0.5 flex items-baseline justify-between gap-1 font-mono text-[10px] tabular-nums">
+              <span className="font-semibold text-[var(--ink)]">{st.count.toLocaleString()}</span>
+              <span className="text-[var(--ink-3)]">{st.pct}%</span>
+            </div>
+          </button>
+        )
+      })}
+    </div>
+  )
+}

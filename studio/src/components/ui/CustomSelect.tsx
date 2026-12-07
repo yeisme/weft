@@ -30,11 +30,11 @@ interface CustomSelectProps {
 }
 
 const TRIGGER_VARIANT_CLASSES: Record<CustomSelectVariant, string> = {
-  well: 'weft-well h-10 rounded-xl px-3.5 text-[13px] hover:bg-[var(--bg-hover)]/70',
+  well: 'h-8 rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs hover:border-[var(--line-strong)]',
   glass:
-    'weft-glass h-9 rounded-full px-3.5 text-xs hover:bg-[var(--bg-hover)]/65 shadow-sm',
+    'h-7 rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs hover:border-[var(--line-strong)]',
   compact:
-    'weft-well h-8 rounded-lg px-2.5 text-xs hover:bg-[var(--bg-hover)]/70',
+    'h-7 rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-[11px] hover:border-[var(--line-strong)]',
 }
 
 export function CustomSelect({
@@ -100,9 +100,7 @@ export function CustomSelect({
     if (enabledIndices.length === 0) return
     const pos = enabledIndices.indexOf(activeIndex)
     const nextPos =
-      pos === -1
-        ? 0
-        : (pos + delta + enabledIndices.length) % enabledIndices.length
+      pos === -1 ? 0 : (pos + delta + enabledIndices.length) % enabledIndices.length
     setActiveIndex(enabledIndices[nextPos])
   }
 
@@ -128,9 +126,7 @@ export function CustomSelect({
       if (enabledIndices.length > 0) setActiveIndex(enabledIndices[0])
     } else if (e.key === 'End' && open) {
       e.preventDefault()
-      if (enabledIndices.length > 0) {
-        setActiveIndex(enabledIndices[enabledIndices.length - 1])
-      }
+      if (enabledIndices.length > 0) setActiveIndex(enabledIndices[enabledIndices.length - 1])
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
       if (!open) openMenu()
@@ -154,20 +150,16 @@ export function CustomSelect({
         disabled={disabled}
         onClick={() => (open ? setOpen(false) : openMenu())}
         onKeyDown={handleTriggerKeyDown}
-        className={`flex w-full items-center justify-between gap-2 text-left font-medium text-[var(--text-primary)] transition-all duration-150 disabled:pointer-events-none disabled:opacity-45 cursor-pointer ${TRIGGER_VARIANT_CLASSES[variant]}`}
+        className={`flex w-full items-center justify-between gap-2 text-left font-medium text-[var(--ink)] transition-colors duration-100 disabled:pointer-events-none disabled:opacity-45 cursor-pointer ${TRIGGER_VARIANT_CLASSES[variant]}`}
       >
         <span className="flex min-w-0 flex-1 items-center gap-1.5">
-          {leadingIcon && <span className="shrink-0 text-[var(--text-muted)]">{leadingIcon}</span>}
-          <span
-            className={`truncate ${
-              selectedOption ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'
-            }`}
-          >
+          {leadingIcon && <span className="shrink-0 text-[var(--ink-3)]">{leadingIcon}</span>}
+          <span className={`truncate ${selectedOption ? 'text-[var(--ink)]' : 'text-[var(--ink-3)]'}`}>
             {selectedOption ? selectedOption.label : placeholder}
           </span>
         </span>
         <ChevronDown
-          className={`h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)] transition-transform duration-150 ${
+          className={`h-3.5 w-3.5 shrink-0 text-[var(--ink-3)] transition-transform duration-100 ${
             open ? 'rotate-180' : ''
           }`}
         />
@@ -178,11 +170,11 @@ export function CustomSelect({
           id={listboxId}
           role="listbox"
           aria-label={ariaLabel}
-          className={`weft-glass weft-float absolute z-50 min-w-full max-w-[320px] overflow-hidden rounded-2xl p-1.5 ${
-            placement === 'top' ? 'bottom-full mb-2' : 'top-full mt-2'
+          className={`weft-popover absolute z-50 min-w-full max-w-[300px] overflow-hidden rounded-[8px] border border-[var(--line)] p-1 ${
+            placement === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
           } ${align === 'right' ? 'right-0' : 'left-0'} ${menuClassName}`}
         >
-          <div className="max-h-64 overflow-y-auto space-y-0.5">
+          <div className="max-h-60 overflow-y-auto space-y-0.5">
             {options.map((opt, idx) => {
               const isSelected = opt.value === value
               const isActive = idx === activeIndex
@@ -197,29 +189,29 @@ export function CustomSelect({
                     if (!opt.disabled) setActiveIndex(idx)
                   }}
                   onClick={() => selectIndex(idx)}
-                  className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left text-xs transition-colors disabled:pointer-events-none disabled:opacity-40 cursor-pointer ${
+                  className={`flex w-full items-center justify-between gap-2 rounded-[5px] px-2.5 py-1.5 text-left text-xs transition-colors disabled:pointer-events-none disabled:opacity-40 cursor-pointer ${
                     isSelected
-                      ? 'bg-[var(--bg-active)] text-[var(--text-primary)] font-medium'
+                      ? 'bg-[var(--bg-active)] text-[var(--ink)] font-medium'
                       : isActive
-                        ? 'bg-[var(--bg-hover)]/80 text-[var(--text-primary)]'
-                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]/65 hover:text-[var(--text-primary)]'
+                        ? 'bg-[var(--bg-hover)] text-[var(--ink)]'
+                        : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
                   }`}
                 >
                   <div className="min-w-0 flex-1">
                     <div className="truncate">{opt.label}</div>
                     {opt.description && (
-                      <div className="mt-0.5 truncate text-[10px] text-[var(--text-muted)]">
+                      <div className="mt-0.5 truncate text-[10px] text-[var(--ink-3)]">
                         {opt.description}
                       </div>
                     )}
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
                     {opt.badge && (
-                      <span className="rounded-full bg-[var(--bg-well)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-muted)]">
+                      <span className="rounded-[4px] bg-[var(--bg-well)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-3)]">
                         {opt.badge}
                       </span>
                     )}
-                    {isSelected && <Check className="h-3.5 w-3.5 text-[var(--text-primary)]" />}
+                    {isSelected && <Check className="h-3.5 w-3.5 text-[var(--ink)]" />}
                   </div>
                 </button>
               )
