@@ -20,6 +20,9 @@ export interface PreviewVarPreset {
   createdAt: string
 }
 
+export type AgentSurfaceMode = 'closed' | 'mini' | 'docked'
+export type AgentSidebarTab = 'chat' | 'team' | 'providers'
+
 export interface GitDiffDrawerState {
   open: boolean
   repoId?: string
@@ -155,6 +158,14 @@ export interface UIState {
   pendingKitBindingsJson: string | null
   /** Optional subject kit id staged from Kits Board for Compose visual binding. */
   pendingKitId: string | null
+  /** M7 Floating Agent Orb + Docked Right Sidebar state */
+  agentMode: AgentSurfaceMode
+  agentActiveTab: AgentSidebarTab
+  activeAgentId: string
+  agentSidebarWidth: number
+  agentPromptDraft: string
+  agentRunningCount: number
+  mcpHubOpen: boolean
 
   setTheme: (theme: StudioTheme) => void
   toggleTheme: () => void
@@ -186,6 +197,14 @@ export interface UIState {
   savePreviewPreset: (scopeKey: string, name: string, vars: Record<string, string>) => void
   deletePreviewPreset: (scopeKey: string, presetId: string) => void
   setPendingKitBindingsJson: (json: string | null, kitId?: string | null) => void
+  setAgentMode: (mode: AgentSurfaceMode) => void
+  toggleAgentSurface: () => void
+  setAgentActiveTab: (tab: AgentSidebarTab) => void
+  setActiveAgentId: (agentId: string) => void
+  setAgentSidebarWidth: (width: number) => void
+  setAgentPromptDraft: (draft: string) => void
+  incrementAgentRunning: (delta: number) => void
+  setMcpHubOpen: (open: boolean) => void
 }
 
 let toastSeq = 0
@@ -212,6 +231,13 @@ export const useUIStore = create<UIState>((set, get) => ({
   previewPresets: loadInitialPresets(),
   pendingKitBindingsJson: null,
   pendingKitId: null,
+  agentMode: 'closed',
+  agentActiveTab: 'chat',
+  activeAgentId: 'drama-director',
+  agentSidebarWidth: 440,
+  agentPromptDraft: '',
+  agentRunningCount: 0,
+  mcpHubOpen: false,
 
   setTheme: (theme) => {
     safeSetStorage(THEME_STORAGE_KEY, theme)
@@ -384,4 +410,17 @@ export const useUIStore = create<UIState>((set, get) => ({
 
   setPendingKitBindingsJson: (json, kitId = null) =>
     set({ pendingKitBindingsJson: json, pendingKitId: json ? kitId ?? null : null }),
+  setAgentMode: (mode) => set({ agentMode: mode }),
+  toggleAgentSurface: () =>
+    set((s) => ({
+      agentMode: s.agentMode === 'closed' ? 'mini' : 'closed',
+    })),
+  setAgentActiveTab: (tab) => set({ agentActiveTab: tab }),
+  setActiveAgentId: (agentId) => set({ activeAgentId: agentId }),
+  setAgentSidebarWidth: (width) =>
+    set({ agentSidebarWidth: Math.min(560, Math.max(380, Math.round(width))) }),
+  setAgentPromptDraft: (draft) => set({ agentPromptDraft: draft }),
+  incrementAgentRunning: (delta) =>
+    set((s) => ({ agentRunningCount: Math.max(0, s.agentRunningCount + delta) })),
+  setMcpHubOpen: (open) => set({ mcpHubOpen: open }),
 }))

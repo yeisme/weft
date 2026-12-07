@@ -7,6 +7,7 @@ import type {
   PreviewResponse,
   SolutionKeyDTO,
 } from '../../api/types.gen'
+import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { host } from '../../host'
@@ -214,9 +215,14 @@ export function PreviewPanel({
           </div>
         )}
 
-        <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-2.5 font-mono text-[11px] leading-relaxed text-[var(--text-secondary)]">
-          {result?.rendered || t('designer.waitingPreview')}
-        </pre>
+        <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3">
+          <WeftMarkdown
+            content={result?.rendered || ''}
+            emptyText={t('designer.waitingPreview')}
+            compact
+            showToolbar
+          />
+        </div>
       </div>
     </aside>
   )

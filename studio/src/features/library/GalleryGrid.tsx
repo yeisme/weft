@@ -1,127 +1,58 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, Clapperboard, GitFork, Info, Layers, Sparkles } from 'lucide-react'
+import { AlertTriangle, Clapperboard, Eye, GitFork, Info, Layers, Plus, Sparkles } from 'lucide-react'
 import { getEvidenceSummary } from '../../api/endpoints/evidence'
-import { formatPromptRepoRef } from '../../api/endpoints/solutions'
 import { listLinks, resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type {
   EvidenceSummaryItemDTO,
   SolutionSummaryDTO,
   TemplateAssetLinkDTO,
+  TemplateDemoDTO,
 } from '../../api/types.gen'
 import {
   CreativeIconBadge,
   getCategoryIconSpec,
 } from '../../components/icons/CreativeIcon'
 import { Badge } from '../../components/ui/Badge'
-import { useI18n, type TranslationKey } from '../../i18n'
+import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
+import { DemoMediaPreview } from '../templates/DemoMediaPreview'
+import {
+  getCategoryLabel,
+  isLinkDrifted,
+  matchEvidenceSummary,
+  matchSolutionLinks,
+} from './galleryHelpers'
+
+export { getCategoryLabel, isLinkDrifted, matchEvidenceSummary, matchSolutionLinks }
 
 interface GalleryGridProps {
   repoId: string
   items: SolutionSummaryDTO[]
+  demos?: TemplateDemoDTO[]
   selectedKey?: string
   loading?: boolean
   writeDisabled?: boolean
   onSelect: (sol: SolutionSummaryDTO) => void
+  onPreviewDemo?: (sol: SolutionSummaryDTO) => void
+  onRemixDemo?: (sol: SolutionSummaryDTO, demo: TemplateDemoDTO) => void
+  onAddDemo?: (sol: SolutionSummaryDTO) => void
   onOpenDesigner: (sol: SolutionSummaryDTO) => void
   onFork?: (sol: SolutionSummaryDTO) => void
   onAddToDrama?: (sol: SolutionSummaryDTO) => void
 }
 
-const CATEGORY_KEY_MAP: Record<string, TranslationKey> = {
-  image: 'library.catImage',
-  video: 'library.catVideo',
-  writing: 'library.catWriting',
-  '3d': 'library.cat3d',
-  audio: 'library.catAudio',
-  design: 'library.catDesign',
-  engineering: 'library.catEngineering',
-  general: 'library.catGeneral',
-  product: 'library.catProduct',
-  research: 'library.catResearch',
-  marketing: 'library.catMarketing',
-  office: 'library.catOffice',
-  agent: 'library.catAgent',
-  learning: 'library.catLearning',
-}
-
-export function getCategoryLabel(
-  category: string,
-  t: (key: TranslationKey) => string,
-): string {
-  const mapped = CATEGORY_KEY_MAP[category]
-  return mapped ? t(mapped) : category
-}
-
-export function isLinkDrifted(
-  link: Pick<TemplateAssetLinkDTO, 'template_drifted' | 'pinned_template_digest'>,
-  currentDigest?: string,
-): boolean {
-  if (link.template_drifted) return true
-  if (link.pinned_template_digest && currentDigest) {
-    return link.pinned_template_digest !== currentDigest
-  }
-  return false
-}
-
-export function matchSolutionLinks(
-  sol: SolutionSummaryDTO,
-  allLinks: readonly TemplateAssetLinkDTO[],
-): TemplateAssetLinkDTO[] {
-  const versionedRef = formatPromptRepoRef({
-    repo: sol.key.repo,
-    pkg: sol.key.package,
-    id: sol.key.id,
-    version: sol.version,
-  })
-  const unversionedPrefix = `promptrepo://${sol.key.repo}/${sol.key.package}/${sol.key.id}`
-
-  return allLinks
-    .filter((link) => {
-      if (link.purpose !== 'cover' && link.purpose !== 'example') return false
-      const baseRef = link.solution_ref.split('?')[0]
-      return (
-        baseRef === versionedRef ||
-        baseRef === unversionedPrefix ||
-        baseRef.startsWith(`${unversionedPrefix}@`)
-      )
-    })
-    .sort((a, b) => {
-      if (a.purpose === 'cover' && b.purpose !== 'cover') return -1
-      if (b.purpose === 'cover' && a.purpose !== 'cover') return 1
-      return a.created_at.localeCompare(b.created_at)
-    })
-}
-
-export function matchEvidenceSummary(
-  sol: SolutionSummaryDTO,
-  summaries: readonly EvidenceSummaryItemDTO[],
-): EvidenceSummaryItemDTO | undefined {
-  const versionedRef = formatPromptRepoRef({
-    repo: sol.key.repo,
-    pkg: sol.key.package,
-    id: sol.key.id,
-    version: sol.version,
-  })
-  const unversionedPrefix = `promptrepo://${sol.key.repo}/${sol.key.package}/${sol.key.id}`
-  return summaries.find((item) => {
-    const baseRef = item.solution_ref.split('?')[0]
-    return (
-      baseRef === versionedRef ||
-      baseRef === unversionedPrefix ||
-      baseRef.startsWith(`${unversionedPrefix}@`)
-    )
-  })
-}
-
 export function GalleryGrid({
   repoId,
   items,
+  demos = [],
   selectedKey,
   loading = false,
   writeDisabled = false,
   onSelect,
+  onPreviewDemo,
+  onRemixDemo,
+  onAddDemo,
   onOpenDesigner,
   onFork,
   onAddToDrama,
@@ -162,6 +93,19 @@ export function GalleryGrid({
     return map
   }, [evidenceSummaryQuery.data?.items, items])
 
+  const demoBySolution = useMemo(() => {
+    const map = new Map<string, TemplateDemoDTO>()
+    for (const demo of demos) {
+      if (!demo.package || !demo.solution_id) continue
+      const k = `${demo.repo_id}/${demo.package}/${demo.solution_id}`
+      const prev = map.get(k)
+      if (!prev || (demo.is_featured && !prev.is_featured)) {
+        map.set(k, demo)
+      }
+    }
+    return map
+  }, [demos])
+
   if (loading) {
     return (
       <div className="flex flex-1 items-center justify-center py-20 text-xs text-[var(--text-muted)]">
@@ -189,10 +133,13 @@ export function GalleryGrid({
         const matchedLinks = linksBySolution.get(rowKey) ?? []
         const primaryLink = matchedLinks[0]
         const evSummary = evidenceBySolution.get(rowKey)
+        const primaryDemo = demoBySolution.get(rowKey)
         const drifted = primaryLink ? isLinkDrifted(primaryLink, sol.digest) : false
 
-        // Real visual cover ONLY from Vault template_asset_link OR real evidence summary output asset (ZERO fake covers!)
-        const coverAssetId = primaryLink?.asset_id || evSummary?.latest_output_asset_id || null
+        // Real visual cover ONLY from Demo, Vault template_asset_link, OR real evidence summary output asset (ZERO fake covers!)
+        const coverAssetId = !primaryDemo
+          ? primaryLink?.asset_id || evSummary?.latest_output_asset_id || null
+          : null
 
         const enTitle = sol.locales?.en?.title
         const zhTitle = sol.locales?.['zh-CN']?.title
@@ -217,7 +164,9 @@ export function GalleryGrid({
               active ? 'ring-2 ring-[var(--accent)]/60' : ''
             }`}
           >
-            {coverAssetId && (
+            {primaryDemo ? (
+              <DemoMediaPreview demo={primaryDemo} mode="card" />
+            ) : coverAssetId ? (
               <div className="relative aspect-[16/10] w-full overflow-hidden bg-[var(--bg-canvas)]">
                 <img
                   src={resolveAssetMediaUrl(coverAssetId, 'preview1024')}
@@ -241,7 +190,7 @@ export function GalleryGrid({
                   </span>
                 )}
               </div>
-            )}
+            ) : null}
 
             <div className="flex flex-1 flex-col justify-between gap-4 p-5">
               <div className="space-y-2.5">
@@ -279,9 +228,36 @@ export function GalleryGrid({
               </div>
 
               <div className="space-y-2.5 pt-1">
-                {(onAddToDrama || onFork) && !writeDisabled && (
+                {(onAddToDrama || onFork || onPreviewDemo || onAddDemo) && (
                   <div className="flex flex-wrap items-center gap-1.5 opacity-90 transition-opacity group-hover:opacity-100">
-                    {onAddToDrama && (
+                    {primaryDemo && onPreviewDemo && (
+                      <button
+                        type="button"
+                        data-testid={`gallery-preview-demo-${sol.key.id}`}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onPreviewDemo(sol)
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full bg-[var(--amber-bg)] px-2.5 py-1 text-[10px] font-medium text-[var(--amber)] transition-colors hover:brightness-110 cursor-pointer"
+                      >
+                        <Eye className="h-3 w-3" />
+                        <span>{t('demos.previewDemo')}</span>
+                      </button>
+                    )}
+                    {primaryDemo && onRemixDemo && !writeDisabled ? (
+                      <button
+                        type="button"
+                        data-testid={`gallery-remix-demo-${sol.key.id}`}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onRemixDemo(sol, primaryDemo)
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-well)] px-2.5 py-1 text-[10px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] cursor-pointer"
+                      >
+                        <Clapperboard className="h-3 w-3" />
+                        <span>{t('demos.remixIntoDrama')}</span>
+                      </button>
+                    ) : onAddToDrama && !writeDisabled ? (
                       <button
                         type="button"
                         data-testid={`gallery-add-drama-${sol.key.id}`}
@@ -294,8 +270,22 @@ export function GalleryGrid({
                         <Clapperboard className="h-3 w-3" />
                         <span>{t('templates.addToDrama')}</span>
                       </button>
+                    ) : null}
+                    {onAddDemo && !writeDisabled && (
+                      <button
+                        type="button"
+                        data-testid={`gallery-add-demo-${sol.key.id}`}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onAddDemo(sol)
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-well)] px-2.5 py-1 text-[10px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+                      >
+                        <Plus className="h-3 w-3" />
+                        <span>{t('demos.addDemo')}</span>
+                      </button>
                     )}
-                    {onFork && (
+                    {onFork && !writeDisabled && (
                       <button
                         type="button"
                         data-testid={`gallery-fork-${sol.key.id}`}

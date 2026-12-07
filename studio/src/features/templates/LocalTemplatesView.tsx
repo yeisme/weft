@@ -1,5 +1,5 @@
-import { LayoutGrid, Plus, Search, Table2, X } from 'lucide-react'
-import type { RepoFacetsDTO, SolutionSummaryDTO } from '../../api/types.gen'
+import { LayoutGrid, Loader2, Plus, Search, Sparkles, Table2, X } from 'lucide-react'
+import type { RepoFacetsDTO, SolutionSummaryDTO, TemplateDemoDTO } from '../../api/types.gen'
 import type { LibraryUrlParams, TemplateSourceFilter } from '../../app/router'
 import {
   CreativeIcon,
@@ -20,13 +20,20 @@ interface LocalTemplatesViewProps {
   categoryPills: Array<{ value: string; count?: number }>
   totalAll: number
   items: SolutionSummaryDTO[]
+  demos: TemplateDemoDTO[]
+  demosLoading?: boolean
+  seedingDemos?: boolean
   selectedRowKey?: string
   loading: boolean
   writeDisabled: boolean
   onUpdateFilters: (patch: Partial<LibraryUrlParams>) => void
   onRunRepoJob: (kind: 'validate' | 'build') => void
+  onSeedOfficialDemos?: () => void
   onOpenNewTemplate: () => void
   onSelect: (sol: SolutionSummaryDTO) => void
+  onPreviewDemo: (sol: SolutionSummaryDTO) => void
+  onRemixDemo: (sol: SolutionSummaryDTO, demo: TemplateDemoDTO) => void
+  onAddDemo: (sol: SolutionSummaryDTO) => void
   onOpenDesigner: (sol: SolutionSummaryDTO) => void
   onFork: (sol: SolutionSummaryDTO) => void
   onAddToDrama: (sol: SolutionSummaryDTO) => void
@@ -40,13 +47,20 @@ export function LocalTemplatesView({
   categoryPills,
   totalAll,
   items,
+  demos,
+  demosLoading = false,
+  seedingDemos = false,
   selectedRowKey,
   loading,
   writeDisabled,
   onUpdateFilters,
   onRunRepoJob,
+  onSeedOfficialDemos,
   onOpenNewTemplate,
   onSelect,
+  onPreviewDemo,
+  onRemixDemo,
+  onAddDemo,
   onOpenDesigner,
   onFork,
   onAddToDrama,
@@ -104,6 +118,22 @@ export function LocalTemplatesView({
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {!demosLoading && demos.length === 0 && onSeedOfficialDemos && !writeDisabled && (
+              <Button
+                variant="secondary"
+                size="sm"
+                data-testid="hub-seed-demos-btn"
+                disabled={seedingDemos}
+                onClick={onSeedOfficialDemos}
+              >
+                {seedingDemos ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5 text-[var(--amber)]" />
+                )}
+                <span>{seedingDemos ? t('demos.seedingOfficial') : t('demos.seedOfficial')}</span>
+              </Button>
+            )}
             <LibraryFilterPopover
               facets={facets}
               filters={filters}
@@ -217,10 +247,14 @@ export function LocalTemplatesView({
         <GalleryGrid
           repoId={repoId}
           items={items}
+          demos={demos}
           selectedKey={selectedRowKey}
           loading={loading}
           writeDisabled={writeDisabled}
           onSelect={onSelect}
+          onPreviewDemo={onPreviewDemo}
+          onRemixDemo={onRemixDemo}
+          onAddDemo={onAddDemo}
           onOpenDesigner={onOpenDesigner}
           onFork={onFork}
           onAddToDrama={onAddToDrama}

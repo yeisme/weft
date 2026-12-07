@@ -2,10 +2,16 @@ import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { Compass, Crown, Package } from 'lucide-react'
+import { listTemplateDemos, seedOfficialDemos } from '../../api/endpoints/demos'
 import { createJob } from '../../api/endpoints/jobs'
 import { getRepoFacets } from '../../api/endpoints/repos'
 import { listSolutions } from '../../api/endpoints/solutions'
-import type { RepoDTO, SolutionKeyDTO, SolutionSummaryDTO } from '../../api/types.gen'
+import type {
+  RepoDTO,
+  SolutionKeyDTO,
+  SolutionSummaryDTO,
+  TemplateDemoDTO,
+} from '../../api/types.gen'
 import {
   buildDesignerUrl,
   parseLibraryUrlParams,
@@ -17,9 +23,11 @@ import { CreativeIconBadge } from '../../components/icons/CreativeIcon'
 import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { solutionDetailToSummary } from '../library/galleryHelpers'
 import { NewSolutionModal } from '../library/NewSolutionModal'
-import { SolutionDrawer } from '../library/SolutionDrawer'
+import { SolutionDrawer, type SolutionDrawerTab } from '../library/SolutionDrawer'
 import { AddToDramaModal } from './AddToDramaModal'
+import { CreateDemoModal } from './CreateDemoModal'
 import { ForkSolutionModal } from './ForkSolutionModal'
 import { LocalTemplatesView } from './LocalTemplatesView'
 import { PackHubPanel } from './PackHubPanel'
@@ -53,10 +61,19 @@ export function TemplateHubPage() {
   const repoId = filters.repo || activeRepoId
 
   const [inspectedKey, setInspectedKey] = useState<SolutionKeyDTO | null>(null)
+  const [drawerTab, setDrawerTab] = useState<SolutionDrawerTab>('demos')
   const [newModalOpen, setNewModalOpen] = useState(false)
   const [addRemoteOpen, setAddRemoteOpen] = useState(false)
   const [forkTarget, setForkTarget] = useState<SolutionSummaryDTO | null>(null)
-  const [dramaTarget, setDramaTarget] = useState<SolutionSummaryDTO | null>(null)
+  const [dramaTarget, setDramaTarget] = useState<{
+    solution: SolutionSummaryDTO
+    demo?: TemplateDemoDTO | null
+  } | null>(null)
+  const [createDemoTarget, setCreateDemoTarget] = useState<{
+    key: SolutionKeyDTO
+    role?: string
+  } | null>(null)
+  const [seedingDemos, setSeedingDemos] = useState(false)
 
   const updateFilters = (patch: Partial<LibraryUrlParams>) => {
     const next = new URLSearchParams(searchParams)
@@ -117,6 +134,29 @@ export function TemplateHubPage() {
       ),
     enabled: activeTab === 'local' && Boolean(repoId),
   })
+
+  const demosQuery = useQuery({
+    queryKey: queryKeys.templateDemos({ repo_id: repoId }),
+    queryFn: ({ signal }) => listTemplateDemos({ repo_id: repoId }, signal),
+    enabled: activeTab === 'local' && Boolean(repoId),
+  })
+
+  const handleSeedOfficialDemos = async () => {
+    if (writeDisabled || seedingDemos) return
+    setSeedingDemos(true)
+    try {
+      const res = await seedOfficialDemos()
+      void qc.invalidateQueries({ queryKey: queryKeys.templateDemosAll })
+      pushToast({
+        tone: 'success',
+        title: t('demos.seededToast', { count: res.items.length }),
+      })
+    } catch (err) {
+      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } finally {
+      setSeedingDemos(false)
+    }
+  }
 
   const runRepoJob = async (kind: 'validate' | 'build') => {
     if (!repoId) return
@@ -202,51 +242,30 @@ export function TemplateHubPage() {
             aria-label={t('templates.title')}
             className="weft-card inline-flex flex-wrap items-center gap-1 rounded-full p-1 text-xs"
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'local'}
-              data-testid="hub-tab-local"
-              onClick={() => updateFilters({ tab: 'local' })}
-              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 font-medium transition-all cursor-pointer ${
-                activeTab === 'local'
-                  ? 'bg-[var(--accent)] font-semibold text-[var(--accent-fg)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <Compass className="h-3.5 w-3.5" />
-              <span>{t('templates.tabLocal')}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'remotes'}
-              data-testid="hub-tab-remotes"
-              onClick={() => updateFilters({ tab: 'remotes' })}
-              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 font-medium transition-all cursor-pointer ${
-                activeTab === 'remotes'
-                  ? 'bg-[var(--accent)] font-semibold text-[var(--accent-fg)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <Crown className="h-3.5 w-3.5" />
-              <span>{t('templates.tabRemotes')}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'packs'}
-              data-testid="hub-tab-packs"
-              onClick={() => updateFilters({ tab: 'packs' })}
-              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 font-medium transition-all cursor-pointer ${
-                activeTab === 'packs'
-                  ? 'bg-[var(--accent)] font-semibold text-[var(--accent-fg)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <Package className="h-3.5 w-3.5" />
-              <span>{t('templates.tabPacks')}</span>
-            </button>
+            {(
+              [
+                ['local', Compass, t('templates.tabLocal')],
+                ['remotes', Crown, t('templates.tabRemotes')],
+                ['packs', Package, t('templates.tabPacks')],
+              ] as const
+            ).map(([tabId, TabIcon, label]) => (
+              <button
+                key={tabId}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tabId}
+                data-testid={`hub-tab-${tabId}`}
+                onClick={() => updateFilters({ tab: tabId })}
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 font-medium transition-all cursor-pointer ${
+                  activeTab === tabId
+                    ? 'bg-[var(--accent)] font-semibold text-[var(--accent-fg)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <TabIcon className="h-3.5 w-3.5" />
+                <span>{label}</span>
+              </button>
+            ))}
           </div>
         </header>
 
@@ -272,24 +291,43 @@ export function TemplateHubPage() {
             categoryPills={categoryPills}
             totalAll={totalAll}
             items={filteredItems}
+            demos={demosQuery.data?.items ?? []}
+            demosLoading={demosQuery.isLoading}
+            seedingDemos={seedingDemos}
             selectedRowKey={selectedRowKey}
             loading={solutionsQuery.isLoading}
             writeDisabled={writeDisabled}
             onUpdateFilters={updateFilters}
             onRunRepoJob={runRepoJob}
+            onSeedOfficialDemos={() => void handleSeedOfficialDemos()}
             onOpenNewTemplate={() => setNewModalOpen(true)}
-            onSelect={(sol) => setInspectedKey(sol.key)}
+            onSelect={(sol) => {
+              setDrawerTab('prompt')
+              setInspectedKey(sol.key)
+            }}
+            onPreviewDemo={(sol) => {
+              setDrawerTab('demos')
+              setInspectedKey(sol.key)
+            }}
+            onRemixDemo={(sol, demo) => setDramaTarget({ solution: sol, demo })}
+            onAddDemo={(sol) => setCreateDemoTarget({ key: sol.key, role: 'main' })}
             onOpenDesigner={(sol) => openDesigner(sol.key)}
             onFork={(sol) => setForkTarget(sol)}
-            onAddToDrama={(sol) => setDramaTarget(sol)}
+            onAddToDrama={(sol) => setDramaTarget({ solution: sol, demo: null })}
           />
         )}
       </div>
 
       <SolutionDrawer
         solutionKey={inspectedKey}
+        initialTab={drawerTab}
         onClose={() => setInspectedKey(null)}
         onOpenDesigner={openDesigner}
+        onRemixDemo={(detail, demo) =>
+          setDramaTarget({ solution: solutionDetailToSummary(detail), demo })
+        }
+        onAddDemo={(key, role) => setCreateDemoTarget({ key, role })}
+        onRequestFork={(detail) => setForkTarget(solutionDetailToSummary(detail))}
       />
 
       {repoId && (
@@ -325,8 +363,16 @@ export function TemplateHubPage() {
 
       <AddToDramaModal
         open={Boolean(dramaTarget)}
-        solution={dramaTarget}
+        solution={dramaTarget?.solution ?? null}
+        remixDemo={dramaTarget?.demo ?? null}
         onClose={() => setDramaTarget(null)}
+      />
+
+      <CreateDemoModal
+        open={Boolean(createDemoTarget)}
+        solutionKey={createDemoTarget?.key ?? null}
+        role={createDemoTarget?.role}
+        onClose={() => setCreateDemoTarget(null)}
       />
     </div>
   )

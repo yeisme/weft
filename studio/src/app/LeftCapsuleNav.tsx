@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
+  Bot,
   Clapperboard,
   Compass,
   Globe,
@@ -56,6 +57,8 @@ export function LeftCapsuleNav({
   const setCommandPaletteOpen = useUIStore((s) => s.setCommandPaletteOpen)
   const setUtilityDrawerOpen = useUIStore((s) => s.setUtilityDrawerOpen)
   const triggerStudioAction = useUIStore((s) => s.triggerStudioAction)
+  const agentMode = useUIStore((s) => s.agentMode)
+  const toggleAgentSurface = useUIStore((s) => s.toggleAgentSurface)
   const authLocked = useUIStore((s) => s.authLocked)
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
 
@@ -106,44 +109,11 @@ export function LeftCapsuleNav({
   const path = location.pathname
 
   const navItems = [
-    {
-      id: 'overview',
-      to: buildOverviewUrl({ repo: activeRepoId }),
-      label: t('nav.overview'),
-      icon: LayoutDashboard,
-      active: path.startsWith('/overview'),
-    },
-    {
-      id: 'drama',
-      to: buildDramaUrl(),
-      label: t('nav.drama'),
-      icon: Clapperboard,
-      active: path === '/' || path.startsWith('/drama') || path.startsWith('/kits'),
-    },
-    {
-      id: 'templates',
-      to: buildTemplatesUrl({ repo: activeRepoId }),
-      label: t('nav.templates'),
-      icon: Compass,
-      active:
-        path.startsWith('/templates') ||
-        path.startsWith('/library') ||
-        path.startsWith('/s/'),
-    },
-    {
-      id: 'vault',
-      to: buildVaultUrl(),
-      label: t('nav.vault'),
-      icon: Images,
-      active: path.startsWith('/vault'),
-    },
-    {
-      id: 'recipes',
-      to: buildRecipesUrl({ repo: activeRepoId }),
-      label: t('nav.recipes'),
-      icon: Workflow,
-      active: path.startsWith('/recipes'),
-    },
+    { id: 'overview', to: buildOverviewUrl({ repo: activeRepoId }), label: t('nav.overview'), icon: LayoutDashboard, active: path.startsWith('/overview') },
+    { id: 'drama', to: buildDramaUrl(), label: t('nav.drama'), icon: Clapperboard, active: path === '/' || path.startsWith('/drama') || path.startsWith('/kits') },
+    { id: 'templates', to: buildTemplatesUrl({ repo: activeRepoId }), label: t('nav.templates'), icon: Compass, active: path.startsWith('/templates') || path.startsWith('/library') || path.startsWith('/s/') },
+    { id: 'vault', to: buildVaultUrl(), label: t('nav.vault'), icon: Images, active: path.startsWith('/vault') },
+    { id: 'recipes', to: buildRecipesUrl({ repo: activeRepoId }), label: t('nav.recipes'), icon: Workflow, active: path.startsWith('/recipes') },
   ]
 
   const dispatchQuickCreate = (targetRoute: string, action: StudioActionKind) => {
@@ -153,44 +123,11 @@ export function LeftCapsuleNav({
   }
 
   const quickCreateItems: QuickCreateItem[] = [
-    {
-      id: 'create-drama',
-      label: t('capsuleNav.newDrama'),
-      icon: Clapperboard,
-      disabled: writeDisabled,
-      onSelect: () => dispatchQuickCreate(buildDramaUrl(), 'drama-create'),
-    },
-    {
-      id: 'import-vault',
-      label: t('capsuleNav.importVault'),
-      icon: Upload,
-      disabled: writeDisabled,
-      onSelect: () => dispatchQuickCreate(buildVaultUrl(), 'vault-import'),
-    },
-    {
-      id: 'create-template',
-      label: t('capsuleNav.newTemplate'),
-      icon: Sparkles,
-      disabled: writeDisabled,
-      onSelect: () =>
-        dispatchQuickCreate(buildTemplatesUrl({ repo: activeRepoId, tab: 'local' }), 'solution-create'),
-    },
-    {
-      id: 'add-remote',
-      label: t('capsuleNav.addRemote'),
-      icon: Globe,
-      disabled: writeDisabled,
-      onSelect: () =>
-        dispatchQuickCreate(buildTemplatesUrl({ repo: activeRepoId, tab: 'remotes' }), 'remote-add'),
-    },
-    {
-      id: 'import-pack',
-      label: t('capsuleNav.importPack'),
-      icon: Package,
-      disabled: writeDisabled,
-      onSelect: () =>
-        dispatchQuickCreate(buildTemplatesUrl({ repo: activeRepoId, tab: 'packs' }), 'pack-import'),
-    },
+    { id: 'create-drama', label: t('capsuleNav.newDrama'), icon: Clapperboard, disabled: writeDisabled, onSelect: () => dispatchQuickCreate(buildDramaUrl(), 'drama-create') },
+    { id: 'import-vault', label: t('capsuleNav.importVault'), icon: Upload, disabled: writeDisabled, onSelect: () => dispatchQuickCreate(buildVaultUrl(), 'vault-import') },
+    { id: 'create-template', label: t('capsuleNav.newTemplate'), icon: Sparkles, disabled: writeDisabled, onSelect: () => dispatchQuickCreate(buildTemplatesUrl({ repo: activeRepoId, tab: 'local' }), 'solution-create') },
+    { id: 'add-remote', label: t('capsuleNav.addRemote'), icon: Globe, disabled: writeDisabled, onSelect: () => dispatchQuickCreate(buildTemplatesUrl({ repo: activeRepoId, tab: 'remotes' }), 'remote-add') },
+    { id: 'import-pack', label: t('capsuleNav.importPack'), icon: Package, disabled: writeDisabled, onSelect: () => dispatchQuickCreate(buildTemplatesUrl({ repo: activeRepoId, tab: 'packs' }), 'pack-import') },
   ]
 
   const tooltipClass =
@@ -370,6 +307,31 @@ export function LeftCapsuleNav({
 
           {createPopoverOpen && <CapsuleQuickCreatePopover items={quickCreateItems} />}
         </div>
+
+        <button
+          type="button"
+          data-testid="capsule-agent-trigger"
+          onClick={toggleAgentSurface}
+          aria-label={t('agent.orbTitle')}
+          className={`group relative flex h-10 w-full items-center rounded-2xl text-xs font-medium transition-colors cursor-pointer ${
+            capsuleExpanded ? 'justify-between px-3' : 'justify-center'
+          } ${
+            agentMode !== 'closed'
+              ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
+              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]/65 hover:text-[var(--text-primary)]'
+          }`}
+        >
+          <span className="flex items-center gap-3">
+            <Bot className="h-[17px] w-[17px] shrink-0 text-[var(--pal-amber)]" />
+            {capsuleExpanded && <span>Agent</span>}
+          </span>
+          {capsuleExpanded && (
+            <kbd className="rounded-md bg-[var(--bg-well)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)]">
+              ⌘J
+            </kbd>
+          )}
+          {!capsuleExpanded && <span className={tooltipClass}>{t('agent.orbTitle')}</span>}
+        </button>
 
         <button
           type="button"

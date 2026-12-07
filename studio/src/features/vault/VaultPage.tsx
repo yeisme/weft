@@ -14,6 +14,7 @@ import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { AssetLightbox } from './AssetLightbox'
+import { UNIVERSAL_MEDIA_ACCEPT } from './media/mediaKind'
 import { useVaultIngest } from './useVaultIngest'
 import { VaultDock } from './VaultDock'
 import {
@@ -166,7 +167,7 @@ export function VaultPage() {
         ref={fileInputRef}
         type="file"
         multiple
-        accept="image/png,image/jpeg,image/webp,image/gif,video/*,audio/*"
+        accept={UNIVERSAL_MEDIA_ACCEPT}
         className="hidden"
         onChange={(e) => {
           const files = Array.from(e.target.files ?? [])
@@ -241,6 +242,7 @@ export function VaultPage() {
           invalidateVault()
         }}
         onFindSimilarColor={(hex) => updateUrl({ color: hex })}
+        onSelectAssetId={(assetId) => updateUrl({ asset: assetId })}
       />
 
       {(draggingOver || uploading) && (

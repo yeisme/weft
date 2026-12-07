@@ -498,12 +498,16 @@ export type LinkPurpose = 'cover' | 'example' | 'reference_binding' | 'fixture_v
 
 export type MediaVariant = 'thumb256' | 'preview1024' | 'original'
 
+export type MediaKind = 'image' | 'video' | 'audio' | 'document' | 'interactive'
+
 export interface BlobMetaDTO {
   sha256: string
   size: number
   mime: string
+  media_kind?: MediaKind | string
   width?: number
   height?: number
+  duration_ms?: number
   has_alpha?: boolean
   alpha_coverage?: number
   edge_fringe_ratio?: number
@@ -908,10 +912,24 @@ export interface VaultFacetsResponse {
   tags: FacetBucketDTO[]
 }
 
+export interface TelemetryEventDTO {
+  id: string
+  kind: 'mcp_call' | 'export_compile' | 'translation' | string
+  name: string
+  status: string
+  duration_ms: number
+  meta_json?: Record<string, unknown>
+  created_at: string
+}
+
 export interface MCPToolSummaryDTO {
   name: string
   description: string
+  input_schema?: Record<string, unknown>
+  read_only?: boolean
 }
+
+export type MCPToolDetailDTO = MCPToolSummaryDTO
 
 export interface MCPStatusResponse {
   ready: boolean
@@ -919,10 +937,15 @@ export interface MCPStatusResponse {
   command: string
   args: string[]
   tool_count: number
-  tools: MCPToolSummaryDTO[]
+  tools: MCPToolDetailDTO[]
   vault_asset_count: number
   kit_count: number
   repo_count: number
+  http_endpoint?: string
+  resources_count?: number
+  prompts_count?: number
+  client_snippets?: Record<string, string>
+  recent_calls?: TelemetryEventDTO[]
 }
 
 export interface EvidenceSummaryItemDTO {
@@ -1244,4 +1267,385 @@ export interface OverviewAnalyticsResponse {
   }
   evidence_trend: OverviewEvidenceTrendDTO[]
   active_project?: DramaProjectDTO | null
+  m7_insights?: OverviewM7InsightsDTO
+}
+
+// --- M7 Wire Contracts: Multimodal Demos, Multi-Agent Runtime, AI Translation, MCP 2.0 & 3-Perspective Insights ---
+
+export interface TemplateDemoDTO {
+  id: string
+  source: 'vault' | 'repo' | string
+  repo_id: string
+  package: string
+  solution_id: string
+  role: string
+  title: string
+  summary?: string
+  media_asset_id?: string
+  media_kind: MediaKind | string
+  media_mime?: string
+  media_url: string
+  thumb_url?: string
+  compare_asset_id?: string
+  compare_url?: string
+  poster_asset_id?: string
+  poster_url?: string
+  target_model?: string
+  variables_json?: Record<string, unknown>
+  compiled_preview?: string
+  is_featured: boolean
+  position: number
+  created_at: string
+  updated_at: string
+}
+
+export interface ListTemplateDemosResponse {
+  items: TemplateDemoDTO[]
+  total: number
+}
+
+export interface CreateTemplateDemoRequest {
+  repo_id: string
+  package: string
+  solution_id: string
+  role?: string
+  title: string
+  summary?: string
+  media_asset_id: string
+  compare_asset_id?: string
+  poster_asset_id?: string
+  target_model?: string
+  variables_json?: Record<string, unknown>
+  compiled_preview?: string
+  is_featured?: boolean
+  position?: number
+}
+
+export interface UpdateTemplateDemoRequest {
+  title?: string
+  summary?: string
+  media_asset_id?: string
+  compare_asset_id?: string
+  poster_asset_id?: string
+  target_model?: string
+  variables_json?: Record<string, unknown>
+  compiled_preview?: string
+  is_featured?: boolean
+  position?: number
+}
+
+export interface SeedTemplateDemosResponse {
+  items: TemplateDemoDTO[]
+  reused: boolean
+}
+
+export type AgentProviderKind = 'openai' | 'anthropic' | 'gemini' | 'openai_compatible'
+
+export interface AgentProviderDTO {
+  id: string
+  name: string
+  kind: AgentProviderKind | string
+  base_url?: string
+  default_model: string
+  has_api_key: boolean
+  is_default: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface ListAgentProvidersResponse {
+  items: AgentProviderDTO[]
+}
+
+export interface CreateAgentProviderRequest {
+  name: string
+  kind: AgentProviderKind | string
+  base_url?: string
+  default_model: string
+  api_key?: string
+  is_default?: boolean
+}
+
+export interface UpdateAgentProviderRequest {
+  name?: string
+  kind?: AgentProviderKind | string
+  base_url?: string
+  default_model?: string
+  api_key?: string
+  clear_api_key?: boolean
+  is_default?: boolean
+}
+
+export interface TestAgentProviderResponse {
+  ok: boolean
+  latency_ms: number
+  message: string
+}
+
+export interface AgentProfileDTO {
+  id: string
+  slug: string
+  name: string
+  description?: string
+  icon: string
+  accent_color: string
+  system_prompt: string
+  provider_id?: string
+  model?: string
+  allowed_tools: string[]
+  builtin: boolean
+  enabled: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface ListAgentProfilesResponse {
+  items: AgentProfileDTO[]
+}
+
+export interface CreateAgentProfileRequest {
+  slug?: string
+  name: string
+  description?: string
+  icon?: string
+  accent_color?: string
+  system_prompt: string
+  provider_id?: string
+  model?: string
+  allowed_tools?: string[]
+  enabled?: boolean
+}
+
+export interface UpdateAgentProfileRequest {
+  name?: string
+  description?: string
+  icon?: string
+  accent_color?: string
+  system_prompt?: string
+  provider_id?: string
+  model?: string
+  allowed_tools?: string[]
+  enabled?: boolean
+}
+
+export interface AgentToolCallDTO {
+  tool: string
+  args_summary: string
+  status: 'ok' | 'error' | string
+  duration_ms: number
+  result_preview: string
+}
+
+export type AgentProposalKind =
+  | 'drama_item_patch'
+  | 'template_translation'
+  | 'template_body_patch'
+  | 'demo_preset_draft'
+
+export interface AgentProposalDTO {
+  id: string
+  kind: AgentProposalKind | string
+  title: string
+  summary?: string
+  target_ref: string
+  before_text: string
+  after_text: string
+  patch_payload?: Record<string, unknown>
+  applied: boolean
+}
+
+export type AgentRunMode = 'live_llm' | 'offline_fallback'
+export type AgentRunStatus = 'running' | 'completed' | 'failed' | 'cancelled'
+
+export interface AgentRunDTO {
+  id: string
+  agent_id: string
+  context_kind?: string
+  context_ref?: string
+  prompt: string
+  mode: AgentRunMode | string
+  status: AgentRunStatus | string
+  response_markdown: string
+  tool_calls: AgentToolCallDTO[]
+  proposals: AgentProposalDTO[]
+  applied_count: number
+  duration_ms: number
+  created_at: string
+  completed_at?: string
+}
+
+export interface ListAgentRunsResponse {
+  items: AgentRunDTO[]
+}
+
+export interface CreateAgentRunRequest {
+  agent_id: string
+  prompt: string
+  context_kind?: string
+  context_ref?: string
+  context_payload?: Record<string, unknown>
+  provider_id?: string
+  model?: string
+}
+
+export interface ApplyAgentProposalRequest {
+  proposal_id: string
+}
+
+export interface ApplyAgentProposalResponse {
+  run: AgentRunDTO
+  applied_proposal_id: string
+  message: string
+}
+
+export interface TemplateTranslateRequest {
+  role?: string
+  source_locale?: string
+  target_locale: string
+  provider_id?: string
+  model?: string
+  glossary?: Record<string, string>
+}
+
+export interface TemplateTranslateResponse {
+  repo: string
+  package: string
+  solution_id: string
+  role: string
+  source_locale: string
+  target_locale: string
+  mode: AgentRunMode | string
+  source_body: string
+  translated_body: string
+  source_title?: string
+  translated_title?: string
+  source_summary?: string
+  translated_summary?: string
+  placeholders_source: string[]
+  placeholders_preserved: string[]
+  placeholders_missing: string[]
+  placeholders_extra: string[]
+  fidelity_ok: boolean
+  warnings?: string[]
+}
+
+export interface ApplyTemplateTranslationRequest {
+  role?: string
+  target_locale: string
+  translated_body: string
+  translated_title?: string
+  translated_summary?: string
+  expected_revision?: string
+  force?: boolean
+}
+
+export interface ApplyTemplateTranslationResponse {
+  applied: boolean
+  target_locale: string
+  revision?: string
+}
+
+export interface MCPResourceDTO {
+  uri: string
+  name: string
+  description?: string
+  mimeType?: string
+}
+
+export interface MCPPromptArgDTO {
+  name: string
+  description?: string
+  required?: boolean
+}
+
+export interface MCPPromptDTO {
+  name: string
+  description?: string
+  arguments?: MCPPromptArgDTO[]
+}
+
+export interface MCPJsonRpcRequest {
+  jsonrpc: '2.0'
+  id: string | number
+  method: string
+  params?: Record<string, unknown>
+}
+
+export interface MCPJsonRpcResponse {
+  jsonrpc: '2.0'
+  id: string | number | null
+  result?: unknown
+  error?: {
+    code: number
+    message: string
+    data?: unknown
+  }
+}
+
+export interface OverviewRadarDimensionDTO {
+  axis: string
+  label_zh: string
+  label_en: string
+  score: number
+}
+
+export interface OverviewMediaKindCountDTO {
+  kind: MediaKind | string
+  count: number
+}
+
+export interface OverviewDemoCoverageDTO {
+  total_demos: number
+  templates_with_demo: number
+  coverage_pct: number
+  by_media_kind: OverviewMediaKindCountDTO[]
+}
+
+export interface OverviewTranslationHealthDTO {
+  package: string
+  fresh: number
+  stale: number
+  missing_zh: number
+}
+
+export interface OverviewCategoryTreemapDTO {
+  category: string
+  count: number
+  demo_count: number
+}
+
+export interface OverviewExportTargetCountDTO {
+  target: string
+  count: number
+}
+
+export interface OverviewMcpToolStatDTO {
+  name: string
+  calls: number
+  avg_ms: number
+  error_count: number
+}
+
+export interface OverviewAgentStatDTO {
+  agent_id: string
+  runs: number
+  applied: number
+}
+
+export interface OverviewAgentMcpTelemetryDTO {
+  total_agent_runs: number
+  proposals_applied: number
+  total_mcp_calls: number
+  top_tools: OverviewMcpToolStatDTO[]
+  by_agent: OverviewAgentStatDTO[]
+}
+
+export interface OverviewM7InsightsDTO {
+  radar_dimensions: OverviewRadarDimensionDTO[]
+  demo_coverage: OverviewDemoCoverageDTO
+  translation_health: OverviewTranslationHealthDTO[]
+  category_treemap: OverviewCategoryTreemapDTO[]
+  media_kinds: OverviewMediaKindCountDTO[]
+  export_targets: OverviewExportTargetCountDTO[]
+  agent_mcp_telemetry: OverviewAgentMcpTelemetryDTO
 }

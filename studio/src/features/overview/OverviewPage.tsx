@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
-import { ArrowUpRight } from 'lucide-react'
+import { Activity, ArrowUpRight, Clapperboard, Compass } from 'lucide-react'
 import { getOverviewAnalytics } from '../../api/endpoints/analytics'
 import { seedDemoDramaProject } from '../../api/endpoints/drama'
 import type { RepoDTO } from '../../api/types.gen'
@@ -21,12 +21,17 @@ import {
   TemplateEcosystemCard,
 } from './OverviewCharts'
 import { OverviewHeroCard } from './OverviewHeroCard'
+import { DramaHealthRadarCard, ExportTargetsBarCard } from './OverviewProductionCharts'
+import { AgentMcpTelemetryCard, MediaKindsMatrixCard } from './OverviewTelemetryCharts'
+import { TemplateDemoTreemapCard, TranslationHealthBarCard } from './OverviewTemplateCharts'
 import { VaultSpectrumCard } from './VaultSpectrumCard'
 
 interface ShellContext {
   activeRepoId?: string
   repos: RepoDTO[]
 }
+
+type OverviewPerspective = 'production' | 'templates' | 'telemetry'
 
 export function OverviewPage() {
   const { locale, t } = useI18n()
@@ -38,11 +43,14 @@ export function OverviewPage() {
 
   const pushToast = useUIStore((s) => s.pushToast)
   const triggerStudioAction = useUIStore((s) => s.triggerStudioAction)
+  const setAgentMode = useUIStore((s) => s.setAgentMode)
+  const setMcpHubOpen = useUIStore((s) => s.setMcpHubOpen)
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const authLocked = useUIStore((s) => s.authLocked)
   const writeDisabled = daemonReadonly || authLocked
 
   const repoId = searchParams.get('repo') || activeRepoId || undefined
+  const [perspective, setPerspective] = useState<OverviewPerspective>('production')
   const [seedingDemo, setSeedingDemo] = useState(false)
   const [exportProjectId, setExportProjectId] = useState<string | null>(null)
 
@@ -52,6 +60,7 @@ export function OverviewPage() {
   })
 
   const data = analyticsQuery.data
+  const insights = data?.m7_insights
   const summary = data?.summary ?? {
     drama_project_count: 0,
     drama_completion_pct: 0,
@@ -185,7 +194,7 @@ export function OverviewPage() {
 
   return (
     <div data-testid="overview-page" className="h-full overflow-y-auto bg-[var(--bg-canvas)]">
-      <div className="mx-auto max-w-[1380px] space-y-6 px-6 py-6 pb-16">
+      <div className="mx-auto max-w-[1380px] space-y-6 px-6 py-6 pb-20">
         <OverviewHeroCard
           activeProject={data?.active_project}
           completionPct={summary.drama_completion_pct}
@@ -229,24 +238,111 @@ export function OverviewPage() {
           ))}
         </section>
 
-        {/* 2x2 Visual Analytics Bento Grid */}
-        <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          <DramaStageCoverageCard stages={data?.drama_stages ?? []} />
-          <TemplateEcosystemCard
-            categories={data?.template_categories ?? []}
-            sources={
-              data?.template_sources ?? { local: 0, remote_subscribed: 0, remote_available: 0 }
-            }
-          />
-          <VaultSpectrumCard
-            spectrum={data?.vault_spectrum ?? []}
-            qa={data?.vault_qa ?? { approved: 0, pending: 0, rejected: 0 }}
-            aspects={
-              data?.vault_aspects ?? { square: 0, landscape: 0, wide: 0, portrait: 0 }
-            }
-          />
-          <EvidenceTrendCard trend={data?.evidence_trend ?? []} />
-        </section>
+        {/* 3-Perspective Insights Switcher Pills */}
+        <div
+          role="tablist"
+          aria-label="Darkroom insights perspectives"
+          className="weft-card inline-flex flex-wrap items-center gap-1 rounded-full p-1 text-xs"
+        >
+          {(
+            [
+              ['production', Clapperboard, t('overview.perspectiveProduction')],
+              ['templates', Compass, t('overview.perspectiveTemplates')],
+              ['telemetry', Activity, t('overview.perspectiveTelemetry')],
+            ] as const
+          ).map(([id, Icon, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={perspective === id}
+              data-testid={`overview-perspective-${id}`}
+              onClick={() => setPerspective(id)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 font-medium transition-all cursor-pointer ${
+                perspective === id
+                  ? 'bg-[var(--accent)] font-semibold text-[var(--accent-fg)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Perspective 1: Production Overview (Default) */}
+        {perspective === 'production' && (
+          <section data-testid="overview-panel-production" className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <DramaHealthRadarCard
+              dimensions={insights?.radar_dimensions}
+              stages={data?.drama_stages ?? []}
+              onDrillDown={() =>
+                navigate(buildDramaUrl({ project: data?.active_project?.id }))
+              }
+            />
+            <ExportTargetsBarCard
+              targets={insights?.export_targets}
+              onDrillDown={() => {
+                if (data?.active_project?.id) setExportProjectId(data.active_project.id)
+                else navigate(buildDramaUrl())
+              }}
+            />
+            <DramaStageCoverageCard stages={data?.drama_stages ?? []} />
+            <TemplateEcosystemCard
+              categories={data?.template_categories ?? []}
+              sources={
+                data?.template_sources ?? { local: 0, remote_subscribed: 0, remote_available: 0 }
+              }
+            />
+            <div className="lg:col-span-2">
+              <EvidenceTrendCard trend={data?.evidence_trend ?? []} />
+            </div>
+          </section>
+        )}
+
+        {/* Perspective 2: Templates & Translation Health */}
+        {perspective === 'templates' && (
+          <section data-testid="overview-panel-templates" className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <TemplateDemoTreemapCard
+              items={insights?.category_treemap}
+              demoCoverage={insights?.demo_coverage}
+              onSelectCategory={(category) =>
+                navigate(buildTemplatesUrl({ repo: repoId, category }))
+              }
+            />
+            <TranslationHealthBarCard
+              items={insights?.translation_health}
+              onSelectPackage={(pkg) =>
+                navigate(buildTemplatesUrl({ repo: repoId, category: pkg }))
+              }
+            />
+          </section>
+        )}
+
+        {/* Perspective 3: Darkroom & Agent Telemetry */}
+        {perspective === 'telemetry' && (
+          <section data-testid="overview-panel-telemetry" className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <VaultSpectrumCard
+              spectrum={data?.vault_spectrum ?? []}
+              qa={data?.vault_qa ?? { approved: 0, pending: 0, rejected: 0 }}
+              aspects={
+                data?.vault_aspects ?? { square: 0, landscape: 0, wide: 0, portrait: 0 }
+              }
+            />
+            <MediaKindsMatrixCard
+              mediaKinds={insights?.media_kinds}
+              aspects={
+                data?.vault_aspects ?? { square: 0, landscape: 0, wide: 0, portrait: 0 }
+              }
+              onOpenVault={() => navigate(buildVaultUrl())}
+            />
+            <AgentMcpTelemetryCard
+              telemetry={insights?.agent_mcp_telemetry}
+              onOpenMcpHub={() => setMcpHubOpen(true)}
+              onOpenAgent={() => setAgentMode('docked')}
+            />
+          </section>
+        )}
 
         {/* Quick Launch Row */}
         <section className="space-y-3">

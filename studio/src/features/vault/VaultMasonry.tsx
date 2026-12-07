@@ -1,7 +1,17 @@
-import { AlertTriangle, Check, Eye, Lock } from 'lucide-react'
+import {
+  AlertTriangle,
+  Check,
+  Code2,
+  Eye,
+  FileText,
+  Film,
+  Lock,
+  Music,
+} from 'lucide-react'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO, QAStatus } from '../../api/types.gen'
 import { useI18n } from '../../i18n'
+import { isSandboxedHtmlOrSvg, resolveAssetMediaKind } from './media/mediaKind'
 import { VaultEmptyState } from './VaultEmptyState'
 
 export type VaultGalleryLayout = 'masonry' | 'grid'
@@ -105,7 +115,12 @@ export function VaultMasonry({
         >
           {assets.map((asset) => {
             const checked = selectedSet.has(asset.id)
-            const hasAlpha = Boolean(asset.blob?.has_alpha || asset.blob?.mime === 'image/png')
+            const mediaKind = resolveAssetMediaKind(asset)
+            const isRasterImage =
+              mediaKind === 'image' && !isSandboxedHtmlOrSvg(asset.blob?.mime, mediaKind)
+            const hasAlpha = Boolean(
+              isRasterImage && (asset.blob?.has_alpha || asset.blob?.mime === 'image/png'),
+            )
             const fakeAlpha = Boolean(asset.blob?.fake_alpha_suspect)
             const thumbUrl = resolveAssetMediaUrl(asset.id, 'preview1024')
             const title = asset.title || asset.id
@@ -146,14 +161,36 @@ export function VaultMasonry({
                     layout === 'grid' ? 'h-full' : 'min-h-[120px]'
                   } ${hasAlpha ? 'group-hover:weft-checkerboard' : ''}`}
                 >
-                  <img
-                    src={thumbUrl}
-                    alt={title}
-                    loading="lazy"
-                    className={`block w-full transition-transform duration-500 group-hover:scale-[1.02] ${
-                      layout === 'grid' ? 'h-full object-cover' : 'h-auto object-cover'
-                    }`}
-                  />
+                  {isRasterImage ? (
+                    <img
+                      src={thumbUrl}
+                      alt={title}
+                      loading="lazy"
+                      className={`block w-full transition-transform duration-500 group-hover:scale-[1.02] ${
+                        layout === 'grid' ? 'h-full object-cover' : 'h-auto object-cover'
+                      }`}
+                    />
+                  ) : (
+                    <div className="flex aspect-[16/11] w-full flex-col items-center justify-center gap-2 bg-[var(--bg-elevated)]/70 p-5 text-center">
+                      <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--bg-well)] text-[var(--pal-amber)]">
+                        {mediaKind === 'video' ? (
+                          <Film className="h-5 w-5" />
+                        ) : mediaKind === 'audio' ? (
+                          <Music className="h-5 w-5 text-[var(--pal-teal)]" />
+                        ) : mediaKind === 'interactive' || asset.blob?.mime === 'image/svg+xml' ? (
+                          <Code2 className="h-5 w-5 text-[var(--pal-violet)]" />
+                        ) : (
+                          <FileText className="h-5 w-5 text-[var(--pal-sky)]" />
+                        )}
+                      </span>
+                      <span className="line-clamp-2 text-xs font-medium text-[var(--text-primary)]">
+                        {title}
+                      </span>
+                      <span className="rounded-full bg-[var(--bg-canvas)]/70 px-2.5 py-0.5 font-mono text-[10px] uppercase text-[var(--text-muted)]">
+                        {asset.blob?.mime || mediaKind}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Fake-Alpha Warning Dot ONLY when fake_alpha_suspect === true */}

@@ -1,5 +1,7 @@
 import { QueryClient } from '@tanstack/react-query'
 import { isWeftAPIError } from '../api/client'
+import type { ListAgentRunsParams } from '../api/endpoints/agents'
+import type { ListTemplateDemosParams } from '../api/endpoints/demos'
 import type { ListEvidenceParams } from '../api/endpoints/evidence'
 import type { ListSolutionsParams } from '../api/endpoints/solutions'
 import type { ListAssetsParams, ListLinksParams } from '../api/endpoints/vault'
@@ -43,6 +45,13 @@ export const queryKeys = {
   remoteSources: ['remoteSources'] as const,
   remoteCatalog: (sourceId: string) => ['remoteCatalog', sourceId] as const,
   overviewAnalytics: (repoId?: string) => ['overviewAnalytics', repoId ?? ''] as const,
+  templateDemosAll: ['templateDemos'] as const,
+  templateDemos: (params?: ListTemplateDemosParams) => ['templateDemos', params ?? {}] as const,
+  agentProviders: ['agentProviders'] as const,
+  agentProfiles: ['agentProfiles'] as const,
+  agentRunsAll: ['agentRuns'] as const,
+  agentRuns: (params?: ListAgentRunsParams) => ['agentRuns', params ?? {}] as const,
+  agentRun: (runId: string) => ['agentRun', runId] as const,
 }
 
 export function createStudioQueryClient(): QueryClient {

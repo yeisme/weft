@@ -10,7 +10,8 @@ import type {
   InputSpecDTO,
   UpdateDramaStageItemRequest,
 } from '../../api/types.gen'
-import { buildDesignerUrl } from '../../app/router'
+import { buildDesignerUrl, buildVaultUrl } from '../../app/router'
+import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
 import { Button } from '../../components/ui/Button'
 import type { CustomSelectOption } from '../../components/ui/CustomSelect'
 import { host } from '../../host'
@@ -350,12 +351,14 @@ export function DramaItemComposer({
                   <span>{copied ? t('designer.copied') : t('compose.copyPrompt')}</span>
                 </Button>
               </div>
-              <pre
-                data-testid="drama-compiled-preview"
-                className="min-h-[260px] flex-1 overflow-auto whitespace-pre-wrap break-words font-mono text-[12px] leading-relaxed text-[var(--text-primary)]"
-              >
-                {compiledOutput.trim() || t('drama.compiledEmptyHint')}
-              </pre>
+              <WeftMarkdown
+                testId="drama-compiled-preview"
+                content={compiledOutput}
+                emptyText={t('drama.compiledEmptyHint')}
+                compact
+                className="min-h-[260px] flex-1"
+                onAssetClick={(assetId) => navigate(buildVaultUrl({ asset: assetId }))}
+              />
             </div>
           </div>
         )}
