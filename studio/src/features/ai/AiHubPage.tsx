@@ -201,8 +201,12 @@ export function AiHubPage() {
                         aria-label={`Delete ${skill.name}`}
                         onClick={async (e) => {
                           e.stopPropagation()
-                          await deleteSkill(skill.id)
-                          void qc.invalidateQueries({ queryKey: queryKeys.skills })
+                          try {
+                            await deleteSkill(skill.id)
+                            void qc.invalidateQueries({ queryKey: queryKeys.skills })
+                          } catch (err) {
+                            pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+                          }
                         }}
                         className="rounded p-1 text-[var(--ink-3)] hover:text-[var(--danger)] cursor-pointer"
                       >
@@ -290,12 +294,18 @@ export function AiHubPage() {
                             variant="primary"
                             disabled={daemonReadonly}
                             onClick={async () => {
-                              const res = await applySkillProposal(run.id, prop.id)
-                              void qc.invalidateQueries({ queryKey: queryKeys.skillRunsAll })
-                              void qc.invalidateQueries({ queryKey: queryKeys.changes })
-                              pushToast({ tone: 'success', title: res.message || t('common.applied') })
-                              if (res.change_id) {
-                                setUndoBanner({ changeId: res.change_id, summary: res.message })
+                              try {
+                                const res = await applySkillProposal(run.id, prop.id)
+                                void qc.invalidateQueries({ queryKey: queryKeys.skillRunsAll })
+                                void qc.invalidateQueries({ queryKey: queryKeys.changes })
+                                void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
+                                void qc.invalidateQueries({ queryKey: queryKeys.tags })
+                                pushToast({ tone: 'success', title: res.message || t('common.applied') })
+                                if (res.change_id) {
+                                  setUndoBanner({ changeId: res.change_id, summary: res.message })
+                                }
+                              } catch (err) {
+                                pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
                               }
                             }}
                           >
@@ -335,13 +345,17 @@ export function AiHubPage() {
                               size="xs"
                               variant="ghost"
                               onClick={async () => {
-                                const res = await undoChange(chg.id)
-                                void qc.invalidateQueries({ queryKey: queryKeys.changes })
-                                void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
-                                pushToast({
-                                  tone: 'success',
-                                  title: t('library.undoApplied', { count: res.restored_count }),
-                                })
+                                try {
+                                  const res = await undoChange(chg.id)
+                                  void qc.invalidateQueries({ queryKey: queryKeys.changes })
+                                  void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
+                                  pushToast({
+                                    tone: 'success',
+                                    title: t('library.undoApplied', { count: res.restored_count }),
+                                  })
+                                } catch (err) {
+                                  pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+                                }
                               }}
                             >
                               <RotateCcw className="h-3 w-3" />
