@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yeisme/weft/internal/acp/remote"
 	"github.com/yeisme/weft/internal/agent"
 	"github.com/yeisme/weft/internal/capture"
 	"github.com/yeisme/weft/internal/domain"
@@ -22,13 +23,14 @@ import (
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
-// Manager orchestrates BYOK, ACP stdio, and Headless CLI agent execution,
-// per-agent concurrency pools, sandboxed env/workdir checks, and SSE streaming.
+// Manager orchestrates BYOK, ACP stdio, Headless CLI, and Remote ACP (`acp.remote.v1`)
+// agent execution, per-agent concurrency pools, sandboxed env/workdir checks, and SSE streaming.
 type Manager struct {
 	store      *store.Store
 	index      *index.Engine
 	creds      *agent.Credentials
 	hub        events.Publisher
+	remoteHub  *remote.Hub
 	dataDir    string
 	httpClient *http.Client
 
@@ -40,17 +42,30 @@ type Manager struct {
 }
 
 func NewManager(st *store.Store, idx *index.Engine, creds *agent.Credentials, hub events.Publisher, dataDir string, cli *http.Client) *Manager {
+	var rHub *remote.Hub
+	if st != nil {
+		rHub = remote.NewHub(st, creds, remote.NewClient(cli), remote.NewRegistry(""), hub)
+	}
 	return &Manager{
 		store:      st,
 		index:      idx,
 		creds:      creds,
 		hub:        hub,
+		remoteHub:  rHub,
 		dataDir:    strings.TrimSpace(dataDir),
 		httpClient: cli,
 		sems:       make(map[string]chan struct{}),
 		semCaps:    make(map[string]int),
 		cancels:    make(map[string]context.CancelFunc),
 	}
+}
+
+// RemoteHub returns the paired acp.remote.v1 Hub manager.
+func (m *Manager) RemoteHub() *remote.Hub {
+	if m == nil {
+		return nil
+	}
+	return m.remoteHub
 }
 
 // BuildSanitizedEnv builds a minimal child-process environment containing ONLY
@@ -221,6 +236,24 @@ func (m *Manager) CheckHealth(ctx context.Context, idOrSlug string) (apitypes.AC
 			status, lastErr, msg = "error", wdErr.Error(), wdErr.Error()
 		} else {
 			ok, status, msg = true, "ready", fmt.Sprintf("Headless CLI %q found in PATH", filepath.Base(ag.Command))
+		}
+	case domain.AgentKindACPRemote:
+		engID := remote.EngineID(strings.TrimSpace(ag.EngineID))
+		if vErr := remote.ValidateRemoteEngine(engID); vErr != nil {
+			status, lastErr, msg = "error", vErr.Error(), vErr.Error()
+		} else if strings.TrimSpace(ag.RemoteNodeID) == "" {
+			status, lastErr, msg = "error", "remote_node_id is required", "Remote ACP agent is not bound to a remote node"
+		} else if m.remoteHub == nil {
+			status, lastErr, msg = "unavailable", "remote hub unavailable", "Remote ACP hub unavailable"
+		} else {
+			_, hRes, hErr := m.remoteHub.CheckNodeHealth(ctx, ag.RemoteNodeID)
+			if hErr != nil {
+				status, lastErr, msg = "unavailable", domain.RedactSensitiveText(hErr.Error()), "Remote node lookup failed"
+			} else if !hRes.OK {
+				status, lastErr, msg = string(hRes.State), hRes.Message, hRes.Message
+			} else {
+				ok, status, msg = true, "ready", fmt.Sprintf("Remote %s (%s) ready", ag.EngineID, hRes.Message)
+			}
 		}
 	}
 
@@ -431,6 +464,25 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 		}
 		replyMD, providerMode = domain.RedactSensitiveText(out), "headless_cli"
 		proposals = buildSafeProposals(sess.Locale, assets, proj)
+	case domain.AgentKindACPRemote:
+		engID := remote.EngineID(strings.TrimSpace(ag.EngineID))
+		if vErr := remote.ValidateRemoteEngine(engID); vErr != nil {
+			return m.finishFailedTurn(ctx, sess, ag, started, vErr), vErr
+		}
+		if m.remoteHub == nil {
+			rErr := domain.NewError(domain.ErrDaemonRequired, "remote ACP hub unavailable")
+			return m.finishFailedTurn(ctx, sess, ag, started, rErr), rErr
+		}
+		res, runErr := m.remoteHub.ExecuteTurn(
+			ctx, ag.RemoteNodeID, engID, sess.ID, fullPrompt,
+			time.Duration(ag.TimeoutSec)*time.Second,
+			func(delta string) { onChunk(StreamChunk{Kind: "text", Content: delta}) },
+		)
+		if runErr != nil {
+			return m.finishFailedTurn(ctx, sess, ag, started, runErr), runErr
+		}
+		replyMD, providerMode = domain.RedactSensitiveText(res.Output), "acp_remote"
+		proposals = buildSafeProposals(sess.Locale, assets, proj)
 	default:
 		return m.finishFailedTurn(ctx, sess, ag, started, errors.New("unsupported agent kind")), errors.New("unsupported agent kind")
 	}
@@ -544,6 +596,22 @@ func (m *Manager) CompleteWithAgent(ctx context.Context, agentIDOrSlug, systemPr
 			Env: BuildSanitizedEnv(ag.EnvAllowlist), Timeout: time.Duration(ag.TimeoutSec) * time.Second,
 		}, combined, nil)
 		return domain.RedactSensitiveText(out), "headless_cli", err
+	case domain.AgentKindACPRemote:
+		engID := remote.EngineID(strings.TrimSpace(ag.EngineID))
+		if vErr := remote.ValidateRemoteEngine(engID); vErr != nil {
+			return "", "", vErr
+		}
+		if m.remoteHub == nil {
+			return "", "", domain.NewError(domain.ErrDaemonRequired, "remote ACP hub unavailable")
+		}
+		res, runErr := m.remoteHub.ExecuteTurn(
+			ctx, ag.RemoteNodeID, engID, "complete_"+store.NewULID(), combined,
+			time.Duration(ag.TimeoutSec)*time.Second, nil,
+		)
+		if runErr != nil {
+			return "", "acp_remote", runErr
+		}
+		return domain.RedactSensitiveText(res.Output), "acp_remote", nil
 	default:
 		return "", "", domain.NewError(domain.ErrInvalidArgument, "unsupported agent kind")
 	}

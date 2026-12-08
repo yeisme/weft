@@ -21,6 +21,9 @@ const (
 	EventAgentStatus     EventType = "agent.status"
 	EventEngineRun       EventType = "engine.run"
 	EventTranslation     EventType = "translation.updated"
+	EventCanvasUpdated   EventType = "canvas.updated"
+	EventResearchDigest  EventType = "research.digest"
+	EventRemoteACPNode   EventType = "acp.remote.node"
 	EventDaemonState     EventType = "daemon.state"
 	EventResync          EventType = "resync"
 )

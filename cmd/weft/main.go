@@ -23,6 +23,7 @@ import (
 	"github.com/yeisme/weft/internal/kernel"
 	"github.com/yeisme/weft/internal/mcpserver"
 	"github.com/yeisme/weft/internal/platform"
+	"github.com/yeisme/weft/internal/research"
 	"github.com/yeisme/weft/internal/vault/index"
 	"github.com/yeisme/weft/internal/vault/pack"
 	"github.com/yeisme/weft/internal/vault/phash"
@@ -149,6 +150,7 @@ func runServerCmd(ctx context.Context, isUp bool, args []string, stdout, stderr 
 		Addr: strings.TrimSpace(*addr), UseUDS: !isUp && (*useUDS || strings.TrimSpace(*addr) == ""),
 		EnableUI: isUp, DevReusableToken: *devReuse, DevUIURL: *devUI, AllowedOrigins: devOrigins,
 		WatchDirs: app.ParseWatchDirs(os.Getenv(app.EnvWatchDirs), watchDirs), TokenOutPath: *tokenOut, IdleTimeout: effIdle,
+		ResearchTickInterval: research.DefaultTickInterval,
 	})
 	if err != nil {
 		return failErr(stderr, err)

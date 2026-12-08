@@ -50,6 +50,7 @@ func toACPAgentDTO(a domain.ACPAgent) apitypes.ACPAgentDTO {
 		AllowedDirs: nonNilStrs(a.AllowedDirs), EnvAllowlist: nonNilStrs(a.EnvAllowlist),
 		Enabled: a.Enabled, Builtin: a.Builtin, Status: a.Status,
 		LastHealthAt: a.LastHealthAt, LastError: a.LastError,
+		RemoteNodeID: a.RemoteNodeID, EngineID: a.EngineID,
 		CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt,
 	}
 }
@@ -124,6 +125,7 @@ func (s *Server) handleCreateACPAgent(w http.ResponseWriter, r *http.Request) {
 		Command: req.Command, Args: req.Args, Workdir: req.Workdir,
 		SandboxMode: domain.SandboxMode(req.SandboxMode), MaxConcurrency: req.MaxConcurrency,
 		TimeoutSec: req.TimeoutSec, AllowedDirs: req.AllowedDirs, EnvAllowlist: req.EnvAllowlist,
+		RemoteNodeID: req.RemoteNodeID, EngineID: req.EngineID,
 		Enabled: enabled, Status: "idle",
 	})
 	if err != nil {
@@ -176,6 +178,12 @@ func (s *Server) handlePatchACPAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.EnvAllowlist != nil {
 		cur.EnvAllowlist = *req.EnvAllowlist
+	}
+	if req.RemoteNodeID != nil && !cur.Builtin {
+		cur.RemoteNodeID = *req.RemoteNodeID
+	}
+	if req.EngineID != nil && !cur.Builtin {
+		cur.EngineID = *req.EngineID
 	}
 	if req.Enabled != nil {
 		cur.Enabled = *req.Enabled

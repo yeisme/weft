@@ -30,6 +30,7 @@ import (
 	"github.com/yeisme/weft/internal/kernel"
 	"github.com/yeisme/weft/internal/mcpserver"
 	"github.com/yeisme/weft/internal/platform"
+	"github.com/yeisme/weft/internal/research"
 	"github.com/yeisme/weft/internal/skills"
 	"github.com/yeisme/weft/internal/translate"
 	"github.com/yeisme/weft/internal/vault/cas"
@@ -67,8 +68,10 @@ func (e *AlreadyRunningError) Unwrap() error { return daemon.ErrLockHeld }
 type ServerConfig struct {
 	Version, Addr, DataDir, DevUIURL, APIToken, TokenOutPath string
 	UseUDS, ReadOnly, EnableUI, DevReusableToken             bool
+	DisableResearchScheduler                                 bool
 	AllowedOrigins, WatchDirs                                []string
 	WatchFolderInterval, IdleTimeout, ShutdownTimeout        time.Duration
+	ResearchTickInterval                                     time.Duration
 }
 
 type LocalBundle struct {
@@ -115,6 +118,7 @@ type Runtime struct {
 	vaultSvc                              *ingest.Service
 	index                                 *index.Engine
 	autoEng                               *engine.Engine
+	researchSched                         *research.Scheduler
 	watchFolderDone                       chan struct{}
 	mediaServer                           *httpapi.MediaServer
 	httpServer                            *http.Server
@@ -266,6 +270,10 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 	deployEng := deploy.NewEngine(deploy.Config{
 		Store: vaultSvc.Store(), Vault: vaultSvc, Creds: creds, Hub: hub, DataDir: paths.DataDir,
 	})
+	researchRunner := research.NewRunner(research.RunnerConfig{
+		Store: vaultSvc.Store(), Vault: vaultSvc, Index: idx, ACP: acpMgr, Hub: hub,
+	})
+	researchSched := research.NewScheduler(vaultSvc.Store(), researchRunner, cfg.ResearchTickInterval)
 	core := kernel.NewCoreService(kernel.CoreServiceConfig{Version: ver, ReadOnly: cfg.ReadOnly, Vault: vaultSvc, Events: hub})
 
 	var (
@@ -343,7 +351,7 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 
 	baseCtx, baseCancel := context.WithCancel(context.Background())
 	rt := &Runtime{
-		version: ver, paths: paths, vaultSvc: vaultSvc, index: idx, autoEng: autoEng, mediaServer: mediaSrv, ctrlListener: ctrlLn,
+		version: ver, paths: paths, vaultSvc: vaultSvc, index: idx, autoEng: autoEng, researchSched: researchSched, mediaServer: mediaSrv, ctrlListener: ctrlLn,
 		endpoint: endpoint, loginURL: loginURL, apiToken: apiToken,
 		shutdownTimeout: cfg.ShutdownTimeout, baseCancel: baseCancel,
 		drainCh: make(chan struct{}), serveErrCh: make(chan error, 1),
@@ -357,12 +365,16 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 	if !cfg.ReadOnly {
 		_ = autoEng.Start(baseCtx)
 		cleanups = append(cleanups, func() { autoEng.Stop() })
+		if !cfg.DisableResearchScheduler {
+			researchSched.Start(baseCtx)
+			cleanups = append(cleanups, func() { researchSched.Stop() })
+		}
 	}
 
 	var handler http.Handler = httpapi.NewServer(core, httpapi.Options{
 		DataDir: paths.DataDir, AllowedOrigins: extraOrigins, Auth: authMgr, RequireToken: requireToken,
 		EventHub: hub, UIHandler: uiHandler, VaultService: vaultSvc, Index: idx, Capture: capSvc, Skills: skillEng,
-		ACP: acpMgr, Translate: transSvc, Engine: autoEng, Deploy: deployEng,
+		ACP: acpMgr, RemoteACP: acpMgr.RemoteHub(), Research: researchRunner, Translate: transSvc, Engine: autoEng, Deploy: deployEng,
 		Credentials: creds, MediaServer: mediaSrv,
 		Drain: func(context.Context) (apitypes.DrainResponse, error) {
 			rt.triggerDrain()
@@ -452,6 +464,9 @@ func (r *Runtime) Shutdown(ctx context.Context) error {
 		}
 		if r.autoEng != nil {
 			r.autoEng.Stop()
+		}
+		if r.researchSched != nil {
+			r.researchSched.Stop()
 		}
 		if r.watchFolderDone != nil {
 			<-r.watchFolderDone

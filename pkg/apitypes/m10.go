@@ -22,6 +22,8 @@ type ACPAgentDTO struct {
 	Status         string    `json:"status"`
 	LastHealthAt   string    `json:"last_health_at,omitempty"`
 	LastError      string    `json:"last_error,omitempty"`
+	RemoteNodeID   string    `json:"remote_node_id,omitempty"`
+	EngineID       string    `json:"engine_id,omitempty"`
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
 }
@@ -54,6 +56,8 @@ type CreateACPAgentRequest struct {
 	TimeoutSec     int      `json:"timeout_sec,omitempty"`
 	AllowedDirs    []string `json:"allowed_dirs,omitempty"`
 	EnvAllowlist   []string `json:"env_allowlist,omitempty"`
+	RemoteNodeID   string   `json:"remote_node_id,omitempty"`
+	EngineID       string   `json:"engine_id,omitempty"`
 	Enabled        *bool    `json:"enabled,omitempty"`
 }
 
@@ -68,6 +72,8 @@ type PatchACPAgentRequest struct {
 	TimeoutSec     *int      `json:"timeout_sec,omitempty"`
 	AllowedDirs    *[]string `json:"allowed_dirs,omitempty"`
 	EnvAllowlist   *[]string `json:"env_allowlist,omitempty"`
+	RemoteNodeID   *string   `json:"remote_node_id,omitempty"`
+	EngineID       *string   `json:"engine_id,omitempty"`
 	Enabled        *bool     `json:"enabled,omitempty"`
 }
 
