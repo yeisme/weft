@@ -201,8 +201,8 @@ export function TagGalleryCard({
               </span>
             </div>
 
-            <div className="flex items-center justify-between gap-2 text-[10px]">
-              <span className="inline-flex min-w-0 items-center gap-1.5 text-[var(--ink-3)]">
+            <div className="relative flex min-h-[20px] items-center text-[10px]">
+              <span className="inline-flex min-w-0 flex-1 items-center gap-1.5 text-[var(--ink-3)]">
                 {groupColor && (
                   <span
                     className="h-1.5 w-1.5 shrink-0 rounded-full"
@@ -214,7 +214,7 @@ export function TagGalleryCard({
                 </span>
               </span>
 
-              <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
+              <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center gap-0.5 rounded-[7px] bg-[var(--bg-surface)]/95 pl-2 opacity-0 backdrop-blur-xs transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
                 <button
                   type="button"
                   title={ct('tags.filterTag')}

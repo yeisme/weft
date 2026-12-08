@@ -205,7 +205,7 @@ export function AudioCardPreview({
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-2 pr-6">
+      <div className="flex items-center justify-between gap-2 pr-8">
         <span className="truncate text-xs font-semibold text-[var(--ink)]">
           {asset.title || asset.id}
         </span>

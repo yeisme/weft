@@ -204,7 +204,7 @@ export function AssetCardPreview({ asset, cardScale = 'md' }: AssetCardPreviewPr
             </p>
           </div>
 
-          <div className="flex items-center justify-between gap-1.5 pr-6 text-[10px] text-[var(--ink-3)]">
+          <div className="flex items-center justify-between gap-1.5 pr-8 text-[10px] text-[var(--ink-3)]">
             <div className="flex min-w-0 items-center gap-1 overflow-hidden">
               {topTags.map((tag) => (
                 <span
@@ -264,7 +264,7 @@ export function AssetCardPreview({ asset, cardScale = 'md' }: AssetCardPreviewPr
           ))}
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-[var(--line)] bg-[var(--bg-surface)] px-2.5 py-1.5 pr-7 text-[10px] text-[var(--ink-3)]">
+        <div className="flex items-center justify-between gap-2 border-t border-[var(--line)] bg-[var(--bg-surface)] px-2.5 py-2 pr-9 text-[10px] text-[var(--ink-3)]">
           <span>{localizeMediaBadge(locale, 'document', true)}</span>
           {asset.rating > 0 && (
             <span
@@ -345,7 +345,7 @@ export function AssetCardPreview({ asset, cardScale = 'md' }: AssetCardPreviewPr
         </p>
       </div>
 
-      <div className="flex items-center justify-between gap-2 pr-6 text-[10px] text-[var(--ink-3)]">
+      <div className="flex items-center justify-between gap-2 pr-8 text-[10px] text-[var(--ink-3)]">
         <span className="shrink-0 font-mono tabular-nums">
           {charCount > 0 ? lct('card.charCount', { count: charCount }) : isWeb ? lct('card.webLink') : ''}
         </span>

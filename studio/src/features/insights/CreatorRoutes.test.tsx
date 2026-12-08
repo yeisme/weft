@@ -299,6 +299,20 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
       'typography2',
     ])
     expect(new Set(Object.values(labels)).size).toBe(5)
+    expect(Object.values(labels).every((v) => v.length <= 5)).toBe(true)
+
+    const starterLabels = buildDisambiguatedTagLabels([
+      'editorial',
+      'lang:markdown',
+      'design-system',
+      'color',
+      'design',
+      'swiss',
+      'ai',
+    ])
+    expect(new Set(Object.values(starterLabels)).size).toBe(7)
+    expect(Object.values(starterLabels).every((v) => v.length <= 5)).toBe(true)
+    expect(starterLabels['design-system']).not.toBe(starterLabels['design'])
   })
 
   it('renders Tags Visual Gallery & Table toggle, Bilingual Monetize Storefront, and AI/MCP Hub cleanly', async () => {

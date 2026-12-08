@@ -212,7 +212,10 @@ describe('BuildProjectSwitcher, MarkdownFormatBar, PackAuditRing & BuildPage', (
 
     const textarea = screen.getByTestId('harness-textarea') as HTMLTextAreaElement
 
-    fireEvent.click(screen.getByTestId('md-btn-h1'))
+    const h1Btn = screen.getByTestId('md-btn-h1')
+    expect(h1Btn).toHaveAttribute('aria-label', 'H1')
+    expect(h1Btn.textContent).toBe('')
+    fireEvent.click(h1Btn)
     expect(textarea.value).toContain('# 章节标题')
 
     fireEvent.click(screen.getByTestId('md-btn-checklist'))

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
   Bold,
@@ -66,30 +67,55 @@ export function MarkdownFormatBar({
 }: MarkdownFormatBarProps) {
   const { ct } = useCraftT()
   const pushToast = useUIStore((s) => s.pushToast)
-  const pickerRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLDivElement>(null)
+  const popoverRef = useRef<HTMLDivElement>(null)
 
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [popoverPos, setPopoverPos] = useState<{ top: number; left: number; width: number } | null>(
+    null,
+  )
   const [pickerTab, setPickerTab] = useState<'project' | 'vault'>(
     projectAssets.length > 0 ? 'project' : 'vault',
   )
   const [search, setSearch] = useState('')
   const [brokenThumbs, setBrokenThumbs] = useState<Record<string, boolean>>({})
 
+  const updatePopoverPos = useCallback(() => {
+    const rect = triggerRef.current?.getBoundingClientRect()
+    if (!rect || typeof window === 'undefined') return
+    const width = Math.min(340, Math.max(260, window.innerWidth - 24))
+    const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12))
+    const estHeight = 320
+    const belowTop = rect.bottom + 6
+    const top =
+      belowTop + estHeight <= window.innerHeight - 12
+        ? belowTop
+        : Math.max(12, Math.min(rect.top - estHeight - 6, window.innerHeight - estHeight - 12))
+    setPopoverPos({ top, left, width })
+  }, [])
+
   useEffect(() => {
     if (!pickerOpen) return
     const onPointerDown = (e: MouseEvent) => {
-      if (!pickerRef.current?.contains(e.target as Node)) setPickerOpen(false)
+      const target = e.target as Node
+      if (!triggerRef.current?.contains(target) && !popoverRef.current?.contains(target)) {
+        setPickerOpen(false)
+      }
     }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setPickerOpen(false)
     }
     document.addEventListener('mousedown', onPointerDown)
     window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('resize', updatePopoverPos)
+    window.addEventListener('scroll', updatePopoverPos, true)
     return () => {
       document.removeEventListener('mousedown', onPointerDown)
       window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('resize', updatePopoverPos)
+      window.removeEventListener('scroll', updatePopoverPos, true)
     }
-  }, [pickerOpen])
+  }, [pickerOpen, updatePopoverPos])
 
   const vaultQuery = useQuery({
     queryKey: queryKeys.vaultAssets({ q: search || undefined, limit: 24 }),
@@ -177,9 +203,14 @@ export function MarkdownFormatBar({
     pushToast({ tone: 'success', title: ct('mdBar.assetInserted') })
   }
 
-  const buttons: ReadonlyArray<{ id: MarkdownInsertAction; label: string; icon: typeof Heading1 }> = [
-    { id: 'h1', label: ct('mdBar.h1'), icon: Heading1 },
-    { id: 'h2', label: ct('mdBar.h2'), icon: Heading2 },
+  const buttons: ReadonlyArray<{
+    id: MarkdownInsertAction
+    label: string
+    icon: typeof Heading1
+    iconOnly?: boolean
+  }> = [
+    { id: 'h1', label: ct('mdBar.h1'), icon: Heading1, iconOnly: true },
+    { id: 'h2', label: ct('mdBar.h2'), icon: Heading2, iconOnly: true },
     { id: 'bold', label: ct('mdBar.bold'), icon: Bold },
     { id: 'code', label: ct('mdBar.code'), icon: Code2 },
     { id: 'checklist', label: ct('mdBar.checklist'), icon: CheckSquare },
@@ -187,140 +218,157 @@ export function MarkdownFormatBar({
     { id: 'collapse', label: ct('mdBar.collapse'), icon: ChevronRightSquare },
   ]
 
+  const pickerDialog =
+    pickerOpen ? (
+      <div
+        ref={popoverRef}
+        role="dialog"
+        aria-label={ct('mdBar.insertAsset')}
+        data-testid="md-asset-picker-popover"
+        style={
+          popoverPos
+            ? { top: popoverPos.top, left: popoverPos.left, width: popoverPos.width }
+            : { top: 80, left: 16, width: 320 }
+        }
+        className="weft-glass-float fixed z-50 rounded-[14px] p-2.5"
+      >
+        <div className="mb-2 flex items-center gap-1.5">
+          <div className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 focus-within:border-[var(--line-strong)]">
+            <Search className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />
+            <input
+              autoFocus
+              data-testid="md-asset-picker-search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={ct('mdBar.assetSearch')}
+              className="min-w-0 flex-1 bg-transparent text-[11px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                className="text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+          <SegmentedPill
+            size="xs"
+            value={pickerTab}
+            onChange={setPickerTab}
+            options={[
+              {
+                value: 'project',
+                label: ct('mdBar.assetTabProject'),
+                count: projectAssets.length,
+                testId: 'md-asset-tab-project',
+              },
+              {
+                value: 'vault',
+                label: ct('mdBar.assetTabVault'),
+                testId: 'md-asset-tab-vault',
+              },
+            ]}
+          />
+        </div>
+
+        <div className="max-h-60 space-y-1 overflow-y-auto pr-0.5">
+          {visibleItems.length === 0 ? (
+            <div className="rounded-[10px] border border-dashed border-[var(--line)] px-3 py-5 text-center text-[11px] text-[var(--ink-3)]">
+              {ct('mdBar.assetEmpty')}
+            </div>
+          ) : (
+            visibleItems.map((item) => {
+              const showImg =
+                Boolean(item.thumbUrl) &&
+                !brokenThumbs[item.id] &&
+                (item.mediaKind === 'image' || item.mediaKind === 'video' || !item.mediaKind)
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-testid={`md-asset-option-${item.id}`}
+                  onClick={() => handleInsertAsset(item.id)}
+                  className="flex w-full items-center gap-2.5 rounded-[10px] border border-transparent p-1.5 text-left transition-colors hover:border-[var(--line)] hover:bg-[var(--bg-surface)] cursor-pointer"
+                >
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[7px] border border-[var(--line)] bg-[var(--bg-rail)]">
+                    {showImg ? (
+                      <img
+                        src={item.thumbUrl}
+                        alt={item.title}
+                        onError={() =>
+                          setBrokenThumbs((prev) => ({ ...prev, [item.id]: true }))
+                        }
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <MediaFallbackIcon kind={item.mediaKind} />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-xs font-medium text-[var(--ink)]">
+                      {item.title}
+                    </div>
+                    {item.summary && (
+                      <div className="truncate text-[10px] text-[var(--ink-3)]">
+                        {item.summary}
+                      </div>
+                    )}
+                  </div>
+                </button>
+              )
+            })
+          )}
+        </div>
+      </div>
+    ) : null
+
   return (
     <div
       data-testid="markdown-format-bar"
       className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[var(--line)] bg-[var(--bg-surface)]/85 px-3 py-1.5"
     >
       <div className="flex flex-wrap items-center gap-0.5">
-        {buttons.map(({ id, label, icon: Icon }) => (
+        {buttons.map(({ id, label, icon: Icon, iconOnly }) => (
           <button
             key={id}
             type="button"
             disabled={disabled}
             data-testid={`md-btn-${id}`}
             title={label}
+            aria-label={label}
             onClick={() => handleAction(id)}
-            className="inline-flex h-6 items-center gap-1 rounded-[7px] px-2 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
+            className={`inline-flex h-6 items-center gap-1 rounded-[7px] text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 cursor-pointer ${
+              iconOnly ? 'px-1.5' : 'px-2'
+            }`}
           >
             <Icon className="h-3.5 w-3.5 shrink-0" />
-            <span className="hidden xl:inline">{label}</span>
+            {!iconOnly && <span className="hidden xl:inline">{label}</span>}
           </button>
         ))}
       </div>
 
-      <div ref={pickerRef} className="relative">
+      <div ref={triggerRef} className="relative">
         <button
           type="button"
           disabled={disabled}
           data-testid="md-btn-insert-asset"
           aria-haspopup="dialog"
           aria-expanded={pickerOpen}
-          onClick={() => setPickerOpen((v) => !v)}
+          onClick={() => {
+            if (!pickerOpen) updatePopoverPos()
+            setPickerOpen((v) => !v)
+          }}
           className="inline-flex h-6 items-center gap-1 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-[11px] font-medium text-[var(--signal)] shadow-2xs transition-all hover:border-[var(--line-strong)] hover:bg-[var(--signal-bg)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
         >
           <Layers className="h-3 w-3 shrink-0" />
           <span>{ct('mdBar.insertAsset')}</span>
         </button>
 
-        {pickerOpen && (
-          <div
-            role="dialog"
-            aria-label={ct('mdBar.insertAsset')}
-            data-testid="md-asset-picker-popover"
-            className="weft-glass-float absolute top-full right-0 z-40 mt-1.5 w-[310px] max-w-[calc(100vw-2rem)] rounded-[14px] p-2.5 sm:w-[340px]"
-          >
-            <div className="mb-2 flex items-center gap-1.5">
-              <div className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 focus-within:border-[var(--line-strong)]">
-                <Search className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />
-                <input
-                  autoFocus
-                  data-testid="md-asset-picker-search"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder={ct('mdBar.assetSearch')}
-                  className="min-w-0 flex-1 bg-transparent text-[11px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
-                />
-                {search && (
-                  <button
-                    type="button"
-                    onClick={() => setSearch('')}
-                    className="text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
-              <SegmentedPill
-                size="xs"
-                value={pickerTab}
-                onChange={setPickerTab}
-                options={[
-                  {
-                    value: 'project',
-                    label: ct('mdBar.assetTabProject'),
-                    count: projectAssets.length,
-                    testId: 'md-asset-tab-project',
-                  },
-                  {
-                    value: 'vault',
-                    label: ct('mdBar.assetTabVault'),
-                    testId: 'md-asset-tab-vault',
-                  },
-                ]}
-              />
-            </div>
-
-            <div className="max-h-60 space-y-1 overflow-y-auto pr-0.5">
-              {visibleItems.length === 0 ? (
-                <div className="rounded-[10px] border border-dashed border-[var(--line)] px-3 py-5 text-center text-[11px] text-[var(--ink-3)]">
-                  {ct('mdBar.assetEmpty')}
-                </div>
-              ) : (
-                visibleItems.map((item) => {
-                  const showImg =
-                    Boolean(item.thumbUrl) &&
-                    !brokenThumbs[item.id] &&
-                    (item.mediaKind === 'image' || item.mediaKind === 'video' || !item.mediaKind)
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      data-testid={`md-asset-option-${item.id}`}
-                      onClick={() => handleInsertAsset(item.id)}
-                      className="flex w-full items-center gap-2.5 rounded-[10px] border border-transparent p-1.5 text-left transition-colors hover:border-[var(--line)] hover:bg-[var(--bg-surface)] cursor-pointer"
-                    >
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[7px] border border-[var(--line)] bg-[var(--bg-rail)]">
-                        {showImg ? (
-                          <img
-                            src={item.thumbUrl}
-                            alt={item.title}
-                            onError={() =>
-                              setBrokenThumbs((prev) => ({ ...prev, [item.id]: true }))
-                            }
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          <MediaFallbackIcon kind={item.mediaKind} />
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-xs font-medium text-[var(--ink)]">
-                          {item.title}
-                        </div>
-                        {item.summary && (
-                          <div className="truncate text-[10px] text-[var(--ink-3)]">
-                            {item.summary}
-                          </div>
-                        )}
-                      </div>
-                    </button>
-                  )
-                })
-              )}
-            </div>
-          </div>
-        )}
+        {pickerDialog && typeof document !== 'undefined'
+          ? createPortal(pickerDialog, document.body)
+          : pickerDialog}
       </div>
     </div>
   )

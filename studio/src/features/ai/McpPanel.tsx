@@ -174,7 +174,9 @@ export function McpPanel() {
                         </div>
                       </div>
                     </div>
-                    <Badge tone="neutral">{card.format}</Badge>
+                    <Badge tone="neutral" className="shrink-0 whitespace-nowrap">
+                      {card.format}
+                    </Badge>
                   </div>
 
                   <pre className="max-h-24 overflow-auto rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] p-2.5 font-mono text-[10px] leading-relaxed text-[var(--ink-2)]">
@@ -211,7 +213,10 @@ export function McpPanel() {
                 <div className="font-mono text-[11px] font-medium text-[var(--ink)]">{tool.name}</div>
                 <div className="mt-0.5 text-[11px] text-[var(--ink-2)]">{tool.description}</div>
               </div>
-              <Badge tone={tool.read_only ? 'ok' : 'star'}>
+              <Badge
+                tone={tool.read_only ? 'ok' : 'star'}
+                className="shrink-0 whitespace-nowrap"
+              >
                 {tool.read_only ? t('ai.mcpReadOnly') : t('ai.mcpWriteGuarded')}
               </Badge>
             </div>

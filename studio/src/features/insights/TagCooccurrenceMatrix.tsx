@@ -9,24 +9,35 @@ interface TagCooccurrenceMatrixProps {
 
 function compactTagToken(tag: string, maxLen: number): string {
   if (tag.length <= maxLen) return tag
+  const match = tag.match(/^([^_\-/:]+)([_\-/:])(.+)$/)
+  if (match) {
+    const [, first, sep, rest] = match
+    const parts = rest.split(/[-_/:]+/).filter(Boolean)
+    const last = parts[parts.length - 1] ?? rest
+    const headLen = maxLen >= 6 ? Math.min(2, first.length) : 1
+    const budget = Math.max(1, maxLen - headLen - 1)
+    return `${first.slice(0, headLen)}${sep}${last.slice(0, budget)}`.slice(0, maxLen)
+  }
   return tag.slice(0, maxLen)
 }
 
 function disambiguateTag(tag: string, maxLen: number): string {
-  const parts = tag.split(/[-_/:]+/).filter(Boolean)
-  if (parts.length >= 2) {
-    const first = parts[0].slice(0, 3)
-    const last = parts[parts.length - 1]
-    const budget = Math.max(2, maxLen - first.length - 1)
-    return `${first}-${last.slice(0, budget)}`
+  const match = tag.match(/^([^_\-/:]+)([_\-/:])(.+)$/)
+  if (match) {
+    const [, first, sep, rest] = match
+    const parts = rest.split(/[-_/:]+/).filter(Boolean)
+    const last = parts[parts.length - 1] ?? rest
+    const headLen = Math.min(2, Math.max(1, maxLen - 4))
+    const budget = Math.max(1, maxLen - headLen - 1)
+    return `${first.slice(0, headLen)}${sep}${last.slice(0, budget)}`.slice(0, maxLen)
   }
-  const head = Math.max(2, maxLen - 3)
-  return `${tag.slice(0, head)}…${tag.slice(-2)}`
+  const head = Math.max(1, maxLen - 3)
+  return `${tag.slice(0, head)}…${tag.slice(-2)}`.slice(0, maxLen)
 }
 
 export function buildDisambiguatedTagLabels(
   tags: readonly string[],
-  maxLen = 7,
+  maxLen = 5,
 ): Record<string, string> {
   const initial = new Map<string, string>()
   const groups = new Map<string, string[]>()
@@ -52,20 +63,27 @@ export function buildDisambiguatedTagLabels(
     }
   }
 
-  // Second pass: disambiguate remaining colliding tags cleanly
+  // Second pass: disambiguate remaining colliding tags cleanly within maxLen
   for (const tag of tags) {
     if (result[tag]) continue
     let candidate = disambiguateTag(tag, maxLen)
     if (used.has(candidate)) {
       const parts = tag.split(/[-_/:]+/).filter(Boolean)
       const tail = parts[parts.length - 1] ?? tag
-      candidate = `${tag.slice(0, 2)}-${tail.slice(0, Math.max(2, maxLen - 3))}`
+      candidate = `${tag.slice(0, 1)}-${tail.slice(0, Math.max(1, maxLen - 2))}`.slice(0, maxLen)
     }
     if (used.has(candidate)) {
-      const base = candidate.slice(0, Math.max(2, maxLen - 1))
       let n = 2
-      while (used.has(`${base}${n}`)) n += 1
-      candidate = `${base}${n}`
+      while (true) {
+        const suffix = String(n)
+        const base = candidate.slice(0, Math.max(1, maxLen - suffix.length))
+        const next = `${base}${suffix}`
+        if (!used.has(next)) {
+          candidate = next
+          break
+        }
+        n += 1
+      }
     }
     result[tag] = candidate
     used.add(candidate)
@@ -98,7 +116,7 @@ export function TagCooccurrenceMatrix({ pairs, onSelectPair }: TagCooccurrenceMa
       tags: top,
       lookup: map,
       maxCount: Math.max(1, max),
-      shortLabels: buildDisambiguatedTagLabels(top, 7),
+      shortLabels: buildDisambiguatedTagLabels(top, 5),
     }
   }, [pairs])
 
@@ -134,8 +152,8 @@ export function TagCooccurrenceMatrix({ pairs, onSelectPair }: TagCooccurrenceMa
       ) : (
         <div className="overflow-x-auto">
           <div
-            className="grid gap-1.5"
-            style={{ gridTemplateColumns: `84px repeat(${tags.length}, minmax(30px, 1fr))` }}
+            className="grid gap-1"
+            style={{ gridTemplateColumns: `78px repeat(${tags.length}, minmax(34px, 1fr))` }}
           >
             <div />
             {tags.map((col) => (
@@ -143,7 +161,7 @@ export function TagCooccurrenceMatrix({ pairs, onSelectPair }: TagCooccurrenceMa
                 key={`h-${col}`}
                 data-testid={`cooccurrence-col-${col}`}
                 title={`#${col}`}
-                className={`truncate text-center font-mono text-[10px] transition-colors ${
+                className={`truncate text-center font-mono text-[9.5px] leading-tight tracking-tight transition-colors ${
                   hovered?.b === col ? 'font-semibold text-[var(--ink)]' : 'text-[var(--ink-3)]'
                 }`}
               >

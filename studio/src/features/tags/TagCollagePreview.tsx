@@ -20,9 +20,11 @@ function isCodeLike(asset: TagPreviewAssetDTO): boolean {
 function PreviewTile({
   asset,
   spanClass = '',
+  compact = false,
 }: {
   asset: TagPreviewAssetDTO
   spanClass?: string
+  compact?: boolean
 }) {
   const { locale } = useLibraryCraftT()
   const [imgFailed, setImgFailed] = useState(false)
@@ -57,18 +59,26 @@ function PreviewTile({
 
   return (
     <div
-      className={`flex flex-col justify-between overflow-hidden bg-[var(--bg-canvas)] p-2.5 ${spanClass}`}
+      className={`flex flex-col justify-between overflow-hidden bg-[var(--bg-canvas)] ${
+        compact ? 'gap-1 p-1.5' : 'p-2.5'
+      } ${spanClass}`}
     >
       <div className="flex items-center justify-between gap-1 text-[var(--ink-3)]">
-        <Icon className="h-3.5 w-3.5 shrink-0 stroke-[1.5]" />
+        <Icon className={`${compact ? 'h-3 w-3' : 'h-3.5 w-3.5'} shrink-0 stroke-[1.5]`} />
         <span
           data-testid={`tag-preview-kind-${asset.id}`}
-          className="truncate rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-1.5 py-px text-[9.5px] font-medium text-[var(--ink-2)]"
+          className={`truncate rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-1.5 font-medium text-[var(--ink-2)] ${
+            compact ? 'py-0 text-[9px] leading-tight' : 'py-px text-[9.5px]'
+          }`}
         >
           {localizeMediaBadge(locale, asset.media_kind, code)}
         </span>
       </div>
-      <div className="line-clamp-2 text-[11px] font-medium leading-snug text-[var(--ink-2)]">
+      <div
+        className={`font-medium text-[var(--ink-2)] ${
+          compact ? 'line-clamp-1 text-[10px] leading-tight' : 'line-clamp-2 text-[11px] leading-snug'
+        }`}
+      >
         {asset.title || asset.id}
       </div>
     </div>
@@ -134,6 +144,7 @@ export function TagCollagePreview({
                 key={asset.id}
                 asset={asset}
                 spanClass={previews.length === 3 && idx === 0 ? 'row-span-2' : ''}
+                compact={previews.length >= 4 || (previews.length === 3 && idx > 0)}
               />
             ))}
           </div>

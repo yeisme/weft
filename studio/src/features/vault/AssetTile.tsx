@@ -68,7 +68,7 @@ export function AssetTile({
           onToggleCheck(e)
         }}
         className={`absolute ${
-          isVisualTile ? 'left-2 top-2' : 'bottom-2.5 right-2.5'
+          isVisualTile ? 'left-2 top-2' : 'bottom-2 right-2'
         } z-20 flex h-4.5 w-4.5 items-center justify-center rounded-[5px] border transition-opacity cursor-pointer ${
           checked
             ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--accent-fg)] opacity-100'
