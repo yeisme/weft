@@ -1,8 +1,10 @@
-import { ArrowRight, CheckSquare, Layers, Pencil } from 'lucide-react'
+import type { MouseEvent as ReactMouseEvent } from 'react'
+import { ArrowRight, CheckSquare, Layers, Pencil, Radar } from 'lucide-react'
 import type { TopicDTO } from '../../api/endpoints/topics'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import { Badge } from '../../components/ui/Badge'
 import { useI18n } from '../../i18n'
+import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import {
   computeTopicProgress,
   topicStatusLabelKey,
@@ -16,6 +18,8 @@ export interface TopicBentoCardProps {
   readOnly: boolean
   onOpen: () => void
   onEdit: () => void
+  onOpenResearch?: () => void
+  onContextMenu?: (e: ReactMouseEvent) => void
 }
 
 export function TopicBentoCard({
@@ -25,8 +29,11 @@ export function TopicBentoCard({
   readOnly,
   onOpen,
   onEdit,
+  onOpenResearch,
+  onContextMenu,
 }: TopicBentoCardProps) {
   const { t } = useI18n()
+  const { st } = useM13SpatialT()
   const { doneModules, totalModules, pct } = computeTopicProgress(topic)
   const coverSrc =
     topic.cover_url ||
@@ -38,6 +45,7 @@ export function TopicBentoCard({
   return (
     <article
       data-testid={`topic-card-${topic.id}`}
+      onContextMenu={onContextMenu}
       className="weft-card-interactive group flex flex-col overflow-hidden rounded-[16px] bg-[var(--bg-surface)]"
     >
       {/* Optional Cover Strip */}
@@ -78,6 +86,21 @@ export function TopicBentoCard({
               <Badge tone={topicStatusTone(topic.status)} className="text-[10px]">
                 {t(topicStatusLabelKey(topic.status))}
               </Badge>
+              {!readOnly && onOpenResearch && (
+                <button
+                  type="button"
+                  data-testid={`topic-research-btn-${topic.id}`}
+                  aria-label={st('ctx.topicWatch')}
+                  title={st('ctx.topicWatch')}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onOpenResearch()
+                  }}
+                  className="flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-3)] opacity-0 transition-opacity hover:bg-[var(--signal-bg)] hover:text-[var(--signal)] group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
+                >
+                  <Radar className="h-3 w-3" />
+                </button>
+              )}
               {!readOnly && (
                 <button
                   type="button"

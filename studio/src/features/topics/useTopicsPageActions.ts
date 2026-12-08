@@ -1,0 +1,154 @@
+import { useCallback } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { canvasQueryKeys, createCanvasNode, deleteCanvasNode } from '../../api/endpoints/canvas'
+import { createTask, tasksQueryKeys, updateTask, type TaskDTO } from '../../api/endpoints/tasks'
+import {
+  createTopic,
+  createTopicModule,
+  deleteTopic,
+  deleteTopicModule,
+  topicsQueryKeys,
+  updateTopic,
+  updateTopicModule,
+  type CreateTopicModuleRequest,
+  type CreateTopicRequest,
+  type TopicDTO,
+  type UpdateTopicModuleRequest,
+  type UpdateTopicRequest,
+} from '../../api/endpoints/topics'
+import { MENTION_CANDIDATES_QUERY_KEY } from '../../components/markdown/mentionSources'
+import { useI18n } from '../../i18n'
+import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
+import { useUIStore } from '../../state/ui'
+import { emitWeftUndo } from '../vault/undoEvent'
+
+export function useTopicsPageActions(activeTopic: TopicDTO | null, closeTopic: () => void) {
+  const { t } = useI18n()
+  const { st } = useM13SpatialT()
+  const qc = useQueryClient()
+  const daemonReadonly = useUIStore((s) => s.daemonReadonly)
+  const pushToast = useUIStore((s) => s.pushToast)
+
+  const invalidate = useCallback(() => {
+    void qc.invalidateQueries({ queryKey: topicsQueryKeys.all })
+    void qc.invalidateQueries({ queryKey: tasksQueryKeys.all })
+    void qc.invalidateQueries({ queryKey: ['tagEntities'] })
+    void qc.invalidateQueries({ queryKey: MENTION_CANDIDATES_QUERY_KEY })
+  }, [qc])
+
+  const handleCreateTopic = async (payload: CreateTopicRequest) => {
+    await createTopic(payload)
+    invalidate()
+    pushToast({ tone: 'success', title: t('topics.createdToast') })
+  }
+
+  const handleUpdateTopic = async (id: string, payload: UpdateTopicRequest) => {
+    await updateTopic(id, payload)
+    invalidate()
+    pushToast({ tone: 'success', title: t('topics.updatedToast') })
+  }
+
+  const handleDeleteTopic = async (id: string) => {
+    await deleteTopic(id)
+    if (activeTopic?.id === id) closeTopic()
+    invalidate()
+    pushToast({ tone: 'success', title: t('topics.deletedToast') })
+  }
+
+  const handlePinTopicToCanvas = async (topic: TopicDTO) => {
+    if (daemonReadonly) return
+    try {
+      const created = await createCanvasNode({
+        board_id: 'default',
+        kind: 'topic',
+        ref_id: topic.id,
+        title: topic.name,
+        body_md: topic.description || '',
+        x: 140 + Math.round(Math.random() * 140),
+        y: 120 + Math.round(Math.random() * 120),
+        w: 276,
+        h: 164,
+        color: 'blue',
+      })
+      void qc.invalidateQueries({ queryKey: canvasQueryKeys.board('default') })
+      pushToast({ tone: 'success', title: st('ctx.addedToCanvasToast', { title: topic.name }) })
+      let nodeId = created.id
+      emitWeftUndo({
+        label: st('ctx.undoCanvasAdd', { title: topic.name }),
+        undo: async () => {
+          await deleteCanvasNode(nodeId)
+          void qc.invalidateQueries({ queryKey: canvasQueryKeys.board('default') })
+        },
+        redo: async () => {
+          const recreated = await createCanvasNode({
+            board_id: 'default',
+            kind: 'topic',
+            ref_id: topic.id,
+            title: topic.name,
+            body_md: topic.description || '',
+            x: created.x,
+            y: created.y,
+            w: created.w,
+            h: created.h,
+            color: 'blue',
+          })
+          nodeId = recreated.id
+          void qc.invalidateQueries({ queryKey: canvasQueryKeys.board('default') })
+        },
+      })
+    } catch (err) {
+      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    }
+  }
+
+  const handleCreateModule = async (payload: CreateTopicModuleRequest) => {
+    if (!activeTopic) return
+    await createTopicModule(activeTopic.id, payload)
+    invalidate()
+    pushToast({ tone: 'success', title: t('topics.moduleCreatedToast') })
+  }
+
+  const handleUpdateModule = async (moduleId: string, payload: UpdateTopicModuleRequest) => {
+    await updateTopicModule(moduleId, payload)
+    invalidate()
+    pushToast({ tone: 'success', title: t('topics.moduleUpdatedToast') })
+  }
+
+  const handleDeleteModule = async (moduleId: string) => {
+    await deleteTopicModule(moduleId)
+    invalidate()
+    pushToast({ tone: 'success', title: t('topics.moduleDeletedToast') })
+  }
+
+  const handleToggleTask = async (task: TaskDTO) => {
+    if (daemonReadonly) return
+    await updateTask(task.id, { status: task.status === 'done' ? 'todo' : 'done' })
+    invalidate()
+  }
+
+  const handleQuickAddTask = async (moduleId: string, title: string) => {
+    if (!activeTopic || daemonReadonly) return
+    await createTask({
+      title,
+      topic_id: activeTopic.id,
+      module_id: moduleId,
+      priority: 'p2',
+      status: 'todo',
+      assignee_kind: 'user',
+    })
+    invalidate()
+    pushToast({ tone: 'success', title: t('tasks.createdToast') })
+  }
+
+  return {
+    handleCreateTopic,
+    handleUpdateTopic,
+    handleDeleteTopic,
+    handlePinTopicToCanvas,
+    handleCreateModule,
+    handleUpdateModule,
+    handleDeleteModule,
+    handleToggleTask,
+    handleQuickAddTask,
+  }
+}

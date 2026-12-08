@@ -1,51 +1,37 @@
-import { useMemo, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { FolderOpen, LayoutDashboard, Pencil, Plus, Radar, Trash2 } from 'lucide-react'
 import { listProjects } from '../../api/endpoints/projects'
+import { listTasks, tasksQueryKeys } from '../../api/endpoints/tasks'
 import {
-  createTask,
-  listTasks,
-  tasksQueryKeys,
-  updateTask,
-  type TaskDTO,
-} from '../../api/endpoints/tasks'
-import {
-  createTopic,
-  createTopicModule,
-  deleteTopic,
-  deleteTopicModule,
   listTopics,
   topicsQueryKeys,
-  updateTopic,
-  updateTopicModule,
-  type CreateTopicModuleRequest,
-  type CreateTopicRequest,
   type TopicDTO,
   type TopicModuleDTO,
-  type UpdateTopicModuleRequest,
-  type UpdateTopicRequest,
 } from '../../api/endpoints/topics'
 import { listAssets } from '../../api/endpoints/vault'
 import type { AssetDTO, CreatorProjectDTO } from '../../api/types.gen'
 import { buildBuildUrl, buildLibraryUrl } from '../../app/router'
-import { MENTION_CANDIDATES_QUERY_KEY } from '../../components/markdown/mentionSources'
 import { Button } from '../../components/ui/Button'
+import { ContextMenu, useContextMenu, type ContextMenuItem } from '../../components/ui/ContextMenu'
 import { PageFrame } from '../../components/ui/PageFrame'
 import { useI18n } from '../../i18n'
+import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { ResearchWatchModal } from './ResearchWatchModal'
 import { TopicBentoCard } from './TopicBentoCard'
 import { ModuleEditModal, TopicEditModal } from './TopicModals'
 import { TopicModuleWorkspace } from './TopicModuleWorkspace'
+import { useTopicsPageActions } from './useTopicsPageActions'
 
 export function TopicsPage() {
   const { t } = useI18n()
-  const qc = useQueryClient()
+  const { st } = useM13SpatialT()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
-  const pushToast = useUIStore((s) => s.pushToast)
 
   const [topicModal, setTopicModal] = useState<{ open: boolean; topic: TopicDTO | null }>({
     open: false,
@@ -55,6 +41,8 @@ export function TopicsPage() {
     open: false,
     module: null,
   })
+  const [watchTargetTopic, setWatchTargetTopic] = useState<TopicDTO | null>(null)
+  const ctxMenu = useContextMenu<TopicDTO>()
 
   const topicsQuery = useQuery({
     queryKey: topicsQueryKeys.all,
@@ -97,17 +85,11 @@ export function TopicsPage() {
     return null
   }, [topics, urlModuleId, urlTopicId])
 
-  const assetsById = useMemo(() => {
-    const map = new Map<string, AssetDTO>()
-    for (const a of assets) map.set(a.id, a)
-    return map
-  }, [assets])
-
-  const projectsById = useMemo(() => {
-    const map = new Map<string, CreatorProjectDTO>()
-    for (const p of projects) map.set(p.id, p)
-    return map
-  }, [projects])
+  const assetsById = useMemo(() => new Map<string, AssetDTO>(assets.map((a) => [a.id, a])), [assets])
+  const projectsById = useMemo(
+    () => new Map<string, CreatorProjectDTO>(projects.map((p) => [p.id, p])),
+    [projects],
+  )
 
   const taskStatsByTopic = useMemo(() => {
     const map = new Map<string, { open: number; total: number }>()
@@ -121,90 +103,74 @@ export function TopicsPage() {
     return map
   }, [allTasks])
 
-  const invalidate = () => {
-    void qc.invalidateQueries({ queryKey: topicsQueryKeys.all })
-    void qc.invalidateQueries({ queryKey: tasksQueryKeys.all })
-    void qc.invalidateQueries({ queryKey: ['tagEntities'] })
-    void qc.invalidateQueries({ queryKey: MENTION_CANDIDATES_QUERY_KEY })
-  }
+  const openTopic = useCallback(
+    (topicId: string) => {
+      const next = new URLSearchParams(searchParams)
+      next.set('topic', topicId)
+      next.delete('module')
+      next.delete('new')
+      setSearchParams(next, { replace: true })
+    },
+    [searchParams, setSearchParams],
+  )
 
-  const openTopic = (topicId: string) => {
-    const next = new URLSearchParams(searchParams)
-    next.set('topic', topicId)
-    next.delete('module')
-    next.delete('new')
-    setSearchParams(next, { replace: true })
-  }
-
-  const closeTopic = () => {
+  const closeTopic = useCallback(() => {
     const next = new URLSearchParams(searchParams)
     next.delete('topic')
     next.delete('module')
     setSearchParams(next, { replace: true })
-  }
+  }, [searchParams, setSearchParams])
 
-  const handleCreateTopic = async (payload: CreateTopicRequest) => {
-    await createTopic(payload)
-    invalidate()
-    pushToast({ tone: 'success', title: t('topics.createdToast') })
-  }
-
-  const handleUpdateTopic = async (id: string, payload: UpdateTopicRequest) => {
-    await updateTopic(id, payload)
-    invalidate()
-    pushToast({ tone: 'success', title: t('topics.updatedToast') })
-  }
-
-  const handleDeleteTopic = async (id: string) => {
-    await deleteTopic(id)
-    if (activeTopic?.id === id) closeTopic()
-    invalidate()
-    pushToast({ tone: 'success', title: t('topics.deletedToast') })
-  }
-
-  const handleCreateModule = async (payload: CreateTopicModuleRequest) => {
-    if (!activeTopic) return
-    await createTopicModule(activeTopic.id, payload)
-    invalidate()
-    pushToast({ tone: 'success', title: t('topics.moduleCreatedToast') })
-  }
-
-  const handleUpdateModule = async (moduleId: string, payload: UpdateTopicModuleRequest) => {
-    await updateTopicModule(moduleId, payload)
-    invalidate()
-    pushToast({ tone: 'success', title: t('topics.moduleUpdatedToast') })
-  }
-
-  const handleDeleteModule = async (moduleId: string) => {
-    await deleteTopicModule(moduleId)
-    invalidate()
-    pushToast({ tone: 'success', title: t('topics.moduleDeletedToast') })
-  }
-
-  const handleToggleTask = async (task: TaskDTO) => {
-    if (daemonReadonly) return
-    await updateTask(task.id, { status: task.status === 'done' ? 'todo' : 'done' })
-    invalidate()
-  }
-
-  const handleQuickAddTask = async (moduleId: string, title: string) => {
-    if (!activeTopic || daemonReadonly) return
-    await createTask({
-      title,
-      topic_id: activeTopic.id,
-      module_id: moduleId,
-      priority: 'p2',
-      status: 'todo',
-      assignee_kind: 'user',
-    })
-    invalidate()
-    pushToast({ tone: 'success', title: t('tasks.createdToast') })
-  }
+  const actions = useTopicsPageActions(activeTopic, closeTopic)
 
   const topicTasks = useMemo(
     () => (activeTopic ? allTasks.filter((tk) => tk.topic_id === activeTopic.id) : []),
     [activeTopic, allTasks],
   )
+
+  const contextItems = useMemo<ContextMenuItem[]>(() => {
+    const topic = ctxMenu.menu.data
+    if (!topic) return []
+    const items: ContextMenuItem[] = [
+      {
+        id: 'open-topic',
+        label: st('ctx.openTopic'),
+        icon: <FolderOpen className="h-3.5 w-3.5" />,
+        onSelect: () => openTopic(topic.id),
+      },
+    ]
+    if (!daemonReadonly) {
+      items.push(
+        {
+          id: 'edit-topic',
+          label: st('ctx.editTopic'),
+          icon: <Pencil className="h-3.5 w-3.5" />,
+          onSelect: () => setTopicModal({ open: true, topic }),
+        },
+        {
+          id: 'topic-watch',
+          label: st('ctx.topicWatch'),
+          icon: <Radar className="h-3.5 w-3.5" />,
+          onSelect: () => setWatchTargetTopic(topic),
+        },
+        {
+          id: 'pin-canvas',
+          label: st('ctx.addTopicToCanvas'),
+          icon: <LayoutDashboard className="h-3.5 w-3.5" />,
+          onSelect: () => void actions.handlePinTopicToCanvas(topic),
+        },
+        { id: 'div-del', divider: true },
+        {
+          id: 'delete-topic',
+          label: st('ctx.deleteTopic'),
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          danger: true,
+          onSelect: () => void actions.handleDeleteTopic(topic.id),
+        },
+      )
+    }
+    return items
+  }, [actions, ctxMenu.menu.data, daemonReadonly, openTopic, st])
 
   return (
     <>
@@ -220,8 +186,8 @@ export function TopicsPage() {
           onEditTopic={() => setTopicModal({ open: true, topic: activeTopic })}
           onNewModule={() => setModuleModal({ open: true, module: null })}
           onEditModule={(mod) => setModuleModal({ open: true, module: mod })}
-          onToggleTask={handleToggleTask}
-          onQuickAddTask={handleQuickAddTask}
+          onToggleTask={actions.handleToggleTask}
+          onQuickAddTask={actions.handleQuickAddTask}
           onOpenAsset={(aid) => navigate(buildLibraryUrl({ asset: aid }))}
           onOpenProject={(pid) => navigate(buildBuildUrl(pid))}
           onOpenTask={(tid) => navigate(`/tasks?task=${encodeURIComponent(tid)}`)}
@@ -248,9 +214,7 @@ export function TopicsPage() {
         >
           {topics.length === 0 ? (
             <div className="mx-auto my-12 max-w-md rounded-[16px] border border-[var(--line)] bg-[var(--bg-surface)] p-6 text-center weft-card">
-              <p className="text-xs leading-relaxed text-[var(--ink-2)]">
-                {t('topics.emptyTopics')}
-              </p>
+              <p className="text-xs leading-relaxed text-[var(--ink-2)]">{t('topics.emptyTopics')}</p>
               {!daemonReadonly && (
                 <div className="mt-4">
                   <Button
@@ -282,12 +246,36 @@ export function TopicsPage() {
                     readOnly={daemonReadonly}
                     onOpen={() => openTopic(topic.id)}
                     onEdit={() => setTopicModal({ open: true, topic })}
+                    onOpenResearch={() => setWatchTargetTopic(topic)}
+                    onContextMenu={(e) => ctxMenu.openMenu(e, topic)}
                   />
                 )
               })}
             </div>
           )}
         </PageFrame>
+      )}
+
+      <ContextMenu
+        open={ctxMenu.menu.open}
+        x={ctxMenu.menu.x}
+        y={ctxMenu.menu.y}
+        items={contextItems}
+        onClose={ctxMenu.closeMenu}
+        ariaLabel={st('ctx.menuAria')}
+        testId="topic-context-menu"
+      />
+
+      {watchTargetTopic && (
+        <ResearchWatchModal
+          key={`watch-topic-${watchTargetTopic.id}`}
+          open
+          targetKind="topic"
+          targetId={watchTargetTopic.id}
+          defaultName={watchTargetTopic.name}
+          readOnly={daemonReadonly}
+          onClose={() => setWatchTargetTopic(null)}
+        />
       )}
 
       {topicModalOpen && (
@@ -304,9 +292,9 @@ export function TopicsPage() {
               setSearchParams(next, { replace: true })
             }
           }}
-          onCreate={handleCreateTopic}
-          onUpdate={handleUpdateTopic}
-          onDelete={handleDeleteTopic}
+          onCreate={actions.handleCreateTopic}
+          onUpdate={actions.handleUpdateTopic}
+          onDelete={actions.handleDeleteTopic}
         />
       )}
 
@@ -319,9 +307,9 @@ export function TopicsPage() {
           assets={assets}
           readOnly={daemonReadonly}
           onClose={() => setModuleModal({ open: false, module: null })}
-          onCreate={handleCreateModule}
-          onUpdate={handleUpdateModule}
-          onDelete={handleDeleteModule}
+          onCreate={actions.handleCreateModule}
+          onUpdate={actions.handleUpdateModule}
+          onDelete={actions.handleDeleteModule}
         />
       )}
     </>

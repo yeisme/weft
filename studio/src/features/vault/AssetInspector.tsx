@@ -26,6 +26,7 @@ import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { AssetInspectorHeader } from './AssetInspectorHeader'
 import { AssetInspectorTags } from './AssetInspectorTags'
+import { AssetResearchSection } from './AssetResearchSection'
 
 const STAGES: readonly AssetStage[] = ['spark', 'curated', 'building', 'realized', 'monetized']
 
@@ -351,6 +352,9 @@ export function AssetInspector({
           </>
         )}
       </section>
+
+      {/* Autonomous Scheduled Research Watch (for URL & Spark assets) */}
+      <AssetResearchSection asset={asset} readOnly={readOnly} />
 
       {/* Source & Timestamps */}
       <section className="space-y-1.5 pt-3 text-[11px] text-[var(--ink-2)]">

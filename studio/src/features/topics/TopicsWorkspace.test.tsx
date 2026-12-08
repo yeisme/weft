@@ -317,6 +317,13 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
       expect(screen.getByTestId('tag-gallery-card-design')).toBeInTheDocument()
     })
 
+    // Right-click TagGalleryCard opens native macOS ContextMenu
+    fireEvent.contextMenu(screen.getByTestId('tag-gallery-card-design'), { clientX: 220, clientY: 160 })
+    expect(screen.getByTestId('tag-context-menu-design')).toBeInTheDocument()
+    expect(screen.getByTestId('context-menu-item-filter')).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByTestId('tag-context-menu-design')).toBeNull()
+
     const tagButtons = screen.getAllByText('#design')
     fireEvent.click(tagButtons[tagButtons.length - 1]!)
     await waitFor(() => {
@@ -378,5 +385,181 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
       expect(screen.getByTestId('topic-module-workspace')).toBeInTheDocument()
       expect(screen.getByTestId('module-card-mod_code').className).toContain('ring-2')
     })
+  })
+
+  it('runs Scheduled Research Watches with 1-click Research Now, renders diff digest, marks read, sends to canvas, and opens ContextMenu on Topics & Tags', async () => {
+    const calls: Array<{ method: string; url: string; body?: unknown }> = []
+    const MOCK_WATCH = {
+      id: 'rw_1',
+      target_kind: 'topic',
+      target_id: 'top_1',
+      name: '瑞士排版趋势监测',
+      urls: ['https://example.org/swiss-grid'],
+      keywords: ['typography', 'grid'],
+      prompt: '总结最新排版动态',
+      schedule: 'daily',
+      agent_id: 'weft-byok',
+      enabled: true,
+      last_status: 'idle',
+      unread_count: 0,
+      created_at: '2026-12-08T00:00:00Z',
+      updated_at: '2026-12-08T00:00:00Z',
+    }
+    const MOCK_DIGEST = {
+      id: 'rd_1',
+      watch_id: 'rw_1',
+      target_kind: 'topic',
+      target_id: 'top_1',
+      title: '瑞士排版动态简报 #1',
+      summary_md: '### 核心要点\n新增对暖纸网格留白比例的实证研究。',
+      diff_highlights: ['新增 14px 圆角悬浮卡片基准案例'],
+      sources: [{ url: 'https://example.org/swiss-grid', title: 'Swiss Grid Notes', excerpt: '...' }],
+      attached_asset_ids: ['ast_1'],
+      provider_mode: 'offline_digest',
+      duration_ms: 42,
+      read_at: '',
+      created_at: '2026-12-08T10:00:00Z',
+    }
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method || 'GET'
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined
+      if (method !== 'GET') calls.push({ method, url, body })
+
+      if (url.startsWith('/api/v1/auth/status')) {
+        return new Response(
+          JSON.stringify({ auth_required: false, authenticated: true, readonly_mode: false }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.startsWith('/api/v1/topics')) {
+        return new Response(JSON.stringify({ items: MOCK_TOPICS }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.startsWith('/api/v1/research/watches/rw_1:run') && method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            watch: { ...MOCK_WATCH, last_status: 'succeeded', unread_count: 1 },
+            digest: MOCK_DIGEST,
+            attached_assets: MOCK_ASSETS,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.startsWith('/api/v1/research/watches')) {
+        return new Response(JSON.stringify({ watches: [MOCK_WATCH], items: [MOCK_WATCH] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url === '/api/v1/research/digests/rd_1:mark-read' && method === 'POST') {
+        return new Response(
+          JSON.stringify({ digest: { ...MOCK_DIGEST, read_at: '2026-12-08T10:05:00Z' } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.startsWith('/api/v1/research/digests')) {
+        return new Response(JSON.stringify({ digests: [], items: [], unread_total: 0 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url === '/api/v1/canvas/nodes' && method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            id: 'cn_dig_1',
+            board_id: 'default',
+            kind: 'digest',
+            ref_id: 'rd_1',
+            title: MOCK_DIGEST.title,
+            x: 160,
+            y: 140,
+            w: 284,
+            h: 176,
+            z_index: 5,
+            created_at: '2026-12-08T10:06:00Z',
+            updated_at: '2026-12-08T10:06:00Z',
+          }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.startsWith('/api/v1/vault/assets')) {
+        return new Response(JSON.stringify({ items: MOCK_ASSETS, total: 1 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    const qc = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/topics']}>
+          <StudioRoutes />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    // Right-click Topic card opens native macOS ContextMenu
+    await waitFor(() => {
+      expect(screen.getByTestId('topic-card-top_1')).toBeInTheDocument()
+    })
+    fireEvent.contextMenu(screen.getByTestId('topic-card-top_1'), { clientX: 200, clientY: 160 })
+    expect(screen.getByTestId('topic-context-menu')).toBeInTheDocument()
+    expect(screen.getByTestId('context-menu-item-topic-watch')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('context-menu-item-open-topic'))
+
+    // Inside TopicModuleWorkspace, ResearchWatchPanel loads & runs 1-click "立即调研"
+    await waitFor(() => {
+      expect(screen.getByTestId('research-watch-panel')).toBeInTheDocument()
+      expect(screen.getByTestId('research-watch-card-rw_1')).toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getByTestId('research-run-watch-rw_1'))
+    await waitFor(() => {
+      expect(
+        calls.some(
+          (c) =>
+            c.method === 'POST' &&
+            c.url === '/api/v1/research/watches/rw_1:run' &&
+            (c.body as { force: boolean }).force === true,
+        ),
+      ).toBe(true)
+      expect(screen.getByTestId('research-digest-rd_1')).toBeInTheDocument()
+    })
+
+    expect(screen.getByTestId('research-digest-rd_1')).toHaveTextContent('新增 14px 圆角悬浮卡片基准案例')
+    expect(screen.getByTestId('digest-attached-asset-ast_1')).toHaveTextContent('瑞士暖纸色板规范')
+
+    // Mark Read & Send to Spatial Canvas
+    fireEvent.click(screen.getByTestId('digest-mark-read-rd_1'))
+    await waitFor(() => {
+      expect(calls.some((c) => c.url === '/api/v1/research/digests/rd_1:mark-read')).toBe(true)
+    })
+
+    fireEvent.click(screen.getByTestId('digest-send-canvas-rd_1'))
+    await waitFor(() => {
+      expect(
+        calls.some(
+          (c) =>
+            c.method === 'POST' &&
+            c.url === '/api/v1/canvas/nodes' &&
+            (c.body as { kind: string; ref_id: string }).kind === 'digest' &&
+            (c.body as { kind: string; ref_id: string }).ref_id === 'rd_1',
+        ),
+      ).toBe(true)
+    })
+
+    // Open New Watch modal and confirm zero native <select>
+    fireEvent.click(screen.getByTestId('research-new-watch-btn'))
+    expect(screen.getByTestId('research-watch-modal')).toBeInTheDocument()
+    expect(document.querySelectorAll('select').length).toBe(0)
   })
 })

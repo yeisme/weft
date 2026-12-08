@@ -5,16 +5,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StudioRoutes } from '../../app/AppRoutes'
 import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
+import { TILE_SIZE_DEFAULT, useLibraryZoomStore } from '../../state/libraryZoom'
 import { useUIStore } from '../../state/ui'
 import { extractPredicateTokens, removeQueryToken, toggleQueryPredicate } from './querySyntax'
 
 beforeEach(() => {
   setStudioLocale('en')
+  useLibraryZoomStore.getState().setTileSizePx(TILE_SIZE_DEFAULT)
   useUIStore.setState({
     theme: 'light',
     sidebarCollapsed: false,
     inspectorOpen: true,
     inspectorTab: 'details',
+    filterStripOpen: false,
     selectedAssetId: null,
     selectedAssetIds: [],
     captureModalOpen: false,
@@ -177,9 +180,13 @@ describe('SOOTY Query Syntax & 3-Pane Creator Workbench', () => {
       expect(screen.getByText('sooty.app')).toBeInTheDocument()
     })
 
-    // Toggle hairline filter strip & open 3-source Quick Capture Modal
+    // Toggle zero-shift downward floating filter popover & open 3-source Quick Capture Modal
     fireEvent.click(screen.getByTestId('toggle-filter-strip'))
-    expect(screen.getByTestId('library-filter-strip')).toBeInTheDocument()
+    const filterPopover = screen.getByTestId('library-filter-popover')
+    expect(filterPopover).toBeInTheDocument()
+    expect(filterPopover.className).toContain('bg-[var(--bg-surface)]')
+    expect(filterPopover.className).toContain('z-[80]')
+    expect(screen.queryByTestId('library-filter-strip')).toBeNull()
 
     fireEvent.click(screen.getByTestId('top-capture-btn'))
     await waitFor(() => {
@@ -373,25 +380,41 @@ describe('SOOTY Query Syntax & 3-Pane Creator Workbench', () => {
     expect(screen.getByTestId('image-caption-ast_img_1')).toBeInTheDocument()
     const canvas = screen.getByTestId('library-virtual-canvas')
     expect(canvas.className).toContain('pb-24')
-    expect(canvas).toHaveAttribute('data-card-scale', 'md')
+    expect(canvas).toHaveAttribute('data-tile-density', 'standard')
+    expect(canvas).toHaveAttribute('data-tile-size', '236')
 
-    // Finder-style cardScale zoom updates grid smoothly
-    act(() => {
-      useUIStore.getState().setCardScale('lg')
-    })
+    // Apple Photos continuous zoom slider (120-420px) adapts density breakpoints smoothly
+    const slider = screen.getByTestId('library-zoom-slider') as HTMLInputElement
+    fireEvent.change(slider, { target: { value: '140' } })
     await waitFor(() => {
+      expect(screen.getByTestId('library-virtual-canvas')).toHaveAttribute('data-tile-density', 'compact')
+      expect(screen.getByTestId('library-virtual-canvas')).toHaveAttribute('data-card-scale', 'sm')
+    })
+
+    fireEvent.change(slider, { target: { value: '340' } })
+    await waitFor(() => {
+      expect(screen.getByTestId('library-virtual-canvas')).toHaveAttribute('data-tile-density', 'hero')
       expect(screen.getByTestId('library-virtual-canvas')).toHaveAttribute('data-card-scale', 'lg')
     })
+
     act(() => {
-      useUIStore.getState().setCardScale('md')
+      useLibraryZoomStore.getState().setTileSizePx(236)
     })
 
-    // Hover dock: 1-5 Star picker calls patchAsset({ rating })
+    // Hover dock: 1-5 Star picker calls patchAsset({ rating }) and emits weft:register-undo
+    const undoEvents: string[] = []
+    const onUndoReg = (e: Event) => {
+      const detail = (e as CustomEvent<{ label: string }>).detail
+      if (detail?.label) undoEvents.push(detail.label)
+    }
+    window.addEventListener('weft:register-undo', onUndoReg)
+
     fireEvent.click(screen.getByTestId('hover-rate-ast_aud_2'))
     fireEvent.click(screen.getByTestId('hover-rate-star-ast_aud_2-5'))
     await waitFor(() => {
       expect(patchCalls.some((c) => c.url.includes('ast_aud_2') && c.body.rating === 5)).toBe(true)
     })
+    expect(undoEvents.length).toBeGreaterThan(0)
 
     // Hover dock: Advance stage (spark -> curated)
     fireEvent.click(screen.getByTestId('hover-advance-ast_aud_2'))
@@ -400,6 +423,18 @@ describe('SOOTY Query Syntax & 3-Pane Creator Workbench', () => {
         patchCalls.some((c) => c.url.includes('ast_aud_2') && c.body.stage === 'curated'),
       ).toBe(true)
     })
+
+    // Native macOS right-click ContextMenu on AssetTile
+    fireEvent.contextMenu(screen.getByTestId('asset-tile-ast_web_4'), { clientX: 240, clientY: 180 })
+    const ctxMenu = screen.getByTestId('asset-context-menu')
+    expect(ctxMenu).toBeInTheDocument()
+    expect(ctxMenu.className).toContain('bg-[var(--bg-surface)]')
+    expect(screen.getByTestId('context-menu-item-open-url')).toBeInTheDocument()
+    expect(screen.getByTestId('context-menu-item-add-to-canvas')).toBeInTheDocument()
+    expect(screen.getByTestId('context-menu-item-start-watch')).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByTestId('asset-context-menu')).toBeNull()
+    window.removeEventListener('weft:register-undo', onUndoReg)
 
     // Hover dock: Send to Agent invokes sendAssetToAgent
     const beforeNonce = useUIStore.getState().agentFocusNonce

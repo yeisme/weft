@@ -1,0 +1,336 @@
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
+} from 'react'
+import type { BatchLayoutItem, CanvasNodeDTO } from '../../api/endpoints/canvas'
+import type { DraftConnectionState } from './CanvasEdgesLayer'
+import {
+  clampCanvasZoom,
+  computeFitViewport,
+  rectIntersectsNode,
+  screenToWorld,
+  snapCoord,
+  type CanvasRect,
+  type CanvasViewport,
+} from './canvasHelpers'
+
+type DragInteraction =
+  | { kind: 'pan'; startClientX: number; startClientY: number; startX: number; startY: number }
+  | {
+      kind: 'move'
+      startClientX: number
+      startClientY: number
+      initial: Array<{ id: string; x: number; y: number }>
+      moved: boolean
+    }
+  | {
+      kind: 'resize'
+      nodeId: string
+      startClientX: number
+      startClientY: number
+      startW: number
+      startH: number
+      moved: boolean
+    }
+  | { kind: 'marquee'; startWorldX: number; startWorldY: number }
+  | { kind: 'connect'; sourceId: string; startX: number; startY: number }
+
+export interface UseSpatialInteractionsOptions {
+  stageRef: RefObject<HTMLDivElement | null>
+  nodes: readonly CanvasNodeDTO[]
+  nodesById: Map<string, CanvasNodeDTO>
+  readOnly: boolean
+  snapToGrid: boolean
+  applyLocalNodes: (updater: (prev: CanvasNodeDTO[]) => CanvasNodeDTO[]) => void
+  commitGeometryMove: (before: BatchLayoutItem[], after: BatchLayoutItem[]) => void
+  addEdge: (sourceId: string, targetId: string) => Promise<void>
+}
+
+export function useSpatialCanvasInteractions({
+  stageRef,
+  nodes,
+  nodesById,
+  readOnly,
+  snapToGrid,
+  applyLocalNodes,
+  commitGeometryMove,
+  addEdge,
+}: UseSpatialInteractionsOptions) {
+  const [stageSize, setStageSize] = useState({ w: 960, h: 640 })
+  const [viewport, setViewport] = useState<CanvasViewport>({ x: 64, y: 48, zoom: 1 })
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const [spacePressed, setSpacePressed] = useState(false)
+  const [marquee, setMarquee] = useState<CanvasRect | null>(null)
+  const [draftConnect, setDraftConnect] = useState<DraftConnectionState | null>(null)
+
+  const dragRef = useRef<DragInteraction | null>(null)
+  const didInitialFitRef = useRef(false)
+
+  useEffect(() => {
+    const el = stageRef.current
+    if (!el) return
+    const sync = () => setStageSize({ w: el.clientWidth || 960, h: el.clientHeight || 640 })
+    sync()
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null
+    ro?.observe(el)
+    return () => ro?.disconnect()
+  }, [stageRef])
+
+  const fitView = useCallback(() => {
+    const el = stageRef.current
+    const w = el?.clientWidth || stageSize.w
+    const h = el?.clientHeight || stageSize.h
+    setViewport(computeFitViewport(nodes, w, h))
+  }, [nodes, stageRef, stageSize.h, stageSize.w])
+
+  useEffect(() => {
+    if (!didInitialFitRef.current && nodes.length > 0) {
+      didInitialFitRef.current = true
+      fitView()
+    }
+  }, [fitView, nodes.length])
+
+  useEffect(() => {
+    const el = stageRef.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return
+      e.preventDefault()
+      const rect = el.getBoundingClientRect()
+      const cx = e.clientX - rect.left
+      const cy = e.clientY - rect.top
+      setViewport((prev) => {
+        const nextZoom = clampCanvasZoom(prev.zoom * (e.deltaY < 0 ? 1.1 : 0.91))
+        const ratio = nextZoom / prev.zoom
+        return {
+          zoom: nextZoom,
+          x: Math.round(cx - (cx - prev.x) * ratio),
+          y: Math.round(cy - (cy - prev.y) * ratio),
+        }
+      })
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [stageRef])
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.code === 'Space' &&
+        !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)
+      ) {
+        setSpacePressed(true)
+      }
+    }
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') setSpacePressed(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+    }
+  }, [])
+
+  const getCenterWorld = useCallback(() => {
+    return {
+      x: snapCoord((stageSize.w / 2 - viewport.x) / viewport.zoom - 130, snapToGrid),
+      y: snapCoord((stageSize.h / 2 - viewport.y) / viewport.zoom - 75, snapToGrid),
+    }
+  }, [snapToGrid, stageSize.h, stageSize.w, viewport.x, viewport.y, viewport.zoom])
+
+  const handleStagePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button === 2) return
+    const rect = stageRef.current?.getBoundingClientRect()
+    if (!rect) return
+    if (e.shiftKey && !spacePressed && e.button === 0) {
+      const world = screenToWorld(e.clientX, e.clientY, rect, viewport)
+      dragRef.current = { kind: 'marquee', startWorldX: world.x, startWorldY: world.y }
+      setMarquee({ x: world.x, y: world.y, w: 0, h: 0 })
+      return
+    }
+    setSelectedIds(new Set())
+    dragRef.current = {
+      kind: 'pan',
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startX: viewport.x,
+      startY: viewport.y,
+    }
+  }
+
+  const handleNodePointerDown = (node: CanvasNodeDTO, e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || spacePressed) return
+    e.stopPropagation()
+    const nextSel = new Set(e.shiftKey ? selectedIds : selectedIds.has(node.id) ? selectedIds : [])
+    if (e.shiftKey && selectedIds.has(node.id)) {
+      nextSel.delete(node.id)
+      setSelectedIds(nextSel)
+      return
+    }
+    nextSel.add(node.id)
+    setSelectedIds(nextSel)
+    if (readOnly) return
+
+    const initial = nodes
+      .filter((n) => nextSel.has(n.id))
+      .map((n) => ({ id: n.id, x: n.x, y: n.y }))
+    dragRef.current = {
+      kind: 'move',
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      initial,
+      moved: false,
+    }
+  }
+
+  const handleStartResize = (node: CanvasNodeDTO, e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (readOnly) return
+    e.stopPropagation()
+    dragRef.current = {
+      kind: 'resize',
+      nodeId: node.id,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startW: node.w || 260,
+      startH: node.h || 150,
+      moved: false,
+    }
+  }
+
+  const handleStartConnect = (
+    node: CanvasNodeDTO,
+    portWorldX: number,
+    portWorldY: number,
+    e: ReactPointerEvent<HTMLButtonElement>,
+  ) => {
+    if (readOnly) return
+    e.stopPropagation()
+    dragRef.current = { kind: 'connect', sourceId: node.id, startX: portWorldX, startY: portWorldY }
+    setDraftConnect({
+      sourceId: node.id,
+      startX: portWorldX,
+      startY: portWorldY,
+      currentX: portWorldX,
+      currentY: portWorldY,
+    })
+  }
+
+  const handleStagePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current
+    if (!drag) return
+    if (drag.kind === 'pan') {
+      setViewport((prev) => ({
+        ...prev,
+        x: Math.round(drag.startX + (e.clientX - drag.startClientX)),
+        y: Math.round(drag.startY + (e.clientY - drag.startClientY)),
+      }))
+    } else if (drag.kind === 'move') {
+      const dx = (e.clientX - drag.startClientX) / viewport.zoom
+      const dy = (e.clientY - drag.startClientY) / viewport.zoom
+      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) drag.moved = true
+      if (!drag.moved) return
+      const initialMap = new Map(drag.initial.map((item) => [item.id, item]))
+      applyLocalNodes((prev) =>
+        prev.map((n) => {
+          const orig = initialMap.get(n.id)
+          if (!orig) return n
+          return {
+            ...n,
+            x: snapCoord(orig.x + dx, snapToGrid),
+            y: snapCoord(orig.y + dy, snapToGrid),
+          }
+        }),
+      )
+    } else if (drag.kind === 'resize') {
+      const dx = (e.clientX - drag.startClientX) / viewport.zoom
+      const dy = (e.clientY - drag.startClientY) / viewport.zoom
+      drag.moved = true
+      const nextW = Math.max(180, snapCoord(drag.startW + dx, snapToGrid))
+      const nextH = Math.max(100, snapCoord(drag.startH + dy, snapToGrid))
+      applyLocalNodes((prev) =>
+        prev.map((n) => (n.id === drag.nodeId ? { ...n, w: nextW, h: nextH } : n)),
+      )
+    } else if (drag.kind === 'marquee') {
+      const rect = stageRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const cur = screenToWorld(e.clientX, e.clientY, rect, viewport)
+      const box: CanvasRect = {
+        x: Math.min(drag.startWorldX, cur.x),
+        y: Math.min(drag.startWorldY, cur.y),
+        w: Math.abs(cur.x - drag.startWorldX),
+        h: Math.abs(cur.y - drag.startWorldY),
+      }
+      setMarquee(box)
+      setSelectedIds(new Set(nodes.filter((n) => rectIntersectsNode(box, n)).map((n) => n.id)))
+    } else if (drag.kind === 'connect') {
+      const rect = stageRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const cur = screenToWorld(e.clientX, e.clientY, rect, viewport)
+      setDraftConnect({
+        sourceId: drag.sourceId,
+        startX: drag.startX,
+        startY: drag.startY,
+        currentX: cur.x,
+        currentY: cur.y,
+      })
+    }
+  }
+
+  const handleStagePointerUp = () => {
+    const drag = dragRef.current
+    dragRef.current = null
+    setMarquee(null)
+    if (!drag) return
+    if (drag.kind === 'move' && drag.moved) {
+      const before: BatchLayoutItem[] = drag.initial.map((i) => ({ id: i.id, x: i.x, y: i.y }))
+      const after: BatchLayoutItem[] = drag.initial
+        .map((i) => nodesById.get(i.id))
+        .filter((n): n is CanvasNodeDTO => Boolean(n))
+        .map((n) => ({ id: n.id, x: n.x, y: n.y }))
+      commitGeometryMove(before, after)
+    } else if (drag.kind === 'resize' && drag.moved) {
+      const cur = nodesById.get(drag.nodeId)
+      if (cur) {
+        commitGeometryMove(
+          [{ id: drag.nodeId, w: drag.startW, h: drag.startH }],
+          [{ id: cur.id, w: cur.w, h: cur.h }],
+        )
+      }
+    } else if (drag.kind === 'connect') {
+      setDraftConnect(null)
+    }
+  }
+
+  const handleFinishConnect = (targetNodeId: string) => {
+    if (!draftConnect) return
+    void addEdge(draftConnect.sourceId, targetNodeId)
+    setDraftConnect(null)
+    dragRef.current = null
+  }
+
+  return {
+    stageSize,
+    viewport,
+    setViewport,
+    selectedIds,
+    setSelectedIds,
+    spacePressed,
+    marquee,
+    draftConnect,
+    fitView,
+    getCenterWorld,
+    handleStagePointerDown,
+    handleNodePointerDown,
+    handleStartResize,
+    handleStartConnect,
+    handleFinishConnect,
+    handleStagePointerMove,
+    handleStagePointerUp,
+  }
+}

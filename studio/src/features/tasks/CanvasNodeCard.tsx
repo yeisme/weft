@@ -1,0 +1,289 @@
+import { useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { Check, ChevronDown, ChevronRight, Circle } from 'lucide-react'
+import type { CanvasNodeDTO } from '../../api/endpoints/canvas'
+import type { ResearchDigestDTO } from '../../api/endpoints/research'
+import type { TaskDTO } from '../../api/endpoints/tasks'
+import type { TopicDTO } from '../../api/endpoints/topics'
+import type { AssetDTO } from '../../api/types.gen'
+import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
+import {
+  canvasTintBgOverlay,
+  canvasTintClasses,
+  effectiveNodeHeight,
+} from './canvasHelpers'
+import { CanvasNodeBody } from './CanvasNodeBody'
+
+export interface CanvasNodeCardProps {
+  node: CanvasNodeDTO
+  selected: boolean
+  isConnectTarget: boolean
+  readOnly: boolean
+  runningTaskId: string | null
+  linkedTask?: TaskDTO
+  linkedAsset?: AssetDTO
+  linkedTopic?: TopicDTO
+  linkedDigest?: ResearchDigestDTO
+  onPointerDownNode: (node: CanvasNodeDTO, e: ReactPointerEvent<HTMLDivElement>) => void
+  onStartResize: (node: CanvasNodeDTO, e: ReactPointerEvent<HTMLButtonElement>) => void
+  onStartConnect: (
+    node: CanvasNodeDTO,
+    portWorldX: number,
+    portWorldY: number,
+    e: ReactPointerEvent<HTMLButtonElement>,
+  ) => void
+  onFinishConnect: (targetNodeId: string) => void
+  onContextMenuNode: (e: ReactMouseEvent, node: CanvasNodeDTO) => void
+  onToggleCollapse: (node: CanvasNodeDTO) => void
+  onInlineSaveNote: (node: CanvasNodeDTO, title: string, bodyMd: string) => void
+  onToggleTaskDone?: (task: TaskDTO) => void
+  onRunAgent?: (task: TaskDTO) => void
+  onOpenNodeDetail: (node: CanvasNodeDTO) => void
+}
+
+export function CanvasNodeCard({
+  node,
+  selected,
+  isConnectTarget,
+  readOnly,
+  runningTaskId,
+  linkedTask,
+  linkedAsset,
+  linkedTopic,
+  linkedDigest,
+  onPointerDownNode,
+  onStartResize,
+  onStartConnect,
+  onFinishConnect,
+  onContextMenuNode,
+  onToggleCollapse,
+  onInlineSaveNote,
+  onToggleTaskDone,
+  onRunAgent,
+  onOpenNodeDetail,
+}: CanvasNodeCardProps) {
+  const { st } = useM13SpatialT()
+  const draftKey = `${node.id}:${node.updated_at}`
+  const [noteDraft, setNoteDraft] = useState<{ key: string; title: string; body: string }>({
+    key: draftKey,
+    title: node.title,
+    body: node.body_md ?? '',
+  })
+
+  const activeNoteTitle = noteDraft.key === draftKey ? noteDraft.title : node.title
+  const activeNoteBody = noteDraft.key === draftKey ? noteDraft.body : (node.body_md ?? '')
+
+  const commitNoteIfChanged = () => {
+    if (activeNoteTitle !== node.title || activeNoteBody !== (node.body_md ?? '')) {
+      onInlineSaveNote(node, activeNoteTitle, activeNoteBody)
+    }
+  }
+
+  const isFrame = node.kind === 'frame'
+  const height = effectiveNodeHeight(node)
+  const tint = canvasTintClasses(node.color, node.kind)
+  const tintBg = canvasTintBgOverlay(node.color, node.kind)
+  const zIndex = isFrame ? Math.max(1, node.z_index) : 20 + Math.max(1, node.z_index)
+
+  const portClass =
+    'absolute z-30 h-3 w-3 rounded-full border-2 border-[var(--bg-surface)] bg-[var(--signal)] opacity-0 shadow-xs transition-opacity group-hover/node:opacity-100 hover:scale-125 cursor-crosshair'
+
+  const ringClass = isConnectTarget
+    ? 'ring-2 ring-[var(--signal)] ring-offset-2 ring-offset-[var(--bg-canvas)]'
+    : selected
+      ? 'ring-2 ring-[var(--signal)]'
+      : ''
+
+  return (
+    <div
+      data-testid={`canvas-node-${node.id}`}
+      data-node-kind={node.kind}
+      data-selected={selected ? 'true' : undefined}
+      onPointerDown={(e) => onPointerDownNode(node, e)}
+      onPointerUp={(e) => {
+        if (isConnectTarget) {
+          e.stopPropagation()
+          onFinishConnect(node.id)
+        }
+      }}
+      onDoubleClick={(e) => {
+        if (node.kind === 'note') return
+        e.stopPropagation()
+        onOpenNodeDetail(node)
+      }}
+      onContextMenu={(e) => onContextMenuNode(e, node)}
+      style={{ left: node.x, top: node.y, width: node.w || 260, height, zIndex }}
+      className={`group/node absolute select-none transition-shadow ${
+        isFrame
+          ? `rounded-[18px] border border-dashed ${tint.border} bg-[var(--bg-surface)]/55`
+          : `flex flex-col rounded-[14px] border ${tint.border} ${tint.surface} shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]`
+      } ${ringClass}`}
+    >
+      {tintBg && (
+        <div
+          className={`pointer-events-none absolute inset-0 ${
+            isFrame ? 'rounded-[17px]' : 'rounded-[13px]'
+          }`}
+          style={{ backgroundColor: tintBg, opacity: isFrame ? 0.45 : 0.6 }}
+        />
+      )}
+
+      {isFrame ? (
+        <div className="relative z-10 flex h-full flex-col">
+          <div className="flex items-center justify-between gap-2 px-3 py-2">
+            <div className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink)] shadow-2xs">
+              <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: tint.dot }} />
+              <span className="truncate">{node.title || st('canvas.kindFrame')}</span>
+            </div>
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation()
+                onToggleCollapse(node)
+              }}
+              className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--bg-surface)]/90 text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              {node.collapsed ? <ChevronRight className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+            </button>
+          </div>
+          {!node.collapsed && node.body_md && (
+            <p className="px-3.5 text-[11px] text-[var(--ink-3)]">{node.body_md}</p>
+          )}
+        </div>
+      ) : (
+        <div className="relative z-10 flex h-full min-h-0 flex-col overflow-hidden p-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-1.5">
+              {node.kind === 'task' && linkedTask ? (
+                <button
+                  type="button"
+                  disabled={readOnly}
+                  data-testid={`canvas-task-toggle-${linkedTask.id}`}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onToggleTaskDone?.(linkedTask)
+                  }}
+                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border cursor-pointer disabled:opacity-45 ${
+                    linkedTask.status === 'done'
+                      ? 'border-[var(--ok)] bg-[var(--ok)] text-white'
+                      : 'border-[var(--line-strong)] bg-[var(--bg-surface)] text-transparent hover:border-[var(--ink)]'
+                  }`}
+                >
+                  {linkedTask.status === 'done' ? (
+                    <Check className="h-2.5 w-2.5 stroke-[2.5]" />
+                  ) : (
+                    <Circle className="h-2.5 w-2.5" />
+                  )}
+                </button>
+              ) : (
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: tint.dot }} />
+              )}
+
+              {node.kind === 'note' && !readOnly ? (
+                <input
+                  value={activeNoteTitle}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onChange={(e) =>
+                    setNoteDraft({ key: draftKey, title: e.target.value, body: activeNoteBody })
+                  }
+                  onBlur={commitNoteIfChanged}
+                  className="min-w-0 flex-1 bg-transparent text-xs font-semibold text-[var(--ink)] focus:outline-none"
+                />
+              ) : (
+                <span
+                  className={`truncate text-xs font-semibold ${
+                    linkedTask?.status === 'done'
+                      ? 'text-[var(--ink-3)] line-through'
+                      : 'text-[var(--ink)]'
+                  }`}
+                >
+                  {linkedTask?.title || linkedAsset?.title || linkedTopic?.name || linkedDigest?.title || node.title}
+                </span>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation()
+                onToggleCollapse(node)
+              }}
+              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[var(--ink-3)] opacity-0 transition-opacity group-hover/node:opacity-100 hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              {node.collapsed ? <ChevronRight className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+            </button>
+          </div>
+
+          {!node.collapsed && (
+            <div className="mt-2 flex min-h-0 flex-1 flex-col justify-between gap-2 overflow-hidden">
+              <CanvasNodeBody
+                node={node}
+                readOnly={readOnly}
+                runningTaskId={runningTaskId}
+                linkedTask={linkedTask}
+                linkedAsset={linkedAsset}
+                linkedTopic={linkedTopic}
+                linkedDigest={linkedDigest}
+                noteBody={activeNoteBody}
+                onNoteBodyChange={(body) =>
+                  setNoteDraft({ key: draftKey, title: activeNoteTitle, body })
+                }
+                onNoteBlur={commitNoteIfChanged}
+                onRunAgent={onRunAgent}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {!readOnly && !isFrame && (
+        <>
+          <button
+            type="button"
+            title={st('canvas.connectHint')}
+            data-testid={`canvas-port-${node.id}-right`}
+            onPointerDown={(e) => onStartConnect(node, node.x + node.w, node.y + height / 2, e)}
+            className={`${portClass} -right-1.5 top-1/2 -translate-y-1/2`}
+          />
+          <button
+            type="button"
+            title={st('canvas.connectHint')}
+            data-testid={`canvas-port-${node.id}-left`}
+            onPointerDown={(e) => onStartConnect(node, node.x, node.y + height / 2, e)}
+            className={`${portClass} -left-1.5 top-1/2 -translate-y-1/2`}
+          />
+          <button
+            type="button"
+            title={st('canvas.connectHint')}
+            data-testid={`canvas-port-${node.id}-bottom`}
+            onPointerDown={(e) => onStartConnect(node, node.x + node.w / 2, node.y + height, e)}
+            className={`${portClass} -bottom-1.5 left-1/2 -translate-x-1/2`}
+          />
+          <button
+            type="button"
+            title={st('canvas.connectHint')}
+            data-testid={`canvas-port-${node.id}-top`}
+            onPointerDown={(e) => onStartConnect(node, node.x + node.w / 2, node.y, e)}
+            className={`${portClass} -top-1.5 left-1/2 -translate-x-1/2`}
+          />
+        </>
+      )}
+
+      {!readOnly && !node.collapsed && (
+        <button
+          type="button"
+          aria-label="Resize card"
+          data-testid={`canvas-resize-${node.id}`}
+          onPointerDown={(e) => onStartResize(node, e)}
+          className="absolute right-1 bottom-1 z-30 h-3.5 w-3.5 rounded-[4px] opacity-0 transition-opacity group-hover/node:opacity-100 cursor-nwse-resize"
+        >
+          <svg viewBox="0 0 12 12" className="h-3 w-3 text-[var(--ink-3)]">
+            <path d="M10 2 L2 10 M10 6 L6 10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+        </button>
+      )}
+    </div>
+  )
+}

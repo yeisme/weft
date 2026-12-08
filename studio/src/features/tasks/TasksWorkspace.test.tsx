@@ -79,21 +79,90 @@ const MOCK_TASKS = [
   },
 ]
 
-function createMockDataTransfer() {
-  const store = new Map<string, string>()
-  return {
-    effectAllowed: 'move',
-    dropEffect: 'move',
-    get types() {
-      return Array.from(store.keys())
+const MOCK_BOARD = {
+  board_id: 'default',
+  nodes: [
+    {
+      id: 'cn_frame_1',
+      board_id: 'default',
+      kind: 'frame',
+      ref_id: 'top_swiss',
+      title: '瑞士暖纸分组框',
+      body_md: '',
+      x: 40,
+      y: 40,
+      w: 620,
+      h: 360,
+      color: 'blue',
+      collapsed: false,
+      z_index: 1,
+      created_at: '2026-12-08T00:00:00Z',
+      updated_at: '2026-12-08T00:00:00Z',
     },
-    setData(type: string, value: string) {
-      store.set(type, value)
+    {
+      id: 'cn_task_2',
+      board_id: 'default',
+      kind: 'task',
+      ref_id: 'tsk_2',
+      title: '整理高分素材双语摘要',
+      body_md: '',
+      x: 80,
+      y: 110,
+      w: 268,
+      h: 150,
+      color: '',
+      collapsed: false,
+      z_index: 2,
+      created_at: '2026-12-08T00:00:00Z',
+      updated_at: '2026-12-08T00:00:00Z',
     },
-    getData(type: string) {
-      return store.get(type) ?? ''
+    {
+      id: 'cn_note_1',
+      board_id: 'default',
+      kind: 'note',
+      ref_id: '',
+      title: '构思便签',
+      body_md: '优先梳理双语标题',
+      x: 390,
+      y: 110,
+      w: 240,
+      h: 150,
+      color: 'amber',
+      collapsed: false,
+      z_index: 3,
+      created_at: '2026-12-08T00:00:00Z',
+      updated_at: '2026-12-08T00:00:00Z',
     },
-  }
+    {
+      id: 'cn_digest_1',
+      board_id: 'default',
+      kind: 'digest',
+      ref_id: 'dig_1',
+      title: '瑞士排版周报',
+      body_md: '新增网格排版案例',
+      x: 390,
+      y: 290,
+      w: 260,
+      h: 140,
+      color: 'sage',
+      collapsed: false,
+      z_index: 4,
+      created_at: '2026-12-08T00:00:00Z',
+      updated_at: '2026-12-08T00:00:00Z',
+    },
+  ],
+  edges: [
+    {
+      id: 'ce_1',
+      board_id: 'default',
+      source_node_id: 'cn_task_2',
+      target_node_id: 'cn_note_1',
+      label: '产出',
+      style: 'solid',
+      color: '',
+      created_at: '2026-12-08T00:00:00Z',
+    },
+  ],
 }
 
 beforeEach(() => {
@@ -117,43 +186,73 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('TasksPage (/tasks) — Kanban, List, Today Focus, Drag-Drop & Agent Dispatch', () => {
-  it('renders localized 4-column Kanban with zero raw enums, supports drag-drop, view switching, task creation, and 1-click Agent dispatch', async () => {
-    const patchCalls: Array<{ url: string; body: unknown }> = []
-    const postCalls: Array<{ url: string; body: unknown }> = []
+describe('TasksPage (/tasks) — Infinite Spatial Canvas & Compact Checklist', () => {
+  it('renders Spatial Canvas by default with nodes, edges, minimap, toolbar, context menu, Agent dispatch, and 1-click Compact Checklist', async () => {
+    const calls: Array<{ method: string; url: string; body?: unknown }> = []
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input)
       const method = init?.method || 'GET'
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined
+      if (method !== 'GET') calls.push({ method, url, body })
+
       if (url.startsWith('/api/v1/auth/status')) {
         return new Response(
           JSON.stringify({ auth_required: false, authenticated: true, readonly_mode: false }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         )
       }
+      if (url === '/api/v1/canvas/boards/default') {
+        return new Response(JSON.stringify(MOCK_BOARD), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url === '/api/v1/canvas/nodes' && method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            id: 'cn_created_1',
+            board_id: 'default',
+            kind: body.kind ?? 'note',
+            ref_id: body.ref_id ?? '',
+            title: body.title ?? '随手便签',
+            body_md: body.body_md ?? '',
+            x: body.x ?? 100,
+            y: body.y ?? 100,
+            w: body.w ?? 248,
+            h: body.h ?? 168,
+            color: body.color ?? '',
+            collapsed: false,
+            z_index: 5,
+            created_at: '2026-12-08T00:00:00Z',
+            updated_at: '2026-12-08T00:00:00Z',
+          }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.startsWith('/api/v1/canvas/nodes/') && method === 'PATCH') {
+        return new Response(JSON.stringify({ ...MOCK_BOARD.nodes[2], ...body }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.startsWith('/api/v1/canvas/edges/') && method === 'DELETE') {
+        return new Response(JSON.stringify({ deleted: 'ce_1' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
       if (url === '/api/v1/tasks/tsk_2:run-agent' && method === 'POST') {
-        postCalls.push({ url, body: JSON.parse(String(init?.body ?? '{}')) })
         return new Response(
           JSON.stringify({
             task: { ...MOCK_TASKS[1], status: 'review' },
             session_id: 'ses_agent_task_2',
             message_markdown: '已完成双语摘要整理。',
-            provider_mode: 'offline_fallback',
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         )
       }
-      if (url.startsWith('/api/v1/tasks/') && method === 'PATCH') {
-        const body = JSON.parse(String(init?.body ?? '{}'))
-        patchCalls.push({ url, body })
-        return new Response(JSON.stringify({ ...MOCK_TASKS[0], ...body }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        })
-      }
       if (url === '/api/v1/tasks' && method === 'POST') {
-        const body = JSON.parse(String(init?.body ?? '{}'))
-        postCalls.push({ url, body })
         return new Response(
           JSON.stringify({
             id: 'tsk_new_1',
@@ -199,7 +298,7 @@ describe('TasksPage (/tasks) — Kanban, List, Today Focus, Drag-Drop & Agent Di
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         )
       }
-      return new Response(JSON.stringify({ items: [] }), {
+      return new Response(JSON.stringify({ items: [], digests: [] }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -215,73 +314,82 @@ describe('TasksPage (/tasks) — Kanban, List, Today Focus, Drag-Drop & Agent Di
     )
 
     await waitFor(() => {
-      expect(screen.getByTestId('tasks-page')).toBeInTheDocument()
-      expect(screen.getByTestId('task-card-tsk_1')).toBeInTheDocument()
-      expect(screen.getByTestId('task-card-tsk_2')).toBeInTheDocument()
-      expect(screen.getByTestId('task-card-tsk_3')).toBeInTheDocument()
+      expect(screen.getByTestId('spatial-canvas')).toBeInTheDocument()
+      expect(screen.getByTestId('canvas-node-cn_frame_1')).toBeInTheDocument()
+      expect(screen.getByTestId('canvas-node-cn_task_2')).toBeInTheDocument()
+      expect(screen.getByTestId('canvas-node-cn_note_1')).toBeInTheDocument()
+      expect(screen.getByTestId('canvas-node-cn_digest_1')).toBeInTheDocument()
+      expect(screen.getByTestId('canvas-edge-ce_1')).toBeInTheDocument()
     })
 
-    // LeftRail shows 任务中心 (2 open tasks) & 话题与模块 (1 active topic), and TopQueryBar shows 任务中心
-    const leftRail = screen.getByTestId('left-rail')
-    expect(leftRail).toHaveTextContent('任务中心')
-    expect(leftRail).toHaveTextContent('话题与模块')
-    const topBar = screen.getByTestId('top-query-bar')
-    expect(topBar).toHaveTextContent('任务中心')
-    expect(topBar.className).toContain('z-20')
-
-    // PageFrame clearance & zero native HTML select controls
-    expect(screen.getByTestId('tasks-page-body').className).toContain('pb-24')
+    // Zero native <select>, minimap & toolbar visible, top segmented pill shows 空间画布 / 紧凑清单
     expect(document.querySelectorAll('select').length).toBe(0)
+    expect(screen.getByTestId('canvas-minimap')).toBeInTheDocument()
+    expect(screen.getByTestId('canvas-toolbar')).toBeInTheDocument()
+    expect(screen.getByTestId('tasks-view-canvas')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('tasks-view-checklist')).toHaveTextContent('紧凑清单')
 
-    // Localized priority & status labels, zero raw snake_case enum leaks
-    const boardText = screen.getByTestId('tasks-kanban-board').textContent ?? ''
-    expect(boardText).toContain('待办')
-    expect(boardText).toContain('进行中')
-    expect(boardText).toContain('待审阅')
-    expect(boardText).toContain('已完成')
-    expect(boardText).toContain('紧急 P0')
-    expect(boardText).toContain('高 P1')
-    expect(boardText).not.toContain('in_progress')
-
-    // Drag task 1 from todo column into review column
-    const card1 = screen.getByTestId('task-card-tsk_1')
-    const reviewCol = screen.getByTestId('kanban-col-review')
-    const dt = createMockDataTransfer()
-    fireEvent.dragStart(card1, { dataTransfer: dt })
-    fireEvent.dragOver(reviewCol, { dataTransfer: dt })
-    fireEvent.drop(reviewCol, { dataTransfer: dt })
-
+    // Inline sticky note save on blur
+    const noteArea = screen.getByTestId('canvas-note-textarea-cn_note_1')
+    fireEvent.change(noteArea, { target: { value: '更新后的空间便签结论' } })
+    fireEvent.blur(noteArea)
     await waitFor(() => {
-      expect(patchCalls.some((c) => c.url === '/api/v1/tasks/tsk_1' && (c.body as { status: string }).status === 'review')).toBe(true)
+      expect(
+        calls.some(
+          (c) =>
+            c.method === 'PATCH' &&
+            c.url === '/api/v1/canvas/nodes/cn_note_1' &&
+            (c.body as { body_md: string }).body_md === '更新后的空间便签结论',
+        ),
+      ).toBe(true)
     })
 
-    // 1-Click Agent Dispatch on Agent-assigned task
-    fireEvent.click(screen.getByTestId('task-run-agent-tsk_2'))
+    // 1-Click Agent dispatch directly from Spatial Canvas task card
+    fireEvent.click(screen.getByTestId('canvas-node-run-agent-cn_task_2'))
     await waitFor(() => {
-      expect(postCalls.some((c) => c.url === '/api/v1/tasks/tsk_2:run-agent')).toBe(true)
+      expect(calls.some((c) => c.url === '/api/v1/tasks/tsk_2:run-agent')).toBe(true)
     })
     expect(useUIStore.getState().activeSessionId).toBe('ses_agent_task_2')
     expect(useUIStore.getState().inspectorTab).toBe('ai')
 
-    // Switch to List & Today Focus views
-    fireEvent.click(screen.getByTestId('tasks-view-list'))
-    expect(screen.getByTestId('tasks-flat-list')).toBeInTheDocument()
-    expect(screen.getByTestId('task-row-tsk_1')).toBeInTheDocument()
+    // Right-click blank canvas -> ContextMenu -> create Sticky Note
+    fireEvent.contextMenu(screen.getByTestId('spatial-canvas'), { clientX: 300, clientY: 220 })
+    expect(screen.getByTestId('canvas-context-menu')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('context-menu-item-new-note'))
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === 'POST' && c.url === '/api/v1/canvas/nodes')).toBe(true)
+    })
 
-    fireEvent.click(screen.getByTestId('tasks-view-today'))
-    expect(screen.getByTestId('tasks-today-list')).toBeInTheDocument()
+    // Click edge to delete connector
+    fireEvent.click(screen.getByTestId('canvas-edge-ce_1'))
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === 'DELETE' && c.url === '/api/v1/canvas/edges/ce_1')).toBe(true)
+    })
+
+    // 1-click switch to Compact Checklist + inline quick-add + Today filter
+    fireEvent.click(screen.getByTestId('tasks-view-checklist'))
+    expect(screen.getByTestId('tasks-compact-checklist')).toBeInTheDocument()
+    expect(screen.getByTestId('task-row-tsk_1')).toBeInTheDocument()
+    expect(screen.getByTestId('tasks-page-body').className).toContain('pb-24')
+
+    fireEvent.change(screen.getByTestId('checklist-quick-add-input'), {
+      target: { value: '检查四套主题网格点阵' },
+    })
+    fireEvent.click(screen.getByTestId('checklist-quick-add-btn'))
+    await waitFor(() => {
+      expect(
+        calls.some(
+          (c) =>
+            c.method === 'POST' &&
+            c.url === '/api/v1/tasks' &&
+            (c.body as { title: string }).title === '检查四套主题网格点阵',
+        ),
+      ).toBe(true)
+    })
+
+    fireEvent.click(screen.getByTestId('checklist-filter-today'))
     expect(screen.getByTestId('task-row-tsk_1')).toBeInTheDocument()
     expect(screen.queryByTestId('task-row-tsk_3')).not.toBeInTheDocument()
-
-    // Open New Task modal & submit
-    fireEvent.click(screen.getByTestId('tasks-new-btn'))
-    expect(screen.getByTestId('task-detail-form')).toBeInTheDocument()
-    fireEvent.change(screen.getByTestId('task-title-input'), { target: { value: '补充发布截图' } })
-    fireEvent.click(screen.getByTestId('task-save-btn'))
-
-    await waitFor(() => {
-      expect(postCalls.some((c) => c.url === '/api/v1/tasks' && (c.body as { title: string }).title === '补充发布截图')).toBe(true)
-    })
   })
 
   it('opens TaskDetailModal via /tasks?task=<id> deep link with blueprint jump button', async () => {
@@ -292,6 +400,12 @@ describe('TasksPage (/tasks) — Kanban, List, Today Focus, Drag-Drop & Agent Di
           JSON.stringify({ auth_required: false, authenticated: true, readonly_mode: false }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         )
+      }
+      if (url === '/api/v1/canvas/boards/default') {
+        return new Response(JSON.stringify(MOCK_BOARD), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
       }
       if (url.startsWith('/api/v1/tasks')) {
         return new Response(JSON.stringify({ items: MOCK_TASKS }), {
@@ -305,7 +419,7 @@ describe('TasksPage (/tasks) — Kanban, List, Today Focus, Drag-Drop & Agent Di
           headers: { 'Content-Type': 'application/json' },
         })
       }
-      return new Response(JSON.stringify({ items: [] }), {
+      return new Response(JSON.stringify({ items: [], digests: [] }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -326,7 +440,6 @@ describe('TasksPage (/tasks) — Kanban, List, Today Focus, Drag-Drop & Agent Di
       expect(screen.getByTestId('task-open-project-btn')).toBeInTheDocument()
     })
 
-    // @ mentions work inside TaskDetailModal description textarea while / slash stays disabled
     const descInput = screen.getByTestId('task-desc-input') as HTMLTextAreaElement
     fireEvent.change(descInput, { target: { value: '/h1' } })
     expect(screen.queryByTestId('markdown-mention-popover')).toBeNull()
