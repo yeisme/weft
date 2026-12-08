@@ -1,24 +1,21 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { Lock, RotateCcw, Sparkles, SlidersHorizontal, X } from 'lucide-react'
+import { Lock, RotateCcw, X } from 'lucide-react'
 import { createAuthSession, getAuthStatus } from '../api/endpoints/auth'
 import { undoChange } from '../api/endpoints/changes'
 import { isWeftAPIError, setSessionToken } from '../api/client'
 import { Button } from '../components/ui/Button'
 import { Modal } from '../components/ui/Modal'
+import { FloatingAgentBar } from '../features/ai/FloatingAgentBar'
 import { host } from '../host'
 import { useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
-import { toggleQueryPredicate } from '../features/vault/querySyntax'
 import { LeftRail } from './LeftRail'
+import { RightDrawerHost } from './RightDrawerHost'
 import { TopQueryBar } from './TopQueryBar'
-import { buildLibraryUrl, parseLibraryUrlParams } from './router'
-
-const AssetInspector = lazy(() =>
-  import('../features/vault/AssetInspector').then((m) => ({ default: m.AssetInspector })),
-)
+import { parseLibraryUrlParams } from './router'
 
 const QuickCaptureModal = lazy(() =>
   import('../features/vault/QuickCaptureModal').then((m) => ({ default: m.QuickCaptureModal })),
@@ -31,9 +28,6 @@ const CommandPalette = lazy(() =>
 )
 const ShortcutsModal = lazy(() =>
   import('../components/ui/ShortcutsModal').then((m) => ({ default: m.ShortcutsModal })),
-)
-const AiDockPanel = lazy(() =>
-  import('../features/ai/AiDockPanel').then((m) => ({ default: m.AiDockPanel })),
 )
 
 function isEditable(target: EventTarget | null): boolean {
@@ -52,9 +46,6 @@ export function AppShell() {
   const isLibraryRoute = location.pathname === '/' || location.pathname === '/library'
 
   const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed)
-  const inspectorOpen = useUIStore((s) => s.inspectorOpen)
-  const inspectorTab = useUIStore((s) => s.inspectorTab)
-  const selectedAssetId = useUIStore((s) => s.selectedAssetId)
   const captureModalOpen = useUIStore((s) => s.captureModalOpen)
   const smartFolderModalOpen = useUIStore((s) => s.smartFolderModal.open)
   const commandPaletteOpen = useUIStore((s) => s.commandPaletteOpen)
@@ -65,13 +56,11 @@ export function AppShell() {
 
   const toggleSidebar = useUIStore((s) => s.toggleSidebar)
   const toggleInspector = useUIStore((s) => s.toggleInspector)
-  const setInspectorTab = useUIStore((s) => s.setInspectorTab)
-  const openAiDock = useUIStore((s) => s.openAiDock)
+  const toggleFloatingComposer = useUIStore((s) => s.toggleFloatingComposer)
   const openCaptureModal = useUIStore((s) => s.openCaptureModal)
   const setCommandPaletteOpen = useUIStore((s) => s.setCommandPaletteOpen)
   const setShortcutsOpen = useUIStore((s) => s.setShortcutsOpen)
   const setUndoBanner = useUIStore((s) => s.setUndoBanner)
-  const setSelectedAssetId = useUIStore((s) => s.setSelectedAssetId)
   const setDaemonReadonly = useUIStore((s) => s.setDaemonReadonly)
   const setAuthLocked = useUIStore((s) => s.setAuthLocked)
   const pushToast = useUIStore((s) => s.pushToast)
@@ -142,9 +131,9 @@ export function AppShell() {
       } else if (meta && key === 'b') {
         e.preventDefault()
         toggleSidebar()
-      } else if (meta && key === 'j') {
+      } else if (meta && (key === 'j' || e.key === '/')) {
         e.preventDefault()
-        openAiDock()
+        toggleFloatingComposer()
       } else if (meta && key === 'z' && !e.shiftKey && !daemonReadonly && !isEditable(e.target)) {
         e.preventDefault()
         void handleUndo()
@@ -166,13 +155,12 @@ export function AppShell() {
   }, [
     daemonReadonly,
     handleUndo,
-    openAiDock,
     openCaptureModal,
     setCommandPaletteOpen,
     setShortcutsOpen,
+    toggleFloatingComposer,
     toggleInspector,
     toggleSidebar,
-    undoBanner,
   ])
 
   const handleUnlock = async (e: React.FormEvent) => {
@@ -202,7 +190,7 @@ export function AppShell() {
       {!sidebarCollapsed && <LeftRail />}
 
       {/* Center Column */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         <TopQueryBar searchInputRef={searchInputRef} />
 
         {/* Read-only subtle notice */}
@@ -240,97 +228,13 @@ export function AppShell() {
         <main className="min-h-0 flex-1 overflow-hidden">
           <Outlet />
         </main>
+
+        {/* Bottom Floating Agent Command Bar (pointer-events-none outer wrapper) */}
+        <FloatingAgentBar activeQuery={urlParams.q} />
       </div>
 
-      {/* Collapsible Flush Right Inspector (296px, Details on Library / AI dock anywhere — zero floating orbs!) */}
-      {inspectorOpen && (isLibraryRoute || inspectorTab === 'ai') && (
-        <aside
-          data-testid="right-inspector"
-          className="flex h-full w-[296px] shrink-0 flex-col border-l border-[var(--line)] bg-[var(--bg-rail)]"
-        >
-          <div className="flex h-[44px] shrink-0 items-center justify-between border-b border-[var(--line)] px-2">
-            <div className="grid w-full grid-cols-2 gap-1 rounded-[5px] bg-[var(--bg-canvas)] p-0.5 text-[11px]">
-              <button
-                type="button"
-                data-testid="inspector-tab-details"
-                onClick={() => setInspectorTab('details')}
-                className={`inline-flex items-center justify-center gap-1 rounded-[4px] py-1 font-medium transition-colors cursor-pointer ${
-                  inspectorTab === 'details'
-                    ? 'bg-[var(--bg-surface)] text-[var(--ink)] shadow-2xs'
-                    : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-                }`}
-              >
-                <SlidersHorizontal className="h-3 w-3" />
-                <span>{t('inspector.details')}</span>
-              </button>
-              <button
-                type="button"
-                data-testid="inspector-tab-ai"
-                onClick={() => setInspectorTab('ai')}
-                className={`inline-flex items-center justify-center gap-1 rounded-[4px] py-1 font-medium transition-colors cursor-pointer ${
-                  inspectorTab === 'ai'
-                    ? 'bg-[var(--bg-surface)] text-[var(--ink)] shadow-2xs'
-                    : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-                }`}
-              >
-                <Sparkles className="h-3 w-3" />
-                <span>{t('inspector.ai')}</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="min-h-0 flex-1 overflow-hidden">
-            {inspectorTab === 'details' ? (
-              selectedAssetId ? (
-                <Suspense
-                  fallback={
-                    <div className="p-4 text-xs text-[var(--ink-3)]">{t('common.loading')}</div>
-                  }
-                >
-                  <AssetInspector
-                    assetId={selectedAssetId}
-                    readOnly={daemonReadonly}
-                    onOpenLightbox={(asset) =>
-                      navigate(buildLibraryUrl({ ...urlParams, asset: asset.id }))
-                    }
-                    onFilterByTag={(tag) =>
-                      navigate(
-                        buildLibraryUrl({
-                          ...urlParams,
-                          q: toggleQueryPredicate(urlParams.q ?? '', 'tag', tag),
-                        }),
-                      )
-                    }
-                    onFilterByColor={(hex) =>
-                      navigate(
-                        buildLibraryUrl({
-                          ...urlParams,
-                          q: toggleQueryPredicate(urlParams.q ?? '', 'color', hex),
-                        }),
-                      )
-                    }
-                    onDeleted={(id) => {
-                      if (selectedAssetId === id) setSelectedAssetId(null)
-                    }}
-                  />
-                </Suspense>
-              ) : (
-                <div className="flex h-full flex-col items-center justify-center p-6 text-center text-xs leading-relaxed text-[var(--ink-3)]">
-                  {t('inspector.empty')}
-                </div>
-              )
-            ) : (
-              <Suspense
-                fallback={
-                  <div className="p-4 text-xs text-[var(--ink-3)]">{t('common.loading')}</div>
-                }
-              >
-                <AiDockPanel activeQuery={urlParams.q} selectedAssetId={selectedAssetId} />
-              </Suspense>
-            )}
-          </div>
-        </aside>
-      )}
+      {/* Right Sidebar: Pinned 312px Rail or Collapsed Edge Hover-Peek */}
+      <RightDrawerHost isLibraryRoute={isLibraryRoute} urlParams={urlParams} />
 
       {/* Lazy Modals */}
       {captureModalOpen && (

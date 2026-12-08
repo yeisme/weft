@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { en } from './en'
-import { formatTranslation, loadInitialLocale, setStudioLocale, useI18nStore } from './index'
+import {
+  formatTranslation,
+  loadInitialLocale,
+  localizeSkillMeta,
+  localizeSmartFolderName,
+  setStudioLocale,
+  useI18nStore,
+} from './index'
 import { zhCN } from './zh-CN'
 
 afterEach(() => {
@@ -8,18 +15,19 @@ afterEach(() => {
   setStudioLocale('zh-CN')
 })
 
-describe('Bilingual i18n (zh-CN default + EN toggle + de-dramatization guard)', () => {
+describe('Bilingual i18n (zh-CN default + EN toggle + de-AI-slop & de-dramatization guard)', () => {
   it('defaults to zh-CN when localStorage has no saved locale', () => {
     localStorage.clear()
     expect(loadInitialLocale()).toBe('zh-CN')
     expect(useI18nStore.getState().locale).toBe('zh-CN')
   })
 
-  it('maintains 100% key parity between zh-CN and en dictionaries with zero drama/template copy', () => {
+  it('maintains 100% key parity between zh-CN and en dictionaries with zero drama/AI-slop buzzwords', () => {
     const enKeys = Object.keys(en).sort()
     const zhKeys = Object.keys(zhCN).sort()
     expect(zhKeys).toEqual(enKeys)
     const bannedRe = /\b(drama|storyboard|promptrepo|subject_kit)\b|剧本|分镜|短剧|定妆|模板市场/i
+    const aiSlopRe = /赋能|全链路|一站式|无缝协同|解锁创意|自动为您/
     for (const key of enKeys) {
       const zhVal = zhCN[key as keyof typeof zhCN]
       const enVal = en[key as keyof typeof en]
@@ -27,6 +35,7 @@ describe('Bilingual i18n (zh-CN default + EN toggle + de-dramatization guard)', 
       expect(enVal.trim().length).toBeGreaterThan(0)
       expect(bannedRe.test(zhVal)).toBe(false)
       expect(bannedRe.test(enVal)).toBe(false)
+      expect(aiSlopRe.test(zhVal)).toBe(false)
     }
   })
 
@@ -41,5 +50,39 @@ describe('Bilingual i18n (zh-CN default + EN toggle + de-dramatization guard)', 
 
     useI18nStore.getState().toggleLocale()
     expect(useI18nStore.getState().locale).toBe('zh-CN')
+  })
+
+  it('localizes builtin smart folders and builtin skills cleanly while respecting custom names', () => {
+    const tZh = (key: keyof typeof en, params?: Record<string, string | number>) =>
+      formatTranslation('zh-CN', key, params)
+
+    expect(
+      localizeSmartFolderName({ id: 'col_smart_high_rated', name: 'High Rated' }, tZh),
+    ).toBe('高分精选')
+    expect(
+      localizeSmartFolderName({ id: 'col_smart_untagged', name: 'Untagged' }, tZh),
+    ).toBe('待打标')
+    expect(
+      localizeSmartFolderName({ id: 'col_smart_ai_captures', name: 'AI Captures' }, tZh),
+    ).toBe('AI 采集')
+    expect(
+      localizeSmartFolderName({ id: 'col_smart_ready_monetize', name: 'Ready to Monetize' }, tZh),
+    ).toBe('待上架变现')
+    expect(
+      localizeSmartFolderName({ id: 'col_smart_high_rated', name: '我的置顶参考' }, tZh),
+    ).toBe('我的置顶参考')
+
+    const builtinSkill = localizeSkillMeta(
+      { slug: 'auto-tagger', name: 'Auto-Tagger', description: 'English desc', builtin: true },
+      tZh,
+    )
+    expect(builtinSkill.name).toBe('建议标签')
+    expect(builtinSkill.description).toContain('未打标')
+
+    const customSkill = localizeSkillMeta(
+      { slug: 'auto-tagger', name: 'My Custom', description: 'Custom desc', builtin: false },
+      tZh,
+    )
+    expect(customSkill.name).toBe('My Custom')
   })
 })

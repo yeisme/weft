@@ -1,0 +1,199 @@
+import type { AcpAgentDTO } from '../../api/endpoints/acp'
+import type { BadgeTone } from '../../components/ui/Badge'
+import type { TranslatorFn } from '../../i18n'
+
+export const FALLBACK_BUILTIN_SKILLS = [
+  { slug: 'distill-sparks', name: 'Distill Sparks', description: '', builtin: true },
+  { slug: 'auto-tagger', name: 'Auto-Tagger', description: '', builtin: true },
+  { slug: 'realize-blueprint', name: 'Realize Blueprint', description: '', builtin: true },
+  { slug: 'monetize-pack', name: 'Monetize Pack', description: '', builtin: true },
+  { slug: 'ai-session-digest', name: 'AI Session Digest', description: '', builtin: true },
+] as const
+
+export function makeDefaultByokAgent(t: TranslatorFn): AcpAgentDTO {
+  return {
+    id: 'weft-byok',
+    slug: 'weft-byok',
+    name: t('agentMgr.kindByok'),
+    kind: 'byok',
+    command: '',
+    sandbox_mode: 'read_only',
+    max_concurrency: 2,
+    timeout_sec: 120,
+    enabled: true,
+    builtin: true,
+    status: 'idle',
+  }
+}
+
+export function detectTrailingTrigger(
+  text: string,
+): { kind: '/' | '@'; query: string; start: number } | null {
+  const match = text.match(/(?:^|\s)([/@])([^\s/@]*)$/)
+  if (!match) return null
+  const symbol = match[1] as '/' | '@'
+  const query = match[2] ?? ''
+  return { kind: symbol, query, start: text.length - query.length - 1 }
+}
+
+export function resolveRouteLabel(pathname: string, t: TranslatorFn): string {
+  if (pathname === '/tags') return t('nav.tags')
+  if (pathname.startsWith('/build')) return t('nav.build')
+  if (pathname === '/monetize') return t('nav.monetize')
+  if (pathname === '/insights') return t('nav.insights')
+  if (pathname === '/ai') return t('nav.aiMcp')
+  return t('nav.all')
+}
+
+export function formatAgentKind(kind: string, t: TranslatorFn): string {
+  switch (kind) {
+    case 'byok':
+      return t('agentMgr.kindByok')
+    case 'acp_stdio':
+      return t('agentMgr.kindAcpStdio')
+    case 'headless_cli':
+      return t('agentMgr.kindHeadlessCli')
+    default:
+      return t('agentMgr.kindHeadlessCli')
+  }
+}
+
+export function formatSandboxMode(mode: string, t: TranslatorFn): string {
+  switch (mode) {
+    case 'read_only':
+      return t('agentMgr.sandboxReadOnly')
+    case 'workspace_write':
+      return t('agentMgr.sandboxWorkspaceWrite')
+    case 'confirm_all':
+      return t('agentMgr.sandboxConfirmAll')
+    default:
+      return t('agentMgr.sandboxReadOnly')
+  }
+}
+
+export function formatAgentStatus(status: string, t: TranslatorFn): string {
+  switch (status) {
+    case 'healthy':
+      return t('agentMgr.statusHealthy')
+    case 'running':
+      return t('agentMgr.statusRunning')
+    case 'error':
+      return t('agentMgr.statusError')
+    case 'unavailable':
+      return t('agentMgr.statusUnavailable')
+    default:
+      return t('agentMgr.statusIdle')
+  }
+}
+
+export function agentStatusDotClass(status: string, enabled: boolean): string {
+  if (!enabled) return 'bg-[var(--ink-3)]/40'
+  if (status === 'error' || status === 'unavailable') return 'bg-[var(--danger)]'
+  if (status === 'running') return 'bg-[var(--star)] animate-pulse'
+  return 'bg-[var(--ok)]'
+}
+
+export function formatSessionStatus(status: string, t: TranslatorFn): string {
+  switch (status) {
+    case 'running':
+      return t('ai.sessionStatusRunning')
+    case 'completed':
+      return t('ai.sessionStatusCompleted')
+    case 'failed':
+      return t('ai.sessionStatusFailed')
+    case 'cancelled':
+      return t('ai.sessionStatusCancelled')
+    default:
+      return t('ai.sessionStatusIdle')
+  }
+}
+
+export function sessionStatusTone(status: string): BadgeTone {
+  switch (status) {
+    case 'running':
+      return 'signal'
+    case 'completed':
+      return 'ok'
+    case 'failed':
+      return 'danger'
+    default:
+      return 'neutral'
+  }
+}
+
+export function formatProviderMode(mode: string | undefined, t: TranslatorFn): string {
+  switch (mode) {
+    case 'live_llm':
+      return t('ai.modeLive')
+    case 'acp_stdio':
+      return t('dock.providerAcp')
+    case 'headless_cli':
+      return t('dock.providerHeadless')
+    case 'byok':
+      return t('dock.providerByok')
+    default:
+      return t('ai.modeOffline')
+  }
+}
+
+export function formatTriggerEvent(event: string, t: TranslatorFn): string {
+  switch (event) {
+    case 'vault.asset':
+      return t('rules.eventVaultAsset')
+    case 'creator.tags':
+      return t('rules.eventCreatorTags')
+    case 'creator.project':
+      return t('rules.eventCreatorProject')
+    default:
+      return event
+  }
+}
+
+export function formatActionKind(kind: string, t: TranslatorFn): string {
+  switch (kind) {
+    case 'run_skill':
+      return t('rules.actionRunSkill')
+    case 'run_agent':
+      return t('rules.actionRunAgent')
+    case 'auto_translate':
+      return t('rules.actionAutoTranslate')
+    case 'add_tags':
+      return t('rules.actionAddTags')
+    default:
+      return kind
+  }
+}
+
+export function formatRuleRunStatus(status: string, t: TranslatorFn): string {
+  switch (status) {
+    case 'completed':
+    case 'ok':
+    case 'success':
+      return t('rules.statusCompleted')
+    case 'running':
+      return t('rules.statusRunning')
+    case 'skipped':
+      return t('rules.statusSkipped')
+    case 'failed':
+    case 'error':
+      return t('rules.statusFailed')
+    default:
+      return t('rules.statusCompleted')
+  }
+}
+
+export function ruleRunStatusTone(status: string): BadgeTone {
+  switch (status) {
+    case 'completed':
+    case 'ok':
+    case 'success':
+      return 'ok'
+    case 'running':
+      return 'signal'
+    case 'failed':
+    case 'error':
+      return 'danger'
+    default:
+      return 'neutral'
+  }
+}

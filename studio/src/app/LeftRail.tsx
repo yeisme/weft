@@ -17,7 +17,6 @@ import {
   Layers,
   Moon,
   Music,
-  Package,
   Plus,
   Sparkles,
   Sun,
@@ -26,11 +25,12 @@ import {
 } from 'lucide-react'
 import { listProjects } from '../api/endpoints/projects'
 import { addCollectionItem, getVaultFacets, listCollections } from '../api/endpoints/vault'
-import { useI18n } from '../i18n'
+import { PackBoxIcon, WeftMarkIcon } from '../components/icons/WeftIcons'
+import { localizeSmartFolderName, useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
-import { buildLibraryUrl, parseLibraryUrlParams } from './router'
 import { LeftRailNavRow as NavRow } from './LeftRailNavRow'
+import { buildLibraryUrl, parseLibraryUrlParams } from './router'
 
 export function LeftRail() {
   const { locale, toggleLocale, t } = useI18n()
@@ -90,8 +90,8 @@ export function LeftRail() {
           onClick={() => navigate('/library')}
           className="flex items-center gap-2 text-[13px] font-semibold tracking-tight text-[var(--ink)] cursor-pointer"
         >
-          <span className="flex h-5 w-5 items-center justify-center rounded-[4px] bg-[var(--accent)] font-mono text-[11px] font-bold text-[var(--accent-fg)]">
-            W
+          <span className="flex h-5 w-5 items-center justify-center rounded-[4px] bg-[var(--accent)] text-[var(--accent-fg)]">
+            <WeftMarkIcon size={13} />
           </span>
           <span>Weft</span>
         </button>
@@ -124,7 +124,7 @@ export function LeftRail() {
             onClick={toggleTheme}
             className="flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
           >
-            {theme === 'light' ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
+            {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
           </button>
         </div>
       </div>
@@ -192,12 +192,15 @@ export function LeftRail() {
               return (
                 <NavRow
                   key={sf.id}
-                  label={sf.name}
+                  label={localizeSmartFolderName(sf, t)}
                   count={liveCount}
                   active={isLibrary && Boolean(expr) && q === expr}
                   icon={
                     sf.color ? (
-                      <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: sf.color }} />
+                      <span
+                        className="inline-block h-2 w-2 rounded-full"
+                        style={{ backgroundColor: sf.color }}
+                      />
                     ) : (
                       <FolderSearch className="h-3.5 w-3.5" />
                     )
@@ -238,7 +241,9 @@ export function LeftRail() {
                 icon={<Folder className="h-3.5 w-3.5" />}
                 onClick={() => navigate(buildLibraryUrl({ folder: folder.id }))}
                 onDragOver={(e) => {
-                  if (daemonReadonly || !e.dataTransfer.types.includes('application/x-weft-asset-id')) return
+                  if (daemonReadonly || !e.dataTransfer.types.includes('application/x-weft-asset-id')) {
+                    return
+                  }
                   e.preventDefault()
                   e.dataTransfer.dropEffect = 'copy'
                   setDropFolderId(folder.id)
@@ -253,9 +258,15 @@ export function LeftRail() {
                     await addCollectionItem(folder.id, assetId)
                     void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
                     void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
-                    pushToast({ tone: 'success', title: t('library.droppedToFolder', { name: folder.name }) })
+                    pushToast({
+                      tone: 'success',
+                      title: t('library.droppedToFolder', { name: folder.name }),
+                    })
                   } catch (err) {
-                    pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+                    pushToast({
+                      tone: 'error',
+                      title: err instanceof Error ? err.message : String(err),
+                    })
                   }
                 }}
               />
@@ -280,7 +291,7 @@ export function LeftRail() {
               label={t('nav.monetize')}
               count={monetizedCount}
               active={location.pathname === '/monetize'}
-              icon={<Package className="h-3.5 w-3.5" />}
+              icon={<PackBoxIcon size={14} />}
               onClick={() => navigate('/monetize')}
             />
             <NavRow
@@ -343,7 +354,9 @@ export function LeftRail() {
       {/* Quiet Anchored Footer */}
       <div className="flex h-9 shrink-0 items-center justify-between border-t border-[var(--line)] px-3 text-[11px] text-[var(--ink-3)]">
         <span className="font-mono text-[10px] tabular-nums">
-          {facets?.total !== undefined ? t('common.itemsCount', { count: facets.total }) : 'Local Vault'}
+          {facets?.total !== undefined
+            ? t('common.itemsCount', { count: facets.total })
+            : t('nav.localVault')}
         </span>
         <button
           type="button"

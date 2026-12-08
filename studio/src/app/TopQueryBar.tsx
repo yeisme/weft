@@ -5,7 +5,6 @@ import {
   LayoutGrid,
   List,
   PanelLeft,
-  PanelRight,
   Plus,
   Rows3,
   Search,
@@ -13,15 +12,17 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
-import { useI18n } from '../i18n'
-import { useUIStore, type LibraryViewMode } from '../state/ui'
+import { EdgeDockIcon } from '../components/icons/WeftIcons'
 import {
   extractPredicateTokens,
   parseQueryTokens,
   removeQueryToken,
 } from '../features/vault/querySyntax'
+import { useI18n } from '../i18n'
+import { useUIStore, type LibraryViewMode } from '../state/ui'
 import { QuerySyntaxPopover } from './QuerySyntaxPopover'
 import { buildLibraryUrl, parseLibraryUrlParams } from './router'
+import { ThemeSwitcher } from './ThemeSwitcher'
 
 interface TopQueryBarProps {
   searchInputRef: React.RefObject<HTMLInputElement | null>
@@ -37,6 +38,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
   const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed)
   const toggleSidebar = useUIStore((s) => s.toggleSidebar)
   const inspectorOpen = useUIStore((s) => s.inspectorOpen)
+  const rightDrawerMode = useUIStore((s) => s.rightDrawerMode)
   const toggleInspector = useUIStore((s) => s.toggleInspector)
   const openAiDock = useUIStore((s) => s.openAiDock)
   const filterStripOpen = useUIStore((s) => s.filterStripOpen)
@@ -46,6 +48,8 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
   const openCaptureModal = useUIStore((s) => s.openCaptureModal)
   const lastQueryMs = useUIStore((s) => s.lastQueryMs)
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
+
+  const isPinnedRight = rightDrawerMode === 'pinned' && inspectorOpen
 
   const urlQ = urlParams.q ?? ''
   const urlFreeText = useMemo(
@@ -274,7 +278,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
         )}
       </div>
 
-      {/* Right: Filter toggle, View switcher, + Capture, AI dock & Inspector toggle */}
+      {/* Right: Filter toggle, View switcher, Theme Swatch, + Capture, AI dock & Right drawer toggle */}
       <div className="flex shrink-0 items-center gap-1.5">
         {isLibrary && (
           <>
@@ -325,6 +329,8 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
           </>
         )}
 
+        <ThemeSwitcher />
+
         {!daemonReadonly && (
           <button
             type="button"
@@ -339,8 +345,8 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
 
         <button
           type="button"
-          title={`${t('shortcuts.aiDock')} (⌘J)`}
-          aria-label={t('shortcuts.aiDock')}
+          title={t('inspector.ai')}
+          aria-label={t('inspector.ai')}
           onClick={openAiDock}
           className="flex h-7 w-7 items-center justify-center rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
         >
@@ -351,15 +357,15 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
           type="button"
           title={t('nav.toggleInspector')}
           aria-label={t('nav.toggleInspector')}
-          aria-pressed={inspectorOpen}
+          aria-pressed={isPinnedRight}
           onClick={toggleInspector}
           className={`flex h-7 w-7 items-center justify-center rounded-[6px] border transition-colors cursor-pointer ${
-            inspectorOpen
+            isPinnedRight
               ? 'border-[var(--line-strong)] bg-[var(--bg-active)] text-[var(--ink)]'
               : 'border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:text-[var(--ink)]'
           }`}
         >
-          <PanelRight className="h-3.5 w-3.5" />
+          <EdgeDockIcon size={14} />
         </button>
       </div>
     </header>

@@ -1,3 +1,4 @@
+import { useI18nStore, type StudioLocale } from '../../i18n'
 import { encodePathSegment, request } from '../client'
 import type {
   AgentProviderDTO,
@@ -68,14 +69,20 @@ export function deleteSkill(id: string): Promise<{ deleted: string }> {
   })
 }
 
+export interface LocalizedSkillRunRequest extends SkillRunRequest {
+  locale?: StudioLocale
+}
+
 export function runSkill(
   slug: string,
-  body: SkillRunRequest,
+  body: LocalizedSkillRunRequest,
   signal?: AbortSignal,
 ): Promise<SkillRunDTO> {
+  const locale = body.locale ?? useI18nStore.getState().locale
   return request<SkillRunDTO>(`${BASE}/skills/${encodePathSegment(slug)}:run`, {
     method: 'POST',
-    body,
+    body: { ...body, locale },
+    headers: { 'Accept-Language': locale },
     signal,
   })
 }

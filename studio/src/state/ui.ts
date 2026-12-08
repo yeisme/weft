@@ -1,10 +1,14 @@
 import { create } from 'zustand'
 
-export type StudioTheme = 'light' | 'dark'
+export type StudioTheme = 'light' | 'dark' | 'sage' | 'sand'
 export type LibraryViewMode = 'justified' | 'grid' | 'list'
 export type InspectorTab = 'details' | 'ai'
+export type RightDrawerMode = 'pinned' | 'collapsed'
+export type AiDockTab = 'thread' | 'skills' | 'jobs'
 export type CaptureTab = 'local' | 'url' | 'thought'
 export type ToastTone = 'info' | 'success' | 'warning' | 'error'
+
+export const STUDIO_THEMES: readonly StudioTheme[] = ['light', 'dark', 'sage', 'sand']
 
 export interface ToastItem {
   id: string
@@ -30,6 +34,8 @@ export interface SmartFolderModalState {
 
 const THEME_STORAGE_KEY = 'weft-studio-theme'
 const VIEW_STORAGE_KEY = 'weft-library-view'
+const RIGHT_DRAWER_MODE_KEY = 'weft-right-drawer-mode'
+const ACTIVE_AGENT_KEY = 'weft-active-agent-id'
 
 function safeGetStorage(key: string): string | null {
   try {
@@ -50,6 +56,7 @@ function safeSetStorage(key: string, value: string): void {
 function loadInitialTheme(): StudioTheme {
   const saved = safeGetStorage(THEME_STORAGE_KEY)
   if (saved === 'dark' || saved === 'darkroom') return 'dark'
+  if (saved === 'sage' || saved === 'sand') return saved
   return 'light'
 }
 
@@ -57,6 +64,17 @@ function loadInitialViewMode(): LibraryViewMode {
   const saved = safeGetStorage(VIEW_STORAGE_KEY)
   if (saved === 'grid' || saved === 'list' || saved === 'justified') return saved
   return 'justified'
+}
+
+function loadInitialRightDrawerMode(): RightDrawerMode {
+  const saved = safeGetStorage(RIGHT_DRAWER_MODE_KEY)
+  if (saved === 'collapsed' || saved === 'pinned') return saved
+  return 'pinned'
+}
+
+function loadInitialActiveAgentId(): string {
+  const saved = safeGetStorage(ACTIVE_AGENT_KEY)
+  return saved && saved.trim() ? saved.trim() : 'weft-byok'
 }
 
 export function applyThemeToDocument(theme: StudioTheme): void {
@@ -85,6 +103,13 @@ export interface UIState {
   sidebarCollapsed: boolean
   inspectorOpen: boolean
   inspectorTab: InspectorTab
+  rightDrawerMode: RightDrawerMode
+  rightDrawerPeeking: boolean
+  floatingComposerOpen: boolean
+  activeAgentId: string
+  activeSessionId: string | null
+  aiDockTab: AiDockTab
+  agentStreaming: boolean
   filterStripOpen: boolean
   viewMode: LibraryViewMode
   selectedAssetId: string | null
@@ -108,7 +133,17 @@ export interface UIState {
   setInspectorOpen: (open: boolean) => void
   toggleInspector: () => void
   setInspectorTab: (tab: InspectorTab) => void
+  setRightDrawerMode: (mode: RightDrawerMode) => void
+  setRightDrawerPeeking: (peeking: boolean) => void
+  toggleRightDrawerMode: () => void
   openAiDock: () => void
+  revealAiDrawer: (tab?: AiDockTab) => void
+  setFloatingComposerOpen: (open: boolean) => void
+  toggleFloatingComposer: () => void
+  setActiveAgentId: (id: string) => void
+  setActiveSessionId: (id: string | null) => void
+  setAiDockTab: (tab: AiDockTab) => void
+  setAgentStreaming: (streaming: boolean) => void
   toggleFilterStrip: () => void
   setViewMode: (mode: LibraryViewMode) => void
   setSelectedAssetId: (id: string | null) => void
@@ -132,12 +167,20 @@ export interface UIState {
 }
 
 let toastSeq = 0
+const initialRightMode = loadInitialRightDrawerMode()
 
 export const useUIStore = create<UIState>((set, get) => ({
   theme: loadInitialTheme(),
   sidebarCollapsed: false,
-  inspectorOpen: true,
+  inspectorOpen: initialRightMode === 'pinned',
   inspectorTab: 'details',
+  rightDrawerMode: initialRightMode,
+  rightDrawerPeeking: false,
+  floatingComposerOpen: false,
+  activeAgentId: loadInitialActiveAgentId(),
+  activeSessionId: null,
+  aiDockTab: 'thread',
+  agentStreaming: false,
   filterStripOpen: false,
   viewMode: loadInitialViewMode(),
   selectedAssetId: null,
@@ -161,21 +204,86 @@ export const useUIStore = create<UIState>((set, get) => ({
   },
 
   toggleTheme: () => {
-    const next: StudioTheme = get().theme === 'light' ? 'dark' : 'light'
+    const idx = STUDIO_THEMES.indexOf(get().theme)
+    const next = STUDIO_THEMES[(idx + 1) % STUDIO_THEMES.length] ?? 'light'
     get().setTheme(next)
   },
 
   toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
   setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
-  setInspectorOpen: (open) => set({ inspectorOpen: open }),
-  toggleInspector: () => set((s) => ({ inspectorOpen: !s.inspectorOpen })),
-  setInspectorTab: (tab) => set({ inspectorTab: tab, inspectorOpen: true }),
+
+  setInspectorOpen: (open) => {
+    const mode: RightDrawerMode = open ? 'pinned' : 'collapsed'
+    safeSetStorage(RIGHT_DRAWER_MODE_KEY, mode)
+    set({ inspectorOpen: open, rightDrawerMode: mode, rightDrawerPeeking: false })
+  },
+
+  toggleInspector: () => {
+    const nextOpen = !(get().inspectorOpen && get().rightDrawerMode === 'pinned')
+    get().setInspectorOpen(nextOpen)
+  },
+
+  setInspectorTab: (tab) =>
+    set((s) => ({
+      inspectorTab: tab,
+      ...(s.rightDrawerMode === 'pinned' ? { inspectorOpen: true } : { rightDrawerPeeking: true }),
+    })),
+
+  setRightDrawerMode: (mode) => {
+    safeSetStorage(RIGHT_DRAWER_MODE_KEY, mode)
+    set({
+      rightDrawerMode: mode,
+      inspectorOpen: mode === 'pinned',
+      rightDrawerPeeking: false,
+    })
+  },
+
+  setRightDrawerPeeking: (peeking) => set({ rightDrawerPeeking: peeking }),
+
+  toggleRightDrawerMode: () => {
+    const isPinned = get().rightDrawerMode === 'pinned' && get().inspectorOpen
+    get().setRightDrawerMode(isPinned ? 'collapsed' : 'pinned')
+  },
+
   openAiDock: () =>
-    set((s) =>
-      s.inspectorOpen && s.inspectorTab === 'ai'
-        ? { inspectorOpen: false }
-        : { inspectorOpen: true, inspectorTab: 'ai' },
-    ),
+    set((s) => {
+      const isPinned = s.rightDrawerMode === 'pinned' && s.inspectorOpen
+      if (isPinned && s.inspectorTab === 'ai') {
+        safeSetStorage(RIGHT_DRAWER_MODE_KEY, 'collapsed')
+        return { inspectorOpen: false, rightDrawerMode: 'collapsed', rightDrawerPeeking: false }
+      }
+      safeSetStorage(RIGHT_DRAWER_MODE_KEY, 'pinned')
+      return {
+        inspectorOpen: true,
+        rightDrawerMode: 'pinned',
+        rightDrawerPeeking: false,
+        inspectorTab: 'ai',
+      }
+    }),
+
+  revealAiDrawer: (tab = 'thread') =>
+    set((s) => {
+      const isPinned = s.rightDrawerMode === 'pinned' && s.inspectorOpen
+      return {
+        inspectorTab: 'ai',
+        aiDockTab: tab,
+        ...(isPinned ? { inspectorOpen: true } : { rightDrawerPeeking: true }),
+      }
+    }),
+
+  setFloatingComposerOpen: (open) => set({ floatingComposerOpen: open }),
+  toggleFloatingComposer: () => set((s) => ({ floatingComposerOpen: !s.floatingComposerOpen })),
+
+  setActiveAgentId: (id) => {
+    const next = id.trim() || 'weft-byok'
+    safeSetStorage(ACTIVE_AGENT_KEY, next)
+    set({ activeAgentId: next })
+  },
+
+  setActiveSessionId: (id) => set({ activeSessionId: id }),
+  setAiDockTab: (tab) => set({ aiDockTab: tab }),
+  setAgentStreaming: (streaming) => set({ agentStreaming: streaming }),
+
   toggleFilterStrip: () => set((s) => ({ filterStripOpen: !s.filterStripOpen })),
 
   setViewMode: (mode) => {

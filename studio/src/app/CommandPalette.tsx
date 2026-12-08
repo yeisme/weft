@@ -18,7 +18,7 @@ import {
   listCollections,
 } from '../api/endpoints/vault'
 import { Modal } from '../components/ui/Modal'
-import { useI18n } from '../i18n'
+import { localizeSmartFolderName, useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
 import { buildBuildUrl, buildLibraryUrl } from './router'
@@ -121,17 +121,20 @@ export function CommandPalette() {
 
     const smartFolders = (collectionsQuery.data?.items ?? [])
       .filter((c) => c.kind === 'smart' && Boolean(c.query_expr))
-      .filter(
-        (c) =>
+      .filter((c) => {
+        const localized = localizeSmartFolderName(c, t).toLowerCase()
+        return (
           !q ||
+          localized.includes(q) ||
           c.name.toLowerCase().includes(q) ||
-          (c.query_expr ?? '').toLowerCase().includes(q),
-      )
+          (c.query_expr ?? '').toLowerCase().includes(q)
+        )
+      })
     for (const sf of smartFolders.slice(0, q ? 5 : 3)) {
       out.push({
         id: `sf:${sf.id}`,
         section: 'smartFolders',
-        label: sf.name,
+        label: localizeSmartFolderName(sf, t),
         hint: sf.query_expr,
         icon: 'smart',
         run: () => navigate(buildLibraryUrl({ q: sf.query_expr })),
