@@ -1,18 +1,21 @@
 # ACP agents and dynamic automation engine
 
-Weft `v1.1.0` (M10) runs built-in BYOK models, local ACP (Agent Client Protocol) stdio servers and headless CLI agents through one session, sandbox and SSE streaming layer, and pairs them with an in-process event-driven automation engine.
+Weft (`v1.1.0`–`v1.4.0`) runs built-in BYOK models, local ACP (Agent Client Protocol) stdio servers, headless CLI agents and paired `acp.remote.v1` remote nodes through one session, sandbox and SSE streaming layer, and pairs them with an in-process event-driven automation engine covering assets, tags, projects, research digests, tasks and spatial canvas updates.
 
 ## 1. Unified agent runtime (`acp_agents`)
 
-Every configured agent lives in SQLite table `acp_agents` (Migration `006_m10_acp_engine_i18n`) with one of three execution kinds:
+Every configured agent lives in SQLite table `acp_agents` (Migration `006_m10_acp_engine_i18n`, widened cleanly in Migration `008`) with one of four execution kinds:
 
 | `kind` | Execution transport | Typical use |
 | --- | --- | --- |
 | `byok` | Built-in Weft HTTP client using configured BYOK provider credentials | Built-in `weft-byok` (seeded enabled); lightweight summarization, tagging and drafting |
 | `acp_stdio` | JSON-RPC 2.0 over stdin/stdout (`initialize`, `session/new`, `session/prompt`, `session/cancel`, `session/update` notifications) | Local ACP-compliant agent binaries and custom stdio tools |
 | `headless_cli` | Local CLI subprocess with normalized stdout streaming (`claude`, `codex`, `agy` or generic line-stream template) | Running local coding/research CLIs in sync or background headless jobs |
+| `acp_remote` | Paired `lares-node` / `yeisme-agent` worker over `acp.remote.v1` (`wss` / `https_sse`) with 14-rule RE2 scrubbing and R0–R4 gating | Offloading non-AGY engines (`claude-acp`, `codex-acp`, `pi-acp`, `opencode-acp`, `mcp-native`) to paired hosts (`agy-acp` is hard-blocked; see [Remote ACP](remote-acp.md)) |
 
-All three kinds normalize incremental output into `StreamChunk{kind, content, metadata}` (`kind` in `text`, `tool`, `proposal`, `status`) and publish `agent.chunk` and `agent.status` events over `GET /api/v1/events`.
+All four kinds normalize incremental output into `StreamChunk{kind, content, metadata}` (`kind` in `text`, `tool`, `proposal`, `status`) and publish `agent.chunk` and `agent.status` events over `GET /api/v1/events`.
+
+In Studio (`v1.4.0`), `AgentThreadView` embeds `AgentSessionBar` (opaque popover session switcher, New Session and Delete Session) plus a 1-click **Save to Canvas** button on every assistant message bubble (creating an undoable sticky `note` on board `default`). `FloatingAgentBar` adds direct `/canvas` (instant sticky note + undo) and `/research` (opens `QuickCreateModal('url')` or prefills research prompt) slash commands.
 
 ### Local CLI discovery (opt-in)
 
@@ -60,24 +63,26 @@ Use `--json` on `weft agent` commands for machine-readable output. When a daemon
 
 ## 2. Event-driven dynamic automation engine (`internal/engine/`)
 
-The automation engine subscribes to `events.Hub` for `vault.asset`, `creator.tags` and `creator.project` events. When a matching event arrives, it evaluates enabled `automation_rules` against the in-memory `index.Engine` using standard [SOOTY query syntax](sooty-query-syntax.md).
+The automation engine subscribes to `events.Hub` across six domain events (`vault.asset`, `creator.tags`, `creator.project`, plus M14 closure for `research.digest`, `creator.task` and `canvas.updated`). When a matching event arrives, it evaluates enabled `automation_rules` against the in-memory `index.Engine` (using standard [SOOTY query syntax](sooty-query-syntax.md)) and event payload.
 
 ### Loop and safety guards
 
 - **30-second deduplication:** Repeated triggers for the same `(rule_id, entity_id)` within 30 seconds coalesce into one run.
-- **Recursion depth cap:** Chained event-to-action execution stops at `depth <= 2`.
-- **Auditable writes & undo:** Actions are `run_skill`, `run_agent`, `auto_translate` or `add_tags`. Tag mutations record `actor="engine:<slug>"` in `change_log` so `⌘Z` / `POST /api/v1/changes:undo` can revert them; skill and agent actions emit reviewable proposals by default.
-- **Run history:** Every execution records `id`, `rule_id`, `rule_name`, `trigger_event`, `trigger_ref`, `status`, `summary`, `duration_ms` and `created_at` in `automation_runs` and broadcasts an `engine.run` SSE event.
+- **Recursion depth cap:** Chained event-to-action execution stops strictly at `depth <= 2` so `add_canvas_node` (`canvas.updated`) and `create_task` (`creator.task`) never self-trigger infinitely.
+- **Auditable, deduplicated actions & dry-run:** Actions are `run_skill`, `run_agent`, `auto_translate`, `add_tags`, `add_canvas_node` (creates a `digest`, `task` or `asset` card on `board_id`, default `'default'`, deduped by `ref_id` so the same entity is never added twice) and `create_task` (creates a follow-up `CreatorTask`, deduped by title/source). All six actions preview cleanly in `POST /api/v1/engine/rules/{id}:test` without mutating SQLite. Tag mutations record `actor="engine:<slug>"` in `change_log` so `⌘Z` / `POST /api/v1/changes:undo` can revert them; skill and agent actions emit reviewable proposals by default.
+- **Run history & Insights pulse:** Every execution records `id`, `rule_id`, `rule_name`, `trigger_event`, `trigger_ref`, `status`, `summary`, `duration_ms` and `created_at` in `automation_runs`, broadcasts an `engine.run` SSE event and feeds `studio_pulse.automation_runs_7d` in `GET /api/v1/insights`.
 
 ### Built-in rule templates
 
-Migration `006` seeds three practical templates **disabled by default** so nothing runs automatically until you opt in:
+Weft seeds five practical templates **disabled by default** so nothing runs automatically until you opt in (all editable and creatable with localized labels in Studio's `AutomationRulesPanel` & `RuleCreateModal`):
 
-| Template | Trigger event | SOOTY filter | Action |
+| Template | Trigger event | SOOTY / event filter | Action |
 | --- | --- | --- | --- |
 | Auto-tag new web clips | `vault.asset` | `source:web -has:tag` | `run_skill` (`auto-tagger`) |
 | Translate high-rated assets to English | `vault.asset` | `rating:>=4` | `auto_translate` (`en`) |
 | Generate release checklist on realized project | `creator.project` | `stage:realized` | `run_skill` (`monetize-pack`) |
+| Pin research digest to Spatial Canvas (`research-digest-to-canvas`, `v1.4.0`) | `research.digest` | *(all new digests)* | `add_canvas_node` (`board_id: "default"`) |
+| Dispatch agent on high-priority task (`high-priority-task-agent`, `v1.4.0`) | `creator.task` | *(high-priority tasks)* | `run_agent` |
 
 ### Automation HTTP API
 

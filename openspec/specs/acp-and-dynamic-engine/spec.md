@@ -37,23 +37,23 @@ Vault metadata mutations proposed by any agent MUST be returned as reviewable Ap
 - **WHEN** a client triggers `POST /api/v1/acp/agents/{id}:health` or cancels an active session via `POST /api/v1/agent/sessions/{id}:cancel`
 - **THEN** health updates `status`, `last_health_at` and `last_error`, and cancellation terminates the subprocess group cleanly and broadcasts `agent.status` over SSE
 
-### Requirement: Conversational sessions, headless jobs and CLI control
+### Requirement: Conversational sessions, headless jobs, Session Switcher and CLI control
 
-`POST /api/v1/agent/sessions` and `POST /api/v1/agent/sessions/{id}:prompt` SHALL persist conversation history in `agent_sessions` and `agent_messages`, support `headless: true` background execution, and broadcast `agent.chunk` and `agent.status` over `GET /api/v1/events`. The CLI SHALL provide `weft agent list`, `weft agent health <slug>` and `weft agent run <slug> --prompt "..." [--query "..."] [--headless]`.
+`POST /api/v1/agent/sessions` and `POST /api/v1/agent/sessions/{id}:prompt` SHALL persist conversation history in `agent_sessions` and `agent_messages`, support `headless: true` background execution, and broadcast `agent.chunk` and `agent.status` over `GET /api/v1/events`. Studio `AgentThreadView` SHALL provide `AgentSessionBar` (opaque popover session switcher, New Session, Delete Session) and a 1-click **Save to Canvas** button on assistant replies (undoable sticky `note` on board `default`), while `FloatingAgentBar` SHALL support direct `/canvas` and `/research` slash actions. The CLI SHALL provide `weft agent list`, `weft agent health <slug>` and `weft agent run <slug> --prompt "..." [--query "..."] [--headless]`.
 
 #### Scenario: Run a headless agent query from CLI
 
 - **WHEN** a creator runs `weft agent run weft-byok --prompt "Summarize sparks" --query "stage:spark" --headless`
 - **THEN** the daemon dispatches the session asynchronously, returns the session/job identifier and streams progress events over SSE
 
-### Requirement: Event-driven dynamic automation rules with loop guards
+### Requirement: Event-driven dynamic automation rules with M13/M14 event closure and loop guards
 
-The automation engine SHALL subscribe to `events.Hub` (`vault.asset`, `creator.tags`, `creator.project`), evaluate enabled `automation_rules` against the in-memory `index.Engine` using SOOTY `filter_query`, and execute `run_skill`, `run_agent`, `auto_translate` or `add_tags` actions. Execution MUST deduplicate per `(rule_id, entity_id)` within a 30-second window, cap chained recursion at `depth <= 2`, persist outcomes in `automation_runs` and broadcast `engine.run` over SSE. Migration `006` SHALL idempotently seed 3 disabled-by-default templates (web-clip auto-tagging, high-rated English translation and realized-project release checklist).
+The automation engine SHALL subscribe to `events.Hub` (`vault.asset`, `creator.tags`, `creator.project`, `research.digest`, `creator.task`, `canvas.updated`), evaluate enabled `automation_rules` against the in-memory `index.Engine` / event payload using SOOTY `filter_query`, and execute `run_skill`, `run_agent`, `auto_translate`, `add_tags`, `add_canvas_node` (`ref_id`-deduped card creation on `board_id`, default `'default'`) or `create_task` (title/source-deduped follow-up task creation) actions—all previewable via non-mutating `:test` dry-runs. Execution MUST deduplicate per `(rule_id, entity_id)` within a 30-second window, cap chained recursion at `depth <= 2`, persist outcomes in `automation_runs` and broadcast `engine.run` over SSE. Built-in rule seeding SHALL idempotently seed 5 **disabled-by-default** templates: the 3 M10 templates (web-clip auto-tagging, high-rated English translation, realized-project release checklist) plus `research-digest-to-canvas` (`trigger_event: "research.digest"`, `action_kind: "add_canvas_node"`) and `high-priority-task-agent` (`trigger_event: "creator.task"`, `action_kind: "run_agent"`). Studio `AutomationRulesPanel` and `RuleCreateModal` SHALL expose localized labels and creation options for all 6 triggers and 6 actions with zero native `<select>`.
 
 #### Scenario: Dry-run an automation rule without mutating assets
 
 - **WHEN** a client calls `POST /api/v1/engine/rules/{id}:test`
-- **THEN** the engine evaluates the rule's `filter_query` against the RAM index and returns `{rule_id, matched_count, sample_asset_ids, planned_action}` without mutating any asset or writing to `change_log`
+- **THEN** the engine evaluates the rule's `filter_query` against the RAM index and returns `{rule_id, matched_count, sample_asset_ids, planned_action}` without mutating any asset, canvas node, task or `change_log`
 
 ### Requirement: Hot-reload local rules and skills from `${WEFT_DATA}/engine/`
 

@@ -107,7 +107,7 @@ assert len(names) == 10 and names == expected, names
 print("PASS exact 10 MCP tools")
 PY
 
-# 4. Isolated loopback daemon end-to-end M9 + M10 + M12 + M13 verification.
+# 4. Isolated loopback daemon end-to-end M9 + M10 + M12 + M13 + M14 verification.
 "$tmp/weft" serve --addr 127.0.0.1:0 >"$tmp/daemon.log" 2>&1 &
 pid=$!
 for ((i=0; i<200; i++)); do
@@ -618,5 +618,134 @@ finally:
         with request(f"acp/remote/nodes/{enrolled_node_id}", method="DELETE"):
             pass
 print(f"PASS Remote ACP acp.remote.v1 ({len(engines_list)} engines, agy-acp R4 blocked, enr_ enrollment 201 & non-echo)")
+
+# 4p. M14 Spatial Canvas power endpoints: :auto-layout, :export-markdown, :export-project & :hydrate-topic.
+auto_status, auto_res, _ = request_json("canvas/boards/default:auto-layout", b"{}")
+assert auto_status == 200, f"expected 200 on POST /api/v1/canvas/boards/default:auto-layout, got {auto_status}: {auto_res}"
+assert isinstance(auto_res.get("updated"), int) and auto_res["updated"] >= 1, (
+    f"expected integer 'updated' >= 1 from :auto-layout, got {auto_res}"
+)
+assert isinstance(auto_res.get("nodes"), list) and len(auto_res["nodes"]) >= 1, (
+    f"expected non-empty 'nodes' from :auto-layout, got {auto_res}"
+)
+
+md_status, md_res, _ = request_json("canvas/boards/default:export-markdown", b"{}")
+assert md_status == 200, f"expected 200 on POST /api/v1/canvas/boards/default:export-markdown, got {md_status}: {md_res}"
+assert isinstance(md_res.get("markdown"), str) and md_res["markdown"].strip(), (
+    f"expected non-empty 'markdown' from :export-markdown, got {md_res}"
+)
+
+exp_status, exp_res, _ = request_json(
+    "canvas/boards/default:export-project",
+    json.dumps({"title": "M14 Canvas Export Verify"}).encode("utf-8"),
+)
+assert exp_status == 201, f"expected 201 on POST /api/v1/canvas/boards/default:export-project, got {exp_status}: {exp_res}"
+exp_proj = exp_res.get("project")
+assert isinstance(exp_proj, dict) and exp_proj.get("id"), f"expected 'project' with id from :export-project, got {exp_res}"
+try:
+    assert isinstance(exp_res.get("linked_asset_count"), int), (
+        f"expected integer 'linked_asset_count' from :export-project, got {exp_res}"
+    )
+finally:
+    with request(f"projects/{exp_proj['id']}", method="DELETE"):
+        pass
+
+first_topic_id = topics[0]["id"]
+hyd_board_id = f"topic:{first_topic_id}"
+hyd_body = json.dumps({"topic_id": first_topic_id, "locale": "zh-CN"}).encode("utf-8")
+hyd_status, hyd_res, _ = request_json(f"canvas/boards/{hyd_board_id}:hydrate-topic", hyd_body)
+assert hyd_status == 200, f"expected 200 on POST /api/v1/canvas/boards/{hyd_board_id}:hydrate-topic, got {hyd_status}: {hyd_res}"
+assert isinstance(hyd_res.get("nodes"), list) and len(hyd_res["nodes"]) >= 1, (
+    f"expected populated 'nodes' from :hydrate-topic, got {hyd_res}"
+)
+hyd_again_status, hyd_again_res, _ = request_json(f"canvas/boards/{hyd_board_id}:hydrate-topic", hyd_body)
+assert hyd_again_status == 200 and hyd_again_res.get("created_count", 0) == 0, (
+    f"expected idempotent :hydrate-topic created_count=0, got status={hyd_again_status} payload={hyd_again_res}"
+)
+print(
+    f"PASS M14 Spatial Canvas endpoints (:auto-layout updated={auto_res['updated']}, "
+    f":export-markdown {len(md_res['markdown'])} chars, :export-project 201 linked={exp_res['linked_asset_count']}, "
+    f":hydrate-topic {len(hyd_res['nodes'])} nodes)"
+)
+
+# 4q. M14 Similar Assets & Insights studio_pulse telemetry.
+sim_status, sim_res, _ = request_json(f"vault/assets/{quote(sample_asset_id, safe='')}/similar?limit=5")
+assert sim_status == 200, f"expected 200 on GET /api/v1/vault/assets/{sample_asset_id}/similar, got {sim_status}: {sim_res}"
+assert isinstance(sim_res.get("items"), list), f"expected 'items' list from /similar, got {sim_res}"
+if sim_res["items"]:
+    top_sim = sim_res["items"][0]
+    assert isinstance(top_sim.get("asset"), dict) and top_sim["asset"].get("id") != sample_asset_id, top_sim
+    assert isinstance(top_sim.get("similarity_score"), (int, float)), top_sim
+
+ins_m14_status, ins_m14, _ = request_json("insights")
+assert ins_m14_status == 200, f"expected 200 on GET /api/v1/insights, got {ins_m14_status}"
+pulse = ins_m14.get("studio_pulse")
+assert isinstance(pulse, dict), f"expected 'studio_pulse' in GET /api/v1/insights, got keys={list(ins_m14)}"
+assert isinstance(pulse.get("canvas_nodes"), int) and pulse["canvas_nodes"] >= 1, (
+    f"expected studio_pulse.canvas_nodes >= 1, got {pulse}"
+)
+assert isinstance(pulse.get("research_watches_active"), int) and pulse["research_watches_active"] >= 1, (
+    f"expected studio_pulse.research_watches_active >= 1, got {pulse}"
+)
+print(
+    f"PASS M14 GET /api/v1/vault/assets/{sample_asset_id}/similar ({len(sim_res['items'])} items) & "
+    f"GET /api/v1/insights studio_pulse (canvas_nodes={pulse['canvas_nodes']}, research_watches_active={pulse['research_watches_active']})"
+)
+
+# 4r. M14 CLI parity (--no-daemon --json) & upgraded `weft doctor --json`.
+def run_cli_json(*cli_args):
+    raw_out = subprocess.check_output(
+        [str(tmp / "weft"), *cli_args],
+        env={**os.environ, "WEFT_DATA": str(tmp / "source")},
+        timeout=30,
+    ).decode("utf-8", errors="replace")
+    assert "/" + "Users/" not in raw_out, f"host home path leaked in `weft {' '.join(cli_args)}`: {raw_out}"
+    return json.loads(raw_out), raw_out
+
+def find_json_key(node, key):
+    if isinstance(node, dict):
+        if key in node:
+            return True, node[key]
+        for v in node.values():
+            ok, val = find_json_key(v, key)
+            if ok:
+                return True, val
+    elif isinstance(node, list):
+        for elem in node:
+            ok, val = find_json_key(elem, key)
+            if ok:
+                return True, val
+    return False, None
+
+cli_search, _ = run_cli_json("search", "瑞士", "--no-daemon", "--json")
+cli_search_hits = extract_list(cli_search, "hits", "items")
+assert len(cli_search_hits) >= 1, f"expected hits from `weft search`, got {cli_search}"
+
+cli_research, _ = run_cli_json("research", "list", "--no-daemon", "--json")
+cli_watches = extract_list(cli_research, "watches", "items")
+assert len(cli_watches) >= 1, f"expected watches from `weft research list`, got {cli_research}"
+
+cli_canvas, _ = run_cli_json("canvas", "boards", "--no-daemon", "--json")
+cli_boards = extract_list(cli_canvas, "boards", "items")
+assert any((b.get("board_id") or b.get("id")) == "default" for b in cli_boards), (
+    f"expected default board from `weft canvas boards`, got {cli_canvas}"
+)
+
+cli_remote_eng, _ = run_cli_json("remote", "engines", "--no-daemon", "--json")
+cli_eng_list = extract_list(cli_remote_eng, "engines", "items")
+cli_agy = next((e for e in cli_eng_list if (e.get("engine_id") or e.get("id")) == "agy-acp"), None)
+assert cli_agy is not None and (
+    cli_agy.get("local_only_non_route") is True or cli_agy.get("local_only_non_routable") is True
+), f"expected agy-acp local_only_non_route=true from `weft remote engines`, got {cli_remote_eng}"
+
+cli_doctor, _ = run_cli_json("doctor", "--json")
+found_agy_lock, agy_lock_val = find_json_key(cli_doctor, "agy_local_only_locked")
+assert found_agy_lock and agy_lock_val is True, (
+    f"expected agy_local_only_locked=true in `weft doctor --json`, got {cli_doctor}"
+)
+print(
+    f"PASS M14 CLI parity (search={len(cli_search_hits)} hits, research={len(cli_watches)} watches, "
+    f"canvas={len(cli_boards)} boards, remote agy-acp locked, doctor agy_local_only_locked=true)"
+)
 PY
 exit "$failed"

@@ -4,7 +4,7 @@
 
 `weft up` starts Studio and the writable leader on an ephemeral loopback port. `weft serve --detach` starts a headless leader with a 15-minute idle timeout. On Unix its default transport is a Unix domain socket (UDS). Use `weft daemon status --json` to inspect the endpoint. Set `WEFT_DATA` for a separate vault.
 
-Capture, find, tag, insight, skill and agent commands try the discovered leader, then open the local vault if unavailable. Their `--no-daemon` flag skips discovery. A local read needs an initialized database and hydrates the index on each invocation. Pack, vault maintenance and stdio MCP open local services directly. A direct local write has its own index. Use the running server's HTTP import for immediate visibility in Studio. [Command dispatcher and flags](../cmd/weft/main.go) · [Runtime](../internal/app/app.go)
+Capture, find, search, tag, insight, skill, agent, task, research, canvas, remote and deploy commands try the discovered leader, then open the local vault if unavailable. Their `--no-daemon` flag skips discovery. A local read needs an initialized database and hydrates the index on each invocation. Pack, vault maintenance and stdio MCP open local services directly. A direct local write has its own index. Use the running server's HTTP import for immediate visibility in Studio. [Command dispatcher and flags](../cmd/weft/main.go) · [Runtime](../internal/app/app.go)
 
 ## Command reference
 
@@ -16,17 +16,23 @@ The first column follows `weft`. Angle brackets denote values. Listed defaults r
 | `daemon status`, `daemon stop`, `daemon restart` | `--idle-timeout <duration>` (restart, default `15m`), `--json` (structured status/stop). Restart drains the leader if present and prints a spawn message. |
 | `capture file <path>`, `capture url <url>`, `capture thought <text>`, `capture snippet <text>` | `--title <text>`, `--stage <stage>` (default `spark`), `--tags <csv>`, `--collection <id>`, `--lang <language>` (snippet), `--note <text>` (file/URL/snippet), `--auto-tag` (default true for URL/thought/snippet), `--no-daemon`, `--json`. Thought and snippet read up to 8 MiB from stdin with `-` or no text. |
 | `find [query]`, `ls [query]` | `--limit <n>` (50), `--sort <order>` (default `newest`, also `updated`, `rating`, `title`, `recent`), `--stage <stage>`, `--tag <key>`, `--type <media-kind>`, `--no-daemon`, `--json`. |
+| `search "<query>"` | Cross-entity search across assets, tasks, topics, projects, research digests and tags. `--scope <all\|assets\|tasks\|topics\|projects\|digests\|tags>` (default `all`), `--limit <n>` (20), `--no-daemon`, `--json`. |
 | `tag ls`, `tag add <asset-id> <tag>…`, `tag rm <asset-id> <tag>…`, `tag rename <from> <to>`, `tag merge <source>… <target>` | `--no-daemon`, `--json`. Merge takes the final argument as the destination. Standalone `tag ls` emits facet tag buckets, while the daemon returns tag metadata, groups, `preview_assets` and `palette`. |
-| `insight`, `insights` | `--no-daemon`, `--json`. Return the current Creator Insights snapshot (including `tag_cooccurrence` and localized `next_actions`). |
+| `insight`, `insights` | `--no-daemon`, `--json`. Return the current Creator Insights snapshot (including `tag_cooccurrence`, localized `next_actions` and `studio_pulse`). |
 | `skill ls`, `skill run <slug>` | `--no-daemon`, `--json`. Run accepts `--query <expr>`, repeatable `--asset <id>`, `--project <id>`, `--prompt <text>` and `--apply`. HTTP `POST /api/v1/skills/{slug}:run` also accepts `locale` (`zh-CN` or `en`) or `Accept-Language` for localized Markdown output and proposals. |
-| `agent list`, `agent health <slug>`, `agent run <slug>` | Manage and invoke registered BYOK, ACP stdio and headless CLI agents. `agent run` accepts `--prompt <text>`, `--query <expr>`, `--headless` and `--json`. `agent list` and `agent health` accept `--json`. See [ACP agents and dynamic engine](acp-and-engine.md). |
+| `agent list`, `agent health <slug>`, `agent run <slug>` | Manage and invoke registered BYOK, ACP stdio, headless CLI and `acp_remote` agents. `agent run` accepts `--prompt <text>`, `--query <expr>`, `--headless`, `--no-daemon` and `--json`. `agent list` and `agent health` accept `--json`. See [ACP agents and dynamic engine](acp-and-engine.md). |
+| `task list` | Filter creator tasks (`--status`, `--priority`, `--topic`, `--assignee <user\|agent>`, `--tag`), `--no-daemon`, `--json`. |
+| `research <list\|add\|run\|digests>` | Manage scheduled research watches and digests. Supports `--topic <id>`, `--asset <id>`, `--name <name>`, repeatable `--url <url>`, `--schedule <manual\|6h\|daily\|weekly>`, `--force`, `--no-daemon`, `--json`. See [Spatial canvas and research watches](spatial-canvas-and-research.md). |
+| `canvas <boards\|show\|export-md>` | Inspect Spatial Canvas boards or export structured board Markdown. Supports `--board <id>` (default `default`), `--no-daemon`, `--json`. |
+| `remote <engines\|nodes\|enroll\|revoke\|risk\|scrub>` | Operate `acp.remote.v1` remote nodes and run offline/live security checks. Supports `--name <name>`, `--engine <id>`, `--tool <name>`, `--remote`, `--text <text>`, `--no-daemon`, `--json`. `engines` enforces `agy-acp` `local_only_non_route: true` and masks `$HOME` to `~/`. See [Remote ACP](remote-acp.md). |
+| `deploy <bundle\|providers\|history>` | Export offline deployment ZIPs (`--target <hub\|project>`, `--project <id>`, `--locale <bilingual\|zh-CN\|en>`, `--out <file.zip>`) or inspect deploy provider status/history (`--no-daemon`, `--json`). |
 | `pack export [file]` | `-o <file>` overrides the positional output path. `--project <id>` takes precedence over `--collection <id>`. Omitting both selects the vault. `--include-private` opts out of public filtering. `--json` prints the export summary. Exports include eligible `translations`. |
 | `pack import <file>` | `--dry-run` verifies the archive without importing. `--json` prints counts, `rewritten_refs` and the asset ID map when populated. Persists imported `translations` under remapped entity IDs. |
 | `vault gc`, `vault duplicates`, `vault blobs` | `--json` on all three. GC sweeps unreferenced blobs older than `--retention <duration>` (default `24h`). Duplicate grouping uses `--min-group <n>` (2) and perceptual hash `--max-distance <n>` (6). Blobs lists up to 200 recent records. |
 | `mcp` | Serve stdio. `--allow-write` enables protected calls. Repeat `--allow-ingest-dir <dir>` for allowed file roots. `--list-tools` prints the catalog and exits. Add `--json` for input schemas. |
 | `mcp call <tool>` | `--args <json-object>` (default `{}`), `--allow-write`, repeatable `--allow-ingest-dir <dir>`, `--json`. A one-shot JSON-RPC call. Inspect `result.isError` or the RPC error in the response. |
 | `mcp setup` | `--client <name>` (default `claude`, also `cursor`, `codex`, `agy`, `json`, `http`), `--http`, `--allow-write`. Prints configuration. The `http` client selects HTTP. The write switch adds an argument to stdio configurations. |
-| `doctor` | `--json`. Reports vault schema, version, index and daemon state. Unhealthy reports exit 1. |
+| `doctor` | `--json`. Reports vault `schema_version` (`008`), version, index, daemon state, `canvas_boards`, `canvas_nodes`, `research_watches`, `remote_acp_engines` (`6`), `agy_local_only_locked: true` and `remote_acp_nodes`. Unhealthy reports exit 1. |
 | `help`, `-h`, `--help`, no arguments | Print top-level help. Command flag sets also handle `-h`/`--help`. |
 | `version`, `-v`, `--version` | Print the compiled application version. |
 
@@ -42,6 +48,41 @@ weft agent run claude --prompt "Check blueprint references" --query "stage:build
 ```
 
 All external agent runs obey per-agent `sandbox_mode` (`read_only`, `workspace_write`, `confirm_all`), `max_concurrency`, `timeout_sec`, `allowed_dirs` and `env_allowlist`. See [ACP agents and dynamic engine](acp-and-engine.md) for HTTP/SSE session endpoints and `${WEFT_DATA}/engine/` automation hot-reload.
+
+## M14 terminal workflows: search, research, canvas, remote ACP and doctor
+
+Weft `v1.4.0` adds full CLI parity for cross-entity search, scheduled research watches, spatial canvas boards, remote `acp.remote.v1` operations and health checks. Every command speaks to the running leader daemon automatically or falls back directly to SQLite when passed `--no-daemon`:
+
+```sh
+# Unified cross-entity search across assets, tasks, topics, projects, digests and tags
+weft search "瑞士" --scope all --limit 20 --json
+weft search "grid" --scope digests --no-daemon --json
+
+# Autonomous research watches & digests
+weft research list --json
+weft research add --topic <topic-id> --name "Editorial Grid Radar" \
+  --url https://example.org/typography --schedule daily --json
+weft research run <watch-id> --force --json
+weft research digests --json
+
+# Multi-board Spatial Canvas inspection and Markdown export
+weft canvas boards --json
+weft canvas show --board default --json
+weft canvas export-md --board default
+
+# Remote ACP (acp.remote.v1) engines, nodes, enrollment, risk & RE2 scrub
+weft remote engines --no-daemon --json
+weft remote nodes --json
+weft remote enroll --name studio-worker --json
+weft remote risk --engine agy-acp --remote --tool shell --json
+weft remote scrub --text "Authorization: Bearer sk-ant-example123456" --json
+weft remote revoke <node-id> --json
+
+# Extended vault, canvas, research & AGY compliance health report
+weft doctor --json
+```
+
+`weft doctor --json` verifies vault schema `008`, index counts, daemon status, `canvas_boards`, `canvas_nodes`, `research_watches`, `remote_acp_engines` (`6`), `agy_local_only_locked: true` and `remote_acp_nodes` with zero host home-path leaks.
 
 ## Connect an MCP client
 

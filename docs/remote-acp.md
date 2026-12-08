@@ -163,9 +163,45 @@ Click **Revoke** on any node card (or call `POST /api/v1/acp/remote/nodes/{id}:r
 - Deletes the node's stored token from `0600` `provider_credentials.json`.
 - Broadcasts `acp.remote.node` over SSE so Studio immediately reflects the revoked state; any subsequent turn fails with `node_revoked`.
 
+### Interactive Studio Security Lab (`RemoteAcpSecurityLab`, `v1.4.0`)
+
+Inside Studio's **AI & MCP → Agent Manager → Remote ACP** panel (`RemoteAcpPanel`), expand the built-in **Security Lab** (`RemoteAcpSecurityLab`) to verify policy rules interactively with zero side effects:
+
+- **Live R0–R4 Risk Classifier:** Pick any of the 6 engines (`claude-acp`, `codex-acp`, `agy-acp`, `pi-acp`, `opencode-acp`, `mcp-native`) via custom segmented controls, toggle **Remote** vs **Local**, enter a tool name or click the 1-click **Test AGY Remote Block** preset, and inspect the live `R0`–`R4` tier pill, decision and `agy_reverse_proxy_prohibited` hard-block badge (`POST /api/v1/acp/remote:classify-risk`).
+- **Live 14-Rule RE2 Outbound Scrubber:** Paste arbitrary text or load a 1-click synthetic sample (`sk-ant-...`, `ghp_...`, `enr_...`) to call `POST /api/v1/acp/remote:scrub-preview` and inspect the redacted output alongside zero-plaintext rule-hit pills.
+
+Live node counts and cumulative redaction tallies also surface in Insights' **Remote ACP Security Shield** card (`studio_pulse.remote_acp_nodes`, `remote_acp_online`, `remote_acp_redactions`).
+
 ---
 
-## 7. HTTP & SSE API reference
+## 7. CLI parity (`weft remote`) and `weft doctor --json` (`v1.4.0`)
+
+Every Remote ACP inspection, enrollment, revocation and dry-run operation is available directly from the CLI (talking to the running leader daemon or local vault with `--no-daemon`):
+
+```sh
+# Inspect locked 6-engine SHA-256 attestations (agy-acp local_only_non_route: true, ~/ masked)
+weft remote engines --no-daemon --json
+
+# List paired nodes (has_token only, zero plaintext secrets)
+weft remote nodes --json
+
+# Mint a one-time enr_... enrollment token and lares-node connect command
+weft remote enroll --name studio-worker --json
+
+# Dry-run R0–R4 risk gating and 14-rule RE2 secret scrubbing
+weft remote risk --engine agy-acp --remote --tool shell --json
+weft remote scrub --text "token=ghp_exampleSecretToken1234567890" --json
+
+# Immediately revoke a node (WSCloseRevoked = 4003) and purge its 0600 credential
+weft remote revoke <node-id> --json
+
+# Verify remote engine lock in system health check (asserts agy_local_only_locked: true)
+weft doctor --json
+```
+
+---
+
+## 8. HTTP & SSE API reference
 
 | Surface | Behavior |
 | --- | --- |

@@ -19,7 +19,7 @@ Studio SHALL support four persisted themes via `data-theme`: `light` (Swiss Warm
 
 `LeftDrawerHost` and `RightDrawerHost` SHALL symmetrically support `pinned` (flush rail) and `collapsed` (full-width main canvas with zero fixed collapsed icon strip, leaving only a `6px` edge hover sensor and a centered `20px × 64px` vertical pill handle). Hovering either edge SHALL open a floating frosted-glass drawer (`232px` on left, `340px` on right) after `120ms` with a 1-click Pin button and retract it `260ms` after pointer leave, EXCEPT while an input inside the drawer is focused, a dropdown menu is open or an agent response is actively streaming.
 
-`FloatingAgentBar` SHALL enforce strict mutual exclusion with the right AI drawer: whenever `(!inspectorCollapsed || rightDrawerPeeking) && inspectorTab === 'ai'`, `FloatingAgentBar` MUST NOT render. When rendered, it SHALL mount centered above the bottom canvas edge (`pointer-events-none` outer wrapper) as a translucent single-line direct-input capsule (`opacity-65 hover:opacity-90`) ready for immediate typing without a two-step expand modal, transitioning to a solid opaque surface (`bg-[var(--bg-surface)]`) on focus or input, and opening/peeking the right AI drawer on send (`Enter`). Both `FloatingAgentBar` and `AgentThreadView` SHALL wire identical upward `MarkdownMentionPopover` (`placement="top"`) pickers for `@` (assets, tasks, topics, modules, projects, tags) and `/` (built-in commands and ACP skills).
+`FloatingAgentBar` SHALL enforce strict mutual exclusion with the right AI drawer: whenever `(!inspectorCollapsed || rightDrawerPeeking) && inspectorTab === 'ai'`, `FloatingAgentBar` MUST NOT render. When rendered, it SHALL mount centered above the bottom canvas edge (`pointer-events-none` outer wrapper) as a translucent single-line direct-input capsule (`opacity-65 hover:opacity-90`) ready for immediate typing without a two-step expand modal, transitioning to a solid opaque surface (`bg-[var(--bg-surface)]`) on focus or input, and opening/peeking the right AI drawer on send (`Enter`). Both `FloatingAgentBar` and `AgentThreadView` SHALL wire identical upward `MarkdownMentionPopover` (`placement="top"`) pickers for `@` (assets, tasks, topics, modules, projects, tags) and `/` (built-in commands including direct `/canvas` sticky-note creation and `/research` quick-create, plus ACP skills). `AgentThreadView` SHALL embed `AgentSessionBar` (opaque popover session switcher, New Session, Delete Session) and offer a 1-click **Save to Canvas** button on every assistant message bubble (creating an undoable sticky `note` on board `default`).
 
 #### Scenario: Keep hover-peek open while typing or streaming
 
@@ -86,9 +86,23 @@ Studio SHALL provide:
 
 `LeftRail` (and its symmetrical edge-hover drawer `LeftDrawerHost`) SHALL expose primary entries for `/search` (directly beneath Workbench), `/tasks` (Spatial Canvas & Compact Checklist with open task count) and `/topics` (with active topic count) alongside existing creator flow routes, and `CommandPalette` (`⌘P`) SHALL jump directly to `/search`, `/tasks` and `/topics`. All pages SHALL reuse `PageFrame` (`bottomClearance`), `SegmentedPill`, `weft-glass-float` and `weft-card-interactive` across all four themes, with all floating popovers using solid opaque elevated surfaces at `z-[70]`–`z-[85]` and `<header>` at `relative z-20`.
 
-### Requirement: Tags Visual Gallery and pure-SVG Insights charts
+### Requirement: Library Spacebar Quick Look, floating Batch Dock, full-window Finder drop and Similar Assets
 
-`TagsPage` SHALL default to a Visual Gallery view (`TagGalleryCard` displaying an adaptive 1–4 tile media/editorial collage, a `3px` dominant palette bar, `#tag`, pin star, tabular count and hover quick actions) with a toggle to a compact governance Table and sorting by usage or name. `InsightsPage` SHALL render zero-dependency pure-SVG charts (`InteractiveRingChart` with Media/Stage/Source switcher and click-to-filter, `StackedVelocityChart` 30-day trend with hover crosshair tooltip, and `TagCooccurrenceMatrix` clicking directly to `tag:a tag:b` Library search) plus custom `1.5px` stroke semantic icons from `WeftIcons.tsx`.
+Studio Library (`/library`) SHALL provide:
+
+- macOS Spacebar Quick Look toggling `AssetLightbox` when an asset is selected outside editable inputs/buttons, plus `←`/`→` asset stepping and `1`–`5` quick star ratings inside `AssetLightbox`
+- a floating `LibraryBatchDock` when `>= 2` assets are selected (cleanly offset above `FloatingAgentBar` when visible), offering count badge, opaque **Batch Tag** and **Batch Stage** popovers, **Batch Send to Spatial Canvas** (staggered cards via `createCanvasNode`), **Batch Delete** (with confirmation/undo notice) and **Clear Selection**
+- a full-window Finder drag-and-drop overlay (`LibraryDropOverlay`) ingesting dropped files sequentially through the file-capture endpoint with query invalidation and summary toast
+- `AssetSimilarSection` inside `AssetInspector` backed by `GET /api/v1/vault/assets/{id}/similar?limit=6`, rendering compact thumbnails with similarity % badges, localized reasons (`visual_phash`, `shared_tags`, `same_kind_palette`) and click-to-select navigation
+
+#### Scenario: Inspect similar assets and act via Spacebar or Batch Dock
+
+- **WHEN** a creator presses `Space` on a selected Library asset, inspects `AssetSimilarSection`, or multi-selects 3 assets in `LibraryBatchDock`
+- **THEN** `AssetLightbox` opens immediately with `←`/`→` and `1`–`5` keyboard controls, `AssetInspector` displays scored visual/tag matches, and `LibraryBatchDock` executes batch tag, stage, canvas-send or delete actions without overlapping `FloatingAgentBar`
+
+### Requirement: Tags Visual Gallery, Studio Pulse Bento and pure-SVG Insights charts
+
+`TagsPage` SHALL default to a Visual Gallery view (`TagGalleryCard` displaying an adaptive 1–4 tile media/editorial collage, a `3px` dominant palette bar, `#tag`, pin star, tabular count and hover quick actions) with a toggle to a compact governance Table and sorting by usage or name. `InsightsPage` SHALL render `StudioPulseSection` at the top of `/insights` (4 click-through Bento cards for Spatial Canvas & Tasks -> `/tasks`, Scheduled Research Radar -> `/topics`, Remote ACP Security Shield -> `/ai` and Dynamic Engine 7-Day Runs -> `/ai` backed by `studio_pulse`), followed by zero-dependency pure-SVG charts (`InteractiveRingChart` with Media/Stage/Source switcher and click-to-filter, `StackedVelocityChart` 30-day trend with hover crosshair tooltip, and `TagCooccurrenceMatrix` clicking directly to `tag:a tag:b` Library search) plus custom `1.5px` stroke semantic icons from `WeftIcons.tsx`.
 
 #### Scenario: Pivot from tag co-occurrence matrix to Library search
 

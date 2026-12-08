@@ -59,4 +59,18 @@ Remote bearer tokens and one-time `enr_...` enrollment tokens MUST be stored exc
 - **THEN** `:scrub-preview` replaces secrets with `[redacted:...]` markers and returns only rule counts
 - **AND** `:revoke` transitions node state to `revoked` (`4003`), removes stored credentials and broadcasts `acp.remote.node`
 
-See also: [Remote ACP operator and security guide](../../../docs/remote-acp.md) · [M13 design](../../changes/m13-spatial-canvas-remote-acp-research/design.md)
+### Requirement: Interactive Studio Security Lab (`RemoteAcpSecurityLab`) and `weft remote` CLI parity
+
+`RemoteAcpPanel` SHALL embed an interactive `RemoteAcpSecurityLab` (zero native `<select>`, keeping `RemoteAcpPanel.tsx <= 400` lines) allowing operators to:
+
+- test R0–R4 classification live across all 6 engines (`claude-acp`, `codex-acp`, `agy-acp`, `pi-acp`, `opencode-acp`, `mcp-native`) in Local or Remote mode, including a 1-click **Test AGY Remote Block** preset displaying `R4` and `agy_reverse_proxy_prohibited`
+- test the 14-rule RE2 outbound secret scrubber live with custom text or a 1-click synthetic sample (`sk-ant-...`, `ghp_...`, `enr_...`), displaying redacted output and zero-plaintext rule-hit badges
+
+The CLI SHALL expose `weft remote <engines|nodes|enroll|revoke|risk|scrub> [--name N] [--engine E] [--tool T] [--remote] [--text S] [--no-daemon] [--json]`, and `weft doctor --json` SHALL report `remote_acp_engines` (`6`), `agy_local_only_locked: true` and `remote_acp_nodes`.
+
+#### Scenario: Audit AGY local-only lock via CLI and interactive Security Lab
+
+- **WHEN** an operator runs `weft remote engines --no-daemon --json` and `weft doctor --json`, or triggers the AGY preset in `RemoteAcpSecurityLab`
+- **THEN** `weft remote engines` marks `agy-acp` `local_only_non_route: true` with zero host home-path leaks, `weft doctor --json` asserts `agy_local_only_locked: true`, and `RemoteAcpSecurityLab` renders `R4` + `agy_reverse_proxy_prohibited`
+
+See also: [Remote ACP operator and security guide](../../../docs/remote-acp.md) · [M14 design](../../changes/m14-studio-flow-cli-automation-closure/design.md) · [M13 design](../../changes/m13-spatial-canvas-remote-acp-research/design.md)

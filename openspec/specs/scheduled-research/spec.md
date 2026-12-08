@@ -53,4 +53,13 @@ Each run SHALL fetch configured URLs with concurrency `<= 2`, invoke the bound B
 - **WHEN** a creator opens a URL spark in `AssetInspector` and creates a `daily` watch via `ResearchWatchModal`
 - **THEN** `POST /api/v1/research/watches` persists the watch with `target_kind = "asset"` and enables 1-click immediate runs
 
-See also: [Spatial canvas and research watches guide](../../../docs/spatial-canvas-and-research.md) · [M13 design](../../changes/m13-spatial-canvas-remote-acp-research/design.md)
+### Requirement: Research CLI parity (`weft research`), automation trigger and Studio Pulse telemetry
+
+The CLI SHALL provide `weft research <list|add|run|digests>` supporting `--topic <id>`, `--asset <id>`, `--name <name>`, repeatable `--url <url>`, `--schedule <manual|6h|daily|weekly>`, `--force`, `--no-daemon` and `--json` via the leader daemon or direct local vault fallback. Completed digests SHALL feed `research.digest` triggers in `internal/engine/` (including disabled-by-default `research-digest-to-canvas`), `research_watches_active`/`research_digests_total`/`research_unread` in `GET /api/v1/insights` `studio_pulse`, and `research_watches` in `weft doctor --json`.
+
+#### Scenario: Inspect watches from CLI without a running daemon
+
+- **WHEN** an operator runs `weft research list --no-daemon --json` against a seeded vault
+- **THEN** the command exits `0` and outputs JSON containing the seeded research watch
+
+See also: [Spatial canvas and research watches guide](../../../docs/spatial-canvas-and-research.md) · [M14 design](../../changes/m14-studio-flow-cli-automation-closure/design.md) · [M13 design](../../changes/m13-spatial-canvas-remote-acp-research/design.md)
