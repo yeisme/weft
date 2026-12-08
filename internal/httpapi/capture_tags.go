@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"fmt"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -97,6 +99,7 @@ func (s *Server) handleListTags(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
+	previewMap, _ := st.TagPreviews(r.Context())
 	var counts map[string]int
 	var untagged int
 	if s.index != nil {
@@ -109,7 +112,23 @@ func (s *Server) handleListTags(w http.ResponseWriter, r *http.Request) {
 			ns, val = p, rest
 		}
 		m := metaMap[key]
-		items = append(items, apitypes.TagItemDTO{Key: key, NS: ns, Value: val, Count: cnt, GroupID: m.GroupID, Color: m.Color, Pinned: m.Pinned})
+		item := apitypes.TagItemDTO{Key: key, NS: ns, Value: val, Count: cnt, GroupID: m.GroupID, Color: m.Color, Pinned: m.Pinned}
+		if prev, ok := previewMap[strings.ToLower(key)]; ok {
+			item.Palette = prev.Palette
+			paDTOs := make([]apitypes.TagPreviewAssetDTO, 0, len(prev.Assets))
+			for _, a := range prev.Assets {
+				thumbURL := ""
+				if a.MediaKind == "image" {
+					thumbURL = fmt.Sprintf("/api/v1/vault/assets/%s/content?variant=thumb256", url.PathEscape(a.ID))
+				}
+				paDTOs = append(paDTOs, apitypes.TagPreviewAssetDTO{
+					ID: a.ID, Title: SanitizeString(a.Title), MediaKind: a.MediaKind, MIMEType: a.MIMEType,
+					ThumbURL: thumbURL, Palette: a.Palette,
+				})
+			}
+			item.PreviewAssets = paDTOs
+		}
+		items = append(items, item)
 	}
 	sort.Slice(items, func(i, j int) bool {
 		if items[i].Pinned != items[j].Pinned {

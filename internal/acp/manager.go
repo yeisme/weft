@@ -1,0 +1,730 @@
+package acp
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/yeisme/weft/internal/agent"
+	"github.com/yeisme/weft/internal/capture"
+	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/events"
+	"github.com/yeisme/weft/internal/vault/index"
+	"github.com/yeisme/weft/internal/vault/store"
+	"github.com/yeisme/weft/pkg/apitypes"
+)
+
+// Manager orchestrates BYOK, ACP stdio, and Headless CLI agent execution,
+// per-agent concurrency pools, sandboxed env/workdir checks, and SSE streaming.
+type Manager struct {
+	store      *store.Store
+	index      *index.Engine
+	creds      *agent.Credentials
+	hub        events.Publisher
+	dataDir    string
+	httpClient *http.Client
+
+	semMu    sync.Mutex
+	sems     map[string]chan struct{}
+	semCaps  map[string]int
+	cancelMu sync.Mutex
+	cancels  map[string]context.CancelFunc
+}
+
+func NewManager(st *store.Store, idx *index.Engine, creds *agent.Credentials, hub events.Publisher, dataDir string, cli *http.Client) *Manager {
+	return &Manager{
+		store:      st,
+		index:      idx,
+		creds:      creds,
+		hub:        hub,
+		dataDir:    strings.TrimSpace(dataDir),
+		httpClient: cli,
+		sems:       make(map[string]chan struct{}),
+		semCaps:    make(map[string]int),
+		cancels:    make(map[string]context.CancelFunc),
+	}
+}
+
+// BuildSanitizedEnv builds a minimal child-process environment containing ONLY
+// PATH, HOME (USERPROFILE on Windows), LANG, plus explicitly allowlisted env names.
+func BuildSanitizedEnv(allowlist []string) []string {
+	allowed := map[string]bool{
+		"PATH": true,
+		"HOME": true,
+		"LANG": true,
+	}
+	if runtime.GOOS == "windows" {
+		allowed["USERPROFILE"] = true
+		allowed["SYSTEMROOT"] = true
+	}
+	for _, raw := range allowlist {
+		name := strings.TrimSpace(raw)
+		if name != "" && !strings.Contains(name, "=") {
+			allowed[name] = true
+		}
+	}
+	env := make([]string, 0, len(allowed))
+	for _, kv := range os.Environ() {
+		k, _, ok := strings.Cut(kv, "=")
+		if !ok {
+			continue
+		}
+		if allowed[k] {
+			env = append(env, kv)
+		}
+	}
+	return env
+}
+
+// ValidateWorkdir verifies that the resolved workdir is strictly inside one of
+// allowedDirs or the configured vault dataDir.
+func ValidateWorkdir(workdir string, allowedDirs []string, dataDir string) (string, error) {
+	roots := make([]string, 0, len(allowedDirs)+1)
+	if strings.TrimSpace(dataDir) != "" {
+		if abs, err := filepath.Abs(strings.TrimSpace(dataDir)); err == nil {
+			roots = append(roots, abs)
+		}
+	}
+	for _, d := range allowedDirs {
+		d = strings.TrimSpace(d)
+		if d == "" {
+			continue
+		}
+		if abs, err := filepath.Abs(d); err == nil {
+			roots = append(roots, abs)
+		}
+	}
+	target := strings.TrimSpace(workdir)
+	if target == "" {
+		if len(roots) > 0 {
+			return roots[0], nil
+		}
+		return os.Getwd()
+	}
+	absTarget, err := filepath.Abs(target)
+	if err != nil {
+		return "", domain.WrapError(domain.ErrPathDenied, "invalid workdir", err)
+	}
+	if len(roots) == 0 {
+		return "", domain.NewError(domain.ErrPathDenied, "workdir is not permitted: no allowed_dirs configured")
+	}
+	for _, root := range roots {
+		rel, rErr := filepath.Rel(root, absTarget)
+		if rErr == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return absTarget, nil
+		}
+	}
+	return "", domain.NewError(domain.ErrPathDenied, "workdir is outside allowed_dirs")
+}
+
+// DiscoverLocalCLIs checks PATH for common local CLI agents (claude, codex, agy)
+// without leaking absolute host filesystem paths.
+func (m *Manager) DiscoverLocalCLIs(ctx context.Context) []apitypes.DiscoveredCLIDTO {
+	registered := map[string]bool{}
+	if m.store != nil {
+		if agents, err := m.store.ListACPAgents(ctx); err == nil {
+			for _, a := range agents {
+				registered[strings.ToLower(a.Slug)] = true
+				if base := strings.ToLower(filepath.Base(a.Command)); base != "" {
+					registered[base] = true
+				}
+			}
+		}
+	}
+	candidates := []struct {
+		slug, name, kind, cmd string
+		args                  []string
+	}{
+		{"claude-code", "Claude Code CLI", string(domain.AgentKindHeadlessCLI), "claude", []string{"-p", "--output-format", "stream-json"}},
+		{"codex-cli", "Codex CLI", string(domain.AgentKindHeadlessCLI), "codex", []string{"exec", "--json"}},
+		{"agy-cli", "Antigravity CLI", string(domain.AgentKindHeadlessCLI), "agy", []string{}},
+	}
+	out := make([]apitypes.DiscoveredCLIDTO, 0, len(candidates))
+	for _, c := range candidates {
+		_, err := exec.LookPath(c.cmd)
+		out = append(out, apitypes.DiscoveredCLIDTO{
+			Slug:       c.slug,
+			Name:       c.name,
+			Kind:       c.kind,
+			Command:    c.cmd,
+			Args:       c.args,
+			Available:  err == nil,
+			Registered: registered[c.slug] || registered[c.cmd],
+		})
+	}
+	return out
+}
+
+// CheckHealth probes an agent's readiness, updates acp_agents status columns, and emits agent.status.
+func (m *Manager) CheckHealth(ctx context.Context, idOrSlug string) (apitypes.ACPAgentHealthResponse, error) {
+	if m.store == nil {
+		return apitypes.ACPAgentHealthResponse{}, domain.NewError(domain.ErrDaemonRequired, "store unavailable")
+	}
+	ag, err := m.store.GetACPAgent(ctx, idOrSlug)
+	if err != nil {
+		return apitypes.ACPAgentHealthResponse{}, err
+	}
+	started := time.Now()
+	now := started.UTC()
+	var ok bool
+	var status, msg, lastErr string
+
+	switch ag.Kind {
+	case domain.AgentKindBYOK:
+		ok, status, msg = true, "ready", "Built-in BYOK agent ready (offline fallback active if no provider key is set)"
+		if providers, pErr := m.store.Providers(ctx); pErr == nil && len(providers) > 0 {
+			for _, p := range providers {
+				if p.Kind == "openai_compatible" {
+					msg = fmt.Sprintf("Connected to local provider %s (%s)", p.Name, p.DefaultModel)
+					break
+				}
+				if m.creds != nil {
+					if has, _ := m.creds.HasToken(p.CredentialRef); has {
+						msg = fmt.Sprintf("BYOK provider %s (%s) configured", p.Name, p.DefaultModel)
+						break
+					}
+				}
+			}
+		}
+	case domain.AgentKindACPStdio:
+		if strings.TrimSpace(ag.Command) == "" {
+			status, lastErr, msg = "error", "command is empty", "ACP stdio command is empty"
+		} else if _, lpErr := exec.LookPath(ag.Command); lpErr != nil {
+			status, lastErr, msg = "unavailable", "command not found in PATH", "Command not found in PATH"
+		} else if wd, wdErr := ValidateWorkdir(ag.Workdir, ag.AllowedDirs, m.dataDir); wdErr != nil {
+			status, lastErr, msg = "error", wdErr.Error(), wdErr.Error()
+		} else {
+			probeErr := ProbeACP(ctx, StdioConfig{
+				Command: ag.Command, Args: ag.Args, Workdir: wd,
+				Env: BuildSanitizedEnv(ag.EnvAllowlist), Timeout: 5 * time.Second,
+			})
+			if probeErr != nil {
+				status, lastErr, msg = "error", domain.RedactSensitiveText(probeErr.Error()), "ACP initialize probe failed"
+			} else {
+				ok, status, msg = true, "ready", "ACP stdio initialize succeeded"
+			}
+		}
+	case domain.AgentKindHeadlessCLI:
+		if strings.TrimSpace(ag.Command) == "" {
+			status, lastErr, msg = "error", "command is empty", "Headless CLI command is empty"
+		} else if _, lpErr := exec.LookPath(ag.Command); lpErr != nil {
+			status, lastErr, msg = "unavailable", "command not found in PATH", "Command not found in PATH"
+		} else if _, wdErr := ValidateWorkdir(ag.Workdir, ag.AllowedDirs, m.dataDir); wdErr != nil {
+			status, lastErr, msg = "error", wdErr.Error(), wdErr.Error()
+		} else {
+			ok, status, msg = true, "ready", fmt.Sprintf("Headless CLI %q found in PATH", filepath.Base(ag.Command))
+		}
+	}
+
+	if !m.store.ReadOnly() {
+		_ = m.store.UpdateACPAgentHealth(ctx, ag.ID, status, lastErr, now)
+	}
+	m.publish(ctx, domain.EventAgentStatus, map[string]any{
+		"agent_id": ag.ID, "agent_slug": ag.Slug, "status": status, "ok": ok,
+	})
+	return apitypes.ACPAgentHealthResponse{
+		ID: ag.ID, Slug: ag.Slug, OK: ok, Status: status,
+		LatencyMS: time.Since(started).Milliseconds(), Message: msg, CheckedAt: now.Format(time.RFC3339Nano),
+	}, nil
+}
+
+// acquireSlot enforces per-agent max_concurrency with context cancellation.
+func (m *Manager) acquireSlot(ctx context.Context, ag domain.ACPAgent) (func(), error) {
+	capN := ag.MaxConcurrency
+	if capN <= 0 {
+		capN = 2
+	}
+	m.semMu.Lock()
+	sem := m.sems[ag.ID]
+	if sem == nil || m.semCaps[ag.ID] != capN {
+		sem = make(chan struct{}, capN)
+		m.sems[ag.ID] = sem
+		m.semCaps[ag.ID] = capN
+	}
+	m.semMu.Unlock()
+
+	select {
+	case sem <- struct{}{}:
+		return func() { <-sem }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func (m *Manager) registerCancel(sessionID string, cancel context.CancelFunc) {
+	m.cancelMu.Lock()
+	m.cancels[sessionID] = cancel
+	m.cancelMu.Unlock()
+}
+
+func (m *Manager) clearCancel(sessionID string) {
+	m.cancelMu.Lock()
+	delete(m.cancels, sessionID)
+	m.cancelMu.Unlock()
+}
+
+// CancelSession cancels an in-flight session execution and persists "cancelled" status.
+func (m *Manager) CancelSession(ctx context.Context, sessionID string) (domain.AgentSession, error) {
+	m.cancelMu.Lock()
+	cancel, active := m.cancels[sessionID]
+	delete(m.cancels, sessionID)
+	m.cancelMu.Unlock()
+	if active && cancel != nil {
+		cancel()
+	}
+	sess, err := m.store.GetAgentSession(ctx, sessionID)
+	if err != nil {
+		return domain.AgentSession{}, err
+	}
+	sess.Status = "cancelled"
+	if !m.store.ReadOnly() {
+		_ = m.store.UpdateAgentSession(ctx, sess)
+	}
+	m.publish(ctx, domain.EventAgentStatus, map[string]any{
+		"session_id": sess.ID, "agent_id": sess.AgentID, "agent_slug": sess.AgentSlug, "status": "cancelled",
+	})
+	return sess, nil
+}
+
+// PromptSession runs a user prompt on an AgentSession (synchronously or headless background).
+func (m *Manager) PromptSession(ctx context.Context, sessionID string, req apitypes.AgentPromptRequest) (domain.AgentSession, *domain.AgentMessage, bool, error) {
+	promptText := strings.TrimSpace(req.Prompt)
+	if promptText == "" {
+		return domain.AgentSession{}, nil, false, domain.NewError(domain.ErrInvalidArgument, "prompt is required")
+	}
+	sess, err := m.store.GetAgentSession(ctx, sessionID)
+	if err != nil {
+		return domain.AgentSession{}, nil, false, err
+	}
+	ag, err := m.store.GetACPAgent(ctx, firstNonEmpty(sess.AgentID, sess.AgentSlug, "weft-byok"))
+	if err != nil {
+		return domain.AgentSession{}, nil, false, err
+	}
+	if !ag.Enabled {
+		return domain.AgentSession{}, nil, false, domain.NewError(domain.ErrInvalidArgument, "agent is disabled")
+	}
+
+	if len(req.AssetIDs) > 0 {
+		sess.AssetIDs = req.AssetIDs
+	}
+	if strings.TrimSpace(req.ProjectID) != "" {
+		sess.ProjectID = strings.TrimSpace(req.ProjectID)
+	}
+	if strings.TrimSpace(req.Query) != "" {
+		sess.Query = strings.TrimSpace(req.Query)
+	}
+	if strings.TrimSpace(req.Locale) != "" {
+		sess.Locale = strings.TrimSpace(req.Locale)
+	}
+	if sess.Title == "" {
+		sess.Title = truncateRunes(promptText, 48)
+	}
+	headless := req.Headless || sess.Headless
+	sess.Headless = headless
+	sess.Status = "running"
+	if err := m.store.UpdateAgentSession(ctx, sess); err != nil {
+		return domain.AgentSession{}, nil, false, err
+	}
+	if _, err := m.store.AppendAgentMessage(ctx, domain.AgentMessage{
+		SessionID: sess.ID, Role: "user", ContentMarkdown: promptText, Status: "done",
+	}); err != nil {
+		return domain.AgentSession{}, nil, false, err
+	}
+	m.publish(ctx, domain.EventAgentStatus, map[string]any{
+		"session_id": sess.ID, "agent_id": ag.ID, "agent_slug": ag.Slug, "status": "running", "headless": headless,
+	})
+
+	if headless {
+		bgCtx, cancel := context.WithCancel(context.Background())
+		m.registerCancel(sess.ID, cancel)
+		go func() {
+			defer cancel()
+			defer m.clearCancel(sess.ID)
+			_, _ = m.executeTurn(bgCtx, sess, ag, promptText)
+		}()
+		updated, _ := m.store.GetAgentSession(ctx, sess.ID)
+		return updated, nil, true, nil
+	}
+
+	runCtx, cancel := context.WithCancel(ctx)
+	m.registerCancel(sess.ID, cancel)
+	defer func() {
+		cancel()
+		m.clearCancel(sess.ID)
+	}()
+	msg, runErr := m.executeTurn(runCtx, sess, ag, promptText)
+	updated, _ := m.store.GetAgentSession(ctx, sess.ID)
+	if runErr != nil && !errors.Is(runErr, context.Canceled) {
+		return updated, &msg, false, runErr
+	}
+	return updated, &msg, false, nil
+}
+
+func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag domain.ACPAgent, promptText string) (domain.AgentMessage, error) {
+	started := time.Now()
+	release, err := m.acquireSlot(ctx, ag)
+	if err != nil {
+		return m.finishFailedTurn(ctx, sess, ag, started, err), err
+	}
+	defer release()
+
+	assets, proj := m.gatherContext(ctx, sess)
+	fullPrompt := buildAgentContextPrompt(promptText, sess.Locale, assets, proj)
+	onChunk := func(ch StreamChunk) {
+		ch.Content = domain.RedactSensitiveText(ch.Content)
+		m.publish(ctx, domain.EventAgentChunk, map[string]any{
+			"session_id": sess.ID,
+			"agent_id":   ag.ID,
+			"agent_slug": ag.Slug,
+			"kind":       ch.Kind,
+			"delta":      ch.Content,
+			"content":    ch.Content,
+			"tool_name":  ch.ToolName,
+		})
+	}
+
+	var replyMD, providerMode string
+	var proposals []domain.AgentProposal
+	switch ag.Kind {
+	case domain.AgentKindBYOK:
+		replyMD, providerMode, proposals = m.runBYOK(ctx, sess.Locale, promptText, fullPrompt, assets, proj, onChunk)
+	case domain.AgentKindACPStdio:
+		wd, wdErr := ValidateWorkdir(ag.Workdir, ag.AllowedDirs, m.dataDir)
+		if wdErr != nil {
+			return m.finishFailedTurn(ctx, sess, ag, started, wdErr), wdErr
+		}
+		out, runErr := RunACPPrompt(ctx, StdioConfig{
+			Command: ag.Command, Args: ag.Args, Workdir: wd,
+			Env: BuildSanitizedEnv(ag.EnvAllowlist), Timeout: time.Duration(ag.TimeoutSec) * time.Second,
+		}, fullPrompt, onChunk)
+		if runErr != nil {
+			return m.finishFailedTurn(ctx, sess, ag, started, runErr), runErr
+		}
+		replyMD, providerMode = domain.RedactSensitiveText(out), "acp_stdio"
+		proposals = buildSafeProposals(sess.Locale, assets, proj)
+	case domain.AgentKindHeadlessCLI:
+		wd, wdErr := ValidateWorkdir(ag.Workdir, ag.AllowedDirs, m.dataDir)
+		if wdErr != nil {
+			return m.finishFailedTurn(ctx, sess, ag, started, wdErr), wdErr
+		}
+		out, runErr := RunHeadlessCLI(ctx, HeadlessConfig{
+			Command: ag.Command, Args: ag.Args, Workdir: wd,
+			Env: BuildSanitizedEnv(ag.EnvAllowlist), Timeout: time.Duration(ag.TimeoutSec) * time.Second,
+		}, fullPrompt, onChunk)
+		if runErr != nil {
+			return m.finishFailedTurn(ctx, sess, ag, started, runErr), runErr
+		}
+		replyMD, providerMode = domain.RedactSensitiveText(out), "headless_cli"
+		proposals = buildSafeProposals(sess.Locale, assets, proj)
+	default:
+		return m.finishFailedTurn(ctx, sess, ag, started, errors.New("unsupported agent kind")), errors.New("unsupported agent kind")
+	}
+
+	elapsedMS := time.Since(started).Milliseconds()
+	runID := ""
+	if len(proposals) > 0 && !m.store.ReadOnly() {
+		runID = "run_" + store.NewULID()
+		_ = m.store.SaveRun(ctx, domain.AgentRun{
+			ID:               runID,
+			AgentID:          ag.Slug,
+			ContextKind:      "agent_session",
+			ContextRef:       sess.ID,
+			Prompt:           promptText,
+			Mode:             providerMode,
+			Status:           "ok",
+			ResponseMarkdown: replyMD,
+			ToolCalls:        []domain.AgentToolCall{},
+			Proposals:        proposals,
+			DurationMS:       elapsedMS,
+			CreatedAt:        started.UTC(),
+			CompletedAt:      time.Now().UTC(),
+		})
+	}
+	msg, _ := m.store.AppendAgentMessage(ctx, domain.AgentMessage{
+		SessionID:       sess.ID,
+		Role:            "assistant",
+		ContentMarkdown: replyMD,
+		Status:          "done",
+		DurationMS:      elapsedMS,
+		ProviderMode:    providerMode,
+		Proposals:       proposals,
+		RunID:           runID,
+	})
+	sess.Status = "completed"
+	_ = m.store.UpdateAgentSession(ctx, sess)
+	m.publish(ctx, domain.EventAgentStatus, map[string]any{
+		"session_id": sess.ID, "agent_id": ag.ID, "agent_slug": ag.Slug, "status": "completed",
+		"message_id": msg.ID, "provider_mode": providerMode, "duration_ms": msg.DurationMS,
+	})
+	return msg, nil
+}
+
+func (m *Manager) finishFailedTurn(ctx context.Context, sess domain.AgentSession, ag domain.ACPAgent, started time.Time, err error) domain.AgentMessage {
+	status := "failed"
+	if errors.Is(err, context.Canceled) {
+		status = "cancelled"
+	}
+	safeErr := domain.RedactSensitiveText(err.Error())
+	msg, _ := m.store.AppendAgentMessage(context.Background(), domain.AgentMessage{
+		SessionID:       sess.ID,
+		Role:            "assistant",
+		ContentMarkdown: fmt.Sprintf("Agent execution %s: %s", status, safeErr),
+		Status:          status,
+		DurationMS:      time.Since(started).Milliseconds(),
+		ProviderMode:    string(ag.Kind),
+	})
+	sess.Status = status
+	_ = m.store.UpdateAgentSession(context.Background(), sess)
+	m.publish(context.Background(), domain.EventAgentStatus, map[string]any{
+		"session_id": sess.ID, "agent_id": ag.ID, "agent_slug": ag.Slug, "status": status, "error": safeErr,
+	})
+	return msg
+}
+
+// CompleteWithAgent executes a single bounded prompt against a specified ACP/Headless/BYOK agent.
+func (m *Manager) CompleteWithAgent(ctx context.Context, agentIDOrSlug, systemPrompt, userPrompt string) (string, string, error) {
+	if m.store == nil {
+		return "", "", domain.NewError(domain.ErrDaemonRequired, "store unavailable")
+	}
+	ag, err := m.store.GetACPAgent(ctx, agentIDOrSlug)
+	if err != nil {
+		return "", "", err
+	}
+	if !ag.Enabled {
+		return "", "", domain.NewError(domain.ErrInvalidArgument, "agent is disabled")
+	}
+	release, err := m.acquireSlot(ctx, ag)
+	if err != nil {
+		return "", "", err
+	}
+	defer release()
+
+	combined := userPrompt
+	if strings.TrimSpace(systemPrompt) != "" {
+		combined = systemPrompt + "\n\n" + userPrompt
+	}
+	switch ag.Kind {
+	case domain.AgentKindBYOK:
+		if out, ok := m.tryCompleteBYOK(ctx, systemPrompt, userPrompt); ok {
+			return out, "live_llm", nil
+		}
+		return "", "offline_fallback", nil
+	case domain.AgentKindACPStdio:
+		wd, err := ValidateWorkdir(ag.Workdir, ag.AllowedDirs, m.dataDir)
+		if err != nil {
+			return "", "", err
+		}
+		out, err := RunACPPrompt(ctx, StdioConfig{
+			Command: ag.Command, Args: ag.Args, Workdir: wd,
+			Env: BuildSanitizedEnv(ag.EnvAllowlist), Timeout: time.Duration(ag.TimeoutSec) * time.Second,
+		}, combined, nil)
+		return domain.RedactSensitiveText(out), "acp_stdio", err
+	case domain.AgentKindHeadlessCLI:
+		wd, err := ValidateWorkdir(ag.Workdir, ag.AllowedDirs, m.dataDir)
+		if err != nil {
+			return "", "", err
+		}
+		out, err := RunHeadlessCLI(ctx, HeadlessConfig{
+			Command: ag.Command, Args: ag.Args, Workdir: wd,
+			Env: BuildSanitizedEnv(ag.EnvAllowlist), Timeout: time.Duration(ag.TimeoutSec) * time.Second,
+		}, combined, nil)
+		return domain.RedactSensitiveText(out), "headless_cli", err
+	default:
+		return "", "", domain.NewError(domain.ErrInvalidArgument, "unsupported agent kind")
+	}
+}
+
+func (m *Manager) runBYOK(ctx context.Context, locale, userPrompt, fullPrompt string, assets []domain.Asset, proj *domain.CreatorProject, onChunk func(StreamChunk)) (string, string, []domain.AgentProposal) {
+	isZH := isChineseLocale(locale)
+	sys := "You are Weft's built-in creative workbench assistant. Be concise, concrete, and structured. Never invent file paths. Reply in English."
+	if isZH {
+		sys = "你是 Weft 创作工作台的内置助手。回答保持克制、具体、结构清晰，不使用空洞营销词，不编造文件路径。请使用自然中文作答。"
+	}
+	proposals := buildSafeProposals(locale, assets, proj)
+	if reply, ok := m.tryCompleteBYOK(ctx, sys, fullPrompt); ok && reply != "" {
+		onChunk(StreamChunk{Kind: "text", Content: reply})
+		return reply, "live_llm", proposals
+	}
+	reply := synthesizeOfflineAgentReply(locale, userPrompt, assets, proj)
+	onChunk(StreamChunk{Kind: "text", Content: reply})
+	return reply, "offline_fallback", proposals
+}
+
+func (m *Manager) tryCompleteBYOK(ctx context.Context, system, prompt string) (string, bool) {
+	if m.store == nil || m.creds == nil {
+		return "", false
+	}
+	providers, err := m.store.Providers(ctx)
+	if err != nil {
+		return "", false
+	}
+	for _, p := range providers {
+		key, err := m.creds.GetToken(p.CredentialRef)
+		if err != nil {
+			continue
+		}
+		if key == "" && p.Kind != "openai_compatible" {
+			if p.IsDefault {
+				return "", false
+			}
+			continue
+		}
+		if reply, err := (agent.Runner{Client: m.httpClient}).Complete(ctx, p.AgentProvider, key, "", system, prompt); err == nil && reply != "" {
+			return reply, true
+		}
+		return "", false
+	}
+	return "", false
+}
+
+func (m *Manager) gatherContext(ctx context.Context, sess domain.AgentSession) ([]domain.Asset, *domain.CreatorProject) {
+	var assets []domain.Asset
+	if m.index != nil {
+		if len(sess.AssetIDs) > 0 {
+			for _, id := range sess.AssetIDs {
+				if a, ok := m.index.GetAsset(id); ok {
+					assets = append(assets, a)
+				}
+			}
+		} else if strings.TrimSpace(sess.Query) != "" {
+			assets = m.index.Search(index.SearchRequest{Query: sess.Query, Limit: 8, IncludeUserPrivate: true}).Items
+		}
+	}
+	var proj *domain.CreatorProject
+	if strings.TrimSpace(sess.ProjectID) != "" && m.store != nil {
+		if p, err := m.store.GetProject(ctx, sess.ProjectID); err == nil {
+			proj = &p
+		}
+	}
+	return assets, proj
+}
+
+func buildAgentContextPrompt(prompt, locale string, assets []domain.Asset, proj *domain.CreatorProject) string {
+	var b strings.Builder
+	b.WriteString(prompt)
+	if proj != nil {
+		b.WriteString(fmt.Sprintf("\n\nActive Project: %s (stage=%s, assets=%d)\nSummary: %s", proj.Title, proj.Stage, len(proj.Assets), proj.Summary))
+	}
+	if len(assets) > 0 {
+		b.WriteString(fmt.Sprintf("\n\nReferenced Assets (%d):\n", len(assets)))
+		for _, a := range assets {
+			b.WriteString(fmt.Sprintf("- [%s] %s (stage=%s): %s\n", a.ID, a.Title, a.Stage, firstNonEmpty(a.Summary, a.Excerpt, a.Note)))
+		}
+	}
+	if isChineseLocale(locale) {
+		b.WriteString("\n\nPlease respond in natural Simplified Chinese.")
+	}
+	return b.String()
+}
+
+func synthesizeOfflineAgentReply(locale, prompt string, assets []domain.Asset, proj *domain.CreatorProject) string {
+	var b strings.Builder
+	if isChineseLocale(locale) {
+		b.WriteString("### 工作台整理建议（本地离线模式）\n\n")
+		b.WriteString(fmt.Sprintf("已接收指令：%s\n\n", prompt))
+		if proj != nil {
+			b.WriteString(fmt.Sprintf("- **关联项目**：%s（当前阶段：`%s`，关联素材 %d 项）\n", proj.Title, proj.Stage, len(proj.Assets)))
+		}
+		if len(assets) > 0 {
+			b.WriteString(fmt.Sprintf("- **参考素材**（共 %d 项）：\n", len(assets)))
+			for _, a := range assets {
+				b.WriteString(fmt.Sprintf("  - weft://asset/%s — **%s**（%s）\n", a.ID, a.Title, capture.SummarizeLocal(a.Title, a.Note+" "+a.Excerpt)))
+			}
+		} else {
+			b.WriteString("- 当前未附带具体素材，可在输入框中使用 `@` 引用素材或筛选查询后再提问。\n")
+		}
+		b.WriteString("\n> 如需实时大模型推理，请在「AI 与 MCP → 模型接入」配置 API 密钥，或在「Agent 管理」启用本机 ACP / 无头 CLI。\n")
+		return b.String()
+	}
+	b.WriteString("### Workbench Assistant (Offline Fallback)\n\n")
+	b.WriteString(fmt.Sprintf("Prompt: %s\n\n", prompt))
+	if proj != nil {
+		b.WriteString(fmt.Sprintf("- **Project**: %s (stage: `%s`, %d linked assets)\n", proj.Title, proj.Stage, len(proj.Assets)))
+	}
+	if len(assets) > 0 {
+		b.WriteString(fmt.Sprintf("- **Context Assets** (%d):\n", len(assets)))
+		for _, a := range assets {
+			b.WriteString(fmt.Sprintf("  - weft://asset/%s — **%s**: %s\n", a.ID, a.Title, capture.SummarizeLocal(a.Title, a.Note+" "+a.Excerpt)))
+		}
+	} else {
+		b.WriteString("- No assets attached yet. Reference items with `@` or a filter query to generate concrete Diff proposals.\n")
+	}
+	b.WriteString("\n> Configure a BYOK provider or enable a local ACP / Headless CLI agent for live model responses.\n")
+	return b.String()
+}
+
+func buildSafeProposals(locale string, assets []domain.Asset, _ *domain.CreatorProject) []domain.AgentProposal {
+	var untagged []string
+	var suggestedTag string
+	for _, a := range assets {
+		if len(a.Tags) == 0 {
+			untagged = append(untagged, a.ID)
+			if suggestedTag == "" {
+				sugs := capture.SuggestTagsLocal(a.Title, a.Note+" "+a.Excerpt, a.Language, a.SourceURL, a.Blob)
+				if len(sugs) > 0 {
+					suggestedTag = sugs[0]
+				}
+			}
+		}
+	}
+	if len(untagged) == 0 {
+		return []domain.AgentProposal{}
+	}
+	if suggestedTag == "" {
+		suggestedTag = "curated"
+	}
+	title := fmt.Sprintf("Tag %d untagged assets with #%s", len(untagged), suggestedTag)
+	summary := fmt.Sprintf("Propose adding #%s (Approve-Before-Apply, undoable)", suggestedTag)
+	before := "(untagged)"
+	if isChineseLocale(locale) {
+		title = fmt.Sprintf("为 %d 项待打标素材添加 #%s", len(untagged), suggestedTag)
+		summary = fmt.Sprintf("确认后应用 #%s 标签，支持 ⌘Z 撤销", suggestedTag)
+		before = "（未打标）"
+	}
+	return []domain.AgentProposal{{
+		ID:           "prop_" + store.NewULID(),
+		Kind:         "tag_batch",
+		Title:        title,
+		Summary:      summary,
+		TargetRef:    fmt.Sprintf("%d assets", len(untagged)),
+		BeforeText:   before,
+		AfterText:    "#" + suggestedTag,
+		PatchPayload: map[string]any{"asset_ids": untagged, "add_tags": []string{suggestedTag}},
+	}}
+}
+
+func (m *Manager) publish(ctx context.Context, evType domain.EventType, payload any) {
+	if m.hub != nil {
+		_, _ = m.hub.Publish(ctx, evType, payload)
+	}
+}
+
+func isChineseLocale(loc string) bool {
+	l := strings.ToLower(strings.TrimSpace(loc))
+	return strings.HasPrefix(l, "zh")
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if t := strings.TrimSpace(v); t != "" {
+			return t
+		}
+	}
+	return ""
+}
+
+func truncateRunes(s string, maxLen int) string {
+	r := []rune(strings.TrimSpace(s))
+	if len(r) <= maxLen {
+		return string(r)
+	}
+	return string(r[:maxLen]) + "…"
+}

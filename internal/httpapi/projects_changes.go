@@ -126,6 +126,7 @@ func (s *Server) handlePatchProject(w http.ResponseWriter, r *http.Request) {
 	if s.index != nil {
 		s.index.SyncProjects(r.Context(), st)
 	}
+	s.publishEvent(r.Context(), domain.EventCreatorProject, map[string]string{"op": "updated", "id": p.ID, "stage": string(p.Stage)})
 	WriteJSON(w, http.StatusOK, toProjectDTO(p))
 }
 
@@ -162,6 +163,7 @@ func (s *Server) handleLinkProjectAsset(w http.ResponseWriter, r *http.Request) 
 	if s.index != nil {
 		s.index.SyncProjects(r.Context(), st)
 	}
+	s.publishEvent(r.Context(), domain.EventCreatorProject, map[string]string{"op": "updated", "id": p.ID, "stage": string(p.Stage)})
 	WriteJSON(w, http.StatusOK, toProjectDTO(p))
 }
 
@@ -206,6 +208,7 @@ func (s *Server) handleProjectAction(w http.ResponseWriter, r *http.Request) {
 			s.index.SyncProjects(r.Context(), st)
 			s.syncIndexAssets(r.Context(), st, cascaded)
 		}
+		s.publishEvent(r.Context(), domain.EventCreatorProject, map[string]string{"op": "promoted", "id": p.ID, "stage": string(p.Stage)})
 		WriteJSON(w, http.StatusOK, toProjectDTO(p))
 	case "export-pack":
 		if s.vaultSvc == nil {

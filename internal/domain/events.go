@@ -14,6 +14,10 @@ const (
 	EventCreatorProject  EventType = "creator.project"
 	EventCreatorTags     EventType = "creator.tags"
 	EventCreatorChange   EventType = "creator.change"
+	EventAgentChunk      EventType = "agent.chunk"
+	EventAgentStatus     EventType = "agent.status"
+	EventEngineRun       EventType = "engine.run"
+	EventTranslation     EventType = "translation.updated"
 	EventDaemonState     EventType = "daemon.state"
 	EventResync          EventType = "resync"
 )

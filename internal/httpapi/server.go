@@ -11,11 +11,14 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yeisme/weft/internal/acp"
 	"github.com/yeisme/weft/internal/agent"
 	"github.com/yeisme/weft/internal/capture"
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/engine"
 	"github.com/yeisme/weft/internal/kernel"
 	"github.com/yeisme/weft/internal/skills"
+	"github.com/yeisme/weft/internal/translate"
 	"github.com/yeisme/weft/internal/vault/index"
 	"github.com/yeisme/weft/internal/vault/ingest"
 	"github.com/yeisme/weft/internal/vault/store"
@@ -37,9 +40,14 @@ type Server struct {
 	index           *index.Engine
 	capture         *capture.Service
 	skills          *skills.Engine
+	acpMgr          *acp.Manager
+	translateSvc    *translate.Service
+	autoEng         *engine.Engine
 	creds           *agent.Credentials
 	agentHTTPClient *http.Client
 	agentMu         sync.Mutex
+	insightsMu      sync.RWMutex
+	insightsCache   cachedInsightsEntry
 	hub             kernel.EventHub
 	mux             *http.ServeMux
 	handler         http.Handler
@@ -103,8 +111,22 @@ func NewServer(svc kernel.Service, opts Options) *Server {
 	if skillEng == nil && vaultSvc != nil {
 		skillEng = skills.NewEngine(vaultSvc.Store(), idx, creds, opts.AgentHTTPClient)
 	}
+	acpMgr, transSvc, autoEng := opts.ACP, opts.Translate, opts.Engine
+	if acpMgr == nil && vaultSvc != nil {
+		acpMgr = acp.NewManager(vaultSvc.Store(), idx, creds, hub, opts.DataDir, opts.AgentHTTPClient)
+	}
+	if transSvc == nil && vaultSvc != nil {
+		transSvc = translate.NewService(vaultSvc.Store(), creds, acpMgr, hub, opts.AgentHTTPClient)
+	}
+	if autoEng == nil && vaultSvc != nil {
+		autoEng = engine.New(engine.Config{
+			Store: vaultSvc.Store(), Index: idx, Hub: hub, Skills: skillEng,
+			ACP: acpMgr, Translate: transSvc, DataDir: opts.DataDir,
+		})
+	}
 	s := &Server{
 		svc: svc, vaultSvc: vaultSvc, index: idx, capture: capSvc, skills: skillEng,
+		acpMgr: acpMgr, translateSvc: transSvc, autoEng: autoEng,
 		creds: creds, agentHTTPClient: opts.AgentHTTPClient, hub: hub, mux: http.NewServeMux(),
 		uiHandler: opts.UIHandler, auth: authMgr, requireAuth: requireAuth,
 		allowedOrigins: buildAllowedOriginSet(opts.AllowedOrigins), maxBodyBytes: maxBody,
@@ -176,6 +198,7 @@ func (s *Server) registerRoutes() {
 	m.HandleFunc("POST /api/v1/changes:undo", s.handleUndoChanges)
 	m.HandleFunc("GET /api/v1/insights", s.handleInsights)
 	s.registerAgentAndSkillRoutes()
+	s.registerM10Routes()
 	m.HandleFunc("GET /api/v1/mcp/status", s.handleMCPStatus)
 	m.HandleFunc("POST /api/v1/mcp", s.handleMCP)
 	m.HandleFunc("/", s.handleFallback)
@@ -255,15 +278,6 @@ func (s *Server) recordTelemetry(ctx context.Context, kind, name, status string,
 			s.index.SyncTelemetry(ctx, st)
 		}
 	}
-}
-
-func (s *Server) handleInsights(w http.ResponseWriter, _ *http.Request) {
-	if s.index == nil {
-		writeErrorCode(w, domain.ErrDaemonRequired, "vault index unavailable", nil)
-		return
-	}
-	_, raw := s.index.Insights()
-	writeRawJSON(w, raw)
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {

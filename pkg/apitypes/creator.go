@@ -73,14 +73,25 @@ type TagGroupDTO struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type TagPreviewAssetDTO struct {
+	ID        string   `json:"id"`
+	Title     string   `json:"title"`
+	MediaKind string   `json:"media_kind"`
+	MIMEType  string   `json:"mime_type"`
+	ThumbURL  string   `json:"thumb_url,omitempty"`
+	Palette   []string `json:"palette,omitempty"`
+}
+
 type TagItemDTO struct {
-	Key     string `json:"key"`
-	NS      string `json:"ns"`
-	Value   string `json:"value"`
-	Count   int    `json:"count"`
-	GroupID string `json:"group_id,omitempty"`
-	Color   string `json:"color,omitempty"`
-	Pinned  bool   `json:"pinned"`
+	Key           string               `json:"key"`
+	NS            string               `json:"ns"`
+	Value         string               `json:"value"`
+	Count         int                  `json:"count"`
+	GroupID       string               `json:"group_id,omitempty"`
+	Color         string               `json:"color,omitempty"`
+	Pinned        bool                 `json:"pinned"`
+	PreviewAssets []TagPreviewAssetDTO `json:"preview_assets,omitempty"`
+	Palette       []string             `json:"palette,omitempty"`
 }
 
 type TagMetaDTO struct {
@@ -227,18 +238,19 @@ type PackAuditResponse struct {
 }
 
 type ImportPackResponse struct {
-	RewrittenRefs       int               `json:"rewritten_refs,omitempty"`
-	Schema              string            `json:"schema"`
-	DryRun              bool              `json:"dry_run"`
-	Imported            int               `json:"imported"`
-	Deduplicated        int               `json:"deduplicated"`
-	BlobsVerified       int               `json:"blobs_verified"`
-	BlobsImported       int               `json:"blobs_imported"`
-	BlobsDeduplicated   int               `json:"blobs_deduplicated"`
-	CollectionsImported int               `json:"collections_imported"`
-	ProjectsImported    int               `json:"projects_imported"`
-	AssetIDMap          map[string]string `json:"asset_id_map,omitempty"`
-	Issues              []string          `json:"issues,omitempty"`
+	RewrittenRefs        int               `json:"rewritten_refs,omitempty"`
+	Schema               string            `json:"schema"`
+	DryRun               bool              `json:"dry_run"`
+	Imported             int               `json:"imported"`
+	Deduplicated         int               `json:"deduplicated"`
+	BlobsVerified        int               `json:"blobs_verified"`
+	BlobsImported        int               `json:"blobs_imported"`
+	BlobsDeduplicated    int               `json:"blobs_deduplicated"`
+	CollectionsImported  int               `json:"collections_imported"`
+	ProjectsImported     int               `json:"projects_imported"`
+	TranslationsImported int               `json:"translations_imported,omitempty"`
+	AssetIDMap           map[string]string `json:"asset_id_map,omitempty"`
+	Issues               []string          `json:"issues,omitempty"`
 }
 
 // --- SOOTY Approve-Before-Apply & Undo Change Log DTOs ---
@@ -365,6 +377,7 @@ type RunSkillRequest struct {
 	ProjectID  string   `json:"project_id,omitempty"`
 	ProviderID string   `json:"provider_id,omitempty"`
 	Model      string   `json:"model,omitempty"`
+	Locale     string   `json:"locale,omitempty"`
 }
 
 type ApplyProposalRequest struct {

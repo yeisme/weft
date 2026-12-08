@@ -30,20 +30,31 @@ func TestMigrationsUpDown(t *testing.T) {
 	}
 
 	ver, err := migrate.Version(ctx, db)
-	if err != nil || ver != 5 {
-		t.Fatalf("Version = (%d, %v), want (5, nil)", ver, err)
+	if err != nil || ver != 6 {
+		t.Fatalf("Version = (%d, %v), want (6, nil)", ver, err)
 	}
 
 	expectedTables := []string{
 		"blobs", "assets", "asset_tags", "collections", "collection_items",
 		"asset_fts", "agent_providers", "agent_profiles", "agent_runs", "telemetry_events",
-		"tag_groups", "tag_meta", "creator_projects", "project_assets", "change_log", "schema_migrations",
+		"tag_groups", "tag_meta", "creator_projects", "project_assets", "change_log",
+		"acp_agents", "agent_sessions", "agent_messages", "automation_rules", "automation_runs",
+		"content_translations", "glossary_terms", "schema_migrations",
 	}
 	for _, tbl := range expectedTables {
 		var cnt int
 		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?`, tbl).Scan(&cnt); err != nil || cnt != 1 {
 			t.Fatalf("expected table %q after Up, got cnt=%d err=%v", tbl, cnt, err)
 		}
+	}
+
+	var acpCnt int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM acp_agents WHERE slug='weft-byok' AND builtin=1`).Scan(&acpCnt); err != nil || acpCnt != 1 {
+		t.Fatalf("expected builtin weft-byok agent, got %d err=%v", acpCnt, err)
+	}
+	var ruleCnt int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM automation_rules WHERE builtin=1 AND enabled=0`).Scan(&ruleCnt); err != nil || ruleCnt != 3 {
+		t.Fatalf("expected 3 disabled builtin automation rules, got %d err=%v", ruleCnt, err)
 	}
 
 	var skillCnt int

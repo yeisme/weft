@@ -38,16 +38,23 @@ type DailyVelocityDTO struct {
 	Count int    `json:"count"`
 }
 
+type TagCooccurrenceDTO struct {
+	TagA  string `json:"tag_a"`
+	TagB  string `json:"tag_b"`
+	Count int    `json:"count"`
+}
+
 type InsightsDistributionDTO struct {
-	TotalAssets   int                  `json:"total_assets"`
-	TotalBytes    int64                `json:"total_bytes"`
-	TaggedPct     int                  `json:"tagged_pct"`
-	UntaggedCount int                  `json:"untagged_count"`
-	ByMediaKind   []MediaKindCountDTO  `json:"by_media_kind"`
-	BySourceType  []SourceTypeCountDTO `json:"by_source_type"`
-	TopTags       []TagCountDTO        `json:"top_tags"`
-	TopColors     []string             `json:"top_colors"`
-	DailyVelocity []DailyVelocityDTO   `json:"daily_velocity"`
+	TotalAssets     int                  `json:"total_assets"`
+	TotalBytes      int64                `json:"total_bytes"`
+	TaggedPct       int                  `json:"tagged_pct"`
+	UntaggedCount   int                  `json:"untagged_count"`
+	ByMediaKind     []MediaKindCountDTO  `json:"by_media_kind"`
+	BySourceType    []SourceTypeCountDTO `json:"by_source_type"`
+	TopTags         []TagCountDTO        `json:"top_tags"`
+	TopColors       []string             `json:"top_colors"`
+	DailyVelocity   []DailyVelocityDTO   `json:"daily_velocity"`
+	TagCooccurrence []TagCooccurrenceDTO `json:"tag_cooccurrence,omitempty"`
 }
 
 type FunnelStageDTO struct {
@@ -57,11 +64,14 @@ type FunnelStageDTO struct {
 }
 
 type NextActionDTO struct {
-	ID    string `json:"id"`
-	Kind  string `json:"kind"`
-	Title string `json:"title"`
-	Count int    `json:"count"`
-	Query string `json:"query"`
+	ID     string         `json:"id"`
+	Kind   string         `json:"kind"`
+	Title  string         `json:"title"`
+	Detail string         `json:"detail,omitempty"`
+	Code   string         `json:"code,omitempty"`
+	Params map[string]any `json:"params,omitempty"`
+	Count  int            `json:"count"`
+	Query  string         `json:"query"`
 }
 
 type InsightsFunnelDTO struct {
@@ -102,9 +112,10 @@ type InsightsTelemetryDTO struct {
 
 // CreatorInsightsResponse is the O(1) cached 3-in-1 response for GET /api/v1/insights.
 type CreatorInsightsResponse struct {
-	GeneratedAt  time.Time               `json:"generated_at"`
-	IndexStats   InsightsIndexStatsDTO   `json:"index_stats"`
-	Distribution InsightsDistributionDTO `json:"distribution"`
-	Funnel       InsightsFunnelDTO       `json:"funnel"`
-	Telemetry    InsightsTelemetryDTO    `json:"telemetry"`
+	GeneratedAt     time.Time               `json:"generated_at"`
+	IndexStats      InsightsIndexStatsDTO   `json:"index_stats"`
+	Distribution    InsightsDistributionDTO `json:"distribution"`
+	Funnel          InsightsFunnelDTO       `json:"funnel"`
+	Telemetry       InsightsTelemetryDTO    `json:"telemetry"`
+	TagCooccurrence []TagCooccurrenceDTO    `json:"tag_cooccurrence,omitempty"`
 }

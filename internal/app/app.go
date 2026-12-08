@@ -17,17 +17,20 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/yeisme/weft/internal/acp"
 	"github.com/yeisme/weft/internal/agent"
 	"github.com/yeisme/weft/internal/capture"
 	"github.com/yeisme/weft/internal/client"
 	"github.com/yeisme/weft/internal/daemon"
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/engine"
 	"github.com/yeisme/weft/internal/events"
 	"github.com/yeisme/weft/internal/httpapi"
 	"github.com/yeisme/weft/internal/kernel"
 	"github.com/yeisme/weft/internal/mcpserver"
 	"github.com/yeisme/weft/internal/platform"
 	"github.com/yeisme/weft/internal/skills"
+	"github.com/yeisme/weft/internal/translate"
 	"github.com/yeisme/weft/internal/vault/cas"
 	"github.com/yeisme/weft/internal/vault/index"
 	"github.com/yeisme/weft/internal/vault/ingest"
@@ -68,12 +71,15 @@ type ServerConfig struct {
 }
 
 type LocalBundle struct {
-	Paths   platform.Paths
-	Vault   *ingest.Service
-	Index   *index.Engine
-	Capture *capture.Service
-	Skills  *skills.Engine
-	Creds   *agent.Credentials
+	Paths     platform.Paths
+	Vault     *ingest.Service
+	Index     *index.Engine
+	Capture   *capture.Service
+	Skills    *skills.Engine
+	ACP       *acp.Manager
+	Translate *translate.Service
+	Engine    *engine.Engine
+	Creds     *agent.Credentials
 }
 
 func (b *LocalBundle) Close() error {
@@ -106,6 +112,7 @@ type Runtime struct {
 	paths                                 platform.Paths
 	vaultSvc                              *ingest.Service
 	index                                 *index.Engine
+	autoEng                               *engine.Engine
 	watchFolderDone                       chan struct{}
 	mediaServer                           *httpapi.MediaServer
 	httpServer                            *http.Server
@@ -175,9 +182,16 @@ func OpenLocal(ctx context.Context, dataDir string, readOnly bool) (*LocalBundle
 		}
 	})
 	creds := agent.NewCredentials(paths.DataDir)
+	skillEng := skills.NewEngine(vaultSvc.Store(), idx, creds, nil)
+	acpMgr := acp.NewManager(vaultSvc.Store(), idx, creds, nil, paths.DataDir, nil)
+	transSvc := translate.NewService(vaultSvc.Store(), creds, acpMgr, nil, nil)
+	autoEng := engine.New(engine.Config{
+		Store: vaultSvc.Store(), Index: idx, Skills: skillEng, ACP: acpMgr, Translate: transSvc, DataDir: paths.DataDir,
+	})
 	return &LocalBundle{
 		Paths: paths, Vault: vaultSvc, Index: idx,
-		Capture: capture.NewService(vaultSvc), Skills: skills.NewEngine(vaultSvc.Store(), idx, creds, nil), Creds: creds,
+		Capture: capture.NewService(vaultSvc), Skills: skillEng,
+		ACP: acpMgr, Translate: transSvc, Engine: autoEng, Creds: creds,
 	}, nil
 }
 
@@ -239,6 +253,11 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 	creds := agent.NewCredentials(paths.DataDir)
 	capSvc := capture.NewService(vaultSvc)
 	skillEng := skills.NewEngine(vaultSvc.Store(), idx, creds, nil)
+	acpMgr := acp.NewManager(vaultSvc.Store(), idx, creds, hub, paths.DataDir, nil)
+	transSvc := translate.NewService(vaultSvc.Store(), creds, acpMgr, hub, nil)
+	autoEng := engine.New(engine.Config{
+		Store: vaultSvc.Store(), Index: idx, Hub: hub, Skills: skillEng, ACP: acpMgr, Translate: transSvc, DataDir: paths.DataDir,
+	})
 	core := kernel.NewCoreService(kernel.CoreServiceConfig{Version: ver, ReadOnly: cfg.ReadOnly, Vault: vaultSvc, Events: hub})
 
 	var (
@@ -316,7 +335,7 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 
 	baseCtx, baseCancel := context.WithCancel(context.Background())
 	rt := &Runtime{
-		version: ver, paths: paths, vaultSvc: vaultSvc, index: idx, mediaServer: mediaSrv, ctrlListener: ctrlLn,
+		version: ver, paths: paths, vaultSvc: vaultSvc, index: idx, autoEng: autoEng, mediaServer: mediaSrv, ctrlListener: ctrlLn,
 		endpoint: endpoint, loginURL: loginURL, apiToken: apiToken,
 		shutdownTimeout: cfg.ShutdownTimeout, baseCancel: baseCancel,
 		drainCh: make(chan struct{}), serveErrCh: make(chan error, 1),
@@ -327,10 +346,15 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 	if cfg.IdleTimeout > 0 {
 		rt.idleMonitor = daemon.NewIdleMonitor(daemon.IdleMonitorOptions{Timeout: cfg.IdleTimeout, OnIdle: rt.triggerDrain})
 	}
+	if !cfg.ReadOnly {
+		_ = autoEng.Start(baseCtx)
+		cleanups = append(cleanups, func() { autoEng.Stop() })
+	}
 
 	var handler http.Handler = httpapi.NewServer(core, httpapi.Options{
 		DataDir: paths.DataDir, AllowedOrigins: extraOrigins, Auth: authMgr, RequireToken: requireToken,
 		EventHub: hub, UIHandler: uiHandler, VaultService: vaultSvc, Index: idx, Capture: capSvc, Skills: skillEng,
+		ACP: acpMgr, Translate: transSvc, Engine: autoEng,
 		Credentials: creds, MediaServer: mediaSrv,
 		Drain: func(context.Context) (apitypes.DrainResponse, error) {
 			rt.triggerDrain()
@@ -417,6 +441,9 @@ func (r *Runtime) Shutdown(ctx context.Context) error {
 		}
 		if r.mediaServer != nil {
 			_ = r.mediaServer.Close()
+		}
+		if r.autoEng != nil {
+			r.autoEng.Stop()
 		}
 		if r.watchFolderDone != nil {
 			<-r.watchFolderDone

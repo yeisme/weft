@@ -275,6 +275,9 @@ func (s *Server) handleSkillAction(w http.ResponseWriter, r *http.Request) {
 	if !decodeOrErr(w, r, &req) {
 		return
 	}
+	if strings.TrimSpace(req.Locale) == "" {
+		req.Locale = requestLocale(r)
+	}
 	run, err := s.skills.Run(r.Context(), slug, req)
 	if err != nil {
 		WriteError(w, err)

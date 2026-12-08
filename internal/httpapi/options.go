@@ -7,11 +7,14 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/yeisme/weft/internal/acp"
 	"github.com/yeisme/weft/internal/agent"
 	"github.com/yeisme/weft/internal/capture"
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/engine"
 	"github.com/yeisme/weft/internal/kernel"
 	"github.com/yeisme/weft/internal/skills"
+	"github.com/yeisme/weft/internal/translate"
 	"github.com/yeisme/weft/internal/vault/index"
 	"github.com/yeisme/weft/internal/vault/ingest"
 	"github.com/yeisme/weft/pkg/apitypes"
@@ -41,6 +44,9 @@ type Options struct {
 	Index                *index.Engine
 	Capture              *capture.Service
 	Skills               *skills.Engine
+	ACP                  *acp.Manager
+	Translate            *translate.Service
+	Engine               *engine.Engine
 	Credentials          *agent.Credentials
 	AgentHTTPClient      *http.Client
 	MediaServer          *MediaServer

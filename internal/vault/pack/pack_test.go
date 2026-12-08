@@ -156,3 +156,68 @@ func TestCreatorPackExportPrivacyAndRoundTrip(t *testing.T) {
 		t.Fatalf("tampered blob: %v", err)
 	}
 }
+
+func TestCreatorPackBilingualTranslationsRoundTrip(t *testing.T) {
+	ctx := t.Context()
+	src, err := ingest.NewService(ctx, ingest.Config{VaultDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	dst, err := ingest.NewService(ctx, ingest.Config{VaultDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dst.Close()
+
+	a, _, err := src.IngestAsset(ctx, kernel.IngestAssetInput{
+		FilenameHint: "guide.md", Title: "Editorial Grid", Summary: "Swiss grid", Reader: strings.NewReader("Grid"), Rights: domain.RightsLicensed,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = src.Store().UpsertTranslation(ctx, domain.ContentTranslation{
+		EntityType: "asset", EntityID: a.ID, Locale: "zh-CN",
+		Title: "编辑网格", Summary: "瑞士网格参考", ProviderMode: "manual",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	proj, err := src.Store().CreateProject(ctx, domain.CreatorProject{
+		Title: "Design Pack", Summary: "English summary", MarkdownDoc: "See weft://asset/" + a.ID,
+	}, []string{a.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = src.Store().UpsertTranslation(ctx, domain.ContentTranslation{
+		EntityType: "project", EntityID: proj.ID, Locale: "zh-CN",
+		Title: "设计作品包", Summary: "中文简介", MarkdownDoc: "参考素材：weft://asset/" + a.ID, ProviderMode: "manual",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	exporter, _ := pack.NewPackerFromService(src)
+	importer, _ := pack.NewPackerFromService(dst)
+	var archive bytes.Buffer
+	if _, err := exporter.ExportToWriter(ctx, &archive, pack.ExportOptions{ProjectID: proj.ID}); err != nil {
+		t.Fatal(err)
+	}
+	imp, err := importer.ImportFromReaderAt(ctx, bytes.NewReader(archive.Bytes()), int64(archive.Len()), false)
+	if err != nil || imp.TranslationsImported != 2 {
+		t.Fatalf("ImportFromReaderAt = (%+v, %v), want 2 translations imported", imp, err)
+	}
+	mappedAssetID := imp.AssetIDMap[a.ID]
+	assetTrs, err := dst.Store().ListTranslations(ctx, "asset", mappedAssetID)
+	if err != nil || len(assetTrs) != 1 || assetTrs[0].Title != "编辑网格" {
+		t.Fatalf("imported asset translations = (%+v, %v)", assetTrs, err)
+	}
+	dstProjects, _ := dst.Store().ListProjects(ctx, "")
+	if len(dstProjects) != 1 {
+		t.Fatalf("expected 1 imported project, got %d", len(dstProjects))
+	}
+	projTrs, err := dst.Store().ListTranslations(ctx, "project", dstProjects[0].ID)
+	if err != nil || len(projTrs) != 1 || projTrs[0].Title != "设计作品包" || !strings.Contains(projTrs[0].MarkdownDoc, "weft://asset/"+mappedAssetID) {
+		t.Fatalf("imported project translations = (%+v, %v)", projTrs, err)
+	}
+}

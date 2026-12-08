@@ -35,12 +35,13 @@ const (
 )
 
 type Manifest struct {
-	Schema      string                  `json:"schema"`
-	ExportedAt  time.Time               `json:"exported_at"`
-	Projects    []domain.CreatorProject `json:"projects,omitempty"`
-	Collections []domain.Collection     `json:"collections,omitempty"`
-	Blobs       []domain.BlobMeta       `json:"blobs,omitempty"`
-	Assets      []domain.Asset          `json:"assets"`
+	Schema       string                      `json:"schema"`
+	ExportedAt   time.Time                   `json:"exported_at"`
+	Projects     []domain.CreatorProject     `json:"projects,omitempty"`
+	Collections  []domain.Collection         `json:"collections,omitempty"`
+	Blobs        []domain.BlobMeta           `json:"blobs,omitempty"`
+	Assets       []domain.Asset              `json:"assets"`
+	Translations []domain.ContentTranslation `json:"translations,omitempty"`
 }
 
 type ExportOptions struct {
@@ -149,7 +150,50 @@ func (p *Packer) ExportToWriter(ctx context.Context, w io.Writer, opts ExportOpt
 	for _, sha := range shas {
 		blobs = append(blobs, blobMap[sha])
 	}
-	manifest := Manifest{Schema: SchemaVersion, ExportedAt: time.Now().UTC().Truncate(time.Second), Projects: projects, Collections: collections, Blobs: blobs, Assets: assets}
+	assetIDSet := make(map[string]bool, len(assets))
+	assetIDs := make([]string, 0, len(assets))
+	for _, a := range assets {
+		assetIDSet[a.ID] = true
+		assetIDs = append(assetIDs, a.ID)
+	}
+	projectIDs := make([]string, 0, len(projects))
+	for _, pr := range projects {
+		projectIDs = append(projectIDs, pr.ID)
+	}
+	var translations []domain.ContentTranslation
+	if atrs, err := p.store.ListTranslationsForEntities(ctx, "asset", assetIDs); err == nil {
+		for _, tr := range atrs {
+			tr.Title = domain.RedactSensitiveText(tr.Title)
+			tr.Summary = domain.RedactSensitiveText(tr.Summary)
+			tr.Note = domain.RedactSensitiveText(tr.Note)
+			tr.MarkdownDoc = domain.RedactSensitiveText(tr.MarkdownDoc)
+			translations = append(translations, tr)
+		}
+	}
+	if ptrs, err := p.store.ListTranslationsForEntities(ctx, "project", projectIDs); err == nil {
+		for _, tr := range ptrs {
+			tr.Title = domain.RedactSensitiveText(tr.Title)
+			tr.Summary = domain.RedactSensitiveText(tr.Summary)
+			tr.Note = domain.RedactSensitiveText(tr.Note)
+			tr.MarkdownDoc = domain.ReplaceAssetRefs(domain.RedactSensitiveText(tr.MarkdownDoc), func(id string) string {
+				if assetIDSet[id] {
+					return domain.AssetRefPrefix + id
+				}
+				return "Unavailable asset"
+			})
+			translations = append(translations, tr)
+		}
+	}
+	sort.Slice(translations, func(i, j int) bool {
+		if translations[i].EntityType != translations[j].EntityType {
+			return translations[i].EntityType < translations[j].EntityType
+		}
+		if translations[i].EntityID != translations[j].EntityID {
+			return translations[i].EntityID < translations[j].EntityID
+		}
+		return translations[i].Locale < translations[j].Locale
+	})
+	manifest := Manifest{Schema: SchemaVersion, ExportedAt: time.Now().UTC().Truncate(time.Second), Projects: projects, Collections: collections, Blobs: blobs, Assets: assets, Translations: translations}
 	if err := domain.ValidatePublicData(manifest); err != nil {
 		return ExportResult{}, err
 	}
@@ -336,7 +380,7 @@ func (p *Packer) ImportFromReaderAt(ctx context.Context, r io.ReaderAt, size int
 		res.AssetIDMap[origID] = created.ID
 	}
 	if dryRun {
-		res.CollectionsImported, res.ProjectsImported = len(manifest.Collections), len(manifest.Projects)
+		res.CollectionsImported, res.ProjectsImported, res.TranslationsImported = len(manifest.Collections), len(manifest.Projects), len(manifest.Translations)
 		return res, nil
 	}
 	for _, col := range manifest.Collections {
@@ -350,7 +394,9 @@ func (p *Packer) ImportFromReaderAt(ctx context.Context, r io.ReaderAt, size int
 			}
 		}
 	}
+	projectIDMap := make(map[string]string, len(manifest.Projects))
 	for _, proj := range manifest.Projects {
+		origProjID := proj.ID
 		proj.MarkdownDoc = domain.ReplaceAssetRefs(proj.MarkdownDoc, func(id string) string {
 			mapped := res.AssetIDMap[id]
 			if mapped == "" {
@@ -366,6 +412,7 @@ func (p *Packer) ImportFromReaderAt(ctx context.Context, r io.ReaderAt, size int
 		if err != nil {
 			return res, err
 		}
+		projectIDMap[origProjID] = created.ID
 		for _, pa := range proj.Assets {
 			if mapped := res.AssetIDMap[pa.AssetID]; mapped != "" {
 				if _, err := p.store.LinkProjectAsset(ctx, created.ID, mapped, pa.Role, pa.Position); err != nil {
@@ -375,6 +422,34 @@ func (p *Packer) ImportFromReaderAt(ctx context.Context, r io.ReaderAt, size int
 			}
 		}
 		res.ProjectsImported++
+	}
+	for _, tr := range manifest.Translations {
+		switch tr.EntityType {
+		case "asset":
+			mappedID := res.AssetIDMap[tr.EntityID]
+			if mappedID == "" {
+				continue
+			}
+			tr.EntityID = mappedID
+			if _, err := p.store.UpsertTranslation(ctx, tr); err == nil {
+				res.TranslationsImported++
+			}
+		case "project":
+			mappedID := projectIDMap[tr.EntityID]
+			if mappedID == "" {
+				continue
+			}
+			tr.EntityID = mappedID
+			tr.MarkdownDoc = domain.ReplaceAssetRefs(tr.MarkdownDoc, func(id string) string {
+				if mapped := res.AssetIDMap[id]; mapped != "" {
+					return domain.AssetRefPrefix + mapped
+				}
+				return "Unavailable asset"
+			})
+			if _, err := p.store.UpsertTranslation(ctx, tr); err == nil {
+				res.TranslationsImported++
+			}
+		}
 	}
 	return res, nil
 }

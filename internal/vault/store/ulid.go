@@ -95,3 +95,21 @@ func NewTagGroupID() string { return "grp_" + NewULID() }
 
 // NewChangeID returns an undoable Change Log identifier ("chg_" + ULID).
 func NewChangeID() string { return "chg_" + NewULID() }
+
+// NewACPAgentID returns an ACP/Headless agent identifier ("agt_" + ULID).
+func NewACPAgentID() string { return "agt_" + NewULID() }
+
+// NewAgentSessionID returns a conversational agent session identifier ("ses_" + ULID).
+func NewAgentSessionID() string { return "ses_" + NewULID() }
+
+// NewAgentMessageID returns a session message identifier ("msg_" + ULID).
+func NewAgentMessageID() string { return "msg_" + NewULID() }
+
+// NewRuleID returns a dynamic automation rule identifier ("rul_" + ULID).
+func NewRuleID() string { return "rul_" + NewULID() }
+
+// NewRuleRunID returns an automation run identifier ("arn_" + ULID).
+func NewRuleRunID() string { return "arn_" + NewULID() }
+
+// NewGlossaryID returns a glossary term identifier ("gls_" + ULID).
+func NewGlossaryID() string { return "gls_" + NewULID() }

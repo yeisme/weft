@@ -233,3 +233,138 @@ func (s *Store) mergeTagsInternal(ctx context.Context, sources []domain.AssetTag
 func findAssetsWithTag(ctx context.Context, q dbExecQuerier, tg domain.AssetTag) ([]string, error) {
 	return loadStringCol(ctx, q, `SELECT t.asset_id FROM asset_tags t JOIN assets a ON a.id=t.asset_id WHERE a.deleted_at IS NULL AND t.ns=? AND t.value=? ORDER BY t.asset_id`, tg.NS, tg.Value)
 }
+
+// TagPreviewAsset holds lightweight media metadata for a tag's visual gallery card.
+type TagPreviewAsset struct {
+	ID        string
+	Title     string
+	MediaKind string
+	MIMEType  string
+	Palette   []string
+}
+
+// TagPreviewSummary holds up to 4 preview assets and up to 5 dominant hex palette colors for a tag key.
+type TagPreviewSummary struct {
+	Assets  []TagPreviewAsset
+	Palette []string
+}
+
+// TagPreviews fetches up to 4 preview assets and up to 5 palette colors per tag in a single aggregate SQL query (zero N+1).
+func (s *Store) TagPreviews(ctx context.Context) (map[string]TagPreviewSummary, error) {
+	rows, err := s.db.QueryContext(ctx, `
+WITH ranked AS (
+  SELECT
+    CASE WHEN t.ns = 'tag' THEN LOWER(t.value) ELSE LOWER(t.ns || ':' || t.value) END AS tag_key,
+    a.id AS asset_id,
+    a.title,
+    COALESCE(b.media_kind, 'document') AS media_kind,
+    COALESCE(b.mime, 'application/octet-stream') AS mime_type,
+    COALESCE(b.palette, '[]') AS palette_json,
+    ROW_NUMBER() OVER (
+      PARTITION BY CASE WHEN t.ns = 'tag' THEN LOWER(t.value) ELSE LOWER(t.ns || ':' || t.value) END
+      ORDER BY CASE WHEN COALESCE(b.media_kind,'')='image' THEN 0 ELSE 1 END ASC, a.rating DESC, a.updated_at DESC, a.id DESC
+    ) AS rn
+  FROM asset_tags t
+  JOIN assets a ON a.id = t.asset_id AND a.deleted_at IS NULL
+  LEFT JOIN blobs b ON b.sha256 = a.blob_sha256
+)
+SELECT tag_key, asset_id, title, media_kind, mime_type, palette_json
+FROM ranked
+WHERE rn <= 4
+ORDER BY tag_key ASC, rn ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make(map[string]TagPreviewSummary)
+	seenPalette := make(map[string]map[string]bool)
+	for rows.Next() {
+		var tagKey, assetID, title, mediaKind, mimeType, palJSON string
+		if err := rows.Scan(&tagKey, &assetID, &title, &mediaKind, &mimeType, &palJSON); err != nil {
+			return nil, err
+		}
+		var pal []string
+		_ = json.Unmarshal([]byte(palJSON), &pal)
+		cleanPal := make([]string, 0, min(5, len(pal)))
+		for _, hx := range pal {
+			hx = strings.ToUpper(strings.TrimSpace(hx))
+			if len(hx) == 7 && hx[0] == '#' {
+				cleanPal = append(cleanPal, hx)
+				if len(cleanPal) >= 5 {
+					break
+				}
+			}
+		}
+		sum := out[tagKey]
+		sum.Assets = append(sum.Assets, TagPreviewAsset{
+			ID: assetID, Title: title, MediaKind: mediaKind, MIMEType: mimeType, Palette: cleanPal,
+		})
+		if seenPalette[tagKey] == nil {
+			seenPalette[tagKey] = make(map[string]bool)
+		}
+		for _, hx := range cleanPal {
+			if len(sum.Palette) >= 5 {
+				break
+			}
+			if !seenPalette[tagKey][hx] {
+				seenPalette[tagKey][hx] = true
+				sum.Palette = append(sum.Palette, hx)
+			}
+		}
+		out[tagKey] = sum
+	}
+	return out, rows.Err()
+}
+
+// TagCooccurrencePair records how many active assets share both TagA and TagB.
+type TagCooccurrencePair struct {
+	TagA  string
+	TagB  string
+	Count int
+}
+
+// TagCooccurrence computes top co-occurring pairs across the top N tags by usage count in one SQL query.
+func (s *Store) TagCooccurrence(ctx context.Context, topN int) ([]TagCooccurrencePair, error) {
+	if topN <= 0 {
+		topN = 8
+	}
+	rows, err := s.db.QueryContext(ctx, `
+WITH norm AS (
+  SELECT DISTINCT
+    t.asset_id,
+    CASE WHEN t.ns = 'tag' THEN LOWER(t.value) ELSE LOWER(t.ns || ':' || t.value) END AS tag_key
+  FROM asset_tags t
+  JOIN assets a ON a.id = t.asset_id AND a.deleted_at IS NULL
+),
+top_tags AS (
+  SELECT tag_key
+  FROM norm
+  GROUP BY tag_key
+  ORDER BY COUNT(*) DESC, tag_key ASC
+  LIMIT ?
+),
+filtered AS (
+  SELECT n.asset_id, n.tag_key
+  FROM norm n
+  JOIN top_tags tt ON tt.tag_key = n.tag_key
+)
+SELECT f1.tag_key AS tag_a, f2.tag_key AS tag_b, COUNT(*) AS cnt
+FROM filtered f1
+JOIN filtered f2 ON f1.asset_id = f2.asset_id AND f1.tag_key < f2.tag_key
+GROUP BY f1.tag_key, f2.tag_key
+ORDER BY cnt DESC, tag_a ASC, tag_b ASC`, topN)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []TagCooccurrencePair{}
+	for rows.Next() {
+		var p TagCooccurrencePair
+		if err := rows.Scan(&p.TagA, &p.TagB, &p.Count); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
