@@ -305,7 +305,7 @@ export function MarkdownMentionPopover({
       data-mode={trigger.mode}
       onMouseDown={(e) => e.preventDefault()}
       style={{ top: pos.top, left: pos.left, width: pos.width }}
-      className="weft-glass-float fixed z-[70] rounded-[14px] border border-[var(--line-strong)] p-2"
+      className="fixed z-[70] rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-2 shadow-[var(--shadow-float)]"
     >
       {trigger.mode === 'mention' ? (
         <>

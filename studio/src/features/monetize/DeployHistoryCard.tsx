@@ -85,7 +85,14 @@ export function DeployHistoryCard({
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-[var(--ink-3)]">
-                    {dep.account_name && <span>{dep.account_name}</span>}
+                    {(dep.account_name || dep.provider === 'bundle') && (
+                      <span>
+                        {dep.provider === 'bundle' &&
+                        (!dep.account_name || dep.account_name === 'Local Bundle')
+                          ? t('deploy.accountLocalBundle')
+                          : dep.account_name}
+                      </span>
+                    )}
                     {dep.duration_ms !== undefined && dep.duration_ms > 0 && (
                       <span className="font-mono tabular-nums">{dep.duration_ms}ms</span>
                     )}

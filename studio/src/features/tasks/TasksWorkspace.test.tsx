@@ -221,10 +221,13 @@ describe('TasksPage (/tasks) — Kanban, List, Today Focus, Drag-Drop & Agent Di
       expect(screen.getByTestId('task-card-tsk_3')).toBeInTheDocument()
     })
 
-    // LeftRail shows 任务中心 (2 open tasks) & 话题与模块 (1 active topic)
+    // LeftRail shows 任务中心 (2 open tasks) & 话题与模块 (1 active topic), and TopQueryBar shows 任务中心
     const leftRail = screen.getByTestId('left-rail')
     expect(leftRail).toHaveTextContent('任务中心')
     expect(leftRail).toHaveTextContent('话题与模块')
+    const topBar = screen.getByTestId('top-query-bar')
+    expect(topBar).toHaveTextContent('任务中心')
+    expect(topBar.className).toContain('z-20')
 
     // PageFrame clearance & zero native HTML select controls
     expect(screen.getByTestId('tasks-page-body').className).toContain('pb-24')

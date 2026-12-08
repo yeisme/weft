@@ -796,6 +796,7 @@ export const zhCN: TranslationDict = {
   'deploy.providerVercel': 'Vercel',
   'deploy.providerCloudflare': 'Cloudflare Pages',
   'deploy.providerBundle': '离线标准部署包 ZIP',
+  'deploy.accountLocalBundle': '本地离线包',
   'deploy.statusConnected': '已连接',
   'deploy.statusCliDetected': '检测到本机 CLI',
   'deploy.statusDisconnected': '未连接',

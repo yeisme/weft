@@ -632,13 +632,28 @@ func buildAgentContextPrompt(prompt, locale string, assets []domain.Asset, proj 
 	return b.String()
 }
 
+func localizeProjectStageZH(stage domain.ProjectStage) string {
+	switch stage {
+	case domain.ProjectIdea:
+		return "构想"
+	case domain.ProjectBuilding:
+		return "落地实现"
+	case domain.ProjectRealized:
+		return "已落地"
+	case domain.ProjectMonetized:
+		return "已变现"
+	default:
+		return string(stage)
+	}
+}
+
 func synthesizeOfflineAgentReply(locale, prompt string, assets []domain.Asset, proj *domain.CreatorProject) string {
 	var b strings.Builder
 	if isChineseLocale(locale) {
 		b.WriteString("### 工作台整理建议（本地离线模式）\n\n")
 		b.WriteString(fmt.Sprintf("已接收指令：%s\n\n", prompt))
 		if proj != nil {
-			b.WriteString(fmt.Sprintf("- **关联项目**：%s（当前阶段：`%s`，关联素材 %d 项）\n", proj.Title, proj.Stage, len(proj.Assets)))
+			b.WriteString(fmt.Sprintf("- **关联项目**：%s（当前阶段：%s，关联素材 %d 项）\n", proj.Title, localizeProjectStageZH(proj.Stage), len(proj.Assets)))
 		}
 		if len(assets) > 0 {
 			b.WriteString(fmt.Sprintf("- **参考素材**（共 %d 项）：\n", len(assets)))

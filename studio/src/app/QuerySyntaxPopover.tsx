@@ -22,7 +22,7 @@ export function QuerySyntaxPopover({ onInsertExpr }: QuerySyntaxPopoverProps) {
   return (
     <div
       data-testid="query-syntax-popover"
-      className="weft-glass-float absolute left-1/2 top-full z-40 mt-2 w-full max-w-md -translate-x-1/2 rounded-[14px] p-3 text-xs"
+      className="absolute left-1/2 top-full z-40 mt-2 w-full max-w-md -translate-x-1/2 rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-3 text-xs shadow-[var(--shadow-float)]"
     >
       <div className="mb-1 font-semibold text-[var(--ink)]">{t('query.syntaxTitle')}</div>
       <p className="mb-2 text-[11px] text-[var(--ink-2)]">{t('query.syntaxHint')}</p>

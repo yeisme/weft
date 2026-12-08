@@ -794,6 +794,7 @@ export const en = {
   'deploy.providerVercel': 'Vercel',
   'deploy.providerCloudflare': 'Cloudflare Pages',
   'deploy.providerBundle': 'Offline Deploy ZIP',
+  'deploy.accountLocalBundle': 'Local Bundle',
   'deploy.statusConnected': 'Connected',
   'deploy.statusCliDetected': 'Local CLI Ready',
   'deploy.statusDisconnected': 'Not Connected',

@@ -92,6 +92,8 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
 
   const routeTitle = useMemo(() => {
     if (location.pathname === '/tags') return t('nav.tags')
+    if (location.pathname === '/tasks') return t('nav.tasks')
+    if (location.pathname === '/topics') return t('nav.topics')
     if (location.pathname.startsWith('/build')) return t('nav.build')
     if (location.pathname === '/monetize') return t('nav.monetize')
     if (location.pathname === '/insights') return t('nav.insights')
@@ -104,7 +106,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
   return (
     <header
       data-testid="top-query-bar"
-      className="flex h-[48px] shrink-0 items-center gap-2.5 border-b border-[var(--line)] bg-[var(--bg-glass)] px-3.5 backdrop-blur-md"
+      className="relative z-20 flex h-[48px] shrink-0 items-center gap-2.5 border-b border-[var(--line)] bg-[var(--bg-glass)] px-3.5 backdrop-blur-md"
     >
       {/* Left: Sidebar toggle + active route label */}
       <div className="flex shrink-0 items-center gap-2">

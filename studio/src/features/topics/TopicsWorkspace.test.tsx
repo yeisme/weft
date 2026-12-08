@@ -207,6 +207,8 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
       expect(screen.getByTestId('topic-card-top_1')).toBeInTheDocument()
     })
 
+    expect(screen.getByTestId('top-query-bar')).toHaveTextContent('话题与模块')
+
     expect(screen.getByTestId('topics-page-body').className).toContain('pb-24')
     expect(screen.getByTestId('topic-card-top_1')).toHaveTextContent('1/2 模块已完成')
 

@@ -73,7 +73,7 @@ export function ThemeSwitcher() {
           role="menu"
           data-testid="theme-switcher-popover"
           data-popover-open="true"
-          className="weft-glass-float absolute right-0 top-full z-50 mt-2 w-44 rounded-[14px] p-1.5"
+          className="absolute right-0 top-full z-50 mt-2 w-44 rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--shadow-float)]"
         >
           <div className="px-2 py-1 text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
             {t('theme.selectorTitle')}
