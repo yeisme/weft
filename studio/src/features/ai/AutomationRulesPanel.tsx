@@ -12,8 +12,6 @@ import {
   updateEngineRule,
   type AutomationRuleDTO,
   type DryRunRuleResponse,
-  type RuleActionKind,
-  type RuleTriggerEvent,
 } from '../../api/endpoints/engine'
 import { EngineBoltIcon } from '../../components/icons/WeftIcons'
 import { Badge } from '../../components/ui/Badge'
@@ -29,6 +27,8 @@ import {
   formatTriggerEvent,
   localizeRuleMeta,
   ruleRunStatusTone,
+  type M14RuleActionKind,
+  type M14RuleTriggerEvent,
 } from './agentLabels'
 
 function describeActionTarget(rule: AutomationRuleDTO): string {
@@ -36,12 +36,17 @@ function describeActionTarget(rule: AutomationRuleDTO): string {
   if (typeof cfg.skill_slug === 'string' && cfg.skill_slug) return cfg.skill_slug
   if (typeof cfg.agent_slug === 'string' && cfg.agent_slug) return cfg.agent_slug
   if (typeof cfg.target_locale === 'string' && cfg.target_locale) return cfg.target_locale
+  if (typeof cfg.board_id === 'string' && cfg.board_id) return cfg.board_id
+  if (typeof cfg.title === 'string' && cfg.title) return cfg.title
+  if (typeof cfg.title_prefix === 'string' && cfg.title_prefix) return cfg.title_prefix
   if (Array.isArray(cfg.tags) && cfg.tags.length > 0) return cfg.tags.map(String).join(', ')
   return ''
 }
 
-function buildActionConfig(kind: RuleActionKind, target: string): Record<string, unknown> {
+function buildActionConfig(kind: M14RuleActionKind, target: string): Record<string, unknown> {
   const clean = target.trim()
+  if (kind === 'add_canvas_node') return { board_id: clean || 'default' }
+  if (kind === 'create_task') return clean ? { title: clean } : {}
   if (!clean) return {}
   if (kind === 'run_skill') return { skill_slug: clean }
   if (kind === 'run_agent') return { agent_slug: clean }
@@ -62,9 +67,9 @@ export function AutomationRulesPanel() {
 
   const [modalOpen, setModalOpen] = useState(false)
   const [name, setName] = useState('')
-  const [triggerEvent, setTriggerEvent] = useState<RuleTriggerEvent>('vault.asset')
+  const [triggerEvent, setTriggerEvent] = useState<M14RuleTriggerEvent>('vault.asset')
   const [filterQuery, setFilterQuery] = useState('')
-  const [actionKind, setActionKind] = useState<RuleActionKind>('run_skill')
+  const [actionKind, setActionKind] = useState<M14RuleActionKind>('run_skill')
   const [actionTarget, setActionTarget] = useState('auto-tagger')
   const [creating, setCreating] = useState(false)
   const [reloading, setReloading] = useState(false)

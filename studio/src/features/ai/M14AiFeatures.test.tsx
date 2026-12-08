@@ -1,0 +1,393 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setStudioLocale } from '../../i18n'
+import { createStudioQueryClient } from '../../state/queryClient'
+import { useUIStore } from '../../state/ui'
+import { useUndoStore } from '../../state/undoStore'
+import { AgentThreadView } from './AgentThreadView'
+import { AutomationRulesPanel } from './AutomationRulesPanel'
+import { FloatingAgentBar } from './FloatingAgentBar'
+import { RemoteAcpSecurityLab } from './RemoteAcpSecurityLab'
+
+beforeEach(() => {
+  localStorage.clear()
+  setStudioLocale('zh-CN')
+  useUndoStore.getState().clear()
+  useUIStore.setState({
+    theme: 'light',
+    rightDrawerMode: 'collapsed',
+    rightDrawerPeeking: false,
+    inspectorOpen: false,
+    inspectorTab: 'details',
+    aiDockTab: 'thread',
+    floatingComposerOpen: false,
+    agentContextPrompt: null,
+    agentFocusNonce: 0,
+    activeAgentId: 'weft-byok',
+    activeSessionId: null,
+    agentStreaming: false,
+    selectedAssetId: null,
+    quickCreateOpen: false,
+    quickCreateAction: 'menu',
+    daemonReadonly: false,
+  })
+})
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+describe('M14 AI Upgrades: Remote ACP Security Lab, Session Switcher, Save-to-Canvas, /canvas & /research, M13 Rules', () => {
+  it('runs RemoteAcpSecurityLab AGY R4 remote-block preset and RE2 zero-plaintext scrub preview', async () => {
+    const requests: Array<{ url: string; body?: Record<string, unknown> }> = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined
+      requests.push({ url, body })
+
+      if (url === '/api/v1/acp/remote:classify-risk') {
+        return new Response(
+          JSON.stringify({
+            risk_tier: 'R4',
+            hard_blocked: true,
+            auto_allow: false,
+            requires_approval: false,
+            allow_always_permitted: false,
+            reason_code: 'agy_reverse_proxy_prohibited',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url === '/api/v1/acp/remote:scrub-preview') {
+        return new Response(
+          JSON.stringify({
+            scrubbed_text:
+              'ANTHROPIC_API_KEY=[redacted:anthropic_key]\nGITHUB_PAT=[redacted:github_token]\nENROLL_TOKEN=[redacted:enrollment_token]',
+            summary: {
+              total_redactions: 3,
+              rules_hit: [
+                { rule_kind: 'anthropic_key', action: 'mask', count: 1 },
+                { rule_kind: 'github_token', action: 'mask', count: 1 },
+                { rule_kind: 'enrollment_token', action: 'mask', count: 1 },
+              ],
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    const qc = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <RemoteAcpSecurityLab />
+      </QueryClientProvider>,
+    )
+
+    // Collapsed by default; 1 click expands
+    expect(screen.queryByTestId('risk-classifier-lab')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('remote-acp-lab-toggle'))
+    expect(screen.getByTestId('risk-classifier-lab')).toBeInTheDocument()
+    expect(screen.getByTestId('scrub-preview-lab')).toBeInTheDocument()
+
+    // 1-click AGY remote block preset
+    fireEvent.click(screen.getByTestId('lab-preset-agy-block'))
+    await waitFor(() => {
+      expect(screen.getByTestId('lab-risk-tier')).toHaveTextContent('R4')
+      expect(screen.getByTestId('lab-risk-decision')).toHaveTextContent('硬拦截')
+      expect(screen.getByTestId('lab-risk-reason')).toHaveTextContent('agy_reverse_proxy_prohibited')
+    })
+    const riskReq = requests.find((r) => r.url === '/api/v1/acp/remote:classify-risk')
+    expect(riskReq?.body?.engine_id).toBe('agy-acp')
+    expect(riskReq?.body?.remote).toBe(true)
+
+    // 1-click RE2 outbound scrub sample
+    fireEvent.click(screen.getByTestId('lab-scrub-sample'))
+    await waitFor(() => {
+      expect(screen.getByTestId('lab-scrub-output')).toHaveTextContent('[redacted:anthropic_key]')
+      expect(screen.getByTestId('lab-scrub-rule-anthropic_key')).toHaveTextContent('anthropic_key ×1')
+      expect(screen.getByTestId('lab-scrub-rule-github_token')).toHaveTextContent('github_token ×1')
+      expect(screen.getByTestId('lab-scrub-rule-enrollment_token')).toHaveTextContent(
+        'enrollment_token ×1',
+      )
+    })
+    expect(screen.getByTestId('lab-scrub-output').textContent).not.toContain('sk-ant-')
+    expect(screen.getByTestId('lab-scrub-output').textContent).not.toContain('ghp_')
+    expect(screen.getByTestId('lab-scrub-output').textContent).not.toContain('enr_')
+  })
+
+  it('supports AgentSessionBar session switching, removal + undo, and 1-click assistant Save to Canvas + undo', async () => {
+    const canvasPosts: Array<Record<string, unknown>> = []
+    const canvasDeletes: string[] = []
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (url.startsWith('/api/v1/agent/sessions?')) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 'sess_1',
+                agent_id: 'weft-byok',
+                agent_slug: 'weft-byok',
+                title: '瑞士排版复盘',
+                status: 'completed',
+                headless: false,
+                created_at: '2026-12-08T00:00:00Z',
+                updated_at: '2026-12-08T00:00:00Z',
+              },
+              {
+                id: 'sess_2',
+                agent_id: 'weft-byok',
+                agent_slug: 'weft-byok',
+                title: '远程节点巡检',
+                status: 'completed',
+                headless: false,
+                created_at: '2026-12-08T00:01:00Z',
+                updated_at: '2026-12-08T00:01:00Z',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url === '/api/v1/agent/sessions/sess_1') {
+        return new Response(
+          JSON.stringify({
+            id: 'sess_1',
+            agent_id: 'weft-byok',
+            agent_slug: 'weft-byok',
+            title: '瑞士排版复盘',
+            status: 'completed',
+            headless: false,
+            created_at: '2026-12-08T00:00:00Z',
+            updated_at: '2026-12-08T00:00:00Z',
+            messages: [
+              {
+                id: 'msg_a1',
+                session_id: 'sess_1',
+                role: 'assistant',
+                content_markdown: '# 核心要点\n保持 1px 细线边框与充足留白。',
+                provider_mode: 'live_llm',
+                created_at: '2026-12-08T00:00:05Z',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url === '/api/v1/canvas/nodes' && method === 'POST') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+        canvasPosts.push(body)
+        return new Response(JSON.stringify({ id: 'cn_note_1', ...body }), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.startsWith('/api/v1/canvas/nodes/') && method === 'DELETE') {
+        canvasDeletes.push(url)
+        return new Response(JSON.stringify({ deleted: url }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    const undoEntries: Array<{ label: string; undo: () => Promise<void> | void }> = []
+    const onRegisterUndo = (e: Event) => {
+      const detail = (e as CustomEvent<{ label: string; undo: () => Promise<void> | void }>).detail
+      if (detail) undoEntries.push(detail)
+    }
+    window.addEventListener('weft:register-undo', onRegisterUndo)
+
+    try {
+      const qc = createStudioQueryClient()
+      render(
+        <QueryClientProvider client={qc}>
+          <AgentThreadView selectedAssetId={null} />
+        </QueryClientProvider>,
+      )
+
+      // Open session switcher popover and pick sess_1
+      fireEvent.click(screen.getByTestId('agent-session-switcher'))
+      await waitFor(() => {
+        expect(screen.getByTestId('agent-session-popover')).toBeInTheDocument()
+        expect(screen.getByTestId('agent-session-item-sess_1')).toBeInTheDocument()
+      })
+      fireEvent.click(screen.getByTestId('agent-session-item-sess_1'))
+      expect(useUIStore.getState().activeSessionId).toBe('sess_1')
+
+      // Click "存到画布" on assistant bubble -> posts sticky note to default board + registers undo
+      await waitFor(() => {
+        expect(screen.getByTestId('thread-save-canvas-msg_a1')).toBeInTheDocument()
+      })
+      fireEvent.click(screen.getByTestId('thread-save-canvas-msg_a1'))
+      await waitFor(() => {
+        expect(canvasPosts).toHaveLength(1)
+      })
+      expect(canvasPosts[0]?.kind).toBe('note')
+      expect(canvasPosts[0]?.board_id).toBe('default')
+      expect(canvasPosts[0]?.title).toBe('核心要点')
+      expect(undoEntries).toHaveLength(1)
+
+      // Undo deletes the created note card
+      await act(async () => {
+        await undoEntries[0]?.undo()
+      })
+      expect(canvasDeletes).toHaveLength(1)
+
+      // Remove sess_2 from switcher popover + undo restores it
+      fireEvent.click(screen.getByTestId('agent-session-switcher'))
+      fireEvent.click(screen.getByTestId('agent-session-delete-sess_2'))
+      expect(screen.queryByTestId('agent-session-item-sess_2')).not.toBeInTheDocument()
+      expect(undoEntries).toHaveLength(2)
+      await act(async () => {
+        await undoEntries[1]?.undo()
+      })
+      expect(screen.getByTestId('agent-session-item-sess_2')).toBeInTheDocument()
+    } finally {
+      window.removeEventListener('weft:register-undo', onRegisterUndo)
+    }
+  })
+
+  it('supports direct /canvas note drop with undo and /research quick-create in FloatingAgentBar', async () => {
+    const canvasPosts: Array<Record<string, unknown>> = []
+    const sessionPosts: string[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (url === '/api/v1/canvas/nodes' && method === 'POST') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+        canvasPosts.push(body)
+        return new Response(JSON.stringify({ id: 'cn_slash_1', ...body }), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url === '/api/v1/agent/sessions' && method === 'POST') {
+        sessionPosts.push(url)
+      }
+      return new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    const qc = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/library']}>
+          <FloatingAgentBar />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    const input = screen.getByTestId('floating-agent-input') as HTMLTextAreaElement
+
+    // Direct /canvas command drops sticky note on default board without creating a chat session
+    fireEvent.change(input, { target: { value: '/canvas 整理本周瑞士海报网格' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => {
+      expect(canvasPosts).toHaveLength(1)
+    })
+    expect(canvasPosts[0]?.kind).toBe('note')
+    expect(canvasPosts[0]?.title).toBe('整理本周瑞士海报网格')
+    expect(sessionPosts).toHaveLength(0)
+
+    // /research with no prompt text opens QuickCreateModal('url')
+    fireEvent.change(input, { target: { value: '/research' } })
+    await waitFor(() => {
+      expect(screen.getByTestId('agent-slash-option-research')).toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByTestId('agent-slash-option-research'))
+    expect(useUIStore.getState().quickCreateOpen).toBe(true)
+    expect(useUIStore.getState().quickCreateAction).toBe('url')
+  })
+
+  it('supports M13 automation rule triggers (research.digest, creator.task, canvas.updated) and actions (add_canvas_node, create_task)', async () => {
+    const createdRules: Array<Record<string, unknown>> = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (url === '/api/v1/engine/rules' && method === 'GET') {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 'rule_m14_1',
+                slug: 'research-digest-to-canvas',
+                name: 'Pin Research Digests to Canvas',
+                trigger_event: 'research.digest',
+                filter_query: '',
+                action_kind: 'add_canvas_node',
+                action_config: { board_id: 'default' },
+                enabled: false,
+                builtin: true,
+                run_count: 0,
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url === '/api/v1/engine/rules' && method === 'POST') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+        createdRules.push(body)
+        return new Response(
+          JSON.stringify({ id: 'rule_new', slug: 'custom-1', builtin: false, run_count: 0, ...body }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    const qc = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <AutomationRulesPanel />
+      </QueryClientProvider>,
+    )
+
+    await waitFor(() => {
+      const card = screen.getByTestId('rule-card-research-digest-to-canvas')
+      expect(card).toHaveTextContent('调研简报自动上画布')
+      expect(card).toHaveTextContent('调研简报生成')
+      expect(card).toHaveTextContent('添加到空间画布 (default)')
+    })
+
+    // Open RuleCreateModal and select research.digest + add_canvas_node via CustomSelect (0 native <select>)
+    fireEvent.click(screen.getByTestId('add-rule-btn'))
+    expect(document.querySelectorAll('select').length).toBe(0)
+
+    const nameInput = document.querySelector('form input[required]') as HTMLInputElement
+    fireEvent.change(nameInput, { target: { value: '调研自动入画布' } })
+
+    fireEvent.click(screen.getByTestId('rule-trigger-select'))
+    fireEvent.click(screen.getByRole('option', { name: '调研简报生成' }))
+
+    fireEvent.click(screen.getByTestId('rule-action-select'))
+    fireEvent.click(screen.getByRole('option', { name: '添加到空间画布' }))
+
+    fireEvent.click(screen.getByRole('button', { name: '创建' }))
+    await waitFor(() => {
+      expect(createdRules).toHaveLength(1)
+    })
+    expect(createdRules[0]?.trigger_event).toBe('research.digest')
+    expect(createdRules[0]?.action_kind).toBe('add_canvas_node')
+  })
+})

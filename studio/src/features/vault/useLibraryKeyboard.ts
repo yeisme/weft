@@ -23,9 +23,8 @@ function isEditableElement(target: EventTarget | null): boolean {
   )
 }
 
-function isNonTileInteractiveControl(target: EventTarget | null): boolean {
+function isInteractiveControl(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
-  if (target.closest('[data-asset-tile]')) return false
   return Boolean(target.closest('button, a, [role="menuitem"], [role="option"]'))
 }
 
@@ -98,7 +97,7 @@ export function useLibraryKeyboard({
       }
 
       if (e.key === ' ') {
-        if (isNonTileInteractiveControl(e.target)) return
+        if (isInteractiveControl(e.target)) return
         const targetAsset = currentIdx >= 0 ? items[currentIdx] : items[0]
         if (!targetAsset) return
         e.preventDefault()

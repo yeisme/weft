@@ -8,7 +8,24 @@ export interface TagCooccurrenceDTO {
   count: number
 }
 
+export interface StudioPulseDTO {
+  tasks_total: number
+  tasks_done: number
+  tasks_in_progress: number
+  canvas_boards: number
+  canvas_nodes: number
+  canvas_edges: number
+  research_watches_active: number
+  research_digests_total: number
+  research_unread: number
+  remote_acp_nodes: number
+  remote_acp_online: number
+  remote_acp_redactions: number
+  automation_runs_7d: number
+}
+
 export interface CreatorInsightsV2Response extends CreatorInsightsResponse {
+  studio_pulse?: StudioPulseDTO
   tag_cooccurrence?: TagCooccurrenceDTO[]
   distribution: CreatorInsightsResponse['distribution'] & {
     tag_cooccurrence?: TagCooccurrenceDTO[]

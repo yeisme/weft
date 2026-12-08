@@ -145,6 +145,22 @@ export function formatProviderMode(mode: string | undefined, t: TranslatorFn): s
   }
 }
 
+export type M14RuleTriggerEvent =
+  | 'vault.asset'
+  | 'creator.tags'
+  | 'creator.project'
+  | 'research.digest'
+  | 'creator.task'
+  | 'canvas.updated'
+
+export type M14RuleActionKind =
+  | 'run_skill'
+  | 'run_agent'
+  | 'auto_translate'
+  | 'add_tags'
+  | 'add_canvas_node'
+  | 'create_task'
+
 export function formatTriggerEvent(event: string, t: TranslatorFn): string {
   switch (event) {
     case 'vault.asset':
@@ -153,6 +169,12 @@ export function formatTriggerEvent(event: string, t: TranslatorFn): string {
       return t('rules.eventCreatorTags')
     case 'creator.project':
       return t('rules.eventCreatorProject')
+    case 'research.digest':
+      return t('rules.eventResearchDigest')
+    case 'creator.task':
+      return t('rules.eventCreatorTask')
+    case 'canvas.updated':
+      return t('rules.eventCanvasUpdated')
     default:
       return event
   }
@@ -168,6 +190,10 @@ export function formatActionKind(kind: string, t: TranslatorFn): string {
       return t('rules.actionAutoTranslate')
     case 'add_tags':
       return t('rules.actionAddTags')
+    case 'add_canvas_node':
+      return t('rules.actionAddCanvasNode')
+    case 'create_task':
+      return t('rules.actionCreateTask')
     default:
       return kind
   }
@@ -209,6 +235,16 @@ const BUILTIN_RULE_KEYS: Record<
     defaultEn: 'Realized Project Monetize Checklist',
     nameKey: 'rule.realizedProjectMonetize.name',
     descKey: 'rule.realizedProjectMonetize.desc',
+  },
+  'research-digest-to-canvas': {
+    defaultEn: 'Pin Research Digests to Canvas',
+    nameKey: 'rule.researchDigestToCanvas.name',
+    descKey: 'rule.researchDigestToCanvas.desc',
+  },
+  'high-priority-task-agent': {
+    defaultEn: 'Dispatch Agent on Urgent Tasks',
+    nameKey: 'rule.highPriorityTaskAgent.name',
+    descKey: 'rule.highPriorityTaskAgent.desc',
   },
 }
 

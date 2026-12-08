@@ -17,6 +17,12 @@ interface UseLibraryIngestOptions {
   onIngested: (asset?: AssetDTO) => void
 }
 
+function hasDragFiles(dt: DataTransfer | null | undefined): boolean {
+  if (!dt) return false
+  if (dt.types && Array.from(dt.types).includes('Files')) return true
+  return (dt.files?.length ?? 0) > 0
+}
+
 export function useLibraryIngest({
   collectionId,
   writeDisabled,
@@ -27,6 +33,7 @@ export function useLibraryIngest({
 
   const [draggingOver, setDraggingOver] = useState(false)
   const [uploading, setUploading] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const dragDepthRef = useRef(0)
 
@@ -34,10 +41,12 @@ export function useLibraryIngest({
     async (files: File[], sourceLabel: 'upload' | 'clipboard' = 'upload') => {
       if (writeDisabled || files.length === 0) return
       setUploading(true)
+      setUploadProgress({ done: 0, total: files.length })
       let lastAsset: AssetDTO | undefined
       let dedupeCount = 0
       try {
-        for (const file of files) {
+        for (let i = 0; i < files.length; i += 1) {
+          const file = files[i]!
           const title = file.name ? file.name.replace(/\.[^/.]+$/, '').slice(0, 80) : 'Untitled'
           const res = await ingestAsset({
             file,
@@ -50,6 +59,7 @@ export function useLibraryIngest({
           })
           lastAsset = res.asset
           if (res.deduplicated || res.dedupe_hit) dedupeCount += 1
+          setUploadProgress({ done: i + 1, total: files.length })
         }
         onIngested(lastAsset)
         pushToast({
@@ -68,6 +78,7 @@ export function useLibraryIngest({
         })
       } finally {
         setUploading(false)
+        setUploadProgress(null)
       }
     },
     [collectionId, onIngested, pushToast, t, writeDisabled],
@@ -137,13 +148,13 @@ export function useLibraryIngest({
       }
     }
     const onDragEnter = (e: DragEvent) => {
-      if (writeDisabled || !e.dataTransfer?.types?.includes('Files')) return
+      if (writeDisabled || !hasDragFiles(e.dataTransfer)) return
       e.preventDefault()
       dragDepthRef.current += 1
       setDraggingOver(true)
     }
     const onDragOver = (e: DragEvent) => {
-      if (writeDisabled || !e.dataTransfer?.types?.includes('Files')) return
+      if (writeDisabled || !hasDragFiles(e.dataTransfer)) return
       e.preventDefault()
     }
     const onDragLeave = () => {
@@ -176,6 +187,7 @@ export function useLibraryIngest({
     fileInputRef,
     draggingOver,
     uploading,
+    uploadProgress,
     uploadFiles,
     handleImportTrigger,
   }

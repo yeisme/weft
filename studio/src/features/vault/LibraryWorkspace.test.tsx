@@ -461,4 +461,228 @@ describe('SOOTY Query Syntax & 3-Pane Creator Workbench', () => {
     // Inline audio Play/Pause control exists on audio card
     expect(screen.getByTestId('audio-play-toggle-ast_aud_2')).toBeInTheDocument()
   })
+
+  it('supports M14 LibraryBatchDock, full-window drag-drop ingest, Lightbox 1-5 rating & Space toggle, and AssetSimilarSection', async () => {
+    const batchCalls: Array<Record<string, unknown>> = []
+    const canvasPosts: Array<Record<string, unknown>> = []
+    const canvasDeletes: string[] = []
+    const patchCalls: Array<{ url: string; body: Record<string, unknown> }> = []
+    let ingestCount = 0
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (url.startsWith('/api/v1/auth/status')) {
+        return new Response(
+          JSON.stringify({ auth_required: false, authenticated: true, readonly_mode: false }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url === '/api/v1/vault/assets:batch' && method === 'POST') {
+        const parsed = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+        batchCalls.push(parsed)
+        const ids = Array.isArray(parsed.asset_ids) ? parsed.asset_ids : []
+        return new Response(
+          JSON.stringify({
+            updated: parsed.delete ? 0 : ids.length,
+            deleted: parsed.delete ? ids.length : 0,
+            change_id: 'chg_batch_1',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url === '/api/v1/vault/assets:ingest' && method === 'POST') {
+        ingestCount += 1
+        return new Response(
+          JSON.stringify({
+            asset: {
+              ...MOCK_ASSETS[0],
+              id: `ast_drop_${ingestCount}`,
+              title: `Dropped File ${ingestCount}`,
+            },
+          }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.startsWith('/api/v1/vault/assets/ast_img_1/similar')) {
+        return new Response(
+          JSON.stringify({
+            asset_id: 'ast_img_1',
+            items: [
+              { asset: MOCK_ASSETS[3], similarity_score: 0.89, reason: 'visual_phash' },
+              { asset: MOCK_ASSETS[2], similarity_score: 0.64, reason: 'shared_tags' },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.startsWith('/api/v1/vault/assets/') && method === 'PATCH') {
+        const parsed = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+        patchCalls.push({ url, body: parsed })
+        const found = MOCK_ASSETS.find((a) => url.includes(a.id)) ?? MOCK_ASSETS[0]
+        return new Response(JSON.stringify({ ...found, ...parsed }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url === '/api/v1/canvas/nodes' && method === 'POST') {
+        const parsed = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+        canvasPosts.push(parsed)
+        return new Response(
+          JSON.stringify({ id: `cn_${canvasPosts.length}`, ...parsed }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.startsWith('/api/v1/canvas/nodes/') && method === 'DELETE') {
+        canvasDeletes.push(url)
+        return new Response(JSON.stringify({ deleted: url }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.startsWith('/api/v1/vault/assets/') && method === 'GET' && !url.includes('/similar')) {
+        const found = MOCK_ASSETS.find((a) => url.endsWith(`/${a.id}`)) ?? MOCK_ASSETS[0]
+        return new Response(JSON.stringify(found), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.startsWith('/api/v1/vault/assets')) {
+        return new Response(
+          JSON.stringify({ items: MOCK_ASSETS, total: 4, query_ms: 0.11 }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    const qc = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/library']}>
+          <StudioRoutes />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId('asset-tile-ast_img_1')).toBeInTheDocument()
+    })
+
+    // 1. Selecting 2 assets renders floating LibraryBatchDock offset above FloatingAgentBar
+    act(() => {
+      useUIStore.setState({ selectedAssetIds: ['ast_img_1', 'ast_aud_2'] })
+    })
+    await waitFor(() => {
+      expect(screen.getByTestId('library-batch-dock')).toBeInTheDocument()
+    })
+    expect(screen.getByTestId('library-batch-dock')).toHaveAttribute('data-offset', 'above-agent')
+    expect(screen.getByTestId('batch-dock-count')).toHaveTextContent('2 selected')
+
+    // Batch Tag opaque popover
+    fireEvent.click(screen.getByTestId('batch-dock-tag-btn'))
+    const tagPop = screen.getByTestId('batch-dock-tag-popover')
+    expect(tagPop.className).toContain('bg-[var(--bg-surface)]')
+    fireEvent.change(screen.getByTestId('batch-dock-tag-input'), { target: { value: 'swiss' } })
+    fireEvent.click(screen.getByTestId('batch-dock-tag-apply'))
+    await waitFor(() => {
+      expect(batchCalls.some((b) => Array.isArray(b.add_tags) && b.add_tags[0] === 'swiss')).toBe(
+        true,
+      )
+    })
+
+    // Batch Stage + Send to Spatial Canvas + Undo
+    act(() => {
+      useUIStore.setState({ selectedAssetIds: ['ast_img_1', 'ast_aud_2'] })
+    })
+    await waitFor(() => {
+      expect(screen.getByTestId('batch-dock-stage-btn')).toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByTestId('batch-dock-stage-btn'))
+    fireEvent.click(screen.getByTestId('batch-dock-stage-building'))
+    await waitFor(() => {
+      expect(batchCalls.some((b) => b.stage === 'building')).toBe(true)
+    })
+
+    act(() => {
+      useUIStore.setState({ selectedAssetIds: ['ast_img_1', 'ast_aud_2'] })
+    })
+    await waitFor(() => {
+      expect(screen.getByTestId('batch-dock-canvas-btn')).toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByTestId('batch-dock-canvas-btn'))
+    await waitFor(() => {
+      expect(canvasPosts).toHaveLength(2)
+    })
+    expect(canvasPosts[0]?.x).not.toBe(canvasPosts[1]?.x)
+
+    // Undo restores canvas nodes via DELETE
+    await act(async () => {
+      await useUndoStore.getState().undo()
+    })
+    expect(canvasDeletes).toHaveLength(2)
+
+    // Batch Delete 2-step confirmation
+    act(() => {
+      useUIStore.setState({ selectedAssetIds: ['ast_img_1', 'ast_aud_2'] })
+    })
+    await waitFor(() => {
+      expect(screen.getByTestId('batch-dock-delete-btn')).toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByTestId('batch-dock-delete-btn'))
+    expect(batchCalls.some((b) => b.delete === true)).toBe(false)
+    fireEvent.click(screen.getByTestId('batch-dock-delete-btn'))
+    await waitFor(() => {
+      expect(batchCalls.some((b) => b.delete === true)).toBe(true)
+    })
+
+    // 2. Full-window drag-and-drop overlay & sequential file ingest
+    const dragFile = new File(['hello'], 'poster.png', { type: 'image/png' })
+    fireEvent.dragEnter(window, { dataTransfer: { types: ['Files'], files: [dragFile] } })
+    expect(screen.getByTestId('library-drop-overlay')).toBeInTheDocument()
+    fireEvent.drop(window, { dataTransfer: { types: ['Files'], files: [dragFile] } })
+    await waitFor(() => {
+      expect(ingestCount).toBe(1)
+    })
+
+    // 3. AssetSimilarSection in AssetInspector + click-to-select
+    act(() => {
+      useUIStore.setState({ selectedAssetId: 'ast_img_1', inspectorOpen: true, inspectorTab: 'details' })
+    })
+    await waitFor(() => {
+      expect(screen.getByTestId('asset-similar-section')).toBeInTheDocument()
+      expect(screen.getByTestId('similar-score-ast_web_4')).toHaveTextContent('89%')
+      expect(screen.getByTestId('similar-reason-ast_web_4')).toHaveTextContent('Visual Match')
+      expect(screen.getByTestId('similar-reason-ast_code_3')).toHaveTextContent('Shared Tags')
+    })
+
+    // 4. Space toggles AssetLightbox open -> 1-5 rating & ArrowRight stepping -> Space closes
+    fireEvent.keyDown(window, { key: ' ' })
+    await waitFor(() => {
+      expect(screen.getByTestId('asset-lightbox')).toBeInTheDocument()
+    })
+    fireEvent.keyDown(window, { key: '4' })
+    await waitFor(() => {
+      expect(patchCalls.some((p) => p.url.includes('ast_img_1') && p.body.rating === 4)).toBe(true)
+    })
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    await waitFor(() => {
+      expect(useUIStore.getState().selectedAssetId).toBe('ast_aud_2')
+    })
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+    await waitFor(() => {
+      expect(useUIStore.getState().selectedAssetId).toBe('ast_img_1')
+    })
+    fireEvent.keyDown(window, { key: ' ' })
+    await waitFor(() => {
+      expect(screen.queryByTestId('asset-lightbox')).not.toBeInTheDocument()
+    })
+
+    // Clicking similar asset selects it
+    fireEvent.click(screen.getByTestId('similar-asset-ast_web_4'))
+    expect(useUIStore.getState().selectedAssetId).toBe('ast_web_4')
+  })
 })
