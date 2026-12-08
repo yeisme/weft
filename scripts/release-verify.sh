@@ -98,7 +98,7 @@ assert len(names) == 10 and names == expected, names
 print("PASS exact 10 MCP tools")
 PY
 
-# 4. Isolated loopback daemon end-to-end M9 + M10 verification.
+# 4. Isolated loopback daemon end-to-end M9 + M10 + M12 verification.
 "$tmp/weft" serve --addr 127.0.0.1:0 >"$tmp/daemon.log" 2>&1 &
 pid=$!
 for ((i=0; i<200; i++)); do
@@ -109,8 +109,9 @@ done
 [[ -s "$WEFT_DATA/run/weftd.json" ]] || { echo "FAIL daemon readiness timeout" >&2; exit 1; }
 
 python3 -I - "$tmp" <<'PY'
-import json, os, re, sqlite3, subprocess, sys
+import io, json, os, re, sqlite3, subprocess, sys, zipfile
 from pathlib import Path
+from urllib.parse import quote
 from urllib.request import Request, build_opener, ProxyHandler
 
 tmp = Path(sys.argv[1])
@@ -159,7 +160,7 @@ with sqlite3.connect((tmp / "source/vault/weft.db").as_uri() + "?mode=ro", uri=T
 assert en_rows >= 1, "expected counterpart EN rows in source content_translations"
 print(f"PASS localized zh-CN starter seed + automatic EN content_translations ({en_rows} EN rows)")
 
-# 4b. Token-preserving translation run preserving fenced code, inline code and weft://asset/<id>.
+# 4b. Token-preserving translation run preserving code, readable @[Title](weft://...) and bare weft://asset/<id>.
 sample_asset_id = None
 if project.get("assets"):
     sample_asset_id = project["assets"][0].get("asset_id")
@@ -171,15 +172,20 @@ if not sample_asset_id:
 fence_line = "export const weftKeepCheck = (n: number) => n * 2;"
 inline_code = "`const keepInline = true;`"
 asset_ref = f"weft://asset/{sample_asset_id}"
+readable_asset_ref = f"@[瑞士暖纸十二栏版面网格]({asset_ref})"
+readable_task_ref = "@[发布前检查清单](weft://task/tsk_verify_keep)"
+readable_topic_ref = "@[瑞士平面体系](weft://topic/top_verify_keep)"
+readable_module_ref = "@[版式设计模块](weft://module/mod_verify_keep)"
 probe_doc = (
     "---\nlang: zh-CN\n---\n# 双语无损测试\n\n"
-    "请保留代码块与资产引用：\n\n"
+    "请保留代码块、可读引用与传统资产引用：\n\n"
     f"```ts\n{fence_line}\n```\n\n"
-    f"行内代码 {inline_code} 与内部链接 {asset_ref} 必须保持原样。\n"
+    f"行内代码 {inline_code}、可读素材引用 {readable_asset_ref}、任务引用 {readable_task_ref}、"
+    f"话题引用 {readable_topic_ref}、模块引用 {readable_module_ref} 与传统链接 {asset_ref} 必须保持原样。\n"
 )
 probe_proj = get_json("projects", json.dumps({
     "title": "无损翻译验证项目",
-    "summary": "验证代码块与内部引用不被翻译损坏。",
+    "summary": "验证代码块、可读实体引用与内部链接不被翻译损坏。",
     "stage": "building",
     "markdown_doc": probe_doc,
 }).encode("utf-8"))
@@ -203,9 +209,18 @@ try:
         tr_doc = en_saved.get("markdown_doc", "")
     assert "```ts" in tr_doc and fence_line in tr_doc, f"fenced code block corrupted: {tr_doc!r}"
     assert inline_code in tr_doc, f"inline code corrupted: {tr_doc!r}"
-    assert asset_ref in tr_doc, f"weft://asset ref corrupted: {tr_doc!r}"
+    assert asset_ref in tr_doc, f"bare weft://asset ref corrupted: {tr_doc!r}"
+    assert re.search(r"@\[[^\]]+\]\(" + re.escape(asset_ref) + r"\)", tr_doc), (
+        f"readable @[Title](weft://asset/<id>) ref corrupted: {tr_doc!r}"
+    )
+    for entity_uri in ("weft://task/tsk_verify_keep", "weft://topic/top_verify_keep", "weft://module/mod_verify_keep"):
+        assert re.search(r"@\[[^\]]+\]\(" + re.escape(entity_uri) + r"\)", tr_doc), (
+            f"readable entity ref {entity_uri} corrupted: {tr_doc!r}"
+        )
+    if tr_res.get("provider_mode") == "offline_glossary":
+        assert readable_asset_ref in tr_doc, f"expected exact readable mention in offline_glossary mode: {tr_doc!r}"
     assert "[[WEFT_KEEP_" not in tr_doc, f"sentinel token leaked into translated output: {tr_doc!r}"
-    print("PASS token-preserving POST /api/v1/translate:run (fenced code, inline code & weft://asset/<id> intact)")
+    print("PASS token-preserving POST /api/v1/translate:run (code, @[Title](weft://...) & bare weft://asset/<id> intact)")
 finally:
     with request(f"projects/{probe_proj['id']}", method="DELETE"):
         pass
@@ -274,7 +289,173 @@ if next_actions:
     )
 print(f"PASS GET /api/v1/tags preview_assets ({len(with_previews)} tags) & GET /api/v1/insights?locale=zh-CN ({len(cooc)} tag pairs)")
 
-# 4g. Public .weftpack export & fresh buyer CLI import (rewritten refs + translations).
+# 4g. M12 seeded topics & modules.
+topics = extract_list(get_json("topics"), "items", "topics")
+assert len(topics) >= 2, f"expected >= 2 seeded topics, got {len(topics)}"
+seeded_modules = [m for t in topics for m in (t.get("modules") or [])]
+assert len(seeded_modules) >= 6, f"expected >= 6 seeded topic modules, got {len(seeded_modules)}"
+for topic in topics:
+    assert topic.get("id") and topic.get("name"), topic
+    assert isinstance(topic.get("open_task_count", 0), int) and isinstance(topic.get("total_task_count", 0), int), topic
+print(f"PASS GET /api/v1/topics ({len(topics)} topics, {len(seeded_modules)} modules)")
+
+# 4h. M12 seeded tasks, CRUD lifecycle and idempotent project checklist :sync-tasks.
+tasks = extract_list(get_json("tasks"), "items", "tasks")
+assert len(tasks) >= 6, f"expected >= 6 seeded tasks, got {len(tasks)}"
+
+created_resp = get_json("tasks", json.dumps({
+    "title": "M12 发布核验任务",
+    "description_md": f"核验可读引用 {readable_asset_ref}",
+    "status": "todo",
+    "priority": "p1",
+    "assignee_kind": "user",
+    "tags": ["m12-verify"],
+}).encode("utf-8"))
+created_task = created_resp.get("task") if isinstance(created_resp.get("task"), dict) else created_resp
+created_task_id = created_task.get("id")
+assert created_task_id, f"expected task id on POST /api/v1/tasks, got {created_resp}"
+try:
+    patched_resp = get_json(
+        f"tasks/{created_task_id}",
+        json.dumps({"status": "in_progress", "priority": "p0"}).encode("utf-8"),
+        method="PATCH",
+    )
+    patched_task = patched_resp.get("task") if isinstance(patched_resp.get("task"), dict) else patched_resp
+    assert patched_task.get("status") == "in_progress" and patched_task.get("priority") == "p0", patched_resp
+finally:
+    with request(f"tasks/{created_task_id}", method="DELETE"):
+        pass
+remaining_tasks = extract_list(get_json("tasks"), "items", "tasks")
+assert all(t.get("id") != created_task_id for t in remaining_tasks), f"deleted task {created_task_id} still listed"
+
+sync_proj = get_json("projects", json.dumps({
+    "title": "M12 清单同步核验项目",
+    "summary": "验证 Build 清单与任务中心双向同步。",
+    "stage": "building",
+    "markdown_doc": "# 清单同步\n\n- [ ] 检查打包产物\n- [x] 核对封面版权\n",
+}).encode("utf-8"))
+synced_ids = []
+try:
+    sync_res = get_json(f"projects/{sync_proj['id']}:sync-tasks", b"{}")
+    synced_items = extract_list(sync_res, "items", "tasks")
+    synced_ids = [t["id"] for t in synced_items if t.get("id")]
+    assert len(synced_items) >= 2, f"expected >= 2 synced checklist tasks, got {sync_res}"
+    synced_statuses = {t.get("status") for t in synced_items}
+    assert "todo" in synced_statuses and "done" in synced_statuses, (
+        f"expected both todo and done statuses after :sync-tasks, got {synced_items}"
+    )
+    sync_res_again = get_json(f"projects/{sync_proj['id']}:sync-tasks", b"{}")
+    assert sync_res_again.get("created", 0) == 0, f"expected idempotent :sync-tasks created=0, got {sync_res_again}"
+finally:
+    for tid in synced_ids:
+        with request(f"tasks/{tid}", method="DELETE"):
+            pass
+    with request(f"projects/{sync_proj['id']}", method="DELETE"):
+        pass
+print(f"PASS GET/POST/PATCH/DELETE /api/v1/tasks ({len(tasks)} seeded) + idempotent :sync-tasks")
+
+# 4i. M12 cross-entity tags endpoint GET /api/v1/tags/{key}/entities.
+asset_tag_keys = {t.get("key") for t in tags if t.get("key")}
+planning_tag_keys = set()
+for item in topics + seeded_modules + tasks:
+    for tk in (item.get("tags") or []):
+        if tk:
+            planning_tag_keys.add(tk)
+shared_tags = sorted(asset_tag_keys & planning_tag_keys)
+if shared_tags:
+    probe_tag = shared_tags[0]
+    ent = get_json(f"tags/{quote(probe_tag, safe='')}/entities")
+    for field in ("assets", "tasks", "topics", "modules"):
+        assert isinstance(ent.get(field), list), f"expected list field {field} in tag entities: {ent}"
+    assert len(ent["assets"]) >= 1, f"expected assets for shared tag {probe_tag!r}, got {ent}"
+    assert (len(ent["tasks"]) + len(ent["topics"]) + len(ent["modules"])) >= 1, (
+        f"expected tasks/topics/modules for shared tag {probe_tag!r}, got {ent}"
+    )
+    print(
+        f"PASS GET /api/v1/tags/{probe_tag}/entities "
+        f"(assets={len(ent['assets'])}, tasks={len(ent['tasks'])}, topics={len(ent['topics'])}, modules={len(ent['modules'])})"
+    )
+else:
+    asset_probe_tag = sorted(asset_tag_keys)[0]
+    ent_a = get_json(f"tags/{quote(asset_probe_tag, safe='')}/entities")
+    for field in ("assets", "tasks", "topics", "modules"):
+        assert isinstance(ent_a.get(field), list), f"expected list field {field} in tag entities: {ent_a}"
+    assert len(ent_a["assets"]) >= 1, f"expected assets for tag {asset_probe_tag!r}, got {ent_a}"
+    assert planning_tag_keys, "expected seeded tags on topics, modules or tasks"
+    plan_probe_tag = sorted(planning_tag_keys)[0]
+    ent_p = get_json(f"tags/{quote(plan_probe_tag, safe='')}/entities")
+    for field in ("assets", "tasks", "topics", "modules"):
+        assert isinstance(ent_p.get(field), list), f"expected list field {field} in tag entities: {ent_p}"
+    assert (len(ent_p["tasks"]) + len(ent_p["topics"]) + len(ent_p["modules"])) >= 1, (
+        f"expected planning entities for tag {plan_probe_tag!r}, got {ent_p}"
+    )
+    print(f"PASS GET /api/v1/tags/{{key}}/entities ({asset_probe_tag} assets={len(ent_a['assets'])}, {plan_probe_tag} planning linked)")
+
+# 4j. M12 Vercel & Cloudflare deploy providers (zero plaintext tokens), offline bundle.zip & bundle deploy history.
+providers_payload = get_json("deploy/providers")
+providers = extract_list(providers_payload, "items", "providers")
+by_provider = {p.get("provider"): p for p in providers if isinstance(p, dict)}
+assert "vercel" in by_provider and "cloudflare" in by_provider, f"expected vercel & cloudflare in {providers_payload}"
+
+secret_field_names = {"token", "api_key", "api_token", "access_token", "secret", "password"}
+def assert_no_secret_fields(node, path="root"):
+    if isinstance(node, dict):
+        for k, v in node.items():
+            assert k.lower() not in secret_field_names, f"plaintext secret field exposed at {path}.{k}"
+            assert_no_secret_fields(v, f"{path}.{k}")
+    elif isinstance(node, list):
+        for idx, elem in enumerate(node):
+            assert_no_secret_fields(elem, f"{path}[{idx}]")
+
+assert_no_secret_fields(providers_payload)
+serialized_providers = json.dumps(providers_payload)
+for env_key in ("VERCEL_TOKEN", "CLOUDFLARE_API_TOKEN"):
+    env_val = os.environ.get(env_key, "").strip()
+    if len(env_val) >= 8:
+        assert env_val not in serialized_providers, f"plaintext {env_key} leaked in /deploy/providers response"
+
+for pname in ("vercel", "cloudflare"):
+    p = by_provider[pname]
+    assert isinstance(p.get("connected"), bool), p
+    assert p.get("auth_source") in ("token", "cli", "env", "none"), p
+    assert str(p.get("token_create_url", "")).startswith("https://"), p
+
+with request("deploy/bundle.zip?target=hub&locale=bilingual") as response:
+    bundle_bytes = response.read()
+with zipfile.ZipFile(io.BytesIO(bundle_bytes), "r") as zf:
+    assert zf.testzip() is None, "corrupted deploy/bundle.zip archive"
+    zip_names = set(zf.namelist())
+    for required_file in ("index.html", "vercel.json", "wrangler.toml"):
+        assert required_file in zip_names, f"missing {required_file} in deploy/bundle.zip: {sorted(zip_names)}"
+    hub_html = zf.read("index.html").decode("utf-8", errors="replace")
+    assert "<html" in hub_html.lower(), "expected valid HTML in deploy/bundle.zip index.html"
+    assert "allow-same-origin" not in hub_html.lower(), "forbidden allow-same-origin found in deploy/bundle.zip index.html"
+    assert cjk_re.search(hub_html) and ("EN" in hub_html or "English" in hub_html), (
+        "expected bilingual hub content in deploy/bundle.zip index.html"
+    )
+    vercel_cfg = json.loads(zf.read("vercel.json").decode("utf-8"))
+    assert isinstance(vercel_cfg, dict), f"expected JSON object in vercel.json, got {vercel_cfg!r}"
+    wrangler_cfg = zf.read("wrangler.toml").decode("utf-8")
+    assert wrangler_cfg.strip(), "expected non-empty wrangler.toml in deploy/bundle.zip"
+
+run_resp = get_json("deploy/run", json.dumps({
+    "provider": "bundle",
+    "target_kind": "hub",
+    "site_name": "weft-verify-hub",
+    "locale": "bilingual",
+}).encode("utf-8"))
+dep = run_resp.get("deployment") if isinstance(run_resp.get("deployment"), dict) else run_resp
+dep_id = dep.get("id")
+assert dep_id and dep.get("provider") == "bundle" and dep.get("status") == "ready", run_resp
+
+history = extract_list(get_json("deploy/history?limit=30"), "items", "deployments")
+recorded = next((h for h in history if h.get("id") == dep_id), None)
+assert recorded is not None and recorded.get("provider") == "bundle" and recorded.get("status") == "ready", (
+    f"bundle deployment {dep_id} missing from GET /api/v1/deploy/history: {history}"
+)
+print(f"PASS GET /api/v1/deploy/providers (redacted) + bundle.zip ({len(zip_names)} files, 0 allow-same-origin) + deploy/history")
+
+# 4k. Public .weftpack export & fresh buyer CLI import (readable @[Title](weft://asset/<id>) rewrite + translations).
 with request(proj_path + ":export-pack", b"{}") as response:
     archive = tmp / "starter.weftpack"
     archive.write_bytes(response.read())
@@ -292,14 +473,24 @@ with sqlite3.connect((destination / "vault/weft.db").as_uri() + "?mode=ro", uri=
     trans_docs = [row[0] for row in db.execute("SELECT markdown_doc FROM content_translations WHERE markdown_doc != ''")]
     buyer_trans, = db.execute("SELECT COUNT(*) FROM content_translations").fetchone()
 refs = re.findall(r"weft://asset/([\w-]+(?:\.[\w-]+)*)", doc)
+readable_refs = re.findall(r"@\[[^\]]+\]\(weft://asset/([\w-]+(?:\.[\w-]+)*)\)", doc)
 trans_refs = [r for d in trans_docs for r in re.findall(r"weft://asset/([\w-]+(?:\.[\w-]+)*)", d)]
-assert len(refs) > 0 and set(refs) <= ids and set(trans_refs) <= ids, (
-    f"dead weft://asset ref detected after buyer import (primary={refs}, translated={trans_refs})"
+readable_trans_refs = [
+    r for d in trans_docs for r in re.findall(r"@\[[^\]]+\]\(weft://asset/([\w-]+(?:\.[\w-]+)*)\)", d)
+]
+assert len(refs) > 0 and len(readable_refs) > 0, (
+    f"expected readable @[Title](weft://asset/<id>) refs after buyer import (refs={refs}, readable={readable_refs})"
+)
+assert set(refs) <= ids and set(readable_refs) <= ids and set(trans_refs) <= ids and set(readable_trans_refs) <= ids, (
+    f"dead weft://asset ref detected after buyer import (primary={refs}, readable={readable_refs}, translated={trans_refs})"
 )
 assert result["rewritten_refs"] in (len(refs), len(refs) + len(trans_refs)), (
     f"unexpected rewritten_refs={result['rewritten_refs']} (primary={len(refs)}, translated={len(trans_refs)})"
 )
 assert buyer_trans >= 1, "expected imported translations in buyer content_translations"
-print(f"PASS public .weftpack export & fresh buyer CLI import ({len(refs)} primary refs, {len(trans_refs)} translated refs, {buyer_trans} imported translations)")
+print(
+    f"PASS public .weftpack export & fresh buyer CLI import "
+    f"({len(readable_refs)}/{len(refs)} readable primary refs, {len(readable_trans_refs)}/{len(trans_refs)} translated refs, {buyer_trans} imported translations)"
+)
 PY
 exit "$failed"

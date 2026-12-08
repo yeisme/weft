@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.2.0 · M12 hybrid live Markdown, tasks/topics/modules and Vercel/Cloudflare cloud deploy
+
+Tracked in the [M12 proposal](openspec/changes/m12-live-md-tasks-topics-deploy/proposal.md) and [acceptance checklist](openspec/changes/m12-live-md-tasks-topics-deploy/tasks.md).
+
+- **Hybrid Live Preview Markdown and readable `@` / `/` mentions.** Added block-level `LiveMarkdownEditor` in Build (default `Live` plus `Split`, `Source` and `Preview`), readable `@[Title](weft://asset|task|topic|module/<id>)` syntax (100% backward-compatible with legacy bare `weft://asset/<id>` URIs), clickable inline `#tag` chips, hover Quick Look on asset chips, viewport-clamped cursor-anchored `@` mention and line-start `/` block popovers (also wired into `AssetInspector` notes), and a 2-row Build top chrome releasing `+130px` of writing height. Extended `[[WEFT_KEEP_N]]` lossless translation and `.weftpack` buyer ID rewriting to preserve and remap readable `@[Title](weft://asset/<id>)` references.
+- **First-class Tasks (`/tasks`), Topics & Modules (`/topics`) and cross-entity Tags.** Added Migration `007_m12_tasks_topics_deploy` (`topics`, `topic_modules`, `creator_tasks`, `deployments`), SSE events (`creator.task`, `creator.topic`, `deploy.progress`), Task Center (`/tasks`: Kanban / List / Today Focus, 4-column drag-and-drop, P0–P3 priorities, 2-way Build `- [ ]` checklist sync via `POST /api/v1/projects/{id}:sync-tasks`, and one-click ACP/BYOK Agent dispatch via `POST /api/v1/tasks/{id}:run-agent`), Bento Topics & Modules Studio (`/topics` with `design`/`code`/`content`/`release`/`research` modules, attached asset thumbnails and inline checkable tasks), cross-entity `GET /api/v1/tags/{key}/entities` powering the segmented `TagPreviewDrawer`, `weft task list` CLI and localized starter seeding (2 topics, 6 modules, 6 tasks).
+- **Vercel and Cloudflare dual-channel fast auth and one-click deploy.** Added `internal/deploy/` and a `/monetize` **Cloud Deploy** tab (plus per-pack **One-Click Deploy**): local `vercel`/`wrangler` CLI detection + guided browser OAuth (`:cli-login`), token verification + automatic Team/Account discovery stored exclusively in owner-only `0600` `provider_credentials.json` (`deploy-vercel`, `deploy-cloudflare`) with zero plaintext API leakage, zero-account offline deployment ZIP (`GET /api/v1/deploy/bundle.zip` and `weft deploy bundle` containing `index.html`, `vercel.json`, `wrangler.toml`, `README.deploy.md` with zero `allow-same-origin`), direct Vercel API v13 / Cloudflare Pages / offline `bundle` runs with SSE `deploy.progress`, deployment history (`GET /api/v1/deploy/history`), and automatic `creator_projects.showcase_url` writeback.
+- **Documentation and verification.** Published M12 OpenSpec change records and `tasks-and-topics` / `cloud-deploy` living specs, added [Tasks and topics](docs/tasks-and-topics.md) and [Deploy to Vercel and Cloudflare](docs/deploy-vercel-cloudflare.md), updated architecture, workflow and monetization guides, and extended `scripts/release-verify.sh` with end-to-end M12 daemon, bundle ZIP, history and readable-reference verification.
+
+## M11 · macOS floating glass shell and usability pass
+
+Shipped on `main` (`c5758e9`).
+
+- Unified macOS floating-glass shell (`PageFrame`, `SegmentedPill`, `.weft-glass-float`, `.weft-card-interactive`) across all 6 pages and 4 themes (`light`, `dark`, `sage`, `sand`), with a 60px collapsible left icon rail, floating right hover-peek drawer and dynamic bottom Agent command island.
+- Upgraded Library with 5 living asset cards, hover actions and Finder zoom slider; Tags with inline `TagPreviewDrawer` and drag-to-merge; Build with `MarkdownFormatBar` and visual asset picker; Monetize with `PackAuditRing` and price presets; Insights with 7d/30d/cumulative trend toggle; and AI Hub with inline Agent dry-run and 5 MCP client setup cards.
+
 ## v1.1.0 · M10 flagship craft, ACP/headless agents, dynamic engine and native bilingual
 
 Tracked in the [M10 proposal](openspec/changes/m10-flagship-craft-acp-bilingual/proposal.md) and [acceptance checklist](openspec/changes/m10-flagship-craft-acp-bilingual/tasks.md).
