@@ -562,4 +562,119 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
     expect(screen.getByTestId('research-watch-modal')).toBeInTheDocument()
     expect(document.querySelectorAll('select').length).toBe(0)
   })
+
+  it('opens a Topic directly in its dedicated Spatial Canvas board from TopicBentoCard context menu and TopicModuleWorkspace button', async () => {
+    const calls: Array<{ method: string; url: string }> = []
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method || 'GET'
+      calls.push({ method, url })
+
+      if (url.startsWith('/api/v1/auth/status')) {
+        return new Response(
+          JSON.stringify({ auth_required: false, authenticated: true, readonly_mode: false }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.startsWith('/api/v1/topics')) {
+        return new Response(JSON.stringify({ items: MOCK_TOPICS }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url === '/api/v1/canvas/boards') {
+        return new Response(JSON.stringify({ boards: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url === '/api/v1/canvas/boards/topic%3Atop_1' && method === 'GET') {
+        return new Response(JSON.stringify({ board_id: 'topic:top_1', nodes: [], edges: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url === '/api/v1/canvas/boards/topic%3Atop_1:hydrate-topic' && method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            board_id: 'topic:top_1',
+            created_count: 1,
+            nodes: [
+              {
+                id: 'cn_hydrated_top_1',
+                board_id: 'topic:top_1',
+                kind: 'topic',
+                ref_id: 'top_1',
+                title: '瑞士纸感界面体系',
+                x: 80,
+                y: 80,
+                w: 280,
+                h: 160,
+                z_index: 1,
+                created_at: '2026-12-08T00:00:00Z',
+                updated_at: '2026-12-08T00:00:00Z',
+              },
+            ],
+            edges: [],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({ items: [], digests: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    // 1. From TopicBentoCard context menu ("在空间画布中打开") -> /tasks?board=topic:top_1
+    const qc1 = createStudioQueryClient()
+    const first = render(
+      <QueryClientProvider client={qc1}>
+        <MemoryRouter initialEntries={['/topics']}>
+          <StudioRoutes />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId('topic-card-top_1')).toBeInTheDocument()
+    })
+
+    fireEvent.contextMenu(screen.getByTestId('topic-card-top_1'), { clientX: 210, clientY: 160 })
+    const ctxCanvasBtn = screen.getByTestId('context-menu-item-open-topic-canvas')
+    expect(ctxCanvasBtn).toHaveTextContent('在空间画布中打开')
+    fireEvent.click(ctxCanvasBtn)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('spatial-canvas')).toHaveAttribute('data-board-id', 'topic:top_1')
+      expect(screen.getByTestId('canvas-node-cn_hydrated_top_1')).toBeInTheDocument()
+    })
+    expect(
+      calls.some(
+        (c) => c.method === 'POST' && c.url === '/api/v1/canvas/boards/topic%3Atop_1:hydrate-topic',
+      ),
+    ).toBe(true)
+    first.unmount()
+
+    // 2. From TopicModuleWorkspace header action button ("在空间画布中打开") -> /tasks?board=topic:top_1
+    const qc2 = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc2}>
+        <MemoryRouter initialEntries={['/topics?topic=top_1']}>
+          <StudioRoutes />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId('topic-module-workspace')).toBeInTheDocument()
+      expect(screen.getByTestId('topic-open-canvas-btn')).toHaveTextContent('在空间画布中打开')
+    })
+
+    fireEvent.click(screen.getByTestId('topic-open-canvas-btn'))
+    await waitFor(() => {
+      expect(screen.getByTestId('spatial-canvas')).toHaveAttribute('data-board-id', 'topic:top_1')
+    })
+  })
 })

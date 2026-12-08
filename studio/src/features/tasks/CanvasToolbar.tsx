@@ -4,18 +4,27 @@ import {
   Frame,
   Grid2x2,
   Image as ImageIcon,
+  LayoutGrid,
+  Loader2,
   Maximize,
   Minus,
   Plus,
   Redo2,
+  Search,
   StickyNote,
   Undo2,
 } from 'lucide-react'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
+import { CanvasExportMenu } from './CanvasExportMenu'
 
 export interface CanvasToolbarProps {
+  boardId: string
+  boardTitle?: string
+  nodeCount: number
   zoom: number
   snapToGrid: boolean
+  searchOpen: boolean
+  isAutoLayouting: boolean
   canUndo: boolean
   canRedo: boolean
   readOnly: boolean
@@ -28,13 +37,21 @@ export interface CanvasToolbarProps {
   onZoomOut: () => void
   onFitView: () => void
   onToggleSnap: () => void
+  onToggleSearch: () => void
+  onAutoLayout: () => void
+  onExportedProject: (projectId: string) => void
   onUndo: () => void
   onRedo: () => void
 }
 
 export function CanvasToolbar({
+  boardId,
+  boardTitle,
+  nodeCount,
   zoom,
   snapToGrid,
+  searchOpen,
+  isAutoLayouting,
   canUndo,
   canRedo,
   readOnly,
@@ -47,6 +64,9 @@ export function CanvasToolbar({
   onZoomOut,
   onFitView,
   onToggleSnap,
+  onToggleSearch,
+  onAutoLayout,
+  onExportedProject,
   onUndo,
   onRedo,
 }: CanvasToolbarProps) {
@@ -80,6 +100,8 @@ export function CanvasToolbar({
       data-testid="canvas-toolbar"
       role="toolbar"
       aria-label={st('canvas.toolbarAria')}
+      onPointerDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
       className="absolute bottom-16 left-1/2 z-[75] flex -translate-x-1/2 items-center gap-1 rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2 py-1 shadow-[var(--shadow-float)]"
     >
       {/* Add card dropdown */}
@@ -216,6 +238,45 @@ export function CanvasToolbar({
         <span className="hidden lg:inline">{st('canvas.snapGrid')}</span>
       </button>
 
+      {/* Tidy Auto-Layout */}
+      {!readOnly && (
+        <button
+          type="button"
+          data-testid="canvas-auto-layout-btn"
+          title={st('canvas.autoLayout')}
+          aria-label={st('canvas.autoLayout')}
+          disabled={nodeCount === 0 || isAutoLayouting}
+          onClick={onAutoLayout}
+          className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+        >
+          {isAutoLayouting ? (
+            <Loader2 className="h-3 w-3 animate-spin" />
+          ) : (
+            <LayoutGrid className="h-3 w-3" />
+          )}
+          <span className="hidden md:inline">
+            {isAutoLayouting ? st('canvas.autoLayoutBusy') : st('canvas.autoLayout')}
+          </span>
+        </button>
+      )}
+
+      {/* Quick node search lens */}
+      <button
+        type="button"
+        data-testid="canvas-search-btn"
+        aria-pressed={searchOpen}
+        title={st('canvas.searchNodes')}
+        aria-label={st('canvas.searchNodes')}
+        onClick={onToggleSearch}
+        className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors cursor-pointer ${
+          searchOpen
+            ? 'bg-[var(--signal-bg)] text-[var(--signal)]'
+            : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
+        }`}
+      >
+        <Search className="h-3.5 w-3.5" />
+      </button>
+
       {!readOnly && (
         <>
           <span className="mx-0.5 h-4 w-px bg-[var(--line)]" />
@@ -243,6 +304,15 @@ export function CanvasToolbar({
           </button>
         </>
       )}
+
+      <span className="mx-0.5 h-4 w-px bg-[var(--line)]" />
+      <CanvasExportMenu
+        boardId={boardId}
+        boardTitle={boardTitle}
+        nodeCount={nodeCount}
+        readOnly={readOnly}
+        onExportedProject={onExportedProject}
+      />
 
       {selectedCount > 1 && (
         <span className="ml-1 rounded-full bg-[var(--bg-well)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink-2)]">

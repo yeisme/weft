@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { Loader2 } from 'lucide-react'
 import type { CanvasNodeDTO } from '../../api/endpoints/canvas'
 import type { ResearchDigestDTO } from '../../api/endpoints/research'
 import type { TaskDTO } from '../../api/endpoints/tasks'
@@ -12,13 +13,17 @@ import { clampCanvasZoom, screenToWorld, snapCoord } from './canvasHelpers'
 import { CanvasMinimap } from './CanvasMinimap'
 import { CanvasMountAssetModal } from './CanvasMountAssetModal'
 import { CanvasNodeCard } from './CanvasNodeCard'
+import { CanvasSearchOverlay } from './CanvasSearchOverlay'
 import { CanvasToolbar } from './CanvasToolbar'
 import { useSpatialCanvasController } from './useSpatialCanvasController'
+import { useSpatialCanvasExtras } from './useSpatialCanvasExtras'
 import { useSpatialCanvasInteractions } from './useSpatialCanvasInteractions'
 
 export interface SpatialCanvasProps {
   boardId?: string
+  boardTitle?: string
   focusNodeId?: string | null
+  hydratedAttemptedSet?: Set<string>
   tasks: readonly TaskDTO[]
   topics: readonly TopicDTO[]
   assets: readonly AssetDTO[]
@@ -30,11 +35,16 @@ export interface SpatialCanvasProps {
   onOpenTask: (task: TaskDTO) => void
   onOpenAsset: (assetId: string) => void
   onOpenTopic: (topicId: string) => void
+  onExportedProject: (projectId: string) => void
+  onBoardNodeCountChange?: (count: number) => void
+  onHydratingChange?: (hydrating: boolean) => void
 }
 
 export function SpatialCanvas({
   boardId = 'default',
+  boardTitle,
   focusNodeId = null,
+  hydratedAttemptedSet,
   tasks,
   topics,
   assets,
@@ -46,14 +56,29 @@ export function SpatialCanvas({
   onOpenTask,
   onOpenAsset,
   onOpenTopic,
+  onExportedProject,
+  onBoardNodeCountChange,
+  onHydratingChange,
 }: SpatialCanvasProps) {
   const { st } = useM13SpatialT()
   const stageRef = useRef<HTMLDivElement>(null)
   const [snapToGrid, setSnapToGrid] = useState(true)
   const [mountModalAt, setMountModalAt] = useState<{ x: number; y: number } | null>(null)
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null)
   const ctxMenu = useContextMenu<{ worldX: number; worldY: number; node?: CanvasNodeDTO }>()
 
-  const ctrl = useSpatialCanvasController(boardId, readOnly)
+  const ctrl = useSpatialCanvasController(boardId, readOnly, {
+    topicName: boardTitle,
+    hydratedAttemptedSet,
+  })
+
+  useEffect(() => {
+    onBoardNodeCountChange?.(ctrl.nodes.length)
+  }, [ctrl.nodes.length, onBoardNodeCountChange])
+
+  useEffect(() => {
+    onHydratingChange?.(ctrl.isHydrating)
+  }, [ctrl.isHydrating, onHydratingChange])
 
   const tasksById = useMemo(() => new Map(tasks.map((item) => [item.id, item])), [tasks])
   const topicsById = useMemo(() => new Map(topics.map((item) => [item.id, item])), [topics])
@@ -73,27 +98,9 @@ export function SpatialCanvas({
     addEdge: ctrl.addEdge,
   })
 
-  const openNodeDetail = useCallback(
-    (node: CanvasNodeDTO) => {
-      if (node.kind === 'task' && node.ref_id) {
-        const found = tasksById.get(node.ref_id)
-        if (found) onOpenTask(found)
-      } else if (node.kind === 'asset' && node.ref_id) {
-        onOpenAsset(node.ref_id)
-      } else if (node.kind === 'topic' && node.ref_id) {
-        onOpenTopic(node.ref_id)
-      } else if (node.kind === 'digest' && node.ref_id) {
-        const dig = digestsById.get(node.ref_id)
-        if (dig?.target_kind === 'topic') onOpenTopic(dig.target_id)
-        else if (dig?.target_kind === 'asset') onOpenAsset(dig.target_id)
-      }
-    },
-    [digestsById, onOpenAsset, onOpenTask, onOpenTopic, tasksById],
-  )
-
   const createNoteAt = useCallback(
-    (x: number, y: number) =>
-      void ctrl.addNode({
+    async (x: number, y: number, focusAfter = false) => {
+      const created = await ctrl.addNode({
         kind: 'note',
         title: st('canvas.defaultNoteTitle'),
         body_md: '',
@@ -102,8 +109,14 @@ export function SpatialCanvas({
         w: 248,
         h: 168,
         color: 'amber',
-      }),
-    [ctrl, st],
+      })
+      if (created && focusAfter) {
+        inter.setSelectedIds(new Set([created.id]))
+        setEditingNoteId(created.id)
+      }
+      return created
+    },
+    [ctrl, inter, st],
   )
 
   const createFrameAt = useCallback(
@@ -120,9 +133,32 @@ export function SpatialCanvas({
     [ctrl, st],
   )
 
+  const extras = useSpatialCanvasExtras({
+    stageRef,
+    nodes: ctrl.nodes,
+    viewport: inter.viewport,
+    snapToGrid,
+    readOnly,
+    tasksById,
+    topicsById,
+    assetsById,
+    digestsById,
+    st,
+    getCenterWorld: inter.getCenterWorld,
+    fitNodes: inter.fitNodes,
+    panToNode: inter.panToNode,
+    runAutoLayout: ctrl.runAutoLayout,
+    createNoteAt,
+    onOpenTask,
+    onOpenAsset,
+    onOpenTopic,
+  })
+
   const handleStageContextMenu = (e: ReactMouseEvent<HTMLDivElement>) => {
     const rect = stageRef.current?.getBoundingClientRect()
-    const world = rect ? screenToWorld(e.clientX, e.clientY, rect, inter.viewport) : inter.getCenterWorld()
+    const world = rect
+      ? screenToWorld(e.clientX, e.clientY, rect, inter.viewport)
+      : inter.getCenterWorld()
     ctxMenu.openMenu(e, {
       worldX: snapCoord(world.x, snapToGrid),
       worldY: snapCoord(world.y, snapToGrid),
@@ -142,29 +178,18 @@ export function SpatialCanvas({
       readOnly,
       st,
       onRunAgent,
-      onOpenDetail: openNodeDetail,
+      onOpenDetail: extras.openNodeDetail,
       onDuplicate: (n) => void ctrl.duplicateNode(n),
       onToggleCollapse: (n) => void ctrl.patchNode(n, { collapsed: !n.collapsed }),
       onCycleColor: (n) => ctrl.cycleNodeColor(n),
       onDeleteNode: (n) => void ctrl.removeNode(n),
       onNewTask: (x, y) => void ctrl.addTaskNodeAt(x, y),
-      onNewNote: createNoteAt,
+      onNewNote: (x, y) => void createNoteAt(x, y, true),
       onNewFrame: createFrameAt,
       onOpenMountAsset: (x, y) => setMountModalAt({ x, y }),
       onFitView: inter.fitView,
     })
-  }, [
-    createFrameAt,
-    createNoteAt,
-    ctrl,
-    ctxMenu.menu.data,
-    inter.fitView,
-    onRunAgent,
-    openNodeDetail,
-    readOnly,
-    st,
-    tasksById,
-  ])
+  }, [createFrameAt, createNoteAt, ctrl, ctxMenu.menu.data, extras.openNodeDetail, inter.fitView, onRunAgent, readOnly, st, tasksById])
 
   const dotStep = Math.max(12, Math.round(24 * inter.viewport.zoom))
 
@@ -172,9 +197,11 @@ export function SpatialCanvas({
     <div
       ref={stageRef}
       data-testid="spatial-canvas"
+      data-board-id={boardId}
       onPointerDown={inter.handleStagePointerDown}
       onPointerMove={inter.handleStagePointerMove}
       onPointerUp={inter.handleStagePointerUp}
+      onDoubleClick={extras.handleStageDoubleClick}
       onContextMenu={handleStageContextMenu}
       style={{
         backgroundImage: 'radial-gradient(circle, var(--line-strong) 1px, transparent 1px)',
@@ -207,6 +234,10 @@ export function SpatialCanvas({
             key={node.id}
             node={node}
             selected={inter.selectedIds.has(node.id)}
+            searchMatched={extras.searchHighlightId === node.id}
+            animatePosition={extras.animateLayout}
+            autoFocusNote={editingNoteId === node.id}
+            onNoteAutoFocused={() => setEditingNoteId(null)}
             isConnectTarget={Boolean(inter.draftConnect && inter.draftConnect.sourceId !== node.id)}
             readOnly={readOnly}
             runningTaskId={runningTaskId}
@@ -228,7 +259,7 @@ export function SpatialCanvas({
             }
             onToggleTaskDone={onToggleTaskDone}
             onRunAgent={onRunAgent}
-            onOpenNodeDetail={openNodeDetail}
+            onOpenNodeDetail={extras.openNodeDetail}
           />
         ))}
 
@@ -254,9 +285,19 @@ export function SpatialCanvas({
         )}
       </div>
 
-      {!ctrl.isLoading && ctrl.nodes.length === 0 && (
+      {ctrl.isHydrating && (
+        <div
+          data-testid="canvas-hydrating-indicator"
+          className="pointer-events-none absolute top-3.5 left-1/2 z-[76] flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] shadow-[var(--shadow-float)]"
+        >
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--signal)]" />
+          <span>{st('canvas.boardHydrating')}</span>
+        </div>
+      )}
+
+      {!ctrl.isLoading && !ctrl.isHydrating && ctrl.nodes.length === 0 && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
-          <div className="max-w-sm rounded-[16px] border border-[var(--line)] bg-[var(--bg-surface)]/95 p-5 text-center shadow-[var(--shadow-card)]">
+          <div className="max-w-sm rounded-[16px] border border-[var(--line)] bg-[var(--bg-surface)] p-5 text-center shadow-[var(--shadow-card)]">
             <div className="text-sm font-semibold text-[var(--ink)]">{st('canvas.emptyTitle')}</div>
             <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-2)]">
               {st('canvas.emptyHint')}
@@ -264,6 +305,13 @@ export function SpatialCanvas({
           </div>
         </div>
       )}
+
+      <CanvasSearchOverlay
+        open={extras.searchOpen}
+        entries={extras.searchEntries}
+        onFocusMatch={extras.handleFocusSearchMatch}
+        onClose={extras.closeSearch}
+      />
 
       <CanvasMinimap
         nodes={ctrl.nodes}
@@ -281,8 +329,13 @@ export function SpatialCanvas({
       />
 
       <CanvasToolbar
+        boardId={boardId}
+        boardTitle={boardTitle}
+        nodeCount={ctrl.nodes.length}
         zoom={inter.viewport.zoom}
         snapToGrid={snapToGrid}
+        searchOpen={extras.searchOpen}
+        isAutoLayouting={ctrl.isAutoLayouting}
         canUndo={ctrl.canUndo}
         canRedo={ctrl.canRedo}
         readOnly={readOnly}
@@ -293,7 +346,7 @@ export function SpatialCanvas({
         }}
         onAddNote={() => {
           const c = inter.getCenterWorld()
-          createNoteAt(c.x, c.y)
+          void createNoteAt(c.x, c.y, true)
         }}
         onAddFrame={() => {
           const c = inter.getCenterWorld()
@@ -308,6 +361,9 @@ export function SpatialCanvas({
         }
         onFitView={inter.fitView}
         onToggleSnap={() => setSnapToGrid((v) => !v)}
+        onToggleSearch={() => extras.setSearchOpen((v) => !v)}
+        onAutoLayout={extras.handleAutoLayout}
+        onExportedProject={onExportedProject}
         onUndo={() => void ctrl.runLocalUndo()}
         onRedo={() => void ctrl.runLocalRedo()}
       />

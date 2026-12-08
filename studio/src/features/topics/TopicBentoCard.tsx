@@ -1,5 +1,5 @@
 import type { MouseEvent as ReactMouseEvent } from 'react'
-import { ArrowRight, CheckSquare, Layers, Pencil, Radar } from 'lucide-react'
+import { ArrowRight, CheckSquare, Layers, LayoutDashboard, Pencil, Radar } from 'lucide-react'
 import type { TopicDTO } from '../../api/endpoints/topics'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import { Badge } from '../../components/ui/Badge'
@@ -17,6 +17,7 @@ export interface TopicBentoCardProps {
   totalTaskCount: number
   readOnly: boolean
   onOpen: () => void
+  onOpenCanvas?: () => void
   onEdit: () => void
   onOpenResearch?: () => void
   onContextMenu?: (e: ReactMouseEvent) => void
@@ -28,6 +29,7 @@ export function TopicBentoCard({
   totalTaskCount,
   readOnly,
   onOpen,
+  onOpenCanvas,
   onEdit,
   onOpenResearch,
   onContextMenu,
@@ -86,6 +88,21 @@ export function TopicBentoCard({
               <Badge tone={topicStatusTone(topic.status)} className="text-[10px]">
                 {t(topicStatusLabelKey(topic.status))}
               </Badge>
+              {onOpenCanvas && (
+                <button
+                  type="button"
+                  data-testid={`topic-canvas-btn-${topic.id}`}
+                  aria-label={st('ctx.openTopicCanvas')}
+                  title={st('ctx.openTopicCanvas')}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onOpenCanvas()
+                  }}
+                  className="flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-3)] opacity-0 transition-opacity hover:bg-[var(--signal-bg)] hover:text-[var(--signal)] group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
+                >
+                  <LayoutDashboard className="h-3 w-3" />
+                </button>
+              )}
               {!readOnly && onOpenResearch && (
                 <button
                   type="button"

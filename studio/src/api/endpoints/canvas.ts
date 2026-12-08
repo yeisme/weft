@@ -1,4 +1,6 @@
+import { useI18nStore } from '../../i18n'
 import { encodePathSegment, request } from '../client'
+import type { CreatorProjectDTO } from '../types.gen'
 
 const BASE = '/api/v1'
 
@@ -106,6 +108,42 @@ export interface CreateCanvasEdgeRequest {
   color?: string
 }
 
+export interface AutoLayoutCanvasResponse {
+  board_id: string
+  nodes: CanvasNodeDTO[]
+  edges: CanvasEdgeDTO[]
+  updated: number
+}
+
+export interface ExportCanvasMarkdownResponse {
+  board_id: string
+  title: string
+  markdown: string
+  node_count: number
+}
+
+export interface ExportCanvasToProjectRequest {
+  title?: string
+}
+
+export interface ExportCanvasToProjectResponse {
+  project: CreatorProjectDTO
+  linked_asset_count: number
+  markdown: string
+}
+
+export interface HydrateTopicCanvasRequest {
+  topic_id: string
+  locale?: string
+}
+
+export interface HydrateTopicCanvasResponse {
+  board_id: string
+  nodes: CanvasNodeDTO[]
+  edges: CanvasEdgeDTO[]
+  created_count: number
+}
+
 export const canvasQueryKeys = {
   boards: ['canvasBoards'] as const,
   board: (boardId = 'default') => ['canvasBoard', boardId] as const,
@@ -174,4 +212,73 @@ export function deleteCanvasEdge(id: string): Promise<{ deleted: string }> {
   return request<{ deleted: string }>(`${BASE}/canvas/edges/${encodePathSegment(id)}`, {
     method: 'DELETE',
   })
+}
+
+export async function autoLayoutCanvasBoard(
+  boardId = 'default',
+): Promise<AutoLayoutCanvasResponse> {
+  const res = await request<Partial<AutoLayoutCanvasResponse>>(
+    `${BASE}/canvas/boards/${encodePathSegment(boardId)}:auto-layout`,
+    {
+      method: 'POST',
+      body: {},
+    },
+  )
+  return {
+    board_id: res.board_id || boardId,
+    nodes: Array.isArray(res.nodes) ? res.nodes : [],
+    edges: Array.isArray(res.edges) ? res.edges : [],
+    updated: typeof res.updated === 'number' ? res.updated : Array.isArray(res.nodes) ? res.nodes.length : 0,
+  }
+}
+
+export function exportCanvasMarkdown(
+  boardId = 'default',
+): Promise<ExportCanvasMarkdownResponse> {
+  return request<ExportCanvasMarkdownResponse>(
+    `${BASE}/canvas/boards/${encodePathSegment(boardId)}:export-markdown`,
+    {
+      method: 'POST',
+      body: {},
+    },
+  )
+}
+
+export function exportCanvasToProject(
+  boardId = 'default',
+  body: ExportCanvasToProjectRequest = {},
+): Promise<ExportCanvasToProjectResponse> {
+  return request<ExportCanvasToProjectResponse>(
+    `${BASE}/canvas/boards/${encodePathSegment(boardId)}:export-project`,
+    {
+      method: 'POST',
+      body,
+    },
+  )
+}
+
+export async function hydrateTopicCanvasBoard(
+  boardId: string,
+  body: HydrateTopicCanvasRequest,
+): Promise<HydrateTopicCanvasResponse> {
+  const locale = body.locale ?? useI18nStore.getState().locale
+  const res = await request<Partial<HydrateTopicCanvasResponse>>(
+    `${BASE}/canvas/boards/${encodePathSegment(boardId)}:hydrate-topic`,
+    {
+      method: 'POST',
+      body: { ...body, locale },
+      headers: { 'Accept-Language': locale },
+    },
+  )
+  return {
+    board_id: res.board_id || boardId,
+    nodes: Array.isArray(res.nodes) ? res.nodes : [],
+    edges: Array.isArray(res.edges) ? res.edges : [],
+    created_count:
+      typeof res.created_count === 'number'
+        ? res.created_count
+        : Array.isArray(res.nodes)
+          ? res.nodes.length
+          : 0,
+  }
 }

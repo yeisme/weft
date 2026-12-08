@@ -16,6 +16,10 @@ import { CanvasNodeBody } from './CanvasNodeBody'
 export interface CanvasNodeCardProps {
   node: CanvasNodeDTO
   selected: boolean
+  searchMatched?: boolean
+  animatePosition?: boolean
+  autoFocusNote?: boolean
+  onNoteAutoFocused?: () => void
   isConnectTarget: boolean
   readOnly: boolean
   runningTaskId: string | null
@@ -43,6 +47,10 @@ export interface CanvasNodeCardProps {
 export function CanvasNodeCard({
   node,
   selected,
+  searchMatched = false,
+  animatePosition = false,
+  autoFocusNote = false,
+  onNoteAutoFocused,
   isConnectTarget,
   readOnly,
   runningTaskId,
@@ -87,7 +95,7 @@ export function CanvasNodeCard({
   const portClass =
     'absolute z-30 h-3 w-3 rounded-full border-2 border-[var(--bg-surface)] bg-[var(--signal)] opacity-0 shadow-xs transition-opacity group-hover/node:opacity-100 hover:scale-125 cursor-crosshair'
 
-  const ringClass = isConnectTarget
+  const ringClass = isConnectTarget || searchMatched
     ? 'ring-2 ring-[var(--signal)] ring-offset-2 ring-offset-[var(--bg-canvas)]'
     : selected
       ? 'ring-2 ring-[var(--signal)]'
@@ -98,6 +106,7 @@ export function CanvasNodeCard({
       data-testid={`canvas-node-${node.id}`}
       data-node-kind={node.kind}
       data-selected={selected ? 'true' : undefined}
+      data-search-match={searchMatched ? 'true' : undefined}
       onPointerDown={(e) => onPointerDownNode(node, e)}
       onPointerUp={(e) => {
         if (isConnectTarget) {
@@ -106,13 +115,15 @@ export function CanvasNodeCard({
         }
       }}
       onDoubleClick={(e) => {
-        if (node.kind === 'note') return
         e.stopPropagation()
+        if (node.kind === 'note') return
         onOpenNodeDetail(node)
       }}
       onContextMenu={(e) => onContextMenuNode(e, node)}
       style={{ left: node.x, top: node.y, width: node.w || 260, height, zIndex }}
-      className={`group/node absolute select-none transition-shadow ${
+      className={`group/node absolute select-none ${
+        animatePosition ? 'transition-[left,top,box-shadow] duration-200' : 'transition-shadow'
+      } ${
         isFrame
           ? `rounded-[18px] border border-dashed ${tint.border} bg-[var(--bg-surface)]/55`
           : `flex flex-col rounded-[14px] border ${tint.border} ${tint.surface} shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]`
@@ -227,6 +238,8 @@ export function CanvasNodeCard({
                 linkedTopic={linkedTopic}
                 linkedDigest={linkedDigest}
                 noteBody={activeNoteBody}
+                autoFocusNote={autoFocusNote}
+                onNoteAutoFocused={onNoteAutoFocused}
                 onNoteBodyChange={(body) =>
                   setNoteDraft({ key: draftKey, title: activeNoteTitle, body })
                 }

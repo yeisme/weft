@@ -83,12 +83,39 @@ export function useSpatialCanvasInteractions({
     return () => ro?.disconnect()
   }, [stageRef])
 
+  const fitNodes = useCallback(
+    (targetNodes: readonly CanvasNodeDTO[]) => {
+      const el = stageRef.current
+      const w = el?.clientWidth || stageSize.w
+      const h = el?.clientHeight || stageSize.h
+      setViewport(computeFitViewport(targetNodes, w, h))
+    },
+    [stageRef, stageSize.h, stageSize.w],
+  )
+
   const fitView = useCallback(() => {
-    const el = stageRef.current
-    const w = el?.clientWidth || stageSize.w
-    const h = el?.clientHeight || stageSize.h
-    setViewport(computeFitViewport(nodes, w, h))
-  }, [nodes, stageRef, stageSize.h, stageSize.w])
+    fitNodes(nodes)
+  }, [fitNodes, nodes])
+
+  const panToNode = useCallback(
+    (target: CanvasNodeDTO) => {
+      const el = stageRef.current
+      const w = el?.clientWidth || stageSize.w
+      const h = el?.clientHeight || stageSize.h
+      const cx = target.x + (target.w || 260) / 2
+      const cy = target.y + (target.h || 150) / 2
+      setSelectedIds(new Set([target.id]))
+      setViewport((prev) => {
+        const nextZoom = prev.zoom < 0.75 ? 1 : prev.zoom
+        return {
+          zoom: nextZoom,
+          x: Math.round(w / 2 - cx * nextZoom),
+          y: Math.round(h / 2 - cy * nextZoom),
+        }
+      })
+    },
+    [stageRef, stageSize.h, stageSize.w],
+  )
 
   useEffect(() => {
     if (!focusNodeId || nodes.length === 0) return
@@ -352,6 +379,8 @@ export function useSpatialCanvasInteractions({
     marquee,
     draftConnect,
     fitView,
+    fitNodes,
+    panToNode,
     getCenterWorld,
     handleStagePointerDown,
     handleNodePointerDown,

@@ -1,4 +1,22 @@
-import type { CanvasNodeDTO } from '../../api/endpoints/canvas'
+import type { CanvasNodeDTO, CanvasNodeKind } from '../../api/endpoints/canvas'
+import type { M13SpatialCopyKey } from '../../i18n/m13SpatialCopy'
+
+export function canvasKindLabelKey(kind: CanvasNodeKind): M13SpatialCopyKey {
+  switch (kind) {
+    case 'frame':
+      return 'canvas.kindFrame'
+    case 'task':
+      return 'canvas.kindTask'
+    case 'asset':
+      return 'canvas.kindAsset'
+    case 'note':
+      return 'canvas.kindNote'
+    case 'digest':
+      return 'canvas.kindDigest'
+    case 'topic':
+      return 'canvas.kindTopic'
+  }
+}
 
 export const CANVAS_MIN_ZOOM = 0.35
 export const CANVAS_MAX_ZOOM = 2.0
