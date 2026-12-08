@@ -74,6 +74,7 @@ export function CanvasMinimap({
     <div
       data-testid="canvas-minimap"
       aria-label={st('canvas.minimapAria')}
+      onDoubleClick={(e) => e.stopPropagation()}
       className="absolute bottom-4 left-4 z-30 hidden overflow-hidden rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--shadow-float)] sm:block"
     >
       <svg

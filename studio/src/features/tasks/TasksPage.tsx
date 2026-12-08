@@ -1,9 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Bot, CheckSquare, LayoutDashboard, Plus, Search, User } from 'lucide-react'
+import { CheckSquare, LayoutDashboard, Plus } from 'lucide-react'
 import { acpQueryKeys, listAcpAgents } from '../../api/endpoints/acp'
-import { canvasQueryKeys, createCanvasNode } from '../../api/endpoints/canvas'
+import {
+  canvasQueryKeys,
+  createCanvasNode,
+  listCanvasBoards,
+} from '../../api/endpoints/canvas'
 import { listResearchDigests, researchQueryKeys } from '../../api/endpoints/research'
 import {
   createTask,
@@ -23,24 +27,23 @@ import { listAssets } from '../../api/endpoints/vault'
 import { buildBuildUrl, buildLibraryUrl } from '../../app/router'
 import { MENTION_CANDIDATES_QUERY_KEY } from '../../components/markdown/mentionSources'
 import { Button } from '../../components/ui/Button'
-import { CustomSelect } from '../../components/ui/CustomSelect'
 import { PageFrame } from '../../components/ui/PageFrame'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useI18n } from '../../i18n'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { CanvasBoardSelector, resolveCanvasBoardMeta } from './CanvasBoardSelector'
 import { SpatialCanvas } from './SpatialCanvas'
 import { TaskDetailModal } from './TaskDetailModal'
-import {
-  sortTasksForDisplay,
-  TASK_PRIORITIES,
-  taskPriorityLabelKey,
-} from './taskHelpers'
+import { sortTasksForDisplay } from './taskHelpers'
 import { TaskListView } from './TaskListView'
+import {
+  TasksChecklistToolbar,
+  type TasksAssigneeFilter,
+} from './TasksChecklistToolbar'
 
 type TasksViewMode = 'canvas' | 'checklist'
-type AssigneeFilter = 'all' | 'user' | 'agent'
 
 export function TasksPage() {
   const { t } = useI18n()
@@ -55,16 +58,20 @@ export function TasksPage() {
   const setActiveSessionId = useUIStore((s) => s.setActiveSessionId)
 
   const [viewMode, setViewMode] = useState<TasksViewMode>('canvas')
-  const [priorityFilter, setPriorityFilter] = useState<string>('all')
+  const [priorityFilter, setPriorityFilter] = useState<TaskPriority | 'all'>('all')
   const [topicFilter, setTopicFilter] = useState<string>('all')
-  const [assigneeFilter, setAssigneeFilter] = useState<AssigneeFilter>('all')
+  const [assigneeFilter, setAssigneeFilter] = useState<TasksAssigneeFilter>('all')
   const [search, setSearch] = useState('')
   const [runningTaskId, setRunningTaskId] = useState<string | null>(null)
+  const [activeBoardNodeCount, setActiveBoardNodeCount] = useState<number | undefined>(undefined)
+  const [boardHydrating, setBoardHydrating] = useState(false)
   const [modalState, setModalState] = useState<{
     open: boolean
     task: TaskDTO | null
     initialStatus: TaskStatus
   }>({ open: false, task: null, initialStatus: 'todo' })
+
+  const [hydratedAttemptedSet] = useState<Set<string>>(() => new Set())
 
   const tasksQuery = useQuery({
     queryKey: tasksQueryKeys.all,
@@ -74,6 +81,12 @@ export function TasksPage() {
     queryKey: topicsQueryKeys.all,
     queryFn: ({ signal }) => listTopics(signal),
     staleTime: 20_000,
+  })
+  const boardsQuery = useQuery({
+    queryKey: canvasQueryKeys.boards,
+    queryFn: ({ signal }) => listCanvasBoards(signal),
+    staleTime: 15_000,
+    retry: false,
   })
   const agentsQuery = useQuery({
     queryKey: acpQueryKeys.agents,
@@ -94,9 +107,30 @@ export function TasksPage() {
 
   const allTasks = useMemo(() => tasksQuery.data?.items ?? [], [tasksQuery.data?.items])
   const topics = useMemo(() => topicsQuery.data?.items ?? [], [topicsQuery.data?.items])
+  const boards = useMemo(() => boardsQuery.data?.boards ?? [], [boardsQuery.data?.boards])
   const agents = useMemo(() => agentsQuery.data?.items ?? [], [agentsQuery.data?.items])
   const assets = useMemo(() => assetsQuery.data?.items ?? [], [assetsQuery.data?.items])
   const digests = useMemo(() => digestsQuery.data?.digests ?? [], [digestsQuery.data?.digests])
+
+  const activeBoardId = searchParams.get('board')?.trim() || 'default'
+  const activeBoardMeta = useMemo(
+    () => resolveCanvasBoardMeta(activeBoardId, topics, st('canvas.boardDefault')),
+    [activeBoardId, st, topics],
+  )
+
+  const handleSelectBoard = useCallback(
+    (nextBoardId: string) => {
+      const normalized = nextBoardId.trim() || 'default'
+      setViewMode('canvas')
+      setActiveBoardNodeCount(undefined)
+      const next = new URLSearchParams(searchParams)
+      if (normalized === 'default') next.delete('board')
+      else next.set('board', normalized)
+      next.delete('node')
+      setSearchParams(next, { replace: true })
+    },
+    [searchParams, setSearchParams],
+  )
 
   const deepLinkTaskId = searchParams.get('task')
   const deepLinkNodeId = searchParams.get('node')
@@ -136,7 +170,8 @@ export function TasksPage() {
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: tasksQueryKeys.all })
     void qc.invalidateQueries({ queryKey: topicsQueryKeys.all })
-    void qc.invalidateQueries({ queryKey: canvasQueryKeys.board('default') })
+    void qc.invalidateQueries({ queryKey: canvasQueryKeys.board(activeBoardId) })
+    void qc.invalidateQueries({ queryKey: canvasQueryKeys.boards })
     void qc.invalidateQueries({ queryKey: ['tagEntities'] })
     void qc.invalidateQueries({ queryKey: MENTION_CANDIDATES_QUERY_KEY })
   }
@@ -155,7 +190,7 @@ export function TasksPage() {
     const created = await createTask(payload)
     if (viewMode === 'canvas') {
       await createCanvasNode({
-        board_id: 'default',
+        board_id: activeBoardId,
         kind: 'task',
         ref_id: created.id,
         title: created.title,
@@ -224,21 +259,6 @@ export function TasksPage() {
     }
   }
 
-  const priorityOptions = useMemo(
-    () => [
-      { value: 'all', label: t('tasks.priorityAll') },
-      ...TASK_PRIORITIES.map((p) => ({ value: p, label: t(taskPriorityLabelKey(p)) })),
-    ],
-    [t],
-  )
-  const topicOptions = useMemo(
-    () => [
-      { value: 'all', label: t('tasks.topicAll') },
-      ...topics.map((tp) => ({ value: tp.id, label: tp.name })),
-    ],
-    [t, topics],
-  )
-
   return (
     <PageFrame
       testId="tasks-page"
@@ -249,6 +269,15 @@ export function TasksPage() {
       bottomClearance={viewMode === 'checklist'}
       actions={
         <>
+          <CanvasBoardSelector
+            activeBoardId={activeBoardId}
+            activeNodeCount={viewMode === 'canvas' ? activeBoardNodeCount : undefined}
+            boards={boards}
+            topics={topics}
+            readOnly={daemonReadonly}
+            hydrating={boardHydrating}
+            onSelectBoard={handleSelectBoard}
+          />
           <SegmentedPill<TasksViewMode>
             value={viewMode}
             onChange={setViewMode}
@@ -285,57 +314,27 @@ export function TasksPage() {
       }
       toolbar={
         viewMode === 'checklist' ? (
-          <>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex h-7 items-center gap-1.5 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 focus-within:border-[var(--line-strong)]">
-                <Search className="h-3 w-3 text-[var(--ink-3)]" />
-                <input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  data-testid="tasks-search-input"
-                  placeholder={t('tasks.searchPlaceholder')}
-                  className="w-36 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none sm:w-44"
-                />
-              </div>
-
-              <CustomSelect
-                value={priorityFilter}
-                onChange={(v) => setPriorityFilter(v as TaskPriority | 'all')}
-                options={priorityOptions}
-                variant="compact"
-                ariaLabel={t('tasks.filterPriorityAria')}
-                dataTestId="tasks-filter-priority"
-                className="w-32"
-              />
-              <CustomSelect
-                value={topicFilter}
-                onChange={setTopicFilter}
-                options={topicOptions}
-                variant="compact"
-                ariaLabel={t('tasks.filterTopicAria')}
-                dataTestId="tasks-filter-topic"
-                className="w-36"
-              />
-            </div>
-
-            <SegmentedPill<AssigneeFilter>
-              value={assigneeFilter}
-              onChange={setAssigneeFilter}
-              size="xs"
-              ariaLabel={t('tasks.filterAssigneeAria')}
-              options={[
-                { value: 'all', label: t('tasks.assigneeAll'), testId: 'tasks-assignee-filter-all' },
-                { value: 'user', label: t('tasks.assigneeUser'), icon: <User className="h-3 w-3" />, testId: 'tasks-assignee-filter-user' },
-                { value: 'agent', label: t('tasks.assigneeAgent'), icon: <Bot className="h-3 w-3" />, testId: 'tasks-assignee-filter-agent' },
-              ]}
-            />
-          </>
+          <TasksChecklistToolbar
+            search={search}
+            priorityFilter={priorityFilter}
+            topicFilter={topicFilter}
+            assigneeFilter={assigneeFilter}
+            topics={topics}
+            onSearchChange={setSearch}
+            onPriorityChange={setPriorityFilter}
+            onTopicChange={setTopicFilter}
+            onAssigneeChange={setAssigneeFilter}
+          />
         ) : undefined
       }
     >
       {viewMode === 'canvas' ? (
         <SpatialCanvas
+          key={activeBoardId}
+          boardId={activeBoardId}
+          boardTitle={activeBoardMeta.label}
           focusNodeId={deepLinkNodeId}
+          hydratedAttemptedSet={hydratedAttemptedSet}
           tasks={allTasks}
           topics={topics}
           assets={assets}
@@ -347,6 +346,9 @@ export function TasksPage() {
           onOpenTask={(task) => setModalState({ open: true, task, initialStatus: task.status })}
           onOpenAsset={(aid) => navigate(buildLibraryUrl({ asset: aid }))}
           onOpenTopic={(tid) => navigate(`/topics?topic=${encodeURIComponent(tid)}`)}
+          onExportedProject={(pid) => navigate(`/build?project=${encodeURIComponent(pid)}`)}
+          onBoardNodeCountChange={setActiveBoardNodeCount}
+          onHydratingChange={setBoardHydrating}
         />
       ) : (
         <TaskListView

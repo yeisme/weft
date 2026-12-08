@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { FileText, Layers, Loader2, Play, Radar, Star, StickyNote } from 'lucide-react'
 import type { CanvasNodeDTO } from '../../api/endpoints/canvas'
 import type { ResearchDigestDTO } from '../../api/endpoints/research'
@@ -27,6 +28,8 @@ export interface CanvasNodeBodyProps {
   linkedTopic?: TopicDTO
   linkedDigest?: ResearchDigestDTO
   noteBody: string
+  autoFocusNote?: boolean
+  onNoteAutoFocused?: () => void
   onNoteBodyChange: (body: string) => void
   onNoteBlur: () => void
   onRunAgent?: (task: TaskDTO) => void
@@ -41,12 +44,23 @@ export function CanvasNodeBody({
   linkedTopic,
   linkedDigest,
   noteBody,
+  autoFocusNote = false,
+  onNoteAutoFocused,
   onNoteBodyChange,
   onNoteBlur,
   onRunAgent,
 }: CanvasNodeBodyProps) {
   const { t } = useI18n()
   const { st } = useM13SpatialT()
+  const noteTextareaRef = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    if (!autoFocusNote || node.kind !== 'note' || readOnly) return
+    const el = noteTextareaRef.current
+    if (!el) return
+    el.focus()
+    onNoteAutoFocused?.()
+  }, [autoFocusNote, node.kind, onNoteAutoFocused, readOnly])
 
   if (node.kind === 'task') {
     const taskDesc = formatReadableSnippet(linkedTask?.description_md || node.body_md || '')
@@ -141,6 +155,7 @@ export function CanvasNodeBody({
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-1">
         <textarea
+          ref={noteTextareaRef}
           value={noteBody}
           disabled={readOnly}
           data-testid={`canvas-note-textarea-${node.id}`}

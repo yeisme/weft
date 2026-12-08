@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  autoLayoutCanvasBoard,
   batchLayoutCanvasNodes,
   canvasQueryKeys,
   createCanvasEdge,
@@ -8,6 +9,7 @@ import {
   deleteCanvasEdge,
   deleteCanvasNode,
   getCanvasBoard,
+  hydrateTopicCanvasBoard,
   updateCanvasNode,
   type BatchLayoutItem,
   type CanvasEdgeDTO,
@@ -15,6 +17,7 @@ import {
   type CreateCanvasNodeRequest,
 } from '../../api/endpoints/canvas'
 import { createTask, tasksQueryKeys, type TaskDTO } from '../../api/endpoints/tasks'
+import { topicsQueryKeys, type TopicDTO } from '../../api/endpoints/topics'
 import type { AssetDTO } from '../../api/types.gen'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { useUIStore } from '../../state/ui'
@@ -27,21 +30,73 @@ interface HistoryEntry {
   redo: () => Promise<void>
 }
 
-export function useSpatialCanvasController(boardId = 'default', readOnly = false) {
-  const { st } = useM13SpatialT()
+export interface SpatialCanvasControllerOptions {
+  topicName?: string
+  hydratedAttemptedSet?: Set<string>
+}
+
+export function useSpatialCanvasController(
+  boardId = 'default',
+  readOnly = false,
+  options?: SpatialCanvasControllerOptions,
+) {
+  const { locale, st } = useM13SpatialT()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
-
-  const boardQuery = useQuery({
-    queryKey: canvasQueryKeys.board(boardId),
-    queryFn: ({ signal }) => getCanvasBoard(boardId, signal),
-  })
 
   const [localNodesState, setLocalNodesState] = useState<{ rev: number; items: CanvasNodeDTO[] } | null>(null)
   const [localEdgesState, setLocalEdgesState] = useState<{ rev: number; items: CanvasEdgeDTO[] } | null>(null)
   const [historyPast, setHistoryPast] = useState<HistoryEntry[]>([])
   const [historyFuture, setHistoryFuture] = useState<HistoryEntry[]>([])
+  const [isHydrating, setIsHydrating] = useState(false)
+  const [isAutoLayouting, setIsAutoLayouting] = useState(false)
   const layoutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [localHydratedSet] = useState<Set<string>>(() => new Set())
+  const hydratedAttempted = options?.hydratedAttemptedSet ?? localHydratedSet
+
+  const boardQuery = useQuery({
+    queryKey: canvasQueryKeys.board(boardId),
+    queryFn: async ({ signal }) => {
+      const board = await getCanvasBoard(boardId, signal)
+      if (!boardId.startsWith('topic:')) return board
+      if (board.nodes.length > 0) {
+        hydratedAttempted.add(boardId)
+        return board
+      }
+      if (readOnly || hydratedAttempted.has(boardId)) return board
+      const topicId = boardId.slice('topic:'.length).trim()
+      if (!topicId) return board
+
+      hydratedAttempted.add(boardId)
+      setIsHydrating(true)
+      try {
+        const res = await hydrateTopicCanvasBoard(boardId, { topic_id: topicId, locale })
+        void qc.invalidateQueries({ queryKey: canvasQueryKeys.boards })
+        if (res.created_count > 0) {
+          const cachedTopics = qc.getQueryData<{ items?: TopicDTO[] }>(topicsQueryKeys.all)?.items
+          const resolvedName =
+            cachedTopics?.find((tp) => tp.id === topicId)?.name || options?.topicName || topicId
+          pushToast({
+            tone: 'success',
+            title: st('canvas.boardHydratedToast', {
+              name: resolvedName,
+              count: res.created_count,
+            }),
+          })
+        }
+        return {
+          board_id: res.board_id || boardId,
+          nodes: res.nodes,
+          edges: res.edges,
+        }
+      } catch (err) {
+        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+        return board
+      } finally {
+        setIsHydrating(false)
+      }
+    },
+  })
 
   const serverRev = boardQuery.dataUpdatedAt
   const serverNodes = useMemo(() => boardQuery.data?.nodes ?? [], [boardQuery.data?.nodes])
@@ -59,6 +114,7 @@ export function useSpatialCanvasController(boardId = 'default', readOnly = false
 
   const invalidateBoard = useCallback(() => {
     void qc.invalidateQueries({ queryKey: canvasQueryKeys.board(boardId) })
+    void qc.invalidateQueries({ queryKey: canvasQueryKeys.boards })
   }, [boardId, qc])
 
   const recordUndo = useCallback((entry: HistoryEntry) => {
@@ -365,6 +421,91 @@ export function useSpatialCanvasController(boardId = 'default', readOnly = false
     [applyLocalEdges, invalidateBoard, pushToast, readOnly, st],
   )
 
+  const runAutoLayout = useCallback(
+    async (onAfterLayout?: (nextNodes: CanvasNodeDTO[]) => void) => {
+      if (readOnly || nodes.length === 0 || isAutoLayouting) return
+      const before: BatchLayoutItem[] = nodes.map((n) => ({
+        id: n.id,
+        x: n.x,
+        y: n.y,
+        w: n.w,
+        h: n.h,
+        z_index: n.z_index,
+        collapsed: n.collapsed,
+      }))
+      setIsAutoLayouting(true)
+      try {
+        const res = await autoLayoutCanvasBoard(boardId)
+        const nextNodes = res.nodes
+        const nextEdges = res.edges
+        qc.setQueryData(canvasQueryKeys.board(boardId), {
+          board_id: res.board_id || boardId,
+          nodes: nextNodes,
+          edges: nextEdges,
+        })
+        setLocalNodesState(null)
+        setLocalEdgesState(null)
+        onAfterLayout?.(nextNodes)
+
+        const after: BatchLayoutItem[] = nextNodes.map((n) => ({
+          id: n.id,
+          x: n.x,
+          y: n.y,
+          w: n.w,
+          h: n.h,
+          z_index: n.z_index,
+          collapsed: n.collapsed,
+        }))
+
+        recordUndo({
+          label: st('canvas.undoAutoLayout'),
+          undo: async () => {
+            applyLocalNodes((prev) =>
+              prev.map((n) => {
+                const hit = before.find((b) => b.id === n.id)
+                return hit ? { ...n, ...hit } : n
+              }),
+            )
+            await batchLayoutCanvasNodes({ board_id: boardId, items: before })
+            invalidateBoard()
+          },
+          redo: async () => {
+            applyLocalNodes((prev) =>
+              prev.map((n) => {
+                const hit = after.find((a) => a.id === n.id)
+                return hit ? { ...n, ...hit } : n
+              }),
+            )
+            await batchLayoutCanvasNodes({ board_id: boardId, items: after })
+            invalidateBoard()
+          },
+        })
+
+        void qc.invalidateQueries({ queryKey: canvasQueryKeys.boards })
+        pushToast({
+          tone: 'success',
+          title: st('canvas.autoLayoutToast', { count: res.updated || nextNodes.length }),
+        })
+      } catch (err) {
+        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      } finally {
+        setIsAutoLayouting(false)
+      }
+    },
+    [
+      applyLocalNodes,
+      boardId,
+      invalidateBoard,
+      isAutoLayouting,
+      nodes,
+      pushToast,
+      qc,
+      readOnly,
+      recordUndo,
+      st,
+    ],
+  )
+
   const runLocalUndo = useCallback(async () => {
     const entry = historyPast[historyPast.length - 1]
     if (!entry) return
@@ -383,6 +524,8 @@ export function useSpatialCanvasController(boardId = 'default', readOnly = false
 
   return {
     isLoading: boardQuery.isLoading,
+    isHydrating,
+    isAutoLayouting,
     nodes,
     edges,
     applyLocalNodes,
@@ -396,6 +539,7 @@ export function useSpatialCanvasController(boardId = 'default', readOnly = false
     removeNode,
     addEdge,
     removeEdge,
+    runAutoLayout,
     canUndo: historyPast.length > 0,
     canRedo: historyFuture.length > 0,
     runLocalUndo,

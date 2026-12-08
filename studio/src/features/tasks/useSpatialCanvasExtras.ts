@@ -1,0 +1,175 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
+import type { CanvasNodeDTO } from '../../api/endpoints/canvas'
+import type { ResearchDigestDTO } from '../../api/endpoints/research'
+import type { TaskDTO } from '../../api/endpoints/tasks'
+import type { TopicDTO } from '../../api/endpoints/topics'
+import type { AssetDTO } from '../../api/types.gen'
+import type { M13SpatialCopyKey } from '../../i18n/m13SpatialCopy'
+import {
+  canvasKindLabelKey,
+  screenToWorld,
+  snapCoord,
+  type CanvasViewport,
+} from './canvasHelpers'
+import type { CanvasSearchEntry } from './CanvasSearchOverlay'
+
+const STAGE_DBLCLICK_BLOCK_SELECTOR =
+  '[data-node-kind], [data-testid="canvas-toolbar"], [data-testid="canvas-minimap"], [data-testid="canvas-search-overlay"], [data-testid="canvas-context-menu"], button, input, textarea'
+
+export interface UseSpatialCanvasExtrasOptions {
+  stageRef: RefObject<HTMLDivElement | null>
+  nodes: readonly CanvasNodeDTO[]
+  viewport: CanvasViewport
+  snapToGrid: boolean
+  readOnly: boolean
+  tasksById: Map<string, TaskDTO>
+  topicsById: Map<string, TopicDTO>
+  assetsById: Map<string, AssetDTO>
+  digestsById: Map<string, ResearchDigestDTO>
+  st: (key: M13SpatialCopyKey, params?: Record<string, string | number>) => string
+  getCenterWorld: () => { x: number; y: number }
+  fitNodes: (targetNodes: readonly CanvasNodeDTO[]) => void
+  panToNode: (node: CanvasNodeDTO) => void
+  runAutoLayout: (onAfterLayout?: (nextNodes: CanvasNodeDTO[]) => void) => Promise<void>
+  createNoteAt: (x: number, y: number, focusAfter?: boolean) => Promise<CanvasNodeDTO | null>
+  onOpenTask: (task: TaskDTO) => void
+  onOpenAsset: (assetId: string) => void
+  onOpenTopic: (topicId: string) => void
+}
+
+export function useSpatialCanvasExtras({
+  stageRef,
+  nodes,
+  viewport,
+  snapToGrid,
+  readOnly,
+  tasksById,
+  topicsById,
+  assetsById,
+  digestsById,
+  st,
+  getCenterWorld,
+  fitNodes,
+  panToNode,
+  runAutoLayout,
+  createNoteAt,
+  onOpenTask,
+  onOpenAsset,
+  onOpenTopic,
+}: UseSpatialCanvasExtrasOptions) {
+  const animTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchHighlightId, setSearchHighlightId] = useState<string | null>(null)
+  const [animateLayout, setAnimateLayout] = useState(false)
+
+  useEffect(
+    () => () => {
+      if (animTimerRef.current) clearTimeout(animTimerRef.current)
+    },
+    [],
+  )
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
+        if (document.querySelector('[role="dialog"]')) return
+        e.preventDefault()
+        setSearchOpen(true)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  const searchEntries = useMemo<CanvasSearchEntry[]>(
+    () =>
+      nodes.map((node) => {
+        const lt = node.kind === 'task' && node.ref_id ? tasksById.get(node.ref_id) : undefined
+        const la = node.kind === 'asset' && node.ref_id ? assetsById.get(node.ref_id) : undefined
+        const ltp = node.kind === 'topic' && node.ref_id ? topicsById.get(node.ref_id) : undefined
+        const ld = node.kind === 'digest' && node.ref_id ? digestsById.get(node.ref_id) : undefined
+        return {
+          node,
+          title: lt?.title || la?.title || ltp?.name || ld?.title || node.title || '',
+          body:
+            lt?.description_md ||
+            la?.summary ||
+            la?.excerpt ||
+            ltp?.description ||
+            ld?.summary_md ||
+            node.body_md ||
+            '',
+          kindLabel: st(canvasKindLabelKey(node.kind)),
+        }
+      }),
+    [assetsById, digestsById, nodes, st, tasksById, topicsById],
+  )
+
+  const handleStageDoubleClick = useCallback(
+    (e: ReactMouseEvent<HTMLDivElement>) => {
+      if (readOnly) return
+      const target = e.target as HTMLElement | null
+      if (target?.closest(STAGE_DBLCLICK_BLOCK_SELECTOR)) return
+      const rect = stageRef.current?.getBoundingClientRect()
+      const world = rect ? screenToWorld(e.clientX, e.clientY, rect, viewport) : getCenterWorld()
+      void createNoteAt(snapCoord(world.x, snapToGrid), snapCoord(world.y, snapToGrid), true)
+    },
+    [createNoteAt, getCenterWorld, readOnly, snapToGrid, stageRef, viewport],
+  )
+
+  const handleAutoLayout = useCallback(() => {
+    void runAutoLayout((nextNodes) => {
+      setAnimateLayout(true)
+      fitNodes(nextNodes)
+      if (animTimerRef.current) clearTimeout(animTimerRef.current)
+      animTimerRef.current = setTimeout(() => {
+        setAnimateLayout(false)
+        animTimerRef.current = null
+      }, 240)
+    })
+  }, [fitNodes, runAutoLayout])
+
+  const handleFocusSearchMatch = useCallback(
+    (matched: CanvasNodeDTO | null) => {
+      setSearchHighlightId(matched?.id ?? null)
+      if (matched) panToNode(matched)
+    },
+    [panToNode],
+  )
+
+  const openNodeDetail = useCallback(
+    (node: CanvasNodeDTO) => {
+      if (node.kind === 'task' && node.ref_id) {
+        const found = tasksById.get(node.ref_id)
+        if (found) onOpenTask(found)
+      } else if (node.kind === 'asset' && node.ref_id) {
+        onOpenAsset(node.ref_id)
+      } else if (node.kind === 'topic' && node.ref_id) {
+        onOpenTopic(node.ref_id)
+      } else if (node.kind === 'digest' && node.ref_id) {
+        const dig = digestsById.get(node.ref_id)
+        if (dig?.target_kind === 'topic') onOpenTopic(dig.target_id)
+        else if (dig?.target_kind === 'asset') onOpenAsset(dig.target_id)
+      }
+    },
+    [digestsById, onOpenAsset, onOpenTask, onOpenTopic, tasksById],
+  )
+
+  const closeSearch = useCallback(() => {
+    setSearchOpen(false)
+    setSearchHighlightId(null)
+  }, [])
+
+  return {
+    searchOpen,
+    setSearchOpen,
+    searchHighlightId,
+    searchEntries,
+    animateLayout,
+    openNodeDetail,
+    handleStageDoubleClick,
+    handleAutoLayout,
+    handleFocusSearchMatch,
+    closeSearch,
+  }
+}

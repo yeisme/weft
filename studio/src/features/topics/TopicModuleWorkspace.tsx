@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowLeft, Pencil, Plus } from 'lucide-react'
+import { ArrowLeft, LayoutDashboard, Pencil, Plus } from 'lucide-react'
 import type { TaskDTO } from '../../api/endpoints/tasks'
 import type { ModuleKind, TopicDTO, TopicModuleDTO } from '../../api/endpoints/topics'
 import type { AssetDTO, CreatorProjectDTO } from '../../api/types.gen'
@@ -8,6 +8,7 @@ import { Button } from '../../components/ui/Button'
 import { PageFrame } from '../../components/ui/PageFrame'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useI18n } from '../../i18n'
+import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import {
   computeTopicProgress,
   MODULE_KINDS,
@@ -29,6 +30,7 @@ export interface TopicModuleWorkspaceProps {
   highlightedDigestId?: string | null
   readOnly: boolean
   onBack: () => void
+  onOpenSpatialCanvas?: () => void
   onEditTopic: () => void
   onNewModule: () => void
   onEditModule: (mod: TopicModuleDTO) => void
@@ -48,6 +50,7 @@ export function TopicModuleWorkspace({
   highlightedDigestId,
   readOnly,
   onBack,
+  onOpenSpatialCanvas,
   onEditTopic,
   onNewModule,
   onEditModule,
@@ -58,6 +61,7 @@ export function TopicModuleWorkspace({
   onOpenTask,
 }: TopicModuleWorkspaceProps) {
   const { t } = useI18n()
+  const { st } = useM13SpatialT()
   const [kindFilter, setKindFilter] = useState<KindFilter>('all')
 
   const modules = useMemo(() => topic.modules ?? [], [topic.modules])
@@ -107,18 +111,31 @@ export function TopicModuleWorkspace({
       }
       bottomClearance
       actions={
-        !readOnly ? (
-          <>
-            <Button size="sm" variant="secondary" onClick={onEditTopic}>
-              <Pencil className="h-3.5 w-3.5" />
-              <span>{t('topics.editTopic')}</span>
+        <>
+          {onOpenSpatialCanvas && (
+            <Button
+              size="sm"
+              variant="secondary"
+              data-testid="topic-open-canvas-btn"
+              onClick={onOpenSpatialCanvas}
+            >
+              <LayoutDashboard className="h-3.5 w-3.5" />
+              <span>{st('ctx.openTopicCanvas')}</span>
             </Button>
-            <Button size="sm" variant="primary" data-testid="topic-new-module-btn" onClick={onNewModule}>
-              <Plus className="h-3.5 w-3.5" />
-              <span>{t('topics.newModule')}</span>
-            </Button>
-          </>
-        ) : undefined
+          )}
+          {!readOnly && (
+            <>
+              <Button size="sm" variant="secondary" onClick={onEditTopic}>
+                <Pencil className="h-3.5 w-3.5" />
+                <span>{t('topics.editTopic')}</span>
+              </Button>
+              <Button size="sm" variant="primary" data-testid="topic-new-module-btn" onClick={onNewModule}>
+                <Plus className="h-3.5 w-3.5" />
+                <span>{t('topics.newModule')}</span>
+              </Button>
+            </>
+          )}
+        </>
       }
       toolbar={
         <SegmentedPill<KindFilter>

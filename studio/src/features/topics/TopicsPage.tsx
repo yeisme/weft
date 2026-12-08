@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { FolderOpen, LayoutDashboard, Pencil, Plus, Radar, Trash2 } from 'lucide-react'
+import { FolderOpen, LayoutDashboard, Pencil, Pin, Plus, Radar, Trash2 } from 'lucide-react'
 import { listProjects } from '../../api/endpoints/projects'
 import { listTasks, tasksQueryKeys } from '../../api/endpoints/tasks'
 import {
@@ -140,6 +140,12 @@ export function TopicsPage() {
         icon: <FolderOpen className="h-3.5 w-3.5" />,
         onSelect: () => openTopic(topic.id),
       },
+      {
+        id: 'open-topic-canvas',
+        label: st('ctx.openTopicCanvas'),
+        icon: <LayoutDashboard className="h-3.5 w-3.5" />,
+        onSelect: () => navigate(`/tasks?board=topic:${encodeURIComponent(topic.id)}`),
+      },
     ]
     if (!daemonReadonly) {
       items.push(
@@ -158,7 +164,7 @@ export function TopicsPage() {
         {
           id: 'pin-canvas',
           label: st('ctx.addTopicToCanvas'),
-          icon: <LayoutDashboard className="h-3.5 w-3.5" />,
+          icon: <Pin className="h-3.5 w-3.5" />,
           onSelect: () => void actions.handlePinTopicToCanvas(topic),
         },
         { id: 'div-del', divider: true },
@@ -172,7 +178,7 @@ export function TopicsPage() {
       )
     }
     return items
-  }, [actions, ctxMenu.menu.data, daemonReadonly, openTopic, st])
+  }, [actions, ctxMenu.menu.data, daemonReadonly, navigate, openTopic, st])
 
   return (
     <>
@@ -186,6 +192,9 @@ export function TopicsPage() {
           highlightedDigestId={urlDigestId}
           readOnly={daemonReadonly}
           onBack={closeTopic}
+          onOpenSpatialCanvas={() =>
+            navigate(`/tasks?board=topic:${encodeURIComponent(activeTopic.id)}`)
+          }
           onEditTopic={() => setTopicModal({ open: true, topic: activeTopic })}
           onNewModule={() => setModuleModal({ open: true, module: null })}
           onEditModule={(mod) => setModuleModal({ open: true, module: mod })}
@@ -248,6 +257,9 @@ export function TopicsPage() {
                     totalTaskCount={totalCount}
                     readOnly={daemonReadonly}
                     onOpen={() => openTopic(topic.id)}
+                    onOpenCanvas={() =>
+                      navigate(`/tasks?board=topic:${encodeURIComponent(topic.id)}`)
+                    }
                     onEdit={() => setTopicModal({ open: true, topic })}
                     onOpenResearch={() => setWatchTargetTopic(topic)}
                     onContextMenu={(e) => ctxMenu.openMenu(e, topic)}
