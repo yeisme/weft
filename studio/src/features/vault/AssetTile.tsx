@@ -1,6 +1,7 @@
 import { Check, Code2, FileText, Globe, Play, Sparkles, Star, Terminal } from 'lucide-react'
 import { formatTagLabel, resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO, AssetStage } from '../../api/types.gen'
+import { useI18n } from '../../i18n'
 import { formatDurationMs, resolveAssetMediaKind } from './media/mediaKind'
 
 const STAGE_DOT_COLOR: Record<AssetStage, string> = {
@@ -56,6 +57,7 @@ export function AssetTile({
   onOpen,
   onToggleCheck,
 }: AssetTileProps) {
+  const { t } = useI18n()
   const kind = resolveAssetMediaKind(asset)
   const stageColor = STAGE_DOT_COLOR[asset.stage] ?? '#8c8c86'
   const thumbUrl = asset.thumb_url || resolveAssetMediaUrl(asset.id, 'thumb256')
@@ -300,12 +302,22 @@ export function AssetTile({
                 ) : (
                   <FileText className="h-3 w-3 shrink-0" />
                 )}
-                <span className="truncate font-mono">
+                <span
+                  className={
+                    isWeb || asset.source_type === 'local' ? 'truncate font-mono' : 'truncate'
+                  }
+                >
                   {isWeb
                     ? webDomain
                     : asset.source_type === 'local'
                       ? 'MD'
-                      : asset.source_type.replace('_', ' ')}
+                      : (() => {
+                          const srcKey = `source.${asset.source_type}` as 'source.ai_chat'
+                          const localized = t(srcKey)
+                          return localized !== srcKey
+                            ? localized
+                            : asset.source_type.replace('_', ' ')
+                        })()}
                 </span>
               </span>
               <span className="flex shrink-0 items-center gap-1.5">

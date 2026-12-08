@@ -1,6 +1,7 @@
-import type { AcpAgentDTO } from '../../api/endpoints/acp'
+import type { AcpAgentDTO, AcpAgentHealthResponse } from '../../api/endpoints/acp'
+import type { AutomationRuleDTO } from '../../api/endpoints/engine'
 import type { BadgeTone } from '../../components/ui/Badge'
-import type { TranslatorFn } from '../../i18n'
+import type { TranslationKey, TranslatorFn } from '../../i18n'
 
 export const FALLBACK_BUILTIN_SKILLS = [
   { slug: 'distill-sparks', name: 'Distill Sparks', description: '', builtin: true },
@@ -181,6 +182,73 @@ export function formatRuleRunStatus(status: string, t: TranslatorFn): string {
     default:
       return t('rules.statusCompleted')
   }
+}
+
+const BUILTIN_RULE_KEYS: Record<
+  string,
+  { defaultEn: string; nameKey: TranslationKey; descKey: TranslationKey }
+> = {
+  'web-capture-auto-tag': {
+    defaultEn: 'Web Capture Auto-Tag',
+    nameKey: 'rule.webCaptureAutoTag.name',
+    descKey: 'rule.webCaptureAutoTag.desc',
+  },
+  'high-rated-translate-en': {
+    defaultEn: 'High-Rated Auto-Translate (EN)',
+    nameKey: 'rule.highRatedTranslateEn.name',
+    descKey: 'rule.highRatedTranslateEn.desc',
+  },
+  'realized-project-monetize': {
+    defaultEn: 'Realized Project Monetize Checklist',
+    nameKey: 'rule.realizedProjectMonetize.name',
+    descKey: 'rule.realizedProjectMonetize.desc',
+  },
+}
+
+export function localizeRuleMeta(
+  rule: Pick<AutomationRuleDTO, 'slug' | 'name' | 'description' | 'builtin'>,
+  t: TranslatorFn,
+): { name: string; description: string } {
+  const mapped = rule.builtin ? BUILTIN_RULE_KEYS[rule.slug] : undefined
+  if (!mapped) return { name: rule.name, description: rule.description ?? '' }
+  const useLocalizedName = !rule.name.trim() || rule.name === mapped.defaultEn
+  return {
+    name: useLocalizedName ? t(mapped.nameKey) : rule.name,
+    description: t(mapped.descKey),
+  }
+}
+
+export function formatPlannedRuleAction(
+  rule: Pick<AutomationRuleDTO, 'action_kind'>,
+  plannedAction: string | undefined,
+  target: string,
+  t: TranslatorFn,
+): string {
+  const actionLabel = formatActionKind(rule.action_kind, t)
+  const trimmedTarget = target.trim()
+  if (trimmedTarget) return `${actionLabel} (${trimmedTarget})`
+  const raw = (plannedAction ?? '').trim()
+  const match = raw.match(/^[a-z0-9_]+\((.+)\)$/i)
+  if (match && match[1]) return `${actionLabel} (${match[1]})`
+  return actionLabel
+}
+
+export function formatAgentHealthMessage(
+  res: Pick<AcpAgentHealthResponse, 'ok' | 'message' | 'error'>,
+  t: TranslatorFn,
+): string | undefined {
+  const raw = (res.message || res.error || '').trim()
+  if (!raw) return undefined
+  if (raw.startsWith('Built-in BYOK agent ready')) return t('agentMgr.healthByokOffline')
+  if (raw.startsWith('BYOK provider ') || raw.startsWith('Connected to local provider ')) {
+    return t('agentMgr.healthByokConfigured')
+  }
+  if (raw === 'ACP stdio initialize succeeded') return t('agentMgr.healthAcpReady')
+  if (raw.startsWith('Headless CLI ') && raw.includes('found in PATH')) {
+    return t('agentMgr.healthCliReady')
+  }
+  if (raw === 'Command not found in PATH') return t('agentMgr.healthCmdNotFound')
+  return raw
 }
 
 export function ruleRunStatusTone(status: string): BadgeTone {

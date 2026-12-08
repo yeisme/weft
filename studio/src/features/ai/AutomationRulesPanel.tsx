@@ -23,8 +23,10 @@ import { useUIStore } from '../../state/ui'
 import { RuleCreateModal } from './RuleCreateModal'
 import {
   formatActionKind,
+  formatPlannedRuleAction,
   formatRuleRunStatus,
   formatTriggerEvent,
+  localizeRuleMeta,
   ruleRunStatusTone,
 } from './agentLabels'
 
@@ -193,6 +195,7 @@ export function AutomationRulesPanel() {
           rules.map((rule) => {
             const dry = dryRuns[rule.id]
             const target = describeActionTarget(rule)
+            const meta = localizeRuleMeta(rule, t)
             const sourceBadge = rule.source_file
               ? t('rules.sourceFile')
               : rule.builtin
@@ -212,7 +215,7 @@ export function AutomationRulesPanel() {
                       }`}
                     />
                     <EngineBoltIcon size={14} className="shrink-0 text-[var(--ink-2)]" />
-                    <span className="truncate font-semibold text-[var(--ink)]">{rule.name}</span>
+                    <span className="truncate font-semibold text-[var(--ink)]">{meta.name}</span>
                     <Badge tone="neutral">{sourceBadge}</Badge>
                   </div>
 
@@ -281,7 +284,7 @@ export function AutomationRulesPanel() {
 
                 <div className="text-[11px] text-[var(--ink-3)] tabular-nums">
                   {t('rules.runCountMeta', { count: rule.run_count })}
-                  {rule.description ? ` · ${rule.description}` : ''}
+                  {meta.description ? ` · ${meta.description}` : ''}
                 </div>
 
                 {dry && (
@@ -291,7 +294,7 @@ export function AutomationRulesPanel() {
                   >
                     {t('rules.dryRunResult', {
                       count: dry.matched_count,
-                      action: dry.planned_action || formatActionKind(rule.action_kind, t),
+                      action: formatPlannedRuleAction(rule, dry.planned_action, target, t),
                     })}
                   </div>
                 )}
@@ -309,27 +312,33 @@ export function AutomationRulesPanel() {
           <div className="p-4 text-xs text-[var(--ink-3)]">{t('rules.noRuns')}</div>
         ) : (
           <div className="divide-y divide-[var(--line)]">
-            {runs.map((run) => (
-              <div key={run.id} className="flex items-center justify-between gap-3 px-4 py-2">
-                <div className="min-w-0">
-                  <div className="truncate font-medium text-[var(--ink)]">{run.rule_name}</div>
-                  <div className="truncate text-[11px] text-[var(--ink-3)]">
-                    {formatTriggerEvent(run.trigger_event, t)}
-                    {run.summary ? ` · ${run.summary}` : ''}
+            {runs.map((run) => {
+              const matchedRule = rules.find((r) => r.id === run.rule_id)
+              const displayRuleName = matchedRule
+                ? localizeRuleMeta(matchedRule, t).name
+                : run.rule_name
+              return (
+                <div key={run.id} className="flex items-center justify-between gap-3 px-4 py-2">
+                  <div className="min-w-0">
+                    <div className="truncate font-medium text-[var(--ink)]">{displayRuleName}</div>
+                    <div className="truncate text-[11px] text-[var(--ink-3)]">
+                      {formatTriggerEvent(run.trigger_event, t)}
+                      {run.summary ? ` · ${run.summary}` : ''}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Badge tone={ruleRunStatusTone(run.status)}>
+                      {formatRuleRunStatus(run.status, t)}
+                    </Badge>
+                    {run.duration_ms !== undefined && (
+                      <span className="font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
+                        {run.duration_ms}ms
+                      </span>
+                    )}
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <Badge tone={ruleRunStatusTone(run.status)}>
-                    {formatRuleRunStatus(run.status, t)}
-                  </Badge>
-                  {run.duration_ms !== undefined && (
-                    <span className="font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
-                      {run.duration_ms}ms
-                    </span>
-                  )}
-                </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         )}
       </div>

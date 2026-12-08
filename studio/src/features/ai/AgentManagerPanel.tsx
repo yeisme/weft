@@ -20,6 +20,7 @@ import { useUIStore } from '../../state/ui'
 import { AgentEditModal, EMPTY_AGENT_FORM, type AgentFormState } from './AgentEditModal'
 import {
   agentStatusDotClass,
+  formatAgentHealthMessage,
   formatAgentKind,
   formatAgentStatus,
   formatSandboxMode,
@@ -154,7 +155,7 @@ export function AgentManagerPanel() {
         title: `${agent.name} · ${res.ok ? t('agentMgr.healthy') : t('agentMgr.unhealthy')}${
           res.latency_ms !== undefined ? ` (${res.latency_ms}ms)` : ''
         }`,
-        description: res.message || res.error,
+        description: formatAgentHealthMessage(res, t),
       })
     } catch (err) {
       pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })

@@ -254,7 +254,7 @@ describe('FloatingAgentBar, Live SSE Thread & AI Hub Consoles', () => {
           JSON.stringify({
             rule_id: 'rule_1',
             matched_count: 5,
-            planned_action: 'auto-tagger',
+            planned_action: 'auto_translate(en)',
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         )
@@ -265,12 +265,13 @@ describe('FloatingAgentBar, Live SSE Thread & AI Hub Consoles', () => {
             items: [
               {
                 id: 'rule_1',
-                slug: 'web-auto-tag',
-                name: '网页剪藏自动打标',
+                slug: 'high-rated-translate-en',
+                name: 'High-Rated Auto-Translate (EN)',
+                description: 'Generate an English translation version when an asset reaches rating >= 4.',
                 trigger_event: 'vault.asset',
-                filter_query: 'source:web -has:tag',
-                action_kind: 'run_skill',
-                action_config: { skill_slug: 'auto-tagger' },
+                filter_query: 'rating:>=4',
+                action_kind: 'auto_translate',
+                action_config: { target_locale: 'en' },
                 enabled: false,
                 builtin: true,
                 run_count: 0,
@@ -303,15 +304,19 @@ describe('FloatingAgentBar, Live SSE Thread & AI Hub Consoles', () => {
     expect(screen.getByTestId('agent-manager-panel').textContent).not.toContain('read_only')
     expect(screen.getByTestId('agent-manager-panel').textContent).not.toContain('headless_cli')
 
-    // Switch to Automation Rules tab & run Dry-Run test
+    // Switch to Automation Rules tab & run Dry-Run test -> localized builtin rule & zero raw enum leaks
     fireEvent.click(screen.getByTestId('ai-tab-rules'))
     await waitFor(() => {
       expect(screen.getByTestId('automation-rules-panel')).toBeInTheDocument()
-      expect(screen.getByTestId('rule-card-web-auto-tag')).toHaveTextContent('资产入库或更新')
+      expect(screen.getByTestId('rule-card-high-rated-translate-en')).toHaveTextContent('高分素材自动译为英文')
+      expect(screen.getByTestId('rule-card-high-rated-translate-en')).toHaveTextContent('资产入库或更新')
     })
-    fireEvent.click(screen.getByTestId('rule-test-web-auto-tag'))
+    fireEvent.click(screen.getByTestId('rule-test-high-rated-translate-en'))
     await waitFor(() => {
-      expect(screen.getByTestId('rule-dryrun-result-web-auto-tag')).toHaveTextContent('命中 5 项')
+      const dryRunEl = screen.getByTestId('rule-dryrun-result-high-rated-translate-en')
+      expect(dryRunEl).toHaveTextContent('命中 5 项')
+      expect(dryRunEl).toHaveTextContent('自动翻译 (en)')
+      expect(dryRunEl.textContent).not.toContain('auto_translate')
     })
   })
 })
