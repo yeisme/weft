@@ -3,6 +3,7 @@ import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
 import { acpQueryKeys } from './endpoints/acp'
 import { engineQueryKeys } from './endpoints/engine'
+import { translationQueryKeys } from './endpoints/translate'
 import type {
   DaemonStateEventDTO,
   ResyncEventDTO,
@@ -107,6 +108,9 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       void qc.invalidateQueries({ queryKey: queryKeys.insights })
       if (payload?.asset_id) {
         void qc.invalidateQueries({ queryKey: queryKeys.vaultAsset(payload.asset_id) })
+        void qc.invalidateQueries({
+          queryKey: translationQueryKeys.entity('asset', payload.asset_id),
+        })
       }
       return
     }
@@ -119,6 +123,8 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
 
     case 'creator.project': {
       void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
+      void qc.invalidateQueries({ queryKey: ['project'] })
+      void qc.invalidateQueries({ queryKey: translationQueryKeys.byType('project') })
       void qc.invalidateQueries({ queryKey: queryKeys.insights })
       return
     }
@@ -174,6 +180,7 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
       void qc.invalidateQueries({ queryKey: queryKeys.tags })
+      void qc.invalidateQueries({ queryKey: queryKeys.insights })
       return
     }
 
@@ -182,9 +189,14 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       if (payload) {
         emitLiveEvent({ type: 'translation.updated', payload })
       }
-      void qc.invalidateQueries({ queryKey: ['translations'] })
+      void qc.invalidateQueries({ queryKey: translationQueryKeys.all })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
       void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
+      if (payload?.entity_type === 'asset' && payload.entity_id) {
+        void qc.invalidateQueries({ queryKey: queryKeys.vaultAsset(payload.entity_id) })
+      } else if (payload?.entity_type === 'project' && payload.entity_id) {
+        void qc.invalidateQueries({ queryKey: queryKeys.project(payload.entity_id) })
+      }
       return
     }
 

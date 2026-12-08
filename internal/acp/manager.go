@@ -297,8 +297,15 @@ func (m *Manager) CancelSession(ctx context.Context, sessionID string) (domain.A
 // PromptSession runs a user prompt on an AgentSession (synchronously or headless background).
 func (m *Manager) PromptSession(ctx context.Context, sessionID string, req apitypes.AgentPromptRequest) (domain.AgentSession, *domain.AgentMessage, bool, error) {
 	promptText := strings.TrimSpace(req.Prompt)
+	skillSlug := strings.TrimSpace(req.SkillSlug)
+	if promptText == "" && skillSlug != "" {
+		promptText = "/" + skillSlug
+	}
 	if promptText == "" {
 		return domain.AgentSession{}, nil, false, domain.NewError(domain.ErrInvalidArgument, "prompt is required")
+	}
+	if skillSlug != "" && !strings.HasPrefix(promptText, "/"+skillSlug) {
+		promptText = "/" + skillSlug + " " + promptText
 	}
 	sess, err := m.store.GetAgentSession(ctx, sessionID)
 	if err != nil {

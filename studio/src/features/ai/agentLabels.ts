@@ -74,6 +74,7 @@ export function formatSandboxMode(mode: string, t: TranslatorFn): string {
 export function formatAgentStatus(status: string, t: TranslatorFn): string {
   switch (status) {
     case 'healthy':
+    case 'ready':
       return t('agentMgr.statusHealthy')
     case 'running':
       return t('agentMgr.statusRunning')

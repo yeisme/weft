@@ -76,6 +76,8 @@ export interface CreateGlossaryTermRequest {
 }
 
 export const translationQueryKeys = {
+  all: ['translations'] as const,
+  byType: (entityType: TranslationEntityType) => ['translations', entityType] as const,
   entity: (entityType: TranslationEntityType, entityId: string) =>
     ['translations', entityType, entityId] as const,
   glossary: ['glossary'] as const,

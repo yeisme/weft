@@ -133,6 +133,7 @@ type AgentPromptRequest struct {
 	Query     string   `json:"query,omitempty"`
 	Locale    string   `json:"locale,omitempty"`
 	Headless  bool     `json:"headless,omitempty"`
+	SkillSlug string   `json:"skill_slug,omitempty"`
 }
 
 type AgentPromptResponse struct {
