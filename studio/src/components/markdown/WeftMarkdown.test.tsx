@@ -1,8 +1,12 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { host } from '../../host'
 import { setStudioLocale } from '../../i18n'
+import { replaceSourceBlock, splitMarkdownIntoSourceBlocks } from './liveMarkdownBlocks'
 import { toggleMarkdownTaskAtLine } from './markdownBlocks'
+import { formatReadableWeftRef, parseInlineWeftTokens } from './markdownTokens'
+import { detectMentionTrigger } from './mentionSources'
 import { WeftMarkdown } from './WeftMarkdown'
 
 beforeEach(() => {
@@ -187,5 +191,117 @@ describe('WeftMarkdown creator rendering engine', () => {
     expect(screen.queryByText('line22')).toBeNull()
     fireEvent.click(screen.getByTestId('weft-code-collapse-btn'))
     expect(screen.getByText('line22')).toBeInTheDocument()
+  })
+
+  it('parses readable @[Label](weft://asset|task|topic|module/...) refs, legacy bare refs, and #tag chips without breaking headings or hex colors', () => {
+    const tokens = parseInlineWeftTokens(
+      '参考 @[暖纸主视觉](weft://asset/ast_01) 与 @[双语审核](weft://task/tsk_02)、@[瑞士排版](weft://topic/top_03)、@[设计规范](weft://module/mod_04) 及旧引用 weft://asset/ast_old，配色 #141413 和 #fff 不拆，标签 #设计系统 #m12-live 生效，网址 https://weft.dev#sec 不拆。',
+    )
+
+    expect(tokens).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: 'asset', assetId: 'ast_01', label: '暖纸主视觉' }),
+        expect.objectContaining({ kind: 'entity', entityKind: 'task', entityId: 'tsk_02', label: '双语审核' }),
+        expect.objectContaining({ kind: 'entity', entityKind: 'topic', entityId: 'top_03', label: '瑞士排版' }),
+        expect.objectContaining({ kind: 'entity', entityKind: 'module', entityId: 'mod_04', label: '设计规范' }),
+        expect.objectContaining({ kind: 'asset', assetId: 'ast_old' }),
+        expect.objectContaining({ kind: 'tag', tag: '设计系统' }),
+        expect.objectContaining({ kind: 'tag', tag: 'm12-live' }),
+      ]),
+    )
+
+    const tagNames = tokens.filter((tk) => tk.kind === 'tag').map((tk) => tk.tag)
+    expect(tagNames).toEqual(['设计系统', 'm12-live'])
+    expect(formatReadableWeftRef('asset', 'ast_01', '暖纸 [封面]')).toBe(
+      '@[暖纸 封面](weft://asset/ast_01)',
+    )
+  })
+
+  it('renders readable multi-entity chips and #tag chips with live router navigation and standalone readable asset cards', () => {
+    function LocationProbe() {
+      const loc = useLocation()
+      return <div data-testid="location-probe">{`${loc.pathname}${loc.search}`}</div>
+    }
+
+    const doc = [
+      '# 瑞士暖纸指南',
+      '',
+      '关联 @[审核译文](weft://task/tsk_9) · @[视觉主题](weft://topic/top_7) · @[排版模块](weft://module/mod_3) · #暖纸排版 与 #141413。',
+      '',
+      '@[封面大图](weft://asset/ast_cover_01)',
+    ].join('\n')
+
+    const onAssetClick = vi.fn()
+    render(
+      <MemoryRouter initialEntries={['/build/prj_01']}>
+        <Routes>
+          <Route
+            path="*"
+            element={
+              <>
+                <WeftMarkdown content={doc} showToolbar={false} onAssetClick={onAssetClick} />
+                <LocationProbe />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    // Heading preserved and hex color not rendered as tag chip
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('瑞士暖纸指南')
+    expect(screen.queryByTestId('weft-tag-chip-141413')).toBeNull()
+
+    // Standalone readable asset card renders readable label without raw ULID
+    const card = screen.getByTestId('weft-asset-card-ast_cover_01')
+    expect(card).toHaveTextContent('封面大图')
+    fireEvent.click(card)
+    expect(onAssetClick).toHaveBeenCalledWith('ast_cover_01')
+
+    // Task -> /tasks?task=<id>
+    fireEvent.click(screen.getByTestId('weft-task-chip-tsk_9'))
+    expect(screen.getByTestId('location-probe')).toHaveTextContent('/tasks?task=tsk_9')
+
+    // Topic -> /topics?topic=<id>
+    fireEvent.click(screen.getByTestId('weft-topic-chip-top_7'))
+    expect(screen.getByTestId('location-probe')).toHaveTextContent('/topics?topic=top_7')
+
+    // Module -> /topics?module=<id>
+    fireEvent.click(screen.getByTestId('weft-module-chip-mod_3'))
+    expect(screen.getByTestId('location-probe')).toHaveTextContent('/topics?module=mod_3')
+
+    // #tag -> /library?q=tag:<tag>
+    fireEvent.click(screen.getByTestId('weft-tag-chip-暖纸排版'))
+    expect(screen.getByTestId('location-probe')).toHaveTextContent(
+      `/library?q=${encodeURIComponent('tag:暖纸排版')}`,
+    )
+  })
+
+  it('splits and replaces markdown source blocks losslessly and detects @ and / triggers accurately', () => {
+    const md = ['# 标题', '', '第一段说明', '', '```ts\nconst a = 1\n\nconst b = 2\n```', '', '- [ ] 任务'].join('\n')
+    const blocks = splitMarkdownIntoSourceBlocks(md)
+    expect(blocks.length).toBe(4)
+    expect(blocks[0].raw).toBe('# 标题')
+    expect(blocks[2].raw).toContain('const b = 2')
+
+    const updated = replaceSourceBlock(md, blocks[1], '更新后的段落')
+    expect(updated).toContain('# 标题')
+    expect(updated).toContain('更新后的段落')
+    expect(updated).toContain('const b = 2')
+
+    expect(detectMentionTrigger('参考 @暖纸', 6)).toEqual({
+      mode: 'mention',
+      start: 3,
+      end: 6,
+      query: '暖纸',
+    })
+    expect(detectMentionTrigger('user@example.com', 10)).toBeNull()
+    expect(detectMentionTrigger('/check', 6, true)).toEqual({
+      mode: 'slash',
+      start: 0,
+      end: 6,
+      query: 'check',
+    })
+    expect(detectMentionTrigger('/check', 6, false)).toBeNull()
   })
 })

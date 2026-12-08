@@ -8,6 +8,7 @@ import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { PackAuditRing } from '../monetize/PackAuditRing'
+import { AssetInspector } from '../vault/AssetInspector'
 import { BuildPage } from './BuildPage'
 import { BuildProjectSwitcher } from './BuildProjectSwitcher'
 import { MarkdownFormatBar } from './MarkdownFormatBar'
@@ -227,21 +228,21 @@ describe('BuildProjectSwitcher, MarkdownFormatBar, PackAuditRing & BuildPage', (
     fireEvent.click(screen.getByTestId('md-btn-collapse'))
     expect(textarea.value).toContain('<details>')
 
-    // Visual asset picker popover (project tab -> insert weft://asset/ast_hero)
+    // Visual asset picker popover (project tab -> insert readable @[暖纸主视觉封面](weft://asset/ast_hero))
     fireEvent.click(screen.getByTestId('md-btn-insert-asset'))
     expect(screen.getByTestId('md-asset-picker-popover')).toBeInTheDocument()
     expect(screen.getByTestId('md-asset-option-ast_hero')).toHaveTextContent('暖纸主视觉封面')
     fireEvent.click(screen.getByTestId('md-asset-option-ast_hero'))
-    expect(textarea.value).toContain('weft://asset/ast_hero')
+    expect(textarea.value).toContain('@[暖纸主视觉封面](weft://asset/ast_hero)')
 
-    // Switch to vault tab and insert vault asset
+    // Switch to vault tab and insert vault asset in readable format
     fireEvent.click(screen.getByTestId('md-btn-insert-asset'))
     fireEvent.click(screen.getByTestId('md-asset-tab-vault'))
     await waitFor(() => {
       expect(screen.getByTestId('md-asset-option-ast_vault_9')).toBeInTheDocument()
     })
     fireEvent.click(screen.getByTestId('md-asset-option-ast_vault_9'))
-    expect(textarea.value).toContain('weft://asset/ast_vault_9')
+    expect(textarea.value).toContain('@[Vault Audio Loop](weft://asset/ast_vault_9)')
   })
 
   it('renders PackAuditRing readiness score and routes 1-click Fix actions properly', () => {
@@ -300,12 +301,20 @@ describe('BuildProjectSwitcher, MarkdownFormatBar, PackAuditRing & BuildPage', (
     expect(onFocusCheckout).toHaveBeenCalledTimes(1)
   })
 
-  it('renders BuildPage in PageFrame without fixed sidebar, tracks dirty/Cmd+S save & resolves asset titles', async () => {
+  it('renders BuildPage with 2-row header, LiveMarkdownEditor default mode, @ and / popovers, task sync & Cmd+S save', async () => {
     const patchCalls: Array<{ url: string; body: string }> = []
+    const syncCalls: string[] = []
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input)
       if (url === '/api/v1/projects' && (!init?.method || init.method === 'GET')) {
         return new Response(JSON.stringify({ items: SAMPLE_PROJECTS }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url === '/api/v1/projects/prj_01:sync-tasks' && init?.method === 'POST') {
+        syncCalls.push(url)
+        return new Response(JSON.stringify({ synced: 2, created: 2, updated: 0 }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         })
@@ -322,6 +331,33 @@ describe('BuildProjectSwitcher, MarkdownFormatBar, PackAuditRing & BuildPage', (
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         })
+      }
+      if (url === '/api/v1/tasks') {
+        return new Response(
+          JSON.stringify({ items: [{ id: 'tsk_demo_1', title: '校验双语翻译', status: 'todo' }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url === '/api/v1/topics') {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 'top_demo_1',
+                name: '暖纸视觉体系',
+                color: '#c27803',
+                modules: [{ id: 'mod_demo_1', topic_id: 'top_demo_1', name: '网格规范模块' }],
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url === '/api/v1/tags') {
+        return new Response(
+          JSON.stringify({ items: [{ key: 'tag:ui', ns: 'tag', value: 'ui', count: 5 }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
       }
       return new Response(JSON.stringify({ items: [] }), {
         status: 200,
@@ -343,29 +379,73 @@ describe('BuildProjectSwitcher, MarkdownFormatBar, PackAuditRing & BuildPage', (
 
     await waitFor(() => {
       expect(screen.getByTestId('build-page')).toBeInTheDocument()
+      expect(screen.getByTestId('build-header-row-1')).toBeInTheDocument()
+      expect(screen.getByTestId('build-header-row-2')).toBeInTheDocument()
       expect(screen.getByTestId('build-project-switcher-trigger')).toBeInTheDocument()
-      expect(screen.getByTestId('markdown-format-bar')).toBeInTheDocument()
-      expect(screen.getByTestId('build-blueprint-textarea')).toBeInTheDocument()
+      expect(screen.getByTestId('live-markdown-editor')).toBeInTheDocument()
     })
 
-    // Zero 2nd fixed sidebar <aside>
+    // Zero 2nd fixed sidebar <aside> and format bar collapsed by default for +130px height
     expect(container.querySelector('aside')).toBeNull()
+    expect(screen.queryByTestId('markdown-format-bar')).toBeNull()
 
-    // Preview resolves weft://asset/ast_hero to human title instead of raw ID
-    expect(screen.getByTestId('weft-md-rendered')).toHaveTextContent('暖纸主视觉封面')
+    // Live mode renders weft://asset/ast_hero as human-readable card immediately
+    expect(screen.getByTestId('live-md-rendered-1')).toHaveTextContent('暖纸主视觉封面')
 
-    // Starts saved, becomes dirty on edit, Cmd+S triggers PATCH and returns to saved
-    expect(screen.getByTestId('build-save-status')).toHaveAttribute('data-state', 'saved')
-    fireEvent.change(screen.getByTestId('build-blueprint-textarea'), {
-      target: { value: '# 更新后的蓝图\n\nweft://asset/ast_hero' },
+    // Linked Assets popover pill opens ProjectAssetStrip inside floating glass popover
+    fireEvent.click(screen.getByTestId('build-linked-assets-trigger'))
+    expect(screen.getByTestId('build-linked-assets-popover')).toBeInTheDocument()
+    expect(screen.getByTestId('project-asset-insert-ast_hero')).toBeInTheDocument()
+
+    // Click block 0 to activate Obsidian-style inline block textarea, test @ mention insertion
+    fireEvent.click(screen.getByTestId('live-md-block-0'))
+    const liveTextarea = screen.getByTestId('live-md-block-textarea') as HTMLTextAreaElement
+    expect(liveTextarea.value).toBe('# 暖纸设计套件')
+
+    // Trigger @ mention popover and insert a task mention
+    fireEvent.change(liveTextarea, { target: { value: '# 暖纸设计套件 @校验' } })
+    await waitFor(() => {
+      expect(screen.getByTestId('markdown-mention-popover')).toHaveAttribute('data-mode', 'mention')
+      expect(screen.getByTestId('mention-option-task-tsk_demo_1')).toBeInTheDocument()
     })
-    expect(screen.getByTestId('build-save-status')).toHaveAttribute('data-state', 'dirty')
+    fireEvent.click(screen.getByTestId('mention-option-task-tsk_demo_1'))
+    expect(liveTextarea.value).toContain('@[校验双语翻译](weft://task/tsk_demo_1)')
 
+    // Finish block editing via Cmd+Enter -> returns to live rendered chips
+    fireEvent.keyDown(liveTextarea, { key: 'Enter', metaKey: true })
+    expect(screen.queryByTestId('live-md-block-textarea')).toBeNull()
+    expect(screen.getByTestId('weft-task-chip-tsk_demo_1')).toHaveTextContent('校验双语翻译')
+
+    // Add new block and trigger `/` slash menu -> insert checklist
+    fireEvent.click(screen.getByTestId('live-md-add-block'))
+    const newBlockTa = screen.getByTestId('live-md-block-textarea') as HTMLTextAreaElement
+    fireEvent.change(newBlockTa, { target: { value: '/check' } })
+    await waitFor(() => {
+      expect(screen.getByTestId('markdown-mention-popover')).toHaveAttribute('data-mode', 'slash')
+      expect(screen.getByTestId('slash-option-checklist')).toBeInTheDocument()
+    })
+    fireEvent.keyDown(newBlockTa, { key: 'Enter' })
+    expect(newBlockTa.value).toBe('- [ ] ')
+
+    // Dirty -> Cmd+S triggers PATCH and returns to saved
+    expect(screen.getByTestId('build-save-status')).toHaveAttribute('data-state', 'dirty')
     fireEvent.keyDown(window, { key: 's', metaKey: true })
     await waitFor(() => {
       expect(patchCalls.length).toBe(1)
       expect(screen.getByTestId('build-save-status')).toHaveAttribute('data-state', 'saved')
     })
+
+    // Sync Tasks button calls :sync-tasks endpoint
+    fireEvent.click(screen.getByTestId('build-sync-tasks'))
+    await waitFor(() => {
+      expect(syncCalls).toEqual(['/api/v1/projects/prj_01:sync-tasks'])
+    })
+
+    // Switch to Split mode and toggle Format Bar cleanly
+    fireEvent.click(screen.getByTestId('build-mode-split'))
+    expect(screen.getByTestId('build-blueprint-textarea')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('build-format-bar-toggle'))
+    expect(screen.getByTestId('markdown-format-bar')).toBeInTheDocument()
 
     // 1-click Export .md button works cleanly
     const origCreateObjectURL = URL.createObjectURL
@@ -376,5 +456,57 @@ describe('BuildProjectSwitcher, MarkdownFormatBar, PackAuditRing & BuildPage', (
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
     URL.createObjectURL = origCreateObjectURL
     URL.revokeObjectURL = origRevokeObjectURL
+  })
+
+  it('supports @ mentions inside AssetInspector note textarea without triggering slash menu', async () => {
+    const heroAsset = SAMPLE_PROJECTS[0].assets![0].asset!
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.startsWith('/api/v1/vault/assets/ast_hero')) {
+        return new Response(JSON.stringify(heroAsset), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.startsWith('/api/v1/vault/assets')) {
+        return new Response(JSON.stringify({ items: [heroAsset] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url === '/api/v1/topics') {
+        return new Response(
+          JSON.stringify({ items: [{ id: 'top_note_1', name: '创作者手册' }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    const qc = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <AssetInspector assetId={heroAsset.id} initialAsset={heroAsset} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    const noteTextarea = screen.getByTestId('asset-inspector-note-textarea') as HTMLTextAreaElement
+
+    // Slash menu stays disabled inside note box
+    fireEvent.change(noteTextarea, { target: { value: '/h1' } })
+    expect(screen.queryByTestId('markdown-mention-popover')).toBeNull()
+
+    // @ mention opens and inserts readable topic reference
+    fireEvent.change(noteTextarea, { target: { value: '关联 @创作者' } })
+    await waitFor(() => {
+      expect(screen.getByTestId('mention-option-topic-top_note_1')).toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByTestId('mention-option-topic-top_note_1'))
+    expect(noteTextarea.value).toContain('@[创作者手册](weft://topic/top_note_1)')
   })
 })

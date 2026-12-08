@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Save, Trash2 } from 'lucide-react'
 import {
@@ -8,13 +8,17 @@ import {
   type TranslationDTO,
   type TranslationLocale,
 } from '../../api/endpoints/translate'
+import type { ProjectAssetLinkDTO } from '../../api/types.gen'
 import type { AssetPreviewMeta } from '../../components/markdown/AssetRefChip'
+import { LiveMarkdownEditor } from '../../components/markdown/LiveMarkdownEditor'
 import { toggleMarkdownTaskAtLine } from '../../components/markdown/markdownBlocks'
+import { MarkdownMentionPopover } from '../../components/markdown/MarkdownMentionPopover'
 import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
 import { Button } from '../../components/ui/Button'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useCraftT } from '../../i18n/craftCopy'
 import { useUIStore } from '../../state/ui'
+import type { BuildEditorMode } from './ProjectEditorHeader'
 
 interface ProjectBilingualPaneProps {
   projectId: string
@@ -26,8 +30,9 @@ interface ProjectBilingualPaneProps {
   originalDoc: string
   onOriginalDocChange: (nextDoc: string) => void
   translation?: TranslationDTO
-  editorMode: 'edit' | 'split' | 'preview'
+  editorMode: BuildEditorMode
   readOnly: boolean
+  projectAssets?: ProjectAssetLinkDTO[]
   assetTitleMap: Record<string, string>
   assetMetaMap: Record<string, AssetPreviewMeta>
   onAssetClick: (assetId: string) => void
@@ -45,6 +50,7 @@ export function ProjectBilingualPane({
   translation,
   editorMode,
   readOnly,
+  projectAssets,
   assetTitleMap,
   assetMetaMap,
   onAssetClick,
@@ -52,6 +58,7 @@ export function ProjectBilingualPane({
   const { ct } = useCraftT()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
+  const transTextareaRef = useRef<HTMLTextAreaElement>(null)
 
   const syncKey = `${projectId}:${targetLocale}:${translation?.updated_at ?? 'empty'}`
   const [draft, setDraft] = useState({
@@ -171,7 +178,6 @@ export function ProjectBilingualPane({
         data-testid="project-bilingual-split"
         className="grid min-h-0 flex-1 grid-cols-1 divide-y divide-[var(--line)] overflow-hidden lg:grid-cols-2 lg:divide-x lg:divide-y-0"
       >
-        {/* Left: Original Source */}
         <div className="flex min-h-0 flex-col overflow-hidden">
           <div className="border-b border-[var(--line)] bg-[var(--bg-rail)]/40 px-4 py-2">
             <div className="truncate text-xs font-semibold text-[var(--ink)]">{originalTitle}</div>
@@ -179,7 +185,17 @@ export function ProjectBilingualPane({
               {originalSummary || ct('bilingual.leftSource')}
             </div>
           </div>
-          {editorMode === 'preview' ? (
+          {editorMode === 'live' ? (
+            <LiveMarkdownEditor
+              value={originalDoc}
+              onChange={onOriginalDocChange}
+              readOnly={readOnly}
+              projectAssets={projectAssets}
+              assetTitleMap={assetTitleMap}
+              assetMetaMap={assetMetaMap}
+              onAssetClick={onAssetClick}
+            />
+          ) : editorMode === 'preview' ? (
             <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--bg-surface)] px-5 pt-4 pb-24">
               <WeftMarkdown
                 content={originalDoc}
@@ -205,10 +221,20 @@ export function ProjectBilingualPane({
           )}
         </div>
 
-        {/* Right: Target Translation */}
         <div className="flex min-h-0 flex-col overflow-hidden">
           {translationMetaInputs}
-          {editorMode === 'preview' ? (
+          {editorMode === 'live' ? (
+            <LiveMarkdownEditor
+              value={active.markdownDoc}
+              onChange={(nextDoc) => setDraft({ ...active, markdownDoc: nextDoc })}
+              readOnly={readOnly}
+              placeholder={ct('bilingual.markdownPlaceholder', { locale: localeLabel })}
+              projectAssets={projectAssets}
+              assetTitleMap={assetTitleMap}
+              assetMetaMap={assetMetaMap}
+              onAssetClick={onAssetClick}
+            />
+          ) : editorMode === 'preview' ? (
             <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--bg-surface)] px-5 pt-4 pb-24">
               <WeftMarkdown
                 content={active.markdownDoc}
@@ -221,14 +247,24 @@ export function ProjectBilingualPane({
               />
             </div>
           ) : (
-            <textarea
-              data-testid="bilingual-translation-textarea"
-              value={active.markdownDoc}
-              disabled={readOnly}
-              onChange={(e) => setDraft({ ...active, markdownDoc: e.target.value })}
-              placeholder={ct('bilingual.markdownPlaceholder', { locale: localeLabel })}
-              className="min-h-0 flex-1 resize-none bg-[var(--bg-canvas)] px-5 pt-4 pb-24 font-mono text-xs leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
-            />
+            <>
+              <textarea
+                ref={transTextareaRef}
+                data-testid="bilingual-translation-textarea"
+                value={active.markdownDoc}
+                disabled={readOnly}
+                onChange={(e) => setDraft({ ...active, markdownDoc: e.target.value })}
+                placeholder={ct('bilingual.markdownPlaceholder', { locale: localeLabel })}
+                className="min-h-0 flex-1 resize-none bg-[var(--bg-canvas)] px-5 pt-4 pb-24 font-mono text-xs leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+              />
+              <MarkdownMentionPopover
+                textareaRef={transTextareaRef}
+                value={active.markdownDoc}
+                onChange={(nextDoc) => setDraft({ ...active, markdownDoc: nextDoc })}
+                projectAssets={projectAssets}
+                disabled={readOnly}
+              />
+            </>
           )}
         </div>
       </div>
@@ -238,37 +274,60 @@ export function ProjectBilingualPane({
   return (
     <div data-testid={`project-translation-${targetLocale}`} className="flex min-h-0 flex-1 flex-col">
       {translationMetaInputs}
-      <div
-        className={`min-h-0 flex-1 overflow-hidden ${
-          editorMode === 'split'
-            ? 'grid grid-cols-1 divide-y lg:grid-cols-2 lg:divide-x lg:divide-y-0'
-            : 'flex'
-        } divide-[var(--line)]`}
-      >
-        {(editorMode === 'edit' || editorMode === 'split') && (
-          <textarea
-            data-testid="bilingual-translation-textarea"
-            value={active.markdownDoc}
-            disabled={readOnly}
-            onChange={(e) => setDraft({ ...active, markdownDoc: e.target.value })}
-            placeholder={ct('bilingual.markdownPlaceholder', { locale: localeLabel })}
-            className="h-full min-h-0 w-full flex-1 resize-none bg-[var(--bg-canvas)] px-5 pt-4 pb-24 font-mono text-xs leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
-          />
-        )}
-        {(editorMode === 'preview' || editorMode === 'split') && (
-          <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--bg-surface)] px-5 pt-4 pb-24">
-            <WeftMarkdown
-              content={active.markdownDoc}
-              showToolbar={false}
-              emptyText={ct('bilingual.emptyHint', { locale: localeLabel })}
-              assetTitleMap={assetTitleMap}
-              assetMetaMap={assetMetaMap}
-              onAssetClick={onAssetClick}
-              onToggleTask={readOnly ? undefined : handleToggleTranslatedTask}
-            />
-          </div>
-        )}
-      </div>
+      {editorMode === 'live' ? (
+        <LiveMarkdownEditor
+          value={active.markdownDoc}
+          onChange={(nextDoc) => setDraft({ ...active, markdownDoc: nextDoc })}
+          readOnly={readOnly}
+          placeholder={ct('bilingual.markdownPlaceholder', { locale: localeLabel })}
+          projectAssets={projectAssets}
+          assetTitleMap={assetTitleMap}
+          assetMetaMap={assetMetaMap}
+          onAssetClick={onAssetClick}
+        />
+      ) : (
+        <div
+          className={`min-h-0 flex-1 overflow-hidden ${
+            editorMode === 'split'
+              ? 'grid grid-cols-1 divide-y lg:grid-cols-2 lg:divide-x lg:divide-y-0'
+              : 'flex'
+          } divide-[var(--line)]`}
+        >
+          {(editorMode === 'edit' || editorMode === 'split') && (
+            <>
+              <textarea
+                ref={transTextareaRef}
+                data-testid="bilingual-translation-textarea"
+                value={active.markdownDoc}
+                disabled={readOnly}
+                onChange={(e) => setDraft({ ...active, markdownDoc: e.target.value })}
+                placeholder={ct('bilingual.markdownPlaceholder', { locale: localeLabel })}
+                className="h-full min-h-0 w-full flex-1 resize-none bg-[var(--bg-canvas)] px-5 pt-4 pb-24 font-mono text-xs leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+              />
+              <MarkdownMentionPopover
+                textareaRef={transTextareaRef}
+                value={active.markdownDoc}
+                onChange={(nextDoc) => setDraft({ ...active, markdownDoc: nextDoc })}
+                projectAssets={projectAssets}
+                disabled={readOnly}
+              />
+            </>
+          )}
+          {(editorMode === 'preview' || editorMode === 'split') && (
+            <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--bg-surface)] px-5 pt-4 pb-24">
+              <WeftMarkdown
+                content={active.markdownDoc}
+                showToolbar={false}
+                emptyText={ct('bilingual.emptyHint', { locale: localeLabel })}
+                assetTitleMap={assetTitleMap}
+                assetMetaMap={assetMetaMap}
+                onAssetClick={onAssetClick}
+                onToggleTask={readOnly ? undefined : handleToggleTranslatedTask}
+              />
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }

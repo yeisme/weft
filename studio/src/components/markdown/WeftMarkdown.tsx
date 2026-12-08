@@ -18,7 +18,7 @@ import {
   parseMarkdownBlocks,
   stripMarkdownToPlainText,
 } from './markdownBlocks'
-import { extractMarkdownSections } from './markdownTokens'
+import { extractMarkdownSections, type NonAssetEntityKind } from './markdownTokens'
 import { WeftMarkdownBlocks } from './WeftMarkdownBlocks'
 
 export type MarkdownViewMode = 'rendered' | 'source' | 'split'
@@ -35,10 +35,13 @@ export interface WeftMarkdownProps {
   emptyText?: string
   maxHeightClass?: string
   testId?: string
+  lineOffset?: number
   assetTitleMap?: Record<string, string>
   assetMetaMap?: Record<string, AssetPreviewMeta>
   onVariableClick?: (varName: string) => void
   onAssetClick?: (assetId: string) => void
+  onEntityClick?: (kind: NonAssetEntityKind, id: string) => void
+  onTagClick?: (tag: string) => void
   onToggleTask?: (lineIndex: number, nextChecked: boolean) => void
 }
 
@@ -54,10 +57,13 @@ export function WeftMarkdown({
   emptyText,
   maxHeightClass = '',
   testId = 'weft-markdown',
+  lineOffset = 0,
   assetTitleMap,
   assetMetaMap,
   onVariableClick,
   onAssetClick,
+  onEntityClick,
+  onTagClick,
   onToggleTask,
 }: WeftMarkdownProps) {
   const effectiveShowMeta = !hideMeta && showMeta !== false && showMetaStrip
@@ -69,7 +75,7 @@ export function WeftMarkdown({
   const [tocOpen, setTocOpen] = useState(false)
 
   const sections = useMemo(() => extractMarkdownSections(content), [content])
-  const blocks = useMemo(() => parseMarkdownBlocks(content), [content])
+  const blocks = useMemo(() => parseMarkdownBlocks(content, lineOffset), [content, lineOffset])
   const stats = useMemo(() => computeMarkdownStats(content), [content])
 
   const sectionByTitle = useMemo(() => {
@@ -240,6 +246,8 @@ export function WeftMarkdown({
               assetMetaMap={assetMetaMap}
               onVariableClick={onVariableClick}
               onAssetClick={onAssetClick}
+              onEntityClick={onEntityClick}
+              onTagClick={onTagClick}
               onToggleTask={onToggleTask}
               onCopySection={(raw) => void handleCopySection(raw)}
             />

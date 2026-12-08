@@ -5,10 +5,21 @@ export interface MarkdownSection {
   rawMarkdown: string
 }
 
+export type WeftEntityKind = 'asset' | 'task' | 'topic' | 'module'
+export type NonAssetEntityKind = 'task' | 'topic' | 'module'
+
 export type InlineWeftToken =
   | { kind: 'text'; value: string }
   | { kind: 'var'; name: string; raw: string }
-  | { kind: 'asset'; assetId: string; raw: string }
+  | { kind: 'asset'; assetId: string; label?: string; raw: string }
+  | {
+      kind: 'entity'
+      entityKind: NonAssetEntityKind
+      entityId: string
+      label?: string
+      raw: string
+    }
+  | { kind: 'tag'; tag: string; raw: string }
 
 export type AlertKind = 'NOTE' | 'TIP' | 'IMPORTANT' | 'WARNING' | 'CAUTION'
 
@@ -56,6 +67,18 @@ export const ALERT_META: Record<
 export interface SyntaxToken {
   type: 'plain' | 'keyword' | 'string' | 'number' | 'comment' | 'key' | 'fn' | 'var'
   text: string
+}
+
+export function formatReadableWeftRef(
+  kind: WeftEntityKind,
+  id: string,
+  label?: string,
+): string {
+  const cleanLabel = (label ?? '')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/[[\]()]/g, '')
+    .trim()
+  return `@[${cleanLabel || id}](weft://${kind}/${id})`
 }
 
 export function slugifyHeading(title: string, index: number): string {
@@ -118,8 +141,40 @@ export function extractMarkdownSections(markdown: string): MarkdownSection[] {
   })
 }
 
+const READABLE_WEFT_REF_RE =
+  /^@\[([^\]]+)\]\(weft:\/\/(asset|task|topic|module)\/([a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*)\)$/
+
+const BARE_WEFT_REF_RE =
+  /^weft:\/\/(asset|task|topic|module)\/([a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*)$/
+
 const INLINE_TOKEN_RE =
-  /(\{\{[a-zA-Z0-9_.-]+\}\}|weft:\/\/asset\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*)/g
+  /(\{\{[a-zA-Z0-9_.-]+\}\}|@\[[^\]]+\]\(weft:\/\/(?:asset|task|topic|module)\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\)|weft:\/\/(?:asset|task|topic|module)\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*|#[\p{L}\p{N}_](?:[\p{L}\p{N}_:-]{0,46}[\p{L}\p{N}_])?)/gu
+
+const TAG_BOUNDARY_RE = /[\s（(【[：:，,、；;]/u
+
+function isHexColorOrPureNumber(tag: string): boolean {
+  if (/^\d+$/.test(tag)) return true
+  if (/^[0-9a-fA-F]{6}$/.test(tag) || /^[0-9a-fA-F]{8}$/.test(tag)) return true
+  if (
+    /^(?:fff|FFF|000|111|222|333|444|555|666|777|888|999|aaa|AAA|bbb|BBB|ccc|CCC|ddd|DDD|eee|EEE)$/.test(
+      tag,
+    )
+  ) {
+    return true
+  }
+  if (/^(?=[0-9a-fA-F]*\d)[0-9a-fA-F]{3,4}$/.test(tag)) return true
+  return false
+}
+
+function pushTextToken(out: InlineWeftToken[], value: string): void {
+  if (!value) return
+  const last = out[out.length - 1]
+  if (last && last.kind === 'text') {
+    last.value += value
+  } else {
+    out.push({ kind: 'text', value })
+  }
+}
 
 export function parseInlineWeftTokens(text: string): InlineWeftToken[] {
   if (!text) return []
@@ -127,21 +182,61 @@ export function parseInlineWeftTokens(text: string): InlineWeftToken[] {
   let lastIndex = 0
   INLINE_TOKEN_RE.lastIndex = 0
   let match: RegExpExecArray | null = INLINE_TOKEN_RE.exec(text)
+
   while (match !== null) {
     if (match.index > lastIndex) {
-      out.push({ kind: 'text', value: text.slice(lastIndex, match.index) })
+      pushTextToken(out, text.slice(lastIndex, match.index))
     }
     const raw = match[0]
+
     if (raw.startsWith('{{') && raw.endsWith('}}')) {
       out.push({ kind: 'var', name: raw.slice(2, -2), raw })
-    } else if (raw.startsWith('weft://asset/')) {
-      out.push({ kind: 'asset', assetId: raw.slice('weft://asset/'.length), raw })
+    } else if (raw.startsWith('@[')) {
+      const readable = READABLE_WEFT_REF_RE.exec(raw)
+      if (readable) {
+        const label = readable[1].trim()
+        const entityKind = readable[2] as WeftEntityKind
+        const entityId = readable[3]
+        if (entityKind === 'asset') {
+          out.push({ kind: 'asset', assetId: entityId, label, raw })
+        } else {
+          out.push({ kind: 'entity', entityKind, entityId, label, raw })
+        }
+      } else {
+        pushTextToken(out, raw)
+      }
+    } else if (raw.startsWith('weft://')) {
+      const bare = BARE_WEFT_REF_RE.exec(raw)
+      if (bare) {
+        const entityKind = bare[1] as WeftEntityKind
+        const entityId = bare[2]
+        if (entityKind === 'asset') {
+          out.push({ kind: 'asset', assetId: entityId, raw })
+        } else {
+          out.push({ kind: 'entity', entityKind, entityId, raw })
+        }
+      } else {
+        pushTextToken(out, raw)
+      }
+    } else if (raw.startsWith('#')) {
+      const prevChar = match.index > 0 ? text[match.index - 1] : ''
+      const tagBody = raw.slice(1)
+      const validBoundary = prevChar === '' || TAG_BOUNDARY_RE.test(prevChar)
+      if (validBoundary && !isHexColorOrPureNumber(tagBody)) {
+        out.push({ kind: 'tag', tag: tagBody, raw })
+      } else {
+        pushTextToken(out, raw)
+      }
+    } else {
+      pushTextToken(out, raw)
     }
+
     lastIndex = match.index + raw.length
     match = INLINE_TOKEN_RE.exec(text)
   }
+
   if (lastIndex < text.length) {
-    out.push({ kind: 'text', value: text.slice(lastIndex) })
+    pushTextToken(out, text.slice(lastIndex))
   }
   return out
 }
