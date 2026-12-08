@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
+  Cloud,
   Coins,
   Download,
   Hammer,
@@ -27,23 +28,37 @@ import type {
 import { buildBuildUrl } from '../../app/router'
 import { Button } from '../../components/ui/Button'
 import { PageFrame } from '../../components/ui/PageFrame'
+import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { CloudDeployPanel } from './CloudDeployPanel'
+import { DeployQuickModal } from './DeployQuickModal'
 import { buildGumroadXListingMarkdown, formatMoney } from './monetizeCopy'
 import { ImportPreviewModal, NewPackModal } from './MonetizeModals'
 import { PackProductCard } from './PackProductCard'
 import { StorefrontPreviewModal } from './StorefrontPreviewModal'
+
+type MonetizeTab = 'packs' | 'deploy'
 
 export function MonetizePage() {
   const { locale, t } = useI18n()
   const { ct } = useCraftT()
   const qc = useQueryClient()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const pushToast = useUIStore((s) => s.pushToast)
+
+  const activeTab: MonetizeTab = searchParams.get('tab') === 'deploy' ? 'deploy' : 'packs'
+  const setActiveTab = (tab: MonetizeTab) => {
+    const next = new URLSearchParams(searchParams)
+    if (tab === 'deploy') next.set('tab', 'deploy')
+    else next.delete('tab')
+    setSearchParams(next, { replace: true })
+  }
 
   const importRef = useRef<HTMLInputElement>(null)
   const [importFile, setImportFile] = useState<File | null>(null)
@@ -52,6 +67,7 @@ export function MonetizePage() {
     project: CreatorProjectDTO
     locale: ShowcaseLocale
   } | null>(null)
+  const [deployProject, setDeployProject] = useState<CreatorProjectDTO | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [newOpen, setNewOpen] = useState(false)
 
@@ -154,41 +170,68 @@ export function MonetizePage() {
       subtitle={t('monetize.subtitle')}
       bottomClearance
       actions={
-        !daemonReadonly ? (
-          <>
-            <input
-              ref={importRef}
-              type="file"
-              accept=".weftpack,.zip"
-              className="hidden"
-              onChange={async (e) => {
-                const file = e.target.files?.[0]
-                e.target.value = ''
-                if (!file) return
-                try {
-                  const preview = await importPack(file, true)
-                  setImportFile(file)
-                  setImportPreview(preview)
-                } catch (err) {
-                  pushToast({
-                    tone: 'error',
-                    title: err instanceof Error ? err.message : String(err),
-                  })
-                }
-              }}
-            />
-            <Button size="sm" variant="secondary" onClick={() => importRef.current?.click()}>
-              <Upload className="h-3.5 w-3.5" />
-              <span>{t('monetize.importPack')}</span>
-            </Button>
-            <Button size="sm" variant="primary" onClick={() => setNewOpen(true)}>
-              <Plus className="h-3.5 w-3.5" />
-              <span>{t('monetize.newPack')}</span>
-            </Button>
-          </>
-        ) : undefined
+        <>
+          <SegmentedPill<MonetizeTab>
+            value={activeTab}
+            onChange={setActiveTab}
+            size="xs"
+            ariaLabel={t('monetize.tabsAria')}
+            options={[
+              {
+                value: 'packs',
+                label: t('monetize.tabPacks'),
+                icon: <Package className="h-3 w-3" />,
+                count: works.length,
+                testId: 'monetize-tab-packs',
+              },
+              {
+                value: 'deploy',
+                label: t('monetize.tabDeploy'),
+                icon: <Cloud className="h-3 w-3" />,
+                testId: 'monetize-tab-deploy',
+              },
+            ]}
+          />
+          {!daemonReadonly && activeTab === 'packs' && (
+            <>
+              <input
+                ref={importRef}
+                type="file"
+                accept=".weftpack,.zip"
+                className="hidden"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0]
+                  e.target.value = ''
+                  if (!file) return
+                  try {
+                    const preview = await importPack(file, true)
+                    setImportFile(file)
+                    setImportPreview(preview)
+                  } catch (err) {
+                    pushToast({
+                      tone: 'error',
+                      title: err instanceof Error ? err.message : String(err),
+                    })
+                  }
+                }}
+              />
+              <Button size="sm" variant="secondary" onClick={() => importRef.current?.click()}>
+                <Upload className="h-3.5 w-3.5" />
+                <span>{t('monetize.importPack')}</span>
+              </Button>
+              <Button size="sm" variant="primary" onClick={() => setNewOpen(true)}>
+                <Plus className="h-3.5 w-3.5" />
+                <span>{t('monetize.newPack')}</span>
+              </Button>
+            </>
+          )}
+        </>
       }
     >
+      {activeTab === 'deploy' ? (
+        <CloudDeployPanel projects={works} readOnly={daemonReadonly} />
+      ) : (
+        <>
       {/* 4 Independent Rounded Bento KPI Cards */}
       <div
         data-testid="monetize-kpi-bento"
@@ -267,6 +310,7 @@ export function MonetizePage() {
                 await host.copyText(buildGumroadXListingMarkdown(prj, locale))
                 pushToast({ tone: 'success', title: t('monetize.listingMdCopied') })
               }}
+              onQuickDeploy={() => setDeployProject(prj)}
               onOpenBuild={() => navigate(buildBuildUrl(prj.id))}
               onUpdatePricing={(patch, toastMessage) =>
                 handleUpdatePricing(prj, patch, toastMessage)
@@ -274,6 +318,18 @@ export function MonetizePage() {
             />
           ))}
         </div>
+      )}
+        </>
+      )}
+
+      {deployProject && (
+        <DeployQuickModal
+          key={deployProject.id}
+          project={deployProject}
+          readOnly={daemonReadonly}
+          onClose={() => setDeployProject(null)}
+          onOpenDeployTab={() => setActiveTab('deploy')}
+        />
       )}
 
       <StorefrontPreviewModal

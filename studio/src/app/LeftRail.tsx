@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   BarChart3,
+  CheckSquare,
   Clock,
   Code2,
   Cpu,
@@ -13,6 +14,7 @@ import {
   Image as ImageIcon,
   Inbox,
   Layers,
+  LayoutGrid,
   Moon,
   Music,
   PanelLeftClose,
@@ -21,6 +23,8 @@ import {
   Terminal,
 } from 'lucide-react'
 import { listProjects } from '../api/endpoints/projects'
+import { listTasks, tasksQueryKeys } from '../api/endpoints/tasks'
+import { listTopics, topicsQueryKeys } from '../api/endpoints/topics'
 import { addCollectionItem, getVaultFacets, listCollections } from '../api/endpoints/vault'
 import { PackBoxIcon, WeftMarkIcon } from '../components/icons/WeftIcons'
 import { localizeSmartFolderName, useI18n } from '../i18n'
@@ -65,12 +69,24 @@ export function LeftRail() {
     queryFn: ({ signal }) => listProjects(undefined, signal),
     staleTime: 20_000,
   })
+  const tasksQuery = useQuery({
+    queryKey: tasksQueryKeys.all,
+    queryFn: ({ signal }) => listTasks(undefined, signal),
+    staleTime: 20_000,
+  })
+  const topicsQuery = useQuery({
+    queryKey: topicsQueryKeys.all,
+    queryFn: ({ signal }) => listTopics(signal),
+    staleTime: 20_000,
+  })
 
   const facets = facetsQuery.data
   const collections = collectionsQuery.data?.items ?? []
   const smartFolders = collections.filter((c) => c.kind === 'smart')
   const folders = collections.filter((c) => c.kind === 'folder' || c.kind === 'board')
   const projects = projectsQuery.data?.items ?? []
+  const openTasksCount = (tasksQuery.data?.items ?? []).filter((t) => t.status !== 'done').length
+  const activeTopicsCount = (topicsQuery.data?.items ?? []).filter((tp) => tp.status !== 'archived').length
   const monetizedCount = projects.filter(
     (p) => p.stage === 'realized' || p.stage === 'monetized',
   ).length
@@ -272,6 +288,20 @@ export function LeftRail() {
             {t('nav.creator')}
           </div>
           <div className="space-y-0.5">
+            <NavRow
+              label={t('nav.tasks')}
+              count={openTasksCount}
+              active={location.pathname === '/tasks'}
+              icon={<CheckSquare className="h-3.5 w-3.5" />}
+              onClick={() => navigate('/tasks')}
+            />
+            <NavRow
+              label={t('nav.topics')}
+              count={activeTopicsCount}
+              active={location.pathname === '/topics'}
+              icon={<LayoutGrid className="h-3.5 w-3.5" />}
+              onClick={() => navigate('/topics')}
+            />
             <NavRow
               label={t('nav.build')}
               count={projects.length}
