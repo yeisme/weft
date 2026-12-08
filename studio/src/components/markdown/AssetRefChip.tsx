@@ -1,7 +1,24 @@
 import { useState } from 'react'
-import { ExternalLink, Image as ImageIcon } from 'lucide-react'
+import {
+  ArrowUpRight,
+  ExternalLink,
+  FileCode2,
+  Film,
+  Globe,
+  Image as ImageIcon,
+  Music,
+} from 'lucide-react'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import { useI18n } from '../../i18n'
+import { useCraftT } from '../../i18n/craftCopy'
+
+export interface AssetPreviewMeta {
+  title?: string
+  media_kind?: string
+  tags?: string[]
+  thumb_url?: string
+  summary?: string
+}
 
 interface AssetRefChipProps {
   assetId: string
@@ -67,5 +84,78 @@ export function AssetRefChip({ assetId, title, onInspect }: AssetRefChipProps) {
         </span>
       )}
     </span>
+  )
+}
+
+interface AssetPreviewCardProps {
+  assetId: string
+  title?: string
+  meta?: AssetPreviewMeta
+  onInspect?: (assetId: string) => void
+}
+
+export function AssetPreviewCard({ assetId, title, meta, onInspect }: AssetPreviewCardProps) {
+  const { t } = useI18n()
+  const { ct } = useCraftT()
+  const [thumbFailed, setThumbFailed] = useState(false)
+
+  const resolvedTitle = meta?.title?.trim() || title?.trim() || assetId
+  const thumbUrl = meta?.thumb_url || resolveAssetMediaUrl(assetId, 'thumb256')
+  const kind = meta?.media_kind || 'image'
+  const tags = (meta?.tags ?? []).slice(0, 3)
+
+  const KindIcon =
+    kind === 'audio'
+      ? Music
+      : kind === 'video'
+        ? Film
+        : kind === 'interactive'
+          ? Globe
+          : kind === 'document'
+            ? FileCode2
+            : ImageIcon
+
+  const kindLabel =
+    kind === 'image' || kind === 'document' || kind === 'video' || kind === 'audio' || kind === 'interactive'
+      ? t(`media.${kind}` as 'media.image')
+      : kind
+
+  return (
+    <button
+      type="button"
+      data-testid={`weft-asset-card-${assetId}`}
+      onClick={() => onInspect?.(assetId)}
+      className="group my-2.5 flex w-full items-center gap-3 rounded-[7px] border border-[var(--line)] bg-[var(--bg-canvas)] p-2 text-left transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--bg-hover)] cursor-pointer"
+    >
+      <span className="flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)]">
+        {!thumbFailed ? (
+          <img
+            src={thumbUrl}
+            alt={resolvedTitle}
+            loading="lazy"
+            onError={() => setThumbFailed(true)}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <KindIcon className="h-4 w-4 stroke-[1.5] text-[var(--ink-3)]" />
+        )}
+      </span>
+
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-xs font-semibold text-[var(--ink)] group-hover:text-[var(--signal)]">
+          {resolvedTitle}
+        </span>
+        <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--ink-3)]">
+          <span>{kindLabel}</span>
+          {tags.length > 0 && <span>· {tags.map((tg) => `#${tg}`).join(' ')}</span>}
+          {tags.length === 0 && <span className="font-mono">weft://asset/{assetId.slice(0, 14)}</span>}
+        </span>
+      </span>
+
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-1 text-[10px] font-medium text-[var(--ink-2)] group-hover:text-[var(--ink)]">
+        <span>{ct('md.openAsset')}</span>
+        <ArrowUpRight className="h-3 w-3" />
+      </span>
+    </button>
   )
 }

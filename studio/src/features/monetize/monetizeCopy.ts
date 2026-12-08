@@ -1,4 +1,6 @@
 import type { CreatorProjectDTO, LicenseTier } from '../../api/types.gen'
+import type { StudioLocale } from '../../i18n'
+import { formatCraftCopy } from '../../i18n/craftCopy'
 
 export type CommercialLicenseTab = 'personal' | 'commercial' | 'team' | 'mit'
 
@@ -103,23 +105,88 @@ export function resolveTierPrices(prj: CreatorProjectDTO): {
   }
 }
 
-export function buildTierSummaryLine(prj: CreatorProjectDTO): string {
+export function buildTierSummaryLine(prj: CreatorProjectDTO, locale: StudioLocale = 'en'): string {
   const tab = resolveCommercialTab(prj)
-  if (tab === 'mit' || prj.price_cents === 0) {
-    return 'MIT · Open License · Free ($0)'
-  }
   const cur = prj.currency || 'USD'
+  if (tab === 'mit' || prj.price_cents === 0) {
+    return formatCraftCopy(locale, 'monetize.tierFree', { price: formatMoney(0, cur) })
+  }
   const prices = resolveTierPrices(prj)
-  return `Personal ${formatMoney(prices.personal, cur)} · Commercial ${formatMoney(prices.commercial, cur)} · Team ${formatMoney(prices.team, cur)}`
+  return formatCraftCopy(locale, 'monetize.tierPaid', {
+    personal: formatMoney(prices.personal, cur),
+    commercial: formatMoney(prices.commercial, cur),
+    team: formatMoney(prices.team, cur),
+  })
 }
 
-export function buildGumroadXListingMarkdown(prj: CreatorProjectDTO): string {
+const ROLE_LABEL_ZH: Record<string, string> = {
+  inspiration: '参考素材',
+  prototype: '过程原型',
+  deliverable: '成品文件',
+  pack_item: '包内交付项',
+}
+
+export function buildGumroadXListingMarkdown(
+  prj: CreatorProjectDTO,
+  locale: StudioLocale = 'en',
+): string {
   const itemCount = projectItemCount(prj)
   const isFree = prj.license_tier === 'free' || prj.price_cents === 0
   const cur = prj.currency || 'USD'
-  const headlinePrice = isFree ? 'Free (MIT)' : formatMoney(prj.price_cents, cur)
   const prices = resolveTierPrices(prj)
   const tagLine = (prj.tags ?? []).map((t) => `#${t}`).join(' ')
+
+  if (locale === 'zh-CN') {
+    const headlinePrice = isFree ? '免费（MIT）' : formatMoney(prj.price_cents, cur)
+    const assetBullets = (prj.assets ?? [])
+      .slice(0, 8)
+      .map((link) => `- ${link.asset?.title || link.asset_id}（${ROLE_LABEL_ZH[link.role] ?? link.role}）`)
+
+    const listing = [
+      `# ${prj.title}`,
+      '',
+      prj.summary || '基于 Weft 本地整理并打包的可迁移素材产品包。',
+      '',
+      '## 内容清单',
+      itemCount > 0
+        ? `- **包含 ${itemCount} 项精选素材**，封装于带 SHA-256 校验的 \`.weftpack\` 档案`
+        : '- 便携式 `.weftpack` 档案，内置 SHA-256 内容完整性校验',
+      '- 隐私安全导出（自动排除私密素材，不含本机路径）',
+      '- 支持在 Weft 中一键导入（打包变现 → 导入 `.weftpack`）',
+      ...assetBullets,
+      '',
+      '## 授权与定价',
+      isFree
+        ? `- **MIT 开源免费**：${formatMoney(0, cur)}，个人与商业项目均可直接使用`
+        : [
+            `- **个人版**：${formatMoney(prices.personal, cur)} — 单人创作与个人项目`,
+            `- **商用版**：${formatMoney(prices.commercial, cur)} — 不限客户交付与商业项目`,
+            `- **团队版（10 席以内）**：${formatMoney(prices.team, cur)} — 工作室内部共享授权`,
+          ].join('\n'),
+      prj.showcase_url ? `\n- **获取链接**：${prj.showcase_url}` : '',
+      prj.markdown_doc ? `\n## 说明文档\n\n${prj.markdown_doc.trim()}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n')
+
+    const socialPost = [
+      '---',
+      '### 发布动态文案',
+      '',
+      `刚整理发布了 **${prj.title}**（${headlinePrice}）。`,
+      '',
+      prj.summary || '从本地 Weft 素材库直接封装成可离线导入的 .weftpack 产品包。',
+      itemCount > 0 ? `\n内含 ${itemCount} 项素材与完整说明文档，开箱即可导入。` : '',
+      prj.showcase_url ? `\n查看详情：${prj.showcase_url}` : '',
+      tagLine ? `\n${tagLine}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n')
+
+    return `${listing}\n\n${socialPost}\n`
+  }
+
+  const headlinePrice = isFree ? 'Free (MIT)' : formatMoney(prj.price_cents, cur)
   const assetBullets = (prj.assets ?? [])
     .slice(0, 8)
     .map((link) => `- ${link.asset?.title || link.asset_id} (${link.role})`)
@@ -139,7 +206,7 @@ export function buildGumroadXListingMarkdown(prj: CreatorProjectDTO): string {
     '',
     '## License & Pricing',
     isFree
-      ? '- **MIT / Free**: $0 — open for personal & commercial creator workflows'
+      ? `- **MIT / Free**: ${formatMoney(0, cur)} — open for personal & commercial creator workflows`
       : [
           `- **Personal**: ${formatMoney(prices.personal, cur)} — single creator & personal projects`,
           `- **Commercial**: ${formatMoney(prices.commercial, cur)} — unlimited client & commercial use`,

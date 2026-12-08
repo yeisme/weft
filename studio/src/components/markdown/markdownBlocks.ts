@@ -1,13 +1,43 @@
-// Zero-dependency pure-TS GFM block parser (replaces 164 KiB react-markdown + remark-gfm!)
+// Zero-dependency pure-TS magazine-grade GFM & dynamic block parser
+
+export interface FrontmatterEntry {
+  key: string
+  value: string
+}
+
+export type CalloutKind = 'note' | 'tip' | 'warn'
+
+export interface MdListItem {
+  text: string
+  checked?: boolean
+  lineIndex: number
+}
 
 export type MdBlock =
+  | { type: 'frontmatter'; entries: FrontmatterEntry[] }
   | { type: 'heading'; level: 1 | 2 | 3 | 4; text: string }
   | { type: 'code'; language: string; code: string }
   | { type: 'hr' }
   | { type: 'blockquote'; text: string }
+  | { type: 'callout'; kind: CalloutKind; title?: string; body: string }
+  | { type: 'details'; summary: string; body: string }
+  | { type: 'asset_card'; assetId: string }
   | { type: 'table'; headers: string[]; rows: string[][] }
-  | { type: 'list'; ordered: boolean; items: Array<{ text: string; checked?: boolean }> }
+  | { type: 'list'; ordered: boolean; items: MdListItem[] }
   | { type: 'paragraph'; text: string }
+
+export interface MarkdownStats {
+  words: number
+  cjkChars: number
+  totalUnits: number
+  readingMinutes: number
+  tasksTotal: number
+  tasksDone: number
+}
+
+const STANDALONE_ASSET_RE = /^weft:\/\/asset\/([a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*)$/
+const CALLOUT_START_RE = /^:::(note|tip|warn|warning)(?:\s+(.*))?$/i
+const DETAILS_OPEN_RE = /^<details(?:\s+open)?\s*>$/i
 
 function splitTableRow(line: string): string[] {
   return line
@@ -23,10 +53,45 @@ function isTableSeparator(line: string): boolean {
   return cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c))
 }
 
-export function parseMarkdownBlocks(markdown: string): MdBlock[] {
+function parseLeadingFrontmatter(
+  lines: string[],
+): { entries: FrontmatterEntry[]; nextIndex: number } | null {
+  if (lines.length < 3 || lines[0].trim() !== '---') return null
+  const entries: FrontmatterEntry[] = []
+  for (let i = 1; i < lines.length; i += 1) {
+    const trimmed = lines[i].trim()
+    if (trimmed === '---') {
+      return entries.length > 0 ? { entries, nextIndex: i + 1 } : null
+    }
+    if (!trimmed || trimmed.startsWith('#')) continue
+    const m = /^([a-zA-Z0-9_.\u4e00-\u9fff-]+)\s*:\s*(.*)$/.exec(trimmed)
+    if (!m) return null
+    const cleanVal = m[2].trim().replace(/^["']|["']$/g, '')
+    entries.push({ key: m[1].trim(), value: cleanVal })
+  }
+  return null
+}
+
+function isBlockStarter(trimmed: string): boolean {
+  return (
+    /^(#{1,4}\s|```|>\s?|[-*+]\s|\d+\.\s|-{3,}$|\*{3,}$|:::(?:note|tip|warn|warning)\b|<details(?:\s+open)?\s*>)/i.test(
+      trimmed,
+    ) || STANDALONE_ASSET_RE.test(trimmed)
+  )
+}
+
+export function parseMarkdownBlocks(markdown: string, lineOffset = 0): MdBlock[] {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n')
   const blocks: MdBlock[] = []
   let i = 0
+
+  if (lineOffset === 0) {
+    const fm = parseLeadingFrontmatter(lines)
+    if (fm) {
+      blocks.push({ type: 'frontmatter', entries: fm.entries })
+      i = fm.nextIndex
+    }
+  }
 
   while (i < lines.length) {
     const line = lines[i]
@@ -49,6 +114,61 @@ export function parseMarkdownBlocks(markdown: string): MdBlock[] {
       }
       if (i < lines.length) i += 1
       blocks.push({ type: 'code', language: lang, code: buf.join('\n') })
+      continue
+    }
+
+    // Semantic Callout block (:::note / :::tip / :::warn ... :::)
+    const calloutMatch = CALLOUT_START_RE.exec(trimmed)
+    if (calloutMatch) {
+      const rawKind = calloutMatch[1].toLowerCase()
+      const kind: CalloutKind = rawKind === 'warning' ? 'warn' : (rawKind as CalloutKind)
+      const title = calloutMatch[2]?.trim() || undefined
+      const buf: string[] = []
+      i += 1
+      while (i < lines.length && lines[i].trim() !== ':::') {
+        buf.push(lines[i])
+        i += 1
+      }
+      if (i < lines.length) i += 1
+      blocks.push({ type: 'callout', kind, title, body: buf.join('\n').trim() })
+      continue
+    }
+
+    // Collapsible <details><summary>...</summary>...</details>
+    if (DETAILS_OPEN_RE.test(trimmed) || /^<details(?:\s+open)?\s*>.*<\/details>\s*$/i.test(trimmed)) {
+      const rawBuf: string[] = []
+      if (/<\/details>\s*$/i.test(trimmed)) {
+        rawBuf.push(trimmed)
+        i += 1
+      } else {
+        rawBuf.push(line)
+        i += 1
+        while (i < lines.length && !/<\/details>\s*$/i.test(lines[i].trim())) {
+          rawBuf.push(lines[i])
+          i += 1
+        }
+        if (i < lines.length) {
+          rawBuf.push(lines[i])
+          i += 1
+        }
+      }
+      const joined = rawBuf
+        .join('\n')
+        .replace(/^<details(?:\s+open)?\s*>/i, '')
+        .replace(/<\/details>\s*$/i, '')
+        .trim()
+      const sumMatch = /<summary>([\s\S]*?)<\/summary>/i.exec(joined)
+      const summary = sumMatch ? sumMatch[1].trim() : 'Details'
+      const body = sumMatch ? joined.replace(sumMatch[0], '').trim() : joined
+      blocks.push({ type: 'details', summary, body })
+      continue
+    }
+
+    // Standalone weft://asset/<id> line -> horizontal visual asset preview card
+    const standaloneAsset = STANDALONE_ASSET_RE.exec(trimmed)
+    if (standaloneAsset) {
+      blocks.push({ type: 'asset_card', assetId: standaloneAsset[1] })
+      i += 1
       continue
     }
 
@@ -95,16 +215,20 @@ export function parseMarkdownBlocks(markdown: string): MdBlock[] {
       continue
     }
 
-    // Unordered or task list
+    // Unordered or task list (preserves original 0-based lineIndex)
     if (/^[-*+]\s+/.test(trimmed)) {
-      const items: Array<{ text: string; checked?: boolean }> = []
+      const items: MdListItem[] = []
       while (i < lines.length && /^[-*+]\s+/.test(lines[i].trim())) {
         const body = lines[i].trim().replace(/^[-*+]\s+/, '')
         const task = /^\[(x|X| )\]\s+(.*)$/.exec(body)
         if (task) {
-          items.push({ text: task[2], checked: task[1].toLowerCase() === 'x' })
+          items.push({
+            text: task[2],
+            checked: task[1].toLowerCase() === 'x',
+            lineIndex: lineOffset + i,
+          })
         } else {
-          items.push({ text: body })
+          items.push({ text: body, lineIndex: lineOffset + i })
         }
         i += 1
       }
@@ -114,9 +238,12 @@ export function parseMarkdownBlocks(markdown: string): MdBlock[] {
 
     // Ordered list
     if (/^\d+\.\s+/.test(trimmed)) {
-      const items: Array<{ text: string }> = []
+      const items: MdListItem[] = []
       while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
-        items.push({ text: lines[i].trim().replace(/^\d+\.\s+/, '') })
+        items.push({
+          text: lines[i].trim().replace(/^\d+\.\s+/, ''),
+          lineIndex: lineOffset + i,
+        })
         i += 1
       }
       blocks.push({ type: 'list', ordered: true, items })
@@ -126,11 +253,7 @@ export function parseMarkdownBlocks(markdown: string): MdBlock[] {
     // Paragraph
     const pBuf: string[] = [line]
     i += 1
-    while (
-      i < lines.length &&
-      lines[i].trim() &&
-      !/^(#{1,4}\s|```|>\s?|[-*+]\s|\d+\.\s|-{3,}$|\*{3,}$)/.test(lines[i].trim())
-    ) {
+    while (i < lines.length && lines[i].trim() && !isBlockStarter(lines[i].trim())) {
       pBuf.push(lines[i])
       i += 1
     }
@@ -138,4 +261,73 @@ export function parseMarkdownBlocks(markdown: string): MdBlock[] {
   }
 
   return blocks
+}
+
+export function toggleMarkdownTaskAtLine(
+  markdown: string,
+  lineIndex: number,
+  nextChecked: boolean,
+): string {
+  const hasCRLF = markdown.includes('\r\n')
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n')
+  if (lineIndex < 0 || lineIndex >= lines.length) return markdown
+  const target = lines[lineIndex]
+  const replaced = target.replace(/^(\s*[-*+]\s+)\[(x|X| )\](\s+)/, `$1[${nextChecked ? 'x' : ' '}]$3`)
+  if (replaced === target) return markdown
+  lines[lineIndex] = replaced
+  return lines.join(hasCRLF ? '\r\n' : '\n')
+}
+
+export function stripMarkdownToPlainText(markdown: string): string {
+  return markdown
+    .replace(/\r\n/g, '\n')
+    .replace(/^---\n[\s\S]*?\n---\n?/, '')
+    .replace(/```[a-zA-Z0-9_-]*\n([\s\S]*?)```/g, '$1')
+    .replace(/^:::(?:note|tip|warn|warning)(?:\s+.*)?$/gim, '')
+    .replace(/^:::$/gm, '')
+    .replace(/<\/?(?:details|summary)(?:\s+open)?>/gi, '')
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^>\s?/gm, '')
+    .replace(/(\*\*|~~|\*|`)/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+export function computeMarkdownStats(markdown: string): MarkdownStats {
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n')
+  let tasksTotal = 0
+  let tasksDone = 0
+  let inFence = false
+  for (const l of lines) {
+    const tr = l.trim()
+    if (tr.startsWith('```')) {
+      inFence = !inFence
+      continue
+    }
+    if (inFence) continue
+    const m = /^[-*+]\s+\[(x|X| )\]\s+/.exec(tr)
+    if (m) {
+      tasksTotal += 1
+      if (m[1].toLowerCase() === 'x') tasksDone += 1
+    }
+  }
+
+  const plain = stripMarkdownToPlainText(markdown)
+  const cjkMatches = plain.match(/[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]/g) ?? []
+  const cjkChars = cjkMatches.length
+  const nonCjk = plain.replace(/[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]/g, ' ')
+  const latinWords = nonCjk.match(/[a-zA-Z0-9_'-]+/g)?.length ?? 0
+  const totalUnits = cjkChars + latinWords
+  const readingMinutes = totalUnits === 0 ? 0 : Math.max(1, Math.ceil(cjkChars / 350 + latinWords / 220))
+
+  return {
+    words: latinWords,
+    cjkChars,
+    totalUnits,
+    readingMinutes,
+    tasksTotal,
+    tasksDone,
+  }
 }

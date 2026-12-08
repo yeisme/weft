@@ -40,7 +40,7 @@ interface PackPricingBarProps {
 }
 
 export function PackPricingBar({ project, readOnly, onUpdatePricing }: PackPricingBarProps) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const activeTab = resolveCommercialTab(project)
   const cur = project.currency || 'USD'
 
@@ -146,7 +146,7 @@ export function PackPricingBar({ project, readOnly, onUpdatePricing }: PackPrici
         </div>
       </div>
 
-      {/* External Checkout / Buy URL (Gumroad / Lemon Squeezy / Polar / Stripe) */}
+      {/* External Checkout / Buy URL */}
       <div className="flex items-center gap-1.5">
         <div
           className={`flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-[5px] border bg-[var(--bg-surface)] px-2 ${
@@ -192,7 +192,7 @@ export function PackPricingBar({ project, readOnly, onUpdatePricing }: PackPrici
 
       {/* Tier Summary + Sales / Revenue Logger */}
       <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
-        <span className="truncate">{buildTierSummaryLine(project)}</span>
+        <span className="truncate font-sans">{buildTierSummaryLine(project, locale)}</span>
         <span className="flex shrink-0 items-center gap-2">
           <span>
             {t('monetize.totalExports')}: {project.export_count}

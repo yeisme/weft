@@ -12,6 +12,8 @@ import type {
 
 const BASE = '/api/v1/projects'
 
+export type ShowcaseLocale = 'zh-CN' | 'en' | 'bilingual'
+
 export function listProjects(
   stage?: ProjectStage | string,
   signal?: AbortSignal,
@@ -117,18 +119,32 @@ export function getProjectPackAudit(
   })
 }
 
-export function getProjectShowcaseUrl(projectId: string, download = false): string {
-  return `${BASE}/${encodePathSegment(projectId)}/showcase.html${download ? '?download=1' : ''}`
+export function getProjectShowcaseUrl(
+  projectId: string,
+  opts?: boolean | { download?: boolean; locale?: ShowcaseLocale },
+): string {
+  const download = typeof opts === 'boolean' ? opts : Boolean(opts?.download)
+  const locale = typeof opts === 'object' ? opts?.locale : undefined
+  const sp = new URLSearchParams()
+  if (locale) sp.set('locale', locale)
+  if (download) sp.set('download', '1')
+  const qs = sp.toString()
+  return `${BASE}/${encodePathSegment(projectId)}/showcase.html${qs ? `?${qs}` : ''}`
 }
 
 export async function fetchProjectShowcaseHtml(
   projectId: string,
-  signal?: AbortSignal,
+  opts?: AbortSignal | { locale?: ShowcaseLocale; signal?: AbortSignal },
 ): Promise<string> {
+  const isSignal = Boolean(opts && typeof opts === 'object' && 'aborted' in opts)
+  const signal = isSignal ? (opts as AbortSignal) : (opts as { signal?: AbortSignal } | undefined)?.signal
+  const locale = isSignal
+    ? undefined
+    : (opts as { locale?: ShowcaseLocale } | undefined)?.locale
   const headers = new Headers({ Accept: 'text/html, */*' })
   const token = getSessionToken()
   if (token) headers.set('X-Weft-Token', token)
-  const res = await fetch(getProjectShowcaseUrl(projectId), {
+  const res = await fetch(getProjectShowcaseUrl(projectId, { locale }), {
     credentials: 'same-origin',
     headers,
     signal,
@@ -143,11 +159,12 @@ export async function fetchProjectShowcaseHtml(
 export async function downloadProjectShowcaseHtml(
   projectId: string,
   slug: string,
+  locale?: ShowcaseLocale,
 ): Promise<void> {
   const headers = new Headers({ Accept: 'text/html, */*' })
   const token = getSessionToken()
   if (token) headers.set('X-Weft-Token', token)
-  const res = await fetch(getProjectShowcaseUrl(projectId, true), {
+  const res = await fetch(getProjectShowcaseUrl(projectId, { download: true, locale }), {
     credentials: 'same-origin',
     headers,
   })
@@ -159,7 +176,8 @@ export async function downloadProjectShowcaseHtml(
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `${slug || projectId}-storefront.html`
+  const suffix = locale ? `-${locale.toLowerCase()}` : ''
+  a.download = `${slug || projectId}-storefront${suffix}.html`
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)

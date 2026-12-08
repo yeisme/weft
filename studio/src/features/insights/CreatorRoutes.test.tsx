@@ -24,9 +24,10 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function mockApiFetch() {
+function mockApiFetch(requestedUrls?: string[]) {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = String(input)
+    requestedUrls?.push(url)
     if (url.startsWith('/api/v1/auth/status')) {
       return new Response(
         JSON.stringify({ auth_required: false, authenticated: true, readonly_mode: false }),
@@ -38,6 +39,11 @@ function mockApiFetch() {
         JSON.stringify({
           generated_at: '2026-12-07T09:00:00Z',
           index_stats: { indexed_assets: 120, last_query_ms: 0.12, cache_hit: true },
+          tag_cooccurrence: [
+            { tag_a: 'ai', tag_b: 'ui', count: 14 },
+            { tag_a: 'ai', tag_b: 'paper', count: 8 },
+            { tag_a: 'ui', tag_b: 'paper', count: 6 },
+          ],
           distribution: {
             total_assets: 120,
             total_bytes: 2048000,
@@ -47,7 +53,11 @@ function mockApiFetch() {
             by_source_type: [{ source: 'local', count: 60 }, { source: 'web', count: 40 }, { source: 'ai_chat', count: 20 }],
             top_tags: [{ tag: 'ai', count: 42 }],
             top_colors: ['#6AA68D', '#D97706'],
-            daily_velocity: [{ date: '2026-12-06', count: 8 }, { date: '2026-12-07', count: 14 }],
+            daily_velocity: [
+              { date: '2026-12-05', count: 6 },
+              { date: '2026-12-06', count: 8 },
+              { date: '2026-12-07', count: 14 },
+            ],
           },
           funnel: {
             stages: [
@@ -85,7 +95,31 @@ function mockApiFetch() {
     if (url.startsWith('/api/v1/tags')) {
       return new Response(
         JSON.stringify({
-          items: [{ key: 'ai', ns: 'tag', value: 'ai', count: 42, pinned: true }],
+          items: [
+            {
+              key: 'ai',
+              ns: 'tag',
+              value: 'ai',
+              count: 42,
+              pinned: true,
+              palette: ['#2563eb', '#059669'],
+              preview_assets: [
+                {
+                  id: 'ast_1',
+                  title: 'Prompt Architecture',
+                  media_kind: 'document',
+                  mime_type: 'text/markdown',
+                },
+                {
+                  id: 'ast_2',
+                  title: 'Swiss Grid Poster',
+                  media_kind: 'image',
+                  mime_type: 'image/png',
+                  palette: ['#6AA68D'],
+                },
+              ],
+            },
+          ],
           groups: [{ id: 'grp_1', name: 'Topics', color: '#2563eb' }],
           untagged_count: 18,
         }),
@@ -109,9 +143,12 @@ function mockApiFetch() {
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       )
     }
-    if (url === '/api/v1/projects/prj_01/showcase.html') {
+    if (url.startsWith('/api/v1/projects/prj_01/showcase.html')) {
+      const isBilingual = url.includes('locale=bilingual')
       return new Response(
-        '<!doctype html><html><body><h1>Warm Paper UI Kit</h1><p>$29 · Personal</p></body></html>',
+        isBilingual
+          ? '<!doctype html><html><body><h1>Warm Paper UI Kit · 暖纸套件</h1><button>中 / EN</button></body></html>'
+          : '<!doctype html><html><body><h1>Warm Paper UI Kit</h1><p>$29 · Personal</p></body></html>',
         { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } },
       )
     }
@@ -178,8 +215,9 @@ function mockApiFetch() {
 }
 
 describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
-  it('renders 3-in-1 Creator Insights with pure-SVG velocity & funnel charts', async () => {
-    mockApiFetch()
+  it('renders 2x2 Creator Insights visual chart studio with ring, velocity, co-occurrence & funnel charts', async () => {
+    const urls: string[] = []
+    mockApiFetch(urls)
     const qc = createStudioQueryClient()
     render(
       <QueryClientProvider client={qc}>
@@ -191,15 +229,26 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('insights-page')).toBeInTheDocument()
+      expect(screen.getByTestId('insights-ring-chart')).toBeInTheDocument()
       expect(screen.getByTestId('insights-velocity-svg')).toBeInTheDocument()
+      expect(screen.getByTestId('insights-cooccurrence-matrix')).toBeInTheDocument()
       expect(screen.getByTestId('insights-funnel-svg')).toBeInTheDocument()
       expect(screen.getByText('18 untagged sparks')).toBeInTheDocument()
       expect(screen.getByText('weft_find')).toBeInTheDocument()
     })
+
+    expect(urls.some((u) => u.includes('/api/v1/insights?locale=en'))).toBe(true)
+
+    // Switch ring chart breakdown mode (Media -> Stage -> Source)
+    fireEvent.click(screen.getByTestId('ring-mode-stage'))
+    expect(screen.getByTestId('ring-mode-stage')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByTestId('ring-mode-source'))
+    expect(screen.getByTestId('ring-mode-source')).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('renders Tags Manager, Monetize Packs, and AI/MCP Hub cleanly', async () => {
-    mockApiFetch()
+  it('renders Tags Visual Gallery & Table toggle, Bilingual Monetize Storefront, and AI/MCP Hub cleanly', async () => {
+    const urls: string[] = []
+    mockApiFetch(urls)
     const qc = createStudioQueryClient()
     render(
       <QueryClientProvider client={qc}>
@@ -209,10 +258,16 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
       </QueryClientProvider>,
     )
 
+    // Default Tags view is Gallery
     await waitFor(() => {
       expect(screen.getByTestId('tags-page')).toBeInTheDocument()
-      expect(screen.getByTestId('tag-row-ai')).toBeInTheDocument()
+      expect(screen.getByTestId('tags-gallery-grid')).toBeInTheDocument()
+      expect(screen.getByTestId('tag-gallery-card-ai')).toBeInTheDocument()
     })
+
+    // Switch to Table governance view
+    fireEvent.click(screen.getByTestId('tags-view-table'))
+    expect(screen.getByTestId('tag-row-ai')).toBeInTheDocument()
 
     // Navigate to Monetize via left rail
     fireEvent.click(screen.getByRole('button', { name: /Monetize/i }))
@@ -234,7 +289,7 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
     })
     expect(screen.getByText('Checkout URL must start with https://')).toBeInTheDocument()
 
-    // Open live Storefront Preview modal (sandboxed iframe without same-origin + Desktop/Mobile toggle + Download HTML)
+    // Open live Storefront Preview modal & test locale switching (bilingual)
     fireEvent.click(screen.getByTestId('monetize-preview-prj_01'))
     await waitFor(() => {
       const iframe = screen.getByTestId('storefront-preview-iframe')
@@ -244,6 +299,13 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
       expect(iframe.getAttribute('srcdoc')).toContain('Warm Paper UI Kit')
       expect(screen.getByTestId('download-storefront-html')).toBeInTheDocument()
     })
+
+    fireEvent.click(screen.getByTestId('storefront-locale-bilingual'))
+    await waitFor(() => {
+      const iframe = screen.getByTestId('storefront-preview-iframe')
+      expect(iframe.getAttribute('srcdoc')).toContain('中 / EN')
+    })
+    expect(urls.some((u) => u.includes('/api/v1/projects/prj_01/showcase.html?locale=bilingual'))).toBe(true)
 
     fireEvent.click(screen.getByTestId('storefront-viewport-mobile'))
     expect(screen.getByTestId('storefront-preview-iframe')).toHaveStyle({ width: '390px' })

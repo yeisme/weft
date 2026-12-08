@@ -77,7 +77,7 @@ export function VelocitySparkline({ points }: VelocitySparklineProps) {
         viewBox={`0 0 ${w} ${h}`}
         className="h-24 w-full"
         role="img"
-        aria-label="14-day capture velocity"
+        aria-label="Capture velocity"
         data-testid="insights-velocity-svg"
       >
         <line x1="0" y1={h - padY} x2={w} y2={h - padY} stroke="var(--line)" strokeWidth="1" />
@@ -94,7 +94,7 @@ export function VelocitySparkline({ points }: VelocitySparklineProps) {
                 width={barW}
                 height={barH}
                 rx="1.5"
-                fill={pt.count > 0 ? 'var(--ink)' : 'var(--line-strong)'}
+                fill={pt.count > 0 ? 'var(--chart-1, var(--ink))' : 'var(--line-strong)'}
                 fillOpacity={pt.count > 0 ? 0.85 : 0.4}
               />
             </g>
@@ -110,11 +110,11 @@ export function VelocitySparkline({ points }: VelocitySparklineProps) {
 }
 
 const FUNNEL_STAGE_COLOR: Record<AssetStage, string> = {
-  spark: '#7A7973',
-  curated: '#2D6AE6',
-  building: '#D95D39',
-  realized: '#149A6E',
-  monetized: '#C58319',
+  spark: 'var(--chart-5, #686863)',
+  curated: 'var(--chart-1, #2563eb)',
+  building: 'var(--chart-3, #c27803)',
+  realized: 'var(--chart-2, #059669)',
+  monetized: 'var(--chart-4, #0f766e)',
 }
 
 interface FunnelSvgProps {
@@ -128,7 +128,7 @@ export function FunnelSvg({ stages, onSelectStage }: FunnelSvgProps) {
     <div data-testid="insights-funnel-svg" className="grid grid-cols-5 gap-2">
       {stages.map((st) => {
         const barH = st.count > 0 ? Math.max(8, Math.round((st.count / max) * 56)) : 0
-        const fill = FUNNEL_STAGE_COLOR[st.stage] ?? '#7A7973'
+        const fill = FUNNEL_STAGE_COLOR[st.stage] ?? 'var(--ink-2)'
         return (
           <button
             key={st.stage}

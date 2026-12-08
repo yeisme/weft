@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Check, Copy, GitBranch, Hash } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, Copy, GitBranch, Hash } from 'lucide-react'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
+import { useCraftT } from '../../i18n/craftCopy'
 import { useUIStore } from '../../state/ui'
 import { tokenizeCodeLine, type SyntaxToken } from './markdownTokens'
 
@@ -10,13 +11,17 @@ interface WeftMarkdownCodeBlockProps {
   language?: string
 }
 
+const COLLAPSE_THRESHOLD = 16
+const COLLAPSED_PREVIEW_LINES = 12
+
 const TOKEN_CLASSES: Record<SyntaxToken['type'], string> = {
   plain: 'text-[var(--ink)]',
-  keyword: 'text-[var(--signal)] font-medium',
-  string: 'text-[var(--ok)]',
-  number: 'text-[var(--star)]',
-  comment: 'text-[var(--ink-3)] italic',
-  key: 'text-[var(--signal)]',
+  keyword: 'text-[var(--syn-keyword,var(--signal))] font-medium',
+  string: 'text-[var(--syn-string,var(--ok))]',
+  number: 'text-[var(--syn-number,var(--star))]',
+  comment: 'text-[var(--syn-comment,var(--ink-3))] italic',
+  key: 'text-[var(--syn-keyword,var(--signal))]',
+  fn: 'text-[var(--syn-fn,var(--ink))] font-medium',
   var: 'rounded-[3px] bg-[var(--star-bg)] px-1 text-[var(--star)]',
 }
 
@@ -38,14 +43,19 @@ function parseDiagramEdges(code: string): Array<{ from: string; to: string }> {
 
 export function WeftMarkdownCodeBlock({ code, language }: WeftMarkdownCodeBlockProps) {
   const { t } = useI18n()
+  const { ct } = useCraftT()
   const pushToast = useUIStore((s) => s.pushToast)
-  const [copied, setCopied] = useState(false)
-  const [showLines, setShowLines] = useState(false)
-
   const normalizedLang = (language ?? '').trim().toLowerCase()
   const isDiagram = normalizedLang === 'mermaid' || normalizedLang === 'diagram'
   const diagramEdges = isDiagram ? parseDiagramEdges(code) : []
   const lines = code.replace(/\n$/, '').split('\n')
+  const isLong = !isDiagram && lines.length > COLLAPSE_THRESHOLD
+
+  const [copied, setCopied] = useState(false)
+  const [showLines, setShowLines] = useState(lines.length >= 6 && !isDiagram)
+  const [collapsed, setCollapsed] = useState(isLong)
+
+  const visibleLines = collapsed ? lines.slice(0, COLLAPSED_PREVIEW_LINES) : lines
 
   const handleCopy = async () => {
     await host.copyText(code)
@@ -63,6 +73,7 @@ export function WeftMarkdownCodeBlock({ code, language }: WeftMarkdownCodeBlockP
         <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--ink-2)]">
           {isDiagram && <GitBranch className="h-3 w-3 text-[var(--ink-3)]" />}
           <span>{isDiagram ? `${t('markdown.diagramLabel')} · ${normalizedLang}` : normalizedLang || 'text'}</span>
+          <span className="font-normal text-[var(--ink-3)] tabular-nums">· {lines.length}L</span>
         </span>
         <div className="flex items-center gap-1">
           {!isDiagram && (
@@ -78,6 +89,17 @@ export function WeftMarkdownCodeBlock({ code, language }: WeftMarkdownCodeBlockP
             >
               <Hash className="h-2.5 w-2.5" />
               <span>{t('markdown.lineNumbers')}</span>
+            </button>
+          )}
+          {isLong && (
+            <button
+              type="button"
+              data-testid="weft-code-collapse-btn"
+              onClick={() => setCollapsed((v) => !v)}
+              className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              {collapsed ? <ChevronDown className="h-3 w-3" /> : <ChevronUp className="h-3 w-3" />}
+              <span>{collapsed ? ct('md.expandCode', { count: lines.length }) : ct('md.collapseCode')}</span>
             </button>
           )}
           <button
@@ -107,30 +129,45 @@ export function WeftMarkdownCodeBlock({ code, language }: WeftMarkdownCodeBlockP
         </div>
       )}
 
-      <pre className="overflow-x-auto p-3 font-mono text-[12px] leading-relaxed">
-        <code>
-          {lines.map((line, lineIdx) => {
-            const tokens = tokenizeCodeLine(line, normalizedLang)
-            return (
-              <div key={lineIdx} className="flex">
-                {showLines && (
-                  <span className="mr-3 inline-block w-6 shrink-0 select-none text-right tabular-nums text-[var(--ink-3)]">
-                    {lineIdx + 1}
-                  </span>
-                )}
-                <span className="min-w-0 flex-1 whitespace-pre">
-                  {tokens.map((tok, tIdx) => (
-                    <span key={tIdx} className={TOKEN_CLASSES[tok.type]}>
-                      {tok.text}
+      <div className="relative">
+        <pre className="overflow-x-auto p-3 font-mono text-[12px] leading-relaxed">
+          <code>
+            {visibleLines.map((line, lineIdx) => {
+              const tokens = tokenizeCodeLine(line, normalizedLang)
+              return (
+                <div key={lineIdx} className="flex">
+                  {showLines && (
+                    <span className="mr-3 inline-block w-7 shrink-0 select-none text-right tabular-nums text-[var(--ink-3)]">
+                      {lineIdx + 1}
                     </span>
-                  ))}
-                  {line.length === 0 ? '\n' : null}
-                </span>
-              </div>
-            )
-          })}
-        </code>
-      </pre>
+                  )}
+                  <span className="min-w-0 flex-1 whitespace-pre">
+                    {tokens.map((tok, tIdx) => (
+                      <span key={tIdx} className={TOKEN_CLASSES[tok.type]}>
+                        {tok.text}
+                      </span>
+                    ))}
+                    {line.length === 0 ? '\n' : null}
+                  </span>
+                </div>
+              )
+            })}
+          </code>
+        </pre>
+
+        {collapsed && (
+          <div className="flex justify-center border-t border-[var(--line)] bg-[var(--bg-rail)]/80 py-1.5">
+            <button
+              type="button"
+              onClick={() => setCollapsed(false)}
+              className="inline-flex items-center gap-1 rounded-[4px] px-2.5 py-0.5 text-[11px] font-medium text-[var(--signal)] hover:bg-[var(--bg-hover)] cursor-pointer"
+            >
+              <ChevronDown className="h-3 w-3" />
+              <span>{ct('md.expandCode', { count: lines.length })}</span>
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   )
 }
