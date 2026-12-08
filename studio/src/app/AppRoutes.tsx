@@ -6,6 +6,9 @@ import { AppShell } from './AppShell'
 const TagsPage = lazy(() =>
   import('../features/tags/TagsPage').then((m) => ({ default: m.TagsPage })),
 )
+const SearchPage = lazy(() =>
+  import('../features/search/SearchPage').then((m) => ({ default: m.SearchPage })),
+)
 const TasksPage = lazy(() =>
   import('../features/tasks/TasksPage').then((m) => ({ default: m.TasksPage })),
 )
@@ -39,6 +42,14 @@ export function StudioRoutes() {
       <Route element={<AppShell />}>
         <Route index element={<LibraryPage />} />
         <Route path="/library" element={<LibraryPage />} />
+        <Route
+          path="/search"
+          element={
+            <Suspense fallback={<RouteFallback />}>
+              <SearchPage />
+            </Suspense>
+          }
+        />
         <Route
           path="/tags"
           element={

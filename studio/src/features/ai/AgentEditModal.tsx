@@ -1,5 +1,6 @@
 import { ChevronDown, Shield } from 'lucide-react'
 import type { AcpAgentKind, AcpSandboxMode } from '../../api/endpoints/acp'
+import type { RemoteAcpNodeDTO, RemoteEngineDTO } from '../../api/endpoints/remoteAcp'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { Modal } from '../../components/ui/Modal'
@@ -11,6 +12,8 @@ export interface AgentFormState {
   kind: AcpAgentKind
   command: string
   argsText: string
+  remoteNodeId: string
+  engineId: string
   sandboxMode: AcpSandboxMode
   workdir: string
   allowedDirsText: string
@@ -25,6 +28,8 @@ export const EMPTY_AGENT_FORM: AgentFormState = {
   kind: 'headless_cli',
   command: '',
   argsText: '',
+  remoteNodeId: '',
+  engineId: 'claude-acp',
   sandboxMode: 'read_only',
   workdir: '',
   allowedDirsText: '',
@@ -37,6 +42,8 @@ interface AgentEditModalProps {
   open: boolean
   form: AgentFormState
   saving: boolean
+  remoteNodes?: RemoteAcpNodeDTO[]
+  remoteEngines?: RemoteEngineDTO[]
   onChange: (updater: (prev: AgentFormState) => AgentFormState) => void
   onClose: () => void
   onSubmit: (e: React.FormEvent) => void
@@ -46,11 +53,15 @@ export function AgentEditModal({
   open,
   form,
   saving,
+  remoteNodes = [],
+  remoteEngines = [],
   onChange,
   onClose,
   onSubmit,
 }: AgentEditModalProps) {
   const { t } = useI18n()
+  const eligibleEngines = remoteEngines.filter((e) => !e.local_only_non_route)
+  const onlineNodes = remoteNodes.filter((n) => n.state !== 'revoked')
 
   return (
     <Modal
@@ -84,6 +95,7 @@ export function AgentEditModal({
               className="w-full"
               options={[
                 { value: 'acp_stdio', label: t('agentMgr.kindAcpStdio') },
+                { value: 'acp_remote', label: t('agentMgr.kindAcpRemote') },
                 { value: 'headless_cli', label: t('agentMgr.kindHeadlessCli') },
                 { value: 'byok', label: t('agentMgr.kindByok') },
               ]}
@@ -108,7 +120,49 @@ export function AgentEditModal({
           </div>
         </div>
 
-        {form.kind !== 'byok' && (
+        {form.kind === 'acp_remote' ? (
+          <div className="space-y-2 rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] p-2.5">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">
+                  {t('remoteAcp.selectNode')}
+                </label>
+                <CustomSelect
+                  value={form.remoteNodeId || onlineNodes[0]?.id || ''}
+                  onChange={(v) => onChange((f) => ({ ...f, remoteNodeId: v }))}
+                  ariaLabel={t('remoteAcp.selectNode')}
+                  className="w-full"
+                  options={
+                    onlineNodes.length > 0
+                      ? onlineNodes.map((n) => ({ value: n.id, label: n.name }))
+                      : [{ value: '', label: t('remoteAcp.noOnlineNodes') }]
+                  }
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">
+                  {t('remoteAcp.selectEngine')}
+                </label>
+                <CustomSelect
+                  value={form.engineId}
+                  onChange={(v) => onChange((f) => ({ ...f, engineId: v }))}
+                  ariaLabel={t('remoteAcp.selectEngine')}
+                  className="w-full"
+                  options={
+                    eligibleEngines.length > 0
+                      ? eligibleEngines.map((e) => ({ value: e.id, label: e.name || e.id }))
+                      : [
+                          { value: 'claude-acp', label: 'Claude ACP' },
+                          { value: 'codex-acp', label: 'Codex ACP' },
+                          { value: 'opencode-acp', label: 'OpenCode ACP' },
+                        ]
+                  }
+                />
+              </div>
+            </div>
+            <p className="text-[10px] text-[var(--ink-3)]">{t('remoteAcp.agyBlockedHint')}</p>
+          </div>
+        ) : form.kind !== 'byok' ? (
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">
@@ -133,7 +187,7 @@ export function AgentEditModal({
               />
             </div>
           </div>
-        )}
+        ) : null}
 
         {/* Collapsible Advanced Security Section */}
         <details className="rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2">

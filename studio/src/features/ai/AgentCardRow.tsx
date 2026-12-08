@@ -1,4 +1,4 @@
-import { Check, Pencil, Play, Trash2, Zap } from 'lucide-react'
+import { Check, Globe, Pencil, Play, Trash2, Zap } from 'lucide-react'
 import type { AcpAgentDTO, AcpAgentKind } from '../../api/endpoints/acp'
 import { AcpNodeIcon, HeadlessTermIcon, WeftMarkIcon } from '../../components/icons/WeftIcons'
 import { Badge } from '../../components/ui/Badge'
@@ -29,6 +29,7 @@ interface AgentCardRowProps {
 }
 
 function renderKindIcon(kind: AcpAgentKind) {
+  if (kind === 'acp_remote') return <Globe className="h-3.5 w-3.5 text-[var(--ink-2)]" />
   if (kind === 'acp_stdio') return <AcpNodeIcon size={14} className="text-[var(--ink-2)]" />
   if (kind === 'headless_cli') return <HeadlessTermIcon size={14} className="text-[var(--ink-2)]" />
   return <WeftMarkIcon size={14} className="text-[var(--ink-2)]" />
@@ -77,7 +78,7 @@ export function AgentCardRow({
               concurrency: agent.max_concurrency,
               timeout: agent.timeout_sec,
             })}
-            {agent.command ? ` · ${agent.command}` : ''}
+            {agent.engine_id ? ` · ${agent.engine_id}` : agent.command ? ` · ${agent.command}` : ''}
           </div>
           {agent.last_error && (
             <div className="mt-1 truncate text-[11px] text-[var(--danger)]">{agent.last_error}</div>

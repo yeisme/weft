@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { HelpCircle, PanelLeft, Plus, Search, Sparkles, X } from 'lucide-react'
+import type { SearchHitDTO } from '../api/endpoints/search'
 import { EdgeDockIcon } from '../components/icons/WeftIcons'
+import { UndoHistoryPopover } from '../components/ui/UndoHistoryPopover'
+import { SpotlightPreviewPopover } from '../features/search/SpotlightPreviewPopover'
 import {
   extractPredicateTokens,
   parseQueryTokens,
@@ -36,6 +39,8 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
 
   const isPinnedRight = rightDrawerMode === 'pinned' && inspectorOpen
+  const isLibrary = location.pathname === '/' || location.pathname === '/library'
+  const isSearchPage = location.pathname === '/search'
 
   const urlQ = urlParams.q ?? ''
   const urlFreeText = useMemo(
@@ -56,27 +61,31 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
   const setInputValue = (next: string) => setInputState({ base: urlQ, value: next })
 
   const [syntaxOpen, setSyntaxOpen] = useState(false)
-  const syntaxRef = useRef<HTMLDivElement>(null)
+  const [spotlightOpen, setSpotlightOpen] = useState(false)
+  const [spotlightQuery, setSpotlightQuery] = useState('')
+  const searchWrapRef = useRef<HTMLDivElement>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const isLibrary = location.pathname === '/' || location.pathname === '/library'
+  const spotlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(
     () => () => {
       if (debounceRef.current) clearTimeout(debounceRef.current)
+      if (spotlightTimerRef.current) clearTimeout(spotlightTimerRef.current)
     },
     [],
   )
 
   useEffect(() => {
-    if (!syntaxOpen) return
+    if (!syntaxOpen && !spotlightOpen) return
     const onDown = (e: MouseEvent) => {
-      if (syntaxRef.current && !syntaxRef.current.contains(e.target as Node)) {
+      if (searchWrapRef.current && !searchWrapRef.current.contains(e.target as Node)) {
         setSyntaxOpen(false)
+        setSpotlightOpen(false)
       }
     }
     window.addEventListener('mousedown', onDown)
     return () => window.removeEventListener('mousedown', onDown)
-  }, [syntaxOpen])
+  }, [spotlightOpen, syntaxOpen])
 
   const commitQuery = (nextFullQuery: string) => {
     if (debounceRef.current) {
@@ -90,7 +99,20 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
   const combineWithPredicates = (freePart: string) =>
     [...predicates.map((p) => p.raw), freePart.trim()].filter(Boolean).join(' ')
 
+  const openFullSearch = (rawQuery: string) => {
+    const clean = rawQuery.trim()
+    setSpotlightOpen(false)
+    setSyntaxOpen(false)
+    navigate(clean ? `/search?q=${encodeURIComponent(clean)}` : '/search')
+  }
+
+  const handleSelectSpotlightHit = (hit: SearchHitDTO) => {
+    setSpotlightOpen(false)
+    navigate(hit.route || '/search')
+  }
+
   const routeTitle = useMemo(() => {
+    if (location.pathname === '/search') return t('nav.search')
     if (location.pathname === '/tags') return t('nav.tags')
     if (location.pathname === '/tasks') return t('nav.tasks')
     if (location.pathname === '/topics') return t('nav.topics')
@@ -102,6 +124,9 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
     if (urlParams.sort === 'recent') return t('nav.recent')
     return t('nav.all')
   }, [location.pathname, t, urlParams.q, urlParams.sort])
+
+  const showSpotlight =
+    spotlightOpen && !syntaxOpen && !isSearchPage && Boolean(spotlightQuery.trim())
 
   return (
     <header
@@ -133,9 +158,12 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
         )}
       </div>
 
-      {/* Center: Rounded Search Pill with inline predicate chips & ⌘K badge */}
-      <div ref={syntaxRef} className="relative flex min-w-0 flex-1 items-center justify-center">
-        <div className="flex h-8 w-full max-w-[540px] items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/90 px-3 shadow-2xs transition-colors focus-within:border-[var(--line-strong)] focus-within:bg-[var(--bg-surface)]">
+      {/* Center: macOS Spotlight Glass Capsule with Instant Preview & SOOTY Chips */}
+      <div
+        ref={searchWrapRef}
+        className="relative flex min-w-0 flex-1 items-center justify-center"
+      >
+        <div className="flex h-8 w-full max-w-[540px] items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/85 px-3 shadow-2xs backdrop-blur-md transition-all focus-within:border-[var(--line-strong)] focus-within:bg-[var(--bg-surface)] focus-within:shadow-xs">
           <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
 
           {predicates.length > 0 && (
@@ -174,6 +202,12 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
             ref={searchInputRef}
             data-testid="sooty-query-input"
             value={inputValue}
+            onFocus={() => {
+              if (!isSearchPage && inputValue.trim()) {
+                setSpotlightQuery(inputValue.trim())
+                setSpotlightOpen(true)
+              }
+            }}
             onChange={(e) => {
               const val = e.target.value
               setInputValue(val)
@@ -181,36 +215,58 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
                 clearTimeout(debounceRef.current)
                 debounceRef.current = null
               }
+              if (spotlightTimerRef.current) {
+                clearTimeout(spotlightTimerRef.current)
+                spotlightTimerRef.current = null
+              }
+
+              const trimmed = val.trim()
+              if (!isSearchPage && trimmed && !trimmed.includes(':')) {
+                setSpotlightOpen(true)
+                spotlightTimerRef.current = setTimeout(() => {
+                  spotlightTimerRef.current = null
+                  setSpotlightQuery(trimmed)
+                }, 140)
+              } else {
+                setSpotlightOpen(false)
+                setSpotlightQuery('')
+              }
+
               if (!isLibrary) return
               if (val.endsWith(' ') || !val.includes(':')) {
                 commitQuery(combineWithPredicates(val))
-              } else {
-                const trimmed = val.trim()
-                if (trimmed && !trimmed.endsWith(':') && !/[><=]$/.test(trimmed)) {
-                  debounceRef.current = setTimeout(() => {
-                    debounceRef.current = null
-                    commitQuery(combineWithPredicates(val))
-                  }, 220)
-                }
+              } else if (trimmed && !trimmed.endsWith(':') && !/[><=]$/.test(trimmed)) {
+                debounceRef.current = setTimeout(() => {
+                  debounceRef.current = null
+                  commitQuery(combineWithPredicates(val))
+                }, 220)
               }
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault()
-                commitQuery(combineWithPredicates(inputValue))
+                const full = combineWithPredicates(inputValue)
+                if (!isLibrary || (!full.includes(':') && spotlightOpen)) {
+                  openFullSearch(full)
+                } else {
+                  setSpotlightOpen(false)
+                  commitQuery(full)
+                }
               } else if (e.key === 'Backspace' && !inputValue && predicates.length > 0) {
                 e.preventDefault()
                 const last = predicates[predicates.length - 1]
                 commitQuery(removeQueryToken(urlQ, last.raw))
               } else if (e.key === 'Escape') {
+                setSpotlightOpen(false)
+                setSyntaxOpen(false)
                 if (inputValue || urlQ) {
                   setInputValue('')
-                  commitQuery('')
+                  if (isLibrary) commitQuery('')
                 }
                 e.currentTarget.blur()
               }
             }}
-            placeholder={predicates.length > 0 ? '' : t('query.placeholder')}
+            placeholder={predicates.length > 0 ? '' : t('search.spotlightPlaceholder')}
             className="min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
           />
 
@@ -220,7 +276,9 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
               aria-label={t('query.clearAll')}
               onClick={() => {
                 setInputValue('')
-                commitQuery('')
+                setSpotlightQuery('')
+                setSpotlightOpen(false)
+                if (isLibrary) commitQuery('')
               }}
               className="rounded-full p-0.5 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
             >
@@ -236,12 +294,23 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
             type="button"
             title={t('query.syntaxTitle')}
             aria-label={t('query.syntaxTitle')}
-            onClick={() => setSyntaxOpen((v) => !v)}
+            onClick={() => {
+              setSpotlightOpen(false)
+              setSyntaxOpen((v) => !v)
+            }}
             className="rounded-full p-0.5 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
           >
             <HelpCircle className="h-3.5 w-3.5" />
           </button>
         </div>
+
+        {showSpotlight && (
+          <SpotlightPreviewPopover
+            query={spotlightQuery}
+            onSelectHit={handleSelectSpotlightHit}
+            onViewAll={() => openFullSearch(combineWithPredicates(inputValue))}
+          />
+        )}
 
         {syntaxOpen && (
           <QuerySyntaxPopover
@@ -260,9 +329,11 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
         )}
       </div>
 
-      {/* Right: Library Scale + View Controls, Theme Swatch, Primary + Capture, AI & Drawer */}
+      {/* Right: Library Controls (exact interface), Undo/Redo, Theme Swatch, Capture, AI & Drawer */}
       <div className="flex shrink-0 items-center gap-1.5">
         {isLibrary && <TopLibraryControls />}
+
+        <UndoHistoryPopover />
 
         <ThemeSwitcher />
 

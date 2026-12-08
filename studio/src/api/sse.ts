@@ -5,6 +5,8 @@ import { useUIStore } from '../state/ui'
 import { acpQueryKeys } from './endpoints/acp'
 import { deployQueryKeys } from './endpoints/deploy'
 import { engineQueryKeys } from './endpoints/engine'
+import { remoteAcpQueryKeys } from './endpoints/remoteAcp'
+import { searchQueryKeys } from './endpoints/search'
 import { tasksQueryKeys } from './endpoints/tasks'
 import { topicsQueryKeys } from './endpoints/topics'
 import { translationQueryKeys } from './endpoints/translate'
@@ -71,12 +73,39 @@ export interface DeployProgressEventDTO {
   error?: string
 }
 
+export interface ResearchDigestEventDTO {
+  watch_id?: string
+  digest_id?: string
+  target_kind?: string
+  target_id?: string
+  title?: string
+  unread_count?: number
+}
+
+export interface CanvasUpdatedEventDTO {
+  board_id?: string
+  action?: string
+  node_id?: string
+  edge_id?: string
+}
+
+export interface RemoteAcpNodeEventDTO {
+  id?: string
+  node_id?: string
+  name?: string
+  state?: string
+  error?: string
+}
+
 export type LiveSSEEvent =
   | { type: 'agent.chunk'; payload: AgentChunkEventDTO }
   | { type: 'agent.status'; payload: AgentStatusEventDTO }
   | { type: 'engine.run'; payload: EngineRunEventDTO }
   | { type: 'translation.updated'; payload: TranslationUpdatedEventDTO }
   | { type: 'deploy.progress'; payload: DeployProgressEventDTO }
+  | { type: 'research.digest'; payload: ResearchDigestEventDTO }
+  | { type: 'canvas.updated'; payload: CanvasUpdatedEventDTO }
+  | { type: 'acp.remote.node'; payload: RemoteAcpNodeEventDTO }
 
 type LiveSSEListener = (event: LiveSSEEvent) => void
 type DeployProgressListener = (payload: DeployProgressEventDTO) => void
@@ -280,6 +309,48 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       return
     }
 
+    case 'research.digest': {
+      const payload = parseEventPayload<ResearchDigestEventDTO>(rawData)
+      if (payload) {
+        emitLiveEvent({ type: 'research.digest', payload })
+      }
+      void qc.invalidateQueries({ queryKey: ['research'] })
+      void qc.invalidateQueries({ queryKey: ['researchWatches'] })
+      void qc.invalidateQueries({ queryKey: ['researchDigests'] })
+      void qc.invalidateQueries({ queryKey: ['research-watches'] })
+      void qc.invalidateQueries({ queryKey: ['research-digests'] })
+      void qc.invalidateQueries({ queryKey: topicsQueryKeys.all })
+      void qc.invalidateQueries({ queryKey: ['topic'] })
+      void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
+      void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
+      void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
+      return
+    }
+
+    case 'canvas.updated': {
+      const payload = parseEventPayload<CanvasUpdatedEventDTO>(rawData)
+      if (payload) {
+        emitLiveEvent({ type: 'canvas.updated', payload })
+      }
+      void qc.invalidateQueries({ queryKey: ['canvas'] })
+      void qc.invalidateQueries({ queryKey: ['canvasBoards'] })
+      void qc.invalidateQueries({ queryKey: ['canvasBoard'] })
+      void qc.invalidateQueries({ queryKey: ['canvas-board'] })
+      void qc.invalidateQueries({ queryKey: tasksQueryKeys.all })
+      return
+    }
+
+    case 'acp.remote.node': {
+      const payload = parseEventPayload<RemoteAcpNodeEventDTO>(rawData)
+      if (payload) {
+        emitLiveEvent({ type: 'acp.remote.node', payload })
+      }
+      void qc.invalidateQueries({ queryKey: remoteAcpQueryKeys.nodes })
+      void qc.invalidateQueries({ queryKey: remoteAcpQueryKeys.engines })
+      void qc.invalidateQueries({ queryKey: acpQueryKeys.agents })
+      return
+    }
+
     case 'daemon.state': {
       const payload = parseEventPayload<DaemonStateEventDTO>(rawData)
       if (!payload) return
@@ -360,6 +431,9 @@ export class WeftEventStream {
       'agent.status',
       'engine.run',
       'translation.updated',
+      'research.digest',
+      'canvas.updated',
+      'acp.remote.node',
       'daemon.state',
       'resync',
     ]

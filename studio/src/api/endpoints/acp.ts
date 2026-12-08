@@ -4,7 +4,7 @@ import type { SkillProposalDTO } from '../types.gen'
 
 const BASE = '/api/v1'
 
-export type AcpAgentKind = 'byok' | 'acp_stdio' | 'headless_cli'
+export type AcpAgentKind = 'byok' | 'acp_stdio' | 'headless_cli' | 'acp_remote'
 export type AcpSandboxMode = 'read_only' | 'workspace_write' | 'confirm_all'
 export type AgentSessionStatus = 'idle' | 'running' | 'completed' | 'failed' | 'cancelled'
 
@@ -16,6 +16,8 @@ export interface AcpAgentDTO {
   command: string
   args?: string[]
   workdir?: string
+  remote_node_id?: string
+  engine_id?: string
   sandbox_mode: AcpSandboxMode
   max_concurrency: number
   timeout_sec: number
@@ -54,6 +56,8 @@ export interface CreateAcpAgentRequest {
   command?: string
   args?: string[]
   workdir?: string
+  remote_node_id?: string
+  engine_id?: string
   sandbox_mode?: AcpSandboxMode
   max_concurrency?: number
   timeout_sec?: number
@@ -68,6 +72,8 @@ export interface UpdateAcpAgentRequest {
   command?: string
   args?: string[]
   workdir?: string
+  remote_node_id?: string
+  engine_id?: string
   sandbox_mode?: AcpSandboxMode
   max_concurrency?: number
   timeout_sec?: number

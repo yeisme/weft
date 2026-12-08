@@ -1,0 +1,115 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  MAX_UNDO_ENTRIES,
+  WEFT_REGISTER_UNDO_EVENT,
+  useUndoStore,
+} from './undoStore'
+
+beforeEach(() => {
+  useUndoStore.getState().clear()
+})
+
+describe('Global Undo/Redo Store & weft:register-undo bridge', () => {
+  it('pushes, undoes, redoes, and clears future stack on new push', async () => {
+    let counter = 0
+    useUndoStore.getState().push({
+      label: 'Increment to 1',
+      undo: () => {
+        counter -= 1
+      },
+      redo: () => {
+        counter += 1
+      },
+    })
+    counter = 1
+
+    useUndoStore.getState().push({
+      label: 'Increment to 2',
+      undo: async () => {
+        counter -= 1
+      },
+      redo: async () => {
+        counter += 1
+      },
+    })
+    counter = 2
+
+    expect(useUndoStore.getState().past).toHaveLength(2)
+    expect(useUndoStore.getState().future).toHaveLength(0)
+
+    const undone = await useUndoStore.getState().undo()
+    expect(undone?.label).toBe('Increment to 2')
+    expect(counter).toBe(1)
+    expect(useUndoStore.getState().past).toHaveLength(1)
+    expect(useUndoStore.getState().future).toHaveLength(1)
+
+    const redone = await useUndoStore.getState().redo()
+    expect(redone?.label).toBe('Increment to 2')
+    expect(counter).toBe(2)
+    expect(useUndoStore.getState().past).toHaveLength(2)
+    expect(useUndoStore.getState().future).toHaveLength(0)
+
+    await useUndoStore.getState().undo()
+    expect(useUndoStore.getState().future).toHaveLength(1)
+
+    useUndoStore.getState().push({
+      label: 'New branch',
+      undo: () => {},
+      redo: () => {},
+    })
+    expect(useUndoStore.getState().future).toHaveLength(0)
+  })
+
+  it('caps history at 30 entries and restores entry if undo throws', async () => {
+    for (let i = 1; i <= 35; i += 1) {
+      useUndoStore.getState().push({
+        label: `Action ${i}`,
+        undo: () => {},
+        redo: () => {},
+      })
+    }
+
+    const { past } = useUndoStore.getState()
+    expect(past).toHaveLength(MAX_UNDO_ENTRIES)
+    expect(past[0]?.label).toBe('Action 6')
+    expect(past[past.length - 1]?.label).toBe('Action 35')
+
+    useUndoStore.getState().push({
+      label: 'Failing op',
+      undo: async () => {
+        throw new Error('network failed')
+      },
+      redo: () => {},
+    })
+
+    await expect(useUndoStore.getState().undo()).rejects.toThrow('network failed')
+    expect(useUndoStore.getState().busy).toBe(false)
+    expect(useUndoStore.getState().past[useUndoStore.getState().past.length - 1]?.label).toBe(
+      'Failing op',
+    )
+  })
+
+  it('captures CustomEvent("weft:register-undo") dispatched from decoupled lanes', async () => {
+    const undoFn = vi.fn()
+    const redoFn = vi.fn()
+
+    window.dispatchEvent(
+      new CustomEvent(WEFT_REGISTER_UNDO_EVENT, {
+        detail: {
+          label: 'Move spatial node',
+          undo: undoFn,
+          redo: redoFn,
+        },
+      }),
+    )
+
+    expect(useUndoStore.getState().past).toHaveLength(1)
+    expect(useUndoStore.getState().past[0]?.label).toBe('Move spatial node')
+
+    await useUndoStore.getState().undo()
+    expect(undoFn).toHaveBeenCalledTimes(1)
+
+    await useUndoStore.getState().redo()
+    expect(redoFn).toHaveBeenCalledTimes(1)
+  })
+})

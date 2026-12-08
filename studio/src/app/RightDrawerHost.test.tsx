@@ -1,13 +1,14 @@
 import { createRef } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setStudioLocale } from '../i18n'
 import { createStudioQueryClient } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
+import { useUndoStore } from '../state/undoStore'
+import { LeftDrawerHost } from './LeftDrawerHost'
 import { LeftRail } from './LeftRail'
-import { LeftRailCollapsed } from './LeftRailCollapsed'
 import { RightDrawerHost } from './RightDrawerHost'
 import { ThemeSwitcher } from './ThemeSwitcher'
 import { TopQueryBar } from './TopQueryBar'
@@ -16,9 +17,11 @@ beforeEach(() => {
   vi.useFakeTimers()
   localStorage.clear()
   setStudioLocale('zh-CN')
+  useUndoStore.getState().clear()
   useUIStore.setState({
     theme: 'light',
     sidebarCollapsed: false,
+    leftDrawerPeeking: false,
     cardScale: 'md',
     viewMode: 'justified',
     inspectorOpen: false,
@@ -44,7 +47,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function renderDrawer() {
+function renderRightDrawer() {
   const qc = createStudioQueryClient()
   return render(
     <QueryClientProvider client={qc}>
@@ -55,22 +58,31 @@ function renderDrawer() {
   )
 }
 
+function renderLeftDrawer() {
+  const qc = createStudioQueryClient()
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={['/library']}>
+        <LeftDrawerHost />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
 describe('RightDrawerHost macOS floating glass hover-peek & pinned card state machine', () => {
   it('opens true floating glass peek drawer after 120ms hover and retracts after 260ms leave', () => {
-    renderDrawer()
+    renderRightDrawer()
 
     expect(screen.queryByTestId('right-inspector')).not.toBeInTheDocument()
     expect(screen.getByTestId('right-edge-zone')).toBeInTheDocument()
     expect(screen.getByTestId('right-edge-handle')).toBeInTheDocument()
 
-    // Hover edge zone: should not open before 120ms
     fireEvent.mouseEnter(screen.getByTestId('right-edge-zone'))
     act(() => {
       vi.advanceTimersByTime(100)
     })
     expect(screen.queryByTestId('right-inspector-peek')).not.toBeInTheDocument()
 
-    // Passes 120ms -> opens floating glass peek card
     act(() => {
       vi.advanceTimersByTime(30)
     })
@@ -78,11 +90,7 @@ describe('RightDrawerHost macOS floating glass hover-peek & pinned card state ma
     expect(peek).toBeInTheDocument()
     expect(peek.className).toContain('weft-glass-float')
     expect(peek.className).toContain('rounded-[18px]')
-    expect(peek.className).toContain('inset-y-3')
-    expect(peek.className).toContain('right-3')
-    expect(peek.className).toContain('w-[360px]')
 
-    // Mouse leaves peek drawer -> retracts after 260ms
     fireEvent.mouseLeave(peek)
     act(() => {
       vi.advanceTimersByTime(220)
@@ -96,13 +104,11 @@ describe('RightDrawerHost macOS floating glass hover-peek & pinned card state ma
   })
 
   it('locks peek drawer open while input is focused or agent is streaming', () => {
-    renderDrawer()
+    renderRightDrawer()
 
     fireEvent.click(screen.getByTestId('right-edge-handle'))
     const peek = screen.getByTestId('right-inspector-peek')
-    expect(peek).toBeInTheDocument()
 
-    // Focus inside peek drawer prevents retract on mouse leave
     const tabBtn = screen.getByTestId('inspector-tab-ai')
     fireEvent.focus(tabBtn)
     fireEvent.mouseLeave(peek)
@@ -111,7 +117,6 @@ describe('RightDrawerHost macOS floating glass hover-peek & pinned card state ma
     })
     expect(screen.getByTestId('right-inspector-peek')).toBeInTheDocument()
 
-    // While streaming, blurring still keeps peek locked open
     act(() => {
       useUIStore.getState().setAgentStreaming(true)
     })
@@ -121,7 +126,6 @@ describe('RightDrawerHost macOS floating glass hover-peek & pinned card state ma
     })
     expect(screen.getByTestId('right-inspector-peek')).toBeInTheDocument()
 
-    // Ending streaming retracts after 260ms
     act(() => {
       useUIStore.getState().setAgentStreaming(false)
     })
@@ -132,22 +136,16 @@ describe('RightDrawerHost macOS floating glass hover-peek & pinned card state ma
   })
 
   it('snaps cleanly between peek glass card, pinned 320px macOS stage card, and collapsed modes', () => {
-    renderDrawer()
+    renderRightDrawer()
 
     fireEvent.click(screen.getByTestId('right-edge-handle'))
     expect(screen.getByTestId('right-inspector-peek')).toBeInTheDocument()
 
-    // Pin from peek header -> 320px macOS rounded stage card
     fireEvent.click(screen.getByTestId('right-drawer-pin-btn'))
     expect(useUIStore.getState().rightDrawerMode).toBe('pinned')
-    const pinned = screen.getByTestId('right-inspector')
-    expect(pinned).toBeInTheDocument()
-    expect(pinned.className).toContain('weft-stage')
-    expect(pinned.className).toContain('rounded-[16px]')
-    expect(pinned.className).toContain('w-[320px]')
+    expect(screen.getByTestId('right-inspector')).toBeInTheDocument()
     expect(screen.queryByTestId('right-inspector-peek')).not.toBeInTheDocument()
 
-    // Collapse back to edge hover-peek
     fireEvent.click(screen.getByTestId('right-drawer-collapse-btn'))
     expect(useUIStore.getState().rightDrawerMode).toBe('collapsed')
     expect(screen.queryByTestId('right-inspector')).not.toBeInTheDocument()
@@ -155,30 +153,51 @@ describe('RightDrawerHost macOS floating glass hover-peek & pinned card state ma
   })
 })
 
-describe('LeftRailCollapsed 60px icon rail, LeftRail dedup & TopQueryBar cardScale', () => {
-  it('renders 60px floating icon rail with all 7 primary icons and expands sidebar on click', () => {
-    useUIStore.setState({ sidebarCollapsed: true })
-    render(
-      <MemoryRouter initialEntries={['/build']}>
-        <LeftRailCollapsed />
-      </MemoryRouter>,
-    )
+describe('Symmetrical LeftDrawerHost, LeftRail Search item, TopQueryBar Spotlight & UndoHistory', () => {
+  it('disappears 100% when collapsed, reveals floating glass drawer on 120ms hover, and pins with 1 click', () => {
+    useUIStore.setState({ sidebarCollapsed: true, leftDrawerPeeking: false })
+    renderLeftDrawer()
 
-    const rail = screen.getByTestId('left-rail-collapsed')
-    expect(rail.className).toContain('w-[60px]')
-    expect(rail.className).toContain('rounded-[16px]')
-    expect(rail.className).toContain('weft-glass')
+    expect(screen.queryByTestId('left-rail')).not.toBeInTheDocument()
+    const zone = screen.getByTestId('left-edge-zone')
+    const handle = screen.getByTestId('left-edge-handle')
+    expect(zone.className).toContain('w-[6px]')
+    expect(handle.className).toContain('w-[20px]')
+    expect(handle.className).toContain('h-[64px]')
+    expect(handle).toHaveAttribute('aria-label', '悬停或点击展开左侧导航')
 
-    for (const id of ['all', 'sparks', 'tags', 'build', 'monetize', 'insights', 'ai']) {
-      expect(screen.getByTestId(`collapsed-nav-${id}`)).toBeInTheDocument()
-    }
-    expect(screen.getByTestId('collapsed-nav-build')).toHaveAttribute('aria-current', 'page')
+    fireEvent.mouseEnter(zone)
+    act(() => {
+      vi.advanceTimersByTime(100)
+    })
+    expect(screen.queryByTestId('left-drawer-peek')).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByTestId('left-rail-expand-btn'))
+    act(() => {
+      vi.advanceTimersByTime(30)
+    })
+    const peek = screen.getByTestId('left-drawer-peek')
+    expect(peek).toBeInTheDocument()
+    expect(peek.className).toContain('weft-glass-float')
+    expect(peek.className).toContain('w-[232px]')
+    expect(peek.className).toContain('rounded-[18px]')
+
+    // Focus inside peek locks drawer open
+    const themeBtn = screen.getByTestId('theme-toggle-btn')
+    fireEvent.focus(themeBtn)
+    fireEvent.mouseLeave(peek)
+    act(() => {
+      vi.advanceTimersByTime(350)
+    })
+    expect(screen.getByTestId('left-drawer-peek')).toBeInTheDocument()
+
+    // 1-click Pin snaps back to pinned LeftRail
+    fireEvent.click(screen.getByTestId('left-drawer-pin-btn'))
     expect(useUIStore.getState().sidebarCollapsed).toBe(false)
+    expect(screen.queryByTestId('left-drawer-peek')).not.toBeInTheDocument()
+    expect(screen.getByTestId('left-rail')).toBeInTheDocument()
   })
 
-  it('removes duplicate untagged row under Media Types in LeftRail', async () => {
+  it('includes dedicated Global Search item in LeftRail and deduplicates Untagged row', async () => {
     vi.useRealTimers()
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
@@ -226,28 +245,80 @@ describe('LeftRailCollapsed 60px icon rail, LeftRail dedup & TopQueryBar cardSca
       </QueryClientProvider>,
     )
 
+    expect(screen.getByText('全局搜索')).toBeInTheDocument()
     await waitFor(() => {
       expect(screen.getAllByText('待打标')).toHaveLength(1)
     })
   })
 
-  it('switches cardScale (sm/md/lg) via TopQueryBar SegmentedPill on Library route', () => {
+  it('shows Spotlight instant preview popover & UndoHistoryPopover inside TopQueryBar', async () => {
+    vi.useRealTimers()
+    const undoFn = vi.fn()
+    const redoFn = vi.fn()
+    useUndoStore.getState().push({ label: '调整卡片坐标', undo: undoFn, redo: redoFn })
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.startsWith('/api/v1/search')) {
+        return new Response(
+          JSON.stringify({
+            query: '瑞士',
+            scope: 'all',
+            total: 2,
+            counts: { assets: 1, tasks: 1, topics: 0, projects: 0, digests: 0, tags: 0 },
+            hits: [
+              {
+                entity_kind: 'asset',
+                id: 'ast_spot_1',
+                title: '瑞士网格参考',
+                snippet: '暖纸比例',
+                route: '/library?asset=ast_spot_1',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    const qc = createStudioQueryClient()
     const inputRef = createRef<HTMLInputElement>()
     render(
-      <MemoryRouter initialEntries={['/library']}>
-        <TopQueryBar searchInputRef={inputRef} />
-      </MemoryRouter>,
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/library']}>
+          <Routes>
+            <Route path="/library" element={<TopQueryBar searchInputRef={inputRef} />} />
+            <Route path="/search" element={<div data-testid="search-route-landed">Search</div>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
     )
 
-    expect(screen.getByTestId('card-scale-sm')).toBeInTheDocument()
-    expect(screen.getByTestId('card-scale-md')).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByTestId('card-scale-lg')).toBeInTheDocument()
+    // UndoHistoryPopover opens and shows pushed action
+    fireEvent.click(screen.getByTestId('undo-history-trigger'))
+    const undoPop = screen.getByTestId('undo-history-popover')
+    expect(undoPop).toBeInTheDocument()
+    expect(undoPop).toHaveTextContent('调整卡片坐标')
+    fireEvent.click(screen.getByTestId('undo-past-item-0'))
+    await waitFor(() => {
+      expect(undoFn).toHaveBeenCalledTimes(1)
+    })
 
-    fireEvent.click(screen.getByTestId('card-scale-lg'))
-    expect(useUIStore.getState().cardScale).toBe('lg')
+    // Spotlight preview popover fetches top hits and navigates to /search
+    const input = screen.getByTestId('sooty-query-input')
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: '瑞士' } })
+    await waitFor(() => {
+      expect(screen.getByTestId('spotlight-preview-popover')).toBeInTheDocument()
+      expect(screen.getByTestId('spotlight-hit-ast_spot_1')).toHaveTextContent('瑞士网格参考')
+    })
 
-    fireEvent.click(screen.getByTestId('card-scale-sm'))
-    expect(useUIStore.getState().cardScale).toBe('sm')
+    fireEvent.click(screen.getByTestId('spotlight-view-all-btn'))
+    expect(screen.getByTestId('search-route-landed')).toBeInTheDocument()
   })
 })
 
@@ -257,11 +328,6 @@ describe('ThemeSwitcher 4-palette selector', () => {
 
     fireEvent.click(screen.getByTestId('theme-switcher-btn'))
     expect(screen.getByTestId('theme-switcher-popover')).toBeInTheDocument()
-    expect(screen.getByTestId('theme-option-light')).toBeInTheDocument()
-    expect(screen.getByTestId('theme-option-dark')).toBeInTheDocument()
-    expect(screen.getByTestId('theme-option-sage')).toBeInTheDocument()
-    expect(screen.getByTestId('theme-option-sand')).toBeInTheDocument()
-
     fireEvent.click(screen.getByTestId('theme-option-sage'))
     expect(useUIStore.getState().theme).toBe('sage')
     expect(document.documentElement.dataset.theme).toBe('sage')

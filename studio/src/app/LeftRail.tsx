@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type DragEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -18,9 +18,12 @@ import {
   Moon,
   Music,
   PanelLeftClose,
+  Pin,
+  Search,
   Sun,
   Tag,
   Terminal,
+  X,
 } from 'lucide-react'
 import { listProjects } from '../api/endpoints/projects'
 import { listTasks, tasksQueryKeys } from '../api/endpoints/tasks'
@@ -33,7 +36,21 @@ import { useUIStore } from '../state/ui'
 import { LeftRailNavRow as NavRow, LeftRailSectionHeader } from './LeftRailNavRow'
 import { buildLibraryUrl, parseLibraryUrlParams } from './router'
 
-export function LeftRail() {
+export interface LeftRailProps {
+  mode?: 'pinned' | 'peek'
+  onPin?: () => void
+  onClosePeek?: () => void
+}
+
+const MEDIA_KIND_ROWS = [
+  ['image', 'media.image', ImageIcon],
+  ['document', 'media.document', Code2],
+  ['video', 'media.video', Film],
+  ['audio', 'media.audio', Music],
+  ['interactive', 'media.interactive', Terminal],
+] as const
+
+export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps) {
   const { locale, toggleLocale, t } = useI18n()
   const qc = useQueryClient()
   const navigate = useNavigate()
@@ -54,52 +71,41 @@ export function LeftRail() {
   const [typesOpen, setTypesOpen] = useState(true)
   const [dropFolderId, setDropFolderId] = useState<string | null>(null)
 
-  const facetsQuery = useQuery({
-    queryKey: queryKeys.vaultFacets,
-    queryFn: ({ signal }) => getVaultFacets(signal),
-    staleTime: 15_000,
-  })
-  const collectionsQuery = useQuery({
-    queryKey: queryKeys.vaultCollectionsAll,
-    queryFn: ({ signal }) => listCollections(undefined, signal),
-    staleTime: 20_000,
-  })
-  const projectsQuery = useQuery({
-    queryKey: queryKeys.projectsAll,
-    queryFn: ({ signal }) => listProjects(undefined, signal),
-    staleTime: 20_000,
-  })
-  const tasksQuery = useQuery({
-    queryKey: tasksQueryKeys.all,
-    queryFn: ({ signal }) => listTasks(undefined, signal),
-    staleTime: 20_000,
-  })
-  const topicsQuery = useQuery({
-    queryKey: topicsQueryKeys.all,
-    queryFn: ({ signal }) => listTopics(signal),
-    staleTime: 20_000,
-  })
+  const facets = useQuery({ queryKey: queryKeys.vaultFacets, queryFn: ({ signal }) => getVaultFacets(signal), staleTime: 15_000 }).data
+  const collections = useQuery({ queryKey: queryKeys.vaultCollectionsAll, queryFn: ({ signal }) => listCollections(undefined, signal), staleTime: 20_000 }).data?.items ?? []
+  const projects = useQuery({ queryKey: queryKeys.projectsAll, queryFn: ({ signal }) => listProjects(undefined, signal), staleTime: 20_000 }).data?.items ?? []
+  const tasks = useQuery({ queryKey: tasksQueryKeys.all, queryFn: ({ signal }) => listTasks(undefined, signal), staleTime: 20_000 }).data?.items ?? []
+  const topics = useQuery({ queryKey: topicsQueryKeys.all, queryFn: ({ signal }) => listTopics(signal), staleTime: 20_000 }).data?.items ?? []
 
-  const facets = facetsQuery.data
-  const collections = collectionsQuery.data?.items ?? []
   const smartFolders = collections.filter((c) => c.kind === 'smart')
   const folders = collections.filter((c) => c.kind === 'folder' || c.kind === 'board')
-  const projects = projectsQuery.data?.items ?? []
-  const openTasksCount = (tasksQuery.data?.items ?? []).filter((t) => t.status !== 'done').length
-  const activeTopicsCount = (topicsQuery.data?.items ?? []).filter((tp) => tp.status !== 'archived').length
-  const monetizedCount = projects.filter(
-    (p) => p.stage === 'realized' || p.stage === 'monetized',
-  ).length
+  const openTasksCount = tasks.filter((tk) => tk.status !== 'done').length
+  const activeTopicsCount = topics.filter((tp) => tp.status !== 'archived').length
+  const monetizedCount = projects.filter((p) => p.stage === 'realized' || p.stage === 'monetized').length
 
   const isLibrary = location.pathname === '/' || location.pathname === '/library'
   const q = urlParams.q ?? ''
 
-  return (
-    <aside
-      data-testid="left-rail"
-      className="weft-glass flex h-full w-[220px] shrink-0 flex-col overflow-hidden rounded-[16px] select-none"
-    >
-      {/* Top Brand Header & Quiet Utilities */}
+  const handleFolderDrop = async (e: DragEvent, folderId: string, folderName: string) => {
+    e.preventDefault()
+    setDropFolderId(null)
+    const assetId = e.dataTransfer.getData('application/x-weft-asset-id')
+    if (!assetId || daemonReadonly) return
+    try {
+      await addCollectionItem(folderId, assetId)
+      void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
+      void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
+      pushToast({ tone: 'success', title: t('library.droppedToFolder', { name: folderName }) })
+    } catch (err) {
+      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    }
+  }
+
+  const iconBtnCls =
+    'flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer'
+
+  const content = (
+    <>
       <div className="flex h-[48px] shrink-0 items-center justify-between border-b border-[var(--line)] px-3">
         <button
           type="button"
@@ -127,26 +133,52 @@ export function LeftRail() {
             title={t('nav.toggleTheme')}
             aria-label={t('nav.toggleTheme')}
             onClick={toggleTheme}
-            className="flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+            className={iconBtnCls}
           >
             {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
           </button>
-          <button
-            type="button"
-            data-testid="left-rail-collapse-btn"
-            title={t('nav.collapseSidebar')}
-            aria-label={t('nav.collapseSidebar')}
-            onClick={toggleSidebar}
-            className="flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-          >
-            <PanelLeftClose className="h-3.5 w-3.5" />
-          </button>
+
+          {mode === 'peek' ? (
+            <>
+              <button
+                type="button"
+                data-testid="left-drawer-pin-btn"
+                title={t('drawer.leftPin')}
+                aria-label={t('drawer.leftPin')}
+                onClick={() => (onPin ? onPin() : toggleSidebar())}
+                className={iconBtnCls}
+              >
+                <Pin className="h-3.5 w-3.5" />
+              </button>
+              {onClosePeek && (
+                <button
+                  type="button"
+                  data-testid="left-drawer-close-peek-btn"
+                  title={t('common.close')}
+                  aria-label={t('common.close')}
+                  onClick={onClosePeek}
+                  className={iconBtnCls}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </>
+          ) : (
+            <button
+              type="button"
+              data-testid="left-rail-collapse-btn"
+              title={t('drawer.leftCollapseToEdge')}
+              aria-label={t('drawer.leftCollapseToEdge')}
+              onClick={toggleSidebar}
+              className={iconBtnCls}
+            >
+              <PanelLeftClose className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Scrollable Navigation Sections */}
       <nav className="min-h-0 flex-1 space-y-4 overflow-y-auto px-2 py-3">
-        {/* WORKSPACE */}
         <div>
           <div className="mb-1 px-2 text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
             {t('nav.workspace')}
@@ -158,6 +190,12 @@ export function LeftRail() {
               active={isLibrary && !q && !urlParams.folder && urlParams.sort !== 'recent'}
               icon={<Layers className="h-3.5 w-3.5" />}
               onClick={() => navigate('/library')}
+            />
+            <NavRow
+              label={t('nav.search')}
+              active={location.pathname === '/search'}
+              icon={<Search className="h-3.5 w-3.5" />}
+              onClick={() => navigate('/search')}
             />
             <NavRow
               label={t('nav.sparks')}
@@ -182,7 +220,6 @@ export function LeftRail() {
           </div>
         </div>
 
-        {/* SMART FOLDERS */}
         <div>
           <LeftRailSectionHeader
             label={t('nav.smartFolders')}
@@ -224,7 +261,6 @@ export function LeftRail() {
           )}
         </div>
 
-        {/* FOLDERS */}
         <div>
           <LeftRailSectionHeader
             label={t('nav.folders')}
@@ -256,82 +292,33 @@ export function LeftRail() {
                     setDropFolderId(folder.id)
                   }}
                   onDragLeave={() => setDropFolderId((id) => (id === folder.id ? null : id))}
-                  onDrop={async (e) => {
-                    e.preventDefault()
-                    setDropFolderId(null)
-                    const assetId = e.dataTransfer.getData('application/x-weft-asset-id')
-                    if (!assetId || daemonReadonly) return
-                    try {
-                      await addCollectionItem(folder.id, assetId)
-                      void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
-                      void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
-                      pushToast({
-                        tone: 'success',
-                        title: t('library.droppedToFolder', { name: folder.name }),
-                      })
-                    } catch (err) {
-                      pushToast({
-                        tone: 'error',
-                        title: err instanceof Error ? err.message : String(err),
-                      })
-                    }
-                  }}
+                  onDrop={(e) => void handleFolderDrop(e, folder.id, folder.name)}
                 />
               ))}
             </div>
           )}
         </div>
 
-        {/* CREATOR SPINE */}
         <div>
           <div className="mb-1 px-2 text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
             {t('nav.creator')}
           </div>
           <div className="space-y-0.5">
-            <NavRow
-              label={t('nav.tasks')}
-              count={openTasksCount}
-              active={location.pathname === '/tasks'}
-              icon={<CheckSquare className="h-3.5 w-3.5" />}
-              onClick={() => navigate('/tasks')}
-            />
-            <NavRow
-              label={t('nav.topics')}
-              count={activeTopicsCount}
-              active={location.pathname === '/topics'}
-              icon={<LayoutGrid className="h-3.5 w-3.5" />}
-              onClick={() => navigate('/topics')}
-            />
-            <NavRow
-              label={t('nav.build')}
-              count={projects.length}
-              active={location.pathname.startsWith('/build')}
-              icon={<Hammer className="h-3.5 w-3.5" />}
-              onClick={() => navigate('/build')}
-            />
-            <NavRow
-              label={t('nav.monetize')}
-              count={monetizedCount}
-              active={location.pathname === '/monetize'}
-              icon={<PackBoxIcon size={14} />}
-              onClick={() => navigate('/monetize')}
-            />
-            <NavRow
-              label={t('nav.insights')}
-              active={location.pathname === '/insights'}
-              icon={<BarChart3 className="h-3.5 w-3.5" />}
-              onClick={() => navigate('/insights')}
-            />
-            <NavRow
-              label={t('nav.aiMcp')}
-              active={location.pathname === '/ai'}
-              icon={<Cpu className="h-3.5 w-3.5" />}
-              onClick={() => navigate('/ai')}
-            />
+            {(
+              [
+                ['/tasks', t('nav.tasks'), openTasksCount, location.pathname === '/tasks', <CheckSquare className="h-3.5 w-3.5" />],
+                ['/topics', t('nav.topics'), activeTopicsCount, location.pathname === '/topics', <LayoutGrid className="h-3.5 w-3.5" />],
+                ['/build', t('nav.build'), projects.length, location.pathname.startsWith('/build'), <Hammer className="h-3.5 w-3.5" />],
+                ['/monetize', t('nav.monetize'), monetizedCount, location.pathname === '/monetize', <PackBoxIcon size={14} />],
+                ['/insights', t('nav.insights'), undefined, location.pathname === '/insights', <BarChart3 className="h-3.5 w-3.5" />],
+                ['/ai', t('nav.aiMcp'), undefined, location.pathname === '/ai', <Cpu className="h-3.5 w-3.5" />],
+              ] as const
+            ).map(([path, label, count, active, icon]) => (
+              <NavRow key={path} label={label} count={count} active={active} icon={icon} onClick={() => navigate(path)} />
+            ))}
           </div>
         </div>
 
-        {/* MEDIA TYPES (collapsible — deduplicated, no second Untagged row) */}
         <div>
           <LeftRailSectionHeader
             label={t('nav.types')}
@@ -340,18 +327,10 @@ export function LeftRail() {
           />
           {typesOpen && (
             <div className="space-y-0.5">
-              {(
-                [
-                  ['image', t('media.image'), ImageIcon],
-                  ['document', t('media.document'), Code2],
-                  ['video', t('media.video'), Film],
-                  ['audio', t('media.audio'), Music],
-                  ['interactive', t('media.interactive'), Terminal],
-                ] as const
-              ).map(([kind, label, Icon]) => (
+              {MEDIA_KIND_ROWS.map(([kind, labelKey, Icon]) => (
                 <NavRow
                   key={kind}
-                  label={label}
+                  label={t(labelKey)}
                   count={facets?.by_media_kind?.[kind]}
                   active={isLibrary && q === `type:${kind}`}
                   icon={<Icon className="h-3.5 w-3.5" />}
@@ -363,7 +342,6 @@ export function LeftRail() {
         </div>
       </nav>
 
-      {/* Quiet Anchored Footer */}
       <div className="flex h-9 shrink-0 items-center justify-between border-t border-[var(--line)] px-3 text-[11px] text-[var(--ink-3)]">
         <span className="font-mono text-[10px] tabular-nums">
           {facets?.total !== undefined
@@ -379,6 +357,23 @@ export function LeftRail() {
           <span>?</span>
         </button>
       </div>
+    </>
+  )
+
+  if (mode === 'peek') {
+    return (
+      <div data-testid="left-rail" className="flex h-full w-full flex-col overflow-hidden select-none">
+        {content}
+      </div>
+    )
+  }
+
+  return (
+    <aside
+      data-testid="left-rail"
+      className="weft-glass flex h-full w-[220px] shrink-0 flex-col overflow-hidden rounded-[16px] select-none"
+    >
+      {content}
     </aside>
   )
 }

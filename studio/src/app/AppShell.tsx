@@ -12,14 +12,17 @@ import { host } from '../host'
 import { useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
-import { LeftRail } from './LeftRail'
-import { LeftRailCollapsed } from './LeftRailCollapsed'
+import { installUndoEventBridge, useUndoStore } from '../state/undoStore'
+import { LeftDrawerHost } from './LeftDrawerHost'
 import { RightDrawerHost } from './RightDrawerHost'
 import { TopQueryBar } from './TopQueryBar'
 import { parseLibraryUrlParams } from './router'
 
 const QuickCaptureModal = lazy(() =>
   import('../features/vault/QuickCaptureModal').then((m) => ({ default: m.QuickCaptureModal })),
+)
+const QuickCreateModal = lazy(() =>
+  import('./QuickCreateModal').then((m) => ({ default: m.QuickCreateModal })),
 )
 const SmartFolderModal = lazy(() =>
   import('../features/vault/SmartFolderModal').then((m) => ({ default: m.SmartFolderModal })),
@@ -46,8 +49,12 @@ export function AppShell() {
   const searchInputRef = useRef<HTMLInputElement>(null)
   const isLibraryRoute = location.pathname === '/' || location.pathname === '/library'
 
-  const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed)
+  const inspectorOpen = useUIStore((s) => s.inspectorOpen)
+  const rightDrawerMode = useUIStore((s) => s.rightDrawerMode)
+  const rightDrawerPeeking = useUIStore((s) => s.rightDrawerPeeking)
+  const inspectorTab = useUIStore((s) => s.inspectorTab)
   const captureModalOpen = useUIStore((s) => s.captureModalOpen)
+  const quickCreateOpen = useUIStore((s) => s.quickCreateOpen)
   const smartFolderModalOpen = useUIStore((s) => s.smartFolderModal.open)
   const commandPaletteOpen = useUIStore((s) => s.commandPaletteOpen)
   const shortcutsOpen = useUIStore((s) => s.shortcutsOpen)
@@ -59,6 +66,7 @@ export function AppShell() {
   const toggleInspector = useUIStore((s) => s.toggleInspector)
   const toggleFloatingComposer = useUIStore((s) => s.toggleFloatingComposer)
   const openCaptureModal = useUIStore((s) => s.openCaptureModal)
+  const openQuickCreate = useUIStore((s) => s.openQuickCreate)
   const setCommandPaletteOpen = useUIStore((s) => s.setCommandPaletteOpen)
   const setShortcutsOpen = useUIStore((s) => s.setShortcutsOpen)
   const setUndoBanner = useUIStore((s) => s.setUndoBanner)
@@ -70,12 +78,20 @@ export function AppShell() {
   const [unlocking, setUnlocking] = useState(false)
   const [undoing, setUndoing] = useState(false)
 
+  const rightAgentDrawerVisible =
+    inspectorTab === 'ai' &&
+    ((rightDrawerMode === 'pinned' && inspectorOpen) || rightDrawerPeeking)
+
   const authQuery = useQuery({
     queryKey: queryKeys.authStatus,
     queryFn: ({ signal }) => getAuthStatus(signal),
     staleTime: 60_000,
     retry: false,
   })
+
+  useEffect(() => {
+    installUndoEventBridge()
+  }, [])
 
   useEffect(() => {
     if (!authQuery.data) return
@@ -93,7 +109,22 @@ export function AppShell() {
   }, [navigate])
 
   const handleUndo = useCallback(async () => {
-    if (daemonReadonly || undoing) return
+    if (daemonReadonly) return
+    const undoState = useUndoStore.getState()
+    if (undoState.past.length > 0) {
+      if (undoState.busy) return
+      try {
+        const undone = await undoState.undo()
+        if (undone) {
+          pushToast({ tone: 'success', title: t('undo.undidToast', { label: undone.label }) })
+        }
+      } catch (err) {
+        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      }
+      return
+    }
+    if (undoing) return
+
     setUndoing(true)
     try {
       const res = await undoChange(undoBanner?.changeId)
@@ -115,10 +146,57 @@ export function AppShell() {
     }
   }, [daemonReadonly, pushToast, qc, setUndoBanner, t, undoBanner, undoing])
 
+  const handleRedo = useCallback(async () => {
+    if (daemonReadonly) return
+    const undoState = useUndoStore.getState()
+    if (undoState.busy) return
+    if (undoState.future.length === 0) {
+      pushToast({ tone: 'info', title: t('undo.nothingToRedo') })
+      return
+    }
+    try {
+      const redone = await undoState.redo()
+      if (redone) {
+        pushToast({ tone: 'success', title: t('undo.redidToast', { label: redone.label }) })
+      }
+    } catch (err) {
+      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    }
+  }, [daemonReadonly, pushToast, t])
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const meta = e.metaKey || e.ctrlKey
       const key = e.key.toLowerCase()
+
+      if (e.altKey && !meta && !daemonReadonly && !isEditable(e.target)) {
+        if (!e.shiftKey && e.code === 'KeyN') {
+          e.preventDefault()
+          openQuickCreate('menu')
+          return
+        }
+        if (e.shiftKey && e.code === 'KeyT') {
+          e.preventDefault()
+          openQuickCreate('task')
+          return
+        }
+        if (e.shiftKey && e.code === 'KeyP') {
+          e.preventDefault()
+          openQuickCreate('topic')
+          return
+        }
+        if (e.shiftKey && e.code === 'KeyU') {
+          e.preventDefault()
+          openQuickCreate('url')
+          return
+        }
+        if (e.shiftKey && e.code === 'KeyB') {
+          e.preventDefault()
+          openQuickCreate('project')
+          return
+        }
+      }
+
       if (meta && key === 'k') {
         e.preventDefault()
         searchInputRef.current?.focus()
@@ -135,6 +213,9 @@ export function AppShell() {
       } else if (meta && (key === 'j' || e.key === '/')) {
         e.preventDefault()
         toggleFloatingComposer()
+      } else if (meta && key === 'z' && e.shiftKey && !daemonReadonly && !isEditable(e.target)) {
+        e.preventDefault()
+        void handleRedo()
       } else if (meta && key === 'z' && !e.shiftKey && !daemonReadonly && !isEditable(e.target)) {
         e.preventDefault()
         void handleUndo()
@@ -155,8 +236,10 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [
     daemonReadonly,
+    handleRedo,
     handleUndo,
     openCaptureModal,
+    openQuickCreate,
     setCommandPaletteOpen,
     setShortcutsOpen,
     toggleFloatingComposer,
@@ -187,8 +270,8 @@ export function AppShell() {
       data-testid="weft-shell"
       className="flex h-screen w-screen gap-2.5 overflow-hidden bg-[var(--bg-shell)] p-2.5 text-[var(--ink)]"
     >
-      {/* Left Floating Glass Rail (220px expanded <-> 60px macOS icon rail) */}
-      {sidebarCollapsed ? <LeftRailCollapsed /> : <LeftRail />}
+      {/* Left Symmetrical Disappearing Sidebar & Edge-Hover Floating Drawer */}
+      <LeftDrawerHost />
 
       {/* Center Floating macOS Stage Card */}
       <div
@@ -205,7 +288,7 @@ export function AppShell() {
           </div>
         )}
 
-        {/* SOOTY Undo Banner for AI & Batch Mutations */}
+        {/* Undo Banner for AI & Batch Mutations */}
         {undoBanner && (
           <div
             data-testid="undo-banner"
@@ -213,7 +296,12 @@ export function AppShell() {
           >
             <span className="truncate text-[var(--ink-2)]">{undoBanner.summary}</span>
             <div className="flex shrink-0 items-center gap-1.5">
-              <Button size="xs" variant="secondary" disabled={undoing} onClick={() => void handleUndo()}>
+              <Button
+                size="xs"
+                variant="secondary"
+                disabled={undoing}
+                onClick={() => void handleUndo()}
+              >
                 <RotateCcw className="h-3 w-3" />
                 <span>{t('common.undo')} ⌘Z</span>
               </Button>
@@ -233,8 +321,8 @@ export function AppShell() {
           <Outlet />
         </main>
 
-        {/* Bottom Dynamic Agent Command Island */}
-        <FloatingAgentBar activeQuery={urlParams.q} />
+        {/* Bottom Translucent Agent Input — Strictly Mutually Exclusive with Right Agent Drawer */}
+        {!rightAgentDrawerVisible && <FloatingAgentBar activeQuery={urlParams.q} />}
       </div>
 
       {/* Right Sidebar: Pinned 320px Floating Stage Card or Collapsed Edge Hover-Peek Glass Card */}
@@ -244,6 +332,11 @@ export function AppShell() {
       {captureModalOpen && (
         <Suspense fallback={null}>
           <QuickCaptureModal />
+        </Suspense>
+      )}
+      {quickCreateOpen && (
+        <Suspense fallback={null}>
+          <QuickCreateModal />
         </Suspense>
       )}
       {smartFolderModalOpen && (

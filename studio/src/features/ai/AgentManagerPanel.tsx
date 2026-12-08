@@ -11,6 +11,7 @@ import {
   type AcpAgentDTO,
   type DiscoveredCliDTO,
 } from '../../api/endpoints/acp'
+import { listRemoteEngines, listRemoteNodes, remoteAcpQueryKeys } from '../../api/endpoints/remoteAcp'
 import { HeadlessTermIcon } from '../../components/icons/WeftIcons'
 import { Button } from '../../components/ui/Button'
 import { useI18n } from '../../i18n'
@@ -18,6 +19,7 @@ import { useUIStore } from '../../state/ui'
 import { AgentCardRow } from './AgentCardRow'
 import { AgentEditModal, EMPTY_AGENT_FORM, type AgentFormState } from './AgentEditModal'
 import { formatAgentHealthMessage } from './agentLabels'
+import { RemoteAcpPanel } from './RemoteAcpPanel'
 
 function splitCsv(raw: string): string[] {
   return raw
@@ -55,14 +57,31 @@ export function AgentManagerPanel() {
     staleTime: 15_000,
     retry: false,
   })
+  const remoteNodesQuery = useQuery({
+    queryKey: remoteAcpQueryKeys.nodes,
+    queryFn: ({ signal }) => listRemoteNodes(signal),
+    staleTime: 15_000,
+    retry: false,
+  })
+  const remoteEnginesQuery = useQuery({
+    queryKey: remoteAcpQueryKeys.engines,
+    queryFn: ({ signal }) => listRemoteEngines(signal),
+    staleTime: 30_000,
+    retry: false,
+  })
 
   const agents = agentsQuery.data?.items ?? []
+  const remoteNodes = remoteNodesQuery.data?.items ?? []
+  const remoteEngines = remoteEnginesQuery.data?.engines ?? []
   const discovered = (agentsQuery.data?.discovered ?? []).filter(
     (d) => d.available && !d.registered && !agents.some((a) => a.slug === d.slug),
   )
 
   const openCreateModal = () => {
-    setForm(EMPTY_AGENT_FORM)
+    setForm({
+      ...EMPTY_AGENT_FORM,
+      remoteNodeId: remoteNodes.find((n) => n.state === 'online')?.id ?? '',
+    })
     setModalOpen(true)
   }
 
@@ -73,6 +92,8 @@ export function AgentManagerPanel() {
       kind: agent.kind,
       command: agent.command || '',
       argsText: (agent.args ?? []).join(' '),
+      remoteNodeId: agent.remote_node_id || '',
+      engineId: agent.engine_id || 'claude-acp',
       sandboxMode: agent.sandbox_mode,
       workdir: agent.workdir || '',
       allowedDirsText: (agent.allowed_dirs ?? []).join(', '),
@@ -90,8 +111,10 @@ export function AgentManagerPanel() {
     const payload = {
       name: form.name.trim(),
       kind: form.kind,
-      command: form.command.trim(),
-      args: splitArgs(form.argsText),
+      command: form.kind === 'acp_remote' ? '' : form.command.trim(),
+      args: form.kind === 'acp_remote' ? [] : splitArgs(form.argsText),
+      remote_node_id: form.kind === 'acp_remote' ? form.remoteNodeId.trim() || undefined : undefined,
+      engine_id: form.kind === 'acp_remote' ? form.engineId.trim() || undefined : undefined,
       workdir: form.workdir.trim() || undefined,
       sandbox_mode: form.sandboxMode,
       max_concurrency: Math.min(8, Math.max(1, Number(form.maxConcurrency) || 2)),
@@ -272,10 +295,14 @@ export function AgentManagerPanel() {
         )}
       </div>
 
+      <RemoteAcpPanel />
+
       <AgentEditModal
         open={modalOpen}
         form={form}
         saving={saving}
+        remoteNodes={remoteNodes}
+        remoteEngines={remoteEngines}
         onChange={setForm}
         onClose={() => setModalOpen(false)}
         onSubmit={(e) => void handleSave(e)}
