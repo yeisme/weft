@@ -7,6 +7,14 @@ export type InspectorTab = 'details' | 'ai'
 export type RightDrawerMode = 'pinned' | 'collapsed'
 export type AiDockTab = 'thread' | 'skills' | 'jobs'
 export type CaptureTab = 'local' | 'url' | 'thought'
+export type QuickCreateActionId =
+  | 'menu'
+  | 'local'
+  | 'url'
+  | 'task'
+  | 'topic'
+  | 'project'
+  | 'smart_folder'
 export type ToastTone = 'info' | 'success' | 'warning' | 'error'
 
 export const STUDIO_THEMES: readonly StudioTheme[] = ['light', 'dark', 'sage', 'sand']
@@ -110,6 +118,7 @@ export function clearAllToastTimers(): void {
 export interface UIState {
   theme: StudioTheme
   sidebarCollapsed: boolean
+  leftDrawerPeeking: boolean
   inspectorOpen: boolean
   inspectorTab: InspectorTab
   rightDrawerMode: RightDrawerMode
@@ -128,6 +137,8 @@ export interface UIState {
   selectedAssetIds: string[]
   captureModalOpen: boolean
   captureModalTab: CaptureTab
+  quickCreateOpen: boolean
+  quickCreateAction: QuickCreateActionId
   smartFolderModal: SmartFolderModalState
   commandPaletteOpen: boolean
   shortcutsOpen: boolean
@@ -142,6 +153,7 @@ export interface UIState {
   toggleTheme: () => void
   toggleSidebar: () => void
   setSidebarCollapsed: (collapsed: boolean) => void
+  setLeftDrawerPeeking: (peeking: boolean) => void
   setInspectorOpen: (open: boolean) => void
   toggleInspector: () => void
   setInspectorTab: (tab: InspectorTab) => void
@@ -167,6 +179,8 @@ export interface UIState {
   clearSelection: () => void
   openCaptureModal: (tab?: CaptureTab) => void
   closeCaptureModal: () => void
+  openQuickCreate: (action?: QuickCreateActionId) => void
+  closeQuickCreate: () => void
   openSmartFolderModal: (opts?: Partial<Omit<SmartFolderModalState, 'open'>>) => void
   closeSmartFolderModal: () => void
   setCommandPaletteOpen: (open: boolean) => void
@@ -187,6 +201,7 @@ const initialRightMode = loadInitialRightDrawerMode()
 export const useUIStore = create<UIState>((set, get) => ({
   theme: loadInitialTheme(),
   sidebarCollapsed: false,
+  leftDrawerPeeking: false,
   inspectorOpen: initialRightMode === 'pinned',
   inspectorTab: 'details',
   rightDrawerMode: initialRightMode,
@@ -205,6 +220,8 @@ export const useUIStore = create<UIState>((set, get) => ({
   selectedAssetIds: [],
   captureModalOpen: false,
   captureModalTab: 'local',
+  quickCreateOpen: false,
+  quickCreateAction: 'menu',
   smartFolderModal: { open: false, kind: 'smart' },
   commandPaletteOpen: false,
   shortcutsOpen: false,
@@ -227,8 +244,17 @@ export const useUIStore = create<UIState>((set, get) => ({
     get().setTheme(next)
   },
 
-  toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
-  setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
+  toggleSidebar: () =>
+    set((s) => ({
+      sidebarCollapsed: !s.sidebarCollapsed,
+      leftDrawerPeeking: false,
+    })),
+  setSidebarCollapsed: (collapsed) =>
+    set({
+      sidebarCollapsed: collapsed,
+      leftDrawerPeeking: false,
+    }),
+  setLeftDrawerPeeking: (peeking) => set({ leftDrawerPeeking: peeking }),
 
   setInspectorOpen: (open) => {
     const mode: RightDrawerMode = open ? 'pinned' : 'collapsed'
@@ -339,6 +365,9 @@ export const useUIStore = create<UIState>((set, get) => ({
 
   openCaptureModal: (tab = 'local') => set({ captureModalOpen: true, captureModalTab: tab }),
   closeCaptureModal: () => set({ captureModalOpen: false }),
+
+  openQuickCreate: (action = 'menu') => set({ quickCreateOpen: true, quickCreateAction: action }),
+  closeQuickCreate: () => set({ quickCreateOpen: false }),
 
   openSmartFolderModal: (opts) =>
     set({

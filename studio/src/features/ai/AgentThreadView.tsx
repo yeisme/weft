@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUp, Loader2, Plus, Square } from 'lucide-react'
+import { ArrowUp, Loader2, Plus, Square, X } from 'lucide-react'
 import {
   acpQueryKeys,
   cancelAgentSession,
@@ -20,7 +20,10 @@ import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { useUndoStore } from '../../state/undoStore'
 import { formatAgentKind, makeDefaultByokAgent } from './agentLabels'
+import { AgentMentionPopover } from './AgentMentionPopover'
+import type { AgentMentionItem, AgentSlashItem } from './agentMentionData'
 import { AgentThreadBubble } from './AgentThreadBubble'
 
 interface AgentThreadViewProps {
@@ -47,14 +50,19 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
   const setAgentStreaming = useUIStore((s) => s.setAgentStreaming)
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const setUndoBanner = useUIStore((s) => s.setUndoBanner)
+  const openQuickCreate = useUIStore((s) => s.openQuickCreate)
   const pushToast = useUIStore((s) => s.pushToast)
 
   const [reply, setReply] = useState('')
+  const [selectedSkillSlug, setSelectedSkillSlug] = useState<string | null>(null)
+  const [attachedAssetIds, setAttachedAssetIds] = useState<string[]>([])
+  const [mentionOpen, setMentionOpen] = useState(false)
   const [sending, setSending] = useState(false)
   const [applyingId, setApplyingId] = useState<string | null>(null)
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null)
   const [streamBuf, setStreamBuf] = useState<StreamBuffer | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const composerRef = useRef<HTMLTextAreaElement>(null)
 
   const agentsQuery = useQuery({
     queryKey: acpQueryKeys.agents,
@@ -134,10 +142,38 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
     }, 1600)
   }
 
+  const handleSelectMention = (item: AgentMentionItem) => {
+    if (item.kind === 'asset') {
+      setAttachedAssetIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]))
+    }
+  }
+
+  const handleSelectSlash = (item: AgentSlashItem) => {
+    if (item.action === 'undo') {
+      void useUndoStore.getState().undo().then((entry) => {
+        pushToast({
+          tone: 'info',
+          title: entry ? t('undo.undidToast', { label: entry.label }) : t('agentBar.cmdUndoDone'),
+        })
+      }).catch((err) => {
+        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      })
+      return
+    }
+    if (item.action === 'new_task') return openQuickCreate('task')
+    if (item.action === 'new_topic') return openQuickCreate('topic')
+    if (item.skillSlug) setSelectedSkillSlug(item.skillSlug)
+    if (item.promptTemplate && !reply.trim()) setReply(item.promptTemplate)
+  }
+
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault()
     const clean = reply.trim()
-    if (!clean || daemonReadonly || sending) return
+    if ((!clean && !selectedSkillSlug) || daemonReadonly || sending) return
+    const effectivePrompt = selectedSkillSlug ? clean || `/${selectedSkillSlug}` : clean
+    const allAssetIds = Array.from(
+      new Set([...attachedAssetIds, ...(selectedAssetId ? [selectedAssetId] : [])]),
+    )
     setSending(true)
     setAgentStreaming(true)
     try {
@@ -146,8 +182,8 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
         const created = await createAgentSession({
           agent_id: currentAgent?.id,
           agent_slug: currentAgent?.slug,
-          title: clean.slice(0, 60),
-          asset_ids: selectedAssetId ? [selectedAssetId] : undefined,
+          title: effectivePrompt.slice(0, 60),
+          asset_ids: allAssetIds.length > 0 ? allAssetIds : undefined,
           query: activeQuery || undefined,
           locale,
         })
@@ -155,11 +191,15 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
         setActiveSessionId(created.id)
       }
       setReply('')
+      const skillToSend = selectedSkillSlug
+      setSelectedSkillSlug(null)
+      setAttachedAssetIds([])
       const res = await promptAgentSession(sid, {
-        prompt: clean,
+        prompt: effectivePrompt,
         locale,
-        asset_ids: selectedAssetId ? [selectedAssetId] : undefined,
+        asset_ids: allAssetIds.length > 0 ? allAssetIds : undefined,
         query: activeQuery || undefined,
+        skill_slug: skillToSend || undefined,
       })
       const finalStatus = res.session?.status ?? res.status
       if (finalStatus && finalStatus !== 'running') {
@@ -194,18 +234,12 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
     setApplyingId(proposalId)
     try {
       const res = await applySkillProposal(runId, proposalId)
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
-      void qc.invalidateQueries({ queryKey: queryKeys.tags })
-      void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
-      void qc.invalidateQueries({ queryKey: queryKeys.changes })
-      if (activeSessionId) {
-        void qc.invalidateQueries({ queryKey: acpQueryKeys.session(activeSessionId) })
+      for (const k of [queryKeys.vaultAssetsAll, queryKeys.vaultFacets, queryKeys.tags, queryKeys.projectsAll, queryKeys.changes]) {
+        void qc.invalidateQueries({ queryKey: k })
       }
+      if (activeSessionId) void qc.invalidateQueries({ queryKey: acpQueryKeys.session(activeSessionId) })
       pushToast({ tone: 'success', title: res.message || t('common.applied') })
-      if (res.change_id) {
-        setUndoBanner({ changeId: res.change_id, summary: res.message || t('common.applied') })
-      }
+      if (res.change_id) setUndoBanner({ changeId: res.change_id, summary: res.message || t('common.applied') })
     } catch (err) {
       pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
     } finally {
@@ -288,15 +322,47 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
         <div ref={bottomRef} />
       </div>
 
-      <form onSubmit={(e) => void handleSend(e)} className="border-t border-[var(--line)] p-2.5">
+      <form onSubmit={(e) => void handleSend(e)} className="relative border-t border-[var(--line)] p-2.5">
+        <AgentMentionPopover
+          textareaRef={composerRef}
+          value={reply}
+          onChange={setReply}
+          placement="top"
+          disabled={daemonReadonly}
+          onSelectMention={handleSelectMention}
+          onSelectSlash={handleSelectSlash}
+          onOpenChange={setMentionOpen}
+        />
+
+        {selectedSkillSlug && (
+          <div className="mb-1.5 flex items-center gap-1">
+            <span
+              data-testid="drawer-selected-skill"
+              className="inline-flex items-center gap-1 rounded-full border border-[var(--signal-border)] bg-[var(--signal-bg)] px-2 py-0.5 font-mono text-[10px] text-[var(--signal)]"
+            >
+              <span>/{selectedSkillSlug}</span>
+              <button
+                type="button"
+                aria-label={t('common.remove')}
+                onClick={() => setSelectedSkillSlug(null)}
+                className="hover:opacity-70 cursor-pointer"
+              >
+                <X className="h-2.5 w-2.5" />
+              </button>
+            </span>
+          </div>
+        )}
+
         <div className="flex items-end gap-1.5 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] p-1.5 focus-within:border-[var(--line-strong)]">
           <textarea
+            ref={composerRef}
             rows={2}
             disabled={daemonReadonly}
             data-testid="drawer-thread-input"
             value={reply}
             onChange={(e) => setReply(e.target.value)}
             onKeyDown={(e) => {
+              if (mentionOpen) return
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault()
                 void handleSend(e)
@@ -310,7 +376,7 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
             size="xs"
             pill
             variant="primary"
-            disabled={daemonReadonly || sending || !reply.trim()}
+            disabled={daemonReadonly || sending || (!reply.trim() && !selectedSkillSlug)}
             aria-label={t('agentBar.send')}
           >
             {sending ? <Loader2 className="h-3 w-3 animate-spin" /> : <ArrowUp className="h-3 w-3" />}

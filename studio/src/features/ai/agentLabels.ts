@@ -38,7 +38,10 @@ export function detectTrailingTrigger(
 }
 
 export function resolveRouteLabel(pathname: string, t: TranslatorFn): string {
+  if (pathname === '/search') return t('nav.search')
   if (pathname === '/tags') return t('nav.tags')
+  if (pathname === '/tasks') return t('nav.tasks')
+  if (pathname === '/topics') return t('nav.topics')
   if (pathname.startsWith('/build')) return t('nav.build')
   if (pathname === '/monetize') return t('nav.monetize')
   if (pathname === '/insights') return t('nav.insights')
@@ -52,6 +55,8 @@ export function formatAgentKind(kind: string, t: TranslatorFn): string {
       return t('agentMgr.kindByok')
     case 'acp_stdio':
       return t('agentMgr.kindAcpStdio')
+    case 'acp_remote':
+      return t('agentMgr.kindAcpRemote')
     case 'headless_cli':
       return t('agentMgr.kindHeadlessCli')
     default:
@@ -129,6 +134,8 @@ export function formatProviderMode(mode: string | undefined, t: TranslatorFn): s
       return t('ai.modeLive')
     case 'acp_stdio':
       return t('dock.providerAcp')
+    case 'acp_remote':
+      return t('agentMgr.kindAcpRemote')
     case 'headless_cli':
       return t('dock.providerHeadless')
     case 'byok':

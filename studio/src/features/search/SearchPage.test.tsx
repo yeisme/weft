@@ -1,0 +1,135 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setStudioLocale } from '../../i18n'
+import { createStudioQueryClient } from '../../state/queryClient'
+import { useUIStore } from '../../state/ui'
+import { SearchPage } from './SearchPage'
+
+beforeEach(() => {
+  localStorage.clear()
+  setStudioLocale('zh-CN')
+  useUIStore.setState({
+    daemonReadonly: false,
+    smartFolderModal: { open: false, kind: 'smart' },
+  })
+})
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+describe('Cross-Entity SearchPage (/search)', () => {
+  it('fetches /api/v1/search with scope & downward filter popover, highlights hits, persists recents, and saves smart folder', async () => {
+    const requestedUrls: string[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      requestedUrls.push(url)
+      if (url.startsWith('/api/v1/search')) {
+        return new Response(
+          JSON.stringify({
+            query: '瑞士',
+            scope: 'all',
+            total: 3,
+            counts: { assets: 1, tasks: 1, topics: 0, projects: 0, digests: 1, tags: 0 },
+            hits: [
+              {
+                entity_kind: 'asset',
+                id: 'ast_swiss_1',
+                title: '瑞士网格排版海报',
+                snippet: '探索瑞士排版比例与留白节奏。',
+                matched_terms: ['瑞士'],
+                meta: { stage: 'curated' },
+                route: '/library?asset=ast_swiss_1',
+              },
+              {
+                entity_kind: 'task',
+                id: 'tsk_swiss_2',
+                title: '整理瑞士暖纸卡片规范',
+                snippet: '更新主色与边框对比度',
+                matched_terms: ['瑞士'],
+                route: '/tasks',
+              },
+              {
+                entity_kind: 'digest',
+                id: 'dig_swiss_3',
+                title: '瑞士排版趋势监测简报',
+                snippet: '本周新增 2 篇国际排版参考。',
+                matched_terms: ['瑞士'],
+                route: '/topics',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.startsWith('/api/v1/vault/facets')) {
+        return new Response(
+          JSON.stringify({ top_colors: ['#2563eb', '#059669'] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    const qc = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/search?q=%E7%91%9E%E5%A3%AB']}>
+          <Routes>
+            <Route path="/search" element={<SearchPage />} />
+            <Route path="*" element={<div data-testid="navigated-route">Target</div>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId('search-result-card-ast_swiss_1')).toBeInTheDocument()
+      expect(screen.getByTestId('search-result-card-tsk_swiss_2')).toBeInTheDocument()
+      expect(screen.getByTestId('search-result-card-dig_swiss_3')).toBeInTheDocument()
+    })
+
+    // Live scope counts rendered on SegmentedPill
+    expect(screen.getByTestId('search-scope-all')).toHaveTextContent('3')
+    expect(screen.getByTestId('search-scope-assets')).toHaveTextContent('1')
+    expect(screen.getByTestId('search-scope-digests')).toHaveTextContent('1')
+
+    // Recent search persisted & displayed
+    expect(screen.getByTestId('search-recent-pill-瑞士')).toBeInTheDocument()
+    expect(localStorage.getItem('weft-recent-searches')).toContain('瑞士')
+
+    // Zero-shift downward filter popover applies stage + min_rating filters
+    fireEvent.click(screen.getByTestId('search-filter-trigger'))
+    const popover = screen.getByTestId('search-filter-popover')
+    expect(popover).toBeInTheDocument()
+    expect(popover.className).toContain('bg-[var(--bg-surface)]')
+
+    fireEvent.click(screen.getByTestId('search-filter-stage-curated'))
+    fireEvent.click(screen.getByTestId('search-filter-rating-4'))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('search-filter-badge')).toHaveTextContent('2')
+      expect(
+        requestedUrls.some((u) => u.includes('stage=curated') && u.includes('min_rating=4')),
+      ).toBe(true)
+    })
+
+    // 1-click Save as Smart Folder opens SmartFolderModal with compiled query
+    fireEvent.click(screen.getByTestId('search-save-smart-folder'))
+    const modal = useUIStore.getState().smartFolderModal
+    expect(modal.open).toBe(true)
+    expect(modal.kind).toBe('smart')
+    expect(modal.initialQuery).toContain('stage:curated')
+    expect(modal.initialQuery).toContain('rating:>=4')
+
+    // Clicking a hit navigates to its route
+    fireEvent.click(screen.getByTestId('search-result-card-ast_swiss_1'))
+    expect(screen.getByTestId('navigated-route')).toBeInTheDocument()
+  })
+})

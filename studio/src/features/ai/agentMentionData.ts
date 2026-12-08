@@ -1,0 +1,224 @@
+import { useContext } from 'react'
+import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query'
+import { listSkills } from '../../api/endpoints/ai'
+import { listProjects } from '../../api/endpoints/projects'
+import type { CreatorSkillDTO } from '../../api/types.gen'
+import { formatReadableWeftRef } from '../../components/markdown/markdownTokens'
+import { fetchAllMentionCandidates } from '../../components/markdown/mentionSources'
+import { localizeSkillMeta, type TranslatorFn } from '../../i18n'
+import { queryKeys } from '../../state/queryClient'
+import { FALLBACK_BUILTIN_SKILLS } from './agentLabels'
+
+const FALLBACK_QC = new QueryClient()
+
+export type AgentMentionKind = 'asset' | 'task' | 'topic' | 'module' | 'project' | 'tag'
+export type AgentMentionTab = 'all' | AgentMentionKind
+
+export interface AgentMentionItem {
+  kind: AgentMentionKind
+  id: string
+  title: string
+  subtitle?: string
+  thumbUrl?: string
+  color?: string
+  status?: string
+  tagValue?: string
+}
+
+export interface AgentSlashItem {
+  id: string
+  command: string
+  label: string
+  description: string
+  skillSlug?: string
+  promptTemplate?: string
+  action?: 'undo' | 'new_task' | 'new_topic'
+  isSkill?: boolean
+}
+
+export interface AgentComposerTrigger {
+  mode: 'mention' | 'slash'
+  start: number
+  end: number
+  query: string
+}
+
+export const AGENT_MENTION_QUERY_KEY = ['agent', 'mention-candidates'] as const
+
+const TRIGGER_BOUNDARY_RE = /[\s（(【[：:，,、；;>*-]/u
+
+export function detectAgentTrigger(value: string, caret: number): AgentComposerTrigger | null {
+  const safeCaret = Math.max(0, Math.min(caret, value.length))
+  const lineStart = value.lastIndexOf('\n', safeCaret - 1) + 1
+  const before = value.slice(lineStart, safeCaret)
+
+  const slashMatch = /(?:^|\s)\/([^\s/]{0,32})$/.exec(before)
+  if (slashMatch) {
+    const query = slashMatch[1] ?? ''
+    const slashStart = safeCaret - query.length - 1
+    return { mode: 'slash', start: slashStart, end: safeCaret, query }
+  }
+
+  const atRel = before.lastIndexOf('@')
+  if (atRel === -1) return null
+  const atAbs = lineStart + atRel
+  const prevChar = atAbs > 0 ? value[atAbs - 1] : ''
+  if (prevChar !== '' && !TRIGGER_BOUNDARY_RE.test(prevChar)) return null
+  const query = before.slice(atRel + 1)
+  if (query.length > 40 || /[\s[\]()]/.test(query)) return null
+  return { mode: 'mention', start: atAbs, end: safeCaret, query }
+}
+
+export function formatAgentMentionInsertion(item: AgentMentionItem): string {
+  if (item.kind === 'tag') {
+    const cleanTag = (item.tagValue || item.id).replace(/^#/, '')
+    return `#${cleanTag} `
+  }
+  if (item.kind === 'project') {
+    const safeTitle = item.title.replace(/[\r\n[\]]+/g, ' ').trim() || item.id
+    return `@[${safeTitle}](weft://project/${item.id}) `
+  }
+  return `${formatReadableWeftRef(item.kind, item.id, item.title)} `
+}
+
+export async function fetchAgentMentionCandidates(
+  signal?: AbortSignal,
+): Promise<AgentMentionItem[]> {
+  const [baseItems, projectsRes] = await Promise.all([
+    fetchAllMentionCandidates(signal),
+    listProjects(undefined, signal).catch(() => ({ items: [] })),
+  ])
+  const projectItems: AgentMentionItem[] = (projectsRes.items ?? [])
+    .filter((p) => Boolean(p?.id))
+    .map((p) => ({
+      kind: 'project' as const,
+      id: p.id,
+      title: p.title?.trim() || p.id,
+      subtitle: p.summary?.trim() || undefined,
+      status: p.stage,
+    }))
+
+  const mappedBase: AgentMentionItem[] = baseItems.map((b) => ({
+    kind: b.kind,
+    id: b.id,
+    title: b.title,
+    subtitle: b.subtitle,
+    thumbUrl: b.thumbUrl,
+    color: b.color,
+    status: b.status,
+    tagValue: b.tagValue,
+  }))
+  return [...mappedBase, ...projectItems]
+}
+
+export function useAgentMentionCandidates(enabled: boolean): {
+  items: AgentMentionItem[]
+  loading: boolean
+} {
+  const ctxQc = useContext(QueryClientContext)
+  const query = useQuery(
+    {
+      queryKey: AGENT_MENTION_QUERY_KEY,
+      queryFn: ({ signal }) => fetchAgentMentionCandidates(signal),
+      enabled: enabled && Boolean(ctxQc),
+      staleTime: 20_000,
+      retry: false,
+    },
+    ctxQc ?? FALLBACK_QC,
+  )
+  return { items: query.data ?? [], loading: query.isLoading }
+}
+
+export function useAgentSlashSkills(enabled: boolean): CreatorSkillDTO[] {
+  const ctxQc = useContext(QueryClientContext)
+  const query = useQuery(
+    {
+      queryKey: queryKeys.skills,
+      queryFn: ({ signal }) => listSkills(signal),
+      enabled: enabled && Boolean(ctxQc),
+      staleTime: 30_000,
+      retry: false,
+    },
+    ctxQc ?? FALLBACK_QC,
+  )
+  return query.data?.items ?? []
+}
+
+export function buildAgentSlashItems(
+  skills: readonly CreatorSkillDTO[],
+  t: TranslatorFn,
+): AgentSlashItem[] {
+  const builtins: AgentSlashItem[] = [
+    {
+      id: 'summarize',
+      command: '/summarize',
+      label: '/summarize',
+      description: t('agentBar.cmdSummarize'),
+      skillSlug: 'distill-sparks',
+      promptTemplate: t('agentBar.intentSummarizePrompt'),
+    },
+    {
+      id: 'tag',
+      command: '/tag',
+      label: '/tag',
+      description: t('agentBar.cmdTag'),
+      skillSlug: 'auto-tagger',
+      promptTemplate: t('agentBar.intentSuggestTagsPrompt'),
+    },
+    {
+      id: 'translate',
+      command: '/translate',
+      label: '/translate',
+      description: t('agentBar.cmdTranslate'),
+      promptTemplate: t('agentBar.intentTranslatePrompt'),
+    },
+    {
+      id: 'research',
+      command: '/research',
+      label: '/research',
+      description: t('agentBar.cmdResearch'),
+      promptTemplate: t('agentBar.cmdResearch'),
+    },
+    {
+      id: 'new-task',
+      command: '/new-task',
+      label: '/new-task',
+      description: t('agentBar.cmdNewTask'),
+      action: 'new_task',
+    },
+    {
+      id: 'new-topic',
+      command: '/new-topic',
+      label: '/new-topic',
+      description: t('agentBar.cmdNewTopic'),
+      action: 'new_topic',
+    },
+    {
+      id: 'undo',
+      command: '/undo',
+      label: '/undo',
+      description: t('agentBar.cmdUndo'),
+      action: 'undo',
+    },
+  ]
+
+  const sourceSkills = skills.length > 0 ? skills : FALLBACK_BUILTIN_SKILLS
+  const seen = new Set(builtins.map((b) => b.id))
+  const skillItems: AgentSlashItem[] = []
+
+  for (const sk of sourceSkills) {
+    if (!sk.slug || seen.has(sk.slug)) continue
+    seen.add(sk.slug)
+    const meta = localizeSkillMeta(sk, t)
+    skillItems.push({
+      id: sk.slug,
+      command: `/${sk.slug}`,
+      label: meta.name,
+      description: meta.description,
+      skillSlug: sk.slug,
+      isSkill: true,
+    })
+  }
+
+  return [...builtins, ...skillItems]
+}

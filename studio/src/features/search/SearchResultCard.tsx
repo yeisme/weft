@@ -1,0 +1,156 @@
+import type { ReactNode } from 'react'
+import {
+  ArrowUpRight,
+  BookOpen,
+  CheckSquare,
+  Hammer,
+  Hash,
+  Layers,
+  LayoutGrid,
+} from 'lucide-react'
+import {
+  normalizeSearchEntityKind,
+  type SearchEntityKind,
+  type SearchHitDTO,
+} from '../../api/endpoints/search'
+import { Badge, type BadgeTone } from '../../components/ui/Badge'
+import { useI18n } from '../../i18n'
+
+interface SearchResultCardProps {
+  hit: SearchHitDTO
+  query: string
+  onOpen: (hit: SearchHitDTO) => void
+}
+
+function escapeRegExp(raw: string): string {
+  return raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function highlightText(text: string, terms: string[]): ReactNode {
+  const cleanTerms = Array.from(
+    new Set(terms.map((t) => t.trim()).filter((t) => t.length >= 1)),
+  ).slice(0, 6)
+  if (!text || cleanTerms.length === 0) return text
+  const re = new RegExp(`(${cleanTerms.map(escapeRegExp).join('|')})`, 'gi')
+  const parts = text.split(re)
+  return parts.map((part, idx) =>
+    idx % 2 === 1 ? (
+      <mark
+        key={`${part}-${idx}`}
+        className="rounded-[3px] bg-[var(--star-bg)] px-0.5 text-[var(--ink)]"
+      >
+        {part}
+      </mark>
+    ) : (
+      part
+    ),
+  )
+}
+
+function renderKindIcon(kind: SearchEntityKind) {
+  switch (kind) {
+    case 'task':
+      return <CheckSquare className="h-4 w-4 text-[var(--ok)]" />
+    case 'topic':
+      return <LayoutGrid className="h-4 w-4 text-[var(--star)]" />
+    case 'project':
+      return <Hammer className="h-4 w-4 text-[var(--signal)]" />
+    case 'digest':
+      return <BookOpen className="h-4 w-4 text-[var(--ink-2)]" />
+    case 'tag':
+      return <Hash className="h-4 w-4 text-[var(--ink-3)]" />
+    default:
+      return <Layers className="h-4 w-4 text-[var(--ink-2)]" />
+  }
+}
+
+function kindBadgeTone(kind: SearchEntityKind): BadgeTone {
+  switch (kind) {
+    case 'task':
+      return 'ok'
+    case 'project':
+      return 'signal'
+    case 'topic':
+      return 'star'
+    default:
+      return 'neutral'
+  }
+}
+
+export function SearchResultCard({ hit, query, onOpen }: SearchResultCardProps) {
+  const { t } = useI18n()
+  const kind = normalizeSearchEntityKind(hit.entity_kind)
+
+  const terms =
+    hit.matched_terms && hit.matched_terms.length > 0
+      ? hit.matched_terms
+      : query
+          .split(/\s+/)
+          .map((s) => s.trim())
+          .filter((s) => s.length > 0 && !s.includes(':'))
+
+  const kindLabel = (() => {
+    switch (kind) {
+      case 'task':
+        return t('search.entityTask')
+      case 'topic':
+        return t('search.entityTopic')
+      case 'project':
+        return t('search.entityProject')
+      case 'digest':
+        return t('search.entityDigest')
+      case 'tag':
+        return t('search.entityTag')
+      default:
+        return t('search.entityAsset')
+    }
+  })()
+
+  const metaEntries = Object.entries(hit.meta ?? {})
+    .filter(([, v]) => typeof v === 'string' || typeof v === 'number')
+    .slice(0, 3)
+
+  return (
+    <button
+      type="button"
+      data-testid={`search-result-card-${hit.id}`}
+      onClick={() => onOpen(hit)}
+      className="group flex w-full items-start gap-3 rounded-[13px] border border-[var(--line)] bg-[var(--bg-surface)] p-3.5 text-left transition-all hover:border-[var(--line-strong)] hover:shadow-[var(--shadow-card-hover)] cursor-pointer"
+    >
+      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)]">
+        {renderKindIcon(kind)}
+      </span>
+
+      <span className="min-w-0 flex-1 space-y-1">
+        <span className="flex items-center justify-between gap-2">
+          <span className="truncate text-[13px] font-semibold text-[var(--ink)]">
+            {highlightText(hit.title || hit.id, terms)}
+          </span>
+          <span className="flex shrink-0 items-center gap-1.5">
+            <Badge tone={kindBadgeTone(kind)}>{kindLabel}</Badge>
+            <ArrowUpRight className="h-3.5 w-3.5 text-[var(--ink-3)] opacity-0 transition-opacity group-hover:opacity-100" />
+          </span>
+        </span>
+
+        {hit.snippet && (
+          <span className="line-clamp-2 block text-xs leading-relaxed text-[var(--ink-2)]">
+            {highlightText(hit.snippet, terms)}
+          </span>
+        )}
+
+        {metaEntries.length > 0 && (
+          <span className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            {metaEntries.map(([key, val]) => (
+              <span
+                key={key}
+                className="rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink-3)]"
+              >
+                {String(val)}
+              </span>
+            ))}
+          </span>
+        )}
+      </span>
+    </button>
+  )
+}

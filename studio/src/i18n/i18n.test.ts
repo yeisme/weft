@@ -103,5 +103,14 @@ describe('Bilingual i18n (zh-CN default + EN toggle + de-AI-slop & de-dramatizat
     expect(formatTranslation('en', 'monetize.tabDeploy')).toBe('Cloud Deploy')
     expect(formatTranslation('zh-CN', 'deploy.browserLogin')).toBe('浏览器快速登录')
     expect(formatTranslation('zh-CN', 'deploy.pasteToken')).toBe('粘贴 Token 快速连接')
+
+    // Verify M13 symmetrical drawer, global undo, Alt+N quick create, /search, and Remote ACP keys
+    expect(formatTranslation('zh-CN', 'nav.search')).toBe('全局搜索')
+    expect(formatTranslation('en', 'nav.search')).toBe('Search')
+    expect(formatTranslation('zh-CN', 'drawer.leftPin')).toBe('固定左侧栏')
+    expect(formatTranslation('zh-CN', 'quickCreate.title')).toBe('全局快速新建')
+    expect(formatTranslation('en', 'quickCreate.title')).toBe('Quick Create')
+    expect(formatTranslation('zh-CN', 'remoteAcp.agyLocalOnly')).toBe('仅限本机 · 禁止远程反代')
+    expect(formatTranslation('en', 'remoteAcp.agyLocalOnly')).toBe('Local Only · No Remote Proxy')
   })
 })

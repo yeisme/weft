@@ -1,37 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useLocation } from 'react-router-dom'
+import { ArrowUp, Globe, Loader2, X } from 'lucide-react'
 import { acpQueryKeys, listAcpAgents } from '../../api/endpoints/acp'
-import { listSkills } from '../../api/endpoints/ai'
-import { listAssets } from '../../api/endpoints/vault'
 import {
   AcpNodeIcon,
+  EdgeDockIcon,
   HeadlessTermIcon,
   WeftMarkIcon,
 } from '../../components/icons/WeftIcons'
-import { localizeSkillMeta, useI18n } from '../../i18n'
-import { queryKeys } from '../../state/queryClient'
+import { CustomSelect } from '../../components/ui/CustomSelect'
+import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
+import { useUndoStore } from '../../state/undoStore'
+import { formatAgentKind, makeDefaultByokAgent } from './agentLabels'
+import { AgentMentionPopover } from './AgentMentionPopover'
+import type { AgentMentionItem, AgentSlashItem } from './agentMentionData'
 import {
-  detectTrailingTrigger,
-  FALLBACK_BUILTIN_SKILLS,
-  makeDefaultByokAgent,
-  resolveRouteLabel,
-} from './agentLabels'
-import {
-  buildContextualIntents,
-  FloatingCollapsedIsland,
+  MiniAssetThumb,
   runFloatingAgentPrompt,
   useSelectedAssetPreview,
-  type ContextualIntentChip,
 } from './FloatingAgentIslandParts'
-import {
-  FloatingComposerFooter,
-  FloatingContextStrip,
-  MentionAssetMenu,
-  SlashSkillMenu,
-  type AttachedAsset,
-} from './FloatingAgentPickers'
 
 interface FloatingAgentBarProps {
   activeQuery?: string
@@ -40,10 +28,13 @@ interface FloatingAgentBarProps {
 export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
   const { locale, t } = useI18n()
   const qc = useQueryClient()
-  const location = useLocation()
 
-  const open = useUIStore((s) => s.floatingComposerOpen)
-  const setOpen = useUIStore((s) => s.setFloatingComposerOpen)
+  const inspectorOpen = useUIStore((s) => s.inspectorOpen)
+  const rightDrawerMode = useUIStore((s) => s.rightDrawerMode)
+  const rightDrawerPeeking = useUIStore((s) => s.rightDrawerPeeking)
+  const inspectorTab = useUIStore((s) => s.inspectorTab)
+  const floatingComposerOpen = useUIStore((s) => s.floatingComposerOpen)
+  const setFloatingComposerOpen = useUIStore((s) => s.setFloatingComposerOpen)
   const selectedAssetId = useUIStore((s) => s.selectedAssetId)
   const agentFocusNonce = useUIStore((s) => s.agentFocusNonce)
   const agentContextPrompt = useUIStore((s) => s.agentContextPrompt)
@@ -53,18 +44,23 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
   const activeSessionId = useUIStore((s) => s.activeSessionId)
   const setActiveSessionId = useUIStore((s) => s.setActiveSessionId)
   const revealAiDrawer = useUIStore((s) => s.revealAiDrawer)
+  const openQuickCreate = useUIStore((s) => s.openQuickCreate)
   const agentStreaming = useUIStore((s) => s.agentStreaming)
   const setAgentStreaming = useUIStore((s) => s.setAgentStreaming)
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const pushToast = useUIStore((s) => s.pushToast)
 
+  const rightAgentDrawerVisible =
+    inspectorTab === 'ai' &&
+    ((rightDrawerMode === 'pinned' && inspectorOpen) || rightDrawerPeeking)
+
   const [draft, setDraft] = useState<{ nonce: number; value: string }>({ nonce: 0, value: '' })
+  const [focused, setFocused] = useState(false)
+  const [mentionOpen, setMentionOpen] = useState(false)
   const [selectedSkillSlug, setSelectedSkillSlug] = useState<string | null>(null)
-  const [attachedAssets, setAttachedAssets] = useState<AttachedAsset[]>([])
+  const [attachedAssetIds, setAttachedAssetIds] = useState<string[]>([])
   const [dismissedScopeKey, setDismissedScopeKey] = useState<string | null>(null)
-  const [headlessMode, setHeadlessMode] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  const [pickerIndex, setPickerIndex] = useState(0)
 
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -84,9 +80,6 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
     if (agentContextPrompt !== null) setAgentContextPrompt(null)
   }
 
-  const trigger = useMemo(() => (open ? detectTrailingTrigger(input) : null), [input, open])
-  const mentionQuery = trigger?.kind === '@' ? trigger.query : ''
-
   const { title: selectedAssetTitle, thumbUrl: selectedAssetThumbUrl } = useSelectedAssetPreview(
     selectedAssetId,
     qc,
@@ -95,21 +88,9 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
   const agentsQuery = useQuery({
     queryKey: acpQueryKeys.agents,
     queryFn: ({ signal }) => listAcpAgents(signal),
-    enabled: open,
+    enabled: !rightAgentDrawerVisible,
     staleTime: 20_000,
     retry: false,
-  })
-  const skillsQuery = useQuery({
-    queryKey: queryKeys.skills,
-    queryFn: ({ signal }) => listSkills(signal),
-    enabled: open,
-    staleTime: 30_000,
-  })
-  const mentionAssetsQuery = useQuery({
-    queryKey: queryKeys.vaultAssets({ q: mentionQuery, limit: 6 }),
-    queryFn: ({ signal }) => listAssets({ q: mentionQuery || undefined, limit: 6 }, signal),
-    enabled: open && trigger?.kind === '@',
-    staleTime: 10_000,
   })
 
   const enabledAgents = useMemo(() => {
@@ -120,93 +101,82 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
   const currentAgent =
     enabledAgents.find((a) => a.id === activeAgentId || a.slug === activeAgentId) ?? enabledAgents[0]
 
-  const skillOptions = useMemo(() => {
-    const raw =
-      (skillsQuery.data?.items ?? []).length > 0
-        ? (skillsQuery.data?.items ?? [])
-        : FALLBACK_BUILTIN_SKILLS
-    const q = trigger?.kind === '/' ? trigger.query.toLowerCase() : ''
-    return raw
-      .map((s) => ({ slug: s.slug, ...localizeSkillMeta(s, t) }))
-      .filter(
-        (s) =>
-          !q ||
-          s.slug.toLowerCase().includes(q) ||
-          s.name.toLowerCase().includes(q) ||
-          s.description.toLowerCase().includes(q),
-      )
-      .slice(0, 6)
-  }, [skillsQuery.data?.items, t, trigger])
-
-  const assetOptions = useMemo(
-    () => (trigger?.kind === '@' ? (mentionAssetsQuery.data?.items ?? []).slice(0, 6) : []),
-    [mentionAssetsQuery.data?.items, trigger?.kind],
-  )
-
-  const contextualIntents = useMemo(
-    () => buildContextualIntents(location.pathname, t),
-    [location.pathname, t],
-  )
-
   useEffect(() => {
-    if (open) inputRef.current?.focus()
-  }, [open, agentFocusNonce])
-
-  useEffect(() => {
-    if (!open) return
-    const onMouseDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) setOpen(false)
+    if (rightAgentDrawerVisible) return
+    if (floatingComposerOpen || agentFocusNonce > 0) {
+      inputRef.current?.focus()
     }
-    window.addEventListener('mousedown', onMouseDown)
-    return () => window.removeEventListener('mousedown', onMouseDown)
-  }, [open, setOpen])
+  }, [agentFocusNonce, floatingComposerOpen, rightAgentDrawerVisible])
 
-  const routeLabel = resolveRouteLabel(location.pathname, t)
-  const contextLabel = selectedAssetTitle
-    ? t('agentBar.contextAsset', { id: selectedAssetTitle })
-    : activeQuery
-      ? t('agentBar.contextQuery', { query: activeQuery })
-      : t('agentBar.contextRoute', { route: routeLabel })
-
-  const selectSkill = (slug: string) => {
-    setSelectedSkillSlug(slug)
-    if (trigger?.kind === '/') {
-      setInput((prev) => `${prev.slice(0, trigger.start).trimEnd()} `.trimStart())
-    }
-    inputRef.current?.focus()
+  if (rightAgentDrawerVisible) {
+    return null
   }
 
-  const selectMentionAsset = (asset: AttachedAsset) => {
-    setAttachedAssets((prev) =>
-      prev.some((item) => item.id === asset.id) ? prev : [...prev, asset],
-    )
-    if (trigger?.kind === '@') {
-      setInput((prev) => `${prev.slice(0, trigger.start).trimEnd()} `.trimStart())
+  const isEngaged =
+    focused ||
+    floatingComposerOpen ||
+    mentionOpen ||
+    Boolean(input.trim()) ||
+    Boolean(selectedSkillSlug) ||
+    attachedAssetIds.length > 0
+
+  const handleSelectMention = (item: AgentMentionItem) => {
+    if (item.kind === 'asset') {
+      setAttachedAssetIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]))
     }
-    inputRef.current?.focus()
   }
 
-  const dispatchPrompt = async (opts?: { promptText?: string; skillSlug?: string | null }) => {
-    const cleanPrompt = (opts?.promptText ?? input).trim()
-    const skillSlug = opts?.skillSlug !== undefined ? opts.skillSlug : selectedSkillSlug
-    if ((!cleanPrompt && !skillSlug) || daemonReadonly || submitting) return
+  const handleSelectSlash = (item: AgentSlashItem) => {
+    if (item.action === 'undo') {
+      void useUndoStore
+        .getState()
+        .undo()
+        .then((entry) => {
+          pushToast({
+            tone: 'info',
+            title: entry ? t('undo.undidToast', { label: entry.label }) : t('agentBar.cmdUndoDone'),
+          })
+        })
+        .catch((err) => {
+          pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+        })
+      return
+    }
+    if (item.action === 'new_task') {
+      openQuickCreate('task')
+      return
+    }
+    if (item.action === 'new_topic') {
+      openQuickCreate('topic')
+      return
+    }
+    if (item.skillSlug) {
+      setSelectedSkillSlug(item.skillSlug)
+    }
+    if (item.promptTemplate && !input.trim()) {
+      setInput(item.promptTemplate)
+    }
+  }
+
+  const dispatchPrompt = async () => {
+    const cleanPrompt = input.trim()
+    if ((!cleanPrompt && !selectedSkillSlug) || daemonReadonly || submitting) return
     setSubmitting(true)
     setAgentStreaming(true)
     const assetIds = Array.from(
       new Set([
-        ...attachedAssets.map((a) => a.id),
+        ...attachedAssetIds,
         ...(!contextDismissed && selectedAssetId ? [selectedAssetId] : []),
       ]),
     )
-
     try {
       const { sessionId, stillRunning } = await runFloatingAgentPrompt({
         prompt: cleanPrompt,
-        skillSlug,
+        skillSlug: selectedSkillSlug,
         assetIds,
         activeQuery,
         contextDismissed,
-        headlessMode,
+        headlessMode: false,
         activeSessionId,
         currentAgent,
         locale,
@@ -218,8 +188,10 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
 
       setInput('')
       setSelectedSkillSlug(null)
-      setOpen(false)
-      revealAiDrawer(headlessMode ? 'jobs' : 'thread')
+      setAttachedAssetIds([])
+      setFloatingComposerOpen(false)
+      setFocused(false)
+      revealAiDrawer('thread')
     } catch (err) {
       setAgentStreaming(false)
       pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
@@ -228,43 +200,10 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
     }
   }
 
-  const handleIntentClick = (intent: ContextualIntentChip) => {
-    void dispatchPrompt({ promptText: intent.prompt, skillSlug: intent.skillSlug ?? null })
-  }
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    const listLen =
-      trigger?.kind === '/' ? skillOptions.length : trigger?.kind === '@' ? assetOptions.length : 0
-    if (listLen > 0) {
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault()
-        setPickerIndex((i) => (i + (e.key === 'ArrowDown' ? 1 : listLen - 1)) % listLen)
-        return
-      }
-      if (e.key === 'Enter' || e.key === 'Tab') {
-        e.preventDefault()
-        const idx = Math.min(pickerIndex, listLen - 1)
-        if (trigger?.kind === '/' && skillOptions[idx]) selectSkill(skillOptions[idx].slug)
-        if (trigger?.kind === '@' && assetOptions[idx]) {
-          selectMentionAsset({
-            id: assetOptions[idx].id,
-            title: assetOptions[idx].title || assetOptions[idx].id,
-          })
-        }
-        return
-      }
-    }
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      setOpen(false)
-    } else if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault()
-      void dispatchPrompt()
-    }
-  }
-
   const agentIcon =
-    currentAgent?.kind === 'acp_stdio' ? (
+    currentAgent?.kind === 'acp_remote' ? (
+      <Globe className="h-3.5 w-3.5" />
+    ) : currentAgent?.kind === 'acp_stdio' ? (
       <AcpNodeIcon size={14} />
     ) : currentAgent?.kind === 'headless_cli' ? (
       <HeadlessTermIcon size={14} />
@@ -272,101 +211,136 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
       <WeftMarkIcon size={14} />
     )
 
+  const canSend = !daemonReadonly && !submitting && Boolean(input.trim() || selectedSkillSlug)
+
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-3.5 z-30 flex justify-center px-4">
       <div
         ref={containerRef}
-        className="pointer-events-auto relative flex w-full max-w-[660px] justify-center"
+        data-testid="floating-agent-bar"
+        data-engaged={isEngaged ? 'true' : 'false'}
+        className={`pointer-events-auto relative flex w-full max-w-[640px] items-center gap-2 rounded-full border px-3 py-1.5 transition-all duration-200 ${
+          isEngaged
+            ? 'opacity-100 border-[var(--line-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-float)]'
+            : 'weft-glass-float opacity-65 hover:opacity-90 border-[var(--line)]'
+        }`}
       >
-        {!open ? (
-          <FloatingCollapsedIsland
-            agentIcon={agentIcon}
-            agentStreaming={agentStreaming}
-            disabled={daemonReadonly || submitting}
-            selectedAssetTitle={selectedAssetTitle}
-            selectedAssetThumbUrl={selectedAssetThumbUrl}
-            onExpand={() => setOpen(true)}
-            onQuickCurate={() =>
-              void dispatchPrompt({
-                promptText: t('agentBar.intentCuratePrompt'),
-                skillSlug: selectedAssetId ? 'auto-tagger' : 'distill-sparks',
-              })
-            }
-            onQuickTranslate={() =>
-              void dispatchPrompt({
-                promptText: t('agentBar.intentTranslatePrompt'),
-                skillSlug: null,
-              })
-            }
-          />
-        ) : (
-          <div
-            data-testid="floating-agent-expanded"
-            className="weft-glass-float relative w-full rounded-[18px] p-3"
+        <AgentMentionPopover
+          textareaRef={inputRef}
+          value={input}
+          onChange={setInput}
+          placement="top"
+          disabled={daemonReadonly}
+          onSelectMention={handleSelectMention}
+          onSelectSlash={handleSelectSlash}
+          onOpenChange={setMentionOpen}
+        />
+
+        <span className="flex shrink-0 items-center text-[var(--ink)]">{agentIcon}</span>
+
+        {!contextDismissed && selectedAssetTitle && (
+          <span
+            data-testid="floating-context-pill"
+            className="inline-flex max-w-[140px] shrink-0 items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink)]"
           >
-            {trigger?.kind === '/' && (
-              <SlashSkillMenu
-                options={skillOptions}
-                activeIndex={pickerIndex}
-                onHover={setPickerIndex}
-                onSelect={selectSkill}
-              />
-            )}
-            {trigger?.kind === '@' && (
-              <MentionAssetMenu
-                options={assetOptions}
-                activeIndex={pickerIndex}
-                onHover={setPickerIndex}
-                onSelect={selectMentionAsset}
-              />
-            )}
-            <FloatingContextStrip
-              contextDismissed={contextDismissed}
-              contextLabel={contextLabel}
-              contextThumbUrl={selectedAssetThumbUrl}
-              selectedSkillSlug={selectedSkillSlug}
-              attachedAssets={attachedAssets}
-              intents={contextualIntents}
-              disabled={daemonReadonly || submitting}
-              onDismissContext={() => setDismissedScopeKey(contextScopeKey)}
-              onClearSkill={() => setSelectedSkillSlug(null)}
-              onRemoveAsset={(id) =>
-                setAttachedAssets((prev) => prev.filter((item) => item.id !== id))
-              }
-              onTriggerIntent={handleIntentClick}
-              onClose={() => {
-                if (agentContextPrompt !== null) setAgentContextPrompt(null)
-                setOpen(false)
-              }}
-            />
-            <textarea
-              ref={inputRef}
-              rows={2}
-              disabled={daemonReadonly}
-              data-testid="floating-agent-input"
-              value={input}
-              onChange={(e) => {
-                setInput(e.target.value)
-                setPickerIndex(0)
-              }}
-              onKeyDown={handleKeyDown}
-              placeholder={t('agentBar.expandedPlaceholder')}
-              className="w-full resize-none bg-transparent px-0.5 py-1 text-xs leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
-            />
-            <FloatingComposerFooter
-              currentAgent={currentAgent}
-              enabledAgents={enabledAgents}
-              agentIcon={agentIcon}
-              headlessMode={headlessMode}
-              submitting={submitting}
-              canSend={!daemonReadonly && !submitting && Boolean(input.trim() || selectedSkillSlug)}
-              onSelectAgent={setActiveAgentId}
-              onToggleHeadless={() => setHeadlessMode((v) => !v)}
-              onOpenDrawer={() => revealAiDrawer('thread')}
-              onSend={() => void dispatchPrompt()}
-            />
-          </div>
+            <MiniAssetThumb src={selectedAssetThumbUrl} alt={selectedAssetTitle} />
+            <span className="truncate">{selectedAssetTitle}</span>
+            <button
+              type="button"
+              aria-label={t('agentBar.clearContext')}
+              onClick={() => setDismissedScopeKey(contextScopeKey)}
+              className="text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              <X className="h-2.5 w-2.5" />
+            </button>
+          </span>
         )}
+
+        {selectedSkillSlug && (
+          <span
+            data-testid="floating-selected-skill"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--signal-border)] bg-[var(--signal-bg)] px-2 py-0.5 font-mono text-[10px] text-[var(--signal)]"
+          >
+            <span>/{selectedSkillSlug}</span>
+            <button
+              type="button"
+              aria-label={t('common.remove')}
+              onClick={() => setSelectedSkillSlug(null)}
+              className="hover:opacity-70 cursor-pointer"
+            >
+              <X className="h-2.5 w-2.5" />
+            </button>
+          </span>
+        )}
+
+        <textarea
+          ref={inputRef}
+          rows={1}
+          disabled={daemonReadonly}
+          data-testid="floating-agent-input"
+          value={input}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false)
+            setFloatingComposerOpen(false)
+          }}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (mentionOpen) return
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              setFloatingComposerOpen(false)
+              e.currentTarget.blur()
+            } else if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault()
+              void dispatchPrompt()
+            }
+          }}
+          placeholder={t('agentBar.directPlaceholder')}
+          className="min-h-[24px] max-h-20 min-w-0 flex-1 resize-none bg-transparent py-1 text-xs leading-snug text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+        />
+
+        {isEngaged && enabledAgents.length > 1 && (
+          <CustomSelect
+            value={currentAgent?.id ?? 'weft-byok'}
+            onChange={setActiveAgentId}
+            placement="top"
+            variant="compact"
+            ariaLabel={t('agentBar.pickAgent')}
+            dataTestId="floating-agent-selector"
+            className="hidden w-32 sm:block"
+            options={enabledAgents.map((a) => ({
+              value: a.id,
+              label: a.name,
+              badge: formatAgentKind(a.kind, t),
+            }))}
+          />
+        )}
+
+        {agentStreaming && (
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--ok)] animate-pulse" />
+        )}
+
+        <button
+          type="button"
+          title={t('agentBar.openDrawer')}
+          aria-label={t('agentBar.openDrawer')}
+          onClick={() => revealAiDrawer('thread')}
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+        >
+          <EdgeDockIcon size={13} />
+        </button>
+
+        <button
+          type="button"
+          data-testid="floating-agent-send"
+          disabled={!canSend}
+          aria-label={t('agentBar.send')}
+          onClick={() => void dispatchPrompt()}
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs transition-all hover:opacity-90 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+        >
+          {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowUp className="h-3.5 w-3.5" />}
+        </button>
       </div>
     </div>
   )
