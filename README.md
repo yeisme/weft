@@ -1,10 +1,10 @@
 # Weft
 
-A local-first **Creator Inspiration, Realization & Monetization Workbench**. Save a reference image, a code sketch or a thought from an AI session. Find anything across assets, tasks, topics, blueprints, research digests and tags via Spotlight or `/search`. Browse Library with Apple Photos continuous adaptive zoom (`120–420px`) and zero-shift filters, plan visually on an Infinite Spatial Canvas (`/tasks`) with a 1-click Compact Checklist, schedule SSRF-safe autonomous Agent research watches that attach fresh findings directly into your Vault, author blueprints in a hybrid Live Preview Markdown editor with readable `@[Title](weft://...)` mentions, dispatch built-in BYOK, local ACP/headless or remote `acp.remote.v1` (`lares-node`) agents, keep Chinese and English versions aligned without breaking code or internal links, and ship finished work as a portable `.weftpack`, standalone bilingual storefront, or one-click Vercel / Cloudflare Pages site.
+A local-first **Creator Inspiration, Realization & Monetization Workbench**. Save a reference image, a code sketch or a thought from an AI session—or drop files anywhere onto `/library` from Finder. Find anything across assets, tasks, topics, blueprints, research digests and tags via Spotlight, `/search` or `weft search`. Browse Library with Apple Photos continuous adaptive zoom (`120–420px`), macOS Spacebar Quick Look, floating multi-select Batch Action Dock, perceptual/tag Similar Assets and zero-shift filters; plan visually on a Multi-Board Infinite Spatial Canvas (`/tasks`) with Topic auto-hydration, deterministic tidy layout, `⌘F` node search, 1-click Canvas -> Build project export and Compact Checklist; schedule SSRF-safe autonomous Agent research watches wired straight into the Dynamic Automation Engine (`research.digest`, `creator.task`, `canvas.updated`); author blueprints in a hybrid Live Preview Markdown editor with readable `@[Title](weft://...)` mentions; dispatch built-in BYOK, local ACP/headless or remote `acp.remote.v1` (`lares-node`) agents backed by an interactive R0–R4 & RE2 Security Lab and Session Switcher; keep Chinese and English versions aligned without breaking code or internal links; and ship finished work as a portable `.weftpack`, standalone bilingual storefront, or one-click Vercel / Cloudflare Pages site.
 
 **Sparks → Curated → Build → Realize → Monetize**
 
-收集参考、空间画布、定期自动调研、远程安全 ACP、实时双语写作、一键部署交付。
+收集参考、多画板空间画布、定期自动调研、动态引擎闭环、远程安全 ACP、实时双语写作、一键部署交付。
 
 ## First five minutes
 
@@ -25,12 +25,17 @@ Leave Studio running and try these commands in a second shell with `bin` on its 
 ```sh
 weft capture thought "Try a warmer paper stock for the cover" --tags editorial,纸张
 weft find 'tag:editorial OR #纸张' --limit 8
-weft find 'type:image aspect:wide color:#FF6B35'
+weft search "瑞士" --json
 weft task list
+weft research list --json
+weft canvas boards --json
+weft canvas export-md --board default
+weft remote engines --json
 weft skill run distill-sparks --query 'stage:spark' --json
 weft agent list
 weft deploy bundle --target hub --out creator-hub.zip
 weft insight --json
+weft doctor --json
 ```
 
 Skills and agents return reviewable Approve-Before-Apply proposals rather than mutating your library silently. To connect an MCP assistant, run `weft mcp setup --client claude` (or `cursor`, `codex`, `agy`).
@@ -66,7 +71,7 @@ Studio and the daemon run locally. Web clipping and Scheduled Research Watches f
 
 ## Measured performance baseline
 
-The M8 final benchmark compared M7 (`4bdff53`) with the M8 SOOTY build (`4ec6e6b`) on one Apple M6. HTTP figures are warm in-process handler medians over 10,000 assets and 50,000 tag assignments, establishing the speed baseline carried forward into `v1.0.0`, `v1.1.0`, `v1.2.0` and `v1.3.0`.
+The M8 final benchmark compared M7 (`4bdff53`) with the M8 SOOTY build (`4ec6e6b`) on one Apple M6. HTTP figures are warm in-process handler medians over 10,000 assets and 50,000 tag assignments, establishing the speed baseline carried forward into `v1.0.0`, `v1.1.0`, `v1.2.0`, `v1.3.0` and `v1.4.0`.
 
 | Measure | M7 | M8 | Change |
 | --- | ---: | ---: | ---: |
@@ -85,15 +90,15 @@ The 10k index took 208 ms to hydrate at startup. With a running daemon, measured
 | --- | --- |
 | Trace an ingest, query, SSE stream or security boundary | [Architecture](docs/architecture.md) |
 | Use the 4 Studio themes, Hybrid Live Markdown (`@`/`/`), Tags Gallery & SVG charts | [Creator workflow and Studio craft](docs/creator-workflow.md) |
-| Use Infinite Spatial Canvas (`/tasks`), Apple Photos continuous zoom, `/search`, `Alt+N`, `⌘Z`/`⇧⌘Z` & Scheduled Research Watches | [Spatial canvas and research watches](docs/spatial-canvas-and-research.md) |
+| Use Multi-Board Spatial Canvas (`/tasks`, `:auto-layout`, Canvas->Build, `⌘F`), Library Spacebar Quick Look / Batch Dock / Similar Assets, Insights Studio Pulse, `/search`, `Alt+N`, `⌘Z`/`⇧⌘Z` & Research Watches | [Spatial canvas and research watches](docs/spatial-canvas-and-research.md) |
 | Manage `/tasks` checklist sync, Agent task dispatch, `/topics` modules & cross-entity tags | [Tasks, topics and modules](docs/tasks-and-topics.md) |
-| Pair `acp.remote.v1` (`lares-node`) workers, inspect 6-engine SHA-256 attestations, R0–R4 risk gates, 14-rule RE2 scrubbing & `4003` revoke | [Remote ACP (`acp.remote.v1`)](docs/remote-acp.md) |
+| Pair `acp.remote.v1` (`lares-node`) workers, run the interactive R0–R4 & RE2 Security Lab, `weft remote` CLI & `4003` revoke | [Remote ACP (`acp.remote.v1`)](docs/remote-acp.md) |
 | Authenticate Vercel & Cloudflare (CLI OAuth or `0600` Token), deploy hubs/packs or export offline ZIPs | [Deploy to Vercel and Cloudflare](docs/deploy-vercel-cloudflare.md) |
 | Find assets, build Smart Folders or navigate with the keyboard | [SOOTY query syntax](docs/sooty-query-syntax.md) |
-| Configure BYOK, ACP stdio & headless CLI agents or hot-reload `${WEFT_DATA}/engine/` rules | [ACP agents and dynamic engine](docs/acp-and-engine.md) |
+| Configure BYOK, ACP stdio, headless CLI & remote agents, Session Switcher or M13/M14 `${WEFT_DATA}/engine/` rules | [ACP agents and dynamic engine](docs/acp-and-engine.md) |
 | Version ZH/EN content, lock glossary terms and run `[[WEFT_KEEP_N]]` lossless AI translation | [Bilingual versioning and translation](docs/bilingual-and-translation.md) |
-| Script captures, run `weft agent`, connect an MCP assistant or review diffs | [CLI and MCP reference](docs/cli-and-mcp.md) |
+| Script captures, `weft search`, `weft research`, `weft canvas`, `weft remote`, `weft doctor`, connect an MCP assistant or review diffs | [CLI and MCP reference](docs/cli-and-mcp.md) |
 | Audit privacy, export `.weftpack` archives and host single-language or bilingual storefronts | [Monetization and .weftpack](docs/monetization-and-weftpack.md) |
 | Build the single binary, package/sign the desktop app or run `scripts/release-verify.sh` | [Desktop release](docs/desktop-release.md) |
 
-The [living capability specs](openspec/specs/) define observable behavior across storage, capture, queries/tags, tasks/topics, spatial canvas, scheduled research, remote ACP, skills/MCP, ACP/dynamic engine, bilingual translation, cloud deploy, commercial delivery and Studio craft. The [M13 proposal](openspec/changes/m13-spatial-canvas-remote-acp-research/proposal.md), [design](openspec/changes/m13-spatial-canvas-remote-acp-research/design.md) and [checklist](openspec/changes/m13-spatial-canvas-remote-acp-research/tasks.md) track `v1.3.0`; see [M12](openspec/changes/m12-live-md-tasks-topics-deploy/proposal.md), [M10](openspec/changes/m10-flagship-craft-acp-bilingual/proposal.md), [M9](openspec/changes/m9-commercial-v1-release/proposal.md) and the [changelog](CHANGELOG.md) for release history.
+The [living capability specs](openspec/specs/) define observable behavior across storage, capture, queries/tags, tasks/topics, spatial canvas, scheduled research, remote ACP, skills/MCP, ACP/dynamic engine, bilingual translation, cloud deploy, commercial delivery and Studio craft. The [M14 proposal](openspec/changes/m14-studio-flow-cli-automation-closure/proposal.md), [design](openspec/changes/m14-studio-flow-cli-automation-closure/design.md) and [checklist](openspec/changes/m14-studio-flow-cli-automation-closure/tasks.md) track `v1.4.0`; see [M13](openspec/changes/m13-spatial-canvas-remote-acp-research/proposal.md), [M12](openspec/changes/m12-live-md-tasks-topics-deploy/proposal.md), [M10](openspec/changes/m10-flagship-craft-acp-bilingual/proposal.md), [M9](openspec/changes/m9-commercial-v1-release/proposal.md) and the [changelog](CHANGELOG.md) for release history.

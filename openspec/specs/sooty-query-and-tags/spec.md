@@ -62,9 +62,9 @@ A Smart Folder SHALL persist its SOOTY expression and expose its live count by c
 - **WHEN** a writable client rates an asset from three to four and a Smart Folder contains `rating:>=4`
 - **THEN** the next refreshed snapshot includes it in the count and the saved query returns it
 
-### Requirement: Localized insights and tag co-occurrence
+### Requirement: Localized insights, tag co-occurrence and Studio Pulse
 
-`GET /api/v1/insights` SHALL accept a `locale` query parameter or `Accept-Language` header (`zh-CN` or `en`), localize `funnel.next_actions` into natural Chinese or English, and include `tag_cooccurrence` (`{tag_a, tag_b, count}`) across the top 8 tags so creators can pivot directly to `tag:a tag:b` queries.
+`GET /api/v1/insights` SHALL accept a `locale` query parameter or `Accept-Language` header (`zh-CN` or `en`), localize `funnel.next_actions` into natural Chinese or English, include `tag_cooccurrence` (`{tag_a, tag_b, count}`) across the top 8 tags so creators can pivot directly to `tag:a tag:b` queries, and include additive `studio_pulse` operational counts (`tasks_*`, `canvas_*`, `research_*`, `remote_acp_*`, `automation_runs_7d`).
 
 #### Scenario: Request Chinese insights with tag pairs
 
@@ -81,13 +81,13 @@ A Smart Folder SHALL persist its SOOTY expression and expose its live count by c
 - **WHEN** a creator opens a `#tag` drawer or requests `GET /api/v1/tags/{key}/entities`
 - **THEN** the response includes matching `assets`, `tasks`, `topics` and `modules` arrays so creators can pivot across media, tasks and topic workspaces from one tag
 
-### Requirement: Unified cross-entity search, Spotlight preview and dedicated `/search` center
+### Requirement: Unified cross-entity search, Spotlight preview, dedicated `/search` center and `weft search` CLI
 
-The daemon SHALL expose `GET /api/v1/search?q=&scope=all|assets|tasks|topics|projects|digests|tags&stage=&media_kind=&source=&min_rating=&color=&tag=&limit=40` returning `{query, scope, total, counts: {assets, tasks, topics, projects, digests, tags}, hits: [{entity_kind, id, title, snippet, matched_terms, meta, route}]}` across vault assets, tasks, topics, projects, research digests and tags.
+The daemon SHALL expose `GET /api/v1/search?q=&scope=all|assets|tasks|topics|projects|digests|tags&stage=&media_kind=&source=&min_rating=&color=&tag=&limit=40` returning `{query, scope, total, counts: {assets, tasks, topics, projects, digests, tags}, hits: [{entity_kind, id, title, snippet, matched_terms, meta, route}]}` across vault assets, tasks, topics, projects, research digests and tags. The CLI SHALL expose `weft search "<query>" [--scope all|assets|tasks|topics|projects|digests|tags] [--limit 20] [--no-daemon] [--json]` supporting both daemon and `--no-daemon` local execution.
 
 Studio SHALL provide an instant downward Spotlight preview popover in `TopQueryBar` (top hits via `GET /api/v1/search?q=...&limit=6` with a direct jump to `/search?q=...`) and a dedicated `/search` center (`SearchPage`) with entity `SegmentedPill` counts, zero-shift downward `SearchFilterPopover`, highlighted `SearchResultCard` items, persisted recent search pills and 1-click **Save as Smart Folder**.
 
-#### Scenario: Search across assets, tasks, topics and digests from `/search`
+#### Scenario: Search across assets, tasks, topics and digests from HTTP and CLI
 
-- **WHEN** a client requests `GET /api/v1/search?q=瑞士` on a seeded Chinese workspace
-- **THEN** the response returns HTTP `200` with non-empty `hits`, per-entity `counts` and deep-link `route` targets for each matched entity
+- **WHEN** a client requests `GET /api/v1/search?q=瑞士` or runs `weft search "瑞士" --no-daemon --json` on a seeded Chinese workspace
+- **THEN** both surfaces return non-empty `hits` and per-entity `counts` spanning matched workspace entities

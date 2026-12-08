@@ -31,9 +31,18 @@ The engine SHALL assign asset ordinals to pure-Go dense `[]uint64` facet bitsets
 - **THEN** the matching postings intersect the media bucket and visibility filters before pagination
 - **AND** the total counts all matching assets independently of the page limit
 
-### Requirement: Snapshot reads and latency objectives
+### Requirement: Perceptual and tag visual similarity (`GET /api/v1/vault/assets/{id}/similar`)
 
-Facets and Insights SHALL reuse serialized snapshots at an unchanged generation in O(1). Changes to indexed data SHALL invalidate affected snapshots, and Insights SHALL observe telemetry changes. The warm median objective for facets, insights and the wide/color query SHALL be under 1 ms on the reference 10k workload. Cold hydration and process startup are measured separately.
+The daemon SHALL expose `GET /api/v1/vault/assets/{id}/similar?limit=8` (default `8`, maximum `20`) scoring active non-deleted assets (excluding `{id}`) on `[0.0, 1.0]` using `phash` Hamming distance (weight `0.60` when both hashes exist), normalized shared-tag Jaccard overlap (weight `0.30`) and dominant palette / same `media_kind` affinity (weight `0.10`), sorted descending with concise reasons (`visual_phash`, `shared_tags`, `same_kind_palette`).
+
+#### Scenario: Fetch similar assets for an existing vault asset
+
+- **WHEN** a client requests `GET /api/v1/vault/assets/<id>/similar?limit=5`
+- **THEN** the response returns HTTP `200` with `asset_id` and `items` sorted descending by `similarity_score` excluding `<id>`
+
+### Requirement: Snapshot reads, `studio_pulse` telemetry, upgraded `weft doctor` and latency objectives
+
+Facets and Insights SHALL reuse serialized snapshots at an unchanged generation in O(1). Changes to indexed data SHALL invalidate affected snapshots, and Insights SHALL observe telemetry changes. `GET /api/v1/insights` SHALL include additive `studio_pulse` operational telemetry (`tasks_total`, `tasks_done`, `tasks_in_progress`, `canvas_boards`, `canvas_nodes`, `canvas_edges`, `research_watches_active`, `research_digests_total`, `research_unread`, `remote_acp_nodes`, `remote_acp_online`, `remote_acp_redactions`, `automation_runs_7d`) computed via fast nil-safe queries over Migration `008` tables (zero new schema migration required). `weft doctor --json` SHALL report `schema_version` (`008`), `canvas_boards`, `canvas_nodes`, `research_watches`, `remote_acp_engines` (`6`), `agy_local_only_locked: true` and `remote_acp_nodes` without host home-path leaks. The warm median objective for facets, insights and the wide/color query SHALL be under 1 ms on the reference 10k workload. Cold hydration and process startup are measured separately.
 
 #### Scenario: Repeat a warm read
 

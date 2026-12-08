@@ -22,17 +22,17 @@ Migration `007_m12_tasks_topics_deploy.{up,down}.sql` SHALL define three plannin
 
 ### Requirement: Topics and modules HTTP API and Studio Bento workspace
 
-The daemon SHALL expose `GET/POST /api/v1/topics`, `GET/PATCH/DELETE /api/v1/topics/{id}`, `POST /api/v1/topics/{id}/modules` and `PATCH/DELETE /api/v1/modules/{id}`, broadcasting `creator.topic` over `GET /api/v1/events` on mutations. `TopicDTO` SHALL include embedded `modules`, `open_task_count` and `total_task_count`. Studio `/topics` (`TopicsPage`) SHALL render a Bento topic grid (with native right-click `ContextMenu`) opening into `TopicModuleWorkspace`, where each module card displays its localized kind (`design`/`code`/`content`/`release`/`research`), attached asset thumbnails, inline checkable module tasks, linked Build project button and tags, alongside the embedded `ResearchWatchPanel` (see `scheduled-research`) for recurring URL/topic monitoring.
+The daemon SHALL expose `GET/POST /api/v1/topics`, `GET/PATCH/DELETE /api/v1/topics/{id}`, `POST /api/v1/topics/{id}/modules` and `PATCH/DELETE /api/v1/modules/{id}`, broadcasting `creator.topic` over `GET /api/v1/events` on mutations. `TopicDTO` SHALL include embedded `modules`, `open_task_count` and `total_task_count`. Studio `/topics` (`TopicsPage`) SHALL render a Bento topic grid (with native right-click `ContextMenu` including **Open in Spatial Canvas**) opening into `TopicModuleWorkspace`, where each module card displays its localized kind (`design`/`code`/`content`/`release`/`research`), attached asset thumbnails, inline checkable module tasks, linked Build project button and tags, alongside an **Open in Spatial Canvas** button navigating directly to `/tasks?board=topic:<topic.id>` (auto-hydrating via `:hydrate-topic`) and the embedded `ResearchWatchPanel` (see `scheduled-research`) for recurring URL/topic monitoring.
 
-#### Scenario: Organize assets and tasks under a topic module
+#### Scenario: Organize assets and tasks under a topic module and open its Spatial Canvas board
 
-- **WHEN** a creator creates a topic and adds a `design` module with attached asset IDs and a linked project
+- **WHEN** a creator creates a topic with a `design` module and clicks **Open in Spatial Canvas** in `TopicModuleWorkspace` or the `TopicBentoCard` context menu
 - **THEN** `GET /api/v1/topics/{id}` embeds that module and its task counts
-- **AND** opening the topic in `/topics` displays the module's thumbnails, inline tasks, scheduled research watches and direct Build jump action
+- **AND** Studio navigates to `/tasks?board=topic:<id>` and auto-hydrates the Topic's dedicated Spatial Canvas board
 
-### Requirement: Task Center CRUD, filtering, CLI and Spatial Canvas / Compact Checklist views
+### Requirement: Task Center CRUD, filtering, automation closure, CLI and Spatial Canvas / Compact Checklist views
 
-The daemon SHALL expose `GET/POST /api/v1/tasks` (supporting `status`, `priority`, `topic_id`, `module_id`, `project_id`, `assignee_kind` and `tag` query filters) and `PATCH/DELETE /api/v1/tasks/{id}`, broadcasting `creator.task` over SSE on every mutation. The CLI SHALL expose `weft task list`. Studio `/tasks` (`TasksPage`) SHALL default to **Spatial Canvas** (see `spatial-canvas`) with a 1-click `SegmentedPill` toggle to **Compact Checklist** (retiring fixed 4-column Kanban), supporting inline quick-add, checkbox completion, priority/topic/assignee metadata, `TaskDetailModal` (with `@` mentions and zero raw snake_case enums) and one-click Agent dispatch.
+The daemon SHALL expose `GET/POST /api/v1/tasks` (supporting `status`, `priority`, `topic_id`, `module_id`, `project_id`, `assignee_kind` and `tag` query filters) and `PATCH/DELETE /api/v1/tasks/{id}`, broadcasting `creator.task` over SSE on every mutation (also consumed by `internal/engine/` for `creator.task` automation rules and `create_task` follow-up actions). The CLI SHALL expose `weft task list`. Studio `/tasks` (`TasksPage`) SHALL default to multi-board **Spatial Canvas** (see `spatial-canvas`) with a 1-click `SegmentedPill` toggle to **Compact Checklist** (retiring fixed 4-column Kanban), supporting inline quick-add, checkbox completion, priority/topic/assignee metadata, `TaskDetailModal` (with `@` mentions and zero raw snake_case enums) and one-click Agent dispatch.
 
 #### Scenario: Create, transition and delete a task
 
@@ -58,4 +58,4 @@ The daemon SHALL expose `GET/POST /api/v1/tasks` (supporting `status`, `priority
 - **WHEN** a creator clicks **Dispatch Agent** on a `todo` task assigned to `weft-byok`
 - **THEN** `POST /api/v1/tasks/{id}:run-agent` streams output into the right Agent drawer, returns `session_id` and `provider_mode`, and transitions the task to `review`
 
-See also: [Tasks, topics and modules guide](../../../docs/tasks-and-topics.md) · [Spatial canvas and research watches](../../../docs/spatial-canvas-and-research.md) · [M13 design](../../changes/m13-spatial-canvas-remote-acp-research/design.md)
+See also: [Tasks, topics and modules guide](../../../docs/tasks-and-topics.md) · [Spatial canvas and research watches](../../../docs/spatial-canvas-and-research.md) · [M14 design](../../changes/m14-studio-flow-cli-automation-closure/design.md) · [M13 design](../../changes/m13-spatial-canvas-remote-acp-research/design.md)
