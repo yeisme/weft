@@ -8,12 +8,17 @@ Orchestrate built-in BYOK models alongside local ACP JSON-RPC stdio and Headless
 
 ### Requirement: Unified agent registry and opt-in CLI discovery
 
-Weft SHALL persist registered agents in `acp_agents` supporting three kinds: `byok`, `acp_stdio` and `headless_cli`. Migration `006` SHALL idempotently seed the built-in `weft-byok` agent. `GET /api/v1/acp/agents` SHALL return registered agents alongside opt-in discovery results for local `claude`, `codex` and `agy` executables detected via `PATH` lookup; discovered external binaries MUST NOT execute automatically until explicitly registered and enabled by the creator.
+Weft SHALL persist registered agents in `acp_agents` supporting four kinds: `byok`, `acp_stdio`, `headless_cli` and `acp_remote` (carrying `remote_node_id` and `engine_id` added by row-preserving Migration `008`). Migration `006` SHALL idempotently seed the built-in `weft-byok` agent. `GET /api/v1/acp/agents` SHALL return registered agents alongside opt-in discovery results for local `claude`, `codex` and `agy` executables detected via `PATH` lookup; discovered external binaries MUST NOT execute automatically until explicitly registered and enabled by the creator. Remote agents (`acp_remote`) MUST pass through the `acp.remote.v1` 14-rule RE2 pre-transmission secret scrubber, R0–R4 tool risk classifier and hard `agy-acp` local-only rejection (`agy_reverse_proxy_prohibited`; see `remote-acp`), and surface graceful errors when a paired remote node is offline or revoked (`4003`).
 
 #### Scenario: List agents and inspect local discovery
 
 - **WHEN** a client calls `GET /api/v1/acp/agents` or runs `weft agent list`
 - **THEN** the response includes the built-in `weft-byok` agent and reports discovered local CLI candidates without invoking them
+
+#### Scenario: Reject `agy-acp` on an `acp_remote` agent
+
+- **WHEN** a client attempts to bind `engine_id = "agy-acp"` to an agent with `kind = "acp_remote"`
+- **THEN** the runtime rejects the operation closed with `agy_reverse_proxy_prohibited`
 
 ### Requirement: ACP stdio and Headless CLI execution with sandboxing
 

@@ -22,17 +22,17 @@ Migration `007_m12_tasks_topics_deploy.{up,down}.sql` SHALL define three plannin
 
 ### Requirement: Topics and modules HTTP API and Studio Bento workspace
 
-The daemon SHALL expose `GET/POST /api/v1/topics`, `GET/PATCH/DELETE /api/v1/topics/{id}`, `POST /api/v1/topics/{id}/modules` and `PATCH/DELETE /api/v1/modules/{id}`, broadcasting `creator.topic` over `GET /api/v1/events` on mutations. `TopicDTO` SHALL include embedded `modules`, `open_task_count` and `total_task_count`. Studio `/topics` (`TopicsPage`) SHALL render a Bento topic grid opening into `TopicModuleWorkspace`, where each module card displays its localized kind (`design`/`code`/`content`/`release`/`research`), attached asset thumbnails, inline checkable module tasks, linked Build project button and tags.
+The daemon SHALL expose `GET/POST /api/v1/topics`, `GET/PATCH/DELETE /api/v1/topics/{id}`, `POST /api/v1/topics/{id}/modules` and `PATCH/DELETE /api/v1/modules/{id}`, broadcasting `creator.topic` over `GET /api/v1/events` on mutations. `TopicDTO` SHALL include embedded `modules`, `open_task_count` and `total_task_count`. Studio `/topics` (`TopicsPage`) SHALL render a Bento topic grid (with native right-click `ContextMenu`) opening into `TopicModuleWorkspace`, where each module card displays its localized kind (`design`/`code`/`content`/`release`/`research`), attached asset thumbnails, inline checkable module tasks, linked Build project button and tags, alongside the embedded `ResearchWatchPanel` (see `scheduled-research`) for recurring URL/topic monitoring.
 
 #### Scenario: Organize assets and tasks under a topic module
 
 - **WHEN** a creator creates a topic and adds a `design` module with attached asset IDs and a linked project
 - **THEN** `GET /api/v1/topics/{id}` embeds that module and its task counts
-- **AND** opening the topic in `/topics` displays the module's thumbnails, inline tasks and direct Build jump action
+- **AND** opening the topic in `/topics` displays the module's thumbnails, inline tasks, scheduled research watches and direct Build jump action
 
-### Requirement: Task Center CRUD, filtering, CLI and views
+### Requirement: Task Center CRUD, filtering, CLI and Spatial Canvas / Compact Checklist views
 
-The daemon SHALL expose `GET/POST /api/v1/tasks` (supporting `status`, `priority`, `topic_id`, `module_id`, `project_id`, `assignee_kind` and `tag` query filters) and `PATCH/DELETE /api/v1/tasks/{id}`, broadcasting `creator.task` over SSE on every mutation. The CLI SHALL expose `weft task list`. Studio `/tasks` (`TasksPage`) SHALL provide `Kanban`, `List` and `Today Focus` views via `SegmentedPill`, 4-column drag-and-drop status transitions (`todo`, `in_progress`, `review`, `done`), priority/topic/assignee filters and `TaskDetailModal` with localized labels and zero raw snake_case enums.
+The daemon SHALL expose `GET/POST /api/v1/tasks` (supporting `status`, `priority`, `topic_id`, `module_id`, `project_id`, `assignee_kind` and `tag` query filters) and `PATCH/DELETE /api/v1/tasks/{id}`, broadcasting `creator.task` over SSE on every mutation. The CLI SHALL expose `weft task list`. Studio `/tasks` (`TasksPage`) SHALL default to **Spatial Canvas** (see `spatial-canvas`) with a 1-click `SegmentedPill` toggle to **Compact Checklist** (retiring fixed 4-column Kanban), supporting inline quick-add, checkbox completion, priority/topic/assignee metadata, `TaskDetailModal` (with `@` mentions and zero raw snake_case enums) and one-click Agent dispatch.
 
 #### Scenario: Create, transition and delete a task
 
@@ -58,4 +58,4 @@ The daemon SHALL expose `GET/POST /api/v1/tasks` (supporting `status`, `priority
 - **WHEN** a creator clicks **Dispatch Agent** on a `todo` task assigned to `weft-byok`
 - **THEN** `POST /api/v1/tasks/{id}:run-agent` streams output into the right Agent drawer, returns `session_id` and `provider_mode`, and transitions the task to `review`
 
-See also: [Tasks, topics and modules guide](../../../docs/tasks-and-topics.md) · [M12 design](../../changes/m12-live-md-tasks-topics-deploy/design.md)
+See also: [Tasks, topics and modules guide](../../../docs/tasks-and-topics.md) · [Spatial canvas and research watches](../../../docs/spatial-canvas-and-research.md) · [M13 design](../../changes/m13-spatial-canvas-remote-acp-research/design.md)

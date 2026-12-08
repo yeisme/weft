@@ -51,6 +51,15 @@ else
 fi
 echo "PASS 0 allow-same-origin in non-test source"
 
+if git grep --untracked -nIE '"net/[h]ttp"' -- internal/mcpserver ':!*_test.go'; then
+  echo "FAIL net/http import found in non-test internal/mcpserver" >&2
+  exit 1
+else
+  rc=$?
+  [[ $rc == 1 ]] || exit "$rc"
+fi
+echo "PASS 0 net/http in internal/mcpserver"
+
 python3 -I - <<'PY'
 from pathlib import Path
 import sys
@@ -98,7 +107,7 @@ assert len(names) == 10 and names == expected, names
 print("PASS exact 10 MCP tools")
 PY
 
-# 4. Isolated loopback daemon end-to-end M9 + M10 + M12 verification.
+# 4. Isolated loopback daemon end-to-end M9 + M10 + M12 + M13 verification.
 "$tmp/weft" serve --addr 127.0.0.1:0 >"$tmp/daemon.log" 2>&1 &
 pid=$!
 for ((i=0; i<200; i++)); do
@@ -122,8 +131,13 @@ headers = {"X-Weft-Token": (run / "token").read_text().strip(), "Content-Type": 
 client = build_opener(ProxyHandler({}))
 cjk_re = re.compile(r"[\u4e00-\u9fff]")
 
-def request(path, data=None, method=None):
-    return client.open(Request(base + "/api/v1/" + path, headers=headers, data=data, method=method), timeout=30)
+def request(path, data=None, method=None, timeout=30):
+    return client.open(Request(base + "/api/v1/" + path, headers=headers, data=data, method=method), timeout=timeout)
+
+def request_json(path, data=None, method=None, timeout=30):
+    with request(path, data=data, method=method, timeout=timeout) as response:
+        raw = response.read().decode("utf-8", errors="replace")
+        return response.status, json.loads(raw), raw
 
 def get_json(path, data=None, method=None):
     with request(path, data=data, method=method) as response:
@@ -492,5 +506,117 @@ print(
     f"PASS public .weftpack export & fresh buyer CLI import "
     f"({len(readable_refs)}/{len(refs)} readable primary refs, {len(readable_trans_refs)}/{len(trans_refs)} translated refs, {buyer_trans} imported translations)"
 )
+
+# 4l. M13 unified cross-entity search endpoint GET /api/v1/search?q=瑞士.
+search_status, search_res, _ = request_json(f"search?q={quote('瑞士', safe='')}")
+assert search_status == 200, f"expected 200 on GET /api/v1/search, got {search_status}"
+assert isinstance(search_res.get("hits"), list) and len(search_res["hits"]) >= 1, (
+    f"expected non-empty 'hits' from GET /api/v1/search?q=瑞士, got {search_res}"
+)
+assert isinstance(search_res.get("counts"), dict), f"expected counts object in /search response: {search_res}"
+print(f"PASS GET /api/v1/search?q=瑞士 ({len(search_res['hits'])} hits)")
+
+# 4m. M13 Spatial Canvas seeded default board GET /api/v1/canvas/boards/default.
+canvas_status, canvas_board, _ = request_json("canvas/boards/default")
+assert canvas_status == 200, f"expected 200 on GET /api/v1/canvas/boards/default, got {canvas_status}"
+assert isinstance(canvas_board.get("nodes"), list) and len(canvas_board["nodes"]) >= 1, (
+    f"expected seeded 'nodes' in canvas/boards/default, got {canvas_board}"
+)
+assert isinstance(canvas_board.get("edges"), list) and len(canvas_board["edges"]) >= 1, (
+    f"expected seeded 'edges' in canvas/boards/default, got {canvas_board}"
+)
+print(f"PASS GET /api/v1/canvas/boards/default ({len(canvas_board['nodes'])} nodes, {len(canvas_board['edges'])} edges)")
+
+# 4n. M13 autonomous Research Watches & Digests (list + forced :run + digests check).
+watch_status, watches_payload, _ = request_json("research/watches")
+assert watch_status == 200 and isinstance(watches_payload.get("watches"), list), (
+    f"expected 200 and 'watches' list from GET /api/v1/research/watches, got status={watch_status} payload={watches_payload}"
+)
+watches = watches_payload["watches"]
+created_watch_id = None
+if watches and watches[0].get("id"):
+    run_watch_id = watches[0]["id"]
+else:
+    w_status, created_w, _ = request_json(
+        "research/watches",
+        json.dumps({
+            "target_kind": "topic",
+            "target_id": topics[0]["id"],
+            "name": "M13 发布核验调研",
+            "urls": [],
+            "keywords": ["瑞士", "版式"],
+            "prompt": "汇总离线核验摘要",
+            "schedule": "manual",
+            "enabled": True,
+        }).encode("utf-8"),
+    )
+    assert w_status in (200, 201), f"expected 200/201 creating fallback research watch, got {w_status}: {created_w}"
+    w_obj = created_w.get("watch") if isinstance(created_w.get("watch"), dict) else created_w
+    run_watch_id = w_obj["id"]
+    created_watch_id = run_watch_id
+try:
+    run_status, run_res, _ = request_json(
+        f"research/watches/{run_watch_id}:run",
+        b'{"force":true}',
+        timeout=45,
+    )
+    assert run_status == 200, f"expected 200 on POST /api/v1/research/watches/{run_watch_id}:run, got {run_status}: {run_res}"
+    assert isinstance(run_res.get("digest"), dict) and run_res["digest"].get("id"), (
+        f"expected digest object from research watch :run, got {run_res}"
+    )
+    dig_status, digests_payload, _ = request_json("research/digests")
+    assert dig_status == 200, f"expected 200 on GET /api/v1/research/digests, got {dig_status}"
+    digests = extract_list(digests_payload, "digests", "items")
+    assert len(digests) >= 1, f"expected >= 1 research digest, got {digests_payload}"
+finally:
+    if created_watch_id:
+        with request(f"research/watches/{created_watch_id}", method="DELETE"):
+            pass
+print(f"PASS GET /api/v1/research/watches ({len(watches)} seeded) + :run + GET /api/v1/research/digests ({len(digests)} digests)")
+
+# 4o. M13 Remote ACP (acp.remote.v1): 6-engine registry, AGY R4 hard-block & one-time enr_ enrollment.
+eng_status, eng_payload, eng_raw = request_json("acp/remote/engines")
+assert eng_status == 200, f"expected 200 on GET /api/v1/acp/remote/engines, got {eng_status}"
+assert "acp.remote.v1" in eng_raw, f"expected 'acp.remote.v1' in /acp/remote/engines: {eng_payload}"
+assert "/" + "Users/" not in eng_raw, f"host home path leaked in /acp/remote/engines: {eng_raw}"
+engines_list = extract_list(eng_payload, "engines", "items")
+agy_eng = next((e for e in engines_list if (e.get("engine_id") or e.get("id")) == "agy-acp"), None)
+assert agy_eng is not None, f"expected 'agy-acp' in /acp/remote/engines: {eng_payload}"
+assert agy_eng.get("local_only_non_route") is True or agy_eng.get("local_only_non_routable") is True, (
+    f"expected agy-acp local_only_non_route=true, got {agy_eng}"
+)
+
+risk_status, risk_payload, risk_raw = request_json(
+    "acp/remote:classify-risk",
+    json.dumps({"engine_id": "agy-acp", "remote": True, "tool_name": "shell"}).encode("utf-8"),
+)
+assert risk_status == 200, f"expected 200 on POST /api/v1/acp/remote:classify-risk, got {risk_status}"
+assert "agy_reverse_proxy_prohibited" in risk_raw and '"R4"' in risk_raw, (
+    f"expected R4 + agy_reverse_proxy_prohibited for remote agy-acp, got {risk_payload}"
+)
+
+enroll_status, enroll_payload, enroll_raw = request_json(
+    "acp/remote/nodes:enroll",
+    json.dumps({"name": "m13-verify-node", "transport": "https_sse", "allowed_risk_tier": "R1"}).encode("utf-8"),
+)
+assert enroll_status == 201, f"expected 201 on POST /api/v1/acp/remote/nodes:enroll, got {enroll_status}: {enroll_payload}"
+assert "enr_" in enroll_raw and "lares-node connect" in enroll_raw, (
+    f"expected enr_ token + 'lares-node connect' in :enroll response, got {enroll_payload}"
+)
+token_match = re.search(r"enr_[A-Za-z0-9._-]+", enroll_raw)
+assert token_match, f"expected parseable enr_ token in :enroll response: {enroll_payload}"
+enrolled_token = token_match.group(0)
+enrolled_node = enroll_payload.get("node") if isinstance(enroll_payload.get("node"), dict) else enroll_payload
+enrolled_node_id = enrolled_node.get("id") or enroll_payload.get("id")
+try:
+    nodes_status, nodes_payload, nodes_raw = request_json("acp/remote/nodes")
+    assert nodes_status == 200, f"expected 200 on GET /api/v1/acp/remote/nodes, got {nodes_status}"
+    assert_no_secret_fields(nodes_payload)
+    assert enrolled_token not in nodes_raw, "one-time enr_ token leaked in GET /api/v1/acp/remote/nodes"
+finally:
+    if enrolled_node_id:
+        with request(f"acp/remote/nodes/{enrolled_node_id}", method="DELETE"):
+            pass
+print(f"PASS Remote ACP acp.remote.v1 ({len(engines_list)} engines, agy-acp R4 blocked, enr_ enrollment 201 & non-echo)")
 PY
 exit "$failed"
