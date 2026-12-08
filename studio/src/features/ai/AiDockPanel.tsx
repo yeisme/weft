@@ -1,15 +1,23 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Loader2, Play } from 'lucide-react'
+import { Check, Loader2, MessageSquare, Play, Sparkles, Square } from 'lucide-react'
+import {
+  acpQueryKeys,
+  cancelAgentSession,
+  listAgentSessions,
+} from '../../api/endpoints/acp'
 import { applySkillProposal, listSkills, runSkill } from '../../api/endpoints/ai'
 import type { SkillRunDTO } from '../../api/types.gen'
+import { HeadlessTermIcon } from '../../components/icons/WeftIcons'
 import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
-import { useI18n } from '../../i18n'
+import { localizeSkillMeta, useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
-import { useUIStore } from '../../state/ui'
+import { useUIStore, type AiDockTab } from '../../state/ui'
+import { AgentThreadView } from './AgentThreadView'
+import { formatSessionStatus, sessionStatusTone } from './agentLabels'
 
 interface AiDockPanelProps {
   activeQuery?: string
@@ -17,11 +25,14 @@ interface AiDockPanelProps {
 }
 
 export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const qc = useQueryClient()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const setUndoBanner = useUIStore((s) => s.setUndoBanner)
   const pushToast = useUIStore((s) => s.pushToast)
+  const aiDockTab = useUIStore((s) => s.aiDockTab)
+  const setAiDockTab = useUIStore((s) => s.setAiDockTab)
+  const setActiveSessionId = useUIStore((s) => s.setActiveSessionId)
 
   const [selectedSlug, setSelectedSlug] = useState('distill-sparks')
   const [prompt, setPrompt] = useState('')
@@ -35,9 +46,20 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
     staleTime: 30_000,
   })
 
+  const sessionsQuery = useQuery({
+    queryKey: acpQueryKeys.sessions,
+    queryFn: ({ signal }) => listAgentSessions({ limit: 20 }, signal),
+    staleTime: 10_000,
+    retry: false,
+  })
+
   const skills = skillsQuery.data?.items ?? []
   const currentSkill = skills.find((s) => s.slug === selectedSlug) ?? skills[0]
   const activeSlug = currentSkill?.slug ?? selectedSlug
+  const currentSkillMeta = currentSkill ? localizeSkillMeta(currentSkill, t) : null
+
+  const sessions = sessionsQuery.data?.items ?? []
+  const runningJobCount = sessions.filter((s) => s.status === 'running').length
 
   const handleRun = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -48,6 +70,7 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
         prompt: prompt.trim() || undefined,
         query: activeQuery || undefined,
         asset_ids: selectedAssetId ? [selectedAssetId] : undefined,
+        locale,
       })
       setLastRun(res)
       void qc.invalidateQueries({ queryKey: queryKeys.skillRunsAll })
@@ -83,122 +106,231 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
     }
   }
 
+  const tabs: ReadonlyArray<{ id: AiDockTab; label: string; badge?: number }> = [
+    { id: 'thread', label: t('dock.tabThread') },
+    { id: 'skills', label: t('dock.tabSkills') },
+    { id: 'jobs', label: t('dock.tabJobs'), badge: runningJobCount > 0 ? runningJobCount : undefined },
+  ]
+
   return (
     <div data-testid="ai-dock-panel" className="flex h-full flex-col overflow-hidden text-xs">
-      <form onSubmit={(e) => void handleRun(e)} className="space-y-2 border-b border-[var(--line)] p-3">
-        <div>
-          <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
-            {t('ai.selectSkill')}
-          </label>
-          <CustomSelect
-            value={activeSlug}
-            onChange={setSelectedSlug}
-            ariaLabel={t('ai.selectSkill')}
-            variant="compact"
-            options={
-              skills.length > 0
-                ? skills.map((s) => ({ value: s.slug, label: s.name, description: s.description }))
-                : [{ value: 'distill-sparks', label: 'Distill Sparks' }]
-            }
-          />
+      {/* Compact 3-tab Switcher: Thread / Skills / Headless Jobs */}
+      <div className="grid shrink-0 grid-cols-3 gap-1 border-b border-[var(--line)] bg-[var(--bg-canvas)]/50 px-2 py-1.5 text-[11px]">
+        {tabs.map((tab) => {
+          const active = aiDockTab === tab.id
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              data-testid={`ai-dock-tab-${tab.id}`}
+              onClick={() => setAiDockTab(tab.id)}
+              className={`inline-flex items-center justify-center gap-1 rounded-[5px] py-1 font-medium transition-colors cursor-pointer ${
+                active
+                  ? 'bg-[var(--bg-surface)] text-[var(--ink)] shadow-2xs'
+                  : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+              }`}
+            >
+              {tab.id === 'thread' && <MessageSquare className="h-3 w-3" />}
+              {tab.id === 'skills' && <Sparkles className="h-3 w-3" />}
+              {tab.id === 'jobs' && <HeadlessTermIcon size={12} />}
+              <span>{tab.label}</span>
+              {tab.badge !== undefined && (
+                <span className="rounded-full bg-[var(--signal-bg)] px-1 font-mono text-[9px] tabular-nums text-[var(--signal)]">
+                  {tab.badge}
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+
+      {aiDockTab === 'thread' ? (
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <AgentThreadView activeQuery={activeQuery} selectedAssetId={selectedAssetId} />
         </div>
-
-        <div className="truncate font-mono text-[10px] text-[var(--ink-3)]">
-          {t('ai.contextLabel')}:{' '}
-          {selectedAssetId
-            ? t('ai.contextSelectedAsset', { title: selectedAssetId })
-            : activeQuery
-              ? t('ai.contextActiveQuery', { query: activeQuery })
-              : t('ai.contextWorkspace')}
-        </div>
-
-        <textarea
-          rows={3}
-          disabled={daemonReadonly}
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          placeholder={t('ai.promptPlaceholder')}
-          className="w-full resize-none rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
-        />
-
-        <Button type="submit" variant="primary" size="sm" disabled={daemonReadonly || running} className="w-full">
-          {running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3 w-3" />}
-          <span>{running ? t('ai.running') : t('ai.runSkill')}</span>
-        </Button>
-      </form>
-
-      {/* Live Output & Approve-Before-Apply Diff Cards */}
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
-        {lastRun ? (
-          <>
-            <div className="flex items-center justify-between text-[10px] text-[var(--ink-3)]">
-              <Badge tone={lastRun.mode === 'live_llm' ? 'signal' : 'neutral'}>
-                {lastRun.mode === 'live_llm' ? t('ai.modeLive') : t('ai.modeOffline')}
-              </Badge>
-              <span className="font-mono tabular-nums">{lastRun.duration_ms}ms</span>
+      ) : aiDockTab === 'jobs' ? (
+        <div data-testid="ai-dock-jobs" className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+          {sessions.length === 0 ? (
+            <div className="py-10 text-center text-[11px] text-[var(--ink-3)]">
+              {t('dock.emptyJobs')}
             </div>
-
-            {lastRun.response_markdown && (
-              <div className="rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5">
-                <WeftMarkdown content={lastRun.response_markdown} compact showToolbar={false} />
-              </div>
-            )}
-
-            {(lastRun.proposals ?? []).length > 0 && (
-              <div className="space-y-2">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
-                  {t('ai.proposals')}
-                </div>
-                {(lastRun.proposals ?? []).map((prop) => (
-                  <div
-                    key={prop.id}
-                    data-testid={`proposal-card-${prop.id}`}
-                    className="rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5 space-y-2"
-                  >
-                    <div className="font-medium text-[var(--ink)]">{prop.title}</div>
-                    {prop.summary && <p className="text-[11px] text-[var(--ink-2)]">{prop.summary}</p>}
-                    {(prop.before_text || prop.after_text) && (
-                      <div className="space-y-1 font-mono text-[10px]">
-                        {prop.before_text && (
-                          <div className="rounded-[4px] bg-[var(--danger-bg)] px-2 py-1 text-[var(--danger)]">
-                            - {prop.before_text}
-                          </div>
-                        )}
-                        {prop.after_text && (
-                          <div className="rounded-[4px] bg-[var(--ok-bg)] px-2 py-1 text-[var(--ok)]">
-                            + {prop.after_text}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                    <div className="flex justify-end">
-                      {prop.applied ? (
-                        <Badge tone="ok">
-                          <Check className="h-3 w-3" />
-                          {t('common.applied')}
-                        </Badge>
-                      ) : (
-                        <Button
-                          size="xs"
-                          variant="primary"
-                          disabled={daemonReadonly || applyingId === prop.id}
-                          onClick={() => void handleApplyProposal(lastRun.id, prop.id)}
-                        >
-                          {t('ai.approveAndApply')}
-                        </Button>
-                      )}
+          ) : (
+            sessions.map((sess) => (
+              <div
+                key={sess.id}
+                className="space-y-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="truncate font-medium text-[var(--ink)]">
+                      {sess.title || sess.agent_slug}
+                    </div>
+                    <div className="mt-0.5 text-[10px] text-[var(--ink-3)]">
+                      {sess.agent_slug}
+                      {sess.headless ? ` · ${t('agentBar.backgroundRun')}` : ''}
                     </div>
                   </div>
-                ))}
+                  <Badge tone={sessionStatusTone(sess.status)}>
+                    {formatSessionStatus(sess.status, t)}
+                  </Badge>
+                </div>
+                <div className="flex items-center justify-end gap-1">
+                  {sess.status === 'running' && !daemonReadonly && (
+                    <Button
+                      size="xs"
+                      variant="danger"
+                      onClick={async () => {
+                        try {
+                          await cancelAgentSession(sess.id)
+                          void qc.invalidateQueries({ queryKey: acpQueryKeys.sessions })
+                        } catch (err) {
+                          pushToast({
+                            tone: 'error',
+                            title: err instanceof Error ? err.message : String(err),
+                          })
+                        }
+                      }}
+                    >
+                      <Square className="h-2.5 w-2.5" />
+                      <span>{t('dock.cancelRun')}</span>
+                    </Button>
+                  )}
+                  <Button
+                    size="xs"
+                    variant="secondary"
+                    onClick={() => {
+                      setActiveSessionId(sess.id)
+                      setAiDockTab('thread')
+                    }}
+                  >
+                    {t('dock.viewThread')}
+                  </Button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <form onSubmit={(e) => void handleRun(e)} className="space-y-2 border-b border-[var(--line)] p-3">
+            <div>
+              <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
+                {t('ai.selectSkill')}
+              </label>
+              <CustomSelect
+                value={activeSlug}
+                onChange={setSelectedSlug}
+                ariaLabel={t('ai.selectSkill')}
+                variant="compact"
+                options={
+                  skills.length > 0
+                    ? skills.map((s) => {
+                        const meta = localizeSkillMeta(s, t)
+                        return { value: s.slug, label: meta.name, description: meta.description }
+                      })
+                    : [{ value: 'distill-sparks', label: t('skill.distillSparks.name') }]
+                }
+              />
+            </div>
+
+            <div className="truncate font-mono text-[10px] text-[var(--ink-3)]">
+              {t('ai.contextLabel')}:{' '}
+              {selectedAssetId
+                ? t('ai.contextSelectedAsset', { title: selectedAssetId })
+                : activeQuery
+                  ? t('ai.contextActiveQuery', { query: activeQuery })
+                  : t('ai.contextWorkspace')}
+            </div>
+
+            <textarea
+              rows={3}
+              disabled={daemonReadonly}
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              placeholder={t('ai.promptPlaceholder')}
+              className="w-full resize-none rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+            />
+
+            <Button type="submit" variant="primary" size="sm" disabled={daemonReadonly || running} className="w-full">
+              {running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3 w-3" />}
+              <span>{running ? t('ai.running') : t('ai.runSkill')}</span>
+            </Button>
+          </form>
+
+          {/* Live Output & Approve-Before-Apply Diff Cards */}
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+            {lastRun ? (
+              <>
+                <div className="flex items-center justify-between text-[10px] text-[var(--ink-3)]">
+                  <Badge tone={lastRun.mode === 'live_llm' ? 'signal' : 'neutral'}>
+                    {lastRun.mode === 'live_llm' ? t('ai.modeLive') : t('ai.modeOffline')}
+                  </Badge>
+                  <span className="font-mono tabular-nums">{lastRun.duration_ms}ms</span>
+                </div>
+
+                {lastRun.response_markdown && (
+                  <div className="rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5">
+                    <WeftMarkdown content={lastRun.response_markdown} compact showToolbar={false} />
+                  </div>
+                )}
+
+                {(lastRun.proposals ?? []).length > 0 && (
+                  <div className="space-y-2">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
+                      {t('ai.proposals')}
+                    </div>
+                    {(lastRun.proposals ?? []).map((prop) => (
+                      <div
+                        key={prop.id}
+                        data-testid={`proposal-card-${prop.id}`}
+                        className="space-y-2 rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5"
+                      >
+                        <div className="font-medium text-[var(--ink)]">{prop.title}</div>
+                        {prop.summary && <p className="text-[11px] text-[var(--ink-2)]">{prop.summary}</p>}
+                        {(prop.before_text || prop.after_text) && (
+                          <div className="space-y-1 font-mono text-[10px]">
+                            {prop.before_text && (
+                              <div className="rounded-[4px] bg-[var(--danger-bg)] px-2 py-1 text-[var(--danger)]">
+                                - {prop.before_text}
+                              </div>
+                            )}
+                            {prop.after_text && (
+                              <div className="rounded-[4px] bg-[var(--ok-bg)] px-2 py-1 text-[var(--ok)]">
+                                + {prop.after_text}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                        <div className="flex justify-end">
+                          {prop.applied ? (
+                            <Badge tone="ok">
+                              <Check className="h-3 w-3" />
+                              {t('common.applied')}
+                            </Badge>
+                          ) : (
+                            <Button
+                              size="xs"
+                              variant="primary"
+                              disabled={daemonReadonly || applyingId === prop.id}
+                              onClick={() => void handleApplyProposal(lastRun.id, prop.id)}
+                            >
+                              {t('ai.approveAndApply')}
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="py-8 text-center text-[11px] leading-relaxed text-[var(--ink-3)]">
+                {currentSkillMeta?.description || t('ai.promptPlaceholder')}
               </div>
             )}
-          </>
-        ) : (
-          <div className="py-8 text-center text-[11px] leading-relaxed text-[var(--ink-3)]">
-            {currentSkill?.description || t('ai.promptPlaceholder')}
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   )
 }

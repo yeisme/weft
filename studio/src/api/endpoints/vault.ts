@@ -1,4 +1,5 @@
 import { host } from '../../host'
+import { useI18nStore, type StudioLocale } from '../../i18n'
 import { encodePathSegment, request, requestWithMeta } from '../client'
 import type {
   AssetDTO,
@@ -198,8 +199,14 @@ export function getVaultFacets(signal?: AbortSignal): Promise<VaultFacetsRespons
   return request<VaultFacetsResponse>(`${BASE}/facets`, { signal })
 }
 
-export function seedStarterWorkspace(): Promise<StarterSeedResponse> {
-  return request<StarterSeedResponse>(`${BASE}/starter:seed`, { method: 'POST' })
+export function seedStarterWorkspace(locale?: StudioLocale): Promise<StarterSeedResponse> {
+  const effective = locale ?? useI18nStore.getState().locale
+  const qs = effective === 'en' && !locale ? '' : `?locale=${encodeURIComponent(effective)}`
+  return request<StarterSeedResponse>(`${BASE}/starter:seed${qs}`, {
+    method: 'POST',
+    body: { locale: effective },
+    headers: { 'Accept-Language': effective },
+  })
 }
 
 export function listCollections(

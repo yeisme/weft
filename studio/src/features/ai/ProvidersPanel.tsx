@@ -36,6 +36,19 @@ export function ProvidersPanel() {
 
   const providers = providersQuery.data?.items ?? []
 
+  const formatKind = (k: AgentProviderKind) => {
+    switch (k) {
+      case 'openai':
+        return t('ai.providerKindOpenai')
+      case 'anthropic':
+        return t('ai.providerKindAnthropic')
+      case 'gemini':
+        return t('ai.providerKindGemini')
+      default:
+        return t('ai.providerKindCompat')
+    }
+  }
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!name.trim() || daemonReadonly) return
@@ -65,7 +78,9 @@ export function ProvidersPanel() {
       const res = await testProvider(id)
       pushToast({
         tone: res.ok ? 'success' : 'warning',
-        title: `${res.ok ? 'OK' : 'Failed'} (${res.latency_ms}ms)`,
+        title: res.ok
+          ? t('ai.providerTestOk', { ms: res.latency_ms })
+          : t('ai.providerTestFail', { ms: res.latency_ms }),
         description: res.message,
       })
     } catch (err) {
@@ -96,10 +111,10 @@ export function ProvidersPanel() {
               onChange={(v) => setKind(v as AgentProviderKind)}
               ariaLabel={t('ai.providerKind')}
               options={[
-                { value: 'openai', label: 'OpenAI' },
-                { value: 'anthropic', label: 'Anthropic' },
-                { value: 'gemini', label: 'Gemini' },
-                { value: 'openai_compatible', label: 'OpenAI-Compatible / Ollama' },
+                { value: 'openai', label: t('ai.providerKindOpenai') },
+                { value: 'anthropic', label: t('ai.providerKindAnthropic') },
+                { value: 'gemini', label: t('ai.providerKindGemini') },
+                { value: 'openai_compatible', label: t('ai.providerKindCompat') },
               ]}
             />
             <input
@@ -135,14 +150,14 @@ export function ProvidersPanel() {
 
       <div className="divide-y divide-[var(--line)] rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)]">
         {providers.length === 0 ? (
-          <div className="p-6 text-center text-xs text-[var(--ink-3)]">—</div>
+          <div className="p-6 text-center text-xs text-[var(--ink-3)]">{t('ai.providerEmpty')}</div>
         ) : (
           providers.map((p) => (
             <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="font-semibold text-[var(--ink)]">{p.name}</span>
-                  <Badge tone="neutral">{p.kind}</Badge>
+                  <Badge tone="neutral">{formatKind(p.kind)}</Badge>
                   {p.is_default && <Badge tone="signal">{t('ai.providerDefault')}</Badge>}
                   <Badge tone={p.has_api_key ? 'ok' : 'neutral'}>
                     <KeyRound className="h-2.5 w-2.5" />
@@ -150,7 +165,7 @@ export function ProvidersPanel() {
                   </Badge>
                 </div>
                 <div className="mt-0.5 font-mono text-[10px] text-[var(--ink-3)]">
-                  {p.default_model || 'default'} {p.base_url ? `· ${p.base_url}` : ''}
+                  {p.default_model || t('ai.providerDefault')} {p.base_url ? `· ${p.base_url}` : ''}
                 </div>
               </div>
 
@@ -192,7 +207,7 @@ export function ProvidersPanel() {
                   </Button>
                   <button
                     type="button"
-                    aria-label={`Delete ${p.name}`}
+                    aria-label={`${t('common.delete')} ${p.name}`}
                     onClick={async () => {
                       await deleteProvider(p.id)
                       void qc.invalidateQueries({ queryKey: queryKeys.providers })

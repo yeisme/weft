@@ -1,10 +1,81 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
-import type { DaemonStateEventDTO, ResyncEventDTO, VaultAssetEventDTO } from './types.gen'
+import { acpQueryKeys } from './endpoints/acp'
+import { engineQueryKeys } from './endpoints/engine'
+import type {
+  DaemonStateEventDTO,
+  ResyncEventDTO,
+  SkillProposalDTO,
+  VaultAssetEventDTO,
+} from './types.gen'
 
 const SSE_ENDPOINT = '/api/v1/events'
 const MAX_BACKOFF_MS = 15_000
+
+export interface AgentChunkEventDTO {
+  session_id: string
+  message_id?: string
+  kind?: 'text' | 'tool' | 'proposal' | 'status' | 'error' | 'done' | string
+  content?: string
+  delta?: string
+  tool_name?: string
+  provider_mode?: string
+  duration_ms?: number
+  proposals?: SkillProposalDTO[]
+  metadata?: Record<string, unknown>
+}
+
+export interface AgentStatusEventDTO {
+  session_id?: string
+  agent_id?: string
+  agent_slug?: string
+  status: string
+  error?: string
+  message?: string
+}
+
+export interface EngineRunEventDTO {
+  run_id?: string
+  rule_id?: string
+  rule_name?: string
+  status?: string
+  summary?: string
+  duration_ms?: number
+}
+
+export interface TranslationUpdatedEventDTO {
+  entity_type?: string
+  entity_id?: string
+  locale?: string
+}
+
+export type LiveSSEEvent =
+  | { type: 'agent.chunk'; payload: AgentChunkEventDTO }
+  | { type: 'agent.status'; payload: AgentStatusEventDTO }
+  | { type: 'engine.run'; payload: EngineRunEventDTO }
+  | { type: 'translation.updated'; payload: TranslationUpdatedEventDTO }
+
+type LiveSSEListener = (event: LiveSSEEvent) => void
+
+const liveListeners = new Set<LiveSSEListener>()
+
+export function subscribeAgentSSE(listener: LiveSSEListener): () => void {
+  liveListeners.add(listener)
+  return () => {
+    liveListeners.delete(listener)
+  }
+}
+
+function emitLiveEvent(event: LiveSSEEvent): void {
+  for (const listener of liveListeners) {
+    try {
+      listener(event)
+    } catch {
+      // Isolate subscriber errors so SSE stream stays healthy.
+    }
+  }
+}
 
 function safeParse<T>(raw: string): T | null {
   try {
@@ -65,6 +136,55 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
       void qc.invalidateQueries({ queryKey: queryKeys.tags })
       void qc.invalidateQueries({ queryKey: queryKeys.insights })
+      return
+    }
+
+    case 'agent.chunk': {
+      const payload = parseEventPayload<AgentChunkEventDTO>(rawData)
+      if (!payload || !payload.session_id) return
+      if (payload.kind !== 'done' && payload.kind !== 'error') {
+        ui.setAgentStreaming(true)
+      }
+      emitLiveEvent({ type: 'agent.chunk', payload })
+      return
+    }
+
+    case 'agent.status': {
+      const payload = parseEventPayload<AgentStatusEventDTO>(rawData)
+      if (!payload) return
+      const isRunning = payload.status === 'running'
+      ui.setAgentStreaming(isRunning)
+      emitLiveEvent({ type: 'agent.status', payload })
+      void qc.invalidateQueries({ queryKey: acpQueryKeys.sessions })
+      void qc.invalidateQueries({ queryKey: acpQueryKeys.agents })
+      if (payload.session_id) {
+        void qc.invalidateQueries({ queryKey: acpQueryKeys.session(payload.session_id) })
+      }
+      return
+    }
+
+    case 'engine.run': {
+      const payload = parseEventPayload<EngineRunEventDTO>(rawData)
+      if (payload) {
+        emitLiveEvent({ type: 'engine.run', payload })
+      }
+      void qc.invalidateQueries({ queryKey: engineQueryKeys.runs })
+      void qc.invalidateQueries({ queryKey: engineQueryKeys.rules })
+      void qc.invalidateQueries({ queryKey: queryKeys.changes })
+      void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
+      void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
+      void qc.invalidateQueries({ queryKey: queryKeys.tags })
+      return
+    }
+
+    case 'translation.updated': {
+      const payload = parseEventPayload<TranslationUpdatedEventDTO>(rawData)
+      if (payload) {
+        emitLiveEvent({ type: 'translation.updated', payload })
+      }
+      void qc.invalidateQueries({ queryKey: ['translations'] })
+      void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
+      void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
       return
     }
 
@@ -141,6 +261,10 @@ export class WeftEventStream {
       'creator.project',
       'creator.tags',
       'creator.change',
+      'agent.chunk',
+      'agent.status',
+      'engine.run',
+      'translation.updated',
       'daemon.state',
       'resync',
     ]
