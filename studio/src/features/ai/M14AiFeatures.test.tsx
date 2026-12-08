@@ -8,6 +8,7 @@ import { useUIStore } from '../../state/ui'
 import { useUndoStore } from '../../state/undoStore'
 import { AgentThreadView } from './AgentThreadView'
 import { AutomationRulesPanel } from './AutomationRulesPanel'
+import { findFreeCanvasSlot } from './canvasNoteHelper'
 import { FloatingAgentBar } from './FloatingAgentBar'
 import { RemoteAcpSecurityLab } from './RemoteAcpSecurityLab'
 
@@ -393,9 +394,13 @@ describe('M14 AI Upgrades: Remote ACP Security Lab, Session Switcher, Save-to-Ca
     fireEvent.change(nameInput, { target: { value: '调研自动入画布' } })
 
     fireEvent.click(screen.getByTestId('rule-trigger-select'))
+    const triggerListbox = screen.getByRole('listbox', { name: '触发事件' })
+    expect(triggerListbox.parentElement).toBe(document.body)
     fireEvent.click(screen.getByRole('option', { name: '调研简报生成' }))
 
     fireEvent.click(screen.getByTestId('rule-action-select'))
+    const actionListbox = screen.getByRole('listbox', { name: '执行动作' })
+    expect(actionListbox.parentElement).toBe(document.body)
     fireEvent.click(screen.getByRole('option', { name: '添加到空间画布' }))
 
     fireEvent.click(screen.getByRole('button', { name: '创建' }))
@@ -404,5 +409,41 @@ describe('M14 AI Upgrades: Remote ACP Security Lab, Session Switcher, Save-to-Ca
     })
     expect(createdRules[0]?.trigger_event).toBe('research.digest')
     expect(createdRules[0]?.action_kind).toBe('add_canvas_node')
+  })
+
+  it('places saved Agent canvas notes in a 16px-snapped, non-overlapping foreground slot', () => {
+    const existing = [
+      {
+        id: 'f1',
+        board_id: 'default',
+        kind: 'frame' as const,
+        title: 'Swiss Frame',
+        x: 48,
+        y: 48,
+        w: 680,
+        h: 520,
+        z_index: 1,
+        created_at: '',
+        updated_at: '',
+      },
+      {
+        id: 't1',
+        board_id: 'default',
+        kind: 'task' as const,
+        title: 'Task Card',
+        x: 80,
+        y: 112,
+        w: 276,
+        h: 164,
+        z_index: 8,
+        created_at: '',
+        updated_at: '',
+      },
+    ]
+    const slot = findFreeCanvasSlot(existing, 280, 204)
+    expect(slot.x % 16).toBe(0)
+    expect(slot.y % 16).toBe(0)
+    expect(slot.y).toBeGreaterThanOrEqual(48 + 520 + 48)
+    expect(slot.z_index).toBeGreaterThan(8)
   })
 })

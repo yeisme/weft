@@ -112,6 +112,7 @@ export function LibraryFilterPopover({
       const target = e.target as Node
       if (panelRef.current?.contains(target)) return
       if (anchorRef.current?.contains(target)) return
+      if (target instanceof Element && target.closest('[data-weft-select-listbox="true"]')) return
       onClose()
     }
     const onKeyDown = (e: KeyboardEvent) => {

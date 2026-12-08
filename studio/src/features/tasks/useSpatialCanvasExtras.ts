@@ -4,6 +4,7 @@ import type { ResearchDigestDTO } from '../../api/endpoints/research'
 import type { TaskDTO } from '../../api/endpoints/tasks'
 import type { TopicDTO } from '../../api/endpoints/topics'
 import type { AssetDTO } from '../../api/types.gen'
+import { CANVAS_FOCUS_NODE_EVENT } from '../ai/canvasNoteHelper'
 import type { M13SpatialCopyKey } from '../../i18n/m13SpatialCopy'
 import {
   canvasKindLabelKey,
@@ -17,6 +18,7 @@ const STAGE_DBLCLICK_BLOCK_SELECTOR =
   '[data-node-kind], [data-testid="canvas-toolbar"], [data-testid="canvas-minimap"], [data-testid="canvas-search-overlay"], [data-testid="canvas-context-menu"], button, input, textarea'
 
 export interface UseSpatialCanvasExtrasOptions {
+  boardId: string
   stageRef: RefObject<HTMLDivElement | null>
   nodes: readonly CanvasNodeDTO[]
   viewport: CanvasViewport
@@ -38,6 +40,7 @@ export interface UseSpatialCanvasExtrasOptions {
 }
 
 export function useSpatialCanvasExtras({
+  boardId,
   stageRef,
   nodes,
   viewport,
@@ -80,6 +83,29 @@ export function useSpatialCanvasExtras({
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const onFocusNode = (e: Event) => {
+      const detail = (e as CustomEvent<{ boardId?: string; node?: CanvasNodeDTO }>).detail
+      if (!detail?.node || (detail.boardId && detail.boardId !== boardId)) return
+      const nextNodes = nodes.some((n) => n.id === detail.node!.id)
+        ? nodes
+        : [...nodes, detail.node]
+      fitNodes(nextNodes)
+      setSearchHighlightId(detail.node.id)
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => {
+        setSearchHighlightId((curr) => (curr === detail.node?.id ? null : curr))
+        timer = null
+      }, 2600)
+    }
+    window.addEventListener(CANVAS_FOCUS_NODE_EVENT, onFocusNode)
+    return () => {
+      window.removeEventListener(CANVAS_FOCUS_NODE_EVENT, onFocusNode)
+      if (timer) clearTimeout(timer)
+    }
+  }, [boardId, fitNodes, nodes])
 
   const searchEntries = useMemo<CanvasSearchEntry[]>(
     () =>

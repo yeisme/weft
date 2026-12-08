@@ -205,15 +205,17 @@ export function computeFitViewport(
     maxY = Math.max(maxY, n.y + effectiveNodeHeight(n))
   }
 
-  const pad = 72
+  const padX = 64
+  const padTop = 52
+  const padBottom = 124
   const contentW = Math.max(200, maxX - minX)
   const contentH = Math.max(160, maxY - minY)
-  const zoom = clampCanvasZoom(
-    Math.min(1.05, (safeW - pad * 2) / contentW, (safeH - pad * 2) / contentH),
-  )
+  const availW = Math.max(200, safeW - padX * 2)
+  const availH = Math.max(140, safeH - padTop - padBottom)
+  const zoom = clampCanvasZoom(Math.min(1.05, availW / contentW, availH / contentH))
 
   const x = Math.round((safeW - contentW * zoom) / 2 - minX * zoom)
-  const y = Math.round((safeH - contentH * zoom) / 2 - minY * zoom)
+  const y = Math.round(padTop + (availH - contentH * zoom) / 2 - minY * zoom)
   return { x, y, zoom }
 }
 

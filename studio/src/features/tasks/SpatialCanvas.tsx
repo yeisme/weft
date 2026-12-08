@@ -134,6 +134,7 @@ export function SpatialCanvas({
   )
 
   const extras = useSpatialCanvasExtras({
+    boardId,
     stageRef,
     nodes: ctrl.nodes,
     viewport: inter.viewport,
@@ -339,6 +340,7 @@ export function SpatialCanvas({
         canUndo={ctrl.canUndo}
         canRedo={ctrl.canRedo}
         readOnly={readOnly}
+        compact={inter.stageSize.w < 940}
         selectedCount={inter.selectedIds.size}
         onAddTask={() => {
           const c = inter.getCenterWorld()

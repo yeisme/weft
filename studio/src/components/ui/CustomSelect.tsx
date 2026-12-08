@@ -1,4 +1,14 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import { createPortal } from 'react-dom'
 import { Check, ChevronDown } from 'lucide-react'
 
 export interface CustomSelectOption {
@@ -37,6 +47,14 @@ const TRIGGER_VARIANT_CLASSES: Record<CustomSelectVariant, string> = {
     'h-7 rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-[11px] hover:border-[var(--line-strong)]',
 }
 
+interface MenuCoords {
+  top?: number
+  bottom?: number
+  left: number
+  minWidth: number
+  maxHeight: number
+}
+
 export function CustomSelect({
   value,
   options,
@@ -55,7 +73,10 @@ export function CustomSelect({
 }: CustomSelectProps) {
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
+  const [menuCoords, setMenuCoords] = useState<MenuCoords | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
   const listboxId = useId()
 
   const selectedOption = useMemo(
@@ -68,10 +89,63 @@ export function CustomSelect({
     [options],
   )
 
+  const updatePosition = useCallback(() => {
+    const el = triggerRef.current
+    if (!el || typeof window === 'undefined') return
+    const rect = el.getBoundingClientRect()
+    const viewportW = window.innerWidth || 1024
+    const viewportH = window.innerHeight || 768
+    const margin = 8
+    const gap = 6
+    const estHeight = Math.min(248, options.length * 34 + 12)
+    const spaceBelow = viewportH - rect.bottom - margin - gap
+    const spaceAbove = rect.top - margin - gap
+    const openTop =
+      placement === 'top'
+        ? spaceAbove >= estHeight || spaceAbove >= spaceBelow
+        : spaceBelow < estHeight && spaceAbove > spaceBelow
+    const minWidth = rect.width > 0 ? rect.width : 140
+    const boxWidth = Math.min(Math.max(minWidth, 160), Math.min(300, viewportW - margin * 2))
+    const rawLeft = align === 'right' ? rect.right - boxWidth : rect.left
+    const left = Math.max(margin, Math.min(rawLeft, viewportW - boxWidth - margin))
+
+    if (openTop) {
+      setMenuCoords({
+        bottom: Math.max(margin, viewportH - rect.top + gap),
+        left,
+        minWidth,
+        maxHeight: Math.max(120, Math.min(240, spaceAbove)),
+      })
+    } else {
+      setMenuCoords({
+        top: Math.max(margin, rect.bottom + gap),
+        left,
+        minWidth,
+        maxHeight: Math.max(120, Math.min(240, spaceBelow)),
+      })
+    }
+  }, [align, options.length, placement])
+
+  useLayoutEffect(() => {
+    if (!open) return
+    updatePosition()
+    const onScrollOrResize = () => updatePosition()
+    window.addEventListener('resize', onScrollOrResize)
+    window.addEventListener('scroll', onScrollOrResize, true)
+    return () => {
+      window.removeEventListener('resize', onScrollOrResize)
+      window.removeEventListener('scroll', onScrollOrResize, true)
+    }
+  }, [open, updatePosition])
+
   useEffect(() => {
     if (!open) return
     const onMouseDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node
+      if (
+        !containerRef.current?.contains(target) &&
+        !menuRef.current?.contains(target)
+      ) {
         setOpen(false)
       }
     }
@@ -82,10 +156,10 @@ export function CustomSelect({
       }
     }
     window.addEventListener('mousedown', onMouseDown)
-    window.addEventListener('keydown', onWindowKey)
+    window.addEventListener('keydown', onWindowKey, true)
     return () => {
       window.removeEventListener('mousedown', onMouseDown)
-      window.removeEventListener('keydown', onWindowKey)
+      window.removeEventListener('keydown', onWindowKey, true)
     }
   }, [open])
 
@@ -136,9 +210,80 @@ export function CustomSelect({
     }
   }
 
+  const listboxNode = open ? (
+    <div
+      ref={menuRef}
+      id={listboxId}
+      role="listbox"
+      aria-label={ariaLabel}
+      data-weft-select-listbox="true"
+      onMouseDown={(e) => e.stopPropagation()}
+      style={
+        menuCoords
+          ? {
+              position: 'fixed',
+              top: menuCoords.top,
+              bottom: menuCoords.bottom,
+              left: menuCoords.left,
+              minWidth: menuCoords.minWidth,
+            }
+          : { position: 'fixed', top: 0, left: 0, minWidth: 160 }
+      }
+      className={`weft-popover z-[95] max-w-[300px] overflow-hidden rounded-[8px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-float)] ${menuClassName}`}
+    >
+      <div
+        style={menuCoords ? { maxHeight: menuCoords.maxHeight } : undefined}
+        className="max-h-60 overflow-y-auto space-y-0.5"
+      >
+        {options.map((opt, idx) => {
+          const isSelected = opt.value === value
+          const isActive = idx === activeIndex
+          return (
+            <button
+              key={`${opt.value}-${idx}`}
+              type="button"
+              role="option"
+              aria-selected={isSelected}
+              disabled={opt.disabled}
+              onMouseEnter={() => {
+                if (!opt.disabled) setActiveIndex(idx)
+              }}
+              onClick={() => selectIndex(idx)}
+              className={`flex w-full items-center justify-between gap-2 rounded-[5px] px-2.5 py-1.5 text-left text-xs transition-colors disabled:pointer-events-none disabled:opacity-40 cursor-pointer ${
+                isSelected
+                  ? 'bg-[var(--bg-active)] text-[var(--ink)] font-medium'
+                  : isActive
+                    ? 'bg-[var(--bg-hover)] text-[var(--ink)]'
+                    : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
+              }`}
+            >
+              <div className="min-w-0 flex-1">
+                <div className="truncate">{opt.label}</div>
+                {opt.description && (
+                  <div className="mt-0.5 truncate text-[10px] text-[var(--ink-3)]">
+                    {opt.description}
+                  </div>
+                )}
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {opt.badge && (
+                  <span className="rounded-[4px] bg-[var(--bg-well)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-3)]">
+                    {opt.badge}
+                  </span>
+                )}
+                {isSelected && <Check className="h-3.5 w-3.5 text-[var(--ink)]" />}
+              </div>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  ) : null
+
   return (
     <div ref={containerRef} className={`relative inline-block min-w-0 ${className}`}>
       <button
+        ref={triggerRef}
         id={id}
         type="button"
         role="combobox"
@@ -165,60 +310,7 @@ export function CustomSelect({
         />
       </button>
 
-      {open && (
-        <div
-          id={listboxId}
-          role="listbox"
-          aria-label={ariaLabel}
-          className={`weft-popover absolute z-50 min-w-full max-w-[300px] overflow-hidden rounded-[8px] border border-[var(--line)] p-1 ${
-            placement === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
-          } ${align === 'right' ? 'right-0' : 'left-0'} ${menuClassName}`}
-        >
-          <div className="max-h-60 overflow-y-auto space-y-0.5">
-            {options.map((opt, idx) => {
-              const isSelected = opt.value === value
-              const isActive = idx === activeIndex
-              return (
-                <button
-                  key={`${opt.value}-${idx}`}
-                  type="button"
-                  role="option"
-                  aria-selected={isSelected}
-                  disabled={opt.disabled}
-                  onMouseEnter={() => {
-                    if (!opt.disabled) setActiveIndex(idx)
-                  }}
-                  onClick={() => selectIndex(idx)}
-                  className={`flex w-full items-center justify-between gap-2 rounded-[5px] px-2.5 py-1.5 text-left text-xs transition-colors disabled:pointer-events-none disabled:opacity-40 cursor-pointer ${
-                    isSelected
-                      ? 'bg-[var(--bg-active)] text-[var(--ink)] font-medium'
-                      : isActive
-                        ? 'bg-[var(--bg-hover)] text-[var(--ink)]'
-                        : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
-                  }`}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate">{opt.label}</div>
-                    {opt.description && (
-                      <div className="mt-0.5 truncate text-[10px] text-[var(--ink-3)]">
-                        {opt.description}
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    {opt.badge && (
-                      <span className="rounded-[4px] bg-[var(--bg-well)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-3)]">
-                        {opt.badge}
-                      </span>
-                    )}
-                    {isSelected && <Check className="h-3.5 w-3.5 text-[var(--ink)]" />}
-                  </div>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      )}
+      {listboxNode && (typeof document !== 'undefined' ? createPortal(listboxNode, document.body) : listboxNode)}
     </div>
   )
 }

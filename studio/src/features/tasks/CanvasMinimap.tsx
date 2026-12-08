@@ -12,9 +12,9 @@ export interface CanvasMinimapProps {
   onPanToWorld: (worldX: number, worldY: number) => void
 }
 
-const MAP_W = 168
-const MAP_H = 110
-const PAD = 10
+const MAP_W = 152
+const MAP_H = 98
+const PAD = 9
 
 export function CanvasMinimap({
   nodes,

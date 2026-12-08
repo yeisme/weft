@@ -1,10 +1,101 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { canvasQueryKeys, createCanvasNode, deleteCanvasNode } from '../../api/endpoints/canvas'
+import {
+  canvasQueryKeys,
+  createCanvasNode,
+  deleteCanvasNode,
+  getCanvasBoard,
+  type CanvasBoardResponse,
+  type CanvasNodeDTO,
+} from '../../api/endpoints/canvas'
 import type { TranslatorFn } from '../../i18n'
 import type { QuickCreateActionId, ToastItem } from '../../state/ui'
 import { useUndoStore } from '../../state/undoStore'
 import { emitWeftUndo } from '../vault/undoEvent'
 import type { AgentSlashItem } from './agentMentionData'
+
+export const CANVAS_FOCUS_NODE_EVENT = 'weft:canvas-focus-node'
+
+const NOTE_W = 280
+const NOTE_H = 204
+const SNAP_PX = 16
+const SLOT_GAP_X = 32
+const SLOT_GAP_Y = 32
+const OVERLAP_PAD = 24
+
+function snap16(value: number): number {
+  return Math.round(value / SNAP_PX) * SNAP_PX
+}
+
+function nodeHeight(node: CanvasNodeDTO): number {
+  return node.collapsed ? 42 : Math.max(88, node.h || 150)
+}
+
+function overlapsExistingNode(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  nodes: readonly CanvasNodeDTO[],
+): boolean {
+  for (const n of nodes) {
+    const nw = n.w || 260
+    const nh = nodeHeight(n)
+    if (
+      x - OVERLAP_PAD < n.x + nw &&
+      x + w + OVERLAP_PAD > n.x &&
+      y - OVERLAP_PAD < n.y + nh &&
+      y + h + OVERLAP_PAD > n.y
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+export function findFreeCanvasSlot(
+  existingNodes: readonly CanvasNodeDTO[],
+  w = NOTE_W,
+  h = NOTE_H,
+): { x: number; y: number; z_index: number } {
+  if (existingNodes.length === 0) {
+    return { x: 64, y: 64, z_index: 12 }
+  }
+
+  let minX = Infinity
+  let maxY = -Infinity
+  let maxZ = 10
+  for (const n of existingNodes) {
+    minX = Math.min(minX, n.x)
+    maxY = Math.max(maxY, n.y + nodeHeight(n))
+    maxZ = Math.max(maxZ, n.z_index ?? 0)
+  }
+
+  const baseX = Math.max(48, snap16(Number.isFinite(minX) ? minX : 48))
+  const baseY = snap16((Number.isFinite(maxY) ? maxY : 48) + 48)
+  const stepX = snap16(w + SLOT_GAP_X)
+  const stepY = snap16(h + SLOT_GAP_Y)
+
+  for (let row = 0; row < 12; row++) {
+    for (let col = 0; col < 3; col++) {
+      const cx = baseX + col * stepX
+      const cy = baseY + row * stepY
+      if (!overlapsExistingNode(cx, cy, w, h, existingNodes)) {
+        return { x: cx, y: cy, z_index: maxZ + 1 }
+      }
+    }
+  }
+
+  return { x: baseX, y: baseY + 12 * stepY, z_index: maxZ + 1 }
+}
+
+function resolveActiveBoardId(explicitBoardId?: string): string {
+  if (explicitBoardId && explicitBoardId.trim()) return explicitBoardId.trim()
+  if (typeof window !== 'undefined' && window.location.pathname === '/tasks') {
+    const param = new URLSearchParams(window.location.search).get('board')?.trim()
+    if (param) return param
+  }
+  return 'default'
+}
 
 export function extractNoteTitle(markdown: string, fallback: string): string {
   const firstLine = markdown
@@ -28,36 +119,64 @@ export async function saveMarkdownNoteToCanvas({
   markdown,
   fallbackTitle,
   undoLabel,
-  boardId = 'default',
+  boardId,
 }: SaveCanvasNoteOptions) {
+  const targetBoardId = resolveActiveBoardId(boardId)
   const body = markdown.trim()
   const title = extractNoteTitle(body, fallbackTitle)
+
+  let existingNodes = qc.getQueryData<CanvasBoardResponse>(canvasQueryKeys.board(targetBoardId))?.nodes
+  if (!existingNodes) {
+    try {
+      const fetched = await getCanvasBoard(targetBoardId)
+      existingNodes = fetched.nodes
+    } catch {
+      existingNodes = []
+    }
+  }
+
+  const slot = findFreeCanvasSlot(existingNodes, NOTE_W, NOTE_H)
   const spec = {
-    board_id: boardId,
+    board_id: targetBoardId,
     kind: 'note' as const,
     title,
     body_md: body,
-    x: 140 + Math.round(Math.random() * 140),
-    y: 140 + Math.round(Math.random() * 120),
-    w: 280,
-    h: 204,
+    x: slot.x,
+    y: slot.y,
+    w: NOTE_W,
+    h: NOTE_H,
+    color: 'amber',
+    z_index: slot.z_index,
   }
   const created = await createCanvasNode(spec)
-  void qc.invalidateQueries({ queryKey: canvasQueryKeys.board(boardId) })
+  qc.setQueryData<CanvasBoardResponse>(canvasQueryKeys.board(targetBoardId), (prev) => {
+    if (!prev) return prev
+    if (prev.nodes.some((n) => n.id === created.id)) return prev
+    return { ...prev, nodes: [...prev.nodes, created] }
+  })
+  void qc.invalidateQueries({ queryKey: canvasQueryKeys.board(targetBoardId) })
   void qc.invalidateQueries({ queryKey: canvasQueryKeys.boards })
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent(CANVAS_FOCUS_NODE_EVENT, {
+        detail: { boardId: targetBoardId, node: created },
+      }),
+    )
+  }
 
   let currentNodeId = created.id
   emitWeftUndo({
     label: undoLabel(title),
     undo: async () => {
       await deleteCanvasNode(currentNodeId)
-      void qc.invalidateQueries({ queryKey: canvasQueryKeys.board(boardId) })
+      void qc.invalidateQueries({ queryKey: canvasQueryKeys.board(targetBoardId) })
       void qc.invalidateQueries({ queryKey: canvasQueryKeys.boards })
     },
     redo: async () => {
       const recreated = await createCanvasNode(spec)
       currentNodeId = recreated.id
-      void qc.invalidateQueries({ queryKey: canvasQueryKeys.board(boardId) })
+      void qc.invalidateQueries({ queryKey: canvasQueryKeys.board(targetBoardId) })
       void qc.invalidateQueries({ queryKey: canvasQueryKeys.boards })
     },
   })

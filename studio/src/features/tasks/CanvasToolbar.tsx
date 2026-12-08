@@ -28,6 +28,7 @@ export interface CanvasToolbarProps {
   canUndo: boolean
   canRedo: boolean
   readOnly: boolean
+  compact?: boolean
   selectedCount: number
   onAddTask: () => void
   onAddNote: () => void
@@ -55,6 +56,7 @@ export function CanvasToolbar({
   canUndo,
   canRedo,
   readOnly,
+  compact = false,
   selectedCount,
   onAddTask,
   onAddNote,
@@ -93,30 +95,35 @@ export function CanvasToolbar({
   }, [addMenuOpen])
 
   const iconBtn =
-    'flex h-7 w-7 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:pointer-events-none disabled:opacity-35 cursor-pointer'
+    'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:pointer-events-none disabled:opacity-35 cursor-pointer'
 
   return (
     <div
-      data-testid="canvas-toolbar"
-      role="toolbar"
-      aria-label={st('canvas.toolbarAria')}
-      onPointerDown={(e) => e.stopPropagation()}
-      onDoubleClick={(e) => e.stopPropagation()}
-      className="absolute bottom-16 left-1/2 z-[75] flex -translate-x-1/2 items-center gap-1 rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2 py-1 shadow-[var(--shadow-float)]"
+      className={`pointer-events-none absolute inset-x-0 bottom-16 z-[75] flex justify-center px-3 ${
+        compact ? 'sm:pl-[194px] sm:pr-4' : ''
+      }`}
     >
-      {/* Add card dropdown */}
-      {!readOnly && (
-        <div ref={addRef} className="relative">
-          <button
-            type="button"
-            data-testid="canvas-add-menu-btn"
-            aria-expanded={addMenuOpen}
-            onClick={() => setAddMenuOpen((v) => !v)}
-            className="inline-flex h-7 items-center gap-1 rounded-full bg-[var(--accent)] px-2.5 text-xs font-medium text-[var(--accent-fg)] transition-opacity hover:opacity-90 active:scale-[0.98] cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>{st('canvas.addNode')}</span>
-          </button>
+      <div
+        data-testid="canvas-toolbar"
+        role="toolbar"
+        aria-label={st('canvas.toolbarAria')}
+        onPointerDown={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => e.stopPropagation()}
+        className="pointer-events-auto flex w-max max-w-full items-center gap-1 whitespace-nowrap rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2 py-1 shadow-[var(--shadow-float)]"
+      >
+        {/* Add card dropdown */}
+        {!readOnly && (
+          <div ref={addRef} className="relative shrink-0">
+            <button
+              type="button"
+              data-testid="canvas-add-menu-btn"
+              aria-expanded={addMenuOpen}
+              onClick={() => setAddMenuOpen((v) => !v)}
+              className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[var(--accent)] px-2.5 text-xs font-medium text-[var(--accent-fg)] transition-opacity hover:opacity-90 active:scale-[0.98] cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5 shrink-0" />
+              <span>{st('canvas.addNode')}</span>
+            </button>
 
           {addMenuOpen && (
             <div
@@ -177,7 +184,7 @@ export function CanvasToolbar({
         </div>
       )}
 
-      <span className="mx-0.5 h-4 w-px bg-[var(--line)]" />
+      <span className="mx-0.5 h-4 w-px shrink-0 bg-[var(--line)]" />
 
       {/* Zoom controls */}
       <button
@@ -192,7 +199,7 @@ export function CanvasToolbar({
       </button>
       <span
         data-testid="canvas-zoom-pct"
-        className="min-w-[40px] text-center font-mono text-[11px] font-medium tabular-nums text-[var(--ink)]"
+        className="min-w-[38px] shrink-0 text-center font-mono text-[11px] font-medium tabular-nums text-[var(--ink)]"
       >
         {Math.round(zoom * 100)}%
       </span>
@@ -213,13 +220,15 @@ export function CanvasToolbar({
         title={st('canvas.fitView')}
         aria-label={st('canvas.fitView')}
         onClick={onFitView}
-        className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+        className={`inline-flex h-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer ${
+          compact ? 'w-7 px-0' : 'px-2'
+        }`}
       >
-        <Maximize className="h-3 w-3" />
-        <span className="hidden md:inline">{st('canvas.fitView')}</span>
+        <Maximize className="h-3 w-3 shrink-0" />
+        {!compact && <span className="hidden md:inline">{st('canvas.fitView')}</span>}
       </button>
 
-      <span className="mx-0.5 h-4 w-px bg-[var(--line)]" />
+      <span className="mx-0.5 h-4 w-px shrink-0 bg-[var(--line)]" />
 
       {/* Snap 16px */}
       <button
@@ -227,15 +236,18 @@ export function CanvasToolbar({
         data-testid="canvas-snap-toggle"
         aria-pressed={snapToGrid}
         title={st('canvas.snapGrid')}
+        aria-label={st('canvas.snapGrid')}
         onClick={onToggleSnap}
-        className={`inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-medium transition-colors cursor-pointer ${
+        className={`inline-flex h-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full text-[11px] font-medium transition-colors cursor-pointer ${
+          compact ? 'w-7 px-0' : 'px-2'
+        } ${
           snapToGrid
             ? 'bg-[var(--signal-bg)] text-[var(--signal)]'
             : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
         }`}
       >
-        <Grid2x2 className="h-3 w-3" />
-        <span className="hidden lg:inline">{st('canvas.snapGrid')}</span>
+        <Grid2x2 className="h-3 w-3 shrink-0" />
+        {!compact && <span className="hidden lg:inline">{st('canvas.snapGrid')}</span>}
       </button>
 
       {/* Tidy Auto-Layout */}
@@ -247,12 +259,12 @@ export function CanvasToolbar({
           aria-label={st('canvas.autoLayout')}
           disabled={nodeCount === 0 || isAutoLayouting}
           onClick={onAutoLayout}
-          className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+          className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
         >
           {isAutoLayouting ? (
-            <Loader2 className="h-3 w-3 animate-spin" />
+            <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
           ) : (
-            <LayoutGrid className="h-3 w-3" />
+            <LayoutGrid className="h-3 w-3 shrink-0" />
           )}
           <span className="hidden md:inline">
             {isAutoLayouting ? st('canvas.autoLayoutBusy') : st('canvas.autoLayout')}
@@ -268,7 +280,7 @@ export function CanvasToolbar({
         title={st('canvas.searchNodes')}
         aria-label={st('canvas.searchNodes')}
         onClick={onToggleSearch}
-        className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors cursor-pointer ${
+        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors cursor-pointer ${
           searchOpen
             ? 'bg-[var(--signal-bg)] text-[var(--signal)]'
             : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
@@ -279,7 +291,7 @@ export function CanvasToolbar({
 
       {!readOnly && (
         <>
-          <span className="mx-0.5 h-4 w-px bg-[var(--line)]" />
+          <span className="mx-0.5 h-4 w-px shrink-0 bg-[var(--line)]" />
           <button
             type="button"
             data-testid="canvas-undo-btn"
@@ -305,7 +317,7 @@ export function CanvasToolbar({
         </>
       )}
 
-      <span className="mx-0.5 h-4 w-px bg-[var(--line)]" />
+      <span className="mx-0.5 h-4 w-px shrink-0 bg-[var(--line)]" />
       <CanvasExportMenu
         boardId={boardId}
         boardTitle={boardTitle}
@@ -315,10 +327,11 @@ export function CanvasToolbar({
       />
 
       {selectedCount > 1 && (
-        <span className="ml-1 rounded-full bg-[var(--bg-well)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink-2)]">
+        <span className="ml-1 shrink-0 whitespace-nowrap rounded-full bg-[var(--bg-well)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink-2)]">
           {st('canvas.selectedCount', { count: selectedCount })}
         </span>
       )}
+      </div>
     </div>
   )
 }
