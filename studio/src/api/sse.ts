@@ -2,7 +2,10 @@ import type { QueryClient } from '@tanstack/react-query'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
 import { acpQueryKeys } from './endpoints/acp'
+import { deployQueryKeys } from './endpoints/deploy'
 import { engineQueryKeys } from './endpoints/engine'
+import { tasksQueryKeys } from './endpoints/tasks'
+import { topicsQueryKeys } from './endpoints/topics'
 import { translationQueryKeys } from './endpoints/translate'
 import type {
   DaemonStateEventDTO,
@@ -51,20 +54,45 @@ export interface TranslationUpdatedEventDTO {
   locale?: string
 }
 
+export interface DeployProgressEventDTO {
+  deployment_id?: string
+  provider?: string
+  target_kind?: string
+  project_id?: string
+  step?: string
+  status?: string
+  message?: string
+  percent?: number
+  url?: string
+  login_url?: string
+  user_code?: string
+  error?: string
+}
+
 export type LiveSSEEvent =
   | { type: 'agent.chunk'; payload: AgentChunkEventDTO }
   | { type: 'agent.status'; payload: AgentStatusEventDTO }
   | { type: 'engine.run'; payload: EngineRunEventDTO }
   | { type: 'translation.updated'; payload: TranslationUpdatedEventDTO }
+  | { type: 'deploy.progress'; payload: DeployProgressEventDTO }
 
 type LiveSSEListener = (event: LiveSSEEvent) => void
+type DeployProgressListener = (payload: DeployProgressEventDTO) => void
 
 const liveListeners = new Set<LiveSSEListener>()
+const deployListeners = new Set<DeployProgressListener>()
 
 export function subscribeAgentSSE(listener: LiveSSEListener): () => void {
   liveListeners.add(listener)
   return () => {
     liveListeners.delete(listener)
+  }
+}
+
+export function subscribeDeploySSE(listener: DeployProgressListener): () => void {
+  deployListeners.add(listener)
+  return () => {
+    deployListeners.delete(listener)
   }
 }
 
@@ -74,6 +102,15 @@ function emitLiveEvent(event: LiveSSEEvent): void {
       listener(event)
     } catch {
       // Isolate subscriber errors so SSE stream stays healthy.
+    }
+  }
+  if (event.type === 'deploy.progress') {
+    for (const listener of deployListeners) {
+      try {
+        listener(event.payload)
+      } catch {
+        // Isolate subscriber errors so SSE stream stays healthy.
+      }
     }
   }
 }
@@ -142,6 +179,38 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
       void qc.invalidateQueries({ queryKey: queryKeys.tags })
       void qc.invalidateQueries({ queryKey: queryKeys.insights })
+      return
+    }
+
+    case 'creator.task': {
+      void qc.invalidateQueries({ queryKey: tasksQueryKeys.all })
+      void qc.invalidateQueries({ queryKey: topicsQueryKeys.all })
+      void qc.invalidateQueries({ queryKey: ['tagEntities'] })
+      void qc.invalidateQueries({ queryKey: queryKeys.tags })
+      void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
+      return
+    }
+
+    case 'creator.topic': {
+      void qc.invalidateQueries({ queryKey: topicsQueryKeys.all })
+      void qc.invalidateQueries({ queryKey: ['topic'] })
+      void qc.invalidateQueries({ queryKey: tasksQueryKeys.all })
+      void qc.invalidateQueries({ queryKey: ['tagEntities'] })
+      void qc.invalidateQueries({ queryKey: queryKeys.tags })
+      return
+    }
+
+    case 'deploy.progress': {
+      const payload = parseEventPayload<DeployProgressEventDTO>(rawData)
+      if (payload) {
+        emitLiveEvent({ type: 'deploy.progress', payload })
+      }
+      void qc.invalidateQueries({ queryKey: deployQueryKeys.history })
+      void qc.invalidateQueries({ queryKey: deployQueryKeys.providers })
+      if (payload?.status === 'ready' || payload?.url) {
+        void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
+        void qc.invalidateQueries({ queryKey: ['project'] })
+      }
       return
     }
 
@@ -273,6 +342,9 @@ export class WeftEventStream {
       'creator.project',
       'creator.tags',
       'creator.change',
+      'creator.task',
+      'creator.topic',
+      'deploy.progress',
       'agent.chunk',
       'agent.status',
       'engine.run',

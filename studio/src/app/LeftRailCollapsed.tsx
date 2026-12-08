@@ -1,10 +1,12 @@
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   BarChart3,
+  CheckSquare,
   Cpu,
   Hammer,
   Inbox,
   Layers,
+  LayoutGrid,
   PanelLeftOpen,
   Plus,
   Tag,
@@ -89,6 +91,20 @@ export function LeftRailCollapsed() {
   ]
 
   const creatorItems: readonly CollapsedNavItem[] = [
+    {
+      id: 'tasks',
+      label: t('nav.tasks'),
+      active: location.pathname === '/tasks',
+      icon: <CheckSquare className="h-4 w-4" />,
+      onClick: () => navigate('/tasks'),
+    },
+    {
+      id: 'topics',
+      label: t('nav.topics'),
+      active: location.pathname === '/topics',
+      icon: <LayoutGrid className="h-4 w-4" />,
+      onClick: () => navigate('/topics'),
+    },
     {
       id: 'build',
       label: t('nav.build'),

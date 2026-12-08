@@ -92,5 +92,16 @@ describe('Bilingual i18n (zh-CN default + EN toggle + de-AI-slop & de-dramatizat
     expect(formatTranslation('zh-CN', 'rules.liveFeedTitle')).toBe('实时事件流')
     expect(formatTranslation('zh-CN', 'ai.mcpCopyConfig')).toBe('复制配置')
     expect(formatTranslation('zh-CN', 'query.cardScale')).toBe('卡片缩放')
+
+    // Verify M12 tasks, topics, cross-entity tags & cloud deploy keys exist cleanly in both locales
+    expect(formatTranslation('zh-CN', 'nav.tasks')).toBe('任务中心')
+    expect(formatTranslation('en', 'nav.tasks')).toBe('Tasks')
+    expect(formatTranslation('zh-CN', 'nav.topics')).toBe('话题与模块')
+    expect(formatTranslation('en', 'nav.topics')).toBe('Topics & Modules')
+    expect(formatTranslation('zh-CN', 'tasks.runAgent')).toBe('派发 Agent 执行')
+    expect(formatTranslation('zh-CN', 'monetize.tabDeploy')).toBe('云端部署')
+    expect(formatTranslation('en', 'monetize.tabDeploy')).toBe('Cloud Deploy')
+    expect(formatTranslation('zh-CN', 'deploy.browserLogin')).toBe('浏览器快速登录')
+    expect(formatTranslation('zh-CN', 'deploy.pasteToken')).toBe('粘贴 Token 快速连接')
   })
 })

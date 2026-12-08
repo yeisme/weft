@@ -9,6 +9,7 @@ import {
   Globe,
   ImagePlus,
   Layers,
+  Rocket,
   ShieldCheck,
 } from 'lucide-react'
 import { getProjectPackAudit, type ShowcaseLocale } from '../../api/endpoints/projects'
@@ -31,6 +32,7 @@ interface PackProductCardProps {
   onPreviewStorefront: (locale: ShowcaseLocale) => void
   onExportPack: () => void
   onCopyListing: () => void
+  onQuickDeploy?: () => void
   onOpenBuild: () => void
   onUpdatePricing: (patch: UpdateProjectRequest, toastMessage?: string) => Promise<void>
 }
@@ -48,6 +50,7 @@ export function PackProductCard({
   onPreviewStorefront,
   onExportPack,
   onCopyListing,
+  onQuickDeploy,
   onOpenBuild,
   onUpdatePricing,
 }: PackProductCardProps) {
@@ -270,6 +273,17 @@ export function PackProductCard({
             <Download className="h-3 w-3" />
             <span>{t('monetize.exportPack')}</span>
           </Button>
+          {onQuickDeploy && (
+            <Button
+              size="xs"
+              variant="secondary"
+              data-testid={`monetize-deploy-${project.id}`}
+              onClick={onQuickDeploy}
+            >
+              <Rocket className="h-3 w-3" />
+              <span>{t('monetize.quickDeploy')}</span>
+            </Button>
+          )}
           <Button size="xs" variant="secondary" onClick={onCopyListing}>
             <Copy className="h-3 w-3" />
             <span>{t('monetize.copyListingMd')}</span>

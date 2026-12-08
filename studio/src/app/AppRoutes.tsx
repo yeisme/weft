@@ -6,6 +6,12 @@ import { AppShell } from './AppShell'
 const TagsPage = lazy(() =>
   import('../features/tags/TagsPage').then((m) => ({ default: m.TagsPage })),
 )
+const TasksPage = lazy(() =>
+  import('../features/tasks/TasksPage').then((m) => ({ default: m.TasksPage })),
+)
+const TopicsPage = lazy(() =>
+  import('../features/topics/TopicsPage').then((m) => ({ default: m.TopicsPage })),
+)
 const BuildPage = lazy(() =>
   import('../features/build/BuildPage').then((m) => ({ default: m.BuildPage })),
 )
@@ -38,6 +44,22 @@ export function StudioRoutes() {
           element={
             <Suspense fallback={<RouteFallback />}>
               <TagsPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/tasks"
+          element={
+            <Suspense fallback={<RouteFallback />}>
+              <TasksPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/topics"
+          element={
+            <Suspense fallback={<RouteFallback />}>
+              <TopicsPage />
             </Suspense>
           }
         />

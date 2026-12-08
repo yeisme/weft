@@ -1,0 +1,163 @@
+import { ArrowRight, CheckSquare, Layers, Pencil } from 'lucide-react'
+import type { TopicDTO } from '../../api/endpoints/topics'
+import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { Badge } from '../../components/ui/Badge'
+import { useI18n } from '../../i18n'
+import {
+  computeTopicProgress,
+  topicStatusLabelKey,
+  topicStatusTone,
+} from './topicHelpers'
+
+export interface TopicBentoCardProps {
+  topic: TopicDTO
+  openTaskCount: number
+  totalTaskCount: number
+  readOnly: boolean
+  onOpen: () => void
+  onEdit: () => void
+}
+
+export function TopicBentoCard({
+  topic,
+  openTaskCount,
+  totalTaskCount,
+  readOnly,
+  onOpen,
+  onEdit,
+}: TopicBentoCardProps) {
+  const { t } = useI18n()
+  const { doneModules, totalModules, pct } = computeTopicProgress(topic)
+  const coverSrc =
+    topic.cover_url ||
+    (topic.cover_asset_id ? resolveAssetMediaUrl(topic.cover_asset_id, 'preview1024') : '')
+  const tags = topic.tags ?? []
+  const visibleTags = tags.slice(0, 3)
+  const extraTags = Math.max(0, tags.length - visibleTags.length)
+
+  return (
+    <article
+      data-testid={`topic-card-${topic.id}`}
+      className="weft-card-interactive group flex flex-col overflow-hidden rounded-[16px] bg-[var(--bg-surface)]"
+    >
+      {/* Optional Cover Strip */}
+      {coverSrc && (
+        <button
+          type="button"
+          onClick={onOpen}
+          className="relative h-28 w-full overflow-hidden border-b border-[var(--line)] bg-[var(--bg-rail)] cursor-pointer"
+        >
+          <img
+            src={coverSrc}
+            alt={topic.name}
+            loading="lazy"
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+          />
+        </button>
+      )}
+
+      <div className="flex flex-1 flex-col justify-between gap-3.5 p-4">
+        <div className="space-y-2.5">
+          {/* Header: Dot + Title + Status + Edit */}
+          <div className="flex items-start justify-between gap-2">
+            <button
+              type="button"
+              onClick={onOpen}
+              className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
+            >
+              <span
+                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: topic.color || 'var(--signal)' }}
+              />
+              <h2 className="truncate text-[14px] font-semibold tracking-tight text-[var(--ink)]">
+                {topic.name}
+              </h2>
+            </button>
+
+            <div className="flex shrink-0 items-center gap-1">
+              <Badge tone={topicStatusTone(topic.status)} className="text-[10px]">
+                {t(topicStatusLabelKey(topic.status))}
+              </Badge>
+              {!readOnly && (
+                <button
+                  type="button"
+                  data-testid={`topic-edit-btn-${topic.id}`}
+                  aria-label={t('topics.editTopic')}
+                  title={t('topics.editTopic')}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onEdit()
+                  }}
+                  className="flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-3)] opacity-0 transition-opacity hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
+                >
+                  <Pencil className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {topic.description && (
+            <p className="line-clamp-2 text-xs leading-relaxed text-[var(--ink-2)]">
+              {topic.description}
+            </p>
+          )}
+
+          {/* Module Completion Progress Bar */}
+          <div className="space-y-1.5 pt-0.5">
+            <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--ink-2)]">
+              <span className="inline-flex items-center gap-1">
+                <Layers className="h-3 w-3 text-[var(--ink-3)]" />
+                <span>{t('topics.modulesProgress', { done: doneModules, total: totalModules })}</span>
+              </span>
+              <span className="font-mono text-[10px] tabular-nums text-[var(--ink-3)]">{pct}%</span>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-well)]">
+              <div
+                className="h-full rounded-full transition-all duration-300"
+                style={{
+                  width: `${pct}%`,
+                  backgroundColor: pct === 100 ? 'var(--ok)' : topic.color || 'var(--signal)',
+                }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Footer: Task Ratio + Tags + Enter Workspace */}
+        <div className="space-y-2.5 border-t border-[var(--line)] pt-3">
+          <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--ink-2)]">
+            <span className="inline-flex items-center gap-1 font-mono text-[10.5px] tabular-nums">
+              <CheckSquare className="h-3 w-3 text-[var(--ink-3)]" />
+              <span>{t('topics.tasksRatio', { open: openTaskCount, total: totalTaskCount })}</span>
+            </span>
+            <button
+              type="button"
+              data-testid={`topic-open-btn-${topic.id}`}
+              onClick={onOpen}
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--signal)] hover:underline cursor-pointer"
+            >
+              <span>{t('common.open')}</span>
+              <ArrowRight className="h-3 w-3" />
+            </button>
+          </div>
+
+          {visibleTags.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {visibleTags.map((tag) => (
+                <span
+                  key={tag}
+                  className="rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink-2)]"
+                >
+                  #{tag}
+                </span>
+              ))}
+              {extraTags > 0 && (
+                <span className="font-mono text-[10px] text-[var(--ink-3)]">+{extraTags}</span>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </article>
+  )
+}

@@ -1,0 +1,111 @@
+import type {
+  ModuleKind,
+  ModuleStatus,
+  TopicDTO,
+  TopicStatus,
+} from '../../api/endpoints/topics'
+import type { BadgeTone } from '../../components/ui/Badge'
+import type { TranslationKey } from '../../i18n'
+
+export const TOPIC_STATUSES: readonly TopicStatus[] = ['active', 'paused', 'archived']
+export const MODULE_KINDS: readonly ModuleKind[] = [
+  'design',
+  'code',
+  'content',
+  'release',
+  'research',
+]
+export const MODULE_STATUSES: readonly ModuleStatus[] = ['todo', 'active', 'done']
+
+export const TOPIC_COLOR_PRESETS = [
+  '#2563eb',
+  '#0f766e',
+  '#059669',
+  '#b45309',
+  '#be123c',
+  '#475569',
+] as const
+
+export function topicStatusLabelKey(status: TopicStatus): TranslationKey {
+  switch (status) {
+    case 'paused':
+      return 'topics.statusPaused'
+    case 'archived':
+      return 'topics.statusArchived'
+    default:
+      return 'topics.statusActive'
+  }
+}
+
+export function topicStatusTone(status: TopicStatus): BadgeTone {
+  switch (status) {
+    case 'paused':
+      return 'star'
+    case 'archived':
+      return 'neutral'
+    default:
+      return 'ok'
+  }
+}
+
+export function moduleKindLabelKey(kind: ModuleKind): TranslationKey {
+  switch (kind) {
+    case 'code':
+      return 'topics.kindCode'
+    case 'content':
+      return 'topics.kindContent'
+    case 'release':
+      return 'topics.kindRelease'
+    case 'research':
+      return 'topics.kindResearch'
+    default:
+      return 'topics.kindDesign'
+  }
+}
+
+export function moduleKindTone(kind: ModuleKind): BadgeTone {
+  switch (kind) {
+    case 'code':
+      return 'signal'
+    case 'release':
+      return 'ok'
+    case 'research':
+      return 'star'
+    default:
+      return 'neutral'
+  }
+}
+
+export function moduleStatusLabelKey(status: ModuleStatus): TranslationKey {
+  switch (status) {
+    case 'active':
+      return 'topics.moduleStatusActive'
+    case 'done':
+      return 'topics.moduleStatusDone'
+    default:
+      return 'topics.moduleStatusTodo'
+  }
+}
+
+export function moduleStatusTone(status: ModuleStatus): BadgeTone {
+  switch (status) {
+    case 'active':
+      return 'signal'
+    case 'done':
+      return 'ok'
+    default:
+      return 'neutral'
+  }
+}
+
+export function computeTopicProgress(topic: TopicDTO): {
+  doneModules: number
+  totalModules: number
+  pct: number
+} {
+  const mods = topic.modules ?? []
+  const totalModules = mods.length
+  const doneModules = mods.filter((m) => m.status === 'done').length
+  const pct = totalModules > 0 ? Math.round((doneModules / totalModules) * 100) : 0
+  return { doneModules, totalModules, pct }
+}
