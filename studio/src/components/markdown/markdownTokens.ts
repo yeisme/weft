@@ -16,15 +16,45 @@ export const ALERT_META: Record<
   AlertKind,
   { border: string; bg: string; color: string; labelZh: string; labelEn: string }
 > = {
-  NOTE: { border: 'var(--signal-border)', bg: 'var(--signal-bg)', color: 'var(--signal)', labelZh: '说明 NOTE', labelEn: 'NOTE' },
-  TIP: { border: 'var(--ok-border)', bg: 'var(--ok-bg)', color: 'var(--ok)', labelZh: '技巧 TIP', labelEn: 'TIP' },
-  IMPORTANT: { border: 'var(--line-strong)', bg: 'var(--bg-rail)', color: 'var(--ink)', labelZh: '重要 IMPORTANT', labelEn: 'IMPORTANT' },
-  WARNING: { border: 'var(--star-border)', bg: 'var(--star-bg)', color: 'var(--star)', labelZh: '注意 WARNING', labelEn: 'WARNING' },
-  CAUTION: { border: 'var(--danger-border)', bg: 'var(--danger-bg)', color: 'var(--danger)', labelZh: '警示 CAUTION', labelEn: 'CAUTION' },
+  NOTE: {
+    border: 'var(--signal-border)',
+    bg: 'var(--signal-bg)',
+    color: 'var(--signal)',
+    labelZh: '说明',
+    labelEn: 'NOTE',
+  },
+  TIP: {
+    border: 'var(--ok-border)',
+    bg: 'var(--ok-bg)',
+    color: 'var(--ok)',
+    labelZh: '提示',
+    labelEn: 'TIP',
+  },
+  IMPORTANT: {
+    border: 'var(--line-strong)',
+    bg: 'var(--bg-rail)',
+    color: 'var(--ink)',
+    labelZh: '重要',
+    labelEn: 'IMPORTANT',
+  },
+  WARNING: {
+    border: 'var(--star-border)',
+    bg: 'var(--star-bg)',
+    color: 'var(--star)',
+    labelZh: '注意',
+    labelEn: 'WARNING',
+  },
+  CAUTION: {
+    border: 'var(--danger-border)',
+    bg: 'var(--danger-bg)',
+    color: 'var(--danger)',
+    labelZh: '警示',
+    labelEn: 'CAUTION',
+  },
 }
 
 export interface SyntaxToken {
-  type: 'plain' | 'keyword' | 'string' | 'number' | 'comment' | 'key' | 'var'
+  type: 'plain' | 'keyword' | 'string' | 'number' | 'comment' | 'key' | 'fn' | 'var'
   text: string
 }
 
@@ -43,8 +73,22 @@ export function extractMarkdownSections(markdown: string): MarkdownSection[] {
   const lines = markdown.split(/\r?\n/)
   const headings: Array<{ lineIdx: number; level: number; title: string }> = []
   let inFence = false
+  let startIdx = 0
 
-  for (let i = 0; i < lines.length; i += 1) {
+  // Skip leading YAML frontmatter block
+  if (lines.length >= 3 && lines[0].trim() === '---') {
+    for (let k = 1; k < lines.length; k += 1) {
+      if (lines[k].trim() === '---') {
+        startIdx = k + 1
+        break
+      }
+      if (lines[k].trim() && !/^[a-zA-Z0-9_.\u4e00-\u9fff-]+\s*:/.test(lines[k].trim())) {
+        break
+      }
+    }
+  }
+
+  for (let i = startIdx; i < lines.length; i += 1) {
     const line = lines[i]
     if (/^\s*```/.test(line)) {
       inFence = !inFence
@@ -114,10 +158,10 @@ export function parseAlertMarker(text: string): { kind: AlertKind; remainder: st
 }
 
 const CODE_KEYWORDS = new Set([
-  'const', 'let', 'var', 'function', 'return', 'if', 'else', 'for', 'while',
-  'import', 'export', 'from', 'type', 'interface', 'async', 'await', 'true',
-  'false', 'null', 'undefined', 'func', 'package', 'struct', 'def', 'class',
-  'SELECT', 'FROM', 'WHERE', 'INSERT', 'UPDATE', 'DELETE',
+  'const', 'let', 'var', 'function', 'return', 'if', 'else', 'for', 'while', 'switch', 'case',
+  'import', 'export', 'from', 'type', 'interface', 'async', 'await', 'true', 'false', 'null',
+  'undefined', 'func', 'package', 'struct', 'defer', 'go', 'chan', 'range', 'def', 'class',
+  'SELECT', 'FROM', 'WHERE', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'TABLE', 'INDEX',
 ])
 
 const SYNTAX_RE =
@@ -133,19 +177,21 @@ export function tokenizeCodeLine(line: string, lang?: string): SyntaxToken[] {
   while (m !== null) {
     if (m.index > last) tokens.push({ type: 'plain', text: line.slice(last, m.index) })
     const tok = m[0]
+    const rest = line.slice(m.index + tok.length)
     if (tok.startsWith('//') || (isCommentHash && tok.startsWith('#'))) {
       tokens.push({ type: 'comment', text: tok })
     } else if (tok.startsWith('{{') && tok.endsWith('}}')) {
       tokens.push({ type: 'var', text: tok })
     } else if (tok.startsWith('"') || tok.startsWith("'")) {
-      const rest = line.slice(m.index + tok.length)
       tokens.push({ type: /^\s*:/.test(rest) ? 'key' : 'string', text: tok })
     } else if (/^\d/.test(tok)) {
       tokens.push({ type: 'number', text: tok })
-    } else if (/^\s*:/.test(line.slice(m.index + tok.length))) {
+    } else if (/^\s*:/.test(rest)) {
       tokens.push({ type: 'key', text: tok })
     } else if (CODE_KEYWORDS.has(tok)) {
       tokens.push({ type: 'keyword', text: tok })
+    } else if (/^\s*\(/.test(rest)) {
+      tokens.push({ type: 'fn', text: tok })
     } else {
       tokens.push({ type: 'plain', text: tok })
     }

@@ -1,8 +1,28 @@
 import { encodePathSegment, request } from '../client'
-import type { TagGroupDTO, TagMetaDTO, TagsListResponse } from '../types.gen'
+import type { TagGroupDTO, TagItemDTO, TagMetaDTO } from '../types.gen'
 
-export function listTags(signal?: AbortSignal): Promise<TagsListResponse> {
-  return request<TagsListResponse>('/api/v1/tags', { signal })
+export interface TagPreviewAssetDTO {
+  id: string
+  title: string
+  media_kind: string
+  mime_type?: string
+  thumb_url?: string
+  palette?: string[]
+}
+
+export interface TagWithPreviewDTO extends TagItemDTO {
+  preview_assets?: TagPreviewAssetDTO[]
+  palette?: string[]
+}
+
+export interface TagsWithPreviewResponse {
+  items: TagWithPreviewDTO[]
+  groups: TagGroupDTO[]
+  untagged_count: number
+}
+
+export function listTags(signal?: AbortSignal): Promise<TagsWithPreviewResponse> {
+  return request<TagsWithPreviewResponse>('/api/v1/tags', { signal })
 }
 
 export function renameTag(

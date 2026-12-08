@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Search, Sparkles, Trash2 } from 'lucide-react'
+import { LayoutGrid, List, Plus, Search, Sparkles, Trash2 } from 'lucide-react'
 import {
   createTagGroup,
   deleteTag,
@@ -13,15 +13,22 @@ import {
 } from '../../api/endpoints/tags'
 import { buildLibraryUrl } from '../../app/router'
 import { Button } from '../../components/ui/Button'
+import { CustomSelect } from '../../components/ui/CustomSelect'
 import { useI18n } from '../../i18n'
+import { useCraftT } from '../../i18n/craftCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { TagGalleryCard } from './TagGalleryCard'
 import { TagRow } from './TagRow'
 
 const GROUP_DOTS = ['#5a5a56', '#2563eb', '#059669', '#d97706'] as const
 
+type TagsViewMode = 'gallery' | 'table'
+type TagsSortMode = 'usage' | 'name'
+
 export function TagsPage() {
   const { t } = useI18n()
+  const { ct } = useCraftT()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
@@ -29,6 +36,8 @@ export function TagsPage() {
   const setInspectorTab = useUIStore((s) => s.setInspectorTab)
   const pushToast = useUIStore((s) => s.pushToast)
 
+  const [viewMode, setViewMode] = useState<TagsViewMode>('gallery')
+  const [sortBy, setSortBy] = useState<TagsSortMode>('usage')
   const [filter, setFilter] = useState('')
   const [activeGroup, setActiveGroup] = useState<string>('all')
   const [newGroupName, setNewGroupName] = useState('')
@@ -44,16 +53,28 @@ export function TagsPage() {
   const groups = useMemo(() => tagsQuery.data?.groups ?? [], [tagsQuery.data?.groups])
   const untaggedCount = tagsQuery.data?.untagged_count ?? 0
 
+  const groupMap = useMemo(() => {
+    const map = new Map<string, { name: string; color: string }>()
+    for (const g of groups) map.set(g.id, { name: g.name, color: g.color })
+    return map
+  }, [groups])
+
   const filtered = useMemo(() => {
     const q = filter.trim().toLowerCase()
-    return items.filter((item) => {
+    const list = items.filter((item) => {
       if (activeGroup === 'pinned' && !item.pinned) return false
       if (activeGroup !== 'all' && activeGroup !== 'pinned' && item.group_id !== activeGroup) {
         return false
       }
       return !q || item.key.toLowerCase().includes(q) || item.value.toLowerCase().includes(q)
     })
-  }, [activeGroup, filter, items])
+    return [...list].sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1
+      if (sortBy === 'name') return a.key.localeCompare(b.key)
+      if (b.count !== a.count) return b.count - a.count
+      return a.key.localeCompare(b.key)
+    })
+  }, [activeGroup, filter, items, sortBy])
 
   const groupOptions = useMemo(
     () => [
@@ -61,6 +82,14 @@ export function TagsPage() {
       ...groups.map((g) => ({ value: g.id, label: g.name })),
     ],
     [groups, t],
+  )
+
+  const sortOptions = useMemo(
+    () => [
+      { value: 'usage', label: ct('tags.sortUsage') },
+      { value: 'name', label: ct('tags.sortName') },
+    ],
+    [ct],
   )
 
   const invalidate = () => {
@@ -82,6 +111,36 @@ export function TagsPage() {
     }
   }
 
+  const makeTagHandlers = (tagKey: string, pinned?: boolean) => ({
+    onFilter: () => navigate(buildLibraryUrl({ q: `tag:${tagKey}` })),
+    onChangeGroup: async (groupId: string) => {
+      await updateTagMeta(tagKey, { group_id: groupId })
+      invalidate()
+    },
+    onTogglePin: async () => {
+      await updateTagMeta(tagKey, { pinned: !pinned })
+      invalidate()
+    },
+    onRename: async (nextName: string) => {
+      const res = await renameTag(tagKey, nextName)
+      invalidate()
+      pushToast({ tone: 'success', title: t('tags.renamedToast', { count: res.affected }) })
+      if (res.change_id) setUndoBanner({ changeId: res.change_id, summary: `${tagKey} → ${nextName}` })
+    },
+    onMerge: async (targetName: string) => {
+      const res = await mergeTags([tagKey], targetName)
+      invalidate()
+      pushToast({ tone: 'success', title: t('tags.mergedToast', { count: res.affected }) })
+      if (res.change_id) setUndoBanner({ changeId: res.change_id, summary: `${tagKey} ⇒ ${targetName}` })
+    },
+    onDelete: async () => {
+      const res = await deleteTag(tagKey)
+      invalidate()
+      pushToast({ tone: 'success', title: t('tags.deletedToast', { count: res.affected }) })
+      if (res.change_id) setUndoBanner({ changeId: res.change_id, summary: `-#${tagKey}` })
+    },
+  })
+
   return (
     <div data-testid="tags-page" className="flex h-full min-h-0 flex-col bg-[var(--bg-canvas)]">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] px-5 py-3">
@@ -89,7 +148,43 @@ export function TagsPage() {
           <h1 className="text-sm font-semibold tracking-tight text-[var(--ink)]">{t('tags.title')}</h1>
           <p className="mt-0.5 text-xs text-[var(--ink-2)]">{t('tags.subtitle')}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Gallery / Table Toggle */}
+          <div
+            role="group"
+            aria-label="Tags view mode"
+            className="inline-flex items-center rounded-[6px] border border-[var(--line)] bg-[var(--bg-rail)] p-0.5 text-[11px]"
+          >
+            <button
+              type="button"
+              data-testid="tags-view-gallery"
+              aria-pressed={viewMode === 'gallery'}
+              onClick={() => setViewMode('gallery')}
+              className={`inline-flex items-center gap-1 rounded-[4px] px-2 py-0.5 font-medium transition-colors cursor-pointer ${
+                viewMode === 'gallery'
+                  ? 'bg-[var(--bg-surface)] text-[var(--ink)] shadow-2xs'
+                  : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+              }`}
+            >
+              <LayoutGrid className="h-3 w-3" />
+              <span>{ct('tags.viewGallery')}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="tags-view-table"
+              aria-pressed={viewMode === 'table'}
+              onClick={() => setViewMode('table')}
+              className={`inline-flex items-center gap-1 rounded-[4px] px-2 py-0.5 font-medium transition-colors cursor-pointer ${
+                viewMode === 'table'
+                  ? 'bg-[var(--bg-surface)] text-[var(--ink)] shadow-2xs'
+                  : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+              }`}
+            >
+              <List className="h-3 w-3" />
+              <span>{ct('tags.viewTable')}</span>
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={() => navigate(buildLibraryUrl({ q: '-has:tag' }))}
@@ -114,7 +209,7 @@ export function TagsPage() {
         </div>
       </div>
 
-      {/* Group Tabs + Search */}
+      {/* Group Tabs + Sort + Search */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--bg-rail)]/60 px-5 py-2 text-xs">
         <div className="flex flex-wrap items-center gap-1">
           {(['all', 'pinned'] as const).map((g) => (
@@ -201,21 +296,56 @@ export function TagsPage() {
           )}
         </div>
 
-        <div className="flex h-7 w-52 items-center gap-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] px-2">
-          <Search className="h-3 w-3 text-[var(--ink-3)]" />
-          <input
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            placeholder={t('tags.searchPlaceholder')}
-            className="min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+        <div className="flex items-center gap-2">
+          <CustomSelect
+            value={sortBy}
+            onChange={(val) => setSortBy(val as TagsSortMode)}
+            options={sortOptions}
+            variant="compact"
+            ariaLabel={ct('tags.sortLabel')}
+            dataTestId="tags-sort-select"
+            className="w-32"
           />
+          <div className="flex h-7 w-48 items-center gap-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] px-2">
+            <Search className="h-3 w-3 text-[var(--ink-3)]" />
+            <input
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              placeholder={t('tags.searchPlaceholder')}
+              className="min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+            />
+          </div>
         </div>
       </div>
 
-      {/* Table */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
+      {/* Gallery or Governance Table */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
         {filtered.length === 0 ? (
           <div className="py-12 text-center text-xs text-[var(--ink-3)]">{t('tags.empty')}</div>
+        ) : viewMode === 'gallery' ? (
+          <div
+            data-testid="tags-gallery-grid"
+            className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+          >
+            {filtered.map((tag) => {
+              const grp = tag.group_id ? groupMap.get(tag.group_id) : undefined
+              const handlers = makeTagHandlers(tag.key, tag.pinned)
+              return (
+                <TagGalleryCard
+                  key={tag.key}
+                  tag={tag}
+                  groupName={grp?.name}
+                  groupColor={grp?.color}
+                  readOnly={daemonReadonly}
+                  onFilter={handlers.onFilter}
+                  onTogglePin={handlers.onTogglePin}
+                  onRename={handlers.onRename}
+                  onMerge={handlers.onMerge}
+                  onDelete={handlers.onDelete}
+                />
+              )
+            })}
+          </div>
         ) : (
           <div className="rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)]">
             <div className="grid grid-cols-[minmax(0,1.5fr)_160px_80px_180px] items-center gap-3 border-b border-[var(--line)] bg-[var(--bg-rail)] px-3 py-1.5 text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
@@ -225,41 +355,23 @@ export function TagsPage() {
               <span className="text-right">{t('tags.colActions')}</span>
             </div>
             <div className="divide-y divide-[var(--line)]">
-              {filtered.map((tag) => (
-                <TagRow
-                  key={tag.key}
-                  tag={tag}
-                  groupOptions={groupOptions}
-                  readOnly={daemonReadonly}
-                  onFilter={() => navigate(buildLibraryUrl({ q: `tag:${tag.key}` }))}
-                  onChangeGroup={async (groupId) => {
-                    await updateTagMeta(tag.key, { group_id: groupId })
-                    invalidate()
-                  }}
-                  onTogglePin={async () => {
-                    await updateTagMeta(tag.key, { pinned: !tag.pinned })
-                    invalidate()
-                  }}
-                  onRename={async (nextName) => {
-                    const res = await renameTag(tag.key, nextName)
-                    invalidate()
-                    pushToast({ tone: 'success', title: t('tags.renamedToast', { count: res.affected }) })
-                    if (res.change_id) setUndoBanner({ changeId: res.change_id, summary: `${tag.key} → ${nextName}` })
-                  }}
-                  onMerge={async (targetName) => {
-                    const res = await mergeTags([tag.key], targetName)
-                    invalidate()
-                    pushToast({ tone: 'success', title: t('tags.mergedToast', { count: res.affected }) })
-                    if (res.change_id) setUndoBanner({ changeId: res.change_id, summary: `${tag.key} ⇒ ${targetName}` })
-                  }}
-                  onDelete={async () => {
-                    const res = await deleteTag(tag.key)
-                    invalidate()
-                    pushToast({ tone: 'success', title: t('tags.deletedToast', { count: res.affected }) })
-                    if (res.change_id) setUndoBanner({ changeId: res.change_id, summary: `-#${tag.key}` })
-                  }}
-                />
-              ))}
+              {filtered.map((tag) => {
+                const handlers = makeTagHandlers(tag.key, tag.pinned)
+                return (
+                  <TagRow
+                    key={tag.key}
+                    tag={tag}
+                    groupOptions={groupOptions}
+                    readOnly={daemonReadonly}
+                    onFilter={handlers.onFilter}
+                    onChangeGroup={handlers.onChangeGroup}
+                    onTogglePin={handlers.onTogglePin}
+                    onRename={handlers.onRename}
+                    onMerge={handlers.onMerge}
+                    onDelete={handlers.onDelete}
+                  />
+                )
+              })}
             </div>
           </div>
         )}

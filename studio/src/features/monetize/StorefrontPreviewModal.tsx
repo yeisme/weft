@@ -4,6 +4,7 @@ import {
   Code2,
   Copy,
   Download,
+  Globe,
   Loader2,
   Monitor,
   RefreshCw,
@@ -13,24 +14,38 @@ import {
 import {
   downloadProjectShowcaseHtml,
   fetchProjectShowcaseHtml,
+  type ShowcaseLocale,
 } from '../../api/endpoints/projects'
 import type { CreatorProjectDTO } from '../../api/types.gen'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
+import { useCraftT } from '../../i18n/craftCopy'
 import { useUIStore } from '../../state/ui'
 import { buildGumroadXListingMarkdown } from './monetizeCopy'
 
 interface StorefrontPreviewModalProps {
   project: CreatorProjectDTO | null
+  initialLocale?: ShowcaseLocale
   onClose: () => void
 }
 
-export function StorefrontPreviewModal({ project, onClose }: StorefrontPreviewModalProps) {
-  const { t } = useI18n()
+export function StorefrontPreviewModal({
+  project,
+  initialLocale,
+  onClose,
+}: StorefrontPreviewModalProps) {
+  const { locale, t } = useI18n()
+  const { ct } = useCraftT()
   const pushToast = useUIStore((s) => s.pushToast)
+
+  const defaultLoc: ShowcaseLocale = initialLocale ?? (locale === 'zh-CN' ? 'zh-CN' : 'en')
   const [viewport, setViewport] = useState<'desktop' | 'mobile'>('desktop')
+  const [localeOverride, setLocaleOverride] = useState<{
+    projectId: string
+    value: ShowcaseLocale
+  } | null>(null)
   const [reloadTick, setReloadTick] = useState(0)
   const [copiedKey, setCopiedKey] = useState<'html' | 'listing' | null>(null)
   const [state, setState] = useState<{
@@ -39,7 +54,10 @@ export function StorefrontPreviewModal({ project, onClose }: StorefrontPreviewMo
     error: string | null
   }>({ key: '', html: '', error: null })
 
-  const activeKey = project ? `${project.id}:${reloadTick}` : ''
+  const storefrontLocale: ShowcaseLocale =
+    project && localeOverride?.projectId === project.id ? localeOverride.value : defaultLoc
+
+  const activeKey = project ? `${project.id}:${storefrontLocale}:${reloadTick}` : ''
   const loading = Boolean(project) && state.key !== activeKey
   const html = state.key === activeKey ? state.html : ''
   const error = state.key === activeKey ? state.error : null
@@ -48,9 +66,12 @@ export function StorefrontPreviewModal({ project, onClose }: StorefrontPreviewMo
     if (!project) return
     let cancelled = false
     const controller = new AbortController()
-    const key = `${project.id}:${reloadTick}`
+    const key = `${project.id}:${storefrontLocale}:${reloadTick}`
 
-    void fetchProjectShowcaseHtml(project.id, controller.signal)
+    void fetchProjectShowcaseHtml(project.id, {
+      locale: storefrontLocale,
+      signal: controller.signal,
+    })
       .then((markup) => {
         if (!cancelled) setState({ key, html: markup, error: null })
       })
@@ -68,7 +89,7 @@ export function StorefrontPreviewModal({ project, onClose }: StorefrontPreviewMo
       cancelled = true
       controller.abort()
     }
-  }, [project, reloadTick])
+  }, [project, reloadTick, storefrontLocale])
 
   const handleCopyHtml = async () => {
     if (!html) return
@@ -80,7 +101,8 @@ export function StorefrontPreviewModal({ project, onClose }: StorefrontPreviewMo
 
   const handleCopyListing = async () => {
     if (!project) return
-    await host.copyText(buildGumroadXListingMarkdown(project))
+    const copyLoc = storefrontLocale === 'en' ? 'en' : storefrontLocale === 'zh-CN' ? 'zh-CN' : locale
+    await host.copyText(buildGumroadXListingMarkdown(project, copyLoc))
     setCopiedKey('listing')
     setTimeout(() => setCopiedKey(null), 1600)
     pushToast({ tone: 'success', title: t('monetize.listingMdCopied') })
@@ -89,12 +111,18 @@ export function StorefrontPreviewModal({ project, onClose }: StorefrontPreviewMo
   const handleDownloadHtml = async () => {
     if (!project) return
     try {
-      await downloadProjectShowcaseHtml(project.id, project.slug)
+      await downloadProjectShowcaseHtml(project.id, project.slug, storefrontLocale)
       pushToast({ tone: 'success', title: t('monetize.storefrontDownloaded') })
     } catch (err) {
       pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
     }
   }
+
+  const localeTabs: ReadonlyArray<{ id: ShowcaseLocale; label: string }> = [
+    { id: 'zh-CN', label: ct('storefront.localeZh') },
+    { id: 'en', label: ct('storefront.localeEn') },
+    { id: 'bilingual', label: ct('storefront.localeBilingual') },
+  ]
 
   return (
     <Modal
@@ -108,10 +136,37 @@ export function StorefrontPreviewModal({ project, onClose }: StorefrontPreviewMo
         <div data-testid="storefront-preview-modal" className="flex flex-col gap-3">
           {/* Controls Strip */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[var(--line)] bg-[var(--bg-rail)] px-3 py-1.5 text-[11px]">
-            <span className="inline-flex items-center gap-1.5 font-medium text-[var(--ok)]">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              <span>{t('lightbox.sandboxBadge')}</span>
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 font-medium text-[var(--ok)]">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>{t('lightbox.sandboxBadge')}</span>
+              </span>
+
+              {/* Storefront Locale Selector */}
+              <div
+                role="group"
+                aria-label={ct('storefront.localeLabel')}
+                className="inline-flex items-center rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] p-0.5"
+              >
+                <Globe className="mx-1 h-3 w-3 text-[var(--ink-3)]" />
+                {localeTabs.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    data-testid={`storefront-locale-${tab.id}`}
+                    aria-pressed={storefrontLocale === tab.id}
+                    onClick={() => setLocaleOverride({ projectId: project.id, value: tab.id })}
+                    className={`rounded-[4px] px-2 py-0.5 font-medium cursor-pointer ${
+                      storefrontLocale === tab.id
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                        : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex items-center rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] p-0.5">

@@ -1,0 +1,303 @@
+import {
+  AlertTriangle,
+  ChevronRight,
+  Copy,
+  Info,
+  Lightbulb,
+  ShieldAlert,
+} from 'lucide-react'
+import { useI18n } from '../../i18n'
+import { useCraftT } from '../../i18n/craftCopy'
+import { AssetPreviewCard, type AssetPreviewMeta } from './AssetRefChip'
+import { parseMarkdownBlocks, type CalloutKind, type MdBlock } from './markdownBlocks'
+import { ALERT_META, parseAlertMarker, type AlertKind } from './markdownTokens'
+import { WeftMarkdownCodeBlock } from './WeftMarkdownCodeBlock'
+import { renderInlineMarkdown } from './WeftMarkdownInline'
+
+interface WeftMarkdownBlocksProps {
+  blocks: MdBlock[]
+  sectionByTitle: Map<string, { id: string; rawMarkdown: string }>
+  assetTitleMap?: Record<string, string>
+  assetMetaMap?: Record<string, AssetPreviewMeta>
+  onVariableClick?: (varName: string) => void
+  onAssetClick?: (assetId: string) => void
+  onToggleTask?: (lineIndex: number, nextChecked: boolean) => void
+  onCopySection: (raw: string) => void
+  keyPrefix?: string
+}
+
+function renderAlertIcon(kind: AlertKind) {
+  switch (kind) {
+    case 'TIP':
+      return <Lightbulb className="h-3.5 w-3.5 shrink-0 stroke-[1.5]" />
+    case 'WARNING':
+      return <AlertTriangle className="h-3.5 w-3.5 shrink-0 stroke-[1.5]" />
+    case 'CAUTION':
+    case 'IMPORTANT':
+      return <ShieldAlert className="h-3.5 w-3.5 shrink-0 stroke-[1.5]" />
+    default:
+      return <Info className="h-3.5 w-3.5 shrink-0 stroke-[1.5]" />
+  }
+}
+
+const CALLOUT_STYLE: Record<CalloutKind, { border: string; bg: string; color: string }> = {
+  note: { border: 'var(--signal-border)', bg: 'var(--signal-bg)', color: 'var(--signal)' },
+  tip: { border: 'var(--ok-border)', bg: 'var(--ok-bg)', color: 'var(--ok)' },
+  warn: { border: 'var(--star-border)', bg: 'var(--star-bg)', color: 'var(--star)' },
+}
+
+export function WeftMarkdownBlocks({
+  blocks,
+  sectionByTitle,
+  assetTitleMap,
+  assetMetaMap,
+  onVariableClick,
+  onAssetClick,
+  onToggleTask,
+  onCopySection,
+  keyPrefix = 'blk',
+}: WeftMarkdownBlocksProps) {
+  const { locale, t } = useI18n()
+  const { ct } = useCraftT()
+  const isZh = locale === 'zh-CN'
+
+  return (
+    <>
+      {blocks.map((blk, bIdx) => {
+        const k = `${keyPrefix}-${bIdx}`
+
+        if (blk.type === 'frontmatter') {
+          return (
+            <div
+              key={k}
+              data-testid="weft-md-frontmatter"
+              className="mb-3 flex flex-wrap items-center gap-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 py-2"
+            >
+              {blk.entries.map((entry) => (
+                <span
+                  key={`${entry.key}-${entry.value}`}
+                  className="inline-flex items-center gap-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px]"
+                >
+                  <span className="font-mono text-[10px] text-[var(--ink-3)]">{entry.key}</span>
+                  <span className="font-medium text-[var(--ink)]">{entry.value}</span>
+                </span>
+              ))}
+            </div>
+          )
+        }
+
+        if (blk.type === 'code') {
+          return <WeftMarkdownCodeBlock key={k} code={blk.code} language={blk.language} />
+        }
+
+        if (blk.type === 'hr') return <hr key={k} />
+
+        if (blk.type === 'asset_card') {
+          return (
+            <AssetPreviewCard
+              key={k}
+              assetId={blk.assetId}
+              title={assetTitleMap?.[blk.assetId]}
+              meta={assetMetaMap?.[blk.assetId]}
+              onInspect={onAssetClick}
+            />
+          )
+        }
+
+        if (blk.type === 'callout') {
+          const style = CALLOUT_STYLE[blk.kind]
+          const defaultLabel =
+            blk.kind === 'tip'
+              ? ct('md.calloutTip')
+              : blk.kind === 'warn'
+                ? ct('md.calloutWarn')
+                : ct('md.calloutNote')
+          const CalloutIcon =
+            blk.kind === 'tip' ? Lightbulb : blk.kind === 'warn' ? AlertTriangle : Info
+          const innerBlocks = parseMarkdownBlocks(blk.body, 1)
+          return (
+            <div
+              key={k}
+              data-testid={`weft-callout-${blk.kind}`}
+              className="my-2.5 rounded-[6px] border p-3 text-xs leading-relaxed"
+              style={{ borderColor: style.border, backgroundColor: style.bg }}
+            >
+              <div
+                className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold"
+                style={{ color: style.color }}
+              >
+                <CalloutIcon className="h-3.5 w-3.5 shrink-0 stroke-[1.5]" />
+                <span>{blk.title || defaultLabel}</span>
+              </div>
+              <div className="text-[var(--ink)]">
+                <WeftMarkdownBlocks
+                  blocks={innerBlocks}
+                  sectionByTitle={sectionByTitle}
+                  assetTitleMap={assetTitleMap}
+                  assetMetaMap={assetMetaMap}
+                  onVariableClick={onVariableClick}
+                  onAssetClick={onAssetClick}
+                  onCopySection={onCopySection}
+                  keyPrefix={`${k}-c`}
+                />
+              </div>
+            </div>
+          )
+        }
+
+        if (blk.type === 'details') {
+          const innerBlocks = parseMarkdownBlocks(blk.body, 1)
+          return (
+            <details
+              key={k}
+              data-testid="weft-md-details"
+              className="group my-2.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)]"
+            >
+              <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2 text-xs font-medium text-[var(--ink)] select-none">
+                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)] transition-transform group-open:rotate-90" />
+                <span>{renderInlineMarkdown(blk.summary, `${k}-sum`, onVariableClick, onAssetClick, assetTitleMap)}</span>
+              </summary>
+              <div className="border-t border-[var(--line)] px-3 py-2.5 text-xs">
+                <WeftMarkdownBlocks
+                  blocks={innerBlocks}
+                  sectionByTitle={sectionByTitle}
+                  assetTitleMap={assetTitleMap}
+                  assetMetaMap={assetMetaMap}
+                  onVariableClick={onVariableClick}
+                  onAssetClick={onAssetClick}
+                  onCopySection={onCopySection}
+                  keyPrefix={`${k}-d`}
+                />
+              </div>
+            </details>
+          )
+        }
+
+        if (blk.type === 'heading') {
+          const sec = sectionByTitle.get(blk.text)
+          const inline = renderInlineMarkdown(blk.text, `${k}-h`, onVariableClick, onAssetClick, assetTitleMap)
+          if (blk.level === 1) return <h1 key={k} id={sec?.id}>{inline}</h1>
+          if (blk.level === 2) {
+            return (
+              <h2 key={k} id={sec?.id} className="group flex items-center justify-between gap-2">
+                <span>{inline}</span>
+                {sec && (
+                  <button
+                    type="button"
+                    data-testid={`weft-copy-section-${sec.id}`}
+                    title={t('markdown.copySection')}
+                    onClick={() => onCopySection(sec.rawMarkdown)}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] font-normal text-[var(--ink-3)] opacity-0 transition-opacity hover:text-[var(--ink)] group-hover:opacity-100 cursor-pointer"
+                  >
+                    <Copy className="h-2.5 w-2.5" />
+                    <span>{t('markdown.copySection')}</span>
+                  </button>
+                )}
+              </h2>
+            )
+          }
+          if (blk.level === 3) return <h3 key={k} id={sec?.id}>{inline}</h3>
+          return <h4 key={k}>{inline}</h4>
+        }
+
+        if (blk.type === 'blockquote') {
+          const marker = parseAlertMarker(blk.text)
+          if (marker) {
+            const meta = ALERT_META[marker.kind]
+            return (
+              <div
+                key={k}
+                data-testid={`weft-alert-${marker.kind.toLowerCase()}`}
+                className="my-2.5 rounded-[6px] border p-2.5 text-xs leading-relaxed"
+                style={{ borderColor: meta.border, backgroundColor: meta.bg }}
+              >
+                <div
+                  className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide"
+                  style={{ color: meta.color }}
+                >
+                  {renderAlertIcon(marker.kind)}
+                  <span>{isZh ? meta.labelZh : meta.labelEn}</span>
+                </div>
+                <div className="text-[var(--ink)]">
+                  {renderInlineMarkdown(marker.remainder, `${k}-al`, onVariableClick, onAssetClick, assetTitleMap)}
+                </div>
+              </div>
+            )
+          }
+          return (
+            <blockquote key={k}>
+              {renderInlineMarkdown(blk.text, `${k}-bq`, onVariableClick, onAssetClick, assetTitleMap)}
+            </blockquote>
+          )
+        }
+
+        if (blk.type === 'table') {
+          return (
+            <table key={k}>
+              <thead>
+                <tr>
+                  {blk.headers.map((h, hIdx) => (
+                    <th key={hIdx}>
+                      {renderInlineMarkdown(h, `${k}-th-${hIdx}`, onVariableClick, onAssetClick, assetTitleMap)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {blk.rows.map((row, rIdx) => (
+                  <tr key={rIdx}>
+                    {row.map((cell, cIdx) => (
+                      <td key={cIdx}>
+                        {renderInlineMarkdown(cell, `${k}-td-${rIdx}-${cIdx}`, onVariableClick, onAssetClick, assetTitleMap)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )
+        }
+
+        if (blk.type === 'list') {
+          const ListTag = blk.ordered ? 'ol' : 'ul'
+          return (
+            <ListTag key={k}>
+              {blk.items.map((item, iIdx) => (
+                <li
+                  key={iIdx}
+                  className={item.checked !== undefined ? 'task-list-item flex items-center gap-2' : undefined}
+                >
+                  {item.checked !== undefined && (
+                    <input
+                      type="checkbox"
+                      data-testid={`weft-task-checkbox-${item.lineIndex}`}
+                      checked={item.checked}
+                      readOnly={!onToggleTask}
+                      onChange={
+                        onToggleTask
+                          ? () => onToggleTask(item.lineIndex, !item.checked)
+                          : undefined
+                      }
+                      className={`h-3.5 w-3.5 rounded-[3px] accent-[var(--signal)] ${
+                        onToggleTask ? 'cursor-pointer' : ''
+                      }`}
+                    />
+                  )}
+                  <span className={item.checked ? 'text-[var(--ink-3)] line-through' : undefined}>
+                    {renderInlineMarkdown(item.text, `${k}-li-${iIdx}`, onVariableClick, onAssetClick, assetTitleMap)}
+                  </span>
+                </li>
+              ))}
+            </ListTag>
+          )
+        }
+
+        return (
+          <p key={k}>
+            {renderInlineMarkdown(blk.text, `${k}-p`, onVariableClick, onAssetClick, assetTitleMap)}
+          </p>
+        )
+      })}
+    </>
+  )
+}

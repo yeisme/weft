@@ -17,7 +17,7 @@ import { useUIStore } from '../../state/ui'
 import { ProjectEditor } from './ProjectEditor'
 
 export function BuildPage() {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const { id: routeProjectId } = useParams()
@@ -57,12 +57,17 @@ export function BuildPage() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!newTitle.trim()) return
+    const cleanTitle = newTitle.trim()
+    const starterDoc =
+      locale === 'zh-CN'
+        ? `# ${cleanTitle}\n\n## 目标\n- [ ] 明确作品交付范围\n\n## 交付清单\n- [ ] 整理核心素材并打包\n`
+        : `# ${cleanTitle}\n\n## Goals\n- [ ] Define core deliverables\n\n## Deliverables\n- [ ] Package curated assets\n`
     try {
       const created = await createProject({
-        title: newTitle.trim(),
+        title: cleanTitle,
         summary: newSummary.trim(),
         stage: 'building',
-        markdown_doc: `# ${newTitle.trim()}\n\n## Goals\n- \n\n## Deliverables\n- \n`,
+        markdown_doc: starterDoc,
       })
       setNewTitle('')
       setNewSummary('')
@@ -160,7 +165,7 @@ export function BuildPage() {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate text-xs font-medium text-[var(--ink)]">{prj.title}</span>
-                  <span className="shrink-0 font-mono text-[10px] text-[var(--ink-3)]">
+                  <span className="shrink-0 text-[10px] text-[var(--ink-3)]">
                     {t(`stage.${prj.stage}` as const)}
                   </span>
                 </div>

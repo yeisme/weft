@@ -7,9 +7,15 @@ import type { AssetStage } from '../../api/types.gen'
 import { buildLibraryUrl } from '../../app/router'
 import { Button } from '../../components/ui/Button'
 import { useI18n } from '../../i18n'
+import { useCraftT } from '../../i18n/craftCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
-import { FunnelSvg, HorizontalBarList, VelocitySparkline } from './SvgCharts'
+import {
+  InteractiveRingChart,
+  StackedVelocityChart,
+  TagCooccurrenceMatrix,
+} from './AdvancedCharts'
+import { FunnelSvg, HorizontalBarList } from './SvgCharts'
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -24,15 +30,16 @@ function formatRevenue(cents: number, currency = 'USD'): string {
 }
 
 export function InsightsPage() {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
+  const { ct } = useCraftT()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const pushToast = useUIStore((s) => s.pushToast)
 
   const insightsQuery = useQuery({
-    queryKey: queryKeys.insights,
-    queryFn: ({ signal }) => getCreatorInsights(signal),
+    queryKey: [...queryKeys.insights, locale] as const,
+    queryFn: ({ signal }) => getCreatorInsights(locale, signal),
     staleTime: 10_000,
   })
 
@@ -56,6 +63,7 @@ export function InsightsPage() {
   const dist = data.distribution
   const funnel = data.funnel
   const tel = data.telemetry
+  const cooccurrence = data.tag_cooccurrence ?? dist.tag_cooccurrence ?? []
 
   const sourceMap = new Map(dist.by_source_type.map((s) => [s.source, s.count]))
   const localCnt = sourceMap.get('local') ?? 0
@@ -65,6 +73,25 @@ export function InsightsPage() {
     (sourceMap.get('cli') ?? 0) +
     (sourceMap.get('mcp') ?? 0) +
     (sourceMap.get('skill') ?? 0)
+
+  const mediaSlices = dist.by_media_kind.map((m) => ({
+    key: m.kind,
+    label: t(`media.${m.kind}` as 'media.image'),
+    count: m.count,
+    query: `type:${m.kind}`,
+  }))
+  const stageSlices = funnel.stages.map((s) => ({
+    key: s.stage,
+    label: t(`stage.${s.stage}` as const),
+    count: s.count,
+    query: `stage:${s.stage}`,
+  }))
+  const sourceSlices = dist.by_source_type.map((s) => ({
+    key: s.source,
+    label: t(`source.${s.source}` as 'source.local'),
+    count: s.count,
+    query: `source:${s.source}`,
+  }))
 
   const handleUndo = async (changeId: string) => {
     try {
@@ -106,13 +133,12 @@ export function InsightsPage() {
         </div>
       </div>
 
-      {/* BAND 1: Asset, Source & Tag Distribution */}
+      {/* BAND 1: Summary Strip + 2x2 Visual Chart Studio */}
       <section className="border-b border-[var(--line)] px-6 py-5">
         <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
           {t('insights.bandDistribution')}
         </h2>
 
-        {/* Plain typographic 4-metric strip */}
         <div className="mb-5 grid grid-cols-2 divide-x divide-[var(--line)] rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] sm:grid-cols-4">
           <div className="px-4 py-3">
             <div className="text-[10px] uppercase tracking-wider text-[var(--ink-3)]">
@@ -148,46 +174,30 @@ export function InsightsPage() {
           </div>
         </div>
 
-        {/* 3-Column Hairline Distribution Grid */}
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-          <div className="space-y-4">
-            <div>
-              <div className="mb-2 text-xs font-medium text-[var(--ink)]">
-                {t('insights.byMediaKind')}
-              </div>
-              <HorizontalBarList
-                items={dist.by_media_kind.map((m) => ({
-                  key: m.kind,
-                  label: t(`media.${m.kind}` as 'media.image'),
-                  count: m.count,
-                }))}
-                onSelect={(k) => navigate(buildLibraryUrl({ q: `type:${k}` }))}
-              />
-            </div>
-            <div>
-              <div className="mb-2 text-xs font-medium text-[var(--ink)]">
-                {t('insights.bySource')}
-              </div>
-              <HorizontalBarList
-                accent="var(--signal)"
-                items={dist.by_source_type.map((s) => ({
-                  key: s.source,
-                  label: t(`source.${s.source}` as 'source.local'),
-                  count: s.count,
-                }))}
-                onSelect={(s) => navigate(buildLibraryUrl({ q: `source:${s}` }))}
-              />
-            </div>
-          </div>
+        {/* 2x2 Visual Chart Studio */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <InteractiveRingChart
+            mediaSlices={mediaSlices}
+            stageSlices={stageSlices}
+            sourceSlices={sourceSlices}
+            onSelectQuery={(q) => navigate(buildLibraryUrl({ q }))}
+          />
 
-          <div className="space-y-4">
+          <StackedVelocityChart points={dist.daily_velocity} />
+
+          <TagCooccurrenceMatrix
+            pairs={cooccurrence}
+            onSelectPair={(a, b) => navigate(buildLibraryUrl({ q: `tag:${a} tag:${b}` }))}
+          />
+
+          <div className="flex flex-col justify-between gap-4 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] p-4">
             <div>
-              <div className="mb-2 text-xs font-medium text-[var(--ink)]">
-                {t('insights.topTags')}
-              </div>
+              <h3 className="mb-2.5 text-xs font-semibold text-[var(--ink)]">
+                {ct('charts.paletteSpectrum')}
+              </h3>
               <HorizontalBarList
-                accent="var(--ink-2)"
-                items={dist.top_tags.slice(0, 8).map((tg) => ({
+                accent="var(--chart-1, #2563eb)"
+                items={dist.top_tags.slice(0, 6).map((tg) => ({
                   key: tg.tag,
                   label: `#${tg.tag}`,
                   count: tg.count,
@@ -198,7 +208,7 @@ export function InsightsPage() {
 
             {dist.top_colors.length > 0 && (
               <div>
-                <div className="mb-2 text-xs font-medium text-[var(--ink)]">
+                <div className="mb-1.5 text-[11px] font-medium text-[var(--ink-2)]">
                   {t('insights.colorSpectrum')}
                 </div>
                 <div className="flex h-6 overflow-hidden rounded-[4px] border border-[var(--line)]">
@@ -215,15 +225,6 @@ export function InsightsPage() {
                 </div>
               </div>
             )}
-          </div>
-
-          <div>
-            <div className="mb-2 text-xs font-medium text-[var(--ink)]">
-              {t('insights.velocity14d')}
-            </div>
-            <div className="rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-3">
-              <VelocitySparkline points={dist.daily_velocity} />
-            </div>
           </div>
         </div>
       </section>
@@ -243,12 +244,14 @@ export function InsightsPage() {
         />
 
         <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-2">
-          {/* Monetization Summary */}
           <div className="grid grid-cols-2 divide-x divide-y divide-[var(--line)] rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)]">
             {[
               [t('insights.activeProjects'), String(funnel.active_projects)],
               [t('insights.realizedProjects'), String(funnel.realized_projects)],
-              [t('insights.monetizedPacks'), `${funnel.monetized_packs} (${funnel.total_exports} exp)`],
+              [
+                t('insights.monetizedPacks'),
+                `${funnel.monetized_packs} · ${ct('charts.exportsShort', { count: funnel.total_exports })}`,
+              ],
               [t('monetize.trackedRevenue'), formatRevenue(funnel.total_revenue_cents, funnel.currency)],
             ].map(([label, val]) => (
               <div key={label} className="p-3.5">
@@ -260,7 +263,6 @@ export function InsightsPage() {
             ))}
           </div>
 
-          {/* Actionable Next-to-Push Queue */}
           <div className="rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)]">
             <div className="border-b border-[var(--line)] px-3.5 py-2 text-xs font-medium text-[var(--ink)]">
               {t('insights.nextActions')}
@@ -312,7 +314,6 @@ export function InsightsPage() {
         </div>
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          {/* Top MCP Tools Table */}
           <div className="rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)]">
             <div className="border-b border-[var(--line)] px-3.5 py-2 text-xs font-medium text-[var(--ink)]">
               {t('insights.topTools')}
@@ -328,7 +329,9 @@ export function InsightsPage() {
                       <span>{tool.calls}×</span>
                       <span>{tool.avg_ms}ms</span>
                       {tool.error_count > 0 && (
-                        <span className="text-[var(--danger)]">{tool.error_count} err</span>
+                        <span className="text-[var(--danger)]">
+                          {ct('charts.errorsShort', { count: tool.error_count })}
+                        </span>
                       )}
                     </div>
                   </div>
@@ -337,7 +340,6 @@ export function InsightsPage() {
             )}
           </div>
 
-          {/* Recent AI & Undoable Changes Feed */}
           <div className="rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)]">
             <div className="border-b border-[var(--line)] px-3.5 py-2 text-xs font-medium text-[var(--ink)]">
               {t('insights.recentActivity')}
@@ -348,7 +350,7 @@ export function InsightsPage() {
                   <div className="min-w-0">
                     <div className="truncate text-[var(--ink)]">{chg.summary}</div>
                     <div className="font-mono text-[10px] text-[var(--ink-3)]">
-                      {chg.actor} · {chg.affected_count} items
+                      {chg.actor} · {ct('charts.itemsAffected', { count: chg.affected_count })}
                     </div>
                   </div>
                   {!daemonReadonly && !chg.undone && (

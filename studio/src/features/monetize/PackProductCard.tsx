@@ -1,10 +1,22 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, Copy, Download, ExternalLink, Eye, Layers, ShieldCheck } from 'lucide-react'
-import { getProjectPackAudit } from '../../api/endpoints/projects'
+import {
+  AlertTriangle,
+  Copy,
+  Download,
+  ExternalLink,
+  Eye,
+  Globe,
+  Layers,
+  ShieldCheck,
+} from 'lucide-react'
+import { getProjectPackAudit, type ShowcaseLocale } from '../../api/endpoints/projects'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { CreatorProjectDTO, UpdateProjectRequest } from '../../api/types.gen'
 import { Button } from '../../components/ui/Button'
+import { CustomSelect } from '../../components/ui/CustomSelect'
 import { useI18n } from '../../i18n'
+import { useCraftT } from '../../i18n/craftCopy'
 import { queryKeys } from '../../state/queryClient'
 import { formatMoney, projectItemCount, resolveCommercialTab } from './monetizeCopy'
 import { PackPricingBar } from './PackPricingBar'
@@ -13,7 +25,7 @@ interface PackProductCardProps {
   project: CreatorProjectDTO
   readOnly: boolean
   exporting: boolean
-  onPreviewStorefront: () => void
+  onPreviewStorefront: (locale: ShowcaseLocale) => void
   onExportPack: () => void
   onCopyListing: () => void
   onOpenBuild: () => void
@@ -36,7 +48,12 @@ export function PackProductCard({
   onOpenBuild,
   onUpdatePricing,
 }: PackProductCardProps) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
+  const { ct } = useCraftT()
+  const [storefrontLocale, setStorefrontLocale] = useState<ShowcaseLocale>(
+    locale === 'zh-CN' ? 'bilingual' : 'en',
+  )
+
   const activeTab = resolveCommercialTab(project)
   const itemCount = projectItemCount(project)
   const isFree = project.license_tier === 'free' || project.price_cents === 0
@@ -53,6 +70,12 @@ export function PackProductCard({
   })
   const audit = auditQuery.data
 
+  const localeOptions = [
+    { value: 'zh-CN', label: ct('storefront.localeZh') },
+    { value: 'en', label: ct('storefront.localeEn') },
+    { value: 'bilingual', label: ct('storefront.localeBilingual') },
+  ]
+
   return (
     <article
       data-testid={`monetize-row-${project.id}`}
@@ -64,7 +87,7 @@ export function PackProductCard({
           <img src={coverSrc} alt={project.title} loading="lazy" className="h-full w-full object-cover" />
           <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 to-transparent px-3.5 py-2 text-[10px] font-mono text-white">
             <span className="truncate">{project.slug}.weftpack</span>
-            <span className="rounded-[4px] bg-black/55 px-1.5 py-0.5 uppercase">
+            <span className="rounded-[4px] bg-black/55 px-1.5 py-0.5 font-sans">
               {t(`stage.${project.stage}` as const)}
             </span>
           </div>
@@ -80,7 +103,7 @@ export function PackProductCard({
                   {t('monetize.includedItems', { count: itemCount })}
                 </span>
               )}
-              <span className="rounded-[4px] border border-[var(--line)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-2)]">
+              <span className="rounded-[4px] border border-[var(--line)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] text-[var(--ink-2)]">
                 {t(`stage.${project.stage}` as const)}
               </span>
             </div>
@@ -89,8 +112,8 @@ export function PackProductCard({
             <span className="truncate font-mono text-[20px] font-semibold tracking-tight text-[var(--ink)]/15 select-none">
               {project.slug.toUpperCase()}
             </span>
-            <span className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]">
-              PORTABLE ARCHIVE
+            <span className="shrink-0 text-[10px] tracking-wider text-[var(--ink-3)]">
+              {ct('monetize.portableArchive')}
             </span>
           </div>
         </div>
@@ -112,7 +135,7 @@ export function PackProductCard({
             </div>
             <div className="shrink-0 text-right">
               <div className="font-mono text-base font-semibold tabular-nums text-[var(--ink)]">
-                {isFree ? 'Free' : formatMoney(project.price_cents, cur)}
+                {isFree ? ct('monetize.freeLabel') : formatMoney(project.price_cents, cur)}
               </div>
               <div className="font-mono text-[10px] uppercase text-[var(--ink-3)]">
                 {activeTab === 'mit' ? 'MIT' : activeTab === 'private' ? t('monetize.licensePrivate') : cur}
@@ -165,11 +188,21 @@ export function PackProductCard({
 
         {/* Commercial Actions Row */}
         <div className="mt-3.5 flex flex-wrap items-center gap-1.5 border-t border-[var(--line)] pt-3">
+          <CustomSelect
+            value={storefrontLocale}
+            onChange={(val) => setStorefrontLocale(val as ShowcaseLocale)}
+            options={localeOptions}
+            variant="compact"
+            leadingIcon={<Globe className="h-3 w-3" />}
+            ariaLabel={ct('storefront.localeLabel')}
+            dataTestId={`pack-storefront-locale-${project.id}`}
+            className="w-24"
+          />
           <Button
             size="xs"
             variant="primary"
             data-testid={`monetize-preview-${project.id}`}
-            onClick={onPreviewStorefront}
+            onClick={() => onPreviewStorefront(storefrontLocale)}
           >
             <Eye className="h-3 w-3" />
             <span>{t('monetize.storefrontPreview')}</span>

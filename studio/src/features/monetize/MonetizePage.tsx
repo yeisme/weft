@@ -8,6 +8,7 @@ import {
   importPack,
   listProjects,
   updateProject,
+  type ShowcaseLocale,
 } from '../../api/endpoints/projects'
 import type {
   CreatorProjectDTO,
@@ -18,6 +19,7 @@ import { buildBuildUrl } from '../../app/router'
 import { Button } from '../../components/ui/Button'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
+import { useCraftT } from '../../i18n/craftCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { buildGumroadXListingMarkdown, formatMoney } from './monetizeCopy'
@@ -26,7 +28,8 @@ import { PackProductCard } from './PackProductCard'
 import { StorefrontPreviewModal } from './StorefrontPreviewModal'
 
 export function MonetizePage() {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
+  const { ct } = useCraftT()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
@@ -35,7 +38,10 @@ export function MonetizePage() {
   const importRef = useRef<HTMLInputElement>(null)
   const [importFile, setImportFile] = useState<File | null>(null)
   const [importPreview, setImportPreview] = useState<ImportPackResponse | null>(null)
-  const [previewProject, setPreviewProject] = useState<CreatorProjectDTO | null>(null)
+  const [previewState, setPreviewState] = useState<{
+    project: CreatorProjectDTO
+    locale: ShowcaseLocale
+  } | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [newOpen, setNewOpen] = useState(false)
 
@@ -183,7 +189,7 @@ export function MonetizePage() {
             <span>{t('monetize.privacyBadge')}</span>
           </span>
           <span className="hidden font-mono text-[10px] text-[var(--ink-3)] sm:inline">
-            .weftpack · SHA-256 · Sandboxed Storefront
+            {ct('monetize.archiveMeta')}
           </span>
         </div>
 
@@ -218,10 +224,10 @@ export function MonetizePage() {
                 project={prj}
                 readOnly={daemonReadonly}
                 exporting={busyId === prj.id}
-                onPreviewStorefront={() => setPreviewProject(prj)}
+                onPreviewStorefront={(loc) => setPreviewState({ project: prj, locale: loc })}
                 onExportPack={() => void handleExport(prj)}
                 onCopyListing={async () => {
-                  await host.copyText(buildGumroadXListingMarkdown(prj))
+                  await host.copyText(buildGumroadXListingMarkdown(prj, locale))
                   pushToast({ tone: 'success', title: t('monetize.listingMdCopied') })
                 }}
                 onOpenBuild={() => navigate(buildBuildUrl(prj.id))}
@@ -235,8 +241,9 @@ export function MonetizePage() {
       </div>
 
       <StorefrontPreviewModal
-        project={previewProject}
-        onClose={() => setPreviewProject(null)}
+        project={previewState?.project ?? null}
+        initialLocale={previewState?.locale}
+        onClose={() => setPreviewState(null)}
       />
 
       <NewPackModal

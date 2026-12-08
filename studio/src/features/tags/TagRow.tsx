@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { GitMerge, Pencil, Pin, Trash2 } from 'lucide-react'
-import type { TagItemDTO } from '../../api/types.gen'
+import type { TagWithPreviewDTO } from '../../api/endpoints/tags'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect, type CustomSelectOption } from '../../components/ui/CustomSelect'
 import { useI18n } from '../../i18n'
 
 interface TagRowProps {
-  tag: TagItemDTO
+  tag: TagWithPreviewDTO
   groupOptions: readonly CustomSelectOption[]
   readOnly: boolean
   onFilter: () => void
@@ -31,6 +31,8 @@ export function TagRow({
   const { t } = useI18n()
   const [mode, setMode] = useState<'idle' | 'rename' | 'merge'>('idle')
   const [draft, setDraft] = useState('')
+
+  const palette = (tag.palette ?? []).slice(0, 3)
 
   const submitRename = async () => {
     const clean = draft.trim().replace(/^#/, '')
@@ -85,14 +87,27 @@ export function TagRow({
             </Button>
           </div>
         ) : (
-          <button
-            type="button"
-            onClick={onFilter}
-            className="inline-flex items-center gap-1.5 font-medium text-[var(--ink)] hover:text-[var(--signal)] cursor-pointer"
-          >
-            {tag.pinned && <Pin className="h-3 w-3 text-[var(--star)]" />}
-            <span className="truncate">#{tag.key}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onFilter}
+              className="inline-flex min-w-0 items-center gap-1.5 font-medium text-[var(--ink)] hover:text-[var(--signal)] cursor-pointer"
+            >
+              {tag.pinned && <Pin className="h-3 w-3 shrink-0 text-[var(--star)]" />}
+              <span className="truncate">#{tag.key}</span>
+            </button>
+            {palette.length > 0 && (
+              <span className="inline-flex shrink-0 items-center gap-0.5">
+                {palette.map((hex) => (
+                  <span
+                    key={hex}
+                    className="h-2 w-2 rounded-full border border-black/10"
+                    style={{ backgroundColor: hex }}
+                  />
+                ))}
+              </span>
+            )}
+          </div>
         )}
       </div>
 

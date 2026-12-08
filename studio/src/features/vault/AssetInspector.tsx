@@ -2,6 +2,11 @@ import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ExternalLink, Sparkles } from 'lucide-react'
 import {
+  listTranslations,
+  translationQueryKeys,
+  type TranslationLocale,
+} from '../../api/endpoints/translate'
+import {
   autoTagAsset,
   deleteAsset,
   formatTagLabel,
@@ -10,6 +15,8 @@ import {
   summarizeAsset,
 } from '../../api/endpoints/vault'
 import type { AssetDTO, AssetStage, QAStatus } from '../../api/types.gen'
+import { AssetTranslationFields } from '../../components/translation/AssetTranslationFields'
+import { BilingualBar, type BilingualViewMode } from '../../components/translation/BilingualBar'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
@@ -52,9 +59,19 @@ export function AssetInspector({
     initialData: initialAsset?.id === assetId ? initialAsset : undefined,
   })
 
+  const translationsQuery = useQuery({
+    queryKey: translationQueryKeys.entity('asset', assetId ?? ''),
+    queryFn: ({ signal }) => listTranslations('asset', assetId!, signal),
+    enabled: Boolean(assetId),
+    retry: false,
+    staleTime: 20_000,
+  })
+
   const asset = assetQuery.data ?? (initialAsset?.id === assetId ? initialAsset : undefined)
   const assetKey = asset ? `${asset.id}:${asset.revision}` : ''
+  const translations = useMemo(() => translationsQuery.data?.items ?? [], [translationsQuery.data?.items])
 
+  const [bilingualView, setBilingualView] = useState<BilingualViewMode>('original')
   const [draftState, setDraftState] = useState({
     key: '',
     title: '',
@@ -92,6 +109,7 @@ export function AssetInspector({
     void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
     void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
     void qc.invalidateQueries({ queryKey: queryKeys.tags })
+    void qc.invalidateQueries({ queryKey: translationQueryKeys.entity('asset', next.id) })
     onUpdated?.(next)
   }
 
@@ -149,6 +167,18 @@ export function AssetInspector({
       pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
     }
   }
+
+  const activeLocaleView: TranslationLocale | null =
+    bilingualView === 'zh-CN' || bilingualView === 'en' ? bilingualView : null
+  const activeTranslation = activeLocaleView
+    ? translations.find((item) => item.locale === activeLocaleView)
+    : undefined
+
+  const sourceLabel = (() => {
+    const key = `source.${asset.source_type}` as 'source.local'
+    const translated = t(key)
+    return translated !== key ? translated : asset.source_type
+  })()
 
   return (
     <div data-testid="asset-inspector-details" className="h-full overflow-y-auto p-3.5 text-xs">
@@ -226,52 +256,74 @@ export function AssetInspector({
         }}
       />
 
-      {/* Summary & Notes */}
+      {/* Bilingual Version Switcher + Summary & Notes */}
       <section className="space-y-2 border-b border-[var(--line)] py-3">
-        <div className="flex items-center justify-between">
-          <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
-            {t('inspector.summary')}
-          </span>
-          {!readOnly && (
-            <button
-              type="button"
-              disabled={busyAi}
-              onClick={() => void handleSummarize()}
-              className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] font-medium text-[var(--signal)] hover:bg-[var(--signal-bg)] cursor-pointer disabled:opacity-40"
-            >
-              <Sparkles className="h-3 w-3" />
-              <span>{t('inspector.summarize')}</span>
-            </button>
-          )}
-        </div>
-        <textarea
-          rows={2}
-          disabled={readOnly}
-          value={activeDraft.summary}
-          onChange={(e) => setDraftState({ ...activeDraft, summary: e.target.value })}
-          onBlur={() => {
-            if (activeDraft.summary !== (asset.summary ?? '')) {
-              void savePatch({ summary: activeDraft.summary })
-            }
-          }}
-          placeholder={t('inspector.summaryPlaceholder')}
-          className="w-full resize-none rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] p-2 text-[11px] leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+        <BilingualBar
+          entityType="asset"
+          entityId={asset.id}
+          activeView={bilingualView}
+          onChangeView={setBilingualView}
+          translations={translations}
+          readOnly={readOnly}
+          compact
+          allowBilingualSplit={false}
         />
 
-        <span className="block text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
-          {t('inspector.notes')}
-        </span>
-        <textarea
-          rows={3}
-          disabled={readOnly}
-          value={activeDraft.note}
-          onChange={(e) => setDraftState({ ...activeDraft, note: e.target.value })}
-          onBlur={() => {
-            if (activeDraft.note !== (asset.note ?? '')) void savePatch({ note: activeDraft.note })
-          }}
-          placeholder={t('inspector.notePlaceholder')}
-          className="w-full resize-none rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] p-2 text-[11px] leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
-        />
+        {activeLocaleView ? (
+          <AssetTranslationFields
+            assetId={asset.id}
+            targetLocale={activeLocaleView}
+            translation={activeTranslation}
+            readOnly={readOnly}
+          />
+        ) : (
+          <>
+            <div className="flex items-center justify-between pt-1">
+              <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
+                {t('inspector.summary')}
+              </span>
+              {!readOnly && (
+                <button
+                  type="button"
+                  disabled={busyAi}
+                  onClick={() => void handleSummarize()}
+                  className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] font-medium text-[var(--signal)] hover:bg-[var(--signal-bg)] cursor-pointer disabled:opacity-40"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  <span>{t('inspector.summarize')}</span>
+                </button>
+              )}
+            </div>
+            <textarea
+              rows={2}
+              disabled={readOnly}
+              value={activeDraft.summary}
+              onChange={(e) => setDraftState({ ...activeDraft, summary: e.target.value })}
+              onBlur={() => {
+                if (activeDraft.summary !== (asset.summary ?? '')) {
+                  void savePatch({ summary: activeDraft.summary })
+                }
+              }}
+              placeholder={t('inspector.summaryPlaceholder')}
+              className="w-full resize-none rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] p-2 text-[11px] leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+            />
+
+            <span className="block text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
+              {t('inspector.notes')}
+            </span>
+            <textarea
+              rows={3}
+              disabled={readOnly}
+              value={activeDraft.note}
+              onChange={(e) => setDraftState({ ...activeDraft, note: e.target.value })}
+              onBlur={() => {
+                if (activeDraft.note !== (asset.note ?? '')) void savePatch({ note: activeDraft.note })
+              }}
+              placeholder={t('inspector.notePlaceholder')}
+              className="w-full resize-none rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] p-2 text-[11px] leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+            />
+          </>
+        )}
       </section>
 
       {/* Source & Timestamps */}
@@ -288,7 +340,7 @@ export function AssetInspector({
         )}
         <div className="flex items-center justify-between">
           <span className="text-[var(--ink-3)]">{t('inspector.source')}</span>
-          <span className="font-mono text-[10px]">{asset.source_type}</span>
+          <span className="text-[11px] text-[var(--ink-2)]">{sourceLabel}</span>
         </div>
         <div className="flex items-center justify-between">
           <span className="text-[var(--ink-3)]">{t('inspector.added')}</span>

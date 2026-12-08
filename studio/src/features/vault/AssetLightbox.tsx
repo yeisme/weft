@@ -1,8 +1,17 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, PanelRightClose, PanelRightOpen, Star, X } from 'lucide-react'
+import {
+  listTranslations,
+  translationQueryKeys,
+  type TranslationLocale,
+} from '../../api/endpoints/translate'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO, QAStatus } from '../../api/types.gen'
+import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
+import { BilingualBar, type BilingualViewMode } from '../../components/translation/BilingualBar'
 import { useI18n } from '../../i18n'
+import { useCraftT } from '../../i18n/craftCopy'
 import { AssetInspector } from './AssetInspector'
 import { AudioStage } from './media/AudioStage'
 import { DocumentStage } from './media/DocumentStage'
@@ -45,9 +54,26 @@ export function AssetLightbox({
   onFilterByTag,
   onSelectAssetId,
 }: AssetLightboxProps) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
+  const { ct } = useCraftT()
   const [backdrop, setBackdrop] = useState<LightboxBackdrop>('checker')
   const [inspectorOpen, setInspectorOpen] = useState(true)
+  const [bilingualView, setBilingualView] = useState<BilingualViewMode>('original')
+
+  const blob = asset?.blob
+  const mediaKind = asset ? resolveAssetMediaKind(asset) : 'image'
+  const isHtmlOrSvg = asset ? isSandboxedHtmlOrSvg(blob?.mime, mediaKind) : false
+  const isPdf = (blob?.mime ?? '').toLowerCase() === 'application/pdf'
+  const supportsBilingualDoc = Boolean(asset) && mediaKind === 'document' && !isHtmlOrSvg && !isPdf
+
+  const translationsQuery = useQuery({
+    queryKey: translationQueryKeys.entity('asset', asset?.id ?? ''),
+    queryFn: ({ signal }) => listTranslations('asset', asset!.id, signal),
+    enabled: supportsBilingualDoc && Boolean(asset?.id),
+    retry: false,
+    staleTime: 20_000,
+  })
+  const translations = useMemo(() => translationsQuery.data?.items ?? [], [translationsQuery.data?.items])
 
   useEffect(() => {
     if (!asset) return
@@ -63,12 +89,7 @@ export function AssetLightbox({
       }
       if (editable) return
       const kind = resolveAssetMediaKind(asset)
-      if (
-        e.key === ' ' &&
-        kind !== 'video' &&
-        kind !== 'audio' &&
-        !target?.closest('button, a')
-      ) {
+      if (e.key === ' ' && kind !== 'video' && kind !== 'audio' && !target?.closest('button, a')) {
         e.preventDefault()
         onClose()
         return
@@ -99,14 +120,27 @@ export function AssetLightbox({
 
   if (!asset) return null
 
-  const blob = asset.blob
-  const mediaKind = resolveAssetMediaKind(asset)
-  const useSandboxedDocument =
-    mediaKind === 'document' ||
-    mediaKind === 'interactive' ||
-    isSandboxedHtmlOrSvg(blob?.mime, mediaKind)
+  const useSandboxedDocument = mediaKind === 'document' || mediaKind === 'interactive' || isHtmlOrSvg
   const originalUrl = asset.content_url || resolveAssetMediaUrl(asset.id, 'original')
   const imageUrl = asset.preview_url || resolveAssetMediaUrl(asset.id, 'preview1024')
+  const targetLocale: TranslationLocale =
+    bilingualView === 'zh-CN' || bilingualView === 'en'
+      ? bilingualView
+      : locale === 'zh-CN'
+        ? 'en'
+        : 'zh-CN'
+  const activeTr = translations.find((tr) => tr.locale === targetLocale)
+  const translatedMarkdown = activeTr
+    ? [
+        activeTr.title ? `# ${activeTr.title}` : '',
+        activeTr.summary ? `> ${activeTr.summary}` : '',
+        activeTr.markdown_doc || activeTr.note || '',
+      ]
+        .filter(Boolean)
+        .join('\n\n')
+    : ''
+
+  const mediaKindLabel = t(`media.${mediaKind}` as 'media.image')
 
   return (
     <div
@@ -129,6 +163,58 @@ export function AssetLightbox({
             mime={blob?.mime}
             durationMs={blob?.duration_ms}
           />
+        ) : supportsBilingualDoc && bilingualView !== 'original' ? (
+          <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--bg-canvas)] px-6 pb-14 pt-16">
+            <div
+              className={`mx-auto grid min-h-0 w-full max-w-5xl flex-1 gap-3 overflow-hidden ${
+                bilingualView === 'bilingual' ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1'
+              }`}
+            >
+              {bilingualView === 'bilingual' && (
+                <div className="flex min-h-0 flex-col overflow-hidden rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)]">
+                  <div className="border-b border-[var(--line)] bg-[var(--bg-rail)] px-3 py-1.5 text-[10px] font-medium text-[var(--ink-2)]">
+                    {ct('bilingual.leftSource')}
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-auto p-4">
+                    <WeftMarkdown
+                      content={[
+                        asset.title ? `# ${asset.title}` : '',
+                        asset.summary ? `> ${asset.summary}` : '',
+                        asset.note || asset.excerpt || '',
+                      ]
+                        .filter(Boolean)
+                        .join('\n\n')}
+                      showToolbar={false}
+                      onAssetClick={onSelectAssetId}
+                    />
+                  </div>
+                </div>
+              )}
+              <div className="flex min-h-0 flex-col overflow-hidden rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)]">
+                <div className="flex items-center justify-between border-b border-[var(--line)] bg-[var(--bg-rail)] px-3 py-1.5 text-[10px] font-medium text-[var(--ink-2)]">
+                  <span>{targetLocale === 'zh-CN' ? '中文' : 'English'}</span>
+                  {activeTr?.stale && (
+                    <span className="text-[var(--star)]">{ct('bilingual.stale')}</span>
+                  )}
+                </div>
+                <div className="min-h-0 flex-1 overflow-auto p-4">
+                  {translatedMarkdown ? (
+                    <WeftMarkdown
+                      content={translatedMarkdown}
+                      showToolbar={bilingualView !== 'bilingual'}
+                      onAssetClick={onSelectAssetId}
+                    />
+                  ) : (
+                    <div className="flex h-full items-center justify-center p-6 text-center text-xs text-[var(--ink-3)]">
+                      {ct('bilingual.emptyHint', {
+                        locale: targetLocale === 'zh-CN' ? '中文' : 'English',
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
         ) : useSandboxedDocument ? (
           <DocumentStage
             src={originalUrl}
@@ -150,16 +236,33 @@ export function AssetLightbox({
 
         {/* Top-left metadata pill */}
         <div className="weft-glass absolute left-3 top-3 z-10 flex items-center gap-2 rounded-[6px] px-2.5 py-1 text-[11px] text-[var(--ink)]">
-          <span className="max-w-[220px] truncate font-medium">{asset.title || asset.id}</span>
+          <span className="max-w-[200px] truncate font-medium">{asset.title || asset.id}</span>
           {blob?.width && blob?.height && (
             <span className="font-mono text-[var(--ink-2)]">
               {blob.width}×{blob.height}
             </span>
           )}
-          <span className="rounded-[4px] bg-[var(--bg-rail)] px-1.5 py-0.5 font-mono text-[9px] uppercase text-[var(--ink-3)]">
-            {mediaKind}
+          <span className="rounded-[4px] bg-[var(--bg-rail)] px-1.5 py-0.5 text-[10px] text-[var(--ink-2)]">
+            {mediaKindLabel}
           </span>
         </div>
+
+        {/* Top-center bilingual toggle for document/note assets */}
+        {supportsBilingualDoc && (
+          <div className="weft-glass absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-[6px] px-2 py-1">
+            <BilingualBar
+              entityType="asset"
+              entityId={asset.id}
+              activeView={bilingualView}
+              onChangeView={setBilingualView}
+              translations={translations}
+              bilingualTarget={targetLocale}
+              readOnly={readOnly}
+              compact
+              allowBilingualSplit
+            />
+          </div>
+        )}
 
         {/* Top-right controls */}
         <div className="absolute right-3 top-3 z-10 flex items-center gap-1.5">

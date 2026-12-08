@@ -1,29 +1,25 @@
 import { useMemo, useState } from 'react'
 import {
-  AlertTriangle,
   ChevronDown,
   ChevronRight,
   Columns2,
   Copy,
   Eye,
   FileCode2,
-  Info,
-  Lightbulb,
   ListTree,
-  ShieldAlert,
 } from 'lucide-react'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
+import { useCraftT } from '../../i18n/craftCopy'
 import { useUIStore } from '../../state/ui'
-import { parseMarkdownBlocks } from './markdownBlocks'
+import type { AssetPreviewMeta } from './AssetRefChip'
 import {
-  ALERT_META,
-  extractMarkdownSections,
-  parseAlertMarker,
-  type AlertKind,
-} from './markdownTokens'
-import { WeftMarkdownCodeBlock } from './WeftMarkdownCodeBlock'
-import { renderInlineMarkdown } from './WeftMarkdownInline'
+  computeMarkdownStats,
+  parseMarkdownBlocks,
+  stripMarkdownToPlainText,
+} from './markdownBlocks'
+import { extractMarkdownSections } from './markdownTokens'
+import { WeftMarkdownBlocks } from './WeftMarkdownBlocks'
 
 export type MarkdownViewMode = 'rendered' | 'source' | 'split'
 
@@ -32,27 +28,16 @@ export interface WeftMarkdownProps {
   className?: string
   compact?: boolean
   showToolbar?: boolean
+  showMetaStrip?: boolean
   defaultMode?: MarkdownViewMode
   emptyText?: string
   maxHeightClass?: string
   testId?: string
   assetTitleMap?: Record<string, string>
+  assetMetaMap?: Record<string, AssetPreviewMeta>
   onVariableClick?: (varName: string) => void
   onAssetClick?: (assetId: string) => void
-}
-
-function renderAlertIcon(kind: AlertKind) {
-  switch (kind) {
-    case 'TIP':
-      return <Lightbulb className="h-3.5 w-3.5 shrink-0" />
-    case 'WARNING':
-      return <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-    case 'CAUTION':
-    case 'IMPORTANT':
-      return <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
-    default:
-      return <Info className="h-3.5 w-3.5 shrink-0" />
-  }
+  onToggleTask?: (lineIndex: number, nextChecked: boolean) => void
 }
 
 export function WeftMarkdown({
@@ -60,16 +45,19 @@ export function WeftMarkdown({
   className = '',
   compact = false,
   showToolbar = true,
+  showMetaStrip = true,
   defaultMode = 'rendered',
   emptyText,
   maxHeightClass = '',
   testId = 'weft-markdown',
   assetTitleMap,
+  assetMetaMap,
   onVariableClick,
   onAssetClick,
+  onToggleTask,
 }: WeftMarkdownProps) {
-  const { locale, t } = useI18n()
-  const isZh = locale === 'zh-CN'
+  const { t } = useI18n()
+  const { isZh, ct } = useCraftT()
   const pushToast = useUIStore((s) => s.pushToast)
 
   const [mode, setMode] = useState<MarkdownViewMode>(defaultMode)
@@ -77,6 +65,8 @@ export function WeftMarkdown({
 
   const sections = useMemo(() => extractMarkdownSections(content), [content])
   const blocks = useMemo(() => parseMarkdownBlocks(content), [content])
+  const stats = useMemo(() => computeMarkdownStats(content), [content])
+
   const sectionByTitle = useMemo(() => {
     const map = new Map<string, { id: string; rawMarkdown: string }>()
     for (const sec of sections) {
@@ -90,6 +80,16 @@ export function WeftMarkdown({
     pushToast({ tone: 'success', title: t('markdown.sectionCopied') })
   }
 
+  const handleCopyPlain = async () => {
+    await host.copyText(stripMarkdownToPlainText(content))
+    pushToast({ tone: 'success', title: ct('md.plainCopied') })
+  }
+
+  const handleCopyMarkdown = async () => {
+    await host.copyText(content)
+    pushToast({ tone: 'success', title: ct('md.markdownCopied') })
+  }
+
   if (!content.trim()) {
     return (
       <div data-testid={testId} className={`text-xs text-[var(--ink-3)] ${className}`}>
@@ -98,11 +98,28 @@ export function WeftMarkdown({
     )
   }
 
+  const countLabel =
+    isZh || stats.cjkChars > stats.words
+      ? ct('md.chars', { count: stats.totalUnits.toLocaleString() })
+      : ct('md.words', { count: stats.totalUnits.toLocaleString() })
+
   return (
     <div data-testid={testId} data-mode={mode} className={`flex min-h-0 flex-col ${className}`}>
-      {showToolbar && (
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
+      {(showToolbar || showMetaStrip) && (
+        <div
+          data-testid="weft-md-meta-strip"
+          className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-2 text-[10px] text-[var(--ink-3)]"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            {showMetaStrip && stats.totalUnits > 0 && (
+              <span className="font-mono tabular-nums text-[var(--ink-2)]">
+                {countLabel} · {ct('md.readMin', { min: stats.readingMinutes })}
+                {stats.tasksTotal > 0 && (
+                  <> · {ct('md.taskProgress', { done: stats.tasksDone, total: stats.tasksTotal })}</>
+                )}
+              </span>
+            )}
+
             {sections.length >= 2 && (
               <button
                 type="button"
@@ -119,34 +136,59 @@ export function WeftMarkdown({
             )}
           </div>
 
-          <div
-            role="group"
-            aria-label="Markdown view mode"
-            className="inline-flex items-center rounded-[5px] border border-[var(--line)] bg-[var(--bg-rail)] p-0.5 text-[10px]"
-          >
-            {(
-              [
-                ['rendered', Eye, t('markdown.modeRendered')],
-                ['source', FileCode2, t('markdown.modeSource')],
-                ['split', Columns2, t('markdown.modeSplit')],
-              ] as const
-            ).map(([m, Icon, label]) => (
-              <button
-                key={m}
-                type="button"
-                data-testid={`weft-md-mode-${m}`}
-                aria-pressed={mode === m}
-                onClick={() => setMode(m)}
-                className={`inline-flex items-center gap-1 rounded-[4px] px-2 py-0.5 font-medium transition-colors cursor-pointer ${
-                  mode === m
-                    ? 'bg-[var(--bg-surface)] text-[var(--ink)] shadow-2xs'
-                    : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-                }`}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {showMetaStrip && (
+              <div className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyPlain()}
+                  className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+                >
+                  <Copy className="h-2.5 w-2.5" />
+                  <span>{ct('md.copyPlain')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyMarkdown()}
+                  className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+                >
+                  <FileCode2 className="h-2.5 w-2.5" />
+                  <span>{ct('md.copyMarkdown')}</span>
+                </button>
+              </div>
+            )}
+
+            {showToolbar && (
+              <div
+                role="group"
+                aria-label="Markdown view mode"
+                className="inline-flex items-center rounded-[5px] border border-[var(--line)] bg-[var(--bg-rail)] p-0.5 text-[10px]"
               >
-                <Icon className="h-3 w-3" />
-                <span>{label}</span>
-              </button>
-            ))}
+                {(
+                  [
+                    ['rendered', Eye, t('markdown.modeRendered')],
+                    ['source', FileCode2, t('markdown.modeSource')],
+                    ['split', Columns2, t('markdown.modeSplit')],
+                  ] as const
+                ).map(([m, Icon, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    data-testid={`weft-md-mode-${m}`}
+                    aria-pressed={mode === m}
+                    onClick={() => setMode(m)}
+                    className={`inline-flex items-center gap-1 rounded-[4px] px-2 py-0.5 font-medium transition-colors cursor-pointer ${
+                      mode === m
+                        ? 'bg-[var(--bg-surface)] text-[var(--ink)] shadow-2xs'
+                        : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    <Icon className="h-3 w-3" />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -154,7 +196,8 @@ export function WeftMarkdown({
       {tocOpen && sections.length >= 2 && (
         <nav
           data-testid="weft-md-toc"
-          className="mb-2 flex flex-wrap gap-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-rail)] p-2"
+          aria-label={ct('md.outlineJump')}
+          className="mb-2.5 flex flex-wrap gap-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-rail)] p-2"
         >
           {sections.map((sec) => (
             <button
@@ -185,112 +228,16 @@ export function WeftMarkdown({
                 : ''
             }`}
           >
-            {blocks.map((blk, bIdx) => {
-              if (blk.type === 'code') {
-                return <WeftMarkdownCodeBlock key={bIdx} code={blk.code} language={blk.language} />
-              }
-              if (blk.type === 'hr') return <hr key={bIdx} />
-              if (blk.type === 'heading') {
-                const sec = sectionByTitle.get(blk.text)
-                const inline = renderInlineMarkdown(blk.text, `h-${bIdx}`, onVariableClick, onAssetClick, assetTitleMap)
-                if (blk.level === 1) return <h1 key={bIdx} id={sec?.id}>{inline}</h1>
-                if (blk.level === 2) {
-                  return (
-                    <h2 key={bIdx} id={sec?.id} className="group flex items-center justify-between gap-2">
-                      <span>{inline}</span>
-                      {sec && (
-                        <button
-                          type="button"
-                          data-testid={`weft-copy-section-${sec.id}`}
-                          title={t('markdown.copySection')}
-                          onClick={() => void handleCopySection(sec.rawMarkdown)}
-                          className="inline-flex shrink-0 items-center gap-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] font-normal text-[var(--ink-3)] opacity-0 transition-opacity hover:text-[var(--ink)] group-hover:opacity-100 cursor-pointer"
-                        >
-                          <Copy className="h-2.5 w-2.5" />
-                          <span>{t('markdown.copySection')}</span>
-                        </button>
-                      )}
-                    </h2>
-                  )
-                }
-                if (blk.level === 3) return <h3 key={bIdx} id={sec?.id}>{inline}</h3>
-                return <h4 key={bIdx}>{inline}</h4>
-              }
-              if (blk.type === 'blockquote') {
-                const marker = parseAlertMarker(blk.text)
-                if (marker) {
-                  const meta = ALERT_META[marker.kind]
-                  return (
-                    <div
-                      key={bIdx}
-                      data-testid={`weft-alert-${marker.kind.toLowerCase()}`}
-                      className="my-2.5 rounded-[6px] border p-2.5 text-xs leading-relaxed"
-                      style={{ borderColor: meta.border, backgroundColor: meta.bg }}
-                    >
-                      <div
-                        className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide"
-                        style={{ color: meta.color }}
-                      >
-                        {renderAlertIcon(marker.kind)}
-                        <span>{isZh ? meta.labelZh : meta.labelEn}</span>
-                      </div>
-                      <div className="text-[var(--ink)]">
-                        {renderInlineMarkdown(marker.remainder, `al-${bIdx}`, onVariableClick, onAssetClick, assetTitleMap)}
-                      </div>
-                    </div>
-                  )
-                }
-                return (
-                  <blockquote key={bIdx}>
-                    {renderInlineMarkdown(blk.text, `bq-${bIdx}`, onVariableClick, onAssetClick, assetTitleMap)}
-                  </blockquote>
-                )
-              }
-              if (blk.type === 'table') {
-                return (
-                  <table key={bIdx}>
-                    <thead>
-                      <tr>
-                        {blk.headers.map((h, hIdx) => (
-                          <th key={hIdx}>{renderInlineMarkdown(h, `th-${bIdx}-${hIdx}`, onVariableClick, onAssetClick, assetTitleMap)}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {blk.rows.map((row, rIdx) => (
-                        <tr key={rIdx}>
-                          {row.map((cell, cIdx) => (
-                            <td key={cIdx}>
-                              {renderInlineMarkdown(cell, `td-${bIdx}-${rIdx}-${cIdx}`, onVariableClick, onAssetClick, assetTitleMap)}
-                            </td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )
-              }
-              if (blk.type === 'list') {
-                const ListTag = blk.ordered ? 'ol' : 'ul'
-                return (
-                  <ListTag key={bIdx}>
-                    {blk.items.map((item, iIdx) => (
-                      <li key={iIdx} className={item.checked !== undefined ? 'task-list-item flex items-center gap-1.5' : undefined}>
-                        {item.checked !== undefined && (
-                          <input type="checkbox" readOnly checked={item.checked} className="accent-[var(--ink)]" />
-                        )}
-                        <span>{renderInlineMarkdown(item.text, `li-${bIdx}-${iIdx}`, onVariableClick, onAssetClick, assetTitleMap)}</span>
-                      </li>
-                    ))}
-                  </ListTag>
-                )
-              }
-              return (
-                <p key={bIdx}>
-                  {renderInlineMarkdown(blk.text, `p-${bIdx}`, onVariableClick, onAssetClick, assetTitleMap)}
-                </p>
-              )
-            })}
+            <WeftMarkdownBlocks
+              blocks={blocks}
+              sectionByTitle={sectionByTitle}
+              assetTitleMap={assetTitleMap}
+              assetMetaMap={assetMetaMap}
+              onVariableClick={onVariableClick}
+              onAssetClick={onAssetClick}
+              onToggleTask={onToggleTask}
+              onCopySection={(raw) => void handleCopySection(raw)}
+            />
           </div>
         )}
 
