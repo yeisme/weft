@@ -71,6 +71,7 @@ export function TopicsPage() {
 
   const urlTopicId = searchParams.get('topic')
   const urlModuleId = searchParams.get('module')
+  const urlDigestId = searchParams.get('digest')
   const topicModalOpen = topicModal.open || (!daemonReadonly && searchParams.get('new') === '1')
   const topicModalTarget = topicModal.open ? topicModal.topic : null
 
@@ -118,6 +119,7 @@ export function TopicsPage() {
     const next = new URLSearchParams(searchParams)
     next.delete('topic')
     next.delete('module')
+    next.delete('digest')
     setSearchParams(next, { replace: true })
   }, [searchParams, setSearchParams])
 
@@ -181,6 +183,7 @@ export function TopicsPage() {
           assetsById={assetsById}
           projectsById={projectsById}
           highlightedModuleId={urlModuleId}
+          highlightedDigestId={urlDigestId}
           readOnly={daemonReadonly}
           onBack={closeTopic}
           onEditTopic={() => setTopicModal({ open: true, topic: activeTopic })}

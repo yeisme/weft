@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { LayoutGrid, List, Sparkles } from 'lucide-react'
 import {
   createTagGroup,
@@ -34,6 +34,7 @@ export function TagsPage() {
   const { lct } = useLibraryCraftT()
   const qc = useQueryClient()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const setUndoBanner = useUIStore((s) => s.setUndoBanner)
   const setInspectorTab = useUIStore((s) => s.setInspectorTab)
@@ -88,10 +89,33 @@ export function TagsPage() {
     })
   }, [activeGroup, filter, items, sortBy])
 
-  const previewTag = useMemo(
-    () => (previewTagKey ? items.find((item) => item.key === previewTagKey) ?? null : null),
-    [items, previewTagKey],
-  )
+  const urlTagParam = searchParams.get('tag')?.trim() || null
+
+  const previewTag = useMemo(() => {
+    const target = previewTagKey ?? urlTagParam
+    if (!target) return null
+    const lower = target.toLowerCase()
+    const stripped = lower.startsWith('tag:') ? lower.slice(4) : lower
+    return (
+      items.find(
+        (item) =>
+          item.key === target ||
+          item.key.toLowerCase() === lower ||
+          item.value.toLowerCase() === stripped,
+      ) ?? null
+    )
+  }, [items, previewTagKey, urlTagParam])
+
+  const activePreviewKey = previewTag?.key ?? previewTagKey
+
+  const closePreviewDrawer = () => {
+    setPreviewTagKey(null)
+    if (searchParams.has('tag')) {
+      const next = new URLSearchParams(searchParams)
+      next.delete('tag')
+      setSearchParams(next, { replace: true })
+    }
+  }
 
   const groupOptions = useMemo(
     () => [
@@ -282,7 +306,7 @@ export function TagsPage() {
                   tag={tag}
                   groupName={grp?.name}
                   groupColor={grp?.color}
-                  selected={previewTagKey === tag.key}
+                  selected={activePreviewKey === tag.key}
                   draggingTagKey={draggingTagKey}
                   readOnly={daemonReadonly}
                   onOpenPreview={handlers.onOpenPreview}
@@ -340,7 +364,7 @@ export function TagsPage() {
             groupName={grp?.name}
             groupColor={grp?.color}
             readOnly={daemonReadonly}
-            onClose={() => setPreviewTagKey(null)}
+            onClose={closePreviewDrawer}
             onOpenLibrary={handlers.onFilter}
             onOpenAssetLightbox={(asset) => {
               setSelectedAssetId(asset.id)

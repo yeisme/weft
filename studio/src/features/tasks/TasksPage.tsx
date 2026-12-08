@@ -99,6 +99,7 @@ export function TasksPage() {
   const digests = useMemo(() => digestsQuery.data?.digests ?? [], [digestsQuery.data?.digests])
 
   const deepLinkTaskId = searchParams.get('task')
+  const deepLinkNodeId = searchParams.get('node')
   const urlNewModal = !daemonReadonly && searchParams.get('new') === '1'
   const deepLinkedTask = useMemo(
     () => (deepLinkTaskId ? allTasks.find((item) => item.id === deepLinkTaskId) ?? null : null),
@@ -334,6 +335,7 @@ export function TasksPage() {
     >
       {viewMode === 'canvas' ? (
         <SpatialCanvas
+          focusNodeId={deepLinkNodeId}
           tasks={allTasks}
           topics={topics}
           assets={assets}

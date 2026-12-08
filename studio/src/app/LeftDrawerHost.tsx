@@ -33,6 +33,12 @@ export function LeftDrawerHost() {
 
   const isPeekLocked = useCallback((): boolean => {
     if (hasFocusInsideRef.current) return true
+    if (
+      typeof document !== 'undefined' &&
+      document.querySelector('[data-testid="left-rail-context-menu"]')
+    ) {
+      return true
+    }
     const el = peekRef.current
     if (!el) return false
     return Boolean(el.querySelector('[role="listbox"], [data-popover-open="true"]'))

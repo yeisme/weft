@@ -23,7 +23,9 @@ export function SmartFolderModal() {
 
   const isSmart = modal.kind === 'smart'
   const title = modal.editingId
-    ? t('folder.editSmartTitle')
+    ? isSmart
+      ? t('folder.editSmartTitle')
+      : t('folder.editFolderTitle')
     : isSmart
       ? t('folder.createSmartTitle')
       : t('folder.createFolderTitle')

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { FolderPlus, Plus } from 'lucide-react'
 import {
   createProject,
@@ -24,6 +24,8 @@ export function BuildPage() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const { id: routeProjectId } = useParams()
+  const [searchParams] = useSearchParams()
+  const queryProjectId = searchParams.get('project')?.trim() || undefined
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const pushToast = useUIStore((s) => s.pushToast)
 
@@ -36,7 +38,7 @@ export function BuildPage() {
   })
 
   const projects = useMemo(() => projectsQuery.data?.items ?? [], [projectsQuery.data?.items])
-  const activeId = routeProjectId || projects[0]?.id
+  const activeId = routeProjectId || queryProjectId || projects[0]?.id
 
   const detailQuery = useQuery({
     queryKey: queryKeys.project(activeId ?? ''),

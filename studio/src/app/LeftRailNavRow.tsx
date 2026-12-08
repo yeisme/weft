@@ -47,7 +47,9 @@ export interface LeftRailNavRowProps {
   active: boolean
   dropActive?: boolean
   icon: React.ReactNode
+  testId?: string
   onClick: () => void
+  onContextMenu?: (e: React.MouseEvent) => void
   onDragOver?: (e: React.DragEvent) => void
   onDragLeave?: () => void
   onDrop?: (e: React.DragEvent) => void
@@ -59,7 +61,9 @@ export function LeftRailNavRow({
   active,
   dropActive,
   icon,
+  testId,
   onClick,
+  onContextMenu,
   onDragOver,
   onDragLeave,
   onDrop,
@@ -67,7 +71,9 @@ export function LeftRailNavRow({
   return (
     <button
       type="button"
+      data-testid={testId}
       onClick={onClick}
+      onContextMenu={onContextMenu}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}

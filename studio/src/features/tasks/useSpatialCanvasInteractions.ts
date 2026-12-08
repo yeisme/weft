@@ -43,6 +43,7 @@ export interface UseSpatialInteractionsOptions {
   stageRef: RefObject<HTMLDivElement | null>
   nodes: readonly CanvasNodeDTO[]
   nodesById: Map<string, CanvasNodeDTO>
+  focusNodeId?: string | null
   readOnly: boolean
   snapToGrid: boolean
   applyLocalNodes: (updater: (prev: CanvasNodeDTO[]) => CanvasNodeDTO[]) => void
@@ -54,6 +55,7 @@ export function useSpatialCanvasInteractions({
   stageRef,
   nodes,
   nodesById,
+  focusNodeId = null,
   readOnly,
   snapToGrid,
   applyLocalNodes,
@@ -69,6 +71,7 @@ export function useSpatialCanvasInteractions({
 
   const dragRef = useRef<DragInteraction | null>(null)
   const didInitialFitRef = useRef(false)
+  const focusedRef = useRef<string | null>(null)
 
   useEffect(() => {
     const el = stageRef.current
@@ -88,11 +91,36 @@ export function useSpatialCanvasInteractions({
   }, [nodes, stageRef, stageSize.h, stageSize.w])
 
   useEffect(() => {
-    if (!didInitialFitRef.current && nodes.length > 0) {
+    if (!focusNodeId || nodes.length === 0) return
+    if (focusedRef.current === focusNodeId) return
+    const target = nodes.find((n) => n.id === focusNodeId || n.ref_id === focusNodeId)
+    if (!target) {
+      if (!didInitialFitRef.current) {
+        didInitialFitRef.current = true
+        fitView()
+      }
+      return
+    }
+    focusedRef.current = focusNodeId
+    didInitialFitRef.current = true
+    const raf = requestAnimationFrame(() => {
+      const el = stageRef.current
+      const w = el?.clientWidth || stageSize.w
+      const h = el?.clientHeight || stageSize.h
+      const cx = target.x + (target.w || 260) / 2
+      const cy = target.y + (target.h || 150) / 2
+      setSelectedIds(new Set([target.id]))
+      setViewport({ zoom: 1, x: Math.round(w / 2 - cx), y: Math.round(h / 2 - cy) })
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [fitView, focusNodeId, nodes, stageRef, stageSize.h, stageSize.w])
+
+  useEffect(() => {
+    if (!didInitialFitRef.current && !focusNodeId && nodes.length > 0) {
       didInitialFitRef.current = true
       fitView()
     }
-  }, [fitView, nodes.length])
+  }, [fitView, focusNodeId, nodes.length])
 
   useEffect(() => {
     const el = stageRef.current

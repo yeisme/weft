@@ -3,9 +3,11 @@ import { MENTION_CANDIDATES_QUERY_KEY } from '../components/markdown/mentionSour
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
 import { acpQueryKeys } from './endpoints/acp'
+import { canvasQueryKeys } from './endpoints/canvas'
 import { deployQueryKeys } from './endpoints/deploy'
 import { engineQueryKeys } from './endpoints/engine'
 import { remoteAcpQueryKeys } from './endpoints/remoteAcp'
+import { researchQueryKeys } from './endpoints/research'
 import { searchQueryKeys } from './endpoints/search'
 import { tasksQueryKeys } from './endpoints/tasks'
 import { topicsQueryKeys } from './endpoints/topics'
@@ -175,6 +177,7 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       void qc.invalidateQueries({ queryKey: queryKeys.tags })
       void qc.invalidateQueries({ queryKey: queryKeys.insights })
       void qc.invalidateQueries({ queryKey: MENTION_CANDIDATES_QUERY_KEY })
+      void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
       if (payload?.asset_id) {
         void qc.invalidateQueries({ queryKey: queryKeys.vaultAsset(payload.asset_id) })
         void qc.invalidateQueries({
@@ -195,6 +198,7 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       void qc.invalidateQueries({ queryKey: ['project'] })
       void qc.invalidateQueries({ queryKey: translationQueryKeys.byType('project') })
       void qc.invalidateQueries({ queryKey: queryKeys.insights })
+      void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
       return
     }
 
@@ -203,6 +207,7 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
       void qc.invalidateQueries({ queryKey: MENTION_CANDIDATES_QUERY_KEY })
+      void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
       return
     }
 
@@ -213,6 +218,7 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       void qc.invalidateQueries({ queryKey: queryKeys.tags })
       void qc.invalidateQueries({ queryKey: queryKeys.insights })
       void qc.invalidateQueries({ queryKey: MENTION_CANDIDATES_QUERY_KEY })
+      void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
       return
     }
 
@@ -223,6 +229,7 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       void qc.invalidateQueries({ queryKey: queryKeys.tags })
       void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
       void qc.invalidateQueries({ queryKey: MENTION_CANDIDATES_QUERY_KEY })
+      void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
       return
     }
 
@@ -233,6 +240,7 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       void qc.invalidateQueries({ queryKey: ['tagEntities'] })
       void qc.invalidateQueries({ queryKey: queryKeys.tags })
       void qc.invalidateQueries({ queryKey: MENTION_CANDIDATES_QUERY_KEY })
+      void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
       return
     }
 
@@ -314,11 +322,8 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       if (payload) {
         emitLiveEvent({ type: 'research.digest', payload })
       }
-      void qc.invalidateQueries({ queryKey: ['research'] })
-      void qc.invalidateQueries({ queryKey: ['researchWatches'] })
-      void qc.invalidateQueries({ queryKey: ['researchDigests'] })
-      void qc.invalidateQueries({ queryKey: ['research-watches'] })
-      void qc.invalidateQueries({ queryKey: ['research-digests'] })
+      void qc.invalidateQueries({ queryKey: researchQueryKeys.watchesAll })
+      void qc.invalidateQueries({ queryKey: researchQueryKeys.digestsAll })
       void qc.invalidateQueries({ queryKey: topicsQueryKeys.all })
       void qc.invalidateQueries({ queryKey: ['topic'] })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
@@ -332,11 +337,13 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       if (payload) {
         emitLiveEvent({ type: 'canvas.updated', payload })
       }
-      void qc.invalidateQueries({ queryKey: ['canvas'] })
-      void qc.invalidateQueries({ queryKey: ['canvasBoards'] })
+      void qc.invalidateQueries({ queryKey: canvasQueryKeys.boards })
       void qc.invalidateQueries({ queryKey: ['canvasBoard'] })
-      void qc.invalidateQueries({ queryKey: ['canvas-board'] })
+      if (payload?.board_id) {
+        void qc.invalidateQueries({ queryKey: canvasQueryKeys.board(payload.board_id) })
+      }
       void qc.invalidateQueries({ queryKey: tasksQueryKeys.all })
+      void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
       return
     }
 

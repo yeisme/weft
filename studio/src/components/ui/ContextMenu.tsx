@@ -180,6 +180,7 @@ export function ContextMenu({
       role="menu"
       aria-label={ariaLabel}
       data-testid={testId}
+      data-popover-open="true"
       onContextMenu={(e) => e.preventDefault()}
       style={{ left: pos.left, top: pos.top }}
       className="fixed z-[85] min-w-[208px] max-w-[280px] select-none overflow-hidden rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-float)]"

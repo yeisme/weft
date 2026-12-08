@@ -29,6 +29,7 @@ export interface ResearchWatchPanelProps {
   targetId: string
   defaultName: string
   defaultUrls?: string[]
+  highlightedDigestId?: string | null
   assetsById: Map<string, AssetDTO>
   readOnly: boolean
   onOpenAsset: (assetId: string) => void
@@ -39,6 +40,7 @@ export function ResearchWatchPanel({
   targetId,
   defaultName,
   defaultUrls = [],
+  highlightedDigestId = null,
   assetsById,
   readOnly,
   onOpenAsset,
@@ -249,6 +251,7 @@ export function ResearchWatchPanel({
             <ResearchDigestCard
               key={digest.id}
               digest={digest}
+              highlighted={highlightedDigestId === digest.id}
               assetsById={assetsById}
               readOnly={readOnly}
               markingRead={markingDigestId === digest.id}

@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { BookmarkPlus } from 'lucide-react'
-import { listAssets, listCollections } from '../../api/endpoints/vault'
+import { getAsset, listAssets, listCollections } from '../../api/endpoints/vault'
 import type { AssetDTO, AssetSortMode } from '../../api/types.gen'
 import { buildLibraryUrl, parseLibraryUrlParams } from '../../app/router'
 import { Button } from '../../components/ui/Button'
@@ -114,7 +114,17 @@ export function LibraryPage() {
   })
 
   const lightboxIndex = urlParams.asset ? items.findIndex((a) => a.id === urlParams.asset) : -1
-  const lightboxAsset = lightboxIndex >= 0 ? items[lightboxIndex] : undefined
+  const deepLinkAssetQuery = useQuery({
+    queryKey: queryKeys.vaultAsset(urlParams.asset ?? ''),
+    queryFn: ({ signal }) => getAsset(urlParams.asset!, signal),
+    enabled: Boolean(urlParams.asset && lightboxIndex < 0),
+    retry: false,
+  })
+  const lightboxAsset = lightboxIndex >= 0 ? items[lightboxIndex] : deepLinkAssetQuery.data
+
+  useEffect(() => {
+    if (urlParams.asset) setSelectedAssetId(urlParams.asset)
+  }, [setSelectedAssetId, urlParams.asset])
 
   useLibraryKeyboard({
     items,

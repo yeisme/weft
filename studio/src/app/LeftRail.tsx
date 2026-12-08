@@ -2,37 +2,20 @@ import { useState, type DragEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  BarChart3,
-  CheckSquare,
-  Clock,
-  Code2,
-  Cpu,
-  Film,
-  Folder,
-  FolderSearch,
-  Hammer,
-  Image as ImageIcon,
-  Inbox,
-  Layers,
-  LayoutGrid,
-  Moon,
-  Music,
-  PanelLeftClose,
-  Pin,
-  Search,
-  Sun,
-  Tag,
-  Terminal,
-  X,
+  BarChart3, CheckSquare, Clock, Code2, Cpu, Film, Folder, FolderSearch, Hammer,
+  Image as ImageIcon, Inbox, Layers, LayoutGrid, Moon, Music, PanelLeftClose, Pin,
+  Search, Sun, Tag, Terminal, X,
 } from 'lucide-react'
 import { listProjects } from '../api/endpoints/projects'
 import { listTasks, tasksQueryKeys } from '../api/endpoints/tasks'
 import { listTopics, topicsQueryKeys } from '../api/endpoints/topics'
 import { addCollectionItem, getVaultFacets, listCollections } from '../api/endpoints/vault'
 import { PackBoxIcon, WeftMarkIcon } from '../components/icons/WeftIcons'
+import { ContextMenu } from '../components/ui/ContextMenu'
 import { localizeSmartFolderName, useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
+import { useLeftRailCollectionMenu } from './leftRailContextItems'
 import { LeftRailNavRow as NavRow, LeftRailSectionHeader } from './LeftRailNavRow'
 import { buildLibraryUrl, parseLibraryUrlParams } from './router'
 
@@ -85,6 +68,11 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
 
   const isLibrary = location.pathname === '/' || location.pathname === '/library'
   const q = urlParams.q ?? ''
+  const { ctxMenu, contextItems } = useLeftRailCollectionMenu({
+    isLibrary,
+    activeFolderId: urlParams.folder,
+    onClosePeek,
+  })
 
   const handleFolderDrop = async (e: DragEvent, folderId: string, folderName: string) => {
     e.preventDefault()
@@ -240,6 +228,7 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
                 return (
                   <NavRow
                     key={sf.id}
+                    testId={`left-rail-smart-${sf.id}`}
                     label={localizeSmartFolderName(sf, t)}
                     count={liveCount}
                     active={isLibrary && Boolean(expr) && q === expr}
@@ -254,6 +243,7 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
                       )
                     }
                     onClick={() => navigate(buildLibraryUrl({ q: expr || undefined }))}
+                    onContextMenu={(e) => ctxMenu.openMenu(e, sf)}
                   />
                 )
               })}
@@ -274,12 +264,14 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
               {folders.map((folder) => (
                 <NavRow
                   key={folder.id}
+                  testId={`left-rail-folder-${folder.id}`}
                   label={folder.name}
                   count={folder.item_count}
                   active={isLibrary && urlParams.folder === folder.id}
                   dropActive={dropFolderId === folder.id}
                   icon={<Folder className="h-3.5 w-3.5" />}
                   onClick={() => navigate(buildLibraryUrl({ folder: folder.id }))}
+                  onContextMenu={(e) => ctxMenu.openMenu(e, folder)}
                   onDragOver={(e) => {
                     if (
                       daemonReadonly ||
@@ -357,6 +349,15 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
           <span>?</span>
         </button>
       </div>
+      <ContextMenu
+        open={ctxMenu.menu.open}
+        x={ctxMenu.menu.x}
+        y={ctxMenu.menu.y}
+        items={contextItems}
+        onClose={ctxMenu.closeMenu}
+        ariaLabel={t('folder.contextMenuAria')}
+        testId="left-rail-context-menu"
+      />
     </>
   )
 

@@ -26,6 +26,7 @@ export interface TopicModuleWorkspaceProps {
   assetsById: Map<string, AssetDTO>
   projectsById: Map<string, CreatorProjectDTO>
   highlightedModuleId?: string | null
+  highlightedDigestId?: string | null
   readOnly: boolean
   onBack: () => void
   onEditTopic: () => void
@@ -44,6 +45,7 @@ export function TopicModuleWorkspace({
   assetsById,
   projectsById,
   highlightedModuleId,
+  highlightedDigestId,
   readOnly,
   onBack,
   onEditTopic,
@@ -174,6 +176,7 @@ export function TopicModuleWorkspace({
         targetKind="topic"
         targetId={topic.id}
         defaultName={topic.name}
+        highlightedDigestId={highlightedDigestId}
         assetsById={assetsById}
         readOnly={readOnly}
         onOpenAsset={onOpenAsset}

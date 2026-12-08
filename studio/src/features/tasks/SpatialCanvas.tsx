@@ -18,6 +18,7 @@ import { useSpatialCanvasInteractions } from './useSpatialCanvasInteractions'
 
 export interface SpatialCanvasProps {
   boardId?: string
+  focusNodeId?: string | null
   tasks: readonly TaskDTO[]
   topics: readonly TopicDTO[]
   assets: readonly AssetDTO[]
@@ -33,6 +34,7 @@ export interface SpatialCanvasProps {
 
 export function SpatialCanvas({
   boardId = 'default',
+  focusNodeId = null,
   tasks,
   topics,
   assets,
@@ -63,6 +65,7 @@ export function SpatialCanvas({
     stageRef,
     nodes: ctrl.nodes,
     nodesById,
+    focusNodeId,
     readOnly,
     snapToGrid,
     applyLocalNodes: ctrl.applyLocalNodes,

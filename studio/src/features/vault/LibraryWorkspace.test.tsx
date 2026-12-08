@@ -7,10 +7,12 @@ import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { TILE_SIZE_DEFAULT, useLibraryZoomStore } from '../../state/libraryZoom'
 import { useUIStore } from '../../state/ui'
+import { useUndoStore } from '../../state/undoStore'
 import { extractPredicateTokens, removeQueryToken, toggleQueryPredicate } from './querySyntax'
 
 beforeEach(() => {
   setStudioLocale('en')
+  useUndoStore.getState().clear()
   useLibraryZoomStore.getState().setTileSizePx(TILE_SIZE_DEFAULT)
   useUIStore.setState({
     theme: 'light',
@@ -321,11 +323,18 @@ describe('SOOTY Query Syntax & 3-Pane Creator Workbench', () => {
       expect(screen.getByTestId('asset-lightbox')).toBeInTheDocument()
     })
 
-    // Escape closes Lightbox, then Cmd+Z triggers undo
+    // Escape closes Lightbox, then first Cmd+Z runs M13 global reversible undo (restores previous rating)
     fireEvent.keyDown(window, { key: 'Escape' })
     await waitFor(() => {
       expect(screen.queryByTestId('asset-lightbox')).not.toBeInTheDocument()
     })
+    fireEvent.keyDown(window, { key: 'z', metaKey: true })
+    await waitFor(() => {
+      expect(patchBodies).toHaveLength(2)
+    })
+    expect(patchBodies[1]?.body).toEqual({ rating: MOCK_ASSETS[1].rating })
+
+    // Second Cmd+Z (now that local undo stack is empty) falls back to /api/v1/changes:undo
     fireEvent.keyDown(window, { key: 'z', metaKey: true })
     await waitFor(() => {
       expect(undoCalled).toBe(true)

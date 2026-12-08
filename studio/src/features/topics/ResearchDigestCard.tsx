@@ -9,6 +9,7 @@ import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 
 export interface ResearchDigestCardProps {
   digest: ResearchDigestDTO
+  highlighted?: boolean
   assetsById: Map<string, AssetDTO>
   readOnly: boolean
   markingRead: boolean
@@ -20,6 +21,7 @@ export interface ResearchDigestCardProps {
 
 export function ResearchDigestCard({
   digest,
+  highlighted = false,
   assetsById,
   readOnly,
   markingRead,
@@ -37,8 +39,13 @@ export function ResearchDigestCard({
   return (
     <article
       data-testid={`research-digest-${digest.id}`}
+      data-highlighted={highlighted ? 'true' : undefined}
       className={`rounded-[14px] border bg-[var(--bg-surface)] p-4 transition-colors ${
-        isRead ? 'border-[var(--line)]' : 'border-[var(--signal-border)] shadow-[var(--shadow-card)]'
+        highlighted
+          ? 'border-[var(--signal)] ring-2 ring-[var(--signal)]/30 shadow-[var(--shadow-card)]'
+          : isRead
+            ? 'border-[var(--line)]'
+            : 'border-[var(--signal-border)] shadow-[var(--shadow-card)]'
       }`}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">

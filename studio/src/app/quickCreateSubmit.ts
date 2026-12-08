@@ -1,7 +1,17 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { request } from '../api/client'
+import {
+  canvasQueryKeys,
+  createCanvasNode,
+  deleteCanvasNode,
+} from '../api/endpoints/canvas'
 import { captureUrl } from '../api/endpoints/capture'
 import { createProject, deleteProject } from '../api/endpoints/projects'
+import {
+  createResearchWatch,
+  researchQueryKeys,
+  type ResearchSchedule,
+} from '../api/endpoints/research'
+import { searchQueryKeys } from '../api/endpoints/search'
 import { createTask, deleteTask, tasksQueryKeys } from '../api/endpoints/tasks'
 import { createTopic, deleteTopic, topicsQueryKeys } from '../api/endpoints/topics'
 import { createCollection, deleteCollection } from '../api/endpoints/vault'
@@ -11,7 +21,7 @@ import type { QuickCreateActionId } from '../state/ui'
 import { dispatchRegisterUndo } from '../state/undoStore'
 import { buildLibraryUrl } from './router'
 
-export type ResearchSchedule = 'manual' | '6h' | 'daily' | 'weekly'
+export type { ResearchSchedule }
 
 export interface QuickCreatePayload {
   step: Exclude<QuickCreateActionId, 'menu' | 'local'>
@@ -35,10 +45,7 @@ async function createResearchWatchBestEffort(body: {
   prompt?: string
 }): Promise<boolean> {
   try {
-    await request('/api/v1/research/watches', {
-      method: 'POST',
-      body: { ...body, enabled: true },
-    })
+    await createResearchWatch({ ...body, enabled: true })
     return true
   } catch {
     return false
@@ -71,6 +78,11 @@ export async function executeQuickCreate(
     }
     void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
     void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
+    void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
+    if (watched) {
+      void qc.invalidateQueries({ queryKey: researchQueryKeys.watchesAll })
+      void qc.invalidateQueries({ queryKey: researchQueryKeys.digestsAll })
+    }
     return {
       toast: watched ? t('quickCreate.createdUrlWatchToast') : t('quickCreate.createdUrlToast'),
     }
@@ -85,38 +97,60 @@ export async function executeQuickCreate(
       description_md: payload.notesInput.trim() || undefined,
       status: 'todo',
     })
-    await request('/api/v1/canvas/nodes', {
-      method: 'POST',
-      body: {
-        board_id: 'default',
-        kind: 'task',
-        ref_id: created.id,
-        title: created.title,
-        x: 160 + Math.round(Math.random() * 140),
-        y: 120 + Math.round(Math.random() * 100),
-        w: 260,
-        h: 150,
-      },
-    }).catch(() => undefined)
+    const nodePos = {
+      x: 160 + Math.round(Math.random() * 140),
+      y: 120 + Math.round(Math.random() * 100),
+      w: 268,
+      h: 146,
+    }
+    const createdNode = await createCanvasNode({
+      board_id: 'default',
+      kind: 'task',
+      ref_id: created.id,
+      title: created.title,
+      body_md: created.description_md || '',
+      ...nodePos,
+    }).catch(() => null)
+
+    let activeTaskId = created.id
+    let activeNodeId = createdNode?.id ?? ''
+    const invalidateTaskAndCanvas = () => {
+      void qc.invalidateQueries({ queryKey: tasksQueryKeys.all })
+      void qc.invalidateQueries({ queryKey: canvasQueryKeys.boards })
+      void qc.invalidateQueries({ queryKey: canvasQueryKeys.board('default') })
+      void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
+    }
 
     dispatchRegisterUndo({
       label: `${t('tasks.newTask')}: ${created.title}`,
       undo: async () => {
-        await deleteTask(created.id)
-        void qc.invalidateQueries({ queryKey: tasksQueryKeys.all })
+        if (activeNodeId) {
+          await deleteCanvasNode(activeNodeId).catch(() => undefined)
+        }
+        await deleteTask(activeTaskId)
+        invalidateTaskAndCanvas()
       },
       redo: async () => {
-        await createTask({
+        const recreated = await createTask({
           title: created.title,
           priority: created.priority,
           description_md: created.description_md,
           status: created.status,
         })
-        void qc.invalidateQueries({ queryKey: tasksQueryKeys.all })
+        activeTaskId = recreated.id
+        const nextNode = await createCanvasNode({
+          board_id: 'default',
+          kind: 'task',
+          ref_id: recreated.id,
+          title: recreated.title,
+          body_md: recreated.description_md || '',
+          ...nodePos,
+        }).catch(() => null)
+        activeNodeId = nextNode?.id ?? ''
+        invalidateTaskAndCanvas()
       },
     })
-    void qc.invalidateQueries({ queryKey: tasksQueryKeys.all })
-    void qc.invalidateQueries({ queryKey: ['canvas'] })
+    invalidateTaskAndCanvas()
     return { toast: t('quickCreate.createdTaskToast'), navigateTo: '/tasks' }
   }
 
@@ -141,23 +175,33 @@ export async function executeQuickCreate(
         prompt: payload.watchPrompt.trim() || undefined,
       })
     }
+    let activeTopicId = created.id
+    const invalidateTopics = () => {
+      void qc.invalidateQueries({ queryKey: topicsQueryKeys.all })
+      void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
+      if (watched) {
+        void qc.invalidateQueries({ queryKey: researchQueryKeys.watchesAll })
+        void qc.invalidateQueries({ queryKey: researchQueryKeys.digestsAll })
+      }
+    }
     dispatchRegisterUndo({
       label: `${t('topics.newTopic')}: ${created.name}`,
       undo: async () => {
-        await deleteTopic(created.id)
-        void qc.invalidateQueries({ queryKey: topicsQueryKeys.all })
+        await deleteTopic(activeTopicId)
+        invalidateTopics()
       },
       redo: async () => {
-        await createTopic({
+        const recreated = await createTopic({
           name: created.name,
           description: created.description,
           color: created.color,
           status: created.status,
         })
-        void qc.invalidateQueries({ queryKey: topicsQueryKeys.all })
+        activeTopicId = recreated.id
+        invalidateTopics()
       },
     })
-    void qc.invalidateQueries({ queryKey: topicsQueryKeys.all })
+    invalidateTopics()
     return {
       toast: watched ? t('quickCreate.createdTopicWatchToast') : t('quickCreate.createdTopicToast'),
       navigateTo: '/topics',
@@ -172,22 +216,27 @@ export async function executeQuickCreate(
       summary: payload.notesInput.trim() || undefined,
       stage: 'building',
     })
+    let activeProjectId = created.id
     dispatchRegisterUndo({
       label: `${t('quickCreate.actionProject')}: ${created.title}`,
       undo: async () => {
-        await deleteProject(created.id)
+        await deleteProject(activeProjectId)
         void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
+        void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
       },
       redo: async () => {
-        await createProject({
+        const recreated = await createProject({
           title: created.title,
           summary: created.summary,
           stage: 'building',
         })
+        activeProjectId = recreated.id
         void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
+        void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
       },
     })
     void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
+    void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
     return { toast: t('quickCreate.createdProjectToast'), navigateTo: `/build/${created.id}` }
   }
 
@@ -199,19 +248,23 @@ export async function executeQuickCreate(
     kind: 'smart',
     query_expr: cleanQuery,
   })
+  let activeCollectionId = created.id
   dispatchRegisterUndo({
     label: `${t('nav.newSmartFolder')}: ${created.name}`,
     undo: async () => {
-      await deleteCollection(created.id)
+      await deleteCollection(activeCollectionId)
       void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
+      void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
     },
     redo: async () => {
-      await createCollection({
+      const recreated = await createCollection({
         name: created.name,
         kind: 'smart',
         query_expr: cleanQuery,
       })
+      activeCollectionId = recreated.id
       void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
+      void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
     },
   })
   void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
