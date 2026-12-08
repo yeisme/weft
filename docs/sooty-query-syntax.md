@@ -1,6 +1,6 @@
 # SOOTY query syntax
 
-Use the same expression in Studio search, a Smart Folder's `query_expr`, `weft find` or the MCP tool `weft_find`. Quote the whole expression in a shell, especially when using pipes, spaces or comparisons. For a leading minus, pass the CLI end-of-options marker, e.g. `weft find -- '-has:tag'`.
+Use the same expression in Studio search, a Smart Folder's `query_expr`, a dynamic automation rule's `filter_query`, `weft find` or the MCP tool `weft_find`. Quote the whole expression in a shell, especially when using pipes, spaces or comparisons. For a leading minus, pass the CLI end-of-options marker, e.g. `weft find -- '-has:tag'`.
 
 ## Grammar
 
@@ -47,25 +47,27 @@ tag:style:* -has:note
 
 The parser accepts partial input while you type. An unknown prefix becomes literal text, a known field with no value is skipped, and an unfinished quote or opening parenthesis can reach end of input. A malformed numeric or date range matches no assets for that predicate. An expression containing only an empty field can be effectively unfiltered. Inspect the returned `parsed_tokens` and preview matches before applying a bulk edit. [Parser](../internal/vault/index/query.go) · [Predicate evaluation](../internal/vault/index/index.go)
 
-## Tags, groups and saved searches
+## Tags, visual gallery and saved searches
 
-Flat `#纸张` stores value `纸张` under the default namespace `tag`. Scoped `style:纸张` keeps its namespace. Tags normalize to lowercase. Each segment is 1–64 runes and starts with a letter or digit. Namespaces use ASCII letters, digits, underscore and hyphen. Values also allow Unicode letters and digits, `.` and `/`.
+Flat `#纸张` stores value `纸张` under the default namespace `tag`. Scoped `style:纸张` keeps its namespace. Tags normalize to lowercase. Each segment is 1–64 runes and starts with a letter or digit. Namespaces use ASCII identifiers (`a-z`, `0-9`, `_`, `-`). Values also allow Unicode letters and digits, `.` and `/`.
 
-A Tag Group organizes keys by name, color and position. Tag metadata can assign a group, color and pin to a key. Rename replaces a key across matching assets. Merge collapses one or more source keys into one target, including on assets that already have it. The store changes the assignments and records their before-state in a write transaction.
+A Tag Group organizes keys by name, color and position. Tag metadata can assign a group, color and pin to a key. `GET /api/v1/tags` attaches up to 4 `preview_assets` and up to 5 dominant `palette` swatches per tag in a single aggregate query so the Tags Visual Gallery (`/tags`) renders adaptive 1–4 tile collages and 3px palette strips alongside a compact governance Table view. Clicking any pair in the Insights Tag Co-occurrence Matrix navigates directly to `tag:a tag:b`.
 
-A manual folder stores explicit asset links. A Smart Folder stores an expression and follows matching content as tags or ratings change. To create one through a write-enabled MCP session, call `weft_collection_manage` with `{"action":"create","kind":"smart","name":"Cover candidates","query_expr":"type:image rating:>=4"}`. The facet snapshot exposes `smart_folder_counts` by collection ID. A warm count lookup is O(1). Opening the Smart Folder executes the saved expression. [Tag storage](../internal/vault/store/tags.go) · [Smart Folder counts](../internal/vault/index/snapshots.go)
+Rename replaces a key across matching assets. Merge collapses one or more source keys into one target, including on assets that already have it. The store changes the assignments and records their before-state in a write transaction for undo.
+
+A manual folder stores explicit asset links. A Smart Folder stores a SOOTY expression and follows matching content as tags or ratings change. Built-in seeded Smart Folders (`col_smart_high_rated`, `col_smart_untagged`, `col_smart_ai_captures`, `col_smart_ready_monetize`) display localized labels in `zh-CN` and `en` unless renamed. To create a Smart Folder through a write-enabled MCP session, call `weft_collection_manage` with `{"action":"create","kind":"smart","name":"Cover candidates","query_expr":"type:image rating:>=4"}`. The facet snapshot exposes `smart_folder_counts` by collection ID in O(1). [Tag storage](../internal/vault/store/tags.go) · [Smart Folder counts](../internal/vault/index/snapshots.go)
 
 ## Studio shortcuts
 
-| Keys | Scope and action at the M8 base |
+| Keys | Scope and action |
 | --- | --- |
-| ⌘K / Ctrl+K | Focus and select the query bar. ⌘P / Ctrl+P opens the command palette. |
-| ⌘N / Ctrl+N | Open local capture in a writable workspace. |
-| ⌘J / Ctrl+J | Open the AI dock. |
-| Space | Open Quick Look on the selected Library asset. In the lightbox, close a non-audio/video preview when focus permits. |
-| 1–5 | Set the selected Library asset's star rating. 0 clears it. In the M8 lightbox, 1/2/3 set approved/rejected/pending QA. |
-| ⌘Z / Ctrl+Z | Undo a logged change outside text inputs in a writable workspace. |
-| I | Toggle the inspector outside a text input, including the lightbox inspector. |
-| ← / → | Move within the grid or navigate to an available neighbor in the lightbox. |
+| `⌘K` / `Ctrl+K` | Focus and select the SOOTY query bar. `⌘P` / `Ctrl+P` opens live command palette search across assets, tags, Smart Folders and projects. |
+| `⌘N` / `Ctrl+N` | Open local capture in a writable workspace. |
+| `⌘J` / `⌘/` | Expand or focus the bottom Floating Agent Command Bar (`@` assets, `/` skills) and link live streaming to the right Agent drawer. |
+| `Space` | Open Quick Look Lightbox on the selected Library asset. In the lightbox, close a non-audio/video preview when focus permits. |
+| `1`–`5` / `0` | Set the selected asset's star rating in Library or Quick Look (`0` clears). |
+| `⌘Z` / `Ctrl+Z` | Undo a logged change outside text inputs in a writable workspace. |
+| `I` | Toggle the right drawer (`pinned` / `collapsed` hover-peek) or the lightbox inspector outside text inputs. |
+| `←` / `→` | Move within the Library grid or navigate to neighboring assets in Quick Look Lightbox. |
 
-M9 assigns live search/navigation to the command palette and rating keys to the lightbox. Use the [M9 checklist](../openspec/changes/m9-commercial-v1-release/tasks.md) for release acceptance. [Shell keys](../studio/src/app/AppShell.tsx) · [Library keys](../studio/src/features/vault/useLibraryKeyboard.ts) · [Lightbox keys](../studio/src/features/vault/AssetLightbox.tsx)
+See also: [Creator workflow](creator-workflow.md) · [SOOTY query and tags spec](../openspec/specs/sooty-query-and-tags/spec.md) · [Shell keys](../studio/src/app/AppShell.tsx) · [Library keys](../studio/src/features/vault/useLibraryKeyboard.ts) · [Lightbox keys](../studio/src/features/vault/AssetLightbox.tsx)

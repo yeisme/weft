@@ -1,10 +1,10 @@
 # Weft
 
-A local-first **Creator Inspiration, Realization & Monetization Workbench**. Save a reference image, a code sketch or a thought from an AI session. Find it by color, tag or a few characters of text. Give it a role in a project, then turn the finished work into a portable kit.
+A local-first **Creator Inspiration, Realization & Monetization Workbench**. Save a reference image, a code sketch or a thought from an AI session. Find it by color, tag or a few characters of text. Work across built-in BYOK models and local ACP/headless agents, keep Chinese and English content versions aligned without breaking code or asset links, and ship finished work as a portable `.weftpack` and standalone bilingual storefront.
 
 **Sparks → Curated → Build → Realize → Monetize**
 
-把灵感收进本地素材库，整理成作品，再打包交付。
+收集参考、整理标签、写清蓝图、双语发布、打包交付。
 
 ## First five minutes
 
@@ -18,39 +18,48 @@ export PATH="$PWD/bin:$PATH"
 weft up
 ```
 
-In the empty Library, choose **Load Curated Creator Workspace**. Open the Swiss editorial image, inspect its palette and follow it into the starter project. The button calls `POST /api/v1/vault/starter:seed`. Leave Studio running and try these commands in a second shell with `bin` on its path.
+In the empty Library, choose **Load Curated Creator Workspace** (or **加载示例工作台** in `zh-CN`). The button calls `POST /api/v1/vault/starter:seed?locale=zh-CN|en`, seeding native starter assets and projects plus counterpart language entries in `content_translations`. Switch themes (`light`, `dark`, `sage`, `sand`) from the top bar, collapse the right drawer to its edge hover-peek handle, or press `⌘J` / `⌘/` to open the bottom floating Agent bar.
+
+Leave Studio running and try these commands in a second shell with `bin` on its path:
 
 ```sh
 weft capture thought "Try a warmer paper stock for the cover" --tags editorial,纸张
 weft find 'tag:editorial OR #纸张' --limit 8
 weft find 'type:image aspect:wide color:#FF6B35'
 weft skill run distill-sparks --query 'stage:spark' --json
-weft insight
+weft agent list
+weft insight --json
 ```
 
-The skill returns proposed edits for review. To connect an assistant, run `weft mcp setup --client claude`. Substitute `cursor`, `codex` or `agy` for the corresponding client configuration.
+Skills and agents return reviewable Approve-Before-Apply proposals rather than mutating your library silently. To connect an MCP assistant, run `weft mcp setup --client claude` (or `cursor`, `codex`, `agy`).
 
 ## How the pieces fit
 
 ```mermaid
 flowchart LR
-  Studio["Browser Studio / MyGo desktop"] --> HTTP["Local HTTP API"]
+  Studio["Browser Studio / MyGo desktop (4 themes, ZH/EN)"] --> HTTP["Local HTTP & SSE API"]
   CLI["weft CLI"] --> HTTP
-  AI["AI clients"] --> MCP["MCP tools, resources and prompts"]
+  AI["MCP clients"] --> MCP["10-tool MCP 2.0 (stdio / HTTP)"]
   MCP --> Vault["Vault services"]
   HTTP --> Vault
+  HTTP --> Agents["Unified Agent runtime (BYOK / ACP stdio / Headless CLI)"]
+  HTTP --> Translate["Lossless translation & glossary"]
   Vault --> CAS["SHA-256 media objects"]
-  Vault --> SQL["SQLite WAL metadata"]
+  Vault --> SQL["SQLite WAL metadata (Migrations 001–006)"]
   SQL --> Index["RAM bitsets and text index"]
   HTTP --> Index
-  Vault --> Pack["Portable .weftpack"]
+  Vault --> Events["EventHub SSE"]
+  Events --> Engine["Dynamic rules engine (${WEFT_DATA}/engine/)"]
+  Engine --> Agents
+  Engine --> Translate
+  Vault --> Pack["Bilingual showcase.html & .weftpack"]
 ```
 
-Studio and the daemon run locally. Web clipping fetches the URL you specify. A configured AI provider can receive selected context. Thought capture redacts recognized credentials and host paths. Provider keys live in an owner-only file. The HTTP API checks Host and Origin, protects writes, and sandboxes active previews. Public pack exports skip private and restricted asset content by default.
+Studio and the daemon run locally. Web clipping fetches only validated public URLs. Thought capture redacts recognized credentials and host paths before storage. Provider keys live in an owner-only `0600` file outside SQLite. Local ACP and headless CLI agents (`claude`, `codex`, `agy`, custom stdio) are opt-in and run under `read_only`/`workspace_write`/`confirm_all` sandboxes with minimal environment allowlists and process-group cleanup. The HTTP API validates Host and Origin, protects writes, and sandboxes HTML/SVG previews and storefronts with zero `allow-same-origin`. Public pack exports and storefronts exclude `user-private` and non-normal sensitivity items by default.
 
-## What changed on the way to v1.0
+## Measured performance baseline
 
-The M8 final benchmark compared M7 (`4bdff53`) with the shipping M8 build (`4ec6e6b`) on one Apple M6. HTTP figures are warm in-process handler medians over 10,000 assets and 50,000 tag assignments. These are the measured baseline for the v1.0 release.
+The M8 final benchmark compared M7 (`4bdff53`) with the M8 SOOTY build (`4ec6e6b`) on one Apple M6. HTTP figures are warm in-process handler medians over 10,000 assets and 50,000 tag assignments, establishing the speed baseline carried forward into `v1.0.0` and `v1.1.0`.
 
 | Measure | M7 | M8 | Change |
 | --- | ---: | ---: | ---: |
@@ -61,16 +70,19 @@ The M8 final benchmark compared M7 (`4bdff53`) with the shipping M8 build (`4ec6
 | Raw Studio dist JS | 7,590.58 KiB | 421.03 KiB | −94.45% |
 | Single binary with Studio, macOS arm64 | ≈28.60 MiB | 22.60 MiB | ≈6 MiB smaller |
 
-The 10k index took 208 ms to hydrate at startup. With a running daemon, the measured end-to-end CLI queries took about 7–9 ms. See the [architecture and benchmark guide](docs/architecture.md).
+The 10k index took 208 ms to hydrate at startup. With a running daemon, measured end-to-end CLI queries took about 7–9 ms. See the [architecture and benchmark guide](docs/architecture.md).
 
 ## Documentation
 
 | To… | Read |
 | --- | --- |
-| Trace an ingest, query or media request | [Architecture](docs/architecture.md) |
-| Find assets, save a Smart Folder or rate with the keyboard | [SOOTY query syntax](docs/sooty-query-syntax.md) |
-| Script captures, connect an assistant or review a skill diff | [CLI and MCP reference](docs/cli-and-mcp.md) |
-| Prepare a buyer's archive and standalone storefront | [Monetization and .weftpack](docs/monetization-and-weftpack.md) |
-| Build the single binary or package and sign the desktop app | [Desktop release](docs/desktop-release.md) |
+| Trace an ingest, query, SSE stream or security boundary | [Architecture](docs/architecture.md) |
+| Use the 4 Studio themes, edge hover-peek drawer, floating Agent bar, Tags Gallery, Markdown & SVG charts | [Creator workflow and Studio craft](docs/creator-workflow.md) |
+| Find assets, build Smart Folders or navigate with the keyboard | [SOOTY query syntax](docs/sooty-query-syntax.md) |
+| Configure BYOK, ACP stdio & headless CLI agents or hot-reload `${WEFT_DATA}/engine/` rules | [ACP agents and dynamic engine](docs/acp-and-engine.md) |
+| Version ZH/EN content, lock glossary terms and run `[[WEFT_KEEP_N]]` lossless AI translation | [Bilingual versioning and translation](docs/bilingual-and-translation.md) |
+| Script captures, run `weft agent`, connect an MCP assistant or review diffs | [CLI and MCP reference](docs/cli-and-mcp.md) |
+| Audit privacy, export `.weftpack` archives and host single-language or bilingual storefronts | [Monetization and .weftpack](docs/monetization-and-weftpack.md) |
+| Build the single binary, package/sign the desktop app or run `scripts/release-verify.sh` | [Desktop release](docs/desktop-release.md) |
 
-The [living capability specs](openspec/specs/) define observable behavior. The [M9 proposal](openspec/changes/m9-commercial-v1-release/proposal.md) and [release checklist](openspec/changes/m9-commercial-v1-release/tasks.md) track the move from the M8 base to the commercial contract. See the [changelog](CHANGELOG.md) for release scope.
+The [living capability specs](openspec/specs/) define observable behavior across storage, capture, queries/tags, skills/MCP, ACP/dynamic engine, bilingual translation, commercial delivery and Studio craft. The [M10 proposal](openspec/changes/m10-flagship-craft-acp-bilingual/proposal.md), [design](openspec/changes/m10-flagship-craft-acp-bilingual/design.md) and [checklist](openspec/changes/m10-flagship-craft-acp-bilingual/tasks.md) track the `v1.1.0` flagship craft, ACP and bilingual release; see the [M9 record](openspec/changes/m9-commercial-v1-release/proposal.md) and [changelog](CHANGELOG.md) for release history.

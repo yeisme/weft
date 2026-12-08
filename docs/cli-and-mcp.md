@@ -4,7 +4,7 @@
 
 `weft up` starts Studio and the writable leader on an ephemeral loopback port. `weft serve --detach` starts a headless leader with a 15-minute idle timeout. On Unix its default transport is a Unix domain socket (UDS). Use `weft daemon status --json` to inspect the endpoint. Set `WEFT_DATA` for a separate vault.
 
-Capture, find, tag, insight and skill commands try the discovered leader, then open the local vault if unavailable. Their `--no-daemon` flag skips discovery. A local read needs an initialized database and hydrates the index on each invocation. Pack, vault maintenance and stdio MCP open local services directly. A direct local write has its own index. Use the running server's HTTP import for immediate visibility in Studio. [Command dispatcher and flags](../cmd/weft/main.go) · [Runtime](../internal/app/app.go)
+Capture, find, tag, insight, skill and agent commands try the discovered leader, then open the local vault if unavailable. Their `--no-daemon` flag skips discovery. A local read needs an initialized database and hydrates the index on each invocation. Pack, vault maintenance and stdio MCP open local services directly. A direct local write has its own index. Use the running server's HTTP import for immediate visibility in Studio. [Command dispatcher and flags](../cmd/weft/main.go) · [Runtime](../internal/app/app.go)
 
 ## Command reference
 
@@ -16,11 +16,12 @@ The first column follows `weft`. Angle brackets denote values. Listed defaults r
 | `daemon status`, `daemon stop`, `daemon restart` | `--idle-timeout <duration>` (restart, default `15m`), `--json` (structured status/stop). Restart drains the leader if present and prints a spawn message. |
 | `capture file <path>`, `capture url <url>`, `capture thought <text>`, `capture snippet <text>` | `--title <text>`, `--stage <stage>` (default `spark`), `--tags <csv>`, `--collection <id>`, `--lang <language>` (snippet), `--note <text>` (file/URL/snippet), `--auto-tag` (default true for URL/thought/snippet), `--no-daemon`, `--json`. Thought and snippet read up to 8 MiB from stdin with `-` or no text. |
 | `find [query]`, `ls [query]` | `--limit <n>` (50), `--sort <order>` (default `newest`, also `updated`, `rating`, `title`, `recent`), `--stage <stage>`, `--tag <key>`, `--type <media-kind>`, `--no-daemon`, `--json`. |
-| `tag ls`, `tag add <asset-id> <tag>…`, `tag rm <asset-id> <tag>…`, `tag rename <from> <to>`, `tag merge <source>… <target>` | `--no-daemon`, `--json`. Merge takes the final argument as the destination. Standalone `tag ls` emits facet tag buckets, while the daemon returns tag metadata and groups. |
-| `insight`, `insights` | `--no-daemon`, `--json`. Return the current Creator Insights snapshot. |
-| `skill ls`, `skill run <slug>` | `--no-daemon`, `--json`. Run accepts `--query <expr>`, repeatable `--asset <id>`, `--project <id>`, `--prompt <text>` and `--apply`. The latter attempts every proposal. Inspect the run's applied count. |
-| `pack export [file]` | `-o <file>` overrides the positional output path. `--project <id>` takes precedence over `--collection <id>`. Omitting both selects the vault. `--include-private` opts out of public filtering. `--json` prints the export summary. |
-| `pack import <file>` | `--dry-run` verifies the archive without importing. `--json` prints counts and the asset ID map when populated. |
+| `tag ls`, `tag add <asset-id> <tag>…`, `tag rm <asset-id> <tag>…`, `tag rename <from> <to>`, `tag merge <source>… <target>` | `--no-daemon`, `--json`. Merge takes the final argument as the destination. Standalone `tag ls` emits facet tag buckets, while the daemon returns tag metadata, groups, `preview_assets` and `palette`. |
+| `insight`, `insights` | `--no-daemon`, `--json`. Return the current Creator Insights snapshot (including `tag_cooccurrence` and localized `next_actions`). |
+| `skill ls`, `skill run <slug>` | `--no-daemon`, `--json`. Run accepts `--query <expr>`, repeatable `--asset <id>`, `--project <id>`, `--prompt <text>` and `--apply`. HTTP `POST /api/v1/skills/{slug}:run` also accepts `locale` (`zh-CN` or `en`) or `Accept-Language` for localized Markdown output and proposals. |
+| `agent list`, `agent health <slug>`, `agent run <slug>` | Manage and invoke registered BYOK, ACP stdio and headless CLI agents. `agent run` accepts `--prompt <text>`, `--query <expr>`, `--headless` and `--json`. `agent list` and `agent health` accept `--json`. See [ACP agents and dynamic engine](acp-and-engine.md). |
+| `pack export [file]` | `-o <file>` overrides the positional output path. `--project <id>` takes precedence over `--collection <id>`. Omitting both selects the vault. `--include-private` opts out of public filtering. `--json` prints the export summary. Exports include eligible `translations`. |
+| `pack import <file>` | `--dry-run` verifies the archive without importing. `--json` prints counts, `rewritten_refs` and the asset ID map when populated. Persists imported `translations` under remapped entity IDs. |
 | `vault gc`, `vault duplicates`, `vault blobs` | `--json` on all three. GC sweeps unreferenced blobs older than `--retention <duration>` (default `24h`). Duplicate grouping uses `--min-group <n>` (2) and perceptual hash `--max-distance <n>` (6). Blobs lists up to 200 recent records. |
 | `mcp` | Serve stdio. `--allow-write` enables protected calls. Repeat `--allow-ingest-dir <dir>` for allowed file roots. `--list-tools` prints the catalog and exits. Add `--json` for input schemas. |
 | `mcp call <tool>` | `--args <json-object>` (default `{}`), `--allow-write`, repeatable `--allow-ingest-dir <dir>`, `--json`. A one-shot JSON-RPC call. Inspect `result.isError` or the RPC error in the response. |
@@ -29,7 +30,20 @@ The first column follows `weft`. Angle brackets denote values. Listed defaults r
 | `help`, `-h`, `--help`, no arguments | Print top-level help. Command flag sets also handle `-h`/`--help`. |
 | `version`, `-v`, `--version` | Print the compiled application version. |
 
-## Connect a client
+## Run local ACP and headless agents
+
+Weft includes built-in `weft-byok` out of the box and discovers local `claude`, `codex` and `agy` executables without enabling them automatically. Inspect agents, verify binary health and run prompts synchronously or in headless background mode:
+
+```sh
+weft agent list
+weft agent health weft-byok
+weft agent run weft-byok --prompt "Summarize open design sparks" --query "stage:spark"
+weft agent run claude --prompt "Check blueprint references" --query "stage:building" --headless
+```
+
+All external agent runs obey per-agent `sandbox_mode` (`read_only`, `workspace_write`, `confirm_all`), `max_concurrency`, `timeout_sec`, `allowed_dirs` and `env_allowlist`. See [ACP agents and dynamic engine](acp-and-engine.md) for HTTP/SSE session endpoints and `${WEFT_DATA}/engine/` automation hot-reload.
+
+## Connect an MCP client
 
 With `weft` on the client process's PATH and the vault initialized, generate the block for your client. Merge the printed entry into that client's MCP configuration, then reload its servers.
 
@@ -56,7 +70,7 @@ For Streamable HTTP, start `weft up --addr 127.0.0.1:17788` and add `--http` to 
 
 ## The ten MCP tools and their input schemas
 
-Weft MCP 2.0 uses JSON-RPC 2.0. The protocol default is `2024-11-05`. Initialization also recognizes `2025-03-26` and `2025-06-18`. Both transports share the same catalog. All inputs are JSON objects. A bare field below is a string, `[]` means array of strings, `bool` means boolean, and `int` means integer. **Required fields are bold.** The advertised schema and invocation-level permission checks are distinct.
+Weft MCP 2.0 uses JSON-RPC 2.0. The protocol default is `2024-11-05`. Initialization also recognizes `2025-03-26` and `2025-06-18`. Both transports share the exact same ten-tool catalog. All inputs are JSON objects. A bare field below is a string, `[]` means array of strings, `bool` means boolean, and `int` means integer. **Required fields are bold.** The advertised schema and invocation-level permission checks are distinct.
 
 | Tool | Input properties | Call permission and result |
 | --- | --- | --- |
@@ -88,7 +102,7 @@ HTTP returns JSON for requests and 202 for accepted notifications. The protocol 
 
 1. Run `weft skill run auto-tagger --query '-has:tag' --json`. Read `mode`, `response_markdown` and each proposal's `before_text`, `after_text` and `patch_payload`. With no available provider, the mode is `offline_fallback`. With a successful provider response it is `live_llm`.
 2. Approve the selected proposal in Studio, or send `POST /api/v1/agent/runs/{id}:apply-proposal` with its `proposal_id`. For batch tags/stage, `POST /api/v1/changes:preview` returns a matched count and up to 20 before/after sample items. Supply explicit approved `asset_ids` to `POST /api/v1/changes:apply` to keep a changing query from selecting new items.
-3. Inspect `GET /api/v1/changes`. For logged asset mutations, `POST /api/v1/changes:undo` accepts `{"change_id":"…"}` or `{}` for the latest available entry. The log keeps 20 changes. Project document edits, summary proposals and Smart Folder creation have separate apply paths and do not produce batch undo IDs.
+3. Inspect `GET /api/v1/changes`. For logged asset mutations (including `actor="engine:<slug>"` automation writes), `POST /api/v1/changes:undo` accepts `{"change_id":"…"}` or `{}` for the latest available entry. The log keeps 20 changes. Project document edits, summary proposals and Smart Folder creation have separate apply paths and do not produce batch undo IDs.
 
 For a one-shot MCP tag preview:
 
