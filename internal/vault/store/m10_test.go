@@ -59,8 +59,8 @@ func TestM10StoreACPEngineTranslationsAndTagPreviews(t *testing.T) {
 
 	// 2. Automation Rules & Runs
 	rules, err := st.ListAutomationRules(ctx)
-	if err != nil || len(rules) != 3 {
-		t.Fatalf("expected 3 builtin rules, got %d err=%v", len(rules), err)
+	if err != nil || len(rules) != 5 {
+		t.Fatalf("expected 5 builtin rules, got %d err=%v", len(rules), err)
 	}
 	customRule, err := st.SaveAutomationRule(ctx, domain.AutomationRule{
 		Slug: "custom-tagger", Name: "Custom Tagger", TriggerEvent: "vault.asset",

@@ -27,7 +27,28 @@ func (s *Server) handleInsights(w http.ResponseWriter, r *http.Request) {
 	locale := requestLocale(r)
 	_, gen, _ := s.index.Stats()
 	baseDTO, _ := s.index.Insights()
-	cacheKey := gen ^ uint64(baseDTO.Telemetry.TotalMCPCalls<<16) ^ uint64(baseDTO.Telemetry.TotalSkillRuns<<8) ^ uint64(baseDTO.Telemetry.ProposalsApplied)
+	var pulseDTO *apitypes.StudioPulseDTO
+	var pulseSig uint64
+	if st, err := s.metadataStore(); err == nil {
+		p := st.StudioPulse(r.Context())
+		pulseDTO = &apitypes.StudioPulseDTO{
+			TasksTotal:            p.TasksTotal,
+			TasksDone:             p.TasksDone,
+			TasksInProgress:       p.TasksInProgress,
+			CanvasBoards:          p.CanvasBoards,
+			CanvasNodes:           p.CanvasNodes,
+			CanvasEdges:           p.CanvasEdges,
+			ResearchWatchesActive: p.ResearchWatchesActive,
+			ResearchDigestsTotal:  p.ResearchDigestsTotal,
+			ResearchUnread:        p.ResearchUnread,
+			RemoteACPNodes:        p.RemoteACPNodes,
+			RemoteACPOnline:       p.RemoteACPOnline,
+			RemoteACPRedactions:   p.RemoteACPRedactions,
+			AutomationRuns7D:      p.AutomationRuns7D,
+		}
+		pulseSig = hashStudioPulse(p)
+	}
+	cacheKey := gen ^ uint64(baseDTO.Telemetry.TotalMCPCalls<<16) ^ uint64(baseDTO.Telemetry.TotalSkillRuns<<8) ^ uint64(baseDTO.Telemetry.ProposalsApplied) ^ pulseSig
 
 	s.insightsMu.RLock()
 	if s.insightsCache.gen == cacheKey && len(s.insightsCache.rawEN) > 0 && time.Since(s.insightsCache.builtAt) < 30*time.Second {
@@ -70,6 +91,7 @@ func (s *Server) handleInsights(w http.ResponseWriter, r *http.Request) {
 	dtoEN := baseDTO
 	dtoEN.TagCooccurrence = coDTOs
 	dtoEN.Distribution.TagCooccurrence = coDTOs
+	dtoEN.StudioPulse = pulseDTO
 	if len(vel30) > 0 {
 		dtoEN.Distribution.DailyVelocity = vel30
 	}
@@ -160,4 +182,26 @@ func localizeNextActions(in []apitypes.NextActionDTO, locale string) []apitypes.
 		out[i] = item
 	}
 	return out
+}
+
+func hashStudioPulse(p store.StudioPulseCounts) uint64 {
+	var h uint64 = 14695981039346656037
+	mix := func(v uint64) {
+		h ^= v
+		h *= 1099511628211
+	}
+	mix(uint64(p.TasksTotal))
+	mix(uint64(p.TasksDone))
+	mix(uint64(p.TasksInProgress))
+	mix(uint64(p.CanvasBoards))
+	mix(uint64(p.CanvasNodes))
+	mix(uint64(p.CanvasEdges))
+	mix(uint64(p.ResearchWatchesActive))
+	mix(uint64(p.ResearchDigestsTotal))
+	mix(uint64(p.ResearchUnread))
+	mix(uint64(p.RemoteACPNodes))
+	mix(uint64(p.RemoteACPOnline))
+	mix(uint64(p.RemoteACPRedactions))
+	mix(uint64(p.AutomationRuns7D))
+	return h
 }
