@@ -84,5 +84,13 @@ describe('Bilingual i18n (zh-CN default + EN toggle + de-AI-slop & de-dramatizat
       tZh,
     )
     expect(customSkill.name).toBe('My Custom')
+
+    // Verify M11 shell, agent island, quick test, live event feed, and MCP keys exist in both locales
+    expect(formatTranslation('zh-CN', 'agentBar.quickCurate')).toBe('整理')
+    expect(formatTranslation('en', 'agentBar.quickCurate')).toBe('Curate')
+    expect(formatTranslation('zh-CN', 'agentMgr.quickTest')).toBe('试运行')
+    expect(formatTranslation('zh-CN', 'rules.liveFeedTitle')).toBe('实时事件流')
+    expect(formatTranslation('zh-CN', 'ai.mcpCopyConfig')).toBe('复制配置')
+    expect(formatTranslation('zh-CN', 'query.cardScale')).toBe('卡片缩放')
   })
 })

@@ -13,10 +13,10 @@ interface ThemeOption {
 }
 
 const THEME_OPTIONS: readonly ThemeOption[] = [
-  { id: 'light', labelKey: 'theme.light', canvas: '#f7f7f5', accent: '#141413', border: '#d6d6d0' },
-  { id: 'dark', labelKey: 'theme.dark', canvas: '#141413', accent: '#ededea', border: '#383834' },
-  { id: 'sage', labelKey: 'theme.sage', canvas: '#f3f6f3', accent: '#1f6f5c', border: '#c4d2c6' },
-  { id: 'sand', labelKey: 'theme.sand', canvas: '#f6f2ea', accent: '#9a5b25', border: '#d8cbb8' },
+  { id: 'light', labelKey: 'theme.light', canvas: '#f8f8f6', accent: '#141413', border: '#d6d6d0' },
+  { id: 'dark', labelKey: 'theme.dark', canvas: '#131312', accent: '#ededea', border: '#383834' },
+  { id: 'sage', labelKey: 'theme.sage', canvas: '#f5f8f5', accent: '#1f6f5c', border: '#c4d2c6' },
+  { id: 'sand', labelKey: 'theme.sand', canvas: '#faf7f0', accent: '#9a5b25', border: '#d8cbb8' },
 ]
 
 export function ThemeSwitcher() {
@@ -56,7 +56,7 @@ export function ThemeSwitcher() {
         aria-haspopup="menu"
         title={`${t('theme.selectorTitle')} · ${t(activeOpt.labelKey)}`}
         onClick={() => setOpen((v) => !v)}
-        className="flex h-7 items-center gap-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-[var(--ink-2)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
+        className="flex h-7 items-center gap-1.5 rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)]/85 px-2 text-[var(--ink-2)] shadow-2xs transition-all hover:border-[var(--line-strong)] hover:text-[var(--ink)] active:scale-[0.98] cursor-pointer"
       >
         <ThemeSwatchIcon size={14} className="shrink-0" />
         <span
@@ -73,7 +73,7 @@ export function ThemeSwitcher() {
           role="menu"
           data-testid="theme-switcher-popover"
           data-popover-open="true"
-          className="weft-popover absolute right-0 top-full z-50 mt-1.5 w-44 rounded-[8px] border border-[var(--line)] p-1"
+          className="weft-glass-float absolute right-0 top-full z-50 mt-2 w-44 rounded-[14px] p-1.5"
         >
           <div className="px-2 py-1 text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
             {t('theme.selectorTitle')}
@@ -92,7 +92,7 @@ export function ThemeSwitcher() {
                     setTheme(opt.id)
                     setOpen(false)
                   }}
-                  className={`flex w-full items-center justify-between gap-2 rounded-[5px] px-2 py-1.5 text-left text-xs transition-colors cursor-pointer ${
+                  className={`flex w-full items-center justify-between gap-2 rounded-[9px] px-2 py-1.5 text-left text-xs transition-colors cursor-pointer ${
                     selected
                       ? 'bg-[var(--bg-active)] font-medium text-[var(--ink)]'
                       : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'

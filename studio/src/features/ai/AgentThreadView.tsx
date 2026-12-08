@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUp, Check, Loader2, Plus, Square, Wrench } from 'lucide-react'
+import { ArrowUp, Loader2, Plus, Square } from 'lucide-react'
 import {
   acpQueryKeys,
   cancelAgentSession,
@@ -14,13 +14,14 @@ import { applySkillProposal } from '../../api/endpoints/ai'
 import { subscribeAgentSSE } from '../../api/sse'
 import type { SkillProposalDTO } from '../../api/types.gen'
 import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
-import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
+import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
-import { formatAgentKind, formatProviderMode, makeDefaultByokAgent } from './agentLabels'
+import { formatAgentKind, makeDefaultByokAgent } from './agentLabels'
+import { AgentThreadBubble } from './AgentThreadBubble'
 
 interface AgentThreadViewProps {
   activeQuery?: string
@@ -51,6 +52,7 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
   const [reply, setReply] = useState('')
   const [sending, setSending] = useState(false)
   const [applyingId, setApplyingId] = useState<string | null>(null)
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null)
   const [streamBuf, setStreamBuf] = useState<StreamBuffer | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
 
@@ -121,6 +123,16 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
   useEffect(() => {
     bottomRef.current?.scrollIntoView?.({ block: 'end' })
   }, [messages.length, activeStreamText])
+
+  const handleCopyReply = async (msg: AgentMessageDTO) => {
+    if (!msg.content_markdown) return
+    await host.copyText(msg.content_markdown)
+    setCopiedMsgId(msg.id)
+    pushToast({ tone: 'success', title: t('common.copied') })
+    setTimeout(() => {
+      setCopiedMsgId((curr) => (curr === msg.id ? null : curr))
+    }, 1600)
+  }
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -203,7 +215,6 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
 
   return (
     <div data-testid="agent-thread-view" className="flex h-full flex-col overflow-hidden text-xs">
-      {/* Compact Session Controls */}
       <div className="flex items-center justify-between gap-1.5 border-b border-[var(--line)] px-3 py-2">
         <CustomSelect
           value={currentAgent?.id ?? 'weft-byok'}
@@ -236,7 +247,6 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
         )}
       </div>
 
-      {/* Scrollable Thread */}
       <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
         {messages.length === 0 && !activeStreamText && !isRunning ? (
           <div className="py-10 text-center text-[11px] leading-relaxed text-[var(--ink-3)]">
@@ -245,85 +255,21 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
         ) : (
           <>
             {messages.map((msg) => (
-              <div key={msg.id} className="space-y-1.5">
-                {msg.role === 'user' ? (
-                  <div className="ml-6 rounded-[8px] border border-[var(--line)] bg-[var(--bg-well)] px-2.5 py-2 text-xs text-[var(--ink)]">
-                    <div className="whitespace-pre-wrap break-words">{msg.content_markdown}</div>
-                  </div>
-                ) : msg.role === 'tool' ? (
-                  <details className="rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-[11px]">
-                    <summary className="flex items-center gap-1.5 font-mono text-[10px] text-[var(--ink-2)] cursor-pointer">
-                      <Wrench className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />
-                      <span>{msg.tool_name || t('dock.toolCall')}</span>
-                    </summary>
-                    <pre className="mt-1.5 max-h-36 overflow-auto font-mono text-[10px] text-[var(--ink-3)]">
-                      {msg.content_markdown}
-                    </pre>
-                  </details>
-                ) : (
-                  <div className="rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5 space-y-2">
-                    <div className="flex items-center justify-between text-[10px] text-[var(--ink-3)]">
-                      <Badge tone={msg.provider_mode === 'live_llm' ? 'signal' : 'neutral'}>
-                        {formatProviderMode(msg.provider_mode, t)}
-                      </Badge>
-                      {msg.duration_ms !== undefined && msg.duration_ms > 0 && (
-                        <span className="font-mono tabular-nums">{msg.duration_ms}ms</span>
-                      )}
-                    </div>
-                    {msg.content_markdown && (
-                      <WeftMarkdown content={msg.content_markdown} compact showToolbar={false} />
-                    )}
-                    {(msg.proposals ?? []).map((prop) => (
-                      <div
-                        key={prop.id}
-                        className="space-y-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] p-2"
-                      >
-                        <div className="font-medium text-[var(--ink)]">{prop.title}</div>
-                        {prop.summary && <p className="text-[11px] text-[var(--ink-2)]">{prop.summary}</p>}
-                        {(prop.before_text || prop.after_text) && (
-                          <div className="space-y-1 font-mono text-[10px]">
-                            {prop.before_text && (
-                              <div className="rounded-[4px] bg-[var(--danger-bg)] px-2 py-0.5 text-[var(--danger)]">
-                                - {prop.before_text}
-                              </div>
-                            )}
-                            {prop.after_text && (
-                              <div className="rounded-[4px] bg-[var(--ok-bg)] px-2 py-0.5 text-[var(--ok)]">
-                                + {prop.after_text}
-                              </div>
-                            )}
-                          </div>
-                        )}
-                        <div className="flex justify-end">
-                          {prop.applied ? (
-                            <Badge tone="ok">
-                              <Check className="h-3 w-3" />
-                              {t('common.applied')}
-                            </Badge>
-                          ) : (
-                            <Button
-                              size="xs"
-                              variant="primary"
-                              disabled={daemonReadonly || applyingId === prop.id || !msg.run_id}
-                              onClick={() =>
-                                msg.run_id && void handleApplyProposal(msg.run_id, prop.id)
-                              }
-                            >
-                              {t('ai.approveAndApply')}
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <AgentThreadBubble
+                key={msg.id}
+                msg={msg}
+                daemonReadonly={daemonReadonly}
+                applyingId={applyingId}
+                copied={copiedMsgId === msg.id}
+                onCopy={(item) => void handleCopyReply(item)}
+                onApplyProposal={(runId, propId) => void handleApplyProposal(runId, propId)}
+              />
             ))}
 
             {(activeStreamText || isRunning) && (
               <div
                 data-testid="agent-streaming-bubble"
-                className="rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5 space-y-1.5"
+                className="space-y-1.5 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] p-3"
               >
                 <div className="flex items-center gap-1.5 text-[10px] text-[var(--ink-3)]">
                   <Loader2 className="h-3 w-3 animate-spin text-[var(--signal)]" />
@@ -333,7 +279,7 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
                   )}
                 </div>
                 {activeStreamText && (
-                  <WeftMarkdown content={activeStreamText} compact showToolbar={false} />
+                  <WeftMarkdown content={activeStreamText} compact showToolbar={false} hideMeta />
                 )}
               </div>
             )}
@@ -342,9 +288,8 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
         <div ref={bottomRef} />
       </div>
 
-      {/* Inline Follow-Up Composer */}
       <form onSubmit={(e) => void handleSend(e)} className="border-t border-[var(--line)] p-2.5">
-        <div className="flex items-end gap-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-1.5 focus-within:border-[var(--line-strong)]">
+        <div className="flex items-end gap-1.5 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] p-1.5 focus-within:border-[var(--line-strong)]">
           <textarea
             rows={2}
             disabled={daemonReadonly}
@@ -358,11 +303,12 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
               }
             }}
             placeholder={t('dock.replyPlaceholder')}
-            className="min-w-0 flex-1 resize-none bg-transparent px-1 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+            className="min-w-0 flex-1 resize-none bg-transparent px-1.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
           />
           <Button
             type="submit"
             size="xs"
+            pill
             variant="primary"
             disabled={daemonReadonly || sending || !reply.trim()}
             aria-label={t('agentBar.send')}

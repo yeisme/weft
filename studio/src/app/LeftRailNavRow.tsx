@@ -1,4 +1,45 @@
 import type React from 'react'
+import { ChevronDown, ChevronRight, Plus } from 'lucide-react'
+
+export interface LeftRailSectionHeaderProps {
+  label: string
+  open: boolean
+  onToggle: () => void
+  addLabel?: string
+  onAdd?: () => void
+}
+
+export function LeftRailSectionHeader({
+  label,
+  open,
+  onToggle,
+  addLabel,
+  onAdd,
+}: LeftRailSectionHeaderProps) {
+  return (
+    <div className="mb-1 flex items-center justify-between px-2">
+      <button
+        type="button"
+        onClick={onToggle}
+        className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)] hover:text-[var(--ink-2)] cursor-pointer"
+      >
+        {open ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+        <span>{label}</span>
+      </button>
+      {onAdd && addLabel && (
+        <button
+          type="button"
+          title={addLabel}
+          aria-label={addLabel}
+          onClick={onAdd}
+          className="rounded-[5px] p-0.5 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+        >
+          <Plus className="h-3 w-3" />
+        </button>
+      )}
+    </div>
+  )
+}
 
 export interface LeftRailNavRowProps {
   label: string
@@ -30,12 +71,12 @@ export function LeftRailNavRow({
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
-      className={`flex h-7 w-full items-center justify-between gap-2 rounded-[5px] px-2 text-left text-[12px] transition-colors cursor-pointer ${
+      className={`flex h-[30px] w-full items-center justify-between gap-2 rounded-[9px] border px-2.5 text-left text-[12px] transition-all duration-150 active:scale-[0.99] cursor-pointer ${
         dropActive
-          ? 'bg-[var(--signal-bg)] text-[var(--signal)] ring-1 ring-[var(--signal)]'
+          ? 'border-[var(--signal-border)] bg-[var(--signal-bg)] text-[var(--signal)] ring-1 ring-[var(--signal)]'
           : active
-            ? 'bg-[var(--bg-active)] font-medium text-[var(--ink)]'
-            : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
+            ? 'border-[var(--line)] bg-[var(--bg-surface)] font-medium text-[var(--ink)] shadow-xs'
+            : 'border-transparent text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
       }`}
     >
       <span className="flex min-w-0 items-center gap-2">
@@ -43,7 +84,11 @@ export function LeftRailNavRow({
         <span className="truncate">{label}</span>
       </span>
       {count !== undefined && (
-        <span className="shrink-0 font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
+        <span
+          className={`shrink-0 rounded-full px-1.5 py-px font-mono text-[10px] tabular-nums ${
+            active ? 'bg-[var(--bg-well)] text-[var(--ink-2)]' : 'text-[var(--ink-3)]'
+          }`}
+        >
           {count.toLocaleString()}
         </span>
       )}
