@@ -20,6 +20,7 @@ import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
+import { LiveEventFeedCard } from './LiveEventFeedCard'
 import { RuleCreateModal } from './RuleCreateModal'
 import {
   formatActionKind,
@@ -188,7 +189,7 @@ export function AutomationRulesPanel() {
 
       <div className="space-y-2.5">
         {rules.length === 0 ? (
-          <div className="rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] p-6 text-center text-xs text-[var(--ink-3)]">
+          <div className="rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-6 text-center text-xs text-[var(--ink-3)]">
             {t('rules.noRules')}
           </div>
         ) : (
@@ -205,7 +206,7 @@ export function AutomationRulesPanel() {
               <div
                 key={rule.id}
                 data-testid={`rule-card-${rule.slug}`}
-                className="space-y-2.5 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] p-3.5"
+                className="space-y-2.5 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 transition-colors hover:border-[var(--line-strong)]"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
@@ -255,7 +256,7 @@ export function AutomationRulesPanel() {
                                 })
                               }
                             }}
-                            className="rounded-[5px] p-1 text-[var(--ink-3)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] cursor-pointer"
+                            className="rounded-[7px] p-1 text-[var(--ink-3)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] cursor-pointer"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -265,13 +266,13 @@ export function AutomationRulesPanel() {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 py-2 text-[11px] text-[var(--ink-2)]">
+                <div className="flex flex-wrap items-center gap-1.5 rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2 text-[11px] text-[var(--ink-2)]">
                   <span>{t('rules.whenLabel')}</span>
                   <span className="font-medium text-[var(--ink)]">
                     {formatTriggerEvent(rule.trigger_event, t)}
                   </span>
                   <span>{t('rules.andMatchLabel')}</span>
-                  <code className="rounded-[4px] border border-[var(--line)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--signal)]">
+                  <code className="rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--signal)]">
                     {rule.filter_query || t('rules.allItems')}
                   </code>
                   <ArrowRight className="h-3 w-3 text-[var(--ink-3)]" />
@@ -290,7 +291,7 @@ export function AutomationRulesPanel() {
                 {dry && (
                   <div
                     data-testid={`rule-dryrun-result-${rule.slug}`}
-                    className="rounded-[5px] border border-[var(--signal-border)] bg-[var(--signal-bg)] px-2.5 py-1.5 text-[11px] text-[var(--signal)] tabular-nums"
+                    className="rounded-[9px] border border-[var(--signal-border)] bg-[var(--signal-bg)] px-3 py-1.5 text-[11px] text-[var(--signal)] tabular-nums"
                   >
                     {t('rules.dryRunResult', {
                       count: dry.matched_count,
@@ -304,43 +305,48 @@ export function AutomationRulesPanel() {
         )}
       </div>
 
-      <div className="rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)]">
-        <div className="border-b border-[var(--line)] px-4 py-2 text-xs font-semibold text-[var(--ink)]">
-          {t('rules.recentRuns')}
-        </div>
-        {runs.length === 0 ? (
-          <div className="p-4 text-xs text-[var(--ink-3)]">{t('rules.noRuns')}</div>
-        ) : (
-          <div className="divide-y divide-[var(--line)]">
-            {runs.map((run) => {
-              const matchedRule = rules.find((r) => r.id === run.rule_id)
-              const displayRuleName = matchedRule
-                ? localizeRuleMeta(matchedRule, t).name
-                : run.rule_name
-              return (
-                <div key={run.id} className="flex items-center justify-between gap-3 px-4 py-2">
-                  <div className="min-w-0">
-                    <div className="truncate font-medium text-[var(--ink)]">{displayRuleName}</div>
-                    <div className="truncate text-[11px] text-[var(--ink-3)]">
-                      {formatTriggerEvent(run.trigger_event, t)}
-                      {run.summary ? ` · ${run.summary}` : ''}
+      {/* Side-by-side Live Event Feed + Recent Rule Runs */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <LiveEventFeedCard />
+
+        <div className="rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
+          <div className="border-b border-[var(--line)] px-4 py-2.5 text-xs font-semibold text-[var(--ink)]">
+            {t('rules.recentRuns')}
+          </div>
+          {runs.length === 0 ? (
+            <div className="p-4 text-[11px] text-[var(--ink-3)]">{t('rules.noRuns')}</div>
+          ) : (
+            <div className="max-h-72 divide-y divide-[var(--line)] overflow-y-auto">
+              {runs.map((run) => {
+                const matchedRule = rules.find((r) => r.id === run.rule_id)
+                const displayRuleName = matchedRule
+                  ? localizeRuleMeta(matchedRule, t).name
+                  : run.rule_name
+                return (
+                  <div key={run.id} className="flex items-center justify-between gap-3 px-4 py-2">
+                    <div className="min-w-0">
+                      <div className="truncate font-medium text-[var(--ink)]">{displayRuleName}</div>
+                      <div className="truncate text-[11px] text-[var(--ink-3)]">
+                        {formatTriggerEvent(run.trigger_event, t)}
+                        {run.summary ? ` · ${run.summary}` : ''}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Badge tone={ruleRunStatusTone(run.status)}>
+                        {formatRuleRunStatus(run.status, t)}
+                      </Badge>
+                      {run.duration_ms !== undefined && (
+                        <span className="font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
+                          {run.duration_ms}ms
+                        </span>
+                      )}
                     </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <Badge tone={ruleRunStatusTone(run.status)}>
-                      {formatRuleRunStatus(run.status, t)}
-                    </Badge>
-                    {run.duration_ms !== undefined && (
-                      <span className="font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
-                        {run.duration_ms}ms
-                      </span>
-                    )}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
+                )
+              })}
+            </div>
+          )}
+        </div>
       </div>
 
       <RuleCreateModal

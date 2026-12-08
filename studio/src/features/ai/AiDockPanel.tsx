@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Loader2, MessageSquare, Play, Sparkles, Square } from 'lucide-react'
 import {
@@ -7,12 +7,14 @@ import {
   listAgentSessions,
 } from '../../api/endpoints/acp'
 import { applySkillProposal, listSkills, runSkill } from '../../api/endpoints/ai'
+import { getAsset } from '../../api/endpoints/vault'
 import type { SkillRunDTO } from '../../api/types.gen'
 import { HeadlessTermIcon } from '../../components/icons/WeftIcons'
 import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
+import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { localizeSkillMeta, useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore, type AiDockTab } from '../../state/ui'
@@ -40,6 +42,14 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
   const [lastRun, setLastRun] = useState<SkillRunDTO | null>(null)
   const [applyingId, setApplyingId] = useState<string | null>(null)
 
+  const selectedAssetQuery = useQuery({
+    queryKey: selectedAssetId ? queryKeys.vaultAsset(selectedAssetId) : ['vaultAsset', 'none'],
+    queryFn: ({ signal }) => getAsset(selectedAssetId!, signal),
+    enabled: Boolean(selectedAssetId) && aiDockTab === 'skills',
+    staleTime: 60_000,
+    retry: false,
+  })
+
   const skillsQuery = useQuery({
     queryKey: queryKeys.skills,
     queryFn: ({ signal }) => listSkills(signal),
@@ -60,6 +70,32 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
 
   const sessions = sessionsQuery.data?.items ?? []
   const runningJobCount = sessions.filter((s) => s.status === 'running').length
+
+  const tabOptions = useMemo(
+    () =>
+      [
+        {
+          value: 'thread' as AiDockTab,
+          label: t('dock.tabThread'),
+          icon: <MessageSquare className="h-3 w-3" />,
+          testId: 'ai-dock-tab-thread',
+        },
+        {
+          value: 'skills' as AiDockTab,
+          label: t('dock.tabSkills'),
+          icon: <Sparkles className="h-3 w-3" />,
+          testId: 'ai-dock-tab-skills',
+        },
+        {
+          value: 'jobs' as AiDockTab,
+          label: t('dock.tabJobs'),
+          icon: <HeadlessTermIcon size={12} />,
+          count: runningJobCount > 0 ? runningJobCount : undefined,
+          testId: 'ai-dock-tab-jobs',
+        },
+      ] as const,
+    [runningJobCount, t],
+  )
 
   const handleRun = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -106,42 +142,21 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
     }
   }
 
-  const tabs: ReadonlyArray<{ id: AiDockTab; label: string; badge?: number }> = [
-    { id: 'thread', label: t('dock.tabThread') },
-    { id: 'skills', label: t('dock.tabSkills') },
-    { id: 'jobs', label: t('dock.tabJobs'), badge: runningJobCount > 0 ? runningJobCount : undefined },
-  ]
+  const assetDisplayTitle = selectedAssetId
+    ? selectedAssetQuery.data?.title?.trim() || selectedAssetId
+    : null
 
   return (
     <div data-testid="ai-dock-panel" className="flex h-full flex-col overflow-hidden text-xs">
-      {/* Compact 3-tab Switcher: Thread / Skills / Headless Jobs */}
-      <div className="grid shrink-0 grid-cols-3 gap-1 border-b border-[var(--line)] bg-[var(--bg-canvas)]/50 px-2 py-1.5 text-[11px]">
-        {tabs.map((tab) => {
-          const active = aiDockTab === tab.id
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              data-testid={`ai-dock-tab-${tab.id}`}
-              onClick={() => setAiDockTab(tab.id)}
-              className={`inline-flex items-center justify-center gap-1 rounded-[5px] py-1 font-medium transition-colors cursor-pointer ${
-                active
-                  ? 'bg-[var(--bg-surface)] text-[var(--ink)] shadow-2xs'
-                  : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-              }`}
-            >
-              {tab.id === 'thread' && <MessageSquare className="h-3 w-3" />}
-              {tab.id === 'skills' && <Sparkles className="h-3 w-3" />}
-              {tab.id === 'jobs' && <HeadlessTermIcon size={12} />}
-              <span>{tab.label}</span>
-              {tab.badge !== undefined && (
-                <span className="rounded-full bg-[var(--signal-bg)] px-1 font-mono text-[9px] tabular-nums text-[var(--signal)]">
-                  {tab.badge}
-                </span>
-              )}
-            </button>
-          )
-        })}
+      {/* Compact 3-tab SegmentedPill: Thread / Skills / Jobs */}
+      <div className="flex shrink-0 items-center justify-center border-b border-[var(--line)] bg-[var(--bg-canvas)]/40 px-2.5 py-2">
+        <SegmentedPill
+          value={aiDockTab}
+          onChange={setAiDockTab}
+          options={tabOptions}
+          size="xs"
+          ariaLabel={t('inspector.ai')}
+        />
       </div>
 
       {aiDockTab === 'thread' ? (
@@ -158,7 +173,7 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
             sessions.map((sess) => (
               <div
                 key={sess.id}
-                className="space-y-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5"
+                className="space-y-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] p-3"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -233,10 +248,10 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
               />
             </div>
 
-            <div className="truncate font-mono text-[10px] text-[var(--ink-3)]">
+            <div className="truncate text-[11px] text-[var(--ink-3)]">
               {t('ai.contextLabel')}:{' '}
-              {selectedAssetId
-                ? t('ai.contextSelectedAsset', { title: selectedAssetId })
+              {assetDisplayTitle
+                ? t('ai.contextSelectedAsset', { title: assetDisplayTitle })
                 : activeQuery
                   ? t('ai.contextActiveQuery', { query: activeQuery })
                   : t('ai.contextWorkspace')}
@@ -248,7 +263,7 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               placeholder={t('ai.promptPlaceholder')}
-              className="w-full resize-none rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+              className="w-full resize-none rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
             />
 
             <Button type="submit" variant="primary" size="sm" disabled={daemonReadonly || running} className="w-full">
@@ -269,8 +284,13 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
                 </div>
 
                 {lastRun.response_markdown && (
-                  <div className="rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5">
-                    <WeftMarkdown content={lastRun.response_markdown} compact showToolbar={false} />
+                  <div className="rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] p-3">
+                    <WeftMarkdown
+                      content={lastRun.response_markdown}
+                      compact
+                      showToolbar={false}
+                      hideMeta
+                    />
                   </div>
                 )}
 
@@ -283,19 +303,19 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
                       <div
                         key={prop.id}
                         data-testid={`proposal-card-${prop.id}`}
-                        className="space-y-2 rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5"
+                        className="space-y-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] p-3"
                       >
                         <div className="font-medium text-[var(--ink)]">{prop.title}</div>
                         {prop.summary && <p className="text-[11px] text-[var(--ink-2)]">{prop.summary}</p>}
                         {(prop.before_text || prop.after_text) && (
                           <div className="space-y-1 font-mono text-[10px]">
                             {prop.before_text && (
-                              <div className="rounded-[4px] bg-[var(--danger-bg)] px-2 py-1 text-[var(--danger)]">
+                              <div className="rounded-[6px] bg-[var(--danger-bg)] px-2 py-1 text-[var(--danger)]">
                                 - {prop.before_text}
                               </div>
                             )}
                             {prop.after_text && (
-                              <div className="rounded-[4px] bg-[var(--ok-bg)] px-2 py-1 text-[var(--ok)]">
+                              <div className="rounded-[6px] bg-[var(--ok-bg)] px-2 py-1 text-[var(--ok)]">
                                 + {prop.after_text}
                               </div>
                             )}

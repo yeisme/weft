@@ -3,8 +3,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   BarChart3,
-  ChevronDown,
-  ChevronRight,
   Clock,
   Code2,
   Cpu,
@@ -17,8 +15,7 @@ import {
   Layers,
   Moon,
   Music,
-  Plus,
-  Sparkles,
+  PanelLeftClose,
   Sun,
   Tag,
   Terminal,
@@ -29,7 +26,7 @@ import { PackBoxIcon, WeftMarkIcon } from '../components/icons/WeftIcons'
 import { localizeSmartFolderName, useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
-import { LeftRailNavRow as NavRow } from './LeftRailNavRow'
+import { LeftRailNavRow as NavRow, LeftRailSectionHeader } from './LeftRailNavRow'
 import { buildLibraryUrl, parseLibraryUrlParams } from './router'
 
 export function LeftRail() {
@@ -42,11 +39,14 @@ export function LeftRail() {
 
   const theme = useUIStore((s) => s.theme)
   const toggleTheme = useUIStore((s) => s.toggleTheme)
+  const toggleSidebar = useUIStore((s) => s.toggleSidebar)
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
-  const openCaptureModal = useUIStore((s) => s.openCaptureModal)
   const openSmartFolderModal = useUIStore((s) => s.openSmartFolderModal)
   const setShortcutsOpen = useUIStore((s) => s.setShortcutsOpen)
   const pushToast = useUIStore((s) => s.pushToast)
+
+  const [smartOpen, setSmartOpen] = useState(true)
+  const [foldersOpen, setFoldersOpen] = useState(true)
   const [typesOpen, setTypesOpen] = useState(true)
   const [dropFolderId, setDropFolderId] = useState<string | null>(null)
 
@@ -55,13 +55,11 @@ export function LeftRail() {
     queryFn: ({ signal }) => getVaultFacets(signal),
     staleTime: 15_000,
   })
-
   const collectionsQuery = useQuery({
     queryKey: queryKeys.vaultCollectionsAll,
     queryFn: ({ signal }) => listCollections(undefined, signal),
     staleTime: 20_000,
   })
-
   const projectsQuery = useQuery({
     queryKey: queryKeys.projectsAll,
     queryFn: ({ signal }) => listProjects(undefined, signal),
@@ -73,7 +71,9 @@ export function LeftRail() {
   const smartFolders = collections.filter((c) => c.kind === 'smart')
   const folders = collections.filter((c) => c.kind === 'folder' || c.kind === 'board')
   const projects = projectsQuery.data?.items ?? []
-  const monetizedCount = projects.filter((p) => p.stage === 'realized' || p.stage === 'monetized').length
+  const monetizedCount = projects.filter(
+    (p) => p.stage === 'realized' || p.stage === 'monetized',
+  ).length
 
   const isLibrary = location.pathname === '/' || location.pathname === '/library'
   const q = urlParams.q ?? ''
@@ -81,38 +81,27 @@ export function LeftRail() {
   return (
     <aside
       data-testid="left-rail"
-      className="flex h-full w-[228px] shrink-0 flex-col border-r border-[var(--line)] bg-[var(--bg-rail)] select-none"
+      className="weft-glass flex h-full w-[220px] shrink-0 flex-col overflow-hidden rounded-[16px] select-none"
     >
-      {/* Top 44px Wordmark & Quiet Utilities (flush with TopQueryBar) */}
-      <div className="flex h-[44px] shrink-0 items-center justify-between border-b border-[var(--line)] px-3">
+      {/* Top Brand Header & Quiet Utilities */}
+      <div className="flex h-[48px] shrink-0 items-center justify-between border-b border-[var(--line)] px-3">
         <button
           type="button"
           onClick={() => navigate('/library')}
           className="flex items-center gap-2 text-[13px] font-semibold tracking-tight text-[var(--ink)] cursor-pointer"
         >
-          <span className="flex h-5 w-5 items-center justify-center rounded-[4px] bg-[var(--accent)] text-[var(--accent-fg)]">
+          <span className="flex h-6 w-6 items-center justify-center rounded-[7px] bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs">
             <WeftMarkIcon size={13} />
           </span>
           <span>Weft</span>
         </button>
 
         <div className="flex items-center gap-0.5">
-          {!daemonReadonly && (
-            <button
-              type="button"
-              title={`${t('query.capture')} (⌘N)`}
-              aria-label={t('query.capture')}
-              onClick={() => openCaptureModal('local')}
-              className="flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
-          )}
           <button
             type="button"
             title={t('nav.switchLanguage')}
             onClick={toggleLocale}
-            className="flex h-6 items-center justify-center rounded-[5px] px-1.5 font-mono text-[10px] font-medium text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+            className="flex h-6 items-center justify-center rounded-[7px] px-1.5 font-mono text-[10px] font-medium text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
           >
             {locale === 'zh-CN' ? 'EN' : '中'}
           </button>
@@ -122,9 +111,19 @@ export function LeftRail() {
             title={t('nav.toggleTheme')}
             aria-label={t('nav.toggleTheme')}
             onClick={toggleTheme}
-            className="flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+            className="flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
           >
             {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+          </button>
+          <button
+            type="button"
+            data-testid="left-rail-collapse-btn"
+            title={t('nav.collapseSidebar')}
+            aria-label={t('nav.collapseSidebar')}
+            onClick={toggleSidebar}
+            className="flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+          >
+            <PanelLeftClose className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
@@ -169,109 +168,102 @@ export function LeftRail() {
 
         {/* SMART FOLDERS */}
         <div>
-          <div className="mb-1 flex items-center justify-between px-2">
-            <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
-              {t('nav.smartFolders')}
-            </span>
-            {!daemonReadonly && (
-              <button
-                type="button"
-                title={t('nav.newSmartFolder')}
-                aria-label={t('nav.newSmartFolder')}
-                onClick={() => openSmartFolderModal({ kind: 'smart', initialQuery: q })}
-                className="rounded-[4px] p-0.5 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-              >
-                <Plus className="h-3 w-3" />
-              </button>
-            )}
-          </div>
-          <div className="space-y-0.5">
-            {smartFolders.map((sf) => {
-              const expr = sf.query_expr || ''
-              const liveCount = facets?.smart_folder_counts?.[sf.id] ?? sf.item_count
-              return (
-                <NavRow
-                  key={sf.id}
-                  label={localizeSmartFolderName(sf, t)}
-                  count={liveCount}
-                  active={isLibrary && Boolean(expr) && q === expr}
-                  icon={
-                    sf.color ? (
-                      <span
-                        className="inline-block h-2 w-2 rounded-full"
-                        style={{ backgroundColor: sf.color }}
-                      />
-                    ) : (
-                      <FolderSearch className="h-3.5 w-3.5" />
-                    )
-                  }
-                  onClick={() => navigate(buildLibraryUrl({ q: expr || undefined }))}
-                />
-              )
-            })}
-          </div>
+          <LeftRailSectionHeader
+            label={t('nav.smartFolders')}
+            open={smartOpen}
+            onToggle={() => setSmartOpen((v) => !v)}
+            addLabel={!daemonReadonly ? t('nav.newSmartFolder') : undefined}
+            onAdd={
+              !daemonReadonly
+                ? () => openSmartFolderModal({ kind: 'smart', initialQuery: q })
+                : undefined
+            }
+          />
+          {smartOpen && (
+            <div className="space-y-0.5">
+              {smartFolders.map((sf) => {
+                const expr = sf.query_expr || ''
+                const liveCount = facets?.smart_folder_counts?.[sf.id] ?? sf.item_count
+                return (
+                  <NavRow
+                    key={sf.id}
+                    label={localizeSmartFolderName(sf, t)}
+                    count={liveCount}
+                    active={isLibrary && Boolean(expr) && q === expr}
+                    icon={
+                      sf.color ? (
+                        <span
+                          className="inline-block h-2 w-2 rounded-full"
+                          style={{ backgroundColor: sf.color }}
+                        />
+                      ) : (
+                        <FolderSearch className="h-3.5 w-3.5" />
+                      )
+                    }
+                    onClick={() => navigate(buildLibraryUrl({ q: expr || undefined }))}
+                  />
+                )
+              })}
+            </div>
+          )}
         </div>
 
         {/* FOLDERS */}
         <div>
-          <div className="mb-1 flex items-center justify-between px-2">
-            <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
-              {t('nav.folders')}
-            </span>
-            {!daemonReadonly && (
-              <button
-                type="button"
-                title={t('nav.newFolder')}
-                aria-label={t('nav.newFolder')}
-                onClick={() => openSmartFolderModal({ kind: 'folder' })}
-                className="rounded-[4px] p-0.5 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-              >
-                <Plus className="h-3 w-3" />
-              </button>
-            )}
-          </div>
-          <div className="space-y-0.5">
-            {folders.map((folder) => (
-              <NavRow
-                key={folder.id}
-                label={folder.name}
-                count={folder.item_count}
-                active={isLibrary && urlParams.folder === folder.id}
-                dropActive={dropFolderId === folder.id}
-                icon={<Folder className="h-3.5 w-3.5" />}
-                onClick={() => navigate(buildLibraryUrl({ folder: folder.id }))}
-                onDragOver={(e) => {
-                  if (daemonReadonly || !e.dataTransfer.types.includes('application/x-weft-asset-id')) {
-                    return
-                  }
-                  e.preventDefault()
-                  e.dataTransfer.dropEffect = 'copy'
-                  setDropFolderId(folder.id)
-                }}
-                onDragLeave={() => setDropFolderId((id) => (id === folder.id ? null : id))}
-                onDrop={async (e) => {
-                  e.preventDefault()
-                  setDropFolderId(null)
-                  const assetId = e.dataTransfer.getData('application/x-weft-asset-id')
-                  if (!assetId || daemonReadonly) return
-                  try {
-                    await addCollectionItem(folder.id, assetId)
-                    void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
-                    void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
-                    pushToast({
-                      tone: 'success',
-                      title: t('library.droppedToFolder', { name: folder.name }),
-                    })
-                  } catch (err) {
-                    pushToast({
-                      tone: 'error',
-                      title: err instanceof Error ? err.message : String(err),
-                    })
-                  }
-                }}
-              />
-            ))}
-          </div>
+          <LeftRailSectionHeader
+            label={t('nav.folders')}
+            open={foldersOpen}
+            onToggle={() => setFoldersOpen((v) => !v)}
+            addLabel={!daemonReadonly ? t('nav.newFolder') : undefined}
+            onAdd={!daemonReadonly ? () => openSmartFolderModal({ kind: 'folder' }) : undefined}
+          />
+          {foldersOpen && (
+            <div className="space-y-0.5">
+              {folders.map((folder) => (
+                <NavRow
+                  key={folder.id}
+                  label={folder.name}
+                  count={folder.item_count}
+                  active={isLibrary && urlParams.folder === folder.id}
+                  dropActive={dropFolderId === folder.id}
+                  icon={<Folder className="h-3.5 w-3.5" />}
+                  onClick={() => navigate(buildLibraryUrl({ folder: folder.id }))}
+                  onDragOver={(e) => {
+                    if (
+                      daemonReadonly ||
+                      !e.dataTransfer.types.includes('application/x-weft-asset-id')
+                    ) {
+                      return
+                    }
+                    e.preventDefault()
+                    e.dataTransfer.dropEffect = 'copy'
+                    setDropFolderId(folder.id)
+                  }}
+                  onDragLeave={() => setDropFolderId((id) => (id === folder.id ? null : id))}
+                  onDrop={async (e) => {
+                    e.preventDefault()
+                    setDropFolderId(null)
+                    const assetId = e.dataTransfer.getData('application/x-weft-asset-id')
+                    if (!assetId || daemonReadonly) return
+                    try {
+                      await addCollectionItem(folder.id, assetId)
+                      void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
+                      void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
+                      pushToast({
+                        tone: 'success',
+                        title: t('library.droppedToFolder', { name: folder.name }),
+                      })
+                    } catch (err) {
+                      pushToast({
+                        tone: 'error',
+                        title: err instanceof Error ? err.message : String(err),
+                      })
+                    }
+                  }}
+                />
+              ))}
+            </div>
+          )}
         </div>
 
         {/* CREATOR SPINE */}
@@ -309,16 +301,13 @@ export function LeftRail() {
           </div>
         </div>
 
-        {/* TYPES (collapsible) */}
+        {/* MEDIA TYPES (collapsible — deduplicated, no second Untagged row) */}
         <div>
-          <button
-            type="button"
-            onClick={() => setTypesOpen((v) => !v)}
-            className="mb-1 flex w-full items-center justify-between px-2 text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)] hover:text-[var(--ink-2)] cursor-pointer"
-          >
-            <span>{t('nav.types')}</span>
-            {typesOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-          </button>
+          <LeftRailSectionHeader
+            label={t('nav.types')}
+            open={typesOpen}
+            onToggle={() => setTypesOpen((v) => !v)}
+          />
           {typesOpen && (
             <div className="space-y-0.5">
               {(
@@ -339,13 +328,6 @@ export function LeftRail() {
                   onClick={() => navigate(buildLibraryUrl({ q: `type:${kind}` }))}
                 />
               ))}
-              <NavRow
-                label={t('tags.untagged')}
-                count={facets?.untagged_count}
-                active={isLibrary && q === '-has:tag'}
-                icon={<Sparkles className="h-3.5 w-3.5" />}
-                onClick={() => navigate(buildLibraryUrl({ q: '-has:tag' }))}
-              />
             </div>
           )}
         </div>
@@ -362,7 +344,7 @@ export function LeftRail() {
           type="button"
           title={t('nav.shortcuts')}
           onClick={() => setShortcutsOpen(true)}
-          className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+          className="inline-flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
         >
           <span>?</span>
         </button>

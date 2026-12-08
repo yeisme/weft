@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Copy, Play } from 'lucide-react'
+import { Check, Copy, Play, Terminal } from 'lucide-react'
 import { callMcpJsonRpc, getMCPStatus } from '../../api/endpoints/mcp'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
@@ -10,19 +10,82 @@ import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 
-const FALLBACK_SNIPPETS: Record<string, string> = {
-  claude: 'claude mcp add weft -- weft mcp --allow-write',
-  cursor: JSON.stringify({ mcpServers: { weft: { command: 'weft', args: ['mcp', '--allow-write'] } } }, null, 2),
-  codex: 'codex mcp add weft -- weft mcp --allow-write',
-  agy: 'weft mcp setup --client agy --allow-write',
-  http: 'POST http://127.0.0.1:18990/api/v1/mcp',
+interface McpClientCardDef {
+  id: 'claude' | 'cursor' | 'windsurf' | 'antigravity' | 'codex'
+  name: string
+  monogram: string
+  format: 'JSON' | 'TOML'
+  configPath: string
+  snippetKey?: string
+  defaultConfig: string
 }
+
+const STANDARD_MCP_JSON = JSON.stringify(
+  {
+    mcpServers: {
+      weft: {
+        command: 'weft',
+        args: ['mcp', '--allow-write'],
+      },
+    },
+  },
+  null,
+  2,
+)
+
+const CODEX_TOML_CONFIG = `[mcp_servers.weft]
+command = "weft"
+args = ["mcp", "--allow-write"]`
+
+const MCP_CLIENT_CARDS: readonly McpClientCardDef[] = [
+  {
+    id: 'claude',
+    name: 'Claude Desktop',
+    monogram: 'CD',
+    format: 'JSON',
+    configPath: 'claude_desktop_config.json',
+    defaultConfig: STANDARD_MCP_JSON,
+  },
+  {
+    id: 'cursor',
+    name: 'Cursor',
+    monogram: 'CU',
+    format: 'JSON',
+    configPath: '.cursor/mcp.json',
+    snippetKey: 'cursor',
+    defaultConfig: STANDARD_MCP_JSON,
+  },
+  {
+    id: 'windsurf',
+    name: 'Windsurf',
+    monogram: 'WS',
+    format: 'JSON',
+    configPath: '~/.codeium/windsurf/mcp_config.json',
+    defaultConfig: STANDARD_MCP_JSON,
+  },
+  {
+    id: 'antigravity',
+    name: 'Antigravity',
+    monogram: 'AG',
+    format: 'JSON',
+    configPath: '~/.gemini/antigravity/mcp_config.json',
+    defaultConfig: STANDARD_MCP_JSON,
+  },
+  {
+    id: 'codex',
+    name: 'Codex CLI',
+    monogram: 'CX',
+    format: 'TOML',
+    configPath: '~/.codex/config.toml',
+    defaultConfig: CODEX_TOML_CONFIG,
+  },
+]
 
 export function McpPanel() {
   const { t } = useI18n()
   const pushToast = useUIStore((s) => s.pushToast)
 
-  const [clientTab, setClientTab] = useState<'claude' | 'cursor' | 'codex' | 'agy' | 'http'>('claude')
+  const [copiedId, setCopiedId] = useState<string | null>(null)
   const [rpcMethod, setRpcMethod] = useState('tools/list')
   const [rpcParams, setRpcParams] = useState('{}')
   const [rpcOutput, setRpcOutput] = useState<string>('')
@@ -36,9 +99,24 @@ export function McpPanel() {
   })
 
   const status = mcpQuery.data
-  const snippets = status?.client_snippets ?? FALLBACK_SNIPPETS
-  const activeSnippet = snippets[clientTab] ?? FALLBACK_SNIPPETS[clientTab]
+  const serverSnippets = status?.client_snippets ?? {}
   const tools = status?.tools ?? []
+
+  const resolveCardConfig = (card: McpClientCardDef): string => {
+    if (card.snippetKey && serverSnippets[card.snippetKey]) {
+      return serverSnippets[card.snippetKey]
+    }
+    return card.defaultConfig
+  }
+
+  const handleCopyConfig = async (card: McpClientCardDef) => {
+    await host.copyText(resolveCardConfig(card))
+    setCopiedId(card.id)
+    pushToast({ tone: 'success', title: `${card.name} · ${t('common.copied')}` })
+    setTimeout(() => {
+      setCopiedId((curr) => (curr === card.id ? null : curr))
+    }, 1800)
+  }
 
   const handleRunRpc = async () => {
     setRunning(true)
@@ -56,55 +134,75 @@ export function McpPanel() {
 
   return (
     <div className="space-y-5 text-xs">
-      {/* 1-Click Client Setup */}
-      <div className="rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-4">
-        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+      {/* 5 Visual MCP Client One-Click Config Cards */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="font-semibold text-[var(--ink)]">{t('ai.mcpClients')}</div>
-            <div className="font-mono text-[10px] text-[var(--ink-3)]">
-              MCP {status?.protocol_version ?? '2024-11-05'} · {status?.http_endpoint ?? '/api/v1/mcp'}
+            <div className="mt-0.5 text-[11px] text-[var(--ink-2)]">
+              {t('ai.mcpConfigSubtitle')} · MCP {status?.protocol_version ?? '2024-11-05'} ·{' '}
+              <span className="font-mono text-[10px] text-[var(--ink-3)]">
+                {status?.http_endpoint ?? '/api/v1/mcp'}
+              </span>
             </div>
           </div>
-          <div className="flex items-center gap-1 rounded-[5px] border border-[var(--line)] bg-[var(--bg-rail)] p-0.5 text-[11px]">
-            {(['claude', 'cursor', 'codex', 'agy', 'http'] as const).map((c) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => setClientTab(c)}
-                className={`rounded-[4px] px-2 py-0.5 uppercase cursor-pointer ${
-                  clientTab === c
-                    ? 'bg-[var(--bg-surface)] font-medium text-[var(--ink)]'
-                    : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-                }`}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
         </div>
-        <div className="relative rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] p-3">
-          <pre className="overflow-x-auto font-mono text-[11px] leading-relaxed text-[var(--ink)]">
-            {activeSnippet}
-          </pre>
-          <Button
-            size="xs"
-            variant="secondary"
-            className="absolute right-2 top-2"
-            onClick={async () => {
-              await host.copyText(activeSnippet)
-              pushToast({ tone: 'success', title: t('common.copied') })
-            }}
-          >
-            <Copy className="h-3 w-3" />
-            <span>{t('common.copy')}</span>
-          </Button>
+
+        <div
+          data-testid="mcp-client-cards"
+          className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3"
+        >
+          {MCP_CLIENT_CARDS.map((card) => {
+            const configText = resolveCardConfig(card)
+            const isCopied = copiedId === card.id
+            return (
+              <div
+                key={card.id}
+                data-testid={`mcp-client-card-${card.id}`}
+                className="weft-card-interactive flex flex-col justify-between gap-2.5 rounded-[14px] bg-[var(--bg-surface)] p-3.5"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] border border-[var(--line)] bg-[var(--bg-canvas)] font-mono text-[10px] font-semibold text-[var(--ink)]">
+                        {card.monogram}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate font-semibold text-[var(--ink)]">{card.name}</div>
+                        <div className="truncate font-mono text-[10px] text-[var(--ink-3)]">
+                          {card.configPath}
+                        </div>
+                      </div>
+                    </div>
+                    <Badge tone="neutral">{card.format}</Badge>
+                  </div>
+
+                  <pre className="max-h-24 overflow-auto rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] p-2.5 font-mono text-[10px] leading-relaxed text-[var(--ink-2)]">
+                    {configText}
+                  </pre>
+                </div>
+
+                <Button
+                  size="xs"
+                  variant={isCopied ? 'primary' : 'secondary'}
+                  data-testid={`mcp-copy-${card.id}`}
+                  onClick={() => void handleCopyConfig(card)}
+                  className="w-full"
+                >
+                  {isCopied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                  <span>{isCopied ? t('ai.mcpCopiedConfig') : t('ai.mcpCopyConfig')}</span>
+                </Button>
+              </div>
+            )
+          })}
         </div>
       </div>
 
-      {/* 10 Tools Catalog */}
-      <div className="rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)]">
-        <div className="border-b border-[var(--line)] px-4 py-2 font-semibold text-[var(--ink)]">
-          {t('ai.mcpTools', { count: status?.tool_count ?? tools.length })}
+      {/* MCP 2.0 Tools Catalog */}
+      <div className="rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
+        <div className="flex items-center gap-2 border-b border-[var(--line)] px-4 py-2.5 font-semibold text-[var(--ink)]">
+          <Terminal className="h-3.5 w-3.5 text-[var(--ink-2)]" />
+          <span>{t('ai.mcpTools', { count: status?.tool_count ?? tools.length })}</span>
         </div>
         <div className="grid grid-cols-1 divide-y divide-[var(--line)] md:grid-cols-2 md:divide-x">
           {tools.map((tool) => (
@@ -122,7 +220,7 @@ export function McpPanel() {
       </div>
 
       {/* Live JSON-RPC Tester */}
-      <div className="rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 space-y-2.5">
+      <div className="space-y-2.5 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4">
         <div className="flex items-center justify-between">
           <span className="font-semibold text-[var(--ink)]">{t('ai.mcpTester')}</span>
           {rpcMs !== null && (
@@ -152,12 +250,12 @@ export function McpPanel() {
           rows={3}
           value={rpcParams}
           onChange={(e) => setRpcParams(e.target.value)}
-          className="w-full rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] p-2 font-mono text-[11px] text-[var(--ink)] focus:border-[var(--line-strong)] focus:outline-none"
+          className="w-full rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] p-2.5 font-mono text-[11px] text-[var(--ink)] focus:border-[var(--line-strong)] focus:outline-none"
         />
         {rpcOutput && (
           <pre
             data-testid="mcp-rpc-output"
-            className="max-h-64 overflow-auto rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] p-3 font-mono text-[11px] text-[var(--ink-2)]"
+            className="max-h-64 overflow-auto rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] p-3 font-mono text-[11px] text-[var(--ink-2)]"
           >
             {rpcOutput}
           </pre>

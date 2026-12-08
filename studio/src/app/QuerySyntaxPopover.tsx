@@ -22,7 +22,7 @@ export function QuerySyntaxPopover({ onInsertExpr }: QuerySyntaxPopoverProps) {
   return (
     <div
       data-testid="query-syntax-popover"
-      className="weft-popover absolute left-0 top-full z-40 mt-1.5 w-full max-w-md rounded-[8px] border border-[var(--line-strong)] p-3 text-xs"
+      className="weft-glass-float absolute left-1/2 top-full z-40 mt-2 w-full max-w-md -translate-x-1/2 rounded-[14px] p-3 text-xs"
     >
       <div className="mb-1 font-semibold text-[var(--ink)]">{t('query.syntaxTitle')}</div>
       <p className="mb-2 text-[11px] text-[var(--ink-2)]">{t('query.syntaxHint')}</p>
@@ -35,7 +35,7 @@ export function QuerySyntaxPopover({ onInsertExpr }: QuerySyntaxPopoverProps) {
             type="button"
             data-testid={`syntax-chip-${op}`}
             onClick={() => onInsertExpr(op, op.endsWith(':'))}
-            className="rounded-[4px] border border-[var(--line)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--signal)] hover:border-[var(--signal-border)] hover:bg-[var(--signal-bg)] cursor-pointer"
+            className="rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[10px] text-[var(--signal)] transition-colors hover:border-[var(--signal-border)] hover:bg-[var(--signal-bg)] cursor-pointer"
           >
             +{op}
           </button>
@@ -48,7 +48,7 @@ export function QuerySyntaxPopover({ onInsertExpr }: QuerySyntaxPopoverProps) {
             key={item.expr}
             type="button"
             onClick={() => onInsertExpr(item.expr, false)}
-            className="flex w-full items-center justify-between gap-2 rounded-[5px] px-2 py-1 text-left hover:bg-[var(--bg-hover)] cursor-pointer"
+            className="flex w-full items-center justify-between gap-2 rounded-[8px] px-2 py-1 text-left hover:bg-[var(--bg-hover)] cursor-pointer"
           >
             <code className="font-mono text-[11px] text-[var(--signal)]">{item.expr}</code>
             <span className="text-[11px] text-[var(--ink-2)]">

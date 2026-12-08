@@ -95,7 +95,7 @@ export function ProvidersPanel() {
       {!daemonReadonly && (
         <form
           onSubmit={(e) => void handleCreate(e)}
-          className="space-y-2.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 text-xs"
+          className="space-y-2.5 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 text-xs"
         >
           <div className="font-semibold text-[var(--ink)]">{t('ai.providerAdd')}</div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -104,7 +104,7 @@ export function ProvidersPanel() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={t('ai.providerName')}
-              className="h-8 rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 focus:border-[var(--line-strong)] focus:outline-none"
+              className="h-8 rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 focus:border-[var(--line-strong)] focus:outline-none"
             />
             <CustomSelect
               value={kind}
@@ -121,7 +121,7 @@ export function ProvidersPanel() {
               value={model}
               onChange={(e) => setModel(e.target.value)}
               placeholder={t('ai.providerModel')}
-              className="h-8 rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 font-mono text-xs focus:border-[var(--line-strong)] focus:outline-none"
+              className="h-8 rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 font-mono text-xs focus:border-[var(--line-strong)] focus:outline-none"
             />
           </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -129,14 +129,14 @@ export function ProvidersPanel() {
               value={baseUrl}
               onChange={(e) => setBaseUrl(e.target.value)}
               placeholder={t('ai.providerBaseUrl')}
-              className="h-8 rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 font-mono text-xs focus:border-[var(--line-strong)] focus:outline-none"
+              className="h-8 rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 font-mono text-xs focus:border-[var(--line-strong)] focus:outline-none"
             />
             <input
               type="password"
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
               placeholder={t('ai.providerApiKey')}
-              className="h-8 rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 font-mono text-xs focus:border-[var(--line-strong)] focus:outline-none"
+              className="h-8 rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 font-mono text-xs focus:border-[var(--line-strong)] focus:outline-none"
             />
           </div>
           <div className="flex justify-end">
@@ -148,7 +148,7 @@ export function ProvidersPanel() {
         </form>
       )}
 
-      <div className="divide-y divide-[var(--line)] rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)]">
+      <div className="divide-y divide-[var(--line)] overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
         {providers.length === 0 ? (
           <div className="p-6 text-center text-xs text-[var(--ink-3)]">{t('ai.providerEmpty')}</div>
         ) : (

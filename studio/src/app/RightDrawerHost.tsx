@@ -1,10 +1,11 @@
-import { lazy, Suspense, useCallback, useEffect, useRef } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Pin, SlidersHorizontal, Sparkles, X } from 'lucide-react'
 import { EdgeDockIcon } from '../components/icons/WeftIcons'
+import { SegmentedPill } from '../components/ui/SegmentedPill'
 import { toggleQueryPredicate } from '../features/vault/querySyntax'
 import { useI18n } from '../i18n'
-import { useUIStore } from '../state/ui'
+import { useUIStore, type InspectorTab } from '../state/ui'
 import { buildLibraryUrl, type LibraryUrlParams } from './router'
 
 const AssetInspector = lazy(() =>
@@ -105,6 +106,32 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
 
   useEffect(() => clearTimers, [clearTimers])
 
+  const tabOptions = useMemo(
+    () =>
+      [
+        {
+          value: 'details' as InspectorTab,
+          label: t('inspector.details'),
+          icon: <SlidersHorizontal className="h-3 w-3" />,
+          testId: 'inspector-tab-details',
+        },
+        {
+          value: 'ai' as InspectorTab,
+          label: (
+            <span className="inline-flex items-center gap-1">
+              <span>{t('inspector.ai')}</span>
+              {agentStreaming && (
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--ok)] animate-pulse" />
+              )}
+            </span>
+          ),
+          icon: <Sparkles className="h-3 w-3" />,
+          testId: 'inspector-tab-ai',
+        },
+      ] as const,
+    [agentStreaming, t],
+  )
+
   const isPinned = rightDrawerMode === 'pinned' && inspectorOpen
   const showPinnedRail = isPinned && (isLibraryRoute || inspectorTab === 'ai')
 
@@ -158,38 +185,14 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
   )
 
   const renderHeader = (mode: 'pinned' | 'peek') => (
-    <div className="flex h-[44px] shrink-0 items-center justify-between gap-1.5 border-b border-[var(--line)] px-2">
-      <div className="grid min-w-0 flex-1 grid-cols-2 gap-1 rounded-[5px] bg-[var(--bg-canvas)] p-0.5 text-[11px]">
-        <button
-          type="button"
-          data-testid="inspector-tab-details"
-          onClick={() => setInspectorTab('details')}
-          className={`inline-flex items-center justify-center gap-1 rounded-[4px] py-1 font-medium transition-colors cursor-pointer ${
-            inspectorTab === 'details'
-              ? 'bg-[var(--bg-surface)] text-[var(--ink)] shadow-2xs'
-              : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-          }`}
-        >
-          <SlidersHorizontal className="h-3 w-3" />
-          <span>{t('inspector.details')}</span>
-        </button>
-        <button
-          type="button"
-          data-testid="inspector-tab-ai"
-          onClick={() => setInspectorTab('ai')}
-          className={`inline-flex items-center justify-center gap-1 rounded-[4px] py-1 font-medium transition-colors cursor-pointer ${
-            inspectorTab === 'ai'
-              ? 'bg-[var(--bg-surface)] text-[var(--ink)] shadow-2xs'
-              : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-          }`}
-        >
-          <Sparkles className="h-3 w-3" />
-          <span>{t('inspector.ai')}</span>
-          {agentStreaming && (
-            <span className="h-1.5 w-1.5 rounded-full bg-[var(--ok)] animate-pulse" />
-          )}
-        </button>
-      </div>
+    <div className="flex h-[48px] shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--bg-glass)] px-2.5">
+      <SegmentedPill
+        value={inspectorTab}
+        onChange={setInspectorTab}
+        options={tabOptions}
+        size="xs"
+        ariaLabel={t('inspector.details')}
+      />
 
       {mode === 'pinned' ? (
         <button
@@ -198,7 +201,7 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
           title={t('drawer.collapseToEdge')}
           aria-label={t('drawer.collapseToEdge')}
           onClick={() => setRightDrawerMode('collapsed')}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
         >
           <EdgeDockIcon size={14} />
         </button>
@@ -213,7 +216,7 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
               clearTimers()
               setRightDrawerMode('pinned')
             }}
-            className="flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+            className="flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
           >
             <Pin className="h-3.5 w-3.5" />
           </button>
@@ -228,7 +231,7 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
               hasFocusInsideRef.current = false
               setRightDrawerPeeking(false)
             }}
-            className="flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+            className="flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -241,7 +244,7 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
     return (
       <aside
         data-testid="right-inspector"
-        className="flex h-full w-[312px] shrink-0 flex-col border-l border-[var(--line)] bg-[var(--bg-rail)]"
+        className="weft-stage flex h-full w-[320px] shrink-0 flex-col overflow-hidden rounded-[16px]"
       >
         {renderHeader('pinned')}
         {renderDrawerBody()}
@@ -251,7 +254,7 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
 
   return (
     <>
-      {/* 6px invisible right-edge hover hot zone */}
+      {/* 8px invisible right-edge hover hot zone */}
       <div
         data-testid="right-edge-zone"
         aria-hidden="true"
@@ -263,10 +266,10 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
           pointerInsideRef.current = false
           scheduleClose()
         }}
-        className="fixed bottom-0 right-0 top-[44px] z-30 w-[6px]"
+        className="fixed bottom-3 right-0 top-3 z-30 w-[8px]"
       />
 
-      {/* Subtle 20px x 64px vertical handle pill with active/busy status dot */}
+      {/* Sleek floating edge handle capsule */}
       {!rightDrawerPeeking && (
         <button
           type="button"
@@ -288,7 +291,7 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
             }
             setRightDrawerPeeking(true)
           }}
-          className="fixed right-0 top-1/2 z-30 flex h-[64px] w-[20px] -translate-y-1/2 flex-col items-center justify-center gap-1.5 rounded-l-full border border-r-0 border-[var(--line)] bg-[var(--bg-surface)]/95 shadow-xs transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--bg-surface)] cursor-pointer"
+          className="weft-glass-float fixed right-2.5 top-1/2 z-30 flex h-[68px] w-[18px] -translate-y-1/2 flex-col items-center justify-center gap-1.5 rounded-full transition-all duration-200 hover:w-[22px] hover:border-[var(--line-strong)] cursor-pointer"
         >
           <span
             data-testid="right-edge-status-dot"
@@ -300,7 +303,7 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
         </button>
       )}
 
-      {/* Translucent 340px floating hover-peek drawer */}
+      {/* Spring-sliding true floating glass card */}
       {rightDrawerPeeking && (
         <aside
           ref={peekRef}
@@ -331,7 +334,8 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
               scheduleClose()
             }
           }}
-          className="weft-glass fixed bottom-3 right-2 top-[52px] z-40 flex w-[340px] flex-col overflow-hidden rounded-[10px] shadow-[var(--shadow-popover)]"
+          className="weft-glass-float fixed inset-y-3 right-3 z-40 flex w-[360px] flex-col overflow-hidden rounded-[18px] transition-transform duration-200"
+          style={{ transitionTimingFunction: 'var(--ease-spring)' }}
         >
           {renderHeader('peek')}
           {renderDrawerBody()}

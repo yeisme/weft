@@ -13,6 +13,7 @@ import { useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
 import { LeftRail } from './LeftRail'
+import { LeftRailCollapsed } from './LeftRailCollapsed'
 import { RightDrawerHost } from './RightDrawerHost'
 import { TopQueryBar } from './TopQueryBar'
 import { parseLibraryUrlParams } from './router'
@@ -184,13 +185,16 @@ export function AppShell() {
   return (
     <div
       data-testid="weft-shell"
-      className="flex h-screen w-screen overflow-hidden bg-[var(--bg-canvas)] text-[var(--ink)]"
+      className="flex h-screen w-screen gap-2.5 overflow-hidden bg-[var(--bg-shell)] p-2.5 text-[var(--ink)]"
     >
-      {/* Left Flush Rail (228px) */}
-      {!sidebarCollapsed && <LeftRail />}
+      {/* Left Floating Glass Rail (220px expanded <-> 60px macOS icon rail) */}
+      {sidebarCollapsed ? <LeftRailCollapsed /> : <LeftRail />}
 
-      {/* Center Column */}
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      {/* Center Floating macOS Stage Card */}
+      <div
+        data-testid="weft-center-stage"
+        className="weft-stage relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[16px]"
+      >
         <TopQueryBar searchInputRef={searchInputRef} />
 
         {/* Read-only subtle notice */}
@@ -205,7 +209,7 @@ export function AppShell() {
         {undoBanner && (
           <div
             data-testid="undo-banner"
-            className="flex items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--bg-surface)] px-4 py-1.5 text-xs"
+            className="flex items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--bg-surface)]/95 px-4 py-1.5 text-xs"
           >
             <span className="truncate text-[var(--ink-2)]">{undoBanner.summary}</span>
             <div className="flex shrink-0 items-center gap-1.5">
@@ -217,7 +221,7 @@ export function AppShell() {
                 type="button"
                 aria-label={t('common.close')}
                 onClick={() => setUndoBanner(null)}
-                className="rounded-[4px] p-1 text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
+                className="rounded-[6px] p-1 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -229,11 +233,11 @@ export function AppShell() {
           <Outlet />
         </main>
 
-        {/* Bottom Floating Agent Command Bar (pointer-events-none outer wrapper) */}
+        {/* Bottom Dynamic Agent Command Island */}
         <FloatingAgentBar activeQuery={urlParams.q} />
       </div>
 
-      {/* Right Sidebar: Pinned 312px Rail or Collapsed Edge Hover-Peek */}
+      {/* Right Sidebar: Pinned 320px Floating Stage Card or Collapsed Edge Hover-Peek Glass Card */}
       <RightDrawerHost isLibraryRoute={isLibraryRoute} urlParams={urlParams} />
 
       {/* Lazy Modals */}

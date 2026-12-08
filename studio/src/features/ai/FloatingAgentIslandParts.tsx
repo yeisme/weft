@@ -1,0 +1,269 @@
+import { useState, type ReactNode } from 'react'
+import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { CheckSquare, FileText, Languages, Sparkles, Tag, Wand2 } from 'lucide-react'
+import {
+  createAgentSession,
+  promptAgentSession,
+  type AcpAgentDTO,
+} from '../../api/endpoints/acp'
+import { getAsset, resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import type { AssetDTO, ListAssetsResponse } from '../../api/types.gen'
+import { useI18n, type StudioLocale, type TranslatorFn } from '../../i18n'
+import { queryKeys } from '../../state/queryClient'
+
+export function useSelectedAssetPreview(
+  selectedAssetId: string | null,
+  qc: QueryClient,
+): { title?: string; thumbUrl?: string } {
+  const cachedListAsset: AssetDTO | undefined = selectedAssetId
+    ? qc
+        .getQueriesData<ListAssetsResponse>({ queryKey: queryKeys.vaultAssetsAll })
+        .flatMap(([, data]) => data?.items ?? [])
+        .find((item) => item.id === selectedAssetId)
+    : undefined
+
+  const query = useQuery({
+    queryKey: selectedAssetId ? queryKeys.vaultAsset(selectedAssetId) : ['vaultAsset', 'none'],
+    queryFn: async ({ signal }) => {
+      const data = await getAsset(selectedAssetId!, signal)
+      if (!data || typeof data.id !== 'string') throw new Error('Asset metadata unavailable')
+      return data
+    },
+    enabled: Boolean(selectedAssetId) && !cachedListAsset,
+    staleTime: 60_000,
+    retry: false,
+  })
+
+  const asset = cachedListAsset ?? query.data
+  const title = selectedAssetId ? asset?.title?.trim() || selectedAssetId : undefined
+  const thumbUrl =
+    asset?.thumb_url ||
+    (asset && (asset.blob?.media_kind === 'image' || asset.blob?.media_kind === 'video')
+      ? resolveAssetMediaUrl(asset.id, 'thumb256')
+      : undefined)
+  return { title, thumbUrl }
+}
+
+export async function runFloatingAgentPrompt(params: {
+  prompt: string
+  skillSlug: string | null
+  assetIds: string[]
+  activeQuery?: string
+  contextDismissed: boolean
+  headlessMode: boolean
+  activeSessionId: string | null
+  currentAgent?: AcpAgentDTO
+  locale: StudioLocale
+}): Promise<{ sessionId: string; stillRunning: boolean }> {
+  const effectivePrompt = params.skillSlug
+    ? params.prompt || `/${params.skillSlug}`
+    : params.prompt
+
+  let sessionId = !params.headlessMode ? params.activeSessionId : null
+  if (!sessionId) {
+    const created = await createAgentSession({
+      agent_id: params.currentAgent?.id,
+      agent_slug: params.currentAgent?.slug,
+      title: effectivePrompt.slice(0, 60),
+      asset_ids: params.assetIds.length > 0 ? params.assetIds : undefined,
+      query: !params.contextDismissed ? params.activeQuery || undefined : undefined,
+      locale: params.locale,
+      headless: params.headlessMode,
+    })
+    sessionId = created.id
+  }
+
+  const res = await promptAgentSession(sessionId, {
+    prompt: effectivePrompt,
+    locale: params.locale,
+    headless: params.headlessMode,
+    asset_ids: params.assetIds.length > 0 ? params.assetIds : undefined,
+    query: !params.contextDismissed ? params.activeQuery || undefined : undefined,
+    skill_slug: params.skillSlug || undefined,
+  })
+  const finalStatus = res.session?.status ?? res.status
+  return { sessionId, stillRunning: finalStatus === 'running' }
+}
+
+export interface ContextualIntentChip {
+  id: string
+  label: string
+  prompt: string
+  skillSlug?: string
+  icon: 'tag' | 'translate' | 'summary' | 'blueprint' | 'checklist'
+}
+
+export function buildContextualIntents(
+  pathname: string,
+  t: TranslatorFn,
+): readonly ContextualIntentChip[] {
+  const isBuildOrMonetize = pathname.startsWith('/build') || pathname === '/monetize'
+  if (isBuildOrMonetize) {
+    return [
+      {
+        id: 'bilingual',
+        label: t('agentBar.intentBilingual'),
+        prompt: t('agentBar.intentBilingualPrompt'),
+        icon: 'translate',
+      },
+      {
+        id: 'listing',
+        label: t('agentBar.intentListing'),
+        prompt: t('agentBar.intentListingPrompt'),
+        skillSlug: 'monetize-pack',
+        icon: 'blueprint',
+      },
+      {
+        id: 'deliverables',
+        label: t('agentBar.intentDeliverables'),
+        prompt: t('agentBar.intentDeliverablesPrompt'),
+        skillSlug: 'monetize-pack',
+        icon: 'checklist',
+      },
+      {
+        id: 'key-points',
+        label: t('agentBar.intentKeyPoints'),
+        prompt: t('agentBar.intentKeyPointsPrompt'),
+        skillSlug: 'distill-sparks',
+        icon: 'summary',
+      },
+    ]
+  }
+  return [
+    {
+      id: 'suggest-tags',
+      label: t('agentBar.intentSuggestTags'),
+      prompt: t('agentBar.intentSuggestTagsPrompt'),
+      skillSlug: 'auto-tagger',
+      icon: 'tag',
+    },
+    {
+      id: 'translate',
+      label: t('agentBar.intentTranslate'),
+      prompt: t('agentBar.intentTranslatePrompt'),
+      icon: 'translate',
+    },
+    {
+      id: 'summarize',
+      label: t('agentBar.intentSummarize'),
+      prompt: t('agentBar.intentSummarizePrompt'),
+      skillSlug: 'distill-sparks',
+      icon: 'summary',
+    },
+    {
+      id: 'blueprint',
+      label: t('agentBar.intentBlueprint'),
+      prompt: t('agentBar.intentBlueprintPrompt'),
+      skillSlug: 'realize-blueprint',
+      icon: 'blueprint',
+    },
+  ]
+}
+
+export function renderIntentIcon(icon: ContextualIntentChip['icon']) {
+  switch (icon) {
+    case 'tag':
+      return <Tag className="h-3 w-3 text-[var(--ink-3)]" />
+    case 'translate':
+      return <Languages className="h-3 w-3 text-[var(--ink-3)]" />
+    case 'summary':
+      return <FileText className="h-3 w-3 text-[var(--ink-3)]" />
+    case 'checklist':
+      return <CheckSquare className="h-3 w-3 text-[var(--ink-3)]" />
+    default:
+      return <Wand2 className="h-3 w-3 text-[var(--ink-3)]" />
+  }
+}
+
+export function MiniAssetThumb({ src, alt }: { src?: string; alt: string }) {
+  const [failed, setFailed] = useState(false)
+  if (!src || failed) return null
+  return (
+    <img
+      src={src}
+      alt={alt}
+      onError={() => setFailed(true)}
+      className="h-4 w-4 shrink-0 rounded-[4px] border border-[var(--line)] object-cover"
+    />
+  )
+}
+
+interface FloatingCollapsedIslandProps {
+  agentIcon: ReactNode
+  agentStreaming: boolean
+  disabled: boolean
+  selectedAssetTitle?: string
+  selectedAssetThumbUrl?: string
+  onExpand: () => void
+  onQuickCurate: () => void
+  onQuickTranslate: () => void
+}
+
+export function FloatingCollapsedIsland({
+  agentIcon,
+  agentStreaming,
+  disabled,
+  selectedAssetTitle,
+  selectedAssetThumbUrl,
+  onExpand,
+  onQuickCurate,
+  onQuickTranslate,
+}: FloatingCollapsedIslandProps) {
+  const { t } = useI18n()
+  return (
+    <div
+      data-testid="floating-agent-island"
+      className="weft-glass-float flex h-10 max-w-full items-center gap-1.5 rounded-full pl-3 pr-1.5 text-xs transition-all duration-200 hover:border-[var(--line-strong)]"
+    >
+      <button
+        type="button"
+        data-testid="floating-agent-pill"
+        onClick={onExpand}
+        className="flex min-w-0 items-center gap-2 py-1 text-left text-[var(--ink-2)] transition-colors hover:text-[var(--ink)] cursor-pointer"
+      >
+        <span className="flex shrink-0 items-center text-[var(--ink)]">{agentIcon}</span>
+        {selectedAssetTitle && (
+          <span
+            data-testid="floating-collapsed-asset"
+            className="inline-flex max-w-[140px] shrink-0 items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/90 px-1.5 py-0.5 text-[10px] font-medium text-[var(--ink)]"
+          >
+            <MiniAssetThumb src={selectedAssetThumbUrl} alt={selectedAssetTitle} />
+            <span className="truncate">{selectedAssetTitle}</span>
+          </span>
+        )}
+        <span className="truncate">{t('agentBar.pillPlaceholder')}</span>
+        {agentStreaming && (
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--ok)] animate-pulse" />
+        )}
+        <kbd className="hidden rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)]/80 px-1.5 py-0.5 font-mono text-[10px] leading-none text-[var(--ink-3)] sm:inline-block">
+          ⌘J
+        </kbd>
+      </button>
+
+      <div className="h-4 w-px shrink-0 bg-[var(--line)]" />
+
+      <div className="flex shrink-0 items-center gap-1">
+        <button
+          type="button"
+          data-testid="floating-quick-curate"
+          disabled={disabled}
+          onClick={onQuickCurate}
+          className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/90 px-2.5 text-[11px] font-medium text-[var(--ink-2)] transition-all hover:border-[var(--line-strong)] hover:bg-[var(--bg-surface)] hover:text-[var(--ink)] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
+        >
+          <Sparkles className="h-3 w-3 text-[var(--ink-3)]" />
+          <span>{t('agentBar.quickCurate')}</span>
+        </button>
+        <button
+          type="button"
+          data-testid="floating-quick-translate"
+          disabled={disabled}
+          onClick={onQuickTranslate}
+          className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/90 px-2.5 text-[11px] font-medium text-[var(--ink-2)] transition-all hover:border-[var(--line-strong)] hover:bg-[var(--bg-surface)] hover:text-[var(--ink)] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
+        >
+          <Languages className="h-3 w-3 text-[var(--ink-3)]" />
+          <span>{t('agentBar.quickTranslate')}</span>
+        </button>
+      </div>
+    </div>
+  )
+}

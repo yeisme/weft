@@ -1,17 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import {
-  HelpCircle,
-  LayoutGrid,
-  List,
-  PanelLeft,
-  Plus,
-  Rows3,
-  Search,
-  SlidersHorizontal,
-  Sparkles,
-  X,
-} from 'lucide-react'
+import { HelpCircle, PanelLeft, Plus, Search, Sparkles, X } from 'lucide-react'
 import { EdgeDockIcon } from '../components/icons/WeftIcons'
 import {
   extractPredicateTokens,
@@ -19,10 +8,11 @@ import {
   removeQueryToken,
 } from '../features/vault/querySyntax'
 import { useI18n } from '../i18n'
-import { useUIStore, type LibraryViewMode } from '../state/ui'
+import { useUIStore } from '../state/ui'
 import { QuerySyntaxPopover } from './QuerySyntaxPopover'
 import { buildLibraryUrl, parseLibraryUrlParams } from './router'
 import { ThemeSwitcher } from './ThemeSwitcher'
+import { TopLibraryControls } from './TopLibraryControls'
 
 interface TopQueryBarProps {
   searchInputRef: React.RefObject<HTMLInputElement | null>
@@ -41,10 +31,6 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
   const rightDrawerMode = useUIStore((s) => s.rightDrawerMode)
   const toggleInspector = useUIStore((s) => s.toggleInspector)
   const openAiDock = useUIStore((s) => s.openAiDock)
-  const filterStripOpen = useUIStore((s) => s.filterStripOpen)
-  const toggleFilterStrip = useUIStore((s) => s.toggleFilterStrip)
-  const viewMode = useUIStore((s) => s.viewMode)
-  const setViewMode = useUIStore((s) => s.setViewMode)
   const openCaptureModal = useUIStore((s) => s.openCaptureModal)
   const lastQueryMs = useUIStore((s) => s.lastQueryMs)
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
@@ -98,13 +84,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
       debounceRef.current = null
     }
     const clean = nextFullQuery.trim()
-    navigate(
-      buildLibraryUrl({
-        ...urlParams,
-        q: clean || undefined,
-      }),
-      { replace: isLibrary },
-    )
+    navigate(buildLibraryUrl({ ...urlParams, q: clean || undefined }), { replace: isLibrary })
   }
 
   const combineWithPredicates = (freePart: string) =>
@@ -124,16 +104,16 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
   return (
     <header
       data-testid="top-query-bar"
-      className="flex h-[44px] shrink-0 items-center gap-2.5 border-b border-[var(--line)] bg-[var(--bg-canvas)] px-3"
+      className="flex h-[48px] shrink-0 items-center gap-2.5 border-b border-[var(--line)] bg-[var(--bg-glass)] px-3.5 backdrop-blur-md"
     >
-      {/* Left: Sidebar toggle + active title */}
+      {/* Left: Sidebar toggle + active route label */}
       <div className="flex shrink-0 items-center gap-2">
         <button
           type="button"
           title={t('nav.toggleSidebar')}
           aria-label={t('nav.toggleSidebar')}
           onClick={toggleSidebar}
-          className={`flex h-7 w-7 items-center justify-center rounded-[5px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer ${
+          className={`flex h-7 w-7 items-center justify-center rounded-[9px] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer ${
             sidebarCollapsed ? 'bg-[var(--bg-hover)] text-[var(--ink)]' : ''
           }`}
         >
@@ -145,15 +125,15 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
         </span>
 
         {isLibrary && lastQueryMs !== null && (
-          <span className="hidden font-mono text-[10px] tabular-nums text-[var(--ink-3)] xl:inline">
+          <span className="hidden font-mono text-[10px] tabular-nums text-[var(--ink-3)] 2xl:inline">
             {lastQueryMs < 1 ? `${lastQueryMs.toFixed(2)}ms` : `${Math.round(lastQueryMs)}ms`}
           </span>
         )}
       </div>
 
-      {/* Center: SOOTY Query-Syntax Input with inline removable token pills */}
-      <div ref={syntaxRef} className="relative flex min-w-0 flex-1 items-center">
-        <div className="flex h-7 w-full items-center gap-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 transition-colors focus-within:border-[var(--line-strong)]">
+      {/* Center: Rounded Search Pill with inline predicate chips & ⌘K badge */}
+      <div ref={syntaxRef} className="relative flex min-w-0 flex-1 items-center justify-center">
+        <div className="flex h-8 w-full max-w-[540px] items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/90 px-3 shadow-2xs transition-colors focus-within:border-[var(--line-strong)] focus-within:bg-[var(--bg-surface)]">
           <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
 
           {predicates.length > 0 && (
@@ -162,7 +142,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
                 <span
                   key={`${tok.raw}-${idx}`}
                   data-testid={`query-token-${tok.field}`}
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-[4px] border px-1.5 py-0.2 font-mono text-[10px] ${
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] ${
                     tok.negated
                       ? 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]'
                       : 'border-[var(--signal-border)] bg-[var(--signal-bg)] text-[var(--signal)]'
@@ -178,10 +158,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
                   <button
                     type="button"
                     aria-label={`Remove ${tok.raw}`}
-                    onClick={() => {
-                      const next = removeQueryToken(urlQ, tok.raw)
-                      commitQuery(next)
-                    }}
+                    onClick={() => commitQuery(removeQueryToken(urlQ, tok.raw))}
                     className="hover:opacity-70 cursor-pointer"
                   >
                     <X className="h-2.5 w-2.5" />
@@ -235,7 +212,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
             className="min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
           />
 
-          {(inputValue || urlQ) && (
+          {inputValue || urlQ ? (
             <button
               type="button"
               aria-label={t('query.clearAll')}
@@ -243,10 +220,14 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
                 setInputValue('')
                 commitQuery('')
               }}
-              className="rounded-[4px] p-0.5 text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
+              className="rounded-full p-0.5 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
             >
               <X className="h-3 w-3" />
             </button>
+          ) : (
+            <kbd className="hidden rounded-[5px] border border-[var(--line)] bg-[var(--bg-well)] px-1.5 py-0.5 font-mono text-[10px] leading-none text-[var(--ink-3)] sm:inline-block">
+              ⌘K
+            </kbd>
           )}
 
           <button
@@ -254,13 +235,12 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
             title={t('query.syntaxTitle')}
             aria-label={t('query.syntaxTitle')}
             onClick={() => setSyntaxOpen((v) => !v)}
-            className="rounded-[4px] p-0.5 text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
+            className="rounded-full p-0.5 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
           >
             <HelpCircle className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        {/* Interactive Syntax Cheatsheet & Builder Popover */}
         {syntaxOpen && (
           <QuerySyntaxPopover
             onInsertExpr={(expr, keepInputFocus) => {
@@ -278,56 +258,9 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
         )}
       </div>
 
-      {/* Right: Filter toggle, View switcher, Theme Swatch, + Capture, AI dock & Right drawer toggle */}
+      {/* Right: Library Scale + View Controls, Theme Swatch, Primary + Capture, AI & Drawer */}
       <div className="flex shrink-0 items-center gap-1.5">
-        {isLibrary && (
-          <>
-            <button
-              type="button"
-              data-testid="toggle-filter-strip"
-              aria-pressed={filterStripOpen}
-              onClick={toggleFilterStrip}
-              className={`inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-xs transition-colors cursor-pointer ${
-                filterStripOpen
-                  ? 'border-[var(--line-strong)] bg-[var(--bg-active)] text-[var(--ink)] font-medium'
-                  : 'border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:text-[var(--ink)]'
-              }`}
-            >
-              <SlidersHorizontal className="h-3 w-3" />
-              <span className="hidden md:inline">{t('query.filter')}</span>
-            </button>
-
-            <div
-              role="group"
-              aria-label="Gallery view mode"
-              className="flex h-7 items-center rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-0.5"
-            >
-              {(
-                [
-                  ['justified', Rows3, t('query.viewJustified')],
-                  ['grid', LayoutGrid, t('query.viewGrid')],
-                  ['list', List, t('query.viewList')],
-                ] as const satisfies ReadonlyArray<readonly [LibraryViewMode, typeof Rows3, string]>
-              ).map(([mode, Icon, label]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  title={label}
-                  aria-label={label}
-                  aria-pressed={viewMode === mode}
-                  onClick={() => setViewMode(mode)}
-                  className={`flex h-5 w-6 items-center justify-center rounded-[4px] transition-colors cursor-pointer ${
-                    viewMode === mode
-                      ? 'bg-[var(--bg-active)] text-[var(--ink)]'
-                      : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                </button>
-              ))}
-            </div>
-          </>
-        )}
+        {isLibrary && <TopLibraryControls />}
 
         <ThemeSwitcher />
 
@@ -336,7 +269,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
             type="button"
             data-testid="top-capture-btn"
             onClick={() => openCaptureModal('local')}
-            className="inline-flex h-7 items-center gap-1 rounded-[6px] bg-[var(--accent)] px-2.5 text-xs font-medium text-[var(--accent-fg)] hover:opacity-90 cursor-pointer"
+            className="inline-flex h-7 items-center gap-1 rounded-full bg-[var(--accent)] px-3 text-xs font-medium text-[var(--accent-fg)] shadow-xs transition-all hover:opacity-90 active:scale-[0.98] cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>{t('query.capture')}</span>
@@ -348,7 +281,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
           title={t('inspector.ai')}
           aria-label={t('inspector.ai')}
           onClick={openAiDock}
-          className="flex h-7 w-7 items-center justify-center rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
+          className="flex h-7 w-7 items-center justify-center rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)]/80 text-[var(--ink-2)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
         >
           <Sparkles className="h-3.5 w-3.5" />
         </button>
@@ -359,10 +292,10 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
           aria-label={t('nav.toggleInspector')}
           aria-pressed={isPinnedRight}
           onClick={toggleInspector}
-          className={`flex h-7 w-7 items-center justify-center rounded-[6px] border transition-colors cursor-pointer ${
+          className={`flex h-7 w-7 items-center justify-center rounded-[9px] border transition-colors cursor-pointer ${
             isPinnedRight
-              ? 'border-[var(--line-strong)] bg-[var(--bg-active)] text-[var(--ink)]'
-              : 'border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:text-[var(--ink)]'
+              ? 'border-[var(--line-strong)] bg-[var(--bg-surface)] text-[var(--ink)] shadow-2xs'
+              : 'border-[var(--line)] bg-[var(--bg-surface)]/80 text-[var(--ink-2)] hover:border-[var(--line-strong)] hover:text-[var(--ink)]'
           }`}
         >
           <EdgeDockIcon size={14} />
