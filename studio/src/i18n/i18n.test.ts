@@ -112,5 +112,16 @@ describe('Bilingual i18n (zh-CN default + EN toggle + de-AI-slop & de-dramatizat
     expect(formatTranslation('en', 'quickCreate.title')).toBe('Quick Create')
     expect(formatTranslation('zh-CN', 'remoteAcp.agyLocalOnly')).toBe('仅限本机 · 禁止远程反代')
     expect(formatTranslation('en', 'remoteAcp.agyLocalOnly')).toBe('Local Only · No Remote Proxy')
+
+    // Verify M14 Library Batch Dock, Similar Assets, Studio Pulse, Security Lab, Session Bar & M13 Rules keys
+    expect(formatTranslation('zh-CN', 'library.batchSendToCanvas')).toBe('送到空间画布')
+    expect(formatTranslation('en', 'library.batchSendToCanvas')).toBe('Send to Canvas')
+    expect(formatTranslation('zh-CN', 'library.dropTitle')).toBe('松开即刻采集至素材库')
+    expect(formatTranslation('zh-CN', 'similar.reasonVisual')).toBe('视觉相似')
+    expect(formatTranslation('zh-CN', 'pulse.canvasTasksTitle')).toBe('空间画布与任务')
+    expect(formatTranslation('zh-CN', 'remoteLab.presetAgyBlock')).toBe('测试 AGY 远程拦截')
+    expect(formatTranslation('zh-CN', 'dock.saveToCanvas')).toBe('存到画布')
+    expect(formatTranslation('zh-CN', 'rules.eventResearchDigest')).toBe('调研简报生成')
+    expect(formatTranslation('en', 'rules.actionAddCanvasNode')).toBe('Add to Spatial Canvas')
   })
 })

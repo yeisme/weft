@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUp, Loader2, Plus, Square, X } from 'lucide-react'
+import { ArrowUp, Loader2, X } from 'lucide-react'
 import {
   acpQueryKeys,
   cancelAgentSession,
@@ -15,16 +15,16 @@ import { subscribeAgentSSE } from '../../api/sse'
 import type { SkillProposalDTO } from '../../api/types.gen'
 import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
 import { Button } from '../../components/ui/Button'
-import { CustomSelect } from '../../components/ui/CustomSelect'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
-import { useUndoStore } from '../../state/undoStore'
-import { formatAgentKind, makeDefaultByokAgent } from './agentLabels'
+import { makeDefaultByokAgent } from './agentLabels'
 import { AgentMentionPopover } from './AgentMentionPopover'
 import type { AgentMentionItem, AgentSlashItem } from './agentMentionData'
+import { AgentSessionBar } from './AgentSessionBar'
 import { AgentThreadBubble } from './AgentThreadBubble'
+import { runAgentSlashCommand, saveMarkdownNoteToCanvas } from './canvasNoteHelper'
 
 interface AgentThreadViewProps {
   activeQuery?: string
@@ -60,6 +60,7 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
   const [sending, setSending] = useState(false)
   const [applyingId, setApplyingId] = useState<string | null>(null)
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null)
+  const [savedCanvasMsgId, setSavedCanvasMsgId] = useState<string | null>(null)
   const [streamBuf, setStreamBuf] = useState<StreamBuffer | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const composerRef = useRef<HTMLTextAreaElement>(null)
@@ -137,9 +138,24 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
     await host.copyText(msg.content_markdown)
     setCopiedMsgId(msg.id)
     pushToast({ tone: 'success', title: t('common.copied') })
-    setTimeout(() => {
-      setCopiedMsgId((curr) => (curr === msg.id ? null : curr))
-    }, 1600)
+    setTimeout(() => setCopiedMsgId((curr) => (curr === msg.id ? null : curr)), 1600)
+  }
+
+  const handleSaveToCanvas = async (msg: AgentMessageDTO) => {
+    if (!msg.content_markdown || daemonReadonly) return
+    try {
+      await saveMarkdownNoteToCanvas({
+        qc,
+        markdown: msg.content_markdown,
+        fallbackTitle: t('dock.saveToCanvas'),
+        undoLabel: () => t('dock.undoSaveCanvasLabel'),
+      })
+      setSavedCanvasMsgId(msg.id)
+      pushToast({ tone: 'success', title: t('dock.savedToCanvasToast') })
+      setTimeout(() => setSavedCanvasMsgId((curr) => (curr === msg.id ? null : curr)), 1600)
+    } catch (err) {
+      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    }
   }
 
   const handleSelectMention = (item: AgentMentionItem) => {
@@ -148,22 +164,31 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
     }
   }
 
-  const handleSelectSlash = (item: AgentSlashItem) => {
-    if (item.action === 'undo') {
-      void useUndoStore.getState().undo().then((entry) => {
-        pushToast({
-          tone: 'info',
-          title: entry ? t('undo.undidToast', { label: entry.label }) : t('agentBar.cmdUndoDone'),
-        })
-      }).catch((err) => {
-        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
-      })
-      return
-    }
-    if (item.action === 'new_task') return openQuickCreate('task')
-    if (item.action === 'new_topic') return openQuickCreate('topic')
-    if (item.skillSlug) setSelectedSkillSlug(item.skillSlug)
-    if (item.promptTemplate && !reply.trim()) setReply(item.promptTemplate)
+  const handleSelectSlash = (item: AgentSlashItem, remainingText?: string) => {
+    runAgentSlashCommand({
+      item,
+      remainingText,
+      currentInput: reply,
+      t,
+      openQuickCreate,
+      pushToast,
+      setInput: setReply,
+      setSelectedSkillSlug,
+      onDropCanvasNote: async (text) => {
+        setReply('')
+        try {
+          await saveMarkdownNoteToCanvas({
+            qc,
+            markdown: text,
+            fallbackTitle: t('dock.saveToCanvas'),
+            undoLabel: (title) => t('agentBar.canvasUndoLabel', { title }),
+          })
+          pushToast({ tone: 'success', title: t('agentBar.canvasAddedToast') })
+        } catch (err) {
+          pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+        }
+      },
+    })
   }
 
   const handleSend = async (e: React.FormEvent) => {
@@ -171,9 +196,7 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
     const clean = reply.trim()
     if ((!clean && !selectedSkillSlug) || daemonReadonly || sending) return
     const effectivePrompt = selectedSkillSlug ? clean || `/${selectedSkillSlug}` : clean
-    const allAssetIds = Array.from(
-      new Set([...attachedAssetIds, ...(selectedAssetId ? [selectedAssetId] : [])]),
-    )
+    const allAssetIds = Array.from(new Set([...attachedAssetIds, ...(selectedAssetId ? [selectedAssetId] : [])]))
     setSending(true)
     setAgentStreaming(true)
     try {
@@ -249,37 +272,17 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
 
   return (
     <div data-testid="agent-thread-view" className="flex h-full flex-col overflow-hidden text-xs">
-      <div className="flex items-center justify-between gap-1.5 border-b border-[var(--line)] px-3 py-2">
-        <CustomSelect
-          value={currentAgent?.id ?? 'weft-byok'}
-          onChange={setActiveAgentId}
-          variant="compact"
-          ariaLabel={t('agentBar.pickAgent')}
-          className="min-w-0 flex-1"
-          options={enabledAgents.map((a) => ({
-            value: a.id,
-            label: a.name,
-            badge: formatAgentKind(a.kind, t),
-          }))}
-        />
-        <Button
-          size="xs"
-          variant="ghost"
-          onClick={() => {
-            setActiveSessionId(null)
-            setStreamBuf(null)
-          }}
-        >
-          <Plus className="h-3 w-3" />
-          <span>{t('dock.newThread')}</span>
-        </Button>
-        {isRunning && activeSessionId && (
-          <Button size="xs" variant="danger" onClick={() => void handleCancel()}>
-            <Square className="h-2.5 w-2.5" />
-            <span>{t('dock.cancelRun')}</span>
-          </Button>
-        )}
-      </div>
+      <AgentSessionBar
+        enabledAgents={enabledAgents}
+        currentAgent={currentAgent}
+        activeSessionId={activeSessionId}
+        isRunning={isRunning}
+        daemonReadonly={daemonReadonly}
+        onSelectAgent={setActiveAgentId}
+        onSelectSession={(id) => { setActiveSessionId(id); setStreamBuf(null) }}
+        onNewSession={() => { setActiveSessionId(null); setStreamBuf(null) }}
+        onCancel={() => void handleCancel()}
+      />
 
       <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
         {messages.length === 0 && !activeStreamText && !isRunning ? (
@@ -295,7 +298,9 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
                 daemonReadonly={daemonReadonly}
                 applyingId={applyingId}
                 copied={copiedMsgId === msg.id}
+                savedToCanvas={savedCanvasMsgId === msg.id}
                 onCopy={(item) => void handleCopyReply(item)}
+                onSaveToCanvas={(item) => void handleSaveToCanvas(item)}
                 onApplyProposal={(runId, propId) => void handleApplyProposal(runId, propId)}
               />
             ))}

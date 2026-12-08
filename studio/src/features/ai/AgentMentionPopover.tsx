@@ -31,7 +31,7 @@ export interface AgentMentionPopoverProps {
   placement?: 'top' | 'bottom'
   disabled?: boolean
   onSelectMention?: (item: AgentMentionItem) => void
-  onSelectSlash?: (item: AgentSlashItem) => void
+  onSelectSlash?: (item: AgentSlashItem, remainingText?: string) => void
   onOpenChange?: (open: boolean) => void
 }
 
@@ -168,7 +168,7 @@ export function AgentMentionPopover({
       setDismissedVal(null)
       setCaretOverride({ val: stripped, pos: stripped.length })
       onChangeRef.current(stripped)
-      onSelectSlashRef.current?.(item)
+      onSelectSlashRef.current?.(item, stripped)
       requestAnimationFrame(() => {
         textareaRef.current?.focus()
       })

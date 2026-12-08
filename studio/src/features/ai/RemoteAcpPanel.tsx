@@ -26,6 +26,7 @@ import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { useI18n, type TranslatorFn } from '../../i18n'
 import { useUIStore } from '../../state/ui'
+import { RemoteAcpSecurityLab } from './RemoteAcpSecurityLab'
 import { RemoteNodeEnrollModal } from './RemoteNodeEnrollModal'
 
 function formatNodeState(state: string, t: TranslatorFn): { label: string; tone: BadgeTone } {
@@ -373,6 +374,8 @@ export function RemoteAcpPanel() {
           </div>
         </form>
       )}
+
+      <RemoteAcpSecurityLab />
 
       <RemoteNodeEnrollModal open={enrollOpen} onClose={() => setEnrollOpen(false)} />
     </section>

@@ -1,4 +1,4 @@
-import { Check, Copy, Wrench } from 'lucide-react'
+import { Check, Copy, LayoutGrid, Wrench } from 'lucide-react'
 import type { AgentMessageDTO } from '../../api/endpoints/acp'
 import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
 import { Badge } from '../../components/ui/Badge'
@@ -11,7 +11,9 @@ interface AgentThreadBubbleProps {
   daemonReadonly: boolean
   applyingId: string | null
   copied: boolean
+  savedToCanvas?: boolean
   onCopy: (msg: AgentMessageDTO) => void
+  onSaveToCanvas?: (msg: AgentMessageDTO) => void
   onApplyProposal: (runId: string, proposalId: string) => void
 }
 
@@ -20,7 +22,9 @@ export function AgentThreadBubble({
   daemonReadonly,
   applyingId,
   copied,
+  savedToCanvas = false,
   onCopy,
+  onSaveToCanvas,
   onApplyProposal,
 }: AgentThreadBubbleProps) {
   const { t } = useI18n()
@@ -56,6 +60,23 @@ export function AgentThreadBubble({
         <div className="flex items-center gap-1.5">
           {msg.duration_ms !== undefined && msg.duration_ms > 0 && (
             <span className="font-mono tabular-nums">{msg.duration_ms}ms</span>
+          )}
+          {msg.content_markdown && !daemonReadonly && onSaveToCanvas && (
+            <button
+              type="button"
+              data-testid={`thread-save-canvas-${msg.id}`}
+              title={t('dock.saveToCanvas')}
+              aria-label={t('dock.saveToCanvas')}
+              onClick={() => onSaveToCanvas(msg)}
+              className="inline-flex h-5 items-center gap-1 rounded-[6px] px-1.5 text-[10px] font-medium text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--signal)] cursor-pointer"
+            >
+              {savedToCanvas ? (
+                <Check className="h-3 w-3 text-[var(--ok)]" />
+              ) : (
+                <LayoutGrid className="h-3 w-3" />
+              )}
+              <span>{t('dock.saveToCanvas')}</span>
+            </button>
           )}
           {msg.content_markdown && (
             <button

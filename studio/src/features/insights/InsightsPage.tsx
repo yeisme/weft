@@ -24,6 +24,7 @@ import {
   TagCooccurrenceMatrix,
 } from './AdvancedCharts'
 import { InsightsTelemetrySection } from './InsightsTelemetrySection'
+import { StudioPulseSection } from './StudioPulseSection'
 import { FunnelSvg, HorizontalBarList } from './SvgCharts'
 
 function formatSize(bytes: number): string {
@@ -147,6 +148,9 @@ export function InsightsPage() {
       }
     >
       <div className="space-y-7">
+        {/* M14 Studio Pulse Bento */}
+        {data.studio_pulse && <StudioPulseSection pulse={data.studio_pulse} />}
+
         {/* Distribution & 2x2 Visual Chart Studio */}
         <section className="space-y-4">
           <h2 className="text-xs font-semibold tracking-tight text-[var(--ink-2)]">

@@ -11,10 +11,10 @@ import {
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
-import { useUndoStore } from '../../state/undoStore'
 import { formatAgentKind, makeDefaultByokAgent } from './agentLabels'
 import { AgentMentionPopover } from './AgentMentionPopover'
 import type { AgentMentionItem, AgentSlashItem } from './agentMentionData'
+import { runAgentSlashCommand, saveMarkdownNoteToCanvas } from './canvasNoteHelper'
 import {
   MiniAssetThumb,
   runFloatingAgentPrompt,
@@ -126,41 +126,63 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
     }
   }
 
-  const handleSelectSlash = (item: AgentSlashItem) => {
-    if (item.action === 'undo') {
-      void useUndoStore
-        .getState()
-        .undo()
-        .then((entry) => {
-          pushToast({
-            tone: 'info',
-            title: entry ? t('undo.undidToast', { label: entry.label }) : t('agentBar.cmdUndoDone'),
-          })
-        })
-        .catch((err) => {
-          pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
-        })
-      return
+  const dropNoteToCanvas = async (rawText: string) => {
+    const clean = rawText.trim()
+    if (!clean || daemonReadonly) return
+    setSubmitting(true)
+    try {
+      await saveMarkdownNoteToCanvas({
+        qc,
+        markdown: clean,
+        fallbackTitle: t('dock.saveToCanvas'),
+        undoLabel: (title) => t('agentBar.canvasUndoLabel', { title }),
+      })
+      setInput('')
+      setSelectedSkillSlug(null)
+      setFloatingComposerOpen(false)
+      setFocused(false)
+      pushToast({ tone: 'success', title: t('agentBar.canvasAddedToast') })
+    } catch (err) {
+      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } finally {
+      setSubmitting(false)
     }
-    if (item.action === 'new_task') {
-      openQuickCreate('task')
-      return
-    }
-    if (item.action === 'new_topic') {
-      openQuickCreate('topic')
-      return
-    }
-    if (item.skillSlug) {
-      setSelectedSkillSlug(item.skillSlug)
-    }
-    if (item.promptTemplate && !input.trim()) {
-      setInput(item.promptTemplate)
-    }
+  }
+
+  const handleSelectSlash = (item: AgentSlashItem, remainingText?: string) => {
+    runAgentSlashCommand({
+      item,
+      remainingText,
+      currentInput: input,
+      t,
+      openQuickCreate,
+      pushToast,
+      setInput,
+      setSelectedSkillSlug,
+      onDropCanvasNote: dropNoteToCanvas,
+    })
   }
 
   const dispatchPrompt = async () => {
     const cleanPrompt = input.trim()
     if ((!cleanPrompt && !selectedSkillSlug) || daemonReadonly || submitting) return
+
+    const canvasMatch = /^\/canvas(?:\s+([\s\S]*))?$/i.exec(cleanPrompt)
+    if (canvasMatch) {
+      const noteText = (canvasMatch[1] ?? '').trim()
+      if (noteText) {
+        await dropNoteToCanvas(noteText)
+      }
+      return
+    }
+
+    const researchMatch = /^\/research(?:\s+([\s\S]*))?$/i.exec(cleanPrompt)
+    if (researchMatch && !(researchMatch[1] ?? '').trim()) {
+      setInput('')
+      openQuickCreate('url')
+      return
+    }
+
     setSubmitting(true)
     setAgentStreaming(true)
     const assetIds = Array.from(

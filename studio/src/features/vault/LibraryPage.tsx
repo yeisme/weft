@@ -14,6 +14,7 @@ import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { ResearchWatchModal } from '../topics/ResearchWatchModal'
 import { buildAssetContextMenuItems } from './assetContextItems'
+import { LibraryDropOverlay } from './LibraryDropOverlay'
 import { toggleQueryPredicate } from './querySyntax'
 import { useLibraryAssetActions } from './useLibraryAssetActions'
 import { useLibraryIngest } from './useLibraryIngest'
@@ -28,6 +29,9 @@ const LibraryWelcomeCanvas = lazy(() =>
 )
 const LibraryBatchBar = lazy(() =>
   import('./LibraryBatchBar').then((m) => ({ default: m.LibraryBatchBar })),
+)
+const LibraryBatchDock = lazy(() =>
+  import('./LibraryBatchDock').then((m) => ({ default: m.LibraryBatchDock })),
 )
 
 export function LibraryPage() {
@@ -104,14 +108,23 @@ export function LibraryPage() {
     [navigate, urlParams],
   )
 
-  const { fileInputRef, draggingOver, uploadFiles, handleImportTrigger } = useLibraryIngest({
-    collectionId: urlParams.folder,
-    writeDisabled: daemonReadonly,
-    onIngested: (asset) => {
-      invalidateVault()
-      if (asset) setSelectedAssetId(asset.id)
-    },
-  })
+  const { fileInputRef, draggingOver, uploading, uploadProgress, uploadFiles, handleImportTrigger } =
+    useLibraryIngest({
+      collectionId: urlParams.folder,
+      writeDisabled: daemonReadonly,
+      onIngested: (asset) => {
+        invalidateVault()
+        if (asset) setSelectedAssetId(asset.id)
+      },
+    })
+
+  const selectedAssets = useMemo(() => {
+    if (selectedAssetIds.length === 0) return []
+    const byId = new Map(items.map((a) => [a.id, a]))
+    return selectedAssetIds
+      .map((id) => byId.get(id))
+      .filter((a): a is AssetDTO => Boolean(a))
+  }, [items, selectedAssetIds])
 
   const lightboxIndex = urlParams.asset ? items.findIndex((a) => a.id === urlParams.asset) : -1
   const deepLinkAssetQuery = useQuery({
@@ -201,7 +214,7 @@ export function LibraryPage() {
         </div>
       )}
 
-      {selectedAssetIds.length > 0 && !daemonReadonly && (
+      {selectedAssetIds.length === 1 && !daemonReadonly && (
         <Suspense fallback={null}>
           <LibraryBatchBar
             selectedCount={selectedAssetIds.length}
@@ -269,11 +282,21 @@ export function LibraryPage() {
         />
       )}
 
-      {draggingOver && (
-        <div className="pointer-events-none absolute inset-4 z-40 flex items-center justify-center rounded-[18px] border-2 border-dashed border-[var(--signal)] bg-[var(--bg-glass-strong)] text-sm font-medium text-[var(--ink)] backdrop-blur-md">
-          {t('library.dropHint')}
-        </div>
+      {selectedAssets.length >= 2 && !daemonReadonly && (
+        <Suspense fallback={null}>
+          <LibraryBatchDock
+            selectedAssets={selectedAssets}
+            onRunBatch={runBatch}
+            onClearSelection={clearSelection}
+          />
+        </Suspense>
       )}
+
+      <LibraryDropOverlay
+        draggingOver={draggingOver}
+        uploading={uploading}
+        uploadProgress={uploadProgress}
+      />
 
       <ContextMenu
         open={ctxMenu.menu.open}

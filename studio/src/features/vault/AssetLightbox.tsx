@@ -78,7 +78,7 @@ export function AssetLightbox({
   useEffect(() => {
     if (!asset) return
     const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null
+      const target = e.target instanceof HTMLElement ? e.target : null
       const editable =
         target &&
         (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
@@ -103,20 +103,15 @@ export function AssetLightbox({
       } else if (e.key === 'ArrowRight' && hasNext) {
         e.preventDefault()
         onNext()
-      } else if (!readOnly && e.key === '1') {
+      } else if (!readOnly && onQuickRate && !e.metaKey && !e.ctrlKey && !e.altKey && /^[0-5]$/.test(e.key)) {
         e.preventDefault()
-        void onQuickQA(asset, 'approved')
-      } else if (!readOnly && e.key === '2') {
-        e.preventDefault()
-        void onQuickQA(asset, 'rejected')
-      } else if (!readOnly && e.key === '3') {
-        e.preventDefault()
-        void onQuickQA(asset, 'pending')
+        const rating = Number(e.key)
+        void onQuickRate(asset, rating)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [asset, hasNext, hasPrev, onClose, onNext, onPrev, onQuickQA, readOnly])
+  }, [asset, hasNext, hasPrev, onClose, onNext, onPrev, onQuickRate, readOnly])
 
   if (!asset) return null
 
@@ -309,30 +304,32 @@ export function AssetLightbox({
         )}
 
         {!readOnly && (
-          <div className="weft-glass absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-[6px] p-1 text-[11px]">
+          <div className="weft-glass absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-[8px] border border-[var(--line)] px-1.5 py-1 text-[11px]">
             {(
               [
-                ['approved', '1', t('inspector.qaApproved')],
-                ['rejected', '2', t('inspector.qaRejected')],
-                ['pending', '3', t('inspector.qaPending')],
+                ['approved', t('inspector.qaApproved')],
+                ['rejected', t('inspector.qaRejected')],
+                ['pending', t('inspector.qaPending')],
               ] as const
-            ).map(([status, keyHint, label]) => (
+            ).map(([status, label]) => (
               <button
                 key={status}
                 type="button"
                 onClick={() => void onQuickQA(asset, status)}
-                className={`inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-0.5 font-medium transition-colors cursor-pointer ${
+                className={`inline-flex items-center rounded-[5px] px-2.5 py-0.5 font-medium transition-colors cursor-pointer ${
                   asset.qa_status === status
                     ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
                     : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
                 }`}
               >
-                <span className="font-mono text-[10px] opacity-60">{keyHint}</span>
                 <span>{label}</span>
               </button>
             ))}
             {onQuickRate && (
-              <div className="ml-1 flex items-center gap-0.5 border-l border-[var(--line)] pl-2 pr-1">
+              <div
+                title={t('lightbox.rateShortcutHint')}
+                className="ml-1 flex items-center gap-0.5 border-l border-[var(--line)] pl-2 pr-1"
+              >
                 {[1, 2, 3, 4, 5].map((n) => (
                   <button
                     key={n}
@@ -365,6 +362,7 @@ export function AssetLightbox({
             onDeleted={onDeleted}
             onFilterByColor={onFindSimilarColor}
             onFilterByTag={onFilterByTag}
+            onSelectAsset={onSelectAssetId}
           />
         </aside>
       )}

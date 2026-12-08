@@ -32,7 +32,7 @@ export interface AgentSlashItem {
   description: string
   skillSlug?: string
   promptTemplate?: string
-  action?: 'undo' | 'new_task' | 'new_topic'
+  action?: 'undo' | 'new_task' | 'new_topic' | 'add_canvas_note' | 'research'
   isSkill?: boolean
 }
 
@@ -173,11 +173,19 @@ export function buildAgentSlashItems(
       promptTemplate: t('agentBar.intentTranslatePrompt'),
     },
     {
+      id: 'canvas',
+      command: '/canvas',
+      label: '/canvas',
+      description: t('agentBar.cmdCanvas'),
+      action: 'add_canvas_note',
+    },
+    {
       id: 'research',
       command: '/research',
       label: '/research',
       description: t('agentBar.cmdResearch'),
       promptTemplate: t('agentBar.cmdResearch'),
+      action: 'research',
     },
     {
       id: 'new-task',

@@ -27,6 +27,7 @@ import { useUIStore } from '../../state/ui'
 import { AssetInspectorHeader } from './AssetInspectorHeader'
 import { AssetInspectorTags } from './AssetInspectorTags'
 import { AssetResearchSection } from './AssetResearchSection'
+import { AssetSimilarSection } from './AssetSimilarSection'
 
 const STAGES: readonly AssetStage[] = ['spark', 'curated', 'building', 'realized', 'monetized']
 
@@ -37,6 +38,7 @@ interface AssetInspectorProps {
   onOpenLightbox?: (asset: AssetDTO) => void
   onFilterByTag?: (tag: string) => void
   onFilterByColor?: (hex: string) => void
+  onSelectAsset?: (assetId: string) => void
   onDeleted?: (assetId: string) => void
   onUpdated?: (asset: AssetDTO) => void
 }
@@ -48,6 +50,7 @@ export function AssetInspector({
   onOpenLightbox,
   onFilterByTag,
   onFilterByColor,
+  onSelectAsset,
   onDeleted,
   onUpdated,
 }: AssetInspectorProps) {
@@ -55,6 +58,7 @@ export function AssetInspector({
   const { mbt } = useMdBuildT()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
+  const setSelectedAssetId = useUIStore((s) => s.setSelectedAssetId)
   const noteTextareaRef = useRef<HTMLTextAreaElement>(null)
   const mentionOpenRef = useRef(false)
 
@@ -356,6 +360,12 @@ export function AssetInspector({
       {/* Autonomous Scheduled Research Watch (for URL & Spark assets) */}
       <AssetResearchSection asset={asset} readOnly={readOnly} />
 
+      {/* Perceptual & Tag Visual Similarity */}
+      <AssetSimilarSection
+        assetId={asset.id}
+        onSelectAsset={(id) => (onSelectAsset ? onSelectAsset(id) : setSelectedAssetId(id))}
+      />
+
       {/* Source & Timestamps */}
       <section className="space-y-1.5 pt-3 text-[11px] text-[var(--ink-2)]">
         {asset.source_url && (
@@ -374,11 +384,11 @@ export function AssetInspector({
         </div>
         <div className="flex items-center justify-between">
           <span className="text-[var(--ink-3)]">{t('inspector.added')}</span>
-          <span className="font-mono text-[10px] tabular-nums">{asset.created_at.slice(0, 10)}</span>
+          <span className="font-mono text-[10px] tabular-nums">{(asset.created_at ?? '').slice(0, 10)}</span>
         </div>
         <div className="flex items-center justify-between">
           <span className="text-[var(--ink-3)]">{t('inspector.updated')}</span>
-          <span className="font-mono text-[10px] tabular-nums">{asset.updated_at.slice(0, 10)}</span>
+          <span className="font-mono text-[10px] tabular-nums">{(asset.updated_at ?? '').slice(0, 10)}</span>
         </div>
       </section>
     </div>

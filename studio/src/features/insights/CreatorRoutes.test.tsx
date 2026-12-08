@@ -41,6 +41,21 @@ function mockApiFetch(requestedUrls?: string[]) {
         JSON.stringify({
           generated_at: '2026-12-07T09:00:00Z',
           index_stats: { indexed_assets: 120, last_query_ms: 0.12, cache_hit: true },
+          studio_pulse: {
+            tasks_total: 12,
+            tasks_done: 7,
+            tasks_in_progress: 3,
+            canvas_boards: 2,
+            canvas_nodes: 18,
+            canvas_edges: 9,
+            research_watches_active: 4,
+            research_digests_total: 11,
+            research_unread: 3,
+            remote_acp_nodes: 3,
+            remote_acp_online: 2,
+            remote_acp_redactions: 19,
+            automation_runs_7d: 27,
+          },
           tag_cooccurrence: [
             { tag_a: 'design', tag_b: 'design-system', count: 14 },
             { tag_a: 'design', tag_b: 'design-tokens', count: 8 },
@@ -231,6 +246,14 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('insights-page')).toBeInTheDocument()
+      expect(screen.getByTestId('studio-pulse-section')).toBeInTheDocument()
+      expect(screen.getByTestId('pulse-card-canvas')).toHaveTextContent('7 / 12')
+      expect(screen.getByTestId('pulse-card-canvas')).toHaveTextContent('18 canvas cards · 9 links')
+      expect(screen.getByTestId('pulse-card-research')).toHaveTextContent('4')
+      expect(screen.getByTestId('pulse-research-unread-badge')).toHaveTextContent('3 unread')
+      expect(screen.getByTestId('pulse-card-remote-acp')).toHaveTextContent('2 / 3')
+      expect(screen.getByTestId('pulse-card-remote-acp')).toHaveTextContent('19 RE2 redactions')
+      expect(screen.getByTestId('pulse-card-automation')).toHaveTextContent('27')
       expect(screen.getByTestId('insights-ring-chart')).toBeInTheDocument()
       expect(screen.getByTestId('insights-velocity-svg')).toBeInTheDocument()
       expect(screen.getByTestId('insights-cooccurrence-matrix')).toBeInTheDocument()
@@ -313,6 +336,27 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
     expect(new Set(Object.values(starterLabels)).size).toBe(7)
     expect(Object.values(starterLabels).every((v) => v.length <= 5)).toBe(true)
     expect(starterLabels['design-system']).not.toBe(starterLabels['design'])
+  })
+
+  it('navigates cleanly from StudioPulseSection Bento cards to /tasks, /topics, and /ai', async () => {
+    mockApiFetch()
+    const qc = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/insights']}>
+          <StudioRoutes />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId('pulse-card-remote-acp')).toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getByTestId('pulse-card-remote-acp'))
+    await waitFor(() => {
+      expect(screen.getByTestId('ai-hub-page')).toBeInTheDocument()
+    })
   })
 
   it('renders Tags Visual Gallery & Table toggle, Bilingual Monetize Storefront, and AI/MCP Hub cleanly', async () => {
