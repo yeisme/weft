@@ -31,7 +31,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[6px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
@@ -39,9 +39,9 @@ export function Modal({
       <div
         role="dialog"
         aria-modal="true"
-        className={`weft-popover w-full ${widthClass} overflow-hidden rounded-[8px] border border-[var(--line-strong)]`}
+        className={`weft-glass-float w-full ${widthClass} overflow-hidden rounded-[18px] border border-[var(--line-strong)]`}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
+        <div className="flex items-start justify-between gap-3 border-b border-[var(--line)] px-5 py-3.5">
           <div className="min-w-0">
             <h2 className="text-sm font-semibold tracking-tight text-[var(--ink)]">{title}</h2>
             {subtitle && <p className="mt-0.5 text-xs text-[var(--ink-2)]">{subtitle}</p>}
@@ -50,12 +50,12 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--ink-3)] transition-all duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] active:scale-[0.96] cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
-        <div className="max-h-[80vh] overflow-y-auto p-4">{children}</div>
+        <div className="max-h-[80vh] overflow-y-auto p-5">{children}</div>
       </div>
     </div>
   )

@@ -2,6 +2,7 @@ import { create } from 'zustand'
 
 export type StudioTheme = 'light' | 'dark' | 'sage' | 'sand'
 export type LibraryViewMode = 'justified' | 'grid' | 'list'
+export type CardScale = 'sm' | 'md' | 'lg'
 export type InspectorTab = 'details' | 'ai'
 export type RightDrawerMode = 'pinned' | 'collapsed'
 export type AiDockTab = 'thread' | 'skills' | 'jobs'
@@ -9,6 +10,7 @@ export type CaptureTab = 'local' | 'url' | 'thought'
 export type ToastTone = 'info' | 'success' | 'warning' | 'error'
 
 export const STUDIO_THEMES: readonly StudioTheme[] = ['light', 'dark', 'sage', 'sand']
+export const CARD_SCALES: readonly CardScale[] = ['sm', 'md', 'lg']
 
 export interface ToastItem {
   id: string
@@ -34,6 +36,7 @@ export interface SmartFolderModalState {
 
 const THEME_STORAGE_KEY = 'weft-studio-theme'
 const VIEW_STORAGE_KEY = 'weft-library-view'
+export const CARD_SCALE_STORAGE_KEY = 'weft-card-scale'
 const RIGHT_DRAWER_MODE_KEY = 'weft-right-drawer-mode'
 const ACTIVE_AGENT_KEY = 'weft-active-agent-id'
 
@@ -64,6 +67,12 @@ function loadInitialViewMode(): LibraryViewMode {
   const saved = safeGetStorage(VIEW_STORAGE_KEY)
   if (saved === 'grid' || saved === 'list' || saved === 'justified') return saved
   return 'justified'
+}
+
+export function loadInitialCardScale(): CardScale {
+  const saved = safeGetStorage(CARD_SCALE_STORAGE_KEY)
+  if (saved === 'sm' || saved === 'md' || saved === 'lg') return saved
+  return 'md'
 }
 
 function loadInitialRightDrawerMode(): RightDrawerMode {
@@ -106,12 +115,15 @@ export interface UIState {
   rightDrawerMode: RightDrawerMode
   rightDrawerPeeking: boolean
   floatingComposerOpen: boolean
+  agentContextPrompt: string | null
+  agentFocusNonce: number
   activeAgentId: string
   activeSessionId: string | null
   aiDockTab: AiDockTab
   agentStreaming: boolean
   filterStripOpen: boolean
   viewMode: LibraryViewMode
+  cardScale: CardScale
   selectedAssetId: string | null
   selectedAssetIds: string[]
   captureModalOpen: boolean
@@ -140,12 +152,15 @@ export interface UIState {
   revealAiDrawer: (tab?: AiDockTab) => void
   setFloatingComposerOpen: (open: boolean) => void
   toggleFloatingComposer: () => void
+  setAgentContextPrompt: (prompt: string | null) => void
+  sendAssetToAgent: (assetId: string, prompt?: string) => void
   setActiveAgentId: (id: string) => void
   setActiveSessionId: (id: string | null) => void
   setAiDockTab: (tab: AiDockTab) => void
   setAgentStreaming: (streaming: boolean) => void
   toggleFilterStrip: () => void
   setViewMode: (mode: LibraryViewMode) => void
+  setCardScale: (scale: CardScale) => void
   setSelectedAssetId: (id: string | null) => void
   toggleSelectAssetId: (id: string) => void
   setSelectedAssetIds: (ids: string[]) => void
@@ -177,12 +192,15 @@ export const useUIStore = create<UIState>((set, get) => ({
   rightDrawerMode: initialRightMode,
   rightDrawerPeeking: false,
   floatingComposerOpen: false,
+  agentContextPrompt: null,
+  agentFocusNonce: 0,
   activeAgentId: loadInitialActiveAgentId(),
   activeSessionId: null,
   aiDockTab: 'thread',
   agentStreaming: false,
   filterStripOpen: false,
   viewMode: loadInitialViewMode(),
+  cardScale: loadInitialCardScale(),
   selectedAssetId: null,
   selectedAssetIds: [],
   captureModalOpen: false,
@@ -273,6 +291,15 @@ export const useUIStore = create<UIState>((set, get) => ({
 
   setFloatingComposerOpen: (open) => set({ floatingComposerOpen: open }),
   toggleFloatingComposer: () => set((s) => ({ floatingComposerOpen: !s.floatingComposerOpen })),
+  setAgentContextPrompt: (prompt) => set({ agentContextPrompt: prompt }),
+
+  sendAssetToAgent: (assetId, prompt) =>
+    set((s) => ({
+      selectedAssetId: assetId,
+      floatingComposerOpen: true,
+      agentContextPrompt: prompt !== undefined ? prompt : s.agentContextPrompt,
+      agentFocusNonce: s.agentFocusNonce + 1,
+    })),
 
   setActiveAgentId: (id) => {
     const next = id.trim() || 'weft-byok'
@@ -289,6 +316,11 @@ export const useUIStore = create<UIState>((set, get) => ({
   setViewMode: (mode) => {
     safeSetStorage(VIEW_STORAGE_KEY, mode)
     set({ viewMode: mode })
+  },
+
+  setCardScale: (scale) => {
+    safeSetStorage(CARD_SCALE_STORAGE_KEY, scale)
+    set({ cardScale: scale })
   },
 
   setSelectedAssetId: (id) => set({ selectedAssetId: id }),

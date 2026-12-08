@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
+import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query'
 import {
   ArrowUpRight,
   ExternalLink,
@@ -8,9 +9,12 @@ import {
   Image as ImageIcon,
   Music,
 } from 'lucide-react'
-import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { formatTagLabel, getAsset, resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
+import { queryKeys } from '../../state/queryClient'
+
+const FALLBACK_QUERY_CLIENT = new QueryClient()
 
 export interface AssetPreviewMeta {
   title?: string
@@ -28,11 +32,26 @@ interface AssetRefChipProps {
 
 export function AssetRefChip({ assetId, title, onInspect }: AssetRefChipProps) {
   const { t } = useI18n()
+  const ctxQueryClient = useContext(QueryClientContext)
   const [hovered, setHovered] = useState(false)
-  const [thumbFailed, setThumbFailed] = useState(false)
-  const thumbUrl = resolveAssetMediaUrl(assetId, 'thumb256')
-  const previewUrl = resolveAssetMediaUrl(assetId, 'preview1024')
-  const cleanTitle = title?.trim()
+  const [failedThumbUrl, setFailedThumbUrl] = useState<string | null>(null)
+
+  const explicitTitle = title?.trim()
+  const assetQuery = useQuery(
+    {
+      queryKey: queryKeys.vaultAsset(assetId),
+      queryFn: ({ signal }) => getAsset(assetId, signal),
+      enabled: Boolean(ctxQueryClient) && !explicitTitle && Boolean(assetId),
+      staleTime: 60_000,
+      retry: false,
+    },
+    ctxQueryClient ?? FALLBACK_QUERY_CLIENT,
+  )
+
+  const cleanTitle = explicitTitle || assetQuery.data?.title?.trim()
+  const thumbUrl = assetQuery.data?.thumb_url || resolveAssetMediaUrl(assetId, 'thumb256')
+  const previewUrl = assetQuery.data?.preview_url || resolveAssetMediaUrl(assetId, 'preview1024')
+  const thumbFailed = failedThumbUrl === thumbUrl
   const displayLabel =
     cleanTitle || (assetId.length > 16 ? `${assetId.slice(0, 12)}…` : assetId)
 
@@ -47,17 +66,17 @@ export function AssetRefChip({ assetId, title, onInspect }: AssetRefChipProps) {
         data-testid={`weft-asset-chip-${assetId}`}
         title={cleanTitle ? `${cleanTitle} (weft://asset/${assetId})` : t('markdown.assetPreview')}
         onClick={() => onInspect?.(assetId)}
-        className={`mx-0.5 inline-flex items-center gap-1.5 rounded-[4px] border border-[var(--signal-border)] bg-[var(--signal-bg)] py-0.5 pl-1 pr-1.5 text-[11px] font-medium text-[var(--signal)] transition-colors hover:brightness-95 cursor-pointer ${
+        className={`mx-0.5 inline-flex items-center gap-1.5 rounded-[6px] border border-[var(--signal-border)] bg-[var(--signal-bg)] py-0.5 pl-1 pr-1.5 text-[11px] font-medium text-[var(--signal)] transition-all duration-150 hover:brightness-95 active:scale-[0.98] cursor-pointer ${
           cleanTitle ? 'font-sans' : 'font-mono'
         }`}
       >
-        <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center overflow-hidden rounded-[2px] bg-[var(--bg-canvas)]">
+        <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center overflow-hidden rounded-[3px] bg-[var(--bg-canvas)]">
           {!thumbFailed ? (
             <img
               src={thumbUrl}
               alt={cleanTitle || assetId}
               loading="lazy"
-              onError={() => setThumbFailed(true)}
+              onError={() => setFailedThumbUrl(thumbUrl)}
               className="h-full w-full object-cover"
             />
           ) : (
@@ -71,12 +90,12 @@ export function AssetRefChip({ assetId, title, onInspect }: AssetRefChipProps) {
       {hovered && !thumbFailed && (
         <span
           role="tooltip"
-          className="weft-popover pointer-events-none absolute bottom-full left-1/2 z-50 mb-1.5 w-44 -translate-x-1/2 overflow-hidden rounded-[8px] border border-[var(--line-strong)] p-1.5"
+          className="weft-glass-float pointer-events-none absolute bottom-full left-1/2 z-50 mb-1.5 w-44 -translate-x-1/2 overflow-hidden rounded-[12px] border border-[var(--line-strong)] p-1.5"
         >
           <img
             src={previewUrl}
             alt={cleanTitle || assetId}
-            className="aspect-[4/3] w-full rounded-[4px] bg-[var(--bg-canvas)] object-cover"
+            className="aspect-[4/3] w-full rounded-[8px] bg-[var(--bg-canvas)] object-cover"
           />
           <span className="mt-1 block truncate px-1 text-center text-[10px] text-[var(--ink-2)]">
             {cleanTitle || `weft://asset/${assetId}`}
@@ -97,12 +116,33 @@ interface AssetPreviewCardProps {
 export function AssetPreviewCard({ assetId, title, meta, onInspect }: AssetPreviewCardProps) {
   const { t } = useI18n()
   const { ct } = useCraftT()
-  const [thumbFailed, setThumbFailed] = useState(false)
+  const ctxQueryClient = useContext(QueryClientContext)
+  const [failedThumbUrl, setFailedThumbUrl] = useState<string | null>(null)
 
-  const resolvedTitle = meta?.title?.trim() || title?.trim() || assetId
-  const thumbUrl = meta?.thumb_url || resolveAssetMediaUrl(assetId, 'thumb256')
-  const kind = meta?.media_kind || 'image'
-  const tags = (meta?.tags ?? []).slice(0, 3)
+  const explicitTitle = meta?.title?.trim() || title?.trim()
+  const assetQuery = useQuery(
+    {
+      queryKey: queryKeys.vaultAsset(assetId),
+      queryFn: ({ signal }) => getAsset(assetId, signal),
+      enabled: Boolean(ctxQueryClient) && !explicitTitle && Boolean(assetId),
+      staleTime: 60_000,
+      retry: false,
+    },
+    ctxQueryClient ?? FALLBACK_QUERY_CLIENT,
+  )
+
+  const resolvedTitle =
+    explicitTitle ||
+    assetQuery.data?.title?.trim() ||
+    (assetId.length > 16 ? `${assetId.slice(0, 12)}…` : assetId)
+  const thumbUrl =
+    meta?.thumb_url || assetQuery.data?.thumb_url || resolveAssetMediaUrl(assetId, 'thumb256')
+  const thumbFailed = failedThumbUrl === thumbUrl
+  const kind = meta?.media_kind || assetQuery.data?.blob?.media_kind || 'image'
+  const tags = (
+    meta?.tags ??
+    (assetQuery.data?.tags ? assetQuery.data.tags.map(formatTagLabel) : [])
+  ).slice(0, 3)
 
   const KindIcon =
     kind === 'audio'
@@ -125,15 +165,15 @@ export function AssetPreviewCard({ assetId, title, meta, onInspect }: AssetPrevi
       type="button"
       data-testid={`weft-asset-card-${assetId}`}
       onClick={() => onInspect?.(assetId)}
-      className="group my-2.5 flex w-full items-center gap-3 rounded-[7px] border border-[var(--line)] bg-[var(--bg-canvas)] p-2 text-left transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--bg-hover)] cursor-pointer"
+      className="weft-card-interactive group my-2.5 flex w-full items-center gap-3 rounded-[10px] bg-[var(--bg-surface)] p-2 text-left cursor-pointer"
     >
-      <span className="flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)]">
+      <span className="flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded-[7px] border border-[var(--line)] bg-[var(--bg-canvas)]">
         {!thumbFailed ? (
           <img
             src={thumbUrl}
             alt={resolvedTitle}
             loading="lazy"
-            onError={() => setThumbFailed(true)}
+            onError={() => setFailedThumbUrl(thumbUrl)}
             className="h-full w-full object-cover"
           />
         ) : (
@@ -148,11 +188,10 @@ export function AssetPreviewCard({ assetId, title, meta, onInspect }: AssetPrevi
         <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--ink-3)]">
           <span>{kindLabel}</span>
           {tags.length > 0 && <span>· {tags.map((tg) => `#${tg}`).join(' ')}</span>}
-          {tags.length === 0 && <span className="font-mono">weft://asset/{assetId.slice(0, 14)}</span>}
         </span>
       </span>
 
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-1 text-[10px] font-medium text-[var(--ink-2)] group-hover:text-[var(--ink)]">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-[7px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2 py-1 text-[10px] font-medium text-[var(--ink-2)] group-hover:text-[var(--ink)]">
         <span>{ct('md.openAsset')}</span>
         <ArrowUpRight className="h-3 w-3" />
       </span>

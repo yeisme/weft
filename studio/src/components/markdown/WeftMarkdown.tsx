@@ -29,6 +29,8 @@ export interface WeftMarkdownProps {
   compact?: boolean
   showToolbar?: boolean
   showMetaStrip?: boolean
+  showMeta?: boolean
+  hideMeta?: boolean
   defaultMode?: MarkdownViewMode
   emptyText?: string
   maxHeightClass?: string
@@ -46,6 +48,8 @@ export function WeftMarkdown({
   compact = false,
   showToolbar = true,
   showMetaStrip = true,
+  showMeta,
+  hideMeta = false,
   defaultMode = 'rendered',
   emptyText,
   maxHeightClass = '',
@@ -56,6 +60,7 @@ export function WeftMarkdown({
   onAssetClick,
   onToggleTask,
 }: WeftMarkdownProps) {
+  const effectiveShowMeta = !hideMeta && showMeta !== false && showMetaStrip
   const { t } = useI18n()
   const { isZh, ct } = useCraftT()
   const pushToast = useUIStore((s) => s.pushToast)
@@ -105,13 +110,13 @@ export function WeftMarkdown({
 
   return (
     <div data-testid={testId} data-mode={mode} className={`flex min-h-0 flex-col ${className}`}>
-      {(showToolbar || showMetaStrip) && (
+      {(showToolbar || effectiveShowMeta) && (
         <div
           data-testid="weft-md-meta-strip"
           className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-2 text-[10px] text-[var(--ink-3)]"
         >
           <div className="flex flex-wrap items-center gap-2">
-            {showMetaStrip && stats.totalUnits > 0 && (
+            {effectiveShowMeta && stats.totalUnits > 0 && (
               <span className="font-mono tabular-nums text-[var(--ink-2)]">
                 {countLabel} · {ct('md.readMin', { min: stats.readingMinutes })}
                 {stats.tasksTotal > 0 && (
@@ -137,7 +142,7 @@ export function WeftMarkdown({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            {showMetaStrip && (
+            {effectiveShowMeta && (
               <div className="inline-flex items-center gap-1">
                 <button
                   type="button"

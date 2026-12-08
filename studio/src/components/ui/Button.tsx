@@ -3,17 +3,18 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger'
 export type ButtonSize = 'xs' | 'sm' | 'md'
 
-interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant
   size?: ButtonSize
+  pill?: boolean
   children: ReactNode
 }
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'bg-[var(--accent)] text-[var(--accent-fg)] border-transparent hover:opacity-90',
+    'bg-[var(--accent)] text-[var(--accent-fg)] border-transparent shadow-xs hover:opacity-90',
   secondary:
-    'bg-[var(--bg-surface)] text-[var(--ink)] border-[var(--line)] hover:bg-[var(--bg-hover)] hover:border-[var(--line-strong)]',
+    'bg-[var(--bg-surface)] text-[var(--ink)] border-[var(--line)] shadow-2xs hover:bg-[var(--bg-hover)] hover:border-[var(--line-strong)]',
   ghost:
     'bg-transparent text-[var(--ink-2)] border-transparent hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]',
   danger:
@@ -21,14 +22,21 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
 }
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  xs: 'h-6 px-2 text-[11px] gap-1 rounded-[5px]',
-  sm: 'h-7 px-2.5 text-xs gap-1.5 rounded-[6px]',
-  md: 'h-8 px-3.5 text-xs gap-1.5 rounded-[6px]',
+  xs: 'h-6 px-2 text-[11px] gap-1',
+  sm: 'h-7 px-2.5 text-xs gap-1.5',
+  md: 'h-8 px-3.5 text-xs gap-1.5',
+}
+
+const RADIUS_CLASSES: Record<ButtonSize, string> = {
+  xs: 'rounded-[8px]',
+  sm: 'rounded-[9px]',
+  md: 'rounded-[9px]',
 }
 
 export function Button({
   variant = 'secondary',
   size = 'sm',
+  pill = false,
   className = '',
   type = 'button',
   children,
@@ -37,7 +45,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={`inline-flex items-center justify-center border font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-40 cursor-pointer ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
+      className={`inline-flex items-center justify-center border font-medium transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-40 cursor-pointer ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${pill ? 'rounded-full' : RADIUS_CLASSES[size]} ${className}`}
       {...rest}
     >
       {children}
