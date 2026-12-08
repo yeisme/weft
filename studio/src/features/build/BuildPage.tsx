@@ -85,7 +85,30 @@ export function BuildPage() {
     setCreating(true)
   }
 
-  const activeProject = detailQuery.data ?? projects.find((p) => p.id === activeId)
+  if (detailQuery.data) {
+    return (
+      <div
+        data-testid="build-page"
+        className="flex h-full min-h-0 flex-col bg-[var(--bg-canvas)] text-[var(--ink)]"
+      >
+        <ProjectEditor
+          key={detailQuery.data.id}
+          project={detailQuery.data}
+          projects={projects}
+          readOnly={daemonReadonly}
+          switcherOpen={switcherOpen}
+          onSwitcherOpenChange={setSwitcherOpen}
+          creating={creating}
+          onCreatingChange={setCreating}
+          onSelectProject={(projectId) => navigate(buildBuildUrl(projectId))}
+          onCreateProject={handleCreateProject}
+          onOpenQuickCreate={openQuickCreate}
+          onUpdated={invalidate}
+          onDelete={() => void handleDelete(detailQuery.data.id)}
+        />
+      </div>
+    )
+  }
 
   return (
     <PageFrame
@@ -94,9 +117,7 @@ export function BuildPage() {
       scrollBody={false}
       bottomClearance={false}
       title={t('build.title')}
-      subtitle={
-        activeProject ? `${activeProject.slug}.weftpack` : ct('build.subtitle')
-      }
+      subtitle={ct('build.subtitle')}
       leading={
         <BuildProjectSwitcher
           projects={projects}
@@ -127,30 +148,18 @@ export function BuildPage() {
         ) : undefined
       }
     >
-      <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
-        {detailQuery.data ? (
-          <ProjectEditor
-            key={detailQuery.data.id}
-            project={detailQuery.data}
-            readOnly={daemonReadonly}
-            onUpdated={invalidate}
-            onDelete={() => void handleDelete(detailQuery.data.id)}
-          />
-        ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-3 p-8 pb-24 text-center">
-            <div className="flex h-11 w-11 items-center justify-center rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-3)] weft-card">
-              <FolderPlus className="h-5 w-5" />
-            </div>
-            <p className="max-w-sm text-xs leading-relaxed text-[var(--ink-2)]">
-              {projects.length === 0 ? t('build.emptyList') : t('build.selectProject')}
-            </p>
-            {!daemonReadonly && (
-              <Button size="sm" variant="primary" onClick={openQuickCreate}>
-                <Plus className="h-3.5 w-3.5" />
-                <span>{t('build.newProject')}</span>
-              </Button>
-            )}
-          </div>
+      <div className="flex h-full flex-col items-center justify-center gap-3 p-8 pb-24 text-center">
+        <div className="flex h-11 w-11 items-center justify-center rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-3)] weft-card">
+          <FolderPlus className="h-5 w-5" />
+        </div>
+        <p className="max-w-sm text-xs leading-relaxed text-[var(--ink-2)]">
+          {projects.length === 0 ? t('build.emptyList') : t('build.selectProject')}
+        </p>
+        {!daemonReadonly && (
+          <Button size="sm" variant="primary" onClick={openQuickCreate}>
+            <Plus className="h-3.5 w-3.5" />
+            <span>{t('build.newProject')}</span>
+          </Button>
         )}
       </div>
     </PageFrame>

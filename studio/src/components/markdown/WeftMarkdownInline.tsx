@@ -1,19 +1,28 @@
 import type { ReactNode } from 'react'
 import { AssetRefChip } from './AssetRefChip'
-import { parseInlineWeftTokens } from './markdownTokens'
+import { EntityRefChip, TagRefChip } from './EntityRefChip'
+import { parseInlineWeftTokens, type NonAssetEntityKind } from './markdownTokens'
 
 function isSafeHref(url: string): boolean {
   return url.startsWith('https://') || url.startsWith('http://') || url.startsWith('/')
 }
 
-const INLINE_FMT_RE = /(`[^`]+`|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|~~[^~]+~~|\*[^*]+\*)/g
+export interface InlineMarkdownHandlers {
+  onVariableClick?: (name: string) => void
+  onAssetClick?: (assetId: string) => void
+  onEntityClick?: (kind: NonAssetEntityKind, id: string) => void
+  onTagClick?: (tag: string) => void
+  assetTitleMap?: Record<string, string>
+}
+
+// Match inline code first, then readable @[Label](weft://...) references BEFORE generic [text](url) links!
+const INLINE_FMT_RE =
+  /(`[^`]+`|@\[[^\]]+\]\(weft:\/\/(?:asset|task|topic|module)\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\)|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|~~[^~]+~~|\*[^*]+\*)/g
 
 function renderWeftTokens(
   text: string,
   keyPrefix: string,
-  onVariableClick?: (name: string) => void,
-  onAssetClick?: (assetId: string) => void,
-  assetTitleMap?: Record<string, string>,
+  handlers: InlineMarkdownHandlers,
 ): ReactNode {
   const tokens = parseInlineWeftTokens(text)
   if (tokens.length === 1 && tokens[0].kind === 'text') return text
@@ -24,7 +33,10 @@ function renderWeftTokens(
           key={`${keyPrefix}-v-${idx}`}
           type="button"
           data-testid={`weft-var-pill-${tok.name}`}
-          onClick={() => onVariableClick?.(tok.name)}
+          onClick={(e) => {
+            e.stopPropagation()
+            handlers.onVariableClick?.(tok.name)
+          }}
           className="mx-0.5 inline-flex items-center rounded-[4px] border border-[var(--star-border)] bg-[var(--star-bg)] px-1.5 py-0.5 font-mono text-[0.86em] font-medium text-[var(--star)] cursor-pointer"
         >
           {tok.raw}
@@ -36,8 +48,28 @@ function renderWeftTokens(
         <AssetRefChip
           key={`${keyPrefix}-a-${idx}`}
           assetId={tok.assetId}
-          title={assetTitleMap?.[tok.assetId]}
-          onInspect={onAssetClick}
+          title={tok.label || handlers.assetTitleMap?.[tok.assetId]}
+          onInspect={handlers.onAssetClick}
+        />
+      )
+    }
+    if (tok.kind === 'entity') {
+      return (
+        <EntityRefChip
+          key={`${keyPrefix}-e-${idx}`}
+          kind={tok.entityKind}
+          entityId={tok.entityId}
+          label={tok.label}
+          onEntityClick={handlers.onEntityClick}
+        />
+      )
+    }
+    if (tok.kind === 'tag') {
+      return (
+        <TagRefChip
+          key={`${keyPrefix}-g-${idx}`}
+          tag={tok.tag}
+          onTagClick={handlers.onTagClick}
         />
       )
     }
@@ -48,9 +80,7 @@ function renderWeftTokens(
 export function renderInlineMarkdown(
   text: string,
   keyPrefix: string,
-  onVariableClick?: (name: string) => void,
-  onAssetClick?: (assetId: string) => void,
-  assetTitleMap?: Record<string, string>,
+  handlers: InlineMarkdownHandlers = {},
 ): ReactNode {
   const out: ReactNode[] = []
   let last = 0
@@ -62,53 +92,35 @@ export function renderInlineMarkdown(
     if (m.index > last) {
       out.push(
         <span key={`${keyPrefix}-p-${seq++}`}>
-          {renderWeftTokens(
-            text.slice(last, m.index),
-            `${keyPrefix}-${seq}`,
-            onVariableClick,
-            onAssetClick,
-            assetTitleMap,
-          )}
+          {renderWeftTokens(text.slice(last, m.index), `${keyPrefix}-${seq}`, handlers)}
         </span>,
       )
     }
     const raw = m[0]
     if (raw.startsWith('`') && raw.endsWith('`')) {
       out.push(<code key={`${keyPrefix}-c-${seq++}`}>{raw.slice(1, -1)}</code>)
+    } else if (raw.startsWith('@[')) {
+      out.push(
+        <span key={`${keyPrefix}-w-${seq++}`}>
+          {renderWeftTokens(raw, `${keyPrefix}-w-${seq}`, handlers)}
+        </span>,
+      )
     } else if (raw.startsWith('**') && raw.endsWith('**')) {
       out.push(
         <strong key={`${keyPrefix}-b-${seq++}`}>
-          {renderWeftTokens(
-            raw.slice(2, -2),
-            `${keyPrefix}-b-${seq}`,
-            onVariableClick,
-            onAssetClick,
-            assetTitleMap,
-          )}
+          {renderWeftTokens(raw.slice(2, -2), `${keyPrefix}-b-${seq}`, handlers)}
         </strong>,
       )
     } else if (raw.startsWith('~~') && raw.endsWith('~~')) {
       out.push(
         <del key={`${keyPrefix}-d-${seq++}`}>
-          {renderWeftTokens(
-            raw.slice(2, -2),
-            `${keyPrefix}-d-${seq}`,
-            onVariableClick,
-            onAssetClick,
-            assetTitleMap,
-          )}
+          {renderWeftTokens(raw.slice(2, -2), `${keyPrefix}-d-${seq}`, handlers)}
         </del>,
       )
     } else if (raw.startsWith('*') && raw.endsWith('*')) {
       out.push(
         <em key={`${keyPrefix}-i-${seq++}`}>
-          {renderWeftTokens(
-            raw.slice(1, -1),
-            `${keyPrefix}-i-${seq}`,
-            onVariableClick,
-            onAssetClick,
-            assetTitleMap,
-          )}
+          {renderWeftTokens(raw.slice(1, -1), `${keyPrefix}-i-${seq}`, handlers)}
         </em>,
       )
     } else if (raw.startsWith('[')) {
@@ -120,6 +132,7 @@ export function renderInlineMarkdown(
             href={linkMatch[2].trim()}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={(e) => e.stopPropagation()}
           >
             {linkMatch[1]}
           </a>,
@@ -135,13 +148,7 @@ export function renderInlineMarkdown(
   if (last < text.length) {
     out.push(
       <span key={`${keyPrefix}-e-${seq++}`}>
-        {renderWeftTokens(
-          text.slice(last),
-          `${keyPrefix}-e-${seq}`,
-          onVariableClick,
-          onAssetClick,
-          assetTitleMap,
-        )}
+        {renderWeftTokens(text.slice(last), `${keyPrefix}-e-${seq}`, handlers)}
       </span>,
     )
   }

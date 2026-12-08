@@ -10,9 +10,14 @@ import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
 import { AssetPreviewCard, type AssetPreviewMeta } from './AssetRefChip'
 import { parseMarkdownBlocks, type CalloutKind, type MdBlock } from './markdownBlocks'
-import { ALERT_META, parseAlertMarker, type AlertKind } from './markdownTokens'
+import {
+  ALERT_META,
+  parseAlertMarker,
+  type AlertKind,
+  type NonAssetEntityKind,
+} from './markdownTokens'
 import { WeftMarkdownCodeBlock } from './WeftMarkdownCodeBlock'
-import { renderInlineMarkdown } from './WeftMarkdownInline'
+import { renderInlineMarkdown, type InlineMarkdownHandlers } from './WeftMarkdownInline'
 
 interface WeftMarkdownBlocksProps {
   blocks: MdBlock[]
@@ -21,6 +26,8 @@ interface WeftMarkdownBlocksProps {
   assetMetaMap?: Record<string, AssetPreviewMeta>
   onVariableClick?: (varName: string) => void
   onAssetClick?: (assetId: string) => void
+  onEntityClick?: (kind: NonAssetEntityKind, id: string) => void
+  onTagClick?: (tag: string) => void
   onToggleTask?: (lineIndex: number, nextChecked: boolean) => void
   onCopySection: (raw: string) => void
   keyPrefix?: string
@@ -53,6 +60,8 @@ export function WeftMarkdownBlocks({
   assetMetaMap,
   onVariableClick,
   onAssetClick,
+  onEntityClick,
+  onTagClick,
   onToggleTask,
   onCopySection,
   keyPrefix = 'blk',
@@ -60,6 +69,14 @@ export function WeftMarkdownBlocks({
   const { locale, t } = useI18n()
   const { ct } = useCraftT()
   const isZh = locale === 'zh-CN'
+
+  const inlineHandlers: InlineMarkdownHandlers = {
+    onVariableClick,
+    onAssetClick,
+    onEntityClick,
+    onTagClick,
+    assetTitleMap,
+  }
 
   return (
     <>
@@ -97,7 +114,7 @@ export function WeftMarkdownBlocks({
             <AssetPreviewCard
               key={k}
               assetId={blk.assetId}
-              title={assetTitleMap?.[blk.assetId]}
+              title={blk.label || assetTitleMap?.[blk.assetId]}
               meta={assetMetaMap?.[blk.assetId]}
               onInspect={onAssetClick}
             />
@@ -137,6 +154,8 @@ export function WeftMarkdownBlocks({
                   assetMetaMap={assetMetaMap}
                   onVariableClick={onVariableClick}
                   onAssetClick={onAssetClick}
+                  onEntityClick={onEntityClick}
+                  onTagClick={onTagClick}
                   onCopySection={onCopySection}
                   keyPrefix={`${k}-c`}
                 />
@@ -153,9 +172,12 @@ export function WeftMarkdownBlocks({
               data-testid="weft-md-details"
               className="group my-2.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)]"
             >
-              <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2 text-xs font-medium text-[var(--ink)] select-none">
+              <summary
+                onClick={(e) => e.stopPropagation()}
+                className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2 text-xs font-medium text-[var(--ink)] select-none"
+              >
                 <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)] transition-transform group-open:rotate-90" />
-                <span>{renderInlineMarkdown(blk.summary, `${k}-sum`, onVariableClick, onAssetClick, assetTitleMap)}</span>
+                <span>{renderInlineMarkdown(blk.summary, `${k}-sum`, inlineHandlers)}</span>
               </summary>
               <div className="border-t border-[var(--line)] px-3 py-2.5 text-xs">
                 <WeftMarkdownBlocks
@@ -165,6 +187,8 @@ export function WeftMarkdownBlocks({
                   assetMetaMap={assetMetaMap}
                   onVariableClick={onVariableClick}
                   onAssetClick={onAssetClick}
+                  onEntityClick={onEntityClick}
+                  onTagClick={onTagClick}
                   onCopySection={onCopySection}
                   keyPrefix={`${k}-d`}
                 />
@@ -175,7 +199,7 @@ export function WeftMarkdownBlocks({
 
         if (blk.type === 'heading') {
           const sec = sectionByTitle.get(blk.text)
-          const inline = renderInlineMarkdown(blk.text, `${k}-h`, onVariableClick, onAssetClick, assetTitleMap)
+          const inline = renderInlineMarkdown(blk.text, `${k}-h`, inlineHandlers)
           if (blk.level === 1) return <h1 key={k} id={sec?.id}>{inline}</h1>
           if (blk.level === 2) {
             return (
@@ -186,7 +210,10 @@ export function WeftMarkdownBlocks({
                     type="button"
                     data-testid={`weft-copy-section-${sec.id}`}
                     title={t('markdown.copySection')}
-                    onClick={() => onCopySection(sec.rawMarkdown)}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onCopySection(sec.rawMarkdown)
+                    }}
                     className="inline-flex shrink-0 items-center gap-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] font-normal text-[var(--ink-3)] opacity-0 transition-opacity hover:text-[var(--ink)] group-hover:opacity-100 cursor-pointer"
                   >
                     <Copy className="h-2.5 w-2.5" />
@@ -219,14 +246,14 @@ export function WeftMarkdownBlocks({
                   <span>{isZh ? meta.labelZh : meta.labelEn}</span>
                 </div>
                 <div className="text-[var(--ink)]">
-                  {renderInlineMarkdown(marker.remainder, `${k}-al`, onVariableClick, onAssetClick, assetTitleMap)}
+                  {renderInlineMarkdown(marker.remainder, `${k}-al`, inlineHandlers)}
                 </div>
               </div>
             )
           }
           return (
             <blockquote key={k}>
-              {renderInlineMarkdown(blk.text, `${k}-bq`, onVariableClick, onAssetClick, assetTitleMap)}
+              {renderInlineMarkdown(blk.text, `${k}-bq`, inlineHandlers)}
             </blockquote>
           )
         }
@@ -238,7 +265,7 @@ export function WeftMarkdownBlocks({
                 <tr>
                   {blk.headers.map((h, hIdx) => (
                     <th key={hIdx}>
-                      {renderInlineMarkdown(h, `${k}-th-${hIdx}`, onVariableClick, onAssetClick, assetTitleMap)}
+                      {renderInlineMarkdown(h, `${k}-th-${hIdx}`, inlineHandlers)}
                     </th>
                   ))}
                 </tr>
@@ -248,7 +275,7 @@ export function WeftMarkdownBlocks({
                   <tr key={rIdx}>
                     {row.map((cell, cIdx) => (
                       <td key={cIdx}>
-                        {renderInlineMarkdown(cell, `${k}-td-${rIdx}-${cIdx}`, onVariableClick, onAssetClick, assetTitleMap)}
+                        {renderInlineMarkdown(cell, `${k}-td-${rIdx}-${cIdx}`, inlineHandlers)}
                       </td>
                     ))}
                   </tr>
@@ -273,6 +300,7 @@ export function WeftMarkdownBlocks({
                       data-testid={`weft-task-checkbox-${item.lineIndex}`}
                       checked={item.checked}
                       readOnly={!onToggleTask}
+                      onClick={(e) => e.stopPropagation()}
                       onChange={
                         onToggleTask
                           ? () => onToggleTask(item.lineIndex, !item.checked)
@@ -284,7 +312,7 @@ export function WeftMarkdownBlocks({
                     />
                   )}
                   <span className={item.checked ? 'text-[var(--ink-3)] line-through' : undefined}>
-                    {renderInlineMarkdown(item.text, `${k}-li-${iIdx}`, onVariableClick, onAssetClick, assetTitleMap)}
+                    {renderInlineMarkdown(item.text, `${k}-li-${iIdx}`, inlineHandlers)}
                   </span>
                 </li>
               ))}
@@ -294,7 +322,7 @@ export function WeftMarkdownBlocks({
 
         return (
           <p key={k}>
-            {renderInlineMarkdown(blk.text, `${k}-p`, onVariableClick, onAssetClick, assetTitleMap)}
+            {renderInlineMarkdown(blk.text, `${k}-p`, inlineHandlers)}
           </p>
         )
       })}

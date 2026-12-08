@@ -1,4 +1,5 @@
-import { useContext, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query'
 import {
   ArrowUpRight,
@@ -12,6 +13,7 @@ import {
 import { formatTagLabel, getAsset, resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
+import { useMdBuildT } from '../../i18n/mdBuildCopy'
 import { queryKeys } from '../../state/queryClient'
 
 const FALLBACK_QUERY_CLIENT = new QueryClient()
@@ -30,10 +32,31 @@ interface AssetRefChipProps {
   onInspect?: (assetId: string) => void
 }
 
+interface PopoverCoords {
+  top: number
+  left: number
+}
+
+function computeQuickLookCoords(el: HTMLElement | null): PopoverCoords | null {
+  if (!el || typeof window === 'undefined') return null
+  const rect = el.getBoundingClientRect()
+  const width = 188
+  const estHeight = 166
+  const centeredLeft = rect.left + rect.width / 2 - width / 2
+  const left = Math.max(12, Math.min(centeredLeft, window.innerWidth - width - 12))
+  const aboveTop = rect.top - estHeight - 8
+  const top =
+    aboveTop >= 12 ? aboveTop : Math.min(rect.bottom + 8, window.innerHeight - estHeight - 12)
+  return { top: Math.max(12, top), left }
+}
+
 export function AssetRefChip({ assetId, title, onInspect }: AssetRefChipProps) {
   const { t } = useI18n()
+  const { mbt } = useMdBuildT()
   const ctxQueryClient = useContext(QueryClientContext)
+  const chipRef = useRef<HTMLSpanElement>(null)
   const [hovered, setHovered] = useState(false)
+  const [popoverCoords, setPopoverCoords] = useState<PopoverCoords | null>(null)
   const [failedThumbUrl, setFailedThumbUrl] = useState<string | null>(null)
 
   const explicitTitle = title?.trim()
@@ -55,17 +78,45 @@ export function AssetRefChip({ assetId, title, onInspect }: AssetRefChipProps) {
   const displayLabel =
     cleanTitle || (assetId.length > 16 ? `${assetId.slice(0, 12)}…` : assetId)
 
+  const quickLookPopover =
+    hovered && !thumbFailed && popoverCoords ? (
+      <span
+        role="tooltip"
+        style={{ top: popoverCoords.top, left: popoverCoords.left }}
+        className="weft-glass-float pointer-events-none fixed z-50 w-[188px] overflow-hidden rounded-[12px] border border-[var(--line-strong)] p-1.5"
+      >
+        <img
+          src={previewUrl}
+          alt={cleanTitle || assetId}
+          className="aspect-[4/3] w-full rounded-[8px] bg-[var(--bg-canvas)] object-cover"
+        />
+        <span className="mt-1 block truncate px-1 text-center text-[11px] font-medium text-[var(--ink)]">
+          {cleanTitle || displayLabel}
+        </span>
+        <span className="block truncate px-1 pb-0.5 text-center text-[10px] text-[var(--ink-3)]">
+          {mbt('chip.quickLookHint')}
+        </span>
+      </span>
+    ) : null
+
   return (
     <span
+      ref={chipRef}
       className="relative inline-flex align-middle"
-      onMouseEnter={() => setHovered(true)}
+      onMouseEnter={() => {
+        setPopoverCoords(computeQuickLookCoords(chipRef.current))
+        setHovered(true)
+      }}
       onMouseLeave={() => setHovered(false)}
     >
       <button
         type="button"
         data-testid={`weft-asset-chip-${assetId}`}
-        title={cleanTitle ? `${cleanTitle} (weft://asset/${assetId})` : t('markdown.assetPreview')}
-        onClick={() => onInspect?.(assetId)}
+        title={cleanTitle || t('markdown.assetPreview')}
+        onClick={(e) => {
+          e.stopPropagation()
+          onInspect?.(assetId)
+        }}
         className={`mx-0.5 inline-flex items-center gap-1.5 rounded-[6px] border border-[var(--signal-border)] bg-[var(--signal-bg)] py-0.5 pl-1 pr-1.5 text-[11px] font-medium text-[var(--signal)] transition-all duration-150 hover:brightness-95 active:scale-[0.98] cursor-pointer ${
           cleanTitle ? 'font-sans' : 'font-mono'
         }`}
@@ -87,21 +138,9 @@ export function AssetRefChip({ assetId, title, onInspect }: AssetRefChipProps) {
         <ExternalLink className="h-2.5 w-2.5 opacity-70" />
       </button>
 
-      {hovered && !thumbFailed && (
-        <span
-          role="tooltip"
-          className="weft-glass-float pointer-events-none absolute bottom-full left-1/2 z-50 mb-1.5 w-44 -translate-x-1/2 overflow-hidden rounded-[12px] border border-[var(--line-strong)] p-1.5"
-        >
-          <img
-            src={previewUrl}
-            alt={cleanTitle || assetId}
-            className="aspect-[4/3] w-full rounded-[8px] bg-[var(--bg-canvas)] object-cover"
-          />
-          <span className="mt-1 block truncate px-1 text-center text-[10px] text-[var(--ink-2)]">
-            {cleanTitle || `weft://asset/${assetId}`}
-          </span>
-        </span>
-      )}
+      {quickLookPopover && typeof document !== 'undefined'
+        ? createPortal(quickLookPopover, document.body)
+        : quickLookPopover}
     </span>
   )
 }
@@ -164,7 +203,10 @@ export function AssetPreviewCard({ assetId, title, meta, onInspect }: AssetPrevi
     <button
       type="button"
       data-testid={`weft-asset-card-${assetId}`}
-      onClick={() => onInspect?.(assetId)}
+      onClick={(e) => {
+        e.stopPropagation()
+        onInspect?.(assetId)
+      }}
       className="weft-card-interactive group my-2.5 flex w-full items-center gap-3 rounded-[10px] bg-[var(--bg-surface)] p-2 text-left cursor-pointer"
     >
       <span className="flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded-[7px] border border-[var(--line)] bg-[var(--bg-canvas)]">

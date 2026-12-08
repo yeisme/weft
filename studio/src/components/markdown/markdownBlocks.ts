@@ -21,7 +21,7 @@ export type MdBlock =
   | { type: 'blockquote'; text: string }
   | { type: 'callout'; kind: CalloutKind; title?: string; body: string }
   | { type: 'details'; summary: string; body: string }
-  | { type: 'asset_card'; assetId: string }
+  | { type: 'asset_card'; assetId: string; label?: string }
   | { type: 'table'; headers: string[]; rows: string[][] }
   | { type: 'list'; ordered: boolean; items: MdListItem[] }
   | { type: 'paragraph'; text: string }
@@ -36,6 +36,8 @@ export interface MarkdownStats {
 }
 
 const STANDALONE_ASSET_RE = /^weft:\/\/asset\/([a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*)$/
+const STANDALONE_READABLE_ASSET_RE =
+  /^@\[([^\]]+)\]\(weft:\/\/asset\/([a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*)\)$/
 const CALLOUT_START_RE = /^:::(note|tip|warn|warning)(?:\s+(.*))?$/i
 const DETAILS_OPEN_RE = /^<details(?:\s+open)?\s*>$/i
 
@@ -76,7 +78,9 @@ function isBlockStarter(trimmed: string): boolean {
   return (
     /^(#{1,4}\s|```|>\s?|[-*+]\s|\d+\.\s|-{3,}$|\*{3,}$|:::(?:note|tip|warn|warning)\b|<details(?:\s+open)?\s*>)/i.test(
       trimmed,
-    ) || STANDALONE_ASSET_RE.test(trimmed)
+    ) ||
+    STANDALONE_ASSET_RE.test(trimmed) ||
+    STANDALONE_READABLE_ASSET_RE.test(trimmed)
   )
 }
 
@@ -164,7 +168,18 @@ export function parseMarkdownBlocks(markdown: string, lineOffset = 0): MdBlock[]
       continue
     }
 
-    // Standalone weft://asset/<id> line -> horizontal visual asset preview card
+    // Standalone @[Title](weft://asset/<id>) or bare weft://asset/<id> line -> horizontal visual asset preview card
+    const standaloneReadable = STANDALONE_READABLE_ASSET_RE.exec(trimmed)
+    if (standaloneReadable) {
+      blocks.push({
+        type: 'asset_card',
+        assetId: standaloneReadable[2],
+        label: standaloneReadable[1].trim(),
+      })
+      i += 1
+      continue
+    }
+
     const standaloneAsset = STANDALONE_ASSET_RE.exec(trimmed)
     if (standaloneAsset) {
       blocks.push({ type: 'asset_card', assetId: standaloneAsset[1] })
@@ -286,6 +301,7 @@ export function stripMarkdownToPlainText(markdown: string): string {
     .replace(/^:::(?:note|tip|warn|warning)(?:\s+.*)?$/gim, '')
     .replace(/^:::$/gm, '')
     .replace(/<\/?(?:details|summary)(?:\s+open)?>/gi, '')
+    .replace(/@\[([^\]]+)\]\(weft:\/\/(?:asset|task|topic|module)\/[^)]+\)/g, '$1')
     .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/^#{1,6}\s+/gm, '')

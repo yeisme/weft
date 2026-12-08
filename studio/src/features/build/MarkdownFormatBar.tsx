@@ -18,12 +18,9 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
-import {
-  formatWeftAssetRef,
-  listAssets,
-  resolveAssetMediaUrl,
-} from '../../api/endpoints/vault'
+import { listAssets, resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO, MediaKind, ProjectAssetLinkDTO } from '../../api/types.gen'
+import { formatReadableWeftRef } from '../../components/markdown/markdownTokens'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useCraftT } from '../../i18n/craftCopy'
 import { queryKeys } from '../../state/queryClient'
@@ -193,8 +190,8 @@ export function MarkdownFormatBar({
     )
   }
 
-  const handleInsertAsset = (assetId: string) => {
-    const token = formatWeftAssetRef(assetId)
+  const handleInsertAsset = (assetId: string, title?: string) => {
+    const token = formatReadableWeftRef('asset', assetId, title)
     commitInsert((_, needsBreak) => {
       const snippet = `${needsBreak ? '\n' : ''}${token}\n`
       return { snippet, selectFrom: snippet.length, selectTo: snippet.length }
@@ -289,7 +286,7 @@ export function MarkdownFormatBar({
                   key={item.id}
                   type="button"
                   data-testid={`md-asset-option-${item.id}`}
-                  onClick={() => handleInsertAsset(item.id)}
+                  onClick={() => handleInsertAsset(item.id, item.title)}
                   className="flex w-full items-center gap-2.5 rounded-[10px] border border-transparent p-1.5 text-left transition-colors hover:border-[var(--line)] hover:bg-[var(--bg-surface)] cursor-pointer"
                 >
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[7px] border border-[var(--line)] bg-[var(--bg-rail)]">

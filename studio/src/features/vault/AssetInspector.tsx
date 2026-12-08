@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ExternalLink, Sparkles } from 'lucide-react'
 import {
@@ -15,11 +15,13 @@ import {
   summarizeAsset,
 } from '../../api/endpoints/vault'
 import type { AssetDTO, AssetStage, QAStatus } from '../../api/types.gen'
+import { MarkdownMentionPopover } from '../../components/markdown/MarkdownMentionPopover'
 import { AssetTranslationFields } from '../../components/translation/AssetTranslationFields'
 import { BilingualBar, type BilingualViewMode } from '../../components/translation/BilingualBar'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
+import { useMdBuildT } from '../../i18n/mdBuildCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { AssetInspectorHeader } from './AssetInspectorHeader'
@@ -49,8 +51,11 @@ export function AssetInspector({
   onUpdated,
 }: AssetInspectorProps) {
   const { t } = useI18n()
+  const { mbt } = useMdBuildT()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
+  const noteTextareaRef = useRef<HTMLTextAreaElement>(null)
+  const mentionOpenRef = useRef(false)
 
   const assetQuery = useQuery({
     queryKey: queryKeys.vaultAsset(assetId ?? ''),
@@ -308,19 +313,40 @@ export function AssetInspector({
               className="w-full resize-none rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] p-2 text-[11px] leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
             />
 
-            <span className="block text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
-              {t('inspector.notes')}
-            </span>
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
+                {t('inspector.notes')}
+              </span>
+              {!readOnly && (
+                <span className="truncate text-[10px] text-[var(--ink-3)]">
+                  {mbt('inspector.mentionHint')}
+                </span>
+              )}
+            </div>
             <textarea
+              ref={noteTextareaRef}
+              data-testid="asset-inspector-note-textarea"
               rows={3}
               disabled={readOnly}
               value={activeDraft.note}
               onChange={(e) => setDraftState({ ...activeDraft, note: e.target.value })}
               onBlur={() => {
-                if (activeDraft.note !== (asset.note ?? '')) void savePatch({ note: activeDraft.note })
+                if (!mentionOpenRef.current && activeDraft.note !== (asset.note ?? '')) {
+                  void savePatch({ note: activeDraft.note })
+                }
               }}
               placeholder={t('inspector.notePlaceholder')}
               className="w-full resize-none rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] p-2 text-[11px] leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+            />
+            <MarkdownMentionPopover
+              textareaRef={noteTextareaRef}
+              value={activeDraft.note}
+              onChange={(nextNote) => setDraftState({ ...activeDraft, note: nextNote })}
+              enableSlash={false}
+              disabled={readOnly}
+              onOpenChange={(open) => {
+                mentionOpenRef.current = open
+              }}
             />
           </>
         )}
