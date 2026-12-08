@@ -37,10 +37,13 @@ export interface PopoverRect {
   width: number
 }
 
+export const MENTION_CANDIDATES_QUERY_KEY = ['markdown', 'mention-candidates'] as const
+
 export interface SyncProjectTasksResult {
   synced: number
   created: number
   updated: number
+  markdown_updated?: boolean
 }
 
 interface RawTaskRecord {
@@ -228,7 +231,12 @@ export async function syncProjectTasks(
         : Array.isArray(res?.items)
           ? res.items.length
           : created + updated
-  return { synced: explicitSynced, created, updated }
+  return {
+    synced: explicitSynced,
+    created,
+    updated,
+    markdown_updated: Boolean(res?.markdown_updated),
+  }
 }
 
 export function useMentionCandidates(
@@ -238,7 +246,7 @@ export function useMentionCandidates(
   const ctxQueryClient = useContext(QueryClientContext)
   const query = useQuery(
     {
-      queryKey: ['markdown', 'mention-candidates'] as const,
+      queryKey: MENTION_CANDIDATES_QUERY_KEY,
       queryFn: ({ signal }) => fetchAllMentionCandidates(signal),
       enabled: enabled && Boolean(ctxQueryClient),
       staleTime: 30_000,

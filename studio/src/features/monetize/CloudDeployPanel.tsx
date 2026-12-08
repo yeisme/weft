@@ -90,7 +90,7 @@ export function CloudDeployPanel({ projects, readOnly }: CloudDeployPanelProps) 
 
   useEffect(() => {
     return subscribeDeploySSE((evt) => {
-      if (evt.login_url && !evt.step) return
+      if (evt.step === 'cli_login' || (evt.login_url && !evt.step)) return
       setProgressSteps((prev) => [...prev.slice(-6), evt])
     })
   }, [])

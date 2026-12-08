@@ -29,6 +29,7 @@ import {
 import { listAssets } from '../../api/endpoints/vault'
 import type { AssetDTO, CreatorProjectDTO } from '../../api/types.gen'
 import { buildBuildUrl, buildLibraryUrl } from '../../app/router'
+import { MENTION_CANDIDATES_QUERY_KEY } from '../../components/markdown/mentionSources'
 import { Button } from '../../components/ui/Button'
 import { PageFrame } from '../../components/ui/PageFrame'
 import { useI18n } from '../../i18n'
@@ -46,11 +47,8 @@ export function TopicsPage() {
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const pushToast = useUIStore((s) => s.pushToast)
 
-  const [selectedTopicId, setSelectedTopicId] = useState<string | null>(
-    searchParams.get('topic'),
-  )
   const [topicModal, setTopicModal] = useState<{ open: boolean; topic: TopicDTO | null }>({
-    open: searchParams.get('new') === '1',
+    open: false,
     topic: null,
   })
   const [moduleModal, setModuleModal] = useState<{ open: boolean; module: TopicModuleDTO | null }>({
@@ -85,18 +83,19 @@ export function TopicsPage() {
 
   const urlTopicId = searchParams.get('topic')
   const urlModuleId = searchParams.get('module')
+  const topicModalOpen = topicModal.open || (!daemonReadonly && searchParams.get('new') === '1')
+  const topicModalTarget = topicModal.open ? topicModal.topic : null
 
   const activeTopic = useMemo(() => {
-    const directId = selectedTopicId || urlTopicId
-    if (directId) {
-      const found = topics.find((tp) => tp.id === directId)
+    if (urlTopicId) {
+      const found = topics.find((tp) => tp.id === urlTopicId)
       if (found) return found
     }
     if (urlModuleId) {
       return topics.find((tp) => (tp.modules ?? []).some((m) => m.id === urlModuleId)) ?? null
     }
     return null
-  }, [selectedTopicId, topics, urlModuleId, urlTopicId])
+  }, [topics, urlModuleId, urlTopicId])
 
   const assetsById = useMemo(() => {
     const map = new Map<string, AssetDTO>()
@@ -126,10 +125,10 @@ export function TopicsPage() {
     void qc.invalidateQueries({ queryKey: topicsQueryKeys.all })
     void qc.invalidateQueries({ queryKey: tasksQueryKeys.all })
     void qc.invalidateQueries({ queryKey: ['tagEntities'] })
+    void qc.invalidateQueries({ queryKey: MENTION_CANDIDATES_QUERY_KEY })
   }
 
   const openTopic = (topicId: string) => {
-    setSelectedTopicId(topicId)
     const next = new URLSearchParams(searchParams)
     next.set('topic', topicId)
     next.delete('module')
@@ -138,7 +137,6 @@ export function TopicsPage() {
   }
 
   const closeTopic = () => {
-    setSelectedTopicId(null)
     const next = new URLSearchParams(searchParams)
     next.delete('topic')
     next.delete('module')
@@ -292,11 +290,11 @@ export function TopicsPage() {
         </PageFrame>
       )}
 
-      {topicModal.open && (
+      {topicModalOpen && (
         <TopicEditModal
-          key={topicModal.topic ? topicModal.topic.id : 'new-topic'}
-          open={topicModal.open}
-          topic={topicModal.topic}
+          key={topicModalTarget ? topicModalTarget.id : 'new-topic'}
+          open={topicModalOpen}
+          topic={topicModalTarget}
           readOnly={daemonReadonly}
           onClose={() => {
             setTopicModal({ open: false, topic: null })

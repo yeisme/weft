@@ -115,6 +115,7 @@ func (e *Engine) Run(ctx context.Context, req apitypes.DeployRunRequest) (domain
 		"step":          "build",
 		"status":        "building",
 		"progress":      30,
+		"percent":       30,
 		"message":       buildSummary,
 	})
 
@@ -133,6 +134,7 @@ func (e *Engine) Run(ctx context.Context, req apitypes.DeployRunRequest) (domain
 			"step":          "package",
 			"status":        "building",
 			"progress":      70,
+			"percent":       70,
 			"message":       "Packaging index.html, vercel.json, wrangler.toml & README.deploy.md",
 		})
 		_, zipBytes, zipSum, zErr := e.BuildDeployZip(ctx, BundleOptions{
@@ -152,6 +154,7 @@ func (e *Engine) Run(ctx context.Context, req apitypes.DeployRunRequest) (domain
 			"step":          "upload",
 			"status":        "building",
 			"progress":      65,
+			"percent":       65,
 			"message":       fmt.Sprintf("Uploading %d static files to Vercel API v13", len(files)),
 		})
 		liveURL, inspectURL, deployErr = e.deployToVercel(ctx, tok, accountID, siteName, files)
@@ -163,6 +166,7 @@ func (e *Engine) Run(ctx context.Context, req apitypes.DeployRunRequest) (domain
 			"step":          "upload",
 			"status":        "building",
 			"progress":      65,
+			"percent":       65,
 			"message":       fmt.Sprintf("Deploying %d static files to Cloudflare Pages", len(files)),
 		})
 		if tok != "" {
@@ -185,6 +189,7 @@ func (e *Engine) Run(ctx context.Context, req apitypes.DeployRunRequest) (domain
 			"step":          "failed",
 			"status":        "failed",
 			"progress":      100,
+			"percent":       100,
 			"message":       safeErr,
 		})
 		return updated, domain.NewError(domain.ErrInternal, safeErr)
@@ -219,6 +224,7 @@ func (e *Engine) Run(ctx context.Context, req apitypes.DeployRunRequest) (domain
 		"step":          "ready",
 		"status":        "ready",
 		"progress":      100,
+		"percent":       100,
 		"url":           liveURL,
 		"inspect_url":   inspectURL,
 		"message":       finalSum,

@@ -283,16 +283,30 @@ describe('CloudDeploy (/monetize Cloud Deploy tab, Vercel/Cloudflare fast auth, 
         'deploy.progress',
         JSON.stringify({
           provider: 'vercel',
+          step: 'cli_login',
+          status: 'awaiting_browser',
+          login_url: 'https://vercel.com/oauth/device?user_code=ABCD-1234',
+          message: 'CLI OAuth login status line',
+        }),
+        qc,
+      )
+      handleSSEPayload(
+        'deploy.progress',
+        JSON.stringify({
+          provider: 'vercel',
           step: 'upload',
           status: 'building',
           message: '正在上传静态文件至 Vercel…',
-          percent: 65,
+          progress: 65,
         }),
         qc,
       )
     })
     await waitFor(() => {
-      expect(screen.getByTestId('deploy-live-progress')).toHaveTextContent('正在上传静态文件至 Vercel…')
+      const box = screen.getByTestId('deploy-live-progress')
+      expect(box).toHaveTextContent('正在上传静态文件至 Vercel…')
+      expect(box).toHaveTextContent('65%')
+      expect(box).not.toHaveTextContent('CLI OAuth login status line')
     })
 
     // 4) Download Offline Deploy Bundle ZIP (zero accounts required)

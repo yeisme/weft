@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, Bot, Loader2, Play, Trash2, User } from 'lucide-react'
 import type { AcpAgentDTO } from '../../api/endpoints/acp'
 import type {
@@ -10,11 +10,13 @@ import type {
   UpdateTaskRequest,
 } from '../../api/endpoints/tasks'
 import type { TopicDTO } from '../../api/endpoints/topics'
+import { MarkdownMentionPopover } from '../../components/markdown/MarkdownMentionPopover'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { Modal } from '../../components/ui/Modal'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useI18n } from '../../i18n'
+import { useMdBuildT } from '../../i18n/mdBuildCopy'
 import {
   normalizeDateInput,
   parseCommaTags,
@@ -45,6 +47,8 @@ export function TaskDetailModal({
   onClose, onCreate, onUpdate, onDelete, onRunAgent, onOpenProject,
 }: TaskDetailModalProps) {
   const { t } = useI18n()
+  const { mbt } = useMdBuildT()
+  const descTextareaRef = useRef<HTMLTextAreaElement>(null)
 
   const [title, setTitle] = useState(task?.title ?? '')
   const [description, setDescription] = useState(task?.description_md ?? '')
@@ -192,9 +196,20 @@ export function TaskDetailModal({
           />
         </label>
 
-        <label className="block space-y-1">
-          <span className="text-[11px] font-medium text-[var(--ink-2)]">{t('tasks.fieldDescription')}</span>
+        <div className="block space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="task-desc-textarea" className="text-[11px] font-medium text-[var(--ink-2)]">
+              {t('tasks.fieldDescription')}
+            </label>
+            {!readOnly && (
+              <span className="truncate text-[10px] text-[var(--ink-3)]">
+                {mbt('inspector.mentionHint')}
+              </span>
+            )}
+          </div>
           <textarea
+            id="task-desc-textarea"
+            ref={descTextareaRef}
             rows={4}
             disabled={readOnly}
             data-testid="task-desc-input"
@@ -203,7 +218,14 @@ export function TaskDetailModal({
             placeholder={t('tasks.fieldDescriptionPlaceholder')}
             className="w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 py-2 text-xs leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
           />
-        </label>
+          <MarkdownMentionPopover
+            textareaRef={descTextareaRef}
+            value={description}
+            onChange={setDescription}
+            enableSlash={false}
+            disabled={readOnly}
+          />
+        </div>
 
         {task?.project_id && onOpenProject && (
           <div className="flex items-center justify-between gap-2 rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2">

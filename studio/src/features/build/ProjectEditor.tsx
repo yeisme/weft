@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { runSkill } from '../../api/endpoints/ai'
-import { promoteProject, updateProject } from '../../api/endpoints/projects'
+import { getProject, promoteProject, updateProject } from '../../api/endpoints/projects'
+import { tasksQueryKeys } from '../../api/endpoints/tasks'
+import { topicsQueryKeys } from '../../api/endpoints/topics'
 import {
   listTranslations,
   translationQueryKeys,
@@ -15,7 +17,10 @@ import { LiveMarkdownEditor } from '../../components/markdown/LiveMarkdownEditor
 import { toggleMarkdownTaskAtLine } from '../../components/markdown/markdownBlocks'
 import { formatReadableWeftRef } from '../../components/markdown/markdownTokens'
 import { MarkdownMentionPopover } from '../../components/markdown/MarkdownMentionPopover'
-import { syncProjectTasks } from '../../components/markdown/mentionSources'
+import {
+  MENTION_CANDIDATES_QUERY_KEY,
+  syncProjectTasks,
+} from '../../components/markdown/mentionSources'
 import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
 import type { BilingualViewMode } from '../../components/translation/BilingualBar'
 import { useI18n } from '../../i18n'
@@ -163,8 +168,18 @@ export function ProjectEditor(props: ProjectEditorProps) {
     try {
       if (dirty) await performSave(true)
       const res = await syncProjectTasks(project.id, doc)
-      void qc.invalidateQueries({ queryKey: ['tasks'] })
-      void qc.invalidateQueries({ queryKey: ['markdown', 'mention-candidates'] })
+      if (res.markdown_updated) {
+        const refreshed = await getProject(project.id).catch(() => null)
+        if (refreshed) {
+          setDoc(refreshed.markdown_doc)
+          setSavedSnapshot((prev) => ({ ...prev, doc: refreshed.markdown_doc }))
+        }
+        onUpdated()
+      }
+      void qc.invalidateQueries({ queryKey: tasksQueryKeys.all })
+      void qc.invalidateQueries({ queryKey: topicsQueryKeys.all })
+      void qc.invalidateQueries({ queryKey: ['tagEntities'] })
+      void qc.invalidateQueries({ queryKey: MENTION_CANDIDATES_QUERY_KEY })
       pushToast({
         tone: res.synced > 0 ? 'success' : 'info',
         title:

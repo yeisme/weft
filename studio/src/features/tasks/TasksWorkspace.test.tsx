@@ -322,5 +322,18 @@ describe('TasksPage (/tasks) — Kanban, List, Today Focus, Drag-Drop & Agent Di
       expect(screen.getByTestId('task-title-input')).toHaveValue('完成双语展示页验收')
       expect(screen.getByTestId('task-open-project-btn')).toBeInTheDocument()
     })
+
+    // @ mentions work inside TaskDetailModal description textarea while / slash stays disabled
+    const descInput = screen.getByTestId('task-desc-input') as HTMLTextAreaElement
+    fireEvent.change(descInput, { target: { value: '/h1' } })
+    expect(screen.queryByTestId('markdown-mention-popover')).toBeNull()
+
+    fireEvent.change(descInput, { target: { value: '关联 @瑞士' } })
+    await waitFor(() => {
+      expect(screen.getByTestId('markdown-mention-popover')).toHaveAttribute('data-mode', 'mention')
+      expect(screen.getByTestId('mention-option-topic-top_swiss')).toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByTestId('mention-option-topic-top_swiss'))
+    expect(descInput.value).toContain('@[瑞士暖纸设计体系](weft://topic/top_swiss)')
   })
 })

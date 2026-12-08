@@ -98,7 +98,10 @@ export function TaskCard({
           </div>
           {task.description_md && (
             <p className="mt-0.5 line-clamp-1 text-[11px] leading-snug text-[var(--ink-3)]">
-              {task.description_md.replace(/[#*_`]/g, '').trim()}
+              {task.description_md
+                .replace(/@\[([^\]]+)\]\(weft:\/\/[^)]+\)/g, '@$1')
+                .replace(/[#*_`]/g, '')
+                .trim()}
             </p>
           )}
         </button>

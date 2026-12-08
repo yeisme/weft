@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
+import { MENTION_CANDIDATES_QUERY_KEY } from '../components/markdown/mentionSources'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
 import { acpQueryKeys } from './endpoints/acp'
@@ -63,6 +64,7 @@ export interface DeployProgressEventDTO {
   status?: string
   message?: string
   percent?: number
+  progress?: number
   url?: string
   login_url?: string
   user_code?: string
@@ -143,6 +145,7 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
       void qc.invalidateQueries({ queryKey: queryKeys.tags })
       void qc.invalidateQueries({ queryKey: queryKeys.insights })
+      void qc.invalidateQueries({ queryKey: MENTION_CANDIDATES_QUERY_KEY })
       if (payload?.asset_id) {
         void qc.invalidateQueries({ queryKey: queryKeys.vaultAsset(payload.asset_id) })
         void qc.invalidateQueries({
@@ -170,6 +173,7 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       void qc.invalidateQueries({ queryKey: queryKeys.tags })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
+      void qc.invalidateQueries({ queryKey: MENTION_CANDIDATES_QUERY_KEY })
       return
     }
 
@@ -179,6 +183,7 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
       void qc.invalidateQueries({ queryKey: queryKeys.tags })
       void qc.invalidateQueries({ queryKey: queryKeys.insights })
+      void qc.invalidateQueries({ queryKey: MENTION_CANDIDATES_QUERY_KEY })
       return
     }
 
@@ -188,6 +193,7 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       void qc.invalidateQueries({ queryKey: ['tagEntities'] })
       void qc.invalidateQueries({ queryKey: queryKeys.tags })
       void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
+      void qc.invalidateQueries({ queryKey: MENTION_CANDIDATES_QUERY_KEY })
       return
     }
 
@@ -197,13 +203,18 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       void qc.invalidateQueries({ queryKey: tasksQueryKeys.all })
       void qc.invalidateQueries({ queryKey: ['tagEntities'] })
       void qc.invalidateQueries({ queryKey: queryKeys.tags })
+      void qc.invalidateQueries({ queryKey: MENTION_CANDIDATES_QUERY_KEY })
       return
     }
 
     case 'deploy.progress': {
       const payload = parseEventPayload<DeployProgressEventDTO>(rawData)
       if (payload) {
-        emitLiveEvent({ type: 'deploy.progress', payload })
+        const normalized: DeployProgressEventDTO =
+          payload.percent === undefined && payload.progress !== undefined
+            ? { ...payload, percent: payload.progress }
+            : payload
+        emitLiveEvent({ type: 'deploy.progress', payload: normalized })
       }
       void qc.invalidateQueries({ queryKey: deployQueryKeys.history })
       void qc.invalidateQueries({ queryKey: deployQueryKeys.providers })

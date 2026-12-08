@@ -18,6 +18,7 @@ import {
 } from '../../api/endpoints/tasks'
 import { listTopics, topicsQueryKeys } from '../../api/endpoints/topics'
 import { buildBuildUrl } from '../../app/router'
+import { MENTION_CANDIDATES_QUERY_KEY } from '../../components/markdown/mentionSources'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { PageFrame } from '../../components/ui/PageFrame'
@@ -59,7 +60,7 @@ export function TasksPage() {
     task: TaskDTO | null
     initialStatus: TaskStatus
   }>({
-    open: searchParams.get('new') === '1',
+    open: false,
     task: null,
     initialStatus: 'todo',
   })
@@ -84,12 +85,13 @@ export function TasksPage() {
   const agents = useMemo(() => agentsQuery.data?.items ?? [], [agentsQuery.data?.items])
 
   const deepLinkTaskId = searchParams.get('task')
+  const urlNewModal = !daemonReadonly && searchParams.get('new') === '1'
   const deepLinkedTask = useMemo(
     () => (deepLinkTaskId ? allTasks.find((item) => item.id === deepLinkTaskId) ?? null : null),
     [allTasks, deepLinkTaskId],
   )
 
-  const activeModalOpen = modalState.open || Boolean(deepLinkedTask)
+  const activeModalOpen = modalState.open || Boolean(deepLinkedTask) || urlNewModal
   const activeModalTask = modalState.open ? modalState.task : deepLinkedTask
 
   const { topicLookup, moduleLookup } = useMemo(() => {
@@ -127,6 +129,7 @@ export function TasksPage() {
     void qc.invalidateQueries({ queryKey: tasksQueryKeys.all })
     void qc.invalidateQueries({ queryKey: topicsQueryKeys.all })
     void qc.invalidateQueries({ queryKey: ['tagEntities'] })
+    void qc.invalidateQueries({ queryKey: MENTION_CANDIDATES_QUERY_KEY })
   }
 
   const closeModal = () => {

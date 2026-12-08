@@ -67,6 +67,7 @@ export function DeployQuickModal({
   useEffect(() => {
     if (!project) return
     return subscribeDeploySSE((evt) => {
+      if (evt.step === 'cli_login') return
       if (evt.project_id && evt.project_id !== project.id) return
       if (evt.step || evt.message) setProgress(evt)
     })
