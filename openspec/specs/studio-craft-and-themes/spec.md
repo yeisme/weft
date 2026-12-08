@@ -15,14 +15,46 @@ Studio SHALL support four persisted themes via `data-theme`: `light` (Swiss Warm
 - **WHEN** a creator opens the 4-swatch theme popover in `TopQueryBar` and selects `sage` or `sand`
 - **THEN** `data-theme` updates immediately across surfaces, charts and Markdown syntax blocks and persists across reloads
 
-### Requirement: Right edge hover-peek drawer and bottom floating Agent bar
+### Requirement: Symmetrical disappearing edge-hover drawers and mutually exclusive direct Floating Agent bar
 
-`RightDrawerHost` SHALL support `pinned` (flush right rail with Details and AI tabs) and `collapsed` (full-width main canvas with a `6px` right-edge hover sensor and a centered `20px × 64px` vertical handle showing active agent status). Hovering the edge SHALL open a floating `weft-glass` preview drawer (`340px`) after `120ms` and retract it `260ms` after pointer leave, EXCEPT while an input inside the drawer is focused, a dropdown menu is open or an agent response is actively streaming. `FloatingAgentBar` SHALL mount centered above the bottom canvas edge (`pointer-events-none` outer wrapper), expand on click or `⌘J` / `⌘/`, display the active selection context pill, provide `@` asset and `/` skill pickers plus an Agent switcher, and stream output into the right Agent drawer via SSE.
+`LeftDrawerHost` and `RightDrawerHost` SHALL symmetrically support `pinned` (flush rail) and `collapsed` (full-width main canvas with zero fixed collapsed icon strip, leaving only a `6px` edge hover sensor and a centered `20px × 64px` vertical pill handle). Hovering either edge SHALL open a floating frosted-glass drawer (`232px` on left, `340px` on right) after `120ms` with a 1-click Pin button and retract it `260ms` after pointer leave, EXCEPT while an input inside the drawer is focused, a dropdown menu is open or an agent response is actively streaming.
+
+`FloatingAgentBar` SHALL enforce strict mutual exclusion with the right AI drawer: whenever `(!inspectorCollapsed || rightDrawerPeeking) && inspectorTab === 'ai'`, `FloatingAgentBar` MUST NOT render. When rendered, it SHALL mount centered above the bottom canvas edge (`pointer-events-none` outer wrapper) as a translucent single-line direct-input capsule (`opacity-65 hover:opacity-90`) ready for immediate typing without a two-step expand modal, transitioning to a solid opaque surface (`bg-[var(--bg-surface)]`) on focus or input, and opening/peeking the right AI drawer on send (`Enter`). Both `FloatingAgentBar` and `AgentThreadView` SHALL wire identical upward `MarkdownMentionPopover` (`placement="top"`) pickers for `@` (assets, tasks, topics, modules, projects, tags) and `/` (built-in commands and ACP skills).
 
 #### Scenario: Keep hover-peek open while typing or streaming
 
-- **WHEN** the right drawer is in `collapsed` mode, slides open on edge hover, and the creator focuses the reply box or an agent is streaming chunks
+- **WHEN** the left or right drawer is in `collapsed` mode, slides open on edge hover, and the creator focuses an input inside the drawer or an agent is streaming chunks
 - **THEN** moving the pointer outside the drawer does not retract it until focus clears and streaming finishes
+
+#### Scenario: Enforce mutual exclusion and direct send on FloatingAgentBar
+
+- **WHEN** the right AI drawer is open or edge-peeking on the AI tab
+- **THEN** `FloatingAgentBar` is not rendered
+- **AND** when the right AI drawer is closed, typing directly into `FloatingAgentBar` with `@`/`/` and pressing `Enter` dispatches to the active agent and smoothly reveals the right AI drawer
+
+### Requirement: Apple Photos continuous adaptive Library zoom and zero-shift downward filter popovers
+
+`libraryZoom` (`weft-tile-size-px`) SHALL persist continuous `tileSizePx` in `[120, 420]` (default `236`) controlled by a continuous slider in `TopLibraryControls`, `⌘+`/`⌘-` and `Ctrl/⌘+Wheel` on `VirtualAssetGrid`. `VirtualAssetGrid` and `AssetTile` SHALL adapt columns, gap and density across three tiers: `< 168px` (Apple Photos compact contact sheet with `6–8px` gap, full-bleed thumbnails and hover-revealed title/actions), `168–290px` (standard 5-type living cards) and `> 290px` (hero gallery with expanded preview, excerpt and tag row).
+
+Filter controls in Library (`LibraryFilterPopover`) and Search (`SearchFilterPopover`) SHALL open downward on solid opaque elevated surfaces (`z-[75]`–`z-[85]`) anchored beneath the Filter trigger with an active filter badge and 1-click Reset, causing `0px` vertical layout shift on the underlying content.
+
+#### Scenario: Continuously zoom Library tiles and open filters without layout shift
+
+- **WHEN** a creator drags the continuous zoom slider across `120–420px` and opens `LibraryFilterPopover`
+- **THEN** the grid smoothly adapts across contact-sheet, living-card and hero-gallery densities and toggling filters shifts the grid by `0px`
+
+### Requirement: Native macOS ContextMenu, `Alt+N` Quick-Create and global `⌘Z`/`⇧⌘Z` Undo/Redo
+
+Studio SHALL provide:
+
+- a reusable portaled `ContextMenu` (`document.body`, `z-[85]`, viewport-clamped, keyboard navigable, opaque surface) wired onto Library `AssetTile`, Spatial Canvas blank canvas and nodes, `TopicsPage` cards and `TagsPage`/`TagGalleryCard`
+- a global `QuickCreateModal` triggered by `e.altKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyN'` (macOS Option+N dead-key safe) plus direct creation shortcuts `Alt+Shift+T`, `Alt+Shift+P`, `Alt+Shift+U` and `Alt+Shift+B`
+- a global `undoStore` (up to 30 reversible entries) listening on `window` for `CustomEvent('weft:register-undo', { detail: { label, undo, redo } })`, bound to `⌘Z`/`Ctrl+Z` and `⇧⌘Z`/`Ctrl+Shift+Z` (cleanly yielding when focus is inside `<input>`, `<textarea>` or `[contenteditable="true"]`), surfaced in `TopQueryBar` with Undo/Redo buttons and `UndoHistoryPopover`
+
+#### Scenario: Open Quick-Create via macOS Option+N and undo a reversible action
+
+- **WHEN** a creator presses Option+N (`e.code === 'KeyN'`) outside text inputs or triggers an undoable right-click action and presses `⌘Z`
+- **THEN** `QuickCreateModal` opens without dead-key interference and `⌘Z` reverts the registered operation while updating `UndoHistoryPopover`
 
 ### Requirement: Hybrid live Markdown, readable `@[Title](weft://...)` mentions and 2-row Build chrome
 
@@ -50,9 +82,9 @@ Studio SHALL support four persisted themes via `data-theme`: `light` (Swiss Warm
 - **WHEN** a creator clicks an unchecked `- [ ]` checkbox in `ProjectEditor` live or split preview
 - **THEN** `onToggleTask` updates the corresponding source line to `- [x]` without reformatting unrelated Markdown lines
 
-### Requirement: Primary workspace navigation for Tasks and Topics
+### Requirement: Primary workspace navigation for Search, Tasks and Topics
 
-`LeftRail` (and `60px` `LeftRailCollapsed`) SHALL expose primary entries for `/tasks` (with open task count) and `/topics` (with active topic count) alongside existing creator flow routes, and `CommandPalette` (`⌘P`) SHALL jump directly to `/tasks` and `/topics`. All new pages SHALL reuse `PageFrame` (`bottomClearance`), `SegmentedPill`, `weft-glass-float` and `weft-card-interactive` across all four themes.
+`LeftRail` (and its symmetrical edge-hover drawer `LeftDrawerHost`) SHALL expose primary entries for `/search` (directly beneath Workbench), `/tasks` (Spatial Canvas & Compact Checklist with open task count) and `/topics` (with active topic count) alongside existing creator flow routes, and `CommandPalette` (`⌘P`) SHALL jump directly to `/search`, `/tasks` and `/topics`. All pages SHALL reuse `PageFrame` (`bottomClearance`), `SegmentedPill`, `weft-glass-float` and `weft-card-interactive` across all four themes, with all floating popovers using solid opaque elevated surfaces at `z-[70]`–`z-[85]` and `<header>` at `relative z-20`.
 
 ### Requirement: Tags Visual Gallery and pure-SVG Insights charts
 

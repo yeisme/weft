@@ -80,3 +80,14 @@ A Smart Folder SHALL persist its SOOTY expression and expose its live count by c
 
 - **WHEN** a creator opens a `#tag` drawer or requests `GET /api/v1/tags/{key}/entities`
 - **THEN** the response includes matching `assets`, `tasks`, `topics` and `modules` arrays so creators can pivot across media, tasks and topic workspaces from one tag
+
+### Requirement: Unified cross-entity search, Spotlight preview and dedicated `/search` center
+
+The daemon SHALL expose `GET /api/v1/search?q=&scope=all|assets|tasks|topics|projects|digests|tags&stage=&media_kind=&source=&min_rating=&color=&tag=&limit=40` returning `{query, scope, total, counts: {assets, tasks, topics, projects, digests, tags}, hits: [{entity_kind, id, title, snippet, matched_terms, meta, route}]}` across vault assets, tasks, topics, projects, research digests and tags.
+
+Studio SHALL provide an instant downward Spotlight preview popover in `TopQueryBar` (top hits via `GET /api/v1/search?q=...&limit=6` with a direct jump to `/search?q=...`) and a dedicated `/search` center (`SearchPage`) with entity `SegmentedPill` counts, zero-shift downward `SearchFilterPopover`, highlighted `SearchResultCard` items, persisted recent search pills and 1-click **Save as Smart Folder**.
+
+#### Scenario: Search across assets, tasks, topics and digests from `/search`
+
+- **WHEN** a client requests `GET /api/v1/search?q=瑞士` on a seeded Chinese workspace
+- **THEN** the response returns HTTP `200` with non-empty `hits`, per-entity `counts` and deep-link `route` targets for each matched entity

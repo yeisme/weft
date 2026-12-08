@@ -8,7 +8,7 @@ Preserve original media and metadata across restarts, keep common Library querie
 
 ### Requirement: Content-addressed persistence
 
-The vault SHALL address original bytes by SHA-256 and keep authoritative asset metadata, relationships, agent configuration, automation state, localized translations, tasks, topics/modules and deployment history in SQLite WAL (Migrations `001` through `007_m12_tasks_topics_deploy`). It SHALL rebuild its RAM index from durable records at startup. Every schema migration MUST provide matching `.up.sql` and `.down.sql` scripts.
+The vault SHALL address original bytes by SHA-256 and keep authoritative asset metadata, relationships, agent configuration, automation state, localized translations, tasks, topics/modules, deployment history, spatial canvas layout, autonomous research watches/digests and remote ACP node state in SQLite WAL (Migrations `001` through `008_m13_canvas_research_remote_acp`). It SHALL rebuild its RAM index from durable records at startup. Every schema migration MUST provide matching `.up.sql` and `.down.sql` scripts, and Migration `008`'s `acp_agents` rebuild MUST preserve every existing agent row.
 
 #### Scenario: Capture the same original twice
 
@@ -16,10 +16,10 @@ The vault SHALL address original bytes by SHA-256 and keep authoritative asset m
 - **THEN** ingest returns the existing asset and identifies the duplicate
 - **AND** both reads resolve the same SHA-256 object after restart
 
-#### Scenario: Apply and roll back Migrations 006 and 007
+#### Scenario: Apply and roll back Migrations 006 through 008
 
-- **WHEN** a vault migrates up through `006_m10_acp_engine_i18n` and `007_m12_tasks_topics_deploy` and rolls back with their matching down scripts
-- **THEN** `acp_agents`, `agent_sessions`, `agent_messages`, `automation_rules`, `automation_runs`, `content_translations`, `glossary_terms`, `topics`, `topic_modules`, `creator_tasks` and `deployments` are created cleanly on upgrade and removed cleanly on rollback without corrupting existing vault assets
+- **WHEN** a vault migrates up through `006_m10_acp_engine_i18n`, `007_m12_tasks_topics_deploy` and `008_m13_canvas_research_remote_acp` and rolls back with their matching down scripts
+- **THEN** `acp_agents`, `agent_sessions`, `agent_messages`, `automation_rules`, `automation_runs`, `content_translations`, `glossary_terms`, `topics`, `topic_modules`, `creator_tasks`, `deployments`, `canvas_nodes`, `canvas_edges`, `research_watches`, `research_digests` and `remote_acp_nodes` are created cleanly on upgrade (preserving existing `acp_agents` rows across `008`) and removed cleanly on rollback without corrupting existing vault assets
 
 ### Requirement: Indexed search
 
@@ -43,12 +43,12 @@ Facets and Insights SHALL reuse serialized snapshots at an unchanged generation 
 
 ### Requirement: Sequenced EventHub SSE stream
 
-`GET /api/v1/events` SHALL broadcast sequenced domain events with `Last-Event-ID` resume support, including `vault.asset`, `vault.collection`, `creator.project`, `creator.tags`, `creator.change`, `creator.task`, `creator.topic`, `deploy.progress`, `daemon.state`, `resync`, `agent.chunk`, `agent.status`, `engine.run` and `translation.updated`.
+`GET /api/v1/events` SHALL broadcast sequenced domain events with `Last-Event-ID` resume support, including `vault.asset`, `vault.collection`, `creator.project`, `creator.tags`, `creator.change`, `creator.task`, `creator.topic`, `deploy.progress`, `canvas.updated`, `research.digest`, `acp.remote.node`, `daemon.state`, `resync`, `agent.chunk`, `agent.status`, `engine.run` and `translation.updated`.
 
-#### Scenario: Stream live agent, planning, deploy and translation updates
+#### Scenario: Stream live agent, planning, canvas, research, remote ACP, deploy and translation updates
 
-- **WHEN** an active agent session emits chunks, a task/topic mutates, a deployment advances or a translation is persisted via `POST /api/v1/translate:run`
-- **THEN** subscribed SSE clients receive sequenced `agent.chunk`, `agent.status`, `creator.task`, `creator.topic`, `deploy.progress` or `translation.updated` events without polling
+- **WHEN** an active agent session emits chunks, a task/topic/canvas mutates, a research watch persists a digest, a remote ACP node changes state, a deployment advances or a translation is persisted via `POST /api/v1/translate:run`
+- **THEN** subscribed SSE clients receive sequenced `agent.chunk`, `agent.status`, `creator.task`, `creator.topic`, `canvas.updated`, `research.digest`, `acp.remote.node`, `deploy.progress` or `translation.updated` events without polling
 
 ### Requirement: Seekable, sandboxed media
 
