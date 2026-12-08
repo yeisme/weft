@@ -1,7 +1,16 @@
 import { useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Hammer, Plus, ShieldCheck, Upload } from 'lucide-react'
+import {
+  Coins,
+  Download,
+  Hammer,
+  Package,
+  Plus,
+  ShieldCheck,
+  TrendingUp,
+  Upload,
+} from 'lucide-react'
 import {
   createProject,
   exportProjectPack,
@@ -17,6 +26,7 @@ import type {
 } from '../../api/types.gen'
 import { buildBuildUrl } from '../../app/router'
 import { Button } from '../../components/ui/Button'
+import { PageFrame } from '../../components/ui/PageFrame'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
@@ -106,16 +116,46 @@ export function MonetizePage() {
     }
   }
 
+  const kpiCards = [
+    {
+      id: 'packs',
+      label: t('monetize.publishedPacks'),
+      val: String(works.length),
+      icon: Package,
+      accent: false,
+    },
+    {
+      id: 'catalog',
+      label: t('monetize.catalogValue'),
+      val: formatMoney(totals.catalogValueCents, 'USD'),
+      icon: Coins,
+      accent: false,
+    },
+    {
+      id: 'exports',
+      label: `${t('monetize.totalExports')} / ${t('monetize.totalSales')}`,
+      val: `${totals.exports} / ${totals.sales}`,
+      icon: Download,
+      accent: false,
+    },
+    {
+      id: 'revenue',
+      label: t('monetize.trackedRevenue'),
+      val: formatMoney(totals.revenueCents, 'USD'),
+      icon: TrendingUp,
+      accent: true,
+    },
+  ] as const
+
   return (
-    <div data-testid="monetize-page" className="flex h-full min-h-0 flex-col bg-[var(--bg-canvas)]">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] px-6 py-3.5">
-        <div>
-          <h1 className="text-sm font-semibold tracking-tight text-[var(--ink)]">{t('monetize.title')}</h1>
-          <p className="mt-0.5 text-xs text-[var(--ink-2)]">{t('monetize.subtitle')}</p>
-        </div>
-        {!daemonReadonly && (
-          <div className="flex items-center gap-2">
+    <PageFrame
+      testId="monetize-page"
+      title={t('monetize.title')}
+      subtitle={t('monetize.subtitle')}
+      bottomClearance
+      actions={
+        !daemonReadonly ? (
+          <>
             <input
               ref={importRef}
               type="file"
@@ -130,7 +170,10 @@ export function MonetizePage() {
                   setImportFile(file)
                   setImportPreview(preview)
                 } catch (err) {
-                  pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+                  pushToast({
+                    tone: 'error',
+                    title: err instanceof Error ? err.message : String(err),
+                  })
                 }
               }}
             />
@@ -142,103 +185,96 @@ export function MonetizePage() {
               <Plus className="h-3.5 w-3.5" />
               <span>{t('monetize.newPack')}</span>
             </Button>
-          </div>
-        )}
-      </div>
-
-      {/* Revenue Summary Strip */}
-      <div className="grid grid-cols-2 divide-x divide-[var(--line)] border-b border-[var(--line)] bg-[var(--bg-surface)] sm:grid-cols-4">
-        {[
-          { label: t('monetize.publishedPacks'), val: String(works.length), accent: false },
-          {
-            label: t('monetize.catalogValue'),
-            val: formatMoney(totals.catalogValueCents, 'USD'),
-            accent: false,
-          },
-          {
-            label: `${t('monetize.totalExports')} / ${t('monetize.totalSales')}`,
-            val: `${totals.exports} / ${totals.sales}`,
-            accent: false,
-          },
-          {
-            label: t('monetize.trackedRevenue'),
-            val: formatMoney(totals.revenueCents, 'USD'),
-            accent: true,
-          },
-        ].map((metric) => (
-          <div key={metric.label} className="px-6 py-3">
-            <div className="text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
-              {metric.label}
+          </>
+        ) : undefined
+      }
+    >
+      {/* 4 Independent Rounded Bento KPI Cards */}
+      <div
+        data-testid="monetize-kpi-bento"
+        className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4"
+      >
+        {kpiCards.map(({ id, label, val, icon: Icon, accent }) => (
+          <div
+            key={id}
+            className="weft-card flex flex-col justify-between rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] px-4 py-3.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate text-[11px] font-medium text-[var(--ink-2)]">
+                {label}
+              </span>
+              <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
             </div>
             <div
-              className={`mt-1 font-mono text-lg font-semibold tabular-nums ${
-                metric.accent ? 'text-[var(--star)]' : 'text-[var(--ink)]'
+              className={`mt-2 font-mono text-xl font-semibold tracking-tight tabular-nums ${
+                accent ? 'text-[var(--star)]' : 'text-[var(--ink)]'
               }`}
             >
-              {metric.val}
+              {val}
             </div>
           </div>
         ))}
       </div>
 
-      {/* Product Catalog Grid */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-        <div className="mb-4 flex items-center justify-between gap-2 text-[11px]">
-          <span className="inline-flex items-center gap-1.5 text-[var(--ok)]">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            <span>{t('monetize.privacyBadge')}</span>
-          </span>
-          <span className="hidden font-mono text-[10px] text-[var(--ink-3)] sm:inline">
-            {ct('monetize.archiveMeta')}
-          </span>
-        </div>
-
-        {works.length === 0 ? (
-          <div className="mx-auto my-12 max-w-md rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] p-6 text-center weft-card">
-            <div className="text-sm font-medium text-[var(--ink)]">{t('monetize.title')}</div>
-            <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-2)]">{t('monetize.empty')}</p>
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-              {!daemonReadonly && (
-                <>
-                  <Button size="sm" variant="primary" onClick={() => setNewOpen(true)}>
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>{t('monetize.newPack')}</span>
-                  </Button>
-                  <Button size="sm" variant="secondary" onClick={() => importRef.current?.click()}>
-                    <Upload className="h-3.5 w-3.5" />
-                    <span>{t('monetize.importPack')}</span>
-                  </Button>
-                </>
-              )}
-              <Button size="sm" variant="ghost" onClick={() => navigate('/build')}>
-                <Hammer className="h-3.5 w-3.5" />
-                <span>{t('monetize.goToBuild')}</span>
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-            {works.map((prj) => (
-              <PackProductCard
-                key={prj.id}
-                project={prj}
-                readOnly={daemonReadonly}
-                exporting={busyId === prj.id}
-                onPreviewStorefront={(loc) => setPreviewState({ project: prj, locale: loc })}
-                onExportPack={() => void handleExport(prj)}
-                onCopyListing={async () => {
-                  await host.copyText(buildGumroadXListingMarkdown(prj, locale))
-                  pushToast({ tone: 'success', title: t('monetize.listingMdCopied') })
-                }}
-                onOpenBuild={() => navigate(buildBuildUrl(prj.id))}
-                onUpdatePricing={(patch, toastMessage) =>
-                  handleUpdatePricing(prj, patch, toastMessage)
-                }
-              />
-            ))}
-          </div>
-        )}
+      {/* Privacy & Portable Archive Sub-strip */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <span className="inline-flex items-center gap-1.5 text-[var(--ok)]">
+          <ShieldCheck className="h-3.5 w-3.5" />
+          <span>{t('monetize.privacyBadge')}</span>
+        </span>
+        <span className="hidden font-mono text-[10px] text-[var(--ink-3)] sm:inline">
+          {ct('monetize.archiveMeta')}
+        </span>
       </div>
+
+      {/* Product Catalog Grid */}
+      {works.length === 0 ? (
+        <div className="mx-auto my-12 max-w-md rounded-[16px] border border-[var(--line)] bg-[var(--bg-surface)] p-6 text-center weft-card">
+          <div className="text-sm font-semibold text-[var(--ink)]">{t('monetize.title')}</div>
+          <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-2)]">
+            {t('monetize.empty')}
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            {!daemonReadonly && (
+              <>
+                <Button size="sm" variant="primary" onClick={() => setNewOpen(true)}>
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>{t('monetize.newPack')}</span>
+                </Button>
+                <Button size="sm" variant="secondary" onClick={() => importRef.current?.click()}>
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>{t('monetize.importPack')}</span>
+                </Button>
+              </>
+            )}
+            <Button size="sm" variant="ghost" onClick={() => navigate('/build')}>
+              <Hammer className="h-3.5 w-3.5" />
+              <span>{t('monetize.goToBuild')}</span>
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          {works.map((prj) => (
+            <PackProductCard
+              key={prj.id}
+              project={prj}
+              readOnly={daemonReadonly}
+              exporting={busyId === prj.id}
+              onPreviewStorefront={(loc) => setPreviewState({ project: prj, locale: loc })}
+              onExportPack={() => void handleExport(prj)}
+              onCopyListing={async () => {
+                await host.copyText(buildGumroadXListingMarkdown(prj, locale))
+                pushToast({ tone: 'success', title: t('monetize.listingMdCopied') })
+              }}
+              onOpenBuild={() => navigate(buildBuildUrl(prj.id))}
+              onUpdatePricing={(patch, toastMessage) =>
+                handleUpdatePricing(prj, patch, toastMessage)
+              }
+            />
+          ))}
+        </div>
+      )}
 
       <StorefrontPreviewModal
         project={previewState?.project ?? null}
@@ -250,7 +286,13 @@ export function MonetizePage() {
         open={newOpen}
         onClose={() => setNewOpen(false)}
         onCreate={async (title, license_tier, price_cents) => {
-          await createProject({ title, stage: 'monetized', license_tier, price_cents, currency: 'USD' })
+          await createProject({
+            title,
+            stage: 'monetized',
+            license_tier,
+            price_cents,
+            currency: 'USD',
+          })
           setNewOpen(false)
           invalidate()
           pushToast({ tone: 'success', title: t('common.saved') })
@@ -278,6 +320,6 @@ export function MonetizePage() {
           })
         }}
       />
-    </div>
+    </PageFrame>
   )
 }

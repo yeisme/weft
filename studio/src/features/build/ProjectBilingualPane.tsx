@@ -12,6 +12,7 @@ import type { AssetPreviewMeta } from '../../components/markdown/AssetRefChip'
 import { toggleMarkdownTaskAtLine } from '../../components/markdown/markdownBlocks'
 import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
 import { Button } from '../../components/ui/Button'
+import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useCraftT } from '../../i18n/craftCopy'
 import { useUIStore } from '../../state/ui'
 
@@ -134,29 +135,22 @@ export function ProjectBilingualPane({
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         {mode === 'bilingual' && (
-          <div className="inline-flex rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] p-0.5 text-[10px]">
-            {(['zh-CN', 'en'] as const).map((loc) => (
-              <button
-                key={loc}
-                type="button"
-                onClick={() => onChangeTargetLocale(loc)}
-                className={`rounded-[4px] px-1.5 py-0.5 font-medium cursor-pointer ${
-                  targetLocale === loc
-                    ? 'bg-[var(--bg-active)] text-[var(--ink)]'
-                    : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
-                }`}
-              >
-                {loc === 'zh-CN' ? '中文' : 'EN'}
-              </button>
-            ))}
-          </div>
+          <SegmentedPill
+            size="xs"
+            value={targetLocale}
+            onChange={onChangeTargetLocale}
+            options={[
+              { value: 'zh-CN', label: '中文' },
+              { value: 'en', label: 'EN' },
+            ]}
+          />
         )}
         {!readOnly && translation && (
           <button
             type="button"
             title={ct('bilingual.deleteVersion')}
             onClick={() => void handleDelete()}
-            className="rounded-[4px] p-1 text-[var(--ink-3)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] cursor-pointer"
+            className="rounded-[7px] p-1 text-[var(--ink-3)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] cursor-pointer"
           >
             <Trash2 className="h-3 w-3" />
           </button>
@@ -179,14 +173,14 @@ export function ProjectBilingualPane({
       >
         {/* Left: Original Source */}
         <div className="flex min-h-0 flex-col overflow-hidden">
-          <div className="border-b border-[var(--line)] bg-[var(--bg-rail)]/40 px-3 py-2">
+          <div className="border-b border-[var(--line)] bg-[var(--bg-rail)]/40 px-4 py-2">
             <div className="truncate text-xs font-semibold text-[var(--ink)]">{originalTitle}</div>
             <div className="truncate text-[11px] text-[var(--ink-2)]">
               {originalSummary || ct('bilingual.leftSource')}
             </div>
           </div>
           {editorMode === 'preview' ? (
-            <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--bg-surface)] p-4">
+            <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--bg-surface)] px-5 pt-4 pb-24">
               <WeftMarkdown
                 content={originalDoc}
                 showToolbar={false}
@@ -206,7 +200,7 @@ export function ProjectBilingualPane({
               value={originalDoc}
               disabled={readOnly}
               onChange={(e) => onOriginalDocChange(e.target.value)}
-              className="min-h-0 flex-1 resize-none bg-[var(--bg-canvas)] p-4 font-mono text-xs leading-relaxed text-[var(--ink)] focus:outline-none"
+              className="min-h-0 flex-1 resize-none bg-[var(--bg-canvas)] px-5 pt-4 pb-24 font-mono text-xs leading-relaxed text-[var(--ink)] focus:outline-none"
             />
           )}
         </div>
@@ -215,7 +209,7 @@ export function ProjectBilingualPane({
         <div className="flex min-h-0 flex-col overflow-hidden">
           {translationMetaInputs}
           {editorMode === 'preview' ? (
-            <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--bg-surface)] p-4">
+            <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--bg-surface)] px-5 pt-4 pb-24">
               <WeftMarkdown
                 content={active.markdownDoc}
                 showToolbar={false}
@@ -233,7 +227,7 @@ export function ProjectBilingualPane({
               disabled={readOnly}
               onChange={(e) => setDraft({ ...active, markdownDoc: e.target.value })}
               placeholder={ct('bilingual.markdownPlaceholder', { locale: localeLabel })}
-              className="min-h-0 flex-1 resize-none bg-[var(--bg-canvas)] p-4 font-mono text-xs leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+              className="min-h-0 flex-1 resize-none bg-[var(--bg-canvas)] px-5 pt-4 pb-24 font-mono text-xs leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
             />
           )}
         </div>
@@ -258,11 +252,11 @@ export function ProjectBilingualPane({
             disabled={readOnly}
             onChange={(e) => setDraft({ ...active, markdownDoc: e.target.value })}
             placeholder={ct('bilingual.markdownPlaceholder', { locale: localeLabel })}
-            className="h-full min-h-0 w-full flex-1 resize-none bg-[var(--bg-canvas)] p-4 font-mono text-xs leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+            className="h-full min-h-0 w-full flex-1 resize-none bg-[var(--bg-canvas)] px-5 pt-4 pb-24 font-mono text-xs leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
           />
         )}
         {(editorMode === 'preview' || editorMode === 'split') && (
-          <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--bg-surface)] p-4">
+          <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--bg-surface)] px-5 pt-4 pb-24">
             <WeftMarkdown
               content={active.markdownDoc}
               showToolbar={false}

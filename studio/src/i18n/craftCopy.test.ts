@@ -33,6 +33,18 @@ describe('craftCopy zh-CN / en dictionary parity & localization', () => {
     expect(formatCraftCopy('en', 'bilingual.translatedTokens', { count: 4 })).toBe(
       'Translated · 4 code & ref tokens preserved',
     )
+    expect(formatCraftCopy('zh-CN', 'monetize.readyRatio', { done: 4, total: 5 })).toBe(
+      '4/5 就绪',
+    )
+    expect(formatCraftCopy('en', 'monetize.readyRatio', { done: 4, total: 5 })).toBe('4/5 ready')
+    expect(formatCraftCopy('zh-CN', 'build.switcherCount', { count: 3 })).toBe('3 个项目')
+    expect(formatCraftCopy('en', 'build.switcherCount', { count: 3 })).toBe('3 projects')
+    expect(
+      formatCraftCopy('zh-CN', 'charts.velocityCumCount', { date: '2026-12-07', count: 28 }),
+    ).toBe('2026-12-07 · 累计 28')
+    expect(
+      formatCraftCopy('en', 'charts.velocityCumCount', { date: '2026-12-07', count: 28 }),
+    ).toBe('2026-12-07 · 28 total')
   })
 
   it('localizes monetize tier summary & listing markdown without English leaks in zh-CN', () => {

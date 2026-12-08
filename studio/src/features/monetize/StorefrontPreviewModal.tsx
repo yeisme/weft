@@ -19,6 +19,7 @@ import {
 import type { CreatorProjectDTO } from '../../api/types.gen'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
+import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
@@ -135,70 +136,50 @@ export function StorefrontPreviewModal({
       {project && (
         <div data-testid="storefront-preview-modal" className="flex flex-col gap-3">
           {/* Controls Strip */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[var(--line)] bg-[var(--bg-rail)] px-3 py-1.5 text-[11px]">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-rail)]/80 px-3 py-2 text-[11px]">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 font-medium text-[var(--ok)]">
                 <ShieldCheck className="h-3.5 w-3.5" />
                 <span>{t('lightbox.sandboxBadge')}</span>
               </span>
 
-              {/* Storefront Locale Selector */}
-              <div
-                role="group"
-                aria-label={ct('storefront.localeLabel')}
-                className="inline-flex items-center rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] p-0.5"
-              >
-                <Globe className="mx-1 h-3 w-3 text-[var(--ink-3)]" />
-                {localeTabs.map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    data-testid={`storefront-locale-${tab.id}`}
-                    aria-pressed={storefrontLocale === tab.id}
-                    onClick={() => setLocaleOverride({ projectId: project.id, value: tab.id })}
-                    className={`rounded-[4px] px-2 py-0.5 font-medium cursor-pointer ${
-                      storefrontLocale === tab.id
-                        ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                        : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
+              <div className="inline-flex items-center gap-1.5">
+                <Globe className="h-3.5 w-3.5 text-[var(--ink-3)]" />
+                <SegmentedPill
+                  size="xs"
+                  value={storefrontLocale}
+                  onChange={(val) => setLocaleOverride({ projectId: project.id, value: val })}
+                  ariaLabel={ct('storefront.localeLabel')}
+                  options={localeTabs.map((tab) => ({
+                    value: tab.id,
+                    label: tab.label,
+                    testId: `storefront-locale-${tab.id}`,
+                  }))}
+                />
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] p-0.5">
-                <button
-                  type="button"
-                  data-testid="storefront-viewport-desktop"
-                  aria-pressed={viewport === 'desktop'}
-                  onClick={() => setViewport('desktop')}
-                  className={`inline-flex items-center gap-1 rounded-[4px] px-2 py-0.5 font-medium cursor-pointer ${
-                    viewport === 'desktop'
-                      ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                      : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-                  }`}
-                >
-                  <Monitor className="h-3 w-3" />
-                  <span>{t('lightbox.viewportDesktop')}</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="storefront-viewport-mobile"
-                  aria-pressed={viewport === 'mobile'}
-                  onClick={() => setViewport('mobile')}
-                  className={`inline-flex items-center gap-1 rounded-[4px] px-2 py-0.5 font-medium cursor-pointer ${
-                    viewport === 'mobile'
-                      ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                      : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-                  }`}
-                >
-                  <Smartphone className="h-3 w-3" />
-                  <span>{t('lightbox.viewportVertical')}</span>
-                </button>
-              </div>
+              <SegmentedPill
+                size="xs"
+                value={viewport}
+                onChange={setViewport}
+                ariaLabel={t('monetize.storefrontPreview')}
+                options={[
+                  {
+                    value: 'desktop',
+                    label: t('lightbox.viewportDesktop'),
+                    icon: <Monitor className="h-3 w-3" />,
+                    testId: 'storefront-viewport-desktop',
+                  },
+                  {
+                    value: 'mobile',
+                    label: t('lightbox.viewportVertical'),
+                    icon: <Smartphone className="h-3 w-3" />,
+                    testId: 'storefront-viewport-mobile',
+                  },
+                ]}
+              />
 
               <Button
                 size="xs"

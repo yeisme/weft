@@ -1,7 +1,13 @@
 import { useMemo, useState } from 'react'
+import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useCraftT } from '../../i18n/craftCopy'
 
 export { TagCooccurrenceMatrix } from './TagCooccurrenceMatrix'
+export {
+  StackedVelocityChart,
+  chooseDefaultVelocityMode,
+  type VelocityMode,
+} from './VelocityChart'
 
 const CHART_PALETTE = [
   'var(--chart-1, #2563eb)',
@@ -97,37 +103,24 @@ export function InteractiveRingChart({
   return (
     <div
       data-testid="insights-ring-chart"
-      className="flex flex-col rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
+      className="weft-card flex flex-col rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-xs font-semibold text-[var(--ink)]">{ct('charts.breakdownTitle')}</h3>
-        <div className="inline-flex rounded-[5px] border border-[var(--line)] bg-[var(--bg-rail)] p-0.5 text-[10px]">
-          {(
-            [
-              ['media', ct('charts.modeMedia')],
-              ['stage', ct('charts.modeStage')],
-              ['source', ct('charts.modeSource')],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              data-testid={`ring-mode-${id}`}
-              aria-pressed={mode === id}
-              onClick={() => {
-                setMode(id)
-                setHoveredKey(null)
-              }}
-              className={`rounded-[4px] px-2 py-0.5 font-medium cursor-pointer ${
-                mode === id
-                  ? 'bg-[var(--bg-surface)] text-[var(--ink)]'
-                  : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <SegmentedPill
+          size="xs"
+          value={mode}
+          onChange={(next) => {
+            setMode(next)
+            setHoveredKey(null)
+          }}
+          ariaLabel={ct('charts.breakdownTitle')}
+          options={[
+            { value: 'media', label: ct('charts.modeMedia'), testId: 'ring-mode-media' },
+            { value: 'stage', label: ct('charts.modeStage'), testId: 'ring-mode-stage' },
+            { value: 'source', label: ct('charts.modeSource'), testId: 'ring-mode-source' },
+          ]}
+        />
       </div>
 
       {total === 0 ? (
@@ -135,7 +128,12 @@ export function InteractiveRingChart({
       ) : (
         <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-[156px_minmax(0,1fr)]">
           <div className="relative mx-auto h-[156px] w-[156px]">
-            <svg viewBox="0 0 160 160" className="h-full w-full" role="img" aria-label={ct('charts.breakdownTitle')}>
+            <svg
+              viewBox="0 0 160 160"
+              className="h-full w-full"
+              role="img"
+              aria-label={ct('charts.breakdownTitle')}
+            >
               {arcs.map((arc) => {
                 const isHover = hoveredKey === arc.key
                 return (
@@ -169,7 +167,7 @@ export function InteractiveRingChart({
             </div>
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             {arcs.map((arc) => (
               <button
                 key={arc.key}
@@ -177,7 +175,7 @@ export function InteractiveRingChart({
                 onMouseEnter={() => setHoveredKey(arc.key)}
                 onMouseLeave={() => setHoveredKey(null)}
                 onClick={() => onSelectQuery(arc.query)}
-                className={`flex w-full items-center justify-between gap-2 rounded-[5px] px-2 py-1 text-left text-[11px] transition-colors cursor-pointer ${
+                className={`flex w-full items-center justify-between gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[11px] transition-colors cursor-pointer ${
                   hoveredKey === arc.key ? 'bg-[var(--bg-hover)]' : ''
                 }`}
               >
@@ -189,190 +187,13 @@ export function InteractiveRingChart({
                   <span className="truncate text-[var(--ink)]">{arc.label}</span>
                 </span>
                 <span className="shrink-0 font-mono text-[10px] tabular-nums text-[var(--ink-2)]">
-                  {arc.count.toLocaleString()} <span className="text-[var(--ink-3)]">({arc.pct}%)</span>
+                  {arc.count.toLocaleString()}{' '}
+                  <span className="text-[var(--ink-3)]">({arc.pct}%)</span>
                 </span>
               </button>
             ))}
           </div>
         </div>
-      )}
-    </div>
-  )
-}
-
-interface StackedVelocityChartProps {
-  points: Array<{ date: string; count: number }>
-}
-
-function buildSmoothPath(coords: Array<{ x: number; y: number }>): string {
-  if (coords.length === 0) return ''
-  if (coords.length === 1) return `M ${coords[0].x.toFixed(2)} ${coords[0].y.toFixed(2)}`
-  const parts = [`M ${coords[0].x.toFixed(2)} ${coords[0].y.toFixed(2)}`]
-  for (let i = 0; i < coords.length - 1; i += 1) {
-    const p0 = coords[i]
-    const p1 = coords[i + 1]
-    const mx = (p0.x + p1.x) / 2
-    parts.push(
-      `C ${mx.toFixed(2)} ${p0.y.toFixed(2)}, ${mx.toFixed(2)} ${p1.y.toFixed(2)}, ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}`,
-    )
-  }
-  return parts.join(' ')
-}
-
-export function StackedVelocityChart({ points }: StackedVelocityChartProps) {
-  const { ct } = useCraftT()
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null)
-
-  const recent = useMemo(() => points.slice(-30), [points])
-  const w = 420
-  const h = 136
-  const padL = 8
-  const padR = 8
-  const padT = 14
-  const padB = 18
-
-  const { coords, avgCoords, maxVal, avg7d } = useMemo(() => {
-    const max = Math.max(1, ...recent.map((p) => p.count))
-    const stepX = recent.length > 1 ? (w - padL - padR) / (recent.length - 1) : 0
-    const plotH = h - padT - padB
-    const pts = recent.map((pt, idx) => ({
-      x: recent.length === 1 ? w / 2 : padL + idx * stepX,
-      y: padT + plotH - (pt.count / max) * plotH,
-      date: pt.date,
-      count: pt.count,
-    }))
-    const rolling = recent.map((_, idx) => {
-      const slice = recent.slice(Math.max(0, idx - 6), idx + 1)
-      const mean = slice.reduce((s, p) => s + p.count, 0) / Math.max(1, slice.length)
-      return { x: pts[idx].x, y: padT + plotH - (mean / max) * plotH }
-    })
-    const tail7 = recent.slice(-7)
-    const mean7 = tail7.reduce((s, p) => s + p.count, 0) / Math.max(1, tail7.length)
-    return { coords: pts, avgCoords: rolling, maxVal: max, avg7d: mean7 }
-  }, [recent])
-
-  const linePath = useMemo(() => buildSmoothPath(coords), [coords])
-  const avgPath = useMemo(() => buildSmoothPath(avgCoords), [avgCoords])
-  const areaPath = useMemo(() => {
-    if (coords.length === 0) return ''
-    const baseY = h - padB
-    return `${linePath} L ${coords[coords.length - 1].x.toFixed(2)} ${baseY} L ${coords[0].x.toFixed(2)} ${baseY} Z`
-  }, [coords, linePath])
-
-  const active = hoverIdx !== null ? coords[hoverIdx] : null
-
-  return (
-    <div className="flex flex-col rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] p-4">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold text-[var(--ink)]">{ct('charts.velocity30d')}</h3>
-        <div className="h-4 font-mono text-[10px] tabular-nums text-[var(--ink-2)]">
-          {active ? (
-            <span>
-              {active.date} · <strong className="text-[var(--ink)]">{active.count}</strong>
-            </span>
-          ) : (
-            <span className="text-[var(--ink-3)]">
-              {ct('charts.velocityAvg')} {avg7d.toFixed(1)} · {ct('charts.velocityPeak')} {maxVal}
-            </span>
-          )}
-        </div>
-      </div>
-
-      {recent.length === 0 ? (
-        <div className="flex h-36 items-center justify-center text-xs text-[var(--ink-3)]">—</div>
-      ) : (
-        <>
-          <svg
-            viewBox={`0 0 ${w} ${h}`}
-            className="h-36 w-full"
-            role="img"
-            aria-label={ct('charts.velocity30d')}
-            data-testid="insights-velocity-svg"
-            onMouseLeave={() => setHoverIdx(null)}
-          >
-            <defs>
-              <linearGradient id="weftVelocityFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--chart-1, #2563eb)" stopOpacity="0.18" />
-                <stop offset="100%" stopColor="var(--chart-1, #2563eb)" stopOpacity="0.01" />
-              </linearGradient>
-            </defs>
-
-            <line x1={padL} y1={h - padB} x2={w - padR} y2={h - padB} stroke="var(--line)" strokeWidth="1" />
-            <line
-              x1={padL}
-              y1={padT + (h - padT - padB) / 2}
-              x2={w - padR}
-              y2={padT + (h - padT - padB) / 2}
-              stroke="var(--line)"
-              strokeDasharray="2 3"
-              strokeWidth="1"
-            />
-
-            <path d={areaPath} fill="url(#weftVelocityFill)" />
-            {avgCoords.length > 1 && (
-              <path
-                d={avgPath}
-                fill="none"
-                stroke="var(--chart-2, #059669)"
-                strokeWidth="1.25"
-                strokeDasharray="3 3"
-                strokeOpacity="0.7"
-              />
-            )}
-            <path
-              d={linePath}
-              fill="none"
-              stroke="var(--chart-1, #2563eb)"
-              strokeWidth="1.75"
-              strokeLinecap="round"
-            />
-
-            {active && (
-              <g>
-                <line
-                  x1={active.x}
-                  y1={padT}
-                  x2={active.x}
-                  y2={h - padB}
-                  stroke="var(--line-strong)"
-                  strokeDasharray="2 2"
-                  strokeWidth="1"
-                />
-                <circle
-                  cx={active.x}
-                  cy={active.y}
-                  r="3.5"
-                  fill="var(--bg-surface)"
-                  stroke="var(--chart-1, #2563eb)"
-                  strokeWidth="2"
-                />
-              </g>
-            )}
-
-            {coords.map((pt, idx) => {
-              const colW = coords.length > 1 ? (w - padL - padR) / coords.length : w
-              return (
-                <rect
-                  key={pt.date}
-                  x={Math.max(0, pt.x - colW / 2)}
-                  y={0}
-                  width={Math.max(8, colW)}
-                  height={h}
-                  fill="transparent"
-                  onMouseEnter={() => setHoverIdx(idx)}
-                  className="cursor-crosshair"
-                >
-                  <title>{`${pt.date}: ${pt.count}`}</title>
-                </rect>
-              )
-            })}
-          </svg>
-          <div className="mt-1 flex items-center justify-between font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
-            <span>{recent[0]?.date.slice(5)}</span>
-            {recent.length > 2 && <span>{recent[Math.floor(recent.length / 2)]?.date.slice(5)}</span>}
-            <span>{recent[recent.length - 1]?.date.slice(5)}</span>
-          </div>
-        </>
       )}
     </div>
   )

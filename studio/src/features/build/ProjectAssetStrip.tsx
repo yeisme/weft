@@ -8,6 +8,7 @@ import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { Modal } from '../../components/ui/Modal'
 import { useI18n } from '../../i18n'
+import { useCraftT } from '../../i18n/craftCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 
@@ -25,6 +26,7 @@ export function ProjectAssetStrip({
   onUpdated,
 }: ProjectAssetStripProps) {
   const { t } = useI18n()
+  const { ct } = useCraftT()
   const pushToast = useUIStore((s) => s.pushToast)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pickerSearch, setPickerSearch] = useState('')
@@ -49,9 +51,9 @@ export function ProjectAssetStrip({
 
   return (
     <>
-      <div className="border-b border-[var(--line)] bg-[var(--bg-rail)]/50 px-4 py-2">
+      <div className="border-b border-[var(--line)] bg-[var(--bg-rail)]/45 px-5 py-2">
         <div className="mb-1.5 flex items-center justify-between">
-          <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
+          <span className="text-[11px] font-medium text-[var(--ink-2)]">
             {t('build.linkedAssets')} ({linked.length})
           </span>
           {!readOnly && (
@@ -65,7 +67,7 @@ export function ProjectAssetStrip({
           {linked.map((link) => (
             <div
               key={link.asset_id}
-              className="flex w-44 shrink-0 items-center gap-2 rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-1.5 text-[11px]"
+              className="flex w-48 shrink-0 items-center gap-2 rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] p-1.5 text-[11px] shadow-2xs transition-colors hover:border-[var(--line-strong)]"
             >
               <img
                 src={link.asset?.thumb_url || resolveAssetMediaUrl(link.asset_id, 'thumb256')}
@@ -73,21 +75,22 @@ export function ProjectAssetStrip({
                 onError={(e) => {
                   e.currentTarget.style.display = 'none'
                 }}
-                className="h-8 w-8 shrink-0 rounded-[4px] bg-[var(--bg-rail)] object-cover"
+                className="h-8 w-8 shrink-0 rounded-[7px] bg-[var(--bg-rail)] object-cover"
               />
               <div className="min-w-0 flex-1">
                 <div className="truncate font-medium text-[var(--ink)]">
                   {link.asset?.title || link.asset_id}
                 </div>
                 <div className="flex items-center gap-1.5 text-[10px] text-[var(--ink-3)]">
-                  <span>{roleLabel(link.role)}</span>
+                  <span className="truncate">{roleLabel(link.role)}</span>
                   {!readOnly && (
                     <button
                       type="button"
+                      title={t('build.insertRef')}
                       onClick={() => onInsertRef(link.asset_id)}
-                      className="text-[var(--signal)] hover:underline cursor-pointer"
+                      className="shrink-0 font-medium text-[var(--signal)] hover:underline cursor-pointer"
                     >
-                      +ref
+                      {ct('build.insertRefShort')}
                     </button>
                   )}
                   {!readOnly && link.asset?.blob?.media_kind === 'image' && (
@@ -122,12 +125,12 @@ export function ProjectAssetStrip({
               {!readOnly && (
                 <button
                   type="button"
-                  aria-label="Detach asset"
+                  aria-label={ct('build.detachAsset')}
                   onClick={async () => {
                     await removeProjectAsset(project.id, link.asset_id)
                     onUpdated()
                   }}
-                  className="rounded p-0.5 text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
+                  className="rounded-[6px] p-0.5 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
                 >
                   <X className="h-3 w-3" />
                 </button>
