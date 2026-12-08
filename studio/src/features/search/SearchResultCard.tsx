@@ -15,6 +15,7 @@ import {
 } from '../../api/endpoints/search'
 import { Badge, type BadgeTone } from '../../components/ui/Badge'
 import { useI18n } from '../../i18n'
+import { formatReadableSnippet, formatSearchMetaChips } from './searchMetaFormat'
 
 interface SearchResultCardProps {
   hit: SearchHitDTO
@@ -78,7 +79,7 @@ function kindBadgeTone(kind: SearchEntityKind): BadgeTone {
 }
 
 export function SearchResultCard({ hit, query, onOpen }: SearchResultCardProps) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const kind = normalizeSearchEntityKind(hit.entity_kind)
 
   const terms =
@@ -106,9 +107,8 @@ export function SearchResultCard({ hit, query, onOpen }: SearchResultCardProps) 
     }
   })()
 
-  const metaEntries = Object.entries(hit.meta ?? {})
-    .filter(([, v]) => typeof v === 'string' || typeof v === 'number')
-    .slice(0, 3)
+  const readableSnippet = formatReadableSnippet(hit.snippet)
+  const metaChips = formatSearchMetaChips(kind, hit.meta, t, locale)
 
   return (
     <button
@@ -132,20 +132,20 @@ export function SearchResultCard({ hit, query, onOpen }: SearchResultCardProps) 
           </span>
         </span>
 
-        {hit.snippet && (
+        {readableSnippet && (
           <span className="line-clamp-2 block text-xs leading-relaxed text-[var(--ink-2)]">
-            {highlightText(hit.snippet, terms)}
+            {highlightText(readableSnippet, terms)}
           </span>
         )}
 
-        {metaEntries.length > 0 && (
+        {metaChips.length > 0 && (
           <span className="flex flex-wrap items-center gap-1.5 pt-0.5">
-            {metaEntries.map(([key, val]) => (
+            {metaChips.map((label) => (
               <span
-                key={key}
-                className="rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink-3)]"
+                key={label}
+                className="rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink-2)]"
               >
-                {String(val)}
+                {label}
               </span>
             ))}
           </span>

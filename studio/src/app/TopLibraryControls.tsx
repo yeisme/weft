@@ -165,7 +165,7 @@ export function TopLibraryControls() {
           data-testid="library-zoom-control"
           onMouseEnter={() => setSliderHovered(true)}
           onMouseLeave={() => setSliderHovered(false)}
-          className="relative hidden h-7 items-center gap-1 rounded-[10px] border border-[var(--line)] bg-[var(--bg-well)] px-1.5 sm:inline-flex"
+          className="relative hidden h-7 items-center gap-0.5 rounded-[10px] border border-[var(--line)] bg-[var(--bg-well)] px-1 sm:inline-flex"
         >
           <button
             type="button"
@@ -174,12 +174,12 @@ export function TopLibraryControls() {
             aria-label={st('zoom.zoomOut')}
             disabled={tileSizePx <= TILE_SIZE_MIN}
             onClick={() => stepZoom(-28)}
-            className="flex h-5 w-5 items-center justify-center rounded-[6px] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+            className="flex h-4.5 w-4.5 items-center justify-center rounded-[5px] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
           >
-            <Minus className="h-3 w-3" />
+            <Minus className="h-2.5 w-2.5" />
           </button>
 
-          <div className="relative flex w-20 items-center lg:w-24">
+          <div className="relative flex w-14 items-center 2xl:w-20">
             <div className="pointer-events-none h-[3px] w-full overflow-hidden rounded-full bg-[var(--line-strong)]">
               <div
                 className="h-full rounded-full bg-[var(--ink)] transition-[width] duration-75"
@@ -213,9 +213,9 @@ export function TopLibraryControls() {
             aria-label={st('zoom.zoomIn')}
             disabled={tileSizePx >= TILE_SIZE_MAX}
             onClick={() => stepZoom(28)}
-            className="flex h-5 w-5 items-center justify-center rounded-[6px] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+            className="flex h-4.5 w-4.5 items-center justify-center rounded-[5px] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
           >
-            <Plus className="h-3 w-3" />
+            <Plus className="h-2.5 w-2.5" />
           </button>
 
           {/* Accessible density preset shortcuts (screen-reader only; slider is visual control) */}

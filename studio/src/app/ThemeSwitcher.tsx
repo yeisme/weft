@@ -56,7 +56,7 @@ export function ThemeSwitcher() {
         aria-haspopup="menu"
         title={`${t('theme.selectorTitle')} · ${t(activeOpt.labelKey)}`}
         onClick={() => setOpen((v) => !v)}
-        className="flex h-7 items-center gap-1.5 rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)]/85 px-2 text-[var(--ink-2)] shadow-2xs transition-all hover:border-[var(--line-strong)] hover:text-[var(--ink)] active:scale-[0.98] cursor-pointer"
+        className="flex h-7 items-center gap-1 rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)]/85 px-1.5 text-[var(--ink-2)] shadow-2xs transition-all hover:border-[var(--line-strong)] hover:text-[var(--ink)] active:scale-[0.98] cursor-pointer"
       >
         <ThemeSwatchIcon size={14} className="shrink-0" />
         <span

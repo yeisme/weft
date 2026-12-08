@@ -64,6 +64,11 @@ func NewRunner(cfg RunnerConfig) *Runner {
 
 // RunWatch executes one ResearchWatch immediately (or as scheduled) and persists a ResearchDigest.
 func (r *Runner) RunWatch(ctx context.Context, watchID string, force bool) (RunResult, error) {
+	return r.RunWatchWithLocale(ctx, watchID, force, "")
+}
+
+// RunWatchWithLocale executes one ResearchWatch using the preferred locale (falling back to CJK detection on watch metadata).
+func (r *Runner) RunWatchWithLocale(ctx context.Context, watchID string, force bool, locale string) (RunResult, error) {
 	if r == nil || r.store == nil {
 		return RunResult{}, domain.NewError(domain.ErrDaemonRequired, "research store unavailable")
 	}
@@ -75,6 +80,7 @@ func (r *Runner) RunWatch(ctx context.Context, watchID string, force bool) (RunR
 		return RunResult{}, domain.NewError(domain.ErrInvalidArgument, "research watch is disabled (pass force=true to run manually)")
 	}
 
+	isZH := shouldUseChineseDigest(locale, watch)
 	started := time.Now().UTC()
 	_ = r.store.MarkResearchWatchStatus(ctx, watch.ID, domain.ResearchStatusRunning, "", "", "", 0)
 
@@ -83,7 +89,7 @@ func (r *Runner) RunWatch(ctx context.Context, watchID string, force bool) (RunR
 
 	// 2. Load previous digest for diff highlights.
 	prevDigest, hasPrev, _ := r.store.GetLatestResearchDigest(ctx, watch.ID)
-	diffs := computeDiffHighlights(watch, sources, fetchedPages, prevDigest, hasPrev)
+	diffs := computeDiffHighlights(watch, sources, fetchedPages, prevDigest, hasPrev, isZH)
 
 	// 3. Persist fetched sources as deduplicated Vault assets and link to target Topic/Asset.
 	attachedAssets := r.captureAndLinkAssets(ctx, watch, fetchedPages)
@@ -93,7 +99,7 @@ func (r *Runner) RunWatch(ctx context.Context, watchID string, force bool) (RunR
 	}
 
 	// 4. Invoke bound Agent (if configured & available) or synthesize structured offline_digest.
-	summaryMD, providerMode := r.synthesizeDigest(ctx, watch, sources, fetchedPages, diffs, attachedAssets)
+	summaryMD, providerMode := r.synthesizeDigest(ctx, watch, sources, fetchedPages, diffs, attachedAssets, isZH)
 	digestTitle := fmt.Sprintf("%s — %s", watch.Name, started.Format("2006-01-02 15:04 UTC"))
 
 	digest, err := r.store.CreateResearchDigest(ctx, domain.ResearchDigest{
@@ -191,21 +197,57 @@ func (r *Runner) fetchAllURLs(ctx context.Context, urls []string) ([]domain.Rese
 	return sources, goodPages
 }
 
-func computeDiffHighlights(watch domain.ResearchWatch, sources []domain.ResearchSource, pages []FetchedPage, prev domain.ResearchDigest, hasPrev bool) []string {
+func shouldUseChineseDigest(locale string, watch domain.ResearchWatch) bool {
+	loc := strings.ToLower(strings.TrimSpace(locale))
+	if strings.HasPrefix(loc, "zh") {
+		return true
+	}
+	if strings.HasPrefix(loc, "en") {
+		return false
+	}
+	return containsCJK(watch.Name) || containsCJK(watch.Prompt) || containsCJK(strings.Join(watch.Keywords, " "))
+}
+
+func containsCJK(s string) bool {
+	for _, r := range s {
+		if (r >= 0x4E00 && r <= 0x9FFF) || (r >= 0x3400 && r <= 0x4DBF) {
+			return true
+		}
+	}
+	return false
+}
+
+func computeDiffHighlights(watch domain.ResearchWatch, sources []domain.ResearchSource, pages []FetchedPage, prev domain.ResearchDigest, hasPrev bool, isZH bool) []string {
 	highlights := []string{}
 	if !hasPrev {
 		if len(pages) == 0 {
-			highlights = append(highlights, "Initial baseline digest recorded (offline or no reachable URLs).")
+			if isZH {
+				highlights = append(highlights, "已记录首次基线简报（当前离线或暂无可访问链接）。")
+			} else {
+				highlights = append(highlights, "Initial baseline digest recorded (offline or no reachable URLs).")
+			}
 		} else {
-			highlights = append(highlights, fmt.Sprintf("Initial baseline captured across %d live source(s).", len(pages)))
+			if isZH {
+				highlights = append(highlights, fmt.Sprintf("已完成首次基线抓取，共收录 %d 个实时来源。", len(pages)))
+			} else {
+				highlights = append(highlights, fmt.Sprintf("Initial baseline captured across %d live source(s).", len(pages)))
+			}
 			for _, p := range pages {
 				if p.Title != "" {
-					highlights = append(highlights, fmt.Sprintf("Indexed: %s", p.Title))
+					if isZH {
+						highlights = append(highlights, fmt.Sprintf("已收录：%s", p.Title))
+					} else {
+						highlights = append(highlights, fmt.Sprintf("Indexed: %s", p.Title))
+					}
 				}
 			}
 		}
 		if len(watch.Keywords) > 0 {
-			highlights = append(highlights, "Tracking keywords: "+strings.Join(watch.Keywords, ", "))
+			if isZH {
+				highlights = append(highlights, "关注关键词："+strings.Join(watch.Keywords, "、"))
+			} else {
+				highlights = append(highlights, "Tracking keywords: "+strings.Join(watch.Keywords, ", "))
+			}
 		}
 		return highlights
 	}
@@ -220,14 +262,26 @@ func computeDiffHighlights(watch domain.ResearchWatch, sources []domain.Research
 		}
 		old, existed := prevByURL[s.URL]
 		if !existed {
-			highlights = append(highlights, fmt.Sprintf("New source tracked: %s", s.Title))
+			if isZH {
+				highlights = append(highlights, fmt.Sprintf("新增监测来源：%s", s.Title))
+			} else {
+				highlights = append(highlights, fmt.Sprintf("New source tracked: %s", s.Title))
+			}
 			continue
 		}
 		if old.Title != s.Title {
-			highlights = append(highlights, fmt.Sprintf("Title changed: %q -> %q", old.Title, s.Title))
+			if isZH {
+				highlights = append(highlights, fmt.Sprintf("标题变化：「%s」→「%s」", old.Title, s.Title))
+			} else {
+				highlights = append(highlights, fmt.Sprintf("Title changed: %q -> %q", old.Title, s.Title))
+			}
 		}
 		if old.Excerpt != s.Excerpt && s.Excerpt != "" {
-			highlights = append(highlights, fmt.Sprintf("Content updated on %s: %s", s.Title, truncateRunes(s.Excerpt, 110)))
+			if isZH {
+				highlights = append(highlights, fmt.Sprintf("「%s」内容已更新：%s", s.Title, truncateRunes(s.Excerpt, 110)))
+			} else {
+				highlights = append(highlights, fmt.Sprintf("Content updated on %s: %s", s.Title, truncateRunes(s.Excerpt, 110)))
+			}
 		}
 	}
 	// Highlight any keyword matches found in newly fetched excerpts that weren't in the prior summary.
@@ -240,13 +294,21 @@ func computeDiffHighlights(watch domain.ResearchWatch, sources []domain.Research
 		kwLow := strings.ToLower(kwTrim)
 		for _, p := range pages {
 			if strings.Contains(strings.ToLower(p.Title+" "+p.Excerpt), kwLow) && !strings.Contains(prevSummaryLower, kwLow) {
-				highlights = append(highlights, fmt.Sprintf("New keyword match %q in %s", kwTrim, p.Title))
+				if isZH {
+					highlights = append(highlights, fmt.Sprintf("在「%s」中命中新关键词「%s」", p.Title, kwTrim))
+				} else {
+					highlights = append(highlights, fmt.Sprintf("New keyword match %q in %s", kwTrim, p.Title))
+				}
 				break
 			}
 		}
 	}
 	if len(highlights) == 0 {
-		highlights = append(highlights, "No significant content changes detected since previous digest.")
+		if isZH {
+			highlights = append(highlights, "较上次简报未检测到实质内容变化。")
+		} else {
+			highlights = append(highlights, "No significant content changes detected since previous digest.")
+		}
 	}
 	return highlights
 }
@@ -376,9 +438,12 @@ func (r *Runner) captureAndLinkAssets(ctx context.Context, watch domain.Research
 	return attached
 }
 
-func (r *Runner) synthesizeDigest(ctx context.Context, watch domain.ResearchWatch, sources []domain.ResearchSource, pages []FetchedPage, diffs []string, attached []domain.Asset) (string, string) {
+func (r *Runner) synthesizeDigest(ctx context.Context, watch domain.ResearchWatch, sources []domain.ResearchSource, pages []FetchedPage, diffs []string, attached []domain.Asset, isZH bool) (string, string) {
 	if r.acpMgr != nil && strings.TrimSpace(watch.AgentID) != "" {
 		sys := "You are Weft's autonomous research analyst. Summarize source updates, highlight deltas concisely in Markdown, and cite URLs."
+		if isZH {
+			sys = "你是 Weft 定期调研助手，请使用自然流畅的中文 Markdown 汇总来源动态、提炼关键变化，并保留来源链接引用。"
+		}
 		var prompt strings.Builder
 		prompt.WriteString("Watch: " + watch.Name + "\n")
 		if strings.TrimSpace(watch.Prompt) != "" {
@@ -403,30 +468,50 @@ func (r *Runner) synthesizeDigest(ctx context.Context, watch domain.ResearchWatc
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("## %s\n\n", watch.Name))
 	if strings.TrimSpace(watch.Prompt) != "" {
-		b.WriteString(fmt.Sprintf("**Focus:** %s\n\n", watch.Prompt))
+		if isZH {
+			b.WriteString(fmt.Sprintf("**关注方向：** %s\n\n", watch.Prompt))
+		} else {
+			b.WriteString(fmt.Sprintf("**Focus:** %s\n\n", watch.Prompt))
+		}
 	}
 	if len(diffs) > 0 {
-		b.WriteString("### Diff Highlights\n")
+		if isZH {
+			b.WriteString("### 较上次运行的关键变化\n")
+		} else {
+			b.WriteString("### Diff Highlights\n")
+		}
 		for _, d := range diffs {
 			b.WriteString("- " + d + "\n")
 		}
 		b.WriteString("\n")
 	}
 	if len(sources) > 0 {
-		b.WriteString("### Sources Checked\n")
+		if isZH {
+			b.WriteString("### 已核查来源\n")
+		} else {
+			b.WriteString("### Sources Checked\n")
+		}
 		for _, s := range sources {
 			if s.Status == "ok" {
 				b.WriteString(fmt.Sprintf("- **%s** (%s) — %s\n", s.Title, s.URL, truncateRunes(s.Excerpt, 180)))
+			} else if isZH {
+				b.WriteString(fmt.Sprintf("- %s — *当前离线或暂不可达*\n", s.URL))
 			} else {
 				b.WriteString(fmt.Sprintf("- %s — *unavailable offline (%s)*\n", s.URL, s.Error))
 			}
 		}
 		b.WriteString("\n")
+	} else if isZH {
+		b.WriteString("尚未配置监测链接，添加目标 URL 后即可自动追踪实时更新。\n\n")
 	} else {
 		b.WriteString("No URLs configured yet; add reference URLs to monitor live updates.\n\n")
 	}
 	if len(attached) > 0 {
-		b.WriteString("### Attached Vault Assets\n")
+		if isZH {
+			b.WriteString("### 自动沉淀素材\n")
+		} else {
+			b.WriteString("### Attached Vault Assets\n")
+		}
 		for _, a := range attached {
 			b.WriteString("- " + domain.FormatAssetRef(a.Title, a.ID) + "\n")
 		}

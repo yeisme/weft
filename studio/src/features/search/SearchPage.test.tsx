@@ -48,9 +48,10 @@ describe('Cross-Entity SearchPage (/search)', () => {
                 entity_kind: 'task',
                 id: 'tsk_swiss_2',
                 title: '整理瑞士暖纸卡片规范',
-                snippet: '更新主色与边框对比度',
+                snippet: '更新主色与边框对比度，参考 @[瑞士网格海报](weft://asset/ast_01M9B4XYZ)',
                 matched_terms: ['瑞士'],
-                route: '/tasks',
+                meta: { status: 'todo', priority: 'p1', assignee_kind: 'user', topic_id: 'top_01M9B4SECRET' },
+                route: '/tasks?task=tsk_swiss_2',
               },
               {
                 entity_kind: 'digest',
@@ -58,7 +59,8 @@ describe('Cross-Entity SearchPage (/search)', () => {
                 title: '瑞士排版趋势监测简报',
                 snippet: '本周新增 2 篇国际排版参考。',
                 matched_terms: ['瑞士'],
-                route: '/topics',
+                meta: { provider_mode: 'offline_digest', target_kind: 'topic', target_id: 'top_01M9B4SECRET', unread: true },
+                route: '/topics?topic=top_01M9B4SECRET&digest=dig_swiss_3',
               },
             ],
           }),
@@ -94,6 +96,16 @@ describe('Cross-Entity SearchPage (/search)', () => {
       expect(screen.getByTestId('search-result-card-tsk_swiss_2')).toBeInTheDocument()
       expect(screen.getByTestId('search-result-card-dig_swiss_3')).toBeInTheDocument()
     })
+
+    // Human-readable localized meta chips + stripped weft:// URIs (zero raw ULIDs / enums)
+    const taskCard = screen.getByTestId('search-result-card-tsk_swiss_2')
+    expect(taskCard).toHaveTextContent('@瑞士网格海报')
+    expect(taskCard.textContent).not.toContain('weft://')
+    expect(taskCard.textContent).not.toContain('top_01M9B4SECRET')
+    const digestCard = screen.getByTestId('search-result-card-dig_swiss_3')
+    expect(digestCard).toHaveTextContent('离线整理')
+    expect(digestCard.textContent).not.toContain('offline_digest')
+    expect(digestCard.textContent).not.toContain('top_01M9B4SECRET')
 
     // Live scope counts rendered on SegmentedPill
     expect(screen.getByTestId('search-scope-all')).toHaveTextContent('3')

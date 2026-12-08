@@ -19,6 +19,7 @@ import {
 } from '../../api/endpoints/search'
 import { Badge } from '../../components/ui/Badge'
 import { useI18n } from '../../i18n'
+import { formatReadableSnippet } from './searchMetaFormat'
 
 interface SpotlightPreviewPopoverProps {
   query: string
@@ -124,7 +125,7 @@ export function SpotlightPreviewPopover({
                     </span>
                     {hit.snippet && (
                       <span className="mt-0.5 block truncate text-[11px] text-[var(--ink-3)]">
-                        {hit.snippet}
+                        {formatReadableSnippet(hit.snippet)}
                       </span>
                     )}
                   </span>

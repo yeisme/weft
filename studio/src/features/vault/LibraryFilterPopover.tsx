@@ -97,7 +97,7 @@ export function LibraryFilterPopover({
         return
       }
       const rect = anchor.getBoundingClientRect()
-      const left = Math.max(8, Math.min(rect.right - panelWidth, vw - panelWidth - 8))
+      const left = Math.max(8, Math.min(rect.left, vw - panelWidth - 8))
       const top = Math.max(8, rect.bottom + 8)
       setCoords({ top, left })
     }

@@ -619,13 +619,13 @@ func seedStarterM13(
 	frame1, _ := st.CreateCanvasNode(ctx, domain.CanvasNode{
 		BoardID: "default", Kind: domain.CanvasNodeFrame, RefID: t1.ID,
 		Title: pick("瑞士暖纸设计系统", "Swiss Warm Paper System"),
-		X: 40, Y: 40, W: 640, H: 460, Color: "#D95D39", ZIndex: 0,
+		X: 40, Y: 40, W: 720, H: 472, Color: "#D95D39", ZIndex: 0,
 		Meta: map[string]any{"topic_slug": t1.Slug},
 	})
 	frame2, _ := st.CreateCanvasNode(ctx, domain.CanvasNode{
 		BoardID: "default", Kind: domain.CanvasNodeFrame, RefID: t2.ID,
 		Title: pick("作品包发布与云端上线", "Pack Launch & Cloud Deploy"),
-		X: 740, Y: 40, W: 640, H: 460, Color: "#2B6CB0", ZIndex: 0,
+		X: 868, Y: 40, W: 720, H: 472, Color: "#2B6CB0", ZIndex: 0,
 		Meta: map[string]any{"topic_slug": t2.Slug},
 	})
 
@@ -635,21 +635,21 @@ func seedStarterM13(
 			taskNode1, _ = st.CreateCanvasNode(ctx, domain.CanvasNode{
 				BoardID: "default", Kind: domain.CanvasNodeTask, RefID: tsk.ID,
 				Title: tsk.Title, BodyMD: tsk.DescriptionMD,
-				X: 72, Y: 108, W: 276, H: 156, ZIndex: 2,
+				X: 68, Y: 108, W: 276, H: 156, ZIndex: 2,
 				Meta: map[string]any{"status": string(tsk.Status), "priority": string(tsk.Priority)},
 			})
 		} else if i == 2 {
 			taskNode2, _ = st.CreateCanvasNode(ctx, domain.CanvasNode{
 				BoardID: "default", Kind: domain.CanvasNodeTask, RefID: tsk.ID,
 				Title: tsk.Title, BodyMD: tsk.DescriptionMD,
-				X: 72, Y: 296, W: 276, H: 164, ZIndex: 2,
+				X: 68, Y: 300, W: 276, H: 164, ZIndex: 2,
 				Meta: map[string]any{"status": string(tsk.Status), "priority": string(tsk.Priority)},
 			})
 		} else if i == 3 {
 			taskNode3, _ = st.CreateCanvasNode(ctx, domain.CanvasNode{
 				BoardID: "default", Kind: domain.CanvasNodeTask, RefID: tsk.ID,
 				Title: tsk.Title, BodyMD: tsk.DescriptionMD,
-				X: 776, Y: 108, W: 288, H: 168, ZIndex: 2,
+				X: 896, Y: 108, W: 276, H: 168, ZIndex: 2,
 				Meta: map[string]any{"status": string(tsk.Status), "priority": string(tsk.Priority), "assignee_kind": string(tsk.AssigneeKind)},
 			})
 		}
@@ -658,23 +658,23 @@ func seedStarterM13(
 	assetNode1, _ := st.CreateCanvasNode(ctx, domain.CanvasNode{
 		BoardID: "default", Kind: domain.CanvasNodeAsset, RefID: idGrid,
 		Title: pick("瑞士暖纸十二栏版面网格", "Swiss Editorial Paper Grid"),
-		X: 380, Y: 108, W: 268, H: 196, ZIndex: 3,
+		X: 452, Y: 108, W: 276, H: 196, ZIndex: 3,
 	})
 	assetNode2, _ := st.CreateCanvasNode(ctx, domain.CanvasNode{
 		BoardID: "default", Kind: domain.CanvasNodeAsset, RefID: idGrad,
 		Title: pick("黑曜石暖琥珀地平线渐变", "Obsidian Horizon Gradient"),
-		X: 1092, Y: 108, W: 256, H: 196, ZIndex: 3,
+		X: 1280, Y: 108, W: 276, H: 196, ZIndex: 3,
 	})
 	assetNode3, _ := st.CreateCanvasNode(ctx, domain.CanvasNode{
 		BoardID: "default", Kind: domain.CanvasNodeAsset, RefID: idSVG,
 		Title: pick("包豪斯几何模数印记", "Bauhaus Precision Mark"),
-		X: 1092, Y: 324, W: 256, H: 152, ZIndex: 3,
+		X: 1280, Y: 328, W: 276, H: 152, ZIndex: 3,
 	})
 	noteNode, _ := st.CreateCanvasNode(ctx, domain.CanvasNode{
 		BoardID: "default", Kind: domain.CanvasNodeNote,
 		Title: pick("空间排布备忘", "Canvas Layout Note"),
 		BodyMD: pick("拖拽卡片右侧圆点即可连线；按 `Alt+N` 可随时新建任务、灵感或定时调研。", "Drag from any node port to connect cards; press `Alt+N` anytime for quick create."),
-		X: 776, Y: 312, W: 288, H: 152, Color: "#F5EAD6", ZIndex: 3,
+		X: 896, Y: 316, W: 276, H: 152, Color: "#F5EAD6", ZIndex: 3,
 	})
 
 	var digestNode domain.CanvasNode
@@ -683,7 +683,7 @@ func seedStarterM13(
 			BoardID: "default", Kind: domain.CanvasNodeDigest, RefID: seededDigest.ID,
 			Title:  seededDigest.Title,
 			BodyMD: strings.Join(seededDigest.DiffHighlights, "\n- "),
-			X: 380, Y: 324, W: 268, H: 156, Color: "#2F855A", ZIndex: 4,
+			X: 452, Y: 328, W: 276, H: 156, Color: "#2F855A", ZIndex: 4,
 			Meta: map[string]any{"watch_id": seededDigest.WatchID, "provider_mode": seededDigest.ProviderMode},
 		})
 	}

@@ -192,7 +192,8 @@ type PatchResearchWatchRequest struct {
 }
 
 type RunResearchWatchRequest struct {
-	Force bool `json:"force,omitempty"`
+	Force  bool   `json:"force,omitempty"`
+	Locale string `json:"locale,omitempty"`
 }
 
 type ResearchSourceDTO struct {

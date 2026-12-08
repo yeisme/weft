@@ -171,7 +171,11 @@ func (s *Server) handleResearchWatchAction(w http.ResponseWriter, r *http.Reques
 	}
 	var req apitypes.RunResearchWatchRequest
 	_ = decodeJSONBody(r, &req)
-	res, err := s.researchRunner.RunWatch(r.Context(), id, req.Force)
+	locale := strings.TrimSpace(req.Locale)
+	if locale == "" {
+		locale = strings.TrimSpace(r.Header.Get("Accept-Language"))
+	}
+	res, err := s.researchRunner.RunWatchWithLocale(r.Context(), id, req.Force, locale)
 	if err != nil {
 		WriteError(w, err)
 		return

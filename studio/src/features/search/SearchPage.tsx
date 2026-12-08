@@ -183,6 +183,7 @@ export function SearchPage() {
       testId="search-page"
       title={t('search.title')}
       subtitle={t('search.subtitle')}
+      bottomClearance
       actions={
         !daemonReadonly && (activeQuery || activeFilterCount > 0) ? (
           <Button
@@ -268,7 +269,7 @@ export function SearchPage() {
         </div>
       }
     >
-      <div className="mx-auto max-w-4xl space-y-4">
+      <div className="mx-auto max-w-4xl space-y-4 pb-24">
         {/* Recent Searches */}
         {recent.length > 0 && (
           <div data-testid="search-recent-bar" className="flex flex-wrap items-center gap-1.5">

@@ -98,6 +98,7 @@ export function AudioCardPreview({
     setProgress(ratio)
   }
 
+  const isCompact = cardScale === 'sm'
   const activeBars = playing
     ? Math.max(1, Math.round(progress * bars.length))
     : Math.round(bars.length * 0.28)
@@ -106,7 +107,11 @@ export function AudioCardPreview({
   const durationLabel = playing ? `${formatTimeSeconds(currentSec)} / ${totalLabel}` : totalLabel
 
   return (
-    <div className="flex h-full w-full flex-col justify-between p-3">
+    <div
+      className={`flex h-full w-full flex-col justify-between overflow-hidden ${
+        isCompact ? 'gap-1 p-2' : 'p-3'
+      }`}
+    >
       <audio
         ref={audioRef}
         src={resolveAssetMediaUrl(asset.id, 'original')}
@@ -129,8 +134,8 @@ export function AudioCardPreview({
         onPause={() => setPlaying(false)}
       />
 
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="flex shrink-0 items-center justify-between gap-1.5">
+        <div className="flex min-w-0 items-center gap-1.5">
           <button
             type="button"
             data-testid={`audio-play-toggle-${asset.id}`}
@@ -138,25 +143,33 @@ export function AudioCardPreview({
             aria-pressed={playing}
             onClick={togglePlay}
             onKeyDown={(e) => e.stopPropagation()}
-            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-all active:scale-[0.95] cursor-pointer ${
+            className={`flex shrink-0 items-center justify-center rounded-full border transition-all active:scale-[0.95] cursor-pointer ${
+              isCompact ? 'h-5.5 w-5.5' : 'h-7 w-7'
+            } ${
               playing
                 ? 'border-[var(--signal)] bg-[var(--signal)] text-white shadow-xs'
                 : 'border-[var(--line-strong)] bg-[var(--bg-canvas)] text-[var(--ink)] hover:bg-[var(--bg-active)]'
             }`}
           >
             {playing ? (
-              <Pause className="h-3 w-3 fill-current" />
+              <Pause className={isCompact ? 'h-2.5 w-2.5 fill-current' : 'h-3 w-3 fill-current'} />
             ) : (
-              <Play className="h-3 w-3 translate-x-px fill-current" />
+              <Play
+                className={
+                  isCompact
+                    ? 'h-2.5 w-2.5 translate-x-px fill-current'
+                    : 'h-3 w-3 translate-x-px fill-current'
+                }
+              />
             )}
           </button>
-          <span className="truncate rounded-full border border-[var(--line)] bg-[var(--bg-well)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink-2)]">
+          <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--line)] bg-[var(--bg-well)] px-1.5 py-0.5 text-[9.5px] font-medium text-[var(--ink-2)]">
             {localizeMediaBadge(locale, 'audio')}
           </span>
         </div>
 
-        <span className="flex shrink-0 items-center gap-1.5">
-          {asset.rating > 0 && (
+        <span className="flex shrink-0 items-center gap-1">
+          {!isCompact && asset.rating > 0 && (
             <span
               data-testid={`tile-rating-${asset.id}`}
               className="inline-flex items-center gap-0.5 font-mono text-[10px] tabular-nums text-[var(--star)]"
@@ -165,18 +178,22 @@ export function AudioCardPreview({
               {asset.rating}
             </span>
           )}
-          <span className="font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
+          <span className="font-mono text-[9.5px] tabular-nums text-[var(--ink-3)]">
             {durationLabel}
           </span>
-          <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: stageColor }} />
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: stageColor }} />
         </span>
       </div>
 
-      <div className="my-2 flex flex-1 flex-col justify-center rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)]/85 px-2.5 py-2">
+      <div
+        className={`flex min-h-0 flex-1 flex-col justify-center rounded-[8px] border border-[var(--line)] bg-[var(--bg-canvas)]/85 ${
+          isCompact ? 'px-1.5 py-1' : 'my-2 rounded-[10px] px-2.5 py-2'
+        }`}
+      >
         <svg
           viewBox={`0 0 ${bars.length * 5} 36`}
           onClick={handleSeek}
-          className="h-9 w-full cursor-pointer"
+          className={`w-full cursor-pointer ${isCompact ? 'h-6' : 'h-9'}`}
           aria-hidden="true"
           data-testid={`audio-tile-wave-${asset.id}`}
         >
@@ -196,20 +213,26 @@ export function AudioCardPreview({
             )
           })}
         </svg>
-        <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-[var(--bg-well)]">
-          <div
-            data-testid={`audio-progress-${asset.id}`}
-            className="h-full rounded-full bg-[var(--signal)] transition-[width] duration-150"
-            style={{ width: `${Math.round(progress * 100)}%` }}
-          />
-        </div>
+        {!isCompact && (
+          <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-[var(--bg-well)]">
+            <div
+              data-testid={`audio-progress-${asset.id}`}
+              className="h-full rounded-full bg-[var(--signal)] transition-[width] duration-150"
+              style={{ width: `${Math.round(progress * 100)}%` }}
+            />
+          </div>
+        )}
       </div>
 
-      <div className="flex items-center justify-between gap-2 pr-8">
-        <span className="truncate text-xs font-semibold text-[var(--ink)]">
+      <div className={`flex shrink-0 items-center justify-between gap-1.5 ${isCompact ? 'pr-0' : 'pr-8'}`}>
+        <span
+          className={`truncate font-semibold text-[var(--ink)] ${
+            isCompact ? 'text-[11px] leading-tight' : 'text-xs'
+          }`}
+        >
           {asset.title || asset.id}
         </span>
-        {topTags[0] && (
+        {!isCompact && topTags[0] && (
           <span className="shrink-0 rounded-full bg-[var(--bg-well)] px-1.5 py-0.5 text-[10px] text-[var(--ink-3)]">
             #{topTags[0]}
           </span>

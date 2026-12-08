@@ -119,9 +119,9 @@ export function UndoHistoryPopover() {
           title={`${t('undo.undo')} (⌘Z)`}
           aria-label={t('undo.undo')}
           onClick={() => void handleUndo()}
-          className="flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+          className="flex h-5.5 w-5.5 items-center justify-center rounded-[6px] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
         >
-          <Undo2 className="h-3.5 w-3.5" />
+          <Undo2 className="h-3 w-3" />
         </button>
         <button
           type="button"
@@ -130,9 +130,9 @@ export function UndoHistoryPopover() {
           title={`${t('undo.redo')} (⇧⌘Z)`}
           aria-label={t('undo.redo')}
           onClick={() => void handleRedo()}
-          className="flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+          className="flex h-5.5 w-5.5 items-center justify-center rounded-[6px] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
         >
-          <Redo2 className="h-3.5 w-3.5" />
+          <Redo2 className="h-3 w-3" />
         </button>
         <button
           type="button"
@@ -141,7 +141,7 @@ export function UndoHistoryPopover() {
           title={t('undo.historyTooltip')}
           aria-label={t('undo.historyTitle')}
           onClick={() => setOpen((v) => !v)}
-          className={`flex h-6 items-center gap-1 rounded-[6px] px-1.5 text-[10px] transition-colors cursor-pointer ${
+          className={`flex h-5.5 items-center gap-0.5 rounded-[6px] px-1 text-[10px] transition-colors cursor-pointer ${
             open
               ? 'bg-[var(--bg-active)] text-[var(--ink)]'
               : 'text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'

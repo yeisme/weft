@@ -15,7 +15,16 @@ export interface CanvasEdgesLayerProps {
   nodesById: Map<string, CanvasNodeDTO>
   draftConnection: DraftConnectionState | null
   readOnly: boolean
+  layer?: 'all' | 'lines' | 'labels'
   onDeleteEdge: (edge: CanvasEdgeDTO) => void
+}
+
+function estimateLabelWidth(label: string): number {
+  let px = 0
+  for (const ch of label) {
+    px += /[\u3000-\u9fff\uff00-\uffef]/.test(ch) ? 10.5 : 6.2
+  }
+  return Math.max(54, Math.ceil(px) + 18)
 }
 
 export function CanvasEdgesLayer({
@@ -23,41 +32,48 @@ export function CanvasEdgesLayer({
   nodesById,
   draftConnection,
   readOnly,
+  layer = 'all',
   onDeleteEdge,
 }: CanvasEdgesLayerProps) {
   const { st } = useM13SpatialT()
+  const showLines = layer === 'all' || layer === 'lines'
+  const showLabels = layer === 'all' || layer === 'labels'
 
   return (
     <svg
-      data-testid="canvas-edges-layer"
-      className="pointer-events-none absolute left-0 top-0 overflow-visible"
+      data-testid={layer === 'labels' ? 'canvas-edge-labels-layer' : 'canvas-edges-layer'}
+      className={`pointer-events-none absolute left-0 top-0 overflow-visible ${
+        layer === 'labels' ? 'z-30' : ''
+      }`}
       width="1"
       height="1"
     >
-      <defs>
-        <marker
-          id="weft-canvas-arrow"
-          viewBox="0 0 10 10"
-          refX="8"
-          refY="5"
-          markerWidth="6"
-          markerHeight="6"
-          orient="auto-start-reverse"
-        >
-          <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--ink-3)" />
-        </marker>
-        <marker
-          id="weft-canvas-arrow-active"
-          viewBox="0 0 10 10"
-          refX="8"
-          refY="5"
-          markerWidth="6"
-          markerHeight="6"
-          orient="auto-start-reverse"
-        >
-          <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--signal)" />
-        </marker>
-      </defs>
+      {showLines && (
+        <defs>
+          <marker
+            id="weft-canvas-arrow"
+            viewBox="0 0 10 10"
+            refX="8"
+            refY="5"
+            markerWidth="6"
+            markerHeight="6"
+            orient="auto-start-reverse"
+          >
+            <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--ink-3)" />
+          </marker>
+          <marker
+            id="weft-canvas-arrow-active"
+            viewBox="0 0 10 10"
+            refX="8"
+            refY="5"
+            markerWidth="6"
+            markerHeight="6"
+            orient="auto-start-reverse"
+          >
+            <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--signal)" />
+          </marker>
+        </defs>
+      )}
 
       {edges.map((edge) => {
         const source = nodesById.get(edge.source_node_id)
@@ -65,39 +81,44 @@ export function CanvasEdgesLayer({
         if (!source || !target) return null
         const { path, midX, midY } = computeBezierBetweenNodes(source, target)
         const strokeColor = edge.color || 'var(--line-strong)'
+        const pillW = edge.label ? estimateLabelWidth(edge.label) : 0
 
         return (
           <g key={edge.id} className="group/edge pointer-events-auto">
-            {/* Wide invisible hit target for easy click-to-delete */}
-            <path
-              d={path}
-              fill="none"
-              stroke="transparent"
-              strokeWidth={14}
-              data-testid={`canvas-edge-${edge.id}`}
-              className={readOnly ? 'cursor-default' : 'cursor-pointer'}
-              onClick={(e) => {
-                e.stopPropagation()
-                if (!readOnly) onDeleteEdge(edge)
-              }}
-            >
-              <title>{readOnly ? edge.label || '' : st('canvas.deleteEdge')}</title>
-            </path>
-            <path
-              d={path}
-              fill="none"
-              stroke={strokeColor}
-              strokeWidth={1.75}
-              strokeDasharray={edge.style === 'dashed' ? '5 4' : undefined}
-              markerEnd="url(#weft-canvas-arrow)"
-              className="pointer-events-none transition-colors group-hover/edge:stroke-[var(--danger)]"
-            />
-            {edge.label && (
+            {showLines && (
+              <>
+                {/* Wide invisible hit target for easy click-to-delete */}
+                <path
+                  d={path}
+                  fill="none"
+                  stroke="transparent"
+                  strokeWidth={14}
+                  data-testid={`canvas-edge-${edge.id}`}
+                  className={readOnly ? 'cursor-default' : 'cursor-pointer'}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    if (!readOnly) onDeleteEdge(edge)
+                  }}
+                >
+                  <title>{readOnly ? edge.label || '' : st('canvas.deleteEdge')}</title>
+                </path>
+                <path
+                  d={path}
+                  fill="none"
+                  stroke={strokeColor}
+                  strokeWidth={1.75}
+                  strokeDasharray={edge.style === 'dashed' ? '5 4' : undefined}
+                  markerEnd="url(#weft-canvas-arrow)"
+                  className="pointer-events-none transition-colors group-hover/edge:stroke-[var(--danger)]"
+                />
+              </>
+            )}
+            {showLabels && edge.label && (
               <g transform={`translate(${midX}, ${midY})`} className="pointer-events-none">
                 <rect
-                  x={-Math.max(28, edge.label.length * 4.5 + 10)}
+                  x={-pillW / 2}
                   y={-10}
-                  width={Math.max(56, edge.label.length * 9 + 20)}
+                  width={pillW}
                   height={20}
                   rx={10}
                   fill="var(--bg-surface)"
@@ -119,7 +140,7 @@ export function CanvasEdgesLayer({
         )
       })}
 
-      {draftConnection && (() => {
+      {showLines && draftConnection && (() => {
         const { startX, startY, currentX, currentY } = draftConnection
         const dx = currentX - startX
         const curve = Math.max(40, Math.min(160, Math.abs(dx) * 0.45))

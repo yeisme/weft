@@ -8,6 +8,7 @@ import type { AssetDTO } from '../../api/types.gen'
 import { Badge } from '../../components/ui/Badge'
 import { useI18n } from '../../i18n'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
+import { formatReadableSnippet } from '../search/searchMetaFormat'
 import { computeTopicProgress } from '../topics/topicHelpers'
 import { resolveAssetMediaKind } from '../vault/media/mediaKind'
 import {
@@ -48,11 +49,12 @@ export function CanvasNodeBody({
   const { st } = useM13SpatialT()
 
   if (node.kind === 'task') {
+    const taskDesc = formatReadableSnippet(linkedTask?.description_md || node.body_md || '')
     return (
       <>
-        {(linkedTask?.description_md || node.body_md) && (
+        {taskDesc && (
           <p className="line-clamp-2 text-[11px] leading-relaxed text-[var(--ink-2)]">
-            {linkedTask?.description_md || node.body_md}
+            {taskDesc}
           </p>
         )}
         <div className="mt-auto flex flex-wrap items-center justify-between gap-1.5 pt-1">
@@ -116,7 +118,9 @@ export function CanvasNodeBody({
           <div className="flex min-h-0 flex-1 items-start gap-2 rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)]/80 p-2 text-[11px] text-[var(--ink-2)]">
             <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
             <p className="line-clamp-3 leading-relaxed">
-              {linkedAsset?.summary || linkedAsset?.excerpt || node.body_md || st('canvas.kindAsset')}
+              {formatReadableSnippet(
+                linkedAsset?.summary || linkedAsset?.excerpt || node.body_md || '',
+              ) || st('canvas.kindAsset')}
             </p>
           </div>
         )}
@@ -155,10 +159,13 @@ export function CanvasNodeBody({
   }
 
   if (node.kind === 'digest') {
+    const digestPreview = formatReadableSnippet(
+      linkedDigest?.diff_highlights?.[0] || linkedDigest?.summary_md || node.body_md || '',
+    )
     return (
       <>
         <p className="line-clamp-3 text-[11px] leading-relaxed text-[var(--ink-2)]">
-          {linkedDigest?.diff_highlights?.[0] || linkedDigest?.summary_md || node.body_md}
+          {digestPreview}
         </p>
         <div className="mt-auto flex items-center justify-between text-[10px] text-[var(--ink-3)]">
           <span className="inline-flex items-center gap-1 text-[var(--signal)]">

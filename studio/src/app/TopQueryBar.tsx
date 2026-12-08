@@ -131,10 +131,10 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
   return (
     <header
       data-testid="top-query-bar"
-      className="relative z-20 flex h-[48px] shrink-0 items-center gap-2.5 border-b border-[var(--line)] bg-[var(--bg-glass)] px-3.5 backdrop-blur-md"
+      className="relative z-20 flex h-[48px] shrink-0 items-center gap-2 border-b border-[var(--line)] bg-[var(--bg-glass)] px-3 backdrop-blur-md"
     >
       {/* Left: Sidebar toggle + active route label */}
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 items-center gap-1.5">
         <button
           type="button"
           title={t('nav.toggleSidebar')}
@@ -147,7 +147,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
           <PanelLeft className="h-3.5 w-3.5" />
         </button>
 
-        <span className="text-[13px] font-semibold tracking-tight text-[var(--ink)]">
+        <span className="whitespace-nowrap text-[13px] font-semibold tracking-tight text-[var(--ink)]">
           {routeTitle}
         </span>
 
@@ -161,9 +161,9 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
       {/* Center: macOS Spotlight Glass Capsule with Instant Preview & SOOTY Chips */}
       <div
         ref={searchWrapRef}
-        className="relative flex min-w-0 flex-1 items-center justify-center"
+        className="relative flex min-w-[200px] flex-1 items-center justify-center"
       >
-        <div className="flex h-8 w-full max-w-[540px] items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/85 px-3 shadow-2xs backdrop-blur-md transition-all focus-within:border-[var(--line-strong)] focus-within:bg-[var(--bg-surface)] focus-within:shadow-xs">
+        <div className="flex h-8 w-full max-w-[540px] items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/90 px-2.5 shadow-2xs backdrop-blur-md transition-all focus-within:border-[var(--line-strong)] focus-within:bg-[var(--bg-surface)] focus-within:shadow-xs">
           <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
 
           {predicates.length > 0 && (
@@ -267,7 +267,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
               }
             }}
             placeholder={predicates.length > 0 ? '' : t('search.spotlightPlaceholder')}
-            className="min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+            className="min-w-[130px] flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
           />
 
           {inputValue || urlQ ? (
@@ -285,7 +285,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
               <X className="h-3 w-3" />
             </button>
           ) : (
-            <kbd className="hidden rounded-[5px] border border-[var(--line)] bg-[var(--bg-well)] px-1.5 py-0.5 font-mono text-[10px] leading-none text-[var(--ink-3)] sm:inline-block">
+            <kbd className="hidden rounded-[5px] border border-[var(--line)] bg-[var(--bg-well)] px-1.5 py-0.5 font-mono text-[10px] leading-none text-[var(--ink-3)] 2xl:inline-block">
               ⌘K
             </kbd>
           )}
@@ -330,7 +330,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
       </div>
 
       {/* Right: Library Controls (exact interface), Undo/Redo, Theme Swatch, Capture, AI & Drawer */}
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1">
         {isLibrary && <TopLibraryControls />}
 
         <UndoHistoryPopover />
@@ -342,7 +342,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
             type="button"
             data-testid="top-capture-btn"
             onClick={() => openCaptureModal('local')}
-            className="inline-flex h-7 items-center gap-1 rounded-full bg-[var(--accent)] px-3 text-xs font-medium text-[var(--accent-fg)] shadow-xs transition-all hover:opacity-90 active:scale-[0.98] cursor-pointer"
+            className="inline-flex h-7 items-center gap-1 rounded-full bg-[var(--accent)] px-2.5 text-xs font-medium text-[var(--accent-fg)] shadow-xs transition-all hover:opacity-90 active:scale-[0.98] cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>{t('query.capture')}</span>

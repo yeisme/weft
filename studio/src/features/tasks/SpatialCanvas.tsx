@@ -198,6 +198,7 @@ export function SpatialCanvas({
           nodesById={nodesById}
           draftConnection={inter.draftConnect}
           readOnly={readOnly}
+          layer="lines"
           onDeleteEdge={(edge) => void ctrl.removeEdge(edge)}
         />
 
@@ -230,6 +231,15 @@ export function SpatialCanvas({
             onOpenNodeDetail={openNodeDetail}
           />
         ))}
+
+        <CanvasEdgesLayer
+          edges={ctrl.edges}
+          nodesById={nodesById}
+          draftConnection={null}
+          readOnly={readOnly}
+          layer="labels"
+          onDeleteEdge={(edge) => void ctrl.removeEdge(edge)}
+        />
 
         {inter.marquee && inter.marquee.w > 4 && inter.marquee.h > 4 && (
           <div

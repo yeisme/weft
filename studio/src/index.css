@@ -7,8 +7,8 @@
   --bg-canvas: #f8f8f6;
   --bg-rail: #f1f1ee;
   --bg-surface: #ffffff;
-  --bg-glass: rgba(255, 255, 255, 0.78);
-  --bg-glass-strong: rgba(255, 255, 255, 0.88);
+  --bg-glass: rgba(255, 255, 255, 0.86);
+  --bg-glass-strong: rgba(255, 255, 255, 0.94);
   --bg-hover: rgba(20, 20, 19, 0.045);
   --bg-active: rgba(20, 20, 19, 0.08);
   --bg-well: rgba(20, 20, 19, 0.038);
@@ -77,8 +77,8 @@
   --bg-canvas: #131312;
   --bg-rail: #161615;
   --bg-surface: #1c1c1a;
-  --bg-glass: rgba(26, 26, 24, 0.80);
-  --bg-glass-strong: rgba(26, 26, 24, 0.88);
+  --bg-glass: rgba(26, 26, 24, 0.86);
+  --bg-glass-strong: rgba(26, 26, 24, 0.94);
   --bg-hover: rgba(237, 237, 234, 0.055);
   --bg-active: rgba(237, 237, 234, 0.1);
   --bg-well: rgba(237, 237, 234, 0.045);
@@ -145,8 +145,8 @@
   --bg-canvas: #f5f8f5;
   --bg-rail: #ebf0eb;
   --bg-surface: #fdfefd;
-  --bg-glass: rgba(250, 253, 250, 0.80);
-  --bg-glass-strong: rgba(250, 253, 250, 0.88);
+  --bg-glass: rgba(250, 253, 250, 0.86);
+  --bg-glass-strong: rgba(250, 253, 250, 0.94);
   --bg-hover: rgba(23, 33, 27, 0.045);
   --bg-active: rgba(23, 33, 27, 0.085);
   --bg-well: rgba(23, 33, 27, 0.04);
@@ -213,8 +213,8 @@
   --bg-canvas: #faf7f0;
   --bg-rail: #eee8dc;
   --bg-surface: #fffdf9;
-  --bg-glass: rgba(253, 250, 244, 0.80);
-  --bg-glass-strong: rgba(253, 250, 244, 0.88);
+  --bg-glass: rgba(253, 250, 244, 0.86);
+  --bg-glass-strong: rgba(253, 250, 244, 0.94);
   --bg-hover: rgba(36, 30, 24, 0.045);
   --bg-active: rgba(36, 30, 24, 0.085);
   --bg-well: rgba(36, 30, 24, 0.04);
@@ -349,16 +349,16 @@
 
 .weft-glass {
   background-color: var(--bg-glass);
-  backdrop-filter: blur(18px) saturate(1.35);
   -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  backdrop-filter: blur(18px) saturate(1.35);
   border: 1px solid var(--line);
   box-shadow: var(--specular-top);
 }
 
 .weft-glass-float {
   background-color: var(--bg-glass-strong);
-  backdrop-filter: blur(22px) saturate(1.45);
   -webkit-backdrop-filter: blur(22px) saturate(1.45);
+  backdrop-filter: blur(22px) saturate(1.45);
   border: 1px solid var(--line);
   box-shadow: var(--specular-top), var(--shadow-float);
 }

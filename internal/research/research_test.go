@@ -150,6 +150,31 @@ func TestRunnerFetchDiffAttachAndScheduler(t *testing.T) {
 		}
 	}
 
+	// Verify Chinese watch / zh-CN locale produces pure zh-CN offline digest copy (no English fallback strings)
+	zhWatch, err := st.CreateResearchWatch(ctx, domain.ResearchWatch{
+		TargetKind: domain.ResearchTargetTopic,
+		TargetID:   topic.ID,
+		Name:       "瑞士排版趋势监测",
+		Prompt:     "追踪国际主义网格与暖纸对比度规范。",
+		Keywords:   []string{"瑞士", "排版"},
+		Schedule:   domain.ResearchScheduleManual,
+		Enabled:    true,
+	})
+	if err != nil {
+		t.Fatalf("CreateResearchWatch zh failed: %v", err)
+	}
+	zhRes1, err := runner.RunWatchWithLocale(ctx, zhWatch.ID, true, "zh-CN")
+	if err != nil {
+		t.Fatalf("RunWatchWithLocale #1 failed: %v", err)
+	}
+	zhRes2, err := runner.RunWatchWithLocale(ctx, zhWatch.ID, true, "zh-CN")
+	if err != nil {
+		t.Fatalf("RunWatchWithLocale #2 failed: %v", err)
+	}
+	if !strings.Contains(zhRes1.Digest.SummaryMD, "关注方向") || strings.Contains(zhRes1.Digest.SummaryMD, "Focus:") || strings.Contains(zhRes2.Digest.SummaryMD, "No significant content changes") {
+		t.Fatalf("expected localized zh-CN offline digest copy, got #1=%q #2=%q", zhRes1.Digest.SummaryMD, zhRes2.Digest.SummaryMD)
+	}
+
 	// Verify Scheduler Start/Stop shuts down cleanly on cancel
 	schedCtx, cancel := context.WithCancel(ctx)
 	sched.Start(schedCtx)
