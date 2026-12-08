@@ -9,10 +9,11 @@ import {
   listCollections,
   patchAsset,
 } from '../../api/endpoints/vault'
-import type { AssetDTO, AssetSortMode, QAStatus } from '../../api/types.gen'
+import type { AssetDTO, AssetSortMode, AssetStage, QAStatus } from '../../api/types.gen'
 import { buildLibraryUrl, parseLibraryUrlParams } from '../../app/router'
 import { Button } from '../../components/ui/Button'
 import { useI18n } from '../../i18n'
+import { useLibraryCraftT } from '../../i18n/libraryCraftCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { LibraryFilterStrip } from './LibraryFilterStrip'
@@ -33,6 +34,7 @@ const LibraryBatchBar = lazy(() =>
 
 export function LibraryPage() {
   const { t } = useI18n()
+  const { lct } = useLibraryCraftT()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -151,6 +153,27 @@ export function LibraryPage() {
     [daemonReadonly, invalidateVault, pushToast, qc, t],
   )
 
+  const handleAdvanceStage = useCallback(
+    async (asset: AssetDTO, nextStage: AssetStage) => {
+      if (daemonReadonly) return
+      try {
+        const next = await patchAsset(asset.id, { stage: nextStage }, asset.etag)
+        qc.setQueryData(queryKeys.vaultAsset(next.id), next)
+        invalidateVault()
+        pushToast({
+          tone: 'success',
+          title: lct('hover.stageAdvancedToast', {
+            stage: t(`stage.${nextStage}` as const),
+            title: asset.title || asset.id,
+          }),
+        })
+      } catch (err) {
+        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      }
+    },
+    [daemonReadonly, invalidateVault, lct, pushToast, qc, t],
+  )
+
   useLibraryKeyboard({
     items,
     columns: viewMode === 'list' ? 1 : gridColumns,
@@ -193,7 +216,7 @@ export function LibraryPage() {
         }}
       />
 
-      {/* Optional collapsible hairline filter strip */}
+      {/* Optional collapsible glass filter strip */}
       {filterStripOpen && (
         <LibraryFilterStrip
           query={query}
@@ -206,15 +229,15 @@ export function LibraryPage() {
 
       {/* Save query as Smart Folder whisper bar */}
       {query && !selectedAssetIds.length && (
-        <div className="flex items-center justify-between border-b border-[var(--line)] bg-[var(--bg-canvas)] px-4 py-1 text-[11px] text-[var(--ink-2)]">
-          <span className="truncate font-mono text-[10px]">
+        <div className="mx-5 mt-3 flex items-center justify-between rounded-[11px] border border-[var(--line)] bg-[var(--bg-surface)]/85 px-3.5 py-1.5 text-[11px] text-[var(--ink-2)] shadow-2xs">
+          <span className="truncate font-mono text-[10.5px]">
             {t('common.itemsCount', { count: total })} · {query}
           </span>
           {!daemonReadonly && (
             <button
               type="button"
               onClick={() => openSmartFolderModal({ kind: 'smart', initialQuery: query })}
-              className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[11px] text-[var(--signal)] hover:bg-[var(--signal-bg)] cursor-pointer"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-[var(--signal)] transition-colors hover:bg-[var(--signal-bg)] cursor-pointer"
             >
               <BookmarkPlus className="h-3 w-3" />
               <span>{t('query.saveAsSmartFolder')}</span>
@@ -223,7 +246,7 @@ export function LibraryPage() {
         </div>
       )}
 
-      {/* Multi-select hairline batch action bar */}
+      {/* Multi-select glass batch action bar */}
       {selectedAssetIds.length > 0 && !daemonReadonly && (
         <Suspense fallback={null}>
           <LibraryBatchBar
@@ -243,7 +266,7 @@ export function LibraryPage() {
         </div>
       ) : items.length === 0 ? (
         query || urlParams.folder ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 pb-24 text-center">
             <div className="text-sm font-medium text-[var(--ink)]">
               {t('library.emptyFilteredTitle')}
             </div>
@@ -264,34 +287,34 @@ export function LibraryPage() {
           </Suspense>
         )
       ) : (
-        <>
-          <VirtualAssetGrid
-            items={items}
-            viewMode={viewMode}
-            selectedAssetId={selectedAssetId}
-            selectedAssetIds={selectedAssetIds}
-            onSelectAsset={(asset) => setSelectedAssetId(asset.id)}
-            onOpenAsset={(asset) => {
-              setSelectedAssetId(asset.id)
-              updateUrl({ asset: asset.id })
-            }}
-            onToggleCheck={toggleSelectAssetId}
-            onColumnsChange={setGridColumns}
-          />
-
-          {items.length < total && (
-            <div className="flex justify-center border-t border-[var(--line)] py-2">
-              <Button size="xs" variant="ghost" onClick={() => setLimit((n) => n + 120)}>
+        <VirtualAssetGrid
+          items={items}
+          viewMode={viewMode}
+          selectedAssetId={selectedAssetId}
+          selectedAssetIds={selectedAssetIds}
+          readOnly={daemonReadonly}
+          onSelectAsset={(asset) => setSelectedAssetId(asset.id)}
+          onOpenAsset={(asset) => {
+            setSelectedAssetId(asset.id)
+            updateUrl({ asset: asset.id })
+          }}
+          onToggleCheck={toggleSelectAssetId}
+          onQuickRate={(asset, rating) => void handleQuickRate(asset, rating)}
+          onAdvanceStage={(asset, nextStage) => void handleAdvanceStage(asset, nextStage)}
+          onColumnsChange={setGridColumns}
+          footer={
+            items.length < total ? (
+              <Button size="sm" variant="secondary" pill onClick={() => setLimit((n) => n + 120)}>
                 {t('library.loadMore', { shown: items.length, total })}
               </Button>
-            </div>
-          )}
-        </>
+            ) : undefined
+          }
+        />
       )}
 
       {/* Drag-and-drop overlay */}
       {draggingOver && (
-        <div className="pointer-events-none absolute inset-3 z-40 flex items-center justify-center rounded-[8px] border-2 border-dashed border-[var(--signal)] bg-[var(--bg-canvas)]/90 text-sm font-medium text-[var(--ink)]">
+        <div className="pointer-events-none absolute inset-4 z-40 flex items-center justify-center rounded-[18px] border-2 border-dashed border-[var(--signal)] bg-[var(--bg-glass-strong)] text-sm font-medium text-[var(--ink)] backdrop-blur-md">
           {t('library.dropHint')}
         </div>
       )}

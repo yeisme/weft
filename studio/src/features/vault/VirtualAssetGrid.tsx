@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { Check, Star } from 'lucide-react'
 import { formatTagLabel, resolveAssetMediaUrl } from '../../api/endpoints/vault'
-import type { AssetDTO } from '../../api/types.gen'
+import type { AssetDTO, AssetStage } from '../../api/types.gen'
 import { useI18n } from '../../i18n'
-import type { LibraryViewMode } from '../../state/ui'
+import { localizeMediaBadge, useLibraryCraftT } from '../../i18n/libraryCraftCopy'
+import { useUIStore, type CardScale, type LibraryViewMode } from '../../state/ui'
 import { AssetTile } from './AssetTile'
 import { resolveAssetMediaKind } from './media/mediaKind'
 import { useVirtualGrid } from './useVirtualGrid'
@@ -13,10 +14,29 @@ interface VirtualAssetGridProps {
   viewMode: LibraryViewMode
   selectedAssetId: string | null
   selectedAssetIds: string[]
+  readOnly?: boolean
   onSelectAsset: (asset: AssetDTO) => void
   onOpenAsset: (asset: AssetDTO) => void
   onToggleCheck: (assetId: string) => void
+  onQuickRate?: (asset: AssetDTO, rating: number) => void
+  onAdvanceStage?: (asset: AssetDTO, nextStage: AssetStage) => void
   onColumnsChange?: (columns: number) => void
+  footer?: ReactNode
+}
+
+const SCALE_METRICS: Record<
+  CardScale,
+  {
+    justifiedMinCol: number
+    gridMinCol: number
+    justifiedHeight: number
+    gridHeight: number
+    gap: number
+  }
+> = {
+  sm: { justifiedMinCol: 172, gridMinCol: 164, justifiedHeight: 174, gridHeight: 176, gap: 10 },
+  md: { justifiedMinCol: 244, gridMinCol: 228, justifiedHeight: 222, gridHeight: 226, gap: 14 },
+  lg: { justifiedMinCol: 344, gridMinCol: 326, justifiedHeight: 288, gridHeight: 292, gap: 16 },
 }
 
 function tileAspectRatio(asset: AssetDTO): number {
@@ -37,25 +57,37 @@ export function VirtualAssetGrid({
   viewMode,
   selectedAssetId,
   selectedAssetIds,
+  readOnly = false,
   onSelectAsset,
   onOpenAsset,
   onToggleCheck,
+  onQuickRate,
+  onAdvanceStage,
   onColumnsChange,
+  footer,
 }: VirtualAssetGridProps) {
   const { t } = useI18n()
+  const { locale, lct } = useLibraryCraftT()
+  const cardScale = useUIStore((s) => s.cardScale)
   const scrollRef = useRef<HTMLDivElement>(null)
   const checkedSet = useMemo(() => new Set(selectedAssetIds), [selectedAssetIds])
   const anyChecked = selectedAssetIds.length > 0
 
   const isList = viewMode === 'list'
-  const rowHeight = isList ? 48 : viewMode === 'justified' ? 204 : 196
-  const gap = isList ? 0 : 12
+  const metrics = SCALE_METRICS[cardScale] ?? SCALE_METRICS.md
+  const rowHeight = isList
+    ? 52
+    : viewMode === 'justified'
+      ? metrics.justifiedHeight
+      : metrics.gridHeight
+  const gap = isList ? 0 : metrics.gap
+  const minColWidth = viewMode === 'justified' ? metrics.justifiedMinCol : metrics.gridMinCol
 
   const win = useVirtualGrid({
     containerRef: scrollRef,
     totalCount: items.length,
     rowHeight,
-    minColWidth: viewMode === 'justified' ? 236 : 216,
+    minColWidth,
     gap,
     fixedColumns: isList ? 1 : undefined,
   })
@@ -75,9 +107,9 @@ export function VirtualAssetGrid({
     const rowTop = row * stride
     const rowBottom = rowTop + rowHeight
     if (rowTop < el.scrollTop) {
-      el.scrollTop = Math.max(0, rowTop - 12)
-    } else if (rowBottom > el.scrollTop + el.clientHeight - 24) {
-      el.scrollTop = Math.max(0, rowBottom - el.clientHeight + 28)
+      el.scrollTop = Math.max(0, rowTop - 16)
+    } else if (rowBottom > el.scrollTop + el.clientHeight - 96) {
+      el.scrollTop = Math.max(0, rowBottom - el.clientHeight + 104)
     }
   }, [gap, items, rowHeight, selectedAssetId, win.columns])
 
@@ -96,17 +128,18 @@ export function VirtualAssetGrid({
     <div
       ref={scrollRef}
       data-testid="library-virtual-canvas"
-      className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
+      data-card-scale={cardScale}
+      className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-24"
     >
       {isList ? (
-        <div className="min-w-0 rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)]">
-          <div className="grid grid-cols-[28px_36px_minmax(0,2fr)_minmax(0,1.2fr)_84px_76px_76px] items-center gap-2 border-b border-[var(--line)] bg-[var(--bg-rail)] px-3 py-1.5 text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
+        <div className="weft-card min-w-0 overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
+          <div className="grid grid-cols-[28px_40px_minmax(0,2fr)_minmax(0,1.2fr)_88px_72px_88px] items-center gap-2 border-b border-[var(--line)] bg-[var(--bg-rail)]/80 px-3.5 py-2 text-[10.5px] font-medium text-[var(--ink-3)]">
             <span />
             <span />
-            <span>Title</span>
+            <span>{lct('list.colTitle')}</span>
             <span>{t('inspector.tags')}</span>
             <span>{t('inspector.stage')}</span>
-            <span>Rating</span>
+            <span>{lct('list.colRating')}</span>
             <span>{t('inspector.source')}</span>
           </div>
           <div style={{ height: win.totalHeight, position: 'relative' }}>
@@ -115,6 +148,14 @@ export function VirtualAssetGrid({
                 const isSelected = asset.id === selectedAssetId
                 const isChecked = checkedSet.has(asset.id)
                 const kind = resolveAssetMediaKind(asset)
+                const isCode =
+                  kind === 'document' &&
+                  Boolean(asset.language) &&
+                  asset.language !== 'markdown' &&
+                  asset.language !== 'md' &&
+                  asset.language !== 'text'
+                const srcKey = `source.${asset.source_type}` as 'source.local'
+                const localizedSource = t(srcKey) !== srcKey ? t(srcKey) : asset.source_type
                 return (
                   <div
                     key={asset.id}
@@ -122,19 +163,19 @@ export function VirtualAssetGrid({
                     data-testid={`asset-row-${asset.id}`}
                     onClick={() => onSelectAsset(asset)}
                     onDoubleClick={() => onOpenAsset(asset)}
-                    style={{ height: 48 }}
-                    className={`grid grid-cols-[28px_36px_minmax(0,2fr)_minmax(0,1.2fr)_84px_76px_76px] items-center gap-2 border-b border-[var(--line)] px-3 text-xs transition-colors cursor-pointer ${
+                    style={{ height: 52 }}
+                    className={`grid grid-cols-[28px_40px_minmax(0,2fr)_minmax(0,1.2fr)_88px_72px_88px] items-center gap-2 border-b border-[var(--line)] px-3.5 text-xs transition-colors cursor-pointer ${
                       isSelected ? 'bg-[var(--bg-active)]' : 'hover:bg-[var(--bg-hover)]'
                     }`}
                   >
                     <button
                       type="button"
-                      aria-label={`Select ${asset.title || asset.id}`}
+                      aria-label={lct('library.selectAssetAria', { title: asset.title || asset.id })}
                       onClick={(e) => {
                         e.stopPropagation()
                         onToggleCheck(asset.id)
                       }}
-                      className={`flex h-4 w-4 items-center justify-center rounded-[4px] border cursor-pointer ${
+                      className={`flex h-4 w-4 items-center justify-center rounded-[5px] border cursor-pointer ${
                         isChecked
                           ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--accent-fg)]'
                           : 'border-[var(--line-strong)] bg-[var(--bg-surface)]'
@@ -142,7 +183,7 @@ export function VirtualAssetGrid({
                     >
                       {isChecked && <Check className="h-2.5 w-2.5 stroke-[3]" />}
                     </button>
-                    <div className="h-7 w-7 overflow-hidden rounded-[4px] border border-[var(--line)] bg-[var(--bg-rail)]">
+                    <div className="h-8 w-8 overflow-hidden rounded-[8px] border border-[var(--line)] bg-[var(--bg-rail)]">
                       {kind === 'image' || kind === 'video' ? (
                         <img
                           src={asset.thumb_url || resolveAssetMediaUrl(asset.id, 'thumb256')}
@@ -151,8 +192,8 @@ export function VirtualAssetGrid({
                           className="h-full w-full object-cover"
                         />
                       ) : (
-                        <div className="flex h-full w-full items-center justify-center font-mono text-[9px] uppercase text-[var(--ink-3)]">
-                          {kind.slice(0, 3)}
+                        <div className="flex h-full w-full items-center justify-center px-0.5 text-[9.5px] font-medium text-[var(--ink-2)]">
+                          {localizeMediaBadge(locale, kind, isCode)}
                         </div>
                       )}
                     </div>
@@ -170,7 +211,7 @@ export function VirtualAssetGrid({
                       {(asset.tags ?? []).slice(0, 2).map((tg) => (
                         <span
                           key={`${tg.ns}:${tg.value}`}
-                          className="truncate rounded-[4px] bg-[var(--bg-well)] px-1.5 py-0.5 text-[10px]"
+                          className="truncate rounded-full bg-[var(--bg-well)] px-2 py-0.5 text-[10px]"
                         >
                           #{formatTagLabel(tg)}
                         </span>
@@ -189,8 +230,8 @@ export function VirtualAssetGrid({
                         <span className="text-[var(--ink-3)]">—</span>
                       )}
                     </span>
-                    <span className="truncate font-mono text-[10px] text-[var(--ink-3)]">
-                      {asset.source_type}
+                    <span className="truncate text-[11px] text-[var(--ink-3)]">
+                      {localizedSource}
                     </span>
                   </div>
                 )
@@ -201,11 +242,15 @@ export function VirtualAssetGrid({
       ) : viewMode === 'justified' ? (
         <div style={{ height: win.totalHeight, position: 'relative' }}>
           <div
-            style={{ transform: `translateY(${win.offsetTop}px)` }}
-            className="flex flex-col gap-3"
+            style={{ transform: `translateY(${win.offsetTop}px)`, gap }}
+            className="flex flex-col"
           >
             {justifiedRows.map((row, rIdx) => (
-              <div key={win.startRow + rIdx} className="flex gap-3" style={{ height: rowHeight }}>
+              <div
+                key={win.startRow + rIdx}
+                className="flex"
+                style={{ height: rowHeight, gap }}
+              >
                 {row.map((asset) => (
                   <div
                     key={asset.id}
@@ -216,6 +261,8 @@ export function VirtualAssetGrid({
                       active={asset.id === selectedAssetId}
                       checked={checkedSet.has(asset.id)}
                       anyChecked={anyChecked}
+                      readOnly={readOnly}
+                      cardScale={cardScale}
                       height={rowHeight}
                       onSelect={() => onSelectAsset(asset)}
                       onOpen={() => onOpenAsset(asset)}
@@ -223,6 +270,8 @@ export function VirtualAssetGrid({
                         e.stopPropagation()
                         onToggleCheck(asset.id)
                       }}
+                      onQuickRate={onQuickRate}
+                      onAdvanceStage={onAdvanceStage}
                     />
                   </div>
                 ))}
@@ -237,8 +286,9 @@ export function VirtualAssetGrid({
             style={{
               transform: `translateY(${win.offsetTop}px)`,
               gridTemplateColumns: `repeat(${win.columns}, minmax(0, 1fr))`,
+              gap,
             }}
-            className="grid gap-3"
+            className="grid"
           >
             {visibleSlice.map((asset) => (
               <AssetTile
@@ -247,6 +297,8 @@ export function VirtualAssetGrid({
                 active={asset.id === selectedAssetId}
                 checked={checkedSet.has(asset.id)}
                 anyChecked={anyChecked}
+                readOnly={readOnly}
+                cardScale={cardScale}
                 height={rowHeight}
                 onSelect={() => onSelectAsset(asset)}
                 onOpen={() => onOpenAsset(asset)}
@@ -254,11 +306,15 @@ export function VirtualAssetGrid({
                   e.stopPropagation()
                   onToggleCheck(asset.id)
                 }}
+                onQuickRate={onQuickRate}
+                onAdvanceStage={onAdvanceStage}
               />
             ))}
           </div>
         </div>
       )}
+
+      {footer && <div className="mt-5 flex justify-center">{footer}</div>}
     </div>
   )
 }

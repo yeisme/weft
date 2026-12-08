@@ -18,7 +18,7 @@ const LOOP_STEPS = [
   { num: '01', dot: '#8c8c86', key: 'library.welcomeStep1' },
   { num: '02', dot: '#2563eb', key: 'library.welcomeStep2' },
   { num: '03', dot: '#c27803', key: 'library.welcomeStep3' },
-  { num: '04', dot: '#d97706', key: 'library.welcomeStep4' },
+  { num: '04', dot: '#059669', key: 'library.welcomeStep4' },
 ] as const
 
 export function LibraryWelcomeCanvas({
@@ -85,7 +85,7 @@ export function LibraryWelcomeCanvas({
   return (
     <div
       data-testid="library-welcome-canvas"
-      className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-10"
+      className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 pt-10 pb-24"
     >
       <input
         ref={packInputRef}
@@ -99,14 +99,14 @@ export function LibraryWelcomeCanvas({
         }}
       />
 
-      <div className="weft-card w-full max-w-[548px] overflow-hidden rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)]">
+      <div className="weft-stage w-full max-w-[568px] overflow-hidden rounded-[18px] bg-[var(--bg-surface)]">
         {/* Top quiet hairline header */}
-        <div className="flex items-center justify-between border-b border-[var(--line)] bg-[var(--bg-rail)]/60 px-5 py-2.5">
+        <div className="flex items-center justify-between border-b border-[var(--line)] bg-[var(--bg-rail)]/65 px-5 py-3">
           <div className="flex items-center gap-2">
-            <span className="flex h-4 w-4 items-center justify-center rounded-[3px] bg-[var(--accent)] font-mono text-[10px] font-bold text-[var(--accent-fg)]">
+            <span className="flex h-5 w-5 items-center justify-center rounded-[6px] bg-[var(--accent)] font-mono text-[10px] font-bold text-[var(--accent-fg)]">
               W
             </span>
-            <span className="font-mono text-[10px] font-medium tracking-wider text-[var(--ink-3)]">
+            <span className="font-mono text-[10.5px] font-medium tracking-wider text-[var(--ink-3)]">
               {t('library.welcomeEyebrow')}
             </span>
           </div>
@@ -192,8 +192,8 @@ export function LibraryWelcomeCanvas({
           )}
         </div>
 
-        {/* 4-Stage Creator Loop Hairline Footer */}
-        <div className="grid grid-cols-2 divide-x divide-y divide-[var(--line)] border-t border-[var(--line)] bg-[var(--bg-canvas)]/70 sm:grid-cols-4 sm:divide-y-0">
+        {/* 4-Stage Creator Loop Footer */}
+        <div className="grid grid-cols-2 divide-x divide-y divide-[var(--line)] border-t border-[var(--line)] bg-[var(--bg-canvas)]/75 sm:grid-cols-4 sm:divide-y-0">
           {LOOP_STEPS.map((step) => (
             <div key={step.num} className="flex items-center gap-2 px-3.5 py-2.5 text-[11px]">
               <span
@@ -208,7 +208,7 @@ export function LibraryWelcomeCanvas({
       </div>
 
       {/* Keyboard Whisper Bar */}
-      <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 font-mono text-[10px] text-[var(--ink-3)]">
+      <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 font-mono text-[10.5px] text-[var(--ink-3)]">
         <span>⌘K {t('common.search')}</span>
         <span>⌘N {t('query.capture')}</span>
         <span>Space {t('shortcuts.quickLook')}</span>
