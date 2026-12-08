@@ -104,11 +104,13 @@ const (
 	RuleActionRunAgent      AutomationRuleActionKind = "run_agent"
 	RuleActionAutoTranslate AutomationRuleActionKind = "auto_translate"
 	RuleActionAddTags       AutomationRuleActionKind = "add_tags"
+	RuleActionAddCanvasNode AutomationRuleActionKind = "add_canvas_node"
+	RuleActionCreateTask    AutomationRuleActionKind = "create_task"
 )
 
 func (k AutomationRuleActionKind) Valid() bool {
 	switch k {
-	case RuleActionRunSkill, RuleActionRunAgent, RuleActionAutoTranslate, RuleActionAddTags:
+	case RuleActionRunSkill, RuleActionRunAgent, RuleActionAutoTranslate, RuleActionAddTags, RuleActionAddCanvasNode, RuleActionCreateTask:
 		return true
 	default:
 		return false

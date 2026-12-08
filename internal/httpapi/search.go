@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -14,37 +15,73 @@ import (
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
+// UnifiedSearchOptions parameterizes cross-entity search for both HTTP and CLI callers.
+type UnifiedSearchOptions struct {
+	Query     string
+	Scope     string
+	Stage     string
+	MediaKind string
+	Source    string
+	MinRating int
+	Color     string
+	Tag       string
+	Limit     int
+}
+
 func (s *Server) handleUnifiedSearch(w http.ResponseWriter, r *http.Request) {
 	st, ok := s.storeOrErr(w)
 	if !ok {
 		return
 	}
 	q := r.URL.Query()
-	query := strings.TrimSpace(q.Get("q"))
-	scope := strings.ToLower(strings.TrimSpace(q.Get("scope")))
+	mediaKind := strings.TrimSpace(q.Get("media_kind"))
+	if mediaKind == "" {
+		mediaKind = strings.TrimSpace(q.Get("type"))
+	}
+	minRating, _ := strconv.Atoi(strings.TrimSpace(q.Get("min_rating")))
+	if minRating == 0 {
+		minRating, _ = strconv.Atoi(strings.TrimSpace(q.Get("rating_min")))
+	}
+	limit, _ := strconv.Atoi(strings.TrimSpace(q.Get("limit")))
+	resp, err := ExecuteUnifiedSearch(r.Context(), st, s.index, UnifiedSearchOptions{
+		Query:     q.Get("q"),
+		Scope:     q.Get("scope"),
+		Stage:     q.Get("stage"),
+		MediaKind: mediaKind,
+		Source:    q.Get("source"),
+		MinRating: minRating,
+		Color:     q.Get("color"),
+		Tag:       q.Get("tag"),
+		Limit:     limit,
+	})
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, resp)
+}
+
+// ExecuteUnifiedSearch evaluates cross-entity search across assets, tasks, topics,
+// projects, research digests, and tags for HTTP API and offline CLI parity.
+func ExecuteUnifiedSearch(ctx context.Context, st *store.Store, idx *index.Engine, opts UnifiedSearchOptions) (apitypes.UnifiedSearchResponse, error) {
+	query := strings.TrimSpace(opts.Query)
+	scope := strings.ToLower(strings.TrimSpace(opts.Scope))
 	switch scope {
 	case "", "all", "assets", "tasks", "topics", "projects", "digests", "tags":
 		if scope == "" {
 			scope = "all"
 		}
 	default:
-		writeErrorCode(w, domain.ErrInvalidArgument, "scope must be one of all, assets, tasks, topics, projects, digests, tags", nil)
-		return
+		return apitypes.UnifiedSearchResponse{}, domain.NewError(domain.ErrInvalidArgument, "scope must be one of all, assets, tasks, topics, projects, digests, tags")
 	}
 
-	stage := strings.TrimSpace(q.Get("stage"))
-	mediaKind := strings.TrimSpace(q.Get("media_kind"))
-	if mediaKind == "" {
-		mediaKind = strings.TrimSpace(q.Get("type"))
-	}
-	source := strings.TrimSpace(q.Get("source"))
-	minRating, _ := strconv.Atoi(strings.TrimSpace(q.Get("min_rating")))
-	if minRating == 0 {
-		minRating, _ = strconv.Atoi(strings.TrimSpace(q.Get("rating_min")))
-	}
-	color := strings.TrimSpace(q.Get("color"))
-	tagFilter := strings.TrimSpace(q.Get("tag"))
-	limit, _ := strconv.Atoi(strings.TrimSpace(q.Get("limit")))
+	stage := strings.TrimSpace(opts.Stage)
+	mediaKind := strings.TrimSpace(opts.MediaKind)
+	source := strings.TrimSpace(opts.Source)
+	minRating := opts.MinRating
+	color := strings.TrimSpace(opts.Color)
+	tagFilter := strings.TrimSpace(opts.Tag)
+	limit := opts.Limit
 	if limit <= 0 {
 		limit = 40
 	}
@@ -54,7 +91,6 @@ func (s *Server) handleUnifiedSearch(w http.ResponseWriter, r *http.Request) {
 
 	terms := splitSearchTerms(query)
 	assetOnlyFilters := mediaKind != "" || source != "" || minRating > 0 || color != ""
-	ctx := r.Context()
 
 	type scoredHit struct {
 		score int
@@ -71,8 +107,8 @@ func (s *Server) handleUnifiedSearch(w http.ResponseWriter, r *http.Request) {
 	var counts apitypes.SearchCountsDTO
 
 	// 1. Assets (via RAM bitset index)
-	if s.index != nil {
-		res := s.index.Search(index.SearchRequest{
+	if idx != nil {
+		res := idx.Search(index.SearchRequest{
 			Query: query, Stage: stage, MediaKind: mediaKind, SourceType: source,
 			Tag: tagFilter, Color: color, RatingMin: minRating,
 			Sort: "newest", Limit: limit, IncludeRestricted: true, IncludeUserPrivate: true,
@@ -290,8 +326,8 @@ func (s *Server) handleUnifiedSearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 6. Tags
-	if !assetOnlyFilters && stage == "" && s.index != nil {
-		tagCounts, _ := s.index.TagCounts()
+	if !assetOnlyFilters && stage == "" && idx != nil {
+		tagCounts, _ := idx.TagCounts()
 		metaMap, _ := st.TagMetaMap(ctx)
 		keys := make([]string, 0, len(tagCounts))
 		for k := range tagCounts {
@@ -375,13 +411,13 @@ func (s *Server) handleUnifiedSearch(w http.ResponseWriter, r *http.Request) {
 		hits[i] = sh.hit
 	}
 
-	WriteJSON(w, http.StatusOK, apitypes.UnifiedSearchResponse{
+	return apitypes.UnifiedSearchResponse{
 		Query:  query,
 		Scope:  scope,
 		Total:  total,
 		Counts: counts,
 		Hits:   hits,
-	})
+	}, nil
 }
 
 func splitSearchTerms(q string) []string {

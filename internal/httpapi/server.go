@@ -187,6 +187,7 @@ func (s *Server) registerRoutes() {
 	m.HandleFunc("DELETE /api/v1/vault/assets/{id}", s.handleDeleteAsset)
 	m.HandleFunc("POST /api/v1/vault/assets/{id}", s.handleAssetAction)
 	m.HandleFunc("GET /api/v1/vault/assets/{id}/content", s.handleAssetContent)
+	m.HandleFunc("GET /api/v1/vault/assets/{id}/similar", s.handleSimilarAssets)
 	m.HandleFunc("POST /api/v1/vault/media-cap", s.handleMediaCap)
 	m.HandleFunc("GET /api/v1/vault/facets", s.handleVaultFacets)
 	m.HandleFunc("POST /api/v1/vault/starter:seed", s.handleStarterSeed)

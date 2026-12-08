@@ -110,6 +110,24 @@ type InsightsTelemetryDTO struct {
 	RecentEvents     []TelemetryEventDTO   `json:"recent_events"`
 }
 
+// StudioPulseDTO aggregates live M13/M14 workspace telemetry across tasks, spatial canvas,
+// autonomous research, remote ACP nodes, and the dynamic automation engine.
+type StudioPulseDTO struct {
+	TasksTotal            int   `json:"tasks_total"`
+	TasksDone             int   `json:"tasks_done"`
+	TasksInProgress       int   `json:"tasks_in_progress"`
+	CanvasBoards          int   `json:"canvas_boards"`
+	CanvasNodes           int   `json:"canvas_nodes"`
+	CanvasEdges           int   `json:"canvas_edges"`
+	ResearchWatchesActive int   `json:"research_watches_active"`
+	ResearchDigestsTotal  int   `json:"research_digests_total"`
+	ResearchUnread        int   `json:"research_unread"`
+	RemoteACPNodes        int   `json:"remote_acp_nodes"`
+	RemoteACPOnline       int   `json:"remote_acp_online"`
+	RemoteACPRedactions   int64 `json:"remote_acp_redactions"`
+	AutomationRuns7D      int   `json:"automation_runs_7d"`
+}
+
 // CreatorInsightsResponse is the O(1) cached 3-in-1 response for GET /api/v1/insights.
 type CreatorInsightsResponse struct {
 	GeneratedAt     time.Time               `json:"generated_at"`
@@ -118,4 +136,5 @@ type CreatorInsightsResponse struct {
 	Funnel          InsightsFunnelDTO       `json:"funnel"`
 	Telemetry       InsightsTelemetryDTO    `json:"telemetry"`
 	TagCooccurrence []TagCooccurrenceDTO    `json:"tag_cooccurrence,omitempty"`
+	StudioPulse     *StudioPulseDTO         `json:"studio_pulse,omitempty"`
 }

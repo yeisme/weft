@@ -53,6 +53,14 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 		return runCapture(ctx, args[1:], stdin, stdout, stderr)
 	case "find", "ls":
 		return runFind(ctx, args[1:], stdout, stderr)
+	case "search":
+		return runSearch(ctx, args[1:], stdout, stderr)
+	case "research":
+		return runResearch(ctx, args[1:], stdout, stderr)
+	case "canvas":
+		return runCanvas(ctx, args[1:], stdout, stderr)
+	case "remote":
+		return runRemote(ctx, args[1:], stdin, stdout, stderr)
 	case "tag":
 		return runTag(ctx, args[1:], stdout, stderr)
 	case "insight", "insights":
@@ -72,7 +80,7 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 	case "mcp":
 		return runMCP(ctx, args[1:], stdin, stdout, stderr)
 	case "doctor":
-		return runDoctor(ctx, args[1:], stdout, stderr)
+		return runDoctorM14(ctx, args[1:], stdout, stderr)
 	case "-v", "--version", "version":
 		fmt.Fprintf(stdout, "weft %s\n", app.Version)
 		return 0
@@ -90,6 +98,10 @@ Usage:
   weft daemon <status|stop|restart> [--idle-timeout 15m] [--json]
   weft capture <file|url|thought|snippet> ... [--tags a,b] [--stage spark] [--title T] [--lang L] [--auto-tag] [--no-daemon] [--json]
   weft find "<query>" [--limit 50] [--sort newest|rating|updated|title|recent] [--no-daemon] [--json]
+  weft search "<query>" [--scope all|assets|tasks|topics|projects|digests|tags] [--limit 20] [--no-daemon] [--json]
+  weft research <list|add|run|digests> [--topic ID | --asset ID] [--name N] [--url U]... [--schedule manual|6h|daily|weekly] [--force] [--no-daemon] [--json]
+  weft canvas <boards|show|export-md> [--board default] [--no-daemon] [--json]
+  weft remote <engines|nodes|enroll|revoke|risk|scrub> [--name N] [--engine E] [--tool T] [--remote] [--text S] [--no-daemon] [--json]
   weft tag <ls|add|rm|rename|merge> ... [--no-daemon] [--json]
   weft insight [--no-daemon] [--json]
   weft skill <ls|run> [slug] [--query Q] [--asset ID] [--project ID] [--prompt P] [--apply] [--no-daemon] [--json]
@@ -503,6 +515,22 @@ func runInsight(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		}
 		defer b.Close()
 		ins, _ = b.Index.Insights()
+		p := b.Vault.Store().StudioPulse(ctx)
+		ins.StudioPulse = &apitypes.StudioPulseDTO{
+			TasksTotal:            p.TasksTotal,
+			TasksDone:             p.TasksDone,
+			TasksInProgress:       p.TasksInProgress,
+			CanvasBoards:          p.CanvasBoards,
+			CanvasNodes:           p.CanvasNodes,
+			CanvasEdges:           p.CanvasEdges,
+			ResearchWatchesActive: p.ResearchWatchesActive,
+			ResearchDigestsTotal:  p.ResearchDigestsTotal,
+			ResearchUnread:        p.ResearchUnread,
+			RemoteACPNodes:        p.RemoteACPNodes,
+			RemoteACPOnline:       p.RemoteACPOnline,
+			RemoteACPRedactions:   p.RemoteACPRedactions,
+			AutomationRuns7D:      p.AutomationRuns7D,
+		}
 	}
 	if *jsonOut {
 		return writeJSON(stdout, stderr, ins)
@@ -779,27 +807,6 @@ func runMCP(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	}
 	if err := srv.ServeStdio(ctx, stdin, stdout); err != nil {
 		return failErr(stderr, err)
-	}
-	return 0
-}
-
-func runDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	jsonOut := fs.Bool("json", false, "")
-	if err := fs.Parse(args); err != nil {
-		return flagExit(err)
-	}
-	r := app.Doctor(ctx, "")
-	if *jsonOut {
-		if c := writeJSON(stdout, stderr, r); c != 0 {
-			return c
-		}
-	} else {
-		fmt.Fprintf(stdout, "weft: %s  schema: v%d  indexed: %d  daemon_running: %v\n", r.WeftVersion, r.SchemaVersion, r.IndexedAssets, r.Daemon.Running)
-	}
-	if !r.OK {
-		return 1
 	}
 	return 0
 }
