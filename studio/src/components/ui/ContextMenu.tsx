@@ -1,0 +1,245 @@
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from 'react'
+import { createPortal } from 'react-dom'
+import { Check } from 'lucide-react'
+
+export interface ContextMenuItem {
+  id: string
+  label?: string
+  icon?: ReactNode
+  shortcut?: string
+  danger?: boolean
+  disabled?: boolean
+  divider?: boolean
+  checked?: boolean
+  onSelect?: () => void
+}
+
+export interface ContextMenuProps {
+  open: boolean
+  x: number
+  y: number
+  items: readonly ContextMenuItem[]
+  onClose: () => void
+  ariaLabel?: string
+  testId?: string
+}
+
+export interface ContextMenuState<T = undefined> {
+  open: boolean
+  x: number
+  y: number
+  data: T | undefined
+}
+
+export function useContextMenu<T = undefined>() {
+  const [state, setState] = useState<ContextMenuState<T>>({
+    open: false,
+    x: 0,
+    y: 0,
+    data: undefined,
+  })
+
+  const openMenu = useCallback((e: ReactMouseEvent, data?: T) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setState({ open: true, x: e.clientX, y: e.clientY, data })
+  }, [])
+
+  const openAt = useCallback((x: number, y: number, data?: T) => {
+    setState({ open: true, x, y, data })
+  }, [])
+
+  const closeMenu = useCallback(() => {
+    setState((prev) => (prev.open ? { ...prev, open: false } : prev))
+  }, [])
+
+  return { menu: state, openMenu, openAt, closeMenu }
+}
+
+const EDGE_MARGIN = 8
+
+export function ContextMenu({
+  open,
+  x,
+  y,
+  items,
+  onClose,
+  ariaLabel = 'Context menu',
+  testId = 'weft-context-menu',
+}: ContextMenuProps) {
+  const menuRef = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState<{ left: number; top: number }>({ left: x, top: y })
+  const [activeIdx, setActiveIdx] = useState<number>(-1)
+
+  const actionableIndices = useMemo(
+    () =>
+      items
+        .map((item, idx) => (item.divider || item.disabled ? -1 : idx))
+        .filter((idx) => idx >= 0),
+    [items],
+  )
+
+  useLayoutEffect(() => {
+    if (!open || typeof window === 'undefined') return
+    const el = menuRef.current
+    const vw = window.innerWidth || 1280
+    const vh = window.innerHeight || 800
+    const rect = el?.getBoundingClientRect()
+    const w = rect && rect.width > 0 ? rect.width : 220
+    const h = rect && rect.height > 0 ? rect.height : Math.min(360, items.length * 32 + 12)
+    const clampedLeft = Math.max(EDGE_MARGIN, Math.min(x, vw - w - EDGE_MARGIN))
+    const clampedTop = Math.max(EDGE_MARGIN, Math.min(y, vh - h - EDGE_MARGIN))
+    setPos({ left: clampedLeft, top: clampedTop })
+    setActiveIdx(actionableIndices[0] ?? -1)
+  }, [actionableIndices, items.length, open, x, y])
+
+  useEffect(() => {
+    if (!open) return
+
+    const onPointerDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        onClose()
+      }
+    }
+    const onResize = () => onClose()
+    const onScroll = (e: Event) => {
+      if (menuRef.current && e.target instanceof Node && menuRef.current.contains(e.target)) {
+        return
+      }
+      onClose()
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        onClose()
+        return
+      }
+      if (actionableIndices.length === 0) return
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        setActiveIdx((cur) => {
+          const posIdx = actionableIndices.indexOf(cur)
+          const next = posIdx < 0 ? 0 : (posIdx + 1) % actionableIndices.length
+          return actionableIndices[next] ?? -1
+        })
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault()
+        setActiveIdx((cur) => {
+          const posIdx = actionableIndices.indexOf(cur)
+          const next =
+            posIdx < 0
+              ? actionableIndices.length - 1
+              : (posIdx - 1 + actionableIndices.length) % actionableIndices.length
+          return actionableIndices[next] ?? -1
+        })
+      } else if (e.key === 'Home') {
+        e.preventDefault()
+        setActiveIdx(actionableIndices[0] ?? -1)
+      } else if (e.key === 'End') {
+        e.preventDefault()
+        setActiveIdx(actionableIndices[actionableIndices.length - 1] ?? -1)
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        const current = items[activeIdx]
+        if (current && !current.divider && !current.disabled) {
+          e.preventDefault()
+          e.stopPropagation()
+          onClose()
+          current.onSelect?.()
+        }
+      }
+    }
+
+    window.addEventListener('mousedown', onPointerDown, true)
+    window.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('resize', onResize)
+    window.addEventListener('scroll', onScroll, true)
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown, true)
+      window.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('resize', onResize)
+      window.removeEventListener('scroll', onScroll, true)
+    }
+  }, [actionableIndices, activeIdx, items, onClose, open])
+
+  if (!open || typeof document === 'undefined') return null
+
+  return createPortal(
+    <div
+      ref={menuRef}
+      role="menu"
+      aria-label={ariaLabel}
+      data-testid={testId}
+      onContextMenu={(e) => e.preventDefault()}
+      style={{ left: pos.left, top: pos.top }}
+      className="fixed z-[85] min-w-[208px] max-w-[280px] select-none overflow-hidden rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-float)]"
+    >
+      {items.map((item, idx) => {
+        if (item.divider) {
+          return <div key={item.id} role="separator" className="my-1 h-px bg-[var(--line)]" />
+        }
+        const isActive = idx === activeIdx && !item.disabled
+        return (
+          <button
+            key={item.id}
+            type="button"
+            role="menuitem"
+            data-testid={`context-menu-item-${item.id}`}
+            disabled={item.disabled}
+            onMouseEnter={() => {
+              if (!item.disabled) setActiveIdx(idx)
+            }}
+            onClick={(e) => {
+              e.stopPropagation()
+              if (item.disabled) return
+              onClose()
+              item.onSelect?.()
+            }}
+            className={`flex w-full items-center justify-between gap-3 rounded-[8px] px-2.5 py-1.5 text-left text-xs transition-colors disabled:pointer-events-none disabled:opacity-40 cursor-pointer ${
+              item.danger
+                ? isActive
+                  ? 'bg-[var(--danger-bg)] text-[var(--danger)]'
+                  : 'text-[var(--danger)] hover:bg-[var(--danger-bg)]'
+                : isActive
+                  ? 'bg-[var(--bg-hover)] text-[var(--ink)]'
+                  : 'text-[var(--ink)] hover:bg-[var(--bg-hover)]'
+            }`}
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              {item.icon ? (
+                <span
+                  className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center ${
+                    item.danger ? 'text-[var(--danger)]' : 'text-[var(--ink-2)]'
+                  }`}
+                >
+                  {item.icon}
+                </span>
+              ) : item.checked !== undefined ? (
+                <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center text-[var(--signal)]">
+                  {item.checked && <Check className="h-3.5 w-3.5" />}
+                </span>
+              ) : null}
+              <span className="truncate font-medium">{item.label}</span>
+            </span>
+            {item.shortcut && (
+              <kbd className="shrink-0 font-mono text-[10px] text-[var(--ink-3)]">
+                {item.shortcut}
+              </kbd>
+            )}
+          </button>
+        )
+      })}
+    </div>,
+    document.body,
+  )
+}

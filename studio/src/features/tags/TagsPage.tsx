@@ -20,6 +20,7 @@ import { useCraftT } from '../../i18n/craftCopy'
 import { useLibraryCraftT } from '../../i18n/libraryCraftCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { emitWeftUndo } from '../vault/undoEvent'
 import { TagGalleryCard } from './TagGalleryCard'
 import { TagPreviewDrawer } from './TagPreviewDrawer'
 import { TagRow } from './TagRow'
@@ -152,8 +153,20 @@ export function TagsPage() {
       invalidate()
     },
     onTogglePin: async () => {
-      await updateTagMeta(tagKey, { pinned: !pinned })
+      const nextPinned = !pinned
+      await updateTagMeta(tagKey, { pinned: nextPinned })
       invalidate()
+      emitWeftUndo({
+        label: `#${tagKey}`,
+        undo: async () => {
+          await updateTagMeta(tagKey, { pinned: Boolean(pinned) })
+          invalidate()
+        },
+        redo: async () => {
+          await updateTagMeta(tagKey, { pinned: nextPinned })
+          invalidate()
+        },
+      })
     },
     onRename: async (nextName: string) => {
       const res = await renameTag(tagKey, nextName)

@@ -1,0 +1,404 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  batchLayoutCanvasNodes,
+  canvasQueryKeys,
+  createCanvasEdge,
+  createCanvasNode,
+  deleteCanvasEdge,
+  deleteCanvasNode,
+  getCanvasBoard,
+  updateCanvasNode,
+  type BatchLayoutItem,
+  type CanvasEdgeDTO,
+  type CanvasNodeDTO,
+  type CreateCanvasNodeRequest,
+} from '../../api/endpoints/canvas'
+import { createTask, tasksQueryKeys, type TaskDTO } from '../../api/endpoints/tasks'
+import type { AssetDTO } from '../../api/types.gen'
+import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
+import { useUIStore } from '../../state/ui'
+import { emitWeftUndo } from '../vault/undoEvent'
+import { cycleCanvasColor } from './canvasHelpers'
+
+interface HistoryEntry {
+  label: string
+  undo: () => Promise<void>
+  redo: () => Promise<void>
+}
+
+export function useSpatialCanvasController(boardId = 'default', readOnly = false) {
+  const { st } = useM13SpatialT()
+  const qc = useQueryClient()
+  const pushToast = useUIStore((s) => s.pushToast)
+
+  const boardQuery = useQuery({
+    queryKey: canvasQueryKeys.board(boardId),
+    queryFn: ({ signal }) => getCanvasBoard(boardId, signal),
+  })
+
+  const [localNodesState, setLocalNodesState] = useState<{ rev: number; items: CanvasNodeDTO[] } | null>(null)
+  const [localEdgesState, setLocalEdgesState] = useState<{ rev: number; items: CanvasEdgeDTO[] } | null>(null)
+  const [historyPast, setHistoryPast] = useState<HistoryEntry[]>([])
+  const [historyFuture, setHistoryFuture] = useState<HistoryEntry[]>([])
+  const layoutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const serverRev = boardQuery.dataUpdatedAt
+  const serverNodes = useMemo(() => boardQuery.data?.nodes ?? [], [boardQuery.data?.nodes])
+  const serverEdges = useMemo(() => boardQuery.data?.edges ?? [], [boardQuery.data?.edges])
+
+  const nodes = localNodesState && localNodesState.rev === serverRev ? localNodesState.items : serverNodes
+  const edges = localEdgesState && localEdgesState.rev === serverRev ? localEdgesState.items : serverEdges
+
+  useEffect(
+    () => () => {
+      if (layoutTimerRef.current) clearTimeout(layoutTimerRef.current)
+    },
+    [],
+  )
+
+  const invalidateBoard = useCallback(() => {
+    void qc.invalidateQueries({ queryKey: canvasQueryKeys.board(boardId) })
+  }, [boardId, qc])
+
+  const recordUndo = useCallback((entry: HistoryEntry) => {
+    setHistoryPast((prev) => [...prev.slice(-24), entry])
+    setHistoryFuture([])
+    emitWeftUndo(entry)
+  }, [])
+
+  const applyLocalNodes = useCallback(
+    (updater: (prev: CanvasNodeDTO[]) => CanvasNodeDTO[]) => {
+      setLocalNodesState((prev) => ({
+        rev: serverRev,
+        items: updater(prev && prev.rev === serverRev ? prev.items : serverNodes),
+      }))
+    },
+    [serverNodes, serverRev],
+  )
+
+  const applyLocalEdges = useCallback(
+    (updater: (prev: CanvasEdgeDTO[]) => CanvasEdgeDTO[]) => {
+      setLocalEdgesState((prev) => ({
+        rev: serverRev,
+        items: updater(prev && prev.rev === serverRev ? prev.items : serverEdges),
+      }))
+    },
+    [serverEdges, serverRev],
+  )
+
+  const persistBatchLayout = useCallback(
+    (items: BatchLayoutItem[], immediate = false) => {
+      if (readOnly || items.length === 0) return
+      if (layoutTimerRef.current) clearTimeout(layoutTimerRef.current)
+      const flush = async () => {
+        try {
+          await batchLayoutCanvasNodes({ board_id: boardId, items })
+          invalidateBoard()
+        } catch (err) {
+          pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+        }
+      }
+      if (immediate) {
+        void flush()
+      } else {
+        layoutTimerRef.current = setTimeout(() => {
+          layoutTimerRef.current = null
+          void flush()
+        }, 240)
+      }
+    },
+    [boardId, invalidateBoard, pushToast, readOnly],
+  )
+
+  const commitGeometryMove = useCallback(
+    (before: BatchLayoutItem[], after: BatchLayoutItem[]) => {
+      persistBatchLayout(after, true)
+      recordUndo({
+        label: st('canvas.undoMove'),
+        undo: async () => {
+          applyLocalNodes((prev) =>
+            prev.map((n) => {
+              const hit = before.find((b) => b.id === n.id)
+              return hit ? { ...n, ...hit } : n
+            }),
+          )
+          await batchLayoutCanvasNodes({ board_id: boardId, items: before })
+          invalidateBoard()
+        },
+        redo: async () => {
+          applyLocalNodes((prev) =>
+            prev.map((n) => {
+              const hit = after.find((a) => a.id === n.id)
+              return hit ? { ...n, ...hit } : n
+            }),
+          )
+          await batchLayoutCanvasNodes({ board_id: boardId, items: after })
+          invalidateBoard()
+        },
+      })
+    },
+    [applyLocalNodes, boardId, invalidateBoard, persistBatchLayout, recordUndo, st],
+  )
+
+  const addNode = useCallback(
+    async (req: CreateCanvasNodeRequest) => {
+      if (readOnly) return null
+      try {
+        const created = await createCanvasNode({ board_id: boardId, ...req })
+        applyLocalNodes((prev) => [...prev, created])
+        invalidateBoard()
+        let activeId = created.id
+        recordUndo({
+          label: st('canvas.undoCreate'),
+          undo: async () => {
+            await deleteCanvasNode(activeId)
+            applyLocalNodes((prev) => prev.filter((n) => n.id !== activeId))
+            invalidateBoard()
+          },
+          redo: async () => {
+            const recreated = await createCanvasNode({ board_id: boardId, ...req })
+            activeId = recreated.id
+            applyLocalNodes((prev) => [...prev, recreated])
+            invalidateBoard()
+          },
+        })
+        return created
+      } catch (err) {
+        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+        return null
+      }
+    },
+    [applyLocalNodes, boardId, invalidateBoard, pushToast, readOnly, recordUndo, st],
+  )
+
+  const addTaskNodeAt = useCallback(
+    async (x: number, y: number): Promise<{ task: TaskDTO; node: CanvasNodeDTO } | null> => {
+      if (readOnly) return null
+      try {
+        const task = await createTask({
+          title: st('canvas.defaultTaskTitle'),
+          status: 'todo',
+          priority: 'p2',
+          assignee_kind: 'user',
+        })
+        void qc.invalidateQueries({ queryKey: tasksQueryKeys.all })
+        const node = await addNode({
+          kind: 'task',
+          ref_id: task.id,
+          title: task.title,
+          x,
+          y,
+          w: 268,
+          h: 146,
+        })
+        if (!node) return null
+        return { task, node }
+      } catch (err) {
+        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+        return null
+      }
+    },
+    [addNode, pushToast, qc, readOnly, st],
+  )
+
+  const mountAssetNodeAt = useCallback(
+    async (asset: AssetDTO, x: number, y: number) => {
+      await addNode({
+        kind: 'asset',
+        ref_id: asset.id,
+        title: asset.title || asset.id,
+        body_md: asset.summary || asset.excerpt || '',
+        x,
+        y,
+        w: 256,
+        h: 196,
+      })
+    },
+    [addNode],
+  )
+
+  const patchNode = useCallback(
+    async (node: CanvasNodeDTO, patch: Parameters<typeof updateCanvasNode>[1]) => {
+      if (readOnly) return
+      applyLocalNodes((prev) => prev.map((n) => (n.id === node.id ? { ...n, ...patch } : n)))
+      try {
+        const updated = await updateCanvasNode(node.id, patch)
+        applyLocalNodes((prev) => prev.map((n) => (n.id === node.id ? updated : n)))
+        invalidateBoard()
+      } catch (err) {
+        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+        invalidateBoard()
+      }
+    },
+    [applyLocalNodes, invalidateBoard, pushToast, readOnly],
+  )
+
+  const duplicateNode = useCallback(
+    async (node: CanvasNodeDTO) => {
+      const created = await addNode({
+        kind: node.kind,
+        ref_id: node.ref_id,
+        title: node.title,
+        body_md: node.body_md,
+        x: node.x + 32,
+        y: node.y + 32,
+        w: node.w,
+        h: node.h,
+        color: node.color,
+        collapsed: node.collapsed,
+      })
+      if (created) pushToast({ tone: 'success', title: st('canvas.nodeDuplicatedToast') })
+    },
+    [addNode, pushToast, st],
+  )
+
+  const cycleNodeColor = useCallback(
+    (node: CanvasNodeDTO) => {
+      void patchNode(node, { color: cycleCanvasColor(node.color) })
+    },
+    [patchNode],
+  )
+
+  const removeNode = useCallback(
+    async (node: CanvasNodeDTO) => {
+      if (readOnly) return
+      applyLocalNodes((prev) => prev.filter((n) => n.id !== node.id))
+      applyLocalEdges((prev) =>
+        prev.filter((e) => e.source_node_id !== node.id && e.target_node_id !== node.id),
+      )
+      try {
+        await deleteCanvasNode(node.id)
+        invalidateBoard()
+        pushToast({ tone: 'info', title: st('canvas.nodeDeletedToast') })
+        let restoredId = ''
+        recordUndo({
+          label: st('canvas.undoDelete'),
+          undo: async () => {
+            const recreated = await createCanvasNode({
+              board_id: boardId,
+              kind: node.kind,
+              ref_id: node.ref_id,
+              title: node.title,
+              body_md: node.body_md,
+              x: node.x,
+              y: node.y,
+              w: node.w,
+              h: node.h,
+              color: node.color,
+              collapsed: node.collapsed,
+              z_index: node.z_index,
+            })
+            restoredId = recreated.id
+            invalidateBoard()
+          },
+          redo: async () => {
+            if (restoredId) {
+              await deleteCanvasNode(restoredId)
+              invalidateBoard()
+            }
+          },
+        })
+      } catch (err) {
+        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+        invalidateBoard()
+      }
+    },
+    [applyLocalEdges, applyLocalNodes, boardId, invalidateBoard, pushToast, readOnly, recordUndo, st],
+  )
+
+  const addEdge = useCallback(
+    async (sourceId: string, targetId: string) => {
+      if (readOnly || !sourceId || !targetId || sourceId === targetId) return
+      const exists = edges.some(
+        (e) => e.source_node_id === sourceId && e.target_node_id === targetId,
+      )
+      if (exists) return
+      try {
+        const created = await createCanvasEdge({
+          board_id: boardId,
+          source_node_id: sourceId,
+          target_node_id: targetId,
+          style: 'solid',
+        })
+        applyLocalEdges((prev) => [...prev, created])
+        invalidateBoard()
+        pushToast({ tone: 'success', title: st('canvas.edgeAddedToast') })
+        let edgeId = created.id
+        recordUndo({
+          label: st('canvas.undoEdge'),
+          undo: async () => {
+            await deleteCanvasEdge(edgeId)
+            invalidateBoard()
+          },
+          redo: async () => {
+            const next = await createCanvasEdge({
+              board_id: boardId,
+              source_node_id: sourceId,
+              target_node_id: targetId,
+              style: 'solid',
+            })
+            edgeId = next.id
+            invalidateBoard()
+          },
+        })
+      } catch (err) {
+        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      }
+    },
+    [applyLocalEdges, boardId, edges, invalidateBoard, pushToast, readOnly, recordUndo, st],
+  )
+
+  const removeEdge = useCallback(
+    async (edge: CanvasEdgeDTO) => {
+      if (readOnly) return
+      applyLocalEdges((prev) => prev.filter((e) => e.id !== edge.id))
+      try {
+        await deleteCanvasEdge(edge.id)
+        invalidateBoard()
+        pushToast({ tone: 'info', title: st('canvas.edgeRemovedToast') })
+      } catch (err) {
+        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+        invalidateBoard()
+      }
+    },
+    [applyLocalEdges, invalidateBoard, pushToast, readOnly, st],
+  )
+
+  const runLocalUndo = useCallback(async () => {
+    const entry = historyPast[historyPast.length - 1]
+    if (!entry) return
+    setHistoryPast((prev) => prev.slice(0, -1))
+    setHistoryFuture((prev) => [entry, ...prev])
+    await entry.undo()
+  }, [historyPast])
+
+  const runLocalRedo = useCallback(async () => {
+    const entry = historyFuture[0]
+    if (!entry) return
+    setHistoryFuture((prev) => prev.slice(1))
+    setHistoryPast((prev) => [...prev, entry])
+    await entry.redo()
+  }, [historyFuture])
+
+  return {
+    isLoading: boardQuery.isLoading,
+    nodes,
+    edges,
+    applyLocalNodes,
+    commitGeometryMove,
+    addNode,
+    addTaskNodeAt,
+    mountAssetNodeAt,
+    patchNode,
+    duplicateNode,
+    cycleNodeColor,
+    removeNode,
+    addEdge,
+    removeEdge,
+    canUndo: historyPast.length > 0,
+    canRedo: historyFuture.length > 0,
+    runLocalUndo,
+    runLocalRedo,
+  }
+}

@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Bot, Flame, Kanban, List, Plus, Search, User } from 'lucide-react'
+import { Bot, CheckSquare, LayoutDashboard, Plus, Search, User } from 'lucide-react'
 import { acpQueryKeys, listAcpAgents } from '../../api/endpoints/acp'
+import { canvasQueryKeys, createCanvasNode } from '../../api/endpoints/canvas'
+import { listResearchDigests, researchQueryKeys } from '../../api/endpoints/research'
 import {
   createTask,
   deleteTask,
@@ -17,29 +19,32 @@ import {
   type UpdateTaskRequest,
 } from '../../api/endpoints/tasks'
 import { listTopics, topicsQueryKeys } from '../../api/endpoints/topics'
-import { buildBuildUrl } from '../../app/router'
+import { listAssets } from '../../api/endpoints/vault'
+import { buildBuildUrl, buildLibraryUrl } from '../../app/router'
 import { MENTION_CANDIDATES_QUERY_KEY } from '../../components/markdown/mentionSources'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { PageFrame } from '../../components/ui/PageFrame'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useI18n } from '../../i18n'
+import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
+import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { SpatialCanvas } from './SpatialCanvas'
 import { TaskDetailModal } from './TaskDetailModal'
 import {
-  isTodayFocusTask,
   sortTasksForDisplay,
   TASK_PRIORITIES,
   taskPriorityLabelKey,
 } from './taskHelpers'
-import { TaskKanbanBoard } from './TaskKanbanBoard'
 import { TaskListView } from './TaskListView'
 
-type TasksViewMode = 'kanban' | 'list' | 'today'
+type TasksViewMode = 'canvas' | 'checklist'
 type AssigneeFilter = 'all' | 'user' | 'agent'
 
 export function TasksPage() {
   const { t } = useI18n()
+  const { st } = useM13SpatialT()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -49,7 +54,7 @@ export function TasksPage() {
   const revealAiDrawer = useUIStore((s) => s.revealAiDrawer)
   const setActiveSessionId = useUIStore((s) => s.setActiveSessionId)
 
-  const [viewMode, setViewMode] = useState<TasksViewMode>('kanban')
+  const [viewMode, setViewMode] = useState<TasksViewMode>('canvas')
   const [priorityFilter, setPriorityFilter] = useState<string>('all')
   const [topicFilter, setTopicFilter] = useState<string>('all')
   const [assigneeFilter, setAssigneeFilter] = useState<AssigneeFilter>('all')
@@ -59,11 +64,7 @@ export function TasksPage() {
     open: boolean
     task: TaskDTO | null
     initialStatus: TaskStatus
-  }>({
-    open: false,
-    task: null,
-    initialStatus: 'todo',
-  })
+  }>({ open: false, task: null, initialStatus: 'todo' })
 
   const tasksQuery = useQuery({
     queryKey: tasksQueryKeys.all,
@@ -79,10 +80,23 @@ export function TasksPage() {
     queryFn: ({ signal }) => listAcpAgents(signal),
     staleTime: 30_000,
   })
+  const assetsQuery = useQuery({
+    queryKey: queryKeys.vaultAssets({ limit: 48 }),
+    queryFn: ({ signal }) => listAssets({ limit: 48 }, signal),
+    staleTime: 30_000,
+  })
+  const digestsQuery = useQuery({
+    queryKey: researchQueryKeys.digests({ limit: 24 }),
+    queryFn: ({ signal }) => listResearchDigests({ limit: 24 }, signal),
+    staleTime: 30_000,
+    retry: false,
+  })
 
   const allTasks = useMemo(() => tasksQuery.data?.items ?? [], [tasksQuery.data?.items])
   const topics = useMemo(() => topicsQuery.data?.items ?? [], [topicsQuery.data?.items])
   const agents = useMemo(() => agentsQuery.data?.items ?? [], [agentsQuery.data?.items])
+  const assets = useMemo(() => assetsQuery.data?.items ?? [], [assetsQuery.data?.items])
+  const digests = useMemo(() => digestsQuery.data?.digests ?? [], [digestsQuery.data?.digests])
 
   const deepLinkTaskId = searchParams.get('task')
   const urlNewModal = !daemonReadonly && searchParams.get('new') === '1'
@@ -94,16 +108,10 @@ export function TasksPage() {
   const activeModalOpen = modalState.open || Boolean(deepLinkedTask) || urlNewModal
   const activeModalTask = modalState.open ? modalState.task : deepLinkedTask
 
-  const { topicLookup, moduleLookup } = useMemo(() => {
+  const topicLookup = useMemo(() => {
     const tMap = new Map<string, { name: string; color?: string }>()
-    const mMap = new Map<string, { name: string; topicId: string }>()
-    for (const tp of topics) {
-      tMap.set(tp.id, { name: tp.name, color: tp.color })
-      for (const m of tp.modules ?? []) {
-        mMap.set(m.id, { name: m.name, topicId: tp.id })
-      }
-    }
-    return { topicLookup: tMap, moduleLookup: mMap }
+    for (const tp of topics) tMap.set(tp.id, { name: tp.name, color: tp.color })
+    return tMap
   }, [topics])
 
   const filteredTasks = useMemo(() => {
@@ -121,13 +129,13 @@ export function TasksPage() {
     return sortTasksForDisplay(list)
   }, [allTasks, assigneeFilter, priorityFilter, search, topicFilter])
 
-  const todayTasks = useMemo(() => filteredTasks.filter(isTodayFocusTask), [filteredTasks])
   const openCount = useMemo(() => allTasks.filter((i) => i.status !== 'done').length, [allTasks])
   const doneCount = allTasks.length - openCount
 
   const invalidate = () => {
     void qc.invalidateQueries({ queryKey: tasksQueryKeys.all })
     void qc.invalidateQueries({ queryKey: topicsQueryKeys.all })
+    void qc.invalidateQueries({ queryKey: canvasQueryKeys.board('default') })
     void qc.invalidateQueries({ queryKey: ['tagEntities'] })
     void qc.invalidateQueries({ queryKey: MENTION_CANDIDATES_QUERY_KEY })
   }
@@ -143,7 +151,20 @@ export function TasksPage() {
   }
 
   const handleCreate = async (payload: CreateTaskRequest) => {
-    await createTask(payload)
+    const created = await createTask(payload)
+    if (viewMode === 'canvas') {
+      await createCanvasNode({
+        board_id: 'default',
+        kind: 'task',
+        ref_id: created.id,
+        title: created.title,
+        body_md: created.description_md || '',
+        x: 120 + (allTasks.length % 4) * 72,
+        y: 100 + (allTasks.length % 3) * 64,
+        w: 268,
+        h: 146,
+      }).catch(() => {})
+    }
     invalidate()
     pushToast({ tone: 'success', title: t('tasks.createdToast') })
   }
@@ -221,8 +242,10 @@ export function TasksPage() {
     <PageFrame
       testId="tasks-page"
       title={t('tasks.title')}
-      subtitle={`${t('tasks.subtitle')} · ${t('tasks.openCountSummary', { open: openCount, done: doneCount })}`}
-      bottomClearance
+      subtitle={`${st('canvas.subtitle')} · ${t('tasks.openCountSummary', { open: openCount, done: doneCount })}`}
+      noPadding={viewMode === 'canvas'}
+      scrollBody={viewMode === 'checklist'}
+      bottomClearance={viewMode === 'checklist'}
       actions={
         <>
           <SegmentedPill<TasksViewMode>
@@ -231,9 +254,19 @@ export function TasksPage() {
             size="xs"
             ariaLabel={t('tasks.viewToggleAria')}
             options={[
-              { value: 'kanban', label: t('tasks.viewKanban'), icon: <Kanban className="h-3 w-3" />, testId: 'tasks-view-kanban' },
-              { value: 'list', label: t('tasks.viewList'), icon: <List className="h-3 w-3" />, testId: 'tasks-view-list' },
-              { value: 'today', label: t('tasks.viewToday'), icon: <Flame className="h-3 w-3" />, count: todayTasks.length, testId: 'tasks-view-today' },
+              {
+                value: 'canvas',
+                label: st('canvas.viewSpatial'),
+                icon: <LayoutDashboard className="h-3 w-3" />,
+                testId: 'tasks-view-canvas',
+              },
+              {
+                value: 'checklist',
+                label: st('canvas.viewChecklist'),
+                icon: <CheckSquare className="h-3 w-3" />,
+                count: openCount,
+                testId: 'tasks-view-checklist',
+              },
             ]}
           />
           {!daemonReadonly && (
@@ -250,71 +283,74 @@ export function TasksPage() {
         </>
       }
       toolbar={
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex h-7 items-center gap-1.5 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 focus-within:border-[var(--line-strong)]">
-              <Search className="h-3 w-3 text-[var(--ink-3)]" />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                data-testid="tasks-search-input"
-                placeholder={t('tasks.searchPlaceholder')}
-                className="w-36 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none sm:w-44"
+        viewMode === 'checklist' ? (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex h-7 items-center gap-1.5 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 focus-within:border-[var(--line-strong)]">
+                <Search className="h-3 w-3 text-[var(--ink-3)]" />
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  data-testid="tasks-search-input"
+                  placeholder={t('tasks.searchPlaceholder')}
+                  className="w-36 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none sm:w-44"
+                />
+              </div>
+
+              <CustomSelect
+                value={priorityFilter}
+                onChange={(v) => setPriorityFilter(v as TaskPriority | 'all')}
+                options={priorityOptions}
+                variant="compact"
+                ariaLabel={t('tasks.filterPriorityAria')}
+                dataTestId="tasks-filter-priority"
+                className="w-32"
+              />
+              <CustomSelect
+                value={topicFilter}
+                onChange={setTopicFilter}
+                options={topicOptions}
+                variant="compact"
+                ariaLabel={t('tasks.filterTopicAria')}
+                dataTestId="tasks-filter-topic"
+                className="w-36"
               />
             </div>
 
-            <CustomSelect
-              value={priorityFilter}
-              onChange={(v) => setPriorityFilter(v as TaskPriority | 'all')}
-              options={priorityOptions}
-              variant="compact"
-              ariaLabel={t('tasks.filterPriorityAria')}
-              dataTestId="tasks-filter-priority"
-              className="w-32"
+            <SegmentedPill<AssigneeFilter>
+              value={assigneeFilter}
+              onChange={setAssigneeFilter}
+              size="xs"
+              ariaLabel={t('tasks.filterAssigneeAria')}
+              options={[
+                { value: 'all', label: t('tasks.assigneeAll'), testId: 'tasks-assignee-filter-all' },
+                { value: 'user', label: t('tasks.assigneeUser'), icon: <User className="h-3 w-3" />, testId: 'tasks-assignee-filter-user' },
+                { value: 'agent', label: t('tasks.assigneeAgent'), icon: <Bot className="h-3 w-3" />, testId: 'tasks-assignee-filter-agent' },
+              ]}
             />
-            <CustomSelect
-              value={topicFilter}
-              onChange={setTopicFilter}
-              options={topicOptions}
-              variant="compact"
-              ariaLabel={t('tasks.filterTopicAria')}
-              dataTestId="tasks-filter-topic"
-              className="w-36"
-            />
-          </div>
-
-          <SegmentedPill<AssigneeFilter>
-            value={assigneeFilter}
-            onChange={setAssigneeFilter}
-            size="xs"
-            ariaLabel={t('tasks.filterAssigneeAria')}
-            options={[
-              { value: 'all', label: t('tasks.assigneeAll'), testId: 'tasks-assignee-filter-all' },
-              { value: 'user', label: t('tasks.assigneeUser'), icon: <User className="h-3 w-3" />, testId: 'tasks-assignee-filter-user' },
-              { value: 'agent', label: t('tasks.assigneeAgent'), icon: <Bot className="h-3 w-3" />, testId: 'tasks-assignee-filter-agent' },
-            ]}
-          />
-        </>
+          </>
+        ) : undefined
       }
     >
-      {viewMode === 'kanban' ? (
-        <TaskKanbanBoard
-          tasks={filteredTasks}
-          topicLookup={topicLookup}
-          moduleLookup={moduleLookup}
+      {viewMode === 'canvas' ? (
+        <SpatialCanvas
+          tasks={allTasks}
+          topics={topics}
+          assets={assets}
+          digests={digests}
           readOnly={daemonReadonly}
           runningTaskId={runningTaskId}
-          onSelectTask={(task) => setModalState({ open: true, task, initialStatus: task.status })}
-          onCreateInStatus={(status) => setModalState({ open: true, task: null, initialStatus: status })}
-          onMoveStatus={(task, next) => void handleMoveStatus(task, next)}
-          onToggleDone={(task) => void handleToggleDone(task)}
+          onToggleTaskDone={(task) => void handleToggleDone(task)}
           onRunAgent={(task) => void handleRunAgent(task)}
+          onOpenTask={(task) => setModalState({ open: true, task, initialStatus: task.status })}
+          onOpenAsset={(aid) => navigate(buildLibraryUrl({ asset: aid }))}
+          onOpenTopic={(tid) => navigate(`/topics?topic=${encodeURIComponent(tid)}`)}
         />
       ) : (
         <TaskListView
-          testId={viewMode === 'today' ? 'tasks-today-list' : 'tasks-flat-list'}
-          tasks={viewMode === 'today' ? todayTasks : filteredTasks}
-          emptyText={viewMode === 'today' ? t('tasks.emptyToday') : t('tasks.emptyAll')}
+          testId="tasks-compact-checklist"
+          tasks={filteredTasks}
+          emptyText={t('tasks.emptyAll')}
           topicLookup={topicLookup}
           readOnly={daemonReadonly}
           runningTaskId={runningTaskId}
@@ -322,6 +358,9 @@ export function TasksPage() {
           onToggleDone={(task) => void handleToggleDone(task)}
           onMoveStatus={(task, next) => void handleMoveStatus(task, next)}
           onRunAgent={(task) => void handleRunAgent(task)}
+          onQuickAddTask={async (title) => {
+            await handleCreate({ title, status: 'todo', priority: 'p2', assignee_kind: 'user' })
+          }}
         />
       )}
 

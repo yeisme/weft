@@ -1,10 +1,15 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { Check, Star } from 'lucide-react'
 import { formatTagLabel, resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO, AssetStage } from '../../api/types.gen'
 import { useI18n } from '../../i18n'
 import { localizeMediaBadge, useLibraryCraftT } from '../../i18n/libraryCraftCopy'
-import { useUIStore, type CardScale, type LibraryViewMode } from '../../state/ui'
+import {
+  getTileDensity,
+  tileSizeToCardScale,
+  useLibraryZoomStore,
+} from '../../state/libraryZoom'
+import type { LibraryViewMode } from '../../state/ui'
 import { AssetTile } from './AssetTile'
 import { resolveAssetMediaKind } from './media/mediaKind'
 import { useVirtualGrid } from './useVirtualGrid'
@@ -20,23 +25,9 @@ interface VirtualAssetGridProps {
   onToggleCheck: (assetId: string) => void
   onQuickRate?: (asset: AssetDTO, rating: number) => void
   onAdvanceStage?: (asset: AssetDTO, nextStage: AssetStage) => void
+  onContextMenuAsset?: (e: ReactMouseEvent, asset: AssetDTO) => void
   onColumnsChange?: (columns: number) => void
   footer?: ReactNode
-}
-
-const SCALE_METRICS: Record<
-  CardScale,
-  {
-    justifiedMinCol: number
-    gridMinCol: number
-    justifiedHeight: number
-    gridHeight: number
-    gap: number
-  }
-> = {
-  sm: { justifiedMinCol: 172, gridMinCol: 164, justifiedHeight: 174, gridHeight: 176, gap: 10 },
-  md: { justifiedMinCol: 244, gridMinCol: 228, justifiedHeight: 222, gridHeight: 226, gap: 14 },
-  lg: { justifiedMinCol: 344, gridMinCol: 326, justifiedHeight: 288, gridHeight: 292, gap: 16 },
 }
 
 function tileAspectRatio(asset: AssetDTO): number {
@@ -52,6 +43,29 @@ function tileAspectRatio(asset: AssetDTO): number {
   return 1.28
 }
 
+function computeAdaptiveMetrics(tileSizePx: number, viewMode: LibraryViewMode) {
+  const density = getTileDensity(tileSizePx)
+  if (viewMode === 'list') {
+    return { density, gap: 0, rowHeight: 52, minColWidth: tileSizePx }
+  }
+  const gap = density === 'compact' ? 7 : density === 'hero' ? 16 : 12
+  const minColWidth = viewMode === 'justified' ? Math.round(tileSizePx * 1.04) : tileSizePx
+  const heightRatio =
+    density === 'compact' ? 0.9 : density === 'hero' ? 0.84 : 0.92
+  const rowHeight = Math.max(112, Math.round(tileSizePx * heightRatio))
+  return { density, gap, rowHeight, minColWidth }
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  return (
+    target.tagName === 'INPUT' ||
+    target.tagName === 'TEXTAREA' ||
+    target.tagName === 'SELECT' ||
+    target.isContentEditable
+  )
+}
+
 export function VirtualAssetGrid({
   items,
   viewMode,
@@ -63,25 +77,25 @@ export function VirtualAssetGrid({
   onToggleCheck,
   onQuickRate,
   onAdvanceStage,
+  onContextMenuAsset,
   onColumnsChange,
   footer,
 }: VirtualAssetGridProps) {
   const { t } = useI18n()
   const { locale, lct } = useLibraryCraftT()
-  const cardScale = useUIStore((s) => s.cardScale)
+  const tileSizePx = useLibraryZoomStore((s) => s.tileSizePx)
+  const stepZoom = useLibraryZoomStore((s) => s.stepZoom)
+
   const scrollRef = useRef<HTMLDivElement>(null)
   const checkedSet = useMemo(() => new Set(selectedAssetIds), [selectedAssetIds])
   const anyChecked = selectedAssetIds.length > 0
 
   const isList = viewMode === 'list'
-  const metrics = SCALE_METRICS[cardScale] ?? SCALE_METRICS.md
-  const rowHeight = isList
-    ? 52
-    : viewMode === 'justified'
-      ? metrics.justifiedHeight
-      : metrics.gridHeight
-  const gap = isList ? 0 : metrics.gap
-  const minColWidth = viewMode === 'justified' ? metrics.justifiedMinCol : metrics.gridMinCol
+  const { density, gap, rowHeight, minColWidth } = useMemo(
+    () => computeAdaptiveMetrics(tileSizePx, viewMode),
+    [tileSizePx, viewMode],
+  )
+  const cardScale = tileSizeToCardScale(tileSizePx)
 
   const win = useVirtualGrid({
     containerRef: scrollRef,
@@ -95,6 +109,33 @@ export function VirtualAssetGrid({
   useEffect(() => {
     onColumnsChange?.(win.columns)
   }, [onColumnsChange, win.columns])
+
+  // Apple Photos continuous Ctrl/⌘+Wheel & ⌘+/⌘- zoom on gallery canvas
+  useEffect(() => {
+    if (isList) return
+    const el = scrollRef.current
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return
+      e.preventDefault()
+      stepZoom(e.deltaY < 0 ? 18 : -18)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((!e.metaKey && !e.ctrlKey) || e.altKey || isEditableTarget(e.target)) return
+      if (e.key === '+' || e.key === '=') {
+        e.preventDefault()
+        stepZoom(24)
+      } else if (e.key === '-' || e.key === '_') {
+        e.preventDefault()
+        stepZoom(-24)
+      }
+    }
+    el?.addEventListener('wheel', onWheel, { passive: false })
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      el?.removeEventListener('wheel', onWheel)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [isList, stepZoom])
 
   useEffect(() => {
     if (!selectedAssetId) return
@@ -129,6 +170,8 @@ export function VirtualAssetGrid({
       ref={scrollRef}
       data-testid="library-virtual-canvas"
       data-card-scale={cardScale}
+      data-tile-size={tileSizePx}
+      data-tile-density={density}
       className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-24"
     >
       {isList ? (
@@ -163,6 +206,7 @@ export function VirtualAssetGrid({
                     data-testid={`asset-row-${asset.id}`}
                     onClick={() => onSelectAsset(asset)}
                     onDoubleClick={() => onOpenAsset(asset)}
+                    onContextMenu={(e) => onContextMenuAsset?.(e, asset)}
                     style={{ height: 52 }}
                     className={`grid grid-cols-[28px_40px_minmax(0,2fr)_minmax(0,1.2fr)_88px_72px_88px] items-center gap-2 border-b border-[var(--line)] px-3.5 text-xs transition-colors cursor-pointer ${
                       isSelected ? 'bg-[var(--bg-active)]' : 'hover:bg-[var(--bg-hover)]'
@@ -263,6 +307,7 @@ export function VirtualAssetGrid({
                       anyChecked={anyChecked}
                       readOnly={readOnly}
                       cardScale={cardScale}
+                      density={density}
                       height={rowHeight}
                       onSelect={() => onSelectAsset(asset)}
                       onOpen={() => onOpenAsset(asset)}
@@ -272,6 +317,7 @@ export function VirtualAssetGrid({
                       }}
                       onQuickRate={onQuickRate}
                       onAdvanceStage={onAdvanceStage}
+                      onContextMenu={onContextMenuAsset}
                     />
                   </div>
                 ))}
@@ -299,6 +345,7 @@ export function VirtualAssetGrid({
                 anyChecked={anyChecked}
                 readOnly={readOnly}
                 cardScale={cardScale}
+                density={density}
                 height={rowHeight}
                 onSelect={() => onSelectAsset(asset)}
                 onOpen={() => onOpenAsset(asset)}
@@ -308,6 +355,7 @@ export function VirtualAssetGrid({
                 }}
                 onQuickRate={onQuickRate}
                 onAdvanceStage={onAdvanceStage}
+                onContextMenu={onContextMenuAsset}
               />
             ))}
           </div>

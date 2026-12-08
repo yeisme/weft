@@ -1,23 +1,21 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { BookmarkPlus } from 'lucide-react'
-import {
-  batchAssets,
-  getVaultFacets,
-  listAssets,
-  listCollections,
-  patchAsset,
-} from '../../api/endpoints/vault'
-import type { AssetDTO, AssetSortMode, AssetStage, QAStatus } from '../../api/types.gen'
+import { listAssets, listCollections } from '../../api/endpoints/vault'
+import type { AssetDTO, AssetSortMode } from '../../api/types.gen'
 import { buildLibraryUrl, parseLibraryUrlParams } from '../../app/router'
 import { Button } from '../../components/ui/Button'
+import { ContextMenu, useContextMenu } from '../../components/ui/ContextMenu'
+import { host } from '../../host'
 import { useI18n } from '../../i18n'
-import { useLibraryCraftT } from '../../i18n/libraryCraftCopy'
+import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
-import { LibraryFilterStrip } from './LibraryFilterStrip'
+import { ResearchWatchModal } from '../topics/ResearchWatchModal'
+import { buildAssetContextMenuItems } from './assetContextItems'
 import { toggleQueryPredicate } from './querySyntax'
+import { useLibraryAssetActions } from './useLibraryAssetActions'
 import { useLibraryIngest } from './useLibraryIngest'
 import { useLibraryKeyboard } from './useLibraryKeyboard'
 import { VirtualAssetGrid } from './VirtualAssetGrid'
@@ -34,14 +32,12 @@ const LibraryBatchBar = lazy(() =>
 
 export function LibraryPage() {
   const { t } = useI18n()
-  const { lct } = useLibraryCraftT()
-  const qc = useQueryClient()
+  const { st } = useM13SpatialT()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const urlParams = useMemo(() => parseLibraryUrlParams(searchParams), [searchParams])
 
   const viewMode = useUIStore((s) => s.viewMode)
-  const filterStripOpen = useUIStore((s) => s.filterStripOpen)
   const selectedAssetId = useUIStore((s) => s.selectedAssetId)
   const selectedAssetIds = useUIStore((s) => s.selectedAssetIds)
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
@@ -51,12 +47,23 @@ export function LibraryPage() {
   const clearSelection = useUIStore((s) => s.clearSelection)
   const openCaptureModal = useUIStore((s) => s.openCaptureModal)
   const openSmartFolderModal = useUIStore((s) => s.openSmartFolderModal)
-  const setUndoBanner = useUIStore((s) => s.setUndoBanner)
   const setLastQueryMs = useUIStore((s) => s.setLastQueryMs)
-  const pushToast = useUIStore((s) => s.pushToast)
 
   const [limit, setLimit] = useState(120)
   const [gridColumns, setGridColumns] = useState(4)
+  const [watchTargetAsset, setWatchTargetAsset] = useState<AssetDTO | null>(null)
+  const ctxMenu = useContextMenu<AssetDTO>()
+
+  const {
+    invalidateVault,
+    handleQuickQA,
+    handleQuickRate,
+    handleAdvanceStage,
+    handleAddAssetToCanvas,
+    handleDeleteAsset,
+    runBatch,
+  } = useLibraryAssetActions()
+
   const query = urlParams.q ?? ''
   const sort: AssetSortMode = urlParams.sort ?? 'newest'
 
@@ -73,12 +80,6 @@ export function LibraryPage() {
   const assetsQuery = useQuery({
     queryKey: queryKeys.vaultAssets(listParams),
     queryFn: ({ signal }) => listAssets(listParams, signal),
-  })
-
-  const facetsQuery = useQuery({
-    queryKey: queryKeys.vaultFacets,
-    queryFn: ({ signal }) => getVaultFacets(signal),
-    staleTime: 15_000,
   })
 
   const foldersQuery = useQuery({
@@ -103,13 +104,6 @@ export function LibraryPage() {
     [navigate, urlParams],
   )
 
-  const invalidateVault = useCallback(() => {
-    void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
-    void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
-    void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
-    void qc.invalidateQueries({ queryKey: queryKeys.tags })
-  }, [qc])
-
   const { fileInputRef, draggingOver, uploadFiles, handleImportTrigger } = useLibraryIngest({
     collectionId: urlParams.folder,
     writeDisabled: daemonReadonly,
@@ -122,58 +116,6 @@ export function LibraryPage() {
   const lightboxIndex = urlParams.asset ? items.findIndex((a) => a.id === urlParams.asset) : -1
   const lightboxAsset = lightboxIndex >= 0 ? items[lightboxIndex] : undefined
 
-  const handleQuickQA = useCallback(
-    async (asset: AssetDTO, qa: QAStatus) => {
-      if (daemonReadonly) return
-      const next = await patchAsset(asset.id, { qa_status: qa }, asset.etag)
-      qc.setQueryData(queryKeys.vaultAsset(next.id), next)
-      invalidateVault()
-    },
-    [daemonReadonly, invalidateVault, qc],
-  )
-
-  const handleQuickRate = useCallback(
-    async (asset: AssetDTO, rating: number) => {
-      if (daemonReadonly) return
-      try {
-        const next = await patchAsset(asset.id, { rating }, asset.etag)
-        qc.setQueryData(queryKeys.vaultAsset(next.id), next)
-        invalidateVault()
-        pushToast({
-          tone: 'success',
-          title:
-            rating > 0
-              ? t('library.ratedToast', { rating, title: asset.title || asset.id })
-              : t('library.ratingClearedToast', { title: asset.title || asset.id }),
-        })
-      } catch (err) {
-        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
-      }
-    },
-    [daemonReadonly, invalidateVault, pushToast, qc, t],
-  )
-
-  const handleAdvanceStage = useCallback(
-    async (asset: AssetDTO, nextStage: AssetStage) => {
-      if (daemonReadonly) return
-      try {
-        const next = await patchAsset(asset.id, { stage: nextStage }, asset.etag)
-        qc.setQueryData(queryKeys.vaultAsset(next.id), next)
-        invalidateVault()
-        pushToast({
-          tone: 'success',
-          title: lct('hover.stageAdvancedToast', {
-            stage: t(`stage.${nextStage}` as const),
-            title: asset.title || asset.id,
-          }),
-        })
-      } catch (err) {
-        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
-      }
-    },
-    [daemonReadonly, invalidateVault, lct, pushToast, qc, t],
-  )
-
   useLibraryKeyboard({
     items,
     columns: viewMode === 'list' ? 1 : gridColumns,
@@ -185,25 +127,40 @@ export function LibraryPage() {
     onRateAsset: (asset, rating) => void handleQuickRate(asset, rating),
   })
 
-  const runBatch = async (body: Omit<Parameters<typeof batchAssets>[0], 'asset_ids'>, label: string) => {
-    if (daemonReadonly || selectedAssetIds.length === 0) return
-    try {
-      const res = await batchAssets({ asset_ids: selectedAssetIds, ...body })
-      invalidateVault()
-      clearSelection()
-      const count = res.deleted > 0 ? res.deleted : res.updated
-      pushToast({ tone: 'success', title: t('library.batchApplied', { count }) })
-      if (res.change_id) {
-        setUndoBanner({ changeId: res.change_id, summary: `${label} (${count})` })
-      }
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
-    }
-  }
+  const contextItems = useMemo(() => {
+    const asset = ctxMenu.menu.data
+    if (!asset) return []
+    return buildAssetContextMenuItems({
+      asset,
+      readOnly: daemonReadonly,
+      t,
+      st,
+      onPreview: (a) => {
+        setSelectedAssetId(a.id)
+        updateUrl({ asset: a.id })
+      },
+      onOpenExternal: (url) => void host.openExternal(url),
+      onToggleStar: (a) => void handleQuickRate(a, a.rating >= 5 ? 0 : 5),
+      onSetStage: (a, nextStage) => void handleAdvanceStage(a, nextStage),
+      onAddToCanvas: (a) => void handleAddAssetToCanvas(a),
+      onStartResearchWatch: (a) => setWatchTargetAsset(a),
+      onDelete: (a) => void handleDeleteAsset(a),
+    })
+  }, [
+    ctxMenu.menu.data,
+    daemonReadonly,
+    handleAddAssetToCanvas,
+    handleAdvanceStage,
+    handleDeleteAsset,
+    handleQuickRate,
+    setSelectedAssetId,
+    st,
+    t,
+    updateUrl,
+  ])
 
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-[var(--bg-canvas)]">
-      {/* Hidden file picker for browser upload */}
       <input
         ref={fileInputRef}
         type="file"
@@ -216,18 +173,6 @@ export function LibraryPage() {
         }}
       />
 
-      {/* Optional collapsible glass filter strip */}
-      {filterStripOpen && (
-        <LibraryFilterStrip
-          query={query}
-          sort={sort}
-          facets={facetsQuery.data}
-          onChangeQuery={(nextQ) => updateUrl({ q: nextQ || undefined })}
-          onChangeSort={(nextSort) => updateUrl({ sort: nextSort })}
-        />
-      )}
-
-      {/* Save query as Smart Folder whisper bar */}
       {query && !selectedAssetIds.length && (
         <div className="mx-5 mt-3 flex items-center justify-between rounded-[11px] border border-[var(--line)] bg-[var(--bg-surface)]/85 px-3.5 py-1.5 text-[11px] text-[var(--ink-2)] shadow-2xs">
           <span className="truncate font-mono text-[10.5px]">
@@ -246,7 +191,6 @@ export function LibraryPage() {
         </div>
       )}
 
-      {/* Multi-select glass batch action bar */}
       {selectedAssetIds.length > 0 && !daemonReadonly && (
         <Suspense fallback={null}>
           <LibraryBatchBar
@@ -259,7 +203,6 @@ export function LibraryPage() {
         </Suspense>
       )}
 
-      {/* Main Content Canvas */}
       {assetsQuery.isLoading && items.length === 0 ? (
         <div className="flex flex-1 items-center justify-center text-xs text-[var(--ink-3)]">
           {t('common.loading')}
@@ -301,6 +244,10 @@ export function LibraryPage() {
           onToggleCheck={toggleSelectAssetId}
           onQuickRate={(asset, rating) => void handleQuickRate(asset, rating)}
           onAdvanceStage={(asset, nextStage) => void handleAdvanceStage(asset, nextStage)}
+          onContextMenuAsset={(e, asset) => {
+            setSelectedAssetId(asset.id)
+            ctxMenu.openMenu(e, asset)
+          }}
           onColumnsChange={setGridColumns}
           footer={
             items.length < total ? (
@@ -312,14 +259,35 @@ export function LibraryPage() {
         />
       )}
 
-      {/* Drag-and-drop overlay */}
       {draggingOver && (
         <div className="pointer-events-none absolute inset-4 z-40 flex items-center justify-center rounded-[18px] border-2 border-dashed border-[var(--signal)] bg-[var(--bg-glass-strong)] text-sm font-medium text-[var(--ink)] backdrop-blur-md">
           {t('library.dropHint')}
         </div>
       )}
 
-      {/* Lazy Universal Media Lightbox */}
+      <ContextMenu
+        open={ctxMenu.menu.open}
+        x={ctxMenu.menu.x}
+        y={ctxMenu.menu.y}
+        items={contextItems}
+        onClose={ctxMenu.closeMenu}
+        ariaLabel={st('ctx.menuAria')}
+        testId="asset-context-menu"
+      />
+
+      {watchTargetAsset && (
+        <ResearchWatchModal
+          key={`watch-asset-${watchTargetAsset.id}`}
+          open
+          targetKind="asset"
+          targetId={watchTargetAsset.id}
+          defaultName={watchTargetAsset.title || watchTargetAsset.id}
+          defaultUrls={watchTargetAsset.source_url ? [watchTargetAsset.source_url] : []}
+          readOnly={daemonReadonly}
+          onClose={() => setWatchTargetAsset(null)}
+        />
+      )}
+
       {lightboxAsset && (
         <Suspense fallback={null}>
           <AssetLightbox

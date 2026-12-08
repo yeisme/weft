@@ -15,6 +15,7 @@ import {
   topicStatusLabelKey,
   topicStatusTone,
 } from './topicHelpers'
+import { ResearchWatchPanel } from './ResearchWatchPanel'
 import { TopicModuleCard } from './TopicModuleCard'
 
 type KindFilter = 'all' | ModuleKind
@@ -168,6 +169,15 @@ export function TopicModuleWorkspace({
           ))}
         </div>
       )}
+
+      <ResearchWatchPanel
+        targetKind="topic"
+        targetId={topic.id}
+        defaultName={topic.name}
+        assetsById={assetsById}
+        readOnly={readOnly}
+        onOpenAsset={onOpenAsset}
+      />
     </PageFrame>
   )
 }

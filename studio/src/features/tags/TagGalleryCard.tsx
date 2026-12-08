@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react'
-import { Filter, GitMerge, Pencil, Pin, Trash2 } from 'lucide-react'
+import { Eye, Filter, GitMerge, Pencil, Pin, Trash2 } from 'lucide-react'
 import type { TagWithPreviewDTO } from '../../api/endpoints/tags'
 import { Button } from '../../components/ui/Button'
+import { ContextMenu, useContextMenu, type ContextMenuItem } from '../../components/ui/ContextMenu'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
 import { useLibraryCraftT } from '../../i18n/libraryCraftCopy'
+import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { TagCollagePreview } from './TagCollagePreview'
 
 export const TAG_DRAG_MIME = 'application/x-weft-tag-key'
@@ -47,9 +49,66 @@ export function TagGalleryCard({
   const { t } = useI18n()
   const { ct } = useCraftT()
   const { lct } = useLibraryCraftT()
+  const { st } = useM13SpatialT()
   const [mode, setMode] = useState<'idle' | 'rename' | 'merge'>('idle')
   const [draft, setDraft] = useState('')
   const [isDropTarget, setIsDropTarget] = useState(false)
+  const ctxMenu = useContextMenu()
+
+  const contextItems = useMemo<ContextMenuItem[]>(() => {
+    const items: ContextMenuItem[] = [
+      {
+        id: 'preview',
+        label: st('ctx.previewTag'),
+        icon: <Eye className="h-3.5 w-3.5" />,
+        onSelect: onOpenPreview,
+      },
+      {
+        id: 'filter',
+        label: st('ctx.filterLibraryByTag'),
+        icon: <Filter className="h-3.5 w-3.5" />,
+        onSelect: onFilter,
+      },
+    ]
+    if (!readOnly) {
+      items.push(
+        { id: 'div-1', divider: true },
+        {
+          id: 'pin',
+          label: tag.pinned ? st('ctx.unpinTag') : st('ctx.pinTag'),
+          icon: <Pin className="h-3.5 w-3.5" />,
+          onSelect: () => void onTogglePin(),
+        },
+        {
+          id: 'rename',
+          label: st('ctx.renameTag'),
+          icon: <Pencil className="h-3.5 w-3.5" />,
+          onSelect: () => {
+            setMode('rename')
+            setDraft(tag.key)
+          },
+        },
+        {
+          id: 'merge',
+          label: st('ctx.mergeTag'),
+          icon: <GitMerge className="h-3.5 w-3.5" />,
+          onSelect: () => {
+            setMode('merge')
+            setDraft('')
+          },
+        },
+        { id: 'div-2', divider: true },
+        {
+          id: 'delete',
+          label: st('ctx.deleteTag'),
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          danger: true,
+          onSelect: () => void onDelete(),
+        },
+      )
+    }
+    return items
+  }, [onDelete, onFilter, onOpenPreview, onTogglePin, readOnly, st, tag.key, tag.pinned])
 
   const previews = useMemo(() => (tag.preview_assets ?? []).slice(0, 4), [tag.preview_assets])
 
@@ -130,6 +189,7 @@ export function TagGalleryCard({
       }}
       data-testid={`tag-gallery-card-${tag.key}`}
       data-selected={selected ? 'true' : undefined}
+      onContextMenu={(e) => ctxMenu.openMenu(e)}
       className={`weft-card-interactive group relative flex flex-col overflow-hidden rounded-[14px] bg-[var(--bg-surface)] ${
         selected ? 'ring-2 ring-[var(--signal)] ring-offset-1 ring-offset-[var(--bg-canvas)]' : ''
       }`}
@@ -303,6 +363,16 @@ export function TagGalleryCard({
           </span>
         </div>
       )}
+
+      <ContextMenu
+        open={ctxMenu.menu.open}
+        x={ctxMenu.menu.x}
+        y={ctxMenu.menu.y}
+        items={contextItems}
+        onClose={ctxMenu.closeMenu}
+        ariaLabel={st('ctx.menuAria')}
+        testId={`tag-context-menu-${tag.key}`}
+      />
     </article>
   )
 }

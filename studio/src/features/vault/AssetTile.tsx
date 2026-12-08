@@ -1,6 +1,8 @@
+import type { MouseEvent as ReactMouseEvent } from 'react'
 import { Check } from 'lucide-react'
 import type { AssetDTO, AssetStage } from '../../api/types.gen'
 import { useLibraryCraftT } from '../../i18n/libraryCraftCopy'
+import type { TileDensity } from '../../state/libraryZoom'
 import type { CardScale } from '../../state/ui'
 import { AssetCardHoverBar } from './AssetCardHoverBar'
 import { AssetCardPreview } from './AssetCardPreview'
@@ -13,12 +15,14 @@ export interface AssetTileProps {
   anyChecked: boolean
   readOnly?: boolean
   cardScale?: CardScale
+  density?: TileDensity
   height?: number
   onSelect: () => void
   onOpen: () => void
-  onToggleCheck: (e: React.MouseEvent) => void
+  onToggleCheck: (e: ReactMouseEvent) => void
   onQuickRate?: (asset: AssetDTO, rating: number) => void
   onAdvanceStage?: (asset: AssetDTO, nextStage: AssetStage) => void
+  onContextMenu?: (e: ReactMouseEvent, asset: AssetDTO) => void
 }
 
 export function AssetTile({
@@ -28,16 +32,19 @@ export function AssetTile({
   anyChecked,
   readOnly = false,
   cardScale = 'md',
+  density,
   height,
   onSelect,
   onOpen,
   onToggleCheck,
   onQuickRate,
   onAdvanceStage,
+  onContextMenu,
 }: AssetTileProps) {
   const { lct } = useLibraryCraftT()
   const kind = resolveAssetMediaKind(asset)
   const isVisualTile = kind === 'image' || kind === 'video'
+  const isCompact = density === 'compact'
 
   const ringClass = active
     ? 'ring-2 ring-[var(--signal)] ring-offset-1 ring-offset-[var(--bg-canvas)]'
@@ -53,11 +60,15 @@ export function AssetTile({
         e.dataTransfer.setData('text/plain', `weft://asset/${asset.id}`)
         e.dataTransfer.effectAllowed = 'copyLink'
       }}
+      onContextMenu={(e) => onContextMenu?.(e, asset)}
       data-asset-tile="true"
       data-testid={`asset-tile-${asset.id}`}
+      data-density={density ?? 'standard'}
       data-selected={active ? 'true' : undefined}
       style={height ? { height } : undefined}
-      className={`weft-card-interactive group relative flex w-full flex-col overflow-hidden rounded-[14px] bg-[var(--bg-surface)] text-left ${ringClass}`}
+      className={`weft-card-interactive group relative flex w-full flex-col overflow-hidden bg-[var(--bg-surface)] text-left ${
+        isCompact ? 'rounded-[10px]' : 'rounded-[14px]'
+      } ${ringClass}`}
     >
       {/* Multi-select checkbox */}
       <button
@@ -68,7 +79,7 @@ export function AssetTile({
           onToggleCheck(e)
         }}
         className={`absolute ${
-          isVisualTile ? 'left-2 top-2' : 'bottom-2 right-2'
+          isVisualTile || isCompact ? 'left-2 top-2' : 'bottom-2 right-2'
         } z-20 flex h-4.5 w-4.5 items-center justify-center rounded-[5px] border transition-opacity cursor-pointer ${
           checked
             ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--accent-fg)] opacity-100'
@@ -105,7 +116,7 @@ export function AssetTile({
         }}
         className="flex h-full w-full flex-col overflow-hidden text-left cursor-pointer focus:outline-none"
       >
-        <AssetCardPreview asset={asset} cardScale={cardScale} />
+        <AssetCardPreview asset={asset} cardScale={cardScale} density={density} />
       </div>
     </div>
   )
