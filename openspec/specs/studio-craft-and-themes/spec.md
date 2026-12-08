@@ -24,21 +24,35 @@ Studio SHALL support four persisted themes via `data-theme`: `light` (Swiss Warm
 - **WHEN** the right drawer is in `collapsed` mode, slides open on edge hover, and the creator focuses the reply box or an agent is streaming chunks
 - **THEN** moving the pointer outside the drawer does not retract it until focus clears and streaming finishes
 
-### Requirement: Magazine-grade `WeftMarkdown` rendering and interactive checklists
+### Requirement: Hybrid live Markdown, readable `@[Title](weft://...)` mentions and 2-row Build chrome
 
-`WeftMarkdown` SHALL parse and render:
+`WeftMarkdown` and `LiveMarkdownEditor` SHALL parse, render and author:
 
 - YAML frontmatter (`--- ... ---`) as a compact metadata badge bar
-- interactive task checklists (`- [ ]` / `- [x]`) with `onToggleTask(lineIndex, nextChecked)` writeback in `ProjectEditor`
+- interactive task checklists (`- [ ]` / `- [x]`) with `onToggleTask(lineIndex, nextChecked)` writeback and 2-way `POST /api/v1/projects/{id}:sync-tasks` integration in `ProjectEditor`
 - `<details><summary>...</summary>...</details>` collapsible blocks and `:::note` / `:::tip` / `:::warn` semantic callouts
-- standalone `weft://asset/<id>` lines as horizontal visual asset preview cards (retaining compact chips for inline references)
+- readable multi-entity references `@[Title](weft://asset/<id>)`, `@[Title](weft://task/<id>)`, `@[Title](weft://topic/<id>)`, `@[Title](weft://module/<id>)` (100% backward-compatible with legacy bare `weft://asset/<id>`) and clickable inline `#tag` chips (never breaking `# Heading` syntax or hex colors like `#141413`)
+- standalone asset references as horizontal visual preview cards, inline asset references with thumbnail + hover macOS Quick Look popover, and task/topic/module chips navigating to `/tasks` or `/topics`
 - an editorial meta strip showing word/CJK character count, estimated reading time and heading outline navigation
 - code blocks (`WeftMarkdownCodeBlock`) with optional line numbers, language badge, collapse toggle for long blocks and theme-adaptive `--syn-*` colors
 
-#### Scenario: Toggle a checklist item from Build preview
+`LiveMarkdownEditor` SHALL split Markdown along block boundaries so unfocused blocks render via `WeftMarkdown` and clicking any block switches that block into an auto-growing `<textarea>` returning to rendered preview on blur or `⌘/Ctrl+Enter`. Build SHALL default to `Live` mode alongside `Split`, `Source` and `Preview` via `SegmentedPill`, compress its top chrome from 5 rows to 2 compact rows (reclaiming `+130px` of writing height with a collapsible `ProjectAssetStrip` glass popover), and insert readable `@[Title](weft://asset/<id>)` tokens rather than bare ULIDs.
 
-- **WHEN** a creator clicks an unchecked `- [ ]` checkbox in `ProjectEditor` preview
+`MarkdownMentionPopover` (portaled to `document.body` and viewport-clamped) SHALL trigger on `@` (filtering All / Assets / Tasks / Topics / Modules / Tags) and line-start `/` (block insert commands) in Build editors, and on `@` inside `AssetInspector` creator notes.
+
+#### Scenario: Author and live-preview a readable mention in Build
+
+- **WHEN** a creator clicks a paragraph in `LiveMarkdownEditor`, types `@` and selects an asset from `MarkdownMentionPopover`, then presses `⌘Enter`
+- **THEN** the editor inserts `@[Title](weft://asset/<id>)` (never a raw bare ULID) and immediately returns the block to live rendered preview with an asset chip and hover Quick Look
+
+#### Scenario: Toggle a checklist item from Build live preview
+
+- **WHEN** a creator clicks an unchecked `- [ ]` checkbox in `ProjectEditor` live or split preview
 - **THEN** `onToggleTask` updates the corresponding source line to `- [x]` without reformatting unrelated Markdown lines
+
+### Requirement: Primary workspace navigation for Tasks and Topics
+
+`LeftRail` (and `60px` `LeftRailCollapsed`) SHALL expose primary entries for `/tasks` (with open task count) and `/topics` (with active topic count) alongside existing creator flow routes, and `CommandPalette` (`⌘P`) SHALL jump directly to `/tasks` and `/topics`. All new pages SHALL reuse `PageFrame` (`bottomClearance`), `SegmentedPill`, `weft-glass-float` and `weft-card-interactive` across all four themes.
 
 ### Requirement: Tags Visual Gallery and pure-SVG Insights charts
 

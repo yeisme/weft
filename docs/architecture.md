@@ -9,13 +9,17 @@
 
 `WEFT_DATA` selects the data directory. Defaults include `~/Library/Application Support/weft` on macOS, the XDG data directory on Linux and the local app data directory on Windows. See [path resolution](../internal/platform/paths.go) and the [storage capability](../openspec/specs/vault-and-bitset-index/spec.md).
 
-### Schema evolution (Migrations 005 and 006)
+### Schema evolution (Migrations 005, 006 and 007)
 
 - **Migration `005_creator_workbench`** extended `assets` with creator lifecycle stage (initially `spark`), 0–5 rating, provenance, summary, excerpt, language and last-used timestamp; added Smart Folders (with 4 seeded built-in folders), `tag_groups`, `tag_meta`, `creator_projects`, ordered role-bearing `project_assets`, a 20-entry undoable `change_log` and five built-in Creator Skills. [Migration 005 SQL](../internal/vault/migrate/migrations/005_creator_workbench.up.sql)
 - **Migration `006_m10_acp_engine_i18n`** adds:
   - `acp_agents` (seeding built-in `weft-byok`), `agent_sessions` and `agent_messages` for unified BYOK, ACP stdio and headless CLI execution
   - `automation_rules` (seeding 3 disabled-by-default templates) and `automation_runs` for event-driven automation
   - `content_translations` (keyed by `entity_type`, `entity_id`, `locale` with SHA-256 `source_hash`) and `glossary_terms` for lossless bilingual versioning
+- **Migration `007_m12_tasks_topics_deploy`** adds:
+  - `topics` and `topic_modules` (`design`, `code`, `content`, `release`, `research`) linking assets, Build projects and tags into structured workspaces
+  - `creator_tasks` (`todo`, `in_progress`, `review`, `done`; priorities `p0`–`p3`; `user`/`agent` assignees; `source_md_line` for 2-way Build checklist sync)
+  - `deployments` recording `vercel`, `cloudflare` and offline `bundle` runs for single-pack storefronts and full Creator Hubs, with automatic `creator_projects.showcase_url` writeback on HTTPS project deploys
 
 ## Why browsing stays fast
 
@@ -31,11 +35,13 @@ The M8 final benchmark measured 0.0055 ms for a warm facet response, 0.0150 ms f
 CGO_ENABLED=0 go test -count=1 -v -run 'Test10kSubMillisecondPerformance|TestPostM8HTTP10kSpeedupReport' ./internal/vault/index ./internal/httpapi
 ```
 
-## Agents, dynamic engine and bilingual services
+## Agents, planning, bilingual and cloud deploy services
 
 - **Unified Agent Runtime (`internal/acp/`):** Dispatches `byok`, `acp_stdio` (JSON-RPC 2.0 over stdin/stdout) and `headless_cli` (`claude`, `codex`, `agy` or generic line-stream CLI) agents behind per-agent concurrency semaphores, timeout process-group kills (`Setpgid`), minimal environment allowlists and `allowed_dirs` checks. Publishes `agent.chunk` and `agent.status` over `GET /api/v1/events`. [ACP & dynamic engine guide](acp-and-engine.md)
 - **Event-Driven Dynamic Engine (`internal/engine/`):** Subscribes to `events.Hub` (`vault.asset`, `creator.tags`, `creator.project`), matches rules using the RAM `index.Engine`, enforces 30-second `(rule_id, entity_id)` deduplication and `depth <= 2` recursion caps, broadcasts `engine.run` and hot-reloads JSON/YAML rules and skills from `${WEFT_DATA}/engine/`. [ACP & dynamic engine spec](../openspec/specs/acp-and-dynamic-engine/spec.md)
-- **Bilingual & Translation Service (`internal/translate/`):** Protects fenced code, inline code, `weft://asset/<id>` URIs, URLs, YAML frontmatter keys and locked `glossary_terms` using `[[WEFT_KEEP_N]]` sentinels before translating via BYOK, ACP or honest `offline_glossary` fallback; broadcasts `translation.updated` and feeds bilingual `showcase.html` and `.weftpack` exports. [Bilingual guide](bilingual-and-translation.md)
+- **Tasks, Topics & Cross-Entity Tags (`internal/vault/store/`):** Persists `topics`, `topic_modules` and `creator_tasks`, reconciles Build Markdown `- [ ]`/`- [x]` checklists via `POST /api/v1/projects/{id}:sync-tasks`, dispatches task runs through `acp.Manager` (`POST /api/v1/tasks/{id}:run-agent`), aggregates assets/tasks/topics/modules per `#tag` (`GET /api/v1/tags/{key}/entities`) and broadcasts `creator.task` and `creator.topic` SSE events. [Tasks & topics guide](tasks-and-topics.md)
+- **Bilingual & Translation Service (`internal/translate/`):** Protects fenced code, inline code, readable `@[Title](weft://asset|task|topic|module/<id>)` mentions, legacy bare `weft://...` URIs, URLs, YAML frontmatter keys and locked `glossary_terms` using `[[WEFT_KEEP_N]]` sentinels before translating via BYOK, ACP or honest `offline_glossary` fallback; broadcasts `translation.updated` and feeds bilingual `showcase.html` and `.weftpack` exports. [Bilingual guide](bilingual-and-translation.md)
+- **Cloud Deploy Engine (`internal/deploy/`):** Detects local `vercel` / `wrangler` CLIs via `exec.LookPath` and `os.UserHomeDir()` / `os.UserConfigDir()`, verifies Vercel/Cloudflare tokens into owner-only `0600` `provider_credentials.json` (`deploy-vercel`, `deploy-cloudflare`), compiles zero-`allow-same-origin` bilingual single-pack storefronts or Creator Portfolio Hubs into offline `.zip` bundles (`index.html`, `vercel.json`, `wrangler.toml`, `README.deploy.md`) or deploys via Vercel API v13 / Cloudflare Pages while streaming `deploy.progress` SSE updates. [Vercel & Cloudflare deploy guide](deploy-vercel-cloudflare.md)
 
 ## Daemon, desktop and Studio
 
@@ -53,9 +59,9 @@ Studio uses Preact/Compat, TanStack Query for server data and Zustand for UI sta
 | Local app → media | Short-lived signed media capabilities bind asset, variant and expiry. Byte-range reads support seeking with HTTP 206. HTML and SVG receive `nosniff` and a sandbox CSP with an opaque origin (zero `allow-same-origin`). |
 | Web clipper → network | Accept public HTTP(S) URLs, reject embedded user information, validate redirects, resolve and check addresses at dial time and connect to a checked IP. The fetch client disables proxies, limits read size to 2 MiB and times out after 8 seconds. An unavailable page can still become a bookmark. |
 | Thought → storage | Redact recognized credentials and host paths in thought text and titles before hashing. Uploaded media retain their original bytes. Review rights and sensitivity flags before sharing. |
-| Provider → credential file | API keys live outside SQLite in `provider_credentials.json`. Atomic replacement uses mode `0600`. Reads require an owner-only regular file. Provider responses expose key presence as `has_api_key`. |
+| Provider & Cloud Deploy → credential file | LLM and cloud deploy tokens (`deploy-vercel`, `deploy-cloudflare`) live outside SQLite in `provider_credentials.json`. Atomic replacement uses mode `0600`. Reads require an owner-only regular file. Provider responses expose status and redacted accounts (`has_api_key`, `connected`, `auth_source`), never plaintext tokens. |
 | ACP / Headless CLI → subprocess | External binaries are opt-in (`enabled=0` until registered/enabled). Subprocesses inherit only minimal `PATH`/`HOME`/`LANG` + `env_allowlist`, validate `workdir` against `allowed_dirs`/Vault root, enforce `max_concurrency` and `timeout_sec` with `Setpgid` process-group cleanup, and emit Approve-Before-Apply proposals instead of silently mutating SQLite. |
 | Dynamic engine → rules | 30-second `(rule_id, entity_id)` deduplication, `depth <= 2` recursion cap, auditable `actor="engine:<slug>"` entries in `change_log` (undoable via `⌘Z`), and non-mutating `:test` dry-runs. |
-| Project → buyer | Public pack export, audit and single-language/bilingual `showcase.html` exclude `user-private` rights and non-normal sensitivity, validate HTTPS checkout URLs, and enforce zero `allow-same-origin` sandbox CSP. |
+| Project → buyer & static host | Public pack export, audit, single-language/bilingual `showcase.html` and offline `deploy/bundle.zip` exclude `user-private` rights and non-normal sensitivity, validate HTTPS checkout URLs, and enforce zero `allow-same-origin` sandbox CSP. |
 
 [Request middleware](../internal/httpapi/middleware.go) · [Media server](../internal/httpapi/media.go) · [Clipper](../internal/capture/capture.go) · [Credential storage](../internal/agent/credentials.go) · [Commercial contract](../openspec/specs/commercial-pack-and-showcase/spec.md)

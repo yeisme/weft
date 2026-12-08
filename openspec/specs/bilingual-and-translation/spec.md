@@ -30,17 +30,17 @@ Weft SHALL store locked terms in `glossary_terms(id, source_term, target_locale,
 
 1. Fenced code blocks (` ```lang ... ``` `)
 2. Inline code spans (`` `...` ``)
-3. Weft internal asset references (`weft://asset/<id>`)
+3. Readable Weft entity mentions (`@[Title](weft://asset/<id>)`, `@[Title](weft://task/<id>)`, `@[Title](weft://topic/<id>)`, `@[Title](weft://module/<id>)`) and legacy bare internal URIs (`weft://asset|task|topic|module/<id>`)
 4. URLs and paths
 5. YAML frontmatter keys
 6. Locked `glossary_terms`
 
 Restored output MUST contain zero leftover `[[WEFT_KEEP_` sentinel markers. When `persist: true`, the handler SHALL upsert `content_translations` with the current `source_hash` and emit `translation.updated` over SSE.
 
-#### Scenario: Translate Markdown containing TypeScript code and asset URIs
+#### Scenario: Translate Markdown containing TypeScript code and readable entity mentions
 
-- **WHEN** a client calls `POST /api/v1/translate:run` on a project containing a fenced TypeScript block and `weft://asset/<id>`
-- **THEN** the translated output preserves the exact fenced code block and exact `weft://asset/<id>` URI byte-for-byte with zero residual `[[WEFT_KEEP_` tokens
+- **WHEN** a client calls `POST /api/v1/translate:run` on a project containing a fenced TypeScript block, `@[Swiss Grid](weft://asset/<id>)` and a bare `weft://asset/<id>` URI
+- **THEN** the translated output preserves the exact fenced code block and both `weft://asset/<id>` references intact with zero residual `[[WEFT_KEEP_` tokens
 
 ### Requirement: Honest multi-backend translation fallback
 

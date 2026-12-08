@@ -71,3 +71,12 @@ A Smart Folder SHALL persist its SOOTY expression and expose its live count by c
 - **WHEN** a client requests `GET /api/v1/insights?locale=zh-CN` on a seeded vault
 - **THEN** any returned `next_actions` titles are in Chinese without English placeholders
 - **AND** `tag_cooccurrence` reports shared tag pairs with positive counts
+
+### Requirement: Cross-entity tag aggregation
+
+`GET /api/v1/tags/{key}/entities` SHALL return `{tag, assets, tasks, topics, modules}` aggregating every vault asset, `creator_tasks` item, `topics` entry and `topic_modules` item linked to the normalized tag key. Studio's `TagPreviewDrawer` SHALL provide `Assets`, `Tasks` and `Topics & Modules` segments via `SegmentedPill` backed by this endpoint.
+
+#### Scenario: Inspect all entities sharing a tag
+
+- **WHEN** a creator opens a `#tag` drawer or requests `GET /api/v1/tags/{key}/entities`
+- **THEN** the response includes matching `assets`, `tasks`, `topics` and `modules` arrays so creators can pivot across media, tasks and topic workspaces from one tag
