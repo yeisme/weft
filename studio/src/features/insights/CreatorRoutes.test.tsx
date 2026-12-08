@@ -7,6 +7,8 @@ import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { buildTierSummaryLine } from '../monetize/monetizeCopy'
+import { chooseDefaultVelocityMode } from './AdvancedCharts'
+import { buildDisambiguatedTagLabels } from './TagCooccurrenceMatrix'
 
 beforeEach(() => {
   setStudioLocale('en')
@@ -40,9 +42,9 @@ function mockApiFetch(requestedUrls?: string[]) {
           generated_at: '2026-12-07T09:00:00Z',
           index_stats: { indexed_assets: 120, last_query_ms: 0.12, cache_hit: true },
           tag_cooccurrence: [
-            { tag_a: 'ai', tag_b: 'ui', count: 14 },
-            { tag_a: 'ai', tag_b: 'paper', count: 8 },
-            { tag_a: 'ui', tag_b: 'paper', count: 6 },
+            { tag_a: 'design', tag_b: 'design-system', count: 14 },
+            { tag_a: 'design', tag_b: 'design-tokens', count: 8 },
+            { tag_a: 'design-system', tag_b: 'design-tokens', count: 6 },
           ],
           distribution: {
             total_assets: 120,
@@ -244,6 +246,59 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
     expect(screen.getByTestId('ring-mode-stage')).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(screen.getByTestId('ring-mode-source'))
     expect(screen.getByTestId('ring-mode-source')).toHaveAttribute('aria-pressed', 'true')
+
+    // Source mix renders labeled visual proportion bar + inline legend instead of raw "60 / 40 / 20"
+    expect(screen.getByTestId('insights-source-mix-bar')).toBeInTheDocument()
+    const mixLegend = screen.getByTestId('insights-source-mix-legend')
+    expect(mixLegend).toHaveTextContent('Local')
+    expect(mixLegend).toHaveTextContent('60')
+    expect(mixLegend).toHaveTextContent('Web')
+    expect(mixLegend).toHaveTextContent('40')
+    expect(mixLegend).toHaveTextContent('AI')
+    expect(mixLegend).toHaveTextContent('20')
+
+    // Old numbered "1 ·" / "2 ·" / "3 ·" section headings are gone
+    expect(screen.queryByRole('heading', { name: /^[123] ·/ })).not.toBeInTheDocument()
+
+    // Velocity chart supports 7d / 30d / Cumulative toggle
+    fireEvent.click(screen.getByTestId('velocity-mode-cumulative'))
+    expect(screen.getByTestId('insights-velocity-card')).toHaveAttribute(
+      'data-velocity-mode',
+      'cumulative',
+    )
+    fireEvent.click(screen.getByTestId('velocity-mode-30d'))
+    expect(screen.getByTestId('insights-velocity-card')).toHaveAttribute(
+      'data-velocity-mode',
+      '30d',
+    )
+
+    // Disambiguated co-occurrence matrix headers never collide for design / design-system / design-tokens
+    const colDesign = screen.getByTestId('cooccurrence-col-design').textContent
+    const colSys = screen.getByTestId('cooccurrence-col-design-system').textContent
+    const colTok = screen.getByTestId('cooccurrence-col-design-tokens').textContent
+    expect(new Set([colDesign, colSys, colTok]).size).toBe(3)
+
+    // Hovering a co-occurrence cell updates the full tooltip banner
+    fireEvent.mouseEnter(screen.getByTestId('cooccurrence-cell-design-design-system'))
+    expect(screen.getByTestId('cooccurrence-banner')).toHaveTextContent(
+      '#design × #design-system · 14 shared',
+    )
+
+    // Pure helpers: smart velocity default avoids flat dead line & disambiguates arbitrary tags
+    const sparse30 = Array.from({ length: 30 }, (_, i) => ({
+      date: `2026-11-${String(i + 1).padStart(2, '0')}`,
+      count: i === 29 ? 9 : 0,
+    }))
+    expect(chooseDefaultVelocityMode(sparse30)).toBe('cumulative')
+
+    const labels = buildDisambiguatedTagLabels([
+      'design',
+      'design-system',
+      'design-tokens',
+      'typography1',
+      'typography2',
+    ])
+    expect(new Set(Object.values(labels)).size).toBe(5)
   })
 
   it('renders Tags Visual Gallery & Table toggle, Bilingual Monetize Storefront, and AI/MCP Hub cleanly', async () => {
@@ -273,15 +328,26 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
     fireEvent.click(screen.getByRole('button', { name: /Monetize/i }))
     await waitFor(() => {
       expect(screen.getByTestId('monetize-page')).toBeInTheDocument()
+      expect(screen.getByTestId('monetize-kpi-bento')).toBeInTheDocument()
       expect(screen.getByTestId('monetize-row-prj_01')).toBeInTheDocument()
       expect(screen.getByTestId('license-personal-prj_01')).toBeInTheDocument()
       expect(screen.getByTestId('license-commercial-prj_01')).toBeInTheDocument()
       expect(screen.getByTestId('license-team-prj_01')).toBeInTheDocument()
       expect(screen.getByTestId('license-mit-prj_01')).toBeInTheDocument()
       expect(screen.getByTestId('pack-audit-badge-prj_01')).toHaveTextContent('6 eligible · 18.0 KB')
+      expect(screen.getByTestId('pack-audit-ring-prj_01')).toHaveTextContent('4/5 ready')
+      expect(screen.getByTestId('price-preset-free-prj_01')).toBeInTheDocument()
+      expect(screen.getByTestId('price-preset-usd19-prj_01')).toBeInTheDocument()
+      expect(screen.getByTestId('price-preset-usd49-prj_01')).toBeInTheDocument()
+      expect(screen.getByTestId('price-preset-cny99-prj_01')).toBeInTheDocument()
       expect(screen.getByTestId('checkout-url-prj_01')).toBeInTheDocument()
       expect(screen.getByTestId('record-sale-prj_01')).toBeInTheDocument()
     })
+
+    // Expanding PackAuditRing checklist & clicking Checkout URL Fix focuses the checkout input
+    fireEvent.click(screen.getByTestId('pack-audit-ring-prj_01'))
+    fireEvent.click(screen.getByTestId('pack-audit-fix-checkout-prj_01'))
+    expect(document.activeElement).toBe(screen.getByTestId('checkout-url-prj_01'))
 
     // Invalid checkout URL shows immediate https:// validation feedback
     fireEvent.change(screen.getByTestId('checkout-url-prj_01'), {

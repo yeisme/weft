@@ -40,10 +40,10 @@ export function HorizontalBarList({
                 {item.count.toLocaleString()}
               </span>
             </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-[2px] bg-[var(--bg-rail)]">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-well)]">
               {pct > 0 && (
                 <div
-                  className="h-full rounded-[2px] transition-opacity group-hover:opacity-80"
+                  className="h-full rounded-full transition-opacity group-hover:opacity-80"
                   style={{ width: `${pct}%`, backgroundColor: accent }}
                 />
               )}
@@ -125,7 +125,7 @@ interface FunnelSvgProps {
 export function FunnelSvg({ stages, onSelectStage }: FunnelSvgProps) {
   const max = Math.max(1, ...stages.map((s) => s.count))
   return (
-    <div data-testid="insights-funnel-svg" className="grid grid-cols-5 gap-2">
+    <div data-testid="insights-funnel-svg" className="grid grid-cols-2 gap-3 sm:grid-cols-5">
       {stages.map((st) => {
         const barH = st.count > 0 ? Math.max(8, Math.round((st.count / max) * 56)) : 0
         const fill = FUNNEL_STAGE_COLOR[st.stage] ?? 'var(--ink-2)'
@@ -134,12 +134,12 @@ export function FunnelSvg({ stages, onSelectStage }: FunnelSvgProps) {
             key={st.stage}
             type="button"
             onClick={() => onSelectStage(st.stage)}
-            className="group flex flex-col justify-end rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5 text-left transition-colors hover:border-[var(--line-strong)] cursor-pointer"
+            className="group weft-card-interactive flex flex-col justify-end rounded-[12px] bg-[var(--bg-surface)] p-3 text-left cursor-pointer"
           >
-            <div className="mb-2 flex h-16 items-end rounded-[4px] bg-[var(--bg-rail)] p-1">
+            <div className="mb-2.5 flex h-16 items-end rounded-[8px] bg-[var(--bg-well)] p-1.5">
               {barH > 0 && (
                 <div
-                  className="w-full rounded-[3px] transition-opacity group-hover:opacity-85"
+                  className="w-full rounded-[5px] transition-opacity group-hover:opacity-85"
                   style={{ height: barH, backgroundColor: fill }}
                 />
               )}

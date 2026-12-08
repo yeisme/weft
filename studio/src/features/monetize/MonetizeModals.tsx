@@ -4,6 +4,7 @@ import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { Modal } from '../../components/ui/Modal'
 import { useI18n } from '../../i18n'
+import { useCraftT } from '../../i18n/craftCopy'
 
 interface NewPackModalProps {
   open: boolean
@@ -76,17 +77,28 @@ interface ImportPreviewModalProps {
 
 export function ImportPreviewModal({ preview, onClose, onConfirm }: ImportPreviewModalProps) {
   const { t } = useI18n()
+  const { ct } = useCraftT()
   return (
     <Modal open={Boolean(preview)} onClose={onClose} title={t('monetize.importPreviewTitle')} widthClass="max-w-sm">
       {preview && (
         <div className="space-y-3 text-xs">
-          <div className="space-y-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-rail)] p-3 font-mono text-[11px]">
-            <div>Assets: {preview.imported ?? 0}</div>
-            <div>Deduplicated: {preview.deduplicated ?? 0}</div>
-            <div>Projects: {preview.projects_imported ?? 0}</div>
+          <div className="space-y-1.5 rounded-[12px] border border-[var(--line)] bg-[var(--bg-rail)] p-3 text-[11px]">
+            <div className="flex items-center justify-between">
+              <span className="text-[var(--ink-2)]">{ct('monetize.importAssets')}</span>
+              <span className="font-mono font-medium tabular-nums text-[var(--ink)]">{preview.imported ?? 0}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-[var(--ink-2)]">{ct('monetize.importDeduped')}</span>
+              <span className="font-mono font-medium tabular-nums text-[var(--ink)]">{preview.deduplicated ?? 0}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-[var(--ink-2)]">{ct('monetize.importProjects')}</span>
+              <span className="font-mono font-medium tabular-nums text-[var(--ink)]">{preview.projects_imported ?? 0}</span>
+            </div>
             {preview.issues && preview.issues.length > 0 ? (
-              <div className="text-[var(--star)]">
-                Issues: {preview.issues.length}
+              <div className="flex items-center justify-between text-[var(--star)]">
+                <span>{ct('monetize.importIssues')}</span>
+                <span className="font-mono font-medium tabular-nums">{preview.issues.length}</span>
               </div>
             ) : null}
           </div>

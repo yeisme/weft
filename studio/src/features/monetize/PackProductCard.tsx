@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   AlertTriangle,
@@ -7,18 +7,21 @@ import {
   ExternalLink,
   Eye,
   Globe,
+  ImagePlus,
   Layers,
   ShieldCheck,
 } from 'lucide-react'
 import { getProjectPackAudit, type ShowcaseLocale } from '../../api/endpoints/projects'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { CreatorProjectDTO, UpdateProjectRequest } from '../../api/types.gen'
+import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
 import { queryKeys } from '../../state/queryClient'
 import { formatMoney, projectItemCount, resolveCommercialTab } from './monetizeCopy'
+import { PackAuditRing } from './PackAuditRing'
 import { PackPricingBar } from './PackPricingBar'
 
 interface PackProductCardProps {
@@ -50,6 +53,7 @@ export function PackProductCard({
 }: PackProductCardProps) {
   const { locale, t } = useI18n()
   const { ct } = useCraftT()
+  const checkoutInputRef = useRef<HTMLInputElement>(null)
   const [storefrontLocale, setStorefrontLocale] = useState<ShowcaseLocale>(
     locale === 'zh-CN' ? 'bilingual' : 'en',
   )
@@ -76,55 +80,88 @@ export function PackProductCard({
     { value: 'bilingual', label: ct('storefront.localeBilingual') },
   ]
 
+  const focusCheckoutInput = () => {
+    checkoutInputRef.current?.focus()
+    checkoutInputRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
+  }
+
   return (
     <article
       data-testid={`monetize-row-${project.id}`}
-      className="weft-card flex flex-col overflow-hidden rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] transition-colors hover:border-[var(--line-strong)]"
+      className="group weft-card-interactive flex flex-col overflow-hidden rounded-[16px] bg-[var(--bg-surface)]"
     >
-      {/* Top Specimen / Cover Header */}
+      {/* Flagship Cover Hero Strip (h-40) */}
       {coverSrc ? (
-        <div className="relative h-28 w-full overflow-hidden border-b border-[var(--line)] bg-[var(--bg-rail)]">
-          <img src={coverSrc} alt={project.title} loading="lazy" className="h-full w-full object-cover" />
-          <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 to-transparent px-3.5 py-2 text-[10px] font-mono text-white">
-            <span className="truncate">{project.slug}.weftpack</span>
-            <span className="rounded-[4px] bg-black/55 px-1.5 py-0.5 font-sans">
-              {t(`stage.${project.stage}` as const)}
+        <div className="relative h-40 w-full overflow-hidden border-b border-[var(--line)] bg-[var(--bg-rail)]">
+          <img
+            src={coverSrc}
+            alt={project.title}
+            loading="lazy"
+            className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.025]"
+          />
+          <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-black/75 via-black/35 to-transparent px-4 py-2.5 text-[11px] text-white">
+            <span className="truncate font-mono text-[10px] opacity-90">
+              {project.slug}.weftpack
             </span>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {itemCount > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-black/50 px-2 py-0.5 font-mono text-[10px] backdrop-blur-sm">
+                  <Layers className="h-2.5 w-2.5" />
+                  {t('monetize.includedItems', { count: itemCount })}
+                </span>
+              )}
+              <span className="rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-medium backdrop-blur-sm">
+                {t(`stage.${project.stage}` as const)}
+              </span>
+            </div>
           </div>
         </div>
       ) : (
-        <div className="relative flex h-28 flex-col justify-between overflow-hidden border-b border-[var(--line)] bg-[var(--bg-rail)]/80 px-4 py-3">
-          <div className="flex items-center justify-between text-[10px]">
-            <span className="truncate font-mono text-[var(--ink-2)]">{project.slug}.weftpack</span>
-            <div className="flex items-center gap-2">
+        <div className="relative flex h-40 flex-col justify-between overflow-hidden border-b border-[var(--line)] bg-[var(--bg-rail)]/75 px-4 py-3.5">
+          <div className="flex items-center justify-between gap-2 text-[10px]">
+            <span className="truncate font-mono text-[var(--ink-2)]">
+              {project.slug}.weftpack
+            </span>
+            <div className="flex shrink-0 items-center gap-1.5">
               {itemCount > 0 && (
                 <span className="inline-flex items-center gap-1 font-mono text-[var(--ink-3)]">
                   <Layers className="h-3 w-3" />
                   {t('monetize.includedItems', { count: itemCount })}
                 </span>
               )}
-              <span className="rounded-[4px] border border-[var(--line)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] text-[var(--ink-2)]">
+              <Badge tone={project.stage === 'monetized' ? 'star' : 'ok'}>
                 {t(`stage.${project.stage}` as const)}
-              </span>
+              </Badge>
             </div>
           </div>
           <div className="flex items-end justify-between gap-3">
-            <span className="truncate font-mono text-[20px] font-semibold tracking-tight text-[var(--ink)]/15 select-none">
+            <span className="truncate font-mono text-[24px] font-semibold tracking-tight text-[var(--ink)]/12 select-none">
               {project.slug.toUpperCase()}
             </span>
-            <span className="shrink-0 text-[10px] tracking-wider text-[var(--ink-3)]">
-              {ct('monetize.portableArchive')}
-            </span>
+            {!readOnly ? (
+              <button
+                type="button"
+                onClick={onOpenBuild}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 py-1 text-[10px] font-medium text-[var(--ink-2)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
+              >
+                <ImagePlus className="h-3 w-3" />
+                <span>{ct('monetize.setCoverInBuild')}</span>
+              </button>
+            ) : (
+              <span className="shrink-0 text-[10px] tracking-wider text-[var(--ink-3)]">
+                {ct('monetize.portableArchive')}
+              </span>
+            )}
           </div>
         </div>
       )}
 
-      {/* Title, Summary, Tags, Audit & Commercial Controls */}
-      <div className="flex flex-1 flex-col justify-between p-4">
-        <div>
+      {/* Card Body: Title + Price + Readiness Ring + Pricing Controls + Actions */}
+      <div className="flex flex-1 flex-col justify-between gap-3.5 p-4">
+        <div className="space-y-3">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="truncate text-[14px] font-semibold tracking-tight text-[var(--ink)]">
+              <h2 className="truncate text-[15px] font-semibold tracking-tight text-[var(--ink)]">
                 {project.title}
               </h2>
               {project.summary && (
@@ -134,20 +171,25 @@ export function PackProductCard({
               )}
             </div>
             <div className="shrink-0 text-right">
-              <div className="font-mono text-base font-semibold tabular-nums text-[var(--ink)]">
+              <div className="font-mono text-lg font-semibold leading-tight tabular-nums text-[var(--ink)]">
                 {isFree ? ct('monetize.freeLabel') : formatMoney(project.price_cents, cur)}
               </div>
-              <div className="font-mono text-[10px] uppercase text-[var(--ink-3)]">
-                {activeTab === 'mit' ? 'MIT' : activeTab === 'private' ? t('monetize.licensePrivate') : cur}
+              <div className="mt-0.5 font-mono text-[10px] uppercase text-[var(--ink-3)]">
+                {activeTab === 'mit'
+                  ? 'MIT'
+                  : activeTab === 'private'
+                    ? t('monetize.licensePrivate')
+                    : cur}
               </div>
             </div>
           </div>
 
-          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-            {(project.tags ?? []).slice(0, 4).map((tag) => (
+          {/* Tags & Pack Audit Eligibility Summary */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(project.tags ?? []).slice(0, 3).map((tag) => (
               <span
                 key={tag}
-                className="rounded-[4px] border border-[var(--line)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-2)]"
+                className="rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink-2)]"
               >
                 #{tag}
               </span>
@@ -155,7 +197,7 @@ export function PackProductCard({
             {audit && (
               <span
                 data-testid={`pack-audit-badge-${project.id}`}
-                className={`ml-auto inline-flex items-center gap-1 rounded-[4px] border px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
+                className={`ml-auto inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] tabular-nums ${
                   audit.ready_to_ship
                     ? 'border-[var(--line)] bg-[var(--bg-canvas)] text-[var(--ok)]'
                     : 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]'
@@ -182,12 +224,29 @@ export function PackProductCard({
               </span>
             )}
           </div>
+
+          {/* Pure-SVG Pack Readiness Ring & 1-Click Fix Checklist */}
+          <PackAuditRing
+            project={project}
+            audit={audit}
+            readOnly={readOnly}
+            onOpenBuild={onOpenBuild}
+            onFocusCheckout={focusCheckoutInput}
+            onFixLicense={() =>
+              void onUpdatePricing({ license_tier: 'paid', price_cents: project.price_cents || 1900 })
+            }
+          />
         </div>
 
-        <PackPricingBar project={project} readOnly={readOnly} onUpdatePricing={onUpdatePricing} />
+        <PackPricingBar
+          project={project}
+          readOnly={readOnly}
+          checkoutInputRef={checkoutInputRef}
+          onUpdatePricing={onUpdatePricing}
+        />
 
-        {/* Commercial Actions Row */}
-        <div className="mt-3.5 flex flex-wrap items-center gap-1.5 border-t border-[var(--line)] pt-3">
+        {/* Flagship Action Hierarchy */}
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--line)] pt-3">
           <CustomSelect
             value={storefrontLocale}
             onChange={(val) => setStorefrontLocale(val as ShowcaseLocale)}
