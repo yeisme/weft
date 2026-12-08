@@ -20,8 +20,10 @@ var (
 	reFencedCode = regexp.MustCompile("(?ms)^[ \t]*(```|~~~)[^\\n]*\\n[\\s\\S]*?^[ \t]*(```|~~~)[ \t]*$")
 	// Inline code spans: `...` (non-greedy single line)
 	reInlineCode = regexp.MustCompile("`[^`\\n]+`")
-	// Weft asset references: weft://asset/<id>
-	reAssetRef = regexp.MustCompile(`weft://asset/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*`)
+	// Readable Weft entity mentions: @[Label](weft://asset|task|topic|module/<id>)
+	reReadableWeftRef = regexp.MustCompile(`@\[[^\]\n]*\]\(weft://(?:asset|task|topic|module)/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\)`)
+	// Bare Weft entity references: weft://asset|task|topic|module/<id>
+	reWeftRef = regexp.MustCompile(`weft://(?:asset|task|topic|module)/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*`)
 	// HTTP/HTTPS URLs
 	reURL = regexp.MustCompile(`https?://[^\s\)\]>"]+`)
 	// Sentinel restore pattern (tolerates optional inner whitespace from LLMs)
@@ -63,8 +65,12 @@ func ProtectTokens(input string, glossary []domain.GlossaryTerm) ProtectedText {
 		return stash(m)
 	})
 
-	// 4. Protect weft://asset/<id> internal links.
-	out = reAssetRef.ReplaceAllStringFunc(out, func(m string) string {
+	// 4. Protect readable @[label](weft://(asset|task|topic|module)/<id>) mentions first,
+	//    then any bare weft://(asset|task|topic|module)/<id> internal links.
+	out = reReadableWeftRef.ReplaceAllStringFunc(out, func(m string) string {
+		return stash(m)
+	})
+	out = reWeftRef.ReplaceAllStringFunc(out, func(m string) string {
 		return stash(m)
 	})
 

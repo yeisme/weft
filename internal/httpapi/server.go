@@ -14,6 +14,7 @@ import (
 	"github.com/yeisme/weft/internal/acp"
 	"github.com/yeisme/weft/internal/agent"
 	"github.com/yeisme/weft/internal/capture"
+	"github.com/yeisme/weft/internal/deploy"
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/engine"
 	"github.com/yeisme/weft/internal/kernel"
@@ -43,6 +44,7 @@ type Server struct {
 	acpMgr          *acp.Manager
 	translateSvc    *translate.Service
 	autoEng         *engine.Engine
+	deployEng       *deploy.Engine
 	creds           *agent.Credentials
 	agentHTTPClient *http.Client
 	agentMu         sync.Mutex
@@ -124,9 +126,16 @@ func NewServer(svc kernel.Service, opts Options) *Server {
 			ACP: acpMgr, Translate: transSvc, DataDir: opts.DataDir,
 		})
 	}
+	deployEng := opts.Deploy
+	if deployEng == nil && vaultSvc != nil {
+		deployEng = deploy.NewEngine(deploy.Config{
+			Store: vaultSvc.Store(), Vault: vaultSvc, Creds: creds, Hub: hub,
+			DataDir: opts.DataDir, HTTPClient: opts.AgentHTTPClient,
+		})
+	}
 	s := &Server{
 		svc: svc, vaultSvc: vaultSvc, index: idx, capture: capSvc, skills: skillEng,
-		acpMgr: acpMgr, translateSvc: transSvc, autoEng: autoEng,
+		acpMgr: acpMgr, translateSvc: transSvc, autoEng: autoEng, deployEng: deployEng,
 		creds: creds, agentHTTPClient: opts.AgentHTTPClient, hub: hub, mux: http.NewServeMux(),
 		uiHandler: opts.UIHandler, auth: authMgr, requireAuth: requireAuth,
 		allowedOrigins: buildAllowedOriginSet(opts.AllowedOrigins), maxBodyBytes: maxBody,
@@ -199,6 +208,7 @@ func (s *Server) registerRoutes() {
 	m.HandleFunc("GET /api/v1/insights", s.handleInsights)
 	s.registerAgentAndSkillRoutes()
 	s.registerM10Routes()
+	s.registerM12Routes()
 	m.HandleFunc("GET /api/v1/mcp/status", s.handleMCPStatus)
 	m.HandleFunc("POST /api/v1/mcp", s.handleMCP)
 	m.HandleFunc("/", s.handleFallback)

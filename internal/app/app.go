@@ -22,6 +22,7 @@ import (
 	"github.com/yeisme/weft/internal/capture"
 	"github.com/yeisme/weft/internal/client"
 	"github.com/yeisme/weft/internal/daemon"
+	"github.com/yeisme/weft/internal/deploy"
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/engine"
 	"github.com/yeisme/weft/internal/events"
@@ -79,6 +80,7 @@ type LocalBundle struct {
 	ACP       *acp.Manager
 	Translate *translate.Service
 	Engine    *engine.Engine
+	Deploy    *deploy.Engine
 	Creds     *agent.Credentials
 }
 
@@ -188,10 +190,13 @@ func OpenLocal(ctx context.Context, dataDir string, readOnly bool) (*LocalBundle
 	autoEng := engine.New(engine.Config{
 		Store: vaultSvc.Store(), Index: idx, Skills: skillEng, ACP: acpMgr, Translate: transSvc, DataDir: paths.DataDir,
 	})
+	deployEng := deploy.NewEngine(deploy.Config{
+		Store: vaultSvc.Store(), Vault: vaultSvc, Creds: creds, DataDir: paths.DataDir,
+	})
 	return &LocalBundle{
 		Paths: paths, Vault: vaultSvc, Index: idx,
 		Capture: capture.NewService(vaultSvc), Skills: skillEng,
-		ACP: acpMgr, Translate: transSvc, Engine: autoEng, Creds: creds,
+		ACP: acpMgr, Translate: transSvc, Engine: autoEng, Deploy: deployEng, Creds: creds,
 	}, nil
 }
 
@@ -257,6 +262,9 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 	transSvc := translate.NewService(vaultSvc.Store(), creds, acpMgr, hub, nil)
 	autoEng := engine.New(engine.Config{
 		Store: vaultSvc.Store(), Index: idx, Hub: hub, Skills: skillEng, ACP: acpMgr, Translate: transSvc, DataDir: paths.DataDir,
+	})
+	deployEng := deploy.NewEngine(deploy.Config{
+		Store: vaultSvc.Store(), Vault: vaultSvc, Creds: creds, Hub: hub, DataDir: paths.DataDir,
 	})
 	core := kernel.NewCoreService(kernel.CoreServiceConfig{Version: ver, ReadOnly: cfg.ReadOnly, Vault: vaultSvc, Events: hub})
 
@@ -354,7 +362,7 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 	var handler http.Handler = httpapi.NewServer(core, httpapi.Options{
 		DataDir: paths.DataDir, AllowedOrigins: extraOrigins, Auth: authMgr, RequireToken: requireToken,
 		EventHub: hub, UIHandler: uiHandler, VaultService: vaultSvc, Index: idx, Capture: capSvc, Skills: skillEng,
-		ACP: acpMgr, Translate: transSvc, Engine: autoEng,
+		ACP: acpMgr, Translate: transSvc, Engine: autoEng, Deploy: deployEng,
 		Credentials: creds, MediaServer: mediaSrv,
 		Drain: func(context.Context) (apitypes.DrainResponse, error) {
 			rt.triggerDrain()

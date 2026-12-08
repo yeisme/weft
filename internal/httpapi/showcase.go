@@ -265,6 +265,7 @@ func storefrontNotes(doc string, titles map[string]string, unavailLabel string) 
 		}
 		return unavailLabel
 	})
+	doc = domain.ReplaceNonAssetEntityLabels(doc)
 	var blocks []noteBlock
 	prev := ""
 	for line := range strings.SplitSeq(doc, "\n") {

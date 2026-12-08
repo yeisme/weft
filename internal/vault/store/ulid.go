@@ -113,3 +113,15 @@ func NewRuleRunID() string { return "arn_" + NewULID() }
 
 // NewGlossaryID returns a glossary term identifier ("gls_" + ULID).
 func NewGlossaryID() string { return "gls_" + NewULID() }
+
+// NewTopicID returns a creative Topic identifier ("top_" + ULID).
+func NewTopicID() string { return "top_" + NewULID() }
+
+// NewModuleID returns a Topic Module identifier ("mod_" + ULID).
+func NewModuleID() string { return "mod_" + NewULID() }
+
+// NewTaskID returns a Creator Task identifier ("tsk_" + ULID).
+func NewTaskID() string { return "tsk_" + NewULID() }
+
+// NewDeploymentID returns a Cloud/Bundle Deployment identifier ("dep_" + ULID).
+func NewDeploymentID() string { return "dep_" + NewULID() }

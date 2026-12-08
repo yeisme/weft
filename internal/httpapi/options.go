@@ -10,6 +10,7 @@ import (
 	"github.com/yeisme/weft/internal/acp"
 	"github.com/yeisme/weft/internal/agent"
 	"github.com/yeisme/weft/internal/capture"
+	"github.com/yeisme/weft/internal/deploy"
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/engine"
 	"github.com/yeisme/weft/internal/kernel"
@@ -47,6 +48,7 @@ type Options struct {
 	ACP                  *acp.Manager
 	Translate            *translate.Service
 	Engine               *engine.Engine
+	Deploy               *deploy.Engine
 	Credentials          *agent.Credentials
 	AgentHTTPClient      *http.Client
 	MediaServer          *MediaServer

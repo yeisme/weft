@@ -173,3 +173,46 @@ func TestTranslateServiceOfflineLiveAndStaleness(t *testing.T) {
 		t.Fatalf("unexpected live translate result: %+v", liveRes)
 	}
 }
+
+func TestProtectAndRestoreReadableEntityMentions(t *testing.T) {
+	src := strings.Join([]string{
+		"# Sprint Blueprint",
+		"Asset: @[瑞士暖纸十二栏版面网格](weft://asset/ast_01GRID) and legacy weft://asset/ast_01OLD.",
+		"Task: @[Verify WCAG contrast](weft://task/tsk_01CONTRAST) and bare weft://task/tsk_01BARE.",
+		"Topic: @[Swiss Warm Paper](weft://topic/top_01PAPER) + Module: @[Grid Calibration](weft://module/mod_01GRID).",
+	}, "\n")
+
+	prot := translate.ProtectTokens(src, nil)
+	for _, mustHide := range []string{
+		"weft://asset/ast_01GRID",
+		"weft://asset/ast_01OLD",
+		"weft://task/tsk_01CONTRAST",
+		"weft://task/tsk_01BARE",
+		"weft://topic/top_01PAPER",
+		"weft://module/mod_01GRID",
+		"@[瑞士暖纸十二栏版面网格]",
+	} {
+		if strings.Contains(prot.Masked, mustHide) {
+			t.Fatalf("masked text leaked unprotected mention %q:\n%s", mustHide, prot.Masked)
+		}
+	}
+
+	// Simulate LLM translating surrounding words while preserving sentinels
+	simulated := strings.Replace(prot.Masked, "Asset:", "参考素材：", 1)
+	simulated = strings.Replace(simulated, "Task:", "关联任务：", 1)
+	restored := translate.RestoreTokens(simulated, prot.Tokens)
+
+	if strings.Contains(restored, "WEFT_KEEP_") {
+		t.Fatalf("sentinel leak after restore:\n%s", restored)
+	}
+	for _, want := range []string{
+		"参考素材： @[瑞士暖纸十二栏版面网格](weft://asset/ast_01GRID) and legacy weft://asset/ast_01OLD.",
+		"关联任务： @[Verify WCAG contrast](weft://task/tsk_01CONTRAST) and bare weft://task/tsk_01BARE.",
+		"@[Swiss Warm Paper](weft://topic/top_01PAPER)",
+		"@[Grid Calibration](weft://module/mod_01GRID)",
+	} {
+		if !strings.Contains(restored, want) {
+			t.Fatalf("restored missing %q:\n%s", want, restored)
+		}
+	}
+}

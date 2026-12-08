@@ -244,6 +244,8 @@ func (s *Server) handleProjectAction(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(buf.Bytes())
+	case "sync-tasks":
+		s.handleSyncProjectTasks(w, r, id)
 	default:
 		writeErrorCode(w, domain.ErrNotFound, "unknown project action", nil)
 	}

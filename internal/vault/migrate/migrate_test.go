@@ -30,8 +30,8 @@ func TestMigrationsUpDown(t *testing.T) {
 	}
 
 	ver, err := migrate.Version(ctx, db)
-	if err != nil || ver != 6 {
-		t.Fatalf("Version = (%d, %v), want (6, nil)", ver, err)
+	if err != nil || ver != 7 {
+		t.Fatalf("Version = (%d, %v), want (7, nil)", ver, err)
 	}
 
 	expectedTables := []string{
@@ -39,7 +39,9 @@ func TestMigrationsUpDown(t *testing.T) {
 		"asset_fts", "agent_providers", "agent_profiles", "agent_runs", "telemetry_events",
 		"tag_groups", "tag_meta", "creator_projects", "project_assets", "change_log",
 		"acp_agents", "agent_sessions", "agent_messages", "automation_rules", "automation_runs",
-		"content_translations", "glossary_terms", "schema_migrations",
+		"content_translations", "glossary_terms",
+		"topics", "topic_modules", "creator_tasks", "deployments",
+		"schema_migrations",
 	}
 	for _, tbl := range expectedTables {
 		var cnt int
@@ -79,6 +81,26 @@ func TestMigrationsUpDown(t *testing.T) {
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO telemetry_events(id,kind,name,status,duration_ms,created_at) VALUES('tel_1','skill_run','auto-tagger','ok',12,'2026-01-01T00:00:00Z')`); err != nil {
 		t.Fatalf("insert skill_run telemetry: %v", err)
+	}
+
+	// Verify M12 tables & CHECK constraints.
+	if _, err := db.ExecContext(ctx, `INSERT INTO topics(id,slug,name,status,created_at,updated_at) VALUES('top_1','brand-system','Brand System','active','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert topic: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO topic_modules(id,topic_id,name,kind,status,created_at,updated_at) VALUES('mod_1','top_1','Grid','design','active','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert topic_module: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO creator_tasks(id,title,status,priority,topic_id,module_id,assignee_kind,created_at,updated_at) VALUES('tsk_1','Check contrast','todo','p1','top_1','mod_1','agent','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert creator_task: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO deployments(id,provider,target_kind,site_name,status,created_at,updated_at) VALUES('dep_1','bundle','hub','weft-hub','ready','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert deployment: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE creator_tasks SET priority='p9' WHERE id='tsk_1'`); err == nil {
+		t.Fatal("expected CHECK violation on invalid task priority")
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE deployments SET provider='ftp' WHERE id='dep_1'`); err == nil {
+		t.Fatal("expected CHECK violation on invalid deployment provider")
 	}
 
 	// Down must cleanly remove all schema tables and reset version to 0.

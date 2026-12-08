@@ -135,12 +135,50 @@ type AssetUndoSnapshot struct {
 	Deleted bool       `json:"deleted,omitempty"`
 }
 
-const AssetRefPrefix = "weft://asset/"
+const (
+	AssetRefPrefix  = "weft://asset/"
+	TaskRefPrefix   = "weft://task/"
+	TopicRefPrefix  = "weft://topic/"
+	ModuleRefPrefix = "weft://module/"
+)
 
-var markdownAssetRef = regexp.MustCompile(AssetRefPrefix + `[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*`)
+var (
+	markdownReadableAssetRef = regexp.MustCompile(`@\[([^\]\n]*)\]\(` + AssetRefPrefix + `([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)\)`)
+	markdownAnyAssetRef      = regexp.MustCompile(`@\[[^\]\n]*\]\(` + AssetRefPrefix + `[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\)|` + AssetRefPrefix + `[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*`)
+	markdownOtherEntityRef   = regexp.MustCompile(`@\[([^\]\n]*)\]\(weft://(?:task|topic|module)/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\)`)
+)
 
+// FormatAssetRef produces a readable `@[Label](weft://asset/<id>)` mention link.
+func FormatAssetRef(label, id string) string {
+	clean := strings.TrimSpace(strings.NewReplacer("[", "(", "]", ")", "\r", " ", "\n", " ").Replace(label))
+	if clean == "" {
+		return AssetRefPrefix + id
+	}
+	return "@[" + clean + "](" + AssetRefPrefix + id + ")"
+}
+
+// ReplaceAssetRefs rewrites both readable `@[label](weft://asset/<id>)` mentions
+// and bare `weft://asset/<id>` references in a single pass. When replace returns
+// a string starting with AssetRefPrefix, readable mentions preserve their label
+// while updating the URI; otherwise the entire token is replaced.
 func ReplaceAssetRefs(doc string, replace func(id string) string) string {
-	return markdownAssetRef.ReplaceAllStringFunc(doc, func(ref string) string { return replace(strings.TrimPrefix(ref, AssetRefPrefix)) })
+	return markdownAnyAssetRef.ReplaceAllStringFunc(doc, func(m string) string {
+		if sub := markdownReadableAssetRef.FindStringSubmatch(m); len(sub) == 3 {
+			label, id := sub[1], sub[2]
+			rep := replace(id)
+			if strings.HasPrefix(rep, AssetRefPrefix) {
+				return "@[" + label + "](" + rep + ")"
+			}
+			return rep
+		}
+		return replace(strings.TrimPrefix(m, AssetRefPrefix))
+	})
+}
+
+// ReplaceNonAssetEntityLabels converts readable `@[Label](weft://task|topic|module/<id>)`
+// tokens to their plain human-readable labels for static HTML storefront rendering.
+func ReplaceNonAssetEntityLabels(doc string) string {
+	return markdownOtherEntityRef.ReplaceAllString(doc, "$1")
 }
 
 func (a Asset) PackExclusionReason() string {

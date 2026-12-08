@@ -60,6 +60,10 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 		return runSkill(ctx, args[1:], stdout, stderr)
 	case "agent":
 		return runAgent(ctx, args[1:], stdout, stderr)
+	case "deploy":
+		return runDeploy(ctx, args[1:], stdout, stderr)
+	case "task", "tasks":
+		return runTask(ctx, args[1:], stdout, stderr)
 	case "pack":
 		return runPack(ctx, args[1:], stdout, stderr)
 	case "vault":
@@ -89,6 +93,8 @@ Usage:
   weft insight [--no-daemon] [--json]
   weft skill <ls|run> [slug] [--query Q] [--asset ID] [--project ID] [--prompt P] [--apply] [--no-daemon] [--json]
   weft agent <list|health|run> [slug] [--prompt P] [--query Q] [--asset ID] [--project ID] [--locale L] [--headless] [--no-daemon] [--json]
+  weft task <list> [--status S] [--priority P] [--topic ID] [--assignee user|agent] [--tag T] [--no-daemon] [--json]
+  weft deploy <bundle|providers|history> [--target hub|project] [--project ID] [--locale bilingual|zh-CN|en] [--out FILE.zip] [--no-daemon] [--json]
   weft pack <export|import> ... [-o FILE] [--project ID] [--collection ID] [--include-private] [--dry-run] [--json]
   weft vault <gc|duplicates|blobs> ... [--retention 24h] [--min-group 2] [--json]
   weft mcp [--allow-write] [--allow-ingest-dir DIR]... [--list-tools] [--json] | setup | call <tool> --args '{...}'

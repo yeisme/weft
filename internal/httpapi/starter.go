@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"fmt"
 	"image"
@@ -10,6 +11,7 @@ import (
 	"math"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/kernel"
@@ -91,7 +93,12 @@ func (s *Server) handleStarterSeed(w http.ResponseWriter, r *http.Request) {
 			if s.index != nil {
 				cnt, _, _ = s.index.Stats()
 			}
-			WriteJSON(w, http.StatusOK, map[string]any{"seeded": false, "locale": locale, "asset_count": cnt, "project_count": len(existingProjects)})
+			topics, _ := st.ListTopics(ctx, "")
+			tasks, _ := st.ListTasks(ctx, store.TaskFilter{})
+			WriteJSON(w, http.StatusOK, map[string]any{
+				"seeded": false, "locale": locale, "asset_count": cnt, "project_count": len(existingProjects),
+				"topic_count": len(topics), "task_count": len(tasks),
+			})
 			return
 		}
 	}
@@ -232,10 +239,20 @@ func (s *Server) handleStarterSeed(w http.ResponseWriter, r *http.Request) {
 	}
 
 	p1TitleEN, p1SumEN := "Autumn Brand Refresh", "Active studio sprint aligning editorial typography, dark-surface palettes, and interactive tokens."
-	p1DocEN := fmt.Sprintf("# Autumn Brand Refresh\n\nWorking composition combining paper geometry, dark-mode surfaces, and audio texture.\n\n- Hero Grid: weft://asset/%s\n- Dark Surface: weft://asset/%s\n- Brand Mark: weft://asset/%s\n- Sound Texture: weft://asset/%s\n\n## Sprint Checklist\n- [x] Collect core visual swatches\n- [ ] Verify WCAG AA contrast across 4 themes\n", idGrid, idGrad, idSVG, idAudio)
+	p1DocEN := fmt.Sprintf("# Autumn Brand Refresh\n\nWorking composition combining paper geometry, dark-mode surfaces, and audio texture.\n\n- Hero Grid: %s\n- Dark Surface: %s\n- Brand Mark: %s\n- Sound Texture: %s\n\n## Sprint Checklist\n- [x] Collect core visual swatches\n- [ ] Verify WCAG AA contrast across 4 themes\n",
+		domain.FormatAssetRef("Swiss Editorial Paper Grid", idGrid),
+		domain.FormatAssetRef("Obsidian Horizon Gradient", idGrad),
+		domain.FormatAssetRef("Bauhaus Precision Mark", idSVG),
+		domain.FormatAssetRef("Warm Rhodes Chord Bed", idAudio),
+	)
 
 	p1TitleZH, p1SumZH := "秋季品牌视觉焕新", "围绕编辑排版、深色界面色板与交互色阶展开的视觉升级冲刺。"
-	p1DocZH := fmt.Sprintf("# 秋季品牌视觉焕新\n\n结合暖纸几何网格、深色界面基底与环境音效的综合方案。\n\n- 主视觉网格：weft://asset/%s\n- 暗房渐变底色：weft://asset/%s\n- 几何印记：weft://asset/%s\n- 铺底和弦音色：weft://asset/%s\n\n## 推进清单\n- [x] 完成核心视觉色板收集\n- [ ] 校验四套纸感主题的 WCAG AA 对比度\n", idGrid, idGrad, idSVG, idAudio)
+	p1DocZH := fmt.Sprintf("# 秋季品牌视觉焕新\n\n结合暖纸几何网格、深色界面基底与环境音效的综合方案。\n\n- 主视觉网格：%s\n- 暗房渐变底色：%s\n- 几何印记：%s\n- 铺底和弦音色：%s\n\n## 推进清单\n- [x] 完成核心视觉色板收集\n- [ ] 校验四套纸感主题的 WCAG AA 对比度\n",
+		domain.FormatAssetRef("瑞士暖纸十二栏版面网格", idGrid),
+		domain.FormatAssetRef("黑曜石暖琥珀地平线渐变", idGrad),
+		domain.FormatAssetRef("包豪斯几何模数印记", idSVG),
+		domain.FormatAssetRef("温暖电钢和弦铺底音色", idAudio),
+	)
 
 	p1T, p1S, p1D := p1TitleEN, p1SumEN, p1DocEN
 	p1CT, p1CS, p1CD := p1TitleZH, p1SumZH, p1DocZH
@@ -243,10 +260,12 @@ func (s *Server) handleStarterSeed(w http.ResponseWriter, r *http.Request) {
 		p1T, p1S, p1D = p1TitleZH, p1SumZH, p1DocZH
 		p1CT, p1CS, p1CD = p1TitleEN, p1SumEN, p1DocEN
 	}
+	var p1ID string
 	if p1, err := st.CreateProject(ctx, domain.CreatorProject{
 		Title: p1T, Summary: p1S,
 		Stage: domain.ProjectBuilding, MarkdownDoc: p1D, CoverAssetID: idGrad, LicenseTier: domain.LicensePrivate, Tags: []string{"brand", "sprint", "design-system"},
 	}, nil); err == nil {
+		p1ID = p1.ID
 		_, _ = st.LinkProjectAsset(ctx, p1.ID, idWeb, domain.RoleInspiration, 0)
 		_, _ = st.LinkProjectAsset(ctx, p1.ID, idPrompt, domain.RoleInspiration, 1)
 		_, _ = st.LinkProjectAsset(ctx, p1.ID, idAudio, domain.RolePrototype, 2)
@@ -262,10 +281,20 @@ func (s *Server) handleStarterSeed(w http.ResponseWriter, r *http.Request) {
 	}
 
 	p2TitleEN, p2SumEN := "Editorial Design Kit Pack", "Ready-to-ship Swiss paper grids, dark obsidian surfaces, vector emblems, interactive specimens, and WCAG code helpers."
-	p2DocEN := fmt.Sprintf("# Editorial Design Kit Pack\n\nA curated, commercial-ready starter pack of Swiss grid layouts, dark obsidian gradients, vector marks, interactive HTML specimens, and WCAG contrast utilities.\n\n## Included Highlights\n- Poster System: weft://asset/%s\n- Vector Emblem: weft://asset/%s\n- Interactive Specimen: weft://asset/%s\n- Manifesto & Guidelines: weft://asset/%s\n", idGrid, idSVG, idHTML, idNote)
+	p2DocEN := fmt.Sprintf("# Editorial Design Kit Pack\n\nA curated, commercial-ready starter pack of Swiss grid layouts, dark obsidian gradients, vector marks, interactive HTML specimens, and WCAG contrast utilities.\n\n## Included Highlights\n- Poster System: %s\n- Vector Emblem: %s\n- Interactive Specimen: %s\n- Manifesto & Guidelines: %s\n",
+		domain.FormatAssetRef("Swiss Editorial Paper Grid", idGrid),
+		domain.FormatAssetRef("Bauhaus Precision Mark", idSVG),
+		domain.FormatAssetRef("Interactive Color & Type Specimen", idHTML),
+		domain.FormatAssetRef("Creator Workbench Manifesto", idNote),
+	)
 
 	p2TitleZH, p2SumZH := "瑞士编辑设计工具包", "开箱即用的暖纸网格海报、黑曜石深色基底、几何矢量印记、交互色板样张与 WCAG 对比度脚本。"
-	p2DocZH := fmt.Sprintf("# 瑞士编辑设计工具包\n\n整理完备、可直接交付复用的编辑风设计作品包，涵盖网格版式、深色背景、矢量图形、交互样张与对比度校验代码。\n\n## 核心交付内容\n- 版面海报系统：weft://asset/%s\n- 矢量几何印记：weft://asset/%s\n- 交互色板样张：weft://asset/%s\n- 工艺准则文档：weft://asset/%s\n", idGrid, idSVG, idHTML, idNote)
+	p2DocZH := fmt.Sprintf("# 瑞士编辑设计工具包\n\n整理完备、可直接交付复用的编辑风设计作品包，涵盖网格版式、深色背景、矢量图形、交互样张与对比度校验代码。\n\n## 核心交付内容\n- 版面海报系统：%s\n- 矢量几何印记：%s\n- 交互色板样张：%s\n- 工艺准则文档：%s\n",
+		domain.FormatAssetRef("瑞士暖纸十二栏版面网格", idGrid),
+		domain.FormatAssetRef("包豪斯几何模数印记", idSVG),
+		domain.FormatAssetRef("交互式色彩与字体样张卡", idHTML),
+		domain.FormatAssetRef("创作工作台工艺准则", idNote),
+	)
 
 	p2T, p2S, p2D := p2TitleEN, p2SumEN, p2DocEN
 	p2CT, p2CS, p2CD := p2TitleZH, p2SumZH, p2DocZH
@@ -273,11 +302,13 @@ func (s *Server) handleStarterSeed(w http.ResponseWriter, r *http.Request) {
 		p2T, p2S, p2D = p2TitleZH, p2SumZH, p2DocZH
 		p2CT, p2CS, p2CD = p2TitleEN, p2SumEN, p2DocEN
 	}
+	var p2ID string
 	if p2, err := st.CreateProject(ctx, domain.CreatorProject{
 		Slug: starterPackSlug, Title: p2T, Summary: p2S,
 		Stage: domain.ProjectMonetized, MarkdownDoc: p2D, CoverAssetID: idGrid,
 		LicenseTier: domain.LicenseCommercial, PriceCents: 4900, Currency: "USD", Tags: []string{"swiss", "design-kit", "editorial", "commercial"},
 	}, nil); err == nil {
+		p2ID = p2.ID
 		sales, rev := int64(14), int64(68600)
 		_, _ = st.UpdateProject(ctx, p2.ID, store.ProjectPatch{SalesCount: &sales, RevenueCents: &rev})
 		for i, aid := range []string{idGrid, idGrad, idSVG, idHTML, idNote, idCode} {
@@ -294,6 +325,9 @@ func (s *Server) handleStarterSeed(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// M12 Starter Topics (2), Modules (6), and Tasks (6, incl. synced checklist + Agent task)
+	topicCount, moduleCount, taskCount := seedStarterM12(ctx, st, isZH, p1ID, p2ID, idGrid, idGrad, idSVG, idAudio, idNote, idCode, idWeb, idPrompt, idHTML)
+
 	if s.index != nil {
 		_ = s.index.Hydrate(ctx, st)
 	}
@@ -303,9 +337,193 @@ func (s *Server) handleStarterSeed(w http.ResponseWriter, r *http.Request) {
 		assetCnt, _, _ = s.index.Stats()
 	}
 	s.publishEvent(ctx, domain.EventCreatorProject, map[string]any{"op": "starter_seeded", "assets": assetCnt, "locale": locale})
+	s.publishEvent(ctx, domain.EventCreatorTopic, map[string]any{"op": "starter_seeded", "topics": topicCount, "modules": moduleCount})
+	s.publishEvent(ctx, domain.EventCreatorTask, map[string]any{"op": "starter_seeded", "tasks": taskCount})
 	WriteJSON(w, http.StatusOK, map[string]any{
-		"seeded": true, "locale": locale, "asset_count": assetCnt, "project_count": len(projects), "translations_seeded": translationsSeeded,
+		"seeded": true, "locale": locale, "asset_count": assetCnt, "project_count": len(projects),
+		"translations_seeded": translationsSeeded, "topic_count": topicCount, "module_count": moduleCount, "task_count": taskCount,
 	})
+}
+
+func seedStarterM12(
+	ctx context.Context,
+	st *store.Store,
+	isZH bool,
+	p1ID, p2ID, idGrid, idGrad, idSVG, idAudio, idNote, idCode, idWeb, idPrompt, idHTML string,
+) (int, int, int) {
+	pick := func(zh, en string) string {
+		if isZH {
+			return zh
+		}
+		return en
+	}
+	dueSoon := time.Now().UTC().AddDate(0, 0, 2).Format("2006-01-02")
+	dueWeek := time.Now().UTC().AddDate(0, 0, 5).Format("2006-01-02")
+
+	t1, err1 := st.CreateTopic(ctx, domain.Topic{
+		Slug:         "swiss-warm-paper-system",
+		Name:         pick("瑞士暖纸设计系统", "Swiss Warm Paper System"),
+		Description:  pick("沉淀暖纸网格、深色暗房色阶与 WCAG 对比度工具的核心视觉规范体系。", "Core visual design language uniting warm-paper grids, obsidian surfaces, and WCAG contrast utilities."),
+		Color:        "#D95D39",
+		Icon:         "layout",
+		Status:       domain.TopicActive,
+		CoverAssetID: idGrid,
+		Tags:         []string{"design", "swiss", "design-system", "editorial"},
+		SortOrder:    1,
+	})
+	t2, err2 := st.CreateTopic(ctx, domain.Topic{
+		Slug:         "pack-launch-cloud-deploy",
+		Name:         pick("作品包发布与云端上线", "Pack Launch & Cloud Deploy"),
+		Description:  pick("整理双语商品说明、音效封面与 Vercel / Cloudflare 一键部署发布链路。", "Bilingual pack documentation, polish assets, and 1-click Vercel & Cloudflare Pages release workflow."),
+		Color:        "#2B6CB0",
+		Icon:         "rocket",
+		Status:       domain.TopicActive,
+		CoverAssetID: idGrad,
+		Tags:         []string{"commercial", "editorial", "design", "ai"},
+		SortOrder:    2,
+	})
+	if err1 != nil || err2 != nil {
+		return 0, 0, 0
+	}
+
+	m1, _ := st.CreateModule(ctx, domain.TopicModule{
+		TopicID: t1.ID, ProjectID: p1ID,
+		Name:    pick("版式网格与色板校准", "Grid & Palette Calibration"),
+		Summary: pick("建立十二栏暖纸网格与黑曜石深色基底的视觉基准。", "Anchor 12-column warm paper grids and obsidian horizon swatches."),
+		Kind:    domain.ModuleDesign, Status: domain.ModuleDone, SortOrder: 1,
+		AssetIDs: []string{idGrid, idGrad, idSVG},
+		Tags:     []string{"design", "swiss", "color"},
+	})
+	m2, _ := st.CreateModule(ctx, domain.TopicModule{
+		TopicID: t1.ID, ProjectID: p1ID,
+		Name:    pick("对比度与无障碍代码工具", "Contrast & Accessibility Code"),
+		Summary: pick("维护 TypeScript 亮度计算函数与交互式色板样张。", "Maintain TypeScript luminance helpers and interactive swatch specimens."),
+		Kind:    domain.ModuleCode, Status: domain.ModuleActive, SortOrder: 2,
+		AssetIDs: []string{idCode, idHTML},
+		Tags:     []string{"code", "color", "design-system"},
+	})
+	_, _ = st.CreateModule(ctx, domain.TopicModule{
+		TopicID: t1.ID, ProjectID: p1ID,
+		Name:    pick("国际主义排版调研摘录", "Swiss Typography Research"),
+		Summary: pick("整理非对称网格、基线对齐与工作台工艺准则参考。", "Curate asymmetric grid proportions and workbench craft manifesto."),
+		Kind:    domain.ModuleResearch, Status: domain.ModuleDone, SortOrder: 3,
+		AssetIDs: []string{idWeb, idNote},
+		Tags:     []string{"swiss", "editorial", "reference"},
+	})
+	m4, _ := st.CreateModule(ctx, domain.TopicModule{
+		TopicID: t2.ID, ProjectID: p2ID,
+		Name:    pick("双语作品说明与评审提示词", "Bilingual Pack Copy & Critique"),
+		Summary: pick("对齐中英双语作品包简介、术语表与艺术指导评审模板。", "Align bilingual storefront copy, locked glossary terms, and art director critique prompt."),
+		Kind:    domain.ModuleContent, Status: domain.ModuleActive, SortOrder: 1,
+		AssetIDs: []string{idNote, idHTML, idPrompt},
+		Tags:     []string{"editorial", "ai", "design"},
+	})
+	m5, _ := st.CreateModule(ctx, domain.TopicModule{
+		TopicID: t2.ID, ProjectID: p2ID,
+		Name:    pick("视觉印记与音效质感精修", "Brand Mark & Sound Texture"),
+		Summary: pick("统一矢量几何印记与温暖电钢铺底音效的交付规格。", "Finalize geometric SVG emblem and warm Rhodes chord bed for pack previews."),
+		Kind:    domain.ModuleDesign, Status: domain.ModuleActive, SortOrder: 2,
+		AssetIDs: []string{idSVG, idAudio, idGrid},
+		Tags:     []string{"design", "brand", "audio"},
+	})
+	m6, _ := st.CreateModule(ctx, domain.TopicModule{
+		TopicID: t2.ID, ProjectID: p2ID,
+		Name:    pick("Vercel / Cloudflare 一键上线", "Vercel & Cloudflare Release"),
+		Summary: pick("导出双语作品集静态部署包并验证 Vercel / Cloudflare Pages 线上链接。", "Build bilingual portfolio deploy bundle and verify live Vercel / Cloudflare Pages URLs."),
+		Kind:    domain.ModuleRelease, Status: domain.ModuleTodo, SortOrder: 3,
+		AssetIDs: []string{idGrid, idHTML},
+		Tags:     []string{"commercial", "editorial", "design-kit"},
+	})
+
+	// Sync Project 1 checklist items into first-class tasks (creates 2 tasks), then link to topic/modules.
+	if p1ID != "" {
+		if syncRes, sErr := st.SyncProjectChecklistTasks(ctx, p1ID, false); sErr == nil {
+			for i, tsk := range syncRes.Items {
+				modID := m1.ID
+				prio := domain.PriorityP2
+				if i == 1 {
+					modID = m2.ID
+					prio = domain.PriorityP1
+				}
+				tid := t1.ID
+				tags := []string{"design", "swiss", "color"}
+				_, _ = st.UpdateTask(ctx, tsk.ID, store.TaskPatch{
+					TopicID:  &tid,
+					ModuleID: &modID,
+					Priority: &prio,
+					DueAt:    &dueSoon,
+					Tags:     &tags,
+				})
+			}
+		}
+	}
+
+	// Add 4 additional rich tasks across topics/modules (total 6 tasks, including Agent-assigned task).
+	_, _ = st.CreateTask(ctx, domain.CreatorTask{
+		Title:         pick("使用对比度函数自动校验暗房主题色阶", "Audit Dark Obsidian token pairs with contrast helper"),
+		DescriptionMD: pick("参考 "+domain.FormatAssetRef("WCAG 对比度校验工具函数", idCode)+" 与 "+domain.FormatAssetRef("黑曜石暖琥珀地平线渐变", idGrad)+"，确保正文对比度达到 AA 标准。", "Verify ink contrast using "+domain.FormatAssetRef("WCAG Contrast Ratio Helper", idCode)+" against "+domain.FormatAssetRef("Obsidian Horizon Gradient", idGrad)+"."),
+		Status:        domain.TaskInProgress,
+		Priority:      domain.PriorityP1,
+		DueAt:         dueSoon,
+		TopicID:       t1.ID,
+		ModuleID:      m2.ID,
+		ProjectID:     p1ID,
+		AssetIDs:      []string{idCode, idGrad},
+		Tags:          []string{"code", "color", "design-system"},
+		AssigneeKind:  domain.AssigneeUser,
+		SortOrder:     3,
+	})
+	_, _ = st.CreateTask(ctx, domain.CreatorTask{
+		Title:           pick("由 Weft Agent 审阅双语作品包文案与交付清单", "Run Weft Agent critique on bilingual pack copy & deliverables"),
+		DescriptionMD:   pick("结合 "+domain.FormatAssetRef("艺术指导版面评审提示词", idPrompt)+" 和 "+domain.FormatAssetRef("创作工作台工艺准则", idNote)+"，检查中英双语展示页是否有术语漂移。", "Use "+domain.FormatAssetRef("Editorial Art Director Critique Prompt", idPrompt)+" and "+domain.FormatAssetRef("Creator Workbench Manifesto", idNote)+" to audit bilingual pack terminology."),
+		Status:          domain.TaskTodo,
+		Priority:        domain.PriorityP0,
+		DueAt:           dueSoon,
+		TopicID:         t2.ID,
+		ModuleID:        m4.ID,
+		ProjectID:       p2ID,
+		AssetIDs:        []string{idPrompt, idNote, idHTML},
+		Tags:            []string{"ai", "editorial", "design"},
+		AssigneeKind:    domain.AssigneeAgent,
+		AssigneeAgentID: "weft-byok",
+		SortOrder:       4,
+	})
+	_, _ = st.CreateTask(ctx, domain.CreatorTask{
+		Title:         pick("审阅包豪斯几何印记与电钢片头和弦搭配", "Review Bauhaus emblem pairing with warm Rhodes chord bed"),
+		DescriptionMD: pick("确认 "+domain.FormatAssetRef("包豪斯几何模数印记", idSVG)+" 与 "+domain.FormatAssetRef("温暖电钢和弦铺底音色", idAudio)+" 在作品包封面与预览中的节奏一致。", "Check visual and audio cohesion between "+domain.FormatAssetRef("Bauhaus Precision Mark", idSVG)+" and "+domain.FormatAssetRef("Warm Rhodes Chord Bed", idAudio)+"."),
+		Status:        domain.TaskReview,
+		Priority:      domain.PriorityP2,
+		DueAt:         dueWeek,
+		TopicID:       t2.ID,
+		ModuleID:      m5.ID,
+		ProjectID:     p2ID,
+		AssetIDs:      []string{idSVG, idAudio},
+		Tags:          []string{"design", "brand", "audio"},
+		AssigneeKind:  domain.AssigneeUser,
+		SortOrder:     5,
+	})
+	_, _ = st.CreateTask(ctx, domain.CreatorTask{
+		Title:         pick("生成双语静态部署包并发布到 Vercel / Cloudflare Pages", "Build bilingual deploy bundle and ship to Vercel or Cloudflare"),
+		DescriptionMD: pick("在「打包变现 → 云端部署」验证离线 ZIP（含 `vercel.json` 与 `wrangler.toml`）并一键发布 "+domain.FormatAssetRef("瑞士暖纸十二栏版面网格", idGrid)+" 所属作品包。", "Verify the static ZIP bundle (`vercel.json` + `wrangler.toml`) and deploy the pack featuring "+domain.FormatAssetRef("Swiss Editorial Paper Grid", idGrid)+"."),
+		Status:        domain.TaskTodo,
+		Priority:      domain.PriorityP1,
+		DueAt:         dueWeek,
+		TopicID:       t2.ID,
+		ModuleID:      m6.ID,
+		ProjectID:     p2ID,
+		AssetIDs:      []string{idGrid, idHTML},
+		Tags:          []string{"commercial", "editorial", "design-kit"},
+		AssigneeKind:  domain.AssigneeUser,
+		SortOrder:     6,
+	})
+
+	topics, _ := st.ListTopics(ctx, "")
+	tasks, _ := st.ListTasks(ctx, store.TaskFilter{})
+	modTotal := 0
+	for _, tp := range topics {
+		modTotal += len(tp.Modules)
+	}
+	return len(topics), modTotal, len(tasks)
 }
 
 func strPtr(v string) *string { return &v }

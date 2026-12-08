@@ -221,3 +221,82 @@ func TestCreatorPackBilingualTranslationsRoundTrip(t *testing.T) {
 		t.Fatalf("imported project translations = (%+v, %v)", projTrs, err)
 	}
 }
+
+func TestCreatorPackReadableAssetRefRewriteAndPrivateRedaction(t *testing.T) {
+	ctx := t.Context()
+	src, err := ingest.NewService(ctx, ingest.Config{VaultDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	dst, err := ingest.NewService(ctx, ingest.Config{VaultDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dst.Close()
+
+	pub, _, err := src.IngestAsset(ctx, kernel.IngestAssetInput{
+		FilenameHint: "grid.md", Title: "瑞士暖纸十二栏版面网格", Reader: strings.NewReader("public grid"), Rights: domain.RightsLicensed,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	priv, _, err := src.IngestAsset(ctx, kernel.IngestAssetInput{
+		FilenameHint: "secret.md", Title: "Private Client Brief", Reader: strings.NewReader("private notes"), Rights: domain.RightsUserPrivate,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	docZH := "- 主图：" + domain.FormatAssetRef("瑞士暖纸十二栏版面网格", pub.ID) + "\n- 兼容裸链：" + domain.AssetRefPrefix + pub.ID + "\n- 私有：" + domain.FormatAssetRef("Private Client Brief", priv.ID)
+	proj, err := src.Store().CreateProject(ctx, domain.CreatorProject{
+		Title: "瑞士设计包", MarkdownDoc: docZH,
+	}, []string{pub.ID, priv.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = src.Store().UpsertTranslation(ctx, domain.ContentTranslation{
+		EntityType: "project", EntityID: proj.ID, Locale: "en",
+		Title:       "Swiss Pack",
+		MarkdownDoc: "- Hero: " + domain.FormatAssetRef("Swiss Editorial Paper Grid", pub.ID) + "\n- Secret: " + domain.FormatAssetRef("Private Client Brief", priv.ID),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	exporter, _ := pack.NewPackerFromService(src)
+	importer, _ := pack.NewPackerFromService(dst)
+	var archive bytes.Buffer
+	if _, err := exporter.ExportToWriter(ctx, &archive, pack.ExportOptions{ProjectID: proj.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(archive.Bytes(), []byte("Private Client Brief")) {
+		t.Fatal("private readable mention label leaked into exported pack archive!")
+	}
+
+	imp, err := importer.ImportFromReaderAt(ctx, bytes.NewReader(archive.Bytes()), int64(archive.Len()), false)
+	if err != nil || imp.RewrittenRefs != 2 {
+		t.Fatalf("import = (%+v, %v), want 2 rewritten refs (readable + bare)", imp, err)
+	}
+	mappedPub := imp.AssetIDMap[pub.ID]
+	if mappedPub == "" || mappedPub == pub.ID {
+		t.Fatalf("expected rewritten asset ID, got %q (orig %q)", mappedPub, pub.ID)
+	}
+	ps, _ := dst.Store().ListProjects(ctx, "")
+	if len(ps) != 1 {
+		t.Fatalf("expected 1 imported project, got %d", len(ps))
+	}
+	gotDoc := ps[0].MarkdownDoc
+	if !strings.Contains(gotDoc, "@[瑞士暖纸十二栏版面网格](weft://asset/"+mappedPub+")") ||
+		!strings.Contains(gotDoc, "兼容裸链：weft://asset/"+mappedPub) ||
+		strings.Contains(gotDoc, pub.ID) ||
+		strings.Contains(gotDoc, "Private Client Brief") ||
+		!strings.Contains(gotDoc, "Unavailable asset") {
+		t.Fatalf("unexpected imported markdown_doc:\n%s", gotDoc)
+	}
+
+	trs, _ := dst.Store().ListTranslations(ctx, "project", ps[0].ID)
+	if len(trs) != 1 || !strings.Contains(trs[0].MarkdownDoc, "@[Swiss Editorial Paper Grid](weft://asset/"+mappedPub+")") || strings.Contains(trs[0].MarkdownDoc, "Private Client Brief") {
+		t.Fatalf("unexpected imported EN translation markdown_doc: %+v", trs)
+	}
+}
