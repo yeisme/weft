@@ -2,13 +2,13 @@
 
 ## Purpose
 
-Preserve original media and metadata across restarts and keep common Library queries interactive as the vault grows.
+Preserve original media and metadata across restarts, keep common Library queries interactive as the vault grows, and broadcast sequenced domain events for Studio live updates and in-process automation.
 
 ## Requirements
 
 ### Requirement: Content-addressed persistence
 
-The vault SHALL address original bytes by SHA-256 and keep authoritative asset metadata and relationships in SQLite WAL. It SHALL rebuild its RAM index from durable records at startup.
+The vault SHALL address original bytes by SHA-256 and keep authoritative asset metadata, relationships, agent configuration, automation state and localized translations in SQLite WAL (Migrations `001` through `006_m10_acp_engine_i18n`). It SHALL rebuild its RAM index from durable records at startup. Every schema migration MUST provide matching `.up.sql` and `.down.sql` scripts.
 
 #### Scenario: Capture the same original twice
 
@@ -16,9 +16,14 @@ The vault SHALL address original bytes by SHA-256 and keep authoritative asset m
 - **THEN** ingest returns the existing asset and identifies the duplicate
 - **AND** both reads resolve the same SHA-256 object after restart
 
+#### Scenario: Apply and roll back Migration 006
+
+- **WHEN** a vault migrates up to `006_m10_acp_engine_i18n` and rolls back with the matching down script
+- **THEN** `acp_agents`, `agent_sessions`, `agent_messages`, `automation_rules`, `automation_runs`, `content_translations` and `glossary_terms` are created cleanly on upgrade and removed cleanly on rollback without corrupting existing vault assets
+
 ### Requirement: Indexed search
 
-The engine SHALL assign asset ordinals to pure-Go dense `[]uint64` facet bitsets and combine them by intersection, union and exclusion. Text lookup SHALL index single runes, 2-grams and 3-grams, including CJK, and verify candidate substrings for longer terms.
+The engine SHALL assign asset ordinals to pure-Go dense `[]uint64` facet bitsets and combine them by intersection, union and exclusion. Text lookup SHALL index single runes, 2-grams and 3-grams, including CJK, and verify candidate substrings for longer terms. Event-driven automation rules SHALL evaluate their SOOTY filter expressions against the same in-memory engine.
 
 #### Scenario: Find a short Chinese reference
 
@@ -36,6 +41,15 @@ Facets and Insights SHALL reuse serialized snapshots at an unchanged generation 
 - **THEN** the response reuses the computed snapshot
 - **AND** the 10k benchmark measures handler time and checks the returned counts
 
+### Requirement: Sequenced EventHub SSE stream
+
+`GET /api/v1/events` SHALL broadcast sequenced domain events with `Last-Event-ID` resume support, including `vault.asset`, `vault.collection`, `creator.project`, `creator.tags`, `creator.change`, `daemon.state`, `resync`, `agent.chunk`, `agent.status`, `engine.run` and `translation.updated`.
+
+#### Scenario: Stream live agent and translation updates
+
+- **WHEN** an active agent session emits chunks or a translation is persisted via `POST /api/v1/translate:run`
+- **THEN** subscribed SSE clients receive sequenced `agent.chunk`, `agent.status` or `translation.updated` events without polling
+
 ### Requirement: Seekable, sandboxed media
 
 The media service SHALL support valid HTTP byte ranges on original content and apply a sandbox Content Security Policy with an opaque origin to HTML and SVG. Media capability URLs SHALL bind the asset, variant and expiry.
@@ -48,4 +62,4 @@ The media service SHALL support valid HTTP byte ranges on original content and a
 #### Scenario: Open an interactive asset
 
 - **WHEN** a client requests an HTML or SVG preview
-- **THEN** the response sets `nosniff` and a sandbox CSP that restricts network access and same-origin privileges
+- **THEN** the response sets `nosniff` and a sandbox CSP that restricts network access and grants zero `allow-same-origin` privileges

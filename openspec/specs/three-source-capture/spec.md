@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Give creators one searchable library for local media, public web references and reusable ideas from AI sessions.
+Give creators one searchable library for local media, public web references and reusable ideas from AI sessions, with localized onboarding data and event-driven automation hooks.
 
 ## Requirements
 
@@ -40,3 +40,23 @@ The vault SHALL accept supported image, video, audio, document and interactive f
 - **WHEN** both submissions produce the same redacted bytes and an active copy exists
 - **THEN** capture returns that asset with `deduplicated` true
 - **AND** a requested local summary uses the redacted text
+
+### Requirement: Localized starter workspace seed
+
+`POST /api/v1/vault/starter:seed` SHALL accept a `locale` query parameter or JSON body field (`zh-CN` or `en`, defaulting to `en`) and idempotently seed curated starter assets, Tag Groups, complementary Smart Folders and starter projects in the requested language. It SHALL also populate counterpart translations (`en` when seeded in `zh-CN`, or `zh-CN` when seeded in `en`) in `content_translations`.
+
+#### Scenario: Seed a Chinese starter workspace
+
+- **WHEN** an authenticated client calls `POST /api/v1/vault/starter:seed?locale=zh-CN` on an empty vault
+- **THEN** the starter assets, Tag Groups and projects are created with native Chinese titles, summaries and Markdown blueprints
+- **AND** counterpart English records are stored in `content_translations` for immediate bilingual switching
+
+### Requirement: Capture event broadcast for automation
+
+Each newly captured asset SHALL publish a `vault.asset` event on `events.Hub` so enabled dynamic automation rules (for example, tagging untagged web clips) can evaluate the new item without blocking the capture response.
+
+#### Scenario: Clip an untagged web page while auto-tag rule is enabled
+
+- **WHEN** a creator captures a public URL with no tags while the `source:web -has:tag` automation rule is enabled
+- **THEN** capture returns immediately with the created asset
+- **AND** the dynamic engine evaluates the event asynchronously under its dedupe and recursion guards

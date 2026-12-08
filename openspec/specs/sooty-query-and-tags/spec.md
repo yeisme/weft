@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Let creators use the same expression for interactive search, automation and a continually updated Smart Folder.
+Let creators use the same expression for interactive search, visual tag curation, automation rules, insights exploration and continually updated Smart Folders.
 
 ## Requirements
 
@@ -29,14 +29,20 @@ The complete field set SHALL be `tag`, `stage`, `type`, `format`, `source`, `fol
 - **WHEN** a creator supplies a typed predicate
 - **THEN** numeric comparisons, inclusive ranges, binary size suffixes, UTC date forms, color tones and tag prefixes follow the [operator reference](../../../docs/sooty-query-syntax.md).
 
-### Requirement: Unicode tags and Tag Groups
+### Requirement: Unicode tags, Tag Groups and visual previews
 
-Tags SHALL support flat values in the default namespace and scoped `namespace:value` keys, normalized to lowercase. Namespaces SHALL use ASCII identifiers and values SHALL accept Unicode letters and digits, including CJK. Tag Groups SHALL support organizing keys with optional group, color and pin metadata.
+Tags SHALL support flat values in the default namespace and scoped `namespace:value` keys, normalized to lowercase. Namespaces SHALL use ASCII identifiers and values SHALL accept Unicode letters and digits, including CJK. Tag Groups SHALL support organizing keys with optional group, color and pin metadata. `GET /api/v1/tags` SHALL attach up to 4 `preview_assets` (`id`, `title`, `media_kind`, `mime_type`, `thumb_url`, `palette`) and up to 5 aggregated hex `palette` colors per tag using a single batched aggregate query without N+1 round trips.
 
 #### Scenario: Group a scoped tag
 
 - **WHEN** a creator assigns `style:水墨` to a Tag Group
 - **THEN** the tag listing associates the group with the same searchable key and its asset count
+
+#### Scenario: Render Tags Visual Gallery
+
+- **WHEN** Studio loads `GET /api/v1/tags` on a populated vault
+- **THEN** each tag item returns up to 4 `preview_assets` and dominant `palette` swatches
+- **AND** the Tags view can switch between a visual collage gallery and a compact governance table
 
 ### Requirement: Atomic rename and merge
 
@@ -47,11 +53,21 @@ Rename and merge SHALL update asset tag assignments transactionally, deduplicate
 - **WHEN** two source keys on one asset merge into an existing target key
 - **THEN** that asset has one target assignment and the logged undo restores its prior assignments
 
-### Requirement: Live Smart Folder counts
+### Requirement: Live Smart Folder counts and localized built-ins
 
-A Smart Folder SHALL persist its SOOTY expression and expose its live count by collection ID in the facet snapshot. At the same generation the stored count SHALL be accessible in O(1).
+A Smart Folder SHALL persist its SOOTY expression and expose its live count by collection ID in the facet snapshot. At the same generation the stored count SHALL be accessible in O(1). Built-in seeded Smart Folders (`col_smart_high_rated`, `col_smart_untagged`, `col_smart_ai_captures`, `col_smart_ready_monetize`) SHALL render localized labels in `zh-CN` and `en` unless renamed by the creator.
 
 #### Scenario: Rate an asset into a saved search
 
 - **WHEN** a writable client rates an asset from three to four and a Smart Folder contains `rating:>=4`
 - **THEN** the next refreshed snapshot includes it in the count and the saved query returns it
+
+### Requirement: Localized insights and tag co-occurrence
+
+`GET /api/v1/insights` SHALL accept a `locale` query parameter or `Accept-Language` header (`zh-CN` or `en`), localize `funnel.next_actions` into natural Chinese or English, and include `tag_cooccurrence` (`{tag_a, tag_b, count}`) across the top 8 tags so creators can pivot directly to `tag:a tag:b` queries.
+
+#### Scenario: Request Chinese insights with tag pairs
+
+- **WHEN** a client requests `GET /api/v1/insights?locale=zh-CN` on a seeded vault
+- **THEN** any returned `next_actions` titles are in Chinese without English placeholders
+- **AND** `tag_cooccurrence` reports shared tag pairs with positive counts

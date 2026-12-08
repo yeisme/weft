@@ -2,18 +2,18 @@
 
 ## Purpose
 
-Expose the creator vault to local assistants and give the creator control over changes proposed by a skill.
+Expose the creator vault to local assistants and give the creator explicit approval control over changes proposed by built-in skills, BYOK models or local ACP/Headless agents.
 
 ## Requirements
 
 ### Requirement: Built-in and custom Creator Skills
 
-Weft SHALL seed `distill-sparks`, `auto-tagger`, `realize-blueprint`, `monetize-pack` and `ai-session-digest`. It SHALL support custom skill profiles with a system prompt, provider/model choices and allowlisted tool names. A run SHALL return its mode, response and proposed changes and SHALL support deterministic offline fallback.
+Weft SHALL seed `distill-sparks`, `auto-tagger`, `realize-blueprint`, `monetize-pack` and `ai-session-digest`. It SHALL support custom skill profiles with a system prompt, provider/model choices and allowlisted tool names, as well as file-backed skill definitions under `${WEFT_DATA}/engine/skills/*.{json,yaml}`. A run (`POST /api/v1/skills/{slug}:run`) SHALL accept `locale` (or `Accept-Language`), return its mode (`live_llm` or `offline_fallback`), localized response Markdown and proposed changes, and support deterministic offline fallback in both `zh-CN` and `en`.
 
-#### Scenario: Run the tagger without a provider
+#### Scenario: Run the tagger without a provider in Chinese
 
-- **WHEN** a creator runs the tagger on matching untagged assets with no available provider
-- **THEN** the run reports `offline_fallback` and returns its suggestions for review
+- **WHEN** a creator runs `auto-tagger` with `locale: "zh-CN"` on matching untagged assets with no available provider
+- **THEN** the run reports `offline_fallback` and returns Chinese Markdown guidance and proposals for review without untranslated English headers
 
 ### Requirement: BYOK credentials stay local
 
@@ -26,7 +26,7 @@ The credential store MUST use a regular `0600` file outside SQLite and reject un
 
 ### Requirement: Approve before apply and retain batch undo
 
-Skills SHALL present a before/after proposal before changing target assets or projects, except when the caller explicitly requests application. The batch mutation service SHALL preview a matched count and sample changes and maintain a 20-entry undo log for supported asset mutations.
+Skills and registered ACP/Headless agents SHALL present a before/after proposal before changing target assets or projects, except when the caller explicitly requests application. The batch mutation service SHALL preview a matched count and sample changes and maintain a 20-entry undo log for supported asset mutations.
 
 #### Scenario: Approve one proposed tag batch
 
@@ -51,3 +51,5 @@ MCP SHALL advertise insights, tags, available project and Smart Folder resources
 
 - **WHEN** a client lists prompts and gets an enabled skill's prompt by name
 - **THEN** the response supplies the skill instructions without applying a proposal
+
+> See also: [ACP and dynamic engine](../acp-and-dynamic-engine/spec.md) for local ACP JSON-RPC stdio agents, headless CLI runners, sandboxing and event-driven automation rules.
