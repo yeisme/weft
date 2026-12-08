@@ -125,3 +125,18 @@ func NewTaskID() string { return "tsk_" + NewULID() }
 
 // NewDeploymentID returns a Cloud/Bundle Deployment identifier ("dep_" + ULID).
 func NewDeploymentID() string { return "dep_" + NewULID() }
+
+// NewCanvasNodeID returns a Spatial Canvas node identifier ("cnd_" + ULID).
+func NewCanvasNodeID() string { return "cnd_" + NewULID() }
+
+// NewCanvasEdgeID returns a Spatial Canvas edge identifier ("ced_" + ULID).
+func NewCanvasEdgeID() string { return "ced_" + NewULID() }
+
+// NewResearchWatchID returns a Research Watch identifier ("rwt_" + ULID).
+func NewResearchWatchID() string { return "rwt_" + NewULID() }
+
+// NewResearchDigestID returns a Research Digest identifier ("rdg_" + ULID).
+func NewResearchDigestID() string { return "rdg_" + NewULID() }
+
+// NewRemoteACPNodeID returns a Remote ACP Node identifier ("rnp_" + ULID).
+func NewRemoteACPNodeID() string { return "rnp_" + NewULID() }

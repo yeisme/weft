@@ -327,6 +327,8 @@ func (s *Server) handleStarterSeed(w http.ResponseWriter, r *http.Request) {
 
 	// M12 Starter Topics (2), Modules (6), and Tasks (6, incl. synced checklist + Agent task)
 	topicCount, moduleCount, taskCount := seedStarterM12(ctx, st, isZH, p1ID, p2ID, idGrid, idGrad, idSVG, idAudio, idNote, idCode, idWeb, idPrompt, idHTML)
+	// M13 Starter Spatial Canvas Board (2 topic frames, linked task & asset cards, digest card, 4+ edges) + Sample Research Watch & Digest
+	canvasNodes, canvasEdges, researchWatches, researchDigests := seedStarterM13(ctx, st, isZH, idGrid, idGrad, idSVG, idWeb)
 
 	if s.index != nil {
 		_ = s.index.Hydrate(ctx, st)
@@ -339,9 +341,13 @@ func (s *Server) handleStarterSeed(w http.ResponseWriter, r *http.Request) {
 	s.publishEvent(ctx, domain.EventCreatorProject, map[string]any{"op": "starter_seeded", "assets": assetCnt, "locale": locale})
 	s.publishEvent(ctx, domain.EventCreatorTopic, map[string]any{"op": "starter_seeded", "topics": topicCount, "modules": moduleCount})
 	s.publishEvent(ctx, domain.EventCreatorTask, map[string]any{"op": "starter_seeded", "tasks": taskCount})
+	s.publishEvent(ctx, domain.EventCanvasUpdated, map[string]any{"op": "starter_seeded", "board_id": "default", "nodes": canvasNodes, "edges": canvasEdges})
+	s.publishEvent(ctx, domain.EventResearchDigest, map[string]any{"op": "starter_seeded", "watches": researchWatches, "digests": researchDigests})
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"seeded": true, "locale": locale, "asset_count": assetCnt, "project_count": len(projects),
 		"translations_seeded": translationsSeeded, "topic_count": topicCount, "module_count": moduleCount, "task_count": taskCount,
+		"canvas_node_count": canvasNodes, "canvas_edge_count": canvasEdges,
+		"research_watch_count": researchWatches, "research_digest_count": researchDigests,
 	})
 }
 
@@ -524,6 +530,200 @@ func seedStarterM12(
 		modTotal += len(tp.Modules)
 	}
 	return len(topics), modTotal, len(tasks)
+}
+
+func seedStarterM13(
+	ctx context.Context,
+	st *store.Store,
+	isZH bool,
+	idGrid, idGrad, idSVG, idWeb string,
+) (int, int, int, int) {
+	pick := func(zh, en string) string {
+		if isZH {
+			return zh
+		}
+		return en
+	}
+	topics, _ := st.ListTopics(ctx, "")
+	tasks, _ := st.ListTasks(ctx, store.TaskFilter{})
+	var t1, t2 domain.Topic
+	if len(topics) >= 1 {
+		t1 = topics[0]
+	}
+	if len(topics) >= 2 {
+		t2 = topics[1]
+	}
+
+	// 1. Seed 1 enabled sample Research Watch + 1 readable Research Digest
+	watchCount, digestCount := 0, 0
+	var seededDigest domain.ResearchDigest
+	if t1.ID != "" {
+		now := time.Now().UTC()
+		watch, wErr := st.CreateResearchWatch(ctx, domain.ResearchWatch{
+			TargetKind:  domain.ResearchTargetTopic,
+			TargetID:    t1.ID,
+			Name:        pick("瑞士排版趋势监测", "Swiss Editorial Trends Watch"),
+			URLs:        []string{"https://swissgrid.design/principles"},
+			Keywords:    []string{pick("瑞士", "swiss"), pick("网格", "grid"), pick("排版", "typography"), pick("对比度", "contrast")},
+			Prompt:      pick("追踪国际主义网格、暖纸对比度规范与桌面创意工具排版演进，提炼可执行改动。", "Track International Typographic Style proportions, warm-paper contrast ratios, and editorial desktop layout patterns."),
+			Schedule:    domain.ResearchScheduleDaily,
+			AgentID:     "weft-byok",
+			Enabled:     true,
+			LastRunAt:   now.Add(-2 * time.Hour).Format(time.RFC3339Nano),
+			NextRunAt:   store.ComputeNextResearchRun(domain.ResearchScheduleDaily, now),
+			LastStatus:  domain.ResearchStatusSucceeded,
+			UnreadCount: 1,
+		})
+		if wErr == nil {
+			watchCount = 1
+			attIDs := []string{}
+			for _, id := range []string{idWeb, idGrid} {
+				if id != "" {
+					attIDs = append(attIDs, id)
+				}
+			}
+			digest, dErr := st.CreateResearchDigest(ctx, domain.ResearchDigest{
+				WatchID:    watch.ID,
+				TargetKind: string(domain.ResearchTargetTopic),
+				TargetID:   t1.ID,
+				Title:      pick("瑞士排版趋势简报 · 基线观察", "Swiss Editorial Trends Digest · Baseline"),
+				SummaryMD: pick(
+					"## 瑞士排版趋势观察\n\n- **8px 空间韵律与细线分隔**：新一代桌面创意工具趋向以 1px 低对比细线取代多层阴影，让内容与画面本身成为焦点。\n- **等宽数字与高可读暖纸底色**：在列表计数、尺寸与对比度指标上统一采用 `tabular-nums`，同时保证暖纸白与暗房黑曜石主题均达 WCAG AA 标准。\n- **已关联本地参考**："+domain.FormatAssetRef("国际主义平面风格——网格比例参考", idWeb)+"、"+domain.FormatAssetRef("瑞士暖纸十二栏版面网格", idGrid)+"。\n",
+					"## Swiss Editorial Trends Summary\n\n- **8px rhythm & hairline clarity**: Modern desktop craft tools favor crisp 1px hairlines over heavy drop shadows so real media leads visual hierarchy.\n- **Tabular numerals & calm contrast**: Apply `tabular-nums` on dimensions, counts, and audit metrics while verifying WCAG AA contrast across Warm Paper and Obsidian themes.\n- **Attached Vault References**: "+domain.FormatAssetRef("International Typographic Style — Grid Proportions", idWeb)+", "+domain.FormatAssetRef("Swiss Editorial Paper Grid", idGrid)+".\n",
+				),
+				DiffHighlights: []string{
+					pick("新增网格比例基准：12 栏非对称留白与 1px 细线规范", "Baseline captured: 12-column asymmetric margins and 1px hairline discipline"),
+					pick("对比度校验建议覆盖暖纸白与黑曜石暗房四套主题", "Contrast audit expanded across all 4 Warm Paper & Obsidian themes"),
+					pick("已自动归档 2 项关联参考素材至「瑞士暖纸设计系统」话题", "Auto-attached 2 reference Vault assets to Swiss Warm Paper System topic"),
+				},
+				Sources: []domain.ResearchSource{
+					{
+						URL:     "https://swissgrid.design/principles",
+						Title:   pick("国际主义平面网格比例原则", "International Typographic Style — Principles"),
+						Excerpt: pick("以明确的 8px 空间韵律与克制留白建立持久的阅读秩序。", "Anchor visual hierarchy to explicit 8px spacing rhythm and disciplined margins."),
+						Status:  "ok",
+					},
+				},
+				AttachedAssetIDs: attIDs,
+				ProviderMode:     "offline_digest",
+				DurationMS:       142,
+			})
+			if dErr == nil {
+				digestCount = 1
+				seededDigest = digest
+			}
+		}
+	}
+
+	// 2. Seed Default Spatial Canvas Board (`default`) with 2 topic frames, linked tasks, asset cards, digest card, and 4+ edges
+	frame1, _ := st.CreateCanvasNode(ctx, domain.CanvasNode{
+		BoardID: "default", Kind: domain.CanvasNodeFrame, RefID: t1.ID,
+		Title: pick("瑞士暖纸设计系统", "Swiss Warm Paper System"),
+		X: 40, Y: 40, W: 640, H: 460, Color: "#D95D39", ZIndex: 0,
+		Meta: map[string]any{"topic_slug": t1.Slug},
+	})
+	frame2, _ := st.CreateCanvasNode(ctx, domain.CanvasNode{
+		BoardID: "default", Kind: domain.CanvasNodeFrame, RefID: t2.ID,
+		Title: pick("作品包发布与云端上线", "Pack Launch & Cloud Deploy"),
+		X: 740, Y: 40, W: 640, H: 460, Color: "#2B6CB0", ZIndex: 0,
+		Meta: map[string]any{"topic_slug": t2.Slug},
+	})
+
+	var taskNode1, taskNode2, taskNode3 domain.CanvasNode
+	for i, tsk := range tasks {
+		if i == 0 {
+			taskNode1, _ = st.CreateCanvasNode(ctx, domain.CanvasNode{
+				BoardID: "default", Kind: domain.CanvasNodeTask, RefID: tsk.ID,
+				Title: tsk.Title, BodyMD: tsk.DescriptionMD,
+				X: 72, Y: 108, W: 276, H: 156, ZIndex: 2,
+				Meta: map[string]any{"status": string(tsk.Status), "priority": string(tsk.Priority)},
+			})
+		} else if i == 2 {
+			taskNode2, _ = st.CreateCanvasNode(ctx, domain.CanvasNode{
+				BoardID: "default", Kind: domain.CanvasNodeTask, RefID: tsk.ID,
+				Title: tsk.Title, BodyMD: tsk.DescriptionMD,
+				X: 72, Y: 296, W: 276, H: 164, ZIndex: 2,
+				Meta: map[string]any{"status": string(tsk.Status), "priority": string(tsk.Priority)},
+			})
+		} else if i == 3 {
+			taskNode3, _ = st.CreateCanvasNode(ctx, domain.CanvasNode{
+				BoardID: "default", Kind: domain.CanvasNodeTask, RefID: tsk.ID,
+				Title: tsk.Title, BodyMD: tsk.DescriptionMD,
+				X: 776, Y: 108, W: 288, H: 168, ZIndex: 2,
+				Meta: map[string]any{"status": string(tsk.Status), "priority": string(tsk.Priority), "assignee_kind": string(tsk.AssigneeKind)},
+			})
+		}
+	}
+
+	assetNode1, _ := st.CreateCanvasNode(ctx, domain.CanvasNode{
+		BoardID: "default", Kind: domain.CanvasNodeAsset, RefID: idGrid,
+		Title: pick("瑞士暖纸十二栏版面网格", "Swiss Editorial Paper Grid"),
+		X: 380, Y: 108, W: 268, H: 196, ZIndex: 3,
+	})
+	assetNode2, _ := st.CreateCanvasNode(ctx, domain.CanvasNode{
+		BoardID: "default", Kind: domain.CanvasNodeAsset, RefID: idGrad,
+		Title: pick("黑曜石暖琥珀地平线渐变", "Obsidian Horizon Gradient"),
+		X: 1092, Y: 108, W: 256, H: 196, ZIndex: 3,
+	})
+	assetNode3, _ := st.CreateCanvasNode(ctx, domain.CanvasNode{
+		BoardID: "default", Kind: domain.CanvasNodeAsset, RefID: idSVG,
+		Title: pick("包豪斯几何模数印记", "Bauhaus Precision Mark"),
+		X: 1092, Y: 324, W: 256, H: 152, ZIndex: 3,
+	})
+	noteNode, _ := st.CreateCanvasNode(ctx, domain.CanvasNode{
+		BoardID: "default", Kind: domain.CanvasNodeNote,
+		Title: pick("空间排布备忘", "Canvas Layout Note"),
+		BodyMD: pick("拖拽卡片右侧圆点即可连线；按 `Alt+N` 可随时新建任务、灵感或定时调研。", "Drag from any node port to connect cards; press `Alt+N` anytime for quick create."),
+		X: 776, Y: 312, W: 288, H: 152, Color: "#F5EAD6", ZIndex: 3,
+	})
+
+	var digestNode domain.CanvasNode
+	if seededDigest.ID != "" {
+		digestNode, _ = st.CreateCanvasNode(ctx, domain.CanvasNode{
+			BoardID: "default", Kind: domain.CanvasNodeDigest, RefID: seededDigest.ID,
+			Title:  seededDigest.Title,
+			BodyMD: strings.Join(seededDigest.DiffHighlights, "\n- "),
+			X: 380, Y: 324, W: 268, H: 156, Color: "#2F855A", ZIndex: 4,
+			Meta: map[string]any{"watch_id": seededDigest.WatchID, "provider_mode": seededDigest.ProviderMode},
+		})
+	}
+
+	// Create 4+ smooth semantic edges connecting cards across the board
+	if taskNode1.ID != "" && assetNode1.ID != "" {
+		_, _ = st.CreateCanvasEdge(ctx, domain.CanvasEdge{
+			BoardID: "default", SourceNodeID: assetNode1.ID, TargetNodeID: taskNode1.ID,
+			Label: pick("参考基准", "reference"), Style: domain.CanvasEdgeSolid,
+		})
+	}
+	if digestNode.ID != "" && taskNode2.ID != "" {
+		_, _ = st.CreateCanvasEdge(ctx, domain.CanvasEdge{
+			BoardID: "default", SourceNodeID: digestNode.ID, TargetNodeID: taskNode2.ID,
+			Label: pick("调研驱动", "informs"), Style: domain.CanvasEdgeDashed,
+		})
+	}
+	if taskNode2.ID != "" && taskNode3.ID != "" {
+		_, _ = st.CreateCanvasEdge(ctx, domain.CanvasEdge{
+			BoardID: "default", SourceNodeID: taskNode2.ID, TargetNodeID: taskNode3.ID,
+			Label: pick("交付衔接", "handoff"), Style: domain.CanvasEdgeSolid,
+		})
+	}
+	if taskNode3.ID != "" && assetNode2.ID != "" {
+		_, _ = st.CreateCanvasEdge(ctx, domain.CanvasEdge{
+			BoardID: "default", SourceNodeID: taskNode3.ID, TargetNodeID: assetNode2.ID,
+			Label: pick("封面物料", "cover"), Style: domain.CanvasEdgeSolid,
+		})
+	}
+	if noteNode.ID != "" && assetNode3.ID != "" {
+		_, _ = st.CreateCanvasEdge(ctx, domain.CanvasEdge{
+			BoardID: "default", SourceNodeID: noteNode.ID, TargetNodeID: assetNode3.ID,
+			Label: pick("印记校准", "mark"), Style: domain.CanvasEdgeDashed,
+		})
+	}
+	_ = frame1
+	_ = frame2
+
+	nodes, edges, _ := st.GetCanvasBoard(ctx, "default")
+	return len(nodes), len(edges), watchCount, digestCount
 }
 
 func strPtr(v string) *string { return &v }

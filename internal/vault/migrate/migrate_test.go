@@ -30,8 +30,8 @@ func TestMigrationsUpDown(t *testing.T) {
 	}
 
 	ver, err := migrate.Version(ctx, db)
-	if err != nil || ver != 7 {
-		t.Fatalf("Version = (%d, %v), want (7, nil)", ver, err)
+	if err != nil || ver != 8 {
+		t.Fatalf("Version = (%d, %v), want (8, nil)", ver, err)
 	}
 
 	expectedTables := []string{
@@ -41,6 +41,7 @@ func TestMigrationsUpDown(t *testing.T) {
 		"acp_agents", "agent_sessions", "agent_messages", "automation_rules", "automation_runs",
 		"content_translations", "glossary_terms",
 		"topics", "topic_modules", "creator_tasks", "deployments",
+		"canvas_nodes", "canvas_edges", "research_watches", "research_digests", "remote_acp_nodes",
 		"schema_migrations",
 	}
 	for _, tbl := range expectedTables {
@@ -103,6 +104,38 @@ func TestMigrationsUpDown(t *testing.T) {
 		t.Fatal("expected CHECK violation on invalid deployment provider")
 	}
 
+	// Verify M13 tables, CHECK constraints, FK cascades, and rebuilt acp_agents remote columns.
+	if _, err := db.ExecContext(ctx, `INSERT INTO canvas_nodes(id,board_id,kind,title,created_at,updated_at) VALUES('cnd_1','default','frame','Topic Frame','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert canvas_node 1: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO canvas_nodes(id,board_id,kind,title,created_at,updated_at) VALUES('cnd_2','default','task','Task Card','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert canvas_node 2: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO canvas_edges(id,board_id,source_node_id,target_node_id,style,created_at) VALUES('ced_1','default','cnd_1','cnd_2','dashed','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert canvas_edge: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE canvas_nodes SET kind='unknown' WHERE id='cnd_1'`); err == nil {
+		t.Fatal("expected CHECK violation on invalid canvas_nodes.kind")
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO research_watches(id,target_kind,target_id,name,schedule,created_at,updated_at) VALUES('rwt_1','topic','top_1','Trends','daily','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert research_watch: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO research_digests(id,watch_id,target_kind,target_id,title,summary_md,created_at) VALUES('rdg_1','rwt_1','topic','top_1','Digest 1','# Summary','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert research_digest: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE research_watches SET schedule='hourly' WHERE id='rwt_1'`); err == nil {
+		t.Fatal("expected CHECK violation on invalid research_watches.schedule")
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO remote_acp_nodes(id,node_id,name,transport,state,sandbox_tier,allowed_risk_tier,created_at,updated_at) VALUES('rnp_1','node_alpha','Alpha','wss','online','tier1_os_sandbox','R2','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert remote_acp_node: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE remote_acp_nodes SET allowed_risk_tier='R4' WHERE id='rnp_1'`); err == nil {
+		t.Fatal("expected CHECK violation on R4 allowed_risk_tier")
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO acp_agents(id,slug,name,kind,remote_node_id,engine_id,created_at,updated_at) VALUES('agt_rem_1','remote-codex','Remote Codex','acp_remote','rnp_1','codex-acp','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert acp_remote agent: %v", err)
+	}
+
 	// Down must cleanly remove all schema tables and reset version to 0.
 	if err := migrate.Down(ctx, db); err != nil {
 		t.Fatalf("migrate.Down: %v", err)
@@ -148,5 +181,64 @@ func TestUpgradeFrom001PreservesVaultRows(t *testing.T) {
 	err = db.QueryRowContext(ctx, `SELECT a.id, a.stage FROM assets a JOIN collection_items i ON i.asset_id=a.id JOIN asset_tags t ON t.asset_id=a.id WHERE a.rowid=23 AND i.collection_id='c' AND t.value='quiet'`).Scan(&id, &stage)
 	if err != nil || id != "a" || stage != "spark" {
 		t.Fatalf("upgraded asset: id=%q stage=%q err=%v", id, stage, err)
+	}
+}
+
+func TestUpgrade007To008PreservesACPAgents(t *testing.T) {
+	ctx := context.Background()
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "upgrade008.db")+"?_pragma=foreign_keys(ON)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	upFiles := []struct {
+		ver  int
+		file string
+	}{
+		{1, "migrations/001_init.up.sql"},
+		{2, "migrations/002_environment_ref.up.sql"},
+		{3, "migrations/003_drama_and_remotes.up.sql"},
+		{4, "migrations/004_demos_agents_telemetry.up.sql"},
+		{5, "migrations/005_creator_workbench.up.sql"},
+		{6, "migrations/006_m10_acp_engine_i18n.up.sql"},
+		{7, "migrations/007_m12_tasks_topics_deploy.up.sql"},
+	}
+	for _, m := range upFiles {
+		raw, err := os.ReadFile(m.file)
+		if err != nil {
+			t.Fatalf("read %s: %v", m.file, err)
+		}
+		if _, err := db.ExecContext(ctx, string(raw)); err != nil {
+			t.Fatalf("exec %s: %v", m.file, err)
+		}
+		if _, err := db.ExecContext(ctx, `INSERT INTO schema_migrations(version, applied_at) VALUES (?, '2026-01-01T00:00:00Z')`, m.ver); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Insert custom pre-008 acp_stdio and headless_cli agents.
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO acp_agents(id,slug,name,kind,command,created_at,updated_at) VALUES
+		  ('agt_stdio_1','custom-stdio','Custom Stdio','acp_stdio','codex-acp','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z'),
+		  ('agt_cli_1','custom-cli','Custom CLI','headless_cli','claude','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z');
+	`); err != nil {
+		t.Fatalf("seed pre-008 agents: %v", err)
+	}
+
+	// Upgrade to 008 -> MUST preserve all 3 rows (weft-byok + custom-stdio + custom-cli).
+	if err := migrate.Up(ctx, db); err != nil {
+		t.Fatalf("migrate.Up to 008: %v", err)
+	}
+	var cnt int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM acp_agents WHERE slug IN ('weft-byok','custom-stdio','custom-cli')`).Scan(&cnt); err != nil || cnt != 3 {
+		t.Fatalf("expected all 3 pre-008 acp_agents preserved, got cnt=%d err=%v", cnt, err)
+	}
+	var remNode, engID string
+	if err := db.QueryRowContext(ctx, `SELECT remote_node_id, engine_id FROM acp_agents WHERE id='agt_stdio_1'`).Scan(&remNode, &engID); err != nil || remNode != "" || engID != "" {
+		t.Fatalf("unexpected default remote columns: (%q, %q) err=%v", remNode, engID, err)
 	}
 }

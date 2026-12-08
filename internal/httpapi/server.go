@@ -12,12 +12,14 @@ import (
 	"time"
 
 	"github.com/yeisme/weft/internal/acp"
+	"github.com/yeisme/weft/internal/acp/remote"
 	"github.com/yeisme/weft/internal/agent"
 	"github.com/yeisme/weft/internal/capture"
 	"github.com/yeisme/weft/internal/deploy"
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/engine"
 	"github.com/yeisme/weft/internal/kernel"
+	"github.com/yeisme/weft/internal/research"
 	"github.com/yeisme/weft/internal/skills"
 	"github.com/yeisme/weft/internal/translate"
 	"github.com/yeisme/weft/internal/vault/index"
@@ -42,6 +44,8 @@ type Server struct {
 	capture         *capture.Service
 	skills          *skills.Engine
 	acpMgr          *acp.Manager
+	remoteHub       *remote.Hub
+	researchRunner  *research.Runner
 	translateSvc    *translate.Service
 	autoEng         *engine.Engine
 	deployEng       *deploy.Engine
@@ -133,9 +137,23 @@ func NewServer(svc kernel.Service, opts Options) *Server {
 			DataDir: opts.DataDir, HTTPClient: opts.AgentHTTPClient,
 		})
 	}
+	remoteHub := opts.RemoteACP
+	if remoteHub == nil && acpMgr != nil {
+		remoteHub = acpMgr.RemoteHub()
+	}
+	if remoteHub == nil && vaultSvc != nil {
+		remoteHub = remote.NewHub(vaultSvc.Store(), creds, remote.NewClient(opts.AgentHTTPClient), remote.NewRegistry(""), hub)
+	}
+	researchRunner := opts.Research
+	if researchRunner == nil && vaultSvc != nil {
+		researchRunner = research.NewRunner(research.RunnerConfig{
+			Store: vaultSvc.Store(), Vault: vaultSvc, Index: idx, ACP: acpMgr, Hub: hub,
+		})
+	}
 	s := &Server{
 		svc: svc, vaultSvc: vaultSvc, index: idx, capture: capSvc, skills: skillEng,
-		acpMgr: acpMgr, translateSvc: transSvc, autoEng: autoEng, deployEng: deployEng,
+		acpMgr: acpMgr, remoteHub: remoteHub, researchRunner: researchRunner,
+		translateSvc: transSvc, autoEng: autoEng, deployEng: deployEng,
 		creds: creds, agentHTTPClient: opts.AgentHTTPClient, hub: hub, mux: http.NewServeMux(),
 		uiHandler: opts.UIHandler, auth: authMgr, requireAuth: requireAuth,
 		allowedOrigins: buildAllowedOriginSet(opts.AllowedOrigins), maxBodyBytes: maxBody,
@@ -209,6 +227,7 @@ func (s *Server) registerRoutes() {
 	s.registerAgentAndSkillRoutes()
 	s.registerM10Routes()
 	s.registerM12Routes()
+	s.registerM13Routes()
 	m.HandleFunc("GET /api/v1/mcp/status", s.handleMCPStatus)
 	m.HandleFunc("POST /api/v1/mcp", s.handleMCP)
 	m.HandleFunc("/", s.handleFallback)

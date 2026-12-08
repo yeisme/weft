@@ -8,12 +8,14 @@ import (
 	"time"
 
 	"github.com/yeisme/weft/internal/acp"
+	"github.com/yeisme/weft/internal/acp/remote"
 	"github.com/yeisme/weft/internal/agent"
 	"github.com/yeisme/weft/internal/capture"
 	"github.com/yeisme/weft/internal/deploy"
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/engine"
 	"github.com/yeisme/weft/internal/kernel"
+	"github.com/yeisme/weft/internal/research"
 	"github.com/yeisme/weft/internal/skills"
 	"github.com/yeisme/weft/internal/translate"
 	"github.com/yeisme/weft/internal/vault/index"
@@ -46,6 +48,8 @@ type Options struct {
 	Capture              *capture.Service
 	Skills               *skills.Engine
 	ACP                  *acp.Manager
+	RemoteACP            *remote.Hub
+	Research             *research.Runner
 	Translate            *translate.Service
 	Engine               *engine.Engine
 	Deploy               *deploy.Engine

@@ -9,11 +9,12 @@ const (
 	AgentKindBYOK        ACPAgentKind = "byok"
 	AgentKindACPStdio    ACPAgentKind = "acp_stdio"
 	AgentKindHeadlessCLI ACPAgentKind = "headless_cli"
+	AgentKindACPRemote   ACPAgentKind = "acp_remote"
 )
 
 func (k ACPAgentKind) Valid() bool {
 	switch k {
-	case AgentKindBYOK, AgentKindACPStdio, AgentKindHeadlessCLI:
+	case AgentKindBYOK, AgentKindACPStdio, AgentKindHeadlessCLI, AgentKindACPRemote:
 		return true
 	default:
 		return false
@@ -57,6 +58,8 @@ type ACPAgent struct {
 	Status         string       `json:"status"`
 	LastHealthAt   string       `json:"last_health_at"`
 	LastError      string       `json:"last_error"`
+	RemoteNodeID   string       `json:"remote_node_id,omitempty"`
+	EngineID       string       `json:"engine_id,omitempty"`
 	CreatedAt      time.Time    `json:"created_at"`
 	UpdatedAt      time.Time    `json:"updated_at"`
 }

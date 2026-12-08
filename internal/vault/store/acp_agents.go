@@ -11,7 +11,7 @@ import (
 	"github.com/yeisme/weft/internal/domain"
 )
 
-const acpAgentCols = `id,slug,name,kind,command,args_json,workdir,sandbox_mode,max_concurrency,timeout_sec,allowed_dirs_json,env_allowlist_json,enabled,builtin,status,last_health_at,last_error,created_at,updated_at`
+const acpAgentCols = `id,slug,name,kind,command,args_json,workdir,sandbox_mode,max_concurrency,timeout_sec,allowed_dirs_json,env_allowlist_json,enabled,builtin,status,last_health_at,last_error,remote_node_id,engine_id,created_at,updated_at`
 
 func scanACPAgent(sc rowScanner) (domain.ACPAgent, error) {
 	var a domain.ACPAgent
@@ -20,7 +20,7 @@ func scanACPAgent(sc rowScanner) (domain.ACPAgent, error) {
 	if err := sc.Scan(
 		&a.ID, &a.Slug, &a.Name, &kind, &a.Command, &argsRaw, &a.Workdir, &sandbox,
 		&a.MaxConcurrency, &a.TimeoutSec, &dirsRaw, &envRaw, &enabled, &builtin,
-		&a.Status, &a.LastHealthAt, &a.LastError, &created, &updated,
+		&a.Status, &a.LastHealthAt, &a.LastError, &a.RemoteNodeID, &a.EngineID, &created, &updated,
 	); err != nil {
 		return domain.ACPAgent{}, err
 	}
@@ -89,6 +89,11 @@ func (s *Store) SaveACPAgent(ctx context.Context, a domain.ACPAgent) (domain.ACP
 	if !a.Kind.Valid() {
 		return domain.ACPAgent{}, domain.NewError(domain.ErrInvalidArgument, "invalid agent kind")
 	}
+	a.RemoteNodeID = strings.TrimSpace(a.RemoteNodeID)
+	a.EngineID = strings.TrimSpace(a.EngineID)
+	if a.Kind == domain.AgentKindACPRemote && strings.EqualFold(a.EngineID, "agy-acp") {
+		return domain.ACPAgent{}, domain.NewError(domain.ErrPathDenied, "agy_reverse_proxy_prohibited: agy-acp cannot be configured on a remote ACP agent")
+	}
 	if a.SandboxMode == "" {
 		a.SandboxMode = domain.SandboxReadOnly
 	}
@@ -138,18 +143,20 @@ func (s *Store) SaveACPAgent(ctx context.Context, a domain.ACPAgent) (domain.ACP
 		_, err := conn.ExecContext(ctx, `
 INSERT INTO acp_agents(
   id,slug,name,kind,command,args_json,workdir,sandbox_mode,max_concurrency,timeout_sec,
-  allowed_dirs_json,env_allowlist_json,enabled,builtin,status,last_health_at,last_error,created_at,updated_at
-) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+  allowed_dirs_json,env_allowlist_json,enabled,builtin,status,last_health_at,last_error,
+  remote_node_id,engine_id,created_at,updated_at
+) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(id) DO UPDATE SET
   slug=excluded.slug,name=excluded.name,kind=excluded.kind,command=excluded.command,
   args_json=excluded.args_json,workdir=excluded.workdir,sandbox_mode=excluded.sandbox_mode,
   max_concurrency=excluded.max_concurrency,timeout_sec=excluded.timeout_sec,
   allowed_dirs_json=excluded.allowed_dirs_json,env_allowlist_json=excluded.env_allowlist_json,
   enabled=excluded.enabled,status=excluded.status,last_health_at=excluded.last_health_at,
-  last_error=excluded.last_error,updated_at=excluded.updated_at`,
+  last_error=excluded.last_error,remote_node_id=excluded.remote_node_id,
+  engine_id=excluded.engine_id,updated_at=excluded.updated_at`,
 			a.ID, a.Slug, a.Name, string(a.Kind), a.Command, string(argsJSON), a.Workdir, string(a.SandboxMode),
 			a.MaxConcurrency, a.TimeoutSec, string(dirsJSON), string(envJSON), enabledInt, builtinInt,
-			a.Status, a.LastHealthAt, a.LastError, formatTime(a.CreatedAt), formatTime(a.UpdatedAt),
+			a.Status, a.LastHealthAt, a.LastError, a.RemoteNodeID, a.EngineID, formatTime(a.CreatedAt), formatTime(a.UpdatedAt),
 		)
 		if err != nil {
 			return domain.WrapError(domain.ErrInvalidArgument, "duplicate agent slug or invalid fields", err)
