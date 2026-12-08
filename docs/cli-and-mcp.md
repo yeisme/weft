@@ -61,7 +61,7 @@ Weft MCP 2.0 uses JSON-RPC 2.0. The protocol default is `2024-11-05`. Initializa
 | Tool | Input properties | Call permission and result |
 | --- | --- | --- |
 | `weft_asset_get` | **`asset_id`** | Read. Inspect one asset's metadata. Restricted assets are denied. |
-| `weft_capture` | **`mode`**, `title`, `content`, `url`, `local_path`, `language`, `tags[]`, `stage`, `auto_tag:bool` | Write. Modes are `file`, `base64`, `url`, `thought`, `snippet`. Base64 payloads are limited to 20 MiB decoded. See the adapter note below. |
+| `weft_capture` | **`mode`**, `title`, `content`, `url`, `local_path`, `filename`, `language`, `tags[]`, `stage`, `auto_tag:bool` | Write. Modes are `file`, `base64`, `url`, `thought`, `snippet`. Base64 payloads are limited to 20 MiB decoded. `file` mode validates `local_path` against `--allow-ingest-dir` roots. |
 | `weft_collection_manage` | **`action`**, `collection_id`, `name`, `kind`, `query_expr`, `asset_id` | Write. `create` (kind `folder` or `smart`), `delete`, `add_item`, `remove_item`. |
 | `weft_find` | `query`, `sort`, `limit:int` | Read. Defaults to 20 results, maximum 50. Returns `items`, `total`, `query_ms`, `parsed_tokens`. |
 | `weft_insights` | none | Read. Returns the cached insights snapshot. |
@@ -71,7 +71,7 @@ Weft MCP 2.0 uses JSON-RPC 2.0. The protocol default is `2024-11-05`. Initializa
 | `weft_tag_list` | none | Read. Tags, groups and untagged count. |
 | `weft_tag_mutate` | `query`, `asset_ids[]`, `add_tags[]`, `remove_tags[]`, `stage`, `rename_from`, `rename_to`, `dry_run:bool` | Preview with read permission when omitted or true. `dry_run:false` requires write. Supply both rename fields for a rename. |
 
-**Capture adapter compatibility.** The M8 catalog advertises `local_path` and `auto_tag`. The shared service adapter decodes Go fields `Path` and `AutoTag` without those JSON tags. Use `weft capture file` for local paths and the capture CLI for automatic tagging on this base. File mode requires an allowed directory and HTTP MCP has no configured ingest roots. [Published schemas and gates](../internal/mcpserver/tools.go) · [Adapter](../internal/httpapi/mcp.go) · [Golden tool names](../internal/mcpserver/testdata/tools.golden)
+**File ingest directories.** `weft_capture` with `mode: "file"` validates `local_path` against `--allow-ingest-dir <dir>` roots and the media image allowlist (`.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`; use `mode: "snippet"` or `mode: "thought"` for Markdown/code). HTTP MCP runs without configured filesystem ingest roots by default. [Published schemas and gates](../internal/mcpserver/tools.go) · [Adapter](../internal/httpapi/mcp.go) · [Golden tool names](../internal/mcpserver/testdata/tools.golden)
 
 | Transport | Read calls and previews | Protected calls |
 | --- | --- | --- |

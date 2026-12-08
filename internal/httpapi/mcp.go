@@ -41,12 +41,24 @@ func NewMCPServerForServices(
 		AllowedIngestDirs: roots, Telemetry: telemetry,
 		Capture: func(ctx context.Context, rawArgs json.RawMessage) (any, error) {
 			var a struct {
-				Mode, Title, Content, URL, Path, Language, Filename, Stage string
-				Tags                                                       []string
-				AutoTag                                                    bool
+				Mode     string   `json:"mode"`
+				Title    string   `json:"title"`
+				Content  string   `json:"content"`
+				URL      string   `json:"url"`
+				Path     string   `json:"local_path"`
+				AltPath  string   `json:"path"`
+				Language string   `json:"language"`
+				Filename string   `json:"filename"`
+				Stage    string   `json:"stage"`
+				Tags     []string `json:"tags"`
+				AutoTag  bool     `json:"auto_tag"`
 			}
 			if err := json.Unmarshal(rawArgs, &a); err != nil {
 				return nil, domain.NewError(domain.ErrInvalidArgument, "invalid capture arguments")
+			}
+			localPath := strings.TrimSpace(a.Path)
+			if localPath == "" {
+				localPath = strings.TrimSpace(a.AltPath)
 			}
 			switch strings.ToLower(strings.TrimSpace(a.Mode)) {
 			case "url":
@@ -68,7 +80,7 @@ func NewMCPServerForServices(
 				}
 				return map[string]any{"asset": toAssetDTO(res.Asset), "auto_tags": res.AutoTags}, nil
 			case "file":
-				safe, err := phash.ValidateAllowedFile(a.Path, roots)
+				safe, err := phash.ValidateAllowedFile(localPath, roots)
 				if err != nil {
 					return nil, err
 				}

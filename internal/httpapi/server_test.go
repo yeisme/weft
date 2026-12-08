@@ -9,15 +9,18 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/yeisme/weft/internal/capture"
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/events"
 	"github.com/yeisme/weft/internal/httpapi"
 	"github.com/yeisme/weft/internal/kernel"
+	"github.com/yeisme/weft/internal/skills"
 	"github.com/yeisme/weft/internal/vault/ingest"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
@@ -419,5 +422,85 @@ func TestStorefrontImageLimitsAndRestrictedCover(t *testing.T) {
 				t.Fatalf("audit: %s", rec.Body)
 			}
 		})
+	}
+}
+
+func TestMCPCaptureLocalPathAndAutoTag(t *testing.T) {
+	srv, svc := newTestServer(t)
+	allowedDir := t.TempDir()
+	// Minimal valid 1x1 PNG bytes.
+	tinyPNG := []byte{
+		0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+		0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+		0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xde, 0x00, 0x00, 0x00,
+		0x0c, 0x49, 0x44, 0x41, 0x54, 0x08, 0xd7, 0x63, 0xf8, 0xcf, 0xc0, 0x00,
+		0x00, 0x03, 0x01, 0x01, 0x00, 0x18, 0xdd, 0x8d, 0xb0, 0x00, 0x00, 0x00,
+		0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+	}
+	sampleFile := filepath.Join(allowedDir, "swiss-grid.png")
+	if err := os.WriteFile(sampleFile, tinyPNG, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	outsideFile := filepath.Join(t.TempDir(), "secret.png")
+	if err := os.WriteFile(outsideFile, tinyPNG, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	capSvc := capture.NewService(svc)
+	skillEng := skills.NewEngine(svc.Store(), srv.Index(), nil, nil)
+	mcpSrv, err := httpapi.NewMCPServerForServices(svc, srv.Index(), capSvc, skillEng, true, []string{allowedDir}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Thought capture honors auto_tag:true JSON field
+	thoughtReq := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"weft_capture","arguments":{"mode":"thought","title":"Swiss UI Notes","content":"Design system typography and color contrast checklist #editorial","auto_tag":true}}}`
+	respRaw, ok := mcpSrv.HandleJSONRPC(t.Context(), []byte(thoughtReq))
+	if !ok {
+		t.Fatal("expected JSON-RPC response for thought capture")
+	}
+	var rpc struct {
+		Result struct {
+			IsError bool `json:"isError"`
+			Content []struct {
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(respRaw, &rpc); err != nil || rpc.Result.IsError || len(rpc.Result.Content) == 0 {
+		t.Fatalf("thought capture failed: %s", respRaw)
+	}
+	var thoughtOut struct {
+		AutoTags []string `json:"auto_tags"`
+	}
+	if err := json.Unmarshal([]byte(rpc.Result.Content[0].Text), &thoughtOut); err != nil || len(thoughtOut.AutoTags) == 0 {
+		t.Fatalf("expected auto_tags with auto_tag:true, got %s", rpc.Result.Content[0].Text)
+	}
+
+	// 2. File capture honors local_path inside allowlisted directory
+	fileArgs, _ := json.Marshal(map[string]any{"mode": "file", "local_path": sampleFile, "title": "Allowed Local Note"})
+	fileReq := fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"weft_capture","arguments":%s}}`, fileArgs)
+	respRaw, ok = mcpSrv.HandleJSONRPC(t.Context(), []byte(fileReq))
+	if !ok {
+		t.Fatal("expected JSON-RPC response for file capture")
+	}
+	rpc = struct {
+		Result struct {
+			IsError bool `json:"isError"`
+			Content []struct {
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"result"`
+	}{}
+	if err := json.Unmarshal(respRaw, &rpc); err != nil || rpc.Result.IsError || !strings.Contains(rpc.Result.Content[0].Text, "Allowed Local Note") {
+		t.Fatalf("allowlisted local_path capture failed: %s", respRaw)
+	}
+
+	// 3. File capture outside allowlisted directory is denied
+	denyArgs, _ := json.Marshal(map[string]any{"mode": "file", "local_path": outsideFile})
+	denyReq := fmt.Sprintf(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"weft_capture","arguments":%s}}`, denyArgs)
+	respRaw, _ = mcpSrv.HandleJSONRPC(t.Context(), []byte(denyReq))
+	if !strings.Contains(string(respRaw), `"isError":true`) {
+		t.Fatalf("expected error for non-allowlisted local_path, got %s", respRaw)
 	}
 }
