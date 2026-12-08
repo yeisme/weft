@@ -2,8 +2,20 @@ import { encodePathSegment, request } from '../client'
 
 const BASE = '/api/v1'
 
-export type RuleTriggerEvent = 'vault.asset' | 'creator.tags' | 'creator.project'
-export type RuleActionKind = 'run_skill' | 'run_agent' | 'auto_translate' | 'add_tags'
+export type RuleTriggerEvent =
+  | 'vault.asset'
+  | 'creator.tags'
+  | 'creator.project'
+  | 'research.digest'
+  | 'creator.task'
+  | 'canvas.updated'
+export type RuleActionKind =
+  | 'run_skill'
+  | 'run_agent'
+  | 'auto_translate'
+  | 'add_tags'
+  | 'add_canvas_node'
+  | 'create_task'
 
 export interface AutomationRuleDTO {
   id: string

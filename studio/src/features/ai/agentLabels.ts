@@ -219,30 +219,30 @@ export function formatRuleRunStatus(status: string, t: TranslatorFn): string {
 
 const BUILTIN_RULE_KEYS: Record<
   string,
-  { defaultEn: string; nameKey: TranslationKey; descKey: TranslationKey }
+  { defaultEn: readonly string[]; nameKey: TranslationKey; descKey: TranslationKey }
 > = {
   'web-capture-auto-tag': {
-    defaultEn: 'Web Capture Auto-Tag',
+    defaultEn: ['Web Capture Auto-Tag'],
     nameKey: 'rule.webCaptureAutoTag.name',
     descKey: 'rule.webCaptureAutoTag.desc',
   },
   'high-rated-translate-en': {
-    defaultEn: 'High-Rated Auto-Translate (EN)',
+    defaultEn: ['High-Rated Auto-Translate (EN)'],
     nameKey: 'rule.highRatedTranslateEn.name',
     descKey: 'rule.highRatedTranslateEn.desc',
   },
   'realized-project-monetize': {
-    defaultEn: 'Realized Project Monetize Checklist',
+    defaultEn: ['Realized Project Monetize Checklist'],
     nameKey: 'rule.realizedProjectMonetize.name',
     descKey: 'rule.realizedProjectMonetize.desc',
   },
   'research-digest-to-canvas': {
-    defaultEn: 'Pin Research Digests to Canvas',
+    defaultEn: ['Research Digest to Canvas', 'Pin Research Digests to Canvas'],
     nameKey: 'rule.researchDigestToCanvas.name',
     descKey: 'rule.researchDigestToCanvas.desc',
   },
   'high-priority-task-agent': {
-    defaultEn: 'Dispatch Agent on Urgent Tasks',
+    defaultEn: ['High-Priority Task Agent', 'Dispatch Agent on Urgent Tasks'],
     nameKey: 'rule.highPriorityTaskAgent.name',
     descKey: 'rule.highPriorityTaskAgent.desc',
   },
@@ -254,7 +254,8 @@ export function localizeRuleMeta(
 ): { name: string; description: string } {
   const mapped = rule.builtin ? BUILTIN_RULE_KEYS[rule.slug] : undefined
   if (!mapped) return { name: rule.name, description: rule.description ?? '' }
-  const useLocalizedName = !rule.name.trim() || rule.name === mapped.defaultEn
+  const trimmed = rule.name.trim()
+  const useLocalizedName = !trimmed || mapped.defaultEn.includes(trimmed)
   return {
     name: useLocalizedName ? t(mapped.nameKey) : rule.name,
     description: t(mapped.descKey),

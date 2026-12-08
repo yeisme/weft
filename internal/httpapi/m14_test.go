@@ -140,17 +140,31 @@ func TestM14CanvasPowerEndpoints(t *testing.T) {
 	}
 	assertNoOverlappingCardsOrFrames(t, hyd1.Nodes)
 
-	// Calling :hydrate-topic a second time MUST be idempotent (created_count == 0)
-	rec = doJSONReq(t, srv, http.MethodPost, "/api/v1/canvas/boards/"+topicBoardID+":hydrate-topic", "test-token", apitypes.HydrateTopicCanvasRequest{
+	// Calling :hydrate-topic a second time (including percent-encoded topic%3A... matching browser encodePathSegment) MUST be idempotent (created_count == 0)
+	encodedTopicBoard := strings.Replace(topicBoardID, ":", "%3A", 1)
+	rec = doJSONReq(t, srv, http.MethodPost, "/api/v1/canvas/boards/"+encodedTopicBoard+":hydrate-topic", "test-token", apitypes.HydrateTopicCanvasRequest{
 		TopicID: topics[0].ID,
 	})
 	if rec.Code != http.StatusOK {
-		t.Fatalf("POST :hydrate-topic (idempotent) -> %d: %s", rec.Code, rec.Body.String())
+		t.Fatalf("POST :hydrate-topic (idempotent, percent-encoded) -> %d: %s", rec.Code, rec.Body.String())
 	}
 	var hyd2 apitypes.HydrateTopicCanvasResponse
 	_ = json.Unmarshal(rec.Body.Bytes(), &hyd2)
-	if hyd2.CreatedCount != 0 || len(hyd2.Nodes) != len(hyd1.Nodes) || len(hyd2.Edges) != len(hyd1.Edges) {
-		t.Fatalf("expected idempotent hydrate-topic, got created=%d nodes=%d (want %d)", hyd2.CreatedCount, len(hyd2.Nodes), len(hyd1.Nodes))
+	if hyd2.BoardID != topicBoardID || hyd2.CreatedCount != 0 || len(hyd2.Nodes) != len(hyd1.Nodes) || len(hyd2.Edges) != len(hyd1.Edges) {
+		t.Fatalf("expected idempotent hydrate-topic, got board=%s created=%d nodes=%d (want %d)", hyd2.BoardID, hyd2.CreatedCount, len(hyd2.Nodes), len(hyd1.Nodes))
+	}
+
+	// Percent-encoded :auto-layout on topic:<id> board
+	rec = doJSONReq(t, srv, http.MethodPost, "/api/v1/canvas/boards/"+encodedTopicBoard+":auto-layout", "test-token", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST :auto-layout (percent-encoded topic board) -> %d: %s", rec.Code, rec.Body.String())
+	}
+	var topicLayout apitypes.AutoLayoutCanvasBoardResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &topicLayout); err != nil {
+		t.Fatalf("decode topic auto-layout: %v", err)
+	}
+	if topicLayout.BoardID != topicBoardID || len(topicLayout.Nodes) != len(hyd1.Nodes) {
+		t.Fatalf("unexpected topic auto-layout response: board=%s nodes=%d", topicLayout.BoardID, len(topicLayout.Nodes))
 	}
 }
 

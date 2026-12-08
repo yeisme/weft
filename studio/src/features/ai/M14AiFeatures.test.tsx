@@ -326,13 +326,25 @@ describe('M14 AI Upgrades: Remote ACP Security Lab, Session Switcher, Save-to-Ca
           JSON.stringify({
             items: [
               {
-                id: 'rule_m14_1',
+                id: 'rul_builtin_research_canvas',
                 slug: 'research-digest-to-canvas',
-                name: 'Pin Research Digests to Canvas',
+                name: 'Research Digest to Canvas',
                 trigger_event: 'research.digest',
                 filter_query: '',
                 action_kind: 'add_canvas_node',
-                action_config: { board_id: 'default' },
+                action_config: { board_id: 'default', kind: 'digest' },
+                enabled: false,
+                builtin: true,
+                run_count: 0,
+              },
+              {
+                id: 'rul_builtin_p0_task_agent',
+                slug: 'high-priority-task-agent',
+                name: 'High-Priority Task Agent',
+                trigger_event: 'creator.task',
+                filter_query: 'priority:p0',
+                action_kind: 'run_agent',
+                action_config: { agent_slug: 'weft-byok' },
                 enabled: false,
                 builtin: true,
                 run_count: 0,
@@ -368,6 +380,9 @@ describe('M14 AI Upgrades: Remote ACP Security Lab, Session Switcher, Save-to-Ca
       expect(card).toHaveTextContent('调研简报自动上画布')
       expect(card).toHaveTextContent('调研简报生成')
       expect(card).toHaveTextContent('添加到空间画布 (default)')
+      const p0Card = screen.getByTestId('rule-card-high-priority-task-agent')
+      expect(p0Card).toHaveTextContent('高优先级任务派发 Agent')
+      expect(p0Card).toHaveTextContent('任务新建或变更')
     })
 
     // Open RuleCreateModal and select research.digest + add_canvas_node via CustomSelect (0 native <select>)
