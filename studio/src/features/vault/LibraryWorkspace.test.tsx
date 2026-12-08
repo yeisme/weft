@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StudioRoutes } from '../../app/AppRoutes'
@@ -323,5 +323,98 @@ describe('SOOTY Query Syntax & 3-Pane Creator Workbench', () => {
     await waitFor(() => {
       expect(undoCalled).toBe(true)
     })
+  })
+
+  it('supports AssetCardHoverBar 5 quick actions, inline audio toggle, cardScale zoom, and pb-24 clearance', async () => {
+    const patchCalls: Array<{ url: string; body: Record<string, unknown> }> = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.startsWith('/api/v1/auth/status')) {
+        return new Response(
+          JSON.stringify({ auth_required: false, authenticated: true, readonly_mode: false }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.startsWith('/api/v1/vault/assets/') && init?.method === 'PATCH') {
+        const parsed = JSON.parse(String(init.body ?? '{}')) as Record<string, unknown>
+        patchCalls.push({ url, body: parsed })
+        const found = MOCK_ASSETS.find((a) => url.includes(a.id)) ?? MOCK_ASSETS[0]
+        return new Response(JSON.stringify({ ...found, ...parsed }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.startsWith('/api/v1/vault/assets')) {
+        return new Response(
+          JSON.stringify({ items: MOCK_ASSETS, total: 4, query_ms: 0.15 }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    const qc = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/library']}>
+          <StudioRoutes />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId('asset-tile-ast_img_1')).toBeInTheDocument()
+    })
+
+    // Consistent glass caption strip on image card & pb-24 clearance on virtual canvas
+    expect(screen.getByTestId('image-caption-ast_img_1')).toBeInTheDocument()
+    const canvas = screen.getByTestId('library-virtual-canvas')
+    expect(canvas.className).toContain('pb-24')
+    expect(canvas).toHaveAttribute('data-card-scale', 'md')
+
+    // Finder-style cardScale zoom updates grid smoothly
+    act(() => {
+      useUIStore.getState().setCardScale('lg')
+    })
+    await waitFor(() => {
+      expect(screen.getByTestId('library-virtual-canvas')).toHaveAttribute('data-card-scale', 'lg')
+    })
+    act(() => {
+      useUIStore.getState().setCardScale('md')
+    })
+
+    // Hover dock: 1-5 Star picker calls patchAsset({ rating })
+    fireEvent.click(screen.getByTestId('hover-rate-ast_aud_2'))
+    fireEvent.click(screen.getByTestId('hover-rate-star-ast_aud_2-5'))
+    await waitFor(() => {
+      expect(patchCalls.some((c) => c.url.includes('ast_aud_2') && c.body.rating === 5)).toBe(true)
+    })
+
+    // Hover dock: Advance stage (spark -> curated)
+    fireEvent.click(screen.getByTestId('hover-advance-ast_aud_2'))
+    await waitFor(() => {
+      expect(
+        patchCalls.some((c) => c.url.includes('ast_aud_2') && c.body.stage === 'curated'),
+      ).toBe(true)
+    })
+
+    // Hover dock: Send to Agent invokes sendAssetToAgent
+    const beforeNonce = useUIStore.getState().agentFocusNonce
+    fireEvent.click(screen.getByTestId('hover-agent-ast_img_1'))
+    expect(useUIStore.getState().selectedAssetId).toBe('ast_img_1')
+    expect(useUIStore.getState().floatingComposerOpen).toBe(true)
+    expect(useUIStore.getState().agentFocusNonce).toBe(beforeNonce + 1)
+
+    // Hover dock: Copy weft:// ref pushes toast
+    fireEvent.click(screen.getByTestId('hover-copy-ref-ast_img_1'))
+    expect(
+      useUIStore.getState().toasts.some((toast) => toast.title.includes('weft://asset/ast_img_1')),
+    ).toBe(true)
+
+    // Inline audio Play/Pause control exists on audio card
+    expect(screen.getByTestId('audio-play-toggle-ast_aud_2')).toBeInTheDocument()
   })
 })

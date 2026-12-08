@@ -26,7 +26,7 @@ export function LibraryBatchBar({
   return (
     <div
       data-testid="library-batch-bar"
-      className="flex flex-wrap items-center gap-2 border-b border-[var(--line)] bg-[var(--bg-surface)] px-4 py-1.5 text-xs"
+      className="weft-glass mx-5 mt-3 flex flex-wrap items-center gap-2 rounded-[14px] px-3.5 py-2 text-xs"
     >
       <span className="font-medium tabular-nums text-[var(--ink)]">
         {t('library.selectedCount', { count: selectedCount })}
@@ -34,7 +34,7 @@ export function LibraryBatchBar({
       <button
         type="button"
         onClick={onSelectAll}
-        className="text-[11px] text-[var(--signal)] hover:underline cursor-pointer"
+        className="rounded-full px-2 py-0.5 text-[11px] font-medium text-[var(--signal)] hover:bg-[var(--signal-bg)] cursor-pointer"
       >
         {t('library.selectAll')}
       </button>
@@ -53,7 +53,7 @@ export function LibraryBatchBar({
             }
           }}
           placeholder={t('library.batchTagPlaceholder')}
-          className="h-7 w-36 rounded-[5px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2 text-[11px] focus:border-[var(--line-strong)] focus:outline-none"
+          className="h-7 w-36 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-[11px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
         />
       </div>
 
@@ -100,7 +100,7 @@ export function LibraryBatchBar({
         type="button"
         onClick={onClearSelection}
         aria-label={t('library.deselect')}
-        className="ml-auto rounded-[5px] p-1 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+        className="ml-auto rounded-full p-1 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
       >
         <X className="h-3.5 w-3.5" />
       </button>
