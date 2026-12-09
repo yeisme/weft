@@ -159,6 +159,8 @@ type CreatorProjectDTO struct {
 	RevenueCents int64             `json:"revenue_cents"`
 	ExportCount  int64             `json:"export_count"`
 	ShowcaseURL  string            `json:"showcase_url,omitempty"`
+	HideBranding bool              `json:"hide_branding,omitempty"`
+	CustomFooter string            `json:"custom_footer,omitempty"`
 	Tags         []string          `json:"tags"`
 	Assets       []ProjectAssetDTO `json:"assets"`
 	AssetCounts  map[string]int    `json:"asset_counts"`
@@ -197,6 +199,8 @@ type PatchProjectRequest struct {
 	RevenueCents *int64    `json:"revenue_cents,omitempty"`
 	ShowcaseURL  *string   `json:"showcase_url,omitempty"`
 	Tags         *[]string `json:"tags,omitempty"`
+	HideBranding *bool     `json:"hide_branding,omitempty"`
+	CustomFooter *string   `json:"custom_footer,omitempty"`
 }
 
 type LinkProjectAssetRequest struct {

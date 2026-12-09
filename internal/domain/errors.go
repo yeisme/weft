@@ -33,6 +33,7 @@ const (
 	ErrDaemonVersionSkew    ErrorCode = "DAEMON_VERSION_SKEW"
 	ErrDaemonBusyUpgrade    ErrorCode = "DAEMON_BUSY_UPGRADE"
 	ErrDaemonUnhealthy      ErrorCode = "DAEMON_UNHEALTHY"
+	ErrProRequired          ErrorCode = "PRO_REQUIRED"
 )
 
 // HTTPStatus maps each stable ErrorCode to its canonical HTTP status code.
@@ -62,6 +63,8 @@ func (c ErrorCode) HTTPStatus() int {
 		return http.StatusServiceUnavailable
 	case ErrInternal:
 		return http.StatusInternalServerError
+	case ErrProRequired:
+		return http.StatusPaymentRequired
 	default:
 		return http.StatusInternalServerError
 	}

@@ -306,6 +306,7 @@ func TestM14SimilarAssetsEndpoint(t *testing.T) {
 }
 
 func TestM14InsightsStudioPulseAndEngineHTTP(t *testing.T) {
+	t.Setenv("WEFT_ENTITLEMENT_MODE", "soft")
 	srv, vaultSvc := newTestServer(t)
 
 	rec := doJSONReq(t, srv, http.MethodPost, "/api/v1/vault/starter:seed?locale=zh-CN", "test-token", nil)

@@ -36,6 +36,8 @@ type DoctorReportM14 struct {
 	AGYLocalOnlyLocked bool                   `json:"agy_local_only_locked"`
 	RemoteACPNodes     int                    `json:"remote_acp_nodes"`
 	Daemon             app.DoctorDaemonStatus `json:"daemon"`
+	LicenseTier        string                 `json:"license_tier"`
+	TrialDaysLeft      int                    `json:"trial_days_left"`
 }
 
 func runDoctorM14(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -61,6 +63,7 @@ func runDoctorM14(ctx context.Context, args []string, stdout, stderr io.Writer) 
 		RemoteACPEngines:   len(engines),
 		AGYLocalOnlyLocked: agyLocked,
 		Daemon:             base.Daemon,
+		LicenseTier:        base.LicenseTier, TrialDaysLeft: base.TrialDaysLeft,
 	}
 	if cli := tryLeader(ctx, false); cli != nil {
 		defer cli.CloseIdleConnections()

@@ -86,6 +86,15 @@ func (s *Server) handleListRemoteACPNodes(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) handleCreateRemoteACPNode(w http.ResponseWriter, r *http.Request) {
+	e, eErr := s.entitlement(r.Context())
+	if eErr != nil {
+		WriteError(w, eErr)
+		return
+	}
+	if err := s.requireEntitlement(r.Context(), "remote_acp", 0, e.Limits.RemoteACP); err != nil {
+		WriteError(w, err)
+		return
+	}
 	if s.remoteHub == nil {
 		writeErrorCode(w, domain.ErrDaemonRequired, "remote ACP hub unavailable", nil)
 		return
@@ -113,6 +122,15 @@ func (s *Server) handleCreateRemoteACPNode(w http.ResponseWriter, r *http.Reques
 }
 
 func (s *Server) handleEnrollRemoteACPNode(w http.ResponseWriter, r *http.Request) {
+	e, eErr := s.entitlement(r.Context())
+	if eErr != nil {
+		WriteError(w, eErr)
+		return
+	}
+	if err := s.requireEntitlement(r.Context(), "remote_acp", 0, e.Limits.RemoteACP); err != nil {
+		WriteError(w, err)
+		return
+	}
 	if s.remoteHub == nil {
 		writeErrorCode(w, domain.ErrDaemonRequired, "remote ACP hub unavailable", nil)
 		return

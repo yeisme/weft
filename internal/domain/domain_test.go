@@ -29,6 +29,7 @@ func TestErrorCodeHTTPStatuses(t *testing.T) {
 		domain.ErrDaemonVersionSkew:    http.StatusServiceUnavailable,
 		domain.ErrDaemonBusyUpgrade:    http.StatusServiceUnavailable,
 		domain.ErrDaemonUnhealthy:      http.StatusServiceUnavailable,
+		domain.ErrProRequired:          http.StatusPaymentRequired,
 	}
 	for code, want := range cases {
 		if got := code.HTTPStatus(); got != want {

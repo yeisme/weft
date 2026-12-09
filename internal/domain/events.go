@@ -28,6 +28,7 @@ const (
 	EventRemoteACPNode   EventType = "acp.remote.node"
 	EventDaemonState     EventType = "daemon.state"
 	EventResync          EventType = "resync"
+	EventLicenseUpdated  EventType = "license.updated"
 )
 
 // Event is a sequenced domain event broadcast over SSE with Last-Event-ID support.

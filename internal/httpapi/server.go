@@ -20,6 +20,7 @@ import (
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/engine"
 	"github.com/yeisme/weft/internal/kernel"
+	"github.com/yeisme/weft/internal/license"
 	"github.com/yeisme/weft/internal/research"
 	"github.com/yeisme/weft/internal/skills"
 	replica "github.com/yeisme/weft/internal/sync"
@@ -76,6 +77,7 @@ type Server struct {
 	vaultGCFn       func(ctx context.Context, retention time.Duration) ([]string, error)
 	onSSEStream     func() func()
 	onTelemetry     func(context.Context, domain.TelemetryEvent)
+	license         *license.Manager
 }
 
 func NewServer(svc kernel.Service, opts Options, runtimeOptions ...RuntimeOptions) *Server {
@@ -167,6 +169,10 @@ func NewServer(svc kernel.Service, opts Options, runtimeOptions ...RuntimeOption
 		allowedOrigins: buildAllowedOriginSet(opts.AllowedOrigins), maxBodyBytes: maxBody,
 		sseHeartbeat: heartbeat, mediaServer: opts.MediaServer, drainFn: opts.Drain,
 		vaultGCFn: opts.VaultGC, onSSEStream: opts.OnSSEStream, onTelemetry: opts.OnTelemetry,
+		license: opts.License,
+	}
+	if s.license == nil && strings.TrimSpace(opts.DataDir) != "" {
+		s.license = license.NewManager(opts.DataDir)
 	}
 	if len(runtimeOptions) > 0 {
 		s.runtime = runtimeOptions[0]
@@ -272,6 +278,7 @@ func (s *Server) registerRoutes() {
 	s.registerM12Routes()
 	s.registerM13Routes()
 	s.registerIdentity()
+	s.registerLicenseRoutes()
 	s.registerSync()
 	m.HandleFunc("GET /api/v1/mcp/status", s.handleMCPStatus)
 	m.HandleFunc("POST /api/v1/mcp", s.handleMCP)

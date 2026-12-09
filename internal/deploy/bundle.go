@@ -16,6 +16,7 @@ import (
 	"unicode"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/license"
 	"github.com/yeisme/weft/internal/vault/cas"
 )
 
@@ -369,6 +370,12 @@ func (e *Engine) renderProjectSite(ctx context.Context, projectID, customSiteNam
 	}
 
 	baseT, baseS, baseD := cleanText(p.Title), cleanText(p.Summary), cleanText(p.MarkdownDoc)
+	proActive := false
+	if e.dataDir != "" {
+		if ent, entErr := license.NewManager(e.dataDir).Entitlements(time.Now().UTC(), license.Usage{}); entErr == nil {
+			proActive = ent.ProActive
+		}
+	}
 	pZH, pEN := projTrans["zh-CN"], projTrans["en"]
 	titleZH := firstNonEmpty(cleanText(pZH.Title), baseT)
 	sumZH := firstNonEmpty(cleanText(pZH.Summary), baseS)
@@ -388,15 +395,22 @@ func (e *Engine) renderProjectSite(ctx context.Context, projectID, customSiteNam
 		"TitleZH":    titleZH, "TitleEN": titleEN,
 		"SummaryZH": sumZH, "SummaryEN": sumEN,
 		"PricingZH": pricingText(p, "zh-CN"), "PricingEN": pricingText(p, "en"),
-		"Count":    len(items),
-		"Slug":     SanitizeSiteName(p.Slug, "pack"),
-		"Checkout": safeHTTPS(p.ShowcaseURL),
-		"Cover":    cover,
-		"Palette":  palette,
-		"Tags":     p.Tags,
-		"Assets":   items,
-		"NotesZH":  compileNotes(docZH, titlesZH, "未包含素材"),
-		"NotesEN":  compileNotes(docEN, titlesEN, "Unavailable asset"),
+		"Count":        len(items),
+		"Slug":         SanitizeSiteName(p.Slug, "pack"),
+		"Checkout":     safeHTTPS(p.ShowcaseURL),
+		"Cover":        cover,
+		"Palette":      palette,
+		"Tags":         p.Tags,
+		"Assets":       items,
+		"NotesZH":      compileNotes(docZH, titlesZH, "未包含素材"),
+		"NotesEN":      compileNotes(docEN, titlesEN, "Unavailable asset"),
+		"HideBranding": proActive && p.HideBranding,
+		"CustomFooter": func() string {
+			if proActive {
+				return strings.TrimSpace(p.CustomFooter)
+			}
+			return ""
+		}(),
 	})
 	if err != nil {
 		return "", nil, "", err
@@ -457,6 +471,14 @@ func (e *Engine) renderHubSite(ctx context.Context, customSiteName, locale strin
 	budget := 768 << 10
 	totalAssets := 0
 	hasZHContent := false
+	proActive := false
+	if e.dataDir != "" {
+		if ent, entErr := license.NewManager(e.dataDir).Entitlements(time.Now().UTC(), license.Usage{}); entErr == nil {
+			proActive = ent.ProActive
+		}
+	}
+	hubHideBranding := false
+	hubFooter := ""
 
 	for _, p := range selected {
 		trZH := projTrans[p.ID]["zh-CN"]
@@ -487,6 +509,13 @@ func (e *Engine) renderHubSite(ctx context.Context, customSiteName, locale strin
 			Cover:      cover,
 			URL:        safeHTTPS(p.ShowcaseURL),
 		})
+		if proActive && p.HideBranding {
+			hubHideBranding = true
+		}
+		if proActive && hubFooter == "" && strings.TrimSpace(p.CustomFooter) != "" {
+			hubFooter = strings.TrimSpace(p.CustomFooter)
+			hubHideBranding = true
+		}
 	}
 
 	siteName := SanitizeSiteName(customSiteName, "weft-creator-hub")
@@ -495,12 +524,13 @@ func (e *Engine) renderHubSite(ctx context.Context, customSiteName, locale strin
 
 	var buf bytes.Buffer
 	err = hubSiteTmpl.Execute(&buf, map[string]any{
-		"DefaultZH":   defaultZH,
-		"ShowToggle":  showToggle,
-		"SiteName":    siteName,
-		"PackCount":   len(cards),
-		"TotalAssets": totalAssets,
-		"Packs":       cards,
+		"DefaultZH":    defaultZH,
+		"ShowToggle":   showToggle,
+		"SiteName":     siteName,
+		"PackCount":    len(cards),
+		"TotalAssets":  totalAssets,
+		"Packs":        cards,
+		"HideBranding": hubHideBranding, "CustomFooter": hubFooter,
 	})
 	if err != nil {
 		return "", nil, "", err
@@ -618,7 +648,7 @@ h2{margin:28px 0 12px;font-size:13px;text-transform:uppercase;letter-spacing:.08
 <div class="doc i18n-en">{{range .NotesEN}}{{if eq .Kind "heading"}}<h3>{{index .Lines 0}}</h3>{{else if eq .Kind "list"}}<ul>{{range .Lines}}<li>{{.}}</li>{{end}}</ul>{{else}}<p>{{range .Lines}}{{.}} {{end}}</p>{{end}}{{end}}</div>
 {{end}}
 <section class="install"><strong><span class="i18n-zh">导入到 Weft Studio 或命令行</span><span class="i18n-en">Import into Weft Studio or CLI</span></strong><pre>weft pack import {{.Slug}}.weftpack</pre></section>
-<footer class="foot"><span><span class="i18n-zh">由 Weft 本地优先创作工作台构建</span><span class="i18n-en">Built with Weft — Local-First Creator Workbench</span></span><span>{{.Slug}}</span></footer>
+<footer class="foot">{{if .HideBranding}}{{if .CustomFooter}}<span>{{.CustomFooter}}</span>{{end}}{{else}}<span><span class="i18n-zh">Built with Weft · 导入 .weftpack 一键复用</span><span class="i18n-en">Built with Weft — Import .weftpack in one click</span></span>{{end}}<span>{{.Slug}}</span></footer>
 </main></body></html>`))
 
 // Pure-CSS zero-script bilingual Swiss macOS Creator Portfolio Hub template.
@@ -708,5 +738,5 @@ var hubSiteTmpl = template.Must(template.New("deploy_hub_site").Parse(`<!doctype
 <p><span class="i18n-zh">暂无可展示的作品包，请在 Weft Studio 打包变现页面发布作品。</span><span class="i18n-en">No packs ready yet. Publish a pack from Weft Studio to populate this hub.</span></p>
 {{end}}
 </section>
-<footer class="foot"><span><span class="i18n-zh">由 Weft 本地优先工作台编译生成</span><span class="i18n-en">Compiled by Weft Local-First Workbench</span></span><span>{{.SiteName}}</span></footer>
+<footer class="foot">{{if .HideBranding}}{{if .CustomFooter}}<span>{{.CustomFooter}}</span>{{end}}{{else}}<span><span class="i18n-zh">Built with Weft · 导入 .weftpack 一键复用</span><span class="i18n-en">Built with Weft — Import .weftpack in one click</span></span>{{end}}<span>{{.SiteName}}</span></footer>
 </main></body></html>`))

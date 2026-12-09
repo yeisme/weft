@@ -55,7 +55,7 @@ func labelsForLocale(loc string, stage domain.ProjectStage, count int) showcaseL
 			NoAssets:    "暂未关联公开素材。",
 			NotesTitle:  "作品说明",
 			InstallHead: "导入到 Weft Studio 或命令行",
-			FooterBrand: "由 Weft 本地优先创作工作台封装",
+			FooterBrand: "Built with Weft · 导入 .weftpack 一键复用",
 			SlugLabel:   "标识",
 			StageLabel:  stageZH,
 		}
@@ -70,7 +70,7 @@ func labelsForLocale(loc string, stage domain.ProjectStage, count int) showcaseL
 		NoAssets:    "No assets linked yet.",
 		NotesTitle:  "Pack Notes",
 		InstallHead: "Import into Weft Studio or CLI",
-		FooterBrand: "Packaged with Weft — Local-first Creator Workbench",
+		FooterBrand: "Built with Weft — Import .weftpack in one click",
 		SlugLabel:   "Slug",
 		StageLabel:  string(stage),
 	}
@@ -106,7 +106,7 @@ h2{margin:28px 0 12px;font-size:14px;text-transform:uppercase;letter-spacing:.08
 <div class="list">{{range .Assets}}<article class="card">{{if .Thumb}}<img class="thumb" src="{{.Thumb}}" alt="">{{end}}<div class="card-top"><span>{{.Kind}}</span><span>{{.Role}} · {{.SizeLabel}}</span></div><h3>{{.Title}}</h3>{{if .Desc}}<p>{{.Desc}}</p>{{end}}</article>{{else}}<p class="summary">{{.Labels.NoAssets}}</p>{{end}}</div>
 {{if .Notes}}<h2>{{.Labels.NotesTitle}}</h2><div class="doc">{{range .Notes}}{{if eq .Kind "heading"}}<h3>{{index .Lines 0}}</h3>{{else if eq .Kind "list"}}<ul>{{range .Lines}}<li>{{.}}</li>{{end}}</ul>{{else}}<p>{{range .Lines}}{{.}} {{end}}</p>{{end}}{{end}}</div>{{end}}
 <section class="install"><strong>{{.Labels.InstallHead}}</strong><pre>weft pack import {{.Slug}}.weftpack</pre></section>
-<footer class="foot"><span>{{.Labels.FooterBrand}}</span><span>{{.Labels.SlugLabel}}: {{.Slug}}</span></footer>
+<footer class="foot">{{if .HideBranding}}{{if .CustomFooter}}<span>{{.CustomFooter}}</span>{{end}}{{else}}<span>{{.Labels.FooterBrand}}</span>{{end}}<span>{{.Labels.SlugLabel}}: {{.Slug}}</span></footer>
 </main></body></html>`))
 
 // Pure-CSS zero-script self-contained bilingual storefront HTML using :checked radio inputs,
@@ -168,7 +168,7 @@ h2{margin:28px 0 12px;font-size:14px;text-transform:uppercase;letter-spacing:.08
 <div class="doc i18n-en">{{range .NotesEN}}{{if eq .Kind "heading"}}<h3>{{index .Lines 0}}</h3>{{else if eq .Kind "list"}}<ul>{{range .Lines}}<li>{{.}}</li>{{end}}</ul>{{else}}<p>{{range .Lines}}{{.}} {{end}}</p>{{end}}{{end}}</div>
 {{end}}
 <section class="install"><strong><span class="i18n-zh">{{.LabelsZH.InstallHead}}</span><span class="i18n-en">{{.LabelsEN.InstallHead}}</span></strong><pre>weft pack import {{.Slug}}.weftpack</pre></section>
-<footer class="foot"><span><span class="i18n-zh">{{.LabelsZH.FooterBrand}}</span><span class="i18n-en">{{.LabelsEN.FooterBrand}}</span></span><span>{{.LabelsEN.SlugLabel}}: {{.Slug}}</span></footer>
+<footer class="foot">{{if .HideBranding}}{{if .CustomFooter}}<span>{{.CustomFooter}}</span>{{end}}{{else}}<span><span class="i18n-zh">{{.LabelsZH.FooterBrand}}</span><span class="i18n-en">{{.LabelsEN.FooterBrand}}</span></span>{{end}}<span>{{.LabelsEN.SlugLabel}}: {{.Slug}}</span></footer>
 </main></body></html>`))
 
 func fmtBytes(b int64) string {
@@ -505,6 +505,15 @@ func (s *Server) handleProjectShowcaseHTML(w http.ResponseWriter, r *http.Reques
 	titleEN := firstStrLocal(SanitizeString(pEN.Title), basePTitle)
 	sumEN := firstStrLocal(SanitizeString(pEN.Summary), basePSum)
 	docEN := firstStrLocal(SanitizeString(pEN.MarkdownDoc), basePDoc)
+	proActive := false
+	if ent, entErr := s.entitlement(r.Context()); entErr == nil {
+		proActive = ent.ProActive
+	}
+	hideBranding := proActive && p.HideBranding
+	customFooter := ""
+	if proActive {
+		customFooter = strings.TrimSpace(p.CustomFooter)
+	}
 
 	var buf bytes.Buffer
 	var err error
@@ -514,12 +523,13 @@ func (s *Server) handleProjectShowcaseHTML(w http.ResponseWriter, r *http.Reques
 			"TitleZH":   titleZH, "TitleEN": titleEN,
 			"SummaryZH": sumZH, "SummaryEN": sumEN,
 			"PricingZH": pricingForLocale(p, "zh-CN"), "PricingEN": pricingForLocale(p, "en"),
-			"LabelsZH":  labelsForLocale("zh-CN", p.Stage, len(biItems)),
-			"LabelsEN":  labelsForLocale("en", p.Stage, len(biItems)),
-			"Checkout":  checkout, "Cover": cover, "Palette": palette, "Slug": slug, "Tags": p.Tags,
-			"Assets":    biItems,
-			"NotesZH":   storefrontNotes(docZH, titlesZH, "未包含素材"),
-			"NotesEN":   storefrontNotes(docEN, titlesEN, "Unavailable asset"),
+			"LabelsZH": labelsForLocale("zh-CN", p.Stage, len(biItems)),
+			"LabelsEN": labelsForLocale("en", p.Stage, len(biItems)),
+			"Checkout": checkout, "Cover": cover, "Palette": palette, "Slug": slug, "Tags": p.Tags,
+			"Assets":       biItems,
+			"NotesZH":      storefrontNotes(docZH, titlesZH, "未包含素材"),
+			"NotesEN":      storefrontNotes(docEN, titlesEN, "Unavailable asset"),
+			"HideBranding": hideBranding, "CustomFooter": customFooter,
 		})
 	} else {
 		pTitle, pSum, pDoc, unavail := titleEN, sumEN, docEN, "Unavailable asset"
@@ -530,7 +540,8 @@ func (s *Server) handleProjectShowcaseHTML(w http.ResponseWriter, r *http.Reques
 			"Labels": labelsForLocale(mode, p.Stage, len(items)),
 			"Title":  pTitle, "Summary": pSum, "Stage": p.Stage, "Pricing": pricingForLocale(p, mode), "Checkout": checkout,
 			"Cover": cover, "Palette": palette, "Slug": slug, "Tags": p.Tags, "Assets": items, "AssetCount": len(items),
-			"Notes": storefrontNotes(pDoc, titlesSingle, unavail),
+			"Notes":        storefrontNotes(pDoc, titlesSingle, unavail),
+			"HideBranding": hideBranding, "CustomFooter": customFooter,
 		})
 	}
 	if err != nil {

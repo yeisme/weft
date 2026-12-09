@@ -83,6 +83,8 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 		return runMCP(ctx, args[1:], stdin, stdout, stderr)
 	case "doctor":
 		return runDoctorM14(ctx, args[1:], stdout, stderr)
+	case "license":
+		return runLicense(ctx, args[1:], stdout, stderr)
 	case "-v", "--version", "version":
 		fmt.Fprintf(stdout, "weft %s\n", app.Version)
 		return 0
@@ -116,6 +118,7 @@ Usage:
   weft serve --headless [--bind <addr>] [--public-url <url>]
   weft sync <status|pair|now|conflicts> [--json] [--no-daemon]
   weft doctor [--json] | weft version`)
+	fmt.Fprintln(w, "  weft license <status|activate|trial|keygen|issue> [--json] [--no-daemon]")
 }
 
 type strList []string

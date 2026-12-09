@@ -75,7 +75,7 @@ func toProjectDTO(p domain.CreatorProject) apitypes.CreatorProjectDTO {
 		ID: p.ID, Slug: p.Slug, Title: SanitizeString(p.Title), Summary: SanitizeString(p.Summary),
 		Stage: string(p.Stage), MarkdownDoc: p.MarkdownDoc, CoverAssetID: p.CoverAssetID, CoverURL: coverURL,
 		LicenseTier: string(p.LicenseTier), PriceCents: p.PriceCents, Currency: p.Currency, SalesCount: p.SalesCount,
-		RevenueCents: p.RevenueCents, ExportCount: p.ExportCount, ShowcaseURL: p.ShowcaseURL, Tags: nonNilStrs(p.Tags),
+		RevenueCents: p.RevenueCents, ExportCount: p.ExportCount, ShowcaseURL: p.ShowcaseURL, HideBranding: p.HideBranding, CustomFooter: p.CustomFooter, Tags: nonNilStrs(p.Tags),
 		Assets: assets, AssetCounts: counts, Revision: p.Revision, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
 	}
 }

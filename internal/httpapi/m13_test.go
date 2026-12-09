@@ -12,6 +12,7 @@ import (
 )
 
 func TestM13StarterCanvasSearchResearchAndRemoteACPHTTP(t *testing.T) {
+	t.Setenv("WEFT_ENTITLEMENT_MODE", "soft")
 	srv, vaultSvc := newTestServer(t)
 
 	// 1. Seed zh-CN starter workspace -> verifies spatial canvas + sample research watch & digest

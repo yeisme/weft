@@ -72,7 +72,7 @@ func (s *Server) runtimeSecurity(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		m15 := strings.HasPrefix(path, "/api/v1/sync/") || strings.HasPrefix(path, "/api/v1/runtime/") || strings.HasPrefix(path, "/api/v1/auth/oauth/") || path == "/api/v1/auth/me" || strings.HasPrefix(path, "/api/v1/auth/users") || strings.HasPrefix(path, "/api/v1/auth/workspaces")
+		m15 := strings.HasPrefix(path, "/api/v1/sync/") || strings.HasPrefix(path, "/api/v1/runtime/") || strings.HasPrefix(path, "/api/v1/auth/oauth/") || path == "/api/v1/auth/me" || strings.HasPrefix(path, "/api/v1/auth/users") || strings.HasPrefix(path, "/api/v1/auth/workspaces") || path == "/api/v1/auth/claim-local" || strings.HasPrefix(path, "/api/v1/license")
 		callback := strings.HasPrefix(path, "/api/v1/auth/oauth/") && strings.HasSuffix(path, "/callback") && r.Method == "GET"
 		if m15 && s.replica == nil {
 			writeErrorCode(w, domain.ErrDaemonRequired, "vault service unavailable", nil)
@@ -115,7 +115,7 @@ func (s *Server) runtimeSecurity(next http.Handler) http.Handler {
 		if pairing || verified {
 			r = r.WithContext(context.WithValue(r.Context(), protocolAuthKey{}, true))
 		}
-		public := callback || path == "/api/v1/health" || path == "/api/v1/auth/session" || path == "/api/v1/auth/status" || path == "/api/v1/auth/logout"
+		public := callback || path == "/api/v1/health" || path == "/api/v1/auth/session" || path == "/api/v1/auth/status" || path == "/api/v1/auth/logout" || path == "/api/v1/license/status"
 		if (remote || m15) && s.requireAuth && strings.HasPrefix(path, "/api/") && !public && r.Method != http.MethodOptions && !s.auth.AuthenticateRequest(r) {
 			writeErrorCode(w, domain.ErrForbiddenOrigin, "authentication required", nil)
 			return
@@ -154,6 +154,22 @@ func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
 			answer(w, 200, map[string]any{"peers": ps, "lan_discovered": e.Discovered()}, err)
 			return
 		}
+		if r.Method == "POST" {
+			ps, err := e.Store.Peers(ctx)
+			if err != nil {
+				WriteError(w, err)
+				return
+			}
+			en, eErr := s.entitlement(ctx)
+			if eErr != nil {
+				WriteError(w, eErr)
+				return
+			}
+			if err := s.requireEntitlement(ctx, "max_sync_peers", len(ps), en.Limits.MaxSyncPeers < 0 || len(ps) < en.Limits.MaxSyncPeers); err != nil {
+				WriteError(w, err)
+				return
+			}
+		}
 		var req struct {
 			api.SyncDeviceDTO
 			Key string `json:"shared_key"`
@@ -167,6 +183,20 @@ func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
 		v, err := e.CreatePairing(ctx)
 		answer(w, 201, v, err)
 	case "/api/v1/sync/pairing:claim":
+		ps, pErr := e.Store.Peers(ctx)
+		if pErr != nil {
+			WriteError(w, pErr)
+			return
+		}
+		en, eErr := s.entitlement(ctx)
+		if eErr != nil {
+			WriteError(w, eErr)
+			return
+		}
+		if err := s.requireEntitlement(ctx, "max_sync_peers", len(ps), en.Limits.MaxSyncPeers < 0 || len(ps) < en.Limits.MaxSyncPeers); err != nil {
+			WriteError(w, err)
+			return
+		}
 		var req struct {
 			Code     string `json:"pair_code"`
 			Endpoint string `json:"endpoint_url"`
