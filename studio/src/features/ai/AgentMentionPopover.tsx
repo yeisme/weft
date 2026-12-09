@@ -14,7 +14,6 @@ import { useI18n } from '../../i18n'
 import {
   buildAgentSlashItems,
   detectAgentTrigger,
-  formatAgentMentionInsertion,
   useAgentMentionCandidates,
   useAgentSlashSkills,
   type AgentComposerTrigger,
@@ -30,6 +29,7 @@ export interface AgentMentionPopoverProps {
   onChange: (nextValue: string) => void
   placement?: 'top' | 'bottom'
   disabled?: boolean
+  skillsOnly?: boolean
   onSelectMention?: (item: AgentMentionItem) => void
   onSelectSlash?: (item: AgentSlashItem, remainingText?: string) => void
   onOpenChange?: (open: boolean) => void
@@ -58,6 +58,7 @@ export function AgentMentionPopover({
   onChange,
   placement = 'top',
   disabled = false,
+  skillsOnly = false,
   onSelectMention,
   onSelectSlash,
   onOpenChange,
@@ -101,7 +102,7 @@ export function AgentMentionPopover({
     isOpen && trigger?.mode === 'mention',
   )
   const rawSkills = useAgentSlashSkills(isOpen && trigger?.mode === 'slash')
-  const allSlashItems = useMemo(() => buildAgentSlashItems(rawSkills, t), [rawSkills, t])
+  const allSlashItems = useMemo(() => buildAgentSlashItems(rawSkills, t).filter((item) => !skillsOnly || item.skillSlug), [rawSkills, t, skillsOnly])
 
   const filteredMentions = useMemo(() => {
     if (trigger?.mode !== 'mention') return []
@@ -144,9 +145,8 @@ export function AgentMentionPopover({
   const applyMention = useCallback(
     (item: AgentMentionItem, current: AgentComposerTrigger) => {
       const curVal = valueRef.current
-      const insertion = formatAgentMentionInsertion(item)
-      const nextVal = curVal.slice(0, current.start) + insertion + curVal.slice(current.end)
-      const nextCaret = current.start + insertion.length
+      const nextVal = curVal.slice(0, current.start) + curVal.slice(current.end)
+      const nextCaret = current.start
       setDismissedVal(null)
       setCaretOverride({ val: nextVal, pos: nextCaret })
       onChangeRef.current(nextVal)
@@ -187,7 +187,7 @@ export function AgentMentionPopover({
     const syncCaret = () => setCaretOverride({ val: el.value, pos: el.selectionStart ?? el.value.length })
     const onKeyDown = (e: KeyboardEvent) => {
       const st = latestRef.current
-      if (!st.trigger) return
+      if (!st.trigger || e.isComposing || e.keyCode === 229) return
       const count = st.trigger.mode === 'slash' ? st.filteredSlash.length : st.filteredMentions.length
       if (e.key === 'Escape') {
         e.preventDefault()

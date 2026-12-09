@@ -48,7 +48,7 @@ export function CanvasNodeBody({
   onNoteAutoFocused,
   onNoteBodyChange,
   onNoteBlur,
-  onRunAgent,
+  onRunAgent: onStageDispatch,
 }: CanvasNodeBodyProps) {
   const { t } = useI18n()
   const { st } = useM13SpatialT()
@@ -92,7 +92,7 @@ export function CanvasNodeBody({
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation()
-                onRunAgent?.(linkedTask)
+                onStageDispatch?.(linkedTask)
               }}
               className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] font-medium text-[var(--signal)] hover:border-[var(--signal-border)] hover:bg-[var(--signal-bg)] disabled:opacity-45 cursor-pointer"
             >

@@ -1,3 +1,4 @@
+import type { AttachedEntity } from '../features/ai/agentEntities'
 import { create } from 'zustand'
 
 export type StudioTheme = 'light' | 'dark' | 'sage' | 'sand'
@@ -115,7 +116,24 @@ export function clearAllToastTimers(): void {
   toastTimers.clear()
 }
 
+export interface StagedAgentDispatch {
+  taskId: string
+  taskTitle: string
+  priority: string
+  topicName?: string
+  moduleName?: string
+  prompt: string
+  attachedAssets: Array<{ id: string; title: string; thumbUrl?: string }>
+  agentId?: string
+  entities?: AttachedEntity[]
+  skillSlug?: string
+}
+
 export interface UIState {
+  stagedDispatch: StagedAgentDispatch | null
+  dispatchingTaskId: string | null
+  stageTaskDispatch: (payload: StagedAgentDispatch) => void
+  clearStagedDispatch: () => void
   theme: StudioTheme
   sidebarCollapsed: boolean
   leftDrawerPeeking: boolean
@@ -199,6 +217,12 @@ let toastSeq = 0
 const initialRightMode = loadInitialRightDrawerMode()
 
 export const useUIStore = create<UIState>((set, get) => ({
+  stagedDispatch: null,
+  dispatchingTaskId: null,
+  stageTaskDispatch: (payload) => {
+    if (!get().dispatchingTaskId) set({ stagedDispatch: payload, aiDockTab: 'thread' })
+  },
+  clearStagedDispatch: () => set({ stagedDispatch: null }),
   theme: loadInitialTheme(),
   sidebarCollapsed: false,
   leftDrawerPeeking: false,
@@ -333,7 +357,9 @@ export const useUIStore = create<UIState>((set, get) => ({
     set({ activeAgentId: next })
   },
 
-  setActiveSessionId: (id) => set({ activeSessionId: id }),
+  setActiveSessionId: (id) => {
+    if (id !== get().activeSessionId) set({ activeSessionId: id, agentStreaming: false })
+  },
   setAiDockTab: (tab) => set({ aiDockTab: tab }),
   setAgentStreaming: (streaming) => set({ agentStreaming: streaming }),
 

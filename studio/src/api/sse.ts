@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { MENTION_CANDIDATES_QUERY_KEY } from '../components/markdown/mentionSources'
+import { recordAgentEvent } from '../features/ai/agentStream'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
 import { acpQueryKeys } from './endpoints/acp'
@@ -24,8 +25,13 @@ const MAX_BACKOFF_MS = 15_000
 
 export interface AgentChunkEventDTO {
   session_id: string
+  agent_id?: string
+  run_id?: string
+  step_id?: string
+  step_status?: 'running' | 'done'
+  step_label?: string
   message_id?: string
-  kind?: 'text' | 'tool' | 'proposal' | 'status' | 'error' | 'done' | string
+  kind?: 'step' | 'text' | 'tool' | 'proposal' | 'status' | 'error' | 'done' | string
   content?: string
   delta?: string
   tool_name?: string
@@ -36,6 +42,8 @@ export interface AgentChunkEventDTO {
 }
 
 export interface AgentStatusEventDTO {
+  message_id?: string
+  queued_count?: number
   session_id?: string
   agent_id?: string
   agent_slug?: string
@@ -265,9 +273,7 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
     case 'agent.chunk': {
       const payload = parseEventPayload<AgentChunkEventDTO>(rawData)
       if (!payload || !payload.session_id) return
-      if (payload.kind !== 'done' && payload.kind !== 'error') {
-        ui.setAgentStreaming(true)
-      }
+      recordAgentEvent(qc, payload)
       emitLiveEvent({ type: 'agent.chunk', payload })
       return
     }
@@ -275,8 +281,7 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
     case 'agent.status': {
       const payload = parseEventPayload<AgentStatusEventDTO>(rawData)
       if (!payload) return
-      const isRunning = payload.status === 'running'
-      ui.setAgentStreaming(isRunning)
+      recordAgentEvent(qc, payload)
       emitLiveEvent({ type: 'agent.status', payload })
       void qc.invalidateQueries({ queryKey: acpQueryKeys.sessions })
       void qc.invalidateQueries({ queryKey: acpQueryKeys.agents })
@@ -358,6 +363,13 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       return
     }
 
+    case 'sync.status':
+    case 'sync.conflict': {
+      void qc.invalidateQueries({ queryKey: ['runtime', 'info'] })
+      void qc.invalidateQueries({ queryKey: ['sync', eventType === 'sync.status' ? 'peers' : 'conflicts'] })
+      return
+    }
+
     case 'daemon.state': {
       const payload = parseEventPayload<DaemonStateEventDTO>(rawData)
       if (!payload) return
@@ -421,6 +433,7 @@ export class WeftEventStream {
     this.source = es
 
     es.onopen = () => {
+      if (this.attempt) void this.qc.invalidateQueries({ queryKey: ['agentSession'] })
       this.attempt = 0
       useUIStore.getState().setSseConnected(true)
     }
@@ -441,6 +454,8 @@ export class WeftEventStream {
       'research.digest',
       'canvas.updated',
       'acp.remote.node',
+      'sync.status',
+      'sync.conflict',
       'daemon.state',
       'resync',
     ]
