@@ -55,7 +55,7 @@ export function Modal({
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
-        <div className="max-h-[80vh] overflow-y-auto p-5">{children}</div>
+        <div className="max-h-[80vh] overflow-x-hidden overflow-y-auto p-5">{children}</div>
       </div>
     </div>
   )
