@@ -2,6 +2,14 @@
 
 The buyer receives a `.weftpack` archive to import. The public sees a standalone single-language or bilingual product page. Your checkout provider handles payment and fulfillment. [Commercial capability](../openspec/specs/commercial-pack-and-showcase/spec.md)
 
+## M16 storefront attribution and white label
+
+Free projects keep a restrained `Built with Weft` attribution in standalone `showcase.html`. The footer is a discovery link to the Creator Hub and contains no tracking script or project content upload. Local Free and Signed-in Free use the same attribution policy.
+
+Trial, Pro, Studio and Team projects can set `hide_branding: true` and a text `custom_footer` with `PATCH /api/v1/projects/{id}`. The renderer escapes the custom text and replaces the default footer when both fields are active. A Free request to either white-label capability returns `402 PRO_REQUIRED` with `error.details.feature = "white_label_branding"`. Reset with `hide_branding: false` and `custom_footer: ""` to restore the default attribution.
+
+The public pack and storefront remain portable. Attribution is rendered at view time, while the `.weftpack` manifest preserves the project's license and branding fields for an eligible importer. See [Licensing and AuthModal](licensing-and-auth-modal.md) for entitlement status, trial behavior and offline license activation.
+
 ## 1. Build the kit
 
 In Build, create a project with a title, a short buyer-facing summary and a Markdown blueprint. Link assets as `inspiration`, `prototype`, `deliverable` or `pack_item`. Link order uses a numeric `position`. Insert linked assets via `@` mention autocomplete (or the Linked Assets popover) to write readable **`@[Title](weft://asset/<id>)`** links—standalone lines render as visual preview cards in Studio, inline mentions render as thumbnail chips with hover Quick Look, and legacy bare `weft://asset/<id>` links remain 100% supported. Make the cover an image you have the right to distribute.

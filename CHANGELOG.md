@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.6.0 · M16 AuthModal, Pro licensing and product-led growth
+
+- The core stays zero-login and local-first. An on-demand three-tab `AuthModal` covers OAuth PKCE, Headless Server and Offline Pro License flows.
+- Added a 14-day local offline trial with clock-rollback protection, five structured Pro entitlement gates, `402 PRO_REQUIRED`, offline Ed25519 keys and `weft license keygen|issue|activate|trial|status`.
+- Migration `010` adds atomic idempotent local identity claims plus `creator_projects.hide_branding` and `custom_footer`. Free storefronts show `Built with Weft`; Pro, Studio and Team can use escaped custom footers.
+- Published the [licensing and AuthModal guide](docs/licensing-and-auth-modal.md) and [open ecosystem and commercial strategy](docs/open-ecosystem-and-commercial-strategy.md), and updated the `.weftpack` monetization guide.
+- Release verification now covers Free gates, trial unlock, white-label reset, schema 10 diagnostics, offline license tamper rejection, local-claim validation and Migration `010`.
+
 ## v1.5.0 · M15 Agent dispatch, identity and multi-device sync
 
 - Each sidebar has one pin control. The left rail's account capsule opens the current identity, runtime, paired devices and open conflicts.
