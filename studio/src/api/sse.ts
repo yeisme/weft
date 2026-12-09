@@ -13,6 +13,7 @@ import { searchQueryKeys } from './endpoints/search'
 import { tasksQueryKeys } from './endpoints/tasks'
 import { topicsQueryKeys } from './endpoints/topics'
 import { translationQueryKeys } from './endpoints/translate'
+import { licenseQueryKeys } from './endpoints/license'
 import type {
   DaemonStateEventDTO,
   ResyncEventDTO,
@@ -107,6 +108,12 @@ export interface RemoteAcpNodeEventDTO {
   error?: string
 }
 
+export interface LicenseUpdatedEventDTO {
+  tier?: string
+  source?: string
+  key_id?: string
+}
+
 export type LiveSSEEvent =
   | { type: 'agent.chunk'; payload: AgentChunkEventDTO }
   | { type: 'agent.status'; payload: AgentStatusEventDTO }
@@ -116,6 +123,7 @@ export type LiveSSEEvent =
   | { type: 'research.digest'; payload: ResearchDigestEventDTO }
   | { type: 'canvas.updated'; payload: CanvasUpdatedEventDTO }
   | { type: 'acp.remote.node'; payload: RemoteAcpNodeEventDTO }
+  | { type: 'license.updated'; payload: LicenseUpdatedEventDTO }
 
 type LiveSSEListener = (event: LiveSSEEvent) => void
 type DeployProgressListener = (payload: DeployProgressEventDTO) => void
@@ -363,6 +371,13 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       return
     }
 
+    case 'license.updated': {
+      const payload = parseEventPayload<LicenseUpdatedEventDTO>(rawData)
+      if (payload) emitLiveEvent({ type: 'license.updated', payload })
+      void qc.invalidateQueries({ queryKey: licenseQueryKeys.status })
+      return
+    }
+
     case 'sync.status':
     case 'sync.conflict': {
       void qc.invalidateQueries({ queryKey: ['runtime', 'info'] })
@@ -454,6 +469,7 @@ export class WeftEventStream {
       'research.digest',
       'canvas.updated',
       'acp.remote.node',
+      'license.updated',
       'sync.status',
       'sync.conflict',
       'daemon.state',

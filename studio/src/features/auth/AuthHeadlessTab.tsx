@@ -1,0 +1,46 @@
+import { useState } from 'react'
+import { Check, Copy, Server } from 'lucide-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { connectHub, peersQuery, runtimeQuery, type SyncDeviceDTO } from '../../api/endpoints/sync'
+import { Button } from '../../components/ui/Button'
+import { host, type HostAdapter } from '../../host'
+import { useAuthT } from '../../i18n/m16AuthCopy'
+import { useUIStore } from '../../state/ui'
+
+const inputClass = 'h-8 w-full rounded-[8px] border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] outline-none focus:border-[var(--signal)]'
+const command = 'weft serve --headless --bind 0.0.0.0:18990 --public-url https://weft.example.com'
+
+function endpoint(value: string): URL | null {
+  try { const parsed = new URL(value); return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed : null } catch { return null }
+}
+
+interface RuntimeHost extends HostAdapter {
+  getRuntimeMode?(): Promise<string>
+  setServerTarget?(mode: 'embedded' | 'headless', endpoint: string, label: string, token: string): Promise<unknown>
+}
+
+export function AuthHeadlessTab() {
+  const t = useAuthT(); const qc = useQueryClient(); const pushToast = useUIStore((s) => s.pushToast)
+  const runtime = useQuery(runtimeQuery); const peers = useQuery(peersQuery)
+  const [url, setUrl] = useState(''); const [token, setToken] = useState(''); const [busy, setBusy] = useState(false); const [connected, setConnected] = useState(false); const [error, setError] = useState('')
+  const serverUrl = url || runtime.data?.sync_hub_url || ''
+  const connect = async () => {
+    const parsed = endpoint(serverUrl.trim()); if (!parsed) { setError(t('error')); return }
+    setBusy(true); setError('')
+    try {
+      const known = peers.data?.peers.find((peer) => peer.endpoint_url === parsed.origin)
+      const peer: SyncDeviceDTO = known ?? { id: '', device_id: parsed.hostname, name: parsed.hostname, endpoint_url: parsed.origin, mode: 'headless_hub', has_key: false, state: 'offline' }
+      if (!known) await connectHub(peer)
+      const native = host as RuntimeHost
+      try {
+        await native.getRuntimeMode?.()
+      } catch {
+        // A fresh headless target can be selected even when the old target is unavailable.
+      }
+      if (native.setServerTarget) await native.setServerTarget('headless', parsed.origin, parsed.hostname, token.trim())
+      setToken(''); setConnected(true); await Promise.all([qc.invalidateQueries({ queryKey: runtimeQuery.queryKey }), qc.invalidateQueries({ queryKey: peersQuery.queryKey })]); pushToast({ tone: 'success', title: t('connected') })
+    } catch (err) { setError(err instanceof Error ? err.message : t('error')) } finally { setBusy(false) }
+  }
+  const copy = async () => { await host.copyText(command); pushToast({ tone: 'success', title: t('copied') }) }
+  return <div className="grid gap-4"><div className="flex items-start gap-3 rounded-[12px] border border-[var(--line)] bg-[var(--bg-well)] p-3"><Server className="mt-0.5 size-5 text-[var(--signal)]" /><div><h3 className="text-sm font-semibold">{t('headlessTitle')}</h3><p className="mt-1 text-[11px] leading-relaxed text-[var(--ink-2)]">{t('headlessBody')}</p></div></div><div className="grid gap-3 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] p-3"><label className="grid gap-1 text-[11px] text-[var(--ink-2)]">{t('serverUrl')}<input className={inputClass} type="url" value={serverUrl} onChange={(event) => { setUrl(event.target.value); setConnected(false) }} placeholder="https://weft.example.com" /></label><label className="grid gap-1 text-[11px] text-[var(--ink-2)]">{t('pairingToken')}<input className={inputClass} type="password" value={token} onChange={(event) => setToken(event.target.value)} autoComplete="off" /></label><div className="flex items-center gap-2"><Button size="xs" variant="primary" disabled={busy || !endpoint(serverUrl)} onClick={() => void connect()}>{connected && <Check className="size-3.5" />}{connected ? t('connected') : t('connect')}</Button>{host.kind !== 'mygo' && <span className="text-[10px] text-[var(--ink-3)]">{t('runtimeUnavailable')}</span>}</div>{error && <p role="alert" className="text-[11px] text-[var(--danger)]">{error}</p>}</div><div className="rounded-[12px] border border-[var(--line)] bg-[var(--bg-well)] p-3"><div className="mb-2 text-[11px] font-medium text-[var(--ink-2)]">{t('headlessCommand')}</div><div className="flex items-center gap-2"><code className="min-w-0 flex-1 break-all font-mono text-[11px] text-[var(--ink)]">{command}</code><Button size="xs" variant="ghost" aria-label={t('copy')} onClick={() => void copy()}><Copy className="size-3.5" /></Button></div></div></div>
+}
