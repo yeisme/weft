@@ -25,6 +25,9 @@ export const zhCN: TranslationDict = {
   'sync.newUser': '新用户名称',
   'sync.workspace': '当前工作区',
   'sync.newWorkspace': '新工作区名称',
+  'sync.workspaceQuota': '工作区 {count}/{limit}',
+  'sync.peerQuota': '内网设备 {count}/{limit}',
+  'sync.openAuthModal': '打开登录 / Pro 弹窗',
   'sync.providers': '登录方式',
   'sync.github': 'GitHub',
   'sync.google': 'Google',
@@ -555,6 +558,13 @@ export const zhCN: TranslationDict = {
   'monetize.importPreviewTitle': '导入 .weftpack 预检',
   'monetize.confirmImport': '确认导入',
   'monetize.importedToast': '已导入 {assets} 项资产与 {projects} 个项目',
+  'monetize.hideBranding': '隐藏 Built with Weft 品牌角标',
+  'monetize.customFooter': '自定义页脚文案',
+  'monetize.customFooterPlaceholder': '© 2026 Studio Name · All rights reserved',
+  'monetize.freeBrandingHint': '免费版保留品牌角标',
+  'monetize.freeBrandingStatus': '含 Built with Weft 导流角标 · Pro 可去水印',
+  'monetize.proWhiteLabelActive': '已启用 Pro 白标 / 自定义页脚',
+  'monetize.saveBranding': '保存品牌设置',
 
   // Unified 3-in-1 Creator Insights
   'insights.title': '创作洞察',
@@ -1102,6 +1112,7 @@ export const zhCN: TranslationDict = {
   'remoteAcp.title': '远程 ACP 节点（acp.remote.v1）',
   'remoteAcp.subtitle': '管理受信任的远程执行节点，支持 SHA-256 引擎校验、R0–R3 风险分级与 RE2 凭据脱敏。',
   'remoteAcp.enrollNode': '配对远程节点',
+  'remoteAcp.proRequiredHint': '远程节点配对需要 Pro，6 个本机引擎与 Security Lab 仍可自由查看。',
   'remoteAcp.enginesTitle': '本机 6 引擎注册表与合规状态',
   'remoteAcp.engineAvailable': '已就绪',
   'remoteAcp.engineUnavailable': '未安装',
@@ -1242,4 +1253,5 @@ export const zhCN: TranslationDict = {
   'rule.researchDigestToCanvas.desc': '每次定期调研产生新简报时，在空间画布生成一张简报卡片（默认关闭）。',
   'rule.highPriorityTaskAgent.name': '高优先级任务派发 Agent',
   'rule.highPriorityTaskAgent.desc': '新建 P0/P1 高优先级任务时唤起默认 Agent 梳理执行步骤（默认关闭）。',
+  'research.watchQuota': '免费额度 {count}/{limit}',
 }

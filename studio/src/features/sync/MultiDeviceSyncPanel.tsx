@@ -5,9 +5,11 @@ import {
   claimPairing, connectHub, createPairing, peersQuery, peerSyncKey, revokePeer, runtimeQuery, syncPeer,
   updateSyncConfig, type LanBeaconDTO, type PairingDTO, type RuntimeInfoDTO, type SyncDeviceDTO,
 } from '../../api/endpoints/sync'
+import { handleProGateError, licenseQuery } from '../../api/endpoints/license'
 import { Button } from '../../components/ui/Button'
 import { useI18n } from '../../i18n'
 import { Card, Field, httpEndpoint, metaClass, QueryMessage, useSyncAction } from './syncControls'
+import { useUIStore } from '../../state/ui'
 
 function DeviceCard({ runtime, readOnly }: { runtime: RuntimeInfoDTO; readOnly: boolean }) {
   const { t } = useI18n()
@@ -57,10 +59,12 @@ function PairCode({ pair }: { pair: PairingDTO }) {
   </div>
 }
 
-function PairDevices({ beacons, readOnly }: { beacons: LanBeaconDTO[]; readOnly: boolean }) {
+function PairDevices({ beacons, activePeers, readOnly }: { beacons: LanBeaconDTO[]; activePeers: number; readOnly: boolean }) {
   const { t } = useI18n()
   const qc = useQueryClient()
   const action = useSyncAction()
+  const license = useQuery(licenseQuery)
+  const openAuthModal = useUIStore((s) => s.openAuthModal)
   const [pair, setPair] = useState<PairingDTO>()
   const [endpoint, setEndpoint] = useState('')
   const [code, setCode] = useState('')
@@ -68,13 +72,19 @@ function PairDevices({ beacons, readOnly }: { beacons: LanBeaconDTO[]; readOnly:
   const submit = (e: FormEvent) => {
     e.preventDefault()
     action.mutate(async () => {
-      await claimPairing(endpoint.trim(), code)
+      try {
+        await claimPairing(endpoint.trim(), code)
+      } catch (err) {
+        if (handleProGateError(err, openAuthModal, 'max_sync_peers')) return
+        throw err
+      }
       setCode('')
       await Promise.all([qc.invalidateQueries({ queryKey: peersQuery.queryKey }), qc.invalidateQueries({ queryKey: runtimeQuery.queryKey })])
       return t('sync.paired')
     })
   }
   return <Card title={t('sync.pairDevices')}>
+    {license.data?.limits && !license.data.pro_active && <span className="inline-flex rounded-full bg-[var(--bg-well)] px-2 py-0.5 text-[10px] text-[var(--ink-2)]">{t('sync.peerQuota', { count: activePeers, limit: license.data.limits.max_sync_peers || 2 })}</span>}
     <Button onClick={() => action.mutate(async () => { setPair(await createPairing()) })} disabled={disabled}>
       {t('sync.generateCode')}
     </Button>
@@ -131,6 +141,7 @@ export function MultiDeviceSyncPanel({ readOnly }: { readOnly: boolean }) {
   const runtime = useQuery(runtimeQuery)
   const peers = useQuery(peersQuery)
   const add = useSyncAction()
+  const openAuthModal = useUIStore((s) => s.openAuthModal)
   const [hub, setHub] = useState('')
   const [hubCode, setHubCode] = useState('')
   const hubAddress = httpEndpoint(hub)
@@ -139,18 +150,29 @@ export function MultiDeviceSyncPanel({ readOnly }: { readOnly: boolean }) {
     <div className="grid items-start gap-4 md:grid-cols-2">
       {runtime.data ? <DeviceCard key={JSON.stringify([runtime.data.device_id, runtime.data.device_name, runtime.data.lan_port, runtime.data.lan_sync_enabled])}
         runtime={runtime.data} readOnly={readOnly} /> : <QueryMessage error={runtime.error} />}
-      <PairDevices beacons={peers.data?.lan_discovered ?? []} readOnly={readOnly} />
+      <PairDevices beacons={peers.data?.lan_discovered ?? []} activePeers={peers.data?.peers?.filter((peer) => peer.state !== 'revoked').length ?? 0} readOnly={readOnly} />
     </div>
     <Card title={t('sync.pairedDevices')}>
       <form className="flex flex-wrap items-end gap-2" onSubmit={e => {
         e.preventDefault()
         add.mutate(async () => {
           // A previously paired device already has a shared key in the daemon's credential store.
-          const paired = knownHub ?? (await claimPairing(hub.trim(), hubCode)).peer
+          let paired = knownHub
+          if (!paired) {
+            try {
+              paired = (await claimPairing(hub.trim(), hubCode)).peer
+            } catch (err) {
+              if (handleProGateError(err, openAuthModal, 'max_sync_peers')) return
+              throw err
+            }
+          }
           setHubCode('')
           try {
             await connectHub(paired)
             setHub('')
+          } catch (err) {
+            if (handleProGateError(err, openAuthModal, 'max_sync_peers')) return
+            throw err
           } finally {
             await Promise.all([qc.invalidateQueries({ queryKey: peersQuery.queryKey }), qc.invalidateQueries({ queryKey: runtimeQuery.queryKey })])
           }

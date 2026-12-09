@@ -23,6 +23,9 @@ export const en = {
   'sync.newUser': 'New profile name',
   'sync.workspace': 'Current workspace',
   'sync.newWorkspace': 'New workspace name',
+  'sync.workspaceQuota': 'Workspaces {count}/{limit}',
+  'sync.peerQuota': 'LAN Devices {count}/{limit}',
+  'sync.openAuthModal': 'Open sign-in / Pro dialog',
   'sync.providers': 'Sign-in providers',
   'sync.github': 'GitHub',
   'sync.google': 'Google',
@@ -553,6 +556,13 @@ export const en = {
   'monetize.importPreviewTitle': 'Import .weftpack Preview',
   'monetize.confirmImport': 'Confirm Import',
   'monetize.importedToast': 'Imported {assets} assets & {projects} projects',
+  'monetize.hideBranding': 'Hide Built with Weft Badge',
+  'monetize.customFooter': 'Custom Footer Text',
+  'monetize.customFooterPlaceholder': '© 2026 Studio Name · All rights reserved',
+  'monetize.freeBrandingHint': 'Free keeps the brand badge',
+  'monetize.freeBrandingStatus': 'Built with Weft badge · Pro removes branding',
+  'monetize.proWhiteLabelActive': 'Pro white label / custom footer active',
+  'monetize.saveBranding': 'Save branding',
 
   // Unified 3-in-1 Creator Insights
   'insights.title': 'Insights',
@@ -1100,6 +1110,7 @@ export const en = {
   'remoteAcp.title': 'Remote ACP Nodes (acp.remote.v1)',
   'remoteAcp.subtitle': 'Pair trusted remote execution nodes with SHA-256 engine verification, R0–R3 risk tiers, and RE2 secret redaction.',
   'remoteAcp.enrollNode': 'Pair Remote Node',
+  'remoteAcp.proRequiredHint': 'Pairing remote nodes requires Pro. The six local engines and Security Lab stay available.',
   'remoteAcp.enginesTitle': 'Local 6-Engine Registry & Compliance',
   'remoteAcp.engineAvailable': 'Available',
   'remoteAcp.engineUnavailable': 'Not Installed',
@@ -1240,6 +1251,7 @@ export const en = {
   'rule.researchDigestToCanvas.desc': 'Places a digest card on Spatial Canvas whenever a research digest arrives (disabled by default).',
   'rule.highPriorityTaskAgent.name': 'Dispatch Agent on Urgent Tasks',
   'rule.highPriorityTaskAgent.desc': 'Runs the default Agent to draft steps when a P0/P1 urgent task is created (disabled by default).',
+  'research.watchQuota': 'Free quota {count}/{limit}',
 } as const
 
 export type TranslationKey = keyof typeof en

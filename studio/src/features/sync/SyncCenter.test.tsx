@@ -70,7 +70,7 @@ function mount(handler?: Handler) {
 
 beforeEach(() => {
   setStudioLocale('en')
-  useUIStore.setState({ daemonReadonly: false, authLocked: false, toasts: [] })
+  useUIStore.setState({ daemonReadonly: false, authLocked: false, toasts: [], authModal: { open: false, tab: 'login' } })
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
@@ -135,6 +135,15 @@ describe('Account & Sync', () => {
     ]))
   })
 
+  it('opens the Pro gate when a free workspace quota is exceeded', async () => {
+    mount((path) => path === '/auth/workspaces'
+      ? Response.json({ error: { code: 'PRO_REQUIRED', message: 'Pro required', details: { feature: 'max_workspaces' } } }, { status: 402 })
+      : undefined)
+    fireEvent.change(await screen.findByLabelText('New workspace name'), { target: { value: 'Print' } })
+    fireEvent.submit(screen.getByLabelText('New workspace name').closest('form')!)
+    await waitFor(() => expect(useUIStore.getState().authModal).toMatchObject({ open: true, tab: 'license', reasonFeature: 'max_workspaces' }))
+  })
+
   it('saves LAN settings and pairs using the returned code, expiry and discovered endpoint', async () => {
     const calls = mount()
     fireEvent.click(button('Devices & LAN'))
@@ -157,6 +166,17 @@ describe('Account & Sync', () => {
     fireEvent.change(screen.getByLabelText('6-digit pairing code'), { target: { value: '001234' } })
     fireEvent.click(button('Pair now'))
     await waitFor(() => expect(calls).toContainEqual({ path: '/sync/pairing:claim', method: 'POST', body: { endpoint_url: 'http://mini.test', pair_code: '001234' } }))
+  })
+
+  it('opens the Pro gate when pairing a device exceeds the free peer quota', async () => {
+    mount((path) => path === '/sync/pairing:claim'
+      ? Response.json({ error: { code: 'PRO_REQUIRED', message: 'Pro required', details: { feature: 'max_sync_peers' } } }, { status: 402 })
+      : undefined)
+    fireEvent.click(button('Devices & LAN'))
+    fireEvent.change(await screen.findByLabelText('Peer address'), { target: { value: 'http://mini.test' } })
+    fireEvent.change(screen.getByLabelText('6-digit pairing code'), { target: { value: '001234' } })
+    fireEvent.click(button('Pair now'))
+    await waitFor(() => expect(useUIStore.getState().authModal).toMatchObject({ open: true, tab: 'license', reasonFeature: 'max_sync_peers' }))
   })
 
   it('registers the headless hub using the identity from its pairing handshake', async () => {

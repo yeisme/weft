@@ -12,6 +12,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { acpQueryKeys, createAcpAgent } from '../../api/endpoints/acp'
+import { licenseQuery } from '../../api/endpoints/license'
 import {
   checkRemoteNodeHealth,
   deleteRemoteNode,
@@ -54,6 +55,7 @@ export function RemoteAcpPanel() {
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const setActiveAgentId = useUIStore((s) => s.setActiveAgentId)
   const pushToast = useUIStore((s) => s.pushToast)
+  const openAuthModal = useUIStore((s) => s.openAuthModal)
 
   const [enrollOpen, setEnrollOpen] = useState(false)
   const [checkingId, setCheckingId] = useState<string | null>(null)
@@ -63,6 +65,9 @@ export function RemoteAcpPanel() {
   const [bindEngineId, setBindEngineId] = useState('claude-acp')
   const [bindName, setBindName] = useState('')
   const [binding, setBinding] = useState(false)
+  const license = useQuery(licenseQuery)
+  const licenseReady = Boolean(license.data?.limits)
+  const canRemoteAcp = !licenseReady || Boolean(license.data?.pro_active && license.data.limits.remote_acp)
 
   const enginesQuery = useQuery({ queryKey: remoteAcpQueryKeys.engines, queryFn: ({ signal }) => listRemoteEngines(signal), staleTime: 30_000, retry: false })
   const nodesQuery = useQuery({ queryKey: remoteAcpQueryKeys.nodes, queryFn: ({ signal }) => listRemoteNodes(signal), staleTime: 15_000, retry: false })
@@ -173,13 +178,14 @@ export function RemoteAcpPanel() {
             size="sm"
             variant="primary"
             data-testid="enroll-remote-node-btn"
-            onClick={() => setEnrollOpen(true)}
+            onClick={() => canRemoteAcp ? setEnrollOpen(true) : openAuthModal('license', 'remote_acp')}
           >
             <Plus className="h-3.5 w-3.5" />
             <span>{t('remoteAcp.enrollNode')}</span>
           </Button>
         )}
       </div>
+      {licenseReady && !canRemoteAcp && <div className="rounded-[9px] border border-[var(--star-border)] bg-[var(--star-bg)] px-3 py-2 text-[11px] text-[var(--star)]">{t('remoteAcp.proRequiredHint')}</div>}
 
       {/* Local 6-Engine Registry & SHA-256 Attestation */}
       {engines.length > 0 && (

@@ -7,6 +7,8 @@ import { StudioRoutes } from '../../app/AppRoutes'
 import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import type { CreatorProjectDTO } from '../../api/types.gen'
+import { BrandingControlsCard } from './BrandingControlsCard'
 
 const MOCK_PROJECTS = [
   {
@@ -27,6 +29,12 @@ const MOCK_PROJECTS = [
     updated_at: '2026-12-08T00:00:00Z',
   },
 ]
+
+const BRANDING_PROJECT: CreatorProjectDTO = {
+  ...(MOCK_PROJECTS[0] as CreatorProjectDTO),
+  hide_branding: false,
+  custom_footer: '',
+}
 
 const MOCK_PROVIDERS = [
   {
@@ -314,5 +322,54 @@ describe('CloudDeploy (/monetize Cloud Deploy tab, Vercel/Cloudflare fast auth, 
     await waitFor(() => {
       expect(calls.some((c) => c.url.startsWith('/api/v1/deploy/bundle.zip'))).toBe(true)
     })
+  })
+
+  it('opens the gentle Pro gate when a free creator toggles branding', async () => {
+    const calls: Array<{ method: string; url: string; body?: unknown }> = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method || 'GET'
+      const body = init?.body && typeof init.body === 'string' ? JSON.parse(init.body) : undefined
+      calls.push({ method, url, body })
+      if (url === '/api/v1/license/status') {
+        return Response.json({
+          tier: 'free', pro_active: false, trial_active: false, trial_days_left: 0,
+          trial_used: false, source: 'none', entitlement_mode: 'enforced',
+          limits: { max_sync_peers: 2, max_research_watches: 1, max_workspaces: 1, remote_acp: false, white_label_branding: false },
+          usage: { sync_peers: 0, research_watches: 0, workspaces: 1, remote_acp_nodes: 0 },
+        })
+      }
+      return Response.json({ items: [] })
+    })
+    const freeClient = createStudioQueryClient()
+    render(<QueryClientProvider client={freeClient}><BrandingControlsCard project={BRANDING_PROJECT} /></QueryClientProvider>)
+    await waitFor(() => expect(screen.getByTestId('branding-hide-toggle')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('branding-hide-toggle'))
+    expect(useUIStore.getState().authModal).toMatchObject({ open: true, tab: 'license', reasonFeature: 'white_label_branding' })
+  })
+
+  it('patches hide_branding and custom_footer for an active Pro license', async () => {
+    const calls: Array<{ method: string; url: string; body?: unknown }> = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method || 'GET'
+      const body = init?.body && typeof init.body === 'string' ? JSON.parse(init.body) : undefined
+      calls.push({ method, url, body })
+      if (url === '/api/v1/license/status') {
+        return Response.json({
+          tier: 'pro', pro_active: true, trial_active: false, trial_days_left: 0,
+          trial_used: false, source: 'account', entitlement_mode: 'enforced',
+          limits: { max_sync_peers: 10, max_research_watches: 20, max_workspaces: 10, remote_acp: true, white_label_branding: true },
+          usage: { sync_peers: 0, research_watches: 0, workspaces: 1, remote_acp_nodes: 0 },
+        })
+      }
+      if (url === '/api/v1/projects/prj_01' && method === 'PATCH') return Response.json({ ...BRANDING_PROJECT, ...body })
+      return Response.json({ items: [] })
+    })
+    render(<QueryClientProvider client={createStudioQueryClient()}><BrandingControlsCard project={BRANDING_PROJECT} /></QueryClientProvider>)
+    await waitFor(() => expect(screen.getByTestId('branding-hide-toggle')).toBeEnabled())
+    fireEvent.change(screen.getByLabelText('自定义页脚文案'), { target: { value: '© 2026 Weft Studio' } })
+    fireEvent.click(screen.getByTestId('branding-hide-toggle'))
+    await waitFor(() => expect(calls.some((call) => call.method === 'PATCH' && call.url === '/api/v1/projects/prj_01' && JSON.stringify(call.body) === JSON.stringify({ hide_branding: true, custom_footer: '© 2026 Weft Studio' }))).toBe(true))
   })
 })
