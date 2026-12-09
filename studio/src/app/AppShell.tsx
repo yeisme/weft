@@ -8,6 +8,7 @@ import { isWeftAPIError, setSessionToken } from '../api/client'
 import { Button } from '../components/ui/Button'
 import { Modal } from '../components/ui/Modal'
 import { FloatingAgentBar } from '../features/ai/FloatingAgentBar'
+import { AuthModal } from '../features/auth/AuthModal'
 import { host } from '../host'
 import { useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
@@ -354,6 +355,8 @@ export function AppShell() {
           <ShortcutsModal />
         </Suspense>
       )}
+
+      <AuthModal />
 
       {/* Auth Unlock Modal */}
       <Modal

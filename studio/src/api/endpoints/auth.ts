@@ -59,6 +59,24 @@ export interface IdentityDTO {
   workspaces: WorkspaceDTO[]
   device_id: string
   runtime_mode: 'embedded' | 'headless'
+  has_unclaimed_local?: boolean
+}
+
+export interface IdentityClaimDTO {
+  id: string
+  from_user_id: string
+  to_user_id: string
+  migrated_workspaces: number
+  migrated_devices: number
+  migrated_oplog: number
+  claimed_at: string
+}
+
+export interface ClaimLocalResponse {
+  claimed: boolean
+  claim: IdentityClaimDTO
+  user: UserDTO
+  workspace: WorkspaceDTO
 }
 
 export interface OAuthConfig {
@@ -94,6 +112,10 @@ export function startOAuth(kind: OAuthKind) {
   return request<{ provider: OAuthKind; state: string; authorize_url: string; code_challenge_method: 'S256' }>(
     auth + '/oauth/' + kind + ':start', { method: 'POST', body: {} },
   )
+}
+
+export function claimLocalVault(): Promise<ClaimLocalResponse> {
+  return request<ClaimLocalResponse>(auth + '/claim-local', { method: 'POST', body: {} })
 }
 
 export function createUser(display_name: string) {
