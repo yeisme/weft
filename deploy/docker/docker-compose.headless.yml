@@ -1,0 +1,26 @@
+services:
+  weft:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.headless
+    restart: unless-stopped
+    command:
+      - serve
+      - --headless
+      - --bind
+      - 0.0.0.0:18990
+      - --public-url
+      - "${WEFT_PUBLIC_URL:-http://127.0.0.1:18990}"
+    environment:
+      WEFT_DATA: /data
+    volumes:
+      - weft-data:/data
+    ports:
+      - "${WEFT_PUBLISH_IP:-127.0.0.1}:18990:18990/tcp"
+      # Optional LAN discovery. Enable LAN Sync in Studio and publish on the LAN IP.
+      # - "${WEFT_PUBLISH_IP:-127.0.0.1}:18999:18999/udp"
+    # Optional OAuth: WEFT_PUBLIC_URL supplies the browser-facing origin for callbacks.
+    # Configure provider credentials in Account & Sync or use the provisioning
+    # environment example in docs/headless-server-and-sync.md.
+volumes:
+  weft-data:
