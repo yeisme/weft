@@ -35,5 +35,7 @@ export interface HostAdapter {
   openExternal(url: string): Promise<void>
   toggleCapsule?(): Promise<boolean>
   openMain?(route: string): Promise<void>
+  getRuntimeMode?(): Promise<string>
+  setServerTarget?(mode: 'embedded' | 'headless', endpoint: string, label: string, token: string): Promise<unknown>
   onHostEvent(cb: (e: HostEvent) => void): () => void
 }

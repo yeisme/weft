@@ -31,7 +31,12 @@ export function readStream(qc: QueryClient, sid: string) {
 }
 
 export function useSessionStream(sid: string | null, fallbackStatus?: string) {
-  const { data = empty } = useQuery<SessionStream>({ queryKey: streamKey(sid), enabled: false })
+  const { data = empty } = useQuery<SessionStream>({
+    queryKey: streamKey(sid),
+    queryFn: () => empty,
+    initialData: empty,
+    enabled: false,
+  })
   const latest = data.turns.at(-1)
   const running = !!sid && (latest?.status ?? fallbackStatus) === 'running'
   useEffect(() => {

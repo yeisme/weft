@@ -179,6 +179,19 @@ export function createMygoHost(scope: unknown = globalThis): HostAdapter {
       await callHost<void>('OpenMain', clean)
     },
 
+    async getRuntimeMode(): Promise<string> {
+      return callHost<string>('GetRuntimeMode')
+    },
+
+    async setServerTarget(
+      mode: 'embedded' | 'headless',
+      endpoint: string,
+      label: string,
+      token: string,
+    ): Promise<unknown> {
+      return callHost<unknown>('SetServerTarget', mode, endpoint, label, token)
+    },
+
     onHostEvent(cb: (e: HostEvent) => void): () => void {
       if (typeof bridge.on !== 'function') return () => {}
       const handleHandoff = (payload: unknown) => {
