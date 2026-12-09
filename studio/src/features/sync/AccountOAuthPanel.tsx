@@ -5,10 +5,12 @@ import {
   createUser, createWorkspace, identityQuery, logoutAuthSession, providersQuery, saveProvider, startOAuth,
   switchUser, switchWorkspace, type IdentityDTO, type OAuthKind, type OAuthProviderDTO,
 } from '../../api/endpoints/auth'
+import { handleProGateError, licenseQuery } from '../../api/endpoints/license'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { useI18n } from '../../i18n'
 import { Card, cardClass, Field, httpUrl, metaClass, QueryMessage, useSyncAction } from './syncControls'
+import { useUIStore } from '../../state/ui'
 
 const providers: OAuthKind[] = ['github', 'google', 'feishu', 'oidc']
 
@@ -16,6 +18,8 @@ function IdentityCard({ data, readOnly }: { data: IdentityDTO; readOnly: boolean
   const { t } = useI18n()
   const qc = useQueryClient()
   const action = useSyncAction()
+  const license = useQuery(licenseQuery)
+  const openAuthModal = useUIStore((s) => s.openAuthModal)
   const [newName, setNewName] = useState('')
   const [workspaceName, setWorkspaceName] = useState('')
   const signedIn = data.user.auth_kind !== 'local'
@@ -31,7 +35,12 @@ function IdentityCard({ data, readOnly }: { data: IdentityDTO; readOnly: boolean
         await createUser(newName.trim())
         setNewName('')
       } else {
-        await createWorkspace(workspaceName.trim())
+        try {
+          await createWorkspace(workspaceName.trim())
+        } catch (err) {
+          if (handleProGateError(err, openAuthModal, 'max_workspaces')) return
+          throw err
+        }
         setWorkspaceName('')
       }
       await qc.invalidateQueries({ queryKey: identityQuery.queryKey })
@@ -49,7 +58,10 @@ function IdentityCard({ data, readOnly }: { data: IdentityDTO; readOnly: boolean
           <h3 className="truncate font-semibold">{data.user.display_name || t('sync.localCreator')}</h3>
           <p className={metaClass}>{signedIn ? t('sync.signedIn', { provider: t(`sync.${data.user.auth_kind}`) }) : t('sync.localProfile')}</p>
         </div>
-        {signedIn && <Button disabled={action.isPending} onClick={() => changeIdentity(logoutAuthSession)}>{t('sync.logout')}</Button>}
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" onClick={() => openAuthModal('login')}>{t('sync.openAuthModal')}</Button>
+          {signedIn && <Button disabled={action.isPending} onClick={() => changeIdentity(logoutAuthSession)}>{t('sync.logout')}</Button>}
+        </div>
       </div>
       <div className="grid gap-4 border-t border-[var(--line)] pt-3 sm:grid-cols-2">
         <div className="grid gap-2">
@@ -63,7 +75,10 @@ function IdentityCard({ data, readOnly }: { data: IdentityDTO; readOnly: boolean
           </form>
         </div>
         <div className="grid gap-2">
-          <span className={metaClass}>{t('sync.workspace')}</span>
+          <span className="flex items-center gap-2">
+            <span className={metaClass}>{t('sync.workspace')}</span>
+            {license.data?.limits && !license.data.pro_active && <span className="rounded-full bg-[var(--bg-well)] px-2 py-0.5 text-[10px] text-[var(--ink-2)]">{t('sync.workspaceQuota', { count: data.workspaces.length, limit: license.data.limits.max_workspaces || 1 })}</span>}
+          </span>
           <CustomSelect ariaLabel={t('sync.workspace')} value={data.workspace.id} disabled={disabled}
             options={data.workspaces.map(w => ({ value: w.id, label: w.name }))}
             onChange={id => changeIdentity(() => switchWorkspace(id))} />

@@ -24,6 +24,7 @@ import { queryKeys } from '../../state/queryClient'
 import { formatMoney, projectItemCount, resolveCommercialTab } from './monetizeCopy'
 import { PackAuditRing } from './PackAuditRing'
 import { PackPricingBar } from './PackPricingBar'
+import { BrandingControlsCard } from './BrandingControlsCard'
 
 interface PackProductCardProps {
   project: CreatorProjectDTO
@@ -247,6 +248,8 @@ export function PackProductCard({
           checkoutInputRef={checkoutInputRef}
           onUpdatePricing={onUpdatePricing}
         />
+
+        <BrandingControlsCard project={project} readOnly={readOnly} />
 
         {/* Flagship Action Hierarchy */}
         <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--line)] pt-3">

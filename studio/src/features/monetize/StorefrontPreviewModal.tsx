@@ -25,6 +25,7 @@ import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
 import { useUIStore } from '../../state/ui'
 import { buildGumroadXListingMarkdown } from './monetizeCopy'
+import { BrandingControlsCard } from './BrandingControlsCard'
 
 interface StorefrontPreviewModalProps {
   project: CreatorProjectDTO | null
@@ -135,6 +136,7 @@ export function StorefrontPreviewModal({
     >
       {project && (
         <div data-testid="storefront-preview-modal" className="flex flex-col gap-3">
+          <BrandingControlsCard project={project} onUpdated={() => setReloadTick((n) => n + 1)} />
           {/* Controls Strip */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-rail)]/80 px-3 py-2 text-[11px]">
             <div className="flex flex-wrap items-center gap-2">

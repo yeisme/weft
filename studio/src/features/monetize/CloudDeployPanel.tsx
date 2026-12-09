@@ -35,6 +35,7 @@ import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { DeployHistoryCard } from './DeployHistoryCard'
 import { DeployProviderCard } from './DeployProviderCard'
+import { BrandingStatusPill } from './BrandingControlsCard'
 
 const FALLBACK_PROVIDERS: readonly DeployProviderStatusDTO[] = [
   { provider: 'vercel', connected: false, auth_source: 'none', cli_installed: false, token_create_url: 'https://vercel.com/account/tokens' },
@@ -209,6 +210,7 @@ export function CloudDeployPanel({ projects, readOnly }: CloudDeployPanelProps) 
             </h2>
             <p className="mt-0.5 text-xs text-[var(--ink-2)]">{t('deploy.composerSubtitle')}</p>
           </div>
+          <BrandingStatusPill />
           <Button
             size="xs"
             variant="secondary"
