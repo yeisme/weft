@@ -1,6 +1,6 @@
 import { createRef } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setStudioLocale } from '../i18n'
@@ -88,7 +88,7 @@ describe('RightDrawerHost macOS floating glass hover-peek & pinned card state ma
     })
     const peek = screen.getByTestId('right-inspector-peek')
     expect(peek).toBeInTheDocument()
-    expect(peek.className).toContain('weft-glass-float')
+    expect(peek.className).toContain('bg-[var(--bg-surface)]')
     expect(peek.className).toContain('rounded-[18px]')
 
     fireEvent.mouseLeave(peek)
@@ -141,11 +141,16 @@ describe('RightDrawerHost macOS floating glass hover-peek & pinned card state ma
     fireEvent.click(screen.getByTestId('right-edge-handle'))
     expect(screen.getByTestId('right-inspector-peek')).toBeInTheDocument()
 
+    const header = screen.getByTestId('right-drawer-pin-btn').parentElement!
+    expect(within(header).getAllByRole('button')).toHaveLength(3) // Two tabs and one pin.
+    expect(within(header).queryByRole('button', { name: '关闭' })).toBeNull()
     fireEvent.click(screen.getByTestId('right-drawer-pin-btn'))
     expect(useUIStore.getState().rightDrawerMode).toBe('pinned')
     expect(screen.getByTestId('right-inspector')).toBeInTheDocument()
     expect(screen.queryByTestId('right-inspector-peek')).not.toBeInTheDocument()
 
+    expect(screen.queryByTestId('right-drawer-pin-btn')).toBeNull()
+    expect(within(screen.getByTestId('right-drawer-collapse-btn').parentElement!).getAllByRole('button')).toHaveLength(3)
     fireEvent.click(screen.getByTestId('right-drawer-collapse-btn'))
     expect(useUIStore.getState().rightDrawerMode).toBe('collapsed')
     expect(screen.queryByTestId('right-inspector')).not.toBeInTheDocument()
@@ -177,7 +182,7 @@ describe('Symmetrical LeftDrawerHost, LeftRail Search item, TopQueryBar Spotligh
     })
     const peek = screen.getByTestId('left-drawer-peek')
     expect(peek).toBeInTheDocument()
-    expect(peek.className).toContain('weft-glass-float')
+    expect(peek.className).toContain('bg-[var(--bg-surface)]')
     expect(peek.className).toContain('w-[232px]')
     expect(peek.className).toContain('rounded-[18px]')
 
@@ -191,10 +196,16 @@ describe('Symmetrical LeftDrawerHost, LeftRail Search item, TopQueryBar Spotligh
     expect(screen.getByTestId('left-drawer-peek')).toBeInTheDocument()
 
     // 1-click Pin snaps back to pinned LeftRail
+    const header = screen.getByTestId('left-drawer-pin-btn').parentElement!
+    expect(within(header).getAllByRole('button')).toHaveLength(3) // Language, theme and pin.
+    expect(within(header).queryByRole('button', { name: '关闭' })).toBeNull()
     fireEvent.click(screen.getByTestId('left-drawer-pin-btn'))
     expect(useUIStore.getState().sidebarCollapsed).toBe(false)
     expect(screen.queryByTestId('left-drawer-peek')).not.toBeInTheDocument()
     expect(screen.getByTestId('left-rail')).toBeInTheDocument()
+    expect(within(screen.getByTestId('left-rail-collapse-btn').parentElement!).getAllByRole('button')).toHaveLength(3)
+    fireEvent.click(screen.getByTestId('left-rail-collapse-btn'))
+    expect(screen.getByTestId('left-edge-handle')).toBeInTheDocument()
   })
 
   it('includes dedicated Global Search item in LeftRail and deduplicates Untagged row', async () => {

@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Pin, SlidersHorizontal, Sparkles, X } from 'lucide-react'
-import { EdgeDockIcon } from '../components/icons/WeftIcons'
+import { PanelRightClose, Pin, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { SegmentedPill } from '../components/ui/SegmentedPill'
 import { toggleQueryPredicate } from '../features/vault/querySyntax'
 import { useI18n } from '../i18n'
@@ -106,6 +105,22 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
 
   useEffect(() => clearTimers, [clearTimers])
 
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat || event.altKey || event.shiftKey || event.key !== '.' || !(event.metaKey || event.ctrlKey)) return
+      event.preventDefault()
+      const state = useUIStore.getState()
+      if (!isLibraryRoute && state.inspectorTab === 'details') {
+        state.setInspectorTab('ai')
+        state.setRightDrawerMode('pinned')
+      } else {
+        state.toggleInspector()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [isLibraryRoute])
+
   const tabOptions = useMemo(
     () =>
       [
@@ -185,7 +200,7 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
   )
 
   const renderHeader = (mode: 'pinned' | 'peek') => (
-    <div className="flex h-[48px] shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--bg-glass)] px-2.5">
+    <div className="flex h-[48px] shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--bg-surface)] px-2.5">
       <SegmentedPill
         value={inspectorTab}
         onChange={setInspectorTab}
@@ -194,49 +209,20 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
         ariaLabel={t('inspector.details')}
       />
 
-      {mode === 'pinned' ? (
-        <button
-          type="button"
-          data-testid="right-drawer-collapse-btn"
-          title={t('drawer.collapseToEdge')}
-          aria-label={t('drawer.collapseToEdge')}
-          onClick={() => setRightDrawerMode('collapsed')}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-        >
-          <EdgeDockIcon size={14} />
-        </button>
-      ) : (
-        <div className="flex shrink-0 items-center gap-0.5">
-          <button
-            type="button"
-            data-testid="right-drawer-pin-btn"
-            title={t('drawer.pin')}
-            aria-label={t('drawer.pin')}
-            onClick={() => {
-              clearTimers()
-              setRightDrawerMode('pinned')
-            }}
-            className="flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-          >
-            <Pin className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            data-testid="right-drawer-close-peek-btn"
-            title={t('common.close')}
-            aria-label={t('common.close')}
-            onClick={() => {
-              clearTimers()
-              pointerInsideRef.current = false
-              hasFocusInsideRef.current = false
-              setRightDrawerPeeking(false)
-            }}
-            className="flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
+      <button
+        type="button"
+        data-testid={mode === 'peek' ? 'right-drawer-pin-btn' : 'right-drawer-collapse-btn'}
+        title={t(mode === 'peek' ? 'drawer.pin' : 'drawer.collapseToEdge')}
+        onClick={() => {
+          clearTimers()
+          pointerInsideRef.current = false
+          hasFocusInsideRef.current = false
+          setRightDrawerMode(mode === 'peek' ? 'pinned' : 'collapsed')
+        }}
+        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+      >
+        {mode === 'peek' ? <Pin size={14} /> : <PanelRightClose size={14} />}
+      </button>
     </div>
   )
 
@@ -291,7 +277,7 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
             }
             setRightDrawerPeeking(true)
           }}
-          className="weft-glass-float fixed right-2.5 top-1/2 z-30 flex h-[68px] w-[18px] -translate-y-1/2 flex-col items-center justify-center gap-1.5 rounded-full transition-all duration-200 hover:w-[22px] hover:border-[var(--line-strong)] cursor-pointer"
+          className="bg-[var(--bg-surface)] border border-[var(--line-strong)] shadow-[var(--shadow-float)] fixed right-2.5 top-1/2 z-30 flex h-[68px] w-[18px] -translate-y-1/2 flex-col items-center justify-center gap-1.5 rounded-full transition-all duration-200 hover:w-[22px] hover:border-[var(--line-strong)] cursor-pointer"
         >
           <span
             data-testid="right-edge-status-dot"
@@ -334,7 +320,7 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
               scheduleClose()
             }
           }}
-          className="weft-glass-float fixed inset-y-3 right-3 z-40 flex w-[360px] flex-col overflow-hidden rounded-[18px] transition-transform duration-200"
+          className="bg-[var(--bg-surface)] border border-[var(--line-strong)] shadow-[var(--shadow-float)] fixed inset-y-3 right-3 z-40 flex w-[360px] flex-col overflow-hidden rounded-[18px] transition-transform duration-200"
           style={{ transitionTimingFunction: 'var(--ease-spring)' }}
         >
           {renderHeader('peek')}

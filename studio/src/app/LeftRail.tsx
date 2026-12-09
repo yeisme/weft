@@ -4,7 +4,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   BarChart3, CheckSquare, Clock, Code2, Cpu, Film, Folder, FolderSearch, Hammer,
   Image as ImageIcon, Inbox, Layers, LayoutGrid, Moon, Music, PanelLeftClose, Pin,
-  Search, Sun, Tag, Terminal, X,
+  Search, Sun, Tag, Terminal,
 } from 'lucide-react'
 import { listProjects } from '../api/endpoints/projects'
 import { listTasks, tasksQueryKeys } from '../api/endpoints/tasks'
@@ -17,6 +17,7 @@ import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
 import { useLeftRailCollectionMenu } from './leftRailContextItems'
 import { LeftRailNavRow as NavRow, LeftRailSectionHeader } from './LeftRailNavRow'
+import { UserSyncFooter } from './UserSyncFooter'
 import { buildLibraryUrl, parseLibraryUrlParams } from './router'
 
 export interface LeftRailProps {
@@ -46,7 +47,6 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
   const toggleSidebar = useUIStore((s) => s.toggleSidebar)
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const openSmartFolderModal = useUIStore((s) => s.openSmartFolderModal)
-  const setShortcutsOpen = useUIStore((s) => s.setShortcutsOpen)
   const pushToast = useUIStore((s) => s.pushToast)
 
   const [smartOpen, setSmartOpen] = useState(true)
@@ -126,43 +126,15 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
             {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
           </button>
 
-          {mode === 'peek' ? (
-            <>
-              <button
-                type="button"
-                data-testid="left-drawer-pin-btn"
-                title={t('drawer.leftPin')}
-                aria-label={t('drawer.leftPin')}
-                onClick={() => (onPin ? onPin() : toggleSidebar())}
-                className={iconBtnCls}
-              >
-                <Pin className="h-3.5 w-3.5" />
-              </button>
-              {onClosePeek && (
-                <button
-                  type="button"
-                  data-testid="left-drawer-close-peek-btn"
-                  title={t('common.close')}
-                  aria-label={t('common.close')}
-                  onClick={onClosePeek}
-                  className={iconBtnCls}
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </>
-          ) : (
-            <button
-              type="button"
-              data-testid="left-rail-collapse-btn"
-              title={t('drawer.leftCollapseToEdge')}
-              aria-label={t('drawer.leftCollapseToEdge')}
-              onClick={toggleSidebar}
-              className={iconBtnCls}
-            >
-              <PanelLeftClose className="h-3.5 w-3.5" />
-            </button>
-          )}
+          <button
+            type="button"
+            data-testid={mode === 'peek' ? 'left-drawer-pin-btn' : 'left-rail-collapse-btn'}
+            title={t(mode === 'peek' ? 'drawer.leftPin' : 'drawer.leftCollapseToEdge')}
+            onClick={mode === 'peek' ? onPin ?? toggleSidebar : toggleSidebar}
+            className={iconBtnCls}
+          >
+            {mode === 'peek' ? <Pin size={14} /> : <PanelLeftClose size={14} />}
+          </button>
         </div>
       </div>
 
@@ -334,21 +306,7 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
         </div>
       </nav>
 
-      <div className="flex h-9 shrink-0 items-center justify-between border-t border-[var(--line)] px-3 text-[11px] text-[var(--ink-3)]">
-        <span className="font-mono text-[10px] tabular-nums">
-          {facets?.total !== undefined
-            ? t('common.itemsCount', { count: facets.total })
-            : t('nav.localVault')}
-        </span>
-        <button
-          type="button"
-          title={t('nav.shortcuts')}
-          onClick={() => setShortcutsOpen(true)}
-          className="inline-flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-        >
-          <span>?</span>
-        </button>
-      </div>
+      <UserSyncFooter assetCount={facets?.total} onNavigate={onClosePeek} />
       <ContextMenu
         open={ctxMenu.menu.open}
         x={ctxMenu.menu.x}
