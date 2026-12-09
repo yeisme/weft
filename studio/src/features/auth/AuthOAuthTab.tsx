@@ -108,5 +108,5 @@ function LocalClaimCard({ identity }: { identity?: IdentityDTO }) {
 
 export function AuthOAuthTab({ readOnly = false }: { readOnly?: boolean }) {
   const identity = useQuery(identityQuery); const providers = useQuery(providersQuery); const t = useAuthT()
-  return <div className="grid gap-3"><IdentitySummary data={identity.data} /><p className="text-[11px] text-[var(--ink-2)]">{t('identityHint')}</p><LocalClaimCard identity={identity.data} /><div className="grid gap-2 sm:grid-cols-2">{providerOrder.map((kind) => { const config = (providers.data?.providers ?? []).find((item) => item.provider === kind) ?? { provider: kind, enabled: false, client_id: '', redirect_uri: '', has_secret: false }; return <ProviderCard key={kind} config={config} readOnly={readOnly} /> })}</div></div>
+  return <div className="grid gap-3"><IdentitySummary data={identity.data} /><p className="text-[11px] text-[var(--ink-2)]">{t('identityHint')}</p><LocalClaimCard identity={identity.data} /><div className="grid items-start gap-2 sm:grid-cols-2">{providerOrder.map((kind) => { const config = (providers.data?.providers ?? []).find((item) => item.provider === kind) ?? { provider: kind, enabled: false, client_id: '', redirect_uri: '', has_secret: false }; return <ProviderCard key={kind} config={config} readOnly={readOnly} /> })}</div></div>
 }
