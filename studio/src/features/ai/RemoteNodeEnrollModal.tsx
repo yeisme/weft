@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, KeyRound, Link2, ShieldCheck } from 'lucide-react'
+import { handleProGateError } from '../../api/endpoints/license'
 import {
   createRemoteNode,
   enrollRemoteNode,
@@ -32,6 +33,7 @@ export function RemoteNodeEnrollModal({ open, onClose }: RemoteNodeEnrollModalPr
   const { t } = useI18n()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
+  const openAuthModal = useUIStore((s) => s.openAuthModal)
 
   const [mode, setMode] = useState<EnrollMode>('token')
   const [name, setName] = useState('')
@@ -89,6 +91,10 @@ export function RemoteNodeEnrollModal({ open, onClose }: RemoteNodeEnrollModalPr
         handleClose()
       }
     } catch (err) {
+      if (handleProGateError(err, openAuthModal, 'remote_acp')) {
+        handleClose()
+        return
+      }
       pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
     } finally {
       setSubmitting(false)
