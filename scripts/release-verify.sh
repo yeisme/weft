@@ -15,7 +15,7 @@ trap 'exit 143' TERM
 # 1. Hygiene and structural guards across the working tree (including untracked files).
 forbidden='prompt[r]epo|template-[r]egistry|yeisme-agent-[t]emplates|/[U]sers/'
 if git grep --untracked -nIE "$forbidden" -- \
-    cmd internal pkg desktop scripts studio docs openspec README.md CHANGELOG.md '*.go' go.work.example go.mod go.sum \
+    cmd internal pkg desktop scripts studio docs openspec deploy/docker README.md CHANGELOG.md '*.go' go.work.example go.mod go.sum \
     ':!*_test.go' ':!import_boundaries_test.go' \
     ':!studio/**/*.test.ts' ':!studio/**/*.test.tsx' ':!studio/**/*.spec.ts' ':!studio/**/*.spec.tsx' \
     ':!internal/vault/migrate/migrations/**'; then
@@ -82,7 +82,7 @@ if bad:
 print(f"PASS every non-test studio/src .tsx <= 400 lines (max {max_lines}: {max_file})")
 PY
 
-# 2. Pure-Go (CGO_ENABLED=0, zero -race) root, desktop and packaging gates.
+# 2. Pure-Go (CGO_ENABLED=0) root, desktop and packaging gates.
 failed=0
 gate() {
   if "$@"; then echo "PASS $*"; else echo "FAIL $*" >&2; failed=1; fi
@@ -107,7 +107,7 @@ assert len(names) == 10 and names == expected, names
 print("PASS exact 10 MCP tools")
 PY
 
-# 4. Isolated loopback daemon end-to-end M9 + M10 + M12 + M13 + M14 verification.
+# 4. Isolated loopback daemon end-to-end M9 + M10 + M12 + M13 + M14 + M15 verification.
 "$tmp/weft" serve --addr 127.0.0.1:0 >"$tmp/daemon.log" 2>&1 &
 pid=$!
 for ((i=0; i<200; i++)); do
@@ -118,9 +118,9 @@ done
 [[ -s "$WEFT_DATA/run/weftd.json" ]] || { echo "FAIL daemon readiness timeout" >&2; exit 1; }
 
 python3 -I - "$tmp" <<'PY'
-import io, json, os, re, sqlite3, subprocess, sys, zipfile
+import io, json, os, re, secrets, sqlite3, subprocess, sys, time, zipfile
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
 from urllib.request import Request, build_opener, ProxyHandler
 
 tmp = Path(sys.argv[1])
@@ -411,7 +411,7 @@ providers = extract_list(providers_payload, "items", "providers")
 by_provider = {p.get("provider"): p for p in providers if isinstance(p, dict)}
 assert "vercel" in by_provider and "cloudflare" in by_provider, f"expected vercel & cloudflare in {providers_payload}"
 
-secret_field_names = {"token", "api_key", "api_token", "access_token", "secret", "password"}
+secret_field_names = {"token", "api_key", "api_token", "access_token", "secret", "password", "client_secret", "refresh_token", "code_verifier"}
 def assert_no_secret_fields(node, path="root"):
     if isinstance(node, dict):
         for k, v in node.items():
@@ -747,5 +747,129 @@ print(
     f"PASS M14 CLI parity (search={len(cli_search_hits)} hits, research={len(cli_watches)} watches, "
     f"canvas={len(cli_boards)} boards, remote agy-acp locked, doctor agy_local_only_locked=true)"
 )
+
+# 4s. Local owner and workspace, four redacted providers and a real S256 start.
+me = get_json("auth/me")
+assert me["user"]["id"] == "usr_local_owner" and me["workspace"]["id"] == "ws_default"
+assert any(ws["id"] == "ws_default" for ws in me["workspaces"])
+
+oauth_path = "auth/oauth/providers"
+probe_secret = secrets.token_hex(32)
+client_id = "weft-release-client"
+redirect_uri = base + "/api/v1/auth/oauth/github/callback"
+
+def oauth_providers():
+    payload = get_json(oauth_path)
+    assert_no_secret_fields(payload)
+    assert probe_secret not in json.dumps(payload), "OAuth secret leaked in provider list"
+    rows = payload["providers"]
+    assert len(rows) == 4 and {p["provider"] for p in rows} == {"github", "google", "feishu", "oidc"}
+    return {p["provider"]: p for p in rows}
+
+assert oauth_providers()["github"]["has_secret"] is False
+saved = get_json(oauth_path + "/github", json.dumps({
+    "client_id": client_id, "client_secret": probe_secret, "redirect_uri": redirect_uri, "enabled": True,
+}).encode(), method="PUT")
+assert_no_secret_fields(saved)
+assert probe_secret not in json.dumps(saved), "OAuth secret leaked in provider update"
+assert saved["provider"]["has_secret"] is True and oauth_providers()["github"]["has_secret"] is True
+credential_file = tmp / "source/provider_credentials.json"
+assert credential_file.stat().st_mode & 0o777 == 0o600, "expected owner-only credential store"
+
+started = get_json("auth/oauth/github:start", b"{}")
+assert_no_secret_fields(started)
+assert probe_secret not in json.dumps(started), "OAuth secret leaked at start"
+assert started["code_challenge_method"] == "S256" and started["state"]
+authorize = urlsplit(started["authorize_url"])
+assert authorize.scheme == "https" and authorize.hostname == "github.com"
+params = parse_qs(authorize.query)
+assert params["state"] == [started["state"]] and params["code_challenge_method"] == ["S256"]
+assert params["client_id"] == [client_id] and params["redirect_uri"] == [redirect_uri]
+assert re.fullmatch(r"[A-Za-z0-9_-]{43}", params["code_challenge"][0])
+print("PASS M15 local owner/workspace, four OAuth providers, secret redaction and S256 authorization URL")
+
+# 4t. Fork one logged task revision on two devices. Both change only its title.
+info = get_json("runtime/info")
+assert info["mode"] == "embedded" and info["device_id"]
+pair = get_json("sync/pairing:create", b"{}")
+assert re.fullmatch(r"[0-9]{6}", pair["pair_code"]), "expected six-digit pairing code"
+assert pair["device_id"] == info["device_id"] and pair["expires_at"]
+
+sync_task_id = tasks[-1]["id"]
+task_path = "tasks/" + quote(sync_task_id, safe="")
+get_json(task_path, b'{"title":"M15 common title"}', method="PATCH")
+db_uri = (tmp / "source/vault/weft.db").as_uri() + "?mode=ro"
+with sqlite3.connect(db_uri, uri=True) as db:
+    base_op = db.execute(
+        "SELECT seq, hlc, fields_json FROM sync_oplog WHERE entity_kind = 'task' AND entity_id = ? "
+        "ORDER BY seq DESC LIMIT 1", (sync_task_id,),
+    ).fetchone()
+assert base_op, "expected the local task update in the OpLog"
+base_seq, base_hlc, base_fields_json = base_op
+base_fields = json.loads(base_fields_json)
+assert base_fields["title"] == "M15 common title"
+get_json(task_path, b'{"title":"M15 local title"}', method="PATCH")
+peer = "m15-release-peer"
+remote_ms = max(int(time.time() * 1000), int(base_hlc.split("-")[0], 16) + 1)
+remote_op = {
+    "op_id": "op_m15_release_conflict", "op_type": "upsert", "entity_kind": "task",
+    "entity_id": sync_task_id, "device_id": peer, "user_id": "usr_local_owner",
+    "hlc": f"{remote_ms:016x}-0000-{peer}", "base_hlc": base_hlc,
+    "fields": {**base_fields, "title": "M15 remote title"}, "base_fields": base_fields,
+    "blob_hashes": [],
+}
+exchange = get_json("sync/exchange", json.dumps({
+    "device_id": peer, "since_seq": base_seq, "ops": [remote_op],
+}).encode())
+assert exchange["conflicts_created"] == 1 and exchange["server_hlc"]
+conflicts = get_json("sync/conflicts?status=open")
+matches = [c for c in conflicts["conflicts"] if c["entity_id"] == sync_task_id and c["status"] == "open"]
+assert len(matches) == 1, "expected exactly one open conflict for the seeded task"
+conflict = matches[0]
+assert "title" in conflict["field_names"] and conflict["remote_device_id"] == peer
+assert conflict["local_snapshot"]["title"] == "M15 local title"
+assert conflict["remote_snapshot"]["title"] == "M15 remote title"
+assert get_json(task_path)["title"] == "M15 local title", "unresolved exchange overwrote the local edit"
+resolved = get_json("sync/conflicts/" + quote(conflict["id"], safe="") + ":resolve", b'{"strategy":"keep_remote"}')
+assert resolved["conflict"]["status"] == "resolved_remote"
+assert get_json(task_path)["title"] == "M15 remote title", "chosen remote value was not applied"
+remaining = get_json("sync/conflicts?status=open")
+assert all(c["id"] != conflict["id"] for c in (remaining["conflicts"] or []))
+assert remaining["open_count"] == conflicts["open_count"] - 1
+sync_status, _ = run_cli_json("sync", "status", "--no-daemon", "--json")
+assert isinstance(sync_status, dict) and sync_status, "expected local sync diagnostics"
+assert cli_doctor["schema_version"] == 9, "expected schema 9 from weft doctor --json"
+print("PASS M15 embedded runtime, six-digit pairing, HLC title conflict and resolution, sync CLI and schema 9")
+
+# 4u. Link an actual HTML specimen, dispatch asynchronously and inspect the durable reply.
+first_task = tasks[0]
+first_task_path = "tasks/" + quote(first_task["id"], safe="")
+html_assets = get_json("vault/assets?tag=html&limit=20")["items"]
+html_id = next(a["id"] for a in html_assets if a["language"] == "html")
+asset_ids = first_task.get("asset_ids") or []
+if html_id not in asset_ids:
+    get_json(first_task_path, json.dumps({"asset_ids": [html_id, *asset_ids]}).encode(), method="PATCH")
+status, dispatch, _ = request_json(first_task_path + ":run-agent", json.dumps({
+    "prompt_override": "检查版面规范", "async": True,
+}).encode())
+assert status in (200, 202), f"unexpected async dispatch HTTP {status}"
+session_id = (dispatch.get("session") or {}).get("id") or dispatch.get("session_id")
+assert session_id, "async task dispatch did not identify a session"
+deadline = time.monotonic() + 15
+while time.monotonic() < deadline:
+    _, session, _ = request_json("agent/sessions/" + quote(session_id, safe=""), timeout=3)
+    assert session["id"] == session_id
+    assert session["status"] not in {"failed", "error", "cancelled"}, f"task Agent ended as {session['status']}"
+    if session["status"] == "completed":
+        replies = [m for m in session["messages"] if m["role"] == "assistant" and m["status"] == "done"]
+        assert replies and all(m["content_markdown"].strip() for m in replies), "missing completed assistant reply"
+        assert all(not re.search(r"<!doctype\s+html\b", m["content_markdown"], re.I) for m in replies), (
+            "raw HTML document leaked in assistant content_markdown"
+        )
+        break
+    time.sleep(0.1)
+else:
+    raise AssertionError("timed out waiting for async task Agent to complete")
+print("PASS M15 async task dispatch, completed session and sanitized assistant Markdown")
 PY
 exit "$failed"

@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.5.0 · M15 Agent dispatch, identity and multi-device sync
+
+- Each sidebar has one pin control. The left rail's account capsule opens the current identity, runtime, paired devices and open conflicts.
+- Agent composers display removable entity pills. Task dispatch opens an editable confirmation bar. Confirm with Enter to see streamed steps, tool calls, text and proposals, or dismiss with Esc. Stop preserves partial output and queued follow-ups run in order. Replies use sanitized asset descriptions. [Agent streaming and dispatch](docs/agent-streaming-and-dispatch.md)
+- Migration `009` adds local users, OAuth provider metadata, workspaces, paired devices, a sync OpLog and conflict snapshots. GitHub, Google, Feishu and generic OIDC sign-in use RFC 7636 PKCE. Credentials stay in the owner-only store.
+- Desktop can use its embedded backend or connect to a headless server. LAN discovery, six-digit pairing, HLC-based exchange and SHA-256 blob transfer support incremental sync. Disjoint edits merge automatically. The Conflict Resolution Center preserves competing edits until a creator chooses a version, keeps both or merges fields. [Headless deployment and sync](docs/headless-server-and-sync.md)
+- Release verification adds daemon checks for OAuth redaction and PKCE, sync and conflict handling, CLI diagnostics at schema 9 and sanitized asynchronous task replies. [M15 acceptance checklist](openspec/changes/m15-agent-ux-oauth-sync-dual-runtime/tasks.md)
+
 ## v1.4.0 · M14 studio flow, multi-board spatial canvas, dynamic engine closure and CLI parity
 
 Tracked in the [M14 proposal](openspec/changes/m14-studio-flow-cli-automation-closure/proposal.md) and [acceptance checklist](openspec/changes/m14-studio-flow-cli-automation-closure/tasks.md). Zero new SQLite migrations (reuses Migration `008`) and zero changes to the 10-tool MCP surface.

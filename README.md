@@ -18,7 +18,7 @@ export PATH="$PWD/bin:$PATH"
 weft up
 ```
 
-In the empty Library, choose **Load Curated Creator Workspace** (or **加载示例工作台** in `zh-CN`). The button calls `POST /api/v1/vault/starter:seed?locale=zh-CN|en`, seeding native starter assets, projects (with readable `@[Title](weft://asset/<id>)` blueprints), 2 topics, 6 modules, 6 tasks, the `default` Spatial Canvas board (2 topic frames, linked task/asset/digest cards and 4 cubic-bezier edges), 1 scheduled research watch with a diff-highlighted digest, and counterpart language entries in `content_translations`. Switch themes (`light`, `dark`, `sage`, `sand`) from the top bar, collapse either sidebar (`⌘B`) into a symmetrical edge hover-peek handle, press `Alt+N` for Quick-Create, `⌘Z`/`⇧⌘Z` for global Undo/Redo, or type directly into the translucent bottom Floating Agent bar with `@` and `/`.
+In the empty Library, choose **Load Curated Creator Workspace** (or **加载示例工作台** in `zh-CN`). The button calls `POST /api/v1/vault/starter:seed?locale=zh-CN|en`, seeding native starter assets, projects (with readable `@[Title](weft://asset/<id>)` blueprints), 2 topics, 6 modules, 6 tasks, the `default` Spatial Canvas board (2 topic frames, linked task/asset/digest cards and 4 cubic-bezier edges), 1 scheduled research watch with a diff-highlighted digest, and counterpart language entries in `content_translations`. Switch themes (`light`, `dark`, `sage`, `sand`) from the top bar, use each sidebar's single pin control to dock or collapse it (`⌘B` for the left, `⌘.` for the right), press `Alt+N` for Quick-Create, `⌘Z`/`⇧⌘Z` for global Undo/Redo, or type directly into the translucent bottom Floating Agent bar with `@` and `/`.
 
 Leave Studio running and try these commands in a second shell with `bin` on its path:
 
@@ -31,6 +31,7 @@ weft research list --json
 weft canvas boards --json
 weft canvas export-md --board default
 weft remote engines --json
+weft sync status --no-daemon --json
 weft skill run distill-sparks --query 'stage:spark' --json
 weft agent list
 weft deploy bundle --target hub --out creator-hub.zip
@@ -49,6 +50,7 @@ flowchart LR
   AI["MCP clients"] --> MCP["10-tool MCP 2.0 (stdio / HTTP)"]
   MCP --> Vault["Vault services"]
   HTTP --> Vault
+  HTTP --> Sync["Paired LAN devices / headless sync hub"]
   HTTP --> Agents["Unified Agent runtime (BYOK / ACP stdio / Headless / acp.remote.v1)"]
   HTTP --> Research["Autonomous Research Daemon (SSRF-safe, 60s scheduler)"]
   HTTP --> Translate["Lossless translation & glossary"]
@@ -56,7 +58,7 @@ flowchart LR
   Research --> Vault
   Research --> Agents
   Vault --> CAS["SHA-256 media objects"]
-  Vault --> SQL["SQLite WAL metadata (Migrations 001–008)"]
+  Vault --> SQL["SQLite WAL metadata (Migrations 001–009)"]
   SQL --> Index["RAM bitsets and text index"]
   HTTP --> Index
   Vault --> Events["EventHub SSE"]
@@ -67,7 +69,7 @@ flowchart LR
   Pack --> Deploy
 ```
 
-Studio and the daemon run locally. Web clipping and Scheduled Research Watches fetch only SSRF-validated public HTTP/HTTPS URLs (`1 MiB` / `12s` bounds, blocking loopback, private, link-local and cloud-metadata IPs). Thought capture redacts recognized credentials and host paths before storage. LLM, Vercel/Cloudflare deploy and remote ACP node tokens live in an owner-only `0600` file (`provider_credentials.json`) outside SQLite and are never returned in API list responses or `.weftpack` exports. Local ACP and headless CLI agents (`claude`, `codex`, `agy`, custom stdio) are opt-in under `read_only`/`workspace_write`/`confirm_all` sandboxes with minimal environment allowlists and process-group cleanup. Remote `acp.remote.v1` nodes (`lares-node`) enforce a locked 6-engine SHA-256 catalog, strict `agy-acp` local-only compliance (`agy_reverse_proxy_prohibited`), deterministic R0–R4 tool risk gating, a 14-rule RE2 pre-transmission secret scrubber and instant `4003` revocation. The HTTP API validates Host and Origin, protects writes, and sandboxes HTML/SVG previews, storefronts and compiled Creator Hubs with zero `allow-same-origin`. Public pack exports, storefronts and deploy bundles exclude `user-private` and non-normal sensitivity items by default.
+By default the desktop starts an embedded backend. You can also run a headless server on a NAS or VPS. Open the user and sync capsule at the foot of the left rail to manage identity, pair devices or resolve conflicting edits. Web clipping and Scheduled Research Watches fetch only SSRF-validated public HTTP/HTTPS URLs (`1 MiB` / `12s` bounds, blocking loopback, private, link-local and cloud-metadata IPs). Thought capture redacts recognized credentials and host paths before storage. LLM, Vercel/Cloudflare deploy and remote ACP node tokens live in an owner-only `0600` file (`provider_credentials.json`) outside SQLite and are never returned in API list responses or `.weftpack` exports. Local ACP and headless CLI agents (`claude`, `codex`, `agy`, custom stdio) are opt-in under `read_only`/`workspace_write`/`confirm_all` sandboxes with minimal environment allowlists and process-group cleanup. Remote `acp.remote.v1` nodes (`lares-node`) enforce a locked 6-engine SHA-256 catalog, strict `agy-acp` local-only compliance (`agy_reverse_proxy_prohibited`), deterministic R0–R4 tool risk gating, a 14-rule RE2 pre-transmission secret scrubber and instant `4003` revocation. The HTTP API validates Host and Origin, protects writes, and sandboxes HTML/SVG previews, storefronts and compiled Creator Hubs with zero `allow-same-origin`. Public pack exports, storefronts and deploy bundles exclude `user-private` and non-normal sensitivity items by default.
 
 ## Measured performance baseline
 
@@ -88,6 +90,8 @@ The 10k index took 208 ms to hydrate at startup. With a running daemon, measured
 
 | To… | Read |
 | --- | --- |
+| Attach entity pills, confirm task dispatch, follow live Agent steps, stop a turn or queue a follow-up | [Streaming and dispatch](docs/agent-streaming-and-dispatch.md) |
+| Deploy a headless server, configure OAuth, pair devices or merge offline edits | [Headless server and sync](docs/headless-server-and-sync.md) |
 | Trace an ingest, query, SSE stream or security boundary | [Architecture](docs/architecture.md) |
 | Use the 4 Studio themes, Hybrid Live Markdown (`@`/`/`), Tags Gallery & SVG charts | [Creator workflow and Studio craft](docs/creator-workflow.md) |
 | Use Multi-Board Spatial Canvas (`/tasks`, `:auto-layout`, Canvas->Build, `⌘F`), Library Spacebar Quick Look / Batch Dock / Similar Assets, Insights Studio Pulse, `/search`, `Alt+N`, `⌘Z`/`⇧⌘Z` & Research Watches | [Spatial canvas and research watches](docs/spatial-canvas-and-research.md) |
@@ -101,4 +105,4 @@ The 10k index took 208 ms to hydrate at startup. With a running daemon, measured
 | Audit privacy, export `.weftpack` archives and host single-language or bilingual storefronts | [Monetization and .weftpack](docs/monetization-and-weftpack.md) |
 | Build the single binary, package/sign the desktop app or run `scripts/release-verify.sh` | [Desktop release](docs/desktop-release.md) |
 
-The [living capability specs](openspec/specs/) define observable behavior across storage, capture, queries/tags, tasks/topics, spatial canvas, scheduled research, remote ACP, skills/MCP, ACP/dynamic engine, bilingual translation, cloud deploy, commercial delivery and Studio craft. The [M14 proposal](openspec/changes/m14-studio-flow-cli-automation-closure/proposal.md), [design](openspec/changes/m14-studio-flow-cli-automation-closure/design.md) and [checklist](openspec/changes/m14-studio-flow-cli-automation-closure/tasks.md) track `v1.4.0`; see [M13](openspec/changes/m13-spatial-canvas-remote-acp-research/proposal.md), [M12](openspec/changes/m12-live-md-tasks-topics-deploy/proposal.md), [M10](openspec/changes/m10-flagship-craft-acp-bilingual/proposal.md), [M9](openspec/changes/m9-commercial-v1-release/proposal.md) and the [changelog](CHANGELOG.md) for release history.
+The [living capability specs](openspec/specs/) define observable behavior. The [M15 proposal](openspec/changes/m15-agent-ux-oauth-sync-dual-runtime/proposal.md), [design](openspec/changes/m15-agent-ux-oauth-sync-dual-runtime/design.md) and [acceptance checklist](openspec/changes/m15-agent-ux-oauth-sync-dual-runtime/tasks.md) track v1.5.0. Earlier milestones are recorded in [M14](openspec/changes/m14-studio-flow-cli-automation-closure/proposal.md), [M13](openspec/changes/m13-spatial-canvas-remote-acp-research/proposal.md), [M12](openspec/changes/m12-live-md-tasks-topics-deploy/proposal.md), [M10](openspec/changes/m10-flagship-craft-acp-bilingual/proposal.md), [M9](openspec/changes/m9-commercial-v1-release/proposal.md) and the [changelog](CHANGELOG.md).

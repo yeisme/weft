@@ -1,0 +1,34 @@
+FROM oven/bun:1-alpine AS studio
+WORKDIR /src/studio
+COPY studio/bun.lock studio/package.json ./
+RUN bun install --frozen-lockfile
+COPY studio/*.html studio/tsconfig.json studio/vite.config.ts ./
+COPY studio/src ./src
+RUN bun --bun run build
+
+FROM golang:1.26-alpine AS build
+WORKDIR /src
+ENV CGO_ENABLED=0
+COPY go.mod go.sum ./
+RUN go mod download
+COPY cmd ./cmd
+COPY internal ./internal
+COPY pkg ./pkg
+RUN rm -rf internal/webui/dist
+COPY --from=studio /src/studio/dist ./internal/webui/dist
+RUN go build -trimpath -o /out/weft ./cmd/weft
+
+FROM alpine:3.23
+RUN apk add --no-cache ca-certificates \
+    && addgroup -S -g 10001 weft \
+    && adduser -S -D -H -G weft -u 10001 weft \
+    && mkdir -p /data && chown weft:weft /data && chmod 700 /data
+COPY --from=build /out/weft /usr/local/bin/weft
+ENV WEFT_DATA=/data
+VOLUME ["/data"]
+USER weft:weft
+EXPOSE 18990/tcp 18999/udp
+HEALTHCHECK --interval=30s --timeout=3s --start-period=15s --retries=3 \
+    CMD wget -q -O /dev/null http://127.0.0.1:18990/api/v1/health || exit 1
+ENTRYPOINT ["weft"]
+CMD ["serve", "--headless", "--bind", "0.0.0.0:18990"]

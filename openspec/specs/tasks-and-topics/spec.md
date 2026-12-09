@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Make creator tasks, topics and structured topic modules durable first-class entities in SQLite with 2-way Build blueprint checklist sync, one-click ACP/BYOK Agent execution and cross-entity navigation.
+Make creator tasks, topics and structured topic modules durable first-class entities in SQLite with 2-way Build blueprint checklist sync, confirmation-first ACP/BYOK Agent dispatch and cross-entity navigation.
 
 ## Requirements
 
@@ -32,7 +32,7 @@ The daemon SHALL expose `GET/POST /api/v1/topics`, `GET/PATCH/DELETE /api/v1/top
 
 ### Requirement: Task Center CRUD, filtering, automation closure, CLI and Spatial Canvas / Compact Checklist views
 
-The daemon SHALL expose `GET/POST /api/v1/tasks` (supporting `status`, `priority`, `topic_id`, `module_id`, `project_id`, `assignee_kind` and `tag` query filters) and `PATCH/DELETE /api/v1/tasks/{id}`, broadcasting `creator.task` over SSE on every mutation (also consumed by `internal/engine/` for `creator.task` automation rules and `create_task` follow-up actions). The CLI SHALL expose `weft task list`. Studio `/tasks` (`TasksPage`) SHALL default to multi-board **Spatial Canvas** (see `spatial-canvas`) with a 1-click `SegmentedPill` toggle to **Compact Checklist** (retiring fixed 4-column Kanban), supporting inline quick-add, checkbox completion, priority/topic/assignee metadata, `TaskDetailModal` (with `@` mentions and zero raw snake_case enums) and one-click Agent dispatch.
+The daemon SHALL expose `GET/POST /api/v1/tasks` (supporting `status`, `priority`, `topic_id`, `module_id`, `project_id`, `assignee_kind` and `tag` query filters) and `PATCH/DELETE /api/v1/tasks/{id}`, broadcasting `creator.task` over SSE on every mutation (also consumed by `internal/engine/` for `creator.task` automation rules and `create_task` follow-up actions). The CLI SHALL expose `weft task list`. Studio `/tasks` (`TasksPage`) SHALL default to multi-board **Spatial Canvas** (see `spatial-canvas`) with a 1-click `SegmentedPill` toggle to **Compact Checklist** (retiring fixed 4-column Kanban), supporting inline quick-add, checkbox completion, priority/topic/assignee metadata, `TaskDetailModal` (with `@` mentions and zero raw snake_case enums) and staged Agent dispatch.
 
 #### Scenario: Create, transition and delete a task
 
@@ -49,13 +49,19 @@ The daemon SHALL expose `GET/POST /api/v1/tasks` (supporting `status`, `priority
 - **THEN** `creator_tasks` receives two linked records (`todo` and `done`) with `project_id` and `source_md_line > 0`
 - **AND** calling `:sync-tasks` a second time without changes does not create duplicate task rows
 
-### Requirement: One-click Agent task dispatch
+### Requirement: Confirmation-first Agent task dispatch
 
-`POST /api/v1/tasks/{id}:run-agent` SHALL assemble task context (title, description, linked assets, topic and module metadata) and dispatch it to `acp.Manager` using the task's `assignee_agent_id` (or `weft-byok` by default), returning `{task, session_id, message_markdown, provider_mode}` (with optional `run_id`). If the task was in `todo` or `in_progress`, dispatch SHALL advance its status to `review` and broadcast `creator.task`. All vault mutations proposed by the agent SHALL remain subject to Approve-Before-Apply review.
+Task actions in the canvas, checklist and detail view SHALL stage a DispatchConfirmBar showing the task title, priority, topic context, editable prompt, Agent choice and removable asset pills in the visible composer. The client SHALL call `POST /api/v1/tasks/{id}:run-agent` only upon confirmation, carrying `prompt_override`, `agent_id`, `asset_ids`, `locale` and `async: true`. The server SHALL assemble the confirmed context, use the assigned Agent (default `weft-byok`) and identify the session in the response. The synchronous action SHALL remain available to existing callers. A dispatched todo or in-progress task advances to review and broadcasts `creator.task`. Proposed vault changes require approval.
 
-#### Scenario: Dispatch an agent-assigned task from `/tasks`
+#### Scenario: Cancel an edited dispatch
 
-- **WHEN** a creator clicks **Dispatch Agent** on a `todo` task assigned to `weft-byok`
-- **THEN** `POST /api/v1/tasks/{id}:run-agent` streams output into the right Agent drawer, returns `session_id` and `provider_mode`, and transitions the task to `review`
+- **WHEN** the creator stages a task, edits its prompt and presses Esc
+- **THEN** the draft closes without a run-agent request, new session or task state change
+
+#### Scenario: Confirm once from the active composer
+
+- **WHEN** the creator adjusts attachments and presses Enter or clicks Confirm dispatch
+- **THEN** Studio sends one request with the edited values and opens the returned Agent session
+- **AND** the bar appears in the drawer when the Agent tab is visible and in the floating composer otherwise
 
 See also: [Tasks, topics and modules guide](../../../docs/tasks-and-topics.md) · [Spatial canvas and research watches](../../../docs/spatial-canvas-and-research.md) · [M14 design](../../changes/m14-studio-flow-cli-automation-closure/design.md) · [M13 design](../../changes/m13-spatial-canvas-remote-acp-research/design.md)
