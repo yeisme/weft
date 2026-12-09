@@ -140,7 +140,7 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
   )
 
   if (staged) return (
-    <div data-testid="floating-agent-bar" className="absolute inset-x-0 bottom-3.5 z-30 mx-auto w-full max-w-[680px] px-4 opacity-100">
+    <div data-testid="floating-agent-bar" className="absolute inset-x-0 bottom-3.5 z-[60] mx-auto w-full max-w-[680px] px-4 opacity-100">
       {progress}
       <DispatchConfirmBar draft={staged} agents={enabledAgents} />
     </div>
@@ -243,7 +243,7 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
   const canSend = !daemonReadonly && !submitting && Boolean(input.trim() || selectedSkillSlug || entities.length)
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-3.5 z-30 flex justify-center px-4">
+    <div className="pointer-events-none absolute inset-x-0 bottom-3.5 z-[60] flex justify-center px-4">
       <div
         ref={containerRef}
         data-testid="floating-agent-bar"

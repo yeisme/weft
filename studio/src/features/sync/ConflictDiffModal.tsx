@@ -87,7 +87,16 @@ export function ConflictDiffModal({ conflict, readOnly, onClose }: {
       return t('sync.resolved', { title })
     })
   }
-  const fields = [...new Set([...conflict.field_names, ...Object.keys(conflict.local_snapshot ?? {}), ...Object.keys(conflict.remote_snapshot ?? {})])]
+  const allFields = [...new Set([...conflict.field_names, ...Object.keys(conflict.local_snapshot ?? {}), ...Object.keys(conflict.remote_snapshot ?? {})])].filter(field => field !== '$deleted')
+  const isDiffField = (field: string) => {
+    if (conflict.field_names.includes(field)) return true
+    const l = JSON.stringify((conflict.local_snapshot ?? {})[field])
+    const r = JSON.stringify((conflict.remote_snapshot ?? {})[field])
+    return l !== r
+  }
+  const changedFields = allFields.filter(isDiffField)
+  const unchangedFields = allFields.filter(field => !isDiffField(field))
+  const primaryFields = changedFields.length > 0 ? changedFields : allFields
   return <section aria-label={t('sync.compare')} className={cardClass}>
     <div className="flex items-start justify-between gap-2">
       <div>
@@ -103,8 +112,18 @@ export function ConflictDiffModal({ conflict, readOnly, onClose }: {
         <div className="p-2"><h3 className="text-xs font-semibold">{t('sync.localVersion')}</h3><p className="break-all text-xs">{conflict.local_hlc}</p>{conflict.local_snapshot === null && <p className={metaClass}>{t('sync.deleted')}</p>}</div>
         <div className="p-2"><h3 className="text-xs font-semibold">{t('sync.remoteVersion')}</h3><p className="break-all text-xs">{conflict.remote_device_name || conflict.remote_device_id} · {conflict.remote_hlc}</p>{conflict.remote_snapshot === null && <p className={metaClass}>{t('sync.deleted')}</p>}</div>
       </div>
-      {fields.filter(field => field !== '$deleted').map(field => <FieldDiff key={field} field={field} conflict={conflict} />)}
+      {primaryFields.map(field => <FieldDiff key={field} field={field} conflict={conflict} />)}
     </div>
+    {unchangedFields.length > 0 && changedFields.length > 0 && (
+      <details className="rounded-[8px] border border-[var(--line)] bg-[var(--bg-canvas)]">
+        <summary className="cursor-pointer select-none px-2.5 py-1.5 text-xs text-[var(--ink-2)] hover:text-[var(--ink)]">
+          {t('sync.unchangedFields', { count: unchangedFields.length })}
+        </summary>
+        <div className="border-t border-[var(--line)]">
+          {unchangedFields.map(field => <FieldDiff key={field} field={field} conflict={conflict} />)}
+        </div>
+      </details>
+    )}
     {editing && <label className="grid gap-1 text-xs">{t('sync.mergedFields')}
       <textarea rows={7} className={inputClass + ' font-mono'} value={draft} aria-invalid={invalid}
         onChange={e => { setDraft(e.target.value); setInvalid(false) }} />

@@ -35,8 +35,11 @@ export function AgentThreadBubble({
   onApplyProposal,
 }: AgentThreadBubbleProps) {
   const { locale, t } = useI18n()
-  const content = cleanAgentMarkdown(msg.content_markdown || '')
   const running = turn?.status === 'running'
+  const rawContent = cleanAgentMarkdown(msg.content_markdown || '')
+  const content = running
+    ? rawContent.replace(/(?:@\[[^\]]*\]\([^)]*|weft:\/\/[^\s)]*)$/, '')
+    : rawContent
 
   if (msg.role === 'user') {
     return (

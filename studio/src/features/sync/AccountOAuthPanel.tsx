@@ -125,7 +125,8 @@ function ProviderCard({ config, readOnly }: { config: OAuthProviderDTO; readOnly
           <Field label={t('sync.secret')} name="client_secret" type="password" autoComplete="new-password"
             placeholder={config.has_secret ? t('sync.secretSaved') : undefined} />
           {kind === 'oidc' && <Field label={t('sync.issuer')} name="issuer_url" type="url" defaultValue={config.issuer_url} />}
-          <Field label={t('sync.redirect')} name="redirect_uri" type="url" defaultValue={config.redirect_uri} />
+          <Field label={t('sync.redirect')} name="redirect_uri" type="url" defaultValue={config.redirect_uri}
+            placeholder={`${typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:18990'}/api/v1/auth/oauth/${kind}/callback`} />
           <div className="flex items-center justify-between">
             <label className="flex items-center gap-2 text-xs"><input type="checkbox" name="enabled" defaultChecked={config.enabled} />{t('sync.enable')}</label>
             <Button type="submit" disabled={readOnly || action.isPending}>{t('common.save')}</Button>

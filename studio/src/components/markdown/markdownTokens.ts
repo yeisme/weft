@@ -207,9 +207,12 @@ export function parseInlineWeftTokens(text: string): InlineWeftToken[] {
       }
     } else if (raw.startsWith('weft://')) {
       const bare = BARE_WEFT_REF_RE.exec(raw)
-      if (bare) {
+      const prevChar = match.index > 0 ? text[match.index - 1] : ''
+      const entityId = bare?.[2] ?? ''
+      const insideUnclosedReadable = prevChar === '('
+      const incompletePrefix = entityId.endsWith('_') || entityId.length < 4
+      if (bare && !insideUnclosedReadable && !incompletePrefix) {
         const entityKind = bare[1] as WeftEntityKind
-        const entityId = bare[2]
         if (entityKind === 'asset') {
           out.push({ kind: 'asset', assetId: entityId, raw })
         } else {

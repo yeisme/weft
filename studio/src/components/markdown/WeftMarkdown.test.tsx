@@ -304,4 +304,11 @@ describe('WeftMarkdown creator rendering engine', () => {
     })
     expect(detectMentionTrigger('/check', 6, false)).toBeNull()
   })
+
+  it('does not prematurely parse incomplete streaming weft://asset/ast_ prefixes or unclosed readable refs', () => {
+    const partialBare = parseInlineWeftTokens('参考 weft://asset/ast_')
+    expect(partialBare.some((t) => t.kind === 'asset')).toBe(false)
+    const unclosedReadable = parseInlineWeftTokens('参考 @[色板](weft://asset/ast_01M9ABC')
+    expect(unclosedReadable.some((t) => t.kind === 'asset')).toBe(false)
+  })
 })

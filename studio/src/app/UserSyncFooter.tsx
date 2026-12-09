@@ -39,7 +39,7 @@ export function UserSyncFooter({ assetCount, onNavigate }: { assetCount?: number
           <span className="block truncate text-[10px] text-[var(--ink-3)]" title={subtitle}>{subtitle}</span>
         </span>
         {conflicts != null && conflicts > 0 && <span className="shrink-0 rounded-full bg-[var(--danger-bg)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--danger)]">
-          {t('sync.conflictCount', { count: conflicts })}
+          {t(conflicts === 1 ? 'sync.conflictOne' : 'sync.conflictCount', { count: conflicts })}
         </span>}
       </Link>
       <button type="button" title={t('nav.shortcuts')} aria-label={t('nav.shortcuts')} onClick={() => shortcuts(true)}

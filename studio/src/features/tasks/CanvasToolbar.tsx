@@ -15,6 +15,7 @@ import {
   Undo2,
 } from 'lucide-react'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
+import { useUIStore } from '../../state/ui'
 import { CanvasExportMenu } from './CanvasExportMenu'
 
 export interface CanvasToolbarProps {
@@ -73,6 +74,7 @@ export function CanvasToolbar({
   onRedo,
 }: CanvasToolbarProps) {
   const { st } = useM13SpatialT()
+  const stagedDispatchOpen = useUIStore((s) => Boolean(s.stagedDispatch))
   const [addMenuOpen, setAddMenuOpen] = useState(false)
   const addRef = useRef<HTMLDivElement>(null)
 
@@ -97,9 +99,11 @@ export function CanvasToolbar({
   const iconBtn =
     'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:pointer-events-none disabled:opacity-35 cursor-pointer'
 
+  if (stagedDispatchOpen) return null
+
   return (
     <div
-      className={`pointer-events-none absolute inset-x-0 bottom-16 z-[75] flex justify-center px-3 ${
+      className={`pointer-events-none absolute inset-x-0 bottom-16 z-[25] flex justify-center px-3 ${
         compact ? 'sm:pl-[194px] sm:pr-4' : ''
       }`}
     >
