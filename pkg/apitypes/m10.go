@@ -133,6 +133,8 @@ type CreateAgentSessionRequest struct {
 }
 
 type AgentPromptRequest struct {
+	Async     bool     `json:"async,omitempty"`
+	Queue     bool     `json:"queue,omitempty"`
 	Prompt    string   `json:"prompt"`
 	AssetIDs  []string `json:"asset_ids,omitempty"`
 	ProjectID string   `json:"project_id,omitempty"`
@@ -143,11 +145,13 @@ type AgentPromptRequest struct {
 }
 
 type AgentPromptResponse struct {
-	Session AgentSessionDTO  `json:"session"`
-	Message *AgentMessageDTO `json:"message,omitempty"`
-	Queued  bool             `json:"queued"`
-	JobID   string           `json:"job_id,omitempty"`
-	RunID   string           `json:"run_id,omitempty"`
+	TurnID      string           `json:"turn_id,omitempty"`
+	QueuedCount int              `json:"queued_count,omitempty"`
+	Session     AgentSessionDTO  `json:"session"`
+	Message     *AgentMessageDTO `json:"message,omitempty"`
+	Queued      bool             `json:"queued"`
+	JobID       string           `json:"job_id,omitempty"`
+	RunID       string           `json:"run_id,omitempty"`
 }
 
 // --- M10 Event-Driven Dynamic Automation Engine DTOs ---
@@ -244,10 +248,10 @@ type ContentTranslationDTO struct {
 }
 
 type ListTranslationsResponse struct {
-	EntityType  string                  `json:"entity_type"`
-	EntityID    string                  `json:"entity_id"`
-	SourceHash  string                  `json:"source_hash"`
-	Items       []ContentTranslationDTO `json:"items"`
+	EntityType string                  `json:"entity_type"`
+	EntityID   string                  `json:"entity_id"`
+	SourceHash string                  `json:"source_hash"`
+	Items      []ContentTranslationDTO `json:"items"`
 }
 
 type UpsertTranslationRequest struct {

@@ -258,6 +258,8 @@ func TestBindMethodsRequireTrustedCtx(t *testing.T) {
 		"OpenExternal":          true,
 		"ToggleCapsule":         true,
 		"OpenMain":              true,
+		"GetRuntimeMode":        true,
+		"SetServerTarget":       true,
 	}
 
 	// Use default real trustedCall authorizer (and also verify zero-value &Host{} fails closed!).

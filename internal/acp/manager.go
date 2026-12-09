@@ -37,8 +37,11 @@ type Manager struct {
 	semMu    sync.Mutex
 	sems     map[string]chan struct{}
 	semCaps  map[string]int
+	closed   bool
+	turns    sync.WaitGroup
 	cancelMu sync.Mutex
 	cancels  map[string]context.CancelFunc
+	queues   map[string][]queuedTurn
 }
 
 func NewManager(st *store.Store, idx *index.Engine, creds *agent.Credentials, hub events.Publisher, dataDir string, cli *http.Client) *Manager {
@@ -56,7 +59,7 @@ func NewManager(st *store.Store, idx *index.Engine, creds *agent.Credentials, hu
 		httpClient: cli,
 		sems:       make(map[string]chan struct{}),
 		semCaps:    make(map[string]int),
-		cancels:    make(map[string]context.CancelFunc),
+		cancels:    make(map[string]context.CancelFunc), queues: make(map[string][]queuedTurn),
 	}
 }
 
@@ -292,67 +295,166 @@ func (m *Manager) acquireSlot(ctx context.Context, ag domain.ACPAgent) (func(), 
 	}
 }
 
-func (m *Manager) registerCancel(sessionID string, cancel context.CancelFunc) {
-	m.cancelMu.Lock()
-	m.cancels[sessionID] = cancel
-	m.cancelMu.Unlock()
+type queuedTurn struct {
+	id   string
+	req  apitypes.AgentPromptRequest
+	done func(domain.AgentMessage)
+}
+type TurnReceipt struct {
+	Session       domain.AgentSession
+	Message       *domain.AgentMessage
+	TurnID        string
+	Queued, Async bool
+	QueuedCount   int
 }
 
-func (m *Manager) clearCancel(sessionID string) {
+func (m *Manager) CancelSession(ctx context.Context, id string) (domain.AgentSession, error) {
 	m.cancelMu.Lock()
-	delete(m.cancels, sessionID)
-	m.cancelMu.Unlock()
-}
-
-// CancelSession cancels an in-flight session execution and persists "cancelled" status.
-func (m *Manager) CancelSession(ctx context.Context, sessionID string) (domain.AgentSession, error) {
-	m.cancelMu.Lock()
-	cancel, active := m.cancels[sessionID]
-	delete(m.cancels, sessionID)
-	m.cancelMu.Unlock()
-	if active && cancel != nil {
+	defer m.cancelMu.Unlock()
+	sess, err := m.store.GetAgentSession(ctx, id)
+	if err != nil {
+		return sess, err
+	}
+	if cancel := m.cancels[id]; cancel != nil {
 		cancel()
 	}
-	sess, err := m.store.GetAgentSession(ctx, sessionID)
-	if err != nil {
-		return domain.AgentSession{}, err
-	}
 	sess.Status = "cancelled"
-	if !m.store.ReadOnly() {
-		_ = m.store.UpdateAgentSession(ctx, sess)
-	}
-	m.publish(ctx, domain.EventAgentStatus, map[string]any{
-		"session_id": sess.ID, "agent_id": sess.AgentID, "agent_slug": sess.AgentSlug, "status": "cancelled",
-	})
-	return sess, nil
+	err = m.store.UpdateAgentSession(ctx, sess)
+	m.publish(ctx, domain.EventAgentStatus, map[string]any{"session_id": id, "status": sess.Status, "queued_count": len(m.queues[id])})
+	return sess, err
+}
+func (m *Manager) PromptSession(ctx context.Context, id string, req apitypes.AgentPromptRequest) (domain.AgentSession, *domain.AgentMessage, bool, error) {
+	v, err := m.Submit(ctx, id, req, nil)
+	return v.Session, v.Message, v.Async, err
 }
 
-// PromptSession runs a user prompt on an AgentSession (synchronously or headless background).
-func (m *Manager) PromptSession(ctx context.Context, sessionID string, req apitypes.AgentPromptRequest) (domain.AgentSession, *domain.AgentMessage, bool, error) {
+// Submit reserves a session before preparing the turn. Only the owner hands
+// that reservation to the next queued turn, including after cancellation.
+func (m *Manager) Submit(ctx context.Context, id string, req apitypes.AgentPromptRequest, done func(domain.AgentMessage)) (v TurnReceipt, err error) {
+	if strings.TrimSpace(req.Prompt) == "" && strings.TrimSpace(req.SkillSlug) == "" {
+		return v, domain.NewError(domain.ErrInvalidArgument, "prompt required")
+	}
+	t := queuedTurn{"turn_" + store.NewULID(), req, done}
+	v.TurnID = t.id
+	m.cancelMu.Lock()
+	if m.closed {
+		m.cancelMu.Unlock()
+		return v, domain.NewError(domain.ErrDaemonRequired, "agent manager is closing")
+	}
+	if m.cancels[id] != nil {
+		if !req.Queue {
+			m.cancelMu.Unlock()
+			return v, domain.NewError(domain.ErrRepoBusy, "session already running")
+		}
+		v.Session, err = m.store.GetAgentSession(ctx, id)
+		if err == nil {
+			m.queues[id] = append(m.queues[id], t)
+			v.QueuedCount = len(m.queues[id])
+			v.Queued, v.Async = true, true
+			m.publish(ctx, domain.EventAgentStatus, map[string]any{"session_id": id, "status": "running", "queued_count": v.QueuedCount})
+		}
+		m.cancelMu.Unlock()
+		return
+	}
+	sess, ag, prompt, err := m.prepareTurn(ctx, id, req)
+	if err != nil {
+		m.cancelMu.Unlock()
+		return v, err
+	}
+	v.Session = sess
+	v.Async = req.Async || sess.Headless
+	parent := ctx
+	if v.Async {
+		parent = context.WithoutCancel(ctx)
+	}
+	run, cancel := context.WithCancel(parent)
+	m.cancels[id] = cancel
+	m.turns.Add(1)
+	m.cancelMu.Unlock()
+	execute := func() (domain.AgentMessage, error) {
+		msg, err := m.executeTurn(run, sess, ag, prompt, t.id)
+		cancel()
+		if done != nil {
+			done(msg)
+		}
+		m.nextTurn(id)
+		return msg, err
+	}
+	if v.Async {
+		go execute()
+		return v, nil
+	}
+	msg, err := execute()
+	v.Message = &msg
+	v.Session, _ = m.store.GetAgentSession(context.WithoutCancel(ctx), id)
+	if errors.Is(err, context.Canceled) {
+		err = nil
+	}
+	return v, err
+}
+func (m *Manager) Close() {
+	m.cancelMu.Lock()
+	m.closed = true
+	clear(m.queues)
+	for _, cancel := range m.cancels {
+		cancel()
+	}
+	m.cancelMu.Unlock()
+	m.turns.Wait()
+}
+func (m *Manager) nextTurn(id string) {
+	m.cancelMu.Lock()
+	defer m.cancelMu.Unlock()
+	for len(m.queues[id]) > 0 {
+		t := m.queues[id][0]
+		m.queues[id] = m.queues[id][1:]
+		ctx := context.Background()
+		sess, ag, prompt, err := m.prepareTurn(ctx, id, t.req)
+		if err != nil {
+			m.publish(ctx, domain.EventAgentStatus, map[string]any{"session_id": id, "turn_id": t.id, "status": "failed"})
+			continue
+		}
+		run, cancel := context.WithCancel(ctx)
+		m.cancels[id] = cancel
+		go func() {
+			msg, _ := m.executeTurn(run, sess, ag, prompt, t.id)
+			cancel()
+			if t.done != nil {
+				t.done(msg)
+			}
+			m.nextTurn(id)
+		}()
+		return
+	}
+	delete(m.cancels, id)
+	delete(m.queues, id)
+	m.turns.Done()
+}
+func (m *Manager) prepareTurn(ctx context.Context, sessionID string, req apitypes.AgentPromptRequest) (domain.AgentSession, domain.ACPAgent, string, error) {
 	promptText := strings.TrimSpace(req.Prompt)
 	skillSlug := strings.TrimSpace(req.SkillSlug)
 	if promptText == "" && skillSlug != "" {
 		promptText = "/" + skillSlug
 	}
 	if promptText == "" {
-		return domain.AgentSession{}, nil, false, domain.NewError(domain.ErrInvalidArgument, "prompt is required")
+		return domain.AgentSession{}, domain.ACPAgent{}, "", domain.NewError(domain.ErrInvalidArgument, "prompt is required")
 	}
 	if skillSlug != "" && !strings.HasPrefix(promptText, "/"+skillSlug) {
 		promptText = "/" + skillSlug + " " + promptText
 	}
 	sess, err := m.store.GetAgentSession(ctx, sessionID)
 	if err != nil {
-		return domain.AgentSession{}, nil, false, err
+		return domain.AgentSession{}, domain.ACPAgent{}, "", err
 	}
 	ag, err := m.store.GetACPAgent(ctx, firstNonEmpty(sess.AgentID, sess.AgentSlug, "weft-byok"))
 	if err != nil {
-		return domain.AgentSession{}, nil, false, err
+		return domain.AgentSession{}, domain.ACPAgent{}, "", err
 	}
 	if !ag.Enabled {
-		return domain.AgentSession{}, nil, false, domain.NewError(domain.ErrInvalidArgument, "agent is disabled")
+		return domain.AgentSession{}, domain.ACPAgent{}, "", domain.NewError(domain.ErrInvalidArgument, "agent is disabled")
 	}
 
-	if len(req.AssetIDs) > 0 {
+	if req.AssetIDs != nil {
 		sess.AssetIDs = req.AssetIDs
 	}
 	if strings.TrimSpace(req.ProjectID) != "" {
@@ -371,44 +473,21 @@ func (m *Manager) PromptSession(ctx context.Context, sessionID string, req apity
 	sess.Headless = headless
 	sess.Status = "running"
 	if err := m.store.UpdateAgentSession(ctx, sess); err != nil {
-		return domain.AgentSession{}, nil, false, err
+		return domain.AgentSession{}, domain.ACPAgent{}, "", err
 	}
 	if _, err := m.store.AppendAgentMessage(ctx, domain.AgentMessage{
 		SessionID: sess.ID, Role: "user", ContentMarkdown: promptText, Status: "done",
 	}); err != nil {
-		return domain.AgentSession{}, nil, false, err
+		return domain.AgentSession{}, domain.ACPAgent{}, "", err
 	}
 	m.publish(ctx, domain.EventAgentStatus, map[string]any{
 		"session_id": sess.ID, "agent_id": ag.ID, "agent_slug": ag.Slug, "status": "running", "headless": headless,
 	})
 
-	if headless {
-		bgCtx, cancel := context.WithCancel(context.Background())
-		m.registerCancel(sess.ID, cancel)
-		go func() {
-			defer cancel()
-			defer m.clearCancel(sess.ID)
-			_, _ = m.executeTurn(bgCtx, sess, ag, promptText)
-		}()
-		updated, _ := m.store.GetAgentSession(ctx, sess.ID)
-		return updated, nil, true, nil
-	}
-
-	runCtx, cancel := context.WithCancel(ctx)
-	m.registerCancel(sess.ID, cancel)
-	defer func() {
-		cancel()
-		m.clearCancel(sess.ID)
-	}()
-	msg, runErr := m.executeTurn(runCtx, sess, ag, promptText)
-	updated, _ := m.store.GetAgentSession(ctx, sess.ID)
-	if runErr != nil && !errors.Is(runErr, context.Canceled) {
-		return updated, &msg, false, runErr
-	}
-	return updated, &msg, false, nil
+	return sess, ag, promptText, nil
 }
 
-func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag domain.ACPAgent, promptText string) (domain.AgentMessage, error) {
+func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag domain.ACPAgent, promptText, turnID string) (domain.AgentMessage, error) {
 	started := time.Now()
 	release, err := m.acquireSlot(ctx, ag)
 	if err != nil {
@@ -416,62 +495,89 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 	}
 	defer release()
 
-	assets, proj := m.gatherContext(ctx, sess)
-	fullPrompt := buildAgentContextPrompt(promptText, sess.Locale, assets, proj)
-	onChunk := func(ch StreamChunk) {
-		ch.Content = domain.RedactSensitiveText(ch.Content)
-		m.publish(ctx, domain.EventAgentChunk, map[string]any{
-			"session_id": sess.ID,
-			"agent_id":   ag.ID,
-			"agent_slug": ag.Slug,
-			"kind":       ch.Kind,
-			"delta":      ch.Content,
-			"content":    ch.Content,
-			"tool_name":  ch.ToolName,
-		})
+	step := func(id, label, status string) {
+		m.publish(ctx, domain.EventAgentChunk, map[string]any{"session_id": sess.ID, "turn_id": turnID, "kind": "step", "step_id": id, "step_label": label, "step_status": status})
 	}
-
+	step("context", "Load context", "running")
+	assets, proj := m.gatherContext(ctx, sess)
+	step("context", "Load context", "done")
+	step("assets", "Mount assets", "running")
+	if len(assets) > 0 {
+		m.publish(ctx, domain.EventAgentChunk, map[string]any{"session_id": sess.ID, "turn_id": turnID, "kind": "tool", "tool_name": "weft_asset_get"})
+	}
+	fullPrompt := buildAgentContextPrompt(promptText, sess.Locale, assets, proj)
+	step("assets", "Mount assets", "done")
+	var partial strings.Builder
+	var streamMu sync.Mutex
+	onChunk := func(ch StreamChunk) {
+		streamMu.Lock()
+		defer streamMu.Unlock()
+		emit := func(delta string) {
+			if ctx.Err() != nil {
+				return
+			}
+			if ch.Kind == "text" {
+				partial.WriteString(delta)
+			}
+			m.publish(ctx, domain.EventAgentChunk, map[string]any{"session_id": sess.ID, "turn_id": turnID, "agent_id": ag.ID, "agent_slug": ag.Slug, "kind": ch.Kind, "delta": delta, "content": delta, "tool_name": ch.ToolName})
+		}
+		safe := domain.RedactSensitiveText(ch.Content)
+		if ch.Kind == "text" {
+			smoothText(ctx, safe, emit)
+		} else {
+			emit(safe)
+		}
+	}
+	fail := func(err error) (domain.AgentMessage, error) {
+		streamMu.Lock()
+		defer streamMu.Unlock()
+		return m.finishFailedTurn(ctx, sess, ag, started, err, partial.String()), err
+	}
+	step("agent", "Invoke agent", "running")
 	var replyMD, providerMode string
 	var proposals []domain.AgentProposal
 	switch ag.Kind {
 	case domain.AgentKindBYOK:
 		replyMD, providerMode, proposals = m.runBYOK(ctx, sess.Locale, promptText, fullPrompt, assets, proj, onChunk)
+		if providerMode == "stream_error" {
+			return fail(errors.New("model stream interrupted"))
+		}
 	case domain.AgentKindACPStdio:
 		wd, wdErr := ValidateWorkdir(ag.Workdir, ag.AllowedDirs, m.dataDir)
 		if wdErr != nil {
-			return m.finishFailedTurn(ctx, sess, ag, started, wdErr), wdErr
+			return fail(wdErr)
 		}
 		out, runErr := RunACPPrompt(ctx, StdioConfig{
 			Command: ag.Command, Args: ag.Args, Workdir: wd,
 			Env: BuildSanitizedEnv(ag.EnvAllowlist), Timeout: time.Duration(ag.TimeoutSec) * time.Second,
 		}, fullPrompt, onChunk)
 		if runErr != nil {
-			return m.finishFailedTurn(ctx, sess, ag, started, runErr), runErr
+			return fail(runErr)
 		}
 		replyMD, providerMode = domain.RedactSensitiveText(out), "acp_stdio"
-		proposals = buildSafeProposals(sess.Locale, assets, proj)
+
 	case domain.AgentKindHeadlessCLI:
 		wd, wdErr := ValidateWorkdir(ag.Workdir, ag.AllowedDirs, m.dataDir)
 		if wdErr != nil {
-			return m.finishFailedTurn(ctx, sess, ag, started, wdErr), wdErr
+			return fail(wdErr)
 		}
 		out, runErr := RunHeadlessCLI(ctx, HeadlessConfig{
 			Command: ag.Command, Args: ag.Args, Workdir: wd,
 			Env: BuildSanitizedEnv(ag.EnvAllowlist), Timeout: time.Duration(ag.TimeoutSec) * time.Second,
 		}, fullPrompt, onChunk)
 		if runErr != nil {
-			return m.finishFailedTurn(ctx, sess, ag, started, runErr), runErr
+			return fail(runErr)
 		}
 		replyMD, providerMode = domain.RedactSensitiveText(out), "headless_cli"
-		proposals = buildSafeProposals(sess.Locale, assets, proj)
+
 	case domain.AgentKindACPRemote:
 		engID := remote.EngineID(strings.TrimSpace(ag.EngineID))
 		if vErr := remote.ValidateRemoteEngine(engID); vErr != nil {
-			return m.finishFailedTurn(ctx, sess, ag, started, vErr), vErr
+			return fail(vErr)
 		}
 		if m.remoteHub == nil {
 			rErr := domain.NewError(domain.ErrDaemonRequired, "remote ACP hub unavailable")
-			return m.finishFailedTurn(ctx, sess, ag, started, rErr), rErr
+			return fail(rErr)
 		}
 		res, runErr := m.remoteHub.ExecuteTurn(
 			ctx, ag.RemoteNodeID, engID, sess.ID, fullPrompt,
@@ -479,14 +585,20 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 			func(delta string) { onChunk(StreamChunk{Kind: "text", Content: delta}) },
 		)
 		if runErr != nil {
-			return m.finishFailedTurn(ctx, sess, ag, started, runErr), runErr
+			return fail(runErr)
 		}
 		replyMD, providerMode = domain.RedactSensitiveText(res.Output), "acp_remote"
-		proposals = buildSafeProposals(sess.Locale, assets, proj)
+
 	default:
-		return m.finishFailedTurn(ctx, sess, ag, started, errors.New("unsupported agent kind")), errors.New("unsupported agent kind")
+		return fail(errors.New("unsupported agent kind"))
 	}
 
+	if err := ctx.Err(); err != nil {
+		return fail(err)
+	}
+	step("agent", "Invoke agent", "done")
+	step("proposals", "Prepare proposals", "running")
+	proposals = buildSafeProposals(sess.Locale, assets, proj)
 	elapsedMS := time.Since(started).Milliseconds()
 	runID := ""
 	if len(proposals) > 0 && !m.store.ReadOnly() {
@@ -507,7 +619,11 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 			CompletedAt:      time.Now().UTC(),
 		})
 	}
-	msg, _ := m.store.AppendAgentMessage(ctx, domain.AgentMessage{
+	if len(proposals) > 0 {
+		m.publish(ctx, domain.EventAgentChunk, map[string]any{"session_id": sess.ID, "turn_id": turnID, "kind": "proposal", "proposals": proposals, "run_id": runID})
+	}
+	step("proposals", "Prepare proposals", "done")
+	msg, saveErr := m.store.AppendAgentMessage(ctx, domain.AgentMessage{
 		SessionID:       sess.ID,
 		Role:            "assistant",
 		ContentMarkdown: replyMD,
@@ -517,6 +633,9 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 		Proposals:       proposals,
 		RunID:           runID,
 	})
+	if saveErr != nil {
+		return fail(saveErr)
+	}
 	sess.Status = "completed"
 	_ = m.store.UpdateAgentSession(ctx, sess)
 	m.publish(ctx, domain.EventAgentStatus, map[string]any{
@@ -526,16 +645,20 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 	return msg, nil
 }
 
-func (m *Manager) finishFailedTurn(ctx context.Context, sess domain.AgentSession, ag domain.ACPAgent, started time.Time, err error) domain.AgentMessage {
+func (m *Manager) finishFailedTurn(ctx context.Context, sess domain.AgentSession, ag domain.ACPAgent, started time.Time, err error, partial ...string) domain.AgentMessage {
 	status := "failed"
 	if errors.Is(err, context.Canceled) {
 		status = "cancelled"
 	}
 	safeErr := domain.RedactSensitiveText(err.Error())
+	content := fmt.Sprintf("Agent execution %s: %s", status, safeErr)
+	if len(partial) > 0 && partial[0] != "" {
+		content = domain.RedactSensitiveText(partial[0])
+	}
 	msg, _ := m.store.AppendAgentMessage(context.Background(), domain.AgentMessage{
 		SessionID:       sess.ID,
 		Role:            "assistant",
-		ContentMarkdown: fmt.Sprintf("Agent execution %s: %s", status, safeErr),
+		ContentMarkdown: content,
 		Status:          status,
 		DurationMS:      time.Since(started).Milliseconds(),
 		ProviderMode:    string(ag.Kind),
@@ -624,9 +747,13 @@ func (m *Manager) runBYOK(ctx context.Context, locale, userPrompt, fullPrompt st
 		sys = "你是 Weft 创作工作台的内置助手。回答保持克制、具体、结构清晰，不使用空洞营销词，不编造文件路径。请使用自然中文作答。"
 	}
 	proposals := buildSafeProposals(locale, assets, proj)
-	if reply, ok := m.tryCompleteBYOK(ctx, sys, fullPrompt); ok && reply != "" {
-		onChunk(StreamChunk{Kind: "text", Content: reply})
-		return reply, "live_llm", proposals
+	if reply, used, err := m.streamProvider(ctx, sys, fullPrompt, onChunk); used {
+		if err == nil {
+			return domain.RedactSensitiveText(reply), "live_llm", proposals
+		}
+		if reply != "" && ctx.Err() == nil {
+			return reply, "stream_error", nil
+		}
 	}
 	reply := synthesizeOfflineAgentReply(locale, userPrompt, assets, proj)
 	onChunk(StreamChunk{Kind: "text", Content: reply})
@@ -691,7 +818,7 @@ func buildAgentContextPrompt(prompt, locale string, assets []domain.Asset, proj 
 	if len(assets) > 0 {
 		b.WriteString(fmt.Sprintf("\n\nReferenced Assets (%d):\n", len(assets)))
 		for _, a := range assets {
-			b.WriteString(fmt.Sprintf("- [%s] %s (stage=%s): %s\n", a.ID, a.Title, a.Stage, firstNonEmpty(a.Summary, a.Excerpt, a.Note)))
+			b.WriteString(fmt.Sprintf("- [%s] %s (stage=%s): %s\n", a.ID, a.Title, a.Stage, cleanAssetSummaryForAgent(a, locale)))
 		}
 	}
 	if isChineseLocale(locale) {
@@ -726,7 +853,7 @@ func synthesizeOfflineAgentReply(locale, prompt string, assets []domain.Asset, p
 		if len(assets) > 0 {
 			b.WriteString(fmt.Sprintf("- **参考素材**（共 %d 项）：\n", len(assets)))
 			for _, a := range assets {
-				b.WriteString(fmt.Sprintf("  - weft://asset/%s — **%s**（%s）\n", a.ID, a.Title, capture.SummarizeLocal(a.Title, a.Note+" "+a.Excerpt)))
+				b.WriteString(fmt.Sprintf("  - @[%s](weft://asset/%s) · %s\n", assetLinkTitle(a.Title), a.ID, cleanAssetSummaryForAgent(a, locale)))
 			}
 		} else {
 			b.WriteString("- 当前未附带具体素材，可在输入框中使用 `@` 引用素材或筛选查询后再提问。\n")
@@ -742,7 +869,7 @@ func synthesizeOfflineAgentReply(locale, prompt string, assets []domain.Asset, p
 	if len(assets) > 0 {
 		b.WriteString(fmt.Sprintf("- **Context Assets** (%d):\n", len(assets)))
 		for _, a := range assets {
-			b.WriteString(fmt.Sprintf("  - weft://asset/%s — **%s**: %s\n", a.ID, a.Title, capture.SummarizeLocal(a.Title, a.Note+" "+a.Excerpt)))
+			b.WriteString(fmt.Sprintf("  - @[%s](weft://asset/%s) · %s\n", assetLinkTitle(a.Title), a.ID, cleanAssetSummaryForAgent(a, locale)))
 		}
 	} else {
 		b.WriteString("- No assets attached yet. Reference items with `@` or a filter query to generate concrete Diff proposals.\n")

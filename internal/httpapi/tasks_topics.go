@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -387,7 +388,9 @@ func (s *Server) handleRunTaskAgent(w http.ResponseWriter, r *http.Request, task
 		return
 	}
 	var req apitypes.RunTaskAgentRequest
-	_ = decodeJSONBody(r, &req)
+	if !decodeOrErr(w, r, &req) {
+		return
+	}
 
 	agentRef := strings.TrimSpace(req.AgentID)
 	if agentRef == "" {
@@ -440,9 +443,12 @@ func (s *Server) handleRunTaskAgent(w http.ResponseWriter, r *http.Request, task
 		}
 	}
 
+	if req.AssetIDs != nil {
+		assetIDs = req.AssetIDs
+	}
 	var pb strings.Builder
 	if strings.HasPrefix(strings.ToLower(loc), "zh") {
-		pb.WriteString(fmt.Sprintf("请协助执行并评审以下创作任务：\n\n**任务标题**：%s\n**优先级**：%s\n", task.Title, strings.ToUpper(string(task.Priority))))
+		pb.WriteString(fmt.Sprintf("## 任务简报\n\n**任务标题**：%s\n**优先级**：%s\n", task.Title, strings.ToUpper(string(task.Priority))))
 		if topicName != "" {
 			pb.WriteString(fmt.Sprintf("**所属话题**：%s\n", topicName))
 		}
@@ -450,13 +456,13 @@ func (s *Server) handleRunTaskAgent(w http.ResponseWriter, r *http.Request, task
 			pb.WriteString(fmt.Sprintf("**所属模块**：%s（%s）\n", moduleName, moduleSummary))
 		}
 		if strings.TrimSpace(task.DescriptionMD) != "" {
-			pb.WriteString(fmt.Sprintf("\n**任务说明**：\n%s\n", task.DescriptionMD))
+			pb.WriteString(fmt.Sprintf("\n### 任务说明\n%s\n", task.DescriptionMD))
 		}
 		if strings.TrimSpace(req.Prompt) != "" {
 			pb.WriteString(fmt.Sprintf("\n**补充要求**：\n%s\n", strings.TrimSpace(req.Prompt)))
 		}
 	} else {
-		pb.WriteString(fmt.Sprintf("Execute and review the following creator task:\n\n**Task Title**: %s\n**Priority**: %s\n", task.Title, strings.ToUpper(string(task.Priority))))
+		pb.WriteString(fmt.Sprintf("## Task brief\n\n**Task Title**: %s\n**Priority**: %s\n", task.Title, strings.ToUpper(string(task.Priority))))
 		if topicName != "" {
 			pb.WriteString(fmt.Sprintf("**Topic**: %s\n", topicName))
 		}
@@ -464,13 +470,33 @@ func (s *Server) handleRunTaskAgent(w http.ResponseWriter, r *http.Request, task
 			pb.WriteString(fmt.Sprintf("**Module**: %s (%s)\n", moduleName, moduleSummary))
 		}
 		if strings.TrimSpace(task.DescriptionMD) != "" {
-			pb.WriteString(fmt.Sprintf("\n**Description**:\n%s\n", task.DescriptionMD))
+			pb.WriteString(fmt.Sprintf("\n### Description\n%s\n", task.DescriptionMD))
 		}
 		if strings.TrimSpace(req.Prompt) != "" {
 			pb.WriteString(fmt.Sprintf("\n**Additional Instructions**:\n%s\n", strings.TrimSpace(req.Prompt)))
 		}
 	}
 
+	if len(assetIDs) > 0 {
+		if strings.HasPrefix(strings.ToLower(loc), "zh") {
+			pb.WriteString("\n### 参考素材\n")
+		} else {
+			pb.WriteString("\n### Reference assets\n")
+		}
+		for _, id := range assetIDs {
+			a, err := st.GetAsset(r.Context(), id)
+			if err != nil {
+				WriteError(w, err)
+				return
+			}
+			title := strings.NewReplacer("[", "\\[", "]", "\\]", "\n", " ").Replace(a.Title)
+			fmt.Fprintf(&pb, "- @[%s](weft://asset/%s)\n", title, id)
+		}
+	}
+	if strings.TrimSpace(req.PromptOverride) != "" {
+		pb.Reset()
+		pb.WriteString(req.PromptOverride)
+	}
 	sess, err := st.CreateAgentSession(r.Context(), domain.AgentSession{
 		AgentID:   ag.ID,
 		AgentSlug: ag.Slug,
@@ -485,36 +511,52 @@ func (s *Server) handleRunTaskAgent(w http.ResponseWriter, r *http.Request, task
 		return
 	}
 
-	updatedSess, msg, _, runErr := s.acpMgr.PromptSession(r.Context(), sess.ID, apitypes.AgentPromptRequest{
-		Prompt:    pb.String(),
-		AssetIDs:  assetIDs,
-		ProjectID: task.ProjectID,
-		Locale:    loc,
-	})
-	if runErr != nil && msg == nil {
+	complete := func(msg domain.AgentMessage) {
+		if msg.Status != "done" {
+			return
+		}
+		ctx := context.Background()
+		current, err := st.GetTask(ctx, taskID)
+		if err != nil {
+			return
+		}
+		if current.Status == domain.TaskTodo || current.Status == domain.TaskInProgress {
+			rev := domain.TaskReview
+			current, err = st.UpdateTask(ctx, taskID, store.TaskPatch{Status: &rev})
+			if err != nil {
+				return
+			}
+		}
+		s.publishEvent(ctx, domain.EventCreatorTask, map[string]any{"op": "agent_ran", "id": taskID, "status": string(current.Status), "session_id": sess.ID})
+	}
+	turn, runErr := s.acpMgr.Submit(r.Context(), sess.ID, apitypes.AgentPromptRequest{Prompt: pb.String(), AssetIDs: assetIDs, ProjectID: task.ProjectID, Locale: loc, Async: req.Async}, complete)
+	if runErr != nil && turn.Message == nil {
 		WriteError(w, runErr)
 		return
 	}
-
-	// Move todo/in_progress tasks to review after Agent execution.
-	if task.Status == domain.TaskTodo || task.Status == domain.TaskInProgress {
-		rev := domain.TaskReview
-		if upd, uErr := st.UpdateTask(r.Context(), task.ID, store.TaskPatch{Status: &rev}); uErr == nil {
-			task = upd
+	updatedSess, msg := turn.Session, turn.Message
+	if !turn.Async {
+		if updated, err := st.GetTask(r.Context(), taskID); err == nil {
+			task = updated
 		}
 	}
-
-	s.publishEvent(r.Context(), domain.EventCreatorTask, map[string]any{
-		"op": "agent_ran", "id": task.ID, "status": string(task.Status), "session_id": updatedSess.ID,
-	})
-
 	msgMD, provMode, runID := "", "", ""
 	if msg != nil {
 		msgMD = msg.ContentMarkdown
 		provMode = msg.ProviderMode
 		runID = msg.RunID
 	}
-	WriteJSON(w, http.StatusOK, apitypes.RunTaskAgentResponse{
+	var message *apitypes.AgentMessageDTO
+	if msg != nil {
+		v := toAgentMessageDTO(*msg)
+		message = &v
+	}
+	status := 200
+	if turn.Async {
+		status = 202
+	}
+	WriteJSON(w, status, apitypes.RunTaskAgentResponse{
+		Session: toAgentSessionDTO(updatedSess), Message: message, Async: turn.Async,
 		Task:            toTaskDTO(task),
 		SessionID:       updatedSess.ID,
 		RunID:           runID,

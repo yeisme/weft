@@ -32,6 +32,7 @@ import (
 	"github.com/yeisme/weft/internal/platform"
 	"github.com/yeisme/weft/internal/research"
 	"github.com/yeisme/weft/internal/skills"
+	replica "github.com/yeisme/weft/internal/sync"
 	"github.com/yeisme/weft/internal/translate"
 	"github.com/yeisme/weft/internal/vault/cas"
 	"github.com/yeisme/weft/internal/vault/index"
@@ -66,6 +67,7 @@ func (e *AlreadyRunningError) Error() string {
 func (e *AlreadyRunningError) Unwrap() error { return daemon.ErrLockHeld }
 
 type ServerConfig struct {
+	RuntimeMode, PublicURL                                   string
 	Version, Addr, DataDir, DevUIURL, APIToken, TokenOutPath string
 	UseUDS, ReadOnly, EnableUI, DevReusableToken             bool
 	DisableResearchScheduler                                 bool
@@ -88,6 +90,9 @@ type LocalBundle struct {
 }
 
 func (b *LocalBundle) Close() error {
+	if b != nil && b.ACP != nil {
+		b.ACP.Close()
+	}
 	if b != nil && b.Vault != nil {
 		return b.Vault.Close()
 	}
@@ -105,6 +110,9 @@ type DoctorDaemonStatus struct {
 }
 
 type DoctorReport struct {
+	RuntimeMode   string             `json:"runtime_mode"`
+	SyncPeers     int                `json:"sync_peers"`
+	OpenConflicts int                `json:"open_conflicts"`
 	OK            bool               `json:"ok"`
 	WeftVersion   string             `json:"weft_version"`
 	SchemaVersion int                `json:"schema_version"`
@@ -113,6 +121,7 @@ type DoctorReport struct {
 }
 
 type Runtime struct {
+	api                                   *httpapi.Server
 	version, endpoint, loginURL, apiToken string
 	paths                                 platform.Paths
 	vaultSvc                              *ingest.Service
@@ -205,6 +214,15 @@ func OpenLocal(ctx context.Context, dataDir string, readOnly bool) (*LocalBundle
 }
 
 func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr error) {
+	if cfg.RuntimeMode == "" {
+		cfg.RuntimeMode = "embedded"
+	}
+	if cfg.RuntimeMode != "embedded" && cfg.RuntimeMode != "headless" {
+		return nil, domain.NewError(domain.ErrInvalidArgument, "invalid runtime mode")
+	}
+	if cfg.PublicURL != "" && !replica.ValidEndpoint(cfg.PublicURL) {
+		return nil, domain.NewError(domain.ErrInvalidArgument, "public URL must be an HTTP origin")
+	}
 	ver := strings.TrimSpace(cfg.Version)
 	if ver == "" {
 		ver = Version
@@ -292,7 +310,7 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 		if addr == "" {
 			addr = DefaultListenAddr
 		}
-		if err := validateLoopbackAddr(addr); err != nil {
+		if err := validateLoopbackAddr(addr); cfg.RuntimeMode != "headless" && err != nil {
 			return nil, err
 		}
 		if ln, err = net.Listen("tcp", addr); err != nil {
@@ -371,7 +389,15 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 		}
 	}
 
-	var handler http.Handler = httpapi.NewServer(core, httpapi.Options{
+	publicURL := strings.TrimRight(cfg.PublicURL, "/")
+	if publicURL == "" && !cfg.UseUDS {
+		publicURL = endpoint
+	}
+	listenAddr := ""
+	if !cfg.UseUDS {
+		listenAddr = ln.Addr().String()
+	}
+	rt.api = httpapi.NewServer(core, httpapi.Options{
 		DataDir: paths.DataDir, AllowedOrigins: extraOrigins, Auth: authMgr, RequireToken: requireToken,
 		EventHub: hub, UIHandler: uiHandler, VaultService: vaultSvc, Index: idx, Capture: capSvc, Skills: skillEng,
 		ACP: acpMgr, RemoteACP: acpMgr.RemoteHub(), Research: researchRunner, Translate: transSvc, Engine: autoEng, Deploy: deployEng,
@@ -386,7 +412,15 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 			}
 			return nil
 		},
-	})
+	}, httpapi.RuntimeOptions{Mode: cfg.RuntimeMode, Version: ver, ListenAddr: listenAddr, PublicURL: publicURL})
+	if !cfg.ReadOnly {
+		if err := rt.api.StartDiscovery(baseCtx); err != nil {
+			baseCancel()
+			return nil, err
+		}
+	}
+	cleanups = append(cleanups, rt.api.Close)
+	var handler http.Handler = rt.api
 	if rt.idleMonitor != nil {
 		handler = rt.idleMonitor.WrapHTTP(handler)
 	}
@@ -474,6 +508,9 @@ func (r *Runtime) Shutdown(ctx context.Context) error {
 		if r.ctrlListener != nil {
 			_ = r.ctrlListener.Close()
 		}
+		if r.api != nil {
+			r.api.Close()
+		}
 		if r.vaultSvc != nil {
 			_ = r.vaultSvc.Close()
 		}
@@ -518,7 +555,7 @@ func NewLocalMCPServer(b *LocalBundle, allowWrite bool, allowIngestDirs []string
 }
 
 func Doctor(ctx context.Context, dataDir string) DoctorReport {
-	report := DoctorReport{OK: true, WeftVersion: Version}
+	report := DoctorReport{OK: true, WeftVersion: Version, RuntimeMode: "embedded"}
 	paths, err := ResolvePaths(dataDir)
 	if err != nil {
 		report.OK = false
@@ -537,6 +574,9 @@ func Doctor(ctx context.Context, dataDir string) DoctorReport {
 	if st, err := store.OpenReadOnly(ctx, paths.DBPath); err == nil {
 		if ver, err := migrate.Version(ctx, st.DB()); err == nil {
 			report.SchemaVersion = ver
+			if ver >= 9 {
+				_ = st.DB().QueryRowContext(ctx, "SELECT (SELECT count(*) FROM sync_devices WHERE id<>'local' AND state<>'revoked'),(SELECT count(*) FROM sync_conflicts WHERE status='open')").Scan(&report.SyncPeers, &report.OpenConflicts)
+			}
 		}
 		_ = st.Close()
 	}

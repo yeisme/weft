@@ -8,7 +8,7 @@ import "time"
 const APIVersion = 1
 
 // ReleaseVersion identifies builds made without a packaging version override.
-const ReleaseVersion = "1.0.0"
+const ReleaseVersion = "1.5.0"
 
 // ErrorDetail is the canonical error body inside ErrorEnvelope.
 type ErrorDetail struct {

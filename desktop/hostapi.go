@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -10,6 +11,7 @@ import (
 	_ "image/jpeg"
 	"image/png"
 	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -478,4 +480,41 @@ func isSensitivePath(p string) bool {
 		}
 	}
 	return false
+}
+
+func (h *Host) GetRuntimeMode(ctx context.Context) (string, error) {
+	if !h.authorize(ctx, scopeMainOrCapsule) {
+		return "", errForbidden
+	}
+	cli, ok := h.currentDaemon().(*client.Client)
+	if !ok || cli == nil {
+		return "", errDaemonUnavailable
+	}
+	ctx, cancel := context.WithTimeout(ctx, serverProbeWait)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", cli.BaseURL()+"/api/v1/runtime/info", nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set(client.TokenHeaderName, cli.Token())
+	resp, err := cli.Transport().RoundTrip(req)
+	if err != nil {
+		return "", errServerUnreachable
+	}
+	defer resp.Body.Close()
+	var v apitypes.RuntimeInfoDTO
+	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 32768)).Decode(&v) != nil || v.Mode != "embedded" && v.Mode != "headless" {
+		return "", errServerIncompatible
+	}
+	return v.Mode, nil
+}
+func (h *Host) SetServerTarget(ctx context.Context, mode, endpoint, label, token string) (ServerChoice, error) {
+	if !h.authorize(ctx, scopeMainOnly) {
+		return ServerChoice{}, errForbidden
+	}
+	s := desktopServer.Load()
+	if s == nil {
+		return ServerChoice{}, errDaemonUnavailable
+	}
+	return s.setAuthenticatedTarget(ctx, mode, endpoint, label, token)
 }

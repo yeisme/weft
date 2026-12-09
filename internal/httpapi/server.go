@@ -14,6 +14,7 @@ import (
 	"github.com/yeisme/weft/internal/acp"
 	"github.com/yeisme/weft/internal/acp/remote"
 	"github.com/yeisme/weft/internal/agent"
+	identity "github.com/yeisme/weft/internal/auth"
 	"github.com/yeisme/weft/internal/capture"
 	"github.com/yeisme/weft/internal/deploy"
 	"github.com/yeisme/weft/internal/domain"
@@ -21,6 +22,7 @@ import (
 	"github.com/yeisme/weft/internal/kernel"
 	"github.com/yeisme/weft/internal/research"
 	"github.com/yeisme/weft/internal/skills"
+	replica "github.com/yeisme/weft/internal/sync"
 	"github.com/yeisme/weft/internal/translate"
 	"github.com/yeisme/weft/internal/vault/index"
 	"github.com/yeisme/weft/internal/vault/ingest"
@@ -37,7 +39,13 @@ func setMediaSecurity(w http.ResponseWriter, m string) {
 	}
 }
 
+type RuntimeOptions struct{ Mode, Version, ListenAddr, PublicURL string }
+
 type Server struct {
+	providerMu      sync.Mutex
+	oauth           *identity.OAuth
+	replica         *replica.Engine
+	runtime         RuntimeOptions
 	svc             kernel.Service
 	vaultSvc        *ingest.Service
 	index           *index.Engine
@@ -70,7 +78,7 @@ type Server struct {
 	onTelemetry     func(context.Context, domain.TelemetryEvent)
 }
 
-func NewServer(svc kernel.Service, opts Options) *Server {
+func NewServer(svc kernel.Service, opts Options, runtimeOptions ...RuntimeOptions) *Server {
 	maxBody, heartbeat := opts.MaxBodyBytes, opts.SSEHeartbeatInterval
 	if maxBody <= 0 {
 		maxBody = DefaultMaxBodyBytes
@@ -160,8 +168,41 @@ func NewServer(svc kernel.Service, opts Options) *Server {
 		sseHeartbeat: heartbeat, mediaServer: opts.MediaServer, drainFn: opts.Drain,
 		vaultGCFn: opts.VaultGC, onSSEStream: opts.OnSSEStream, onTelemetry: opts.OnTelemetry,
 	}
+	if len(runtimeOptions) > 0 {
+		s.runtime = runtimeOptions[0]
+	}
+	if vaultSvc != nil {
+		if s.auth == nil {
+			s.auth = NewAuthManager("")
+		}
+		if creds == nil {
+			creds = agent.NewCredentials(vaultSvc.CAS().Root())
+			s.creds = creds
+		}
+		s.oauth = identity.NewOAuth(opts.AgentHTTPClient, creds)
+		s.replica = replica.New(vaultSvc.Store(), vaultSvc.CAS(), creds, hub, opts.AgentHTTPClient)
+		if s.runtime.Mode != "" {
+			s.replica.Mode = s.runtime.Mode
+		}
+		if s.runtime.Version != "" {
+			s.replica.Version = s.runtime.Version
+		}
+		s.replica.ListenAddr, s.replica.PublicURL = s.runtime.ListenAddr, s.runtime.PublicURL
+		s.replica.LANHandler = http.HandlerFunc(s.serveLAN)
+		s.replica.Changed = func(ctx context.Context, kind, id string) {
+			if idx == nil {
+				return
+			}
+			switch kind {
+			case "asset":
+				idx.SyncAssetFromStore(ctx, vaultSvc.Store(), id)
+			case "project":
+				idx.SyncProjects(ctx, vaultSvc.Store())
+			}
+		}
+	}
 	s.registerRoutes()
-	s.handler = s.securityMiddleware(s.mux)
+	s.handler = s.runtimeSecurity(s.securityMiddleware(s.mux))
 	return s
 }
 
@@ -227,15 +268,18 @@ func (s *Server) registerRoutes() {
 	m.HandleFunc("GET /api/v1/insights", s.handleInsights)
 	s.registerAgentAndSkillRoutes()
 	s.registerM10Routes()
+	s.registerACPSessions()
 	s.registerM12Routes()
 	s.registerM13Routes()
+	s.registerIdentity()
+	s.registerSync()
 	m.HandleFunc("GET /api/v1/mcp/status", s.handleMCPStatus)
 	m.HandleFunc("POST /api/v1/mcp", s.handleMCP)
 	m.HandleFunc("/", s.handleFallback)
 }
 
 func (s *Server) bodyLimitForRequest(r *http.Request) int64 {
-	if r.URL.Path == "/api/v1/vault/assets:ingest" || r.URL.Path == "/api/v1/packs:import" {
+	if strings.HasPrefix(r.URL.Path, "/api/v1/sync/blobs/") || r.URL.Path == "/api/v1/vault/assets:ingest" || r.URL.Path == "/api/v1/packs:import" {
 		return MaxUploadBodyBytes
 	}
 	return s.maxBodyBytes
