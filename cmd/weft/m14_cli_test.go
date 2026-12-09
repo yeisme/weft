@@ -226,7 +226,7 @@ func TestM14CLIOfflineParityAndDoctor(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &doc); err != nil {
 		t.Fatalf("decode doctor json: %v (%s)", err, out)
 	}
-	if !doc.OK || doc.SchemaVersion != 8 || doc.CanvasBoards < 1 || doc.CanvasNodes < 3 ||
+	if !doc.OK || doc.SchemaVersion != 9 || doc.CanvasBoards < 1 || doc.CanvasNodes < 3 ||
 		doc.ResearchWatches < 1 || doc.RemoteACPEngines != 6 || !doc.AGYLocalOnlyLocked || doc.RemoteACPNodes < 1 {
 		t.Fatalf("unexpected upgraded doctor report: %+v", doc)
 	}

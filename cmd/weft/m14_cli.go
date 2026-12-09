@@ -22,6 +22,9 @@ import (
 
 // DoctorReportM14 extends app.DoctorReport with additive M13/M14 health telemetry.
 type DoctorReportM14 struct {
+	RuntimeMode        string                 `json:"runtime_mode"`
+	SyncPeers          int                    `json:"sync_peers"`
+	OpenConflicts      int                    `json:"open_conflicts"`
 	OK                 bool                   `json:"ok"`
 	WeftVersion        string                 `json:"weft_version"`
 	SchemaVersion      int                    `json:"schema_version"`
@@ -51,13 +54,20 @@ func runDoctorM14(ctx context.Context, args []string, stdout, stderr io.Writer) 
 		}
 	}
 	rep := DoctorReportM14{
-		OK:                 base.OK,
+		OK: base.OK, RuntimeMode: base.RuntimeMode, SyncPeers: base.SyncPeers, OpenConflicts: base.OpenConflicts,
 		WeftVersion:        base.WeftVersion,
 		SchemaVersion:      base.SchemaVersion,
 		IndexedAssets:      base.IndexedAssets,
 		RemoteACPEngines:   len(engines),
 		AGYLocalOnlyLocked: agyLocked,
 		Daemon:             base.Daemon,
+	}
+	if cli := tryLeader(ctx, false); cli != nil {
+		defer cli.CloseIdleConnections()
+		var v apitypes.RuntimeInfoDTO
+		if daemonJSON(ctx, cli, "GET", "/api/v1/runtime/info", nil, &v) == nil {
+			rep.RuntimeMode, rep.SyncPeers, rep.OpenConflicts = v.Mode, v.PeerCount, v.OpenConflicts
+		}
 	}
 	if paths, err := app.ResolvePaths(""); err == nil {
 		if st, sErr := store.OpenReadOnly(ctx, paths.DBPath); sErr == nil {

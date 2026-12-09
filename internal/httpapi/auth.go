@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	identity "github.com/yeisme/weft/internal/auth"
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
@@ -29,6 +30,7 @@ type AuthManager struct {
 	mu          sync.Mutex
 	apiToken    string
 	loginTokens map[string]loginToken
+	profiles    map[string]identity.Identity
 	sessions    map[string]time.Time
 	now         func() time.Time
 }
@@ -36,7 +38,7 @@ type AuthManager struct {
 func NewAuthManager(apiToken string) *AuthManager {
 	return &AuthManager{
 		apiToken: strings.TrimSpace(apiToken), loginTokens: map[string]loginToken{},
-		sessions: map[string]time.Time{}, now: time.Now,
+		profiles: map[string]identity.Identity{}, sessions: map[string]time.Time{}, now: time.Now,
 	}
 }
 
@@ -135,6 +137,7 @@ func (a *AuthManager) ValidateAPIToken(candidate string) bool {
 func (a *AuthManager) RevokeSession(sessionID string) {
 	a.mu.Lock()
 	delete(a.sessions, sessionID)
+	delete(a.profiles, sessionID)
 	a.mu.Unlock()
 }
 
@@ -159,6 +162,9 @@ func (a *AuthManager) AuthenticateRequest(r *http.Request) bool {
 	if a == nil {
 		return true
 	}
+	if r.Context().Value(protocolAuthKey{}) == true {
+		return true
+	}
 	if tok := r.Header.Get(TokenHeaderName); tok != "" && a.ValidateAPIToken(tok) {
 		return true
 	}
@@ -175,6 +181,7 @@ func (a *AuthManager) pruneLocked(now time.Time) {
 	for k, exp := range a.sessions {
 		if !now.Before(exp) {
 			delete(a.sessions, k)
+			delete(a.profiles, k)
 		}
 	}
 }
@@ -268,5 +275,22 @@ func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 		s.auth.RevokeSession(cookie.Value)
 	}
 	setSessionCookie(w, r, "")
-	s.handleAuthStatus(w, r)
+	status, ok := s.authStatus(w, r)
+	if !ok {
+		return
+	}
+	var user apitypes.UserDTO
+	if s.vaultSvc != nil {
+		var err error
+		user, err = s.vaultSvc.Store().User(r.Context(), identity.LocalOwner)
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+	}
+	WriteJSON(w, 200, struct {
+		apitypes.AuthStatusResponse
+		OK   bool             `json:"ok"`
+		User apitypes.UserDTO `json:"user"`
+	}{status, true, user})
 }

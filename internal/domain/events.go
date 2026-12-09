@@ -9,6 +9,8 @@ import (
 type EventType string
 
 const (
+	EventSyncStatus      EventType = "sync.status"
+	EventSyncConflict    EventType = "sync.conflict"
 	EventVaultAsset      EventType = "vault.asset"
 	EventVaultCollection EventType = "vault.collection"
 	EventCreatorProject  EventType = "creator.project"

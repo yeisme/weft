@@ -148,17 +148,23 @@ type PatchTaskRequest struct {
 }
 
 type RunTaskAgentRequest struct {
-	AgentID string `json:"agent_id,omitempty"`
-	Prompt  string `json:"prompt,omitempty"`
-	Locale  string `json:"locale,omitempty"`
+	Async          bool     `json:"async,omitempty"`
+	AssetIDs       []string `json:"asset_ids,omitempty"`
+	PromptOverride string   `json:"prompt_override,omitempty"`
+	AgentID        string   `json:"agent_id,omitempty"`
+	Prompt         string   `json:"prompt,omitempty"`
+	Locale         string   `json:"locale,omitempty"`
 }
 
 type RunTaskAgentResponse struct {
-	Task            TaskDTO `json:"task"`
-	SessionID       string  `json:"session_id"`
-	RunID           string  `json:"run_id,omitempty"`
-	MessageMarkdown string  `json:"message_markdown"`
-	ProviderMode    string  `json:"provider_mode"`
+	Session         AgentSessionDTO  `json:"session"`
+	Message         *AgentMessageDTO `json:"message,omitempty"`
+	Async           bool             `json:"async"`
+	Task            TaskDTO          `json:"task"`
+	SessionID       string           `json:"session_id"`
+	RunID           string           `json:"run_id,omitempty"`
+	MessageMarkdown string           `json:"message_markdown"`
+	ProviderMode    string           `json:"provider_mode"`
 }
 
 type SyncProjectTasksRequest struct {

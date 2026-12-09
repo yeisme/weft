@@ -45,6 +45,8 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 	switch args[0] {
 	case "up":
 		return runServerCmd(ctx, true, args[1:], stdout, stderr)
+	case "sync":
+		return runSync(ctx, args[1:], stdout, stderr)
 	case "serve":
 		return runServerCmd(ctx, false, args[1:], stdout, stderr)
 	case "daemon":
@@ -111,6 +113,8 @@ Usage:
   weft pack <export|import> ... [-o FILE] [--project ID] [--collection ID] [--include-private] [--dry-run] [--json]
   weft vault <gc|duplicates|blobs> ... [--retention 24h] [--min-group 2] [--json]
   weft mcp [--allow-write] [--allow-ingest-dir DIR]... [--list-tools] [--json] | setup | call <tool> --args '{...}'
+  weft serve --headless [--bind <addr>] [--public-url <url>]
+  weft sync <status|pair|now|conflicts> [--json] [--no-daemon]
   weft doctor [--json] | weft version`)
 }
 
@@ -138,6 +142,9 @@ func runServerCmd(ctx context.Context, isUp bool, args []string, stdout, stderr 
 	fs.SetOutput(stderr)
 	addr, tokenOut, devUI := fs.String("addr", defaultAddr, ""), fs.String("token-out", "", ""), fs.String("dev-ui", "", "")
 	useUDS, detach, noBrowser := fs.Bool("uds", false, ""), fs.Bool("detach", false, ""), fs.Bool("no-browser", false, "")
+	headless := fs.Bool("headless", false, "serve as a headless sync hub")
+	fs.StringVar(addr, "bind", defaultAddr, "HTTP listen address")
+	publicURL := fs.String("public-url", "", "public HTTP origin")
 	devReuse := fs.Bool("dev-reusable-token", os.Getenv("WEFT_DEV_REUSABLE_TOKEN") == "1", "")
 	idleTimeout := fs.Duration("idle-timeout", 0, "")
 	var watchDirs, devOrigins strList
@@ -156,11 +163,19 @@ func runServerCmd(ctx context.Context, isUp bool, args []string, stdout, stderr 
 	if !isUp && *detach && os.Getenv("WEFT_DETACHED_CHILD") != "1" {
 		return spawnDetachedServe(ctx, args, effIdle, stdout, stderr)
 	}
+	mode := "embedded"
+	if *headless {
+		mode = "headless"
+		*noBrowser = true
+		if *addr == "" {
+			*addr = app.DefaultListenAddr
+		}
+	}
 	sigCtx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	rt, err := app.StartServer(sigCtx, app.ServerConfig{
-		Addr: strings.TrimSpace(*addr), UseUDS: !isUp && (*useUDS || strings.TrimSpace(*addr) == ""),
-		EnableUI: isUp, DevReusableToken: *devReuse, DevUIURL: *devUI, AllowedOrigins: devOrigins,
+		RuntimeMode: mode, PublicURL: *publicURL, Addr: strings.TrimSpace(*addr), UseUDS: !isUp && (*useUDS || strings.TrimSpace(*addr) == ""),
+		EnableUI: isUp || *headless, DevReusableToken: *devReuse, DevUIURL: *devUI, AllowedOrigins: devOrigins,
 		WatchDirs: app.ParseWatchDirs(os.Getenv(app.EnvWatchDirs), watchDirs), TokenOutPath: *tokenOut, IdleTimeout: effIdle,
 		ResearchTickInterval: research.DefaultTickInterval,
 	})

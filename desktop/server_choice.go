@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/yeisme/weft/internal/client"
@@ -43,7 +44,11 @@ type ServerChoice struct {
 	Locked     bool   `json:"locked"`
 }
 
+// The desktop process binds one Host and switches its single proxy target.
+var desktopServer atomic.Pointer[serverState]
+
 type serverState struct {
+	switchMu              sync.Mutex
 	mu                    sync.Mutex
 	configPath            string
 	locked, configured    bool
@@ -58,6 +63,7 @@ func newServerState(configDir string, cfg desktopConfig, localEndpoint func() (s
 		configPath: filepath.Join(configDir, serverChoiceFile), locked: cfg.endpointLocked,
 		mode: serverModeLocal, label: "local", localEndpoint: localEndpoint, onSwitch: onSwitch,
 	}
+	defer desktopServer.Store(st)
 	if st.locked {
 		st.configured, st.endpoint, st.mode = true, cfg.endpointOverride, serverModeRemote
 		if strings.HasPrefix(cfg.endpointOverride, "unix://") || isLoopbackEndpoint(cfg.endpointOverride) {
@@ -105,6 +111,17 @@ func (s *serverState) view() ServerChoice {
 }
 
 func (s *serverState) setTarget(ctx context.Context, mode, rawEndpoint, label string) (ServerChoice, error) {
+	return s.setAuthenticatedTarget(ctx, mode, rawEndpoint, label, "")
+}
+func (s *serverState) setAuthenticatedTarget(ctx context.Context, mode, rawEndpoint, label, token string) (ServerChoice, error) {
+	s.switchMu.Lock()
+	defer s.switchMu.Unlock()
+	if mode == "embedded" {
+		mode = serverModeLocal
+	}
+	if mode == "headless" {
+		mode = serverModeRemote
+	}
 	s.mu.Lock()
 	locked := s.locked
 	s.mu.Unlock()
@@ -117,6 +134,9 @@ func (s *serverState) setTarget(ctx context.Context, mode, rawEndpoint, label st
 		if s.localEndpoint != nil {
 			targetEP, targetTok = s.localEndpoint()
 		}
+		if targetEP == "" {
+			return ServerChoice{}, errServerUnreachable
+		}
 		cleanLabel = "local"
 	case serverModeRemote:
 		norm, err := validateControlEndpoint(rawEndpoint)
@@ -126,6 +146,7 @@ func (s *serverState) setTarget(ctx context.Context, mode, rawEndpoint, label st
 		if err := probeRemoteTarget(ctx, norm); err != nil {
 			return ServerChoice{}, err
 		}
+		targetTok = token
 		targetEP, cleanLabel = norm, sanitizeLabel(label, "remote")
 	default:
 		return ServerChoice{}, errInvalidServerEndpoint
