@@ -174,7 +174,7 @@ beforeEach(() => {
     rightDrawerMode: 'collapsed',
     rightDrawerPeeking: false,
     inspectorTab: 'details',
-    activeSessionId: null,
+    activeSessionId: null, stagedDispatch: null, dispatchingTaskId: null,
     daemonReadonly: false,
     authLocked: false,
     toasts: [],
@@ -246,8 +246,8 @@ describe('TasksPage (/tasks) — Infinite Spatial Canvas & Compact Checklist', (
         return new Response(
           JSON.stringify({
             task: { ...MOCK_TASKS[1], status: 'review' },
-            session_id: 'ses_agent_task_2',
-            message_markdown: '已完成双语摘要整理。',
+            session: { id: 'ses_agent_task_2', status: 'running', agent_id: 'ag_byok' },
+            async: true,
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         )
@@ -344,11 +344,18 @@ describe('TasksPage (/tasks) — Infinite Spatial Canvas & Compact Checklist', (
       ).toBe(true)
     })
 
-    // 1-Click Agent dispatch directly from Spatial Canvas task card
+    // Canvas dispatch only stages. Enter sends the edited instruction.
     fireEvent.click(screen.getByTestId('canvas-node-run-agent-cn_task_2'))
-    await waitFor(() => {
-      expect(calls.some((c) => c.url === '/api/v1/tasks/tsk_2:run-agent')).toBe(true)
-    })
+    const dispatch = await screen.findByTestId('dispatch-prompt')
+    expect(dispatch).toHaveFocus()
+    expect(calls.filter((c) => c.url.endsWith(':run-agent'))).toHaveLength(0)
+    fireEvent.change(dispatch, { target: { value: '请先概括素材，再列出建议。' } })
+    fireEvent.keyDown(dispatch, { key: 'Enter' })
+    await waitFor(() => expect(calls.filter((c) => c.url.endsWith(':run-agent'))).toEqual([{
+      method: 'POST', url: '/api/v1/tasks/tsk_2:run-agent', body: {
+        agent_id: 'ag_byok', locale: 'zh-CN', async: true, asset_ids: [], prompt_override: '请先概括素材，再列出建议。',
+      },
+    }]))
     expect(useUIStore.getState().activeSessionId).toBe('ses_agent_task_2')
     expect(useUIStore.getState().inspectorTab).toBe('ai')
 
@@ -371,6 +378,11 @@ describe('TasksPage (/tasks) — Infinite Spatial Canvas & Compact Checklist', (
     expect(screen.getByTestId('tasks-compact-checklist')).toBeInTheDocument()
     expect(screen.getByTestId('task-row-tsk_1')).toBeInTheDocument()
     expect(screen.getByTestId('tasks-page-body').className).toContain('pb-24')
+    fireEvent.click(screen.getByTestId('task-row-run-agent-tsk_1'))
+    const checklistDraft = await screen.findByTestId('dispatch-prompt')
+    expect(checklistDraft).toHaveValue('请完成「完成双语展示页验收」。')
+    fireEvent.keyDown(checklistDraft, { key: 'Escape' })
+    expect(calls.filter((c) => c.url.endsWith(':run-agent'))).toHaveLength(1)
 
     fireEvent.change(screen.getByTestId('checklist-quick-add-input'), {
       target: { value: '检查四套主题网格点阵' },
@@ -451,5 +463,11 @@ describe('TasksPage (/tasks) — Infinite Spatial Canvas & Compact Checklist', (
     })
     fireEvent.click(screen.getByTestId('mention-option-topic-top_swiss'))
     expect(descInput.value).toContain('@[瑞士暖纸设计体系](weft://topic/top_swiss)')
+    fireEvent.click(screen.getByTestId('task-modal-run-agent-btn'))
+    expect(screen.queryByTestId('task-detail-form')).toBeNull()
+    expect(await screen.findByTestId('dispatch-prompt')).toHaveFocus()
+    expect(useUIStore.getState().stagedDispatch).toMatchObject({
+      taskId: 'tsk_1', topicName: '瑞士暖纸设计体系', moduleName: '栅格与令牌规范',
+    })
   })
 })

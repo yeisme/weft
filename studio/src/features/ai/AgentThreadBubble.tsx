@@ -4,10 +4,16 @@ import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { useI18n } from '../../i18n'
+import { cleanAgentMarkdown, splitEntityText } from './agentEntities'
+import { EntityPill } from './RichMentionComposer'
+import { AgentStreamTimeline } from './AgentStreamTimeline'
+import type { StreamTurn } from './agentStream'
+import { agentCopy } from '../../i18n/m15AgentCopy'
 import { formatProviderMode } from './agentLabels'
 
 interface AgentThreadBubbleProps {
   msg: AgentMessageDTO
+  turn?: StreamTurn
   daemonReadonly: boolean
   applyingId: string | null
   copied: boolean
@@ -19,6 +25,7 @@ interface AgentThreadBubbleProps {
 
 export function AgentThreadBubble({
   msg,
+  turn,
   daemonReadonly,
   applyingId,
   copied,
@@ -27,12 +34,15 @@ export function AgentThreadBubble({
   onSaveToCanvas,
   onApplyProposal,
 }: AgentThreadBubbleProps) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
+  const content = cleanAgentMarkdown(msg.content_markdown || '')
+  const running = turn?.status === 'running'
 
   if (msg.role === 'user') {
     return (
       <div className="ml-6 rounded-[12px] border border-[var(--line)] bg-[var(--bg-well)] px-3 py-2 text-xs text-[var(--ink)]">
-        <div className="whitespace-pre-wrap break-words">{msg.content_markdown}</div>
+        <div className="whitespace-pre-wrap break-words">{splitEntityText(content).map((part, i) =>
+          typeof part === 'string' ? part : <EntityPill key={i} entity={part} />)}</div>
       </div>
     )
   }
@@ -45,17 +55,18 @@ export function AgentThreadBubble({
           <span>{msg.tool_name || t('dock.toolCall')}</span>
         </summary>
         <pre className="mt-1.5 max-h-36 overflow-auto font-mono text-[10px] text-[var(--ink-3)]">
-          {msg.content_markdown}
+          {content}
         </pre>
       </details>
     )
   }
 
   return (
-    <div className="group space-y-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] p-3">
+    <div data-testid={running ? 'agent-streaming-bubble' : undefined} className="group space-y-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] p-3">
+      {turn && <AgentStreamTimeline turn={turn} />}
       <div className="flex items-center justify-between gap-2 text-[10px] text-[var(--ink-3)]">
         <Badge tone={msg.provider_mode === 'live_llm' ? 'signal' : 'neutral'}>
-          {formatProviderMode(msg.provider_mode, t)}
+          {running ? t('dock.streaming') : formatProviderMode(msg.provider_mode, t)}
         </Badge>
         <div className="flex items-center gap-1.5">
           {msg.duration_ms !== undefined && msg.duration_ms > 0 && (
@@ -98,9 +109,12 @@ export function AgentThreadBubble({
       </div>
 
       {msg.content_markdown && (
-        <WeftMarkdown content={msg.content_markdown} compact showToolbar={false} hideMeta />
+        <WeftMarkdown content={content} compact showToolbar={false} hideMeta />
       )}
 
+      {running && <span aria-hidden className="inline-block h-3 w-1 rounded-sm bg-[var(--ink)] motion-safe:animate-pulse" />}
+      {turn?.status === 'cancelled' && <p role="status">{agentCopy(locale, 'cancelled')}</p>}
+      {(turn?.status === 'error' || turn?.status === 'failed') && <p role="alert">{turn.error || agentCopy(locale, 'failed')}</p>}
       {(msg.proposals ?? []).map((prop) => (
         <div
           key={prop.id}
@@ -132,8 +146,8 @@ export function AgentThreadBubble({
               <Button
                 size="xs"
                 variant="primary"
-                disabled={daemonReadonly || applyingId === prop.id || !msg.run_id}
-                onClick={() => msg.run_id && onApplyProposal(msg.run_id, prop.id)}
+                disabled={daemonReadonly || applyingId === prop.id}
+                onClick={() => onApplyProposal(msg.run_id || '', prop.id)}
               >
                 {t('ai.approveAndApply')}
               </Button>

@@ -11,6 +11,7 @@ import {
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
+import { agentCopy } from '../../i18n/m15AgentCopy'
 import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import { emitWeftUndo } from '../vault/undoEvent'
@@ -62,7 +63,7 @@ export function AgentSessionBar({
   onNewSession,
   onCancel,
 }: AgentSessionBarProps) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
 
@@ -145,6 +146,7 @@ export function AgentSessionBar({
           value={currentAgent?.id ?? 'weft-byok'}
           onChange={onSelectAgent}
           variant="compact"
+          menuClassName="!z-[80]"
           ariaLabel={t('agentBar.pickAgent')}
           className="min-w-0 flex-1"
           options={enabledAgents.map((a) => ({
@@ -154,9 +156,9 @@ export function AgentSessionBar({
           }))}
         />
         {isRunning && activeSessionId && (
-          <Button size="xs" variant="danger" onClick={onCancel}>
+          <Button size="xs" variant="danger" disabled={daemonReadonly} onClick={onCancel}>
             <Square className="h-2.5 w-2.5" />
-            <span>{t('dock.cancelRun')}</span>
+            <span>{agentCopy(locale, 'stop')}</span>
           </Button>
         )}
       </div>

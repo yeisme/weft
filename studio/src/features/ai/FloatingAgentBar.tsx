@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUp, Globe, Loader2, X } from 'lucide-react'
+import { ArrowUp, Globe, Loader2, Square, X } from 'lucide-react'
 import { acpQueryKeys, listAcpAgents } from '../../api/endpoints/acp'
 import {
   AcpNodeIcon,
@@ -12,12 +12,17 @@ import { CustomSelect } from '../../components/ui/CustomSelect'
 import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import { formatAgentKind, makeDefaultByokAgent } from './agentLabels'
-import { AgentMentionPopover } from './AgentMentionPopover'
-import type { AgentMentionItem, AgentSlashItem } from './agentMentionData'
+import { RichMentionComposer } from './RichMentionComposer'
+import { assetIds, entityPrompt, type AttachedEntity } from './agentEntities'
+import { useSessionStream } from './agentStream'
+import { DispatchConfirmBar } from './DispatchConfirmBar'
+import { agentCopy } from '../../i18n/m15AgentCopy'
+import type { AgentSlashItem } from './agentMentionData'
 import { runAgentSlashCommand, saveMarkdownNoteToCanvas } from './canvasNoteHelper'
 import {
   MiniAssetThumb,
-  runFloatingAgentPrompt,
+  sendAgentPrompt,
+  stopAgentTurn,
   useSelectedAssetPreview,
 } from './FloatingAgentIslandParts'
 
@@ -46,7 +51,8 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
   const revealAiDrawer = useUIStore((s) => s.revealAiDrawer)
   const openQuickCreate = useUIStore((s) => s.openQuickCreate)
   const agentStreaming = useUIStore((s) => s.agentStreaming)
-  const setAgentStreaming = useUIStore((s) => s.setAgentStreaming)
+  const stream = useSessionStream(activeSessionId)
+  const staged = useUIStore((s) => s.stagedDispatch)
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const pushToast = useUIStore((s) => s.pushToast)
 
@@ -58,7 +64,7 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
   const [focused, setFocused] = useState(false)
   const [mentionOpen, setMentionOpen] = useState(false)
   const [selectedSkillSlug, setSelectedSkillSlug] = useState<string | null>(null)
-  const [attachedAssetIds, setAttachedAssetIds] = useState<string[]>([])
+  const [entities, setEntities] = useState<AttachedEntity[]>([])
   const [dismissedScopeKey, setDismissedScopeKey] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
@@ -118,13 +124,27 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
     mentionOpen ||
     Boolean(input.trim()) ||
     Boolean(selectedSkillSlug) ||
-    attachedAssetIds.length > 0
+    entities.length > 0 ||
+    agentStreaming || stream.running
 
-  const handleSelectMention = (item: AgentMentionItem) => {
-    if (item.kind === 'asset') {
-      setAttachedAssetIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]))
-    }
-  }
+  const progress = (agentStreaming || stream.running) && activeSessionId && (
+    <div className="absolute bottom-full right-0 mb-1.5 flex items-center gap-2 rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] shadow-[var(--shadow-float)]">
+      {stream.queued > 0 && <span role="status">{agentCopy(locale, 'queued', { count: stream.queued })}</span>}
+      <span className="h-1.5 w-1.5 rounded-full bg-[var(--ok)] animate-pulse" />
+      <button type="button" onClick={() => revealAiDrawer('thread')}>{agentCopy(locale, 'live')}</button>
+      <button type="button" disabled={daemonReadonly} aria-label={agentCopy(locale, 'stop')}
+        className="rounded-full bg-[var(--danger-bg)] p-1 text-[var(--danger)]" onClick={() => void stopAgentTurn(qc, activeSessionId)}>
+        <Square size={12} fill="currentColor" />
+      </button>
+    </div>
+  )
+
+  if (staged) return (
+    <div data-testid="floating-agent-bar" className="absolute inset-x-0 bottom-3.5 z-30 mx-auto w-full max-w-[680px] px-4 opacity-100">
+      {progress}
+      <DispatchConfirmBar draft={staged} agents={enabledAgents} />
+    </div>
+  )
 
   const dropNoteToCanvas = async (rawText: string) => {
     const clean = rawText.trim()
@@ -165,7 +185,7 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
 
   const dispatchPrompt = async () => {
     const cleanPrompt = input.trim()
-    if ((!cleanPrompt && !selectedSkillSlug) || daemonReadonly || submitting) return
+    if ((!cleanPrompt && !selectedSkillSlug && !entities.length) || daemonReadonly || submitting) return
 
     const canvasMatch = /^\/canvas(?:\s+([\s\S]*))?$/i.exec(cleanPrompt)
     if (canvasMatch) {
@@ -184,38 +204,25 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
     }
 
     setSubmitting(true)
-    setAgentStreaming(true)
-    const assetIds = Array.from(
-      new Set([
-        ...attachedAssetIds,
-        ...(!contextDismissed && selectedAssetId ? [selectedAssetId] : []),
-      ]),
-    )
     try {
-      const { sessionId, stillRunning } = await runFloatingAgentPrompt({
-        prompt: cleanPrompt,
+      const sessionId = await sendAgentPrompt({
+        qc, queue: agentStreaming || stream.running,
+        prompt: entityPrompt(cleanPrompt, entities),
         skillSlug: selectedSkillSlug,
-        assetIds,
-        activeQuery,
-        contextDismissed,
-        headlessMode: false,
+        assetIds: assetIds(entities, contextDismissed ? null : selectedAssetId),
+        activeQuery: contextDismissed ? undefined : activeQuery,
         activeSessionId,
         currentAgent,
         locale,
       })
       setActiveSessionId(sessionId)
-      if (!stillRunning) setAgentStreaming(false)
-      void qc.invalidateQueries({ queryKey: acpQueryKeys.sessions })
-      void qc.invalidateQueries({ queryKey: acpQueryKeys.session(sessionId) })
-
-      setInput('')
-      setSelectedSkillSlug(null)
-      setAttachedAssetIds([])
+      setInput((current) => current === input ? '' : current)
+      setSelectedSkillSlug((current) => current === selectedSkillSlug ? null : current)
+      setEntities((current) => current === entities ? [] : current)
       setFloatingComposerOpen(false)
       setFocused(false)
       revealAiDrawer('thread')
     } catch (err) {
-      setAgentStreaming(false)
       pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
     } finally {
       setSubmitting(false)
@@ -233,7 +240,7 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
       <WeftMarkIcon size={14} />
     )
 
-  const canSend = !daemonReadonly && !submitting && Boolean(input.trim() || selectedSkillSlug)
+  const canSend = !daemonReadonly && !submitting && Boolean(input.trim() || selectedSkillSlug || entities.length)
 
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-3.5 z-30 flex justify-center px-4">
@@ -247,17 +254,7 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
             : 'weft-glass-float opacity-65 hover:opacity-90 border-[var(--line)]'
         }`}
       >
-        <AgentMentionPopover
-          textareaRef={inputRef}
-          value={input}
-          onChange={setInput}
-          placement="top"
-          disabled={daemonReadonly}
-          onSelectMention={handleSelectMention}
-          onSelectSlash={handleSelectSlash}
-          onOpenChange={setMentionOpen}
-        />
-
+        {progress}
         <span className="flex shrink-0 items-center text-[var(--ink)]">{agentIcon}</span>
 
         {!contextDismissed && selectedAssetTitle && (
@@ -295,31 +292,30 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
           </span>
         )}
 
-        <textarea
-          ref={inputRef}
+        <RichMentionComposer
+          textareaRef={inputRef} entities={entities} onEntities={setEntities}
+          onRemoveContext={!contextDismissed && selectedAssetId ? () => setDismissedScopeKey(contextScopeKey) : undefined}
+          onOpenChange={setMentionOpen} onSelectSlash={handleSelectSlash}
+          onSubmit={() => void dispatchPrompt()}
           rows={1}
           disabled={daemonReadonly}
-          data-testid="floating-agent-input"
+          testId="floating-agent-input"
           value={input}
           onFocus={() => setFocused(true)}
           onBlur={() => {
             setFocused(false)
             setFloatingComposerOpen(false)
           }}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={setInput}
           onKeyDown={(e) => {
-            if (mentionOpen) return
             if (e.key === 'Escape') {
               e.preventDefault()
               setFloatingComposerOpen(false)
               e.currentTarget.blur()
-            } else if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault()
-              void dispatchPrompt()
             }
           }}
           placeholder={t('agentBar.directPlaceholder')}
-          className="min-h-[24px] max-h-20 min-w-0 flex-1 resize-none bg-transparent py-1 text-xs leading-snug text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+          className="w-full min-h-[24px] max-h-20 min-w-0 flex-1 resize-none bg-transparent py-1 text-xs leading-snug text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
         />
 
         {isEngaged && enabledAgents.length > 1 && (
@@ -327,6 +323,7 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
             value={currentAgent?.id ?? 'weft-byok'}
             onChange={setActiveAgentId}
             placement="top"
+            menuClassName="!z-[80]"
             variant="compact"
             ariaLabel={t('agentBar.pickAgent')}
             dataTestId="floating-agent-selector"
@@ -337,10 +334,6 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
               badge: formatAgentKind(a.kind, t),
             }))}
           />
-        )}
-
-        {agentStreaming && (
-          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--ok)] animate-pulse" />
         )}
 
         <button

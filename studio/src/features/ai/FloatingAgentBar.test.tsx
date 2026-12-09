@@ -25,7 +25,7 @@ beforeEach(() => {
     agentContextPrompt: null,
     agentFocusNonce: 0,
     activeAgentId: 'weft-byok',
-    activeSessionId: null,
+    activeSessionId: null, stagedDispatch: null, dispatchingTaskId: null,
     agentStreaming: false,
     selectedAssetId: null,
     daemonReadonly: false,
@@ -151,7 +151,7 @@ describe('Translucent Direct-Use FloatingAgentBar, Strict Mutual Exclusion, Dual
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         )
       }
-      if (url === '/api/v1/agent/sessions/sess_01:prompt' && method === 'POST') {
+      if (url === '/api/v1/acp/sessions/sess_01:prompt' && method === 'POST') {
         return new Response(
           JSON.stringify({ status: 'completed', session: { id: 'sess_01', status: 'completed' } }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -192,17 +192,51 @@ describe('Translucent Direct-Use FloatingAgentBar, Strict Mutual Exclusion, Dual
       expect(screen.getByTestId('agent-mention-option-project-prj_01')).toBeInTheDocument()
     })
     fireEvent.click(screen.getByTestId('agent-mention-option-asset-ast_01'))
-    expect(textarea.value).toContain('@[瑞士海报参考](weft://asset/ast_01)')
+    expect(textarea).toHaveValue('请参考 ')
+    expect(screen.getByText('瑞士海报参考')).toBeVisible()
 
     // Pressing Enter sends directly & peeks Right Agent drawer (which hides FloatingAgentBar)
     fireEvent.keyDown(textarea, { key: 'Enter' })
     await waitFor(() => {
-      const promptReq = requests.find((r) => r.url === '/api/v1/agent/sessions/sess_01:prompt')
+      const promptReq = requests.find((r) => r.url === '/api/v1/acp/sessions/sess_01:prompt')
+      expect(promptReq?.body?.async).toBe(true)
+      expect(promptReq?.body?.prompt).toContain('@[瑞士海报参考](weft://asset/ast_01)')
       expect(promptReq?.body?.skill_slug).toBe('auto-tagger')
       expect(promptReq?.body?.asset_ids).toEqual(['ast_01'])
     })
     expect(useUIStore.getState().inspectorTab).toBe('ai')
     expect(useUIStore.getState().rightDrawerPeeking).toBe(true)
+  })
+
+  it('keeps the staged task and edited prompt when the right drawer opens before confirmation', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) =>
+      Response.json(String(url).endsWith(':run-agent')
+        ? { task: { id: 'task' }, session: { id: 'thread', status: 'running' }, async: true }
+        : { items: [] }))
+    const qc = createStudioQueryClient()
+    const view = (drawer: boolean) => (
+      <QueryClientProvider client={qc}>
+        <FloatingAgentBar />
+        {drawer && <AgentThreadView selectedAssetId={null} />}
+      </QueryClientProvider>
+    )
+    const { rerender } = render(view(false))
+    act(() => useUIStore.getState().stageTaskDispatch({
+      taskId: 'task', taskTitle: '核对清单', priority: 'p1', prompt: '核对清单', attachedAssets: [],
+    }))
+    const input = screen.getByTestId('dispatch-prompt')
+    fireEvent.change(input, { target: { value: '只核对第一项' } })
+    act(() => useUIStore.getState().revealAiDrawer('thread'))
+    rerender(view(true))
+    expect(screen.queryByTestId('floating-agent-bar')).toBeNull()
+    expect(screen.getAllByTestId('dispatch-confirm-bar')).toHaveLength(1)
+    expect(screen.getByTestId('dispatch-prompt')).toHaveValue('只核对第一项')
+    expect(fetch.mock.calls.some(([url]) => String(url).endsWith(':run-agent'))).toBe(false)
+    fireEvent.keyDown(screen.getByTestId('dispatch-prompt'), { key: 'Enter' })
+    await waitFor(() => expect(useUIStore.getState().activeSessionId).toBe('thread'))
+    const calls = fetch.mock.calls.filter(([url]) => String(url).endsWith(':run-agent'))
+    expect(calls).toHaveLength(1)
+    expect(JSON.parse(String(calls[0][1]?.body))).toMatchObject({ prompt_override: '只核对第一项', async: true })
   })
 
   it('wires the exact same upward @ / popover into AgentThreadView and streams agent.chunk SSE', async () => {
@@ -271,7 +305,8 @@ describe('Translucent Direct-Use FloatingAgentBar, Strict Mutual Exclusion, Dual
       expect(screen.getByTestId('agent-mention-option-task-tsk_1')).toBeInTheDocument()
     })
     fireEvent.click(screen.getByTestId('agent-mention-option-task-tsk_1'))
-    expect(drawerInput.value).toContain('@[完成空间画布卡片](weft://task/tsk_1)')
+    expect(drawerInput).toHaveValue('检查 ')
+    expect(screen.getByText('完成空间画布卡片')).toBeVisible()
 
     // SSE agent.chunk + M13 research.digest / canvas.updated / acp.remote.node events
     const seenTypes: string[] = []

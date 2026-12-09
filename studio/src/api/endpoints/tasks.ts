@@ -1,6 +1,7 @@
 import { useI18nStore, type StudioLocale } from '../../i18n'
 import { encodePathSegment, request } from '../client'
 import type { AssetDTO } from '../types.gen'
+import type { AgentMessageDTO, AgentSessionDTO } from './acp'
 import type { TopicDTO, TopicModuleDTO } from './topics'
 
 const BASE = '/api/v1'
@@ -73,12 +74,18 @@ export interface UpdateTaskRequest {
 
 export interface RunTaskAgentRequest {
   agent_id?: string
+  prompt_override?: string
+  asset_ids?: string[]
+  async?: boolean
   prompt?: string
   locale?: StudioLocale
 }
 
 export interface RunTaskAgentResponse {
   task: TaskDTO
+  session: AgentSessionDTO
+  message?: AgentMessageDTO
+  async?: boolean
   session_id?: string
   run_id?: string
   message_markdown?: string

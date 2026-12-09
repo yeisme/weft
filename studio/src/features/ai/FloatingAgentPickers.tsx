@@ -39,7 +39,7 @@ export function SlashSkillMenu({
     <div
       data-testid="floating-slash-menu"
       role="listbox"
-      className="weft-glass-float absolute bottom-full left-0 right-0 z-50 mb-2 rounded-[14px] p-1.5 text-xs"
+      className="absolute bottom-full left-0 right-0 z-[80] border border-[var(--line-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-float)] mb-2 rounded-[14px] p-1.5 text-xs"
     >
       <div className="mb-1 flex items-center gap-1 px-2 text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
         <Slash className="h-3 w-3" />
@@ -95,7 +95,7 @@ export function MentionAssetMenu({
     <div
       data-testid="floating-mention-menu"
       role="listbox"
-      className="weft-glass-float absolute bottom-full left-0 right-0 z-50 mb-2 rounded-[14px] p-1.5 text-xs"
+      className="absolute bottom-full left-0 right-0 z-[80] border border-[var(--line-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-float)] mb-2 rounded-[14px] p-1.5 text-xs"
     >
       <div className="mb-1 flex items-center gap-1 px-2 text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
         <AtSign className="h-3 w-3" />

@@ -134,6 +134,8 @@ export interface CreateAgentSessionRequest {
 }
 
 export interface PromptAgentSessionRequest {
+  async?: boolean
+  queue?: boolean
   prompt: string
   locale?: StudioLocale
   headless?: boolean
@@ -144,6 +146,9 @@ export interface PromptAgentSessionRequest {
 }
 
 export interface PromptAgentSessionResponse {
+  queued?: boolean
+  queued_count?: number
+  turn_id?: string
   id?: string
   session?: AgentSessionDTO
   message?: AgentMessageDTO
@@ -221,7 +226,7 @@ export function promptAgentSession(
 ): Promise<PromptAgentSessionResponse> {
   const locale = body.locale ?? useI18nStore.getState().locale
   return request<PromptAgentSessionResponse>(
-    `${BASE}/agent/sessions/${encodePathSegment(id)}:prompt`,
+    `${BASE}/acp/sessions/${encodePathSegment(id)}:prompt`,
     {
       method: 'POST',
       body: { ...body, locale },

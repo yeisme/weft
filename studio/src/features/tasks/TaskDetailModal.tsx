@@ -38,13 +38,13 @@ export interface TaskDetailModalProps {
   onCreate: (payload: CreateTaskRequest) => Promise<void>
   onUpdate: (id: string, payload: UpdateTaskRequest) => Promise<void>
   onDelete: (id: string) => Promise<void>
-  onRunAgent?: (task: TaskDTO) => Promise<void>
+  onStageDispatch?: (task: TaskDTO) => void
   onOpenProject?: (projectId: string) => void
 }
 
 export function TaskDetailModal({
   open, task, initialStatus = 'todo', topics, agents, readOnly, runningAgent = false,
-  onClose, onCreate, onUpdate, onDelete, onRunAgent, onOpenProject,
+  onClose, onCreate, onUpdate, onDelete, onStageDispatch, onOpenProject,
 }: TaskDetailModalProps) {
   const { t } = useI18n()
   const { mbt } = useMdBuildT()
@@ -256,8 +256,8 @@ export function TaskDetailModal({
                 <span>{confirmDelete ? t('common.confirmDelete') : t('common.delete')}</span>
               </Button>
             )}
-            {task && task.assignee_kind === 'agent' && !readOnly && onRunAgent && (
-              <Button size="sm" variant="secondary" disabled={runningAgent} data-testid="task-modal-run-agent-btn" onClick={() => void onRunAgent(task)}>
+            {task && !readOnly && onStageDispatch && (
+              <Button size="sm" variant="secondary" disabled={runningAgent} data-testid="task-modal-run-agent-btn" onClick={() => { onClose(); onStageDispatch(task) }}>
                 {runningAgent ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
                 <span>{runningAgent ? t('tasks.runningAgent') : t('tasks.runAgent')}</span>
               </Button>

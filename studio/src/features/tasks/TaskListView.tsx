@@ -27,7 +27,7 @@ export interface TaskListViewProps {
   onSelectTask: (task: TaskDTO) => void
   onToggleDone: (task: TaskDTO) => void
   onMoveStatus: (task: TaskDTO, nextStatus: TaskStatus) => void
-  onRunAgent: (task: TaskDTO) => void
+  onStageDispatch: (task: TaskDTO) => void
   onQuickAddTask?: (title: string) => Promise<void>
 }
 
@@ -41,7 +41,7 @@ export function TaskListView({
   onSelectTask,
   onToggleDone,
   onMoveStatus,
-  onRunAgent,
+  onStageDispatch,
   onQuickAddTask,
 }: TaskListViewProps) {
   const { t } = useI18n()
@@ -213,7 +213,7 @@ export function TaskListView({
                     variant="secondary"
                     disabled={runningTaskId === task.id}
                     data-testid={`task-row-run-agent-${task.id}`}
-                    onClick={() => onRunAgent(task)}
+                    onClick={() => onStageDispatch(task)}
                   >
                     {runningTaskId === task.id ? (
                       <Loader2 className="h-3 w-3 animate-spin" />

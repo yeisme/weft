@@ -3,6 +3,8 @@ import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { CheckSquare, FileText, Languages, Sparkles, Tag, Wand2 } from 'lucide-react'
 import {
   createAgentSession,
+  cancelAgentSession,
+  acpQueryKeys,
   promptAgentSession,
   type AcpAgentDTO,
 } from '../../api/endpoints/acp'
@@ -10,6 +12,23 @@ import { getAsset, resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO, ListAssetsResponse } from '../../api/types.gen'
 import { useI18n, type StudioLocale, type TranslatorFn } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
+import { useUIStore } from '../../state/ui'
+import { acceptPrompt, readStream, recordAgentEvent } from './agentStream'
+
+export async function stopAgentTurn(qc: QueryClient, sid: string) {
+  try {
+    const before = readStream(qc, sid)
+    const result = await cancelAgentSession(sid)
+    const current = readStream(qc, sid)
+    const status = current.turns.at(-1)?.status
+    if (result.cancelled !== false && current.turns.length === before.turns.length && (!status || status === 'running')) {
+      recordAgentEvent(qc, { session_id: sid, status: result.status ?? 'cancelled', queued_count: 0 })
+    }
+    void qc.invalidateQueries({ queryKey: acpQueryKeys.session(sid) })
+  } catch (err) {
+    useUIStore.getState().pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+  }
+}
 
 export function useSelectedAssetPreview(
   selectedAssetId: string | null,
@@ -44,45 +63,47 @@ export function useSelectedAssetPreview(
   return { title, thumbUrl }
 }
 
-export async function runFloatingAgentPrompt(params: {
+export async function sendAgentPrompt(params: {
+  qc: QueryClient
+  queue: boolean
   prompt: string
   skillSlug: string | null
   assetIds: string[]
   activeQuery?: string
-  contextDismissed: boolean
-  headlessMode: boolean
   activeSessionId: string | null
   currentAgent?: AcpAgentDTO
   locale: StudioLocale
-}): Promise<{ sessionId: string; stillRunning: boolean }> {
-  const effectivePrompt = params.skillSlug
-    ? params.prompt || `/${params.skillSlug}`
-    : params.prompt
+}): Promise<string> {
+  const effectivePrompt = params.prompt || `/${params.skillSlug}`
+  const context = {
+    asset_ids: params.assetIds.length ? params.assetIds : undefined,
+    query: params.activeQuery || undefined,
+    locale: params.locale,
+  }
 
-  let sessionId = !params.headlessMode ? params.activeSessionId : null
+  let sessionId = params.activeSessionId
   if (!sessionId) {
     const created = await createAgentSession({
       agent_id: params.currentAgent?.id,
       agent_slug: params.currentAgent?.slug,
       title: effectivePrompt.slice(0, 60),
-      asset_ids: params.assetIds.length > 0 ? params.assetIds : undefined,
-      query: !params.contextDismissed ? params.activeQuery || undefined : undefined,
-      locale: params.locale,
-      headless: params.headlessMode,
+      ...context,
     })
     sessionId = created.id
+    const ui = useUIStore.getState()
+    if (!ui.activeSessionId) ui.setActiveSessionId(sessionId)
   }
 
+  const before = readStream(params.qc, sessionId)
   const res = await promptAgentSession(sessionId, {
     prompt: effectivePrompt,
-    locale: params.locale,
-    headless: params.headlessMode,
-    asset_ids: params.assetIds.length > 0 ? params.assetIds : undefined,
-    query: !params.contextDismissed ? params.activeQuery || undefined : undefined,
+    ...context,
+    async: true,
+    queue: params.queue || undefined,
     skill_slug: params.skillSlug || undefined,
   })
-  const finalStatus = res.session?.status ?? res.status
-  return { sessionId, stillRunning: finalStatus === 'running' }
+  acceptPrompt(params.qc, sessionId, res, before)
+  return sessionId
 }
 
 export interface ContextualIntentChip {

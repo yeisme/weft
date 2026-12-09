@@ -13,7 +13,6 @@ import {
   createTask,
   deleteTask,
   listTasks,
-  runTaskWithAgent,
   tasksQueryKeys,
   updateTask,
   type CreateTaskRequest,
@@ -23,13 +22,15 @@ import {
   type UpdateTaskRequest,
 } from '../../api/endpoints/tasks'
 import { listTopics, topicsQueryKeys } from '../../api/endpoints/topics'
-import { listAssets } from '../../api/endpoints/vault'
+import { listAssets, resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import { buildBuildUrl, buildLibraryUrl } from '../../app/router'
 import { MENTION_CANDIDATES_QUERY_KEY } from '../../components/markdown/mentionSources'
 import { Button } from '../../components/ui/Button'
 import { PageFrame } from '../../components/ui/PageFrame'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useI18n } from '../../i18n'
+import { agentCopy } from '../../i18n/m15AgentCopy'
+import { splitEntityText } from '../ai/agentEntities'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
@@ -46,7 +47,7 @@ import {
 type TasksViewMode = 'canvas' | 'checklist'
 
 export function TasksPage() {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const { st } = useM13SpatialT()
   const qc = useQueryClient()
   const navigate = useNavigate()
@@ -54,15 +55,14 @@ export function TasksPage() {
 
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const pushToast = useUIStore((s) => s.pushToast)
-  const revealAiDrawer = useUIStore((s) => s.revealAiDrawer)
-  const setActiveSessionId = useUIStore((s) => s.setActiveSessionId)
+  const stageTaskDispatch = useUIStore((s) => s.stageTaskDispatch)
+  const runningTaskId = useUIStore((s) => s.dispatchingTaskId)
 
   const [viewMode, setViewMode] = useState<TasksViewMode>('canvas')
   const [priorityFilter, setPriorityFilter] = useState<TaskPriority | 'all'>('all')
   const [topicFilter, setTopicFilter] = useState<string>('all')
   const [assigneeFilter, setAssigneeFilter] = useState<TasksAssigneeFilter>('all')
   const [search, setSearch] = useState('')
-  const [runningTaskId, setRunningTaskId] = useState<string | null>(null)
   const [activeBoardNodeCount, setActiveBoardNodeCount] = useState<number | undefined>(undefined)
   const [boardHydrating, setBoardHydrating] = useState(false)
   const [modalState, setModalState] = useState<{
@@ -237,26 +237,20 @@ export function TasksPage() {
     }
   }
 
-  const handleRunAgent = async (task: TaskDTO) => {
+  const stageTask = (task: TaskDTO) => {
     if (daemonReadonly) return
-    setRunningTaskId(task.id)
-    try {
-      const res = await runTaskWithAgent(task.id, {
-        agent_id: task.assignee_agent_id || undefined,
-      })
-      if (res.session_id) setActiveSessionId(res.session_id)
-      revealAiDrawer('thread')
-      invalidate()
-      void qc.invalidateQueries({ queryKey: acpQueryKeys.sessions })
-      pushToast({
-        tone: 'success',
-        title: t('tasks.agentDispatchedToast', { title: task.title }),
-      })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
-    } finally {
-      setRunningTaskId(null)
-    }
+    const topic = topics.find((item) => item.id === task.topic_id)
+    const title = splitEntityText(task.title).map((part) => typeof part === 'string' ? part : part.title).join('')
+    stageTaskDispatch({
+      taskId: task.id, taskTitle: title, priority: task.priority,
+      topicName: topic?.name, moduleName: topic?.modules?.find((m) => m.id === task.module_id)?.name,
+      prompt: agentCopy(locale, task.asset_ids?.length ? 'promptWithAssets' : 'prompt', { title }),
+      attachedAssets: (task.asset_ids ?? []).map((id) => {
+        const asset = assets.find((a) => a.id === id)
+        return { id, title: asset?.title || id, thumbUrl: asset?.thumb_url || (asset?.blob?.media_kind === 'image' ? resolveAssetMediaUrl(id, 'thumb256') : undefined) }
+      }),
+      agentId: task.assignee_agent_id,
+    })
   }
 
   return (
@@ -342,7 +336,7 @@ export function TasksPage() {
           readOnly={daemonReadonly}
           runningTaskId={runningTaskId}
           onToggleTaskDone={(task) => void handleToggleDone(task)}
-          onRunAgent={(task) => void handleRunAgent(task)}
+          onRunAgent={stageTask}
           onOpenTask={(task) => setModalState({ open: true, task, initialStatus: task.status })}
           onOpenAsset={(aid) => navigate(buildLibraryUrl({ asset: aid }))}
           onOpenTopic={(tid) => navigate(`/topics?topic=${encodeURIComponent(tid)}`)}
@@ -361,7 +355,7 @@ export function TasksPage() {
           onSelectTask={(task) => setModalState({ open: true, task, initialStatus: task.status })}
           onToggleDone={(task) => void handleToggleDone(task)}
           onMoveStatus={(task, next) => void handleMoveStatus(task, next)}
-          onRunAgent={(task) => void handleRunAgent(task)}
+          onStageDispatch={stageTask}
           onQuickAddTask={async (title) => {
             await handleCreate({ title, status: 'todo', priority: 'p2', assignee_kind: 'user' })
           }}
@@ -382,7 +376,7 @@ export function TasksPage() {
           onCreate={handleCreate}
           onUpdate={handleUpdate}
           onDelete={handleDelete}
-          onRunAgent={handleRunAgent}
+          onStageDispatch={stageTask}
           onOpenProject={(pid) => navigate(buildBuildUrl(pid))}
         />
       )}
