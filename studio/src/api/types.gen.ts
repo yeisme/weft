@@ -7,6 +7,7 @@ export type ErrorCode =
   | 'PRECONDITION_REQUIRED'
   | 'FORBIDDEN_ORIGIN'
   | 'UNAUTHORIZED'
+  | 'PRO_REQUIRED'
   | 'READONLY_MODE'
   | 'PAYLOAD_TOO_LARGE'
   | 'INTERNAL'
@@ -381,6 +382,8 @@ export interface CreatorProjectDTO {
   revenue_cents: number
   export_count: number
   showcase_url?: string
+  hide_branding?: boolean
+  custom_footer?: string
   tags?: string[]
   assets?: ProjectAssetLinkDTO[]
   asset_counts?: Record<string, number>
@@ -418,6 +421,8 @@ export interface UpdateProjectRequest {
   sales_count?: number
   revenue_cents?: number
   showcase_url?: string
+  hide_branding?: boolean
+  custom_footer?: string
   tags?: string[]
 }
 

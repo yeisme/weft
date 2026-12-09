@@ -8,6 +8,12 @@ export type InspectorTab = 'details' | 'ai'
 export type RightDrawerMode = 'pinned' | 'collapsed'
 export type AiDockTab = 'thread' | 'skills' | 'jobs'
 export type CaptureTab = 'local' | 'url' | 'thought'
+export type AuthModalTab = 'login' | 'headless' | 'license'
+export interface AuthModalState {
+  open: boolean
+  tab: AuthModalTab
+  reasonFeature?: string
+}
 export type QuickCreateActionId =
   | 'menu'
   | 'local'
@@ -155,6 +161,7 @@ export interface UIState {
   selectedAssetIds: string[]
   captureModalOpen: boolean
   captureModalTab: CaptureTab
+  authModal: AuthModalState
   quickCreateOpen: boolean
   quickCreateAction: QuickCreateActionId
   smartFolderModal: SmartFolderModalState
@@ -197,6 +204,8 @@ export interface UIState {
   clearSelection: () => void
   openCaptureModal: (tab?: CaptureTab) => void
   closeCaptureModal: () => void
+  openAuthModal: (tab?: AuthModalTab, reasonFeature?: string) => void
+  closeAuthModal: () => void
   openQuickCreate: (action?: QuickCreateActionId) => void
   closeQuickCreate: () => void
   openSmartFolderModal: (opts?: Partial<Omit<SmartFolderModalState, 'open'>>) => void
@@ -244,6 +253,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   selectedAssetIds: [],
   captureModalOpen: false,
   captureModalTab: 'local',
+  authModal: { open: false, tab: 'login' },
   quickCreateOpen: false,
   quickCreateAction: 'menu',
   smartFolderModal: { open: false, kind: 'smart' },
@@ -391,6 +401,11 @@ export const useUIStore = create<UIState>((set, get) => ({
 
   openCaptureModal: (tab = 'local') => set({ captureModalOpen: true, captureModalTab: tab }),
   closeCaptureModal: () => set({ captureModalOpen: false }),
+
+  openAuthModal: (tab = 'login', reasonFeature) =>
+    set({ authModal: { open: true, tab, reasonFeature } }),
+  closeAuthModal: () =>
+    set((s) => ({ authModal: { ...s.authModal, open: false, reasonFeature: undefined } })),
 
   openQuickCreate: (action = 'menu') => set({ quickCreateOpen: true, quickCreateAction: action }),
   closeQuickCreate: () => set({ quickCreateOpen: false }),
