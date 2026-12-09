@@ -10,7 +10,7 @@ import (
 
 func (s *Server) registerIdentity() {
 	m := s.mux
-	for _, path := range []string{"GET /api/v1/auth/me", "POST /api/v1/auth/users", "POST /api/v1/auth/users/switch", "POST /api/v1/auth/workspaces", "POST /api/v1/auth/workspaces/switch"} {
+	for _, path := range []string{"GET /api/v1/auth/me", "POST /api/v1/auth/users", "POST /api/v1/auth/users/switch", "POST /api/v1/auth/workspaces", "POST /api/v1/auth/workspaces/switch", "POST /api/v1/auth/claim-local"} {
 		m.HandleFunc(path, s.handleIdentity)
 	}
 	m.HandleFunc("GET /api/v1/auth/oauth/providers", s.handleProviders)
@@ -93,7 +93,11 @@ func (s *Server) handleIdentity(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		v, err := s.replica.Info(ctx)
-		answer(w, 200, map[string]any{"user": u, "workspace": ws, "users": users, "workspaces": spaces, "device_id": v.DeviceID, "runtime_mode": v.Mode}, err)
+		hasUnclaimed, claimErr := st.HasUnclaimedLocal(ctx, p.UserID)
+		if err == nil {
+			err = claimErr
+		}
+		answer(w, 200, map[string]any{"user": u, "workspace": ws, "users": users, "workspaces": spaces, "device_id": v.DeviceID, "runtime_mode": v.Mode, "has_unclaimed_local": hasUnclaimed}, err)
 	case "users":
 		if req.Handle == "" {
 			req.Handle = req.DisplayName
@@ -104,8 +108,38 @@ func (s *Server) handleIdentity(w http.ResponseWriter, r *http.Request) {
 		u, err := st.SaveIdentity(ctx, api.UserDTO{Handle: req.Handle, DisplayName: req.DisplayName, Email: req.Email, Role: req.Role})
 		answer(w, 201, map[string]any{"user": u}, err)
 	case "workspaces":
+		spaces, err := st.Workspaces(ctx)
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		e, eErr := s.entitlement(ctx)
+		if eErr != nil {
+			WriteError(w, eErr)
+			return
+		}
+		allowed := e.Limits.MaxWorkspaces < 0 || len(spaces) < e.Limits.MaxWorkspaces
+		if err := s.requireEntitlement(ctx, "max_workspaces", len(spaces), allowed); err != nil {
+			WriteError(w, err)
+			return
+		}
 		ws, err := st.NewWorkspace(ctx, p.UserID, req.Name, req.Slug)
 		answer(w, 201, map[string]any{"workspace": ws}, err)
+	case "claim-local":
+		if p.UserID == identity.LocalOwner {
+			badRequest(w, "sign in before claiming local data")
+			return
+		}
+		claim, err := st.ClaimLocal(ctx, p.UserID)
+		u, uErr := st.User(ctx, p.UserID)
+		if err == nil {
+			err = uErr
+		}
+		ws, wErr := st.Workspace(ctx, p.WorkspaceID)
+		if err == nil {
+			err = wErr
+		}
+		answer(w, 200, map[string]any{"claimed": err == nil, "claim": claim, "user": u, "workspace": ws}, err)
 	case "users/switch":
 		if req.UserID == "" {
 			req.UserID = req.ID

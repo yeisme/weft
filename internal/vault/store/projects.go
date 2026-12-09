@@ -14,13 +14,15 @@ import (
 
 type ProjectPatch struct {
 	Title, Summary, MarkdownDoc, CoverAssetID, Currency, ShowcaseURL *string
+	CustomFooter                                                     *string
+	HideBranding                                                     *bool
 	Stage                                                            *domain.ProjectStage
 	LicenseTier                                                      *domain.LicenseTier
 	PriceCents, SalesCount, RevenueCents                             *int64
 	Tags                                                             *[]string
 }
 
-const projectSelectCols = `id,slug,title,summary,stage,markdown_doc,COALESCE(cover_asset_id,''),license_tier,price_cents,currency,sales_count,revenue_cents,export_count,showcase_url,tags_json,revision,created_at,updated_at`
+const projectSelectCols = `id,slug,title,summary,stage,markdown_doc,COALESCE(cover_asset_id,''),license_tier,price_cents,currency,sales_count,revenue_cents,export_count,showcase_url,hide_branding,custom_footer,tags_json,revision,created_at,updated_at`
 
 func slugifyProjectTitle(title string) string {
 	var b strings.Builder
@@ -144,10 +146,10 @@ func (s *Store) CreateProject(ctx context.Context, p domain.CreatorProject, init
 			p.Slug += "-" + strings.ToLower(p.ID[len(p.ID)-6:])
 		}
 		if _, err := conn.ExecContext(ctx,
-			`INSERT INTO creator_projects(id,slug,title,summary,stage,markdown_doc,cover_asset_id,license_tier,price_cents,currency,sales_count,revenue_cents,export_count,showcase_url,tags_json,revision,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)`,
+			`INSERT INTO creator_projects(id,slug,title,summary,stage,markdown_doc,cover_asset_id,license_tier,price_cents,currency,sales_count,revenue_cents,export_count,showcase_url,hide_branding,custom_footer,tags_json,revision,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)`,
 			p.ID, p.Slug, p.Title, p.Summary, string(p.Stage), p.MarkdownDoc, nullIfEmpty(p.CoverAssetID),
 			string(p.LicenseTier), p.PriceCents, p.Currency, p.SalesCount, p.RevenueCents, p.ExportCount,
-			p.ShowcaseURL, string(tagsJSON), formatTime(p.CreatedAt), formatTime(p.UpdatedAt),
+			p.ShowcaseURL, p.HideBranding, p.CustomFooter, string(tagsJSON), formatTime(p.CreatedAt), formatTime(p.UpdatedAt),
 		); err != nil {
 			return err
 		}
@@ -214,6 +216,12 @@ func (s *Store) UpdateProject(ctx context.Context, id string, patch ProjectPatch
 		if patch.ShowcaseURL != nil {
 			cur.ShowcaseURL = strings.TrimSpace(*patch.ShowcaseURL)
 		}
+		if patch.HideBranding != nil {
+			cur.HideBranding = *patch.HideBranding
+		}
+		if patch.CustomFooter != nil {
+			cur.CustomFooter = *patch.CustomFooter
+		}
 		if patch.Tags != nil {
 			cur.Tags = *patch.Tags
 		}
@@ -222,10 +230,10 @@ func (s *Store) UpdateProject(ctx context.Context, id string, patch ProjectPatch
 		}
 		tagsJSON, _ := json.Marshal(cur.Tags)
 		if _, err := conn.ExecContext(ctx,
-			`UPDATE creator_projects SET title=?,summary=?,stage=?,markdown_doc=?,cover_asset_id=?,license_tier=?,price_cents=?,currency=?,sales_count=?,revenue_cents=?,showcase_url=?,tags_json=?,revision=revision+1,updated_at=? WHERE id=?`,
+			`UPDATE creator_projects SET title=?,summary=?,stage=?,markdown_doc=?,cover_asset_id=?,license_tier=?,price_cents=?,currency=?,sales_count=?,revenue_cents=?,showcase_url=?,hide_branding=?,custom_footer=?,tags_json=?,revision=revision+1,updated_at=? WHERE id=?`,
 			cur.Title, cur.Summary, string(cur.Stage), cur.MarkdownDoc, nullIfEmpty(cur.CoverAssetID),
 			string(cur.LicenseTier), cur.PriceCents, cur.Currency, cur.SalesCount, cur.RevenueCents,
-			cur.ShowcaseURL, string(tagsJSON), formatTime(time.Now().UTC()), cur.ID,
+			cur.ShowcaseURL, cur.HideBranding, cur.CustomFooter, string(tagsJSON), formatTime(time.Now().UTC()), cur.ID,
 		); err != nil {
 			return err
 		}
@@ -363,7 +371,7 @@ func loadProject(ctx context.Context, q dbExecQuerier, idOrSlug string, hydrateA
 func scanProject(sc rowScanner) (domain.CreatorProject, error) {
 	var p domain.CreatorProject
 	var stage, tier, tagsRaw, cr, up string
-	if err := sc.Scan(&p.ID, &p.Slug, &p.Title, &p.Summary, &stage, &p.MarkdownDoc, &p.CoverAssetID, &tier, &p.PriceCents, &p.Currency, &p.SalesCount, &p.RevenueCents, &p.ExportCount, &p.ShowcaseURL, &tagsRaw, &p.Revision, &cr, &up); err != nil {
+	if err := sc.Scan(&p.ID, &p.Slug, &p.Title, &p.Summary, &stage, &p.MarkdownDoc, &p.CoverAssetID, &tier, &p.PriceCents, &p.Currency, &p.SalesCount, &p.RevenueCents, &p.ExportCount, &p.ShowcaseURL, &p.HideBranding, &p.CustomFooter, &tagsRaw, &p.Revision, &cr, &up); err != nil {
 		return domain.CreatorProject{}, err
 	}
 	p.Stage, p.LicenseTier = domain.ProjectStage(stage), domain.LicenseTier(tier)

@@ -91,6 +91,20 @@ func (s *Server) handleCreateResearchWatch(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
+	list, listErr := st.ListResearchWatches(r.Context(), store.ResearchWatchFilter{})
+	if listErr != nil {
+		WriteError(w, listErr)
+		return
+	}
+	e, eErr := s.entitlement(r.Context())
+	if eErr != nil {
+		WriteError(w, eErr)
+		return
+	}
+	if err := s.requireEntitlement(r.Context(), "max_research_watches", len(list), e.Limits.MaxResearchWatches < 0 || len(list) < e.Limits.MaxResearchWatches); err != nil {
+		WriteError(w, err)
+		return
+	}
 	var req apitypes.CreateResearchWatchRequest
 	if !decodeOrErr(w, r, &req) {
 		return

@@ -79,6 +79,8 @@ type CreatorProject struct {
 	RevenueCents int64          `json:"revenue_cents"`
 	ExportCount  int64          `json:"export_count"`
 	ShowcaseURL  string         `json:"showcase_url,omitempty"`
+	HideBranding bool           `json:"hide_branding,omitempty"`
+	CustomFooter string         `json:"custom_footer,omitempty"`
 	Tags         []string       `json:"tags"`
 	Assets       []ProjectAsset `json:"assets,omitempty"`
 	Revision     int64          `json:"revision"`
