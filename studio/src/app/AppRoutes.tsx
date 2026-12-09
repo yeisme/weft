@@ -28,6 +28,8 @@ const AiHubPage = lazy(() =>
   import('../features/ai/AiHubPage').then((m) => ({ default: m.AiHubPage })),
 )
 
+const SyncCenterPage = lazy(() => import('../features/sync/SyncCenterPage'))
+
 function RouteFallback() {
   return (
     <div className="flex h-full items-center justify-center text-xs text-[var(--ink-3)]">
@@ -113,6 +115,10 @@ export function StudioRoutes() {
               <AiHubPage />
             </Suspense>
           }
+        />
+        <Route
+          path="/sync"
+          element={<Suspense fallback={<RouteFallback />}><SyncCenterPage /></Suspense>}
         />
         <Route path="*" element={<Navigate to="/library" replace />} />
       </Route>

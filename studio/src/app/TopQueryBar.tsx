@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { HelpCircle, PanelLeft, Plus, Search, Sparkles, X } from 'lucide-react'
+import { HelpCircle, Plus, Search, Sparkles, X } from 'lucide-react'
 import type { SearchHitDTO } from '../api/endpoints/search'
-import { EdgeDockIcon } from '../components/icons/WeftIcons'
 import { UndoHistoryPopover } from '../components/ui/UndoHistoryPopover'
 import { SpotlightPreviewPopover } from '../features/search/SpotlightPreviewPopover'
 import {
@@ -28,17 +27,12 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
   const [searchParams] = useSearchParams()
   const urlParams = useMemo(() => parseLibraryUrlParams(searchParams), [searchParams])
 
-  const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed)
-  const toggleSidebar = useUIStore((s) => s.toggleSidebar)
-  const inspectorOpen = useUIStore((s) => s.inspectorOpen)
-  const rightDrawerMode = useUIStore((s) => s.rightDrawerMode)
-  const toggleInspector = useUIStore((s) => s.toggleInspector)
-  const openAiDock = useUIStore((s) => s.openAiDock)
+  const setInspectorTab = useUIStore((s) => s.setInspectorTab)
+  const setRightDrawerMode = useUIStore((s) => s.setRightDrawerMode)
   const openCaptureModal = useUIStore((s) => s.openCaptureModal)
   const lastQueryMs = useUIStore((s) => s.lastQueryMs)
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
 
-  const isPinnedRight = rightDrawerMode === 'pinned' && inspectorOpen
   const isLibrary = location.pathname === '/' || location.pathname === '/library'
   const isSearchPage = location.pathname === '/search'
 
@@ -119,6 +113,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
     if (location.pathname.startsWith('/build')) return t('nav.build')
     if (location.pathname === '/monetize') return t('nav.monetize')
     if (location.pathname === '/insights') return t('nav.insights')
+    if (location.pathname === '/sync') return t('sync.title')
     if (location.pathname === '/ai') return t('nav.aiMcp')
     if (urlParams.q === 'stage:spark') return t('nav.sparks')
     if (urlParams.sort === 'recent') return t('nav.recent')
@@ -133,20 +128,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
       data-testid="top-query-bar"
       className="relative z-20 flex h-[48px] shrink-0 items-center gap-2 border-b border-[var(--line)] bg-[var(--bg-glass)] px-3 backdrop-blur-md"
     >
-      {/* Left: Sidebar toggle + active route label */}
       <div className="flex shrink-0 items-center gap-1.5">
-        <button
-          type="button"
-          title={t('nav.toggleSidebar')}
-          aria-label={t('nav.toggleSidebar')}
-          onClick={toggleSidebar}
-          className={`flex h-7 w-7 items-center justify-center rounded-[9px] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer ${
-            sidebarCollapsed ? 'bg-[var(--bg-hover)] text-[var(--ink)]' : ''
-          }`}
-        >
-          <PanelLeft className="h-3.5 w-3.5" />
-        </button>
-
         <span className="whitespace-nowrap text-[13px] font-semibold tracking-tight text-[var(--ink)]">
           {routeTitle}
         </span>
@@ -329,7 +311,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
         )}
       </div>
 
-      {/* Right: Library Controls (exact interface), Undo/Redo, Theme Swatch, Capture, AI & Drawer */}
+      {/* Right: Library Controls (exact interface), Undo/Redo, Theme Swatch, Capture, AI */}
       <div className="flex shrink-0 items-center gap-1">
         {isLibrary && <TopLibraryControls />}
 
@@ -353,26 +335,12 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
           type="button"
           title={t('inspector.ai')}
           aria-label={t('inspector.ai')}
-          onClick={openAiDock}
+          onClick={() => { setInspectorTab('ai'); setRightDrawerMode('pinned') }}
           className="flex h-7 w-7 items-center justify-center rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)]/80 text-[var(--ink-2)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
         >
           <Sparkles className="h-3.5 w-3.5" />
         </button>
 
-        <button
-          type="button"
-          title={t('nav.toggleInspector')}
-          aria-label={t('nav.toggleInspector')}
-          aria-pressed={isPinnedRight}
-          onClick={toggleInspector}
-          className={`flex h-7 w-7 items-center justify-center rounded-[9px] border transition-colors cursor-pointer ${
-            isPinnedRight
-              ? 'border-[var(--line-strong)] bg-[var(--bg-surface)] text-[var(--ink)] shadow-2xs'
-              : 'border-[var(--line)] bg-[var(--bg-surface)]/80 text-[var(--ink-2)] hover:border-[var(--line-strong)] hover:text-[var(--ink)]'
-          }`}
-        >
-          <EdgeDockIcon size={14} />
-        </button>
       </div>
     </header>
   )

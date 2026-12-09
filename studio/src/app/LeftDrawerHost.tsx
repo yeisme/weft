@@ -115,7 +115,7 @@ export function LeftDrawerHost() {
             clearTimers()
             setLeftDrawerPeeking(true)
           }}
-          className="weft-glass-float fixed left-2 top-1/2 z-30 flex h-[64px] w-[20px] -translate-y-1/2 flex-col items-center justify-center gap-1.5 rounded-full transition-all duration-200 hover:w-[24px] hover:border-[var(--line-strong)] cursor-pointer"
+          className="bg-[var(--bg-surface)] border border-[var(--line-strong)] shadow-[var(--shadow-float)] fixed left-2 top-1/2 z-30 flex h-[64px] w-[20px] -translate-y-1/2 flex-col items-center justify-center gap-1.5 rounded-full transition-all duration-200 hover:w-[24px] hover:border-[var(--line-strong)] cursor-pointer"
         >
           <span className="h-5 w-[2.5px] rounded-full bg-[var(--line-strong)]" />
         </button>
@@ -152,7 +152,7 @@ export function LeftDrawerHost() {
               scheduleClose()
             }
           }}
-          className="weft-glass-float fixed inset-y-3 left-3 z-40 flex w-[232px] flex-col overflow-hidden rounded-[18px] transition-transform duration-200"
+          className="bg-[var(--bg-surface)] border border-[var(--line-strong)] shadow-[var(--shadow-float)] fixed inset-y-3 left-3 z-40 flex w-[232px] flex-col overflow-hidden rounded-[18px] transition-transform duration-200"
           style={{ transitionTimingFunction: 'var(--ease-spring)' }}
         >
           <LeftRail

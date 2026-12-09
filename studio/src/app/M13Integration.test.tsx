@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { canvasQueryKeys } from '../api/endpoints/canvas'
@@ -38,6 +38,39 @@ afterEach(() => {
 })
 
 describe('M13 Cross-Lane Integration Seams', () => {
+  it('opens Account & Sync from the identity capsule and keeps drawer commands in their headers', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
+      const path = String(input)
+      const user = { id: 'u1', display_name: '林桥', auth_kind: 'local' }
+      const workspace = { id: 'w1', name: '默认工作区' }
+      const data = path.endsWith('/auth/me') ? { user, workspace, users: [user], workspaces: [workspace] }
+        : path.endsWith('/runtime/info') ? { mode: 'headless', open_conflicts: 2 }
+        : path.endsWith('/facets') ? { total: 9 }
+        : path.endsWith('/auth/status') ? { authenticated: true }
+        : { items: [], providers: [] }
+      return Response.json(data)
+    })
+    render(<QueryClientProvider client={createStudioQueryClient()}>
+      <MemoryRouter initialEntries={['/search']}><StudioRoutes /></MemoryRouter>
+    </QueryClientProvider>)
+    const capsule = await screen.findByRole('link', { name: /林桥/ })
+    expect(capsule).toHaveTextContent('无头服务 · 9 项')
+    expect(capsule).toHaveTextContent('2 冲突')
+    fireEvent.click(capsule)
+    expect(await screen.findByRole('heading', { name: '账号与同步' })).toBeVisible()
+    const bar = within(screen.getByTestId('top-query-bar'))
+    expect(bar.getByText('账号与同步')).toBeVisible()
+    expect(bar.queryByRole('button', { name: /⌘B|固定或收起右侧栏/ })).toBeNull()
+    fireEvent.keyDown(window, { key: 'b', metaKey: true })
+    expect(screen.getByTestId('left-edge-handle')).toBeVisible()
+    fireEvent.keyDown(window, { key: '.', metaKey: true })
+    expect(screen.getByTestId('right-inspector')).toBeVisible()
+    fireEvent.click(bar.getByRole('button', { name: 'Agent' }))
+    expect(screen.getByTestId('right-inspector')).toBeVisible()
+    fireEvent.keyDown(window, { key: '.', metaKey: true })
+    expect(screen.getByTestId('right-edge-handle')).toBeVisible()
+  })
+
   it('wires ContextMenu on LeftRail folders & smart folders (open, rename, delete + undo)', async () => {
     const calls: Array<{ url: string; method: string }> = []
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {

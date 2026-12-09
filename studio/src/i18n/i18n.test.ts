@@ -31,6 +31,9 @@ describe('Bilingual i18n (zh-CN default + EN toggle + de-AI-slop & de-dramatizat
     for (const key of enKeys) {
       const zhVal = zhCN[key as keyof typeof zhCN]
       const enVal = en[key as keyof typeof en]
+      if (key.startsWith('sync.')) {
+        expect(zhVal.match(/\{\w+\}/g)?.sort()).toEqual(enVal.match(/\{\w+\}/g)?.sort())
+      }
       expect(zhVal.trim().length).toBeGreaterThan(0)
       expect(enVal.trim().length).toBeGreaterThan(0)
       expect(bannedRe.test(zhVal)).toBe(false)
@@ -107,7 +110,7 @@ describe('Bilingual i18n (zh-CN default + EN toggle + de-AI-slop & de-dramatizat
     // Verify M13 symmetrical drawer, global undo, Alt+N quick create, /search, and Remote ACP keys
     expect(formatTranslation('zh-CN', 'nav.search')).toBe('全局搜索')
     expect(formatTranslation('en', 'nav.search')).toBe('Search')
-    expect(formatTranslation('zh-CN', 'drawer.leftPin')).toBe('固定左侧栏')
+    expect(formatTranslation('zh-CN', 'drawer.leftPin')).toBe('固定左侧栏 (⌘B)')
     expect(formatTranslation('zh-CN', 'quickCreate.title')).toBe('全局快速新建')
     expect(formatTranslation('en', 'quickCreate.title')).toBe('Quick Create')
     expect(formatTranslation('zh-CN', 'remoteAcp.agyLocalOnly')).toBe('仅限本机 · 禁止远程反代')
