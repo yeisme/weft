@@ -1,21 +1,10 @@
-import {
-  AlertTriangle,
-  ChevronRight,
-  Copy,
-  Info,
-  Lightbulb,
-  ShieldAlert,
-} from 'lucide-react'
+import { AlertTriangle, ChevronRight, Copy, Info, Lightbulb, ShieldAlert } from 'lucide-react'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
 import { AssetPreviewCard, type AssetPreviewMeta } from './AssetRefChip'
+import { MarkdownAudioEmbed } from './MarkdownAudioEmbed'
 import { parseMarkdownBlocks, type CalloutKind, type MdBlock } from './markdownBlocks'
-import {
-  ALERT_META,
-  parseAlertMarker,
-  type AlertKind,
-  type NonAssetEntityKind,
-} from './markdownTokens'
+import { ALERT_META, type AlertKind, type NonAssetEntityKind } from './markdownTokens'
 import { WeftMarkdownCodeBlock } from './WeftMarkdownCodeBlock'
 import { renderInlineMarkdown, type InlineMarkdownHandlers } from './WeftMarkdownInline'
 
@@ -78,6 +67,21 @@ export function WeftMarkdownBlocks({
     assetTitleMap,
   }
 
+  const renderNested = (body: string, nestedPrefix: string) => (
+    <WeftMarkdownBlocks
+      blocks={parseMarkdownBlocks(body, 1)}
+      sectionByTitle={sectionByTitle}
+      assetTitleMap={assetTitleMap}
+      assetMetaMap={assetMetaMap}
+      onVariableClick={onVariableClick}
+      onAssetClick={onAssetClick}
+      onEntityClick={onEntityClick}
+      onTagClick={onTagClick}
+      onCopySection={onCopySection}
+      keyPrefix={nestedPrefix}
+    />
+  )
+
   return (
     <>
       {blocks.map((blk, bIdx) => {
@@ -110,13 +114,22 @@ export function WeftMarkdownBlocks({
         if (blk.type === 'hr') return <hr key={k} />
 
         if (blk.type === 'asset_card') {
+          const cardTitle = blk.label || assetTitleMap?.[blk.assetId]
           return (
-            <AssetPreviewCard
+            <MarkdownAudioEmbed
               key={k}
               assetId={blk.assetId}
-              title={blk.label || assetTitleMap?.[blk.assetId]}
+              title={cardTitle}
               meta={assetMetaMap?.[blk.assetId]}
               onInspect={onAssetClick}
+              fallback={
+                <AssetPreviewCard
+                  assetId={blk.assetId}
+                  title={cardTitle}
+                  meta={assetMetaMap?.[blk.assetId]}
+                  onInspect={onAssetClick}
+                />
+              }
             />
           )
         }
@@ -131,7 +144,6 @@ export function WeftMarkdownBlocks({
                 : ct('md.calloutNote')
           const CalloutIcon =
             blk.kind === 'tip' ? Lightbulb : blk.kind === 'warn' ? AlertTriangle : Info
-          const innerBlocks = parseMarkdownBlocks(blk.body, 1)
           return (
             <div
               key={k}
@@ -146,26 +158,12 @@ export function WeftMarkdownBlocks({
                 <CalloutIcon className="h-3.5 w-3.5 shrink-0 stroke-[1.5]" />
                 <span>{blk.title || defaultLabel}</span>
               </div>
-              <div className="text-[var(--ink)]">
-                <WeftMarkdownBlocks
-                  blocks={innerBlocks}
-                  sectionByTitle={sectionByTitle}
-                  assetTitleMap={assetTitleMap}
-                  assetMetaMap={assetMetaMap}
-                  onVariableClick={onVariableClick}
-                  onAssetClick={onAssetClick}
-                  onEntityClick={onEntityClick}
-                  onTagClick={onTagClick}
-                  onCopySection={onCopySection}
-                  keyPrefix={`${k}-c`}
-                />
-              </div>
+              <div className="text-[var(--ink)]">{renderNested(blk.body, `${k}-c`)}</div>
             </div>
           )
         }
 
         if (blk.type === 'details') {
-          const innerBlocks = parseMarkdownBlocks(blk.body, 1)
           return (
             <details
               key={k}
@@ -180,18 +178,7 @@ export function WeftMarkdownBlocks({
                 <span>{renderInlineMarkdown(blk.summary, `${k}-sum`, inlineHandlers)}</span>
               </summary>
               <div className="border-t border-[var(--line)] px-3 py-2.5 text-xs">
-                <WeftMarkdownBlocks
-                  blocks={innerBlocks}
-                  sectionByTitle={sectionByTitle}
-                  assetTitleMap={assetTitleMap}
-                  assetMetaMap={assetMetaMap}
-                  onVariableClick={onVariableClick}
-                  onAssetClick={onAssetClick}
-                  onEntityClick={onEntityClick}
-                  onTagClick={onTagClick}
-                  onCopySection={onCopySection}
-                  keyPrefix={`${k}-d`}
-                />
+                {renderNested(blk.body, `${k}-d`)}
               </div>
             </details>
           )
@@ -227,30 +214,70 @@ export function WeftMarkdownBlocks({
           return <h4 key={k}>{inline}</h4>
         }
 
-        if (blk.type === 'blockquote') {
-          const marker = parseAlertMarker(blk.text)
-          if (marker) {
-            const meta = ALERT_META[marker.kind]
+        if (blk.type === 'alert') {
+          const meta = ALERT_META[blk.kind]
+          const collapsible = blk.fold !== null
+          const header = (
+            <>
+              {renderAlertIcon(blk.kind)}
+              <span className="min-w-0 flex-1 truncate">
+                {blk.title
+                  ? renderInlineMarkdown(blk.title, `${k}-at`, inlineHandlers)
+                  : isZh
+                    ? meta.labelZh
+                    : meta.labelEn}
+              </span>
+              {collapsible && (
+                <ChevronRight className="h-3 w-3 shrink-0 transition-transform group-open:rotate-90" />
+              )}
+            </>
+          )
+          const headerClass = 'flex items-center gap-1.5 text-[11px] font-semibold tracking-wide'
+          const body = blk.body.trim() ? (
+            <div className="text-[var(--ink)] [&>p:first-child]:mt-0 [&>p:last-child]:mb-0">
+              {renderNested(blk.body, `${k}-al`)}
+            </div>
+          ) : null
+          const testId = `weft-alert-${blk.kind.toLowerCase()}`
+          const style = { borderColor: meta.border, backgroundColor: meta.bg }
+          if (!collapsible) {
             return (
               <div
                 key={k}
-                data-testid={`weft-alert-${marker.kind.toLowerCase()}`}
+                data-testid={testId}
                 className="my-2.5 rounded-[6px] border p-2.5 text-xs leading-relaxed"
-                style={{ borderColor: meta.border, backgroundColor: meta.bg }}
+                style={style}
               >
-                <div
-                  className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide"
-                  style={{ color: meta.color }}
-                >
-                  {renderAlertIcon(marker.kind)}
-                  <span>{isZh ? meta.labelZh : meta.labelEn}</span>
+                <div className={`${headerClass} ${body ? 'mb-1' : ''}`} style={{ color: meta.color }}>
+                  {header}
                 </div>
-                <div className="text-[var(--ink)]">
-                  {renderInlineMarkdown(marker.remainder, `${k}-al`, inlineHandlers)}
-                </div>
+                {body}
               </div>
             )
           }
+          return (
+            <details
+              key={k}
+              open={blk.fold === 'open'}
+              data-testid={testId}
+              data-collapsible="true"
+              className="group my-2.5 rounded-[6px] border text-xs leading-relaxed"
+              style={style}
+            >
+              <summary
+                title={t('mdx.calloutToggle')}
+                onClick={(e) => e.stopPropagation()}
+                className={`${headerClass} cursor-pointer list-none p-2.5 select-none`}
+                style={{ color: meta.color }}
+              >
+                {header}
+              </summary>
+              {body && <div className="px-2.5 pb-2.5">{body}</div>}
+            </details>
+          )
+        }
+
+        if (blk.type === 'blockquote') {
           return (
             <blockquote key={k}>
               {renderInlineMarkdown(blk.text, `${k}-bq`, inlineHandlers)}

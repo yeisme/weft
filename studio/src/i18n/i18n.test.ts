@@ -31,7 +31,7 @@ describe('Bilingual i18n (zh-CN default + EN toggle + de-AI-slop & de-dramatizat
     for (const key of enKeys) {
       const zhVal = zhCN[key as keyof typeof zhCN]
       const enVal = en[key as keyof typeof en]
-      if (key.startsWith('sync.')) {
+      if (/^(sync|mdx|backlinks|revisions|trash|undo)\./.test(key)) {
         expect(zhVal.match(/\{\w+\}/g)?.sort()).toEqual(enVal.match(/\{\w+\}/g)?.sort())
       }
       expect(zhVal.trim().length).toBeGreaterThan(0)
@@ -126,5 +126,57 @@ describe('Bilingual i18n (zh-CN default + EN toggle + de-AI-slop & de-dramatizat
     expect(formatTranslation('zh-CN', 'dock.saveToCanvas')).toBe('存到画布')
     expect(formatTranslation('zh-CN', 'rules.eventResearchDigest')).toBe('调研简报生成')
     expect(formatTranslation('en', 'rules.actionAddCanvasNode')).toBe('Add to Spatial Canvas')
+  })
+
+  it('ships the M17 Notion x Obsidian Markdown, backlinks, revisions, server undo and trash copy in both locales', () => {
+    const t = (locale: 'zh-CN' | 'en', key: keyof typeof en, params?: Record<string, string | number>) =>
+      formatTranslation(locale, key, params)
+
+    // / slash menu, block gutter & selection bubble
+    expect(t('zh-CN', 'mdx.slash.h1')).toBe('一级标题')
+    expect(t('en', 'mdx.slash.h1')).toBe('Heading 1')
+    expect(t('zh-CN', 'mdx.slash.toggle')).toBe('折叠块')
+    expect(t('en', 'mdx.slash.toggle')).toBe('Collapsible toggle')
+    expect(t('zh-CN', 'mdx.gutter.turnInto')).toBe('转换为')
+    expect(t('en', 'mdx.gutter.moveDown')).toBe('Move down')
+    expect(t('zh-CN', 'mdx.bubble.polish')).toBe('让 Agent 润色')
+    expect(t('en', 'mdx.bubble.polish')).toBe('Ask Agent to polish')
+    expect(t('en', 'mdx.bubble.polishPrompt', { text: 'draft' })).toContain('draft')
+    expect(t('zh-CN', 'mdx.bubble.polishPrompt', { text: '草稿' })).toContain('草稿')
+    expect(t('zh-CN', 'mdx.undo.edit', { n: 3 })).toBe('编辑文本 · 第 3 块')
+    expect(t('en', 'mdx.undo.edit', { n: 3 })).toBe('Edit text · block 3')
+
+    // backlinks
+    expect(t('zh-CN', 'backlinks.title')).toBe('反向链接')
+    expect(t('en', 'backlinks.title')).toBe('Backlinks')
+    expect(t('zh-CN', 'backlinks.relationWikilink')).toBe('双链')
+    expect(t('en', 'backlinks.relationSharedAsset')).toBe('Shared asset')
+
+    // revisions
+    expect(t('zh-CN', 'revisions.open')).toBe('历史版本')
+    expect(t('en', 'revisions.open')).toBe('History')
+    expect(t('zh-CN', 'revisions.diffSummary', { added: 2, removed: 1, total: 3 })).toBe('+2 −1 行 · 共 3 行')
+    expect(t('en', 'revisions.diffSummary', { added: 2, removed: 1, total: 3 })).toBe('+2 −1 lines · 3 lines')
+
+    // unified history popover + trash
+    expect(t('zh-CN', 'undo.tabOps')).toBe('操作历史')
+    expect(t('en', 'undo.tabOps')).toBe('Actions')
+    expect(t('zh-CN', 'trash.tab', { count: 3 })).toBe('回收站 (3)')
+    expect(t('en', 'trash.tab', { count: 3 })).toBe('Trash (3)')
+    expect(t('zh-CN', 'trash.retention', { days: 12 })).toBe('剩余 12 天')
+    expect(t('en', 'trash.retention', { days: 12 })).toBe('12 days left')
+    for (const scope of ['Vault', 'Markdown', 'Canvas', 'Audio', 'Tasks', 'System'] as const) {
+      const key = `undo.scope${scope}` as keyof typeof en
+      expect(t('zh-CN', key)).not.toBe(t('en', key))
+    }
+
+    // every M17 string is genuinely translated, not an English placeholder copied into zh-CN
+    const m17Keys = (Object.keys(en) as Array<keyof typeof en>).filter((key) =>
+      /^(mdx|backlinks|revisions|trash)\.|^undo\.(tab|scope|server|synced)/.test(key),
+    )
+    expect(m17Keys.length).toBeGreaterThan(110)
+    for (const key of m17Keys) {
+      expect(zhCN[key]).not.toBe(en[key])
+    }
   })
 })

@@ -14,8 +14,8 @@ import { listAssets } from '../../api/endpoints/vault'
 import type { CreatorProjectDTO, ProjectStage } from '../../api/types.gen'
 import { buildLibraryUrl } from '../../app/router'
 import { LiveMarkdownEditor } from '../../components/markdown/LiveMarkdownEditor'
-import { toggleMarkdownTaskAtLine } from '../../components/markdown/markdownBlocks'
 import { formatReadableWeftRef } from '../../components/markdown/markdownTokens'
+import { MarkdownBacklinksBar } from '../../components/markdown/MarkdownBacklinksBar'
 import { MarkdownMentionPopover } from '../../components/markdown/MarkdownMentionPopover'
 import {
   MENTION_CANDIDATES_QUERY_KEY,
@@ -36,6 +36,7 @@ import {
 import { MarkdownFormatBar } from './MarkdownFormatBar'
 import { ProjectBilingualPane } from './ProjectBilingualPane'
 import { ProjectEditorHeader, type BuildEditorMode } from './ProjectEditorHeader'
+import { ProjectRevisionsDrawer, useProjectDocUndo, type RevisionSnapshot } from './ProjectRevisionsDrawer'
 
 export interface ProjectEditorProps {
   project: CreatorProjectDTO
@@ -79,17 +80,18 @@ export function ProjectEditor(props: ProjectEditorProps) {
   const [saving, setSaving] = useState(false)
   const [syncingTasks, setSyncingTasks] = useState(false)
   const [runningSkill, setRunningSkill] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const { undoKey, commitDoc, editSource, appendBlock, toggleTask } =
+    useProjectDocUndo(project.id, doc, setDoc)
+  const openAsset = (assetId: string) => navigate(buildLibraryUrl({ asset: assetId }))
 
-  const translationsQuery = useQuery({
+  const { data: translationData } = useQuery({
     queryKey: translationQueryKeys.entity('project', project.id),
     queryFn: ({ signal }) => listTranslations('project', project.id, signal),
     retry: false,
     staleTime: 20_000,
   })
-  const translations = useMemo(
-    () => translationsQuery.data?.items ?? [],
-    [translationsQuery.data?.items],
-  )
+  const translations = useMemo(() => translationData?.items ?? [], [translationData?.items])
 
   const vaultCatalogQuery = useQuery({
     queryKey: queryKeys.vaultAssets({ limit: 50 }),
@@ -124,6 +126,14 @@ export function ProjectEditor(props: ProjectEditorProps) {
     [dirty, doc, onUpdated, project.id, project.title, pushToast, qc, readOnly, saving, summary, t, title],
   )
 
+  const applySnapshot = (snap: RevisionSnapshot) => {
+    setTitle(snap.title)
+    setSummary(snap.summary)
+    setDoc(snap.doc)
+    setSavedSnapshot(snap)
+    onUpdated()
+  }
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
@@ -146,10 +156,7 @@ export function ProjectEditor(props: ProjectEditorProps) {
     try {
       await promoteProject(project.id, { stage, cascade_assets: true })
       onUpdated()
-      pushToast({
-        tone: 'success',
-        title: t('build.promotedToast', { stage: t(`stage.${stage}` as const) }),
-      })
+      pushToast({ tone: 'success', title: t('build.promotedToast', { stage: t(`stage.${stage}` as const) }) })
       if (stage === 'monetized') navigate('/monetize')
     } catch (err) {
       pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
@@ -176,16 +183,13 @@ export function ProjectEditor(props: ProjectEditorProps) {
         }
         onUpdated()
       }
-      void qc.invalidateQueries({ queryKey: tasksQueryKeys.all })
-      void qc.invalidateQueries({ queryKey: topicsQueryKeys.all })
-      void qc.invalidateQueries({ queryKey: ['tagEntities'] })
-      void qc.invalidateQueries({ queryKey: MENTION_CANDIDATES_QUERY_KEY })
+      for (const queryKey of [tasksQueryKeys.all, topicsQueryKeys.all, ['tagEntities'], MENTION_CANDIDATES_QUERY_KEY]) {
+        void qc.invalidateQueries({ queryKey })
+      }
+      const synced = res.synced > 0
       pushToast({
-        tone: res.synced > 0 ? 'success' : 'info',
-        title:
-          res.synced > 0
-            ? mbt('build.syncTasksSuccess', { count: res.synced })
-            : mbt('build.syncTasksEmpty'),
+        tone: synced ? 'success' : 'info',
+        title: synced ? mbt('build.syncTasksSuccess', { count: res.synced }) : mbt('build.syncTasksEmpty'),
       })
     } catch (err) {
       pushToast({
@@ -210,10 +214,10 @@ export function ProjectEditor(props: ProjectEditorProps) {
             ? `请为「${title}」整理结构化的实现蓝图`
             : `Synthesize a structured realization blueprint for "${title}"`,
       })
-      if (run.response_markdown) {
-        setDoc((prev) =>
-          prev.trim() ? `${prev.trim()}\n\n---\n\n${run.response_markdown}` : run.response_markdown,
-        )
+      const markdown = run.response_markdown
+      if (markdown) {
+        const append = (prev: string) => (prev.trim() ? `${prev.trim()}\n\n---\n\n${markdown}` : markdown)
+        commitDoc(append, t('build.runBlueprintSkill'), 'skill')
       }
       void qc.invalidateQueries({ queryKey: queryKeys.skillRunsAll })
       pushToast({ tone: 'success', title: t('build.runBlueprintSkill') })
@@ -243,18 +247,14 @@ export function ProjectEditor(props: ProjectEditorProps) {
       const end = el.selectionEnd ?? start
       const snippet = `${start > 0 && doc[start - 1] !== '\n' ? '\n' : ''}${token}\n`
       const res = applyMarkdownSnippet(doc, start, end, snippet, snippet.length, snippet.length)
-      setDoc(res.nextValue)
+      editSource(res.nextValue)
       requestAnimationFrame(() => {
         textareaRef.current?.focus()
         textareaRef.current?.setSelectionRange(res.nextStart, res.nextEnd)
       })
       return
     }
-    setDoc((prev) => (prev.trim() ? `${prev.replace(/\s+$/, '')}\n\n${token}\n` : `${token}\n`))
-  }
-
-  const handleToggleTask = (lineIndex: number, nextChecked: boolean) => {
-    if (!readOnly) setDoc((prev) => toggleMarkdownTaskAtLine(prev, lineIndex, nextChecked))
+    appendBlock(`${token}\n`)
   }
 
   const activeTargetLocale: TranslationLocale =
@@ -294,6 +294,7 @@ export function ProjectEditor(props: ProjectEditorProps) {
         formatBarOpen={formatBarOpen}
         onToggleFormatBar={() => setFormatBarOpen((v) => !v)}
         onInsertAssetRef={insertRefAtCursor}
+        onOpenHistory={() => setHistoryOpen(true)}
       />
 
       {bilingualView === 'original' ? (
@@ -302,9 +303,8 @@ export function ProjectEditor(props: ProjectEditorProps) {
             <MarkdownFormatBar
               textareaRef={textareaRef}
               value={doc}
-              onChange={setDoc}
+              onChange={editSource}
               projectAssets={project.assets ?? []}
-              disabled={readOnly}
             />
           )}
 
@@ -312,12 +312,13 @@ export function ProjectEditor(props: ProjectEditorProps) {
             <LiveMarkdownEditor
               value={doc}
               onChange={setDoc}
+              undoKey={undoKey}
               readOnly={readOnly}
               placeholder={t('build.blueprintPlaceholder')}
               projectAssets={project.assets ?? []}
               assetTitleMap={assetTitleMap}
               assetMetaMap={assetMetaMap}
-              onAssetClick={(assetId) => navigate(buildLibraryUrl({ asset: assetId }))}
+              onAssetClick={openAsset}
             />
           ) : (
             <div
@@ -334,14 +335,14 @@ export function ProjectEditor(props: ProjectEditorProps) {
                     data-testid="build-blueprint-textarea"
                     value={doc}
                     disabled={readOnly}
-                    onChange={(e) => setDoc(e.target.value)}
+                    onChange={(e) => editSource(e.target.value)}
                     placeholder={t('build.blueprintPlaceholder')}
                     className="h-full min-h-0 w-full flex-1 resize-none bg-[var(--bg-canvas)] px-5 pt-4 pb-24 font-mono text-xs leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
                   />
                   <MarkdownMentionPopover
                     textareaRef={textareaRef}
                     value={doc}
-                    onChange={setDoc}
+                    onChange={editSource}
                     projectAssets={project.assets ?? []}
                     disabled={readOnly}
                   />
@@ -355,13 +356,14 @@ export function ProjectEditor(props: ProjectEditorProps) {
                     emptyText={t('build.blueprintPlaceholder')}
                     assetTitleMap={assetTitleMap}
                     assetMetaMap={assetMetaMap}
-                    onAssetClick={(assetId) => navigate(buildLibraryUrl({ asset: assetId }))}
-                    onToggleTask={readOnly ? undefined : handleToggleTask}
+                    onAssetClick={openAsset}
+                    onToggleTask={readOnly ? undefined : toggleTask}
                   />
                 </div>
               )}
             </div>
           )}
+          <MarkdownBacklinksBar projectId={project.id} />
         </div>
       ) : (
         <ProjectBilingualPane
@@ -379,9 +381,18 @@ export function ProjectEditor(props: ProjectEditorProps) {
           projectAssets={project.assets ?? []}
           assetTitleMap={assetTitleMap}
           assetMetaMap={assetMetaMap}
-          onAssetClick={(assetId) => navigate(buildLibraryUrl({ asset: assetId }))}
+          onAssetClick={openAsset}
         />
       )}
+
+      <ProjectRevisionsDrawer
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        projectId={project.id}
+        readOnly={readOnly}
+        current={{ title, summary, doc }}
+        onApply={applySnapshot}
+      />
     </div>
   )
 }

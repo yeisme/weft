@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Download, ListChecks, Loader2, Pilcrow, Plus, Save } from 'lucide-react'
+import { Check, Download, History, ListChecks, Loader2, Pilcrow, Plus, Save } from 'lucide-react'
 import type { TranslationDTO, TranslationLocale } from '../../api/endpoints/translate'
 import type { CreatorProjectDTO, ProjectStage } from '../../api/types.gen'
 import { BilingualBar, type BilingualViewMode } from '../../components/translation/BilingualBar'
@@ -51,6 +51,7 @@ export interface ProjectEditorHeaderProps {
   formatBarOpen: boolean
   onToggleFormatBar: () => void
   onInsertAssetRef: (assetId: string, title?: string) => void
+  onOpenHistory: () => void
   onUpdated: () => void
 }
 
@@ -91,6 +92,7 @@ export function ProjectEditorHeader(props: ProjectEditorHeaderProps) {
     formatBarOpen,
     onToggleFormatBar,
     onInsertAssetRef,
+    onOpenHistory,
     onUpdated,
   } = props
 
@@ -267,6 +269,17 @@ export function ProjectEditorHeader(props: ProjectEditorHeaderProps) {
         />
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="xs"
+            variant="ghost"
+            data-testid="build-history-btn"
+            title={t('revisions.openTitle')}
+            onClick={onOpenHistory}
+          >
+            <History className="h-3 w-3" />
+            <span>{t('revisions.open')}</span>
+          </Button>
+
           <LinkedAssetsPopoverButton
             project={project}
             readOnly={readOnly}

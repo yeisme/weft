@@ -10,6 +10,8 @@ export type NonAssetEntityKind = 'task' | 'topic' | 'module'
 
 export type InlineWeftToken =
   | { kind: 'text'; value: string }
+  | { kind: 'highlight'; value: string; raw: string }
+  | { kind: 'wikilink'; target: string; label: string; raw: string }
   | { kind: 'var'; name: string; raw: string }
   | { kind: 'asset'; assetId: string; label?: string; raw: string }
   | {
@@ -147,8 +149,26 @@ const READABLE_WEFT_REF_RE =
 const BARE_WEFT_REF_RE =
   /^weft:\/\/(asset|task|topic|module)\/([a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*)$/
 
-const INLINE_TOKEN_RE =
-  /(\{\{[a-zA-Z0-9_.-]+\}\}|@\[[^\]]+\]\(weft:\/\/(?:asset|task|topic|module)\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\)|weft:\/\/(?:asset|task|topic|module)\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*|#[\p{L}\p{N}_](?:[\p{L}\p{N}_:-]{0,46}[\p{L}\p{N}_])?)/gu
+/**
+ * Obsidian-style `==highlight==`. The delimiters must hug non-space text, so prose such as
+ * `a == b == c` is never mistaken for a highlight. Shared with the inline renderer so nested
+ * formatting (`==**bold** text==`) resolves with the same rule.
+ */
+export const HIGHLIGHT_RE_SOURCE = String.raw`==(?!\s)[^=\n]*[^=\s]==`
+
+const INLINE_TOKEN_RE = new RegExp(
+  String.raw`(${HIGHLIGHT_RE_SOURCE}|\[\[[^\]\n]+\]\]|\{\{[a-zA-Z0-9_.-]+\}\}|@\[[^\]]+\]\(weft:\/\/(?:asset|task|topic|module)\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\)|weft:\/\/(?:asset|task|topic|module)\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*|#[\p{L}\p{N}_](?:[\p{L}\p{N}_:-]{0,46}[\p{L}\p{N}_])?)`,
+  'gu',
+)
+
+/** Splits `[[target|alias]]` (inner text only) into a trimmed target and display label. */
+export function parseWikilinkInner(inner: string): { target: string; label: string } | null {
+  const pipe = inner.indexOf('|')
+  const target = (pipe === -1 ? inner : inner.slice(0, pipe)).trim()
+  if (!target) return null
+  const alias = pipe === -1 ? '' : inner.slice(pipe + 1).trim()
+  return { target, label: alias || target }
+}
 
 const TAG_BOUNDARY_RE = /[\s（(【[：:，,、；;]/u
 
@@ -189,7 +209,13 @@ export function parseInlineWeftTokens(text: string): InlineWeftToken[] {
     }
     const raw = match[0]
 
-    if (raw.startsWith('{{') && raw.endsWith('}}')) {
+    if (raw.startsWith('==') && raw.endsWith('==')) {
+      out.push({ kind: 'highlight', value: raw.slice(2, -2), raw })
+    } else if (raw.startsWith('[[') && raw.endsWith(']]')) {
+      const link = parseWikilinkInner(raw.slice(2, -2))
+      if (link) out.push({ kind: 'wikilink', target: link.target, label: link.label, raw })
+      else pushTextToken(out, raw)
+    } else if (raw.startsWith('{{') && raw.endsWith('}}')) {
       out.push({ kind: 'var', name: raw.slice(2, -2), raw })
     } else if (raw.startsWith('@[')) {
       const readable = READABLE_WEFT_REF_RE.exec(raw)
@@ -244,15 +270,49 @@ export function parseInlineWeftTokens(text: string): InlineWeftToken[] {
   return out
 }
 
-const ALERT_RE = /^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/i
+const ALERT_RE = /^\s*\[!([A-Za-z]+)\]([+-])?/
 
-export function parseAlertMarker(text: string): { kind: AlertKind; remainder: string } | null {
+/** Obsidian callout type aliases folded onto the five themed alert kinds. */
+const ALERT_KIND_ALIASES: Record<string, AlertKind> = {
+  NOTE: 'NOTE',
+  INFO: 'NOTE',
+  TIP: 'TIP',
+  SUCCESS: 'TIP',
+  IMPORTANT: 'IMPORTANT',
+  WARNING: 'WARNING',
+  WARN: 'WARNING',
+  CAUTION: 'CAUTION',
+  DANGER: 'CAUTION',
+}
+
+export interface AlertMarker {
+  kind: AlertKind
+  /** `+` → collapsible & open, `-` → collapsible & closed, null → always expanded. */
+  fold: 'open' | 'closed' | null
+  /** Custom Obsidian title (`> [!tip]- Title`); empty when the themed default label applies. */
+  title: string
+  /** Body markdown following the marker/title line. */
+  remainder: string
+}
+
+/**
+ * Parses a blockquote body that starts with `[!kind]`, `[!kind]+` or `[!kind]-`.
+ * - Collapsible markers, or a marker line followed by more lines, treat the rest of the first
+ *   line as the Obsidian title.
+ * - A lone `> [!TIP] text` line keeps the original GitHub-style meaning: `text` is the body.
+ */
+export function parseAlertMarker(text: string): AlertMarker | null {
   const m = ALERT_RE.exec(text)
   if (!m) return null
-  return {
-    kind: m[1].toUpperCase() as AlertKind,
-    remainder: text.slice(m[0].length),
-  }
+  const kind = ALERT_KIND_ALIASES[m[1].toUpperCase()]
+  if (!kind) return null
+  const fold = m[2] === '+' ? 'open' : m[2] === '-' ? 'closed' : null
+  const rest = text.slice(m[0].length)
+  const newline = rest.indexOf('\n')
+  const firstLine = (newline === -1 ? rest : rest.slice(0, newline)).trim()
+  const after = newline === -1 ? '' : rest.slice(newline + 1)
+  if (fold === null && newline === -1) return { kind, fold, title: '', remainder: firstLine }
+  return { kind, fold, title: firstLine, remainder: after }
 }
 
 const CODE_KEYWORDS = new Set([

@@ -1,0 +1,302 @@
+import { useEffect, useRef, useState, type DragEvent, type HTMLAttributes } from 'react'
+import { createPortal } from 'react-dom'
+import {
+  ArrowDown,
+  ArrowUp,
+  CheckSquare,
+  Code2,
+  Copy,
+  GripVertical,
+  Heading1,
+  Heading2,
+  Heading3,
+  Info,
+  Pilcrow,
+  Plus,
+  Quote,
+  Trash2,
+  type LucideIcon,
+} from 'lucide-react'
+import { useI18n, type TranslationKey } from '../../i18n'
+import type { SourceBlockKind } from './liveMarkdownBlocks'
+
+export type BlockAction =
+  | { type: 'insert' }
+  | { type: 'move'; delta: -1 | 1 }
+  | { type: 'convert'; kind: SourceBlockKind }
+  | { type: 'duplicate' }
+  | { type: 'delete' }
+
+const DRAG_MIME = 'application/x-weft-md-block'
+const MENU_WIDTH = 208
+const MENU_HEIGHT = 372
+
+const TURN_INTO: ReadonlyArray<{ kind: SourceBlockKind; label: TranslationKey; icon: LucideIcon }> = [
+  { kind: 'paragraph', label: 'mdx.gutter.text', icon: Pilcrow },
+  { kind: 'h1', label: 'mdx.gutter.h1', icon: Heading1 },
+  { kind: 'h2', label: 'mdx.gutter.h2', icon: Heading2 },
+  { kind: 'h3', label: 'mdx.gutter.h3', icon: Heading3 },
+  { kind: 'checklist', label: 'mdx.gutter.checklist', icon: CheckSquare },
+  { kind: 'callout', label: 'mdx.gutter.callout', icon: Info },
+  { kind: 'quote', label: 'mdx.gutter.quote', icon: Quote },
+  { kind: 'code', label: 'mdx.gutter.code', icon: Code2 },
+]
+
+const menuItems = () =>
+  Array.from(
+    document.querySelectorAll<HTMLElement>('[data-md-block-menu] [role="menuitem"]:not(:disabled)'),
+  )
+
+export interface DropTarget {
+  index: number
+  after: boolean
+}
+
+/** HTML5 drag-and-drop reorder state shared by the grip handles and the block drop zones. */
+export function useBlockReorder(onMove: (from: number, to: number) => void) {
+  const [dragFrom, setDragFrom] = useState<number | null>(null)
+  const [dropAt, setDropAt] = useState<DropTarget | null>(null)
+
+  const end = () => {
+    setDragFrom(null)
+    setDropAt(null)
+  }
+  const isAfter = (e: DragEvent<HTMLElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    return e.clientY > rect.top + rect.height / 2
+  }
+
+  return {
+    dragFrom,
+    dropAt,
+    handleProps: (index: number): HTMLAttributes<HTMLButtonElement> => ({
+      draggable: true,
+      onDragStart: (e) => {
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move'
+          e.dataTransfer.setData(DRAG_MIME, String(index))
+        }
+        setDragFrom(index)
+      },
+      onDragEnd: end,
+    }),
+    targetProps: (index: number): HTMLAttributes<HTMLElement> => ({
+      onDragOver: (e) => {
+        if (dragFrom === null) return
+        e.preventDefault()
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+        const after = isAfter(e)
+        setDropAt((prev) => (prev?.index === index && prev.after === after ? prev : { index, after }))
+      },
+      onDrop: (e) => {
+        if (dragFrom === null) return
+        e.preventDefault()
+        const slot = index + (isAfter(e) ? 1 : 0)
+        const to = slot > dragFrom ? slot - 1 : slot
+        const from = dragFrom
+        end()
+        if (to !== from) onMove(from, to)
+      },
+    }),
+  }
+}
+
+export interface LiveBlockGutterProps {
+  index: number
+  /** Frontmatter stays on top: no drag, move, convert or duplicate. */
+  pinned?: boolean
+  canMoveUp: boolean
+  canMoveDown: boolean
+  onAction: (action: BlockAction) => void
+  handleProps?: HTMLAttributes<HTMLButtonElement>
+}
+
+export function LiveBlockGutter({
+  index,
+  pinned = false,
+  canMoveUp,
+  canMoveDown,
+  onAction,
+  handleProps,
+}: LiveBlockGutterProps) {
+  const { t } = useI18n()
+  const gripRef = useRef<HTMLButtonElement>(null)
+  const [menu, setMenu] = useState<{ top: number; left: number } | null>(null)
+
+  useEffect(() => {
+    if (!menu) return
+    menuItems()[0]?.focus()
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Element | null
+      if (!target?.closest('[data-md-block-menu]') && !gripRef.current?.contains(target)) {
+        setMenu(null)
+      }
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenu(null)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [menu])
+
+  const toggleMenu = () => {
+    if (menu) {
+      setMenu(null)
+      return
+    }
+    const rect = gripRef.current?.getBoundingClientRect()
+    if (!rect) return
+    const fitsBelow = rect.bottom + 4 + MENU_HEIGHT <= window.innerHeight - 12
+    setMenu({
+      top: fitsBelow ? rect.bottom + 4 : Math.max(12, rect.top - MENU_HEIGHT - 4),
+      left: Math.max(12, Math.min(rect.left, window.innerWidth - MENU_WIDTH - 12)),
+    })
+  }
+  const run = (action: BlockAction) => {
+    setMenu(null)
+    onAction(action)
+  }
+
+  const itemClass =
+    'flex w-full items-center gap-2 rounded-[8px] px-2 py-1.5 text-left text-xs text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:pointer-events-none disabled:opacity-35 cursor-pointer'
+  const gutterButton =
+    'flex h-5 w-5 items-center justify-center rounded-[5px] text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-active)] hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer'
+
+  return (
+    <div
+      data-testid={`md-block-gutter-${index}`}
+      data-open={menu ? 'true' : 'false'}
+      onKeyDown={(e) => {
+        // Keep Enter/Space on gutter controls from bubbling into the block's click-to-edit handler.
+        e.stopPropagation()
+        if (e.key === 'Escape') {
+          setMenu(null)
+          gripRef.current?.focus()
+        } else if (menu && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+          e.preventDefault()
+          const items = menuItems()
+          if (items.length === 0) return
+          const at = items.indexOf(document.activeElement as HTMLElement)
+          const step = e.key === 'ArrowDown' ? 1 : -1
+          items[(at + step + items.length) % items.length]?.focus()
+        }
+      }}
+      className="absolute top-0.5 -left-[2.9rem] flex items-center gap-0.5 opacity-0 transition-opacity group-hover/blk:opacity-100 group-focus-within/blk:opacity-100 data-[open=true]:opacity-100"
+    >
+      <button
+        type="button"
+        data-testid={`md-block-insert-${index}`}
+        title={t('mdx.gutter.insert')}
+        aria-label={t('mdx.gutter.insert')}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={(e) => {
+          e.stopPropagation()
+          run({ type: 'insert' })
+        }}
+        className={gutterButton}
+      >
+        <Plus className="h-3.5 w-3.5" />
+      </button>
+      <button
+        ref={gripRef}
+        type="button"
+        data-testid={`md-block-handle-${index}`}
+        title={t('mdx.gutter.drag')}
+        aria-label={t('mdx.gutter.menuTitle')}
+        aria-haspopup="menu"
+        aria-expanded={menu !== null}
+        {...(pinned ? {} : handleProps)}
+        onClick={(e) => {
+          e.stopPropagation()
+          toggleMenu()
+        }}
+        className={`${gutterButton} ${pinned ? '' : 'cursor-grab active:cursor-grabbing'}`}
+      >
+        <GripVertical className="h-3.5 w-3.5" />
+      </button>
+
+      {menu &&
+        createPortal(
+          <div
+            role="menu"
+            data-md-block-menu=""
+            data-testid="md-block-menu"
+            aria-label={t('mdx.gutter.menuTitle')}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={(e) => e.stopPropagation()}
+            style={{ top: menu.top, left: menu.left, width: MENU_WIDTH }}
+            className="fixed z-[70] max-h-[min(26rem,calc(100vh-24px))] overflow-y-auto rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-float)]"
+          >
+            {!pinned && (
+              <>
+                <div className="px-2 pt-1 pb-0.5 text-[10px] font-semibold tracking-wide text-[var(--ink-3)]">
+                  {t('mdx.gutter.turnInto')}
+                </div>
+                {TURN_INTO.map(({ kind, label, icon: Icon }) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    role="menuitem"
+                    data-testid={`md-block-turn-${kind}`}
+                    onClick={() => run({ type: 'convert', kind })}
+                    className={itemClass}
+                  >
+                    <Icon className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{t(label)}</span>
+                  </button>
+                ))}
+                <div className="my-1 border-t border-[var(--line)]" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="md-block-move-up"
+                  disabled={!canMoveUp}
+                  onClick={() => run({ type: 'move', delta: -1 })}
+                  className={itemClass}
+                >
+                  <ArrowUp className="h-3.5 w-3.5 shrink-0" />
+                  <span>{t('mdx.gutter.moveUp')}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="md-block-move-down"
+                  disabled={!canMoveDown}
+                  onClick={() => run({ type: 'move', delta: 1 })}
+                  className={itemClass}
+                >
+                  <ArrowDown className="h-3.5 w-3.5 shrink-0" />
+                  <span>{t('mdx.gutter.moveDown')}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="md-block-duplicate"
+                  onClick={() => run({ type: 'duplicate' })}
+                  className={itemClass}
+                >
+                  <Copy className="h-3.5 w-3.5 shrink-0" />
+                  <span>{t('mdx.gutter.duplicate')}</span>
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              role="menuitem"
+              data-testid="md-block-delete"
+              onClick={() => run({ type: 'delete' })}
+              className={`${itemClass} hover:!text-[var(--danger)]`}
+            >
+              <Trash2 className="h-3.5 w-3.5 shrink-0" />
+              <span>{t('mdx.gutter.delete')}</span>
+            </button>
+          </div>,
+          document.body,
+        )}
+    </div>
+  )
+}
