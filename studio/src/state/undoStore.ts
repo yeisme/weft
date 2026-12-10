@@ -1,11 +1,17 @@
 import { create } from 'zustand'
 
-export const MAX_UNDO_ENTRIES = 30
+export const MAX_UNDO_ENTRIES = 60
+export const COALESCE_WINDOW_MS = 1500
 export const WEFT_REGISTER_UNDO_EVENT = 'weft:register-undo'
+
+export type UndoScope = 'vault' | 'markdown' | 'canvas' | 'audio' | 'tasks' | 'system'
 
 export interface UndoEntryInput {
   id?: string
   label: string
+  scope?: UndoScope
+  coalesceKey?: string
+  serverChangeId?: string
   timestamp?: number
   undo: () => Promise<void> | void
   redo: () => Promise<void> | void
@@ -14,6 +20,9 @@ export interface UndoEntryInput {
 export interface UndoEntry {
   id: string
   label: string
+  scope: UndoScope
+  coalesceKey?: string
+  serverChangeId?: string
   timestamp: number
   undo: () => Promise<void> | void
   redo: () => Promise<void> | void
@@ -26,6 +35,8 @@ export interface UndoStoreState {
   push: (entry: UndoEntryInput) => string
   undo: () => Promise<UndoEntry | null>
   redo: () => Promise<UndoEntry | null>
+  jumpToPast: (countFromTop: number) => Promise<UndoEntry | null>
+  jumpToFuture: (countFromTop: number) => Promise<UndoEntry | null>
   clear: () => void
 }
 
@@ -35,6 +46,9 @@ function makeEntry(input: UndoEntryInput): UndoEntry {
   return {
     id: input.id?.trim() || `undo-${Date.now()}-${++undoSeq}`,
     label: input.label.trim() || 'Action',
+    scope: input.scope ?? 'system',
+    coalesceKey: input.coalesceKey,
+    serverChangeId: input.serverChangeId,
     timestamp: input.timestamp ?? Date.now(),
     undo: input.undo,
     redo: input.redo,
@@ -48,11 +62,35 @@ export const useUndoStore = create<UndoStoreState>((set, get) => ({
 
   push: (input) => {
     const entry = makeEntry(input)
-    set((s) => ({
-      past: [...s.past, entry].slice(-MAX_UNDO_ENTRIES),
-      future: [],
-    }))
-    return entry.id
+    let id = entry.id
+    set((s) => {
+      const prev = s.past[s.past.length - 1]
+      if (
+        prev &&
+        entry.coalesceKey &&
+        prev.coalesceKey === entry.coalesceKey &&
+        entry.timestamp - prev.timestamp <= COALESCE_WINDOW_MS
+      ) {
+        // Keep earliest undo (baseline before burst) and latest redo/timestamp/label.
+        id = prev.id
+        const merged: UndoEntry = {
+          ...prev,
+          label: entry.label,
+          timestamp: entry.timestamp,
+          redo: entry.redo,
+          serverChangeId: entry.serverChangeId ?? prev.serverChangeId,
+        }
+        return {
+          past: [...s.past.slice(0, -1), merged],
+          future: [],
+        }
+      }
+      return {
+        past: [...s.past, entry].slice(-MAX_UNDO_ENTRIES),
+        future: [],
+      }
+    })
+    return id
   },
 
   undo: async () => {
@@ -103,6 +141,26 @@ export const useUndoStore = create<UndoStoreState>((set, get) => ({
     }
   },
 
+  jumpToPast: async (countFromTop) => {
+    let last: UndoEntry | null = null
+    for (let i = 0; i <= countFromTop; i += 1) {
+      const entry = await get().undo()
+      if (!entry) break
+      last = entry
+    }
+    return last
+  },
+
+  jumpToFuture: async (countFromTop) => {
+    let last: UndoEntry | null = null
+    for (let i = 0; i <= countFromTop; i += 1) {
+      const entry = await get().redo()
+      if (!entry) break
+      last = entry
+    }
+    return last
+  },
+
   clear: () => set({ past: [], future: [], busy: false }),
 }))
 
@@ -121,6 +179,9 @@ function handleRegisterUndoEvent(evt: Event): void {
   useUndoStore.getState().push({
     id: detail.id,
     label: typeof detail.label === 'string' && detail.label.trim() ? detail.label : 'Action',
+    scope: detail.scope,
+    coalesceKey: detail.coalesceKey,
+    serverChangeId: detail.serverChangeId,
     timestamp: detail.timestamp,
     undo: detail.undo,
     redo: detail.redo,

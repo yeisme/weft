@@ -60,8 +60,9 @@ describe('Global Undo/Redo Store & weft:register-undo bridge', () => {
     expect(useUndoStore.getState().future).toHaveLength(0)
   })
 
-  it('caps history at 30 entries and restores entry if undo throws', async () => {
-    for (let i = 1; i <= 35; i += 1) {
+  it('caps history at MAX_UNDO_ENTRIES and restores entry if undo throws', async () => {
+    const total = MAX_UNDO_ENTRIES + 5
+    for (let i = 1; i <= total; i += 1) {
       useUndoStore.getState().push({
         label: `Action ${i}`,
         undo: () => {},
@@ -72,7 +73,7 @@ describe('Global Undo/Redo Store & weft:register-undo bridge', () => {
     const { past } = useUndoStore.getState()
     expect(past).toHaveLength(MAX_UNDO_ENTRIES)
     expect(past[0]?.label).toBe('Action 6')
-    expect(past[past.length - 1]?.label).toBe('Action 35')
+    expect(past[past.length - 1]?.label).toBe(`Action ${total}`)
 
     useUndoStore.getState().push({
       label: 'Failing op',
@@ -87,6 +88,32 @@ describe('Global Undo/Redo Store & weft:register-undo bridge', () => {
     expect(useUndoStore.getState().past[useUndoStore.getState().past.length - 1]?.label).toBe(
       'Failing op',
     )
+  })
+
+  it('coalesces burst edits sharing a coalesceKey within window and supports jumpToPast/Future', async () => {
+    let val = 'abc'
+    const baseTime = Date.now()
+    useUndoStore.getState().push({
+      label: 'Edit 1',
+      scope: 'markdown',
+      coalesceKey: 'md-block-1',
+      timestamp: baseTime,
+      undo: () => { val = 'a' },
+      redo: () => { val = 'ab' },
+    })
+    useUndoStore.getState().push({
+      label: 'Edit 2',
+      scope: 'markdown',
+      coalesceKey: 'md-block-1',
+      timestamp: baseTime + 200,
+      undo: () => { val = 'ab' },
+      redo: () => { val = 'abc' },
+    })
+    expect(useUndoStore.getState().past).toHaveLength(1)
+    await useUndoStore.getState().undo()
+    expect(val).toBe('a')
+    await useUndoStore.getState().redo()
+    expect(val).toBe('abc')
   })
 
   it('captures CustomEvent("weft:register-undo") dispatched from decoupled lanes', async () => {

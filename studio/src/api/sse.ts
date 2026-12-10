@@ -4,7 +4,9 @@ import { recordAgentEvent } from '../features/ai/agentStream'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
 import { acpQueryKeys } from './endpoints/acp'
+import { audioQueryKeys } from './endpoints/audio'
 import { canvasQueryKeys } from './endpoints/canvas'
+import { historyQueryKeys } from './endpoints/changes'
 import { deployQueryKeys } from './endpoints/deploy'
 import { engineQueryKeys } from './endpoints/engine'
 import { remoteAcpQueryKeys } from './endpoints/remoteAcp'
@@ -229,10 +231,12 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
 
     case 'creator.change': {
       void qc.invalidateQueries({ queryKey: queryKeys.changes })
+      void qc.invalidateQueries({ queryKey: historyQueryKeys.trash })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
       void qc.invalidateQueries({ queryKey: queryKeys.tags })
       void qc.invalidateQueries({ queryKey: queryKeys.insights })
+      void qc.invalidateQueries({ queryKey: audioQueryKeys.library })
       void qc.invalidateQueries({ queryKey: MENTION_CANDIDATES_QUERY_KEY })
       void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
       return
@@ -378,6 +382,12 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       return
     }
 
+    case 'audio.updated': {
+      void qc.invalidateQueries({ queryKey: audioQueryKeys.library })
+      void qc.invalidateQueries({ queryKey: audioQueryKeys.playlists })
+      return
+    }
+
     case 'sync.status':
     case 'sync.conflict': {
       void qc.invalidateQueries({ queryKey: ['runtime', 'info'] })
@@ -470,6 +480,7 @@ export class WeftEventStream {
       'canvas.updated',
       'acp.remote.node',
       'license.updated',
+      'audio.updated',
       'sync.status',
       'sync.conflict',
       'daemon.state',
