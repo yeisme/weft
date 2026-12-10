@@ -123,7 +123,10 @@ type ChangeLogEntry struct {
 	Summary         string    `json:"summary"`
 	AffectedCount   int       `json:"affected_count"`
 	UndoPayloadJSON string    `json:"-"`
+	RedoPayloadJSON string    `json:"-"`
+	EntityKind     string    `json:"entity_kind,omitempty"`
 	Undone          bool      `json:"undone"`
+	UndoneAt       time.Time `json:"undone_at,omitempty"`
 	CreatedAt       time.Time `json:"created_at"`
 }
 

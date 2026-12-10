@@ -16,7 +16,9 @@ import (
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/kernel"
 	"github.com/yeisme/weft/internal/translate"
+	"github.com/yeisme/weft/internal/vault/analyze"
 	"github.com/yeisme/weft/internal/vault/store"
+	"github.com/yeisme/weft/pkg/apitypes"
 )
 
 const starterPackSlug = "editorial-design-kit-pack"
@@ -166,11 +168,27 @@ func (s *Server) handleStarterSeed(w http.ResponseWriter, r *http.Request) {
 		enTitle: "Bauhaus Precision Mark", enNote: "Geometric vector emblem built on a 24px modular square.", enSummary: "Clean geometric brand mark ready for favicons, stamps, and cover cards.",
 		zhTitle: "包豪斯几何模数印记", zhNote: "基于 24px 方形模数绘制的极简矢量几何标志。", zhSummary: "可直接用于应用图标、封面徽章与版面印记的矢量原型。",
 	})
+	wav1 := makeHiResMusicalWAV(48000, 24, 3.0, []float64{261.63, 329.63, 392.00, 493.88, 587.33}, 1.2)
+	wav2 := makeHiResMusicalWAV(48000, 24, 3.2, []float64{220.00, 261.63, 329.63, 440.00}, 2.4)
+	wav3 := makeHiResMusicalWAV(48000, 24, 3.4, []float64{293.66, 369.99, 440.00, 554.37}, 0.8)
+
 	idAudio, _ := seedAsset(bilingualStarterAsset{
-		filename: "warm-rhodes-chord.wav", stage: domain.StageBuilding, rating: 4, src: domain.SourceLocal, rights: domain.RightsLicensed,
-		tags: []string{"audio", "ambient", "sound-design"}, data: makeWarmChordWAV(),
-		enTitle: "Warm Rhodes Chord Bed", enNote: "Synthesized Cmaj9 harmonic pad (1.6s, 22kHz PCM) for subtle UI feedback & reel intros.", enSummary: "Gentle harmonic chord texture with smooth attack/release envelope.",
-		zhTitle: "温暖电钢和弦铺底音色", zhNote: "合成 Cmaj9 泛音和弦（1.6 秒，22kHz PCM），适合界面轻反馈与短片片头。", zhSummary: "起音柔和、尾音克制的环境铺底和弦素材。",
+		filename: "warm-rhodes-chord.wav", stage: domain.StageBuilding, rating: 5, src: domain.SourceLocal, rights: domain.RightsLicensed,
+		tags: []string{"audio", "ambient", "sound-design", "hires"}, data: wav1,
+		enTitle: "Warm Rhodes Chord Bed", enNote: "Synthesized Cmaj9 harmonic pad (3.0s, 48kHz/24-bit PCM) for subtle UI feedback & reel intros.", enSummary: "Gentle harmonic chord texture with smooth attack/release envelope.",
+		zhTitle: "温暖电钢和弦铺底音色", zhNote: "合成 Cmaj9 泛音和弦（3.0 秒，48kHz/24-bit PCM），适合界面轻反馈与短片片头。", zhSummary: "起音柔和、尾音克制的环境铺底和弦素材。",
+	})
+	idAudio2, _ := seedAsset(bilingualStarterAsset{
+		filename: "midnight-tape-rain-pulse.wav", stage: domain.StageCurated, rating: 5, src: domain.SourceLocal, rights: domain.RightsLicensed,
+		tags: []string{"audio", "ambient", "tape", "hires"}, data: wav2,
+		enTitle: "Midnight Tape Rain Pulse", enNote: "Warm analog pulse bed (3.2s, 48kHz/24-bit PCM) for late-night studio focus.", enSummary: "Soft rhythmic harmonic pulse with tape warmth.",
+		zhTitle: "午夜胶片雨声脉冲", zhNote: "温暖磁带脉冲铺底（3.2 秒，48kHz/24-bit PCM），适合深夜工作室专注。", zhSummary: "柔和的磁带质感和声脉冲素材。",
+	})
+	idAudio3, _ := seedAsset(bilingualStarterAsset{
+		filename: "morning-mist-synth-drift.wav", stage: domain.StageRealized, rating: 5, src: domain.SourceLocal, rights: domain.RightsLicensed,
+		tags: []string{"audio", "synth", "ambient", "hires"}, data: wav3,
+		enTitle: "Morning Mist Synth Drift", enNote: "Slow-blooming Dmaj9 synth drift (3.4s, 48kHz/24-bit PCM) for editorial reels.", enSummary: "Airy analog synthesizer drift with gentle shimmer.",
+		zhTitle: "晨雾合成器渐进和声", zhNote: "舒展的 Dmaj9 合成器渐进和声（3.4 秒，48kHz/24-bit PCM），适合画册短片配乐。", zhSummary: "通透轻盈的模拟合成器渐进和声。",
 	})
 	idNote, _ := seedAsset(bilingualStarterAsset{
 		filename: "creator-workbench-manifesto.md", lang: "markdown", stage: domain.StageCurated, rating: 5, src: domain.SourceLocal, rights: domain.RightsLicensed,
@@ -327,6 +345,7 @@ func (s *Server) handleStarterSeed(w http.ResponseWriter, r *http.Request) {
 
 	// M12 Starter Topics (2), Modules (6), and Tasks (6, incl. synced checklist + Agent task)
 	topicCount, moduleCount, taskCount := seedStarterM12(ctx, st, isZH, p1ID, p2ID, idGrid, idGrad, idSVG, idAudio, idNote, idCode, idWeb, idPrompt, idHTML)
+	seedStarterAudioLibrary(ctx, st, isZH, idAudio, idAudio2, idAudio3, idGrid, idGrad, wav1, wav2, wav3)
 	// M13 Starter Spatial Canvas Board (2 topic frames, linked task & asset cards, digest card, 4+ edges) + Sample Research Watch & Digest
 	canvasNodes, canvasEdges, researchWatches, researchDigests := seedStarterM13(ctx, st, isZH, idGrid, idGrad, idSVG, idWeb)
 
@@ -777,10 +796,75 @@ func makeObsidianHorizonPNG() []byte {
 	return buf.Bytes()
 }
 
-func makeWarmChordWAV() []byte {
-	const sr, durSec = 22050, 1.6
-	n := int(sr * durSec)
-	dataSize := n * 2
+func seedStarterAudioLibrary(ctx context.Context, st *store.Store, isZH bool, id1, id2, id3, cover1, cover2 string, wav1, wav2, wav3 []byte) {
+	type trackSpec struct {
+		id, artist, album, albumArtist, genre, coverID, accent, lyrics string
+		trackNum, year                                                 int
+		data                                                           []byte
+	}
+	specs := []trackSpec{
+		{
+			id: id1, artist: "Weft Studio Collective", album: "Late Night Paper & Tape", albumArtist: "Weft Studio Collective",
+			genre: "Ambient Rhodes", coverID: cover1, accent: "#D95D39", trackNum: 1, year: 2026, data: wav1,
+			lyrics: "[00:00.00]Warm paper desk under tungsten light\n[00:01.00]暖纸桌面与钨丝灯下的深夜草图\n[00:02.00]Cmaj9 Rhodes chords drifting through the room",
+		},
+		{
+			id: id2, artist: "Weft Studio Collective", album: "Late Night Paper & Tape", albumArtist: "Weft Studio Collective",
+			genre: "Tape Ambient", coverID: cover2, accent: "#C88A4B", trackNum: 2, year: 2026, data: wav2,
+			lyrics: "[00:00.00]Midnight rain against the studio glass\n[00:01.20]窗外细雨与磁带轻微的机械底噪\n[00:02.40]Steady pulse for deep focus",
+		},
+		{
+			id: id3, artist: "Kuro & Lin", album: "Swiss Paper Sessions", albumArtist: "Kuro & Lin",
+			genre: "Modular Synth", coverID: cover1, accent: "#5E7466", trackNum: 1, year: 2026, data: wav3,
+			lyrics: "[00:00.00]First morning light across the 12-column grid\n[00:01.50]晨雾漫过十二栏网格的留白\n[00:02.80]Analog drift in quiet 24-bit air",
+		},
+	}
+	for _, sp := range specs {
+		if sp.id == "" {
+			continue
+		}
+		a := analyze.AnalyzeAudio(sp.data, "audio/wav", "track.wav")
+		_ = st.UpsertAudioAnalysis(ctx, sp.id, "", a.DurationMS, a.Palette, analyze.AnalysisVersion, domain.AudioTrack{
+			AssetID:       sp.id,
+			Artist:        sp.artist,
+			Album:         sp.album,
+			AlbumArtist:   sp.albumArtist,
+			Genre:         sp.genre,
+			Codec:         a.Codec,
+			CoverAssetID:  sp.coverID,
+			AccentColor:   sp.accent,
+			LyricsLRC:     sp.lyrics,
+			TrackNum:      sp.trackNum,
+			DiscNum:       1,
+			ReleaseYear:   sp.year,
+			SampleRate:    a.SampleRate,
+			BitDepth:      a.BitDepth,
+			BitrateKbps:   a.BitrateKbps,
+			Channels:      a.Channels,
+			IsHiRes:       true,
+			DurationMS:    a.DurationMS,
+			WaveformPeaks: a.WaveformPeaks,
+		})
+	}
+	plName := "Late Night Focus"
+	plDesc := "Curated Hi-Res ambient & Rhodes beds for calm late-night studio sessions."
+	if isZH {
+		plName = "深夜创作专注"
+		plDesc = "精选高解析度电钢与环境声景，适合深夜画册排版与深度创作。"
+	}
+	_, _ = st.CreateAudioPlaylist(ctx, apitypes.CreateAudioPlaylistRequest{
+		Name:         plName,
+		Description:  plDesc,
+		CoverAssetID: cover1,
+		AccentColor:  "#D95D39",
+		TrackIDs:     []string{id1, id2, id3},
+	})
+}
+
+func makeHiResMusicalWAV(sr, bitDepth int, durSec float64, freqs []float64, pulseHz float64) []byte {
+	n := int(float64(sr) * durSec)
+	bytesPerSample := bitDepth / 8
+	dataSize := n * bytesPerSample
 	var buf bytes.Buffer
 	buf.Grow(44 + dataSize)
 	buf.WriteString("RIFF")
@@ -790,20 +874,31 @@ func makeWarmChordWAV() []byte {
 	_ = binary.Write(&buf, binary.LittleEndian, uint16(1))
 	_ = binary.Write(&buf, binary.LittleEndian, uint16(1))
 	_ = binary.Write(&buf, binary.LittleEndian, uint32(sr))
-	_ = binary.Write(&buf, binary.LittleEndian, uint32(sr*2))
-	_ = binary.Write(&buf, binary.LittleEndian, uint16(2))
-	_ = binary.Write(&buf, binary.LittleEndian, uint16(16))
+	_ = binary.Write(&buf, binary.LittleEndian, uint32(sr*bytesPerSample))
+	_ = binary.Write(&buf, binary.LittleEndian, uint16(bytesPerSample))
+	_ = binary.Write(&buf, binary.LittleEndian, uint16(bitDepth))
 	buf.WriteString("data")
 	_ = binary.Write(&buf, binary.LittleEndian, uint32(dataSize))
-	freqs := []float64{261.63, 329.63, 392.00, 493.88, 587.33}
 	for i := 0; i < n; i++ {
-		t := float64(i) / sr
-		env := math.Min(1, t/0.08) * math.Exp(-t*1.6)
+		t := float64(i) / float64(sr)
+		env := math.Min(1, t/0.12) * math.Exp(-t*0.55) * (0.7 + 0.3*math.Sin(2*math.Pi*pulseHz*t))
 		var v float64
 		for _, f := range freqs {
 			v += math.Sin(2 * math.Pi * f * t)
 		}
-		_ = binary.Write(&buf, binary.LittleEndian, int16(v/float64(len(freqs))*env*22000))
+		sample := (v / float64(len(freqs))) * env
+		if bitDepth == 24 {
+			iv := int32(sample * 5500000)
+			buf.WriteByte(byte(iv))
+			buf.WriteByte(byte(iv >> 8))
+			buf.WriteByte(byte(iv >> 16))
+		} else {
+			_ = binary.Write(&buf, binary.LittleEndian, int16(sample*22000))
+		}
 	}
 	return buf.Bytes()
+}
+
+func makeWarmChordWAV() []byte {
+	return makeHiResMusicalWAV(48000, 24, 3.0, []float64{261.63, 329.63, 392.00, 493.88, 587.33}, 1.2)
 }

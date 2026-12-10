@@ -29,6 +29,7 @@ const (
 	EventDaemonState     EventType = "daemon.state"
 	EventResync          EventType = "resync"
 	EventLicenseUpdated  EventType = "license.updated"
+	EventAudioUpdated    EventType = "audio.updated"
 )
 
 // Event is a sequenced domain event broadcast over SSE with Last-Event-ID support.

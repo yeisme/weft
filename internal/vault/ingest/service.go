@@ -162,7 +162,7 @@ func (s *Service) WaitIdle(ctx context.Context) error {
 }
 
 func (s *Service) enqueueAnalysis(task analyzeTask) {
-	if s.readOnly || !cas.IsRaster(task.blob.MIME) {
+	if s.readOnly || (!cas.IsRaster(task.blob.MIME) && task.blob.MediaKind != domain.MediaAudio && !strings.HasPrefix(task.blob.MIME, "audio/")) {
 		return
 	}
 	s.queueMu.Lock()
@@ -209,6 +209,44 @@ func (s *Service) workerLoop() {
 
 func (s *Service) runAnalysisTask(task analyzeTask) {
 	if s.ctx.Err() != nil {
+		return
+	}
+	if task.blob.MediaKind == domain.MediaAudio || strings.HasPrefix(task.blob.MIME, "audio/") {
+		res, err := analyze.AnalyzeAudioAndPersist(s.cas, task.blob)
+		if err != nil {
+			return
+		}
+		_ = s.store.UpsertAudioAnalysis(s.ctx, task.assetID, task.blob.SHA256, res.DurationMS, res.Palette, analyze.AnalysisVersion, domain.AudioTrack{
+			AssetID:       task.assetID,
+			Title:         res.Title,
+			Artist:        res.Artist,
+			Album:         res.Album,
+			AlbumArtist:   res.AlbumArtist,
+			Genre:         res.Genre,
+			Codec:         res.Codec,
+			AccentColor:   res.AccentColor,
+			LyricsLRC:     res.LyricsLRC,
+			TrackNum:      res.TrackNum,
+			DiscNum:       res.DiscNum,
+			ReleaseYear:   res.ReleaseYear,
+			SampleRate:    res.SampleRate,
+			BitDepth:      res.BitDepth,
+			BitrateKbps:   res.BitrateKbps,
+			Channels:      res.Channels,
+			IsHiRes:       res.IsHiRes,
+			DurationMS:    res.DurationMS,
+			WaveformPeaks: res.WaveformPeaks,
+		})
+		if s.onAnalyzed != nil && !s.readOnly && s.ctx.Err() == nil {
+			s.onAnalyzed(s.ctx, s.cas, s.store, task.blob.SHA256)
+		}
+		if task.assetID != "" {
+			s.notifyMutate("analyzed", task.assetID)
+			s.publishAssetEvent(s.ctx, "analyzed", task.assetID, task.revision)
+			if s.events != nil {
+				_, _ = s.events.Publish(s.ctx, domain.EventAudioUpdated, map[string]string{"asset_id": task.assetID})
+			}
+		}
 		return
 	}
 	res, err := analyze.AnalyzeAndPersist(s.cas, task.blob)
@@ -366,6 +404,11 @@ func (s *Service) OpenContent(ctx context.Context, id, variant string) (io.ReadS
 		return nil, ContentMeta{}, domain.NewError(domain.ErrNotFound, "asset blob metadata not found")
 	}
 	if !cas.IsRaster(asset.Blob.MIME) {
+		if asset.Blob.MediaKind == domain.MediaAudio && normVariant == "thumb256" {
+			if f, mimeType, size, openErr := s.cas.OpenDerived(asset.BlobSHA256, normVariant); openErr == nil {
+				return f, derivedMeta(asset, normVariant, mimeType, size), nil
+			}
+		}
 		normVariant = "original"
 	}
 	if normVariant == "original" {

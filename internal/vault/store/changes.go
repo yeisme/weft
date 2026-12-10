@@ -12,7 +12,7 @@ import (
 	"github.com/yeisme/weft/internal/domain"
 )
 
-const maxChangeLogRetention = 20
+const maxChangeLogRetention = 100
 
 type BatchMutationSpec struct {
 	Actor, Summary, AddCollectionID, RemoveCollectionID string
@@ -119,7 +119,21 @@ func (s *Store) BatchMutateAssets(ctx context.Context, spec BatchMutationSpec) (
 			}
 		}
 		payload, _ := json.Marshal(snaps)
-		res.ChangeID, err = insertChangeLogTx(ctx, conn, actor, summary, len(validIDs), string(payload))
+		var redoSnaps []domain.AssetUndoSnapshot
+		if spec.Delete {
+			redoSnaps = make([]domain.AssetUndoSnapshot, len(snaps))
+			copy(redoSnaps, snaps)
+			for i := range redoSnaps {
+				redoSnaps[i].Deleted = true
+			}
+		} else {
+			redoSnaps, err = captureAssetSnapshots(ctx, conn, validIDs)
+			if err != nil {
+				return err
+			}
+		}
+		redoPayload, _ := json.Marshal(redoSnaps)
+		res.ChangeID, err = insertChangeLogWithRedoTx(ctx, conn, actor, summary, len(validIDs), string(payload), string(redoPayload))
 		return err
 	})
 	return res, err
@@ -129,7 +143,7 @@ func (s *Store) ListChanges(ctx context.Context, limit int) ([]domain.ChangeLogE
 	if limit <= 0 || limit > maxChangeLogRetention {
 		limit = maxChangeLogRetention
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id,actor,summary,affected_count,undo_payload_json,undone,created_at FROM change_log ORDER BY created_at DESC LIMIT ?`, limit)
+	rows, err := s.db.QueryContext(ctx, `SELECT id,actor,summary,affected_count,undo_payload_json,redo_payload_json,entity_kind,undone,undone_at,created_at FROM change_log ORDER BY created_at DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -138,9 +152,12 @@ func (s *Store) ListChanges(ctx context.Context, limit int) ([]domain.ChangeLogE
 	for rows.Next() {
 		var e domain.ChangeLogEntry
 		var undone int
-		var cr string
-		if rows.Scan(&e.ID, &e.Actor, &e.Summary, &e.AffectedCount, &e.UndoPayloadJSON, &undone, &cr) == nil {
+		var undoneAt, cr string
+		if rows.Scan(&e.ID, &e.Actor, &e.Summary, &e.AffectedCount, &e.UndoPayloadJSON, &e.RedoPayloadJSON, &e.EntityKind, &undone, &undoneAt, &cr) == nil {
 			e.Undone, e.CreatedAt = undone != 0, parseTime(cr)
+			if undoneAt != "" {
+				e.UndoneAt = parseTime(undoneAt)
+			}
 			out = append(out, e)
 		}
 	}
@@ -169,24 +186,86 @@ func (s *Store) UndoChange(ctx context.Context, changeID string) (string, []stri
 			return domain.WrapError(domain.ErrInternal, "corrupt undo payload", err)
 		}
 		now := formatTime(time.Now().UTC())
-		for _, snap := range snaps {
-			_, _ = conn.ExecContext(ctx, `UPDATE assets SET stage=?,rating=?,qa_status=?,deleted_at=NULL,revision=revision+1,updated_at=? WHERE id=?`, string(snap.Stage), snap.Rating, string(snap.QA), now, snap.AssetID)
-			_, _ = conn.ExecContext(ctx, `DELETE FROM asset_tags WHERE asset_id=?`, snap.AssetID)
-			for _, t := range snap.Tags {
-				_, _ = conn.ExecContext(ctx, `INSERT OR IGNORE INTO asset_tags(asset_id,ns,value) VALUES(?,?,?)`, snap.AssetID, t.NS, t.Value)
-			}
-			_ = refreshAssetRevisionAndFTS(ctx, conn, snap.AssetID, now)
-			restoredIDs = append(restoredIDs, snap.AssetID)
+		var applyErr error
+		restoredIDs, applyErr = applyAssetSnapshotsTx(ctx, conn, snaps, now)
+		if applyErr != nil {
+			return applyErr
 		}
-		_, err := conn.ExecContext(ctx, `UPDATE change_log SET undone=1 WHERE id=?`, undoneID)
+		_, err := conn.ExecContext(ctx, `UPDATE change_log SET undone=1, undone_at=? WHERE id=?`, now, undoneID)
 		return err
 	})
 	return undoneID, restoredIDs, err
 }
 
-func insertChangeLogTx(ctx context.Context, conn *sql.Conn, actor, summary string, affected int, payloadJSON string) (string, error) {
+func (s *Store) RedoChange(ctx context.Context, changeID string) (string, []string, error) {
+	var redoneID string
+	var restoredIDs []string
+	err := s.withWriteTx(ctx, func(conn *sql.Conn) error {
+		var payload string
+		var row *sql.Row
+		if strings.TrimSpace(changeID) != "" {
+			row = conn.QueryRowContext(ctx, `SELECT id,redo_payload_json FROM change_log WHERE id=? AND undone=1`, changeID)
+		} else {
+			row = conn.QueryRowContext(ctx, `SELECT id,redo_payload_json FROM change_log WHERE undone=1 ORDER BY undone_at DESC, created_at DESC LIMIT 1`)
+		}
+		if err := row.Scan(&redoneID, &payload); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return domain.NewError(domain.ErrNotFound, "no redoable change found")
+			}
+			return err
+		}
+		var snaps []domain.AssetUndoSnapshot
+		if err := json.Unmarshal([]byte(payload), &snaps); err != nil {
+			return domain.WrapError(domain.ErrInternal, "corrupt redo payload", err)
+		}
+		if len(snaps) == 0 {
+			return domain.NewError(domain.ErrNotFound, "no redoable snapshot payload")
+		}
+		now := formatTime(time.Now().UTC())
+		var applyErr error
+		restoredIDs, applyErr = applyAssetSnapshotsTx(ctx, conn, snaps, now)
+		if applyErr != nil {
+			return applyErr
+		}
+		_, err := conn.ExecContext(ctx, `UPDATE change_log SET undone=0, undone_at='' WHERE id=?`, redoneID)
+		return err
+	})
+	return redoneID, restoredIDs, err
+}
+
+func applyAssetSnapshotsTx(ctx context.Context, conn *sql.Conn, snaps []domain.AssetUndoSnapshot, now string) ([]string, error) {
+	restoredIDs := make([]string, 0, len(snaps))
+	for _, snap := range snaps {
+		if snap.Deleted {
+			var rowID int64
+			_ = conn.QueryRowContext(ctx, `SELECT rowid FROM assets WHERE id=?`, snap.AssetID).Scan(&rowID)
+			if _, err := conn.ExecContext(ctx, `UPDATE assets SET deleted_at=?,updated_at=?,revision=revision+1 WHERE id=?`, now, now, snap.AssetID); err != nil {
+				return nil, err
+			}
+			_, _ = conn.ExecContext(ctx, `DELETE FROM asset_fts WHERE rowid=?`, rowID)
+			restoredIDs = append(restoredIDs, snap.AssetID)
+			continue
+		}
+		if _, err := conn.ExecContext(ctx, `UPDATE assets SET stage=?,rating=?,qa_status=?,deleted_at=NULL,revision=revision+1,updated_at=? WHERE id=?`, string(snap.Stage), snap.Rating, string(snap.QA), now, snap.AssetID); err != nil {
+			return nil, err
+		}
+		_, _ = conn.ExecContext(ctx, `DELETE FROM asset_tags WHERE asset_id=?`, snap.AssetID)
+		for _, t := range snap.Tags {
+			_, _ = conn.ExecContext(ctx, `INSERT OR IGNORE INTO asset_tags(asset_id,ns,value) VALUES(?,?,?)`, snap.AssetID, t.NS, t.Value)
+		}
+		_ = refreshAssetRevisionAndFTS(ctx, conn, snap.AssetID, now)
+		restoredIDs = append(restoredIDs, snap.AssetID)
+	}
+	return restoredIDs, nil
+}
+
+func insertChangeLogTx(ctx context.Context, conn *sql.Conn, actor, summary string, affected int, undoJSON string) (string, error) {
+	return insertChangeLogWithRedoTx(ctx, conn, actor, summary, affected, undoJSON, "[]")
+}
+
+func insertChangeLogWithRedoTx(ctx context.Context, conn *sql.Conn, actor, summary string, affected int, undoJSON, redoJSON string) (string, error) {
 	id := NewChangeID()
-	if _, err := conn.ExecContext(ctx, `INSERT INTO change_log(id,actor,summary,affected_count,undo_payload_json,undone,created_at) VALUES(?,?,?,?,?,0,?)`, id, actor, summary, affected, payloadJSON, formatTime(time.Now().UTC())); err != nil {
+	if _, err := conn.ExecContext(ctx, `INSERT INTO change_log(id,actor,summary,affected_count,undo_payload_json,redo_payload_json,entity_kind,undone,undone_at,created_at) VALUES(?,?,?,?,?,?,'asset',0,'',?)`, id, actor, summary, affected, undoJSON, redoJSON, formatTime(time.Now().UTC())); err != nil {
 		return "", err
 	}
 	_, _ = conn.ExecContext(ctx, `DELETE FROM change_log WHERE id NOT IN (SELECT id FROM change_log ORDER BY created_at DESC LIMIT ?)`, maxChangeLogRetention)

@@ -29,6 +29,8 @@ type DoctorReportM14 struct {
 	WeftVersion        string                 `json:"weft_version"`
 	SchemaVersion      int                    `json:"schema_version"`
 	IndexedAssets      int                    `json:"indexed_assets"`
+	AudioTracks        int                    `json:"audio_tracks"`
+	TrashCount         int                    `json:"trash_count"`
 	CanvasBoards       int                    `json:"canvas_boards"`
 	CanvasNodes        int                    `json:"canvas_nodes"`
 	ResearchWatches    int                    `json:"research_watches"`
@@ -60,6 +62,8 @@ func runDoctorM14(ctx context.Context, args []string, stdout, stderr io.Writer) 
 		WeftVersion:        base.WeftVersion,
 		SchemaVersion:      base.SchemaVersion,
 		IndexedAssets:      base.IndexedAssets,
+		AudioTracks:        base.AudioTracks,
+		TrashCount:         base.TrashCount,
 		RemoteACPEngines:   len(engines),
 		AGYLocalOnlyLocked: agyLocked,
 		Daemon:             base.Daemon,

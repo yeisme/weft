@@ -85,6 +85,10 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 		return runDoctorM14(ctx, args[1:], stdout, stderr)
 	case "license":
 		return runLicense(ctx, args[1:], stdout, stderr)
+	case "music":
+		return runMusic(ctx, args[1:], stdout, stderr)
+	case "trash":
+		return runTrash(ctx, args[1:], stdout, stderr)
 	case "-v", "--version", "version":
 		fmt.Fprintf(stdout, "weft %s\n", app.Version)
 		return 0
@@ -119,6 +123,8 @@ Usage:
   weft sync <status|pair|now|conflicts> [--json] [--no-daemon]
   weft doctor [--json] | weft version`)
 	fmt.Fprintln(w, "  weft license <status|activate|trial|keygen|issue> [--json] [--no-daemon]")
+	fmt.Fprintln(w, "  weft music <ls|playlists|lyrics <asset_id>> [--json] [--no-daemon]")
+	fmt.Fprintln(w, "  weft trash <ls|restore <id...>> [--json] [--no-daemon]")
 }
 
 type strList []string

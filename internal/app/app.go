@@ -118,6 +118,8 @@ type DoctorReport struct {
 	WeftVersion   string             `json:"weft_version"`
 	SchemaVersion int                `json:"schema_version"`
 	IndexedAssets int                `json:"indexed_assets"`
+	AudioTracks   int                `json:"audio_tracks"`
+	TrashCount    int                `json:"trash_count"`
 	Daemon        DoctorDaemonStatus `json:"daemon"`
 	LicenseTier   string             `json:"license_tier"`
 	TrialDaysLeft int                `json:"trial_days_left"`
@@ -584,6 +586,9 @@ func Doctor(ctx context.Context, dataDir string) DoctorReport {
 			report.SchemaVersion = ver
 			if ver >= 9 {
 				_ = st.DB().QueryRowContext(ctx, "SELECT (SELECT count(*) FROM sync_devices WHERE id<>'local' AND state<>'revoked'),(SELECT count(*) FROM sync_conflicts WHERE status='open')").Scan(&report.SyncPeers, &report.OpenConflicts)
+			}
+			if ver >= 11 {
+				_ = st.DB().QueryRowContext(ctx, "SELECT (SELECT count(*) FROM audio_tracks),(SELECT count(*) FROM assets WHERE deleted_at IS NOT NULL)").Scan(&report.AudioTracks, &report.TrashCount)
 			}
 		}
 		_ = st.Close()

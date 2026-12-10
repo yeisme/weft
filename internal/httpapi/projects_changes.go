@@ -129,6 +129,11 @@ func (s *Server) handlePatchProject(w http.ResponseWriter, r *http.Request) {
 		v := domain.LicenseTier(*req.LicenseTier)
 		patch.LicenseTier = &v
 	}
+	if req.MarkdownDoc != nil {
+		if cur, getErr := st.GetProject(r.Context(), r.PathValue("id")); getErr == nil && *req.MarkdownDoc != cur.MarkdownDoc {
+			_, _ = st.SaveProjectRevision(r.Context(), cur.ID, cur.Title, cur.Summary, cur.MarkdownDoc, "user", "edit")
+		}
+	}
 	p, err := st.UpdateProject(r.Context(), r.PathValue("id"), patch)
 	if err != nil {
 		WriteError(w, err)
@@ -426,6 +431,9 @@ func (s *Server) handleApplyChanges(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleUndoChanges(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWritable(w) {
+		return
+	}
 	st, ok := s.storeOrErr(w)
 	if !ok {
 		return
