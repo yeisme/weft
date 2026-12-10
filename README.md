@@ -1,6 +1,6 @@
 # Weft
 
-A local-first **Creator Inspiration, Realization & Monetization Workbench**. Save a reference image, a code sketch or a thought from an AI session—or drop files anywhere onto `/library` from Finder. Find anything across assets, tasks, topics, blueprints, research digests and tags via Spotlight, `/search` or `weft search`. Browse Library with Apple Photos continuous adaptive zoom (`120–420px`), macOS Spacebar Quick Look, floating multi-select Batch Action Dock, perceptual/tag Similar Assets and zero-shift filters; plan visually on a Multi-Board Infinite Spatial Canvas (`/tasks`) with Topic auto-hydration, deterministic tidy layout, `⌘F` node search, 1-click Canvas -> Build project export and Compact Checklist; schedule SSRF-safe autonomous Agent research watches wired straight into the Dynamic Automation Engine (`research.digest`, `creator.task`, `canvas.updated`); author blueprints in a hybrid Live Preview Markdown editor with readable `@[Title](weft://...)` mentions; dispatch built-in BYOK, local ACP/headless or remote `acp.remote.v1` (`lares-node`) agents backed by an interactive R0–R4 & RE2 Security Lab and Session Switcher; keep Chinese and English versions aligned without breaking code or internal links; and ship finished work as a portable `.weftpack`, standalone bilingual storefront, or one-click Vercel / Cloudflare Pages site. **M16 keeps the core zero-login, adds an on-demand three-tab AuthModal, offline Ed25519 Pro licensing, a 14-day local trial, structured Pro gates and controllable storefront branding.**
+A local-first **Creator Inspiration, Realization & Monetization Workbench**. Save a reference image, a code sketch or a thought from an AI session—or drop files anywhere onto `/library` from Finder. Find anything across assets, tasks, topics, blueprints, research digests and tags via Spotlight, `/search` or `weft search`. Browse Library with Apple Photos continuous adaptive zoom (`120–420px`), macOS Spacebar Quick Look, floating multi-select Batch Action Dock, perceptual/tag Similar Assets and zero-shift filters; plan visually on a Multi-Board Infinite Spatial Canvas (`/tasks`) with Topic auto-hydration, deterministic tidy layout, `⌘F` node search, 1-click Canvas -> Build project export and Compact Checklist; schedule SSRF-safe autonomous Agent research watches wired straight into the Dynamic Automation Engine (`research.digest`, `creator.task`, `canvas.updated`); author blueprints in a hybrid Live Preview Markdown editor with readable `@[Title](weft://...)` mentions; dispatch built-in BYOK, local ACP/headless or remote `acp.remote.v1` (`lares-node`) agents backed by an interactive R0–R4 & RE2 Security Lab and Session Switcher; keep Chinese and English versions aligned without breaking code or internal links; and ship finished work as a portable `.weftpack`, standalone bilingual storefront, or one-click Vercel / Cloudflare Pages site. **M16 keeps the core zero-login, adds an on-demand three-tab AuthModal, offline Ed25519 Pro licensing, a 14-day local trial, structured Pro gates and controllable storefront branding.** **M17 adds a pure-Go audio library with a Sosu-inspired `/music` player (HI-RES badges, synced `.lrc` lyrics, A–B loop, MediaSession), a mobile-first installable Studio, Notion × Obsidian Markdown (`/` blocks, `==highlight==`, `[[wikilink]]`, collapsible callouts, inline audio, backlinks) and one reversible history across bidirectional Undo/Redo, Trash Restore and project revisions.**
 
 **Sparks → Curated → Build → Realize → Monetize**
 
@@ -18,7 +18,7 @@ export PATH="$PWD/bin:$PATH"
 weft up
 ```
 
-In the empty Library, choose **Load Curated Creator Workspace** (or **加载示例工作台** in `zh-CN`). The button calls `POST /api/v1/vault/starter:seed?locale=zh-CN|en`, seeding native starter assets, projects (with readable `@[Title](weft://asset/<id>)` blueprints), 2 topics, 6 modules, 6 tasks, the `default` Spatial Canvas board (2 topic frames, linked task/asset/digest cards and 4 cubic-bezier edges), 1 scheduled research watch with a diff-highlighted digest, and counterpart language entries in `content_translations`. Switch themes (`light`, `dark`, `sage`, `sand`) from the top bar, use each sidebar's single pin control to dock or collapse it (`⌘B` for the left, `⌘.` for the right), press `Alt+N` for Quick-Create, `⌘Z`/`⇧⌘Z` for global Undo/Redo, or type directly into the translucent bottom Floating Agent bar with `@` and `/`.
+In the empty Library, choose **Load Curated Creator Workspace** (or **加载示例工作台** in `zh-CN`). The button calls `POST /api/v1/vault/starter:seed?locale=zh-CN|en`, seeding native starter assets, 3 HI-RES starter tracks with synced lyrics and a starter playlist (listen in `/music`), projects (with readable `@[Title](weft://asset/<id>)` blueprints), 2 topics, 6 modules, 6 tasks, the `default` Spatial Canvas board (2 topic frames, linked task/asset/digest cards and 4 cubic-bezier edges), 1 scheduled research watch with a diff-highlighted digest, and counterpart language entries in `content_translations`. Switch themes (`light`, `dark`, `sage`, `sand`) from the top bar, use each sidebar's single pin control to dock or collapse it (`⌘B` for the left, `⌘.` for the right), press `Alt+N` for Quick-Create, `⌘Z`/`⇧⌘Z` for global Undo/Redo (backed by a durable change log, a 30-day Trash and project revisions), or type directly into the translucent bottom Floating Agent bar with `@` and `/`.
 
 Leave Studio running and try these commands in a second shell with `bin` on its path:
 
@@ -36,6 +36,8 @@ weft skill run distill-sparks --query 'stage:spark' --json
 weft agent list
 weft deploy bundle --target hub --out creator-hub.zip
 weft insight --json
+weft music ls --no-daemon --json
+weft trash ls --no-daemon --json
 weft doctor --json
 weft license status --no-daemon --json
 ```
@@ -46,7 +48,7 @@ Skills and agents return reviewable Approve-Before-Apply proposals rather than m
 
 ```mermaid
 flowchart LR
-  Studio["Browser Studio / MyGo desktop (4 themes, Spatial Canvas, /search, ZH/EN)"] --> HTTP["Local HTTP & SSE API"]
+  Studio["Browser Studio / MyGo desktop / installable phone web app (4 themes, Spatial Canvas, /music, /search, ZH/EN)"] --> HTTP["Local HTTP & SSE API"]
   CLI["weft CLI"] --> HTTP
   AI["MCP clients"] --> MCP["10-tool MCP 2.0 (stdio / HTTP)"]
   MCP --> Vault["Vault services"]
@@ -55,11 +57,14 @@ flowchart LR
   HTTP --> Agents["Unified Agent runtime (BYOK / ACP stdio / Headless / acp.remote.v1)"]
   HTTP --> Research["Autonomous Research Daemon (SSRF-safe, 60s scheduler)"]
   HTTP --> Translate["Lossless translation & glossary"]
+  HTTP --> Audio["Pure-Go audio library (HI-RES, 48-point waveform, LRC, byte ranges)"]
   HTTP --> Deploy["Cloud Deploy (Vercel / Cloudflare / offline ZIP)"]
   Research --> Vault
   Research --> Agents
+  Audio --> Vault
   Vault --> CAS["SHA-256 media objects"]
-  Vault --> SQL["SQLite WAL metadata (Migrations 001–009)"]
+  Vault --> SQL["SQLite WAL metadata (Migrations 001–011)"]
+  Vault --> History["Bidirectional change_log, Trash & project revisions"]
   SQL --> Index["RAM bitsets and text index"]
   HTTP --> Index
   Vault --> Events["EventHub SSE"]
@@ -70,7 +75,7 @@ flowchart LR
   Pack --> Deploy
 ```
 
-By default the desktop starts an embedded backend. You can also run a headless server on a NAS or VPS. Open the user and sync capsule at the foot of the left rail to manage identity, pair devices or resolve conflicting edits. Web clipping and Scheduled Research Watches fetch only SSRF-validated public HTTP/HTTPS URLs (`1 MiB` / `12s` bounds, blocking loopback, private, link-local and cloud-metadata IPs). Thought capture redacts recognized credentials and host paths before storage. LLM, Vercel/Cloudflare deploy and remote ACP node tokens live in an owner-only `0600` file (`provider_credentials.json`) outside SQLite and are never returned in API list responses or `.weftpack` exports. Local ACP and headless CLI agents (`claude`, `codex`, `agy`, custom stdio) are opt-in under `read_only`/`workspace_write`/`confirm_all` sandboxes with minimal environment allowlists and process-group cleanup. Remote `acp.remote.v1` nodes (`lares-node`) enforce a locked 6-engine SHA-256 catalog, strict `agy-acp` local-only compliance (`agy_reverse_proxy_prohibited`), deterministic R0–R4 tool risk gating, a 14-rule RE2 pre-transmission secret scrubber and instant `4003` revocation. The HTTP API validates Host and Origin, protects writes, and sandboxes HTML/SVG previews, storefronts and compiled Creator Hubs with zero `allow-same-origin`. Public pack exports, storefronts and deploy bundles exclude `user-private` and non-normal sensitivity items by default.
+By default the desktop starts an embedded backend. You can also run a headless server on a NAS or VPS, and a phone can open its LAN or headless URL and use Add to Home Screen for the mobile `/music` player. Open the user and sync capsule at the foot of the left rail to manage identity, pair devices or resolve conflicting edits. Web clipping and Scheduled Research Watches fetch only SSRF-validated public HTTP/HTTPS URLs (`1 MiB` / `12s` bounds, blocking loopback, private, link-local and cloud-metadata IPs). Thought capture redacts recognized credentials and host paths before storage. LLM, Vercel/Cloudflare deploy and remote ACP node tokens live in an owner-only `0600` file (`provider_credentials.json`) outside SQLite and are never returned in API list responses or `.weftpack` exports. Local ACP and headless CLI agents (`claude`, `codex`, `agy`, custom stdio) are opt-in under `read_only`/`workspace_write`/`confirm_all` sandboxes with minimal environment allowlists and process-group cleanup. Remote `acp.remote.v1` nodes (`lares-node`) enforce a locked 6-engine SHA-256 catalog, strict `agy-acp` local-only compliance (`agy_reverse_proxy_prohibited`), deterministic R0–R4 tool risk gating, a 14-rule RE2 pre-transmission secret scrubber and instant `4003` revocation. The HTTP API validates Host and Origin, protects writes, and sandboxes HTML/SVG previews, storefronts and compiled Creator Hubs with zero `allow-same-origin`. Public pack exports, storefronts and deploy bundles exclude `user-private` and non-normal sensitivity items by default.
 
 ## Measured performance baseline
 
@@ -100,6 +105,8 @@ The 10k index took 208 ms to hydrate at startup. With a running daemon, measured
 | Pair `acp.remote.v1` (`lares-node`) workers, run the interactive R0–R4 & RE2 Security Lab, `weft remote` CLI & `4003` revoke | [Remote ACP (`acp.remote.v1`)](docs/remote-acp.md) |
 | Authenticate Vercel & Cloudflare (CLI OAuth or `0600` Token), deploy hubs/packs or export offline ZIPs | [Deploy to Vercel and Cloudflare](docs/deploy-vercel-cloudflare.md) |
 | Use zero-login local core, AuthModal, offline Pro licensing, trial, entitlement gates or storefront white label | [Licensing and AuthModal](docs/licensing-and-auth-modal.md) |
+| Listen in `/music` (HI-RES, `.lrc` lyrics, A–B loop, playlists, `weft music`), install the phone web app and play over LAN or a headless server | [Audio library and mobile UX](docs/audio-library-and-mobile-ux.md) |
+| Write with `/` blocks, `==highlight==`, `[[wikilink]]`, collapsible callouts and backlinks, or recover work with Undo/Redo, Trash (`weft trash`) and project revisions | [Markdown and undo history](docs/markdown-and-undo-history.md) |
 | Plan the Obsidian × Raycast commercial model, `.weftpack` ecosystem, fulfillment and 90-day GTM | [Open ecosystem and commercial strategy](docs/open-ecosystem-and-commercial-strategy.md) |
 | Find assets, build Smart Folders or navigate with the keyboard | [SOOTY query syntax](docs/sooty-query-syntax.md) |
 | Configure BYOK, ACP stdio, headless CLI & remote agents, Session Switcher or M13/M14 `${WEFT_DATA}/engine/` rules | [ACP agents and dynamic engine](docs/acp-and-engine.md) |
@@ -108,4 +115,4 @@ The 10k index took 208 ms to hydrate at startup. With a running daemon, measured
 | Audit privacy, export `.weftpack` archives and host single-language or bilingual storefronts | [Monetization and .weftpack](docs/monetization-and-weftpack.md) |
 | Build the single binary, package/sign the desktop app or run `scripts/release-verify.sh` | [Desktop release](docs/desktop-release.md) |
 
-The [living capability specs](openspec/specs/) define observable behavior. The [M16 proposal](openspec/changes/m16-auth-modal-pro-licensing-plg/proposal.md), [design](openspec/changes/m16-auth-modal-pro-licensing-plg/design.md) and [acceptance checklist](openspec/changes/m16-auth-modal-pro-licensing-plg/tasks.md) track v1.6.0. The [M15 proposal](openspec/changes/m15-agent-ux-oauth-sync-dual-runtime/proposal.md), [design](openspec/changes/m15-agent-ux-oauth-sync-dual-runtime/design.md) and [acceptance checklist](openspec/changes/m15-agent-ux-oauth-sync-dual-runtime/tasks.md) track v1.5.0. Earlier milestones are recorded in [M14](openspec/changes/m14-studio-flow-cli-automation-closure/proposal.md), [M13](openspec/changes/m13-spatial-canvas-remote-acp-research/proposal.md), [M12](openspec/changes/m12-live-md-tasks-topics-deploy/proposal.md), [M10](openspec/changes/m10-flagship-craft-acp-bilingual/proposal.md), [M9](openspec/changes/m9-commercial-v1-release/proposal.md) and the [changelog](CHANGELOG.md).
+The [living capability specs](openspec/specs/) define observable behavior. The [M17 proposal](openspec/changes/m17-audio-mobile-markdown-undo/proposal.md), [design](openspec/changes/m17-audio-mobile-markdown-undo/design.md) and [acceptance checklist](openspec/changes/m17-audio-mobile-markdown-undo/tasks.md) track v1.7.0. The [M16 proposal](openspec/changes/m16-auth-modal-pro-licensing-plg/proposal.md), [design](openspec/changes/m16-auth-modal-pro-licensing-plg/design.md) and [acceptance checklist](openspec/changes/m16-auth-modal-pro-licensing-plg/tasks.md) track v1.6.0. The [M15 proposal](openspec/changes/m15-agent-ux-oauth-sync-dual-runtime/proposal.md), [design](openspec/changes/m15-agent-ux-oauth-sync-dual-runtime/design.md) and [acceptance checklist](openspec/changes/m15-agent-ux-oauth-sync-dual-runtime/tasks.md) track v1.5.0. Earlier milestones are recorded in [M14](openspec/changes/m14-studio-flow-cli-automation-closure/proposal.md), [M13](openspec/changes/m13-spatial-canvas-remote-acp-research/proposal.md), [M12](openspec/changes/m12-live-md-tasks-topics-deploy/proposal.md), [M10](openspec/changes/m10-flagship-craft-acp-bilingual/proposal.md), [M9](openspec/changes/m9-commercial-v1-release/proposal.md) and the [changelog](CHANGELOG.md).
