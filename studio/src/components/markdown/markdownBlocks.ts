@@ -1,4 +1,5 @@
 // Zero-dependency pure-TS magazine-grade GFM & dynamic block parser
+import { parseAlertMarker, type AlertKind } from './markdownTokens'
 
 export interface FrontmatterEntry {
   key: string
@@ -19,6 +20,14 @@ export type MdBlock =
   | { type: 'code'; language: string; code: string }
   | { type: 'hr' }
   | { type: 'blockquote'; text: string }
+  | {
+      // GitHub alert / Obsidian callout: `> [!tip] ...`, collapsible via `+` (open) / `-` (closed)
+      type: 'alert'
+      kind: AlertKind
+      fold: 'open' | 'closed' | null
+      title: string
+      body: string
+    }
   | { type: 'callout'; kind: CalloutKind; title?: string; body: string }
   | { type: 'details'; summary: string; body: string }
   | { type: 'asset_card'; assetId: string; label?: string }
@@ -219,14 +228,26 @@ export function parseMarkdownBlocks(markdown: string, lineOffset = 0): MdBlock[]
       continue
     }
 
-    // Blockquote
+    // Blockquote (promoted to an alert block when it opens with `[!kind]`, `[!kind]+` or `[!kind]-`)
     if (trimmed.startsWith('>')) {
       const buf: string[] = []
       while (i < lines.length && lines[i].trim().startsWith('>')) {
         buf.push(lines[i].trim().replace(/^>\s?/, ''))
         i += 1
       }
-      blocks.push({ type: 'blockquote', text: buf.join('\n') })
+      const text = buf.join('\n')
+      const alert = parseAlertMarker(text)
+      if (alert) {
+        blocks.push({
+          type: 'alert',
+          kind: alert.kind,
+          fold: alert.fold,
+          title: alert.title,
+          body: alert.remainder,
+        })
+      } else {
+        blocks.push({ type: 'blockquote', text })
+      }
       continue
     }
 
@@ -303,9 +324,13 @@ export function stripMarkdownToPlainText(markdown: string): string {
     .replace(/<\/?(?:details|summary)(?:\s+open)?>/gi, '')
     .replace(/@\[([^\]]+)\]\(weft:\/\/(?:asset|task|topic|module)\/[^)]+\)/g, '$1')
     .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
+    .replace(/\[\[([^\]|\n]+)\|([^\]\n]+)\]\]/g, '$2')
+    .replace(/\[\[([^\]\n]+)\]\]/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/^>\s?/gm, '')
+    .replace(/^\[![A-Za-z]+\][+-]?[ \t]*/gm, '')
+    .replace(/==(?!\s)([^=\n]*[^=\s])==/g, '$1')
     .replace(/(\*\*|~~|\*|`)/g, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim()

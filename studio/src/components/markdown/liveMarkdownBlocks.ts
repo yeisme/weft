@@ -1,4 +1,5 @@
 // Lossless source-preserving block splitter for Obsidian-style Live Preview editing
+import { useUndoStore, type UndoEntry } from '../../state/undoStore'
 
 export interface SourceBlock {
   index: number
@@ -195,4 +196,227 @@ export function appendSourceBlock(markdown: string, draft: string): string {
   if (!markdown.trim()) return cleanDraft
   const trimmedEnd = markdown.replace(/\r\n/g, '\n').replace(/\s+$/, '')
   return `${trimmedEnd}\n\n${cleanDraft}`
+}
+
+// ---------------------------------------------------------------------------
+// Notion-style block transforms. Every function is pure, returns the full next
+// markdown string (or the input untouched when the request is a no-op), keeps
+// CRLF line endings, and only rewrites the lines that belong to the operation.
+// ---------------------------------------------------------------------------
+
+export type SourceBlockKind =
+  | 'paragraph'
+  | 'h1'
+  | 'h2'
+  | 'h3'
+  | 'checklist'
+  | 'quote'
+  | 'callout'
+  | 'code'
+
+interface ParsedDoc {
+  crlf: boolean
+  lines: string[]
+  blocks: SourceBlock[]
+  /** Leading YAML frontmatter is always block 0 and must stay on top. */
+  pinnedTop: boolean
+}
+
+function parseDoc(markdown: string): ParsedDoc {
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n')
+  return {
+    crlf: markdown.includes('\r\n'),
+    lines,
+    blocks: splitMarkdownIntoSourceBlocks(markdown),
+    pinnedTop: findLeadingFrontmatterEnd(lines) !== -1,
+  }
+}
+
+function joinDoc(lines: string[], crlf: boolean): string {
+  return lines.join(crlf ? '\r\n' : '\n')
+}
+
+function isBlankLine(line: string): boolean {
+  return line.trim() === ''
+}
+
+/** True when block `index` is the leading YAML frontmatter block. */
+export function isFrontmatterSourceBlock(markdown: string, index: number): boolean {
+  return index === 0 && parseDoc(markdown).pinnedTop
+}
+
+/**
+ * Moves block `fromIndex` so that it ends up at position `toIndex` of the block order.
+ * Untouched neighbours keep their original spacing; blocks that become newly adjacent are
+ * separated by one blank line so they can never merge into a paragraph. Frontmatter is pinned.
+ */
+export function moveSourceBlock(markdown: string, fromIndex: number, toIndex: number): string {
+  const { crlf, lines, blocks, pinnedTop } = parseDoc(markdown)
+  const count = blocks.length
+  if (fromIndex < 0 || fromIndex >= count || (pinnedTop && fromIndex === 0)) return markdown
+  const target = Math.max(pinnedTop ? 1 : 0, Math.min(count - 1, toIndex))
+  if (target === fromIndex) return markdown
+
+  const order = blocks.map((_, i) => i)
+  order.splice(fromIndex, 1)
+  order.splice(target, 0, fromIndex)
+
+  const out = lines.slice(0, blocks[0].startLine)
+  order.forEach((bi, pos) => {
+    if (pos > 0) {
+      const prev = order[pos - 1]
+      if (bi === prev + 1) out.push(...lines.slice(blocks[prev].endLine + 1, blocks[bi].startLine))
+      else out.push('')
+    }
+    out.push(...lines.slice(blocks[bi].startLine, blocks[bi].endLine + 1))
+  })
+  out.push(...lines.slice(blocks[count - 1].endLine + 1))
+  return joinDoc(out, crlf)
+}
+
+/** Inserts `raw` as a new block right after block `afterIndex` (-1 → before the first block). */
+export function insertSourceBlockAfter(markdown: string, afterIndex: number, raw: string): string {
+  const clean = raw.replace(/\r\n/g, '\n').replace(/^\n+/, '').replace(/\s+$/, '')
+  if (!clean.trim()) return markdown
+  const { crlf, lines, blocks, pinnedTop } = parseDoc(markdown)
+  if (blocks.length === 0) return appendSourceBlock(markdown, clean)
+
+  const idx = Math.max(pinnedTop ? 0 : -1, Math.min(blocks.length - 1, afterIndex))
+  const rawLines = clean.split('\n')
+  if (idx === -1) {
+    const head = lines.slice(0, blocks[0].startLine)
+    return joinDoc([...head, ...rawLines, '', ...lines.slice(blocks[0].startLine)], crlf)
+  }
+  const head = lines.slice(0, blocks[idx].endLine + 1)
+  const tail = lines.slice(blocks[idx].endLine + 1)
+  const needsGapAfter = tail.length > 0 && !isBlankLine(tail[0])
+  return joinDoc([...head, '', ...rawLines, ...(needsGapAfter ? [''] : []), ...tail], crlf)
+}
+
+/** Inserts an identical copy of block `index` directly below it. */
+export function duplicateSourceBlock(markdown: string, index: number): string {
+  const { blocks, pinnedTop } = parseDoc(markdown)
+  const block = blocks[index]
+  if (!block || (pinnedTop && index === 0)) return markdown
+  return insertSourceBlockAfter(markdown, index, block.raw)
+}
+
+/** Removes block `index` together with one adjacent blank separator. */
+export function deleteSourceBlock(markdown: string, index: number): string {
+  const { crlf, lines, blocks } = parseDoc(markdown)
+  const block = blocks[index]
+  if (!block) return markdown
+  const before = lines.slice(0, block.startLine)
+  let after = lines.slice(block.endLine + 1)
+  if (before.every(isBlankLine)) {
+    while (after.length > 0 && isBlankLine(after[0])) after = after.slice(1)
+  } else if (after.length > 0 && isBlankLine(after[0])) {
+    after = after.slice(1)
+  }
+  return joinDoc([...before, ...after], crlf)
+}
+
+const BLOCKQUOTE_MARKER_RE = /^\[![A-Za-z]+\][+-]?[ \t]*/
+const LIST_MARKER_RE = /^(?:[-*+]\s+(?:\[[ xX]\]\s+)?|\d+\.\s+)/
+
+/** Extracts the editable text lines of a block, stripping its structural markdown. */
+function extractBlockLines(raw: string): { lines: string[]; code: boolean } {
+  const all = raw.replace(/\r\n/g, '\n').split('\n')
+  const first = all[0].trim()
+
+  const fence = /^```[a-zA-Z0-9_-]*\s*$/.test(first)
+  if (fence) {
+    const inner = all.slice(1)
+    if (inner.length > 0 && /^\s*```\s*$/.test(inner[inner.length - 1])) inner.pop()
+    return { lines: inner, code: true }
+  }
+
+  if (/^:::(?:note|tip|warn|warning)\b/i.test(first)) {
+    const title = first.replace(/^:::\w+\s*/, '')
+    const body = all.slice(1).filter((l) => l.trim() !== ':::')
+    return { lines: [...(title ? [title] : []), ...body].map((l) => l.trim()), code: false }
+  }
+
+  const quote = first.startsWith('>')
+  const stripped = all.map((line) => {
+    let text = line.trim()
+    if (quote) text = text.replace(/^>\s?/, '')
+    return text.replace(/^#{1,6}\s+/, '').replace(LIST_MARKER_RE, '')
+  })
+  if (quote && stripped.length > 0) stripped[0] = stripped[0].replace(BLOCKQUOTE_MARKER_RE, '')
+  return { lines: stripped.map((l) => l.trim()), code: false }
+}
+
+/** Pure raw → raw conversion used by {@link convertSourceBlock}. Unchanged raw → no-op. */
+export function convertSourceBlockRaw(raw: string, kind: SourceBlockKind): string {
+  if (/^(?:-{3,}|\*{3,}|_{3,})$/.test(raw.trim())) return raw
+  const { lines, code } = extractBlockLines(raw)
+  const text = lines.map((l) => l.trim()).filter(Boolean)
+  if (text.length === 0) return raw
+  switch (kind) {
+    case 'paragraph':
+      return text.join('\n')
+    case 'h1':
+      return `# ${text.join(' ')}`
+    case 'h2':
+      return `## ${text.join(' ')}`
+    case 'h3':
+      return `### ${text.join(' ')}`
+    case 'checklist':
+      return text.map((l) => `- [ ] ${l}`).join('\n')
+    case 'quote':
+      return text.map((l) => `> ${l}`).join('\n')
+    case 'callout':
+      return ['> [!note]', ...text.map((l) => `> ${l}`)].join('\n')
+    case 'code':
+      return ['```', ...(code ? lines : text), '```'].join('\n')
+  }
+}
+
+/** Re-types block `index` (heading, checklist, quote, callout, code, paragraph). */
+export function convertSourceBlock(
+  markdown: string,
+  index: number,
+  kind: SourceBlockKind,
+): string {
+  const { blocks, pinnedTop } = parseDoc(markdown)
+  const block = blocks[index]
+  if (!block || (pinnedTop && index === 0)) return markdown
+  const next = convertSourceBlockRaw(block.raw, kind)
+  return next === block.raw ? markdown : replaceSourceBlock(markdown, block, next)
+}
+
+// ---------------------------------------------------------------------------
+// Unified undo wiring. Every markdown edit registers a `scope: 'markdown'` entry whose
+// coalesceKey starts with the owning document's key, so bursts of typing merge into one
+// step and the owner can purge its entries when the document goes away.
+// ---------------------------------------------------------------------------
+
+export interface MarkdownUndoInput {
+  label: string
+  /** `<docKey>:<channel>` — consecutive edits on one channel within 1.5s coalesce. */
+  coalesceKey: string
+  prev: string
+  next: string
+  apply: (doc: string) => void
+}
+
+export function registerMarkdownUndo({ label, coalesceKey, prev, next, apply }: MarkdownUndoInput): void {
+  if (prev === next) return
+  useUndoStore.getState().push({
+    label,
+    scope: 'markdown',
+    coalesceKey,
+    undo: () => apply(prev),
+    redo: () => apply(next),
+  })
+}
+
+/** Drops every undo/redo entry owned by `docKey` (their targets no longer exist). */
+export function purgeMarkdownUndo(docKey: string): void {
+  const owned = (entry: UndoEntry) => entry.coalesceKey?.startsWith(`${docKey}:`) ?? false
+  useUndoStore.setState((s) => ({
+    past: s.past.filter((entry) => !owned(entry)),
+    future: s.future.filter((entry) => !owned(entry)),
+  }))
 }

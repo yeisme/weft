@@ -1,12 +1,15 @@
 import { useRef, useState } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CreatorProjectDTO, PackAuditResponse, ProjectAssetLinkDTO } from '../../api/types.gen'
 import { setStudioLocale } from '../../i18n'
+import { MarkdownBacklinksBar } from '../../components/markdown/MarkdownBacklinksBar'
+import { UndoHistoryPopover } from '../../components/ui/UndoHistoryPopover'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { useUndoStore } from '../../state/undoStore'
 import { PackAuditRing } from '../monetize/PackAuditRing'
 import { AssetInspector } from '../vault/AssetInspector'
 import { BuildPage } from './BuildPage'
@@ -15,6 +18,7 @@ import { MarkdownFormatBar } from './MarkdownFormatBar'
 
 beforeEach(() => {
   setStudioLocale('zh-CN')
+  useUndoStore.getState().clear()
   useUIStore.setState({
     theme: 'light',
     daemonReadonly: false,
@@ -421,7 +425,7 @@ describe('BuildProjectSwitcher, MarkdownFormatBar, PackAuditRing & BuildPage', (
     const newBlockTa = screen.getByTestId('live-md-block-textarea') as HTMLTextAreaElement
     fireEvent.change(newBlockTa, { target: { value: '/check' } })
     await waitFor(() => {
-      expect(screen.getByTestId('markdown-mention-popover')).toHaveAttribute('data-mode', 'slash')
+      expect(screen.getByTestId('markdown-slash-menu')).toBeInTheDocument()
       expect(screen.getByTestId('slash-option-checklist')).toBeInTheDocument()
     })
     fireEvent.keyDown(newBlockTa, { key: 'Enter' })
@@ -508,5 +512,424 @@ describe('BuildProjectSwitcher, MarkdownFormatBar, PackAuditRing & BuildPage', (
     })
     fireEvent.click(screen.getByTestId('mention-option-topic-top_note_1'))
     expect(noteTextarea.value).toContain('@[创作者手册](weft://topic/top_note_1)')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// M17 — backlinks, project revisions, unified undo, history popover & trash
+// ---------------------------------------------------------------------------
+
+const JSON_HEADERS = { 'Content-Type': 'application/json' }
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: JSON_HEADERS })
+
+function LocationText() {
+  const loc = useLocation()
+  return <div data-testid="location-text">{`${loc.pathname}${loc.search}`}</div>
+}
+
+function renderBuildPage() {
+  const qc = createStudioQueryClient()
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={['/build/prj_01']}>
+        <Routes>
+          <Route path="/build/:id" element={<BuildPage />} />
+          <Route path="*" element={<LocationText />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+interface RecordedCall {
+  method: string
+  url: string
+  body: string
+}
+
+const REVISIONS = [
+  {
+    id: 'rev_1',
+    project_id: 'prj_01',
+    title: '暖纸设计套件',
+    summary: '旧摘要',
+    markdown_doc: '# 暖纸设计套件\n\n旧版本的段落\n- 条目',
+    actor: 'user',
+    reason: 'manual',
+    char_count: 24,
+    created_at: '2026-12-08T08:00:00Z',
+  },
+  {
+    id: 'rev_2',
+    project_id: 'prj_01',
+    title: '暖纸设计套件',
+    summary: '面向桌面应用的排版系统',
+    markdown_doc: SAMPLE_PROJECTS[0].markdown_doc,
+    actor: 'agent',
+    reason: 'autosave',
+    char_count: 32,
+    created_at: '2026-12-09T09:30:00Z',
+  },
+]
+
+function mockProjectApi(
+  calls: RecordedCall[],
+  extra: (url: string, method: string) => Response | undefined = () => undefined,
+  detail: CreatorProjectDTO = SAMPLE_PROJECTS[0],
+) {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = String(input)
+    const method = init?.method ?? 'GET'
+    calls.push({ method, url, body: String(init?.body ?? '') })
+    const custom = extra(url, method)
+    if (custom) return custom
+    if (url === '/api/v1/projects' && method === 'GET') return json({ items: SAMPLE_PROJECTS })
+    if (url === '/api/v1/projects/prj_01' && method === 'PATCH') {
+      return json({ ...detail, revision: detail.revision + 1 })
+    }
+    if (url === '/api/v1/projects/prj_01') return json(detail)
+    return json({ items: [] })
+  })
+}
+
+describe('MarkdownBacklinksBar & Build backlinks panel', () => {
+  it('shows a collapsible backlinks panel grouped by source and navigates in-app only', async () => {
+    mockProjectApi([], (url) => {
+      if (url !== '/api/v1/projects/prj_01/backlinks') return undefined
+      return json({
+        project_id: 'prj_01',
+        total: 4,
+        items: [
+          { source_kind: 'project', source_id: 'prj_02', title: '提示词手账', excerpt: '引用了 [[暖纸设计套件]]', route: '/build/prj_02', relation: 'wikilink' },
+          { source_kind: 'task', source_id: 'tsk_9', title: '校验双语译文', excerpt: '@暖纸设计套件', route: '/tasks?task=tsk_9', relation: 'mention' },
+          { source_kind: 'canvas_node', source_id: 'cn_1', title: '灵感画布 · 主视觉', excerpt: '', route: '/canvas?node=cn_1', relation: 'shared_asset' },
+          { source_kind: 'topic', source_id: 'top_1', title: '外链话题', excerpt: '', route: 'https://example.com/x', relation: 'mention' },
+        ],
+      })
+    })
+    renderBuildPage()
+
+    await waitFor(() => expect(screen.getByTestId('md-backlinks-count')).toHaveTextContent('4'))
+    expect(screen.getByTestId('md-backlinks-bar')).toHaveAttribute('data-open', 'false')
+    expect(screen.queryByTestId('md-backlink-task-tsk_9')).toBeNull()
+
+    fireEvent.click(screen.getByTestId('md-backlinks-toggle'))
+    expect(screen.getByTestId('md-backlinks-bar')).toHaveAttribute('data-open', 'true')
+    for (const group of ['project', 'task', 'topic', 'canvas']) {
+      expect(screen.getByTestId(`md-backlinks-group-${group}`)).toBeInTheDocument()
+    }
+    expect(screen.getByTestId('md-backlink-project-prj_02')).toHaveTextContent('提示词手账')
+    expect(screen.getByTestId('md-backlink-project-prj_02')).toHaveTextContent('双链')
+    expect(screen.getByTestId('md-backlink-task-tsk_9')).toHaveTextContent('提及')
+    expect(screen.getByTestId('md-backlink-canvas_node-cn_1')).toHaveTextContent('共享素材')
+
+    // an external route must never be navigable
+    expect(screen.getByTestId('md-backlink-topic-top_1')).toBeDisabled()
+
+    fireEvent.click(screen.getByTestId('md-backlink-task-tsk_9'))
+    await waitFor(() => expect(screen.getByTestId('location-text')).toHaveTextContent('/tasks?task=tsk_9'))
+  })
+
+  it('renders empty and error states', async () => {
+    const qc = createStudioQueryClient()
+    const view = (path: string, status: number, body: unknown) => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+        String(input) === path ? json(body, status) : json({ items: [] }),
+      )
+      return render(
+        <QueryClientProvider client={qc}>
+          <MemoryRouter>
+            <MarkdownBacklinksBar projectId="prj_x" />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      )
+    }
+
+    const empty = view('/api/v1/projects/prj_x/backlinks', 200, { project_id: 'prj_x', items: [], total: 0 })
+    fireEvent.click(screen.getByTestId('md-backlinks-toggle'))
+    expect(await screen.findByTestId('md-backlinks-empty')).toHaveTextContent('暂无内容链接到这里')
+    expect(screen.getByTestId('md-backlinks-count')).toHaveTextContent('0')
+    empty.unmount()
+    qc.clear()
+    vi.restoreAllMocks()
+
+    view('/api/v1/projects/prj_x/backlinks', 500, { error: 'boom' })
+    fireEvent.click(screen.getByTestId('md-backlinks-toggle'))
+    expect(await screen.findByText('暂时无法载入反向链接')).toBeInTheDocument()
+  })
+})
+
+describe('ProjectRevisionsDrawer: history, preview and reversible restore', () => {
+  it('lists revisions with line diffs and previews, then restores and undoes/redoes through the unified stack', async () => {
+    const calls: RecordedCall[] = []
+    mockProjectApi(calls, (url, method) => {
+      if (url === '/api/v1/projects/prj_01/revisions') return json({ items: REVISIONS })
+      if (url === '/api/v1/projects/prj_01/revisions/rev_1:restore' && method === 'POST') {
+        return json({ restored: true, revision_id: 'rev_1' })
+      }
+      return undefined
+    })
+    renderBuildPage()
+    await waitFor(() => expect(screen.getByTestId('live-markdown-editor')).toBeInTheDocument())
+
+    // 1) browse: newest first, diff summaries, identical revision cannot be restored
+    fireEvent.click(screen.getByTestId('build-history-btn'))
+    const drawer = await screen.findByTestId('revisions-drawer')
+    await waitFor(() => expect(within(drawer).getByTestId('revision-item-rev_1')).toBeInTheDocument())
+    expect(
+      within(drawer)
+        .getAllByTestId(/^revision-item-/)
+        .map((el) => el.getAttribute('data-testid')),
+    ).toEqual(['revision-item-rev_2', 'revision-item-rev_1'])
+    expect(screen.getByTestId('revision-diff-rev_1')).toHaveTextContent('+2 −1 行 · 共 3 行')
+    expect(screen.getByTestId('revision-diff-rev_2')).toHaveTextContent('与当前草稿相同')
+    expect(screen.getByTestId('revision-restore-rev_2')).toBeDisabled()
+
+    fireEvent.click(screen.getByTestId('revision-preview-btn-rev_1'))
+    expect(screen.getByTestId('revision-preview-rev_1')).toHaveTextContent('旧版本的段落')
+    fireEvent.click(screen.getByTestId('revision-preview-btn-rev_1'))
+    expect(screen.queryByTestId('revision-preview-rev_1')).toBeNull()
+    fireEvent.click(screen.getByTestId('revisions-close'))
+    expect(screen.queryByTestId('revisions-drawer')).toBeNull()
+
+    // 2) make an unsaved edit so the restore has something to bring back on undo
+    fireEvent.click(screen.getByTestId('live-md-block-0'))
+    const textarea = screen.getByTestId('live-md-block-textarea')
+    fireEvent.change(textarea, { target: { value: '# 暖纸设计套件 草稿' } })
+    fireEvent.keyDown(textarea, { key: 'Escape' })
+    expect(screen.getByTestId('build-save-status')).toHaveAttribute('data-state', 'dirty')
+
+    // 3) restore rev_1
+    fireEvent.click(screen.getByTestId('build-history-btn'))
+    await screen.findByTestId('revision-item-rev_1')
+    expect(screen.getByTestId('revision-diff-rev_1')).toHaveTextContent('+3 −2 行 · 共 3 行')
+    fireEvent.click(screen.getByTestId('revision-restore-rev_1'))
+    await waitFor(() => expect(screen.queryByTestId('revisions-drawer')).toBeNull())
+    expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/revisions/rev_1:restore'))).toBe(true)
+    expect(screen.getByText('旧版本的段落')).toBeInTheDocument()
+    expect(screen.getByTestId('build-save-status')).toHaveAttribute('data-state', 'saved')
+
+    const steps = useUndoStore.getState().past
+    expect(steps.map((entry) => entry.scope)).toEqual(['markdown', 'markdown'])
+    expect(steps[1].label).toMatch(/^还原历史版本 · /)
+    expect(steps[1].coalesceKey).toMatch(/^md:prj_01:revision:rev_1:/)
+
+    // 4) undo puts the pre-restore draft back on the server and in the editor
+    await act(async () => {
+      await useUndoStore.getState().undo()
+    })
+    const patches = calls.filter((c) => c.method === 'PATCH' && c.url === '/api/v1/projects/prj_01')
+    expect(JSON.parse(patches[patches.length - 1].body)).toMatchObject({
+      title: '暖纸设计套件',
+      markdown_doc: '# 暖纸设计套件 草稿\n\nweft://asset/ast_hero',
+    })
+    expect(screen.getByTestId('live-md-rendered-0')).toHaveTextContent('暖纸设计套件 草稿')
+    expect(screen.queryByText('旧版本的段落')).toBeNull()
+    expect(screen.getByTestId('build-save-status')).toHaveAttribute('data-state', 'saved')
+
+    // 5) redo restores the revision again
+    await act(async () => {
+      await useUndoStore.getState().redo()
+    })
+    expect(calls.filter((c) => c.url.endsWith('/revisions/rev_1:restore'))).toHaveLength(2)
+    expect(screen.getByText('旧版本的段落')).toBeInTheDocument()
+  })
+
+  it('shows read-only guidance and disables restore while the daemon is read-only', async () => {
+    useUIStore.setState({ daemonReadonly: true })
+    mockProjectApi([], (url) =>
+      url === '/api/v1/projects/prj_01/revisions' ? json({ items: REVISIONS }) : undefined,
+    )
+    renderBuildPage()
+    await waitFor(() => expect(screen.getByTestId('build-history-btn')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('build-history-btn'))
+    expect(await screen.findByTestId('revision-item-rev_1')).toBeInTheDocument()
+    expect(screen.getByTestId('revisions-drawer')).toHaveTextContent('只读模式下无法还原')
+    expect(screen.getByTestId('revision-restore-rev_1')).toBeDisabled()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByTestId('revisions-drawer')).toBeNull()
+  })
+
+  it('shows empty and error states for the revision list', async () => {
+    mockProjectApi([], (url) =>
+      url === '/api/v1/projects/prj_01/revisions' ? json({ items: [] }) : undefined,
+    )
+    const view = renderBuildPage()
+    await waitFor(() => expect(screen.getByTestId('build-history-btn')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('build-history-btn'))
+    expect(await screen.findByTestId('revisions-empty')).toHaveTextContent('还没有历史版本')
+    view.unmount()
+    vi.restoreAllMocks()
+
+    mockProjectApi([], (url) =>
+      url === '/api/v1/projects/prj_01/revisions' ? json({ error: 'nope' }, 500) : undefined,
+    )
+    renderBuildPage()
+    await waitFor(() => expect(screen.getByTestId('build-history-btn')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('build-history-btn'))
+    expect(await screen.findByText('无法载入历史版本')).toBeInTheDocument()
+  })
+})
+
+describe('ProjectEditor unified undo for source edits, task toggles and unmount', () => {
+  const TASK_PROJECT: CreatorProjectDTO = {
+    ...SAMPLE_PROJECTS[0],
+    markdown_doc: '# 暖纸设计套件\n\n- [ ] 任务甲',
+  }
+
+  it('records coalesced source edits and preview checkbox toggles, and purges them when the editor closes', async () => {
+    mockProjectApi([], undefined, TASK_PROJECT)
+    const view = renderBuildPage()
+    await waitFor(() => expect(screen.getByTestId('live-markdown-editor')).toBeInTheDocument())
+
+    // source mode: a burst of typing is one markdown step
+    fireEvent.click(screen.getByTestId('build-mode-edit'))
+    const textarea = screen.getByTestId('build-blueprint-textarea') as HTMLTextAreaElement
+    fireEvent.change(textarea, { target: { value: '# 源码模式 A\n\n- [ ] 任务甲' } })
+    fireEvent.change(textarea, { target: { value: '# 源码模式 AB\n\n- [ ] 任务甲' } })
+    expect(useUndoStore.getState().past).toHaveLength(1)
+    expect(useUndoStore.getState().past[0]).toMatchObject({
+      scope: 'markdown',
+      label: '编辑文档源码',
+      coalesceKey: 'md:prj_01:source',
+    })
+    await act(async () => {
+      await useUndoStore.getState().undo()
+    })
+    expect(textarea.value).toBe('# 暖纸设计套件\n\n- [ ] 任务甲')
+
+    // preview mode: checkbox toggle is undoable
+    fireEvent.click(screen.getByTestId('build-mode-preview'))
+    fireEvent.click(screen.getByTestId('weft-task-checkbox-2'))
+    expect(useUndoStore.getState().past.at(-1)?.label).toBe('切换待办状态')
+    fireEvent.click(screen.getByTestId('build-mode-edit'))
+    expect((screen.getByTestId('build-blueprint-textarea') as HTMLTextAreaElement).value).toContain('- [x] 任务甲')
+    await act(async () => {
+      await useUndoStore.getState().undo()
+    })
+    expect((screen.getByTestId('build-blueprint-textarea') as HTMLTextAreaElement).value).toContain('- [ ] 任务甲')
+
+    // leaving the project drops every step it owns
+    fireEvent.change(screen.getByTestId('build-blueprint-textarea'), { target: { value: '改动' } })
+    expect(useUndoStore.getState().past.length).toBeGreaterThan(0)
+    view.unmount()
+    expect(useUndoStore.getState().past).toHaveLength(0)
+    expect(useUndoStore.getState().future).toHaveLength(0)
+  })
+})
+
+describe('UndoHistoryPopover: 2-tab history, server undo/redo and trash restore', () => {
+  const CHANGES = [
+    { id: 'chg_synced', actor: 'agent', summary: '批量打标（已同步）', affected_count: 3, undone: false, created_at: '2026-12-10T08:00:00Z' },
+    { id: 'chg_1', actor: 'agent', summary: '批量打标 12 张', affected_count: 12, undone: false, created_at: '2026-12-10T07:00:00Z' },
+    { id: 'chg_2', actor: 'user', summary: '批量评分', affected_count: 5, undone: true, created_at: '2026-12-10T06:00:00Z' },
+  ]
+  const trashItem = (id: string, title: string, kind: string, days: number) => ({
+    id,
+    title,
+    media_kind: kind,
+    stage: 'raw',
+    tags: [],
+    deleted_at: '2026-12-09T08:00:00Z',
+    retention_days_left: days,
+  })
+
+  function renderPopover(calls: RecordedCall[], trashItems = [trashItem('ast_a', '旧封面', 'image', 12), trashItem('ast_b', '雨声', 'audio', 2)]) {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      calls.push({ method, url, body: String(init?.body ?? '') })
+      if (url.startsWith('/api/v1/changes?')) return json({ items: CHANGES })
+      if (url === '/api/v1/changes:undo') return json({ undone_change_id: 'chg_1', restored_count: 12 })
+      if (url === '/api/v1/changes:redo') return json({ change_id: 'chg_2', restored_count: 5 })
+      if (url === '/api/v1/vault/trash' && method === 'GET') return json({ items: trashItems, total: trashItems.length })
+      if (url === '/api/v1/vault/trash:restore') return json({ restored_ids: ['ast_a'], restored_count: 1 })
+      if (url.startsWith('/api/v1/vault/trash/') && method === 'DELETE') return json({ deleted: 'ast_b' })
+      return json({ items: [] })
+    })
+    return render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <UndoHistoryPopover />
+      </QueryClientProvider>,
+    )
+  }
+
+  it('merges session steps (scope badges) with server changes and undoes/redoes them', async () => {
+    const calls: RecordedCall[] = []
+    const undoCanvas = vi.fn()
+    useUndoStore.getState().push({ label: '调整卡片坐标', scope: 'canvas', undo: undoCanvas, redo: vi.fn() })
+    useUndoStore.getState().push({ label: '编辑文本 · 第 1 块', scope: 'markdown', serverChangeId: 'chg_synced', undo: vi.fn(), redo: vi.fn() })
+    renderPopover(calls)
+
+    fireEvent.click(screen.getByTestId('undo-history-trigger'))
+    const popover = screen.getByTestId('undo-history-popover')
+    expect(screen.getByTestId('undo-tab-ops')).toHaveAttribute('aria-pressed', 'true')
+    expect(within(popover).getByTestId('undo-scope-canvas')).toHaveTextContent('画布')
+    expect(within(popover).getByTestId('undo-scope-markdown')).toHaveTextContent('文档')
+    expect(popover).toHaveTextContent('已同步')
+
+    // server section: the synced change is already a session step, so it is not listed twice
+    await screen.findByTestId('undo-server-item-chg_1')
+    expect(screen.queryByTestId('undo-server-item-chg_synced')).toBeNull()
+    expect(screen.getByTestId('undo-server-item-chg_2')).toHaveTextContent('已撤销')
+
+    fireEvent.click(screen.getByTestId('undo-server-undo-chg_1'))
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/v1/changes:undo')).toBe(true))
+    expect(JSON.parse(calls.find((c) => c.url === '/api/v1/changes:undo')!.body)).toEqual({ change_id: 'chg_1' })
+    await waitFor(() => expect(useUIStore.getState().toasts.some((t) => t.title.includes('已撤销服务端变更'))).toBe(true))
+
+    fireEvent.click(screen.getByTestId('undo-server-redo-chg_2'))
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/v1/changes:redo')).toBe(true))
+    expect(JSON.parse(calls.find((c) => c.url === '/api/v1/changes:redo')!.body)).toEqual({ change_id: 'chg_2' })
+
+    // session rows still jump through the store
+    fireEvent.click(screen.getByTestId('undo-past-item-1'))
+    await waitFor(() => expect(undoCanvas).toHaveBeenCalledTimes(1))
+  })
+
+  it('shows the trash with retention, restores items and purges only after confirmation', async () => {
+    const calls: RecordedCall[] = []
+    renderPopover(calls)
+    fireEvent.click(screen.getByTestId('undo-history-trigger'))
+    await waitFor(() => expect(screen.getByTestId('undo-tab-trash')).toHaveTextContent('回收站 (2)'))
+
+    fireEvent.click(screen.getByTestId('undo-tab-trash'))
+    expect(screen.queryByTestId('undo-server-section')).toBeNull()
+    expect(await screen.findByTestId('trash-item-ast_a')).toHaveTextContent('旧封面')
+    expect(screen.getByTestId('trash-retention-ast_a')).toHaveTextContent('剩余 12 天')
+    expect(screen.getByTestId('trash-retention-ast_b')).toHaveTextContent('剩余 2 天')
+    expect(screen.getByTestId('trash-retention-ast_b').className).toContain('danger')
+
+    fireEvent.click(screen.getByTestId('trash-restore-ast_a'))
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/v1/vault/trash:restore')).toBe(true))
+    expect(JSON.parse(calls.find((c) => c.url === '/api/v1/vault/trash:restore')!.body)).toEqual({ asset_ids: ['ast_a'] })
+
+    fireEvent.click(screen.getByTestId('trash-purge-ast_b'))
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+    expect(screen.getByTestId('trash-purge-ast_b')).toHaveTextContent('确认删除')
+    fireEvent.click(screen.getByTestId('trash-purge-ast_b'))
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url === '/api/v1/vault/trash/ast_b')).toBe(true))
+
+    // restoring/purging refreshed the vault, audio and trash queries
+    await waitFor(() => expect(calls.filter((c) => c.method === 'GET' && c.url === '/api/v1/vault/trash').length).toBeGreaterThan(1))
+  })
+
+  it('renders an empty trash and disables mutations while read-only', async () => {
+    const calls: RecordedCall[] = []
+    renderPopover(calls, [])
+    fireEvent.click(screen.getByTestId('undo-history-trigger'))
+    fireEvent.click(screen.getByTestId('undo-tab-trash'))
+    expect(await screen.findByTestId('trash-empty')).toHaveTextContent('回收站是空的')
+    expect(screen.getByTestId('undo-tab-trash')).toHaveTextContent('回收站 (0)')
+    cleanup()
+    vi.restoreAllMocks()
+
+    useUIStore.setState({ daemonReadonly: true })
+    renderPopover([])
+    fireEvent.click(screen.getByTestId('undo-history-trigger'))
+    fireEvent.click(screen.getByTestId('undo-tab-trash'))
+    expect(await screen.findByTestId('trash-restore-ast_a')).toBeDisabled()
+    expect(screen.getByTestId('trash-purge-ast_b')).toBeDisabled()
   })
 })
