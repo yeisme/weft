@@ -123,7 +123,7 @@ export function AudioCardPreview({
               />
             )}
           </button>
-          <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--line)] bg-[var(--bg-well)] px-1.5 py-0.5 text-[9.5px] font-medium text-[var(--ink-2)]">
+          <span className="hidden shrink-0 whitespace-nowrap rounded-full border border-[var(--line)] bg-[var(--bg-well)] px-1.5 py-0.5 text-[9.5px] font-medium text-[var(--ink-2)] sm:inline-flex">
             {localizeMediaBadge(locale, 'audio')}
           </span>
         </div>

@@ -1365,12 +1365,12 @@ describe('Mobile PWA shell (< 768px) and desktop parity', () => {
     expect(screen.getByTestId('left-rail')).toBeInTheDocument()
   })
 
-  it('phone: the AI thread is a right-edge overlay, mutually exclusive with the agent bar, dismissed by the scrim', async () => {
+  it('phone: hides desktop floating agent bar to avoid triple bottom stack, and AI thread opens as right-edge overlay dismissed by scrim', async () => {
     installMatchMedia(true)
     mockAudioApi()
     renderShell()
     await screen.findByTestId('music-tab-songs')
-    expect(screen.getByTestId('floating-agent-bar')).toBeInTheDocument()
+    expect(screen.queryByTestId('floating-agent-bar')).toBeNull()
     expect(screen.queryByTestId('mobile-right-drawer')).toBeNull()
 
     act(() => useUIStore.setState({ inspectorTab: 'ai', rightDrawerMode: 'pinned', inspectorOpen: true }))
@@ -1381,7 +1381,7 @@ describe('Mobile PWA shell (< 768px) and desktop parity', () => {
     fireEvent.click(overlay)
     expect(useUIStore.getState().rightDrawerMode).toBe('collapsed')
     await waitFor(() => expect(screen.queryByTestId('mobile-right-drawer')).toBeNull())
-    expect(screen.getByTestId('floating-agent-bar')).toBeInTheDocument()
+    expect(screen.queryByTestId('floating-agent-bar')).toBeNull()
   })
 
   it('mounts the engine and a mini-player that sits in the stage, lifted above the agent bar', async () => {

@@ -306,12 +306,25 @@ export function ProjectRevisionsDrawer({
                       </div>
                       {rev.reason && (
                         <span className="shrink-0 rounded-full border border-[var(--line)] bg-[var(--bg-well)] px-1.5 py-px text-[9px] font-medium text-[var(--ink-2)]">
-                          {rev.reason}
+                          {locale === 'zh-CN'
+                            ? ({ edit: '手动保存', restore: '版本还原', autosave: '自动保存' }[rev.reason] ?? rev.reason)
+                            : ({ edit: 'Edit', restore: 'Restore', autosave: 'Autosave' }[rev.reason] ?? rev.reason)}
                         </span>
                       )}
                     </div>
                     <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-[var(--ink-3)]">
-                      {rev.actor && <span>{t('revisions.actor', { actor: rev.actor })}</span>}
+                      {rev.actor && (
+                        <span>
+                          {t('revisions.actor', {
+                            actor:
+                              rev.actor === 'user'
+                                ? locale === 'zh-CN'
+                                  ? '我'
+                                  : 'You'
+                                : rev.actor,
+                          })}
+                        </span>
+                      )}
                       <span>{t('revisions.chars', { count: rev.char_count.toLocaleString() })}</span>
                     </div>
                     <div

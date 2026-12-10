@@ -29,7 +29,7 @@ function CircleButton({
       aria-label={label}
       title={label}
       onClick={onClick}
-      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)] active:scale-95 ${className}`}
+      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)] active:scale-95 md:h-9 md:w-9 ${className}`}
     >
       <Icon className="h-[18px] w-[18px]" />
     </button>
@@ -109,7 +109,7 @@ export function FloatingMiniPlayer({ liftForAgentBar = false }: FloatingMiniPlay
       <button
         type="button"
         onClick={() => openSheet('player')}
-        className="min-w-0 flex-1 text-left"
+        className="flex min-h-11 min-w-0 flex-1 flex-col justify-center text-left md:min-h-0"
       >
         <span className="block truncate text-[13px] font-semibold text-[var(--ink)]">
           {track.title}
@@ -132,7 +132,7 @@ export function FloatingMiniPlayer({ liftForAgentBar = false }: FloatingMiniPlay
         type="button"
         aria-label={playing ? t('pause') : t('play')}
         onClick={togglePlay}
-        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-fg)] transition-transform active:scale-95"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-fg)] transition-transform active:scale-95 md:h-10 md:w-10"
       >
         {playing ? (
           <Pause className="h-[18px] w-[18px] fill-current" />

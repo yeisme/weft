@@ -179,11 +179,11 @@ export function AppShell() {
           <Outlet />
         </main>
 
-        {/* Bottom Translucent Agent Input — Strictly Mutually Exclusive with Right Agent Drawer */}
-        {!rightAgentDrawerVisible && <FloatingAgentBar activeQuery={urlParams.q} />}
+        {/* Bottom Translucent Agent Input — Desktop only, Mutually Exclusive with Right Agent Drawer */}
+        {!isMobile && !rightAgentDrawerVisible && <FloatingAgentBar activeQuery={urlParams.q} />}
 
-        {/* Persistent mini-player: anchored in the stage so it tracks drawers, and lifts above the agent bar */}
-        <FloatingMiniPlayer liftForAgentBar={!rightAgentDrawerVisible} />
+        {/* Persistent mini-player: anchored in the stage; lifts above the desktop agent bar or rests above mobile nav */}
+        <FloatingMiniPlayer liftForAgentBar={!isMobile && !rightAgentDrawerVisible} />
       </div>
 
       {/* Right Sidebar: Pinned 320px Floating Stage Card or Collapsed Edge Hover-Peek Glass Card.

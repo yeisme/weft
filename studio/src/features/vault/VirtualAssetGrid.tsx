@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, type MouseEvent as ReactMouseEvent, type Re
 import { Check, Star } from 'lucide-react'
 import { formatTagLabel, resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO, AssetStage } from '../../api/types.gen'
+import { useIsMobile } from '../../app/useIsMobile'
 import { useI18n } from '../../i18n'
 import { localizeMediaBadge, useLibraryCraftT } from '../../i18n/libraryCraftCopy'
 import {
@@ -82,8 +83,10 @@ export function VirtualAssetGrid({
   footer,
 }: VirtualAssetGridProps) {
   const { t } = useI18n()
+  const isMobile = useIsMobile()
   const { locale, lct } = useLibraryCraftT()
-  const tileSizePx = useLibraryZoomStore((s) => s.tileSizePx)
+  const rawTileSizePx = useLibraryZoomStore((s) => s.tileSizePx)
+  const tileSizePx = isMobile ? Math.min(rawTileSizePx, 176) : rawTileSizePx
   const stepZoom = useLibraryZoomStore((s) => s.stepZoom)
 
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -91,9 +94,10 @@ export function VirtualAssetGrid({
   const anyChecked = selectedAssetIds.length > 0
 
   const isList = viewMode === 'list'
+  const effectiveViewMode: LibraryViewMode = isMobile && !isList ? 'grid' : viewMode
   const { density, gap, rowHeight, minColWidth } = useMemo(
-    () => computeAdaptiveMetrics(tileSizePx, viewMode),
-    [tileSizePx, viewMode],
+    () => computeAdaptiveMetrics(tileSizePx, effectiveViewMode),
+    [tileSizePx, effectiveViewMode],
   )
   const cardScale = tileSizeToCardScale(tileSizePx)
 
@@ -103,7 +107,7 @@ export function VirtualAssetGrid({
     rowHeight,
     minColWidth,
     gap,
-    fixedColumns: isList ? 1 : undefined,
+    fixedColumns: isList ? 1 : isMobile ? 2 : undefined,
   })
 
   useEffect(() => {
@@ -283,7 +287,7 @@ export function VirtualAssetGrid({
             </div>
           </div>
         </div>
-      ) : viewMode === 'justified' ? (
+      ) : effectiveViewMode === 'justified' ? (
         <div style={{ height: win.totalHeight, position: 'relative' }}>
           <div
             style={{ transform: `translateY(${win.offsetTop}px)`, gap }}

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { Menu } from 'lucide-react'
+import { Menu, X } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
 import { useMusicMobileT } from '../i18n/m17MusicMobileCopy'
 import { useUIStore } from '../state/ui'
@@ -16,9 +16,9 @@ export function MobileMenuButton() {
       data-testid="mobile-menu-btn"
       aria-label={t('openMenu')}
       onClick={() => openDrawer(true)}
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
     >
-      <Menu className="h-[18px] w-[18px]" />
+      <Menu className="h-5 w-5" />
     </button>
   )
 }
@@ -71,6 +71,15 @@ function MobileNavDrawer() {
         aria-label={t('menu')}
         className="music-drawer-enter absolute inset-y-0 left-0 w-[min(86vw,320px)] overflow-hidden bg-[var(--bg-surface)] pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] shadow-[var(--shadow-float)]"
       >
+        <button
+          type="button"
+          data-testid="mobile-nav-close-btn"
+          aria-label={t('close')}
+          onClick={close}
+          className="absolute right-2 top-[calc(env(safe-area-inset-top)+0.5rem)] z-10 flex h-11 w-11 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+        >
+          <X className="h-4 w-4" />
+        </button>
         <LeftRail mode="sheet" onClosePeek={close} />
       </aside>
     </div>

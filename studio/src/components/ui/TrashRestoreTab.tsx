@@ -37,15 +37,27 @@ const KIND_ICONS: Record<string, LucideIcon> = {
   document: FileText,
 }
 
-/** Compact "3m / 2h / 5d" age for an ISO timestamp. */
-export function formatAge(iso: string, now = Date.now()): string {
+/** Compact relative age for an ISO timestamp, localized for zh-CN and en. */
+export function formatAge(iso: string, now = Date.now(), locale = 'en'): string {
   const then = new Date(iso).getTime()
   if (Number.isNaN(then)) return ''
   const sec = Math.max(0, Math.floor((now - then) / 1000))
-  if (sec < 60) return `${sec}s`
-  if (sec < 3600) return `${Math.floor(sec / 60)}m`
-  if (sec < 86_400) return `${Math.floor(sec / 3600)}h`
-  return `${Math.floor(sec / 86_400)}d`
+  const zh = locale === 'zh-CN'
+  if (sec < 60) return zh ? '刚刚' : `${sec}s`
+  if (sec < 3600) return zh ? `${Math.floor(sec / 60)} 分钟前` : `${Math.floor(sec / 60)}m`
+  if (sec < 86_400) return zh ? `${Math.floor(sec / 3600)} 小时前` : `${Math.floor(sec / 3600)}h`
+  return zh ? `${Math.floor(sec / 86_400)} 天前` : `${Math.floor(sec / 86_400)}d`
+}
+
+function localizeServerSummary(summary: string, locale: string): string {
+  if (locale !== 'zh-CN') return summary
+  const del = /^Deleted\s+(\d+)\s+assets?$/i.exec(summary.trim())
+  if (del) return `移入回收站 ${del[1]} 项资产`
+  const upd = /^Updated\s+(\d+)\s+assets?$/i.exec(summary.trim())
+  if (upd) return `批量更新 ${upd[1]} 项资产`
+  const tag = /^Tagged\s+(\d+)\s+assets?$/i.exec(summary.trim())
+  if (tag) return `批量打标 ${tag[1]} 项资产`
+  return summary
 }
 
 /** A restored/undone asset change reaches the library, facets, tags, trash and the audio list. */
@@ -64,7 +76,7 @@ export function invalidateLibraryQueries(qc: QueryClient): void {
 }
 
 export function TrashRestoreTab({ readOnly = false }: { readOnly?: boolean }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
   const query = useQuery(trashQuery)
@@ -154,7 +166,7 @@ export function TrashRestoreTab({ readOnly = false }: { readOnly?: boolean }) {
               </span>
               <span className="flex items-center gap-1.5 text-[10px] text-[var(--ink-3)]">
                 <span className="truncate">
-                  {t('trash.deletedAt', { time: formatAge(item.deleted_at) })}
+                  {t('trash.deletedAt', { time: formatAge(item.deleted_at, undefined, locale) })}
                 </span>
                 <span
                   data-testid={`trash-retention-${item.id}`}
@@ -205,7 +217,7 @@ export function TrashRestoreTab({ readOnly = false }: { readOnly?: boolean }) {
 
 /** Server-side change log with per-change Undo / Redo (acts on the vault, not this session). */
 export function ServerChangesList({ readOnly, hiddenIds }: { readOnly: boolean; hiddenIds: ReadonlySet<string> }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -261,10 +273,10 @@ export function ServerChangesList({ readOnly, hiddenIds }: { readOnly: boolean; 
                 <span
                   className={`block truncate text-[11px] ${item.undone ? 'text-[var(--ink-3)] line-through' : 'text-[var(--ink)]'}`}
                 >
-                  {item.summary}
+                  {localizeServerSummary(item.summary, locale)}
                 </span>
                 <span className="block truncate text-[10px] text-[var(--ink-3)]">
-                  {item.actor} · {t('undo.serverAffected', { count: item.affected_count })}
+                  {item.actor === 'user' ? (locale === 'zh-CN' ? '我' : 'You') : item.actor} · {t('undo.serverAffected', { count: item.affected_count })}
                   {item.undone ? ` · ${t('undo.serverUndone')}` : ''}
                 </span>
               </span>

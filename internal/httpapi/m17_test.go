@@ -228,7 +228,7 @@ func TestM17_UndoRedoTrashRevisionsAndBacklinks(t *testing.T) {
 		t.Fatalf("expected restored markdown_doc '# Original v1', got %q", pTarget.MarkdownDoc)
 	}
 
-	// Create referencing project and check backlinks
+	// Create referencing projects (mention + aliased wikilink) and check backlinks
 	rec = doJSONReq(t, srv, "POST", "/api/v1/projects", "test-token", apitypes.CreateProjectRequest{
 		Title:       "Referencing Project",
 		MarkdownDoc: "See weft://project/" + pTarget.ID + " and [[Target Architecture]]",
@@ -236,14 +236,26 @@ func TestM17_UndoRedoTrashRevisionsAndBacklinks(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create ref project status=%d", rec.Code)
 	}
+	rec = doJSONReq(t, srv, "POST", "/api/v1/projects", "test-token", apitypes.CreateProjectRequest{
+		Title:       "Aliased Wikilink Project",
+		MarkdownDoc: "See [[Target Architecture|Arch Overview]] for details.",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create aliased ref project status=%d", rec.Code)
+	}
 	rec = doJSONReq(t, srv, "GET", "/api/v1/projects/"+pTarget.ID+"/backlinks", "test-token", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("backlinks status=%d body=%s", rec.Code, rec.Body.String())
 	}
 	var bl apitypes.ProjectBacklinksResponse
 	_ = json.Unmarshal(rec.Body.Bytes(), &bl)
-	if bl.Total < 1 {
-		t.Fatalf("expected >=1 backlink, got %+v", bl)
+	if bl.Total < 2 {
+		t.Fatalf("expected >=2 backlinks (mention + aliased wikilink), got %+v", bl)
+	}
+	for _, item := range bl.Items {
+		if item.SourceKind == "project" && item.Route != "/build/"+item.SourceID {
+			t.Fatalf("expected /build/<id> route for project backlink, got %q", item.Route)
+		}
 	}
 }
 

@@ -133,8 +133,8 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
   return (
     <header
       data-testid="top-query-bar"
-      className={`relative z-20 flex h-[48px] shrink-0 items-center border-b border-[var(--line)] bg-[var(--bg-glass)] backdrop-blur-md ${
-        isMobile ? 'gap-1.5 px-2' : 'gap-2 px-3'
+      className={`relative z-20 flex shrink-0 items-center border-b border-[var(--line)] bg-[var(--bg-glass)] backdrop-blur-md ${
+        isMobile ? 'h-[56px] gap-1.5 px-2' : 'h-[48px] gap-2 px-3'
       }`}
     >
       {isMobile && <MobileMenuButton />}
@@ -155,7 +155,11 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
         ref={searchWrapRef}
         className={`relative flex flex-1 items-center justify-center ${isMobile ? 'min-w-0' : 'min-w-[200px]'}`}
       >
-        <div className="flex h-8 w-full max-w-[540px] items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/90 px-2.5 shadow-2xs backdrop-blur-md transition-all focus-within:border-[var(--line-strong)] focus-within:bg-[var(--bg-surface)] focus-within:shadow-xs">
+        <div
+          className={`flex w-full max-w-[540px] items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/90 shadow-2xs backdrop-blur-md transition-all focus-within:border-[var(--line-strong)] focus-within:bg-[var(--bg-surface)] focus-within:shadow-xs ${
+            isMobile ? 'h-11 px-3' : 'h-8 px-2.5'
+          }`}
+        >
           <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
 
           {predicates.length > 0 && (
@@ -258,7 +262,13 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
                 e.currentTarget.blur()
               }
             }}
-            placeholder={predicates.length > 0 ? '' : t('search.spotlightPlaceholder')}
+            placeholder={
+              predicates.length > 0
+                ? ''
+                : isMobile
+                  ? t('nav.search')
+                  : t('search.spotlightPlaceholder')
+            }
             className={`flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none ${
               isMobile ? 'min-w-0' : 'min-w-[130px]'
             }`}
@@ -284,18 +294,20 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
             </kbd>
           )}
 
-          <button
-            type="button"
-            title={t('query.syntaxTitle')}
-            aria-label={t('query.syntaxTitle')}
-            onClick={() => {
-              setSpotlightOpen(false)
-              setSyntaxOpen((v) => !v)
-            }}
-            className="rounded-full p-0.5 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-          >
-            <HelpCircle className="h-3.5 w-3.5" />
-          </button>
+          {!isMobile && (
+            <button
+              type="button"
+              title={t('query.syntaxTitle')}
+              aria-label={t('query.syntaxTitle')}
+              onClick={() => {
+                setSpotlightOpen(false)
+                setSyntaxOpen((v) => !v)
+              }}
+              className="rounded-full p-0.5 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              <HelpCircle className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
 
         {showSpotlight && (
@@ -337,9 +349,11 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
             data-testid="top-capture-btn"
             aria-label={t('query.capture')}
             onClick={() => openCaptureModal('local')}
-            className="inline-flex h-7 items-center gap-1 rounded-full bg-[var(--accent)] px-2.5 text-xs font-medium text-[var(--accent-fg)] shadow-xs transition-all hover:opacity-90 active:scale-[0.98] cursor-pointer"
+            className={`inline-flex items-center justify-center gap-1 rounded-full bg-[var(--accent)] text-xs font-medium text-[var(--accent-fg)] shadow-xs transition-all hover:opacity-90 active:scale-[0.98] cursor-pointer ${
+              isMobile ? 'h-11 w-11 px-0' : 'h-7 px-2.5'
+            }`}
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className={isMobile ? 'h-4 w-4' : 'h-3.5 w-3.5'} />
             {!isMobile && <span>{t('query.capture')}</span>}
           </button>
         )}
@@ -349,9 +363,11 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
           title={t('inspector.ai')}
           aria-label={t('inspector.ai')}
           onClick={() => { setInspectorTab('ai'); setRightDrawerMode('pinned') }}
-          className="flex h-7 w-7 items-center justify-center rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)]/80 text-[var(--ink-2)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
+          className={`flex items-center justify-center border border-[var(--line)] bg-[var(--bg-surface)]/80 text-[var(--ink-2)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer ${
+            isMobile ? 'h-11 w-11 rounded-full' : 'h-7 w-7 rounded-[9px]'
+          }`}
         >
-          <Sparkles className="h-3.5 w-3.5" />
+          <Sparkles className={isMobile ? 'h-4 w-4' : 'h-3.5 w-3.5'} />
         </button>
 
       </div>

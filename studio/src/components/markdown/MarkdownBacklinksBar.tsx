@@ -110,7 +110,7 @@ export function MarkdownBacklinksBar({
     <section
       data-testid="md-backlinks-bar"
       data-open={open ? 'true' : 'false'}
-      className={`shrink-0 border-t border-[var(--line)] bg-[var(--bg-canvas)] ${className}`}
+      className={`shrink-0 border-t border-[var(--line)] bg-[var(--bg-canvas)] pb-3 md:pb-20 ${className}`}
     >
       <div className="mx-auto w-full max-w-[820px] px-5">
         <button

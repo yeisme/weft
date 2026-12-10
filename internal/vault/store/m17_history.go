@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -222,10 +221,7 @@ func (s *Store) ListProjectBacklinks(ctx context.Context, projectID string) (api
 		return apitypes.ProjectBacklinksResponse{}, err
 	}
 	mentionNeedle := "weft://project/" + proj.ID
-	wikiNeedle := ""
-	if strings.TrimSpace(proj.Title) != "" {
-		wikiNeedle = "[[" + strings.ToLower(strings.TrimSpace(proj.Title)) + "]]"
-	}
+	wikiBase := strings.ToLower(strings.TrimSpace(proj.Title))
 	sharedAssets := map[string]struct{}{}
 	for _, pa := range proj.Assets {
 		sharedAssets[pa.AssetID] = struct{}{}
@@ -249,10 +245,10 @@ func (s *Store) ListProjectBacklinks(ctx context.Context, projectID string) (api
 			var id, title, summary, doc, updatedAt string
 			if rows.Scan(&id, &title, &summary, &doc, &updatedAt) == nil {
 				combined := summary + "\n" + doc
-				if rel, excerpt := matchProjectRef(combined, mentionNeedle, wikiNeedle); rel != "" {
+				if rel, excerpt := matchProjectRef(combined, mentionNeedle, wikiBase); rel != "" {
 					addItem(apitypes.ProjectBacklinkDTO{
 						SourceKind: "project", SourceID: id, Title: title, Excerpt: excerpt,
-						Route: "/projects/" + id, Relation: rel, UpdatedAt: updatedAt,
+						Route: "/build/" + id, Relation: rel, UpdatedAt: updatedAt,
 					})
 				}
 			}
@@ -262,19 +258,24 @@ func (s *Store) ListProjectBacklinks(ctx context.Context, projectID string) (api
 	// Shared assets across other projects
 	if len(sharedAssets) > 0 {
 		if rows, err := s.db.QueryContext(ctx, `
-SELECT p.id, p.title, p.updated_at, pa.asset_id
+SELECT p.id, p.title, p.updated_at, pa.asset_id, COALESCE(a.title, '')
 FROM project_assets pa
 JOIN creator_projects p ON p.id = pa.project_id
+LEFT JOIN assets a ON a.id = pa.asset_id
 WHERE p.id <> ?`, proj.ID); err == nil {
 			defer rows.Close()
 			for rows.Next() {
-				var id, title, updatedAt, assetID string
-				if rows.Scan(&id, &title, &updatedAt, &assetID) == nil {
+				var id, title, updatedAt, assetID, assetTitle string
+				if rows.Scan(&id, &title, &updatedAt, &assetID, &assetTitle) == nil {
 					if _, ok := sharedAssets[assetID]; ok {
+						excerpt := strings.TrimSpace(assetTitle)
+						if excerpt == "" {
+							excerpt = assetID
+						}
 						addItem(apitypes.ProjectBacklinkDTO{
 							SourceKind: "project", SourceID: id, Title: title,
-							Excerpt: fmt.Sprintf("Shared asset %s", assetID),
-							Route: "/projects/" + id, Relation: "shared_asset", UpdatedAt: updatedAt,
+							Excerpt: excerpt,
+							Route: "/build/" + id, Relation: "shared_asset", UpdatedAt: updatedAt,
 						})
 					}
 				}
@@ -288,7 +289,7 @@ WHERE p.id <> ?`, proj.ID); err == nil {
 		for rows.Next() {
 			var id, title, desc, updatedAt string
 			if rows.Scan(&id, &title, &desc, &updatedAt) == nil {
-				if rel, excerpt := matchProjectRef(title+"\n"+desc, mentionNeedle, wikiNeedle); rel != "" {
+				if rel, excerpt := matchProjectRef(title+"\n"+desc, mentionNeedle, wikiBase); rel != "" {
 					addItem(apitypes.ProjectBacklinkDTO{
 						SourceKind: "task", SourceID: id, Title: title, Excerpt: excerpt,
 						Route: "/tasks", Relation: rel, UpdatedAt: updatedAt,
@@ -304,10 +305,10 @@ WHERE p.id <> ?`, proj.ID); err == nil {
 		for rows.Next() {
 			var id, title, summary, notes, updatedAt string
 			if rows.Scan(&id, &title, &summary, &notes, &updatedAt) == nil {
-				if rel, excerpt := matchProjectRef(summary+"\n"+notes, mentionNeedle, wikiNeedle); rel != "" {
+				if rel, excerpt := matchProjectRef(summary+"\n"+notes, mentionNeedle, wikiBase); rel != "" {
 					addItem(apitypes.ProjectBacklinkDTO{
 						SourceKind: "topic", SourceID: id, Title: title, Excerpt: excerpt,
-						Route: "/topics/" + id, Relation: rel, UpdatedAt: updatedAt,
+						Route: "/topics", Relation: rel, UpdatedAt: updatedAt,
 					})
 				}
 			}
@@ -320,10 +321,10 @@ WHERE p.id <> ?`, proj.ID); err == nil {
 		for rows.Next() {
 			var id, title, body, updatedAt string
 			if rows.Scan(&id, &title, &body, &updatedAt) == nil {
-				if rel, excerpt := matchProjectRef(title+"\n"+body, mentionNeedle, wikiNeedle); rel != "" {
+				if rel, excerpt := matchProjectRef(title+"\n"+body, mentionNeedle, wikiBase); rel != "" {
 					addItem(apitypes.ProjectBacklinkDTO{
 						SourceKind: "canvas_node", SourceID: id, Title: title, Excerpt: excerpt,
-						Route: "/canvas", Relation: rel, UpdatedAt: updatedAt,
+						Route: "/tasks", Relation: rel, UpdatedAt: updatedAt,
 					})
 				}
 			}
@@ -337,14 +338,16 @@ WHERE p.id <> ?`, proj.ID); err == nil {
 	}, nil
 }
 
-func matchProjectRef(text, mentionNeedle, wikiNeedle string) (relation, excerpt string) {
+func matchProjectRef(text, mentionNeedle, wikiBase string) (relation, excerpt string) {
 	lower := strings.ToLower(text)
 	if idx := strings.Index(lower, strings.ToLower(mentionNeedle)); idx >= 0 {
 		return "mention", extractExcerptAround(text, idx, 140)
 	}
-	if wikiNeedle != "" {
-		if idx := strings.Index(lower, wikiNeedle); idx >= 0 {
-			return "wikilink", extractExcerptAround(text, idx, 140)
+	if wikiBase != "" {
+		for _, suffix := range []string{"]]", "|", "#", "^"} {
+			if idx := strings.Index(lower, "[["+wikiBase+suffix); idx >= 0 {
+				return "wikilink", extractExcerptAround(text, idx, 140)
+			}
 		}
 	}
 	return "", ""

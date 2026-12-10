@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { X } from 'lucide-react'
+import { useI18n } from '../../i18n'
 
 interface ModalProps {
   open: boolean
@@ -18,6 +19,7 @@ export function Modal({
   widthClass = 'max-w-lg',
   children,
 }: ModalProps) {
+  const { locale } = useI18n()
   useEffect(() => {
     if (!open) return
     const onKeyDown = (e: KeyboardEvent) => {
@@ -49,7 +51,7 @@ export function Modal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close modal"
+            aria-label={locale === 'zh-CN' ? '关闭弹窗' : 'Close modal'}
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--ink-3)] transition-all duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] active:scale-[0.96] cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />

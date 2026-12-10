@@ -231,18 +231,19 @@ export function MusicPage() {
         </div>
       </header>
 
-      <div className="flex items-center gap-3 overflow-x-auto px-4 pb-5 sm:px-8">
+      <div className="flex flex-wrap items-center gap-2 px-4 pb-5 sm:gap-3 sm:px-8">
         <SegmentedPill
           value={tab}
           onChange={(next) => setParams({ tab: next }, { replace: true })}
           ariaLabel={t('sections')}
+          className="max-w-full [&>button]:px-2 sm:[&>button]:px-3"
           options={MUSIC_TABS.map((value) => {
             const Icon = TAB_ICON[value]
             return {
               value,
               label: labels[value],
               count: counts[value],
-              icon: <Icon className="h-3.5 w-3.5" aria-hidden="true" />,
+              icon: <Icon className="h-3.5 w-3.5 max-sm:hidden" aria-hidden="true" />,
               testId: `music-tab-${value}`,
             }
           })}

@@ -117,9 +117,9 @@ export function ProjectEditorHeader(props: ProjectEditorHeaderProps) {
       {/* Row 1: Switcher + Inline Editable Title + Stage + Save Dot + Compact Actions */}
       <div
         data-testid="build-header-row-1"
-        className="flex flex-wrap items-center justify-between gap-2 px-5 py-2"
+        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 md:px-5"
       >
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           <BuildProjectSwitcher
             projects={projects}
             activeId={project.id}
@@ -141,11 +141,11 @@ export function ProjectEditorHeader(props: ProjectEditorHeaderProps) {
             disabled={readOnly}
             onChange={(e) => onTitleChange(e.target.value)}
             placeholder={t('build.projectTitlePlaceholder')}
-            className="min-w-[120px] flex-1 truncate rounded-[7px] bg-transparent px-1.5 py-1 text-[15px] font-semibold tracking-tight text-[var(--ink)] placeholder:text-[var(--ink-3)] hover:bg-[var(--bg-hover)]/60 focus:bg-[var(--bg-surface)] focus:outline-none"
+            className="min-w-0 flex-1 truncate rounded-[7px] bg-transparent px-1.5 py-1 text-[15px] font-semibold tracking-tight text-[var(--ink)] placeholder:text-[var(--ink-3)] hover:bg-[var(--bg-hover)]/60 focus:bg-[var(--bg-surface)] focus:outline-none"
           />
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+        <div className="flex max-w-full min-w-0 flex-wrap items-center gap-1.5">
           <SegmentedPill
             size="xs"
             value={project.stage}

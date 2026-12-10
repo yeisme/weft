@@ -97,7 +97,11 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
 
   const content = (
     <>
-      <div className="flex h-[48px] shrink-0 items-center justify-between border-b border-[var(--line)] px-3">
+      <div
+        className={`flex shrink-0 items-center justify-between border-b border-[var(--line)] ${
+          mode === 'sheet' ? 'h-[56px] pl-3 pr-14' : 'h-[48px] px-3'
+        }`}
+      >
         <button
           type="button"
           onClick={() => navigate('/library')}
