@@ -10,11 +10,14 @@ import {
   removeQueryToken,
 } from '../features/vault/querySyntax'
 import { useI18n } from '../i18n'
+import { useMusicMobileT } from '../i18n/m17MusicMobileCopy'
 import { useUIStore } from '../state/ui'
+import { MobileMenuButton } from './MobileShellChrome'
 import { QuerySyntaxPopover } from './QuerySyntaxPopover'
 import { buildLibraryUrl, parseLibraryUrlParams } from './router'
 import { ThemeSwitcher } from './ThemeSwitcher'
 import { TopLibraryControls } from './TopLibraryControls'
+import { useIsMobile } from './useIsMobile'
 
 interface TopQueryBarProps {
   searchInputRef: React.RefObject<HTMLInputElement | null>
@@ -22,6 +25,8 @@ interface TopQueryBarProps {
 
 export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
   const { t } = useI18n()
+  const mt = useMusicMobileT()
+  const isMobile = useIsMobile()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
@@ -120,17 +125,22 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
     return t('nav.all')
   }, [location.pathname, t, urlParams.q, urlParams.sort])
 
+  const title = location.pathname === '/music' ? mt('music') : routeTitle
+
   const showSpotlight =
     spotlightOpen && !syntaxOpen && !isSearchPage && Boolean(spotlightQuery.trim())
 
   return (
     <header
       data-testid="top-query-bar"
-      className="relative z-20 flex h-[48px] shrink-0 items-center gap-2 border-b border-[var(--line)] bg-[var(--bg-glass)] px-3 backdrop-blur-md"
+      className={`relative z-20 flex h-[48px] shrink-0 items-center border-b border-[var(--line)] bg-[var(--bg-glass)] backdrop-blur-md ${
+        isMobile ? 'gap-1.5 px-2' : 'gap-2 px-3'
+      }`}
     >
-      <div className="flex shrink-0 items-center gap-1.5">
+      {isMobile && <MobileMenuButton />}
+      <div className={`${isMobile ? 'hidden' : 'flex'} shrink-0 items-center gap-1.5`}>
         <span className="whitespace-nowrap text-[13px] font-semibold tracking-tight text-[var(--ink)]">
-          {routeTitle}
+          {title}
         </span>
 
         {isLibrary && lastQueryMs !== null && (
@@ -143,7 +153,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
       {/* Center: macOS Spotlight Glass Capsule with Instant Preview & SOOTY Chips */}
       <div
         ref={searchWrapRef}
-        className="relative flex min-w-[200px] flex-1 items-center justify-center"
+        className={`relative flex flex-1 items-center justify-center ${isMobile ? 'min-w-0' : 'min-w-[200px]'}`}
       >
         <div className="flex h-8 w-full max-w-[540px] items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/90 px-2.5 shadow-2xs backdrop-blur-md transition-all focus-within:border-[var(--line-strong)] focus-within:bg-[var(--bg-surface)] focus-within:shadow-xs">
           <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
@@ -249,7 +259,9 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
               }
             }}
             placeholder={predicates.length > 0 ? '' : t('search.spotlightPlaceholder')}
-            className="min-w-[130px] flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+            className={`flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none ${
+              isMobile ? 'min-w-0' : 'min-w-[130px]'
+            }`}
           />
 
           {inputValue || urlQ ? (
@@ -313,21 +325,22 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
 
       {/* Right: Library Controls (exact interface), Undo/Redo, Theme Swatch, Capture, AI */}
       <div className="flex shrink-0 items-center gap-1">
-        {isLibrary && <TopLibraryControls />}
+        {isLibrary && !isMobile && <TopLibraryControls />}
 
         <UndoHistoryPopover />
 
-        <ThemeSwitcher />
+        {!isMobile && <ThemeSwitcher />}
 
         {!daemonReadonly && (
           <button
             type="button"
             data-testid="top-capture-btn"
+            aria-label={t('query.capture')}
             onClick={() => openCaptureModal('local')}
             className="inline-flex h-7 items-center gap-1 rounded-full bg-[var(--accent)] px-2.5 text-xs font-medium text-[var(--accent-fg)] shadow-xs transition-all hover:opacity-90 active:scale-[0.98] cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>{t('query.capture')}</span>
+            {!isMobile && <span>{t('query.capture')}</span>}
           </button>
         )}
 

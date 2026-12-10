@@ -1,0 +1,146 @@
+import { ListMusic, Mic2, Pause, Play, SkipForward, type LucideIcon } from 'lucide-react'
+import { useMusicMobileT } from '../../i18n/m17MusicMobileCopy'
+import { useAudioPlayerStore } from '../../state/audioPlayerStore'
+import { clamp01 } from './musicFormat'
+import { tonalStyle } from './musicTint'
+
+interface FloatingMiniPlayerProps {
+  /**
+   * The mini-player is anchored to the bottom of the stage, exactly where the FloatingAgentBar lives.
+   * When the bar is mounted the capsule lifts above it instead of covering it.
+   */
+  liftForAgentBar?: boolean
+}
+
+function CircleButton({
+  label,
+  Icon,
+  onClick,
+  className = '',
+}: {
+  label: string
+  Icon: LucideIcon
+  onClick: () => void
+  className?: string
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)] active:scale-95 ${className}`}
+    >
+      <Icon className="h-[18px] w-[18px]" />
+    </button>
+  )
+}
+
+/**
+ * Persistent Sosu-style capsule. Stacking: z-[55] keeps it under every Modal (z-[75]), the
+ * NowPlayingSheet (z-[72]) and the ToastViewport (z-[85]), but above the page and mobile nav (z-[50]).
+ */
+export function FloatingMiniPlayer({ liftForAgentBar = false }: FloatingMiniPlayerProps) {
+  const t = useMusicMobileT()
+  const track = useAudioPlayerStore((state) => state.currentTrack())
+  const playing = useAudioPlayerStore((state) => state.playing)
+  const currentTime = useAudioPlayerStore((state) => state.currentTimeSec)
+  const duration = useAudioPlayerStore((state) => state.durationSec)
+  const sheetOpen = useAudioPlayerStore((state) => state.sheetOpen)
+  const togglePlay = useAudioPlayerStore((state) => state.togglePlay)
+  const next = useAudioPlayerStore((state) => state.next)
+  const openSheet = useAudioPlayerStore((state) => state.openSheet)
+
+  // The full-screen sheet owns the controls while it is open.
+  if (!track || sheetOpen) return null
+
+  const progress = duration > 0 ? clamp01(currentTime / duration) : 0
+  const device = track.synced_devices?.[0] ?? t('device')
+  const position = liftForAgentBar ? 'bottom-[4.5rem] md:bottom-[5.5rem]' : 'bottom-3 md:bottom-4'
+
+  return (
+    <div
+      data-testid="floating-mini-player"
+      role="region"
+      aria-label={t('nowPlaying')}
+      style={tonalStyle(track.accent_color)}
+      className={`music-mini-player absolute inset-x-2 z-[55] mx-auto flex max-w-xl items-center gap-2 rounded-full border border-[var(--line-strong)] p-1.5 pr-2 shadow-[var(--shadow-float)] backdrop-blur-xl md:inset-x-auto md:right-4 md:mx-0 md:w-[380px] ${position}`}
+    >
+      <button
+        type="button"
+        aria-label={t('nowPlaying')}
+        onClick={() => openSheet('player')}
+        className="relative h-[52px] w-[52px] shrink-0 rounded-full"
+      >
+        <svg
+          viewBox="0 0 52 52"
+          role="progressbar"
+          aria-label={t('seek')}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(progress * 100)}
+          className="absolute inset-0 -rotate-90"
+        >
+          <circle cx="26" cy="26" r="24" fill="none" stroke="var(--line-strong)" strokeWidth="2.5" />
+          <circle
+            data-testid="mini-player-ring"
+            cx="26"
+            cy="26"
+            r="24"
+            fill="none"
+            stroke="var(--ink)"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            pathLength={100}
+            strokeDasharray={`${(progress * 100).toFixed(2)} 100`}
+          />
+        </svg>
+        <span className="music-artwork-disc absolute inset-[5px] overflow-hidden rounded-full">
+          {track.cover_url ? (
+            <img src={track.cover_url} alt="" className="h-full w-full object-cover" />
+          ) : (
+            <span aria-hidden="true" className="music-cover h-full w-full text-base">
+              ♫
+            </span>
+          )}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => openSheet('player')}
+        className="min-w-0 flex-1 text-left"
+      >
+        <span className="block truncate text-[13px] font-semibold text-[var(--ink)]">
+          {track.title}
+        </span>
+        <span className="block truncate text-xs text-[var(--ink-2)]">
+          {track.artist} · {device}
+        </span>
+      </button>
+
+      <CircleButton label={t('queue')} Icon={ListMusic} onClick={() => openSheet('queue')} />
+      {track.lyrics_lrc?.trim() && (
+        <CircleButton
+          label={t('lyrics')}
+          Icon={Mic2}
+          onClick={() => openSheet('lyrics')}
+          className="max-sm:hidden"
+        />
+      )}
+      <button
+        type="button"
+        aria-label={playing ? t('pause') : t('play')}
+        onClick={togglePlay}
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-fg)] transition-transform active:scale-95"
+      >
+        {playing ? (
+          <Pause className="h-[18px] w-[18px] fill-current" />
+        ) : (
+          <Play className="ml-0.5 h-[18px] w-[18px] fill-current" />
+        )}
+      </button>
+      <CircleButton label={t('next')} Icon={SkipForward} onClick={() => next()} />
+    </div>
+  )
+}

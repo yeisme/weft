@@ -2,8 +2,16 @@
 <html lang="zh-CN" data-theme="light">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- viewport-fit=cover lets the shell paint under the notch; safe-area insets are applied in CSS. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Weft" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <!-- Kept in step with the in-app theme at runtime (see MobileShellChrome). -->
+    <meta name="theme-color" content="#f8f8f6" />
     <meta name="color-scheme" content="light dark" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23171717'/%3E%3Cpath d='M9 11h14M9 21h14M12 8v16M20 8v16' stroke='%23f7f5f1' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E" />
     <title>Weft — Creator Workbench</title>
   </head>

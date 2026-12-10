@@ -29,6 +29,7 @@ const AiHubPage = lazy(() =>
 )
 
 const SyncCenterPage = lazy(() => import('../features/sync/SyncCenterPage'))
+const MusicPage = lazy(() => import('../features/music/MusicPage').then((m) => ({ default: m.MusicPage })))
 
 function RouteFallback() {
   return (
@@ -119,6 +120,10 @@ export function StudioRoutes() {
         <Route
           path="/sync"
           element={<Suspense fallback={<RouteFallback />}><SyncCenterPage /></Suspense>}
+        />
+        <Route
+          path="/music"
+          element={<Suspense fallback={<RouteFallback />}><MusicPage /></Suspense>}
         />
         <Route path="*" element={<Navigate to="/library" replace />} />
       </Route>

@@ -551,3 +551,171 @@
     transform: none !important;
   }
 }
+
+/* ═══ M17 · mobile shell & audio primitives ══════════════════════════════════
+   Everything below lives in `@layer components` on purpose: unlayered rules always beat Tailwind's
+   layered utilities, which would make `block`, `touch-none`, … on the same element silently no-ops.
+   No hard-coded hues: every tint is derived from the track's own accent (clamped in musicTint.ts)
+   and diluted into the active theme surface, so contrast holds on light, dark, sage and sand. */
+:root {
+  /* Height of the phone tab bar, excluding the home-indicator inset. AppShell reserves this. */
+  --mobile-nav-h: 3.5rem;
+}
+
+@layer base {
+  @media (max-width: 767px) {
+    button,
+    a,
+    [role="button"] {
+      -webkit-tap-highlight-color: transparent;
+      /* No 300ms double-tap-zoom delay on controls. Not applied to sliders: they need touch-none. */
+      touch-action: manipulation;
+    }
+  }
+}
+
+@layer components {
+  /* Safe-area helpers (notch / dynamic island / home indicator). Needs viewport-fit=cover. */
+  .safe-area-top { padding-top: env(safe-area-inset-top); }
+  .safe-area-bottom { padding-bottom: env(safe-area-inset-bottom); }
+  .safe-area-x {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+  .mobile-nav-clearance { padding-bottom: calc(var(--mobile-nav-h) + env(safe-area-inset-bottom)); }
+
+  /* Artwork. The placeholder tint follows --music-accent when a parent sets it. */
+  .music-cover {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background-color: color-mix(in srgb, var(--music-accent, var(--accent)) 62%, var(--bg-surface));
+    color: rgb(255 255 255 / 0.88);
+    font-size: 2.25rem;
+  }
+  .music-cover-hero {
+    width: clamp(176px, 58vw, 280px);
+    aspect-ratio: 1;
+    border-radius: 24px;
+    box-shadow: var(--shadow-float);
+  }
+  .music-artwork-disc {
+    background-color: color-mix(in srgb, var(--music-accent, var(--accent)) 62%, var(--bg-surface));
+  }
+
+  /* Tonal surfaces. --music-tint-soft / --music-tint-strong are set inline from musicTint.ts (the
+     same constants musicTint.test.ts proves against all four themes); the fallbacks mirror them.
+       soft   12% — backdrops, sheet, mini-player: --ink and --ink-2 stay >= 4.5:1
+       strong 28% — hero wash only: ONLY --ink is guaranteed, never --ink-2 / --ink-3 on it */
+  .music-tonal-backdrop,
+  .music-tonal-sheet {
+    background-color: color-mix(
+      in srgb,
+      var(--music-accent, var(--accent)) var(--music-tint-soft, 12%),
+      var(--bg-canvas)
+    );
+  }
+  .music-tonal-hero {
+    background-image: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--music-accent, var(--accent)) var(--music-tint-strong, 28%), var(--bg-canvas)) 0%,
+      color-mix(in srgb, var(--music-accent, var(--accent)) var(--music-tint-soft, 12%), var(--bg-canvas)) 72%,
+      var(--bg-canvas) 100%
+    );
+  }
+  .music-mini-player {
+    background-color: color-mix(
+      in srgb,
+      var(--music-accent, var(--accent)) var(--music-tint-soft, 12%),
+      var(--bg-glass-strong)
+    );
+  }
+  /* Bottom scrim under card titles: near-opaque dark tonal base, so white text clears 7:1 on any
+     cover. The neutral fallback keeps it dark even in themes whose --accent is near-white. */
+  .music-card-scrim {
+    background-image: linear-gradient(
+      to top,
+      color-mix(in srgb, var(--music-accent, #3a3a38) 24%, #0a0a09) 0%,
+      color-mix(in srgb, var(--music-accent, #3a3a38) 24%, #0a0a09) 58%,
+      transparent 100%
+    );
+  }
+
+  /* Playing indicator. `data-playing="false"` freezes it mid-bounce. */
+  .music-equalizer {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 16px;
+  }
+  .music-equalizer > i {
+    display: block;
+    width: 3px;
+    height: 100%;
+    border-radius: 3px;
+    background: currentColor;
+    transform-origin: bottom;
+    animation: music-equalizer 900ms ease-in-out infinite alternate;
+  }
+  .music-equalizer > i:nth-child(1) { animation-duration: 820ms; animation-delay: -180ms; }
+  .music-equalizer > i:nth-child(2) { animation-duration: 640ms; animation-delay: -420ms; }
+  .music-equalizer > i:nth-child(3) { animation-duration: 980ms; animation-delay: -620ms; }
+  .music-equalizer[data-playing="false"] > i {
+    animation-play-state: paused;
+    transform: scaleY(0.45);
+  }
+
+  /* Wavy scrubber: the sine path spans one extra wavelength each side (22px), so sliding it by
+     exactly one wavelength loops seamlessly. Mirrors WAVELENGTH in WavyAudioScrubber.tsx. */
+  .music-wave-drift { animation: music-wave-drift 1.1s linear infinite; }
+
+  .music-sheet-enter { animation: music-sheet-in 280ms var(--ease-spring); }
+  .music-drawer-enter { animation: music-drawer-in 260ms var(--ease-spring); }
+
+  /* The build tool auto-generates a fallback for every color-mix() above that just paints the raw,
+     undiluted accent. In a browser without color-mix (pre-2023) that would break the contrast
+     promise, so override it with plain theme surfaces: no tint beats an unreadable tint. */
+  @supports not (color: color-mix(in srgb, red, red)) {
+    .music-tonal-backdrop,
+    .music-tonal-sheet { background-color: var(--bg-canvas); }
+    .music-tonal-hero { background-image: none; background-color: var(--bg-canvas); }
+    .music-mini-player { background-color: var(--bg-glass-strong); }
+    .music-cover,
+    .music-artwork-disc { background-color: var(--bg-active); }
+    .music-card-scrim {
+      background-image: linear-gradient(
+        to top,
+        rgb(10 10 9 / 0.92) 0%,
+        rgb(10 10 9 / 0.92) 58%,
+        transparent 100%
+      );
+    }
+  }
+}
+
+@keyframes music-equalizer {
+  from { transform: scaleY(0.3); }
+  to { transform: scaleY(1); }
+}
+@keyframes music-wave-drift {
+  from { transform: translateX(-22px); }
+  to { transform: translateX(0); }
+}
+@keyframes music-sheet-in {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+@keyframes music-drawer-in {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+@media (max-width: 767px) {
+  /* The stage is full-bleed between the safe areas on phones: no floating-card chrome. */
+  .weft-stage {
+    border-width: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+}

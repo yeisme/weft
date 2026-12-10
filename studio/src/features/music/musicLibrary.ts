@@ -1,0 +1,142 @@
+import type {
+  AudioAlbumDTO,
+  AudioArtistDTO,
+  AudioLibraryResponse,
+  AudioPlaylistDTO,
+  AudioTrackDTO,
+} from '../../api/endpoints/audio'
+
+export const MUSIC_TABS = ['songs', 'albums', 'artists', 'playlists'] as const
+export type MusicTab = (typeof MUSIC_TABS)[number]
+
+export function parseMusicTab(value: string | null | undefined): MusicTab {
+  return (MUSIC_TABS as readonly string[]).includes(value ?? '') ? (value as MusicTab) : 'songs'
+}
+
+/** An album / artist / playlist, tagged so callers never have to sniff properties. */
+export type MusicEntity =
+  | { kind: 'album'; item: AudioAlbumDTO }
+  | { kind: 'artist'; item: AudioArtistDTO }
+  | { kind: 'playlist'; item: AudioPlaylistDTO }
+
+export type TrackIndex = ReadonlyMap<string, AudioTrackDTO>
+
+export function indexTracks(tracks: readonly AudioTrackDTO[]): TrackIndex {
+  return new Map(tracks.map((track) => [track.asset_id, track]))
+}
+
+/** Resolves ids to tracks, preserving the order of `ids` (playlist order matters) and dropping unknowns. */
+export function resolveTracks(ids: readonly string[], index: TrackIndex): AudioTrackDTO[] {
+  const out: AudioTrackDTO[] = []
+  for (const id of ids) {
+    const track = index.get(id)
+    if (track) out.push(track)
+  }
+  return out
+}
+
+export interface LibraryView {
+  tracks: AudioTrackDTO[]
+  albums: AudioAlbumDTO[]
+  artists: AudioArtistDTO[]
+  playlists: AudioPlaylistDTO[]
+}
+
+/** With `hiresOnly`, every tab narrows consistently: containers stay when they hold >= 1 Hi-Res track. */
+export function viewLibrary(
+  library: AudioLibraryResponse,
+  index: TrackIndex,
+  hiresOnly: boolean,
+): LibraryView {
+  if (!hiresOnly) {
+    return {
+      tracks: library.tracks,
+      albums: library.albums,
+      artists: library.artists,
+      playlists: library.playlists,
+    }
+  }
+  const hasHires = (ids: readonly string[]) => ids.some((id) => index.get(id)?.is_hires)
+  return {
+    tracks: library.tracks.filter((track) => track.is_hires),
+    albums: library.albums.filter((album) => album.is_hires || hasHires(album.track_ids)),
+    artists: library.artists.filter((artist) => hasHires(artist.track_ids)),
+    playlists: library.playlists.filter((playlist) => hasHires(playlist.track_ids)),
+  }
+}
+
+export function findEntity(
+  library: AudioLibraryResponse,
+  tab: MusicTab,
+  id: string | null,
+): MusicEntity | null {
+  if (!id) return null
+  if (tab === 'albums') {
+    const item = library.albums.find((album) => album.id === id)
+    return item ? { kind: 'album', item } : null
+  }
+  if (tab === 'artists') {
+    const item = library.artists.find((artist) => artist.id === id)
+    return item ? { kind: 'artist', item } : null
+  }
+  if (tab === 'playlists') {
+    const item = library.playlists.find((playlist) => playlist.id === id)
+    return item ? { kind: 'playlist', item } : null
+  }
+  return null
+}
+
+export function entityTracks(entity: MusicEntity, index: TrackIndex): AudioTrackDTO[] {
+  return resolveTracks(entity.item.track_ids, index)
+}
+
+export interface DiscGroup {
+  /** 0 means "single disc, render without a heading". */
+  disc: number
+  tracks: AudioTrackDTO[]
+}
+
+/** Groups album tracks by disc and orders them by track number; unknown numbers keep source order, last. */
+export function groupByDisc(tracks: readonly AudioTrackDTO[]): DiscGroup[] {
+  if (tracks.length === 0) return []
+  const ordered = tracks
+    .map((track, position) => ({ track, position }))
+    .sort((a, b) => {
+      const disc = (a.track.disc_num || 1) - (b.track.disc_num || 1)
+      if (disc !== 0) return disc
+      const an = a.track.track_num > 0 ? a.track.track_num : Number.MAX_SAFE_INTEGER
+      const bn = b.track.track_num > 0 ? b.track.track_num : Number.MAX_SAFE_INTEGER
+      return an !== bn ? an - bn : a.position - b.position
+    })
+    .map((entry) => entry.track)
+
+  const groups = new Map<number, AudioTrackDTO[]>()
+  for (const track of ordered) {
+    const disc = track.disc_num || 1
+    groups.set(disc, [...(groups.get(disc) ?? []), track])
+  }
+  if (groups.size === 1) return [{ disc: 0, tracks: ordered }]
+  return [...groups.entries()].map(([disc, list]) => ({ disc, tracks: list }))
+}
+
+/** Moves one element; out-of-range indexes are clamped and a no-op returns the same contents. */
+export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
+  const next = [...list]
+  if (from < 0 || from >= next.length) return next
+  const target = Math.min(Math.max(to, 0), next.length - 1)
+  const [moved] = next.splice(from, 1)
+  next.splice(target, 0, moved)
+  return next
+}
+
+export function sameList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((value, index) => value === b[index])
+}
+
+/** The cards for a non-"songs" tab. */
+export function entitiesFor(tab: MusicTab, view: LibraryView): MusicEntity[] {
+  if (tab === 'albums') return view.albums.map((item) => ({ kind: 'album', item }))
+  if (tab === 'artists') return view.artists.map((item) => ({ kind: 'artist', item }))
+  if (tab === 'playlists') return view.playlists.map((item) => ({ kind: 'playlist', item }))
+  return []
+}

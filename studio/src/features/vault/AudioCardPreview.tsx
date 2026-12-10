@@ -1,25 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Pause, Play, Star } from 'lucide-react'
-import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { audioLibraryQuery } from '../../api/endpoints/audio'
 import type { AssetDTO } from '../../api/types.gen'
 import { localizeMediaBadge, useLibraryCraftT } from '../../i18n/libraryCraftCopy'
+import { useAudioPlayerStore } from '../../state/audioPlayerStore'
 import type { CardScale } from '../../state/ui'
+import {
+  COMPACT_PEAK_BARS,
+  PEAK_BARS,
+  deterministicPeaks,
+  resamplePeaks,
+  trackFromAsset,
+} from '../music/audioPeaks'
 import { formatDurationMs, formatTimeSeconds } from './media/mediaKind'
-
-const AUDIO_PLAY_EVENT = 'weft:audio-card-play'
-
-function deterministicWaveform(seed: string, count = 30): number[] {
-  let h = 2166136261
-  for (let i = 0; i < seed.length; i += 1) {
-    h ^= seed.charCodeAt(i)
-    h = Math.imul(h, 16777619)
-  }
-  return Array.from({ length: count }, (_, idx) => {
-    const wave = Math.sin(idx * 0.44 + (h & 7)) * 0.28 + 0.52
-    const jitter = ((Math.imul(h + idx * 37, 2654435761) >>> 24) / 255) * 0.34
-    return Math.max(0.18, Math.min(0.95, wave * 0.65 + jitter))
-  })
-}
 
 export interface AudioCardPreviewProps {
   asset: AssetDTO
@@ -28,6 +22,12 @@ export interface AudioCardPreviewProps {
   cardScale: CardScale
 }
 
+/**
+ * Library audio card. It no longer owns an `<audio>` element: Play hands the track to the global
+ * player (`useAudioPlayerStore`), so playback continues in the mini-player when you leave /library.
+ * Waveform bars use the analysed peaks from the audio library when they are cached, else a
+ * deterministic decorative waveform.
+ */
 export function AudioCardPreview({
   asset,
   stageColor,
@@ -35,72 +35,54 @@ export function AudioCardPreview({
   cardScale,
 }: AudioCardPreviewProps) {
   const { locale, lct } = useLibraryCraftT()
-  const audioRef = useRef<HTMLAudioElement>(null)
-  const [playing, setPlaying] = useState(false)
-  const [progress, setProgress] = useState(0)
-  const [currentSec, setCurrentSec] = useState(0)
-  const [durationSec, setDurationSec] = useState(
-    asset.blob?.duration_ms ? asset.blob.duration_ms / 1000 : 0,
-  )
+  const isCompact = cardScale === 'sm'
 
+  // `select` keeps each card subscribed to only its own track; a missing / failing endpoint just yields undefined.
+  const { data: libraryTrack } = useQuery({
+    ...audioLibraryQuery,
+    retry: false,
+    select: (library) => library.tracks?.find((candidate) => candidate.asset_id === asset.id),
+  })
+  const track = useMemo(() => libraryTrack ?? trackFromAsset(asset), [asset, libraryTrack])
+
+  const isCurrent = useAudioPlayerStore((state) => state.currentTrack()?.asset_id === asset.id)
+  const storePlaying = useAudioPlayerStore((state) => state.playing)
+  const storeTime = useAudioPlayerStore((state) => state.currentTimeSec)
+  const storeDuration = useAudioPlayerStore((state) => state.durationSec)
+  const playing = isCurrent && storePlaying
+
+  const fallbackDurationSec = track.duration_ms > 0 ? track.duration_ms / 1000 : 0
+  const durationSec = isCurrent && storeDuration > 0 ? storeDuration : fallbackDurationSec
+  const currentSec = isCurrent ? storeTime : 0
+  const progress = durationSec > 0 ? Math.min(1, currentSec / durationSec) : 0
+
+  const barCount = isCompact ? COMPACT_PEAK_BARS : PEAK_BARS
   const bars = useMemo(
-    () => deterministicWaveform(asset.blob_sha256 || asset.id, cardScale === 'sm' ? 24 : 32),
-    [asset.blob_sha256, asset.id, cardScale],
+    () =>
+      resamplePeaks(track.waveform_peaks, barCount) ??
+      deterministicPeaks(asset.blob_sha256 || asset.id, isCompact ? 24 : 32),
+    [asset.blob_sha256, asset.id, barCount, isCompact, track.waveform_peaks],
   )
-
-  useEffect(() => {
-    const audioEl = audioRef.current
-    const onOtherPlay = (e: Event) => {
-      const otherId = (e as CustomEvent<string>).detail
-      if (otherId && otherId !== asset.id && audioEl && !audioEl.paused) {
-        audioEl.pause()
-        setPlaying(false)
-      }
-    }
-    window.addEventListener(AUDIO_PLAY_EVENT, onOtherPlay)
-    return () => {
-      window.removeEventListener(AUDIO_PLAY_EVENT, onOtherPlay)
-      if (audioEl && !audioEl.paused) {
-        audioEl.pause()
-        audioEl.currentTime = 0
-      }
-    }
-  }, [asset.id])
 
   const togglePlay = (e: React.MouseEvent) => {
     e.stopPropagation()
-    const el = audioRef.current
-    if (!el) return
-    if (playing || !el.paused) {
-      el.pause()
-      setPlaying(false)
-      return
-    }
-    window.dispatchEvent(new CustomEvent(AUDIO_PLAY_EVENT, { detail: asset.id }))
-    setPlaying(true)
-    const result = el.play?.()
-    if (result && typeof result.catch === 'function') {
-      void result.catch(() => setPlaying(false))
-    }
+    const player = useAudioPlayerStore.getState()
+    if (player.currentTrack()?.asset_id === asset.id) player.togglePlay()
+    else player.playTrack(track)
   }
 
   const handleSeek = (e: React.MouseEvent<SVGSVGElement>) => {
     e.stopPropagation()
-    const el = audioRef.current
     const rect = e.currentTarget.getBoundingClientRect()
-    if (!el || rect.width <= 0) return
+    if (rect.width <= 0 || durationSec <= 0) return
     const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
-    const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : durationSec
-    if (dur > 0) {
-      el.currentTime = ratio * dur
-      setCurrentSec(ratio * dur)
-    }
-    setProgress(ratio)
+    const player = useAudioPlayerStore.getState()
+    if (player.currentTrack()?.asset_id !== asset.id) player.playTrack(track)
+    player.seekTo(ratio * durationSec)
   }
 
-  const isCompact = cardScale === 'sm'
-  const activeBars = playing
-    ? Math.max(1, Math.round(progress * bars.length))
+  const activeBars = isCurrent
+    ? Math.round(progress * bars.length)
     : Math.round(bars.length * 0.28)
   const totalLabel =
     durationSec > 0 ? formatTimeSeconds(durationSec) : formatDurationMs(asset.blob?.duration_ms)
@@ -112,28 +94,6 @@ export function AudioCardPreview({
         isCompact ? 'gap-1 p-2' : 'p-3'
       }`}
     >
-      <audio
-        ref={audioRef}
-        src={resolveAssetMediaUrl(asset.id, 'original')}
-        preload="none"
-        onLoadedMetadata={(e) => {
-          const d = e.currentTarget.duration
-          if (Number.isFinite(d) && d > 0) setDurationSec(d)
-        }}
-        onTimeUpdate={(e) => {
-          const el = e.currentTarget
-          const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : durationSec
-          setCurrentSec(el.currentTime)
-          setProgress(dur > 0 ? Math.min(1, el.currentTime / dur) : 0)
-        }}
-        onEnded={() => {
-          setPlaying(false)
-          setProgress(0)
-          setCurrentSec(0)
-        }}
-        onPause={() => setPlaying(false)}
-      />
-
       <div className="flex shrink-0 items-center justify-between gap-1.5">
         <div className="flex min-w-0 items-center gap-1.5">
           <button
