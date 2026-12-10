@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.7.0 · M17 Audio library, mobile Markdown and reversible history
+
+- Added a pure-Go audio engine for WAV, FLAC, MP3, M4A and OGG with metadata, HI-RES classification, 48-point waveform peaks and `.lrc` synced lyrics. `/music` is a Sosu-inspired library with songs, albums, artists and playlists, a persistent mini-player, A–B loop, 0.75×–2× speed and MediaSession controls. `weft music ls|playlists|lyrics` mirrors it on the command line. The starter workspace now includes HI-RES tracks with lyrics and a playlist. [Audio library and mobile UX](docs/audio-library-and-mobile-ux.md)
+- Studio is mobile-first below `768px` with a bottom dock and bottom sheets, and ships a Web App Manifest so a phone can Add to Home Screen over a LAN or headless server URL. There is no service worker or offline cache.
+- Markdown gains a Notion-style `/` menu, a block gutter with drag reorder, a selection bubble, `==highlight==`, `[[wikilink]]`, collapsible `> [!kind]+/-` callouts, inline audio players and project backlinks. [Markdown and undo history](docs/markdown-and-undo-history.md)
+- Migration `011` adds `audio_tracks`, `audio_playlists`, `audio_playlist_items`, `project_revisions` and `change_log` redo state. `change_log` is now bidirectional with `POST /api/v1/changes:redo`, deletion is recoverable from the Trash (`/api/v1/vault/trash`, `weft trash ls|restore`) and every differing Markdown save keeps a restorable project revision.
+- Release verification now expects schema 11 diagnostics with integer `audio_tracks` and `trash_count`, tolerates a growing starter library and adds live checks 4y (audio library, byte ranges, lyrics, playlists, backlinks, `weft music`) and 4z (Undo/Redo, Trash, revisions, Migration `011`). [M17 acceptance checklist](openspec/changes/m17-audio-mobile-markdown-undo/tasks.md)
+
 ## v1.6.0 · M16 AuthModal, Pro licensing and product-led growth
 
 - The core stays zero-login and local-first. An on-demand three-tab `AuthModal` covers OAuth PKCE, Headless Server and Offline Pro License flows.

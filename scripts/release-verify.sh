@@ -107,7 +107,7 @@ assert len(names) == 10 and names == expected, names
 print("PASS exact 10 MCP tools")
 PY
 
-# 4. Isolated loopback daemon end-to-end M9 + M10 + M12 + M13 + M14 + M15 verification.
+# 4. Isolated loopback daemon end-to-end M9 + M10 + M12 + M13 + M14 + M15 + M16 + M17 verification.
 "$tmp/weft" serve --addr 127.0.0.1:0 >"$tmp/daemon.log" 2>&1 &
 pid=$!
 for ((i=0; i<200; i++)); do
@@ -249,7 +249,8 @@ finally:
 
 # 4c. Pack privacy audit + default & bilingual standalone showcase.html.
 audit = get_json(proj_path + "/pack-audit")
-assert audit["ready_to_ship"] and audit["eligible_count"] == 6 and audit["has_cover"], audit
+# The starter library grows over time (M17 adds musical WAV tracks), so only the 6-item floor is pinned.
+assert audit["ready_to_ship"] and audit["eligible_count"] >= 6 and audit["has_cover"], audit
 
 with request(proj_path + "/showcase.html") as response:
     csp = response.headers.get("Content-Security-Policy", "")
@@ -918,14 +919,20 @@ assert all(c["id"] != conflict["id"] for c in (remaining["conflicts"] or []))
 assert remaining["open_count"] == conflicts["open_count"] - 1
 sync_status, _ = run_cli_json("sync", "status", "--no-daemon", "--json")
 assert isinstance(sync_status, dict) and sync_status, "expected local sync diagnostics"
-assert cli_doctor["schema_version"] == 10, "expected schema 10 from weft doctor --json"
+assert cli_doctor["schema_version"] == 11, "expected schema 11 from weft doctor --json"
 assert cli_doctor.get("license_tier") in ("free", "trial", "pro", "studio", "team"), (
     f"expected a valid license tier from weft doctor --json, got {cli_doctor}"
 )
 assert isinstance(cli_doctor.get("trial_days_left"), int), (
     f"expected integer trial_days_left from weft doctor --json, got {cli_doctor}"
 )
-print("PASS M16 embedded runtime, six-digit pairing, HLC title conflict and resolution, sync CLI and schema 10 license diagnostics")
+assert isinstance(cli_doctor.get("audio_tracks"), int), (
+    f"expected integer audio_tracks from weft doctor --json, got {cli_doctor}"
+)
+assert isinstance(cli_doctor.get("trash_count"), int), (
+    f"expected integer trash_count from weft doctor --json, got {cli_doctor}"
+)
+print("PASS M16/M17 embedded runtime, six-digit pairing, HLC title conflict and resolution, sync CLI and schema 11 license, audio and trash diagnostics")
 
 # 4u. Link an actual HTML specimen, dispatch asynchronously and inspect the durable reply.
 first_task = tasks[0]
@@ -1031,5 +1038,318 @@ assert {"hide_branding", "custom_footer"}.issubset(project_columns), (
     f"Migration 010 branding columns are missing: {project_columns}"
 )
 print("PASS M16 claim-local INVALID_ARGUMENT validation and Migration 010 identity_claims/branding columns")
+
+# 4y. M17 audio library: HI-RES metadata, 48-point waveform, synced LRC, byte ranges, playlists, backlinks and `weft music`.
+m17_lib_status, m17_lib, m17_lib_raw = request_json("audio/library")
+assert m17_lib_status == 200, f"expected 200 on GET /api/v1/audio/library, got {m17_lib_status}: {m17_lib_raw[:300]}"
+assert "/" + "Users/" not in m17_lib_raw, "host home path leaked in GET /api/v1/audio/library"
+assert_no_secret_fields(m17_lib)
+m17_tracks, m17_albums = m17_lib.get("tracks"), m17_lib.get("albums")
+m17_artists, m17_playlists = m17_lib.get("artists"), m17_lib.get("playlists")
+assert all(isinstance(rows, list) for rows in (m17_tracks, m17_albums, m17_artists, m17_playlists)), (
+    f"expected tracks, albums, artists and playlists lists from /audio/library, got keys={list(m17_lib)}"
+)
+assert len(m17_tracks) >= 3, f"expected >= 3 starter audio tracks, got {len(m17_tracks)}"
+assert isinstance(m17_lib.get("hires_count"), int) and m17_lib["hires_count"] >= 3, (
+    f"expected hires_count >= 3, got {m17_lib.get('hires_count')!r}"
+)
+assert m17_lib["hires_count"] == sum(1 for t in m17_tracks if t.get("is_hires") is True), (
+    f"hires_count {m17_lib['hires_count']} disagrees with the is_hires flags of {len(m17_tracks)} tracks"
+)
+assert len(m17_albums) >= 1 and len(m17_artists) >= 1 and len(m17_playlists) >= 1, (
+    f"expected >= 1 album, artist and playlist, got albums={len(m17_albums)} "
+    f"artists={len(m17_artists)} playlists={len(m17_playlists)}"
+)
+for m17_track in m17_tracks:
+    m17_peaks = m17_track.get("waveform_peaks")
+    assert isinstance(m17_peaks, list) and len(m17_peaks) == 48 and all(
+        isinstance(p, (int, float)) and 0 <= p <= 1 for p in m17_peaks
+    ), f"expected 48 normalized waveform_peaks on track {m17_track.get('asset_id')}, got {m17_peaks!r}"
+m17_first = m17_tracks[0]
+assert m17_first.get("asset_id") and m17_first.get("is_hires") is True, f"expected a HI-RES first track, got {m17_first.get('asset_id')!r}"
+assert "[00:" in (m17_first.get("lyrics_lrc") or ""), "expected synced [00:xx.xx] LRC lyrics on the first audio track"
+
+m17_audio_url = m17_first.get("audio_url")
+assert isinstance(m17_audio_url, str) and m17_audio_url, f"expected audio_url on the first track, got {m17_audio_url!r}"
+if m17_audio_url.startswith(("http://", "https://")):
+    m17_range_url = m17_audio_url
+else:
+    m17_range_url = base + (m17_audio_url if m17_audio_url.startswith("/") else "/" + m17_audio_url)
+assert m17_range_url.startswith(base + "/"), f"audio_url must stay on the daemon origin, got {m17_audio_url!r}"
+with client.open(Request(m17_range_url, headers={**headers, "Range": "bytes=0-63"}), timeout=30) as m17_range:
+    m17_range_status = m17_range.status
+    m17_content_range = m17_range.headers.get("Content-Range", "")
+    m17_range_body = m17_range.read()
+assert m17_range_status == 206, f"expected 206 Partial Content for Range: bytes=0-63, got {m17_range_status}"
+assert m17_content_range.startswith("bytes 0-63/") and len(m17_range_body) == 64, (
+    f"unexpected byte-range response: Content-Range={m17_content_range!r} body={len(m17_range_body)} bytes"
+)
+
+m17_original_lrc = m17_first.get("lyrics_lrc") or ""
+m17_patched_lrc = "[00:00.00] M17 release verify intro\n[00:02.50] M17 release verify chorus"
+m17_track_path = "audio/tracks/" + quote(m17_first["asset_id"], safe="")
+m17_patch_status, m17_patched, m17_patch_raw = request_json(
+    m17_track_path, json.dumps({"lyrics_lrc": m17_patched_lrc}).encode("utf-8"), method="PATCH"
+)
+assert m17_patch_status == 200, f"expected 200 on PATCH /api/v1/{m17_track_path}, got {m17_patch_status}: {m17_patch_raw[:300]}"
+assert m17_patched.get("lyrics_lrc") == m17_patched_lrc, f"PATCH did not return the new lyrics_lrc: {m17_patch_raw[:300]}"
+_, m17_lib_after, _ = request_json("audio/library")
+m17_persisted = next((t for t in m17_lib_after["tracks"] if t.get("asset_id") == m17_first["asset_id"]), None)
+assert m17_persisted is not None and m17_persisted.get("lyrics_lrc") == m17_patched_lrc, (
+    "patched lyrics_lrc was not persisted in the audio library"
+)
+m17_restore_status, _, _ = request_json(
+    m17_track_path, json.dumps({"lyrics_lrc": m17_original_lrc}).encode("utf-8"), method="PATCH"
+)
+assert m17_restore_status == 200, f"expected 200 restoring the original lyrics_lrc, got {m17_restore_status}"
+
+m17_playlist_track_ids = [t["asset_id"] for t in m17_tracks[:3]]
+m17_create_status, m17_playlist, m17_create_raw = request_json(
+    "audio/playlists",
+    json.dumps({
+        "name": "M17 release verify playlist",
+        "description": "Temporary playlist created by scripts/release-verify.sh.",
+        "track_ids": m17_playlist_track_ids,
+    }).encode("utf-8"),
+    method="POST",
+)
+assert m17_create_status == 201 and m17_playlist.get("id"), (
+    f"expected 201 and a playlist id from POST /api/v1/audio/playlists, got {m17_create_status}: {m17_create_raw[:300]}"
+)
+m17_playlist_path = "audio/playlists/" + quote(m17_playlist["id"], safe="")
+m17_reversed_ids = list(reversed(m17_playlist_track_ids))
+try:
+    m17_put_status, m17_put_playlist, m17_put_raw = request_json(
+        m17_playlist_path + "/items", json.dumps({"track_ids": m17_reversed_ids}).encode("utf-8"), method="PUT"
+    )
+    assert m17_put_status == 200, f"expected 200 on PUT /api/v1/{m17_playlist_path}/items, got {m17_put_status}: {m17_put_raw[:300]}"
+    assert m17_put_playlist.get("track_ids") == m17_reversed_ids, (
+        f"expected reversed track order {m17_reversed_ids}, got {m17_put_playlist.get('track_ids')}"
+    )
+    _, m17_lib_playlist, _ = request_json("audio/library")
+    m17_listed = next((p for p in (m17_lib_playlist.get("playlists") or []) if p.get("id") == m17_playlist["id"]), None)
+    assert m17_listed is not None and m17_listed.get("track_ids") == m17_reversed_ids, (
+        "reordered playlist was not persisted in the audio library"
+    )
+finally:
+    m17_delete_status, m17_delete_payload, _ = request_json_allow_error(m17_playlist_path, method="DELETE")
+assert m17_delete_status == 200, f"expected 200 on DELETE /api/v1/{m17_playlist_path}, got {m17_delete_status}: {m17_delete_payload}"
+_, m17_lib_final, _ = request_json("audio/library")
+assert all(p.get("id") != m17_playlist["id"] for p in (m17_lib_final.get("playlists") or [])), "deleted playlist is still listed"
+
+# Backlinks: a source project cites a target by [[Title]] and weft://project/<id>; the starter pack must answer too.
+m17_suffix = secrets.token_hex(4)
+m17_target = get_json("projects", json.dumps({
+    "title": f"m17 backlink target {m17_suffix}",
+    "summary": "Backlink target for release verification.",
+    "stage": "building",
+    "markdown_doc": "# Backlink target\n",
+}).encode("utf-8"))
+m17_source = None
+try:
+    m17_source = get_json("projects", json.dumps({
+        "title": f"m17 backlink source {m17_suffix}",
+        "summary": "Backlink source for release verification.",
+        "stage": "building",
+        "markdown_doc": f"# Backlink source\n\nSee [[{m17_target['title']}]] and weft://project/{m17_target['id']}.\n",
+    }).encode("utf-8"))
+    m17_bl_status, m17_backlinks, m17_bl_raw = request_json(f"projects/{quote(m17_target['id'], safe='')}/backlinks")
+    assert m17_bl_status == 200, f"expected 200 on GET /api/v1/projects/{{id}}/backlinks, got {m17_bl_status}: {m17_bl_raw[:300]}"
+    assert m17_backlinks.get("project_id") == m17_target["id"], f"unexpected backlinks project_id: {m17_bl_raw[:300]}"
+    assert isinstance(m17_backlinks.get("items"), list) and isinstance(m17_backlinks.get("total"), int), (
+        f"expected items list and integer total from backlinks, got {m17_bl_raw[:300]}"
+    )
+    assert m17_backlinks["total"] >= 1, f"expected backlinks total >= 1, got {m17_bl_raw[:300]}"
+    assert any(item.get("source_id") == m17_source["id"] for item in m17_backlinks["items"]), (
+        f"expected backlink from source project {m17_source['id']}, got {m17_bl_raw[:300]}"
+    )
+    m17_seed_bl_status, m17_seed_backlinks, m17_seed_bl_raw = request_json(f"projects/{quote(project_id, safe='')}/backlinks")
+    assert m17_seed_bl_status == 200 and isinstance(m17_seed_backlinks.get("total"), int), (
+        f"expected backlinks shape for the starter project, got {m17_seed_bl_raw[:300]}"
+    )
+finally:
+    for m17_temp_project in (m17_source, m17_target):
+        if m17_temp_project:
+            with request(f"projects/{m17_temp_project['id']}", method="DELETE"):
+                pass
+
+m17_cli_music, _ = run_cli_json("music", "ls", "--no-daemon", "--json")
+m17_cli_tracks = extract_list(m17_cli_music, "tracks", "items")
+assert len(m17_cli_tracks) >= 1, f"expected tracks from `weft music ls --no-daemon --json`, got {m17_cli_music}"
+print(
+    f"PASS M17 audio library ({len(m17_tracks)} tracks, {m17_lib['hires_count']} HI-RES, {len(m17_albums)} albums, "
+    f"{len(m17_artists)} artists, {len(m17_playlists)} playlists), 48-point waveform, synced LRC, 206 byte range, "
+    f"lyrics PATCH, playlist create/reorder/delete, project backlinks (total={m17_backlinks['total']}) "
+    f"and `weft music ls` ({len(m17_cli_tracks)} tracks)"
+)
+
+# 4z. M17 bidirectional ChangeLog Undo/Redo, Trash Restore, Project Markdown Revisions and Migration 011.
+m17_tag = "m17-verify"
+
+def m17_asset_has_tag(asset_id, tag):
+    asset_status, asset_payload, _ = request_json("vault/assets/" + quote(asset_id, safe=""))
+    assert asset_status == 200, f"expected 200 reading asset {asset_id}, got {asset_status}"
+    return any(t.get("value") == tag for t in (asset_payload.get("tags") or []))
+
+def m17_change_entry(change_id):
+    _, listing, _ = request_json("changes?limit=50")
+    entry = next((c for c in extract_list(listing, "items") if c.get("id") == change_id), None)
+    assert entry is not None, f"change {change_id} is missing from GET /api/v1/changes"
+    return entry
+
+# Explicit change IDs keep this deterministic even if an automation rule logs its own change in between.
+assert not m17_asset_has_tag(sample_asset_id, m17_tag), f"asset {sample_asset_id} unexpectedly carries {m17_tag}"
+m17_apply_status, m17_applied, m17_apply_raw = request_json(
+    "changes:apply", json.dumps({"asset_ids": [sample_asset_id], "add_tags": [m17_tag]}).encode("utf-8"), method="POST"
+)
+assert m17_apply_status == 200 and m17_applied.get("change_id") and m17_applied.get("affected_count") == 1, (
+    f"expected one asset changed by POST /api/v1/changes:apply, got {m17_apply_status}: {m17_apply_raw[:300]}"
+)
+m17_change_id = m17_applied["change_id"]
+assert m17_asset_has_tag(sample_asset_id, m17_tag), "applied tag is missing from the asset"
+assert m17_change_entry(m17_change_id).get("undone") is False, "freshly applied change must not be undone"
+
+m17_undo_status, m17_undone, m17_undo_raw = request_json(
+    "changes:undo", json.dumps({"change_id": m17_change_id}).encode("utf-8"), method="POST"
+)
+assert m17_undo_status == 200 and m17_undone.get("undone_change_id") == m17_change_id, (
+    f"expected changes:undo to undo {m17_change_id}, got {m17_undo_status}: {m17_undo_raw[:300]}"
+)
+assert isinstance(m17_undone.get("restored_count"), int) and m17_undone["restored_count"] >= 1, m17_undo_raw[:300]
+assert not m17_asset_has_tag(sample_asset_id, m17_tag), "undo did not remove the applied tag"
+assert m17_change_entry(m17_change_id).get("undone") is True, "undone change must be marked undone"
+
+m17_redo_status, m17_redone, m17_redo_raw = request_json(
+    "changes:redo", json.dumps({"change_id": m17_change_id}).encode("utf-8"), method="POST"
+)
+assert m17_redo_status == 200 and m17_redone.get("change_id") == m17_change_id, (
+    f"expected changes:redo to redo {m17_change_id}, got {m17_redo_status}: {m17_redo_raw[:300]}"
+)
+assert isinstance(m17_redone.get("restored_count"), int) and m17_redone["restored_count"] >= 1, m17_redo_raw[:300]
+assert m17_asset_has_tag(sample_asset_id, m17_tag), "redo did not restore the tag"
+assert m17_change_entry(m17_change_id).get("undone") is False, "redone change must clear the undone marker"
+
+m17_final_status, m17_final_undo, m17_final_raw = request_json(
+    "changes:undo", json.dumps({"change_id": m17_change_id}).encode("utf-8"), method="POST"
+)
+assert m17_final_status == 200 and m17_final_undo.get("undone_change_id") == m17_change_id, (
+    f"expected the cleanup undo to succeed, got {m17_final_status}: {m17_final_raw[:300]}"
+)
+assert not m17_asset_has_tag(sample_asset_id, m17_tag), "cleanup undo did not leave the asset as it was found"
+
+# Trash: soft delete, list, restore, delete again and purge permanently.
+m17_thought_token = secrets.token_hex(6)
+m17_cap_status, m17_cap, m17_cap_raw = request_json(
+    "capture/thought",
+    json.dumps({
+        "title": f"M17 trash verify {m17_thought_token}",
+        "content": f"Temporary thought for M17 Trash Restore verification {m17_thought_token}.",
+        "kind": "thought",
+        "source_type": "cli",
+    }).encode("utf-8"),
+    method="POST",
+)
+assert m17_cap_status == 201, f"expected 201 on POST /api/v1/capture/thought, got {m17_cap_status}: {m17_cap_raw[:300]}"
+m17_thought_id = (m17_cap.get("asset") or {}).get("id")
+assert m17_thought_id, f"expected a thought asset id, got {m17_cap_raw[:300]}"
+m17_thought_path = "vault/assets/" + quote(m17_thought_id, safe="")
+
+def m17_trash_items():
+    trash_status, trash_payload, trash_raw = request_json("vault/trash")
+    assert trash_status == 200, f"expected 200 on GET /api/v1/vault/trash, got {trash_status}: {trash_raw[:300]}"
+    return trash_payload, (trash_payload.get("items") or [])
+
+m17_del_status, m17_del_payload, _ = request_json(m17_thought_path, method="DELETE")
+assert m17_del_status == 200 and m17_del_payload.get("deleted") == m17_thought_id, m17_del_payload
+assert request_json_allow_error(m17_thought_path)[0] == 404, "soft-deleted asset must not be readable"
+m17_trash, m17_trash_rows = m17_trash_items()
+m17_trashed = next((row for row in m17_trash_rows if row.get("id") == m17_thought_id), None)
+assert m17_trashed is not None, f"expected {m17_thought_id} in GET /api/v1/vault/trash, got {m17_trash_rows}"
+assert isinstance(m17_trash.get("total"), int) and m17_trash["total"] >= 1, m17_trash
+assert isinstance(m17_trashed.get("retention_days_left"), (int, float)) and 0 < m17_trashed["retention_days_left"] <= 30, (
+    f"expected a 30-day retention window, got {m17_trashed}"
+)
+m17_cli_trash, m17_cli_trash_raw = run_cli_json("trash", "ls", "--no-daemon", "--json")
+assert isinstance(m17_cli_trash, (dict, list)), f"expected JSON from `weft trash ls --no-daemon --json`, got {m17_cli_trash!r}"
+assert m17_thought_id in m17_cli_trash_raw, f"expected trashed asset {m17_thought_id} in `weft trash ls`: {m17_cli_trash_raw[:300]}"
+
+m17_restore_status, m17_restored, m17_restore_raw = request_json(
+    "vault/trash:restore", json.dumps({"asset_ids": [m17_thought_id]}).encode("utf-8"), method="POST"
+)
+assert m17_restore_status == 200 and m17_thought_id in (m17_restored.get("restored_ids") or []), (
+    f"expected trash:restore to restore {m17_thought_id}, got {m17_restore_status}: {m17_restore_raw[:300]}"
+)
+assert isinstance(m17_restored.get("restored_count"), int) and m17_restored["restored_count"] >= 1, m17_restore_raw[:300]
+m17_back_status, m17_back, _ = request_json(m17_thought_path)
+assert m17_back_status == 200 and m17_back.get("id") == m17_thought_id, "restored asset must be readable again"
+assert all(row.get("id") != m17_thought_id for row in m17_trash_items()[1]), "restored asset is still listed in the trash"
+
+request_json(m17_thought_path, method="DELETE")
+assert any(row.get("id") == m17_thought_id for row in m17_trash_items()[1]), "second soft delete did not reach the trash"
+m17_purge_status, m17_purge, _ = request_json("vault/trash/" + quote(m17_thought_id, safe=""), method="DELETE")
+assert m17_purge_status == 200 and m17_purge.get("deleted") == m17_thought_id, m17_purge
+assert all(row.get("id") != m17_thought_id for row in m17_trash_items()[1]), "purged asset is still listed in the trash"
+assert request_json_allow_error(m17_thought_path)[0] == 404, "purged asset must stay unreadable"
+
+# Project Markdown Revisions: two patches, list, restore a previous document and confirm the restore is reversible.
+m17_rev_suffix = secrets.token_hex(4)
+m17_doc_a = f"# M17 revision A {m17_rev_suffix}\n\nFirst draft.\n"
+m17_doc_b = f"# M17 revision B {m17_rev_suffix}\n\nSecond draft.\n"
+m17_doc_c = f"# M17 revision C {m17_rev_suffix}\n\nThird draft.\n"
+m17_rev_project = get_json("projects", json.dumps({
+    "title": f"M17 revision verify {m17_rev_suffix}",
+    "summary": "Temporary project for Project Markdown Revisions verification.",
+    "stage": "building",
+    "markdown_doc": m17_doc_a,
+}).encode("utf-8"))
+m17_rev_path = "projects/" + quote(m17_rev_project["id"], safe="")
+try:
+    for m17_doc in (m17_doc_b, m17_doc_c):
+        m17_rev_patch_status, m17_rev_patched, m17_rev_patch_raw = request_json(
+            m17_rev_path, json.dumps({"markdown_doc": m17_doc}).encode("utf-8"), method="PATCH"
+        )
+        assert m17_rev_patch_status == 200 and m17_rev_patched.get("markdown_doc") == m17_doc, (
+            f"expected PATCH /api/v1/{m17_rev_path} to store the new markdown_doc, got {m17_rev_patch_status}: {m17_rev_patch_raw[:300]}"
+        )
+    m17_revs_status, m17_revs, m17_revs_raw = request_json(m17_rev_path + "/revisions")
+    assert m17_revs_status == 200, f"expected 200 on GET /api/v1/{m17_rev_path}/revisions, got {m17_revs_status}: {m17_revs_raw[:300]}"
+    m17_rev_items = m17_revs.get("items")
+    assert isinstance(m17_rev_items, list) and len(m17_rev_items) >= 1, f"expected >= 1 project revision, got {m17_revs_raw[:300]}"
+    for m17_rev in m17_rev_items:
+        assert m17_rev.get("id") and m17_rev.get("project_id") == m17_rev_project["id"], m17_rev
+        assert isinstance(m17_rev.get("markdown_doc"), str), f"revision rows must carry the complete document: {m17_rev}"
+    m17_rev_target = next((r for r in m17_rev_items if r["markdown_doc"] in (m17_doc_a, m17_doc_b)), None)
+    assert m17_rev_target is not None, f"expected a revision holding a previous markdown_doc, got {m17_revs_raw[:300]}"
+    m17_rev_restore_status, m17_rev_restore, m17_rev_restore_raw = request_json(
+        m17_rev_path + "/revisions/" + quote(m17_rev_target["id"], safe="") + ":restore", b"{}", method="POST"
+    )
+    assert m17_rev_restore_status == 200 and m17_rev_restore.get("restored") is True, (
+        f"expected 200 and restored=true from revisions:restore, got {m17_rev_restore_status}: {m17_rev_restore_raw[:300]}"
+    )
+    assert m17_rev_restore.get("revision_id") == m17_rev_target["id"], m17_rev_restore_raw[:300]
+    m17_rev_current = get_json(m17_rev_path)
+    assert m17_rev_current.get("markdown_doc") == m17_rev_target["markdown_doc"], "revision restore did not bring back the previous markdown"
+    assert m17_rev_current["markdown_doc"] != m17_doc_c, "revision restore left the latest draft in place"
+    m17_revs_after = request_json(m17_rev_path + "/revisions")[1].get("items") or []
+    assert any(r.get("markdown_doc") == m17_doc_c for r in m17_revs_after), (
+        "revision restore must snapshot the replaced draft so the restore itself is reversible"
+    )
+finally:
+    with request(m17_rev_path, method="DELETE"):
+        pass
+
+# Migration 011 SQLite shape.
+m17_expected_tables = {"audio_tracks", "audio_playlists", "audio_playlist_items", "project_revisions"}
+with sqlite3.connect(db_uri, uri=True) as db:
+    m17_tables = {
+        row[0] for row in db.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (?, ?, ?, ?)", tuple(sorted(m17_expected_tables))
+        )
+    }
+assert m17_tables == m17_expected_tables, f"Migration 011 tables are missing: {sorted(m17_expected_tables - m17_tables)}"
+print(
+    "PASS M17 changes:apply -> undo -> redo -> undo with explicit change IDs, Trash restore and permanent purge, "
+    "`weft trash ls`, project revision restore and Migration 011 audio_tracks/audio_playlists/audio_playlist_items/project_revisions tables"
+)
 PY
 exit "$failed"
