@@ -1,0 +1,1672 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { useRef, type ComponentProps } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import type { AssetDTO } from '../../api/types.gen'
+import { StudioRoutes } from '../../app/AppRoutes'
+import { MobileBottomNav } from '../../app/MobileBottomNav'
+import { useGlobalUndoRedo } from '../../app/useGlobalUndoRedo'
+import { Modal } from '../../components/ui/Modal'
+import { ToastViewport } from '../../components/ui/Toast'
+import { setStudioLocale } from '../../i18n'
+import { useAudioPlayerStore } from '../../state/audioPlayerStore'
+import { useUIStore } from '../../state/ui'
+import { useUndoStore } from '../../state/undoStore'
+import { AudioCardPreview } from '../vault/AudioCardPreview'
+import { FloatingMiniPlayer } from './FloatingMiniPlayer'
+import { GlobalAudioEngine } from './GlobalAudioEngine'
+import {
+  LIBRARY,
+  LRC,
+  TRACKS,
+  installMatchMedia,
+  installMediaStub,
+  mockAudioApi,
+  renderMusic,
+  resetWorld,
+  zIndexOf,
+  type ApiCall,
+} from './musicTestKit'
+import { MusicPage } from './MusicPage'
+import { NowPlayingSheet } from './NowPlayingSheet'
+import { SyncedLyricsView } from './SyncedLyricsView'
+import { WavyAudioScrubber, buildWavePath } from './WavyAudioScrubber'
+
+const player = () => useAudioPlayerStore.getState()
+const queueIds = () => player().queue.map((track) => track.asset_id)
+const rowIds = () => screen.getAllByTestId(/^track-row-/).map((row) => row.dataset.testid)
+const toastTitles = () => useUIStore.getState().toasts.map((toast) => toast.title)
+
+beforeEach(() => {
+  resetWorld()
+})
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  Reflect.deleteProperty(window, 'matchMedia')
+  document.body.style.overflow = ''
+})
+
+describe('MusicPage · Sosu-style library', () => {
+  it('shows Songs / Albums / Artists / Playlists pill tabs with live counts', async () => {
+    mockAudioApi()
+    renderMusic(<MusicPage />)
+
+    expect(await screen.findByTestId('music-tab-songs')).toHaveTextContent(/Songs\s*5/)
+    expect(screen.getByTestId('music-tab-albums')).toHaveTextContent(/Albums\s*2/)
+    expect(screen.getByTestId('music-tab-artists')).toHaveTextContent(/Artists\s*2/)
+    expect(screen.getByTestId('music-tab-playlists')).toHaveTextContent(/Playlists\s*1/)
+    expect(screen.getByTestId('music-tab-songs')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('heading', { level: 1, name: 'Music' })).toBeInTheDocument()
+  })
+
+  it('never renders a native <select> (CustomSelect / SegmentedPill only)', async () => {
+    mockAudioApi()
+    const { container } = renderMusic(<MusicPage />)
+    await screen.findByTestId('music-tab-songs')
+    fireEvent.click(screen.getByTestId('music-new-playlist'))
+    await screen.findByTestId('playlist-form')
+    expect(container.ownerDocument.querySelector('select')).toBeNull()
+  })
+
+  it('Shuffle pill starts the whole library shuffled', async () => {
+    mockAudioApi()
+    renderMusic(<MusicPage />)
+    fireEvent.click(await screen.findByTestId('music-shuffle'))
+
+    expect(queueIds()).toEqual(TRACKS.map((track) => track.asset_id))
+    expect(player().shuffle).toBe(true)
+    expect(player().playing).toBe(true)
+  })
+
+  it('Hi-Res filter narrows every tab and the shuffle queue consistently', async () => {
+    mockAudioApi()
+    renderMusic(<MusicPage />)
+    const toggle = await screen.findByTestId('music-hires-toggle')
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    expect(toggle).toHaveTextContent('Hi-Res2')
+
+    fireEvent.click(toggle)
+
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    expect(rowIds()).toEqual(['track-row-trk_1', 'track-row-trk_3'])
+    expect(screen.getByTestId('music-tab-songs')).toHaveTextContent(/Songs\s*2/)
+    expect(screen.getByTestId('music-tab-albums')).toHaveTextContent(/Albums\s*1/)
+    expect(screen.getByTestId('music-tab-artists')).toHaveTextContent(/Artists\s*1/)
+    expect(screen.getByTestId('music-tab-playlists')).toHaveTextContent(/Playlists\s*1/)
+
+    fireEvent.click(screen.getByTestId('music-shuffle'))
+    expect(queueIds()).toEqual(['trk_1', 'trk_3'])
+  })
+
+  it('renders albums as 2-col rounded-[20px] artwork cards with a bottom tonal scrim', async () => {
+    mockAudioApi()
+    renderMusic(<MusicPage />)
+    fireEvent.click(await screen.findByTestId('music-tab-albums'))
+
+    const grid = await screen.findByTestId('music-card-grid')
+    expect(grid.className).toContain('grid-cols-2')
+    expect(grid.className).toContain('lg:grid-cols-4')
+    expect(screen.getByTestId('location')).toHaveTextContent('/music?tab=albums')
+
+    const card = screen.getByTestId('music-card-alb_1')
+    expect(within(card).getByText('Night Signals')).toBeInTheDocument()
+    expect(within(card).getByText('Aurora Vale · 2024')).toBeInTheDocument()
+    expect(card.querySelector('.music-cover')?.className).toContain('rounded-[20px]')
+    expect(card.querySelector('.music-card-scrim')).not.toBeNull()
+    expect(within(card).getByText('HI-RES')).toBeInTheDocument()
+    expect(within(screen.getByTestId('music-card-alb_2')).queryByText('HI-RES')).toBeNull()
+  })
+
+  it('opens an immersive hero with the [Shuffle] · [Play] · [More] cluster and grouped discs', async () => {
+    mockAudioApi()
+    renderMusic(<MusicPage />)
+    fireEvent.click(await screen.findByTestId('music-tab-albums'))
+    fireEvent.click(await screen.findByTestId('music-card-alb_1'))
+
+    const detail = await screen.findByTestId('music-detail')
+    expect(screen.getByTestId('location')).toHaveTextContent('/music?tab=albums&item=alb_1')
+    expect(within(detail).getByRole('heading', { level: 1, name: 'Night Signals' })).toBeInTheDocument()
+    expect(within(detail).getByText('Aurora Vale · 2024 · 3 tracks · 10 min')).toBeInTheDocument()
+
+    const hero = screen.getByTestId('music-hero')
+    expect(hero.className).toContain('music-tonal-hero')
+    expect(hero.style.getPropertyValue('--music-accent')).toMatch(/^#[0-9a-f]{6}$/)
+    expect(hero.style.getPropertyValue('--music-tint-strong')).toBe('28%')
+
+    const [shuffle, play, more] = ['hero-shuffle', 'hero-play', 'hero-more'].map((id) =>
+      screen.getByTestId(id),
+    )
+    expect(shuffle.compareDocumentPosition(play) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(play.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(play.className).toContain('rounded-full')
+    expect(play.className).toContain('h-14')
+
+    expect(screen.getByTestId('disc-group-1')).toHaveTextContent('Disc 1')
+    expect(screen.getByTestId('disc-group-2')).toHaveTextContent('Disc 2')
+    expect(within(screen.getByTestId('disc-group-2')).getByText('Paper Lanterns')).toBeInTheDocument()
+    expect(within(screen.getByTestId('disc-group-1')).queryByText('Paper Lanterns')).toBeNull()
+
+    fireEvent.click(play)
+    expect(queueIds()).toEqual(['trk_1', 'trk_2', 'trk_3'])
+    expect(player().currentTrack()?.asset_id).toBe('trk_1')
+    expect(player().shuffle).toBe(false)
+
+    fireEvent.click(shuffle)
+    expect(player().shuffle).toBe(true)
+  })
+
+  it('back closes the detail through history, and a deep link falls back to the list', async () => {
+    mockAudioApi()
+    renderMusic(<MusicPage />)
+    fireEvent.click(await screen.findByTestId('music-tab-albums'))
+    fireEvent.click(await screen.findByTestId('music-card-alb_2'))
+    await screen.findByTestId('music-detail')
+
+    fireEvent.click(screen.getByTestId('music-back'))
+    await screen.findByTestId('music-card-grid')
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/music\?tab=albums$/)
+
+    cleanup()
+    mockAudioApi()
+    renderMusic(<MusicPage />, { route: '/music?tab=albums&item=alb_2' })
+    expect(await screen.findByRole('heading', { level: 1, name: 'Field Notes' })).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('music-back'))
+    await screen.findByTestId('music-card-grid')
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/music\?tab=albums$/)
+  })
+
+  it('keeps playlist order (not library order) and offers edit / delete only for playlists', async () => {
+    mockAudioApi()
+    renderMusic(<MusicPage />, { route: '/music?tab=playlists&item=pl_1' })
+    await screen.findByRole('heading', { level: 1, name: 'Late Night' })
+    expect(rowIds()).toEqual(['track-row-trk_3', 'track-row-trk_1'])
+    expect(screen.getByText('After-hours rotation · 2 tracks · 7 min')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('hero-more'))
+    const menu = await screen.findByTestId('music-more-menu')
+    for (const id of ['play-next', 'add-queue', 'edit-playlist', 'delete-playlist']) {
+      expect(within(menu).getByTestId(`context-menu-item-${id}`)).toBeInTheDocument()
+    }
+
+    cleanup()
+    mockAudioApi()
+    renderMusic(<MusicPage />, { route: '/music?tab=albums&item=alb_1' })
+    await screen.findByTestId('music-detail')
+    fireEvent.click(screen.getByTestId('hero-more'))
+    const albumMenu = await screen.findByTestId('music-more-menu')
+    expect(within(albumMenu).queryByTestId('context-menu-item-edit-playlist')).toBeNull()
+    expect(within(albumMenu).queryByTestId('context-menu-item-delete-playlist')).toBeNull()
+  })
+
+  it('hero "Play next" slots the whole album behind the current track', async () => {
+    mockAudioApi()
+    renderMusic(<MusicPage />, { route: '/music?tab=albums&item=alb_1' })
+    await screen.findByTestId('music-detail')
+    act(() => player().playQueue([TRACKS[3], TRACKS[4]], 0, false))
+
+    fireEvent.click(screen.getByTestId('hero-more'))
+    fireEvent.click(await screen.findByTestId('context-menu-item-play-next'))
+
+    expect(queueIds()).toEqual(['trk_4', 'trk_1', 'trk_2', 'trk_3', 'trk_5'])
+    expect(player().currentTrack()?.asset_id).toBe('trk_4')
+    expect(toastTitles()).toContain('Will play next')
+  })
+
+  it('shows loading, error (with retry) and empty states', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise<Response>(() => undefined))
+    renderMusic(<MusicPage />)
+    expect(await screen.findByTestId('music-loading')).toBeInTheDocument()
+
+    cleanup()
+    vi.restoreAllMocks()
+    let attempts = 0
+    mockAudioApi({
+      override: (call) => {
+        if (call.url !== '/api/v1/audio/library') return undefined
+        attempts += 1
+        return attempts === 1 ? new Response('{}', { status: 500, headers: { 'Content-Type': 'application/json' } }) : undefined
+      },
+    })
+    renderMusic(<MusicPage />)
+    expect(await screen.findByTestId('music-error')).toHaveTextContent('Music library is unavailable')
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByTestId('music-tab-songs')).toBeInTheDocument()
+
+    cleanup()
+    vi.restoreAllMocks()
+    mockAudioApi({ library: { ...LIBRARY, tracks: [], albums: [], artists: [], playlists: [], hires_count: 0 } })
+    renderMusic(<MusicPage />)
+    expect(await screen.findByTestId('music-empty')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Open Library' }))
+    expect(screen.getByTestId('location')).toHaveTextContent('/library?q=type%3Aaudio')
+  })
+
+  it('reports a stale deep link instead of rendering an empty hero', async () => {
+    mockAudioApi()
+    renderMusic(<MusicPage />, { route: '/music?tab=albums&item=gone' })
+    expect(await screen.findByTestId('music-not-found')).toHaveTextContent('no longer in your library')
+  })
+})
+
+describe('MusicTrackList', () => {
+  it('shows HI-RES pills, durations and the multi-device sync indicator', async () => {
+    mockAudioApi()
+    renderMusic(<MusicPage />)
+    const row = await screen.findByTestId('track-row-trk_1')
+
+    expect(within(row).getByText('HI-RES')).toBeInTheDocument()
+    expect(within(row).getByText('3:20')).toBeInTheDocument()
+    expect(within(row).getByTestId('sync-indicator')).toHaveTextContent('Synced to DESKTOP')
+
+    const plain = screen.getByTestId('track-row-trk_2')
+    expect(within(plain).queryByText('HI-RES')).toBeNull()
+    expect(within(plain).queryByTestId('sync-indicator')).toBeNull()
+  })
+
+  it('localises the sync indicator (同步于 DESKTOP)', async () => {
+    setStudioLocale('zh-CN')
+    mockAudioApi()
+    renderMusic(<MusicPage />)
+    const row = await screen.findByTestId('track-row-trk_1')
+    expect(within(row).getByTestId('sync-indicator')).toHaveTextContent('同步于 DESKTOP')
+  })
+
+  it('plays a row, animates the equalizer, and toggles (not restarts) on the active row', async () => {
+    mockAudioApi()
+    renderMusic(<MusicPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Play Glass Harbor' }))
+
+    expect(player().currentTrack()?.asset_id).toBe('trk_1')
+    expect(queueIds()).toEqual(TRACKS.map((track) => track.asset_id))
+    expect(player().playing).toBe(true)
+    const row = screen.getByTestId('track-row-trk_1')
+    expect(row).toHaveAttribute('data-active', 'true')
+    expect(row.querySelector('.music-equalizer')).toHaveAttribute('data-playing', 'true')
+
+    act(() => player().setTime(42))
+    fireEvent.click(screen.getByRole('button', { name: 'Pause Glass Harbor' }))
+    expect(player().playing).toBe(false)
+    expect(player().currentTimeSec).toBe(42)
+    expect(row.querySelector('.music-equalizer')).toHaveAttribute('data-playing', 'false')
+  })
+
+  it('adds to queue (and says so when it is already queued) and inspects in the Library', async () => {
+    mockAudioApi()
+    renderMusic(<MusicPage />)
+    await screen.findByTestId('track-row-trk_2')
+    act(() => player().playQueue([TRACKS[3]], 0, false))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add to queue: Low Tide Radio' }))
+    expect(queueIds()).toEqual(['trk_4', 'trk_2'])
+    expect(toastTitles()).toContain('Added to queue')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add to queue: Low Tide Radio' }))
+    expect(queueIds()).toEqual(['trk_4', 'trk_2'])
+    expect(toastTitles()).toContain('Already in the queue')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect in Library: Glass Harbor' }))
+    expect(screen.getByTestId('location')).toHaveTextContent('/library?asset=trk_1')
+  })
+
+  it('on a phone, row actions live in a bottom sheet instead of hover icons', async () => {
+    installMatchMedia(true)
+    mockAudioApi()
+    renderMusic(<MusicPage />)
+    await screen.findByTestId('track-row-trk_2')
+    act(() => player().playQueue([TRACKS[3]], 0, false))
+    expect(screen.queryByRole('button', { name: /^Add to queue:/ })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Track actions: Low Tide Radio' }))
+    const sheet = await screen.findByTestId('track-actions-sheet')
+    expect(sheet).toHaveAttribute('aria-modal', 'true')
+    expect(zIndexOf(sheet.parentElement as HTMLElement)).toBe(72)
+
+    fireEvent.click(within(sheet).getByTestId('track-action-next'))
+    expect(queueIds()).toEqual(['trk_4', 'trk_2'])
+    expect(screen.queryByTestId('track-actions-sheet')).toBeNull()
+  })
+})
+
+describe('FloatingMiniPlayer', () => {
+  const renderPlayer = (props: { liftForAgentBar?: boolean } = {}) =>
+    renderMusic(
+      <div className="relative h-96">
+        <FloatingMiniPlayer {...props} />
+      </div>,
+    )
+
+  it('renders nothing until something is queued', () => {
+    renderPlayer()
+    expect(screen.queryByTestId('floating-mini-player')).toBeNull()
+  })
+
+  it('is a capsule with a radial progress ring, title and artist · device subtitle', () => {
+    renderPlayer()
+    act(() => {
+      player().playQueue([TRACKS[0]], 0, false)
+      player().setTime(100, 200)
+    })
+
+    const capsule = screen.getByTestId('floating-mini-player')
+    expect(capsule).toHaveTextContent('Glass Harbor')
+    expect(capsule).toHaveTextContent('Aurora Vale · DESKTOP')
+    expect(capsule.className).toContain('rounded-full')
+    expect(screen.getByTestId('mini-player-ring')).toHaveAttribute('stroke-dasharray', '50.00 100')
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50')
+    expect(capsule.style.getPropertyValue('--music-accent')).toMatch(/^#[0-9a-f]{6}$/)
+  })
+
+  it('drives play / pause / next and opens the sheet on the Queue and Lyrics tabs', () => {
+    renderPlayer()
+    act(() => player().playQueue([TRACKS[0], TRACKS[1]], 0, false))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
+    expect(player().playing).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }))
+    expect(player().playing).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Queue' }))
+    expect(player().sheetOpen).toBe(true)
+    expect(player().sheetTab).toBe('queue')
+
+    act(() => player().closeSheet())
+    fireEvent.click(screen.getByRole('button', { name: 'Lyrics' }))
+    expect(player().sheetTab).toBe('lyrics')
+
+    act(() => player().closeSheet())
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(player().currentTrack()?.asset_id).toBe('trk_2')
+    expect(screen.queryByRole('button', { name: 'Lyrics' })).toBeNull()
+  })
+
+  it('steps aside while the full sheet is open', () => {
+    renderPlayer()
+    act(() => player().playQueue([TRACKS[0]], 0, false))
+    expect(screen.getByTestId('floating-mini-player')).toBeInTheDocument()
+    act(() => player().openSheet('player'))
+    expect(screen.queryByTestId('floating-mini-player')).toBeNull()
+  })
+
+  it('lifts above the agent bar only when asked to', () => {
+    const { unmount } = renderPlayer({ liftForAgentBar: true })
+    act(() => player().playQueue([TRACKS[0]], 0, false))
+    expect(screen.getByTestId('floating-mini-player').className).toContain('bottom-[4.5rem]')
+    unmount()
+    renderPlayer({ liftForAgentBar: false })
+    expect(screen.getByTestId('floating-mini-player').className).toContain('bottom-3')
+  })
+
+  it('keeps the stacking contract: nav 50 < mini-player 55 < sheet 72 < Modal 75 < toasts 85', () => {
+    renderMusic(
+      <>
+        <MobileBottomNav />
+        <div className="relative">
+          <FloatingMiniPlayer />
+        </div>
+        <NowPlayingSheet />
+        <Modal open onClose={() => undefined} title="Probe modal">
+          body
+        </Modal>
+        <ToastViewport />
+      </>,
+    )
+    act(() => {
+      player().playQueue([TRACKS[0]], 0, false)
+      useUIStore.getState().pushToast({ tone: 'info', title: 'probe toast' })
+    })
+
+    const nav = zIndexOf(screen.getByTestId('mobile-bottom-nav'))
+    const mini = zIndexOf(screen.getByTestId('floating-mini-player'))
+    const modal = zIndexOf(screen.getByText('Probe modal').closest('[class*="z-["]') as Element)
+    const toasts = zIndexOf(document.querySelector('[aria-live="polite"]') as Element)
+
+    act(() => player().openSheet('player'))
+    const sheet = zIndexOf(screen.getByTestId('now-playing-sheet'))
+
+    expect([nav, mini, sheet, modal, toasts]).toEqual([50, 55, 72, 75, 85])
+  })
+})
+
+describe('NowPlayingSheet', () => {
+  const openSheet = (tab: 'player' | 'lyrics' | 'queue' = 'player') =>
+    act(() => {
+      player().playQueue([TRACKS[0], TRACKS[1]], 0, false)
+      player().openSheet(tab)
+    })
+
+  it('is a full-screen, cover-tinted z-[72] dialog that locks scroll and takes focus', () => {
+    renderMusic(<NowPlayingSheet />)
+    openSheet()
+
+    const sheet = screen.getByTestId('now-playing-sheet')
+    expect(sheet).toHaveAttribute('role', 'dialog')
+    expect(sheet).toHaveAttribute('aria-modal', 'true')
+    expect(zIndexOf(sheet)).toBe(72)
+    expect(sheet.className).toContain('inset-0')
+    expect(sheet.className).toContain('music-tonal-sheet')
+    expect(sheet.style.getPropertyValue('--music-accent')).toMatch(/^#[0-9a-f]{6}$/)
+    expect(document.body.style.overflow).toBe('hidden')
+    expect(document.activeElement).toBe(sheet)
+
+    act(() => player().closeSheet())
+    expect(document.body.style.overflow).toBe('')
+  })
+
+  it('switches between Player, Lyrics and Queue views with a full-width close pill', () => {
+    renderMusic(<NowPlayingSheet />)
+    openSheet()
+    expect(screen.getByTestId('now-playing-artwork')).toBeInTheDocument()
+    expect(screen.queryByTestId('now-playing-close-pill')).toBeNull()
+
+    fireEvent.click(screen.getByTestId('sheet-tab-lyrics'))
+    expect(screen.getByTestId('now-playing-sheet')).toHaveAttribute('data-tab', 'lyrics')
+    expect(screen.getByTestId('synced-lyrics')).toBeInTheDocument()
+    const pill = screen.getByTestId('now-playing-close-pill')
+    expect(pill).toHaveTextContent('× Close lyrics')
+    expect(pill.className).toContain('w-full')
+    expect(pill.className).toContain('rounded-full')
+    fireEvent.click(pill)
+    expect(player().sheetTab).toBe('player')
+
+    fireEvent.click(screen.getByTestId('sheet-tab-queue'))
+    expect(screen.getByTestId('now-playing-close-pill')).toHaveTextContent('× Close queue')
+  })
+
+  it('localises the lyrics close pill (× 关闭歌词)', () => {
+    setStudioLocale('zh-CN')
+    renderMusic(<NowPlayingSheet />)
+    openSheet('lyrics')
+    expect(screen.getByTestId('now-playing-close-pill')).toHaveTextContent('× 关闭歌词')
+  })
+
+  it('highlights the active lyric, and tapping any line seeks straight to it', () => {
+    renderMusic(<NowPlayingSheet />)
+    openSheet('lyrics')
+    act(() => player().setTime(12))
+
+    expect(screen.getByRole('button', { name: /Second line/ })).toHaveAttribute('aria-current', 'true')
+    fireEvent.click(screen.getByRole('button', { name: /Fourth line/ }))
+    expect(player().currentTimeSec).toBe(20)
+    expect(player().pendingSeekSec).toBe(20)
+  })
+
+  it('shows the live queue and plays a row on tap', () => {
+    renderMusic(<NowPlayingSheet />)
+    openSheet('queue')
+
+    const rows = within(screen.getByTestId('queue-list')).getAllByRole('button')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveAttribute('aria-current', 'true')
+
+    act(() => player().playQueue([TRACKS[0], TRACKS[1], TRACKS[2]], 0, false))
+    expect(within(screen.getByTestId('queue-list')).getAllByRole('button')).toHaveLength(3)
+
+    fireEvent.click(within(screen.getByTestId('queue-list')).getAllByRole('button')[1])
+    expect(player().currentTrack()?.asset_id).toBe('trk_2')
+  })
+
+  it('offers 0.75x–2x playback speed', () => {
+    renderMusic(<NowPlayingSheet />)
+    openSheet()
+    for (const value of [0.75, 1, 1.25, 1.5, 2]) {
+      fireEvent.click(screen.getByTestId(`speed-${value}`))
+      expect(player().playbackRate).toBe(value)
+      expect(screen.getByTestId(`speed-${value}`)).toHaveAttribute('aria-pressed', 'true')
+    }
+  })
+
+  it('builds an A-B loop: Set A → Set B → Clear, with a visible loop band', () => {
+    renderMusic(<NowPlayingSheet />)
+    openSheet()
+    const bar = screen.getByTestId('ab-loop-bar')
+    const toggle = screen.getByTestId('ab-loop-toggle')
+    expect(bar).toHaveAttribute('data-loop-state', 'idle')
+    expect(toggle).toHaveTextContent('Set A')
+
+    act(() => player().setTime(10))
+    fireEvent.click(toggle)
+    expect(player().loopA).toBe(10)
+    expect(bar).toHaveAttribute('data-loop-state', 'armed')
+    expect(bar).toHaveTextContent('A set at 0:10')
+    expect(toggle).toHaveTextContent('Set B')
+
+    act(() => player().setTime(25))
+    fireEvent.click(toggle)
+    expect(player().loopB).toBe(25)
+    expect(bar).toHaveAttribute('data-loop-state', 'active')
+    expect(bar).toHaveTextContent('Looping 0:10 → 0:25')
+    expect(screen.getByTestId('scrubber-loop-band')).toBeInTheDocument()
+
+    fireEvent.click(toggle)
+    expect(player().loopA).toBeNull()
+    expect(player().loopB).toBeNull()
+    expect(screen.queryByTestId('scrubber-loop-band')).toBeNull()
+  })
+
+  it('Escape collapses the sheet — but only the editor when the editor is open', async () => {
+    mockAudioApi()
+    renderMusic(<NowPlayingSheet />)
+    openSheet()
+
+    fireEvent.click(screen.getByTestId('edit-lyrics-btn'))
+    await screen.findByTestId('lyrics-editor')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByTestId('lyrics-editor')).toBeNull()
+    expect(player().sheetOpen).toBe(true)
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(player().sheetOpen).toBe(false)
+  })
+})
+
+describe('Lyrics / notes editor', () => {
+  const openEditor = async () => {
+    act(() => {
+      player().playQueue([TRACKS[0]], 0, false)
+      player().openSheet('player')
+    })
+    fireEvent.click(screen.getByTestId('edit-lyrics-btn'))
+    return (await screen.findByTestId('lyrics-textarea')) as HTMLTextAreaElement
+  }
+
+  it('saves through updateAudioTrack, refreshes the queue, and registers one undoable entry', async () => {
+    const calls = mockAudioApi()
+    renderMusic(<NowPlayingSheet />)
+    const area = await openEditor()
+    expect(area.value).toBe(LRC)
+    expect(screen.getByTestId('lyrics-editor')).toHaveTextContent('Notes are stored on this device only.')
+
+    fireEvent.change(area, { target: { value: '[00:01.00]Edited' } })
+    fireEvent.change(screen.getByTestId('notes-textarea'), { target: { value: 'check the bridge' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(screen.queryByTestId('lyrics-editor')).toBeNull())
+    const patch = calls.find((call) => call.method === 'PATCH')
+    expect(patch?.url).toBe('/api/v1/audio/tracks/trk_1')
+    expect(patch?.body).toEqual({ lyrics_lrc: '[00:01.00]Edited' })
+    expect(player().queue[0].lyrics_lrc).toBe('[00:01.00]Edited')
+    expect(localStorage.getItem('weft-audio-note:trk_1')).toBe('check the bridge')
+    expect(toastTitles()).toContain('Saved “Glass Harbor”')
+
+    const { past } = useUndoStore.getState()
+    expect(past).toHaveLength(1)
+    expect(past[0]).toMatchObject({
+      scope: 'audio',
+      coalesceKey: 'lyrics:trk_1',
+      label: 'Edit lyrics · Glass Harbor',
+    })
+
+    await act(async () => {
+      await useUndoStore.getState().undo()
+    })
+    const patches = calls.filter((call) => call.method === 'PATCH')
+    expect(patches[1].body).toEqual({ lyrics_lrc: LRC })
+    expect(player().queue[0].lyrics_lrc).toBe(LRC)
+    expect(localStorage.getItem('weft-audio-note:trk_1')).toBeNull()
+
+    await act(async () => {
+      await useUndoStore.getState().redo()
+    })
+    expect(player().queue[0].lyrics_lrc).toBe('[00:01.00]Edited')
+    expect(localStorage.getItem('weft-audio-note:trk_1')).toBe('check the bridge')
+  })
+
+  it('does nothing (and keeps Save disabled) until something changed', async () => {
+    const calls = mockAudioApi()
+    renderMusic(<NowPlayingSheet />)
+    await openEditor()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(0)
+    expect(useUndoStore.getState().past).toHaveLength(0)
+  })
+
+  it('keeps the editor open and reports a failed save without registering undo', async () => {
+    mockAudioApi({
+      override: (call) =>
+        call.method === 'PATCH'
+          ? new Response(JSON.stringify({ error: { code: 'INTERNAL', message: 'disk full' } }), {
+              status: 500,
+              headers: { 'Content-Type': 'application/json' },
+            })
+          : undefined,
+    })
+    renderMusic(<NowPlayingSheet />)
+    const area = await openEditor()
+    fireEvent.change(area, { target: { value: 'x' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(toastTitles()).toContain('Could not save changes'))
+    expect(screen.getByTestId('lyrics-editor')).toBeInTheDocument()
+    expect(useUndoStore.getState().past).toHaveLength(0)
+    expect(player().queue[0].lyrics_lrc).toBe(LRC)
+  })
+
+  it('inserts an LRC timestamp for the current position at the start of the caret line', async () => {
+    mockAudioApi()
+    renderMusic(<NowPlayingSheet />)
+    const area = await openEditor()
+    fireEvent.change(area, { target: { value: 'line one\nline two' } })
+    act(() => player().setTime(72.5))
+    area.setSelectionRange(12, 12)
+    fireEvent.click(screen.getByTestId('insert-timestamp'))
+
+    expect(area.value).toBe('line one\n[01:12.50]line two')
+  })
+})
+
+describe('GlobalAudioEngine', () => {
+  let media: ReturnType<typeof installMediaStub>
+  let calls: ApiCall[]
+  const audio = () => screen.getByTestId('global-audio-engine') as HTMLAudioElement
+  const reports = () => calls.filter((call) => call.url.endsWith(':play'))
+
+  beforeEach(() => {
+    media = installMediaStub()
+    calls = mockAudioApi()
+  })
+
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'mediaSession')
+  })
+
+  it('is inert with nothing queued (no load, no play, no src)', () => {
+    renderMusic(<GlobalAudioEngine />)
+    expect(media.load).not.toHaveBeenCalled()
+    expect(media.play).not.toHaveBeenCalled()
+    expect(audio().hasAttribute('src')).toBe(false)
+  })
+
+  it('loads a source once and never reloads it on play / pause toggles', () => {
+    renderMusic(<GlobalAudioEngine />)
+    act(() => player().playQueue([TRACKS[0], TRACKS[1]], 0, false))
+
+    expect(audio().getAttribute('src')).toBe('/media/trk_1.flac')
+    expect(media.load).toHaveBeenCalledTimes(1)
+    expect(media.play).toHaveBeenCalled()
+    expect(player().pendingSeekSec).toBeNull()
+
+    act(() => player().togglePlay())
+    expect(media.pause).toHaveBeenCalled()
+    act(() => player().togglePlay())
+    act(() => player().togglePlay())
+    act(() => player().togglePlay())
+    expect(media.load).toHaveBeenCalledTimes(1)
+
+    act(() => player().next())
+    expect(audio().getAttribute('src')).toBe('/media/trk_2.flac')
+    expect(media.load).toHaveBeenCalledTimes(2)
+  })
+
+  it('applies speed (including as the default, which load() would otherwise reset), volume and mute', () => {
+    renderMusic(<GlobalAudioEngine />)
+    act(() => player().playQueue([TRACKS[0]], 0, false))
+
+    act(() => player().setPlaybackRate(1.5))
+    expect(audio().playbackRate).toBe(1.5)
+    expect(audio().defaultPlaybackRate).toBe(1.5)
+    act(() => player().setVolume(0.4))
+    expect(audio().volume).toBe(0.4)
+    act(() => player().toggleMuted())
+    expect(audio().muted).toBe(true)
+  })
+
+  it('seeks and mirrors the element clock into the store', () => {
+    renderMusic(<GlobalAudioEngine />)
+    act(() => player().playQueue([TRACKS[0]], 0, false))
+
+    act(() => player().seekTo(42))
+    expect(audio().currentTime).toBe(42)
+    expect(player().pendingSeekSec).toBeNull()
+
+    Object.defineProperty(audio(), 'duration', { configurable: true, value: 200 })
+    audio().currentTime = 12.5
+    fireEvent.timeUpdate(audio())
+    expect(player().currentTimeSec).toBe(12.5)
+    expect(player().durationSec).toBe(200)
+  })
+
+  it('enforces the A-B loop on timeupdate and between frames', async () => {
+    renderMusic(<GlobalAudioEngine />)
+    act(() => {
+      player().playQueue([TRACKS[0]], 0, false)
+      player().setTime(10)
+      player().setLoopPoint()
+      player().setTime(25)
+      player().setLoopPoint()
+    })
+    expect([player().loopA, player().loopB]).toEqual([10, 25])
+
+    audio().currentTime = 25.2
+    fireEvent.timeUpdate(audio())
+    expect(audio().currentTime).toBe(10)
+
+    audio().currentTime = 26
+    await waitFor(() => expect(audio().currentTime).toBe(10))
+  })
+
+  it('advances on ended, and restarts the same track for repeat-one and single-track loops', () => {
+    renderMusic(<GlobalAudioEngine />)
+    act(() => player().playQueue([TRACKS[0], TRACKS[1]], 0, false))
+    fireEvent.ended(audio())
+    expect(player().currentTrack()?.asset_id).toBe('trk_2')
+
+    // A finished element is paused even though the store still says "playing".
+    act(() => useAudioPlayerStore.setState({ repeat: 'one' }))
+    audio().pause()
+    audio().currentTime = 199
+    const playsBefore = media.play.mock.calls.length
+    act(() => fireEvent.ended(audio()))
+    expect(player().currentTrack()?.asset_id).toBe('trk_2')
+    expect(audio().currentTime).toBe(0)
+    expect(media.play.mock.calls.length).toBeGreaterThan(playsBefore)
+
+    act(() => {
+      useAudioPlayerStore.setState({ repeat: 'all' })
+      player().playQueue([TRACKS[3]], 0, false)
+    })
+    audio().pause()
+    const playsLoop = media.play.mock.calls.length
+    act(() => fireEvent.ended(audio()))
+    expect(player().playing).toBe(true)
+    expect(media.play.mock.calls.length).toBeGreaterThan(playsLoop)
+  })
+
+  it('stops (does not loop forever) at the end of the queue when repeat is off', () => {
+    renderMusic(<GlobalAudioEngine />)
+    act(() => {
+      useAudioPlayerStore.setState({ repeat: 'off' })
+      player().playQueue([TRACKS[0]], 0, false)
+    })
+    act(() => fireEvent.ended(audio()))
+    expect(player().playing).toBe(false)
+  })
+
+  it('treats a blocked autoplay as paused, but ignores AbortError from a superseded load', async () => {
+    renderMusic(<GlobalAudioEngine />)
+    media.play.mockImplementationOnce(() =>
+      Promise.reject(new DOMException('interrupted by a new load', 'AbortError')),
+    )
+    act(() => player().playQueue([TRACKS[0]], 0, false))
+    await act(async () => undefined)
+    expect(player().playing).toBe(true)
+
+    media.play.mockImplementationOnce(() =>
+      Promise.reject(new DOMException('autoplay blocked', 'NotAllowedError')),
+    )
+    act(() => player().playQueue([TRACKS[1]], 0, false))
+    await waitFor(() => expect(player().playing).toBe(false))
+  })
+
+  it('toasts and pauses when the file cannot be played', () => {
+    renderMusic(<GlobalAudioEngine />)
+    act(() => player().playQueue([TRACKS[0]], 0, false))
+    act(() => fireEvent.error(audio()))
+    expect(player().playing).toBe(false)
+    expect(toastTitles()).toContain('Could not play “Glass Harbor”')
+  })
+
+  it('reports plays with a throttled :play progress ping and flushes on pause', () => {
+    renderMusic(<GlobalAudioEngine />)
+    act(() => player().playQueue([TRACKS[0]], 0, false))
+
+    fireEvent.playing(audio())
+    fireEvent.playing(audio())
+    expect(reports()).toHaveLength(1)
+    expect(reports()[0]).toMatchObject({
+      method: 'POST',
+      url: '/api/v1/audio/tracks/trk_1:play',
+      body: { position_ms: 0, increment_play: true },
+    })
+
+    audio().currentTime = 10
+    fireEvent.timeUpdate(audio())
+    expect(reports()).toHaveLength(1)
+
+    audio().currentTime = 16
+    fireEvent.timeUpdate(audio())
+    expect(reports()).toHaveLength(2)
+    expect(reports()[1].body).toEqual({ position_ms: 16_000, increment_play: false })
+
+    audio().currentTime = 20
+    fireEvent.timeUpdate(audio())
+    expect(reports()).toHaveLength(2)
+    fireEvent.pause(audio())
+    expect(reports()).toHaveLength(3)
+    expect(reports()[2].body).toEqual({ position_ms: 20_000, increment_play: false })
+  })
+
+  it('keeps playing when the stats endpoint is down', async () => {
+    vi.restoreAllMocks()
+    media = installMediaStub()
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('offline'))
+    renderMusic(<GlobalAudioEngine />)
+    act(() => player().playQueue([TRACKS[0]], 0, false))
+    fireEvent.playing(audio())
+    await act(async () => undefined)
+    expect(player().playing).toBe(true)
+  })
+
+  it('publishes lock-screen metadata and wires media-session actions to the player', () => {
+    class FakeMediaMetadata {
+      constructor(public init: Record<string, unknown>) {}
+    }
+    vi.stubGlobal('MediaMetadata', FakeMediaMetadata)
+    const handlers = new Map<string, (details?: unknown) => void>()
+    const session = {
+      metadata: null as FakeMediaMetadata | null,
+      playbackState: 'none',
+      setActionHandler: vi.fn((action: string, handler: ((details?: unknown) => void) | null) => {
+        if (handler) handlers.set(action, handler)
+        else handlers.delete(action)
+      }),
+      setPositionState: vi.fn(),
+    }
+    Object.defineProperty(navigator, 'mediaSession', { configurable: true, value: session })
+
+    const { unmount } = renderMusic(<GlobalAudioEngine />)
+    act(() => player().playQueue([TRACKS[0], TRACKS[1]], 0, false))
+
+    expect(session.metadata?.init).toMatchObject({
+      title: 'Glass Harbor',
+      artist: 'Aurora Vale',
+      album: 'Night Signals',
+    })
+    expect(session.playbackState).toBe('playing')
+    for (const action of ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto']) {
+      expect(handlers.has(action), action).toBe(true)
+    }
+
+    act(() => handlers.get('nexttrack')?.())
+    expect(player().currentTrack()?.asset_id).toBe('trk_2')
+    act(() => handlers.get('seekto')?.({ seekTime: 33 }))
+    expect(player().currentTimeSec).toBe(33)
+    act(() => handlers.get('pause')?.())
+    expect(player().playing).toBe(false)
+    expect(session.playbackState).toBe('paused')
+    expect(session.setPositionState).toHaveBeenCalled()
+
+    unmount()
+    expect(handlers.size).toBe(0)
+  })
+})
+
+describe('WavyAudioScrubber', () => {
+  const setup = (props: Partial<ComponentProps<typeof WavyAudioScrubber>> = {}) => {
+    const onSeek = vi.fn()
+    renderMusic(<WavyAudioScrubber current={50} duration={200} onSeek={onSeek} {...props} />)
+    const slider = screen.getByRole('slider')
+    slider.getBoundingClientRect = () =>
+      ({ left: 100, top: 0, width: 200, height: 32, right: 300, bottom: 32, x: 100, y: 0 }) as DOMRect
+    return { onSeek, slider }
+  }
+
+  it('exposes slider semantics with human-readable time', () => {
+    const { slider } = setup()
+    expect(slider).toHaveAttribute('aria-valuemin', '0')
+    expect(slider).toHaveAttribute('aria-valuemax', '200')
+    expect(slider).toHaveAttribute('aria-valuenow', '50')
+    expect(slider).toHaveAttribute('aria-valuetext', '0:50 / 3:20')
+    expect(slider.className).toContain('touch-none')
+  })
+
+  it('draws a valid, tileable sine path, a thin rail and a vertical pill thumb', () => {
+    setup()
+    const d = screen.getByTestId('scrubber-wave').getAttribute('d') as string
+    expect(d.startsWith('M-22.0 ')).toBe(true)
+    const points = [...d.matchAll(/[ML](-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g)].map((m) => [Number(m[1]), Number(m[2])])
+    expect(points.length).toBeGreaterThan(100)
+    const ys = points.map(([, y]) => y)
+    expect(Math.min(...ys)).toBeCloseTo(12, 0)
+    expect(Math.max(...ys)).toBeCloseTo(20, 0)
+    // One wavelength (22px) later the curve repeats exactly, so the CSS drift loops seamlessly.
+    const at = (x: number) => points.find(([px]) => px === x)?.[1] as number
+    expect(at(0)).toBeCloseTo(at(22), 1)
+    expect(buildWavePath(100, 0).split('L').length).toBeGreaterThan(50)
+
+    const thumb = screen.getByTestId('scrubber-thumb')
+    expect(thumb.style.left).toBe('25%')
+    expect(thumb.className).toContain('rounded-full')
+    expect(thumb.className).toContain('w-1.5')
+  })
+
+  it('only drifts while playing; paused it relaxes into a calm line', () => {
+    setup()
+    expect(screen.getByTestId('scrubber-wave').getAttribute('class')).not.toContain('music-wave-drift')
+    cleanup()
+    setup({ playing: true })
+    expect(screen.getByTestId('scrubber-wave').getAttribute('class')).toContain('music-wave-drift')
+  })
+
+  it('seeks on press and while dragging, clamps to the rail, and stops after release', () => {
+    const { onSeek, slider } = setup()
+    fireEvent.pointerDown(slider, { clientX: 150, pointerId: 1, button: 0 })
+    expect(onSeek).toHaveBeenLastCalledWith(50)
+    expect(slider).toHaveAttribute('data-dragging', 'true')
+
+    fireEvent.pointerMove(slider, { clientX: 250, pointerId: 1 })
+    expect(onSeek).toHaveBeenLastCalledWith(150)
+    fireEvent.pointerMove(slider, { clientX: 20, pointerId: 1 })
+    expect(onSeek).toHaveBeenLastCalledWith(0)
+    fireEvent.pointerMove(slider, { clientX: 999, pointerId: 1 })
+    expect(onSeek).toHaveBeenLastCalledWith(200)
+
+    fireEvent.pointerUp(slider, { pointerId: 1 })
+    expect(slider).toHaveAttribute('data-dragging', 'false')
+    const calls = onSeek.mock.calls.length
+    fireEvent.pointerMove(slider, { clientX: 200, pointerId: 1 })
+    expect(onSeek.mock.calls.length).toBe(calls)
+  })
+
+  it('ignores secondary mouse buttons and zero-length media', () => {
+    const { onSeek, slider } = setup()
+    fireEvent.pointerDown(slider, { clientX: 150, pointerId: 1, button: 2, pointerType: 'mouse' })
+    expect(onSeek).not.toHaveBeenCalled()
+    cleanup()
+    const idle = setup({ duration: 0, current: 0 })
+    fireEvent.pointerDown(idle.slider, { clientX: 150, pointerId: 1, button: 0 })
+    expect(idle.onSeek).not.toHaveBeenCalled()
+  })
+
+  it('is keyboard operable (arrows, Shift = ±15s, Home / End, clamped)', () => {
+    const { onSeek, slider } = setup()
+    fireEvent.keyDown(slider, { key: 'ArrowRight' })
+    expect(onSeek).toHaveBeenLastCalledWith(55)
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' })
+    expect(onSeek).toHaveBeenLastCalledWith(45)
+    fireEvent.keyDown(slider, { key: 'ArrowRight', shiftKey: true })
+    expect(onSeek).toHaveBeenLastCalledWith(65)
+    fireEvent.keyDown(slider, { key: 'Home' })
+    expect(onSeek).toHaveBeenLastCalledWith(0)
+    fireEvent.keyDown(slider, { key: 'End' })
+    expect(onSeek).toHaveBeenLastCalledWith(200)
+    const before = onSeek.mock.calls.length
+    fireEvent.keyDown(slider, { key: 'a' })
+    expect(onSeek.mock.calls.length).toBe(before)
+  })
+
+  it('renders the A-B band between its two markers', () => {
+    setup({ loop: { a: 50, b: 150 } })
+    const band = screen.getByTestId('scrubber-loop-band')
+    expect(band.style.left).toBe('25%')
+    expect(band.style.width).toBe('50%')
+  })
+})
+
+describe('SyncedLyricsView', () => {
+  const renderLyrics = (currentTime: number, onSeek = vi.fn(), raw = LRC) =>
+    ({ onSeek, ...render(<SyncedLyricsView raw={raw} currentTime={currentTime} onSeek={onSeek} />) })
+  const line = (text: string) => screen.getByRole('button', { name: new RegExp(text) })
+
+  afterEach(() => {
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+  })
+
+  it('keeps the active line crisp, dims its neighbours and softly blurs distant lines', () => {
+    renderLyrics(12)
+    expect(line('Second line')).toHaveAttribute('data-lyric-state', 'active')
+    expect(line('Second line').className).toContain('font-bold')
+    expect(line('Second line').className).not.toContain('blur')
+
+    for (const near of ['First line', 'Third line']) {
+      expect(line(near)).toHaveAttribute('data-lyric-state', 'near')
+      expect(line(near).className).not.toContain('blur')
+      expect(line(near).className).toContain('text-[var(--ink-2)]')
+    }
+    for (const far of ['Fourth line', 'Fifth line']) {
+      expect(line(far)).toHaveAttribute('data-lyric-state', 'far')
+      expect(line(far).className).toContain('blur-[1.2px]')
+      expect(line(far).className).toContain('opacity-40')
+    }
+  })
+
+  it('seeks to a line when it is tapped', () => {
+    const { onSeek } = renderLyrics(12)
+    fireEvent.click(line('Fifth line'))
+    expect(onSeek).toHaveBeenCalledWith(25)
+  })
+
+  it('follows the active line, but backs off while the user scrolls by hand', () => {
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+    const { rerender, container } = renderLyrics(0)
+    expect(scrollIntoView).not.toHaveBeenCalled()
+
+    rerender(<SyncedLyricsView raw={LRC} currentTime={12} onSeek={vi.fn()} />)
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' })
+
+    fireEvent.wheel(container.firstElementChild as Element)
+    rerender(<SyncedLyricsView raw={LRC} currentTime={17} onSeek={vi.fn()} />)
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows bilingual sub-lines, plain lyrics without seeking, and an empty state', () => {
+    const { unmount } = renderLyrics(6, vi.fn(), '[00:05.00]Hello / 你好\n[00:09.00]World')
+    expect(screen.getByText('你好')).toBeInTheDocument()
+    unmount()
+
+    const plain = renderLyrics(0, vi.fn(), 'just words\nno stamps')
+    expect(screen.getByTestId('plain-lyrics')).toHaveTextContent('just words')
+    expect(screen.queryByRole('button')).toBeNull()
+    plain.unmount()
+
+    renderLyrics(0, vi.fn(), '   ')
+    expect(screen.getByTestId('synced-lyrics-empty')).toHaveTextContent('No synced lyrics')
+  })
+})
+
+describe('Playlists · create, edit, reorder, delete — all undoable', () => {
+  const writes = (calls: ApiCall[]) => calls.filter((call) => call.method !== 'GET')
+  const undo = () => act(async () => void (await useUndoStore.getState().undo()))
+  const redo = () => act(async () => void (await useUndoStore.getState().redo()))
+
+  it('creates a playlist from picked, reordered tracks, and undo / redo delete / recreate it', async () => {
+    const calls = mockAudioApi()
+    renderMusic(<MusicPage />)
+    fireEvent.click(await screen.findByTestId('music-new-playlist'))
+    await screen.findByTestId('playlist-form')
+
+    const save = screen.getByTestId('playlist-save')
+    expect(save).toBeDisabled()
+    fireEvent.change(screen.getByTestId('playlist-name'), { target: { value: '  Focus  ' } })
+    expect(save).toBeEnabled()
+
+    fireEvent.click(screen.getByTestId('playlist-add-trk_2'))
+    fireEvent.click(screen.getByTestId('playlist-add-trk_1'))
+    expect(screen.queryByTestId('playlist-add-trk_1')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Move up: Glass Harbor' }))
+    fireEvent.click(save)
+
+    await waitFor(() => expect(screen.queryByTestId('playlist-form')).toBeNull())
+    expect(writes(calls)).toEqual([
+      expect.objectContaining({
+        method: 'POST',
+        url: '/api/v1/audio/playlists',
+        body: { name: 'Focus', track_ids: ['trk_1', 'trk_2'] },
+      }),
+    ])
+    expect(toastTitles()).toContain('Saved playlist “Focus”')
+    expect(useUndoStore.getState().past[0]).toMatchObject({
+      scope: 'audio',
+      label: 'Create playlist · Focus',
+    })
+
+    await undo()
+    expect(writes(calls)[1]).toMatchObject({ method: 'DELETE', url: '/api/v1/audio/playlists/pl_new' })
+    await redo()
+    expect(writes(calls)[2]).toMatchObject({
+      method: 'POST',
+      body: { name: 'Focus', track_ids: ['trk_1', 'trk_2'] },
+    })
+  })
+
+  it('renaming only sends a PATCH (no track rewrite) and undo restores the old name', async () => {
+    const calls = mockAudioApi()
+    renderMusic(<MusicPage />, { route: '/music?tab=playlists&item=pl_1' })
+    await screen.findByTestId('music-detail')
+    fireEvent.click(screen.getByTestId('hero-more'))
+    fireEvent.click(await screen.findByTestId('context-menu-item-edit-playlist'))
+    await screen.findByTestId('playlist-form')
+
+    expect(screen.getByTestId('playlist-save')).toBeDisabled()
+    expect((screen.getByTestId('playlist-name') as HTMLInputElement).value).toBe('Late Night')
+    fireEvent.change(screen.getByTestId('playlist-name'), { target: { value: 'Late Night II' } })
+    fireEvent.click(screen.getByTestId('playlist-save'))
+
+    await waitFor(() => expect(screen.queryByTestId('playlist-form')).toBeNull())
+    expect(writes(calls)).toEqual([
+      expect.objectContaining({
+        method: 'PATCH',
+        url: '/api/v1/audio/playlists/pl_1',
+        body: { name: 'Late Night II' },
+      }),
+    ])
+    await undo()
+    expect(writes(calls)[1]).toMatchObject({ method: 'PATCH', body: { name: 'Late Night' } })
+  })
+
+  it('reordering only sends the new item order, via buttons or drag-and-drop', async () => {
+    const calls = mockAudioApi()
+    renderMusic(<MusicPage />, { route: '/music?tab=playlists&item=pl_1' })
+    await screen.findByTestId('music-detail')
+    fireEvent.click(screen.getByTestId('hero-more'))
+    fireEvent.click(await screen.findByTestId('context-menu-item-edit-playlist'))
+    await screen.findByTestId('playlist-form')
+
+    const order = () =>
+      within(screen.getByTestId('playlist-items'))
+        .getAllByRole('listitem')
+        .map((item) => item.dataset.testid)
+    expect(order()).toEqual(['playlist-item-trk_3', 'playlist-item-trk_1'])
+    expect(screen.getByRole('button', { name: 'Move up: Paper Lanterns' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Move down: Glass Harbor' })).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Move down: Paper Lanterns' }))
+    expect(order()).toEqual(['playlist-item-trk_1', 'playlist-item-trk_3'])
+
+    fireEvent.dragStart(screen.getByTestId('playlist-item-trk_1'))
+    fireEvent.dragOver(screen.getByTestId('playlist-item-trk_3'))
+    fireEvent.drop(screen.getByTestId('playlist-item-trk_3'))
+    expect(order()).toEqual(['playlist-item-trk_3', 'playlist-item-trk_1'])
+    expect(screen.getByTestId('playlist-save')).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove: Paper Lanterns' }))
+    fireEvent.click(screen.getByTestId('playlist-save'))
+    await waitFor(() => expect(screen.queryByTestId('playlist-form')).toBeNull())
+    expect(writes(calls)).toEqual([
+      expect.objectContaining({
+        method: 'PUT',
+        url: '/api/v1/audio/playlists/pl_1/items',
+        body: { track_ids: ['trk_1'] },
+      }),
+    ])
+    await undo()
+    expect(writes(calls)[1]).toMatchObject({ method: 'PUT', body: { track_ids: ['trk_3', 'trk_1'] } })
+  })
+
+  it('searches the library when adding songs', async () => {
+    mockAudioApi()
+    renderMusic(<MusicPage />)
+    fireEvent.click(await screen.findByTestId('music-new-playlist'))
+    await screen.findByTestId('playlist-form')
+
+    fireEvent.change(screen.getByTestId('playlist-search'), { target: { value: 'copper' } })
+    expect(screen.getByTestId('playlist-add-trk_4')).toBeInTheDocument()
+    expect(screen.queryByTestId('playlist-add-trk_1')).toBeNull()
+    fireEvent.change(screen.getByTestId('playlist-search'), { target: { value: 'zzz' } })
+    expect(screen.getByText('No matching songs')).toBeInTheDocument()
+  })
+
+  it('deletes after confirmation, returns to the list, and undo recreates it with its tracks', async () => {
+    const calls = mockAudioApi()
+    renderMusic(<MusicPage />, { route: '/music?tab=playlists&item=pl_1' })
+    await screen.findByTestId('music-detail')
+    fireEvent.click(screen.getByTestId('hero-more'))
+    fireEvent.click(await screen.findByTestId('context-menu-item-delete-playlist'))
+    expect(writes(calls)).toHaveLength(0)
+
+    fireEvent.click(await screen.findByTestId('confirm-delete-playlist'))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/music\?tab=playlists$/))
+    expect(writes(calls)[0]).toMatchObject({ method: 'DELETE', url: '/api/v1/audio/playlists/pl_1' })
+    expect(toastTitles()).toContain('Deleted playlist “Late Night”')
+
+    await undo()
+    expect(writes(calls)[1]).toMatchObject({
+      method: 'POST',
+      url: '/api/v1/audio/playlists',
+      body: { name: 'Late Night', description: 'After-hours rotation', track_ids: ['trk_3', 'trk_1'] },
+    })
+  })
+
+  it('"Add to playlist" appends to an existing playlist, and refuses duplicates', async () => {
+    const calls = mockAudioApi()
+    renderMusic(<MusicPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add to playlist: Low Tide Radio' }))
+    const picker = await screen.findByTestId('playlist-picker')
+    expect(within(picker).getByTestId('picker-new-playlist')).toHaveTextContent('New playlist…')
+
+    fireEvent.click(within(picker).getByTestId('picker-playlist-pl_1'))
+    await waitFor(() => expect(screen.queryByTestId('playlist-picker')).toBeNull())
+    expect(writes(calls)).toEqual([
+      expect.objectContaining({
+        method: 'PUT',
+        url: '/api/v1/audio/playlists/pl_1/items',
+        body: { track_ids: ['trk_3', 'trk_1', 'trk_2'] },
+      }),
+    ])
+    expect(toastTitles()).toContain('Added to “Late Night”')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add to playlist: Glass Harbor' }))
+    fireEvent.click(within(await screen.findByTestId('playlist-picker')).getByTestId('picker-playlist-pl_1'))
+    await waitFor(() => expect(toastTitles()).toContain('Already in “Late Night”'))
+    expect(writes(calls)).toHaveLength(1)
+  })
+
+  it('"New playlist…" from a track opens the editor with that track pre-selected', async () => {
+    mockAudioApi()
+    renderMusic(<MusicPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add to playlist: Low Tide Radio' }))
+    fireEvent.click(await screen.findByTestId('picker-new-playlist'))
+
+    await screen.findByTestId('playlist-form')
+    expect(screen.getByTestId('playlist-item-trk_2')).toBeInTheDocument()
+    expect((screen.getByTestId('playlist-name') as HTMLInputElement).value).toBe('')
+  })
+
+  it('uses a bottom sheet for the picker on phones, reached from the row action sheet', async () => {
+    installMatchMedia(true)
+    mockAudioApi()
+    renderMusic(<MusicPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Track actions: Low Tide Radio' }))
+    fireEvent.click(await screen.findByTestId('track-action-playlist'))
+
+    const sheet = await screen.findByTestId('add-to-playlist-sheet')
+    expect(sheet).toHaveAttribute('aria-modal', 'true')
+    expect(within(sheet).getByTestId('picker-playlist-pl_1')).toBeInTheDocument()
+  })
+
+})
+
+describe('MobileBottomNav', () => {
+  it('marks the active destination and opens the quick-create menu from +', () => {
+    renderMusic(<MobileBottomNav />, { route: '/music' })
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+    expect(nav.className).toContain('md:hidden')
+    expect(nav.className).toContain('safe-area-inset-bottom')
+
+    expect(within(nav).getByRole('link', { name: 'Music' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav).getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current')
+    expect(within(nav).getByRole('link', { name: 'Me' })).toHaveAttribute('href', '/sync')
+
+    fireEvent.click(within(nav).getByTestId('mobile-create'))
+    expect(useUIStore.getState().quickCreateOpen).toBe(true)
+    expect(useUIStore.getState().quickCreateAction).toBe('menu')
+  })
+
+  it.each([
+    ['/', 'Home'],
+    ['/library?q=type%3Aaudio', 'Home'],
+    ['/sync', 'Me'],
+  ])('highlights the right tab for %s', (route, label) => {
+    renderMusic(<MobileBottomNav />, { route })
+    expect(screen.getByRole('link', { name: label })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Music' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('disables Create while the daemon is read-only', () => {
+    useUIStore.setState({ daemonReadonly: true })
+    renderMusic(<MobileBottomNav />)
+    expect(screen.getByTestId('mobile-create')).toBeDisabled()
+  })
+})
+
+describe('Mobile PWA shell (< 768px) and desktop parity', () => {
+  const renderShell = (route = '/music') => renderMusic(<StudioRoutes />, { route })
+
+  beforeEach(() => {
+    installMediaStub()
+  })
+
+  it('phone: full-bleed shell, tab bar, compact top bar, no pinned rail or edge handles', async () => {
+    installMatchMedia(true)
+    mockAudioApi()
+    renderShell()
+    await screen.findByTestId('music-tab-songs')
+
+    const shell = screen.getByTestId('weft-shell')
+    expect(shell.className).toContain('h-dvh')
+    expect(shell.className).toContain('pb-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom))]')
+    expect(shell.className).toContain('pt-[env(safe-area-inset-top)]')
+    expect(shell.className).not.toContain('p-2.5')
+    for (const id of ['left-rail', 'left-edge-handle', 'right-edge-handle', 'right-inspector']) {
+      expect(screen.queryByTestId(id), id).toBeNull()
+    }
+    expect(screen.getByTestId('mobile-bottom-nav')).toBeInTheDocument()
+
+    const bar = screen.getByTestId('top-query-bar')
+    expect(within(bar).getByTestId('mobile-menu-btn')).toBeInTheDocument()
+    expect(within(bar).queryByTestId('theme-switcher-btn')).toBeNull()
+    const capture = within(bar).getByRole('button', { name: 'Capture' })
+    expect(capture.textContent).toBe('')
+  })
+
+  it('phone: the hamburger opens the full navigation as a drawer that closes on Escape, scrim and navigation', async () => {
+    installMatchMedia(true)
+    mockAudioApi()
+    renderShell()
+    await screen.findByTestId('music-tab-songs')
+
+    fireEvent.click(screen.getByTestId('mobile-menu-btn'))
+    const drawer = await screen.findByTestId('mobile-nav-drawer')
+    expect(zIndexOf(drawer)).toBe(72)
+    expect(within(drawer).getByTestId('left-rail')).toBeInTheDocument()
+    expect(within(drawer).queryByTestId('left-drawer-pin-btn')).toBeNull()
+    expect(within(drawer).queryByTestId('left-rail-collapse-btn')).toBeNull()
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByTestId('mobile-nav-drawer')).toBeNull()
+
+    fireEvent.click(screen.getByTestId('mobile-menu-btn'))
+    fireEvent.click(within(await screen.findByTestId('mobile-nav-drawer')).getAllByRole('button', { name: 'Close' })[0])
+    expect(screen.queryByTestId('mobile-nav-drawer')).toBeNull()
+
+    fireEvent.click(screen.getByTestId('mobile-menu-btn'))
+    fireEvent.click(within(await screen.findByTestId('mobile-nav-drawer')).getByText('All'))
+    await waitFor(() => expect(screen.queryByTestId('mobile-nav-drawer')).toBeNull())
+    expect(screen.getByTestId('location')).toHaveTextContent('/library')
+  })
+
+  it('phone: the Creator Flow "Music" row leads to /music', async () => {
+    installMatchMedia(true)
+    mockAudioApi()
+    renderShell('/library')
+    fireEvent.click(await screen.findByTestId('mobile-menu-btn'))
+    fireEvent.click(within(await screen.findByTestId('mobile-nav-drawer')).getByText('Music'))
+    expect(await screen.findByTestId('music-tab-songs')).toBeInTheDocument()
+    expect(screen.getByTestId('location')).toHaveTextContent('/music')
+  })
+
+  it('follows the viewport live: crossing 768px swaps desktop chrome for the phone shell', async () => {
+    const viewport = installMatchMedia(false)
+    mockAudioApi()
+    renderShell()
+    await screen.findByTestId('music-tab-songs')
+    expect(screen.queryByTestId('mobile-bottom-nav')).toBeNull()
+    expect(screen.getByTestId('left-rail')).toBeInTheDocument()
+
+    act(() => viewport.set(true))
+    expect(screen.getByTestId('mobile-bottom-nav')).toBeInTheDocument()
+    expect(screen.queryByTestId('left-rail')).toBeNull()
+
+    act(() => viewport.set(false))
+    expect(screen.queryByTestId('mobile-bottom-nav')).toBeNull()
+    expect(screen.getByTestId('left-rail')).toBeInTheDocument()
+  })
+
+  it('phone: the AI thread is a right-edge overlay, mutually exclusive with the agent bar, dismissed by the scrim', async () => {
+    installMatchMedia(true)
+    mockAudioApi()
+    renderShell()
+    await screen.findByTestId('music-tab-songs')
+    expect(screen.getByTestId('floating-agent-bar')).toBeInTheDocument()
+    expect(screen.queryByTestId('mobile-right-drawer')).toBeNull()
+
+    act(() => useUIStore.setState({ inspectorTab: 'ai', rightDrawerMode: 'pinned', inspectorOpen: true }))
+    const overlay = await screen.findByTestId('mobile-right-drawer')
+    expect(within(overlay).getByTestId('right-inspector')).toBeInTheDocument()
+    expect(screen.queryByTestId('floating-agent-bar')).toBeNull()
+
+    fireEvent.click(overlay)
+    expect(useUIStore.getState().rightDrawerMode).toBe('collapsed')
+    await waitFor(() => expect(screen.queryByTestId('mobile-right-drawer')).toBeNull())
+    expect(screen.getByTestId('floating-agent-bar')).toBeInTheDocument()
+  })
+
+  it('mounts the engine and a mini-player that sits in the stage, lifted above the agent bar', async () => {
+    mockAudioApi()
+    renderShell()
+    await screen.findByTestId('music-tab-songs')
+    expect(screen.getByTestId('global-audio-engine')).toBeInTheDocument()
+
+    act(() => player().playQueue([TRACKS[0]], 0, false))
+    const mini = screen.getByTestId('floating-mini-player')
+    expect(screen.getByTestId('weft-center-stage').contains(mini)).toBe(true)
+    expect(mini.className).toContain('md:bottom-[5.5rem]')
+    expect(zIndexOf(mini)).toBeLessThan(zIndexOf(screen.getByTestId('floating-agent-bar').parentElement as Element))
+  })
+
+  it('keeps the mini-player alive across route changes (the engine is not tied to /music)', async () => {
+    mockAudioApi()
+    renderShell('/music')
+    await screen.findByTestId('music-tab-songs')
+    act(() => player().playQueue([TRACKS[0]], 0, false))
+    const engine = screen.getByTestId('global-audio-engine')
+
+    fireEvent.click(within(screen.getByTestId('left-rail')).getByText('All'))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/library'))
+    expect(screen.getByTestId('global-audio-engine')).toBe(engine)
+    expect(screen.getByTestId('floating-mini-player')).toHaveTextContent('Glass Harbor')
+  })
+
+  it('desktop: the pre-M17 floating-card shell is untouched, plus a localised Music row and title', async () => {
+    mockAudioApi()
+    renderShell('/library')
+
+    const rail = await screen.findByTestId('left-rail')
+    expect(screen.getByTestId('weft-shell').className).toBe(
+      'flex h-screen w-screen gap-2.5 overflow-hidden bg-[var(--bg-shell)] p-2.5 text-[var(--ink)]',
+    )
+    for (const id of ['mobile-bottom-nav', 'mobile-menu-btn', 'mobile-nav-drawer', 'mobile-right-drawer']) {
+      expect(screen.queryByTestId(id), id).toBeNull()
+    }
+
+    fireEvent.click(within(rail).getByText('Music'))
+    await screen.findByTestId('music-tab-songs')
+    expect(screen.getByTestId('location')).toHaveTextContent('/music')
+    expect(within(screen.getByTestId('top-query-bar')).getByText('Music')).toBeInTheDocument()
+    expect(within(screen.getByTestId('top-query-bar')).getByTestId('theme-switcher-btn')).toBeInTheDocument()
+
+    cleanup()
+    setStudioLocale('zh-CN')
+    renderShell('/library')
+    expect(await within(await screen.findByTestId('left-rail')).findByText('音乐')).toBeInTheDocument()
+  })
+
+  it('keeps <meta name="theme-color"> in step with the active theme on phones', async () => {
+    const meta = document.createElement('meta')
+    meta.name = 'theme-color'
+    meta.content = '#f8f8f6'
+    document.head.appendChild(meta)
+    const real = window.getComputedStyle.bind(window)
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, ...rest) =>
+      element === document.documentElement
+        ? ({ getPropertyValue: () => ' #131312 ' } as unknown as CSSStyleDeclaration)
+        : real(element, ...rest),
+    )
+    installMatchMedia(true)
+    mockAudioApi()
+    renderShell()
+    await screen.findByTestId('mobile-bottom-nav')
+
+    expect(meta.content).toBe('#131312')
+    meta.remove()
+  })
+})
+
+describe('Library audio card (AudioCardPreview) → global player', () => {
+  const ASSET = {
+    id: 'trk_1',
+    blob_sha256: 'a'.repeat(64),
+    title: 'Glass Harbor',
+    stage: 'curated',
+    rating: 4,
+    source_type: 'local',
+    rights: 'internal',
+    sensitivity: 'normal',
+    qa_status: 'approved',
+    revision: 1,
+    created_at: '2026-12-01T00:00:00Z',
+    updated_at: '2026-12-01T00:00:00Z',
+    blob: {
+      sha256: 'a'.repeat(64),
+      size: 1024,
+      mime: 'audio/flac',
+      media_kind: 'audio',
+      duration_ms: 200_000,
+      created_at: '2026-12-01T00:00:00Z',
+    },
+  } as AssetDTO
+  // Loud first half, quiet second half: survives the resampler's per-bucket max.
+  const PEAKS = Array.from({ length: 96 }, (_, i) => (i < 48 ? 0.9 : 0.18))
+  const withPeaks = { ...LIBRARY, tracks: [{ ...TRACKS[0], waveform_peaks: PEAKS }, ...TRACKS.slice(1)] }
+
+  const card = (props: Partial<ComponentProps<typeof AudioCardPreview>> = {}, asset = ASSET) =>
+    renderMusic(<AudioCardPreview asset={asset} stageColor="#c26a3d" topTags={[]} cardScale="md" {...props} />)
+  const bars = () => screen.getByTestId('audio-tile-wave-trk_1').querySelectorAll('rect')
+
+  it('draws the real 48-bar peaks once the audio library is cached (decorative bars before)', async () => {
+    mockAudioApi({ library: withPeaks })
+    card()
+    expect(bars()).toHaveLength(32)
+    await waitFor(() => expect(bars()).toHaveLength(48))
+    const heights = [...bars()].map((rect) => Number(rect.getAttribute('height')))
+    expect(heights[0]).toBe(30)
+    expect(heights[47]).toBeLessThan(10)
+  })
+
+  it('uses 24 bars on compact cards and falls back when the endpoint is unavailable', async () => {
+    mockAudioApi({ override: (call) => (call.url.includes('/audio/') ? new Response('{}', { status: 500 }) : undefined) })
+    card({ cardScale: 'sm' })
+    await act(async () => undefined)
+    expect(bars()).toHaveLength(24)
+  })
+
+  it('has no <audio> of its own: Play hands the library track to the global player', async () => {
+    mockAudioApi({ library: withPeaks })
+    const { container } = card()
+    await waitFor(() => expect(bars()).toHaveLength(48))
+    expect(container.querySelector('audio')).toBeNull()
+
+    const toggle = screen.getByTestId('audio-play-toggle-trk_1')
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(toggle)
+    expect(player().currentTrack()?.asset_id).toBe('trk_1')
+    expect(player().currentTrack()?.audio_url).toBe('/media/trk_1.flac')
+    expect(player().playing).toBe(true)
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(toggle)
+    expect(player().playing).toBe(false)
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    expect(queueIds()).toEqual(['trk_1'])
+  })
+
+  it('still plays an asset the audio library does not know, straight from the vault', async () => {
+    mockAudioApi({ library: { ...LIBRARY, tracks: [] } })
+    card({}, { ...ASSET, id: 'ast_loose', title: 'Loose take' } as AssetDTO)
+    fireEvent.click(screen.getByTestId('audio-play-toggle-ast_loose'))
+    expect(player().currentTrack()).toMatchObject({
+      asset_id: 'ast_loose',
+      title: 'Loose take',
+      audio_url: resolveAssetMediaUrl('ast_loose', 'original'),
+      duration_ms: 200_000,
+    })
+  })
+
+  it('mirrors global progress, and clicking the waveform seeks (starting playback if needed)', async () => {
+    mockAudioApi({ library: withPeaks })
+    card()
+    await waitFor(() => expect(bars()).toHaveLength(48))
+    expect(screen.getByTestId('audio-progress-trk_1').style.width).toBe('0%')
+
+    act(() => {
+      player().playQueue([TRACKS[0]], 0, false)
+      player().setTime(100, 200)
+    })
+    expect(screen.getByTestId('audio-progress-trk_1').style.width).toBe('50%')
+    expect(screen.getByText('1:40 / 3:20')).toBeInTheDocument()
+
+    act(() => player().stopAndClear())
+    const wave = screen.getByTestId('audio-tile-wave-trk_1')
+    wave.getBoundingClientRect = () => ({ left: 0, width: 200, top: 0, height: 36 }) as DOMRect
+    fireEvent.click(wave, { clientX: 50 })
+    expect(player().currentTrack()?.asset_id).toBe('trk_1')
+    expect(player().currentTimeSec).toBe(50)
+    expect(player().pendingSeekSec).toBe(50)
+  })
+
+  it('does not light up for a different track', async () => {
+    mockAudioApi({ library: withPeaks })
+    card()
+    act(() => player().playQueue([TRACKS[3]], 0, false))
+    expect(screen.getByTestId('audio-play-toggle-trk_1')).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByTestId('audio-progress-trk_1').style.width).toBe('0%')
+  })
+})
+
+describe('useGlobalUndoRedo · behaviour preserved from AppShell', () => {
+  function Harness({ onQuick, readonly = false }: { onQuick: (action?: string) => void; readonly?: boolean }) {
+    const ref = useRef<HTMLInputElement>(null)
+    const { undoing } = useGlobalUndoRedo({ daemonReadonly: readonly, searchInputRef: ref, openQuickCreate: onQuick })
+    return (
+      <>
+        <input ref={ref} data-testid="field" />
+        <output data-testid="undoing">{String(undoing)}</output>
+      </>
+    )
+  }
+  const keyDown = (init: KeyboardEventInit, target: Element | Window = window) => fireEvent.keyDown(target, init)
+
+  it('Alt+N opens the menu, but T / P / U / B need Alt+Shift (Alt+T alone must stay inert)', () => {
+    const onQuick = vi.fn()
+    renderMusic(<Harness onQuick={onQuick} />)
+
+    expect(keyDown({ key: 'n', code: 'KeyN', altKey: true })).toBe(false)
+    expect(onQuick).toHaveBeenLastCalledWith('menu')
+
+    onQuick.mockClear()
+    expect(keyDown({ key: 't', code: 'KeyT', altKey: true })).toBe(true)
+    expect(keyDown({ key: 'N', code: 'KeyN', altKey: true, shiftKey: true })).toBe(true)
+    expect(onQuick).not.toHaveBeenCalled()
+
+    for (const [code, action] of [['KeyT', 'task'], ['KeyP', 'topic'], ['KeyU', 'url'], ['KeyB', 'project']]) {
+      keyDown({ key: code.slice(3), code, altKey: true, shiftKey: true })
+      expect(onQuick).toHaveBeenLastCalledWith(action)
+    }
+  })
+
+  it('ignores the Alt shortcuts while typing or when the daemon is read-only', () => {
+    const onQuick = vi.fn()
+    const { unmount } = renderMusic(<Harness onQuick={onQuick} />)
+    keyDown({ key: 'n', code: 'KeyN', altKey: true }, screen.getByTestId('field'))
+    expect(onQuick).not.toHaveBeenCalled()
+    unmount()
+
+    renderMusic(<Harness onQuick={onQuick} readonly />)
+    keyDown({ key: 'n', code: 'KeyN', altKey: true })
+    expect(onQuick).not.toHaveBeenCalled()
+    // Read-only: ⌘Z is not even claimed, so the browser keeps its native behaviour.
+    expect(keyDown({ key: 'z', metaKey: true })).toBe(true)
+  })
+
+  it('⌘Z / ⌘⇧Z walk the client undo stack, but never steal undo from a text field', async () => {
+    renderMusic(<Harness onQuick={vi.fn()} />)
+    const undoFn = vi.fn()
+    const redoFn = vi.fn()
+    useUndoStore.getState().push({ label: 'Rename', undo: undoFn, redo: redoFn })
+
+    expect(keyDown({ key: 'z', metaKey: true }, screen.getByTestId('field'))).toBe(true)
+    expect(undoFn).not.toHaveBeenCalled()
+
+    expect(keyDown({ key: 'z', metaKey: true })).toBe(false)
+    await waitFor(() => expect(undoFn).toHaveBeenCalledTimes(1))
+    expect(toastTitles()).toContain('Undid: Rename')
+
+    keyDown({ key: 'Z', ctrlKey: true, shiftKey: true })
+    await waitFor(() => expect(redoFn).toHaveBeenCalledTimes(1))
+    expect(toastTitles()).toContain('Redid: Rename')
+
+    keyDown({ key: 'z', metaKey: true, shiftKey: true })
+    await waitFor(() => expect(toastTitles()).toContain('Nothing to redo'))
+  })
+
+  it('falls back to the server undo with a re-entrancy guard and a disabled-button signal', async () => {
+    let release!: () => void
+    const hold = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      await hold
+      return new Response(JSON.stringify({ restored_count: 3 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+    renderMusic(<Harness onQuick={vi.fn()} />)
+
+    keyDown({ key: 'z', metaKey: true })
+    keyDown({ key: 'z', metaKey: true })
+    await waitFor(() => expect(screen.getByTestId('undoing')).toHaveTextContent('true'))
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(fetchSpy.mock.calls[0][0]).toBe('/api/v1/changes:undo')
+
+    act(() => release())
+    await waitFor(() => expect(screen.getByTestId('undoing')).toHaveTextContent('false'))
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(toastTitles()).toContain('Restored 3 items')
+  })
+
+  it('says "Nothing to undo" on a 404 with no banner', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ error: { code: 'NOT_FOUND', message: 'none' } }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+    renderMusic(<Harness onQuick={vi.fn()} />)
+    keyDown({ key: 'z', metaKey: true })
+    await waitFor(() => expect(toastTitles()).toContain('Nothing to undo'))
+  })
+})

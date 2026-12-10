@@ -13,6 +13,7 @@ import { addCollectionItem, getVaultFacets, listCollections } from '../api/endpo
 import { PackBoxIcon, WeftMarkIcon } from '../components/icons/WeftIcons'
 import { ContextMenu } from '../components/ui/ContextMenu'
 import { localizeSmartFolderName, useI18n } from '../i18n'
+import { useMusicMobileT } from '../i18n/m17MusicMobileCopy'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
 import { useLeftRailCollectionMenu } from './leftRailContextItems'
@@ -21,7 +22,8 @@ import { UserSyncFooter } from './UserSyncFooter'
 import { buildLibraryUrl, parseLibraryUrlParams } from './router'
 
 export interface LeftRailProps {
-  mode?: 'pinned' | 'peek'
+  /** `sheet` is the phone drawer: same content as `peek`, minus the pin / collapse control. */
+  mode?: 'pinned' | 'peek' | 'sheet'
   onPin?: () => void
   onClosePeek?: () => void
 }
@@ -36,6 +38,7 @@ const MEDIA_KIND_ROWS = [
 
 export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps) {
   const { locale, toggleLocale, t } = useI18n()
+  const tm = useMusicMobileT()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const location = useLocation()
@@ -126,15 +129,17 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
             {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
           </button>
 
-          <button
-            type="button"
-            data-testid={mode === 'peek' ? 'left-drawer-pin-btn' : 'left-rail-collapse-btn'}
-            title={t(mode === 'peek' ? 'drawer.leftPin' : 'drawer.leftCollapseToEdge')}
-            onClick={mode === 'peek' ? onPin ?? toggleSidebar : toggleSidebar}
-            className={iconBtnCls}
-          >
-            {mode === 'peek' ? <Pin size={14} /> : <PanelLeftClose size={14} />}
-          </button>
+          {mode !== 'sheet' && (
+            <button
+              type="button"
+              data-testid={mode === 'peek' ? 'left-drawer-pin-btn' : 'left-rail-collapse-btn'}
+              title={t(mode === 'peek' ? 'drawer.leftPin' : 'drawer.leftCollapseToEdge')}
+              onClick={mode === 'peek' ? onPin ?? toggleSidebar : toggleSidebar}
+              className={iconBtnCls}
+            >
+              {mode === 'peek' ? <Pin size={14} /> : <PanelLeftClose size={14} />}
+            </button>
+          )}
         </div>
       </div>
 
@@ -276,6 +281,7 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
                 ['/monetize', t('nav.monetize'), monetizedCount, location.pathname === '/monetize', <PackBoxIcon size={14} />],
                 ['/insights', t('nav.insights'), undefined, location.pathname === '/insights', <BarChart3 className="h-3.5 w-3.5" />],
                 ['/ai', t('nav.aiMcp'), undefined, location.pathname === '/ai', <Cpu className="h-3.5 w-3.5" />],
+                ['/music', tm('music'), undefined, location.pathname === '/music', <Music className="h-3.5 w-3.5" />],
               ] as const
             ).map(([path, label, count, active, icon]) => (
               <NavRow key={path} label={label} count={count} active={active} icon={icon} onClick={() => navigate(path)} />
@@ -319,7 +325,7 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
     </>
   )
 
-  if (mode === 'peek') {
+  if (mode === 'peek' || mode === 'sheet') {
     return (
       <div data-testid="left-rail" className="flex h-full w-full flex-col overflow-hidden select-none">
         {content}

@@ -1,10 +1,9 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Lock, RotateCcw, X } from 'lucide-react'
 import { createAuthSession, getAuthStatus } from '../api/endpoints/auth'
-import { undoChange } from '../api/endpoints/changes'
-import { isWeftAPIError, setSessionToken } from '../api/client'
+import { setSessionToken } from '../api/client'
 import { Button } from '../components/ui/Button'
 import { Modal } from '../components/ui/Modal'
 import { FloatingAgentBar } from '../features/ai/FloatingAgentBar'
@@ -13,11 +12,16 @@ import { host } from '../host'
 import { useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
-import { installUndoEventBridge, useUndoStore } from '../state/undoStore'
+import { FloatingMiniPlayer } from '../features/music/FloatingMiniPlayer'
+import { GlobalAudioEngine } from '../features/music/GlobalAudioEngine'
+import { NowPlayingSheet } from '../features/music/NowPlayingSheet'
 import { LeftDrawerHost } from './LeftDrawerHost'
+import { MobileShellChrome } from './MobileShellChrome'
 import { RightDrawerHost } from './RightDrawerHost'
 import { TopQueryBar } from './TopQueryBar'
 import { parseLibraryUrlParams } from './router'
+import { useGlobalUndoRedo } from './useGlobalUndoRedo'
+import { useIsMobile } from './useIsMobile'
 
 const QuickCaptureModal = lazy(() =>
   import('../features/vault/QuickCaptureModal').then((m) => ({ default: m.QuickCaptureModal })),
@@ -34,11 +38,6 @@ const CommandPalette = lazy(() =>
 const ShortcutsModal = lazy(() =>
   import('../components/ui/ShortcutsModal').then((m) => ({ default: m.ShortcutsModal })),
 )
-
-function isEditable(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable
-}
 
 export function AppShell() {
   const { t } = useI18n()
@@ -63,13 +62,8 @@ export function AppShell() {
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const authLocked = useUIStore((s) => s.authLocked)
 
-  const toggleSidebar = useUIStore((s) => s.toggleSidebar)
-  const toggleInspector = useUIStore((s) => s.toggleInspector)
-  const toggleFloatingComposer = useUIStore((s) => s.toggleFloatingComposer)
-  const openCaptureModal = useUIStore((s) => s.openCaptureModal)
   const openQuickCreate = useUIStore((s) => s.openQuickCreate)
-  const setCommandPaletteOpen = useUIStore((s) => s.setCommandPaletteOpen)
-  const setShortcutsOpen = useUIStore((s) => s.setShortcutsOpen)
+  const setRightDrawerMode = useUIStore((s) => s.setRightDrawerMode)
   const setUndoBanner = useUIStore((s) => s.setUndoBanner)
   const setDaemonReadonly = useUIStore((s) => s.setDaemonReadonly)
   const setAuthLocked = useUIStore((s) => s.setAuthLocked)
@@ -77,7 +71,6 @@ export function AppShell() {
 
   const [tokenInput, setTokenInput] = useState('')
   const [unlocking, setUnlocking] = useState(false)
-  const [undoing, setUndoing] = useState(false)
 
   const rightAgentDrawerVisible =
     inspectorTab === 'ai' &&
@@ -90,9 +83,8 @@ export function AppShell() {
     retry: false,
   })
 
-  useEffect(() => {
-    installUndoEventBridge()
-  }, [])
+  const isMobile = useIsMobile()
+  const { handleUndo, undoing } = useGlobalUndoRedo({ daemonReadonly, searchInputRef, openQuickCreate })
 
   useEffect(() => {
     if (!authQuery.data) return
@@ -108,145 +100,6 @@ export function AppShell() {
     })
     return off
   }, [navigate])
-
-  const handleUndo = useCallback(async () => {
-    if (daemonReadonly) return
-    const undoState = useUndoStore.getState()
-    if (undoState.past.length > 0) {
-      if (undoState.busy) return
-      try {
-        const undone = await undoState.undo()
-        if (undone) {
-          pushToast({ tone: 'success', title: t('undo.undidToast', { label: undone.label }) })
-        }
-      } catch (err) {
-        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
-      }
-      return
-    }
-    if (undoing) return
-
-    setUndoing(true)
-    try {
-      const res = await undoChange(undoBanner?.changeId)
-      setUndoBanner(null)
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
-      void qc.invalidateQueries({ queryKey: queryKeys.tags })
-      void qc.invalidateQueries({ queryKey: queryKeys.changes })
-      void qc.invalidateQueries({ queryKey: queryKeys.insights })
-      pushToast({ tone: 'success', title: t('library.undoApplied', { count: res.restored_count }) })
-    } catch (err) {
-      if (!undoBanner && isWeftAPIError(err) && err.status === 404) {
-        pushToast({ tone: 'info', title: t('library.nothingToUndo') })
-      } else {
-        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
-      }
-    } finally {
-      setUndoing(false)
-    }
-  }, [daemonReadonly, pushToast, qc, setUndoBanner, t, undoBanner, undoing])
-
-  const handleRedo = useCallback(async () => {
-    if (daemonReadonly) return
-    const undoState = useUndoStore.getState()
-    if (undoState.busy) return
-    if (undoState.future.length === 0) {
-      pushToast({ tone: 'info', title: t('undo.nothingToRedo') })
-      return
-    }
-    try {
-      const redone = await undoState.redo()
-      if (redone) {
-        pushToast({ tone: 'success', title: t('undo.redidToast', { label: redone.label }) })
-      }
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
-    }
-  }, [daemonReadonly, pushToast, t])
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const meta = e.metaKey || e.ctrlKey
-      const key = e.key.toLowerCase()
-
-      if (e.altKey && !meta && !daemonReadonly && !isEditable(e.target)) {
-        if (!e.shiftKey && e.code === 'KeyN') {
-          e.preventDefault()
-          openQuickCreate('menu')
-          return
-        }
-        if (e.shiftKey && e.code === 'KeyT') {
-          e.preventDefault()
-          openQuickCreate('task')
-          return
-        }
-        if (e.shiftKey && e.code === 'KeyP') {
-          e.preventDefault()
-          openQuickCreate('topic')
-          return
-        }
-        if (e.shiftKey && e.code === 'KeyU') {
-          e.preventDefault()
-          openQuickCreate('url')
-          return
-        }
-        if (e.shiftKey && e.code === 'KeyB') {
-          e.preventDefault()
-          openQuickCreate('project')
-          return
-        }
-      }
-
-      if (meta && key === 'k') {
-        e.preventDefault()
-        searchInputRef.current?.focus()
-        searchInputRef.current?.select()
-      } else if (meta && key === 'p') {
-        e.preventDefault()
-        setCommandPaletteOpen(true)
-      } else if (meta && key === 'n') {
-        e.preventDefault()
-        if (!daemonReadonly) openCaptureModal('local')
-      } else if (meta && key === 'b') {
-        e.preventDefault()
-        toggleSidebar()
-      } else if (meta && (key === 'j' || e.key === '/')) {
-        e.preventDefault()
-        toggleFloatingComposer()
-      } else if (meta && key === 'z' && e.shiftKey && !daemonReadonly && !isEditable(e.target)) {
-        e.preventDefault()
-        void handleRedo()
-      } else if (meta && key === 'z' && !e.shiftKey && !daemonReadonly && !isEditable(e.target)) {
-        e.preventDefault()
-        void handleUndo()
-      } else if (!meta && !e.altKey && !isEditable(e.target)) {
-        if (e.key === '/') {
-          e.preventDefault()
-          searchInputRef.current?.focus()
-        } else if (key === 'i') {
-          e.preventDefault()
-          toggleInspector()
-        } else if (e.key === '?') {
-          e.preventDefault()
-          setShortcutsOpen(true)
-        }
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [
-    daemonReadonly,
-    handleRedo,
-    handleUndo,
-    openCaptureModal,
-    openQuickCreate,
-    setCommandPaletteOpen,
-    setShortcutsOpen,
-    toggleFloatingComposer,
-    toggleInspector,
-    toggleSidebar,
-  ])
 
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -266,13 +119,17 @@ export function AppShell() {
     }
   }
 
+  // Desktop keeps the floating-card shell (padding + gap). Phones go full-bleed between the safe areas
+  // and reserve exactly the height of the fixed bottom tab bar.
+  const shellClass = isMobile
+    ? 'flex h-dvh w-screen overflow-hidden bg-[var(--bg-shell)] pb-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)] text-[var(--ink)]'
+    : 'flex h-screen w-screen gap-2.5 overflow-hidden bg-[var(--bg-shell)] p-2.5 text-[var(--ink)]'
+  const rightDrawer = <RightDrawerHost isLibraryRoute={isLibraryRoute} urlParams={urlParams} />
+
   return (
-    <div
-      data-testid="weft-shell"
-      className="flex h-screen w-screen gap-2.5 overflow-hidden bg-[var(--bg-shell)] p-2.5 text-[var(--ink)]"
-    >
-      {/* Left Symmetrical Disappearing Sidebar & Edge-Hover Floating Drawer */}
-      <LeftDrawerHost />
+    <div data-testid="weft-shell" className={shellClass}>
+      {/* Left Symmetrical Disappearing Sidebar & Edge-Hover Floating Drawer (phones use MobileShellChrome) */}
+      {!isMobile && <LeftDrawerHost />}
 
       {/* Center Floating macOS Stage Card */}
       <div
@@ -324,10 +181,29 @@ export function AppShell() {
 
         {/* Bottom Translucent Agent Input — Strictly Mutually Exclusive with Right Agent Drawer */}
         {!rightAgentDrawerVisible && <FloatingAgentBar activeQuery={urlParams.q} />}
+
+        {/* Persistent mini-player: anchored in the stage so it tracks drawers, and lifts above the agent bar */}
+        <FloatingMiniPlayer liftForAgentBar={!rightAgentDrawerVisible} />
       </div>
 
-      {/* Right Sidebar: Pinned 320px Floating Stage Card or Collapsed Edge Hover-Peek Glass Card */}
-      <RightDrawerHost isLibraryRoute={isLibraryRoute} urlParams={urlParams} />
+      {/* Right Sidebar: Pinned 320px Floating Stage Card or Collapsed Edge Hover-Peek Glass Card.
+          Phones only get it as a right-edge overlay while the AI thread is deliberately open. */}
+      {!isMobile && rightDrawer}
+      {isMobile && rightAgentDrawerVisible && (
+        <div
+          data-testid="mobile-right-drawer"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setRightDrawerMode('collapsed')
+          }}
+          className="fixed inset-0 z-[70] flex justify-end bg-black/35 py-[env(safe-area-inset-top)] pr-1"
+        >
+          {rightDrawer}
+        </div>
+      )}
+
+      <GlobalAudioEngine />
+      <NowPlayingSheet />
+      {isMobile && <MobileShellChrome />}
 
       {/* Lazy Modals */}
       {captureModalOpen && (
