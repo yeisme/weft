@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { useI18n } from '../i18n'
+import { useShellT } from '../i18n/m18ShellCopy'
 import { useUIStore } from '../state/ui'
+import { EdgePeekHandle } from './EdgePeekHandle'
 import { LeftRail } from './LeftRail'
 
 const HOVER_OPEN_DELAY_MS = 120
@@ -8,6 +10,7 @@ const HOVER_CLOSE_DELAY_MS = 260
 
 export function LeftDrawerHost() {
   const { t } = useI18n()
+  const st = useShellT()
 
   const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed)
   const leftDrawerPeeking = useUIStore((s) => s.leftDrawerPeeking)
@@ -81,47 +84,28 @@ export function LeftDrawerHost() {
 
   return (
     <>
-      {/* 6px invisible left-edge hover hot zone */}
-      <div
-        data-testid="left-edge-zone"
-        aria-hidden="true"
-        onMouseEnter={() => {
+      <EdgePeekHandle
+        side="left"
+        peeking={leftDrawerPeeking}
+        zoneTestId="left-edge-zone"
+        handleTestId="left-edge-handle"
+        ariaLabel={t('drawer.leftEdgeHandleLabel')}
+        tooltipLabel={st('leftEdgeTooltip')}
+        tooltipKeys={['⌘', 'B']}
+        onZoneEnter={() => {
           pointerInsideRef.current = true
           scheduleOpen()
         }}
-        onMouseLeave={() => {
+        onZoneLeave={() => {
           pointerInsideRef.current = false
           scheduleClose()
         }}
-        className="fixed bottom-3 left-0 top-3 z-30 w-[6px]"
+        onOpen={() => {
+          clearTimers()
+          setLeftDrawerPeeking(true)
+        }}
       />
 
-      {/* Symmetrical vertically centered 20x64px pill handle */}
-      {!leftDrawerPeeking && (
-        <button
-          type="button"
-          data-testid="left-edge-handle"
-          title={t('drawer.leftEdgeHandleLabel')}
-          aria-label={t('drawer.leftEdgeHandleLabel')}
-          onMouseEnter={() => {
-            pointerInsideRef.current = true
-            scheduleOpen()
-          }}
-          onMouseLeave={() => {
-            pointerInsideRef.current = false
-            scheduleClose()
-          }}
-          onClick={() => {
-            clearTimers()
-            setLeftDrawerPeeking(true)
-          }}
-          className="bg-[var(--bg-surface)] border border-[var(--line-strong)] shadow-[var(--shadow-float)] fixed left-2 top-1/2 z-30 flex h-[64px] w-[20px] -translate-y-1/2 flex-col items-center justify-center gap-1.5 rounded-full transition-all duration-200 hover:w-[24px] hover:border-[var(--line-strong)] cursor-pointer"
-        >
-          <span className="h-5 w-[2.5px] rounded-full bg-[var(--line-strong)]" />
-        </button>
-      )}
-
-      {/* Floating frosted glass navigation drawer */}
       {leftDrawerPeeking && (
         <aside
           ref={peekRef}
@@ -152,8 +136,7 @@ export function LeftDrawerHost() {
               scheduleClose()
             }
           }}
-          className="bg-[var(--bg-surface)] border border-[var(--line-strong)] shadow-[var(--shadow-float)] fixed inset-y-3 left-3 z-40 flex w-[232px] flex-col overflow-hidden rounded-[18px] transition-transform duration-200"
-          style={{ transitionTimingFunction: 'var(--ease-spring)' }}
+          className="bg-[var(--bg-surface)] border border-[var(--line-strong)] shadow-[var(--shadow-float)] fixed inset-y-3 left-3 z-40 flex w-[232px] flex-col overflow-hidden rounded-[18px] transition-transform duration-[var(--dur-drawer)] ease-[var(--ease-spring)]"
         >
           <LeftRail
             mode="peek"

@@ -7,6 +7,7 @@ import { useI18n, type TranslationKey } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import { useUndoStore, type UndoEntry, type UndoScope } from '../../state/undoStore'
 import { SegmentedPill } from './SegmentedPill'
+import { Tooltip } from './Tooltip'
 import { ServerChangesList, TrashRestoreTab } from './TrashRestoreTab'
 
 type HistoryTab = 'ops' | 'trash'
@@ -261,47 +262,50 @@ export function UndoHistoryPopover() {
           <History className="h-4 w-4" />
         </button>
       ) : (
-        <div className="inline-flex h-7 items-center rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)]/80 p-0.5">
-          <button
-            type="button"
-            data-testid="top-undo-btn"
-            disabled={daemonReadonly || busy || pastCount === 0}
-            title={`${t('undo.undo')} (⌘Z)`}
-            aria-label={t('undo.undo')}
-            onClick={() => void step(undo, 'undo.undidToast')}
-            className={buttonClass}
-          >
-            <Undo2 className="h-3 w-3" />
-          </button>
-          <button
-            type="button"
-            data-testid="top-redo-btn"
-            disabled={daemonReadonly || busy || futureCount === 0}
-            title={`${t('undo.redo')} (⇧⌘Z)`}
-            aria-label={t('undo.redo')}
-            onClick={() => void step(redo, 'undo.redidToast')}
-            className={buttonClass}
-          >
-            <Redo2 className="h-3 w-3" />
-          </button>
-          <button
-            type="button"
-            data-testid="undo-history-trigger"
-            aria-expanded={open}
-            title={t('undo.historyTooltip')}
-            aria-label={t('undo.historyTitle')}
-            onClick={() => setOpen((v) => !v)}
-            className={`flex h-5.5 items-center gap-0.5 rounded-[6px] px-1 text-[10px] transition-colors cursor-pointer ${
-              open
-                ? 'bg-[var(--bg-active)] text-[var(--ink)]'
-                : 'text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
-            }`}
-          >
-            <History className="h-3 w-3" />
-            {pastCount + futureCount > 0 && (
-              <span className="font-mono tabular-nums">{pastCount}</span>
-            )}
-          </button>
+        <div className="inline-flex h-7 items-center gap-0.5">
+          <Tooltip label={t('undo.undo')} keys={['⌘', 'Z']} side="bottom">
+            <button
+              type="button"
+              data-testid="top-undo-btn"
+              disabled={daemonReadonly || busy || pastCount === 0}
+              aria-label={t('undo.undo')}
+              onClick={() => void step(undo, 'undo.undidToast')}
+              className={buttonClass}
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+            </button>
+          </Tooltip>
+          <Tooltip label={t('undo.redo')} keys={['⇧', '⌘', 'Z']} side="bottom">
+            <button
+              type="button"
+              data-testid="top-redo-btn"
+              disabled={daemonReadonly || busy || futureCount === 0}
+              aria-label={t('undo.redo')}
+              onClick={() => void step(redo, 'undo.redidToast')}
+              className={buttonClass}
+            >
+              <Redo2 className="h-3.5 w-3.5" />
+            </button>
+          </Tooltip>
+          <Tooltip label={t('undo.historyTooltip')} side="bottom">
+            <button
+              type="button"
+              data-testid="undo-history-trigger"
+              aria-expanded={open}
+              aria-label={t('undo.historyTitle')}
+              onClick={() => setOpen((v) => !v)}
+              className={`flex h-6 items-center gap-0.5 rounded-[var(--radius-control-sm,8px)] px-1.5 text-[10px] transition-colors cursor-pointer ${
+                open
+                  ? 'bg-[var(--bg-active)] text-[var(--ink)]'
+                  : 'text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
+              }`}
+            >
+              <History className="h-3.5 w-3.5" />
+              {pastCount + futureCount > 0 && (
+                <span className="font-mono tabular-nums">{pastCount}</span>
+              )}
+            </button>
+          </Tooltip>
         </div>
       )}
 
@@ -309,7 +313,7 @@ export function UndoHistoryPopover() {
         <div
           data-testid="undo-history-popover"
           data-popover-open="true"
-          className="absolute right-0 top-full z-[75] mt-2 w-80 rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-2.5 text-xs shadow-[var(--shadow-float)]"
+          className="absolute right-0 top-full z-[80] mt-2 w-80 rounded-[var(--radius-card,14px)] border border-[var(--line-strong)] bg-[var(--bg-elevated)] p-2.5 text-xs shadow-[var(--shadow-popover)]"
         >
           <HistoryPanel
             readOnly={daemonReadonly}

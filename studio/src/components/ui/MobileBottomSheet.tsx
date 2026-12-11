@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
+import { useSwipeDismiss } from './useSwipeDismiss'
 
 interface MobileBottomSheetProps {
   open: boolean
@@ -12,9 +13,6 @@ interface MobileBottomSheetProps {
   testId?: string
   className?: string
 }
-
-/** Dragging the grabber further than this (px) dismisses the sheet. */
-const DISMISS_DISTANCE_PX = 96
 
 /**
  * Touch-first bottom sheet: backdrop tap, Escape and a drag-down grabber all dismiss it.
@@ -31,14 +29,16 @@ export function MobileBottomSheet({
   className = '',
 }: MobileBottomSheetProps) {
   const sheetRef = useRef<HTMLElement>(null)
-  const dragOrigin = useRef<number | null>(null)
-  const [dragY, setDragY] = useState(0)
-  const [dragging, setDragging] = useState(false)
 
-  // Parents usually pass an inline `onClose`; keep the lifecycle effect independent of its identity.
   const onCloseRef = useRef(onClose)
   useEffect(() => {
     onCloseRef.current = onClose
+  })
+
+  const { handlers, style, offsetY } = useSwipeDismiss({
+    onDismiss: () => onCloseRef.current(),
+    enabled: open,
+    scrollRef: sheetRef,
   })
 
   useEffect(() => {
@@ -60,27 +60,13 @@ export function MobileBottomSheet({
 
   if (!open) return null
 
-  const onGrabStart = (event: PointerEvent<HTMLDivElement>) => {
-    dragOrigin.current = event.clientY
-    event.currentTarget.setPointerCapture?.(event.pointerId)
-    setDragging(true)
-  }
-  const onGrabMove = (event: PointerEvent<HTMLDivElement>) => {
-    if (dragOrigin.current === null) return
-    setDragY(Math.max(0, event.clientY - dragOrigin.current))
-  }
-  const onGrabEnd = () => {
-    if (dragOrigin.current === null) return
-    dragOrigin.current = null
-    setDragging(false)
-    if (dragY > DISMISS_DISTANCE_PX) onClose()
-    setDragY(0)
-  }
+  const backdropAlpha = Math.max(0, 0.35 * (1 - Math.max(0, offsetY) / 360))
 
   return (
     <div
       data-testid={testId ? `${testId}-backdrop` : undefined}
-      className="fixed inset-0 z-[72] bg-black/35"
+      style={{ backgroundColor: `rgba(0, 0, 0, ${backdropAlpha.toFixed(3)})` }}
+      className="fixed inset-0 z-[72] transition-colors duration-[var(--dur-micro)]"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
@@ -92,21 +78,15 @@ export function MobileBottomSheet({
         aria-label={ariaLabel ?? (typeof title === 'string' ? title : undefined)}
         tabIndex={-1}
         data-testid={testId}
-        style={{
-          transform: dragY > 0 ? `translateY(${dragY}px)` : undefined,
-          transition: dragging ? 'none' : undefined,
-        }}
+        style={style}
         className={`music-sheet-enter absolute inset-x-0 bottom-0 max-h-[88dvh] overflow-y-auto overscroll-contain rounded-t-[28px] border border-b-0 border-[var(--line)] bg-[var(--bg-surface)] px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-[var(--shadow-float)] outline-none ${className}`}
       >
         <div
           data-testid="sheet-grabber"
-          className="touch-none cursor-grab py-3"
-          onPointerDown={onGrabStart}
-          onPointerMove={onGrabMove}
-          onPointerUp={onGrabEnd}
-          onPointerCancel={onGrabEnd}
+          className="flex min-h-[44px] touch-none cursor-grab items-center justify-center py-3"
+          {...handlers}
         >
-          <div className="mx-auto h-1 w-10 rounded-full bg-[var(--line-strong)]" />
+          <div className="h-1 w-9 rounded-full bg-[var(--line-strong)]" />
         </div>
         {title && (
           <div className="mb-2 flex items-center justify-between gap-3">
@@ -115,7 +95,7 @@ export function MobileBottomSheet({
               type="button"
               aria-label={closeLabel}
               onClick={onClose}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--ink-2)] hover:bg-[var(--bg-hover)]"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--ink-2)] hover:bg-[var(--bg-hover)] cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>

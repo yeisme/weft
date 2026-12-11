@@ -130,11 +130,7 @@ export function useGlobalUndoRedo({
         }
       }
 
-      if (meta && key === 'k') {
-        event.preventDefault()
-        searchInputRef.current?.focus()
-        searchInputRef.current?.select()
-      } else if (meta && key === 'p') {
+      if (meta && (key === 'k' || key === 'p')) {
         event.preventDefault()
         setCommandPaletteOpen(true)
       } else if (meta && key === 'n') {

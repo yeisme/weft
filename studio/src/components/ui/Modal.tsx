@@ -1,6 +1,7 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { useI18n } from '../../i18n'
+import { useFocusTrap } from './useFocusTrap'
 
 interface ModalProps {
   open: boolean
@@ -20,14 +21,23 @@ export function Modal({
   children,
 }: ModalProps) {
   const { locale } = useI18n()
+  const titleId = useId()
+  const dialogRef = useRef<HTMLDivElement | null>(null)
+  const onCloseRef = useRef(onClose)
+  useEffect(() => {
+    onCloseRef.current = onClose
+  })
+
+  useFocusTrap(open, dialogRef)
+
   useEffect(() => {
     if (!open) return
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') onCloseRef.current()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, onClose])
+  }, [open])
 
   if (!open) return null
 
@@ -39,25 +49,32 @@ export function Modal({
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        className={`weft-glass-float w-full ${widthClass} overflow-hidden rounded-[18px] border border-[var(--line-strong)]`}
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className={`weft-glass-float w-full ${widthClass} overflow-hidden rounded-[var(--radius-overlay,18px)] border border-[var(--line-strong)] transition-[opacity,transform] duration-[var(--dur-popover)] ease-[var(--ease-spring)] motion-reduce:transition-none outline-none`}
       >
         <div className="flex items-start justify-between gap-3 border-b border-[var(--line)] px-5 py-3.5">
           <div className="min-w-0">
-            <h2 className="text-sm font-semibold tracking-tight text-[var(--ink)]">{title}</h2>
+            <h2 id={titleId} className="text-sm font-semibold tracking-tight text-[var(--ink)]">
+              {title}
+            </h2>
             {subtitle && <p className="mt-0.5 text-xs text-[var(--ink-2)]">{subtitle}</p>}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label={locale === 'zh-CN' ? '关闭弹窗' : 'Close modal'}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--ink-3)] transition-all duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] active:scale-[0.96] cursor-pointer"
+            className="flex h-11 w-11 md:h-7 md:w-7 shrink-0 items-center justify-center rounded-full text-[var(--ink-3)] transition-all duration-[var(--dur-micro)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] active:scale-[0.96] cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
-        <div className="max-h-[80vh] overflow-x-hidden overflow-y-auto p-5">{children}</div>
+        <div className="max-h-[88dvh] md:max-h-[80vh] overflow-x-hidden overflow-y-auto p-5">
+          {children}
+        </div>
       </div>
     </div>
   )

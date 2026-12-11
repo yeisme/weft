@@ -1,20 +1,20 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { lazy, Suspense, useEffect, useRef } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { Lock, RotateCcw, X } from 'lucide-react'
-import { createAuthSession, getAuthStatus } from '../api/endpoints/auth'
-import { setSessionToken } from '../api/client'
+import { RotateCcw, X } from 'lucide-react'
+import { getAuthStatus } from '../api/endpoints/auth'
 import { Button } from '../components/ui/Button'
-import { Modal } from '../components/ui/Modal'
+import { useDockStack } from '../components/ui/useDockStack'
 import { FloatingAgentBar } from '../features/ai/FloatingAgentBar'
 import { AuthModal } from '../features/auth/AuthModal'
+import { FloatingMiniPlayer } from '../features/music/FloatingMiniPlayer'
+import { GlobalAudioEngine } from '../features/music/GlobalAudioEngine'
+import { NowPlayingSheet } from '../features/music/NowPlayingSheet'
 import { host } from '../host'
 import { useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
-import { FloatingMiniPlayer } from '../features/music/FloatingMiniPlayer'
-import { GlobalAudioEngine } from '../features/music/GlobalAudioEngine'
-import { NowPlayingSheet } from '../features/music/NowPlayingSheet'
+import { AuthUnlockModal } from './AuthUnlockModal'
 import { LeftDrawerHost } from './LeftDrawerHost'
 import { MobileShellChrome } from './MobileShellChrome'
 import { RightDrawerHost } from './RightDrawerHost'
@@ -41,18 +41,19 @@ const ShortcutsModal = lazy(() =>
 
 export function AppShell() {
   const { t } = useI18n()
-  const qc = useQueryClient()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
   const urlParams = parseLibraryUrlParams(searchParams)
   const searchInputRef = useRef<HTMLInputElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
   const isLibraryRoute = location.pathname === '/' || location.pathname === '/library'
 
   const inspectorOpen = useUIStore((s) => s.inspectorOpen)
   const rightDrawerMode = useUIStore((s) => s.rightDrawerMode)
   const rightDrawerPeeking = useUIStore((s) => s.rightDrawerPeeking)
   const inspectorTab = useUIStore((s) => s.inspectorTab)
+  const zenMode = useUIStore((s) => s.zenMode)
   const captureModalOpen = useUIStore((s) => s.captureModalOpen)
   const quickCreateOpen = useUIStore((s) => s.quickCreateOpen)
   const smartFolderModalOpen = useUIStore((s) => s.smartFolderModal.open)
@@ -60,17 +61,12 @@ export function AppShell() {
   const shortcutsOpen = useUIStore((s) => s.shortcutsOpen)
   const undoBanner = useUIStore((s) => s.undoBanner)
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
-  const authLocked = useUIStore((s) => s.authLocked)
 
   const openQuickCreate = useUIStore((s) => s.openQuickCreate)
   const setRightDrawerMode = useUIStore((s) => s.setRightDrawerMode)
   const setUndoBanner = useUIStore((s) => s.setUndoBanner)
   const setDaemonReadonly = useUIStore((s) => s.setDaemonReadonly)
   const setAuthLocked = useUIStore((s) => s.setAuthLocked)
-  const pushToast = useUIStore((s) => s.pushToast)
-
-  const [tokenInput, setTokenInput] = useState('')
-  const [unlocking, setUnlocking] = useState(false)
 
   const rightAgentDrawerVisible =
     inspectorTab === 'ai' &&
@@ -84,7 +80,15 @@ export function AppShell() {
   })
 
   const isMobile = useIsMobile()
-  const { handleUndo, undoing } = useGlobalUndoRedo({ daemonReadonly, searchInputRef, openQuickCreate })
+  const dockStack = useDockStack({
+    stageRef,
+    floatingAgentVisible: !isMobile && !rightAgentDrawerVisible && !zenMode,
+  })
+  const { handleUndo, undoing } = useGlobalUndoRedo({
+    daemonReadonly,
+    searchInputRef,
+    openQuickCreate,
+  })
 
   useEffect(() => {
     if (!authQuery.data) return
@@ -101,26 +105,6 @@ export function AppShell() {
     return off
   }, [navigate])
 
-  const handleUnlock = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!tokenInput.trim() || unlocking) return
-    setUnlocking(true)
-    try {
-      const status = await createAuthSession({ token: tokenInput.trim() })
-      setSessionToken(tokenInput.trim())
-      setTokenInput('')
-      setAuthLocked(Boolean(status.auth_required && !status.authenticated))
-      void qc.invalidateQueries({ queryKey: queryKeys.authStatus })
-      pushToast({ tone: 'success', title: t('common.saved') })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
-    } finally {
-      setUnlocking(false)
-    }
-  }
-
-  // Desktop keeps the floating-card shell (padding + gap). Phones go full-bleed between the safe areas
-  // and reserve exactly the height of the fixed bottom tab bar.
   const shellClass = isMobile
     ? 'flex h-dvh w-screen overflow-hidden bg-[var(--bg-shell)] pb-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)] text-[var(--ink)]'
     : 'flex h-screen w-screen gap-2.5 overflow-hidden bg-[var(--bg-shell)] p-2.5 text-[var(--ink)]'
@@ -128,25 +112,15 @@ export function AppShell() {
 
   return (
     <div data-testid="weft-shell" className={shellClass}>
-      {/* Left Symmetrical Disappearing Sidebar & Edge-Hover Floating Drawer (phones use MobileShellChrome) */}
-      {!isMobile && <LeftDrawerHost />}
+      {!isMobile && !zenMode && <LeftDrawerHost />}
 
-      {/* Center Floating macOS Stage Card */}
       <div
+        ref={stageRef}
         data-testid="weft-center-stage"
-        className="weft-stage relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[16px]"
+        className="weft-stage relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-stage,16px)]"
       >
-        <TopQueryBar searchInputRef={searchInputRef} />
+        {!zenMode && <TopQueryBar searchInputRef={searchInputRef} />}
 
-        {/* Read-only subtle notice */}
-        {daemonReadonly && (
-          <div className="flex items-center justify-center gap-1.5 border-b border-[var(--line)] bg-[var(--star-bg)] px-3 py-1 text-[11px] text-[var(--star)]">
-            <Lock className="h-3 w-3" />
-            <span>{t('common.readonly')}</span>
-          </div>
-        )}
-
-        {/* Undo Banner for AI & Batch Mutations */}
         {undoBanner && (
           <div
             data-testid="undo-banner"
@@ -179,16 +153,11 @@ export function AppShell() {
           <Outlet />
         </main>
 
-        {/* Bottom Translucent Agent Input — Desktop only, Mutually Exclusive with Right Agent Drawer */}
-        {!isMobile && !rightAgentDrawerVisible && <FloatingAgentBar activeQuery={urlParams.q} />}
-
-        {/* Persistent mini-player: anchored in the stage; lifts above the desktop agent bar or rests above mobile nav */}
-        <FloatingMiniPlayer liftForAgentBar={!isMobile && !rightAgentDrawerVisible} />
+        {dockStack.agentBar.visible && <FloatingAgentBar activeQuery={urlParams.q} />}
+        <FloatingMiniPlayer liftForAgentBar={dockStack.miniPlayer.liftForAgentBar} />
       </div>
 
-      {/* Right Sidebar: Pinned 320px Floating Stage Card or Collapsed Edge Hover-Peek Glass Card.
-          Phones only get it as a right-edge overlay while the AI thread is deliberately open. */}
-      {!isMobile && rightDrawer}
+      {!isMobile && !zenMode && rightDrawer}
       {isMobile && rightAgentDrawerVisible && (
         <div
           data-testid="mobile-right-drawer"
@@ -205,7 +174,6 @@ export function AppShell() {
       <NowPlayingSheet />
       {isMobile && <MobileShellChrome />}
 
-      {/* Lazy Modals */}
       {captureModalOpen && (
         <Suspense fallback={null}>
           <QuickCaptureModal />
@@ -233,33 +201,7 @@ export function AppShell() {
       )}
 
       <AuthModal />
-
-      {/* Auth Unlock Modal */}
-      <Modal
-        open={authLocked}
-        onClose={() => setAuthLocked(false)}
-        title={t('auth.title')}
-        subtitle={t('auth.desc')}
-        widthClass="max-w-sm"
-      >
-        <form onSubmit={(e) => void handleUnlock(e)} className="space-y-3">
-          <input
-            type="password"
-            value={tokenInput}
-            onChange={(e) => setTokenInput(e.target.value)}
-            placeholder={t('auth.placeholder')}
-            className="h-8 w-full rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 font-mono text-xs text-[var(--ink)] focus:border-[var(--line-strong)] focus:outline-none"
-          />
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setAuthLocked(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button type="submit" variant="primary" disabled={unlocking}>
-              {t('auth.unlock')}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+      <AuthUnlockModal />
     </div>
   )
 }
