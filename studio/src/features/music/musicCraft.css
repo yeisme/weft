@@ -1,0 +1,77 @@
+@layer components {
+  .music-vinyl-disc {
+    background:
+      repeating-radial-gradient(
+        circle at center,
+        rgba(255, 255, 255, 0.06) 0px,
+        rgba(255, 255, 255, 0.06) 1px,
+        #141413 1px,
+        #141413 3px
+      );
+    box-shadow: var(--shadow-float);
+  }
+
+  .music-vinyl-sheen {
+    background: conic-gradient(
+      from 35deg,
+      transparent 0deg,
+      rgba(255, 255, 255, 0.14) 24deg,
+      transparent 52deg,
+      transparent 180deg,
+      rgba(255, 255, 255, 0.1) 204deg,
+      transparent 234deg
+    );
+  }
+
+  .music-vinyl-spin {
+    animation: music-vinyl-rotate 1.8s linear infinite;
+  }
+
+  .music-vinyl-paused {
+    animation-play-state: paused;
+  }
+
+  .music-fluid-blob {
+    filter: blur(64px);
+    animation: music-fluid-drift 24s ease-in-out infinite alternate;
+    will-change: transform;
+  }
+
+  .music-fluid-blob-alt {
+    filter: blur(64px);
+    animation: music-fluid-drift 28s ease-in-out infinite alternate-reverse;
+    will-change: transform;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .music-vinyl-spin {
+      animation: none;
+    }
+
+    .music-fluid-blob,
+    .music-fluid-blob-alt {
+      animation: none;
+    }
+  }
+}
+
+@keyframes music-vinyl-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes music-fluid-drift {
+  0% {
+    transform: translate3d(-4%, -3%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(5%, 4%, 0) scale(1.06);
+  }
+  100% {
+    transform: translate3d(-2%, 5%, 0) scale(0.97);
+  }
+}

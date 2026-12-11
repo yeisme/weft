@@ -1,21 +1,25 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { Disc3, ListMusic, Music2, Plus, Shuffle, UserRound, type LucideIcon } from 'lucide-react'
+import { Disc3, ListMusic, Music2, UserRound, type LucideIcon } from 'lucide-react'
 import {
   audioLibraryQuery,
   type AudioPlaylistDTO,
   type AudioTrackDTO,
 } from '../../api/endpoints/audio'
 import { buildLibraryUrl } from '../../app/router'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { Modal } from '../../components/ui/Modal'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
+import { Tooltip } from '../../components/ui/Tooltip'
 import { useMusicMobileT } from '../../i18n/m17MusicMobileCopy'
 import { useAudioPlayerStore } from '../../state/audioPlayerStore'
 import { useUIStore } from '../../state/ui'
 import { AddToPlaylistPicker } from './AddToPlaylistPicker'
 import { MusicAlbumHero } from './MusicAlbumHero'
 import { MusicCardGrid } from './MusicCardGrid'
+import { MusicLibraryHeader } from './MusicLibraryHeader'
+import { MusicListenNow } from './MusicListenNow'
 import {
   MUSIC_TABS,
   entitiesFor,
@@ -179,16 +183,12 @@ export function MusicPage() {
             onInspect={inspect}
           />
         ) : (
-          <div data-testid="music-not-found" className="mx-4 rounded-3xl border border-dashed border-[var(--line-strong)] p-10 text-center text-sm text-[var(--ink-2)] sm:mx-8">
-            <p>{t('notFound')}</p>
-            <button
-              type="button"
-              onClick={closeDetail}
-              className="mt-4 h-9 rounded-full bg-[var(--accent)] px-5 text-sm font-semibold text-[var(--accent-fg)]"
-            >
-              {t('back')}
-            </button>
-          </div>
+          <EmptyState
+            testId="music-not-found"
+            icon={<Music2 className="h-5 w-5" aria-hidden="true" />}
+            title={t('notFound')}
+            action={{ label: t('back'), onClick: closeDetail }}
+          />
         )}
         {overlays}
       </PageFrame>
@@ -197,75 +197,55 @@ export function MusicPage() {
 
   return (
     <PageFrame>
-      <header className="flex flex-wrap items-end justify-between gap-4 px-4 pb-5 pt-5 sm:px-8">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--ink-2)]">
-            {t('eyebrow')}
-          </p>
-          <h1 className="mt-1 text-4xl font-semibold tracking-[-0.05em] text-[var(--ink)] sm:text-5xl">
-            {t('music')}
-          </h1>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            data-testid="music-shuffle"
-            disabled={view.tracks.length === 0}
-            onClick={() => useAudioPlayerStore.getState().playQueue([...view.tracks], 0, true)}
-            className="inline-flex h-11 items-center gap-2 rounded-full bg-[var(--accent)] px-5 text-sm font-semibold text-[var(--accent-fg)] shadow-[var(--shadow-card)] transition-transform active:scale-[0.98] disabled:opacity-40"
-          >
-            <Shuffle className="h-4 w-4" />
-            {t('shuffle')}
-          </button>
-          <button
-            type="button"
-            data-testid="music-new-playlist"
-            aria-label={t('createPlaylist')}
-            title={t('createPlaylist')}
-            onClick={() => setEditor({})}
-            className="inline-flex h-11 items-center gap-2 rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)] px-3.5 text-sm text-[var(--ink)] hover:bg-[var(--bg-hover)]"
-          >
-            <Plus className="h-4 w-4" />
-            <span className="max-sm:hidden">{t('createPlaylist')}</span>
-          </button>
-        </div>
-      </header>
+      <MusicLibraryHeader
+        hasTracks={view.tracks.length > 0}
+        onShuffle={() => useAudioPlayerStore.getState().playQueue([...view.tracks], 0, true)}
+        onNewPlaylist={() => setEditor({})}
+      />
 
-      <div className="flex flex-wrap items-center gap-2 px-4 pb-5 sm:gap-3 sm:px-8">
+      <MusicListenNow
+        library={data}
+        index={index}
+        onOpenEntity={openEntity}
+        onPlayEntity={playEntity}
+      />
+
+      <div className="flex flex-wrap items-center gap-2 px-4 pb-5 md:gap-3 md:px-8">
         <SegmentedPill
           value={tab}
           onChange={(next) => setParams({ tab: next }, { replace: true })}
           ariaLabel={t('sections')}
-          className="max-w-full [&>button]:px-2 sm:[&>button]:px-3"
+          className="max-w-full [&>button]:px-2 md:[&>button]:px-3"
           options={MUSIC_TABS.map((value) => {
             const Icon = TAB_ICON[value]
             return {
               value,
               label: labels[value],
               count: counts[value],
-              icon: <Icon className="h-3.5 w-3.5 max-sm:hidden" aria-hidden="true" />,
+              icon: <Icon className="h-3.5 w-3.5 max-md:hidden" aria-hidden="true" />,
               testId: `music-tab-${value}`,
             }
           })}
         />
-        <button
-          type="button"
-          data-testid="music-hires-toggle"
-          aria-pressed={hiresOnly}
-          title={t('hiresOnly')}
-          onClick={() => setHiresOnly((value) => !value)}
-          className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors ${
-            hiresOnly
-              ? 'border-[var(--signal-border)] bg-[var(--signal-bg)] text-[var(--signal)]'
-              : 'border-[var(--line)] text-[var(--ink-2)] hover:bg-[var(--bg-hover)]'
-          }`}
-        >
-          {t('hires')}
-          <span className="font-mono tabular-nums opacity-80">{data.hires_count}</span>
-        </button>
+        <Tooltip label={t('hiresOnly')}>
+          <button
+            type="button"
+            data-testid="music-hires-toggle"
+            aria-pressed={hiresOnly}
+            onClick={() => setHiresOnly((value) => !value)}
+            className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors ${
+              hiresOnly
+                ? 'border-[var(--signal-border)] bg-[var(--signal-bg)] text-[var(--signal)]'
+                : 'border-[var(--line)] text-[var(--ink-2)] hover:bg-[var(--bg-hover)]'
+            }`}
+          >
+            {t('hires')}
+            <span className="font-mono tabular-nums opacity-80">{data.hires_count}</span>
+          </button>
+        </Tooltip>
       </div>
 
-      <div className="px-3 sm:px-7">
+      <div className="px-3 md:px-7">
         {tab === 'songs' ? (
           <MusicTrackList
             tracks={view.tracks}
@@ -273,9 +253,10 @@ export function MusicPage() {
             onInspect={inspect}
           />
         ) : view[tab].length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-[var(--line-strong)] p-8 text-center text-sm text-[var(--ink-2)]">
-            {t('noTracks')}
-          </p>
+          <EmptyState
+            icon={<Music2 className="h-5 w-5" aria-hidden="true" />}
+            title={t('noTracks')}
+          />
         ) : (
           <MusicCardGrid
             entities={entitiesFor(tab, view)}
@@ -292,7 +273,7 @@ export function MusicPage() {
 /** Own scroll container (the shell's `<main>` is overflow-hidden); bottom padding clears the mini-player. */
 function PageFrame({ children }: { children: React.ReactNode }) {
   return (
-    <div data-testid="music-page" className="h-full overflow-y-auto overscroll-contain pb-36">
+    <div data-testid="music-page" className="weft-paper h-full overflow-y-auto overscroll-contain pb-36">
       <div className="mx-auto max-w-6xl">{children}</div>
     </div>
   )

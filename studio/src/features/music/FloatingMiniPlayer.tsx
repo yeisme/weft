@@ -1,8 +1,19 @@
-import { ListMusic, Mic2, Pause, Play, SkipForward, type LucideIcon } from 'lucide-react'
+import { useState } from 'react'
+import { Captions, ListMusic, Mic2, Pause, Play, SkipForward, type LucideIcon } from 'lucide-react'
+import { Tooltip } from '../../components/ui/Tooltip'
+import { useDockStack } from '../../components/ui/useDockStack'
+import { useM18MusicT } from '../../i18n/m18MusicCopy'
 import { useMusicMobileT } from '../../i18n/m17MusicMobileCopy'
 import { useAudioPlayerStore } from '../../state/audioPlayerStore'
+import {
+  MiniLyricsPill,
+  loadMiniLyricsEnabled,
+  saveMiniLyricsEnabled,
+} from './MiniLyricsPill'
+import { MiniPlayerVolume } from './MiniPlayerVolume'
 import { clamp01 } from './musicFormat'
 import { tonalStyle } from './musicTint'
+import { SleepTimerMenu } from './SleepTimerMenu'
 
 interface FloatingMiniPlayerProps {
   /**
@@ -24,15 +35,16 @@ function CircleButton({
   className?: string
 }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)] active:scale-95 md:h-9 md:w-9 ${className}`}
-    >
-      <Icon className="h-[18px] w-[18px]" />
-    </button>
+    <Tooltip label={label}>
+      <button
+        type="button"
+        aria-label={label}
+        onClick={onClick}
+        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)] active:scale-95 md:h-9 md:w-9 ${className}`}
+      >
+        <Icon className="h-[18px] w-[18px]" />
+      </button>
+    </Tooltip>
   )
 }
 
@@ -42,6 +54,7 @@ function CircleButton({
  */
 export function FloatingMiniPlayer({ liftForAgentBar = false }: FloatingMiniPlayerProps) {
   const t = useMusicMobileT()
+  const tM18 = useM18MusicT()
   const track = useAudioPlayerStore((state) => state.currentTrack())
   const playing = useAudioPlayerStore((state) => state.playing)
   const currentTime = useAudioPlayerStore((state) => state.currentTimeSec)
@@ -50,13 +63,43 @@ export function FloatingMiniPlayer({ liftForAgentBar = false }: FloatingMiniPlay
   const togglePlay = useAudioPlayerStore((state) => state.togglePlay)
   const next = useAudioPlayerStore((state) => state.next)
   const openSheet = useAudioPlayerStore((state) => state.openSheet)
+  const [miniLyrics, setMiniLyrics] = useState(loadMiniLyricsEnabled)
+  const dock = useDockStack({ floatingAgentVisible: liftForAgentBar })
 
   // The full-screen sheet owns the controls while it is open.
   if (!track || sheetOpen) return null
 
   const progress = duration > 0 ? clamp01(currentTime / duration) : 0
   const device = track.synced_devices?.[0] ?? t('device')
-  const position = liftForAgentBar ? 'bottom-[4.5rem] md:bottom-[5.5rem]' : 'bottom-3 md:bottom-4'
+  const hasLyrics = Boolean(track.lyrics_lrc?.trim())
+  const toggleMiniLyrics = () => {
+    const nextVal = !miniLyrics
+    setMiniLyrics(nextVal)
+    saveMiniLyricsEnabled(nextVal)
+  }
+
+  if (dock.miniPlayer.island) {
+    return (
+      <button
+        type="button"
+        data-testid="floating-mini-player"
+        aria-label={t('nowPlaying')}
+        onClick={() => openSheet('player')}
+        style={tonalStyle(track.accent_color)}
+        className={`music-mini-player weft-dynamic-pill absolute right-4 flex h-[52px] w-[52px] items-center justify-center rounded-full border border-[var(--line-strong)] p-1 shadow-[var(--shadow-float)] ${dock.miniPlayer.className}`}
+      >
+        <span className="music-artwork-disc h-full w-full overflow-hidden rounded-full">
+          {track.cover_url ? (
+            <img src={track.cover_url} alt="" className="h-full w-full object-cover" />
+          ) : (
+            <span aria-hidden="true" className="music-cover h-full w-full text-base">
+              ♫
+            </span>
+          )}
+        </span>
+      </button>
+    )
+  }
 
   return (
     <div
@@ -64,8 +107,10 @@ export function FloatingMiniPlayer({ liftForAgentBar = false }: FloatingMiniPlay
       role="region"
       aria-label={t('nowPlaying')}
       style={tonalStyle(track.accent_color)}
-      className={`music-mini-player absolute inset-x-2 z-[55] mx-auto flex max-w-xl items-center gap-2 rounded-full border border-[var(--line-strong)] p-1.5 pr-2 shadow-[var(--shadow-float)] backdrop-blur-xl md:inset-x-auto md:right-4 md:mx-0 md:w-[380px] ${position}`}
+      className={`music-mini-player weft-dynamic-pill absolute inset-x-2 mx-auto flex max-w-xl items-center gap-1.5 rounded-full border border-[var(--line-strong)] p-1.5 pr-2 shadow-[var(--shadow-float)] backdrop-blur-xl md:inset-x-auto md:right-4 md:mx-0 md:w-[440px] ${dock.miniPlayer.className}`}
     >
+      {miniLyrics && hasLyrics && <MiniLyricsPill rawLyrics={track.lyrics_lrc} />}
+
       <button
         type="button"
         aria-label={t('nowPlaying')}
@@ -119,13 +164,33 @@ export function FloatingMiniPlayer({ liftForAgentBar = false }: FloatingMiniPlay
         </span>
       </button>
 
+      <MiniPlayerVolume />
+      <SleepTimerMenu />
+
+      {hasLyrics && (
+        <Tooltip label={miniLyrics ? tM18('miniLyricsHide') : tM18('miniLyricsShow')}>
+          <button
+            type="button"
+            data-testid="mini-lyrics-toggle"
+            aria-label={miniLyrics ? tM18('miniLyricsHide') : tM18('miniLyricsShow')}
+            aria-pressed={miniLyrics}
+            onClick={toggleMiniLyrics}
+            className={`hidden h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-[var(--bg-hover)] md:flex ${
+              miniLyrics ? 'bg-[var(--bg-active)] text-[var(--ink)]' : 'text-[var(--ink)]'
+            }`}
+          >
+            <Captions className="h-[18px] w-[18px]" />
+          </button>
+        </Tooltip>
+      )}
+
       <CircleButton label={t('queue')} Icon={ListMusic} onClick={() => openSheet('queue')} />
-      {track.lyrics_lrc?.trim() && (
+      {hasLyrics && (
         <CircleButton
           label={t('lyrics')}
           Icon={Mic2}
           onClick={() => openSheet('lyrics')}
-          className="max-sm:hidden"
+          className="max-md:hidden"
         />
       )}
       <button

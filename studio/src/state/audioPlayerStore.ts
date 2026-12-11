@@ -1,56 +1,11 @@
 import { create } from 'zustand'
 import type { AudioTrackDTO } from '../api/endpoints/audio'
+export { findActiveLrcIndex, parseLrcLyrics, type LrcLine } from '../features/music/lrc'
 
 export type RepeatMode = 'off' | 'all' | 'one'
 export type PlaybackSpeed = 0.75 | 1 | 1.25 | 1.5 | 2
-export type NowPlayingSheetTab = 'player' | 'lyrics' | 'queue'
-
-export interface LrcLine {
-  timeSec: number
-  text: string
-  subText?: string
-}
-
-const LRC_TIME_RE = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]/g
-
-export function parseLrcLyrics(raw: string): LrcLine[] {
-  if (!raw || !raw.trim()) return []
-  const lines: LrcLine[] = []
-  for (const rawLine of raw.replace(/\r\n/g, '\n').split('\n')) {
-    const timestamps: number[] = []
-    let match: RegExpExecArray | null
-    LRC_TIME_RE.lastIndex = 0
-    while ((match = LRC_TIME_RE.exec(rawLine)) !== null) {
-      const min = Number(match[1])
-      const sec = Number(match[2])
-      const fracRaw = match[3] ?? ''
-      const frac = fracRaw ? Number(fracRaw.padEnd(3, '0')) / 1000 : 0
-      timestamps.push(min * 60 + sec + frac)
-    }
-    const cleanText = rawLine.replace(LRC_TIME_RE, '').trim()
-    if (!cleanText || timestamps.length === 0) continue
-    const [primary, secondary] = cleanText.split(' / ').map((s) => s.trim())
-    for (const timeSec of timestamps) {
-      lines.push({
-        timeSec,
-        text: primary || cleanText,
-        ...(secondary ? { subText: secondary } : {}),
-      })
-    }
-  }
-  lines.sort((a, b) => a.timeSec - b.timeSec)
-  return lines
-}
-
-export function findActiveLrcIndex(lines: LrcLine[], currentTimeSec: number): number {
-  if (lines.length === 0) return -1
-  let active = -1
-  for (let i = 0; i < lines.length; i += 1) {
-    if (lines[i].timeSec <= currentTimeSec + 0.12) active = i
-    else break
-  }
-  return active
-}
+export type NowPlayingSheetTab = 'player' | 'vinyl' | 'lyrics' | 'queue'
+export type SleepTimerMode = 'off' | 'minutes' | 'end_of_track'
 
 export interface AudioPlayerState {
   queue: AudioTrackDTO[]
@@ -68,6 +23,9 @@ export interface AudioPlayerState {
   loopB: number | null
   sheetOpen: boolean
   sheetTab: NowPlayingSheetTab
+  sleepTimerMode: SleepTimerMode
+  sleepTimerEndAt: number | null
+  sleepTimerDurationMs: number | null
 
   currentTrack: () => AudioTrackDTO | null
   playTrack: (track: AudioTrackDTO, queue?: AudioTrackDTO[]) => void
@@ -89,11 +47,21 @@ export interface AudioPlayerState {
   openSheet: (tab?: NowPlayingSheetTab) => void
   closeSheet: () => void
   setSheetTab: (tab: NowPlayingSheetTab) => void
+  setSleepTimer: (mode: 'off' | 'end_of_track' | number) => void
+  clearSleepTimer: () => void
   updateTrackInQueue: (track: AudioTrackDTO) => void
   stopAndClear: () => void
 }
 
 const VOLUME_STORAGE_KEY = 'weft-audio-volume'
+let sleepTimerHandle: ReturnType<typeof setTimeout> | null = null
+
+function clearSleepTimeout() {
+  if (sleepTimerHandle !== null) {
+    clearTimeout(sleepTimerHandle)
+    sleepTimerHandle = null
+  }
+}
 
 function loadVolume(): number {
   try {
@@ -121,6 +89,9 @@ export const useAudioPlayerStore = create<AudioPlayerState>((set, get) => ({
   loopB: null,
   sheetOpen: false,
   sheetTab: 'player',
+  sleepTimerMode: 'off',
+  sleepTimerEndAt: null,
+  sleepTimerDurationMs: null,
 
   currentTrack: () => {
     const { queue, currentIndex } = get()
@@ -131,10 +102,15 @@ export const useAudioPlayerStore = create<AudioPlayerState>((set, get) => ({
     const state = get()
     const current = state.currentTrack()
     if (current?.asset_id === track.asset_id && !queue) {
-      set({ playing: !state.playing })
+      state.togglePlay()
       return
     }
-    const nextQueue = queue && queue.length > 0 ? queue : state.queue.length > 0 && state.queue.some((t) => t.asset_id === track.asset_id) ? state.queue : [track]
+    const nextQueue =
+      queue && queue.length > 0
+        ? queue
+        : state.queue.length > 0 && state.queue.some((t) => t.asset_id === track.asset_id)
+          ? state.queue
+          : [track]
     const idx = Math.max(0, nextQueue.findIndex((t) => t.asset_id === track.asset_id))
     set({
       queue: nextQueue,
@@ -171,14 +147,33 @@ export const useAudioPlayerStore = create<AudioPlayerState>((set, get) => ({
   togglePlay: () => {
     const state = get()
     if (!state.currentTrack()) return
-    set({ playing: !state.playing })
+    const nextPlaying = !state.playing
+    if (!nextPlaying && state.sleepTimerEndAt !== null && Date.now() >= state.sleepTimerEndAt) {
+      clearSleepTimeout()
+      set({ playing: false, sleepTimerMode: 'off', sleepTimerEndAt: null, sleepTimerDurationMs: null })
+      return
+    }
+    set({ playing: nextPlaying })
   },
 
-  setPlaying: (playing) => set({ playing }),
+  setPlaying: (playing) => {
+    const state = get()
+    if (!playing && state.sleepTimerEndAt !== null && Date.now() >= state.sleepTimerEndAt) {
+      clearSleepTimeout()
+      set({ playing: false, sleepTimerMode: 'off', sleepTimerEndAt: null, sleepTimerDurationMs: null })
+      return
+    }
+    set({ playing })
+  },
 
   next: (auto = false) => {
-    const { queue, currentIndex, shuffle, repeat } = get()
+    const { queue, currentIndex, shuffle, repeat, sleepTimerMode } = get()
     if (queue.length === 0) return
+    if (auto && sleepTimerMode === 'end_of_track') {
+      clearSleepTimeout()
+      set({ playing: false, sleepTimerMode: 'off', sleepTimerEndAt: null, sleepTimerDurationMs: null })
+      return
+    }
     if (auto && repeat === 'one') {
       set({ currentTimeSec: 0, pendingSeekSec: 0, playing: true })
       return
@@ -274,17 +269,41 @@ export const useAudioPlayerStore = create<AudioPlayerState>((set, get) => ({
 
   clearLoop: () => set({ loopA: null, loopB: null }),
 
-  openSheet: (tab) =>
-    set((s) => ({ sheetOpen: true, sheetTab: tab ?? s.sheetTab })),
+  openSheet: (tab) => set((s) => ({ sheetOpen: true, sheetTab: tab ?? s.sheetTab })),
   closeSheet: () => set({ sheetOpen: false }),
   setSheetTab: (sheetTab) => set({ sheetTab }),
+
+  setSleepTimer: (mode) => {
+    clearSleepTimeout()
+    if (mode === 'off') {
+      set({ sleepTimerMode: 'off', sleepTimerEndAt: null, sleepTimerDurationMs: null })
+      return
+    }
+    if (mode === 'end_of_track') {
+      set({ sleepTimerMode: 'end_of_track', sleepTimerEndAt: null, sleepTimerDurationMs: null })
+      return
+    }
+    const durationMs = Math.max(1, mode) * 60_000
+    const endAt = Date.now() + durationMs
+    sleepTimerHandle = setTimeout(() => {
+      sleepTimerHandle = null
+      set({ playing: false, sleepTimerMode: 'off', sleepTimerEndAt: null, sleepTimerDurationMs: null })
+    }, durationMs)
+    set({ sleepTimerMode: 'minutes', sleepTimerEndAt: endAt, sleepTimerDurationMs: durationMs })
+  },
+
+  clearSleepTimer: () => {
+    clearSleepTimeout()
+    set({ sleepTimerMode: 'off', sleepTimerEndAt: null, sleepTimerDurationMs: null })
+  },
 
   updateTrackInQueue: (track) =>
     set((s) => ({
       queue: s.queue.map((item) => (item.asset_id === track.asset_id ? track : item)),
     })),
 
-  stopAndClear: () =>
+  stopAndClear: () => {
+    clearSleepTimeout()
     set({
       queue: [],
       currentIndex: -1,
@@ -295,5 +314,9 @@ export const useAudioPlayerStore = create<AudioPlayerState>((set, get) => ({
       loopA: null,
       loopB: null,
       sheetOpen: false,
-    }),
+      sleepTimerMode: 'off',
+      sleepTimerEndAt: null,
+      sleepTimerDurationMs: null,
+    })
+  },
 }))

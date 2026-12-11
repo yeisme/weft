@@ -2,6 +2,7 @@ import { useMemo, useState, type DragEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, GripVertical, Plus, Search, X } from 'lucide-react'
 import type { AudioPlaylistDTO, AudioTrackDTO } from '../../api/endpoints/audio'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { Modal } from '../../components/ui/Modal'
 import { useMusicMobileT } from '../../i18n/m17MusicMobileCopy'
 import { useUIStore } from '../../state/ui'
@@ -108,9 +109,7 @@ function PlaylistForm({
           {t('playlistTracks')} · {ids.length}
         </h3>
         {ids.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-[var(--line-strong)] px-3 py-4 text-center text-xs text-[var(--ink-2)]">
-            {t('playlistEmpty')}
-          </p>
+          <EmptyState title={t('playlistEmpty')} variant="inline" />
         ) : (
           <ul
             data-testid="playlist-items"
