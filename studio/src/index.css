@@ -588,10 +588,35 @@
   border-top: 1px solid var(--line);
 }
 
+/* M19 link craft: a quiet underline that sharpens on hover and a theme-token focus ring (all 5
+   themes define --signal / --signal-bg / --focus-ring / --focus-halo). `box-decoration-break`
+   keeps the tint and ring intact on every line box of a wrapped link. */
 .weft-prose a {
   color: var(--signal);
   text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, var(--signal) 45%, transparent);
+  text-underline-offset: 0.2em;
+  border-radius: var(--radius-micro);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  transition:
+    color var(--dur-micro) ease,
+    background-color var(--dur-micro) ease,
+    text-decoration-color var(--dur-micro) ease;
+}
+
+.weft-prose a:hover {
+  color: color-mix(in srgb, var(--signal) 82%, var(--ink));
+  background-color: var(--signal-bg);
+  text-decoration-color: currentColor;
+}
+
+.weft-prose a:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  background-color: var(--signal-bg);
+  text-decoration-color: currentColor;
 }
 
 .weft-prose table {
@@ -602,15 +627,32 @@
   border: 1px solid var(--line);
 }
 
+/* Tables render inside an `overflow-x-auto` rounded shell (WeftMarkdownBlocks) that owns the
+   border, radius and vertical rhythm, so a wide table scrolls instead of bursting the measure. */
+.weft-prose div > table {
+  margin: 0;
+  border: 0;
+}
+
 .weft-prose thead {
   background: var(--bg-rail);
 }
 
 .weft-prose th,
 .weft-prose td {
+  min-width: 5.5em;
   padding: 0.45em 0.7em;
   text-align: left;
+  vertical-align: top;
   border-bottom: 1px solid var(--line);
+}
+
+.weft-prose tbody tr:nth-child(even) {
+  background: var(--bg-well);
+}
+
+.weft-prose tbody tr:last-child td {
+  border-bottom: 0;
 }
 
 .weft-prose code:not(pre code) {
@@ -624,6 +666,67 @@
 
 .weft-prose del {
   color: var(--ink-3);
+}
+
+/* ═══ M19 · reading-first document flow ═══════════════════════════════════════
+   The Build document scrolls as ONE region: cover banner, title block and body live in the same
+   scroll container, so the cover leaves with the content and frees reading height. That region
+   writes `--cover-progress` (0..1 over the first ~140px of scroll, rAF-throttled, no React
+   re-render) which the cover frame and layer below consume. Unlayered on purpose: it must beat
+   the `overflow-y-auto` / `bg-*` utilities that LiveMarkdownEditor bakes into its root. */
+.weft-doc-flow {
+  flex: 1 0 auto;
+  min-height: 0;
+  overflow: visible;
+  background-color: transparent;
+}
+
+/* Cover frame fades out; the image layer zooms a touch and drifts up. The layer is anchored at the
+   top edge and scales (6%) further than it drifts (4%), so the frame never exposes an empty edge. */
+.weft-cover-frame {
+  opacity: calc(1 - var(--cover-progress, 0));
+  will-change: opacity;
+}
+
+.weft-cover-layer {
+  transform-origin: 50% 0;
+  transform: translate3d(0, calc(var(--cover-progress, 0) * -4%), 0)
+    scale(calc(1 + var(--cover-progress, 0) * 0.06));
+  will-change: transform;
+}
+
+/* Header title swap: once the in-page title scrolls away the document icon + title slide in over the
+   project switcher. Hidden layers are `visibility: hidden` (not focusable, not announced). */
+.weft-sticky-title,
+.weft-header-swap {
+  transition:
+    opacity var(--dur-popover) ease,
+    transform var(--dur-drawer) var(--ease-spring),
+    visibility 0s;
+}
+
+.weft-sticky-title {
+  opacity: 0;
+  transform: translate3d(0, 6px, 0);
+  visibility: hidden;
+  pointer-events: none;
+  transition-delay: 0s, 0s, var(--dur-drawer);
+}
+
+.weft-sticky-title[data-visible="true"] {
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+
+.weft-header-swap[data-dimmed="true"] {
+  opacity: 0;
+  transform: translate3d(0, -6px, 0);
+  visibility: hidden;
+  pointer-events: none;
+  transition-delay: 0s, 0s, var(--dur-drawer);
 }
 
 @layer components {
@@ -691,6 +794,23 @@
   .weft-skeleton {
     animation: none !important;
     background-image: none !important;
+  }
+
+  /* M19: no scroll-linked zoom / parallax / fade, and the header title swap becomes an instant toggle. */
+  .weft-cover-frame {
+    opacity: 1;
+    will-change: auto;
+  }
+
+  .weft-cover-layer {
+    transform: none;
+    will-change: auto;
+  }
+
+  .weft-sticky-title,
+  .weft-header-swap {
+    transform: none !important;
+    transition: none !important;
   }
 }
 

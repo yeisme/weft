@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type Ref } from 'react'
 import { Camera, ChevronDown, ImagePlus, Smile } from 'lucide-react'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { CreatorProjectDTO } from '../../api/types.gen'
@@ -37,6 +37,11 @@ export interface ProjectCoverBannerProps {
   /** Writes `icon:` / `cover_y:` into the markdown frontmatter (keeps every other key intact). */
   onDocFrontmatter: (key: 'icon' | 'cover_y', value: string | number | undefined) => void
   onCoverAssetChange: (assetId: string | undefined) => void
+  /**
+   * Attached to the page icon + title row. The document scroll region measures it to decide when the
+   * in-page title has left the viewport and the header should show the sticky title instead.
+   */
+  titleAnchorRef?: Ref<HTMLDivElement>
 }
 
 /**
@@ -45,6 +50,10 @@ export interface ProjectCoverBannerProps {
  * in step (always overhanging the banner's bottom edge by half its size). Optional image
  * (`cover_url` → `cover_asset_id` → curated gradient); `cover_y` (0–100) sets the focus and is
  * nudged by arrow keys (±5%).
+ *
+ * M19: the banner lives INSIDE the document's scroll region. That region publishes
+ * `--cover-progress` (0..1); `.weft-cover-frame` fades with it and `.weft-cover-layer` (the image)
+ * zooms and drifts up — both neutralised under `prefers-reduced-motion` (see index.css).
  */
 export function ProjectCoverBanner({
   project,
@@ -57,6 +66,7 @@ export function ProjectCoverBanner({
   onSummaryChange,
   onDocFrontmatter,
   onCoverAssetChange,
+  titleAnchorRef,
 }: ProjectCoverBannerProps) {
   const { t } = useI18n()
   const dt = useDocsT()
@@ -91,22 +101,24 @@ export function ProjectCoverBanner({
 
   return (
     <section data-testid="build-cover-banner" className="shrink-0">
-      {/* Banner: 112px on phones, 200px from `md` up */}
+      {/* Banner: 112px on phones, 200px from `md` up. The frame fades with the scroll; the image layer zooms + drifts. */}
       <div
         data-testid="build-cover-media"
         data-has-cover={hasCover ? 'true' : undefined}
-        className="relative h-28 w-full overflow-hidden bg-[var(--bg-canvas)] md:h-[200px]"
+        className="weft-cover-frame relative h-28 w-full overflow-hidden bg-[var(--bg-canvas)] md:h-[200px]"
         style={{ backgroundImage: gradient }}
       >
         {hasCover && (
-          <img
-            src={coverSrc}
-            alt={dt('coverFallbackAria')}
-            data-testid="build-cover-image"
-            draggable={false}
-            style={{ objectPosition: `center ${coverY}%` }}
-            className="absolute inset-0 h-full w-full object-cover"
-          />
+          <div data-testid="build-cover-layer" className="weft-cover-layer absolute inset-0">
+            <img
+              src={coverSrc}
+              alt={dt('coverFallbackAria')}
+              data-testid="build-cover-image"
+              draggable={false}
+              style={{ objectPosition: `center ${coverY}%` }}
+              className="h-full w-full object-cover"
+            />
+          </div>
         )}
         <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/35 to-transparent" />
         {!readOnly && (
@@ -152,7 +164,7 @@ export function ProjectCoverBanner({
         </button>
 
         <div className="pt-7 pb-1.5 md:pt-10 md:pb-2">
-          <div className="flex items-center gap-2">
+          <div ref={titleAnchorRef} data-testid="build-title-row" className="flex items-center gap-2">
             <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: getStageColor(project.stage) }} />
             <input
               aria-label={t('build.projectTitlePlaceholder')}

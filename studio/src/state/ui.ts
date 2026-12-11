@@ -1,4 +1,5 @@
 import type { AttachedEntity } from '../features/ai/agentEntities'
+import type { FrontmatterEntry } from '../components/markdown/markdownBlocks'
 import { create } from 'zustand'
 
 export type StudioTheme = 'light' | 'dark' | 'sage' | 'sand' | 'midnight'
@@ -38,6 +39,34 @@ export interface ToastItem {
 export interface UndoBannerState {
   changeId: string
   summary: string
+}
+
+/**
+ * M19 reading-first layout: the `/build` document publishes this lightweight snapshot while its
+ * editor is mounted, so shell surfaces that live outside the editor tree (the right drawer's
+ * Document tab, the mobile backlinks sheet) can describe it without prop drilling.
+ */
+export interface ActiveBuildDocument {
+  projectId: string
+  title: string
+  /** Visible YAML frontmatter rows (`icon` / `cover_y` are presentation keys and never listed). */
+  frontmatterEntries: readonly FrontmatterEntry[]
+  linkedAssetsCount: number
+}
+
+function sameBuildDocument(a: ActiveBuildDocument | null, b: ActiveBuildDocument | null): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  return (
+    a.projectId === b.projectId &&
+    a.title === b.title &&
+    a.linkedAssetsCount === b.linkedAssetsCount &&
+    a.frontmatterEntries.length === b.frontmatterEntries.length &&
+    a.frontmatterEntries.every(
+      (entry, i) =>
+        entry.key === b.frontmatterEntries[i]?.key && entry.value === b.frontmatterEntries[i]?.value,
+    )
+  )
 }
 
 export interface SmartFolderModalState {
@@ -175,6 +204,10 @@ export interface UIState {
   zenMode: boolean
   topBarSlotMounted: boolean
   toasts: ToastItem[]
+  /** The document currently open in `/build`, or `null` when no editor is mounted. */
+  activeBuildDocument: ActiveBuildDocument | null
+  /** True once the in-page title has scrolled out of the document viewport (header shows it instead). */
+  buildScrolledPastTitle: boolean
 
   setTheme: (theme: StudioTheme) => void
   toggleTheme: () => void
@@ -222,6 +255,8 @@ export interface UIState {
   setZenMode: (zen: boolean) => void
   toggleZenMode: () => void
   setTopBarSlotMounted: (mounted: boolean) => void
+  setActiveBuildDocument: (doc: ActiveBuildDocument | null) => void
+  setBuildScrolledPastTitle: (past: boolean) => void
   pushToast: (toast: Omit<ToastItem, 'id' | 'createdAt'>, durationMs?: number) => string
   dismissToast: (id: string) => void
   clearToasts: () => void
@@ -272,6 +307,8 @@ export const useUIStore = create<UIState>((set, get) => ({
   zenMode: false,
   topBarSlotMounted: false,
   toasts: [],
+  activeBuildDocument: null,
+  buildScrolledPastTitle: false,
 
   setTheme: (theme) => {
     safeSetStorage(THEME_STORAGE_KEY, theme)
@@ -442,6 +479,11 @@ export const useUIStore = create<UIState>((set, get) => ({
   setZenMode: (zen) => set({ zenMode: zen }),
   toggleZenMode: () => set((s) => ({ zenMode: !s.zenMode })),
   setTopBarSlotMounted: (mounted) => set({ topBarSlotMounted: mounted }),
+  // Value-compared so per-keystroke republishing is a no-op until a published field really changes.
+  setActiveBuildDocument: (doc) =>
+    set((s) => (sameBuildDocument(s.activeBuildDocument, doc) ? s : { activeBuildDocument: doc })),
+  setBuildScrolledPastTitle: (past) =>
+    set((s) => (s.buildScrolledPastTitle === past ? s : { buildScrolledPastTitle: past })),
 
   pushToast: (toast, durationMs = 4200) => {
     const id = `toast-${Date.now()}-${++toastSeq}`

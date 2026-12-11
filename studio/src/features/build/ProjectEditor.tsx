@@ -1,6 +1,13 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { updateProject } from '../../api/endpoints/projects'
 import type { CreatorProjectDTO } from '../../api/types.gen'
+import { prefersReducedMotion } from '../../components/markdown/MarkdownOutlineRail'
+import {
+  parseMarkdownBlocks,
+  readDocFrontmatter,
+  writeDocFrontmatterValue,
+  type FrontmatterEntry,
+} from '../../components/markdown/markdownBlocks'
 import { formatReadableWeftRef } from '../../components/markdown/markdownTokens'
 import { useUIStore } from '../../state/ui'
 import { applyMarkdownSnippet } from './buildMarkdownUtils'
@@ -12,7 +19,16 @@ import { ProjectRevisionsDrawer } from './ProjectRevisionsDrawer'
 import { useProjectDocUndo } from './useProjectDocUndo'
 import { useProjectDraft } from './useProjectDraft'
 import { useZenMode } from './useZenMode'
-import { writeDocFrontmatterValue } from '../../components/markdown/markdownBlocks'
+
+/** The leading `---` YAML block, lazily matched so a long body is never scanned. */
+const LEADING_FRONTMATTER_RE = /^---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)/
+
+/** Visible YAML rows of the document head (`icon` / `cover_y` are presentation keys the parser hides). */
+function readFrontmatterEntries(doc: string): FrontmatterEntry[] {
+  const head = LEADING_FRONTMATTER_RE.exec(doc)?.[0]
+  const first = head ? parseMarkdownBlocks(head)[0] : undefined
+  return first?.type === 'frontmatter' ? first.entries : []
+}
 
 export interface ProjectEditorProps {
   project: CreatorProjectDTO
@@ -30,19 +46,39 @@ export interface ProjectEditorProps {
 }
 
 /**
- * `/build/:id` — single-row header (via `TopBarSlot`), cover banner, document canvas and the
- * revisions drawer. State lives in `useProjectDraft` + `useProjectDocUndo`; zen mode (#28) in
- * `useZenMode` (⇧⌘F in, Esc out).
+ * `/build/:id` — single-row header (via `TopBarSlot`), the document canvas (the cover banner scrolls
+ * inside it, M19) and the revisions drawer. State lives in `useProjectDraft` + `useProjectDocUndo`;
+ * zen mode (#28) in `useZenMode` (⇧⌘F in, Esc out). While mounted it publishes the open document to
+ * the UI store (`activeBuildDocument`) for the right drawer's Document tab, and clears it on unmount.
  */
 export function ProjectEditor(props: ProjectEditorProps) {
   const { project, readOnly, onUpdated, onDelete } = props
   const dt = useDocsT()
   const pushToast = useUIStore((s) => s.pushToast)
+  const setActiveBuildDocument = useUIStore((s) => s.setActiveBuildDocument)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const docScrollRef = useRef<HTMLDivElement>(null)
+  const titleAnchorRef = useRef<HTMLDivElement>(null)
   const draft = useProjectDraft(project, readOnly, onUpdated)
   const undo = useProjectDocUndo(project.id, draft.doc, draft.setDoc)
   const zen = useZenMode()
   const [summaryOpen, setSummaryOpen] = useState(Boolean(draft.summary.trim()))
+  const frontmatterEntries = useMemo(() => readFrontmatterEntries(draft.doc), [draft.doc])
+  const docIcon = useMemo(() => readDocFrontmatter(draft.doc).icon, [draft.doc])
+  const linkedAssetsCount = draft.projectAssets.length
+
+  // Publish value-compared, so typing only touches subscribers when title / properties really change.
+  useEffect(() => {
+    setActiveBuildDocument({ projectId: project.id, title: draft.title, frontmatterEntries, linkedAssetsCount })
+  }, [draft.title, frontmatterEntries, linkedAssetsCount, project.id, setActiveBuildDocument])
+  useEffect(() => () => setActiveBuildDocument(null), [setActiveBuildDocument])
+
+  const scrollDocToTop = useCallback(() => {
+    const el = docScrollRef.current
+    if (!el) return
+    if (typeof el.scrollTo === 'function') el.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+    else el.scrollTop = 0
+  }, [])
 
   /** #25 `icon` / `cover_y` live in frontmatter; every other key is preserved verbatim. */
   const setDocFrontmatter = (key: 'icon' | 'cover_y', value: string | number | undefined) => {
@@ -117,19 +153,9 @@ export function ProjectEditor(props: ProjectEditorProps) {
         onUpdated={onUpdated}
         paragraphFocus={zen.paragraphFocus}
         onParagraphFocusChange={zen.setParagraphFocus}
-      />
-
-      <ProjectCoverBanner
-        project={project}
-        title={draft.title}
-        summary={draft.summary}
-        readOnly={readOnly}
-        summaryOpen={summaryOpen}
-        onSummaryOpenChange={setSummaryOpen}
-        onTitleChange={draft.setTitle}
-        onSummaryChange={draft.setSummary}
-        onDocFrontmatter={setDocFrontmatter}
-        onCoverAssetChange={(id) => void handleCoverChange(id)}
+        docTitle={draft.title}
+        docIcon={docIcon}
+        onScrollToTop={scrollDocToTop}
       />
 
       <ProjectDocumentBody
@@ -139,6 +165,23 @@ export function ProjectEditor(props: ProjectEditorProps) {
         paragraphFocus={zen.zenMode && zen.paragraphFocus}
         textareaRef={textareaRef}
         onAssetClick={draft.openAsset}
+        scrollRef={docScrollRef}
+        titleAnchorRef={titleAnchorRef}
+        header={
+          <ProjectCoverBanner
+            project={project}
+            title={draft.title}
+            summary={draft.summary}
+            readOnly={readOnly}
+            summaryOpen={summaryOpen}
+            onSummaryOpenChange={setSummaryOpen}
+            onTitleChange={draft.setTitle}
+            onSummaryChange={draft.setSummary}
+            onDocFrontmatter={setDocFrontmatter}
+            onCoverAssetChange={(id) => void handleCoverChange(id)}
+            titleAnchorRef={titleAnchorRef}
+          />
+        }
       />
 
       <ProjectRevisionsDrawer

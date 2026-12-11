@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ArrowRight, Check, ChevronDown, Download, History, Languages, Layers, ListChecks, Loader2, Pilcrow, Plus, Save, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowRight, Check, ChevronDown, Download, FileText, History, Languages, Layers, ListChecks, Loader2, Pilcrow, Plus, Save, Sparkles, Trash2 } from 'lucide-react'
 import type { TranslationDTO, TranslationLocale } from '../../api/endpoints/translate'
 import type { CreatorProjectDTO, ProjectStage } from '../../api/types.gen'
 import { BilingualBar, type BilingualViewMode } from '../../components/translation/BilingualBar'
@@ -8,6 +8,7 @@ import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
 import { useDocsT } from '../../i18n/m18DocsCopy'
 import { useMdBuildT } from '../../i18n/mdBuildCopy'
+import { useUIStore } from '../../state/ui'
 import { LinkedAssetsPopoverButton } from './BuildHeaderPopovers'
 import {
   BuildHeaderOverflowMenu,
@@ -72,6 +73,11 @@ export interface BuildHeaderProps {
   onUpdated: () => void
   paragraphFocus: boolean
   onParagraphFocusChange: (next: boolean) => void
+  /** Live document title + page icon, shown in the header once the in-page title scrolls away. */
+  docTitle: string
+  docIcon?: string
+  /** Smoothly scrolls the document back to its top (the sticky title is a button). */
+  onScrollToTop: () => void
 }
 
 /** No display utility here: the owner composes `hidden md:inline-flex` so the two never fight. */
@@ -108,6 +114,9 @@ function SaveStatusBadge({ state }: { state: SaveState }) {
  * inline otherwise. Zero bordered chrome buttons. P0 (switcher · stage · mode · save · history ·
  * ⋯ · new) is always visible; P1 (language · Aa · assets) appears ≥1280px; P2 (sync · export ·
  * format bar) ≥1536px — hidden but still mounted, and mirrored inside the `⋯` menu.
+ *
+ * M19: once the in-page title scrolls out of the document viewport (`buildScrolledPastTitle`), the
+ * project switcher cross-fades into the document icon + title; clicking it scrolls back to the top.
  */
 export function BuildHeader(props: BuildHeaderProps) {
   const { t } = useI18n()
@@ -118,6 +127,7 @@ export function BuildHeader(props: BuildHeaderProps) {
   const [stageOpen, setStageOpen] = useState(false)
   const [langOpen, setLangOpen] = useState(false)
   const [assetsSignal, setAssetsSignal] = useState(0)
+  const titleStuck = useUIStore((s) => s.buildScrolledPastTitle)
   const moreRef = useRef<HTMLButtonElement>(null)
   const stageRef = useRef<HTMLButtonElement>(null)
   const langRef = useRef<HTMLButtonElement>(null)
@@ -127,8 +137,11 @@ export function BuildHeader(props: BuildHeaderProps) {
     onToggleSummary, onChangeStage, onSave, onSyncTasks, onExportMarkdown, onRunBlueprintSkill,
     onPromoteMonetize, onDelete, bilingualView, onChangeBilingualView, translations, bilingualTarget,
     editorMode, onChangeEditorMode, formatBarOpen, onToggleFormatBar, onInsertAssetRef, onOpenHistory,
-    onUpdated, paragraphFocus, onParagraphFocusChange,
+    onUpdated, paragraphFocus, onParagraphFocusChange, docTitle, docIcon, onScrollToTop,
   } = props
+  // Never hide the switcher while its popover is open: the popover anchors to the trigger.
+  const showStickyTitle = titleStuck && !switcherOpen
+  const stickyLabel = docTitle.trim() || dt('headerUntitled')
 
   const canFormat = !readOnly && editorMode !== 'preview' && bilingualView === 'original'
   const modeLabel = (m: BuildEditorMode) => (m === 'live' ? mbt('mode.live') : m === 'split' ? mbt('mode.split') : m === 'edit' ? mbt('mode.source') : mbt('mode.preview'))
@@ -155,21 +168,40 @@ export function BuildHeader(props: BuildHeaderProps) {
   const row = (
     <header data-testid="build-header" className="flex h-12 min-w-0 max-w-full shrink-0 items-center overflow-hidden">
       <div data-testid="build-header-row-1" className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-2.5 md:px-3">
-        <div className="min-w-0 flex-1 md:flex-none md:max-w-[168px]">
-          <BuildProjectSwitcher
-            projects={projects}
-            activeId={project.id}
-            readOnly={readOnly}
-            open={switcherOpen}
-            onOpenChange={(next) => {
-              onSwitcherOpenChange(next)
-              if (!next) onCreatingChange(false)
-            }}
-            creating={creating}
-            onCreatingChange={onCreatingChange}
-            onSelectProject={onSelectProject}
-            onCreateProject={onCreateProject}
-          />
+        {/* Lead slot: the switcher and the sticky title share one grid cell and cross-fade (index.css). */}
+        <div data-testid="build-header-lead" className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] md:flex-none md:max-w-[168px] [&>*]:col-start-1 [&>*]:row-start-1">
+          <div className="weft-header-swap min-w-0" data-dimmed={showStickyTitle ? 'true' : undefined} inert={showStickyTitle}>
+            <BuildProjectSwitcher
+              projects={projects}
+              activeId={project.id}
+              readOnly={readOnly}
+              open={switcherOpen}
+              onOpenChange={(next) => {
+                onSwitcherOpenChange(next)
+                if (!next) onCreatingChange(false)
+              }}
+              creating={creating}
+              onCreatingChange={onCreatingChange}
+              onSelectProject={onSelectProject}
+              onCreateProject={onCreateProject}
+            />
+          </div>
+          <button
+            type="button"
+            data-testid="build-header-doc-title"
+            data-visible={showStickyTitle ? 'true' : 'false'}
+            aria-hidden={showStickyTitle ? undefined : true}
+            tabIndex={showStickyTitle ? 0 : -1}
+            title={dt('headerScrollToTop', { title: stickyLabel })}
+            aria-label={dt('headerScrollToTop', { title: stickyLabel })}
+            onClick={onScrollToTop}
+            className="weft-sticky-title inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 justify-self-start self-center rounded-[var(--radius-control)] px-2 text-left text-xs font-semibold text-[var(--ink)] hover:bg-[var(--bg-hover)] cursor-pointer"
+          >
+            <span aria-hidden="true" className="flex h-4 w-4 shrink-0 items-center justify-center text-[13px] leading-none">
+              {docIcon ?? <FileText className="h-3.5 w-3.5 text-[var(--ink-3)]" />}
+            </span>
+            <span className="min-w-0 truncate">{stickyLabel}</span>
+          </button>
         </div>
 
         {/* P0 · stage compact dropdown pill */}
