@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Captions, ListMusic, Mic2, Pause, Play, SkipForward, type LucideIcon } from 'lucide-react'
+import { Captions, ListMusic, Mic2, Pause, Play, SkipForward, X, type LucideIcon } from 'lucide-react'
 import { Tooltip } from '../../components/ui/Tooltip'
 import { useDockStack } from '../../components/ui/useDockStack'
+import { useI18n } from '../../i18n'
 import { useM18MusicT } from '../../i18n/m18MusicCopy'
 import { useMusicMobileT } from '../../i18n/m17MusicMobileCopy'
 import { useAudioPlayerStore } from '../../state/audioPlayerStore'
@@ -21,6 +22,8 @@ interface FloatingMiniPlayerProps {
    * When the bar is mounted the capsule lifts above it instead of covering it.
    */
   liftForAgentBar?: boolean
+  /** Anchor at bottom-left on desktop routes with bottom-right canvas chrome (e.g. /tasks). */
+  anchorLeft?: boolean
 }
 
 function CircleButton({
@@ -52,7 +55,8 @@ function CircleButton({
  * Persistent Sosu-style capsule. Stacking: z-[55] keeps it under every Modal (z-[75]), the
  * NowPlayingSheet (z-[72]) and the ToastViewport (z-[85]), but above the page and mobile nav (z-[50]).
  */
-export function FloatingMiniPlayer({ liftForAgentBar = false }: FloatingMiniPlayerProps) {
+export function FloatingMiniPlayer({ liftForAgentBar = false, anchorLeft = false }: FloatingMiniPlayerProps) {
+  const { t: tCommon } = useI18n()
   const t = useMusicMobileT()
   const tM18 = useM18MusicT()
   const track = useAudioPlayerStore((state) => state.currentTrack())
@@ -63,6 +67,7 @@ export function FloatingMiniPlayer({ liftForAgentBar = false }: FloatingMiniPlay
   const togglePlay = useAudioPlayerStore((state) => state.togglePlay)
   const next = useAudioPlayerStore((state) => state.next)
   const openSheet = useAudioPlayerStore((state) => state.openSheet)
+  const stopAndClear = useAudioPlayerStore((state) => state.stopAndClear)
   const [miniLyrics, setMiniLyrics] = useState(loadMiniLyricsEnabled)
   const dock = useDockStack({ floatingAgentVisible: liftForAgentBar })
 
@@ -78,6 +83,10 @@ export function FloatingMiniPlayer({ liftForAgentBar = false }: FloatingMiniPlay
     saveMiniLyricsEnabled(nextVal)
   }
 
+  const desktopAnchorClass = anchorLeft
+    ? 'md:inset-x-auto md:left-4 md:right-auto md:mx-0 md:w-[400px]'
+    : 'md:inset-x-auto md:right-4 md:mx-0 md:w-[440px]'
+
   if (dock.miniPlayer.island) {
     return (
       <button
@@ -86,7 +95,7 @@ export function FloatingMiniPlayer({ liftForAgentBar = false }: FloatingMiniPlay
         aria-label={t('nowPlaying')}
         onClick={() => openSheet('player')}
         style={tonalStyle(track.accent_color)}
-        className={`music-mini-player weft-dynamic-pill absolute right-4 flex h-[52px] w-[52px] items-center justify-center rounded-full border border-[var(--line-strong)] p-1 shadow-[var(--shadow-float)] ${dock.miniPlayer.className}`}
+        className={`music-mini-player weft-dynamic-pill absolute ${anchorLeft ? 'left-4' : 'right-4'} flex h-[52px] w-[52px] items-center justify-center rounded-full border border-[var(--line-strong)] p-1 shadow-[var(--shadow-float)] ${dock.miniPlayer.className}`}
       >
         <span className="music-artwork-disc h-full w-full overflow-hidden rounded-full">
           {track.cover_url ? (
@@ -107,7 +116,7 @@ export function FloatingMiniPlayer({ liftForAgentBar = false }: FloatingMiniPlay
       role="region"
       aria-label={t('nowPlaying')}
       style={tonalStyle(track.accent_color)}
-      className={`music-mini-player weft-dynamic-pill absolute inset-x-2 mx-auto flex max-w-xl items-center gap-1.5 rounded-full border border-[var(--line-strong)] p-1.5 pr-2 shadow-[var(--shadow-float)] backdrop-blur-xl md:inset-x-auto md:right-4 md:mx-0 md:w-[440px] ${dock.miniPlayer.className}`}
+      className={`music-mini-player weft-dynamic-pill absolute inset-x-2 mx-auto flex max-w-xl items-center gap-1 rounded-full border border-[var(--line-strong)] p-1.5 pr-2 shadow-[var(--shadow-float)] backdrop-blur-xl ${desktopAnchorClass} ${dock.miniPlayer.className}`}
     >
       {miniLyrics && hasLyrics && <MiniLyricsPill rawLyrics={track.lyrics_lrc} />}
 
@@ -206,6 +215,17 @@ export function FloatingMiniPlayer({ liftForAgentBar = false }: FloatingMiniPlay
         )}
       </button>
       <CircleButton label={t('next')} Icon={SkipForward} onClick={() => next()} />
+      <Tooltip label={tCommon('common.close')}>
+        <button
+          type="button"
+          data-testid="mini-player-close"
+          aria-label={tCommon('common.close')}
+          onClick={stopAndClear}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] active:scale-95 cursor-pointer"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </Tooltip>
     </div>
   )
 }

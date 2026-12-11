@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useAudioPlayerStore } from '../../state/audioPlayerStore'
 
 export interface PageFrameProps {
   testId?: string
@@ -25,15 +26,18 @@ export function PageFrame({
   scrollBody = true,
   bottomClearance = true,
 }: PageFrameProps) {
+  const hasMiniPlayer = useAudioPlayerStore((s) => Boolean(s.currentTrack()) && !s.sheetOpen)
+  const clearanceClass = hasMiniPlayer ? 'pb-40' : 'pb-24'
+
   const scrollClass = scrollBody
     ? 'min-h-0 flex-1 overflow-y-auto'
     : 'flex min-h-0 flex-1 flex-col overflow-hidden'
 
   const paddingClass = noPadding
     ? bottomClearance
-      ? 'pb-24'
+      ? clearanceClass
       : ''
-    : `px-6 pt-4 ${bottomClearance ? 'pb-24' : 'pb-6'}`
+    : `px-6 pt-4 ${bottomClearance ? clearanceClass : 'pb-6'}`
 
   return (
     <div

@@ -51,8 +51,8 @@ export function DocumentStatusBar({
     <div
       data-testid="md-status-bar"
       data-save-state={saveState}
-      className={`absolute right-4 z-10 flex items-center gap-0.5 rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/90 px-1.5 py-0.5 shadow-xs backdrop-blur-sm transition-[bottom] duration-[var(--dur-drawer)] ease-[var(--ease-spring)] ${
-        composerOpen ? 'bottom-[4.5rem]' : 'bottom-3'
+      className={`static mx-3 my-1.5 flex w-fit max-w-full flex-wrap items-center gap-0.5 self-end rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/90 px-1.5 py-0.5 shadow-xs backdrop-blur-sm transition-[bottom] duration-[var(--dur-drawer)] ease-[var(--ease-spring)] md:mx-0 md:my-0 md:absolute md:right-4 md:z-10 ${
+        composerOpen ? 'md:bottom-[4.5rem]' : 'md:bottom-3'
       }`}
     >
       <button type="button" data-testid="md-status-chars" aria-pressed={outlineOpen} title={dt('statusToggleOutline')} onClick={onToggleOutline} className={seg}>

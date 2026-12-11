@@ -7,6 +7,7 @@ import { listTopics, topicsQueryKeys, type TopicDTO } from '../../api/endpoints/
 import { listAssets, resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO, CreatorProjectDTO } from '../../api/types.gen'
 import { queryKeys } from '../../state/queryClient'
+import { resolveAssetMediaKind } from '../vault/media/mediaKind'
 import type { TopicWatchStatus } from './TopicMoodboardCover'
 
 const THUMB_SLOTS = 4
@@ -115,6 +116,8 @@ export function useTopicsPageData(searchParams: URLSearchParams) {
       for (const mod of topic.modules ?? []) {
         for (const assetId of mod.asset_ids ?? []) {
           if (urls.length >= THUMB_SLOTS) break
+          const asset = assetsById.get(assetId)
+          if (asset && resolveAssetMediaKind(asset) !== 'image') continue
           const url = resolveAssetMediaUrl(assetId, 'thumb256')
           if (!urls.includes(url)) urls.push(url)
         }
@@ -123,7 +126,7 @@ export function useTopicsPageData(searchParams: URLSearchParams) {
       map.set(topic.id, urls)
     }
     return map
-  }, [topics])
+  }, [assetsById, topics])
 
   const topicTasks = useMemo(
     () => (activeTopic ? allTasks.filter((tk) => tk.topic_id === activeTopic.id) : []),

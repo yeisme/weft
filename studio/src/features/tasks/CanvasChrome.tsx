@@ -49,7 +49,7 @@ export function CanvasChrome({
         <div
           data-testid="canvas-edge-selected-hint"
           role="status"
-          className="pointer-events-none absolute bottom-16 left-1/2 z-[25] -translate-x-1/2 rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)] px-3 py-1 text-[11px] text-[var(--ink-2)] shadow-2xs"
+          className="pointer-events-none absolute top-14 left-1/2 z-[25] -translate-x-1/2 rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)] px-3 py-1 text-[11px] text-[var(--ink-2)] shadow-2xs"
         >
           {spt('edgeSelectedHint')}
         </div>

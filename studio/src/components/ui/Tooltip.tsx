@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type HTMLAttributes,
@@ -38,12 +39,35 @@ export function Tooltip({
 }: TooltipProps) {
   const tooltipId = useId()
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const tooltipRef = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const [coords, setCoords] = useState<{ top: number; left: number; actualSide: TooltipSide }>({
     top: 0,
     left: 0,
     actualSide: side,
   })
+  const [clampedLeft, setClampedLeft] = useState<number | null>(null)
+
+  useLayoutEffect(() => {
+    if (!open || !tooltipRef.current || typeof window === 'undefined') {
+      setClampedLeft(null)
+      return
+    }
+    const width = tooltipRef.current.getBoundingClientRect().width
+    if (width <= 0) return
+    const pad = 12
+    const vw = window.innerWidth
+    let nextLeft: number
+    if (coords.actualSide === 'top' || coords.actualSide === 'bottom') {
+      const half = width / 2
+      nextLeft = Math.max(pad + half, Math.min(coords.left, vw - pad - half))
+    } else if (coords.actualSide === 'left') {
+      nextLeft = Math.max(pad + width, Math.min(coords.left, vw - pad))
+    } else {
+      nextLeft = Math.max(pad, Math.min(coords.left, vw - pad - width))
+    }
+    setClampedLeft(nextLeft)
+  }, [coords.actualSide, coords.left, open, label])
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -163,16 +187,17 @@ export function Tooltip({
       {open && typeof document !== 'undefined'
         ? createPortal(
             <div
+              ref={tooltipRef}
               id={tooltipId}
               role="tooltip"
               style={{
                 position: 'fixed',
                 top: coords.top,
-                left: coords.left,
+                left: clampedLeft ?? coords.left,
                 transform: transformBySide[coords.actualSide],
                 zIndex: 85,
               }}
-              className="pointer-events-none flex max-w-[240px] items-center gap-1.5 rounded-[var(--radius-control-sm)] bg-[var(--ink)] px-2 py-1.5 text-xs text-[var(--bg-surface)] shadow-[var(--shadow-popover)]"
+              className="pointer-events-none flex max-w-[calc(100vw-24px)] items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control-sm)] bg-[var(--ink)] px-2 py-1.5 text-xs text-[var(--bg-surface)] shadow-[var(--shadow-popover)]"
             >
               <span>{label}</span>
               {keys && keys.length > 0 && (

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ArrowRight, Check, Download, History, Languages, Layers, ListChecks, Loader2, Pilcrow, Plus, Save, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowRight, Check, ChevronDown, Download, History, Languages, Layers, ListChecks, Loader2, Pilcrow, Plus, Save, Sparkles, Trash2 } from 'lucide-react'
 import type { TranslationDTO, TranslationLocale } from '../../api/endpoints/translate'
 import type { CreatorProjectDTO, ProjectStage } from '../../api/types.gen'
 import { BilingualBar, type BilingualViewMode } from '../../components/translation/BilingualBar'
@@ -23,6 +23,12 @@ export type { BuildEditorMode } from './useProjectDraft'
 
 const STAGES: readonly ProjectStage[] = ['idea', 'building', 'realized', 'monetized']
 const MODES: readonly BuildEditorMode[] = ['live', 'split', 'edit', 'preview']
+const STAGE_DOT: Record<ProjectStage, string> = {
+  idea: 'bg-[var(--ink-3)]',
+  building: 'bg-[var(--signal)]',
+  realized: 'bg-[var(--ok)]',
+  monetized: 'bg-[var(--star)]',
+}
 /** P1 ≥ 1280px (`xl`), P2 ≥ 1536px (`2xl`); kept mounted so every control stays reachable via `⋯`. */
 const P1 = 'hidden xl:inline-flex'
 const P2 = 'hidden 2xl:inline-flex'
@@ -69,7 +75,7 @@ export interface BuildHeaderProps {
 const TRACK = 'inline-flex h-7 items-center gap-0.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-0.5'
 const SEG_ACTIVE = 'bg-[var(--bg-surface)] text-[var(--ink)] shadow-xs'
 const SEG_IDLE = 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-const SEG = `inline-flex h-6 items-center rounded-[var(--radius-control-sm)] px-2 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-40`
+const SEG = `inline-flex h-6 items-center rounded-[var(--radius-control-sm)] px-1.5 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-40`
 
 function SaveStatusBadge({ state }: { state: SaveState }) {
   const { ct } = useCraftT()
@@ -106,9 +112,11 @@ export function BuildHeader(props: BuildHeaderProps) {
   const { mbt } = useMdBuildT()
   const dt = useDocsT()
   const [moreOpen, setMoreOpen] = useState(false)
+  const [stageOpen, setStageOpen] = useState(false)
   const [langOpen, setLangOpen] = useState(false)
   const [assetsSignal, setAssetsSignal] = useState(0)
   const moreRef = useRef<HTMLButtonElement>(null)
+  const stageRef = useRef<HTMLButtonElement>(null)
   const langRef = useRef<HTMLButtonElement>(null)
   const {
     project, projects, switcherOpen, onSwitcherOpenChange, creating, onCreatingChange, onSelectProject,
@@ -142,34 +150,74 @@ export function BuildHeader(props: BuildHeaderProps) {
   ]
 
   const row = (
-    <header data-testid="build-header" className="flex h-12 shrink-0 items-center">
-      <div data-testid="build-header-row-1" className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-3 md:px-4">
-        <BuildProjectSwitcher
-          projects={projects}
-          activeId={project.id}
-          readOnly={readOnly}
-          open={switcherOpen}
-          onOpenChange={(next) => {
-            onSwitcherOpenChange(next)
-            if (!next) onCreatingChange(false)
-          }}
-          creating={creating}
-          onCreatingChange={onCreatingChange}
-          onSelectProject={onSelectProject}
-          onCreateProject={onCreateProject}
-        />
-
-        {/* P0 · stage */}
-        <div role="group" aria-label={t('build.title')} className={`${TRACK} shrink-0`}>
-          {STAGES.map((st) => (
-            <button key={st} type="button" data-testid={`build-stage-${st}`} aria-pressed={project.stage === st} disabled={readOnly} onClick={() => onChangeStage(st)} className={`${SEG} ${project.stage === st ? SEG_ACTIVE : SEG_IDLE}`}>
-              {t(`stage.${st}` as const)}
-            </button>
-          ))}
+    <header data-testid="build-header" className="flex h-12 min-w-0 max-w-full shrink-0 items-center overflow-hidden">
+      <div data-testid="build-header-row-1" className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-2.5 md:px-3">
+        <div className="min-w-0 flex-1 md:flex-none md:max-w-[168px]">
+          <BuildProjectSwitcher
+            projects={projects}
+            activeId={project.id}
+            readOnly={readOnly}
+            open={switcherOpen}
+            onOpenChange={(next) => {
+              onSwitcherOpenChange(next)
+              if (!next) onCreatingChange(false)
+            }}
+            creating={creating}
+            onCreatingChange={onCreatingChange}
+            onSelectProject={onSelectProject}
+            onCreateProject={onCreateProject}
+          />
         </div>
 
-        {/* P0 · mode */}
-        <div role="group" aria-label={t('build.blueprint')} className={`${TRACK} shrink-0`}>
+        {/* P0 · stage compact dropdown pill */}
+        <HeaderPopoverSurface
+          open={stageOpen}
+          onClose={() => setStageOpen(false)}
+          triggerRef={stageRef}
+          width={180}
+          height={160}
+          ariaLabel={t('build.title')}
+          testId="build-stage-popover"
+          trigger={
+            <button
+              ref={stageRef}
+              type="button"
+              data-testid="build-stage-trigger"
+              aria-haspopup="menu"
+              aria-expanded={stageOpen}
+              disabled={readOnly}
+              onClick={() => setStageOpen((v) => !v)}
+              className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] px-2 text-[11px] font-medium text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-40 cursor-pointer"
+            >
+              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${STAGE_DOT[project.stage]}`} />
+              <span className="whitespace-nowrap">{t(`stage.${project.stage}` as const)}</span>
+              <ChevronDown className="h-3 w-3 text-[var(--ink-3)]" />
+            </button>
+          }
+        >
+          {STAGES.map((st) => (
+            <button
+              key={st}
+              type="button"
+              role="menuitem"
+              data-testid={`build-stage-${st}`}
+              aria-pressed={project.stage === st}
+              disabled={readOnly}
+              onClick={() => {
+                onChangeStage(st)
+                setStageOpen(false)
+              }}
+              className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-xs text-[var(--ink)] hover:bg-[var(--bg-hover)] disabled:opacity-40 cursor-pointer"
+            >
+              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${STAGE_DOT[st]}`} />
+              <span className="flex-1">{t(`stage.${st}` as const)}</span>
+              {project.stage === st && <Check className="h-3 w-3 text-[var(--signal)]" />}
+            </button>
+          ))}
+        </HeaderPopoverSurface>
+
+        {/* P0 · mode (desktop inline, mobile via overflow/editor) */}
+        <div role="group" aria-label={t('build.blueprint')} className={`hidden md:inline-flex ${TRACK} shrink-0`}>
           {MODES.map((m) => (
             <button key={m} type="button" data-testid={`build-mode-${m}`} aria-pressed={editorMode === m} onClick={() => onChangeEditorMode(m)} className={`${SEG} ${editorMode === m ? SEG_ACTIVE : SEG_IDLE}`}>
               {modeLabel(m)}
@@ -177,8 +225,8 @@ export function BuildHeader(props: BuildHeaderProps) {
           ))}
         </div>
 
-        {/* P1 · language */}
-        <span className={P1}>
+        {/* P2 · language */}
+        <span className={P2}>
           <HeaderPopoverSurface
             open={langOpen}
             onClose={() => setLangOpen(false)}
@@ -215,15 +263,17 @@ export function BuildHeader(props: BuildHeaderProps) {
           <DocumentTypographyPopover paragraphFocus={paragraphFocus} onParagraphFocusChange={onParagraphFocusChange} />
         </span>
 
-        {/* P1 · linked assets */}
-        <span className={P1}>
+        {/* P2 · linked assets */}
+        <span className={P2}>
           <LinkedAssetsPopoverButton project={project} readOnly={readOnly} onInsertAssetRef={onInsertAssetRef} onUpdated={onUpdated} openSignal={assetsSignal} />
         </span>
 
-        <div className="min-w-2 flex-1" />
+        <div className="hidden min-w-1 flex-1 md:block" />
 
         {/* P0 · save status */}
-        <SaveStatusBadge state={saveState} />
+        <span className="hidden md:inline-flex">
+          <SaveStatusBadge state={saveState} />
+        </span>
 
         {/* P0 · save */}
         {!readOnly && (
@@ -255,18 +305,22 @@ export function BuildHeader(props: BuildHeaderProps) {
         )}
 
         {/* P0 · history */}
-        <HeaderIconBtn testId="build-history-btn" label={t('revisions.openTitle')} onClick={onOpenHistory}>
-          <History className="h-4 w-4" />
-        </HeaderIconBtn>
+        <span className="hidden md:inline-flex">
+          <HeaderIconBtn testId="build-history-btn" label={t('revisions.openTitle')} onClick={onOpenHistory}>
+            <History className="h-4 w-4" />
+          </HeaderIconBtn>
+        </span>
 
         {/* P0 · ⋯ overflow */}
         <BuildHeaderOverflowMenu open={moreOpen} onOpenChange={setMoreOpen} triggerRef={moreRef} actions={overflow} />
 
         {/* P0 · new project */}
         {!readOnly && (
-          <HeaderIconBtn testId="build-header-new-project" label={t('build.newProject')} onClick={onOpenQuickCreate}>
-            <Plus className="h-4 w-4" />
-          </HeaderIconBtn>
+          <span className="hidden md:inline-flex">
+            <HeaderIconBtn testId="build-header-new-project" label={t('build.newProject')} onClick={onOpenQuickCreate}>
+              <Plus className="h-4 w-4" />
+            </HeaderIconBtn>
+          </span>
         )}
       </div>
     </header>

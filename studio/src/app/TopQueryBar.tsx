@@ -53,7 +53,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
       }`}
     >
       {isMobile && <MobileMenuButton />}
-      <div className={`${isMobile ? 'hidden' : 'flex'} min-w-0 shrink-0 items-center gap-2`}>
+      <div className={`${isMobile ? 'hidden' : 'flex'} min-w-0 shrink items-center gap-2 overflow-hidden`}>
         <span className="whitespace-nowrap text-[13px] font-semibold tracking-tight text-[var(--ink)]">
           {title}
         </span>

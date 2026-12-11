@@ -67,9 +67,7 @@ export function CanvasToolbar({
 
   return (
     <div
-      className={`pointer-events-none absolute inset-x-0 bottom-4 z-[25] flex justify-center px-3 ${
-        compact ? 'sm:pl-[194px] sm:pr-[232px]' : 'sm:pr-[232px]'
-      }`}
+      className="pointer-events-none absolute inset-x-0 top-3 z-[25] flex justify-center px-3"
     >
       <div
         data-testid="canvas-toolbar"

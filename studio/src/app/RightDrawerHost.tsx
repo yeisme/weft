@@ -325,7 +325,7 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
               scheduleClose()
             }
           }}
-          className="bg-[var(--bg-surface)] border border-[var(--line-strong)] shadow-[var(--shadow-float)] fixed inset-y-3 right-3 z-40 flex w-[360px] flex-col overflow-hidden rounded-[18px] transition-transform duration-[var(--dur-drawer)] ease-[var(--ease-spring)]"
+          className="bg-[var(--bg-surface)] border border-[var(--line-strong)] shadow-[var(--shadow-float)] fixed top-[62px] bottom-2.5 right-2.5 z-40 flex w-[360px] flex-col overflow-hidden rounded-[18px] transition-transform duration-[var(--dur-drawer)] ease-[var(--ease-spring)]"
         >
           {renderHeader('peek')}
           {renderDrawerBody()}
