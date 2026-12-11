@@ -54,6 +54,8 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
   const rightAgentDrawerVisible =
     inspectorTab === 'ai' &&
     ((rightDrawerMode === 'pinned' && inspectorOpen) || rightDrawerPeeking)
+  const rightPeekOffsetClass =
+    rightDrawerPeeking && inspectorTab !== 'ai' ? 'md:pr-[380px]' : ''
 
   const draft = useFloatingDraft(stream.running)
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -110,9 +112,11 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
 
   if (staged) {
     return (
-      <div data-testid="floating-agent-bar" className="absolute inset-x-0 bottom-3.5 z-[60] mx-auto w-full max-w-[680px] px-4 opacity-100">
-        {progress}
-        <DispatchConfirmBar draft={staged} agents={enabledAgents} />
+      <div className={`pointer-events-none absolute inset-x-0 bottom-3.5 z-[60] flex justify-center px-4 ${rightPeekOffsetClass}`}>
+        <div data-testid="floating-agent-bar" className="pointer-events-auto relative w-full max-w-[680px] opacity-100">
+          {progress}
+          <DispatchConfirmBar draft={staged} agents={enabledAgents} />
+        </div>
       </div>
     )
   }
@@ -216,7 +220,7 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
     Boolean(draft.input.trim() || draft.selectedSkillSlug || draft.entities.length)
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-3.5 z-[60] flex flex-col items-center px-4">
+    <div className={`pointer-events-none absolute inset-x-0 bottom-3.5 z-[60] flex flex-col items-center px-4 ${rightPeekOffsetClass}`}>
       <FloatingQuickIntents
         pathname={draft.pathname}
         visible={draft.isEngaged && !draft.input.trim()}

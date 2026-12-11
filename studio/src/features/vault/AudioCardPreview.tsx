@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Maximize2, Pause, Play, Star } from 'lucide-react'
 import { audioLibraryQuery } from '../../api/endpoints/audio'
@@ -70,8 +70,14 @@ export function AudioCardPreview({
     [asset.blob_sha256, asset.id, barCount, isCompact, track.waveform_peaks],
   )
 
+  const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null)
   const accent = clampAccent(asset.blob?.palette?.[0])
-  const coverUrl = asset.thumb_url
+  const rawCoverUrl = asset.thumb_url
+  // Raw audio assets return audio/wav on thumb256; only render an artwork <img> for real non-thumb256 covers.
+  const coverUrl =
+    rawCoverUrl && !rawCoverUrl.includes('thumb256') && failedCoverUrl !== rawCoverUrl
+      ? rawCoverUrl
+      : undefined
 
   const ensureCurrent = () => {
     const player = useAudioPlayerStore.getState()
@@ -126,13 +132,19 @@ export function AudioCardPreview({
       className={`flex h-full w-full flex-col overflow-hidden ${isCompact ? 'gap-1 p-2' : 'gap-2 p-3'}`}
       style={{ ...(accent ? { backgroundColor: AUDIO_TINT_BG } : {}), ...tonalStyle(accent) }}
     >
-      <div className={`flex shrink-0 items-center ${isCompact ? 'gap-1.5' : 'gap-2.5 pr-8'}`}>
+      <div className={`flex shrink-0 items-center ${isCompact ? 'gap-1.5' : 'gap-2 md:gap-2.5 md:pr-8'}`}>
         <div
-          className={`relative shrink-0 ${isCompact ? 'h-10 w-10' : 'h-11 w-11 md:h-14 md:w-14'} rounded-[10px] shadow-[var(--shadow-card)]`}
+          className={`relative shrink-0 ${isCompact ? 'h-9 w-9 md:h-10 md:w-10' : 'h-10 w-10 md:h-14 md:w-14'} rounded-[10px] shadow-[var(--shadow-card)]`}
           style={{ backgroundColor: accent ? 'color-mix(in srgb, var(--music-accent) 28%, var(--bg-surface))' : 'var(--bg-well)' }}
         >
           {coverUrl ? (
-            <img src={coverUrl} alt="" loading="lazy" className="h-full w-full rounded-[inherit] object-cover" />
+            <img
+              src={coverUrl}
+              alt=""
+              loading="lazy"
+              onError={() => setFailedCoverUrl(coverUrl)}
+              className="h-full w-full rounded-[inherit] object-cover"
+            />
           ) : (
             <span
               aria-hidden="true"
@@ -151,7 +163,7 @@ export function AudioCardPreview({
             onClick={togglePlay}
             onKeyDown={(e) => e.stopPropagation()}
             className={`absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full shadow-[var(--shadow-card)] transition-transform duration-[var(--dur-micro)] ease-[var(--ease-spring)] active:scale-95 motion-reduce:transition-none ${
-              isCompact ? 'h-11 w-11 md:h-5.5 md:w-5.5' : 'h-11 w-11 md:h-9 md:w-9'
+              isCompact ? 'h-7 w-7 md:h-5.5 md:w-5.5' : 'h-8 w-8 md:h-9 md:w-9'
             } ${
               playing
                 ? 'bg-[var(--ink)] text-[var(--accent-fg)]'
@@ -162,38 +174,40 @@ export function AudioCardPreview({
           </button>
         </div>
 
-        <div className="min-w-0 flex-1">
-          <div className={`truncate font-semibold text-[var(--ink)] ${isCompact ? 'text-[11px] leading-tight' : 'text-xs'}`}>{asset.title || asset.id}</div>
-          {!isCompact && (
-            <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[10px] text-[var(--ink-3)]">
-              <span className="truncate">{localizeMediaBadge(locale, 'audio')}</span>
-              {topTags[0] && <span className="truncate">#{topTags[0]}</span>}
-              <button
-                type="button"
-                aria-label={g('audio.fullscreen')}
-                title={g('audio.fullscreen')}
-                onClick={openFullScreen}
-                className="hidden h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full px-1.5 font-medium text-[var(--ink-2)] opacity-0 transition-opacity duration-[var(--dur-micro)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] focus-visible:opacity-100 group-hover:opacity-100 md:inline-flex"
-              >
-                <Maximize2 className="h-3 w-3" />
-                <span className="truncate">{g('audio.fullscreen')}</span>
-              </button>
-            </div>
-          )}
-        </div>
+        <div className="flex min-w-0 flex-1 flex-col md:flex-row md:items-center md:justify-between md:gap-2">
+          <div className="min-w-0 flex-1">
+            <div className={`line-clamp-2 break-words font-semibold text-[var(--ink)] ${isCompact ? 'text-[11px] leading-tight' : 'text-xs leading-snug'}`}>{asset.title || asset.id}</div>
+            {!isCompact && (
+              <div className="mt-0.5 hidden min-w-0 items-center gap-1.5 text-[10px] text-[var(--ink-3)] md:flex">
+                <span className="truncate">{localizeMediaBadge(locale, 'audio')}</span>
+                {topTags[0] && <span className="truncate">#{topTags[0]}</span>}
+                <button
+                  type="button"
+                  aria-label={g('audio.fullscreen')}
+                  title={g('audio.fullscreen')}
+                  onClick={openFullScreen}
+                  className="hidden h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full px-1.5 font-medium text-[var(--ink-2)] opacity-0 transition-opacity duration-[var(--dur-micro)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] focus-visible:opacity-100 group-hover:opacity-100 md:inline-flex"
+                >
+                  <Maximize2 className="h-3 w-3" />
+                  <span className="truncate">{g('audio.fullscreen')}</span>
+                </button>
+              </div>
+            )}
+          </div>
 
-        <span className={`flex shrink-0 items-center gap-1 ${isCompact ? '' : 'flex-col items-end gap-0.5'}`}>
-          {!isCompact && asset.rating > 0 && (
-            <span data-testid={`tile-rating-${asset.id}`} className="inline-flex items-center gap-0.5 font-mono text-[10px] tabular-nums text-[var(--star)]">
-              <Star className="h-2.5 w-2.5 fill-current" />
-              {asset.rating}
+          <span className={`mt-0.5 flex shrink-0 items-center gap-1.5 md:mt-0 ${isCompact ? '' : 'md:flex-col md:items-end md:gap-0.5'}`}>
+            {!isCompact && asset.rating > 0 && (
+              <span data-testid={`tile-rating-${asset.id}`} className="inline-flex items-center gap-0.5 font-mono text-[10px] tabular-nums text-[var(--star)]">
+                <Star className="h-2.5 w-2.5 fill-current" />
+                {asset.rating}
+              </span>
+            )}
+            <span className="font-mono text-[9.5px] tabular-nums text-[var(--ink-3)]" aria-label={g('audio.durationAria', { duration: durationLabel })}>
+              {durationLabel}
             </span>
-          )}
-          <span className="font-mono text-[9.5px] tabular-nums text-[var(--ink-3)]" aria-label={g('audio.durationAria', { duration: durationLabel })}>
-            {durationLabel}
+            {!isCompact && <span className="h-1.5 w-1.5 rounded-full max-md:hidden" style={{ backgroundColor: stageColor }} />}
           </span>
-          {!isCompact && <span className="h-1.5 w-1.5 rounded-full max-md:hidden" style={{ backgroundColor: stageColor }} />}
-        </span>
+        </div>
       </div>
 
       <div className={`flex min-h-0 flex-1 flex-col justify-center ${isCompact ? '' : 'py-0.5'}`}>

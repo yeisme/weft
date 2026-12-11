@@ -454,6 +454,24 @@ describe('NowPlayingSheet', () => {
     expect(document.body.style.overflow).toBe('')
   })
 
+  it('dismisses when clicking now-playing-close without pointer capture hijacking', () => {
+    renderMusic(<NowPlayingSheet />)
+    openSheet()
+
+    const closeBtn = screen.getByTestId('now-playing-close')
+    const sheet = screen.getByTestId('now-playing-sheet')
+    const captureSpy = vi.fn()
+    sheet.setPointerCapture = captureSpy
+
+    fireEvent.pointerDown(closeBtn, { pointerId: 1, clientY: 40 })
+    expect(captureSpy).not.toHaveBeenCalled()
+    fireEvent.pointerUp(closeBtn, { pointerId: 1, clientY: 40 })
+    fireEvent.click(closeBtn)
+
+    expect(player().sheetOpen).toBe(false)
+    expect(screen.queryByTestId('now-playing-sheet')).toBeNull()
+  })
+
   it('switches between Player, Lyrics and Queue views with a full-width close pill', () => {
     renderMusic(<NowPlayingSheet />)
     openSheet()

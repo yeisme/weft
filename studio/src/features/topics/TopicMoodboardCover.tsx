@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { TopicDTO } from '../../api/endpoints/topics'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import { PAPER_SWATCHES } from '../../design/swatches'
@@ -42,6 +43,7 @@ function collectThumbnails(topic: TopicDTO, thumbnails?: string[]): string[] {
  */
 export function TopicMoodboardCover({ topic, thumbnails, watchStatus }: TopicMoodboardCoverProps) {
   const spt = useM18SpacesT()
+  const [failedUrls, setFailedUrls] = useState<Set<string>>(() => new Set())
 
   const images: string[] = []
   const coverSrc =
@@ -53,9 +55,19 @@ export function TopicMoodboardCover({ topic, thumbnails, watchStatus }: TopicMoo
   const ordered = [...coverBox, ...collected]
   for (const url of ordered) {
     if (images.length >= SLOT_COUNT) break
+    if (failedUrls.has(url)) continue
     if (!images.includes(url)) images.push(url)
   }
   const swatchCount = SLOT_COUNT - images.length
+
+  const markFailed = (src: string) => {
+    setFailedUrls((prev) => {
+      if (prev.has(src)) return prev
+      const next = new Set(prev)
+      next.add(src)
+      return next
+    })
+  }
 
   return (
     <div className="relative overflow-hidden rounded-t-[16px]">
@@ -72,6 +84,7 @@ export function TopicMoodboardCover({ topic, thumbnails, watchStatus }: TopicMoo
               alt={spt('moodboardTileAria', { index: index + 1 })}
               loading="lazy"
               decoding="async"
+              onError={() => markFailed(src)}
               className="h-full w-full object-cover"
             />
           </div>

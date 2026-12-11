@@ -45,12 +45,14 @@ export function useSwipeDismiss({
   const [offsetY, setOffsetY] = useState(0)
 
   const activePointerId = useRef<number | null>(null)
+  const hasCaptured = useRef(false)
   const startY = useRef(0)
   const startTime = useRef(0)
   const rawDeltaY = useRef(0)
 
   const reset = useCallback(() => {
     activePointerId.current = null
+    hasCaptured.current = false
     rawDeltaY.current = 0
     setDragging(false)
     setOffsetY(0)
@@ -59,17 +61,20 @@ export function useSwipeDismiss({
   const onPointerDown = useCallback(
     (e: ReactPointerEvent<HTMLElement>) => {
       if (!enabled) return
+      const target = e.target as HTMLElement | null
+      if (
+        target?.closest(
+          'button, a, input, textarea, select, [role="button"], [role="slider"], [data-no-swipe]',
+        )
+      ) {
+        return
+      }
       if (scrollRef?.current && scrollRef.current.scrollTop > 0) return
       activePointerId.current = e.pointerId
+      hasCaptured.current = false
       startY.current = e.clientY
       startTime.current = e.timeStamp || Date.now()
       rawDeltaY.current = 0
-      setDragging(true)
-      try {
-        e.currentTarget.setPointerCapture?.(e.pointerId)
-      } catch {
-        // Synthetic test events without active pointer id may throw.
-      }
     },
     [enabled, scrollRef],
   )
@@ -78,6 +83,16 @@ export function useSwipeDismiss({
     (e: ReactPointerEvent<HTMLElement>) => {
       if (!enabled || activePointerId.current !== e.pointerId) return
       const dy = e.clientY - startY.current
+      if (!hasCaptured.current) {
+        if (Math.abs(dy) <= 6) return
+        hasCaptured.current = true
+        setDragging(true)
+        try {
+          e.currentTarget.setPointerCapture?.(e.pointerId)
+        } catch {
+          // Synthetic test events without active pointer id may throw.
+        }
+      }
       rawDeltaY.current = dy
       const damped = dy < 0 ? dy * UPWARD_DAMPING : dy
       setOffsetY(damped)

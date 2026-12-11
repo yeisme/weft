@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { ThemeSwatchIcon } from '../components/icons/WeftIcons'
 import { Tooltip } from '../components/ui/Tooltip'
 import { useI18n, type TranslationKey } from '../i18n'
@@ -20,9 +21,37 @@ export function ThemeSwitcher({
   const theme = useUIStore((s) => s.theme)
   const setTheme = useUIStore((s) => s.setTheme)
   const [open, setOpen] = useState(false)
+  const [popoverPos, setPopoverPos] = useState<{ top: number; left: number }>({ top: 0, left: 12 })
   const rootRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const popoverRef = useRef<HTMLDivElement>(null)
   const optionRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+
+  useLayoutEffect(() => {
+    if (!open || !triggerRef.current || typeof window === 'undefined') return
+    const update = () => {
+      const triggerEl = triggerRef.current
+      if (!triggerEl) return
+      const rect = triggerEl.getBoundingClientRect()
+      const popWidth = 336
+      const popHeight = popoverRef.current?.offsetHeight || 136
+      const rawLeft = popoverAlign === 'left' ? rect.left : rect.right - popWidth
+      const left = Math.max(12, Math.min(rawLeft, window.innerWidth - popWidth - 12))
+      let top = rect.bottom + 8
+      if (top + popHeight > window.innerHeight - 12 && rect.top - popHeight - 8 >= 12) {
+        top = rect.top - popHeight - 8
+      }
+      top = Math.max(12, Math.min(top, window.innerHeight - popHeight - 12))
+      setPopoverPos({ top, left })
+    }
+    update()
+    window.addEventListener('resize', update)
+    window.addEventListener('scroll', update, true)
+    return () => {
+      window.removeEventListener('resize', update)
+      window.removeEventListener('scroll', update, true)
+    }
+  }, [open, popoverAlign])
 
   useEffect(() => {
     if (!open) return
@@ -30,9 +59,11 @@ export function ThemeSwitcher({
     currentBtn?.focus()
 
     const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setOpen(false)
+      const target = e.target as Node
+      if (rootRef.current?.contains(target) || popoverRef.current?.contains(target)) {
+        return
       }
+      setOpen(false)
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -98,36 +129,39 @@ export function ThemeSwitcher({
         </button>
       </Tooltip>
 
-      {open && (
-        <div
-          role="menu"
-          aria-label={t('theme.selectorTitle')}
-          data-testid="theme-switcher-popover"
-          data-popover-open="true"
-          className={`weft-glass-float absolute top-full z-[80] mt-2 w-[336px] rounded-[var(--radius-card,14px)] border border-[var(--line-strong)] p-2.5 shadow-[var(--shadow-float)] ${
-            popoverAlign === 'left' ? 'left-0' : 'right-0'
-          }`}
-        >
-          <div className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-3)]">
-            {t('theme.selectorTitle')}
-          </div>
-          <div className="grid grid-cols-5 gap-1">
-            {STUDIO_THEMES.map((themeId, index) => (
-              <ThemePreviewCard
-                key={themeId}
-                themeId={themeId}
-                label={t(`theme.${themeId}` as TranslationKey)}
-                selected={theme === themeId}
-                onSelect={handleSelect}
-                onKeyDown={(e) => handleOptionKeyDown(e, index)}
-                buttonRef={(el) => {
-                  optionRefs.current[themeId] = el
-                }}
-              />
-            ))}
-          </div>
-        </div>
-      )}
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            role="menu"
+            aria-label={t('theme.selectorTitle')}
+            data-testid="theme-switcher-popover"
+            data-popover-open="true"
+            style={{ position: 'fixed', top: popoverPos.top, left: popoverPos.left, zIndex: 80 }}
+            className="weft-glass-float w-[336px] max-w-[calc(100vw-24px)] rounded-[var(--radius-card,14px)] border border-[var(--line-strong)] p-2.5 shadow-[var(--shadow-float)]"
+          >
+            <div className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-3)]">
+              {t('theme.selectorTitle')}
+            </div>
+            <div className="grid grid-cols-5 gap-1">
+              {STUDIO_THEMES.map((themeId, index) => (
+                <ThemePreviewCard
+                  key={themeId}
+                  themeId={themeId}
+                  label={t(`theme.${themeId}` as TranslationKey)}
+                  selected={theme === themeId}
+                  onSelect={handleSelect}
+                  onKeyDown={(e) => handleOptionKeyDown(e, index)}
+                  buttonRef={(el) => {
+                    optionRefs.current[themeId] = el
+                  }}
+                />
+              ))}
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }

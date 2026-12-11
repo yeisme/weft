@@ -154,7 +154,10 @@ export function AppShell() {
         </main>
 
         {dockStack.agentBar.visible && <FloatingAgentBar activeQuery={urlParams.q} />}
-        <FloatingMiniPlayer liftForAgentBar={dockStack.miniPlayer.liftForAgentBar} />
+        <FloatingMiniPlayer
+          liftForAgentBar={dockStack.miniPlayer.liftForAgentBar}
+          anchorLeft={location.pathname.startsWith('/tasks')}
+        />
       </div>
 
       {!isMobile && !zenMode && rightDrawer}
