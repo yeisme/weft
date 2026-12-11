@@ -1,23 +1,28 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Home, Music2, Plus, UserRound, type LucideIcon } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
+import { DynamicPill } from '../components/ui/DynamicPill'
 import { useMusicMobileT, type MusicMobileKey } from '../i18n/m17MusicMobileCopy'
 import { useUIStore } from '../state/ui'
 
 interface NavTarget {
+  key: 'home' | 'music' | 'profile'
   to: string
   label: MusicMobileKey
   Icon: LucideIcon
   isActive: (pathname: string) => boolean
 }
 
-const TARGETS: readonly NavTarget[] = [
+const LEFT_TARGETS: readonly NavTarget[] = [
   {
+    key: 'home',
     to: '/library',
     label: 'mobileHome',
     Icon: Home,
     isActive: (pathname) => pathname === '/' || pathname.startsWith('/library'),
   },
   {
+    key: 'music',
     to: '/music',
     label: 'mobileMusic',
     Icon: Music2,
@@ -25,37 +30,39 @@ const TARGETS: readonly NavTarget[] = [
   },
 ]
 
-const PROFILE: NavTarget = {
+const PROFILE_TARGET: NavTarget = {
+  key: 'profile',
   to: '/sync',
   label: 'mobileProfile',
   Icon: UserRound,
   isActive: (pathname) => pathname.startsWith('/sync'),
 }
 
-function NavLinkItem({ target, pathname }: { target: NavTarget; pathname: string }) {
+function NavLinkItem({
+  target,
+  active,
+  itemRef,
+}: {
+  target: NavTarget
+  active: boolean
+  itemRef: (el: HTMLAnchorElement | null) => void
+}) {
   const t = useMusicMobileT()
-  const active = target.isActive(pathname)
   return (
     <Link
+      ref={itemRef}
       to={target.to}
       aria-current={active ? 'page' : undefined}
-      className="flex min-h-11 min-w-[4.5rem] flex-col items-center justify-center gap-0.5 rounded-2xl px-3 py-1 text-[11px] font-medium text-[var(--ink)]"
+      className="relative z-[1] flex min-h-11 min-w-[4.25rem] flex-col items-center justify-center gap-0.5 rounded-full px-3 py-1 text-[11px] font-medium text-[var(--ink)] transition-transform duration-[var(--dur-micro)] active:scale-[0.96]"
     >
-      <span
-        className={`flex h-7 w-14 items-center justify-center rounded-full transition-colors ${
-          active ? 'bg-[var(--bg-active)]' : ''
-        }`}
-      >
-        <target.Icon className="h-[22px] w-[22px]" strokeWidth={active ? 2.4 : 1.8} />
-      </span>
+      <target.Icon className="h-[20px] w-[20px]" strokeWidth={active ? 2.4 : 1.8} />
       <span className={active ? 'font-semibold' : 'text-[var(--ink-2)]'}>{t(target.label)}</span>
     </Link>
   )
 }
 
 /**
- * Phone-only tab bar. z-[50]: it sits under the mini-player (55), sheets (72) and modals (75).
- * Its height is `--mobile-nav-h` plus the home-indicator inset; AppShell reserves exactly that.
+ * Floating glass capsule tab bar for phones. z-[50] sits under mini-player (55), sheets (72) and modals (75).
  */
 export function MobileBottomNav() {
   const t = useMusicMobileT()
@@ -63,28 +70,111 @@ export function MobileBottomNav() {
   const daemonReadonly = useUIStore((state) => state.daemonReadonly)
   const openQuickCreate = useUIStore((state) => state.openQuickCreate)
 
+  const pillRef = useRef<HTMLDivElement | null>(null)
+  const itemRefs = useRef<Record<string, HTMLAnchorElement | null>>({})
+  const [indicator, setIndicator] = useState<{ left: number; width: number }>({ left: 0, width: 0 })
+  const [ready, setReady] = useState(false)
+  const [keyboardOpen, setKeyboardOpen] = useState(false)
+
+  const activeKey =
+    [...LEFT_TARGETS, PROFILE_TARGET].find((item) => item.isActive(pathname))?.key ?? null
+
+  const measure = useCallback(() => {
+    if (!activeKey) {
+      setIndicator((prev) => (prev.width === 0 ? prev : { left: 0, width: 0 }))
+      return
+    }
+    const el = itemRefs.current[activeKey]
+    if (!el) return
+    const left = el.offsetLeft + Math.max(0, (el.offsetWidth - 56) / 2)
+    const width = Math.min(56, el.offsetWidth)
+    setIndicator((prev) => (prev.left === left && prev.width === width ? prev : { left, width }))
+  }, [activeKey])
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      measure()
+      setReady(true)
+    })
+    const el = pillRef.current
+    if (!el || typeof ResizeObserver === 'undefined') {
+      return () => cancelAnimationFrame(raf)
+    }
+    const observer = new ResizeObserver(() => measure())
+    observer.observe(el)
+    return () => {
+      cancelAnimationFrame(raf)
+      observer.disconnect()
+    }
+  }, [measure])
+
+  useEffect(() => {
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null
+    if (!vv) return
+    const check = () => setKeyboardOpen(vv.height < window.innerHeight * 0.75)
+    check()
+    vv.addEventListener('resize', check)
+    return () => vv.removeEventListener('resize', check)
+  }, [])
+
+  if (keyboardOpen) return null
+
   return (
     <nav
       aria-label={t('mainNav')}
       data-testid="mobile-bottom-nav"
-      className="fixed inset-x-0 bottom-0 z-[50] border-t border-[var(--line)] bg-[var(--bg-glass-strong)] pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-[50] px-4 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:hidden"
     >
-      <div className="mx-auto flex h-[var(--mobile-nav-h)] max-w-md items-center justify-around px-2">
-        {TARGETS.map((target) => (
-          <NavLinkItem key={target.to} target={target} pathname={pathname} />
-        ))}
-        <button
-          type="button"
-          data-testid="mobile-create"
-          aria-label={t('mobileCreate')}
-          title={t('mobileCreate')}
-          disabled={daemonReadonly}
-          onClick={() => openQuickCreate('menu')}
-          className="flex h-11 w-14 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-fg)] shadow-[var(--shadow-card)] transition-transform active:scale-95 disabled:opacity-40"
+      <div ref={pillRef} className="mx-auto max-w-md">
+        <DynamicPill
+          state="engaged"
+          className="pointer-events-auto relative h-14 w-full justify-around px-2 shadow-[var(--shadow-float)]"
         >
-          <Plus className="h-6 w-6" strokeWidth={2.4} />
-        </button>
-        <NavLinkItem target={PROFILE} pathname={pathname} />
+          {indicator.width > 0 && (
+            <span
+              aria-hidden="true"
+              style={{
+                transform: `translateX(${indicator.left}px)`,
+                width: `${indicator.width}px`,
+              }}
+              className={`pointer-events-none absolute top-1.5 left-0 h-8 rounded-full bg-[var(--bg-active)] motion-reduce:transition-none ${
+                ready
+                  ? 'transition-[transform,width] duration-[var(--dur-drawer)] ease-[var(--ease-spring)]'
+                  : ''
+              }`}
+            />
+          )}
+
+          {LEFT_TARGETS.map((target) => (
+            <NavLinkItem
+              key={target.key}
+              target={target}
+              active={activeKey === target.key}
+              itemRef={(el) => {
+                itemRefs.current[target.key] = el
+              }}
+            />
+          ))}
+
+          <button
+            type="button"
+            data-testid="mobile-create"
+            aria-label={t('mobileCreate')}
+            disabled={daemonReadonly}
+            onClick={() => openQuickCreate('menu')}
+            className="relative z-[1] flex h-11 w-11 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-fg)] shadow-[var(--shadow-card)] transition-transform duration-[var(--dur-micro)] active:scale-[0.96] disabled:opacity-40 cursor-pointer"
+          >
+            <Plus className="h-5 w-5" strokeWidth={2.4} />
+          </button>
+
+          <NavLinkItem
+            target={PROFILE_TARGET}
+            active={activeKey === PROFILE_TARGET.key}
+            itemRef={(el) => {
+              itemRefs.current[PROFILE_TARGET.key] = el
+            }}
+          />
+        </DynamicPill>
       </div>
     </nav>
   )

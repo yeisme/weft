@@ -1,4 +1,11 @@
-import type { ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
 
 export interface SegmentedPillOption<T extends string> {
   value: T
@@ -19,8 +26,8 @@ export interface SegmentedPillProps<T extends string> {
 }
 
 const SIZE_CLASSES: Record<'xs' | 'sm', string> = {
-  xs: 'h-6 px-2 text-[11px] gap-1',
-  sm: 'h-7 px-2.5 text-xs gap-1.5',
+  xs: 'h-11 md:h-6 px-2 text-[11px] gap-1',
+  sm: 'h-11 md:h-7 px-2.5 text-xs gap-1.5',
 }
 
 export function SegmentedPill<T extends string>({
@@ -31,26 +38,107 @@ export function SegmentedPill<T extends string>({
   className = '',
   ariaLabel,
 }: SegmentedPillProps<T>) {
+  const trackRef = useRef<HTMLDivElement | null>(null)
+  const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+  const [indicator, setIndicator] = useState<{ left: number; width: number }>({ left: 0, width: 0 })
+  const [ready, setReady] = useState(false)
+
+  const measure = useCallback(() => {
+    const activeBtn = buttonRefs.current[value]
+    if (!activeBtn) {
+      setIndicator((prev) => (prev.width === 0 ? prev : { left: 0, width: 0 }))
+      return
+    }
+    const left = activeBtn.offsetLeft
+    const width = activeBtn.offsetWidth
+    setIndicator((prev) => (prev.left === left && prev.width === width ? prev : { left, width }))
+  }, [value])
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      measure()
+      setReady(true)
+    })
+    const track = trackRef.current
+    if (!track || typeof ResizeObserver === 'undefined') {
+      return () => cancelAnimationFrame(raf)
+    }
+    const observer = new ResizeObserver(() => measure())
+    observer.observe(track)
+    return () => {
+      cancelAnimationFrame(raf)
+      observer.disconnect()
+    }
+  }, [measure, options])
+
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const enabledIndices = options
+      .map((opt, idx) => (!opt.disabled ? idx : -1))
+      .filter((idx) => idx >= 0)
+    if (enabledIndices.length === 0) return
+
+    let targetIdx: number | null = null
+    if (event.key === 'ArrowRight') {
+      const pos = enabledIndices.indexOf(index)
+      targetIdx = enabledIndices[(pos + 1) % enabledIndices.length]
+    } else if (event.key === 'ArrowLeft') {
+      const pos = enabledIndices.indexOf(index)
+      targetIdx = enabledIndices[(pos - 1 + enabledIndices.length) % enabledIndices.length]
+    } else if (event.key === 'Home') {
+      targetIdx = enabledIndices[0]
+    } else if (event.key === 'End') {
+      targetIdx = enabledIndices[enabledIndices.length - 1]
+    }
+    if (targetIdx === null) return
+
+    event.preventDefault()
+    const targetOpt = options[targetIdx]
+    if (targetOpt) {
+      buttonRefs.current[targetOpt.value]?.focus()
+      onChange(targetOpt.value)
+    }
+  }
+
   return (
     <div
+      ref={trackRef}
       role="group"
       aria-label={ariaLabel}
-      className={`inline-flex items-center gap-0.5 rounded-[10px] border border-[var(--line)] bg-[var(--bg-well)] p-0.5 ${className}`}
+      data-ready={ready ? 'true' : undefined}
+      className={`relative inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-well)] p-0.5 ${className}`}
     >
-      {options.map((opt) => {
+      {indicator.width > 0 && (
+        <span
+          aria-hidden="true"
+          style={{
+            transform: `translateX(${indicator.left}px)`,
+            width: `${indicator.width}px`,
+          }}
+          className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0 rounded-[var(--radius-control-sm,8px)] border border-[var(--line)] bg-[var(--bg-surface)] shadow-xs motion-reduce:transition-none ${
+            ready
+              ? 'transition-[transform,width] duration-[var(--dur-popover)] ease-[var(--ease-spring)]'
+              : ''
+          }`}
+        />
+      )}
+      {options.map((opt, index) => {
         const active = opt.value === value
         return (
           <button
             key={opt.value}
+            ref={(el) => {
+              buttonRefs.current[opt.value] = el
+            }}
             type="button"
             data-testid={opt.testId}
             aria-pressed={active}
             disabled={opt.disabled}
             onClick={() => onChange(opt.value)}
-            className={`inline-flex items-center justify-center whitespace-nowrap rounded-[8px] border font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 cursor-pointer ${SIZE_CLASSES[size]} ${
+            onKeyDown={(e) => onKeyDown(e, index)}
+            className={`relative z-[1] inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-[var(--radius-control-sm,8px)] border border-transparent font-medium transition-colors duration-[var(--dur-micro)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 cursor-pointer ${SIZE_CLASSES[size]} ${
               active
-                ? 'border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink)] shadow-xs'
-                : 'border-transparent text-[var(--ink-2)] hover:text-[var(--ink)]'
+                ? 'text-[var(--ink)]'
+                : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
             }`}
           >
             {opt.icon && <span className="flex shrink-0 items-center">{opt.icon}</span>}

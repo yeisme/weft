@@ -1,29 +1,21 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import {
-  ArrowLeft,
-  CheckSquare,
-  FolderSearch,
-  Globe,
-  Hammer,
-  LayoutGrid,
-  Upload,
-} from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { Modal } from '../components/ui/Modal'
 import { SegmentedPill } from '../components/ui/SegmentedPill'
+import { DEFAULT_SWATCH_HEX, PAPER_SWATCHES } from '../design/swatches'
 import { useI18n } from '../i18n'
 import { useUIStore, type QuickCreateActionId } from '../state/ui'
+import { QuickCreateMenu } from './QuickCreateMenu'
 import { executeQuickCreate, type ResearchSchedule } from './quickCreateSubmit'
 
-const TOPIC_COLORS = ['#2563eb', '#059669', '#c27803', '#dc2626', '#475569'] as const
-
 const FIELD_CLS =
-  'h-9 w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--ink)] focus:border-[var(--line-strong)] focus:outline-none'
+  'h-9 w-full rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--ink)] focus:border-[var(--line-strong)] focus:outline-none'
 
 export function QuickCreateModal() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const qc = useQueryClient()
   const navigate = useNavigate()
 
@@ -49,7 +41,7 @@ export function QuickCreateModal() {
   const [watchSchedule, setWatchSchedule] = useState<ResearchSchedule>('daily')
   const [watchPrompt, setWatchPrompt] = useState('')
   const [taskPriority, setTaskPriority] = useState<'p0' | 'p1' | 'p2' | 'p3'>('p1')
-  const [topicColor, setTopicColor] = useState<string>(TOPIC_COLORS[0])
+  const [topicColor, setTopicColor] = useState<string>(DEFAULT_SWATCH_HEX)
   const [smartQuery, setSmartQuery] = useState('stage:curated rating:>=4')
 
   const resetAndClose = () => {
@@ -68,21 +60,6 @@ export function QuickCreateModal() {
     { value: 'daily' as ResearchSchedule, label: t('quickCreate.scheduleDaily') },
     { value: 'weekly' as ResearchSchedule, label: t('quickCreate.scheduleWeekly') },
   ] as const
-
-  const actionCards: Array<{
-    id: Exclude<QuickCreateActionId, 'menu'>
-    title: string
-    desc: string
-    shortcut?: string
-    icon: typeof Upload
-  }> = [
-    { id: 'local', title: t('quickCreate.actionLocal'), desc: t('quickCreate.actionLocalDesc'), shortcut: '⌘N', icon: Upload },
-    { id: 'url', title: t('quickCreate.actionUrl'), desc: t('quickCreate.actionUrlDesc'), shortcut: '⌥⇧U', icon: Globe },
-    { id: 'task', title: t('quickCreate.actionTask'), desc: t('quickCreate.actionTaskDesc'), shortcut: '⌥⇧T', icon: CheckSquare },
-    { id: 'topic', title: t('quickCreate.actionTopic'), desc: t('quickCreate.actionTopicDesc'), shortcut: '⌥⇧P', icon: LayoutGrid },
-    { id: 'project', title: t('quickCreate.actionProject'), desc: t('quickCreate.actionProjectDesc'), shortcut: '⌥⇧B', icon: Hammer },
-    { id: 'smart_folder', title: t('quickCreate.actionSmartFolder'), desc: t('quickCreate.actionSmartFolderDesc'), icon: FolderSearch },
-  ]
 
   const handleChooseAction = (id: Exclude<QuickCreateActionId, 'menu'>) => {
     if (id === 'local') {
@@ -135,44 +112,7 @@ export function QuickCreateModal() {
     >
       <div data-testid="quick-create-modal" className="text-xs">
         {step === 'menu' ? (
-          <div className="space-y-3">
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {actionCards.map((item) => {
-                const Icon = item.icon
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    data-testid={`quick-create-action-${item.id}`}
-                    onClick={() => handleChooseAction(item.id)}
-                    className="flex items-start gap-2.5 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] p-3 text-left transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--bg-hover)] cursor-pointer"
-                  >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] text-[var(--ink)]">
-                      <Icon className="h-4 w-4" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center justify-between gap-1.5">
-                        <span className="truncate font-semibold text-[var(--ink)]">
-                          {item.title}
-                        </span>
-                        {item.shortcut && (
-                          <kbd className="rounded-[5px] border border-[var(--line)] bg-[var(--bg-well)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-3)]">
-                            {item.shortcut}
-                          </kbd>
-                        )}
-                      </span>
-                      <span className="mt-0.5 block text-[11px] leading-snug text-[var(--ink-2)]">
-                        {item.desc}
-                      </span>
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-            <div className="text-right font-mono text-[10px] text-[var(--ink-3)]">
-              {t('quickCreate.shortcutHint')}
-            </div>
-          </div>
+          <QuickCreateMenu onChoose={handleChooseAction} />
         ) : (
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
             <button
@@ -275,17 +215,17 @@ export function QuickCreateModal() {
                   placeholder={t('quickCreate.topicNamePlaceholder')}
                   className={FIELD_CLS}
                 />
-                <div className="flex items-center gap-1.5">
-                  {TOPIC_COLORS.map((hex) => (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {PAPER_SWATCHES.map((swatch) => (
                     <button
-                      key={hex}
+                      key={swatch.id}
                       type="button"
-                      onClick={() => setTopicColor(hex)}
-                      aria-label={hex}
+                      onClick={() => setTopicColor(swatch.hex)}
+                      aria-label={locale === 'zh-CN' ? swatch.zh : swatch.en}
                       className={`h-5 w-5 rounded-full border cursor-pointer ${
-                        topicColor === hex ? 'ring-2 ring-[var(--focus-ring)]' : 'border-black/15'
+                        topicColor === swatch.hex ? 'ring-2 ring-[var(--focus-ring)]' : 'border-black/15'
                       }`}
-                      style={{ backgroundColor: hex }}
+                      style={{ backgroundColor: swatch.hex }}
                     />
                   ))}
                 </div>
