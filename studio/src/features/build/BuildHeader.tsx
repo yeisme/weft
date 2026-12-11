@@ -1,5 +1,8 @@
 import { useRef, useState } from 'react'
-import { ArrowRight, Check, ChevronDown, Download, FileText, History, Languages, Layers, ListChecks, Loader2, Pilcrow, Plus, Save, Sparkles, Trash2 } from 'lucide-react'
+import {
+  ArrowDownToLine, ArrowRight, ArrowUpToLine, Check, ChevronDown, Download, FileText, History,
+  Languages, Layers, ListChecks, Loader2, Pilcrow, Plus, Save, Search, Sparkles, Trash2,
+} from 'lucide-react'
 import type { TranslationDTO, TranslationLocale } from '../../api/endpoints/translate'
 import type { CreatorProjectDTO, ProjectStage } from '../../api/types.gen'
 import { BilingualBar, type BilingualViewMode } from '../../components/translation/BilingualBar'
@@ -7,6 +10,7 @@ import { TopBarSlot } from '../../components/ui/TopBarSlot'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
 import { useDocsT } from '../../i18n/m18DocsCopy'
+import { useM20EditorT } from '../../i18n/m20EditorCopy'
 import { useMdBuildT } from '../../i18n/mdBuildCopy'
 import { useUIStore } from '../../state/ui'
 import { LinkedAssetsPopoverButton } from './BuildHeaderPopovers'
@@ -78,6 +82,9 @@ export interface BuildHeaderProps {
   docIcon?: string
   /** Smoothly scrolls the document back to its top (the sticky title is a button). */
   onScrollToTop: () => void
+  onScrollToBottom?: () => void
+  onOpenFindReplace?: () => void
+  onOpenExportModal?: () => void
 }
 
 /** No display utility here: the owner composes `hidden md:inline-flex` so the two never fight. */
@@ -123,6 +130,7 @@ export function BuildHeader(props: BuildHeaderProps) {
   const { ct } = useCraftT()
   const { mbt } = useMdBuildT()
   const dt = useDocsT()
+  const mt = useM20EditorT()
   const [moreOpen, setMoreOpen] = useState(false)
   const [stageOpen, setStageOpen] = useState(false)
   const [langOpen, setLangOpen] = useState(false)
@@ -138,6 +146,7 @@ export function BuildHeader(props: BuildHeaderProps) {
     onPromoteMonetize, onDelete, bilingualView, onChangeBilingualView, translations, bilingualTarget,
     editorMode, onChangeEditorMode, formatBarOpen, onToggleFormatBar, onInsertAssetRef, onOpenHistory,
     onUpdated, paragraphFocus, onParagraphFocusChange, docTitle, docIcon, onScrollToTop,
+    onScrollToBottom, onOpenFindReplace, onOpenExportModal,
   } = props
   // Never hide the switcher while its popover is open: the popover anchors to the trigger.
   const showStickyTitle = titleStuck && !switcherOpen
@@ -151,6 +160,10 @@ export function BuildHeader(props: BuildHeaderProps) {
     { id: 'assets', label: dt('headerLinkedAssets'), icon: <Layers className="h-3.5 w-3.5" />, trailing: <span className="font-mono text-[10px] tabular-nums text-[var(--ink-3)]">{(project.assets ?? []).length}</span>, onSelect: () => { setMoreOpen(false); setAssetsSignal((n) => n + 1) } },
     { id: 'sync', label: dt('headerSyncTasks'), icon: <ListChecks className="h-3.5 w-3.5" />, disabled: readOnly || syncingTasks, onSelect: () => { setMoreOpen(false); onSyncTasks() } },
     { id: 'export', label: dt('headerExport'), icon: <Download className="h-3.5 w-3.5" />, onSelect: () => { setMoreOpen(false); onExportMarkdown() } },
+    ...(onOpenExportModal ? [{ id: 'exportModal' as const, label: mt('export.menuAction'), icon: <Download className="h-3.5 w-3.5" />, onSelect: () => { setMoreOpen(false); onOpenExportModal() } }] : []),
+    ...(onOpenFindReplace ? [{ id: 'find' as const, label: mt('find.menuAction'), icon: <Search className="h-3.5 w-3.5" />, onSelect: () => { setMoreOpen(false); onOpenFindReplace() } }] : []),
+    { id: 'jumpTop', label: mt('jump.top'), icon: <ArrowUpToLine className="h-3.5 w-3.5" />, onSelect: () => { setMoreOpen(false); onScrollToTop() } },
+    ...(onScrollToBottom ? [{ id: 'jumpBottom' as const, label: mt('jump.bottom'), icon: <ArrowDownToLine className="h-3.5 w-3.5" />, onSelect: () => { setMoreOpen(false); onScrollToBottom() } }] : []),
     { id: 'format', label: dt('headerFormatBar'), icon: <Pilcrow className="h-3.5 w-3.5" />, trailing: <span className="font-mono text-[10px] text-[var(--ink-3)]">{formatBarOpen ? '●' : '○'}</span>, disabled: !canFormat, onSelect: () => { setMoreOpen(false); onToggleFormatBar() } },
     { id: 'history', label: dt('headerHistory'), icon: <History className="h-3.5 w-3.5" />, onSelect: () => { setMoreOpen(false); onOpenHistory() } },
     { id: 'summary', label: dt('headerEditSummary'), icon: <Pilcrow className="h-3.5 w-3.5" />, disabled: readOnly, onSelect: () => { setMoreOpen(false); onToggleSummary() } },

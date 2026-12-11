@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { useM20EditorT } from '../../i18n/m20EditorCopy'
 import { useUIStore } from '../../state/ui'
 
 /** `--cover-progress` runs 0 → 1 over the first 140px of scroll. */
@@ -29,7 +30,9 @@ export function DocScrollRegion({
   children: ReactNode
 }) {
   const setScrolledPastTitle = useUIStore((s) => s.setBuildScrolledPastTitle)
+  const mt = useM20EditorT()
   const headerRef = useRef<HTMLDivElement>(null)
+  const progressBarRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const root = scrollRef.current
@@ -38,9 +41,12 @@ export function DocScrollRegion({
     let raf = 0
     let past = false
     let lastProgress = ''
+    let lastReadPct = ''
     const sync = () => {
       raf = 0
       const progress = Math.min(1, Math.max(0, root.scrollTop / COVER_COLLAPSE_PX)).toFixed(3)
+      const maxScroll = Math.max(0, root.scrollHeight - root.clientHeight)
+      const readPct = maxScroll > 0 ? Math.min(100, Math.max(0, (root.scrollTop / maxScroll) * 100)).toFixed(1) : '0'
       // Measure first, write after: reading layout after a style write would force a recalc every frame.
       const anchor = titleAnchorRef?.current?.getBoundingClientRect()
       const measurable = Boolean(anchor && anchor.height > 0)
@@ -48,6 +54,10 @@ export function DocScrollRegion({
       if (cover && progress !== lastProgress) {
         lastProgress = progress
         cover.style.setProperty('--cover-progress', progress)
+      }
+      if (progressBarRef.current && readPct !== lastReadPct) {
+        lastReadPct = readPct
+        progressBarRef.current.style.width = `${readPct}%`
       }
       if (!measurable) return
       const next = past ? gap < TITLE_RELEASE_PX : gap <= 0
@@ -73,10 +83,21 @@ export function DocScrollRegion({
     <div
       ref={scrollRef}
       data-testid="build-doc-scroll"
-      className={`weft-paper flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto ${
+      className={`weft-paper relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto ${
         surface === 'surface' ? 'bg-[var(--bg-surface)]' : 'bg-[var(--bg-canvas)]'
       }`}
     >
+      <div
+        aria-label={mt('stats.progressAria')}
+        className="pointer-events-none sticky top-0 z-20 h-[2px] w-full shrink-0 bg-transparent"
+      >
+        <div
+          ref={progressBarRef}
+          data-testid="doc-reading-progress"
+          className="h-full bg-[var(--signal)] transition-[width] duration-75"
+          style={{ width: '0%' }}
+        />
+      </div>
       {header && (
         <div ref={headerRef} data-testid="build-doc-header" className="shrink-0">
           {header}

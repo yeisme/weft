@@ -13,6 +13,8 @@ import { formatReadableWeftRef } from '../../components/markdown/markdownTokens'
 import { useAgentT } from '../../i18n/m18AgentCopy'
 import { useUIStore } from '../../state/ui'
 import { applyMarkdownSnippet } from './buildMarkdownUtils'
+import { BuildExportModal } from './BuildExportModal'
+import { BuildFindReplaceBar } from './BuildFindReplaceBar'
 import { BuildHeader } from './BuildHeader'
 import { registerBuildDocInserter, type BuildDocInsertResult } from './buildDocInsert'
 import { useDocsT } from '../../i18n/m18DocsCopy'
@@ -67,6 +69,9 @@ export function ProjectEditor(props: ProjectEditorProps) {
   const undo = useProjectDocUndo(project.id, draft.doc, draft.setDoc)
   const zen = useZenMode()
   const [summaryOpen, setSummaryOpen] = useState(Boolean(draft.summary.trim()))
+  const [findOpen, setFindOpen] = useState(false)
+  const [findReplaceMode, setFindReplaceMode] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
   const frontmatterEntries = useMemo(() => readFrontmatterEntries(draft.doc), [draft.doc])
   const docIcon = useMemo(() => readDocFrontmatter(draft.doc).icon, [draft.doc])
   const linkedAssetsCount = draft.projectAssets.length
@@ -100,6 +105,31 @@ export function ProjectEditor(props: ProjectEditorProps) {
     if (!el) return
     if (typeof el.scrollTo === 'function') el.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
     else el.scrollTop = 0
+  }, [])
+
+  const scrollDocToBottom = useCallback(() => {
+    const el = docScrollRef.current
+    if (!el) return
+    if (typeof el.scrollTo === 'function') el.scrollTo({ top: el.scrollHeight, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+    else el.scrollTop = el.scrollHeight
+  }, [])
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return
+      const key = e.key.toLowerCase()
+      if (key === 'f') {
+        e.preventDefault()
+        setFindReplaceMode(false)
+        setFindOpen(true)
+      } else if (key === 'h') {
+        e.preventDefault()
+        setFindReplaceMode(true)
+        setFindOpen(true)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
   /** #25 `icon` / `cover_y` live in frontmatter; every other key is preserved verbatim. */
@@ -178,6 +208,22 @@ export function ProjectEditor(props: ProjectEditorProps) {
         docTitle={draft.title}
         docIcon={docIcon}
         onScrollToTop={scrollDocToTop}
+        onScrollToBottom={scrollDocToBottom}
+        onOpenFindReplace={() => {
+          setFindReplaceMode(true)
+          setFindOpen(true)
+        }}
+        onOpenExportModal={() => setExportOpen(true)}
+      />
+
+      <BuildFindReplaceBar
+        open={findOpen}
+        initialReplaceOpen={findReplaceMode}
+        doc={draft.doc}
+        readOnly={readOnly}
+        textareaRef={textareaRef}
+        onCommitDoc={undo.commitDoc}
+        onClose={() => setFindOpen(false)}
       />
 
       <ProjectDocumentBody
@@ -213,6 +259,14 @@ export function ProjectEditor(props: ProjectEditorProps) {
         readOnly={readOnly}
         current={{ title: draft.title, summary: draft.summary, doc: draft.doc }}
         onApply={draft.applySnapshot}
+      />
+
+      <BuildExportModal
+        open={exportOpen}
+        title={draft.title}
+        slug={project.slug}
+        markdown={draft.doc}
+        onClose={() => setExportOpen(false)}
       />
 
       {/* #28 aria-live announcement + the 24px translucent exit affordance (top-right) */}

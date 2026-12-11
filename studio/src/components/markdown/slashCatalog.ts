@@ -1,27 +1,36 @@
 import {
   AlertTriangle,
   Bookmark,
+  Calendar,
   CheckSquare,
   ChevronRightSquare,
   Code2,
+  Film,
   Heading1,
   Heading2,
   Heading3,
   Info,
+  LayoutGrid,
   Lightbulb,
+  ListTree,
   Minus,
   Music,
+  Shapes,
+  Sigma,
   Table2,
 } from 'lucide-react'
 import type { TranslatorFn } from '../../i18n'
 import { useI18n, useI18nStore } from '../../i18n'
 import { translateDocs, useDocsT } from '../../i18n/m18DocsCopy'
+import { formatM20EditorCopy, type M20EditorCopyKey } from '../../i18n/m20EditorCopy'
 import type { SlashCommandItem } from './MarkdownMentionList'
 
 interface SlashEntry {
   id: string
-  labelKey: Parameters<TranslatorFn>[0]
-  descKey: Parameters<TranslatorFn>[0]
+  labelKey?: Parameters<TranslatorFn>[0]
+  descKey?: Parameters<TranslatorFn>[0]
+  m20LabelKey?: M20EditorCopyKey
+  m20DescKey?: M20EditorCopyKey
   /** zh + en search terms so `/标题`, `/heading` and `/h2` all land on the same block. */
   keywords: string
   icon: SlashCommandItem['icon']
@@ -142,6 +151,81 @@ export const SLASH_ENTRIES: readonly SlashEntry[] = [
     icon: Music,
     build: () => ({ snippet: '@', openMention: true }),
   },
+  {
+    id: 'math',
+    m20LabelKey: 'slash.math',
+    m20DescKey: 'slash.mathDesc',
+    keywords: 'math latex katex formula equation 公式 数学',
+    icon: Sigma,
+    build: () => ({ snippet: '$$\nE = mc^2\n$$', caretOffset: 3 }),
+  },
+  {
+    id: 'svg',
+    m20LabelKey: 'slash.svg',
+    m20DescKey: 'slash.svgDesc',
+    keywords: 'svg weft-svg diagram vector chart 矢量图 图表',
+    icon: Shapes,
+    build: () => ({
+      snippet:
+        '```weft-svg\n<svg viewBox="0 0 240 120" xmlns="http://www.w3.org/2000/svg">\n  <rect x="16" y="16" width="208" height="88" rx="12" fill="none" stroke="currentColor" stroke-width="2" />\n  <text x="120" y="66" text-anchor="middle" font-size="14" fill="currentColor">Diagram</text>\n</svg>\n```',
+      caretOffset: 12,
+    }),
+  },
+  {
+    id: 'ui',
+    m20LabelKey: 'slash.ui',
+    m20DescKey: 'slash.uiDesc',
+    keywords: 'ui weft-ui metrics card dashboard 卡片 指标 面板',
+    icon: LayoutGrid,
+    build: () => ({
+      snippet:
+        '```weft-ui\n{\n  "type": "metrics",\n  "items": [\n    { "label": "Metric A", "value": "98%", "delta": "+4%" },\n    { "label": "Metric B", "value": "1.2s", "delta": "-0.3s" }\n  ]\n}\n```',
+      caretOffset: 11,
+    }),
+  },
+  {
+    id: 'table-3x3',
+    m20LabelKey: 'slash.table',
+    m20DescKey: 'slash.tableDesc',
+    keywords: 'table 3x3 grid 表格 三列',
+    icon: Table2,
+    build: (t) => {
+      const c1 = t('mdx.slash.tableCol1')
+      const c2 = t('mdx.slash.tableCol2')
+      const c3 = 'Col 3'
+      const snippet = `| ${c1} | ${c2} | ${c3} |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |`
+      return { snippet, caretOffset: snippet.indexOf('|  |') + 2 }
+    },
+  },
+  {
+    id: 'toc',
+    m20LabelKey: 'slash.toc',
+    m20DescKey: 'slash.tocDesc',
+    keywords: 'toc contents outline 目录 大纲',
+    icon: ListTree,
+    build: () => ({ snippet: '[TOC]\n' }),
+  },
+  {
+    id: 'date',
+    m20LabelKey: 'slash.date',
+    m20DescKey: 'slash.dateDesc',
+    keywords: 'date today iso 日期 今天',
+    icon: Calendar,
+    build: () => {
+      const now = new Date()
+      const pad = (n: number) => String(n).padStart(2, '0')
+      const iso = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+      return { snippet: iso }
+    },
+  },
+  {
+    id: 'video',
+    m20LabelKey: 'slash.video',
+    m20DescKey: 'slash.videoDesc',
+    keywords: 'video movie mp4 embed 视频 影片 嵌入',
+    icon: Film,
+    build: () => ({ snippet: '@', openMention: true }),
+  },
 ]
 
 export interface SlashCatalogDeps {
@@ -153,13 +237,24 @@ export interface SlashCatalogDeps {
 /** Localised, filterable catalogue. Exported so the filter rules are unit-testable. */
 export function buildSlashCatalog({ t, bookmarkLabel, bookmarkDesc }: SlashCatalogDeps, query = ''): SlashCommandItem[] {
   const q = query.trim().toLowerCase()
+  const locale = useI18nStore.getState().locale
   return SLASH_ENTRIES.map((entry) => {
     const built = entry.build(t)
     const isBookmark = entry.id === 'bookmark'
+    const label = isBookmark
+      ? bookmarkLabel
+      : entry.m20LabelKey
+        ? formatM20EditorCopy(locale, entry.m20LabelKey)
+        : t(entry.labelKey!)
+    const desc = isBookmark
+      ? bookmarkDesc
+      : entry.m20DescKey
+        ? formatM20EditorCopy(locale, entry.m20DescKey)
+        : t(entry.descKey!)
     return {
       id: entry.id,
-      label: isBookmark ? bookmarkLabel : t(entry.labelKey),
-      desc: isBookmark ? bookmarkDesc : t(entry.descKey),
+      label,
+      desc,
       keywords: entry.keywords,
       icon: entry.icon,
       run: () => ({

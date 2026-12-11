@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Check, ChevronDown, ChevronUp, Copy, GitBranch, Hash } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, Copy, GitBranch, Hash, WrapText } from 'lucide-react'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
+import { useM20EditorT } from '../../i18n/m20EditorCopy'
 import { useUIStore } from '../../state/ui'
 import { tokenizeCodeLine, type SyntaxToken } from './markdownTokens'
 
@@ -44,6 +45,7 @@ function parseDiagramEdges(code: string): Array<{ from: string; to: string }> {
 export function WeftMarkdownCodeBlock({ code, language }: WeftMarkdownCodeBlockProps) {
   const { t } = useI18n()
   const { ct } = useCraftT()
+  const mt = useM20EditorT()
   const pushToast = useUIStore((s) => s.pushToast)
   const normalizedLang = (language ?? '').trim().toLowerCase()
   const isDiagram = normalizedLang === 'mermaid' || normalizedLang === 'diagram'
@@ -53,6 +55,7 @@ export function WeftMarkdownCodeBlock({ code, language }: WeftMarkdownCodeBlockP
 
   const [copied, setCopied] = useState(false)
   const [showLines, setShowLines] = useState(lines.length >= 6 && !isDiagram)
+  const [wrap, setWrap] = useState(false)
   const [collapsed, setCollapsed] = useState(isLong)
 
   const visibleLines = collapsed ? lines.slice(0, COLLAPSED_PREVIEW_LINES) : lines
@@ -77,19 +80,36 @@ export function WeftMarkdownCodeBlock({ code, language }: WeftMarkdownCodeBlockP
         </span>
         <div className="flex items-center gap-1">
           {!isDiagram && (
-            <button
-              type="button"
-              onClick={() => setShowLines((v) => !v)}
-              aria-pressed={showLines}
-              className={`inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] transition-colors cursor-pointer ${
-                showLines
-                  ? 'bg-[var(--bg-active)] text-[var(--ink)]'
-                  : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
-              }`}
-            >
-              <Hash className="h-2.5 w-2.5" />
-              <span>{t('markdown.lineNumbers')}</span>
-            </button>
+            <>
+              <button
+                type="button"
+                data-testid="weft-code-wrap-btn"
+                onClick={() => setWrap((v) => !v)}
+                aria-pressed={wrap}
+                title={mt('code.toggleWrap')}
+                className={`inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] transition-colors cursor-pointer ${
+                  wrap
+                    ? 'bg-[var(--bg-active)] text-[var(--ink)]'
+                    : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
+                }`}
+              >
+                <WrapText className="h-2.5 w-2.5" />
+                <span>{wrap ? mt('code.wrapOn') : mt('code.wrapOff')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLines((v) => !v)}
+                aria-pressed={showLines}
+                className={`inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] transition-colors cursor-pointer ${
+                  showLines
+                    ? 'bg-[var(--bg-active)] text-[var(--ink)]'
+                    : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
+                }`}
+              >
+                <Hash className="h-2.5 w-2.5" />
+                <span>{t('markdown.lineNumbers')}</span>
+              </button>
+            </>
           )}
           {isLong && (
             <button
@@ -130,7 +150,7 @@ export function WeftMarkdownCodeBlock({ code, language }: WeftMarkdownCodeBlockP
       )}
 
       <div className="relative">
-        <pre className="overflow-x-auto p-3 font-mono text-[12px] leading-relaxed">
+        <pre className={`${wrap ? 'overflow-x-hidden' : 'overflow-x-auto'} p-3 font-mono text-[12px] leading-relaxed`}>
           <code>
             {visibleLines.map((line, lineIdx) => {
               const tokens = tokenizeCodeLine(line, normalizedLang)
@@ -141,7 +161,7 @@ export function WeftMarkdownCodeBlock({ code, language }: WeftMarkdownCodeBlockP
                       {lineIdx + 1}
                     </span>
                   )}
-                  <span className="min-w-0 flex-1 whitespace-pre">
+                  <span className={`min-w-0 flex-1 ${wrap ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'}`}>
                     {tokens.map((tok, tIdx) => (
                       <span key={tIdx} className={TOKEN_CLASSES[tok.type]}>
                         {tok.text}

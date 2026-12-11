@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { Check, Copy } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpToLine, Check, CheckCircle2, Copy, Search, X } from 'lucide-react'
 import { host } from '../../host'
 import { useDocsT } from '../../i18n/m18DocsCopy'
+import { useM20EditorT } from '../../i18n/m20EditorCopy'
 import { useUIStore } from '../../state/ui'
 
 export interface OutlineHeading {
@@ -93,8 +94,11 @@ export function MarkdownOutlineRail({
   className?: string
 }) {
   const dt = useDocsT()
+  const mt = useM20EditorT()
   const pushToast = useUIStore((s) => s.pushToast)
   const [headings, setHeadings] = useState<OutlineHeading[]>([])
+  const [taskStats, setTaskStats] = useState<{ done: number; total: number }>({ done: 0, total: 0 })
+  const [filter, setFilter] = useState('')
   const [active, setActive] = useState(0)
   const [progress, setProgress] = useState(0)
   const [copiedId, setCopiedId] = useState<string | null>(null)
@@ -107,17 +111,24 @@ export function MarkdownOutlineRail({
     [],
   )
 
-  // Re-scan headings when the document changes (MutationObserver keeps it cheap and live).
+  // Re-scan headings & task checkboxes when the document changes (MutationObserver keeps it cheap and live).
   useEffect(() => {
     const root = scrollRef.current
     if (!root) return
     const update = () => {
       const next = collectHeadings(root)
       setHeadings((prev) => (sameHeadings(prev, next) ? prev : next))
+      const boxes = root.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
+      let done = 0
+      boxes.forEach((b) => {
+        if (b.checked) done += 1
+      })
+      const total = boxes.length
+      setTaskStats((prev) => (prev.done === done && prev.total === total ? prev : { done, total }))
     }
     update()
     const mo = new MutationObserver(update)
-    mo.observe(root, { childList: true, subtree: true, characterData: true })
+    mo.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['checked'] })
     return () => mo.disconnect()
   }, [scrollRef])
 
@@ -153,6 +164,27 @@ export function MarkdownOutlineRail({
     },
     [onOpenChange, scrollRef],
   )
+
+  const jumpEdge = useCallback(
+    (edge: 'top' | 'bottom') => {
+      const root = scrollRef.current
+      if (!root) return
+      const top = edge === 'top' ? 0 : root.scrollHeight
+      if (typeof root.scrollTo === 'function') {
+        root.scrollTo({ top, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+      } else {
+        root.scrollTop = top
+      }
+    },
+    [scrollRef],
+  )
+
+  const filteredHeadings = useMemo(() => {
+    const q = filter.trim().toLowerCase()
+    return headings
+      .map((h, idx) => ({ h, idx }))
+      .filter(({ h }) => !q || h.text.toLowerCase().includes(q))
+  }, [headings, filter])
 
   const copyHeading = useCallback(
     async (heading: OutlineHeading) => {
@@ -215,11 +247,42 @@ export function MarkdownOutlineRail({
           }`}
         >
           <div className="mb-2 px-2">
-            <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wide text-[var(--ink-3)]">
+            <div className="flex items-center justify-between gap-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--ink-3)]">
               <span>{dt('outlineRailLabel')}</span>
-              <span data-testid="md-outline-progress-label" className="font-mono tabular-nums">
-                {progress}%
-              </span>
+              <div className="flex items-center gap-1">
+                {taskStats.total > 0 && (
+                  <span
+                    data-testid="md-outline-tasks-progress"
+                    className="inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-well)] px-1.5 py-px font-mono text-[9.5px] font-medium normal-case text-[var(--ink-2)] tabular-nums"
+                  >
+                    <CheckCircle2 className="h-2.5 w-2.5 text-[var(--ok)]" />
+                    {mt('outline.tasksProgress', { done: taskStats.done, total: taskStats.total })}
+                  </span>
+                )}
+                <span data-testid="md-outline-progress-label" className="font-mono tabular-nums">
+                  {progress}%
+                </span>
+                <button
+                  type="button"
+                  data-testid="md-outline-jump-top"
+                  title={mt('jump.top')}
+                  aria-label={mt('jump.top')}
+                  onClick={() => jumpEdge('top')}
+                  className="rounded-[4px] p-0.5 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+                >
+                  <ArrowUpToLine className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  data-testid="md-outline-jump-bottom"
+                  title={mt('jump.bottom')}
+                  aria-label={mt('jump.bottom')}
+                  onClick={() => jumpEdge('bottom')}
+                  className="rounded-[4px] p-0.5 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+                >
+                  <ArrowDownToLine className="h-3 w-3" />
+                </button>
+              </div>
             </div>
             <div
               role="progressbar"
@@ -236,38 +299,65 @@ export function MarkdownOutlineRail({
                 className="h-full rounded-full bg-[var(--signal)] transition-[width] duration-[var(--dur-micro)]"
               />
             </div>
+            <div className="relative mt-2 flex items-center">
+              <Search className="pointer-events-none absolute left-2 h-3 w-3 text-[var(--ink-3)]" />
+              <input
+                type="text"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                data-testid="md-outline-filter"
+                placeholder={mt('outline.filterPlaceholder')}
+                className="h-6 w-full rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] pr-6 pl-6 text-[11px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+              />
+              {filter && (
+                <button
+                  type="button"
+                  aria-label={mt('outline.filterClear')}
+                  onClick={() => setFilter('')}
+                  className="absolute right-1.5 rounded-[4px] p-0.5 text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </div>
           </div>
-          {headings.map((h, idx) => (
-            <div
-              key={h.id}
-              className={`group/row flex items-center rounded-[var(--radius-chip)] transition-colors ${
-                idx === active ? 'bg-[var(--bg-hover)]' : 'hover:bg-[var(--bg-hover)]'
-              }`}
-            >
-              <button
-                type="button"
-                data-testid={`md-outline-item-${idx}`}
-                aria-current={idx === active ? 'location' : undefined}
-                onClick={() => jump(h.id)}
-                style={{ paddingLeft: 8 + (h.level - 1) * 10 }}
-                className={`min-w-0 flex-1 truncate py-1.5 pr-1 text-left text-xs cursor-pointer ${
-                  idx === active ? 'font-semibold text-[var(--ink)]' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+          {filteredHeadings.length === 0 ? (
+            <p data-testid="md-outline-empty" className="px-2 py-2 text-center text-[11px] text-[var(--ink-3)]">
+              {mt('outline.noMatches')}
+            </p>
+          ) : (
+            filteredHeadings.map(({ h, idx }) => (
+              <div
+                key={h.id}
+                className={`group/row flex items-center rounded-[var(--radius-chip)] transition-colors ${
+                  idx === active ? 'bg-[var(--bg-hover)]' : 'hover:bg-[var(--bg-hover)]'
                 }`}
               >
-                {h.text}
-              </button>
-              <button
-                type="button"
-                data-testid={`md-outline-copy-${idx}`}
-                aria-label={`${dt('outlineRailCopyHeading')}: ${h.text}`}
-                title={dt('outlineRailCopyHeading')}
-                onClick={() => void copyHeading(h)}
-                className="mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-chip)] text-[var(--ink-3)] opacity-0 transition-opacity hover:bg-[var(--bg-active)] hover:text-[var(--ink)] focus-visible:opacity-100 group-hover/row:opacity-100 cursor-pointer"
-              >
-                {copiedId === h.id ? <Check className="h-3 w-3 text-[var(--ok)]" /> : <Copy className="h-3 w-3" />}
-              </button>
-            </div>
-          ))}
+                <button
+                  type="button"
+                  data-testid={`md-outline-item-${idx}`}
+                  aria-current={idx === active ? 'location' : undefined}
+                  onClick={() => jump(h.id)}
+                  style={{ paddingLeft: 8 + (h.level - 1) * 10 }}
+                  className={`min-w-0 flex-1 truncate py-1.5 pr-1 text-left text-xs cursor-pointer ${
+                    idx === active ? 'font-semibold text-[var(--ink)]' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  {h.text}
+                </button>
+                <button
+                  type="button"
+                  data-testid={`md-outline-copy-${idx}`}
+                  aria-label={`${dt('outlineRailCopyHeading')}: ${h.text}`}
+                  title={dt('outlineRailCopyHeading')}
+                  onClick={() => void copyHeading(h)}
+                  className="mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-chip)] text-[var(--ink-3)] opacity-0 transition-opacity hover:bg-[var(--bg-active)] hover:text-[var(--ink)] focus-visible:opacity-100 group-hover/row:opacity-100 cursor-pointer"
+                >
+                  {copiedId === h.id ? <Check className="h-3 w-3 text-[var(--ok)]" /> : <Copy className="h-3 w-3" />}
+                </button>
+              </div>
+            ))
+          )}
         </nav>
       )}
     </div>

@@ -1,12 +1,19 @@
+import { diffLines as myersDiffLines, diffWords as myersDiffWords } from 'diff'
+
 /**
- * #32 Visual line diff — a compact Myers O((N+M)D) LCS over lines, computed client-side.
- * Pure functions, zero dependencies. Documents beyond `MAX_DIFF_LINES` on either side fall back
- * to the order-insensitive summary so the UI never blocks on a huge paste.
+ * #32 Visual line diff — Myers diff over lines & inline word spans powered by `diff`.
+ * Documents beyond `MAX_DIFF_LINES` on either side fall back to the order-insensitive summary
+ * so the UI never blocks on a huge paste.
  */
 export type DiffLineKind = 'added' | 'removed' | 'unchanged' | 'context'
 
 /** #32 drawer-level toggle: rendered markdown preview vs. visual line diff. */
 export type RevisionView = 'rendered' | 'diff'
+
+export interface WordSpan {
+  kind: 'added' | 'removed' | 'unchanged'
+  text: string
+}
 
 export interface DiffLine {
   kind: DiffLineKind
@@ -15,6 +22,8 @@ export interface DiffLine {
   newNo: number | null
   /** 1-based line number in the old document, `null` for additions. */
   oldNo: number | null
+  /** Optional inline word-level diff spans when paired with an adjacent removed/added line. */
+  wordSpans?: WordSpan[]
 }
 
 export interface LineDiffResult {
@@ -30,64 +39,7 @@ export interface LineDiffResult {
 export const MAX_DIFF_LINES = 2000
 
 function splitLines(doc: string): string[] {
-  // An empty document has no lines (not one blank line), so empty → text is a pure insertion.
   return doc === '' ? [] : doc.replace(/\r\n/g, '\n').split('\n')
-}
-
-/**
- * Longest-common-subsequence table (Myers). Returns the LCS length matrix over `0..n` × `0..m`
- * so callers can backtrace once; both inputs are already capped.
- */
-function lcsTable(a: readonly string[], b: readonly string[]): Int32Array {
-  const n = a.length
-  const m = b.length
-  // Uint32 would be safer for >65k lines but the cap keeps this well inside Int32.
-  const table = new Int32Array((n + 1) * (m + 1))
-  for (let i = 1; i <= n; i += 1) {
-    const ai = a[i - 1]
-    const row = i * (m + 1)
-    const prev = row - (m + 1)
-    for (let j = 1; j <= m; j += 1) {
-      table[row + j] = ai === b[j - 1] ? table[prev + j - 1] + 1 : Math.max(table[prev + j], table[row + j - 1])
-    }
-  }
-  return table
-}
-
-function backtrace(a: readonly string[], b: readonly string[], table: Int32Array): DiffLine[] {
-  const m = b.length
-  const out: DiffLine[] = []
-  let i = a.length
-  let j = b.length
-  while (i > 0 && j > 0) {
-    const up = table[(i - 1) * (m + 1) + j]
-    const left = table[i * (m + 1) + (j - 1)]
-    if (a[i - 1] === b[j - 1]) {
-      out.push({ kind: 'unchanged', text: a[i - 1], oldNo: i, newNo: j })
-      i -= 1
-      j -= 1
-    } else if (up > left) {
-      out.push({ kind: 'removed', text: a[i - 1], oldNo: i, newNo: null })
-      i -= 1
-    } else if (left > up) {
-      out.push({ kind: 'added', text: b[j - 1], oldNo: null, newNo: j })
-      j -= 1
-    } else {
-      // Tie: walk back over the *new* line first so that after the final reverse the old
-      // (removed) line is listed before the new (added) one — the unified-diff reading order.
-      out.push({ kind: 'added', text: b[j - 1], oldNo: null, newNo: j })
-      j -= 1
-    }
-  }
-  while (i > 0) {
-    out.push({ kind: 'removed', text: a[i - 1], oldNo: i, newNo: null })
-    i -= 1
-  }
-  while (j > 0) {
-    out.push({ kind: 'added', text: b[j - 1], oldNo: null, newNo: j })
-    j -= 1
-  }
-  return out.reverse()
 }
 
 /** Counts non-blank lines — the same accounting the summary uses for `total`. */
@@ -97,9 +49,30 @@ export function countContentLines(doc: string): number {
   return total
 }
 
+/** Computes inline word-level diff spans between two single-line strings. */
+export function diffLineWords(oldLine: string, newLine: string): {
+  removedSpans: WordSpan[]
+  addedSpans: WordSpan[]
+} {
+  const parts = myersDiffWords(oldLine, newLine)
+  const removedSpans: WordSpan[] = []
+  const addedSpans: WordSpan[] = []
+  for (const part of parts) {
+    if (part.added) {
+      addedSpans.push({ kind: 'added', text: part.value })
+    } else if (part.removed) {
+      removedSpans.push({ kind: 'removed', text: part.value })
+    } else {
+      removedSpans.push({ kind: 'unchanged', text: part.value })
+      addedSpans.push({ kind: 'unchanged', text: part.value })
+    }
+  }
+  return { removedSpans, addedSpans }
+}
+
 /**
- * Order-sensitive line diff from `from` (current) → `to` (revision). Lines that are identical
- * and in the same relative order are `unchanged`; everything else is `added` or `removed`.
+ * Order-sensitive Myers line diff from `from` (current) → `to` (revision) using `diff` package.
+ * Pairs 1-to-1 adjacent removed/added lines with exact word-level highlight spans.
  */
 export function diffLines(from: string, to: string): LineDiffResult {
   const a = splitLines(from)
@@ -108,13 +81,61 @@ export function diffLines(from: string, to: string): LineDiffResult {
   if (a.length > MAX_DIFF_LINES || b.length > MAX_DIFF_LINES) {
     return { lines: [], added: 0, removed: 0, total, truncated: true }
   }
-  const lines = backtrace(a, b, lcsTable(a, b))
+  if (a.length === 0 && b.length === 0) {
+    return { lines: [], added: 0, removed: 0, total, truncated: false }
+  }
+
+  const normFrom = a.join('\n')
+  const normTo = b.join('\n')
+  // Use newlineIsToken-free line diff; append trailing \n when non-empty so final-line changes split cleanly.
+  const hunks = myersDiffLines(normFrom ? `${normFrom}\n` : '', normTo ? `${normTo}\n` : '')
+
+  const lines: DiffLine[] = []
+  let oldNo = 1
+  let newNo = 1
   let added = 0
   let removed = 0
-  for (const line of lines) {
-    if (line.kind === 'added') added += 1
-    else if (line.kind === 'removed') removed += 1
+
+  for (const hunk of hunks) {
+    const raw = hunk.value.endsWith('\n') ? hunk.value.slice(0, -1) : hunk.value
+    const hunkLines = raw === '' && hunk.value === '' ? [] : raw.split('\n')
+    for (const text of hunkLines) {
+      if (hunk.added) {
+        lines.push({ kind: 'added', text, oldNo: null, newNo })
+        newNo += 1
+        added += 1
+      } else if (hunk.removed) {
+        lines.push({ kind: 'removed', text, oldNo, newNo: null })
+        oldNo += 1
+        removed += 1
+      } else {
+        lines.push({ kind: 'unchanged', text, oldNo, newNo })
+        oldNo += 1
+        newNo += 1
+      }
+    }
   }
+
+  // Attach word-level Myers spans for paired 1-to-1 removed/added runs
+  for (let i = 0; i < lines.length; i += 1) {
+    if (lines[i].kind === 'removed') {
+      let remEnd = i
+      while (remEnd < lines.length && lines[remEnd].kind === 'removed') remEnd += 1
+      let addEnd = remEnd
+      while (addEnd < lines.length && lines[addEnd].kind === 'added') addEnd += 1
+      const remCount = remEnd - i
+      const addCount = addEnd - remEnd
+      if (remCount > 0 && remCount === addCount) {
+        for (let k = 0; k < remCount; k += 1) {
+          const { removedSpans, addedSpans } = diffLineWords(lines[i + k].text, lines[remEnd + k].text)
+          lines[i + k].wordSpans = removedSpans
+          lines[remEnd + k].wordSpans = addedSpans
+        }
+      }
+      i = addEnd - 1
+    }
+  }
+
   return { lines, added, removed, total, truncated: false }
 }
 

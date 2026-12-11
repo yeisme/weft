@@ -5,12 +5,15 @@ import { AssetPreviewCard, type AssetPreviewMeta } from './AssetRefChip'
 import { BookmarkBlock } from './BookmarkBlock'
 import { CalloutShell, CALLOUT_COLLAPSE_CSS, type CalloutTone } from './CalloutShell'
 import { MarkdownAudioEmbed } from './MarkdownAudioEmbed'
+import { MarkdownFootnotesBlock } from './MarkdownFootnotesBlock'
 import { isGenerativeFence, MarkdownGenerativeUiBlock } from './MarkdownGenerativeUiBlock'
 import { MarkdownMath } from './MarkdownMath'
 import { MarkdownSvgBlock } from './MarkdownSvgBlock'
+import { MarkdownTableBlock } from './MarkdownTableBlock'
+import { MarkdownTocBlock } from './MarkdownTocBlock'
 import { MarkdownVideoEmbed } from './MarkdownVideoEmbed'
 import { parseMarkdownBlocks, type CalloutKind, type MdBlock } from './markdownBlocks'
-import { ALERT_META, type AlertKind, type NonAssetEntityKind } from './markdownTokens'
+import { ALERT_META, slugifyHeading, type AlertKind, type NonAssetEntityKind } from './markdownTokens'
 import { WeftMarkdownCodeBlock } from './WeftMarkdownCodeBlock'
 import { renderInlineMarkdown, type InlineMarkdownHandlers } from './WeftMarkdownInline'
 
@@ -254,32 +257,35 @@ export function WeftMarkdownBlocks({
           )
         }
 
+        if (blk.type === 'toc') {
+          const tocHeadings = blocks
+            .filter((b): b is Extract<MdBlock, { type: 'heading' }> => b.type === 'heading')
+            .map((h, hIdx) => ({
+              id: sectionByTitle.get(h.text)?.id ?? slugifyHeading(h.text, hIdx),
+              level: h.level,
+              title: h.text,
+            }))
+          return <MarkdownTocBlock key={k} headings={tocHeadings} />
+        }
+
+        if (blk.type === 'footnotes') {
+          return (
+            <MarkdownFootnotesBlock
+              key={k}
+              items={blk.items}
+              renderInline={(txt, prefix) => renderInlineMarkdown(txt, prefix, inlineHandlers)}
+            />
+          )
+        }
+
         if (blk.type === 'table') {
           return (
-            <div key={k} data-testid="weft-md-table" className="my-3 overflow-x-auto rounded-[10px] border border-[var(--line)]">
-              <table>
-                <thead>
-                  <tr>
-                    {blk.headers.map((h, hIdx) => (
-                      <th key={hIdx}>
-                        {renderInlineMarkdown(h, `${k}-th-${hIdx}`, inlineHandlers)}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {blk.rows.map((row, rIdx) => (
-                    <tr key={rIdx}>
-                      {row.map((cell, cIdx) => (
-                        <td key={cIdx}>
-                          {renderInlineMarkdown(cell, `${k}-td-${rIdx}-${cIdx}`, inlineHandlers)}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <MarkdownTableBlock
+              key={k}
+              headers={blk.headers}
+              rows={blk.rows}
+              renderInline={(txt, prefix) => renderInlineMarkdown(txt, prefix, inlineHandlers)}
+            />
           )
         }
 

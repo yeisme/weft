@@ -1,8 +1,10 @@
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ListTree, Link2 } from 'lucide-react'
 import { historyQueryKeys, getProjectBacklinks } from '../../api/endpoints/changes'
 import { computeMarkdownStats } from '../../components/markdown/markdownBlocks'
 import { useDocsT } from '../../i18n/m18DocsCopy'
+import { useM20EditorT } from '../../i18n/m20EditorCopy'
 import type { SaveState } from './useProjectDraft'
 
 /**
@@ -34,6 +36,26 @@ export function DocumentStatusBar({
   onToggleBacklinks: () => void
 }) {
   const dt = useDocsT()
+  const mt = useM20EditorT()
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const detailsRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!detailsOpen) return
+    const onPointerDown = (e: MouseEvent) => {
+      if (!detailsRef.current?.contains(e.target as Node)) setDetailsOpen(false)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDetailsOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [detailsOpen])
+
   const backlinksQuery = useQuery({
     queryKey: historyQueryKeys.backlinks(projectId),
     queryFn: ({ signal }) => getProjectBacklinks(projectId, signal),
@@ -60,9 +82,57 @@ export function DocumentStatusBar({
         <span>{unitLabel}</span>
       </button>
       <span aria-hidden="true" className="text-[var(--line-strong)]">·</span>
-      <span data-testid="md-status-read-time" className="hidden px-1 text-[11px] text-[var(--ink-3)] tabular-nums sm:inline">
-        {dt('statusReadTime', { min: stats.readingMinutes })}
-      </span>
+      <div ref={detailsRef} className="relative hidden sm:inline-flex">
+        <button
+          type="button"
+          data-testid="md-status-read-time"
+          aria-expanded={detailsOpen}
+          onClick={() => setDetailsOpen((v) => !v)}
+          className={seg}
+        >
+          {dt('statusReadTime', { min: stats.readingMinutes })}
+        </button>
+        {detailsOpen && (
+          <div
+            role="dialog"
+            aria-label={mt('stats.detailsTitle')}
+            data-testid="md-status-details-popover"
+            className="weft-glass-float absolute bottom-7 right-0 z-30 w-52 rounded-[10px] border border-[var(--line-strong)] p-2.5 shadow-[var(--shadow-float)]"
+          >
+            <div className="mb-1.5 border-b border-[var(--line)] pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
+              {mt('stats.detailsTitle')}
+            </div>
+            <dl className="space-y-1 text-[11px] text-[var(--ink-2)]">
+              <div className="flex justify-between gap-2">
+                <dt className="text-[var(--ink-3)]">{mt('stats.cjkChars')}</dt>
+                <dd className="font-mono tabular-nums text-[var(--ink)]">{stats.cjkChars.toLocaleString()}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-[var(--ink-3)]">{mt('stats.englishWords')}</dt>
+                <dd className="font-mono tabular-nums text-[var(--ink)]">{stats.words.toLocaleString()}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-[var(--ink-3)]">{mt('stats.lines')}</dt>
+                <dd className="font-mono tabular-nums text-[var(--ink)]">
+                  {(doc === '' ? 0 : doc.replace(/\r\n/g, '\n').split('\n').length).toLocaleString()}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-[var(--ink-3)]">{mt('stats.tasks')}</dt>
+                <dd className="font-mono tabular-nums text-[var(--ink)]">
+                  {stats.tasksDone}/{stats.tasksTotal}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-[var(--ink-3)]">{mt('stats.readingTime')}</dt>
+                <dd className="font-mono tabular-nums text-[var(--ink)]">
+                  {mt('stats.minutes', { count: stats.readingMinutes })}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        )}
+      </div>
       <span aria-hidden="true" className="hidden text-[var(--line-strong)] sm:inline">·</span>
       <span data-testid="md-status-linked" className="px-1 text-[11px] text-[var(--ink-3)] tabular-nums">
         {dt('statusLinkedAssets', { count: linkedAssets })}
