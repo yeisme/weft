@@ -39,6 +39,8 @@ export type MdBlock =
   | { type: 'asset_card'; assetId: string; label?: string }
   | { type: 'table'; headers: string[]; rows: string[][] }
   | { type: 'list'; ordered: boolean; items: MdListItem[] }
+  | { type: 'toc' }
+  | { type: 'footnotes'; items: Array<{ id: string; text: string }> }
   | { type: 'paragraph'; text: string }
 
 export interface MarkdownStats {
@@ -55,6 +57,8 @@ const STANDALONE_READABLE_ASSET_RE =
   /^@\[([^\]]+)\]\(weft:\/\/asset\/([a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*)\)$/
 const CALLOUT_START_RE = /^:::(note|tip|warn|warning)(?:\s+(.*))?$/i
 const DETAILS_OPEN_RE = /^<details(?:\s+open)?\s*>$/i
+const TOC_MARKER_RE = /^\[(?:\[toc\]|toc)\]$/i
+const FOOTNOTE_DEF_RE = /^\[\^([a-zA-Z0-9_-]+)\]:\s*(.+)$/
 
 function splitTableRow(line: string): string[] {
   return line
@@ -88,6 +92,8 @@ function isBlockStarter(trimmed: string): boolean {
     /^(#{1,4}\s|```|>\s?|[-*+]\s|\d+\.\s|-{3,}$|\*{3,}$|:::(?:note|tip|warn|warning)\b|<details(?:\s+open)?\s*>)/i.test(
       trimmed,
     ) ||
+    TOC_MARKER_RE.test(trimmed) ||
+    FOOTNOTE_DEF_RE.test(trimmed) ||
     STANDALONE_ASSET_RE.test(trimmed) ||
     STANDALONE_READABLE_ASSET_RE.test(trimmed)
   )
@@ -201,6 +207,36 @@ export function parseMarkdownBlocks(markdown: string, lineOffset = 0): MdBlock[]
     if (standaloneAsset) {
       blocks.push({ type: 'asset_card', assetId: standaloneAsset[1] })
       i += 1
+      continue
+    }
+
+    // Dynamic [TOC] / [[toc]] marker
+    if (TOC_MARKER_RE.test(trimmed)) {
+      blocks.push({ type: 'toc' })
+      i += 1
+      continue
+    }
+
+    // Footnote definitions (`[^id]: text`, coalescing consecutive definitions)
+    if (FOOTNOTE_DEF_RE.test(trimmed)) {
+      const items: Array<{ id: string; text: string }> = []
+      while (i < lines.length) {
+        const fnMatch = FOOTNOTE_DEF_RE.exec(lines[i].trim())
+        if (!fnMatch) break
+        const id = fnMatch[1]
+        const textParts = [fnMatch[2].trim()]
+        i += 1
+        while (i < lines.length && /^(?: {2,}|\t)\S/.test(lines[i])) {
+          textParts.push(lines[i].trim())
+          i += 1
+        }
+        items.push({ id, text: textParts.join(' ') })
+        // Skip single blank line between consecutive footnote definitions
+        if (i + 1 < lines.length && !lines[i].trim() && FOOTNOTE_DEF_RE.test(lines[i + 1].trim())) {
+          i += 1
+        }
+      }
+      blocks.push({ type: 'footnotes', items })
       continue
     }
 

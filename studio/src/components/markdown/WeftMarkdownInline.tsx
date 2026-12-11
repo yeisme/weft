@@ -101,6 +101,27 @@ function renderWeftTokens(
           onEntityClick={handlers.onEntityClick}
         />
       )
+    } else if (tok.kind === 'footnote') {
+      chip = (
+        <sup key={key} id={`fnref-${tok.id}`} className="mx-0.5 align-super">
+          <button
+            type="button"
+            data-testid={`md-footnote-ref-${tok.id}`}
+            onClick={(e) => {
+              e.stopPropagation()
+              if (typeof document !== 'undefined') {
+                const target = document.getElementById(`fn-${tok.id}`)
+                if (target && typeof target.scrollIntoView === 'function') {
+                  target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                }
+              }
+            }}
+            className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-[4px] border border-[var(--signal-border)] bg-[var(--signal-bg)] px-1 font-mono text-[9.5px] font-semibold text-[var(--signal)] hover:brightness-95 cursor-pointer"
+          >
+            {tok.id}
+          </button>
+        </sup>
+      )
     } else if (tok.kind === 'math') {
       chip = <MarkdownMath key={key} formula={tok.formula} display={tok.display} as="span" />
     } else if (tok.kind === 'dollar') {

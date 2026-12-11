@@ -1,3 +1,5 @@
+import DOMPurify from 'dompurify'
+
 // Strict allowlist sanitizer for SVG written by an agent (§4.2).
 //
 // The result is rebuilt from scratch rather than "cleaned in place": the XML is parsed with
@@ -266,7 +268,30 @@ export function sanitizeSvg(source: string, options: SvgSanitizeOptions = {}): S
   }
 
   const st: WalkState = { prefix: options.idPrefix ?? '', removed: 0, elements: 0, uses: 0, complex: false }
-  const svg = serialize(root, st, 0)
+  const rawSvg = serialize(root, st, 0)
   if (st.complex) return { ok: false, reason: 'too-complex' }
+  if (!rawSvg) return { ok: false, reason: 'not-svg' }
+  // Defense-in-depth: layer DOMPurify SVG profile on top of our strict custom allowlist serializer.
+  const svg =
+    typeof window !== 'undefined'
+      ? DOMPurify.sanitize(rawSvg, {
+          USE_PROFILES: { svg: true, svgFilters: true },
+          ADD_TAGS: ['use'],
+          ADD_ATTR: ['role', 'focusable', 'aria-label', 'aria-hidden'],
+          KEEP_CONTENT: true,
+        })
+      : rawSvg
   return svg ? { ok: true, svg, removed: st.removed } : { ok: false, reason: 'not-svg' }
+}
+
+/**
+ * Defense-in-depth HTML markup sanitizer via DOMPurify for exported/previewed HTML fragments.
+ * Strips scripts, event handlers, forms, and unsafe embeds while preserving semantic formatting.
+ */
+export function sanitizeHtmlMarkup(html: string): string {
+  if (typeof window === 'undefined') return html
+  return DOMPurify.sanitize(html, {
+    FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'input', 'textarea', 'select'],
+    FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onfocus', 'onblur'],
+  })
 }

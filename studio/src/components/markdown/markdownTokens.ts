@@ -24,6 +24,7 @@ export type InlineWeftToken =
       raw: string
     }
   | { kind: 'tag'; tag: string; raw: string }
+  | { kind: 'footnote'; id: string; raw: string }
   | { kind: 'math'; formula: string; display: boolean; raw: string }
   /** `\$`: an escaped dollar sign, shown as a literal `$` (kept as one unit so editing round-trips). */
   | { kind: 'dollar'; raw: string }
@@ -162,7 +163,7 @@ const BARE_WEFT_REF_RE =
 export const HIGHLIGHT_RE_SOURCE = String.raw`==(?!\s)[^=\n]*[^=\s]==`
 
 const INLINE_TOKEN_RE = new RegExp(
-  String.raw`(${INLINE_MATH_SOURCE}|${HIGHLIGHT_RE_SOURCE}|\[\[[^\]\n]+\]\]|\{\{[a-zA-Z0-9_.-]+\}\}|@\[[^\]]+\]\(weft:\/\/(?:asset|task|topic|module)\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\)|weft:\/\/(?:asset|task|topic|module)\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*|#[\p{L}\p{N}_](?:[\p{L}\p{N}_:-]{0,46}[\p{L}\p{N}_])?)`,
+  String.raw`(${INLINE_MATH_SOURCE}|${HIGHLIGHT_RE_SOURCE}|\[\[[^\]\n]+\]\]|\[\^[a-zA-Z0-9_-]+\]|\{\{[a-zA-Z0-9_.-]+\}\}|@\[[^\]]+\]\(weft:\/\/(?:asset|task|topic|module)\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\)|weft:\/\/(?:asset|task|topic|module)\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*|#[\p{L}\p{N}_](?:[\p{L}\p{N}_:-]{0,46}[\p{L}\p{N}_])?)`,
   'gu',
 )
 
@@ -230,6 +231,10 @@ export function parseInlineWeftTokens(text: string): InlineWeftToken[] {
     } else if (raw.startsWith('[[') && raw.endsWith(']]')) {
       const link = parseWikilinkInner(raw.slice(2, -2))
       if (link) out.push({ kind: 'wikilink', target: link.target, label: link.label, raw })
+      else pushTextToken(out, raw)
+    } else if (raw.startsWith('[^') && raw.endsWith(']')) {
+      const id = raw.slice(2, -1).trim()
+      if (id) out.push({ kind: 'footnote', id, raw })
       else pushTextToken(out, raw)
     } else if (raw.startsWith('{{') && raw.endsWith('}}')) {
       out.push({ kind: 'var', name: raw.slice(2, -2), raw })

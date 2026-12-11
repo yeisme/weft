@@ -211,6 +211,7 @@ export type SourceBlockKind =
   | 'h1'
   | 'h2'
   | 'h3'
+  | 'bullet'
   | 'checklist'
   | 'quote'
   | 'callout'
@@ -364,6 +365,8 @@ export function convertSourceBlockRaw(raw: string, kind: SourceBlockKind): strin
       return `## ${text.join(' ')}`
     case 'h3':
       return `### ${text.join(' ')}`
+    case 'bullet':
+      return text.map((l) => `- ${l}`).join('\n')
     case 'checklist':
       return text.map((l) => `- [ ] ${l}`).join('\n')
     case 'quote':

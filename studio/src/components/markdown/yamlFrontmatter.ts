@@ -1,13 +1,14 @@
+import { isMap, isScalar, parse as yamlParse, parseDocument } from 'yaml'
+
 // Notion-style typed properties over a document's leading `--- … ---` YAML block.
 //
 // Every edit is a LINE-LEVEL PATCH of the original text. Comments, blank lines, unknown or nested
 // keys, trailing `# comments`, the line-ending style and the page-presentation keys (`icon`,
 // `cover_y`) therefore survive byte for byte — only the lines a property owns are ever rewritten.
 //
-// YAML has no type system, so a property's type is INFERRED from its value (`true` → checkbox,
-// `2026-12-11` → date, `[a, b]` → tags, `https://…` → url, …). "Explicit" typing is a conversion:
-// choosing a type rewrites the value into that type's canonical YAML form, and text that would
-// otherwise read back as another type is quoted so the choice sticks.
+// Powered by the `yaml` package (`parseDocument` / `parse`) as the structured YAML engine &
+// validation fallback for nested structures, multi-line strings, and quoted escapes, while keeping
+// Notion-style type inference (`true` → checkbox, `2026-12-11` → date, `[a, b]` → tags, `https://…` → url).
 
 export const PROPERTY_TYPES = ['text', 'number', 'date', 'tags', 'checkbox', 'url'] as const
 export type PropertyType = (typeof PROPERTY_TYPES)[number]
@@ -109,6 +110,12 @@ function splitInlineComment(raw: string): { value: string; trail: string } {
 function unquoteScalar(raw: string): { text: string; quoted: boolean } {
   const v = raw.trim()
   if (v.length >= 2 && v.startsWith('"') && v.endsWith('"')) {
+    try {
+      const parsed = yamlParse(v)
+      if (typeof parsed === 'string') return { text: parsed, quoted: true }
+    } catch {
+      // Fall back to basic escape decoding when YAML scalar has partial quotes.
+    }
     const text = v.slice(1, -1).replace(/\\(["\\nt])/g, (_m, c: string) => (c === 'n' ? '\n' : c === 't' ? '\t' : c))
     return { text, quoted: true }
   }
@@ -191,7 +198,12 @@ function inferScalar(rawText: string, key: string): { type: PropertyType; value:
   return { type: 'text', value: text }
 }
 
-function parseEntry(lines: string[], start: number, limit: number): YamlProperty | null {
+function parseEntry(
+  lines: string[],
+  start: number,
+  limit: number,
+  yamlDoc?: ReturnType<typeof parseDocument> | null,
+): YamlProperty | null {
   const line = lines[start]
   if (/^\s/.test(line)) return null
   const m = KEY_LINE_RE.exec(line)
@@ -213,7 +225,20 @@ function parseEntry(lines: string[], start: number, limit: number): YamlProperty
   })
 
   if (children.length > 0) {
-    if (inlineRaw !== '' || !children.every((c) => /^\s*-(?:\s|$)/.test(c))) return opaque(inlineRaw)
+    if (inlineRaw === '|' || inlineRaw === '>' || inlineRaw === '|-' || inlineRaw === '>-') {
+      const astNode = yamlDoc?.get(key, true)
+      const textVal = isScalar(astNode) && typeof astNode.value === 'string'
+        ? astNode.value
+        : children.map((c) => c.trimStart()).join('\n')
+      return opaque(textVal.trimEnd())
+    }
+    if (inlineRaw !== '' || !children.every((c) => /^\s*-(?:\s|$)/.test(c))) {
+      const astNode = yamlDoc?.get(key, true)
+      if (isMap(astNode)) {
+        return opaque(inlineRaw || JSON.stringify(astNode.toJSON()))
+      }
+      return opaque(inlineRaw)
+    }
     const items = children.map((c) => splitInlineComment(c.replace(/^\s*-\s*/, '')).value)
     if (items.some((item) => !unquoteScalar(item).quoted && /: /.test(item))) return opaque(inlineRaw)
     const indent = /^(\s*)-/.exec(children[0])?.[1] ?? ''
@@ -245,9 +270,15 @@ export function parseFrontmatter(markdown: string): ParsedFrontmatter {
   const end = findFrontmatterEnd(lines)
   const properties: YamlProperty[] = []
   if (end !== -1) {
+    let yamlDoc: ReturnType<typeof parseDocument> | null = null
+    try {
+      yamlDoc = parseDocument(lines.slice(1, end).join('\n'))
+    } catch {
+      // Fallback to line-level parser when YAML block is unparseable.
+    }
     const seen = new Set<string>()
     for (let i = 1; i < end; ) {
-      const entry = parseEntry(lines, i, end)
+      const entry = parseEntry(lines, i, end, yamlDoc)
       if (entry && !seen.has(entry.key)) {
         seen.add(entry.key)
         properties.push(entry)
@@ -256,6 +287,33 @@ export function parseFrontmatter(markdown: string): ParsedFrontmatter {
     }
   }
   return { present: end !== -1, eol, lines, end, properties }
+}
+
+/** Validates leading YAML frontmatter syntax via `yaml` `parseDocument`. */
+export function validateFrontmatterYaml(markdown: string): { valid: boolean; errors: string[] } {
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n')
+  const end = findFrontmatterEnd(lines)
+  if (end === -1) return { valid: true, errors: [] }
+  const doc = parseDocument(lines.slice(1, end).join('\n'))
+  return {
+    valid: doc.errors.length === 0,
+    errors: doc.errors.map((e) => e.message),
+  }
+}
+
+/** Parses leading YAML frontmatter into a plain JS object via `yaml` `parse`. */
+export function parseFrontmatterObject(markdown: string): Record<string, unknown> {
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n')
+  const end = findFrontmatterEnd(lines)
+  if (end === -1) return {}
+  try {
+    const parsed = yamlParse(lines.slice(1, end).join('\n'))
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {}
+  } catch {
+    return {}
+  }
 }
 
 /** Visible properties of a document (the presentation keys are filtered out). */

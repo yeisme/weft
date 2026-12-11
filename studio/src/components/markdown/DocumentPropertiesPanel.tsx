@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { ChevronRight, Plus, SlidersHorizontal, X } from 'lucide-react'
 import { useDocsT, type M18DocsKey } from '../../i18n/m18DocsCopy'
+import { useM20EditorT } from '../../i18n/m20EditorCopy'
+import { applyPropertyPreset, PropertyPresetMenu, type PropertyPresetId } from './PropertyPresetMenu'
 import { PROPERTY_TYPE_ICON, PropertyValueEditor } from './PropertyValueEditors'
 import {
   addProperty,
@@ -50,6 +52,7 @@ const GHOST_BTN =
  */
 export function DocumentPropertiesPanel({ doc, readOnly = false, onCommit, className = '' }: DocumentPropertiesPanelProps) {
   const dt = useDocsT()
+  const mt = useM20EditorT()
   const properties = useMemo(() => listProperties(doc), [doc])
   const [collapsed, setCollapsed] = useState<boolean | null>(null)
   const [typeOpenKey, setTypeOpenKey] = useState<string | null>(null)
@@ -105,6 +108,17 @@ export function DocumentPropertiesPanel({ doc, readOnly = false, onCommit, class
     commit((prev) => removeProperty(prev, key), 'propsUndoRemove')
   }
 
+  const handleApplyPreset = (presetId: PropertyPresetId, label: string) => {
+    if (readOnly) return
+    setCollapsed(false)
+    setKeyError(null)
+    onCommit(
+      (prev) => applyPropertyPreset(prev, presetId),
+      mt('props.presetApplied', { name: label }),
+      `prop-preset-${presetId}`,
+    )
+  }
+
   if (properties.length === 0) {
     if (readOnly) return null
     return (
@@ -113,10 +127,13 @@ export function DocumentPropertiesPanel({ doc, readOnly = false, onCommit, class
         data-state="empty"
         className={`weft-doc-measure mx-auto w-full max-w-[820px] shrink-0 pt-2 pr-6 pl-14 ${className}`}
       >
-        <button type="button" data-testid="doc-properties-add" onClick={handleAdd} className={GHOST_BTN}>
-          <Plus className="h-3 w-3" />
-          <span>{dt('propsAdd')}</span>
-        </button>
+        <div className="inline-flex items-center gap-1">
+          <button type="button" data-testid="doc-properties-add" onClick={handleAdd} className={GHOST_BTN}>
+            <Plus className="h-3 w-3" />
+            <span>{dt('propsAdd')}</span>
+          </button>
+          <PropertyPresetMenu onApply={handleApplyPreset} buttonClassName={GHOST_BTN} />
+        </div>
       </section>
     )
   }
@@ -151,10 +168,13 @@ export function DocumentPropertiesPanel({ doc, readOnly = false, onCommit, class
           </button>
           <span className="flex-1" />
           {!readOnly && open && (
-            <button type="button" data-testid="doc-properties-add" onClick={handleAdd} className={GHOST_BTN}>
-              <Plus className="h-3 w-3" />
-              <span>{dt('propsAdd')}</span>
-            </button>
+            <div className="flex items-center gap-0.5">
+              <PropertyPresetMenu onApply={handleApplyPreset} buttonClassName={GHOST_BTN} />
+              <button type="button" data-testid="doc-properties-add" onClick={handleAdd} className={GHOST_BTN}>
+                <Plus className="h-3 w-3" />
+                <span>{dt('propsAdd')}</span>
+              </button>
+            </div>
           )}
         </header>
 

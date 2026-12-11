@@ -8,6 +8,7 @@ import type { CreatorProjectDTO } from '../../api/types.gen'
 import { buildBuildUrl } from '../../app/router'
 import { useI18n } from '../../i18n'
 import { useDocsT } from '../../i18n/m18DocsCopy'
+import { useM20EditorT } from '../../i18n/m20EditorCopy'
 import { queryKeys } from '../../state/queryClient'
 import { WARM_CHIP_CLASS } from './AssetRefChip'
 import { useHoverPreview } from './useHoverPreview'
@@ -42,6 +43,7 @@ function WikilinkView({
 }) {
   const { t } = useI18n()
   const dt = useDocsT()
+  const mt = useM20EditorT()
   const ctxQueryClient = useContext(QueryClientContext)
   const chipRef = useRef<HTMLSpanElement>(null)
   const preview = useHoverPreview({
@@ -50,6 +52,7 @@ function WikilinkView({
     estimatedHeight: WIKILINK_PREVIEW_HEIGHT,
   })
 
+  const cachedProjects = ctxQueryClient?.getQueryData<{ items: CreatorProjectDTO[] }>(queryKeys.projectsAll)?.items
   const projectsQuery = useQuery(
     {
       queryKey: queryKeys.projectsAll,
@@ -60,7 +63,7 @@ function WikilinkView({
     },
     ctxQueryClient ?? FALLBACK_QUERY_CLIENT,
   )
-  const project = findLinkedProject(projectsQuery.data?.items ?? [], target)
+  const project = findLinkedProject(projectsQuery.data?.items ?? cachedProjects ?? [], target)
 
   const open = async () => {
     preview.close()
@@ -94,19 +97,39 @@ function WikilinkView({
         style={{ top: preview.placement.top, left: preview.placement.left, width: preview.placement.width }}
         className="weft-glass-float fixed z-[65] rounded-[12px] border border-[var(--line-strong)] px-2.5 py-2 shadow-[var(--shadow-float)]"
       >
-        <div className="truncate text-[11px] font-semibold text-[var(--ink)]">
-          {project?.title || label}
+        <div className="flex items-center justify-between gap-1.5">
+          <div className="min-w-0 truncate text-[11px] font-semibold text-[var(--ink)]">
+            {project?.title || label}
+          </div>
+          {project && (
+            <span
+              data-testid="weft-wikilink-stage"
+              className="shrink-0 rounded-full border border-[var(--signal-border)] bg-[var(--signal-bg)] px-1.5 py-px text-[9.5px] font-medium text-[var(--signal)]"
+            >
+              {t('mdx.wikilinkProject', { stage: t(`stage.${project.stage}` as const) })}
+            </span>
+          )}
         </div>
         {label !== target && (
           <div className="truncate font-mono text-[10px] text-[var(--ink-3)]">{target}</div>
         )}
-        <div className="mt-1 text-[10px] leading-snug text-[var(--ink-2)]">
+        <div className="mt-1 line-clamp-2 text-[10px] leading-snug text-[var(--ink-2)]">
           {project
-            ? `${t('mdx.wikilinkProject', { stage: t(`stage.${project.stage}` as const) })}${
-                project.summary ? ` — ${project.summary.slice(0, 80)}` : ''
-              }`
+            ? project.summary?.trim() || mt('wikilink.noSummary')
             : t('mdx.wikilinkUnresolved')}
         </div>
+        {project?.tags && project.tags.length > 0 && (
+          <div data-testid="weft-wikilink-tags" className="mt-1.5 flex flex-wrap gap-1">
+            {project.tags.slice(0, 4).map((tag) => (
+              <span
+                key={tag}
+                className="rounded-[4px] border border-[var(--line)] bg-[var(--bg-well)] px-1.5 py-px text-[9.5px] text-[var(--ink-2)]"
+              >
+                #{tag}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
     ) : null
 

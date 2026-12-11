@@ -645,10 +645,10 @@ describe('Selection bubble helpers', () => {
     const tZh = (key: Parameters<typeof formatTranslation>[1], params?: Record<string, string | number>) =>
       formatTranslation('zh-CN', key, params)
     const ids = (query: string) => buildSlashItems(tZh, query).map((item) => item.id)
-    expect(buildSlashItems(tZh)).toHaveLength(13)
+    expect(buildSlashItems(tZh)).toHaveLength(20)
     expect(ids('heading')).toEqual(['h1', 'h2', 'h3'])
     expect(ids('标题')).toEqual(['h1', 'h2', 'h3'])
-    expect(ids('表格')).toEqual(['table'])
+    expect(ids('表格')).toEqual(['table', 'table-3x3'])
     expect(ids('callout')).toEqual(['callout-note', 'callout-tip', 'callout-warn'])
     expect(ids('音频')).toEqual(['asset'])
     expect(ids('折叠')).toEqual(['toggle'])
@@ -714,14 +714,14 @@ describe('LiveMarkdownEditor: / slash menu, selection bubble, block gutter and u
 
     fireEvent.change(ta, { target: { value: '/' } })
     const menu = await screen.findByTestId('markdown-slash-menu')
-    expect(within(menu).getAllByRole('option')).toHaveLength(13)
+    expect(within(menu).getAllByRole('option')).toHaveLength(20)
     expect(screen.getByTestId('slash-option-h1')).toHaveAttribute('aria-selected', 'true')
 
     fireEvent.keyDown(ta, { key: 'ArrowDown' })
     expect(screen.getByTestId('slash-option-h2')).toHaveAttribute('aria-selected', 'true')
     fireEvent.keyDown(ta, { key: 'ArrowUp' })
     fireEvent.keyDown(ta, { key: 'ArrowUp' })
-    expect(screen.getByTestId('slash-option-asset')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByTestId('slash-option-video')).toHaveAttribute('aria-selected', 'true')
     fireEvent.keyDown(ta, { key: 'ArrowDown' })
     fireEvent.keyDown(ta, { key: 'ArrowDown' })
     fireEvent.keyDown(ta, { key: 'Enter' })
@@ -730,7 +730,7 @@ describe('LiveMarkdownEditor: / slash menu, selection bubble, block gutter and u
 
     // zh keyword filter, then Esc only closes the menu (the block stays in edit mode)
     fireEvent.change(ta, { target: { value: '/表格' } })
-    await waitFor(() => expect(within(screen.getByTestId('markdown-slash-menu')).getAllByRole('option')).toHaveLength(1))
+    await waitFor(() => expect(within(screen.getByTestId('markdown-slash-menu')).getAllByRole('option')).toHaveLength(2))
     fireEvent.keyDown(ta, { key: 'Escape' })
     expect(screen.queryByTestId('markdown-slash-menu')).toBeNull()
     expect(screen.getByTestId('live-md-block-textarea')).toBeInTheDocument()

@@ -11,6 +11,7 @@ import {
   Heading2,
   Heading3,
   Info,
+  List,
   Pilcrow,
   Plus,
   Quote,
@@ -18,6 +19,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useI18n, type TranslationKey } from '../../i18n'
+import { useM20EditorT, type M20EditorCopyKey } from '../../i18n/m20EditorCopy'
 import type { SourceBlockKind } from './liveMarkdownBlocks'
 
 export type BlockAction =
@@ -31,11 +33,12 @@ const DRAG_MIME = 'application/x-weft-md-block'
 const MENU_WIDTH = 208
 const MENU_HEIGHT = 372
 
-const TURN_INTO: ReadonlyArray<{ kind: SourceBlockKind; label: TranslationKey; icon: LucideIcon }> = [
+const TURN_INTO: ReadonlyArray<{ kind: SourceBlockKind; label?: TranslationKey; m20Label?: M20EditorCopyKey; icon: LucideIcon }> = [
   { kind: 'paragraph', label: 'mdx.gutter.text', icon: Pilcrow },
   { kind: 'h1', label: 'mdx.gutter.h1', icon: Heading1 },
   { kind: 'h2', label: 'mdx.gutter.h2', icon: Heading2 },
   { kind: 'h3', label: 'mdx.gutter.h3', icon: Heading3 },
+  { kind: 'bullet', m20Label: 'block.turnBullet', icon: List },
   { kind: 'checklist', label: 'mdx.gutter.checklist', icon: CheckSquare },
   { kind: 'callout', label: 'mdx.gutter.callout', icon: Info },
   { kind: 'quote', label: 'mdx.gutter.quote', icon: Quote },
@@ -120,6 +123,7 @@ export function LiveBlockGutter({
   handleProps,
 }: LiveBlockGutterProps) {
   const { t } = useI18n()
+  const mt = useM20EditorT()
   const gripRef = useRef<HTMLButtonElement>(null)
   const [menu, setMenu] = useState<{ top: number; left: number } | null>(null)
 
@@ -236,7 +240,7 @@ export function LiveBlockGutter({
                 <div className="px-2 pt-1 pb-0.5 text-[10px] font-semibold tracking-wide text-[var(--ink-3)]">
                   {t('mdx.gutter.turnInto')}
                 </div>
-                {TURN_INTO.map(({ kind, label, icon: Icon }) => (
+                {TURN_INTO.map(({ kind, label, m20Label, icon: Icon }) => (
                   <button
                     key={kind}
                     type="button"
@@ -246,7 +250,7 @@ export function LiveBlockGutter({
                     className={itemClass}
                   >
                     <Icon className="h-3.5 w-3.5 shrink-0" />
-                    <span className="truncate">{t(label)}</span>
+                    <span className="truncate">{m20Label ? mt(m20Label) : t(label!)}</span>
                   </button>
                 ))}
                 <div className="my-1 border-t border-[var(--line)]" />
