@@ -1,5 +1,13 @@
 import { create } from 'zustand'
 import type { AudioTrackDTO } from '../api/endpoints/audio'
+import {
+  loadSavedEqPreset,
+  saveEqPreset,
+  type AudioEqPreset,
+} from '../features/music/audioEqEngine'
+import { useI18nStore } from '../i18n'
+import { translateM20ShellAi } from '../i18n/m20ShellAiCopy'
+import { useUIStore } from './ui'
 export { findActiveLrcIndex, parseLrcLyrics, type LrcLine } from '../features/music/lrc'
 
 export type RepeatMode = 'off' | 'all' | 'one'
@@ -21,6 +29,7 @@ export interface AudioPlayerState {
   repeat: RepeatMode
   loopA: number | null
   loopB: number | null
+  eqPreset: AudioEqPreset
   sheetOpen: boolean
   sheetTab: NowPlayingSheetTab
   sleepTimerMode: SleepTimerMode
@@ -43,7 +52,10 @@ export interface AudioPlayerState {
   toggleShuffle: () => void
   cycleRepeat: () => void
   setLoopPoint: () => void
+  setLoopA: (sec?: number) => void
+  setLoopB: (sec?: number) => void
   clearLoop: () => void
+  setEqPreset: (preset: AudioEqPreset) => void
   openSheet: (tab?: NowPlayingSheetTab) => void
   closeSheet: () => void
   setSheetTab: (tab: NowPlayingSheetTab) => void
@@ -87,6 +99,7 @@ export const useAudioPlayerStore = create<AudioPlayerState>((set, get) => ({
   repeat: 'all',
   loopA: null,
   loopB: null,
+  eqPreset: loadSavedEqPreset(),
   sheetOpen: false,
   sheetTab: 'player',
   sleepTimerMode: 'off',
@@ -267,7 +280,33 @@ export const useAudioPlayerStore = create<AudioPlayerState>((set, get) => ({
     }
   },
 
+  setLoopA: (sec) => {
+    const target = Math.max(0, sec ?? get().currentTimeSec)
+    const { loopB } = get()
+    set({
+      loopA: target,
+      loopB: loopB !== null && loopB > target + 0.5 ? loopB : null,
+    })
+  },
+
+  setLoopB: (sec) => {
+    const target = Math.max(0, sec ?? get().currentTimeSec)
+    const { loopA } = get()
+    if (loopA === null) {
+      set({ loopA: Math.max(0, target - 2), loopB: target })
+      return
+    }
+    if (target > loopA + 0.5) {
+      set({ loopB: target })
+    }
+  },
+
   clearLoop: () => set({ loopA: null, loopB: null }),
+
+  setEqPreset: (eqPreset) => {
+    saveEqPreset(eqPreset)
+    set({ eqPreset })
+  },
 
   openSheet: (tab) => set((s) => ({ sheetOpen: true, sheetTab: tab ?? s.sheetTab })),
   closeSheet: () => set({ sheetOpen: false }),
@@ -288,6 +327,10 @@ export const useAudioPlayerStore = create<AudioPlayerState>((set, get) => ({
     sleepTimerHandle = setTimeout(() => {
       sleepTimerHandle = null
       set({ playing: false, sleepTimerMode: 'off', sleepTimerEndAt: null, sleepTimerDurationMs: null })
+      useUIStore.getState().pushToast({
+        tone: 'info',
+        title: translateM20ShellAi(useI18nStore.getState().locale, 'sleepTimerEndedToast'),
+      })
     }, durationMs)
     set({ sleepTimerMode: 'minutes', sleepTimerEndAt: endAt, sleepTimerDurationMs: durationMs })
   },

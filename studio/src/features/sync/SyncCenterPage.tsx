@@ -8,6 +8,7 @@ import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import { AccountOAuthPanel } from './AccountOAuthPanel'
 import { ConflictResolverPanel } from './ConflictResolverPanel'
+import { LocalCacheDiagnosticsPanel } from './LocalCacheDiagnosticsPanel'
 import { MultiDeviceSyncPanel } from './MultiDeviceSyncPanel'
 import { RuntimeModePanel } from './RuntimeModePanel'
 
@@ -27,6 +28,7 @@ export default function SyncCenterPage() {
         {tab === 'devices' && <MultiDeviceSyncPanel readOnly={readOnly} />}
         {tab === 'conflicts' && <ConflictResolverPanel readOnly={readOnly} />}
         {tab === 'runtime' && <RuntimeModePanel readOnly={readOnly} />}
+        <LocalCacheDiagnosticsPanel />
       </div>
     </PageFrame>
   )

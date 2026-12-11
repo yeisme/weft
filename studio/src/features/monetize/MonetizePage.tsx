@@ -39,6 +39,7 @@ import { DeployQuickModal } from './DeployQuickModal'
 import { buildGumroadXListingMarkdown, formatMoney } from './monetizeCopy'
 import { ImportPreviewModal, NewPackModal } from './MonetizeModals'
 import { PackProductCard } from './PackProductCard'
+import { PricingLicenseCalculator } from './PricingLicenseCalculator'
 import { StorefrontPreviewModal } from './StorefrontPreviewModal'
 
 type MonetizeTab = 'packs' | 'deploy'
@@ -319,6 +320,7 @@ export function MonetizePage() {
           ))}
         </div>
       )}
+          <PricingLicenseCalculator />
         </>
       )}
 

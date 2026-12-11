@@ -17,6 +17,7 @@ import { assetIds, entityPrompt, type AttachedEntity } from './agentEntities'
 import { makeDefaultByokAgent } from './agentLabels'
 import type { AgentSlashItem } from './agentMentionData'
 import { AgentSessionBar } from './AgentSessionBar'
+import { AgentPromptLibrary } from './AgentPromptLibrary'
 import { AgentVisualPresets } from './AgentVisualPresets'
 import { markProposalApplied, refreshAgentSession, threadMessages, useSessionStream } from './agentStream'
 import { AgentThreadBubble } from './AgentThreadBubble'
@@ -354,6 +355,14 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
           )}
 
           <div className="flex items-end gap-1.5 rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--bg-surface)] p-1.5 focus-within:border-[var(--line-strong)]">
+            <AgentPromptLibrary
+              currentInput={reply}
+              disabled={daemonReadonly}
+              onInsert={(text) => {
+                setReply((prev) => (prev.trim() ? `${prev.trim()}\n${text}` : text))
+                composerRef.current?.focus()
+              }}
+            />
             <RichMentionComposer
               textareaRef={composerRef}
               rows={2}

@@ -1,15 +1,22 @@
-import { Check, Copy, FilePlus2, LayoutGrid, Wrench } from 'lucide-react'
+import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { Check, Code2, Copy, FilePlus2, LayoutGrid, StickyNote, Wrench } from 'lucide-react'
 import type { AgentMessageDTO } from '../../api/endpoints/acp'
 import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
 import { Tooltip } from '../../components/ui/Tooltip'
+import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { agentCopy } from '../../i18n/m15AgentCopy'
 import { useAgentT } from '../../i18n/m18AgentCopy'
+import { useM20ShellAiT } from '../../i18n/m20ShellAiCopy'
+import { useUIStore } from '../../state/ui'
 import { cleanAgentMarkdown, splitEntityText } from './agentEntities'
 import { formatProviderMode } from './agentLabels'
 import { AgentStepTimeline } from './AgentStreamTimeline'
 import type { StreamTurn } from './agentStream'
+import { saveMarkdownNoteToCanvas } from './canvasNoteHelper'
 import { ProposalBatchGroup } from './ProposalDiffCard'
+import { extractFencedBlocks } from './replyBlockExtractor'
 import { EntityPill } from './RichMentionComposer'
 
 interface AgentThreadBubbleProps {
@@ -47,11 +54,16 @@ export function AgentThreadBubble({
 }: AgentThreadBubbleProps) {
   const { locale, t } = useI18n()
   const agentT = useAgentT()
+  const tM20 = useM20ShellAiT()
+  const qc = useQueryClient()
+  const pushToast = useUIStore((s) => s.pushToast)
+  const [blockCopied, setBlockCopied] = useState(false)
   const running = turn?.status === 'running'
   const rawContent = cleanAgentMarkdown(msg.content_markdown || '')
   const content = running
     ? rawContent.replace(/(?:@\[[^\]]*\]\([^)]*|weft:\/\/[^\s)]*)$/, '')
     : rawContent
+  const extractedBlocks = !running && msg.role === 'assistant' ? extractFencedBlocks(content) : []
 
   if (msg.role === 'user') {
     return (
@@ -158,6 +170,53 @@ export function AgentThreadBubble({
       {msg.content_markdown && (
         <div className="weft-prose text-[var(--ink)]">
           <WeftMarkdown content={content} compact showToolbar={false} hideMeta />
+        </div>
+      )}
+
+      {extractedBlocks.length > 0 && (
+        <div
+          data-testid={`reply-block-actions-${msg.id}`}
+          className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10px]"
+        >
+          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-well)] px-2 py-0.5 font-mono text-[var(--ink-3)]">
+            <Code2 className="h-3 w-3" />
+            {extractedBlocks[0].lang} · {tM20('extractBlocksLabel', { count: extractedBlocks.length })}
+          </span>
+          <button
+            type="button"
+            data-testid={`extract-copy-block-${msg.id}`}
+            onClick={() => {
+              void host.copyText(extractedBlocks[0].code).then(() => {
+                setBlockCopied(true)
+                pushToast({ tone: 'success', title: tM20('extractCopiedToast') })
+                setTimeout(() => setBlockCopied(false), 1500)
+              })
+            }}
+            className="inline-flex h-6 items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+          >
+            {blockCopied ? <Check className="h-2.5 w-2.5 text-[var(--ok)]" /> : <Copy className="h-2.5 w-2.5" />}
+            <span>{tM20('extractCopyBlock')}</span>
+          </button>
+          {!daemonReadonly && (
+            <button
+              type="button"
+              data-testid={`extract-create-note-${msg.id}`}
+              onClick={() => {
+                void saveMarkdownNoteToCanvas({
+                  qc,
+                  markdown: extractedBlocks[0].raw,
+                  fallbackTitle: `${extractedBlocks[0].lang.toUpperCase()} Note`,
+                  undoLabel: () => t('dock.undoSaveCanvasLabel'),
+                }).then(() => {
+                  pushToast({ tone: 'success', title: tM20('extractNoteCreatedToast') })
+                })
+              }}
+              className="inline-flex h-6 items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--signal)] cursor-pointer"
+            >
+              <StickyNote className="h-2.5 w-2.5" />
+              <span>{tM20('extractCreateNote')}</span>
+            </button>
+          )}
         </div>
       )}
 

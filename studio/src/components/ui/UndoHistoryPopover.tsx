@@ -4,6 +4,7 @@ import { History, Redo2, RotateCcw, Trash2, Undo2 } from 'lucide-react'
 import { useIsMobile } from '../../app/useIsMobile'
 import { trashQuery } from '../../api/endpoints/changes'
 import { useI18n, type TranslationKey } from '../../i18n'
+import { useM20ShellAiT } from '../../i18n/m20ShellAiCopy'
 import { useUIStore } from '../../state/ui'
 import { useUndoStore, type UndoEntry, type UndoScope } from '../../state/undoStore'
 import { SegmentedPill } from './SegmentedPill'
@@ -30,6 +31,14 @@ function formatRelativeTime(timestamp: number): string {
   const diffMin = Math.floor(diffSec / 60)
   if (diffMin < 60) return `${diffMin}m`
   return `${Math.floor(diffMin / 60)}h`
+}
+
+function formatClockTime(timestamp: number): string {
+  try {
+    return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  } catch {
+    return ''
+  }
 }
 
 function SessionRow({
@@ -72,8 +81,8 @@ function SessionRow({
           {t(SCOPE_LABEL[entry.scope])}
         </span>
         {entry.serverChangeId && <span className={BADGE_CLASS}>{t('undo.syncedBadge')}</span>}
-        <span className="w-6 text-right font-mono text-[10px] text-[var(--ink-3)]">
-          {formatRelativeTime(entry.timestamp)}
+        <span className="font-mono text-[10px] text-[var(--ink-3)]" title={formatClockTime(entry.timestamp)}>
+          {formatClockTime(entry.timestamp)} · {formatRelativeTime(entry.timestamp)}
         </span>
       </span>
     </button>
@@ -113,13 +122,18 @@ function HistoryPanel({
   busy,
   onJump,
   onClear,
+  onUndo,
+  onRedo,
 }: {
   readOnly: boolean
   busy: boolean
   onJump: (kind: 'past' | 'future', index: number) => void
   onClear: () => void
+  onUndo: () => void
+  onRedo: () => void
 }) {
   const { t } = useI18n()
+  const tM20 = useM20ShellAiT()
   const past = useUndoStore((s) => s.past)
   const future = useUndoStore((s) => s.future)
   const [tab, setTab] = useState<HistoryTab>('ops')
@@ -135,18 +149,44 @@ function HistoryPanel({
   return (
     <>
       <div className="mb-2 flex items-center justify-between border-b border-[var(--line)] pb-1.5">
-        <span className="text-[11px] font-semibold text-[var(--ink)]">{t('undo.historyTitle')}</span>
-        {tab === 'ops' && totalCount > 0 && (
-          <button
-            type="button"
-            data-testid="undo-history-clear"
-            onClick={onClear}
-            className="inline-flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 text-[10px] text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--danger)] cursor-pointer"
-          >
-            <Trash2 className="h-2.5 w-2.5" />
-            <span>{t('undo.clearHistory')}</span>
-          </button>
-        )}
+        <span className="text-[11px] font-semibold text-[var(--ink)]">{tM20('historyRecentTitle')}</span>
+        <div className="flex items-center gap-1">
+          {tab === 'ops' && (
+            <>
+              <button
+                type="button"
+                data-testid="history-quick-undo"
+                disabled={readOnly || busy || past.length === 0}
+                onClick={onUndo}
+                className="inline-flex items-center gap-0.5 rounded-[6px] px-1.5 py-0.5 text-[10px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] disabled:opacity-35 cursor-pointer"
+              >
+                <Undo2 className="h-2.5 w-2.5" />
+                <span>{tM20('historyUndoOne')}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="history-quick-redo"
+                disabled={readOnly || busy || future.length === 0}
+                onClick={onRedo}
+                className="inline-flex items-center gap-0.5 rounded-[6px] px-1.5 py-0.5 text-[10px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] disabled:opacity-35 cursor-pointer"
+              >
+                <Redo2 className="h-2.5 w-2.5" />
+                <span>{tM20('historyRedoOne')}</span>
+              </button>
+            </>
+          )}
+          {tab === 'ops' && totalCount > 0 && (
+            <button
+              type="button"
+              data-testid="undo-history-clear"
+              onClick={onClear}
+              className="inline-flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 text-[10px] text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--danger)] cursor-pointer"
+            >
+              <Trash2 className="h-2.5 w-2.5" />
+              <span>{t('undo.clearHistory')}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       <SegmentedPill
@@ -319,6 +359,8 @@ export function UndoHistoryPopover() {
             readOnly={daemonReadonly}
             busy={busy}
             onJump={(kind, index) => void jump(kind, index)}
+            onUndo={() => void step(undo, 'undo.undidToast')}
+            onRedo={() => void step(redo, 'undo.redidToast')}
             onClear={() => {
               clear()
               setOpen(false)

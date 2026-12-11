@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CheckSquare, Image as ImageIcon, Square } from 'lucide-react'
+import { CheckSquare, Image as ImageIcon, Search, Square, X } from 'lucide-react'
 import type { AudioTrackDTO } from '../../api/endpoints/audio'
 import { useM18MusicT } from '../../i18n/m18MusicCopy'
 import { useMusicMobileT } from '../../i18n/m17MusicMobileCopy'
+import { useM20ShellAiT } from '../../i18n/m20ShellAiCopy'
 import { findActiveLrcIndex, parseLrcLyrics } from './lrc'
 import { LyricPosterModal } from './LyricPosterModal'
+import { formatClock } from './musicFormat'
 
 interface SyncedLyricsViewProps {
   raw: string
@@ -32,6 +34,8 @@ function lineClass(distance: number, isActive: boolean, selectMode: boolean): st
 export function SyncedLyricsView({ raw, currentTime, onSeek, track }: SyncedLyricsViewProps) {
   const t = useMusicMobileT()
   const tM18 = useM18MusicT()
+  const tM20 = useM20ShellAiT()
+  const [filterQuery, setFilterQuery] = useState('')
   const lines = useMemo(() => parseLrcLyrics(raw), [raw])
   const active = findActiveLrcIndex(lines, currentTime)
   const activeRef = useRef<HTMLButtonElement>(null)
@@ -86,6 +90,20 @@ export function SyncedLyricsView({ raw, currentTime, onSeek, track }: SyncedLyri
     })
   }
 
+  const normalizedFilter = filterQuery.trim().toLowerCase()
+  const visibleEntries = useMemo(
+    () =>
+      lines
+        .map((line, index) => ({ line, index }))
+        .filter(
+          ({ line }) =>
+            !normalizedFilter ||
+            line.text.toLowerCase().includes(normalizedFilter) ||
+            (line.subText?.toLowerCase().includes(normalizedFilter) ?? false),
+        ),
+    [lines, normalizedFilter],
+  )
+
   if (lines.length === 0) {
     const plain = raw
       .split(/\r?\n/)
@@ -114,6 +132,36 @@ export function SyncedLyricsView({ raw, currentTime, onSeek, track }: SyncedLyri
 
   return (
     <div onWheel={holdAutoFollow} onTouchMove={holdAutoFollow}>
+      <div className="mb-3 flex flex-wrap items-center gap-2 px-1">
+        <div className="relative min-w-[180px] flex-1">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-3)]"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            data-testid="lyrics-filter-input"
+            value={filterQuery}
+            onChange={(e) => setFilterQuery(e.target.value)}
+            placeholder={tM20('lyricsFilterPlaceholder')}
+            aria-label={tM20('lyricsFilterPlaceholder')}
+            className="h-8 w-full rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/70 pl-8 pr-7 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--accent)] focus:outline-none"
+          />
+          {filterQuery && (
+            <button
+              type="button"
+              data-testid="lyrics-filter-clear"
+              aria-label={tM20('lyricsClearFilter')}
+              onClick={() => setFilterQuery('')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+        <span className="text-[11px] text-[var(--ink-3)]">{tM20('lyricsSeekHint')}</span>
+      </div>
+
       {track && (
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
           {selectMode ? (
@@ -157,50 +205,59 @@ export function SyncedLyricsView({ raw, currentTime, onSeek, track }: SyncedLyri
 
       <div
         data-testid="synced-lyrics"
-        className="space-y-5 px-1 py-[22vh]"
+        className="space-y-5 px-1 py-[18vh]"
       >
-        {lines.map((line, index) => {
-          const isActive = index === active
-          const isSelected = selectedIndices.includes(index)
-          return (
-            <button
-              key={`${line.timeSec}-${index}`}
-              ref={isActive ? activeRef : undefined}
-              type="button"
-              role={selectMode ? 'checkbox' : undefined}
-              aria-checked={selectMode ? isSelected : undefined}
-              aria-current={!selectMode && isActive ? 'true' : undefined}
-              data-lyric-state={isActive ? 'active' : Math.abs(index - active) === 1 ? 'near' : 'far'}
-              onClick={() => {
-                if (selectMode) {
-                  toggleIndex(index)
-                  return
-                }
-                pausedUntil.current = 0
-                onSeek(line.timeSec)
-              }}
-              className={`flex w-full items-start gap-3 text-left text-2xl leading-snug transition-all duration-300 ${lineClass(
-                Math.abs(index - active),
-                isActive,
-                selectMode,
-              )}`}
-            >
-              {selectMode && (
-                <span className="mt-1 shrink-0 text-[var(--signal)]">
-                  {isSelected ? <CheckSquare className="h-5 w-5" /> : <Square className="h-5 w-5 text-[var(--ink-3)]" />}
-                </span>
-              )}
-              <span className="min-w-0 flex-1">
-                <span className="block">{line.text}</span>
-                {line.subText && (
-                  <span className="mt-1 block text-base font-medium text-[var(--ink-2)]">
-                    {line.subText}
+        {visibleEntries.length === 0 ? (
+          <p data-testid="lyrics-no-match" className="py-10 text-center text-sm text-[var(--ink-2)]">
+            {tM20('lyricsNoMatch')}
+          </p>
+        ) : (
+          visibleEntries.map(({ line, index }) => {
+            const isActive = index === active
+            const isSelected = selectedIndices.includes(index)
+            return (
+              <button
+                key={`${line.timeSec}-${index}`}
+                ref={isActive ? activeRef : undefined}
+                type="button"
+                role={selectMode ? 'checkbox' : undefined}
+                aria-checked={selectMode ? isSelected : undefined}
+                aria-current={!selectMode && isActive ? 'true' : undefined}
+                data-lyric-state={isActive ? 'active' : Math.abs(index - active) === 1 ? 'near' : 'far'}
+                onClick={() => {
+                  if (selectMode) {
+                    toggleIndex(index)
+                    return
+                  }
+                  pausedUntil.current = 0
+                  onSeek(line.timeSec)
+                }}
+                className={`flex w-full items-start gap-3 text-left text-2xl leading-snug transition-all duration-300 ${lineClass(
+                  Math.abs(index - active),
+                  isActive,
+                  selectMode,
+                )}`}
+              >
+                {selectMode && (
+                  <span className="mt-1 shrink-0 text-[var(--signal)]">
+                    {isSelected ? <CheckSquare className="h-5 w-5" /> : <Square className="h-5 w-5 text-[var(--ink-3)]" />}
                   </span>
                 )}
-              </span>
-            </button>
-          )
-        })}
+                <span className="mt-2 shrink-0 font-mono text-[11px] font-normal tabular-nums text-[var(--ink-3)]">
+                  {formatClock(line.timeSec)}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block">{line.text}</span>
+                  {line.subText && (
+                    <span className="mt-1 block text-base font-medium text-[var(--ink-2)]">
+                      {line.subText}
+                    </span>
+                  )}
+                </span>
+              </button>
+            )
+          })
+        )}
       </div>
 
       {track && (
