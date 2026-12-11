@@ -1,4 +1,5 @@
-import { BookOpen, CheckSquare, FileCode2, Hammer, Hash, Layers, LayoutGrid, Play } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { BookOpen, CheckSquare, FileCode2, Globe, Hammer, Hash, Layers, LayoutGrid, Music, Play } from 'lucide-react'
 import {
   normalizeSearchEntityKind,
   type SearchEntityKind,
@@ -32,6 +33,37 @@ function kindTone(kind: SearchEntityKind): BadgeTone {
   }
 }
 
+function escapeRegExp(raw: string): string {
+  return raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function highlightText(text: string, terms: string[]): ReactNode {
+  const cleanTerms = Array.from(
+    new Set(terms.map((t) => t.trim()).filter((t) => t.length >= 1)),
+  ).slice(0, 6)
+  if (!text || cleanTerms.length === 0) return text
+  const re = new RegExp(`(${cleanTerms.map(escapeRegExp).join('|')})`, 'gi')
+  const parts = text.split(re)
+  return parts.map((part, idx) =>
+    idx % 2 === 1 ? (
+      <mark
+        key={`${part}-${idx}`}
+        className="rounded-[3px] bg-[var(--star-bg)] px-0.5 text-[var(--ink)]"
+      >
+        {part}
+      </mark>
+    ) : (
+      part
+    ),
+  )
+}
+
+function assetFallbackIcon(mediaKind: string) {
+  if (mediaKind === 'audio') return <Music className="h-7 w-7" />
+  if (mediaKind === 'url' || mediaKind === 'bookmark') return <Globe className="h-7 w-7" />
+  return <FileCode2 className="h-7 w-7" />
+}
+
 function kindIcon(kind: SearchEntityKind) {
   switch (kind) {
     case 'task':
@@ -54,7 +86,7 @@ export function SearchPreviewPane({ hit, query, onOpen, t }: SearchPreviewPanePr
   const spt = useM18SpacesT()
 
   const asideClass =
-    'hidden lg:flex sticky top-0 w-[380px] shrink-0 flex-col gap-3 rounded-[16px] border border-[var(--line)] bg-[var(--bg-surface)] p-4'
+    'hidden lg:flex lg:self-start sticky top-0 lg:top-2 w-[380px] shrink-0 flex-col gap-3 rounded-[16px] border border-[var(--line)] bg-[var(--bg-surface)] p-4'
 
   if (!hit) {
     return (
@@ -73,6 +105,13 @@ export function SearchPreviewPane({ hit, query, onOpen, t }: SearchPreviewPanePr
   const hasVisual = kind === 'asset' && (mediaKind === 'image' || mediaKind === 'video')
   const readableSnippet = formatReadableSnippet(hit.snippet)
   const chips = formatSearchMetaChips(kind, hit.meta, t, locale)
+  const terms =
+    hit.matched_terms && hit.matched_terms.length > 0
+      ? hit.matched_terms
+      : query
+          .split(/\s+/)
+          .map((s) => s.trim())
+          .filter((s) => s.length > 0 && !s.includes(':'))
 
   const kindLabel = (() => {
     switch (kind) {
@@ -115,11 +154,7 @@ export function SearchPreviewPane({ hit, query, onOpen, t }: SearchPreviewPanePr
           </div>
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-[var(--ink-3)]">
-            {kind === 'asset' ? (
-              <FileCode2 className="h-7 w-7" />
-            ) : (
-              kindIcon(kind)
-            )}
+            {kind === 'asset' ? assetFallbackIcon(mediaKind) : kindIcon(kind)}
             <span className="text-[11px] font-medium uppercase tracking-wider">
               {kindLabel}
             </span>
@@ -135,12 +170,12 @@ export function SearchPreviewPane({ hit, query, onOpen, t }: SearchPreviewPanePr
       </div>
 
       <h2 className="text-[14px] font-semibold leading-snug text-[var(--ink)]">
-        {hit.title || hit.id}
+        {highlightText(hit.title || hit.id, terms)}
       </h2>
 
       {readableSnippet && (
         <p className="line-clamp-4 text-xs leading-relaxed text-[var(--ink-2)]">
-          {readableSnippet}
+          {highlightText(readableSnippet, terms)}
         </p>
       )}
 
