@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowLeft, LayoutDashboard, Pencil, Plus } from 'lucide-react'
+import { ArrowLeft, FilePlus2, LayoutDashboard, Pencil, Plus } from 'lucide-react'
 import type { TaskDTO } from '../../api/endpoints/tasks'
 import type { ModuleKind, TopicDTO, TopicModuleDTO } from '../../api/endpoints/topics'
 import type { AssetDTO, CreatorProjectDTO } from '../../api/types.gen'
@@ -9,6 +9,7 @@ import { PageFrame } from '../../components/ui/PageFrame'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useI18n } from '../../i18n'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
+import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
 import {
   computeTopicProgress,
   MODULE_KINDS,
@@ -31,6 +32,7 @@ export interface TopicModuleWorkspaceProps {
   readOnly: boolean
   onBack: () => void
   onOpenSpatialCanvas?: () => void
+  onCreateBrief?: () => void
   onEditTopic: () => void
   onNewModule: () => void
   onEditModule: (mod: TopicModuleDTO) => void
@@ -51,6 +53,7 @@ export function TopicModuleWorkspace({
   readOnly,
   onBack,
   onOpenSpatialCanvas,
+  onCreateBrief,
   onEditTopic,
   onNewModule,
   onEditModule,
@@ -62,6 +65,7 @@ export function TopicModuleWorkspace({
 }: TopicModuleWorkspaceProps) {
   const { t } = useI18n()
   const { st } = useM13SpatialT()
+  const { m20t } = useM20CanvasT()
   const [kindFilter, setKindFilter] = useState<KindFilter>('all')
 
   const modules = useMemo(() => topic.modules ?? [], [topic.modules])
@@ -121,6 +125,17 @@ export function TopicModuleWorkspace({
             >
               <LayoutDashboard className="h-3.5 w-3.5" />
               <span>{st('ctx.openTopicCanvas')}</span>
+            </Button>
+          )}
+          {!readOnly && onCreateBrief && (
+            <Button
+              size="sm"
+              variant="secondary"
+              data-testid="topic-create-brief-btn"
+              onClick={onCreateBrief}
+            >
+              <FilePlus2 className="h-3.5 w-3.5" />
+              <span>{m20t('topics.createBrief')}</span>
             </Button>
           )}
           {!readOnly && (

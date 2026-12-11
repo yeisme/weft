@@ -1,13 +1,18 @@
+import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { RefreshCw } from 'lucide-react'
+import { Download, RefreshCw } from 'lucide-react'
 import { listChanges, undoChange } from '../../api/endpoints/changes'
 import { getCreatorInsights } from '../../api/endpoints/insights'
+import { listProjects } from '../../api/endpoints/projects'
+import { listTasks, tasksQueryKeys } from '../../api/endpoints/tasks'
 import { buildLibraryUrl } from '../../app/router'
 import { Button } from '../../components/ui/Button'
 import { PageFrame } from '../../components/ui/PageFrame'
+import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
+import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { ActivityHeatmap } from './ActivityHeatmap'
@@ -16,7 +21,15 @@ import {
   StackedVelocityChart,
   TagCooccurrenceMatrix,
 } from './AdvancedCharts'
+import {
+  buildInsightsCsv,
+  buildInsightsJson,
+  downloadTextFile,
+  sliceVelocityByWindow,
+  type InsightsWindow,
+} from './insightsExport'
 import { InsightsFunnelSection } from './InsightsFunnelSection'
+import { InsightsGoalCard } from './InsightsGoalCard'
 import { InsightsKpiRow } from './InsightsKpiRow'
 import { InsightsTelemetrySection } from './InsightsTelemetrySection'
 import { StudioPulseSection } from './StudioPulseSection'
@@ -25,10 +38,12 @@ import { HorizontalBarList } from './SvgCharts'
 export function InsightsPage() {
   const { locale, t } = useI18n()
   const { ct } = useCraftT()
+  const { m20t } = useM20CanvasT()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const pushToast = useUIStore((s) => s.pushToast)
+  const [windowSize, setWindowSize] = useState<InsightsWindow>('30d')
 
   const insightsQuery = useQuery({
     queryKey: [...queryKeys.insights, locale] as const,
@@ -41,6 +56,42 @@ export function InsightsPage() {
     queryFn: ({ signal }) => listChanges(10, signal),
     staleTime: 15_000,
   })
+  const tasksQuery = useQuery({
+    queryKey: tasksQueryKeys.all,
+    queryFn: ({ signal }) => listTasks(undefined, signal),
+    staleTime: 30_000,
+    retry: false,
+  })
+  const projectsQuery = useQuery({
+    queryKey: queryKeys.projectsAll,
+    queryFn: ({ signal }) => listProjects(undefined, signal),
+    staleTime: 30_000,
+    retry: false,
+  })
+
+  const tasksDoneByDate = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const item of tasksQuery.data?.items ?? []) {
+      if (item.status !== 'done') continue
+      const iso = (item.updated_at || item.created_at || '').slice(0, 10)
+      if (iso) map.set(iso, (map.get(iso) ?? 0) + 1)
+    }
+    return map
+  }, [tasksQuery.data?.items])
+
+  const { buildsUpdatedByDate, buildsThisWeek } = useMemo(() => {
+    const map = new Map<string, number>()
+    let recentCount = 0
+    const weekStartIso = insightsQuery.data?.distribution.daily_velocity.slice(-7)[0]?.date ?? ''
+    for (const p of projectsQuery.data?.items ?? []) {
+      const iso = (p.updated_at || p.created_at || '').slice(0, 10)
+      if (iso) {
+        map.set(iso, (map.get(iso) ?? 0) + 1)
+        if (weekStartIso && iso >= weekStartIso) recentCount += 1
+      }
+    }
+    return { buildsUpdatedByDate: map, buildsThisWeek: recentCount }
+  }, [insightsQuery.data?.distribution.daily_velocity, projectsQuery.data?.items])
 
   const data = insightsQuery.data
   const changes = changesQuery.data?.items ?? []
@@ -57,6 +108,7 @@ export function InsightsPage() {
   const funnel = data.funnel
   const tel = data.telemetry
   const cooccurrence = data.tag_cooccurrence ?? dist.tag_cooccurrence ?? []
+  const windowedVelocity = sliceVelocityByWindow(dist.daily_velocity, windowSize)
 
   const mediaSlices = dist.by_media_kind.map((m) => ({
     key: m.kind,
@@ -97,6 +149,50 @@ export function InsightsPage() {
       bottomClearance
       actions={
         <>
+          <SegmentedPill<InsightsWindow>
+            value={windowSize}
+            onChange={setWindowSize}
+            size="xs"
+            ariaLabel={m20t('insights.windowAria')}
+            options={[
+              { value: '7d', label: m20t('insights.window7d'), testId: 'insights-window-7d' },
+              { value: '30d', label: m20t('insights.window30d'), testId: 'insights-window-30d' },
+              { value: '90d', label: m20t('insights.window90d'), testId: 'insights-window-90d' },
+              { value: 'all', label: m20t('insights.windowAll'), testId: 'insights-window-all' },
+            ]}
+          />
+          <Button
+            size="sm"
+            variant="secondary"
+            data-testid="insights-export-csv-btn"
+            onClick={() => {
+              downloadTextFile(
+                `weft-insights-${windowSize}.csv`,
+                buildInsightsCsv(data, windowSize),
+                'text/csv;charset=utf-8',
+              )
+              pushToast({ tone: 'success', title: m20t('insights.exportDoneToast', { format: 'CSV' }) })
+            }}
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>{m20t('insights.exportCsv')}</span>
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            data-testid="insights-export-json-btn"
+            onClick={() => {
+              downloadTextFile(
+                `weft-insights-${windowSize}.json`,
+                buildInsightsJson(data, windowSize),
+                'application/json;charset=utf-8',
+              )
+              pushToast({ tone: 'success', title: m20t('insights.exportDoneToast', { format: 'JSON' }) })
+            }}
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>{m20t('insights.exportJson')}</span>
+          </Button>
           <span className="rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 py-1 font-mono text-[10px] tabular-nums text-[var(--ink-2)]">
             {t('insights.cacheHit')} · {data.index_stats.last_query_ms.toFixed(2)}ms
           </span>
@@ -126,7 +222,13 @@ export function InsightsPage() {
 
           <InsightsKpiRow distribution={dist} />
 
-          <ActivityHeatmap dailyVelocity={dist.daily_velocity} />
+          <InsightsGoalCard dailyVelocity={dist.daily_velocity} buildsThisWeek={buildsThisWeek} />
+
+          <ActivityHeatmap
+            dailyVelocity={dist.daily_velocity}
+            tasksDoneByDate={tasksDoneByDate}
+            buildsUpdatedByDate={buildsUpdatedByDate}
+          />
 
           {/* 2x2 Visual Chart Studio */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -137,7 +239,7 @@ export function InsightsPage() {
               onSelectQuery={(q) => navigate(buildLibraryUrl({ q }))}
             />
 
-            <StackedVelocityChart points={dist.daily_velocity} />
+            <StackedVelocityChart points={windowedVelocity} />
 
             <TagCooccurrenceMatrix
               pairs={cooccurrence}

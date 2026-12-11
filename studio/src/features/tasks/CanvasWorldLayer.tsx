@@ -7,7 +7,7 @@ import type { DraftConnectionState } from './CanvasEdgesLayer'
 import { CanvasEdgesLayer } from './CanvasEdgesLayer'
 import { CanvasNodeCard } from './CanvasNodeCard'
 import { CanvasSmartGuides } from './CanvasSmartGuides'
-import { frameContains, type CanvasRect } from './canvasHelpers'
+import { frameContains, type CanvasEdgeRouting, type CanvasRect } from './canvasHelpers'
 import type { GuideLine } from './smartGuides'
 import type { CanvasNodeCardProps } from './CanvasNodeCard'
 
@@ -22,6 +22,7 @@ export interface CanvasWorldLayerProps {
   viewport: { x: number; y: number; zoom: number }
   selectedIds: ReadonlySet<string>
   selectedEdgeId: string | null
+  edgeRouting?: CanvasEdgeRouting
   searchHighlightId: string | null
   animateLayout: boolean
   editingNoteId: string | null
@@ -42,6 +43,7 @@ export interface CanvasWorldLayerProps {
     | 'onToggleTaskDone'
     | 'onRunAgent'
     | 'onOpenNodeDetail'
+    | 'onSetVariant'
   >
   onSelectEdge: (edge: CanvasEdgeDTO | null) => void
   onDeleteEdge: (edge: CanvasEdgeDTO) => void
@@ -60,6 +62,7 @@ export function CanvasWorldLayer({
   viewport,
   selectedIds,
   selectedEdgeId,
+  edgeRouting = 'bezier',
   searchHighlightId,
   animateLayout,
   editingNoteId,
@@ -80,6 +83,7 @@ export function CanvasWorldLayer({
       draftConnection={draft}
       readOnly={readOnly}
       layer={layer}
+      edgeRouting={edgeRouting}
       selectedEdgeId={selectedEdgeId}
       onSelectEdge={onSelectEdge}
       onDeleteEdge={onDeleteEdge}

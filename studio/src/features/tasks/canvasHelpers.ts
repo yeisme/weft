@@ -283,3 +283,53 @@ export function rectIntersectsNode(marquee: CanvasRect, node: CanvasNodeDTO): bo
     node.y > marquee.y + marquee.h
   )
 }
+
+export type CanvasEdgeRouting = 'bezier' | 'orthogonal' | 'dashed'
+export type CanvasNodeVariant = 'sticky' | 'milestone' | 'checklist'
+
+export function resolveNodeVariant(node: CanvasNodeDTO): CanvasNodeVariant {
+  const v = node.meta?.variant
+  if (v === 'milestone' || v === 'checklist' || v === 'sticky') return v
+  return 'sticky'
+}
+
+export function computeOrthogonalBetweenNodes(
+  source: CanvasNodeDTO,
+  target: CanvasNodeDTO,
+): { path: string; midX: number; midY: number } {
+  const sh = effectiveNodeHeight(source)
+  const th = effectiveNodeHeight(target)
+  const scx = source.x + source.w / 2
+  const scy = source.y + sh / 2
+  const tcx = target.x + target.w / 2
+  const tcy = target.y + th / 2
+
+  const dx = tcx - scx
+  const dy = tcy - scy
+
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    const dir = dx >= 0 ? 1 : -1
+    const sx = dir > 0 ? source.x + source.w : source.x
+    const sy = scy
+    const tx = dir > 0 ? target.x : target.x + target.w
+    const ty = tcy
+    const mx = Math.round((sx + tx) / 2)
+    return {
+      path: `M ${sx} ${sy} L ${mx} ${sy} L ${mx} ${ty} L ${tx} ${ty}`,
+      midX: mx,
+      midY: Math.round((sy + ty) / 2),
+    }
+  }
+
+  const dir = dy >= 0 ? 1 : -1
+  const sx = scx
+  const sy = dir > 0 ? source.y + sh : source.y
+  const tx = tcx
+  const ty = dir > 0 ? target.y : target.y + th
+  const my = Math.round((sy + ty) / 2)
+  return {
+    path: `M ${sx} ${sy} L ${sx} ${my} L ${tx} ${my} L ${tx} ${ty}`,
+    midX: Math.round((sx + tx) / 2),
+    midY: my,
+  }
+}

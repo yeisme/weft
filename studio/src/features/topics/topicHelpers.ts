@@ -104,3 +104,34 @@ export function computeTopicProgress(topic: TopicDTO): {
   const pct = totalModules > 0 ? Math.round((doneModules / totalModules) * 100) : 0
   return { doneModules, totalModules, pct }
 }
+
+export type TopicWatchCadence = 'realtime' | 'daily' | 'weekly'
+
+export function loadTopicWatchCadence(topicId: string): TopicWatchCadence {
+  if (typeof window === 'undefined') return 'daily'
+  try {
+    const raw = window.localStorage.getItem(`weft:topic-cadence:${topicId}`)
+    if (raw === 'realtime' || raw === 'daily' || raw === 'weekly') return raw
+  } catch {
+    // ignore storage errors
+  }
+  return 'daily'
+}
+
+export function saveTopicWatchCadence(topicId: string, cadence: TopicWatchCadence): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(`weft:topic-cadence:${topicId}`, cadence)
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function countTopicLinkedAssets(topic: TopicDTO): number {
+  const ids = new Set<string>()
+  if (topic.cover_asset_id) ids.add(topic.cover_asset_id)
+  for (const mod of topic.modules ?? []) {
+    for (const aid of mod.asset_ids ?? []) ids.add(aid)
+  }
+  return ids.size
+}

@@ -1,20 +1,28 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { FolderOpen, LayoutDashboard, Pencil, Pin, Plus, Radar, Trash2 } from 'lucide-react'
+import { FilePlus2, FolderOpen, LayoutDashboard, Pencil, Pin, Plus, Radar, Trash2 } from 'lucide-react'
 import type { TopicDTO, TopicModuleDTO } from '../../api/endpoints/topics'
 import { buildBuildUrl, buildLibraryUrl } from '../../app/router'
 import { Button } from '../../components/ui/Button'
 import { ContextMenu, useContextMenu, type ContextMenuItem } from '../../components/ui/ContextMenu'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { PageFrame } from '../../components/ui/PageFrame'
+import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useI18n } from '../../i18n'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { useM18SpacesT } from '../../i18n/m18SpacesCopy'
+import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
 import { useUIStore } from '../../state/ui'
 import { ResearchWatchModal } from './ResearchWatchModal'
 import { TopicBentoCard } from './TopicBentoCard'
+import {
+  loadTopicWatchCadence,
+  saveTopicWatchCadence,
+  type TopicWatchCadence,
+} from './topicHelpers'
 import { ModuleEditModal, TopicEditModal } from './TopicModals'
 import { TopicModuleWorkspace } from './TopicModuleWorkspace'
+import type { MoodboardAspect } from './TopicMoodboardCover'
 import { useTopicsPageActions } from './useTopicsPageActions'
 import { useTopicsPageData } from './useTopicsPageData'
 
@@ -22,9 +30,15 @@ export function TopicsPage() {
   const { t } = useI18n()
   const { st } = useM13SpatialT()
   const spt = useM18SpacesT()
+  const { m20t } = useM20CanvasT()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
+  const pushToast = useUIStore((s) => s.pushToast)
+
+  const [gridCols, setGridCols] = useState<'2' | '3' | '4'>('3')
+  const [aspectMode, setAspectMode] = useState<MoodboardAspect>('auto')
+  const [cadenceOverrides, setCadenceOverrides] = useState<Record<string, TopicWatchCadence>>({})
 
   const [topicModal, setTopicModal] = useState<{ open: boolean; topic: TopicDTO | null }>({
     open: false,
@@ -113,6 +127,13 @@ export function TopicsPage() {
           icon: <Pin className="h-3.5 w-3.5" />,
           onSelect: () => void actions.handlePinTopicToCanvas(topic),
         },
+        {
+          id: 'create-brief',
+          label: m20t('topics.createBrief'),
+          icon: <FilePlus2 className="h-3.5 w-3.5" />,
+          onSelect: () =>
+            void actions.handleCreateProjectBrief(topic, (pid) => navigate(buildBuildUrl(pid))),
+        },
         { id: 'div-del', divider: true },
         {
           id: 'delete-topic',
@@ -124,7 +145,7 @@ export function TopicsPage() {
       )
     }
     return items
-  }, [actions, ctxMenu.menu.data, daemonReadonly, navigate, openTopic, st])
+  }, [actions, ctxMenu.menu.data, daemonReadonly, m20t, navigate, openTopic, st])
 
   return (
     <>
@@ -140,6 +161,11 @@ export function TopicsPage() {
           onBack={closeTopic}
           onOpenSpatialCanvas={() =>
             navigate(`/tasks?board=topic:${encodeURIComponent(activeTopic.id)}`)
+          }
+          onCreateBrief={() =>
+            void actions.handleCreateProjectBrief(activeTopic, (pid) =>
+              navigate(buildBuildUrl(pid)),
+            )
           }
           onEditTopic={() => setTopicModal({ open: true, topic: activeTopic })}
           onNewModule={() => setModuleModal({ open: true, module: null })}
@@ -169,6 +195,34 @@ export function TopicsPage() {
               </Button>
             ) : undefined
           }
+          toolbar={
+            topics.length > 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <SegmentedPill<'2' | '3' | '4'>
+                  value={gridCols}
+                  onChange={setGridCols}
+                  size="xs"
+                  ariaLabel={m20t('topics.gridColsAria')}
+                  options={[
+                    { value: '2', label: m20t('topics.gridCols2'), testId: 'topics-cols-2' },
+                    { value: '3', label: m20t('topics.gridCols3'), testId: 'topics-cols-3' },
+                    { value: '4', label: m20t('topics.gridCols4'), testId: 'topics-cols-4' },
+                  ]}
+                />
+                <SegmentedPill<MoodboardAspect>
+                  value={aspectMode}
+                  onChange={setAspectMode}
+                  size="xs"
+                  ariaLabel={m20t('topics.aspectAria')}
+                  options={[
+                    { value: 'square', label: m20t('topics.aspectSquare'), testId: 'topics-aspect-square' },
+                    { value: 'wide', label: m20t('topics.aspectWide'), testId: 'topics-aspect-wide' },
+                    { value: 'auto', label: m20t('topics.aspectAuto'), testId: 'topics-aspect-auto' },
+                  ]}
+                />
+              </div>
+            ) : undefined
+          }
         >
           {topics.length === 0 ? (
             <EmptyState
@@ -186,12 +240,21 @@ export function TopicsPage() {
           ) : (
             <div
               data-testid="topics-bento-grid"
-              className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+              data-grid-cols={gridCols}
+              data-aspect-mode={aspectMode}
+              className={`grid grid-cols-1 gap-4 md:grid-cols-2 ${
+                gridCols === '2'
+                  ? 'xl:grid-cols-2'
+                  : gridCols === '4'
+                    ? 'xl:grid-cols-4'
+                    : 'xl:grid-cols-3'
+              }`}
             >
               {topics.map((topic) => {
                 const stats = taskStatsByTopic.get(topic.id)
                 const openCount = stats?.open ?? topic.open_task_count ?? 0
                 const totalCount = stats?.total ?? topic.total_task_count ?? 0
+                const cadence = cadenceOverrides[topic.id] ?? loadTopicWatchCadence(topic.id)
                 return (
                   <TopicBentoCard
                     key={topic.id}
@@ -208,6 +271,22 @@ export function TopicsPage() {
                     onContextMenu={(e) => ctxMenu.openMenu(e, topic)}
                     thumbnails={thumbnailsByTopic.get(topic.id)}
                     watchStatus={watchStatusByTopic.get(topic.id) ?? null}
+                    aspectMode={aspectMode}
+                    watchCadence={cadence}
+                    onChangeCadence={(next) => {
+                      saveTopicWatchCadence(topic.id, next)
+                      setCadenceOverrides((prev) => ({ ...prev, [topic.id]: next }))
+                      const label =
+                        next === 'realtime'
+                          ? m20t('topics.cadenceRealtime')
+                          : next === 'daily'
+                            ? m20t('topics.cadenceDaily')
+                            : m20t('topics.cadenceWeekly')
+                      pushToast({
+                        tone: 'success',
+                        title: m20t('topics.cadenceUpdatedToast', { cadence: label }),
+                      })
+                    }}
                   />
                 )
               })}

@@ -1,18 +1,11 @@
 import { useCallback, useMemo, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { CheckSquare, LayoutDashboard, Plus } from 'lucide-react'
-import { acpQueryKeys, listAcpAgents } from '../../api/endpoints/acp'
-import {
-  canvasQueryKeys,
-  createCanvasNode,
-  listCanvasBoards,
-} from '../../api/endpoints/canvas'
-import { listResearchDigests, researchQueryKeys } from '../../api/endpoints/research'
+import { CheckSquare, Columns3, LayoutDashboard, Plus } from 'lucide-react'
+import { canvasQueryKeys, createCanvasNode } from '../../api/endpoints/canvas'
 import {
   createTask,
   deleteTask,
-  listTasks,
   tasksQueryKeys,
   updateTask,
   type CreateTaskRequest,
@@ -21,8 +14,8 @@ import {
   type TaskStatus,
   type UpdateTaskRequest,
 } from '../../api/endpoints/tasks'
-import { listTopics, topicsQueryKeys } from '../../api/endpoints/topics'
-import { listAssets, resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { topicsQueryKeys } from '../../api/endpoints/topics'
+import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import { buildBuildUrl, buildLibraryUrl } from '../../app/router'
 import { MENTION_CANDIDATES_QUERY_KEY } from '../../components/markdown/mentionSources'
 import { Button } from '../../components/ui/Button'
@@ -32,23 +25,26 @@ import { useI18n } from '../../i18n'
 import { agentCopy } from '../../i18n/m15AgentCopy'
 import { splitEntityText } from '../ai/agentEntities'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
-import { queryKeys } from '../../state/queryClient'
+import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
 import { useUIStore } from '../../state/ui'
 import { CanvasBoardSelector, resolveCanvasBoardMeta } from './CanvasBoardSelector'
 import { SpatialCanvas } from './SpatialCanvas'
 import { TaskDetailModal } from './TaskDetailModal'
 import { sortTasksForDisplay } from './taskHelpers'
 import { TaskListView } from './TaskListView'
+import { TasksKanbanView } from './TasksKanbanView'
 import {
   TasksChecklistToolbar,
   type TasksAssigneeFilter,
 } from './TasksChecklistToolbar'
+import { useTasksPageData } from './useTasksPageData'
 
-type TasksViewMode = 'canvas' | 'checklist'
+type TasksViewMode = 'canvas' | 'kanban' | 'checklist'
 
 export function TasksPage() {
   const { locale, t } = useI18n()
   const { st } = useM13SpatialT()
+  const { m20t } = useM20CanvasT()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -72,45 +68,7 @@ export function TasksPage() {
   }>({ open: false, task: null, initialStatus: 'todo' })
 
   const [hydratedAttemptedSet] = useState<Set<string>>(() => new Set())
-
-  const tasksQuery = useQuery({
-    queryKey: tasksQueryKeys.all,
-    queryFn: ({ signal }) => listTasks(undefined, signal),
-  })
-  const topicsQuery = useQuery({
-    queryKey: topicsQueryKeys.all,
-    queryFn: ({ signal }) => listTopics(signal),
-    staleTime: 20_000,
-  })
-  const boardsQuery = useQuery({
-    queryKey: canvasQueryKeys.boards,
-    queryFn: ({ signal }) => listCanvasBoards(signal),
-    staleTime: 15_000,
-    retry: false,
-  })
-  const agentsQuery = useQuery({
-    queryKey: acpQueryKeys.agents,
-    queryFn: ({ signal }) => listAcpAgents(signal),
-    staleTime: 30_000,
-  })
-  const assetsQuery = useQuery({
-    queryKey: queryKeys.vaultAssets({ limit: 48 }),
-    queryFn: ({ signal }) => listAssets({ limit: 48 }, signal),
-    staleTime: 30_000,
-  })
-  const digestsQuery = useQuery({
-    queryKey: researchQueryKeys.digests({ limit: 24 }),
-    queryFn: ({ signal }) => listResearchDigests({ limit: 24 }, signal),
-    staleTime: 30_000,
-    retry: false,
-  })
-
-  const allTasks = useMemo(() => tasksQuery.data?.items ?? [], [tasksQuery.data?.items])
-  const topics = useMemo(() => topicsQuery.data?.items ?? [], [topicsQuery.data?.items])
-  const boards = useMemo(() => boardsQuery.data?.boards ?? [], [boardsQuery.data?.boards])
-  const agents = useMemo(() => agentsQuery.data?.items ?? [], [agentsQuery.data?.items])
-  const assets = useMemo(() => assetsQuery.data?.items ?? [], [assetsQuery.data?.items])
-  const digests = useMemo(() => digestsQuery.data?.digests ?? [], [digestsQuery.data?.digests])
+  const { allTasks, topics, boards, agents, assets, digests } = useTasksPageData()
 
   const activeBoardId = searchParams.get('board')?.trim() || 'default'
   const activeBoardMeta = useMemo(
@@ -259,8 +217,8 @@ export function TasksPage() {
       title={t('tasks.title')}
       subtitle={`${st('canvas.subtitle')} · ${t('tasks.openCountSummary', { open: openCount, done: doneCount })}`}
       noPadding={viewMode === 'canvas'}
-      scrollBody={viewMode === 'checklist'}
-      bottomClearance={viewMode === 'checklist'}
+      scrollBody={viewMode !== 'canvas'}
+      bottomClearance={viewMode !== 'canvas'}
       actions={
         <>
           <CanvasBoardSelector
@@ -285,6 +243,13 @@ export function TasksPage() {
                 testId: 'tasks-view-canvas',
               },
               {
+                value: 'kanban',
+                label: m20t('tasks.viewKanban'),
+                icon: <Columns3 className="h-3 w-3" />,
+                count: openCount,
+                testId: 'tasks-view-kanban',
+              },
+              {
                 value: 'checklist',
                 label: st('canvas.viewChecklist'),
                 icon: <CheckSquare className="h-3 w-3" />,
@@ -307,7 +272,7 @@ export function TasksPage() {
         </>
       }
       toolbar={
-        viewMode === 'checklist' ? (
+        viewMode !== 'canvas' ? (
           <TasksChecklistToolbar
             search={search}
             priorityFilter={priorityFilter}
@@ -343,6 +308,17 @@ export function TasksPage() {
           onExportedProject={(pid) => navigate(`/build?project=${encodeURIComponent(pid)}`)}
           onBoardNodeCountChange={setActiveBoardNodeCount}
           onHydratingChange={setBoardHydrating}
+        />
+      ) : viewMode === 'kanban' ? (
+        <TasksKanbanView
+          tasks={filteredTasks}
+          topicLookup={topicLookup}
+          readOnly={daemonReadonly}
+          runningTaskId={runningTaskId}
+          onSelectTask={(task) => setModalState({ open: true, task, initialStatus: task.status })}
+          onMoveStatus={(task, next) => void handleMoveStatus(task, next)}
+          onStageDispatch={stageTask}
+          onQuickAddTask={(title, status) => handleCreate({ title, status, priority: 'p2', assignee_kind: 'user' })}
         />
       ) : (
         <TaskListView

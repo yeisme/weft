@@ -4,12 +4,19 @@ import type { TopicDTO } from '../../api/endpoints/topics'
 import { Badge } from '../../components/ui/Badge'
 import { useI18n } from '../../i18n'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
+import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
 import {
   computeTopicProgress,
+  countTopicLinkedAssets,
   topicStatusLabelKey,
   topicStatusTone,
+  type TopicWatchCadence,
 } from './topicHelpers'
-import { TopicMoodboardCover, type TopicWatchStatus } from './TopicMoodboardCover'
+import {
+  TopicMoodboardCover,
+  type MoodboardAspect,
+  type TopicWatchStatus,
+} from './TopicMoodboardCover'
 
 export interface TopicBentoCardProps {
   topic: TopicDTO
@@ -24,6 +31,9 @@ export interface TopicBentoCardProps {
   /** Pre-resolved module asset thumbnails for the moodboard collage. */
   thumbnails?: string[]
   watchStatus?: TopicWatchStatus | null
+  aspectMode?: MoodboardAspect
+  watchCadence?: TopicWatchCadence
+  onChangeCadence?: (cadence: TopicWatchCadence) => void
 }
 
 export function TopicBentoCard({
@@ -38,10 +48,15 @@ export function TopicBentoCard({
   onContextMenu,
   thumbnails,
   watchStatus,
+  aspectMode = 'auto',
+  watchCadence = 'daily',
+  onChangeCadence,
 }: TopicBentoCardProps) {
   const { t } = useI18n()
   const { st } = useM13SpatialT()
+  const { m20t } = useM20CanvasT()
   const { doneModules, totalModules, pct } = computeTopicProgress(topic)
+  const linkedAssetsCount = countTopicLinkedAssets(topic)
   const tags = topic.tags ?? []
   const visibleTags = tags.slice(0, 3)
   const extraTags = Math.max(0, tags.length - visibleTags.length)
@@ -59,7 +74,12 @@ export function TopicBentoCard({
         className="block w-full cursor-pointer text-left"
         aria-label={topic.name}
       >
-        <TopicMoodboardCover topic={topic} thumbnails={thumbnails} watchStatus={watchStatus} />
+        <TopicMoodboardCover
+          topic={topic}
+          thumbnails={thumbnails}
+          watchStatus={watchStatus}
+          aspectMode={aspectMode}
+        />
       </button>
 
       <div className="flex flex-1 flex-col justify-between gap-3.5 p-4">
@@ -175,6 +195,39 @@ export function TopicBentoCard({
               <span>{t('common.open')}</span>
               <ArrowRight className="h-3 w-3" />
             </button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <span
+              data-testid={`topic-linked-summary-${topic.id}`}
+              className="rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[10px] tabular-nums text-[var(--ink-3)]"
+            >
+              {m20t('topics.linkedSummary', { assets: linkedAssetsCount, tasks: totalTaskCount })}
+            </span>
+            {onChangeCadence && (
+              <button
+                type="button"
+                disabled={readOnly}
+                data-testid={`topic-cadence-pill-${topic.id}`}
+                title={m20t('topics.watchCadenceAria')}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  const order: TopicWatchCadence[] = ['realtime', 'daily', 'weekly']
+                  const next = order[(order.indexOf(watchCadence) + 1) % order.length]
+                  onChangeCadence(next)
+                }}
+                className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink-2)] hover:border-[var(--line-strong)] hover:text-[var(--ink)] disabled:opacity-50 cursor-pointer"
+              >
+                <Radar className="h-2.5 w-2.5 text-[var(--signal)]" />
+                <span>
+                  {watchCadence === 'realtime'
+                    ? m20t('topics.cadenceRealtime')
+                    : watchCadence === 'daily'
+                      ? m20t('topics.cadenceDaily')
+                      : m20t('topics.cadenceWeekly')}
+                </span>
+              </button>
+            )}
           </div>
 
           {visibleTags.length > 0 && (

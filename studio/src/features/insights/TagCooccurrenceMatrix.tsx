@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
+import { ExternalLink } from 'lucide-react'
 import type { TagCooccurrenceDTO } from '../../api/endpoints/insights'
 import { useCraftT } from '../../i18n/craftCopy'
+import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
 
 interface TagCooccurrenceMatrixProps {
   pairs: TagCooccurrenceDTO[]
@@ -94,6 +96,7 @@ export function buildDisambiguatedTagLabels(
 
 export function TagCooccurrenceMatrix({ pairs, onSelectPair }: TagCooccurrenceMatrixProps) {
   const { ct } = useCraftT()
+  const { m20t } = useM20CanvasT()
   const [hovered, setHovered] = useState<{ a: string; b: string; count: number } | null>(null)
 
   const { tags, lookup, maxCount, shortLabels } = useMemo(() => {
@@ -127,22 +130,35 @@ export function TagCooccurrenceMatrix({ pairs, onSelectPair }: TagCooccurrenceMa
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-xs font-semibold text-[var(--ink)]">{ct('charts.cooccurrenceTitle')}</h3>
-        <span
-          data-testid="cooccurrence-banner"
-          className={`inline-flex max-w-full items-center truncate rounded-full px-2 py-0.5 font-mono text-[10px] tabular-nums transition-colors ${
-            hovered
-              ? 'border border-[var(--signal-border)] bg-[var(--signal-bg)] font-medium text-[var(--signal)]'
-              : 'text-[var(--ink-3)]'
-          }`}
-        >
-          {hovered
-            ? ct('charts.cooccurrencePair', {
-                a: hovered.a,
-                b: hovered.b,
-                count: hovered.count,
-              })
-            : ct('charts.cooccurrenceHint')}
-        </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span
+            data-testid="cooccurrence-banner"
+            className={`inline-flex max-w-full items-center truncate rounded-full px-2 py-0.5 font-mono text-[10px] tabular-nums transition-colors ${
+              hovered
+                ? 'border border-[var(--signal-border)] bg-[var(--signal-bg)] font-medium text-[var(--signal)]'
+                : 'text-[var(--ink-3)]'
+            }`}
+          >
+            {hovered
+              ? ct('charts.cooccurrencePair', {
+                  a: hovered.a,
+                  b: hovered.b,
+                  count: hovered.count,
+                })
+              : ct('charts.cooccurrenceHint')}
+          </span>
+          {hovered && (
+            <button
+              type="button"
+              data-testid="cooccurrence-open-library"
+              onClick={() => onSelectPair(hovered.a, hovered.b)}
+              className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              <span>{m20t('insights.cooccurrenceOpenLibrary', { count: hovered.count })}</span>
+              <ExternalLink className="h-2.5 w-2.5" />
+            </button>
+          )}
+        </div>
       </div>
 
       {tags.length < 2 ? (

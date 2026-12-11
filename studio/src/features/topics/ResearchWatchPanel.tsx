@@ -17,7 +17,9 @@ import type { AssetDTO } from '../../api/types.gen'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
+import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { emitWeftUndo } from '../vault/undoEvent'
@@ -47,6 +49,7 @@ export function ResearchWatchPanel({
   onOpenAsset,
 }: ResearchWatchPanelProps) {
   const { st } = useM13SpatialT()
+  const { m20t } = useM20CanvasT()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
 
@@ -206,6 +209,11 @@ export function ResearchWatchPanel({
                   {st('research.unreadCount', { count: unreadCount })}
                 </Badge>
               )}
+              {digests.length > 0 && (
+                <Badge tone="neutral" className="text-[10px]">
+                  {m20t('topics.digestCount', { count: digests.length })}
+                </Badge>
+              )}
             </div>
             <p className="truncate text-[11.5px] text-[var(--ink-2)]">
               {st('research.panelSubtitle')}
@@ -213,17 +221,42 @@ export function ResearchWatchPanel({
           </div>
         </div>
 
-        {!readOnly && (
-          <Button
-            size="sm"
-            variant="primary"
-            data-testid="research-new-watch-btn"
-            onClick={() => setModalState({ open: true, watch: null })}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>{st('research.newWatch')}</span>
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {!readOnly && watches.length > 0 && (
+            <SegmentedPill<'6h' | 'daily' | 'weekly'>
+              value={
+                watches[0].schedule === '6h' ||
+                watches[0].schedule === 'daily' ||
+                watches[0].schedule === 'weekly'
+                  ? watches[0].schedule
+                  : 'daily'
+              }
+              onChange={(schedule) => {
+                void Promise.all(
+                  watches.map((w) => updateResearchWatch(w.id, { schedule })),
+                ).then(() => invalidateResearch())
+              }}
+              size="xs"
+              ariaLabel={m20t('topics.watchCadenceAria')}
+              options={[
+                { value: '6h', label: m20t('topics.cadenceRealtime'), testId: 'watch-cadence-realtime' },
+                { value: 'daily', label: m20t('topics.cadenceDaily'), testId: 'watch-cadence-daily' },
+                { value: 'weekly', label: m20t('topics.cadenceWeekly'), testId: 'watch-cadence-weekly' },
+              ]}
+            />
+          )}
+          {!readOnly && (
+            <Button
+              size="sm"
+              variant="primary"
+              data-testid="research-new-watch-btn"
+              onClick={() => setModalState({ open: true, watch: null })}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{st('research.newWatch')}</span>
+            </Button>
+          )}
+        </div>
       </div>
 
       {watches.length === 0 ? (

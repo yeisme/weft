@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { canvasQueryKeys, createCanvasNode, deleteCanvasNode } from '../../api/endpoints/canvas'
+import { createProject } from '../../api/endpoints/projects'
 import { createTask, tasksQueryKeys, updateTask, type TaskDTO } from '../../api/endpoints/tasks'
 import {
   createTopic,
@@ -19,12 +20,15 @@ import {
 import { MENTION_CANDIDATES_QUERY_KEY } from '../../components/markdown/mentionSources'
 import { useI18n } from '../../i18n'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
+import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
+import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { emitWeftUndo } from '../vault/undoEvent'
 
 export function useTopicsPageActions(activeTopic: TopicDTO | null, closeTopic: () => void) {
   const { t } = useI18n()
   const { st } = useM13SpatialT()
+  const { m20t } = useM20CanvasT()
   const qc = useQueryClient()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const pushToast = useUIStore((s) => s.pushToast)
@@ -140,6 +144,41 @@ export function useTopicsPageActions(activeTopic: TopicDTO | null, closeTopic: (
     pushToast({ tone: 'success', title: t('tasks.createdToast') })
   }
 
+  const handleCreateProjectBrief = async (topic: TopicDTO, onOpenProject: (id: string) => void) => {
+    if (daemonReadonly) return
+    try {
+      const assetIds = new Set<string>()
+      if (topic.cover_asset_id) assetIds.add(topic.cover_asset_id)
+      const moduleLines = (topic.modules ?? []).map((m) => {
+        for (const aid of m.asset_ids ?? []) assetIds.add(aid)
+        return `- **${m.name}**${m.summary ? `: ${m.summary}` : ''}`
+      })
+      const markdownDoc = [
+        `# ${topic.name}`,
+        topic.description ? `\n${topic.description}` : '',
+        moduleLines.length > 0 ? `\n## Modules\n${moduleLines.join('\n')}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n')
+      const created = await createProject({
+        title: topic.name,
+        summary: topic.description || `${topic.name} brief`,
+        markdown_doc: markdownDoc,
+        cover_asset_id: topic.cover_asset_id,
+        tags: topic.tags,
+        asset_ids: [...assetIds],
+      })
+      void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
+      pushToast({
+        tone: 'success',
+        title: m20t('topics.createBriefToast', { title: created.title || topic.name }),
+      })
+      onOpenProject(created.id)
+    } catch (err) {
+      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    }
+  }
+
   return {
     handleCreateTopic,
     handleUpdateTopic,
@@ -150,5 +189,6 @@ export function useTopicsPageActions(activeTopic: TopicDTO | null, closeTopic: (
     handleDeleteModule,
     handleToggleTask,
     handleQuickAddTask,
+    handleCreateProjectBrief,
   }
 }

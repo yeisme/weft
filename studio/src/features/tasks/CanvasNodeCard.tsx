@@ -7,12 +7,15 @@ import type { TopicDTO } from '../../api/endpoints/topics'
 import type { AssetDTO } from '../../api/types.gen'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { useM18SpacesT, type M18SpacesKey } from '../../i18n/m18SpacesCopy'
+import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
 import {
   canvasTintBgOverlay,
   canvasTintClasses,
   effectiveNodeHeight,
+  resolveNodeVariant,
   resolveNoteColor,
   type CanvasNoteColor,
+  type CanvasNodeVariant,
 } from './canvasHelpers'
 import { CanvasAudioNodeBody } from './CanvasAudioNodeBody'
 import { CanvasConnectPorts } from './CanvasConnectPorts'
@@ -49,6 +52,7 @@ export interface CanvasNodeCardProps {
   onToggleTaskDone?: (task: TaskDTO) => void
   onRunAgent?: (task: TaskDTO) => void
   onOpenNodeDetail: (node: CanvasNodeDTO) => void
+  onSetVariant?: (node: CanvasNodeDTO, variant: CanvasNodeVariant) => void
 }
 
 const NOTE_COLOR_LABEL_KEY: Record<CanvasNoteColor, M18SpacesKey> = {
@@ -83,9 +87,11 @@ export function CanvasNodeCard({
   onToggleTaskDone,
   onRunAgent,
   onOpenNodeDetail,
+  onSetVariant,
 }: CanvasNodeCardProps) {
   const { st } = useM13SpatialT()
   const spt = useM18SpacesT()
+  const { m20t } = useM20CanvasT()
   const draftKey = `${node.id}:${node.updated_at}`
   const [noteDraft, setNoteDraft] = useState<{ key: string; title: string; body: string }>({
     key: draftKey,
@@ -110,6 +116,7 @@ export function CanvasNodeCard({
   const tint = canvasTintClasses(node.color, node.kind)
   const tintBg = canvasTintBgOverlay(node.color, node.kind)
   const noteColor = resolveNoteColor(node.color, node.kind)
+  const variant = resolveNodeVariant(node)
   const zIndex = isFrame ? Math.max(1, node.z_index) : 20 + Math.max(1, node.z_index)
 
   const ringClass = isConnectTarget || searchMatched
@@ -126,6 +133,7 @@ export function CanvasNodeCard({
     <div
       data-testid={`canvas-node-${node.id}`}
       data-node-kind={node.kind}
+      data-node-variant={!isFrame ? variant : undefined}
       data-node-color={noteColor ?? undefined}
       data-selected={selected ? 'true' : undefined}
       data-search-match={searchMatched ? 'true' : undefined}
@@ -271,6 +279,39 @@ export function CanvasNodeCard({
               )}
             </button>
           </div>
+
+          {variant !== 'sticky' && !node.collapsed && (
+            <div className="mt-1.5 flex items-center justify-between gap-1.5">
+              <span
+                data-testid={`canvas-node-variant-badge-${node.id}`}
+                className={`inline-flex items-center rounded-full px-2 py-0.5 text-[9.5px] font-semibold ${
+                  variant === 'milestone'
+                    ? 'bg-[var(--signal-bg)] text-[var(--signal)]'
+                    : 'bg-[var(--ok-bg)] text-[var(--ok)]'
+                }`}
+              >
+                {variant === 'milestone'
+                  ? m20t('canvas.nodeVariantMilestone')
+                  : m20t('canvas.nodeVariantChecklist')}
+              </span>
+              {!readOnly && onSetVariant && (
+                <button
+                  type="button"
+                  data-testid={`canvas-node-variant-cycle-${node.id}`}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    const next: CanvasNodeVariant =
+                      variant === 'milestone' ? 'checklist' : 'sticky'
+                    onSetVariant(node, next)
+                  }}
+                  className="text-[9.5px] text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
+                >
+                  {m20t('canvas.nodeVariantLabel')}
+                </button>
+              )}
+            </div>
+          )}
 
           {!node.collapsed && (
             <div className="mt-2 flex min-h-0 flex-1 flex-col justify-between gap-2 overflow-hidden">

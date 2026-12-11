@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import type { AssetStage } from '../../api/types.gen'
+import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
 
 export interface BarDatum {
   key: string
@@ -17,6 +19,8 @@ export function HorizontalBarList({
   onSelect,
   accent = 'var(--ink)',
 }: HorizontalBarListProps) {
+  const { m20t } = useM20CanvasT()
+  const [hoveredKey, setHoveredKey] = useState<string | null>(null)
   const max = Math.max(1, ...items.map((i) => i.count))
   if (items.length === 0) {
     return <div className="py-4 text-[11px] text-[var(--ink-3)]">—</div>
@@ -25,19 +29,33 @@ export function HorizontalBarList({
     <div className="space-y-2">
       {items.map((item) => {
         const pct = item.count > 0 ? Math.max(3, Math.round((item.count / max) * 100)) : 0
+        const sharePct = item.count > 0 ? Math.round((item.count / max) * 100) : 0
+        const isActive = hoveredKey === item.key
         return (
           <button
             key={item.key}
             type="button"
             onClick={() => onSelect?.(item.key)}
+            onMouseEnter={() => setHoveredKey(item.key)}
+            onMouseLeave={() => setHoveredKey(null)}
+            onFocus={() => setHoveredKey(item.key)}
+            onBlur={() => setHoveredKey(null)}
             className="group block w-full text-left cursor-pointer"
           >
             <div className="mb-1 flex items-center justify-between gap-2 text-[11px]">
               <span className="truncate text-[var(--ink-2)] group-hover:text-[var(--ink)]">
                 {item.label}
               </span>
-              <span className="font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
-                {item.count.toLocaleString()}
+              <span className="inline-flex items-center gap-1.5 font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
+                {isActive && (
+                  <span
+                    data-testid={`bar-list-tooltip-${item.key}`}
+                    className="rounded-full bg-[var(--signal-bg)] px-1.5 py-0.5 text-[9.5px] font-medium text-[var(--signal)]"
+                  >
+                    {m20t('insights.tooltipShare', { pct: sharePct })}
+                  </span>
+                )}
+                <span>{item.count.toLocaleString()}</span>
               </span>
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-well)]">
