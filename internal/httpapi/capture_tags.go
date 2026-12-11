@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -39,6 +40,7 @@ func (s *Server) handleCaptureSnippet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.syncColAfterCapture(r, req.CollectionID)
+	s.invalidateCacheDomains(assetMutationDomains...)
 	s.recordTelemetry(r.Context(), "capture", "snippet", "ok", time.Since(started))
 	WriteJSON(w, http.StatusCreated, apitypes.CaptureSnippetResponse{Asset: toAssetDTO(res.Asset), Deduplicated: res.Deduplicated, AutoTags: res.AutoTags})
 }
@@ -59,6 +61,7 @@ func (s *Server) handleCaptureURL(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.syncColAfterCapture(r, req.CollectionID)
+	s.invalidateCacheDomains(assetMutationDomains...)
 	s.recordTelemetry(r.Context(), "capture", "web_url", "ok", time.Since(started))
 	WriteJSON(w, http.StatusCreated, apitypes.CaptureURLResponse{
 		Asset: toAssetDTO(res.Asset), Deduplicated: res.Deduplicated, Fetched: res.Fetched, FetchNote: res.FetchNote, AutoTags: res.AutoTags,
@@ -81,6 +84,7 @@ func (s *Server) handleCaptureThought(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.syncColAfterCapture(r, req.CollectionID)
+	s.invalidateCacheDomains(assetMutationDomains...)
 	s.recordTelemetry(r.Context(), "capture", "ai_thought", "ok", time.Since(started))
 	WriteJSON(w, http.StatusCreated, apitypes.CaptureThoughtResponse{
 		Asset: toAssetDTO(res.Asset), Deduplicated: res.Deduplicated, AutoTags: res.AutoTags, Summary: res.Summary,
@@ -92,15 +96,34 @@ func (s *Server) handleListTags(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// Tag lists join index counts with store-side tag meta and preview palettes;
+	// cache the serialised response so the Tags page and every drawer that
+	// renders a tag list collapse to a 304 on revisit.
+	entry, hit := s.readThroughHotCache(cacheDomainTags, func() []byte {
+		raw, err := s.renderListTags(r, st)
+		if err != nil {
+			WriteError(w, err)
+			return nil
+		}
+		return raw
+	})
+	if !hit {
+		return
+	}
+	writeCachedJSON(w, r, entry)
+}
+
+// renderListTags builds the ListTagsResponse JSON. It is the uncached body of
+// handleListTags; errors from the store are returned rather than written so
+// the caller can decide between a cache miss and a 500.
+func (s *Server) renderListTags(r *http.Request, st *store.Store) ([]byte, error) {
 	groups, err := st.ListTagGroups(r.Context())
 	if err != nil {
-		WriteError(w, err)
-		return
+		return nil, err
 	}
 	metaMap, err := st.TagMetaMap(r.Context())
 	if err != nil {
-		WriteError(w, err)
-		return
+		return nil, err
 	}
 	previewMap, _ := st.TagPreviews(r.Context())
 	var counts map[string]int
@@ -146,7 +169,13 @@ func (s *Server) handleListTags(w http.ResponseWriter, r *http.Request) {
 	for i, g := range groups {
 		groupDTOs[i] = apitypes.TagGroupDTO{ID: g.ID, Name: g.Name, Color: g.Color, Position: g.Position, CreatedAt: g.CreatedAt}
 	}
-	WriteJSON(w, http.StatusOK, apitypes.ListTagsResponse{Items: items, Groups: groupDTOs, UntaggedCount: untagged})
+	// Marshal explicitly (instead of WriteJSON) so the cache owns the exact bytes
+	// the ETag is derived from. The shape is identical to WriteJSON's output.
+	raw, err := json.Marshal(apitypes.ListTagsResponse{Items: items, Groups: groupDTOs, UntaggedCount: untagged})
+	if err != nil {
+		return nil, err
+	}
+	return append(raw, '\n'), nil
 }
 
 func (s *Server) handleRenameTag(w http.ResponseWriter, r *http.Request) {
@@ -165,6 +194,7 @@ func (s *Server) handleRenameTag(w http.ResponseWriter, r *http.Request) {
 	}
 	s.syncIndexAssets(r.Context(), st, ids)
 	s.publishEvent(r.Context(), domain.EventCreatorTags, map[string]any{"op": "rename", "from": req.From, "to": req.To})
+	s.invalidateCacheDomains(tagMutationDomains...)
 	WriteJSON(w, http.StatusOK, apitypes.TagMutateResponse{Affected: aff, ChangeID: chgID})
 }
 
@@ -184,6 +214,7 @@ func (s *Server) handleMergeTags(w http.ResponseWriter, r *http.Request) {
 	}
 	s.syncIndexAssets(r.Context(), st, ids)
 	s.publishEvent(r.Context(), domain.EventCreatorTags, map[string]any{"op": "merge", "target": req.Target})
+	s.invalidateCacheDomains(tagMutationDomains...)
 	WriteJSON(w, http.StatusOK, apitypes.TagMutateResponse{Affected: aff, ChangeID: chgID})
 }
 
@@ -201,6 +232,7 @@ func (s *Server) handlePatchTagMeta(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
+	s.invalidateCacheDomains(cacheDomainTags)
 	WriteJSON(w, http.StatusOK, apitypes.TagMetaDTO{TagKey: m.TagKey, GroupID: m.GroupID, Color: m.Color, Pinned: m.Pinned, UpdatedAt: m.UpdatedAt})
 }
 
@@ -216,6 +248,7 @@ func (s *Server) handleDeleteTag(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.syncIndexAssets(r.Context(), st, ids)
+	s.invalidateCacheDomains(tagMutationDomains...)
 	WriteJSON(w, http.StatusOK, map[string]any{"deleted": key, "affected": aff, "change_id": chgID})
 }
 
@@ -233,6 +266,7 @@ func (s *Server) handleCreateTagGroup(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
+	s.invalidateCacheDomains(cacheDomainTags)
 	WriteJSON(w, http.StatusCreated, apitypes.TagGroupDTO{ID: g.ID, Name: g.Name, Color: g.Color, Position: g.Position, CreatedAt: g.CreatedAt})
 }
 
@@ -246,6 +280,7 @@ func (s *Server) handleDeleteTagGroup(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
+	s.invalidateCacheDomains(cacheDomainTags)
 	WriteJSON(w, http.StatusOK, map[string]string{"deleted": id})
 }
 
@@ -536,6 +571,7 @@ func (s *Server) handleApplyTagClassify(w http.ResponseWriter, r *http.Request) 
 	if resp.ChangeID != "" {
 		s.recordTelemetry(ctx, "tags", "apply_classify", "ok", 0)
 	}
+	s.invalidateCacheDomains(tagMutationDomains...)
 	WriteJSON(w, http.StatusOK, resp)
 }
 

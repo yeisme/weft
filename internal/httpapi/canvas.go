@@ -196,6 +196,7 @@ func (s *Server) handleCreateCanvasNode(w http.ResponseWriter, r *http.Request) 
 	s.publishEvent(r.Context(), domain.EventCanvasUpdated, map[string]any{
 		"op": "node_created", "board_id": created.BoardID, "node_id": created.ID,
 	})
+	s.invalidateCacheDomains(projectMutationDomains...)
 	WriteJSON(w, http.StatusCreated, s.toCanvasNodeDTO(r, created))
 }
 
@@ -233,6 +234,7 @@ func (s *Server) handlePatchCanvasNode(w http.ResponseWriter, r *http.Request) {
 	s.publishEvent(r.Context(), domain.EventCanvasUpdated, map[string]any{
 		"op": "node_updated", "board_id": updated.BoardID, "node_id": updated.ID,
 	})
+	s.invalidateCacheDomains(projectMutationDomains...)
 	WriteJSON(w, http.StatusOK, s.toCanvasNodeDTO(r, updated))
 }
 
@@ -253,6 +255,7 @@ func (s *Server) handleDeleteCanvasNode(w http.ResponseWriter, r *http.Request) 
 	s.publishEvent(r.Context(), domain.EventCanvasUpdated, map[string]any{
 		"op": "node_deleted", "board_id": boardID, "node_id": id,
 	})
+	s.invalidateCacheDomains(projectMutationDomains...)
 	WriteJSON(w, http.StatusOK, map[string]string{"deleted": id})
 }
 
@@ -324,6 +327,8 @@ func (s *Server) handleCreateCanvasEdge(w http.ResponseWriter, r *http.Request) 
 	s.publishEvent(r.Context(), domain.EventCanvasUpdated, map[string]any{
 		"op": "edge_created", "board_id": created.BoardID, "edge_id": created.ID,
 	})
+	// Edges only re-wire existing nodes, so only the pulse counts can change.
+	s.invalidateCacheDomains(cacheDomainInsights)
 	WriteJSON(w, http.StatusCreated, toCanvasEdgeDTO(created))
 }
 
@@ -340,6 +345,7 @@ func (s *Server) handleDeleteCanvasEdge(w http.ResponseWriter, r *http.Request) 
 	s.publishEvent(r.Context(), domain.EventCanvasUpdated, map[string]any{
 		"op": "edge_deleted", "edge_id": id,
 	})
+	s.invalidateCacheDomains(cacheDomainInsights)
 	WriteJSON(w, http.StatusOK, map[string]string{"deleted": id})
 }
 
@@ -505,6 +511,7 @@ func (s *Server) handleCanvasBoardExportProject(w http.ResponseWriter, r *http.R
 	s.publishEvent(r.Context(), domain.EventCreatorProject, map[string]string{
 		"op": "created", "id": proj.ID, "stage": string(proj.Stage), "board_id": boardID,
 	})
+	s.invalidateCacheDomains(projectMutationDomains...)
 	WriteJSON(w, http.StatusCreated, apitypes.ExportCanvasProjectResponse{
 		Project:          toProjectDTO(proj),
 		LinkedAssetCount: len(proj.Assets),

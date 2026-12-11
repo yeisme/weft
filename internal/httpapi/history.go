@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -63,6 +64,7 @@ func (s *Server) handleRestoreTrash(w http.ResponseWriter, r *http.Request) {
 	}
 	s.syncIndexAssets(r.Context(), st, restoredIDs)
 	s.publishEvent(r.Context(), domain.EventCreatorChange, map[string]any{"op": "trash_restored", "count": len(restoredIDs)})
+	s.invalidateCacheDomains(assetMutationDomains...)
 	WriteJSON(w, http.StatusOK, apitypes.RestoreTrashResponse{
 		RestoredIDs:   restoredIDs,
 		RestoredCount: len(restoredIDs),
@@ -82,6 +84,7 @@ func (s *Server) handlePurgeTrashItem(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
+	s.invalidateCacheDomains(assetMutationDomains...)
 	WriteJSON(w, http.StatusOK, map[string]string{"deleted": id})
 }
 
@@ -120,6 +123,7 @@ func (s *Server) handleRestoreProjectRevision(w http.ResponseWriter, r *http.Req
 		s.index.SyncProjects(r.Context(), st)
 	}
 	s.publishEvent(r.Context(), domain.EventCreatorProject, map[string]string{"op": "revision_restored", "id": proj.ID, "revision_id": revID})
+	s.invalidateCacheDomains(cacheDomainBacklinks, cacheDomainInsights, cacheDomainTags)
 	WriteJSON(w, http.StatusOK, map[string]any{"restored": true, "revision_id": revID})
 }
 
@@ -128,10 +132,26 @@ func (s *Server) handleProjectBacklinks(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	resp, err := st.ListProjectBacklinks(r.Context(), r.PathValue("id"))
-	if err != nil {
-		WriteError(w, err)
+	projectID := strings.TrimSpace(r.PathValue("id"))
+	// Backlinks are a pure SQLite scan (other projects' docs, tasks, canvas
+	// nodes) that is not covered by the index generation counter, so the cache
+	// is the only thing standing between a drawer switch and a full re-scan.
+	// Domain-scoped per project so one project's entry never masks another's.
+	entry, hit := s.readThroughHotCache(cacheDomainKey(cacheDomainBacklinks, projectID), func() []byte {
+		resp, err := st.ListProjectBacklinks(r.Context(), projectID)
+		if err != nil {
+			WriteError(w, err)
+			return nil
+		}
+		raw, mErr := json.Marshal(resp)
+		if mErr != nil {
+			WriteError(w, mErr)
+			return nil
+		}
+		return raw
+	})
+	if !hit {
 		return
 	}
-	WriteJSON(w, http.StatusOK, resp)
+	writeCachedJSON(w, r, entry)
 }
