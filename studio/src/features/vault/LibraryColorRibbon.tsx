@@ -1,0 +1,151 @@
+import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { ChevronDown, X } from 'lucide-react'
+import { getVaultFacets } from '../../api/endpoints/vault'
+import { useGalleryT } from '../../i18n/m18GalleryCopy'
+import { queryKeys } from '../../state/queryClient'
+import {
+  clusterHueBuckets,
+  loadColorRibbonOpen,
+  saveColorRibbonOpen,
+} from './colorFormat'
+import { hasQueryPredicate, parseQueryTokens, toggleQueryPredicate } from './querySyntax'
+
+const TONES = ['warm', 'cool', 'mono'] as const
+type Tone = (typeof TONES)[number]
+const NO_COLORS: readonly string[] = []
+
+interface LibraryColorRibbonProps {
+  query: string
+  onChangeQuery: (next: string) => void
+}
+
+function withoutColorPredicate(query: string): string {
+  return parseQueryTokens(query)
+    .filter((token) => !(token.isPredicate && !token.negated && token.field === 'color'))
+    .map((token) => token.raw)
+    .join(' ')
+    .trim()
+}
+
+/**
+ * Collapsible colour spectrum ribbon (#14). Twelve 30° hue buckets are clustered live from the
+ * library's `top_colors`, so every dot is a real extracted colour and empty buckets stay hidden.
+ * One click keeps a single `color:` predicate in the query.
+ */
+export function LibraryColorRibbon({ query, onChangeQuery }: LibraryColorRibbonProps) {
+  const g = useGalleryT()
+  const [open, setOpen] = useState(() => loadColorRibbonOpen())
+  const facetsQuery = useQuery({
+    queryKey: queryKeys.vaultFacets,
+    queryFn: ({ signal }) => getVaultFacets(signal),
+    staleTime: 30_000,
+  })
+  const topColors = facetsQuery.data?.top_colors ?? NO_COLORS
+  const approxCount = facetsQuery.data?.total ?? 0
+  const buckets = useMemo(() => clusterHueBuckets(topColors), [topColors])
+
+  const activeBucket = buckets.find((bucket) => hasQueryPredicate(query, 'color', bucket.hex))
+  const activeTone = TONES.find((tone) => hasQueryPredicate(query, 'color', tone))
+  const hasColorFilter = Boolean(activeBucket || activeTone)
+
+  const toggleOpen = () => {
+    const next = !open
+    setOpen(next)
+    saveColorRibbonOpen(next)
+  }
+  const pick = (value: string) => onChangeQuery(toggleQueryPredicate(query, 'color', value))
+  const clear = () => onChangeQuery(withoutColorPredicate(query))
+
+  const toneLabel: Record<Tone, string> = { warm: g('ribbon.warm'), cool: g('ribbon.cool'), mono: g('ribbon.mono') }
+  const pillClass = (active: boolean) =>
+    `inline-flex h-11 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] font-medium transition-colors duration-[var(--dur-micro)] md:h-7 md:px-2.5 ${
+      active ? 'bg-[var(--ink)] text-[var(--accent-fg)]' : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
+    }`
+
+  return (
+    <div data-testid="library-color-ribbon" data-open={open ? 'true' : undefined} className="mx-5 mt-2 shrink-0">
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          data-testid="library-color-ribbon-toggle"
+          aria-expanded={open}
+          aria-controls="library-color-spectrum"
+          onClick={toggleOpen}
+          className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-full bg-[var(--bg-surface)] px-3 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] md:h-7 md:px-2.5"
+        >
+          <span aria-hidden="true" className="flex items-center gap-0.5">
+            {buckets.slice(0, open ? 12 : 5).map((bucket) => (
+              <span key={bucket.hue} className="h-2 w-2 rounded-full" style={{ backgroundColor: bucket.hex }} />
+            ))}
+            {buckets.length === 0 && <span className="h-2 w-2 rounded-full bg-[var(--line-strong)]" />}
+          </span>
+          <span>{g('ribbon.toggle')}</span>
+          <ChevronDown className={`h-3 w-3 transition-transform duration-[var(--dur-popover)] ${open ? 'rotate-180' : ''}`} />
+        </button>
+        {hasColorFilter && (
+          <button
+            type="button"
+            data-testid="ribbon-clear"
+            onClick={clear}
+            className="inline-flex h-11 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] font-medium text-[var(--signal)] transition-colors hover:bg-[var(--signal-bg)] md:h-7 md:px-2"
+          >
+            <X className="h-3 w-3" />
+            <span>{g('ribbon.clear')}</span>
+          </button>
+        )}
+      </div>
+
+      {open && (
+        <div
+          id="library-color-spectrum"
+          role="group"
+          aria-label={g('ribbon.toggle')}
+          className="mt-2 flex items-center overflow-x-auto rounded-[10px] bg-[var(--bg-surface)] px-2 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          <div className="flex shrink-0 items-start gap-0.5">
+            {buckets.map((bucket) => {
+              const active = activeBucket?.hue === bucket.hue
+              return (
+                <button
+                  key={bucket.hue}
+                  type="button"
+                  data-testid={`ribbon-hue-${bucket.hue}`}
+                  aria-pressed={active}
+                  aria-label={g('ribbon.hueAria', { deg: bucket.hue, count: approxCount })}
+                  onClick={() => pick(bucket.hex)}
+                  className="flex h-12 w-11 cursor-pointer flex-col items-center justify-start gap-0.5 rounded-[8px] transition-colors hover:bg-[var(--bg-hover)] md:h-11 md:w-11"
+                >
+                  <span
+                    className={`mt-1 block h-7 w-7 rounded-full ring-offset-2 ring-offset-[var(--bg-surface)] transition-shadow ${
+                      active ? 'ring-2 ring-[var(--signal)]' : 'ring-1 ring-[var(--line-control)]'
+                    }`}
+                    style={{ backgroundColor: bucket.hex }}
+                  />
+                  <span className="font-mono text-[9px] tabular-nums text-[var(--ink-3)]">{bucket.hue}°</span>
+                </button>
+              )
+            })}
+          </div>
+
+          <span aria-hidden="true" className="mx-2 h-6 w-px shrink-0 bg-[var(--line)]" />
+
+          <div className="flex shrink-0 items-center gap-1">
+            {TONES.map((tone) => (
+              <button
+                key={tone}
+                type="button"
+                data-testid={`ribbon-tone-${tone}`}
+                aria-pressed={activeTone === tone}
+                onClick={() => pick(tone)}
+                className={pillClass(activeTone === tone)}
+              >
+                {toneLabel[tone]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

@@ -1,11 +1,14 @@
-import type { MouseEvent as ReactMouseEvent } from 'react'
+import { useRef, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { Check } from 'lucide-react'
 import type { AssetDTO, AssetStage } from '../../api/types.gen'
 import { useLibraryCraftT } from '../../i18n/libraryCraftCopy'
+import { useGalleryT } from '../../i18n/m18GalleryCopy'
 import type { TileDensity } from '../../state/libraryZoom'
 import type { CardScale } from '../../state/ui'
 import { AssetCardHoverBar } from './AssetCardHoverBar'
 import { AssetCardPreview } from './AssetCardPreview'
+import { attachDragStackGhost } from './DragStackGhost'
+import { writeAssetDragPayload } from './dragPayload'
 import { resolveAssetMediaKind } from './media/mediaKind'
 
 export interface AssetTileProps {
@@ -17,12 +20,18 @@ export interface AssetTileProps {
   cardScale?: CardScale
   density?: TileDensity
   height?: number
+  /** Multi-selection this tile belongs to (in selection order). Drags then carry every id (#15). */
+  dragSelection?: AssetDTO[]
   onSelect: () => void
   onOpen: () => void
   onToggleCheck: (e: ReactMouseEvent) => void
   onQuickRate?: (asset: AssetDTO, rating: number) => void
   onAdvanceStage?: (asset: AssetDTO, nextStage: AssetStage) => void
   onContextMenu?: (e: ReactMouseEvent, asset: AssetDTO) => void
+}
+
+function isDragSuppressedTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && Boolean(target.closest('[data-weft-no-drag]'))
 }
 
 export function AssetTile({
@@ -34,6 +43,7 @@ export function AssetTile({
   cardScale = 'md',
   density,
   height,
+  dragSelection,
   onSelect,
   onOpen,
   onToggleCheck,
@@ -42,9 +52,13 @@ export function AssetTile({
   onContextMenu,
 }: AssetTileProps) {
   const { lct } = useLibraryCraftT()
+  const g = useGalleryT()
+  const disposeGhostRef = useRef<(() => void) | null>(null)
   const kind = resolveAssetMediaKind(asset)
   const isVisualTile = kind === 'image' || kind === 'video'
   const isCompact = density === 'compact'
+  // Media fills the tile edge-to-edge, so its radius is the tile radius (#09, #10).
+  const radiusClass = isCompact ? 'rounded-[10px]' : isVisualTile ? 'rounded-[16px]' : 'rounded-[var(--radius-card)]'
 
   const ringClass = active
     ? 'ring-2 ring-[var(--signal)] ring-offset-1 ring-offset-[var(--bg-canvas)]'
@@ -52,23 +66,36 @@ export function AssetTile({
       ? 'ring-2 ring-[var(--ink)]'
       : ''
 
+  const handleDragStart = (e: DragEvent<HTMLDivElement>) => {
+    if (isDragSuppressedTarget(e.target)) {
+      e.preventDefault()
+      return
+    }
+    const stack = dragSelection?.length ? dragSelection : [asset]
+    const ids = stack.map((item) => item.id)
+    writeAssetDragPayload(e.dataTransfer, ids, asset.id)
+    disposeGhostRef.current?.()
+    const ghostStack = [asset, ...stack.filter((item) => item.id !== asset.id)]
+    disposeGhostRef.current = attachDragStackGhost(e, ghostStack, g('drag.count', { count: ids.length }))
+  }
+
+  const handleDragEnd = () => {
+    disposeGhostRef.current?.()
+    disposeGhostRef.current = null
+  }
+
   return (
     <div
       draggable
-      onDragStart={(e) => {
-        e.dataTransfer.setData('application/x-weft-asset-id', asset.id)
-        e.dataTransfer.setData('text/plain', `weft://asset/${asset.id}`)
-        e.dataTransfer.effectAllowed = 'copyLink'
-      }}
+      onDragStart={handleDragStart}
+      onDragEnd={handleDragEnd}
       onContextMenu={(e) => onContextMenu?.(e, asset)}
       data-asset-tile="true"
       data-testid={`asset-tile-${asset.id}`}
       data-density={density ?? 'standard'}
       data-selected={active ? 'true' : undefined}
       style={height ? { height } : undefined}
-      className={`weft-card-interactive group relative flex w-full flex-col overflow-hidden bg-[var(--bg-surface)] text-left ${
-        isCompact ? 'rounded-[10px]' : 'rounded-[14px]'
-      } ${ringClass}`}
+      className={`weft-card-interactive group relative flex w-full flex-col overflow-hidden bg-[var(--bg-surface)] text-left ${radiusClass} ${ringClass}`}
     >
       {/* Multi-select checkbox */}
       <button
@@ -80,12 +107,12 @@ export function AssetTile({
         }}
         className={`absolute ${
           isVisualTile || isCompact ? 'left-2 top-2' : 'bottom-2 right-2'
-        } z-20 flex h-4.5 w-4.5 items-center justify-center rounded-[5px] border transition-opacity cursor-pointer ${
+        } z-20 flex h-4.5 w-4.5 items-center justify-center rounded-[5px] border border-[var(--line-control)] transition-opacity cursor-pointer ${
           checked
             ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--accent-fg)] opacity-100'
             : anyChecked
-              ? 'border-[var(--line-strong)] bg-[var(--bg-surface)]/95 opacity-95'
-              : 'border-[var(--line-strong)] bg-[var(--bg-surface)]/95 opacity-0 group-hover:opacity-100 focus:opacity-100'
+              ? 'bg-[var(--bg-surface)]/95 opacity-95'
+              : 'bg-[var(--bg-surface)]/95 opacity-0 group-hover:opacity-100 focus:opacity-100'
         }`}
       >
         {checked && <Check className="h-2.5 w-2.5 stroke-[3]" />}
@@ -100,10 +127,11 @@ export function AssetTile({
         onAdvanceStage={onAdvanceStage}
       />
 
-      {/* Interactive Card Surface */}
+      {/* Interactive Card Surface — keeps a visible inset focus ring (#09) */}
       <div
         role="button"
         tabIndex={0}
+        aria-label={asset.title || asset.id}
         onClick={onSelect}
         onDoubleClick={onOpen}
         onKeyDown={(e) => {
@@ -114,7 +142,7 @@ export function AssetTile({
             onOpen()
           }
         }}
-        className="flex h-full w-full flex-col overflow-hidden text-left cursor-pointer focus:outline-none"
+        className="flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-[inherit] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)] focus-visible:shadow-[inset_0_0_0_6px_var(--focus-halo)]"
       >
         <AssetCardPreview asset={asset} cardScale={cardScale} density={density} />
       </div>

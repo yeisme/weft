@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { ArrowRightCircle, Check, Link2, Maximize2, Sparkles, Star } from 'lucide-react'
 import { formatWeftAssetRef } from '../../api/endpoints/vault'
 import type { AssetDTO, AssetStage } from '../../api/types.gen'
@@ -30,6 +30,18 @@ export interface AssetCardHoverBarProps {
 
 const STARS = [1, 2, 3, 4, 5] as const
 
+function starFromClientX(clientX: number, el: Element | null): number | null {
+  if (!el) return null
+  const rect = el.getBoundingClientRect()
+  if (rect.width <= 0) return null
+  const ratio = (clientX - rect.left) / rect.width
+  return Math.max(1, Math.min(STARS.length, Math.ceil(ratio * STARS.length)))
+}
+
+function isStarButton(target: EventTarget | null): boolean {
+  return target instanceof Element && Boolean(target.closest('[data-hover-star]'))
+}
+
 export function AssetCardHoverBar({
   asset,
   readOnly = false,
@@ -42,6 +54,7 @@ export function AssetCardHoverBar({
   const [rateOpen, setRateOpen] = useState(false)
   const [hoverStar, setHoverStar] = useState<number | null>(null)
   const [copied, setCopied] = useState(false)
+  const pickerRef = useRef<HTMLDivElement>(null)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -55,7 +68,13 @@ export function AssetCardHoverBar({
   const canRate = !readOnly && Boolean(onQuickRate)
   const canAdvance = !readOnly && Boolean(nextStage && onAdvanceStage)
 
-  const handleCopyRef = (e: React.MouseEvent) => {
+  const commitRating = (value: number) => {
+    onQuickRate?.(asset, value === asset.rating ? 0 : value)
+    setRateOpen(false)
+    setHoverStar(null)
+  }
+
+  const handleCopyRef = (e: MouseEvent) => {
     e.stopPropagation()
     const ref = formatWeftAssetRef(asset.id)
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
@@ -70,7 +89,7 @@ export function AssetCardHoverBar({
     })
   }
 
-  const handleSendToAgent = (e: React.MouseEvent) => {
+  const handleSendToAgent = (e: MouseEvent) => {
     e.stopPropagation()
     useUIStore.getState().sendAssetToAgent(asset.id)
   }
@@ -110,7 +129,7 @@ export function AssetCardHoverBar({
           <Maximize2 className="h-3 w-3" />
         </button>
 
-        {/* 2. 1-5 Star Hover Picker Trigger */}
+        {/* 2. 1–5 star scrub trigger (#15): press and slide across the stars, release to save */}
         <button
           type="button"
           data-testid={`hover-rate-${asset.id}`}
@@ -179,42 +198,59 @@ export function AssetCardHoverBar({
         </button>
       </div>
 
-      {/* Inline 1-5 Star Hover Popover */}
+      {/* Inline 1–5 star scrubber. Pressing inside it must not start a tile drag. */}
       {rateOpen && canRate && (
         <div
+          ref={pickerRef}
           data-testid={`hover-rate-picker-${asset.id}`}
-          className="weft-glass-float flex items-center gap-0.5 rounded-full px-1.5 py-1"
+          data-weft-no-drag
+          role="group"
+          aria-label={lct('hover.rate')}
+          className="weft-glass-float flex touch-none items-center gap-0.5 rounded-full px-1.5 py-1"
+          onPointerMove={(e) => setHoverStar(starFromClientX(e.clientX, pickerRef.current))}
+          onPointerUp={(e) => {
+            // A press-drag-release commits the star under the pointer; a plain click is handled
+            // by the star button's own onClick so the rating is never written twice.
+            if (isStarButton(e.target)) return
+            const star = starFromClientX(e.clientX, pickerRef.current)
+            if (star !== null) commitRating(star)
+          }}
           onMouseLeave={() => setHoverStar(null)}
         >
           {STARS.map((star) => {
             const active = (hoverStar ?? asset.rating) >= star
+            const label =
+              star === asset.rating ? lct('hover.clearRating') : lct('hover.rateStars', { rating: star })
             return (
               <button
                 key={star}
                 type="button"
+                data-hover-star
+                aria-pressed={active}
                 data-testid={`hover-rate-star-${asset.id}-${star}`}
-                title={
-                  star === asset.rating
-                    ? lct('hover.clearRating')
-                    : lct('hover.rateStars', { rating: star })
-                }
-                aria-label={
-                  star === asset.rating
-                    ? lct('hover.clearRating')
-                    : lct('hover.rateStars', { rating: star })
-                }
+                title={label}
+                aria-label={label}
                 onMouseEnter={() => setHoverStar(star)}
+                onFocus={() => setHoverStar(star)}
+                onKeyDown={(e) => {
+                  const delta = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+                  if (!delta) return
+                  e.preventDefault()
+                  const next = Math.max(1, Math.min(STARS.length, star + delta))
+                  setHoverStar(next)
+                  pickerRef.current
+                    ?.querySelector<HTMLButtonElement>(`[data-testid="hover-rate-star-${asset.id}-${next}"]`)
+                    ?.focus()
+                }}
                 onClick={(e) => {
                   e.stopPropagation()
-                  onQuickRate?.(asset, star === asset.rating ? 0 : star)
-                  setRateOpen(false)
-                  setHoverStar(null)
+                  commitRating(star)
                 }}
-                className={`flex h-5 w-5 items-center justify-center rounded-full transition-transform hover:scale-110 cursor-pointer ${
+                className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-transform duration-[var(--dur-micro)] ease-[var(--ease-spring)] hover:scale-110 active:scale-95 motion-reduce:transition-none ${
                   active ? 'text-[var(--star)]' : 'text-[var(--ink-3)]'
                 }`}
               >
-                <Star className={`h-3 w-3 ${active ? 'fill-current' : ''}`} />
+                <Star className={`h-3.5 w-3.5 transition-transform ${active ? 'scale-110 fill-current' : ''}`} />
               </button>
             )
           })}
