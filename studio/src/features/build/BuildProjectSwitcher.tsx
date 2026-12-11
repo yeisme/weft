@@ -256,7 +256,7 @@ export function BuildProjectSwitcher({
           {/* Project Card List */}
           <div className="max-h-[280px] space-y-1.5 overflow-y-auto pr-0.5">
             {filtered.length === 0 ? (
-              <div className="rounded-[10px] border border-dashed border-[var(--line)] px-4 py-6 text-center text-xs text-[var(--ink-3)]">
+              <div className="rounded-[var(--radius-control)] bg-[var(--bg-well)] px-4 py-6 text-center text-xs text-[var(--ink-3)]">
                 {projects.length === 0 ? t('build.emptyList') : ct('build.switcherEmpty')}
               </div>
             ) : (

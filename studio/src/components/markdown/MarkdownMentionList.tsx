@@ -81,7 +81,7 @@ export function MentionCandidateList({
 
   if (items.length === 0) {
     return (
-      <div className="rounded-[9px] border border-dashed border-[var(--line)] px-3 py-5 text-center text-[11px] text-[var(--ink-3)]">
+      <div className="rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-5 text-center text-[11px] text-[var(--ink-3)]">
         {mbt('mention.empty')}
       </div>
     )
@@ -176,7 +176,7 @@ export function SlashCommandList({
 
   if (items.length === 0) {
     return (
-      <div className="rounded-[9px] border border-dashed border-[var(--line)] px-3 py-4 text-center text-[11px] text-[var(--ink-3)]">
+      <div className="rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-4 text-center text-[11px] text-[var(--ink-3)]">
         {mbt('mention.empty')}
       </div>
     )

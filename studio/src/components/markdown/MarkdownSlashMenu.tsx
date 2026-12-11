@@ -211,7 +211,7 @@ export function MarkdownSlashMenu({
           {items.length === 0 ? (
             <div
               data-testid="markdown-slash-empty"
-              className="rounded-[9px] border border-dashed border-[var(--line)] px-3 py-4 text-center text-[11px] text-[var(--ink-3)]"
+              className="rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-4 text-center text-[11px] text-[var(--ink-3)]"
             >
               {t('mdx.slash.empty')}
             </div>

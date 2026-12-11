@@ -160,7 +160,7 @@ export function MarkdownBacklinksBar({
             ) : groups.length === 0 ? (
               <p
                 data-testid="md-backlinks-empty"
-                className="rounded-[9px] border border-dashed border-[var(--line)] px-3 py-3 text-[11px] leading-relaxed text-[var(--ink-3)]"
+                className="rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-3 text-[11px] leading-relaxed text-[var(--ink-3)]"
               >
                 {t('backlinks.empty')}
               </p>

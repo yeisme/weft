@@ -77,7 +77,7 @@ export function FormatBarAssetPicker({
 
       <div className="max-h-60 space-y-1 overflow-y-auto pr-0.5">
         {items.length === 0 ? (
-          <div className="rounded-[10px] border border-dashed border-[var(--line)] px-3 py-5 text-center text-[11px] text-[var(--ink-3)]">
+          <div className="rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-5 text-center text-[11px] text-[var(--ink-3)]">
             {labels.empty}
           </div>
         ) : (

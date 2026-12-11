@@ -65,7 +65,7 @@ export function BookmarkBlock({ assetId, title, meta, onInspect }: BookmarkBlock
 
   if (!isWebClip) {
     return (
-      <p data-testid={`weft-bookmark-hint-${assetId}`} className="my-2 rounded-[var(--radius-control)] border border-dashed border-[var(--line)] bg-[var(--bg-well)] px-3 py-2 text-[11px] leading-relaxed text-[var(--ink-2)]">
+      <p data-testid={`weft-bookmark-hint-${assetId}`} className="my-2 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--bg-well)] px-3 py-2 text-[11px] leading-relaxed text-[var(--ink-2)]">
         <span className="font-medium text-[var(--ink)]">{dt('bookmarkLabel')} · </span>
         {dt('bookmarkClipHintShort')}
       </p>

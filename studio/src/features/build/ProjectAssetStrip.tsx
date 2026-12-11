@@ -158,7 +158,7 @@ export function ProjectAssetStrip({
         </div>
 
         {linked.length === 0 ? (
-          <div className="rounded-[10px] border border-dashed border-[var(--line)] px-3 py-4 text-center text-[11px] text-[var(--ink-3)]">
+          <div className="rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-4 text-center text-[11px] text-[var(--ink-3)]">
             {mbt('build.linkedAssetsEmpty')}
           </div>
         ) : (

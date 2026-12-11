@@ -225,7 +225,7 @@ export function ProjectRevisionsDrawer({ open, projectId, readOnly = false, curr
           ) : revisions.length === 0 ? (
             <p
               data-testid="revisions-empty"
-              className="rounded-[12px] border border-dashed border-[var(--line)] px-4 py-6 text-center text-xs leading-relaxed text-[var(--ink-3)]"
+              className="rounded-[var(--radius-card)] bg-[var(--bg-well)] px-4 py-6 text-center text-xs leading-relaxed text-[var(--ink-3)]"
             >
               {t('revisions.empty')}
             </p>

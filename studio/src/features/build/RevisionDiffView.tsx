@@ -17,7 +17,7 @@ export function RevisionDiffView({ from, to, testId }: { from: string; to: strin
 
   if (result.truncated) {
     return (
-      <p data-testid={`${testId}-truncated`} className="rounded-[9px] border border-dashed border-[var(--line)] px-3 py-3 text-[11px] text-[var(--ink-3)]">
+      <p data-testid={`${testId}-truncated`} className="rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-3 text-[11px] text-[var(--ink-3)]">
         {dt('diffTooLarge')}
       </p>
     )
