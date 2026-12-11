@@ -28,6 +28,7 @@ import type { ChangeLogItemDTO } from '../../api/types.gen'
 import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { EmptyState } from './EmptyState'
 
 const KIND_ICONS: Record<string, LucideIcon> = {
   image: ImageIcon,
@@ -124,12 +125,12 @@ export function TrashRestoreTab({ readOnly = false }: { readOnly?: boolean }) {
   }
   if (items.length === 0) {
     return (
-      <p
-        data-testid="trash-empty"
-        className="rounded-[10px] border border-dashed border-[var(--line)] px-3 py-6 text-center text-[11px] leading-relaxed text-[var(--ink-3)]"
-      >
-        {t('trash.empty')}
-      </p>
+      <EmptyState
+        testId="trash-empty"
+        variant="inline"
+        icon={<Trash2 className="h-3.5 w-3.5" />}
+        title={t('trash.empty')}
+      />
     )
   }
 

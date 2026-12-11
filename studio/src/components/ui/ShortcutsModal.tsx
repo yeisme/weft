@@ -1,44 +1,95 @@
-import { useI18n, type TranslationKey } from '../../i18n'
+import { useMemo, useState } from 'react'
+import { Keyboard, Search } from 'lucide-react'
+import { useI18n } from '../../i18n'
+import { useAgentT } from '../../i18n/m18AgentCopy'
 import { useUIStore } from '../../state/ui'
+import { EmptyState } from './EmptyState'
 import { Modal } from './Modal'
-
-const ROWS: ReadonlyArray<{ keys: string[]; labelKey: TranslationKey }> = [
-  { keys: ['/', '⌘K'], labelKey: 'shortcuts.search' },
-  { keys: ['⌘P'], labelKey: 'shortcuts.palette' },
-  { keys: ['⌘N'], labelKey: 'shortcuts.capture' },
-  { keys: ['↑', '↓', '←', '→'], labelKey: 'shortcuts.navigate' },
-  { keys: ['Space'], labelKey: 'shortcuts.quickLook' },
-  { keys: ['1–5'], labelKey: 'shortcuts.rate' },
-  { keys: ['⌘B'], labelKey: 'shortcuts.sidebar' },
-  { keys: ['I'], labelKey: 'shortcuts.inspector' },
-  { keys: ['⌘J'], labelKey: 'shortcuts.aiDock' },
-  { keys: ['⌘Z'], labelKey: 'shortcuts.undo' },
-  { keys: ['?'], labelKey: 'shortcuts.help' },
-]
+import { SHORTCUT_CATALOG, SHORTCUT_SECTIONS } from './shortcutCatalog'
 
 export function ShortcutsModal() {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
+  const agentT = useAgentT()
   const open = useUIStore((s) => s.shortcutsOpen)
   const setOpen = useUIStore((s) => s.setShortcutsOpen)
+  const [query, setQuery] = useState('')
+
+  const normalized = query.trim().toLowerCase()
+
+  const filteredSections = useMemo(() => {
+    return SHORTCUT_SECTIONS.map((sec) => {
+      const items = SHORTCUT_CATALOG.filter((item) => {
+        if (item.section !== sec.id) return false
+        if (!normalized) return true
+        const label = item.label[locale === 'zh-CN' ? 'zh-CN' : 'en'].toLowerCase()
+        const keys = item.keys.join(' ').toLowerCase()
+        return label.includes(normalized) || keys.includes(normalized)
+      })
+      return { ...sec, items }
+    }).filter((sec) => sec.items.length > 0)
+  }, [locale, normalized])
 
   return (
-    <Modal open={open} onClose={() => setOpen(false)} title={t('shortcuts.title')} widthClass="max-w-sm">
-      <div className="divide-y divide-[var(--line)]">
-        {ROWS.map((row) => (
-          <div key={row.labelKey} className="flex items-center justify-between py-2 text-xs">
-            <span className="text-[var(--ink-2)]">{t(row.labelKey)}</span>
-            <div className="flex items-center gap-1">
-              {row.keys.map((k) => (
-                <kbd
-                  key={k}
-                  className="rounded-[4px] border border-[var(--line)] bg-[var(--bg-rail)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink)]"
-                >
-                  {k}
-                </kbd>
-              ))}
-            </div>
+    <Modal
+      open={open}
+      onClose={() => {
+        setQuery('')
+        setOpen(false)
+      }}
+      title={t('shortcuts.title')}
+      widthClass="max-w-2xl"
+    >
+      <div className="space-y-4">
+        <div className="relative flex items-center">
+          <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[var(--ink-3)]" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={agentT('shortcutsSearchPlaceholder')}
+            aria-label={agentT('shortcutsSearchPlaceholder')}
+            data-testid="shortcuts-search-input"
+            className="h-8 w-full rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--bg-well)] pl-8 pr-3 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+          />
+        </div>
+
+        {filteredSections.length === 0 ? (
+          <EmptyState
+            variant="inline"
+            icon={<Keyboard className="h-4 w-4" />}
+            title={agentT('shortcutsEmpty')}
+          />
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {filteredSections.map((sec) => (
+              <section
+                key={sec.id}
+                data-testid={`shortcuts-section-${sec.id}`}
+                className="space-y-1.5 rounded-[var(--radius-card)] bg-[var(--bg-well)]/60 p-3"
+              >
+                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
+                  {agentT(sec.titleKey)}
+                </h3>
+                <div className="divide-y divide-[var(--line)]">
+                  {sec.items.map((item) => (
+                    <div key={item.id} className="flex items-center justify-between gap-2 py-1.5 text-xs">
+                      <span className="text-[var(--ink-2)]">
+                        {item.label[locale === 'zh-CN' ? 'zh-CN' : 'en']}
+                      </span>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {item.keys.map((k) => (
+                          <kbd key={k} className="weft-kbd">
+                            {k}
+                          </kbd>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ))}
           </div>
-        ))}
+        )}
       </div>
     </Modal>
   )

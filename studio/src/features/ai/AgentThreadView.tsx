@@ -1,36 +1,45 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUp, Loader2, X } from 'lucide-react'
-import {
-  acpQueryKeys,
-  listAcpAgents,
-  type AgentMessageDTO,
-} from '../../api/endpoints/acp'
+import { ArrowUp, Loader2, Sparkles, X } from 'lucide-react'
+import { acpQueryKeys, listAcpAgents, type AgentMessageDTO } from '../../api/endpoints/acp'
 import { applySkillProposal, listSkillRuns } from '../../api/endpoints/ai'
+import { redoChange, undoChange } from '../../api/endpoints/changes'
 import { Button } from '../../components/ui/Button'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
+import { agentCopy } from '../../i18n/m15AgentCopy'
+import { useAgentT } from '../../i18n/m18AgentCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
-import { makeDefaultByokAgent } from './agentLabels'
-import { RichMentionComposer } from './RichMentionComposer'
+import { useUndoStore } from '../../state/undoStore'
 import { assetIds, entityPrompt, type AttachedEntity } from './agentEntities'
-import { markProposalApplied, refreshAgentSession, threadMessages, useSessionStream } from './agentStream'
-import { DispatchConfirmBar } from './DispatchConfirmBar'
-import { sendAgentPrompt, stopAgentTurn } from './FloatingAgentIslandParts'
-import { agentCopy } from '../../i18n/m15AgentCopy'
+import { makeDefaultByokAgent } from './agentLabels'
 import type { AgentSlashItem } from './agentMentionData'
 import { AgentSessionBar } from './AgentSessionBar'
+import { markProposalApplied, refreshAgentSession, threadMessages, useSessionStream } from './agentStream'
 import { AgentThreadBubble } from './AgentThreadBubble'
 import { runAgentSlashCommand, saveMarkdownNoteToCanvas } from './canvasNoteHelper'
+import { DispatchConfirmBar } from './DispatchConfirmBar'
+import { sendAgentPrompt, stopAgentTurn } from './FloatingAgentIslandParts'
+import { RichMentionComposer } from './RichMentionComposer'
 
 interface AgentThreadViewProps {
   activeQuery?: string
   selectedAssetId: string | null
 }
 
+const PROPOSAL_INVALIDATIONS = [
+  queryKeys.vaultAssetsAll,
+  queryKeys.vaultFacets,
+  queryKeys.tags,
+  queryKeys.projectsAll,
+  queryKeys.changes,
+] as const
+
 export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadViewProps) {
   const { locale, t } = useI18n()
+  const agentT = useAgentT()
   const qc = useQueryClient()
 
   const activeAgentId = useUIStore((s) => s.activeAgentId)
@@ -143,14 +152,20 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
     setSending(true)
     try {
       const sid = await sendAgentPrompt({
-        qc, prompt, skillSlug: selectedSkillSlug, assetIds: assetIds(entities, selectedAssetId),
-        activeQuery, activeSessionId, currentAgent,
-        locale, queue: isRunning,
+        qc,
+        prompt,
+        skillSlug: selectedSkillSlug,
+        assetIds: assetIds(entities, selectedAssetId),
+        activeQuery,
+        activeSessionId,
+        currentAgent,
+        locale,
+        queue: isRunning,
       })
       if (useUIStore.getState().activeSessionId === activeSessionId) setActiveSessionId(sid)
-      setReply((current) => current === reply ? '' : current)
-      setSelectedSkillSlug((current) => current === selectedSkillSlug ? null : current)
-      setEntities((current) => current === entities ? [] : current)
+      setReply((current) => (current === reply ? '' : current))
+      setSelectedSkillSlug((current) => (current === selectedSkillSlug ? null : current))
+      setEntities((current) => (current === entities ? [] : current))
     } catch (err) {
       pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
     } finally {
@@ -158,23 +173,51 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
     }
   }
 
-  const handleApplyProposal = async (runId: string, proposalId: string) => {
-    if (daemonReadonly || applyingId) return
-    setApplyingId(proposalId)
+  const handleApplyProposals = async (runId: string, proposalIds: string[]) => {
+    if (daemonReadonly || applyingId || proposalIds.length === 0) return
+    setApplyingId(proposalIds[0])
     try {
-      // Older chunk payloads omit run_id. Resolve the exact persisted proposal before applying.
-      const owner = runId || (await listSkillRuns({ limit: 100 })).items.find((run) =>
-        run.proposals?.some((proposal) => proposal.id === proposalId))?.id
-      if (!owner) throw new Error(agentCopy(locale, 'proposalPending'))
-      const res = await applySkillProposal(owner, proposalId)
-      if (activeSessionId) markProposalApplied(qc, activeSessionId, proposalId)
-      setAppliedIds((prev) => new Set(prev).add(proposalId))
-      for (const k of [queryKeys.vaultAssetsAll, queryKeys.vaultFacets, queryKeys.tags, queryKeys.projectsAll, queryKeys.changes]) {
-        void qc.invalidateQueries({ queryKey: k })
+      const runs = runId ? null : (await listSkillRuns({ limit: 100 })).items
+      const changeIds: string[] = []
+      let lastMessage = ''
+
+      for (const proposalId of proposalIds) {
+        const owner =
+          runId ||
+          runs?.find((run) => run.proposals?.some((proposal) => proposal.id === proposalId))?.id
+        if (!owner) throw new Error(agentCopy(locale, 'proposalPending'))
+        const res = await applySkillProposal(owner, proposalId)
+        if (activeSessionId) markProposalApplied(qc, activeSessionId, proposalId)
+        setAppliedIds((prev) => new Set(prev).add(proposalId))
+        if (res.change_id) changeIds.push(res.change_id)
+        if (res.message) lastMessage = res.message
       }
+
+      for (const k of PROPOSAL_INVALIDATIONS) void qc.invalidateQueries({ queryKey: k })
       if (activeSessionId) void qc.invalidateQueries({ queryKey: acpQueryKeys.session(activeSessionId) })
-      pushToast({ tone: 'success', title: res.message || t('common.applied') })
-      if (res.change_id) setUndoBanner({ changeId: res.change_id, summary: res.message || t('common.applied') })
+
+      const summary =
+        proposalIds.length > 1
+          ? agentT('batchAppliedSummary', { count: proposalIds.length })
+          : lastMessage || t('common.applied')
+      pushToast({ tone: 'success', title: summary })
+
+      if (changeIds.length > 0) {
+        setUndoBanner({ changeId: changeIds[changeIds.length - 1], summary })
+        useUndoStore.getState().push({
+          label: summary,
+          scope: 'vault',
+          serverChangeId: changeIds[changeIds.length - 1],
+          undo: async () => {
+            for (const cid of [...changeIds].reverse()) await undoChange(cid)
+            for (const k of PROPOSAL_INVALIDATIONS) void qc.invalidateQueries({ queryKey: k })
+          },
+          redo: async () => {
+            for (const cid of changeIds) await redoChange(cid)
+            for (const k of PROPOSAL_INVALIDATIONS) void qc.invalidateQueries({ queryKey: k })
+          },
+        })
+      }
     } catch (err) {
       pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
     } finally {
@@ -196,16 +239,23 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
         onCancel={() => activeSessionId && void stopAgentTurn(qc, activeSessionId)}
       />
 
-      <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
+      <div aria-live="polite" className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3.5 py-3">
         {visible.length === 0 && !isRunning ? (
-          <div className="py-10 text-center text-[11px] leading-relaxed text-[var(--ink-3)]">
-            {t('dock.emptyThread')}
-          </div>
+          <EmptyState
+            icon={<Sparkles className="h-4 w-4" />}
+            title={t('inspector.ai')}
+            body={t('dock.emptyThread')}
+          />
         ) : (
           visible.map(({ msg, turn }) => (
             <AgentThreadBubble
               key={msg.id}
-              msg={{ ...msg, proposals: msg.proposals?.map((p) => appliedIds.has(p.id) ? { ...p, applied: true } : p) }}
+              msg={{
+                ...msg,
+                proposals: msg.proposals?.map((p) =>
+                  appliedIds.has(p.id) ? { ...p, applied: true } : p,
+                ),
+              }}
               turn={turn}
               daemonReadonly={daemonReadonly}
               applyingId={applyingId}
@@ -213,18 +263,29 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
               savedToCanvas={savedCanvasMsgId === msg.id}
               onCopy={(item) => void handleCopyReply(item)}
               onSaveToCanvas={(item) => void handleSaveToCanvas(item)}
-              onApplyProposal={(runId, propId) => void handleApplyProposal(runId, propId)}
+              onApplyProposal={(rId, pId) => void handleApplyProposals(rId, [pId])}
+              onApplyProposals={(rId, pIds) => void handleApplyProposals(rId, pIds)}
             />
           ))
         )}
         <div ref={bottomRef} />
       </div>
 
-      {staged ? <DispatchConfirmBar draft={staged} agents={enabledAgents} /> : (
-        <form onSubmit={(e) => { e.preventDefault(); void handleSend() }} className="relative border-t border-[var(--line)] p-2.5">
-          {queued > 0 && <div role="status" className="mb-1.5 inline-block rounded-full bg-[var(--bg-well)] px-2 py-0.5 text-[11px]">
-            {agentCopy(locale, 'queued', { count: queued })}
-          </div>}
+      {staged ? (
+        <DispatchConfirmBar draft={staged} agents={enabledAgents} />
+      ) : (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            void handleSend()
+          }}
+          className="relative border-t border-[var(--line)] p-2.5"
+        >
+          {queued > 0 && (
+            <div role="status" className="mb-1.5 inline-block rounded-full bg-[var(--bg-well)] px-2 py-0.5 text-[11px]">
+              {agentCopy(locale, 'queued', { count: queued })}
+            </div>
+          )}
           {selectedSkillSlug && (
             <div className="mb-1.5 flex items-center gap-1">
               <span
@@ -244,11 +305,18 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
             </div>
           )}
 
-          <div className="flex items-end gap-1.5 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] p-1.5 focus-within:border-[var(--line-strong)]">
+          <div className="flex items-end gap-1.5 rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--bg-surface)] p-1.5 focus-within:border-[var(--line-strong)]">
             <RichMentionComposer
-              textareaRef={composerRef} rows={2} disabled={daemonReadonly} testId="drawer-thread-input"
-              value={reply} onChange={setReply} entities={entities} onEntities={setEntities}
-              onSelectSlash={handleSelectSlash} onSubmit={() => void handleSend()}
+              textareaRef={composerRef}
+              rows={2}
+              disabled={daemonReadonly}
+              testId="drawer-thread-input"
+              value={reply}
+              onChange={setReply}
+              entities={entities}
+              onEntities={setEntities}
+              onSelectSlash={handleSelectSlash}
+              onSubmit={() => void handleSend()}
               placeholder={t('dock.replyPlaceholder')}
               className="w-full min-w-0 resize-none bg-transparent px-1.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
             />

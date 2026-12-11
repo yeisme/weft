@@ -1,15 +1,11 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Ban,
   Cpu,
   Globe,
-  Link2,
   Lock,
   Plus,
   ShieldCheck,
-  Trash2,
-  Zap,
 } from 'lucide-react'
 import { acpQueryKeys, createAcpAgent } from '../../api/endpoints/acp'
 import { licenseQuery } from '../../api/endpoints/license'
@@ -22,35 +18,20 @@ import {
   revokeRemoteNode,
   type RemoteAcpNodeDTO,
 } from '../../api/endpoints/remoteAcp'
-import { Badge, type BadgeTone } from '../../components/ui/Badge'
+import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
-import { useI18n, type TranslatorFn } from '../../i18n'
+import { EmptyState } from '../../components/ui/EmptyState'
+import { useI18n } from '../../i18n'
+import { useAgentT } from '../../i18n/m18AgentCopy'
 import { useUIStore } from '../../state/ui'
 import { RemoteAcpSecurityLab } from './RemoteAcpSecurityLab'
+import { RemoteNodeCard } from './RemoteNodeCard'
 import { RemoteNodeEnrollModal } from './RemoteNodeEnrollModal'
-
-function formatNodeState(state: string, t: TranslatorFn): { label: string; tone: BadgeTone } {
-  switch (state) {
-    case 'online':
-      return { label: t('remoteAcp.stateOnline'), tone: 'ok' }
-    case 'enrolling':
-      return { label: t('remoteAcp.stateEnrolling'), tone: 'signal' }
-    case 'degraded':
-    case 'draining':
-      return {
-        label: state === 'degraded' ? t('remoteAcp.stateDegraded') : t('remoteAcp.stateDraining'),
-        tone: 'star',
-      }
-    case 'revoked':
-      return { label: t('remoteAcp.stateRevoked'), tone: 'danger' }
-    default:
-      return { label: t('remoteAcp.stateOffline'), tone: 'neutral' }
-  }
-}
 
 export function RemoteAcpPanel() {
   const { t } = useI18n()
+  const agentT = useAgentT()
   const qc = useQueryClient()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const setActiveAgentId = useUIStore((s) => s.setActiveAgentId)
@@ -245,84 +226,27 @@ export function RemoteAcpPanel() {
         </div>
 
         {nodes.length === 0 ? (
-          <div className="rounded-[12px] border border-dashed border-[var(--line)] bg-[var(--bg-canvas)]/60 p-5 text-center text-[11px] text-[var(--ink-3)]">
-            {t('remoteAcp.nodesEmpty')}
-          </div>
+          <EmptyState
+            icon={<Globe className="h-4 w-4" />}
+            title={agentT('remoteNodesEmptyTitle')}
+            body={t('remoteAcp.nodesEmpty')}
+          />
         ) : (
           <div className="space-y-2">
-            {nodes.map((node) => {
-              const st = formatNodeState(node.state, t)
-              const transportLabel =
-                node.transport === 'wss'
-                  ? t('remoteAcp.transportWss')
-                  : t('remoteAcp.transportHttpsSse')
-              const canBind = !daemonReadonly && node.state === 'online'
-              return (
-                <div
-                  key={node.id}
-                  data-testid={`remote-node-card-${node.id}`}
-                  className="flex flex-wrap items-center justify-between gap-2.5 rounded-[12px] border border-[var(--line)] bg-[var(--bg-canvas)] p-3"
-                >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="truncate font-semibold text-[var(--ink)]">{node.name}</span>
-                      <Badge tone={st.tone}>{st.label}</Badge>
-                      <Badge tone="neutral">{transportLabel}</Badge>
-                      <Badge tone="signal">
-                        {t('remoteAcp.riskTierLabel', { tier: node.allowed_risk_tier })}
-                      </Badge>
-                      <Badge tone="neutral">
-                        {t('remoteAcp.redactionsLabel', { count: node.redaction_count ?? 0 })}
-                      </Badge>
-                    </div>
-                    {node.endpoint_url && (
-                      <div className="truncate font-mono text-[10px] text-[var(--ink-3)]">
-                        {node.endpoint_url}
-                      </div>
-                    )}
-                    {node.last_error && (
-                      <div className="truncate text-[11px] text-[var(--danger)]">
-                        {node.last_error}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                    {canBind && (
-                      <Button size="xs" variant="primary" data-testid={`remote-node-bind-${node.id}`} onClick={() => openBindForm(node)}>
-                        <Link2 className="h-3 w-3" />
-                        <span>{t('remoteAcp.bindAgent')}</span>
-                      </Button>
-                    )}
-                    <Button size="xs" variant="secondary" data-testid={`remote-node-health-${node.id}`} disabled={checkingId === node.id} onClick={() => void handleHealth(node)}>
-                      <Zap className="h-3 w-3" />
-                      <span>{t('remoteAcp.healthTest')}</span>
-                    </Button>
-                    {!daemonReadonly && node.state !== 'revoked' && (
-                      <Button size="xs" variant="danger" data-testid={`remote-node-revoke-${node.id}`} disabled={revokingId === node.id} onClick={() => void handleRevoke(node)}>
-                        <Ban className="h-3 w-3" />
-                        <span>{t('remoteAcp.revoke')}</span>
-                      </Button>
-                    )}
-                    {!daemonReadonly && (
-                      <button
-                        type="button"
-                        data-testid={`remote-node-delete-${node.id}`}
-                        aria-label={confirmDeleteId === node.id ? t('common.confirmDelete') : t('common.delete')}
-                        onClick={() => void handleDelete(node.id)}
-                        className={`rounded-[7px] p-1.5 cursor-pointer ${
-                          confirmDeleteId === node.id
-                            ? 'bg-[var(--danger-bg)] text-[var(--danger)]'
-                            : 'text-[var(--ink-3)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)]'
-                        }`}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )
-            })}
+            {nodes.map((node) => (
+              <RemoteNodeCard
+                key={node.id}
+                node={node}
+                daemonReadonly={daemonReadonly}
+                checking={checkingId === node.id}
+                revoking={revokingId === node.id}
+                confirmingDelete={confirmDeleteId === node.id}
+                onBind={openBindForm}
+                onHealth={(n) => void handleHealth(n)}
+                onRevoke={(n) => void handleRevoke(n)}
+                onDelete={(id) => void handleDelete(id)}
+              />
+            ))}
           </div>
         )}
       </div>
