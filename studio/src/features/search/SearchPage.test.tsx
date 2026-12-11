@@ -2,10 +2,11 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setStudioLocale } from '../../i18n'
+import { setStudioLocale, useI18n } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { SearchPage } from './SearchPage'
+import { SearchPreviewPane } from './SearchPreviewPane'
 
 beforeEach(() => {
   localStorage.clear()
@@ -190,5 +191,86 @@ describe('Cross-Entity SearchPage (/search)', () => {
     await waitFor(() => {
       expect(localStorage.getItem('weft-recent-searches')).toContain('abc')
     })
+  })
+
+  it('polishes SearchPreviewPane with tight self-start positioning, media-kind icons, and highlighted title/snippet', () => {
+    function PreviewHarness({
+      mediaKind,
+      title,
+      snippet,
+      query,
+    }: {
+      mediaKind: string
+      title: string
+      snippet: string
+      query: string
+    }) {
+      const { t } = useI18n()
+      return (
+        <SearchPreviewPane
+          hit={{
+            entity_kind: 'asset',
+            id: `ast_${mediaKind}`,
+            title,
+            snippet,
+            matched_terms: [query],
+            meta: { media_kind: mediaKind },
+            route: `/library?asset=ast_${mediaKind}`,
+          }}
+          query={query}
+          onOpen={vi.fn()}
+          t={t}
+        />
+      )
+    }
+
+    const { rerender } = render(
+      <PreviewHarness
+        mediaKind="audio"
+        title="Midnight Ambient Demo"
+        snippet="Warm analog tape loop for Ambient study."
+        query="Ambient"
+      />,
+    )
+
+    const pane = screen.getByTestId('search-preview-pane')
+    expect(pane.className).toContain('lg:self-start')
+    expect(pane.className).toContain('lg:top-2')
+    expect(pane.querySelector('svg.lucide-music')).toBeInTheDocument()
+
+    const marks = pane.querySelectorAll('mark')
+    expect(marks).toHaveLength(2)
+    expect(marks[0]).toHaveTextContent('Ambient')
+    expect(marks[1]).toHaveTextContent('Ambient')
+
+    rerender(
+      <PreviewHarness
+        mediaKind="url"
+        title="Design System Reference"
+        snippet="Curated tokens."
+        query="Design"
+      />,
+    )
+    expect(screen.getByTestId('search-preview-pane').querySelector('svg.lucide-globe')).toBeInTheDocument()
+
+    rerender(
+      <PreviewHarness
+        mediaKind="bookmark"
+        title="Typography Notes"
+        snippet="Editorial grid."
+        query="Typography"
+      />,
+    )
+    expect(screen.getByTestId('search-preview-pane').querySelector('svg.lucide-globe')).toBeInTheDocument()
+
+    rerender(
+      <PreviewHarness
+        mediaKind="document"
+        title="README.md"
+        snippet="Project documentation."
+        query="Project"
+      />,
+    )
+    expect(screen.getByTestId('search-preview-pane').querySelector('svg[class*="lucide-file-code"]')).toBeInTheDocument()
   })
 })

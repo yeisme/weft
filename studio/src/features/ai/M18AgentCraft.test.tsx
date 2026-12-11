@@ -5,6 +5,7 @@ import { ShortcutsModal } from '../../components/ui/ShortcutsModal'
 import { setStudioLocale } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import { AgentStepTimeline } from './AgentStreamTimeline'
+import { AgentThreadView } from './AgentThreadView'
 import { FloatingContextChip, FloatingQuickIntents } from './FloatingContextChip'
 import { ProposalBatchGroup } from './ProposalDiffCard'
 import { computeWordDiff } from './wordDiff'
@@ -54,6 +55,11 @@ describe('M18 Lane 6 Agent Craft, Proposal Diff & Shortcuts Overlay', () => {
     expect(screen.getByTestId('shortcuts-section-library')).toBeInTheDocument()
     expect(screen.getByTestId('shortcuts-section-music')).toBeInTheDocument()
     expect(screen.getByTestId('shortcuts-section-build')).toBeInTheDocument()
+
+    const wrapper = screen.getByTestId('shortcuts-search-wrapper')
+    expect(wrapper.className).toContain('focus-within:border-[var(--line-strong)]')
+    expect(wrapper.className).toContain('focus-within:ring-2')
+    expect(wrapper.className).toContain('focus-within:ring-[var(--focus-ring)]')
 
     const search = screen.getByTestId('shortcuts-search-input')
     fireEvent.change(search, { target: { value: 'Zen' } })
@@ -135,5 +141,40 @@ describe('M18 Lane 6 Agent Craft, Proposal Diff & Shortcuts Overlay', () => {
 
     const timeline = screen.getByTestId('agent-step-timeline')
     expect(timeline.querySelectorAll('ol > li')).toHaveLength(2)
+  })
+
+  it('renders 3 bilingual starter prompt chips in empty AgentThreadView and fills + focuses composer on click', () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+
+    setStudioLocale('zh-CN')
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { rerender } = render(
+      <QueryClientProvider client={qc}>
+        <AgentThreadView selectedAssetId={null} />
+      </QueryClientProvider>,
+    )
+
+    const wrap = screen.getByTestId('agent-starter-prompts')
+    expect(wrap.querySelectorAll('button')).toHaveLength(3)
+    expect(screen.getByTestId('agent-starter-prompt-0')).toHaveTextContent('提炼当前选中素材的核心灵感')
+
+    setStudioLocale('en')
+    rerender(
+      <QueryClientProvider client={qc}>
+        <AgentThreadView selectedAssetId={null} />
+      </QueryClientProvider>,
+    )
+    const chip0 = screen.getByTestId('agent-starter-prompt-0')
+    expect(chip0).toHaveTextContent('Distill key insights from selection')
+    fireEvent.click(chip0)
+
+    const input = screen.getByTestId('drawer-thread-input')
+    expect(input).toHaveValue('Distill key insights from selection')
+    expect(document.activeElement).toBe(input)
   })
 })

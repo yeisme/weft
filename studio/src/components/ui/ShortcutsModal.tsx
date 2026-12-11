@@ -40,8 +40,11 @@ export function ShortcutsModal() {
       widthClass="max-w-2xl"
     >
       <div className="space-y-4">
-        <div className="relative flex items-center">
-          <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[var(--ink-3)]" />
+        <div
+          data-testid="shortcuts-search-wrapper"
+          className="relative flex h-8 items-center rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--bg-well)] transition-shadow focus-within:border-[var(--line-strong)] focus-within:ring-2 focus-within:ring-[var(--focus-ring)]"
+        >
+          <Search className="pointer-events-none ml-2.5 h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
           <input
             type="search"
             value={query}
@@ -49,7 +52,7 @@ export function ShortcutsModal() {
             placeholder={agentT('shortcutsSearchPlaceholder')}
             aria-label={agentT('shortcutsSearchPlaceholder')}
             data-testid="shortcuts-search-input"
-            className="h-8 w-full rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--bg-well)] pl-8 pr-3 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+            className="h-full w-full bg-transparent pl-2 pr-3 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
           />
         </div>
 

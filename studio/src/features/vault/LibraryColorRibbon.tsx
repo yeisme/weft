@@ -59,7 +59,7 @@ export function LibraryColorRibbon({ query, onChangeQuery }: LibraryColorRibbonP
 
   const toneLabel: Record<Tone, string> = { warm: g('ribbon.warm'), cool: g('ribbon.cool'), mono: g('ribbon.mono') }
   const pillClass = (active: boolean) =>
-    `inline-flex h-11 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] font-medium transition-colors duration-[var(--dur-micro)] md:h-7 md:px-2.5 ${
+    `inline-flex h-11 shrink-0 whitespace-nowrap cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] font-medium transition-colors duration-[var(--dur-micro)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] md:h-7 md:px-2.5 ${
       active ? 'bg-[var(--ink)] text-[var(--accent-fg)]' : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
     }`
 
@@ -72,7 +72,7 @@ export function LibraryColorRibbon({ query, onChangeQuery }: LibraryColorRibbonP
           aria-expanded={open}
           aria-controls="library-color-spectrum"
           onClick={toggleOpen}
-          className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-full bg-[var(--bg-surface)] px-3 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] md:h-7 md:px-2.5"
+          className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-full bg-[var(--bg-surface)] px-3 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] md:h-7 md:px-2.5"
         >
           <span aria-hidden="true" className="flex items-center gap-0.5">
             {buckets.slice(0, open ? 12 : 5).map((bucket) => (
@@ -111,10 +111,11 @@ export function LibraryColorRibbon({ query, onChangeQuery }: LibraryColorRibbonP
                   key={bucket.hue}
                   type="button"
                   data-testid={`ribbon-hue-${bucket.hue}`}
+                  title={bucket.hex}
                   aria-pressed={active}
                   aria-label={g('ribbon.hueAria', { deg: bucket.hue, count: approxCount })}
                   onClick={() => pick(bucket.hex)}
-                  className="flex h-12 w-11 cursor-pointer flex-col items-center justify-start gap-0.5 rounded-[8px] transition-colors hover:bg-[var(--bg-hover)] md:h-11 md:w-11"
+                  className="flex h-12 w-11 cursor-pointer flex-col items-center justify-start gap-0.5 rounded-[8px] transition-colors hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] md:h-11 md:w-11"
                 >
                   <span
                     className={`mt-1 block h-7 w-7 rounded-full ring-offset-2 ring-offset-[var(--bg-surface)] transition-shadow ${
