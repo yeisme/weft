@@ -18,6 +18,7 @@ beforeEach(() => {
     theme: 'light',
     sidebarCollapsed: false,
     inspectorOpen: true,
+    rightDrawerMode: 'pinned',
     inspectorTab: 'details',
     filterStripOpen: false,
     selectedAssetId: null,

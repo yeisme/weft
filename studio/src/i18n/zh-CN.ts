@@ -153,6 +153,7 @@ export const zhCN: TranslationDict = {
   'theme.dark': '黑曜暗房',
   'theme.sage': '鼠尾草纸',
   'theme.sand': '暖砂档案',
+  'theme.midnight': '午夜石青',
 
   // Navigation & Shell
   'nav.workspace': '工作台',

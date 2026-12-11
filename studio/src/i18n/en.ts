@@ -151,6 +151,7 @@ export const en = {
   'theme.dark': 'Obsidian Dark',
   'theme.sage': 'Sage Paper',
   'theme.sand': 'Warm Sand',
+  'theme.midnight': 'Midnight Slate',
 
   // Navigation & Shell
   'nav.workspace': 'Workspace',

@@ -18,10 +18,11 @@ import {
  * `--accent`). `--accent` is the CSS fallback used when a track has no usable accent colour.
  */
 const THEMES = {
-  light: { canvas: '#f8f8f6', surface: '#ffffff', ink: '#141413', ink2: '#5a5a56', accent: '#141413' },
-  dark: { canvas: '#131312', surface: '#1c1c1a', ink: '#ededea', ink2: '#a3a39c', accent: '#ededea' },
-  sage: { canvas: '#f5f8f5', surface: '#fdfefd', ink: '#17211b', ink2: '#4b5d52', accent: '#1f6f5c' },
+  light: { canvas: '#f8f7f3', surface: '#fffefb', ink: '#161513', ink2: '#57534c', accent: '#161513' },
+  dark: { canvas: '#121211', surface: '#1a1a18', ink: '#edece8', ink2: '#aaa8a1', accent: '#edece8' },
+  sage: { canvas: '#f5f8f5', surface: '#fcfdfb', ink: '#17211b', ink2: '#4b5d52', accent: '#1f6f5c' },
   sand: { canvas: '#faf7f0', surface: '#fffdf9', ink: '#241e18', ink2: '#5d5144', accent: '#9a5b25' },
+  midnight: { canvas: '#0f131a', surface: '#161b24', ink: '#e6eaf2', ink2: '#a7b0c2', accent: '#c3d0f4' },
 } as const
 
 const rgb = (hex: string): RGB => {

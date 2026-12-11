@@ -1,7 +1,7 @@
 import type { AttachedEntity } from '../features/ai/agentEntities'
 import { create } from 'zustand'
 
-export type StudioTheme = 'light' | 'dark' | 'sage' | 'sand'
+export type StudioTheme = 'light' | 'dark' | 'sage' | 'sand' | 'midnight'
 export type LibraryViewMode = 'justified' | 'grid' | 'list'
 export type CardScale = 'sm' | 'md' | 'lg'
 export type InspectorTab = 'details' | 'ai'
@@ -24,7 +24,7 @@ export type QuickCreateActionId =
   | 'smart_folder'
 export type ToastTone = 'info' | 'success' | 'warning' | 'error'
 
-export const STUDIO_THEMES: readonly StudioTheme[] = ['light', 'dark', 'sage', 'sand']
+export const STUDIO_THEMES: readonly StudioTheme[] = ['light', 'dark', 'sage', 'sand', 'midnight']
 export const CARD_SCALES: readonly CardScale[] = ['sm', 'md', 'lg']
 
 export interface ToastItem {
@@ -74,7 +74,7 @@ function safeSetStorage(key: string, value: string): void {
 function loadInitialTheme(): StudioTheme {
   const saved = safeGetStorage(THEME_STORAGE_KEY)
   if (saved === 'dark' || saved === 'darkroom') return 'dark'
-  if (saved === 'sage' || saved === 'sand') return saved
+  if (saved === 'sage' || saved === 'sand' || saved === 'midnight') return saved
   return 'light'
 }
 
@@ -93,7 +93,7 @@ export function loadInitialCardScale(): CardScale {
 function loadInitialRightDrawerMode(): RightDrawerMode {
   const saved = safeGetStorage(RIGHT_DRAWER_MODE_KEY)
   if (saved === 'collapsed' || saved === 'pinned') return saved
-  return 'pinned'
+  return 'collapsed'
 }
 
 function loadInitialActiveAgentId(): string {
@@ -172,6 +172,8 @@ export interface UIState {
   sseConnected: boolean
   daemonReadonly: boolean
   authLocked: boolean
+  zenMode: boolean
+  topBarSlotMounted: boolean
   toasts: ToastItem[]
 
   setTheme: (theme: StudioTheme) => void
@@ -217,6 +219,9 @@ export interface UIState {
   setSseConnected: (connected: boolean) => void
   setDaemonReadonly: (readonly: boolean) => void
   setAuthLocked: (locked: boolean) => void
+  setZenMode: (zen: boolean) => void
+  toggleZenMode: () => void
+  setTopBarSlotMounted: (mounted: boolean) => void
   pushToast: (toast: Omit<ToastItem, 'id' | 'createdAt'>, durationMs?: number) => string
   dismissToast: (id: string) => void
   clearToasts: () => void
@@ -264,6 +269,8 @@ export const useUIStore = create<UIState>((set, get) => ({
   sseConnected: false,
   daemonReadonly: false,
   authLocked: false,
+  zenMode: false,
+  topBarSlotMounted: false,
   toasts: [],
 
   setTheme: (theme) => {
@@ -432,6 +439,9 @@ export const useUIStore = create<UIState>((set, get) => ({
   setSseConnected: (connected) => set({ sseConnected: connected }),
   setDaemonReadonly: (readonly) => set({ daemonReadonly: readonly }),
   setAuthLocked: (locked) => set({ authLocked: locked }),
+  setZenMode: (zen) => set({ zenMode: zen }),
+  toggleZenMode: () => set((s) => ({ zenMode: !s.zenMode })),
+  setTopBarSlotMounted: (mounted) => set({ topBarSlotMounted: mounted }),
 
   pushToast: (toast, durationMs = 4200) => {
     const id = `toast-${Date.now()}-${++toastSeq}`
