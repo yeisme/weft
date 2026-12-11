@@ -1,12 +1,23 @@
 import { useMemo } from 'react'
-import { ChevronDown, Tag as TagIcon } from 'lucide-react'
+import { ChevronDown, Star, Tag as TagIcon } from 'lucide-react'
 import type { TagWithPreviewDTO } from '../../api/endpoints/tags'
 import { useM18SpacesT } from '../../i18n/m18SpacesCopy'
 
 const MAX_CLOUD_ITEMS = 48
 const PHONE_VISIBLE_ITEMS = 24
-/** Usage-count quintile → font size (px), highest quintile first. */
-const QUINTILE_SIZES = [20, 16, 14, 13, 12] as const
+
+/**
+ * Usage-count quintile → (font size px, font weight class, tracking class).
+ * Highest quintile first. Weight steps alongside size so the top tags read as
+ * anchors even at small viewport widths where the 20px step is clamped.
+ */
+const QUINTILE_STYLES = [
+  { size: 20, weight: 'font-semibold', tracking: 'tracking-tight' },
+  { size: 16, weight: 'font-semibold', tracking: 'tracking-tight' },
+  { size: 14, weight: 'font-medium', tracking: 'tracking-normal' },
+  { size: 13, weight: 'font-medium', tracking: 'tracking-normal' },
+  { size: 12, weight: 'font-normal', tracking: 'tracking-normal' },
+] as const
 const QUINTILE_STOPS = [0.2, 0.4, 0.6, 0.8] as const
 
 export interface TagCloudProps {
@@ -21,7 +32,10 @@ export function TagCloud({ items, open, onToggle, onSelectTag, onFocusTag }: Tag
   const spt = useM18SpacesT()
 
   const displayed = useMemo(
-    () => [...items].sort((a, b) => b.count - a.count || a.key.localeCompare(b.key)).slice(0, MAX_CLOUD_ITEMS),
+    () =>
+      [...items]
+        .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key))
+        .slice(0, MAX_CLOUD_ITEMS),
     [items],
   )
 
@@ -32,11 +46,11 @@ export function TagCloud({ items, open, onToggle, onSelectTag, onFocusTag }: Tag
     return QUINTILE_STOPS.map((q) => counts[Math.min(n - 1, Math.floor(n * q))])
   }, [displayed])
 
-  const sizeFor = (count: number): number => {
+  const styleFor = (count: number) => {
     for (let i = 0; i < thresholds.length; i += 1) {
-      if (count >= thresholds[i]) return QUINTILE_SIZES[i]
+      if (count >= thresholds[i]) return QUINTILE_STYLES[i]
     }
-    return QUINTILE_SIZES[QUINTILE_SIZES.length - 1]
+    return QUINTILE_STYLES[QUINTILE_STYLES.length - 1]
   }
 
   if (displayed.length === 0) return null
@@ -49,39 +63,63 @@ export function TagCloud({ items, open, onToggle, onSelectTag, onFocusTag }: Tag
         aria-expanded={open}
         title={spt('tagCloudToggle')}
         onClick={onToggle}
-        className="inline-flex h-6 items-center gap-1 rounded-full px-1.5 text-[11px] text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+        className="inline-flex h-6 items-center gap-1 rounded-full px-1.5 text-[11px] text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] motion-reduce:transition-none cursor-pointer"
       >
         <TagIcon className="h-3 w-3" />
         <span>{spt(open ? 'tagCloudHide' : 'tagCloudShow')}</span>
         <ChevronDown
-          className={`h-3 w-3 transition-transform duration-150 ${open ? '' : '-rotate-90'}`}
+          className={`h-3 w-3 transition-transform duration-150 motion-reduce:transition-none ${
+            open ? '' : '-rotate-90'
+          }`}
         />
       </button>
 
       {open && (
-        <nav aria-label={spt('tagCloudAria')} className="mt-1.5">
-          <ul className="flex flex-wrap items-baseline gap-x-3 gap-y-1.5 leading-relaxed">
-            {displayed.map((tag, index) => (
-              <li
-                key={tag.key}
-                className={index >= PHONE_VISIBLE_ITEMS ? 'hidden sm:inline-block' : 'inline-block'}
-              >
-                <button
-                  type="button"
-                  data-testid={`tag-cloud-item-${tag.key}`}
-                  aria-label={spt('tagCloudItemAria', { tag: tag.key, count: tag.count })}
-                  onClick={() => onSelectTag(tag.key)}
-                  onFocus={() => onFocusTag?.(tag.key)}
-                  style={{ color: tag.color || 'var(--ink-2)', fontSize: `${sizeFor(tag.count)}px` }}
-                  className="inline-flex items-baseline gap-0 rounded-[4px] px-0.5 leading-relaxed transition-colors hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] cursor-pointer"
+        <nav aria-label={spt('tagCloudAria')} className="mt-2">
+          <ul
+            data-testid="tags-cloud-list"
+            className="flex flex-wrap items-center gap-x-2 gap-y-1.5"
+          >
+            {displayed.map((tag, index) => {
+              const style = styleFor(tag.count)
+              return (
+                <li
+                  key={tag.key}
+                  className={index >= PHONE_VISIBLE_ITEMS ? 'hidden sm:inline-block' : 'inline-block'}
                 >
-                  <span className="font-medium">{`#${tag.key} \u00b7`}</span>
-                  <span className="ml-0.5 font-mono tabular-nums opacity-60" style={{ fontSize: '0.62em' }}>
-                    {tag.count}
-                  </span>
-                </button>
-              </li>
-            ))}
+                  <button
+                    type="button"
+                    data-testid={`tag-cloud-item-${tag.key}`}
+                    data-pinned={tag.pinned ? 'true' : undefined}
+                    aria-label={spt('tagCloudItemAria', { tag: tag.key, count: tag.count })}
+                    onClick={() => onSelectTag(tag.key)}
+                    onFocus={() => onFocusTag?.(tag.key)}
+                    style={{
+                      color: tag.color || 'var(--ink-2)',
+                      fontSize: `${style.size}px`,
+                      lineHeight: 1.2,
+                    }}
+                    className={`group/cloud inline-flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 -my-0.5 transition-[color,background-color] duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)] motion-reduce:transition-none cursor-pointer ${style.weight} ${style.tracking}`}
+                  >
+                    {tag.pinned && (
+                      <Star
+                        aria-hidden
+                        className="h-[0.62em] w-[0.62em] shrink-0 fill-current text-[var(--star)] opacity-90"
+                      />
+                    )}
+                    <span className="inline-flex items-baseline">
+                      <span>{`#${tag.key}`}</span>
+                      <span
+                        aria-hidden
+                        className="ml-1 font-mono text-[11px] font-normal tabular-nums text-[var(--ink-3)] transition-colors group-hover/cloud:text-[var(--ink-2)]"
+                      >
+                        {tag.count}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
           </ul>
         </nav>
       )}

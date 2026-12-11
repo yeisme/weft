@@ -1,9 +1,10 @@
-import { LayoutGrid, List, Sparkles } from 'lucide-react'
+import { LayoutGrid, List, Sparkles, Tags } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
 import { useLibraryCraftT } from '../../i18n/libraryCraftCopy'
+import { useTagsAiT } from './tagsAiCopy'
 
 export type TagsViewMode = 'gallery' | 'table'
 
@@ -13,7 +14,8 @@ export interface TagsPageActionsProps {
   untaggedCount: number
   readOnly: boolean
   onOpenUntagged: () => void
-  onAutoTagUntagged: () => void
+  /** Opens the in-place AI auto-classify drawer (groups / merges / untagged tagging). */
+  onAutoOrganize: () => void
 }
 
 export function TagsPageActions({
@@ -22,11 +24,12 @@ export function TagsPageActions({
   untaggedCount,
   readOnly,
   onOpenUntagged,
-  onAutoTagUntagged,
+  onAutoOrganize,
 }: TagsPageActionsProps) {
   const { t } = useI18n()
   const { ct } = useCraftT()
   const { lct } = useLibraryCraftT()
+  const ai = useTagsAiT()
 
   return (
     <>
@@ -56,14 +59,22 @@ export function TagsPageActions({
         onClick={onOpenUntagged}
         className="inline-flex h-7 items-center gap-1.5 rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink-2)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
       >
+        <Tags className="h-3 w-3 text-[var(--ink-3)]" />
         <span>{t('tags.untagged')}</span>
         <span className="font-mono text-[11px] tabular-nums text-[var(--ink)]">{untaggedCount}</span>
       </button>
 
       {!readOnly && (
-        <Button size="sm" variant="primary" onClick={onAutoTagUntagged}>
+        <Button
+          size="sm"
+          variant="primary"
+          onClick={onAutoOrganize}
+          data-testid="tags-auto-organize"
+          title={ai('tagsAi.buttonTitle')}
+          aria-label={ai('tagsAi.buttonAria')}
+        >
           <Sparkles className="h-3.5 w-3.5" />
-          <span>{t('tags.autoTagUntagged')}</span>
+          <span>{ai('tagsAi.button')}</span>
         </Button>
       )}
     </>

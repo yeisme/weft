@@ -76,3 +76,115 @@ export function deleteTagGroup(id: string): Promise<{ deleted: string }> {
     method: 'DELETE',
   })
 }
+
+// --- M19 Lane C: AI auto-classify & semantic group management -------------------
+
+export interface TagGroupSuggestionDTO {
+  id: string
+  name: string
+  name_zh: string
+  color: string
+  tag_keys: string[]
+  existing_group_id?: string
+  existing_name?: string
+  reason?: string
+  tag_count: number
+  asset_count: number
+  source?: 'heuristic' | 'llm'
+}
+
+export interface TagMergeSuggestionDTO {
+  id: string
+  target: string
+  sources: string[]
+  /** case | plural | separator | prefix | synonym */
+  kind: string
+  reason: string
+  affected: number
+}
+
+export interface AssetTagSuggestionDTO {
+  id: string
+  asset_id: string
+  title: string
+  tags: string[]
+  reason?: string
+  source?: 'heuristic' | 'llm'
+}
+
+export interface TagClassifySummaryDTO {
+  total_tags: number
+  total_groups: number
+  grouped_tags: number
+  ungrouped_tags: number
+  tagged_assets: number
+  untagged_assets: number
+  analyzed_assets: number
+  merge_candidates: number
+  proposed_groups: number
+  proposed_merges: number
+  proposed_asset_tags: number
+  proposed_tag_entries: number
+  locale: string
+  mode: 'offline_fallback' | 'live_llm'
+  provider?: string
+  duration_ms?: number
+  notes?: string[]
+}
+
+export interface TagAutoClassifyResponse {
+  proposed_groups: TagGroupSuggestionDTO[]
+  proposed_merges: TagMergeSuggestionDTO[]
+  proposed_asset_tags: AssetTagSuggestionDTO[]
+  summary: TagClassifySummaryDTO
+}
+
+export interface TagAutoClassifyRequest {
+  locale?: 'zh-CN' | 'en'
+  skip_llm?: boolean
+  max_untagged?: number
+  include_tagged?: boolean
+ }
+
+export interface TagApplyClassifyRequest {
+  groups?: { name: string; color?: string; tag_keys: string[] }[]
+  merges?: { sources: string[]; target: string }[]
+  asset_tags?: { asset_id: string; tags: string[] }[]
+}
+
+export interface TagApplyClassifyResponse {
+  applied: {
+    groups: number
+    group_tags: number
+    merges: number
+    asset_tags: number
+    tagged_assets: number
+  }
+  groups: { group_id: string; name: string; color: string; created: boolean; tags: number }[]
+  merges: { target: string; sources: string[]; affected: number; change_id?: string }[]
+  change_id?: string
+  change_ids: string[]
+  warnings: string[]
+}
+
+/** Inspect the tag graph and return deterministic (+ optional LLM) proposals. Never throws on provider errors. */
+export function autoClassifyTags(
+  req: TagAutoClassifyRequest = {},
+  signal?: AbortSignal,
+): Promise<TagAutoClassifyResponse> {
+  return request<TagAutoClassifyResponse>('/api/v1/tags:auto-classify', {
+    method: 'POST',
+    body: req,
+    signal,
+  })
+}
+
+/** Apply the user-selected subset of proposals. Every undoable mutation records a change log entry. */
+export function applyTagClassify(
+  req: TagApplyClassifyRequest,
+): Promise<TagApplyClassifyResponse> {
+  return request<TagApplyClassifyResponse>('/api/v1/tags:apply-classify', {
+    method: 'POST',
+    body: req,
+  })
+}

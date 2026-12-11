@@ -40,7 +40,7 @@ function PreviewTile({
           alt={asset.title || asset.id}
           loading="lazy"
           onError={() => setImgFailed(true)}
-          className="h-full w-full object-cover transition-transform duration-300 ease-[var(--ease-spring)] group-hover:scale-[1.03]"
+          className="h-full w-full object-cover transition-transform duration-300 ease-[var(--ease-spring)] group-hover:scale-[1.03] motion-reduce:transition-none"
         />
       </div>
     )
@@ -60,14 +60,14 @@ function PreviewTile({
   return (
     <div
       className={`flex flex-col justify-between overflow-hidden bg-[var(--bg-canvas)] ${
-        compact ? 'gap-1 p-1.5' : 'p-2.5'
+        compact ? 'gap-1 p-2' : 'gap-1.5 p-3'
       } ${spanClass}`}
     >
       <div className="flex items-center justify-between gap-1 text-[var(--ink-3)]">
         <Icon className={`${compact ? 'h-3 w-3' : 'h-3.5 w-3.5'} shrink-0 stroke-[1.5]`} />
         <span
           data-testid={`tag-preview-kind-${asset.id}`}
-          className={`truncate rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-1.5 font-medium text-[var(--ink-2)] ${
+          className={`truncate rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/85 px-1.5 font-medium text-[var(--ink-2)] backdrop-blur-sm ${
             compact ? 'py-0 text-[9px] leading-tight' : 'py-px text-[9.5px]'
           }`}
         >
@@ -94,6 +94,11 @@ export interface TagCollagePreviewProps {
   onOpenPreview: () => void
 }
 
+/**
+ * 2x2 cover collage. Tiles are borderless and gapless so the four previews read
+ * as one composition; the only divider is the 3px palette strip underneath,
+ * which doubles as the tag's colour signature.
+ */
 export function TagCollagePreview({
   tagKey,
   count,
@@ -125,7 +130,7 @@ export function TagCollagePreview({
           }
         }}
         aria-label={`${lct('tags.openPreview')}: #${tagKey}`}
-        className="relative aspect-[16/10] w-full overflow-hidden bg-[var(--bg-rail)] cursor-pointer focus:outline-none"
+        className="relative aspect-[16/10] w-full overflow-hidden bg-[var(--bg-rail)] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)]"
       >
         {previews.length === 0 ? (
           <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-[var(--bg-canvas)] px-4 text-center">
@@ -138,7 +143,7 @@ export function TagCollagePreview({
             </span>
           </div>
         ) : (
-          <div className={`grid h-full w-full gap-px bg-[var(--line)] ${collageClass}`}>
+          <div data-testid={`tag-collage-${tagKey}`} className={`grid h-full w-full ${collageClass}`}>
             {previews.map((asset, idx) => (
               <PreviewTile
                 key={asset.id}
@@ -151,11 +156,11 @@ export function TagCollagePreview({
         )}
 
         {hoverTitles.shown.length > 0 && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 translate-y-1 bg-black/68 px-2.5 py-1.5 text-[10px] text-white opacity-0 backdrop-blur-sm transition-all duration-150 group-hover:translate-y-0 group-hover:opacity-100">
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 translate-y-1 bg-gradient-to-t from-black/75 via-black/60 to-transparent px-3 pt-5 pb-2 text-[10.5px] text-white opacity-0 backdrop-blur-sm transition-[opacity,transform] duration-200 ease-out group-hover:translate-y-0 group-hover:opacity-100 motion-reduce:transition-none">
             <div className="flex items-center justify-between gap-2">
               <span className="truncate">{hoverTitles.shown.join(' · ')}</span>
               {hoverTitles.extra > 0 && (
-                <span className="shrink-0 font-mono tabular-nums text-white/75">
+                <span className="shrink-0 font-mono tabular-nums text-white/80">
                   {ct('tags.moreAssets', { count: hoverTitles.extra })}
                 </span>
               )}
@@ -167,14 +172,14 @@ export function TagCollagePreview({
       {palette.length > 0 ? (
         <div
           aria-label={ct('tags.paletteLabel')}
-          className="flex h-[3px] w-full overflow-hidden border-t border-[var(--line)]"
+          className="flex h-[3px] w-full overflow-hidden"
         >
           {palette.map((hex) => (
             <span key={hex} className="h-full flex-1" style={{ backgroundColor: hex }} />
           ))}
         </div>
       ) : (
-        <div className="h-px w-full bg-[var(--line)]" />
+        <div className="h-[3px] w-full bg-[var(--line)]" />
       )}
     </>
   )
