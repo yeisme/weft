@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
 import { Layers, LayoutGrid, Loader2, Tag, Trash2, X } from 'lucide-react'
-import { canvasQueryKeys, createCanvasNode, deleteCanvasNode } from '../../api/endpoints/canvas'
+import { useDockStack } from '../../components/ui/useDockStack'
 import type { AssetDTO, AssetStage, BatchAssetsRequest } from '../../api/types.gen'
 import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
-import { emitWeftUndo } from './undoEvent'
+import { useSendAssetsToCanvas } from './useSendAssetsToCanvas'
 
 const STAGES: readonly AssetStage[] = ['spark', 'curated', 'building', 'realized', 'monetized']
 
@@ -23,8 +22,6 @@ export function LibraryBatchDock({
   onClearSelection,
 }: LibraryBatchDockProps) {
   const { t } = useI18n()
-  const qc = useQueryClient()
-  const pushToast = useUIStore((s) => s.pushToast)
   const inspectorOpen = useUIStore((s) => s.inspectorOpen)
   const rightDrawerMode = useUIStore((s) => s.rightDrawerMode)
   const rightDrawerPeeking = useUIStore((s) => s.rightDrawerPeeking)
@@ -33,15 +30,17 @@ export function LibraryBatchDock({
   const [openPopover, setOpenPopover] = useState<DockPopover>(null)
   const [tagDraft, setTagDraft] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [sendingCanvas, setSendingCanvas] = useState(false)
   const dockRef = useRef<HTMLDivElement>(null)
 
   const count = selectedAssets.length
+  // The Agent capsule hides while its AI panel is docked here, so the dock can drop to the bottom.
   const floatingAgentVisible = !(
     inspectorTab === 'ai' &&
     ((rightDrawerMode === 'pinned' && inspectorOpen) || rightDrawerPeeking)
   )
-
+  // One shared dock stack decides the offset (above the Agent bar, the mini-player, or the bottom).
+  const { batchDock } = useDockStack({ floatingAgentVisible })
+  const { sending, sendToCanvas } = useSendAssetsToCanvas(onClearSelection)
   useEffect(() => {
     if (!openPopover && !confirmDelete) return
     const onPointerDown = (e: MouseEvent) => {
@@ -80,62 +79,6 @@ export function LibraryBatchDock({
     await onRunBatch({ stage }, t(`stage.${stage}` as const))
   }
 
-  const handleSendToCanvas = async () => {
-    if (sendingCanvas || selectedAssets.length === 0) return
-    setSendingCanvas(true)
-    setOpenPopover(null)
-    setConfirmDelete(false)
-    try {
-      const specs = selectedAssets.map((asset, idx) => ({
-        board_id: 'default',
-        kind: 'asset' as const,
-        ref_id: asset.id,
-        title: asset.title || asset.id,
-        body_md: asset.summary || asset.excerpt || '',
-        x: 120 + (idx % 4) * 288,
-        y: 120 + Math.floor(idx / 4) * 232,
-        w: 256,
-        h: 196,
-      }))
-      let currentIds: string[] = []
-      for (const spec of specs) {
-        const node = await createCanvasNode(spec)
-        currentIds.push(node.id)
-      }
-      void qc.invalidateQueries({ queryKey: canvasQueryKeys.board('default') })
-      void qc.invalidateQueries({ queryKey: canvasQueryKeys.boards })
-      pushToast({
-        tone: 'success',
-        title: t('library.batchAddedToCanvasToast', { count: currentIds.length }),
-      })
-      emitWeftUndo({
-        label: t('library.batchUndoCanvasLabel', { count: currentIds.length }),
-        undo: async () => {
-          for (const id of currentIds) {
-            await deleteCanvasNode(id)
-          }
-          void qc.invalidateQueries({ queryKey: canvasQueryKeys.board('default') })
-          void qc.invalidateQueries({ queryKey: canvasQueryKeys.boards })
-        },
-        redo: async () => {
-          const recreated: string[] = []
-          for (const spec of specs) {
-            const node = await createCanvasNode(spec)
-            recreated.push(node.id)
-          }
-          currentIds = recreated
-          void qc.invalidateQueries({ queryKey: canvasQueryKeys.board('default') })
-          void qc.invalidateQueries({ queryKey: canvasQueryKeys.boards })
-        },
-      })
-      onClearSelection()
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
-    } finally {
-      setSendingCanvas(false)
-    }
-  }
-
   const handleDeleteClick = async () => {
     setOpenPopover(null)
     if (!confirmDelete) {
@@ -148,15 +91,13 @@ export function LibraryBatchDock({
 
   return (
     <div
-      className={`pointer-events-none absolute inset-x-0 z-[45] flex justify-center px-4 transition-all duration-200 ${
-        floatingAgentVisible ? 'bottom-[68px]' : 'bottom-4'
-      }`}
+      className={`pointer-events-none absolute inset-x-0 flex justify-center px-4 transition-all duration-200 ${batchDock.className}`}
     >
       <div
         ref={dockRef}
         data-testid="library-batch-dock"
-        data-offset={floatingAgentVisible ? 'above-agent' : 'bottom'}
-        className="pointer-events-auto relative flex flex-wrap items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs shadow-[var(--shadow-float)]"
+        data-offset={batchDock.offset}
+        className="pointer-events-auto weft-dynamic-pill relative flex flex-wrap items-center gap-1.5 px-3 py-1.5 text-xs"
       >
         <span
           data-testid="batch-dock-count"
@@ -259,11 +200,15 @@ export function LibraryBatchDock({
         <button
           type="button"
           data-testid="batch-dock-canvas-btn"
-          disabled={sendingCanvas}
-          onClick={() => void handleSendToCanvas()}
+          disabled={sending}
+          onClick={() => {
+            setOpenPopover(null)
+            setConfirmDelete(false)
+            void sendToCanvas(selectedAssets)
+          }}
           className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium text-[var(--signal)] transition-colors hover:bg-[var(--signal-bg)] disabled:opacity-45 cursor-pointer"
         >
-          {sendingCanvas ? (
+          {sending ? (
             <Loader2 className="h-3 w-3 animate-spin" />
           ) : (
             <LayoutGrid className="h-3 w-3" />

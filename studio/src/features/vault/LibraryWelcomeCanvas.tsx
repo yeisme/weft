@@ -4,6 +4,7 @@ import { Loader2, PackageOpen, Plus, Sparkles, Upload } from 'lucide-react'
 import { importPack } from '../../api/endpoints/projects'
 import { seedStarterWorkspace } from '../../api/endpoints/vault'
 import { Button } from '../../components/ui/Button'
+import { PAPER_SWATCHES } from '../../design/swatches'
 import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
@@ -14,11 +15,15 @@ interface LibraryWelcomeCanvasProps {
   onPickFiles: () => void
 }
 
+// Shared identity swatches (design system §2.7) colour the four creator-loop dots.
+const swatchHex = (id: string) => PAPER_SWATCHES.find((swatch) => swatch.id === id)?.hex ?? PAPER_SWATCHES[0].hex
+const LOOP_DOTS = [swatchHex('plum'), swatchHex('azurite'), swatchHex('ochre'), swatchHex('sage')]
+
 const LOOP_STEPS = [
-  { num: '01', dot: '#8c8c86', key: 'library.welcomeStep1' },
-  { num: '02', dot: '#2563eb', key: 'library.welcomeStep2' },
-  { num: '03', dot: '#c27803', key: 'library.welcomeStep3' },
-  { num: '04', dot: '#059669', key: 'library.welcomeStep4' },
+  { num: '01', dot: LOOP_DOTS[0], key: 'library.welcomeStep1' },
+  { num: '02', dot: LOOP_DOTS[1], key: 'library.welcomeStep2' },
+  { num: '03', dot: LOOP_DOTS[2], key: 'library.welcomeStep3' },
+  { num: '04', dot: LOOP_DOTS[3], key: 'library.welcomeStep4' },
 ] as const
 
 export function LibraryWelcomeCanvas({
@@ -114,7 +119,7 @@ export function LibraryWelcomeCanvas({
             {LOOP_STEPS.map((s) => (
               <span
                 key={s.num}
-                className="h-1.5 w-1.5 rounded-full"
+                className="h-2 w-2 rounded-full"
                 style={{ backgroundColor: s.dot }}
               />
             ))}
@@ -197,7 +202,7 @@ export function LibraryWelcomeCanvas({
           {LOOP_STEPS.map((step) => (
             <div key={step.num} className="flex items-center gap-2 px-3.5 py-2.5 text-[11px]">
               <span
-                className="h-1.5 w-1.5 shrink-0 rounded-full"
+                className="h-2 w-2 shrink-0 rounded-full"
                 style={{ backgroundColor: step.dot }}
               />
               <span className="font-mono text-[10px] text-[var(--ink-3)]">{step.num}</span>

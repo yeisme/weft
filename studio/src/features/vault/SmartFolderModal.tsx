@@ -3,14 +3,15 @@ import { useQueryClient } from '@tanstack/react-query'
 import { createCollection, patchCollection } from '../../api/endpoints/vault'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
+import { DEFAULT_SWATCH_HEX, getSwatchLabel, PAPER_SWATCHES } from '../../design/swatches'
 import { useI18n } from '../../i18n'
+import { useGalleryT } from '../../i18n/m18GalleryCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 
-const MUTED_DOT_COLORS = ['#5a5a56', '#2563eb', '#059669', '#d97706', '#dc2626', '#0d9488'] as const
-
 export function SmartFolderModal() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const g = useGalleryT()
   const qc = useQueryClient()
   const modal = useUIStore((s) => s.smartFolderModal)
   const close = useUIStore((s) => s.closeSmartFolderModal)
@@ -18,7 +19,7 @@ export function SmartFolderModal() {
 
   const [name, setName] = useState(modal.initialName ?? '')
   const [queryExpr, setQueryExpr] = useState(modal.initialQuery ?? '')
-  const [color, setColor] = useState<string>(modal.initialColor || MUTED_DOT_COLORS[0])
+  const [color, setColor] = useState<string>(modal.initialColor || DEFAULT_SWATCH_HEX)
   const [saving, setSaving] = useState(false)
 
   const isSmart = modal.kind === 'smart'
@@ -95,18 +96,22 @@ export function SmartFolderModal() {
           <label className="mb-1.5 block text-[11px] font-medium text-[var(--ink-2)]">
             {t('folder.colorLabel')}
           </label>
-          <div className="flex items-center gap-2">
-            {MUTED_DOT_COLORS.map((hex) => (
+          <div role="group" aria-label={t('folder.colorLabel')} className="flex flex-wrap items-center gap-1">
+            {PAPER_SWATCHES.map((swatch) => (
               <button
-                key={hex}
+                key={swatch.id}
                 type="button"
-                aria-label={`Color ${hex}`}
-                onClick={() => setColor(hex)}
-                style={{ backgroundColor: hex }}
-                className={`h-5 w-5 rounded-full border cursor-pointer ${
-                  color === hex ? 'border-[var(--ink)] ring-2 ring-[var(--signal)] ring-offset-1 ring-offset-[var(--bg-surface)]' : 'border-black/15'
+                aria-pressed={color === swatch.hex}
+                aria-label={g('folder.swatchAria', { name: getSwatchLabel(swatch.hex, locale) })}
+                title={getSwatchLabel(swatch.hex, locale)}
+                onClick={() => setColor(swatch.hex)}
+                style={{ backgroundColor: swatch.hex }}
+                className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-full md:h-6 md:w-6 ${
+                  color === swatch.hex ? 'ring-2 ring-[var(--signal)] ring-offset-1 ring-offset-[var(--bg-surface)]' : ''
                 }`}
-              />
+              >
+                <span className="block h-5 w-5 rounded-full md:h-4 md:w-4" style={{ backgroundColor: swatch.hex }} />
+              </button>
             ))}
           </div>
         </div>

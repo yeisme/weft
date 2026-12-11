@@ -1,23 +1,22 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, PanelRightClose, PanelRightOpen, Star, X } from 'lucide-react'
-import {
-  listTranslations,
-  translationQueryKeys,
-  type TranslationLocale,
-} from '../../api/endpoints/translate'
-import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { useState } from 'react'
 import type { AssetDTO, QAStatus } from '../../api/types.gen'
-import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
-import { BilingualBar, type BilingualViewMode } from '../../components/translation/BilingualBar'
+import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { useIsMobile } from '../../app/useIsMobile'
+import { MobileBottomSheet } from '../../components/ui/MobileBottomSheet'
 import { useI18n } from '../../i18n'
-import { useCraftT } from '../../i18n/craftCopy'
+import { useGalleryT } from '../../i18n/m18GalleryCopy'
+import type { BilingualViewMode } from '../../components/translation/BilingualBar'
 import { AssetInspector } from './AssetInspector'
 import { AudioStage } from './media/AudioStage'
 import { DocumentStage } from './media/DocumentStage'
 import { ImageStage, type LightboxBackdrop } from './media/ImageStage'
 import { VideoStage } from './media/VideoStage'
 import { isSandboxedHtmlOrSvg, resolveAssetMediaKind } from './media/mediaKind'
+import { LightboxAmbient } from './LightboxAmbient'
+import { LightboxChrome } from './LightboxChrome'
+import { LightboxDocumentPane } from './LightboxDocumentPane'
+import { LightboxFilmstrip } from './LightboxFilmstrip'
+import { useLightboxShortcuts } from './useLightboxShortcuts'
 
 interface AssetLightboxProps {
   asset?: AssetDTO
@@ -25,6 +24,8 @@ interface AssetLightboxProps {
   hasPrev: boolean
   hasNext: boolean
   readOnly: boolean
+  /** Listed siblings around `asset` (drives the filmstrip and the position counter). */
+  siblings?: AssetDTO[]
   onClose: () => void
   onPrev: () => void
   onNext: () => void
@@ -37,12 +38,19 @@ interface AssetLightboxProps {
   onSelectAssetId?: (assetId: string) => void
 }
 
+const ZOOM_STEP = 0.25
+
+/**
+ * Quick Look 2.0 (#16). Layer 65: above the mini-player (55) and the Agent bar (60), under the
+ * phone sheet (72) and Modal (75). On phones the inspector rail becomes a collapsible bottom sheet.
+ */
 export function AssetLightbox({
   asset,
   compareUrl,
   hasPrev,
   hasNext,
   readOnly,
+  siblings,
   onClose,
   onPrev,
   onNext,
@@ -54,88 +62,70 @@ export function AssetLightbox({
   onFilterByTag,
   onSelectAssetId,
 }: AssetLightboxProps) {
-  const { locale, t } = useI18n()
-  const { ct } = useCraftT()
-  const [backdrop, setBackdrop] = useState<LightboxBackdrop>('checker')
-  const [inspectorOpen, setInspectorOpen] = useState(true)
+  const { t } = useI18n()
+  const g = useGalleryT()
+  const isMobile = useIsMobile()
+  const [backdrop, setBackdrop] = useState<LightboxBackdrop>('ambient')
+  const [inspectorOpen, setInspectorOpen] = useState(() => !isMobile)
   const [bilingualView, setBilingualView] = useState<BilingualViewMode>('original')
+  const [zoomState, setZoomState] = useState({ id: '', zoom: 1 })
+  const [resetToken, setResetToken] = useState(0)
 
   const blob = asset?.blob
   const mediaKind = asset ? resolveAssetMediaKind(asset) : 'image'
   const isHtmlOrSvg = asset ? isSandboxedHtmlOrSvg(blob?.mime, mediaKind) : false
   const isPdf = (blob?.mime ?? '').toLowerCase() === 'application/pdf'
   const supportsBilingualDoc = Boolean(asset) && mediaKind === 'document' && !isHtmlOrSvg && !isPdf
+  const useSandboxedDocument = mediaKind === 'document' || mediaKind === 'interactive' || isHtmlOrSvg
+  const isImageStage = Boolean(asset) && mediaKind === 'image' && !isHtmlOrSvg
 
-  const translationsQuery = useQuery({
-    queryKey: translationQueryKeys.entity('asset', asset?.id ?? ''),
-    queryFn: ({ signal }) => listTranslations('asset', asset!.id, signal),
-    enabled: supportsBilingualDoc && Boolean(asset?.id),
-    retry: false,
-    staleTime: 20_000,
+  const zoom = zoomState.id === asset?.id ? zoomState.zoom : 1
+  const setZoom = (next: number) => {
+    if (asset) setZoomState({ id: asset.id, zoom: Math.max(0.25, Math.min(4, Math.round(next * 100) / 100)) })
+  }
+  const resetZoom = () => {
+    setZoomState({ id: asset?.id ?? '', zoom: 1 })
+    setResetToken((token) => token + 1)
+  }
+  const toggleInspector = () => setInspectorOpen((open) => !open)
+
+  const currentIndex = asset && siblings ? siblings.findIndex((item) => item.id === asset.id) : -1
+  const position = currentIndex >= 0 && siblings ? { index: currentIndex + 1, total: siblings.length } : null
+
+  useLightboxShortcuts({
+    asset,
+    hasPrev,
+    hasNext,
+    readOnly,
+    onClose,
+    onPrev,
+    onNext,
+    onToggleInspector: toggleInspector,
+    onResetZoom: resetZoom,
+    onQuickRate,
+    // The phone sheet owns Escape / arrows while it is open.
+    enabled: !(isMobile && inspectorOpen),
   })
-  const translations = useMemo(() => translationsQuery.data?.items ?? [], [translationsQuery.data?.items])
-
-  useEffect(() => {
-    if (!asset) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target instanceof HTMLElement ? e.target : null
-      const editable =
-        target &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        onClose()
-        return
-      }
-      if (editable) return
-      const kind = resolveAssetMediaKind(asset)
-      if (e.key === ' ' && kind !== 'video' && kind !== 'audio' && !target?.closest('button, a')) {
-        e.preventDefault()
-        onClose()
-        return
-      }
-      if (e.key.toLowerCase() === 'i' && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        e.preventDefault()
-        setInspectorOpen((v) => !v)
-      } else if (e.key === 'ArrowLeft' && hasPrev) {
-        e.preventDefault()
-        onPrev()
-      } else if (e.key === 'ArrowRight' && hasNext) {
-        e.preventDefault()
-        onNext()
-      } else if (!readOnly && onQuickRate && !e.metaKey && !e.ctrlKey && !e.altKey && /^[0-5]$/.test(e.key)) {
-        e.preventDefault()
-        const rating = Number(e.key)
-        void onQuickRate(asset, rating)
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [asset, hasNext, hasPrev, onClose, onNext, onPrev, onQuickRate, readOnly])
 
   if (!asset) return null
 
-  const useSandboxedDocument = mediaKind === 'document' || mediaKind === 'interactive' || isHtmlOrSvg
   const originalUrl = asset.content_url || resolveAssetMediaUrl(asset.id, 'original')
   const imageUrl = asset.preview_url || resolveAssetMediaUrl(asset.id, 'preview1024')
-  const targetLocale: TranslationLocale =
-    bilingualView === 'zh-CN' || bilingualView === 'en'
-      ? bilingualView
-      : locale === 'zh-CN'
-        ? 'en'
-        : 'zh-CN'
-  const activeTr = translations.find((tr) => tr.locale === targetLocale)
-  const translatedMarkdown = activeTr
-    ? [
-        activeTr.title ? `# ${activeTr.title}` : '',
-        activeTr.summary ? `> ${activeTr.summary}` : '',
-        activeTr.markdown_doc || activeTr.note || '',
-      ]
-        .filter(Boolean)
-        .join('\n\n')
-    : ''
-
   const mediaKindLabel = t(`media.${mediaKind}` as 'media.image')
+  const inspector = inspectorOpen ? (
+    <div data-testid="lightbox-inspector-body" className="pb-2">
+      <AssetInspector
+        assetId={asset.id}
+        initialAsset={asset}
+        readOnly={readOnly}
+        onUpdated={onUpdated}
+        onDeleted={onDeleted}
+        onFilterByColor={onFindSimilarColor}
+        onFilterByTag={onFilterByTag}
+        onSelectAsset={onSelectAssetId}
+      />
+    </div>
+  ) : null
 
   return (
     <div
@@ -146,225 +136,93 @@ export function AssetLightbox({
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
-      className="fixed inset-0 z-50 flex items-stretch bg-black/80"
+      className="fixed inset-0 z-[65] flex items-stretch bg-black/80"
     >
       <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-[var(--bg-canvas)]">
-        {mediaKind === 'video' ? (
-          <VideoStage src={originalUrl} title={asset.title || asset.id} readOnly={readOnly} />
-        ) : mediaKind === 'audio' ? (
-          <AudioStage
-            src={originalUrl}
-            title={asset.title || asset.id}
-            mime={blob?.mime}
-            durationMs={blob?.duration_ms}
-          />
-        ) : supportsBilingualDoc && bilingualView !== 'original' ? (
-          <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--bg-canvas)] px-6 pb-14 pt-16">
-            <div
-              className={`mx-auto grid min-h-0 w-full max-w-5xl flex-1 gap-3 overflow-hidden ${
-                bilingualView === 'bilingual' ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1'
-              }`}
-            >
-              {bilingualView === 'bilingual' && (
-                <div className="flex min-h-0 flex-col overflow-hidden rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)]">
-                  <div className="border-b border-[var(--line)] bg-[var(--bg-rail)] px-3 py-1.5 text-[10px] font-medium text-[var(--ink-2)]">
-                    {ct('bilingual.leftSource')}
-                  </div>
-                  <div className="min-h-0 flex-1 overflow-auto p-4">
-                    <WeftMarkdown
-                      content={[
-                        asset.title ? `# ${asset.title}` : '',
-                        asset.summary ? `> ${asset.summary}` : '',
-                        asset.note || asset.excerpt || '',
-                      ]
-                        .filter(Boolean)
-                        .join('\n\n')}
-                      showToolbar={false}
-                      onAssetClick={onSelectAssetId}
-                    />
-                  </div>
-                </div>
-              )}
-              <div className="flex min-h-0 flex-col overflow-hidden rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)]">
-                <div className="flex items-center justify-between border-b border-[var(--line)] bg-[var(--bg-rail)] px-3 py-1.5 text-[10px] font-medium text-[var(--ink-2)]">
-                  <span>{targetLocale === 'zh-CN' ? '中文' : 'English'}</span>
-                  {activeTr?.stale && (
-                    <span className="text-[var(--star)]">{ct('bilingual.stale')}</span>
-                  )}
-                </div>
-                <div className="min-h-0 flex-1 overflow-auto p-4">
-                  {translatedMarkdown ? (
-                    <WeftMarkdown
-                      content={translatedMarkdown}
-                      showToolbar={bilingualView !== 'bilingual'}
-                      onAssetClick={onSelectAssetId}
-                    />
-                  ) : (
-                    <div className="flex h-full items-center justify-center p-6 text-center text-xs text-[var(--ink-3)]">
-                      {ct('bilingual.emptyHint', {
-                        locale: targetLocale === 'zh-CN' ? '中文' : 'English',
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        ) : useSandboxedDocument ? (
-          <DocumentStage
-            src={originalUrl}
-            mime={blob?.mime}
-            mediaKind={mediaKind}
-            title={asset.title || asset.id}
-            onAssetClick={onSelectAssetId}
-          />
-        ) : (
-          <ImageStage
-            key={asset.id}
-            src={imageUrl}
-            alt={asset.title || asset.id}
-            compareUrl={compareUrl}
-            backdrop={backdrop}
-            onChangeBackdrop={setBackdrop}
-          />
-        )}
+        {isImageStage && <LightboxAmbient color={blob?.palette?.[0]} />}
 
-        {/* Top-left metadata pill */}
-        <div className="weft-glass absolute left-3 top-3 z-10 flex items-center gap-2 rounded-[6px] px-2.5 py-1 text-[11px] text-[var(--ink)]">
-          <span className="max-w-[200px] truncate font-medium">{asset.title || asset.id}</span>
-          {blob?.width && blob?.height && (
-            <span className="font-mono text-[var(--ink-2)]">
-              {blob.width}×{blob.height}
-            </span>
-          )}
-          <span className="rounded-[4px] bg-[var(--bg-rail)] px-1.5 py-0.5 text-[10px] text-[var(--ink-2)]">
-            {mediaKindLabel}
-          </span>
-        </div>
-
-        {/* Top-center bilingual toggle for document/note assets */}
-        {supportsBilingualDoc && (
-          <div className="weft-glass absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-[6px] px-2 py-1">
-            <BilingualBar
-              entityType="asset"
-              entityId={asset.id}
-              activeView={bilingualView}
-              onChangeView={setBilingualView}
-              translations={translations}
-              bilingualTarget={targetLocale}
+        <div className="relative z-[1] flex h-full w-full min-w-0">
+          {mediaKind === 'video' ? (
+            <VideoStage src={originalUrl} title={asset.title || asset.id} readOnly={readOnly} />
+          ) : mediaKind === 'audio' ? (
+            <AudioStage src={originalUrl} title={asset.title || asset.id} mime={blob?.mime} durationMs={blob?.duration_ms} />
+          ) : supportsBilingualDoc && bilingualView !== 'original' ? (
+            <LightboxDocumentPane
+              asset={asset}
               readOnly={readOnly}
-              compact
-              allowBilingualSplit
+              bilingualView={bilingualView}
+              onViewChange={setBilingualView}
+              onSelectAssetId={onSelectAssetId}
             />
-          </div>
-        )}
-
-        {/* Top-right controls */}
-        <div className="absolute right-3 top-3 z-10 flex items-center gap-1.5">
-          <button
-            type="button"
-            data-testid="lightbox-toggle-inspector"
-            title={t('lightbox.toggleInspector')}
-            aria-label={t('lightbox.toggleInspector')}
-            aria-pressed={inspectorOpen}
-            onClick={() => setInspectorOpen((v) => !v)}
-            className="weft-glass flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--ink)] cursor-pointer"
-          >
-            {inspectorOpen ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close lightbox"
-            className="weft-glass flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--ink)] cursor-pointer"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
+          ) : useSandboxedDocument ? (
+            <DocumentStage
+              src={originalUrl}
+              mime={blob?.mime}
+              mediaKind={mediaKind}
+              title={asset.title || asset.id}
+              onAssetClick={onSelectAssetId}
+            />
+          ) : (
+            <ImageStage
+              key={asset.id}
+              src={imageUrl}
+              alt={asset.title || asset.id}
+              compareUrl={compareUrl}
+              backdrop={backdrop}
+              onChangeBackdrop={setBackdrop}
+              zoom={zoom}
+              onZoomChange={setZoom}
+              resetToken={resetToken}
+            />
+          )}
         </div>
 
-        {hasPrev && (
-          <button
-            type="button"
-            onClick={onPrev}
-            aria-label="Previous asset"
-            className="weft-glass absolute left-3 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[6px] text-[var(--ink)] cursor-pointer"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-        )}
-        {hasNext && (
-          <button
-            type="button"
-            onClick={onNext}
-            aria-label="Next asset"
-            className="weft-glass absolute right-3 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[6px] text-[var(--ink)] cursor-pointer"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        )}
+        <LightboxChrome
+          asset={asset}
+          mediaKindLabel={mediaKindLabel}
+          position={position}
+          inspectorOpen={inspectorOpen}
+          inspectorLabel={isMobile ? g('lightbox.inspectorSheet') : t('lightbox.toggleInspector')}
+          readOnly={readOnly}
+          zoom={isImageStage ? { percent: Math.round(zoom * 100), onReset: resetZoom, onZoomIn: () => setZoom(zoom + ZOOM_STEP), onZoomOut: () => setZoom(zoom - ZOOM_STEP) } : null}
+          onToggleInspector={toggleInspector}
+          onClose={onClose}
+          hasPrev={hasPrev}
+          hasNext={hasNext}
+          onPrev={onPrev}
+          onNext={onNext}
+          onQuickQA={onQuickQA}
+          onQuickRate={onQuickRate}
+        />
 
-        {!readOnly && (
-          <div className="weft-glass absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-[8px] border border-[var(--line)] px-1.5 py-1 text-[11px]">
-            {(
-              [
-                ['approved', t('inspector.qaApproved')],
-                ['rejected', t('inspector.qaRejected')],
-                ['pending', t('inspector.qaPending')],
-              ] as const
-            ).map(([status, label]) => (
-              <button
-                key={status}
-                type="button"
-                onClick={() => void onQuickQA(asset, status)}
-                className={`inline-flex items-center rounded-[5px] px-2.5 py-0.5 font-medium transition-colors cursor-pointer ${
-                  asset.qa_status === status
-                    ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                    : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
-                }`}
-              >
-                <span>{label}</span>
-              </button>
-            ))}
-            {onQuickRate && (
-              <div
-                title={t('lightbox.rateShortcutHint')}
-                className="ml-1 flex items-center gap-0.5 border-l border-[var(--line)] pl-2 pr-1"
-              >
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    aria-label={`Rate ${n} stars`}
-                    onClick={() => void onQuickRate(asset, asset.rating === n ? 0 : n)}
-                    className={`rounded p-0.5 cursor-pointer ${
-                      asset.rating >= n ? 'text-[var(--star)]' : 'text-[var(--ink-3)] hover:text-[var(--star)]'
-                    }`}
-                  >
-                    <Star className={`h-3 w-3 ${asset.rating >= n ? 'fill-current' : ''}`} />
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+        {siblings && currentIndex >= 0 && (
+          <LightboxFilmstrip
+            items={siblings}
+            currentIndex={currentIndex}
+            onSelect={(id) => onSelectAssetId?.(id)}
+          />
         )}
       </div>
 
-      {inspectorOpen && (
-        <aside
-          data-testid="lightbox-inspector-rail"
-          className="h-full w-[296px] shrink-0 border-l border-[var(--line)] bg-[var(--bg-rail)]"
+      {isMobile ? (
+        <MobileBottomSheet
+          open={inspectorOpen}
+          onClose={() => setInspectorOpen(false)}
+          title={g('lightbox.inspectorSheet')}
+          closeLabel={g('sheet.close')}
+          testId="lightbox-inspector-sheet"
         >
-          <AssetInspector
-            assetId={asset.id}
-            initialAsset={asset}
-            readOnly={readOnly}
-            onUpdated={onUpdated}
-            onDeleted={onDeleted}
-            onFilterByColor={onFindSimilarColor}
-            onFilterByTag={onFilterByTag}
-            onSelectAsset={onSelectAssetId}
-          />
-        </aside>
+          <div data-testid="lightbox-inspector-rail">{inspector}</div>
+        </MobileBottomSheet>
+      ) : (
+        inspectorOpen && (
+          <aside
+            data-testid="lightbox-inspector-rail"
+            className="h-full w-[296px] shrink-0 overflow-y-auto border-l border-[var(--line)] bg-[var(--bg-rail)]"
+          >
+            {inspector}
+          </aside>
+        )
       )}
     </div>
   )

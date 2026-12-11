@@ -3,7 +3,9 @@ import { formatWeftAssetRef, resolveAssetMediaUrl } from '../../api/endpoints/va
 import type { AssetDTO } from '../../api/types.gen'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
+import { useGalleryT } from '../../i18n/m18GalleryCopy'
 import { useUIStore } from '../../state/ui'
+import { ColorSwatchCopy } from './ColorSwatchCopy'
 import { resolveAssetMediaKind } from './media/mediaKind'
 
 function formatBytes(bytes?: number): string {
@@ -39,15 +41,18 @@ export function AssetInspectorHeader({
   onDelete,
 }: AssetInspectorHeaderProps) {
   const { t } = useI18n()
+  const g = useGalleryT()
   const pushToast = useUIStore((s) => s.pushToast)
   const kind = resolveAssetMediaKind(asset)
   const palette = asset.blob?.palette ?? []
+  const iconBtn =
+    'cursor-pointer rounded-[5px] p-1.5 text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
 
   return (
     <>
       <div
         onClick={() => onOpenLightbox?.(asset)}
-        className="group relative mb-3 shrink-0 overflow-hidden rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] cursor-pointer"
+        className="group relative mb-3 shrink-0 cursor-pointer overflow-hidden rounded-[8px] bg-[var(--bg-well)]"
       >
         {kind === 'image' || kind === 'video' ? (
           <img
@@ -70,27 +75,12 @@ export function AssetInspectorHeader({
         </span>
       </div>
 
-      {palette.length > 0 && (
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            {palette.slice(0, 6).map((hex) => (
-              <button
-                key={hex}
-                type="button"
-                title={hex}
-                onClick={() => onFilterByColor?.(hex)}
-                style={{ backgroundColor: hex }}
-                className="h-4 w-4 rounded-full border border-black/15 transition-transform hover:scale-110 cursor-pointer"
-              />
-            ))}
-          </div>
-          <span className="font-mono text-[10px] text-[var(--ink-3)]">{palette[0]}</span>
-        </div>
-      )}
+      <ColorSwatchCopy palette={palette} onFilterByColor={onFilterByColor} />
 
       <input
         value={titleDraft}
         disabled={readOnly}
+        aria-label={g('inspector.title')}
         onChange={(e) => onTitleChange(e.target.value)}
         onBlur={onTitleCommit}
         className="w-full rounded-[5px] border border-transparent bg-transparent px-1 py-0.5 text-[13px] font-semibold text-[var(--ink)] hover:border-[var(--line)] focus:border-[var(--line-strong)] focus:bg-[var(--bg-surface)] focus:outline-none"
@@ -102,15 +92,16 @@ export function AssetInspectorHeader({
       </div>
 
       <div className="mt-2.5 flex items-center justify-between border-b border-[var(--line)] pb-3">
-        <div className="flex items-center gap-0.5" aria-label="Rating">
+        <div role="group" aria-label={g('inspector.rating')} className="flex items-center gap-0.5">
           {[1, 2, 3, 4, 5].map((star) => (
             <button
               key={star}
               type="button"
               disabled={readOnly}
-              aria-label={`Rate ${star}`}
+              aria-pressed={star <= asset.rating}
+              aria-label={g('inspector.rate', { rating: star })}
               onClick={() => onRate(asset.rating === star ? 0 : star)}
-              className="p-0.5 cursor-pointer disabled:opacity-40"
+              className="cursor-pointer p-0.5 disabled:opacity-40"
             >
               <Star
                 className={`h-3.5 w-3.5 ${
@@ -127,11 +118,12 @@ export function AssetInspectorHeader({
           <button
             type="button"
             title={t('inspector.copyRef')}
+            aria-label={t('inspector.copyRef')}
             onClick={async () => {
               await host.copyText(formatWeftAssetRef(asset.id))
               pushToast({ tone: 'success', title: t('common.copied') })
             }}
-            className="rounded-[5px] p-1.5 text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+            className={iconBtn}
           >
             <Copy className="h-3.5 w-3.5" />
           </button>
@@ -139,8 +131,9 @@ export function AssetInspectorHeader({
             <button
               type="button"
               title={t('inspector.openLightbox')}
+              aria-label={t('inspector.openLightbox')}
               onClick={() => onOpenLightbox(asset)}
-              className="rounded-[5px] p-1.5 text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+              className={iconBtn}
             >
               <Maximize2 className="h-3.5 w-3.5" />
             </button>
@@ -149,8 +142,9 @@ export function AssetInspectorHeader({
             <button
               type="button"
               title={t('inspector.reveal')}
+              aria-label={t('inspector.reveal')}
               onClick={() => void host.reveal?.({ kind: 'asset', assetId: asset.id })}
-              className="rounded-[5px] p-1.5 text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+              className={iconBtn}
             >
               <FolderOpen className="h-3.5 w-3.5" />
             </button>
@@ -158,9 +152,10 @@ export function AssetInspectorHeader({
           {!readOnly && (
             <button
               type="button"
-              title={confirmDel ? t('common.confirmDelete') : t('common.delete')}
+              title={confirmDeleteLabel(confirmDel, t)}
+              aria-label={confirmDeleteLabel(confirmDel, t)}
               onClick={onDelete}
-              className={`rounded-[5px] p-1.5 cursor-pointer ${
+              className={`cursor-pointer rounded-[5px] p-1.5 ${
                 confirmDel
                   ? 'bg-[var(--danger-bg)] text-[var(--danger)]'
                   : 'text-[var(--ink-3)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)]'
@@ -173,4 +168,8 @@ export function AssetInspectorHeader({
       </div>
     </>
   )
+}
+
+function confirmDeleteLabel(confirmDel: boolean, t: ReturnType<typeof useI18n>['t']): string {
+  return confirmDel ? t('common.confirmDelete') : t('common.delete')
 }

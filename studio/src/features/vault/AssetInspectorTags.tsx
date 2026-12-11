@@ -5,6 +5,7 @@ import { addProjectAsset, listProjects } from '../../api/endpoints/projects'
 import { addCollectionItem, listCollections } from '../../api/endpoints/vault'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { useI18n } from '../../i18n'
+import { useGalleryT } from '../../i18n/m18GalleryCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 
@@ -34,6 +35,7 @@ export function AssetInspectorTags({
   onApplyAllSuggestions,
 }: AssetInspectorTagsProps) {
   const { t } = useI18n()
+  const g = useGalleryT()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
   const [tagInput, setTagInput] = useState('')
@@ -121,7 +123,7 @@ export function AssetInspectorTags({
             />
             <button
               type="button"
-              aria-label="Add tag"
+              aria-label={g('sheet.addTag')}
               onClick={() => void handleAddTag(tagInput)}
               className="flex h-7 w-7 items-center justify-center rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
             >

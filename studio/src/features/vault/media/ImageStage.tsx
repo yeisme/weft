@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Columns2, Minus, Plus, RotateCcw } from 'lucide-react'
 import { useI18n } from '../../../i18n'
+import { useGalleryT } from '../../../i18n/m18GalleryCopy'
 
-export type LightboxBackdrop = 'checker' | 'dark' | 'light'
+export type LightboxBackdrop = 'ambient' | 'checker' | 'dark' | 'light'
 
 interface ImageStageProps {
   src: string
@@ -10,13 +11,35 @@ interface ImageStageProps {
   compareUrl?: string
   backdrop: LightboxBackdrop
   onChangeBackdrop: (next: LightboxBackdrop) => void
+  /** Controlled zoom (the Quick Look chrome owns the pill). Unset = the stage renders its own toolbar. */
+  zoom?: number
+  onZoomChange?: (zoom: number) => void
+  /** Bumping this resets the pan (and the zoom when uncontrolled). `⌘0` or a click on the zoom pill. */
+  resetToken?: number
 }
 
-export function ImageStage({ src, alt, compareUrl, backdrop, onChangeBackdrop }: ImageStageProps) {
-  const { locale, t } = useI18n()
-  const isZh = locale === 'zh-CN'
+const zoomBtn =
+  'flex h-6 w-6 cursor-pointer items-center justify-center rounded-[4px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
 
-  const [zoom, setZoom] = useState(1)
+const MIN_ZOOM = 0.25
+const MAX_ZOOM = 4
+const clampZoom = (value: number) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(value * 100) / 100))
+
+export function ImageStage({
+  src,
+  alt,
+  compareUrl,
+  backdrop,
+  onChangeBackdrop,
+  zoom: controlledZoom,
+  onZoomChange,
+  resetToken = 0,
+}: ImageStageProps) {
+  const { t } = useI18n()
+  const g = useGalleryT()
+  const controlled = onZoomChange !== undefined
+
+  const [internalZoom, setInternalZoom] = useState(1)
   const [pan, setPan] = useState({ x: 0, y: 0 })
   const [panning, setPanning] = useState(false)
   const [compareMode, setCompareMode] = useState(Boolean(compareUrl))
@@ -24,26 +47,28 @@ export function ImageStage({ src, alt, compareUrl, backdrop, onChangeBackdrop }:
   const dragStartRef = useRef({ x: 0, y: 0, panX: 0, panY: 0 })
   const compareBoxRef = useRef<HTMLDivElement>(null)
   const draggingSplitRef = useRef(false)
+  const zoom = controlled ? (controlledZoom ?? 1) : internalZoom
+
+  const applyZoom = (next: number) => {
+    const clamped = clampZoom(next)
+    if (controlled) onZoomChange?.(clamped)
+    else setInternalZoom(clamped)
+    if (clamped <= 1) setPan({ x: 0, y: 0 })
+  }
 
   const resetView = useCallback(() => {
-    setZoom(1)
     setPan({ x: 0, y: 0 })
-  }, [])
+    if (controlled) onZoomChange?.(1)
+    else setInternalZoom(1)
+  }, [controlled, onZoomChange])
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
-        return
-      }
-      if (e.key === '0') {
-        e.preventDefault()
-        resetView()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [resetView])
+  // Pan resets whenever the parent asks (zoom itself is owned by the parent when controlled).
+  const [appliedResetToken, setAppliedResetToken] = useState(resetToken)
+  if (appliedResetToken !== resetToken) {
+    setAppliedResetToken(resetToken)
+    setPan({ x: 0, y: 0 })
+    if (!controlled) setInternalZoom(1)
+  }
 
   useEffect(() => {
     if (!panning) return
@@ -92,15 +117,11 @@ export function ImageStage({ src, alt, compareUrl, backdrop, onChangeBackdrop }:
       ? 'weft-checkerboard'
       : backdrop === 'light'
         ? 'bg-[#f7f7f5]'
-        : 'bg-[#111110]'
+        : backdrop === 'dark'
+          ? 'bg-[#111110]'
+          : ''
 
-  const adjustZoom = (delta: number) => {
-    setZoom((prev) => {
-      const next = Math.max(0.25, Math.min(4, Math.round((prev + delta) * 100) / 100))
-      if (next <= 1) setPan({ x: 0, y: 0 })
-      return next
-    })
-  }
+  const adjustZoom = (delta: number) => applyZoom(zoom + delta)
 
   return (
     <div
@@ -126,16 +147,17 @@ export function ImageStage({ src, alt, compareUrl, backdrop, onChangeBackdrop }:
           <div className="absolute inset-0 overflow-hidden" style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}>
             <img src={compareUrl} alt={`${alt} compare`} draggable={false} className="block h-full w-full object-contain" />
           </div>
+          {/* Divider handle */}
           <div className="pointer-events-none absolute bottom-0 top-0 w-0.5 bg-white shadow" style={{ left: `${splitPct}%` }}>
             <span className="absolute left-1/2 top-1/2 flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[10px] font-bold text-[#141413] shadow">
               ⇄
             </span>
           </div>
           <span className="weft-glass pointer-events-none absolute left-3 top-3 rounded-[4px] px-2 py-0.5 text-[10px] font-medium text-[var(--ink)]">
-            {isZh ? '对比图' : 'Before'}
+            {g('lightbox.compareBefore')}
           </span>
           <span className="weft-glass pointer-events-none absolute right-3 top-3 rounded-[4px] px-2 py-0.5 text-[10px] font-medium text-[var(--ink)]">
-            {isZh ? '成品图' : 'After'}
+            {g('lightbox.compareAfter')}
           </span>
         </div>
       ) : (
@@ -152,14 +174,22 @@ export function ImageStage({ src, alt, compareUrl, backdrop, onChangeBackdrop }:
           style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
           className={`max-h-[82vh] max-w-full object-contain p-6 transition-transform ${
             panning ? 'duration-0 cursor-grabbing' : zoom > 1 ? 'duration-100 cursor-grab' : 'duration-150'
-          }`}
+          } ${controlled ? 'max-md:max-h-[62vh]' : ''}`}
         />
       )}
 
-      <div className="weft-glass absolute right-[84px] top-3 flex flex-wrap items-center gap-1 rounded-[6px] p-1 text-[11px]">
+      {/* Stage toolbar: backdrop + compare. Standalone (uncontrolled) it also owns the zoom readout. */}
+      <div
+        role="group"
+        aria-label={g('lightbox.backdropAria')}
+        className={`weft-glass absolute z-10 flex flex-wrap items-center gap-1 rounded-[8px] p-1 text-[11px] ${
+          controlled ? 'right-3 top-[60px]' : 'right-[84px] top-3'
+        }`}
+      >
         <div className="flex items-center gap-0.5">
           {(
             [
+              ['ambient', g('lightbox.backdropAmbient')],
               ['checker', t('lightbox.backdropChecker')],
               ['dark', t('lightbox.backdropDark')],
               ['light', t('lightbox.backdropLight')],
@@ -168,8 +198,9 @@ export function ImageStage({ src, alt, compareUrl, backdrop, onChangeBackdrop }:
             <button
               key={mode}
               type="button"
+              aria-pressed={backdrop === mode}
               onClick={() => onChangeBackdrop(mode)}
-              className={`rounded-[4px] px-2 py-0.5 transition-colors cursor-pointer ${
+              className={`cursor-pointer rounded-[6px] px-2 py-1 transition-colors ${
                 backdrop === mode
                   ? 'bg-[var(--accent)] font-medium text-[var(--accent-fg)]'
                   : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
@@ -180,42 +211,6 @@ export function ImageStage({ src, alt, compareUrl, backdrop, onChangeBackdrop }:
           ))}
         </div>
 
-        <span className="h-3.5 w-px bg-[var(--line-strong)]" />
-
-        <div className="flex items-center gap-0.5 px-0.5">
-          <button
-            type="button"
-            aria-label="Zoom out"
-            onClick={() => adjustZoom(-0.25)}
-            className="flex h-5 w-5 items-center justify-center rounded-[4px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-          >
-            <Minus className="h-3 w-3" />
-          </button>
-          <span
-            data-testid="image-zoom-readout"
-            className="w-10 text-center font-mono text-[10px] tabular-nums text-[var(--ink)]"
-          >
-            {Math.round(zoom * 100)}%
-          </span>
-          <button
-            type="button"
-            aria-label="Zoom in"
-            onClick={() => adjustZoom(0.25)}
-            className="flex h-5 w-5 items-center justify-center rounded-[4px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-          >
-            <Plus className="h-3 w-3" />
-          </button>
-          <button
-            type="button"
-            title={t('lightbox.zoomReset')}
-            aria-label={t('lightbox.zoomReset')}
-            onClick={resetView}
-            className="flex h-5 w-5 items-center justify-center rounded-[4px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-          >
-            <RotateCcw className="h-3 w-3" />
-          </button>
-        </div>
-
         {compareUrl && (
           <>
             <span className="h-3.5 w-px bg-[var(--line-strong)]" />
@@ -224,7 +219,7 @@ export function ImageStage({ src, alt, compareUrl, backdrop, onChangeBackdrop }:
               data-testid="image-compare-toggle"
               aria-pressed={compareMode}
               onClick={() => setCompareMode((v) => !v)}
-              className={`inline-flex items-center gap-1 rounded-[4px] px-2 py-0.5 transition-colors cursor-pointer ${
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-[6px] px-2 py-1 transition-colors ${
                 compareMode
                   ? 'bg-[var(--accent)] font-medium text-[var(--accent-fg)]'
                   : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
@@ -233,6 +228,26 @@ export function ImageStage({ src, alt, compareUrl, backdrop, onChangeBackdrop }:
               <Columns2 className="h-3 w-3" />
               <span>{t('lightbox.compareSlider')}</span>
             </button>
+          </>
+        )}
+
+        {!controlled && (
+          <>
+            <span className="h-3.5 w-px bg-[var(--line-strong)]" />
+            <div className="flex items-center gap-0.5 px-0.5">
+              <button type="button" aria-label={g('lightbox.zoomOut')} onClick={() => adjustZoom(-0.25)} className={zoomBtn}>
+                <Minus className="h-3 w-3" />
+              </button>
+              <span data-testid="image-zoom-readout" className="w-10 text-center font-mono text-[10px] tabular-nums text-[var(--ink)]">
+                {Math.round(zoom * 100)}%
+              </span>
+              <button type="button" aria-label={g('lightbox.zoomIn')} onClick={() => adjustZoom(0.25)} className={zoomBtn}>
+                <Plus className="h-3 w-3" />
+              </button>
+              <button type="button" title={g('lightbox.zoomResetAria')} aria-label={g('lightbox.zoomResetAria')} onClick={resetView} className={zoomBtn}>
+                <RotateCcw className="h-3 w-3" />
+              </button>
+            </div>
           </>
         )}
       </div>
