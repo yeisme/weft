@@ -12,6 +12,19 @@ export const MD_BUILD_EN = {
   'live.emptyHint': 'Click to start writing — type @ to mention assets, tasks, or topics, or / to insert blocks…',
   'live.doneEditing': 'Done',
   'live.blockEditAria': 'Edit markdown block',
+  'live.richEditAria': 'Edit block',
+  'live.sourceToggle': 'Edit as Markdown source · ⌘E',
+  'live.richToggle': 'Back to rich text · ⌘E',
+  'live.undo.split': 'Split block',
+
+  // Rich-editor link micro-popover (caret in a link, or ⌘+Click)
+  'link.edit': 'Edit link',
+  'link.url': 'Link address',
+  'link.open': 'Open link',
+  'link.unlink': 'Remove link',
+  'link.apply': 'Apply',
+  'link.cancel': 'Cancel',
+  'link.invalid': 'Use an http(s) or / address',
 
   // Universal @ Mention Popover
   'mention.title': 'Mention',
@@ -95,6 +108,18 @@ export const MD_BUILD_ZH_CN: MdBuildCopyDict = {
   'live.emptyHint': '点击开始写作，输入 @ 引用素材、任务或话题，输入 / 插入排版块…',
   'live.doneEditing': '完成',
   'live.blockEditAria': '编辑 Markdown 段落',
+  'live.richEditAria': '编辑段落',
+  'live.sourceToggle': '以 Markdown 源码编辑 · ⌘E',
+  'live.richToggle': '返回所见即所得 · ⌘E',
+  'live.undo.split': '拆分块',
+
+  'link.edit': '编辑链接',
+  'link.url': '链接地址',
+  'link.open': '打开链接',
+  'link.unlink': '移除链接',
+  'link.apply': '应用',
+  'link.cancel': '取消',
+  'link.invalid': '请输入 http(s) 或 / 开头的地址',
 
   // Universal @ Mention Popover
   'mention.title': '引用',

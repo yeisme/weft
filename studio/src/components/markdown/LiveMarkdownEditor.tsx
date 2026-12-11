@@ -1,27 +1,26 @@
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useId, useRef } from 'react'
 import { Plus } from 'lucide-react'
 import type { ProjectAssetLinkDTO } from '../../api/types.gen'
 import { useI18n } from '../../i18n'
 import { useMdBuildT } from '../../i18n/mdBuildCopy'
 import type { AssetPreviewMeta } from './AssetRefChip'
 import { LiveBlockEditor } from './LiveBlockEditor'
-import { LiveBlockGutter, useBlockReorder, type BlockAction } from './LiveBlockGutter'
+import { useBlockReorder, type BlockAction } from './LiveBlockGutter'
+import { LiveRenderedBlock } from './LiveRenderedBlock'
+import { LiveRichBlock } from './LiveRichBlock'
 import {
-  appendSourceBlock,
   convertSourceBlock,
   deleteSourceBlock,
   duplicateSourceBlock,
-  insertSourceBlockAfter,
-  isFrontmatterSourceBlock,
   moveSourceBlock,
   purgeMarkdownUndo,
   registerMarkdownUndo,
-  replaceSourceBlock,
-  splitMarkdownIntoSourceBlocks,
 } from './liveMarkdownBlocks'
+import type { EditingSession } from './liveSession'
 import { toggleMarkdownTaskAtLine } from './markdownBlocks'
 import type { NonAssetEntityKind } from './markdownTokens'
-import { WeftMarkdown } from './WeftMarkdown'
+import { isRichDraft } from './richBlockModel'
+import { useLiveBlockSession } from './useLiveBlockSession'
 
 export interface LiveMarkdownEditorProps {
   value: string
@@ -42,25 +41,22 @@ export interface LiveMarkdownEditorProps {
   undoKey?: string
   /** #28 paragraph focus: dims every block except the one being edited to 35% opacity. */
   paragraphFocus?: boolean
+  /**
+   * The host owns the document's leading YAML frontmatter (the `/build` Properties panel), so the
+   * editor must not render it again as a raw card. The block stays in the document and keeps its
+   * index; it is only not drawn.
+   */
+  hideFrontmatterBlock?: boolean
   /** Lets the host observe the scrolling root (e.g. for the outline rail). */
   scrollRef?: React.RefObject<HTMLDivElement | null>
   className?: string
   testId?: string
 }
 
-interface EditingSession {
-  /** `block` edits block `anchor`; `new` inserts below block `anchor` (null appends at the end). */
-  kind: 'block' | 'new'
-  anchor: number | null
-  baseDoc: string
-  draft: string
-  syncedValue: string
-}
-
-function autoResizeTextarea(el: HTMLTextAreaElement | null) {
-  if (!el) return
-  el.style.height = 'auto'
-  el.style.height = `${Math.max(el.scrollHeight, 36)}px`
+interface SurfaceEl extends HTMLElement {
+  value: string
+  selectionStart: number | null
+  selectionEnd: number | null
 }
 
 export function LiveMarkdownEditor({
@@ -77,6 +73,7 @@ export function LiveMarkdownEditor({
   onVariableClick,
   undoKey: ownerUndoKey,
   paragraphFocus = false,
+  hideFrontmatterBlock = false,
   scrollRef: externalScrollRef,
   className = '',
   testId = 'live-markdown-editor',
@@ -84,12 +81,11 @@ export function LiveMarkdownEditor({
   const { t } = useI18n()
   const { mbt } = useMdBuildT()
   const activeTextareaRef = useRef<HTMLTextAreaElement>(null)
-  const overlayOpenRef = useRef(false)
+  const richSurfaceRef = useRef<HTMLElement>(null)
   const onChangeRef = useRef(onChange)
   const opSeqRef = useRef(0)
   const instanceId = useId()
   const undoKey = ownerUndoKey ?? `md-${instanceId}`
-  const [editingSession, setEditingSession] = useState<EditingSession | null>(null)
 
   useEffect(() => {
     onChangeRef.current = onChange
@@ -99,24 +95,6 @@ export function LiveMarkdownEditor({
     () => (ownerUndoKey ? undefined : () => purgeMarkdownUndo(undoKey)),
     [ownerUndoKey, undoKey],
   )
-
-  const activeSession =
-    !readOnly && editingSession && editingSession.syncedValue === value ? editingSession : null
-  const viewDoc = activeSession ? activeSession.baseDoc : value
-  const blocks = useMemo(() => splitMarkdownIntoSourceBlocks(viewDoc), [viewDoc])
-  const frontmatterPinned = useMemo(() => isFrontmatterSourceBlock(viewDoc, 0), [viewDoc])
-  const focusKey = activeSession ? `${activeSession.kind}-${activeSession.anchor ?? 'end'}` : null
-  const dimOthers = paragraphFocus && activeSession !== null
-
-  useEffect(() => {
-    if (!focusKey) return
-    const el = activeTextareaRef.current
-    if (!el) return
-    el.focus()
-    autoResizeTextarea(el)
-    const len = el.value.length
-    el.setSelectionRange(len, len)
-  }, [focusKey])
 
   /** Applies a document change and records one coalesced `markdown`-scope undo step for it. */
   const commitDoc = useCallback(
@@ -135,59 +113,40 @@ export function LiveMarkdownEditor({
   )
   const nextOp = () => `op-${(opSeqRef.current += 1)}`
 
-  const openBlockAt = useCallback(
-    (index: number) => {
-      const target = readOnly ? undefined : splitMarkdownIntoSourceBlocks(value)[index]
-      if (!target) return
-      setEditingSession({ kind: 'block', anchor: index, baseDoc: value, draft: target.raw, syncedValue: value })
-    },
-    [readOnly, value],
-  )
-
-  const openNewBlock = useCallback(
-    (afterIndex: number | null = null) => {
-      if (readOnly) return
-      setEditingSession({ kind: 'new', anchor: afterIndex, baseDoc: value, draft: '', syncedValue: value })
-    },
-    [readOnly, value],
-  )
-
-  const finishEditing = useCallback(() => {
-    overlayOpenRef.current = false
-    setEditingSession(null)
-  }, [])
-  const trackOverlay = useCallback((open: boolean) => {
-    overlayOpenRef.current = open
-  }, [])
-
-  const handleDraftChange = useCallback(
-    (nextDraft: string) => {
-      if (!activeSession) return
-      const { kind, anchor, baseDoc } = activeSession
-      const nextDoc =
-        kind === 'block'
-          ? replaceSourceBlock(baseDoc, blocks[anchor ?? 0], nextDraft)
-          : anchor === null
-            ? appendSourceBlock(baseDoc, nextDraft)
-            : insertSourceBlockAfter(baseDoc, anchor, nextDraft)
-
-      setEditingSession({ ...activeSession, draft: nextDraft, syncedValue: nextDoc })
-      commitDoc(
-        nextDoc,
-        kind === 'block' ? t('mdx.undo.edit', { n: (anchor ?? 0) + 1 }) : t('mdx.undo.insert'),
-        `${kind}-${anchor ?? 'end'}`,
-      )
-      requestAnimationFrame(() => autoResizeTextarea(activeTextareaRef.current))
-    },
-    [activeSession, blocks, commitDoc, t],
-  )
+  const {
+    session: activeSession,
+    blocks,
+    frontmatterPinned,
+    hiddenFrontmatter,
+    overlayOpenRef,
+    openBlockAt,
+    openNewBlock,
+    closeSession,
+    finishEditing,
+    finishIfCurrent,
+    trackOverlay,
+    handleDraftChange,
+    handleSplit,
+    toggleSurface,
+    navigate,
+  } = useLiveBlockSession({
+    value,
+    readOnly,
+    hideFrontmatterBlock,
+    commitDoc,
+    nextOp,
+    labels: { edit: (n) => t('mdx.undo.edit', { n }), insert: t('mdx.undo.insert'), split: mbt('live.undo.split') },
+    richSurfaceRef,
+    textareaRef: activeTextareaRef,
+  })
+  const dimOthers = paragraphFocus && activeSession !== null
 
   const handleToggleTask = useCallback(
     (lineIndex: number, nextChecked: boolean) => {
-      setEditingSession(null)
+      closeSession()
       commitDoc(toggleMarkdownTaskAtLine(value, lineIndex, nextChecked), t('mdx.undo.toggleTask'), `task-${lineIndex}`)
     },
-    [commitDoc, t, value],
+    [closeSession, commitDoc, t, value],
   )
 
   const moveBlock = useCallback(
@@ -198,7 +157,7 @@ export function LiveMarkdownEditor({
 
   const runBlockAction = (index: number, action: BlockAction) => {
     if (readOnly) return
-    setEditingSession(null)
+    closeSession()
     if (action.type === 'insert') return openNewBlock(index)
     if (action.type === 'move') return moveBlock(index, index + action.delta)
     if (action.type === 'convert') return commitDoc(convertSourceBlock(value, index, action.kind), t('mdx.undo.convert'), nextOp())
@@ -206,48 +165,79 @@ export function LiveMarkdownEditor({
     return commitDoc(deleteSourceBlock(value, index), t('mdx.undo.delete'), nextOp())
   }
 
-  const handleTextareaKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+  /** Keys both surfaces share: Escape / ⌘Enter finish, ⌘E switches surface; the source textarea also owns ↑ / ↓ hand-off. */
+  const handleEditorKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
     if (overlayOpenRef.current || !activeSession) return
-    if (e.key === 'Escape' || ((e.metaKey || e.ctrlKey) && e.key === 'Enter')) {
+    const mod = e.metaKey || e.ctrlKey
+    if (e.key === 'Escape' || (mod && e.key === 'Enter')) {
       e.preventDefault()
       finishEditing()
       return
     }
-    const el = e.currentTarget
+    if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'e') {
+      e.preventDefault()
+      toggleSurface()
+      return
+    }
+    if (activeSession.surface !== 'source') return
+    const el = e.currentTarget as SurfaceEl
     const atStart = el.selectionStart === 0 && el.selectionEnd === 0
     const atEnd = el.selectionStart === el.value.length && el.selectionEnd === el.value.length
-    if (e.key === 'ArrowUp' && atStart) {
-      const prevIdx = activeSession.kind === 'new' ? (activeSession.anchor ?? blocks.length - 1) : (activeSession.anchor ?? 0) - 1
-      if (prevIdx >= 0) {
-        e.preventDefault()
-        openBlockAt(prevIdx)
-      }
-    } else if (e.key === 'ArrowDown' && atEnd && activeSession.kind === 'block') {
-      const nextIdx = (activeSession.anchor ?? 0) + 1
-      if (nextIdx < blocks.length) {
-        e.preventDefault()
-        openBlockAt(nextIdx)
-      }
+    if ((e.key === 'ArrowUp' && atStart && navigate('up')) || (e.key === 'ArrowDown' && atEnd && navigate('down'))) {
+      e.preventDefault()
     }
   }
 
-  const renderFocusedEditor = (draft: string, testSuffix: string) => (
-    <LiveBlockEditor
-      draft={draft}
-      testSuffix={testSuffix}
-      placeholder={placeholder}
-      readOnly={readOnly}
-      projectAssets={projectAssets}
-      textareaRef={activeTextareaRef}
-      onChange={handleDraftChange}
-      onKeyDown={handleTextareaKeyDown}
-      onBlur={() => {
-        if (!overlayOpenRef.current) finishEditing()
-      }}
-      onDone={finishEditing}
-      onOverlayChange={trackOverlay}
-    />
-  )
+  const renderActive = (session: EditingSession, testSuffix: string) => {
+    const key = `${session.kind}-${session.anchor ?? 'end'}-${session.nonce}-${session.surface}`
+    const onBlur = () => {
+      if (!overlayOpenRef.current) finishIfCurrent(session.nonce)
+    }
+    if (session.surface === 'rich') {
+      return (
+        <LiveRichBlock
+          key={key}
+          draft={session.draft}
+          testSuffix={testSuffix}
+          placeholder={placeholder}
+          readOnly={readOnly}
+          projectAssets={projectAssets}
+          inline={{ assetTitleMap, assetMetaMap, onAssetClick, onEntityClick, onTagClick, onVariableClick }}
+          initialCaret={session.caret}
+          initialLinkIndex={session.linkIndex}
+          surfaceRef={richSurfaceRef}
+          onChange={handleDraftChange}
+          onSplit={handleSplit}
+          onNavigate={navigate}
+          onKeyDown={handleEditorKeyDown}
+          onBlur={onBlur}
+          onToggleSource={toggleSurface}
+          onOverlayChange={trackOverlay}
+        />
+      )
+    }
+    return (
+      <LiveBlockEditor
+        key={key}
+        draft={session.draft}
+        testSuffix={testSuffix}
+        placeholder={placeholder}
+        readOnly={readOnly}
+        projectAssets={projectAssets}
+        textareaRef={activeTextareaRef}
+        onChange={(next) => handleDraftChange(next)}
+        onKeyDown={handleEditorKeyDown}
+        onBlur={onBlur}
+        onDone={finishEditing}
+        onToggleRich={isRichDraft(session.draft) ? toggleSurface : undefined}
+        onOverlayChange={trackOverlay}
+      />
+    )
+  }
+
+  const visibleBlocks = hiddenFrontmatter ? blocks.slice(1) : blocks
+  // A new block anchored before the first visible block (list exit on the very first item).
+  const newBeforeFirst = activeSession?.kind === 'new' && (activeSession.anchor === -1 || (hiddenFrontmatter && activeSession.anchor === 0))
 
   return (
     <div
@@ -257,7 +247,7 @@ export function LiveMarkdownEditor({
       className={`weft-doc min-h-0 flex-1 overflow-y-auto bg-[var(--bg-canvas)] ${className}`}
     >
       <div className="weft-doc-measure mx-auto w-full max-w-[820px] pt-5 pr-6 pb-28 pl-14">
-        {blocks.length === 0 && !activeSession && (
+        {visibleBlocks.length === 0 && !activeSession && (
           <button
             type="button"
             disabled={readOnly}
@@ -270,75 +260,44 @@ export function LiveMarkdownEditor({
         )}
 
         <div className="space-y-0.5">
-          {blocks.map((blk) => {
+          {newBeforeFirst && activeSession && renderActive(activeSession, 'new')}
+          {visibleBlocks.map((blk) => {
             const isEditingThis = activeSession?.kind === 'block' && activeSession.anchor === blk.index
             const drop = reorder.dropAt?.index === blk.index ? reorder.dropAt : null
-            const pinned = frontmatterPinned && blk.index === 0
-            const dimmed = dimOthers && !(isEditingThis || activeSession?.anchor === blk.index)
             return (
               <Fragment key={`blk-${blk.index}`}>
                 {isEditingThis ? (
-                  <div>{renderFocusedEditor(activeSession.draft, String(blk.index))}</div>
+                  <div>{renderActive(activeSession, String(blk.index))}</div>
                 ) : (
-                  <div
-                    data-testid={`live-md-block-${blk.index}`}
-                    data-dragging={reorder.dragFrom === blk.index ? 'true' : undefined}
-                    role={readOnly ? undefined : 'button'}
-                    tabIndex={readOnly ? undefined : 0}
-                    title={readOnly ? undefined : mbt('live.clickToEdit')}
-                    onClick={() => openBlockAt(blk.index)}
-                    onKeyDown={(e) => {
-                      if (!readOnly && (e.key === 'Enter' || e.key === ' ')) {
-                        e.preventDefault()
-                        openBlockAt(blk.index)
-                      }
-                    }}
-                    {...(readOnly ? {} : reorder.targetProps(blk.index))}
-                    className={`group/blk relative -mx-2.5 rounded-[10px] px-2.5 py-0.5 transition-[background-color,opacity] duration-[var(--dur-drawer)] ease-[var(--ease-spring)] ${
-                      readOnly ? '' : 'hover:bg-[var(--bg-hover)]/70 cursor-text'
-                    } ${reorder.dragFrom === blk.index ? 'opacity-40' : ''} ${dimmed ? 'opacity-35' : ''}`}
-                  >
-                    {!readOnly && (
-                      <LiveBlockGutter
-                        index={blk.index}
-                        pinned={pinned}
-                        canMoveUp={blk.index > (frontmatterPinned ? 1 : 0)}
-                        canMoveDown={blk.index < blocks.length - 1}
-                        onAction={(action) => runBlockAction(blk.index, action)}
-                        handleProps={reorder.handleProps(blk.index)}
-                      />
-                    )}
-                    {drop && (
-                      <span
-                        data-testid="md-drop-indicator"
-                        className={`pointer-events-none absolute inset-x-0 h-0.5 rounded-full bg-[var(--signal)] ${
-                          drop.after ? '-bottom-px' : '-top-px'
-                        }`}
-                      />
-                    )}
-                    <WeftMarkdown
-                      content={blk.raw}
-                      lineOffset={blk.startLine}
-                      showToolbar={false}
-                      hideMeta
-                      testId={`live-md-rendered-${blk.index}`}
-                      assetTitleMap={assetTitleMap}
-                      assetMetaMap={assetMetaMap}
-                      onAssetClick={onAssetClick}
-                      onEntityClick={onEntityClick}
-                      onTagClick={onTagClick}
-                      onVariableClick={onVariableClick}
-                      onToggleTask={readOnly ? undefined : handleToggleTask}
-                    />
-                  </div>
+                  <LiveRenderedBlock
+                    block={blk}
+                    readOnly={readOnly}
+                    pinned={frontmatterPinned && blk.index === 0}
+                    canMoveUp={blk.index > (frontmatterPinned ? 1 : 0)}
+                    canMoveDown={blk.index < blocks.length - 1}
+                    dragging={reorder.dragFrom === blk.index}
+                    dimmed={dimOthers && !(isEditingThis || activeSession?.anchor === blk.index)}
+                    drop={drop}
+                    targetProps={reorder.targetProps(blk.index)}
+                    handleProps={reorder.handleProps(blk.index)}
+                    onAction={(action) => runBlockAction(blk.index, action)}
+                    onOpen={(options) => openBlockAt(blk.index, options)}
+                    onToggleTask={handleToggleTask}
+                    assetTitleMap={assetTitleMap}
+                    assetMetaMap={assetMetaMap}
+                    onAssetClick={onAssetClick}
+                    onEntityClick={onEntityClick}
+                    onTagClick={onTagClick}
+                    onVariableClick={onVariableClick}
+                  />
                 )}
-                {activeSession?.kind === 'new' && activeSession.anchor === blk.index && renderFocusedEditor(activeSession.draft, 'new')}
+                {activeSession?.kind === 'new' && activeSession.anchor === blk.index && renderActive(activeSession, 'new')}
               </Fragment>
             )
           })}
         </div>
 
-        {activeSession?.kind === 'new' && activeSession.anchor === null && renderFocusedEditor(activeSession.draft, 'new')}
+        {activeSession?.kind === 'new' && activeSession.anchor === null && renderActive(activeSession, 'new')}
 
         {!readOnly && activeSession?.kind !== 'new' && (
           <button
