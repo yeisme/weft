@@ -115,6 +115,20 @@ const en = {
   restoreReasonManual: 'Manual save',
   restoreReasonAgent: 'Agent',
   restoreReasonUnknown: 'Revision',
+
+  // M19 Wave 1 · reading-first layout: sticky header title, outline rail, document drawer tab
+  headerScrollToTop: 'Back to top: {title}',
+  headerUntitled: 'Untitled',
+  headerClosePanel: 'Close',
+  outlineRailProgress: 'Reading progress',
+  outlineRailCopyHeading: 'Copy section heading',
+  outlineRailCopied: 'Section heading copied',
+  drawerDocumentTab: 'Document',
+  docInspectorLabel: 'Document panel',
+  docInspectorEmpty: 'Open a document to see its backlinks, properties and linked assets here.',
+  docInspectorProperties: 'Properties',
+  docInspectorPropertiesEmpty: 'No YAML properties yet. Add a --- block at the top of the document.',
+  docInspectorViewAssets: 'View in library',
 } as const
 
 export type M18DocsKey = keyof typeof en
@@ -218,6 +232,19 @@ const zhCN: Record<M18DocsKey, string> = {
   restoreReasonManual: '手动保存',
   restoreReasonAgent: '智能体',
   restoreReasonUnknown: '版本',
+
+  headerScrollToTop: '回到顶部：{title}',
+  headerUntitled: '未命名',
+  headerClosePanel: '关闭',
+  outlineRailProgress: '阅读进度',
+  outlineRailCopyHeading: '复制章节标题',
+  outlineRailCopied: '已复制章节标题',
+  drawerDocumentTab: '文档',
+  docInspectorLabel: '文档面板',
+  docInspectorEmpty: '打开一篇文档后，这里会显示它的反向链接、属性与关联素材。',
+  docInspectorProperties: '文档属性',
+  docInspectorPropertiesEmpty: '还没有 YAML 属性。在文档顶部添加 --- 头即可。',
+  docInspectorViewAssets: '在素材库查看',
 }
 
 export const m18DocsCopy = { 'zh-CN': zhCN, en } as const

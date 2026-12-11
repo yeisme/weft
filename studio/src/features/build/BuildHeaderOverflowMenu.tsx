@@ -92,6 +92,10 @@ export function HeaderIconBtn({
 /**
  * Anchored glass panel with outside-click + Esc dismissal, shared by the `⋯` overflow menu and
  * the `Aa` typography popover so both behave identically.
+ *
+ * `closeLayout="corner"` floats the `×` over the panel's top-right corner (fine for panels whose first
+ * row leaves that corner free). `closeLayout="row"` reserves a tiny title row above the content, so a
+ * full-width first row — the overflow menu's 2×2 mode grid — is never covered by the button.
  */
 export function HeaderPopoverSurface({
   open,
@@ -102,6 +106,7 @@ export function HeaderPopoverSurface({
   ariaLabel,
   testId,
   role = 'menu',
+  closeLayout = 'corner',
   trigger,
   children,
 }: {
@@ -113,10 +118,12 @@ export function HeaderPopoverSurface({
   ariaLabel: string
   testId: string
   role?: 'menu' | 'dialog'
+  closeLayout?: 'corner' | 'row'
   /** The trigger element; the parent owns `open` and wires `onClick` / `aria-expanded` itself. */
   trigger: ReactNode
   children: ReactNode
 }) {
+  const dt = useDocsT()
   const panelRef = useRef<HTMLDivElement>(null)
   const [rect, setRect] = useState({ top: 48, left: 200, width })
 
@@ -143,6 +150,20 @@ export function HeaderPopoverSurface({
     }
   }, [onClose, open, triggerRef])
 
+  const closeButton = (
+    <button
+      type="button"
+      data-testid={`${testId}-close`}
+      onClick={onClose}
+      aria-label={dt('headerClosePanel')}
+      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer ${
+        closeLayout === 'corner' ? 'absolute top-1.5 right-1.5' : ''
+      }`}
+    >
+      <X className="h-3 w-3" />
+    </button>
+  )
+
   const panel = open ? (
     <div
       ref={panelRef}
@@ -152,16 +173,14 @@ export function HeaderPopoverSurface({
       style={{ top: rect.top, left: rect.left, width: rect.width }}
       className="weft-glass-float fixed z-[82] rounded-[12px] border border-[var(--line-strong)] p-1.5 text-xs shadow-[var(--shadow-float)]"
     >
+      {closeLayout === 'row' && (
+        <div data-testid={`${testId}-header`} className="mb-1 flex h-6 items-center justify-between gap-2 pr-0 pl-1.5">
+          <span className="min-w-0 truncate text-[10px] font-semibold tracking-wide text-[var(--ink-3)]">{ariaLabel}</span>
+          {closeButton}
+        </div>
+      )}
       {children}
-      <button
-        type="button"
-        data-testid={`${testId}-close`}
-        onClick={onClose}
-        aria-label="Close"
-        className="absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-full text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-      >
-        <X className="h-3 w-3" />
-      </button>
+      {closeLayout === 'corner' && closeButton}
     </div>
   ) : null
 
@@ -218,9 +237,10 @@ export function BuildHeaderOverflowMenu<TMode extends string>({
       onClose={() => onOpenChange(false)}
       triggerRef={triggerRef}
       width={240}
-      height={modes && modes.length > 0 ? 440 : 380}
+      height={modes && modes.length > 0 ? 464 : 404}
       ariaLabel={dt('headerMoreActions')}
       testId="build-more-popover"
+      closeLayout="row"
       trigger={
         <button
           ref={triggerRef}

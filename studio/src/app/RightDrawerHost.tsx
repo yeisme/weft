@@ -1,11 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { PanelRightClose, Pin, SlidersHorizontal, Sparkles } from 'lucide-react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { FileText, PanelRightClose, Pin, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { SegmentedPill } from '../components/ui/SegmentedPill'
 import { Skeleton } from '../components/ui/Skeleton'
 import { Tooltip } from '../components/ui/Tooltip'
+import { BuildDocumentInspector } from '../features/build/BuildDocumentInspector'
 import { toggleQueryPredicate } from '../features/vault/querySyntax'
 import { useI18n } from '../i18n'
+import { useDocsT } from '../i18n/m18DocsCopy'
 import { useShellT } from '../i18n/m18ShellCopy'
 import { useUIStore, type InspectorTab } from '../state/ui'
 import { EdgePeekHandle } from './EdgePeekHandle'
@@ -39,7 +41,13 @@ function DrawerFallback() {
 export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostProps) {
   const { t } = useI18n()
   const st = useShellT()
+  const dt = useDocsT()
   const navigate = useNavigate()
+  // On /build the `details` tab is the Document panel (backlinks, YAML properties, linked assets),
+  // so unlike other routes it is a first-class tab and is never swapped for the Agent tab.
+  const { pathname } = useLocation()
+  const isBuildRoute = pathname === '/build' || pathname.startsWith('/build/')
+  const detailsIsPanel = isLibraryRoute || isBuildRoute
 
   const rightDrawerMode = useUIStore((s) => s.rightDrawerMode)
   const rightDrawerPeeking = useUIStore((s) => s.rightDrawerPeeking)
@@ -87,12 +95,12 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
     if (openTimerRef.current !== null) return
     openTimerRef.current = setTimeout(() => {
       openTimerRef.current = null
-      if (!isLibraryRoute && useUIStore.getState().inspectorTab === 'details') {
+      if (!detailsIsPanel && useUIStore.getState().inspectorTab === 'details') {
         setInspectorTab('ai')
       }
       setRightDrawerPeeking(true)
     }, HOVER_OPEN_DELAY_MS)
-  }, [isLibraryRoute, setInspectorTab, setRightDrawerPeeking])
+  }, [detailsIsPanel, setInspectorTab, setRightDrawerPeeking])
 
   const scheduleClose = useCallback(() => {
     if (openTimerRef.current !== null) {
@@ -134,7 +142,7 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
       }
       event.preventDefault()
       const state = useUIStore.getState()
-      if (!isLibraryRoute && state.inspectorTab === 'details') {
+      if (!detailsIsPanel && state.inspectorTab === 'details') {
         state.setInspectorTab('ai')
         state.setRightDrawerMode('pinned')
       } else {
@@ -143,15 +151,15 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [isLibraryRoute])
+  }, [detailsIsPanel])
 
   const tabOptions = useMemo(
     () =>
       [
         {
           value: 'details' as InspectorTab,
-          label: t('inspector.details'),
-          icon: <SlidersHorizontal className="h-3 w-3" />,
+          label: isBuildRoute ? dt('drawerDocumentTab') : t('inspector.details'),
+          icon: isBuildRoute ? <FileText className="h-3 w-3" /> : <SlidersHorizontal className="h-3 w-3" />,
           testId: 'inspector-tab-details',
         },
         {
@@ -168,7 +176,7 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
           testId: 'inspector-tab-ai',
         },
       ] as const,
-    [agentStreaming, t],
+    [agentStreaming, dt, isBuildRoute, t],
   )
 
   const handleFilterByTag = (tag: string) =>
@@ -188,12 +196,14 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
     )
 
   const isPinned = rightDrawerMode === 'pinned' && inspectorOpen
-  const showPinnedRail = isPinned && (isLibraryRoute || inspectorTab === 'ai')
+  const showPinnedRail = isPinned && (detailsIsPanel || inspectorTab === 'ai')
 
   const renderDrawerBody = () => (
     <div className="min-h-0 flex-1 overflow-hidden">
       {inspectorTab === 'details' ? (
-        selectedAssetId ? (
+        isBuildRoute ? (
+          <BuildDocumentInspector />
+        ) : selectedAssetId ? (
           <Suspense fallback={<DrawerFallback />}>
             <AssetInspector
               assetId={selectedAssetId}
@@ -288,7 +298,7 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
         }}
         onOpen={() => {
           clearTimers()
-          if (!isLibraryRoute && inspectorTab === 'details') {
+          if (!detailsIsPanel && inspectorTab === 'details') {
             setInspectorTab('ai')
           }
           setRightDrawerPeeking(true)

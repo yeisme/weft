@@ -241,28 +241,30 @@ export function WeftMarkdownBlocks({
 
         if (blk.type === 'table') {
           return (
-            <table key={k}>
-              <thead>
-                <tr>
-                  {blk.headers.map((h, hIdx) => (
-                    <th key={hIdx}>
-                      {renderInlineMarkdown(h, `${k}-th-${hIdx}`, inlineHandlers)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {blk.rows.map((row, rIdx) => (
-                  <tr key={rIdx}>
-                    {row.map((cell, cIdx) => (
-                      <td key={cIdx}>
-                        {renderInlineMarkdown(cell, `${k}-td-${rIdx}-${cIdx}`, inlineHandlers)}
-                      </td>
+            <div key={k} data-testid="weft-md-table" className="my-3 overflow-x-auto rounded-[10px] border border-[var(--line)]">
+              <table>
+                <thead>
+                  <tr>
+                    {blk.headers.map((h, hIdx) => (
+                      <th key={hIdx}>
+                        {renderInlineMarkdown(h, `${k}-th-${hIdx}`, inlineHandlers)}
+                      </th>
                     ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {blk.rows.map((row, rIdx) => (
+                    <tr key={rIdx}>
+                      {row.map((cell, cIdx) => (
+                        <td key={cIdx}>
+                          {renderInlineMarkdown(cell, `${k}-td-${rIdx}-${cIdx}`, inlineHandlers)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )
         }
 

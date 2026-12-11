@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { Check, Copy } from 'lucide-react'
+import { host } from '../../host'
 import { useDocsT } from '../../i18n/m18DocsCopy'
+import { useUIStore } from '../../state/ui'
 
 export interface OutlineHeading {
   id: string
@@ -14,14 +17,33 @@ function byId(root: HTMLElement, id: string): HTMLElement | null {
   return root.querySelector<HTMLElement>(safe)
 }
 
+/** True when the OS asks for less motion; JS-driven smooth scrolling must honour it too. */
+export function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+const HEADING_SELECTOR = 'h1[id],h2[id],h3[id]'
+
+/** The visible title only: controls inside a heading (the H2 "copy section" button) are not part of it. */
+function headingText(el: HTMLElement): string {
+  const clone = el.cloneNode(true) as HTMLElement
+  clone.querySelectorAll('button').forEach((control) => control.remove())
+  return (clone.textContent ?? '').trim()
+}
+
 /** Collects `h1–h3[id]` inside the scroll container in document order. */
 export function collectHeadings(container: HTMLElement | null): OutlineHeading[] {
   if (!container) return []
-  const out: OutlineHeading[] = []
-  container.querySelectorAll<HTMLElement>('h1[id],h2[id],h3[id]').forEach((el) => {
-    out.push({ id: el.id, level: Number(el.tagName[1]) as 1 | 2 | 3, text: (el.textContent ?? '').trim() })
-  })
-  return out
+  return Array.from(container.querySelectorAll<HTMLElement>(HEADING_SELECTOR), (el) => ({
+    id: el.id,
+    level: Number(el.tagName[1]) as 1 | 2 | 3,
+    text: headingText(el),
+  }))
+}
+
+function sameHeadings(a: OutlineHeading[], b: OutlineHeading[]): boolean {
+  return a.length === b.length && a.every((h, i) => h.id === b[i]!.id && h.level === b[i]!.level && h.text === b[i]!.text)
 }
 
 /**
@@ -39,40 +61,67 @@ export function activeHeadingIndex(offsets: number[], viewportHeight: number): n
   return active
 }
 
+/** Whole-number reading progress (0–100) of a scroll container; 0 when nothing can scroll. */
+export function readingProgress(scrollTop: number, scrollHeight: number, clientHeight: number): number {
+  const range = scrollHeight - clientHeight
+  if (range <= 0) return 0
+  return Math.round(Math.min(1, Math.max(0, scrollTop / range)) * 100)
+}
+
 /**
- * #27 Floating outline ticks — a 12px rail on the right edge of the document canvas. One tick per
- * H1–H3; the viewport's active section tick turns `--ink`. Hover or keyboard focus expands a
- * 240px frosted-glass `<nav>` card with smooth scroll-to-heading. Hidden below 1024px.
+ * #27 Outline rail — a 16px column of ticks on the `side` edge of the document canvas (`left` in
+ * /build, so it reads as part of the article's left margin). One tick per H1–H3; the viewport's
+ * active section tick turns `--ink`. Hover or keyboard focus expands a 240px frosted-glass `<nav>`
+ * card with a reading-progress bar, smooth scroll-to-heading and a one-click "copy section
+ * heading" action per row. Pass `className="hidden lg:flex"` to hide it below 1024px.
  */
 export function MarkdownOutlineRail({
   scrollRef,
   open,
   onOpenChange,
-  className = '',
+  side = 'left',
+  className = 'flex',
 }: {
   /** The scrolling element that contains the rendered headings. */
   scrollRef: RefObject<HTMLElement | null>
   /** Controlled expanded state (so the status bar can open it too). */
   open: boolean
   onOpenChange: (next: boolean) => void
+  /** Which edge of the canvas the rail hugs; the expanded card opens inward from it. */
+  side?: 'left' | 'right'
+  /** Owns the `display` utility (the rail ships none) so `hidden lg:flex` can never be defeated. */
   className?: string
 }) {
   const dt = useDocsT()
+  const pushToast = useUIStore((s) => s.pushToast)
   const [headings, setHeadings] = useState<OutlineHeading[]>([])
   const [active, setActive] = useState(0)
+  const [progress, setProgress] = useState(0)
+  const [copiedId, setCopiedId] = useState<string | null>(null)
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(
+    () => () => {
+      if (copiedTimer.current !== null) clearTimeout(copiedTimer.current)
+    },
+    [],
+  )
 
   // Re-scan headings when the document changes (MutationObserver keeps it cheap and live).
   useEffect(() => {
     const root = scrollRef.current
     if (!root) return
-    const update = () => setHeadings(collectHeadings(root))
+    const update = () => {
+      const next = collectHeadings(root)
+      setHeadings((prev) => (sameHeadings(prev, next) ? prev : next))
+    }
     update()
     const mo = new MutationObserver(update)
     mo.observe(root, { childList: true, subtree: true, characterData: true })
     return () => mo.disconnect()
   }, [scrollRef])
 
-  // Track the active section on scroll (rAF-throttled) and whenever the heading list changes.
+  // Track the active section + reading progress on scroll (rAF-throttled) and when the headings change.
   useEffect(() => {
     const root = scrollRef.current
     if (!root) return
@@ -80,11 +129,9 @@ export function MarkdownOutlineRail({
     const measure = () => {
       raf = 0
       const rootTop = root.getBoundingClientRect().top
-      const offsets = collectHeadings(root).map((h) => {
-        const el = byId(root, h.id)
-        return el ? el.getBoundingClientRect().top - rootTop : Number.POSITIVE_INFINITY
-      })
+      const offsets = Array.from(root.querySelectorAll<HTMLElement>(HEADING_SELECTOR), (el) => el.getBoundingClientRect().top - rootTop)
       setActive(activeHeadingIndex(offsets, root.clientHeight))
+      setProgress(readingProgress(root.scrollTop, root.scrollHeight, root.clientHeight))
     }
     const onScroll = () => {
       if (!raf) raf = requestAnimationFrame(measure)
@@ -101,10 +148,25 @@ export function MarkdownOutlineRail({
     (id: string) => {
       const el = scrollRef.current ? byId(scrollRef.current, id) : null
       if (!el) return
-      el.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+      el.scrollIntoView?.({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' })
       onOpenChange(false)
     },
     [onOpenChange, scrollRef],
+  )
+
+  const copyHeading = useCallback(
+    async (heading: OutlineHeading) => {
+      try {
+        await host.copyText(heading.text)
+      } catch {
+        return
+      }
+      pushToast({ tone: 'success', title: dt('outlineRailCopied') })
+      setCopiedId(heading.id)
+      if (copiedTimer.current !== null) clearTimeout(copiedTimer.current)
+      copiedTimer.current = setTimeout(() => setCopiedId((cur) => (cur === heading.id ? null : cur)), 1400)
+    },
+    [dt, pushToast],
   )
 
   const ticks = useMemo(
@@ -115,9 +177,9 @@ export function MarkdownOutlineRail({
           type="button"
           data-testid={`md-outline-tick-${idx}`}
           aria-label={dt('outlineRailJump', { title: h.text })}
-          tabIndex={open ? 0 : -1}
+          tabIndex={-1}
           onClick={() => jump(h.id)}
-          className="group/tick flex h-3 w-3 items-center justify-center"
+          className="group/tick flex h-3 w-4 items-center justify-center"
         >
           <span
             style={{ width: TICK_WIDTH[h.level] }}
@@ -127,7 +189,7 @@ export function MarkdownOutlineRail({
           />
         </button>
       )),
-    [active, dt, jump, open, headings],
+    [active, dt, jump, headings],
   )
 
   if (headings.length === 0) return null
@@ -135,8 +197,9 @@ export function MarkdownOutlineRail({
   return (
     <div
       data-testid="md-outline-rail"
+      data-side={side}
       data-open={open}
-      className={`relative flex w-3 shrink-0 flex-col items-center ${className}`}
+      className={`relative w-4 shrink-0 flex-col items-center ${side === 'left' ? 'order-first' : ''} ${className}`}
       onMouseEnter={() => onOpenChange(true)}
       onMouseLeave={() => onOpenChange(false)}
       onFocus={() => onOpenChange(true)}
@@ -146,27 +209,64 @@ export function MarkdownOutlineRail({
         <nav
           aria-label={dt('outlineRailLabel')}
           data-testid="md-outline-nav"
-          className="weft-glass-float fixed top-24 right-6 z-[65] max-h-[60vh] w-60 overflow-y-auto rounded-[var(--radius-card)] border border-[var(--line-strong)] p-2 shadow-[var(--shadow-float)]"
+          data-side={side}
+          className={`weft-glass-float absolute top-2 z-[65] max-h-[min(60vh,calc(100dvh-10rem))] w-60 overflow-y-auto rounded-[var(--radius-card)] border border-[var(--line-strong)] p-2 shadow-[var(--shadow-float)] ${
+            side === 'left' ? 'left-1' : 'right-1'
+          }`}
         >
-          <div className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-wide text-[var(--ink-3)]">
-            {dt('outlineRailLabel')}
+          <div className="mb-2 px-2">
+            <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wide text-[var(--ink-3)]">
+              <span>{dt('outlineRailLabel')}</span>
+              <span data-testid="md-outline-progress-label" className="font-mono tabular-nums">
+                {progress}%
+              </span>
+            </div>
+            <div
+              role="progressbar"
+              aria-label={dt('outlineRailProgress')}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progress}
+              data-testid="md-outline-progress"
+              className="mt-1 h-0.5 overflow-hidden rounded-full bg-[var(--bg-active)]"
+            >
+              <div
+                data-testid="md-outline-progress-fill"
+                style={{ width: `${progress}%` }}
+                className="h-full rounded-full bg-[var(--signal)] transition-[width] duration-[var(--dur-micro)]"
+              />
+            </div>
           </div>
           {headings.map((h, idx) => (
-            <button
+            <div
               key={h.id}
-              type="button"
-              data-testid={`md-outline-item-${idx}`}
-              aria-current={idx === active ? 'location' : undefined}
-              onClick={() => jump(h.id)}
-              style={{ paddingLeft: 8 + (h.level - 1) * 10 }}
-              className={`block w-full truncate rounded-[var(--radius-chip)] py-1.5 pr-2 text-left text-xs transition-colors cursor-pointer ${
-                idx === active
-                  ? 'bg-[var(--bg-hover)] font-semibold text-[var(--ink)]'
-                  : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
+              className={`group/row flex items-center rounded-[var(--radius-chip)] transition-colors ${
+                idx === active ? 'bg-[var(--bg-hover)]' : 'hover:bg-[var(--bg-hover)]'
               }`}
             >
-              {h.text}
-            </button>
+              <button
+                type="button"
+                data-testid={`md-outline-item-${idx}`}
+                aria-current={idx === active ? 'location' : undefined}
+                onClick={() => jump(h.id)}
+                style={{ paddingLeft: 8 + (h.level - 1) * 10 }}
+                className={`min-w-0 flex-1 truncate py-1.5 pr-1 text-left text-xs cursor-pointer ${
+                  idx === active ? 'font-semibold text-[var(--ink)]' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                }`}
+              >
+                {h.text}
+              </button>
+              <button
+                type="button"
+                data-testid={`md-outline-copy-${idx}`}
+                aria-label={`${dt('outlineRailCopyHeading')}: ${h.text}`}
+                title={dt('outlineRailCopyHeading')}
+                onClick={() => void copyHeading(h)}
+                className="mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-chip)] text-[var(--ink-3)] opacity-0 transition-opacity hover:bg-[var(--bg-active)] hover:text-[var(--ink)] focus-visible:opacity-100 group-hover/row:opacity-100 cursor-pointer"
+              >
+                {copiedId === h.id ? <Check className="h-3 w-3 text-[var(--ok)]" /> : <Copy className="h-3 w-3" />}
+              </button>
+            </div>
           ))}
         </nav>
       )}

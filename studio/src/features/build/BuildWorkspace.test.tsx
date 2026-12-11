@@ -1,17 +1,24 @@
+// @ts-expect-error Node built-in is available in the Vitest runtime
+import { readFileSync } from 'node:fs'
 import { useRef, useState } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CreatorProjectDTO, PackAuditResponse, ProjectAssetLinkDTO } from '../../api/types.gen'
+import { RightDrawerHost } from '../../app/RightDrawerHost'
 import { setStudioLocale } from '../../i18n'
 import { MarkdownBacklinksBar } from '../../components/markdown/MarkdownBacklinksBar'
+import { MarkdownOutlineRail } from '../../components/markdown/MarkdownOutlineRail'
+import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
 import { UndoHistoryPopover } from '../../components/ui/UndoHistoryPopover'
+import { host } from '../../host'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { useUndoStore } from '../../state/undoStore'
 import { PackAuditRing } from '../monetize/PackAuditRing'
 import { AssetInspector } from '../vault/AssetInspector'
+import { BuildDocumentInspector } from './BuildDocumentInspector'
 import { BuildPage } from './BuildPage'
 import { BuildProjectSwitcher } from './BuildProjectSwitcher'
 import { MarkdownFormatBar } from './MarkdownFormatBar'
@@ -24,6 +31,12 @@ beforeEach(() => {
     daemonReadonly: false,
     authLocked: false,
     toasts: [],
+    inspectorOpen: false,
+    inspectorTab: 'details',
+    rightDrawerMode: 'collapsed',
+    rightDrawerPeeking: false,
+    activeBuildDocument: null,
+    buildScrolledPastTitle: false,
   })
 })
 
@@ -594,44 +607,115 @@ function mockProjectApi(
   })
 }
 
-describe('MarkdownBacklinksBar & Build backlinks panel', () => {
-  it('shows a collapsible backlinks panel grouped by source and navigates in-app only', async () => {
-    mockProjectApi([], (url) => {
-      if (url !== '/api/v1/projects/prj_01/backlinks') return undefined
-      return json({
-        project_id: 'prj_01',
-        total: 4,
-        items: [
-          { source_kind: 'project', source_id: 'prj_02', title: '提示词手账', excerpt: '引用了 [[暖纸设计套件]]', route: '/build/prj_02', relation: 'wikilink' },
-          { source_kind: 'task', source_id: 'tsk_9', title: '校验双语译文', excerpt: '@暖纸设计套件', route: '/tasks?task=tsk_9', relation: 'mention' },
-          { source_kind: 'canvas_node', source_id: 'cn_1', title: '灵感画布 · 主视觉', excerpt: '', route: '/canvas?node=cn_1', relation: 'shared_asset' },
-          { source_kind: 'topic', source_id: 'top_1', title: '外链话题', excerpt: '', route: 'https://example.com/x', relation: 'mention' },
-        ],
-      })
-    })
-    renderBuildPage()
+const BACKLINKS_FIXTURE = {
+  project_id: 'prj_01',
+  total: 4,
+  items: [
+    { source_kind: 'project', source_id: 'prj_02', title: '提示词手账', excerpt: '引用了 [[暖纸设计套件]]', route: '/build/prj_02', relation: 'wikilink' },
+    { source_kind: 'task', source_id: 'tsk_9', title: '校验双语译文', excerpt: '@暖纸设计套件', route: '/tasks?task=tsk_9', relation: 'mention' },
+    { source_kind: 'canvas_node', source_id: 'cn_1', title: '灵感画布 · 主视觉', excerpt: '', route: '/canvas?node=cn_1', relation: 'shared_asset' },
+    { source_kind: 'topic', source_id: 'top_1', title: '外链话题', excerpt: '', route: 'https://example.com/x', relation: 'mention' },
+  ],
+}
 
-    await waitFor(() => expect(screen.getByTestId('md-backlinks-count')).toHaveTextContent('4'))
-    expect(screen.getByTestId('md-backlinks-bar')).toHaveAttribute('data-open', 'false')
-    expect(screen.queryByTestId('md-backlink-task-tsk_9')).toBeNull()
+/** `/build/prj_01` with the real shell drawer mounted beside it (the editor publishes, the drawer reads). */
+function renderBuildWithDrawer(initialPath = '/build/prj_01') {
+  const qc = createStudioQueryClient()
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={[initialPath]}>
+        <Routes>
+          <Route
+            path="/build/:id"
+            element={
+              <>
+                <BuildPage />
+                <RightDrawerHost isLibraryRoute={false} urlParams={{}} />
+              </>
+            }
+          />
+          <Route path="*" element={<LocationText />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
 
-    fireEvent.click(screen.getByTestId('md-backlinks-toggle'))
-    expect(screen.getByTestId('md-backlinks-bar')).toHaveAttribute('data-open', 'true')
+describe('Build document inspector · backlinks live in the right drawer, not under the editor', () => {
+  it('lists backlinks grouped by source in the Document tab and navigates in-app only', async () => {
+    mockProjectApi([], (url) => (url === '/api/v1/projects/prj_01/backlinks' ? json(BACKLINKS_FIXTURE) : undefined))
+    useUIStore.setState({ rightDrawerMode: 'pinned', inspectorOpen: true, inspectorTab: 'details' })
+    renderBuildWithDrawer()
+
+    await waitFor(() => expect(screen.getByTestId('build-doc-backlinks-count')).toHaveTextContent('4'))
+    // The old bottom strip is gone: the editor no longer spends reading height on backlinks.
+    expect(screen.queryByTestId('md-backlinks-bar')).toBeNull()
+    expect(screen.queryByTestId('md-backlinks-toggle')).toBeNull()
+
+    // On /build the `details` tab is labelled 文档 and hosts the document panel.
+    expect(screen.getByTestId('inspector-tab-details')).toHaveTextContent('文档')
+    expect(within(screen.getByTestId('right-inspector')).getByTestId('build-doc-inspector')).toHaveAttribute('data-project-id', 'prj_01')
+    expect(screen.getByTestId('build-doc-inspector-title')).toHaveTextContent('暖纸设计套件')
+
     for (const group of ['project', 'task', 'topic', 'canvas']) {
-      expect(screen.getByTestId(`md-backlinks-group-${group}`)).toBeInTheDocument()
+      expect(screen.getByTestId(`build-doc-backlinks-group-${group}`)).toBeInTheDocument()
     }
-    expect(screen.getByTestId('md-backlink-project-prj_02')).toHaveTextContent('提示词手账')
-    expect(screen.getByTestId('md-backlink-project-prj_02')).toHaveTextContent('双链')
-    expect(screen.getByTestId('md-backlink-task-tsk_9')).toHaveTextContent('提及')
-    expect(screen.getByTestId('md-backlink-canvas_node-cn_1')).toHaveTextContent('共享素材')
+    expect(screen.getByTestId('build-doc-backlink-project-prj_02')).toHaveTextContent('提示词手账')
+    expect(screen.getByTestId('build-doc-backlink-project-prj_02')).toHaveTextContent('双链')
+    expect(screen.getByTestId('build-doc-backlink-task-tsk_9')).toHaveTextContent('提及')
+    expect(screen.getByTestId('build-doc-backlink-canvas_node-cn_1')).toHaveTextContent('共享素材')
 
     // an external route must never be navigable
-    expect(screen.getByTestId('md-backlink-topic-top_1')).toBeDisabled()
+    expect(screen.getByTestId('build-doc-backlink-topic-top_1')).toBeDisabled()
 
-    fireEvent.click(screen.getByTestId('md-backlink-task-tsk_9'))
+    fireEvent.click(screen.getByTestId('build-doc-backlink-task-tsk_9'))
     await waitFor(() => expect(screen.getByTestId('location-text')).toHaveTextContent('/tasks?task=tsk_9'))
   })
 
+  it('shows empty and error states for the drawer backlinks, and an empty panel before any document opens', async () => {
+    useUIStore.setState({ activeBuildDocument: null })
+    const idle = render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <MemoryRouter>
+          <BuildDocumentInspector />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(screen.getByTestId('build-doc-inspector-empty')).toHaveTextContent('打开一篇文档')
+    idle.unmount()
+
+    const publish = (projectId: string) =>
+      act(() => {
+        useUIStore.getState().setActiveBuildDocument({ projectId, title: '空文档', frontmatterEntries: [], linkedAssetsCount: 0 })
+      })
+    const view = (path: string, status: number, body: unknown) => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+        String(input) === path ? json(body, status) : json({ items: [] }),
+      )
+      return render(
+        <QueryClientProvider client={createStudioQueryClient()}>
+          <MemoryRouter>
+            <BuildDocumentInspector />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      )
+    }
+
+    publish('prj_x')
+    const empty = view('/api/v1/projects/prj_x/backlinks', 200, { project_id: 'prj_x', items: [], total: 0 })
+    expect(await screen.findByTestId('build-doc-backlinks-empty')).toHaveTextContent('暂无内容链接到这里')
+    expect(screen.getByTestId('build-doc-backlinks-count')).toHaveTextContent('0')
+    expect(screen.getByTestId('build-doc-properties-empty')).toHaveTextContent('YAML')
+    empty.unmount()
+    vi.restoreAllMocks()
+
+    publish('prj_y')
+    view('/api/v1/projects/prj_y/backlinks', 500, { error: 'boom' })
+    expect(await screen.findByText('暂时无法载入反向链接')).toBeInTheDocument()
+  })
+})
+
+describe('MarkdownBacklinksBar (standalone component)', () => {
   it('renders empty and error states', async () => {
     const qc = createStudioQueryClient()
     const view = (path: string, status: number, body: unknown) => {
@@ -1049,6 +1133,7 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
     await waitFor(() => expect(screen.getByTestId('build-cover-media')).toBeInTheDocument())
 
     const media = classesOf('build-cover-media')
+    expect(media).toContain('weft-cover-frame')
     expect(media).toContain('h-28')
     expect(media).toContain('md:h-[200px]')
     expect(media).not.toContain('h-[200px]')
@@ -1090,17 +1175,558 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
       expect(bar, cls).toContain(cls)
     }
 
-    // Live editor sits directly above the status bar in the flex column and owns scrolling.
+    // M19: the unified document scroll region (cover + editor) sits directly above the status bar in the
+    // flex column and owns scrolling; the live editor flows at natural height inside it (`.weft-doc-flow`).
     const pane = screen.getByTestId('build-live-pane')
+    const scroll = screen.getByTestId('build-doc-scroll')
     const editor = screen.getByTestId('live-markdown-editor')
-    expect(pane.contains(editor)).toBe(true)
+    expect(pane.contains(scroll)).toBe(true)
+    expect(scroll.contains(editor)).toBe(true)
     expect(pane.contains(screen.getByTestId('md-status-bar'))).toBe(true)
-    expect(editor.compareDocumentPosition(screen.getByTestId('md-status-bar')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    const editorCls = editor.className.split(/\s+/)
-    for (const cls of ['min-h-0', 'flex-1', 'overflow-y-auto']) expect(editorCls, cls).toContain(cls)
+    expect(scroll.compareDocumentPosition(screen.getByTestId('md-status-bar')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const scrollCls = scroll.className.split(/\s+/)
+    for (const cls of ['min-h-0', 'flex-1', 'overflow-y-auto']) expect(scrollCls, cls).toContain(cls)
+    expect(editor.className.split(/\s+/)).toContain('weft-doc-flow')
     expect(pane.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex-col', 'md:flex-row', 'min-h-0', 'flex-1']))
 
     // Save label inside the bar is also pinned on one line.
     expect(classesOf('md-status-save')).toContain('whitespace-nowrap')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// M19 Wave 1 Lane A — reading-first layout (cover in the scroll flow, sticky header title,
+// left outline rail, Document tab in the right drawer, CSS craft)
+// ---------------------------------------------------------------------------
+
+const STRUCTURED_DOC = [
+  '---',
+  'title: 暖纸',
+  'tags: [ui, paper]',
+  'icon: 🎛',
+  'cover_y: 40',
+  '---',
+  '',
+  '# 暖纸设计套件',
+  '',
+  '## 目标',
+  '',
+  '内容',
+  '',
+  '## 交付清单',
+  '',
+  '- [ ] 条目',
+].join('\n')
+const STRUCTURED_PROJECT: CreatorProjectDTO = { ...SAMPLE_PROJECTS[0], markdown_doc: STRUCTURED_DOC }
+
+const backlinksRoute = (url: string) =>
+  url === '/api/v1/projects/prj_01/backlinks' ? json(BACKLINKS_FIXTURE) : undefined
+
+/** jsdom has no layout: hand back a rect so the scroll region can "see" where the title row is. */
+function domRect(top: number, bottom: number): DOMRect {
+  return { x: 0, y: top, top, bottom, left: 0, right: 800, width: 800, height: bottom - top, toJSON: () => ({}) } as DOMRect
+}
+
+/** Controllable `window.matchMedia`; jsdom ships none. Removed again in `afterEach`. */
+function stubMatchMedia(matches: (query: string) => boolean) {
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    writable: true,
+    value: (query: string) => ({
+      matches: matches(query),
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    }),
+  })
+}
+
+describe('M19 reading-first layout · cover in the scroll flow, sticky header title, left outline rail', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(window, 'matchMedia')
+  })
+
+  it('hosts cover, title and live editor in ONE scroll region, with the outline rail on its left', async () => {
+    mockProjectApi([], undefined, STRUCTURED_PROJECT)
+    renderBuildPage()
+    await waitFor(() => expect(screen.getByTestId('md-outline-rail')).toBeInTheDocument())
+
+    const scroll = screen.getByTestId('build-doc-scroll')
+    for (const id of ['build-cover-banner', 'build-project-title-input', 'live-markdown-editor']) {
+      expect(scroll.contains(screen.getByTestId(id)), id).toBe(true)
+    }
+    expect(
+      screen.getByTestId('build-cover-banner').compareDocumentPosition(screen.getByTestId('live-markdown-editor')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+
+    const rail = screen.getByTestId('md-outline-rail')
+    expect(rail).toHaveAttribute('data-side', 'left')
+    expect(scroll.contains(rail)).toBe(false)
+    const railCls = rail.className.split(/\s+/)
+    expect(railCls).toContain('order-first')
+    // `hidden lg:flex` must not be defeated by a bare `flex` (same bug class as the mode pill).
+    expect(railCls).toEqual(expect.arrayContaining(['hidden', 'lg:flex']))
+    expect(railCls).not.toContain('flex')
+    // Tab order is unchanged: the rail still follows the scroll region in the DOM.
+    expect(scroll.compareDocumentPosition(rail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    // The bottom backlinks strip is gone: reading height goes to the document.
+    expect(screen.queryByTestId('md-backlinks-bar')).toBeNull()
+  })
+
+  it('keeps the cover in the scroll flow for Preview, and above the source panes for Source / Split', async () => {
+    mockProjectApi([], undefined, STRUCTURED_PROJECT)
+    renderBuildPage()
+    await screen.findByTestId('build-doc-scroll')
+
+    fireEvent.click(screen.getByTestId('build-mode-preview'))
+    const previewScroll = screen.getByTestId('build-doc-scroll')
+    expect(previewScroll.contains(screen.getByTestId('build-cover-banner'))).toBe(true)
+    expect(screen.queryByTestId('build-live-pane')).toBeNull()
+    expect(screen.queryByTestId('md-outline-rail')).toBeNull()
+
+    for (const mode of ['edit', 'split']) {
+      fireEvent.click(screen.getByTestId(`build-mode-${mode}`))
+      // The textarea owns its scroll there, so the cover cannot scroll with it: it stays above.
+      expect(screen.queryByTestId('build-doc-scroll')).toBeNull()
+      expect(screen.getByTestId('build-cover-banner')).toBeInTheDocument()
+      expect(
+        screen.getByTestId('build-cover-banner').compareDocumentPosition(screen.getByTestId('build-blueprint-textarea')) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+      expect(useUIStore.getState().buildScrolledPastTitle).toBe(false)
+    }
+  })
+
+  it('drives --cover-progress from scroll and swaps the header to the sticky document title, with hysteresis', async () => {
+    mockProjectApi([], undefined, STRUCTURED_PROJECT)
+    renderBuildPage()
+    const scroll = await screen.findByTestId('build-doc-scroll')
+    // The variable lives on the cover's own wrapper, so scrolling restyles the cover, never the body.
+    const cover = screen.getByTestId('build-doc-header')
+    const progressOf = () => cover.style.getPropertyValue('--cover-progress')
+    expect(cover.contains(screen.getByTestId('build-cover-banner'))).toBe(true)
+    expect(scroll.style.getPropertyValue('--cover-progress')).toBe('')
+    const anchor = screen.getByTestId('build-title-row')
+    const sticky = screen.getByTestId('build-header-doc-title')
+    const switcherLayer = screen.getByTestId('build-project-switcher-trigger').closest('.weft-header-swap')!
+
+    // At rest the project switcher leads and the sticky title is hidden from AT and focus.
+    expect(sticky).toHaveAttribute('data-visible', 'false')
+    expect(sticky).toHaveAttribute('aria-hidden', 'true')
+    expect(sticky).toHaveAttribute('tabindex', '-1')
+    expect(switcherLayer).not.toHaveAttribute('data-dimmed')
+
+    vi.spyOn(scroll, 'getBoundingClientRect').mockReturnValue(domRect(0, 600))
+    const anchorRect = vi.spyOn(anchor, 'getBoundingClientRect').mockReturnValue(domRect(240, 280))
+    const scrollTo = vi.fn()
+    Object.defineProperty(scroll, 'scrollTo', { configurable: true, value: scrollTo })
+    const scrollTop = (px: number) => {
+      scroll.scrollTop = px
+      fireEvent.scroll(scroll)
+    }
+
+    scrollTop(70)
+    await waitFor(() => expect(progressOf()).toBe('0.500'))
+    expect(sticky).toHaveAttribute('data-visible', 'false')
+
+    // The title row's bottom edge crosses the region's top edge: it has left the viewport.
+    anchorRect.mockReturnValue(domRect(-60, -20))
+    scrollTop(400)
+    await waitFor(() => expect(sticky).toHaveAttribute('data-visible', 'true'))
+    expect(progressOf()).toBe('1.000')
+    expect(useUIStore.getState().buildScrolledPastTitle).toBe(true)
+    expect(sticky).not.toHaveAttribute('aria-hidden')
+    expect(sticky).toHaveAttribute('tabindex', '0')
+    expect(sticky).toHaveAttribute('aria-label', '回到顶部：暖纸设计套件')
+    expect(sticky).toHaveTextContent('暖纸设计套件')
+    expect(sticky).toHaveTextContent('🎛')
+    expect(switcherLayer).toHaveAttribute('data-dimmed', 'true')
+
+    // Just under the release distance (24px) the title stays in the header: no flicker on the boundary.
+    anchorRect.mockReturnValue(domRect(-30, 10))
+    scrollTop(98)
+    await waitFor(() => expect(progressOf()).toBe('0.700'))
+    expect(sticky).toHaveAttribute('data-visible', 'true')
+
+    // Clicking it scrolls the document smoothly back to the top.
+    fireEvent.click(sticky)
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'smooth' })
+
+    anchorRect.mockReturnValue(domRect(0, 40))
+    scrollTop(14)
+    await waitFor(() => expect(sticky).toHaveAttribute('data-visible', 'false'))
+    expect(progressOf()).toBe('0.100')
+    expect(useUIStore.getState().buildScrolledPastTitle).toBe(false)
+    expect(switcherLayer).not.toHaveAttribute('data-dimmed')
+  })
+
+  it('keeps the cover above the translation panes in the bilingual views too', async () => {
+    mockProjectApi([], undefined, STRUCTURED_PROJECT)
+    renderBuildPage()
+    await screen.findByTestId('build-doc-scroll')
+
+    // Language lives in the `⋯` menu below 1536px; the bar's tabs switch the document view.
+    fireEvent.click(screen.getByTestId('build-more-btn'))
+    fireEvent.click(screen.getByTestId('build-overflow-language'))
+    fireEvent.click(await screen.findByTestId('bilingual-tab-bilingual'))
+
+    await waitFor(() => expect(screen.queryByTestId('build-doc-scroll')).toBeNull())
+    expect(screen.getByTestId('build-cover-banner')).toBeInTheDocument()
+    expect(screen.queryByTestId('build-live-pane')).toBeNull()
+    expect(useUIStore.getState().buildScrolledPastTitle).toBe(false)
+    expect(screen.getByTestId('build-header-doc-title')).toHaveAttribute('data-visible', 'false')
+  })
+
+  it('never lets the sticky title hide the project switcher while its popover is open', async () => {
+    mockProjectApi([])
+    renderBuildPage()
+    await screen.findByTestId('build-doc-scroll')
+    act(() => useUIStore.getState().setBuildScrolledPastTitle(true))
+    const sticky = screen.getByTestId('build-header-doc-title')
+    expect(sticky).toHaveAttribute('data-visible', 'true')
+
+    fireEvent.click(screen.getByTestId('build-header-new-project'))
+    await waitFor(() => expect(sticky).toHaveAttribute('data-visible', 'false'))
+    expect(screen.getByTestId('build-project-switcher-popover')).toBeInTheDocument()
+  })
+
+  it('scrolls back to the top without animation when the OS asks for reduced motion', async () => {
+    stubMatchMedia((q) => q.includes('prefers-reduced-motion'))
+    mockProjectApi([])
+    renderBuildPage()
+    const scroll = await screen.findByTestId('build-doc-scroll')
+    const scrollTo = vi.fn()
+    Object.defineProperty(scroll, 'scrollTo', { configurable: true, value: scrollTo })
+    act(() => useUIStore.getState().setBuildScrolledPastTitle(true))
+    fireEvent.click(screen.getByTestId('build-header-doc-title'))
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'auto' })
+  })
+
+  it('neutralises every scroll-linked cover / header effect under prefers-reduced-motion (CSS contract)', () => {
+    const css = readFileSync('src/index.css', 'utf8') as string
+    // The cover reads --cover-progress for opacity + transform…
+    expect(css).toMatch(/\.weft-cover-frame\s*\{[^}]*opacity:\s*calc\(1 - var\(--cover-progress/)
+    expect(css).toMatch(/\.weft-cover-layer\s*\{[^}]*scale\(calc\(1 \+ var\(--cover-progress/)
+    // …and the reduced-motion block turns all of it off, plus the header title swap.
+    const reduced = css.slice(css.lastIndexOf('@media (prefers-reduced-motion: reduce)'))
+    expect(reduced).toMatch(/\.weft-cover-frame\s*\{[^}]*opacity:\s*1/)
+    expect(reduced).toMatch(/\.weft-cover-layer\s*\{[^}]*transform:\s*none/)
+    expect(reduced).toMatch(/\.weft-sticky-title,\s*\.weft-header-swap\s*\{[^}]*transform:\s*none !important/)
+    expect(reduced).toMatch(/\.weft-sticky-title,\s*\.weft-header-swap\s*\{[^}]*transition:\s*none !important/)
+  })
+
+  it('publishes the open document to the UI store while mounted and clears it on unmount', async () => {
+    mockProjectApi([], undefined, STRUCTURED_PROJECT)
+    const view = renderBuildPage()
+    await waitFor(() => expect(useUIStore.getState().activeBuildDocument).not.toBeNull())
+    expect(useUIStore.getState().activeBuildDocument).toEqual({
+      projectId: 'prj_01',
+      title: '暖纸设计套件',
+      // `icon` / `cover_y` are page-presentation keys edited in the cover, never listed as properties
+      frontmatterEntries: [
+        { key: 'title', value: '暖纸' },
+        { key: 'tags', value: '[ui, paper]' },
+      ],
+      linkedAssetsCount: 1,
+    })
+
+    fireEvent.change(screen.getByTestId('build-project-title-input'), { target: { value: '新标题' } })
+    await waitFor(() => expect(useUIStore.getState().activeBuildDocument?.title).toBe('新标题'))
+
+    view.unmount()
+    expect(useUIStore.getState().activeBuildDocument).toBeNull()
+    expect(useUIStore.getState().buildScrolledPastTitle).toBe(false)
+  })
+})
+
+describe('M19 Document tab · properties, linked assets and the status-bar entry point', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(window, 'matchMedia')
+  })
+
+  it('summarises YAML properties + linked assets, and the shortcut opens the Library filtered by this project', async () => {
+    mockProjectApi([], backlinksRoute, STRUCTURED_PROJECT)
+    useUIStore.setState({ rightDrawerMode: 'pinned', inspectorOpen: true, inspectorTab: 'details' })
+    renderBuildWithDrawer()
+
+    await waitFor(() => expect(screen.getByTestId('build-doc-property-title')).toHaveTextContent('暖纸'))
+    // list values render as chips; hidden presentation keys never show
+    expect(within(screen.getByTestId('build-doc-property-tags')).getByText('paper')).toBeInTheDocument()
+    expect(within(screen.getByTestId('build-doc-property-tags')).getByText('ui')).toBeInTheDocument()
+    expect(screen.queryByTestId('build-doc-property-icon')).toBeNull()
+    expect(screen.queryByTestId('build-doc-property-cover_y')).toBeNull()
+    expect(screen.getByTestId('build-doc-assets-count')).toHaveTextContent('1')
+    await waitFor(() => expect(screen.getByTestId('build-doc-backlinks-count')).toHaveTextContent('4'))
+
+    fireEvent.click(screen.getByTestId('build-doc-assets-open'))
+    await waitFor(() => expect(screen.getByTestId('location-text')).toHaveTextContent('/library?q=project%3Aprj_01'))
+  })
+
+  it('disables the library shortcut while the document has no linked assets', async () => {
+    mockProjectApi([], backlinksRoute, { ...SAMPLE_PROJECTS[1], id: 'prj_01', assets: [] })
+    useUIStore.setState({ rightDrawerMode: 'pinned', inspectorOpen: true, inspectorTab: 'details' })
+    renderBuildWithDrawer()
+    await waitFor(() => expect(screen.getByTestId('build-doc-assets-count')).toHaveTextContent('0'))
+    expect(screen.getByTestId('build-doc-assets-open')).toBeDisabled()
+  })
+
+  it('opens the Document tab from the status-bar backlinks count and toggles it off again (collapsed → peek)', async () => {
+    mockProjectApi([], backlinksRoute)
+    // as if the Agent tab was used last: the entry point must switch to the Document tab
+    useUIStore.setState({ inspectorTab: 'ai' })
+    renderBuildWithDrawer()
+    const toggle = await screen.findByTestId('md-status-backlinks')
+    await waitFor(() => expect(toggle).toHaveTextContent('4'))
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+
+    fireEvent.click(toggle)
+    expect(useUIStore.getState()).toMatchObject({ inspectorTab: 'details', rightDrawerPeeking: true })
+    const peek = await screen.findByTestId('right-inspector-peek')
+    expect(within(peek).getByTestId('build-doc-inspector')).toBeInTheDocument()
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(toggle)
+    expect(useUIStore.getState().rightDrawerPeeking).toBe(false)
+    expect(screen.queryByTestId('right-inspector-peek')).toBeNull()
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('switches a pinned drawer from the Agent tab to Document, and collapses it on the second click', async () => {
+    mockProjectApi([], backlinksRoute)
+    useUIStore.setState({ rightDrawerMode: 'pinned', inspectorOpen: true, inspectorTab: 'ai' })
+    renderBuildPage() // no drawer mounted: this pins the store contract without loading the Agent panel
+    const toggle = await screen.findByTestId('md-status-backlinks')
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+
+    fireEvent.click(toggle)
+    expect(useUIStore.getState()).toMatchObject({ inspectorTab: 'details', rightDrawerMode: 'pinned', inspectorOpen: true })
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(toggle)
+    expect(useUIStore.getState()).toMatchObject({ rightDrawerMode: 'collapsed', inspectorOpen: false })
+  })
+
+  describe('drawer opening gestures (hover-peek and ⌘.)', () => {
+    const renderDrawerAt = (path: string) =>
+      render(
+        <QueryClientProvider client={createStudioQueryClient()}>
+          <MemoryRouter initialEntries={[path]}>
+            <RightDrawerHost isLibraryRoute={false} urlParams={{}} />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      )
+
+    it('on /build they keep the Document tab instead of swapping to the Agent tab', async () => {
+      mockProjectApi([])
+      useUIStore.setState({ inspectorTab: 'details' })
+      renderDrawerAt('/build/prj_01')
+
+      fireEvent.mouseEnter(screen.getByTestId('right-edge-zone'))
+      await waitFor(() => expect(useUIStore.getState().rightDrawerPeeking).toBe(true))
+      expect(useUIStore.getState().inspectorTab).toBe('details')
+      expect(within(screen.getByTestId('right-inspector-peek')).getByTestId('build-doc-inspector-empty')).toBeInTheDocument()
+      expect(screen.getByTestId('inspector-tab-details')).toHaveTextContent('文档')
+
+      act(() => useUIStore.setState({ rightDrawerPeeking: false }))
+      fireEvent.keyDown(window, { key: '.', metaKey: true })
+      expect(useUIStore.getState()).toMatchObject({ inspectorTab: 'details', rightDrawerMode: 'pinned', inspectorOpen: true })
+      expect(await screen.findByTestId('build-doc-inspector-empty')).toBeInTheDocument()
+    })
+
+    it('on other routes the Details tab is still swapped for the Agent tab (unchanged)', async () => {
+      mockProjectApi([])
+      useUIStore.setState({ inspectorTab: 'details' })
+      renderDrawerAt('/tasks')
+
+      fireEvent.mouseEnter(screen.getByTestId('right-edge-zone'))
+      await waitFor(() => expect(useUIStore.getState().rightDrawerPeeking).toBe(true))
+      expect(useUIStore.getState().inspectorTab).toBe('ai')
+      expect(screen.getByTestId('inspector-tab-details')).toHaveTextContent('详情')
+
+      act(() => useUIStore.setState({ inspectorTab: 'details', rightDrawerPeeking: false, rightDrawerMode: 'collapsed', inspectorOpen: false }))
+      fireEvent.keyDown(window, { key: '.', metaKey: true })
+      expect(useUIStore.getState()).toMatchObject({ inspectorTab: 'ai', rightDrawerMode: 'pinned' })
+    })
+  })
+
+  it('opens the same panel as a bottom sheet on phones, where no right drawer exists', async () => {
+    stubMatchMedia((q) => q === '(max-width: 767px)')
+    mockProjectApi([], backlinksRoute)
+    renderBuildPage()
+    const toggle = await screen.findByTestId('md-status-backlinks')
+    expect(screen.queryByTestId('build-backlinks-sheet')).toBeNull()
+
+    fireEvent.click(toggle)
+    const sheet = await screen.findByTestId('build-backlinks-sheet')
+    expect(within(sheet).getByTestId('build-doc-inspector')).toBeInTheDocument()
+    await waitFor(() => expect(within(sheet).getByTestId('build-doc-backlinks-count')).toHaveTextContent('4'))
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    expect(useUIStore.getState().rightDrawerPeeking).toBe(false)
+
+    fireEvent.click(toggle)
+    expect(screen.queryByTestId('build-backlinks-sheet')).toBeNull()
+  })
+})
+
+describe('M19 CSS craft · overflow menu close row and Markdown table shell', () => {
+  it('keeps the overflow menu × out of the 2x2 mode grid by giving it its own header row', async () => {
+    mockProjectApi([])
+    renderBuildPage()
+    fireEvent.click(await screen.findByTestId('build-more-btn'))
+
+    const header = screen.getByTestId('build-more-popover-header')
+    const close = screen.getByTestId('build-more-popover-close')
+    const modes = screen.getByTestId('build-overflow-modes')
+    expect(header).toContainElement(close)
+    expect(modes.contains(close)).toBe(false)
+    expect(header.compareDocumentPosition(modes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // In-flow, not floating over the grid's top-right pill (分屏).
+    expect(close.className.split(/\s+/)).not.toContain('absolute')
+    expect(close).toHaveAttribute('aria-label', '关闭')
+
+    fireEvent.click(close)
+    expect(screen.queryByTestId('build-more-popover')).toBeNull()
+
+    // Panels whose first row leaves the corner free keep the floating ×.
+    fireEvent.click(screen.getByTestId('build-stage-trigger'))
+    expect(screen.getByTestId('build-stage-popover-close').className.split(/\s+/)).toContain('absolute')
+    expect(screen.queryByTestId('build-stage-popover-header')).toBeNull()
+  })
+
+  it('wraps Markdown tables in a rounded overflow-x-auto shell so wide tables scroll inside the measure', () => {
+    render(
+      <MemoryRouter>
+        <WeftMarkdown content={'| 名称 | 说明 |\n| --- | --- |\n| 暖纸 | 排版系统 |'} showToolbar={false} />
+      </MemoryRouter>,
+    )
+    const shell = screen.getByTestId('weft-md-table')
+    expect(shell.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(['my-3', 'overflow-x-auto', 'rounded-[10px]', 'border', 'border-[var(--line)]']),
+    )
+    const table = within(shell).getByRole('table')
+    expect(table.parentElement).toBe(shell)
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(2)
+    expect(within(table).getByRole('cell', { name: '排版系统' })).toBeInTheDocument()
+  })
+})
+
+describe('MarkdownOutlineRail · side, reading progress and copy-heading', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(window, 'matchMedia')
+  })
+
+  function RailHarness({ side }: { side?: 'left' | 'right' }) {
+    const ref = useRef<HTMLDivElement>(null)
+    const [open, setOpen] = useState(true)
+    return (
+      <div>
+        <div ref={ref} data-testid="rail-scroll">
+          <h1 id="h-a">总览</h1>
+          <h2 id="h-b">细节 · 一</h2>
+          <h3 id="h-c">补充</h3>
+          {/* Same shape WeftMarkdownBlocks renders for H2: a title span plus a "copy section" control. */}
+          <h2 id="h-d">
+            <span>带按钮的标题</span>
+            <button type="button">复制本节</button>
+          </h2>
+        </div>
+        <MarkdownOutlineRail scrollRef={ref} open={open} onOpenChange={setOpen} side={side} />
+      </div>
+    )
+  }
+
+  it('hugs the left edge by default, opens its card inward, and supports the right edge', async () => {
+    const left = render(<RailHarness />)
+    await waitFor(() => expect(screen.getByTestId('md-outline-rail')).toBeInTheDocument())
+    expect(screen.getByTestId('md-outline-rail')).toHaveAttribute('data-side', 'left')
+    expect(screen.getByTestId('md-outline-rail').className.split(/\s+/)).toContain('order-first')
+    expect(screen.getByTestId('md-outline-nav').className.split(/\s+/)).toContain('left-1')
+    expect(screen.getAllByTestId(/^md-outline-item-/)).toHaveLength(4)
+    left.unmount()
+
+    render(<RailHarness side="right" />)
+    await waitFor(() => expect(screen.getByTestId('md-outline-rail')).toBeInTheDocument())
+    expect(screen.getByTestId('md-outline-rail')).toHaveAttribute('data-side', 'right')
+    expect(screen.getByTestId('md-outline-rail').className.split(/\s+/)).not.toContain('order-first')
+    expect(screen.getByTestId('md-outline-nav').className.split(/\s+/)).toContain('right-1')
+  })
+
+  it('shows a reading-progress bar that follows the scroll position', async () => {
+    render(<RailHarness />)
+    const scroll = await screen.findByTestId('rail-scroll')
+    Object.defineProperty(scroll, 'scrollHeight', { configurable: true, value: 1200 })
+    Object.defineProperty(scroll, 'clientHeight', { configurable: true, value: 400 })
+
+    expect(screen.getByTestId('md-outline-progress')).toHaveAttribute('aria-valuenow', '0')
+    scroll.scrollTop = 200 // 200 / (1200 - 400) = 25%
+    fireEvent.scroll(scroll)
+    await waitFor(() => expect(screen.getByTestId('md-outline-progress')).toHaveAttribute('aria-valuenow', '25'))
+    expect(screen.getByTestId('md-outline-progress-label')).toHaveTextContent('25%')
+    expect(screen.getByTestId('md-outline-progress-fill')).toHaveStyle({ width: '25%' })
+    expect(screen.getByTestId('md-outline-progress')).toHaveAccessibleName('阅读进度')
+
+    scroll.scrollTop = 5000 // clamps at 100%
+    fireEvent.scroll(scroll)
+    await waitFor(() => expect(screen.getByTestId('md-outline-progress-label')).toHaveTextContent('100%'))
+  })
+
+  it('copies a section heading in one click and confirms with a toast + check icon', async () => {
+    const copy = vi.spyOn(host, 'copyText').mockResolvedValue(undefined)
+    useUIStore.setState({ toasts: [] })
+    render(<RailHarness />)
+    const copyBtn = await screen.findByTestId('md-outline-copy-1')
+    expect(copyBtn).toHaveAccessibleName('复制章节标题: 细节 · 一')
+    expect(copyBtn.querySelector('.lucide-copy')).not.toBeNull()
+
+    fireEvent.click(copyBtn)
+    await waitFor(() => expect(copy).toHaveBeenCalledWith('细节 · 一'))
+    await waitFor(() => expect(copyBtn.querySelector('.lucide-check')).not.toBeNull())
+    expect(useUIStore.getState().toasts.map((toast) => toast.title)).toContain('已复制章节标题')
+  })
+
+  it('lists the heading title only, never the label of a control rendered inside the heading', async () => {
+    const copy = vi.spyOn(host, 'copyText').mockResolvedValue(undefined)
+    render(<RailHarness />)
+    const item = await screen.findByTestId('md-outline-item-3')
+    expect(item).toHaveTextContent(/^带按钮的标题$/)
+    expect(screen.getByTestId('md-outline-tick-3')).toHaveAccessibleName('跳转到带按钮的标题')
+
+    fireEvent.click(screen.getByTestId('md-outline-copy-3'))
+    await waitFor(() => expect(copy).toHaveBeenCalledWith('带按钮的标题'))
+  })
+
+  it('does not claim success when the clipboard write fails', async () => {
+    vi.spyOn(host, 'copyText').mockRejectedValue(new Error('denied'))
+    useUIStore.setState({ toasts: [] })
+    render(<RailHarness />)
+    fireEvent.click(await screen.findByTestId('md-outline-copy-0'))
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(useUIStore.getState().toasts).toHaveLength(0)
+  })
+
+  it('jumps to a heading smoothly, or instantly under prefers-reduced-motion', async () => {
+    render(<RailHarness />)
+    const target = document.getElementById('h-b')!
+    const scrollIntoView = vi.fn()
+    Object.defineProperty(target, 'scrollIntoView', { configurable: true, value: scrollIntoView })
+
+    fireEvent.click(await screen.findByTestId('md-outline-item-1'))
+    expect(scrollIntoView).toHaveBeenLastCalledWith({ behavior: 'smooth', block: 'start' })
+
+    cleanup()
+    stubMatchMedia((q) => q.includes('prefers-reduced-motion'))
+    render(<RailHarness />)
+    const again = document.getElementById('h-b')!
+    Object.defineProperty(again, 'scrollIntoView', { configurable: true, value: scrollIntoView })
+    fireEvent.click(await screen.findByTestId('md-outline-item-1'))
+    expect(scrollIntoView).toHaveBeenLastCalledWith({ behavior: 'auto', block: 'start' })
   })
 })
