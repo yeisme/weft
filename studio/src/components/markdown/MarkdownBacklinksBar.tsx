@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -49,13 +49,29 @@ function isInternalRoute(route: string): boolean {
 export function MarkdownBacklinksBar({
   projectId,
   className = '',
+  toggleSignal = 0,
+  onOpenChange,
 }: {
   projectId: string
   className?: string
+  /** Increment to toggle the panel from outside (e.g. the document status bar). */
+  toggleSignal?: number
+  onOpenChange?: (open: boolean) => void
 }) {
   const { t } = useI18n()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
+  const lastSignal = useRef(toggleSignal)
+
+  useEffect(() => {
+    if (toggleSignal === lastSignal.current) return
+    lastSignal.current = toggleSignal
+    setOpen((v) => !v)
+  }, [toggleSignal])
+
+  useEffect(() => {
+    onOpenChange?.(open)
+  }, [onOpenChange, open])
 
   const query = useQuery({
     queryKey: historyQueryKeys.backlinks(projectId),

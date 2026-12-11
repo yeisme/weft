@@ -1,9 +1,10 @@
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Check, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import type { ProjectAssetLinkDTO } from '../../api/types.gen'
 import { useI18n } from '../../i18n'
 import { useMdBuildT } from '../../i18n/mdBuildCopy'
 import type { AssetPreviewMeta } from './AssetRefChip'
+import { LiveBlockEditor } from './LiveBlockEditor'
 import { LiveBlockGutter, useBlockReorder, type BlockAction } from './LiveBlockGutter'
 import {
   appendSourceBlock,
@@ -20,7 +21,6 @@ import {
 } from './liveMarkdownBlocks'
 import { toggleMarkdownTaskAtLine } from './markdownBlocks'
 import type { NonAssetEntityKind } from './markdownTokens'
-import { MarkdownEditorOverlays } from './MarkdownSlashMenu'
 import { WeftMarkdown } from './WeftMarkdown'
 
 export interface LiveMarkdownEditorProps {
@@ -40,6 +40,10 @@ export interface LiveMarkdownEditorProps {
    * purges the entries; otherwise the editor namespaces itself and purges on unmount.
    */
   undoKey?: string
+  /** #28 paragraph focus: dims every block except the one being edited to 35% opacity. */
+  paragraphFocus?: boolean
+  /** Lets the host observe the scrolling root (e.g. for the outline rail). */
+  scrollRef?: React.RefObject<HTMLDivElement | null>
   className?: string
   testId?: string
 }
@@ -72,6 +76,8 @@ export function LiveMarkdownEditor({
   onTagClick,
   onVariableClick,
   undoKey: ownerUndoKey,
+  paragraphFocus = false,
+  scrollRef: externalScrollRef,
   className = '',
   testId = 'live-markdown-editor',
 }: LiveMarkdownEditorProps) {
@@ -89,15 +95,18 @@ export function LiveMarkdownEditor({
     onChangeRef.current = onChange
   })
 
-  useEffect(() => (ownerUndoKey ? undefined : () => purgeMarkdownUndo(undoKey)), [ownerUndoKey, undoKey])
+  useEffect(
+    () => (ownerUndoKey ? undefined : () => purgeMarkdownUndo(undoKey)),
+    [ownerUndoKey, undoKey],
+  )
 
   const activeSession =
     !readOnly && editingSession && editingSession.syncedValue === value ? editingSession : null
   const viewDoc = activeSession ? activeSession.baseDoc : value
   const blocks = useMemo(() => splitMarkdownIntoSourceBlocks(viewDoc), [viewDoc])
   const frontmatterPinned = useMemo(() => isFrontmatterSourceBlock(viewDoc, 0), [viewDoc])
-
   const focusKey = activeSession ? `${activeSession.kind}-${activeSession.anchor ?? 'end'}` : null
+  const dimOthers = paragraphFocus && activeSession !== null
 
   useEffect(() => {
     if (!focusKey) return
@@ -176,18 +185,13 @@ export function LiveMarkdownEditor({
   const handleToggleTask = useCallback(
     (lineIndex: number, nextChecked: boolean) => {
       setEditingSession(null)
-      commitDoc(
-        toggleMarkdownTaskAtLine(value, lineIndex, nextChecked),
-        t('mdx.undo.toggleTask'),
-        `task-${lineIndex}`,
-      )
+      commitDoc(toggleMarkdownTaskAtLine(value, lineIndex, nextChecked), t('mdx.undo.toggleTask'), `task-${lineIndex}`)
     },
     [commitDoc, t, value],
   )
 
   const moveBlock = useCallback(
-    (from: number, to: number) =>
-      commitDoc(moveSourceBlock(value, from, to), t('mdx.undo.move'), nextOp()),
+    (from: number, to: number) => commitDoc(moveSourceBlock(value, from, to), t('mdx.undo.move'), nextOp()),
     [commitDoc, t, value],
   )
   const reorder = useBlockReorder(moveBlock)
@@ -197,12 +201,8 @@ export function LiveMarkdownEditor({
     setEditingSession(null)
     if (action.type === 'insert') return openNewBlock(index)
     if (action.type === 'move') return moveBlock(index, index + action.delta)
-    if (action.type === 'convert') {
-      return commitDoc(convertSourceBlock(value, index, action.kind), t('mdx.undo.convert'), nextOp())
-    }
-    if (action.type === 'duplicate') {
-      return commitDoc(duplicateSourceBlock(value, index), t('mdx.undo.duplicate'), nextOp())
-    }
+    if (action.type === 'convert') return commitDoc(convertSourceBlock(value, index, action.kind), t('mdx.undo.convert'), nextOp())
+    if (action.type === 'duplicate') return commitDoc(duplicateSourceBlock(value, index), t('mdx.undo.duplicate'), nextOp())
     return commitDoc(deleteSourceBlock(value, index), t('mdx.undo.delete'), nextOp())
   }
 
@@ -217,8 +217,7 @@ export function LiveMarkdownEditor({
     const atStart = el.selectionStart === 0 && el.selectionEnd === 0
     const atEnd = el.selectionStart === el.value.length && el.selectionEnd === el.value.length
     if (e.key === 'ArrowUp' && atStart) {
-      const prevIdx =
-        activeSession.kind === 'new' ? (activeSession.anchor ?? blocks.length - 1) : (activeSession.anchor ?? 0) - 1
+      const prevIdx = activeSession.kind === 'new' ? (activeSession.anchor ?? blocks.length - 1) : (activeSession.anchor ?? 0) - 1
       if (prevIdx >= 0) {
         e.preventDefault()
         openBlockAt(prevIdx)
@@ -233,61 +232,38 @@ export function LiveMarkdownEditor({
   }
 
   const renderFocusedEditor = (draft: string, testSuffix: string) => (
-    <div
-      data-testid={`live-md-active-${testSuffix}`}
-      className="my-1.5 rounded-[11px] border border-[var(--line-strong)] bg-[var(--bg-surface)] px-3.5 py-2.5 shadow-xs transition-all"
-    >
-      <textarea
-        ref={activeTextareaRef}
-        data-testid="live-md-block-textarea"
-        aria-label={mbt('live.blockEditAria')}
-        rows={Math.max(1, draft.split('\n').length)}
-        value={draft}
-        placeholder={placeholder || mbt('live.emptyHint')}
-        onChange={(e) => handleDraftChange(e.target.value)}
-        onKeyDown={handleTextareaKeyDown}
-        onBlur={() => {
-          if (!overlayOpenRef.current) finishEditing()
-        }}
-        className="w-full resize-none overflow-hidden bg-transparent font-mono text-[13px] leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
-      />
-      <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-[var(--line)] pt-1.5 text-[10px] text-[var(--ink-3)]">
-        <span className="truncate">{mbt('live.editingHint')}</span>
-        <button
-          type="button"
-          data-testid="live-md-done-btn"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={finishEditing}
-          className="inline-flex shrink-0 items-center gap-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2 py-0.5 font-medium text-[var(--ink-2)] hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
-        >
-          <Check className="h-2.5 w-2.5" />
-          <span>{mbt('live.doneEditing')}</span>
-        </button>
-      </div>
-      <MarkdownEditorOverlays
-        textareaRef={activeTextareaRef}
-        value={draft}
-        onChange={handleDraftChange}
-        projectAssets={projectAssets}
-        disabled={readOnly}
-        onOverlayChange={trackOverlay}
-      />
-    </div>
+    <LiveBlockEditor
+      draft={draft}
+      testSuffix={testSuffix}
+      placeholder={placeholder}
+      readOnly={readOnly}
+      projectAssets={projectAssets}
+      textareaRef={activeTextareaRef}
+      onChange={handleDraftChange}
+      onKeyDown={handleTextareaKeyDown}
+      onBlur={() => {
+        if (!overlayOpenRef.current) finishEditing()
+      }}
+      onDone={finishEditing}
+      onOverlayChange={trackOverlay}
+    />
   )
 
   return (
     <div
+      ref={externalScrollRef}
       data-testid={testId}
-      className={`min-h-0 flex-1 overflow-y-auto bg-[var(--bg-surface)] ${className}`}
+      data-paragraph-focus={dimOthers ? 'true' : undefined}
+      className={`weft-doc min-h-0 flex-1 overflow-y-auto bg-[var(--bg-canvas)] ${className}`}
     >
-      <div className="mx-auto w-full max-w-[820px] pt-5 pr-6 pb-28 pl-14">
+      <div className="weft-doc-measure mx-auto w-full max-w-[820px] pt-5 pr-6 pb-28 pl-14">
         {blocks.length === 0 && !activeSession && (
           <button
             type="button"
             disabled={readOnly}
             data-testid="live-md-empty-prompt"
             onClick={() => openNewBlock()}
-            className="w-full rounded-[12px] border border-dashed border-[var(--line)] bg-[var(--bg-canvas)]/60 px-4 py-8 text-left text-xs leading-relaxed text-[var(--ink-3)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--ink-2)] disabled:cursor-default cursor-text"
+            className="w-full rounded-[12px] border border-dashed border-[var(--line)] bg-[var(--bg-surface)]/60 px-4 py-8 text-left text-xs leading-relaxed text-[var(--ink-3)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--ink-2)] disabled:cursor-default cursor-text"
           >
             {placeholder || mbt('live.emptyHint')}
           </button>
@@ -295,10 +271,10 @@ export function LiveMarkdownEditor({
 
         <div className="space-y-0.5">
           {blocks.map((blk) => {
-            const isEditingThis =
-              activeSession?.kind === 'block' && activeSession.anchor === blk.index
+            const isEditingThis = activeSession?.kind === 'block' && activeSession.anchor === blk.index
             const drop = reorder.dropAt?.index === blk.index ? reorder.dropAt : null
             const pinned = frontmatterPinned && blk.index === 0
+            const dimmed = dimOthers && !(isEditingThis || activeSession?.anchor === blk.index)
             return (
               <Fragment key={`blk-${blk.index}`}>
                 {isEditingThis ? (
@@ -318,9 +294,9 @@ export function LiveMarkdownEditor({
                       }
                     }}
                     {...(readOnly ? {} : reorder.targetProps(blk.index))}
-                    className={`group/blk relative -mx-2.5 rounded-[10px] px-2.5 py-0.5 transition-colors ${
+                    className={`group/blk relative -mx-2.5 rounded-[10px] px-2.5 py-0.5 transition-[background-color,opacity] duration-[var(--dur-drawer)] ease-[var(--ease-spring)] ${
                       readOnly ? '' : 'hover:bg-[var(--bg-hover)]/70 cursor-text'
-                    } ${reorder.dragFrom === blk.index ? 'opacity-40' : ''}`}
+                    } ${reorder.dragFrom === blk.index ? 'opacity-40' : ''} ${dimmed ? 'opacity-35' : ''}`}
                   >
                     {!readOnly && (
                       <LiveBlockGutter
@@ -356,17 +332,13 @@ export function LiveMarkdownEditor({
                     />
                   </div>
                 )}
-                {activeSession?.kind === 'new' &&
-                  activeSession.anchor === blk.index &&
-                  renderFocusedEditor(activeSession.draft, 'new')}
+                {activeSession?.kind === 'new' && activeSession.anchor === blk.index && renderFocusedEditor(activeSession.draft, 'new')}
               </Fragment>
             )
           })}
         </div>
 
-        {activeSession?.kind === 'new' &&
-          activeSession.anchor === null &&
-          renderFocusedEditor(activeSession.draft, 'new')}
+        {activeSession?.kind === 'new' && activeSession.anchor === null && renderFocusedEditor(activeSession.draft, 'new')}
 
         {!readOnly && activeSession?.kind !== 'new' && (
           <button

@@ -1,0 +1,231 @@
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
+import { MoreHorizontal, X } from 'lucide-react'
+import { useDocsT } from '../../i18n/m18DocsCopy'
+
+export type OverflowActionId =
+  | 'language'
+  | 'typography'
+  | 'assets'
+  | 'sync'
+  | 'export'
+  | 'format'
+  | 'history'
+  | 'summary'
+  | 'skill'
+  | 'monetize'
+  | 'delete'
+
+export interface OverflowAction {
+  id: OverflowActionId
+  label: string
+  icon: ReactNode
+  /** Rendered at the trailing edge (e.g. a count or an "on" pill). */
+  trailing?: ReactNode
+  disabled?: boolean
+  danger?: boolean
+  onSelect: () => void
+}
+
+function calcAnchoredRect(el: HTMLElement | null, width: number, height: number) {
+  if (!el || typeof window === 'undefined') return { top: 48, left: 24, width }
+  const rect = el.getBoundingClientRect()
+  const clampedW = Math.min(width, Math.max(220, window.innerWidth - 24))
+  const left = Math.max(12, Math.min(rect.right - clampedW, window.innerWidth - clampedW - 12))
+  const top = Math.min(rect.bottom + 6, Math.max(12, window.innerHeight - height - 12))
+  return { top, left, width: clampedW }
+}
+
+export const OVERFLOW_ITEM_CLASS =
+  'flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-xs text-[var(--ink)] hover:bg-[var(--bg-hover)] disabled:opacity-40 cursor-pointer'
+
+/** Borderless 28px icon trigger — the only chrome the single-row header allows. */
+export const HEADER_ICON_BTN_CLASS =
+  'inline-flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer'
+
+export function HeaderIconBtn({
+  testId,
+  label,
+  onClick,
+  pressed,
+  disabled,
+  children,
+  className = '',
+  ref,
+  ...rest
+}: {
+  testId: string
+  label: string
+  onClick: () => void
+  pressed?: boolean
+  disabled?: boolean
+  children: ReactNode
+  className?: string
+  ref?: RefObject<HTMLButtonElement | null>
+} & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onClick' | 'disabled'>) {
+  return (
+    <button
+      ref={ref}
+      type="button"
+      data-testid={testId}
+      aria-label={label}
+      title={label}
+      aria-pressed={pressed}
+      disabled={disabled}
+      onClick={onClick}
+      className={`${HEADER_ICON_BTN_CLASS} ${pressed ? 'bg-[var(--bg-hover)] text-[var(--ink)]' : ''} ${className}`}
+      {...rest}
+    >
+      {children}
+    </button>
+  )
+}
+
+/**
+ * Anchored glass panel with outside-click + Esc dismissal, shared by the `⋯` overflow menu and
+ * the `Aa` typography popover so both behave identically.
+ */
+export function HeaderPopoverSurface({
+  open,
+  onClose,
+  triggerRef,
+  width = 236,
+  height = 360,
+  ariaLabel,
+  testId,
+  role = 'menu',
+  trigger,
+  children,
+}: {
+  open: boolean
+  onClose: () => void
+  triggerRef: RefObject<HTMLButtonElement | null>
+  width?: number
+  height?: number
+  ariaLabel: string
+  testId: string
+  role?: 'menu' | 'dialog'
+  /** The trigger element; the parent owns `open` and wires `onClick` / `aria-expanded` itself. */
+  trigger: ReactNode
+  children: ReactNode
+}) {
+  const panelRef = useRef<HTMLDivElement>(null)
+  const [rect, setRect] = useState({ top: 48, left: 200, width })
+
+  // Measure once per open, in an effect, so no ref is read during render.
+  useEffect(() => {
+    if (!open) return
+    setRect(calcAnchoredRect(triggerRef.current, width, height))
+  }, [height, open, triggerRef, width])
+
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node
+      if (!triggerRef.current?.contains(target) && !panelRef.current?.contains(target)) onClose()
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [onClose, open, triggerRef])
+
+  const panel = open ? (
+    <div
+      ref={panelRef}
+      role={role}
+      aria-label={ariaLabel}
+      data-testid={testId}
+      style={{ top: rect.top, left: rect.left, width: rect.width }}
+      className="weft-glass-float fixed z-[82] rounded-[12px] border border-[var(--line-strong)] p-1.5 text-xs shadow-[var(--shadow-float)]"
+    >
+      {children}
+      <button
+        type="button"
+        data-testid={`${testId}-close`}
+        onClick={onClose}
+        aria-label="Close"
+        className="absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-full text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+      >
+        <X className="h-3 w-3" />
+      </button>
+    </div>
+  ) : null
+
+  return (
+    <>
+      {trigger}
+      {panel && typeof document !== 'undefined' ? createPortal(panel, document.body) : panel}
+    </>
+  )
+}
+
+export function OverflowMenuItem({ action }: { action: OverflowAction }) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      data-testid={`build-overflow-${action.id}`}
+      disabled={action.disabled}
+      onClick={action.onSelect}
+      className={`${OVERFLOW_ITEM_CLASS} ${action.danger ? 'text-[var(--danger)] hover:bg-[var(--danger-bg)]' : ''}`}
+    >
+      <span className="text-[var(--ink-3)]">{action.icon}</span>
+      <span className="min-w-0 flex-1 truncate">{action.label}</span>
+      {action.trailing}
+    </button>
+  )
+}
+
+/**
+ * #25 single-row header overflow (`⋯`). P1 (≥1280px) and P2 (≥1536px) actions stay mounted inline
+ * but `hidden` on narrow viewports; this menu mirrors them so every control is always reachable.
+ */
+export function BuildHeaderOverflowMenu({
+  open,
+  onOpenChange,
+  triggerRef,
+  actions,
+}: {
+  open: boolean
+  onOpenChange: (next: boolean) => void
+  triggerRef: RefObject<HTMLButtonElement | null>
+  actions: OverflowAction[]
+}) {
+  const dt = useDocsT()
+  return (
+    <HeaderPopoverSurface
+      open={open}
+      onClose={() => onOpenChange(false)}
+      triggerRef={triggerRef}
+      width={240}
+      height={380}
+      ariaLabel={dt('headerMoreActions')}
+      testId="build-more-popover"
+      trigger={
+        <button
+          ref={triggerRef}
+          type="button"
+          data-testid="build-more-btn"
+          aria-label={dt('headerMoreActions')}
+          title={dt('headerMoreActions')}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => onOpenChange(!open)}
+          className={HEADER_ICON_BTN_CLASS}
+        >
+          <MoreHorizontal className="h-4 w-4" />
+        </button>
+      }
+    >
+      {actions.map((action) => (
+        <OverflowMenuItem key={action.id} action={action} />
+      ))}
+    </HeaderPopoverSurface>
+  )
+}

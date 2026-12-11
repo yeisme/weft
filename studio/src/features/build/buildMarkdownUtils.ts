@@ -113,28 +113,29 @@ export function buildProjectAssetMaps(
   const assetMetaMap: Record<string, AssetPreviewMeta> = {}
   for (const a of vaultAssets) {
     if (a.title) assetTitleMap[a.id] = a.title
-    assetMetaMap[a.id] = {
-      title: a.title,
-      media_kind: a.blob?.media_kind,
-      tags: (a.tags ?? []).map(formatTagLabel),
-      thumb_url: a.thumb_url,
-      summary: a.summary,
-    }
+    assetMetaMap[a.id] = toAssetMeta(a)
   }
   for (const link of projectAssets) {
     const a = link.asset
     if (a?.title) assetTitleMap[link.asset_id] = a.title
-    if (a) {
-      assetMetaMap[link.asset_id] = {
-        title: a.title,
-        media_kind: a.blob?.media_kind,
-        tags: (a.tags ?? []).map(formatTagLabel),
-        thumb_url: a.thumb_url,
-        summary: a.summary,
-      }
-    }
+    if (a) assetMetaMap[link.asset_id] = toAssetMeta(a)
   }
   return { assetTitleMap, assetMetaMap }
+}
+
+/** Preview metadata for inline chips, hover cards and bookmark blocks. */
+export function toAssetMeta(a: AssetDTO): AssetPreviewMeta {
+  return {
+    title: a.title,
+    media_kind: a.blob?.media_kind,
+    tags: (a.tags ?? []).map(formatTagLabel),
+    thumb_url: a.thumb_url,
+    summary: a.summary,
+    source_type: a.source_type,
+    source_url: a.source_url,
+    excerpt: a.excerpt,
+    preview_url: a.preview_url,
+  }
 }
 
 export function downloadMarkdownFile(filename: string, content: string): void {

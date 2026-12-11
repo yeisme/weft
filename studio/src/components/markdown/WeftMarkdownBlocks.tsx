@@ -2,6 +2,8 @@ import { AlertTriangle, ChevronRight, Copy, Info, Lightbulb, ShieldAlert } from 
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
 import { AssetPreviewCard, type AssetPreviewMeta } from './AssetRefChip'
+import { BookmarkBlock } from './BookmarkBlock'
+import { CalloutShell, CALLOUT_COLLAPSE_CSS, type CalloutTone } from './CalloutShell'
 import { MarkdownAudioEmbed } from './MarkdownAudioEmbed'
 import { parseMarkdownBlocks, type CalloutKind, type MdBlock } from './markdownBlocks'
 import { ALERT_META, type AlertKind, type NonAssetEntityKind } from './markdownTokens'
@@ -36,10 +38,17 @@ function renderAlertIcon(kind: AlertKind) {
   }
 }
 
-const CALLOUT_STYLE: Record<CalloutKind, { border: string; bg: string; color: string }> = {
-  note: { border: 'var(--signal-border)', bg: 'var(--signal-bg)', color: 'var(--signal)' },
-  tip: { border: 'var(--ok-border)', bg: 'var(--ok-bg)', color: 'var(--ok)' },
-  warn: { border: 'var(--star-border)', bg: 'var(--star-bg)', color: 'var(--star)' },
+const CALLOUT_TONE: Record<CalloutKind, CalloutTone> = { note: 'note', tip: 'tip', warn: 'warn' }
+const ALERT_TONE: Record<AlertKind, CalloutTone> = {
+  NOTE: 'note',
+  TIP: 'tip',
+  IMPORTANT: 'important',
+  WARNING: 'warning',
+  CAUTION: 'caution',
+}
+
+function isWebClip(meta: AssetPreviewMeta | undefined): boolean {
+  return meta?.source_type === 'web' || (meta?.source_type === undefined && Boolean(meta?.source_url))
 }
 
 export function WeftMarkdownBlocks({
@@ -65,6 +74,7 @@ export function WeftMarkdownBlocks({
     onEntityClick,
     onTagClick,
     assetTitleMap,
+    assetMetaMap,
   }
 
   const renderNested = (body: string, nestedPrefix: string) => (
@@ -84,6 +94,7 @@ export function WeftMarkdownBlocks({
 
   return (
     <>
+      {keyPrefix === 'blk' && <style aria-hidden="true">{CALLOUT_COLLAPSE_CSS}</style>}
       {blocks.map((blk, bIdx) => {
         const k = `${keyPrefix}-${bIdx}`
 
@@ -92,12 +103,12 @@ export function WeftMarkdownBlocks({
             <div
               key={k}
               data-testid="weft-md-frontmatter"
-              className="mb-3 flex flex-wrap items-center gap-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 py-2"
+              className="mb-3 flex flex-wrap items-center gap-1.5 rounded-[var(--radius-chip)] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 py-2"
             >
               {blk.entries.map((entry) => (
                 <span
                   key={`${entry.key}-${entry.value}`}
-                  className="inline-flex items-center gap-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px]"
+                  className="inline-flex items-center gap-1 rounded-[var(--radius-micro)] border border-[var(--line)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px]"
                 >
                   <span className="font-mono text-[10px] text-[var(--ink-3)]">{entry.key}</span>
                   <span className="font-medium text-[var(--ink)]">{entry.value}</span>
@@ -114,52 +125,37 @@ export function WeftMarkdownBlocks({
         if (blk.type === 'hr') return <hr key={k} />
 
         if (blk.type === 'asset_card') {
+          const meta = assetMetaMap?.[blk.assetId]
           const cardTitle = blk.label || assetTitleMap?.[blk.assetId]
+          if (isWebClip(meta)) {
+            return <BookmarkBlock key={k} assetId={blk.assetId} title={cardTitle} meta={meta} onInspect={onAssetClick} />
+          }
           return (
             <MarkdownAudioEmbed
               key={k}
               assetId={blk.assetId}
               title={cardTitle}
-              meta={assetMetaMap?.[blk.assetId]}
+              meta={meta}
               onInspect={onAssetClick}
-              fallback={
-                <AssetPreviewCard
-                  assetId={blk.assetId}
-                  title={cardTitle}
-                  meta={assetMetaMap?.[blk.assetId]}
-                  onInspect={onAssetClick}
-                />
-              }
+              fallback={<AssetPreviewCard assetId={blk.assetId} title={cardTitle} meta={meta} onInspect={onAssetClick} />}
             />
           )
         }
 
         if (blk.type === 'callout') {
-          const style = CALLOUT_STYLE[blk.kind]
-          const defaultLabel =
-            blk.kind === 'tip'
-              ? ct('md.calloutTip')
-              : blk.kind === 'warn'
-                ? ct('md.calloutWarn')
-                : ct('md.calloutNote')
-          const CalloutIcon =
-            blk.kind === 'tip' ? Lightbulb : blk.kind === 'warn' ? AlertTriangle : Info
+          const tone = CALLOUT_TONE[blk.kind]
+          const defaultLabel = blk.kind === 'tip' ? ct('md.calloutTip') : blk.kind === 'warn' ? ct('md.calloutWarn') : ct('md.calloutNote')
+          const Icon = blk.kind === 'tip' ? Lightbulb : blk.kind === 'warn' ? AlertTriangle : Info
           return (
-            <div
+            <CalloutShell
               key={k}
-              data-testid={`weft-callout-${blk.kind}`}
-              className="my-2.5 rounded-[6px] border p-3 text-xs leading-relaxed"
-              style={{ borderColor: style.border, backgroundColor: style.bg }}
-            >
-              <div
-                className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold"
-                style={{ color: style.color }}
-              >
-                <CalloutIcon className="h-3.5 w-3.5 shrink-0 stroke-[1.5]" />
-                <span>{blk.title || defaultLabel}</span>
-              </div>
-              <div className="text-[var(--ink)]">{renderNested(blk.body, `${k}-c`)}</div>
-            </div>
+              tone={tone}
+              fold={null}
+              testId={`weft-callout-${blk.kind}`}
+              label={blk.title || defaultLabel}
+              icon={<Icon className="h-3.5 w-3.5 shrink-0 stroke-[1.5]" />}
+              body={renderNested(blk.body, `${k}-c`)}
+            />
           )
         }
 
@@ -168,11 +164,11 @@ export function WeftMarkdownBlocks({
             <details
               key={k}
               data-testid="weft-md-details"
-              className="group my-2.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)]"
+              className="group my-2.5 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--bg-canvas)]"
             >
               <summary
                 onClick={(e) => e.stopPropagation()}
-                className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2 text-xs font-medium text-[var(--ink)] select-none"
+                className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2 text-xs font-medium text-[var(--ink)] select-none [&::-webkit-details-marker]:hidden"
               >
                 <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)] transition-transform group-open:rotate-90" />
                 <span>{renderInlineMarkdown(blk.summary, `${k}-sum`, inlineHandlers)}</span>
@@ -201,7 +197,7 @@ export function WeftMarkdownBlocks({
                       e.stopPropagation()
                       onCopySection(sec.rawMarkdown)
                     }}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-[4px] border border-[var(--line)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] font-normal text-[var(--ink-3)] opacity-0 transition-opacity hover:text-[var(--ink)] group-hover:opacity-100 cursor-pointer"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-micro)] border border-[var(--line)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] font-normal text-[var(--ink-3)] opacity-0 transition-opacity hover:text-[var(--ink)] group-hover:opacity-100 cursor-pointer"
                   >
                     <Copy className="h-2.5 w-2.5" />
                     <span>{t('markdown.copySection')}</span>
@@ -216,64 +212,22 @@ export function WeftMarkdownBlocks({
 
         if (blk.type === 'alert') {
           const meta = ALERT_META[blk.kind]
-          const collapsible = blk.fold !== null
-          const header = (
-            <>
-              {renderAlertIcon(blk.kind)}
-              <span className="min-w-0 flex-1 truncate">
-                {blk.title
-                  ? renderInlineMarkdown(blk.title, `${k}-at`, inlineHandlers)
-                  : isZh
-                    ? meta.labelZh
-                    : meta.labelEn}
-              </span>
-              {collapsible && (
-                <ChevronRight className="h-3 w-3 shrink-0 transition-transform group-open:rotate-90" />
-              )}
-            </>
-          )
-          const headerClass = 'flex items-center gap-1.5 text-[11px] font-semibold tracking-wide'
           const body = blk.body.trim() ? (
             <div className="text-[var(--ink)] [&>p:first-child]:mt-0 [&>p:last-child]:mb-0">
               {renderNested(blk.body, `${k}-al`)}
             </div>
           ) : null
-          const testId = `weft-alert-${blk.kind.toLowerCase()}`
-          const style = { borderColor: meta.border, backgroundColor: meta.bg }
-          if (!collapsible) {
-            return (
-              <div
-                key={k}
-                data-testid={testId}
-                className="my-2.5 rounded-[6px] border p-2.5 text-xs leading-relaxed"
-                style={style}
-              >
-                <div className={`${headerClass} ${body ? 'mb-1' : ''}`} style={{ color: meta.color }}>
-                  {header}
-                </div>
-                {body}
-              </div>
-            )
-          }
           return (
-            <details
+            <CalloutShell
               key={k}
-              open={blk.fold === 'open'}
-              data-testid={testId}
-              data-collapsible="true"
-              className="group my-2.5 rounded-[6px] border text-xs leading-relaxed"
-              style={style}
-            >
-              <summary
-                title={t('mdx.calloutToggle')}
-                onClick={(e) => e.stopPropagation()}
-                className={`${headerClass} cursor-pointer list-none p-2.5 select-none`}
-                style={{ color: meta.color }}
-              >
-                {header}
-              </summary>
-              {body && <div className="px-2.5 pb-2.5">{body}</div>}
-            </details>
+              tone={ALERT_TONE[blk.kind]}
+              fold={blk.fold}
+              testId={`weft-alert-${blk.kind.toLowerCase()}`}
+              label={blk.title ? renderInlineMarkdown(blk.title, `${k}-at`, inlineHandlers) : isZh ? meta.labelZh : meta.labelEn}
+              icon={renderAlertIcon(blk.kind)}
+              body={body}
+              bodyClassName="px-3 pb-2.5 empty:hidden"
+            />
           )
         }
 
@@ -328,14 +282,8 @@ export function WeftMarkdownBlocks({
                       checked={item.checked}
                       readOnly={!onToggleTask}
                       onClick={(e) => e.stopPropagation()}
-                      onChange={
-                        onToggleTask
-                          ? () => onToggleTask(item.lineIndex, !item.checked)
-                          : undefined
-                      }
-                      className={`h-3.5 w-3.5 rounded-[3px] accent-[var(--signal)] ${
-                        onToggleTask ? 'cursor-pointer' : ''
-                      }`}
+                      onChange={onToggleTask ? () => onToggleTask(item.lineIndex, !item.checked) : undefined}
+                      className={`h-3.5 w-3.5 rounded-[3px] accent-[var(--signal)] ${onToggleTask ? 'cursor-pointer' : ''}`}
                     />
                   )}
                   <span className={item.checked ? 'text-[var(--ink-3)] line-through' : undefined}>

@@ -305,7 +305,7 @@ describe('BuildProjectSwitcher, MarkdownFormatBar, PackAuditRing & BuildPage', (
     expect(onFocusCheckout).toHaveBeenCalledTimes(1)
   })
 
-  it('renders BuildPage with 2-row header, LiveMarkdownEditor default mode, @ and / popovers, task sync & Cmd+S save', async () => {
+  it('renders BuildPage with a single-row header, LiveMarkdownEditor default mode, @ and / popovers, task sync & Cmd+S save', async () => {
     const patchCalls: Array<{ url: string; body: string }> = []
     const syncCalls: string[] = []
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -384,7 +384,8 @@ describe('BuildProjectSwitcher, MarkdownFormatBar, PackAuditRing & BuildPage', (
     await waitFor(() => {
       expect(screen.getByTestId('build-page')).toBeInTheDocument()
       expect(screen.getByTestId('build-header-row-1')).toBeInTheDocument()
-      expect(screen.getByTestId('build-header-row-2')).toBeInTheDocument()
+      // #25: the second header row is intentionally retired (M18 blueprint §4.5, update 1/3).
+      expect(screen.queryByTestId('build-header-row-2')).toBeNull()
       expect(screen.getByTestId('build-project-switcher-trigger')).toBeInTheDocument()
       expect(screen.getByTestId('live-markdown-editor')).toBeInTheDocument()
     })
@@ -700,11 +701,16 @@ describe('ProjectRevisionsDrawer: history, preview and reversible restore', () =
     fireEvent.keyDown(textarea, { key: 'Escape' })
     expect(screen.getByTestId('build-save-status')).toHaveAttribute('data-state', 'dirty')
 
-    // 3) restore rev_1
+    // 3) restore rev_1 — #32 requires an explicit confirmation step before anything is sent
     fireEvent.click(screen.getByTestId('build-history-btn'))
     await screen.findByTestId('revision-item-rev_1')
     expect(screen.getByTestId('revision-diff-rev_1')).toHaveTextContent('+3 −2 行 · 共 3 行')
+    expect(screen.queryByTestId('revision-restore-confirm-rev_1')).toBeNull()
     fireEvent.click(screen.getByTestId('revision-restore-rev_1'))
+    const confirm = screen.getByTestId('revision-restore-confirm-rev_1')
+    expect(confirm).toHaveTextContent('将新增 3 行、删除 2 行')
+    expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/revisions/rev_1:restore'))).toBe(false)
+    fireEvent.click(screen.getByTestId('revision-restore-accept-rev_1'))
     await waitFor(() => expect(screen.queryByTestId('revisions-drawer')).toBeNull())
     expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/revisions/rev_1:restore'))).toBe(true)
     expect(screen.getByText('旧版本的段落')).toBeInTheDocument()

@@ -620,13 +620,14 @@ describe('Selection bubble helpers', () => {
     const tZh = (key: Parameters<typeof formatTranslation>[1], params?: Record<string, string | number>) =>
       formatTranslation('zh-CN', key, params)
     const ids = (query: string) => buildSlashItems(tZh, query).map((item) => item.id)
-    expect(buildSlashItems(tZh)).toHaveLength(12)
+    expect(buildSlashItems(tZh)).toHaveLength(13)
     expect(ids('heading')).toEqual(['h1', 'h2', 'h3'])
     expect(ids('标题')).toEqual(['h1', 'h2', 'h3'])
     expect(ids('表格')).toEqual(['table'])
     expect(ids('callout')).toEqual(['callout-note', 'callout-tip', 'callout-warn'])
     expect(ids('音频')).toEqual(['asset'])
     expect(ids('折叠')).toEqual(['toggle'])
+    expect(ids('书签')).toEqual(['bookmark']) // #30 /bookmark joins the shared catalogue
     expect(ids('zzzz')).toEqual([])
   })
 })
@@ -669,7 +670,7 @@ describe('LiveMarkdownEditor: / slash menu, selection bubble, block gutter and u
 
     fireEvent.change(ta, { target: { value: '/' } })
     const menu = await screen.findByTestId('markdown-slash-menu')
-    expect(within(menu).getAllByRole('option')).toHaveLength(12)
+    expect(within(menu).getAllByRole('option')).toHaveLength(13)
     expect(screen.getByTestId('slash-option-h1')).toHaveAttribute('aria-selected', 'true')
 
     fireEvent.keyDown(ta, { key: 'ArrowDown' })
