@@ -5,7 +5,8 @@ import { listProjects } from '../../api/endpoints/projects'
 import type { CreatorSkillDTO } from '../../api/types.gen'
 import { formatReadableWeftRef } from '../../components/markdown/markdownTokens'
 import { fetchAllMentionCandidates } from '../../components/markdown/mentionSources'
-import { localizeSkillMeta, type TranslatorFn } from '../../i18n'
+import { localizeSkillMeta, useI18nStore, type TranslatorFn } from '../../i18n'
+import { translateAgentCopy } from '../../i18n/m18AgentCopy'
 import { queryKeys } from '../../state/queryClient'
 import { FALLBACK_BUILTIN_SKILLS } from './agentLabels'
 
@@ -34,6 +35,11 @@ export interface AgentSlashItem {
   promptTemplate?: string
   action?: 'undo' | 'new_task' | 'new_topic' | 'add_canvas_note' | 'research'
   isSkill?: boolean
+  /**
+   * Prompt-only command: choosing it writes `promptTemplate` into the composer (after any text the user
+   * already typed) instead of selecting a skill.
+   */
+  fillPrompt?: boolean
 }
 
 export interface AgentComposerTrigger {
@@ -148,6 +154,7 @@ export function buildAgentSlashItems(
   skills: readonly CreatorSkillDTO[],
   t: TranslatorFn,
 ): AgentSlashItem[] {
+  const locale = useI18nStore.getState().locale
   const builtins: AgentSlashItem[] = [
     {
       id: 'summarize',
@@ -207,6 +214,31 @@ export function buildAgentSlashItems(
       label: '/undo',
       description: t('agentBar.cmdUndo'),
       action: 'undo',
+    },
+    // M19 Wave 2A: ask for output this app can draw inline (SVG fence, `weft-ui` card, LaTeX).
+    {
+      id: 'diagram',
+      command: '/diagram',
+      label: '/diagram',
+      description: translateAgentCopy(locale, 'cmdDiagram'),
+      promptTemplate: translateAgentCopy(locale, 'presetSvgPrompt'),
+      fillPrompt: true,
+    },
+    {
+      id: 'chart',
+      command: '/chart',
+      label: '/chart',
+      description: translateAgentCopy(locale, 'cmdChart'),
+      promptTemplate: translateAgentCopy(locale, 'presetCardPrompt'),
+      fillPrompt: true,
+    },
+    {
+      id: 'math',
+      command: '/math',
+      label: '/math',
+      description: translateAgentCopy(locale, 'cmdMath'),
+      promptTemplate: translateAgentCopy(locale, 'presetMathPrompt'),
+      fillPrompt: true,
     },
   ]
 

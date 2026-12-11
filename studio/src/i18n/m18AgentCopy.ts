@@ -22,6 +22,24 @@ const en = {
   sectionLibrary: 'Library',
   sectionMusic: 'Music',
   sectionBuild: 'Build',
+  // M19 Wave 2A · agent reply → open document, and format-aware prompts
+  insertToDoc: 'Insert to doc',
+  insertHint: 'Append this reply to “{title}”',
+  inserted: 'Inserted into “{title}”',
+  insertReadonly: 'This document is read-only',
+  insertUnavailable: 'Open a document in Build first',
+  insertUndoLabel: 'Insert agent reply',
+  presetSvgLabel: 'SVG diagram',
+  presetCardLabel: 'Metrics card',
+  presetMathLabel: 'LaTeX math',
+  presetSvgPrompt:
+    'Draw an SVG diagram of the current document’s structure. Reply with one ```svg block: an <svg viewBox="…"> with no scripts, currentColor for lines and text, and style="fill:var(--signal)" for accents.',
+  presetCardPrompt:
+    'Summarize the key numbers as a ```weft-ui JSON block, e.g. {"type":"metrics","items":[{"label":"…","value":"…","delta":"+12%"}]} (also "bar-chart", "comparison", "timeline", "cards").',
+  presetMathPrompt: 'Explain the derivation step by step with LaTeX: inline $…$ and display $$…$$ blocks only.',
+  cmdDiagram: 'Draw an SVG diagram',
+  cmdChart: 'Make a metrics / chart card',
+  cmdMath: 'Explain with LaTeX formulas',
 } as const
 
 export type M18AgentKey = keyof typeof en
@@ -47,6 +65,23 @@ const zhCN: Record<M18AgentKey, string> = {
   sectionLibrary: '资产库',
   sectionMusic: '音乐',
   sectionBuild: '文档',
+  insertToDoc: '插入文档',
+  insertHint: '将这条回复追加到「{title}」',
+  inserted: '已插入「{title}」',
+  insertReadonly: '该文档为只读',
+  insertUnavailable: '请先在文档页打开一篇文档',
+  insertUndoLabel: '插入 Agent 回复',
+  presetSvgLabel: 'SVG 图解',
+  presetCardLabel: '指标卡片',
+  presetMathLabel: 'LaTeX 公式',
+  presetSvgPrompt:
+    '把当前文档的结构画成一张 SVG 图解。只用一个 ```svg 代码块回复：带 viewBox 的 <svg>，不含脚本，线条与文字用 currentColor，强调色用 style="fill:var(--signal)"。',
+  presetCardPrompt:
+    '把关键数字整理成一个 ```weft-ui JSON 代码块，例如 {"type":"metrics","items":[{"label":"…","value":"…","delta":"+12%"}]}（还支持 "bar-chart"、"comparison"、"timeline"、"cards"）。',
+  presetMathPrompt: '请用 LaTeX 逐步推导：行内公式用 $…$，独立公式用 $$…$$，不要使用其他分隔符。',
+  cmdDiagram: '画一张 SVG 图解',
+  cmdChart: '生成指标 / 图表卡片',
+  cmdMath: '用 LaTeX 公式讲解',
 }
 
 export const m18AgentCopy = { 'zh-CN': zhCN, en } as const

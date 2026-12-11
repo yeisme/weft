@@ -18,6 +18,7 @@ import { useUIStore } from '../../state/ui'
 import { useUndoStore } from '../../state/undoStore'
 import { PackAuditRing } from '../monetize/PackAuditRing'
 import { AssetInspector } from '../vault/AssetInspector'
+import { insertIntoBuildDocument } from './buildDocInsert'
 import { BuildDocumentInspector } from './BuildDocumentInspector'
 import { BuildPage } from './BuildPage'
 import { BuildProjectSwitcher } from './BuildProjectSwitcher'
@@ -1892,5 +1893,59 @@ describe('M19 Lane B · Notion-style Properties panel is the document’s YAML h
     fireEvent.keyDown(window, { key: 's', metaKey: true })
     await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
     expect(patchedDoc(calls)).toBe('---\nproperty:\n---\n\n# 暖纸设计套件\n\nweft://asset/ast_hero')
+  })
+})
+
+describe('M19 Wave 2A · the Agent thread appends to the open document through the editor\'s own undo stack', () => {
+  const SVG_REPLY = '```svg\n<svg viewBox="0 0 4 4"><rect width="4" height="4"/></svg>\n```'
+
+  it('appends a reply as a new block (rendered, undoable, redoable) and stops once the editor is gone', async () => {
+    mockProjectApi([], undefined, STRUCTURED_PROJECT)
+    const view = renderBuildPage()
+    await waitFor(() => expect(useUIStore.getState().activeBuildDocument).not.toBeNull())
+    await screen.findByTestId('live-markdown-editor')
+    expect(screen.queryByTestId('weft-svg-block')).toBeNull()
+
+    let result = ''
+    act(() => {
+      result = insertIntoBuildDocument(SVG_REPLY)
+    })
+    expect(result).toBe('inserted')
+    expect(await screen.findByTestId('weft-svg-block')).toBeInTheDocument()
+    const entry = useUndoStore.getState().past.at(-1)
+    expect(entry).toMatchObject({ scope: 'markdown', label: '插入 Agent 回复' })
+
+    await act(async () => {
+      await useUndoStore.getState().undo()
+    })
+    expect(screen.queryByTestId('weft-svg-block')).toBeNull()
+    await act(async () => {
+      await useUndoStore.getState().redo()
+    })
+    expect(await screen.findByTestId('weft-svg-block')).toBeInTheDocument()
+
+    // Two inserts in a row are two undo steps (never coalesced into one), so each can be taken back alone.
+    act(() => {
+      insertIntoBuildDocument('A second reply')
+      insertIntoBuildDocument('A third reply')
+    })
+    expect(useUndoStore.getState().past.filter((e) => e.label === '插入 Agent 回复')).toHaveLength(3)
+
+    view.unmount()
+    expect(insertIntoBuildDocument('late')).toBe('unavailable')
+  })
+
+  it('refuses to touch a read-only document', async () => {
+    useUIStore.setState({ daemonReadonly: true })
+    mockProjectApi([], undefined, STRUCTURED_PROJECT)
+    renderBuildPage()
+    await waitFor(() => expect(useUIStore.getState().activeBuildDocument).not.toBeNull())
+    let result = ''
+    act(() => {
+      result = insertIntoBuildDocument(SVG_REPLY)
+    })
+    expect(result).toBe('readonly')
+    expect(screen.queryByTestId('weft-svg-block')).toBeNull()
+    expect(useUndoStore.getState().past).toHaveLength(0)
   })
 })

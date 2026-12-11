@@ -40,6 +40,24 @@ describe('M18 Lane 6 agent & shortcuts copy', () => {
     expect(translateAgentCopy('fr' as never, 'beforeLabel')).toBe('Before')
   })
 
+  it('M19 Wave 2A: insert-to-doc copy interpolates the document title in both locales', () => {
+    expect(translateAgentCopy('en', 'inserted', { title: 'Roadmap' })).toBe('Inserted into “Roadmap”')
+    expect(translateAgentCopy('zh-CN', 'inserted', { title: '路线图' })).toBe('已插入「路线图」')
+    expect(translateAgentCopy('en', 'insertHint', { title: 'Roadmap' })).toBe('Append this reply to “Roadmap”')
+    expect(translateAgentCopy('zh-CN', 'insertToDoc')).toBe('插入文档')
+  })
+
+  it('M19 Wave 2A: the visual prompts are honest about the formats this app can draw', () => {
+    for (const locale of ['en', 'zh-CN'] as const) {
+      const copy = m18AgentCopy[locale]
+      expect(copy.presetSvgPrompt).toContain('```svg')
+      expect(copy.presetSvgPrompt).toContain('viewBox')
+      expect(copy.presetCardPrompt).toContain('```weft-ui')
+      for (const kind of ['metrics', 'bar-chart', 'comparison', 'timeline', 'cards']) expect(copy.presetCardPrompt).toContain(kind)
+      expect(copy.presetMathPrompt).toContain('$$')
+    }
+  })
+
   it('useAgentT follows studio locale with stable function identity per locale', () => {
     setStudioLocale('en')
     const { result, rerender } = renderHook(() => useAgentT())

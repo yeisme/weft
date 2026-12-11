@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { updateProject } from '../../api/endpoints/projects'
 import type { CreatorProjectDTO } from '../../api/types.gen'
+import { appendSourceBlock } from '../../components/markdown/liveMarkdownBlocks'
 import { prefersReducedMotion } from '../../components/markdown/MarkdownOutlineRail'
 import {
   parseMarkdownBlocks,
@@ -9,9 +10,11 @@ import {
   type FrontmatterEntry,
 } from '../../components/markdown/markdownBlocks'
 import { formatReadableWeftRef } from '../../components/markdown/markdownTokens'
+import { useAgentT } from '../../i18n/m18AgentCopy'
 import { useUIStore } from '../../state/ui'
 import { applyMarkdownSnippet } from './buildMarkdownUtils'
 import { BuildHeader } from './BuildHeader'
+import { registerBuildDocInserter, type BuildDocInsertResult } from './buildDocInsert'
 import { useDocsT } from '../../i18n/m18DocsCopy'
 import { ProjectCoverBanner } from './ProjectCoverBanner'
 import { ProjectDocumentBody } from './ProjectDocumentBody'
@@ -54,6 +57,7 @@ export interface ProjectEditorProps {
 export function ProjectEditor(props: ProjectEditorProps) {
   const { project, readOnly, onUpdated, onDelete } = props
   const dt = useDocsT()
+  const agentT = useAgentT()
   const pushToast = useUIStore((s) => s.pushToast)
   const setActiveBuildDocument = useUIStore((s) => s.setActiveBuildDocument)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -72,6 +76,24 @@ export function ProjectEditor(props: ProjectEditorProps) {
     setActiveBuildDocument({ projectId: project.id, title: draft.title, frontmatterEntries, linkedAssetsCount })
   }, [draft.title, frontmatterEntries, linkedAssetsCount, project.id, setActiveBuildDocument])
   useEffect(() => () => setActiveBuildDocument(null), [setActiveBuildDocument])
+
+  // The Agent thread's "Insert to doc": append the reply as a new block — one undo step, so ⌘Z takes it back.
+  const insertSeq = useRef(0)
+  const { commitDoc } = undo
+  const insertAgentReply = useCallback(
+    (markdown: string): BuildDocInsertResult => {
+      if (readOnly) return 'readonly'
+      commitDoc((prev) => appendSourceBlock(prev, markdown), agentT('insertUndoLabel'), `agent-insert-${(insertSeq.current += 1)}`)
+      // Land on what was just added (the document grows at its end).
+      requestAnimationFrame(() => {
+        const el = docScrollRef.current
+        if (el && typeof el.scrollTo === 'function') el.scrollTo({ top: el.scrollHeight, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+      })
+      return 'inserted'
+    },
+    [agentT, commitDoc, readOnly],
+  )
+  useEffect(() => registerBuildDocInserter(project.id, insertAgentReply), [project.id, insertAgentReply])
 
   const scrollDocToTop = useCallback(() => {
     const el = docScrollRef.current

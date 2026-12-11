@@ -5,14 +5,17 @@
 // the document's own typography; the prefix is structure the model owns. Everything here is
 // string-in / string-out so every edit (Enter, Backspace, list continuation, marker-safe splits)
 // is unit-testable and serialises back to canonical Markdown without a DOM.
+import { INLINE_MATH_SOURCE, parseInlineMath, startsDisplayMath } from './mathSyntax'
 import { HIGHLIGHT_RE_SOURCE, parseAlertMarker } from './markdownTokens'
 
 /**
  * The inline formats the renderer understands, in match order. `WeftMarkdownInline` renders with
  * this exact source, and the editor tokenises with it too, so what you edit is what is rendered.
+ * Math (`$x$`, `$$x$$`, the `\$` escape) comes first on purpose: a formula such as `$a*b + c*d$` must
+ * be consumed whole before `*…*` can read its stars as emphasis.
  */
 export const INLINE_FMT_SOURCE =
-  String.raw`(${HIGHLIGHT_RE_SOURCE}|` +
+  String.raw`(${HIGHLIGHT_RE_SOURCE}|${INLINE_MATH_SOURCE}|` +
   String.raw`\`[^\`]+\`|@\[[^\]]+\]\(weft:\/\/(?:asset|task|topic|module)\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\)|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|~~[^~]+~~|\*[^*]+\*)`
 
 export type RichKind = 'paragraph' | 'heading' | 'quote' | 'ul' | 'ol'
@@ -45,7 +48,7 @@ const STANDALONE_ASSET_RE = /^(?:@\[[^\]]+\]\()?weft:\/\/asset\/[a-zA-Z0-9_-]+(?
 /** Lines that open another block kind; a paragraph may not contain one after its first line. */
 const BLOCK_STARTER_RE =
   /^(#{1,4}\s|```|>\s?|[-*+]\s|\d+\.\s|-{3,}$|\*{3,}$|_{3,}$|:::(?:note|tip|warn|warning)\b|<details(?:\s+open)?\s*>)/i
-/** First lines that belong to a dedicated block editor (code, callout, details, rule, asset card). */
+/** First lines that belong to a dedicated block editor (code, callout, details, rule, asset card; display math via `startsDisplayMath`). */
 const DEDICATED_START_RE = /^(```|:::(?:note|tip|warn|warning)\b|<details(?:\s+open)?\s*>|-{3,}$|\*{3,}$|_{3,}$)/i
 
 function isTableSeparator(line: string): boolean {
@@ -80,7 +83,7 @@ export function parseRichBlock(raw: string): RichModel | null {
   if (lines.some((l) => l.trim() === '')) return null
   const first = lines[0]
   const trimmed = first.trim()
-  if (DEDICATED_START_RE.test(trimmed) || STANDALONE_ASSET_RE.test(trimmed)) return null
+  if (DEDICATED_START_RE.test(trimmed) || STANDALONE_ASSET_RE.test(trimmed) || startsDisplayMath(lines, 0)) return null
 
   const heading = HEADING_RE.exec(first)
   if (heading) {
@@ -98,7 +101,7 @@ export function parseRichBlock(raw: string): RichModel | null {
     return items ? { kind: ordered ? 'ol' : 'ul', level: 0, lines: items } : null
   }
   if (lines.length > 1 && (first.includes('|') && isTableSeparator(lines[1]))) return null
-  if (lines.slice(1).some((l) => isBlockStarter(l.trim()))) return null
+  if (lines.slice(1).some((l, k) => isBlockStarter(l.trim()) || startsDisplayMath(lines, k + 1))) return null
   return { kind: 'paragraph', level: 0, lines: [{ prefix: '', text: src }] }
 }
 
@@ -141,18 +144,24 @@ function lineStartOffset(model: RichModel, line: number): number {
   return model.lines.slice(0, line).reduce((sum, l) => sum + l.prefix.length + l.text.length + 1, 0)
 }
 
-interface InlineToken {
+export interface InlineToken {
   start: number
   end: number
   raw: string
 }
 
-function inlineTokens(text: string): InlineToken[] {
+/**
+ * Every inline construct of `text`, in order — the ONE scanner behind both the renderer and the
+ * editor's caret splitting. A `$…$` span that matches the shape but fails the math rules (prose
+ * about money) is not a token: the `$` stays literal and scanning resumes one character later.
+ */
+export function scanInlineFormats(text: string): InlineToken[] {
   const re = new RegExp(INLINE_FMT_SOURCE, 'g')
   const out: InlineToken[] = []
   let m = re.exec(text)
   while (m !== null) {
-    out.push({ start: m.index, end: m.index + m[0].length, raw: m[0] })
+    if (m[0].startsWith('$') && !parseInlineMath(m[0])) re.lastIndex = m.index + 1
+    else out.push({ start: m.index, end: m.index + m[0].length, raw: m[0] })
     m = re.exec(text)
   }
   return out
@@ -173,7 +182,7 @@ export function wrapInline(open: string, inner: string, close = open): string {
  */
 export function splitInlineAt(text: string, p: number): [string, string] {
   const at = Math.max(0, Math.min(text.length, p))
-  for (const tok of inlineTokens(text)) {
+  for (const tok of scanInlineFormats(text)) {
     if (at <= tok.start) break
     if (at >= tok.end) continue
     const { raw, start, end } = tok

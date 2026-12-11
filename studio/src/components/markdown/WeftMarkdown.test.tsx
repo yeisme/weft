@@ -2024,10 +2024,66 @@ describe('Lane B file budget', () => {
       'WeftMarkdownBlocks',
       'WeftMarkdownInline',
       'MarkdownSlashMenu',
+      // M19 Wave 2A
+      'MarkdownMath',
+      'MarkdownSvgBlock',
+      'MarkdownGenerativeUiBlock',
+      'GenerativeUiParts',
+      'HtmlPreviewFrame',
+      'MarkdownEmbedFrame',
+      'MarkdownVideoEmbed',
     ]
     for (const name of files) {
       const lines = (readFileSync(`src/components/markdown/${name}.tsx`, 'utf8') as string).split('\n').length
       expect(lines, `${name}.tsx`).toBeLessThanOrEqual(400)
     }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// M19 Wave 2A — LaTeX must survive the rich editor byte for byte
+// ---------------------------------------------------------------------------
+describe('LiveMarkdownEditor · LaTeX and prices through the rich surface', () => {
+  const DOC = 'Euler $e^{i\\pi}+1=0$ costs $19.99 or \\$5, and $a*b + c*d$'
+
+  beforeEach(() => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => jsonResponse({ items: [] }))
+  })
+
+  it('shows formulas as atoms that remember their source, and leaves a price as ordinary text', () => {
+    renderLive(DOC)
+    fireEvent.click(screen.getByTestId('live-md-block-0'))
+    const host = richHost()
+    expect(Array.from(host.querySelectorAll('[data-md-atom]')).map((a) => a.getAttribute('data-md-src'))).toEqual([
+      '$e^{i\\pi}+1=0$',
+      '\\$',
+      '$a*b + c*d$',
+    ])
+    expect(textNodeOf(host, '19.99').nodeValue).toContain('costs $19.99 or ')
+    expect(docOf()).toBe(DOC) // opening the surface is not an edit
+  })
+
+  it('typing around formulas, prices and the \\$ escape rewrites only what was typed', () => {
+    renderLive(DOC)
+    fireEvent.click(screen.getByTestId('live-md-block-0'))
+    const host = richHost()
+    const mid = textNodeOf(host, '19.99')
+    mid.nodeValue = (mid.nodeValue ?? '').replace('or ', 'or really ')
+    fireEvent.input(host)
+    expect(docOf()).toBe('Euler $e^{i\\pi}+1=0$ costs $19.99 or really \\$5, and $a*b + c*d$')
+    const head = textNodeOf(host, 'Euler')
+    head.nodeValue = 'Hello Euler '
+    fireEvent.input(host)
+    expect(docOf()).toBe('Hello Euler $e^{i\\pi}+1=0$ costs $19.99 or really \\$5, and $a*b + c*d$')
+  })
+
+  it('opens a formula that is typeset (KaTeX loaded) without changing the document, and ⌘E shows the raw TeX', async () => {
+    renderLive('Say $x^2$ now')
+    await waitFor(() => expect(document.querySelector('[data-testid="weft-math-inline"] .katex')).not.toBeNull(), { timeout: 8000 })
+    fireEvent.click(screen.getByTestId('live-md-block-0'))
+    expect(docOf()).toBe('Say $x^2$ now')
+    fireEvent.keyDown(richHost(), { key: 'e', metaKey: true })
+    expect((screen.getByTestId('live-md-block-textarea') as HTMLTextAreaElement).value).toBe('Say $x^2$ now')
+    expect(useUndoStore.getState().past).toHaveLength(0)
   })
 })

@@ -1,4 +1,4 @@
-import { Check, Copy, LayoutGrid, Wrench } from 'lucide-react'
+import { Check, Copy, FilePlus2, LayoutGrid, Wrench } from 'lucide-react'
 import type { AgentMessageDTO } from '../../api/endpoints/acp'
 import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
 import { Tooltip } from '../../components/ui/Tooltip'
@@ -21,6 +21,11 @@ interface AgentThreadBubbleProps {
   savedToCanvas?: boolean
   onCopy: (msg: AgentMessageDTO) => void
   onSaveToCanvas?: (msg: AgentMessageDTO) => void
+  /** Present while `/build` has a document open: appends this reply (SVG, cards, LaTeX included) to it. */
+  onInsertToDoc?: (msg: AgentMessageDTO) => void
+  insertedToDoc?: boolean
+  /** Title of the open document, for the button's tooltip. */
+  insertDocTitle?: string
   onApplyProposal: (runId: string, proposalId: string) => void
   onApplyProposals?: (runId: string, proposalIds: string[]) => void
 }
@@ -34,6 +39,9 @@ export function AgentThreadBubble({
   savedToCanvas = false,
   onCopy,
   onSaveToCanvas,
+  onInsertToDoc,
+  insertedToDoc = false,
+  insertDocTitle = '',
   onApplyProposal,
   onApplyProposals,
 }: AgentThreadBubbleProps) {
@@ -105,6 +113,22 @@ export function AgentThreadBubble({
                   <LayoutGrid className="h-3 w-3" />
                 )}
                 <span>{t('dock.saveToCanvas')}</span>
+              </button>
+            </Tooltip>
+          )}
+          {msg.content_markdown && !running && onInsertToDoc && (
+            <Tooltip label={agentT('insertHint', { title: insertDocTitle })}>
+              <button
+                type="button"
+                data-testid={`thread-insert-doc-${msg.id}`}
+                aria-label={agentT('insertToDoc')}
+                onClick={() => onInsertToDoc(msg)}
+                className={`inline-flex h-6 items-center gap-1 rounded-[var(--radius-chip)] px-1.5 text-[10px] font-medium text-[var(--ink-3)] transition-all hover:bg-[var(--bg-hover)] hover:text-[var(--signal)] cursor-pointer ${
+                  insertedToDoc ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'
+                }`}
+              >
+                {insertedToDoc ? <Check className="h-3 w-3 text-[var(--ok)]" /> : <FilePlus2 className="h-3 w-3" />}
+                <span>{agentT('insertToDoc')}</span>
               </button>
             </Tooltip>
           )}
