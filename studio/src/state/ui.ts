@@ -3,6 +3,7 @@ import type { FrontmatterEntry } from '../components/markdown/markdownBlocks'
 import { create } from 'zustand'
 
 export type StudioTheme = 'light' | 'dark' | 'sage' | 'sand' | 'midnight'
+export type FontPairing = 'sans' | 'serif' | 'system'
 export type LibraryViewMode = 'justified' | 'grid' | 'list'
 export type CardScale = 'sm' | 'md' | 'lg'
 export type InspectorTab = 'details' | 'ai'
@@ -79,6 +80,8 @@ export interface SmartFolderModalState {
 }
 
 const THEME_STORAGE_KEY = 'weft-studio-theme'
+const FONT_PAIRING_STORAGE_KEY = 'weft-font-pairing'
+const REDUCED_MOTION_STORAGE_KEY = 'weft-reduced-motion'
 const VIEW_STORAGE_KEY = 'weft-library-view'
 export const CARD_SCALE_STORAGE_KEY = 'weft-card-scale'
 const RIGHT_DRAWER_MODE_KEY = 'weft-right-drawer-mode'
@@ -136,6 +139,37 @@ export function applyThemeToDocument(theme: StudioTheme): void {
   }
 }
 
+function loadInitialFontPairing(): FontPairing {
+  const saved = safeGetStorage(FONT_PAIRING_STORAGE_KEY)
+  if (saved === 'serif' || saved === 'system') return saved
+  return 'sans'
+}
+
+function loadInitialReducedMotion(): boolean {
+  return safeGetStorage(REDUCED_MOTION_STORAGE_KEY) === 'true'
+}
+
+export function applyFontPairingToDocument(pairing: FontPairing): void {
+  if (typeof document === 'undefined') return
+  document.documentElement.dataset.fontPairing = pairing
+  const stack =
+    pairing === 'serif'
+      ? 'ui-serif, Georgia, "Noto Serif SC", serif'
+      : pairing === 'system'
+        ? 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+        : ''
+  if (stack) {
+    document.documentElement.style.setProperty('--font-sans', stack)
+  } else {
+    document.documentElement.style.removeProperty('--font-sans')
+  }
+}
+
+export function applyReducedMotionToDocument(reduced: boolean): void {
+  if (typeof document === 'undefined') return
+  document.documentElement.dataset.reducedMotion = reduced ? 'true' : 'false'
+}
+
 const toastTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
 function clearToastTimer(id: string): void {
@@ -170,6 +204,8 @@ export interface UIState {
   stageTaskDispatch: (payload: StagedAgentDispatch) => void
   clearStagedDispatch: () => void
   theme: StudioTheme
+  fontPairing: FontPairing
+  reducedMotion: boolean
   sidebarCollapsed: boolean
   leftDrawerPeeking: boolean
   inspectorOpen: boolean
@@ -204,6 +240,8 @@ export interface UIState {
   zenMode: boolean
   topBarSlotMounted: boolean
   toasts: ToastItem[]
+  toastHistory: ToastItem[]
+  unreadToastCount: number
   /** The document currently open in `/build`, or `null` when no editor is mounted. */
   activeBuildDocument: ActiveBuildDocument | null
   /** True once the in-page title has scrolled out of the document viewport (header shows it instead). */
@@ -211,6 +249,8 @@ export interface UIState {
 
   setTheme: (theme: StudioTheme) => void
   toggleTheme: () => void
+  setFontPairing: (pairing: FontPairing) => void
+  setReducedMotion: (reduced: boolean) => void
   toggleSidebar: () => void
   setSidebarCollapsed: (collapsed: boolean) => void
   setLeftDrawerPeeking: (peeking: boolean) => void
@@ -260,6 +300,8 @@ export interface UIState {
   pushToast: (toast: Omit<ToastItem, 'id' | 'createdAt'>, durationMs?: number) => string
   dismissToast: (id: string) => void
   clearToasts: () => void
+  markToastHistoryRead: () => void
+  clearToastHistory: () => void
 }
 
 let toastSeq = 0
@@ -273,6 +315,8 @@ export const useUIStore = create<UIState>((set, get) => ({
   },
   clearStagedDispatch: () => set({ stagedDispatch: null }),
   theme: loadInitialTheme(),
+  fontPairing: loadInitialFontPairing(),
+  reducedMotion: loadInitialReducedMotion(),
   sidebarCollapsed: false,
   leftDrawerPeeking: false,
   inspectorOpen: initialRightMode === 'pinned',
@@ -307,6 +351,8 @@ export const useUIStore = create<UIState>((set, get) => ({
   zenMode: false,
   topBarSlotMounted: false,
   toasts: [],
+  toastHistory: [],
+  unreadToastCount: 0,
   activeBuildDocument: null,
   buildScrolledPastTitle: false,
 
@@ -320,6 +366,18 @@ export const useUIStore = create<UIState>((set, get) => ({
     const idx = STUDIO_THEMES.indexOf(get().theme)
     const next = STUDIO_THEMES[(idx + 1) % STUDIO_THEMES.length] ?? 'light'
     get().setTheme(next)
+  },
+
+  setFontPairing: (fontPairing) => {
+    safeSetStorage(FONT_PAIRING_STORAGE_KEY, fontPairing)
+    applyFontPairingToDocument(fontPairing)
+    set({ fontPairing })
+  },
+
+  setReducedMotion: (reducedMotion) => {
+    safeSetStorage(REDUCED_MOTION_STORAGE_KEY, String(reducedMotion))
+    applyReducedMotionToDocument(reducedMotion)
+    set({ reducedMotion })
   },
 
   toggleSidebar: () =>
@@ -488,7 +546,11 @@ export const useUIStore = create<UIState>((set, get) => ({
   pushToast: (toast, durationMs = 4200) => {
     const id = `toast-${Date.now()}-${++toastSeq}`
     const item: ToastItem = { ...toast, id, createdAt: Date.now() }
-    set((s) => ({ toasts: [...s.toasts.slice(-4), item] }))
+    set((s) => ({
+      toasts: [...s.toasts.slice(-4), item],
+      toastHistory: [item, ...s.toastHistory].slice(0, 20),
+      unreadToastCount: Math.min(20, s.unreadToastCount + 1),
+    }))
     if (durationMs > 0) {
       const timer = setTimeout(() => {
         clearToastTimer(id)
@@ -508,4 +570,8 @@ export const useUIStore = create<UIState>((set, get) => ({
     clearAllToastTimers()
     set({ toasts: [] })
   },
+
+  markToastHistoryRead: () => set({ unreadToastCount: 0 }),
+
+  clearToastHistory: () => set({ toastHistory: [], unreadToastCount: 0 }),
 }))

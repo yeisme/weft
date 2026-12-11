@@ -16,6 +16,7 @@ import { useMusicMobileT } from '../../i18n/m17MusicMobileCopy'
 import { useAudioPlayerStore } from '../../state/audioPlayerStore'
 import { useUIStore } from '../../state/ui'
 import { AddToPlaylistPicker } from './AddToPlaylistPicker'
+import { AudioEqSelector } from './AudioEqSelector'
 import { MusicAlbumHero } from './MusicAlbumHero'
 import { MusicCardGrid } from './MusicCardGrid'
 import { MusicLibraryHeader } from './MusicLibraryHeader'
@@ -243,6 +244,9 @@ export function MusicPage() {
             <span className="font-mono tabular-nums opacity-80">{data.hires_count}</span>
           </button>
         </Tooltip>
+        <div className="ml-auto hidden lg:block">
+          <AudioEqSelector compact />
+        </div>
       </div>
 
       <div className="px-3 md:px-7">

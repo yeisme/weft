@@ -1,8 +1,10 @@
-import { Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, X } from 'lucide-react'
+import { Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward } from 'lucide-react'
 import type { AudioTrackDTO } from '../../api/endpoints/audio'
 import { useMusicMobileT } from '../../i18n/m17MusicMobileCopy'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useAudioPlayerStore, type PlaybackSpeed } from '../../state/audioPlayerStore'
+import { ABLoopControl } from './ABLoopControl'
+import { AudioEqSelector } from './AudioEqSelector'
 import { AudioSpectrumCanvas } from './AudioSpectrumCanvas'
 import { formatClock } from './musicFormat'
 import { VinylDiscArtwork } from './VinylDiscArtwork'
@@ -34,54 +36,6 @@ function ControlButton({
     >
       {children}
     </button>
-  )
-}
-
-/** A-B loop creator: one button walks idle → A set → A-B active → cleared (the store owns the cycle). */
-function AbLoopBar() {
-  const t = useMusicMobileT()
-  const loopA = useAudioPlayerStore((state) => state.loopA)
-  const loopB = useAudioPlayerStore((state) => state.loopB)
-  const setLoopPoint = useAudioPlayerStore((state) => state.setLoopPoint)
-  const clearLoop = useAudioPlayerStore((state) => state.clearLoop)
-
-  const armed = loopA !== null && loopB === null
-  const active = loopA !== null && loopB !== null
-  const status = active
-    ? t('loopRange', { a: formatClock(loopA), b: formatClock(loopB) })
-    : armed
-      ? t('loopArmed', { a: formatClock(loopA) })
-      : t('loopIdle')
-
-  return (
-    <div
-      role="group"
-      aria-label={t('loop')}
-      data-testid="ab-loop-bar"
-      data-loop-state={active ? 'active' : armed ? 'armed' : 'idle'}
-      className="flex items-center gap-2 rounded-2xl border border-[var(--line-strong)] bg-[var(--bg-surface)]/60 px-3 py-2"
-    >
-      <Repeat className="h-4 w-4 shrink-0 text-[var(--ink)]" aria-hidden="true" />
-      <p className="min-w-0 flex-1 truncate text-left text-xs text-[var(--ink)]">{status}</p>
-      {armed && (
-        <button
-          type="button"
-          aria-label={t('loopClear')}
-          onClick={clearLoop}
-          className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--ink-2)] hover:bg-[var(--bg-hover)]"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      )}
-      <button
-        type="button"
-        data-testid="ab-loop-toggle"
-        onClick={active ? clearLoop : setLoopPoint}
-        className="h-8 shrink-0 rounded-full bg-[var(--accent)] px-3.5 text-xs font-semibold text-[var(--accent-fg)]"
-      >
-        {active ? t('loopClear') : armed ? t('loopSetB') : t('loopSetA')}
-      </button>
-    </div>
   )
 }
 
@@ -202,7 +156,8 @@ export function NowPlayingPlayerView({
             }))}
           />
         </div>
-        <AbLoopBar />
+        <AudioEqSelector />
+        <ABLoopControl />
       </div>
     </div>
   )

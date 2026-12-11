@@ -1,4 +1,5 @@
 import { Plus, Sparkles } from 'lucide-react'
+import { ToastInboxPopover } from '../components/ui/ToastInboxPopover'
 import { Tooltip } from '../components/ui/Tooltip'
 import { UndoHistoryPopover } from '../components/ui/UndoHistoryPopover'
 import { useI18n } from '../i18n'
@@ -19,6 +20,7 @@ export function ShellGlobalActions({ isMobile }: ShellGlobalActionsProps) {
   return (
     <>
       <UndoHistoryPopover />
+      <ToastInboxPopover />
 
       {!isMobile && <ThemeSwitcher />}
 

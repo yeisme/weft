@@ -3,6 +3,7 @@ import { useI18nStore } from '../../i18n'
 import { translateMusic } from '../../i18n/m17MusicMobileCopy'
 import { useAudioPlayerStore } from '../../state/audioPlayerStore'
 import { useUIStore } from '../../state/ui'
+import { attachAudioEq } from './audioEqEngine'
 import { createPlayReporter } from './playbackReporting'
 import { setGlobalAudioElement } from './useAudioAnalyser'
 import { useMediaSession } from './useMediaSession'
@@ -33,6 +34,7 @@ export function GlobalAudioEngine() {
   const muted = useAudioPlayerStore((state) => state.muted)
   const loopA = useAudioPlayerStore((state) => state.loopA)
   const loopB = useAudioPlayerStore((state) => state.loopB)
+  const eqPreset = useAudioPlayerStore((state) => state.eqPreset)
   const clearPendingSeek = useAudioPlayerStore((state) => state.clearPendingSeek)
   const src = track?.audio_url ?? ''
 
@@ -42,6 +44,10 @@ export function GlobalAudioEngine() {
     setGlobalAudioElement(audioRef.current)
     return () => setGlobalAudioElement(null)
   }, [])
+
+  useEffect(() => {
+    attachAudioEq(audioRef.current, eqPreset)
+  }, [eqPreset, src])
 
   // 1. Source: only ever reload when the URL really changes (never on play/pause).
   useEffect(() => {

@@ -15,6 +15,7 @@ import { useUIStore } from '../state/ui'
 import { useLeftRailCollectionMenu } from './leftRailContextItems'
 import { LeftRailGroups } from './LeftRailGroups'
 import { PinnedSpacesGrid } from './PinnedSpacesGrid'
+import { PomodoroWidget } from './PomodoroWidget'
 import { ThemeSwitcher } from './ThemeSwitcher'
 import { useLeftRailSections } from './useLeftRailSections'
 import { UserSyncFooter } from './UserSyncFooter'
@@ -202,6 +203,7 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
         />
       </nav>
 
+      <PomodoroWidget />
       <UserSyncFooter assetCount={facets?.total} onNavigate={onClosePeek} />
       <ContextMenu
         open={ctxMenu.menu.open}

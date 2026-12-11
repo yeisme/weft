@@ -9,6 +9,7 @@ import { useMusicMobileT } from '../../i18n/m17MusicMobileCopy'
 import { useAudioPlayerStore, type NowPlayingSheetTab } from '../../state/audioPlayerStore'
 import { FluidPaletteBackdrop } from './FluidPaletteBackdrop'
 import { LyricsEditorModal } from './LyricsEditorModal'
+import { MusicSleepTimer } from './MusicSleepTimer'
 import { tonalStyle } from './musicTint'
 import { NowPlayingPlayerView } from './NowPlayingPlayerView'
 import { NowPlayingQueueView } from './NowPlayingQueueView'
@@ -121,17 +122,20 @@ export function NowPlayingSheet() {
         <span className="truncate text-xs font-semibold uppercase tracking-[0.16em] text-[var(--ink-2)]">
           {t('nowPlaying')}
         </span>
-        <Tooltip label={t('editLyrics')}>
-          <button
-            type="button"
-            data-testid="edit-lyrics-btn"
-            aria-label={t('editLyrics')}
-            onClick={() => setEditingTrack(track)}
-            className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--ink)] hover:bg-[var(--bg-hover)]"
-          >
-            <PencilLine className="h-5 w-5" />
-          </button>
-        </Tooltip>
+        <div className="flex items-center gap-1">
+          <MusicSleepTimer popoverAlign="top-right" />
+          <Tooltip label={t('editLyrics')}>
+            <button
+              type="button"
+              data-testid="edit-lyrics-btn"
+              aria-label={t('editLyrics')}
+              onClick={() => setEditingTrack(track)}
+              className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--ink)] hover:bg-[var(--bg-hover)]"
+            >
+              <PencilLine className="h-5 w-5" />
+            </button>
+          </Tooltip>
+        </div>
       </header>
 
       <div className="relative z-10 flex shrink-0 justify-center px-4 pb-3 pt-1">

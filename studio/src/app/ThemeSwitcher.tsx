@@ -4,6 +4,7 @@ import { ThemeSwatchIcon } from '../components/icons/WeftIcons'
 import { Tooltip } from '../components/ui/Tooltip'
 import { useI18n, type TranslationKey } from '../i18n'
 import { STUDIO_THEMES, useUIStore, type StudioTheme } from '../state/ui'
+import { AppearancePrefsSection } from './AppearancePrefsSection'
 import { ThemePreviewCard } from './ThemePreviewCard'
 
 export interface ThemeSwitcherProps {
@@ -159,6 +160,7 @@ export function ThemeSwitcher({
                 />
               ))}
             </div>
+            <AppearancePrefsSection />
           </div>,
           document.body,
         )}

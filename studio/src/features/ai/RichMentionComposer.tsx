@@ -4,6 +4,7 @@ import { useI18n } from '../../i18n'
 import { AgentMentionPopover } from './AgentMentionPopover'
 import type { AgentSlashItem } from './agentMentionData'
 import { mergeEntities, splitEntityText, type AttachedEntity } from './agentEntities'
+import { ContextBudgetMeter } from './ContextBudgetMeter'
 
 const icons = { asset: File, task: CheckSquare, tag: Hash, project: Folder, module: Layers, topic: LayoutGrid }
 
@@ -38,6 +39,7 @@ interface Props extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value
   skillsOnly?: boolean
   testId: string
   onRemoveContext?: () => void
+  showBudget?: boolean
 }
 
 function extractReferences(value: string) {
@@ -48,7 +50,7 @@ function extractReferences(value: string) {
 
 export function RichMentionComposer({
   value, onChange, entities, onEntities, textareaRef, onSubmit, onOpenChange, onSelectSlash,
-  skillsOnly, testId, onRemoveContext, onKeyDown, disabled, ...textareaProps
+  skillsOnly, testId, onRemoveContext, showBudget = true, onKeyDown, disabled, ...textareaProps
 }: Props) {
   const [open, setOpen] = useState(false)
   const normalized = useMemo(() => extractReferences(value), [value])
@@ -95,6 +97,7 @@ export function RichMentionComposer({
           } else if (!open) onKeyDown?.(e)
         }}
       />
+      {showBudget && <ContextBudgetMeter text={normalized.text} entitiesCount={entities.length} />}
     </div>
   )
 }

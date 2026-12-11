@@ -24,6 +24,7 @@ import {
   useSelectedAssetPreview,
 } from './FloatingAgentIslandParts'
 import { FloatingContextChip, FloatingQuickIntents } from './FloatingContextChip'
+import { AgentPromptLibrary } from './AgentPromptLibrary'
 import { RichMentionComposer } from './RichMentionComposer'
 import { useFloatingDraft } from './useFloatingDraft'
 
@@ -314,6 +315,17 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
               label: a.name,
               badge: formatAgentKind(a.kind, t),
             }))}
+          />
+        )}
+
+        {draft.isEngaged && (
+          <AgentPromptLibrary
+            currentInput={draft.input}
+            disabled={daemonReadonly}
+            onInsert={(text) => {
+              draft.setInput(draft.input.trim() ? `${draft.input.trim()}\n${text}` : text)
+              inputRef.current?.focus()
+            }}
           />
         )}
 
