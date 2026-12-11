@@ -1,5 +1,8 @@
 // Zero-dependency pure-TS magazine-grade GFM & dynamic block parser
 import { parseAlertMarker, type AlertKind } from './markdownTokens'
+import { findFrontmatterEnd, HIDDEN_FRONTMATTER_KEYS, listFrontmatterEntries } from './yamlFrontmatter'
+
+export { HIDDEN_FRONTMATTER_KEYS }
 
 export interface FrontmatterEntry {
   key: string
@@ -64,28 +67,17 @@ function isTableSeparator(line: string): boolean {
   return cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c))
 }
 
-/** Page-presentation keys (#25) live in frontmatter but are edited in the cover banner, never as badges. */
-export const HIDDEN_FRONTMATTER_KEYS: readonly string[] = ['icon', 'cover_y']
-
+/**
+ * The leading YAML block, when the shared detector (`findFrontmatterEnd`) accepts it. Block lists,
+ * indented continuations and comments count as YAML, so `tags:\n  - a` is frontmatter here exactly
+ * as it is for the Live editor and the Properties panel; the presentation keys stay hidden.
+ */
 function parseLeadingFrontmatter(
   lines: string[],
 ): { entries: FrontmatterEntry[]; nextIndex: number } | null {
-  if (lines.length < 3 || lines[0].trim() !== '---') return null
-  const entries: FrontmatterEntry[] = []
-  for (let i = 1; i < lines.length; i += 1) {
-    const trimmed = lines[i].trim()
-    if (trimmed === '---') {
-      return entries.length > 0 || i > 1 ? { entries, nextIndex: i + 1 } : null
-    }
-    if (!trimmed || trimmed.startsWith('#')) continue
-    const m = /^([a-zA-Z0-9_.\u4e00-\u9fff-]+)\s*:\s*(.*)$/.exec(trimmed)
-    if (!m) return null
-    const key = m[1].trim()
-    if (HIDDEN_FRONTMATTER_KEYS.includes(key)) continue
-    const cleanVal = m[2].trim().replace(/^["']|["']$/g, '')
-    entries.push({ key, value: cleanVal })
-  }
-  return null
+  const end = findFrontmatterEnd(lines)
+  if (end === -1) return null
+  return { entries: listFrontmatterEntries(lines.slice(0, end + 1)), nextIndex: end + 1 }
 }
 
 function isBlockStarter(trimmed: string): boolean {

@@ -1,5 +1,6 @@
 // Lossless source-preserving block splitter for Obsidian-style Live Preview editing
 import { useUndoStore, type UndoEntry } from '../../state/undoStore'
+import { findFrontmatterEnd } from './yamlFrontmatter'
 
 export interface SourceBlock {
   index: number
@@ -34,17 +35,9 @@ function isBlockStarter(trimmed: string): boolean {
   )
 }
 
+/** Closing-fence index of the leading YAML block (shared detector, see `yamlFrontmatter.ts`), or -1. */
 function findLeadingFrontmatterEnd(lines: string[]): number {
-  if (lines.length < 3 || lines[0].trim() !== '---') return -1
-  let hasEntry = false
-  for (let i = 1; i < lines.length; i += 1) {
-    const trimmed = lines[i].trim()
-    if (trimmed === '---') return hasEntry ? i : -1
-    if (!trimmed || trimmed.startsWith('#')) continue
-    if (!/^([a-zA-Z0-9_.\u4e00-\u9fff-]+)\s*:\s*(.*)$/.test(trimmed)) return -1
-    hasEntry = true
-  }
-  return -1
+  return findFrontmatterEnd(lines)
 }
 
 export function splitMarkdownIntoSourceBlocks(markdown: string): SourceBlock[] {

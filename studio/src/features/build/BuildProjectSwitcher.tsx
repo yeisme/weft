@@ -137,7 +137,10 @@ export function BuildProjectSwitcher({
   }
 
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} className="relative w-full min-w-0">
+      {/* The trigger always fills — never exceeds — its slot: on phones that is the `min-w-0 flex-1`
+          cell, from `md` up the header's `md:max-w-[168px]` lead. The old `md:w-auto md:max-w-[300px]`
+          let it grow to its content (~205px at 1440px) and slide under the stage pill. */}
       <button
         type="button"
         data-testid="build-project-switcher-trigger"
@@ -145,18 +148,20 @@ export function BuildProjectSwitcher({
         aria-expanded={open}
         aria-label={ct('build.switcherAria')}
         onClick={() => setOpen(!open)}
-        className="inline-flex h-9 w-full max-w-full items-center gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 text-left shadow-xs transition-all duration-150 hover:border-[var(--line-strong)] hover:bg-[var(--bg-hover)] active:scale-[0.99] cursor-pointer md:w-auto md:max-w-[300px]"
+        className="inline-flex h-9 w-full min-w-0 max-w-full items-center gap-2 overflow-hidden rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 text-left shadow-xs transition-all duration-150 hover:border-[var(--line-strong)] hover:bg-[var(--bg-hover)] active:scale-[0.99] cursor-pointer md:px-2.5"
       >
         <FolderKanban className="h-3.5 w-3.5 shrink-0 text-[var(--ink-2)]" />
-        <span className="min-w-0 truncate text-xs font-semibold text-[var(--ink)]">
+        <span className="min-w-0 flex-1 truncate text-xs font-semibold text-[var(--ink)]">
           {activeProject ? activeProject.title : t('build.newProject')}
         </span>
+        {/* The 168px header slot has no room for these two, and the stage already has its own pill
+            right next to the switcher — they only show on phones, where the slot is the full row. */}
         {activeProject && (
-          <Badge tone={STAGE_TONES[activeProject.stage]} className="shrink-0">
+          <Badge tone={STAGE_TONES[activeProject.stage]} className="shrink-0 md:hidden">
             {t(`stage.${activeProject.stage}` as const)}
           </Badge>
         )}
-        <span className="shrink-0 rounded-full bg-[var(--bg-well)] px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
+        <span className="shrink-0 rounded-full bg-[var(--bg-well)] px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-[var(--ink-3)] md:hidden">
           {projects.length}
         </span>
         <ChevronDown

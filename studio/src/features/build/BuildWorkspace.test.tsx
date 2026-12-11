@@ -415,8 +415,10 @@ describe('BuildProjectSwitcher, MarkdownFormatBar, PackAuditRing & BuildPage', (
     expect(screen.getByTestId('build-linked-assets-popover')).toBeInTheDocument()
     expect(screen.getByTestId('project-asset-insert-ast_hero')).toBeInTheDocument()
 
-    // Click block 0 to activate Obsidian-style inline block textarea, test @ mention insertion
+    // Click block 0 → the rich WYSIWYG surface; ⌘E drops to the Markdown source, where we test @ mention insertion
     fireEvent.click(screen.getByTestId('live-md-block-0'))
+    expect(screen.getByTestId('live-md-active-0')).toHaveAttribute('data-surface', 'rich')
+    fireEvent.keyDown(screen.getByTestId('live-md-rich-editor'), { key: 'e', metaKey: true })
     const liveTextarea = screen.getByTestId('live-md-block-textarea') as HTMLTextAreaElement
     expect(liveTextarea.value).toBe('# 暖纸设计套件')
 
@@ -436,6 +438,7 @@ describe('BuildProjectSwitcher, MarkdownFormatBar, PackAuditRing & BuildPage', (
 
     // Add new block and trigger `/` slash menu -> insert checklist
     fireEvent.click(screen.getByTestId('live-md-add-block'))
+    fireEvent.keyDown(screen.getByTestId('live-md-rich-editor'), { key: 'e', metaKey: true })
     const newBlockTa = screen.getByTestId('live-md-block-textarea') as HTMLTextAreaElement
     fireEvent.change(newBlockTa, { target: { value: '/check' } })
     await waitFor(() => {
@@ -778,11 +781,13 @@ describe('ProjectRevisionsDrawer: history, preview and reversible restore', () =
     fireEvent.click(screen.getByTestId('revisions-close'))
     expect(screen.queryByTestId('revisions-drawer')).toBeNull()
 
-    // 2) make an unsaved edit so the restore has something to bring back on undo
+    // 2) make an unsaved WYSIWYG edit (the heading keeps its typography; it serialises back to `# …`)
+    //    so the restore has something to bring back on undo
     fireEvent.click(screen.getByTestId('live-md-block-0'))
-    const textarea = screen.getByTestId('live-md-block-textarea')
-    fireEvent.change(textarea, { target: { value: '# 暖纸设计套件 草稿' } })
-    fireEvent.keyDown(textarea, { key: 'Escape' })
+    const rich = screen.getByTestId('live-md-rich-editor')
+    rich.querySelector('h1')!.textContent = '暖纸设计套件 草稿'
+    fireEvent.input(rich)
+    fireEvent.keyDown(rich, { key: 'Escape' })
     expect(screen.getByTestId('build-save-status')).toHaveAttribute('data-state', 'dirty')
 
     // 3) restore rev_1 — #32 requires an explicit confirmation step before anything is sent
@@ -1093,7 +1098,7 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
     expect(screen.getByTestId('build-mode-preview')).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('project switcher fills the `min-w-0 flex-1` slot on phones and caps at 300px from `md` up', async () => {
+  it('project switcher always fills — never outgrows — its slot: the phone flex cell and the `md:max-w-[168px]` header lead', async () => {
     mockProjectApi([])
     renderBuildPage()
     // Wait for the project list to resolve — the trigger shows the placeholder until then.
@@ -1101,16 +1106,28 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
       expect(within(screen.getByTestId('build-project-switcher-trigger')).getByText('暖纸设计套件')).toBeInTheDocument()
     })
 
+    // The 1440px bug: the trigger was `md:w-auto md:max-w-[300px]`, so it grew to its content (~205px)
+    // inside the 168px lead and slid under the stage pill.
     const trigger = classesOf('build-project-switcher-trigger')
-    expect(trigger).toContain('w-full')
-    expect(trigger).toContain('max-w-full')
-    expect(trigger).not.toContain('max-w-[300px]')
-    expect(trigger).toContain('md:w-auto')
-    expect(trigger).toContain('md:max-w-[300px]')
-    // Long titles truncate inside the flexible slot instead of pushing siblings off-screen.
-    expect(trigger).toContain('text-left')
-    const title = within(screen.getByTestId('build-project-switcher-trigger')).getByText('暖纸设计套件')
-    expect(title.className.split(/\s+/)).toEqual(expect.arrayContaining(['min-w-0', 'truncate']))
+    expect(trigger).toEqual(expect.arrayContaining(['w-full', 'min-w-0', 'max-w-full', 'overflow-hidden', 'text-left']))
+    expect(trigger.filter((c) => c.startsWith('md:w-') || c.startsWith('md:max-w-'))).toEqual([])
+    expect(trigger).not.toContain('md:w-auto')
+    expect(trigger).not.toContain('md:max-w-[300px]')
+
+    // The lead slot keeps the 168px cap, and every wrapper between it and the trigger may shrink.
+    const lead = classesOf('build-header-lead')
+    expect(lead).toEqual(expect.arrayContaining(['min-w-0', 'md:flex-none', 'md:max-w-[168px]']))
+    const root = screen.getByTestId('build-project-switcher-trigger').parentElement!
+    expect(root.className.split(/\s+/)).toEqual(expect.arrayContaining(['relative', 'w-full', 'min-w-0']))
+    expect(screen.getByTestId('build-project-switcher-trigger').closest('.weft-header-swap')?.className).toContain('min-w-0')
+
+    // Long titles truncate inside the slot; the stage badge + count only exist where the slot is the full row.
+    const triggerEl = screen.getByTestId('build-project-switcher-trigger')
+    const title = within(triggerEl).getByText('暖纸设计套件')
+    expect(title.className.split(/\s+/)).toEqual(expect.arrayContaining(['min-w-0', 'flex-1', 'truncate']))
+    const stageBadge = within(triggerEl).getByText('实现中')
+    expect(stageBadge.className.split(/\s+/)).toEqual(expect.arrayContaining(['shrink-0', 'md:hidden']))
+    expect(within(triggerEl).getByText('2').className.split(/\s+/)).toEqual(expect.arrayContaining(['shrink-0', 'md:hidden']))
   })
 
   it('`已保存` is pinned on one line: the badge is `whitespace-nowrap shrink-0`', async () => {
@@ -1728,5 +1745,152 @@ describe('MarkdownOutlineRail · side, reading progress and copy-heading', () =>
     Object.defineProperty(again, 'scrollIntoView', { configurable: true, value: scrollIntoView })
     fireEvent.click(await screen.findByTestId('md-outline-item-1'))
     expect(scrollIntoView).toHaveBeenLastCalledWith({ behavior: 'auto', block: 'start' })
+  })
+})
+
+// ---------------------------------------------------------------------------
+// M19 Wave 1 · Lane B — the Properties panel owns the leading YAML head on /build
+// ---------------------------------------------------------------------------
+const YAML_DOC = [
+  '---',
+  'icon: 📘',
+  'cover_y: 40',
+  '# kept comment',
+  'status: draft',
+  'tags:',
+  '  - ui',
+  '  - design',
+  '---',
+  '',
+  '# 暖纸设计套件',
+  '',
+  '正文段落',
+].join('\n')
+const YAML_PROJECT: CreatorProjectDTO = { ...SAMPLE_PROJECTS[0], markdown_doc: YAML_DOC }
+
+describe('M19 Lane B · Notion-style Properties panel is the document’s YAML head on /build', () => {
+  const patchedDoc = (calls: RecordedCall[]) => {
+    const patches = calls.filter((c) => c.method === 'PATCH' && c.url === '/api/v1/projects/prj_01')
+    return JSON.parse(patches[patches.length - 1].body).markdown_doc as string
+  }
+
+  it('sits below the title and above the blocks, and the editor draws no second raw frontmatter card', async () => {
+    mockProjectApi([], undefined, YAML_PROJECT)
+    renderBuildPage()
+    const panel = await screen.findByTestId('doc-properties')
+
+    const scroll = screen.getByTestId('build-doc-scroll')
+    expect(scroll.contains(panel)).toBe(true)
+    const follows = (a: HTMLElement, b: HTMLElement) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(follows(screen.getByTestId('build-project-title-input'), panel)).toBe(true)
+    expect(follows(panel, screen.getByTestId('live-markdown-editor'))).toBe(true)
+
+    // The YAML (block-list tags included) is a table here — not also a card in the editor.
+    expect(within(scroll).queryByTestId('weft-md-frontmatter')).toBeNull()
+    expect(screen.queryByTestId('live-md-block-0')).toBeNull()
+    expect(screen.getByTestId('live-md-block-1')).toHaveTextContent('暖纸设计套件')
+    expect(screen.getByTestId('doc-property-status')).toHaveAttribute('data-type', 'text')
+    expect(screen.getByTestId('doc-property-tags')).toHaveAttribute('data-type', 'tags')
+    expect(screen.queryByTestId('doc-property-icon')).toBeNull()
+    expect(screen.queryByTestId('doc-property-cover_y')).toBeNull()
+  })
+
+  it('writes every edit straight into the Markdown — icon, cover_y and comments untouched — through unified undo and save', async () => {
+    const calls: RecordedCall[] = []
+    mockProjectApi(calls, undefined, YAML_PROJECT)
+    renderBuildPage()
+    await screen.findByTestId('doc-properties')
+    expect(screen.getByTestId('build-save-status')).toHaveAttribute('data-state', 'saved')
+
+    fireEvent.change(screen.getByTestId('doc-property-input-status'), { target: { value: 'shipped' } })
+    fireEvent.change(screen.getByTestId('doc-property-input-status'), { target: { value: 'shipped!' } })
+    fireEvent.change(screen.getByTestId('doc-property-tag-input-tags'), { target: { value: 'new' } })
+    fireEvent.keyDown(screen.getByTestId('doc-property-tag-input-tags'), { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('doc-properties-add'))
+    expect(screen.getByTestId('build-save-status')).toHaveAttribute('data-state', 'dirty')
+
+    // One typing burst = one undo step; adding a tag and a property are steps of their own.
+    expect(useUndoStore.getState().past.map((entry) => [entry.scope, entry.label])).toEqual([
+      ['markdown', '编辑属性'],
+      ['markdown', '编辑属性'],
+      ['markdown', '添加属性'],
+    ])
+
+    fireEvent.keyDown(window, { key: 's', metaKey: true })
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+    const saved = patchedDoc(calls)
+    expect(saved).toBe(
+      ['---', 'icon: 📘', 'cover_y: 40', '# kept comment', 'status: shipped!', 'tags:', '  - ui', '  - design', '  - new', 'property:', '---', '', '# 暖纸设计套件', '', '正文段落'].join('\n'),
+    )
+
+    // Undo walks the properties back; the table follows the document.
+    await act(async () => {
+      await useUndoStore.getState().undo()
+    })
+    expect(screen.queryByTestId('doc-property-property')).toBeNull()
+    await act(async () => {
+      await useUndoStore.getState().undo()
+    })
+    expect(screen.queryByTestId('doc-property-tag-tags-new')).toBeNull()
+    await act(async () => {
+      await useUndoStore.getState().undo()
+    })
+    expect(screen.getByTestId('doc-property-input-status')).toHaveValue('draft')
+    // Back at the original text, which now differs from the version that was just saved.
+    expect(screen.getByTestId('build-save-status')).toHaveAttribute('data-state', 'dirty')
+  })
+
+  it('is bidirectional: Source mode edits reach the table and table edits reach the Source textarea', async () => {
+    mockProjectApi([], undefined, YAML_PROJECT)
+    renderBuildPage()
+    await screen.findByTestId('doc-properties')
+
+    fireEvent.change(screen.getByTestId('doc-property-input-status'), { target: { value: 'review' } })
+    fireEvent.click(screen.getByTestId('build-mode-edit'))
+    const textarea = screen.getByTestId('build-blueprint-textarea') as HTMLTextAreaElement
+    expect(textarea.value).toContain('status: review')
+    expect(textarea.value.startsWith('---\nicon: 📘\ncover_y: 40\n# kept comment\n')).toBe(true)
+
+    fireEvent.change(textarea, { target: { value: textarea.value.replace('status: review', 'status: done\nowner: Ada') } })
+    fireEvent.click(screen.getByTestId('build-mode-live'))
+    expect(await screen.findByTestId('doc-property-input-owner')).toHaveValue('Ada')
+    expect(screen.getByTestId('doc-property-input-status')).toHaveValue('done')
+
+    // The right drawer's Document tab reads the same single source of truth.
+    const entries = useUIStore.getState().activeBuildDocument?.frontmatterEntries ?? []
+    expect(entries.map((e) => [e.key, e.value])).toEqual([
+      ['status', 'done'],
+      ['owner', 'Ada'],
+      ['tags', '[ui, design]'],
+    ])
+  })
+
+  it('offers no editing while the daemon is read-only, and nothing at all for a document without YAML', async () => {
+    useUIStore.setState({ daemonReadonly: true })
+    mockProjectApi([], undefined, YAML_PROJECT)
+    renderBuildPage()
+    await screen.findByTestId('doc-properties')
+    expect(screen.getByTestId('doc-property-input-status')).toBeDisabled()
+    expect(screen.queryByTestId('doc-properties-add')).toBeNull()
+    expect(screen.queryByTestId('doc-property-remove-status')).toBeNull()
+    cleanup()
+
+    mockProjectApi([], undefined, SAMPLE_PROJECTS[0])
+    renderBuildPage()
+    await waitFor(() => expect(screen.getByTestId('live-markdown-editor')).toBeInTheDocument())
+    expect(screen.queryByTestId('doc-properties')).toBeNull() // read-only + no YAML → no empty chrome
+  })
+
+  it('without properties it is a single quiet "+ 添加属性" affordance that creates the YAML head', async () => {
+    const calls: RecordedCall[] = []
+    mockProjectApi(calls, undefined, SAMPLE_PROJECTS[0])
+    renderBuildPage()
+    const add = await screen.findByTestId('doc-properties-add')
+    expect(add).toHaveTextContent('添加属性')
+    expect(screen.getByTestId('doc-properties')).toHaveAttribute('data-state', 'empty')
+    fireEvent.click(add)
+    fireEvent.keyDown(window, { key: 's', metaKey: true })
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+    expect(patchedDoc(calls)).toBe('---\nproperty:\n---\n\n# 暖纸设计套件\n\nweft://asset/ast_hero')
   })
 })

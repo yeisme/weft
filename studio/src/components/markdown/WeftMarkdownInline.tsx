@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react'
 import { AssetRefChip } from './AssetRefChip'
 import { EntityRefChip, TagRefChip } from './EntityRefChip'
-import { HIGHLIGHT_RE_SOURCE, parseInlineWeftTokens, type NonAssetEntityKind } from './markdownTokens'
+import { parseInlineWeftTokens, type NonAssetEntityKind } from './markdownTokens'
+import { INLINE_FMT_SOURCE } from './richBlockModel'
 import { WikilinkChip } from './WikilinkChip'
 
-function isSafeHref(url: string): boolean {
+/** Only http(s) and in-app `/…` targets become links; everything else stays literal text. */
+export function isSafeHref(url: string): boolean {
   return url.startsWith('https://') || url.startsWith('http://') || url.startsWith('/')
 }
 
@@ -15,12 +17,16 @@ export interface InlineMarkdownHandlers {
   onTagClick?: (tag: string) => void
   assetTitleMap?: Record<string, string>
   assetMetaMap?: Record<string, { title?: string; media_kind?: string; tags?: string[]; thumb_url?: string; summary?: string }>
+  /**
+   * Live rich editor hook: wraps every `weft://` / wikilink / variable / tag chip so the editing
+   * surface can treat it as one non-editable unit that remembers its Markdown source (`src`).
+   * Unset in every read-only surface.
+   */
+  atom?: (src: string, node: ReactNode, key: string) => ReactNode
 }
 
 // Match highlights, inline code, then readable @[Label](weft://...) references BEFORE generic [text](url) links!
-const INLINE_FMT_SOURCE =
-  String.raw`(${HIGHLIGHT_RE_SOURCE}|` +
-  String.raw`\`[^\`]+\`|@\[[^\]]+\]\(weft:\/\/(?:asset|task|topic|module)\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\)|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|~~[^~]+~~|\*[^*]+\*)`
+// (`INLINE_FMT_SOURCE` lives in `richBlockModel.ts`, shared with the Live editor's tokeniser.)
 
 function HighlightMark({ children }: { children: ReactNode }) {
   return (
@@ -41,6 +47,7 @@ function renderWeftTokens(
   const tokens = parseInlineWeftTokens(text)
   if (tokens.length === 1 && tokens[0].kind === 'text') return text
   return tokens.map((tok, idx) => {
+    if (tok.kind === 'text') return <span key={`${keyPrefix}-t-${idx}`}>{tok.value}</span>
     if (tok.kind === 'highlight') {
       return (
         <HighlightMark key={`${keyPrefix}-hl-${idx}`}>
@@ -48,13 +55,14 @@ function renderWeftTokens(
         </HighlightMark>
       )
     }
+    const key = `${keyPrefix}-${tok.kind}-${idx}`
+    let chip: ReactNode
     if (tok.kind === 'wikilink') {
-      return <WikilinkChip key={`${keyPrefix}-wl-${idx}`} target={tok.target} label={tok.label} />
-    }
-    if (tok.kind === 'var') {
-      return (
+      chip = <WikilinkChip key={key} target={tok.target} label={tok.label} />
+    } else if (tok.kind === 'var') {
+      chip = (
         <button
-          key={`${keyPrefix}-v-${idx}`}
+          key={key}
           type="button"
           data-testid={`weft-var-pill-${tok.name}`}
           onClick={(e) => {
@@ -66,39 +74,30 @@ function renderWeftTokens(
           {tok.raw}
         </button>
       )
-    }
-    if (tok.kind === 'asset') {
-      return (
+    } else if (tok.kind === 'asset') {
+      chip = (
         <AssetRefChip
-          key={`${keyPrefix}-a-${idx}`}
+          key={key}
           assetId={tok.assetId}
           title={tok.label || handlers.assetTitleMap?.[tok.assetId]}
           meta={handlers.assetMetaMap?.[tok.assetId]}
           onInspect={handlers.onAssetClick}
         />
       )
-    }
-    if (tok.kind === 'entity') {
-      return (
+    } else if (tok.kind === 'entity') {
+      chip = (
         <EntityRefChip
-          key={`${keyPrefix}-e-${idx}`}
+          key={key}
           kind={tok.entityKind}
           entityId={tok.entityId}
           label={tok.label}
           onEntityClick={handlers.onEntityClick}
         />
       )
+    } else {
+      chip = <TagRefChip key={key} tag={tok.tag} onTagClick={handlers.onTagClick} />
     }
-    if (tok.kind === 'tag') {
-      return (
-        <TagRefChip
-          key={`${keyPrefix}-g-${idx}`}
-          tag={tok.tag}
-          onTagClick={handlers.onTagClick}
-        />
-      )
-    }
-    return <span key={`${keyPrefix}-t-${idx}`}>{tok.value}</span>
+    return handlers.atom ? handlers.atom(tok.raw, chip, key) : chip
   })
 }
 
