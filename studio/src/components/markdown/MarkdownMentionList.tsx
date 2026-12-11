@@ -1,17 +1,12 @@
 import { useState } from 'react'
 import {
   CheckSquare,
-  ChevronRightSquare,
-  Code2,
   FileText,
   Film,
   Hash,
   Heading1,
-  Heading2,
   Image as ImageIcon,
-  Info,
   Layers,
-  Minus,
   Music,
   Sparkles,
 } from 'lucide-react'
@@ -29,84 +24,9 @@ export interface SlashCommandItem {
     snippet: string
     caretOffset: number
     switchToMentionAsset?: boolean
+    /** `true` for `/bookmark`: open the asset picker limited to web clips. */
+    switchToBookmark?: boolean
   }
-}
-
-export function buildSlashCommands(
-  mbt: ReturnType<typeof useMdBuildT>['mbt'],
-): SlashCommandItem[] {
-  return [
-    {
-      id: 'h1',
-      label: mbt('slash.h1'),
-      desc: mbt('slash.h1Desc'),
-      keywords: 'h1 heading title 一级标题 标题',
-      icon: Heading1,
-      run: () => ({ snippet: '# ', caretOffset: 2 }),
-    },
-    {
-      id: 'h2',
-      label: mbt('slash.h2'),
-      desc: mbt('slash.h2Desc'),
-      keywords: 'h2 heading subtitle 二级标题 子标题',
-      icon: Heading2,
-      run: () => ({ snippet: '## ', caretOffset: 3 }),
-    },
-    {
-      id: 'checklist',
-      label: mbt('slash.checklist'),
-      desc: mbt('slash.checklistDesc'),
-      keywords: 'todo task checklist 任务 清单 待办',
-      icon: CheckSquare,
-      run: () => ({ snippet: '- [ ] ', caretOffset: 6 }),
-    },
-    {
-      id: 'code',
-      label: mbt('slash.code'),
-      desc: mbt('slash.codeDesc'),
-      keywords: 'code block snippet 代码 代码块',
-      icon: Code2,
-      run: () => ({ snippet: '```ts\n\n```', caretOffset: 6 }),
-    },
-    {
-      id: 'callout',
-      label: mbt('slash.callout'),
-      desc: mbt('slash.calloutDesc'),
-      keywords: 'tip note callout 提示 提示块 说明',
-      icon: Info,
-      run: () => ({ snippet: ':::tip\n\n:::', caretOffset: 7 }),
-    },
-    {
-      id: 'details',
-      label: mbt('slash.details'),
-      desc: mbt('slash.detailsDesc'),
-      keywords: 'details collapse toggle 折叠 折叠块 展开',
-      icon: ChevronRightSquare,
-      run: (t) => {
-        const prefix = `<details>\n<summary>${t('slash.sampleDetailsTitle')}</summary>\n\n`
-        return {
-          snippet: `${prefix}${t('slash.sampleDetailsBody')}\n</details>`,
-          caretOffset: prefix.length,
-        }
-      },
-    },
-    {
-      id: 'asset',
-      label: mbt('slash.asset'),
-      desc: mbt('slash.assetDesc'),
-      keywords: 'asset image media embed 素材 资产 图片',
-      icon: ImageIcon,
-      run: () => ({ snippet: '@', caretOffset: 1, switchToMentionAsset: true }),
-    },
-    {
-      id: 'hr',
-      label: mbt('slash.hr'),
-      desc: mbt('slash.hrDesc'),
-      keywords: 'divider hr line 分割线 分隔线',
-      icon: Minus,
-      run: () => ({ snippet: '---\n', caretOffset: 4 }),
-    },
-  ]
 }
 
 function MediaIcon({ kind }: { kind?: MediaKind }) {

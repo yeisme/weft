@@ -2,13 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { createPortal } from 'react-dom'
 import type { ProjectAssetLinkDTO } from '../../api/types.gen'
 import { useMdBuildT } from '../../i18n/mdBuildCopy'
-import { SegmentedPill } from '../ui/SegmentedPill'
-import {
-  buildSlashCommands,
-  MentionCandidateList,
-  SlashCommandList,
-  type SlashCommandItem,
-} from './MarkdownMentionList'
+import { MentionPickerBody } from './MentionPickerBody'
+import type { SlashCommandItem } from './MarkdownMentionList'
 import {
   detectMentionTrigger,
   formatCandidateInsertion,
@@ -19,6 +14,7 @@ import {
   type MentionTrigger,
   type PopoverRect,
 } from './mentionSources'
+import { useSlashCatalog } from './slashCatalog'
 
 export interface MarkdownMentionPopoverProps {
   textareaRef: RefObject<HTMLTextAreaElement | null>
@@ -49,6 +45,8 @@ export function MarkdownMentionPopover({
   const [pos, setPos] = useState<PopoverRect>({ top: 80, left: 24, width: 352 })
   const [activeTab, setActiveTab] = useState<MentionFilterTab>('all')
   const [activeIndex, setActiveIndex] = useState(0)
+  const [bookmarkPicking, setBookmarkPicking] = useState(false)
+  const slashCatalog = useSlashCatalog()
 
   useEffect(() => {
     onOpenChangeRef.current = onOpenChange
@@ -64,23 +62,14 @@ export function MarkdownMentionPopover({
 
   const closePopover = useCallback(() => {
     setTrigger(null)
+    setBookmarkPicking(false)
     onOpenChangeRef.current?.(false)
   }, [])
 
-  const slashCommands = useMemo(() => buildSlashCommands(mbt), [mbt])
-
-  const filteredSlash = useMemo(() => {
-    if (trigger?.mode !== 'slash') return []
-    const q = trigger.query.trim().toLowerCase()
-    if (!q) return slashCommands
-    return slashCommands.filter(
-      (cmd) =>
-        cmd.id.includes(q) ||
-        cmd.label.toLowerCase().includes(q) ||
-        cmd.desc.toLowerCase().includes(q) ||
-        cmd.keywords.toLowerCase().includes(q),
-    )
-  }, [slashCommands, trigger])
+  const filteredSlash = useMemo(
+    () => (trigger?.mode === 'slash' ? slashCatalog(trigger.query) : []),
+    [slashCatalog, trigger],
+  )
 
   const filteredCandidates = useMemo(() => {
     if (trigger?.mode !== 'mention') return []
@@ -146,6 +135,11 @@ export function MarkdownMentionPopover({
           query: '',
         })
         onOpenChangeRef.current?.(true)
+      } else if (result.switchToBookmark) {
+        // Replace the `/bookmark` token with `@` so the picker stays anchored to a mention trigger.
+        setTrigger({ mode: 'mention', start: currentTrigger.start, end: nextCaret, query: '' })
+        setBookmarkPicking(true)
+        onOpenChangeRef.current?.(true)
       } else {
         setTrigger(null)
         onOpenChangeRef.current?.(false)
@@ -159,6 +153,25 @@ export function MarkdownMentionPopover({
       })
     },
     [mbt, textareaRef],
+  )
+
+  const applyBookmark = useCallback(
+    (snippet: string, currentTrigger: MentionTrigger) => {
+      const currentVal = valueRef.current
+      const insertion = `${snippet}\n`
+      const nextCaret = currentTrigger.start + insertion.length
+      onChangeRef.current(currentVal.slice(0, currentTrigger.start) + insertion + currentVal.slice(currentTrigger.end))
+      setTrigger(null)
+      setBookmarkPicking(false)
+      onOpenChangeRef.current?.(false)
+      requestAnimationFrame(() => {
+        const el = textareaRef.current
+        if (!el) return
+        el.focus()
+        el.setSelectionRange(nextCaret, nextCaret)
+      })
+    },
+    [textareaRef],
   )
 
   const latestRef = useRef({
@@ -307,53 +320,31 @@ export function MarkdownMentionPopover({
       style={{ top: pos.top, left: pos.left, width: pos.width }}
       className="fixed z-[70] rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-2 shadow-[var(--shadow-float)]"
     >
-      {trigger.mode === 'mention' ? (
-        <>
-          <div className="mb-2 overflow-x-auto pb-0.5">
-            <SegmentedPill
-              size="xs"
-              value={activeTab}
-              onChange={(next) => {
-                setActiveTab(next)
-                setActiveIndex(0)
-              }}
-              ariaLabel={mbt('mention.title')}
-              options={[
-                { value: 'all', label: mbt('mention.tabAll'), testId: 'mention-tab-all' },
-                { value: 'asset', label: mbt('mention.tabAsset'), testId: 'mention-tab-asset' },
-                { value: 'task', label: mbt('mention.tabTask'), testId: 'mention-tab-task' },
-                { value: 'topic', label: mbt('mention.tabTopic'), testId: 'mention-tab-topic' },
-                { value: 'module', label: mbt('mention.tabModule'), testId: 'mention-tab-module' },
-                { value: 'tag', label: mbt('mention.tabTag'), testId: 'mention-tab-tag' },
-              ]}
-            />
-          </div>
-          <MentionCandidateList
-            items={filteredCandidates}
-            loading={loading}
-            activeTab={activeTab}
-            activeIndex={safeActiveIndex}
-            onHoverIndex={setActiveIndex}
-            onSelect={(item) => applyMentionCandidate(item, trigger)}
-          />
-        </>
-      ) : (
-        <>
-          <div className="mb-1.5 px-2 text-[10px] font-semibold tracking-wide text-[var(--ink-3)]">
-            {mbt('slash.title')}
-          </div>
-          <SlashCommandList
-            items={filteredSlash}
-            activeIndex={safeActiveIndex}
-            onHoverIndex={setActiveIndex}
-            onSelect={(cmd) => applySlashCommand(cmd, trigger)}
-          />
-        </>
-      )}
+      <MentionPickerBody
+        mode={trigger.mode}
+        bookmarkPicking={bookmarkPicking}
+        projectAssets={projectAssets}
+        activeTab={activeTab}
+        onTabChange={(next) => {
+          setActiveTab(next)
+          setActiveIndex(0)
+        }}
+        candidates={filteredCandidates}
+        loading={loading}
+        slashItems={filteredSlash}
+        activeIndex={safeActiveIndex}
+        onHoverIndex={setActiveIndex}
+        onPickCandidate={(item) => applyMentionCandidate(item, trigger)}
+        onPickSlash={(cmd) => applySlashCommand(cmd, trigger)}
+        onPickBookmark={(snippet) => applyBookmark(snippet, trigger)}
+        onCancelBookmark={closePopover}
+      />
 
-      <div className="mt-1.5 border-t border-[var(--line)] px-2 pt-1.5 text-[10px] text-[var(--ink-3)]">
-        {mbt('mention.kbdHint')}
-      </div>
+      {!(trigger.mode === 'mention' && bookmarkPicking) && (
+        <div className="mt-1.5 border-t border-[var(--line)] px-2 pt-1.5 text-[10px] text-[var(--ink-3)]">
+          {mbt('mention.kbdHint')}
+        </div>
+      )}
     </div>
   )
 

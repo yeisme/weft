@@ -1,20 +1,13 @@
 import { useContext, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query'
-import {
-  ArrowUpRight,
-  ExternalLink,
-  FileCode2,
-  Film,
-  Globe,
-  Image as ImageIcon,
-  Music,
-} from 'lucide-react'
+import { ArrowUpRight, FileCode2, Film, Globe, Image as ImageIcon, Music } from 'lucide-react'
 import { formatTagLabel, getAsset, resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
-import { useMdBuildT } from '../../i18n/mdBuildCopy'
 import { queryKeys } from '../../state/queryClient'
+import { AssetPreviewPopover, ASSET_PREVIEW_HEIGHT, ASSET_PREVIEW_WIDTH } from './AssetPreviewPopover'
+import { useHoverPreview } from './useHoverPreview'
 
 const FALLBACK_QUERY_CLIENT = new QueryClient()
 
@@ -24,42 +17,31 @@ export interface AssetPreviewMeta {
   tags?: string[]
   thumb_url?: string
   summary?: string
+  /** `web` marks a clipped page so a standalone reference renders as a `BookmarkBlock`. */
+  source_type?: string
+  source_url?: string
+  excerpt?: string
+  preview_url?: string
 }
 
 interface AssetRefChipProps {
   assetId: string
   title?: string
+  meta?: AssetPreviewMeta
   onInspect?: (assetId: string) => void
 }
 
-interface PopoverCoords {
-  top: number
-  left: number
-}
+/** Warm neutral editorial chip (#29): `--bg-well` fill, 1px `--line` hairline, `--ink` text, 16×16 rounded thumb. */
+export const WARM_CHIP_CLASS =
+  'mx-0.5 inline-flex items-center gap-1.5 rounded-[var(--radius-chip)] border border-[var(--line)] bg-[var(--bg-well)] py-0.5 pl-1 pr-1.5 text-[11px] font-medium text-[var(--ink)] transition-[border-color,background-color] duration-[var(--dur-micro)] hover:border-[var(--line-strong)] hover:bg-[var(--bg-surface)] hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] active:scale-[0.98] cursor-pointer'
 
-function computeQuickLookCoords(el: HTMLElement | null): PopoverCoords | null {
-  if (!el || typeof window === 'undefined') return null
-  const rect = el.getBoundingClientRect()
-  const width = 188
-  const estHeight = 166
-  const centeredLeft = rect.left + rect.width / 2 - width / 2
-  const left = Math.max(12, Math.min(centeredLeft, window.innerWidth - width - 12))
-  const aboveTop = rect.top - estHeight - 8
-  const top =
-    aboveTop >= 12 ? aboveTop : Math.min(rect.bottom + 8, window.innerHeight - estHeight - 12)
-  return { top: Math.max(12, top), left }
-}
-
-export function AssetRefChip({ assetId, title, onInspect }: AssetRefChipProps) {
+export function AssetRefChip({ assetId, title, meta, onInspect }: AssetRefChipProps) {
   const { t } = useI18n()
-  const { mbt } = useMdBuildT()
   const ctxQueryClient = useContext(QueryClientContext)
   const chipRef = useRef<HTMLSpanElement>(null)
-  const [hovered, setHovered] = useState(false)
-  const [popoverCoords, setPopoverCoords] = useState<PopoverCoords | null>(null)
   const [failedThumbUrl, setFailedThumbUrl] = useState<string | null>(null)
 
-  const explicitTitle = title?.trim()
+  const explicitTitle = title?.trim() || meta?.title?.trim()
   const assetQuery = useQuery(
     {
       queryKey: queryKeys.vaultAsset(assetId),
@@ -72,75 +54,63 @@ export function AssetRefChip({ assetId, title, onInspect }: AssetRefChipProps) {
   )
 
   const cleanTitle = explicitTitle || assetQuery.data?.title?.trim()
-  const thumbUrl = assetQuery.data?.thumb_url || resolveAssetMediaUrl(assetId, 'thumb256')
-  const previewUrl = assetQuery.data?.preview_url || resolveAssetMediaUrl(assetId, 'preview1024')
+  const kind = meta?.media_kind || assetQuery.data?.blob?.media_kind || 'image'
+  const thumbUrl = meta?.thumb_url || assetQuery.data?.thumb_url || resolveAssetMediaUrl(assetId, 'thumb256')
   const thumbFailed = failedThumbUrl === thumbUrl
-  const displayLabel =
-    cleanTitle || (assetId.length > 16 ? `${assetId.slice(0, 12)}…` : assetId)
+  const displayLabel = cleanTitle || (assetId.length > 16 ? `${assetId.slice(0, 12)}…` : assetId)
+  const KindIcon = kind === 'audio' ? Music : kind === 'video' ? Film : kind === 'interactive' ? Globe : ImageIcon
 
-  const quickLookPopover =
-    hovered && !thumbFailed && popoverCoords ? (
-      <span
-        role="tooltip"
-        style={{ top: popoverCoords.top, left: popoverCoords.left }}
-        className="weft-glass-float pointer-events-none fixed z-50 w-[188px] overflow-hidden rounded-[12px] border border-[var(--line-strong)] p-1.5"
-      >
-        <img
-          src={previewUrl}
-          alt={cleanTitle || assetId}
-          className="aspect-[4/3] w-full rounded-[8px] bg-[var(--bg-canvas)] object-cover"
-        />
-        <span className="mt-1 block truncate px-1 text-center text-[11px] font-medium text-[var(--ink)]">
-          {cleanTitle || displayLabel}
-        </span>
-        <span className="block truncate px-1 pb-0.5 text-center text-[10px] text-[var(--ink-3)]">
-          {mbt('chip.quickLookHint')}
-        </span>
-      </span>
-    ) : null
+  const preview = useHoverPreview({
+    anchorRef: chipRef,
+    width: ASSET_PREVIEW_WIDTH,
+    estimatedHeight: ASSET_PREVIEW_HEIGHT,
+  })
+
+  const popover = preview.open && preview.placement ? (
+    <AssetPreviewPopover
+      assetId={assetId}
+      title={cleanTitle}
+      meta={meta}
+      placement={preview.placement}
+      previewProps={preview.previewProps}
+      onInspect={(id) => {
+        preview.close()
+        onInspect?.(id)
+      }}
+    />
+  ) : null
 
   return (
-    <span
-      ref={chipRef}
-      className="relative inline-flex align-middle"
-      onMouseEnter={() => {
-        setPopoverCoords(computeQuickLookCoords(chipRef.current))
-        setHovered(true)
-      }}
-      onMouseLeave={() => setHovered(false)}
-    >
+    <span ref={chipRef} className="relative inline-flex align-middle" {...preview.anchorProps}>
       <button
         type="button"
+        tabIndex={0}
         data-testid={`weft-asset-chip-${assetId}`}
         title={cleanTitle || t('markdown.assetPreview')}
         onClick={(e) => {
           e.stopPropagation()
+          preview.close()
           onInspect?.(assetId)
         }}
-        className={`mx-0.5 inline-flex items-center gap-1.5 rounded-[6px] border border-[var(--signal-border)] bg-[var(--signal-bg)] py-0.5 pl-1 pr-1.5 text-[11px] font-medium text-[var(--signal)] transition-all duration-150 hover:brightness-95 active:scale-[0.98] cursor-pointer ${
-          cleanTitle ? 'font-sans' : 'font-mono'
-        }`}
+        aria-label={cleanTitle || t('markdown.assetPreview')}
+        className={`${WARM_CHIP_CLASS} ${cleanTitle ? 'font-sans' : 'font-mono'}`}
       >
-        <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center overflow-hidden rounded-[3px] bg-[var(--bg-canvas)]">
+        <span className="flex h-4 w-4 shrink-0 items-center justify-center overflow-hidden rounded-[3px] bg-[var(--bg-canvas)]">
           {!thumbFailed ? (
             <img
               src={thumbUrl}
-              alt={cleanTitle || assetId}
+              alt=""
               loading="lazy"
               onError={() => setFailedThumbUrl(thumbUrl)}
               className="h-full w-full object-cover"
             />
           ) : (
-            <ImageIcon className="h-2.5 w-2.5 text-[var(--signal)]" />
+            <KindIcon className="h-2.5 w-2.5 text-[var(--ink-3)]" />
           )}
         </span>
         <span className="max-w-[180px] truncate">{displayLabel}</span>
-        <ExternalLink className="h-2.5 w-2.5 opacity-70" />
       </button>
-
-      {quickLookPopover && typeof document !== 'undefined'
-        ? createPortal(quickLookPopover, document.body)
-        : quickLookPopover}
+      {popover && typeof document !== 'undefined' ? createPortal(popover, document.body) : popover}
     </span>
   )
 }
@@ -224,7 +194,7 @@ export function AssetPreviewCard({ assetId, title, meta, onInspect }: AssetPrevi
       </span>
 
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-xs font-semibold text-[var(--ink)] group-hover:text-[var(--signal)]">
+        <span className="block truncate text-xs font-semibold text-[var(--ink)] group-hover:text-[var(--ink)]">
           {resolvedTitle}
         </span>
         <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--ink-3)]">

@@ -18,7 +18,7 @@ import { Button } from '../../components/ui/Button'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useCraftT } from '../../i18n/craftCopy'
 import { useUIStore } from '../../state/ui'
-import type { BuildEditorMode } from './ProjectEditorHeader'
+import type { BuildEditorMode } from './useProjectDraft'
 
 interface ProjectBilingualPaneProps {
   projectId: string

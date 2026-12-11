@@ -29,20 +29,31 @@ export function LinkedAssetsPopoverButton({
   readOnly,
   onInsertAssetRef,
   onUpdated,
+  openSignal = 0,
 }: {
   project: CreatorProjectDTO
   readOnly: boolean
   onInsertAssetRef: (assetId: string, title?: string) => void
   onUpdated: () => void
+  /** Increment to open the popover from outside (e.g. the header `⋯` mirror). */
+  openSignal?: number
 }) {
   const { t } = useI18n()
   const { mbt } = useMdBuildT()
   const triggerRef = useRef<HTMLButtonElement>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
+  const lastSignal = useRef(openSignal)
 
   const [open, setOpen] = useState(false)
   const [rect, setRect] = useState({ top: 96, left: 200, width: 356 })
   const [attachModalOpen, setAttachModalOpen] = useState(false)
+
+  useEffect(() => {
+    if (openSignal === lastSignal.current) return
+    lastSignal.current = openSignal
+    setRect(calcAnchoredRect(triggerRef.current, 360, 340))
+    setOpen(true)
+  }, [openSignal])
 
   useEffect(() => {
     if (!open) return
@@ -104,7 +115,7 @@ export function LinkedAssetsPopoverButton({
           if (!open) setRect(calcAnchoredRect(triggerRef.current, 360, 340))
           setOpen((v) => !v)
         }}
-        className="inline-flex h-6 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-[11px] font-medium text-[var(--ink-2)] shadow-2xs transition-colors hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
+        className="inline-flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer"
       >
         {previewThumbs.length > 0 ? (
           <span className="flex -space-x-1">
