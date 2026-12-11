@@ -9,6 +9,7 @@ import type {
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { Modal } from '../../components/ui/Modal'
+import { getSwatchLabel } from '../../design/swatches'
 import { useI18n } from '../../i18n'
 import { parseCommaTags } from '../tasks/taskHelpers'
 import {
@@ -38,7 +39,7 @@ export function TopicEditModal({
   onUpdate,
   onDelete,
 }: TopicEditModalProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const [name, setName] = useState(topic?.name ?? '')
   const [description, setDescription] = useState(topic?.description ?? '')
   const [color, setColor] = useState(topic?.color || TOPIC_COLOR_PRESETS[0])
@@ -111,21 +112,26 @@ export function TopicEditModal({
           <div className="space-y-1.5">
             <span className="block text-[11px] font-medium text-[var(--ink-2)]">{t('topics.fieldColor')}</span>
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              {TOPIC_COLOR_PRESETS.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  disabled={readOnly}
-                  aria-label={preset}
-                  onClick={() => setColor(preset)}
-                  className={`flex h-6 w-6 items-center justify-center rounded-full transition-transform cursor-pointer ${
-                    color === preset ? 'ring-2 ring-[var(--ink)] ring-offset-2 ring-offset-[var(--bg-surface)]' : ''
-                  }`}
-                  style={{ backgroundColor: preset }}
-                >
-                  {color === preset && <Check className="h-3 w-3 text-white" />}
-                </button>
-              ))}
+              {TOPIC_COLOR_PRESETS.map((preset) => {
+                const selected = color === preset
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    disabled={readOnly}
+                    data-testid={`topic-color-${preset.replace('#', '')}`}
+                    aria-label={`${t('topics.fieldColor')}: ${getSwatchLabel(preset, locale)}`}
+                    aria-pressed={selected}
+                    onClick={() => setColor(preset)}
+                    className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-transform motion-reduce:transition-none ${
+                      selected ? 'ring-2 ring-[var(--focus-ring)] ring-offset-2 ring-offset-[var(--bg-surface)]' : ''
+                    }`}
+                    style={{ backgroundColor: preset }}
+                  >
+                    {selected && <Check className="h-3 w-3 text-white" />}
+                  </button>
+                )
+              })}
             </div>
           </div>
 

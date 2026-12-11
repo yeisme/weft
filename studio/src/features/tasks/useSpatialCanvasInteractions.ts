@@ -14,9 +14,11 @@ import {
   rectIntersectsNode,
   screenToWorld,
   snapCoord,
+  withFrameChildren,
   type CanvasRect,
   type CanvasViewport,
 } from './canvasHelpers'
+import { computeSmartGuides, type GuideLine } from './smartGuides'
 
 type DragInteraction =
   | { kind: 'pan'; startClientX: number; startClientY: number; startX: number; startY: number }
@@ -65,9 +67,11 @@ export function useSpatialCanvasInteractions({
   const [stageSize, setStageSize] = useState({ w: 960, h: 640 })
   const [viewport, setViewport] = useState<CanvasViewport>({ x: 64, y: 48, zoom: 1 })
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
   const [spacePressed, setSpacePressed] = useState(false)
   const [marquee, setMarquee] = useState<CanvasRect | null>(null)
   const [draftConnect, setDraftConnect] = useState<DraftConnectionState | null>(null)
+  const [guides, setGuides] = useState<GuideLine[]>([])
 
   const dragRef = useRef<DragInteraction | null>(null)
   const didInitialFitRef = useRef(false)
@@ -192,6 +196,26 @@ export function useSpatialCanvasInteractions({
     }
   }, [])
 
+  /** Pointer capture + pointercancel (#33): dragging out of the window never strands the drag. */
+  const finishDrag = useCallback(() => {
+    const drag = dragRef.current
+    dragRef.current = null
+    setMarquee(null)
+    setGuides([])
+    if (!drag) return null
+    return drag
+  }, [])
+
+  const capturePointer = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+  }
+
+  const releasePointer = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId)
+    }
+  }
+
   const getCenterWorld = useCallback(() => {
     return {
       x: snapCoord((stageSize.w / 2 - viewport.x) / viewport.zoom - 130, snapToGrid),
@@ -203,10 +227,12 @@ export function useSpatialCanvasInteractions({
     if (e.button === 2) return
     const rect = stageRef.current?.getBoundingClientRect()
     if (!rect) return
+    setSelectedEdgeId(null)
     if (e.shiftKey && !spacePressed && e.button === 0) {
       const world = screenToWorld(e.clientX, e.clientY, rect, viewport)
       dragRef.current = { kind: 'marquee', startWorldX: world.x, startWorldY: world.y }
       setMarquee({ x: world.x, y: world.y, w: 0, h: 0 })
+      capturePointer(e)
       return
     }
     setSelectedIds(new Set())
@@ -217,11 +243,13 @@ export function useSpatialCanvasInteractions({
       startX: viewport.x,
       startY: viewport.y,
     }
+    capturePointer(e)
   }
 
   const handleNodePointerDown = (node: CanvasNodeDTO, e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || spacePressed) return
     e.stopPropagation()
+    setSelectedEdgeId(null)
     const nextSel = new Set(e.shiftKey ? selectedIds : selectedIds.has(node.id) ? selectedIds : [])
     if (e.shiftKey && selectedIds.has(node.id)) {
       nextSel.delete(node.id)
@@ -232,9 +260,8 @@ export function useSpatialCanvasInteractions({
     setSelectedIds(nextSel)
     if (readOnly) return
 
-    const initial = nodes
-      .filter((n) => nextSel.has(n.id))
-      .map((n) => ({ id: n.id, x: n.x, y: n.y }))
+    // Frames carry their contained children (#34): one undo restores every position.
+    const initial = withFrameChildren(nodes, nextSel)
     dragRef.current = {
       kind: 'move',
       startClientX: e.clientX,
@@ -286,10 +313,16 @@ export function useSpatialCanvasInteractions({
         y: Math.round(drag.startY + (e.clientY - drag.startClientY)),
       }))
     } else if (drag.kind === 'move') {
-      const dx = (e.clientX - drag.startClientX) / viewport.zoom
-      const dy = (e.clientY - drag.startClientY) / viewport.zoom
-      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) drag.moved = true
+      const rawDx = (e.clientX - drag.startClientX) / viewport.zoom
+      const rawDy = (e.clientY - drag.startClientY) / viewport.zoom
+      if (Math.abs(rawDx) > 2 || Math.abs(rawDy) > 2) drag.moved = true
       if (!drag.moved) return
+      const movingIds = new Set(drag.initial.map((i) => i.id))
+      const moving = nodes.filter((n) => movingIds.has(n.id))
+      const snap = computeSmartGuides(moving, nodes, rawDx, rawDy, viewport.zoom)
+      const dx = rawDx + snap.dx
+      const dy = rawDy + snap.dy
+      setGuides(snap.guides)
       const initialMap = new Map(drag.initial.map((item) => [item.id, item]))
       applyLocalNodes((prev) =>
         prev.map((n) => {
@@ -337,18 +370,21 @@ export function useSpatialCanvasInteractions({
     }
   }
 
-  const handleStagePointerUp = () => {
-    const drag = dragRef.current
-    dragRef.current = null
-    setMarquee(null)
+  const commitMove = (drag: Extract<DragInteraction, { kind: 'move' }>) => {
+    const before: BatchLayoutItem[] = drag.initial.map((i) => ({ id: i.id, x: i.x, y: i.y }))
+    const after: BatchLayoutItem[] = drag.initial
+      .map((i) => nodesById.get(i.id))
+      .filter((n): n is CanvasNodeDTO => Boolean(n))
+      .map((n) => ({ id: n.id, x: n.x, y: n.y }))
+    commitGeometryMove(before, after)
+  }
+
+  const handleStagePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    releasePointer(e)
+    const drag = finishDrag()
     if (!drag) return
     if (drag.kind === 'move' && drag.moved) {
-      const before: BatchLayoutItem[] = drag.initial.map((i) => ({ id: i.id, x: i.x, y: i.y }))
-      const after: BatchLayoutItem[] = drag.initial
-        .map((i) => nodesById.get(i.id))
-        .filter((n): n is CanvasNodeDTO => Boolean(n))
-        .map((n) => ({ id: n.id, x: n.x, y: n.y }))
-      commitGeometryMove(before, after)
+      commitMove(drag)
     } else if (drag.kind === 'resize' && drag.moved) {
       const cur = nodesById.get(drag.nodeId)
       if (cur) {
@@ -360,6 +396,15 @@ export function useSpatialCanvasInteractions({
     } else if (drag.kind === 'connect') {
       setDraftConnect(null)
     }
+  }
+
+  /** `pointercancel` (window blur, touch scroll takeover): commit what moved, drop the rest. */
+  const handleStagePointerCancel = (e: ReactPointerEvent<HTMLDivElement>) => {
+    releasePointer(e)
+    const drag = finishDrag()
+    if (!drag) return
+    if (drag.kind === 'move' && drag.moved) commitMove(drag)
+    else if (drag.kind === 'connect') setDraftConnect(null)
   }
 
   const handleFinishConnect = (targetNodeId: string) => {
@@ -375,9 +420,12 @@ export function useSpatialCanvasInteractions({
     setViewport,
     selectedIds,
     setSelectedIds,
+    selectedEdgeId,
+    setSelectedEdgeId,
     spacePressed,
     marquee,
     draftConnect,
+    guides,
     fitView,
     fitNodes,
     panToNode,
@@ -389,5 +437,6 @@ export function useSpatialCanvasInteractions({
     handleFinishConnect,
     handleStagePointerMove,
     handleStagePointerUp,
+    handleStagePointerCancel,
   }
 }

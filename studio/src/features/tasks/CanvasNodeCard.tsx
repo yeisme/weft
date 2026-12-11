@@ -6,12 +6,18 @@ import type { TaskDTO } from '../../api/endpoints/tasks'
 import type { TopicDTO } from '../../api/endpoints/topics'
 import type { AssetDTO } from '../../api/types.gen'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
+import { useM18SpacesT, type M18SpacesKey } from '../../i18n/m18SpacesCopy'
 import {
   canvasTintBgOverlay,
   canvasTintClasses,
   effectiveNodeHeight,
+  resolveNoteColor,
+  type CanvasNoteColor,
 } from './canvasHelpers'
+import { CanvasAudioNodeBody } from './CanvasAudioNodeBody'
+import { CanvasConnectPorts } from './CanvasConnectPorts'
 import { CanvasNodeBody } from './CanvasNodeBody'
+import { resolveAssetMediaKind } from '../vault/media/mediaKind'
 
 export interface CanvasNodeCardProps {
   node: CanvasNodeDTO
@@ -27,6 +33,7 @@ export interface CanvasNodeCardProps {
   linkedAsset?: AssetDTO
   linkedTopic?: TopicDTO
   linkedDigest?: ResearchDigestDTO
+  containedCount?: number
   onPointerDownNode: (node: CanvasNodeDTO, e: ReactPointerEvent<HTMLDivElement>) => void
   onStartResize: (node: CanvasNodeDTO, e: ReactPointerEvent<HTMLButtonElement>) => void
   onStartConnect: (
@@ -44,6 +51,13 @@ export interface CanvasNodeCardProps {
   onOpenNodeDetail: (node: CanvasNodeDTO) => void
 }
 
+const NOTE_COLOR_LABEL_KEY: Record<CanvasNoteColor, M18SpacesKey> = {
+  cream: 'noteColorCream',
+  sage: 'noteColorSage',
+  mist: 'noteColorMist',
+  clay: 'noteColorClay',
+}
+
 export function CanvasNodeCard({
   node,
   selected,
@@ -58,6 +72,7 @@ export function CanvasNodeCard({
   linkedAsset,
   linkedTopic,
   linkedDigest,
+  containedCount = 0,
   onPointerDownNode,
   onStartResize,
   onStartConnect,
@@ -70,6 +85,7 @@ export function CanvasNodeCard({
   onOpenNodeDetail,
 }: CanvasNodeCardProps) {
   const { st } = useM13SpatialT()
+  const spt = useM18SpacesT()
   const draftKey = `${node.id}:${node.updated_at}`
   const [noteDraft, setNoteDraft] = useState<{ key: string; title: string; body: string }>({
     key: draftKey,
@@ -87,13 +103,14 @@ export function CanvasNodeCard({
   }
 
   const isFrame = node.kind === 'frame'
+  const isNote = node.kind === 'note'
+  const isAudio =
+    node.kind === 'asset' && linkedAsset ? resolveAssetMediaKind(linkedAsset) === 'audio' : false
   const height = effectiveNodeHeight(node)
   const tint = canvasTintClasses(node.color, node.kind)
   const tintBg = canvasTintBgOverlay(node.color, node.kind)
+  const noteColor = resolveNoteColor(node.color, node.kind)
   const zIndex = isFrame ? Math.max(1, node.z_index) : 20 + Math.max(1, node.z_index)
-
-  const portClass =
-    'absolute z-30 h-3 w-3 rounded-full border-2 border-[var(--bg-surface)] bg-[var(--signal)] opacity-0 shadow-xs transition-opacity group-hover/node:opacity-100 hover:scale-125 cursor-crosshair'
 
   const ringClass = isConnectTarget || searchMatched
     ? 'ring-2 ring-[var(--signal)] ring-offset-2 ring-offset-[var(--bg-canvas)]'
@@ -101,10 +118,15 @@ export function CanvasNodeCard({
       ? 'ring-2 ring-[var(--signal)]'
       : ''
 
+  const surfaceClass = isFrame
+    ? `rounded-[18px] border border-[var(--line-strong)] ${tint.border} bg-[var(--bg-surface)]/45`
+    : `weft-sticky flex flex-col rounded-[14px] border ${tint.border} ${tint.surface} shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]`
+
   return (
     <div
       data-testid={`canvas-node-${node.id}`}
       data-node-kind={node.kind}
+      data-node-color={noteColor ?? undefined}
       data-selected={selected ? 'true' : undefined}
       data-search-match={searchMatched ? 'true' : undefined}
       onPointerDown={(e) => onPointerDownNode(node, e)}
@@ -123,18 +145,14 @@ export function CanvasNodeCard({
       style={{ left: node.x, top: node.y, width: node.w || 260, height, zIndex }}
       className={`group/node absolute select-none ${
         animatePosition ? 'transition-[left,top,box-shadow] duration-200' : 'transition-shadow'
-      } ${
-        isFrame
-          ? `rounded-[18px] border border-dashed ${tint.border} bg-[var(--bg-surface)]/55`
-          : `flex flex-col rounded-[14px] border ${tint.border} ${tint.surface} shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]`
-      } ${ringClass}`}
+      } ${surfaceClass} ${ringClass}`}
     >
       {tintBg && (
         <div
           className={`pointer-events-none absolute inset-0 ${
             isFrame ? 'rounded-[17px]' : 'rounded-[13px]'
           }`}
-          style={{ backgroundColor: tintBg, opacity: isFrame ? 0.45 : 0.6 }}
+          style={{ backgroundColor: tintBg, opacity: isFrame ? 0.35 : 1 }}
         />
       )}
 
@@ -144,9 +162,15 @@ export function CanvasNodeCard({
             <div className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink)] shadow-2xs">
               <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: tint.dot }} />
               <span className="truncate">{node.title || st('canvas.kindFrame')}</span>
+              {containedCount > 0 && (
+                <span className="rounded-full bg-[var(--bg-well)] px-1.5 font-mono text-[9.5px] tabular-nums text-[var(--ink-2)]">
+                  {spt('frameChildCount', { count: containedCount })}
+                </span>
+              )}
             </div>
             <button
               type="button"
+              aria-label={st('canvas.toggleCollapse')}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation()
@@ -154,7 +178,11 @@ export function CanvasNodeCard({
               }}
               className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--bg-surface)]/90 text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
             >
-              {node.collapsed ? <ChevronRight className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+              {node.collapsed ? (
+                <ChevronRight className="h-3 w-3" />
+              ) : (
+                <ChevronDown className="h-3 w-3" />
+              )}
             </button>
           </div>
           {!node.collapsed && node.body_md && (
@@ -188,10 +216,18 @@ export function CanvasNodeCard({
                   )}
                 </button>
               ) : (
-                <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: tint.dot }} />
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: tint.dot }}
+                  aria-label={
+                    isNote && noteColor
+                      ? spt('noteColorAria', { name: spt(NOTE_COLOR_LABEL_KEY[noteColor]) })
+                      : undefined
+                  }
+                />
               )}
 
-              {node.kind === 'note' && !readOnly ? (
+              {isNote && !readOnly ? (
                 <input
                   value={activeNoteTitle}
                   onPointerDown={(e) => e.stopPropagation()}
@@ -209,13 +245,18 @@ export function CanvasNodeCard({
                       : 'text-[var(--ink)]'
                   }`}
                 >
-                  {linkedTask?.title || linkedAsset?.title || linkedTopic?.name || linkedDigest?.title || node.title}
+                  {linkedTask?.title ||
+                    linkedAsset?.title ||
+                    linkedTopic?.name ||
+                    linkedDigest?.title ||
+                    node.title}
                 </span>
               )}
             </div>
 
             <button
               type="button"
+              aria-label={st('canvas.toggleCollapse')}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation()
@@ -223,65 +264,44 @@ export function CanvasNodeCard({
               }}
               className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[var(--ink-3)] opacity-0 transition-opacity group-hover/node:opacity-100 hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
             >
-              {node.collapsed ? <ChevronRight className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+              {node.collapsed ? (
+                <ChevronRight className="h-3 w-3" />
+              ) : (
+                <ChevronDown className="h-3 w-3" />
+              )}
             </button>
           </div>
 
           {!node.collapsed && (
             <div className="mt-2 flex min-h-0 flex-1 flex-col justify-between gap-2 overflow-hidden">
-              <CanvasNodeBody
-                node={node}
-                readOnly={readOnly}
-                runningTaskId={runningTaskId}
-                linkedTask={linkedTask}
-                linkedAsset={linkedAsset}
-                linkedTopic={linkedTopic}
-                linkedDigest={linkedDigest}
-                noteBody={activeNoteBody}
-                autoFocusNote={autoFocusNote}
-                onNoteAutoFocused={onNoteAutoFocused}
-                onNoteBodyChange={(body) =>
-                  setNoteDraft({ key: draftKey, title: activeNoteTitle, body })
-                }
-                onNoteBlur={commitNoteIfChanged}
-                onRunAgent={onRunAgent}
-              />
+              {isAudio && linkedAsset ? (
+                <CanvasAudioNodeBody asset={linkedAsset} />
+              ) : (
+                <CanvasNodeBody
+                  node={node}
+                  readOnly={readOnly}
+                  runningTaskId={runningTaskId}
+                  linkedTask={linkedTask}
+                  linkedAsset={linkedAsset}
+                  linkedTopic={linkedTopic}
+                  linkedDigest={linkedDigest}
+                  noteBody={activeNoteBody}
+                  autoFocusNote={autoFocusNote}
+                  onNoteAutoFocused={onNoteAutoFocused}
+                  onNoteBodyChange={(body) =>
+                    setNoteDraft({ key: draftKey, title: activeNoteTitle, body })
+                  }
+                  onNoteBlur={commitNoteIfChanged}
+                  onRunAgent={onRunAgent}
+                />
+              )}
             </div>
           )}
         </div>
       )}
 
       {!readOnly && !isFrame && (
-        <>
-          <button
-            type="button"
-            title={st('canvas.connectHint')}
-            data-testid={`canvas-port-${node.id}-right`}
-            onPointerDown={(e) => onStartConnect(node, node.x + node.w, node.y + height / 2, e)}
-            className={`${portClass} -right-1.5 top-1/2 -translate-y-1/2`}
-          />
-          <button
-            type="button"
-            title={st('canvas.connectHint')}
-            data-testid={`canvas-port-${node.id}-left`}
-            onPointerDown={(e) => onStartConnect(node, node.x, node.y + height / 2, e)}
-            className={`${portClass} -left-1.5 top-1/2 -translate-y-1/2`}
-          />
-          <button
-            type="button"
-            title={st('canvas.connectHint')}
-            data-testid={`canvas-port-${node.id}-bottom`}
-            onPointerDown={(e) => onStartConnect(node, node.x + node.w / 2, node.y + height, e)}
-            className={`${portClass} -bottom-1.5 left-1/2 -translate-x-1/2`}
-          />
-          <button
-            type="button"
-            title={st('canvas.connectHint')}
-            data-testid={`canvas-port-${node.id}-top`}
-            onPointerDown={(e) => onStartConnect(node, node.x + node.w / 2, node.y, e)}
-            className={`${portClass} -top-1.5 left-1/2 -translate-x-1/2`}
-          />
-        </>
+        <CanvasConnectPorts node={node} height={height} onStartConnect={onStartConnect} />
       )}
 
       {!readOnly && !node.collapsed && (
@@ -293,7 +313,12 @@ export function CanvasNodeCard({
           className="absolute right-1 bottom-1 z-30 h-3.5 w-3.5 rounded-[4px] opacity-0 transition-opacity group-hover/node:opacity-100 cursor-nwse-resize"
         >
           <svg viewBox="0 0 12 12" className="h-3 w-3 text-[var(--ink-3)]">
-            <path d="M10 2 L2 10 M10 6 L6 10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            <path
+              d="M10 2 L2 10 M10 6 L6 10"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
           </svg>
         </button>
       )}

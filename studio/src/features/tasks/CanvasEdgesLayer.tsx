@@ -16,6 +16,8 @@ export interface CanvasEdgesLayerProps {
   draftConnection: DraftConnectionState | null
   readOnly: boolean
   layer?: 'all' | 'lines' | 'labels'
+  selectedEdgeId?: string | null
+  onSelectEdge?: (edge: CanvasEdgeDTO | null) => void
   onDeleteEdge: (edge: CanvasEdgeDTO) => void
 }
 
@@ -33,6 +35,8 @@ export function CanvasEdgesLayer({
   draftConnection,
   readOnly,
   layer = 'all',
+  selectedEdgeId = null,
+  onSelectEdge,
   onDeleteEdge,
 }: CanvasEdgesLayerProps) {
   const { st } = useM13SpatialT()
@@ -82,22 +86,29 @@ export function CanvasEdgesLayer({
         const { path, midX, midY } = computeBezierBetweenNodes(source, target)
         const strokeColor = edge.color || 'var(--line-strong)'
         const pillW = edge.label ? estimateLabelWidth(edge.label) : 0
+        const isSelected = selectedEdgeId === edge.id
 
         return (
-          <g key={edge.id} className="group/edge pointer-events-auto">
+          <g
+            key={edge.id}
+            className="group/edge pointer-events-auto"
+            data-selected={isSelected ? 'true' : undefined}
+          >
             {showLines && (
               <>
-                {/* Wide invisible hit target for easy click-to-delete */}
+                {/* Wide invisible hit target: click SELECTS the connector (#34); Delete removes it. */}
                 <path
                   d={path}
                   fill="none"
                   stroke="transparent"
                   strokeWidth={14}
                   data-testid={`canvas-edge-${edge.id}`}
+                  data-selected={isSelected ? 'true' : undefined}
                   className={readOnly ? 'cursor-default' : 'cursor-pointer'}
                   onClick={(e) => {
                     e.stopPropagation()
-                    if (!readOnly) onDeleteEdge(edge)
+                    if (readOnly) return
+                    onSelectEdge?.(isSelected ? null : edge)
                   }}
                 >
                   <title>{readOnly ? edge.label || '' : st('canvas.deleteEdge')}</title>
@@ -109,8 +120,40 @@ export function CanvasEdgesLayer({
                   strokeWidth={1.75}
                   strokeDasharray={edge.style === 'dashed' ? '5 4' : undefined}
                   markerEnd="url(#weft-canvas-arrow)"
-                  className="pointer-events-none transition-colors group-hover/edge:stroke-[var(--danger)]"
+                  className="pointer-events-none"
                 />
+                {isSelected && (
+                  <>
+                    <path
+                      d={path}
+                      data-testid={`canvas-edge-selected-${edge.id}`}
+                      fill="none"
+                      stroke="var(--signal)"
+                      strokeWidth={3}
+                      strokeOpacity={0.55}
+                      markerEnd="url(#weft-canvas-arrow-active)"
+                      className="pointer-events-none"
+                    />
+                    <g
+                      data-testid={`canvas-edge-delete-${edge.id}`}
+                      role="button"
+                      aria-label={st('canvas.deleteEdge')}
+                      className="pointer-events-auto cursor-pointer"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        if (!readOnly) onDeleteEdge(edge)
+                      }}
+                    >
+                      <circle cx={midX} cy={midY} r={10} fill="var(--bg-surface)" stroke="var(--signal)" strokeWidth={1.25} />
+                      <path
+                        d={`M ${midX - 4} ${midY - 4} L ${midX + 4} ${midY + 4} M ${midX + 4} ${midY - 4} L ${midX - 4} ${midY + 4}`}
+                        stroke="var(--signal)"
+                        strokeWidth={1.5}
+                        strokeLinecap="round"
+                      />
+                    </g>
+                  </>
+                )}
               </>
             )}
             {showLabels && edge.label && (

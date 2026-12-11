@@ -156,8 +156,8 @@ export function StackedVelocityChart({ points }: StackedVelocityChartProps) {
           >
             <defs>
               <linearGradient id="weftVelocityFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--chart-1, #2563eb)" stopOpacity="0.22" />
-                <stop offset="100%" stopColor="var(--chart-1, #2563eb)" stopOpacity="0.01" />
+                <stop offset="0%" stopColor="var(--chart-1)" stopOpacity="0.22" />
+                <stop offset="100%" stopColor="var(--chart-1)" stopOpacity="0.01" />
               </linearGradient>
             </defs>
 
@@ -177,7 +177,7 @@ export function StackedVelocityChart({ points }: StackedVelocityChartProps) {
               <path
                 d={avgPath}
                 fill="none"
-                stroke="var(--chart-2, #059669)"
+                stroke="var(--chart-2)"
                 strokeWidth="1.25"
                 strokeDasharray="3 3"
                 strokeOpacity="0.7"
@@ -186,7 +186,7 @@ export function StackedVelocityChart({ points }: StackedVelocityChartProps) {
             <path
               d={linePath}
               fill="none"
-              stroke="var(--chart-1, #2563eb)"
+              stroke="var(--chart-1)"
               strokeWidth="2"
               strokeLinecap="round"
             />
@@ -199,7 +199,7 @@ export function StackedVelocityChart({ points }: StackedVelocityChartProps) {
                   cy={pt.y}
                   r="2.5"
                   fill="var(--bg-surface)"
-                  stroke="var(--chart-1, #2563eb)"
+                  stroke="var(--chart-1)"
                   strokeWidth="1.5"
                 />
               ))}
@@ -220,7 +220,7 @@ export function StackedVelocityChart({ points }: StackedVelocityChartProps) {
                   cy={active.y}
                   r="4"
                   fill="var(--bg-surface)"
-                  stroke="var(--chart-1, #2563eb)"
+                  stroke="var(--chart-1)"
                   strokeWidth="2"
                 />
               </g>

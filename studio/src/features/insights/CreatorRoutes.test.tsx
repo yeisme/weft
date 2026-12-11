@@ -258,6 +258,13 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
       expect(screen.getByTestId('insights-velocity-svg')).toBeInTheDocument()
       expect(screen.getByTestId('insights-cooccurrence-matrix')).toBeInTheDocument()
       expect(screen.getByTestId('insights-funnel-svg')).toBeInTheDocument()
+      // #37 Editorial bento: 30-day activity heatmap renders exactly 30 dated cells
+      expect(screen.getByTestId('insights-activity-heatmap')).toBeInTheDocument()
+      expect(
+        document.querySelectorAll('[data-testid^="insights-heatmap-cell-"]').length,
+      ).toBe(30)
+      expect(screen.getByTestId('insights-source-mix-card')).toBeInTheDocument()
+      expect(screen.getAllByRole('img', { name: /7-day trend/ }).length).toBeGreaterThan(0)
       expect(screen.getByText('18 untagged sparks')).toBeInTheDocument()
       expect(screen.getByText('weft_find')).toBeInTheDocument()
     })

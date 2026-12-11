@@ -94,7 +94,7 @@ export function VelocitySparkline({ points }: VelocitySparklineProps) {
                 width={barW}
                 height={barH}
                 rx="1.5"
-                fill={pt.count > 0 ? 'var(--chart-1, var(--ink))' : 'var(--line-strong)'}
+                fill={pt.count > 0 ? 'var(--chart-1))' : 'var(--line-strong)'}
                 fillOpacity={pt.count > 0 ? 0.85 : 0.4}
               />
             </g>
@@ -110,11 +110,11 @@ export function VelocitySparkline({ points }: VelocitySparklineProps) {
 }
 
 const FUNNEL_STAGE_COLOR: Record<AssetStage, string> = {
-  spark: 'var(--chart-5, #686863)',
-  curated: 'var(--chart-1, #2563eb)',
-  building: 'var(--chart-3, #c27803)',
-  realized: 'var(--chart-2, #059669)',
-  monetized: 'var(--chart-4, #0f766e)',
+  spark: 'var(--chart-5)',
+  curated: 'var(--chart-1)',
+  building: 'var(--chart-3)',
+  realized: 'var(--chart-2)',
+  monetized: 'var(--chart-4)',
 }
 
 interface FunnelSvgProps {

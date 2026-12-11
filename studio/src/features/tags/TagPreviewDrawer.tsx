@@ -13,11 +13,13 @@ import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useI18n } from '../../i18n'
+import { useM18SpacesT } from '../../i18n/m18SpacesCopy'
 import { localizeMediaBadge, useLibraryCraftT } from '../../i18n/libraryCraftCopy'
 import { queryKeys } from '../../state/queryClient'
 import { taskPriorityLabelKey, taskPriorityTone, taskStatusLabelKey, taskStatusTone } from '../tasks/taskHelpers'
-import { moduleKindLabelKey, moduleKindTone } from '../topics/topicHelpers'
 import { resolveAssetMediaKind } from '../vault/media/mediaKind'
+import { TagDrawerTopicsList } from './TagDrawerTopicsList'
+import { TagPalettePicker } from './TagPalettePicker'
 
 export interface TagPreviewDrawerProps {
   tag: TagWithPreviewDTO
@@ -28,6 +30,7 @@ export interface TagPreviewDrawerProps {
   onOpenLibrary: () => void
   onOpenAssetLightbox: (asset: AssetDTO) => void
   onTogglePin: () => Promise<void>
+  onChangeColor?: (hex: string) => Promise<void>
   onRename: (nextName: string) => Promise<void>
   onMerge: (targetName: string) => Promise<void>
   onDelete: () => Promise<void>
@@ -69,9 +72,10 @@ function DrawerAssetThumb({ asset }: { asset: AssetDTO }) {
 
 export function TagPreviewDrawer({
   tag, groupName, groupColor, readOnly, onClose, onOpenLibrary,
-  onOpenAssetLightbox, onTogglePin, onRename, onMerge, onDelete,
+  onOpenAssetLightbox, onTogglePin, onChangeColor, onRename, onMerge, onDelete,
 }: TagPreviewDrawerProps) {
   const { t } = useI18n()
+  const spt = useM18SpacesT()
   const { lct } = useLibraryCraftT()
   const navigate = useNavigate()
   const [tab, setTab] = useState<DrawerEntityTab>('assets')
@@ -195,6 +199,20 @@ export function TagPreviewDrawer({
               </>
             )}
           </div>
+
+          {!readOnly && onChangeColor && (
+            <div className="mt-2.5 flex items-center gap-2">
+              <span className="shrink-0 text-[10.5px] text-[var(--ink-3)]">
+                {spt('tagColorLabel')}
+              </span>
+              <TagPalettePicker
+                value={tag.color}
+                compact
+                testIdPrefix={`tag-palette-${tag.key}`}
+                onChange={(hex) => void onChangeColor(hex)}
+              />
+            </div>
+          )}
 
           {mode !== 'idle' && !readOnly && (
             <div className="mt-2.5 flex items-center gap-1.5">
@@ -320,54 +338,18 @@ export function TagPreviewDrawer({
               {t('tags.drawerTopicsEmpty', { tag: tag.key })}
             </div>
           ) : (
-            <div className="space-y-4">
-              {topics.length > 0 && (
-                <div className="space-y-1.5">
-                  <div className="text-[10.5px] font-medium text-[var(--ink-3)]">
-                    {t('tags.drawerTopicsHeading')} ({topics.length})
-                  </div>
-                  {topics.map((tp) => (
-                    <button
-                      key={tp.id}
-                      type="button"
-                      data-testid={`tag-drawer-topic-${tp.id}`}
-                      onClick={() => { onClose(); navigate(`/topics?topic=${encodeURIComponent(tp.id)}`) }}
-                      className="flex w-full items-center justify-between gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)]/92 p-3 text-left transition-colors hover:border-[var(--line-strong)] cursor-pointer"
-                    >
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: tp.color || 'var(--signal)' }} />
-                        <span className="truncate text-xs font-semibold text-[var(--ink)]">{tp.name}</span>
-                      </span>
-                      <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
-                    </button>
-                  ))}
-                </div>
-              )}
-              {modules.length > 0 && (
-                <div className="space-y-1.5">
-                  <div className="text-[10.5px] font-medium text-[var(--ink-3)]">
-                    {t('tags.drawerModulesHeading')} ({modules.length})
-                  </div>
-                  {modules.map((mod) => (
-                    <button
-                      key={mod.id}
-                      type="button"
-                      data-testid={`tag-drawer-module-${mod.id}`}
-                      onClick={() => { onClose(); navigate(`/topics?module=${encodeURIComponent(mod.id)}`) }}
-                      className="flex w-full items-center justify-between gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)]/92 p-3 text-left transition-colors hover:border-[var(--line-strong)] cursor-pointer"
-                    >
-                      <span className="flex min-w-0 items-center gap-2">
-                        <Badge tone={moduleKindTone(mod.kind)} className="text-[10px]">
-                          {t(moduleKindLabelKey(mod.kind))}
-                        </Badge>
-                        <span className="truncate text-xs font-semibold text-[var(--ink)]">{mod.name}</span>
-                      </span>
-                      <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            <TagDrawerTopicsList
+              topics={topics}
+              modules={modules}
+              onOpenTopic={(topicId) => {
+                onClose()
+                navigate(`/topics?topic=${encodeURIComponent(topicId)}`)
+              }}
+              onOpenModule={(moduleId) => {
+                onClose()
+                navigate(`/topics?module=${encodeURIComponent(moduleId)}`)
+              }}
+            />
           )}
         </div>
       </aside>

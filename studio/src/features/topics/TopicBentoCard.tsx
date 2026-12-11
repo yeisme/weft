@@ -1,7 +1,6 @@
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import { ArrowRight, CheckSquare, Layers, LayoutDashboard, Pencil, Radar } from 'lucide-react'
 import type { TopicDTO } from '../../api/endpoints/topics'
-import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import { Badge } from '../../components/ui/Badge'
 import { useI18n } from '../../i18n'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
@@ -10,6 +9,7 @@ import {
   topicStatusLabelKey,
   topicStatusTone,
 } from './topicHelpers'
+import { TopicMoodboardCover, type TopicWatchStatus } from './TopicMoodboardCover'
 
 export interface TopicBentoCardProps {
   topic: TopicDTO
@@ -21,6 +21,9 @@ export interface TopicBentoCardProps {
   onEdit: () => void
   onOpenResearch?: () => void
   onContextMenu?: (e: ReactMouseEvent) => void
+  /** Pre-resolved module asset thumbnails for the moodboard collage. */
+  thumbnails?: string[]
+  watchStatus?: TopicWatchStatus | null
 }
 
 export function TopicBentoCard({
@@ -33,13 +36,12 @@ export function TopicBentoCard({
   onEdit,
   onOpenResearch,
   onContextMenu,
+  thumbnails,
+  watchStatus,
 }: TopicBentoCardProps) {
   const { t } = useI18n()
   const { st } = useM13SpatialT()
   const { doneModules, totalModules, pct } = computeTopicProgress(topic)
-  const coverSrc =
-    topic.cover_url ||
-    (topic.cover_asset_id ? resolveAssetMediaUrl(topic.cover_asset_id, 'preview1024') : '')
   const tags = topic.tags ?? []
   const visibleTags = tags.slice(0, 3)
   const extraTags = Math.max(0, tags.length - visibleTags.length)
@@ -50,21 +52,15 @@ export function TopicBentoCard({
       onContextMenu={onContextMenu}
       className="weft-card-interactive group flex flex-col overflow-hidden rounded-[16px] bg-[var(--bg-surface)]"
     >
-      {/* Optional Cover Strip */}
-      {coverSrc && (
-        <button
-          type="button"
-          onClick={onOpen}
-          className="relative h-28 w-full overflow-hidden border-b border-[var(--line)] bg-[var(--bg-rail)] cursor-pointer"
-        >
-          <img
-            src={coverSrc}
-            alt={topic.name}
-            loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-          />
-        </button>
-      )}
+      {/* #35 Seamless moodboard collage cover + research-watch status dot */}
+      <button
+        type="button"
+        onClick={onOpen}
+        className="block w-full cursor-pointer text-left"
+        aria-label={topic.name}
+      >
+        <TopicMoodboardCover topic={topic} thumbnails={thumbnails} watchStatus={watchStatus} />
+      </button>
 
       <div className="flex flex-1 flex-col justify-between gap-3.5 p-4">
         <div className="space-y-2.5">

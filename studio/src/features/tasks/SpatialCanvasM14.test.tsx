@@ -433,7 +433,8 @@ describe('Spatial Canvas M14 — Multi-Board, Hydration, Tidy Layout, Search & E
     expect(createCall).toBeDefined()
     const payload = createCall?.body as { kind: string; x: number; y: number; color: string }
     expect(payload.kind).toBe('note')
-    expect(payload.color).toBe('amber')
+    // #34 persistence contract: new sticky notes carry a paper sticky token (cream|sage|mist|clay)
+    expect(payload.color).toBe('cream')
     expect(Math.abs(payload.x % 16)).toBe(0)
     expect(Math.abs(payload.y % 16)).toBe(0)
 

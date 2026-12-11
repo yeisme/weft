@@ -21,6 +21,7 @@ interface SearchResultCardProps {
   hit: SearchHitDTO
   query: string
   onOpen: (hit: SearchHitDTO) => void
+  active?: boolean
 }
 
 function escapeRegExp(raw: string): string {
@@ -78,7 +79,7 @@ function kindBadgeTone(kind: SearchEntityKind): BadgeTone {
   }
 }
 
-export function SearchResultCard({ hit, query, onOpen }: SearchResultCardProps) {
+export function SearchResultCard({ hit, query, onOpen, active = false }: SearchResultCardProps) {
   const { locale, t } = useI18n()
   const kind = normalizeSearchEntityKind(hit.entity_kind)
 
@@ -114,8 +115,14 @@ export function SearchResultCard({ hit, query, onOpen }: SearchResultCardProps) 
     <button
       type="button"
       data-testid={`search-result-card-${hit.id}`}
+      data-active={active ? 'true' : undefined}
+      aria-selected={active || undefined}
       onClick={() => onOpen(hit)}
-      className="group flex w-full items-start gap-3 rounded-[13px] border border-[var(--line)] bg-[var(--bg-surface)] p-3.5 text-left transition-all hover:border-[var(--line-strong)] hover:shadow-[var(--shadow-card-hover)] cursor-pointer"
+      className={`group flex w-full items-start gap-3 rounded-[13px] border p-3.5 text-left transition-all hover:border-[var(--line-strong)] hover:shadow-[var(--shadow-card-hover)] cursor-pointer ${
+        active
+          ? 'border-[var(--line-strong)] bg-[var(--signal-bg)]'
+          : 'border-[var(--line)] bg-[var(--bg-surface)]'
+      }`}
     >
       <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)]">
         {renderKindIcon(kind)}
