@@ -2,7 +2,10 @@ import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, X } from 'lucide-react'
 import { getVaultFacets } from '../../api/endpoints/vault'
+import { getSwatchLabel, PAPER_SWATCHES } from '../../design/swatches'
+import { useI18n } from '../../i18n'
 import { useGalleryT } from '../../i18n/m18GalleryCopy'
+import { useM20VaultT } from '../../i18n/m20VaultCopy'
 import { queryKeys } from '../../state/queryClient'
 import {
   clusterHueBuckets,
@@ -34,7 +37,9 @@ function withoutColorPredicate(query: string): string {
  * One click keeps a single `color:` predicate in the query.
  */
 export function LibraryColorRibbon({ query, onChangeQuery }: LibraryColorRibbonProps) {
+  const { locale } = useI18n()
   const g = useGalleryT()
+  const v = useM20VaultT()
   const [open, setOpen] = useState(() => loadColorRibbonOpen())
   const facetsQuery = useQuery({
     queryKey: queryKeys.vaultFacets,
@@ -46,8 +51,9 @@ export function LibraryColorRibbon({ query, onChangeQuery }: LibraryColorRibbonP
   const buckets = useMemo(() => clusterHueBuckets(topColors), [topColors])
 
   const activeBucket = buckets.find((bucket) => hasQueryPredicate(query, 'color', bucket.hex))
+  const activePaper = PAPER_SWATCHES.find((swatch) => hasQueryPredicate(query, 'color', swatch.hex))
   const activeTone = TONES.find((tone) => hasQueryPredicate(query, 'color', tone))
-  const hasColorFilter = Boolean(activeBucket || activeTone)
+  const hasColorFilter = Boolean(activeBucket || activePaper || activeTone)
 
   const toggleOpen = () => {
     const next = !open
@@ -87,6 +93,7 @@ export function LibraryColorRibbon({ query, onChangeQuery }: LibraryColorRibbonP
           <button
             type="button"
             data-testid="ribbon-clear"
+            title={v('color.clearFilter')}
             onClick={clear}
             className="inline-flex h-11 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] font-medium text-[var(--signal)] transition-colors hover:bg-[var(--signal-bg)] md:h-7 md:px-2"
           >
@@ -144,6 +151,37 @@ export function LibraryColorRibbon({ query, onChangeQuery }: LibraryColorRibbonP
                 {toneLabel[tone]}
               </button>
             ))}
+          </div>
+
+          <span aria-hidden="true" className="mx-2 h-6 w-px shrink-0 bg-[var(--line)]" />
+
+          <div
+            role="group"
+            aria-label={v('color.paperSwatches')}
+            data-testid="ribbon-paper-swatches"
+            className="flex shrink-0 items-center gap-1"
+          >
+            {PAPER_SWATCHES.slice(0, 6).map((swatch) => {
+              const active = activePaper?.id === swatch.id
+              const label = getSwatchLabel(swatch.hex, locale)
+              return (
+                <button
+                  key={swatch.id}
+                  type="button"
+                  data-testid={`ribbon-paper-${swatch.id}`}
+                  aria-pressed={active}
+                  aria-label={label}
+                  title={v('color.swatchMatchTooltip', { hex: `${label} (${swatch.hex})`, count: approxCount })}
+                  onClick={() => pick(swatch.hex)}
+                  style={{ backgroundColor: swatch.hex }}
+                  className={`h-5 w-5 shrink-0 cursor-pointer rounded-full transition-transform hover:scale-110 ${
+                    active
+                      ? 'ring-2 ring-[var(--signal)] ring-offset-2 ring-offset-[var(--bg-surface)]'
+                      : 'ring-1 ring-[var(--line-control)]'
+                  }`}
+                />
+              )
+            })}
           </div>
         </div>
       )}

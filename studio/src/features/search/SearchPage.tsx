@@ -7,6 +7,7 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { PageFrame } from '../../components/ui/PageFrame'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useI18n } from '../../i18n'
+import { useM20VaultT } from '../../i18n/m20VaultCopy'
 import { useUIStore } from '../../state/ui'
 import { EMPTY_SEARCH_FILTERS, SearchFilterPopover } from './SearchFilterPopover'
 import { SearchPreviewPane } from './SearchPreviewPane'
@@ -16,6 +17,7 @@ import { useSearchKeyboard } from './useSearchKeyboard'
 
 export function SearchPage() {
   const { t } = useI18n()
+  const v = useM20VaultT()
   const navigate = useNavigate()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const openSmartFolderModal = useUIStore((s) => s.openSmartFolderModal)
@@ -29,6 +31,7 @@ export function SearchPage() {
     setFilters,
     recent,
     clearRecent,
+    removeRecent,
     commitSearch,
     runSearch,
     searchQuery,
@@ -167,8 +170,13 @@ export function SearchPage() {
               />
             </div>
             {shouldFetch && !searchQuery.isFetching && (
-              <span className="font-mono text-[11px] text-[var(--ink-3)] tabular-nums">
-                {t('search.resultsCount', { count: hits.length })}
+              <span className="inline-flex items-center gap-2 font-mono text-[11px] text-[var(--ink-3)] tabular-nums">
+                {activeQuery && hits.length > 0 && (
+                  <span className="rounded-full bg-[var(--bg-well)] px-2 py-0.5 font-sans text-[10px] text-[var(--ink-2)]">
+                    {v('search.fuzzyHint')}
+                  </span>
+                )}
+                <span>{t('search.resultsCount', { count: hits.length })}</span>
               </span>
             )}
           </div>
@@ -183,18 +191,30 @@ export function SearchPage() {
               <span>{t('search.recentTitle')}</span>
             </span>
             {recent.map((term) => (
-              <button
+              <span
                 key={term}
-                type="button"
-                data-testid={`search-recent-pill-${term}`}
-                onClick={() => {
-                  setDraft(term)
-                  commitSearch(term, urlScope)
-                }}
-                className="rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-[11px] text-[var(--ink-2)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
+                className="inline-flex items-center rounded-full border border-[var(--line)] bg-[var(--bg-surface)] text-[11px] text-[var(--ink-2)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--ink)]"
               >
-                {term}
-              </button>
+                <button
+                  type="button"
+                  data-testid={`search-recent-pill-${term}`}
+                  onClick={() => {
+                    setDraft(term)
+                    commitSearch(term, urlScope)
+                  }}
+                  className="cursor-pointer py-0.5 pl-2.5 pr-1.5"
+                >
+                  {term}
+                </button>
+                <button
+                  type="button"
+                  aria-label={v('searchExt.removeRecent', { term })}
+                  onClick={() => removeRecent(term)}
+                  className="cursor-pointer rounded-full p-1 text-[var(--ink-3)] hover:text-[var(--ink)]"
+                >
+                  <X className="h-2.5 w-2.5" />
+                </button>
+              </span>
             ))}
             <button
               type="button"

@@ -1,11 +1,15 @@
-import { Copy, FolderOpen, Maximize2, Star, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { Copy, FolderOpen, Maximize2, QrCode, SlidersHorizontal, Star, Trash2 } from 'lucide-react'
 import { formatWeftAssetRef, resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO } from '../../api/types.gen'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { useGalleryT } from '../../i18n/m18GalleryCopy'
+import { useM20VaultT } from '../../i18n/m20VaultCopy'
 import { useUIStore } from '../../state/ui'
+import { AssetShareQrModal } from './AssetShareQrModal'
 import { ColorSwatchCopy } from './ColorSwatchCopy'
+import { ImageQuickAdjustModal } from './ImageQuickAdjustModal'
 import { resolveAssetMediaKind } from './media/mediaKind'
 
 function formatBytes(bytes?: number): string {
@@ -42,7 +46,10 @@ export function AssetInspectorHeader({
 }: AssetInspectorHeaderProps) {
   const { t } = useI18n()
   const g = useGalleryT()
+  const v = useM20VaultT()
   const pushToast = useUIStore((s) => s.pushToast)
+  const [qrOpen, setQrOpen] = useState(false)
+  const [adjustOpen, setAdjustOpen] = useState(false)
   const kind = resolveAssetMediaKind(asset)
   const palette = asset.blob?.palette ?? []
   const iconBtn =
@@ -117,6 +124,28 @@ export function AssetInspectorHeader({
         <div className="flex items-center gap-0.5">
           <button
             type="button"
+            data-testid="inspector-qr-btn"
+            title={v('qr.trigger')}
+            aria-label={v('qr.trigger')}
+            onClick={() => setQrOpen(true)}
+            className={iconBtn}
+          >
+            <QrCode className="h-3.5 w-3.5" />
+          </button>
+          {kind === 'image' && (
+            <button
+              type="button"
+              data-testid="inspector-adjust-btn"
+              title={v('adjust.trigger')}
+              aria-label={v('adjust.trigger')}
+              onClick={() => setAdjustOpen(true)}
+              className={iconBtn}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+            </button>
+          )}
+          <button
+            type="button"
             title={t('inspector.copyRef')}
             aria-label={t('inspector.copyRef')}
             onClick={async () => {
@@ -166,6 +195,23 @@ export function AssetInspectorHeader({
           )}
         </div>
       </div>
+
+      {qrOpen && (
+        <AssetShareQrModal
+          open={qrOpen}
+          onClose={() => setQrOpen(false)}
+          assetId={asset.id}
+          title={asset.title}
+        />
+      )}
+      {kind === 'image' && adjustOpen && (
+        <ImageQuickAdjustModal
+          open={adjustOpen}
+          onClose={() => setAdjustOpen(false)}
+          asset={asset}
+          readOnly={readOnly}
+        />
+      )}
     </>
   )
 }

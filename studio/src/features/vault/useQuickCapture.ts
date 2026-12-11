@@ -52,6 +52,8 @@ export function useQuickCapture() {
   const [tagsRaw, setTagsRaw] = useState('')
   const [autoTag, setAutoTag] = useState(true)
   const [autoSummarize, setAutoSummarize] = useState(false)
+  const [pastedImage, setPastedImage] = useState<{ file: File; previewUrl: string } | null>(null)
+  const [queuedCount, setQueuedCount] = useState(0)
 
   const invalidateAll = () => {
     void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
@@ -69,7 +71,33 @@ export function useQuickCapture() {
     setThoughtTitle('')
     setThoughtContent('')
     setTagsRaw('')
+    if (pastedImage?.previewUrl) URL.revokeObjectURL(pastedImage.previewUrl)
+    setPastedImage(null)
+    setQueuedCount(0)
     close()
+  }
+
+  const clearPastedImage = () => {
+    if (pastedImage?.previewUrl) URL.revokeObjectURL(pastedImage.previewUrl)
+    setPastedImage(null)
+  }
+
+  const handlePaste = (e: React.ClipboardEvent) => {
+    const items = Array.from(e.clipboardData?.items ?? [])
+    const imgItem = items.find((item) => item.type.startsWith('image/'))
+    const file = imgItem?.getAsFile() ?? Array.from(e.clipboardData?.files ?? []).find((f) => f.type.startsWith('image/'))
+    if (!file) return
+    e.preventDefault()
+    if (pastedImage?.previewUrl) URL.revokeObjectURL(pastedImage.previewUrl)
+    const previewUrl = URL.createObjectURL(file)
+    setPastedImage({ file, previewUrl })
+  }
+
+  const togglePresetTag = (tag: string) => {
+    const existing = parseTagList(tagsRaw)
+    const has = existing.includes(tag)
+    const next = has ? existing.filter((tItem) => tItem !== tag) : [...existing, tag]
+    setTagsRaw(next.join(', '))
   }
 
   const fail = (err: unknown) =>
@@ -77,6 +105,7 @@ export function useQuickCapture() {
 
   const handleFilesSelected = async (files: FileList | null) => {
     if (!files || files.length === 0) return
+    setQueuedCount(files.length)
     setBusy(true)
     const tags = parseTagList(tagsRaw)
     try {
@@ -108,7 +137,17 @@ export function useQuickCapture() {
     try {
       let importedTitle = ''
       let fetchNote: string | undefined
-      if (tab === 'local') {
+      if (pastedImage) {
+        const res = await ingestAsset({
+          file: pastedImage.file,
+          filename: pastedImage.file.name || 'pasted-image.png',
+          title: snippetTitle.trim() || pastedImage.file.name.replace(/\.[^/.]+$/, '') || 'Pasted image',
+          stage: 'spark',
+          source_type: 'local',
+          tags,
+        })
+        importedTitle = res.asset.title
+      } else if (tab === 'local') {
         if (!snippetContent.trim()) return
         const res = await captureSnippet({
           title: snippetTitle.trim() || `Snippet (${snippetLang})`,
@@ -163,6 +202,8 @@ export function useQuickCapture() {
     urlValue, setUrlValue, urlTitle, setUrlTitle, urlNote, setUrlNote,
     thoughtTitle, setThoughtTitle, thoughtKind, setThoughtKind, thoughtSource, setThoughtSource,
     thoughtModel, setThoughtModel, thoughtContent, setThoughtContent,
+    pastedImage, clearPastedImage, queuedCount,
+    handlePaste, togglePresetTag,
     handleSubmit, handleFilesSelected, close,
   }
 }

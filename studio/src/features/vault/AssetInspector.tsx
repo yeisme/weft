@@ -21,6 +21,7 @@ import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { AssetInspectorHeader } from './AssetInspectorHeader'
+import { AssetInspectorSpecCard } from './AssetInspectorSpecCard'
 import { AssetInspectorTags } from './AssetInspectorTags'
 import { AssetResearchSection } from './AssetResearchSection'
 import { AssetSimilarSection } from './AssetSimilarSection'
@@ -178,6 +179,8 @@ export function AssetInspector({
         onDelete={() => void handleDelete()}
       />
 
+      <AssetInspectorSpecCard asset={asset} />
+
       {/* Stage & Review */}
       <section className="border-b border-[var(--line)] py-3">
         <div className="mb-1.5 flex items-center justify-between">
@@ -257,7 +260,13 @@ export function AssetInspector({
       />
 
       <AssetResearchSection asset={asset} readOnly={readOnly} />
-      <AssetSimilarSection assetId={asset.id} onSelectAsset={(id) => (onSelectAsset ? onSelectAsset(id) : setSelectedAssetId(id))} />
+      <AssetSimilarSection
+        assetId={asset.id}
+        currentAsset={asset}
+        readOnly={readOnly}
+        onSelectAsset={(id) => (onSelectAsset ? onSelectAsset(id) : setSelectedAssetId(id))}
+        onSyncedTags={syncUpdated}
+      />
 
       {/* Source & Timestamps */}
       <section className="space-y-1.5 pt-3 text-[11px] text-[var(--ink-2)]">
