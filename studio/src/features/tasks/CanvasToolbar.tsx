@@ -91,7 +91,7 @@ export function CanvasToolbar({
         aria-label={st('canvas.toolbarAria')}
         onPointerDown={(e) => e.stopPropagation()}
         onDoubleClick={(e) => e.stopPropagation()}
-        className="pointer-events-auto flex w-max max-w-full items-center gap-1 whitespace-nowrap rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2 py-1 shadow-[var(--shadow-float)]"
+        className="pointer-events-auto flex w-max max-w-full items-center gap-1 overflow-x-auto whitespace-nowrap rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2 py-1 shadow-[var(--shadow-float)] [scrollbar-width:none]"
       >
         <CanvasAddMenu
           readOnly={readOnly}

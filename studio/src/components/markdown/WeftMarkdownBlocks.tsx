@@ -10,7 +10,7 @@ import { isGenerativeFence, MarkdownGenerativeUiBlock } from './MarkdownGenerati
 import { MarkdownMath } from './MarkdownMath'
 import { MarkdownSvgBlock } from './MarkdownSvgBlock'
 import { MarkdownTableBlock } from './MarkdownTableBlock'
-import { MarkdownTocBlock } from './MarkdownTocBlock'
+import { MarkdownTocBlock, type TocHeading } from './MarkdownTocBlock'
 import { MarkdownVideoEmbed } from './MarkdownVideoEmbed'
 import { parseMarkdownBlocks, type CalloutKind, type MdBlock } from './markdownBlocks'
 import { ALERT_META, slugifyHeading, type AlertKind, type NonAssetEntityKind } from './markdownTokens'
@@ -20,6 +20,7 @@ import { renderInlineMarkdown, type InlineMarkdownHandlers } from './WeftMarkdow
 interface WeftMarkdownBlocksProps {
   blocks: MdBlock[]
   sectionByTitle: Map<string, { id: string; rawMarkdown: string }>
+  documentHeadings?: TocHeading[]
   assetTitleMap?: Record<string, string>
   assetMetaMap?: Record<string, AssetPreviewMeta>
   onVariableClick?: (varName: string) => void
@@ -61,6 +62,7 @@ function isWebClip(meta: AssetPreviewMeta | undefined): boolean {
 export function WeftMarkdownBlocks({
   blocks,
   sectionByTitle,
+  documentHeadings,
   assetTitleMap,
   assetMetaMap,
   onVariableClick,
@@ -258,13 +260,15 @@ export function WeftMarkdownBlocks({
         }
 
         if (blk.type === 'toc') {
-          const tocHeadings = blocks
-            .filter((b): b is Extract<MdBlock, { type: 'heading' }> => b.type === 'heading')
-            .map((h, hIdx) => ({
-              id: sectionByTitle.get(h.text)?.id ?? slugifyHeading(h.text, hIdx),
-              level: h.level,
-              title: h.text,
-            }))
+          const tocHeadings =
+            documentHeadings ??
+            blocks
+              .filter((b): b is Extract<MdBlock, { type: 'heading' }> => b.type === 'heading')
+              .map((h, hIdx) => ({
+                id: sectionByTitle.get(h.text)?.id ?? slugifyHeading(h.text, hIdx),
+                level: h.level,
+                title: h.text,
+              }))
           return <MarkdownTocBlock key={k} headings={tocHeadings} />
         }
 

@@ -1,6 +1,6 @@
 // Zero-dependency pure-TS magazine-grade GFM & dynamic block parser
 import { matchDisplayMath, startsDisplayMath } from './mathSyntax'
-import { parseAlertMarker, type AlertKind } from './markdownTokens'
+import { parseAlertMarker, slugifyHeading, type AlertKind } from './markdownTokens'
 import { findFrontmatterEnd, HIDDEN_FRONTMATTER_KEYS, listFrontmatterEntries } from './yamlFrontmatter'
 
 export { HIDDEN_FRONTMATTER_KEYS }
@@ -474,4 +474,15 @@ export function computeMarkdownStats(markdown: string): MarkdownStats {
     tasksTotal,
     tasksDone,
   }
+}
+
+export function extractTocHeadings(markdown: string): Array<{ id: string; level: number; title: string }> {
+  const blocks = parseMarkdownBlocks(markdown, 0)
+  const out: Array<{ id: string; level: number; title: string }> = []
+  for (const b of blocks) {
+    if (b.type === 'heading') {
+      out.push({ id: slugifyHeading(b.text, out.length), level: b.level, title: b.text })
+    }
+  }
+  return out
 }

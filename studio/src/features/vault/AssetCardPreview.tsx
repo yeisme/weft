@@ -1,4 +1,5 @@
-import { Star } from 'lucide-react'
+import { useState } from 'react'
+import { Film, Image as ImageIcon, Star } from 'lucide-react'
 import { formatTagLabel, resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO } from '../../api/types.gen'
 import { useIsMobile } from '../../app/useIsMobile'
@@ -35,8 +36,10 @@ export function AssetCardPreview({ asset, cardScale = 'md', density, frameless =
   const isHero = effectiveDensity === 'hero'
 
   const kind = resolveAssetMediaKind(asset)
+  const [failedThumb, setFailedThumb] = useState<string | null>(null)
   const stageColor = getStageColor(asset.stage)
   const thumbUrl = asset.thumb_url || resolveAssetMediaUrl(asset.id, 'thumb256')
+  const thumbFailed = failedThumb === thumbUrl
   const isCode = isCodeDocument(asset)
   const allTags = (asset.tags ?? []).map(formatTagLabel)
   const topTags = allTags.slice(0, isHero ? 4 : 2)
@@ -53,14 +56,31 @@ export function AssetCardPreview({ asset, cardScale = 'md', density, frameless =
         style={kind === 'video' ? { backgroundColor: VIDEO_STAGE_BG } : undefined}
       >
         <div className="relative min-h-0 flex-1 overflow-hidden bg-[var(--bg-rail)]">
-          <img
-            src={thumbUrl}
-            alt={asset.title || asset.id}
-            loading="lazy"
-            className={`h-full w-full object-cover transition-transform duration-300 ease-[var(--ease-spring)] group-hover:scale-[1.025] motion-reduce:transition-none ${
-              kind === 'video' ? 'opacity-92 group-hover:opacity-100' : ''
-            }`}
-          />
+          {thumbFailed ? (
+            <div
+              data-testid={`asset-thumb-fallback-${asset.id}`}
+              className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-[var(--bg-well)] text-[var(--ink-3)]"
+            >
+              {kind === 'video' ? (
+                <Film className="h-6 w-6 opacity-70" />
+              ) : (
+                <ImageIcon className="h-6 w-6 opacity-70" />
+              )}
+              <span className="max-w-[82%] truncate text-[10px] font-medium text-[var(--ink-2)]">
+                {asset.title || asset.id}
+              </span>
+            </div>
+          ) : (
+            <img
+              src={thumbUrl}
+              alt={asset.title || asset.id}
+              loading="lazy"
+              onError={() => setFailedThumb(thumbUrl)}
+              className={`h-full w-full object-cover transition-transform duration-300 ease-[var(--ease-spring)] group-hover:scale-[1.025] motion-reduce:transition-none ${
+                kind === 'video' ? 'opacity-92 group-hover:opacity-100' : ''
+              }`}
+            />
+          )}
           {kind === 'video' && (
             <span
               aria-hidden="true"

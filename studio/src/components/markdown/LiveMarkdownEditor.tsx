@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useId, useRef } from 'react'
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef } from 'react'
 import { Plus } from 'lucide-react'
 import type { ProjectAssetLinkDTO } from '../../api/types.gen'
 import { useI18n } from '../../i18n'
@@ -17,7 +17,7 @@ import {
   registerMarkdownUndo,
 } from './liveMarkdownBlocks'
 import type { EditingSession } from './liveSession'
-import { toggleMarkdownTaskAtLine } from './markdownBlocks'
+import { extractTocHeadings, toggleMarkdownTaskAtLine } from './markdownBlocks'
 import type { NonAssetEntityKind } from './markdownTokens'
 import { isRichDraft } from './richBlockModel'
 import { useLiveBlockSession } from './useLiveBlockSession'
@@ -236,6 +236,7 @@ export function LiveMarkdownEditor({
   }
 
   const visibleBlocks = hiddenFrontmatter ? blocks.slice(1) : blocks
+  const docHeadings = useMemo(() => extractTocHeadings(value), [value])
   // A new block anchored before the first visible block (list exit on the very first item).
   const newBeforeFirst = activeSession?.kind === 'new' && (activeSession.anchor === -1 || (hiddenFrontmatter && activeSession.anchor === 0))
 
@@ -283,6 +284,7 @@ export function LiveMarkdownEditor({
                     onAction={(action) => runBlockAction(blk.index, action)}
                     onOpen={(options) => openBlockAt(blk.index, options)}
                     onToggleTask={handleToggleTask}
+                    documentHeadings={docHeadings}
                     assetTitleMap={assetTitleMap}
                     assetMetaMap={assetMetaMap}
                     onAssetClick={onAssetClick}

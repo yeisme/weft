@@ -5,6 +5,7 @@ import { LiveBlockGutter, type BlockAction } from './LiveBlockGutter'
 import type { SourceBlock } from './liveMarkdownBlocks'
 import { caretFromClick, hitsInteractive, type SessionCaret } from './liveSession'
 import type { NonAssetEntityKind } from './markdownTokens'
+import type { TocHeading } from './MarkdownTocBlock'
 import { WeftMarkdown } from './WeftMarkdown'
 
 export interface OpenOptions {
@@ -27,6 +28,7 @@ export interface LiveRenderedBlockProps {
   onAction: (action: BlockAction) => void
   onOpen: (options?: OpenOptions) => void
   onToggleTask?: (lineIndex: number, nextChecked: boolean) => void
+  documentHeadings?: TocHeading[]
   assetTitleMap?: Record<string, string>
   assetMetaMap?: Record<string, AssetPreviewMeta>
   onAssetClick?: (assetId: string) => void
@@ -61,6 +63,7 @@ export function LiveRenderedBlock({
   onAction,
   onOpen,
   onToggleTask,
+  documentHeadings,
   assetTitleMap,
   assetMetaMap,
   onAssetClick,
@@ -122,6 +125,7 @@ export function LiveRenderedBlock({
         showToolbar={false}
         hideMeta
         testId={`live-md-rendered-${block.index}`}
+        documentHeadings={documentHeadings}
         assetTitleMap={assetTitleMap}
         assetMetaMap={assetMetaMap}
         onAssetClick={onAssetClick}

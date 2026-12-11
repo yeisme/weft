@@ -1,3 +1,4 @@
+import Fuse from 'fuse.js'
 import type { AudioTrackDTO } from '../api/endpoints/audio'
 import { formatTagLabel } from '../api/endpoints/vault'
 import type {
@@ -9,6 +10,12 @@ import type {
 import { localizeSmartFolderName, type TranslationKey } from '../i18n'
 import { STUDIO_THEMES, type StudioTheme } from '../state/ui'
 import { buildBuildUrl, buildLibraryUrl } from './router'
+
+function fuzzyFilter<T>(items: readonly T[], query: string, keys: Array<string | { name: string; weight: number }>): T[] {
+  if (!query) return [...items]
+  if (items.length === 0) return []
+  return new Fuse(items, { threshold: 0.4, ignoreLocation: true, keys }).search(query).map((r) => r.item)
+}
 
 export type PaletteSection = 'assets' | 'tracks' | 'projects' | 'smartFolders' | 'tags' | 'actions'
 
@@ -87,13 +94,11 @@ export function buildCommandItems({
     }
   }
 
-  const matchedTracks = tracks.filter(
-    (tr) =>
-      !q ||
-      tr.title.toLowerCase().includes(q) ||
-      (tr.artist ?? '').toLowerCase().includes(q) ||
-      (tr.album ?? '').toLowerCase().includes(q),
-  )
+  const matchedTracks = fuzzyFilter(tracks, q, [
+    { name: 'title', weight: 0.6 },
+    { name: 'artist', weight: 0.25 },
+    { name: 'album', weight: 0.15 },
+  ])
   for (const track of matchedTracks.slice(0, q ? 5 : 2)) {
     out.push({
       id: `track:${track.asset_id}`,
@@ -111,9 +116,10 @@ export function buildCommandItems({
     })
   }
 
-  const matchedProjects = projects.filter(
-    (p) => !q || p.title.toLowerCase().includes(q) || p.slug.toLowerCase().includes(q),
-  )
+  const matchedProjects = fuzzyFilter(projects, q, [
+    { name: 'title', weight: 0.7 },
+    { name: 'slug', weight: 0.3 },
+  ])
   for (const p of matchedProjects.slice(0, q ? 5 : 3)) {
     const openProj = () => navigate(buildBuildUrl(p.id))
     out.push({
@@ -129,17 +135,13 @@ export function buildCommandItems({
     })
   }
 
-  const smartFolders = collections
-    .filter((c) => c.kind === 'smart' && Boolean(c.query_expr))
-    .filter((c) => {
-      const localized = localizeSmartFolderName(c, t).toLowerCase()
-      return (
-        !q ||
-        localized.includes(q) ||
-        c.name.toLowerCase().includes(q) ||
-        (c.query_expr ?? '').toLowerCase().includes(q)
-      )
-    })
+  const smartFolders = fuzzyFilter(
+    collections
+      .filter((c) => c.kind === 'smart' && Boolean(c.query_expr))
+      .map((c) => ({ c, localized: localizeSmartFolderName(c, t) })),
+    q,
+    ['localized', 'c.name', 'c.query_expr'],
+  ).map((x) => x.c)
   for (const sf of smartFolders.slice(0, q ? 5 : 3)) {
     out.push({
       id: `sf:${sf.id}`,
@@ -152,9 +154,8 @@ export function buildCommandItems({
   }
 
   if (q) {
-    const tags = (facets?.tags ?? []).filter((tg) =>
-      tg.value.toLowerCase().includes(q.replace(/^#/, '')),
-    )
+    const cleanQ = q.replace(/^#/, '')
+    const tags = fuzzyFilter(facets?.tags ?? [], cleanQ, ['value'])
     for (const tg of tags.slice(0, 4)) {
       const clean = tg.value.replace(/^tag:/, '')
       out.push({
@@ -196,10 +197,8 @@ export function buildCommandItems({
     { id: 'lang', section: 'actions', label: t('nav.switchLanguage'), icon: 'action', run: () => toggleLocale() },
   ]
 
-  for (const act of actions) {
-    if (!q || act.label.toLowerCase().includes(q) || (act.hint ?? '').toLowerCase().includes(q)) {
-      out.push(act)
-    }
+  for (const act of fuzzyFilter(actions, q, [{ name: 'label', weight: 0.7 }, { name: 'hint', weight: 0.3 }])) {
+    out.push(act)
   }
   return out
 }

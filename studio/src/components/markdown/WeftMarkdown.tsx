@@ -19,6 +19,7 @@ import {
   stripMarkdownToPlainText,
 } from './markdownBlocks'
 import { extractMarkdownSections, type NonAssetEntityKind } from './markdownTokens'
+import type { TocHeading } from './MarkdownTocBlock'
 import { WeftMarkdownBlocks } from './WeftMarkdownBlocks'
 
 export type MarkdownViewMode = 'rendered' | 'source' | 'split'
@@ -36,6 +37,7 @@ export interface WeftMarkdownProps {
   maxHeightClass?: string
   testId?: string
   lineOffset?: number
+  documentHeadings?: TocHeading[]
   assetTitleMap?: Record<string, string>
   assetMetaMap?: Record<string, AssetPreviewMeta>
   onVariableClick?: (varName: string) => void
@@ -58,6 +60,7 @@ export function WeftMarkdown({
   maxHeightClass = '',
   testId = 'weft-markdown',
   lineOffset = 0,
+  documentHeadings,
   assetTitleMap,
   assetMetaMap,
   onVariableClick,
@@ -242,6 +245,7 @@ export function WeftMarkdown({
             <WeftMarkdownBlocks
               blocks={blocks}
               sectionByTitle={sectionByTitle}
+              documentHeadings={documentHeadings}
               assetTitleMap={assetTitleMap}
               assetMetaMap={assetMetaMap}
               onVariableClick={onVariableClick}

@@ -37,7 +37,7 @@ export function PageFrame({
     ? bottomClearance
       ? clearanceClass
       : ''
-    : `px-6 pt-4 ${bottomClearance ? clearanceClass : 'pb-6'}`
+    : `px-4 sm:px-6 pt-4 ${bottomClearance ? clearanceClass : 'pb-6'}`
 
   return (
     <div
@@ -45,7 +45,7 @@ export function PageFrame({
       className="flex h-full min-h-0 flex-col bg-[var(--bg-canvas)] text-[var(--ink)]"
     >
       <div className="shrink-0 border-b border-[var(--line)]">
-        <header className="flex flex-wrap items-center justify-between gap-3 px-6 pt-4 pb-3">
+        <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 pt-4 pb-3">
           <div className="flex min-w-0 items-center gap-2.5">
             {leading && <div className="flex shrink-0 items-center">{leading}</div>}
             <div className="min-w-0">
@@ -60,14 +60,14 @@ export function PageFrame({
             </div>
           </div>
           {actions && (
-            <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
+            <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>
           )}
         </header>
 
         {toolbar && (
           <div
             data-testid={testId ? `${testId}-toolbar` : 'page-frame-toolbar'}
-            className="flex flex-wrap items-center justify-between gap-2.5 px-6 pb-3"
+            className="flex flex-wrap items-center justify-between gap-2.5 px-4 sm:px-6 pb-3"
           >
             {toolbar}
           </div>
