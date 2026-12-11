@@ -5,6 +5,7 @@ import {
   ExternalLink,
   Frame,
   Image as ImageIcon,
+  Layers,
   Maximize,
   Palette,
   Play,
@@ -15,6 +16,8 @@ import type { CanvasNodeDTO } from '../../api/endpoints/canvas'
 import type { TaskDTO } from '../../api/endpoints/tasks'
 import type { ContextMenuItem } from '../../components/ui/ContextMenu'
 import type { M13SpatialCopyKey } from '../../i18n/m13SpatialCopy'
+import { translateM20Canvas } from '../../i18n/m20CanvasCopy'
+import { useI18nStore } from '../../i18n'
 
 export interface CanvasContextBuilderParams {
   worldX: number
@@ -28,6 +31,7 @@ export interface CanvasContextBuilderParams {
   onDuplicate: (node: CanvasNodeDTO) => void
   onToggleCollapse: (node: CanvasNodeDTO) => void
   onCycleColor: (node: CanvasNodeDTO) => void
+  onCycleVariant?: (node: CanvasNodeDTO) => void
   onDeleteNode: (node: CanvasNodeDTO) => void
   onNewTask: (x: number, y: number) => void
   onNewNote: (x: number, y: number) => void
@@ -76,6 +80,16 @@ export function buildCanvasContextItems(p: CanvasContextBuilderParams): ContextM
           icon: <Palette className="h-3.5 w-3.5" />,
           onSelect: () => p.onCycleColor(node),
         },
+        ...(node.kind !== 'frame' && p.onCycleVariant
+          ? [
+              {
+                id: 'variant',
+                label: translateM20Canvas(useI18nStore.getState().locale, 'canvas.nodeVariantLabel'),
+                icon: <Layers className="h-3.5 w-3.5" />,
+                onSelect: () => p.onCycleVariant?.(node),
+              },
+            ]
+          : []),
         { id: 'div-del', divider: true },
         {
           id: 'delete',

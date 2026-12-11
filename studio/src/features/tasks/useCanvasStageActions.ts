@@ -31,6 +31,7 @@ export interface UseCanvasStageActionsOptions {
   onDuplicate: (node: CanvasNodeDTO) => void
   onToggleCollapse: (node: CanvasNodeDTO) => void
   onCycleColor: (node: CanvasNodeDTO) => void
+  onCycleVariant?: (node: CanvasNodeDTO) => void
   onDeleteNode: (node: CanvasNodeDTO) => void
   onNewTask: (x: number, y: number) => void
   onNewNote: (x: number, y: number) => void
@@ -110,6 +111,7 @@ export function useCanvasStageActions(o: UseCanvasStageActionsOptions) {
       onDuplicate: o.onDuplicate,
       onToggleCollapse: o.onToggleCollapse,
       onCycleColor: o.onCycleColor,
+      onCycleVariant: o.onCycleVariant,
       onDeleteNode: o.onDeleteNode,
       onNewTask: o.onNewTask,
       onNewNote: o.onNewNote,

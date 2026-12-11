@@ -1,6 +1,7 @@
 import type { CanvasNodeDTO } from '../../api/endpoints/canvas'
 import { useM18SpacesT } from '../../i18n/m18SpacesCopy'
 import type { CanvasViewport } from './canvasHelpers'
+import { CanvasBatchBar, type CanvasBatchBarProps } from './CanvasBatchBar'
 import { CanvasToolbar, type CanvasToolbarProps } from './CanvasToolbar'
 import { CanvasZoomIsland } from './CanvasZoomIsland'
 
@@ -19,6 +20,7 @@ export interface CanvasChromeProps {
   onFitView: () => void
   onPanToWorld: (worldX: number, worldY: number) => void
   toolbar: Omit<CanvasToolbarProps, 'onFitView'>
+  batchBar?: Omit<CanvasBatchBarProps, 'selectedCount' | 'readOnly'>
 }
 
 /**
@@ -41,6 +43,7 @@ export function CanvasChrome({
   onFitView,
   onPanToWorld,
   toolbar,
+  batchBar,
 }: CanvasChromeProps) {
   const spt = useM18SpacesT()
   return (
@@ -55,6 +58,13 @@ export function CanvasChrome({
         </div>
       )}
       <CanvasToolbar {...toolbar} />
+      {batchBar && (
+        <CanvasBatchBar
+          selectedCount={selectedIds.size}
+          readOnly={readOnly}
+          {...batchBar}
+        />
+      )}
       <CanvasZoomIsland
         zoom={zoom}
         nodes={nodes}

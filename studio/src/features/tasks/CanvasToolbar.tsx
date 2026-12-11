@@ -1,13 +1,21 @@
-import { Grid2x2, LayoutGrid, Loader2, Redo2, Search, Undo2 } from 'lucide-react'
+import { GitBranch, Grid2x2, LayoutGrid, Loader2, Redo2, Search, Undo2 } from 'lucide-react'
+import type { CanvasEdgeDTO, CanvasNodeDTO } from '../../api/endpoints/canvas'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
+import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
 import { useUIStore } from '../../state/ui'
+import type { CanvasArrangeMode } from './canvasArrange'
+import type { CanvasEdgeRouting } from './canvasHelpers'
 import { CanvasAddMenu } from './CanvasAddMenu'
+import { CanvasArrangeMenu } from './CanvasArrangeMenu'
 import { CanvasExportMenu } from './CanvasExportMenu'
 
 export interface CanvasToolbarProps {
   boardId: string
   boardTitle?: string
   nodeCount: number
+  nodes?: readonly CanvasNodeDTO[]
+  edges?: readonly CanvasEdgeDTO[]
+  edgeRouting?: CanvasEdgeRouting
   snapToGrid: boolean
   searchOpen: boolean
   isAutoLayouting: boolean
@@ -23,6 +31,8 @@ export interface CanvasToolbarProps {
   onToggleSnap: () => void
   onToggleSearch: () => void
   onAutoLayout: () => void
+  onArrangeMode?: (mode: CanvasArrangeMode) => void
+  onCycleEdgeRouting?: () => void
   onExportedProject: (projectId: string) => void
   onUndo: () => void
   onRedo: () => void
@@ -38,6 +48,9 @@ export function CanvasToolbar({
   boardId,
   boardTitle,
   nodeCount,
+  nodes = [],
+  edges = [],
+  edgeRouting = 'bezier',
   snapToGrid,
   searchOpen,
   isAutoLayouting,
@@ -53,11 +66,14 @@ export function CanvasToolbar({
   onToggleSnap,
   onToggleSearch,
   onAutoLayout,
+  onArrangeMode,
+  onCycleEdgeRouting,
   onExportedProject,
   onUndo,
   onRedo,
 }: CanvasToolbarProps) {
   const { st } = useM13SpatialT()
+  const { m20t } = useM20CanvasT()
   const stagedDispatchOpen = useUIStore((s) => Boolean(s.stagedDispatch))
 
   const iconBtn =
@@ -129,6 +145,32 @@ export function CanvasToolbar({
           </button>
         )}
 
+        {!readOnly && onArrangeMode && (
+          <CanvasArrangeMenu disabled={nodeCount === 0 || isAutoLayouting} onArrange={onArrangeMode} />
+        )}
+
+        {onCycleEdgeRouting && (
+          <button
+            type="button"
+            data-testid="canvas-edge-style-toggle"
+            title={m20t('canvas.edgeStyleLabel')}
+            aria-label={m20t('canvas.edgeStyleLabel')}
+            onClick={onCycleEdgeRouting}
+            className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+          >
+            <GitBranch className="h-3 w-3 shrink-0" />
+            {!compact && (
+              <span className="hidden lg:inline">
+                {edgeRouting === 'bezier'
+                  ? m20t('canvas.edgeStyleBezier')
+                  : edgeRouting === 'orthogonal'
+                    ? m20t('canvas.edgeStyleOrthogonal')
+                    : m20t('canvas.edgeStyleDashed')}
+              </span>
+            )}
+          </button>
+        )}
+
         {/* Quick node search lens */}
         <button
           type="button"
@@ -179,6 +221,9 @@ export function CanvasToolbar({
           boardId={boardId}
           boardTitle={boardTitle}
           nodeCount={nodeCount}
+          nodes={nodes}
+          edges={edges}
+          edgeRouting={edgeRouting}
           readOnly={readOnly}
           onExportedProject={onExportedProject}
         />

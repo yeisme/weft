@@ -5,12 +5,14 @@ import { PAPER_SWATCHES } from '../../design/swatches'
 import { useM18SpacesT } from '../../i18n/m18SpacesCopy'
 
 export type TopicWatchStatus = 'running' | 'failed'
+export type MoodboardAspect = 'square' | 'wide' | 'auto'
 
 export interface TopicMoodboardCoverProps {
   topic: TopicDTO
   /** Pre-resolved thumbnail URLs (module asset thumbs), first four unique are used. */
   thumbnails?: string[]
   watchStatus?: TopicWatchStatus | null
+  aspectMode?: MoodboardAspect
 }
 
 const SLOT_COUNT = 4
@@ -41,9 +43,16 @@ function collectThumbnails(topic: TopicDTO, thumbnails?: string[]): string[] {
  * Thumbnails fill first, then the topic cover, then paper-colored swatches (≤12%).
  * A `--ok` breathing dot / `--danger` solid dot reports research-watch state.
  */
-export function TopicMoodboardCover({ topic, thumbnails, watchStatus }: TopicMoodboardCoverProps) {
+export function TopicMoodboardCover({
+  topic,
+  thumbnails,
+  watchStatus,
+  aspectMode = 'auto',
+}: TopicMoodboardCoverProps) {
   const spt = useM18SpacesT()
   const [failedUrls, setFailedUrls] = useState<Set<string>>(() => new Set())
+  const tileAspect =
+    aspectMode === 'square' ? 'aspect-square' : aspectMode === 'wide' ? 'aspect-video' : 'aspect-[4/3]'
 
   const images: string[] = []
   const coverSrc =
@@ -78,7 +87,7 @@ export function TopicMoodboardCover({ topic, thumbnails, watchStatus }: TopicMoo
         className="grid grid-cols-2 gap-[2px] bg-[var(--bg-surface)]"
       >
         {images.map((src, index) => (
-          <div key={src} className="aspect-[4/3] overflow-hidden bg-[var(--bg-rail)]">
+          <div key={src} className={`${tileAspect} overflow-hidden bg-[var(--bg-rail)]`}>
             <img
               src={src}
               alt={spt('moodboardTileAria', { index: index + 1 })}
@@ -95,7 +104,7 @@ export function TopicMoodboardCover({ topic, thumbnails, watchStatus }: TopicMoo
             <div
               key={`swatch-${swatch.id}`}
               aria-hidden
-              className="aspect-[4/3]"
+              className={tileAspect}
               style={{
                 backgroundColor: `color-mix(in srgb, ${swatch.hex} 12%, var(--bg-surface))`,
               }}

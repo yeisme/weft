@@ -1,15 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Copy, Download, FolderKanban, Loader2 } from 'lucide-react'
-import { exportCanvasMarkdown, exportCanvasToProject } from '../../api/endpoints/canvas'
+import { Copy, Download, FileCode2, FolderKanban, ImagePlus, Loader2 } from 'lucide-react'
+import {
+  exportCanvasMarkdown,
+  exportCanvasToProject,
+  type CanvasEdgeDTO,
+  type CanvasNodeDTO,
+} from '../../api/endpoints/canvas'
+import { ingestAsset } from '../../api/endpoints/vault'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
+import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { buildCanvasSvgSnapshot } from './canvasExportSvg'
+import type { CanvasEdgeRouting } from './canvasHelpers'
 
 export interface CanvasExportMenuProps {
   boardId: string
   boardTitle?: string
   nodeCount: number
+  nodes?: readonly CanvasNodeDTO[]
+  edges?: readonly CanvasEdgeDTO[]
+  edgeRouting?: CanvasEdgeRouting
   readOnly: boolean
   onExportedProject: (projectId: string) => void
 }
@@ -44,14 +56,18 @@ export function CanvasExportMenu({
   boardId,
   boardTitle,
   nodeCount,
+  nodes = [],
+  edges = [],
+  edgeRouting = 'bezier',
   readOnly,
   onExportedProject,
 }: CanvasExportMenuProps) {
   const { st } = useM13SpatialT()
+  const { m20t } = useM20CanvasT()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
   const [open, setOpen] = useState(false)
-  const [busyAction, setBusyAction] = useState<'project' | 'markdown' | null>(null)
+  const [busyAction, setBusyAction] = useState<'project' | 'markdown' | 'svg' | 'vault' | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -90,6 +106,55 @@ export function CanvasExportMenu({
         }),
       })
       onExportedProject(res.project.id)
+    } catch (err) {
+      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
+  const buildSvg = () =>
+    buildCanvasSvgSnapshot({
+      nodes,
+      edges,
+      boardTitle: boardTitle || boardId,
+      edgeRouting,
+    })
+
+  const safeSlug = (boardTitle || boardId).replace(/[^a-zA-Z0-9\u4e00-\u9fff-_]+/g, '-').slice(0, 48) || 'canvas'
+
+  const handleExportSvg = () => {
+    if (busyAction || nodeCount === 0) return
+    const svg = buildSvg()
+    const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${safeSlug}.svg`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+    setOpen(false)
+    pushToast({ tone: 'success', title: m20t('canvas.exportSvgToast', { name: safeSlug }) })
+  }
+
+  const handleSaveSvgToVault = async () => {
+    if (readOnly || busyAction || nodeCount === 0) return
+    setBusyAction('vault')
+    try {
+      const svg = buildSvg()
+      const file = new File([svg], `${safeSlug}.svg`, { type: 'image/svg+xml' })
+      await ingestAsset({
+        file,
+        source_label: 'canvas-snapshot',
+        title: `${boardTitle || boardId} Snapshot`,
+        source_type: 'local',
+        tags: ['canvas-snapshot'],
+      })
+      void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
+      setOpen(false)
+      pushToast({ tone: 'success', title: m20t('canvas.saveSvgVaultToast') })
     } catch (err) {
       pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
     } finally {
@@ -193,6 +258,34 @@ export function CanvasExportMenu({
                 {st('canvas.exportMarkdownHint')}
               </span>
             </span>
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="canvas-export-svg-btn"
+            disabled={busyAction !== null || nodeCount === 0}
+            onClick={handleExportSvg}
+            className="mt-0.5 flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-left text-xs font-medium text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)] disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
+          >
+            <FileCode2 className="h-3.5 w-3.5 shrink-0 text-[var(--ink-2)]" />
+            <span>{m20t('canvas.exportSvg')}</span>
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="canvas-save-svg-vault-btn"
+            disabled={readOnly || busyAction !== null || nodeCount === 0}
+            onClick={() => void handleSaveSvgToVault()}
+            className="mt-0.5 flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-left text-xs font-medium text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)] disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
+          >
+            {busyAction === 'vault' ? (
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--signal)]" />
+            ) : (
+              <ImagePlus className="h-3.5 w-3.5 shrink-0 text-[var(--signal)]" />
+            )}
+            <span>{busyAction === 'vault' ? m20t('canvas.savingSvg') : m20t('canvas.saveSvgVault')}</span>
           </button>
         </div>
       )}

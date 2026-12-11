@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useCraftT } from '../../i18n/craftCopy'
+import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
 
 export type VelocityMode = '7d' | '30d' | 'cumulative'
 
@@ -37,6 +38,7 @@ export function chooseDefaultVelocityMode(
 
 export function StackedVelocityChart({ points }: StackedVelocityChartProps) {
   const { ct } = useCraftT()
+  const { m20t } = useM20CanvasT()
   const [modeOverride, setModeOverride] = useState<VelocityMode | null>(null)
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
 
@@ -99,6 +101,14 @@ export function StackedVelocityChart({ points }: StackedVelocityChartProps) {
   }, [coords, linePath])
 
   const active = hoverIdx !== null ? coords[hoverIdx] : null
+  const activeDeltaLabel = useMemo(() => {
+    if (hoverIdx === null || !active) return null
+    const prev = hoverIdx > 0 ? coords[hoverIdx - 1] : null
+    if (!prev) return null
+    if (prev.value === 0) return active.value > 0 ? '+100%' : '0%'
+    const pct = Math.round(((active.value - prev.value) / prev.value) * 100)
+    return `${pct >= 0 ? '+' : ''}${pct}%`
+  }, [active, coords, hoverIdx])
 
   return (
     <div
@@ -121,6 +131,15 @@ export function StackedVelocityChart({ points }: StackedVelocityChartProps) {
                 ? ct('charts.velocityTotal', { total: totalSum })
                 : `${ct('charts.velocityAvg')} ${avg7d.toFixed(1)} · ${ct('charts.velocityPeak')} ${maxVal}`}
           </span>
+          {active && activeDeltaLabel && (
+            <span
+              role="status"
+              data-testid="insights-velocity-tooltip"
+              className="rounded-full border border-[var(--signal-border)] bg-[var(--signal-bg)] px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums text-[var(--signal)]"
+            >
+              {m20t('insights.tooltipDelta', { delta: activeDeltaLabel })}
+            </span>
+          )}
         </div>
         <SegmentedPill
           size="xs"
@@ -236,8 +255,13 @@ export function StackedVelocityChart({ points }: StackedVelocityChartProps) {
                   width={Math.max(10, colW)}
                   height={h}
                   fill="transparent"
+                  tabIndex={0}
+                  role="button"
+                  aria-label={`${pt.date}: ${pt.value}`}
                   onMouseEnter={() => setHoverIdx(idx)}
-                  className="cursor-crosshair"
+                  onFocus={() => setHoverIdx(idx)}
+                  onBlur={() => setHoverIdx(null)}
+                  className="cursor-crosshair focus:outline-none"
                 >
                   <title>{`${pt.date}: ${pt.value}`}</title>
                 </rect>

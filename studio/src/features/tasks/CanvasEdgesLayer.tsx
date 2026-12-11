@@ -1,6 +1,10 @@
 import type { CanvasEdgeDTO, CanvasNodeDTO } from '../../api/endpoints/canvas'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
-import { computeBezierBetweenNodes } from './canvasHelpers'
+import {
+  computeBezierBetweenNodes,
+  computeOrthogonalBetweenNodes,
+  type CanvasEdgeRouting,
+} from './canvasHelpers'
 
 export interface DraftConnectionState {
   sourceId: string
@@ -16,6 +20,7 @@ export interface CanvasEdgesLayerProps {
   draftConnection: DraftConnectionState | null
   readOnly: boolean
   layer?: 'all' | 'lines' | 'labels'
+  edgeRouting?: CanvasEdgeRouting
   selectedEdgeId?: string | null
   onSelectEdge?: (edge: CanvasEdgeDTO | null) => void
   onDeleteEdge: (edge: CanvasEdgeDTO) => void
@@ -35,6 +40,7 @@ export function CanvasEdgesLayer({
   draftConnection,
   readOnly,
   layer = 'all',
+  edgeRouting = 'bezier',
   selectedEdgeId = null,
   onSelectEdge,
   onDeleteEdge,
@@ -83,7 +89,11 @@ export function CanvasEdgesLayer({
         const source = nodesById.get(edge.source_node_id)
         const target = nodesById.get(edge.target_node_id)
         if (!source || !target) return null
-        const { path, midX, midY } = computeBezierBetweenNodes(source, target)
+        const { path, midX, midY } =
+          edgeRouting === 'orthogonal'
+            ? computeOrthogonalBetweenNodes(source, target)
+            : computeBezierBetweenNodes(source, target)
+        const isDashed = edge.style === 'dashed' || edgeRouting === 'dashed'
         const strokeColor = edge.color || 'var(--line-strong)'
         const pillW = edge.label ? estimateLabelWidth(edge.label) : 0
         const isSelected = selectedEdgeId === edge.id
@@ -93,6 +103,7 @@ export function CanvasEdgesLayer({
             key={edge.id}
             className="group/edge pointer-events-auto"
             data-selected={isSelected ? 'true' : undefined}
+            data-edge-routing={edgeRouting}
           >
             {showLines && (
               <>
@@ -118,7 +129,7 @@ export function CanvasEdgesLayer({
                   fill="none"
                   stroke={strokeColor}
                   strokeWidth={1.75}
-                  strokeDasharray={edge.style === 'dashed' ? '5 4' : undefined}
+                  strokeDasharray={isDashed ? '5 4' : undefined}
                   markerEnd="url(#weft-canvas-arrow)"
                   className="pointer-events-none"
                 />

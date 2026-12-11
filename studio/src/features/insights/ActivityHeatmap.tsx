@@ -1,6 +1,7 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useI18n } from '../../i18n'
 import { useM18SpacesT } from '../../i18n/m18SpacesCopy'
+import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
 import {
   buildHeatmapDays,
   formatDayAria,
@@ -11,6 +12,8 @@ import {
 
 interface ActivityHeatmapProps {
   dailyVelocity: Array<{ date: string; count: number }>
+  tasksDoneByDate?: Map<string, number>
+  buildsUpdatedByDate?: Map<string, number>
 }
 
 function isoOfToday(): string {
@@ -20,10 +23,16 @@ function isoOfToday(): string {
   return `${now.getFullYear()}-${m}-${d}`
 }
 
-export function ActivityHeatmap({ dailyVelocity }: ActivityHeatmapProps) {
+export function ActivityHeatmap({
+  dailyVelocity,
+  tasksDoneByDate,
+  buildsUpdatedByDate,
+}: ActivityHeatmapProps) {
   const { locale } = useI18n()
   const spt = useM18SpacesT()
+  const { m20t } = useM20CanvasT()
   const isZh = locale === 'zh-CN'
+  const [selectedIso, setSelectedIso] = useState<string | null>(null)
 
   const days = useMemo(() => buildHeatmapDays(dailyVelocity), [dailyVelocity])
   const todayIso = useMemo(() => isoOfToday(), [])
@@ -108,25 +117,33 @@ export function ActivityHeatmap({ dailyVelocity }: ActivityHeatmapProps) {
           {days.map((day: HeatmapDay) => {
             const level = heatmapLevel(day.count, stats.maxCount)
             const isToday = day.iso === todayIso
+            const isSelected = selectedIso === day.iso
             const dayNum = Number(day.iso.slice(8))
             return (
-              <div
+              <button
                 key={day.iso}
-                role="img"
+                type="button"
+                aria-pressed={isSelected}
                 data-testid={`insights-heatmap-cell-${day.iso}`}
                 data-today={isToday ? 'true' : undefined}
+                data-selected={isSelected ? 'true' : undefined}
                 data-level={level}
                 title={formatDayAria(locale, day.iso, day.count, spt)}
                 aria-label={formatDayAria(locale, day.iso, day.count, spt)}
-                className={`flex aspect-square items-center justify-center rounded-[6px] border border-[var(--line)] font-mono text-[10px] tabular-nums transition-transform hover:scale-105 ${
-                  isToday ? 'ring-1 ring-[var(--ink)] font-semibold text-[var(--ink)]' : 'text-[var(--ink-3)]'
+                onClick={() => setSelectedIso((prev) => (prev === day.iso ? null : day.iso))}
+                className={`flex aspect-square items-center justify-center rounded-[6px] border border-[var(--line)] font-mono text-[10px] tabular-nums transition-transform hover:scale-105 cursor-pointer ${
+                  isSelected
+                    ? 'ring-2 ring-[var(--signal)] font-semibold text-[var(--ink)]'
+                    : isToday
+                      ? 'ring-1 ring-[var(--ink)] font-semibold text-[var(--ink)]'
+                      : 'text-[var(--ink-3)]'
                 }`}
                 style={{
                   backgroundColor: `color-mix(in srgb, var(--chart-1) ${HEATMAP_MIX[level]}%, var(--bg-canvas))`,
                 }}
               >
                 {dayNum}
-              </div>
+              </button>
             )
           })}
         </div>
@@ -146,6 +163,45 @@ export function ActivityHeatmap({ dailyVelocity }: ActivityHeatmapProps) {
           ))}
         </div>
       </div>
+
+      {selectedIso ? (
+        <div
+          data-testid="insights-heatmap-drilldown"
+          className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2"
+        >
+          <span className="text-xs font-semibold text-[var(--ink)]">
+            {m20t('insights.heatmapSelectedDay', { date: selectedIso })}
+          </span>
+          <div className="flex flex-wrap items-center gap-4 font-mono text-xs tabular-nums">
+            <span>
+              <span className="text-[var(--ink-3)]">{m20t('insights.heatmapIngested')}: </span>
+              <strong className="text-[var(--ink)]">
+                {days.find((d) => d.iso === selectedIso)?.count ?? 0}
+              </strong>
+            </span>
+            <span>
+              <span className="text-[var(--ink-3)]">{m20t('insights.heatmapTasksDone')}: </span>
+              <strong className="text-[var(--ink)]">{tasksDoneByDate?.get(selectedIso) ?? 0}</strong>
+            </span>
+            <span>
+              <span className="text-[var(--ink-3)]">{m20t('insights.heatmapBuildsUpdated')}: </span>
+              <strong className="text-[var(--ink)]">
+                {buildsUpdatedByDate?.get(selectedIso) ?? 0}
+              </strong>
+            </span>
+            <button
+              type="button"
+              data-testid="insights-heatmap-clear-day"
+              onClick={() => setSelectedIso(null)}
+              className="rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-0.5 font-sans text-[10.5px] text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              {m20t('insights.heatmapClearDay')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <p className="mt-2.5 text-[10.5px] text-[var(--ink-3)]">{m20t('insights.heatmapClickHint')}</p>
+      )}
     </section>
   )
 }

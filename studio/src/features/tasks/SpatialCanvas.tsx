@@ -6,13 +6,14 @@ import type { TopicDTO } from '../../api/endpoints/topics'
 import type { AssetDTO } from '../../api/types.gen'
 import { ContextMenu } from '../../components/ui/ContextMenu'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
-import { clampCanvasZoom } from './canvasHelpers'
+import { clampCanvasZoom, type CanvasEdgeRouting } from './canvasHelpers'
 import { canvasGridStyle } from './canvasGridStyle'
 import { CanvasChrome } from './CanvasChrome'
 import { CanvasMountAssetModal } from './CanvasMountAssetModal'
 import { CanvasSearchOverlay } from './CanvasSearchOverlay'
 import { CanvasStageOverlay } from './CanvasStageOverlay'
 import { CanvasWorldLayer } from './CanvasWorldLayer'
+import { useCanvasBatchActions } from './useCanvasBatchActions'
 import { useCanvasNodeCreators } from './useCanvasNodeCreators'
 import { useCanvasStageActions } from './useCanvasStageActions'
 import { useSpatialCanvasController } from './useSpatialCanvasController'
@@ -63,6 +64,7 @@ export function SpatialCanvas({
   const { st } = useM13SpatialT()
   const stageRef = useRef<HTMLDivElement>(null)
   const [snapToGrid, setSnapToGrid] = useState(true)
+  const [edgeRouting, setEdgeRouting] = useState<CanvasEdgeRouting>('bezier')
   const [mountModalAt, setMountModalAt] = useState<{ x: number; y: number } | null>(null)
 
   const ctrl = useSpatialCanvasController(boardId, readOnly, {
@@ -129,6 +131,18 @@ export function SpatialCanvas({
     onOpenTopic,
   })
 
+  const batch = useCanvasBatchActions({
+    nodes: ctrl.nodes,
+    selectedIds: inter.selectedIds,
+    readOnly,
+    setSelectedIds: inter.setSelectedIds,
+    applyLocalNodes: ctrl.applyLocalNodes,
+    commitGeometryMove: ctrl.commitGeometryMove,
+    patchNode: ctrl.patchNode,
+    duplicateNode: ctrl.duplicateNode,
+    removeNodes: ctrl.removeNodes,
+  })
+
   const actions = useCanvasStageActions({
     stageRef,
     readOnly,
@@ -149,6 +163,7 @@ export function SpatialCanvas({
     onDuplicate: (n) => void ctrl.duplicateNode(n),
     onToggleCollapse: (n) => void ctrl.patchNode(n, { collapsed: !n.collapsed }),
     onCycleColor: (n) => ctrl.cycleNodeColor(n),
+    onCycleVariant: batch.handleCycleVariant,
     onDeleteNode: (n) => void ctrl.removeNode(n),
     onNewTask: (x, y) => void ctrl.addTaskNodeAt(x, y),
     onNewNote: (x, y) => void createNoteAt(x, y, true),
@@ -171,9 +186,16 @@ export function SpatialCanvas({
       onToggleTaskDone,
       onRunAgent,
       onOpenNodeDetail: extras.openNodeDetail,
+      onSetVariant: batch.handleSetVariant,
     }),
-    [actions.openNodeContextMenu, ctrl, extras.openNodeDetail, inter, onRunAgent, onToggleTaskDone],
+    [actions.openNodeContextMenu, batch.handleSetVariant, ctrl, extras.openNodeDetail, inter, onRunAgent, onToggleTaskDone],
   )
+
+  const cycleEdgeRouting = () => {
+    setEdgeRouting((prev) =>
+      prev === 'bezier' ? 'orthogonal' : prev === 'orthogonal' ? 'dashed' : 'bezier',
+    )
+  }
 
   const setZoomBy = (delta: number) =>
     inter.setViewport((p) => ({ ...p, zoom: clampCanvasZoom(p.zoom + delta) }))
@@ -206,6 +228,7 @@ export function SpatialCanvas({
         viewport={inter.viewport}
         selectedIds={inter.selectedIds}
         selectedEdgeId={inter.selectedEdgeId}
+        edgeRouting={edgeRouting}
         searchHighlightId={extras.searchHighlightId}
         animateLayout={extras.animateLayout}
         editingNoteId={creators.editingNoteId}
@@ -259,6 +282,9 @@ export function SpatialCanvas({
           boardId,
           boardTitle,
           nodeCount: ctrl.nodes.length,
+          nodes: ctrl.nodes,
+          edges: ctrl.edges,
+          edgeRouting,
           snapToGrid,
           searchOpen: extras.searchOpen,
           isAutoLayouting: ctrl.isAutoLayouting,
@@ -280,9 +306,19 @@ export function SpatialCanvas({
           onToggleSnap: () => setSnapToGrid((v) => !v),
           onToggleSearch: () => extras.setSearchOpen((v) => !v),
           onAutoLayout: extras.handleAutoLayout,
+          onArrangeMode: batch.handleArrangeMode,
+          onCycleEdgeRouting: cycleEdgeRouting,
           onExportedProject,
           onUndo: () => void ctrl.runLocalUndo(),
           onRedo: () => void ctrl.runLocalRedo(),
+        }}
+        batchBar={{
+          onBatchColor: batch.handleBatchColor,
+          onAlignLeft: () => batch.handleBatchAlign('left'),
+          onAlignTop: () => batch.handleBatchAlign('top'),
+          onDuplicate: () => void batch.handleBatchDuplicate(),
+          onDelete: batch.handleBatchDelete,
+          onClear: () => inter.setSelectedIds(new Set()),
         }}
       />
 
