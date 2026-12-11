@@ -9,6 +9,7 @@ import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { TagAutoClassifyDrawer } from './TagAutoClassifyDrawer'
 import { TagCloud } from './TagCloud'
 import { TagGalleryCard } from './TagGalleryCard'
 import { TagPreviewDrawer } from './TagPreviewDrawer'
@@ -23,7 +24,6 @@ export function TagsPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
-  const setInspectorTab = useUIStore((s) => s.setInspectorTab)
   const setSelectedAssetId = useUIStore((s) => s.setSelectedAssetId)
 
   const [viewMode, setViewMode] = useState<TagsViewMode>('gallery')
@@ -33,6 +33,7 @@ export function TagsPage() {
   const [previewTagKey, setPreviewTagKey] = useState<string | null>(null)
   const [draggingTagKey, setDraggingTagKey] = useState<string | null>(null)
   const [cloudOpen, setCloudOpen] = useState(true)
+  const [autoClassifyOpen, setAutoClassifyOpen] = useState(false)
 
   const tagsQuery = useQuery({
     queryKey: queryKeys.tags,
@@ -148,10 +149,7 @@ export function TagsPage() {
             untaggedCount={untaggedCount}
             readOnly={daemonReadonly}
             onOpenUntagged={() => navigate(buildLibraryUrl({ q: '-has:tag' }))}
-            onAutoTagUntagged={() => {
-              setInspectorTab('ai')
-              navigate(buildLibraryUrl({ q: '-has:tag' }))
-            }}
+            onAutoOrganize={() => setAutoClassifyOpen(true)}
           />
         }
         toolbar={
@@ -173,6 +171,7 @@ export function TagsPage() {
             }}
             onChangeSort={setSortBy}
             onChangeFilter={setFilter}
+            onAutoOrganize={() => setAutoClassifyOpen(true)}
           />
         }
       >
@@ -253,6 +252,8 @@ export function TagsPage() {
           </div>
         )}
       </PageFrame>
+
+      <TagAutoClassifyDrawer open={autoClassifyOpen} onClose={() => setAutoClassifyOpen(false)} />
 
       {previewTag && (() => {
         const grp = previewTag.group_id ? groupMap.get(previewTag.group_id) : undefined

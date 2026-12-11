@@ -6,10 +6,13 @@ package skills
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/yeisme/weft/internal/agent"
 	"github.com/yeisme/weft/internal/capture"
@@ -593,4 +596,871 @@ func stringSlice(v any) []string {
 	default:
 		return nil
 	}
+}
+
+// --- M19 Wave 1 Lane C: semantic tag auto-classification -----------------------
+//
+// ClassifyTags inspects the live tag graph (usage counts, groups, tag meta) together
+// with untagged assets and produces a deterministic, bilingual proposal set:
+//
+//   1. ProposedGroups    — creator-domain clusters (Visual/Design, Audio/Music,
+//                         Code/Engineering, Workflow/Editorial) with Weft paper
+//                         swatch colours, reusing an existing group when one matches.
+//   2. ProposedMerges    — near-duplicate tags (case / plural / separator /
+//                         prefix-synonym variants such as `ui` vs `ui-design`).
+//   3. ProposedAssetTags — tags for untagged assets, preferring tags that already
+//                         exist in the vault to avoid fragmentation.
+//
+// Everything runs offline with zero failures. When a default AI provider is
+// configured and answers with strict JSON, its groups / asset tags are merged in
+// on top (Mode="live_llm"); any provider or parse error silently falls back to
+// the local heuristic result.
+
+// TagClassifyRequest controls what ClassifyTags inspects.
+type TagClassifyRequest struct {
+	Locale        string // "zh-CN" prefixes switch group names to Chinese
+	ProviderID    string // optional provider override; empty = first configured
+	Model         string // optional model override
+	MaxUntagged   int    // sample size for untagged assets (default 40, cap 120)
+	IncludeTagged bool   // also sample tagged assets so the LLM sees co-occurrence context
+	SkipAssetTags bool   // skip tag proposals for untagged assets (default: propose)
+	SkipLLM       bool   // force offline even when a provider is configured
+}
+
+// TagGroupSuggestion proposes a semantic tag group.
+type TagGroupSuggestion struct {
+	ID              string   `json:"id"`
+	Name            string   `json:"name"`
+	NameZH          string   `json:"name_zh"`
+	Color           string   `json:"color"`
+	TagKeys         []string `json:"tag_keys"`
+	ExistingGroupID string   `json:"existing_group_id,omitempty"`
+	ExistingName    string   `json:"existing_name,omitempty"`
+	Reason          string   `json:"reason,omitempty"`
+	TagCount        int      `json:"tag_count"`
+	AssetCount      int      `json:"asset_count"`
+	Source          string   `json:"source,omitempty"` // "heuristic" | "llm"
+}
+
+// TagMergeSuggestion proposes collapsing near-duplicate tags into one canonical target.
+type TagMergeSuggestion struct {
+	ID       string   `json:"id"`
+	Target   string   `json:"target"`
+	Sources  []string `json:"sources"`
+	Kind     string   `json:"kind"` // case | plural | separator | prefix | synonym
+	Reason   string   `json:"reason"`
+	Affected int      `json:"affected"` // sum of usage counts across sources + target
+}
+
+// AssetTagSuggestion proposes tags for one currently untagged asset.
+type AssetTagSuggestion struct {
+	ID      string   `json:"id"`
+	AssetID string   `json:"asset_id"`
+	Title   string   `json:"title"`
+	Tags    []string `json:"tags"`
+	Reason  string   `json:"reason,omitempty"`
+	Source  string   `json:"source,omitempty"` // "heuristic" | "llm"
+}
+
+// TagClassifySummary is a compact roll-up the UI shows next to "Apply".
+type TagClassifySummary struct {
+	TotalTags          int      `json:"total_tags"`
+	TotalGroups        int      `json:"total_groups"`
+	GroupedTags        int      `json:"grouped_tags"`
+	UngroupedTags      int      `json:"ungrouped_tags"`
+	TaggedAssets       int      `json:"tagged_assets"`
+	UntaggedAssets     int      `json:"untagged_assets"`
+	AnalyzedAssets     int      `json:"analyzed_assets"`
+	MergeCandidates    int      `json:"merge_candidates"`
+	ProposedGroups     int      `json:"proposed_groups"`
+	ProposedMerges     int      `json:"proposed_merges"`
+	ProposedAssetTags  int      `json:"proposed_asset_tags"`
+	ProposedTagEntries int      `json:"proposed_tag_entries"`
+	Locale             string   `json:"locale"`
+	Mode               string   `json:"mode"` // offline_fallback | live_llm
+	Provider           string   `json:"provider,omitempty"`
+	DurationMS         int64    `json:"duration_ms"`
+	Notes              []string `json:"notes,omitempty"`
+}
+
+// TagClassifyResult is the wire shape returned by POST /api/v1/tags:auto-classify.
+type TagClassifyResult struct {
+	ProposedGroups    []TagGroupSuggestion `json:"proposed_groups"`
+	ProposedMerges    []TagMergeSuggestion `json:"proposed_merges"`
+	ProposedAssetTags []AssetTagSuggestion `json:"proposed_asset_tags"`
+	Summary           TagClassifySummary   `json:"summary"`
+}
+
+// creatorDomain is a built-in semantic cluster with its Weft paper swatch.
+type creatorDomain struct {
+	key, name, nameZH, color string
+	keywords                 []string
+}
+
+// Weft paper swatches (design system §2.7) mapped onto creator domains.
+const (
+	DomainColorVisual   = "#997bc4" // Wisteria
+	DomainColorAudio    = "#9a5b91" // Plum
+	DomainColorCode     = "#098395" // Lake
+	DomainColorWorkflow = "#819648" // Moss
+)
+
+var creatorDomains = []creatorDomain{
+	{"visual", "Visual & Design", "视觉与设计", DomainColorVisual, []string{
+		"design", "ui", "ux", "typography", "typeface", "font", "layout", "grid", "color", "colour", "palette", "icon", "illustration", "photo", "image", "picture", "brand", "logo", "visual", "style", "aesthetic", "mockup", "wireframe", "prototype", "figma", "render", "3d", "shader", "gradient", "poster", "motion", "animation", "设计", "排版", "字体", "配色", "视觉", "插画", "图标", "海报", "动效", "界面",
+	}},
+	{"audio", "Audio & Music", "音频与氛围", DomainColorAudio, []string{
+		"audio", "music", "sound", "sfx", "voice", "voiceover", "podcast", "ambient", "beat", "melody", "synth", "mix", "master", "track", "song", "loop", "sample", "instrument", "音效", "音乐", "声音", "配乐", "播客", "旋律", "氛围音",
+	}},
+	{"code", "Code & Engineering", "工程与代码", DomainColorCode, []string{
+		"code", "dev", "programming", "api", "frontend", "backend", "golang", "go", "rust", "python", "typescript", "javascript", "react", "css", "html", "sql", "database", "cli", "tool", "script", "debug", "test", "ci", "deploy", "infra", "kernel", "sdk", "mcp", "prompt", "llm", "agent", "算法", "代码", "工程", "开发", "编程", "前端", "后端", "提示词",
+	}},
+	{"workflow", "Workflow & Editorial", "流程与编辑", DomainColorWorkflow, []string{
+		"workflow", "process", "pipeline", "editorial", "writing", "draft", "note", "doc", "docs", "documentation", "meeting", "plan", "roadmap", "review", "checklist", "todo", "task", "research", "idea", "spark", "inspiration", "brief", "copy", "content", "blog", "article", "newsletter", "编辑", "写作", "流程", "工作流", "文档", "笔记", "灵感", "选题", "策划", "草稿", "文章",
+	}},
+}
+
+// structuralTags are capture-metadata tags that describe *shape* rather than
+// creator intent; they never seed a semantic group.
+var structuralTags = map[string]bool{
+	"wide": true, "portrait": true, "square": true, "tall": true, "document": true, "image": true, "audio": true, "video": true, "interactive": true,
+	"curated-spark": true, "distilled": true, "spark": true, "curated": true,
+}
+
+// synonymPairs lists known same-meaning tag pairs (either direction) that the
+// generic plural/prefix detectors would miss. Lower-case canonical keys only.
+var synonymPairs = [][2]string{
+	{"ui", "ui-design"}, {"ux", "ux-design"}, {"typography", "type"}, {"colour", "color"}, {"js", "javascript"}, {"ts", "typescript"},
+	{"golang", "go"}, {"py", "python"}, {"ai", "artificial-intelligence"}, {"llm", "large-language-model"}, {"sfx", "sound-effect"}, {"podcast", "podcasts"},
+}
+
+// domainForTag returns the creator domain whose keyword list matches the tag.
+// Matching is token-based so `ui-design`, `design-system` and `设计规范` all land
+// in Visual & Design, while unknown tags return nil.
+func domainForTag(key string, counts map[string]int) *creatorDomain {
+	tokens := tokenizeTagKey(key)
+	if len(tokens) == 0 {
+		return nil
+	}
+	var best *creatorDomain
+	bestScore := 0
+	for i := range creatorDomains {
+		d := &creatorDomains[i]
+		score := 0
+		for _, kw := range d.keywords {
+			if kw == key {
+				score += 3
+				continue
+			}
+			for _, tok := range tokens {
+				if tok == kw {
+					score += 2
+				} else if len(kw) >= 3 && strings.Contains(tok, kw) {
+					score += 1
+				}
+			}
+		}
+		if score > bestScore {
+			best, bestScore = d, score
+		}
+	}
+	return best
+}
+
+// tokenizeTagKey splits a canonical tag key into lowercase word tokens. CJK
+// runs are kept whole (they are already words) while latin words are split on
+// separators and digit boundaries.
+func tokenizeTagKey(key string) []string {
+	ns, val := "tag", key
+	if p, rest, ok := strings.Cut(key, ":"); ok {
+		ns, val = p, rest
+	}
+	_ = ns
+	var out []string
+	var cur strings.Builder
+	flush := func() {
+		if cur.Len() > 0 {
+			out = append(out, strings.ToLower(cur.String()))
+			cur.Reset()
+		}
+	}
+	for _, r := range val {
+		switch {
+		case r == '-' || r == '_' || r == '.' || r == '/' || r == ' ':
+			flush()
+		case unicode.Is(unicode.Han, r):
+			flush()
+			out = append(out, string(r))
+		default:
+			cur.WriteRune(r)
+		}
+	}
+	flush()
+	return out
+}
+
+// ClassifyTags runs the full offline (+ optional LLM) semantic classification.
+func (e *Engine) ClassifyTags(ctx context.Context, req TagClassifyRequest) (TagClassifyResult, error) {
+	if e == nil || e.store == nil {
+		return TagClassifyResult{}, domain.NewError(domain.ErrDaemonRequired, "vault store unavailable")
+	}
+	started := time.Now()
+	isZH := isZHLocale(req.Locale)
+	if req.MaxUntagged <= 0 {
+		req.MaxUntagged = 40
+	}
+	if req.MaxUntagged > 120 {
+		req.MaxUntagged = 120
+	}
+
+	counts, untagged := map[string]int{}, 0
+	totalActive := 0
+	if e.index != nil {
+		counts, untagged = e.index.TagCounts()
+		totalActive, _, _ = e.index.Stats()
+	}
+	groups, _ := e.store.ListTagGroups(ctx)
+	meta, _ := e.store.TagMetaMap(ctx)
+
+	keys := make([]string, 0, len(counts))
+	for k, c := range counts {
+		if c > 0 {
+			keys = append(keys, k)
+		}
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if counts[keys[i]] != counts[keys[j]] {
+			return counts[keys[i]] > counts[keys[j]]
+		}
+		return keys[i] < keys[j]
+	})
+
+	untaggedAssets := e.sampleAssets(ctx, "-has:tag", req.MaxUntagged)
+	var contextAssets []domain.Asset
+	if req.IncludeTagged {
+		contextAssets = e.sampleAssets(ctx, "has:tag", 40)
+	}
+
+	res := TagClassifyResult{
+		ProposedMerges: BuildMergeSuggestions(keys, counts),
+	}
+	// Tags slated to be merged away are excluded from group membership so the UI
+	// never proposes assigning a group to a key that is about to disappear.
+	mergeSources := map[string]bool{}
+	for _, m := range res.ProposedMerges {
+		for _, s := range m.Sources {
+			mergeSources[s] = true
+		}
+	}
+	res.ProposedGroups = buildGroupSuggestions(keys, counts, groups, meta, mergeSources, isZH)
+	res.ProposedAssetTags = []AssetTagSuggestion{}
+	if !req.SkipAssetTags {
+		res.ProposedAssetTags = buildAssetTagSuggestions(untaggedAssets, counts)
+	}
+
+	res.Summary = TagClassifySummary{
+		TotalTags:         len(keys),
+		TotalGroups:       len(groups),
+		TaggedAssets:      max(0, totalActive-untagged),
+		UntaggedAssets:    untagged,
+		AnalyzedAssets:    len(untaggedAssets),
+		MergeCandidates:   len(res.ProposedMerges),
+		ProposedGroups:    len(res.ProposedGroups),
+		ProposedMerges:    len(res.ProposedMerges),
+		ProposedAssetTags: len(res.ProposedAssetTags),
+		Locale:            "en",
+		Mode:              "offline_fallback",
+	}
+	if isZH {
+		res.Summary.Locale = "zh-CN"
+	}
+	for _, k := range keys {
+		if m := meta[k]; m.GroupID != "" {
+			res.Summary.GroupedTags++
+		}
+	}
+	res.Summary.UngroupedTags = len(keys) - res.Summary.GroupedTags
+
+	// Optional LLM enrichment: any failure keeps the offline result untouched.
+	if !req.SkipLLM {
+		llm, ok := e.tryClassifyLLM(ctx, firstNonEmpty(req.ProviderID), firstNonEmpty(req.Model), keys, counts, groups, untaggedAssets, contextAssets, isZH)
+		if ok {
+			mergeLLMResult(&res, llm, keys, counts, untaggedAssets)
+			res.Summary.Mode = "live_llm"
+			if p, _ := e.defaultProviderName(ctx, req.ProviderID); p != "" {
+				res.Summary.Provider = p
+			}
+		}
+	}
+
+	res.Summary.ProposedGroups = len(res.ProposedGroups)
+	res.Summary.ProposedMerges = len(res.ProposedMerges)
+	res.Summary.ProposedAssetTags = len(res.ProposedAssetTags)
+	for _, a := range res.ProposedAssetTags {
+		res.Summary.ProposedTagEntries += len(a.Tags)
+	}
+	res.Summary.DurationMS = time.Since(started).Milliseconds()
+	return res, nil
+}
+
+// sampleAssets mirrors gatherAssets: classification sees restricted + private items too.
+
+func (e *Engine) sampleAssets(ctx context.Context, query string, limit int) []domain.Asset {
+	if e.index == nil || limit <= 0 {
+		return nil
+	}
+	res := e.index.Search(index.SearchRequest{Query: query, Limit: limit, IncludeRestricted: true, IncludeUserPrivate: true})
+	return res.Items
+}
+
+func (e *Engine) defaultProviderName(ctx context.Context, providerID string) (string, error) {
+	ps, err := e.store.Providers(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, p := range ps {
+		if providerID == "" || p.ID == providerID {
+			return p.Name, nil
+		}
+	}
+	return "", nil
+}
+
+// buildGroupSuggestions clusters flat tags into creator domains. Tags already in
+// a group, and tags about to be merged away, are left alone; an existing group
+// whose name matches the domain is reused instead of proposing a duplicate.
+func buildGroupSuggestions(keys []string, counts map[string]int, groups []domain.TagGroup, meta map[string]domain.TagMeta, mergeSources map[string]bool, isZH bool) []TagGroupSuggestion {
+	buckets := make(map[string][]string, len(creatorDomains))
+	assetSets := make(map[string]map[string]int, len(creatorDomains))
+	for _, k := range keys {
+		if strings.Contains(k, ":") { // namespaced (site:*, lang:*, …) tags describe provenance, not intent
+			continue
+		}
+		if structuralTags[k] || meta[k].GroupID != "" || mergeSources[k] {
+			continue
+		}
+		if d := domainForTag(k, counts); d != nil {
+			buckets[d.key] = append(buckets[d.key], k)
+			if assetSets[d.key] == nil {
+				assetSets[d.key] = map[string]int{}
+			}
+			assetSets[d.key][k] = counts[k]
+		}
+	}
+	out := []TagGroupSuggestion{}
+	for _, d := range creatorDomains {
+		members := buckets[d.key]
+		if len(members) == 0 {
+			continue
+		}
+		sort.Slice(members, func(i, j int) bool {
+			if counts[members[i]] != counts[members[j]] {
+				return counts[members[i]] > counts[members[j]]
+			}
+			return members[i] < members[j]
+		})
+		name := d.name
+		if isZH {
+			name = d.nameZH
+		}
+		sg := TagGroupSuggestion{
+			ID: "grp_" + d.key, Name: name, NameZH: d.nameZH, Color: d.color, TagKeys: members,
+			TagCount: len(members), Source: "heuristic",
+		}
+		for _, c := range assetSets[d.key] {
+			sg.AssetCount += c
+		}
+		for _, g := range groups {
+			if strings.EqualFold(strings.TrimSpace(g.Name), d.name) || strings.EqualFold(strings.TrimSpace(g.Name), d.nameZH) {
+				sg.ExistingGroupID, sg.ExistingName, sg.Color = g.ID, g.Name, g.Color
+				break
+			}
+		}
+		out = append(out, sg)
+	}
+	return out
+}
+
+// BuildMergeSuggestions detects near-duplicate tags. Target selection prefers
+// the more-used tag, then the shorter (singular / canonical) key.
+func BuildMergeSuggestions(keys []string, counts map[string]int) []TagMergeSuggestion {
+	type cand struct {
+		target, kind, reason string
+		sources              []string
+	}
+	byKey := make(map[string]bool, len(keys))
+	for _, k := range keys {
+		byKey[k] = true
+	}
+	// canonical form → members (case-insensitive, separator-insensitive, singular)
+	clusters := map[string][]string{}
+	order := []string{}
+	for _, k := range keys {
+		c := canonicalTagForm(k)
+		if _, ok := clusters[c]; !ok {
+			order = append(order, c)
+		}
+		clusters[c] = append(clusters[c], k)
+	}
+	seen := map[string]bool{}
+	out := []TagMergeSuggestion{}
+	add := func(target string, sources []string, kind, reason string) {
+		sources = dedupeKeys(sources, target)
+		if len(sources) == 0 {
+			return
+		}
+		sort.Strings(sources)
+		id := "merge:" + target + "<-" + strings.Join(sources, "+")
+		if seen[id] {
+			return
+		}
+		seen[id] = true
+		aff := counts[target]
+		for _, s := range sources {
+			aff += counts[s]
+		}
+		out = append(out, TagMergeSuggestion{ID: id, Target: target, Sources: sources, Kind: kind, Reason: reason, Affected: aff})
+	}
+	for _, c := range order {
+		members := clusters[c]
+		if len(members) < 2 {
+			continue
+		}
+		target, rest := pickMergeTarget(members, counts)
+		for _, s := range rest {
+			add(target, []string{s}, classifyVariant(target, s), variantReason(target, s))
+		}
+	}
+	// Cross-cluster prefix relations: `design` ⊂ `design_system`, `prompt` ⊂ `prompt-engineering`.
+	// Only compound keys whose LEADING token equals another standalone key qualify
+	// (so `ui-design` is NOT treated as a narrower `design`), the shorter key must
+	// be ≥ 3 chars, and the more-used key wins as target.
+	// Map each canonical form to its cluster target (most-used member) so a
+	// mixed-case stray like `Design` never masquerades as the standalone `design`.
+	byCanonical := make(map[string]string, len(clusters))
+	for c, members := range clusters {
+		if len(members) > 0 && !strings.Contains(members[0], ":") {
+			byCanonical[c], _ = pickMergeTarget(members, counts)
+		}
+	}
+	for _, long := range keys {
+		if strings.Contains(long, ":") || !strings.ContainsAny(long, "-_. ") {
+			continue
+		}
+		toks := tokenizeTagKey(long)
+		if len(toks) < 2 || len(toks[0]) < 3 {
+			continue
+		}
+		short, ok := byCanonical[toks[0]]
+		if !ok || short == long || len(tokenizeTagKey(short)) != 1 {
+			continue
+		}
+		target, rest := pickMergeTarget([]string{short, long}, counts)
+		add(target, rest, "prefix", fmt.Sprintf("#%s is a narrower spelling of #%s", long, short))
+	}
+	for _, pair := range synonymPairs {
+		a, b := pair[0], pair[1]
+		if !byKey[a] || !byKey[b] {
+			continue
+		}
+		// For true synonyms the more descriptive key wins on a usage tie (ui-design > ui),
+		// unlike plural / separator variants where the shorter canonical form is cleaner.
+		target, rest := pickMergeTargetTie([]string{a, b}, counts, preferLonger)
+		add(target, rest, "synonym", fmt.Sprintf("#%s and #%s mean the same thing", a, b))
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Affected != out[j].Affected {
+			return out[i].Affected > out[j].Affected
+		}
+		return out[i].ID < out[j].ID
+	})
+	if len(out) > 24 {
+		out = out[:24]
+	}
+	return out
+}
+
+func dedupeKeys(keys []string, exclude string) []string {
+	seen := map[string]bool{exclude: true}
+	out := []string{}
+	for _, k := range keys {
+		if k == "" || seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, k)
+	}
+	return out
+}
+
+// canonicalTagForm lowercases, unifies separators and strips a trailing english
+// plural "s"/"es" so `Designs`, `ui_design` and `UI-DESIGN` collapse together.
+func canonicalTagForm(key string) string {
+	ns, val := "", key
+	if p, rest, ok := strings.Cut(key, ":"); ok {
+		ns, val = p, rest
+	}
+	v := strings.ToLower(strings.TrimSpace(val))
+	v = strings.NewReplacer("_", "-", " ", "-", ".", "-").Replace(v)
+	for strings.Contains(v, "--") {
+		v = strings.ReplaceAll(v, "--", "-")
+	}
+	v = strings.Trim(v, "-")
+	if lastHyphen := strings.LastIndex(v, "-"); lastHyphen >= 0 {
+		head, last := v[:lastHyphen], v[lastHyphen+1:]
+		v = head + "-" + singularizeWord(last)
+	} else {
+		v = singularizeWord(v)
+	}
+	if ns != "" {
+		return ns + ":" + v
+	}
+	return v
+}
+
+func singularizeWord(w string) string {
+	switch {
+	case len(w) > 4 && strings.HasSuffix(w, "ies"):
+		return strings.TrimSuffix(w, "ies") + "y"
+	case len(w) > 4 && strings.HasSuffix(w, "sses"):
+		return strings.TrimSuffix(w, "es")
+	case len(w) > 3 && strings.HasSuffix(w, "es") && !strings.HasSuffix(w, "ses"):
+		return strings.TrimSuffix(w, "es")
+	case len(w) > 3 && strings.HasSuffix(w, "s") && !strings.HasSuffix(w, "ss") && !strings.HasSuffix(w, "us"):
+		return strings.TrimSuffix(w, "s")
+	default:
+		return w
+	}
+}
+
+func pickMergeTarget(members []string, counts map[string]int) (string, []string) {
+	return pickMergeTargetTie(members, counts, preferShorter)
+}
+
+type tiePreference int
+
+const (
+	preferShorter tiePreference = iota
+	preferLonger
+)
+
+// pickMergeTargetTie chooses the canonical target: most-used first, then the
+// shorter (or, for synonyms, longer / more descriptive) key, then alphabetical.
+func pickMergeTargetTie(members []string, counts map[string]int, tie tiePreference) (string, []string) {
+	sorted := append([]string(nil), members...)
+	sort.Slice(sorted, func(i, j int) bool {
+		ci, cj := counts[sorted[i]], counts[sorted[j]]
+		if ci != cj {
+			return ci > cj
+		}
+		if len(sorted[i]) != len(sorted[j]) {
+			if tie == preferLonger {
+				return len(sorted[i]) > len(sorted[j])
+			}
+			return len(sorted[i]) < len(sorted[j])
+		}
+		return sorted[i] < sorted[j]
+	})
+	return sorted[0], sorted[1:]
+}
+
+func classifyVariant(target, src string) string {
+	if strings.EqualFold(target, src) && target != src {
+		return "case"
+	}
+	if normalizeSeparators(src) == normalizeSeparators(target) {
+		return "separator"
+	}
+	// A plain plural (`designs` → `design`) is not a "narrower spelling": check it
+	// before the prefix rule so the UI label stays honest.
+	if singularizeWord(normalizeSeparators(src)) == normalizeSeparators(target) ||
+		singularizeWord(strings.ReplaceAll(normalizeSeparators(src), "-", "")) == normalizeSeparators(target) {
+		return "plural"
+	}
+	if strings.HasPrefix(target, src+"-") || strings.HasPrefix(src, target+"-") || strings.HasPrefix(target, src) || strings.HasPrefix(src, target) {
+		return "prefix"
+	}
+	return "plural"
+}
+
+func normalizeSeparators(s string) string {
+	return strings.NewReplacer("_", "-", " ", "-", ".", "-").Replace(strings.ToLower(s))
+}
+
+func variantReason(target, src string) string {
+	switch classifyVariant(target, src) {
+	case "case":
+		return fmt.Sprintf("#%s differs from #%s only by letter case", src, target)
+	case "separator":
+		return fmt.Sprintf("#%s is #%s written with a different separator", src, target)
+	case "prefix":
+		return fmt.Sprintf("#%s is a narrower spelling of #%s", src, target)
+	default:
+		return fmt.Sprintf("#%s looks like the plural of #%s", src, target)
+	}
+}
+
+// buildAssetTagSuggestions proposes up to 3 tags per untagged asset using the same
+// local auto-tagger heuristic, preferring tags that already exist in the vault.
+func buildAssetTagSuggestions(assets []domain.Asset, counts map[string]int) []AssetTagSuggestion {
+	out := make([]AssetTagSuggestion, 0, len(assets))
+	for _, a := range assets {
+		if len(a.Tags) > 0 {
+			continue
+		}
+		sug := capture.SuggestTagsLocal(a.Title, a.Note+" "+a.Excerpt+" "+a.Summary, a.Language, a.SourceURL, a.Blob)
+		var existing, fresh []string
+		seen := map[string]bool{}
+		for _, raw := range sug {
+			t, err := domain.ParseTag(raw)
+			if err != nil || seen[t.Key()] || structuralTags[t.Key()] || isProvenanceTag(t) {
+				// Provenance tags (lang:*, site:*, source:*, kind:*, model:*, tool:*) are
+				// stamped automatically by capture; re-proposing them is noise. Only
+				// creator-intent tags belong in an "add tags" proposal.
+				continue
+			}
+			seen[t.Key()] = true
+			if counts[t.Key()] > 0 {
+				existing = append(existing, t.Key())
+			} else {
+				fresh = append(fresh, t.Key())
+			}
+		}
+		tags := append(existing, fresh...)
+		if len(tags) == 0 {
+			continue
+		}
+		if len(tags) > 3 {
+			tags = tags[:3]
+		}
+		reason := "matched existing vault tags"
+		if len(existing) == 0 {
+			reason = "derived from title & content keywords"
+		}
+		out = append(out, AssetTagSuggestion{ID: "asset:" + a.ID, AssetID: a.ID, Title: a.Title, Tags: tags, Reason: reason, Source: "heuristic"})
+	}
+	return out
+}
+
+// isProvenanceTag reports tags whose namespace marks them as machine-stamped
+// capture metadata rather than creator intent.
+func isProvenanceTag(t domain.AssetTag) bool {
+	return t.NS != "tag"
+}
+
+// llmClassifyPayload is the strict JSON contract we ask the model for.
+type llmClassifyPayload struct {
+	Groups []struct {
+		Name string   `json:"name"`
+		Tags []string `json:"tags"`
+	} `json:"groups"`
+	AssetTags []struct {
+		AssetID string   `json:"asset_id"`
+		Tags    []string `json:"tags"`
+	} `json:"asset_tags"`
+}
+
+func (e *Engine) tryClassifyLLM(ctx context.Context, providerID, model string, keys []string, counts map[string]int, groups []domain.TagGroup, untagged, contextAssets []domain.Asset, isZH bool) (llmClassifyPayload, bool) {
+	if len(keys) == 0 && len(untagged) == 0 {
+		return llmClassifyPayload{}, false
+	}
+	system := "You are Weft's tag librarian. Reply ONLY with minified JSON matching {\"groups\":[{\"name\":\"...\",\"tags\":[\"...\"]}],\"asset_tags\":[{\"asset_id\":\"...\",\"tags\":[\"...\"]}]}. Use only tag keys that exist in the provided list for groups, and only the provided asset ids for asset_tags. Never invent tags for assets you cannot infer. 3-6 groups maximum, at most 3 tags per asset."
+	if isZH {
+		system += " Group names must be concise Simplified Chinese."
+	}
+	prompt := buildClassifyPrompt(keys, counts, groups, untagged, contextAssets, isZH)
+	text, ok := e.tryCompleteLLM(ctx, providerID, model, system, prompt)
+	if !ok || strings.TrimSpace(text) == "" {
+		return llmClassifyPayload{}, false
+	}
+	parsed, err := parseLLMClassify(text)
+	if err != nil {
+		return llmClassifyPayload{}, false
+	}
+	return parsed, true
+}
+
+// parseLLMClassify tolerates markdown code fences and leading prose.
+func parseLLMClassify(text string) (llmClassifyPayload, error) {
+	clean := strings.TrimSpace(text)
+	if i := strings.Index(clean, "{"); i > 0 {
+		clean = clean[i:]
+	}
+	if j := strings.LastIndex(clean, "}"); j >= 0 {
+		clean = clean[:j+1]
+	}
+	var out llmClassifyPayload
+	if err := json.Unmarshal([]byte(clean), &out); err != nil {
+		return llmClassifyPayload{}, err
+	}
+	return out, nil
+}
+
+func buildClassifyPrompt(keys []string, counts map[string]int, groups []domain.TagGroup, untagged, contextAssets []domain.Asset, isZH bool) string {
+	var b strings.Builder
+	if isZH {
+		b.WriteString("现有标签（key × 使用次数）：\n")
+	} else {
+		b.WriteString("Existing tags (key × usage):\n")
+	}
+	for i, k := range keys {
+		if i >= 150 {
+			break
+		}
+		b.WriteString(fmt.Sprintf("- %s × %d\n", k, counts[k]))
+	}
+	if len(groups) > 0 {
+		b.WriteString("\nExisting groups: ")
+		for i, g := range groups {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			b.WriteString(g.Name)
+		}
+		b.WriteString("\n")
+	}
+	if isZH {
+		b.WriteString(fmt.Sprintf("\n未打标素材（%d 项，仅可为这些 id 提议标签）：\n", len(untagged)))
+	} else {
+		b.WriteString(fmt.Sprintf("\nUntagged assets (%d, propose tags only for these ids):\n", len(untagged)))
+	}
+	for _, a := range untagged {
+		b.WriteString(fmt.Sprintf("- [%s] %s：%.120s\n", a.ID, a.Title, firstNonEmpty(a.Summary, a.Note, a.Excerpt)))
+	}
+	if len(contextAssets) > 0 {
+		b.WriteString("\nTagged assets for context (do NOT propose tags for these):\n")
+		for _, a := range contextAssets {
+			keys := make([]string, 0, len(a.Tags))
+			for _, t := range a.Tags {
+				keys = append(keys, t.Key())
+			}
+			b.WriteString(fmt.Sprintf("- [%s] %s (%s)\n", a.ID, a.Title, strings.Join(keys, ", ")))
+		}
+	}
+	return b.String()
+}
+
+// mergeLLMResult folds a successful model reply into the offline proposal set.
+// Unknown tag keys and unknown / already-tagged assets are dropped so the model
+// can never widen the blast radius beyond what the vault already contains.
+func mergeLLMResult(res *TagClassifyResult, llm llmClassifyPayload, keys []string, counts map[string]int, untagged []domain.Asset) {
+	known := make(map[string]bool, len(keys))
+	for _, k := range keys {
+		known[k] = true
+	}
+	untaggedByID := make(map[string]domain.Asset, len(untagged))
+	for _, a := range untagged {
+		untaggedByID[a.ID] = a
+	}
+	for i := range res.ProposedGroups {
+		res.ProposedGroups[i].TagKeys = dedupeKeys(res.ProposedGroups[i].TagKeys, "")
+	}
+	for _, g := range llm.Groups {
+		name := strings.TrimSpace(g.Name)
+		if name == "" {
+			continue
+		}
+		members := []string{}
+		for _, raw := range g.Tags {
+			t, err := domain.ParseTag(raw)
+			if err != nil || !known[t.Key()] {
+				continue
+			}
+			members = append(members, t.Key())
+		}
+		members = dedupeKeys(members, "")
+		if len(members) == 0 {
+			continue
+		}
+		merged := false
+		for i := range res.ProposedGroups {
+			pg := &res.ProposedGroups[i]
+			if strings.EqualFold(pg.Name, name) || strings.EqualFold(pg.NameZH, name) || overlapRatio(pg.TagKeys, members) >= 0.5 {
+				pg.TagKeys = dedupeKeys(append(pg.TagKeys, members...), "")
+				pg.TagCount = len(pg.TagKeys)
+				pg.AssetCount = 0
+				for _, k := range pg.TagKeys {
+					pg.AssetCount += counts[k]
+				}
+				merged = true
+				break
+			}
+		}
+		if !merged {
+			assetCount := 0
+			for _, k := range members {
+				assetCount += counts[k]
+			}
+			res.ProposedGroups = append(res.ProposedGroups, TagGroupSuggestion{
+				ID: "grp_llm_" + store.NewULID(), Name: name, NameZH: name, Color: nextLLMColor(len(res.ProposedGroups)),
+				TagKeys: members, TagCount: len(members), AssetCount: assetCount, Source: "llm",
+			})
+		}
+	}
+	if res.ProposedAssetTags == nil {
+		res.ProposedAssetTags = []AssetTagSuggestion{}
+	}
+	existing := map[string]bool{}
+	for _, a := range res.ProposedAssetTags {
+		existing[a.AssetID] = true
+	}
+	for _, at := range llm.AssetTags {
+		if _, ok := untaggedByID[at.AssetID]; !ok {
+			continue
+		}
+		tags := []string{}
+		for _, raw := range at.Tags {
+			t, err := domain.ParseTag(raw)
+			if err != nil || isProvenanceTag(t) {
+				continue
+			}
+			tags = append(tags, t.Key())
+		}
+		tags = dedupeKeys(tags, "")
+		if len(tags) == 0 {
+			continue
+		}
+		if len(tags) > 3 {
+			tags = tags[:3]
+		}
+		if existing[at.AssetID] {
+			// Model tags lead (they are the smarter pick); heuristic extras fill the
+			// remaining slots up to the 3-tag cap.
+			for i := range res.ProposedAssetTags {
+				if res.ProposedAssetTags[i].AssetID == at.AssetID {
+					merged := dedupeKeys(append(tags, res.ProposedAssetTags[i].Tags...), "")
+					if len(merged) > 3 {
+						merged = merged[:3]
+					}
+					res.ProposedAssetTags[i].Tags = merged
+					res.ProposedAssetTags[i].Source = "llm"
+				}
+			}
+			continue
+		}
+		title := untaggedByID[at.AssetID].Title
+		res.ProposedAssetTags = append(res.ProposedAssetTags, AssetTagSuggestion{ID: "asset:" + at.AssetID, AssetID: at.AssetID, Title: title, Tags: tags, Reason: "suggested by AI provider", Source: "llm"})
+	}
+}
+
+func overlapRatio(a, b []string) float64 {
+	if len(a) == 0 || len(b) == 0 {
+		return 0
+	}
+	set := make(map[string]bool, len(a))
+	for _, x := range a {
+		set[x] = true
+	}
+	hits := 0
+	for _, y := range b {
+		if set[y] {
+			hits++
+		}
+	}
+	return float64(hits) / float64(min(len(a), len(b)))
+}
+
+func nextLLMColor(i int) string {
+	palette := []string{"#bc7c40", "#8c7210", "#3a8753", "#1c9f8f", "#4894c9", "#c36e87", "#ab5a4a"}
+	return palette[i%len(palette)]
 }

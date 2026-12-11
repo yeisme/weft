@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Eye, Filter, GitMerge, Pencil, Pin, Trash2 } from 'lucide-react'
+import { Eye, Filter, GitMerge, Pencil, Pin, Star, Trash2 } from 'lucide-react'
 import type { TagWithPreviewDTO } from '../../api/endpoints/tags'
 import { Button } from '../../components/ui/Button'
 import { ContextMenu, useContextMenu, type ContextMenuItem } from '../../components/ui/ContextMenu'
@@ -10,6 +10,7 @@ import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { TagCardActions } from './TagCardActions'
 import { TagColorDot } from './TagColorDot'
 import { TagCollagePreview } from './TagCollagePreview'
+import { useTagsAiT } from './tagsAiCopy'
 
 export const TAG_DRAG_MIME = 'application/x-weft-tag-key'
 
@@ -54,6 +55,7 @@ export function TagGalleryCard({
   const { ct } = useCraftT()
   const { lct } = useLibraryCraftT()
   const { st } = useM13SpatialT()
+  const ai = useTagsAiT()
   const [mode, setMode] = useState<'idle' | 'rename' | 'merge'>('idle')
   const [draft, setDraft] = useState('')
   const [isDropTarget, setIsDropTarget] = useState(false)
@@ -193,8 +195,9 @@ export function TagGalleryCard({
       }}
       data-testid={`tag-gallery-card-${tag.key}`}
       data-selected={selected ? 'true' : undefined}
+      data-group={groupName ?? undefined}
       onContextMenu={(e) => ctxMenu.openMenu(e)}
-      className={`weft-card-interactive group relative flex flex-col overflow-hidden rounded-[14px] bg-[var(--bg-surface)] transition-shadow duration-150 ${
+      className={`weft-card-interactive group relative flex flex-col overflow-hidden rounded-[14px] bg-[var(--bg-surface)] motion-reduce:transition-none ${
         selected || isDropTarget
           ? 'ring-2 ring-[var(--signal)] ring-offset-1 ring-offset-[var(--bg-canvas)]'
           : ''
@@ -209,8 +212,8 @@ export function TagGalleryCard({
         onOpenPreview={onOpenPreview}
       />
 
-      {/* Compact 2-Row Footer */}
-      <div className="flex flex-col gap-1.5 px-3 py-2.5">
+      {/* Compact 2-row footer */}
+      <div className="flex flex-col gap-1.5 px-3 pt-2.5 pb-2.5">
         {mode === 'rename' ? (
           <div className="flex items-center gap-1">
             <input
@@ -250,14 +253,19 @@ export function TagGalleryCard({
               <button
                 type="button"
                 onClick={onOpenPreview}
-                className="inline-flex min-w-0 items-center gap-1.5 text-left text-xs font-semibold text-[var(--ink)] hover:text-[var(--signal)] cursor-pointer"
+                className="group/title inline-flex min-w-0 items-center gap-1.5 text-left text-[13px] font-semibold tracking-tight text-[var(--ink)] transition-colors hover:text-[var(--signal)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] cursor-pointer"
               >
-                {tag.pinned && <Pin className="h-3 w-3 shrink-0 text-[var(--star)]" />}
+                {tag.pinned && (
+                  <Star
+                    aria-label={ai('tagsAi.pinnedLabel')}
+                    className="h-3 w-3 shrink-0 fill-current text-[var(--star)]"
+                  />
+                )}
                 {tag.color && (
                   <span
                     data-testid={`tag-card-color-${tag.key}`}
                     aria-hidden
-                    className="h-2 w-2 shrink-0 rounded-full"
+                    className="h-2 w-2 shrink-0 rounded-full ring-1 ring-black/8 ring-inset"
                     style={{ backgroundColor: tag.color }}
                   />
                 )}
@@ -275,19 +283,28 @@ export function TagGalleryCard({
               </span>
             </div>
 
-            <div className="relative flex min-h-[20px] items-center text-[10px]">
-              <span className="inline-flex min-w-0 flex-1 items-center gap-1.5 text-[var(--ink-3)]">
-                {groupColor && (
-                  <span
-                    className="h-1.5 w-1.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: groupColor }}
-                  />
-                )}
-                <span className="truncate">
-                  {groupName || ct('tags.assetsCount', { count: tag.count })}
+            <div className="relative flex min-h-[22px] items-center gap-1.5 text-[10.5px]">
+              {groupName ? (
+                <span
+                  data-testid={`tag-card-group-${tag.key}`}
+                  className="inline-flex min-w-0 max-w-[60%] items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-well)] px-2 py-px text-[var(--ink-2)]"
+                >
+                  {groupColor && (
+                    <span
+                      aria-hidden
+                      className="h-1.5 w-1.5 shrink-0 rounded-full ring-1 ring-black/8"
+                      style={{ backgroundColor: groupColor }}
+                    />
+                  )}
+                  <span className="truncate">{groupName}</span>
                 </span>
-              </span>
+              ) : (
+                <span className="inline-flex min-w-0 flex-1 items-center text-[var(--ink-3)]">
+                  <span className="truncate">{ct('tags.assetsCount', { count: tag.count })}</span>
+                </span>
+              )}
 
+              {/* Hover-revealed actions are absolutely pinned to this row's right edge. */}
               {!readOnly && onChangeColor && (
                 <TagColorDot tagKey={tag.key} color={tag.color} onChangeColor={onChangeColor} />
               )}

@@ -264,6 +264,8 @@ func (s *Server) registerRoutes() {
 	m.HandleFunc("GET /api/v1/tags", s.handleListTags)
 	m.HandleFunc("POST /api/v1/tags:rename", s.handleRenameTag)
 	m.HandleFunc("POST /api/v1/tags:merge", s.handleMergeTags)
+	m.HandleFunc("POST /api/v1/tags:auto-classify", s.handleAutoClassifyTags)
+	m.HandleFunc("POST /api/v1/tags:apply-classify", s.handleApplyTagClassify)
 	m.HandleFunc("PATCH /api/v1/tags/{key}", s.handlePatchTagMeta)
 	m.HandleFunc("DELETE /api/v1/tags/{key}", s.handleDeleteTag)
 	m.HandleFunc("POST /api/v1/tag-groups", s.handleCreateTagGroup)

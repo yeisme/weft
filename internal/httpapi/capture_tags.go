@@ -4,11 +4,14 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/skills"
+	"github.com/yeisme/weft/internal/vault/store"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
@@ -244,4 +247,317 @@ func (s *Server) handleDeleteTagGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	WriteJSON(w, http.StatusOK, map[string]string{"deleted": id})
+}
+
+// --- M19 Lane C: AI auto-classify & semantic group management ---------------------
+
+// ApplyTagClassifyRequest carries the user-selected subset of a classify proposal.
+// It is intentionally stateless: the client echoes back exactly what it showed, so
+// no server-side proposal cache can go stale between preview and apply.
+type ApplyTagClassifyRequest struct {
+	Groups []struct {
+		Name    string   `json:"name"`
+		Color   string   `json:"color,omitempty"`
+		TagKeys []string `json:"tag_keys"`
+	} `json:"groups,omitempty"`
+	Merges []struct {
+		Sources []string `json:"sources"`
+		Target  string   `json:"target"`
+	} `json:"merges,omitempty"`
+	AssetTags []struct {
+		AssetID string   `json:"asset_id"`
+		Tags    []string `json:"tags"`
+	} `json:"asset_tags,omitempty"`
+	Actor string `json:"actor,omitempty"`
+}
+
+type ApplyTagClassifyGroupResult struct {
+	GroupID string `json:"group_id"`
+	Name    string `json:"name"`
+	Color   string `json:"color"`
+	Created bool   `json:"created"`
+	Tags    int    `json:"tags"`
+}
+
+type ApplyTagClassifyMergeResult struct {
+	Target   string   `json:"target"`
+	Sources  []string `json:"sources"`
+	Affected int      `json:"affected"`
+	ChangeID string   `json:"change_id,omitempty"`
+}
+
+type ApplyTagClassifyResponse struct {
+	Applied struct {
+		Groups       int `json:"groups"`
+		GroupTags    int `json:"group_tags"`
+		Merges       int `json:"merges"`
+		AssetTags    int `json:"asset_tags"`
+		TaggedAssets int `json:"tagged_assets"`
+	} `json:"applied"`
+	Groups    []ApplyTagClassifyGroupResult `json:"groups"`
+	Merges    []ApplyTagClassifyMergeResult `json:"merges"`
+	ChangeID  string                        `json:"change_id,omitempty"`
+	ChangeIDs []string                      `json:"change_ids"`
+	Warnings  []string                      `json:"warnings"`
+}
+
+var hexColorRe = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
+// handleAutoClassifyTags inspects the live tag graph and returns a bilingual,
+// deterministic proposal set (groups / merges / asset tags). It never fails on
+// provider errors: the engine silently falls back to offline heuristics.
+func (s *Server) handleAutoClassifyTags(w http.ResponseWriter, r *http.Request) {
+	if s.skills == nil {
+		writeErrorCode(w, domain.ErrDaemonRequired, "tag classification unavailable", nil)
+		return
+	}
+	var req struct {
+		Locale        string `json:"locale,omitempty"`
+		ProviderID    string `json:"provider_id,omitempty"`
+		Model         string `json:"model,omitempty"`
+		MaxUntagged   int    `json:"max_untagged,omitempty"`
+		IncludeTagged bool   `json:"include_tagged,omitempty"`
+		SkipLLM       bool   `json:"skip_llm,omitempty"`
+	}
+	if r.ContentLength > 0 && !decodeOrErr(w, r, &req) {
+		return
+	}
+	if strings.TrimSpace(req.Locale) == "" {
+		req.Locale = r.URL.Query().Get("locale")
+	}
+	started := time.Now()
+	res, err := s.skills.ClassifyTags(r.Context(), skills.TagClassifyRequest{
+		Locale: req.Locale, ProviderID: req.ProviderID, Model: req.Model, MaxUntagged: req.MaxUntagged,
+		IncludeTagged: req.IncludeTagged, SkipLLM: req.SkipLLM,
+	})
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	s.recordTelemetry(r.Context(), "tags", "auto_classify", res.Summary.Mode, time.Since(started))
+	WriteJSON(w, http.StatusOK, res)
+}
+
+const maxApplyClassifyGroups = 24
+
+// handleApplyTagClassify applies the user-approved subset: merges first (so group
+// membership is remapped through the merge graph), then groups + tag meta, then
+// per-asset tag additions. Every undoable mutation records its own change log
+// entry; ChangeIDs lists them all and ChangeID is the primary one for the undo banner.
+func (s *Server) handleApplyTagClassify(w http.ResponseWriter, r *http.Request) {
+	st, ok := s.storeOrErr(w)
+	if !ok {
+		return
+	}
+	var req ApplyTagClassifyRequest
+	if !decodeOrErr(w, r, &req) {
+		return
+	}
+	if len(req.Groups) == 0 && len(req.Merges) == 0 && len(req.AssetTags) == 0 {
+		writeErrorCode(w, domain.ErrInvalidArgument, "select at least one proposal to apply", nil)
+		return
+	}
+	if len(req.Groups) > maxApplyClassifyGroups || len(req.Merges) > maxApplyClassifyGroups || len(req.AssetTags) > 200 {
+		writeErrorCode(w, domain.ErrInvalidArgument, "too many proposals in one request", nil)
+		return
+	}
+	actor := strings.TrimSpace(req.Actor)
+	if actor == "" {
+		actor = "user"
+	}
+	ctx := r.Context()
+	resp := ApplyTagClassifyResponse{ChangeIDs: []string{}, Warnings: []string{}}
+	changedAssets := map[string]bool{}
+	remap := map[string]string{} // merged source → canonical target
+
+	// 1) Merges -----------------------------------------------------------------
+	for _, m := range req.Merges {
+		if len(m.Sources) == 0 || strings.TrimSpace(m.Target) == "" {
+			resp.Warnings = append(resp.Warnings, "skipped a merge with missing sources or target")
+			continue
+		}
+		aff, chgID, ids, err := st.MergeTags(ctx, m.Sources, m.Target, actor)
+		if err != nil {
+			resp.Warnings = append(resp.Warnings, fmt.Sprintf("merge into #%s skipped: %v", m.Target, err))
+			continue
+		}
+		for _, src := range m.Sources {
+			if t, perr := domain.ParseTag(src); perr == nil && t.Key() != strings.TrimSpace(m.Target) {
+				remap[t.Key()] = strings.TrimSpace(m.Target)
+			}
+		}
+		for _, id := range ids {
+			changedAssets[id] = true
+		}
+		if chgID != "" {
+			resp.ChangeIDs = append(resp.ChangeIDs, chgID)
+		}
+		resp.Applied.Merges++
+		resp.Merges = append(resp.Merges, ApplyTagClassifyMergeResult{Target: m.Target, Sources: m.Sources, Affected: aff, ChangeID: chgID})
+	}
+
+	// 2) Groups + tag meta --------------------------------------------------------
+	existingGroups, _ := st.ListTagGroups(ctx)
+	for _, g := range req.Groups {
+		name := strings.TrimSpace(g.Name)
+		if name == "" {
+			resp.Warnings = append(resp.Warnings, "skipped a group without a name")
+			continue
+		}
+		color := strings.TrimSpace(g.Color)
+		if !hexColorRe.MatchString(color) {
+			color = "#6B7280"
+		}
+		keys := make([]string, 0, len(g.TagKeys))
+		for _, raw := range g.TagKeys {
+			t, err := domain.ParseTag(raw)
+			if err != nil {
+				continue
+			}
+			k := t.Key()
+			if tgt, ok := remap[k]; ok {
+				k = tgt
+			}
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		keys = dedupeSorted(keys)
+		if len(keys) == 0 {
+			resp.Warnings = append(resp.Warnings, fmt.Sprintf("skipped group %q with no valid tags", name))
+			continue
+		}
+		var groupID string
+		created := false
+		for _, eg := range existingGroups {
+			if strings.EqualFold(strings.TrimSpace(eg.Name), name) {
+				groupID, color = eg.ID, eg.Color
+				break
+			}
+		}
+		if groupID == "" {
+			ng, err := st.CreateTagGroup(ctx, name, color)
+			if err != nil {
+				resp.Warnings = append(resp.Warnings, fmt.Sprintf("group %q not created: %v", name, err))
+				continue
+			}
+			groupID, color, created = ng.ID, ng.Color, true
+			existingGroups = append(existingGroups, ng)
+		}
+		applied := 0
+		for _, k := range keys {
+			if _, err := st.UpsertTagMeta(ctx, k, &groupID, &color, nil); err != nil {
+				resp.Warnings = append(resp.Warnings, fmt.Sprintf("#%s not assigned to %q: %v", k, name, err))
+				continue
+			}
+			applied++
+		}
+		resp.Applied.Groups++
+		resp.Applied.GroupTags += applied
+		resp.Groups = append(resp.Groups, ApplyTagClassifyGroupResult{GroupID: groupID, Name: name, Color: color, Created: created, Tags: applied})
+	}
+
+	// 3) Asset tag additions (grouped by identical tag set to minimise change log rows)
+	buckets := map[string]struct {
+		tags  []domain.AssetTag
+		added []string
+	}{}
+	bucketOrder := []string{}
+	for _, at := range req.AssetTags {
+		assetID := strings.TrimSpace(at.AssetID)
+		if assetID == "" {
+			continue
+		}
+		var tags []domain.AssetTag
+		for _, raw := range at.Tags {
+			t, err := domain.ParseTag(raw)
+			if err != nil {
+				continue
+			}
+			tags = append(tags, t)
+		}
+		tags, err := validateTagSet(tags)
+		if err != nil || len(tags) == 0 {
+			resp.Warnings = append(resp.Warnings, fmt.Sprintf("asset %s skipped: no valid tags", assetID))
+			continue
+		}
+		var kb strings.Builder
+		for _, t := range tags {
+			kb.WriteString(t.Key())
+			kb.WriteByte('\x00')
+		}
+		key := kb.String()
+		b, exists := buckets[key]
+		if !exists {
+			bucketOrder = append(bucketOrder, key)
+			b.tags = tags
+		}
+		b.added = append(b.added, assetID)
+		buckets[key] = b
+	}
+	for _, key := range bucketOrder {
+		b := buckets[key]
+		labels := make([]string, 0, len(b.tags))
+		for _, t := range b.tags {
+			labels = append(labels, "#"+t.Key())
+		}
+		// Actor "skill:auto-tagger" keeps AI-assisted rows distinguishable in the change log.
+		res, err := st.BatchMutateAssets(ctx, store.BatchMutationSpec{
+			Actor: "skill:auto-tagger", Summary: fmt.Sprintf("Auto-tagged %d assets with %s", len(b.added), strings.Join(labels, ", ")),
+			AssetIDs: b.added, AddTags: b.tags,
+		})
+		if err != nil {
+			resp.Warnings = append(resp.Warnings, fmt.Sprintf("tagging %d assets with %s skipped: %v", len(b.added), strings.Join(labels, " "), err))
+			continue
+		}
+		if res.ChangeID != "" {
+			resp.ChangeIDs = append(resp.ChangeIDs, res.ChangeID)
+		}
+		for _, id := range res.UpdatedIDs {
+			changedAssets[id] = true
+			resp.Applied.TaggedAssets++
+			resp.Applied.AssetTags += len(b.tags)
+		}
+	}
+
+	ids := make([]string, 0, len(changedAssets))
+	for id := range changedAssets {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	s.syncIndexAssets(ctx, st, ids)
+	if len(ids) > 0 || len(resp.Groups) > 0 {
+		s.publishEvent(ctx, domain.EventCreatorTags, map[string]any{
+			"op": "auto_classify", "groups": resp.Applied.Groups, "merges": resp.Applied.Merges, "tagged_assets": resp.Applied.TaggedAssets,
+		})
+	}
+	if n := len(resp.ChangeIDs); n > 0 {
+		resp.ChangeID = resp.ChangeIDs[n-1]
+	}
+	if resp.ChangeID != "" {
+		s.recordTelemetry(ctx, "tags", "apply_classify", "ok", 0)
+	}
+	WriteJSON(w, http.StatusOK, resp)
+}
+
+func dedupeSorted(keys []string) []string {
+	out := keys[:0]
+	for i, k := range keys {
+		if i == 0 || keys[i-1] != k {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+func validateTagSet(tags []domain.AssetTag) ([]domain.AssetTag, error) {
+	seen := map[string]bool{}
+	out := make([]domain.AssetTag, 0, len(tags))
+	for _, t := range tags {
+		if seen[t.Key()] {
+			continue
+		}
+		seen[t.Key()] = true
+		out = append(out, t)
+	}
+	return out, nil
 }
