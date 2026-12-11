@@ -1,3 +1,5 @@
+import { INLINE_MATH_SOURCE, parseInlineMath } from './mathSyntax'
+
 export interface MarkdownSection {
   id: string
   level: number
@@ -22,6 +24,9 @@ export type InlineWeftToken =
       raw: string
     }
   | { kind: 'tag'; tag: string; raw: string }
+  | { kind: 'math'; formula: string; display: boolean; raw: string }
+  /** `\$`: an escaped dollar sign, shown as a literal `$` (kept as one unit so editing round-trips). */
+  | { kind: 'dollar'; raw: string }
 
 export type AlertKind = 'NOTE' | 'TIP' | 'IMPORTANT' | 'WARNING' | 'CAUTION'
 
@@ -157,7 +162,7 @@ const BARE_WEFT_REF_RE =
 export const HIGHLIGHT_RE_SOURCE = String.raw`==(?!\s)[^=\n]*[^=\s]==`
 
 const INLINE_TOKEN_RE = new RegExp(
-  String.raw`(${HIGHLIGHT_RE_SOURCE}|\[\[[^\]\n]+\]\]|\{\{[a-zA-Z0-9_.-]+\}\}|@\[[^\]]+\]\(weft:\/\/(?:asset|task|topic|module)\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\)|weft:\/\/(?:asset|task|topic|module)\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*|#[\p{L}\p{N}_](?:[\p{L}\p{N}_:-]{0,46}[\p{L}\p{N}_])?)`,
+  String.raw`(${INLINE_MATH_SOURCE}|${HIGHLIGHT_RE_SOURCE}|\[\[[^\]\n]+\]\]|\{\{[a-zA-Z0-9_.-]+\}\}|@\[[^\]]+\]\(weft:\/\/(?:asset|task|topic|module)\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\)|weft:\/\/(?:asset|task|topic|module)\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*|#[\p{L}\p{N}_](?:[\p{L}\p{N}_:-]{0,46}[\p{L}\p{N}_])?)`,
   'gu',
 )
 
@@ -204,12 +209,23 @@ export function parseInlineWeftTokens(text: string): InlineWeftToken[] {
   let match: RegExpExecArray | null = INLINE_TOKEN_RE.exec(text)
 
   while (match !== null) {
+    const raw = match[0]
+    if (raw.startsWith('$') && !parseInlineMath(raw)) {
+      // Prose about money (`$5 and he has 6$`): the `$` is literal text, so look again one character on.
+      INLINE_TOKEN_RE.lastIndex = match.index + 1
+      match = INLINE_TOKEN_RE.exec(text)
+      continue
+    }
     if (match.index > lastIndex) {
       pushTextToken(out, text.slice(lastIndex, match.index))
     }
-    const raw = match[0]
 
-    if (raw.startsWith('==') && raw.endsWith('==')) {
+    if (raw === '\\$') {
+      out.push({ kind: 'dollar', raw })
+    } else if (raw.startsWith('$')) {
+      const math = parseInlineMath(raw)
+      if (math) out.push({ kind: 'math', formula: math.formula, display: math.display, raw })
+    } else if (raw.startsWith('==') && raw.endsWith('==')) {
       out.push({ kind: 'highlight', value: raw.slice(2, -2), raw })
     } else if (raw.startsWith('[[') && raw.endsWith(']]')) {
       const link = parseWikilinkInner(raw.slice(2, -2))

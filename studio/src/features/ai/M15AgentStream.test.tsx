@@ -6,6 +6,7 @@ import { handleSSEPayload } from '../../api/sse'
 import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { registerBuildDocInserter, type BuildDocInsertResult } from '../build/buildDocInsert'
 import { AGENT_MENTION_QUERY_KEY } from './agentMentionData'
 import { AgentThreadView } from './AgentThreadView'
 import { FloatingAgentBar } from './FloatingAgentBar'
@@ -234,5 +235,175 @@ describe('Session-scoped live turns', () => {
     const invalidate = vi.spyOn(qc, 'invalidateQueries')
     handleSSEPayload(type, '{}', qc)
     expect(invalidate.mock.calls).toEqual([[{ queryKey: ['runtime', 'info'] }], [{ queryKey: ['sync', key] }]])
+  })
+})
+
+// ---------------------------------------------------------------------------
+// M19 Wave 2A · agent replies → the open document, and format-aware presets
+// ---------------------------------------------------------------------------
+describe('Insert to doc · assistant replies with SVG, weft-ui cards and LaTeX', () => {
+  const REPLY = [
+    'Here is the diagram:',
+    '',
+    '```svg',
+    '<svg viewBox="0 0 10 10"><rect width="5" height="5"/></svg>',
+    '```',
+    '',
+    '```weft-ui',
+    '{"type":"metrics","items":[{"label":"Users","value":"1.2k"}]}',
+    '```',
+    '',
+    '$$',
+    'x^2 + y^2 = z^2',
+    '$$',
+  ].join('\n')
+  const OPEN_DOC = { projectId: 'prj_1', title: 'Roadmap', frontmatterEntries: [], linkedAssetsCount: 0 }
+  let unregister = () => {}
+
+  function mockSession(reply = REPLY) {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const path = String(url)
+      if (path.endsWith('/agent/sessions/s')) {
+        return Response.json({
+          id: 's',
+          status: 'completed',
+          messages: [
+            { id: 'u1', role: 'user', content_markdown: 'Draw it' },
+            { id: 'a1', role: 'assistant', content_markdown: reply },
+          ],
+        })
+      }
+      return Response.json({ items: [] })
+    })
+    useUIStore.setState({ activeSessionId: 's' })
+  }
+  const openDoc = (result: BuildDocInsertResult = 'inserted') => {
+    const insert = vi.fn((_md: string): BuildDocInsertResult => result)
+    unregister = registerBuildDocInserter('prj_1', insert)
+    act(() => useUIStore.setState({ activeBuildDocument: OPEN_DOC }))
+    return insert
+  }
+
+  afterEach(() => {
+    unregister()
+    unregister = () => {}
+    useUIStore.setState({ activeBuildDocument: null, toasts: [] })
+  })
+
+  it('offers the action only while /build has a document open, never on user messages, never when read-only', async () => {
+    mockSession()
+    mount(<AgentThreadView selectedAssetId={null} />)
+    await screen.findByTestId('thread-copy-a1')
+    expect(screen.queryByTestId('thread-insert-doc-a1')).toBeNull()
+
+    openDoc()
+    const button = await screen.findByTestId('thread-insert-doc-a1')
+    expect(button).toHaveAccessibleName('Insert to doc')
+    expect(screen.queryByTestId('thread-insert-doc-u1')).toBeNull()
+
+    act(() => useUIStore.setState({ daemonReadonly: true }))
+    expect(screen.queryByTestId('thread-insert-doc-a1')).toBeNull()
+    act(() => useUIStore.setState({ daemonReadonly: false, activeBuildDocument: null }))
+    expect(screen.queryByTestId('thread-insert-doc-a1')).toBeNull()
+  })
+
+  it('appends the whole reply — fences and formulas intact — and confirms with a toast naming the document', async () => {
+    mockSession()
+    mount(<AgentThreadView selectedAssetId={null} />)
+    const insert = openDoc()
+    fireEvent.click(await screen.findByTestId('thread-insert-doc-a1'))
+    expect(insert).toHaveBeenCalledTimes(1)
+    const markdown = insert.mock.calls[0][0]
+    expect(markdown).toBe(REPLY)
+    expect(markdown).toContain('```svg')
+    expect(markdown).toContain('```weft-ui')
+    expect(markdown).toContain('$$\nx^2 + y^2 = z^2\n$$')
+    expect(useUIStore.getState().toasts.at(-1)).toMatchObject({ tone: 'success', title: 'Inserted into “Roadmap”' })
+  })
+
+  it('inserts what the thread shows: legacy HTML excerpts are stripped, code stays literal', async () => {
+    mockSession('<p>Intro</p><script>bad()</script>\n\n```html-preview\n<p>kept <b>literal</b></p>\n```')
+    mount(<AgentThreadView selectedAssetId={null} />)
+    const insert = openDoc()
+    fireEvent.click(await screen.findByTestId('thread-insert-doc-a1'))
+    const markdown = insert.mock.calls[0][0]
+    expect(markdown).not.toMatch(/<p>Intro|bad\(\)|<script/)
+    expect(markdown).toContain('```html-preview\n<p>kept <b>literal</b></p>\n```')
+  })
+
+  it('explains why it could not insert (read-only editor / no editor) instead of failing silently', async () => {
+    mockSession()
+    mount(<AgentThreadView selectedAssetId={null} />)
+    openDoc('readonly')
+    fireEvent.click(await screen.findByTestId('thread-insert-doc-a1'))
+    expect(useUIStore.getState().toasts.at(-1)).toMatchObject({ tone: 'error', title: 'This document is read-only' })
+
+    unregister() // the editor went away between the click target appearing and the click
+    unregister = () => {}
+    fireEvent.click(screen.getByTestId('thread-insert-doc-a1'))
+    expect(useUIStore.getState().toasts.at(-1)).toMatchObject({ tone: 'error', title: 'Open a document in Build first' })
+  })
+
+  it('speaks zh-CN', async () => {
+    setStudioLocale('zh-CN')
+    mockSession()
+    mount(<AgentThreadView selectedAssetId={null} />)
+    openDoc()
+    const button = await screen.findByTestId('thread-insert-doc-a1')
+    expect(button).toHaveAccessibleName('插入文档')
+    fireEvent.click(button)
+    expect(useUIStore.getState().toasts.at(-1)?.title).toBe('已插入「Roadmap」')
+  })
+})
+
+describe('Visual prompt presets and slash hints', () => {
+  it('adds one quiet row of three format-aware presets without touching the starter prompts', () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ items: [] }))
+    mount(<AgentThreadView selectedAssetId={null} />)
+    expect(within(screen.getByTestId('agent-starter-prompts')).getAllByRole('button')).toHaveLength(3)
+    const presets = within(screen.getByTestId('agent-visual-presets')).getAllByRole('button')
+    expect(presets.map((b) => b.textContent)).toEqual(['SVG diagram', 'Metrics card', 'LaTeX math'])
+
+    const input = screen.getByTestId('drawer-thread-input') as HTMLTextAreaElement
+    fireEvent.click(screen.getByTestId('agent-visual-preset-svg'))
+    expect(input.value).toContain('```svg')
+    expect(input.value).toContain('viewBox')
+    expect(input).toHaveFocus()
+    fireEvent.click(screen.getByTestId('agent-visual-preset-card'))
+    expect(input.value).toContain('```weft-ui')
+    expect(input.value).toContain('"type":"metrics"')
+    fireEvent.click(screen.getByTestId('agent-visual-preset-math'))
+    expect(input.value).toContain('$$…$$')
+  })
+
+  it('disables the presets while the daemon is read-only and follows the locale', () => {
+    setStudioLocale('zh-CN')
+    useUIStore.setState({ daemonReadonly: true })
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ items: [] }))
+    mount(<AgentThreadView selectedAssetId={null} />)
+    expect(screen.getByTestId('agent-visual-preset-svg')).toBeDisabled()
+    expect(screen.getByTestId('agent-visual-preset-svg')).toHaveTextContent('SVG 图解')
+    expect(screen.getByTestId('agent-visual-preset-math')).toHaveTextContent('LaTeX 公式')
+  })
+
+  it.each([
+    ['diagram', '```svg'],
+    ['chart', '```weft-ui'],
+    ['math', '$$…$$'],
+  ])('/%s drops a format-aware prompt into an empty composer — and keeps text the user already typed', async (id, marker) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ items: [] }))
+    mount(<AgentThreadView selectedAssetId={null} />)
+    const input = screen.getByTestId('drawer-thread-input') as HTMLTextAreaElement
+
+    fireEvent.change(input, { target: { value: `/${id}` } })
+    const option = await screen.findByTestId(`agent-slash-option-${id}`)
+    expect(option).toHaveTextContent(`/${id}`)
+    fireEvent.click(option)
+    await waitFor(() => expect(input.value).toContain(marker))
+    const alone = input.value
+
+    fireEvent.change(input, { target: { value: 'the Q3 plan /' + id } })
+    fireEvent.click(await screen.findByTestId(`agent-slash-option-${id}`))
+    await waitFor(() => expect(input.value).toBe(`the Q3 plan\n${alone}`))
   })
 })

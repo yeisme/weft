@@ -1,0 +1,248 @@
+// Declarative `weft-ui` cards (§4.2): an agent describes a KPI row, chart, comparison, timeline or
+// card list as JSON and the app draws it with native components — no script, no HTML, no remote
+// anything. This file only turns untrusted JSON into a small, bounded, fully-typed model:
+//   • tolerant of the shapes models really emit (aliases, strings for numbers, arrays for objects);
+//   • strict about output: lengths and counts are clamped, and colours can only be one of five
+//     theme tones, never a CSS value from the payload.
+
+export type UiTone = 'signal' | 'ok' | 'star' | 'danger' | 'ink'
+
+/** The ONLY colours a card can use: the active theme's own tokens. */
+export const UI_TONE_VAR: Record<UiTone, string> = {
+  signal: 'var(--signal)',
+  ok: 'var(--ok)',
+  star: 'var(--star)',
+  danger: 'var(--danger)',
+  ink: 'var(--ink-2)',
+}
+
+const TONES = new Set<string>(Object.keys(UI_TONE_VAR))
+const CHART_CYCLE: readonly UiTone[] = ['signal', 'ok', 'star', 'ink', 'danger']
+
+export interface UiMetric {
+  label: string
+  value: string
+  delta?: string
+  trend: 'up' | 'down' | 'flat'
+  hint?: string
+}
+
+export interface UiBar {
+  label: string
+  value: number
+  /** What is printed next to the bar (the model's own formatting when it gave one). */
+  display: string
+  tone: UiTone
+}
+
+export interface UiColumn {
+  label: string
+  highlight: boolean
+}
+
+export interface UiStep {
+  title: string
+  date?: string
+  description?: string
+  status: 'done' | 'active' | 'todo'
+}
+
+export interface UiCardItem {
+  title: string
+  body?: string
+  tag?: string
+  tone: UiTone
+}
+
+export type UiSpec =
+  | { kind: 'metrics'; title?: string; items: UiMetric[] }
+  | { kind: 'bar-chart'; title?: string; unit?: string; bars: UiBar[]; horizontal: boolean }
+  | { kind: 'comparison'; title?: string; columns: UiColumn[]; rows: Array<{ label: string; values: string[] }> }
+  | { kind: 'timeline'; title?: string; steps: UiStep[] }
+  | { kind: 'cards'; title?: string; items: UiCardItem[] }
+
+export type UiParseResult =
+  | { ok: true; specs: UiSpec[] }
+  | { ok: false; reason: 'json' | 'unsupported'; kind?: string }
+
+const KIND_ALIASES: Record<string, UiSpec['kind']> = {
+  metrics: 'metrics', metric: 'metrics', kpi: 'metrics', kpis: 'metrics', stats: 'metrics', stat: 'metrics',
+  'bar-chart': 'bar-chart', barchart: 'bar-chart', bar: 'bar-chart', chart: 'bar-chart',
+  comparison: 'comparison', compare: 'comparison', table: 'comparison',
+  timeline: 'timeline', steps: 'timeline', roadmap: 'timeline',
+  cards: 'cards', card: 'cards', list: 'cards',
+}
+
+const LIMITS = { metrics: 12, bars: 24, columns: 6, rows: 24, steps: 30, cards: 24, text: 240 } as const
+
+type Rec = Record<string, unknown>
+const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v)
+const list = (v: unknown, max: number): unknown[] => (Array.isArray(v) ? v.slice(0, max) : [])
+const pick = (o: Rec, ...keys: string[]): unknown => keys.map((k) => o[k]).find((v) => v !== undefined && v !== null)
+
+/** Strings and finite numbers only; everything else (objects, booleans, null) is "no text". */
+function text(v: unknown, max: number = LIMITS.text): string {
+  if (typeof v === 'string') return v.trim().slice(0, max)
+  if (typeof v === 'number' && Number.isFinite(v)) return String(v)
+  return ''
+}
+
+function toneOf(v: unknown, fallback: UiTone): UiTone {
+  const t = text(v, 12).toLowerCase()
+  return TONES.has(t) ? (t as UiTone) : fallback
+}
+
+/** `12`, `"12.5"`, `"1,200"`, `"$3.4M"`, `"87%"` → a plain number, or `null`. */
+function numeric(v: unknown): number | null {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null
+  if (typeof v !== 'string') return null
+  const m = /-?\d[\d,]*(?:\.\d+)?|-?\.\d+/.exec(v)
+  if (!m) return null
+  const n = Number(m[0].replace(/,/g, ''))
+  return Number.isFinite(n) ? n : null
+}
+
+function trendOf(explicit: unknown, delta: string): UiMetric['trend'] {
+  const t = text(explicit, 8).toLowerCase()
+  if (t === 'up' || t === 'down' || t === 'flat') return t
+  if (/^[+↑▲]/.test(delta)) return 'up'
+  if (/^[-−↓▼]/.test(delta)) return 'down'
+  return 'flat'
+}
+
+function metrics(o: Rec): UiSpec {
+  const items = list(pick(o, 'items', 'metrics', 'data', 'stats'), LIMITS.metrics).flatMap((raw): UiMetric[] => {
+    if (!isRec(raw)) return []
+    const label = text(pick(raw, 'label', 'name', 'title'), 60)
+    const value = text(pick(raw, 'value', 'amount', 'number'), 40)
+    if (!label && !value) return []
+    const delta = text(pick(raw, 'delta', 'change'), 24)
+    return [{ label, value, delta: delta || undefined, trend: trendOf(raw.trend, delta), hint: text(pick(raw, 'hint', 'note', 'description'), 80) || undefined }]
+  })
+  return { kind: 'metrics', title: text(o.title, 100) || undefined, items }
+}
+
+function bars(o: Rec): UiSpec {
+  const source = pick(o, 'data', 'items', 'bars', 'values', 'series')
+  const first = Array.isArray(source) ? source[0] : undefined
+  const series = isRec(first) && Array.isArray(first.data) ? first.data : isRec(source) ? Object.entries(source) : source
+  const labels = list(o.labels, LIMITS.bars)
+  const parsed = list(series, LIMITS.bars).flatMap((raw, i): UiBar[] => {
+    const entry: Rec = Array.isArray(raw) ? { label: raw[0], value: raw[1] } : isRec(raw) ? raw : { label: labels[i], value: raw }
+    const rawValue = pick(entry, 'value', 'y', 'count', 'amount')
+    const value = numeric(rawValue)
+    if (value === null) return []
+    const label = text(pick(entry, 'label', 'name', 'x', 'category'), 40) || text(labels[i], 40) || String(i + 1)
+    // The model's own formatting ("$3.4M", "87%") wins over a re-formatted number.
+    const display = text(pick(entry, 'display', 'text'), 24) || (typeof rawValue === 'string' ? text(rawValue, 24) : formatNumber(value))
+    return [{ label, value, display, tone: toneOf(pick(entry, 'tone', 'color'), CHART_CYCLE[i % CHART_CYCLE.length]) }]
+  })
+  const orientation = text(o.orientation, 12).toLowerCase()
+  const horizontal = orientation ? orientation.startsWith('h') : parsed.length > 7 || parsed.some((b) => b.label.length > 9)
+  return { kind: 'bar-chart', title: text(o.title, 100) || undefined, unit: text(o.unit, 12) || undefined, bars: parsed, horizontal }
+}
+
+function formatNumber(n: number): string {
+  return Math.abs(n) >= 1000 ? n.toLocaleString('en-US', { maximumFractionDigits: 1 }) : String(Math.round(n * 100) / 100)
+}
+
+function cell(v: unknown): string {
+  if (v === true) return '✓'
+  if (v === false) return '—'
+  return text(v, 80)
+}
+
+function comparison(o: Rec): UiSpec {
+  const columns = list(pick(o, 'columns', 'options', 'headers'), LIMITS.columns).map((raw): UiColumn =>
+    isRec(raw)
+      ? { label: text(pick(raw, 'label', 'name', 'title'), 40), highlight: Boolean(pick(raw, 'highlight', 'recommended', 'featured')) }
+      : { label: text(raw, 40), highlight: false },
+  )
+  const rows = list(pick(o, 'rows', 'features', 'items'), LIMITS.rows).flatMap((raw): Array<{ label: string; values: string[] }> => {
+    if (Array.isArray(raw)) return [{ label: cell(raw[0]), values: raw.slice(1, LIMITS.columns + 1).map(cell) }]
+    if (!isRec(raw)) return []
+    const values = list(pick(raw, 'values', 'cells', 'data'), LIMITS.columns).map(cell)
+    return [{ label: text(pick(raw, 'label', 'name', 'feature'), 60), values }]
+  })
+  return { kind: 'comparison', title: text(o.title, 100) || undefined, columns, rows }
+}
+
+function timeline(o: Rec): UiSpec {
+  const steps = list(pick(o, 'steps', 'items', 'events', 'milestones'), LIMITS.steps).flatMap((raw): UiStep[] => {
+    const rec = isRec(raw) ? raw : { title: raw }
+    const title = text(pick(rec, 'title', 'label', 'name'), 80)
+    if (!title) return []
+    const status = text(pick(rec, 'status', 'state'), 12).toLowerCase()
+    return [
+      {
+        title,
+        date: text(pick(rec, 'date', 'time', 'when'), 40) || undefined,
+        description: text(pick(rec, 'description', 'body', 'detail'), 200) || undefined,
+        status: status === 'done' || status === 'complete' || status === 'completed' ? 'done' : status === 'active' || status === 'current' || status === 'doing' ? 'active' : 'todo',
+      },
+    ]
+  })
+  return { kind: 'timeline', title: text(o.title, 100) || undefined, steps }
+}
+
+function cards(o: Rec): UiSpec {
+  const items = list(pick(o, 'items', 'cards', 'data'), LIMITS.cards).flatMap((raw): UiCardItem[] => {
+    const rec = isRec(raw) ? raw : { title: raw }
+    const title = text(pick(rec, 'title', 'label', 'name'), 80)
+    const body = text(pick(rec, 'body', 'description', 'text'), 240)
+    if (!title && !body) return []
+    return [{ title, body: body || undefined, tag: text(pick(rec, 'tag', 'badge'), 24) || undefined, tone: toneOf(rec.tone, 'signal') }]
+  })
+  return { kind: 'cards', title: text(o.title, 100) || undefined, items }
+}
+
+const BUILDERS: Record<UiSpec['kind'], (o: Rec) => UiSpec> = { metrics, 'bar-chart': bars, comparison, timeline, cards }
+
+/** True once a card has something to draw (an empty `items: []` is valid JSON but not a card). */
+export function specHasContent(spec: UiSpec): boolean {
+  switch (spec.kind) {
+    case 'metrics':
+      return spec.items.length > 0
+    case 'bar-chart':
+      return spec.bars.length > 0
+    case 'comparison':
+      return spec.columns.length > 0 || spec.rows.length > 0
+    case 'timeline':
+      return spec.steps.length > 0
+    case 'cards':
+      return spec.items.length > 0
+  }
+}
+
+function parseJson(source: string): unknown {
+  try {
+    return JSON.parse(source)
+  } catch {
+    // Models love trailing commas; one cheap retry before giving up.
+    return JSON.parse(source.replace(/,(\s*[}\]])/g, '$1'))
+  }
+}
+
+/**
+ * Parses a ```weft-ui fence. Accepts one card, an array of cards, or `{ "blocks" | "components": [...] }`.
+ * Never throws: bad JSON (including a half-streamed fence) is reported, not raised.
+ */
+export function parseWeftUi(source: string): UiParseResult {
+  let data: unknown
+  try {
+    data = parseJson(source.trim())
+  } catch {
+    return { ok: false, reason: 'json' }
+  }
+  const nested = isRec(data) ? pick(data, 'blocks', 'components') : undefined
+  const entries = Array.isArray(data) ? data : Array.isArray(nested) && !('type' in (data as Rec)) ? nested : [data]
+  const specs: UiSpec[] = []
+  for (const entry of entries.slice(0, 8)) {
+    if (!isRec(entry)) return { ok: false, reason: 'unsupported' }
+    const rawKind = text(pick(entry, 'type', 'kind', 'component'), 24).toLowerCase()
+    const kind = KIND_ALIASES[rawKind] ?? (rawKind ? undefined : 'cards')
+    if (!kind) return { ok: false, reason: 'unsupported', kind: rawKind }
+    specs.push(BUILDERS[kind](entry))
+  }
+  return specs.length > 0 ? { ok: true, specs } : { ok: false, reason: 'unsupported' }
+}

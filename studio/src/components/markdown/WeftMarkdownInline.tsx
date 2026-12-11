@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
 import { AssetRefChip } from './AssetRefChip'
 import { EntityRefChip, TagRefChip } from './EntityRefChip'
+import { parseInlineMath } from './mathSyntax'
 import { parseInlineWeftTokens, type NonAssetEntityKind } from './markdownTokens'
-import { INLINE_FMT_SOURCE } from './richBlockModel'
+import { MarkdownMath } from './MarkdownMath'
+import { scanInlineFormats } from './richBlockModel'
 import { WikilinkChip } from './WikilinkChip'
 
 /** Only http(s) and in-app `/…` targets become links; everything else stays literal text. */
@@ -25,8 +27,13 @@ export interface InlineMarkdownHandlers {
   atom?: (src: string, node: ReactNode, key: string) => ReactNode
 }
 
-// Match highlights, inline code, then readable @[Label](weft://...) references BEFORE generic [text](url) links!
-// (`INLINE_FMT_SOURCE` lives in `richBlockModel.ts`, shared with the Live editor's tokeniser.)
+// Match math, highlights, inline code, then readable @[Label](weft://...) references BEFORE generic [text](url) links!
+// (`scanInlineFormats` lives in `richBlockModel.ts`, shared with the Live editor's caret splitting.)
+
+/** Wraps a non-editable unit for the Live rich surface (a no-op in every read-only surface). */
+function asAtom(handlers: InlineMarkdownHandlers, src: string, node: ReactNode, key: string): ReactNode {
+  return handlers.atom ? handlers.atom(src, node, key) : node
+}
 
 function HighlightMark({ children }: { children: ReactNode }) {
   return (
@@ -94,6 +101,10 @@ function renderWeftTokens(
           onEntityClick={handlers.onEntityClick}
         />
       )
+    } else if (tok.kind === 'math') {
+      chip = <MarkdownMath key={key} formula={tok.formula} display={tok.display} as="span" />
+    } else if (tok.kind === 'dollar') {
+      chip = <span key={key}>$</span>
     } else {
       chip = <TagRefChip key={key} tag={tok.tag} onTagClick={handlers.onTagClick} />
     }
@@ -108,21 +119,26 @@ export function renderInlineMarkdown(
 ): ReactNode {
   const out: ReactNode[] = []
   let last = 0
-  // Fresh regex per call: highlights recurse into this function, so shared `lastIndex` state would loop.
-  const fmtRe = new RegExp(INLINE_FMT_SOURCE, 'g')
-  let m: RegExpExecArray | null = fmtRe.exec(text)
   let seq = 0
 
-  while (m !== null) {
-    if (m.index > last) {
+  // Highlights recurse into this function; the scanner keeps no state between calls, so that is safe.
+  for (const { start, raw } of scanInlineFormats(text)) {
+    if (start > last) {
       out.push(
         <span key={`${keyPrefix}-p-${seq++}`}>
-          {renderWeftTokens(text.slice(last, m.index), `${keyPrefix}-${seq}`, handlers)}
+          {renderWeftTokens(text.slice(last, start), `${keyPrefix}-${seq}`, handlers)}
         </span>,
       )
     }
-    const raw = m[0]
-    if (raw.startsWith('==') && raw.endsWith('==')) {
+    if (raw === '\\$') {
+      const key = `${keyPrefix}-esc-${seq++}`
+      out.push(asAtom(handlers, raw, <span key={key}>$</span>, key))
+    } else if (raw.startsWith('$')) {
+      const math = parseInlineMath(raw)
+      const key = `${keyPrefix}-m-${seq++}`
+      // Inline text lives in a <p>/<li>/<td>: a display formula there must not open a block element.
+      if (math) out.push(asAtom(handlers, raw, <MarkdownMath key={key} formula={math.formula} display={math.display} as="span" />, key))
+    } else if (raw.startsWith('==') && raw.endsWith('==')) {
       out.push(
         <HighlightMark key={`${keyPrefix}-hl-${seq++}`}>
           {renderInlineMarkdown(raw.slice(2, -2), `${keyPrefix}-hl-${seq}`, handlers)}
@@ -172,8 +188,7 @@ export function renderInlineMarkdown(
         out.push(<span key={`${keyPrefix}-u-${seq++}`}>{raw}</span>)
       }
     }
-    last = m.index + raw.length
-    m = fmtRe.exec(text)
+    last = start + raw.length
   }
 
   if (last < text.length) {

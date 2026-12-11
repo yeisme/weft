@@ -5,6 +5,10 @@ import { AssetPreviewCard, type AssetPreviewMeta } from './AssetRefChip'
 import { BookmarkBlock } from './BookmarkBlock'
 import { CalloutShell, CALLOUT_COLLAPSE_CSS, type CalloutTone } from './CalloutShell'
 import { MarkdownAudioEmbed } from './MarkdownAudioEmbed'
+import { isGenerativeFence, MarkdownGenerativeUiBlock } from './MarkdownGenerativeUiBlock'
+import { MarkdownMath } from './MarkdownMath'
+import { MarkdownSvgBlock } from './MarkdownSvgBlock'
+import { MarkdownVideoEmbed } from './MarkdownVideoEmbed'
 import { parseMarkdownBlocks, type CalloutKind, type MdBlock } from './markdownBlocks'
 import { ALERT_META, type AlertKind, type NonAssetEntityKind } from './markdownTokens'
 import { WeftMarkdownCodeBlock } from './WeftMarkdownCodeBlock'
@@ -119,10 +123,16 @@ export function WeftMarkdownBlocks({
         }
 
         if (blk.type === 'code') {
+          // Agent-authored visuals are drawn, not shown as code: sanitized SVG, declarative cards, sandboxed HTML.
+          const lang = blk.language.trim().toLowerCase()
+          if (lang === 'svg' || lang === 'weft-svg') return <MarkdownSvgBlock key={k} code={blk.code} />
+          if (isGenerativeFence(lang)) return <MarkdownGenerativeUiBlock key={k} kind={lang} code={blk.code} />
           return <WeftMarkdownCodeBlock key={k} code={blk.code} language={blk.language} />
         }
 
         if (blk.type === 'hr') return <hr key={k} />
+
+        if (blk.type === 'math') return <MarkdownMath key={k} formula={blk.formula} display />
 
         if (blk.type === 'asset_card') {
           const meta = assetMetaMap?.[blk.assetId]
@@ -130,14 +140,19 @@ export function WeftMarkdownBlocks({
           if (isWebClip(meta)) {
             return <BookmarkBlock key={k} assetId={blk.assetId} title={cardTitle} meta={meta} onInspect={onAssetClick} />
           }
+          // video → audio → plain preview card. Each embed decides from the known meta (or one cached asset
+          // lookup, shared by key) and hands anything that is not its kind to the next.
+          const preview = <AssetPreviewCard assetId={blk.assetId} title={cardTitle} meta={meta} onInspect={onAssetClick} />
           return (
-            <MarkdownAudioEmbed
+            <MarkdownVideoEmbed
               key={k}
               assetId={blk.assetId}
               title={cardTitle}
               meta={meta}
               onInspect={onAssetClick}
-              fallback={<AssetPreviewCard assetId={blk.assetId} title={cardTitle} meta={meta} onInspect={onAssetClick} />}
+              fallback={
+                <MarkdownAudioEmbed assetId={blk.assetId} title={cardTitle} meta={meta} onInspect={onAssetClick} fallback={preview} />
+              }
             />
           )
         }

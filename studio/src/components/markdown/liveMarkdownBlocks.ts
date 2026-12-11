@@ -1,5 +1,6 @@
 // Lossless source-preserving block splitter for Obsidian-style Live Preview editing
 import { useUndoStore, type UndoEntry } from '../../state/undoStore'
+import { matchDisplayMath, startsDisplayMath } from './mathSyntax'
 import { findFrontmatterEnd } from './yamlFrontmatter'
 
 export interface SourceBlock {
@@ -80,6 +81,14 @@ export function splitMarkdownIntoSourceBlocks(markdown: string): SourceBlock[] {
       continue
     }
 
+    // Display math (`$$ x $$` or a `$$`-fenced block) is ONE block, edited as Markdown source
+    const math = matchDisplayMath(lines, i)
+    if (math) {
+      pushBlock(start, math.end)
+      i = math.end + 1
+      continue
+    }
+
     // Callout block
     if (CALLOUT_START_RE.test(trimmed)) {
       i += 1
@@ -151,7 +160,7 @@ export function splitMarkdownIntoSourceBlocks(markdown: string): SourceBlock[] {
 
     // Paragraph
     i += 1
-    while (i < lines.length && lines[i].trim() && !isBlockStarter(lines[i].trim())) {
+    while (i < lines.length && lines[i].trim() && !isBlockStarter(lines[i].trim()) && !startsDisplayMath(lines, i)) {
       i += 1
     }
     pushBlock(start, i - 1)

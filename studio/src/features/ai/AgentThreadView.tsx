@@ -17,12 +17,14 @@ import { assetIds, entityPrompt, type AttachedEntity } from './agentEntities'
 import { makeDefaultByokAgent } from './agentLabels'
 import type { AgentSlashItem } from './agentMentionData'
 import { AgentSessionBar } from './AgentSessionBar'
+import { AgentVisualPresets } from './AgentVisualPresets'
 import { markProposalApplied, refreshAgentSession, threadMessages, useSessionStream } from './agentStream'
 import { AgentThreadBubble } from './AgentThreadBubble'
 import { runAgentSlashCommand, saveMarkdownNoteToCanvas } from './canvasNoteHelper'
 import { DispatchConfirmBar } from './DispatchConfirmBar'
 import { sendAgentPrompt, stopAgentTurn } from './FloatingAgentIslandParts'
 import { RichMentionComposer } from './RichMentionComposer'
+import { useInsertToDoc } from './useInsertToDoc'
 
 interface AgentThreadViewProps {
   activeQuery?: string
@@ -64,6 +66,7 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
   const setUndoBanner = useUIStore((s) => s.setUndoBanner)
   const openQuickCreate = useUIStore((s) => s.openQuickCreate)
   const pushToast = useUIStore((s) => s.pushToast)
+  const insertToDoc = useInsertToDoc()
 
   const [reply, setReply] = useState('')
   const [selectedSkillSlug, setSelectedSkillSlug] = useState<string | null>(null)
@@ -280,6 +283,13 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
                 </button>
               ))}
             </div>
+            <AgentVisualPresets
+              disabled={daemonReadonly}
+              onPick={(prompt) => {
+                setReply(prompt)
+                composerRef.current?.focus()
+              }}
+            />
           </div>
         ) : (
           visible.map(({ msg, turn }) => (
@@ -298,6 +308,9 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
               savedToCanvas={savedCanvasMsgId === msg.id}
               onCopy={(item) => void handleCopyReply(item)}
               onSaveToCanvas={(item) => void handleSaveToCanvas(item)}
+              onInsertToDoc={insertToDoc.available ? insertToDoc.insert : undefined}
+              insertedToDoc={insertToDoc.insertedId === msg.id}
+              insertDocTitle={insertToDoc.title}
               onApplyProposal={(rId, pId) => void handleApplyProposals(rId, [pId])}
               onApplyProposals={(rId, pIds) => void handleApplyProposals(rId, pIds)}
             />

@@ -248,6 +248,13 @@ export function runAgentSlashCommand({
     }
     return
   }
+  if (item.fillPrompt && item.promptTemplate) {
+    // `remainingText` is the composer AFTER the popover removed `/command`; `currentInput` is still the stale pre-strip
+    // value, so it cannot tell "empty" from "just the command". Never discard what the user already wrote.
+    const rest = (remainingText ?? '').trim()
+    setInput(rest ? `${rest}\n${item.promptTemplate}` : item.promptTemplate)
+    return
+  }
   if (item.skillSlug) {
     setSelectedSkillSlug(item.skillSlug)
   }

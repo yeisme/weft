@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",
+    "katex": "^0.19.1",
     "lucide-react": "^0.468.0",
     "preact": "^10.26.4",
     "react": "^19.0.0",

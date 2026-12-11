@@ -1,4 +1,5 @@
 // Zero-dependency pure-TS magazine-grade GFM & dynamic block parser
+import { matchDisplayMath, startsDisplayMath } from './mathSyntax'
 import { parseAlertMarker, type AlertKind } from './markdownTokens'
 import { findFrontmatterEnd, HIDDEN_FRONTMATTER_KEYS, listFrontmatterEntries } from './yamlFrontmatter'
 
@@ -21,6 +22,8 @@ export type MdBlock =
   | { type: 'frontmatter'; entries: FrontmatterEntry[] }
   | { type: 'heading'; level: 1 | 2 | 3 | 4; text: string }
   | { type: 'code'; language: string; code: string }
+  // Display math `$$ … $$` (§4.1); `formula` is the trimmed TeX between the delimiters.
+  | { type: 'math'; formula: string }
   | { type: 'hr' }
   | { type: 'blockquote'; text: string }
   | {
@@ -124,6 +127,14 @@ export function parseMarkdownBlocks(markdown: string, lineOffset = 0): MdBlock[]
       }
       if (i < lines.length) i += 1
       blocks.push({ type: 'code', language: lang, code: buf.join('\n') })
+      continue
+    }
+
+    // Display math: `$$ x $$` or a block fenced by `$$` lines (an unclosed opener stays a paragraph)
+    const math = matchDisplayMath(lines, i)
+    if (math) {
+      blocks.push({ type: 'math', formula: math.formula })
+      i = math.end + 1
       continue
     }
 
@@ -286,7 +297,7 @@ export function parseMarkdownBlocks(markdown: string, lineOffset = 0): MdBlock[]
     // Paragraph
     const pBuf: string[] = [line]
     i += 1
-    while (i < lines.length && lines[i].trim() && !isBlockStarter(lines[i].trim())) {
+    while (i < lines.length && lines[i].trim() && !isBlockStarter(lines[i].trim()) && !startsDisplayMath(lines, i)) {
       pBuf.push(lines[i])
       i += 1
     }
