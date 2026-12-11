@@ -4,6 +4,7 @@ import { translateMusic } from '../../i18n/m17MusicMobileCopy'
 import { useAudioPlayerStore } from '../../state/audioPlayerStore'
 import { useUIStore } from '../../state/ui'
 import { createPlayReporter } from './playbackReporting'
+import { setGlobalAudioElement } from './useAudioAnalyser'
 import { useMediaSession } from './useMediaSession'
 
 /** A blocked autoplay surfaces as NotAllowedError; an interrupted `play()` (new source) as AbortError. */
@@ -36,6 +37,11 @@ export function GlobalAudioEngine() {
   const src = track?.audio_url ?? ''
 
   useMediaSession(track, playing)
+
+  useEffect(() => {
+    setGlobalAudioElement(audioRef.current)
+    return () => setGlobalAudioElement(null)
+  }, [])
 
   // 1. Source: only ever reload when the URL really changes (never on play/pause).
   useEffect(() => {

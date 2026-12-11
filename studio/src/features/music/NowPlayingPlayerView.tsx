@@ -3,7 +3,9 @@ import type { AudioTrackDTO } from '../../api/endpoints/audio'
 import { useMusicMobileT } from '../../i18n/m17MusicMobileCopy'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useAudioPlayerStore, type PlaybackSpeed } from '../../state/audioPlayerStore'
+import { AudioSpectrumCanvas } from './AudioSpectrumCanvas'
 import { formatClock } from './musicFormat'
+import { VinylDiscArtwork } from './VinylDiscArtwork'
 import { WavyAudioScrubber } from './WavyAudioScrubber'
 
 const SPEEDS: readonly PlaybackSpeed[] = [0.75, 1, 1.25, 1.5, 2]
@@ -83,7 +85,13 @@ function AbLoopBar() {
   )
 }
 
-export function NowPlayingPlayerView({ track }: { track: AudioTrackDTO }) {
+export function NowPlayingPlayerView({
+  track,
+  vinylMode = false,
+}: {
+  track: AudioTrackDTO
+  vinylMode?: boolean
+}) {
   const t = useMusicMobileT()
   const current = useAudioPlayerStore((state) => state.currentTimeSec)
   const duration = useAudioPlayerStore((state) => state.durationSec)
@@ -101,16 +109,20 @@ export function NowPlayingPlayerView({ track }: { track: AudioTrackDTO }) {
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col items-center gap-6 pb-6 text-center">
-      <div
-        data-testid="now-playing-artwork"
-        className="music-cover aspect-square w-[min(74vw,21rem)] shrink-0 rounded-[28px] shadow-[var(--shadow-float)]"
-      >
-        {track.cover_url ? (
-          <img src={track.cover_url} alt="" className="h-full w-full object-cover" />
-        ) : (
-          <span aria-hidden="true">♫</span>
-        )}
-      </div>
+      {vinylMode ? (
+        <VinylDiscArtwork track={track} playing={playing} />
+      ) : (
+        <div
+          data-testid="now-playing-artwork"
+          className="music-cover aspect-square w-[min(74vw,21rem)] shrink-0 rounded-[28px] shadow-[var(--shadow-float)]"
+        >
+          {track.cover_url ? (
+            <img src={track.cover_url} alt="" className="h-full w-full object-cover" />
+          ) : (
+            <span aria-hidden="true">♫</span>
+          )}
+        </div>
+      )}
 
       <div className="w-full min-w-0">
         <h2 className="truncate text-2xl font-semibold tracking-tight text-[var(--ink)]">
@@ -121,6 +133,13 @@ export function NowPlayingPlayerView({ track }: { track: AudioTrackDTO }) {
           {track.album ? ` · ${track.album}` : ''}
         </p>
       </div>
+
+      <AudioSpectrumCanvas
+        playing={playing}
+        currentTimeSec={current}
+        durationSec={duration}
+        waveformPeaks={track.waveform_peaks ?? []}
+      />
 
       <div className="w-full">
         <WavyAudioScrubber
