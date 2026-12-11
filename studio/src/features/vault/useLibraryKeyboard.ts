@@ -11,6 +11,9 @@ interface UseLibraryKeyboardOptions {
   onSelectAsset: (assetId: string) => void
   onOpenQuickLook: (assetId: string) => void
   onRateAsset: (asset: AssetDTO, rating: number) => void
+  onToggleCheck?: (assetId: string) => void
+  onFocusSearch?: () => void
+  onToggleHint?: () => void
 }
 
 function isEditableElement(target: EventTarget | null): boolean {
@@ -37,6 +40,9 @@ export function useLibraryKeyboard({
   onSelectAsset,
   onOpenQuickLook,
   onRateAsset,
+  onToggleCheck,
+  onFocusSearch,
+  onToggleHint,
 }: UseLibraryKeyboardOptions) {
   const captureModalOpen = useUIStore((s) => s.captureModalOpen)
   const smartFolderModalOpen = useUIStore((s) => s.smartFolderModal.open)
@@ -64,7 +70,7 @@ export function useLibraryKeyboard({
         : -1
       const step = Math.max(1, columns)
 
-      if (e.key === 'ArrowRight') {
+      if (e.key === 'ArrowRight' || e.key === 'j') {
         e.preventDefault()
         const nextIdx = currentIdx < 0 ? 0 : Math.min(items.length - 1, currentIdx + 1)
         const next = items[nextIdx]
@@ -72,11 +78,32 @@ export function useLibraryKeyboard({
         return
       }
 
-      if (e.key === 'ArrowLeft') {
+      if (e.key === 'ArrowLeft' || e.key === 'k') {
         e.preventDefault()
         const nextIdx = currentIdx < 0 ? 0 : Math.max(0, currentIdx - 1)
         const next = items[nextIdx]
         if (next) onSelectAsset(next.id)
+        return
+      }
+
+      if (e.key === 'x' && onToggleCheck) {
+        const targetAsset = currentIdx >= 0 ? items[currentIdx] : items[0]
+        if (!targetAsset) return
+        e.preventDefault()
+        onSelectAsset(targetAsset.id)
+        onToggleCheck(targetAsset.id)
+        return
+      }
+
+      if (e.key === '/' && onFocusSearch) {
+        e.preventDefault()
+        onFocusSearch()
+        return
+      }
+
+      if (e.key === '?' && onToggleHint) {
+        e.preventDefault()
+        onToggleHint()
         return
       }
 
@@ -124,6 +151,9 @@ export function useLibraryKeyboard({
     onOpenQuickLook,
     onRateAsset,
     onSelectAsset,
+    onToggleCheck,
+    onFocusSearch,
+    onToggleHint,
     readOnly,
     selectedAssetId,
   ])

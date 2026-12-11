@@ -17,6 +17,7 @@ interface VirtualAssetGridProps {
   selectedAssetId: string | null
   selectedAssetIds: string[]
   readOnly?: boolean
+  frameless?: boolean
   onSelectAsset: (asset: AssetDTO) => void
   onOpenAsset: (asset: AssetDTO) => void
   onToggleCheck: (assetId: string) => void
@@ -33,6 +34,7 @@ export function VirtualAssetGrid({
   selectedAssetId,
   selectedAssetIds,
   readOnly = false,
+  frameless = false,
   onSelectAsset,
   onOpenAsset,
   onToggleCheck,
@@ -131,6 +133,7 @@ export function VirtualAssetGrid({
       readOnly={readOnly}
       cardScale={cardScale}
       density={density}
+      frameless={frameless}
       height={rowHeight}
       dragSelection={checkedSet.has(asset.id) ? dragSelection : undefined}
       onSelect={() => onSelectAsset(asset)}

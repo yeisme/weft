@@ -6,6 +6,7 @@ import {
 } from '../../api/endpoints/search'
 import { useI18n } from '../../i18n'
 import { useM18SpacesT } from '../../i18n/m18SpacesCopy'
+import { rankHitsWithFuse, type RankedSearchHit } from './fuseSearch'
 import { SearchResultCard } from './SearchResultCard'
 
 const GROUP_ORDER: readonly SearchEntityKind[] = [
@@ -52,19 +53,21 @@ export function SearchResultGroups({
     }
   }
 
+  const ranked = useMemo(() => rankHitsWithFuse(hits, query), [hits, query])
+
   const groups = useMemo(() => {
-    const buckets = new Map<SearchEntityKind, SearchHitDTO[]>()
-    for (const hit of hits) {
-      const kind = normalizeSearchEntityKind(hit.entity_kind)
+    const buckets = new Map<SearchEntityKind, RankedSearchHit[]>()
+    for (const item of ranked) {
+      const kind = normalizeSearchEntityKind(item.hit.entity_kind)
       const bucket = buckets.get(kind)
-      if (bucket) bucket.push(hit)
-      else buckets.set(kind, [hit])
+      if (bucket) bucket.push(item)
+      else buckets.set(kind, [item])
     }
     return GROUP_ORDER.filter((kind) => (buckets.get(kind)?.length ?? 0) > 0).map((kind) => ({
       kind,
       items: buckets.get(kind) ?? [],
     }))
-  }, [hits])
+  }, [ranked])
 
   return (
     <div
@@ -86,7 +89,8 @@ export function SearchResultGroups({
             </span>
           </div>
 
-          {group.items.map((hit) => {
+          {group.items.map((item) => {
+            const { hit } = item
             const active = activeId === hit.id
             return (
               <div
@@ -98,7 +102,15 @@ export function SearchResultGroups({
                 onMouseEnter={() => onHover(hit.id)}
                 className="rounded-[13px]"
               >
-                <SearchResultCard hit={hit} query={query} onOpen={onOpen} active={active} />
+                <SearchResultCard
+                  hit={hit}
+                  query={query}
+                  onOpen={onOpen}
+                  active={active}
+                  titleIndices={item.titleIndices}
+                  snippetIndices={item.snippetIndices}
+                  fuzzyMatched={item.fuzzyMatched}
+                />
               </div>
             )
           })}

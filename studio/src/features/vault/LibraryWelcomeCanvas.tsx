@@ -8,6 +8,7 @@ import { PAPER_SWATCHES } from '../../design/swatches'
 import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { WelcomePinnedSpaces } from './WelcomePinnedSpaces'
 
 interface LibraryWelcomeCanvasProps {
   readOnly: boolean
@@ -211,6 +212,8 @@ export function LibraryWelcomeCanvas({
           ))}
         </div>
       </div>
+
+      <WelcomePinnedSpaces />
 
       {/* Keyboard Whisper Bar */}
       <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 font-mono text-[10.5px] text-[var(--ink-3)]">

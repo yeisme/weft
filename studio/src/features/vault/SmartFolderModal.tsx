@@ -8,6 +8,7 @@ import { useI18n } from '../../i18n'
 import { useGalleryT } from '../../i18n/m18GalleryCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { SmartFolderRuleBuilder } from './SmartFolderRuleBuilder'
 
 export function SmartFolderModal() {
   const { t, locale } = useI18n()
@@ -78,18 +79,21 @@ export function SmartFolderModal() {
         </div>
 
         {isSmart && (
-          <div>
-            <label className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">
-              {t('folder.queryLabel')}
-            </label>
-            <input
-              required
-              value={queryExpr}
-              onChange={(e) => setQueryExpr(e.target.value)}
-              placeholder={t('folder.queryPlaceholder')}
-              className="h-8 w-full rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 font-mono text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
-            />
-          </div>
+          <>
+            <SmartFolderRuleBuilder queryExpr={queryExpr} onChangeQuery={setQueryExpr} />
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">
+                {t('folder.queryLabel')}
+              </label>
+              <input
+                required
+                value={queryExpr}
+                onChange={(e) => setQueryExpr(e.target.value)}
+                placeholder={t('folder.queryPlaceholder')}
+                className="h-8 w-full rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 font-mono text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+              />
+            </div>
+          </>
         )}
 
         <div>

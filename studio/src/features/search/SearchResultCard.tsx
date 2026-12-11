@@ -15,6 +15,8 @@ import {
 } from '../../api/endpoints/search'
 import { Badge, type BadgeTone } from '../../components/ui/Badge'
 import { useI18n } from '../../i18n'
+import { useM20VaultT } from '../../i18n/m20VaultCopy'
+import type { FuseRange } from './fuseSearch'
 import { formatReadableSnippet, formatSearchMetaChips } from './searchMetaFormat'
 
 interface SearchResultCardProps {
@@ -22,6 +24,9 @@ interface SearchResultCardProps {
   query: string
   onOpen: (hit: SearchHitDTO) => void
   active?: boolean
+  titleIndices?: FuseRange[]
+  snippetIndices?: FuseRange[]
+  fuzzyMatched?: boolean
 }
 
 function escapeRegExp(raw: string): string {
@@ -79,8 +84,51 @@ function kindBadgeTone(kind: SearchEntityKind): BadgeTone {
   }
 }
 
-export function SearchResultCard({ hit, query, onOpen, active = false }: SearchResultCardProps) {
+function highlightWithIndices(text: string, indices: readonly FuseRange[]): ReactNode {
+  if (!text || indices.length === 0) return text
+  const merged: [number, number][] = []
+  const sorted = [...indices].sort((a, b) => a[0] - b[0])
+  for (const [start, end] of sorted) {
+    const s = Math.max(0, start)
+    const e = Math.min(text.length - 1, end)
+    if (s > e) continue
+    const last = merged[merged.length - 1]
+    if (last && s <= last[1] + 1) {
+      last[1] = Math.max(last[1], e)
+    } else {
+      merged.push([s, e])
+    }
+  }
+  if (merged.length === 0) return text
+  const parts: ReactNode[] = []
+  let cursor = 0
+  for (const [start, end] of merged) {
+    if (cursor < start) parts.push(text.slice(cursor, start))
+    parts.push(
+      <mark
+        key={`fuse-${start}-${end}`}
+        className="rounded-[3px] bg-[var(--star-bg)] px-0.5 text-[var(--ink)]"
+      >
+        {text.slice(start, end + 1)}
+      </mark>,
+    )
+    cursor = end + 1
+  }
+  if (cursor < text.length) parts.push(text.slice(cursor))
+  return parts
+}
+
+export function SearchResultCard({
+  hit,
+  query,
+  onOpen,
+  active = false,
+  titleIndices,
+  snippetIndices,
+  fuzzyMatched = false,
+}: SearchResultCardProps) {
   const { locale, t } = useI18n()
+  const v = useM20VaultT()
   const kind = normalizeSearchEntityKind(hit.entity_kind)
 
   const terms =
@@ -131,9 +179,14 @@ export function SearchResultCard({ hit, query, onOpen, active = false }: SearchR
       <span className="min-w-0 flex-1 space-y-1">
         <span className="flex items-center justify-between gap-2">
           <span className="truncate text-[13px] font-semibold text-[var(--ink)]">
-            {highlightText(hit.title || hit.id, terms)}
+            {titleIndices && titleIndices.length > 0
+              ? highlightWithIndices(hit.title || hit.id, titleIndices)
+              : highlightText(hit.title || hit.id, terms)}
           </span>
           <span className="flex shrink-0 items-center gap-1.5">
+            {fuzzyMatched && (
+              <Badge tone="neutral">{v('search.fuzzyBadge')}</Badge>
+            )}
             <Badge tone={kindBadgeTone(kind)}>{kindLabel}</Badge>
             <ArrowUpRight className="h-3.5 w-3.5 text-[var(--ink-3)] opacity-0 transition-opacity group-hover:opacity-100" />
           </span>
@@ -141,7 +194,9 @@ export function SearchResultCard({ hit, query, onOpen, active = false }: SearchR
 
         {readableSnippet && (
           <span className="line-clamp-2 block text-xs leading-relaxed text-[var(--ink-2)]">
-            {highlightText(readableSnippet, terms)}
+            {snippetIndices && snippetIndices.length > 0 && readableSnippet === hit.snippet
+              ? highlightWithIndices(readableSnippet, snippetIndices)
+              : highlightText(readableSnippet, terms)}
           </span>
         )}
 

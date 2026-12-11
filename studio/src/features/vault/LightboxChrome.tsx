@@ -1,7 +1,8 @@
-import { ChevronLeft, ChevronRight, Minus, PanelRightClose, PanelRightOpen, Plus, Star, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Minus, PanelRightClose, PanelRightOpen, Plus, QrCode, SlidersHorizontal, Star, X } from 'lucide-react'
 import type { AssetDTO, QAStatus } from '../../api/types.gen'
 import { useI18n } from '../../i18n'
 import { useGalleryT } from '../../i18n/m18GalleryCopy'
+import { useM20VaultT } from '../../i18n/m20VaultCopy'
 
 export interface LightboxZoomControls {
   percent: number
@@ -26,6 +27,8 @@ interface LightboxChromeProps {
   onNext: () => void
   onQuickQA: (asset: AssetDTO, qa: QAStatus) => Promise<void> | void
   onQuickRate?: (asset: AssetDTO, rating: number) => Promise<void> | void
+  onOpenQr?: () => void
+  onOpenAdjust?: () => void
 }
 
 const glassBtn =
@@ -58,9 +61,12 @@ export function LightboxChrome({
   onNext,
   onQuickQA,
   onQuickRate,
+  onOpenQr,
+  onOpenAdjust,
 }: LightboxChromeProps) {
   const { t } = useI18n()
   const g = useGalleryT()
+  const v = useM20VaultT()
 
   return (
     <>
@@ -87,46 +93,32 @@ export function LightboxChrome({
 
       {/* Top-right controls */}
       <div className="absolute right-3 top-3 z-10 flex items-center gap-1">
-        <button
-          type="button"
-          data-testid="lightbox-toggle-inspector"
-          title={inspectorLabel}
-          aria-label={inspectorLabel}
-          aria-pressed={inspectorOpen}
-          onClick={onToggleInspector}
-          className={`${glassBtn} flex h-9 w-9 items-center justify-center md:h-8 md:w-8`}
-        >
+        {onOpenAdjust && (
+          <button type="button" data-testid="lightbox-adjust-btn" title={v('adjust.trigger')} aria-label={v('adjust.trigger')} onClick={onOpenAdjust} className={`${glassBtn} flex h-9 w-9 items-center justify-center md:h-8 md:w-8`}>
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+          </button>
+        )}
+        {onOpenQr && (
+          <button type="button" data-testid="lightbox-qr-btn" title={v('qr.trigger')} aria-label={v('qr.trigger')} onClick={onOpenQr} className={`${glassBtn} flex h-9 w-9 items-center justify-center md:h-8 md:w-8`}>
+            <QrCode className="h-3.5 w-3.5" />
+          </button>
+        )}
+        <button type="button" data-testid="lightbox-toggle-inspector" title={inspectorLabel} aria-label={inspectorLabel} aria-pressed={inspectorOpen} onClick={onToggleInspector} className={`${glassBtn} flex h-9 w-9 items-center justify-center md:h-8 md:w-8`}>
           {inspectorOpen ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
         </button>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={g('lightbox.close')}
-          title={g('lightbox.close')}
-          className={`${glassBtn} flex h-9 w-9 items-center justify-center md:h-8 md:w-8`}
-        >
+        <button type="button" onClick={onClose} aria-label={g('lightbox.close')} title={g('lightbox.close')} className={`${glassBtn} flex h-9 w-9 items-center justify-center md:h-8 md:w-8`}>
           <X className="h-3.5 w-3.5" />
         </button>
       </div>
 
       {/* Side steppers (44px on phones) */}
       {hasPrev && (
-        <button
-          type="button"
-          onClick={onPrev}
-          aria-label={g('lightbox.prev')}
-          className={`${glassBtn} absolute left-3 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center md:h-9 md:w-9`}
-        >
+        <button type="button" onClick={onPrev} aria-label={g('lightbox.prev')} className={`${glassBtn} absolute left-3 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center md:h-9 md:w-9`}>
           <ChevronLeft className="h-4 w-4" />
         </button>
       )}
       {hasNext && (
-        <button
-          type="button"
-          onClick={onNext}
-          aria-label={g('lightbox.next')}
-          className={`${glassBtn} absolute right-3 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center md:h-9 md:w-9`}
-        >
+        <button type="button" onClick={onNext} aria-label={g('lightbox.next')} className={`${glassBtn} absolute right-3 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center md:h-9 md:w-9`}>
           <ChevronRight className="h-4 w-4" />
         </button>
       )}

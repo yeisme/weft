@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { Layers, LayoutGrid, Loader2, Tag, Trash2, X } from 'lucide-react'
+import { Download, Layers, LayoutGrid, Loader2, Tag, Trash2, X } from 'lucide-react'
 import { useDockStack } from '../../components/ui/useDockStack'
 import type { AssetDTO, AssetStage, BatchAssetsRequest } from '../../api/types.gen'
 import { useI18n } from '../../i18n'
+import { useM20VaultT } from '../../i18n/m20VaultCopy'
 import { useUIStore } from '../../state/ui'
+import { buildVaultExportZip, triggerBlobDownload } from './batchExportZip'
 import { useSendAssetsToCanvas } from './useSendAssetsToCanvas'
 
 const STAGES: readonly AssetStage[] = ['spark', 'curated', 'building', 'realized', 'monetized']
@@ -22,6 +24,8 @@ export function LibraryBatchDock({
   onClearSelection,
 }: LibraryBatchDockProps) {
   const { t } = useI18n()
+  const v = useM20VaultT()
+  const pushToast = useUIStore((s) => s.pushToast)
   const inspectorOpen = useUIStore((s) => s.inspectorOpen)
   const rightDrawerMode = useUIStore((s) => s.rightDrawerMode)
   const rightDrawerPeeking = useUIStore((s) => s.rightDrawerPeeking)
@@ -30,6 +34,7 @@ export function LibraryBatchDock({
   const [openPopover, setOpenPopover] = useState<DockPopover>(null)
   const [tagDraft, setTagDraft] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [zipProgress, setZipProgress] = useState<{ done: number; total: number } | null>(null)
   const dockRef = useRef<HTMLDivElement>(null)
 
   const count = selectedAssets.length
@@ -87,6 +92,25 @@ export function LibraryBatchDock({
     }
     setConfirmDelete(false)
     await onRunBatch({ delete: true }, t('common.delete'))
+  }
+
+  const handleExportZip = async () => {
+    if (zipProgress) return
+    setOpenPopover(null)
+    setConfirmDelete(false)
+    setZipProgress({ done: 0, total: selectedAssets.length })
+    try {
+      const res = await buildVaultExportZip(selectedAssets, {
+        note: v('zip.manifestNote'),
+        onProgress: (done, total) => setZipProgress({ done, total }),
+      })
+      triggerBlobDownload(res.blob, res.filename)
+      pushToast({ tone: 'success', title: v('zip.exportDone', { count: selectedAssets.length }) })
+    } catch {
+      pushToast({ tone: 'error', title: v('zip.exportFailed') })
+    } finally {
+      setZipProgress(null)
+    }
   }
 
   return (
@@ -195,6 +219,26 @@ export function LibraryBatchDock({
             </div>
           )}
         </div>
+
+        {/* Batch Export ZIP */}
+        <button
+          type="button"
+          data-testid="batch-dock-zip-btn"
+          disabled={Boolean(zipProgress)}
+          onClick={() => void handleExportZip()}
+          className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:opacity-45 cursor-pointer"
+        >
+          {zipProgress ? (
+            <Loader2 className="h-3 w-3 animate-spin" />
+          ) : (
+            <Download className="h-3 w-3" />
+          )}
+          <span>
+            {zipProgress
+              ? v('zip.exporting', { done: zipProgress.done, total: zipProgress.total })
+              : v('zip.exportBtn')}
+          </span>
+        </button>
 
         {/* Send to Spatial Canvas */}
         <button

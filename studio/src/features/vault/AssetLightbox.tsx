@@ -7,6 +7,8 @@ import { useI18n } from '../../i18n'
 import { useGalleryT } from '../../i18n/m18GalleryCopy'
 import type { BilingualViewMode } from '../../components/translation/BilingualBar'
 import { AssetInspector } from './AssetInspector'
+import { AssetShareQrModal } from './AssetShareQrModal'
+import { ImageQuickAdjustModal } from './ImageQuickAdjustModal'
 import { AudioStage } from './media/AudioStage'
 import { DocumentStage } from './media/DocumentStage'
 import { ImageStage, type LightboxBackdrop } from './media/ImageStage'
@@ -70,6 +72,8 @@ export function AssetLightbox({
   const [bilingualView, setBilingualView] = useState<BilingualViewMode>('original')
   const [zoomState, setZoomState] = useState({ id: '', zoom: 1 })
   const [resetToken, setResetToken] = useState(0)
+  const [qrOpen, setQrOpen] = useState(false)
+  const [adjustOpen, setAdjustOpen] = useState(false)
 
   const blob = asset?.blob
   const mediaKind = asset ? resolveAssetMediaKind(asset) : 'image'
@@ -193,6 +197,8 @@ export function AssetLightbox({
           onNext={onNext}
           onQuickQA={onQuickQA}
           onQuickRate={onQuickRate}
+          onOpenQr={() => setQrOpen(true)}
+          onOpenAdjust={isImageStage ? () => setAdjustOpen(true) : undefined}
         />
 
         {siblings && currentIndex >= 0 && (
@@ -223,6 +229,22 @@ export function AssetLightbox({
             {inspector}
           </aside>
         )
+      )}
+
+      <AssetShareQrModal
+        open={qrOpen}
+        onClose={() => setQrOpen(false)}
+        assetId={asset.id}
+        title={asset.title}
+      />
+      {isImageStage && (
+        <ImageQuickAdjustModal
+          open={adjustOpen}
+          onClose={() => setAdjustOpen(false)}
+          asset={asset}
+          readOnly={readOnly}
+          onSavedCopy={(next) => onUpdated(next)}
+        />
       )}
     </div>
   )

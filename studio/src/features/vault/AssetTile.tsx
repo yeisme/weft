@@ -19,6 +19,7 @@ export interface AssetTileProps {
   readOnly?: boolean
   cardScale?: CardScale
   density?: TileDensity
+  frameless?: boolean
   height?: number
   /** Multi-selection this tile belongs to (in selection order). Drags then carry every id (#15). */
   dragSelection?: AssetDTO[]
@@ -42,6 +43,7 @@ export function AssetTile({
   readOnly = false,
   cardScale = 'md',
   density,
+  frameless = false,
   height,
   dragSelection,
   onSelect,
@@ -144,7 +146,7 @@ export function AssetTile({
         }}
         className="flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-[inherit] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)] focus-visible:shadow-[inset_0_0_0_6px_var(--focus-halo)]"
       >
-        <AssetCardPreview asset={asset} cardScale={cardScale} density={density} />
+        <AssetCardPreview asset={asset} cardScale={cardScale} density={density} frameless={frameless} />
       </div>
     </div>
   )

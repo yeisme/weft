@@ -167,6 +167,14 @@ export function useGlobalSearch() {
     saveRecentSearches([])
   }, [])
 
+  const removeRecent = useCallback((term: string) => {
+    setStoredRecent((prev) => {
+      const next = prev.filter((item) => item !== term)
+      saveRecentSearches(next)
+      return next
+    })
+  }, [])
+
   const setScope = useCallback(
     (next: SearchScope) => commitSearch(draft, next),
     [commitSearch, draft],
@@ -193,6 +201,7 @@ export function useGlobalSearch() {
     recent,
     recentCleared,
     clearRecent,
+    removeRecent,
     commitSearch,
     runSearch,
     searchQuery,

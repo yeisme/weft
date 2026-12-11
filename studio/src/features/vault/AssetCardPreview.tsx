@@ -20,13 +20,14 @@ export interface AssetCardPreviewProps {
   asset: AssetDTO
   cardScale?: CardScale
   density?: TileDensity
+  frameless?: boolean
 }
 
 /**
  * Frameless editorial cards (#09–#13): one stroke on the tile root, nothing framed inside.
  * Image and video tiles are full-bleed with a hover/focus caption (#10).
  */
-export function AssetCardPreview({ asset, cardScale = 'md', density }: AssetCardPreviewProps) {
+export function AssetCardPreview({ asset, cardScale = 'md', density, frameless = false }: AssetCardPreviewProps) {
   const isMobile = useIsMobile()
   const effectiveDensity: TileDensity =
     density ?? (cardScale === 'sm' ? 'compact' : cardScale === 'lg' ? 'hero' : 'standard')
@@ -70,7 +71,7 @@ export function AssetCardPreview({ asset, cardScale = 'md', density }: AssetCard
               </svg>
             </span>
           )}
-          {!captionInline && (
+          {!frameless && !captionInline && (
             <AssetMediaCaption
               asset={asset}
               variant={kind === 'video' ? 'video' : 'image'}
@@ -79,7 +80,7 @@ export function AssetCardPreview({ asset, cardScale = 'md', density }: AssetCard
             />
           )}
         </div>
-        {captionInline && (
+        {!frameless && captionInline && (
           <AssetMediaCaption asset={asset} variant={kind === 'video' ? 'video' : 'image'} palette={[]} tone="surface" />
         )}
       </div>

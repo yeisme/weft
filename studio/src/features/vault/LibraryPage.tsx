@@ -13,6 +13,8 @@ import { LibraryColorRibbon } from './LibraryColorRibbon'
 import { LibraryDropOverlay } from './LibraryDropOverlay'
 import { LibraryLightboxHost } from './LibraryLightboxHost'
 import { LibraryEmptyState, LibraryQueryBanner } from './LibraryOverlays'
+import { LibraryStatsStrip } from './LibraryStatsStrip'
+import { LibraryToolbarControls, VaultKeyboardHintBar } from './LibraryToolbarControls'
 import { MobileAssetSheet } from './MobileAssetSheet'
 import { useLibraryAssetActions } from './useLibraryAssetActions'
 import { useLibraryContextMenu } from './useLibraryContextMenu'
@@ -53,7 +55,27 @@ export function LibraryPage() {
 
   const [gridColumns, setGridColumns] = useState(4)
   const [watchTargetAsset, setWatchTargetAsset] = useState<AssetDTO | null>(null)
+  const [frameless, setFrameless] = useState(() => {
+    try {
+      return typeof localStorage !== 'undefined' && localStorage.getItem('weft-gallery-frameless') === 'true'
+    } catch {
+      return false
+    }
+  })
+  const [kbdHintOpen, setKbdHintOpen] = useState(false)
   const ctxMenu = useContextMenu<AssetDTO>()
+
+  const toggleFrameless = () => {
+    setFrameless((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem('weft-gallery-frameless', String(next))
+      } catch {
+        // Ignore storage errors.
+      }
+      return next
+    })
+  }
 
   const {
     invalidateVault, handleQuickQA, handleQuickRate, handleAdvanceStage, handleAddAssetToCanvas, handleDeleteAsset, runBatch,
@@ -88,6 +110,14 @@ export function LibraryPage() {
     onSelectAsset: setSelectedAssetId,
     onOpenQuickLook: (id) => updateUrl({ asset: id }),
     onRateAsset: (asset, rating) => void handleQuickRate(asset, rating),
+    onToggleCheck: toggleSelectAssetId,
+    onFocusSearch: () => {
+      const el = document.querySelector<HTMLInputElement>(
+        '[data-testid="topbar-search-input"], input[type="search"], input[placeholder]',
+      )
+      el?.focus()
+    },
+    onToggleHint: () => setKbdHintOpen((o) => !o),
   })
 
   const contextItems = useLibraryContextMenu({
@@ -179,12 +209,23 @@ export function LibraryPage() {
       ) : (
         <>
           <LibraryColorRibbon query={query} onChangeQuery={(q) => updateUrl({ q })} />
+          <div className="mx-5 mt-2 flex flex-wrap items-center justify-between gap-2">
+            <LibraryStatsStrip items={items} />
+            <LibraryToolbarControls
+              frameless={frameless}
+              onToggleFrameless={toggleFrameless}
+              kbdHintOpen={kbdHintOpen}
+              onToggleKbdHint={() => setKbdHintOpen((o) => !o)}
+            />
+          </div>
+          {kbdHintOpen && <VaultKeyboardHintBar />}
           <VirtualAssetGrid
             items={items}
             viewMode={viewMode}
             selectedAssetId={selectedAssetId}
             selectedAssetIds={selectedAssetIds}
             readOnly={daemonReadonly}
+            frameless={frameless}
             onSelectAsset={(asset) => setSelectedAssetId(asset.id)}
             onOpenAsset={selectAndOpen}
             onToggleCheck={toggleSelectAssetId}
