@@ -40,9 +40,11 @@ export interface ProjectCoverBannerProps {
 }
 
 /**
- * #25 Cover banner + page icon + in-page title. The banner is 200px with an optional image
+ * #25 Cover banner + page icon + in-page title. The banner is 200px on desktop and collapses to
+ * 112px (`h-28`) on `<768px` so phones see the document body sooner; the page icon shrinks 56→44px
+ * in step (always overhanging the banner's bottom edge by half its size). Optional image
  * (`cover_url` → `cover_asset_id` → curated gradient); `cover_y` (0–100) sets the focus and is
- * nudged by arrow keys (±5%). The page icon sits 28px over the banner's bottom edge.
+ * nudged by arrow keys (±5%).
  */
 export function ProjectCoverBanner({
   project,
@@ -89,11 +91,11 @@ export function ProjectCoverBanner({
 
   return (
     <section data-testid="build-cover-banner" className="shrink-0">
-      {/* Banner 200px */}
+      {/* Banner: 112px on phones, 200px from `md` up */}
       <div
         data-testid="build-cover-media"
         data-has-cover={hasCover ? 'true' : undefined}
-        className="relative h-[200px] w-full overflow-hidden bg-[var(--bg-canvas)]"
+        className="relative h-28 w-full overflow-hidden bg-[var(--bg-canvas)] md:h-[200px]"
         style={{ backgroundImage: gradient }}
       >
         {hasCover && (
@@ -135,7 +137,7 @@ export function ProjectCoverBanner({
         )}
       </div>
 
-      {/* Page icon 56px overlapping the banner by 28px */}
+      {/* Page icon: 44px on phones / 56px from `md` up, always overlapping the banner by half its height */}
       <div className="relative mx-auto w-full max-w-[820px] px-6">
         <button
           type="button"
@@ -144,12 +146,12 @@ export function ProjectCoverBanner({
           title={dt('pageIconChoose')}
           disabled={readOnly}
           onClick={cycleIcon}
-          className="absolute top-[-28px] left-6 flex h-14 w-14 items-center justify-center rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] text-[26px] shadow-[var(--shadow-card)] transition-transform active:scale-95 disabled:cursor-default cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+          className="absolute top-[-22px] left-6 flex h-11 w-11 items-center justify-center rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] text-[20px] shadow-[var(--shadow-card)] transition-transform active:scale-95 disabled:cursor-default cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] md:top-[-28px] md:h-14 md:w-14 md:rounded-[14px] md:text-[26px]"
         >
           <span aria-hidden="true">{fm.icon ?? <Smile className="h-5 w-5 text-[var(--ink-3)]" />}</span>
         </button>
 
-        <div className="pt-10 pb-2">
+        <div className="pt-7 pb-1.5 md:pt-10 md:pb-2">
           <div className="flex items-center gap-2">
             <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: getStageColor(project.stage) }} />
             <input

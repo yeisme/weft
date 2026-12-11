@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { MoreHorizontal, X } from 'lucide-react'
+import { Check, MoreHorizontal, X } from 'lucide-react'
 import { useDocsT } from '../../i18n/m18DocsCopy'
 
 export type OverflowActionId =
@@ -15,6 +15,14 @@ export type OverflowActionId =
   | 'skill'
   | 'monetize'
   | 'delete'
+
+/** A selectable mode row mirrored from the inline (≥768px) segmented track so phones can switch too. */
+export interface OverflowModeOption<T extends string = string> {
+  id: T
+  label: string
+  active: boolean
+  onSelect: (id: T) => void
+}
 
 export interface OverflowAction {
   id: OverflowActionId
@@ -185,17 +193,23 @@ export function OverflowMenuItem({ action }: { action: OverflowAction }) {
 /**
  * #25 single-row header overflow (`⋯`). P1 (≥1280px) and P2 (≥1536px) actions stay mounted inline
  * but `hidden` on narrow viewports; this menu mirrors them so every control is always reachable.
+ * `modes` (when provided) renders a compact segmented group at the top — the only way to switch
+ * Live / Split / Source / Preview on `<768px`, where the inline pill is `hidden`.
  */
-export function BuildHeaderOverflowMenu({
+export function BuildHeaderOverflowMenu<TMode extends string>({
   open,
   onOpenChange,
   triggerRef,
   actions,
+  modes,
+  modeGroupLabel,
 }: {
   open: boolean
   onOpenChange: (next: boolean) => void
   triggerRef: RefObject<HTMLButtonElement | null>
   actions: OverflowAction[]
+  modes?: readonly OverflowModeOption<TMode>[]
+  modeGroupLabel?: string
 }) {
   const dt = useDocsT()
   return (
@@ -204,7 +218,7 @@ export function BuildHeaderOverflowMenu({
       onClose={() => onOpenChange(false)}
       triggerRef={triggerRef}
       width={240}
-      height={380}
+      height={modes && modes.length > 0 ? 440 : 380}
       ariaLabel={dt('headerMoreActions')}
       testId="build-more-popover"
       trigger={
@@ -223,6 +237,31 @@ export function BuildHeaderOverflowMenu({
         </button>
       }
     >
+      {modes && modes.length > 0 && (
+        <div role="group" aria-label={modeGroupLabel} data-testid="build-overflow-modes" className="mb-1 rounded-[8px] bg-[var(--bg-well)] p-0.5">
+          <div className="grid grid-cols-2 gap-0.5">
+            {modes.map((mode) => (
+              <button
+                key={mode.id}
+                type="button"
+                role="menuitemradio"
+                data-testid={`build-overflow-mode-${mode.id}`}
+                aria-checked={mode.active}
+                onClick={() => {
+                  onOpenChange(false)
+                  mode.onSelect(mode.id)
+                }}
+                className={`flex h-7 min-w-0 items-center justify-center gap-1 rounded-[var(--radius-control-sm)] px-2 text-[11px] font-medium transition-colors cursor-pointer ${
+                  mode.active ? 'bg-[var(--bg-surface)] text-[var(--ink)] shadow-xs' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                }`}
+              >
+                <span className="truncate">{mode.label}</span>
+                {mode.active && <Check className="h-3 w-3 shrink-0 text-[var(--signal)]" />}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {actions.map((action) => (
         <OverflowMenuItem key={action.id} action={action} />
       ))}

@@ -939,3 +939,168 @@ describe('UndoHistoryPopover: 2-tab history, server undo/redo and trash restore'
     expect(screen.getByTestId('trash-purge-ast_b')).toBeDisabled()
   })
 })
+
+/** Token-level Tailwind assertions: jsdom has no layout, so we pin the class contract instead. */
+function classesOf(id: string): string[] {
+  return screen.getByTestId(id).className.split(/\s+/)
+}
+
+describe('Build header · mobile (<768px) collision fix & responsive density', () => {
+  it('composes the mode pill as `hidden md:inline-flex` with no bare `inline-flex` that would defeat `hidden` on phones', async () => {
+    mockProjectApi([])
+    renderBuildPage()
+    await waitFor(() => expect(screen.getByTestId('build-mode-track')).toBeInTheDocument())
+
+    const track = classesOf('build-mode-track')
+    // The bug: `TRACK` carried a bare `inline-flex`, so the class list read `hidden md:inline-flex inline-flex`
+    // and the pill leaked onto 390px phones, colliding with the project switcher.
+    expect(track).toContain('hidden')
+    expect(track).toContain('md:inline-flex')
+    expect(track).not.toContain('inline-flex')
+
+    // Track shell (height / well / radius) is still applied — only the display utility moved out.
+    for (const cls of ['h-7', 'items-center', 'gap-0.5', 'bg-[var(--bg-well)]', 'shrink-0']) {
+      expect(track, cls).toContain(cls)
+    }
+
+    // The four modes stay mounted (so desktop gets them) and remain individually reachable by test id.
+    for (const mode of ['live', 'split', 'edit', 'preview']) {
+      expect(screen.getByTestId(`build-mode-${mode}`)).toBeInTheDocument()
+    }
+    expect(screen.getByTestId('build-mode-live')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('exposes all four editor modes inside the `⋯` overflow so phones can still switch', async () => {
+    mockProjectApi([])
+    renderBuildPage()
+    await waitFor(() => expect(screen.getByTestId('build-header-row-1')).toBeInTheDocument())
+    expect(screen.queryByTestId('build-overflow-modes')).toBeNull()
+
+    fireEvent.click(screen.getByTestId('build-more-btn'))
+    const group = screen.getByTestId('build-overflow-modes')
+    expect(group).toHaveAttribute('role', 'group')
+
+    for (const mode of ['live', 'split', 'edit', 'preview']) {
+      expect(screen.getByTestId(`build-overflow-mode-${mode}`)).toBeInTheDocument()
+    }
+    expect(screen.getByTestId('build-overflow-mode-live')).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByTestId('build-overflow-mode-split')).toHaveAttribute('aria-checked', 'false')
+    // Localised labels mirror the inline pill (zh-CN fixture).
+    expect(screen.getByTestId('build-overflow-mode-live')).toHaveTextContent('实时')
+    expect(screen.getByTestId('build-overflow-mode-split')).toHaveTextContent('分屏')
+    expect(screen.getByTestId('build-overflow-mode-edit')).toHaveTextContent('源码')
+    expect(screen.getByTestId('build-overflow-mode-preview')).toHaveTextContent('预览')
+
+    // Switch to Split via the overflow → the source textarea mounts, the inline pill follows, and the menu closes.
+    fireEvent.click(screen.getByTestId('build-overflow-mode-split'))
+    expect(screen.getByTestId('build-blueprint-textarea')).toBeInTheDocument()
+    expect(screen.getByTestId('build-mode-split')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByTestId('build-more-popover')).toBeNull()
+
+    // Source and Preview are likewise reachable from the menu.
+    fireEvent.click(screen.getByTestId('build-more-btn'))
+    fireEvent.click(screen.getByTestId('build-overflow-mode-edit'))
+    expect(screen.getByTestId('build-blueprint-textarea')).toBeInTheDocument()
+    expect(screen.getByTestId('build-mode-edit')).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(screen.getByTestId('build-more-btn'))
+    fireEvent.click(screen.getByTestId('build-overflow-mode-preview'))
+    expect(screen.queryByTestId('build-blueprint-textarea')).toBeNull()
+    expect(screen.getByTestId('build-mode-preview')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('project switcher fills the `min-w-0 flex-1` slot on phones and caps at 300px from `md` up', async () => {
+    mockProjectApi([])
+    renderBuildPage()
+    // Wait for the project list to resolve — the trigger shows the placeholder until then.
+    await waitFor(() => {
+      expect(within(screen.getByTestId('build-project-switcher-trigger')).getByText('暖纸设计套件')).toBeInTheDocument()
+    })
+
+    const trigger = classesOf('build-project-switcher-trigger')
+    expect(trigger).toContain('w-full')
+    expect(trigger).toContain('max-w-full')
+    expect(trigger).not.toContain('max-w-[300px]')
+    expect(trigger).toContain('md:w-auto')
+    expect(trigger).toContain('md:max-w-[300px]')
+    // Long titles truncate inside the flexible slot instead of pushing siblings off-screen.
+    expect(trigger).toContain('text-left')
+    const title = within(screen.getByTestId('build-project-switcher-trigger')).getByText('暖纸设计套件')
+    expect(title.className.split(/\s+/)).toEqual(expect.arrayContaining(['min-w-0', 'truncate']))
+  })
+
+  it('`已保存` is pinned on one line: the badge is `whitespace-nowrap shrink-0`', async () => {
+    mockProjectApi([])
+    renderBuildPage()
+    await waitFor(() => expect(screen.getByTestId('build-save-status')).toHaveAttribute('data-state', 'saved'))
+
+    const badge = classesOf('build-save-status')
+    expect(badge).toContain('whitespace-nowrap')
+    expect(badge).toContain('shrink-0')
+    expect(badge).toContain('inline-flex')
+    expect(screen.getByTestId('build-save-status')).toHaveTextContent('已保存')
+    // The wrapper that hides it on phones must not let it be squeezed either.
+    expect(screen.getByTestId('build-save-status').parentElement!.className.split(/\s+/)).toContain('shrink-0')
+  })
+
+  it('cover banner, page icon and title block collapse to a compact density on phones', async () => {
+    mockProjectApi([])
+    renderBuildPage()
+    await waitFor(() => expect(screen.getByTestId('build-cover-media')).toBeInTheDocument())
+
+    const media = classesOf('build-cover-media')
+    expect(media).toContain('h-28')
+    expect(media).toContain('md:h-[200px]')
+    expect(media).not.toContain('h-[200px]')
+
+    const icon = classesOf('build-page-icon')
+    for (const cls of ['top-[-22px]', 'h-11', 'w-11', 'text-[20px]', 'md:top-[-28px]', 'md:h-14', 'md:w-14', 'md:text-[26px]']) {
+      expect(icon, cls).toContain(cls)
+    }
+    expect(icon).not.toContain('h-14')
+    expect(icon).not.toContain('top-[-28px]')
+
+    const titleWrap = screen.getByTestId('build-project-title-input').closest('div.flex')!.parentElement!
+    const titleWrapCls = titleWrap.className.split(/\s+/)
+    expect(titleWrapCls).toContain('pt-7')
+    expect(titleWrapCls).toContain('pb-1.5')
+    expect(titleWrapCls).toContain('md:pt-10')
+    expect(titleWrapCls).toContain('md:pb-2')
+    expect(titleWrapCls).not.toContain('pt-10')
+    expect(titleWrapCls).not.toContain('pb-2')
+  })
+
+  it('status bar is a full-width hairline footer on phones and the floating bottom-right pill on desktop', async () => {
+    mockProjectApi([])
+    renderBuildPage()
+    await waitFor(() => expect(screen.getByTestId('md-status-bar')).toBeInTheDocument())
+
+    const bar = classesOf('md-status-bar')
+    // Phones: in flex flow, full width, hairline top border, quiet surface, never covering the document.
+    for (const cls of ['w-full', 'justify-between', 'shrink-0', 'border-t', 'border-[var(--line)]', 'bg-[var(--bg-surface)]/95', 'px-3', 'py-1.5']) {
+      expect(bar, cls).toContain(cls)
+    }
+    expect(bar).not.toContain('border')
+    expect(bar).not.toContain('rounded-full')
+    expect(bar).not.toContain('self-end')
+    expect(bar).not.toContain('mx-3')
+    expect(bar).not.toContain('absolute')
+    // Desktop: the pill returns, anchored bottom-right and lifted above the agent bar when open.
+    for (const cls of ['md:w-fit', 'md:rounded-full', 'md:border', 'md:px-1.5', 'md:py-0.5', 'md:shadow-xs', 'md:backdrop-blur-sm', 'md:absolute', 'md:right-4', 'md:bottom-3']) {
+      expect(bar, cls).toContain(cls)
+    }
+
+    // Live editor sits directly above the status bar in the flex column and owns scrolling.
+    const pane = screen.getByTestId('build-live-pane')
+    const editor = screen.getByTestId('live-markdown-editor')
+    expect(pane.contains(editor)).toBe(true)
+    expect(pane.contains(screen.getByTestId('md-status-bar'))).toBe(true)
+    expect(editor.compareDocumentPosition(screen.getByTestId('md-status-bar')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const editorCls = editor.className.split(/\s+/)
+    for (const cls of ['min-h-0', 'flex-1', 'overflow-y-auto']) expect(editorCls, cls).toContain(cls)
+    expect(pane.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex-col', 'md:flex-row', 'min-h-0', 'flex-1']))
+
+    // Save label inside the bar is also pinned on one line.
+    expect(classesOf('md-status-save')).toContain('whitespace-nowrap')
+  })
+})

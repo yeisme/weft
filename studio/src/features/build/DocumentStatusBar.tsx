@@ -7,9 +7,13 @@ import { useUIStore } from '../../state/ui'
 import type { SaveState } from './useProjectDraft'
 
 /**
- * #31 Document status micro-bar — a quiet bottom-right strip in Live mode. Every segment is a
- * button: "chars" toggles the outline rail, "backlinks" toggles the backlinks bar. Lifts 56px
- * above the floating agent bar when the composer is open. Reading time is hidden on phones.
+ * #31 Document status micro-bar. Every segment is a button: "chars" toggles the outline rail,
+ * "backlinks" toggles the backlinks bar. Reading time is hidden on phones.
+ *
+ * - `<768px`: a quiet full-width hairline footer strip in normal flex flow (directly below the
+ *   editor, which is `min-h-0 flex-1 overflow-y-auto`), so it never covers the document.
+ * - `≥768px`: the floating bottom-right pill, lifted 56px above the floating agent bar when the
+ *   composer is open.
  */
 export function DocumentStatusBar({
   doc,
@@ -51,11 +55,11 @@ export function DocumentStatusBar({
     <div
       data-testid="md-status-bar"
       data-save-state={saveState}
-      className={`static mx-3 my-1.5 flex w-fit max-w-full flex-wrap items-center gap-0.5 self-end rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/90 px-1.5 py-0.5 shadow-xs backdrop-blur-sm transition-[bottom] duration-[var(--dur-drawer)] ease-[var(--ease-spring)] md:mx-0 md:my-0 md:absolute md:right-4 md:z-10 ${
+      className={`flex w-full max-w-full shrink-0 items-center justify-between gap-1 border-t border-[var(--line)] bg-[var(--bg-surface)]/95 px-3 py-1.5 md:mx-0 md:my-0 md:w-fit md:shrink md:flex-wrap md:justify-start md:rounded-full md:border md:border-[var(--line)] md:px-1.5 md:py-0.5 md:shadow-xs md:backdrop-blur-sm md:absolute md:right-4 md:z-10 ${
         composerOpen ? 'md:bottom-[4.5rem]' : 'md:bottom-3'
       }`}
     >
-      <button type="button" data-testid="md-status-chars" aria-pressed={outlineOpen} title={dt('statusToggleOutline')} onClick={onToggleOutline} className={seg}>
+      <button type="button" data-testid="md-status-chars" aria-pressed={outlineOpen} title={dt('statusToggleOutline')} onClick={onToggleOutline} className={`${seg} shrink-0`}>
         <ListTree className="h-3 w-3" />
         <span>{unitLabel}</span>
       </button>
@@ -73,7 +77,7 @@ export function DocumentStatusBar({
         <span>{backlinks === 1 ? dt('statusBacklinkSingular') : dt('statusBacklinks', { count: backlinks })}</span>
       </button>
       <span aria-hidden="true" className="text-[var(--line-strong)]">·</span>
-      <span data-testid="md-status-save" className="inline-flex items-center gap-1 px-1 text-[11px] text-[var(--ink-3)]">
+      <span data-testid="md-status-save" className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-1 text-[11px] text-[var(--ink-3)]">
         <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${dotClass}`} />
         {saveLabel}
       </span>

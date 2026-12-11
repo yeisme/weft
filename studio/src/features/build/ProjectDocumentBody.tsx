@@ -52,7 +52,9 @@ export function ProjectDocumentBody({ draft, undo, readOnly, paragraphFocus, tex
             )}
 
             {draft.editorMode === 'live' ? (
-              <div className="relative flex min-h-0 flex-1 flex-col md:flex-row">
+              <div data-testid="build-live-pane" className="relative flex min-h-0 flex-1 flex-col md:flex-row">
+                {/* Editor is the scroll region (`min-h-0 flex-1 overflow-y-auto`); the status bar is a
+                    `shrink-0` hairline footer under it on phones and `md:absolute` on desktop. */}
                 <LiveMarkdownEditor
                   value={draft.doc}
                   onChange={draft.setDoc}

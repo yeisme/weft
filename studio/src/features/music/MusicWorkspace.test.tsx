@@ -331,7 +331,7 @@ describe('MusicTrackList', () => {
 })
 
 describe('FloatingMiniPlayer', () => {
-  const renderPlayer = (props: { liftForAgentBar?: boolean } = {}) =>
+  const renderPlayer = (props: { liftForAgentBar?: boolean; anchorLeft?: boolean } = {}) =>
     renderMusic(
       <div className="relative h-96">
         <FloatingMiniPlayer {...props} />
@@ -396,6 +396,54 @@ describe('FloatingMiniPlayer', () => {
     unmount()
     renderPlayer({ liftForAgentBar: false })
     expect(screen.getByTestId('floating-mini-player').className).toContain('bottom-3')
+  })
+
+  it('anchorLeft (/tasks): 460px capsule + 100px title floor keep track title & artist readable next to 8 actions', () => {
+    installMediaStub()
+    const { unmount } = renderPlayer({ anchorLeft: true })
+    act(() => player().playQueue([TRACKS[0]], 0, false))
+
+    const capsule = screen.getByTestId('floating-mini-player')
+    const cls = capsule.className.split(/\s+/)
+    // Wider than the default right-anchored capsule, still bottom-left anchored.
+    expect(cls).toContain('md:w-[460px]')
+    expect(cls).not.toContain('md:w-[400px]')
+    expect(cls).toContain('md:left-4')
+    expect(cls).toContain('md:right-auto')
+
+    // The title button floors at 100px so it can never be squeezed to a single glyph.
+    const trackBtn = screen.getByTestId('mini-player-track')
+    const btnCls = trackBtn.className.split(/\s+/)
+    expect(btnCls).toContain('min-w-[100px]')
+    expect(btnCls).not.toContain('min-w-0')
+    expect(btnCls).toContain('flex-1')
+
+    // Title & artist stay fully present as text, both truncating rather than wrapping.
+    expect(screen.getByTestId('mini-player-track-title')).toHaveTextContent('Glass Harbor')
+    expect(screen.getByTestId('mini-player-track-artist')).toHaveTextContent('Aurora Vale · DESKTOP')
+    expect(screen.getByTestId('mini-player-track-title').className).toContain('truncate')
+    expect(screen.getByTestId('mini-player-track-artist').className).toContain('truncate')
+
+    // All 8 actions are still mounted alongside the 100px title floor (none hidden to make room).
+    expect(screen.getByRole('button', { name: 'Queue' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument()
+    expect(screen.getByTestId('mini-player-close')).toBeInTheDocument()
+
+    // Clicking the title still opens the full player sheet.
+    fireEvent.click(trackBtn)
+    expect(player().sheetOpen).toBe(true)
+    expect(screen.queryByTestId('floating-mini-player')).toBeNull()
+
+    // Default (right-anchored) capsule is unchanged.
+    unmount()
+    act(() => player().closeSheet())
+    renderPlayer()
+    act(() => player().playQueue([TRACKS[0]], 0, false))
+    const right = screen.getByTestId('floating-mini-player').className.split(/\s+/)
+    expect(right).toContain('md:w-[440px]')
+    expect(right).toContain('md:right-4')
+    expect(right).not.toContain('md:left-4')
   })
 
   it('keeps the stacking contract: nav 50 < mini-player 55 < sheet 72 < Modal 75 < toasts 85', () => {
