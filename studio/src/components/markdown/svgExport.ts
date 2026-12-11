@@ -24,6 +24,11 @@ export function svgDisplayCap(svg: string): number | null {
   return Number.isFinite(w) && w > 0 ? Math.max(120, Math.round(w * 2)) : null
 }
 
+/** True when an SVG explicitly paints dark ink strokes/fills that would vanish on dark surfaces. */
+export function svgUsesDarkInk(svg: string): boolean {
+  return /(?:stroke|fill)\s*=\s*"(?:#(?:0{3}|0{6}|1[0-9a-f]{5}|2[0-9a-f]{5})|black|rgb\(\s*[0-4]?\d\s*,)"/i.test(svg)
+}
+
 /** `ai-svg-20261211-200530.svg` — sortable, unique per second, safe on every filesystem. */
 export function svgFilename(now: Date = new Date()): string {
   const p = (n: number) => String(n).padStart(2, '0')

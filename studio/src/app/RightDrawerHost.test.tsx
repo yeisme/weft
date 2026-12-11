@@ -156,6 +156,18 @@ describe('RightDrawerHost macOS floating glass hover-peek & pinned card state ma
     expect(screen.queryByTestId('right-inspector')).not.toBeInTheDocument()
     expect(screen.getByTestId('right-edge-handle')).toBeInTheDocument()
   })
+
+  it('keeps peek drawer open when triggered programmatically (e.g. Backlinks pill) without hovering it', () => {
+    renderRightDrawer()
+    act(() => {
+      useUIStore.getState().setInspectorTab('details')
+    })
+    expect(screen.getByTestId('right-inspector-peek')).toBeInTheDocument()
+    act(() => {
+      vi.advanceTimersByTime(500)
+    })
+    expect(screen.getByTestId('right-inspector-peek')).toBeInTheDocument()
+  })
 })
 
 describe('Symmetrical LeftDrawerHost, LeftRail Search item, TopQueryBar Spotlight & UndoHistory', () => {

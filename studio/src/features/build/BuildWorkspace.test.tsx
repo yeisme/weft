@@ -1188,8 +1188,8 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
     expect(bar).not.toContain('self-end')
     expect(bar).not.toContain('mx-3')
     expect(bar).not.toContain('absolute')
-    // Desktop: the pill returns, anchored bottom-right and lifted above the agent bar when open.
-    for (const cls of ['md:w-fit', 'md:rounded-full', 'md:border', 'md:px-1.5', 'md:py-0.5', 'md:shadow-xs', 'md:backdrop-blur-sm', 'md:absolute', 'md:right-4', 'md:bottom-3']) {
+    // Desktop: the pill returns, anchored bottom-right cleanly above the centered floating agent bar.
+    for (const cls of ['md:w-fit', 'md:rounded-full', 'md:border', 'md:px-1.5', 'md:py-0.5', 'md:shadow-xs', 'md:backdrop-blur-sm', 'md:absolute', 'md:right-4', 'md:bottom-[4.5rem]']) {
       expect(bar, cls).toContain(cls)
     }
 

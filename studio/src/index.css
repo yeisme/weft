@@ -679,6 +679,7 @@
   min-height: 0;
   overflow: visible;
   background-color: transparent;
+  padding-bottom: 6.5rem;
 }
 
 /* Cover frame fades out; the image layer zooms a touch and drifts up. The layer is anchored at the

@@ -171,7 +171,6 @@ export function TagsPage() {
             }}
             onChangeSort={setSortBy}
             onChangeFilter={setFilter}
-            onAutoOrganize={() => setAutoClassifyOpen(true)}
           />
         }
       >

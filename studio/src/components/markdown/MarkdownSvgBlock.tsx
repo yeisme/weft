@@ -1,14 +1,14 @@
 import { useContext, useMemo, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { QueryClientContext } from '@tanstack/react-query'
-import { Check, Code2, Download, Eye, Loader2, Maximize2, Minus, Plus, Shapes, Upload } from 'lucide-react'
+import { Check, Code2, Contrast, Download, Eye, Loader2, Maximize2, Minus, Plus, Shapes, Upload } from 'lucide-react'
 import { ingestAsset } from '../../api/endpoints/vault'
 import { useEmbedsT } from '../../i18n/m19EmbedsCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { Modal } from '../ui/Modal'
 import { EmbedAction, EmbedFrame, EmbedNote, EmbedSource } from './MarkdownEmbedFrame'
-import { downloadSvgFile, svgDisplayCap, svgFilename, svgStamp, svgTitle } from './svgExport'
+import { downloadSvgFile, svgDisplayCap, svgFilename, svgStamp, svgTitle, svgUsesDarkInk } from './svgExport'
 import { sanitizeSvg } from './svgSanitizer'
 
 let prefixSeq = 0
@@ -22,9 +22,9 @@ const nextIdPrefix = () => `wsvg${(prefixSeq += 1)}-`
  * tiny viewBox-only graphic from being stretched across the whole card.
  */
 const SVG_STAGE_CLASS =
-  'text-[var(--ink)] [fill:currentColor] [&>svg]:mx-auto [&>svg]:block [&>svg]:h-auto [&>svg]:max-h-[440px] [&>svg]:max-w-[min(100%,var(--svg-cap,100%))] [&>svg]:overflow-hidden'
+  '[fill:currentColor] [&>svg]:mx-auto [&>svg]:block [&>svg]:h-auto [&>svg]:max-h-[440px] [&>svg]:max-w-[min(100%,var(--svg-cap,100%))] [&>svg]:overflow-hidden'
 
-function SvgLightbox({ svg, title, onClose }: { svg: string; title: string; onClose: () => void }) {
+function SvgLightbox({ svg, title, paperCanvas, onClose }: { svg: string; title: string; paperCanvas: boolean; onClose: () => void }) {
   const et = useEmbedsT()
   const [zoom, setZoom] = useState(1)
   const step = (delta: number) => setZoom((z) => Math.min(4, Math.max(0.5, Math.round((z + delta) * 100) / 100)))
@@ -57,7 +57,11 @@ function SvgLightbox({ svg, title, onClose }: { svg: string; title: string; onCl
           </button>
           <EmbedAction testId="weft-svg-zoom-in" label={et('svg.zoomIn')} icon={<Plus className="h-3.5 w-3.5" />} onClick={() => step(0.25)} disabled={zoom >= 4} />
         </div>
-        <div className="max-h-[66vh] overflow-auto rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--bg-well)] p-3">
+        <div
+          className={`max-h-[66vh] overflow-auto rounded-[var(--radius-control)] border border-[var(--line)] p-3 ${
+            paperCanvas ? 'bg-[#FAF9F6] text-[#171717]' : 'bg-[var(--bg-well)] text-[var(--ink)]'
+          }`}
+        >
           <div
             data-testid="weft-svg-lightbox-stage"
             style={{ width: `${zoom * 100}%` }}
@@ -88,11 +92,13 @@ export function MarkdownSvgBlock({ code }: { code: string }) {
   const [lightbox, setLightbox] = useState(false)
   const [saving, setSaving] = useState(false)
   const [savedCode, setSavedCode] = useState<string | null>(null)
+  const [paperOverride, setPaperOverride] = useState<boolean | null>(null)
 
   const drawable = result.ok
   const streaming = !result.ok && result.reason === 'parse' && !/<\/svg\s*>\s*$/i.test(code.trim())
   const title = result.ok ? svgTitle(result.svg) : null
   const cap = result.ok ? svgDisplayCap(result.svg) : null
+  const paperCanvas = paperOverride ?? (result.ok ? svgUsesDarkInk(result.svg) : false)
 
   /** The standalone copy (original ids) used for download and the vault. */
   const standalone = () => {
@@ -145,6 +151,14 @@ export function MarkdownSvgBlock({ code }: { code: string }) {
             disabled={!drawable}
             onClick={() => setShowSource((v) => !v)}
           />
+          <EmbedAction
+            testId="weft-svg-toggle-paper"
+            label={et('svg.togglePaper')}
+            icon={<Contrast className="h-3.5 w-3.5" />}
+            pressed={paperCanvas}
+            disabled={!drawable || showSource}
+            onClick={() => setPaperOverride(!paperCanvas)}
+          />
           <EmbedAction testId="weft-svg-inspect" label={et('svg.inspect')} icon={<Maximize2 className="h-3.5 w-3.5" />} disabled={!drawable} onClick={() => setLightbox(true)} />
           <EmbedAction testId="weft-svg-download" label={et('svg.download')} icon={<Download className="h-3.5 w-3.5" />} disabled={!drawable} onClick={download} />
           <EmbedAction
@@ -170,22 +184,28 @@ export function MarkdownSvgBlock({ code }: { code: string }) {
       }
     >
       {result.ok && !showSource ? (
-        <button
-          type="button"
-          data-testid="weft-svg-render"
-          aria-label={et('svg.inspect')}
-          style={cap ? ({ '--svg-cap': `${cap}px` } as CSSProperties) : undefined}
-          onClick={(e) => {
-            e.stopPropagation()
-            setLightbox(true)
-          }}
-          className={`block w-full cursor-zoom-in overflow-hidden p-3 text-left ${SVG_STAGE_CLASS}`}
-          dangerouslySetInnerHTML={{ __html: result.svg }}
-        />
+        <div className="p-2.5">
+          <button
+            type="button"
+            data-testid="weft-svg-render"
+            aria-label={et('svg.inspect')}
+            style={cap ? ({ '--svg-cap': `${cap}px` } as CSSProperties) : undefined}
+            onClick={(e) => {
+              e.stopPropagation()
+              setLightbox(true)
+            }}
+            className={`block w-full cursor-zoom-in overflow-hidden rounded-[var(--radius-control-sm)] p-3 text-left transition-colors ${SVG_STAGE_CLASS} ${
+              paperCanvas ? 'border border-[var(--line)] bg-[#FAF9F6] text-[#171717]' : 'text-[var(--ink)]'
+            }`}
+            dangerouslySetInnerHTML={{ __html: result.svg }}
+          />
+        </div>
       ) : (
         <EmbedSource code={code} testId="weft-svg-source" />
       )}
-      {lightbox && result.ok && <SvgLightbox svg={result.svg} title={title ?? et('svg.caption')} onClose={() => setLightbox(false)} />}
+      {lightbox && result.ok && (
+        <SvgLightbox svg={result.svg} title={title ?? et('svg.caption')} paperCanvas={paperCanvas} onClose={() => setLightbox(false)} />
+      )}
     </EmbedFrame>
   )
 }

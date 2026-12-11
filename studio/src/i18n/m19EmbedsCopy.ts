@@ -34,6 +34,7 @@ const en = {
   'svg.zoomIn': 'Zoom in',
   'svg.zoomOut': 'Zoom out',
   'svg.zoomReset': 'Fit to window',
+  'svg.togglePaper': 'Toggle paper canvas',
 
   // weft-ui generative cards
   'ui.badge': 'Generative card',
@@ -97,6 +98,7 @@ const zhCN: Record<EmbedsKey, string> = {
   'svg.zoomIn': '放大',
   'svg.zoomOut': '缩小',
   'svg.zoomReset': '适应窗口',
+  'svg.togglePaper': '切换纸面画布',
 
   'ui.badge': '生成式卡片',
   'ui.showSource': '源码',

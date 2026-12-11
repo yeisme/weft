@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Plus, Search, Sparkles, Trash2 } from 'lucide-react'
+import { Plus, Search, Trash2 } from 'lucide-react'
 import type { TagGroupDTO } from '../../api/types.gen'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect, type CustomSelectOption } from '../../components/ui/CustomSelect'
@@ -9,7 +9,6 @@ import { useCraftT } from '../../i18n/craftCopy'
 import { useLibraryCraftT } from '../../i18n/libraryCraftCopy'
 import { useM18SpacesT } from '../../i18n/m18SpacesCopy'
 import { DEFAULT_SWATCH_HEX, getSwatchLabel, PAPER_SWATCH_HEXES } from '../../design/swatches'
-import { useTagsAiT } from './tagsAiCopy'
 
 const GROUP_DOTS = PAPER_SWATCH_HEXES
 
@@ -31,8 +30,6 @@ export interface TagsToolbarProps {
   onDeleteGroup: (groupId: string) => Promise<void>
   onChangeSort: (sort: TagsSortMode) => void
   onChangeFilter: (next: string) => void
-  /** Opens the AI auto-classify drawer from the toolbar (hidden in read-only mode). */
-  onAutoOrganize?: () => void
 }
 
 export function TagsToolbar({
@@ -50,13 +47,11 @@ export function TagsToolbar({
   onDeleteGroup,
   onChangeSort,
   onChangeFilter,
-  onAutoOrganize,
 }: TagsToolbarProps) {
   const { t } = useI18n()
   const { ct } = useCraftT()
   const { lct } = useLibraryCraftT()
   const spt = useM18SpacesT()
-  const ai = useTagsAiT()
   const { locale } = useI18n()
   const [addingGroup, setAddingGroup] = useState(false)
   const [newGroupName, setNewGroupName] = useState('')
@@ -151,23 +146,6 @@ export function TagsToolbar({
             <Plus className="h-3 w-3" />
             <span>{t('tags.newGroup')}</span>
           </button>
-        )}
-
-        {!readOnly && onAutoOrganize && (
-          <>
-            <span aria-hidden className="mx-0.5 hidden h-4 w-px bg-[var(--line)] sm:inline-block" />
-            <button
-              type="button"
-              onClick={onAutoOrganize}
-              data-testid="tags-toolbar-auto-organize"
-              title={ai('tagsAi.buttonTitle')}
-              aria-label={ai('tagsAi.buttonAria')}
-              className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-medium text-[var(--signal)] transition-colors hover:bg-[var(--signal-bg)] cursor-pointer"
-            >
-              <Sparkles className="h-3 w-3" />
-              <span>{ai('tagsAi.button')}</span>
-            </button>
-          </>
         )}
 
         {addingGroup && (

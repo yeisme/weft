@@ -120,8 +120,9 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
   }, [isPeekLocked, setRightDrawerPeeking])
 
   useEffect(() => {
+    const wasStreaming = streamingRef.current
     streamingRef.current = agentStreaming
-    if (!agentStreaming && rightDrawerPeeking && !pointerInsideRef.current && !isPeekLocked()) {
+    if (wasStreaming && !agentStreaming && rightDrawerPeeking && !pointerInsideRef.current && !isPeekLocked()) {
       scheduleClose()
     }
   }, [agentStreaming, isPeekLocked, rightDrawerPeeking, scheduleClose])

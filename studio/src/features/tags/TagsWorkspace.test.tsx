@@ -533,7 +533,7 @@ describe('Tags visual craft polish (M19 §2.3.3)', () => {
 })
 
 describe('TagAutoClassifyDrawer (M19 §3.4)', () => {
-  it('exposes Auto-Organize entry points in the page actions and the toolbar, and hides them in read-only mode', async () => {
+  it('exposes the primary Auto-Organize entry point in the page header without duplicate toolbar clutter', async () => {
     installTagApiMock()
     renderTagsPage()
     await waitFor(() => expect(screen.getByTestId('tag-gallery-card-design')).toBeInTheDocument())
@@ -541,20 +541,18 @@ describe('TagAutoClassifyDrawer (M19 §3.4)', () => {
     const primary = screen.getByTestId('tags-auto-organize')
     expect(primary).toHaveTextContent('AI 智能整理')
     expect(primary.querySelector('svg.lucide-sparkles')).toBeInTheDocument()
-    const toolbarBtn = screen.getByTestId('tags-toolbar-auto-organize')
-    expect(toolbarBtn).toHaveTextContent('AI 智能整理')
-    expect(toolbarBtn).toHaveAccessibleName('扫描标签并智能分组、合并与补标')
+    expect(screen.queryByTestId('tags-toolbar-auto-organize')).not.toBeInTheDocument()
     // Drawer is not mounted until opened.
     expect(screen.queryByTestId('tag-auto-classify-drawer')).not.toBeInTheDocument()
   })
 
-  it('opens from the toolbar button, analyzes on open with a skeleton, and renders three fully-selected proposal sections', async () => {
+  it('opens from the header button, analyzes on open with a skeleton, and renders three fully-selected proposal sections', async () => {
     const { requests } = installTagApiMock()
     renderTagsPage()
     await waitFor(() => expect(screen.getByTestId('tag-gallery-card-design')).toBeInTheDocument())
 
     expect(requests.filter((r) => r.url === '/api/v1/tags:auto-classify')).toHaveLength(0)
-    fireEvent.click(screen.getByTestId('tags-toolbar-auto-organize'))
+    fireEvent.click(screen.getByTestId('tags-auto-organize'))
 
     // The drawer posts the studio locale so group names come back localized.
     await waitFor(() => {
@@ -727,7 +725,6 @@ describe('TagAutoClassifyDrawer (M19 §3.4)', () => {
     await waitFor(() => expect(screen.getByTestId('tag-gallery-card-design')).toBeInTheDocument())
     expect(useUIStore.getState().daemonReadonly).toBe(true)
     expect(screen.queryByTestId('tags-auto-organize')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('tags-toolbar-auto-organize')).not.toBeInTheDocument()
   })
 
   it('closes cleanly via Cancel and Escape without touching the API', async () => {

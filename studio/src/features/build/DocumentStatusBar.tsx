@@ -3,7 +3,6 @@ import { ListTree, Link2 } from 'lucide-react'
 import { historyQueryKeys, getProjectBacklinks } from '../../api/endpoints/changes'
 import { computeMarkdownStats } from '../../components/markdown/markdownBlocks'
 import { useDocsT } from '../../i18n/m18DocsCopy'
-import { useUIStore } from '../../state/ui'
 import type { SaveState } from './useProjectDraft'
 
 /**
@@ -12,8 +11,8 @@ import type { SaveState } from './useProjectDraft'
  *
  * - `<768px`: a quiet full-width hairline footer strip in normal flex flow (directly below the
  *   editor, which is `min-h-0 flex-1 overflow-y-auto`), so it never covers the document.
- * - `≥768px`: the floating bottom-right pill, lifted 56px above the floating agent bar when the
- *   composer is open.
+ * - `≥768px`: the floating bottom-right pill, positioned cleanly above the bottom-centered
+ *   FloatingAgentBar (`md:bottom-[4.5rem]`) so they never collide at 1024px–1440px.
  */
 export function DocumentStatusBar({
   doc,
@@ -35,7 +34,6 @@ export function DocumentStatusBar({
   onToggleBacklinks: () => void
 }) {
   const dt = useDocsT()
-  const composerOpen = useUIStore((s) => s.floatingComposerOpen)
   const backlinksQuery = useQuery({
     queryKey: historyQueryKeys.backlinks(projectId),
     queryFn: ({ signal }) => getProjectBacklinks(projectId, signal),
@@ -55,9 +53,7 @@ export function DocumentStatusBar({
     <div
       data-testid="md-status-bar"
       data-save-state={saveState}
-      className={`flex w-full max-w-full shrink-0 items-center justify-between gap-1 border-t border-[var(--line)] bg-[var(--bg-surface)]/95 px-3 py-1.5 md:mx-0 md:my-0 md:w-fit md:shrink md:flex-wrap md:justify-start md:rounded-full md:border md:border-[var(--line)] md:px-1.5 md:py-0.5 md:shadow-xs md:backdrop-blur-sm md:absolute md:right-4 md:z-10 ${
-        composerOpen ? 'md:bottom-[4.5rem]' : 'md:bottom-3'
-      }`}
+      className="flex w-full max-w-full shrink-0 items-center justify-between gap-1 border-t border-[var(--line)] bg-[var(--bg-surface)]/95 px-3 py-1.5 md:mx-0 md:my-0 md:w-fit md:shrink md:flex-wrap md:justify-start md:rounded-full md:border md:border-[var(--line)] md:px-1.5 md:py-0.5 md:shadow-xs md:backdrop-blur-sm md:absolute md:right-4 md:bottom-[4.5rem] md:z-10"
     >
       <button type="button" data-testid="md-status-chars" aria-pressed={outlineOpen} title={dt('statusToggleOutline')} onClick={onToggleOutline} className={`${seg} shrink-0`}>
         <ListTree className="h-3 w-3" />
