@@ -118,6 +118,7 @@ func (s *Server) handleCreateTopic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.publishEvent(r.Context(), domain.EventCreatorTopic, map[string]string{"op": "created", "id": created.ID})
+	s.invalidateCacheDomains(projectMutationDomains...)
 	WriteJSON(w, http.StatusCreated, toTopicDTO(created))
 }
 
@@ -157,6 +158,7 @@ func (s *Server) handlePatchTopic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.publishEvent(r.Context(), domain.EventCreatorTopic, map[string]string{"op": "updated", "id": updated.ID})
+	s.invalidateCacheDomains(projectMutationDomains...)
 	WriteJSON(w, http.StatusOK, toTopicDTO(updated))
 }
 
@@ -171,6 +173,7 @@ func (s *Server) handleDeleteTopic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.publishEvent(r.Context(), domain.EventCreatorTopic, map[string]string{"op": "deleted", "id": id})
+	s.invalidateCacheDomains(projectMutationDomains...)
 	WriteJSON(w, http.StatusOK, map[string]string{"deleted": id})
 }
 
@@ -196,6 +199,7 @@ func (s *Server) handleCreateModule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.publishEvent(r.Context(), domain.EventCreatorTopic, map[string]string{"op": "module_created", "topic_id": created.TopicID, "module_id": created.ID})
+	s.invalidateCacheDomains(projectMutationDomains...)
 	WriteJSON(w, http.StatusCreated, toTopicModuleDTO(created))
 }
 
@@ -226,6 +230,7 @@ func (s *Server) handlePatchModule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.publishEvent(r.Context(), domain.EventCreatorTopic, map[string]string{"op": "module_updated", "topic_id": updated.TopicID, "module_id": updated.ID})
+	s.invalidateCacheDomains(projectMutationDomains...)
 	WriteJSON(w, http.StatusOK, toTopicModuleDTO(updated))
 }
 
@@ -240,6 +245,7 @@ func (s *Server) handleDeleteModule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.publishEvent(r.Context(), domain.EventCreatorTopic, map[string]string{"op": "module_deleted", "module_id": id})
+	s.invalidateCacheDomains(projectMutationDomains...)
 	WriteJSON(w, http.StatusOK, map[string]string{"deleted": id})
 }
 
@@ -293,6 +299,7 @@ func (s *Server) handleCreateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.publishEvent(r.Context(), domain.EventCreatorTask, map[string]string{"op": "created", "id": created.ID, "status": string(created.Status)})
+	s.invalidateCacheDomains(projectMutationDomains...)
 	WriteJSON(w, http.StatusCreated, toTaskDTO(created))
 }
 
@@ -342,6 +349,7 @@ func (s *Server) handlePatchTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.publishEvent(r.Context(), domain.EventCreatorTask, map[string]string{"op": "updated", "id": updated.ID, "status": string(updated.Status)})
+	s.invalidateCacheDomains(projectMutationDomains...)
 	WriteJSON(w, http.StatusOK, toTaskDTO(updated))
 }
 
@@ -356,6 +364,7 @@ func (s *Server) handleDeleteTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.publishEvent(r.Context(), domain.EventCreatorTask, map[string]string{"op": "deleted", "id": id})
+	s.invalidateCacheDomains(projectMutationDomains...)
 	WriteJSON(w, http.StatusOK, map[string]string{"deleted": id})
 }
 
@@ -590,6 +599,7 @@ func (s *Server) handleSyncProjectTasks(w http.ResponseWriter, r *http.Request, 
 	s.publishEvent(r.Context(), domain.EventCreatorTask, map[string]any{
 		"op": "synced", "project_id": projectID, "created": res.Created, "updated": res.Updated,
 	})
+	s.invalidateCacheDomains(projectMutationDomains...)
 	items := make([]apitypes.TaskDTO, len(res.Items))
 	for i, t := range res.Items {
 		items[i] = toTaskDTO(t)

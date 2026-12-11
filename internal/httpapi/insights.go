@@ -13,10 +13,10 @@ import (
 )
 
 type cachedInsightsEntry struct {
-	gen      uint64
-	rawEN    []byte
-	rawZH    []byte
-	builtAt  time.Time
+	gen     uint64
+	rawEN   []byte
+	rawZH   []byte
+	builtAt time.Time
 }
 
 func (s *Server) handleInsights(w http.ResponseWriter, r *http.Request) {
@@ -25,6 +25,30 @@ func (s *Server) handleInsights(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	locale := requestLocale(r)
+	// The representation is selected by Accept-Language (or ?locale), so the
+	// response must advertise that for any shared HTTP cache.
+	w.Header().Set("Vary", "Accept-Language")
+	// Two cache layers. The hot-query cache is the HTTP read-through: it serves
+	// the serialised body + ETag and turns repeat visits into a 304. Inside it,
+	// renderInsights keeps the pre-existing signature-keyed 30s render cache,
+	// which re-renders the moment the index generation / telemetry / pulse
+	// signature changes. Mutations invalidate the outer layer explicitly (see
+	// assetMutationDomains / tagMutationDomains / projectMutationDomains), so a
+	// write is visible on the very next request.
+	entry, hit := s.readThroughHotCache(cacheDomainKey(cacheDomainInsights, locale), func() []byte {
+		return s.renderInsights(r, locale)
+	})
+	if !hit {
+		writeErrorCode(w, domain.ErrInternal, "insights unavailable", nil)
+		return
+	}
+	writeCachedJSON(w, r, entry)
+}
+
+// renderInsights produces the localised insights body. Its computation is the
+// original handler body, unchanged; it now returns the bytes so the hot-query
+// cache can own the representation and derive a deterministic ETag from it.
+func (s *Server) renderInsights(r *http.Request, locale string) []byte {
 	_, gen, _ := s.index.Stats()
 	baseDTO, _ := s.index.Insights()
 	var pulseDTO *apitypes.StudioPulseDTO
@@ -57,8 +81,7 @@ func (s *Server) handleInsights(w http.ResponseWriter, r *http.Request) {
 			raw = s.insightsCache.rawZH
 		}
 		s.insightsMu.RUnlock()
-		writeRawJSON(w, raw)
-		return
+		return raw
 	}
 	s.insightsMu.RUnlock()
 
@@ -69,8 +92,7 @@ func (s *Server) handleInsights(w http.ResponseWriter, r *http.Request) {
 		if locale == "zh-CN" {
 			raw = s.insightsCache.rawZH
 		}
-		writeRawJSON(w, raw)
-		return
+		return raw
 	}
 
 	var coDTOs []apitypes.TagCooccurrenceDTO
@@ -105,10 +127,9 @@ func (s *Server) handleInsights(w http.ResponseWriter, r *http.Request) {
 	s.insightsCache = cachedInsightsEntry{gen: cacheKey, rawEN: rawEN, rawZH: rawZH, builtAt: time.Now()}
 
 	if locale == "zh-CN" {
-		writeRawJSON(w, rawZH)
-		return
+		return rawZH
 	}
-	writeRawJSON(w, rawEN)
+	return rawEN
 }
 
 func loadDailyVelocity30(ctx context.Context, st *store.Store) []apitypes.DailyVelocityDTO {

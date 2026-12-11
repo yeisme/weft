@@ -297,7 +297,11 @@ func (m *MediaServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if mimeType != "" {
 		w.Header().Set("Content-Type", mimeType)
 	}
+	// Capability URLs are short-lived and bearer-like, so they must never be
+	// stored by intermediaries; the ETag still lets the WebView revalidate an
+	// in-flight media element with If-None-Match and get a cheap 304.
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Accept-Ranges", "bytes")
 	setMediaSecurity(w, mimeType)
 	http.ServeContent(w, r, "", modTime, rsc)
 }

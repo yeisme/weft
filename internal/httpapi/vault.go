@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/kernel"
 	"github.com/yeisme/weft/internal/vault/index"
+	"github.com/yeisme/weft/internal/vault/ingest"
 	"github.com/yeisme/weft/internal/vault/store"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
@@ -37,13 +39,22 @@ func (s *Server) handleListAssets(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) handleVaultFacets(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleVaultFacets(w http.ResponseWriter, r *http.Request) {
 	if s.index == nil {
 		writeErrorCode(w, domain.ErrDaemonRequired, "vault index unavailable", nil)
 		return
 	}
-	_, raw := s.index.Facets()
-	writeRawJSON(w, raw)
+	// The index memoises the facets snapshot per generation; this cache memoises
+	// the HTTP representation so repeated drawer switches collapse to a 304.
+	entry, ok := s.readThroughHotCache(cacheDomainFacets, func() []byte {
+		_, raw := s.index.Facets()
+		return raw
+	})
+	if !ok {
+		writeErrorCode(w, domain.ErrInternal, "facets unavailable", nil)
+		return
+	}
+	writeCachedJSON(w, r, entry)
 }
 
 func (s *Server) handleIngestAsset(w http.ResponseWriter, r *http.Request) {
@@ -96,6 +107,7 @@ func (s *Server) handleIngestAsset(w http.ResponseWriter, r *http.Request) {
 	if s.index != nil && r.FormValue("collection_id") != "" {
 		s.index.SyncCollections(r.Context(), s.vaultSvc.Store())
 	}
+	s.invalidateCacheDomains(assetMutationDomains...)
 	s.recordTelemetry(r.Context(), "capture", "local_file", "ok", 0)
 	WriteJSON(w, http.StatusCreated, apitypes.IngestAssetResponse{Asset: toAssetDTO(asset), Deduplicated: dedupe})
 }
@@ -173,6 +185,7 @@ func (s *Server) handlePatchAsset(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
+	s.invalidateCacheDomains(assetMutationDomains...)
 	w.Header().Set("ETag", fmt.Sprintf(`W/"%d"`, updated.Revision))
 	WriteJSON(w, http.StatusOK, toAssetDTO(updated))
 }
@@ -196,6 +209,7 @@ func (s *Server) handleDeleteAsset(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
+	s.invalidateCacheDomains(assetMutationDomains...)
 	WriteJSON(w, http.StatusOK, map[string]string{"deleted": id})
 }
 
@@ -245,6 +259,7 @@ func (s *Server) handleBatchAssets(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.publishEvent(r.Context(), domain.EventCreatorChange, map[string]any{"change_id": res.ChangeID})
+	s.invalidateCacheDomains(assetMutationDomains...)
 	WriteJSON(w, http.StatusOK, apitypes.BatchAssetsResponse{Updated: len(res.UpdatedIDs), Deleted: len(res.DeletedIDs), ChangeID: res.ChangeID})
 }
 
@@ -323,7 +338,11 @@ func (s *Server) handleAssetAction(w http.ResponseWriter, r *http.Request) {
 		})
 	default:
 		writeErrorCode(w, domain.ErrNotFound, "unknown asset action", nil)
+		return
 	}
+	// auto-tag / summarize only mutate when apply=true, but invalidating on the
+	// read-only path is harmless (a cheap miss) and keeps the hook in one place.
+	s.invalidateCacheDomains(assetMutationDomains...)
 }
 
 func (s *Server) handleAssetContent(w http.ResponseWriter, r *http.Request) {
@@ -337,15 +356,29 @@ func (s *Server) handleAssetContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rsc.Close()
+	writeAssetContent(w, r, rsc, meta)
+}
+
+// writeAssetContent serves an asset representation with strong, cache-friendly
+// headers. http.ServeContent implements Range / If-None-Match / If-Range once
+// the ETag and content headers are in place; we additionally advertise
+// Accept-Ranges explicitly (ServeContent only sets it on 206 responses) so
+// video players discover byte-range support from the first probe request.
+func writeAssetContent(w http.ResponseWriter, r *http.Request, rsc io.ReadSeeker, meta ingest.ContentMeta) {
 	w.Header().Set("Content-Type", meta.MIME)
 	if meta.ETag != "" {
 		w.Header().Set("ETag", meta.ETag)
 	}
 	if meta.Immutable {
+		// Derived variants (thumb256 / preview1024) are content-addressed by
+		// blob sha + analysis version, so they can be cached forever.
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	} else {
+		// Originals carry a strong sha256 ETag; allow a short private cache and
+		// let revalidation collapse to a 304.
 		w.Header().Set("Cache-Control", "private, max-age=60")
 	}
+	w.Header().Set("Accept-Ranges", "bytes")
 	setMediaSecurity(w, meta.MIME)
 	http.ServeContent(w, r, "", meta.ModTime, rsc)
 }

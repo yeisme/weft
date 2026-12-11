@@ -56,6 +56,7 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 		s.index.SyncProjects(r.Context(), st)
 	}
 	s.publishEvent(r.Context(), domain.EventCreatorProject, map[string]string{"op": "created", "id": p.ID})
+	s.invalidateCacheDomains(projectMutationDomains...)
 	WriteJSON(w, http.StatusCreated, toProjectDTO(p))
 }
 
@@ -143,6 +144,10 @@ func (s *Server) handlePatchProject(w http.ResponseWriter, r *http.Request) {
 		s.index.SyncProjects(r.Context(), st)
 	}
 	s.publishEvent(r.Context(), domain.EventCreatorProject, map[string]string{"op": "updated", "id": p.ID, "stage": string(p.Stage)})
+	// A doc edit can add/remove wikilinks or weft:// mentions in either
+	// direction, and a title change alters every wikiBase match, so all
+	// backlinks are busted.
+	s.invalidateCacheDomains(projectMutationDomains...)
 	WriteJSON(w, http.StatusOK, toProjectDTO(p))
 }
 
@@ -159,6 +164,7 @@ func (s *Server) handleDeleteProject(w http.ResponseWriter, r *http.Request) {
 	if s.index != nil {
 		s.index.SyncProjects(r.Context(), st)
 	}
+	s.invalidateCacheDomains(projectMutationDomains...)
 	WriteJSON(w, http.StatusOK, map[string]string{"deleted": id})
 }
 
@@ -180,6 +186,8 @@ func (s *Server) handleLinkProjectAsset(w http.ResponseWriter, r *http.Request) 
 		s.index.SyncProjects(r.Context(), st)
 	}
 	s.publishEvent(r.Context(), domain.EventCreatorProject, map[string]string{"op": "updated", "id": p.ID, "stage": string(p.Stage)})
+	// Shared assets are a backlink source across projects.
+	s.invalidateCacheDomains(projectMutationDomains...)
 	WriteJSON(w, http.StatusOK, toProjectDTO(p))
 }
 
@@ -196,6 +204,7 @@ func (s *Server) handleUnlinkProjectAsset(w http.ResponseWriter, r *http.Request
 	if s.index != nil {
 		s.index.SyncProjects(r.Context(), st)
 	}
+	s.invalidateCacheDomains(projectMutationDomains...)
 	WriteJSON(w, http.StatusOK, map[string]string{"removed": assetID})
 }
 
@@ -225,6 +234,7 @@ func (s *Server) handleProjectAction(w http.ResponseWriter, r *http.Request) {
 			s.syncIndexAssets(r.Context(), st, cascaded)
 		}
 		s.publishEvent(r.Context(), domain.EventCreatorProject, map[string]string{"op": "promoted", "id": p.ID, "stage": string(p.Stage)})
+		s.invalidateCacheDomains(projectMutationDomains...)
 		WriteJSON(w, http.StatusOK, toProjectDTO(p))
 	case "export-pack":
 		if s.vaultSvc == nil {
@@ -303,6 +313,9 @@ func (s *Server) handleImportPack(w http.ResponseWriter, r *http.Request) {
 	}
 	if !dryRun && s.index != nil {
 		_ = s.index.Hydrate(r.Context(), s.vaultSvc.Store())
+	}
+	if !dryRun {
+		s.invalidateCacheDomains(vaultWideMutationDomains...)
 	}
 	WriteJSON(w, http.StatusOK, res)
 }
@@ -427,6 +440,7 @@ func (s *Server) handleApplyChanges(w http.ResponseWriter, r *http.Request) {
 	}
 	s.syncIndexAssets(r.Context(), st, res.UpdatedIDs)
 	s.publishEvent(r.Context(), domain.EventCreatorChange, map[string]any{"change_id": res.ChangeID})
+	s.invalidateCacheDomains(vaultWideMutationDomains...)
 	WriteJSON(w, http.StatusOK, apitypes.ChangeApplyResponse{ChangeID: res.ChangeID, AffectedCount: len(res.UpdatedIDs)})
 }
 
@@ -447,5 +461,6 @@ func (s *Server) handleUndoChanges(w http.ResponseWriter, r *http.Request) {
 	}
 	s.syncIndexAssets(r.Context(), st, restoredIDs)
 	s.publishEvent(r.Context(), domain.EventCreatorChange, map[string]any{"undone_change_id": undoneID})
+	s.invalidateCacheDomains(vaultWideMutationDomains...)
 	WriteJSON(w, http.StatusOK, apitypes.UndoChangeResponse{UndoneChangeID: undoneID, RestoredCount: len(restoredIDs)})
 }
