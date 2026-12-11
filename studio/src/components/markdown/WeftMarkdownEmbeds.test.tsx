@@ -1,4 +1,3 @@
-// @ts-expect-error Node built-in is available in the Vitest runtime
 import { readFileSync, readdirSync } from 'node:fs'
 import { useState } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'

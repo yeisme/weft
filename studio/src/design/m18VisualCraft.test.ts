@@ -1,6 +1,4 @@
-// @ts-expect-error Node built-in is available in the Vitest runtime
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-// @ts-expect-error Node built-in is available in the Vitest runtime
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
