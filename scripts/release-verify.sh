@@ -82,6 +82,44 @@ if bad:
 print(f"PASS every non-test studio/src .tsx <= 400 lines (max {max_lines}: {max_file})")
 PY
 
+# #50 M18 visual craft structural guards
+if git grep --untracked -nIE '#(2563eb|2d6ae6)\b' -- 'studio/src/**/*.ts' 'studio/src/**/*.tsx' \
+    ':!studio/**/*.test.ts' ':!studio/**/*.test.tsx' ':!studio/**/*.spec.ts' ':!studio/**/*.spec.tsx'; then
+  echo "FAIL hardcoded #2563eb/#2d6ae6 literal found in non-test studio/src" >&2
+  exit 1
+else
+  rc=$?
+  [[ $rc == 1 ]] || exit "$rc"
+fi
+echo "PASS 0 hardcoded #2563eb/#2d6ae6 literals in non-test studio/src"
+
+if git grep --untracked -nIE '(var\(|\s|^)--(surface|bg-card|bg-panel|border-hairline|border-strong|text-primary|text-secondary|text-muted|emerald|emerald-bg|emerald-border|amber|amber-bg|amber-border|info|info-bg|info-border)([:),;\s]|$)' -- \
+    studio/src/index.css 'studio/src/**/*.ts' 'studio/src/**/*.tsx' \
+    ':!studio/**/*.test.ts' ':!studio/**/*.test.tsx' ':!studio/**/*.spec.ts' ':!studio/**/*.spec.tsx'; then
+  echo "FAIL dead compatibility alias token found in studio/src" >&2
+  exit 1
+else
+  rc=$?
+  [[ $rc == 1 ]] || exit "$rc"
+fi
+echo "PASS 0 dead compatibility alias tokens in studio/src"
+
+if git grep --untracked -nIE '\bborder-dashed\b' -- 'studio/src/**/*.tsx' \
+    ':!studio/**/*.test.tsx' ':!studio/**/*.spec.tsx' \
+    ':!studio/src/features/vault/LibraryDropOverlay.tsx' \
+    ':!studio/src/features/vault/CaptureTabFields.tsx' \
+    ':!studio/src/app/VaultOverviewPanel.tsx' \
+    ':!studio/src/features/tags/TagGalleryCard.tsx' \
+    ':!studio/src/features/tasks/CanvasNodeCard.tsx' \
+    ':!studio/src/components/markdown/LiveMarkdownEditor.tsx'; then
+  echo "FAIL non-dropzone border-dashed found in non-test studio/src .tsx" >&2
+  exit 1
+else
+  rc=$?
+  [[ $rc == 1 ]] || exit "$rc"
+fi
+echo "PASS 0 non-dropzone border-dashed in non-test studio/src .tsx"
+
 # 2. Pure-Go (CGO_ENABLED=0) root, desktop and packaging gates.
 failed=0
 gate() {

@@ -1,12 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Loader2, MessageSquare, Play, Sparkles, Square } from 'lucide-react'
-import {
-  acpQueryKeys,
-  cancelAgentSession,
-  listAgentSessions,
-} from '../../api/endpoints/acp'
+import { Loader2, MessageSquare, Play, Sparkles } from 'lucide-react'
+import { acpQueryKeys, listAgentSessions } from '../../api/endpoints/acp'
 import { applySkillProposal, listSkills, runSkill } from '../../api/endpoints/ai'
+import { redoChange, undoChange } from '../../api/endpoints/changes'
 import { getAsset } from '../../api/endpoints/vault'
 import type { SkillRunDTO } from '../../api/types.gen'
 import { HeadlessTermIcon } from '../../components/icons/WeftIcons'
@@ -14,20 +11,36 @@ import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { localizeSkillMeta, useI18n } from '../../i18n'
+import { useAgentT } from '../../i18n/m18AgentCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore, type AiDockTab } from '../../state/ui'
+import { useUndoStore } from '../../state/undoStore'
 import { AgentThreadView } from './AgentThreadView'
-import { formatSessionStatus, sessionStatusTone } from './agentLabels'
+import { AiDockJobsTab } from './AiDockJobsTab'
+import { ProposalBatchGroup } from './ProposalDiffCard'
 
 interface AiDockPanelProps {
   activeQuery?: string
   selectedAssetId: string | null
 }
 
+const SKILL_INVALIDATIONS = [
+  queryKeys.skillRunsAll,
+  queryKeys.vaultAssetsAll,
+  queryKeys.vaultFacets,
+  queryKeys.vaultCollectionsAll,
+  queryKeys.tags,
+  queryKeys.projectsAll,
+  queryKeys.changes,
+  queryKeys.insights,
+] as const
+
 export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) {
   const { locale, t } = useI18n()
+  const agentT = useAgentT()
   const qc = useQueryClient()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const setUndoBanner = useUIStore((s) => s.setUndoBanner)
@@ -117,23 +130,45 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
     }
   }
 
-  const handleApplyProposal = async (runId: string, proposalId: string) => {
-    if (daemonReadonly || applyingId) return
-    setApplyingId(proposalId)
+  const handleApplyBatch = async (runId: string, proposalIds: string[]) => {
+    if (daemonReadonly || applyingId || proposalIds.length === 0) return
+    setApplyingId(proposalIds[0])
     try {
-      const res = await applySkillProposal(runId, proposalId)
-      setLastRun(res.run)
-      void qc.invalidateQueries({ queryKey: queryKeys.skillRunsAll })
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
-      void qc.invalidateQueries({ queryKey: queryKeys.tags })
-      void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
-      void qc.invalidateQueries({ queryKey: queryKeys.changes })
-      void qc.invalidateQueries({ queryKey: queryKeys.insights })
-      pushToast({ tone: 'success', title: res.message || t('common.applied') })
-      if (res.change_id) {
-        setUndoBanner({ changeId: res.change_id, summary: res.message || t('common.applied') })
+      const changeIds: string[] = []
+      let lastMessage = ''
+      let latestRun: SkillRunDTO | null = null
+
+      for (const proposalId of proposalIds) {
+        const res = await applySkillProposal(runId, proposalId)
+        latestRun = res.run
+        if (res.change_id) changeIds.push(res.change_id)
+        if (res.message) lastMessage = res.message
+      }
+      if (latestRun) setLastRun(latestRun)
+
+      for (const k of SKILL_INVALIDATIONS) void qc.invalidateQueries({ queryKey: k })
+
+      const summary =
+        proposalIds.length > 1
+          ? agentT('batchAppliedSummary', { count: proposalIds.length })
+          : lastMessage || t('common.applied')
+      pushToast({ tone: 'success', title: summary })
+
+      if (changeIds.length > 0) {
+        setUndoBanner({ changeId: changeIds[changeIds.length - 1], summary })
+        useUndoStore.getState().push({
+          label: summary,
+          scope: 'vault',
+          serverChangeId: changeIds[changeIds.length - 1],
+          undo: async () => {
+            for (const cid of [...changeIds].reverse()) await undoChange(cid)
+            for (const k of SKILL_INVALIDATIONS) void qc.invalidateQueries({ queryKey: k })
+          },
+          redo: async () => {
+            for (const cid of changeIds) await redoChange(cid)
+            for (const k of SKILL_INVALIDATIONS) void qc.invalidateQueries({ queryKey: k })
+          },
+        })
       }
     } catch (err) {
       pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
@@ -148,7 +183,6 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
 
   return (
     <div data-testid="ai-dock-panel" className="flex h-full flex-col overflow-hidden text-xs">
-      {/* Compact 3-tab SegmentedPill: Thread / Skills / Jobs */}
       <div className="flex shrink-0 items-center justify-center border-b border-[var(--line)] bg-[var(--bg-canvas)]/40 px-2.5 py-2">
         <SegmentedPill
           value={aiDockTab}
@@ -164,67 +198,12 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
           <AgentThreadView activeQuery={activeQuery} selectedAssetId={selectedAssetId} />
         </div>
       ) : aiDockTab === 'jobs' ? (
-        <div data-testid="ai-dock-jobs" className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
-          {sessions.length === 0 ? (
-            <div className="py-10 text-center text-[11px] text-[var(--ink-3)]">
-              {t('dock.emptyJobs')}
-            </div>
-          ) : (
-            sessions.map((sess) => (
-              <div
-                key={sess.id}
-                className="space-y-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] p-3"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="truncate font-medium text-[var(--ink)]">
-                      {sess.title || sess.agent_slug}
-                    </div>
-                    <div className="mt-0.5 text-[10px] text-[var(--ink-3)]">
-                      {sess.agent_slug}
-                      {sess.headless ? ` · ${t('agentBar.backgroundRun')}` : ''}
-                    </div>
-                  </div>
-                  <Badge tone={sessionStatusTone(sess.status)}>
-                    {formatSessionStatus(sess.status, t)}
-                  </Badge>
-                </div>
-                <div className="flex items-center justify-end gap-1">
-                  {sess.status === 'running' && !daemonReadonly && (
-                    <Button
-                      size="xs"
-                      variant="danger"
-                      onClick={async () => {
-                        try {
-                          await cancelAgentSession(sess.id)
-                          void qc.invalidateQueries({ queryKey: acpQueryKeys.sessions })
-                        } catch (err) {
-                          pushToast({
-                            tone: 'error',
-                            title: err instanceof Error ? err.message : String(err),
-                          })
-                        }
-                      }}
-                    >
-                      <Square className="h-2.5 w-2.5" />
-                      <span>{t('dock.cancelRun')}</span>
-                    </Button>
-                  )}
-                  <Button
-                    size="xs"
-                    variant="secondary"
-                    onClick={() => {
-                      setActiveSessionId(sess.id)
-                      setAiDockTab('thread')
-                    }}
-                  >
-                    {t('dock.viewThread')}
-                  </Button>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
+        <AiDockJobsTab
+          sessions={sessions}
+          daemonReadonly={daemonReadonly}
+          setActiveSessionId={setActiveSessionId}
+          setAiDockTab={setAiDockTab}
+        />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <form onSubmit={(e) => void handleRun(e)} className="space-y-2 border-b border-[var(--line)] p-3">
@@ -263,7 +242,7 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               placeholder={t('ai.promptPlaceholder')}
-              className="w-full resize-none rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+              className="w-full resize-none rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
             />
 
             <Button type="submit" variant="primary" size="sm" disabled={daemonReadonly || running} className="w-full">
@@ -272,7 +251,6 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
             </Button>
           </form>
 
-          {/* Live Output & Approve-Before-Apply Diff Cards */}
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
             {lastRun ? (
               <>
@@ -284,7 +262,7 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
                 </div>
 
                 {lastRun.response_markdown && (
-                  <div className="rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] p-3">
+                  <div className="weft-prose py-1">
                     <WeftMarkdown
                       content={lastRun.response_markdown}
                       compact
@@ -299,54 +277,21 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
                     <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
                       {t('ai.proposals')}
                     </div>
-                    {(lastRun.proposals ?? []).map((prop) => (
-                      <div
-                        key={prop.id}
-                        data-testid={`proposal-card-${prop.id}`}
-                        className="space-y-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] p-3"
-                      >
-                        <div className="font-medium text-[var(--ink)]">{prop.title}</div>
-                        {prop.summary && <p className="text-[11px] text-[var(--ink-2)]">{prop.summary}</p>}
-                        {(prop.before_text || prop.after_text) && (
-                          <div className="space-y-1 font-mono text-[10px]">
-                            {prop.before_text && (
-                              <div className="rounded-[6px] bg-[var(--danger-bg)] px-2 py-1 text-[var(--danger)]">
-                                - {prop.before_text}
-                              </div>
-                            )}
-                            {prop.after_text && (
-                              <div className="rounded-[6px] bg-[var(--ok-bg)] px-2 py-1 text-[var(--ok)]">
-                                + {prop.after_text}
-                              </div>
-                            )}
-                          </div>
-                        )}
-                        <div className="flex justify-end">
-                          {prop.applied ? (
-                            <Badge tone="ok">
-                              <Check className="h-3 w-3" />
-                              {t('common.applied')}
-                            </Badge>
-                          ) : (
-                            <Button
-                              size="xs"
-                              variant="primary"
-                              disabled={daemonReadonly || applyingId === prop.id}
-                              onClick={() => void handleApplyProposal(lastRun.id, prop.id)}
-                            >
-                              {t('ai.approveAndApply')}
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
+                    <ProposalBatchGroup
+                      proposals={lastRun.proposals ?? []}
+                      daemonReadonly={daemonReadonly}
+                      applyingId={applyingId}
+                      onApplyBatch={(ids) => void handleApplyBatch(lastRun.id, ids)}
+                    />
                   </div>
                 )}
               </>
             ) : (
-              <div className="py-8 text-center text-[11px] leading-relaxed text-[var(--ink-3)]">
-                {currentSkillMeta?.description || t('ai.promptPlaceholder')}
-              </div>
+              <EmptyState
+                icon={<Sparkles className="h-4 w-4" />}
+                title={currentSkillMeta?.name || t('dock.tabSkills')}
+                body={currentSkillMeta?.description || t('ai.promptPlaceholder')}
+              />
             )}
           </div>
         </div>
