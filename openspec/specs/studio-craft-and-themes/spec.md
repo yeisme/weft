@@ -2,29 +2,36 @@
 
 ## Purpose
 
-Deliver a responsive, low-saturation desktop workbench across four themes and two languages without heavy frontend dependencies, visual clutter or structural bloat.
+Deliver a responsive, low-saturation desktop and phone workbench across curated themes and two languages without heavy frontend dependencies, visual clutter or structural bloat. Each requirement states one behaviour so later milestones can modify exactly the contract they change.
 
 ## Requirements
 
-### Requirement: Four curated low-saturation themes
+### Requirement: Curated low-saturation theme set
 
-Studio SHALL support four persisted themes via `data-theme`: `light` (Swiss Warm Paper), `dark` (Obsidian Darkroom), `sage` (Sage Paper: canvas `#f3f6f3`, rail `#ebf0eb`, surface `#fbfdfb`, ink `#17211b`, accent `#1f6f5c`) and `sand` (Warm Sand Archive: canvas `#f6f2ea`, rail `#eee8dc`, surface `#fdfbf7`, ink `#241e18`, accent `#9a5b25`). All four themes SHALL define `--chart-1..5` and `--syn-{keyword,string,number,comment,fn}` tokens meeting WCAG AA contrast and MUST avoid purple/neon gradients or left colored accent stripes on cards.
+Studio SHALL support a curated set of persisted themes selected through the `data-theme` attribute and stored under `weft-studio-theme`: `light` (Swiss Warm Paper), `dark` (Obsidian Darkroom), `sage` (Sage Paper) and `sand` (Warm Sand Archive). Every theme SHALL define the full semantic token set, including `--chart-1..5` and `--syn-{keyword,string,number,comment,fn}` with WCAG AA contrast on `--bg-surface`, and MUST NOT use purple or neon gradients or left coloured accent stripes on cards.
 
 #### Scenario: Switch theme from TopQueryBar
 
-- **WHEN** a creator opens the 4-swatch theme popover in `TopQueryBar` and selects `sage` or `sand`
+- **WHEN** a creator opens the theme popover in `TopQueryBar` and selects `sage` or `sand`
 - **THEN** `data-theme` updates immediately across surfaces, charts and Markdown syntax blocks and persists across reloads
 
-### Requirement: Symmetrical disappearing edge-hover drawers and mutually exclusive direct Floating Agent bar
+#### Scenario: Restore a legacy theme value
 
-`LeftDrawerHost` and `RightDrawerHost` SHALL symmetrically support `pinned` (flush rail) and `collapsed` (full-width main canvas with zero fixed collapsed icon strip, leaving only a `6px` edge hover sensor and a centered `20px × 64px` vertical pill handle). Hovering either edge SHALL open a floating frosted-glass drawer (`232px` on left, `340px` on right) after `120ms` with a 1-click Pin button and retract it `260ms` after pointer leave, EXCEPT while an input inside the drawer is focused, a dropdown menu is open or an agent response is actively streaming.
+- **WHEN** `weft-studio-theme` holds the legacy value `darkroom` or a value Studio does not know
+- **THEN** Studio loads `dark` for `darkroom` and falls back to `light` for any unknown value
 
-`FloatingAgentBar` SHALL enforce strict mutual exclusion with the right AI drawer: whenever `(!inspectorCollapsed || rightDrawerPeeking) && inspectorTab === 'ai'`, `FloatingAgentBar` MUST NOT render. When rendered, it SHALL mount centered above the bottom canvas edge (`pointer-events-none` outer wrapper) as a translucent single-line direct-input capsule (`opacity-65 hover:opacity-90`) ready for immediate typing without a two-step expand modal, transitioning to a solid opaque surface (`bg-[var(--bg-surface)]`) on focus or input, and opening/peeking the right AI drawer on send (`Enter`). Both `FloatingAgentBar` and `AgentThreadView` SHALL wire identical upward `MarkdownMentionPopover` (`placement="top"`) pickers for `@` (assets, tasks, topics, modules, projects, tags) and `/` (built-in commands including direct `/canvas` sticky-note creation and `/research` quick-create, plus ACP skills). `AgentThreadView` SHALL embed `AgentSessionBar` (opaque popover session switcher, New Session, Delete Session) and offer a 1-click **Save to Canvas** button on every assistant message bubble (creating an undoable sticky `note` on board `default`).
+### Requirement: Symmetrical disappearing edge-hover drawers
+
+`LeftDrawerHost` and `RightDrawerHost` SHALL support `pinned` (flush rail) and `collapsed` (full-width main canvas without a fixed icon strip) modes. A collapsed side SHALL keep only a thin edge hover sensor and a centered vertical pill handle (a `6px` sensor and a `20px × 64px` handle on the left). Hovering an edge SHALL open a floating drawer (`232px` left, `360px` right) after `120ms` with a 1-click Pin button and SHALL retract it `260ms` after the pointer leaves.
 
 #### Scenario: Keep hover-peek open while typing or streaming
 
 - **WHEN** the left or right drawer is in `collapsed` mode, slides open on edge hover, and the creator focuses an input inside the drawer or an agent is streaming chunks
 - **THEN** moving the pointer outside the drawer does not retract it until focus clears and streaming finishes
+
+### Requirement: Mutually exclusive direct Floating Agent bar
+
+`FloatingAgentBar` MUST NOT render whenever `(!inspectorCollapsed || rightDrawerPeeking) && inspectorTab === 'ai'`. When rendered it SHALL mount centered above the bottom canvas edge as a translucent single-line direct-input capsule (`opacity-65 hover:opacity-90`) that accepts typing without a two-step expand, SHALL switch to an opaque `bg-[var(--bg-surface)]` surface on focus or input, and SHALL open or peek the right AI drawer when the creator presses `Enter`.
 
 #### Scenario: Enforce mutual exclusion and direct send on FloatingAgentBar
 
@@ -32,59 +39,122 @@ Studio SHALL support four persisted themes via `data-theme`: `light` (Swiss Warm
 - **THEN** `FloatingAgentBar` is not rendered
 - **AND** when the right AI drawer is closed, typing directly into `FloatingAgentBar` with `@`/`/` and pressing `Enter` dispatches to the active agent and smoothly reveals the right AI drawer
 
-### Requirement: Apple Photos continuous adaptive Library zoom and zero-shift downward filter popovers
+### Requirement: Agent pickers, session bar and Save to Canvas
 
-`libraryZoom` (`weft-tile-size-px`) SHALL persist continuous `tileSizePx` in `[120, 420]` (default `236`) controlled by a continuous slider in `TopLibraryControls`, `⌘+`/`⌘-` and `Ctrl/⌘+Wheel` on `VirtualAssetGrid`. `VirtualAssetGrid` and `AssetTile` SHALL adapt columns, gap and density across three tiers: `< 168px` (Apple Photos compact contact sheet with `6–8px` gap, full-bleed thumbnails and hover-revealed title/actions), `168–290px` (standard 5-type living cards) and `> 290px` (hero gallery with expanded preview, excerpt and tag row).
+`FloatingAgentBar` and `AgentThreadView` SHALL wire identical upward `MarkdownMentionPopover` pickers (`placement="top"`) for `@` (assets, tasks, topics, modules, projects and tags) and `/` (built-in commands, including `/canvas` sticky notes and `/research` quick-create, plus ACP skills). `AgentThreadView` SHALL embed `AgentSessionBar` with a session switcher, New Session and Delete Session, and SHALL offer a 1-click Save to Canvas action on every assistant message.
 
-Filter controls in Library (`LibraryFilterPopover`) and Search (`SearchFilterPopover`) SHALL open downward on solid opaque elevated surfaces (`z-[75]`–`z-[85]`) anchored beneath the Filter trigger with an active filter badge and 1-click Reset, causing `0px` vertical layout shift on the underlying content.
+#### Scenario: Save an assistant reply to the canvas
 
-#### Scenario: Continuously zoom Library tiles and open filters without layout shift
+- **WHEN** a creator clicks Save to Canvas on an assistant message in `AgentThreadView`
+- **THEN** an undoable sticky `note` holding the reply is created on canvas board `default`
 
-- **WHEN** a creator drags the continuous zoom slider across `120–420px` and opens `LibraryFilterPopover`
-- **THEN** the grid smoothly adapts across contact-sheet, living-card and hero-gallery densities and toggling filters shifts the grid by `0px`
+### Requirement: Continuous adaptive Library zoom
 
-### Requirement: Native macOS ContextMenu, `Alt+N` Quick-Create and global `⌘Z`/`⇧⌘Z` Undo/Redo
+`libraryZoom` (`weft-tile-size-px`) SHALL persist a continuous `tileSizePx` in `[120, 420]` (default `236`) controlled by a continuous slider in `TopLibraryControls`, `⌘+`/`⌘-` and `Ctrl/⌘+Wheel` on `VirtualAssetGrid`. The grid SHALL adapt columns, gap and density across three tiers: below `168px` a compact contact sheet with full-bleed thumbnails and hover-revealed titles, `168–290px` standard living cards, and above `290px` a hero gallery with expanded previews.
 
-Studio SHALL provide:
+#### Scenario: Continuously zoom Library tiles
 
-- a reusable portaled `ContextMenu` (`document.body`, `z-[85]`, viewport-clamped, keyboard navigable, opaque surface) wired onto Library `AssetTile`, Spatial Canvas blank canvas and nodes, `TopicsPage` cards and `TagsPage`/`TagGalleryCard`
-- a global `QuickCreateModal` triggered by `e.altKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyN'` (macOS Option+N dead-key safe) plus direct creation shortcuts `Alt+Shift+T`, `Alt+Shift+P`, `Alt+Shift+U` and `Alt+Shift+B`
-- a global `undoStore` (up to 30 reversible entries) listening on `window` for `CustomEvent('weft:register-undo', { detail: { label, undo, redo } })`, bound to `⌘Z`/`Ctrl+Z` and `⇧⌘Z`/`Ctrl+Shift+Z` (cleanly yielding when focus is inside `<input>`, `<textarea>` or `[contenteditable="true"]`), surfaced in `TopQueryBar` with Undo/Redo buttons and `UndoHistoryPopover`
+- **WHEN** a creator drags the continuous zoom slider from `140px` to `340px`
+- **THEN** `library-virtual-canvas` moves from `data-tile-density="compact"` to `"hero"` and from `data-card-scale="sm"` to `"lg"` without a page reload
 
-#### Scenario: Open Quick-Create via macOS Option+N and undo a reversible action
+### Requirement: Zero-shift downward filter popovers
 
-- **WHEN** a creator presses Option+N (`e.code === 'KeyN'`) outside text inputs or triggers an undoable right-click action and presses `⌘Z`
-- **THEN** `QuickCreateModal` opens without dead-key interference and `⌘Z` reverts the registered operation while updating `UndoHistoryPopover`
+Filter controls in Library (`LibraryFilterPopover`) and Search (`SearchFilterPopover`) SHALL open downward on solid opaque elevated surfaces between `z-[75]` and `z-[85]`, anchored beneath the Filter trigger, SHALL show an active-filter badge and a 1-click Reset, and MUST cause `0px` vertical layout shift in the underlying grid or results.
 
-### Requirement: Hybrid live Markdown, readable `@[Title](weft://...)` mentions and 2-row Build chrome
+#### Scenario: Open filters without layout shift
 
-`WeftMarkdown` and `LiveMarkdownEditor` SHALL parse, render and author:
+- **WHEN** a creator toggles the Library Filter trigger
+- **THEN** `library-filter-popover` opens on `bg-[var(--bg-surface)]` at `z-[80]`, no inline filter strip is rendered and the grid shifts by `0px`
 
-- YAML frontmatter (`--- ... ---`) as a compact metadata badge bar
-- interactive task checklists (`- [ ]` / `- [x]`) with `onToggleTask(lineIndex, nextChecked)` writeback and 2-way `POST /api/v1/projects/{id}:sync-tasks` integration in `ProjectEditor`
-- `<details><summary>...</summary>...</details>` collapsible blocks and `:::note` / `:::tip` / `:::warn` semantic callouts
-- readable multi-entity references `@[Title](weft://asset/<id>)`, `@[Title](weft://task/<id>)`, `@[Title](weft://topic/<id>)`, `@[Title](weft://module/<id>)` (100% backward-compatible with legacy bare `weft://asset/<id>`) and clickable inline `#tag` chips (never breaking `# Heading` syntax or hex colors like `#141413`)
-- standalone asset references as horizontal visual preview cards, inline asset references with thumbnail + hover macOS Quick Look popover, and task/topic/module chips navigating to `/tasks` or `/topics`
-- an editorial meta strip showing word/CJK character count, estimated reading time and heading outline navigation
-- code blocks (`WeftMarkdownCodeBlock`) with optional line numbers, language badge, collapse toggle for long blocks and theme-adaptive `--syn-*` colors
+### Requirement: Portaled native ContextMenu
 
-`LiveMarkdownEditor` SHALL split Markdown along block boundaries so unfocused blocks render via `WeftMarkdown` and clicking any block switches that block into an auto-growing `<textarea>` returning to rendered preview on blur or `⌘/Ctrl+Enter`. Build SHALL default to `Live` mode alongside `Split`, `Source` and `Preview` via `SegmentedPill`, compress its top chrome from 5 rows to 2 compact rows (reclaiming `+130px` of writing height with a collapsible `ProjectAssetStrip` glass popover), and insert readable `@[Title](weft://asset/<id>)` tokens rather than bare ULIDs.
+Studio SHALL provide a reusable `ContextMenu` portaled to `document.body` at `z-[85]`, clamped to the viewport, keyboard navigable and painted on an opaque surface, wired onto Library `AssetTile`, Spatial Canvas blank canvas and nodes, `TopicsPage` cards, LeftRail folders and smart folders, and `TagsPage`/`TagGalleryCard`.
 
-`MarkdownMentionPopover` (portaled to `document.body` and viewport-clamped) SHALL trigger on `@` (filtering All / Assets / Tasks / Topics / Modules / Tags) and line-start `/` (block insert commands) in Build editors, and on `@` inside `AssetInspector` creator notes.
+#### Scenario: Open a context menu near the viewport edge
 
-#### Scenario: Author and live-preview a readable mention in Build
+- **WHEN** a creator right-clicks an asset tile close to the right edge of the window
+- **THEN** the menu opens fully inside the viewport on an opaque surface
+- **AND** arrow keys move between items and `Escape` closes the menu
 
-- **WHEN** a creator clicks a paragraph in `LiveMarkdownEditor`, types `@` and selects an asset from `MarkdownMentionPopover`, then presses `⌘Enter`
-- **THEN** the editor inserts `@[Title](weft://asset/<id>)` (never a raw bare ULID) and immediately returns the block to live rendered preview with an asset chip and hover Quick Look
+### Requirement: Option+N Quick-Create
+
+A global `QuickCreateModal` SHALL open on `e.altKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyN'` so the macOS Option+N dead key never inserts a character, and `Alt+Shift+T`, `Alt+Shift+P`, `Alt+Shift+U` and `Alt+Shift+B` SHALL open the matching direct creation flows. These shortcuts MUST NOT fire while focus is inside an editable field or while the vault is read-only.
+
+#### Scenario: Open Quick-Create with Option+N
+
+- **WHEN** a creator presses Option+N (`e.code === 'KeyN'`) outside text inputs
+- **THEN** `QuickCreateModal` opens without inserting a dead-key character
+
+### Requirement: Global undo stack and history popover
+
+Studio SHALL keep a session `undoStore` that listens on `window` for `CustomEvent('weft:register-undo', { detail: { label, undo, redo } })`, SHALL bind `⌘Z`/`Ctrl+Z` and `⇧⌘Z`/`Ctrl+Shift+Z` while yielding inside `<input>`, `<textarea>` and `[contenteditable="true"]`, and SHALL surface Undo, Redo and `UndoHistoryPopover` in `TopQueryBar`. Stack size and coalescing follow the session Undo stack requirement of `audio-mobile-markdown-undo`.
+
+#### Scenario: Undo a registered action with ⌘Z
+
+- **WHEN** a creator stars an asset through the right-click `ContextMenu` and presses `⌘Z` outside text inputs
+- **THEN** the registered undo callback runs and `UndoHistoryPopover` lists the action as redoable
+
+### Requirement: Structured Markdown blocks
+
+`WeftMarkdown` and `LiveMarkdownEditor` SHALL render YAML frontmatter as a compact metadata badge bar, interactive task checklists with `onToggleTask(lineIndex, nextChecked)` writeback and `POST /api/v1/projects/{id}:sync-tasks` integration, `<details>` blocks, `:::note`/`:::tip`/`:::warn` callouts, and `WeftMarkdownCodeBlock` code blocks with optional line numbers, a language badge, a collapse toggle for long blocks and theme-adaptive `--syn-*` colours.
 
 #### Scenario: Toggle a checklist item from Build live preview
 
 - **WHEN** a creator clicks an unchecked `- [ ]` checkbox in `ProjectEditor` live or split preview
 - **THEN** `onToggleTask` updates the corresponding source line to `- [x]` without reformatting unrelated Markdown lines
 
+### Requirement: Readable entity references and tag chips
+
+Markdown SHALL author and render readable references `@[Title](weft://asset|task|topic|module/<id>)` while staying compatible with bare `weft://asset/<id>`, SHALL render standalone asset references as preview cards and inline ones as thumbnail chips with a hover Quick Look, SHALL route task, topic and module chips to `/tasks` or `/topics`, and SHALL render inline `#tag` chips that MUST NOT capture `# Heading` syntax or hex colours such as `#141413`.
+
+#### Scenario: Keep headings and hex colours out of tag chips
+
+- **WHEN** a document contains `# Heading`, the colour `#141413` and the tag `#暖纸排版`
+- **THEN** only `#暖纸排版` renders as a clickable tag chip
+- **AND** the heading and the colour stay plain text
+
+### Requirement: Block-level live Markdown editor
+
+`LiveMarkdownEditor` SHALL split Markdown along block boundaries so unfocused blocks render through `WeftMarkdown`, and clicking a block SHALL switch only that block into an auto-growing `<textarea>` that returns to rendered preview on blur or `⌘/Ctrl+Enter`. References inserted while editing MUST use readable `@[Title](weft://asset/<id>)` tokens rather than bare ULIDs.
+
+#### Scenario: Author and live-preview a readable mention in Build
+
+- **WHEN** a creator clicks a paragraph in `LiveMarkdownEditor`, types `@` and selects an asset from `MarkdownMentionPopover`, then presses `⌘Enter`
+- **THEN** the editor inserts `@[Title](weft://asset/<id>)` (never a raw bare ULID) and immediately returns the block to live rendered preview with an asset chip and hover Quick Look
+
+### Requirement: Build header chrome and editor modes
+
+Build SHALL default to `Live` mode alongside `Split`, `Source` and `Preview` through a `SegmentedPill`, SHALL compress its header into two compact rows (`build-header-row-1` for project, title, stage and save actions; `build-header-row-2` for language, history, linked assets, mode and format controls), and SHALL keep the format bar collapsed and linked assets inside a floating glass popover until requested.
+
+#### Scenario: Open a project in Live mode
+
+- **WHEN** a creator opens `/build/<id>`
+- **THEN** `live-markdown-editor` renders with `build-header-row-1` and `build-header-row-2`, no `<aside>` element and no `markdown-format-bar`
+- **AND** `build-linked-assets-trigger` opens `build-linked-assets-popover`
+
+### Requirement: Markdown mention and slash triggers
+
+`MarkdownMentionPopover`, portaled to `document.body` and clamped to the viewport, SHALL open on `@` (filtering All, Assets, Tasks, Topics, Modules and Tags) and on a line-start `/` (block insert commands) in Build editors, and on `@` inside `AssetInspector` creator notes.
+
+#### Scenario: Mention a task from a Build block
+
+- **WHEN** a creator types `@校验` inside an active live block
+- **THEN** `markdown-mention-popover` opens in `mention` mode and lists the matching task
+- **AND** choosing it inserts `@[校验双语翻译](weft://task/tsk_demo_1)`
+
+### Requirement: Editorial meta strip
+
+Rendered Markdown in Preview and Split SHALL show an editorial meta strip with the word or CJK character count, an estimated reading time, task progress when checklists exist, an outline toggle when two or more headings exist, and copy actions for plain text and Markdown.
+
+#### Scenario: Read document statistics in Preview
+
+- **WHEN** a document with three headings is shown in Preview
+- **THEN** `weft-md-meta-strip` shows the count and reading time
+- **AND** `weft-md-toc-toggle` reveals `weft-md-toc` with the three headings
+
 ### Requirement: Primary workspace navigation for Search, Tasks and Topics
 
-`LeftRail` (and its symmetrical edge-hover drawer `LeftDrawerHost`) SHALL expose primary entries for `/search` (directly beneath Workbench), `/tasks` (Spatial Canvas & Compact Checklist with open task count) and `/topics` (with active topic count) alongside existing creator flow routes, and `CommandPalette` (`⌘P`) SHALL jump directly to `/search`, `/tasks` and `/topics`. All pages SHALL reuse `PageFrame` (`bottomClearance`), `SegmentedPill`, `weft-glass-float` and `weft-card-interactive` across all four themes, with all floating popovers using solid opaque elevated surfaces at `z-[70]`–`z-[85]` and `<header>` at `relative z-20`.
+`LeftRail` (and its edge-hover drawer `LeftDrawerHost`) SHALL expose primary entries for `/search` (directly beneath Workbench), `/tasks` (with the open task count) and `/topics` (with the active topic count) alongside the creator flow routes, and `CommandPalette` (`⌘P`) SHALL jump directly to `/search`, `/tasks` and `/topics`.
 
 The account capsule in LeftRail SHALL link to `/sync` in both pinned and peek modes.
 
@@ -93,38 +163,90 @@ The account capsule in LeftRail SHALL link to `/sync` in both pinned and peek mo
 - **WHEN** a creator opens the collapsed left rail and activates the account capsule
 - **THEN** Studio opens Account & Sync with the active user, workspace and runtime
 
-### Requirement: Library Spacebar Quick Look, floating Batch Dock, full-window Finder drop and Similar Assets
+### Requirement: Shared page frame and floating surface layering
 
-Studio Library (`/library`) SHALL provide:
+All routed pages SHALL reuse `PageFrame` (with `bottomClearance`), `SegmentedPill`, `weft-glass-float` and `weft-card-interactive` across all themes. Floating popovers SHALL use solid opaque elevated surfaces between `z-[70]` and `z-[85]`, and each page `<header>` SHALL sit at `relative z-20` so popovers never fall behind page chrome.
 
-- macOS Spacebar Quick Look toggling `AssetLightbox` when an asset is selected outside editable inputs/buttons, plus `←`/`→` asset stepping and `1`–`5` quick star ratings inside `AssetLightbox`
-- a floating `LibraryBatchDock` when `>= 2` assets are selected (cleanly offset above `FloatingAgentBar` when visible), offering count badge, opaque **Batch Tag** and **Batch Stage** popovers, **Batch Send to Spatial Canvas** (staggered cards via `createCanvasNode`), **Batch Delete** (with confirmation/undo notice) and **Clear Selection**
-- a full-window Finder drag-and-drop overlay (`LibraryDropOverlay`) ingesting dropped files sequentially through the file-capture endpoint with query invalidation and summary toast
-- `AssetSimilarSection` inside `AssetInspector` backed by `GET /api/v1/vault/assets/{id}/similar?limit=6`, rendering compact thumbnails with similarity % badges, localized reasons (`visual_phash`, `shared_tags`, `same_kind_palette`) and click-to-select navigation
+#### Scenario: Clear the floating docks at the bottom of a page
 
-#### Scenario: Inspect similar assets and act via Spacebar or Batch Dock
+- **WHEN** `/tags`, `/tasks` or `/topics` renders its page body
+- **THEN** `tags-page-body`, `tasks-page-body` and `topics-page-body` carry `pb-24` so the last row stays above the floating docks
 
-- **WHEN** a creator presses `Space` on a selected Library asset, inspects `AssetSimilarSection`, or multi-selects 3 assets in `LibraryBatchDock`
-- **THEN** `AssetLightbox` opens immediately with `←`/`→` and `1`–`5` keyboard controls, `AssetInspector` displays scored visual/tag matches, and `LibraryBatchDock` executes batch tag, stage, canvas-send or delete actions without overlapping `FloatingAgentBar`
+### Requirement: Spacebar Quick Look lightbox
 
-### Requirement: Tags Visual Gallery, Studio Pulse Bento and pure-SVG Insights charts
+With a Library asset selected and focus outside editable inputs and buttons, `Space` SHALL toggle `AssetLightbox`, which SHALL support `←`/`→` stepping, `1`–`5` star ratings with `0` clearing the rating, `i` to toggle its inspector rail and `Esc` to close.
 
-`TagsPage` SHALL default to a Visual Gallery view (`TagGalleryCard` displaying an adaptive 1–4 tile media/editorial collage, a `3px` dominant palette bar, `#tag`, pin star, tabular count and hover quick actions) with a toggle to a compact governance Table and sorting by usage or name. `InsightsPage` SHALL render `StudioPulseSection` at the top of `/insights` (4 click-through Bento cards for Spatial Canvas & Tasks -> `/tasks`, Scheduled Research Radar -> `/topics`, Remote ACP Security Shield -> `/ai` and Dynamic Engine 7-Day Runs -> `/ai` backed by `studio_pulse`), followed by zero-dependency pure-SVG charts (`InteractiveRingChart` with Media/Stage/Source switcher and click-to-filter, `StackedVelocityChart` 30-day trend with hover crosshair tooltip, and `TagCooccurrenceMatrix` clicking directly to `tag:a tag:b` Library search) plus custom `1.5px` stroke semantic icons from `WeftIcons.tsx`.
+#### Scenario: Step and rate inside Quick Look
+
+- **WHEN** a creator presses `Space` on a selected asset, then `→` and `4`
+- **THEN** `asset-lightbox` shows the next asset and stores a rating of four stars for it
+
+### Requirement: Floating Batch Dock
+
+When two or more assets are selected and the vault is writable, `LibraryBatchDock` SHALL float above the canvas, offset above `FloatingAgentBar` when it is visible, with a count badge, opaque Batch Tag and Batch Stage popovers, Batch Send to Spatial Canvas (staggered cards via `createCanvasNode`), Batch Delete with confirmation and undo, and Clear Selection.
+
+#### Scenario: Tag three selected assets
+
+- **WHEN** a creator selects three assets and applies a tag from `batch-dock-tag-popover`
+- **THEN** all three assets carry the tag and the change can be undone with `⌘Z`
+
+### Requirement: Full-window Finder drop
+
+Dragging files from the operating system over the Library SHALL show a full-window `LibraryDropOverlay`, and dropping them SHALL ingest the files sequentially through the file-capture endpoint, invalidate the asset queries and report a summary toast.
+
+#### Scenario: Drop files onto the window
+
+- **WHEN** a creator drops three image files anywhere over the Library window
+- **THEN** the overlay closes, the three files are captured one after another and a toast summarises the result
+
+### Requirement: Similar Assets in the inspector
+
+`AssetInspector` SHALL include `AssetSimilarSection` backed by `GET /api/v1/vault/assets/{id}/similar?limit=6`, rendering compact thumbnails with similarity percentage badges, localized reasons (`visual_phash`, `shared_tags`, `same_kind_palette`) and click-to-select navigation.
+
+#### Scenario: Jump to a similar asset
+
+- **WHEN** the inspector lists similar assets and the creator clicks one
+- **THEN** the selection moves to that asset and its reason is shown in the active language instead of the raw enum
+
+### Requirement: Tags visual gallery
+
+`TagsPage` SHALL default to a Visual Gallery of `TagGalleryCard`s (an adaptive 1–4 tile collage, a `3px` dominant palette bar, `#tag`, a pin star, a tabular count and hover quick actions) with a toggle to a compact governance table and sorting by usage or name.
+
+#### Scenario: Switch tags to the governance table
+
+- **WHEN** a creator clicks `tags-view-table` on `/tags`
+- **THEN** the governance table replaces `tags-gallery-grid` with the same tags and counts
+
+### Requirement: Studio Pulse Bento
+
+`InsightsPage` SHALL open with `StudioPulseSection`, four click-through Bento cards backed by `studio_pulse` for Spatial Canvas and Tasks (`/tasks`), Scheduled Research Radar (`/topics`), Remote ACP Security Shield (`/ai`) and Dynamic Engine 7-day runs (`/ai`).
+
+#### Scenario: Open the canvas from the pulse
+
+- **WHEN** a creator clicks `pulse-card-canvas` on `/insights`
+- **THEN** Studio navigates to `/tasks`
+
+### Requirement: Pure-SVG Insights charts
+
+Insights charts SHALL be zero-dependency SVG: `InteractiveRingChart` with Media, Stage and Source modes and click-to-filter, `StackedVelocityChart` for the 30-day trend with a hover crosshair tooltip, and `TagCooccurrenceMatrix` whose non-zero cells open a `tag:a tag:b` Library search, all using `1.5px` stroke icons from `WeftIcons.tsx`.
 
 #### Scenario: Pivot from tag co-occurrence matrix to Library search
 
 - **WHEN** a creator clicks a non-zero cell for tags `swiss` and `editorial` in `TagCooccurrenceMatrix`
 - **THEN** Studio navigates to `/library` filtered by `tag:swiss tag:editorial`
 
-### Requirement: Complete Chinese localization and structural invariants
+### Requirement: Complete Chinese localization
 
-Studio SHALL maintain 100% key parity between `zh-CN` and `en` dictionaries, render zero raw internal enum names (`live_llm`, `acp_stdio`, `read_only`, etc.) or English leaks in `zh-CN` UI (including built-in Smart Folders, built-in skills, monetization tiers and insights next actions), and satisfy repository structural guards:
+Studio SHALL keep 100% key parity between the `zh-CN` and `en` dictionaries and SHALL render zero raw internal enum names (such as `live_llm`, `acp_stdio` or `read_only`) or English leaks in `zh-CN` UI, including built-in Smart Folders, built-in skills, monetization tiers and Insights next actions.
 
-- every non-test `.tsx` file under `studio/src/` `<= 400` lines
-- `desktop/main.go <= 150` lines
-- `0` native `<select>` elements in non-test `.tsx`
-- `0` `allow-same-origin` directives in non-test source
-- `0` absolute host home-path leaks in non-test source, scripts or documentation
+#### Scenario: Browse Studio in Chinese
+
+- **WHEN** a creator switches Studio to `zh-CN` and opens Library, AI and Insights
+- **THEN** smart folders, skills, tiers and next actions read in Chinese with no raw enum names
+
+### Requirement: Repository structural invariants
+
+The repository SHALL keep every non-test `.tsx` file under `studio/src/` at or below 400 lines, `desktop/main.go` at or below 150 lines, zero native `<select>` elements in non-test `.tsx`, zero `allow-same-origin` directives in non-test source and zero absolute host home-path leaks in non-test source, scripts or documentation.
 
 #### Scenario: Audit Chinese mode and component bounds
 
