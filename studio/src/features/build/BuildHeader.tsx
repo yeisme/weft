@@ -32,6 +32,8 @@ const STAGE_DOT: Record<ProjectStage, string> = {
 /** P1 ≥ 1280px (`xl`), P2 ≥ 1536px (`2xl`); kept mounted so every control stays reachable via `⋯`. */
 const P1 = 'hidden xl:inline-flex'
 const P2 = 'hidden 2xl:inline-flex'
+/** Modes stay mounted for the desktop pill; on `<768px` they are reached through the `⋯` menu. */
+const MODE_TRACK_VISIBILITY = 'hidden md:inline-flex'
 
 export interface BuildHeaderProps {
   project: CreatorProjectDTO
@@ -72,7 +74,8 @@ export interface BuildHeaderProps {
   onParagraphFocusChange: (next: boolean) => void
 }
 
-const TRACK = 'inline-flex h-7 items-center gap-0.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-0.5'
+/** No display utility here: the owner composes `hidden md:inline-flex` so the two never fight. */
+const TRACK = 'h-7 items-center gap-0.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-0.5'
 const SEG_ACTIVE = 'bg-[var(--bg-surface)] text-[var(--ink)] shadow-xs'
 const SEG_IDLE = 'text-[var(--ink-2)] hover:text-[var(--ink)]'
 const SEG = `inline-flex h-6 items-center rounded-[var(--radius-control-sm)] px-1.5 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-40`
@@ -84,7 +87,7 @@ function SaveStatusBadge({ state }: { state: SaveState }) {
     <span
       data-testid="build-save-status"
       data-state={state}
-      className={`inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[11px] font-medium ${
+      className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2 text-[11px] font-medium whitespace-nowrap ${
         state === 'dirty' ? 'border-[var(--star-border)] bg-[var(--star-bg)] text-[var(--star)]' : 'border-transparent bg-transparent text-[var(--ink-2)]'
       }`}
     >
@@ -217,7 +220,7 @@ export function BuildHeader(props: BuildHeaderProps) {
         </HeaderPopoverSurface>
 
         {/* P0 · mode (desktop inline, mobile via overflow/editor) */}
-        <div role="group" aria-label={t('build.blueprint')} className={`hidden md:inline-flex ${TRACK} shrink-0`}>
+        <div role="group" aria-label={t('build.blueprint')} data-testid="build-mode-track" className={`${MODE_TRACK_VISIBILITY} ${TRACK} shrink-0`}>
           {MODES.map((m) => (
             <button key={m} type="button" data-testid={`build-mode-${m}`} aria-pressed={editorMode === m} onClick={() => onChangeEditorMode(m)} className={`${SEG} ${editorMode === m ? SEG_ACTIVE : SEG_IDLE}`}>
               {modeLabel(m)}
@@ -271,7 +274,7 @@ export function BuildHeader(props: BuildHeaderProps) {
         <div className="hidden min-w-1 flex-1 md:block" />
 
         {/* P0 · save status */}
-        <span className="hidden md:inline-flex">
+        <span className="hidden md:inline-flex shrink-0">
           <SaveStatusBadge state={saveState} />
         </span>
 
@@ -311,8 +314,15 @@ export function BuildHeader(props: BuildHeaderProps) {
           </HeaderIconBtn>
         </span>
 
-        {/* P0 · ⋯ overflow */}
-        <BuildHeaderOverflowMenu open={moreOpen} onOpenChange={setMoreOpen} triggerRef={moreRef} actions={overflow} />
+        {/* P0 · ⋯ overflow (also the only mode switcher on <768px) */}
+        <BuildHeaderOverflowMenu
+          open={moreOpen}
+          onOpenChange={setMoreOpen}
+          triggerRef={moreRef}
+          actions={overflow}
+          modes={MODES.map((m) => ({ id: m, label: modeLabel(m), active: editorMode === m, onSelect: onChangeEditorMode }))}
+          modeGroupLabel={t('build.blueprint')}
+        />
 
         {/* P0 · new project */}
         {!readOnly && (

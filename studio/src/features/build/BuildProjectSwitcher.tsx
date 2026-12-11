@@ -145,7 +145,7 @@ export function BuildProjectSwitcher({
         aria-expanded={open}
         aria-label={ct('build.switcherAria')}
         onClick={() => setOpen(!open)}
-        className="inline-flex h-9 max-w-[300px] items-center gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 text-left shadow-xs transition-all duration-150 hover:border-[var(--line-strong)] hover:bg-[var(--bg-hover)] active:scale-[0.99] cursor-pointer"
+        className="inline-flex h-9 w-full max-w-full items-center gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 text-left shadow-xs transition-all duration-150 hover:border-[var(--line-strong)] hover:bg-[var(--bg-hover)] active:scale-[0.99] cursor-pointer md:w-auto md:max-w-[300px]"
       >
         <FolderKanban className="h-3.5 w-3.5 shrink-0 text-[var(--ink-2)]" />
         <span className="min-w-0 truncate text-xs font-semibold text-[var(--ink)]">

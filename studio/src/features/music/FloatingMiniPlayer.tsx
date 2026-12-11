@@ -83,8 +83,11 @@ export function FloatingMiniPlayer({ liftForAgentBar = false, anchorLeft = false
     saveMiniLyricsEnabled(nextVal)
   }
 
+  // `/tasks` anchors bottom-left, clear of the bottom-right minimap. The extra 60px (460 vs 400)
+  // keeps the title/artist readable next to 8 actions; the title button also floors at 100px so
+  // it can never be squeezed to a single glyph on tight desktop widths.
   const desktopAnchorClass = anchorLeft
-    ? 'md:inset-x-auto md:left-4 md:right-auto md:mx-0 md:w-[400px]'
+    ? 'md:inset-x-auto md:left-4 md:right-auto md:mx-0 md:w-[460px]'
     : 'md:inset-x-auto md:right-4 md:mx-0 md:w-[440px]'
 
   if (dock.miniPlayer.island) {
@@ -162,13 +165,14 @@ export function FloatingMiniPlayer({ liftForAgentBar = false, anchorLeft = false
 
       <button
         type="button"
+        data-testid="mini-player-track"
         onClick={() => openSheet('player')}
-        className="flex min-h-11 min-w-0 flex-1 flex-col justify-center text-left md:min-h-0"
+        className="flex min-h-11 min-w-[100px] flex-1 flex-col justify-center text-left md:min-h-0"
       >
-        <span className="block truncate text-[13px] font-semibold text-[var(--ink)]">
+        <span data-testid="mini-player-track-title" className="block truncate text-[13px] font-semibold text-[var(--ink)]">
           {track.title}
         </span>
-        <span className="block truncate text-xs text-[var(--ink-2)]">
+        <span data-testid="mini-player-track-artist" className="block truncate text-xs text-[var(--ink-2)]">
           {track.artist} · {device}
         </span>
       </button>
