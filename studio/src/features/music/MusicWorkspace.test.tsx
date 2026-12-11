@@ -398,15 +398,16 @@ describe('FloatingMiniPlayer', () => {
     expect(screen.getByTestId('floating-mini-player').className).toContain('bottom-3')
   })
 
-  it('anchorLeft (/tasks): 460px capsule + 100px title floor keep track title & artist readable next to 8 actions', () => {
+  it('keeps 504px capsule + 100px title floor so track title & all 8 actions (incl. close) stay inside the pill', () => {
     installMediaStub()
     const { unmount } = renderPlayer({ anchorLeft: true })
     act(() => player().playQueue([TRACKS[0]], 0, false))
 
     const capsule = screen.getByTestId('floating-mini-player')
     const cls = capsule.className.split(/\s+/)
-    // Wider than the default right-anchored capsule, still bottom-left anchored.
-    expect(cls).toContain('md:w-[460px]')
+    // Wide enough to house 52px artwork + 100px title + 8 actions without overflowing × outside the capsule.
+    expect(cls).toContain('md:w-[504px]')
+    expect(cls).toContain('md:gap-0.5')
     expect(cls).not.toContain('md:w-[400px]')
     expect(cls).toContain('md:left-4')
     expect(cls).toContain('md:right-auto')
@@ -435,13 +436,13 @@ describe('FloatingMiniPlayer', () => {
     expect(player().sheetOpen).toBe(true)
     expect(screen.queryByTestId('floating-mini-player')).toBeNull()
 
-    // Default (right-anchored) capsule is unchanged.
+    // Default (right-anchored) capsule also uses 504px so × close never overflows off-screen.
     unmount()
     act(() => player().closeSheet())
     renderPlayer()
     act(() => player().playQueue([TRACKS[0]], 0, false))
     const right = screen.getByTestId('floating-mini-player').className.split(/\s+/)
-    expect(right).toContain('md:w-[440px]')
+    expect(right).toContain('md:w-[504px]')
     expect(right).toContain('md:right-4')
     expect(right).not.toContain('md:left-4')
   })

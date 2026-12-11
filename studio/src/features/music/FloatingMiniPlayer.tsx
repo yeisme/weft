@@ -83,12 +83,11 @@ export function FloatingMiniPlayer({ liftForAgentBar = false, anchorLeft = false
     saveMiniLyricsEnabled(nextVal)
   }
 
-  // `/tasks` anchors bottom-left, clear of the bottom-right minimap. The extra 60px (460 vs 400)
-  // keeps the title/artist readable next to 8 actions; the title button also floors at 100px so
-  // it can never be squeezed to a single glyph on tight desktop widths.
+  // Both desktop anchors use 504px with tight gaps so all 8 action buttons (including × close)
+  // fit comfortably inside the capsule alongside a 100px+ track title floor without overflowing.
   const desktopAnchorClass = anchorLeft
-    ? 'md:inset-x-auto md:left-4 md:right-auto md:mx-0 md:w-[460px]'
-    : 'md:inset-x-auto md:right-4 md:mx-0 md:w-[440px]'
+    ? 'md:inset-x-auto md:left-4 md:right-auto md:mx-0 md:w-[504px] md:gap-0.5'
+    : 'md:inset-x-auto md:right-4 md:mx-0 md:w-[504px] md:gap-0.5'
 
   if (dock.miniPlayer.island) {
     return (
