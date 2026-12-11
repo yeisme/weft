@@ -7,8 +7,10 @@ import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
 import { useLibraryCraftT } from '../../i18n/libraryCraftCopy'
+import { useM18SpacesT } from '../../i18n/m18SpacesCopy'
+import { DEFAULT_SWATCH_HEX, getSwatchLabel, PAPER_SWATCH_HEXES } from '../../design/swatches'
 
-const GROUP_DOTS = ['#5a5a56', '#2563eb', '#059669', '#d97706'] as const
+const GROUP_DOTS = PAPER_SWATCH_HEXES
 
 export type TagsSortMode = 'usage' | 'name'
 type PrimaryTagFilter = 'all' | 'pinned' | 'orphans'
@@ -49,9 +51,11 @@ export function TagsToolbar({
   const { t } = useI18n()
   const { ct } = useCraftT()
   const { lct } = useLibraryCraftT()
+  const spt = useM18SpacesT()
+  const { locale } = useI18n()
   const [addingGroup, setAddingGroup] = useState(false)
   const [newGroupName, setNewGroupName] = useState('')
-  const [newGroupColor, setNewGroupColor] = useState<string>(GROUP_DOTS[0])
+  const [newGroupColor, setNewGroupColor] = useState<string>(DEFAULT_SWATCH_HEX)
 
   const primaryFilterValue: PrimaryTagFilter | '' =
     activeGroup === 'all' || activeGroup === 'pinned' || activeGroup === 'orphans'
@@ -146,17 +150,27 @@ export function TagsToolbar({
               placeholder={t('tags.groupNamePlaceholder')}
               className="h-7 w-28 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-xs focus:border-[var(--line-strong)] focus:outline-none"
             />
-            {GROUP_DOTS.map((hex) => (
+            <div
+              role="radiogroup"
+              aria-label={spt('tagPaletteAria')}
+              className="flex max-w-[176px] flex-wrap items-center gap-1"
+            >
+              {GROUP_DOTS.map((hex) => (
               <button
                 key={hex}
                 type="button"
+                aria-label={spt('tagColorAria', { name: getSwatchLabel(hex, locale) })}
+                title={getSwatchLabel(hex, locale)}
+                aria-checked={newGroupColor === hex}
+                role="radio"
                 onClick={() => setNewGroupColor(hex)}
                 style={{ backgroundColor: hex }}
-                className={`h-3.5 w-3.5 rounded-full cursor-pointer ${
-                  newGroupColor === hex ? 'ring-1 ring-[var(--ink)] ring-offset-1' : ''
+                className={`h-3.5 w-3.5 shrink-0 rounded-full transition-shadow duration-150 cursor-pointer ${
+                  newGroupColor === hex ? 'ring-2 ring-[var(--focus-ring)] ring-offset-1' : ''
                 }`}
               />
-            ))}
+              ))}
+            </div>
             <Button size="xs" type="submit" variant="primary">
               {t('common.add')}
             </Button>

@@ -30,7 +30,6 @@ export function CanvasMinimap({
 
   const safeW = Math.max(320, stageWidth || 960)
   const safeH = Math.max(240, stageHeight || 600)
-
   const viewWorldX = -viewport.x / viewport.zoom
   const viewWorldY = -viewport.y / viewport.zoom
   const viewWorldW = safeW / viewport.zoom
@@ -75,7 +74,7 @@ export function CanvasMinimap({
       data-testid="canvas-minimap"
       aria-label={st('canvas.minimapAria')}
       onDoubleClick={(e) => e.stopPropagation()}
-      className="absolute bottom-4 left-4 z-30 hidden overflow-hidden rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--shadow-float)] sm:block"
+      className="relative overflow-hidden rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1 shadow-2xs"
     >
       <svg
         ref={svgRef}
@@ -94,7 +93,15 @@ export function CanvasMinimap({
         }}
         onPointerUp={(e) => {
           draggingRef.current = false
-          e.currentTarget.releasePointerCapture?.(e.pointerId)
+          if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+            e.currentTarget.releasePointerCapture(e.pointerId)
+          }
+        }}
+        onPointerCancel={(e) => {
+          draggingRef.current = false
+          if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+            e.currentTarget.releasePointerCapture(e.pointerId)
+          }
         }}
         className="block rounded-[9px] bg-[var(--bg-canvas)] cursor-crosshair"
       >

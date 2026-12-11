@@ -10,12 +10,15 @@ export {
 } from './VelocityChart'
 
 const CHART_PALETTE = [
-  'var(--chart-1, #2563eb)',
-  'var(--chart-2, #059669)',
-  'var(--chart-3, #c27803)',
-  'var(--chart-4, #0f766e)',
-  'var(--chart-5, #5a5a56)',
+  'var(--chart-1)',
+  'var(--chart-2)',
+  'var(--chart-3)',
+  'var(--chart-4)',
+  'var(--chart-5)',
 ] as const
+
+/** Monochrome single-hue ramp for the media breakdown (editorial, not rainbow). */
+const MEDIA_RAMP = [100, 78, 58, 40, 26] as const
 
 export interface RingSlice {
   key: string
@@ -91,12 +94,15 @@ export function InteractiveRingChart({
       return {
         ...slice,
         pct: Math.round(ratio * 100),
-        color: CHART_PALETTE[idx % CHART_PALETTE.length],
+        color:
+          mode === 'media'
+            ? `color-mix(in srgb, var(--chart-1) ${MEDIA_RAMP[idx % MEDIA_RAMP.length]}%, var(--bg-canvas))`
+            : CHART_PALETTE[idx % CHART_PALETTE.length],
         start,
         end,
       }
     })
-  }, [slices, total])
+  }, [mode, slices, total])
 
   const active = arcs.find((a) => a.key === hoveredKey) ?? null
 

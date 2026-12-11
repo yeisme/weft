@@ -19,6 +19,7 @@ import {
 import { createTask, tasksQueryKeys, type TaskDTO } from '../../api/endpoints/tasks'
 import { topicsQueryKeys, type TopicDTO } from '../../api/endpoints/topics'
 import type { AssetDTO } from '../../api/types.gen'
+import { useM18SpacesT } from '../../i18n/m18SpacesCopy'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { useUIStore } from '../../state/ui'
 import { emitWeftUndo } from '../vault/undoEvent'
@@ -41,6 +42,7 @@ export function useSpatialCanvasController(
   options?: SpatialCanvasControllerOptions,
 ) {
   const { locale, st } = useM13SpatialT()
+  const spt = useM18SpacesT()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
 
@@ -170,8 +172,10 @@ export function useSpatialCanvasController(
   const commitGeometryMove = useCallback(
     (before: BatchLayoutItem[], after: BatchLayoutItem[]) => {
       persistBatchLayout(after, true)
+      const movedFrame =
+        before.length > 1 && nodes.some((n) => n.kind === 'frame' && after.some((a) => a.id === n.id))
       recordUndo({
-        label: st('canvas.undoMove'),
+        label: movedFrame ? spt('frameMoveUndo') : st('canvas.undoMove'),
         undo: async () => {
           applyLocalNodes((prev) =>
             prev.map((n) => {
@@ -194,7 +198,7 @@ export function useSpatialCanvasController(
         },
       })
     },
-    [applyLocalNodes, boardId, invalidateBoard, persistBatchLayout, recordUndo, st],
+    [applyLocalNodes, boardId, invalidateBoard, nodes, persistBatchLayout, recordUndo, spt, st],
   )
 
   const addNode = useCallback(
@@ -311,7 +315,7 @@ export function useSpatialCanvasController(
 
   const cycleNodeColor = useCallback(
     (node: CanvasNodeDTO) => {
-      void patchNode(node, { color: cycleCanvasColor(node.color) })
+      void patchNode(node, { color: cycleCanvasColor(node.color, node.kind) })
     },
     [patchNode],
   )
@@ -405,20 +409,121 @@ export function useSpatialCanvasController(
     [applyLocalEdges, boardId, edges, invalidateBoard, pushToast, readOnly, recordUndo, st],
   )
 
+  /** Undoable edge deletion (#34): click selects, Delete removes, toast offers ⌘Z. */
   const removeEdge = useCallback(
-    async (edge: CanvasEdgeDTO) => {
+    async (edge: CanvasEdgeDTO, options?: { silent?: boolean }) => {
       if (readOnly) return
       applyLocalEdges((prev) => prev.filter((e) => e.id !== edge.id))
       try {
         await deleteCanvasEdge(edge.id)
         invalidateBoard()
-        pushToast({ tone: 'info', title: st('canvas.edgeRemovedToast') })
+        if (!options?.silent) {
+          pushToast({ tone: 'info', title: spt('edgeRemovedToast'), description: spt('undoHint') })
+        }
+        let edgeId = edge.id
+        recordUndo({
+          label: spt('undoDeleteEdge'),
+          undo: async () => {
+            const recreated = await createCanvasEdge({
+              board_id: boardId,
+              source_node_id: edge.source_node_id,
+              target_node_id: edge.target_node_id,
+              label: edge.label,
+              style: edge.style,
+              color: edge.color,
+            })
+            edgeId = recreated.id
+            applyLocalEdges((prev) => [...prev, recreated])
+            invalidateBoard()
+          },
+          redo: async () => {
+            await deleteCanvasEdge(edgeId)
+            applyLocalEdges((prev) => prev.filter((e) => e.id !== edgeId))
+            invalidateBoard()
+          },
+        })
       } catch (err) {
         pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
         invalidateBoard()
       }
     },
-    [applyLocalEdges, invalidateBoard, pushToast, readOnly, st],
+    [applyLocalEdges, boardId, invalidateBoard, pushToast, readOnly, recordUndo, spt],
+  )
+
+  /** Delete / Backspace on the current selection (#34): one undo entry restores every card. */
+  const removeNodes = useCallback(
+    async (targets: readonly CanvasNodeDTO[]) => {
+      if (readOnly || targets.length === 0) return
+      const ids = new Set(targets.map((n) => n.id))
+      applyLocalNodes((prev) => prev.filter((n) => !ids.has(n.id)))
+      applyLocalEdges((prev) =>
+        prev.filter((e) => !ids.has(e.source_node_id) && !ids.has(e.target_node_id)),
+      )
+      const removedEdges = edges.filter(
+        (e) => ids.has(e.source_node_id) || ids.has(e.target_node_id),
+      )
+      try {
+        await Promise.all(targets.map((n) => deleteCanvasNode(n.id)))
+        invalidateBoard()
+        if (targets.length > 1) {
+          pushToast({
+            tone: 'info',
+            title: spt('nodesRemovedToast', { count: targets.length }),
+            description: spt('undoHint'),
+          })
+        } else {
+          pushToast({ tone: 'info', title: st('canvas.nodeDeletedToast') })
+        }
+        const restored = new Map<string, string>()
+        recordUndo({
+          label: targets.length > 1 ? spt('undoDeleteSelected') : st('canvas.undoDelete'),
+          undo: async () => {
+            for (const n of targets) {
+              const recreated = await createCanvasNode({
+                board_id: boardId,
+                kind: n.kind,
+                ref_id: n.ref_id,
+                title: n.title,
+                body_md: n.body_md,
+                x: n.x,
+                y: n.y,
+                w: n.w,
+                h: n.h,
+                color: n.color,
+                collapsed: n.collapsed,
+                z_index: n.z_index,
+              })
+              restored.set(n.id, recreated.id)
+              applyLocalNodes((prev) => [...prev, recreated])
+            }
+            for (const e of removedEdges) {
+              const src = restored.get(e.source_node_id) ?? e.source_node_id
+              const dst = restored.get(e.target_node_id) ?? e.target_node_id
+              const recreated = await createCanvasEdge({
+                board_id: boardId,
+                source_node_id: src,
+                target_node_id: dst,
+                label: e.label,
+                style: e.style,
+                color: e.color,
+              })
+              applyLocalEdges((prev) => [...prev, recreated])
+            }
+            invalidateBoard()
+          },
+          redo: async () => {
+            await Promise.all([...restored.values()].map((id) => deleteCanvasNode(id)))
+            applyLocalNodes((prev) => prev.filter((n) => !restored.has(n.id)))
+            restored.clear()
+            invalidateBoard()
+          },
+        })
+      } catch (err) {
+        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+        invalidateBoard()
+      }
+    },
+    [applyLocalEdges, applyLocalNodes, boardId, edges, invalidateBoard, pushToast, readOnly, recordUndo, spt, st],
   )
 
   const runAutoLayout = useCallback(
@@ -537,6 +642,7 @@ export function useSpatialCanvasController(
     duplicateNode,
     cycleNodeColor,
     removeNode,
+    removeNodes,
     addEdge,
     removeEdge,
     runAutoLayout,

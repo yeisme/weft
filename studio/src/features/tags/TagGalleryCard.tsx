@@ -7,6 +7,8 @@ import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
 import { useLibraryCraftT } from '../../i18n/libraryCraftCopy'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
+import { TagCardActions } from './TagCardActions'
+import { TagColorDot } from './TagColorDot'
 import { TagCollagePreview } from './TagCollagePreview'
 
 export const TAG_DRAG_MIME = 'application/x-weft-tag-key'
@@ -24,6 +26,7 @@ interface TagGalleryCardProps {
   onRename: (nextName: string) => Promise<void>
   onMerge: (targetName: string) => Promise<void>
   onDelete: () => Promise<void>
+  onChangeColor?: (hex: string) => Promise<void>
   onDragStartTag?: (tagKey: string) => void
   onDragEndTag?: () => void
   onDropMerge?: (sourceTagKey: string, targetTagKey: string) => Promise<void>
@@ -42,6 +45,7 @@ export function TagGalleryCard({
   onRename,
   onMerge,
   onDelete,
+  onChangeColor,
   onDragStartTag,
   onDragEndTag,
   onDropMerge,
@@ -190,8 +194,10 @@ export function TagGalleryCard({
       data-testid={`tag-gallery-card-${tag.key}`}
       data-selected={selected ? 'true' : undefined}
       onContextMenu={(e) => ctxMenu.openMenu(e)}
-      className={`weft-card-interactive group relative flex flex-col overflow-hidden rounded-[14px] bg-[var(--bg-surface)] ${
-        selected ? 'ring-2 ring-[var(--signal)] ring-offset-1 ring-offset-[var(--bg-canvas)]' : ''
+      className={`weft-card-interactive group relative flex flex-col overflow-hidden rounded-[14px] bg-[var(--bg-surface)] transition-shadow duration-150 ${
+        selected || isDropTarget
+          ? 'ring-2 ring-[var(--signal)] ring-offset-1 ring-offset-[var(--bg-canvas)]'
+          : ''
       }`}
     >
       <TagCollagePreview
@@ -247,6 +253,14 @@ export function TagGalleryCard({
                 className="inline-flex min-w-0 items-center gap-1.5 text-left text-xs font-semibold text-[var(--ink)] hover:text-[var(--signal)] cursor-pointer"
               >
                 {tag.pinned && <Pin className="h-3 w-3 shrink-0 text-[var(--star)]" />}
+                {tag.color && (
+                  <span
+                    data-testid={`tag-card-color-${tag.key}`}
+                    aria-hidden
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: tag.color }}
+                  />
+                )}
                 <span className="truncate">#{tag.key}</span>
               </button>
               <span className="flex shrink-0 items-center gap-1.5">
@@ -274,78 +288,25 @@ export function TagGalleryCard({
                 </span>
               </span>
 
-              <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center gap-0.5 rounded-[7px] bg-[var(--bg-surface)]/95 pl-2 opacity-0 backdrop-blur-xs transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
-                <button
-                  type="button"
-                  title={ct('tags.filterTag')}
-                  aria-label={ct('tags.filterTag')}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onFilter()
-                  }}
-                  className="rounded-[6px] p-1 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-                >
-                  <Filter className="h-3 w-3" />
-                </button>
-                {!readOnly && (
-                  <>
-                    <button
-                      type="button"
-                      title={tag.pinned ? t('tags.unpin') : t('tags.pin')}
-                      aria-label={tag.pinned ? t('tags.unpin') : t('tags.pin')}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        void onTogglePin()
-                      }}
-                      className={`rounded-[6px] p-1 cursor-pointer ${
-                        tag.pinned
-                          ? 'text-[var(--star)] hover:bg-[var(--bg-hover)]'
-                          : 'text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
-                      }`}
-                    >
-                      <Pin className="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      title={t('tags.rename')}
-                      aria-label={t('tags.rename')}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setMode('rename')
-                        setDraft(tag.key)
-                      }}
-                      className="rounded-[6px] p-1 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-                    >
-                      <Pencil className="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      title={t('tags.merge')}
-                      aria-label={t('tags.merge')}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setMode('merge')
-                        setDraft('')
-                      }}
-                      className="rounded-[6px] p-1 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-                    >
-                      <GitMerge className="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      title={t('common.delete')}
-                      aria-label={t('common.delete')}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        void onDelete()
-                      }}
-                      className="rounded-[6px] p-1 text-[var(--ink-3)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] cursor-pointer"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  </>
-                )}
-              </div>
+              {!readOnly && onChangeColor && (
+                <TagColorDot tagKey={tag.key} color={tag.color} onChangeColor={onChangeColor} />
+              )}
+
+              <TagCardActions
+                tag={tag}
+                readOnly={readOnly}
+                onFilter={onFilter}
+                onTogglePin={onTogglePin}
+                onRename={() => {
+                  setMode('rename')
+                  setDraft(tag.key)
+                }}
+                onMerge={() => {
+                  setMode('merge')
+                  setDraft('')
+                }}
+                onDelete={onDelete}
+              />
             </div>
           </>
         )}

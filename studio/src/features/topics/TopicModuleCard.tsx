@@ -6,6 +6,7 @@ import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO, CreatorProjectDTO } from '../../api/types.gen'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { useI18n } from '../../i18n'
 import {
   moduleKindLabelKey,
@@ -199,9 +200,7 @@ export function TopicModuleCard({
           )}
 
           {tasks.length === 0 ? (
-            <div className="rounded-[9px] border border-dashed border-[var(--line)] px-2.5 py-2 text-[11px] text-[var(--ink-3)]">
-              {t('topics.noModuleTasks')}
-            </div>
+            <EmptyState variant="inline" title={t('topics.noModuleTasks')} className="px-0 py-0" />
           ) : (
             <div className="space-y-1">
               {tasks.map((task) => {

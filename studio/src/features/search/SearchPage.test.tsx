@@ -144,4 +144,51 @@ describe('Cross-Entity SearchPage (/search)', () => {
     fireEvent.click(screen.getByTestId('search-result-card-ast_swiss_1'))
     expect(screen.getByTestId('navigated-route')).toBeInTheDocument()
   })
+
+  it('records a recent search only on explicit submit, never per keystroke', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.startsWith('/api/v1/search')) {
+        return new Response(
+          JSON.stringify({
+            query: '',
+            scope: 'all',
+            total: 0,
+            counts: { assets: 0, tasks: 0, topics: 0, projects: 0, digests: 0, tags: 0 },
+            hits: [],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({ top_colors: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    const qc = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/search']}>
+          <Routes>
+            <Route path="/search" element={<SearchPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    const input = screen.getByTestId('search-page-input')
+    fireEvent.change(input, { target: { value: 'ab' } })
+    fireEvent.change(input, { target: { value: 'abc' } })
+
+    // Live typing must not touch recents storage
+    expect(localStorage.getItem('weft-recent-searches')).toBeNull()
+
+    const form = input.closest('form')!
+    fireEvent.submit(form)
+
+    await waitFor(() => {
+      expect(localStorage.getItem('weft-recent-searches')).toContain('abc')
+    })
+  })
 })

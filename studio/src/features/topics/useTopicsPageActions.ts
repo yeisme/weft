@@ -68,7 +68,7 @@ export function useTopicsPageActions(activeTopic: TopicDTO | null, closeTopic: (
         y: 120 + Math.round(Math.random() * 120),
         w: 276,
         h: 164,
-        color: 'blue',
+        color: 'mist',
       })
       void qc.invalidateQueries({ queryKey: canvasQueryKeys.board('default') })
       pushToast({ tone: 'success', title: st('ctx.addedToCanvasToast', { title: topic.name }) })
@@ -90,7 +90,7 @@ export function useTopicsPageActions(activeTopic: TopicDTO | null, closeTopic: (
             y: created.y,
             w: created.w,
             h: created.h,
-            color: 'blue',
+            color: 'mist',
           })
           nodeId = recreated.id
           void qc.invalidateQueries({ queryKey: canvasQueryKeys.board('default') })

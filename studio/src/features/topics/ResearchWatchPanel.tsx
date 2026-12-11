@@ -16,6 +16,7 @@ import {
 import type { AssetDTO } from '../../api/types.gen'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
@@ -226,9 +227,12 @@ export function ResearchWatchPanel({
       </div>
 
       {watches.length === 0 ? (
-        <div className="rounded-[12px] border border-dashed border-[var(--line-strong)] bg-[var(--bg-canvas)]/70 p-4 text-center text-xs text-[var(--ink-2)]">
-          {st('research.emptyWatches')}
-        </div>
+        <EmptyState
+          variant="inline"
+          icon={<Radar className="h-3.5 w-3.5" />}
+          title={st('research.emptyWatches')}
+          className="rounded-[12px] bg-[var(--bg-canvas)]/70"
+        />
       ) : (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {watches.map((watch) => (

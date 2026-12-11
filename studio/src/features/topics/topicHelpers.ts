@@ -5,6 +5,7 @@ import type {
   TopicStatus,
 } from '../../api/endpoints/topics'
 import type { BadgeTone } from '../../components/ui/Badge'
+import { PAPER_SWATCH_HEXES } from '../../design/swatches'
 import type { TranslationKey } from '../../i18n'
 
 export const TOPIC_STATUSES: readonly TopicStatus[] = ['active', 'paused', 'archived']
@@ -17,14 +18,8 @@ export const MODULE_KINDS: readonly ModuleKind[] = [
 ]
 export const MODULE_STATUSES: readonly ModuleStatus[] = ['todo', 'active', 'done']
 
-export const TOPIC_COLOR_PRESETS = [
-  '#2563eb',
-  '#0f766e',
-  '#059669',
-  '#b45309',
-  '#be123c',
-  '#475569',
-] as const
+/** Topic identity colors now reference the shared 12 paper swatches (design system §2.7). */
+export const TOPIC_COLOR_PRESETS: readonly string[] = PAPER_SWATCH_HEXES
 
 export function topicStatusLabelKey(status: TopicStatus): TranslationKey {
   switch (status) {

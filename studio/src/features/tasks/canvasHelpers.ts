@@ -35,11 +35,28 @@ export interface CanvasRect {
   h: number
 }
 
-export const CANVAS_COLOR_CYCLE = ['', 'blue', 'sage', 'amber', 'rose'] as const
-export type CanvasTintKey = (typeof CANVAS_COLOR_CYCLE)[number]
+/** Paper sticky tokens (#34). Legacy values are mapped at render time only, never rewritten in stored data. */
+export const CANVAS_NOTE_COLORS = ['cream', 'sage', 'mist', 'clay'] as const
+export type CanvasNoteColor = (typeof CANVAS_NOTE_COLORS)[number]
 
-export function cycleCanvasColor(current?: string): CanvasTintKey {
-  const idx = CANVAS_COLOR_CYCLE.indexOf((current ?? '') as CanvasTintKey)
+export const CANVAS_COLOR_CYCLE: readonly string[] = ['', ...CANVAS_NOTE_COLORS]
+
+const LEGACY_COLOR_MAP: Record<string, CanvasNoteColor> = {
+  blue: 'mist',
+  amber: 'cream',
+  rose: 'clay',
+  sage: 'sage',
+}
+
+export function resolveNoteColor(color?: string, kind?: string): CanvasNoteColor | null {
+  const raw = color || (kind === 'note' ? 'cream' : '')
+  if (!raw) return null
+  if ((CANVAS_NOTE_COLORS as readonly string[]).includes(raw)) return raw as CanvasNoteColor
+  return LEGACY_COLOR_MAP[raw.toLowerCase()] ?? null
+}
+
+export function cycleCanvasColor(current?: string, kind?: string): string {
+  const idx = CANVAS_COLOR_CYCLE.indexOf(resolveNoteColor(current, kind) ?? current ?? '')
   return CANVAS_COLOR_CYCLE[(idx + 1) % CANVAS_COLOR_CYCLE.length] ?? ''
 }
 
@@ -48,31 +65,31 @@ export function canvasTintClasses(color?: string, kind?: string): {
   border: string
   dot: string
 } {
-  const resolved = color || (kind === 'note' ? 'amber' : '')
+  const resolved = resolveNoteColor(color, kind)
   switch (resolved) {
-    case 'blue':
+    case 'mist':
       return {
-        surface: 'bg-[var(--bg-surface)]',
-        border: 'border-[var(--signal-border)]',
-        dot: 'var(--signal)',
+        surface: 'bg-[var(--note-mist)]',
+        border: 'border-[var(--note-mist-line)]',
+        dot: 'var(--note-mist-dot)',
       }
     case 'sage':
       return {
-        surface: 'bg-[var(--bg-surface)]',
-        border: 'border-[var(--ok-border)]',
-        dot: 'var(--ok)',
+        surface: 'bg-[var(--note-sage)]',
+        border: 'border-[var(--note-sage-line)]',
+        dot: 'var(--note-sage-dot)',
       }
-    case 'amber':
+    case 'cream':
       return {
-        surface: 'bg-[var(--bg-surface)]',
-        border: 'border-[var(--star-border)]',
-        dot: 'var(--star)',
+        surface: 'bg-[var(--note-cream)]',
+        border: 'border-[var(--note-cream-line)]',
+        dot: 'var(--note-cream-dot)',
       }
-    case 'rose':
+    case 'clay':
       return {
-        surface: 'bg-[var(--bg-surface)]',
-        border: 'border-[var(--danger-border)]',
-        dot: 'var(--danger)',
+        surface: 'bg-[var(--note-clay)]',
+        border: 'border-[var(--note-clay-line)]',
+        dot: 'var(--note-clay-dot)',
       }
     default:
       return {
@@ -84,19 +101,57 @@ export function canvasTintClasses(color?: string, kind?: string): {
 }
 
 export function canvasTintBgOverlay(color?: string, kind?: string): string | undefined {
-  const resolved = color || (kind === 'note' ? 'amber' : '')
+  const resolved = resolveNoteColor(color, kind)
   switch (resolved) {
-    case 'blue':
-      return 'var(--signal-bg)'
+    case 'mist':
+      return 'var(--note-mist)'
     case 'sage':
-      return 'var(--ok-bg)'
-    case 'amber':
-      return 'var(--star-bg)'
-    case 'rose':
-      return 'var(--danger-bg)'
+      return 'var(--note-sage)'
+    case 'cream':
+      return 'var(--note-cream)'
+    case 'clay':
+      return 'var(--note-clay)'
     default:
       return undefined
   }
+}
+
+/** Frame containment (#34): a node is inside a frame when its centre lies within the frame rect. */
+export function nodeCenter(node: CanvasNodeDTO): { cx: number; cy: number } {
+  return { cx: node.x + node.w / 2, cy: node.y + effectiveNodeHeight(node) / 2 }
+}
+
+export function frameContains(frame: CanvasNodeDTO, node: CanvasNodeDTO): boolean {
+  if (node.id === frame.id) return false
+  const { cx, cy } = nodeCenter(node)
+  return (
+    cx >= frame.x &&
+    cx <= frame.x + frame.w &&
+    cy >= frame.y &&
+    cy <= frame.y + effectiveNodeHeight(frame)
+  )
+}
+
+/** Expand a selection with every node whose centre sits inside one of the selected frames. */
+export function withFrameChildren(
+  nodes: readonly CanvasNodeDTO[],
+  selectedIds: ReadonlySet<string>,
+): Array<{ id: string; x: number; y: number }> {
+  const out: Array<{ id: string; x: number; y: number }> = []
+  const seen = new Set<string>()
+  for (const n of nodes) {
+    if (!selectedIds.has(n.id)) continue
+    if (seen.has(n.id)) continue
+    seen.add(n.id)
+    out.push({ id: n.id, x: n.x, y: n.y })
+    if (n.kind !== 'frame') continue
+    for (const other of nodes) {
+      if (seen.has(other.id) || !frameContains(n, other)) continue
+      seen.add(other.id)
+      out.push({ id: other.id, x: other.x, y: other.y })
+    }
+  }
+  return out
 }
 
 export function clampCanvasZoom(zoom: number): number {

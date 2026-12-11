@@ -13,7 +13,7 @@ const MOCK_TOPICS = [
     slug: 'swiss-kit',
     name: '瑞士纸感界面体系',
     description: '从色彩、版面到导出产品包的完整模块协作',
-    color: '#2563eb',
+    color: '#5e6fb5',
     status: 'active',
     tags: ['design', 'swiss'],
     sort_order: 1,
@@ -48,6 +48,24 @@ const MOCK_TOPICS = [
         updated_at: '2026-12-08T00:00:00Z',
       },
     ],
+    created_at: '2026-12-08T00:00:00Z',
+    updated_at: '2026-12-08T00:00:00Z',
+  },
+]
+
+const MOCK_TOPIC_WATCHES = [
+  {
+    id: 'wch_top_1',
+    target_kind: 'topic',
+    target_id: 'top_1',
+    name: '瑞士纸感研究',
+    urls: [],
+    keywords: [],
+    prompt: '',
+    schedule: 'daily',
+    enabled: true,
+    last_status: 'running',
+    unread_count: 0,
     created_at: '2026-12-08T00:00:00Z',
     updated_at: '2026-12-08T00:00:00Z',
   },
@@ -139,6 +157,12 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         )
       }
+      if (url.startsWith('/api/v1/research/watches')) {
+        return new Response(JSON.stringify({ items: MOCK_TOPIC_WATCHES }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
       if (url.startsWith('/api/v1/topics')) {
         return new Response(JSON.stringify({ items: MOCK_TOPICS }), {
           status: 200,
@@ -211,6 +235,19 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
 
     expect(screen.getByTestId('topics-page-body').className).toContain('pb-24')
     expect(screen.getByTestId('topic-card-top_1')).toHaveTextContent('1/2 模块已完成')
+
+    // #35 Moodboard collage cover: role=img wrapper, 2x2 grid, module thumbnails
+    const moodboard = screen.getByTestId('topic-moodboard-top_1')
+    expect(moodboard).toHaveAttribute('role', 'img')
+    expect(moodboard).toHaveAttribute('aria-label', '瑞士纸感界面体系 情绪板')
+    expect(moodboard.className).toContain('grid-cols-2')
+    expect(moodboard.querySelectorAll('img')).toHaveLength(1)
+    expect(moodboard.querySelectorAll('div').length).toBeGreaterThanOrEqual(4)
+
+    // #35 Research watch status dot reflects last_status=running
+    const watchDot = await screen.findByTestId('topic-research-dot-top_1')
+    expect(watchDot).toHaveAttribute('data-status', 'running')
+    expect(watchDot).toHaveAttribute('aria-label', '研究监控运行中')
 
     // Click into TopicModuleWorkspace
     fireEvent.click(screen.getByTestId('topic-open-btn-top_1'))

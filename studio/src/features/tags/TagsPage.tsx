@@ -1,45 +1,30 @@
 import { useMemo, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { LayoutGrid, List, Sparkles } from 'lucide-react'
-import {
-  createTagGroup,
-  deleteTag,
-  deleteTagGroup,
-  listTags,
-  mergeTags,
-  renameTag,
-  updateTagMeta,
-} from '../../api/endpoints/tags'
+import { listTags } from '../../api/endpoints/tags'
 import { buildLibraryUrl } from '../../app/router'
-import { Button } from '../../components/ui/Button'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { PageFrame } from '../../components/ui/PageFrame'
-import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
-import { useLibraryCraftT } from '../../i18n/libraryCraftCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
-import { emitWeftUndo } from '../vault/undoEvent'
+import { TagCloud } from './TagCloud'
 import { TagGalleryCard } from './TagGalleryCard'
 import { TagPreviewDrawer } from './TagPreviewDrawer'
 import { TagRow } from './TagRow'
+import { TagsPageActions, type TagsViewMode } from './TagsPageActions'
 import { TagsToolbar, type TagsSortMode } from './TagsToolbar'
-
-type TagsViewMode = 'gallery' | 'table'
+import { useTagActions } from './useTagActions'
 
 export function TagsPage() {
   const { t } = useI18n()
   const { ct } = useCraftT()
-  const { lct } = useLibraryCraftT()
-  const qc = useQueryClient()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
-  const setUndoBanner = useUIStore((s) => s.setUndoBanner)
   const setInspectorTab = useUIStore((s) => s.setInspectorTab)
   const setSelectedAssetId = useUIStore((s) => s.setSelectedAssetId)
-  const pushToast = useUIStore((s) => s.pushToast)
 
   const [viewMode, setViewMode] = useState<TagsViewMode>('gallery')
   const [sortBy, setSortBy] = useState<TagsSortMode>('usage')
@@ -47,6 +32,7 @@ export function TagsPage() {
   const [activeGroup, setActiveGroup] = useState<string>('all')
   const [previewTagKey, setPreviewTagKey] = useState<string | null>(null)
   const [draggingTagKey, setDraggingTagKey] = useState<string | null>(null)
+  const [cloudOpen, setCloudOpen] = useState(true)
 
   const tagsQuery = useQuery({
     queryKey: queryKeys.tags,
@@ -89,6 +75,11 @@ export function TagsPage() {
     })
   }, [activeGroup, filter, items, sortBy])
 
+  const cloudItems = useMemo(
+    () => [...items].sort((a, b) => b.count - a.count || a.key.localeCompare(b.key)),
+    [items],
+  )
+
   const urlTagParam = searchParams.get('tag')?.trim() || null
 
   const previewTag = useMemo(() => {
@@ -107,6 +98,11 @@ export function TagsPage() {
   }, [items, previewTagKey, urlTagParam])
 
   const activePreviewKey = previewTag?.key ?? previewTagKey
+
+  const { handleCreateGroup, handleDeleteGroup, handleDragMerge, makeTagHandlers } = useTagActions({
+    previewTagKey,
+    onPreviewTagChange: setPreviewTagKey,
+  })
 
   const closePreviewDrawer = () => {
     setPreviewTagKey(null)
@@ -133,87 +129,10 @@ export function TagsPage() {
     [ct],
   )
 
-  const invalidate = () => {
-    void qc.invalidateQueries({ queryKey: queryKeys.tags })
-    void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
-    void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
-  }
-
-  const handleCreateGroup = async (name: string, color: string) => {
-    try {
-      await createTagGroup({ name, color })
-      invalidate()
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
-    }
-  }
-
-  const handleDeleteGroup = async (groupId: string) => {
-    await deleteTagGroup(groupId)
+  const resetFilters = () => {
+    setFilter('')
     setActiveGroup('all')
-    invalidate()
   }
-
-  const handleDragMerge = async (sourceKey: string, targetKey: string) => {
-    if (daemonReadonly || !sourceKey || !targetKey || sourceKey === targetKey) return
-    try {
-      const res = await mergeTags([sourceKey], targetKey)
-      invalidate()
-      if (previewTagKey === sourceKey) setPreviewTagKey(targetKey)
-      pushToast({ tone: 'success', title: t('tags.mergedToast', { count: res.affected }) })
-      if (res.change_id) {
-        setUndoBanner({ changeId: res.change_id, summary: `#${sourceKey} ⇒ #${targetKey}` })
-      }
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
-    }
-  }
-
-  const makeTagHandlers = (tagKey: string, pinned?: boolean) => ({
-    onOpenPreview: () => setPreviewTagKey(tagKey),
-    onFilter: () => navigate(buildLibraryUrl({ q: `tag:${tagKey}` })),
-    onChangeGroup: async (groupId: string) => {
-      await updateTagMeta(tagKey, { group_id: groupId })
-      invalidate()
-    },
-    onTogglePin: async () => {
-      const nextPinned = !pinned
-      await updateTagMeta(tagKey, { pinned: nextPinned })
-      invalidate()
-      emitWeftUndo({
-        label: `#${tagKey}`,
-        undo: async () => {
-          await updateTagMeta(tagKey, { pinned: Boolean(pinned) })
-          invalidate()
-        },
-        redo: async () => {
-          await updateTagMeta(tagKey, { pinned: nextPinned })
-          invalidate()
-        },
-      })
-    },
-    onRename: async (nextName: string) => {
-      const res = await renameTag(tagKey, nextName)
-      invalidate()
-      if (previewTagKey === tagKey) setPreviewTagKey(nextName)
-      pushToast({ tone: 'success', title: t('tags.renamedToast', { count: res.affected }) })
-      if (res.change_id) setUndoBanner({ changeId: res.change_id, summary: `${tagKey} → ${nextName}` })
-    },
-    onMerge: async (targetName: string) => {
-      const res = await mergeTags([tagKey], targetName)
-      invalidate()
-      if (previewTagKey === tagKey) setPreviewTagKey(targetName)
-      pushToast({ tone: 'success', title: t('tags.mergedToast', { count: res.affected }) })
-      if (res.change_id) setUndoBanner({ changeId: res.change_id, summary: `${tagKey} ⇒ ${targetName}` })
-    },
-    onDelete: async () => {
-      const res = await deleteTag(tagKey)
-      invalidate()
-      if (previewTagKey === tagKey) setPreviewTagKey(null)
-      pushToast({ tone: 'success', title: t('tags.deletedToast', { count: res.affected }) })
-      if (res.change_id) setUndoBanner({ changeId: res.change_id, summary: `-#${tagKey}` })
-    },
-  })
 
   return (
     <div className="relative h-full min-h-0">
@@ -223,53 +142,17 @@ export function TagsPage() {
         subtitle={t('tags.subtitle')}
         bottomClearance
         actions={
-          <>
-            <SegmentedPill<TagsViewMode>
-              value={viewMode}
-              onChange={setViewMode}
-              size="xs"
-              ariaLabel={lct('tags.viewToggleAria')}
-              options={[
-                {
-                  value: 'gallery',
-                  label: ct('tags.viewGallery'),
-                  icon: <LayoutGrid className="h-3 w-3" />,
-                  testId: 'tags-view-gallery',
-                },
-                {
-                  value: 'table',
-                  label: ct('tags.viewTable'),
-                  icon: <List className="h-3 w-3" />,
-                  testId: 'tags-view-table',
-                },
-              ]}
-            />
-
-            <button
-              type="button"
-              onClick={() => navigate(buildLibraryUrl({ q: '-has:tag' }))}
-              className="inline-flex h-7 items-center gap-1.5 rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink-2)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
-            >
-              <span>{t('tags.untagged')}</span>
-              <span className="font-mono text-[11px] tabular-nums text-[var(--ink)]">
-                {untaggedCount}
-              </span>
-            </button>
-
-            {!daemonReadonly && (
-              <Button
-                size="sm"
-                variant="primary"
-                onClick={() => {
-                  setInspectorTab('ai')
-                  navigate(buildLibraryUrl({ q: '-has:tag' }))
-                }}
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>{t('tags.autoTagUntagged')}</span>
-              </Button>
-            )}
-          </>
+          <TagsPageActions
+            viewMode={viewMode}
+            onChangeView={setViewMode}
+            untaggedCount={untaggedCount}
+            readOnly={daemonReadonly}
+            onOpenUntagged={() => navigate(buildLibraryUrl({ q: '-has:tag' }))}
+            onAutoTagUntagged={() => {
+              setInspectorTab('ai')
+              navigate(buildLibraryUrl({ q: '-has:tag' }))
+            }}
+          />
         }
         toolbar={
           <TagsToolbar
@@ -284,14 +167,29 @@ export function TagsPage() {
             readOnly={daemonReadonly}
             onSelectGroup={setActiveGroup}
             onCreateGroup={handleCreateGroup}
-            onDeleteGroup={handleDeleteGroup}
+            onDeleteGroup={async (groupId) => {
+              await handleDeleteGroup(groupId)
+              setActiveGroup('all')
+            }}
             onChangeSort={setSortBy}
             onChangeFilter={setFilter}
           />
         }
       >
+        <TagCloud
+          items={cloudItems}
+          open={cloudOpen}
+          onToggle={() => setCloudOpen((prev) => !prev)}
+          onSelectTag={setPreviewTagKey}
+        />
+
         {filtered.length === 0 ? (
-          <div className="py-12 text-center text-xs text-[var(--ink-3)]">{t('tags.empty')}</div>
+          <EmptyState
+            variant="filtered"
+            testId="tags-empty"
+            title={t('tags.empty')}
+            action={{ label: t('common.clear'), onClick: resetFilters }}
+          />
         ) : viewMode === 'gallery' ? (
           <div
             data-testid="tags-gallery-grid"
@@ -299,7 +197,7 @@ export function TagsPage() {
           >
             {filtered.map((tag) => {
               const grp = tag.group_id ? groupMap.get(tag.group_id) : undefined
-              const handlers = makeTagHandlers(tag.key, tag.pinned)
+              const handlers = makeTagHandlers(tag)
               return (
                 <TagGalleryCard
                   key={tag.key}
@@ -312,6 +210,7 @@ export function TagsPage() {
                   onOpenPreview={handlers.onOpenPreview}
                   onFilter={handlers.onFilter}
                   onTogglePin={handlers.onTogglePin}
+                  onChangeColor={handlers.onChangeColor}
                   onRename={handlers.onRename}
                   onMerge={handlers.onMerge}
                   onDelete={handlers.onDelete}
@@ -332,7 +231,7 @@ export function TagsPage() {
             </div>
             <div className="divide-y divide-[var(--line)]">
               {filtered.map((tag) => {
-                const handlers = makeTagHandlers(tag.key, tag.pinned)
+                const handlers = makeTagHandlers(tag)
                 return (
                   <TagRow
                     key={tag.key}
@@ -342,6 +241,7 @@ export function TagsPage() {
                     onOpenPreview={handlers.onOpenPreview}
                     onFilter={handlers.onFilter}
                     onChangeGroup={handlers.onChangeGroup}
+                    onChangeColor={handlers.onChangeColor}
                     onTogglePin={handlers.onTogglePin}
                     onRename={handlers.onRename}
                     onMerge={handlers.onMerge}
@@ -356,7 +256,7 @@ export function TagsPage() {
 
       {previewTag && (() => {
         const grp = previewTag.group_id ? groupMap.get(previewTag.group_id) : undefined
-        const handlers = makeTagHandlers(previewTag.key, previewTag.pinned)
+        const handlers = makeTagHandlers(previewTag)
         return (
           <TagPreviewDrawer
             key={previewTag.key}
@@ -371,6 +271,7 @@ export function TagsPage() {
               navigate(buildLibraryUrl({ q: `tag:${previewTag.key}`, asset: asset.id }))
             }}
             onTogglePin={handlers.onTogglePin}
+            onChangeColor={handlers.onChangeColor}
             onRename={handlers.onRename}
             onMerge={handlers.onMerge}
             onDelete={handlers.onDelete}

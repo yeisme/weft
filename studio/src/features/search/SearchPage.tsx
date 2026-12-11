@@ -1,164 +1,75 @@
-import { useEffect, useMemo, useState } from 'react'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useCallback, useMemo } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Clock, FolderPlus, Loader2, Search, X } from 'lucide-react'
-import {
-  globalSearch,
-  searchQueryKeys,
-  type SearchHitDTO,
-  type SearchScope,
-} from '../../api/endpoints/search'
-import { getVaultFacets } from '../../api/endpoints/vault'
+import type { SearchHitDTO, SearchScope } from '../../api/endpoints/search'
 import { Button } from '../../components/ui/Button'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { PageFrame } from '../../components/ui/PageFrame'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useI18n } from '../../i18n'
-import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
-import {
-  countActiveSearchFilters,
-  EMPTY_SEARCH_FILTERS,
-  SearchFilterPopover,
-  type SearchFilterState,
-} from './SearchFilterPopover'
-import { SearchResultCard } from './SearchResultCard'
-
-const RECENT_STORAGE_KEY = 'weft-recent-searches'
-const MAX_RECENT = 8
-
-function loadRecentSearches(): string[] {
-  try {
-    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(RECENT_STORAGE_KEY) : null
-    if (!raw) return []
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed.filter((s): s is string => typeof s === 'string') : []
-  } catch {
-    return []
-  }
-}
-
-function saveRecentSearches(items: string[]): void {
-  try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(items.slice(0, MAX_RECENT)))
-    }
-  } catch {
-    // Ignore storage quota errors.
-  }
-}
-
-function parseScope(raw: string | null): SearchScope {
-  const valid: readonly SearchScope[] = [
-    'all',
-    'assets',
-    'tasks',
-    'topics',
-    'projects',
-    'digests',
-    'tags',
-  ]
-  return raw && valid.includes(raw as SearchScope) ? (raw as SearchScope) : 'all'
-}
+import { EMPTY_SEARCH_FILTERS, SearchFilterPopover } from './SearchFilterPopover'
+import { SearchPreviewPane } from './SearchPreviewPane'
+import { SearchResultGroups } from './SearchResultGroups'
+import { useGlobalSearch } from './useGlobalSearch'
+import { useSearchKeyboard } from './useSearchKeyboard'
 
 export function SearchPage() {
   const { t } = useI18n()
   const navigate = useNavigate()
-  const [searchParams, setSearchParams] = useSearchParams()
-
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const openSmartFolderModal = useUIStore((s) => s.openSmartFolderModal)
 
-  const urlQuery = searchParams.get('q') ?? ''
-  const urlScope = parseScope(searchParams.get('scope'))
-
-  const [draft, setDraft] = useState(urlQuery)
-  const [lastUrlQuery, setLastUrlQuery] = useState(urlQuery)
-  if (urlQuery !== lastUrlQuery) {
-    setLastUrlQuery(urlQuery)
-    setDraft(urlQuery)
-  }
-
-  const [filters, setFilters] = useState<SearchFilterState>(EMPTY_SEARCH_FILTERS)
-  const [recentCleared, setRecentCleared] = useState(false)
-  const [storedRecent, setStoredRecent] = useState<string[]>(() => loadRecentSearches())
-
-  const facetsQuery = useQuery({
-    queryKey: queryKeys.vaultFacets,
-    queryFn: ({ signal }) => getVaultFacets(signal),
-    staleTime: 30_000,
-  })
+  const {
+    urlQuery,
+    urlScope,
+    draft,
+    setDraft,
+    filters,
+    setFilters,
+    recent,
+    clearRecent,
+    commitSearch,
+    runSearch,
+    searchQuery,
+    hits,
+    counts,
+    total,
+    shouldFetch,
+    activeFilterCount,
+    paletteColors,
+    buildSmartFolderExpr,
+    setScope,
+  } = useGlobalSearch()
 
   const activeQuery = urlQuery.trim()
-  const activeFilterCount = countActiveSearchFilters(filters)
-  const shouldFetch = Boolean(activeQuery || activeFilterCount > 0 || urlScope !== 'all')
 
-  const recent = useMemo(() => {
-    if (recentCleared && !activeQuery) return []
-    if (!activeQuery) return storedRecent
-    return [activeQuery, ...storedRecent.filter((item) => item !== activeQuery)].slice(
-      0,
-      MAX_RECENT,
-    )
-  }, [activeQuery, recentCleared, storedRecent])
-
-  useEffect(() => {
-    if (!activeQuery) return
-    saveRecentSearches(recent)
-  }, [activeQuery, recent])
-
-  const searchParamsObj = useMemo(
-    () => ({
-      q: activeQuery || undefined,
-      scope: urlScope,
-      stage: filters.stage || undefined,
-      media_kind: filters.media_kind || undefined,
-      source: filters.source || undefined,
-      min_rating: filters.min_rating > 0 ? filters.min_rating : undefined,
-      color: filters.color || undefined,
-      limit: 40,
-    }),
-    [activeQuery, filters, urlScope],
+  const handleOpenHit = useCallback(
+    (hit: SearchHitDTO) => {
+      if (hit.route) navigate(hit.route)
+    },
+    [navigate],
   )
 
-  const searchQuery = useQuery({
-    queryKey: searchQueryKeys.query(searchParamsObj),
-    queryFn: ({ signal }) => globalSearch(searchParamsObj, signal),
-    enabled: shouldFetch,
-    placeholderData: keepPreviousData,
-    staleTime: 8_000,
-    retry: false,
+  const flatIds = useMemo(() => hits.map((hit) => hit.id), [hits])
+  const handleOpenId = useCallback(
+    (id: string) => {
+      const hit = hits.find((h) => h.id === id)
+      if (hit) handleOpenHit(hit)
+    },
+    [hits, handleOpenHit],
+  )
+
+  const { activeId, setActiveId, onKeyDown } = useSearchKeyboard({
+    flatIds,
+    onOpen: handleOpenId,
+    enabled: hits.length > 0,
   })
 
-  const commitSearch = (nextQ: string, nextScope: SearchScope = urlScope) => {
-    const clean = nextQ.trim()
-    if (clean) {
-      setRecentCleared(false)
-      setStoredRecent((prev) => {
-        const next = [clean, ...prev.filter((item) => item !== clean)].slice(0, MAX_RECENT)
-        saveRecentSearches(next)
-        return next
-      })
-    }
-    const sp = new URLSearchParams()
-    if (clean) sp.set('q', clean)
-    if (nextScope !== 'all') sp.set('scope', nextScope)
-    setSearchParams(sp, { replace: true })
-  }
-
-  const buildSmartFolderExpr = (): string => {
-    const parts: string[] = []
-    if (activeQuery) parts.push(activeQuery)
-    if (filters.stage) parts.push(`stage:${filters.stage}`)
-    if (filters.media_kind) parts.push(`type:${filters.media_kind}`)
-    if (filters.source) parts.push(`source:${filters.source}`)
-    if (filters.min_rating > 0) parts.push(`rating:>=${filters.min_rating}`)
-    if (filters.color) parts.push(`color:${filters.color}`)
-    return parts.join(' ').trim()
-  }
-
-  const counts = searchQuery.data?.counts
-  const hits = searchQuery.data?.hits ?? []
-  const total = searchQuery.data?.total ?? 0
+  const activeHit = useMemo(
+    () => hits.find((hit) => hit.id === activeId) ?? hits[0] ?? null,
+    [hits, activeId],
+  )
 
   const scopeOptions = useMemo(
     () =>
@@ -173,10 +84,6 @@ export function SearchPage() {
       ] as const,
     [counts, shouldFetch, t, total],
   )
-
-  const handleOpenHit = (hit: SearchHitDTO) => {
-    if (hit.route) navigate(hit.route)
-  }
 
   return (
     <PageFrame
@@ -205,7 +112,6 @@ export function SearchPage() {
       }
       toolbar={
         <div className="flex w-full flex-col gap-2.5">
-          {/* Large Spotlight Input + Zero-Shift Downward Filter Popover */}
           <form
             onSubmit={(e) => {
               e.preventDefault()
@@ -221,8 +127,9 @@ export function SearchPage() {
                 onChange={(e) => {
                   const val = e.target.value
                   setDraft(val)
-                  commitSearch(val, urlScope)
+                  runSearch(val, urlScope)
                 }}
+                onKeyDown={onKeyDown}
                 placeholder={t('search.inputPlaceholder')}
                 className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
               />
@@ -232,7 +139,7 @@ export function SearchPage() {
                   aria-label={t('common.clear')}
                   onClick={() => {
                     setDraft('')
-                    commitSearch('', urlScope)
+                    runSearch('', urlScope)
                   }}
                   className="rounded-full p-1 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
                 >
@@ -243,19 +150,18 @@ export function SearchPage() {
 
             <SearchFilterPopover
               filters={filters}
-              paletteColors={facetsQuery.data?.top_colors}
+              paletteColors={paletteColors}
               onChange={setFilters}
               onReset={() => setFilters(EMPTY_SEARCH_FILTERS)}
             />
           </form>
 
-          {/* Entity Scope SegmentedPill with live counts */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="overflow-x-auto">
               <SegmentedPill
                 size="xs"
                 value={urlScope}
-                onChange={(next) => commitSearch(draft, next)}
+                onChange={setScope}
                 options={scopeOptions}
                 ariaLabel={t('search.scopeAria')}
               />
@@ -269,8 +175,7 @@ export function SearchPage() {
         </div>
       }
     >
-      <div className="mx-auto max-w-4xl space-y-4 pb-24">
-        {/* Recent Searches */}
+      <div className="mx-auto max-w-5xl space-y-4">
         {recent.length > 0 && (
           <div data-testid="search-recent-bar" className="flex flex-wrap items-center gap-1.5">
             <span className="inline-flex items-center gap-1 text-[11px] text-[var(--ink-3)]">
@@ -294,11 +199,7 @@ export function SearchPage() {
             <button
               type="button"
               data-testid="search-recent-clear"
-              onClick={() => {
-                setRecentCleared(true)
-                setStoredRecent([])
-                saveRecentSearches([])
-              }}
+              onClick={clearRecent}
               className="px-1.5 text-[11px] text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
             >
               {t('search.clearRecent')}
@@ -306,35 +207,44 @@ export function SearchPage() {
           </div>
         )}
 
-        {/* Results */}
-        {!shouldFetch ? (
-          <div className="rounded-[14px] border border-dashed border-[var(--line)] bg-[var(--bg-surface)]/50 px-6 py-14 text-center text-xs text-[var(--ink-3)]">
-            {t('search.emptyPrompt')}
-          </div>
-        ) : searchQuery.isFetching && hits.length === 0 ? (
-          <div className="flex items-center justify-center gap-2 py-14 text-xs text-[var(--ink-3)]">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            <span>{t('search.instantSearching')}</span>
-          </div>
-        ) : hits.length === 0 ? (
-          <div
-            data-testid="search-empty-results"
-            className="rounded-[14px] border border-dashed border-[var(--line)] bg-[var(--bg-surface)]/50 px-6 py-14 text-center text-xs text-[var(--ink-3)]"
-          >
-            {t('search.emptyResults')}
-          </div>
-        ) : (
-          <div data-testid="search-results-list" className="space-y-2">
-            {hits.map((hit) => (
-              <SearchResultCard
-                key={`${hit.entity_kind}-${hit.id}`}
-                hit={hit}
-                query={activeQuery}
-                onOpen={handleOpenHit}
+        <div className="grid grid-cols-1 gap-4 pb-24 lg:grid-cols-[minmax(0,1fr)_380px]">
+          <div className="min-w-0 space-y-3">
+            {!shouldFetch ? (
+              <EmptyState
+                variant="region"
+                icon={<Search className="h-4 w-4" />}
+                title={t('search.emptyPrompt')}
               />
-            ))}
+            ) : searchQuery.isFetching && hits.length === 0 ? (
+              <div className="flex items-center justify-center gap-2 py-14 text-xs text-[var(--ink-3)]">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>{t('search.instantSearching')}</span>
+              </div>
+            ) : hits.length === 0 ? (
+              <EmptyState
+                variant="filtered"
+                testId="search-empty-results"
+                title={t('search.emptyResults')}
+                action={{ label: t('search.clearRecent'), onClick: clearRecent, variant: 'secondary' }}
+              />
+            ) : (
+              <SearchResultGroups
+                hits={hits}
+                query={activeQuery}
+                activeId={activeId}
+                onOpen={handleOpenHit}
+                onHover={setActiveId}
+              />
+            )}
           </div>
-        )}
+
+          <SearchPreviewPane
+            hit={activeHit}
+            query={activeQuery}
+            onOpen={handleOpenHit}
+            t={t}
+          />
+        </div>
       </div>
     </PageFrame>
   )

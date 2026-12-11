@@ -1,34 +1,27 @@
 import { useCallback, useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { FolderOpen, LayoutDashboard, Pencil, Pin, Plus, Radar, Trash2 } from 'lucide-react'
-import { listProjects } from '../../api/endpoints/projects'
-import { listTasks, tasksQueryKeys } from '../../api/endpoints/tasks'
-import {
-  listTopics,
-  topicsQueryKeys,
-  type TopicDTO,
-  type TopicModuleDTO,
-} from '../../api/endpoints/topics'
-import { listAssets } from '../../api/endpoints/vault'
-import type { AssetDTO, CreatorProjectDTO } from '../../api/types.gen'
+import type { TopicDTO, TopicModuleDTO } from '../../api/endpoints/topics'
 import { buildBuildUrl, buildLibraryUrl } from '../../app/router'
 import { Button } from '../../components/ui/Button'
 import { ContextMenu, useContextMenu, type ContextMenuItem } from '../../components/ui/ContextMenu'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { PageFrame } from '../../components/ui/PageFrame'
 import { useI18n } from '../../i18n'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
-import { queryKeys } from '../../state/queryClient'
+import { useM18SpacesT } from '../../i18n/m18SpacesCopy'
 import { useUIStore } from '../../state/ui'
 import { ResearchWatchModal } from './ResearchWatchModal'
 import { TopicBentoCard } from './TopicBentoCard'
 import { ModuleEditModal, TopicEditModal } from './TopicModals'
 import { TopicModuleWorkspace } from './TopicModuleWorkspace'
 import { useTopicsPageActions } from './useTopicsPageActions'
+import { useTopicsPageData } from './useTopicsPageData'
 
 export function TopicsPage() {
   const { t } = useI18n()
   const { st } = useM13SpatialT()
+  const spt = useM18SpacesT()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
@@ -44,65 +37,23 @@ export function TopicsPage() {
   const [watchTargetTopic, setWatchTargetTopic] = useState<TopicDTO | null>(null)
   const ctxMenu = useContextMenu<TopicDTO>()
 
-  const topicsQuery = useQuery({
-    queryKey: topicsQueryKeys.all,
-    queryFn: ({ signal }) => listTopics(signal),
-  })
-  const tasksQuery = useQuery({
-    queryKey: tasksQueryKeys.all,
-    queryFn: ({ signal }) => listTasks(undefined, signal),
-    staleTime: 15_000,
-  })
-  const projectsQuery = useQuery({
-    queryKey: queryKeys.projectsAll,
-    queryFn: ({ signal }) => listProjects(undefined, signal),
-    staleTime: 20_000,
-  })
-  const assetsQuery = useQuery({
-    queryKey: queryKeys.vaultAssets({ limit: 48 }),
-    queryFn: ({ signal }) => listAssets({ limit: 48 }, signal),
-    staleTime: 30_000,
-  })
+  const {
+    topics,
+    projects,
+    assets,
+    assetsById,
+    projectsById,
+    taskStatsByTopic,
+    activeTopic,
+    topicTasks,
+    watchStatusByTopic,
+    thumbnailsByTopic,
+  } = useTopicsPageData(searchParams)
 
-  const topics = useMemo(() => topicsQuery.data?.items ?? [], [topicsQuery.data?.items])
-  const allTasks = useMemo(() => tasksQuery.data?.items ?? [], [tasksQuery.data?.items])
-  const projects = useMemo(() => projectsQuery.data?.items ?? [], [projectsQuery.data?.items])
-  const assets = useMemo(() => assetsQuery.data?.items ?? [], [assetsQuery.data?.items])
-
-  const urlTopicId = searchParams.get('topic')
   const urlModuleId = searchParams.get('module')
   const urlDigestId = searchParams.get('digest')
   const topicModalOpen = topicModal.open || (!daemonReadonly && searchParams.get('new') === '1')
   const topicModalTarget = topicModal.open ? topicModal.topic : null
-
-  const activeTopic = useMemo(() => {
-    if (urlTopicId) {
-      const found = topics.find((tp) => tp.id === urlTopicId)
-      if (found) return found
-    }
-    if (urlModuleId) {
-      return topics.find((tp) => (tp.modules ?? []).some((m) => m.id === urlModuleId)) ?? null
-    }
-    return null
-  }, [topics, urlModuleId, urlTopicId])
-
-  const assetsById = useMemo(() => new Map<string, AssetDTO>(assets.map((a) => [a.id, a])), [assets])
-  const projectsById = useMemo(
-    () => new Map<string, CreatorProjectDTO>(projects.map((p) => [p.id, p])),
-    [projects],
-  )
-
-  const taskStatsByTopic = useMemo(() => {
-    const map = new Map<string, { open: number; total: number }>()
-    for (const tk of allTasks) {
-      if (!tk.topic_id) continue
-      const cur = map.get(tk.topic_id) ?? { open: 0, total: 0 }
-      cur.total += 1
-      if (tk.status !== 'done') cur.open += 1
-      map.set(tk.topic_id, cur)
-    }
-    return map
-  }, [allTasks])
 
   const openTopic = useCallback(
     (topicId: string) => {
@@ -124,11 +75,6 @@ export function TopicsPage() {
   }, [searchParams, setSearchParams])
 
   const actions = useTopicsPageActions(activeTopic, closeTopic)
-
-  const topicTasks = useMemo(
-    () => (activeTopic ? allTasks.filter((tk) => tk.topic_id === activeTopic.id) : []),
-    [activeTopic, allTasks],
-  )
 
   const contextItems = useMemo<ContextMenuItem[]>(() => {
     const topic = ctxMenu.menu.data
@@ -225,21 +171,18 @@ export function TopicsPage() {
           }
         >
           {topics.length === 0 ? (
-            <div className="mx-auto my-12 max-w-md rounded-[16px] border border-[var(--line)] bg-[var(--bg-surface)] p-6 text-center weft-card">
-              <p className="text-xs leading-relaxed text-[var(--ink-2)]">{t('topics.emptyTopics')}</p>
-              {!daemonReadonly && (
-                <div className="mt-4">
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    onClick={() => setTopicModal({ open: true, topic: null })}
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>{t('topics.newTopic')}</span>
-                  </Button>
-                </div>
-              )}
-            </div>
+            <EmptyState
+              variant="region"
+              testId="topics-empty-state"
+              icon={<LayoutDashboard className="h-4 w-4" />}
+              title={t('topics.emptyTopics')}
+              body={spt('topicsEmptyBody')}
+              action={
+                daemonReadonly
+                  ? undefined
+                  : { label: spt('topicsNewFirst'), onClick: () => setTopicModal({ open: true, topic: null }) }
+              }
+            />
           ) : (
             <div
               data-testid="topics-bento-grid"
@@ -263,6 +206,8 @@ export function TopicsPage() {
                     onEdit={() => setTopicModal({ open: true, topic })}
                     onOpenResearch={() => setWatchTargetTopic(topic)}
                     onContextMenu={(e) => ctxMenu.openMenu(e, topic)}
+                    thumbnails={thumbnailsByTopic.get(topic.id)}
+                    watchStatus={watchStatusByTopic.get(topic.id) ?? null}
                   />
                 )
               })}

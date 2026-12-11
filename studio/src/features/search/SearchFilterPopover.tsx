@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { RotateCcw, SlidersHorizontal, Star } from 'lucide-react'
+import { findPaperSwatch, getSwatchLabel, PAPER_SWATCH_HEXES } from '../../design/swatches'
 import { useI18n } from '../../i18n'
 
 export interface SearchFilterState {
@@ -28,8 +29,6 @@ export function countActiveSearchFilters(filters: SearchFilterState): number {
   return n
 }
 
-const SWATCH_COLORS = ['#2563eb', '#059669', '#c27803', '#dc2626', '#475569', '#141413'] as const
-
 interface SearchFilterPopoverProps {
   filters: SearchFilterState
   paletteColors?: string[]
@@ -43,7 +42,7 @@ export function SearchFilterPopover({
   onChange,
   onReset,
 }: SearchFilterPopoverProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
   const activeCount = countActiveSearchFilters(filters)
@@ -93,7 +92,7 @@ export function SearchFilterPopover({
   ] as const
 
   const ratings = [0, 3, 4, 5] as const
-  const colors = paletteColors && paletteColors.length > 0 ? paletteColors.slice(0, 8) : SWATCH_COLORS
+  const colors = paletteColors && paletteColors.length > 0 ? paletteColors.slice(0, 8) : PAPER_SWATCH_HEXES
 
   const pillCls = (active: boolean) =>
     `inline-flex h-6 items-center gap-1 rounded-[7px] border px-2 text-[11px] transition-colors cursor-pointer ${
@@ -131,7 +130,7 @@ export function SearchFilterPopover({
         <div
           data-testid="search-filter-popover"
           data-popover-open="true"
-          className="absolute right-0 top-full z-[75] mt-2 w-[340px] space-y-3 rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-3.5 text-xs shadow-[var(--shadow-float)]"
+          className="absolute right-0 top-full z-[80] mt-2 w-[340px] space-y-3 rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-3.5 text-xs shadow-[var(--shadow-float)]"
         >
           <div className="flex items-center justify-between border-b border-[var(--line)] pb-2">
             <span className="font-semibold text-[var(--ink)]">{t('search.filterBtn')}</span>
@@ -238,6 +237,7 @@ export function SearchFilterPopover({
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                 <button
                   type="button"
+                  data-testid="search-filter-color-any"
                   onClick={() => onChange({ ...filters, color: '' })}
                   className={pillCls(!filters.color)}
                 >
@@ -247,7 +247,8 @@ export function SearchFilterPopover({
                   <button
                     key={hex}
                     type="button"
-                    aria-label={hex}
+                    data-testid={`search-filter-color-${findPaperSwatch(hex)?.id ?? hex}`}
+                    aria-label={getSwatchLabel(hex, locale) || hex}
                     onClick={() =>
                       onChange({ ...filters, color: filters.color === hex ? '' : hex })
                     }

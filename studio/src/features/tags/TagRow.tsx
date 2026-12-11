@@ -6,6 +6,8 @@ import { CustomSelect, type CustomSelectOption } from '../../components/ui/Custo
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
 import { useLibraryCraftT } from '../../i18n/libraryCraftCopy'
+import { useM18SpacesT } from '../../i18n/m18SpacesCopy'
+import { TagPalettePicker } from './TagPalettePicker'
 
 interface TagRowProps {
   tag: TagWithPreviewDTO
@@ -14,6 +16,7 @@ interface TagRowProps {
   onOpenPreview: () => void
   onFilter: () => void
   onChangeGroup: (groupId: string) => Promise<void>
+  onChangeColor?: (hex: string) => Promise<void>
   onTogglePin: () => Promise<void>
   onRename: (nextName: string) => Promise<void>
   onMerge: (targetName: string) => Promise<void>
@@ -27,6 +30,7 @@ export function TagRow({
   onOpenPreview,
   onFilter,
   onChangeGroup,
+  onChangeColor,
   onTogglePin,
   onRename,
   onMerge,
@@ -35,8 +39,10 @@ export function TagRow({
   const { t } = useI18n()
   const { ct } = useCraftT()
   const { lct } = useLibraryCraftT()
+  const spt = useM18SpacesT()
   const [mode, setMode] = useState<'idle' | 'rename' | 'merge'>('idle')
   const [draft, setDraft] = useState('')
+  const [paletteOpen, setPaletteOpen] = useState(false)
 
   const palette = (tag.palette ?? []).slice(0, 3)
 
@@ -113,6 +119,35 @@ export function TagRow({
                 ))}
               </span>
             )}
+            {!readOnly && onChangeColor && (
+              <button
+                type="button"
+                data-testid={`tag-row-palette-trigger-${tag.key}`}
+                title={spt('tagColorLabel')}
+                aria-label={spt('tagColorLabel')}
+                aria-expanded={paletteOpen}
+                onClick={() => setPaletteOpen((prev) => !prev)}
+                className="inline-flex shrink-0 items-center gap-1 rounded-[4px] px-1 py-0.5 cursor-pointer hover:bg-[var(--bg-hover)]"
+              >
+                <span
+                  className="h-2 w-2 rounded-full border border-[var(--line-strong)]"
+                  style={{ backgroundColor: tag.color || 'transparent' }}
+                />
+              </button>
+            )}
+          </div>
+        )}
+        {paletteOpen && !readOnly && onChangeColor && (
+          <div className="mt-1.5">
+            <TagPalettePicker
+              value={tag.color}
+              compact
+              testIdPrefix={`tag-palette-row-${tag.key}`}
+              onChange={(hex) => {
+                setPaletteOpen(false)
+                void onChangeColor(hex)
+              }}
+            />
           </div>
         )}
       </div>

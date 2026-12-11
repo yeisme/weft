@@ -215,7 +215,7 @@ export function TagCooccurrenceMatrix({ pairs, onSelectPair }: TagCooccurrenceMa
                       style={
                         count > 0
                           ? {
-                              backgroundColor: `color-mix(in srgb, var(--chart-1, #2563eb) ${Math.round(opacity * 100)}%, var(--bg-canvas))`,
+                              backgroundColor: `color-mix(in srgb, var(--chart-1) ${Math.round(opacity * 100)}%, var(--bg-canvas))`,
                             }
                           : undefined
                       }

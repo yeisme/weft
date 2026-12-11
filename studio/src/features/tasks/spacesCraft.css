@@ -1,0 +1,90 @@
+/*
+ * Lane 5 private craft styles (#33/#34): paper sticky tokens, frame breathing dot and the
+ * bottom-right glass zoom island. Tokens are scoped per theme exactly as the M18 blueprint
+ * table (blueprint lines 662–667); `--ink` >= 10.03:1 and `--ink-2` >= 5.19:1 on all 20 combos.
+ */
+
+[data-theme='light'] {
+  --note-cream: #f6edd6;
+  --note-sage: #e2ebdc;
+  --note-mist: #dfe7ef;
+  --note-clay: #f1ddd3;
+}
+[data-theme='sage'] {
+  --note-cream: #f4eed9;
+  --note-sage: #dde9dc;
+  --note-mist: #dde6ec;
+  --note-clay: #efded5;
+}
+[data-theme='sand'] {
+  --note-cream: #f7ecd3;
+  --note-sage: #e1e8d6;
+  --note-mist: #dde4ea;
+  --note-clay: #f1dccf;
+}
+[data-theme='dark'] {
+  --note-cream: #3a3426;
+  --note-sage: #283328;
+  --note-mist: #26303b;
+  --note-clay: #3b2b27;
+}
+[data-theme='midnight'] {
+  --note-cream: #3a3627;
+  --note-sage: #253429;
+  --note-mist: #243246;
+  --note-clay: #3a2a30;
+}
+
+/* Derived lines/dots: a slightly darker ink wash over each paper so the card edge reads on paper. */
+:root {
+  --note-cream-line: color-mix(in srgb, var(--ink) 14%, transparent);
+  --note-sage-line: color-mix(in srgb, var(--ok) 38%, transparent);
+  --note-mist-line: color-mix(in srgb, var(--signal) 32%, transparent);
+  --note-clay-line: color-mix(in srgb, var(--danger) 30%, transparent);
+  --note-cream-dot: color-mix(in srgb, var(--star) 70%, var(--ink));
+  --note-sage-dot: var(--ok);
+  --note-mist-dot: var(--signal);
+  --note-clay-dot: var(--danger);
+}
+
+@layer components {
+  /* Research watch "running" breathing dot (#35) — static under reduced motion. */
+  .weft-breathe-dot {
+    animation: weft-breathe 2.4s ease-in-out infinite;
+  }
+  @keyframes weft-breathe {
+    0%,
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 0.45;
+      transform: scale(0.78);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .weft-breathe-dot {
+      animation: none;
+    }
+  }
+
+  /* Bottom-right Apple-Maps glass zoom island (#33). */
+  .weft-canvas-island {
+    background: var(--bg-glass-strong);
+    -webkit-backdrop-filter: blur(20px) saturate(1.4);
+    backdrop-filter: blur(20px) saturate(1.4);
+    box-shadow:
+      inset 0 1px 0 var(--specular-top),
+      var(--shadow-float);
+  }
+
+  /* Paper sticky note surface: a faint top highlight only (grain comes from the stage's .weft-paper). */
+  .weft-sticky {
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.1), transparent 42%);
+  }
+  [data-theme='dark'] .weft-sticky,
+  [data-theme='midnight'] .weft-sticky {
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent 42%);
+  }
+}

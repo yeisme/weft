@@ -367,8 +367,14 @@ describe('TasksPage (/tasks) — Infinite Spatial Canvas & Compact Checklist', (
       expect(calls.some((c) => c.method === 'POST' && c.url === '/api/v1/canvas/nodes')).toBe(true)
     })
 
-    // Click edge to delete connector
-    fireEvent.click(screen.getByTestId('canvas-edge-ce_1'))
+    // Click edge SELECTS the connector (#34); no DELETE request fires until Delete is pressed
+    const edgeHit = screen.getByTestId('canvas-edge-ce_1')
+    fireEvent.click(edgeHit)
+    expect(edgeHit).toHaveAttribute('data-selected', 'true')
+    expect(screen.getByTestId('canvas-edge-selected-ce_1')).toBeInTheDocument()
+    expect(calls.some((c) => c.method === 'DELETE' && c.url === '/api/v1/canvas/edges/ce_1')).toBe(false)
+    // Delete key removes it (undoable) — M18 contract
+    fireEvent.keyDown(window, { key: 'Delete' })
     await waitFor(() => {
       expect(calls.some((c) => c.method === 'DELETE' && c.url === '/api/v1/canvas/edges/ce_1')).toBe(true)
     })
