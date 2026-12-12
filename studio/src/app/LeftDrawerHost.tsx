@@ -136,7 +136,7 @@ export function LeftDrawerHost() {
               scheduleClose()
             }
           }}
-          className="bg-[var(--bg-surface)] border border-[var(--line-strong)] shadow-[var(--shadow-float)] fixed inset-y-3 left-3 z-40 flex w-[232px] flex-col overflow-hidden rounded-[18px] transition-transform duration-[var(--dur-drawer)] ease-[var(--ease-spring)]"
+          className="bg-[var(--bg-surface)] border border-[var(--line-strong)] shadow-[var(--shadow-float)] fixed top-[62px] bottom-2.5 left-2.5 z-40 flex w-[232px] flex-col overflow-hidden rounded-[18px] transition-transform duration-[var(--dur-drawer)] ease-[var(--ease-spring)]"
         >
           <LeftRail
             mode="peek"

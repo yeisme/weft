@@ -12,7 +12,7 @@ import { useShellT } from '../i18n/m18ShellCopy'
 import { useUIStore, type InspectorTab } from '../state/ui'
 import { EdgePeekHandle } from './EdgePeekHandle'
 import { VaultOverviewPanel } from './VaultOverviewPanel'
-import { buildLibraryUrl, type LibraryUrlParams } from './router'
+import { buildLibraryUrl, hasRightDetailsPanel, type LibraryUrlParams } from './router'
 
 const AssetInspector = lazy(() =>
   import('../features/vault/AssetInspector').then((m) => ({ default: m.AssetInspector })),
@@ -47,7 +47,7 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
   // so unlike other routes it is a first-class tab and is never swapped for the Agent tab.
   const { pathname } = useLocation()
   const isBuildRoute = pathname === '/build' || pathname.startsWith('/build/')
-  const detailsIsPanel = isLibraryRoute || isBuildRoute
+  const detailsIsPanel = isLibraryRoute || hasRightDetailsPanel(pathname)
 
   const rightDrawerMode = useUIStore((s) => s.rightDrawerMode)
   const rightDrawerPeeking = useUIStore((s) => s.rightDrawerPeeking)

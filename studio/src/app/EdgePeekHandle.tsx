@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Tooltip } from '../components/ui/Tooltip'
 
 export interface EdgePeekHandleProps {
@@ -69,7 +70,7 @@ export function EdgePeekHandle({
         aria-hidden="true"
         onMouseEnter={onZoneEnter}
         onMouseLeave={onZoneLeave}
-        className={`fixed bottom-3 top-3 z-30 w-[6px] ${isLeft ? 'left-0' : 'right-0'}`}
+        className={`fixed bottom-3 top-[62px] z-30 w-[6px] ${isLeft ? 'left-0' : 'right-0'}`}
       />
 
       {!peeking && (
@@ -81,9 +82,13 @@ export function EdgePeekHandle({
             onMouseEnter={onZoneEnter}
             onMouseLeave={onZoneLeave}
             onClick={onOpen}
-            className={`fixed top-1/2 z-30 flex h-[64px] -translate-y-1/2 flex-col items-center justify-center gap-1.5 rounded-full border bg-[var(--bg-surface)] shadow-[var(--shadow-float)] transition-[width,border-color] duration-[var(--dur-micro)] ease-[var(--ease-spring)] hover:w-[24px] hover:border-[var(--line-control)] cursor-pointer ${
-              isLeft ? 'left-2' : 'right-2.5'
-            } ${effectiveNearEdge ? 'w-[24px] border-[var(--line-control)]' : 'w-[20px] border-[var(--line-strong)]'}`}
+            className={`fixed top-[68px] z-30 flex h-[36px] flex-col items-center justify-center gap-0.5 rounded-full border bg-[var(--bg-surface)]/92 text-[var(--ink-2)] shadow-[var(--shadow-card)] backdrop-blur-md transition-[width,border-color,color,opacity] duration-[var(--dur-micro)] ease-[var(--ease-spring)] hover:w-[22px] hover:border-[var(--line-control)] hover:text-[var(--ink)] hover:opacity-100 cursor-pointer ${
+              isLeft ? 'left-1' : 'right-1'
+            } ${
+              effectiveNearEdge
+                ? 'w-[22px] border-[var(--line-control)] text-[var(--ink)] opacity-100'
+                : 'w-[18px] border-[var(--line-strong)] opacity-80'
+            }`}
           >
             {statusDot && (
               <span
@@ -93,7 +98,11 @@ export function EdgePeekHandle({
                 }`}
               />
             )}
-            <span className="h-5 w-[2.5px] rounded-full bg-[var(--line-strong)]" />
+            {isLeft ? (
+              <ChevronRight className="h-3 w-3 shrink-0" strokeWidth={2.2} />
+            ) : (
+              <ChevronLeft className="h-3 w-3 shrink-0" strokeWidth={2.2} />
+            )}
           </button>
         </Tooltip>
       )}

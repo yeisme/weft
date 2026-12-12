@@ -1,9 +1,11 @@
-import { Plus, Sparkles } from 'lucide-react'
+import { PanelRightOpen, Plus, Sparkles } from 'lucide-react'
+import { useLocation } from 'react-router-dom'
 import { ToastInboxPopover } from '../components/ui/ToastInboxPopover'
 import { Tooltip } from '../components/ui/Tooltip'
 import { UndoHistoryPopover } from '../components/ui/UndoHistoryPopover'
 import { useI18n } from '../i18n'
 import { useUIStore } from '../state/ui'
+import { hasRightDetailsPanel } from './router'
 import { ThemeSwitcher } from './ThemeSwitcher'
 
 export interface ShellGlobalActionsProps {
@@ -12,10 +14,18 @@ export interface ShellGlobalActionsProps {
 
 export function ShellGlobalActions({ isMobile }: ShellGlobalActionsProps) {
   const { t } = useI18n()
+  const { pathname } = useLocation()
+  const inspectorTab = useUIStore((s) => s.inspectorTab)
+  const inspectorOpen = useUIStore((s) => s.inspectorOpen)
+  const rightDrawerMode = useUIStore((s) => s.rightDrawerMode)
   const setInspectorTab = useUIStore((s) => s.setInspectorTab)
   const setRightDrawerMode = useUIStore((s) => s.setRightDrawerMode)
   const openCaptureModal = useUIStore((s) => s.openCaptureModal)
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
+
+  const detailsIsPanel = hasRightDetailsPanel(pathname)
+  const isRightPinned =
+    rightDrawerMode === 'pinned' && inspectorOpen && (detailsIsPanel || inspectorTab === 'ai')
 
   return (
     <>
@@ -56,6 +66,25 @@ export function ShellGlobalActions({ isMobile }: ShellGlobalActionsProps) {
           <Sparkles className={isMobile ? 'h-4 w-4' : 'h-3.5 w-3.5'} />
         </button>
       </Tooltip>
+
+      {!isMobile && !isRightPinned && (
+        <Tooltip label={t('drawer.pin')} keys={['⌘', '.']} side="bottom">
+          <button
+            type="button"
+            data-testid="top-expand-right-btn"
+            aria-label={t('drawer.pin')}
+            onClick={() => {
+              if (!detailsIsPanel && inspectorTab === 'details') {
+                setInspectorTab('ai')
+              }
+              setRightDrawerMode('pinned')
+            }}
+            className="flex h-7 w-7 items-center justify-center rounded-[var(--radius-control-sm,8px)] text-[var(--ink-2)] transition-colors duration-[var(--dur-micro)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+          >
+            <PanelRightOpen className="h-3.5 w-3.5" />
+          </button>
+        </Tooltip>
+      )}
     </>
   )
 }

@@ -179,8 +179,11 @@ describe('Symmetrical LeftDrawerHost, LeftRail Search item, TopQueryBar Spotligh
     const zone = screen.getByTestId('left-edge-zone')
     const handle = screen.getByTestId('left-edge-handle')
     expect(zone.className).toContain('w-[6px]')
-    expect(handle.className).toContain('w-[20px]')
-    expect(handle.className).toContain('h-[64px]')
+    expect(zone.className).toContain('top-[62px]')
+    expect(handle.className).toContain('w-[18px]')
+    expect(handle.className).toContain('h-[36px]')
+    expect(handle.className).toContain('top-[68px]')
+    expect(handle.className).not.toContain('top-1/2')
     expect(handle).toHaveAttribute('aria-label', '悬停或点击展开左侧导航')
 
     fireEvent.mouseEnter(zone)
@@ -194,6 +197,7 @@ describe('Symmetrical LeftDrawerHost, LeftRail Search item, TopQueryBar Spotligh
     })
     const peek = screen.getByTestId('left-drawer-peek')
     expect(peek).toBeInTheDocument()
+    expect(peek.className).toContain('top-[62px]')
     expect(peek.className).toContain('bg-[var(--bg-surface)]')
     expect(peek.className).toContain('w-[232px]')
     expect(peek.className).toContain('rounded-[18px]')
@@ -342,6 +346,38 @@ describe('Symmetrical LeftDrawerHost, LeftRail Search item, TopQueryBar Spotligh
 
     fireEvent.click(screen.getByTestId('spotlight-view-all-btn'))
     expect(screen.getByTestId('search-route-landed')).toBeInTheDocument()
+  })
+
+  it('shows 1-click TopQueryBar restore buttons only when sidebars are collapsed and pins on click', () => {
+    vi.useRealTimers()
+    const qc = createStudioQueryClient()
+    const inputRef = createRef<HTMLInputElement>()
+    useUIStore.setState({ sidebarCollapsed: false, rightDrawerMode: 'collapsed', inspectorOpen: false })
+
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/tasks']}>
+          <TopQueryBar searchInputRef={inputRef} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    // Left rail is pinned initially -> no left expand button; right drawer is collapsed -> top-expand-right-btn shown
+    expect(screen.queryByTestId('top-expand-left-btn')).toBeNull()
+    const expandRight = screen.getByTestId('top-expand-right-btn')
+    fireEvent.click(expandRight)
+    expect(useUIStore.getState().rightDrawerMode).toBe('pinned')
+    expect(useUIStore.getState().inspectorTab).toBe('ai')
+    expect(screen.queryByTestId('top-expand-right-btn')).toBeNull()
+
+    // Collapsing left sidebar reveals top-expand-left-btn right in the top bar
+    act(() => {
+      useUIStore.getState().setSidebarCollapsed(true)
+    })
+    const expandLeft = screen.getByTestId('top-expand-left-btn')
+    fireEvent.click(expandLeft)
+    expect(useUIStore.getState().sidebarCollapsed).toBe(false)
+    expect(screen.queryByTestId('top-expand-left-btn')).toBeNull()
   })
 })
 

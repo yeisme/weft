@@ -37,3 +37,13 @@ export function parseLibraryUrlParams(search: URLSearchParams): LibraryUrlParams
 export function buildBuildUrl(projectId?: string): string {
   return projectId ? `/build/${encodeURIComponent(projectId)}` : '/build'
 }
+
+/** Routes whose right drawer supports the contextual `details` panel alongside `ai`. */
+export function hasRightDetailsPanel(pathname: string): boolean {
+  return (
+    pathname === '/' ||
+    pathname === '/library' ||
+    pathname === '/build' ||
+    pathname.startsWith('/build/')
+  )
+}

@@ -1,5 +1,7 @@
 import { useMemo } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
+import { PanelLeftOpen } from 'lucide-react'
+import { Tooltip } from '../components/ui/Tooltip'
 import { TopBarSlotHost } from '../components/ui/TopBarSlot'
 import { useI18n } from '../i18n'
 import { useMusicMobileT } from '../i18n/m17MusicMobileCopy'
@@ -25,6 +27,8 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
   const [searchParams] = useSearchParams()
   const urlParams = useMemo(() => parseLibraryUrlParams(searchParams), [searchParams])
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
+  const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed)
+  const setSidebarCollapsed = useUIStore((s) => s.setSidebarCollapsed)
 
   const isLibrary = location.pathname === '/' || location.pathname === '/library'
 
@@ -53,6 +57,19 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
       }`}
     >
       {isMobile && <MobileMenuButton />}
+      {!isMobile && sidebarCollapsed && (
+        <Tooltip label={t('drawer.leftPin')} keys={['⌘', 'B']} side="bottom">
+          <button
+            type="button"
+            data-testid="top-expand-left-btn"
+            aria-label={t('drawer.leftPin')}
+            onClick={() => setSidebarCollapsed(false)}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control-sm,8px)] text-[var(--ink-2)] transition-colors duration-[var(--dur-micro)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+          >
+            <PanelLeftOpen className="h-3.5 w-3.5" />
+          </button>
+        </Tooltip>
+      )}
       <div className={`${isMobile ? 'hidden' : 'flex'} min-w-0 shrink items-center gap-2 overflow-hidden`}>
         <span className="whitespace-nowrap text-[13px] font-semibold tracking-tight text-[var(--ink)]">
           {title}
