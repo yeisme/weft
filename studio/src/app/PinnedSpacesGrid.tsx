@@ -1,19 +1,19 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { CheckSquare, Hammer, LayoutGrid, Music } from 'lucide-react'
+import { CheckSquare, Hammer, LayoutGrid } from 'lucide-react'
+import { PackBoxIcon } from '../components/icons/WeftIcons'
 import { useI18n } from '../i18n'
-import { useMusicMobileT } from '../i18n/m17MusicMobileCopy'
 import { useShellT } from '../i18n/m18ShellCopy'
 
 export interface PinnedSpacesGridProps {
   totalAssets?: number
-  audioCount?: number
   projectsCount: number
   openTasksCount: number
+  monetizedCount: number
   isAllActive: boolean
-  isMusicActive: boolean
   isBuildActive: boolean
   isTasksActive: boolean
+  isMonetizeActive: boolean
   onNavigate?: () => void
 }
 
@@ -29,17 +29,16 @@ interface SpaceTile {
 
 export function PinnedSpacesGrid({
   totalAssets,
-  audioCount,
   projectsCount,
   openTasksCount,
+  monetizedCount,
   isAllActive,
-  isMusicActive,
   isBuildActive,
   isTasksActive,
+  isMonetizeActive,
   onNavigate,
 }: PinnedSpacesGridProps) {
   const { t } = useI18n()
-  const tm = useMusicMobileT()
   const st = useShellT()
 
   const tiles: SpaceTile[] = [
@@ -53,21 +52,12 @@ export function PinnedSpacesGrid({
       icon: <LayoutGrid className="h-3.5 w-3.5" />,
     },
     {
-      key: 'music',
-      to: '/music',
-      label: tm('music'),
-      count: audioCount,
-      active: isMusicActive,
-      chartVar: 'var(--chart-2)',
-      icon: <Music className="h-3.5 w-3.5" />,
-    },
-    {
       key: 'build',
       to: '/build',
       label: t('nav.build'),
       count: projectsCount,
       active: isBuildActive,
-      chartVar: 'var(--chart-3)',
+      chartVar: 'var(--chart-2)',
       icon: <Hammer className="h-3.5 w-3.5" />,
     },
     {
@@ -76,13 +66,22 @@ export function PinnedSpacesGrid({
       label: t('nav.tasks'),
       count: openTasksCount,
       active: isTasksActive,
-      chartVar: 'var(--chart-4)',
+      chartVar: 'var(--chart-3)',
       icon: <CheckSquare className="h-3.5 w-3.5" />,
+    },
+    {
+      key: 'monetize',
+      to: '/monetize',
+      label: t('nav.monetize'),
+      count: monetizedCount,
+      active: isMonetizeActive,
+      chartVar: 'var(--chart-4)',
+      icon: <PackBoxIcon size={14} />,
     },
   ]
 
   return (
-    <div aria-label={st('pinnedSpacesLabel')} className="grid grid-cols-2 gap-1.5">
+    <div role="group" aria-label={st('pinnedSpacesLabel')} className="grid grid-cols-2 gap-1.5">
       {tiles.map((tile) => (
         <Link
           key={tile.key}

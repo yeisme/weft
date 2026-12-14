@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeftRight, FileText, Music, Sparkles } from 'lucide-react'
+import { AlertTriangle, ArrowLeftRight, FileText, Music, Sparkles } from 'lucide-react'
 import {
   assetSimilarityQueryKey,
   getSimilarAssets,
@@ -10,6 +10,7 @@ import { formatTagLabel, patchAsset, resolveAssetMediaUrl } from '../../api/endp
 import type { AssetDTO } from '../../api/types.gen'
 import { useI18n, type TranslatorFn } from '../../i18n'
 import { useM20VaultT } from '../../i18n/m20VaultCopy'
+import { useCraftT } from '../../i18n/m18CraftCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { resolveAssetMediaKind } from './media/mediaKind'
@@ -54,6 +55,7 @@ export function AssetSimilarSection({
   onSyncedTags,
 }: AssetSimilarSectionProps) {
   const { t } = useI18n()
+  const ct = useCraftT()
   const v = useM20VaultT()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
@@ -69,9 +71,29 @@ export function AssetSimilarSection({
   })
 
   const items = similarQuery.data?.items ?? []
+  if (similarQuery.isError) {
+    return (
+      <section
+        data-testid="asset-similar-error"
+        className="flex items-center gap-2 border-b border-[var(--line)] py-3 text-[11px] text-[var(--danger)]"
+      >
+        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+        <span className="min-w-0 flex-1">{ct('errorBody')}</span>
+        <button
+          type="button"
+          className="font-medium underline underline-offset-2 cursor-pointer"
+          onClick={() => void similarQuery.refetch()}
+        >
+          {ct('retry')}
+        </button>
+      </section>
+    )
+  }
   if (items.length === 0) return null
 
-  const compareItem = compareId ? items.find((item) => item.asset.id === compareId) ?? items[0] : null
+  const compareItem = compareId
+    ? (items.find((item) => item.asset.id === compareId) ?? items[0])
+    : null
   const currentTags = new Set((currentAsset?.tags ?? []).map(formatTagLabel))
   const compareTags = (compareItem?.asset.tags ?? []).map(formatTagLabel)
   const sharedTags = compareTags.filter((tg) => currentTags.has(tg))
@@ -91,8 +113,8 @@ export function AssetSimilarSection({
       void qc.invalidateQueries({ queryKey: queryKeys.tags })
       onSyncedTags?.(next)
       pushToast({ tone: 'success', title: v('similar.syncedTags', { count: missingTags.length }) })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setSyncing(false)
     }
@@ -114,7 +136,7 @@ export function AssetSimilarSection({
               type="button"
               data-testid="similar-compare-toggle"
               aria-pressed={Boolean(compareItem)}
-              onClick={() => setCompareId((curr) => (curr ? null : items[0]?.asset.id ?? null))}
+              onClick={() => setCompareId((curr) => (curr ? null : (items[0]?.asset.id ?? null)))}
               className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors ${
                 compareItem
                   ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--accent-fg)]'
@@ -139,13 +161,16 @@ export function AssetSimilarSection({
           <div className="flex items-center justify-between gap-2 font-medium text-[var(--ink)]">
             <span>{v('similar.compareTitle')}</span>
             <span className="font-mono text-[10px] text-[var(--ink-3)]">
-              {v('similar.sizeDelta')}: {formatSizeDelta(currentAsset.blob?.size, compareItem.asset.blob?.size)}
+              {v('similar.sizeDelta')}:{' '}
+              {formatSizeDelta(currentAsset.blob?.size, compareItem.asset.blob?.size)}
             </span>
           </div>
 
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-[7px] bg-[var(--bg-surface)] p-1.5">
-              <div className="truncate font-medium text-[var(--ink)]">{currentAsset.title || currentAsset.id}</div>
+              <div className="truncate font-medium text-[var(--ink)]">
+                {currentAsset.title || currentAsset.id}
+              </div>
               <div className="font-mono text-[9.5px] text-[var(--ink-3)]">
                 {currentAsset.blob?.width && currentAsset.blob?.height
                   ? `${currentAsset.blob.width}×${currentAsset.blob.height}`

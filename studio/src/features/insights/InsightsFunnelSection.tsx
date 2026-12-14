@@ -5,7 +5,6 @@ import { buildLibraryUrl } from '../../app/router'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
-import { formatRevenue } from './insightsFormat'
 import { FunnelSvg } from './SvgCharts'
 
 type Funnel = CreatorInsightsResponse['funnel']
@@ -22,11 +21,8 @@ export function InsightsFunnelSection({ funnel }: InsightsFunnelSectionProps) {
   const stats: Array<[string, string]> = [
     [t('insights.activeProjects'), String(funnel.active_projects)],
     [t('insights.realizedProjects'), String(funnel.realized_projects)],
-    [
-      t('insights.monetizedPacks'),
-      `${funnel.monetized_packs} · ${ct('charts.exportsShort', { count: funnel.total_exports })}`,
-    ],
-    [t('monetize.trackedRevenue'), formatRevenue(funnel.total_revenue_cents, funnel.currency)],
+    [t('insights.monetizedPacks'), String(funnel.monetized_packs)],
+    [t('monetize.totalExports'), ct('charts.exportsShort', { count: funnel.total_exports })],
   ]
 
   return (

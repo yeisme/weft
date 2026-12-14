@@ -10,6 +10,7 @@ import {
 } from '../../api/endpoints/projects'
 import { buildBuildUrl } from '../../app/router'
 import { Button } from '../../components/ui/Button'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { PageFrame } from '../../components/ui/PageFrame'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
@@ -67,7 +68,7 @@ export function BuildPage() {
       invalidate()
       navigate(buildBuildUrl(created.id))
     } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
       throw err
     }
   }
@@ -77,8 +78,8 @@ export function BuildPage() {
       await deleteProject(id)
       invalidate()
       navigate('/build')
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
   }
 
@@ -109,6 +110,31 @@ export function BuildPage() {
           onDelete={() => void handleDelete(detailQuery.data.id)}
         />
       </div>
+    )
+  }
+
+  if (projectsQuery.isError || detailQuery.isError) {
+    const retry = () => {
+      if (projectsQuery.isError) void projectsQuery.refetch()
+      if (detailQuery.isError) void detailQuery.refetch()
+    }
+    return (
+      <PageFrame
+        testId="build-page"
+        noPadding
+        scrollBody={false}
+        bottomClearance={false}
+        title={t('build.title')}
+        subtitle={ct('build.subtitle')}
+      >
+        <EmptyState
+          variant="error"
+          testId="build-query-error"
+          title={t('build.dataUnavailable')}
+          action={{ label: t('build.retryData'), onClick: retry }}
+          className="h-full"
+        />
+      </PageFrame>
     )
   }
 

@@ -25,6 +25,10 @@ export interface TopicsPageData {
   watchStatusByTopic: Map<string, TopicWatchStatus>
   thumbnailsByTopic: Map<string, string[]>
   isLoadingTopics: boolean
+  isError: boolean
+  isPartialError: boolean
+  error?: unknown
+  refetch: () => void
 }
 
 /**
@@ -40,21 +44,25 @@ export function useTopicsPageData(searchParams: URLSearchParams) {
     queryKey: tasksQueryKeys.all,
     queryFn: ({ signal }) => listTasks(undefined, signal),
     staleTime: 15_000,
+    retry: false,
   })
   const projectsQuery = useQuery({
     queryKey: queryKeys.projectsAll,
     queryFn: ({ signal }) => listProjects(undefined, signal),
     staleTime: 20_000,
+    retry: false,
   })
   const assetsQuery = useQuery({
     queryKey: queryKeys.vaultAssets({ limit: 48 }),
     queryFn: ({ signal }) => listAssets({ limit: 48 }, signal),
     staleTime: 30_000,
+    retry: false,
   })
   const watchesQuery = useQuery({
     queryKey: researchQueryKeys.watches({ target_kind: 'topic' }),
     queryFn: ({ signal }) => listResearchWatches({ target_kind: 'topic' }, signal),
     staleTime: 30_000,
+    retry: false,
   })
 
   const topics = useMemo(() => topicsQuery.data?.items ?? [], [topicsQuery.data?.items])
@@ -99,11 +107,30 @@ export function useTopicsPageData(searchParams: URLSearchParams) {
 
   const watchStatusByTopic = useMemo(() => {
     const map = new Map<string, TopicWatchStatus>()
+    // A topic can own several watches; show the most action-needing signal. Rank high→low.
+    const RANK: Record<TopicWatchStatus, number> = {
+      running: 4,
+      failed: 3,
+      needsAttention: 2,
+      paused: 1,
+    }
+    const consider = (topicId: string, status: TopicWatchStatus) => {
+      const current = map.get(topicId)
+      if (!current || RANK[status] > RANK[current]) map.set(topicId, status)
+    }
     for (const watch of watchesQuery.data?.watches ?? []) {
       if (watch.target_kind !== 'topic' || !watch.target_id) continue
-      if (watch.last_status === 'running') map.set(watch.target_id, 'running')
-      else if (watch.last_status === 'failed' && map.get(watch.target_id) !== 'running') {
-        map.set(watch.target_id, 'failed')
+      const topicId = watch.target_id
+      if (!watch.enabled) {
+        consider(topicId, 'paused')
+      } else if (watch.last_status === 'running') {
+        consider(topicId, 'running')
+      } else if (watch.last_status === 'failed') {
+        consider(topicId, 'failed')
+      } else if (watch.unread_count > 0) {
+        consider(topicId, 'needsAttention')
+      } else {
+        consider(topicId, 'running')
       }
     }
     return map
@@ -145,7 +172,21 @@ export function useTopicsPageData(searchParams: URLSearchParams) {
     topicTasks,
     watchStatusByTopic,
     thumbnailsByTopic,
-    isLoadingTopics: topicsQuery.isLoading,
+    isLoadingTopics: [topicsQuery, tasksQuery, projectsQuery, assetsQuery, watchesQuery].some(
+      (query) => query.isPending,
+    ),
+    isError: topicsQuery.isError,
+    isPartialError: [tasksQuery, projectsQuery, assetsQuery, watchesQuery].some(
+      (query) => query.isError,
+    ),
+    error: topicsQuery.error,
+    refetch: () => {
+      void topicsQuery.refetch()
+      void tasksQuery.refetch()
+      void projectsQuery.refetch()
+      void assetsQuery.refetch()
+      void watchesQuery.refetch()
+    },
   }
   return data
 }

@@ -7,10 +7,15 @@ import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { useUndoStore } from '../../state/undoStore'
 import { AgentThreadView } from './AgentThreadView'
+import { AgentEditModal, EMPTY_AGENT_FORM } from './AgentEditModal'
 import { AutomationRulesPanel } from './AutomationRulesPanel'
 import { findFreeCanvasSlot } from './canvasNoteHelper'
 import { FloatingAgentBar } from './FloatingAgentBar'
+import { McpPanel } from './McpPanel'
+import { RemoteAcpPanel } from './RemoteAcpPanel'
+import { ResearchWatchModal } from '../topics/ResearchWatchModal'
 import { RemoteAcpSecurityLab } from './RemoteAcpSecurityLab'
+import { SkillsPanel } from './SkillsPanel'
 
 beforeEach(() => {
   localStorage.clear()
@@ -42,11 +47,202 @@ afterEach(() => {
 })
 
 describe('M14 AI Upgrades: Remote ACP Security Lab, Session Switcher, Save-to-Canvas, /canvas & /research, M13 Rules', () => {
+  it('keeps skill runs and change history visible when the skill catalog fails, with retry', async () => {
+    let skillAttempts = 0
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/api/v1/skills' && skillAttempts++ === 0) {
+        return new Response(JSON.stringify({ error: 'temporary failure' }), { status: 400 })
+      }
+      if (url.startsWith('/api/v1/agent/runs')) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 'run_1',
+                skill_id: 'distill-sparks',
+                mode: 'offline',
+                duration_ms: 42,
+                response_markdown: '已完成整理',
+                proposals: [],
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.startsWith('/api/v1/changes')) {
+        return new Response(JSON.stringify({ items: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <MemoryRouter>
+          <SkillsPanel />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByTestId('skills-query-error')).toHaveTextContent(
+      '这部分 AI 数据暂时不可用',
+    )
+    expect(await screen.findByText('已完成整理')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    await waitFor(() => expect(screen.queryByTestId('skills-query-error')).not.toBeInTheDocument())
+    expect(skillAttempts).toBeGreaterThanOrEqual(2)
+  })
+
+  it('shows MCP status recovery and disables the tester when status is unavailable', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ error: 'status unavailable' }), { status: 503 }),
+    )
+
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <MemoryRouter>
+          <McpPanel />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByTestId('mcp-status-query-error')).toHaveTextContent(
+      '这部分 AI 数据暂时不可用',
+    )
+    expect(screen.getByTestId('mcp-status-query-error')).toHaveTextContent(
+      '这部分 AI 数据暂时不可用',
+    )
+    expect(screen.getByRole('button', { name: '执行调用' })).toBeDisabled()
+    expect(screen.queryByText('weft_find')).not.toBeInTheDocument()
+  })
+
+  it('blocks remote agent binding when the engine registry is unavailable', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/api/v1/acp/remote/engines')) {
+        return new Response(JSON.stringify({ error: 'engine registry unavailable' }), { status: 503 })
+      }
+      if (url.includes('/api/v1/acp/remote/nodes')) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 'remote-1',
+                name: 'Remote Studio',
+                endpoint_url: 'https://remote.example.test',
+                transport: 'https',
+                state: 'online',
+                engines: ['claude-acp'],
+                allowed_risk_tier: 'R2',
+                redaction_count: 0,
+              },
+            ],
+          }),
+          { status: 200 },
+        )
+      }
+      return new Response(JSON.stringify({ items: [] }), { status: 200 })
+    })
+
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <MemoryRouter>
+          <RemoteAcpPanel />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByTestId('remote-engines-query-error')).toHaveTextContent(
+      '这部分 AI 数据暂时不可用',
+    )
+    expect(screen.getByTestId('remote-acp-protocol')).toHaveTextContent(
+      '这部分 AI 数据暂时不可用',
+    )
+    expect(screen.queryByTestId('remote-node-bind-remote-1')).not.toBeInTheDocument()
+  })
+
+  it('does not expose remote enrollment while license entitlement is unavailable', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input).endsWith('/api/v1/license/status')) {
+        return new Response(JSON.stringify({ error: 'license unavailable' }), { status: 503 })
+      }
+      return new Response(JSON.stringify({ items: [], engines: [] }), { status: 200 })
+    })
+
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <MemoryRouter>
+          <RemoteAcpPanel />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByTestId('remote-license-query-error')).toHaveTextContent(
+      '这部分 AI 数据暂时不可用',
+    )
+    expect(screen.getByTestId('enroll-remote-node-btn')).toBeDisabled()
+  })
+
+  it('does not offer fabricated engines in the generic remote-agent editor', () => {
+    render(
+      <AgentEditModal
+        open
+        form={{ ...EMPTY_AGENT_FORM, kind: 'acp_remote' }}
+        saving={false}
+        remoteDataUnavailable
+        onChange={() => undefined}
+        onClose={() => undefined}
+        onSubmit={() => undefined}
+      />,
+    )
+
+    expect(screen.getByTestId('agent-edit-remote-data-error')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '保存' })).toBeDisabled()
+    expect(screen.queryByText('Claude ACP')).not.toBeInTheDocument()
+  })
+
+  it('blocks research-watch creation when the agent catalog is unavailable', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input).includes('/api/v1/acp/agents')) {
+        return new Response(JSON.stringify({ error: 'agent catalog unavailable' }), { status: 503 })
+      }
+      return new Response(JSON.stringify({ items: [] }), { status: 200 })
+    })
+
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <MemoryRouter>
+          <ResearchWatchModal
+            open
+            targetKind="topic"
+            targetId="topic-1"
+            onClose={() => undefined}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByTestId('research-watch-agents-query-error')).toHaveTextContent(
+      '这部分 AI 数据暂时不可用',
+    )
+    expect(screen.getByTestId('research-watch-submit-btn')).toBeDisabled()
+    expect(screen.queryByText('Weft BYOK')).not.toBeInTheDocument()
+  })
+
   it('runs RemoteAcpSecurityLab AGY R4 remote-block preset and RE2 zero-plaintext scrub preview', async () => {
     const requests: Array<{ url: string; body?: Record<string, unknown> }> = []
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input)
-      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined
+      const body = init?.body
+        ? (JSON.parse(String(init.body)) as Record<string, unknown>)
+        : undefined
       requests.push({ url, body })
 
       if (url === '/api/v1/acp/remote:classify-risk') {
@@ -103,7 +299,9 @@ describe('M14 AI Upgrades: Remote ACP Security Lab, Session Switcher, Save-to-Ca
     await waitFor(() => {
       expect(screen.getByTestId('lab-risk-tier')).toHaveTextContent('R4')
       expect(screen.getByTestId('lab-risk-decision')).toHaveTextContent('硬拦截')
-      expect(screen.getByTestId('lab-risk-reason')).toHaveTextContent('agy_reverse_proxy_prohibited')
+      expect(screen.getByTestId('lab-risk-reason')).toHaveTextContent(
+        'agy_reverse_proxy_prohibited',
+      )
     })
     const riskReq = requests.find((r) => r.url === '/api/v1/acp/remote:classify-risk')
     expect(riskReq?.body?.engine_id).toBe('agy-acp')
@@ -113,7 +311,9 @@ describe('M14 AI Upgrades: Remote ACP Security Lab, Session Switcher, Save-to-Ca
     fireEvent.click(screen.getByTestId('lab-scrub-sample'))
     await waitFor(() => {
       expect(screen.getByTestId('lab-scrub-output')).toHaveTextContent('[redacted:anthropic_key]')
-      expect(screen.getByTestId('lab-scrub-rule-anthropic_key')).toHaveTextContent('anthropic_key ×1')
+      expect(screen.getByTestId('lab-scrub-rule-anthropic_key')).toHaveTextContent(
+        'anthropic_key ×1',
+      )
       expect(screen.getByTestId('lab-scrub-rule-github_token')).toHaveTextContent('github_token ×1')
       expect(screen.getByTestId('lab-scrub-rule-enrollment_token')).toHaveTextContent(
         'enrollment_token ×1',
@@ -359,7 +559,13 @@ describe('M14 AI Upgrades: Remote ACP Security Lab, Session Switcher, Save-to-Ca
         const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
         createdRules.push(body)
         return new Response(
-          JSON.stringify({ id: 'rule_new', slug: 'custom-1', builtin: false, run_count: 0, ...body }),
+          JSON.stringify({
+            id: 'rule_new',
+            slug: 'custom-1',
+            builtin: false,
+            run_count: 0,
+            ...body,
+          }),
           { status: 201, headers: { 'Content-Type': 'application/json' } },
         )
       }

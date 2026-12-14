@@ -38,7 +38,7 @@ export type MdBlock =
   | { type: 'details'; summary: string; body: string }
   | { type: 'asset_card'; assetId: string; label?: string }
   | { type: 'table'; headers: string[]; rows: string[][] }
-  | { type: 'list'; ordered: boolean; items: MdListItem[] }
+  | { type: 'list'; ordered: boolean; start?: number; items: MdListItem[] }
   | { type: 'toc' }
   | { type: 'footnotes'; items: Array<{ id: string; text: string }> }
   | { type: 'paragraph'; text: string }
@@ -318,6 +318,8 @@ export function parseMarkdownBlocks(markdown: string, lineOffset = 0): MdBlock[]
 
     // Ordered list
     if (/^\d+\.\s+/.test(trimmed)) {
+      const startMatch = /^(\d+)\.\s+/.exec(trimmed)
+      const start = startMatch ? Number.parseInt(startMatch[1], 10) : 1
       const items: MdListItem[] = []
       while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
         items.push({
@@ -326,7 +328,7 @@ export function parseMarkdownBlocks(markdown: string, lineOffset = 0): MdBlock[]
         })
         i += 1
       }
-      blocks.push({ type: 'list', ordered: true, items })
+      blocks.push({ type: 'list', ordered: true, start: Number.isFinite(start) ? start : 1, items })
       continue
     }
 

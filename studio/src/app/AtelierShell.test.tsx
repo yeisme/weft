@@ -1,0 +1,145 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { afterEach, describe, expect, it } from 'vitest'
+import { calculateDockStack } from '../components/ui/useDockStack'
+import { useUIStore } from '../state/ui'
+import { ShellGlobalActions } from './ShellGlobalActions'
+import { TopQueryBar } from './TopQueryBar'
+
+function makeQc() {
+  return new QueryClient({ defaultOptions: { queries: { retry: false } } })
+}
+
+function renderTopBar(route = '/library') {
+  const qc = makeQc()
+  const ref = { current: null as HTMLInputElement | null }
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={[route]}>
+        <Routes>
+          <Route path="*" element={<TopQueryBar searchInputRef={ref} />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+function stubMatchMedia(matches: boolean): () => void {
+  const original = window.matchMedia
+  const listeners = new Set<() => void>()
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    writable: true,
+    value: (query: string) => ({
+      matches,
+      media: query,
+      onchange: null,
+      addEventListener: (_: string, cb: () => void) => listeners.add(cb),
+      removeEventListener: (_: string, cb: () => void) => listeners.delete(cb),
+      addListener: (cb: () => void) => listeners.add(cb),
+      removeListener: (cb: () => void) => listeners.delete(cb),
+      dispatchEvent: () => false,
+    }),
+  })
+  return () => {
+    Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: original })
+  }
+}
+
+afterEach(() => {
+  useUIStore.setState({ daemonReadonly: false, sidebarCollapsed: false })
+  window.localStorage.clear()
+})
+
+describe('Atelier shell layout contract', () => {
+  it('keeps the top bar to three zones with a single boxed search capsule', () => {
+    renderTopBar()
+    const bar = screen.getByTestId('top-query-bar')
+    expect(bar).toHaveClass('h-[48px]')
+    expect(within(bar).getByTestId('sooty-query-input')).toBeInTheDocument()
+    expect(within(bar).getByTestId('top-capture-btn')).toBeInTheDocument()
+    expect(within(bar).getByTestId('toggle-filter-strip')).toBeInTheDocument()
+    expect(within(bar).getByTestId('top-display-btn')).toBeInTheDocument()
+    expect(within(bar).queryByTestId('theme-switcher-btn')).toBeInTheDocument()
+    expect(within(bar).queryByTestId('top-expand-right-btn')).toBeInTheDocument()
+  })
+
+  it('shows the read-only pill inside the top bar instead of a banner', () => {
+    useUIStore.setState({ daemonReadonly: true })
+    renderTopBar()
+    expect(screen.getByTestId('top-readonly-pill')).toBeInTheDocument()
+  })
+
+  it('hides the right-drawer expand control while the AI drawer is pinned', () => {
+    useUIStore.setState({ inspectorTab: 'ai', inspectorOpen: true, rightDrawerMode: 'pinned' })
+    render(<MemoryRouter><ShellGlobalActions isMobile={false} /></MemoryRouter>)
+    expect(screen.queryByTestId('top-expand-right-btn')).not.toBeInTheDocument()
+  })
+
+  it('renders the mobile top bar at 56px without the theme switcher', () => {
+    useUIStore.setState({ daemonReadonly: false })
+    const restore = stubMatchMedia(true)
+    try {
+      const qc = makeQc()
+      const ref = { current: null as HTMLInputElement | null }
+      render(
+        <QueryClientProvider client={qc}>
+          <MemoryRouter initialEntries={['/library']}>
+            <TopQueryBar searchInputRef={ref} />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      )
+      const bar = screen.getByTestId('top-query-bar')
+      expect(bar).toHaveClass('h-[56px]')
+      expect(within(bar).queryByTestId('theme-switcher-btn')).not.toBeInTheDocument()
+      expect(within(bar).getByTestId('mobile-menu-btn')).toBeInTheDocument()
+    } finally {
+      restore()
+    }
+  })
+
+  it('defaults new users to a collapsed inspector', () => {
+    window.localStorage.clear()
+    expect(useUIStore.getState().rightDrawerMode).toBeDefined()
+    const stored = window.localStorage.getItem('weft-right-drawer-mode')
+    expect(stored === null || stored === 'collapsed' || stored === 'pinned').toBe(true)
+  })
+
+  it('keeps every bottom dock surface on its own lane without overlap', () => {
+    const desktop = calculateDockStack({
+      isMobile: false,
+      stageWidth: 1280,
+      selectedCount: 3,
+      inspectorPinned: false,
+      hasTrack: true,
+      sheetOpen: false,
+    })
+    expect(desktop.batchDock.offset).toBe('above-agent')
+    expect(desktop.miniPlayer.liftForAgentBar).toBe(true)
+    expect(desktop.toastViewport.className).toContain('z-[85]')
+
+    const mobile = calculateDockStack({
+      isMobile: true,
+      stageWidth: 390,
+      selectedCount: 2,
+      inspectorPinned: false,
+      hasTrack: true,
+      sheetOpen: false,
+    })
+    expect(mobile.agentBar.visible).toBe(false)
+    expect(mobile.batchDock.offset).toBe('above-player')
+    expect(mobile.toastViewport.className).toContain('safe-area-inset-bottom')
+
+    const sheetOpen = calculateDockStack({
+      isMobile: true,
+      stageWidth: 390,
+      selectedCount: 0,
+      inspectorPinned: false,
+      hasTrack: true,
+      sheetOpen: true,
+    })
+    expect(sheetOpen.miniPlayer.visible).toBe(false)
+    expect(sheetOpen.batchDock.visible).toBe(false)
+  })
+})

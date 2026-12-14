@@ -81,11 +81,10 @@ function LyricsEditorForm({ track, onClose }: { track: AudioTrackDTO; onClose: (
         title: t('lyricsSaved', { title: track.title }),
       })
       onClose()
-    } catch (error) {
+    } catch {
       useUIStore.getState().pushToast({
         tone: 'error',
         title: t('saveFailed'),
-        description: error instanceof Error ? error.message : undefined,
       })
     } finally {
       setBusy(false)

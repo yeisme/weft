@@ -4,6 +4,8 @@ import { FilePlus2, FolderOpen, LayoutDashboard, Pencil, Pin, Plus, Radar, Trash
 import type { TopicDTO, TopicModuleDTO } from '../../api/endpoints/topics'
 import { buildBuildUrl, buildLibraryUrl } from '../../app/router'
 import { Button } from '../../components/ui/Button'
+import { AsyncState } from '../../components/ui/AsyncState'
+import { PartialDataNotice } from '../../components/ui/PartialDataNotice'
 import { ContextMenu, useContextMenu, type ContextMenuItem } from '../../components/ui/ContextMenu'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { PageFrame } from '../../components/ui/PageFrame'
@@ -62,6 +64,11 @@ export function TopicsPage() {
     topicTasks,
     watchStatusByTopic,
     thumbnailsByTopic,
+    isLoadingTopics,
+    isError,
+    isPartialError,
+    error,
+    refetch,
   } = useTopicsPageData(searchParams)
 
   const urlModuleId = searchParams.get('module')
@@ -150,32 +157,42 @@ export function TopicsPage() {
   return (
     <>
       {activeTopic ? (
-        <TopicModuleWorkspace
-          topic={activeTopic}
-          tasks={topicTasks}
-          assetsById={assetsById}
-          projectsById={projectsById}
-          highlightedModuleId={urlModuleId}
-          highlightedDigestId={urlDigestId}
-          readOnly={daemonReadonly}
-          onBack={closeTopic}
-          onOpenSpatialCanvas={() =>
-            navigate(`/tasks?board=topic:${encodeURIComponent(activeTopic.id)}`)
-          }
-          onCreateBrief={() =>
-            void actions.handleCreateProjectBrief(activeTopic, (pid) =>
-              navigate(buildBuildUrl(pid)),
-            )
-          }
-          onEditTopic={() => setTopicModal({ open: true, topic: activeTopic })}
-          onNewModule={() => setModuleModal({ open: true, module: null })}
-          onEditModule={(mod) => setModuleModal({ open: true, module: mod })}
-          onToggleTask={actions.handleToggleTask}
-          onQuickAddTask={actions.handleQuickAddTask}
-          onOpenAsset={(aid) => navigate(buildLibraryUrl({ asset: aid }))}
-          onOpenProject={(pid) => navigate(buildBuildUrl(pid))}
-          onOpenTask={(tid) => navigate(`/tasks?task=${encodeURIComponent(tid)}`)}
-        />
+        <div className="flex min-h-0 flex-1 flex-col">
+          {isPartialError && (
+            <PartialDataNotice
+              testId="topics-partial-warning"
+              body={t('topics.partialData')}
+              retryLabel={t('topics.retryPartialData')}
+              onRetry={refetch}
+            />
+          )}
+          <TopicModuleWorkspace
+            topic={activeTopic}
+            tasks={topicTasks}
+            assetsById={assetsById}
+            projectsById={projectsById}
+            highlightedModuleId={urlModuleId}
+            highlightedDigestId={urlDigestId}
+            readOnly={daemonReadonly}
+            onBack={closeTopic}
+            onOpenSpatialCanvas={() =>
+              navigate(`/tasks?board=topic:${encodeURIComponent(activeTopic.id)}`)
+            }
+            onCreateBrief={() =>
+              void actions.handleCreateProjectBrief(activeTopic, (pid) =>
+                navigate(buildBuildUrl(pid)),
+              )
+            }
+            onEditTopic={() => setTopicModal({ open: true, topic: activeTopic })}
+            onNewModule={() => setModuleModal({ open: true, module: null })}
+            onEditModule={(mod) => setModuleModal({ open: true, module: mod })}
+            onToggleTask={actions.handleToggleTask}
+            onQuickAddTask={actions.handleQuickAddTask}
+            onOpenAsset={(aid) => navigate(buildLibraryUrl({ asset: aid }))}
+            onOpenProject={(pid) => navigate(buildBuildUrl(pid))}
+            onOpenTask={(tid) => navigate(`/tasks?task=${encodeURIComponent(tid)}`)}
+          />
+        </div>
       ) : (
         <PageFrame
           testId="topics-page"
@@ -224,6 +241,19 @@ export function TopicsPage() {
             ) : undefined
           }
         >
+          <AsyncState
+            isLoading={isLoadingTopics}
+            error={isError ? error : undefined}
+            onRetry={refetch}
+          >
+          {isPartialError && (
+            <PartialDataNotice
+              testId="topics-partial-warning"
+              body={t('topics.partialData')}
+              retryLabel={t('topics.retryPartialData')}
+              onRetry={refetch}
+            />
+          )}
           {topics.length === 0 ? (
             <EmptyState
               variant="region"
@@ -234,7 +264,11 @@ export function TopicsPage() {
               action={
                 daemonReadonly
                   ? undefined
-                  : { label: spt('topicsNewFirst'), onClick: () => setTopicModal({ open: true, topic: null }) }
+                  : {
+                      label: spt('topicsNewFirst'),
+                      onClick: () => setTopicModal({ open: true, topic: null }),
+                      variant: 'secondary',
+                    }
               }
             />
           ) : (
@@ -292,6 +326,7 @@ export function TopicsPage() {
               })}
             </div>
           )}
+          </AsyncState>
         </PageFrame>
       )}
 

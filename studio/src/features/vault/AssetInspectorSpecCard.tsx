@@ -44,10 +44,14 @@ export function AssetInspectorSpecCard({ asset }: AssetInspectorSpecCardProps) {
 
   const copySha = async () => {
     if (!sha) return
-    await host.copyText(sha)
-    setCopiedHash(true)
-    pushToast({ tone: 'success', title: v('spec.hashCopied') })
-    setTimeout(() => setCopiedHash(false), 1600)
+    try {
+      await host.copyText(sha)
+      setCopiedHash(true)
+      pushToast({ tone: 'success', title: v('spec.hashCopied') })
+      setTimeout(() => setCopiedHash(false), 1600)
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    }
   }
 
   return (

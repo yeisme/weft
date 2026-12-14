@@ -1,7 +1,7 @@
 import type { DragEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { PanelLeftClose, Pin } from 'lucide-react'
+import { AlertTriangle, PanelLeftClose, Pin } from 'lucide-react'
 import { listProjects } from '../api/endpoints/projects'
 import { listTasks, tasksQueryKeys } from '../api/endpoints/tasks'
 import { listTopics, topicsQueryKeys } from '../api/endpoints/topics'
@@ -15,8 +15,6 @@ import { useUIStore } from '../state/ui'
 import { useLeftRailCollectionMenu } from './leftRailContextItems'
 import { LeftRailGroups } from './LeftRailGroups'
 import { PinnedSpacesGrid } from './PinnedSpacesGrid'
-import { PomodoroWidget } from './PomodoroWidget'
-import { ThemeSwitcher } from './ThemeSwitcher'
 import { useLeftRailSections } from './useLeftRailSections'
 import { UserSyncFooter } from './UserSyncFooter'
 import { parseLibraryUrlParams } from './router'
@@ -58,36 +56,46 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
   const openSmartFolderModal = useUIStore((s) => s.openSmartFolderModal)
   const pushToast = useUIStore((s) => s.pushToast)
   const { open: openSections, toggle: toggleSection } = useLeftRailSections()
+  const navigateClose = mode === 'sheet' ? undefined : onClosePeek
 
-  const facets = useQuery({
+  const facetsQuery = useQuery({
     queryKey: queryKeys.vaultFacets,
     queryFn: ({ signal }) => getVaultFacets(signal),
     staleTime: 15_000,
-  }).data
-  const collections =
-    useQuery({
-      queryKey: queryKeys.vaultCollectionsAll,
-      queryFn: ({ signal }) => listCollections(undefined, signal),
-      staleTime: 20_000,
-    }).data?.items ?? []
-  const projects =
-    useQuery({
-      queryKey: queryKeys.projectsAll,
-      queryFn: ({ signal }) => listProjects(undefined, signal),
-      staleTime: 20_000,
-    }).data?.items ?? []
-  const tasks =
-    useQuery({
-      queryKey: tasksQueryKeys.all,
-      queryFn: ({ signal }) => listTasks(undefined, signal),
-      staleTime: 20_000,
-    }).data?.items ?? []
-  const topics =
-    useQuery({
-      queryKey: topicsQueryKeys.all,
-      queryFn: ({ signal }) => listTopics(signal),
-      staleTime: 20_000,
-    }).data?.items ?? []
+  })
+  const collectionsQuery = useQuery({
+    queryKey: queryKeys.vaultCollectionsAll,
+    queryFn: ({ signal }) => listCollections(undefined, signal),
+    staleTime: 20_000,
+  })
+  const projectsQuery = useQuery({
+    queryKey: queryKeys.projectsAll,
+    queryFn: ({ signal }) => listProjects(undefined, signal),
+    staleTime: 20_000,
+  })
+  const tasksQuery = useQuery({
+    queryKey: tasksQueryKeys.all,
+    queryFn: ({ signal }) => listTasks(undefined, signal),
+    staleTime: 20_000,
+  })
+  const topicsQuery = useQuery({
+    queryKey: topicsQueryKeys.all,
+    queryFn: ({ signal }) => listTopics(signal),
+    staleTime: 20_000,
+  })
+
+  const facets = facetsQuery.data
+  const collections = collectionsQuery.data?.items ?? []
+  const projects = projectsQuery.data?.items ?? []
+  const tasks = tasksQuery.data?.items ?? []
+  const topics = topicsQuery.data?.items ?? []
+  const hasNavigationError = [
+    facetsQuery,
+    collectionsQuery,
+    projectsQuery,
+    tasksQuery,
+    topicsQuery,
+  ].some((query) => query.isError)
 
   const smartFolders = collections.filter((c) => c.kind === 'smart')
   const folders = collections.filter((c) => c.kind === 'folder' || c.kind === 'board')
@@ -113,9 +121,12 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
       await Promise.all(assetIds.map((assetId) => addCollectionItem(folderId, assetId)))
       void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
-      pushToast({ tone: 'success', title: t('library.droppedToFolder', { name: folderName }) })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      pushToast({
+        tone: 'success',
+        title: t('library.droppedToFolder', { name: folderName }),
+      })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
   }
 
@@ -150,8 +161,6 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
               {locale === 'zh-CN' ? 'EN' : '中'}
             </button>
           </Tooltip>
-          <ThemeSwitcher triggerTestId="theme-toggle-btn" popoverAlign="left" compact />
-
           {mode !== 'sheet' && (
             <Tooltip
               label={t(mode === 'peek' ? 'drawer.leftPin' : 'drawer.leftCollapseToEdge')}
@@ -162,7 +171,7 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
                 type="button"
                 data-testid={mode === 'peek' ? 'left-drawer-pin-btn' : 'left-rail-collapse-btn'}
                 aria-label={t(mode === 'peek' ? 'drawer.leftPin' : 'drawer.leftCollapseToEdge')}
-                onClick={mode === 'peek' ? onPin ?? toggleSidebar : toggleSidebar}
+                onClick={mode === 'peek' ? (onPin ?? toggleSidebar) : toggleSidebar}
                 className={iconBtnCls}
               >
                 {mode === 'peek' ? <Pin size={14} /> : <PanelLeftClose size={14} />}
@@ -173,16 +182,45 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
       </div>
 
       <nav className="min-h-0 flex-1 space-y-4 overflow-y-auto px-2 py-3">
+        {hasNavigationError && (
+          <div
+            data-testid="left-rail-query-error"
+            role="status"
+            className="rounded-[var(--radius-control,10px)] border border-[var(--danger-border)] bg-[var(--danger-bg)] px-2.5 py-2 text-[11px] text-[var(--danger)]"
+          >
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p>{t('nav.dataUnavailable')}</p>
+                <button
+                  type="button"
+                  className="mt-1 font-medium underline underline-offset-2 hover:no-underline cursor-pointer"
+                  onClick={() => {
+                    void Promise.all([
+                      facetsQuery.refetch(),
+                      collectionsQuery.refetch(),
+                      projectsQuery.refetch(),
+                      tasksQuery.refetch(),
+                      topicsQuery.refetch(),
+                    ])
+                  }}
+                >
+                  {t('nav.retryData')}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         <PinnedSpacesGrid
           totalAssets={facets?.total}
-          audioCount={facets?.by_media_kind?.audio}
           projectsCount={projects.length}
           openTasksCount={openTasksCount}
+          monetizedCount={monetizedCount}
           isAllActive={isLibrary && !q && !urlParams.folder && urlParams.sort !== 'recent'}
-          isMusicActive={location.pathname === '/music'}
           isBuildActive={location.pathname.startsWith('/build')}
           isTasksActive={location.pathname === '/tasks'}
-          onNavigate={onClosePeek}
+          isMonetizeActive={location.pathname === '/monetize'}
+          onNavigate={navigateClose}
         />
 
         <LeftRailGroups
@@ -197,14 +235,11 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
           onToggleSection={toggleSection}
           onOpenSmartFolderModal={openSmartFolderModal}
           onOpenContextMenu={ctxMenu.openMenu}
-          onFolderDrop={(e, folderId, folderName) =>
-            void handleFolderDrop(e, folderId, folderName)
-          }
+          onFolderDrop={(e, folderId, folderName) => void handleFolderDrop(e, folderId, folderName)}
         />
       </nav>
 
-      <PomodoroWidget />
-      <UserSyncFooter assetCount={facets?.total} onNavigate={onClosePeek} />
+      <UserSyncFooter assetCount={facets?.total} onNavigate={navigateClose} />
       <ContextMenu
         open={ctxMenu.menu.open}
         x={ctxMenu.menu.x}

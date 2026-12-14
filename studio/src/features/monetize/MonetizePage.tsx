@@ -3,13 +3,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Cloud,
-  Coins,
   Download,
   Hammer,
+  Layers,
   Package,
   Plus,
+  Share2,
   ShieldCheck,
-  TrendingUp,
   Upload,
 } from 'lucide-react'
 import {
@@ -17,32 +17,57 @@ import {
   exportProjectPack,
   importPack,
   listProjects,
-  updateProject,
   type ShowcaseLocale,
 } from '../../api/endpoints/projects'
-import type {
-  CreatorProjectDTO,
-  ImportPackResponse,
-  UpdateProjectRequest,
-} from '../../api/types.gen'
+import type { CreatorProjectDTO, ImportPackResponse } from '../../api/types.gen'
 import { buildBuildUrl } from '../../app/router'
 import { Button } from '../../components/ui/Button'
+import { AsyncState } from '../../components/ui/AsyncState'
 import { PageFrame } from '../../components/ui/PageFrame'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { host } from '../../host'
-import { useI18n } from '../../i18n'
+import { useI18n, type StudioLocale } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { CloudDeployPanel } from './CloudDeployPanel'
 import { DeployQuickModal } from './DeployQuickModal'
-import { buildGumroadXListingMarkdown, formatMoney } from './monetizeCopy'
+import { projectItemCount } from './monetizeCopy'
 import { ImportPreviewModal, NewPackModal } from './MonetizeModals'
 import { PackProductCard } from './PackProductCard'
-import { PricingLicenseCalculator } from './PricingLicenseCalculator'
 import { StorefrontPreviewModal } from './StorefrontPreviewModal'
 
 type MonetizeTab = 'packs' | 'deploy'
+
+function buildReleaseSummaryMarkdown(prj: CreatorProjectDTO, locale: StudioLocale): string {
+  const count = projectItemCount(prj)
+  const isZh = locale === 'zh-CN'
+  const assetBullets = (prj.assets ?? [])
+    .slice(0, 8)
+    .map((link) => `- ${link.asset?.title || link.asset_id} (${link.role})`)
+  return [
+    `# ${prj.title}`,
+    '',
+    prj.summary || (isZh ? '基于 Weft 整理并打包的创作者作品交付包。' : 'Curated creator pack packaged with Weft.'),
+    '',
+    isZh ? '## 交付清单' : '## Deliverables',
+    count > 0
+      ? isZh
+        ? `- 包含 **${count} 项关联素材**，封装于带 SHA-256 校验的 \`.weftpack\` 档案`
+        : `- Includes **${count} linked assets** inside a verified \`.weftpack\` archive`
+      : isZh
+        ? '- 便携式 `.weftpack` 作品包，内置 SHA-256 内容完整性校验'
+        : '- Portable `.weftpack` archive with SHA-256 content verification',
+    isZh
+      ? '- 隐私安全导出（自动排除私密素材，不含本机路径）'
+      : '- Privacy-safe export (private assets excluded, zero local host paths)',
+    ...assetBullets,
+    prj.showcase_url ? `\n- **${isZh ? '分享链接' : 'Share Link'}**：${prj.showcase_url}` : '',
+    prj.markdown_doc ? `\n## ${isZh ? '正文文档' : 'Notes'}\n\n${prj.markdown_doc.trim()}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
 
 export function MonetizePage() {
   const { locale, t } = useI18n()
@@ -87,16 +112,16 @@ export function MonetizePage() {
 
   const totals = useMemo(() => {
     let exports = 0
-    let sales = 0
-    let revenueCents = 0
-    let catalogValueCents = 0
+    let linkedAssets = 0
+    let sharedLinks = 0
     for (const w of works) {
       exports += w.export_count || 0
-      sales += w.sales_count || 0
-      revenueCents += w.revenue_cents || 0
-      catalogValueCents += w.price_cents || 0
+      linkedAssets += projectItemCount(w)
+      if (w.license_tier !== 'private' || Boolean(w.showcase_url?.trim())) {
+        sharedLinks += 1
+      }
     }
-    return { exports, sales, revenueCents, catalogValueCents }
+    return { exports, linkedAssets, sharedLinks }
   }, [works])
 
   const invalidate = () => {
@@ -111,57 +136,45 @@ export function MonetizePage() {
       await exportProjectPack(prj.id, prj.slug, false)
       invalidate()
       pushToast({ tone: 'success', title: t('monetize.packExported') })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setBusyId(null)
     }
   }
 
-  const handleUpdatePricing = async (
-    prj: CreatorProjectDTO,
-    patch: UpdateProjectRequest,
-    toastMessage?: string,
-  ) => {
+  const handleCreatePack = async (title: string, license_tier: CreatorProjectDTO['license_tier']) => {
     try {
-      await updateProject(prj.id, patch)
+      await createProject({ title, stage: 'monetized', license_tier, price_cents: 0, currency: 'USD' })
+      setNewOpen(false)
       invalidate()
-      void qc.invalidateQueries({ queryKey: queryKeys.projectPackAudit(prj.id) })
-      pushToast({ tone: 'success', title: toastMessage || t('common.saved') })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      pushToast({ tone: 'success', title: t('common.saved') })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    }
+  }
+
+  const handleImportPack = async () => {
+    if (!importFile) return
+    try {
+      const res = await importPack(importFile, false)
+      setImportFile(null)
+      setImportPreview(null)
+      invalidate()
+      pushToast({
+        tone: 'success',
+        title: t('monetize.importedToast', { assets: res.imported ?? 0, projects: res.projects_imported ?? 0 }),
+      })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
   }
 
   const kpiCards = [
-    {
-      id: 'packs',
-      label: t('monetize.publishedPacks'),
-      val: String(works.length),
-      icon: Package,
-      accent: false,
-    },
-    {
-      id: 'catalog',
-      label: t('monetize.catalogValue'),
-      val: formatMoney(totals.catalogValueCents, 'USD'),
-      icon: Coins,
-      accent: false,
-    },
-    {
-      id: 'exports',
-      label: `${t('monetize.totalExports')} / ${t('monetize.totalSales')}`,
-      val: `${totals.exports} / ${totals.sales}`,
-      icon: Download,
-      accent: false,
-    },
-    {
-      id: 'revenue',
-      label: t('monetize.trackedRevenue'),
-      val: formatMoney(totals.revenueCents, 'USD'),
-      icon: TrendingUp,
-      accent: true,
-    },
+    { id: 'packs', label: t('monetize.publishedPacks'), val: String(works.length), icon: Package, accent: false },
+    { id: 'linked-assets', label: t('monetize.linkedAssets'), val: String(totals.linkedAssets), icon: Layers, accent: false },
+    { id: 'exports', label: t('monetize.totalExports'), val: String(totals.exports), icon: Download, accent: false },
+    { id: 'shares', label: t('monetize.sharedLinks'), val: String(totals.sharedLinks), icon: Share2, accent: true },
   ] as const
 
   return (
@@ -208,10 +221,10 @@ export function MonetizePage() {
                     const preview = await importPack(file, true)
                     setImportFile(file)
                     setImportPreview(preview)
-                  } catch (err) {
+                  } catch {
                     pushToast({
                       tone: 'error',
-                      title: err instanceof Error ? err.message : String(err),
+                      title: t('common.actionFailed'),
                     })
                   }
                 }}
@@ -229,6 +242,11 @@ export function MonetizePage() {
         </>
       }
     >
+      <AsyncState
+        isLoading={projectsQuery.isPending}
+        error={projectsQuery.error}
+        onRetry={() => void projectsQuery.refetch()}
+      >
       {activeTab === 'deploy' ? (
         <CloudDeployPanel projects={works} readOnly={daemonReadonly} />
       ) : (
@@ -308,21 +326,22 @@ export function MonetizePage() {
               onPreviewStorefront={(loc) => setPreviewState({ project: prj, locale: loc })}
               onExportPack={() => void handleExport(prj)}
               onCopyListing={async () => {
-                await host.copyText(buildGumroadXListingMarkdown(prj, locale))
-                pushToast({ tone: 'success', title: t('monetize.listingMdCopied') })
+                try {
+                  await host.copyText(buildReleaseSummaryMarkdown(prj, locale))
+                  pushToast({ tone: 'success', title: t('monetize.listingMdCopied') })
+                } catch {
+                  pushToast({ tone: 'error', title: t('common.actionFailed') })
+                }
               }}
               onQuickDeploy={() => setDeployProject(prj)}
               onOpenBuild={() => navigate(buildBuildUrl(prj.id))}
-              onUpdatePricing={(patch, toastMessage) =>
-                handleUpdatePricing(prj, patch, toastMessage)
-              }
             />
           ))}
         </div>
       )}
-          <PricingLicenseCalculator />
         </>
       )}
+      </AsyncState>
 
       {deployProject && (
         <DeployQuickModal
@@ -343,18 +362,7 @@ export function MonetizePage() {
       <NewPackModal
         open={newOpen}
         onClose={() => setNewOpen(false)}
-        onCreate={async (title, license_tier, price_cents) => {
-          await createProject({
-            title,
-            stage: 'monetized',
-            license_tier,
-            price_cents,
-            currency: 'USD',
-          })
-          setNewOpen(false)
-          invalidate()
-          pushToast({ tone: 'success', title: t('common.saved') })
-        }}
+        onCreate={handleCreatePack}
       />
 
       <ImportPreviewModal
@@ -363,20 +371,7 @@ export function MonetizePage() {
           setImportFile(null)
           setImportPreview(null)
         }}
-        onConfirm={async () => {
-          if (!importFile) return
-          const res = await importPack(importFile, false)
-          setImportFile(null)
-          setImportPreview(null)
-          invalidate()
-          pushToast({
-            tone: 'success',
-            title: t('monetize.importedToast', {
-              assets: res.imported ?? 0,
-              projects: res.projects_imported ?? 0,
-            }),
-          })
-        }}
+        onConfirm={handleImportPack}
       />
     </PageFrame>
   )

@@ -2,20 +2,25 @@
 
 Weft organizes local creative work across five stages—**Sparks → Curated → Build → Realize → Monetize**—inside a calm desktop interface built with zero heavy frontend charting or editor libraries.
 
-## 1. Four low-saturation Studio themes
+## 1. Five low-saturation Studio themes
 
-Open the 4-swatch theme popover in the top bar (`TopQueryBar`) to switch themes at any time. Selection persists in `localStorage` and applies immediately via `data-theme`:
+Open the theme popover in the top bar (`TopQueryBar`) to switch themes at any time. Selection persists in `localStorage` and applies immediately via `data-theme`:
 
-| Theme | Palette character | Canvas / Rail / Surface | Ink / Primary Accent |
+| Theme | Palette character | Primary Accent | Focus Signal |
 | --- | --- | --- | --- |
-| `light` | Swiss Warm Paper (default) | `#f7f7f5` / `#f1f1ee` / `#ffffff` | `#141413` / `#2563eb` |
-| `dark` | Obsidian Darkroom | `#111110` / `#161615` / `#191918` | `#ededea` / `#60a5fa` |
-| `sage` | Sage Paper (low-glare archival green) | `#f3f6f3` / `#ebf0eb` / `#fbfdfb` | `#17211b` / `#1f6f5c` |
-| `sand` | Warm Sand Archive (book-paper sepia) | `#f6f2ea` / `#eee8dc` / `#fdfbf7` | `#241e18` / `#9a5b25` |
+| `light` | Swiss Warm Paper (default) | ink stone `#161513` | clay red `#a8482a` |
+| `dark` | Obsidian Darkroom | paper white `#edece8` | safelight coral `#e8916c` |
+| `sage` | Sage Paper (low-glare archival green) | forest green `#1f6f5c` | same as accent |
+| `sand` | Warm Sand Archive (book-paper sepia) | ochre brown `#9a5b25` | same as accent |
+| `midnight` | Midnight Slate (deep graphite blue) | pale azurite `#c3d0f4` | quiet cobalt `#8fa9f2` |
 
-Every theme defines calibrated `--chart-1..5` data-visualization colors and `--syn-{keyword,string,number,comment,fn}` code syntax variables checked against WCAG AA contrast. Cards use uniform `1px solid var(--line)` borders without neon accents or left colored stripes.
+Every theme defines a five-level surface ladder, calibrated `--chart-1..5` data-visualization colors and `--syn-{keyword,string,number,comment,fn}` code syntax variables, all checked against WCAG 2.1 contrast by a test that parses `index.css` directly. The accent and the focus signal are deliberately different in `light`, `dark` and `midnight`, so what you *do* and what you are *looking at* stay visually apart. Cards use uniform `1px solid var(--line)` borders without neon accents, left colored stripes or nested boxes. Identity colors for topics, smart folders, tags and sticky notes come from the twelve shared paper swatches in `design/swatches.ts`; stage colors come from `design/stageColors.ts`.
 
 ## 2. Right edge hover-peek drawer and bottom floating Agent bar
+
+The top bar is a single 48px row on desktop (56px on phones) split into three zones: a contextual title, one centered search capsule and the global actions. It is the only boxed control at rest; every other icon action is borderless until hovered. `⌘K` and `⌘P` open the two-pane command palette with a preview, and `/` focuses the inline query. A read-only vault shows a compact pill inside the bar rather than a full-width banner, so the page body never moves.
+
+For a new creator the right drawer starts **collapsed** and the gallery owns the full stage. Opening it with nothing selected shows a vault overview (type breakdown and top tags from the existing facets) instead of an empty panel; selecting an asset replaces it with the inspector.
 
 To give the media canvas full width without losing instant access to details or agents, M10 splits AI interaction into two coordinated surfaces:
 

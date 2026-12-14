@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 	"unicode"
@@ -100,42 +101,48 @@ func smoothText(ctx context.Context, text string, emit func(string)) {
 	}
 }
 func (m *Manager) streamProvider(ctx context.Context, system, prompt string, emit func(StreamChunk)) (string, bool, error) {
-	if m.creds == nil {
+	if m.creds == nil || m.store == nil {
 		return "", false, nil
 	}
 	ps, err := m.store.Providers(ctx)
 	if err != nil {
 		return "", false, err
 	}
+	sort.SliceStable(ps, func(i, j int) bool { return ps[i].IsDefault && !ps[j].IsDefault })
+	var lastErr error
+	attempted := false
 	for _, entry := range ps {
 		p := entry.AgentProvider
-		key, err := m.creds.GetToken(entry.CredentialRef)
-		if err != nil {
-			return "", false, err
-		}
-		if key == "" && p.Kind != "openai_compatible" {
-			if p.IsDefault {
-				break
-			}
+		key, keyErr := m.creds.GetToken(entry.CredentialRef)
+		if keyErr != nil {
 			continue
 		}
+		if key == "" && p.Kind != "openai_compatible" {
+			continue
+		}
+		attempted = true
 		if p.Kind != "openai" && p.Kind != "openai_compatible" {
-			text, err := (agent.Runner{Client: m.httpClient}).Complete(ctx, p, key, "", system, prompt)
-			if err == nil {
+			text, completeErr := (agent.Runner{Client: m.httpClient}).Complete(ctx, p, key, "", system, prompt)
+			if completeErr == nil && text != "" {
 				emit(StreamChunk{Kind: "text", Content: text})
+				return text, true, nil
 			}
-			return text, true, err
+			lastErr = completeErr
+			continue
 		}
-		if err = agent.NormalizeProvider(&p); err != nil {
-			return "", false, err
+		if normalizeErr := agent.NormalizeProvider(&p); normalizeErr != nil {
+			lastErr = normalizeErr
+			continue
 		}
-		raw, err := json.Marshal(map[string]any{"model": p.DefaultModel, "stream": true, "messages": []map[string]string{{"role": "system", "content": system}, {"role": "user", "content": prompt}}})
-		if err != nil {
-			return "", true, err
+		raw, marshalErr := json.Marshal(map[string]any{"model": p.DefaultModel, "stream": true, "messages": []map[string]string{{"role": "system", "content": system}, {"role": "user", "content": prompt}}})
+		if marshalErr != nil {
+			lastErr = marshalErr
+			continue
 		}
-		req, err := http.NewRequestWithContext(ctx, "POST", p.BaseURL+"/chat/completions", bytes.NewReader(raw))
-		if err != nil {
-			return "", true, err
+		req, requestErr := http.NewRequestWithContext(ctx, "POST", p.BaseURL+"/chat/completions", bytes.NewReader(raw))
+		if requestErr != nil {
+			lastErr = requestErr
+			continue
 		}
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Accept", "text/event-stream")
@@ -147,29 +154,51 @@ func (m *Manager) streamProvider(ctx context.Context, system, prompt string, emi
 			c = *m.httpClient
 		}
 		c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-		resp, err := c.Do(req)
-		if err != nil {
-			return "", true, err
+		resp, doErr := c.Do(req)
+		if doErr != nil {
+			lastErr = doErr
+			continue
 		}
-		defer resp.Body.Close()
 		if resp.StatusCode/100 != 2 {
-			return "", true, errors.New("model provider rejected stream")
+			lastErr = errors.New("model provider rejected stream")
+			resp.Body.Close()
+			continue
 		}
 		if !strings.Contains(resp.Header.Get("Content-Type"), "text/event-stream") {
 			var v struct {
 				Choices []struct{ Message struct{ Content string } }
 			}
-			if json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&v) != nil || len(v.Choices) == 0 {
-				return "", true, errors.New("invalid model response")
+			decodeErr := json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&v)
+			resp.Body.Close()
+			if decodeErr != nil || len(v.Choices) == 0 {
+				lastErr = errors.New("invalid model response")
+				continue
 			}
 			text := v.Choices[0].Message.Content
-			if err = domain.ValidatePublicData(text, key); err != nil {
-				return "", true, err
+			if validateErr := domain.ValidatePublicData(text, key); validateErr != nil {
+				lastErr = validateErr
+				continue
+			}
+			if text == "" {
+				lastErr = errors.New("empty model response")
+				continue
 			}
 			emit(StreamChunk{Kind: "text", Content: text})
 			return text, true, nil
 		}
-		return readModelStream(resp.Body, key, emit)
+		var emitted bool
+		text, _, streamErr := readModelStream(resp.Body, key, func(chunk StreamChunk) { emitted = true; emit(chunk) })
+		resp.Body.Close()
+		if streamErr == nil {
+			return text, true, nil
+		}
+		lastErr = streamErr
+		if emitted {
+			return text, true, streamErr
+		}
+	}
+	if attempted && lastErr != nil {
+		return "", true, lastErr
 	}
 	return "", false, nil
 }

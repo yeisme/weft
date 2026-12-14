@@ -119,8 +119,8 @@ export function DeployQuickModal({
           }),
         })
       }
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('deploy.actionError') })
     } finally {
       setDeploying(false)
     }

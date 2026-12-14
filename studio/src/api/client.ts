@@ -1,4 +1,12 @@
-import type { ErrorCode, ErrorDetail, ErrorEnvelope } from './types.gen'
+import type {
+  ErrorCode,
+  ErrorDetail,
+  ErrorEnvelope,
+  StudioResponseEnvelope,
+  StudioResponseMeta,
+} from './types.gen'
+
+export const STUDIO_V2_ACCEPT = 'application/vnd.weft.studio.v2+json'
 
 export class WeftAPIError extends Error {
   readonly status: number
@@ -48,6 +56,7 @@ export interface ResponseWithMeta<T> {
   data: T
   etag?: string
   status: number
+  meta?: StudioResponseMeta
 }
 
 let sessionToken: string | null = null
@@ -70,7 +79,7 @@ function buildHeaders(options?: RequestOptions): Headers {
     headers.set('Content-Type', isRawText ? 'text/plain; charset=utf-8' : 'application/json')
   }
   if (!headers.has('Accept')) {
-    headers.set('Accept', 'application/json')
+    headers.set('Accept', STUDIO_V2_ACCEPT)
   }
   if (options?.ifMatch) {
     headers.set('If-Match', options.ifMatch)
@@ -123,6 +132,22 @@ function decodeErrorDetail(status: number, raw: unknown): ErrorDetail {
   }
 }
 
+function unwrapStudioResponse<T>(raw: unknown): { data: T; meta?: StudioResponseMeta } {
+  if (
+    raw &&
+    typeof raw === 'object' &&
+    'data' in raw &&
+    'meta' in raw &&
+    raw.meta &&
+    typeof raw.meta === 'object' &&
+    typeof (raw.meta as { api?: unknown }).api === 'number'
+  ) {
+    const envelope = raw as StudioResponseEnvelope<T>
+    return { data: envelope.data, meta: envelope.meta }
+  }
+  return { data: raw as T }
+}
+
 export async function requestWithMeta<T>(
   path: string,
   options?: RequestOptions,
@@ -163,7 +188,8 @@ export async function requestWithMeta<T>(
     throw new WeftAPIError(res.status, decodeErrorDetail(res.status, parsed))
   }
 
-  return { data: parsed as T, etag, status: res.status }
+  const unwrapped = unwrapStudioResponse<T>(parsed)
+  return { data: unwrapped.data, etag, status: res.status, meta: unwrapped.meta }
 }
 
 export async function request<T>(path: string, options?: RequestOptions): Promise<T> {

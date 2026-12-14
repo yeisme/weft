@@ -70,6 +70,10 @@ function applyGains(chain: FilterChain, preset: AudioEqPreset): void {
 /**
  * Attaches a 3-band WebAudio BiquadFilter chain to an `<audio>` element when supported.
  * Falls back silently in environments without AudioContext (e.g. jsdom).
+ *
+ * `flat` is a true bypass: no AudioContext is created, so the default listener never pays for a
+ * Web Audio graph — and, because `createMediaElementSource` may only be called once per element,
+ * the spectrum `AnalyserNode` can still attach to the same element.
  */
 export function attachAudioEq(el: HTMLAudioElement | null, preset: AudioEqPreset): boolean {
   activePreset = preset
@@ -77,6 +81,7 @@ export function attachAudioEq(el: HTMLAudioElement | null, preset: AudioEqPreset
 
   let chain = chains.get(el)
   if (!chain) {
+    if (preset === 'flat') return true
     const Ctor = getAudioContextCtor()
     if (!Ctor) return false
     try {

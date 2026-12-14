@@ -60,8 +60,8 @@ export function CapsuleApp({ adapter = host }: CapsuleAppProps) {
         }
         setReloadSeq((n) => n + 1)
         setStatusMessage(`Captured ${res.asset.id}`)
-      } catch (err) {
-        setStatusMessage(err instanceof Error ? err.message : 'Paste failed')
+      } catch {
+        setStatusMessage('Paste failed')
       }
     },
     [adapter],
@@ -94,8 +94,8 @@ export function CapsuleApp({ adapter = host }: CapsuleAppProps) {
       setQuery('')
       setReloadSeq((n) => n + 1)
       setStatusMessage('Saved Spark')
-    } catch (err) {
-      setStatusMessage(err instanceof Error ? err.message : 'Capture failed')
+    } catch {
+      setStatusMessage('Capture failed')
     }
   }
 
@@ -108,8 +108,8 @@ export function CapsuleApp({ adapter = host }: CapsuleAppProps) {
     try {
       await adapter.copyAsset(assetId)
       setStatusMessage(`Copied ${assetId}`)
-    } catch (err) {
-      setStatusMessage(err instanceof Error ? err.message : 'Copy image failed')
+    } catch {
+      setStatusMessage('Copy image failed')
     }
   }
 

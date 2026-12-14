@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"net"
 	"net/http"
 	"net/url"
@@ -94,6 +96,14 @@ func isReadOnlyComputeRoute(method, path string) bool {
 
 func (s *Server) securityMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestID := strings.TrimSpace(r.Header.Get("X-Request-ID"))
+		if !validRequestID(requestID) {
+			requestID = newRequestID()
+		}
+		w.Header().Set("X-Request-ID", requestID)
+		if acceptsStudioV2(r.Header.Get("Accept")) {
+			w.Header().Set("X-Weft-Internal-Protocol", "v2")
+		}
 		if !isAllowedHost(r.Host) {
 			writeErrorCode(w, domain.ErrForbiddenOrigin, "disallowed Host header", nil)
 			return
@@ -109,10 +119,10 @@ func (s *Server) securityMiddleware(next http.Handler) http.Handler {
 			w.Header().Add("Vary", "Origin")
 			w.Header().Set("Access-Control-Allow-Origin", matched)
 			w.Header().Set("Access-Control-Allow-Credentials", "true")
-			w.Header().Set("Access-Control-Expose-Headers", "ETag")
+			w.Header().Set("Access-Control-Expose-Headers", "ETag, X-Request-ID")
 			if r.Method == http.MethodOptions {
 				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, If-Match, Idempotency-Key, X-Weft-Token, Last-Event-ID")
+				w.Header().Set("Access-Control-Allow-Headers", "Accept, Content-Type, If-Match, Idempotency-Key, X-Request-ID, X-Weft-Token, X-Weft-Share-Passcode, Last-Event-ID")
 				w.WriteHeader(http.StatusNoContent)
 				return
 			}
@@ -141,4 +151,24 @@ func (s *Server) securityMiddleware(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func validRequestID(value string) bool {
+	if value == "" || len(value) > 128 {
+		return false
+	}
+	for _, r := range value {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '-' && r != '_' && r != '.' {
+			return false
+		}
+	}
+	return true
+}
+
+func newRequestID() string {
+	var raw [12]byte
+	if _, err := rand.Read(raw[:]); err == nil {
+		return hex.EncodeToString(raw[:])
+	}
+	return "weft-request"
 }

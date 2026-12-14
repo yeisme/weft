@@ -11,11 +11,13 @@ import {
 } from '../../components/markdown/markdownBlocks'
 import { formatReadableWeftRef } from '../../components/markdown/markdownTokens'
 import { useAgentT } from '../../i18n/m18AgentCopy'
+import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import { applyMarkdownSnippet } from './buildMarkdownUtils'
 import { BuildExportModal } from './BuildExportModal'
 import { BuildFindReplaceBar } from './BuildFindReplaceBar'
 import { BuildHeader } from './BuildHeader'
+import { BuildShareModal } from '../share/BuildShareModal'
 import { registerBuildDocInserter, type BuildDocInsertResult } from './buildDocInsert'
 import { useDocsT } from '../../i18n/m18DocsCopy'
 import { ProjectCoverBanner } from './ProjectCoverBanner'
@@ -59,6 +61,7 @@ export interface ProjectEditorProps {
 export function ProjectEditor(props: ProjectEditorProps) {
   const { project, readOnly, onUpdated, onDelete } = props
   const dt = useDocsT()
+  const { t } = useI18n()
   const agentT = useAgentT()
   const pushToast = useUIStore((s) => s.pushToast)
   const setActiveBuildDocument = useUIStore((s) => s.setActiveBuildDocument)
@@ -72,6 +75,7 @@ export function ProjectEditor(props: ProjectEditorProps) {
   const [findOpen, setFindOpen] = useState(false)
   const [findReplaceMode, setFindReplaceMode] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
   const frontmatterEntries = useMemo(() => readFrontmatterEntries(draft.doc), [draft.doc])
   const docIcon = useMemo(() => readDocFrontmatter(draft.doc).icon, [draft.doc])
   const linkedAssetsCount = draft.projectAssets.length
@@ -167,8 +171,8 @@ export function ProjectEditor(props: ProjectEditorProps) {
     try {
       await updateProject(project.id, { cover_asset_id: assetId })
       onUpdated()
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
   }
 
@@ -195,6 +199,8 @@ export function ProjectEditor(props: ProjectEditorProps) {
           if (next === 'zh-CN' || next === 'en') draft.setBilingualTarget(next)
         }}
         translations={draft.translations}
+        translationsUnavailable={draft.translationsUnavailable}
+        retryTranslations={draft.retryTranslations}
         bilingualTarget={draft.bilingualTarget}
         editorMode={draft.editorMode}
         onChangeEditorMode={draft.setEditorMode}
@@ -214,6 +220,7 @@ export function ProjectEditor(props: ProjectEditorProps) {
           setFindOpen(true)
         }}
         onOpenExportModal={() => setExportOpen(true)}
+        onOpenShareModal={() => setShareOpen(true)}
       />
 
       <BuildFindReplaceBar
@@ -259,6 +266,9 @@ export function ProjectEditor(props: ProjectEditorProps) {
         readOnly={readOnly}
         current={{ title: draft.title, summary: draft.summary, doc: draft.doc }}
         onApply={draft.applySnapshot}
+        onSaveCurrentDraft={async () => {
+          await draft.performSave(true)
+        }}
       />
 
       <BuildExportModal
@@ -266,7 +276,16 @@ export function ProjectEditor(props: ProjectEditorProps) {
         title={draft.title}
         slug={project.slug}
         markdown={draft.doc}
+        onOpenShare={() => setShareOpen(true)}
         onClose={() => setExportOpen(false)}
+      />
+
+      <BuildShareModal
+        open={shareOpen}
+        projectId={project.id}
+        projectTitle={draft.title}
+        readOnly={readOnly}
+        onClose={() => setShareOpen(false)}
       />
 
       {/* #28 aria-live announcement + the 24px translucent exit affordance (top-right) */}

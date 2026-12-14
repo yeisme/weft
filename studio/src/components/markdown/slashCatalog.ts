@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  Asterisk,
   Bookmark,
   Calendar,
   CheckSquare,
@@ -31,6 +32,8 @@ interface SlashEntry {
   descKey?: Parameters<TranslatorFn>[0]
   m20LabelKey?: M20EditorCopyKey
   m20DescKey?: M20EditorCopyKey
+  localizedLabel?: { 'zh-CN': string; en: string }
+  localizedDesc?: { 'zh-CN': string; en: string }
   /** zh + en search terms so `/标题`, `/heading` and `/h2` all land on the same block. */
   keywords: string
   icon: SlashCommandItem['icon']
@@ -206,6 +209,14 @@ export const SLASH_ENTRIES: readonly SlashEntry[] = [
     build: () => ({ snippet: '[TOC]\n' }),
   },
   {
+    id: 'footnote',
+    localizedLabel: { 'zh-CN': '脚注', en: 'Footnote' },
+    localizedDesc: { 'zh-CN': '插入 [^1] 脚注引用与定义', en: 'Insert [^1] footnote reference & definition' },
+    keywords: 'footnote fn note reference 脚注 注释 引用',
+    icon: Asterisk,
+    build: () => ({ snippet: '[^1]\n\n[^1]: ' }),
+  },
+  {
     id: 'date',
     m20LabelKey: 'slash.date',
     m20DescKey: 'slash.dateDesc',
@@ -243,14 +254,18 @@ export function buildSlashCatalog({ t, bookmarkLabel, bookmarkDesc }: SlashCatal
     const isBookmark = entry.id === 'bookmark'
     const label = isBookmark
       ? bookmarkLabel
-      : entry.m20LabelKey
-        ? formatM20EditorCopy(locale, entry.m20LabelKey)
-        : t(entry.labelKey!)
+      : entry.localizedLabel
+        ? (entry.localizedLabel[locale] ?? entry.localizedLabel.en)
+        : entry.m20LabelKey
+          ? formatM20EditorCopy(locale, entry.m20LabelKey)
+          : t(entry.labelKey!)
     const desc = isBookmark
       ? bookmarkDesc
-      : entry.m20DescKey
-        ? formatM20EditorCopy(locale, entry.m20DescKey)
-        : t(entry.descKey!)
+      : entry.localizedDesc
+        ? (entry.localizedDesc[locale] ?? entry.localizedDesc.en)
+        : entry.m20DescKey
+          ? formatM20EditorCopy(locale, entry.m20DescKey)
+          : t(entry.descKey!)
     return {
       id: entry.id,
       label,

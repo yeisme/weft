@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AssetRefChip } from './AssetRefChip'
 import { EntityRefChip, TagRefChip } from './EntityRefChip'
 import { parseInlineMath } from './mathSyntax'
@@ -19,12 +19,91 @@ export interface InlineMarkdownHandlers {
   onTagClick?: (tag: string) => void
   assetTitleMap?: Record<string, string>
   assetMetaMap?: Record<string, { title?: string; media_kind?: string; tags?: string[]; thumb_url?: string; summary?: string }>
+  footnoteDefinitions?: Record<string, string>
   /**
    * Live rich editor hook: wraps every `weft://` / wikilink / variable / tag chip so the editing
    * surface can treat it as one non-editable unit that remembers its Markdown source (`src`).
    * Unset in every read-only surface.
    */
   atom?: (src: string, node: ReactNode, key: string) => ReactNode
+}
+
+function escapeCssId(id: string): string {
+  return typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+    ? `#${CSS.escape(id)}`
+    : `[id="${id.replace(/"/g, '\\"')}"]`
+}
+
+function FootnoteRefChip({ id, summary }: { id: string; summary?: string }) {
+  const [open, setOpen] = useState(false)
+  const supRef = useRef<HTMLElement>(null)
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(
+    () => () => {
+      if (flashTimerRef.current !== null) clearTimeout(flashTimerRef.current)
+    },
+    [],
+  )
+
+  const jumpToDefinition = () => {
+    if (typeof document === 'undefined') return
+    const scope = supRef.current?.closest(
+      '.weft-doc, [data-testid="shared-document-page"], [data-testid="weft-md-rendered"]',
+    )
+    const targetId = `fn-${id}`
+    const target =
+      scope?.querySelector<HTMLElement>(escapeCssId(targetId)) ?? document.getElementById(targetId)
+    if (!target) return
+    if (typeof target.scrollIntoView === 'function') {
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+    target.classList.remove('weft-heading-flash')
+    void target.offsetWidth
+    target.classList.add('weft-heading-flash')
+    if (flashTimerRef.current !== null) clearTimeout(flashTimerRef.current)
+    flashTimerRef.current = setTimeout(() => {
+      target.classList.remove('weft-heading-flash')
+      flashTimerRef.current = null
+    }, 1200)
+  }
+
+  return (
+    <sup
+      ref={supRef}
+      id={`fnref-${id}`}
+      className="relative mx-0.5 inline-block align-super"
+      onMouseEnter={() => summary && setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+    >
+      <button
+        type="button"
+        data-testid={`md-footnote-ref-${id}`}
+        title={summary}
+        onFocus={() => summary && setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onClick={(e) => {
+          e.stopPropagation()
+          jumpToDefinition()
+        }}
+        className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-[4px] border border-[var(--signal-border)] bg-[var(--signal-bg)] px-1 font-mono text-[9.5px] font-semibold text-[var(--signal)] hover:brightness-95 cursor-pointer"
+      >
+        {id}
+      </button>
+      {open && summary && (
+        <span
+          role="tooltip"
+          data-testid={`md-footnote-preview-${id}`}
+          className="pointer-events-none absolute bottom-full left-1/2 z-[80] mb-1.5 w-56 -translate-x-1/2 rounded-[8px] border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-left font-sans text-[11px] font-normal leading-snug text-[var(--ink)] shadow-[var(--shadow-popover)]"
+        >
+          <span className="mr-1 font-mono text-[10px] font-semibold text-[var(--signal)]">
+            [{id}]
+          </span>
+          <span className="line-clamp-3">{summary}</span>
+        </span>
+      )}
+    </sup>
+  )
 }
 
 // Match math, highlights, inline code, then readable @[Label](weft://...) references BEFORE generic [text](url) links!
@@ -103,24 +182,11 @@ function renderWeftTokens(
       )
     } else if (tok.kind === 'footnote') {
       chip = (
-        <sup key={key} id={`fnref-${tok.id}`} className="mx-0.5 align-super">
-          <button
-            type="button"
-            data-testid={`md-footnote-ref-${tok.id}`}
-            onClick={(e) => {
-              e.stopPropagation()
-              if (typeof document !== 'undefined') {
-                const target = document.getElementById(`fn-${tok.id}`)
-                if (target && typeof target.scrollIntoView === 'function') {
-                  target.scrollIntoView({ behavior: 'smooth', block: 'center' })
-                }
-              }
-            }}
-            className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-[4px] border border-[var(--signal-border)] bg-[var(--signal-bg)] px-1 font-mono text-[9.5px] font-semibold text-[var(--signal)] hover:brightness-95 cursor-pointer"
-          >
-            {tok.id}
-          </button>
-        </sup>
+        <FootnoteRefChip
+          key={key}
+          id={tok.id}
+          summary={handlers.footnoteDefinitions?.[tok.id]}
+        />
       )
     } else if (tok.kind === 'math') {
       chip = <MarkdownMath key={key} formula={tok.formula} display={tok.display} as="span" />

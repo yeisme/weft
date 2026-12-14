@@ -2,7 +2,13 @@ import { useMemo, useRef, useState } from 'react'
 import { ChevronRight, Plus, SlidersHorizontal, X } from 'lucide-react'
 import { useDocsT, type M18DocsKey } from '../../i18n/m18DocsCopy'
 import { useM20EditorT } from '../../i18n/m20EditorCopy'
-import { applyPropertyPreset, PropertyPresetMenu, type PropertyPresetId } from './PropertyPresetMenu'
+import {
+  applyCustomPropertyPreset,
+  applyPropertyPreset,
+  PropertyPresetMenu,
+  type CustomPropertyPreset,
+  type PropertyPresetId,
+} from './PropertyPresetMenu'
 import { PROPERTY_TYPE_ICON, PropertyValueEditor } from './PropertyValueEditors'
 import {
   addProperty,
@@ -41,7 +47,8 @@ const TYPE_LABEL: Record<PropertyType, M18DocsKey> = {
 }
 
 const GHOST_BTN =
-  'inline-flex h-6 items-center gap-1 rounded-[7px] px-1.5 text-[11px] font-medium text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer'
+  // 44px touch target on phones (where the panel is tapped), the quiet 24px chip from 768px up.
+  'inline-flex h-6 items-center gap-1 rounded-[7px] px-1.5 text-[11px] font-medium text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer max-md:h-11 max-md:px-2.5'
 
 /**
  * Notion-style property table for the document's leading YAML frontmatter (M19). It owns that block
@@ -119,6 +126,17 @@ export function DocumentPropertiesPanel({ doc, readOnly = false, onCommit, class
     )
   }
 
+  const handleApplyCustomPreset = (preset: CustomPropertyPreset) => {
+    if (readOnly) return
+    setCollapsed(false)
+    setKeyError(null)
+    onCommit(
+      (prev) => applyCustomPropertyPreset(prev, preset),
+      mt('props.presetApplied', { name: preset.label }),
+      `prop-preset-${preset.id}`,
+    )
+  }
+
   if (properties.length === 0) {
     if (readOnly) return null
     return (
@@ -132,7 +150,12 @@ export function DocumentPropertiesPanel({ doc, readOnly = false, onCommit, class
             <Plus className="h-3 w-3" />
             <span>{dt('propsAdd')}</span>
           </button>
-          <PropertyPresetMenu onApply={handleApplyPreset} buttonClassName={GHOST_BTN} />
+          <PropertyPresetMenu
+            doc={doc}
+            onApply={handleApplyPreset}
+            onApplyCustom={handleApplyCustomPreset}
+            buttonClassName={GHOST_BTN}
+          />
         </div>
       </section>
     )
@@ -169,7 +192,12 @@ export function DocumentPropertiesPanel({ doc, readOnly = false, onCommit, class
           <span className="flex-1" />
           {!readOnly && open && (
             <div className="flex items-center gap-0.5">
-              <PropertyPresetMenu onApply={handleApplyPreset} buttonClassName={GHOST_BTN} />
+              <PropertyPresetMenu
+                doc={doc}
+                onApply={handleApplyPreset}
+                onApplyCustom={handleApplyCustomPreset}
+                buttonClassName={GHOST_BTN}
+              />
               <button type="button" data-testid="doc-properties-add" onClick={handleAdd} className={GHOST_BTN}>
                 <Plus className="h-3 w-3" />
                 <span>{dt('propsAdd')}</span>

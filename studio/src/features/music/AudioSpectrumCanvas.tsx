@@ -8,6 +8,8 @@ type VisualizerMode = 'bars' | 'scope'
 
 const STORAGE_KEY = 'weft-music-visualizer:v1'
 const BAR_COUNT = 24
+/** Last-resort ink when a canvas is measured before the theme stylesheet resolves. */
+const FALLBACK_INK = '#161513'
 
 function loadVisualizerMode(): VisualizerMode {
   try {
@@ -91,8 +93,11 @@ export function AudioSpectrumCanvas({
       ctx.clearRect(0, 0, w, h)
 
       const styles = getComputedStyle(canvas)
-      const inkColor = styles.getPropertyValue('--ink').trim() || '#161513'
-      const accentColor = styles.getPropertyValue('--music-accent').trim() || inkColor
+      const inkColor = styles.getPropertyValue('--ink').trim() || FALLBACK_INK
+      const accentColor =
+        styles.getPropertyValue('--music-accent').trim() ||
+        styles.getPropertyValue('--chart-1').trim() ||
+        inkColor
 
       if (mode === 'scope') {
         ctx.beginPath()
@@ -195,6 +200,7 @@ export function AudioSpectrumCanvas({
     <div
       data-testid="audio-spectrum-visualizer"
       data-mode={mode}
+      data-source={analyser ? 'analyser' : 'peaks'}
       className="flex w-full items-center gap-2 rounded-2xl bg-[var(--bg-well)] px-3 py-2"
     >
       <canvas

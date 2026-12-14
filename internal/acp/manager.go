@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -742,9 +743,9 @@ func (m *Manager) CompleteWithAgent(ctx context.Context, agentIDOrSlug, systemPr
 
 func (m *Manager) runBYOK(ctx context.Context, locale, userPrompt, fullPrompt string, assets []domain.Asset, proj *domain.CreatorProject, onChunk func(StreamChunk)) (string, string, []domain.AgentProposal) {
 	isZH := isChineseLocale(locale)
-	sys := "You are Weft's built-in creative workbench assistant. Be concise, concrete, and structured. Never invent file paths. Reply in English."
+	sys := "You are Weft's built-in creative workbench assistant. Be concise, concrete, and structured. Never invent file paths. Reply in English. Write Markdown directly, never wrap the whole reply in a Markdown code block. Use weft-svg fenced blocks for inline SVG diagrams, weft-ui fenced JSON with kind metrics, callout, steps, or bars for structured cards, $...$ or $$...$$ for KaTeX math, and @[title](weft://asset/<id>) when citing vault assets."
 	if isZH {
-		sys = "你是 Weft 创作工作台的内置助手。回答保持克制、具体、结构清晰，不使用空洞营销词，不编造文件路径。请使用自然中文作答。"
+		sys = "你是 Weft 创作工作台的内置助手。回答保持克制、具体、结构清晰，不使用空洞营销词，不编造文件路径。请使用自然中文作答。直接书写 Markdown，绝不要把整段回复包在 Markdown 代码块中。行内 SVG 使用 weft-svg 围栏块，结构化卡片使用 kind 为 metrics、callout、steps 或 bars 的 weft-ui 围栏 JSON，数学公式使用 $...$ 或 $$...$$，引用 Vault 素材使用 @[标题](weft://asset/<id>)。"
 	}
 	proposals := buildSafeProposals(locale, assets, proj)
 	if reply, used, err := m.streamProvider(ctx, sys, fullPrompt, onChunk); used {
@@ -768,21 +769,18 @@ func (m *Manager) tryCompleteBYOK(ctx context.Context, system, prompt string) (s
 	if err != nil {
 		return "", false
 	}
+	sort.SliceStable(providers, func(i, j int) bool { return providers[i].IsDefault && !providers[j].IsDefault })
 	for _, p := range providers {
 		key, err := m.creds.GetToken(p.CredentialRef)
 		if err != nil {
 			continue
 		}
 		if key == "" && p.Kind != "openai_compatible" {
-			if p.IsDefault {
-				return "", false
-			}
 			continue
 		}
 		if reply, err := (agent.Runner{Client: m.httpClient}).Complete(ctx, p.AgentProvider, key, "", system, prompt); err == nil && reply != "" {
 			return reply, true
 		}
-		return "", false
 	}
 	return "", false
 }

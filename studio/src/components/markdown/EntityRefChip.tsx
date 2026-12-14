@@ -1,4 +1,4 @@
-import { CheckSquare, Hash, Layers } from 'lucide-react'
+import { BookOpen, CheckSquare, FileText, Hash, Layers, LayoutGrid } from 'lucide-react'
 import { useInRouterContext, useNavigate } from 'react-router-dom'
 import { buildLibraryUrl } from '../../app/router'
 import { useMdBuildT } from '../../i18n/mdBuildCopy'
@@ -11,11 +11,53 @@ export interface EntityRefChipProps {
   onEntityClick?: (kind: NonAssetEntityKind, id: string) => void
 }
 
-function getEntityTargetUrl(kind: NonAssetEntityKind, entityId: string): string {
+export function getEntityTargetUrl(kind: NonAssetEntityKind, entityId: string): string {
   const encoded = encodeURIComponent(entityId)
-  if (kind === 'task') return `/tasks?task=${encoded}`
-  if (kind === 'topic') return `/topics?topic=${encoded}`
-  return `/topics?module=${encoded}`
+  switch (kind) {
+    case 'task':
+      return `/tasks?task=${encoded}`
+    case 'topic':
+      return `/topics?topic=${encoded}`
+    case 'module':
+      return `/topics?module=${encoded}`
+    case 'project':
+      return `/build?project=${encoded}`
+    case 'canvas':
+      return `/tasks?board=${encoded}`
+    case 'digest':
+      return `/topics?digest=${encoded}`
+    case 'tag':
+      return buildLibraryUrl({ q: `tag:${entityId}` })
+  }
+}
+
+const ENTITY_STYLE: Record<NonAssetEntityKind, string> = {
+  task: 'border-[var(--ok-border)] bg-[var(--ok-bg)] text-[var(--ok)]',
+  topic: 'border-[var(--star-border)] bg-[var(--star-bg)] text-[var(--ink)]',
+  module: 'border-[var(--line-strong)] bg-[var(--bg-surface)] text-[var(--ink)]',
+  project: 'border-[var(--signal-border)] bg-[var(--signal-bg)] text-[var(--signal)]',
+  canvas: 'border-[var(--line-strong)] bg-[var(--bg-surface)] text-[var(--ink)]',
+  digest: 'border-[var(--star-border)] bg-[var(--star-bg)] text-[var(--star)]',
+  tag: 'border-[var(--line)] bg-[var(--bg-well)] text-[var(--ink-2)]',
+}
+
+function EntityIcon({ kind }: { kind: NonAssetEntityKind }) {
+  switch (kind) {
+    case 'task':
+      return <CheckSquare className="h-3 w-3 shrink-0 stroke-[1.75]" />
+    case 'topic':
+      return <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--star)]" aria-hidden="true" />
+    case 'module':
+      return <Layers className="h-3 w-3 shrink-0 stroke-[1.6] text-[var(--ink-2)]" />
+    case 'project':
+      return <FileText className="h-3 w-3 shrink-0 stroke-[1.6]" />
+    case 'canvas':
+      return <LayoutGrid className="h-3 w-3 shrink-0 stroke-[1.6] text-[var(--ink-2)]" />
+    case 'digest':
+      return <BookOpen className="h-3 w-3 shrink-0 stroke-[1.6]" />
+    case 'tag':
+      return <Hash className="h-2.5 w-2.5 shrink-0 opacity-75" />
+  }
 }
 
 function EntityRefChipView({
@@ -29,23 +71,28 @@ function EntityRefChipView({
   label?: string
   onActivate: () => void
 }) {
-  const { mbt } = useMdBuildT()
+  const { isZh, mbt } = useMdBuildT()
   const displayLabel =
     label?.trim() || (entityId.length > 16 ? `${entityId.slice(0, 12)}…` : entityId)
 
-  const tooltip =
-    kind === 'task'
-      ? mbt('chip.openTask')
-      : kind === 'topic'
-        ? mbt('chip.openTopic')
-        : mbt('chip.openModule')
-
-  const styleClass =
-    kind === 'task'
-      ? 'border-[var(--ok-border)] bg-[var(--ok-bg)] text-[var(--ok)]'
-      : kind === 'topic'
-        ? 'border-[var(--star-border)] bg-[var(--star-bg)] text-[var(--ink)]'
-        : 'border-[var(--line-strong)] bg-[var(--bg-surface)] text-[var(--ink)]'
+  const tooltip = (() => {
+    switch (kind) {
+      case 'task':
+        return mbt('chip.openTask')
+      case 'topic':
+        return mbt('chip.openTopic')
+      case 'module':
+        return mbt('chip.openModule')
+      case 'project':
+        return isZh ? '在创作台打开项目' : 'Open project in Build'
+      case 'canvas':
+        return isZh ? '在看板/画布中打开' : 'Open in Canvas Board'
+      case 'digest':
+        return isZh ? '查看专题摘要' : 'Open topic digest'
+      case 'tag':
+        return mbt('chip.openTag', { tag: displayLabel })
+    }
+  })()
 
   return (
     <button
@@ -56,15 +103,9 @@ function EntityRefChipView({
         e.stopPropagation()
         onActivate()
       }}
-      className={`mx-0.5 inline-flex align-middle items-center gap-1.5 rounded-[6px] border py-0.5 px-1.5 text-[11px] font-medium transition-all duration-150 hover:brightness-95 active:scale-[0.98] cursor-pointer ${styleClass}`}
+      className={`mx-0.5 inline-flex align-middle items-center gap-1.5 rounded-[6px] border py-0.5 px-1.5 text-[11px] font-medium transition-all duration-150 hover:brightness-95 active:scale-[0.98] cursor-pointer ${ENTITY_STYLE[kind]}`}
     >
-      {kind === 'task' && <CheckSquare className="h-3 w-3 shrink-0 stroke-[1.75]" />}
-      {kind === 'topic' && (
-        <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--star)]" aria-hidden="true" />
-      )}
-      {kind === 'module' && (
-        <Layers className="h-3 w-3 shrink-0 stroke-[1.6] text-[var(--ink-2)]" />
-      )}
+      <EntityIcon kind={kind} />
       <span className="max-w-[180px] truncate">{displayLabel}</span>
     </button>
   )

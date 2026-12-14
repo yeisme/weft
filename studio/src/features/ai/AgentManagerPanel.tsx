@@ -11,9 +11,14 @@ import {
   type AcpAgentDTO,
   type DiscoveredCliDTO,
 } from '../../api/endpoints/acp'
-import { listRemoteEngines, listRemoteNodes, remoteAcpQueryKeys } from '../../api/endpoints/remoteAcp'
+import {
+  listRemoteEngines,
+  listRemoteNodes,
+  remoteAcpQueryKeys,
+} from '../../api/endpoints/remoteAcp'
 import { HeadlessTermIcon } from '../../components/icons/WeftIcons'
 import { Button } from '../../components/ui/Button'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import { AgentCardRow } from './AgentCardRow'
@@ -29,10 +34,7 @@ function splitCsv(raw: string): string[] {
 }
 
 function splitArgs(raw: string): string[] {
-  return raw
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
+  return raw.trim().split(/\s+/).filter(Boolean)
 }
 
 export function AgentManagerPanel() {
@@ -73,6 +75,7 @@ export function AgentManagerPanel() {
   const agents = agentsQuery.data?.items ?? []
   const remoteNodes = remoteNodesQuery.data?.items ?? []
   const remoteEngines = remoteEnginesQuery.data?.engines ?? []
+  const remoteDataUnavailable = remoteNodesQuery.isError || remoteEnginesQuery.isError
   const discovered = (agentsQuery.data?.discovered ?? []).filter(
     (d) => d.available && !d.registered && !agents.some((a) => a.slug === d.slug),
   )
@@ -106,14 +109,22 @@ export function AgentManagerPanel() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!form.name.trim() || daemonReadonly || saving) return
+    if (
+      !form.name.trim() ||
+      daemonReadonly ||
+      saving ||
+      (form.kind === 'acp_remote' &&
+        (remoteDataUnavailable || remoteNodes.length === 0 || remoteEngines.length === 0))
+    )
+      return
     setSaving(true)
     const payload = {
       name: form.name.trim(),
       kind: form.kind,
       command: form.kind === 'acp_remote' ? '' : form.command.trim(),
       args: form.kind === 'acp_remote' ? [] : splitArgs(form.argsText),
-      remote_node_id: form.kind === 'acp_remote' ? form.remoteNodeId.trim() || undefined : undefined,
+      remote_node_id:
+        form.kind === 'acp_remote' ? form.remoteNodeId.trim() || undefined : undefined,
       engine_id: form.kind === 'acp_remote' ? form.engineId.trim() || undefined : undefined,
       workdir: form.workdir.trim() || undefined,
       sandbox_mode: form.sandboxMode,
@@ -131,8 +142,8 @@ export function AgentManagerPanel() {
       setModalOpen(false)
       void qc.invalidateQueries({ queryKey: acpQueryKeys.agents })
       pushToast({ tone: 'success', title: t('agentMgr.savedToast') })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setSaving(false)
     }
@@ -155,8 +166,8 @@ export function AgentManagerPanel() {
       })
       void qc.invalidateQueries({ queryKey: acpQueryKeys.agents })
       pushToast({ tone: 'success', title: t('agentMgr.savedToast') })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setRegisteringSlug(null)
     }
@@ -174,8 +185,8 @@ export function AgentManagerPanel() {
         }`,
         description: formatAgentHealthMessage(res, t),
       })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setCheckingId(null)
     }
@@ -187,8 +198,8 @@ export function AgentManagerPanel() {
       await updateAcpAgent(agent.id, { enabled: !agent.enabled })
       if (agent.enabled && quickTestAgentId === agent.id) setQuickTestAgentId(null)
       void qc.invalidateQueries({ queryKey: acpQueryKeys.agents })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
   }
 
@@ -203,8 +214,8 @@ export function AgentManagerPanel() {
       if (quickTestAgentId === id) setQuickTestAgentId(null)
       void qc.invalidateQueries({ queryKey: acpQueryKeys.agents })
       pushToast({ tone: 'success', title: t('agentMgr.deletedToast') })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
   }
 
@@ -221,7 +232,12 @@ export function AgentManagerPanel() {
             <span>{t('agentMgr.scanLocal')}</span>
           </Button>
           {!daemonReadonly && (
-            <Button size="sm" variant="primary" data-testid="add-agent-btn" onClick={openCreateModal}>
+            <Button
+              size="sm"
+              variant="primary"
+              data-testid="add-agent-btn"
+              onClick={openCreateModal}
+            >
               <Plus className="h-3.5 w-3.5" />
               <span>{t('agentMgr.addAgent')}</span>
             </Button>
@@ -267,7 +283,14 @@ export function AgentManagerPanel() {
       )}
 
       <div className="space-y-2.5">
-        {agents.length === 0 ? (
+        {agentsQuery.isError ? (
+          <EmptyState
+            variant="error"
+            testId="agent-manager-query-error"
+            title={t('ai.dataUnavailable')}
+            action={{ label: t('ai.retryData'), onClick: () => void agentsQuery.refetch() }}
+          />
+        ) : agents.length === 0 ? (
           <div className="rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-6 text-center text-xs text-[var(--ink-3)]">
             {t('agentMgr.empty')}
           </div>
@@ -303,6 +326,7 @@ export function AgentManagerPanel() {
         saving={saving}
         remoteNodes={remoteNodes}
         remoteEngines={remoteEngines}
+        remoteDataUnavailable={remoteDataUnavailable}
         onChange={setForm}
         onClose={() => setModalOpen(false)}
         onSubmit={(e) => void handleSave(e)}

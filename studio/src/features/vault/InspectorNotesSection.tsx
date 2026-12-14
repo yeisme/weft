@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { Sparkles } from 'lucide-react'
+import { RefreshCw, Sparkles } from 'lucide-react'
 import type { AssetDTO } from '../../api/types.gen'
 import type { TranslationDTO } from '../../api/endpoints/translate'
 import { MarkdownMentionPopover } from '../../components/markdown/MarkdownMentionPopover'
@@ -13,6 +13,8 @@ interface InspectorNotesSectionProps {
   readOnly: boolean
   busyAi: boolean
   translations: TranslationDTO[]
+  translationsUnavailable: boolean
+  onRetryTranslations: () => void
   bilingualView: BilingualViewMode
   onBilingualView: (view: BilingualViewMode) => void
   summaryDraft: string
@@ -22,6 +24,7 @@ interface InspectorNotesSectionProps {
   onNoteDraft: (value: string) => void
   onNoteCommit: (value: string) => void
   onSummarize: () => void
+  onRefreshUrl?: () => void
 }
 
 const TEXTAREA_CLASS =
@@ -34,6 +37,8 @@ export function InspectorNotesSection({
   readOnly,
   busyAi,
   translations,
+  translationsUnavailable,
+  onRetryTranslations,
   bilingualView,
   onBilingualView,
   summaryDraft,
@@ -43,6 +48,7 @@ export function InspectorNotesSection({
   onNoteDraft,
   onNoteCommit,
   onSummarize,
+  onRefreshUrl,
 }: InspectorNotesSectionProps) {
   const { t } = useI18n()
   const { mbt } = useMdBuildT()
@@ -56,6 +62,15 @@ export function InspectorNotesSection({
 
   return (
     <section className="space-y-2 border-b border-[var(--line)] py-3">
+      {translationsUnavailable && (
+        <div data-testid="asset-inspector-translations-error" role="status" className="flex items-center justify-between gap-2 rounded-[8px] bg-[var(--danger-bg)] px-2 py-1.5 text-[10px] text-[var(--ink-2)]">
+          <span>{t('inspector.translationsUnavailable')}</span>
+          <button type="button" data-testid="asset-inspector-translations-retry" onClick={onRetryTranslations} className="inline-flex shrink-0 items-center gap-1 font-medium text-[var(--signal)] hover:underline cursor-pointer">
+            <RefreshCw className="h-3 w-3" />
+            {t('inspector.retryTranslations')}
+          </button>
+        </div>
+      )}
       <BilingualBar
         entityType="asset"
         entityId={asset.id}
@@ -79,15 +94,29 @@ export function InspectorNotesSection({
           <div className="flex items-center justify-between pt-1">
             <span className={LABEL_CLASS}>{t('inspector.summary')}</span>
             {!readOnly && (
-              <button
-                type="button"
-                disabled={busyAi}
-                onClick={onSummarize}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] font-medium text-[var(--signal)] hover:bg-[var(--signal-bg)] disabled:opacity-40"
-              >
-                <Sparkles className="h-3 w-3" />
-                <span>{t('inspector.summarize')}</span>
-              </button>
+              <div className="flex items-center gap-1">
+                {onRefreshUrl && (
+                  <button
+                    type="button"
+                    data-testid="asset-inspector-refresh-url-btn"
+                    disabled={busyAi}
+                    onClick={onRefreshUrl}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:opacity-40"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    <span>{t('inspector.refreshUrl')}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={busyAi}
+                  onClick={onSummarize}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] font-medium text-[var(--signal)] hover:bg-[var(--signal-bg)] disabled:opacity-40"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  <span>{t('inspector.summarize')}</span>
+                </button>
+              </div>
             )}
           </div>
           <textarea

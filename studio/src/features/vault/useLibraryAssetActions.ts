@@ -34,11 +34,15 @@ export function useLibraryAssetActions() {
   const handleQuickQA = useCallback(
     async (asset: AssetDTO, qa: QAStatus) => {
       if (daemonReadonly) return
-      const next = await patchAsset(asset.id, { qa_status: qa }, asset.etag)
-      qc.setQueryData(queryKeys.vaultAsset(next.id), next)
-      invalidateVault()
+      try {
+        const next = await patchAsset(asset.id, { qa_status: qa }, asset.etag)
+        qc.setQueryData(queryKeys.vaultAsset(next.id), next)
+        invalidateVault()
+      } catch {
+        pushToast({ tone: 'error', title: t('common.actionFailed') })
+      }
     },
-    [daemonReadonly, invalidateVault, qc],
+    [daemonReadonly, invalidateVault, pushToast, qc, t],
   )
 
   const handleQuickRate = useCallback(
@@ -67,8 +71,8 @@ export function useLibraryAssetActions() {
             invalidateVault()
           },
         })
-      } catch (err) {
-        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      } catch {
+        pushToast({ tone: 'error', title: t('common.actionFailed') })
       }
     },
     [daemonReadonly, invalidateVault, pushToast, qc, st, t],
@@ -101,8 +105,8 @@ export function useLibraryAssetActions() {
             invalidateVault()
           },
         })
-      } catch (err) {
-        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      } catch {
+        pushToast({ tone: 'error', title: t('common.actionFailed') })
       }
     },
     [daemonReadonly, invalidateVault, lct, pushToast, qc, st, t],
@@ -151,11 +155,11 @@ export function useLibraryAssetActions() {
             void qc.invalidateQueries({ queryKey: canvasQueryKeys.board('default') })
           },
         })
-      } catch (err) {
-        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      } catch {
+        pushToast({ tone: 'error', title: t('common.actionFailed') })
       }
     },
-    [daemonReadonly, pushToast, qc, st],
+    [daemonReadonly, pushToast, qc, st, t],
   )
 
   const handleDeleteAsset = useCallback(
@@ -169,11 +173,11 @@ export function useLibraryAssetActions() {
           tone: 'success',
           title: st('ctx.deletedAssetToast', { title: asset.title || asset.id }),
         })
-      } catch (err) {
-        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      } catch {
+        pushToast({ tone: 'error', title: t('common.actionFailed') })
       }
     },
-    [daemonReadonly, invalidateVault, pushToast, selectedAssetId, setSelectedAssetId, st],
+    [daemonReadonly, invalidateVault, pushToast, selectedAssetId, setSelectedAssetId, st, t],
   )
 
   const runBatch = useCallback(
@@ -188,8 +192,8 @@ export function useLibraryAssetActions() {
         if (res.change_id) {
           setUndoBanner({ changeId: res.change_id, summary: `${label} (${count})` })
         }
-      } catch (err) {
-        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      } catch {
+        pushToast({ tone: 'error', title: t('common.actionFailed') })
       }
     },
     [clearSelection, daemonReadonly, invalidateVault, pushToast, selectedAssetIds, setUndoBanner, t],

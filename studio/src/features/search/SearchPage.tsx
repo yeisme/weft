@@ -1,23 +1,26 @@
 import { useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Clock, FolderPlus, Loader2, Search, X } from 'lucide-react'
+import { Clock, FolderPlus, Search, X } from 'lucide-react'
 import type { SearchHitDTO, SearchScope } from '../../api/endpoints/search'
 import { Button } from '../../components/ui/Button'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { PageFrame } from '../../components/ui/PageFrame'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
+import { Skeleton } from '../../components/ui/Skeleton'
 import { useI18n } from '../../i18n'
 import { useM20VaultT } from '../../i18n/m20VaultCopy'
 import { useUIStore } from '../../state/ui'
 import { EMPTY_SEARCH_FILTERS, SearchFilterPopover } from './SearchFilterPopover'
 import { SearchPreviewPane } from './SearchPreviewPane'
 import { SearchResultGroups } from './SearchResultGroups'
+import { useSearchCopyT } from './searchCopy'
 import { useGlobalSearch } from './useGlobalSearch'
 import { useSearchKeyboard } from './useSearchKeyboard'
 
 export function SearchPage() {
   const { t } = useI18n()
   const v = useM20VaultT()
+  const sc = useSearchCopyT()
   const navigate = useNavigate()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const openSmartFolderModal = useUIStore((s) => s.openSmartFolderModal)
@@ -33,6 +36,7 @@ export function SearchPage() {
     clearRecent,
     removeRecent,
     commitSearch,
+    recordRecent,
     runSearch,
     searchQuery,
     hits,
@@ -49,9 +53,11 @@ export function SearchPage() {
 
   const handleOpenHit = useCallback(
     (hit: SearchHitDTO) => {
+      // Opening a result is a commit: remember the query that led here.
+      if (activeQuery) recordRecent(activeQuery)
       if (hit.route) navigate(hit.route)
     },
-    [navigate],
+    [activeQuery, navigate, recordRecent],
   )
 
   const flatIds = useMemo(() => hits.map((hit) => hit.id), [hits])
@@ -67,6 +73,14 @@ export function SearchPage() {
     flatIds,
     onOpen: handleOpenId,
     enabled: hits.length > 0,
+    onEscape: () => {
+      if (draft.trim()) {
+        setDraft('')
+        runSearch('', urlScope)
+        return
+      }
+      if (activeFilterCount > 0) setFilters(EMPTY_SEARCH_FILTERS)
+    },
   })
 
   const activeHit = useMemo(
@@ -134,17 +148,17 @@ export function SearchPage() {
                 }}
                 onKeyDown={onKeyDown}
                 placeholder={t('search.inputPlaceholder')}
-                className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+                className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-3)]"
               />
               {draft && (
                 <button
                   type="button"
-                  aria-label={t('common.clear')}
+                  aria-label={sc('searchCopy.clearQuery')}
                   onClick={() => {
                     setDraft('')
                     runSearch('', urlScope)
                   }}
-                  className="rounded-full p-1 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+                  className="rounded-full p-1 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer max-md:min-h-11 max-md:min-w-11"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -231,21 +245,54 @@ export function SearchPage() {
           <div className="min-w-0 space-y-3">
             {!shouldFetch ? (
               <EmptyState
-                variant="region"
+                variant="first-run"
                 icon={<Search className="h-4 w-4" />}
                 title={t('search.emptyPrompt')}
+                body={sc('searchCopy.noQueryBody')}
+              />
+            ) : searchQuery.isError && !searchQuery.isFetching ? (
+              <EmptyState
+                variant="error"
+                testId="search-error"
+                icon={<Search className="h-4 w-4" />}
+                title={sc('searchCopy.errorTitle')}
+                body={sc('searchCopy.errorBody')}
+                action={{
+                  label: sc('searchCopy.retry'),
+                  onClick: () => void searchQuery.refetch(),
+                }}
               />
             ) : searchQuery.isFetching && hits.length === 0 ? (
-              <div className="flex items-center justify-center gap-2 py-14 text-xs text-[var(--ink-3)]">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>{t('search.instantSearching')}</span>
+              <div
+                data-testid="search-loading"
+                aria-busy="true"
+                className="space-y-3 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
+              >
+                <span className="sr-only">{sc('searchCopy.loading')}</span>
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="flex items-start gap-3">
+                    <Skeleton shape="circle" w={32} />
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <Skeleton shape="line" w="55%" h={12} />
+                      <Skeleton shape="line" lines={2} h={10} />
+                    </div>
+                  </div>
+                ))}
               </div>
             ) : hits.length === 0 ? (
               <EmptyState
                 variant="filtered"
                 testId="search-empty-results"
                 title={t('search.emptyResults')}
-                action={{ label: t('search.clearRecent'), onClick: clearRecent, variant: 'secondary' }}
+                body={sc('searchCopy.noResultsBody')}
+                action={{
+                  label: activeFilterCount > 0 ? sc('searchCopy.clearFilters') : t('search.clearRecent'),
+                  onClick: () => {
+                    if (activeFilterCount > 0) setFilters(EMPTY_SEARCH_FILTERS)
+                    else clearRecent()
+                  },
+                  variant: 'secondary',
+                }}
               />
             ) : (
               <SearchResultGroups

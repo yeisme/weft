@@ -3,6 +3,7 @@ import { FileText, Music, X } from 'lucide-react'
 import type { AudioTrackDTO } from '../../api/endpoints/audio'
 import { useI18n } from '../../i18n'
 import { useAgentT } from '../../i18n/m18AgentCopy'
+import { useUIStore } from '../../state/ui'
 import {
   buildContextualIntents,
   MiniAssetThumb,
@@ -28,6 +29,7 @@ export function FloatingContextChip({
   onDismiss,
 }: FloatingContextChipProps) {
   const agentT = useAgentT()
+  const activeBuildDocument = useUIStore((s) => s.activeBuildDocument)
   if (dismissed) return null
 
   let label: string | null = null
@@ -37,12 +39,16 @@ export function FloatingContextChip({
     label = selectedAssetTitle
     prefix = <MiniAssetThumb src={selectedAssetThumbUrl} alt={selectedAssetTitle} />
   } else if (routeProjectId) {
-    label = agentT('contextProject', { title: routeProjectId })
-    prefix = <FileText className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />
+    const docTitle =
+      activeBuildDocument?.projectId === routeProjectId && activeBuildDocument.title.trim()
+        ? activeBuildDocument.title.trim()
+        : routeProjectId
+    label = agentT('contextProject', { title: docTitle })
+    prefix = <FileText className="h-3 w-3 shrink-0 text-[var(--signal)]" />
   } else if (currentTrack) {
     const trackTitle = currentTrack.title || currentTrack.asset_id
     label = agentT('contextTrack', { title: trackTitle })
-    prefix = <Music className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />
+    prefix = <Music className="h-3 w-3 shrink-0 text-[var(--signal)]" />
   }
 
   if (!label) return null

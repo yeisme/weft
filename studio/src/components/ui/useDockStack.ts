@@ -35,6 +35,92 @@ export interface DockStackLayout {
 }
 
 const COMPACT_STAGE_BREAKPOINT = 1180
+const COMPACT_PLAYER_BATCH_BOTTOM = 'bottom-[10rem]'
+const MOBILE_PLAYER_BATCH_BOTTOM = 'bottom-[84px]'
+
+export interface DockStackCalculationInput {
+  isMobile: boolean
+  stageWidth: number
+  selectedCount: number
+  inspectorPinned: boolean
+  hasTrack: boolean
+  sheetOpen: boolean
+  floatingAgentVisible?: boolean
+}
+
+/**
+ * Purely calculates the four bottom-docked surfaces. Keep collision policy here rather than
+ * distributing breakpoint-specific offsets across the individual dock components.
+ */
+export function calculateDockStack({
+  isMobile,
+  stageWidth,
+  selectedCount,
+  inspectorPinned,
+  hasTrack,
+  sheetOpen,
+  floatingAgentVisible,
+}: DockStackCalculationInput): DockStackLayout {
+  const agentVisible = floatingAgentVisible ?? (!isMobile && !inspectorPinned)
+  const batchVisible = selectedCount > 0
+  const miniPlayerVisible = hasTrack && !sheetOpen
+  const compactDesktop = !isMobile && stageWidth < COMPACT_STAGE_BREAKPOINT
+  const miniPlayerIsland = compactDesktop && batchVisible && miniPlayerVisible
+
+  let batchOffset: BatchDockOffset = 'bottom'
+  let batchClassName = 'bottom-4 z-[45]'
+  if (isMobile && miniPlayerVisible) {
+    batchOffset = 'above-player'
+    batchClassName = `${MOBILE_PLAYER_BATCH_BOTTOM} z-[45]`
+  } else if (compactDesktop && miniPlayerVisible) {
+    // On compact desktop the mini-player is an island/full-width capsule above the agent.
+    // Raising the batch dock above it prevents the two capsules from occupying the same row.
+    batchOffset = 'above-player'
+    batchClassName = `${COMPACT_PLAYER_BATCH_BOTTOM} z-[45]`
+  } else if (!isMobile && agentVisible) {
+    batchOffset = 'above-agent'
+    batchClassName = 'bottom-[68px] z-[45]'
+  }
+
+  const miniPlayerClassName = agentVisible
+    ? 'bottom-[4.5rem] md:bottom-[5.5rem] z-[55]'
+    : 'bottom-3 md:bottom-4 z-[55]'
+
+  const toastClassName = isMobile
+    ? miniPlayerVisible
+      ? 'bottom-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom)+96px)] inset-x-4 z-[85]'
+      : 'bottom-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom)+12px)] inset-x-4 z-[85]'
+    : compactDesktop && miniPlayerVisible
+      ? 'bottom-[12rem] right-4 z-[85]'
+      : miniPlayerVisible && agentVisible
+        ? 'bottom-[10.5rem] right-4 z-[85]'
+        : miniPlayerVisible
+          ? 'bottom-24 right-4 z-[85]'
+          : 'bottom-4 right-4 z-[85]'
+
+  return {
+    isMobile,
+    stageWidth,
+    agentBar: {
+      visible: agentVisible,
+      className: 'bottom-3.5 z-[60]',
+    },
+    batchDock: {
+      visible: batchVisible,
+      offset: batchOffset,
+      className: batchClassName,
+    },
+    miniPlayer: {
+      visible: miniPlayerVisible,
+      island: miniPlayerIsland,
+      liftForAgentBar: agentVisible,
+      className: miniPlayerClassName,
+    },
+    toastViewport: {
+      className: toastClassName,
+    },
+  }
+}
 
 export function useDockStack(options: UseDockStackOptions = {}): DockStackLayout {
   const { stageRef, stageWidth: forcedWidth, floatingAgentVisible } = options
@@ -61,51 +147,13 @@ export function useDockStack(options: UseDockStackOptions = {}): DockStackLayout
   }, [stageRef]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const effectiveWidth = forcedWidth ?? measuredWidth
-  const agentVisible = floatingAgentVisible ?? (!isMobile && !inspectorPinned)
-  const batchVisible = selectedCount > 0
-  const miniPlayerVisible = hasTrack && !sheetOpen
-  const miniPlayerIsland = !isMobile && effectiveWidth < COMPACT_STAGE_BREAKPOINT && batchVisible && miniPlayerVisible
-
-  let batchOffset: BatchDockOffset = 'bottom'
-  let batchClassName = 'bottom-4 z-[45]'
-  if (isMobile && miniPlayerVisible) {
-    batchOffset = 'above-player'
-    batchClassName = 'bottom-[84px] z-[45]'
-  } else if (!isMobile && agentVisible) {
-    batchOffset = 'above-agent'
-    batchClassName = 'bottom-[68px] z-[45]'
-  }
-
-  const miniPlayerClassName = agentVisible
-    ? 'bottom-[4.5rem] md:bottom-[5.5rem] z-[55]'
-    : 'bottom-3 md:bottom-4 z-[55]'
-
-  const toastClassName = isMobile
-    ? 'bottom-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom)+12px)] inset-x-4 z-[85]'
-    : miniPlayerVisible
-      ? 'bottom-24 right-4 z-[85]'
-      : 'bottom-4 right-4 z-[85]'
-
-  return {
+  return calculateDockStack({
     isMobile,
     stageWidth: effectiveWidth,
-    agentBar: {
-      visible: agentVisible,
-      className: 'bottom-3.5 z-[60]',
-    },
-    batchDock: {
-      visible: batchVisible,
-      offset: batchOffset,
-      className: batchClassName,
-    },
-    miniPlayer: {
-      visible: miniPlayerVisible,
-      island: miniPlayerIsland,
-      liftForAgentBar: agentVisible,
-      className: miniPlayerClassName,
-    },
-    toastViewport: {
-      className: toastClassName,
-    },
-  }
+    selectedCount,
+    inspectorPinned,
+    hasTrack,
+    sheetOpen,
+    floatingAgentVisible,
+  })
 }

@@ -115,6 +115,86 @@ func TestSecurityGuardsAuthAndSandboxCSP(t *testing.T) {
 	}
 }
 
+func TestStudioV2AcceptNegotiatesSuccessAndErrorEnvelopes(t *testing.T) {
+	srv, _ := newTestServer(t)
+
+	request := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/api/v1/health", nil)
+	request.Header.Set("Accept", apitypes.StudioV2Accept)
+	request.Header.Set("X-Request-ID", "<spoofed>")
+	success := httptest.NewRecorder()
+	srv.ServeHTTP(success, request)
+	if success.Code != http.StatusOK {
+		t.Fatalf("health -> %d: %s", success.Code, success.Body.String())
+	}
+	var successEnvelope struct {
+		Data apitypes.HealthResponse     `json:"data"`
+		Meta apitypes.StudioResponseMeta `json:"meta"`
+	}
+	if err := json.Unmarshal(success.Body.Bytes(), &successEnvelope); err != nil {
+		t.Fatalf("decode success envelope: %v", err)
+	}
+	if !successEnvelope.Data.OK || successEnvelope.Meta.API != apitypes.APIVersion || successEnvelope.Meta.RequestID == "" || successEnvelope.Meta.RequestID == "<spoofed>" {
+		t.Fatalf("unexpected success envelope: %+v", successEnvelope)
+	}
+	if !strings.Contains(success.Header().Get("Vary"), "Accept") {
+		t.Fatalf("expected Vary: Accept, got %q", success.Header().Get("Vary"))
+	}
+	if got := success.Header().Get("Content-Type"); got != apitypes.StudioV2Accept {
+		t.Fatalf("expected Studio v2 content type, got %q", got)
+	}
+
+	errorRequest := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/api/v1/vault/assets/missing", nil)
+	errorRequest.Header.Set("Accept", apitypes.StudioV2Accept)
+	errorResponse := httptest.NewRecorder()
+	srv.ServeHTTP(errorResponse, errorRequest)
+	if errorResponse.Code != http.StatusNotFound {
+		t.Fatalf("missing asset -> %d: %s", errorResponse.Code, errorResponse.Body.String())
+	}
+	var errorEnvelope apitypes.StudioErrorEnvelope
+	if err := json.Unmarshal(errorResponse.Body.Bytes(), &errorEnvelope); err != nil {
+		t.Fatalf("decode error envelope: %v", err)
+	}
+	if errorEnvelope.Error.Code != string(domain.ErrNotFound) || errorEnvelope.Meta.RequestID == "" {
+		t.Fatalf("unexpected error envelope: %+v", errorEnvelope)
+	}
+	if got := errorResponse.Header().Get("Content-Type"); got != apitypes.StudioV2Accept {
+		t.Fatalf("expected Studio v2 error content type, got %q", got)
+	}
+
+	// Hot-query responses are serialized before they reach the shared JSON
+	// writer, so they must preserve the negotiated envelope at the cache edge.
+	insightsRequest := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/api/v1/insights", nil)
+	insightsRequest.Header.Set("Accept", apitypes.StudioV2Accept)
+	insightsResponse := httptest.NewRecorder()
+	srv.ServeHTTP(insightsResponse, insightsRequest)
+	if insightsResponse.Code != http.StatusOK || insightsResponse.Header().Get("Content-Type") != apitypes.StudioV2Accept {
+		t.Fatalf("insights v2 response -> %d content-type=%q", insightsResponse.Code, insightsResponse.Header().Get("Content-Type"))
+	}
+	var insightsEnvelope struct {
+		Data json.RawMessage             `json:"data"`
+		Meta apitypes.StudioResponseMeta `json:"meta"`
+	}
+	if err := json.Unmarshal(insightsResponse.Body.Bytes(), &insightsEnvelope); err != nil || len(insightsEnvelope.Data) == 0 || insightsEnvelope.Meta.API != apitypes.APIVersion {
+		t.Fatalf("unexpected cached insights envelope: %s", insightsResponse.Body.String())
+	}
+	insightsNotModifiedRequest := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/api/v1/insights", nil)
+	insightsNotModifiedRequest.Header.Set("Accept", apitypes.StudioV2Accept)
+	insightsNotModifiedRequest.Header.Set("If-None-Match", insightsResponse.Header().Get("ETag"))
+	insightsNotModifiedResponse := httptest.NewRecorder()
+	srv.ServeHTTP(insightsNotModifiedResponse, insightsNotModifiedRequest)
+	if insightsNotModifiedResponse.Code != http.StatusNotModified {
+		t.Fatalf("cached v2 response should honor its representation ETag, got %d", insightsNotModifiedResponse.Code)
+	}
+
+	legacyRequest := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/api/v1/health", nil)
+	legacyRequest.Header.Set("Accept", apitypes.StudioV2Accept+";q=0")
+	legacyResponse := httptest.NewRecorder()
+	srv.ServeHTTP(legacyResponse, legacyRequest)
+	if legacyResponse.Header().Get("Content-Type") != "application/json; charset=utf-8" {
+		t.Fatalf("q=0 v2 media type must not negotiate, got %q", legacyResponse.Header().Get("Content-Type"))
+	}
+}
+
 func TestEndToEndCreatorWorkbenchAndMCPHTTP(t *testing.T) {
 	srv, _ := newTestServer(t)
 

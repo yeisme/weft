@@ -40,9 +40,13 @@ export function MarkdownTableBlock({
 
   const handleCopy = async (mode: 'csv' | 'md') => {
     const text = mode === 'csv' ? tableToCsv(headers, rows) : tableToMarkdown(headers, rows)
-    await host.copyText(text)
-    setCopiedMode(mode)
-    setTimeout(() => setCopiedMode(null), 1400)
+    try {
+      await host.copyText(text)
+      setCopiedMode(mode)
+      setTimeout(() => setCopiedMode(null), 1400)
+    } catch {
+      // Keep the table action neutral when clipboard access is unavailable.
+    }
   }
 
   return (

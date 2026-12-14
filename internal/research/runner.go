@@ -439,7 +439,11 @@ func (r *Runner) captureAndLinkAssets(ctx context.Context, watch domain.Research
 }
 
 func (r *Runner) synthesizeDigest(ctx context.Context, watch domain.ResearchWatch, sources []domain.ResearchSource, pages []FetchedPage, diffs []string, attached []domain.Asset, isZH bool) (string, string) {
-	if r.acpMgr != nil && strings.TrimSpace(watch.AgentID) != "" {
+	if r.acpMgr != nil {
+		agentID := strings.TrimSpace(watch.AgentID)
+		if agentID == "" {
+			agentID = "weft-byok"
+		}
 		sys := "You are Weft's autonomous research analyst. Summarize source updates, highlight deltas concisely in Markdown, and cite URLs."
 		if isZH {
 			sys = "你是 Weft 定期调研助手，请使用自然流畅的中文 Markdown 汇总来源动态、提炼关键变化，并保留来源链接引用。"
@@ -460,7 +464,7 @@ func (r *Runner) synthesizeDigest(ctx context.Context, watch domain.ResearchWatc
 		for _, s := range sources {
 			prompt.WriteString(fmt.Sprintf("- %s (%s): %s\n", s.Title, s.URL, truncateRunes(s.Excerpt, 300)))
 		}
-		if out, mode, err := r.acpMgr.CompleteWithAgent(ctx, watch.AgentID, sys, prompt.String()); err == nil && strings.TrimSpace(out) != "" && mode != "offline_fallback" {
+		if out, mode, err := r.acpMgr.CompleteWithAgent(ctx, agentID, sys, prompt.String()); err == nil && strings.TrimSpace(out) != "" && mode != "offline_fallback" {
 			return domain.RedactSensitiveText(out), mode
 		}
 	}

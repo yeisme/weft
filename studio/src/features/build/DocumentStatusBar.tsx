@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ListTree, Link2 } from 'lucide-react'
+import { ListChecks, ListTree, Link2 } from 'lucide-react'
 import { historyQueryKeys, getProjectBacklinks } from '../../api/endpoints/changes'
 import { computeMarkdownStats } from '../../components/markdown/markdownBlocks'
 import { useDocsT } from '../../i18n/m18DocsCopy'
@@ -64,12 +64,18 @@ export function DocumentStatusBar({
     retry: false,
   })
   const backlinks = backlinksQuery.data?.total ?? backlinksQuery.data?.items.length ?? 0
+  const backlinkLabel = backlinksQuery.isError
+    ? dt('statusBacklinksUnavailable')
+    : backlinks === 1
+      ? dt('statusBacklinkSingular')
+      : dt('statusBacklinks', { count: backlinks })
   const stats = computeMarkdownStats(doc)
   const unitLabel = dt('statusChars', { count: stats.totalUnits.toLocaleString() })
   const saveLabel = saveState === 'saving' ? dt('statusSaving') : saveState === 'dirty' ? dt('statusUnsaved') : dt('statusSaved')
   const dotClass = saveState === 'dirty' ? 'bg-[var(--star)]' : saveState === 'saving' ? 'bg-[var(--signal)] animate-pulse' : 'bg-[var(--ok)]'
 
-  const seg = 'inline-flex h-5 items-center gap-1 rounded-[var(--radius-chip)] px-1.5 text-[11px] text-[var(--ink-3)] tabular-nums transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer'
+  // Phones get a 44px touch target; desktop keeps the quiet 20px pill.
+  const seg = 'inline-flex h-5 items-center gap-1 rounded-[var(--radius-chip)] px-1.5 text-[11px] text-[var(--ink-3)] tabular-nums transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer max-md:h-11 max-md:min-w-11 max-md:justify-center'
 
   return (
     <div
@@ -134,13 +140,33 @@ export function DocumentStatusBar({
         )}
       </div>
       <span aria-hidden="true" className="hidden text-[var(--line-strong)] sm:inline">·</span>
+      {/* Live parity: checklist progress is visible without opening the details popover or Preview. */}
+      {stats.tasksTotal > 0 && (
+        <>
+          <span data-testid="md-status-tasks" aria-label={mt('stats.tasks')} title={mt('stats.tasks')} className="inline-flex shrink-0 items-center gap-1 px-1 text-[11px] text-[var(--ink-3)] tabular-nums">
+            <ListChecks className="h-3 w-3" />
+            <span>{mt('outline.tasksProgress', { done: stats.tasksDone, total: stats.tasksTotal })}</span>
+          </span>
+          <span aria-hidden="true" className="text-[var(--line-strong)]">·</span>
+        </>
+      )}
       <span data-testid="md-status-linked" className="px-1 text-[11px] text-[var(--ink-3)] tabular-nums">
         {dt('statusLinkedAssets', { count: linkedAssets })}
       </span>
       <span aria-hidden="true" className="text-[var(--line-strong)]">·</span>
-      <button type="button" data-testid="md-status-backlinks" aria-pressed={backlinksOpen} title={dt('statusToggleBacklinks')} onClick={onToggleBacklinks} className={seg}>
+      <button
+        type="button"
+        data-testid="md-status-backlinks"
+        aria-pressed={backlinksOpen}
+        title={backlinksQuery.isError ? dt('statusBacklinksUnavailable') : dt('statusToggleBacklinks')}
+        onClick={() => {
+          if (backlinksQuery.isError) void backlinksQuery.refetch()
+          onToggleBacklinks()
+        }}
+        className={seg}
+      >
         <Link2 className="h-3 w-3" />
-        <span>{backlinks === 1 ? dt('statusBacklinkSingular') : dt('statusBacklinks', { count: backlinks })}</span>
+        <span>{backlinkLabel}</span>
       </button>
       <span aria-hidden="true" className="text-[var(--line-strong)]">·</span>
       <span data-testid="md-status-save" className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-1 text-[11px] text-[var(--ink-3)]">

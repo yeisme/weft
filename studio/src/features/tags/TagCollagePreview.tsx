@@ -37,10 +37,10 @@ function PreviewTile({
       <div className={`relative overflow-hidden bg-[var(--bg-rail)] ${spanClass}`}>
         <img
           src={thumbSrc}
-          alt={asset.title || asset.id}
+          alt=""
           loading="lazy"
           onError={() => setImgFailed(true)}
-          className="h-full w-full object-cover transition-transform duration-300 ease-[var(--ease-spring)] group-hover:scale-[1.03] motion-reduce:transition-none"
+          className="h-full w-full object-cover transition-transform duration-[var(--dur-drawer)] ease-[var(--ease-spring)] group-hover:scale-[1.03] motion-reduce:transition-none"
         />
       </div>
     )
@@ -156,7 +156,7 @@ export function TagCollagePreview({
         )}
 
         {hoverTitles.shown.length > 0 && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 translate-y-1 bg-gradient-to-t from-black/75 via-black/60 to-transparent px-3 pt-5 pb-2 text-[10.5px] text-white opacity-0 backdrop-blur-sm transition-[opacity,transform] duration-200 ease-out group-hover:translate-y-0 group-hover:opacity-100 motion-reduce:transition-none">
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 translate-y-1 bg-gradient-to-t from-black/75 via-black/60 to-transparent px-3 pt-5 pb-2 text-[10.5px] text-white opacity-0 backdrop-blur-sm transition-[opacity,transform] duration-[var(--dur-popover)] ease-out group-hover:translate-y-0 group-hover:opacity-100 motion-reduce:transition-none">
             <div className="flex items-center justify-between gap-2">
               <span className="truncate">{hoverTitles.shown.join(' · ')}</span>
               {hoverTitles.extra > 0 && (
@@ -171,6 +171,7 @@ export function TagCollagePreview({
 
       {palette.length > 0 ? (
         <div
+          role="img"
           aria-label={ct('tags.paletteLabel')}
           className="flex h-[3px] w-full overflow-hidden"
         >

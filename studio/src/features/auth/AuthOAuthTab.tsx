@@ -60,7 +60,7 @@ function ProviderCard({ config, readOnly }: { config: OAuthProviderDTO; readOnly
       })
       setFields((current) => ({ ...current, secret: '' })); setSetupOpen(false)
       await qc.invalidateQueries({ queryKey: providersQuery.queryKey }); pushToast({ tone: 'success', title: t('saved') })
-    } catch (err) { setError(err instanceof Error ? err.message : t('error')) } finally { setBusy(false) }
+    } catch { setError(t('error')) } finally { setBusy(false) }
   }
   const login = async () => {
     setBusy(true); setError(''); setLoginUrl('')
@@ -68,7 +68,7 @@ function ProviderCard({ config, readOnly }: { config: OAuthProviderDTO; readOnly
       const result = await startOAuth(config.provider)
       if (!safeHttpUrl(result.authorize_url) || result.code_challenge_method !== 'S256') throw new Error(t('invalidLogin'))
       setLoginUrl(result.authorize_url)
-    } catch (err) { setError(err instanceof Error ? err.message : t('error')) } finally { setBusy(false) }
+    } catch { setError(t('error')) } finally { setBusy(false) }
   }
   return (
     <section aria-label={name} className="rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] p-3">
@@ -101,7 +101,7 @@ function LocalClaimCard({ identity }: { identity?: IdentityDTO }) {
     setBusy(true)
     try {
       const response = await claimLocalVault(); setResult(t('claimCounts', { workspaces: response.claim.migrated_workspaces, devices: response.claim.migrated_devices, oplog: response.claim.migrated_oplog })); await qc.invalidateQueries({ queryKey: identityQuery.queryKey }); pushToast({ tone: 'success', title: t('claimSuccess') })
-    } catch (err) { pushToast({ tone: 'error', title: err instanceof Error ? err.message : t('error') }) } finally { setBusy(false) }
+    } catch { pushToast({ tone: 'error', title: t('error') }) } finally { setBusy(false) }
   }
   return <section className="rounded-[12px] border border-[var(--star)]/45 bg-[var(--star-bg)] p-3"><div className="flex items-start gap-2"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-[var(--star)]" /><div className="min-w-0"><h3 className="text-xs font-semibold">{t('localClaimTitle')}</h3><p className="mt-1 text-[11px] text-[var(--ink-2)]">{t('localClaimBody')}</p></div></div><Button size="xs" className="mt-3" disabled={busy} onClick={() => void claim()}>{t('claimLocal')}</Button>{result && <p role="status" className="mt-2 text-[11px] text-[var(--ok)]">{result}</p>}</section>
 }

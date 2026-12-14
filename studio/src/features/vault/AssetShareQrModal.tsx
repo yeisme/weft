@@ -5,6 +5,7 @@ import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { host } from '../../host'
 import { useM20VaultT } from '../../i18n/m20VaultCopy'
+import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import { triggerBlobDownload } from './batchExportZip'
 
@@ -24,6 +25,7 @@ export function buildAssetShareUrl(assetId: string): string {
 
 export function AssetShareQrModal({ open, onClose, assetId, title }: AssetShareQrModalProps) {
   const v = useM20VaultT()
+  const { t } = useI18n()
   const pushToast = useUIStore((s) => s.pushToast)
   const [svgMarkup, setSvgMarkup] = useState<string>('')
   const [error, setError] = useState(false)
@@ -55,10 +57,14 @@ export function AssetShareQrModal({ open, onClose, assetId, title }: AssetShareQ
   }, [open, shareUrl])
 
   const handleCopy = async () => {
-    await host.copyText(shareUrl)
-    setCopied(true)
-    pushToast({ tone: 'success', title: v('qr.copiedLink') })
-    setTimeout(() => setCopied(false), 1800)
+    try {
+      await host.copyText(shareUrl)
+      setCopied(true)
+      pushToast({ tone: 'success', title: v('qr.copiedLink') })
+      setTimeout(() => setCopied(false), 1800)
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    }
   }
 
   const handleDownloadSvg = () => {
@@ -83,6 +89,7 @@ export function AssetShareQrModal({ open, onClose, assetId, title }: AssetShareQ
             <span className="text-center text-[11px] text-[var(--danger)]">{v('qr.error')}</span>
           ) : svgMarkup ? (
             <div
+              role="img"
               data-testid="asset-share-qr-svg"
               aria-label={v('qr.qrAlt', { title: title || assetId })}
               className="h-full w-full [&>svg]:h-full [&>svg]:w-full"

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, X } from 'lucide-react'
+import { ChevronDown, RefreshCw, X } from 'lucide-react'
 import { getVaultFacets } from '../../api/endpoints/vault'
 import { getSwatchLabel, PAPER_SWATCHES } from '../../design/swatches'
 import { useI18n } from '../../i18n'
@@ -45,6 +45,7 @@ export function LibraryColorRibbon({ query, onChangeQuery }: LibraryColorRibbonP
     queryKey: queryKeys.vaultFacets,
     queryFn: ({ signal }) => getVaultFacets(signal),
     staleTime: 30_000,
+    retry: false,
   })
   const topColors = facetsQuery.data?.top_colors ?? NO_COLORS
   const approxCount = facetsQuery.data?.total ?? 0
@@ -89,6 +90,17 @@ export function LibraryColorRibbon({ query, onChangeQuery }: LibraryColorRibbonP
           <span>{g('ribbon.toggle')}</span>
           <ChevronDown className={`h-3 w-3 transition-transform duration-[var(--dur-popover)] ${open ? 'rotate-180' : ''}`} />
         </button>
+        {facetsQuery.isError && (
+          <button
+            type="button"
+            data-testid="library-color-ribbon-retry"
+            onClick={() => void facetsQuery.refetch()}
+            className="inline-flex h-11 items-center gap-1 rounded-full px-2 text-[10px] font-medium text-[var(--danger)] hover:bg-[var(--danger-bg)] md:h-7"
+          >
+            <RefreshCw className="h-3 w-3" />
+            <span>{g('ribbon.unavailable')}</span>
+          </button>
+        )}
         {hasColorFilter && (
           <button
             type="button"
@@ -110,6 +122,15 @@ export function LibraryColorRibbon({ query, onChangeQuery }: LibraryColorRibbonP
           aria-label={g('ribbon.toggle')}
           className="mt-2 flex items-center overflow-x-auto rounded-[10px] bg-[var(--bg-surface)] px-2 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
+          {facetsQuery.isError && (
+            <div
+              data-testid="library-color-ribbon-error"
+              role="status"
+              className="mr-2 shrink-0 rounded-[8px] bg-[var(--danger-bg)] px-2 py-1 text-[10px] text-[var(--danger)]"
+            >
+              {g('ribbon.error')}
+            </div>
+          )}
           <div className="flex shrink-0 items-start gap-0.5">
             {buckets.map((bucket) => {
               const active = activeBucket?.hue === bucket.hue

@@ -203,6 +203,7 @@ export function useGlobalSearch() {
     clearRecent,
     removeRecent,
     commitSearch,
+    recordRecent: upsertRecent,
     runSearch,
     searchQuery,
     hits: searchQuery.data?.hits ?? [],

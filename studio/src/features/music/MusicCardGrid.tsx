@@ -1,18 +1,28 @@
-import { Disc3, ListMusic, Play, UserRound, type LucideIcon } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { AtSign, Play } from 'lucide-react'
+import { Tooltip } from '../../components/ui/Tooltip'
 import { useMusicMobileT, type MusicMobileT } from '../../i18n/m17MusicMobileCopy'
-import type { MusicEntity } from './musicLibrary'
+import { useM18MusicT } from '../../i18n/m18MusicCopy'
+import { MusicCoverArt } from './MusicCoverArt'
+import {
+  formatEntityCueMarkdown,
+  insertOrCopyAudioCue,
+  roleBadgeKey,
+} from './musicCreatorActions'
+import {
+  dominantRoleForTracks,
+  entityTracks,
+  type MusicEntity,
+  type TrackIndex,
+} from './musicLibrary'
 import { tonalStyle } from './musicTint'
 
 interface MusicCardGridProps {
   entities: readonly MusicEntity[]
+  index?: TrackIndex
   onOpen: (entity: MusicEntity) => void
   onPlay: (entity: MusicEntity) => void
-}
-
-const PLACEHOLDER_ICON: Record<MusicEntity['kind'], LucideIcon> = {
-  album: Disc3,
-  artist: UserRound,
-  playlist: ListMusic,
+  onQuote?: (entity: MusicEntity) => void
 }
 
 function subtitleFor(entity: MusicEntity, t: MusicMobileT): string {
@@ -28,10 +38,25 @@ function subtitleFor(entity: MusicEntity, t: MusicMobileT): string {
 
 /**
  * Artwork-first grid: 2 columns on phones, up to 5 on wide desktops. Title and subtitle sit on a
- * dark tonal scrim (see `.music-card-scrim`) so they stay legible over any cover.
+ * strengthened dark tonal scrim (`.music-card-scrim` + gradient veil) with dedicated right clearance
+ * for the Play + quick-quote `@` cluster.
  */
-export function MusicCardGrid({ entities, onOpen, onPlay }: MusicCardGridProps) {
+export function MusicCardGrid({ entities, index, onOpen, onPlay, onQuote }: MusicCardGridProps) {
+  const qc = useQueryClient()
   const t = useMusicMobileT()
+  const tM18 = useM18MusicT()
+
+  const handleQuote = (entity: MusicEntity) => {
+    if (onQuote) {
+      onQuote(entity)
+      return
+    }
+    const cue = index
+      ? formatEntityCueMarkdown(entity, index)
+      : `@[${entity.item.name}](weft://asset/${entity.item.id})`
+    void insertOrCopyAudioCue(cue, entity.item.name, { qc, t: tM18 })
+  }
+
   return (
     <ul
       data-testid="music-card-grid"
@@ -39,8 +64,10 @@ export function MusicCardGrid({ entities, onOpen, onPlay }: MusicCardGridProps) 
     >
       {entities.map((entity) => {
         const { item } = entity
-        const Icon = PLACEHOLDER_ICON[entity.kind]
         const hires = entity.kind === 'album' && entity.item.is_hires
+        const tracks = index ? entityTracks(entity, index) : []
+        const role = dominantRoleForTracks(tracks)
+        const leadPeaks = tracks[0]?.waveform_peaks ?? []
         return (
           <li key={`${entity.kind}-${item.id}`} className="group relative">
             <button
@@ -52,39 +79,62 @@ export function MusicCardGrid({ entities, onOpen, onPlay }: MusicCardGridProps) 
               className="block w-full text-left"
             >
               <span className="music-cover relative block aspect-square w-full overflow-hidden rounded-[20px] shadow-[var(--shadow-card)] transition-transform duration-300 group-hover:-translate-y-0.5">
-                {item.cover_url ? (
-                  <img
-                    src={item.cover_url}
-                    alt=""
-                    loading="lazy"
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <span className="flex h-full w-full items-center justify-center">
-                    <Icon className="h-12 w-12 text-white/85" aria-hidden="true" />
+                <MusicCoverArt
+                  bare
+                  coverUrl={item.cover_url}
+                  accentColor={item.accent_color}
+                  seed={item.id}
+                  peaks={leadPeaks}
+                  size="md"
+                />
+                {(hires || role) && (
+                  <span className="absolute left-2.5 top-2.5 flex items-center gap-1">
+                    {hires && (
+                      <span className="rounded-full border border-[var(--signal-border)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[9px] font-bold tracking-wide text-[var(--signal)] shadow-xs">
+                        HI-RES
+                      </span>
+                    )}
+                    {role && (
+                      <span
+                        data-testid="card-role-badge"
+                        className="rounded-full border border-white/20 bg-black/60 px-2 py-0.5 text-[9px] font-semibold tracking-wide text-white/95 backdrop-blur-xs"
+                      >
+                        {tM18(roleBadgeKey(role))}
+                      </span>
+                    )}
                   </span>
                 )}
-                {hires && (
-                  <span className="absolute left-2.5 top-2.5 rounded-full bg-black/65 px-2 py-0.5 text-[9px] font-bold tracking-wide text-white">
-                    HI-RES
+                <span className="music-card-scrim absolute inset-x-0 bottom-0 block bg-gradient-to-t from-black/75 via-black/35 to-transparent px-3 pb-3 pr-[4.75rem] pt-16 sm:pr-[5.25rem]">
+                  <span className="block truncate text-sm font-semibold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]">
+                    {item.name}
                   </span>
-                )}
-                <span className="music-card-scrim absolute inset-x-0 bottom-0 block px-3 pb-3 pr-14 pt-12">
-                  <span className="block truncate text-sm font-semibold text-white">{item.name}</span>
-                  <span className="mt-0.5 block truncate text-xs text-white/85">
+                  <span className="mt-0.5 block truncate text-xs text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.55)]">
                     {subtitleFor(entity, t)}
                   </span>
                 </span>
               </span>
             </button>
-            <button
-              type="button"
-              aria-label={`${t('play')} ${item.name}`}
-              onClick={() => onPlay(entity)}
-              className="absolute bottom-3 right-3 flex h-10 w-10 items-center justify-center rounded-full bg-white text-neutral-900 shadow-[var(--shadow-float)] transition-all hover:scale-105 focus-visible:opacity-100 active:scale-95 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
-            >
-              <Play className="ml-0.5 h-4 w-4 fill-current" />
-            </button>
+            <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1.5">
+              <Tooltip label={tM18('quoteToDoc')}>
+                <button
+                  type="button"
+                  data-testid={`music-card-quote-${item.id}`}
+                  aria-label={`${tM18('quoteToDoc')}: ${item.name}`}
+                  onClick={() => handleQuote(entity)}
+                  className="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/70 text-white shadow-[var(--shadow-card)] backdrop-blur-xs transition-all hover:scale-105 hover:bg-black/85 focus-visible:opacity-100 active:scale-95 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
+                >
+                  <AtSign className="h-3.5 w-3.5" />
+                </button>
+              </Tooltip>
+              <button
+                type="button"
+                aria-label={`${t('play')} ${item.name}`}
+                onClick={() => onPlay(entity)}
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--ink)] shadow-[var(--shadow-float)] transition-all hover:scale-105 focus-visible:opacity-100 active:scale-95 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
+              >
+                <Play className="ml-0.5 h-4 w-4 fill-current" />
+              </button>
+            </div>
           </li>
         )
       })}

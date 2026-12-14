@@ -217,8 +217,8 @@ export function runAgentSlashCommand({
           title: entry ? t('undo.undidToast', { label: entry.label }) : t('agentBar.cmdUndoDone'),
         })
       })
-      .catch((err) => {
-        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      .catch(() => {
+        pushToast({ tone: 'error', title: t('common.actionFailed') })
       })
     return
   }

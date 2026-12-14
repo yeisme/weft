@@ -36,11 +36,10 @@ function PickerList({
     try {
       await appendToPlaylistWithUndo({ qc, t }, playlist, [track.asset_id])
       onClose()
-    } catch (error) {
+    } catch {
       useUIStore.getState().pushToast({
         tone: 'error',
         title: t('saveFailed'),
-        description: error instanceof Error ? error.message : undefined,
       })
     } finally {
       setBusyId(null)

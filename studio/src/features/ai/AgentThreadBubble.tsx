@@ -26,6 +26,7 @@ interface AgentThreadBubbleProps {
   applyingId: string | null
   copied: boolean
   savedToCanvas?: boolean
+  wide?: boolean
   onCopy: (msg: AgentMessageDTO) => void
   onSaveToCanvas?: (msg: AgentMessageDTO) => void
   /** Present while `/build` has a document open: appends this reply (SVG, cards, LaTeX included) to it. */
@@ -44,6 +45,7 @@ export function AgentThreadBubble({
   applyingId,
   copied,
   savedToCanvas = false,
+  wide,
   onCopy,
   onSaveToCanvas,
   onInsertToDoc,
@@ -57,6 +59,10 @@ export function AgentThreadBubble({
   const tM20 = useM20ShellAiT()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
+  const rightDrawerWidth = useUIStore(
+    (s) => (s as unknown as { rightDrawerWidth?: number }).rightDrawerWidth ?? 360,
+  )
+  const isWide = wide ?? rightDrawerWidth >= 480
   const [blockCopied, setBlockCopied] = useState(false)
   const running = turn?.status === 'running'
   const rawContent = cleanAgentMarkdown(msg.content_markdown || '')
@@ -67,7 +73,12 @@ export function AgentThreadBubble({
 
   if (msg.role === 'user') {
     return (
-      <div className="ml-auto max-w-[85%] rounded-[var(--radius-card)] bg-[var(--bg-well)] px-3 py-2 text-xs text-[var(--ink)]">
+      <div
+        data-wide={isWide ? 'true' : 'false'}
+        className={`ml-auto rounded-[var(--radius-card)] bg-[var(--bg-well)] text-[var(--ink)] ${
+          isWide ? 'max-w-[78%] px-3.5 py-2.5 text-[12.5px] leading-relaxed' : 'max-w-[85%] px-3 py-2 text-xs'
+        }`}
+      >
         <div className="whitespace-pre-wrap break-words">
           {splitEntityText(content).map((part, i) =>
             typeof part === 'string' ? part : <EntityPill key={i} entity={part} />,
@@ -84,7 +95,11 @@ export function AgentThreadBubble({
           <Wrench className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />
           <span>{msg.tool_name || t('dock.toolCall')}</span>
         </summary>
-        <pre className="mt-1.5 max-h-36 overflow-auto font-mono text-[10px] text-[var(--ink-3)]">
+        <pre
+          className={`mt-1.5 overflow-auto font-mono text-[var(--ink-3)] ${
+            isWide ? 'max-h-56 text-[11px]' : 'max-h-36 text-[10px]'
+          }`}
+        >
           {content}
         </pre>
       </details>
@@ -99,15 +114,16 @@ export function AgentThreadBubble({
   return (
     <article
       data-testid={running ? 'agent-streaming-bubble' : undefined}
-      className="group space-y-2 py-1"
+      data-wide={isWide ? 'true' : 'false'}
+      className={isWide ? 'group space-y-2.5 py-1.5' : 'group space-y-2 py-1'}
     >
-      <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--ink-3)]">
-        <span>
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px] text-[var(--ink-3)]">
+        <span className="whitespace-nowrap">
           Weft · {running ? t('dock.streaming') : formatProviderMode(msg.provider_mode, t)}
           {metaDuration && <span className="font-mono tabular-nums">{metaDuration}</span>}
         </span>
 
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           {msg.content_markdown && !daemonReadonly && onSaveToCanvas && (
             <Tooltip label={agentT('saveToCanvasHint')}>
               <button
@@ -115,14 +131,16 @@ export function AgentThreadBubble({
                 data-testid={`thread-save-canvas-${msg.id}`}
                 aria-label={t('dock.saveToCanvas')}
                 onClick={() => onSaveToCanvas(msg)}
-                className={`inline-flex h-6 items-center gap-1 rounded-[var(--radius-chip)] px-1.5 text-[10px] font-medium text-[var(--ink-3)] transition-all hover:bg-[var(--bg-hover)] hover:text-[var(--signal)] cursor-pointer ${
-                  savedToCanvas ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+                className={`inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-chip)] px-1.5 text-[10px] font-medium text-[var(--ink-3)] transition-all hover:bg-[var(--bg-hover)] hover:text-[var(--signal)] cursor-pointer ${
+                  savedToCanvas
+                    ? 'opacity-100'
+                    : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
                 }`}
               >
                 {savedToCanvas ? (
-                  <Check className="h-3 w-3 text-[var(--ok)]" />
+                  <Check className="h-3 w-3 shrink-0 text-[var(--ok)]" />
                 ) : (
-                  <LayoutGrid className="h-3 w-3" />
+                  <LayoutGrid className="h-3 w-3 shrink-0" />
                 )}
                 <span>{t('dock.saveToCanvas')}</span>
               </button>
@@ -135,11 +153,17 @@ export function AgentThreadBubble({
                 data-testid={`thread-insert-doc-${msg.id}`}
                 aria-label={agentT('insertToDoc')}
                 onClick={() => onInsertToDoc(msg)}
-                className={`inline-flex h-6 items-center gap-1 rounded-[var(--radius-chip)] px-1.5 text-[10px] font-medium text-[var(--ink-3)] transition-all hover:bg-[var(--bg-hover)] hover:text-[var(--signal)] cursor-pointer ${
-                  insertedToDoc ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'
+                className={`inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-chip)] px-1.5 text-[10px] font-medium text-[var(--ink-3)] transition-all hover:bg-[var(--bg-hover)] hover:text-[var(--signal)] cursor-pointer ${
+                  insertedToDoc
+                    ? 'opacity-100'
+                    : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'
                 }`}
               >
-                {insertedToDoc ? <Check className="h-3 w-3 text-[var(--ok)]" /> : <FilePlus2 className="h-3 w-3" />}
+                {insertedToDoc ? (
+                  <Check className="h-3 w-3 shrink-0 text-[var(--ok)]" />
+                ) : (
+                  <FilePlus2 className="h-3 w-3 shrink-0" />
+                )}
                 <span>{agentT('insertToDoc')}</span>
               </button>
             </Tooltip>
@@ -152,7 +176,9 @@ export function AgentThreadBubble({
               aria-label={t('dock.copyReply')}
               onClick={() => onCopy(msg)}
               className={`flex h-6 w-6 items-center justify-center rounded-[var(--radius-chip)] text-[var(--ink-3)] transition-all hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer ${
-                copied ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+                copied
+                  ? 'opacity-100'
+                  : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
               }`}
             >
               {copied ? (
@@ -168,8 +194,12 @@ export function AgentThreadBubble({
       {turn && <AgentStepTimeline turn={turn} />}
 
       {msg.content_markdown && (
-        <div className="weft-prose text-[var(--ink)]">
-          <WeftMarkdown content={content} compact showToolbar={false} hideMeta />
+        <div
+          className={`weft-prose text-[var(--ink)] ${
+            isWide ? '[&_pre]:max-w-full [&_pre]:overflow-x-auto [&_pre]:text-[12px]' : ''
+          }`}
+        >
+          <WeftMarkdown content={content} compact={!isWide} showToolbar={false} hideMeta />
         </div>
       )}
 
@@ -180,21 +210,29 @@ export function AgentThreadBubble({
         >
           <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-well)] px-2 py-0.5 font-mono text-[var(--ink-3)]">
             <Code2 className="h-3 w-3" />
-            {extractedBlocks[0].lang} · {tM20('extractBlocksLabel', { count: extractedBlocks.length })}
+            {extractedBlocks[0].lang} ·{' '}
+            {tM20('extractBlocksLabel', { count: extractedBlocks.length })}
           </span>
           <button
             type="button"
             data-testid={`extract-copy-block-${msg.id}`}
             onClick={() => {
-              void host.copyText(extractedBlocks[0].code).then(() => {
-                setBlockCopied(true)
-                pushToast({ tone: 'success', title: tM20('extractCopiedToast') })
-                setTimeout(() => setBlockCopied(false), 1500)
-              })
+              void host.copyText(extractedBlocks[0].code).then(
+                () => {
+                  setBlockCopied(true)
+                  pushToast({ tone: 'success', title: tM20('extractCopiedToast') })
+                  setTimeout(() => setBlockCopied(false), 1500)
+                },
+                () => pushToast({ tone: 'error', title: tM20('copyFailed') }),
+              )
             }}
             className="inline-flex h-6 items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
           >
-            {blockCopied ? <Check className="h-2.5 w-2.5 text-[var(--ok)]" /> : <Copy className="h-2.5 w-2.5" />}
+            {blockCopied ? (
+              <Check className="h-2.5 w-2.5 text-[var(--ok)]" />
+            ) : (
+              <Copy className="h-2.5 w-2.5" />
+            )}
             <span>{tM20('extractCopyBlock')}</span>
           </button>
           {!daemonReadonly && (
@@ -236,7 +274,7 @@ export function AgentThreadBubble({
           role="alert"
           className="rounded-[var(--radius-control-sm)] bg-[var(--danger-bg)] px-2.5 py-1.5 text-[11px] text-[var(--danger)]"
         >
-          {turn.error || agentCopy(locale, 'failed')}
+          {agentCopy(locale, 'failed')}
         </p>
       )}
 

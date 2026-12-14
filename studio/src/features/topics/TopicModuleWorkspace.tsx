@@ -37,7 +37,7 @@ export interface TopicModuleWorkspaceProps {
   onNewModule: () => void
   onEditModule: (mod: TopicModuleDTO) => void
   onToggleTask: (task: TaskDTO) => Promise<void>
-  onQuickAddTask: (moduleId: string, title: string) => Promise<void>
+  onQuickAddTask: (moduleId: string, title: string) => Promise<boolean | void>
   onOpenAsset: (assetId: string) => void
   onOpenProject: (projectId: string) => void
   onOpenTask: (taskId: string) => void
@@ -144,7 +144,7 @@ export function TopicModuleWorkspace({
                 <Pencil className="h-3.5 w-3.5" />
                 <span>{t('topics.editTopic')}</span>
               </Button>
-              <Button size="sm" variant="primary" data-testid="topic-new-module-btn" onClick={onNewModule}>
+              <Button size="sm" variant="secondary" data-testid="topic-new-module-btn" onClick={onNewModule}>
                 <Plus className="h-3.5 w-3.5" />
                 <span>{t('topics.newModule')}</span>
               </Button>
@@ -175,7 +175,7 @@ export function TopicModuleWorkspace({
           <p className="text-xs leading-relaxed text-[var(--ink-2)]">{t('topics.noModules')}</p>
           {!readOnly && (
             <div className="mt-4">
-              <Button size="sm" variant="primary" onClick={onNewModule}>
+              <Button size="sm" variant="secondary" onClick={onNewModule}>
                 <Plus className="h-3.5 w-3.5" />
                 <span>{t('topics.newModule')}</span>
               </Button>

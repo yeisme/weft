@@ -93,9 +93,10 @@ export function LiveEventFeedCard() {
         const parts = [evt.payload.rule_name, evt.payload.summary].filter(Boolean)
         pushEntry('engine.run', parts.join(' · '))
       } else if (evt.type === 'agent.status') {
-        const parts = [evt.payload.agent_slug, evt.payload.message || evt.payload.error].filter(
-          Boolean,
-        )
+        const parts = [
+          evt.payload.agent_slug,
+          evt.payload.message || (evt.payload.error ? t('agentMgr.statusUnavailable') : undefined),
+        ].filter(Boolean)
         pushEntry('agent.status', parts.join(' · '))
       } else if (evt.type === 'translation.updated') {
         const localeLabel = evt.payload.locale ? `(${evt.payload.locale})` : ''
@@ -126,7 +127,7 @@ export function LiveEventFeedCard() {
       }
       es.close()
     }
-  }, [])
+  }, [t])
 
   return (
     <div

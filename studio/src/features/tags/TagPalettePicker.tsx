@@ -45,7 +45,7 @@ export function TagPalettePicker({
             data-testid={`${testIdPrefix}-${swatch.id}`}
             onClick={() => onChange(swatch.hex)}
             style={{ backgroundColor: swatch.hex }}
-            className={`${dot} shrink-0 rounded-full transition-shadow duration-150 cursor-pointer ${
+            className={`${dot} shrink-0 rounded-full transition-shadow duration-[var(--dur-micro)] cursor-pointer ${
               selected ? selectedRing : ''
             }`}
           />

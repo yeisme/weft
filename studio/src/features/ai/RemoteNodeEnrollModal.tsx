@@ -56,10 +56,14 @@ export function RemoteNodeEnrollModal({ open, onClose }: RemoteNodeEnrollModalPr
   }
 
   const handleCopy = async (text: string, field: 'cmd' | 'token') => {
-    await host.copyText(text)
-    setCopiedField(field)
-    pushToast({ tone: 'success', title: t('common.copied') })
-    setTimeout(() => setCopiedField((c) => (c === field ? null : c)), 1500)
+    try {
+      await host.copyText(text)
+      setCopiedField(field)
+      pushToast({ tone: 'success', title: t('common.copied') })
+      setTimeout(() => setCopiedField((c) => (c === field ? null : c)), 1500)
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    }
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -95,7 +99,7 @@ export function RemoteNodeEnrollModal({ open, onClose }: RemoteNodeEnrollModalPr
         handleClose()
         return
       }
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setSubmitting(false)
     }

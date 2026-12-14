@@ -18,7 +18,8 @@ import {
   parseMarkdownBlocks,
   stripMarkdownToPlainText,
 } from './markdownBlocks'
-import { extractMarkdownSections, type NonAssetEntityKind } from './markdownTokens'
+import { extractMarkdownSections, slugifyHeading, type NonAssetEntityKind } from './markdownTokens'
+import type { FootnoteItem } from './MarkdownFootnotesBlock'
 import type { TocHeading } from './MarkdownTocBlock'
 import { WeftMarkdownBlocks } from './WeftMarkdownBlocks'
 
@@ -40,6 +41,11 @@ export interface WeftMarkdownProps {
   documentHeadings?: TocHeading[]
   assetTitleMap?: Record<string, string>
   assetMetaMap?: Record<string, AssetPreviewMeta>
+  footnoteDefinitions?: Record<string, string>
+  footnotesEditable?: boolean
+  onUpdateFootnote?: (index: number, next: FootnoteItem) => void
+  onAddFootnote?: (next: FootnoteItem) => void
+  onDeleteFootnote?: (index: number) => void
   onVariableClick?: (varName: string) => void
   onAssetClick?: (assetId: string) => void
   onEntityClick?: (kind: NonAssetEntityKind, id: string) => void
@@ -63,6 +69,11 @@ export function WeftMarkdown({
   documentHeadings,
   assetTitleMap,
   assetMetaMap,
+  footnoteDefinitions,
+  footnotesEditable = false,
+  onUpdateFootnote,
+  onAddFootnote,
+  onDeleteFootnote,
   onVariableClick,
   onAssetClick,
   onEntityClick,
@@ -89,19 +100,57 @@ export function WeftMarkdown({
     return map
   }, [sections])
 
+  const effectiveHeadings = useMemo<TocHeading[]>(() => {
+    if (documentHeadings) return documentHeadings
+    const out: TocHeading[] = []
+    for (const blk of blocks) {
+      if (blk.type === 'heading') {
+        out.push({
+          id: slugifyHeading(blk.text, out.length),
+          level: blk.level,
+          title: blk.text,
+        })
+      }
+    }
+    return out
+  }, [blocks, documentHeadings])
+
+  const effectiveFootnoteDefs = useMemo<Record<string, string>>(() => {
+    if (footnoteDefinitions) return footnoteDefinitions
+    const map: Record<string, string> = {}
+    for (const blk of blocks) {
+      if (blk.type === 'footnotes') {
+        for (const item of blk.items) map[item.id] = item.text
+      }
+    }
+    return map
+  }, [blocks, footnoteDefinitions])
+
   const handleCopySection = async (raw: string) => {
-    await host.copyText(raw)
-    pushToast({ tone: 'success', title: t('markdown.sectionCopied') })
+    try {
+      await host.copyText(raw)
+      pushToast({ tone: 'success', title: t('markdown.sectionCopied') })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    }
   }
 
   const handleCopyPlain = async () => {
-    await host.copyText(stripMarkdownToPlainText(content))
-    pushToast({ tone: 'success', title: ct('md.plainCopied') })
+    try {
+      await host.copyText(stripMarkdownToPlainText(content))
+      pushToast({ tone: 'success', title: ct('md.plainCopied') })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    }
   }
 
   const handleCopyMarkdown = async () => {
-    await host.copyText(content)
-    pushToast({ tone: 'success', title: ct('md.markdownCopied') })
+    try {
+      await host.copyText(content)
+      pushToast({ tone: 'success', title: ct('md.markdownCopied') })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    }
   }
 
   if (!content.trim()) {
@@ -245,9 +294,15 @@ export function WeftMarkdown({
             <WeftMarkdownBlocks
               blocks={blocks}
               sectionByTitle={sectionByTitle}
-              documentHeadings={documentHeadings}
+              documentHeadings={effectiveHeadings}
+              lineOffset={lineOffset}
               assetTitleMap={assetTitleMap}
               assetMetaMap={assetMetaMap}
+              footnoteDefinitions={effectiveFootnoteDefs}
+              footnotesEditable={footnotesEditable}
+              onUpdateFootnote={onUpdateFootnote}
+              onAddFootnote={onAddFootnote}
+              onDeleteFootnote={onDeleteFootnote}
               onVariableClick={onVariableClick}
               onAssetClick={onAssetClick}
               onEntityClick={onEntityClick}

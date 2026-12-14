@@ -7,6 +7,9 @@ import "time"
 // APIVersion is the current major /api/v1 protocol version.
 const APIVersion = 1
 
+// StudioV2Accept is the negotiated response media type used by the Studio UI.
+const StudioV2Accept = "application/vnd.weft.studio.v2+json"
+
 // ReleaseVersion identifies builds made without a packaging version override.
 const ReleaseVersion = "1.7.0"
 
@@ -21,6 +24,25 @@ type ErrorDetail struct {
 // ErrorEnvelope is returned for all non-2xx /api/v1 responses.
 type ErrorEnvelope struct {
 	Error ErrorDetail `json:"error"`
+}
+
+// StudioResponseMeta carries response-level information without changing the
+// existing DTOs consumed by older clients.
+type StudioResponseMeta struct {
+	API       int    `json:"api"`
+	RequestID string `json:"request_id,omitempty"`
+}
+
+// StudioResponseEnvelope is the negotiated success response for Studio.
+type StudioResponseEnvelope struct {
+	Data any                `json:"data"`
+	Meta StudioResponseMeta `json:"meta"`
+}
+
+// StudioErrorEnvelope is the negotiated error response for Studio.
+type StudioErrorEnvelope struct {
+	Error ErrorDetail        `json:"error"`
+	Meta  StudioResponseMeta `json:"meta"`
 }
 
 // HealthResponse is returned by GET /api/v1/health.

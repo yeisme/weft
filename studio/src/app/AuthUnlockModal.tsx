@@ -29,8 +29,8 @@ export function AuthUnlockModal() {
       setAuthLocked(Boolean(status.auth_required && !status.authenticated))
       void qc.invalidateQueries({ queryKey: queryKeys.authStatus })
       pushToast({ tone: 'success', title: t('common.saved') })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setUnlocking(false)
     }

@@ -93,4 +93,20 @@ describe('api/client', () => {
     await expect(promise).rejects.toThrow('Aborted')
     expect(fetchSpy.mock.calls[0][1]?.signal).toBe(controller.signal)
   })
+
+  it('requests and unwraps the Studio v2 response envelope while preserving metadata', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({ data: { ok: true }, meta: { api: 1, request_id: 'req-123' } }),
+        { status: 200, headers: { 'Content-Type': 'application/vnd.weft.studio.v2+json' } },
+      ),
+    )
+
+    const result = await requestWithMeta<{ ok: boolean }>('/api/v1/health')
+
+    expect(result.data).toEqual({ ok: true })
+    expect(result.meta).toEqual({ api: 1, request_id: 'req-123' })
+    const headers = fetchSpy.mock.calls[0][1]?.headers as Headers
+    expect(headers.get('Accept')).toBe('application/vnd.weft.studio.v2+json')
+  })
 })

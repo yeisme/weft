@@ -454,10 +454,16 @@ describe('SOOTY Query Syntax & 3-Pane Creator Workbench', () => {
     expect(useUIStore.getState().agentFocusNonce).toBe(beforeNonce + 1)
 
     // Hover dock: Copy weft:// ref pushes toast
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    })
     fireEvent.click(screen.getByTestId('hover-copy-ref-ast_img_1'))
-    expect(
-      useUIStore.getState().toasts.some((toast) => toast.title.includes('weft://asset/ast_img_1')),
-    ).toBe(true)
+    await waitFor(() => {
+      expect(
+        useUIStore.getState().toasts.some((toast) => toast.title.includes('weft://asset/ast_img_1')),
+      ).toBe(true)
+    })
 
     // Inline audio Play/Pause control exists on audio card
     expect(screen.getByTestId('audio-play-toggle-ast_aud_2')).toBeInTheDocument()

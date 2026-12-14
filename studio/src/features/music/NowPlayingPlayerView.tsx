@@ -7,6 +7,7 @@ import { ABLoopControl } from './ABLoopControl'
 import { AudioEqSelector } from './AudioEqSelector'
 import { AudioSpectrumCanvas } from './AudioSpectrumCanvas'
 import { formatClock } from './musicFormat'
+import { PlayerVolume } from './PlayerVolume'
 import { VinylDiscArtwork } from './VinylDiscArtwork'
 import { WavyAudioScrubber } from './WavyAudioScrubber'
 
@@ -139,6 +140,9 @@ export function NowPlayingPlayerView({
       </div>
 
       <div className="flex w-full flex-col items-center gap-3">
+        <div className="w-full max-w-sm">
+          <PlayerVolume target="desktop" />
+        </div>
         <div className="flex max-w-full items-center gap-2 overflow-x-auto">
           <span className="shrink-0 text-xs text-[var(--ink-2)]">{t('speed')}</span>
           <SegmentedPill

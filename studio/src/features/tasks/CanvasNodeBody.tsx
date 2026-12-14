@@ -1,17 +1,21 @@
-import { useEffect, useRef } from 'react'
-import { FileText, Layers, Loader2, Play, Radar, Star, StickyNote } from 'lucide-react'
+import { FileText, Layers, Loader2, Play, Radar, Star } from 'lucide-react'
 import type { CanvasNodeDTO } from '../../api/endpoints/canvas'
 import type { ResearchDigestDTO } from '../../api/endpoints/research'
 import type { TaskDTO } from '../../api/endpoints/tasks'
 import type { TopicDTO } from '../../api/endpoints/topics'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO } from '../../api/types.gen'
+import type { NonAssetEntityKind } from '../../components/markdown/markdownTokens'
+import {
+  renderInlineMarkdown,
+  type InlineMarkdownHandlers,
+} from '../../components/markdown/WeftMarkdownInline'
 import { Badge } from '../../components/ui/Badge'
 import { useI18n } from '../../i18n'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
-import { formatReadableSnippet } from '../search/searchMetaFormat'
 import { computeTopicProgress } from '../topics/topicHelpers'
 import { resolveAssetMediaKind } from '../vault/media/mediaKind'
+import { CanvasNoteBody } from './CanvasNoteBody'
 import {
   taskPriorityLabelKey,
   taskPriorityTone,
@@ -29,10 +33,14 @@ export interface CanvasNodeBodyProps {
   linkedDigest?: ResearchDigestDTO
   noteBody: string
   autoFocusNote?: boolean
+  assetTitleMap?: Record<string, string>
   onNoteAutoFocused?: () => void
   onNoteBodyChange: (body: string) => void
   onNoteBlur: () => void
   onRunAgent?: (task: TaskDTO) => void
+  onOpenAsset?: (assetId: string) => void
+  onOpenTaskId?: (taskId: string) => void
+  onOpenTopic?: (topicId: string) => void
 }
 
 export function CanvasNodeBody({
@@ -45,31 +53,37 @@ export function CanvasNodeBody({
   linkedDigest,
   noteBody,
   autoFocusNote = false,
+  assetTitleMap,
   onNoteAutoFocused,
   onNoteBodyChange,
   onNoteBlur,
   onRunAgent: onStageDispatch,
+  onOpenAsset,
+  onOpenTaskId,
+  onOpenTopic,
 }: CanvasNodeBodyProps) {
   const { t } = useI18n()
   const { st } = useM13SpatialT()
-  const noteTextareaRef = useRef<HTMLTextAreaElement>(null)
 
-  useEffect(() => {
-    if (!autoFocusNote || node.kind !== 'note' || readOnly) return
-    const el = noteTextareaRef.current
-    if (!el) return
-    el.focus()
-    onNoteAutoFocused?.()
-  }, [autoFocusNote, node.kind, onNoteAutoFocused, readOnly])
+  const handleEntityClick = (kind: NonAssetEntityKind, id: string) => {
+    if (kind === 'task') onOpenTaskId?.(id)
+    else if (kind === 'topic' || kind === 'module') onOpenTopic?.(id)
+  }
+
+  const inlineHandlers: InlineMarkdownHandlers = {
+    assetTitleMap,
+    onAssetClick: onOpenAsset,
+    onEntityClick: onOpenTaskId || onOpenTopic ? handleEntityClick : undefined,
+  }
 
   if (node.kind === 'task') {
-    const taskDesc = formatReadableSnippet(linkedTask?.description_md || node.body_md || '')
+    const taskRaw = (linkedTask?.description_md || node.body_md || '').trim()
     return (
       <>
-        {taskDesc && (
-          <p className="line-clamp-2 text-[11px] leading-relaxed text-[var(--ink-2)]">
-            {taskDesc}
-          </p>
+        {taskRaw && (
+          <div className="line-clamp-2 text-[11px] leading-relaxed text-[var(--ink-2)]">
+            {renderInlineMarkdown(taskRaw, `task-desc-${node.id}`, inlineHandlers)}
+          </div>
         )}
         <div className="mt-auto flex flex-wrap items-center justify-between gap-1.5 pt-1">
           <div className="flex items-center gap-1">
@@ -117,6 +131,7 @@ export function CanvasNodeBody({
       : node.ref_id
         ? resolveAssetMediaUrl(node.ref_id, 'thumb256')
         : ''
+    const assetRaw = (linkedAsset?.summary || linkedAsset?.excerpt || node.body_md || '').trim()
     return (
       <>
         {visual && thumb ? (
@@ -131,11 +146,11 @@ export function CanvasNodeBody({
         ) : (
           <div className="flex min-h-0 flex-1 items-start gap-2 rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)]/80 p-2 text-[11px] text-[var(--ink-2)]">
             <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
-            <p className="line-clamp-3 leading-relaxed">
-              {formatReadableSnippet(
-                linkedAsset?.summary || linkedAsset?.excerpt || node.body_md || '',
-              ) || st('canvas.kindAsset')}
-            </p>
+            <div className="line-clamp-3 leading-relaxed">
+              {assetRaw
+                ? renderInlineMarkdown(assetRaw, `asset-sum-${node.id}`, inlineHandlers)
+                : st('canvas.kindAsset')}
+            </div>
           </div>
         )}
         <div className="flex items-center justify-between text-[10px] text-[var(--ink-3)]">
@@ -153,35 +168,33 @@ export function CanvasNodeBody({
 
   if (node.kind === 'note') {
     return (
-      <div className="flex min-h-0 flex-1 flex-col gap-1">
-        <textarea
-          ref={noteTextareaRef}
-          value={noteBody}
-          disabled={readOnly}
-          data-testid={`canvas-note-textarea-${node.id}`}
-          placeholder={st('canvas.notePlaceholder')}
-          onPointerDown={(e) => e.stopPropagation()}
-          onChange={(e) => onNoteBodyChange(e.target.value)}
-          onBlur={onNoteBlur}
-          className="min-h-0 w-full flex-1 resize-none rounded-[8px] border border-transparent bg-transparent text-[11.5px] leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line)] focus:bg-[var(--bg-surface)]/70 focus:p-1.5 focus:outline-none"
-        />
-        <div className="flex items-center gap-1 text-[10px] text-[var(--ink-3)]">
-          <StickyNote className="h-2.5 w-2.5" />
-          <span>{st('canvas.kindNote')}</span>
-        </div>
-      </div>
+      <CanvasNoteBody
+        node={node}
+        readOnly={readOnly}
+        noteBody={noteBody}
+        autoFocusNote={autoFocusNote}
+        assetTitleMap={assetTitleMap}
+        onNoteAutoFocused={onNoteAutoFocused}
+        onNoteBodyChange={onNoteBodyChange}
+        onNoteBlur={onNoteBlur}
+        onOpenAsset={onOpenAsset}
+        onEntityClick={onOpenTaskId || onOpenTopic ? handleEntityClick : undefined}
+      />
     )
   }
 
   if (node.kind === 'digest') {
-    const digestPreview = formatReadableSnippet(
-      linkedDigest?.diff_highlights?.[0] || linkedDigest?.summary_md || node.body_md || '',
-    )
+    const digestRaw = (
+      linkedDigest?.diff_highlights?.[0] ||
+      linkedDigest?.summary_md ||
+      node.body_md ||
+      ''
+    ).trim()
     return (
       <>
-        <p className="line-clamp-3 text-[11px] leading-relaxed text-[var(--ink-2)]">
-          {digestPreview}
-        </p>
+        <div className="line-clamp-3 text-[11px] leading-relaxed text-[var(--ink-2)]">
+          {digestRaw ? renderInlineMarkdown(digestRaw, `digest-${node.id}`, inlineHandlers) : null}
+        </div>
         <div className="mt-auto flex items-center justify-between text-[10px] text-[var(--ink-3)]">
           <span className="inline-flex items-center gap-1 text-[var(--signal)]">
             <Radar className="h-3 w-3" />
@@ -196,12 +209,13 @@ export function CanvasNodeBody({
   }
 
   const progress = linkedTopic ? computeTopicProgress(linkedTopic) : null
+  const topicRaw = (linkedTopic?.description || node.body_md || '').trim()
   return (
     <>
-      {(linkedTopic?.description || node.body_md) && (
-        <p className="line-clamp-2 text-[11px] leading-relaxed text-[var(--ink-2)]">
-          {linkedTopic?.description || node.body_md}
-        </p>
+      {topicRaw && (
+        <div className="line-clamp-2 text-[11px] leading-relaxed text-[var(--ink-2)]">
+          {renderInlineMarkdown(topicRaw, `topic-${node.id}`, inlineHandlers)}
+        </div>
       )}
       {progress && (
         <div className="mt-auto space-y-1">

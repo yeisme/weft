@@ -1,8 +1,13 @@
-import { Info, ListEnd, ListPlus, MoreHorizontal, Play, Radio } from 'lucide-react'
+import { AtSign, Info, ListEnd, ListPlus, MoreHorizontal, Play, Radio } from 'lucide-react'
 import type { AudioTrackDTO } from '../../api/endpoints/audio'
 import { Tooltip } from '../../components/ui/Tooltip'
 import { useMusicMobileT, type MusicMobileT } from '../../i18n/m17MusicMobileCopy'
+import { useM18MusicT } from '../../i18n/m18MusicCopy'
+import { MusicCoverArt } from './MusicCoverArt'
+import { roleBadgeKey } from './musicCreatorActions'
 import { formatAudioSpec, formatTrackLength } from './musicFormat'
+import { classifyTrackRole } from './musicLibrary'
+import { formatCodecRate, playHistoryLabels, useMusicMetaT } from './musicMetaCopy'
 import { queueWithFeedback } from './musicQueue'
 import { tonalStyle } from './musicTint'
 
@@ -13,6 +18,7 @@ interface MusicTrackRowProps {
   playing: boolean
   isMobile: boolean
   onPlay: () => void
+  onQuote: () => void
   onOpenActions: () => void
   onAddToPlaylist: () => void
   onInspect: () => void
@@ -20,6 +26,8 @@ interface MusicTrackRowProps {
 
 const ACTION_BUTTON =
   'flex h-9 w-9 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
+
+const META_SEPARATOR = ' · '
 
 function SyncedChip({ devices, t }: { devices: readonly string[]; t: MusicMobileT }) {
   const extra = devices.length > 1 ? ` +${devices.length - 1}` : ''
@@ -35,6 +43,12 @@ function SyncedChip({ devices, t }: { devices: readonly string[]; t: MusicMobile
   )
 }
 
+/**
+ * One scannable row: a single title line and at most two metadata lines.
+ * Line 1 — creative-role pill, artist (+ album below `lg`) and the multi-device chip.
+ * Line 2 — play history (`play_count`, localized `last_played_at`).
+ * Desktop rows expose an always-accessible `@引用` button ahead of the hover-reveal menu.
+ */
 export function MusicTrackRow({
   track,
   indexNumber,
@@ -42,19 +56,28 @@ export function MusicTrackRow({
   playing,
   isMobile,
   onPlay,
+  onQuote,
   onOpenActions,
   onAddToPlaylist,
   onInspect,
 }: MusicTrackRowProps) {
   const t = useMusicMobileT()
+  const tM18 = useM18MusicT()
+  const tMeta = useMusicMetaT()
   const devices = track.synced_devices ?? []
-  const spec = formatAudioSpec(track)
+  const spec = track.is_hires ? formatAudioSpec(track) : ''
+  const codec = formatCodecRate(track)
+  const history = playHistoryLabels(track, tMeta)
+  const role = classifyTrackRole(track)
+  const genreYear = [track.genre, track.release_year > 0 ? String(track.release_year) : '']
+    .filter(Boolean)
+    .join(META_SEPARATOR)
 
   return (
     <li
       data-testid={`track-row-${track.asset_id}`}
       data-active={active ? 'true' : 'false'}
-      className={`group flex min-h-16 items-center gap-2 rounded-2xl px-1.5 transition-colors ${
+      className={`group flex min-h-[68px] items-center gap-2 rounded-2xl px-1.5 transition-colors ${
         active ? 'bg-[var(--bg-active)]' : 'hover:bg-[var(--bg-hover)]'
       }`}
     >
@@ -63,7 +86,7 @@ export function MusicTrackRow({
         aria-label={`${active && playing ? t('pause') : t('play')} ${track.title}`}
         aria-current={active ? 'true' : undefined}
         onClick={onPlay}
-        className="flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-2xl text-left"
+        className="flex min-h-[68px] min-w-0 flex-1 items-center gap-3 rounded-2xl text-left"
       >
         <span className="hidden w-6 shrink-0 text-right font-mono text-xs tabular-nums text-[var(--ink-3)] md:inline-block">
           {String(indexNumber).padStart(2, '0')}
@@ -72,13 +95,16 @@ export function MusicTrackRow({
           style={tonalStyle(track.accent_color)}
           className="music-cover relative h-11 w-11 shrink-0 overflow-hidden rounded-[var(--radius-control-sm)] shadow-[var(--shadow-card)]"
         >
-          {track.cover_url ? (
-            <img src={track.cover_url} alt="" className="h-full w-full object-cover" />
-          ) : (
-            <span aria-hidden="true" className="text-base">
-              ♫
-            </span>
-          )}
+          <MusicCoverArt
+            bare
+            coverUrl={track.cover_url}
+            accentColor={track.accent_color}
+            seed={track.asset_id}
+            peaks={track.waveform_peaks}
+            size="xs"
+            playing={active && playing}
+          />
+          {/* Scrim over artwork is decoration; white glyphs keep contrast on any cover. */}
           <span
             className={`absolute inset-0 flex items-center justify-center bg-black/45 text-white transition-opacity duration-[var(--dur-micro)] ${
               active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
@@ -104,26 +130,52 @@ export function MusicTrackRow({
           <span className="block truncate text-[length:var(--text-emph)] font-medium text-[var(--ink)]">
             {track.title}
           </span>
-          <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--ink-2)]">
+          <span className="mt-0.5 flex min-w-0 items-center gap-x-2 overflow-hidden text-xs text-[var(--ink-2)]">
+            <span
+              data-testid="track-role-badge"
+              className="shrink-0 rounded-full border border-[var(--line)] bg-[var(--bg-well)] px-1.5 py-px text-[10px] font-medium text-[var(--ink-2)]"
+            >
+              {tM18(roleBadgeKey(role))}
+            </span>
             <span className="truncate">
               {track.artist}
               {track.album ? <span className="lg:hidden"> · {track.album}</span> : null}
             </span>
             {devices.length > 0 && <SyncedChip devices={devices} t={t} />}
           </span>
+          {history.length > 0 && (
+            <span
+              data-testid="track-meta"
+              className="mt-0.5 block truncate text-[11px] tabular-nums text-[var(--ink-3)]"
+            >
+              {history.join(META_SEPARATOR)}
+            </span>
+          )}
         </span>
       </button>
 
-      {track.album && (
-        <span className="hidden w-44 shrink-0 truncate text-xs text-[var(--ink-2)] lg:block">
-          {track.album}
-        </span>
-      )}
+      <span className="hidden w-40 shrink-0 flex-col text-xs text-[var(--ink-2)] lg:flex">
+        <span className="truncate">{track.album || track.album_artist || ''}</span>
+        {genreYear && <span className="mt-0.5 truncate text-[11px] text-[var(--ink-3)]">{genreYear}</span>}
+      </span>
 
-      {track.is_hires && (
-        <span className="flex shrink-0 items-center gap-1.5 font-mono text-[11px] tabular-nums text-[var(--ink-3)]">
-          <span className="text-[10px] font-semibold uppercase tracking-wide">HI-RES</span>
-          {spec && <span className="hidden md:inline">{spec}</span>}
+      {(track.is_hires || codec) && (
+        <span className="flex shrink-0 flex-col items-end gap-0.5">
+          {track.is_hires && (
+            <span className="rounded-full border border-[var(--signal-border)] bg-[var(--signal-bg)] px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-[var(--signal)]">
+              HI-RES
+            </span>
+          )}
+          {spec && (
+            <span className="hidden font-mono text-[11px] tabular-nums text-[var(--ink-3)] md:inline">
+              {spec}
+            </span>
+          )}
+          {codec && (
+            <span className="hidden font-mono text-[11px] tabular-nums text-[var(--ink-3)] md:inline">
+              {codec}
+            </span>
+          )}
         </span>
       )}
 
@@ -141,41 +193,54 @@ export function MusicTrackRow({
           <MoreHorizontal className="h-5 w-5" />
         </button>
       ) : (
-        <div
-          className={`flex shrink-0 items-center transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${
-            active ? 'opacity-100' : 'opacity-0'
-          }`}
-        >
-          <Tooltip label={t('addToQueue')}>
+        <div className="flex shrink-0 items-center">
+          <Tooltip label={tM18('quoteToDoc')}>
             <button
               type="button"
-              aria-label={`${t('addToQueue')}: ${track.title}`}
-              onClick={() => queueWithFeedback([track], 'end', t)}
+              data-testid={`track-quote-${track.asset_id}`}
+              aria-label={`${tM18('quoteToDoc')}: ${track.title}`}
+              onClick={onQuote}
               className={ACTION_BUTTON}
             >
-              <ListEnd className="h-4 w-4" />
+              <AtSign className="h-4 w-4" />
             </button>
           </Tooltip>
-          <Tooltip label={t('addToPlaylist')}>
-            <button
-              type="button"
-              aria-label={`${t('addToPlaylist')}: ${track.title}`}
-              onClick={onAddToPlaylist}
-              className={ACTION_BUTTON}
-            >
-              <ListPlus className="h-4 w-4" />
-            </button>
-          </Tooltip>
-          <Tooltip label={t('inspect')}>
-            <button
-              type="button"
-              aria-label={`${t('inspect')}: ${track.title}`}
-              onClick={onInspect}
-              className={ACTION_BUTTON}
-            >
-              <Info className="h-4 w-4" />
-            </button>
-          </Tooltip>
+          <div
+            className={`flex shrink-0 items-center transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${
+              active ? 'opacity-100' : 'opacity-0'
+            }`}
+          >
+            <Tooltip label={t('addToQueue')}>
+              <button
+                type="button"
+                aria-label={`${t('addToQueue')}: ${track.title}`}
+                onClick={() => queueWithFeedback([track], 'end', t)}
+                className={ACTION_BUTTON}
+              >
+                <ListEnd className="h-4 w-4" />
+              </button>
+            </Tooltip>
+            <Tooltip label={t('addToPlaylist')}>
+              <button
+                type="button"
+                aria-label={`${t('addToPlaylist')}: ${track.title}`}
+                onClick={onAddToPlaylist}
+                className={ACTION_BUTTON}
+              >
+                <ListPlus className="h-4 w-4" />
+              </button>
+            </Tooltip>
+            <Tooltip label={t('inspect')}>
+              <button
+                type="button"
+                aria-label={`${t('inspect')}: ${track.title}`}
+                onClick={onInspect}
+                className={ACTION_BUTTON}
+              >
+                <Info className="h-4 w-4" />
+              </button>
+            </Tooltip>
+          </div>
         </div>
       )}
     </li>

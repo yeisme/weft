@@ -125,8 +125,8 @@ export function MarkdownSvgBlock({ code }: { code: string }) {
       void qc?.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
       void qc?.invalidateQueries({ queryKey: queryKeys.vaultFacets })
       pushToast({ tone: 'success', title: et('svg.saved') })
-    } catch (err) {
-      pushToast({ tone: 'error', title: et('svg.saveFailed'), description: err instanceof Error ? err.message : undefined })
+    } catch {
+      pushToast({ tone: 'error', title: et('svg.saveFailed') })
     } finally {
       setSaving(false)
     }

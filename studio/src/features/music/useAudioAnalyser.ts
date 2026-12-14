@@ -20,7 +20,9 @@ export function getGlobalAudioElement(): HTMLAudioElement | null {
 
 /**
  * Desktop-only, gesture-gated Web Audio analyser.
- * NEVER attaches createMediaElementSource on mobile/iOS so lockscreen & background audio never mutes.
+ * The AnalyserNode is created only after (a) a real user gesture has been observed and (b) playback
+ * is running on a desktop viewport. NEVER attaches createMediaElementSource on mobile/iOS so
+ * lockscreen & background audio never mutes.
  */
 export function useAudioAnalyser(playing: boolean): {
   analyser: AnalyserNode | null
@@ -28,9 +30,24 @@ export function useAudioAnalyser(playing: boolean): {
 } {
   const isMobile = useIsMobile()
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null)
+  const [gestureSeen, setGestureSeen] = useState(false)
 
   useEffect(() => {
-    if (isMobile || !playing) return
+    if (gestureSeen || typeof window === 'undefined') return
+    const markGesture = () => setGestureSeen(true)
+    const options: AddEventListenerOptions = { once: true, passive: true }
+    window.addEventListener('pointerdown', markGesture, options)
+    window.addEventListener('keydown', markGesture, options)
+    window.addEventListener('touchstart', markGesture, options)
+    return () => {
+      window.removeEventListener('pointerdown', markGesture)
+      window.removeEventListener('keydown', markGesture)
+      window.removeEventListener('touchstart', markGesture)
+    }
+  }, [gestureSeen])
+
+  useEffect(() => {
+    if (isMobile || !playing || !gestureSeen) return
     const el = globalAudioEl
     if (!el || typeof window === 'undefined') return
     const AudioCtx =
@@ -59,9 +76,10 @@ export function useAudioAnalyser(playing: boolean): {
       void bundle.ctx.resume().catch(() => undefined)
     }
     const targetAnalyser = bundle.analyser
+    // Deferred so the analyser lands in a callback rather than synchronously inside the effect.
     queueMicrotask(() => setAnalyser(targetAnalyser))
-  }, [isMobile, playing])
+  }, [gestureSeen, isMobile, playing])
 
   if (isMobile) return { analyser: null, isLive: false }
-  return { analyser, isLive: analyser !== null }
+  return { analyser: gestureSeen ? analyser : null, isLive: analyser !== null }
 }

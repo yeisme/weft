@@ -93,6 +93,10 @@ export const tagsAiCopy = {
     'tagsAi.applyNone': '请先勾选至少一项',
     'tagsAi.cancel': '取消',
     'tagsAi.undoHint': '已写入撤销记录，可按 ⌘Z 撤销',
+    'tagsAi.confirmTitle': '确认应用这份整理方案？',
+    'tagsAi.confirmBody': '将新建 {groups} 个分组、合并 {merges} 组标签、为 {assets} 项素材补标；每项都会写入撤销记录。',
+    'tagsAi.confirmApply': '确认应用',
+    'tagsAi.confirmBack': '返回调整',
 
     // Toasts
     'tagsAi.toastTitle': '智能整理已应用',
@@ -177,6 +181,10 @@ export const tagsAiCopy = {
     'tagsAi.applyNone': 'Select at least one item first',
     'tagsAi.cancel': 'Cancel',
     'tagsAi.undoHint': 'Undo record kept — press ⌘Z to revert',
+    'tagsAi.confirmTitle': 'Apply this organization plan?',
+    'tagsAi.confirmBody': 'Creates {groups} groups, merges {merges} tags and tags {assets} assets. Every item is recorded for undo.',
+    'tagsAi.confirmApply': 'Confirm apply',
+    'tagsAi.confirmBack': 'Back to edit',
 
     // Toasts
     'tagsAi.toastTitle': 'Auto-organize applied',

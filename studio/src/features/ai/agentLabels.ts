@@ -154,12 +154,7 @@ export type M14RuleTriggerEvent =
   | 'canvas.updated'
 
 export type M14RuleActionKind =
-  | 'run_skill'
-  | 'run_agent'
-  | 'auto_translate'
-  | 'add_tags'
-  | 'add_canvas_node'
-  | 'create_task'
+  'run_skill' | 'run_agent' | 'auto_translate' | 'add_tags' | 'add_canvas_node' | 'create_task'
 
 export function formatTriggerEvent(event: string, t: TranslatorFn): string {
   switch (event) {
@@ -292,7 +287,7 @@ export function formatAgentHealthMessage(
     return t('agentMgr.healthCliReady')
   }
   if (raw === 'Command not found in PATH') return t('agentMgr.healthCmdNotFound')
-  return raw
+  return t('agentMgr.statusUnavailable')
 }
 
 export function ruleRunStatusTone(status: string): BadgeTone {

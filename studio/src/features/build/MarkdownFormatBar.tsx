@@ -96,6 +96,7 @@ export function MarkdownFormatBar({
     queryFn: ({ signal }) => listAssets({ q: search || undefined, limit: 24 }, signal),
     enabled: pickerOpen && pickerTab === 'vault',
     staleTime: 20_000,
+    retry: false,
   })
 
   const projectItems = useMemo<AssetPickerItem[]>(() => {
@@ -216,11 +217,15 @@ export function MarkdownFormatBar({
           brokenThumbs={brokenThumbs}
           onThumbError={(id) => setBrokenThumbs((prev) => ({ ...prev, [id]: true }))}
           onPick={handleInsertAsset}
+          unavailable={pickerTab === 'vault' && vaultQuery.isError}
+          onRetry={() => void vaultQuery.refetch()}
           labels={{
             search: ct('mdBar.assetSearch'),
             tabProject: ct('mdBar.assetTabProject'),
             tabVault: ct('mdBar.assetTabVault'),
             empty: ct('mdBar.assetEmpty'),
+            error: ct('mdBar.assetError'),
+            retry: ct('mdBar.assetRetry'),
           }}
         />
       </div>

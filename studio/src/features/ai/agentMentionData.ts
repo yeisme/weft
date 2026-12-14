@@ -2,13 +2,12 @@ import { useContext } from 'react'
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query'
 import { listSkills } from '../../api/endpoints/ai'
 import { listProjects } from '../../api/endpoints/projects'
-import type { CreatorSkillDTO } from '../../api/types.gen'
+import type { CreatorSkillDTO, MediaKind } from '../../api/types.gen'
 import { formatReadableWeftRef } from '../../components/markdown/markdownTokens'
 import { fetchAllMentionCandidates } from '../../components/markdown/mentionSources'
 import { localizeSkillMeta, useI18nStore, type TranslatorFn } from '../../i18n'
 import { translateAgentCopy } from '../../i18n/m18AgentCopy'
 import { queryKeys } from '../../state/queryClient'
-import { FALLBACK_BUILTIN_SKILLS } from './agentLabels'
 
 const FALLBACK_QC = new QueryClient()
 
@@ -21,16 +20,34 @@ export interface AgentMentionItem {
   title: string
   subtitle?: string
   thumbUrl?: string
+  mediaKind?: MediaKind
+  sourceType?: string
   color?: string
   status?: string
   tagValue?: string
 }
+
+export type AgentSlashIconKey =
+  | 'summarize'
+  | 'tag'
+  | 'translate'
+  | 'canvas'
+  | 'research'
+  | 'new-task'
+  | 'new-topic'
+  | 'undo'
+  | 'diagram'
+  | 'chart'
+  | 'math'
+  | 'skill'
 
 export interface AgentSlashItem {
   id: string
   command: string
   label: string
   description: string
+  icon?: AgentSlashIconKey
+  customIcon?: string
   skillSlug?: string
   promptTemplate?: string
   action?: 'undo' | 'new_task' | 'new_topic' | 'add_canvas_note' | 'research'
@@ -110,6 +127,8 @@ export async function fetchAgentMentionCandidates(
     title: b.title,
     subtitle: b.subtitle,
     thumbUrl: b.thumbUrl,
+    mediaKind: b.mediaKind,
+    sourceType: b.sourceType,
     color: b.color,
     status: b.status,
     tagValue: b.tagValue,
@@ -120,6 +139,8 @@ export async function fetchAgentMentionCandidates(
 export function useAgentMentionCandidates(enabled: boolean): {
   items: AgentMentionItem[]
   loading: boolean
+  error: boolean
+  retry: () => void
 } {
   const ctxQc = useContext(QueryClientContext)
   const query = useQuery(
@@ -132,10 +153,19 @@ export function useAgentMentionCandidates(enabled: boolean): {
     },
     ctxQc ?? FALLBACK_QC,
   )
-  return { items: query.data ?? [], loading: query.isLoading }
+  return {
+    items: query.data ?? [],
+    loading: query.isLoading,
+    error: query.isError,
+    retry: () => void query.refetch(),
+  }
 }
 
-export function useAgentSlashSkills(enabled: boolean): CreatorSkillDTO[] {
+export function useAgentSlashSkills(enabled: boolean): {
+  items: CreatorSkillDTO[]
+  error: boolean
+  retry: () => void
+} {
   const ctxQc = useContext(QueryClientContext)
   const query = useQuery(
     {
@@ -147,7 +177,7 @@ export function useAgentSlashSkills(enabled: boolean): CreatorSkillDTO[] {
     },
     ctxQc ?? FALLBACK_QC,
   )
-  return query.data?.items ?? []
+  return { items: query.data?.items ?? [], error: query.isError, retry: () => void query.refetch() }
 }
 
 export function buildAgentSlashItems(
@@ -161,6 +191,7 @@ export function buildAgentSlashItems(
       command: '/summarize',
       label: '/summarize',
       description: t('agentBar.cmdSummarize'),
+      icon: 'summarize',
       skillSlug: 'distill-sparks',
       promptTemplate: t('agentBar.intentSummarizePrompt'),
     },
@@ -169,6 +200,7 @@ export function buildAgentSlashItems(
       command: '/tag',
       label: '/tag',
       description: t('agentBar.cmdTag'),
+      icon: 'tag',
       skillSlug: 'auto-tagger',
       promptTemplate: t('agentBar.intentSuggestTagsPrompt'),
     },
@@ -177,6 +209,7 @@ export function buildAgentSlashItems(
       command: '/translate',
       label: '/translate',
       description: t('agentBar.cmdTranslate'),
+      icon: 'translate',
       promptTemplate: t('agentBar.intentTranslatePrompt'),
     },
     {
@@ -184,6 +217,7 @@ export function buildAgentSlashItems(
       command: '/canvas',
       label: '/canvas',
       description: t('agentBar.cmdCanvas'),
+      icon: 'canvas',
       action: 'add_canvas_note',
     },
     {
@@ -191,6 +225,7 @@ export function buildAgentSlashItems(
       command: '/research',
       label: '/research',
       description: t('agentBar.cmdResearch'),
+      icon: 'research',
       promptTemplate: t('agentBar.cmdResearch'),
       action: 'research',
     },
@@ -199,6 +234,7 @@ export function buildAgentSlashItems(
       command: '/new-task',
       label: '/new-task',
       description: t('agentBar.cmdNewTask'),
+      icon: 'new-task',
       action: 'new_task',
     },
     {
@@ -206,6 +242,7 @@ export function buildAgentSlashItems(
       command: '/new-topic',
       label: '/new-topic',
       description: t('agentBar.cmdNewTopic'),
+      icon: 'new-topic',
       action: 'new_topic',
     },
     {
@@ -213,6 +250,7 @@ export function buildAgentSlashItems(
       command: '/undo',
       label: '/undo',
       description: t('agentBar.cmdUndo'),
+      icon: 'undo',
       action: 'undo',
     },
     // M19 Wave 2A: ask for output this app can draw inline (SVG fence, `weft-ui` card, LaTeX).
@@ -221,6 +259,7 @@ export function buildAgentSlashItems(
       command: '/diagram',
       label: '/diagram',
       description: translateAgentCopy(locale, 'cmdDiagram'),
+      icon: 'diagram',
       promptTemplate: translateAgentCopy(locale, 'presetSvgPrompt'),
       fillPrompt: true,
     },
@@ -229,6 +268,7 @@ export function buildAgentSlashItems(
       command: '/chart',
       label: '/chart',
       description: translateAgentCopy(locale, 'cmdChart'),
+      icon: 'chart',
       promptTemplate: translateAgentCopy(locale, 'presetCardPrompt'),
       fillPrompt: true,
     },
@@ -237,16 +277,16 @@ export function buildAgentSlashItems(
       command: '/math',
       label: '/math',
       description: translateAgentCopy(locale, 'cmdMath'),
+      icon: 'math',
       promptTemplate: translateAgentCopy(locale, 'presetMathPrompt'),
       fillPrompt: true,
     },
   ]
 
-  const sourceSkills = skills.length > 0 ? skills : FALLBACK_BUILTIN_SKILLS
   const seen = new Set(builtins.map((b) => b.id))
   const skillItems: AgentSlashItem[] = []
 
-  for (const sk of sourceSkills) {
+  for (const sk of skills) {
     if (!sk.slug || seen.has(sk.slug)) continue
     seen.add(sk.slug)
     const meta = localizeSkillMeta(sk, t)
@@ -255,6 +295,8 @@ export function buildAgentSlashItems(
       command: `/${sk.slug}`,
       label: meta.name,
       description: meta.description,
+      icon: 'skill',
+      customIcon: sk.icon ? (sk.icon.includes(':') || /\p{Extended_Pictographic}/u.test(sk.icon) ? sk.icon : `lucide:${sk.icon}`) : undefined,
       skillSlug: sk.slug,
       isSkill: true,
     })

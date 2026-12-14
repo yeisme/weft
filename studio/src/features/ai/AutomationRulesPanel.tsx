@@ -16,6 +16,7 @@ import {
 import { EngineBoltIcon } from '../../components/icons/WeftIcons'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import { LiveEventFeedCard } from './LiveEventFeedCard'
@@ -106,8 +107,8 @@ export function AutomationRulesPanel() {
           skills: res.skills_loaded ?? 0,
         }),
       })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setReloading(false)
     }
@@ -118,8 +119,8 @@ export function AutomationRulesPanel() {
     try {
       const res = await testEngineRule(rule.id)
       setDryRuns((prev) => ({ ...prev, [rule.id]: res }))
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setTestingId(null)
     }
@@ -130,8 +131,8 @@ export function AutomationRulesPanel() {
     try {
       await updateEngineRule(rule.id, { enabled: !rule.enabled })
       void qc.invalidateQueries({ queryKey: engineQueryKeys.rules })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
   }
 
@@ -153,8 +154,8 @@ export function AutomationRulesPanel() {
       setModalOpen(false)
       void qc.invalidateQueries({ queryKey: engineQueryKeys.rules })
       pushToast({ tone: 'success', title: t('rules.createdToast') })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setCreating(false)
     }
@@ -193,7 +194,14 @@ export function AutomationRulesPanel() {
       </div>
 
       <div className="space-y-2.5">
-        {rules.length === 0 ? (
+        {rulesQuery.isError ? (
+          <EmptyState
+            variant="error"
+            testId="automation-rules-query-error"
+            title={t('ai.dataUnavailable')}
+            action={{ label: t('ai.retryData'), onClick: () => void rulesQuery.refetch() }}
+          />
+        ) : rules.length === 0 ? (
           <div className="rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-6 text-center text-xs text-[var(--ink-3)]">
             {t('rules.noRules')}
           </div>
@@ -254,10 +262,10 @@ export function AutomationRulesPanel() {
                                 await deleteEngineRule(rule.id)
                                 void qc.invalidateQueries({ queryKey: engineQueryKeys.rules })
                                 pushToast({ tone: 'success', title: t('rules.deletedToast') })
-                              } catch (err) {
+                              } catch {
                                 pushToast({
                                   tone: 'error',
-                                  title: err instanceof Error ? err.message : String(err),
+                                  title: t('common.actionFailed'),
                                 })
                               }
                             }}
@@ -318,7 +326,14 @@ export function AutomationRulesPanel() {
           <div className="border-b border-[var(--line)] px-4 py-2.5 text-xs font-semibold text-[var(--ink)]">
             {t('rules.recentRuns')}
           </div>
-          {runs.length === 0 ? (
+          {runsQuery.isError ? (
+            <EmptyState
+              variant="error"
+              testId="automation-runs-query-error"
+              title={t('ai.dataUnavailable')}
+              action={{ label: t('ai.retryData'), onClick: () => void runsQuery.refetch() }}
+            />
+          ) : runs.length === 0 ? (
             <div className="p-4 text-[11px] text-[var(--ink-3)]">{t('rules.noRuns')}</div>
           ) : (
             <div className="max-h-72 divide-y divide-[var(--line)] overflow-y-auto">
@@ -330,7 +345,9 @@ export function AutomationRulesPanel() {
                 return (
                   <div key={run.id} className="flex items-center justify-between gap-3 px-4 py-2">
                     <div className="min-w-0">
-                      <div className="truncate font-medium text-[var(--ink)]">{displayRuleName}</div>
+                      <div className="truncate font-medium text-[var(--ink)]">
+                        {displayRuleName}
+                      </div>
                       <div className="truncate text-[11px] text-[var(--ink-3)]">
                         {formatTriggerEvent(run.trigger_event, t)}
                         {run.summary ? ` · ${run.summary}` : ''}

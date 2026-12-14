@@ -1,6 +1,7 @@
-import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
+import { useRef, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { CanvasNodeDTO } from '../../api/endpoints/canvas'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
+import { useCanvasCopyT } from './canvasCopy'
 import { effectiveNodeHeight, type CanvasViewport } from './canvasHelpers'
 
 export interface CanvasMinimapProps {
@@ -25,6 +26,7 @@ export function CanvasMinimap({
   onPanToWorld,
 }: CanvasMinimapProps) {
   const { st } = useM13SpatialT()
+  const ct = useCanvasCopyT()
   const svgRef = useRef<SVGSVGElement>(null)
   const draggingRef = useRef(false)
 
@@ -69,9 +71,29 @@ export function CanvasMinimap({
     onPanToWorld(wx, wy)
   }
 
+  /** Keyboard parity (#9): arrows pan the board a quarter viewport at a time. */
+  const handleMapKeyDown = (e: ReactKeyboardEvent<SVGSVGElement>) => {
+    const stepX = viewWorldW / 4
+    const stepY = viewWorldH / 4
+    const centerX = viewWorldX + viewWorldW / 2
+    const centerY = viewWorldY + viewWorldH / 2
+    const deltas: Record<string, [number, number]> = {
+      ArrowLeft: [-stepX, 0],
+      ArrowRight: [stepX, 0],
+      ArrowUp: [0, -stepY],
+      ArrowDown: [0, stepY],
+    }
+    const delta = deltas[e.key]
+    if (!delta) return
+    e.preventDefault()
+    e.stopPropagation()
+    onPanToWorld(centerX + delta[0], centerY + delta[1])
+  }
+
   return (
     <div
       data-testid="canvas-minimap"
+      role="group"
       aria-label={st('canvas.minimapAria')}
       onDoubleClick={(e) => e.stopPropagation()}
       className="relative overflow-hidden rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1 shadow-2xs"
@@ -80,6 +102,10 @@ export function CanvasMinimap({
         ref={svgRef}
         width={MAP_W}
         height={MAP_H}
+        tabIndex={0}
+        role="application"
+        aria-label={ct('minimapHint')}
+        onKeyDown={handleMapKeyDown}
         onPointerDown={(e) => {
           e.stopPropagation()
           draggingRef.current = true

@@ -18,6 +18,8 @@ import { useI18nStore } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { AssetSection, GroupSection, MergeSection, type TagsAiT } from './TagAutoClassifySections'
+import { TagAutoClassifyFooter } from './TagAutoClassifyFooter'
+import { registerClassifyUndo } from './tagClassifyUndo'
 import { useTagsAiT } from './tagsAiCopy'
 
 export interface TagAutoClassifyDrawerProps {
@@ -75,6 +77,7 @@ export function TagAutoClassifyDrawer({ open, onClose }: TagAutoClassifyDrawerPr
   const [attempt, setAttempt] = useState(0)
   const [overrides, setOverrides] = useState<Overrides>(EMPTY_OVERRIDES)
   const [applying, setApplying] = useState(false)
+  const [confirming, setConfirming] = useState(false)
 
   const query = useQuery({
     queryKey: [...queryKeys.tags, 'auto-classify', attempt, locale],
@@ -94,9 +97,11 @@ export function TagAutoClassifyDrawer({ open, onClose }: TagAutoClassifyDrawerPr
 
   const isChecked = useCallback((id: string) => overrides[id] ?? true, [overrides])
   const toggle = useCallback((id: string) => {
+    setConfirming(false)
     setOverrides((prev) => ({ ...prev, [id]: !(prev[id] ?? true) }))
   }, [])
   const toggleAll = useCallback((ids: string[], allSelected: boolean) => {
+    setConfirming(false)
     setOverrides((prev) => {
       const next = { ...prev }
       for (const id of ids) next[id] = !allSelected
@@ -104,6 +109,7 @@ export function TagAutoClassifyDrawer({ open, onClose }: TagAutoClassifyDrawerPr
     })
   }, [])
   const reanalyze = () => {
+    setConfirming(false)
     setOverrides(EMPTY_OVERRIDES)
     setAttempt((n) => n + 1)
   }
@@ -122,6 +128,7 @@ export function TagAutoClassifyDrawer({ open, onClose }: TagAutoClassifyDrawerPr
   const resetAndClose = useCallback(() => {
     setOverrides(EMPTY_OVERRIDES)
     setApplying(false)
+    setConfirming(false)
     onClose()
   }, [onClose])
 
@@ -166,12 +173,20 @@ export function TagAutoClassifyDrawer({ open, onClose }: TagAutoClassifyDrawerPr
       if (res.change_id) {
         setUndoBanner({ changeId: res.change_id, summary: t('tagsAi.undoSummary', counts) })
       }
+      // Register each server change in the global undo stack so one ⌘Z reverts the applied
+      // group creation / rename / merge / colour change. The server change log is authoritative.
+      const changeIds =
+        res.change_ids && res.change_ids.length > 0
+          ? res.change_ids
+          : res.change_id
+            ? [res.change_id]
+            : []
+      registerClassifyUndo(qc, changeIds, t('tagsAi.undoSummary', counts))
       resetAndClose()
-    } catch (err) {
+    } catch {
       pushToast({
         tone: 'error',
         title: t('tagsAi.toastError'),
-        description: err instanceof Error ? err.message : undefined,
       })
       setApplying(false)
     }
@@ -313,38 +328,21 @@ export function TagAutoClassifyDrawer({ open, onClose }: TagAutoClassifyDrawerPr
           />
         )}
 
-        {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-3">
-          <div className="min-w-0 text-[11px] text-[var(--ink-2)]">
-            <p data-testid="tag-auto-classify-selected" className="font-medium text-[var(--ink)]">
-              {t('tagsAi.selected', { count: selectedCount })}
-            </p>
-            <p className="text-[10.5px] text-[var(--ink-3)]">
-              {t('tagsAi.selectedBreakdown', {
-                groups: selGroups.length,
-                merges: selMerges.length,
-                assets: selAssets.length,
-              })}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="ghost" onClick={close} disabled={applying}>
-              {t('tagsAi.cancel')}
-            </Button>
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => void apply()}
-              loading={applying}
-              disabled={selectedCount === 0 || daemonReadonly}
-              data-testid="tag-auto-classify-apply"
-              title={selectedCount === 0 ? t('tagsAi.applyNone') : t('tagsAi.undoHint')}
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              {applying ? t('tagsAi.applying') : t('tagsAi.apply')}
-            </Button>
-          </div>
-        </div>
+        {/* Footer: two-step Apply → explicit per-item confirmation */}
+        <TagAutoClassifyFooter
+          selectedCount={selectedCount}
+          groups={selGroups.length}
+          merges={selMerges.length}
+          assets={selAssets.length}
+          confirming={confirming}
+          applying={applying}
+          readOnly={daemonReadonly}
+          t={t}
+          onCancel={close}
+          onStartConfirm={() => setConfirming(true)}
+          onBack={() => setConfirming(false)}
+          onConfirm={() => void apply()}
+        />
       </div>
     </Modal>
   )

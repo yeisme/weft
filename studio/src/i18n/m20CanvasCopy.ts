@@ -42,6 +42,8 @@ const en = {
   'canvas.saveSvgVault': 'Save SVG to Vault',
   'canvas.saveSvgVaultToast': 'Saved canvas snapshot to Vault',
   'canvas.savingSvg': 'Saving SVG…',
+  'canvas.jsonShowSource': 'Source',
+  'canvas.jsonShowCard': 'Card',
 
   // Feature 35: Tasks Kanban Board View
   'tasks.viewKanban': 'Kanban',
@@ -152,6 +154,8 @@ const zhCN: Record<M20CanvasKey, string> = {
   'canvas.saveSvgVault': '存入资产库',
   'canvas.saveSvgVaultToast': '已将画布快照存入资产库',
   'canvas.savingSvg': '正在保存 SVG…',
+  'canvas.jsonShowSource': '源码',
+  'canvas.jsonShowCard': '卡片',
 
   // Feature 35
   'tasks.viewKanban': '看板',

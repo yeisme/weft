@@ -39,8 +39,15 @@ export function AuthHeadlessTab() {
       }
       if (native.setServerTarget) await native.setServerTarget('headless', parsed.origin, parsed.hostname, token.trim())
       setToken(''); setConnected(true); await Promise.all([qc.invalidateQueries({ queryKey: runtimeQuery.queryKey }), qc.invalidateQueries({ queryKey: peersQuery.queryKey })]); pushToast({ tone: 'success', title: t('connected') })
-    } catch (err) { setError(err instanceof Error ? err.message : t('error')) } finally { setBusy(false) }
+    } catch { setError(t('error')) } finally { setBusy(false) }
   }
-  const copy = async () => { await host.copyText(command); pushToast({ tone: 'success', title: t('copied') }) }
+  const copy = async () => {
+    try {
+      await host.copyText(command)
+      pushToast({ tone: 'success', title: t('copied') })
+    } catch {
+      setError(t('error'))
+    }
+  }
   return <div className="grid min-w-0 gap-4"><div className="flex min-w-0 items-start gap-3 rounded-[12px] border border-[var(--line)] bg-[var(--bg-well)] p-3"><Server className="mt-0.5 size-5 shrink-0 text-[var(--signal)]" /><div className="min-w-0"><h3 className="text-sm font-semibold">{t('headlessTitle')}</h3><p className="mt-1 text-[11px] leading-relaxed text-[var(--ink-2)]">{t('headlessBody')}</p></div></div><div className="grid min-w-0 gap-3 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] p-3"><label className="grid min-w-0 gap-1 text-[11px] text-[var(--ink-2)]">{t('serverUrl')}<input className={inputClass} type="url" value={serverUrl} onChange={(event) => { setUrl(event.target.value); setConnected(false) }} placeholder="https://weft.example.com" /></label><label className="grid min-w-0 gap-1 text-[11px] text-[var(--ink-2)]">{t('pairingToken')}<input className={inputClass} type="password" value={token} onChange={(event) => setToken(event.target.value)} autoComplete="off" /></label><div className="flex items-center gap-2"><Button size="xs" variant="primary" disabled={busy || !endpoint(serverUrl)} onClick={() => void connect()}>{connected && <Check className="size-3.5" />}{connected ? t('connected') : t('connect')}</Button>{host.kind !== 'mygo' && <span className="text-[10px] text-[var(--ink-3)]">{t('runtimeUnavailable')}</span>}</div>{error && <p role="alert" className="text-[11px] text-[var(--danger)]">{error}</p>}</div><div className="min-w-0 rounded-[12px] border border-[var(--line)] bg-[var(--bg-well)] p-3"><div className="mb-2 text-[11px] font-medium text-[var(--ink-2)]">{t('headlessCommand')}</div><div className="flex min-w-0 items-center gap-2"><code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-[11px] text-[var(--ink)]">{command}</code><Button size="xs" variant="ghost" className="shrink-0" aria-label={t('copy')} onClick={() => void copy()}><Copy className="size-3.5" /></Button></div></div></div>
 }

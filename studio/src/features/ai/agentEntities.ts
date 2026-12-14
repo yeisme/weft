@@ -1,6 +1,6 @@
 import { formatAgentMentionInsertion, type AgentMentionItem, type AgentMentionKind } from './agentMentionData'
 
-export type AttachedEntity = Pick<AgentMentionItem, 'kind' | 'id' | 'title' | 'thumbUrl' | 'subtitle'>
+export type AttachedEntity = Pick<AgentMentionItem, 'kind' | 'id' | 'title' | 'thumbUrl' | 'subtitle' | 'mediaKind' | 'sourceType'>
 
 export function mergeEntities(current: AttachedEntity[], added: AttachedEntity[]) {
   const result = [...current]

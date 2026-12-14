@@ -15,6 +15,8 @@ const STANDALONE_READABLE_ASSET_RE =
   /^@\[([^\]]+)\]\(weft:\/\/asset\/([a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*)\)$/
 const CALLOUT_START_RE = /^:::(note|tip|warn|warning)(?:\s+(.*))?$/i
 const DETAILS_OPEN_RE = /^<details(?:\s+open)?\s*>$/i
+const TOC_MARKER_RE = /^\[(?:\[toc\]|toc)\]$/i
+const FOOTNOTE_DEF_RE = /^\[\^([a-zA-Z0-9_-]+)\]:(?:\s*(.*))$/
 
 function isTableSeparator(line: string): boolean {
   const cells = line
@@ -31,6 +33,8 @@ function isBlockStarter(trimmed: string): boolean {
     /^(#{1,4}\s|```|>\s?|[-*+]\s|\d+\.\s|-{3,}$|\*{3,}$|:::(?:note|tip|warn|warning)\b|<details(?:\s+open)?\s*>)/i.test(
       trimmed,
     ) ||
+    TOC_MARKER_RE.test(trimmed) ||
+    FOOTNOTE_DEF_RE.test(trimmed) ||
     STANDALONE_ASSET_RE.test(trimmed) ||
     STANDALONE_READABLE_ASSET_RE.test(trimmed)
   )
@@ -117,15 +121,30 @@ export function splitMarkdownIntoSourceBlocks(markdown: string): SourceBlock[] {
       continue
     }
 
-    // Standalone asset card, heading, or horizontal rule
+    // Standalone asset card, [TOC], heading, or horizontal rule
     if (
       STANDALONE_READABLE_ASSET_RE.test(trimmed) ||
       STANDALONE_ASSET_RE.test(trimmed) ||
+      TOC_MARKER_RE.test(trimmed) ||
       /^(#{1,4})\s+/.test(trimmed) ||
       /^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)
     ) {
       pushBlock(start, start)
       i = start + 1
+      continue
+    }
+
+    // Consecutive footnote definitions (`[^id]: ...`)
+    if (FOOTNOTE_DEF_RE.test(trimmed)) {
+      while (i < lines.length) {
+        if (!FOOTNOTE_DEF_RE.test(lines[i].trim())) break
+        i += 1
+        while (i < lines.length && /^(?: {2,}|\t)\S/.test(lines[i])) i += 1
+        if (i + 1 < lines.length && !lines[i].trim() && FOOTNOTE_DEF_RE.test(lines[i + 1].trim())) {
+          i += 1
+        }
+      }
+      pushBlock(start, i - 1)
       continue
     }
 
@@ -424,4 +443,99 @@ export function purgeMarkdownUndo(docKey: string): void {
     past: s.past.filter((entry) => !owned(entry)),
     future: s.future.filter((entry) => !owned(entry)),
   }))
+}
+
+export interface FootnoteDefinitionItem {
+  id: string
+  text: string
+}
+
+/** Parses `[^id]: text` entries out of a footnote block (preserving continuation lines). */
+export function parseFootnoteBlockItems(raw: string): FootnoteDefinitionItem[] {
+  const lines = raw.replace(/\r\n/g, '\n').split('\n')
+  const items: FootnoteDefinitionItem[] = []
+  let i = 0
+  while (i < lines.length) {
+    const m = FOOTNOTE_DEF_RE.exec(lines[i].trim())
+    if (!m) {
+      i += 1
+      continue
+    }
+    const id = m[1]
+    const parts = [m[2].trim()]
+    i += 1
+    while (i < lines.length && /^(?: {2,}|\t)\S/.test(lines[i])) {
+      parts.push(lines[i].trim())
+      i += 1
+    }
+    items.push({ id, text: parts.filter(Boolean).join(' ') })
+  }
+  return items
+}
+
+/** Collects all `[^id]: text` definitions in a full document outside fenced code blocks. */
+export function extractFootnoteDefinitions(markdown: string): Record<string, string> {
+  if (!markdown) return {}
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n')
+  const map: Record<string, string> = {}
+  let inFence = false
+  let i = 0
+  while (i < lines.length) {
+    const tr = lines[i].trim()
+    if (/^```/.test(tr)) {
+      inFence = !inFence
+      i += 1
+      continue
+    }
+    if (!inFence) {
+      const m = FOOTNOTE_DEF_RE.exec(tr)
+      if (m) {
+        const id = m[1]
+        const parts = [m[2].trim()]
+        i += 1
+        while (i < lines.length && /^(?: {2,}|\t)\S/.test(lines[i])) {
+          parts.push(lines[i].trim())
+          i += 1
+        }
+        const text = parts.filter(Boolean).join(' ')
+        if (text) map[id] = text
+        continue
+      }
+    }
+    i += 1
+  }
+  return map
+}
+
+function serializeFootnoteBlockItems(items: FootnoteDefinitionItem[]): string {
+  return items
+    .map((item) => {
+      const cleanId = item.id.trim().replace(/[^a-zA-Z0-9_-]/g, '') || '1'
+      const cleanText = item.text.trim() || 'Note'
+      return `[^${cleanId}]: ${cleanText}`
+    })
+    .join('\n')
+}
+
+export function updateFootnoteInBlock(
+  raw: string,
+  index: number,
+  next: FootnoteDefinitionItem,
+): string {
+  const items = parseFootnoteBlockItems(raw)
+  if (index < 0 || index >= items.length) return raw
+  const updated = items.map((item, idx) => (idx === index ? next : item))
+  return serializeFootnoteBlockItems(updated)
+}
+
+export function addFootnoteToBlock(raw: string, next: FootnoteDefinitionItem): string {
+  const items = parseFootnoteBlockItems(raw)
+  return serializeFootnoteBlockItems([...items, next])
+}
+
+export function deleteFootnoteFromBlock(raw: string, index: number): string {
+  const items = parseFootnoteBlockItems(raw)
+  if (index < 0 || index >= items.length) return raw
+  const remaining = items.filter((_, idx) => idx !== index)
+  return remaining.length === 0 ? '' : serializeFootnoteBlockItems(remaining)
 }

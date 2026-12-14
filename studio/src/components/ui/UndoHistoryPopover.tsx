@@ -266,8 +266,8 @@ export function UndoHistoryPopover() {
       const entry = await run()
       if (entry) pushToast({ tone: 'success', title: t(toastKey, { label: entry.label }) })
       return true
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
       return false
     }
   }
@@ -327,7 +327,7 @@ export function UndoHistoryPopover() {
               <Redo2 className="h-3.5 w-3.5" />
             </button>
           </Tooltip>
-          <Tooltip label={t('undo.historyTooltip')} side="bottom">
+          <Tooltip label={t('undo.historyTooltip')} side="bottom" disabled={open}>
             <button
               type="button"
               data-testid="undo-history-trigger"

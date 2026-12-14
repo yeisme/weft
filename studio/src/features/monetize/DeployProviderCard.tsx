@@ -102,8 +102,8 @@ export function DeployProviderCard({
       if (res.status === 'connected') {
         onChanged()
       }
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('deploy.actionError') })
     } finally {
       setCliLoading(false)
     }
@@ -126,8 +126,8 @@ export function DeployProviderCard({
         tone: 'success',
         title: t('deploy.connectedToast', { provider: providerLabel }),
       })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('deploy.actionError') })
     } finally {
       setVerifying(false)
     }
@@ -144,18 +144,22 @@ export function DeployProviderCard({
         tone: 'info',
         title: t('deploy.disconnectedToast', { provider: providerLabel }),
       })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('deploy.actionError') })
     } finally {
       setDisconnecting(false)
     }
   }
 
   const handleCopy = async (key: string, text: string) => {
-    await host.copyText(text)
-    setCopiedKey(key)
-    pushToast({ tone: 'success', title: t('common.copied') })
-    setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 1500)
+    try {
+      await host.copyText(text)
+      setCopiedKey(key)
+      pushToast({ tone: 'success', title: t('common.copied') })
+      setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 1500)
+    } catch {
+      pushToast({ tone: 'error', title: t('deploy.actionError') })
+    }
   }
 
   const accountOptions = (status.accounts ?? []).map((acc) => ({

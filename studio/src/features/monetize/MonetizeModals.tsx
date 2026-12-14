@@ -15,14 +15,21 @@ interface NewPackModalProps {
 export function NewPackModal({ open, onClose, onCreate }: NewPackModalProps) {
   const { t } = useI18n()
   const [title, setTitle] = useState('')
-  const [price, setPrice] = useState('19')
-  const [tier, setTier] = useState<LicenseTier>('paid')
+  const [tier, setTier] = useState<LicenseTier>('free')
+  const [submitting, setSubmitting] = useState(false)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!title.trim()) return
-    await onCreate(title.trim(), tier, Math.max(0, Math.round((Number(price) || 0) * 100)))
-    setTitle('')
+    setSubmitting(true)
+    try {
+      await onCreate(title.trim(), tier, 0)
+      setTitle('')
+    } catch {
+      // The owning page reports the request error. Keep this event handler settled.
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -35,32 +42,22 @@ export function NewPackModal({ open, onClose, onCreate }: NewPackModalProps) {
           placeholder={t('build.projectTitlePlaceholder')}
           className="h-8 w-full rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 focus:border-[var(--line-strong)] focus:outline-none"
         />
-        <div className="grid grid-cols-2 gap-2">
-          <CustomSelect
-            value={tier}
-            onChange={(v) => setTier(v as LicenseTier)}
-            ariaLabel={t('monetize.licenseTier')}
-            options={[
-              { value: 'free', label: t('monetize.licenseFree') },
-              { value: 'paid', label: t('monetize.licensePaid') },
-              { value: 'commercial', label: t('monetize.licenseCommercial') },
-              { value: 'private', label: t('monetize.licensePrivate') },
-            ]}
-          />
-          <input
-            type="number"
-            min={0}
-            value={price}
-            onChange={(e) => setPrice(e.target.value)}
-            placeholder="USD"
-            className="h-8 rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 font-mono text-xs focus:border-[var(--line-strong)] focus:outline-none"
-          />
-        </div>
+        <CustomSelect
+          value={tier}
+          onChange={(v) => setTier(v as LicenseTier)}
+          ariaLabel={t('monetize.licenseTier')}
+          options={[
+            { value: 'free', label: t('monetize.licenseFree') },
+            { value: 'paid', label: t('monetize.licensePaid') },
+            { value: 'commercial', label: t('monetize.licenseCommercial') },
+            { value: 'private', label: t('monetize.licensePrivate') },
+          ]}
+        />
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" disabled={submitting} onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" variant="primary">
+          <Button type="submit" variant="primary" loading={submitting}>
             {t('common.create')}
           </Button>
         </div>
@@ -78,6 +75,20 @@ interface ImportPreviewModalProps {
 export function ImportPreviewModal({ preview, onClose, onConfirm }: ImportPreviewModalProps) {
   const { t } = useI18n()
   const { ct } = useCraftT()
+  const [submitting, setSubmitting] = useState(false)
+
+  const handleConfirm = async () => {
+    if (submitting) return
+    setSubmitting(true)
+    try {
+      await onConfirm()
+    } catch {
+      // The owning page reports the request error. Keep this event handler settled.
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   return (
     <Modal open={Boolean(preview)} onClose={onClose} title={t('monetize.importPreviewTitle')} widthClass="max-w-sm">
       {preview && (
@@ -103,10 +114,10 @@ export function ImportPreviewModal({ preview, onClose, onConfirm }: ImportPrevie
             ) : null}
           </div>
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={onClose}>
+            <Button variant="ghost" disabled={submitting} onClick={onClose}>
               {t('common.cancel')}
             </Button>
-            <Button variant="primary" onClick={() => void onConfirm()}>
+            <Button variant="primary" loading={submitting} onClick={() => void handleConfirm()}>
               {t('monetize.confirmImport')}
             </Button>
           </div>

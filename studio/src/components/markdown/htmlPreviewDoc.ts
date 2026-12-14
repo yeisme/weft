@@ -1,5 +1,5 @@
 // `html-preview` documents (§4.2). The agent's HTML runs inside `<iframe sandbox="allow-scripts"
-// srcDoc>` — an opaque origin with no `allow-same-origin`, no forms, popups, modals or top
+// srcDoc>` — an opaque origin with script execution only, no forms, popups, modals or top
 // navigation, and `referrerPolicy="no-referrer"`. CSS variables do not cross an iframe boundary, so the
 // active theme's tokens are copied in as a `:root` block: the preview matches whichever of the five
 // themes is on, without the document being able to read anything back.

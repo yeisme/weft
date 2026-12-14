@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { BookMarked, Plus, Trash2 } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { BookMarked, Plus, SmilePlus, Trash2 } from 'lucide-react'
+import { IconPickerPopover, WeftIconDisplay } from '../../components/icons/IconPicker'
 import { Tooltip } from '../../components/ui/Tooltip'
 import { useI18n } from '../../i18n'
 import { useM20ShellAiT } from '../../i18n/m20ShellAiCopy'
@@ -8,6 +10,7 @@ export interface PromptTemplateItem {
   id: string
   title: string
   body: string
+  icon?: string
   builtin?: boolean
 }
 
@@ -57,15 +60,56 @@ export function AgentPromptLibrary({
   const [adding, setAdding] = useState(false)
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
+  const [icon, setIcon] = useState<string | undefined>('lucide:sparkles')
+  const [iconOpen, setIconOpen] = useState(false)
+  const [popPos, setPopPos] = useState<{ left: number; top?: number; bottom?: number }>({ left: 16, bottom: 72 })
   const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const popRef = useRef<HTMLDivElement>(null)
+  const iconBtnRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (!open || typeof window === 'undefined') return
+    const syncPos = () => {
+      const rect = triggerRef.current?.getBoundingClientRect()
+      if (!rect || (rect.width === 0 && rect.height === 0)) {
+        setPopPos({ left: 16, bottom: 72 })
+        return
+      }
+      const vw = window.innerWidth || 1280
+      const vh = window.innerHeight || 800
+      const width = Math.min(300, Math.max(240, vw - 16))
+      const left = Math.max(8, Math.min(rect.right - width, vw - width - 8))
+      if (placement === 'top' && rect.top >= 240) {
+        setPopPos({ left, bottom: Math.max(8, vh - rect.top + 8) })
+      } else {
+        setPopPos({ left, top: Math.min(rect.bottom + 8, Math.max(8, vh - 320)) })
+      }
+    }
+    syncPos()
+    window.addEventListener('resize', syncPos)
+    window.addEventListener('scroll', syncPos, true)
+    return () => {
+      window.removeEventListener('resize', syncPos)
+      window.removeEventListener('scroll', syncPos, true)
+    }
+  }, [open, placement])
 
   useEffect(() => {
     if (!open) return
     const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false)
+      const target = e.target as HTMLElement
+      if (target.closest?.('[data-testid="prompt-icon-picker-popover"]')) return
+      if (!rootRef.current?.contains(target) && !popRef.current?.contains(target)) {
+        setIconOpen(false)
+        setOpen(false)
+      }
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
+      if (e.key === 'Escape') {
+        if (iconOpen) setIconOpen(false)
+        else setOpen(false)
+      }
     }
     window.addEventListener('mousedown', onDown)
     window.addEventListener('keydown', onKey)
@@ -73,12 +117,13 @@ export function AgentPromptLibrary({
       window.removeEventListener('mousedown', onDown)
       window.removeEventListener('keydown', onKey)
     }
-  }, [open])
+  }, [iconOpen, open])
 
   const builtins: PromptTemplateItem[] = [
     {
       id: 'builtin-arch',
       title: t('promptTplArch'),
+      icon: 'lucide:compass',
       body:
         locale === 'zh-CN'
           ? '请从模块边界、状态流与可维护性三个维度评审以下设计，并给出具体的改进建议：'
@@ -88,6 +133,7 @@ export function AgentPromptLibrary({
     {
       id: 'builtin-distill',
       title: t('promptTplDistill'),
+      icon: 'lucide:file-text',
       body:
         locale === 'zh-CN'
           ? '请提炼以下内容的核心结论（3 条以内）、关键证据与可执行下一步：'
@@ -97,6 +143,7 @@ export function AgentPromptLibrary({
     {
       id: 'builtin-bilingual',
       title: t('promptTplBilingual'),
+      icon: 'lucide:globe',
       body:
         locale === 'zh-CN'
           ? '请将以下文案润色为地道的中英双语版本，保持克制、准确且信息密度一致：'
@@ -106,6 +153,7 @@ export function AgentPromptLibrary({
     {
       id: 'builtin-svg',
       title: t('promptTplSvg'),
+      icon: 'lucide:shapes',
       body:
         locale === 'zh-CN'
           ? '请用简洁的 ```svg``` 代码块绘制清晰的架构/流程示意图，使用语义化标签与高对比配色：'
@@ -115,6 +163,7 @@ export function AgentPromptLibrary({
     {
       id: 'builtin-datacard',
       title: t('promptTplDataCard'),
+      icon: 'lucide:bar-chart-3',
       body:
         locale === 'zh-CN'
           ? '请将以下信息整理为结构化的 ```weft-ui``` 数据卡片，突出核心指标与状态：'
@@ -128,13 +177,15 @@ export function AgentPromptLibrary({
     const cleanBody = body.trim()
     if (!cleanTitle || !cleanBody) return
     const next: PromptTemplateItem[] = [
-      { id: `custom-${Date.now()}`, title: cleanTitle, body: cleanBody },
+      { id: `custom-${Date.now()}`, title: cleanTitle, body: cleanBody, icon },
       ...customs,
     ]
     setCustoms(next)
     saveCustomPrompts(next)
     setTitle('')
     setBody('')
+    setIcon('lucide:sparkles')
+    setIconOpen(false)
     setAdding(false)
   }
 
@@ -144,141 +195,182 @@ export function AgentPromptLibrary({
     saveCustomPrompts(next)
   }
 
-  const posClass = placement === 'top' ? 'bottom-full left-0 mb-2' : 'top-full left-0 mt-2'
+  const popNode = open ? (
+    <div
+      ref={popRef}
+      data-testid="prompt-library-popover"
+      data-popover-open="true"
+      role="dialog"
+      aria-label={t('promptLibTitle')}
+      style={{ left: popPos.left, top: popPos.top, bottom: popPos.bottom, width: 300 }}
+      className="fixed z-[var(--z-popover)] rounded-[var(--radius-card)] border border-[var(--line-strong)] bg-[var(--bg-elevated)] p-2.5 text-xs shadow-[var(--shadow-float)]"
+    >
+      <div className="mb-2 flex items-center justify-between border-b border-[var(--line)] pb-1.5">
+        <span className="font-semibold text-[var(--ink)]">{t('promptLibTitle')}</span>
+        <button
+          type="button"
+          data-testid="prompt-library-new-btn"
+          onClick={() => {
+            setAdding((v) => !v)
+            if (!body && currentInput.trim()) setBody(currentInput.trim())
+          }}
+          className="inline-flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 text-[10px] font-medium text-[var(--signal)] hover:bg-[var(--bg-hover)] cursor-pointer"
+        >
+          <Plus className="h-3 w-3" />
+          <span>{t('promptSaveCurrent')}</span>
+        </button>
+      </div>
+
+      {adding && (
+        <div className="mb-2 space-y-1.5 rounded-[8px] border border-[var(--line)] bg-[var(--bg-well)] p-2">
+          <div className="flex items-center gap-1.5">
+            <button
+              ref={iconBtnRef}
+              type="button"
+              data-testid="prompt-custom-icon-trigger"
+              aria-label={locale === 'zh-CN' ? '选择模板图标' : 'Choose template icon'}
+              onClick={() => setIconOpen((v) => !v)}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] text-[var(--signal)] hover:border-[var(--line-strong)] cursor-pointer"
+            >
+              <WeftIconDisplay
+                icon={icon}
+                fallback={<SmilePlus className="h-3.5 w-3.5 text-[var(--ink-3)]" />}
+                iconClassName="h-3.5 w-3.5"
+              />
+            </button>
+            <input
+              type="text"
+              data-testid="prompt-custom-title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder={t('promptTitlePlaceholder')}
+              className="weft-bare-input h-7 min-w-0 flex-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-[11px] text-[var(--ink)]"
+            />
+          </div>
+          <IconPickerPopover
+            open={iconOpen}
+            anchorRef={iconBtnRef}
+            value={icon}
+            onChange={setIcon}
+            onClose={() => setIconOpen(false)}
+            testId="prompt-icon-picker-popover"
+          />
+          <textarea
+            rows={2}
+            data-testid="prompt-custom-body"
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            placeholder={t('promptBodyPlaceholder')}
+            className="weft-bare-input w-full resize-none rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-1.5 text-[11px] text-[var(--ink)]"
+          />
+          <div className="flex justify-end gap-1">
+            <button
+              type="button"
+              data-testid="prompt-custom-save"
+              onClick={handleSaveCustom}
+              className="rounded-full bg-[var(--accent)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--accent-fg)] cursor-pointer"
+            >
+              {t('promptAddAction')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="max-h-56 space-y-2 overflow-y-auto pr-0.5">
+        {customs.length > 0 && (
+          <div>
+            <div className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
+              {t('promptCustomGroup')}
+            </div>
+            <div className="space-y-1">
+              {customs.map((item) => (
+                <div
+                  key={item.id}
+                  data-testid={`prompt-item-${item.id}`}
+                  className="flex items-center gap-1.5 rounded-[8px] px-2 py-1 hover:bg-[var(--bg-hover)]"
+                >
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] text-[var(--signal)]">
+                    <WeftIconDisplay
+                      icon={item.icon}
+                      fallback={<BookMarked className="h-3 w-3 text-[var(--ink-3)]" />}
+                      iconClassName="h-3.5 w-3.5"
+                    />
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onInsert(item.body)
+                      setOpen(false)
+                    }}
+                    className="min-w-0 flex-1 text-left cursor-pointer"
+                  >
+                    <div className="truncate font-medium text-[var(--ink)]">{item.title}</div>
+                    <div className="truncate text-[10px] text-[var(--ink-3)]">{item.body}</div>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={t('promptDeleteAction')}
+                    onClick={() => handleDeleteCustom(item.id)}
+                    className="shrink-0 rounded p-1 text-[var(--ink-3)] hover:text-[var(--danger)] cursor-pointer"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div>
+          <div className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
+            {t('promptBuiltinGroup')}
+          </div>
+          <div className="space-y-1">
+            {builtins.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                data-testid={`prompt-item-${item.id}`}
+                onClick={() => {
+                  onInsert(item.body)
+                  setOpen(false)
+                }}
+                className="flex w-full items-center gap-2 rounded-[8px] px-2 py-1.5 text-left hover:bg-[var(--bg-hover)] cursor-pointer"
+              >
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)]">
+                  <WeftIconDisplay icon={item.icon} iconClassName="h-3.5 w-3.5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium text-[var(--ink)]">{item.title}</span>
+                  <span className="block truncate text-[10px] text-[var(--ink-3)]">{item.body}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  ) : null
 
   return (
     <div ref={rootRef} className="relative">
       <Tooltip label={t('promptLibTitle')} side="top">
         <button
+          ref={triggerRef}
           type="button"
           disabled={disabled}
           data-testid="prompt-library-btn"
           aria-label={t('promptLibTitle')}
           aria-expanded={open}
+          onMouseDown={(event) => event.preventDefault()}
           onClick={() => setOpen((v) => !v)}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:opacity-40 cursor-pointer"
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:opacity-40 cursor-pointer"
         >
           <BookMarked className="h-3.5 w-3.5" />
         </button>
       </Tooltip>
 
-      {open && (
-        <div
-          data-testid="prompt-library-popover"
-          role="dialog"
-          aria-label={t('promptLibTitle')}
-          className={`absolute ${posClass} z-[85] w-72 rounded-[var(--radius-card)] border border-[var(--line-strong)] bg-[var(--bg-elevated)] p-2.5 text-xs shadow-[var(--shadow-float)]`}
-        >
-          <div className="mb-2 flex items-center justify-between border-b border-[var(--line)] pb-1.5">
-            <span className="font-semibold text-[var(--ink)]">{t('promptLibTitle')}</span>
-            <button
-              type="button"
-              data-testid="prompt-library-new-btn"
-              onClick={() => {
-                setAdding((v) => !v)
-                if (!body && currentInput.trim()) setBody(currentInput.trim())
-              }}
-              className="inline-flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 text-[10px] font-medium text-[var(--signal)] hover:bg-[var(--bg-hover)] cursor-pointer"
-            >
-              <Plus className="h-3 w-3" />
-              <span>{t('promptSaveCurrent')}</span>
-            </button>
-          </div>
-
-          {adding && (
-            <div className="mb-2 space-y-1.5 rounded-[8px] border border-[var(--line)] bg-[var(--bg-well)] p-2">
-              <input
-                type="text"
-                data-testid="prompt-custom-title"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder={t('promptTitlePlaceholder')}
-                className="h-7 w-full rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-[11px] text-[var(--ink)] focus:outline-none"
-              />
-              <textarea
-                rows={2}
-                data-testid="prompt-custom-body"
-                value={body}
-                onChange={(e) => setBody(e.target.value)}
-                placeholder={t('promptBodyPlaceholder')}
-                className="w-full resize-none rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-1.5 text-[11px] text-[var(--ink)] focus:outline-none"
-              />
-              <div className="flex justify-end gap-1">
-                <button
-                  type="button"
-                  data-testid="prompt-custom-save"
-                  onClick={handleSaveCustom}
-                  className="rounded-full bg-[var(--accent)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--accent-fg)] cursor-pointer"
-                >
-                  {t('promptAddAction')}
-                </button>
-              </div>
-            </div>
-          )}
-
-          <div className="max-h-56 space-y-2 overflow-y-auto pr-0.5">
-            {customs.length > 0 && (
-              <div>
-                <div className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
-                  {t('promptCustomGroup')}
-                </div>
-                <div className="space-y-1">
-                  {customs.map((item) => (
-                    <div
-                      key={item.id}
-                      data-testid={`prompt-item-${item.id}`}
-                      className="flex items-center gap-1 rounded-[8px] px-2 py-1 hover:bg-[var(--bg-hover)]"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onInsert(item.body)
-                          setOpen(false)
-                        }}
-                        className="min-w-0 flex-1 text-left cursor-pointer"
-                      >
-                        <div className="truncate font-medium text-[var(--ink)]">{item.title}</div>
-                        <div className="truncate text-[10px] text-[var(--ink-3)]">{item.body}</div>
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={t('promptDeleteAction')}
-                        onClick={() => handleDeleteCustom(item.id)}
-                        className="shrink-0 rounded p-1 text-[var(--ink-3)] hover:text-[var(--danger)] cursor-pointer"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div>
-              <div className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
-                {t('promptBuiltinGroup')}
-              </div>
-              <div className="space-y-1">
-                {builtins.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    data-testid={`prompt-item-${item.id}`}
-                    onClick={() => {
-                      onInsert(item.body)
-                      setOpen(false)
-                    }}
-                    className="block w-full rounded-[8px] px-2 py-1.5 text-left hover:bg-[var(--bg-hover)] cursor-pointer"
-                  >
-                    <div className="truncate font-medium text-[var(--ink)]">{item.title}</div>
-                    <div className="truncate text-[10px] text-[var(--ink-3)]">{item.body}</div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {popNode && (typeof document !== 'undefined' ? createPortal(popNode, document.body) : popNode)}
     </div>
   )
 }

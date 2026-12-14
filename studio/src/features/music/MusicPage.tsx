@@ -13,22 +13,32 @@ import { Modal } from '../../components/ui/Modal'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { Tooltip } from '../../components/ui/Tooltip'
 import { useMusicMobileT } from '../../i18n/m17MusicMobileCopy'
+import { useM18MusicT } from '../../i18n/m18MusicCopy'
 import { useAudioPlayerStore } from '../../state/audioPlayerStore'
 import { useUIStore } from '../../state/ui'
 import { AddToPlaylistPicker } from './AddToPlaylistPicker'
 import { AudioEqSelector } from './AudioEqSelector'
 import { MusicAlbumHero } from './MusicAlbumHero'
 import { MusicCardGrid } from './MusicCardGrid'
+import {
+  formatAudioCueMarkdown,
+  formatEntityCueMarkdown,
+  insertOrCopyAudioCue,
+  roleFilterKey,
+} from './musicCreatorActions'
 import { MusicLibraryHeader } from './MusicLibraryHeader'
 import { MusicListenNow } from './MusicListenNow'
 import {
+  CREATIVE_ROLES,
   MUSIC_TABS,
+  countCreativeRoles,
   entitiesFor,
   entityTracks,
   findEntity,
   indexTracks,
   parseMusicTab,
   viewLibrary,
+  type CreativeRole,
   type MusicEntity,
   type MusicTab,
 } from './musicLibrary'
@@ -55,12 +65,14 @@ interface EditorState {
  */
 export function MusicPage() {
   const t = useMusicMobileT()
+  const tM18 = useM18MusicT()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const location = useLocation()
   const [params, setParams] = useSearchParams()
   const library = useQuery(audioLibraryQuery)
   const [hiresOnly, setHiresOnly] = useState(false)
+  const [creativeRole, setCreativeRole] = useState<CreativeRole>('all')
   const [editor, setEditor] = useState<EditorState | null>(null)
   const [pickerTrack, setPickerTrack] = useState<AudioTrackDTO | null>(null)
   const [pendingDelete, setPendingDelete] = useState<AudioPlaylistDTO | null>(null)
@@ -70,9 +82,13 @@ export function MusicPage() {
   const data = library.data
   const index = useMemo(() => indexTracks(data?.tracks ?? []), [data?.tracks])
   const view = useMemo(
-    () => (data ? viewLibrary(data, index, hiresOnly) : null),
-    [data, hiresOnly, index],
+    () => (data ? viewLibrary(data, index, hiresOnly, creativeRole) : null),
+    [creativeRole, data, hiresOnly, index],
   )
+  const roleCounts = useMemo(() => {
+    const base = data?.tracks ?? []
+    return countCreativeRoles(hiresOnly ? base.filter((track) => track.is_hires) : base)
+  }, [data?.tracks, hiresOnly])
 
   const openEntity = (entity: MusicEntity) =>
     setParams({ tab, item: entity.item.id }, { state: { fromList: true } })
@@ -153,15 +169,14 @@ export function MusicPage() {
               if (!target) return
               deletePlaylistWithUndo({ qc, t }, target)
                 .then(() => setParams({ tab: 'playlists' }, { replace: true }))
-                .catch((error: unknown) =>
+                .catch(() =>
                   useUIStore.getState().pushToast({
                     tone: 'error',
                     title: t('saveFailed'),
-                    description: error instanceof Error ? error.message : undefined,
                   }),
                 )
             }}
-            className="h-9 rounded-full bg-[var(--danger)] px-5 text-sm font-semibold text-white"
+            className="h-9 rounded-full bg-[var(--danger)] px-5 text-sm font-semibold text-[var(--danger-fg,#fff)]"
           >
             {t('delete')}
           </button>
@@ -211,7 +226,7 @@ export function MusicPage() {
         onPlayEntity={playEntity}
       />
 
-      <div className="flex flex-wrap items-center gap-2 px-4 pb-5 md:gap-3 md:px-8">
+      <div className="flex flex-wrap items-center gap-2 px-4 pb-3 md:gap-3 md:px-8">
         <SegmentedPill
           value={tab}
           onChange={(next) => setParams({ tab: next }, { replace: true })}
@@ -249,12 +264,34 @@ export function MusicPage() {
         </div>
       </div>
 
+      <div data-testid="music-role-filter-strip" className="px-4 pb-4 md:px-8">
+        <SegmentedPill
+          value={creativeRole}
+          onChange={setCreativeRole}
+          size="xs"
+          ariaLabel={tM18('creativeRoleFilter')}
+          className="max-w-full"
+          options={CREATIVE_ROLES.map((role) => ({
+            value: role,
+            label: tM18(roleFilterKey(role)),
+            count: roleCounts[role],
+            testId: `music-role-${role}`,
+          }))}
+        />
+      </div>
+
       <div className="px-3 md:px-7">
         {tab === 'songs' ? (
           <MusicTrackList
             tracks={view.tracks}
             onAddToPlaylist={setPickerTrack}
             onInspect={inspect}
+            onQuoteTrack={(track) =>
+              void insertOrCopyAudioCue(formatAudioCueMarkdown(track), track.title, {
+                qc,
+                t: tM18,
+              })
+            }
           />
         ) : view[tab].length === 0 ? (
           <EmptyState
@@ -264,8 +301,16 @@ export function MusicPage() {
         ) : (
           <MusicCardGrid
             entities={entitiesFor(tab, view)}
+            index={index}
             onOpen={openEntity}
             onPlay={playEntity}
+            onQuote={(entity) =>
+              void insertOrCopyAudioCue(
+                formatEntityCueMarkdown(entity, index),
+                entity.item.name,
+                { qc, t: tM18 },
+              )
+            }
           />
         )}
       </div>

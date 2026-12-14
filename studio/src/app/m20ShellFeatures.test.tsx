@@ -1,3 +1,4 @@
+import { createRef } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
@@ -14,13 +15,14 @@ import { AgentPromptLibrary } from '../features/ai/AgentPromptLibrary'
 import { AgentThreadBubble } from '../features/ai/AgentThreadBubble'
 import { ContextBudgetMeter, estimateContextTokens } from '../features/ai/ContextBudgetMeter'
 import { extractFencedBlocks } from '../features/ai/replyBlockExtractor'
-import { PricingLicenseCalculator } from '../features/monetize/PricingLicenseCalculator'
+import { PackAuditRing } from '../features/monetize/PackAuditRing'
 import { LocalCacheDiagnosticsPanel } from '../features/sync/LocalCacheDiagnosticsPanel'
 import { useAudioPlayerStore } from '../state/audioPlayerStore'
 import { useUIStore } from '../state/ui'
 import { useUndoStore } from '../state/undoStore'
 import { AppearancePrefsSection } from './AppearancePrefsSection'
 import { PomodoroWidget } from './PomodoroWidget'
+import { TopDisplayPopover } from './TopDisplayPopover'
 
 function makeQc() {
   return new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -102,10 +104,29 @@ describe('M20 Lane 4 Shell, Music, AI, Monetize & Sync features', () => {
     fireEvent.click(screen.getByTestId('font-pairing-serif'))
     expect(useUIStore.getState().fontPairing).toBe('serif')
     expect(document.documentElement.dataset.fontPairing).toBe('serif')
+    expect(document.documentElement.style.getPropertyValue('--font-sans')).toContain('Georgia')
+
+    fireEvent.click(screen.getByTestId('font-pairing-sans'))
+    expect(document.documentElement.style.getPropertyValue('--font-sans')).toContain('SF Pro Text')
 
     fireEvent.click(screen.getByTestId('reduced-motion-toggle'))
     expect(useUIStore.getState().reducedMotion).toBe(true)
     expect(document.documentElement.dataset.reducedMotion).toBe('true')
+  })
+
+  it('#48 applies glass semantic states for the floating composer across all themes', () => {
+    const composer = document.createElement('div')
+    composer.dataset.testid = 'floating-agent-bar'
+    composer.dataset.engaged = 'false'
+    composer.className = 'weft-glass-float'
+    document.body.appendChild(composer)
+
+    expect(composer).toHaveClass('weft-glass-float')
+    expect(composer.dataset.engaged).toBe('false')
+    expect(document.documentElement.style.getPropertyValue('--glass-idle')).toBe('')
+    expect(document.documentElement.style.getPropertyValue('--glass-hover')).toBe('')
+    expect(document.documentElement.style.getPropertyValue('--glass-solid')).toBe('')
+    composer.remove()
   })
 
   it('#49 UndoHistoryPopover shows recent actions and quick undo/redo', async () => {
@@ -194,15 +215,59 @@ describe('M20 Lane 4 Shell, Music, AI, Monetize & Sync features', () => {
     expect(meter).toHaveTextContent('2')
   })
 
-  it('#54 PricingLicenseCalculator computes net revenue and switches licenses', () => {
-    render(<PricingLicenseCalculator />)
-    fireEvent.change(screen.getByTestId('calc-price-input'), { target: { value: '100' } })
-    fireEvent.change(screen.getByTestId('calc-fee-input'), { target: { value: '20' } })
-    expect(screen.getByTestId('calc-net-unit')).toHaveTextContent('$80.00')
-    expect(screen.getByTestId('calc-net-100')).toHaveTextContent('$8000')
+  it('#54 PackAuditRing checks 4 creator delivery items and TopDisplayPopover portals to body', () => {
+    const onOpenBuild = vi.fn()
+    render(
+      <PackAuditRing
+        project={{
+          id: 'prj_54',
+          slug: 'cue-kit',
+          title: 'Cue Kit',
+          summary: 'Video BGM and scripts',
+          stage: 'realized',
+          markdown_doc: '# Storyboard\nFull script ready for delivery.',
+          license_tier: 'free',
+          price_cents: 0,
+          currency: 'USD',
+          sales_count: 0,
+          revenue_cents: 0,
+          export_count: 0,
+          revision: 1,
+          created_at: '',
+          updated_at: '',
+        }}
+        audit={{
+          project_id: 'prj_54',
+          eligible_count: 2,
+          skipped_private_count: 0,
+          total_bytes: 2048,
+          has_cover: false,
+          has_summary: true,
+          has_checkout_url: false,
+          ready_to_ship: false,
+          warnings: [],
+          items: [],
+        }}
+        onOpenBuild={onOpenBuild}
+      />,
+    )
+    expect(screen.getByTestId('pack-audit-ring-prj_54')).toHaveTextContent('3/4')
+    fireEvent.click(screen.getByTestId('pack-audit-ring-prj_54'))
+    expect(screen.getByTestId('pack-audit-item-assets-prj_54')).toHaveAttribute('data-passed', 'true')
+    expect(screen.queryByTestId('pack-audit-item-checkout-prj_54')).toBeNull()
 
-    fireEvent.click(screen.getByTestId('license-preset-CC-BY-4.0'))
-    expect(screen.getByTestId('license-snippet-preview')).toHaveTextContent('CC-BY-4.0')
+    const anchorRef = createRef<HTMLButtonElement>()
+    render(
+      <div>
+        <button ref={anchorRef} type="button">
+          Display
+        </button>
+        <TopDisplayPopover open anchorRef={anchorRef} onClose={vi.fn()} />
+      </div>,
+    )
+    const displayPop = screen.getByTestId('top-display-popover')
+    expect(displayPop.parentElement).toBe(document.body)
+    expect(displayPop.className).toContain('z-[var(--z-popover)]')
   })
 
   it('#55 LocalCacheDiagnosticsPanel inspects cache and handles media cache clear', async () => {

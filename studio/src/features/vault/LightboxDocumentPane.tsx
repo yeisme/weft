@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { AlertTriangle } from 'lucide-react'
 import {
   listTranslations,
   translationQueryKeys,
@@ -8,6 +9,7 @@ import type { AssetDTO } from '../../api/types.gen'
 import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
 import { BilingualBar, type BilingualViewMode } from '../../components/translation/BilingualBar'
 import { useCraftT } from '../../i18n/craftCopy'
+import { useCraftT as useM18CraftT } from '../../i18n/m18CraftCopy'
 import { useI18n } from '../../i18n'
 
 interface LightboxDocumentPaneProps {
@@ -28,6 +30,7 @@ export function LightboxDocumentPane({
 }: LightboxDocumentPaneProps) {
   const { locale } = useI18n()
   const { ct } = useCraftT()
+  const m18t = useM18CraftT()
   const translationsQuery = useQuery({
     queryKey: translationQueryKeys.entity('asset', asset.id),
     queryFn: ({ signal }) => listTranslations('asset', asset.id, signal),
@@ -59,7 +62,8 @@ export function LightboxDocumentPane({
     .filter(Boolean)
     .join('\n\n')
   const targetLabel = targetLocale === 'zh-CN' ? '中文' : 'English'
-  const paneClass = 'flex min-h-0 flex-col overflow-hidden rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)]'
+  const paneClass =
+    'flex min-h-0 flex-col overflow-hidden rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)]'
   const headClass =
     'flex items-center justify-between border-b border-[var(--line)] bg-[var(--bg-rail)] px-3 py-1.5 text-[10px] font-medium text-[var(--ink-2)]'
 
@@ -88,7 +92,11 @@ export function LightboxDocumentPane({
           <div className={paneClass}>
             <div className={headClass}>{ct('bilingual.leftSource')}</div>
             <div className="min-h-0 flex-1 overflow-auto p-4">
-              <WeftMarkdown content={sourceMarkdown} showToolbar={false} onAssetClick={onSelectAssetId} />
+              <WeftMarkdown
+                content={sourceMarkdown}
+                showToolbar={false}
+                onAssetClick={onSelectAssetId}
+              />
             </div>
           </div>
         )}
@@ -106,7 +114,24 @@ export function LightboxDocumentPane({
               />
             ) : (
               <div className="flex h-full items-center justify-center p-6 text-center text-xs text-[var(--ink-3)]">
-                {ct('bilingual.emptyHint', { locale: targetLabel })}
+                {translationsQuery.isError ? (
+                  <span
+                    className="inline-flex items-center gap-2 text-[var(--danger)]"
+                    role="alert"
+                  >
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    {m18t('errorBody')}
+                    <button
+                      type="button"
+                      className="font-medium underline underline-offset-2 cursor-pointer"
+                      onClick={() => void translationsQuery.refetch()}
+                    >
+                      {m18t('retry')}
+                    </button>
+                  </span>
+                ) : (
+                  ct('bilingual.emptyHint', { locale: targetLabel })
+                )}
               </div>
             )}
           </div>

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, Sparkles, X } from 'lucide-react'
+import { Plus, RefreshCw, Sparkles, X } from 'lucide-react'
 import { addProjectAsset, listProjects } from '../../api/endpoints/projects'
 import { addCollectionItem, listCollections } from '../../api/endpoints/vault'
 import { CustomSelect } from '../../components/ui/CustomSelect'
@@ -16,7 +16,7 @@ interface AssetInspectorTagsProps {
   readOnly: boolean
   busyAi: boolean
   onFilterByTag?: (tag: string) => void
-  onUpdateTags: (nextTags: string[]) => Promise<void>
+  onUpdateTags: (nextTags: string[]) => Promise<boolean>
   onAutoTag: () => Promise<void>
   onDismissSuggestion: (tag: string) => void
   onApplyAllSuggestions: () => Promise<void>
@@ -44,20 +44,22 @@ export function AssetInspectorTags({
     queryKey: queryKeys.vaultCollections('folder'),
     queryFn: ({ signal }) => listCollections({ kind: 'folder' }, signal),
     staleTime: 30_000,
+    retry: false,
   })
 
   const projectsQuery = useQuery({
     queryKey: queryKeys.projectsAll,
     queryFn: ({ signal }) => listProjects(undefined, signal),
     staleTime: 30_000,
+    retry: false,
   })
 
   const handleAddTag = async (raw: string) => {
     const clean = raw.trim().replace(/^#/, '')
-    if (!clean || readOnly) return
-    setTagInput('')
-    if (tagLabels.includes(clean)) return
-    await onUpdateTags([...tagLabels, clean])
+    if (!clean || readOnly || tagLabels.includes(clean)) return false
+    const applied = await onUpdateTags([...tagLabels, clean])
+    if (applied) setTagInput('')
+    return applied
   }
 
   return (
@@ -150,8 +152,9 @@ export function AssetInspectorTags({
                   key={tg}
                   type="button"
                   onClick={() => {
-                    void handleAddTag(tg)
-                    onDismissSuggestion(tg)
+                    void handleAddTag(tg).then((applied) => {
+                      if (applied) onDismissSuggestion(tg)
+                    })
                   }}
                   className="rounded-[4px] border border-[var(--signal-border)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] text-[var(--ink)] hover:border-[var(--signal)] cursor-pointer"
                 >
@@ -174,6 +177,7 @@ export function AssetInspectorTags({
             variant="compact"
             className="w-full"
             ariaLabel={t('inspector.addToFolder')}
+            disabled={foldersQuery.isPending || foldersQuery.isError}
             options={(foldersQuery.data?.items ?? []).map((f) => ({ value: f.id, label: f.name }))}
             onChange={async (folderId) => {
               if (!folderId) return
@@ -182,12 +186,27 @@ export function AssetInspectorTags({
               pushToast({ tone: 'success', title: t('common.saved') })
             }}
           />
+          {foldersQuery.isError && (
+            <div className="flex items-center justify-between gap-2 px-1 text-[10px] text-[var(--ink-3)]">
+              <span>{t('inspector.foldersUnavailable')}</span>
+              <button
+                type="button"
+                data-testid="inspector-folders-retry"
+                onClick={() => void foldersQuery.refetch()}
+                className="inline-flex shrink-0 items-center gap-1 font-medium text-[var(--signal)] hover:underline cursor-pointer"
+              >
+                <RefreshCw className="h-3 w-3" />
+                {t('common.refresh')}
+              </button>
+            </div>
+          )}
           <CustomSelect
             value=""
             placeholder={t('inspector.attachToProject')}
             variant="compact"
             className="w-full"
             ariaLabel={t('inspector.attachToProject')}
+            disabled={projectsQuery.isPending || projectsQuery.isError}
             options={(projectsQuery.data?.items ?? []).map((p) => ({ value: p.id, label: p.title }))}
             onChange={async (projectId) => {
               if (!projectId) return
@@ -196,6 +215,20 @@ export function AssetInspectorTags({
               pushToast({ tone: 'success', title: t('common.saved') })
             }}
           />
+          {projectsQuery.isError && (
+            <div className="flex items-center justify-between gap-2 px-1 text-[10px] text-[var(--ink-3)]">
+              <span>{t('inspector.projectsUnavailable')}</span>
+              <button
+                type="button"
+                data-testid="inspector-projects-retry"
+                onClick={() => void projectsQuery.refetch()}
+                className="inline-flex shrink-0 items-center gap-1 font-medium text-[var(--signal)] hover:underline cursor-pointer"
+              >
+                <RefreshCw className="h-3 w-3" />
+                {t('common.refresh')}
+              </button>
+            </div>
+          )}
         </section>
       )}
     </>

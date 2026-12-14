@@ -31,6 +31,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
   const setSidebarCollapsed = useUIStore((s) => s.setSidebarCollapsed)
 
   const isLibrary = location.pathname === '/' || location.pathname === '/library'
+  const isBuild = location.pathname === '/build' || location.pathname.startsWith('/build/')
 
   const routeTitle = useMemo(() => {
     if (location.pathname === '/search') return t('nav.search')
@@ -70,8 +71,16 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
           </button>
         </Tooltip>
       )}
-      <div className={`${isMobile ? 'hidden' : 'flex'} min-w-0 shrink items-center gap-2 overflow-hidden`}>
-        <span className="whitespace-nowrap text-[13px] font-semibold tracking-tight text-[var(--ink)]">
+      <div
+        className={`${isMobile ? 'hidden' : 'flex'} min-w-0 ${
+          isBuild ? 'flex-1 gap-1' : 'shrink gap-2 overflow-hidden'
+        } items-center`}
+      >
+        <span
+          className={`whitespace-nowrap text-[13px] font-semibold tracking-tight text-[var(--ink)] ${
+            isBuild ? 'hidden 2xl:inline' : ''
+          }`}
+        >
           {title}
         </span>
         {daemonReadonly && (
@@ -85,7 +94,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
         {!isMobile && <TopBarSlotHost />}
       </div>
 
-      <TopSearchCapsule searchInputRef={searchInputRef} isMobile={isMobile} />
+      <TopSearchCapsule searchInputRef={searchInputRef} isMobile={isMobile} compact={isBuild} />
 
       <div className="flex shrink-0 items-center gap-1">
         {isLibrary && !isMobile && (

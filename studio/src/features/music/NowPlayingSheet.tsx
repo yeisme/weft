@@ -10,6 +10,7 @@ import { useAudioPlayerStore, type NowPlayingSheetTab } from '../../state/audioP
 import { FluidPaletteBackdrop } from './FluidPaletteBackdrop'
 import { LyricsEditorModal } from './LyricsEditorModal'
 import { MusicSleepTimer } from './MusicSleepTimer'
+import { PlayerVolume } from './PlayerVolume'
 import { tonalStyle } from './musicTint'
 import { NowPlayingPlayerView } from './NowPlayingPlayerView'
 import { NowPlayingQueueView } from './NowPlayingQueueView'
@@ -102,10 +103,16 @@ export function NowPlayingSheet() {
       <FluidPaletteBackdrop palette={track.palette} />
 
       <div
-        data-testid="sheet-grabber"
-        aria-hidden="true"
-        className="relative z-10 mx-auto mt-[calc(0.5rem+env(safe-area-inset-top))] h-1 w-10 shrink-0 rounded-full bg-[var(--line-strong)]"
-      />
+        data-testid="sheet-drag-handle"
+        title={tM18('dragToDismiss')}
+        className="relative z-10 mx-auto mt-[env(safe-area-inset-top)] flex h-11 w-24 shrink-0 items-center justify-center"
+      >
+        <span
+          data-testid="sheet-grabber"
+          aria-hidden="true"
+          className="h-1 w-10 rounded-full bg-[var(--line-strong)]"
+        />
+      </div>
 
       <header className="relative z-10 flex shrink-0 items-center justify-between gap-2 px-3 pt-1 sm:px-6">
         <Tooltip label={t('closeSheet')}>
@@ -163,6 +170,14 @@ export function NowPlayingSheet() {
           <NowPlayingPlayerView track={track} vinylMode={tab === 'vinyl'} />
         )}
       </main>
+
+      {tab !== 'lyrics' && tab !== 'queue' && (
+        <div className="relative z-10 hidden shrink-0 px-5 pb-[calc(0.25rem+env(safe-area-inset-bottom))] pt-1 max-md:block sm:px-10">
+          <div className="mx-auto w-full max-w-sm">
+            <PlayerVolume target="mobile" />
+          </div>
+        </div>
+      )}
 
       {(tab === 'lyrics' || tab === 'queue') && (
         <footer className="relative z-10 shrink-0 px-5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 sm:px-10">

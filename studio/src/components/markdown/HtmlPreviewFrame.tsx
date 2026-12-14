@@ -15,8 +15,8 @@ function useSettledValue<T>(value: T, ms: number): T {
 }
 
 /**
- * The sandboxed preview surface. `sandbox="allow-scripts"` is the whole permission set — notably NOT
- * `allow-same-origin`, so the document gets an opaque origin and cannot reach this app's DOM, storage
+ * The sandboxed preview surface. `sandbox="allow-scripts"` is the whole permission set, so the
+ * document gets an opaque origin and cannot reach this app's DOM, storage
  * or API. Updates are settled for 350 ms so a fence that is still streaming in does not reload the
  * frame on every token.
  */

@@ -17,6 +17,8 @@ export function AppearancePrefsSection() {
   return (
     <div
       data-testid="appearance-prefs-section"
+      data-font-pairing={fontPairing}
+      data-reduced-motion={reducedMotion ? 'true' : 'false'}
       className="mt-2.5 space-y-2 border-t border-[var(--line)] pt-2"
     >
       <div>

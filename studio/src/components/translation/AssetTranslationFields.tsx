@@ -9,6 +9,7 @@ import {
   type TranslationLocale,
 } from '../../api/endpoints/translate'
 import { useCraftT } from '../../i18n/craftCopy'
+import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 
 interface AssetTranslationFieldsProps {
@@ -25,6 +26,7 @@ export function AssetTranslationFields({
   readOnly,
 }: AssetTranslationFieldsProps) {
   const { ct } = useCraftT()
+  const { t } = useI18n()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
 
@@ -64,8 +66,8 @@ export function AssetTranslationFields({
       })
       void qc.invalidateQueries({ queryKey: translationQueryKeys.entity('asset', assetId) })
       pushToast({ tone: 'success', title: ct('bilingual.versionSaved', { locale: localeLabel }) })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setSaving(false)
     }
@@ -77,8 +79,8 @@ export function AssetTranslationFields({
       await deleteTranslation('asset', assetId, targetLocale)
       void qc.invalidateQueries({ queryKey: translationQueryKeys.entity('asset', assetId) })
       pushToast({ tone: 'success', title: ct('bilingual.versionDeleted', { locale: localeLabel }) })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
   }
 

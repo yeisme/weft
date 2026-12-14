@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, ClipboardCopy, Download, FileCode, FileText, ListTree, X } from 'lucide-react'
+import { Check, ClipboardCopy, Download, FileCode, FileText, ListTree, Share2, X } from 'lucide-react'
 import { computeMarkdownStats, parseMarkdownBlocks } from '../../components/markdown/markdownBlocks'
 import { extractMarkdownSections } from '../../components/markdown/markdownTokens'
 import { sanitizeHtmlMarkup } from '../../components/markdown/svgSanitizer'
@@ -86,10 +86,18 @@ interface BuildExportModalProps {
   title: string
   slug: string
   markdown: string
+  onOpenShare?: () => void
   onClose: () => void
 }
 
-export function BuildExportModal({ open, title, slug, markdown, onClose }: BuildExportModalProps) {
+export function BuildExportModal({
+  open,
+  title,
+  slug,
+  markdown,
+  onOpenShare,
+  onClose,
+}: BuildExportModalProps) {
   const mt = useM20EditorT()
   const pushToast = useUIStore((s) => s.pushToast)
   const [includeFrontmatter, setIncludeFrontmatter] = useState(true)
@@ -115,9 +123,16 @@ export function BuildExportModal({ open, title, slug, markdown, onClose }: Build
       setCopiedRich(true)
       setTimeout(() => setCopiedRich(false), 1500)
       pushToast({ tone: 'success', title: mt('export.copied') })
-    } catch {
-      await host.copyText(plain)
-      pushToast({ tone: 'success', title: mt('export.copied') })
+    } catch (richCopyError) {
+      try {
+        await host.copyText(plain)
+        pushToast({ tone: 'success', title: mt('export.copied') })
+      } catch (plainCopyError) {
+        pushToast({
+          tone: 'error',
+          title: plainCopyError instanceof Error ? plainCopyError.message : String(richCopyError),
+        })
+      }
     }
   }
 
@@ -128,7 +143,7 @@ export function BuildExportModal({ open, title, slug, markdown, onClose }: Build
       aria-label={mt('export.title')}
       data-testid="build-export-modal"
       onKeyDown={(e) => e.key === 'Escape' && onClose()}
-      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
@@ -163,6 +178,19 @@ export function BuildExportModal({ open, title, slug, markdown, onClose }: Build
         </label>
 
         <div className="space-y-2">
+          {onOpenShare && (
+            <ExportRow
+              icon={<Share2 className="h-4 w-4 text-[var(--signal)]" />}
+              label="只读分享链接"
+              desc="生成免登录局域网阅读链接与二维码"
+              btnLabel="分享"
+              testId="build-export-open-share"
+              onClick={() => {
+                onClose()
+                onOpenShare()
+              }}
+            />
+          )}
           <ExportRow
             icon={<FileText className="h-4 w-4 text-[var(--signal)]" />}
             label={mt('export.mdLabel')}

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Play, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { AlertTriangle, Check, Play, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import {
   applySkillProposal,
   createSkill,
@@ -52,6 +52,20 @@ export function SkillsPanel() {
   const selectedSkill = skills.find((s) => s.slug === activeSlug) ?? skills[0]
   const selectedMeta = selectedSkill ? localizeSkillMeta(selectedSkill, t) : null
 
+  const unavailable = (testId: string, retry: () => void) => (
+    <div
+      data-testid={testId}
+      role="status"
+      className="flex items-center gap-2 rounded-[10px] border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-[11px] text-[var(--danger)]"
+    >
+      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+      <span className="min-w-0 flex-1">{t('ai.dataUnavailable')}</span>
+      <Button size="xs" variant="secondary" onClick={retry}>
+        {t('ai.retryData')}
+      </Button>
+    </div>
+  )
+
   const invalidateAfterMutation = () => {
     void qc.invalidateQueries({ queryKey: queryKeys.skillRunsAll })
     void qc.invalidateQueries({ queryKey: queryKeys.changes })
@@ -72,8 +86,8 @@ export function SkillsPanel() {
       void qc.invalidateQueries({ queryKey: queryKeys.skillRunsAll })
       void qc.invalidateQueries({ queryKey: queryKeys.insights })
       pushToast({ tone: 'success', title: selectedMeta?.name || selectedSkill.name })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setRunning(false)
     }
@@ -93,8 +107,8 @@ export function SkillsPanel() {
       setNewOpen(false)
       setActiveSlug(created.slug)
       void qc.invalidateQueries({ queryKey: queryKeys.skills })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
   }
 
@@ -145,53 +159,59 @@ export function SkillsPanel() {
           </form>
         )}
 
-        <div className="divide-y divide-[var(--line)] overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
-          {skills.map((skill) => {
-            const meta = localizeSkillMeta(skill, t)
-            return (
-              <div
-                key={skill.id}
-                onClick={() => setActiveSlug(skill.slug)}
-                className={`flex items-start justify-between gap-2 px-3 py-2.5 text-xs transition-colors cursor-pointer ${
-                  selectedSkill?.slug === skill.slug
-                    ? 'bg-[var(--bg-active)]'
-                    : 'hover:bg-[var(--bg-hover)]'
-                }`}
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate font-medium text-[var(--ink)]">{meta.name}</span>
-                    <Badge tone="neutral">{skill.builtin ? t('ai.builtin') : t('ai.custom')}</Badge>
+        {skillsQuery.isError ? (
+          unavailable('skills-query-error', () => void skillsQuery.refetch())
+        ) : (
+          <div className="divide-y divide-[var(--line)] overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
+            {skills.map((skill) => {
+              const meta = localizeSkillMeta(skill, t)
+              return (
+                <div
+                  key={skill.id}
+                  onClick={() => setActiveSlug(skill.slug)}
+                  className={`flex items-start justify-between gap-2 px-3 py-2.5 text-xs transition-colors cursor-pointer ${
+                    selectedSkill?.slug === skill.slug
+                      ? 'bg-[var(--bg-active)]'
+                      : 'hover:bg-[var(--bg-hover)]'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate font-medium text-[var(--ink)]">{meta.name}</span>
+                      <Badge tone="neutral">
+                        {skill.builtin ? t('ai.builtin') : t('ai.custom')}
+                      </Badge>
+                    </div>
+                    <p className="mt-0.5 line-clamp-2 text-[11px] text-[var(--ink-2)]">
+                      {meta.description}
+                    </p>
                   </div>
-                  <p className="mt-0.5 line-clamp-2 text-[11px] text-[var(--ink-2)]">
-                    {meta.description}
-                  </p>
+                  {!skill.builtin && !daemonReadonly && (
+                    <button
+                      type="button"
+                      aria-label={`${t('common.delete')} ${meta.name}`}
+                      onClick={async (e) => {
+                        e.stopPropagation()
+                        try {
+                          await deleteSkill(skill.id)
+                          void qc.invalidateQueries({ queryKey: queryKeys.skills })
+                        } catch {
+                          pushToast({
+                            tone: 'error',
+                            title: t('common.actionFailed'),
+                          })
+                        }
+                      }}
+                      className="rounded p-1 text-[var(--ink-3)] hover:text-[var(--danger)] cursor-pointer"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  )}
                 </div>
-                {!skill.builtin && !daemonReadonly && (
-                  <button
-                    type="button"
-                    aria-label={`${t('common.delete')} ${meta.name}`}
-                    onClick={async (e) => {
-                      e.stopPropagation()
-                      try {
-                        await deleteSkill(skill.id)
-                        void qc.invalidateQueries({ queryKey: queryKeys.skills })
-                      } catch (err) {
-                        pushToast({
-                          tone: 'error',
-                          title: err instanceof Error ? err.message : String(err),
-                        })
-                      }
-                    }}
-                    className="rounded p-1 text-[var(--ink-3)] hover:text-[var(--danger)] cursor-pointer"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
-            )
-          })}
-        </div>
+              )
+            })}
+          </div>
+        )}
       </div>
 
       {/* Right: Runner + Recent Runs + Change Log */}
@@ -231,69 +251,79 @@ export function SkillsPanel() {
           <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
             {t('ai.recentRuns')}
           </div>
-          {runs.map((run) => (
-            <div
-              key={run.id}
-              className="space-y-2.5 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 text-xs"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[11px] font-medium text-[var(--ink)]">
-                  {run.skill_id}
-                </span>
-                <div className="flex items-center gap-2">
-                  <Badge tone={run.mode === 'live_llm' ? 'signal' : 'neutral'}>
-                    {run.mode === 'live_llm' ? t('ai.modeLive') : t('ai.modeOffline')}
-                  </Badge>
-                  <span className="font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
-                    {run.duration_ms}ms
-                  </span>
-                </div>
-              </div>
-              {run.response_markdown && (
-                <WeftMarkdown content={run.response_markdown} compact showToolbar={false} hideMeta />
-              )}
-              {(run.proposals ?? []).map((prop) => (
+          {runsQuery.isError
+            ? unavailable('skill-runs-query-error', () => void runsQuery.refetch())
+            : runs.map((run) => (
                 <div
-                  key={prop.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2"
+                  key={run.id}
+                  className="space-y-2.5 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 text-xs"
                 >
-                  <div className="min-w-0">
-                    <div className="font-medium text-[var(--ink)]">{prop.title}</div>
-                    <div className="text-[11px] text-[var(--ink-2)]">{prop.summary}</div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] font-medium text-[var(--ink)]">
+                      {run.skill_id}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Badge tone={run.mode === 'live_llm' ? 'signal' : 'neutral'}>
+                        {run.mode === 'live_llm' ? t('ai.modeLive') : t('ai.modeOffline')}
+                      </Badge>
+                      <span className="font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
+                        {run.duration_ms}ms
+                      </span>
+                    </div>
                   </div>
-                  {prop.applied ? (
-                    <Badge tone="ok">
-                      <Check className="h-3 w-3" />
-                      {t('common.applied')}
-                    </Badge>
-                  ) : (
-                    <Button
-                      size="xs"
-                      variant="primary"
-                      disabled={daemonReadonly}
-                      onClick={async () => {
-                        try {
-                          const res = await applySkillProposal(run.id, prop.id)
-                          invalidateAfterMutation()
-                          pushToast({ tone: 'success', title: res.message || t('common.applied') })
-                          if (res.change_id) {
-                            setUndoBanner({ changeId: res.change_id, summary: res.message })
-                          }
-                        } catch (err) {
-                          pushToast({
-                            tone: 'error',
-                            title: err instanceof Error ? err.message : String(err),
-                          })
-                        }
-                      }}
-                    >
-                      {t('ai.approveAndApply')}
-                    </Button>
+                  {run.response_markdown && (
+                    <WeftMarkdown
+                      content={run.response_markdown}
+                      compact
+                      showToolbar={false}
+                      hideMeta
+                    />
                   )}
+                  {(run.proposals ?? []).map((prop) => (
+                    <div
+                      key={prop.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-medium text-[var(--ink)]">{prop.title}</div>
+                        <div className="text-[11px] text-[var(--ink-2)]">{prop.summary}</div>
+                      </div>
+                      {prop.applied ? (
+                        <Badge tone="ok">
+                          <Check className="h-3 w-3" />
+                          {t('common.applied')}
+                        </Badge>
+                      ) : (
+                        <Button
+                          size="xs"
+                          variant="primary"
+                          disabled={daemonReadonly}
+                          onClick={async () => {
+                            try {
+                              const res = await applySkillProposal(run.id, prop.id)
+                              invalidateAfterMutation()
+                              pushToast({
+                                tone: 'success',
+                                title: res.message || t('common.applied'),
+                              })
+                              if (res.change_id) {
+                                setUndoBanner({ changeId: res.change_id, summary: res.message })
+                              }
+                            } catch {
+                              pushToast({
+                                tone: 'error',
+                                title: t('common.actionFailed'),
+                              })
+                            }
+                          }}
+                        >
+                          {t('ai.approveAndApply')}
+                        </Button>
+                      )}
+                    </div>
+                  ))}
                 </div>
               ))}
-            </div>
-          ))}
         </div>
 
         {/* Undoable Change Log */}
@@ -301,7 +331,11 @@ export function SkillsPanel() {
           <div className="border-b border-[var(--line)] px-4 py-2 text-xs font-semibold text-[var(--ink)]">
             {t('ai.changeLog')}
           </div>
-          {changes.length === 0 ? (
+          {changesQuery.isError ? (
+            <div className="p-3">
+              {unavailable('changes-query-error', () => void changesQuery.refetch())}
+            </div>
+          ) : changes.length === 0 ? (
             <div className="p-4 text-xs text-[var(--ink-3)]">{t('ai.noChanges')}</div>
           ) : (
             <div className="divide-y divide-[var(--line)] text-xs">
@@ -332,10 +366,10 @@ export function SkillsPanel() {
                               tone: 'success',
                               title: t('library.undoApplied', { count: res.restored_count }),
                             })
-                          } catch (err) {
+                          } catch {
                             pushToast({
                               tone: 'error',
-                              title: err instanceof Error ? err.message : String(err),
+                              title: t('common.actionFailed'),
                             })
                           }
                         }}

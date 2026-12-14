@@ -85,7 +85,7 @@ export function CanvasAddMenu({
             onClick={() => run(onAddNote)}
             className={ITEM_CLASS}
           >
-            <StickyNote className="h-3.5 w-3.5 text-[var(--note-cream-dot)]" />
+            <StickyNote className="h-3.5 w-3.5 text-[var(--ink-3)]" />
             <span>{st('canvas.kindNote')}</span>
           </button>
           <button

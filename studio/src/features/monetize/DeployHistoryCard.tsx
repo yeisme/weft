@@ -28,6 +28,8 @@ function deployStatusMeta(
 
 export interface DeployHistoryCardProps {
   history: readonly DeploymentDTO[]
+  error?: unknown
+  onRetry?: () => void
   projectsById: Map<string, CreatorProjectDTO>
   readOnly: boolean
   deploying: boolean
@@ -37,6 +39,8 @@ export interface DeployHistoryCardProps {
 
 export function DeployHistoryCard({
   history,
+  error,
+  onRetry,
   projectsById,
   readOnly,
   deploying,
@@ -56,7 +60,16 @@ export function DeployHistoryCard({
         </h2>
       </div>
 
-      {history.length === 0 ? (
+      {error ? (
+        <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-xs text-[var(--danger)]">
+          <span>{t('deploy.historyError')}</span>
+          {onRetry && (
+            <Button size="xs" variant="secondary" onClick={onRetry}>
+              {t('monetize.retry')}
+            </Button>
+          )}
+        </div>
+      ) : history.length === 0 ? (
         <div className="px-4 py-8 text-center text-xs text-[var(--ink-3)]">
           {t('deploy.historyEmpty')}
         </div>

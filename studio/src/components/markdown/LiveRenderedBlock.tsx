@@ -5,6 +5,7 @@ import { LiveBlockGutter, type BlockAction } from './LiveBlockGutter'
 import type { SourceBlock } from './liveMarkdownBlocks'
 import { caretFromClick, hitsInteractive, type SessionCaret } from './liveSession'
 import type { NonAssetEntityKind } from './markdownTokens'
+import type { FootnoteItem } from './MarkdownFootnotesBlock'
 import type { TocHeading } from './MarkdownTocBlock'
 import { WeftMarkdown } from './WeftMarkdown'
 
@@ -29,6 +30,10 @@ export interface LiveRenderedBlockProps {
   onOpen: (options?: OpenOptions) => void
   onToggleTask?: (lineIndex: number, nextChecked: boolean) => void
   documentHeadings?: TocHeading[]
+  footnoteDefinitions?: Record<string, string>
+  onUpdateFootnote?: (block: SourceBlock, index: number, next: FootnoteItem) => void
+  onAddFootnote?: (block: SourceBlock, next: FootnoteItem) => void
+  onDeleteFootnote?: (block: SourceBlock, index: number) => void
   assetTitleMap?: Record<string, string>
   assetMetaMap?: Record<string, AssetPreviewMeta>
   onAssetClick?: (assetId: string) => void
@@ -64,6 +69,10 @@ export function LiveRenderedBlock({
   onOpen,
   onToggleTask,
   documentHeadings,
+  footnoteDefinitions,
+  onUpdateFootnote,
+  onAddFootnote,
+  onDeleteFootnote,
   assetTitleMap,
   assetMetaMap,
   onAssetClick,
@@ -76,9 +85,9 @@ export function LiveRenderedBlock({
     <div
       data-testid={`live-md-block-${block.index}`}
       data-dragging={dragging ? 'true' : undefined}
-      role={readOnly ? undefined : 'button'}
+      role={readOnly ? undefined : 'group'}
       tabIndex={readOnly ? undefined : 0}
-      title={readOnly ? undefined : mbt('live.clickToEdit')}
+      aria-label={readOnly ? undefined : mbt('live.clickToEdit')}
       onClickCapture={(e) => {
         if (readOnly || !(e.metaKey || e.ctrlKey)) return
         const anchor = (e.target as Element).closest?.('a')
@@ -126,6 +135,11 @@ export function LiveRenderedBlock({
         hideMeta
         testId={`live-md-rendered-${block.index}`}
         documentHeadings={documentHeadings}
+        footnoteDefinitions={footnoteDefinitions}
+        footnotesEditable={!readOnly && Boolean(onUpdateFootnote)}
+        onUpdateFootnote={onUpdateFootnote ? (idx, next) => onUpdateFootnote(block, idx, next) : undefined}
+        onAddFootnote={onAddFootnote ? (next) => onAddFootnote(block, next) : undefined}
+        onDeleteFootnote={onDeleteFootnote ? (idx) => onDeleteFootnote(block, idx) : undefined}
         assetTitleMap={assetTitleMap}
         assetMetaMap={assetMetaMap}
         onAssetClick={onAssetClick}

@@ -67,8 +67,8 @@ export function VideoStage({ src, poster, title, readOnly = false }: VideoStageP
       void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
       pushToast({ tone: 'success', title: t('lightbox.frameCapturedToast') })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setCapturing(false)
     }

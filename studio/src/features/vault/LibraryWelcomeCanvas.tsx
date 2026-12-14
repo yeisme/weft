@@ -61,8 +61,8 @@ export function LibraryWelcomeCanvas({
           projects: res.project_count,
         }),
       })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setSeeding(false)
     }
@@ -81,8 +81,8 @@ export function LibraryWelcomeCanvas({
           projects: res.projects_imported ?? 0,
         }),
       })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setImporting(false)
     }

@@ -71,10 +71,10 @@ export function useLibraryIngest({
                 : t('library.importedOne', { title: lastAsset?.title || 'Asset' })
               : t('library.importedMany', { count: files.length }),
         })
-      } catch (err) {
+      } catch {
         pushToast({
           tone: 'error',
-          title: err instanceof Error ? err.message : String(err),
+          title: t('common.actionFailed'),
         })
       } finally {
         setUploading(false)
@@ -100,8 +100,8 @@ export function useLibraryIngest({
         } else {
           onIngested()
         }
-      } catch (err) {
-        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      } catch {
+        pushToast({ tone: 'error', title: t('common.actionFailed') })
       } finally {
         setUploading(false)
       }
@@ -122,8 +122,8 @@ export function useLibraryIngest({
           tone: 'success',
           title: t('library.importedOne', { title: res.asset.title || res.asset.id }),
         })
-      } catch (err) {
-        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      } catch {
+        pushToast({ tone: 'error', title: t('common.actionFailed') })
       } finally {
         setUploading(false)
       }

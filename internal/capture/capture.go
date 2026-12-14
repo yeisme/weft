@@ -20,6 +20,7 @@ import (
 
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/kernel"
+	"github.com/yeisme/weft/internal/ssrftransport"
 	"github.com/yeisme/weft/internal/vault/ingest"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
@@ -49,28 +50,11 @@ func NewServiceWithClient(vault *ingest.Service, cli *http.Client) *Service {
 }
 
 func newSSRFGuardedClient() *http.Client {
-	dialer := &net.Dialer{Timeout: 4 * time.Second, KeepAlive: 15 * time.Second}
 	return &http.Client{
 		Timeout: webFetchTimeout,
-		Transport: &http.Transport{
-			Proxy: nil,
-			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-				host, port, err := net.SplitHostPort(addr)
-				if err != nil {
-					return nil, err
-				}
-				ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
-				if err != nil || len(ips) == 0 {
-					return nil, fmt.Errorf("resolve host failed")
-				}
-				for _, ip := range ips {
-					if !IsPublicIP(ip.IP) {
-						return nil, domain.NewError(domain.ErrForbiddenOrigin, "blocked private or loopback network target")
-					}
-				}
-				return dialer.DialContext(ctx, network, net.JoinHostPort(ips[0].IP.String(), port))
-			},
-		},
+		Transport: ssrftransport.New(4*time.Second, IsPublicIP, func(net.IP) error {
+			return domain.NewError(domain.ErrForbiddenOrigin, "blocked private or loopback network target")
+		}),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= maxWebRedirects {
 				return fmt.Errorf("too many redirects")
@@ -171,6 +155,57 @@ func (s *Service) CaptureSnippet(ctx context.Context, req apitypes.CaptureSnippe
 	return SnippetResult{Asset: asset, Deduplicated: dup, AutoTags: autoTags}, err
 }
 
+// URLRefreshResult contains metadata fetched from an asset's source URL.
+type URLRefreshResult struct {
+	Title, Summary, Excerpt string
+	AutoTags                []string
+	Fetched                 bool
+	FetchNote               string
+	BodyMarkdown            string
+}
+
+// CaptureRefresh re-fetches a web asset source and extracts local metadata.
+func (s *Service) CaptureRefresh(ctx context.Context, sourceURL, currentTitle string) (URLRefreshResult, error) {
+	u, err := ValidatePublicURL(sourceURL)
+	if err != nil {
+		return URLRefreshResult{}, err
+	}
+	r := URLRefreshResult{}
+	raw, err := s.fetchPublicHTML(ctx, u.String())
+	if err != nil {
+		if apiErr, ok := domain.AsAPIError(err); ok && apiErr.Code == domain.ErrForbiddenOrigin {
+			return r, apiErr
+		}
+		r.FetchNote = "Source page unavailable"
+		return r, nil
+	}
+	title, desc, body := extractHTMLToMarkdown(raw)
+	title = strings.TrimSpace(title)
+	if title == "" {
+		title = strings.TrimSpace(currentTitle)
+	}
+	if title == "" {
+		title = strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.") + u.Path
+	}
+	summary := strings.TrimSpace(desc)
+	if summary == "" {
+		summary = SummarizeLocal(title, body)
+	}
+	excerpt := makeExcerpt(body, maxThoughtRunes)
+	if excerpt == "" {
+		excerpt = makeExcerpt(summary, maxThoughtRunes)
+	}
+	host := strings.ToLower(strings.TrimPrefix(u.Hostname(), "www."))
+	r.Title, r.Summary, r.Excerpt = domain.RedactSensitiveText(title), domain.RedactSensitiveText(summary), domain.RedactSensitiveText(excerpt)
+	r.BodyMarkdown = domain.RedactSensitiveText(body)
+	if tag := siteTagForHost(host); tag != "" {
+		r.AutoTags = append(r.AutoTags, tag)
+	}
+	r.AutoTags = dedupeStrings(append(r.AutoTags, SuggestTagsLocal(r.Title, r.BodyMarkdown, "markdown", u.String(), nil)...))
+	r.Fetched = true
+	return r, nil
+}
+
 type URLResult struct {
 	Asset        domain.Asset
 	Deduplicated bool
@@ -256,22 +291,38 @@ func (s *Service) CaptureURL(ctx context.Context, req apitypes.CaptureURLRequest
 }
 
 func (s *Service) fetchPublicHTML(ctx context.Context, rawURL string) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
-	if err != nil {
-		return "", err
+	current := rawURL
+	for hop := 0; hop <= 2; hop++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, current, nil)
+		if err != nil {
+			return "", err
+		}
+		req.Header.Set("User-Agent", "WeftClipper/0.8 (+https://weft.local)")
+		req.Header.Set("Accept", "text/html,application/xhtml+xml,text/plain;q=0.9")
+		resp, err := s.httpClient.Do(req)
+		if err != nil {
+			return "", err
+		}
+		raw, readErr := io.ReadAll(io.LimitReader(resp.Body, maxWebBodyBytes))
+		_ = resp.Body.Close()
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return "", fmt.Errorf("upstream status %d", resp.StatusCode)
+		}
+		if readErr != nil {
+			return "", readErr
+		}
+		body := string(raw)
+		if nextURL, ok := ssrftransport.MetaRefreshTarget(current, body); ok && hop < 2 {
+			validated, vErr := ValidatePublicURL(nextURL)
+			if vErr != nil {
+				return "", vErr
+			}
+			current = validated.String()
+			continue
+		}
+		return body, nil
 	}
-	req.Header.Set("User-Agent", "WeftClipper/0.8 (+https://weft.local)")
-	req.Header.Set("Accept", "text/html,application/xhtml+xml,text/plain;q=0.9")
-	resp, err := s.httpClient.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", fmt.Errorf("upstream status %d", resp.StatusCode)
-	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxWebBodyBytes))
-	return string(raw), err
+	return "", fmt.Errorf("too many meta refreshes")
 }
 
 type ThoughtResult struct {

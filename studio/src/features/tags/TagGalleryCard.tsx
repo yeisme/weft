@@ -194,6 +194,7 @@ export function TagGalleryCard({
         }
       }}
       data-testid={`tag-gallery-card-${tag.key}`}
+      data-count={tag.count}
       data-selected={selected ? 'true' : undefined}
       data-group={groupName ?? undefined}
       onContextMenu={(e) => ctxMenu.openMenu(e)}
@@ -224,7 +225,7 @@ export function TagGalleryCard({
                 if (e.key === 'Enter') void submitRename()
                 if (e.key === 'Escape') setMode('idle')
               }}
-              className="h-6 min-w-0 flex-1 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] px-2 text-xs focus:outline-none"
+              className="h-6 min-w-0 flex-1 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] px-2 text-xs"
             />
             <Button size="xs" variant="primary" onClick={() => void submitRename()}>
               {t('common.save')}
@@ -241,7 +242,7 @@ export function TagGalleryCard({
                 if (e.key === 'Escape') setMode('idle')
               }}
               placeholder={t('tags.mergeInto')}
-              className="h-6 min-w-0 flex-1 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] px-2 text-xs focus:outline-none"
+              className="h-6 min-w-0 flex-1 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] px-2 text-xs"
             />
             <Button size="xs" variant="primary" onClick={() => void submitMerge()}>
               {t('tags.merge')}

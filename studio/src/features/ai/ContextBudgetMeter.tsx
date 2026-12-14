@@ -17,7 +17,7 @@ export function ContextBudgetMeter({
   className?: string
 }) {
   const t = useM20ShellAiT()
-  if (text.length === 0 && entitiesCount === 0) return null
+  if (text.length <= 400 && entitiesCount < 2) return null
 
   const tokens = estimateContextTokens(text, entitiesCount)
   const nearLimit = tokens >= TOKEN_BUDGET_WARN

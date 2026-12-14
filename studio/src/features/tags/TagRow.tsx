@@ -61,7 +61,8 @@ export function TagRow({
   return (
     <div
       data-testid={`tag-row-${tag.key}`}
-      className="grid grid-cols-[minmax(0,1.5fr)_160px_80px_196px] items-center gap-3 px-3.5 py-2.5 text-xs transition-colors hover:bg-[var(--bg-hover)]"
+      data-count={tag.count}
+      className="grid grid-cols-[minmax(0,1.5fr)_160px_80px_196px] items-center gap-3 px-3.5 py-2.5 text-xs transition-colors duration-[var(--dur-micro)] hover:bg-[var(--bg-hover)]"
     >
       <div className="min-w-0">
         {mode === 'rename' ? (
@@ -74,7 +75,7 @@ export function TagRow({
                 if (e.key === 'Enter') void submitRename()
                 if (e.key === 'Escape') setMode('idle')
               }}
-              className="h-6 w-40 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] px-2 text-xs focus:outline-none"
+              className="h-6 w-40 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] px-2 text-xs"
             />
             <Button size="xs" variant="primary" onClick={() => void submitRename()}>
               {t('common.save')}
@@ -85,6 +86,7 @@ export function TagRow({
             <span className="text-[var(--ink-3)]">#{tag.key} ⇒</span>
             <input
               autoFocus
+              data-testid={`tag-row-merge-input-${tag.key}`}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
@@ -92,9 +94,14 @@ export function TagRow({
                 if (e.key === 'Escape') setMode('idle')
               }}
               placeholder={t('tags.mergeInto')}
-              className="h-6 w-32 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] px-2 text-xs focus:outline-none"
+              className="h-6 w-32 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] px-2 text-xs"
             />
-            <Button size="xs" variant="primary" onClick={() => void submitMerge()}>
+            <Button
+              size="xs"
+              variant="primary"
+              data-testid={`tag-row-merge-submit-${tag.key}`}
+              onClick={() => void submitMerge()}
+            >
               {t('tags.merge')}
             </Button>
           </div>
@@ -173,7 +180,7 @@ export function TagRow({
           title={ct('tags.filterTag')}
           aria-label={ct('tags.filterTag')}
           onClick={onFilter}
-          className="rounded-[6px] p-1 text-[var(--ink-3)] hover:bg-[var(--bg-active)] hover:text-[var(--ink)] cursor-pointer"
+          className="rounded-[6px] p-1 max-md:min-h-11 max-md:min-w-11 max-md:inline-flex max-md:items-center max-md:justify-center text-[var(--ink-3)] hover:bg-[var(--bg-active)] hover:text-[var(--ink)] cursor-pointer"
         >
           <Filter className="h-3.5 w-3.5" />
         </button>
@@ -184,7 +191,7 @@ export function TagRow({
               title={tag.pinned ? t('tags.unpin') : t('tags.pin')}
               aria-label={tag.pinned ? t('tags.unpin') : t('tags.pin')}
               onClick={() => void onTogglePin()}
-              className={`rounded-[6px] p-1 cursor-pointer ${
+              className={`rounded-[6px] p-1 max-md:min-h-11 max-md:min-w-11 max-md:inline-flex max-md:items-center max-md:justify-center cursor-pointer ${
                 tag.pinned
                   ? 'text-[var(--star)] hover:bg-[var(--bg-active)]'
                   : 'text-[var(--ink-3)] hover:bg-[var(--bg-active)] hover:text-[var(--ink)]'
@@ -200,7 +207,7 @@ export function TagRow({
                 setMode('rename')
                 setDraft(tag.key)
               }}
-              className="rounded-[6px] p-1 text-[var(--ink-3)] hover:bg-[var(--bg-active)] hover:text-[var(--ink)] cursor-pointer"
+              className="rounded-[6px] p-1 max-md:min-h-11 max-md:min-w-11 max-md:inline-flex max-md:items-center max-md:justify-center text-[var(--ink-3)] hover:bg-[var(--bg-active)] hover:text-[var(--ink)] cursor-pointer"
             >
               <Pencil className="h-3.5 w-3.5" />
             </button>
@@ -208,11 +215,12 @@ export function TagRow({
               type="button"
               title={t('tags.merge')}
               aria-label={t('tags.merge')}
+              data-testid={`tag-row-merge-${tag.key}`}
               onClick={() => {
                 setMode('merge')
                 setDraft('')
               }}
-              className="rounded-[6px] p-1 text-[var(--ink-3)] hover:bg-[var(--bg-active)] hover:text-[var(--ink)] cursor-pointer"
+              className="rounded-[6px] p-1 max-md:min-h-11 max-md:min-w-11 max-md:inline-flex max-md:items-center max-md:justify-center text-[var(--ink-3)] hover:bg-[var(--bg-active)] hover:text-[var(--ink)] cursor-pointer"
             >
               <GitMerge className="h-3.5 w-3.5" />
             </button>
@@ -221,7 +229,7 @@ export function TagRow({
               title={t('common.delete')}
               aria-label={t('common.delete')}
               onClick={() => void onDelete()}
-              className="rounded-[6px] p-1 text-[var(--ink-3)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] cursor-pointer"
+              className="rounded-[6px] p-1 max-md:min-h-11 max-md:min-w-11 max-md:inline-flex max-md:items-center max-md:justify-center text-[var(--ink-3)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] cursor-pointer"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>

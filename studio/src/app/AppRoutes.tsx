@@ -1,8 +1,11 @@
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
-import { LibraryPage } from '../features/vault/LibraryPage'
+import { Skeleton } from '../components/ui/Skeleton'
 import { AppShell } from './AppShell'
 
+const LibraryPage = lazy(() =>
+  import('../features/vault/LibraryPage').then((m) => ({ default: m.LibraryPage })),
+)
 const TagsPage = lazy(() =>
   import('../features/tags/TagsPage').then((m) => ({ default: m.TagsPage })),
 )
@@ -30,11 +33,24 @@ const AiHubPage = lazy(() =>
 
 const SyncCenterPage = lazy(() => import('../features/sync/SyncCenterPage'))
 const MusicPage = lazy(() => import('../features/music/MusicPage').then((m) => ({ default: m.MusicPage })))
+const SharedDocumentPage = lazy(() =>
+  import('../features/share/SharedDocumentPage').then((m) => ({ default: m.SharedDocumentPage })),
+)
 
 function RouteFallback() {
   return (
-    <div className="flex h-full items-center justify-center text-xs text-[var(--ink-3)]">
-      Loading…
+    <div
+      aria-busy="true"
+      data-testid="route-loading"
+      className="flex h-full min-h-0 flex-col gap-4 bg-[var(--bg-canvas)] p-4 sm:p-6"
+    >
+      <Skeleton shape="line" w="28%" h={16} />
+      <Skeleton shape="line" w="52%" h={11} />
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {[0, 1, 2, 3, 4, 5].map((item) => (
+          <Skeleton key={item} shape="block" h={124} />
+        ))}
+      </div>
     </div>
   )
 }
@@ -42,9 +58,31 @@ function RouteFallback() {
 export function StudioRoutes() {
   return (
     <Routes>
+      <Route
+        path="/s/:token"
+        element={
+          <Suspense fallback={<RouteFallback />}>
+            <SharedDocumentPage />
+          </Suspense>
+        }
+      />
       <Route element={<AppShell />}>
-        <Route index element={<LibraryPage />} />
-        <Route path="/library" element={<LibraryPage />} />
+        <Route
+          index
+          element={
+            <Suspense fallback={<RouteFallback />}>
+              <LibraryPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/library"
+          element={
+            <Suspense fallback={<RouteFallback />}>
+              <LibraryPage />
+            </Suspense>
+          }
+        />
         <Route
           path="/search"
           element={

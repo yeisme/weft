@@ -2,64 +2,24 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Check, ChevronDown, FolderKanban, LayoutDashboard, Loader2, Plus } from 'lucide-react'
 import type { CanvasBoardSummaryDTO } from '../../api/endpoints/canvas'
 import type { TopicDTO } from '../../api/endpoints/topics'
+import type { CreatorProjectDTO } from '../../api/types.gen'
+import { getStageColor } from '../../design/stageColors'
+import { useI18n } from '../../i18n'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
+import {
+  normalizeCustomBoardId,
+  resolveCanvasBoardMeta,
+  type ResolvedBoardMeta,
+} from './canvasBoardMeta'
 
-export interface ResolvedBoardMeta {
-  boardId: string
-  label: string
-  kind: 'default' | 'topic' | 'custom'
-  color: string
-  topicId?: string
-}
-
-export function resolveCanvasBoardMeta(
-  boardId: string,
-  topics: readonly TopicDTO[],
-  defaultLabel: string,
-): ResolvedBoardMeta {
-  const clean = boardId.trim() || 'default'
-  if (clean === 'default') {
-    return { boardId: 'default', label: defaultLabel, kind: 'default', color: 'var(--signal)' }
-  }
-  if (clean.startsWith('topic:')) {
-    const topicId = clean.slice('topic:'.length)
-    const found = topics.find((tp) => tp.id === topicId)
-    return {
-      boardId: clean,
-      label: found?.name || topicId,
-      kind: 'topic',
-      color: found?.color || 'var(--signal)',
-      topicId,
-    }
-  }
-  const display = clean.startsWith('custom:') ? clean.slice('custom:'.length) : clean
-  return {
-    boardId: clean,
-    label: display || defaultLabel,
-    kind: 'custom',
-    color: 'var(--ink-3)',
-  }
-}
-
-export function normalizeCustomBoardId(rawName: string): string {
-  const cleaned = rawName
-    .trim()
-    .replace(/[/:?#]+/g, '-')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '')
-  if (!cleaned) return ''
-  if (cleaned === 'default' || cleaned.startsWith('topic:')) {
-    return `board-${cleaned.replace(/^topic:/, '')}`
-  }
-  return cleaned
-}
+export { normalizeCustomBoardId, resolveCanvasBoardMeta, type ResolvedBoardMeta }
 
 export interface CanvasBoardSelectorProps {
   activeBoardId: string
   activeNodeCount?: number
   boards: readonly CanvasBoardSummaryDTO[]
   topics: readonly TopicDTO[]
+  projects?: readonly CreatorProjectDTO[]
   readOnly: boolean
   hydrating?: boolean
   onSelectBoard: (boardId: string) => void
@@ -70,10 +30,12 @@ export function CanvasBoardSelector({
   activeNodeCount,
   boards,
   topics,
+  projects = [],
   readOnly,
   hydrating = false,
   onSelectBoard,
 }: CanvasBoardSelectorProps) {
+  const { t } = useI18n()
   const { st } = useM13SpatialT()
   const [open, setOpen] = useState(false)
   const [newName, setNewName] = useState('')
@@ -109,18 +71,18 @@ export function CanvasBoardSelector({
   }, [activeBoardId, activeNodeCount, boards])
 
   const activeMeta = useMemo(
-    () => resolveCanvasBoardMeta(activeBoardId, topics, st('canvas.boardDefault')),
-    [activeBoardId, st, topics],
+    () => resolveCanvasBoardMeta(activeBoardId, topics, st('canvas.boardDefault'), projects),
+    [activeBoardId, projects, st, topics],
   )
 
   const customBoards = useMemo(() => {
     const list = boards.filter(
-      (b) => b.board_id !== 'default' && !b.board_id.startsWith('topic:'),
+      (b) =>
+        b.board_id !== 'default' &&
+        !b.board_id.startsWith('topic:') &&
+        !b.board_id.startsWith('project:'),
     )
-    if (
-      activeMeta.kind === 'custom' &&
-      !list.some((b) => b.board_id === activeBoardId)
-    ) {
+    if (activeMeta.kind === 'custom' && !list.some((b) => b.board_id === activeBoardId)) {
       return [
         {
           board_id: activeBoardId,
@@ -191,6 +153,7 @@ export function CanvasBoardSelector({
         <div
           data-testid="canvas-board-selector-popover"
           role="menu"
+          style={{ zIndex: 'var(--z-canvas-popover)' }}
           className="absolute right-0 top-full z-[82] mt-1.5 max-h-[70vh] w-72 overflow-y-auto rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--shadow-float)]"
         >
           {/* Main default board */}
@@ -258,6 +221,55 @@ export function CanvasBoardSelector({
                         {typeof nodeCount === 'number' && nodeCount > 0
                           ? st('canvas.boardNodeCount', { count: nodeCount })
                           : st('canvas.boardModuleCount', { count: modCount })}
+                      </span>
+                      {isActive && <Check className="h-3 w-3 text-[var(--signal)]" />}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
+          {/* Build Project boards */}
+          <div className="mt-2 border-t border-[var(--line)] px-2 pb-1 pt-2 text-[10px] font-semibold tracking-wider text-[var(--ink-3)] uppercase">
+            {st('canvas.boardSectionProjects')}
+          </div>
+          {projects.length === 0 ? (
+            <div className="px-2.5 py-1.5 text-[11px] text-[var(--ink-3)]">
+              {st('canvas.boardEmptyProjects')}
+            </div>
+          ) : (
+            <div className="space-y-0.5">
+              {projects.map((project) => {
+                const targetId = `project:${project.id}`
+                const isActive = activeBoardId === targetId
+                const nodeCount = countsByBoard.get(targetId)
+                const accent = getStageColor(project.stage)
+                return (
+                  <button
+                    key={project.id}
+                    type="button"
+                    role="menuitem"
+                    data-testid={`canvas-board-option-${targetId}`}
+                    onClick={() => handleSelect(targetId)}
+                    className={`flex w-full items-center justify-between gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-[var(--signal-bg)] font-semibold text-[var(--signal)]'
+                        : 'text-[var(--ink)] hover:bg-[var(--bg-hover)]'
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: accent }}
+                      />
+                      <span className="truncate">{project.title}</span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1.5 font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
+                      <span>
+                        {typeof nodeCount === 'number' && nodeCount > 0
+                          ? st('canvas.boardNodeCount', { count: nodeCount })
+                          : t(`stage.${project.stage}` as const)}
                       </span>
                       {isActive && <Check className="h-3 w-3 text-[var(--signal)]" />}
                     </span>

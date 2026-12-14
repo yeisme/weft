@@ -6,6 +6,7 @@ import { DocumentPropertiesPanel } from '../../components/markdown/DocumentPrope
 import { LiveMarkdownEditor } from '../../components/markdown/LiveMarkdownEditor'
 import { MarkdownMentionPopover } from '../../components/markdown/MarkdownMentionPopover'
 import { MarkdownOutlineRail } from '../../components/markdown/MarkdownOutlineRail'
+import { MarkdownSourceEditor } from '../../components/markdown/MarkdownSourceEditor'
 import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
 import { MobileBottomSheet } from '../../components/ui/MobileBottomSheet'
 import { useI18n } from '../../i18n'
@@ -74,16 +75,20 @@ function LiveStatusBar({
 
   return (
     <>
-      <DocumentStatusBar
-        doc={draft.doc}
-        projectId={draft.projectId}
-        linkedAssets={linkedAssets}
-        saveState={draft.saveState}
-        outlineOpen={outlineOpen}
-        onToggleOutline={onToggleOutline}
-        backlinksOpen={isMobile ? sheetOpen : documentPanelOpen}
-        onToggleBacklinks={toggleBacklinks}
-      />
+      {/* Same meta-strip contract as the Preview renderer (`weft-md-meta-strip`), so document state is
+          discoverable in Live mode too: count · reading time · checklist progress · outline toggle. */}
+      <div data-testid="weft-md-meta-strip" className="contents">
+        <DocumentStatusBar
+          doc={draft.doc}
+          projectId={draft.projectId}
+          linkedAssets={linkedAssets}
+          saveState={draft.saveState}
+          outlineOpen={outlineOpen}
+          onToggleOutline={onToggleOutline}
+          backlinksOpen={isMobile ? sheetOpen : documentPanelOpen}
+          onToggleBacklinks={toggleBacklinks}
+        />
+      </div>
       {isMobile && (
         <MobileBottomSheet
           open={sheetOpen}
@@ -164,7 +169,7 @@ export function ProjectDocumentBody({
                   open={outlineOpen}
                   onOpenChange={setOutlineOpen}
                   side="left"
-                  className="hidden lg:flex"
+                  className="hidden md:flex"
                 />
                 <LiveStatusBar
                   draft={draft}
@@ -247,14 +252,12 @@ function SplitPanes({
       }`}
     >
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--bg-canvas)] weft-paper">
-        <textarea
-          ref={textareaRef}
-          data-testid="build-blueprint-textarea"
+        <MarkdownSourceEditor
+          textareaRef={textareaRef}
           value={doc}
           disabled={readOnly}
-          onChange={(e) => editSource(e.target.value)}
+          onChange={editSource}
           placeholder={t('build.blueprintPlaceholder')}
-          className="h-full min-h-0 w-full flex-1 resize-none bg-transparent px-5 pt-4 pb-24 font-mono text-xs leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
         />
         <MarkdownMentionPopover textareaRef={textareaRef} value={doc} onChange={editSource} projectAssets={draft.projectAssets} disabled={readOnly} />
       </div>

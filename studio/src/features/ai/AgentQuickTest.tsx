@@ -88,14 +88,14 @@ export function AgentQuickTest({ agent, onClose }: AgentQuickTestProps) {
               ? {
                   ...prev,
                   status: evt.payload.status,
-                  error: evt.payload.error || prev.error,
+                  error: evt.payload.error ? t('common.actionFailed') : prev.error,
                 }
               : prev,
           )
         }
       }
     })
-  }, [])
+  }, [t])
 
   const handleRun = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -151,13 +151,13 @@ export function AgentQuickTest({ agent, onClose }: AgentQuickTestProps) {
       })
       void qc.invalidateQueries({ queryKey: acpQueryKeys.sessions })
       if (finalStatus !== 'running') setRunning(false)
-    } catch (err) {
+    } catch {
       setRunning(false)
       setResult({
         reply: '',
         latencyMs: Math.max(1, Math.round(performance.now() - startTimeRef.current)),
         status: 'failed',
-        error: err instanceof Error ? err.message : String(err),
+        error: t('common.actionFailed'),
       })
     }
   }
@@ -209,7 +209,9 @@ export function AgentQuickTest({ agent, onClose }: AgentQuickTestProps) {
           className="space-y-1.5 rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5"
         >
           <div className="flex items-center justify-between gap-2 text-[10px] text-[var(--ink-3)]">
-            <Badge tone={result.error ? 'danger' : result.providerMode === 'live_llm' ? 'signal' : 'ok'}>
+            <Badge
+              tone={result.error ? 'danger' : result.providerMode === 'live_llm' ? 'signal' : 'ok'}
+            >
               {result.error
                 ? t('agentMgr.statusError')
                 : formatProviderMode(result.providerMode ?? agent.kind, t)}

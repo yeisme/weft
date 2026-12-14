@@ -29,6 +29,7 @@ interface RemoteNodeCardProps {
   checking: boolean
   revoking: boolean
   confirmingDelete: boolean
+  bindDisabled?: boolean
   onBind: (node: RemoteAcpNodeDTO) => void
   onHealth: (node: RemoteAcpNodeDTO) => void
   onRevoke: (node: RemoteAcpNodeDTO) => void
@@ -41,6 +42,7 @@ export function RemoteNodeCard({
   checking,
   revoking,
   confirmingDelete,
+  bindDisabled = false,
   onBind,
   onHealth,
   onRevoke,
@@ -50,7 +52,7 @@ export function RemoteNodeCard({
   const st = formatNodeState(node.state, t)
   const transportLabel =
     node.transport === 'wss' ? t('remoteAcp.transportWss') : t('remoteAcp.transportHttpsSse')
-  const canBind = !daemonReadonly && node.state === 'online'
+  const canBind = !daemonReadonly && !bindDisabled && node.state === 'online'
 
   return (
     <div

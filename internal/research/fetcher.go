@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/ssrftransport"
 )
 
 const (
@@ -45,28 +46,9 @@ type Fetcher struct {
 
 // NewFetcher constructs a production SSRF-guarded URL fetcher (12s timeout, 1 MiB cap).
 func NewFetcher() *Fetcher {
-	dialer := &net.Dialer{Timeout: 5 * time.Second, KeepAlive: 15 * time.Second}
 	cli := &http.Client{
-		Timeout: DefaultTimeout,
-		Transport: &http.Transport{
-			Proxy: nil,
-			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-				host, port, err := net.SplitHostPort(addr)
-				if err != nil {
-					return nil, err
-				}
-				ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
-				if err != nil || len(ips) == 0 {
-					return nil, fmt.Errorf("DNS resolution failed")
-				}
-				for _, ip := range ips {
-					if !IsPublicIP(ip.IP) {
-						return nil, domain.NewError(domain.ErrForbiddenOrigin, "blocked non-public IP target")
-					}
-				}
-				return dialer.DialContext(ctx, network, net.JoinHostPort(ips[0].IP.String(), port))
-			},
-		},
+		Timeout:   DefaultTimeout,
+		Transport: ssrftransport.New(5*time.Second, IsPublicIP, func(net.IP) error { return domain.NewError(domain.ErrForbiddenOrigin, "blocked non-public IP target") }),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= maxFetchRedirects {
 				return domain.NewError(domain.ErrForbiddenOrigin, "too many redirects")
@@ -143,48 +125,66 @@ func (f *Fetcher) FetchURL(ctx context.Context, rawURL string) (FetchedPage, err
 	if f == nil {
 		f = NewFetcher()
 	}
-	var parsed *url.URL
-	var err error
-	if f.allowPrivateForTest {
-		parsed, err = url.Parse(strings.TrimSpace(rawURL))
-		if err != nil || parsed.Hostname() == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-			return FetchedPage{}, domain.NewError(domain.ErrForbiddenOrigin, "only http and https URLs are allowed")
+	validate := func(candidate string) (*url.URL, error) {
+		if f.allowPrivateForTest {
+			parsed, err := url.Parse(strings.TrimSpace(candidate))
+			if err != nil || parsed.Hostname() == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+				return nil, domain.NewError(domain.ErrForbiddenOrigin, "only http and https URLs are allowed")
+			}
+			return parsed, nil
 		}
-	} else {
-		parsed, err = ValidatePublicURL(rawURL)
-		if err != nil {
-			return FetchedPage{}, err
+		return ValidatePublicURL(candidate)
+	}
+	parsed, err := validate(rawURL)
+	if err != nil {
+		return FetchedPage{}, err
+	}
+
+	var rawText, ct string
+	var statusCode int
+	currentURL := parsed
+	for hop := 0; hop <= 2; hop++ {
+		req, rErr := http.NewRequestWithContext(ctx, http.MethodGet, currentURL.String(), nil)
+		if rErr != nil {
+			return FetchedPage{}, rErr
 		}
-	}
+		req.Header.Set("User-Agent", "WeftResearchDaemon/1.3 (+local-first)")
+		req.Header.Set("Accept", "text/html,application/xhtml+xml,text/plain,text/markdown;q=0.9,*/*;q=0.5")
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, parsed.String(), nil)
-	if err != nil {
-		return FetchedPage{}, err
-	}
-	req.Header.Set("User-Agent", "WeftResearchDaemon/1.3 (+local-first)")
-	req.Header.Set("Accept", "text/html,application/xhtml+xml,text/plain,text/markdown;q=0.9,*/*;q=0.5")
+		resp, dErr := f.client.Do(req)
+		if dErr != nil {
+			return FetchedPage{}, dErr
+		}
+		bodyBytes, readErr := io.ReadAll(io.LimitReader(resp.Body, MaxFetchBodyBytes))
+		statusCode = resp.StatusCode
+		ct = strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Type")))
+		_ = resp.Body.Close()
 
-	resp, err := f.client.Do(req)
-	if err != nil {
-		return FetchedPage{}, err
+		if statusCode < 200 || statusCode >= 300 {
+			return FetchedPage{}, fmt.Errorf("HTTP %d", statusCode)
+		}
+		if readErr != nil {
+			return FetchedPage{}, readErr
+		}
+		rawText = string(bodyBytes)
+		if (strings.Contains(ct, "html") || looksLikeHTML(rawText)) && hop < 2 {
+			if nextURL, ok := ssrftransport.MetaRefreshTarget(currentURL.String(), rawText); ok {
+				nextParsed, vErr := validate(nextURL)
+				if vErr != nil {
+					return FetchedPage{}, vErr
+				}
+				currentURL = nextParsed
+				continue
+			}
+		}
+		break
 	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return FetchedPage{}, fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-
-	bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, MaxFetchBodyBytes))
-	if err != nil {
-		return FetchedPage{}, err
-	}
-	ct := strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Type")))
-	rawText := string(bodyBytes)
+	parsed = currentURL
 
 	page := FetchedPage{
 		URL:         parsed.String(),
 		ContentType: ct,
-		StatusCode:  resp.StatusCode,
+		StatusCode:  statusCode,
 	}
 	if strings.Contains(ct, "html") || looksLikeHTML(rawText) {
 		page.Title = extractHTMLTitle(rawText)

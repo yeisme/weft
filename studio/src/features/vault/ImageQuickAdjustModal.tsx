@@ -6,6 +6,7 @@ import type { AssetDTO } from '../../api/types.gen'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { useM20VaultT } from '../../i18n/m20VaultCopy'
+import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { triggerBlobDownload } from './batchExportZip'
@@ -35,6 +36,7 @@ export function ImageQuickAdjustModal({
   onSavedCopy,
 }: ImageQuickAdjustModalProps) {
   const v = useM20VaultT()
+  const { t } = useI18n()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
 
@@ -134,8 +136,8 @@ export function ImageQuickAdjustModal({
       pushToast({ tone: 'success', title: v('adjust.savedCopy') })
       onSavedCopy?.(res.asset)
       onClose()
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setSaving(false)
     }

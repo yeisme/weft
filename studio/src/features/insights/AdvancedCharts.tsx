@@ -151,7 +151,7 @@ export function InteractiveRingChart({
                     onMouseEnter={() => setHoveredKey(arc.key)}
                     onMouseLeave={() => setHoveredKey(null)}
                     onClick={() => onSelectQuery(arc.query)}
-                    className="cursor-pointer transition-all duration-150"
+                    className="cursor-pointer transition-all duration-[var(--dur-micro)]"
                   >
                     <title>{`${arc.label}: ${arc.count} (${arc.pct}%)`}</title>
                   </path>

@@ -194,6 +194,18 @@ describe('#09 · frameless editorial cards', () => {
     expect(surface.className).toContain('rounded-[inherit]')
   })
 
+  it('caps the media caption at five palette dots and paints stars from --star', () => {
+    const manyColours = ['#ab5a4a', '#5e6fb5', '#3a8753', '#bc7c40', '#997bc4', '#c36e87', '#1c9f8f']
+    renderTile({ ...IMAGE, id: 'ast_seven', blob: { ...imageBlob, palette: manyColours } })
+    const caption = screen.getByTestId('image-caption-ast_seven')
+    const dots = Array.from(caption.querySelectorAll<HTMLElement>('span[style*="background-color"]'))
+    // One stage dot plus at most five palette dots, whatever the extracted palette length.
+    expect(dots).toHaveLength(6)
+    // Star yellow comes from the theme token, never a literal hex.
+    expect(caption.innerHTML).not.toMatch(/e2b24f/i)
+    expect(screen.getByTestId('tile-rating-ast_seven').className).toContain('text-[var(--star)]')
+  })
+
   it('renders the paper note, ink-stage code and magazine bookmark cards', () => {
     const { container, unmount } = renderTile(NOTE)
     const paper = container.querySelector('[style*="--star) 5%"]') as HTMLElement
@@ -414,6 +426,20 @@ describe('#14 · colour spectrum ribbon and swatch copy', () => {
     expect(screen.getByTestId('ribbon-hue-30')).toHaveAttribute('aria-label', '色相 30°，约 9 项')
     expect(screen.getByTestId('ribbon-tone-mono')).toHaveTextContent('单色')
   })
+
+  it('shows a retry state when colour facets fail instead of implying an empty spectrum', async () => {
+    mockFetch().mockResolvedValue(
+      new Response(JSON.stringify({ error: 'facets unavailable' }), { status: 503 }),
+    )
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <LibraryColorRibbon query="" onChangeQuery={vi.fn()} />
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByTestId('library-color-ribbon-retry')).toHaveTextContent('Retry colour data')
+    fireEvent.click(screen.getByTestId('library-color-ribbon-toggle'))
+    expect(screen.getByTestId('library-color-ribbon-error')).toHaveTextContent('Colour data is unavailable.')
+  })
 })
 
 describe('#16 · Quick Look 2.0', () => {
@@ -475,6 +501,16 @@ describe('#16 · Quick Look 2.0', () => {
     expect(onQuickRate).toHaveBeenCalledWith(IMAGE, 0)
 
     fireEvent.click(screen.getByTestId('lightbox-zoom-pill'))
+    expect(screen.getByTestId('image-zoom-readout')).toHaveTextContent('100%')
+  })
+
+  it('exposes an explicit zoom reset control beside the zoom steppers', () => {
+    mockFetch()
+    renderLightbox(IMAGE)
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
+    expect(screen.getByTestId('image-zoom-readout')).toHaveTextContent('125%')
+    // The bare `0` key only clears the rating, so reset lives on its own labelled control.
+    fireEvent.click(screen.getByRole('button', { name: 'Reset zoom (⌘0)' }))
     expect(screen.getByTestId('image-zoom-readout')).toHaveTextContent('100%')
   })
 

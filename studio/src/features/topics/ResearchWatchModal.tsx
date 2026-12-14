@@ -19,7 +19,6 @@ import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useI18n } from '../../i18n'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { useUIStore } from '../../state/ui'
-
 export interface ResearchWatchModalProps {
   open: boolean
   targetKind: ResearchTargetKind
@@ -32,7 +31,6 @@ export interface ResearchWatchModalProps {
   onSaved?: (watch: ResearchWatchDTO) => void
   onDeleted?: (id: string) => void
 }
-
 function parseLines(raw: string): string[] {
   return Array.from(
     new Set(
@@ -43,7 +41,6 @@ function parseLines(raw: string): string[] {
     ),
   )
 }
-
 function parseKeywords(raw: string): string[] {
   return Array.from(
     new Set(
@@ -54,7 +51,6 @@ function parseKeywords(raw: string): string[] {
     ),
   )
 }
-
 export function ResearchWatchModal({
   open,
   targetKind,
@@ -72,25 +68,23 @@ export function ResearchWatchModal({
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
   const openAuthModal = useUIStore((s) => s.openAuthModal)
-  const license = useQuery(licenseQuery)
-
+  const license = useQuery({ ...licenseQuery, retry: false })
   const [name, setName] = useState(watch?.name ?? defaultName)
   const [urlsText, setUrlsText] = useState((watch?.urls ?? defaultUrls).join('\n'))
   const [keywordsText, setKeywordsText] = useState((watch?.keywords ?? []).join(', '))
   const [prompt, setPrompt] = useState(watch?.prompt ?? '')
   const [schedule, setSchedule] = useState<ResearchSchedule>(watch?.schedule ?? 'daily')
-  const [agentId, setAgentId] = useState(watch?.agent_id || 'weft-byok')
+  const [agentId, setAgentId] = useState(watch?.agent_id || '')
   const [enabled, setEnabled] = useState(watch ? watch.enabled : true)
   const [saving, setSaving] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
-
   const agentsQuery = useQuery({
     queryKey: acpQueryKeys.agents,
     queryFn: ({ signal }) => listAcpAgents(signal),
     enabled: open,
     staleTime: 30_000,
+    retry: false,
   })
-
   useEffect(() => {
     if (!open) return
     const onKeyDown = (e: KeyboardEvent) => {
@@ -102,19 +96,15 @@ export function ResearchWatchModal({
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [onClose, open])
-
   const agentOptions = useMemo(() => {
     const enabledAgents = (agentsQuery.data?.items ?? []).filter((a) => a.enabled)
-    if (enabledAgents.length === 0) {
-      return [{ value: 'weft-byok', label: 'Weft BYOK' }]
-    }
     return enabledAgents.map((a) => ({
       value: a.slug || a.id,
       label: a.name,
       badge: a.kind === 'byok' ? 'BYOK' : 'ACP',
     }))
   }, [agentsQuery.data?.items])
-
+  const selectedAgentId = agentId || agentOptions[0]?.value || ''
   const scheduleOptions = useMemo(
     () =>
       [
@@ -125,12 +115,18 @@ export function ResearchWatchModal({
       ] as const,
     [st],
   )
-
   if (!open || typeof document === 'undefined') return null
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (readOnly || !name.trim() || saving) return
+    if (
+      readOnly ||
+      !name.trim() ||
+      saving ||
+      agentsQuery.isError ||
+      !selectedAgentId ||
+      !agentOptions.some((option) => option.value === selectedAgentId)
+    )
+      return
     setSaving(true)
     try {
       const urls = parseLines(urlsText)
@@ -142,7 +138,7 @@ export function ResearchWatchModal({
             keywords,
             prompt: prompt.trim(),
             schedule,
-            agent_id: agentId,
+            agent_id: selectedAgentId,
             enabled,
           })
         : await createResearchWatch({
@@ -153,7 +149,7 @@ export function ResearchWatchModal({
             keywords,
             prompt: prompt.trim(),
             schedule,
-            agent_id: agentId,
+            agent_id: selectedAgentId,
             enabled,
           })
       void qc.invalidateQueries({ queryKey: researchQueryKeys.watchesAll })
@@ -165,12 +161,11 @@ export function ResearchWatchModal({
       onClose()
     } catch (err) {
       if (handleProGateError(err, openAuthModal, 'max_research_watches')) return
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setSaving(false)
     }
   }
-
   const handleDelete = async () => {
     if (!watch || readOnly) return
     if (!confirmDelete) {
@@ -185,8 +180,8 @@ export function ResearchWatchModal({
       pushToast({ tone: 'success', title: st('research.deletedToast') })
       onDeleted?.(watch.id)
       onClose()
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setSaving(false)
     }
@@ -236,6 +231,22 @@ export function ResearchWatchModal({
           onSubmit={(e) => void handleSubmit(e)}
           className="max-h-[78vh] space-y-3.5 overflow-y-auto p-5 text-xs"
         >
+          {agentsQuery.isError && (
+            <div
+              data-testid="research-watch-agents-query-error"
+              role="status"
+              className="flex items-center gap-2 rounded-[10px] border border-[var(--danger)]/30 bg-[var(--danger-bg)] px-3 py-2 text-[11px] text-[var(--danger)]"
+            >
+              <span className="min-w-0 flex-1">{t('ai.dataUnavailable')}</span>
+              <button
+                type="button"
+                className="cursor-pointer font-medium underline underline-offset-2"
+                onClick={() => void agentsQuery.refetch()}
+              >
+                {t('ai.retryData')}
+              </button>
+            </div>
+          )}
           <label className="block space-y-1">
             <span className="text-[11px] font-medium text-[var(--ink-2)]">
               {st('research.fieldName')}
@@ -248,7 +259,7 @@ export function ResearchWatchModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={st('research.fieldNamePlaceholder')}
-              className="h-9 w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+              className="h-9 w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)]"
             />
           </label>
 
@@ -263,7 +274,7 @@ export function ResearchWatchModal({
               value={urlsText}
               onChange={(e) => setUrlsText(e.target.value)}
               placeholder={st('research.fieldUrlsPlaceholder')}
-              className="w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2 font-mono text-[11px] leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+              className="w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2 font-mono text-[11px] leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)]"
             />
           </label>
 
@@ -277,7 +288,7 @@ export function ResearchWatchModal({
               value={keywordsText}
               onChange={(e) => setKeywordsText(e.target.value)}
               placeholder={st('research.fieldKeywordsPlaceholder')}
-              className="h-8 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+              className="h-8 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)]"
             />
           </label>
 
@@ -292,7 +303,7 @@ export function ResearchWatchModal({
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               placeholder={st('research.fieldPromptPlaceholder')}
-              className="w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2 text-xs leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+              className="w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2 text-xs leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)]"
             />
           </label>
 
@@ -316,7 +327,7 @@ export function ResearchWatchModal({
                 {st('research.fieldAgent')}
               </span>
               <CustomSelect
-                value={agentId}
+                value={selectedAgentId}
                 onChange={setAgentId}
                 options={agentOptions}
                 disabled={readOnly}
@@ -365,7 +376,13 @@ export function ResearchWatchModal({
                   type="submit"
                   size="sm"
                   variant="primary"
-                  disabled={saving || !name.trim()}
+                  disabled={
+                    saving ||
+                    !name.trim() ||
+                    agentsQuery.isError ||
+                    !selectedAgentId ||
+                    !agentOptions.some((option) => option.value === selectedAgentId)
+                  }
                   data-testid="research-watch-submit-btn"
                 >
                   {saving ? t('common.saving') : watch ? t('common.save') : t('common.create')}

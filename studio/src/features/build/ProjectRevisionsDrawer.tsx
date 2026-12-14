@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { History, Loader2, X } from 'lucide-react'
+import { History, Loader2, RefreshCw, X } from 'lucide-react'
 import {
   historyQueryKeys,
   listProjectRevisions,
@@ -69,13 +69,16 @@ export interface ProjectRevisionsDrawerProps {
   onClose: () => void
   /** Replace the editor (and its saved baseline) with this snapshot. */
   onApply: (snapshot: RevisionSnapshot) => void
+  /** Persist the current draft before a restore replaces it, so unsaved work is never lost. */
+  onSaveCurrentDraft?: () => Promise<void>
 }
 
 /**
  * #32 Revision history drawer with `Rendered preview | Visual line diff` and a two-step restore
- * confirmation. Restores stay reversible through the unified undo stack.
+ * confirmation. Restoring first saves the current draft (the backend also snapshots it as a
+ * revision), then swaps the document; the swap stays reversible through the unified undo stack.
  */
-export function ProjectRevisionsDrawer({ open, projectId, readOnly = false, current, onClose, onApply }: ProjectRevisionsDrawerProps) {
+export function ProjectRevisionsDrawer({ open, projectId, readOnly = false, current, onClose, onApply, onSaveCurrentDraft }: ProjectRevisionsDrawerProps) {
   const { locale, t } = useI18n()
   const dt = useDocsT()
   const qc = useQueryClient()
@@ -123,6 +126,8 @@ export function ProjectRevisionsDrawer({ open, projectId, readOnly = false, curr
     const after: RevisionSnapshot = { title: rev.title, summary: rev.summary, doc: rev.markdown_doc }
     const when = formatRevisionWhen(rev.created_at, locale)
     try {
+      // Save first: the restore overwrites title / summary / body, so an unsaved draft would be lost.
+      if (onSaveCurrentDraft) await onSaveCurrentDraft()
       await restoreProjectRevision(projectId, rev.id)
       onApplyRef.current(after)
       useUndoStore.getState().push({
@@ -143,8 +148,8 @@ export function ProjectRevisionsDrawer({ open, projectId, readOnly = false, curr
       refreshRevisions()
       pushToast({ tone: 'success', title: t('revisions.restoredToast', { time: when }) })
       onClose()
-    } catch (err) {
-      pushToast({ tone: 'error', title: t('revisions.restoreFailed'), description: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('revisions.restoreFailed') })
     } finally {
       setRestoringId(null)
     }
@@ -216,7 +221,18 @@ export function ProjectRevisionsDrawer({ open, projectId, readOnly = false, curr
 
         <div className="min-h-0 flex-1 overflow-y-auto p-3">
           {query.isError ? (
-            <p className="px-2 py-6 text-center text-xs text-[var(--ink-3)]">{t('revisions.error')}</p>
+            <div className="flex flex-col items-center gap-2 px-2 py-6 text-center">
+              <p className="text-xs text-[var(--ink-3)]">{t('revisions.error')}</p>
+              <button
+                type="button"
+                data-testid="revisions-retry"
+                onClick={() => void query.refetch()}
+                className="inline-flex h-7 items-center gap-1.5 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+              >
+                <RefreshCw className="h-3 w-3" />
+                {t('common.refresh')}
+              </button>
+            </div>
           ) : query.isLoading ? (
             <p className="flex items-center justify-center gap-1.5 px-2 py-6 text-xs text-[var(--ink-3)]">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

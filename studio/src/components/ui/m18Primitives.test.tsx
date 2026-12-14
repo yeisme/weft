@@ -212,7 +212,7 @@ describe('useDockStack', () => {
     expect(wide.current.miniPlayer.island).toBe(false)
     expect(wide.current.miniPlayer.className).toContain('bottom-[4.5rem]')
     expect(wide.current.miniPlayer.className).toContain('md:bottom-[5.5rem]')
-    expect(wide.current.toastViewport.className).toContain('bottom-24')
+    expect(wide.current.toastViewport.className).toContain('bottom-[10.5rem]')
 
     const { result: narrow } = renderHook(() => useDockStack({ stageWidth: 1024 }))
     expect(narrow.current.miniPlayer.island).toBe(true)

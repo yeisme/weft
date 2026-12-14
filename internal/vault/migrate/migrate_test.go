@@ -30,8 +30,8 @@ func TestMigrationsUpDown(t *testing.T) {
 	}
 
 	ver, err := migrate.Version(ctx, db)
-	if err != nil || ver != 11 {
-		t.Fatalf("Version = (%d, %v), want (11, nil)", ver, err)
+	if err != nil || ver != 12 {
+		t.Fatalf("Version = (%d, %v), want (12, nil)", ver, err)
 	}
 
 	expectedTables := []string{
@@ -44,7 +44,7 @@ func TestMigrationsUpDown(t *testing.T) {
 		"canvas_nodes", "canvas_edges", "research_watches", "research_digests", "remote_acp_nodes",
 		"users", "oauth_providers", "workspaces", "sync_devices", "sync_oplog", "sync_conflicts",
 		"identity_claims",
-		"audio_tracks", "audio_playlists", "audio_playlist_items", "project_revisions",
+		"audio_tracks", "audio_playlists", "audio_playlist_items", "project_revisions", "project_shares",
 		"schema_migrations",
 	}
 	for _, tbl := range expectedTables {

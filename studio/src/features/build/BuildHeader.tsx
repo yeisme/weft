@@ -1,11 +1,9 @@
 import { useRef, useState } from 'react'
-import {
-  ArrowDownToLine, ArrowRight, ArrowUpToLine, Check, ChevronDown, Download, FileText, History,
-  Languages, Layers, ListChecks, Loader2, Pilcrow, Plus, Save, Search, Sparkles, Trash2,
-} from 'lucide-react'
+import { Check, ChevronDown, Download, FileText, History, Languages, ListChecks, Loader2, Pilcrow, Plus, Save, Share2 } from 'lucide-react'
 import type { TranslationDTO, TranslationLocale } from '../../api/endpoints/translate'
 import type { CreatorProjectDTO, ProjectStage } from '../../api/types.gen'
 import { BilingualBar, type BilingualViewMode } from '../../components/translation/BilingualBar'
+import { WeftIconDisplay } from '../../components/icons/IconPicker'
 import { TopBarSlot } from '../../components/ui/TopBarSlot'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
@@ -14,28 +12,20 @@ import { useM20EditorT } from '../../i18n/m20EditorCopy'
 import { useMdBuildT } from '../../i18n/mdBuildCopy'
 import { useUIStore } from '../../state/ui'
 import { LinkedAssetsPopoverButton } from './BuildHeaderPopovers'
-import {
-  BuildHeaderOverflowMenu,
-  HeaderIconBtn,
-  HeaderPopoverSurface,
-  type OverflowAction,
-} from './BuildHeaderOverflowMenu'
+import { BuildHeaderOverflowMenu, HeaderIconBtn, HeaderPopoverSurface } from './BuildHeaderOverflowMenu'
 import { BuildProjectSwitcher } from './BuildProjectSwitcher'
+import { PublishNextStep, SaveStatusBadge, StageDot } from './BuildHeaderStage'
 import { DocumentTypographyPopover } from './DocumentTypographyPopover'
+import { buildOverflowActions } from './buildOverflowActions'
 import type { BuildEditorMode, SaveState } from './useProjectDraft'
 
 export type { BuildEditorMode } from './useProjectDraft'
 
 const STAGES: readonly ProjectStage[] = ['idea', 'building', 'realized', 'monetized']
 const MODES: readonly BuildEditorMode[] = ['live', 'split', 'edit', 'preview']
-const STAGE_DOT: Record<ProjectStage, string> = {
-  idea: 'bg-[var(--ink-3)]',
-  building: 'bg-[var(--signal)]',
-  realized: 'bg-[var(--ok)]',
-  monetized: 'bg-[var(--star)]',
-}
+
 /** P1 ≥ 1280px (`xl`), P2 ≥ 1536px (`2xl`); kept mounted so every control stays reachable via `⋯`. */
-const P1 = 'hidden xl:inline-flex'
+const P1 = 'hidden 2xl:inline-flex'
 const P2 = 'hidden 2xl:inline-flex'
 /** Modes stay mounted for the desktop pill; on `<768px` they are reached through the `⋯` menu. */
 const MODE_TRACK_VISIBILITY = 'hidden md:inline-flex'
@@ -67,6 +57,8 @@ export interface BuildHeaderProps {
   bilingualView: BilingualViewMode
   onChangeBilingualView: (view: BilingualViewMode) => void
   translations: TranslationDTO[]
+  translationsUnavailable?: boolean
+  retryTranslations?: () => void
   bilingualTarget: TranslationLocale
   editorMode: BuildEditorMode
   onChangeEditorMode: (mode: BuildEditorMode) => void
@@ -85,36 +77,14 @@ export interface BuildHeaderProps {
   onScrollToBottom?: () => void
   onOpenFindReplace?: () => void
   onOpenExportModal?: () => void
+  onOpenShareModal?: () => void
 }
 
 /** No display utility here: the owner composes `hidden md:inline-flex` so the two never fight. */
 const TRACK = 'h-7 items-center gap-0.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-0.5'
 const SEG_ACTIVE = 'bg-[var(--bg-surface)] text-[var(--ink)] shadow-xs'
 const SEG_IDLE = 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-const SEG = `inline-flex h-6 items-center rounded-[var(--radius-control-sm)] px-1.5 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-40`
-
-function SaveStatusBadge({ state }: { state: SaveState }) {
-  const { ct } = useCraftT()
-  const label = state === 'saving' ? ct('build.statusSaving') : state === 'dirty' ? ct('build.statusUnsaved') : ct('build.statusSaved')
-  return (
-    <span
-      data-testid="build-save-status"
-      data-state={state}
-      className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2 text-[11px] font-medium whitespace-nowrap ${
-        state === 'dirty' ? 'border-[var(--star-border)] bg-[var(--star-bg)] text-[var(--star)]' : 'border-transparent bg-transparent text-[var(--ink-2)]'
-      }`}
-    >
-      {state === 'saving' ? (
-        <Loader2 className="h-3 w-3 animate-spin" />
-      ) : state === 'dirty' ? (
-        <span className="h-1.5 w-1.5 rounded-full bg-[var(--star)]" />
-      ) : (
-        <Check className="h-3 w-3 text-[var(--ok)]" />
-      )}
-      <span>{label}</span>
-    </span>
-  )
-}
+const SEG = `inline-flex h-6 items-center rounded-[var(--radius-control-sm)] px-1 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-40`
 
 /**
  * #25 Single-row 48px header, injected into the shell's `TopBarSlot` when mounted and rendered
@@ -136,6 +106,7 @@ export function BuildHeader(props: BuildHeaderProps) {
   const [langOpen, setLangOpen] = useState(false)
   const [assetsSignal, setAssetsSignal] = useState(0)
   const titleStuck = useUIStore((s) => s.buildScrolledPastTitle)
+  const rightWideOpen = useUIStore((s) => s.rightDrawerWidth >= 480 && ((s.rightDrawerMode === 'pinned' && s.inspectorOpen) || s.rightDrawerPeeking))
   const moreRef = useRef<HTMLButtonElement>(null)
   const stageRef = useRef<HTMLButtonElement>(null)
   const langRef = useRef<HTMLButtonElement>(null)
@@ -143,10 +114,10 @@ export function BuildHeader(props: BuildHeaderProps) {
     project, projects, switcherOpen, onSwitcherOpenChange, creating, onCreatingChange, onSelectProject,
     onCreateProject, onOpenQuickCreate, saveState, dirty, saving, readOnly, syncingTasks, runningSkill,
     onToggleSummary, onChangeStage, onSave, onSyncTasks, onExportMarkdown, onRunBlueprintSkill,
-    onPromoteMonetize, onDelete, bilingualView, onChangeBilingualView, translations, bilingualTarget,
+    onPromoteMonetize, onDelete, bilingualView, onChangeBilingualView, translations, translationsUnavailable, retryTranslations, bilingualTarget,
     editorMode, onChangeEditorMode, formatBarOpen, onToggleFormatBar, onInsertAssetRef, onOpenHistory,
     onUpdated, paragraphFocus, onParagraphFocusChange, docTitle, docIcon, onScrollToTop,
-    onScrollToBottom, onOpenFindReplace, onOpenExportModal,
+    onScrollToBottom, onOpenFindReplace, onOpenExportModal, onOpenShareModal,
   } = props
   // Never hide the switcher while its popover is open: the popover anchors to the trigger.
   const showStickyTitle = titleStuck && !switcherOpen
@@ -155,34 +126,57 @@ export function BuildHeader(props: BuildHeaderProps) {
   const canFormat = !readOnly && editorMode !== 'preview' && bilingualView === 'original'
   const modeLabel = (m: BuildEditorMode) => (m === 'live' ? mbt('mode.live') : m === 'split' ? mbt('mode.split') : m === 'edit' ? mbt('mode.source') : mbt('mode.preview'))
 
-  const overflow: OverflowAction[] = [
-    { id: 'language', label: dt('headerLanguage'), icon: <Languages className="h-3.5 w-3.5" />, onSelect: () => { setMoreOpen(false); setLangOpen(true) } },
-    { id: 'assets', label: dt('headerLinkedAssets'), icon: <Layers className="h-3.5 w-3.5" />, trailing: <span className="font-mono text-[10px] tabular-nums text-[var(--ink-3)]">{(project.assets ?? []).length}</span>, onSelect: () => { setMoreOpen(false); setAssetsSignal((n) => n + 1) } },
-    { id: 'sync', label: dt('headerSyncTasks'), icon: <ListChecks className="h-3.5 w-3.5" />, disabled: readOnly || syncingTasks, onSelect: () => { setMoreOpen(false); onSyncTasks() } },
-    { id: 'export', label: dt('headerExport'), icon: <Download className="h-3.5 w-3.5" />, onSelect: () => { setMoreOpen(false); onExportMarkdown() } },
-    ...(onOpenExportModal ? [{ id: 'exportModal' as const, label: mt('export.menuAction'), icon: <Download className="h-3.5 w-3.5" />, onSelect: () => { setMoreOpen(false); onOpenExportModal() } }] : []),
-    ...(onOpenFindReplace ? [{ id: 'find' as const, label: mt('find.menuAction'), icon: <Search className="h-3.5 w-3.5" />, onSelect: () => { setMoreOpen(false); onOpenFindReplace() } }] : []),
-    { id: 'jumpTop', label: mt('jump.top'), icon: <ArrowUpToLine className="h-3.5 w-3.5" />, onSelect: () => { setMoreOpen(false); onScrollToTop() } },
-    ...(onScrollToBottom ? [{ id: 'jumpBottom' as const, label: mt('jump.bottom'), icon: <ArrowDownToLine className="h-3.5 w-3.5" />, onSelect: () => { setMoreOpen(false); onScrollToBottom() } }] : []),
-    { id: 'format', label: dt('headerFormatBar'), icon: <Pilcrow className="h-3.5 w-3.5" />, trailing: <span className="font-mono text-[10px] text-[var(--ink-3)]">{formatBarOpen ? '●' : '○'}</span>, disabled: !canFormat, onSelect: () => { setMoreOpen(false); onToggleFormatBar() } },
-    { id: 'history', label: dt('headerHistory'), icon: <History className="h-3.5 w-3.5" />, onSelect: () => { setMoreOpen(false); onOpenHistory() } },
-    { id: 'summary', label: dt('headerEditSummary'), icon: <Pilcrow className="h-3.5 w-3.5" />, disabled: readOnly, onSelect: () => { setMoreOpen(false); onToggleSummary() } },
-    ...(!readOnly
-      ? [
-          { id: 'skill' as const, label: t('build.runBlueprintSkill'), icon: <Sparkles className="h-3.5 w-3.5 text-[var(--signal)]" />, disabled: runningSkill, onSelect: () => { setMoreOpen(false); onRunBlueprintSkill() } },
-          ...(project.stage !== 'monetized'
-            ? [{ id: 'monetize' as const, label: t('build.promoteMonetize'), icon: <ArrowRight className="h-3.5 w-3.5" />, onSelect: () => { setMoreOpen(false); onPromoteMonetize() } }]
-            : []),
-          { id: 'delete' as const, label: t('common.delete'), icon: <Trash2 className="h-3.5 w-3.5" />, danger: true, onSelect: () => { setMoreOpen(false); onDelete() } },
-        ]
-      : []),
-  ]
+  const overflow = buildOverflowActions({
+    closeMenu: () => setMoreOpen(false),
+    projectStage: project.stage,
+    projectAssetCount: (project.assets ?? []).length,
+    readOnly,
+    syncingTasks,
+    runningSkill,
+    canFormat,
+    formatBarOpen,
+    hasExportModal: Boolean(onOpenExportModal),
+    hasFindReplace: Boolean(onOpenFindReplace),
+    hasScrollToBottom: Boolean(onScrollToBottom),
+    labels: {
+      language: dt('headerLanguage'),
+      linkedAssets: dt('headerLinkedAssets'),
+      syncTasks: dt('headerSyncTasks'),
+      export: dt('headerExport'),
+      exportModal: mt('export.menuAction'),
+      find: mt('find.menuAction'),
+      jumpTop: mt('jump.top'),
+      jumpBottom: mt('jump.bottom'),
+      formatBar: dt('headerFormatBar'),
+      history: dt('headerHistory'),
+      editSummary: dt('headerEditSummary'),
+      runSkill: t('build.runBlueprintSkill'),
+      promoteMonetize: t('build.promoteMonetize'),
+      delete: t('common.delete'),
+    },
+    actions: {
+      onLanguage: () => setLangOpen(true),
+      onLinkedAssets: () => setAssetsSignal((n) => n + 1),
+      onSyncTasks,
+      onExport: onExportMarkdown,
+      onExportModal: onOpenExportModal ?? (() => undefined),
+      onFind: onOpenFindReplace ?? (() => undefined),
+      onJumpTop: onScrollToTop,
+      onJumpBottom: onScrollToBottom ?? (() => undefined),
+      onToggleFormatBar,
+      onHistory: onOpenHistory,
+      onToggleSummary,
+      onRunSkill: onRunBlueprintSkill,
+      onPromoteMonetize,
+      onDelete,
+    },
+  })
 
   const row = (
-    <header data-testid="build-header" className="flex h-12 min-w-0 max-w-full shrink-0 items-center overflow-hidden">
-      <div data-testid="build-header-row-1" className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-2.5 md:px-3">
+    <div data-testid="build-header" role="region" aria-label={t('build.title')} className="flex h-12 w-full min-w-0 max-w-full items-center overflow-hidden">
+      <div data-testid="build-header-row-1" className="flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto px-0.5 [scrollbar-width:none]">
         {/* Lead slot: the switcher and the sticky title share one grid cell and cross-fade (index.css). */}
-        <div data-testid="build-header-lead" className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] md:flex-none md:max-w-[168px] [&>*]:col-start-1 [&>*]:row-start-1">
+        <div data-testid="build-header-lead" className={`grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] [&>*]:col-start-1 [&>*]:row-start-1 ${rightWideOpen ? 'md:max-w-[104px]' : 'md:flex-none md:max-w-[168px]'}`}>
           <div className="weft-header-swap min-w-0" data-dimmed={showStickyTitle ? 'true' : undefined} inert={showStickyTitle}>
             <BuildProjectSwitcher
               projects={projects}
@@ -211,7 +205,7 @@ export function BuildHeader(props: BuildHeaderProps) {
             className="weft-sticky-title inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 justify-self-start self-center rounded-[var(--radius-control)] px-2 text-left text-xs font-semibold text-[var(--ink)] hover:bg-[var(--bg-hover)] cursor-pointer"
           >
             <span aria-hidden="true" className="flex h-4 w-4 shrink-0 items-center justify-center text-[13px] leading-none">
-              {docIcon ?? <FileText className="h-3.5 w-3.5 text-[var(--ink-3)]" />}
+              <WeftIconDisplay icon={docIcon} fallback={<FileText className="h-3.5 w-3.5 text-[var(--ink-3)]" />} iconClassName="h-3.5 w-3.5 text-[var(--signal)]" emojiClassName="text-[13px] leading-none" />
             </span>
             <span className="min-w-0 truncate">{stickyLabel}</span>
           </button>
@@ -235,9 +229,9 @@ export function BuildHeader(props: BuildHeaderProps) {
               aria-expanded={stageOpen}
               disabled={readOnly}
               onClick={() => setStageOpen((v) => !v)}
-              className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] px-2 text-[11px] font-medium text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-40 cursor-pointer"
+              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-[var(--radius-control)] bg-[var(--bg-well)] px-1.5 text-[11px] font-medium text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-40 cursor-pointer"
             >
-              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${STAGE_DOT[project.stage]}`} />
+              <StageDot stage={project.stage} />
               <span className="whitespace-nowrap">{t(`stage.${project.stage}` as const)}</span>
               <ChevronDown className="h-3 w-3 text-[var(--ink-3)]" />
             </button>
@@ -257,7 +251,7 @@ export function BuildHeader(props: BuildHeaderProps) {
               }}
               className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-xs text-[var(--ink)] hover:bg-[var(--bg-hover)] disabled:opacity-40 cursor-pointer"
             >
-              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${STAGE_DOT[st]}`} />
+              <StageDot stage={st} />
               <span className="flex-1">{t(`stage.${st}` as const)}</span>
               {project.stage === st && <Check className="h-3 w-3 text-[var(--signal)]" />}
             </button>
@@ -299,6 +293,8 @@ export function BuildHeader(props: BuildHeaderProps) {
                 setLangOpen(false)
               }}
               translations={translations}
+              dataUnavailable={translationsUnavailable}
+              onRetryData={retryTranslations}
               bilingualTarget={bilingualTarget}
               readOnly={readOnly}
               allowBilingualSplit
@@ -318,12 +314,24 @@ export function BuildHeader(props: BuildHeaderProps) {
 
         <div className="hidden min-w-1 flex-1 md:block" />
 
-        {/* P0 · save status */}
-        <span className="hidden md:inline-flex shrink-0">
-          <SaveStatusBadge state={saveState} />
-        </span>
+        {/* The one next-step action once the work is real: a realized / monetized project points at
+            /monetize. Nothing else in the row competes with it. */}
+        <PublishNextStep stage={project.stage} label={t('monetize.title')} />
 
-        {/* P0 · save */}
+        {onOpenShareModal && (
+          <button
+            type="button"
+            data-testid="build-share-btn"
+            title={mt('export.menuAction')}
+            onClick={onOpenShareModal}
+            className="hidden h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--ink)] md:inline-flex cursor-pointer"
+          >
+            <Share2 className="h-3.5 w-3.5 shrink-0 text-[var(--signal)]" />
+            <span className="hidden xl:inline">{mt('export.menuAction').split('/')[1]?.trim() || '分享'}</span>
+          </button>
+        )}
+        {/* P0 · save status */}
+        <span className="hidden 2xl:inline-flex shrink-0"><SaveStatusBadge state={saveState} /></span>
         {!readOnly && (
           <HeaderIconBtn testId="build-save-btn" label={saving ? t('common.saving') : t('common.save')} disabled={!dirty || saving} onClick={onSave}>
             <Save className="h-4 w-4" />
@@ -332,23 +340,23 @@ export function BuildHeader(props: BuildHeaderProps) {
 
         {/* P2 · sync tasks */}
         {!readOnly && (
-          <button type="button" data-testid="build-sync-tasks" disabled={syncingTasks} title={mbt('build.syncTasks')} onClick={onSyncTasks} className={`${P2} h-7 items-center gap-1 rounded-[8px] px-2 text-[11px] font-medium text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:opacity-40 cursor-pointer`}>
-            {syncingTasks ? <Loader2 className="h-3 w-3 animate-spin" /> : <ListChecks className="h-3.5 w-3.5" />}
-            <span>{syncingTasks ? mbt('build.syncingTasks') : mbt('build.syncTasks')}</span>
+          <button type="button" data-testid="build-sync-tasks" disabled={syncingTasks} title={mbt('build.syncTasks')} aria-label={mbt('build.syncTasks')} onClick={onSyncTasks} className={`${P2} h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[8px] px-1.5 text-[11px] font-medium text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:opacity-40 cursor-pointer min-[1840px]:px-2`}>
+            {syncingTasks ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> : <ListChecks className="h-3.5 w-3.5 shrink-0" />}
+            <span className="hidden min-[1840px]:inline">{syncingTasks ? mbt('build.syncingTasks') : mbt('build.syncTasks')}</span>
           </button>
         )}
 
         {/* P2 · export */}
-        <button type="button" data-testid="build-export-md" title={ct('build.exportMd')} onClick={onExportMarkdown} className={`${P2} h-7 items-center gap-1 rounded-[8px] px-2 text-[11px] font-medium text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer`}>
-          <Download className="h-3.5 w-3.5" />
-          <span>{ct('build.exportMd')}</span>
+        <button type="button" data-testid="build-export-md" title={ct('build.exportMd')} aria-label={ct('build.exportMd')} onClick={onExportMarkdown} className={`${P2} h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[8px] px-1.5 text-[11px] font-medium text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer min-[1840px]:px-2`}>
+          <Download className="h-3.5 w-3.5 shrink-0" />
+          <span className="hidden min-[1840px]:inline">{ct('build.exportMd')}</span>
         </button>
 
         {/* P2 · format bar toggle */}
         {canFormat && (
-          <button type="button" data-testid="build-format-bar-toggle" aria-pressed={formatBarOpen} title={mbt('build.formatBarToggle')} onClick={onToggleFormatBar} className={`${P2} h-7 items-center gap-1 rounded-[8px] px-2 text-[11px] font-medium transition-colors cursor-pointer ${formatBarOpen ? 'bg-[var(--bg-hover)] text-[var(--ink)]' : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'}`}>
-            <Pilcrow className="h-3.5 w-3.5" />
-            <span>{mbt('build.formatBarToggle')}</span>
+          <button type="button" data-testid="build-format-bar-toggle" aria-pressed={formatBarOpen} title={mbt('build.formatBarToggle')} aria-label={mbt('build.formatBarToggle')} onClick={onToggleFormatBar} className={`${P2} h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[8px] px-1.5 text-[11px] font-medium transition-colors cursor-pointer min-[1840px]:px-2 ${formatBarOpen ? 'bg-[var(--bg-hover)] text-[var(--ink)]' : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'}`}>
+            <Pilcrow className="h-3.5 w-3.5 shrink-0" />
+            <span className="hidden min-[1840px]:inline">{mbt('build.formatBarToggle')}</span>
           </button>
         )}
 
@@ -378,7 +386,7 @@ export function BuildHeader(props: BuildHeaderProps) {
           </span>
         )}
       </div>
-    </header>
+    </div>
   )
 
   return <TopBarSlot>{row}</TopBarSlot>

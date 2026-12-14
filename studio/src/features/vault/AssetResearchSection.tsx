@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2, Play, Plus, Radar } from 'lucide-react'
+import { AlertTriangle, Loader2, Play, Plus, Radar } from 'lucide-react'
 import {
   listResearchDigests,
   listResearchWatches,
@@ -10,6 +10,8 @@ import {
 } from '../../api/endpoints/research'
 import type { AssetDTO } from '../../api/types.gen'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
+import { useI18n } from '../../i18n'
+import { useCraftT } from '../../i18n/m18CraftCopy'
 import { useUIStore } from '../../state/ui'
 import { ResearchWatchModal } from '../topics/ResearchWatchModal'
 
@@ -20,6 +22,8 @@ export interface AssetResearchSectionProps {
 
 export function AssetResearchSection({ asset, readOnly = false }: AssetResearchSectionProps) {
   const { st } = useM13SpatialT()
+  const { t } = useI18n()
+  const ct = useCraftT()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
   const [modalOpen, setModalOpen] = useState(false)
@@ -60,8 +64,8 @@ export function AssetResearchSection({ asset, readOnly = false }: AssetResearchS
       void qc.invalidateQueries({ queryKey: researchQueryKeys.watchesAll })
       void qc.invalidateQueries({ queryKey: researchQueryKeys.digestsAll })
       pushToast({ tone: 'success', title: st('research.ranToast') })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setRunningId(null)
     }
@@ -117,7 +121,9 @@ export function AssetResearchSection({ asset, readOnly = false }: AssetResearchS
                       : w.schedule === 'manual'
                         ? st('research.scheduleManual')
                         : st('research.scheduleDaily')}
-                  {w.unread_count > 0 ? ` · ${st('research.unreadCount', { count: w.unread_count })}` : ''}
+                  {w.unread_count > 0
+                    ? ` · ${st('research.unreadCount', { count: w.unread_count })}`
+                    : ''}
                 </div>
               </button>
               {!readOnly && (
@@ -147,6 +153,22 @@ export function AssetResearchSection({ asset, readOnly = false }: AssetResearchS
               </p>
             </div>
           )}
+        </div>
+      ) : watchesQuery.isError ? (
+        <div
+          data-testid="asset-research-error"
+          role="alert"
+          className="flex items-center gap-2 text-[10.5px] text-[var(--danger)]"
+        >
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          <span className="min-w-0 flex-1">{ct('errorBody')}</span>
+          <button
+            type="button"
+            className="font-medium underline underline-offset-2 cursor-pointer"
+            onClick={() => void watchesQuery.refetch()}
+          >
+            {ct('retry')}
+          </button>
         </div>
       ) : (
         <p className="text-[10.5px] leading-relaxed text-[var(--ink-3)]">

@@ -149,8 +149,12 @@ export function AssetInspectorHeader({
             title={t('inspector.copyRef')}
             aria-label={t('inspector.copyRef')}
             onClick={async () => {
-              await host.copyText(formatWeftAssetRef(asset.id))
-              pushToast({ tone: 'success', title: t('common.copied') })
+              try {
+                await host.copyText(formatWeftAssetRef(asset.id))
+                pushToast({ tone: 'success', title: t('common.copied') })
+              } catch {
+                pushToast({ tone: 'error', title: t('common.actionFailed') })
+              }
             }}
             className={iconBtn}
           >
@@ -172,7 +176,11 @@ export function AssetInspectorHeader({
               type="button"
               title={t('inspector.reveal')}
               aria-label={t('inspector.reveal')}
-              onClick={() => void host.reveal?.({ kind: 'asset', assetId: asset.id })}
+              onClick={() => {
+                void Promise.resolve(host.reveal?.({ kind: 'asset', assetId: asset.id })).catch(() => {
+                  pushToast({ tone: 'error', title: t('common.actionFailed') })
+                })
+              }}
               className={iconBtn}
             >
               <FolderOpen className="h-3.5 w-3.5" />

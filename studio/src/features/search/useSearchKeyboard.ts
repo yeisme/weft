@@ -4,6 +4,8 @@ interface UseSearchKeyboardOptions {
   flatIds: string[]
   onOpen: (id: string) => void
   enabled: boolean
+  /** Called by Escape when the user has not moved the roving selection (clear / close). */
+  onEscape?: () => void
 }
 
 export interface SearchKeyboardState {
@@ -21,6 +23,7 @@ export function useSearchKeyboard({
   flatIds,
   onOpen,
   enabled,
+  onEscape,
 }: UseSearchKeyboardOptions): SearchKeyboardState {
   const [activeId, setActiveId] = useState<string | null>(null)
   const movedRef = useRef(false)
@@ -42,6 +45,16 @@ export function useSearchKeyboard({
 
   const onKeyDown = useCallback(
     (e: KeyboardEvent<HTMLElement>) => {
+      // Escape works even with no results: first it drops a roving selection, then it clears.
+      if (e.key === 'Escape') {
+        if (movedRef.current) {
+          movedRef.current = false
+          setActiveId(null)
+          return
+        }
+        onEscape?.()
+        return
+      }
       if (!enabled) return
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         if (flatIds.length === 0) return
@@ -59,12 +72,8 @@ export function useSearchKeyboard({
         onOpen(resolvedActiveId)
         return
       }
-      if (e.key === 'Escape') {
-        movedRef.current = false
-        setActiveId(null)
-      }
     },
-    [enabled, flatIds, onOpen, resolvedActiveId],
+    [enabled, flatIds, onEscape, onOpen, resolvedActiveId],
   )
 
   return { activeId: resolvedActiveId, setActiveId: setActiveIdSafe, onKeyDown }

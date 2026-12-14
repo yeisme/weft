@@ -88,6 +88,7 @@ export function DocScrollRegion({
       }`}
     >
       <div
+        role="group"
         aria-label={mt('stats.progressAria')}
         className="pointer-events-none sticky top-0 z-20 h-[2px] w-full shrink-0 bg-transparent"
       >

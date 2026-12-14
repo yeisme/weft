@@ -16,7 +16,7 @@ import { HIGHLIGHT_RE_SOURCE, parseAlertMarker } from './markdownTokens'
  */
 export const INLINE_FMT_SOURCE =
   String.raw`(${HIGHLIGHT_RE_SOURCE}|${INLINE_MATH_SOURCE}|` +
-  String.raw`\`[^\`]+\`|@\[[^\]]+\]\(weft:\/\/(?:asset|task|topic|module)\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\)|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|~~[^~]+~~|\*[^*]+\*)`
+  String.raw`\`[^\`]+\`|@\[[^\]]+\]\(weft:\/\/(?:asset|task|topic|module|project|tag|canvas|digest)\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\)|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|~~[^~]+~~|\*[^*]+\*)`
 
 export type RichKind = 'paragraph' | 'heading' | 'quote' | 'ul' | 'ol'
 
@@ -49,7 +49,7 @@ const STANDALONE_ASSET_RE = /^(?:@\[[^\]]+\]\()?weft:\/\/asset\/[a-zA-Z0-9_-]+(?
 const BLOCK_STARTER_RE =
   /^(#{1,4}\s|```|>\s?|[-*+]\s|\d+\.\s|-{3,}$|\*{3,}$|_{3,}$|:::(?:note|tip|warn|warning)\b|<details(?:\s+open)?\s*>)/i
 /** First lines that belong to a dedicated block editor (code, callout, details, rule, asset card; display math via `startsDisplayMath`). */
-const DEDICATED_START_RE = /^(```|:::(?:note|tip|warn|warning)\b|<details(?:\s+open)?\s*>|-{3,}$|\*{3,}$|_{3,}$)/i
+const DEDICATED_START_RE = /^(```|:::(?:note|tip|warn|warning)\b|<details(?:\s+open)?\s*>|-{3,}$|\*{3,}$|_{3,}$|\[(?:\[toc\]|toc)\]$|\[\^[a-zA-Z0-9_-]+\]:)/i
 
 function isTableSeparator(line: string): boolean {
   const cells = line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim())

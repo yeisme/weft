@@ -15,7 +15,9 @@ async function fallbackCopyText(text: string): Promise<void> {
     await navigator.clipboard.writeText(text)
     return
   }
-  if (typeof document === 'undefined') return
+  if (typeof document === 'undefined') {
+    throw new Error('Clipboard access is unavailable in this runtime.')
+  }
   const textarea = document.createElement('textarea')
   textarea.value = text
   textarea.setAttribute('readonly', '')
@@ -24,7 +26,9 @@ async function fallbackCopyText(text: string): Promise<void> {
   document.body.appendChild(textarea)
   textarea.select()
   try {
-    document.execCommand('copy')
+    if (!document.execCommand('copy')) {
+      throw new Error('Clipboard access was denied by the browser.')
+    }
   } finally {
     document.body.removeChild(textarea)
   }

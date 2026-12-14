@@ -95,7 +95,7 @@ export function EmptyState({
           {icon}
         </div>
       )}
-      <h3 className="text-[14px] font-semibold leading-snug text-[var(--ink)]">{title}</h3>
+      <h2 className="text-[14px] font-semibold leading-snug text-[var(--ink)]">{title}</h2>
       {body && (
         <p className="mt-1.5 max-w-[320px] text-xs leading-relaxed text-[var(--ink-2)]">
           {body}

@@ -89,6 +89,10 @@ export function FloatingMiniPlayer({ liftForAgentBar = false, anchorLeft = false
     ? 'md:inset-x-auto md:left-4 md:right-auto md:mx-0 md:w-[504px] md:gap-0.5'
     : 'md:inset-x-auto md:right-4 md:mx-0 md:w-[504px] md:gap-0.5'
 
+  // `useDockStack` owns every bottom offset. Safe-area-inset-bottom is already reserved by the
+  // shell's own padding (`pb-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom))]`), so the
+  // capsule must NOT add a second inset here — it would float above the home indicator.
+
   if (dock.miniPlayer.island) {
     return (
       <button

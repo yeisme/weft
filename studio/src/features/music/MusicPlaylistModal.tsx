@@ -65,11 +65,10 @@ function PlaylistForm({
       if (playlist) await updatePlaylistWithUndo(deps, playlist, { name: trimmed, trackIds: ids })
       else await createPlaylistWithUndo(deps, { name: trimmed, trackIds: ids })
       onClose()
-    } catch (error) {
+    } catch {
       useUIStore.getState().pushToast({
         tone: 'error',
         title: t('saveFailed'),
-        description: error instanceof Error ? error.message : undefined,
       })
     } finally {
       setBusy(false)

@@ -20,6 +20,7 @@ import type { CollectionDTO, VaultFacetsResponse } from '../api/types.gen'
 import { PackBoxIcon } from '../components/icons/WeftIcons'
 import { localizeSmartFolderName, useI18n } from '../i18n'
 import { useShellT } from '../i18n/m18ShellCopy'
+import { useMusicMobileT } from '../i18n/m17MusicMobileCopy'
 import { LeftRailNavRow as NavRow, LeftRailSectionHeader } from './LeftRailNavRow'
 import { buildLibraryUrl, type LibraryUrlParams } from './router'
 import type { LeftRailSectionKey } from './useLeftRailSections'
@@ -65,6 +66,7 @@ export function LeftRailGroups({
 }: LeftRailGroupsProps) {
   const { t } = useI18n()
   const st = useShellT()
+  const tm = useMusicMobileT()
   const navigate = useNavigate()
   const location = useLocation()
   const [dropFolderId, setDropFolderId] = useState<string | null>(null)
@@ -103,6 +105,12 @@ export function LeftRailGroups({
               active={location.pathname === '/search'}
               icon={<Search className="h-3.5 w-3.5" />}
               onClick={() => navigate('/search')}
+            />
+            <NavRow
+              label={tm('music')}
+              active={location.pathname.startsWith('/music')}
+              icon={<Music className="h-3.5 w-3.5" />}
+              onClick={() => navigate('/music')}
             />
             <NavRow
               label={t('nav.sparks')}

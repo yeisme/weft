@@ -24,7 +24,7 @@ export interface TopicModuleCardProps {
   readOnly: boolean
   onEditModule: () => void
   onToggleTask: (task: TaskDTO) => Promise<void>
-  onQuickAddTask: (title: string) => Promise<void>
+  onQuickAddTask: (title: string) => Promise<boolean | void>
   onOpenAsset: (assetId: string) => void
   onOpenProject: (projectId: string) => void
   onOpenTask: (taskId: string) => void
@@ -95,9 +95,11 @@ export function TopicModuleCard({
     if (!clean || submitting) return
     setSubmitting(true)
     try {
-      await onQuickAddTask(clean)
-      setDraftTitle('')
-      setAddingTask(false)
+      const created = await onQuickAddTask(clean)
+      if (created !== false) {
+        setDraftTitle('')
+        setAddingTask(false)
+      }
     } finally {
       setSubmitting(false)
     }
@@ -185,7 +187,7 @@ export function TopicModuleCard({
                   else if (e.key === 'Escape') setAddingTask(false)
                 }}
                 placeholder={t('topics.quickTaskPlaceholder')}
-                className="h-7 min-w-0 flex-1 rounded-[8px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] px-2.5 text-xs text-[var(--ink)] focus:outline-none"
+                className="h-7 min-w-0 flex-1 rounded-[8px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] px-2.5 text-xs text-[var(--ink)]"
               />
               <Button
                 size="xs"

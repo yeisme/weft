@@ -279,6 +279,47 @@ func (s *Server) handleAssetAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch action {
+	case "refresh-url":
+		if strings.TrimSpace(asset.SourceURL) == "" {
+			WriteError(w, domain.NewError(domain.ErrInvalidArgument, "asset source URL is required"))
+			return
+		}
+		refreshed, fetchErr := s.capture.CaptureRefresh(r.Context(), asset.SourceURL, asset.Title)
+		if fetchErr != nil {
+			WriteError(w, fetchErr)
+			return
+		}
+		patch := kernel.UpdateAssetPatch{}
+		if refreshed.Fetched {
+			title := strings.TrimSpace(asset.Title)
+			fallback := title == "" || title == asset.SourceURL || title == strings.TrimPrefix(strings.TrimPrefix(asset.SourceURL, "https://"), "http://")
+			if parsed, parseErr := capture.ValidatePublicURL(asset.SourceURL); parseErr == nil {
+				hostPath := strings.TrimPrefix(strings.ToLower(parsed.Hostname()), "www.") + parsed.Path
+				fallback = fallback || strings.EqualFold(title, hostPath)
+			}
+			if fallback && refreshed.Title != "" {
+				patch.Title = &refreshed.Title
+			}
+			if refreshed.Summary != "" {
+				patch.Summary = &refreshed.Summary
+			}
+			if refreshed.Excerpt != "" {
+				patch.Excerpt = &refreshed.Excerpt
+			}
+			merged := append([]domain.AssetTag(nil), asset.Tags...)
+			for _, raw := range refreshed.AutoTags {
+				if t, e := domain.ParseTag(raw); e == nil {
+					merged = append(merged, t)
+				}
+			}
+			patch.Tags, patch.ReplaceTags = merged, true
+		}
+		updated, updateErr := s.vaultSvc.UpdateAsset(r.Context(), asset.ID, 0, patch)
+		if updateErr != nil {
+			WriteError(w, updateErr)
+			return
+		}
+		WriteJSON(w, http.StatusOK, apitypes.AssetRefreshURLResponse{Asset: toAssetDTO(updated), Fetched: refreshed.Fetched, FetchNote: refreshed.FetchNote})
 	case "auto-tag":
 		var req apitypes.AssetAutoTagRequest
 		_ = decodeJSONBody(r, &req)

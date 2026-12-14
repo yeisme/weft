@@ -1,5 +1,6 @@
 import { useIsMutating, useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { RefreshCw } from 'lucide-react'
 import { identityQuery } from '../api/endpoints/auth'
 import { peerSyncKey, runtimeQuery } from '../api/endpoints/sync'
 import { licenseQuery } from '../api/endpoints/license'
@@ -10,13 +11,17 @@ import { useUIStore } from '../state/ui'
 export function UserSyncFooter({ assetCount, onNavigate }: { assetCount?: number; onNavigate?: () => void }) {
   const { t } = useI18n()
   const authT = useAuthT()
-  const identity = useQuery(identityQuery).data
-  const runtime = useQuery(runtimeQuery).data
-  const license = useQuery(licenseQuery).data
+  const identityQueryState = useQuery({ ...identityQuery, retry: false })
+  const runtimeQueryState = useQuery({ ...runtimeQuery, retry: false })
+  const licenseQueryState = useQuery({ ...licenseQuery, retry: false })
+  const identity = identityQueryState.data
+  const runtime = runtimeQueryState.data
+  const license = licenseQueryState.data
+  const statusUnavailable = identityQueryState.isError || runtimeQueryState.isError || licenseQueryState.isError
   const syncing = useIsMutating({ mutationKey: peerSyncKey }) > 0
   const shortcuts = useUIStore(s => s.setShortcutsOpen)
   const openAuthModal = useUIStore(s => s.openAuthModal)
-  const name = identity?.user?.display_name || t('sync.localCreator')
+  const name = statusUnavailable && !identity ? t('sync.dataUnavailable') : identity?.user?.display_name || t('sync.localCreator')
   const mode = runtime?.mode ?? identity?.runtime_mode
   const conflicts = runtime?.open_conflicts
   const status = syncing ? 'syncing' : conflicts == null ? 'unknown' : conflicts > 0 ? 'attention' : 'ready'
@@ -26,12 +31,22 @@ export function UserSyncFooter({ assetCount, onNavigate }: { assetCount?: number
     assetCount !== undefined && t('common.itemsCount', { count: assetCount }),
   ].filter(Boolean).join(' · ')
   const signedIn = Boolean(identity?.user && identity.user.auth_kind !== 'local')
-  const badge = license?.tier === 'trial'
+  const badge = licenseQueryState.isError
+    ? t('sync.unknown')
+    : license?.tier === 'trial'
     ? authT('badgeTrial', { days: license.trial_days_left })
     : license?.tier === 'pro' || license?.tier === 'studio' || license?.tier === 'team'
       ? authT('badgePro')
       : authT('badgeFree')
   const openTab = signedIn || Boolean(license?.pro_active) ? 'license' : 'login'
+
+  const retryStatus = () => {
+    void Promise.all([
+      identityQueryState.refetch(),
+      runtimeQueryState.refetch(),
+      licenseQueryState.refetch(),
+    ])
+  }
 
   return (
     <footer className="flex shrink-0 items-center gap-1 border-t border-[var(--line)] p-1.5">
@@ -48,10 +63,22 @@ export function UserSyncFooter({ assetCount, onNavigate }: { assetCount?: number
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-xs font-medium">{name}</span>
-          <span className="block truncate text-[10px] text-[var(--ink-3)]" title={subtitle}>{subtitle}</span>
+          <span className="block truncate text-[10px] text-[var(--ink-3)]" title={subtitle}>{statusUnavailable ? t('sync.dataUnavailable') : subtitle}</span>
           {conflicts != null && conflicts > 0 && <span className="sr-only">{t(conflicts === 1 ? 'sync.conflictOne' : 'sync.conflictCount', { count: conflicts })}</span>}
         </span>
       </Link>
+      {statusUnavailable && (
+        <button
+          type="button"
+          data-testid="user-sync-retry"
+          aria-label={t('common.refresh')}
+          title={t('sync.dataUnavailable')}
+          onClick={retryStatus}
+          className="flex size-6 shrink-0 items-center justify-center rounded-full text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+        >
+          <RefreshCw className="size-3.5" />
+        </button>
+      )}
       <button type="button" onClick={() => openAuthModal(openTab)} title={authT('title')}
         className="shrink-0 rounded-full bg-[var(--star-bg)] px-2 py-1 text-[10px] font-medium text-[var(--star)] hover:opacity-85 cursor-pointer">
         {badge}

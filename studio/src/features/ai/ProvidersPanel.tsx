@@ -36,6 +36,9 @@ export function ProvidersPanel() {
 
   const providers = providersQuery.data?.items ?? []
 
+  const showProviderError = () =>
+    pushToast({ tone: 'error', title: t('ai.providerActionError') })
+
   const formatKind = (k: AgentProviderKind) => {
     switch (k) {
       case 'openai':
@@ -67,8 +70,8 @@ export function ProvidersPanel() {
       setApiKey('')
       void qc.invalidateQueries({ queryKey: queryKeys.providers })
       pushToast({ tone: 'success', title: t('common.saved') })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      showProviderError()
     }
   }
 
@@ -81,10 +84,10 @@ export function ProvidersPanel() {
         title: res.ok
           ? t('ai.providerTestOk', { ms: res.latency_ms })
           : t('ai.providerTestFail', { ms: res.latency_ms }),
-        description: res.message,
+        description: res.ok ? undefined : t('ai.providerTestFailedHint'),
       })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      showProviderError()
     } finally {
       setTestingId(null)
     }
@@ -149,7 +152,18 @@ export function ProvidersPanel() {
       )}
 
       <div className="divide-y divide-[var(--line)] overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
-        {providers.length === 0 ? (
+        {providersQuery.isError ? (
+          <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-xs text-[var(--danger)]">
+            <span>{t('ai.providerLoadError')}</span>
+            <Button size="xs" variant="secondary" onClick={() => void providersQuery.refetch()}>
+              {t('monetize.retry')}
+            </Button>
+          </div>
+        ) : providersQuery.isPending ? (
+          <div className="px-4 py-8 text-center text-xs text-[var(--ink-3)]" aria-busy="true">
+            {t('common.loading')}
+          </div>
+        ) : providers.length === 0 ? (
           <div className="p-6 text-center text-xs text-[var(--ink-3)]">{t('ai.providerEmpty')}</div>
         ) : (
           providers.map((p) => (
@@ -175,9 +189,10 @@ export function ProvidersPanel() {
                     <Button
                       size="xs"
                       variant="ghost"
-                      onClick={async () => {
-                        await updateProvider(p.id, { is_default: true })
-                        void qc.invalidateQueries({ queryKey: queryKeys.providers })
+                      onClick={() => {
+                        void updateProvider(p.id, { is_default: true })
+                          .then(() => qc.invalidateQueries({ queryKey: queryKeys.providers }))
+                          .catch(showProviderError)
                       }}
                     >
                       <Check className="h-3 w-3" />
@@ -188,9 +203,10 @@ export function ProvidersPanel() {
                     <Button
                       size="xs"
                       variant="ghost"
-                      onClick={async () => {
-                        await updateProvider(p.id, { clear_api_key: true })
-                        void qc.invalidateQueries({ queryKey: queryKeys.providers })
+                      onClick={() => {
+                        void updateProvider(p.id, { clear_api_key: true })
+                          .then(() => qc.invalidateQueries({ queryKey: queryKeys.providers }))
+                          .catch(showProviderError)
                       }}
                     >
                       {t('ai.providerClearKey')}
@@ -208,9 +224,10 @@ export function ProvidersPanel() {
                   <button
                     type="button"
                     aria-label={`${t('common.delete')} ${p.name}`}
-                    onClick={async () => {
-                      await deleteProvider(p.id)
-                      void qc.invalidateQueries({ queryKey: queryKeys.providers })
+                    onClick={() => {
+                      void deleteProvider(p.id)
+                        .then(() => qc.invalidateQueries({ queryKey: queryKeys.providers }))
+                        .catch(showProviderError)
                     }}
                     className="rounded-[5px] p-1 text-[var(--ink-3)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] cursor-pointer"
                   >

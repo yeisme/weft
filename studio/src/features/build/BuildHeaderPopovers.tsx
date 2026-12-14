@@ -16,7 +16,9 @@ import { useMdBuildT } from '../../i18n/mdBuildCopy'
 import { ProjectAssetAttachModal, ProjectAssetStrip } from './ProjectAssetStrip'
 
 function calcAnchoredRect(el: HTMLElement | null, width: number, height: number) {
-  if (!el || typeof window === 'undefined') return { top: 88, left: 24, width }
+  if (!el || typeof el.getBoundingClientRect !== 'function' || typeof window === 'undefined') {
+    return { top: 88, left: 24, width }
+  }
   const rect = el.getBoundingClientRect()
   const clampedW = Math.min(width, Math.max(220, window.innerWidth - 24))
   const left = Math.max(12, Math.min(rect.right - clampedW, window.innerWidth - clampedW - 12))
@@ -115,7 +117,7 @@ export function LinkedAssetsPopoverButton({
           if (!open) setRect(calcAnchoredRect(triggerRef.current, 360, 340))
           setOpen((v) => !v)
         }}
-        className="inline-flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer"
+        className="inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-2 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer"
       >
         {previewThumbs.length > 0 ? (
           <span className="flex -space-x-1">

@@ -10,7 +10,7 @@ import {
 } from '../../api/endpoints/acp'
 import { getAsset, resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO, ListAssetsResponse } from '../../api/types.gen'
-import { useI18n, type StudioLocale, type TranslatorFn } from '../../i18n'
+import { translate, useI18n, type StudioLocale, type TranslatorFn } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { acceptPrompt, readStream, recordAgentEvent } from './agentStream'
@@ -25,8 +25,8 @@ export async function stopAgentTurn(qc: QueryClient, sid: string) {
       recordAgentEvent(qc, { session_id: sid, status: result.status ?? 'cancelled', queued_count: 0 })
     }
     void qc.invalidateQueries({ queryKey: acpQueryKeys.session(sid) })
-  } catch (err) {
-    useUIStore.getState().pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+  } catch {
+    useUIStore.getState().pushToast({ tone: 'error', title: translate('common.actionFailed') })
   }
 }
 

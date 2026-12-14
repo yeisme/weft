@@ -9,16 +9,24 @@ import { useBlockReorder, type BlockAction } from './LiveBlockGutter'
 import { LiveRenderedBlock } from './LiveRenderedBlock'
 import { LiveRichBlock } from './LiveRichBlock'
 import {
+  addFootnoteToBlock,
   convertSourceBlock,
+  deleteFootnoteFromBlock,
   deleteSourceBlock,
   duplicateSourceBlock,
+  extractFootnoteDefinitions,
   moveSourceBlock,
   purgeMarkdownUndo,
   registerMarkdownUndo,
+  replaceSourceBlock,
+  updateFootnoteInBlock,
+  type FootnoteDefinitionItem,
+  type SourceBlock,
 } from './liveMarkdownBlocks'
 import type { EditingSession } from './liveSession'
 import { extractTocHeadings, toggleMarkdownTaskAtLine } from './markdownBlocks'
 import type { NonAssetEntityKind } from './markdownTokens'
+import type { TocHeading } from './MarkdownTocBlock'
 import { isRichDraft } from './richBlockModel'
 import { useLiveBlockSession } from './useLiveBlockSession'
 
@@ -140,11 +148,56 @@ export function LiveMarkdownEditor({
     textareaRef: activeTextareaRef,
   })
   const dimOthers = paragraphFocus && activeSession !== null
+  const footnoteDefs = useMemo(() => extractFootnoteDefinitions(value), [value])
+  const docHeadings = useMemo<TocHeading[]>(() => {
+    const headings = extractTocHeadings(value)
+    if (headings.length === 0) return headings
+    let cursor = 0
+    return headings.map((h) => {
+      const matchIdx = blocks.findIndex((b, idx) => {
+        if (idx < cursor) return false
+        const m = /^(#{1,4})\s+(.+?)\s*#*\s*$/.exec(b.raw.trim())
+        return Boolean(m && m[1].length === h.level && m[2].trim() === h.title)
+      })
+      if (matchIdx !== -1) {
+        cursor = matchIdx + 1
+        return { ...h, lineIndex: blocks[matchIdx]!.startLine }
+      }
+      return h
+    })
+  }, [blocks, value])
 
   const handleToggleTask = useCallback(
     (lineIndex: number, nextChecked: boolean) => {
       closeSession()
       commitDoc(toggleMarkdownTaskAtLine(value, lineIndex, nextChecked), t('mdx.undo.toggleTask'), `task-${lineIndex}`)
+    },
+    [closeSession, commitDoc, t, value],
+  )
+
+  const handleUpdateFootnote = useCallback(
+    (block: SourceBlock, fnIndex: number, next: FootnoteDefinitionItem) => {
+      closeSession()
+      const nextRaw = updateFootnoteInBlock(block.raw, fnIndex, next)
+      commitDoc(replaceSourceBlock(value, block, nextRaw), t('mdx.undo.edit', { n: block.index + 1 }), nextOp())
+    },
+    [closeSession, commitDoc, t, value],
+  )
+
+  const handleAddFootnote = useCallback(
+    (block: SourceBlock, next: FootnoteDefinitionItem) => {
+      closeSession()
+      const nextRaw = addFootnoteToBlock(block.raw, next)
+      commitDoc(replaceSourceBlock(value, block, nextRaw), t('mdx.undo.edit', { n: block.index + 1 }), nextOp())
+    },
+    [closeSession, commitDoc, t, value],
+  )
+
+  const handleDeleteFootnote = useCallback(
+    (block: SourceBlock, fnIndex: number) => {
+      closeSession()
+      const nextRaw = deleteFootnoteFromBlock(block.raw, fnIndex)
+      commitDoc(replaceSourceBlock(value, block, nextRaw), t('mdx.undo.delete'), nextOp())
     },
     [closeSession, commitDoc, t, value],
   )
@@ -202,7 +255,15 @@ export function LiveMarkdownEditor({
           placeholder={placeholder}
           readOnly={readOnly}
           projectAssets={projectAssets}
-          inline={{ assetTitleMap, assetMetaMap, onAssetClick, onEntityClick, onTagClick, onVariableClick }}
+          inline={{
+            assetTitleMap,
+            assetMetaMap,
+            footnoteDefinitions: footnoteDefs,
+            onAssetClick,
+            onEntityClick,
+            onTagClick,
+            onVariableClick,
+          }}
           initialCaret={session.caret}
           initialLinkIndex={session.linkIndex}
           surfaceRef={richSurfaceRef}
@@ -236,7 +297,6 @@ export function LiveMarkdownEditor({
   }
 
   const visibleBlocks = hiddenFrontmatter ? blocks.slice(1) : blocks
-  const docHeadings = useMemo(() => extractTocHeadings(value), [value])
   // A new block anchored before the first visible block (list exit on the very first item).
   const newBeforeFirst = activeSession?.kind === 'new' && (activeSession.anchor === -1 || (hiddenFrontmatter && activeSession.anchor === 0))
 
@@ -285,6 +345,10 @@ export function LiveMarkdownEditor({
                     onOpen={(options) => openBlockAt(blk.index, options)}
                     onToggleTask={handleToggleTask}
                     documentHeadings={docHeadings}
+                    footnoteDefinitions={footnoteDefs}
+                    onUpdateFootnote={readOnly ? undefined : handleUpdateFootnote}
+                    onAddFootnote={readOnly ? undefined : handleAddFootnote}
+                    onDeleteFootnote={readOnly ? undefined : handleDeleteFootnote}
                     assetTitleMap={assetTitleMap}
                     assetMetaMap={assetMetaMap}
                     onAssetClick={onAssetClick}

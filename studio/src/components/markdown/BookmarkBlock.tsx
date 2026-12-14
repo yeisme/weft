@@ -2,9 +2,11 @@ import { useContext, useState } from 'react'
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query'
 import { ExternalLink, Globe } from 'lucide-react'
 import { getAsset, resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { host as hostAdapter } from '../../host'
 import { useI18n } from '../../i18n'
 import { useDocsT } from '../../i18n/m18DocsCopy'
 import { queryKeys } from '../../state/queryClient'
+import { useUIStore } from '../../state/ui'
 import type { AssetPreviewMeta } from './AssetRefChip'
 
 const FALLBACK_QUERY_CLIENT = new QueryClient()
@@ -40,6 +42,7 @@ interface BookmarkBlockProps {
 export function BookmarkBlock({ assetId, title, meta, onInspect }: BookmarkBlockProps) {
   const { t } = useI18n()
   const dt = useDocsT()
+  const pushToast = useUIStore((s) => s.pushToast)
   const ctxQueryClient = useContext(QueryClientContext)
   const [failed, setFailed] = useState<string | null>(null)
 
@@ -75,8 +78,11 @@ export function BookmarkBlock({ assetId, title, meta, onInspect }: BookmarkBlock
   const hue = domainHue(host || resolvedTitle)
   const open = (e: React.MouseEvent) => {
     e.stopPropagation()
-    if (sourceUrl) window.open(sourceUrl, '_blank', 'noopener,noreferrer')
-    else onInspect?.(assetId)
+    if (sourceUrl) {
+      void hostAdapter.openExternal(sourceUrl).catch(() => {
+        pushToast({ tone: 'error', title: t('common.actionFailed') })
+      })
+    } else onInspect?.(assetId)
   }
 
   return (

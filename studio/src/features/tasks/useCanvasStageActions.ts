@@ -22,11 +22,12 @@ export interface UseCanvasStageActionsOptions {
   selectedEdgeId: string | null
   setSelectedIds: (next: Set<string>) => void
   setSelectedEdgeId: (id: string | null) => void
-  removeNodes: (targets: readonly CanvasNodeDTO[]) => Promise<void>
+  removeNodes: (targets: readonly CanvasNodeDTO[]) => Promise<boolean>
   removeEdge: (edge: CanvasEdgeDTO) => Promise<void>
   tasksById: Map<string, TaskDTO>
   st: (key: M13SpatialCopyKey, params?: Record<string, string | number>) => string
   onRunAgent: (task: TaskDTO) => void
+  onSendToAgent?: (node: CanvasNodeDTO) => void
   onOpenDetail: (node: CanvasNodeDTO) => void
   onDuplicate: (node: CanvasNodeDTO) => void
   onToggleCollapse: (node: CanvasNodeDTO) => void
@@ -48,6 +49,7 @@ export function useCanvasStageActions(o: UseCanvasStageActionsOptions) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Delete' && e.key !== 'Backspace') return
+      if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return
       if (o.readOnly || isEditableTarget(e.target)) return
       if (document.querySelector('[role="dialog"], [role="menu"]')) return
       if (o.selectedEdgeId) {
@@ -61,6 +63,7 @@ export function useCanvasStageActions(o: UseCanvasStageActionsOptions) {
       }
       const targets = o.nodes.filter((n) => o.selectedIds.has(n.id))
       if (targets.length === 0) return
+      // Never swallow Backspace while a canvas title/note editor owns the caret.
       e.preventDefault()
       o.setSelectedIds(new Set())
       void o.removeNodes(targets)
@@ -107,6 +110,7 @@ export function useCanvasStageActions(o: UseCanvasStageActionsOptions) {
       readOnly: o.readOnly,
       st: o.st,
       onRunAgent: o.onRunAgent,
+      onSendToAgent: o.onSendToAgent,
       onOpenDetail: o.onOpenDetail,
       onDuplicate: o.onDuplicate,
       onToggleCollapse: o.onToggleCollapse,
