@@ -2,15 +2,15 @@ import { useMemo, useState } from 'react'
 import { ArrowUpRight, Check, ChevronDown, Circle } from 'lucide-react'
 import type { CreatorProjectDTO, PackAuditResponse } from '../../api/types.gen'
 import { useCraftT, type CraftCopyKey } from '../../i18n/craftCopy'
-import { isValidHttpsUrl } from './monetizeCopy'
+import { projectItemCount } from './monetizeCopy'
 
-export type PackReadinessCheckId = 'cover' | 'summary' | 'blueprint' | 'license' | 'checkout'
+export type PackReadinessCheckId = 'cover' | 'summary' | 'blueprint' | 'assets'
 
 export interface PackReadinessCheck {
   id: PackReadinessCheckId
   labelKey: CraftCopyKey
   passed: boolean
-  fixTarget: 'build' | 'license' | 'checkout'
+  fixTarget: 'build'
 }
 
 export function evaluatePackReadiness(
@@ -20,16 +20,13 @@ export function evaluatePackReadiness(
   const hasCover = Boolean(audit?.has_cover ?? (project.cover_url || project.cover_asset_id))
   const hasSummary = Boolean(audit?.has_summary ?? project.summary?.trim())
   const hasBlueprint = Boolean(project.markdown_doc && project.markdown_doc.trim().length >= 16)
-  const hasLicense = project.license_tier !== 'private'
-  const rawUrl = (project.showcase_url ?? '').trim()
-  const hasCheckout = Boolean(audit?.has_checkout_url || (rawUrl.length > 0 && isValidHttpsUrl(rawUrl)))
+  const hasNonPrivateAssets = Boolean(audit ? audit.eligible_count > 0 : projectItemCount(project) > 0)
 
   return [
     { id: 'cover', labelKey: 'monetize.checkCover', passed: hasCover, fixTarget: 'build' },
     { id: 'summary', labelKey: 'monetize.checkSummary', passed: hasSummary, fixTarget: 'build' },
     { id: 'blueprint', labelKey: 'monetize.checkBlueprint', passed: hasBlueprint, fixTarget: 'build' },
-    { id: 'license', labelKey: 'monetize.checkLicense', passed: hasLicense, fixTarget: 'license' },
-    { id: 'checkout', labelKey: 'monetize.checkCheckout', passed: hasCheckout, fixTarget: 'checkout' },
+    { id: 'assets', labelKey: 'monetize.checkLicense', passed: hasNonPrivateAssets, fixTarget: 'build' },
   ]
 }
 
@@ -39,7 +36,7 @@ export interface PackAuditRingProps {
   readOnly?: boolean
   defaultExpanded?: boolean
   onOpenBuild: () => void
-  onFocusCheckout: () => void
+  onFocusCheckout?: () => void
   onFixLicense?: () => void
 }
 
@@ -49,8 +46,6 @@ export function PackAuditRing({
   readOnly = false,
   defaultExpanded = false,
   onOpenBuild,
-  onFocusCheckout,
-  onFixLicense,
 }: PackAuditRingProps) {
   const { ct } = useCraftT()
   const [expanded, setExpanded] = useState(defaultExpanded)
@@ -73,15 +68,7 @@ export function PackAuditRing({
         ? 'var(--signal)'
         : 'var(--star)'
 
-  const handleFix = (target: PackReadinessCheck['fixTarget']) => {
-    if (target === 'checkout') {
-      onFocusCheckout()
-      return
-    }
-    if (target === 'license' && onFixLicense) {
-      onFixLicense()
-      return
-    }
+  const handleFix = () => {
     onOpenBuild()
   }
 
@@ -148,7 +135,7 @@ export function PackAuditRing({
           <button
             type="button"
             data-testid={`pack-audit-quickfix-${project.id}`}
-            onClick={() => handleFix(firstMissing.fixTarget)}
+            onClick={() => handleFix()}
             className="inline-flex items-center gap-0.5 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] font-medium text-[var(--signal)] transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--signal-bg)] cursor-pointer"
           >
             <span>{ct('monetize.fixAction')}</span>
@@ -196,7 +183,7 @@ export function PackAuditRing({
                   <button
                     type="button"
                     data-testid={`pack-audit-fix-${item.id}-${project.id}`}
-                    onClick={() => handleFix(item.fixTarget)}
+                    onClick={() => handleFix()}
                     className="inline-flex shrink-0 items-center gap-0.5 rounded-[6px] px-1.5 py-0.5 text-[10px] font-medium text-[var(--signal)] transition-colors hover:bg-[var(--signal-bg)] cursor-pointer"
                   >
                     <span>{ct('monetize.fixAction')}</span>

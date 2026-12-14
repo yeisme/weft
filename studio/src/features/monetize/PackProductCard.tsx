@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   AlertTriangle,
@@ -21,9 +21,8 @@ import { CustomSelect } from '../../components/ui/CustomSelect'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
 import { queryKeys } from '../../state/queryClient'
-import { formatMoney, projectItemCount, resolveCommercialTab } from './monetizeCopy'
+import { projectItemCount } from './monetizeCopy'
 import { PackAuditRing } from './PackAuditRing'
-import { PackPricingBar } from './PackPricingBar'
 import { BrandingControlsCard } from './BrandingControlsCard'
 
 interface PackProductCardProps {
@@ -35,7 +34,7 @@ interface PackProductCardProps {
   onCopyListing: () => void
   onQuickDeploy?: () => void
   onOpenBuild: () => void
-  onUpdatePricing: (patch: UpdateProjectRequest, toastMessage?: string) => Promise<void>
+  onUpdatePricing?: (patch: UpdateProjectRequest, toastMessage?: string) => Promise<void>
 }
 
 function formatBytesCompact(bytes: number): string {
@@ -53,19 +52,14 @@ export function PackProductCard({
   onCopyListing,
   onQuickDeploy,
   onOpenBuild,
-  onUpdatePricing,
 }: PackProductCardProps) {
   const { locale, t } = useI18n()
   const { ct } = useCraftT()
-  const checkoutInputRef = useRef<HTMLInputElement>(null)
   const [storefrontLocale, setStorefrontLocale] = useState<ShowcaseLocale>(
     locale === 'zh-CN' ? 'bilingual' : 'en',
   )
 
-  const activeTab = resolveCommercialTab(project)
   const itemCount = projectItemCount(project)
-  const isFree = project.license_tier === 'free' || project.price_cents === 0
-  const cur = project.currency || 'USD'
   const coverSrc =
     project.cover_url ||
     (project.cover_asset_id ? resolveAssetMediaUrl(project.cover_asset_id, 'preview1024') : '')
@@ -84,11 +78,6 @@ export function PackProductCard({
     { value: 'bilingual', label: ct('storefront.localeBilingual') },
   ]
 
-  const focusCheckoutInput = () => {
-    checkoutInputRef.current?.focus()
-    checkoutInputRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
-  }
-
   return (
     <article
       data-testid={`monetize-row-${project.id}`}
@@ -103,7 +92,7 @@ export function PackProductCard({
             loading="lazy"
             className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.025]"
           />
-          <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-black/75 via-black/35 to-transparent px-4 py-2.5 text-[11px] text-white">
+          <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-black/75 px-4 py-2 text-[11px] text-white backdrop-blur-md">
             <span className="truncate font-mono text-[10px] opacity-90">
               {project.slug}.weftpack
             </span>
@@ -160,7 +149,7 @@ export function PackProductCard({
         </div>
       )}
 
-      {/* Card Body: Title + Price + Readiness Ring + Pricing Controls + Actions */}
+      {/* Card Body: Title + Delivery Badge + Readiness Ring + Branding + Actions */}
       <div className="flex flex-1 flex-col justify-between gap-3.5 p-4">
         <div className="space-y-3">
           <div className="flex items-start justify-between gap-3">
@@ -175,16 +164,16 @@ export function PackProductCard({
               )}
             </div>
             <div className="shrink-0 text-right">
-              <div className="font-mono text-lg font-semibold leading-tight tabular-nums text-[var(--ink)]">
-                {isFree ? ct('monetize.freeLabel') : formatMoney(project.price_cents, cur)}
-              </div>
-              <div className="mt-0.5 font-mono text-[10px] uppercase text-[var(--ink-3)]">
-                {activeTab === 'mit'
-                  ? 'MIT'
-                  : activeTab === 'private'
-                    ? t('monetize.licensePrivate')
-                    : cur}
-              </div>
+              <Badge tone={project.license_tier === 'private' ? 'neutral' : 'ok'}>
+                {project.license_tier === 'private'
+                  ? t('monetize.licensePrivate')
+                  : t('monetize.licenseFree')}
+              </Badge>
+              {project.export_count > 0 && (
+                <div className="mt-1 font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
+                  {ct('charts.exportsShort', { count: project.export_count })}
+                </div>
+              )}
             </div>
           </div>
 
@@ -235,19 +224,8 @@ export function PackProductCard({
             audit={audit}
             readOnly={readOnly}
             onOpenBuild={onOpenBuild}
-            onFocusCheckout={focusCheckoutInput}
-            onFixLicense={() =>
-              void onUpdatePricing({ license_tier: 'paid', price_cents: project.price_cents || 1900 })
-            }
           />
         </div>
-
-        <PackPricingBar
-          project={project}
-          readOnly={readOnly}
-          checkoutInputRef={checkoutInputRef}
-          onUpdatePricing={onUpdatePricing}
-        />
 
         <BrandingControlsCard project={project} readOnly={readOnly} />
 
@@ -261,7 +239,7 @@ export function PackProductCard({
             leadingIcon={<Globe className="h-3 w-3" />}
             ariaLabel={ct('storefront.localeLabel')}
             dataTestId={`pack-storefront-locale-${project.id}`}
-            className="w-24"
+            className="w-auto shrink-0"
           />
           <Button
             size="xs"
@@ -287,20 +265,26 @@ export function PackProductCard({
               <span>{t('monetize.quickDeploy')}</span>
             </Button>
           )}
-          <Button size="xs" variant="secondary" onClick={onCopyListing}>
-            <Copy className="h-3 w-3" />
-            <span>{t('monetize.copyListingMd')}</span>
-          </Button>
-          <Button
-            size="xs"
-            variant="ghost"
-            title={t('monetize.openInBuild')}
-            aria-label={t('monetize.openInBuild')}
-            onClick={onOpenBuild}
-            className="ml-auto"
-          >
-            <ExternalLink className="h-3 w-3" />
-          </Button>
+          <div className="ml-auto flex shrink-0 items-center gap-0.5">
+            <Button
+              size="xs"
+              variant="ghost"
+              title={t('monetize.copyListingMd')}
+              aria-label={t('monetize.copyListingMd')}
+              onClick={onCopyListing}
+            >
+              <Copy className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              size="xs"
+              variant="ghost"
+              title={t('monetize.openInBuild')}
+              aria-label={t('monetize.openInBuild')}
+              onClick={onOpenBuild}
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+            </Button>
+          </div>
         </div>
       </div>
     </article>

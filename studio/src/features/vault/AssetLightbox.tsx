@@ -43,8 +43,9 @@ interface AssetLightboxProps {
 const ZOOM_STEP = 0.25
 
 /**
- * Quick Look 2.0 (#16). Layer 65: above the mini-player (55) and the Agent bar (60), under the
- * phone sheet (72) and Modal (75). On phones the inspector rail becomes a collapsible bottom sheet.
+ * Quick Look 2.0 (#16). Layer 65 — the named `--z-lightbox` lane: above the mini-player (55) and
+ * the Agent bar (60), under the phone sheet (72) and Modal (75). On phones the inspector rail
+ * becomes a collapsible bottom sheet so the media stage keeps most of the viewport.
  */
 export function AssetLightbox({
   asset,

@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { AlertTriangle, ChevronRight, Copy, Info, Lightbulb, ShieldAlert } from 'lucide-react'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
@@ -5,7 +6,7 @@ import { AssetPreviewCard, type AssetPreviewMeta } from './AssetRefChip'
 import { BookmarkBlock } from './BookmarkBlock'
 import { CalloutShell, CALLOUT_COLLAPSE_CSS, type CalloutTone } from './CalloutShell'
 import { MarkdownAudioEmbed } from './MarkdownAudioEmbed'
-import { MarkdownFootnotesBlock } from './MarkdownFootnotesBlock'
+import { MarkdownFootnotesBlock, type FootnoteItem } from './MarkdownFootnotesBlock'
 import { isGenerativeFence, MarkdownGenerativeUiBlock } from './MarkdownGenerativeUiBlock'
 import { MarkdownMath } from './MarkdownMath'
 import { MarkdownSvgBlock } from './MarkdownSvgBlock'
@@ -13,7 +14,13 @@ import { MarkdownTableBlock } from './MarkdownTableBlock'
 import { MarkdownTocBlock, type TocHeading } from './MarkdownTocBlock'
 import { MarkdownVideoEmbed } from './MarkdownVideoEmbed'
 import { parseMarkdownBlocks, type CalloutKind, type MdBlock } from './markdownBlocks'
-import { ALERT_META, slugifyHeading, type AlertKind, type NonAssetEntityKind } from './markdownTokens'
+import {
+  ALERT_META,
+  resolveBlockHeadingIds,
+  slugifyHeading,
+  type AlertKind,
+  type NonAssetEntityKind,
+} from './markdownTokens'
 import { WeftMarkdownCodeBlock } from './WeftMarkdownCodeBlock'
 import { renderInlineMarkdown, type InlineMarkdownHandlers } from './WeftMarkdownInline'
 
@@ -21,8 +28,14 @@ interface WeftMarkdownBlocksProps {
   blocks: MdBlock[]
   sectionByTitle: Map<string, { id: string; rawMarkdown: string }>
   documentHeadings?: TocHeading[]
+  lineOffset?: number
   assetTitleMap?: Record<string, string>
   assetMetaMap?: Record<string, AssetPreviewMeta>
+  footnoteDefinitions?: Record<string, string>
+  footnotesEditable?: boolean
+  onUpdateFootnote?: (index: number, next: FootnoteItem) => void
+  onAddFootnote?: (next: FootnoteItem) => void
+  onDeleteFootnote?: (index: number) => void
   onVariableClick?: (varName: string) => void
   onAssetClick?: (assetId: string) => void
   onEntityClick?: (kind: NonAssetEntityKind, id: string) => void
@@ -63,8 +76,14 @@ export function WeftMarkdownBlocks({
   blocks,
   sectionByTitle,
   documentHeadings,
+  lineOffset,
   assetTitleMap,
   assetMetaMap,
+  footnoteDefinitions,
+  footnotesEditable = false,
+  onUpdateFootnote,
+  onAddFootnote,
+  onDeleteFootnote,
   onVariableClick,
   onAssetClick,
   onEntityClick,
@@ -77,6 +96,11 @@ export function WeftMarkdownBlocks({
   const { ct } = useCraftT()
   const isZh = locale === 'zh-CN'
 
+  const resolvedHeadingIds = useMemo(
+    () => resolveBlockHeadingIds(blocks, documentHeadings, lineOffset, sectionByTitle),
+    [blocks, documentHeadings, lineOffset, sectionByTitle],
+  )
+
   const inlineHandlers: InlineMarkdownHandlers = {
     onVariableClick,
     onAssetClick,
@@ -84,6 +108,7 @@ export function WeftMarkdownBlocks({
     onTagClick,
     assetTitleMap,
     assetMetaMap,
+    footnoteDefinitions,
   }
 
   const renderNested = (body: string, nestedPrefix: string) => (
@@ -92,6 +117,7 @@ export function WeftMarkdownBlocks({
       sectionByTitle={sectionByTitle}
       assetTitleMap={assetTitleMap}
       assetMetaMap={assetMetaMap}
+      footnoteDefinitions={footnoteDefinitions}
       onVariableClick={onVariableClick}
       onAssetClick={onAssetClick}
       onEntityClick={onEntityClick}
@@ -202,16 +228,17 @@ export function WeftMarkdownBlocks({
 
         if (blk.type === 'heading') {
           const sec = sectionByTitle.get(blk.text)
+          const headingId = resolvedHeadingIds.get(bIdx) ?? sec?.id
           const inline = renderInlineMarkdown(blk.text, `${k}-h`, inlineHandlers)
-          if (blk.level === 1) return <h1 key={k} id={sec?.id}>{inline}</h1>
+          if (blk.level === 1) return <h1 key={k} id={headingId}>{inline}</h1>
           if (blk.level === 2) {
             return (
-              <h2 key={k} id={sec?.id} className="group flex items-center justify-between gap-2">
+              <h2 key={k} id={headingId} className="group flex items-center justify-between gap-2">
                 <span>{inline}</span>
                 {sec && (
                   <button
                     type="button"
-                    data-testid={`weft-copy-section-${sec.id}`}
+                    data-testid={`weft-copy-section-${headingId ?? sec.id}`}
                     title={t('markdown.copySection')}
                     onClick={(e) => {
                       e.stopPropagation()
@@ -226,8 +253,8 @@ export function WeftMarkdownBlocks({
               </h2>
             )
           }
-          if (blk.level === 3) return <h3 key={k} id={sec?.id}>{inline}</h3>
-          return <h4 key={k}>{inline}</h4>
+          if (blk.level === 3) return <h3 key={k} id={headingId}>{inline}</h3>
+          return <h4 key={k} id={headingId}>{inline}</h4>
         }
 
         if (blk.type === 'alert') {
@@ -278,6 +305,10 @@ export function WeftMarkdownBlocks({
               key={k}
               items={blk.items}
               renderInline={(txt, prefix) => renderInlineMarkdown(txt, prefix, inlineHandlers)}
+              editable={footnotesEditable}
+              onUpdateFootnote={onUpdateFootnote}
+              onAddFootnote={onAddFootnote}
+              onDeleteFootnote={onDeleteFootnote}
             />
           )
         }
@@ -296,7 +327,7 @@ export function WeftMarkdownBlocks({
         if (blk.type === 'list') {
           const ListTag = blk.ordered ? 'ol' : 'ul'
           return (
-            <ListTag key={k}>
+            <ListTag key={k} start={blk.ordered && blk.start && blk.start !== 1 ? blk.start : undefined}>
               {blk.items.map((item, iIdx) => (
                 <li
                   key={iIdx}

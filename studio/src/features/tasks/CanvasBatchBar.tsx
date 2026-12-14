@@ -1,13 +1,16 @@
 import { AlignStartHorizontal, AlignStartVertical, Copy, Trash2, X } from 'lucide-react'
+import { PAPER_SWATCHES, getSwatchLabel } from '../../design/swatches'
+import { useI18nStore } from '../../i18n'
 import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
-import type { CanvasNoteColor } from './canvasHelpers'
+import { CANVAS_NOTE_SWATCH_IDS, type CanvasNoteColor } from './canvasHelpers'
 
-const BATCH_COLORS: Array<{ id: CanvasNoteColor; hex: string }> = [
-  { id: 'cream', hex: '#D6B668' },
-  { id: 'sage', hex: '#6BA079' },
-  { id: 'mist', hex: '#5D8BB8' },
-  { id: 'clay', hex: '#C67B67' },
-]
+/** Recolor chips read the shared identity palette — never hardcoded hexes or semantic tokens. */
+const BATCH_COLORS: Array<{ id: CanvasNoteColor; hex: string }> = CANVAS_NOTE_SWATCH_IDS.flatMap(
+  (id) => {
+    const swatch = PAPER_SWATCHES.find((s) => s.id === id)
+    return swatch ? [{ id, hex: swatch.hex }] : []
+  },
+)
 
 export interface CanvasBatchBarProps {
   selectedCount: number
@@ -31,6 +34,7 @@ export function CanvasBatchBar({
   onClear,
 }: CanvasBatchBarProps) {
   const { m20t } = useM20CanvasT()
+  const locale = useI18nStore((s) => s.locale)
 
   if (selectedCount < 2 || readOnly) return null
 
@@ -52,18 +56,23 @@ export function CanvasBatchBar({
 
       <span className="mx-0.5 h-4 w-px bg-[var(--line)]" />
 
-      <div className="flex items-center gap-1" aria-label={m20t('canvas.batchColor')}>
+      <div className="flex items-center gap-1" aria-label={m20t('canvas.batchColor')} role="group">
         {BATCH_COLORS.map((c) => (
           <button
             key={c.id}
             type="button"
             data-testid={`canvas-batch-color-${c.id}`}
-            title={`${m20t('canvas.batchColor')}: ${c.id}`}
-            aria-label={`${m20t('canvas.batchColor')}: ${c.id}`}
+            title={`${m20t('canvas.batchColor')}: ${getSwatchLabel(c.hex, locale)}`}
+            aria-label={`${m20t('canvas.batchColor')}: ${getSwatchLabel(c.hex, locale)}`}
             onClick={() => onBatchColor(c.id)}
-            className="h-4 w-4 rounded-full border border-[var(--line-strong)] transition-transform hover:scale-110 cursor-pointer"
-            style={{ backgroundColor: c.hex }}
-          />
+            className="flex h-11 w-11 items-center justify-center rounded-full transition-transform duration-[var(--dur-micro)] hover:scale-110 md:h-4 md:w-4 cursor-pointer"
+          >
+            <span
+              aria-hidden="true"
+              className="h-4 w-4 rounded-full border border-[var(--line-strong)]"
+              style={{ backgroundColor: c.hex }}
+            />
+          </button>
         ))}
       </div>
 
@@ -75,7 +84,7 @@ export function CanvasBatchBar({
         title={m20t('canvas.batchAlignLeft')}
         aria-label={m20t('canvas.batchAlignLeft')}
         onClick={onAlignLeft}
-        className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-medium text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+        className="inline-flex h-11 items-center gap-1 rounded-full px-2 text-[11px] font-medium text-[var(--ink-2)] transition-colors duration-[var(--dur-micro)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] md:h-7 cursor-pointer"
       >
         <AlignStartVertical className="h-3.5 w-3.5" />
         <span className="hidden md:inline">{m20t('canvas.batchAlignLeft')}</span>
@@ -87,7 +96,7 @@ export function CanvasBatchBar({
         title={m20t('canvas.batchAlignTop')}
         aria-label={m20t('canvas.batchAlignTop')}
         onClick={onAlignTop}
-        className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-medium text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+        className="inline-flex h-11 items-center gap-1 rounded-full px-2 text-[11px] font-medium text-[var(--ink-2)] transition-colors duration-[var(--dur-micro)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] md:h-7 cursor-pointer"
       >
         <AlignStartHorizontal className="h-3.5 w-3.5" />
         <span className="hidden md:inline">{m20t('canvas.batchAlignTop')}</span>
@@ -99,7 +108,7 @@ export function CanvasBatchBar({
         title={m20t('canvas.batchDuplicate')}
         aria-label={m20t('canvas.batchDuplicate')}
         onClick={onDuplicate}
-        className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-medium text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+        className="inline-flex h-11 items-center gap-1 rounded-full px-2 text-[11px] font-medium text-[var(--ink-2)] transition-colors duration-[var(--dur-micro)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] md:h-7 cursor-pointer"
       >
         <Copy className="h-3.5 w-3.5" />
         <span className="hidden md:inline">{m20t('canvas.batchDuplicate')}</span>
@@ -111,7 +120,7 @@ export function CanvasBatchBar({
         title={m20t('canvas.batchDelete')}
         aria-label={m20t('canvas.batchDelete')}
         onClick={onDelete}
-        className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-medium text-[var(--danger)] hover:bg-[var(--danger-bg)] cursor-pointer"
+        className="inline-flex h-11 items-center gap-1 rounded-full px-2 text-[11px] font-medium text-[var(--danger)] transition-colors duration-[var(--dur-micro)] hover:bg-[var(--danger-bg)] md:h-7 cursor-pointer"
       >
         <Trash2 className="h-3.5 w-3.5" />
         <span className="hidden md:inline">{m20t('canvas.batchDelete')}</span>
@@ -123,7 +132,7 @@ export function CanvasBatchBar({
         title={m20t('canvas.batchClear')}
         aria-label={m20t('canvas.batchClear')}
         onClick={onClear}
-        className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+        className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--ink-3)] transition-colors duration-[var(--dur-micro)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] md:h-7 md:w-7 cursor-pointer"
       >
         <X className="h-3.5 w-3.5" />
       </button>

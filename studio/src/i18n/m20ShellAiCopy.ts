@@ -110,6 +110,7 @@ const en = {
   licenseTitle: 'License Snippet',
   licenseCopy: 'Copy LICENSE',
   licenseCopied: 'LICENSE copied',
+  copyFailed: 'Copy failed. Please try again.',
 
   // #55 Sync Center Local Cache & Diagnostics Panel
   diagTitle: 'Local Cache & Diagnostics',
@@ -236,6 +237,7 @@ const zhCN: Record<M20ShellAiKey, string> = {
   licenseTitle: '授权协议片段',
   licenseCopy: '复制 LICENSE',
   licenseCopied: '已复制 LICENSE 文本',
+  copyFailed: '复制失败，请重试。',
 
   // #55 Sync Center Local Cache & Diagnostics Panel
   diagTitle: '本地缓存与诊断',

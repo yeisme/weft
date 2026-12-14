@@ -1,16 +1,29 @@
 import { useMemo } from 'react'
-import { Play, Shuffle } from 'lucide-react'
-import type {
-  AudioAlbumDTO,
-  AudioLibraryResponse,
-  AudioPlaylistDTO,
-  AudioTrackDTO,
-} from '../../api/endpoints/audio'
+import { useQueryClient } from '@tanstack/react-query'
+import { AtSign, Pause, Play, Shuffle, Sparkles } from 'lucide-react'
+import type { AudioLibraryResponse, AudioPlaylistDTO } from '../../api/endpoints/audio'
+import { Tooltip } from '../../components/ui/Tooltip'
 import { useM18MusicT } from '../../i18n/m18MusicCopy'
 import { useMusicMobileT } from '../../i18n/m17MusicMobileCopy'
 import { useAudioPlayerStore } from '../../state/audioPlayerStore'
-import { formatAudioSpec, formatClock } from './musicFormat'
-import { resolveTracks, type MusicEntity, type TrackIndex } from './musicLibrary'
+import { ListenNowScrubber } from './ListenNowScrubber'
+import { MusicCoverArt } from './MusicCoverArt'
+import {
+  formatAudioCueMarkdown,
+  insertOrCopyAudioCue,
+  roleBadgeKey,
+  sendTrackToAgent,
+} from './musicCreatorActions'
+import { formatAudioSpec, formatClock, formatTrackLength } from './musicFormat'
+import {
+  classifyTrackRole,
+  pickFeaturedAudio,
+  resolveTracks,
+  sortRecentAlbums,
+  type MusicEntity,
+  type TrackIndex,
+} from './musicLibrary'
+import { formatCodecRate, playHistoryLabels, useMusicMetaT } from './musicMetaCopy'
 import { tonalStyle } from './musicTint'
 
 interface MusicListenNowProps {
@@ -20,77 +33,37 @@ interface MusicListenNowProps {
   onPlayEntity: (entity: MusicEntity) => void
 }
 
-function albumLastPlayed(album: AudioAlbumDTO, index: TrackIndex): number {
-  let latest = 0
-  for (const id of album.track_ids) {
-    const raw = index.get(id)?.last_played_at
-    if (!raw) continue
-    const ts = Date.parse(raw)
-    if (Number.isFinite(ts) && ts > latest) latest = ts
-  }
-  return latest
-}
-
-function albumPlayCount(album: AudioAlbumDTO, index: TrackIndex): number {
-  let total = 0
-  for (const id of album.track_ids) {
-    total += index.get(id)?.play_count ?? 0
-  }
-  return total
-}
-
-function pickFeatured(
-  library: AudioLibraryResponse,
-  index: TrackIndex,
-  currentTrack: AudioTrackDTO | null,
-): {
-  album: AudioAlbumDTO | null
-  track: AudioTrackDTO | null
-  hasHistory: boolean
-} {
-  if (currentTrack) {
-    const album = library.albums.find((a) => a.track_ids.includes(currentTrack.asset_id)) ?? null
-    return { album, track: currentTrack, hasHistory: true }
-  }
-  const playedTracks = library.tracks
-    .filter((tr) => Boolean(tr.last_played_at))
-    .sort((a, b) => Date.parse(b.last_played_at ?? '') - Date.parse(a.last_played_at ?? ''))
-  if (playedTracks.length > 0) {
-    const latest = playedTracks[0]
-    const album = library.albums.find((a) => a.track_ids.includes(latest.asset_id)) ?? null
-    return { album, track: latest, hasHistory: true }
-  }
-  const album = library.albums[0] ?? null
-  const track = (album ? resolveTracks(album.track_ids, index)[0] : undefined) ?? library.tracks[0] ?? null
-  return { album, track, hasHistory: false }
-}
-
+/**
+ * Unified Studio Soundstage card: ambient tonal stage, cover art, primary transport + creator
+ * cue/Agent actions, integrated 48-point scrubber, and a borderless recent-crate strip below.
+ * The play button remains the single `--accent`-filled focal point on `/music`.
+ */
 export function MusicListenNow({
   library,
   index,
   onOpenEntity,
   onPlayEntity,
 }: MusicListenNowProps) {
+  const qc = useQueryClient()
   const t17 = useMusicMobileT()
   const t = useM18MusicT()
+  const tMeta = useMusicMetaT()
   const currentTrack = useAudioPlayerStore((s) => s.currentTrack())
+  const playing = useAudioPlayerStore((s) => s.playing)
   const currentTimeSec = useAudioPlayerStore((s) => s.currentTimeSec)
   const durationSec = useAudioPlayerStore((s) => s.durationSec)
+  const togglePlay = useAudioPlayerStore((s) => s.togglePlay)
+  const seekTo = useAudioPlayerStore((s) => s.seekTo)
 
   const featured = useMemo(
-    () => pickFeatured(library, index, currentTrack),
+    () => pickFeaturedAudio(library, index, currentTrack),
     [currentTrack, index, library],
   )
 
-  const recentAlbums = useMemo(() => {
-    return [...library.albums]
-      .sort((a, b) => {
-        const diff = albumLastPlayed(b, index) - albumLastPlayed(a, index)
-        if (diff !== 0) return diff
-        return albumPlayCount(b, index) - albumPlayCount(a, index)
-      })
-      .slice(0, 8)
-  }, [index, library.albums])
+  const recentAlbums = useMemo(
+    () => sortRecentAlbums(library.albums, index, 8),
+    [index, library.albums],
+  )
 
   const featuredTracks = useMemo(() => {
     if (featured.album) return resolveTracks(featured.album.track_ids, index)
@@ -99,154 +72,266 @@ export function MusicListenNow({
 
   if (!featured.track && library.albums.length === 0) return null
 
-  const coverUrl = featured.album?.cover_url ?? featured.track?.cover_url
-  const accentColor = featured.album?.accent_color ?? featured.track?.accent_color
-  const heroTitle = featured.album?.name ?? featured.track?.title ?? t('listenNow')
-  const heroSubtitle = featured.album
-    ? [featured.album.artist, featured.album.year > 0 ? String(featured.album.year) : '']
-        .filter(Boolean)
-        .join(' · ')
-    : [featured.track?.artist, featured.track?.album].filter(Boolean).join(' · ')
-  const specLabel = featured.track?.is_hires ? formatAudioSpec(featured.track) : ''
+  const active = featured.track
+  const isCurrent = Boolean(active && currentTrack?.asset_id === active.asset_id)
+  const coverUrl = featured.album?.cover_url ?? active?.cover_url
+  const accentColor = featured.album?.accent_color ?? active?.accent_color
+  const heroTitle = featured.album?.name ?? active?.title ?? t('listenNow')
+  const heroArtist = featured.album?.artist ?? active?.artist ?? ''
+  const heroMeta = [
+    heroArtist,
+    featured.album && featured.album.year > 0 ? String(featured.album.year) : active?.genre,
+    active?.album && !featured.album ? active.album : '',
+  ].filter(Boolean)
+  const plays = active ? playHistoryLabels(active, tMeta) : []
+  const spec = active && active.is_hires ? formatAudioSpec(active) : ''
+  const codec = active ? formatCodecRate(active) : ''
+  const duration = isCurrent ? durationSec : (active?.duration_ms ?? 0) / 1000
+  const elapsed = isCurrent ? currentTimeSec : 0
+  const role = active ? classifyTrackRole(active) : null
 
-  const playFeatured = (shuffle: boolean) => {
+  const playFeatured = (shuffle = false) => {
     if (featuredTracks.length === 0) return
     useAudioPlayerStore.getState().playQueue(featuredTracks, 0, shuffle)
   }
+
+  const eyebrow = isCurrent
+    ? t17('nowPlaying')
+    : featured.hasHistory
+      ? t('continueListening')
+      : t('newlyAdded')
 
   return (
     <section
       data-testid="music-listen-now"
       aria-label={t('listenNow')}
-      className="grid grid-cols-1 gap-4 px-4 pb-6 md:grid-cols-2 md:px-8"
+      className="px-4 pb-6 md:px-8"
     >
       <div
-        style={tonalStyle(accentColor)}
-        className="music-tonal-hero flex flex-col justify-between gap-4 rounded-[var(--radius-stage)] border border-[var(--line)] p-4 shadow-[var(--shadow-card)] sm:flex-row sm:items-center"
+        data-testid="music-soundstage"
+        className="overflow-hidden rounded-[var(--radius-stage)] border border-[var(--line)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)]"
       >
-        <div className="music-cover h-32 w-32 shrink-0 overflow-hidden rounded-[var(--radius-art)] shadow-[var(--shadow-card)] md:h-[168px] md:w-[168px]">
-          {coverUrl ? (
-            <img src={coverUrl} alt="" className="h-full w-full object-cover" />
-          ) : (
-            <span aria-hidden="true">♫</span>
-          )}
-        </div>
-        <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink)] opacity-80">
-              {featured.hasHistory ? t('continueListening') : t('newlyAdded')}
-            </p>
-            <h2 className="mt-1 truncate text-[length:var(--text-hero)] font-semibold leading-tight tracking-[-0.02em] text-[var(--ink)]">
-              {heroTitle}
-            </h2>
-            {heroSubtitle && (
-              <p className="mt-1 truncate text-sm text-[var(--ink)] opacity-85">{heroSubtitle}</p>
-            )}
-            {specLabel && (
-              <p className="mt-1 font-mono text-[11px] tabular-nums text-[var(--ink)] opacity-75">
-                {specLabel}
-              </p>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => playFeatured(false)}
-              className="inline-flex h-14 items-center gap-2 rounded-full bg-[var(--accent)] px-6 text-sm font-semibold text-[var(--accent-fg)] shadow-[var(--shadow-card)] transition-transform active:scale-[0.98]"
-            >
-              <Play className="h-4 w-4 fill-current" />
-              {t17('play')}
-            </button>
-            <button
-              type="button"
-              aria-label={t17('shuffle')}
-              onClick={() => playFeatured(true)}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-[var(--bg-surface)]/80 text-[var(--ink)] transition-colors hover:bg-[var(--bg-surface)]"
-            >
-              <Shuffle className="h-4 w-4" />
-            </button>
-            {currentTrack && durationSec > 0 && (
-              <span className="ml-auto font-mono text-xs tabular-nums text-[var(--ink)] opacity-80">
-                {formatClock(currentTimeSec)} / {formatClock(durationSec)}
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
+        <div style={tonalStyle(accentColor)} className="music-tonal-hero relative p-4 md:p-6">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-12 -top-16 h-56 w-56 rounded-full opacity-25 blur-3xl"
+            style={{ backgroundColor: 'var(--music-accent, var(--accent))' }}
+          />
 
-      <div className="flex min-w-0 flex-col justify-between gap-4 rounded-[var(--radius-stage)] border border-[var(--line)] bg-[var(--bg-surface)] p-4 shadow-[var(--shadow-card)]">
-        <div className="min-w-0">
-          <div className="mb-2.5 flex items-center justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--ink-2)]">
-              {t('recentlyPlayed')}
-            </h3>
-          </div>
-          <ul role="list" className="flex gap-3 overflow-x-auto pb-1">
-            {recentAlbums.map((album) => (
-              <li key={album.id} className="w-24 shrink-0">
+          <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end">
+            <MusicCoverArt
+              coverUrl={coverUrl}
+              accentColor={accentColor}
+              seed={active?.asset_id ?? heroTitle}
+              peaks={active?.waveform_peaks}
+              size="lg"
+              playing={isCurrent && playing}
+              loading="eager"
+              className="h-28 w-28 shrink-0 rounded-[var(--radius-art)] shadow-[var(--shadow-card)] sm:h-36 sm:w-36 md:h-[164px] md:w-[164px]"
+            />
+
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-2)]">
+                  {eyebrow}
+                </p>
+                {role && (
+                  <span
+                    data-testid="listen-now-role"
+                    className="rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)]/75 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[var(--ink)]"
+                  >
+                    {t(roleBadgeKey(role))}
+                  </span>
+                )}
+                {active && active.duration_ms > 0 && (
+                  <span
+                    data-testid="listen-now-duration"
+                    className="rounded-full bg-[var(--bg-surface)]/65 px-2 py-0.5 font-mono text-[10px] tabular-nums text-[var(--ink-2)]"
+                  >
+                    {formatTrackLength(active.duration_ms)}
+                  </span>
+                )}
+                {active?.is_hires && (
+                  <span className="rounded-full border border-[var(--signal-border)] bg-[var(--signal-bg)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--signal)]">
+                    {t17('hires')}
+                  </span>
+                )}
+              </div>
+
+              <h2 className="truncate text-[length:var(--text-hero)] font-semibold leading-tight tracking-[-0.02em] text-[var(--ink)]">
+                {heroTitle}
+              </h2>
+              {heroMeta.length > 0 && (
+                <p className="truncate text-sm text-[var(--ink-2)]">{heroMeta.join(' · ')}</p>
+              )}
+
+              {(spec || codec || plays.length > 0) && (
+                <ul
+                  role="list"
+                  aria-label={tMeta('trackMeta')}
+                  className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-[var(--ink-2)]"
+                >
+                  {spec && <li className="font-mono tabular-nums">{spec}</li>}
+                  {codec && <li className="font-mono tabular-nums max-sm:hidden">{codec}</li>}
+                  {plays.map((label) => (
+                    <li key={label} className="truncate">
+                      {label}
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="mt-1 flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  aria-label={`${album.name} · ${album.artist}`}
-                  onClick={() => onOpenEntity({ kind: 'album', item: album })}
-                  className="group flex w-full flex-col text-left"
+                  data-testid="listen-now-play"
+                  aria-label={
+                    isCurrent && playing
+                      ? `${t17('pause')} ${heroTitle}`
+                      : `${t17('play')} ${heroTitle}`
+                  }
+                  onClick={() => (isCurrent ? togglePlay() : playFeatured(false))}
+                  className="inline-flex h-14 shrink-0 items-center gap-2 rounded-full bg-[var(--accent)] px-6 text-sm font-semibold text-[var(--accent-fg)] shadow-[var(--shadow-card)] transition-transform active:scale-[0.98]"
                 >
-                  <span
-                    style={tonalStyle(album.accent_color)}
-                    className="music-cover aspect-square w-full overflow-hidden rounded-[var(--radius-art)] shadow-[var(--shadow-card)] transition-transform duration-[var(--dur-micro)] group-hover:-translate-y-0.5"
-                  >
-                    {album.cover_url ? (
-                      <img src={album.cover_url} alt="" className="h-full w-full object-cover" />
-                    ) : (
-                      <span aria-hidden="true" className="text-xl">
-                        ♫
-                      </span>
-                    )}
-                  </span>
-                  <span className="mt-1.5 block truncate text-xs font-medium text-[var(--ink)]">
-                    {album.name}
-                  </span>
-                  <span className="block truncate text-[11px] text-[var(--ink-2)]">
-                    {album.artist}
-                  </span>
+                  {isCurrent && playing ? (
+                    <Pause className="h-4 w-4 fill-current" />
+                  ) : (
+                    <Play className="h-4 w-4 fill-current" />
+                  )}
+                  {isCurrent && playing ? t17('pause') : t17('play')}
                 </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        {library.playlists.length > 0 && (
-          <div className="min-w-0 border-t border-[var(--line)] pt-3">
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--ink-2)]">
-              {t('curatedPlaylists')}
-            </h3>
-            <ul role="list" className="flex gap-2.5 overflow-x-auto pb-1">
-              {library.playlists.slice(0, 6).map((playlist: AudioPlaylistDTO) => (
-                <li key={playlist.id} className="shrink-0">
+                <Tooltip label={t17('shuffle')}>
                   <button
                     type="button"
-                    aria-label={playlist.name}
-                    onClick={() => onPlayEntity({ kind: 'playlist', item: playlist })}
-                    className="flex items-center gap-2 rounded-[var(--radius-card)] bg-[var(--bg-well)] pr-3 transition-colors hover:bg-[var(--bg-hover)]"
+                    aria-label={t17('shuffle')}
+                    onClick={() => playFeatured(true)}
+                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)]/70 text-[var(--ink)] transition-colors hover:bg-[var(--bg-surface)]"
                   >
-                    <span
-                      style={tonalStyle(playlist.accent_color)}
-                      className="music-cover h-10 w-10 shrink-0 overflow-hidden rounded-[var(--radius-card)]"
-                    >
-                      {playlist.cover_url ? (
-                        <img src={playlist.cover_url} alt="" className="h-full w-full object-cover" />
-                      ) : (
-                        <span aria-hidden="true" className="text-sm">
-                          ♫
-                        </span>
-                      )}
-                    </span>
-                    <span className="max-w-[120px] truncate text-xs font-medium text-[var(--ink)]">
-                      {playlist.name}
-                    </span>
+                    <Shuffle className="h-4 w-4" />
                   </button>
-                </li>
-              ))}
-            </ul>
+                </Tooltip>
+                {active && (
+                  <>
+                    <button
+                      type="button"
+                      data-testid="listen-now-insert-doc"
+                      onClick={() =>
+                        void insertOrCopyAudioCue(formatAudioCueMarkdown(active), active.title, {
+                          qc,
+                          t,
+                        })
+                      }
+                      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)]/80 px-3.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--bg-surface)] active:scale-[0.98]"
+                    >
+                      <AtSign className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t('insertDocCue')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="listen-now-send-agent"
+                      onClick={() => sendTrackToAgent(active, t)}
+                      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)]/80 px-3.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--bg-surface)] active:scale-[0.98]"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t('sendToAgentScore')}</span>
+                    </button>
+                  </>
+                )}
+                <span className="ml-auto shrink-0 font-mono text-[11px] tabular-nums text-[var(--ink-2)] max-sm:hidden">
+                  {formatClock(elapsed)} / {formatClock(duration)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="relative mt-4 flex min-w-0 items-center gap-3 border-t border-[var(--line)]/60 pt-3">
+            <ListenNowScrubber
+              seed={active?.asset_id ?? heroTitle}
+              peaks={active?.waveform_peaks ?? []}
+              current={elapsed}
+              duration={duration}
+              playing={isCurrent && playing}
+              onSeek={seekTo}
+              ariaLabel={`${t17('seek')}: ${heroTitle}`}
+            />
+            <span className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--ink-2)] sm:hidden">
+              {formatClock(elapsed)} / {formatClock(duration)}
+            </span>
+          </div>
+        </div>
+
+        {(recentAlbums.length > 0 || library.playlists.length > 0) && (
+          <div
+            data-testid="music-recent-crate"
+            className="flex flex-col gap-3 border-t border-[var(--line)] bg-[var(--bg-surface)] px-4 py-3 sm:flex-row sm:items-start md:px-6"
+          >
+            {recentAlbums.length > 0 && (
+              <div className="min-w-0 flex-1">
+                <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-2)]">
+                  {t('recentCrate')}
+                </h3>
+                <ul role="list" className="flex gap-3 overflow-x-auto pb-0.5">
+                  {recentAlbums.map((album) => (
+                    <li key={album.id} className="w-20 shrink-0 sm:w-22">
+                      <button
+                        type="button"
+                        aria-label={`${album.name} · ${album.artist}`}
+                        onClick={() => onOpenEntity({ kind: 'album', item: album })}
+                        className="group flex w-full flex-col text-left"
+                      >
+                        <MusicCoverArt
+                          coverUrl={album.cover_url}
+                          accentColor={album.accent_color}
+                          seed={album.id}
+                          size="sm"
+                          className="aspect-square w-full rounded-[var(--radius-art)] shadow-[var(--shadow-card)] transition-transform duration-[var(--dur-micro)] group-hover:-translate-y-0.5"
+                        />
+                        <span className="mt-1.5 block truncate text-xs font-medium text-[var(--ink)]">
+                          {album.name}
+                        </span>
+                        <span className="block truncate text-[11px] text-[var(--ink-2)]">
+                          {album.artist}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {library.playlists.length > 0 && (
+              <div className="min-w-0 shrink-0 border-t border-[var(--line)] pt-3 sm:w-56 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
+                <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-2)]">
+                  {t('curatedPlaylists')}
+                </h3>
+                <ul
+                  role="list"
+                  className="flex gap-2 overflow-x-auto pb-0.5 sm:flex-col sm:overflow-visible"
+                >
+                  {library.playlists.slice(0, 4).map((playlist: AudioPlaylistDTO) => (
+                    <li key={playlist.id} className="shrink-0 sm:w-full">
+                      <button
+                        type="button"
+                        aria-label={playlist.name}
+                        onClick={() => onPlayEntity({ kind: 'playlist', item: playlist })}
+                        className="flex w-full items-center gap-2 rounded-[var(--radius-control-sm)] px-1.5 py-1 transition-colors hover:bg-[var(--bg-hover)]"
+                      >
+                        <MusicCoverArt
+                          coverUrl={playlist.cover_url}
+                          accentColor={playlist.accent_color}
+                          seed={playlist.id}
+                          size="xs"
+                          className="h-8 w-8 shrink-0 rounded-[var(--radius-control-sm)]"
+                        />
+                        <span className="max-w-[120px] truncate text-xs font-medium text-[var(--ink)] sm:max-w-none">
+                          {playlist.name}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         )}
       </div>

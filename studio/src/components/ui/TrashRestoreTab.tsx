@@ -101,11 +101,10 @@ export function TrashRestoreTab({ readOnly = false }: { readOnly?: boolean }) {
           title: item.title || item.id,
         }),
       })
-    } catch (err) {
+    } catch {
       pushToast({
         tone: 'error',
         title: t('trash.failed'),
-        description: err instanceof Error ? err.message : String(err),
       })
     } finally {
       setBusyId(null)
@@ -244,8 +243,8 @@ export function ServerChangesList({ readOnly, hiddenIds }: { readOnly: boolean; 
           count: res.restored_count,
         }),
       })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setBusyId(null)
     }

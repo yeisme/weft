@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { useI18n } from '../../i18n'
 import { useFocusTrap } from './useFocusTrap'
@@ -41,7 +42,7 @@ export function Modal({
 
   if (!open) return null
 
-  return (
+  const modalNode = (
     <div
       className="fixed inset-0 z-[75] flex items-center justify-center bg-black/35 p-4 backdrop-blur-[6px]"
       onMouseDown={(e) => {
@@ -78,4 +79,6 @@ export function Modal({
       </div>
     </div>
   )
+
+  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode
 }

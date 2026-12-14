@@ -36,17 +36,24 @@ export function ProjectAssetAttachModal({
   const { t } = useI18n()
   const [pickerSearch, setPickerSearch] = useState('')
   const [pickerRole, setPickerRole] = useState<ProjectAssetRole>('inspiration')
+  const [optimisticLinkedIds, setOptimisticLinkedIds] = useState<Set<string>>(() => new Set())
+  const [attachingId, setAttachingId] = useState<string | null>(null)
+  const handleClose = () => {
+    setOptimisticLinkedIds(new Set())
+    onClose()
+  }
 
   const pickerAssetsQuery = useQuery({
     queryKey: queryKeys.vaultAssets({ q: pickerSearch || undefined, limit: 24 }),
     queryFn: ({ signal }) => listAssets({ q: pickerSearch || undefined, limit: 24 }, signal),
     enabled: open,
+    retry: false,
   })
 
   const linked = project.assets ?? []
 
   return (
-    <Modal open={open} onClose={onClose} title={t('build.assetPickerTitle')} widthClass="max-w-lg">
+    <Modal open={open} onClose={handleClose} title={t('build.assetPickerTitle')} widthClass="max-w-lg">
       <div className="mb-3 flex items-center gap-2">
         <div className="flex h-8 flex-1 items-center gap-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5">
           <Search className="h-3.5 w-3.5 text-[var(--ink-3)]" />
@@ -71,17 +78,39 @@ export function ProjectAssetAttachModal({
         />
       </div>
       <div className="max-h-72 divide-y divide-[var(--line)] overflow-y-auto rounded-[6px] border border-[var(--line)]">
-        {(pickerAssetsQuery.data?.items ?? []).map((asset) => {
-          const already = linked.some((l) => l.asset_id === asset.id)
+        {pickerAssetsQuery.isError ? (
+          <div
+            data-testid="project-asset-picker-query-error"
+            role="status"
+            className="flex items-center gap-2 px-3 py-6 text-[11px] text-[var(--danger)]"
+          >
+            <span className="min-w-0 flex-1">{t('build.dataUnavailable')}</span>
+            <button
+              type="button"
+              className="cursor-pointer font-medium underline underline-offset-2"
+              onClick={() => void pickerAssetsQuery.refetch()}
+            >
+              {t('build.retryData')}
+            </button>
+          </div>
+        ) : (pickerAssetsQuery.data?.items ?? []).map((asset) => {
+          const already =
+            linked.some((l) => l.asset_id === asset.id) || optimisticLinkedIds.has(asset.id)
+          const busy = attachingId === asset.id
           return (
             <button
               key={asset.id}
               type="button"
-              disabled={already}
+              disabled={already || busy}
               onClick={async () => {
-                await addProjectAsset(project.id, { asset_id: asset.id, role: pickerRole })
-                onUpdated()
-                onClose()
+                setAttachingId(asset.id)
+                try {
+                  await addProjectAsset(project.id, { asset_id: asset.id, role: pickerRole })
+                  setOptimisticLinkedIds((prev) => new Set(prev).add(asset.id))
+                  onUpdated()
+                } finally {
+                  setAttachingId((cur) => (cur === asset.id ? null : cur))
+                }
               }}
               className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-[var(--bg-hover)] disabled:opacity-50 cursor-pointer"
             >
@@ -96,6 +125,11 @@ export function ProjectAssetAttachModal({
             </button>
           )
         })}
+      </div>
+      <div className="mt-3 flex justify-end">
+        <Button size="sm" variant="secondary" onClick={handleClose}>
+          {t('common.close')}
+        </Button>
       </div>
     </Modal>
   )

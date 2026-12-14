@@ -6,6 +6,7 @@ import type { TopicDTO } from '../../api/endpoints/topics'
 import type { AssetDTO } from '../../api/types.gen'
 import { CANVAS_FOCUS_NODE_EVENT } from '../ai/canvasNoteHelper'
 import type { M13SpatialCopyKey } from '../../i18n/m13SpatialCopy'
+import { buildCanvasEntityPayload, stageCanvasEntityToRightDrawer } from './canvasEntityPayload'
 import {
   canvasKindLabelKey,
   screenToWorld,
@@ -186,13 +187,47 @@ export function useSpatialCanvasExtras({
     setSearchHighlightId(null)
   }, [])
 
+  const assetTitleMap = useMemo(() => {
+    const map: Record<string, string> = {}
+    for (const [id, asset] of assetsById) {
+      if (asset.title) map[id] = asset.title
+    }
+    return map
+  }, [assetsById])
+
+  const openTaskById = useCallback(
+    (taskId: string) => {
+      const found = tasksById.get(taskId)
+      if (found) onOpenTask(found)
+    },
+    [onOpenTask, tasksById],
+  )
+
+  const sendNodeToAgent = useCallback(
+    (node: CanvasNodeDTO) => {
+      const lt = node.kind === 'task' && node.ref_id ? tasksById.get(node.ref_id) : undefined
+      const la = node.kind === 'asset' && node.ref_id ? assetsById.get(node.ref_id) : undefined
+      const ltp = node.kind === 'topic' && node.ref_id ? topicsById.get(node.ref_id) : undefined
+      const ld = node.kind === 'digest' && node.ref_id ? digestsById.get(node.ref_id) : undefined
+      const payload = buildCanvasEntityPayload(node, lt, la, ltp, ld)
+      stageCanvasEntityToRightDrawer(
+        payload,
+        st('canvas.sentToAgentToast', { title: payload.title }),
+      )
+    },
+    [assetsById, digestsById, st, tasksById, topicsById],
+  )
+
   return {
     searchOpen,
     setSearchOpen,
     searchHighlightId,
     searchEntries,
     animateLayout,
+    assetTitleMap,
     openNodeDetail,
+    openTaskById,
+    sendNodeToAgent,
     handleStageDoubleClick,
     handleAutoLayout,
     handleFocusSearchMatch,

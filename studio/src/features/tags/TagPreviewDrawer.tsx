@@ -3,7 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import {
   ArrowUpRight, CheckSquare, Code2, FileText, Film, GitMerge, Globe, Layers,
-  LayoutGrid, Loader2, Maximize2, Music, Pencil, Pin, Star, Trash2, X,
+  LayoutGrid, Maximize2, Music, Pencil, Pin, Star, Trash2, X,
+  RefreshCw,
 } from 'lucide-react'
 import type { TagWithPreviewDTO } from '../../api/endpoints/tags'
 import { getTagEntities, tasksQueryKeys } from '../../api/endpoints/tasks'
@@ -12,6 +13,7 @@ import type { AssetDTO } from '../../api/types.gen'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
+import { Skeleton } from '../../components/ui/Skeleton'
 import { useI18n } from '../../i18n'
 import { useM18SpacesT } from '../../i18n/m18SpacesCopy'
 import { localizeMediaBadge, useLibraryCraftT } from '../../i18n/libraryCraftCopy'
@@ -97,6 +99,7 @@ export function TagPreviewDrawer({
   const assetsQuery = useQuery({
     queryKey: queryKeys.vaultAssets(queryParams),
     queryFn: ({ signal }) => listAssets(queryParams, signal),
+    retry: false,
   })
   const entitiesQuery = useQuery({
     queryKey: tasksQueryKeys.tagEntities(tag.key),
@@ -124,6 +127,7 @@ export function TagPreviewDrawer({
   }
 
   const isLoading = tab === 'assets' ? assetsQuery.isLoading && assets.length === 0 : entitiesQuery.isLoading
+  const assetsUnavailable = tab === 'assets' && assetsQuery.isError && assets.length === 0 && !entityData?.assets
 
   return (
     <>
@@ -161,7 +165,7 @@ export function TagPreviewDrawer({
               data-testid="tag-drawer-close"
               aria-label={lct('tags.drawerClose')}
               onClick={onClose}
-              className="rounded-full p-1.5 text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+              className="rounded-full p-1.5 max-md:min-h-11 max-md:min-w-11 max-md:inline-flex max-md:items-center max-md:justify-center text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
@@ -226,7 +230,7 @@ export function TagPreviewDrawer({
                   if (e.key === 'Escape') setMode('idle')
                 }}
                 placeholder={mode === 'rename' ? lct('tags.drawerRenamePlaceholder') : lct('tags.drawerMergePlaceholder')}
-                className="h-7 min-w-0 flex-1 rounded-[8px] border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] focus:outline-none"
+                className="h-7 min-w-0 flex-1 rounded-[8px] border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)]"
               />
               <Button size="xs" variant="primary" data-testid={`tag-drawer-${mode}-submit`} onClick={() => void submitAction()}>
                 {mode === 'rename' ? t('common.save') : t('tags.merge')}
@@ -252,11 +256,37 @@ export function TagPreviewDrawer({
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-24">
           {isLoading ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-xs text-[var(--ink-3)]">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              <span>{lct('tags.drawerLoading')}</span>
+            <div data-testid="tag-drawer-loading" aria-busy="true" className="space-y-3 py-2">
+              <span className="sr-only">{lct('tags.drawerLoading')}</span>
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="flex items-start gap-2.5 rounded-[12px] border border-[var(--line)] p-2.5">
+                  <Skeleton shape="block" w={48} h={48} radius={8} />
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <Skeleton shape="line" w="65%" h={11} />
+                    <Skeleton shape="line" lines={2} h={9} />
+                  </div>
+                </div>
+              ))}
             </div>
           ) : tab === 'assets' ? (
+            assetsUnavailable ? (
+              <div
+                data-testid="tag-drawer-assets-error"
+                role="status"
+                className="flex flex-col items-center gap-2 py-12 text-center text-xs text-[var(--ink-2)]"
+              >
+                <p>{lct('tags.drawerAssetsError')}</p>
+                <button
+                  type="button"
+                  data-testid="tag-drawer-assets-retry"
+                  onClick={() => void assetsQuery.refetch()}
+                  className="inline-flex items-center gap-1 font-medium text-[var(--signal)] hover:underline cursor-pointer"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  {lct('tags.drawerAssetsRetry')}
+                </button>
+              </div>
+            ) :
             assets.length === 0 ? (
               <div className="py-12 text-center text-xs text-[var(--ink-3)]">{lct('tags.drawerEmpty')}</div>
             ) : (

@@ -100,8 +100,7 @@ export function useQuickCapture() {
     setTagsRaw(next.join(', '))
   }
 
-  const fail = (err: unknown) =>
-    pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+  const fail = () => pushToast({ tone: 'error', title: t('common.actionFailed') })
 
   const handleFilesSelected = async (files: FileList | null) => {
     if (!files || files.length === 0) return
@@ -122,8 +121,8 @@ export function useQuickCapture() {
       invalidateAll()
       pushToast({ tone: 'success', title: t('library.importedMany', { count: files.length }) })
       resetAndClose()
-    } catch (err) {
-      fail(err)
+    } catch {
+      fail()
     } finally {
       setBusy(false)
     }
@@ -187,10 +186,14 @@ export function useQuickCapture() {
         importedTitle = res.asset.title
       }
       invalidateAll()
-      pushToast({ tone: 'success', title: t('library.importedOne', { title: importedTitle }), description: fetchNote })
+      pushToast({
+        tone: fetchNote ? 'warning' : 'success',
+        title: t('library.importedOne', { title: importedTitle }),
+        description: fetchNote,
+      })
       resetAndClose()
-    } catch (err) {
-      fail(err)
+    } catch {
+      fail()
     } finally {
       setBusy(false)
     }

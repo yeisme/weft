@@ -96,6 +96,7 @@ export function McpPanel() {
     queryKey: queryKeys.mcpStatus,
     queryFn: ({ signal }) => getMCPStatus(signal),
     staleTime: 20_000,
+    retry: false,
   })
 
   const status = mcpQuery.data
@@ -110,12 +111,16 @@ export function McpPanel() {
   }
 
   const handleCopyConfig = async (card: McpClientCardDef) => {
-    await host.copyText(resolveCardConfig(card))
-    setCopiedId(card.id)
-    pushToast({ tone: 'success', title: `${card.name} · ${t('common.copied')}` })
-    setTimeout(() => {
-      setCopiedId((curr) => (curr === card.id ? null : curr))
-    }, 1800)
+    try {
+      await host.copyText(resolveCardConfig(card))
+      setCopiedId(card.id)
+      pushToast({ tone: 'success', title: `${card.name} · ${t('common.copied')}` })
+      setTimeout(() => {
+        setCopiedId((curr) => (curr === card.id ? null : curr))
+      }, 1800)
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    }
   }
 
   const handleRunRpc = async () => {
@@ -125,8 +130,8 @@ export function McpPanel() {
       const { response, latencyMs } = await callMcpJsonRpc(rpcMethod, parsed)
       setRpcMs(latencyMs)
       setRpcOutput(JSON.stringify(response, null, 2))
-    } catch (err) {
-      setRpcOutput(err instanceof Error ? err.message : String(err))
+    } catch {
+      setRpcOutput(t('common.actionFailed'))
     } finally {
       setRunning(false)
     }
@@ -140,13 +145,29 @@ export function McpPanel() {
           <div>
             <div className="font-semibold text-[var(--ink)]">{t('ai.mcpClients')}</div>
             <div className="mt-0.5 text-[11px] text-[var(--ink-2)]">
-              {t('ai.mcpConfigSubtitle')} · MCP {status?.protocol_version ?? '2024-11-05'} ·{' '}
+              {t('ai.mcpConfigSubtitle')} · MCP {status?.protocol_version ?? t('ai.dataUnavailable')} ·{' '}
               <span className="font-mono text-[10px] text-[var(--ink-3)]">
-                {status?.http_endpoint ?? '/api/v1/mcp'}
+                {status?.http_endpoint ?? t('ai.dataUnavailable')}
               </span>
             </div>
           </div>
         </div>
+        {mcpQuery.isError && (
+          <div
+            data-testid="mcp-status-query-error"
+            role="status"
+            className="flex items-center gap-2 rounded-[10px] border border-[var(--danger)]/30 bg-[var(--danger-bg)] px-3 py-2 text-[11px] text-[var(--danger)]"
+          >
+            <span className="min-w-0 flex-1">{t('ai.dataUnavailable')}</span>
+            <button
+              type="button"
+              className="cursor-pointer font-medium underline underline-offset-2"
+              onClick={() => void mcpQuery.refetch()}
+            >
+              {t('ai.retryData')}
+            </button>
+          </div>
+        )}
 
         <div
           data-testid="mcp-client-cards"
@@ -204,24 +225,30 @@ export function McpPanel() {
       <div className="rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
         <div className="flex items-center gap-2 border-b border-[var(--line)] px-4 py-2.5 font-semibold text-[var(--ink)]">
           <Terminal className="h-3.5 w-3.5 text-[var(--ink-2)]" />
-          <span>{t('ai.mcpTools', { count: status?.tool_count ?? tools.length })}</span>
+          <span>{t('ai.mcpTools', { count: status ? status.tool_count ?? tools.length : 0 })}</span>
         </div>
-        <div className="grid grid-cols-1 divide-y divide-[var(--line)] md:grid-cols-2 md:divide-x">
-          {tools.map((tool) => (
-            <div key={tool.name} className="flex items-start justify-between gap-2 px-4 py-2.5">
-              <div className="min-w-0">
-                <div className="font-mono text-[11px] font-medium text-[var(--ink)]">{tool.name}</div>
-                <div className="mt-0.5 text-[11px] text-[var(--ink-2)]">{tool.description}</div>
+        {mcpQuery.isError ? (
+          <div className="px-4 py-6 text-center text-[11px] text-[var(--ink-3)]">
+            {t('ai.dataUnavailable')}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 divide-y divide-[var(--line)] md:grid-cols-2 md:divide-x">
+            {tools.map((tool) => (
+              <div key={tool.name} className="flex items-start justify-between gap-2 px-4 py-2.5">
+                <div className="min-w-0">
+                  <div className="font-mono text-[11px] font-medium text-[var(--ink)]">{tool.name}</div>
+                  <div className="mt-0.5 text-[11px] text-[var(--ink-2)]">{tool.description}</div>
+                </div>
+                <Badge
+                  tone={tool.read_only ? 'ok' : 'star'}
+                  className="shrink-0 whitespace-nowrap"
+                >
+                  {tool.read_only ? t('ai.mcpReadOnly') : t('ai.mcpWriteGuarded')}
+                </Badge>
               </div>
-              <Badge
-                tone={tool.read_only ? 'ok' : 'star'}
-                className="shrink-0 whitespace-nowrap"
-              >
-                {tool.read_only ? t('ai.mcpReadOnly') : t('ai.mcpWriteGuarded')}
-              </Badge>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Live JSON-RPC Tester */}
@@ -246,7 +273,12 @@ export function McpPanel() {
               { value: 'ping', label: 'ping' },
             ]}
           />
-          <Button variant="primary" size="sm" disabled={running} onClick={() => void handleRunRpc()}>
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={running || mcpQuery.isError}
+            onClick={() => void handleRunRpc()}
+          >
             <Play className="h-3 w-3" />
             <span>{t('ai.mcpRunRpc')}</span>
           </Button>

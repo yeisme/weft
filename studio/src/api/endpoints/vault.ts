@@ -185,6 +185,19 @@ export function autoTagAsset(
   })
 }
 
+export interface RefreshUrlResponse {
+  asset: AssetDTO
+  fetched: boolean
+  fetch_note?: string
+}
+
+export function refreshAssetUrl(assetId: string): Promise<RefreshUrlResponse> {
+  return request<RefreshUrlResponse>(`${BASE}/assets/${encodePathSegment(assetId)}:refresh-url`, {
+    method: 'POST',
+    body: {},
+  })
+}
+
 export function summarizeAsset(
   assetId: string,
   body: SummarizeRequest = {},

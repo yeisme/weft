@@ -9,6 +9,7 @@ import {
   Maximize,
   Palette,
   Play,
+  Sparkles,
   StickyNote,
   Trash2,
 } from 'lucide-react'
@@ -27,6 +28,7 @@ export interface CanvasContextBuilderParams {
   readOnly: boolean
   st: (key: M13SpatialCopyKey, params?: Record<string, string | number>) => string
   onRunAgent: (task: TaskDTO) => void
+  onSendToAgent?: (node: CanvasNodeDTO) => void
   onOpenDetail: (node: CanvasNodeDTO) => void
   onDuplicate: (node: CanvasNodeDTO) => void
   onToggleCollapse: (node: CanvasNodeDTO) => void
@@ -50,6 +52,14 @@ export function buildCanvasContextItems(p: CanvasContextBuilderParams): ContextM
         label: p.st('canvas.dispatchAgent'),
         icon: <Play className="h-3.5 w-3.5" />,
         onSelect: () => p.onRunAgent(p.linkedTask!),
+      })
+    }
+    if (p.onSendToAgent && !p.readOnly) {
+      items.push({
+        id: 'send-to-agent',
+        label: p.st('canvas.sendToAgent'),
+        icon: <Sparkles className="h-3.5 w-3.5" />,
+        onSelect: () => p.onSendToAgent?.(node),
       })
     }
     if (node.kind !== 'note' && node.kind !== 'frame') {

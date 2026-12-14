@@ -82,7 +82,7 @@ export function InsightsGoalCard({ dailyVelocity, buildsThisWeek = 0 }: Insights
               strokeLinecap="round"
               strokeDasharray={circumference}
               strokeDashoffset={dashOffset}
-              className="transition-all duration-300"
+              className="transition-all duration-[var(--dur-drawer)]"
             />
           </svg>
           <span

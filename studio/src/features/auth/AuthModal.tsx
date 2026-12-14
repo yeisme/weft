@@ -42,8 +42,8 @@ export function AuthModal() {
       await startProTrial()
       await qc.invalidateQueries({ queryKey: licenseQuery.queryKey })
       pushToast({ tone: 'success', title: t('trialStarted') })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : t('error') })
+    } catch {
+      pushToast({ tone: 'error', title: t('error') })
     }
   }
   const tabs = [

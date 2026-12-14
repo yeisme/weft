@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEve
 import { AlertTriangle, Check, Copy } from 'lucide-react'
 import { host } from '../../host'
 import { useEmbedsT } from '../../i18n/m19EmbedsCopy'
+import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import { useKatex } from './useKatex'
 
@@ -27,6 +28,7 @@ export interface MarkdownMathProps {
 export function MarkdownMath({ formula, display = false, as = 'div' }: MarkdownMathProps) {
   const Box = as
   const et = useEmbedsT()
+  const { t } = useI18n()
   const pushToast = useUIStore((s) => s.pushToast)
   const katex = useKatex()
   const [copied, setCopied] = useState(false)
@@ -42,9 +44,14 @@ export function MarkdownMath({ formula, display = false, as = 'div' }: MarkdownM
 
   const copy = async (e: MouseEvent | KeyboardEvent) => {
     e.stopPropagation()
-    await host.copyText(formula)
-    setCopied(true)
-    pushToast({ tone: 'success', title: et('math.copied') })
+    try {
+      await host.copyText(formula)
+      setCopied(true)
+      pushToast({ tone: 'success', title: et('math.copied') })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
+      return
+    }
     if (resetRef.current) clearTimeout(resetRef.current)
     resetRef.current = setTimeout(() => setCopied(false), 1400)
   }

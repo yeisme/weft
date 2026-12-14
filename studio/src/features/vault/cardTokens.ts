@@ -7,8 +7,11 @@
 export const EDITORIAL_SERIF =
   'ui-serif, "New York", "Iowan Old Style", "Charter", Georgia, "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", serif'
 
-/** Light gold used for rating stars on dark scrims (#10): the dark theme's `--star`. */
-export const STAR_ON_DARK = '#e2b24f'
+/**
+ * Rating star on the dark media scrim (#10). Derived from the theme's `--star` and lifted toward
+ * white so the gold still clears contrast on a near-black image, with no literal hex in this lane.
+ */
+export const STAR_ON_SCRIM = 'color-mix(in srgb, var(--star) 55%, white)'
 
 /** Hover caption scrim for full-bleed image and video cards (#10). */
 export const CAPTION_SCRIM = 'linear-gradient(to top, rgba(10, 10, 9, 0.72), transparent 60%)'

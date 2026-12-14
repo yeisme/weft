@@ -8,6 +8,7 @@ import { useI18n } from '../../i18n'
 interface LibraryBatchBarProps {
   selectedCount: number
   folders: CollectionDTO[]
+  foldersUnavailable?: boolean
   onSelectAll: () => void
   onClearSelection: () => void
   onRunBatch: (body: Omit<BatchAssetsRequest, 'asset_ids'>, label: string) => Promise<void>
@@ -16,6 +17,7 @@ interface LibraryBatchBarProps {
 export function LibraryBatchBar({
   selectedCount,
   folders,
+  foldersUnavailable = false,
   onSelectAll,
   onClearSelection,
   onRunBatch,
@@ -81,6 +83,7 @@ export function LibraryBatchBar({
         variant="compact"
         className="w-32"
         ariaLabel={t('library.batchFolder')}
+        disabled={foldersUnavailable}
         options={folders.map((f) => ({ value: f.id, label: f.name }))}
         onChange={(folderId) => {
           if (folderId) void onRunBatch({ add_collection_id: folderId }, 'folder')

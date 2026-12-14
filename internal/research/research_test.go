@@ -182,3 +182,24 @@ func TestRunnerFetchDiffAttachAndScheduler(t *testing.T) {
 	cancel()
 	sched.Stop()
 }
+
+func TestFetcherFollowsMetaRefresh(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if r.URL.Path == "/start" {
+			_, _ = w.Write([]byte(`<html><head><meta http-equiv="refresh" content="0; url=/essay/target"></head></html>`))
+			return
+		}
+		_, _ = w.Write([]byte(`<!doctype html><html><head><title>Real Essay Title</title></head><body><h1>Local-First</h1><p>Full body after meta refresh.</p></body></html>`))
+	}))
+	defer ts.Close()
+
+	f := research.NewFetcherWithTransportForTest(ts.Client().Transport)
+	page, err := f.FetchURL(context.Background(), ts.URL+"/start")
+	if err != nil {
+		t.Fatalf("FetchURL meta-refresh failed: %v", err)
+	}
+	if page.Title != "Real Essay Title" || !strings.HasSuffix(page.URL, "/essay/target") {
+		t.Fatalf("unexpected resolved page: %+v", page)
+	}
+}

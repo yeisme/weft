@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Upload } from 'lucide-react'
+import { RefreshCw, Upload } from 'lucide-react'
 import { getVaultFacets } from '../api/endpoints/vault'
 import { Skeleton } from '../components/ui/Skeleton'
 import { useShellT } from '../i18n/m18ShellCopy'
@@ -44,10 +44,11 @@ export function VaultOverviewPanel({ onFilterByTag, onFilterByColor }: VaultOver
   const openCaptureModal = useUIStore((s) => s.openCaptureModal)
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
 
-  const { data: facets, isLoading } = useQuery({
+  const { data: facets, isLoading, isError, refetch } = useQuery({
     queryKey: queryKeys.vaultFacets,
     queryFn: ({ signal }) => getVaultFacets(signal),
     staleTime: 15_000,
+    retry: false,
   })
 
   const spectrumBins = useMemo(() => {
@@ -128,10 +129,29 @@ export function VaultOverviewPanel({ onFilterByTag, onFilterByColor }: VaultOver
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="text-[13px] font-semibold text-[var(--ink)]">{st('overviewTitle')}</h3>
         <span className="font-mono text-[11px] tabular-nums text-[var(--ink-2)]">
-          {st('overviewCount', { count: total.toLocaleString() })}
+          {isError ? st('overviewUnavailable') : st('overviewCount', { count: total.toLocaleString() })}
         </span>
       </div>
 
+      {isError ? (
+        <div
+          data-testid="vault-overview-error"
+          role="status"
+          className="flex flex-col items-center gap-2 rounded-[var(--radius-card,14px)] border border-[var(--danger)]/30 bg-[var(--danger-bg)]/45 px-4 py-6 text-center"
+        >
+          <p className="text-xs text-[var(--ink-2)]">{st('overviewError')}</p>
+          <button
+            type="button"
+            data-testid="vault-overview-retry"
+            onClick={() => void refetch()}
+            className="inline-flex h-7 items-center gap-1.5 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-[11px] font-medium text-[var(--ink-2)] hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
+          >
+            <RefreshCw className="h-3 w-3" />
+            {st('overviewRetry')}
+          </button>
+        </div>
+      ) : (
+      <>
       <section className="space-y-2">
         <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-3)]">
           {st('overviewSpectrum')}
@@ -231,6 +251,8 @@ export function VaultOverviewPanel({ onFilterByTag, onFilterByColor }: VaultOver
             })}
           </div>
         </section>
+      )}
+      </>
       )}
 
       {!daemonReadonly && (

@@ -43,7 +43,7 @@ export function TopBarSlotHost({ className = '' }: TopBarSlotHostProps) {
     <div
       ref={ref}
       data-testid="top-bar-slot-host"
-      className={`flex min-w-0 items-center gap-1.5 ${className}`.trim()}
+      className={`flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden ${className}`.trim()}
     />
   )
 }

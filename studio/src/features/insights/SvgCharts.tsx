@@ -112,7 +112,7 @@ export function VelocitySparkline({ points }: VelocitySparklineProps) {
                 width={barW}
                 height={barH}
                 rx="1.5"
-                fill={pt.count > 0 ? 'var(--chart-1))' : 'var(--line-strong)'}
+                fill={pt.count > 0 ? 'var(--chart-1)' : 'var(--line-strong)'}
                 fillOpacity={pt.count > 0 ? 0.85 : 0.4}
               />
             </g>

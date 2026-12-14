@@ -80,8 +80,8 @@ export function RemoteAcpSecurityLab({ defaultOpen = false }: RemoteAcpSecurityL
         reverse_proxy_agy: override?.reverseProxyAgy,
       })
       setRiskResult(res)
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setRunningRisk(false)
     }
@@ -106,8 +106,8 @@ export function RemoteAcpSecurityLab({ defaultOpen = false }: RemoteAcpSecurityL
     try {
       const res = await previewRemoteScrub(text)
       setScrubResult(res)
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setRunningScrub(false)
     }

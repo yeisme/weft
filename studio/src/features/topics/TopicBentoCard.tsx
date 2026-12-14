@@ -65,7 +65,12 @@ export function TopicBentoCard({
     <article
       data-testid={`topic-card-${topic.id}`}
       onContextMenu={onContextMenu}
-      className="weft-card-interactive group flex flex-col overflow-hidden rounded-[16px] bg-[var(--bg-surface)]"
+      onClick={(e) => {
+        // The whole card is a click target; nested controls keep their own behaviour.
+        if ((e.target as HTMLElement).closest('button, a, input, select, textarea')) return
+        onOpen()
+      }}
+      className="weft-card-interactive group flex cursor-pointer flex-col overflow-hidden rounded-[16px] bg-[var(--bg-surface)]"
     >
       {/* #35 Seamless moodboard collage cover + research-watch status dot */}
       <button
@@ -114,7 +119,7 @@ export function TopicBentoCard({
                     e.stopPropagation()
                     onOpenCanvas()
                   }}
-                  className="flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-3)] opacity-0 transition-opacity hover:bg-[var(--signal-bg)] hover:text-[var(--signal)] group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
+                  className="flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-3)] opacity-0 transition-opacity hover:bg-[var(--signal-bg)] hover:text-[var(--signal)] group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer max-md:min-h-11 max-md:min-w-11"
                 >
                   <LayoutDashboard className="h-3 w-3" />
                 </button>
@@ -129,7 +134,7 @@ export function TopicBentoCard({
                     e.stopPropagation()
                     onOpenResearch()
                   }}
-                  className="flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-3)] opacity-0 transition-opacity hover:bg-[var(--signal-bg)] hover:text-[var(--signal)] group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
+                  className="flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-3)] opacity-0 transition-opacity hover:bg-[var(--signal-bg)] hover:text-[var(--signal)] group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer max-md:min-h-11 max-md:min-w-11"
                 >
                   <Radar className="h-3 w-3" />
                 </button>
@@ -144,7 +149,7 @@ export function TopicBentoCard({
                     e.stopPropagation()
                     onEdit()
                   }}
-                  className="flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-3)] opacity-0 transition-opacity hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
+                  className="flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-3)] opacity-0 transition-opacity hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer max-md:min-h-11 max-md:min-w-11"
                 >
                   <Pencil className="h-3 w-3" />
                 </button>
@@ -169,7 +174,7 @@ export function TopicBentoCard({
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-well)]">
               <div
-                className="h-full rounded-full transition-all duration-300"
+                className="h-full rounded-full transition-all duration-[var(--dur-drawer)]"
                 style={{
                   width: `${pct}%`,
                   backgroundColor: pct === 100 ? 'var(--ok)' : topic.color || 'var(--signal)',
@@ -190,7 +195,7 @@ export function TopicBentoCard({
               type="button"
               data-testid={`topic-open-btn-${topic.id}`}
               onClick={onOpen}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--signal)] hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--signal)] hover:underline cursor-pointer max-md:min-h-11"
             >
               <span>{t('common.open')}</span>
               <ArrowRight className="h-3 w-3" />

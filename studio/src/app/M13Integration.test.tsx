@@ -39,20 +39,28 @@ afterEach(() => {
 
 describe('M13 Cross-Lane Integration Seams', () => {
   it('opens Account & Sync from the identity capsule and keeps drawer commands in their headers', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const path = String(input)
       const user = { id: 'u1', display_name: '林桥', auth_kind: 'local' }
       const workspace = { id: 'w1', name: '默认工作区' }
-      const data = path.endsWith('/auth/me') ? { user, workspace, users: [user], workspaces: [workspace] }
-        : path.endsWith('/runtime/info') ? { mode: 'headless', open_conflicts: 2 }
-        : path.endsWith('/facets') ? { total: 9 }
-        : path.endsWith('/auth/status') ? { authenticated: true }
-        : { items: [], providers: [] }
+      const data = path.endsWith('/auth/me')
+        ? { user, workspace, users: [user], workspaces: [workspace] }
+        : path.endsWith('/runtime/info')
+          ? { mode: 'headless', open_conflicts: 2 }
+          : path.endsWith('/facets')
+            ? { total: 9 }
+            : path.endsWith('/auth/status')
+              ? { authenticated: true }
+              : { items: [], providers: [] }
       return Response.json(data)
     })
-    render(<QueryClientProvider client={createStudioQueryClient()}>
-      <MemoryRouter initialEntries={['/search']}><StudioRoutes /></MemoryRouter>
-    </QueryClientProvider>)
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <MemoryRouter initialEntries={['/search']}>
+          <StudioRoutes />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
     const capsule = await screen.findByRole('link', { name: /林桥/ })
     expect(capsule).toHaveTextContent('无头服务 · 9 项')
     expect(capsule).toHaveTextContent('2 冲突')
@@ -81,8 +89,20 @@ describe('M13 Cross-Lane Integration Seams', () => {
         return new Response(
           JSON.stringify({
             items: [
-              { id: 'col_sf_1', name: '高分精选', kind: 'smart', query_expr: 'rating:>=4', color: '#2563eb', item_count: 3 },
-              { id: 'col_fld_1', name: '瑞士海报灵感', kind: 'folder', item_count: 5 },
+              {
+                id: 'col_sf_1',
+                name: '高分精选',
+                kind: 'smart',
+                query_expr: 'rating:>=4',
+                color: '#2563eb',
+                item_count: 3,
+              },
+              {
+                id: 'col_fld_1',
+                name: '瑞士海报灵感',
+                kind: 'folder',
+                item_count: 5,
+              },
             ],
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -96,7 +116,11 @@ describe('M13 Cross-Lane Integration Seams', () => {
       }
       if (url === '/api/v1/vault/collections' && method === 'POST') {
         return new Response(
-          JSON.stringify({ id: 'col_fld_restored', name: '瑞士海报灵感', kind: 'folder' }),
+          JSON.stringify({
+            id: 'col_fld_restored',
+            name: '瑞士海报灵感',
+            kind: 'folder',
+          }),
           { status: 201, headers: { 'Content-Type': 'application/json' } },
         )
       }
@@ -132,27 +156,94 @@ describe('M13 Cross-Lane Integration Seams', () => {
     fireEvent.click(screen.getByTestId('context-menu-item-delete'))
 
     await waitFor(() => {
-      expect(calls.some((c) => c.url === '/api/v1/vault/collections/col_fld_1' && c.method === 'DELETE')).toBe(true)
+      expect(
+        calls.some((c) => c.url === '/api/v1/vault/collections/col_fld_1' && c.method === 'DELETE'),
+      ).toBe(true)
       expect(useUndoStore.getState().past).toHaveLength(1)
     })
 
     // Undo recreates the deleted folder
     await useUndoStore.getState().undo()
-    expect(calls.some((c) => c.url === '/api/v1/vault/collections' && c.method === 'POST')).toBe(true)
+    expect(calls.some((c) => c.url === '/api/v1/vault/collections' && c.method === 'POST')).toBe(
+      true,
+    )
+  })
+
+  it('keeps the left rail usable and exposes retry when a supporting query fails', async () => {
+    let projectAttempts = 0
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/api/v1/projects' && projectAttempts++ === 0) {
+        return new Response(JSON.stringify({ error: 'temporary failure' }), {
+          status: 400,
+        })
+      }
+      if (url === '/api/v1/vault/collections') {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 'col_1',
+                name: '可用文件夹',
+                kind: 'folder',
+                item_count: 2,
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <MemoryRouter initialEntries={['/library']}>
+          <LeftRail />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByTestId('left-rail-query-error')).toHaveTextContent(
+      '部分导航数据暂时不可用',
+    )
+    expect(await screen.findByTestId('left-rail-folder-col_1')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '重试加载' }))
+    await waitFor(() =>
+      expect(screen.queryByTestId('left-rail-query-error')).not.toBeInTheDocument(),
+    )
+    expect(projectAttempts).toBeGreaterThanOrEqual(2)
   })
 
   it('invalidates exact canvas, research, and remote ACP query keys on SSE events', () => {
     const qc = createStudioQueryClient()
     const spy = vi.spyOn(qc, 'invalidateQueries')
 
-    handleSSEPayload('canvas.updated', JSON.stringify({ board_id: 'default', op: 'batch_layout' }), qc)
+    handleSSEPayload(
+      'canvas.updated',
+      JSON.stringify({ board_id: 'default', op: 'batch_layout' }),
+      qc,
+    )
     expect(spy).toHaveBeenCalledWith({ queryKey: canvasQueryKeys.boards })
-    expect(spy).toHaveBeenCalledWith({ queryKey: canvasQueryKeys.board('default') })
+    expect(spy).toHaveBeenCalledWith({
+      queryKey: canvasQueryKeys.board('default'),
+    })
 
     spy.mockClear()
-    handleSSEPayload('research.digest', JSON.stringify({ watch_id: 'rw_1', digest_id: 'dig_1' }), qc)
-    expect(spy).toHaveBeenCalledWith({ queryKey: researchQueryKeys.watchesAll })
-    expect(spy).toHaveBeenCalledWith({ queryKey: researchQueryKeys.digestsAll })
+    handleSSEPayload(
+      'research.digest',
+      JSON.stringify({ watch_id: 'rw_1', digest_id: 'dig_1' }),
+      qc,
+    )
+    expect(spy).toHaveBeenCalledWith({
+      queryKey: researchQueryKeys.watchesAll,
+    })
+    expect(spy).toHaveBeenCalledWith({
+      queryKey: researchQueryKeys.digestsAll,
+    })
 
     spy.mockClear()
     handleSSEPayload('acp.remote.node', JSON.stringify({ id: 'rn_1', state: 'online' }), qc)
@@ -165,7 +256,11 @@ describe('M13 Cross-Lane Integration Seams', () => {
       const url = String(input)
       if (url.startsWith('/api/v1/auth/status')) {
         return new Response(
-          JSON.stringify({ auth_required: false, authenticated: true, readonly_mode: false }),
+          JSON.stringify({
+            auth_required: false,
+            authenticated: true,
+            readonly_mode: false,
+          }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         )
       }
@@ -173,8 +268,24 @@ describe('M13 Cross-Lane Integration Seams', () => {
         return new Response(
           JSON.stringify({
             items: [
-              { id: 'prj_one', slug: 'one', title: '项目一', stage: 'building', markdown_doc: '# One', tags: [], assets: [] },
-              { id: 'prj_two', slug: 'two', title: '目标深链项目', stage: 'building', markdown_doc: '# Two', tags: [], assets: [] },
+              {
+                id: 'prj_one',
+                slug: 'one',
+                title: '项目一',
+                stage: 'building',
+                markdown_doc: '# One',
+                tags: [],
+                assets: [],
+              },
+              {
+                id: 'prj_two',
+                slug: 'two',
+                title: '目标深链项目',
+                stage: 'building',
+                markdown_doc: '# Two',
+                tags: [],
+                assets: [],
+              },
             ],
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -198,7 +309,16 @@ describe('M13 Cross-Lane Integration Seams', () => {
       if (url === '/api/v1/tags') {
         return new Response(
           JSON.stringify({
-            items: [{ key: 'tag:swiss', ns: 'tag', value: 'swiss', count: 4, pinned: false, preview_assets: [] }],
+            items: [
+              {
+                key: 'tag:swiss',
+                ns: 'tag',
+                value: 'swiss',
+                count: 4,
+                pinned: false,
+                preview_assets: [],
+              },
+            ],
             groups: [],
             untagged_count: 0,
           }),
@@ -207,7 +327,13 @@ describe('M13 Cross-Lane Integration Seams', () => {
       }
       if (url.includes('/entities')) {
         return new Response(
-          JSON.stringify({ tag: 'tag:swiss', assets: [], tasks: [], topics: [], modules: [] }),
+          JSON.stringify({
+            tag: 'tag:swiss',
+            assets: [],
+            tasks: [],
+            topics: [],
+            modules: [],
+          }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         )
       }
@@ -216,8 +342,28 @@ describe('M13 Cross-Lane Integration Seams', () => {
           JSON.stringify({
             board_id: 'default',
             nodes: [
-              { id: 'cn_other', board_id: 'default', kind: 'note', title: '其他卡片', x: 80, y: 80, w: 240, h: 140, z_index: 1 },
-              { id: 'cn_target', board_id: 'default', kind: 'note', title: '目标画布节点', x: 640, y: 320, w: 240, h: 140, z_index: 2 },
+              {
+                id: 'cn_other',
+                board_id: 'default',
+                kind: 'note',
+                title: '其他卡片',
+                x: 80,
+                y: 80,
+                w: 240,
+                h: 140,
+                z_index: 1,
+              },
+              {
+                id: 'cn_target',
+                board_id: 'default',
+                kind: 'note',
+                title: '目标画布节点',
+                x: 640,
+                y: 320,
+                w: 240,
+                h: 140,
+                z_index: 2,
+              },
             ],
             edges: [],
           }),

@@ -5,11 +5,7 @@ import { RotateCcw, X } from 'lucide-react'
 import { getAuthStatus } from '../api/endpoints/auth'
 import { Button } from '../components/ui/Button'
 import { useDockStack } from '../components/ui/useDockStack'
-import { FloatingAgentBar } from '../features/ai/FloatingAgentBar'
 import { AuthModal } from '../features/auth/AuthModal'
-import { FloatingMiniPlayer } from '../features/music/FloatingMiniPlayer'
-import { GlobalAudioEngine } from '../features/music/GlobalAudioEngine'
-import { NowPlayingSheet } from '../features/music/NowPlayingSheet'
 import { host } from '../host'
 import { useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
@@ -23,6 +19,7 @@ import { parseLibraryUrlParams } from './router'
 import { useGlobalUndoRedo } from './useGlobalUndoRedo'
 import { useIsMobile } from './useIsMobile'
 
+const AudioRuntime = lazy(() => import('./AudioRuntime').then((m) => ({ default: m.AudioRuntime })))
 const QuickCaptureModal = lazy(() =>
   import('../features/vault/QuickCaptureModal').then((m) => ({ default: m.QuickCaptureModal })),
 )
@@ -37,6 +34,9 @@ const CommandPalette = lazy(() =>
 )
 const ShortcutsModal = lazy(() =>
   import('../components/ui/ShortcutsModal').then((m) => ({ default: m.ShortcutsModal })),
+)
+const FloatingAgentBar = lazy(() =>
+  import('../features/ai/FloatingAgentBar').then((m) => ({ default: m.FloatingAgentBar })),
 )
 
 export function AppShell() {
@@ -153,11 +153,17 @@ export function AppShell() {
           <Outlet />
         </main>
 
-        {dockStack.agentBar.visible && <FloatingAgentBar activeQuery={urlParams.q} />}
-        <FloatingMiniPlayer
-          liftForAgentBar={dockStack.miniPlayer.liftForAgentBar}
-          anchorLeft={location.pathname.startsWith('/tasks')}
-        />
+        {dockStack.agentBar.visible && (
+          <Suspense fallback={null}>
+            <FloatingAgentBar activeQuery={urlParams.q} />
+          </Suspense>
+        )}
+        <Suspense fallback={null}>
+          <AudioRuntime
+            liftForAgentBar={dockStack.miniPlayer.liftForAgentBar}
+            anchorLeft={location.pathname.startsWith('/tasks')}
+          />
+        </Suspense>
       </div>
 
       {!isMobile && !zenMode && rightDrawer}
@@ -173,8 +179,6 @@ export function AppShell() {
         </div>
       )}
 
-      <GlobalAudioEngine />
-      <NowPlayingSheet />
       {isMobile && <MobileShellChrome />}
 
       {captureModalOpen && (

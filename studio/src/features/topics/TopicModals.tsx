@@ -25,9 +25,9 @@ export interface TopicEditModalProps {
   topic: TopicDTO | null
   readOnly: boolean
   onClose: () => void
-  onCreate: (payload: CreateTopicRequest) => Promise<void>
-  onUpdate: (id: string, payload: UpdateTopicRequest) => Promise<void>
-  onDelete: (id: string) => Promise<void>
+  onCreate: (payload: CreateTopicRequest) => Promise<boolean | void>
+  onUpdate: (id: string, payload: UpdateTopicRequest) => Promise<boolean | void>
+  onDelete: (id: string) => Promise<boolean | void>
 }
 
 export function TopicEditModal({
@@ -65,8 +65,8 @@ export function TopicEditModal({
         status,
         tags: parseCommaTags(tagsRaw),
       }
-      if (topic) await onUpdate(topic.id, payload)
-      else await onCreate(payload)
+      const saved = topic ? await onUpdate(topic.id, payload) : await onCreate(payload)
+      if (saved === false) return
       onClose()
     } finally {
       setSaving(false)
@@ -91,7 +91,7 @@ export function TopicEditModal({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={t('topics.fieldTopicNamePlaceholder')}
-            className="h-9 w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+            className="h-9 w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)]"
           />
         </label>
 
@@ -104,7 +104,7 @@ export function TopicEditModal({
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder={t('topics.fieldDescPlaceholder')}
-            className="w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+            className="w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)]"
           />
         </label>
 
@@ -149,7 +149,7 @@ export function TopicEditModal({
             value={tagsRaw}
             onChange={(e) => setTagsRaw(e.target.value)}
             placeholder={t('tasks.fieldTagsPlaceholder')}
-            className="h-8 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+            className="h-8 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)]"
           />
         </label>
 
@@ -162,7 +162,8 @@ export function TopicEditModal({
                 data-testid="topic-delete-btn"
                 onClick={async () => {
                   if (!confirmDelete) { setConfirmDelete(true); return }
-                  await onDelete(topic.id)
+                  const deleted = await onDelete(topic.id)
+                  if (deleted === false) return
                   onClose()
                 }}
               >

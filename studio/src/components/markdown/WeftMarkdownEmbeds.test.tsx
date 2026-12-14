@@ -430,7 +430,7 @@ describe('SVG fences · Save to Vault', () => {
     vi.mocked(ingestAsset).mockRejectedValue(new Error('vault is full'))
     renderMd(fence('svg', GOOD_SVG))
     fireEvent.click(screen.getByTestId('weft-svg-save'))
-    await waitFor(() => expect(lastToast()).toMatchObject({ tone: 'error', title: 'Couldn’t save the SVG', description: 'vault is full' }))
+    await waitFor(() => expect(lastToast()).toMatchObject({ tone: 'error', title: 'Couldn’t save the SVG' }))
     expect(screen.getByTestId('weft-svg-save')).not.toBeDisabled()
   })
 

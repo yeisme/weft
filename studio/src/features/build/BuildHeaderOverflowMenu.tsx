@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { forwardRef, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, MoreHorizontal, X } from 'lucide-react'
 import { useDocsT } from '../../i18n/m18DocsCopy'
@@ -40,7 +40,9 @@ export interface OverflowAction {
 }
 
 function calcAnchoredRect(el: HTMLElement | null, width: number, height: number) {
-  if (!el || typeof window === 'undefined') return { top: 48, left: 24, width }
+  if (!el || typeof el.getBoundingClientRect !== 'function' || typeof window === 'undefined') {
+    return { top: 48, left: 24, width }
+  }
   const rect = el.getBoundingClientRect()
   const clampedW = Math.min(width, Math.max(220, window.innerWidth - 24))
   const left = Math.max(12, Math.min(rect.right - clampedW, window.innerWidth - clampedW - 12))
@@ -53,19 +55,10 @@ export const OVERFLOW_ITEM_CLASS =
 
 /** Borderless 28px icon trigger — the only chrome the single-row header allows. */
 export const HEADER_ICON_BTN_CLASS =
-  'inline-flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer'
+  'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer'
 
-export function HeaderIconBtn({
-  testId,
-  label,
-  onClick,
-  pressed,
-  disabled,
-  children,
-  className = '',
-  ref,
-  ...rest
-}: {
+export interface HeaderIconBtnProps
+  extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onClick' | 'disabled'> {
   testId: string
   label: string
   onClick: () => void
@@ -73,8 +66,12 @@ export function HeaderIconBtn({
   disabled?: boolean
   children: ReactNode
   className?: string
-  ref?: RefObject<HTMLButtonElement | null>
-} & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onClick' | 'disabled'>) {
+}
+
+export const HeaderIconBtn = forwardRef<HTMLButtonElement, HeaderIconBtnProps>(function HeaderIconBtn(
+  { testId, label, onClick, pressed, disabled, children, className = '', ...rest },
+  ref,
+) {
   return (
     <button
       ref={ref}
@@ -91,7 +88,7 @@ export function HeaderIconBtn({
       {children}
     </button>
   )
-}
+})
 
 /**
  * Anchored glass panel with outside-click + Esc dismissal, shared by the `⋯` overflow menu and
@@ -130,6 +127,7 @@ export function HeaderPopoverSurface({
   const dt = useDocsT()
   const panelRef = useRef<HTMLDivElement>(null)
   const [rect, setRect] = useState({ top: 48, left: 200, width })
+  const wasOpen = useRef(open)
 
   // Measure once per open, in an effect, so no ref is read during render.
   useEffect(() => {
@@ -137,11 +135,23 @@ export function HeaderPopoverSurface({
     setRect(calcAnchoredRect(triggerRef.current, width, height))
   }, [height, open, triggerRef, width])
 
+  // Keyboard geometry: whichever way the panel was dismissed, focus goes back to the trigger.
+  useEffect(() => {
+    if (wasOpen.current && !open && typeof triggerRef.current?.focus === 'function') {
+      triggerRef.current.focus()
+    }
+    wasOpen.current = open
+  }, [open, triggerRef])
+
   useEffect(() => {
     if (!open) return
     const onPointerDown = (e: MouseEvent) => {
       const target = e.target as Node
-      if (!triggerRef.current?.contains(target) && !panelRef.current?.contains(target)) onClose()
+      const inTrigger =
+        typeof triggerRef.current?.contains === 'function' && triggerRef.current.contains(target)
+      const inPanel =
+        typeof panelRef.current?.contains === 'function' && panelRef.current.contains(target)
+      if (!inTrigger && !inPanel) onClose()
     }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()

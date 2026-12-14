@@ -55,13 +55,13 @@ export function useProjectDraft(project: CreatorProjectDTO, readOnly: boolean, o
   const [runningSkill, setRunningSkill] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
 
-  const { data: translationData } = useQuery({
+  const translationQuery = useQuery({
     queryKey: translationQueryKeys.entity('project', project.id),
     queryFn: ({ signal }) => listTranslations('project', project.id, signal),
     retry: false,
     staleTime: 20_000,
   })
-  const translations = useMemo(() => translationData?.items ?? [], [translationData?.items])
+  const translations = useMemo(() => translationQuery.data?.items ?? [], [translationQuery.data?.items])
 
   const vaultCatalogQuery = useQuery({
     queryKey: queryKeys.vaultAssets({ limit: 50 }),
@@ -80,7 +80,7 @@ export function useProjectDraft(project: CreatorProjectDTO, readOnly: boolean, o
 
   const performSave = useCallback(
     async (silent = false) => {
-      if (readOnly || saving || !dirty) return
+      if (readOnly || saving || !dirty) return false
       setSaving(true)
       const nextTitle = title.trim() || project.title
       try {
@@ -90,8 +90,10 @@ export function useProjectDraft(project: CreatorProjectDTO, readOnly: boolean, o
         onUpdated()
         void qc.invalidateQueries({ queryKey: translationQueryKeys.entity('project', project.id) })
         if (!silent) pushToast({ tone: 'success', title: t('common.saved') })
-      } catch (err) {
-        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+        return true
+      } catch {
+        pushToast({ tone: 'error', title: t('common.actionFailed') })
+        return false
       } finally {
         setSaving(false)
       }
@@ -134,14 +136,20 @@ export function useProjectDraft(project: CreatorProjectDTO, readOnly: boolean, o
       onUpdated()
       pushToast({ tone: 'success', title: t('build.promotedToast', { stage: t(`stage.${stage}` as const) }) })
       if (stage === 'monetized') navigate('/monetize')
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
   }
 
   const handleChangeStage = (stage: ProjectStage) => {
     if (readOnly || stage === project.stage) return
-    if (stage === 'idea') void updateProject(project.id, { stage: 'idea' }).then(onUpdated)
+    if (stage === 'idea') {
+      void updateProject(project.id, { stage: 'idea' })
+        .then(onUpdated)
+        .catch(() => {
+          pushToast({ tone: 'error', title: t('common.actionFailed') })
+        })
+    }
     else void handlePromote(stage)
   }
 
@@ -149,7 +157,7 @@ export function useProjectDraft(project: CreatorProjectDTO, readOnly: boolean, o
     if (readOnly || syncingTasks) return
     setSyncingTasks(true)
     try {
-      if (dirty) await performSave(true)
+      if (dirty && !(await performSave(true))) return
       const res = await syncProjectTasks(project.id, doc)
       if (res.markdown_updated) {
         const refreshed = await getProject(project.id).catch(() => null)
@@ -167,8 +175,8 @@ export function useProjectDraft(project: CreatorProjectDTO, readOnly: boolean, o
         tone: synced ? 'success' : 'info',
         title: synced ? mbt('build.syncTasksSuccess', { count: res.synced }) : mbt('build.syncTasksEmpty'),
       })
-    } catch (err) {
-      pushToast({ tone: 'error', title: mbt('build.syncTasksError'), description: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: mbt('build.syncTasksError') })
     } finally {
       setSyncingTasks(false)
     }
@@ -192,8 +200,8 @@ export function useProjectDraft(project: CreatorProjectDTO, readOnly: boolean, o
       }
       void qc.invalidateQueries({ queryKey: queryKeys.skillRunsAll })
       pushToast({ tone: 'success', title: t('build.runBlueprintSkill') })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setRunningSkill(false)
     }
@@ -211,7 +219,7 @@ export function useProjectDraft(project: CreatorProjectDTO, readOnly: boolean, o
     editorMode, setEditorMode, formatBarOpen, setFormatBarOpen,
     bilingualView, setBilingualView, bilingualTarget, setBilingualTarget,
     saving, syncingTasks, runningSkill, historyOpen, setHistoryOpen,
-    translations, dirty, saveState, assetTitleMap, assetMetaMap,
+    translations, translationsUnavailable: translationQuery.isError, retryTranslations: () => void translationQuery.refetch(), dirty, saveState, assetTitleMap, assetMetaMap,
     performSave, applySnapshot, handleChangeStage, handleSyncTasks, handleRunBlueprintSkill,
     handleExportMarkdown, handlePromote, openAsset: (assetId: string) => navigate(buildLibraryUrl({ asset: assetId })),
     locale,

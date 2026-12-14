@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUp, Globe, Loader2, Square, X } from 'lucide-react'
+import { ArrowUp, Globe, Loader2, Square } from 'lucide-react'
 import { acpQueryKeys, listAcpAgents } from '../../api/endpoints/acp'
 import {
   AcpNodeIcon,
@@ -8,37 +8,33 @@ import {
   HeadlessTermIcon,
   WeftMarkIcon,
 } from '../../components/icons/WeftIcons'
-import { CustomSelect } from '../../components/ui/CustomSelect'
 import { useI18n } from '../../i18n'
 import { agentCopy } from '../../i18n/m15AgentCopy'
 import { useUIStore } from '../../state/ui'
 import { assetIds, entityPrompt } from './agentEntities'
-import { formatAgentKind, makeDefaultByokAgent } from './agentLabels'
+import { makeDefaultByokAgent } from './agentLabels'
 import type { AgentSlashItem } from './agentMentionData'
+import { AgentComposerTopRail, ComposerDropOverlay } from './AgentComposerTopRail'
 import { useSessionStream } from './agentStream'
 import { runAgentSlashCommand, saveMarkdownNoteToCanvas } from './canvasNoteHelper'
 import { DispatchConfirmBar } from './DispatchConfirmBar'
-import {
-  sendAgentPrompt,
-  stopAgentTurn,
-  useSelectedAssetPreview,
-} from './FloatingAgentIslandParts'
+import { sendAgentPrompt, stopAgentTurn, useSelectedAssetPreview } from './FloatingAgentIslandParts'
 import { FloatingContextChip, FloatingQuickIntents } from './FloatingContextChip'
-import { AgentPromptLibrary } from './AgentPromptLibrary'
 import { RichMentionComposer } from './RichMentionComposer'
+import { useComposerDropZone } from './useComposerDropZone'
 import { useFloatingDraft } from './useFloatingDraft'
-
 interface FloatingAgentBarProps {
   activeQuery?: string
 }
-
 export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
   const { locale, t } = useI18n()
   const qc = useQueryClient()
-
   const inspectorOpen = useUIStore((s) => s.inspectorOpen)
   const rightDrawerMode = useUIStore((s) => s.rightDrawerMode)
   const rightDrawerPeeking = useUIStore((s) => s.rightDrawerPeeking)
+  const rightDrawerWidth = useUIStore(
+    (s) => (s as unknown as { rightDrawerWidth?: number }).rightDrawerWidth ?? 360,
+  )
   const inspectorTab = useUIStore((s) => s.inspectorTab)
   const activeAgentId = useUIStore((s) => s.activeAgentId)
   const setActiveAgentId = useUIStore((s) => s.setActiveAgentId)
@@ -51,22 +47,21 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
   const staged = useUIStore((s) => s.stagedDispatch)
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const pushToast = useUIStore((s) => s.pushToast)
-
   const rightAgentDrawerVisible =
-    inspectorTab === 'ai' &&
-    ((rightDrawerMode === 'pinned' && inspectorOpen) || rightDrawerPeeking)
-  const rightPeekOffsetClass =
-    rightDrawerPeeking && inspectorTab !== 'ai' ? 'md:pr-[380px]' : ''
-
+    inspectorTab === 'ai' && ((rightDrawerMode === 'pinned' && inspectorOpen) || rightDrawerPeeking)
+  const hasRightPeekOffset = rightDrawerPeeking && inspectorTab !== 'ai'
+  const rightPeekOffsetClass = hasRightPeekOffset ? 'md:pr-[var(--floating-right-offset)]' : ''
+  const rightPeekOffsetStyle = hasRightPeekOffset
+    ? ({ '--floating-right-offset': `${rightDrawerWidth + 20}px` } as CSSProperties)
+    : undefined
   const draft = useFloatingDraft(stream.running)
+  const [reopenKey, setReopenKey] = useState(0)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
-
   const { title: selectedAssetTitle, thumbUrl: selectedAssetThumbUrl } = useSelectedAssetPreview(
     draft.selectedAssetId,
     qc,
   )
-
   const agentsQuery = useQuery({
     queryKey: acpQueryKeys.agents,
     queryFn: ({ signal }) => listAcpAgents(signal),
@@ -74,26 +69,38 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
     staleTime: 20_000,
     retry: false,
   })
-
   const enabledAgents = useMemo(() => {
     const raw = (agentsQuery.data?.items ?? []).filter((a) => a.enabled)
+    if (agentsQuery.isError) return []
     return raw.length > 0 ? raw : [makeDefaultByokAgent(t)]
-  }, [agentsQuery.data?.items, t])
-
+  }, [agentsQuery.data?.items, agentsQuery.isError, t])
   const currentAgent =
-    enabledAgents.find((a) => a.id === activeAgentId || a.slug === activeAgentId) ?? enabledAgents[0]
-
+    enabledAgents.find((a) => a.id === activeAgentId || a.slug === activeAgentId) ??
+    enabledAgents[0]
+  const dropZone = useComposerDropZone({
+    enabled: !daemonReadonly && !agentsQuery.isError,
+    qc,
+    textareaRef: inputRef,
+    value: draft.input,
+    onChangeValue: draft.setInput,
+    entities: draft.entities,
+    onChangeEntities: draft.setEntities,
+    onExpandCollapsed: () => {
+      draft.setFloatingComposerOpen(true)
+      draft.setFocused(true)
+    },
+    pushToast,
+    t,
+  })
   useEffect(() => {
     if (rightAgentDrawerVisible) return
     if (draft.floatingComposerOpen || draft.agentFocusNonce > 0) {
       inputRef.current?.focus()
     }
   }, [draft.agentFocusNonce, draft.floatingComposerOpen, rightAgentDrawerVisible])
-
   if (rightAgentDrawerVisible) {
     return null
   }
-
   const progress = (agentStreaming || stream.running) && activeSessionId && (
     <div className="absolute bottom-full right-0 mb-1.5 flex items-center gap-2 rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] shadow-[var(--shadow-float)]">
       {stream.queued > 0 && <span role="status">{agentCopy(locale, 'queued', { count: stream.queued })}</span>}
@@ -110,18 +117,20 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
       </button>
     </div>
   )
-
   if (staged) {
     return (
-      <div className={`pointer-events-none absolute inset-x-0 bottom-3.5 z-[60] flex justify-center px-4 ${rightPeekOffsetClass}`}>
-        <div data-testid="floating-agent-bar" className="pointer-events-auto relative w-full max-w-[680px] opacity-100">
+      <div
+        style={rightPeekOffsetStyle}
+        data-right-offset={hasRightPeekOffset ? rightDrawerWidth + 20 : undefined}
+        className={`pointer-events-none absolute inset-x-0 bottom-3.5 z-[60] flex justify-center px-4 ${rightPeekOffsetClass}`}
+      >
+        <div role="region" aria-label={t('shortcuts.aiDock')} data-testid="floating-agent-bar" className="pointer-events-auto relative w-full max-w-[680px] opacity-100">
           {progress}
-          <DispatchConfirmBar draft={staged} agents={enabledAgents} />
+          <DispatchConfirmBar draft={staged} agents={enabledAgents} agentsUnavailable={agentsQuery.isError} onRetryAgents={() => void agentsQuery.refetch()} />
         </div>
       </div>
     )
   }
-
   const dropNoteToCanvas = async (rawText: string) => {
     const clean = rawText.trim()
     if (!clean || daemonReadonly) return
@@ -138,13 +147,12 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
       draft.setFloatingComposerOpen(false)
       draft.setFocused(false)
       pushToast({ tone: 'success', title: t('agentBar.canvasAddedToast') })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       draft.setSubmitting(false)
     }
   }
-
   const handleSelectSlash = (item: AgentSlashItem, remainingText?: string) => {
     runAgentSlashCommand({
       item,
@@ -158,10 +166,9 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
       onDropCanvasNote: dropNoteToCanvas,
     })
   }
-
   const dispatchPrompt = async () => {
     const cleanPrompt = draft.input.trim()
-    if ((!cleanPrompt && !draft.selectedSkillSlug && !draft.entities.length) || daemonReadonly || draft.submitting) return
+    if ((!cleanPrompt && !draft.selectedSkillSlug && !draft.entities.length) || daemonReadonly || agentsQuery.isError || draft.submitting) return
 
     const canvasMatch = /^\/canvas(?:\s+([\s\S]*))?$/i.exec(cleanPrompt)
     if (canvasMatch) {
@@ -197,34 +204,32 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
       draft.setFloatingComposerOpen(false)
       draft.setFocused(false)
       revealAiDrawer('thread')
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       draft.setSubmitting(false)
     }
   }
 
   const agentIcon =
-    currentAgent?.kind === 'acp_remote' ? (
-      <Globe className="h-3.5 w-3.5" />
-    ) : currentAgent?.kind === 'acp_stdio' ? (
-      <AcpNodeIcon size={14} />
-    ) : currentAgent?.kind === 'headless_cli' ? (
-      <HeadlessTermIcon size={14} />
-    ) : (
-      <WeftMarkIcon size={14} />
-    )
+    currentAgent?.kind === 'acp_remote' ? <Globe className="h-3.5 w-3.5" />
+      : currentAgent?.kind === 'acp_stdio' ? <AcpNodeIcon size={14} />
+        : currentAgent?.kind === 'headless_cli' ? <HeadlessTermIcon size={14} />
+          : <WeftMarkIcon size={14} />
 
-  const canSend =
-    !daemonReadonly &&
-    !draft.submitting &&
-    Boolean(draft.input.trim() || draft.selectedSkillSlug || draft.entities.length)
+  const canSend = !daemonReadonly && !agentsQuery.isError && !draft.submitting && Boolean(draft.input.trim() || draft.selectedSkillSlug || draft.entities.length)
+  const multilineSurface = draft.input.includes('\n') || draft.entities.length > 0
+  const twoTier = draft.isEngaged || multilineSurface || Boolean(draft.selectedSkillSlug)
 
   return (
-    <div className={`pointer-events-none absolute inset-x-0 bottom-3.5 z-[60] flex flex-col items-center px-4 ${rightPeekOffsetClass}`}>
+    <div
+      style={rightPeekOffsetStyle}
+      data-right-offset={hasRightPeekOffset ? rightDrawerWidth + 20 : undefined}
+      className={`pointer-events-none absolute inset-x-0 bottom-3.5 z-[60] flex flex-col items-center px-4 ${rightPeekOffsetClass}`}
+    >
       <FloatingQuickIntents
         pathname={draft.pathname}
-        visible={draft.isEngaged && !draft.input.trim()}
+        visible={draft.isEngaged && !draft.mentionOpen && !draft.input.trim()}
         disabled={daemonReadonly}
         onPrefill={(intent) => {
           draft.setInput(intent.prompt)
@@ -233,122 +238,148 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
         }}
       />
       <div
+        role="region"
+        aria-label={t('shortcuts.aiDock')}
         ref={containerRef}
+        {...dropZone.dropHandlers}
         data-testid="floating-agent-bar"
         data-engaged={draft.isEngaged ? 'true' : 'false'}
-        className={`pointer-events-auto relative flex w-full max-w-[640px] items-center gap-2 rounded-full border px-3 py-1.5 transition-all duration-200 ${
-          draft.isEngaged
-            ? 'opacity-100 border-[var(--line-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-float)]'
-            : 'weft-glass-float opacity-65 hover:opacity-90 border-[var(--line)]'
-        }`}
+        data-surface={twoTier ? 'solid' : 'glass'}
+        data-layout={twoTier ? 'two-tier' : 'compact'}
+        data-drag-over={dropZone.isDragOver ? 'true' : 'false'}
+        onMouseDown={(event) => {
+          const target = event.target as HTMLElement
+          if (target.closest('button, [role="button"], [role="option"], input, select')) {
+            event.preventDefault()
+            return
+          }
+          if (!target.closest('textarea')) inputRef.current?.focus()
+        }}
+        className={`pointer-events-auto relative flex w-full max-w-[660px] flex-col border transition-[border-color,box-shadow,border-radius] duration-200 ${
+          twoTier
+            ? 'gap-1.5 rounded-2xl border-[var(--line-strong)] bg-[var(--bg-surface)] px-3 pt-2 pb-2 shadow-[var(--shadow-float)]'
+            : 'rounded-full weft-glass-float border-[var(--line)] px-3 py-1.5 hover:border-[var(--line-strong)]'
+        } ${dropZone.isDragOver ? 'ring-2 ring-[var(--signal)] border-[var(--signal)]' : ''}`}
       >
+        <ComposerDropOverlay visible={dropZone.isDragOver} testId="floating-drop-overlay" />
         {progress}
-        <span className="flex shrink-0 items-center text-[var(--ink)]">{agentIcon}</span>
-
-        <FloatingContextChip
-          selectedAssetTitle={selectedAssetTitle}
-          selectedAssetThumbUrl={selectedAssetThumbUrl}
-          routeProjectId={draft.routeProjectId}
-          currentTrack={draft.currentTrack}
-          dismissed={draft.contextDismissed}
-          onDismiss={draft.dismissContext}
-        />
-
-        {draft.selectedSkillSlug && (
-          <span
-            data-testid="floating-selected-skill"
-            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--signal-border)] bg-[var(--signal-bg)] px-2 py-0.5 font-mono text-[10px] text-[var(--signal)]"
-          >
-            <span>/{draft.selectedSkillSlug}</span>
-            <button
-              type="button"
-              aria-label={t('common.remove')}
-              onClick={() => draft.setSelectedSkillSlug(null)}
-              className="hover:opacity-70 cursor-pointer"
-            >
-              <X className="h-2.5 w-2.5" />
+        {agentsQuery.isError && (
+          <span data-testid="floating-agent-query-error" role="status" className="flex shrink-0 items-center gap-1 text-[10px] text-[var(--danger)]">
+            {t('ai.dataUnavailable')}
+            <button type="button" data-testid="floating-agent-query-retry" className="cursor-pointer font-medium underline underline-offset-2" onClick={() => void agentsQuery.refetch()}>
+              {t('ai.retryData')}
             </button>
           </span>
         )}
 
-        <RichMentionComposer
-          textareaRef={inputRef}
-          entities={draft.entities}
-          onEntities={draft.setEntities}
-          onRemoveContext={!draft.contextDismissed && draft.selectedAssetId ? draft.dismissContext : undefined}
-          onOpenChange={draft.setMentionOpen}
-          onSelectSlash={handleSelectSlash}
-          onSubmit={() => void dispatchPrompt()}
-          rows={1}
-          disabled={daemonReadonly}
-          testId="floating-agent-input"
-          value={draft.input}
-          onFocus={() => draft.setFocused(true)}
-          onBlur={() => {
-            draft.setFocused(false)
-            draft.setFloatingComposerOpen(false)
-          }}
-          onChange={draft.setInput}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              e.preventDefault()
-              draft.setFloatingComposerOpen(false)
-              e.currentTarget.blur()
+        {twoTier && (
+          <AgentComposerTopRail
+            textareaRef={inputRef}
+            value={draft.input}
+            onChange={draft.setInput}
+            entities={draft.entities}
+            onEntities={draft.setEntities}
+            disabled={daemonReadonly || agentsQuery.isError}
+            testIdPrefix="floating"
+            leadingIcon={agentIcon}
+            contextSlot={
+              <FloatingContextChip
+                selectedAssetTitle={selectedAssetTitle}
+                selectedAssetThumbUrl={selectedAssetThumbUrl}
+                routeProjectId={draft.routeProjectId}
+                currentTrack={draft.currentTrack}
+                dismissed={draft.contextDismissed}
+                onDismiss={draft.dismissContext}
+              />
             }
-          }}
-          placeholder={t('agentBar.directPlaceholder')}
-          className="w-full min-h-[24px] max-h-20 min-w-0 flex-1 resize-none bg-transparent py-1 text-xs leading-snug text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
-        />
-
-        {draft.isEngaged && enabledAgents.length > 1 && (
-          <CustomSelect
-            value={currentAgent?.id ?? 'weft-byok'}
-            onChange={setActiveAgentId}
-            placement="top"
-            menuClassName="!z-[80]"
-            variant="compact"
-            ariaLabel={t('agentBar.pickAgent')}
-            dataTestId="floating-agent-selector"
-            className="hidden w-32 sm:block"
-            options={enabledAgents.map((a) => ({
-              value: a.id,
-              label: a.name,
-              badge: formatAgentKind(a.kind, t),
-            }))}
-          />
-        )}
-
-        {draft.isEngaged && (
-          <AgentPromptLibrary
-            currentInput={draft.input}
-            disabled={daemonReadonly}
-            onInsert={(text) => {
+            selectedSkillSlug={draft.selectedSkillSlug}
+            onClearSkill={() => draft.setSelectedSkillSlug(null)}
+            enabledAgents={enabledAgents}
+            currentAgentId={currentAgent?.id}
+            onSelectAgent={setActiveAgentId}
+            onOpenDrawer={() => revealAiDrawer('thread')}
+            onTriggerReopen={() => setReopenKey((n) => n + 1)}
+            onInsertPrompt={(text) => {
               draft.setInput(draft.input.trim() ? `${draft.input.trim()}\n${text}` : text)
               inputRef.current?.focus()
             }}
           />
         )}
 
-        <button
-          type="button"
-          title={t('agentBar.openDrawer')}
-          aria-label={t('agentBar.openDrawer')}
-          onClick={() => revealAiDrawer('thread')}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-        >
-          <EdgeDockIcon size={13} />
-        </button>
+        <div className="flex items-end gap-2">
+          {!twoTier && (
+            <>
+              <span className="flex h-7 shrink-0 items-center text-[var(--ink)]">{agentIcon}</span>
+              <FloatingContextChip
+                selectedAssetTitle={selectedAssetTitle}
+                selectedAssetThumbUrl={selectedAssetThumbUrl}
+                routeProjectId={draft.routeProjectId}
+                currentTrack={draft.currentTrack}
+                dismissed={draft.contextDismissed}
+                onDismiss={draft.dismissContext}
+              />
+            </>
+          )}
 
-        <button
-          type="button"
-          data-testid="floating-agent-send"
-          disabled={!canSend}
-          aria-label={t('agentBar.send')}
-          onClick={() => void dispatchPrompt()}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs transition-all hover:opacity-90 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
-        >
-          {draft.submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowUp className="h-3.5 w-3.5" />}
-        </button>
+          <RichMentionComposer
+            textareaRef={inputRef}
+            anchorRef={containerRef}
+            reopenKey={reopenKey}
+            entities={draft.entities}
+            onEntities={draft.setEntities}
+            hideInlineEntities={twoTier}
+            onRemoveContext={!draft.contextDismissed && draft.selectedAssetId ? draft.dismissContext : undefined}
+            onOpenChange={draft.setMentionOpen}
+            onSelectSlash={handleSelectSlash}
+            onSubmit={() => void dispatchPrompt()}
+            rows={1}
+            disabled={daemonReadonly || agentsQuery.isError}
+            testId="floating-agent-input"
+            value={draft.input}
+            onFocus={() => {
+              draft.setFocused(true)
+              draft.setFloatingComposerOpen(true)
+            }}
+            onBlur={(event) => {
+              if (event.relatedTarget && containerRef.current?.contains(event.relatedTarget)) return
+              draft.setFocused(false)
+              draft.setFloatingComposerOpen(false)
+            }}
+            onChange={draft.setInput}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault()
+                draft.setFloatingComposerOpen(false)
+                e.currentTarget.blur()
+              }
+            }}
+            placeholder={t('agentBar.directPlaceholder')}
+            className="w-full min-h-[26px] max-h-[132px] min-w-0 flex-1 resize-none bg-transparent py-1 text-xs leading-snug text-[var(--ink)] placeholder:text-[var(--ink-3)]"
+          />
+
+          {!twoTier && (
+            <button
+              type="button"
+              title={t('agentBar.openDrawer')}
+              aria-label={t('agentBar.openDrawer')}
+              onClick={() => revealAiDrawer('thread')}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              <EdgeDockIcon size={13} />
+            </button>
+          )}
+
+          <button
+            type="button"
+            data-testid="floating-agent-send"
+            disabled={!canSend}
+            aria-label={t('agentBar.send')}
+            onClick={() => void dispatchPrompt()}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs transition-all hover:opacity-90 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+          >
+            {draft.submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowUp className="h-3.5 w-3.5" />}
+          </button>
+        </div>
       </div>
     </div>
   )

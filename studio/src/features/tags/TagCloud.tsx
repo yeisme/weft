@@ -68,7 +68,7 @@ export function TagCloud({ items, open, onToggle, onSelectTag, onFocusTag }: Tag
         <TagIcon className="h-3 w-3" />
         <span>{spt(open ? 'tagCloudHide' : 'tagCloudShow')}</span>
         <ChevronDown
-          className={`h-3 w-3 transition-transform duration-150 motion-reduce:transition-none ${
+          className={`h-3 w-3 transition-transform duration-[var(--dur-micro)] motion-reduce:transition-none ${
             open ? '' : '-rotate-90'
           }`}
         />
@@ -95,12 +95,18 @@ export function TagCloud({ items, open, onToggle, onSelectTag, onFocusTag }: Tag
                     onClick={() => onSelectTag(tag.key)}
                     onFocus={() => onFocusTag?.(tag.key)}
                     style={{
-                      color: tag.color || 'var(--ink-2)',
                       fontSize: `${style.size}px`,
                       lineHeight: 1.2,
                     }}
-                    className={`group/cloud inline-flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 -my-0.5 transition-[color,background-color] duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)] motion-reduce:transition-none cursor-pointer ${style.weight} ${style.tracking}`}
+                    className={`group/cloud inline-flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 -my-0.5 transition-[color,background-color] duration-[var(--dur-micro)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)] motion-reduce:transition-none cursor-pointer ${style.weight} ${style.tracking}`}
                   >
+                    {tag.color && (
+                      <span
+                        aria-hidden="true"
+                        className="h-[0.55em] w-[0.55em] shrink-0 rounded-full border border-[var(--line-strong)]"
+                        style={{ backgroundColor: tag.color }}
+                      />
+                    )}
                     {tag.pinned && (
                       <Star
                         aria-hidden

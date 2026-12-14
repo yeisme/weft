@@ -6,6 +6,8 @@ import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { host } from '../../host'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
+import { translate } from '../../i18n'
+import { useUIStore } from '../../state/ui'
 
 export interface ResearchDigestCardProps {
   digest: ResearchDigestDTO
@@ -31,6 +33,7 @@ export function ResearchDigestCard({
   onOpenAsset,
 }: ResearchDigestCardProps) {
   const { st } = useM13SpatialT()
+  const pushToast = useUIStore((s) => s.pushToast)
   const isRead = Boolean(digest.read_at)
   const highlights = digest.diff_highlights ?? []
   const attachedIds = digest.attached_asset_ids ?? []
@@ -152,7 +155,11 @@ export function ResearchDigestCard({
             <button
               key={`${src.url}-${idx}`}
               type="button"
-              onClick={() => void host.openExternal(src.url)}
+              onClick={() => {
+                void host.openExternal(src.url).catch(() => {
+                  pushToast({ tone: 'error', title: translate('common.actionFailed') })
+                })
+              }}
               className="inline-flex max-w-[200px] items-center gap-1 text-[var(--signal)] hover:underline cursor-pointer"
             >
               <ExternalLink className="h-2.5 w-2.5 shrink-0" />

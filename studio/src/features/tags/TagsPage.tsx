@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { listTags } from '../../api/endpoints/tags'
 import { buildLibraryUrl } from '../../app/router'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { AsyncState } from '../../components/ui/AsyncState'
 import { PageFrame } from '../../components/ui/PageFrame'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
@@ -12,6 +13,7 @@ import { useUIStore } from '../../state/ui'
 import { TagAutoClassifyDrawer } from './TagAutoClassifyDrawer'
 import { TagCloud } from './TagCloud'
 import { TagGalleryCard } from './TagGalleryCard'
+import { TagMergeConfirmDialog } from './TagMergeConfirmDialog'
 import { TagPreviewDrawer } from './TagPreviewDrawer'
 import { TagRow } from './TagRow'
 import { TagsPageActions, type TagsViewMode } from './TagsPageActions'
@@ -34,6 +36,10 @@ export function TagsPage() {
   const [draggingTagKey, setDraggingTagKey] = useState<string | null>(null)
   const [cloudOpen, setCloudOpen] = useState(true)
   const [autoClassifyOpen, setAutoClassifyOpen] = useState(false)
+  const [pendingMerge, setPendingMerge] = useState<{ sources: string[]; target: string } | null>(
+    null,
+  )
+  const [mergeBusy, setMergeBusy] = useState(false)
 
   const tagsQuery = useQuery({
     queryKey: queryKeys.tags,
@@ -100,10 +106,29 @@ export function TagsPage() {
 
   const activePreviewKey = previewTag?.key ?? previewTagKey
 
-  const { handleCreateGroup, handleDeleteGroup, handleDragMerge, makeTagHandlers } = useTagActions({
+  const { handleCreateGroup, handleDeleteGroup, handleMerge, makeTagHandlers } = useTagActions({
     previewTagKey,
     onPreviewTagChange: setPreviewTagKey,
   })
+
+  // Every merge path (drag-drop, inline target, drawer) opens an explicit confirmation first.
+  const requestMerge = async (sources: string[], target: string): Promise<void> => {
+    if (daemonReadonly) return
+    const clean = Array.from(new Set(sources.filter((s) => s && s !== target)))
+    if (!target || clean.length === 0) return
+    setPendingMerge({ sources: clean, target })
+  }
+
+  const confirmMerge = async () => {
+    if (!pendingMerge || mergeBusy) return
+    setMergeBusy(true)
+    try {
+      await handleMerge(pendingMerge.sources, pendingMerge.target)
+      setPendingMerge(null)
+    } finally {
+      setMergeBusy(false)
+    }
+  }
 
   const closePreviewDrawer = () => {
     setPreviewTagKey(null)
@@ -181,7 +206,12 @@ export function TagsPage() {
           onSelectTag={setPreviewTagKey}
         />
 
-        {filtered.length === 0 ? (
+          <AsyncState
+            isLoading={tagsQuery.isPending}
+            error={tagsQuery.error}
+            onRetry={() => void tagsQuery.refetch()}
+          >
+          {filtered.length === 0 ? (
           <EmptyState
             variant="filtered"
             testId="tags-empty"
@@ -210,11 +240,11 @@ export function TagsPage() {
                   onTogglePin={handlers.onTogglePin}
                   onChangeColor={handlers.onChangeColor}
                   onRename={handlers.onRename}
-                  onMerge={handlers.onMerge}
+                  onMerge={(target) => requestMerge([tag.key], target)}
                   onDelete={handlers.onDelete}
                   onDragStartTag={setDraggingTagKey}
                   onDragEndTag={() => setDraggingTagKey(null)}
-                  onDropMerge={handleDragMerge}
+                  onDropMerge={(source, target) => requestMerge([source], target)}
                 />
               )
             })}
@@ -242,17 +272,29 @@ export function TagsPage() {
                     onChangeColor={handlers.onChangeColor}
                     onTogglePin={handlers.onTogglePin}
                     onRename={handlers.onRename}
-                    onMerge={handlers.onMerge}
+                    onMerge={(target) => requestMerge([tag.key], target)}
                     onDelete={handlers.onDelete}
                   />
                 )
               })}
             </div>
           </div>
-        )}
+          )}
+          </AsyncState>
       </PageFrame>
 
       <TagAutoClassifyDrawer open={autoClassifyOpen} onClose={() => setAutoClassifyOpen(false)} />
+
+      <TagMergeConfirmDialog
+        open={Boolean(pendingMerge)}
+        sources={pendingMerge?.sources ?? []}
+        target={pendingMerge?.target ?? ''}
+        busy={mergeBusy}
+        onCancel={() => {
+          if (!mergeBusy) setPendingMerge(null)
+        }}
+        onConfirm={() => void confirmMerge()}
+      />
 
       {previewTag && (() => {
         const grp = previewTag.group_id ? groupMap.get(previewTag.group_id) : undefined
@@ -273,7 +315,7 @@ export function TagsPage() {
             onTogglePin={handlers.onTogglePin}
             onChangeColor={handlers.onChangeColor}
             onRename={handlers.onRename}
-            onMerge={handlers.onMerge}
+            onMerge={(target) => requestMerge([previewTag.key], target)}
             onDelete={handlers.onDelete}
           />
         )

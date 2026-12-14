@@ -1,4 +1,5 @@
 import type { CanvasNodeDTO, CanvasNodeKind } from '../../api/endpoints/canvas'
+import { PAPER_SWATCHES, findPaperSwatch, type PaperSwatch } from '../../design/swatches'
 import type { M13SpatialCopyKey } from '../../i18n/m13SpatialCopy'
 
 export function canvasKindLabelKey(kind: CanvasNodeKind): M13SpatialCopyKey {
@@ -20,7 +21,21 @@ export function canvasKindLabelKey(kind: CanvasNodeKind): M13SpatialCopyKey {
 
 export const CANVAS_MIN_ZOOM = 0.35
 export const CANVAS_MAX_ZOOM = 2.0
+
+/**
+ * THE single spatial spacing source (#33). The dot lattice (`canvasGridStyle`), `snapCoord`, the
+ * smart-guide tolerance, the arrange gaps and the frame insets all derive from this one number,
+ * so a snapped node edge always lands on a grid dot and guides can never disagree with the grid.
+ */
 export const CANVAS_SNAP_PX = 16
+/** Guides engage within 3/8 of a grid cell (6 screen px at 100% zoom). */
+export const CANVAS_GUIDE_TOLERANCE_PX = (CANVAS_SNAP_PX * 3) / 8
+/** Keyboard nudge step = one grid cell; Shift nudges four cells. */
+export const CANVAS_NUDGE_STEP = CANVAS_SNAP_PX
+/** Frame breathing room, header strip and inner gutter, all expressed in grid cells. */
+export const CANVAS_FRAME_INSET = CANVAS_SNAP_PX * 1.5
+export const CANVAS_FRAME_HEADER = CANVAS_SNAP_PX * 2.5
+export const CANVAS_FRAME_GUTTER = CANVAS_SNAP_PX
 
 export interface CanvasViewport {
   x: number
@@ -35,84 +50,86 @@ export interface CanvasRect {
   h: number
 }
 
-/** Paper sticky tokens (#34). Legacy values are mapped at render time only, never rewritten in stored data. */
-export const CANVAS_NOTE_COLORS = ['cream', 'sage', 'mist', 'clay'] as const
-export type CanvasNoteColor = (typeof CANVAS_NOTE_COLORS)[number]
+/**
+ * Sticky-note identity palette (#34/#7). Every id resolves through `design/swatches.ts`, so a
+ * note keeps its identity color in all five themes. Semantic success/signal/danger tokens are
+ * deliberately NOT used here: they change per theme and would re-color the creator's sticky.
+ */
+export const CANVAS_NOTE_SWATCH_IDS = ['ochre', 'sage', 'mist', 'terracotta'] as const
+export type CanvasNoteColor = (typeof CANVAS_NOTE_SWATCH_IDS)[number]
+export const CANVAS_NOTE_COLORS = CANVAS_NOTE_SWATCH_IDS
+export const DEFAULT_NOTE_COLOR: CanvasNoteColor = 'ochre'
 
-export const CANVAS_COLOR_CYCLE: readonly string[] = ['', ...CANVAS_NOTE_COLORS]
+export const CANVAS_COLOR_CYCLE: readonly string[] = ['', ...CANVAS_NOTE_SWATCH_IDS]
 
-const LEGACY_COLOR_MAP: Record<string, CanvasNoteColor> = {
+/** Read-time aliases for hues persisted before the identity palette landed. Stored data is never
+ * rewritten in place; the next color change writes a `swatches.ts` id. */
+const LEGACY_COLOR_MAP: Record<string, string> = {
   blue: 'mist',
-  amber: 'cream',
-  rose: 'clay',
-  sage: 'sage',
+  amber: 'ochre',
+  rose: 'terracotta',
+  cream: 'ochre',
+  clay: 'terracotta',
+  gold: 'mustard',
+  green: 'sage',
 }
 
-export function resolveNoteColor(color?: string, kind?: string): CanvasNoteColor | null {
-  const raw = color || (kind === 'note' ? 'cream' : '')
-  if (!raw) return null
-  if ((CANVAS_NOTE_COLORS as readonly string[]).includes(raw)) return raw as CanvasNoteColor
-  return LEGACY_COLOR_MAP[raw.toLowerCase()] ?? null
+function findSwatchById(id: string): PaperSwatch | undefined {
+  const needle = id.trim().toLowerCase()
+  return PAPER_SWATCHES.find((swatch) => swatch.id === needle)
+}
+
+/** Resolve a stored color to a `swatches.ts` id (or null when the node carries no identity color). */
+export function resolveNoteColor(color?: string, kind?: string): string | null {
+  const raw = (color ?? '').trim().toLowerCase()
+  if (!raw) return kind === 'note' ? DEFAULT_NOTE_COLOR : null
+  if (findPaperSwatch(raw) || raw.startsWith('#')) return null
+  const mapped = LEGACY_COLOR_MAP[raw] ?? raw
+  return findSwatchById(mapped) ? mapped : null
+}
+
+export function resolveNoteSwatch(color?: string, kind?: string): PaperSwatch | null {
+  const id = resolveNoteColor(color, kind)
+  return id ? (findSwatchById(id) ?? null) : null
 }
 
 export function cycleCanvasColor(current?: string, kind?: string): string {
-  const idx = CANVAS_COLOR_CYCLE.indexOf(resolveNoteColor(current, kind) ?? current ?? '')
+  const currentId = resolveNoteColor(current, kind) ?? ''
+  const idx = CANVAS_COLOR_CYCLE.indexOf(currentId)
   return CANVAS_COLOR_CYCLE[(idx + 1) % CANVAS_COLOR_CYCLE.length] ?? ''
 }
 
-export function canvasTintClasses(color?: string, kind?: string): {
-  surface: string
-  border: string
+export interface CanvasTint {
+  swatch: PaperSwatch | null
+  /** Identity dot: the raw swatch hex, identical in every theme. */
   dot: string
-} {
-  const resolved = resolveNoteColor(color, kind)
-  switch (resolved) {
-    case 'mist':
-      return {
-        surface: 'bg-[var(--note-mist)]',
-        border: 'border-[var(--note-mist-line)]',
-        dot: 'var(--note-mist-dot)',
-      }
-    case 'sage':
-      return {
-        surface: 'bg-[var(--note-sage)]',
-        border: 'border-[var(--note-sage-line)]',
-        dot: 'var(--note-sage-dot)',
-      }
-    case 'cream':
-      return {
-        surface: 'bg-[var(--note-cream)]',
-        border: 'border-[var(--note-cream-line)]',
-        dot: 'var(--note-cream-dot)',
-      }
-    case 'clay':
-      return {
-        surface: 'bg-[var(--note-clay)]',
-        border: 'border-[var(--note-clay-line)]',
-        dot: 'var(--note-clay-dot)',
-      }
-    default:
-      return {
-        surface: 'bg-[var(--bg-surface)]',
-        border: 'border-[var(--line-strong)]',
-        dot: 'var(--ink-3)',
-      }
-  }
+  /** Note surface: the swatch mixed into the theme surface (theme-aware, identity-preserving). */
+  surface: string
+  /** Note border: the swatch mixed into the theme line. */
+  border: string
+  /** Frame wash: a barely-there swatch tint, `null` for untinted nodes. */
+  frameWash: string | null
 }
 
-export function canvasTintBgOverlay(color?: string, kind?: string): string | undefined {
-  const resolved = resolveNoteColor(color, kind)
-  switch (resolved) {
-    case 'mist':
-      return 'var(--note-mist)'
-    case 'sage':
-      return 'var(--note-sage)'
-    case 'cream':
-      return 'var(--note-cream)'
-    case 'clay':
-      return 'var(--note-clay)'
-    default:
-      return undefined
+/** Theme-independent sticky/frame tint derived from `PAPER_SWATCHES` (never `--ok/--signal/--danger`). */
+export function canvasTint(color?: string, kind?: string): CanvasTint {
+  const swatch = resolveNoteSwatch(color, kind)
+  if (!swatch) {
+    return {
+      swatch: null,
+      dot: 'var(--ink-3)',
+      surface: 'var(--bg-surface)',
+      border: 'var(--line-strong)',
+      frameWash: null,
+    }
+  }
+  const { hex } = swatch
+  return {
+    swatch,
+    dot: hex,
+    surface: `color-mix(in srgb, ${hex} 16%, var(--bg-surface))`,
+    border: `color-mix(in srgb, ${hex} 46%, var(--line-strong))`,
+    frameWash: `color-mix(in srgb, ${hex} 7%, transparent)`,
   }
 }
 

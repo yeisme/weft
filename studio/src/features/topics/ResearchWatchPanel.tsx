@@ -20,6 +20,7 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
+import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { emitWeftUndo } from '../vault/undoEvent'
@@ -50,6 +51,7 @@ export function ResearchWatchPanel({
 }: ResearchWatchPanelProps) {
   const { st } = useM13SpatialT()
   const { m20t } = useM20CanvasT()
+  const { t } = useI18n()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
 
@@ -105,8 +107,8 @@ export function ResearchWatchPanel({
       }
       invalidateResearch()
       pushToast({ tone: 'success', title: st('research.ranToast') })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setRunningWatchId(null)
     }
@@ -117,8 +119,8 @@ export function ResearchWatchPanel({
     try {
       await updateResearchWatch(watch.id, { enabled: !watch.enabled })
       invalidateResearch()
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
   }
 
@@ -133,8 +135,8 @@ export function ResearchWatchPanel({
         ),
       )
       invalidateResearch()
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setMarkingDigestId(null)
     }
@@ -182,8 +184,8 @@ export function ResearchWatchPanel({
           void qc.invalidateQueries({ queryKey: canvasQueryKeys.board('default') })
         },
       })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setSendingDigestId(null)
     }
@@ -248,7 +250,7 @@ export function ResearchWatchPanel({
           {!readOnly && (
             <Button
               size="sm"
-              variant="primary"
+              variant={watches.length === 0 ? 'primary' : 'secondary'}
               data-testid="research-new-watch-btn"
               onClick={() => setModalState({ open: true, watch: null })}
             >
@@ -259,7 +261,17 @@ export function ResearchWatchPanel({
         </div>
       </div>
 
-      {watches.length === 0 ? (
+      {watchesQuery.isError ? (
+        <div
+          data-testid="research-watches-error"
+          className="flex flex-col items-center gap-2 rounded-[12px] bg-[var(--danger-bg)]/45 px-4 py-5 text-center"
+        >
+          <p className="text-xs text-[var(--danger)]">{st('research.watchesError')}</p>
+          <Button size="xs" variant="secondary" onClick={() => void watchesQuery.refetch()}>
+            {st('research.retry')}
+          </Button>
+        </div>
+      ) : watches.length === 0 ? (
         <EmptyState
           variant="inline"
           icon={<Radar className="h-3.5 w-3.5" />}
@@ -282,7 +294,17 @@ export function ResearchWatchPanel({
         </div>
       )}
 
-      {digests.length > 0 ? (
+      {digestsQuery.isError ? (
+        <div
+          data-testid="research-digests-error"
+          className="flex flex-col items-center gap-2 rounded-[12px] bg-[var(--danger-bg)]/45 px-4 py-5 text-center"
+        >
+          <p className="text-xs text-[var(--danger)]">{st('research.digestsError')}</p>
+          <Button size="xs" variant="secondary" onClick={() => void digestsQuery.refetch()}>
+            {st('research.retry')}
+          </Button>
+        </div>
+      ) : digests.length > 0 ? (
         <div data-testid="research-digests-list" className="space-y-3">
           {digests.map((digest) => (
             <ResearchDigestCard

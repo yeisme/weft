@@ -11,9 +11,10 @@ import {
   formatTagLabel,
   getAsset,
   patchAsset,
+  refreshAssetUrl,
   summarizeAsset,
 } from '../../api/endpoints/vault'
-import type { AssetDTO, AssetStage, QAStatus } from '../../api/types.gen'
+import type { AssetDTO, AssetRights, AssetStage, QAStatus } from '../../api/types.gen'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import type { BilingualViewMode } from '../../components/translation/BilingualBar'
 import { host } from '../../host'
@@ -95,7 +96,7 @@ export function AssetInspector({
     onUpdated?.(next)
   }
 
-  const reportError = (err: unknown) => pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+  const reportError = () => pushToast({ tone: 'error', title: t('common.actionFailed') })
 
   const savePatch = async (req: Parameters<typeof patchAsset>[1]) => {
     if (readOnly) return undefined
@@ -103,8 +104,8 @@ export function AssetInspector({
       const next = await patchAsset(asset.id, req, asset.etag)
       syncUpdated(next)
       return next
-    } catch (err) {
-      reportError(err)
+    } catch {
+      reportError()
       return undefined
     }
   }
@@ -117,8 +118,8 @@ export function AssetInspector({
       const novel = res.suggested_tags.filter((tg) => !tagLabels.includes(tg))
       patch({ ...activeDraft, suggested: novel })
       if (novel.length === 0) pushToast({ tone: 'info', title: t('common.saved') })
-    } catch (err) {
-      reportError(err)
+    } catch {
+      reportError()
     } finally {
       setBusyAi(false)
     }
@@ -131,8 +132,33 @@ export function AssetInspector({
       const res = await summarizeAsset(asset.id, { apply: true })
       patch({ ...activeDraft, summary: res.summary })
       if (res.asset) syncUpdated(res.asset)
-    } catch (err) {
-      reportError(err)
+    } catch {
+      reportError()
+    } finally {
+      setBusyAi(false)
+    }
+  }
+
+  const handleRefreshUrl = async () => {
+    if (readOnly || busyAi || !asset.source_url) return
+    setBusyAi(true)
+    try {
+      const res = await refreshAssetUrl(asset.id)
+      if (res.asset) {
+        patch({
+          ...activeDraft,
+          title: res.asset.title,
+          summary: res.asset.summary ?? '',
+        })
+        syncUpdated(res.asset)
+      }
+      pushToast({
+        tone: res.fetched ? 'success' : 'warning',
+        title: res.fetched ? t('inspector.refreshUrlDone') : t('inspector.refreshUrlOffline'),
+        description: res.fetch_note || undefined,
+      })
+    } catch {
+      reportError()
     } finally {
       setBusyAi(false)
     }
@@ -149,8 +175,8 @@ export function AssetInspector({
       void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
       onDeleted?.(asset.id)
-    } catch (err) {
-      reportError(err)
+    } catch {
+      reportError()
     }
   }
 
@@ -219,6 +245,25 @@ export function AssetInspector({
             </button>
           ))}
         </div>
+        <div className="mt-2.5 flex items-center justify-between gap-2">
+          <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
+            {t('inspector.rightsLabel')}
+          </span>
+          <CustomSelect
+            value={asset.rights}
+            disabled={readOnly}
+            onChange={(v) => void savePatch({ rights: v as AssetRights })}
+            variant="compact"
+            className="w-36"
+            ariaLabel={t('inspector.rightsLabel')}
+            options={[
+              { value: 'user-private', label: t('inspector.rightsPrivate') },
+              { value: 'internal', label: t('inspector.rightsInternal') },
+              { value: 'public-eval', label: t('inspector.rightsPublicEval') },
+              { value: 'licensed', label: t('inspector.rightsLicensed') },
+            ]}
+          />
+        </div>
       </section>
 
       <AssetInspectorTags
@@ -229,13 +274,13 @@ export function AssetInspector({
         busyAi={busyAi}
         onFilterByTag={onFilterByTag}
         onUpdateTags={async (tags) => {
-          await savePatch({ tags })
+          return Boolean(await savePatch({ tags }))
         }}
         onAutoTag={handleAutoTag}
         onDismissSuggestion={(tg) => patch({ suggested: activeDraft.suggested.filter((x) => x !== tg) })}
         onApplyAllSuggestions={async () => {
-          await savePatch({ tags: [...new Set([...tagLabels, ...activeDraft.suggested])] })
-          patch({ suggested: [] })
+          const next = await savePatch({ tags: [...new Set([...tagLabels, ...activeDraft.suggested])] })
+          if (next) patch({ suggested: [] })
         }}
       />
 
@@ -244,6 +289,8 @@ export function AssetInspector({
         readOnly={readOnly}
         busyAi={busyAi}
         translations={translations}
+        translationsUnavailable={translationsQuery.isError}
+        onRetryTranslations={() => void translationsQuery.refetch()}
         bilingualView={bilingualView}
         onBilingualView={setBilingualView}
         summaryDraft={activeDraft.summary}
@@ -257,6 +304,7 @@ export function AssetInspector({
           if (value !== (asset.note ?? '')) void savePatch({ note: value })
         }}
         onSummarize={() => void handleSummarize()}
+        onRefreshUrl={asset.source_url ? () => void handleRefreshUrl() : undefined}
       />
 
       <AssetResearchSection asset={asset} readOnly={readOnly} />
@@ -273,7 +321,11 @@ export function AssetInspector({
         {asset.source_url && (
           <button
             type="button"
-            onClick={() => void host.openExternal(asset.source_url!)}
+            onClick={() => {
+              void host.openExternal(asset.source_url!).catch(() => {
+                pushToast({ tone: 'error', title: t('common.actionFailed') })
+              })
+            }}
             className="flex w-full cursor-pointer items-center gap-1.5 truncate text-left text-[var(--signal)] hover:underline"
           >
             <ExternalLink className="h-3 w-3 shrink-0" />

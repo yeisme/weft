@@ -14,9 +14,19 @@ import { entityPrompt, type AttachedEntity } from './agentEntities'
 import { readStream, recordAgentEvent } from './agentStream'
 import { RichMentionComposer } from './RichMentionComposer'
 
-interface Props { draft: StagedAgentDispatch; agents: AcpAgentDTO[] }
+interface Props {
+  draft: StagedAgentDispatch
+  agents: AcpAgentDTO[]
+  agentsUnavailable?: boolean
+  onRetryAgents?: () => void
+}
 
-export function DispatchConfirmBar({ draft, agents }: Props) {
+export function DispatchConfirmBar({
+  draft,
+  agents,
+  agentsUnavailable = false,
+  onRetryAgents,
+}: Props) {
   const { locale, t } = useI18n()
   const qc = useQueryClient()
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -24,9 +34,9 @@ export function DispatchConfirmBar({ draft, agents }: Props) {
   const busy = useUIStore((s) => !!s.dispatchingTaskId)
   const readonly = useUIStore((s) => s.daemonReadonly)
   const cancel = useUIStore((s) => s.clearStagedDispatch)
-  const locked = busy || readonly
+  const locked = busy || readonly || agentsUnavailable
   const agentId = draft.agentId || activeAgent
-  const agent = agents.find((a) => a.id === agentId || a.slug === agentId) ?? agents[0]
+  const agent = agents.find((a) => a.id === agentId || a.slug === agentId)
   const metadata = useQueries({
     queries: draft.attachedAssets.map((asset) => ({
       queryKey: queryKeys.vaultAsset(asset.id),
@@ -50,7 +60,13 @@ export function DispatchConfirmBar({ draft, agents }: Props) {
   }
   async function confirm() {
     const ui = useUIStore.getState()
-    if (ui.dispatchingTaskId || ui.daemonReadonly || !draft.prompt.trim()) return
+    if (
+      ui.dispatchingTaskId ||
+      ui.daemonReadonly ||
+      agentsUnavailable ||
+      !draft.prompt.trim()
+    )
+      return
     useUIStore.setState({ dispatchingTaskId: draft.taskId })
     try {
       const prompt = entityPrompt(draft.prompt, entities.filter((e) => e.kind !== 'asset'))
@@ -73,8 +89,8 @@ export function DispatchConfirmBar({ draft, agents }: Props) {
       for (const queryKey of [tasksQueryKeys.all, acpQueryKeys.sessions, canvasQueryKeys.boards, ['canvasBoard']]) {
         void qc.invalidateQueries({ queryKey })
       }
-    } catch (error) {
-      ui.pushToast({ tone: 'error', title: error instanceof Error ? error.message : String(error) })
+    } catch {
+      ui.pushToast({ tone: 'error', title: t('ai.dispatchError') })
     } finally {
       useUIStore.setState({ dispatchingTaskId: null })
     }
@@ -103,6 +119,24 @@ export function DispatchConfirmBar({ draft, agents }: Props) {
           options={agents.map((a) => ({ value: a.id, label: a.name }))} onChange={(id) => edit({ agentId: id })} />
         <button type="button" disabled={busy} className="ml-auto text-[var(--ink-2)]" onClick={cancel}>{agentCopy(locale, 'cancel')}</button>
       </div>
+      {agentsUnavailable && (
+        <div
+          data-testid="dispatch-agent-query-error"
+          role="status"
+          className="flex items-center gap-2 text-[11px] text-[var(--danger)]"
+        >
+          <span className="min-w-0 flex-1">{t('ai.dataUnavailable')}</span>
+          {onRetryAgents && (
+            <button
+              type="button"
+              className="cursor-pointer font-medium underline underline-offset-2"
+              onClick={onRetryAgents}
+            >
+              {t('ai.retryData')}
+            </button>
+          )}
+        </div>
+      )}
       {draft.skillSlug && (
         <button type="button" disabled={locked} aria-label={`${t('common.remove')} /${draft.skillSlug}`} onClick={() => edit({ skillSlug: undefined })}
           className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-well)] px-2 text-[11px]">

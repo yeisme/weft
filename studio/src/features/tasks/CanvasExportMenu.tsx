@@ -9,6 +9,7 @@ import {
 } from '../../api/endpoints/canvas'
 import { ingestAsset } from '../../api/endpoints/vault'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
+import { translate } from '../../i18n'
 import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
@@ -106,8 +107,8 @@ export function CanvasExportMenu({
         }),
       })
       onExportedProject(res.project.id)
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: translate('common.actionFailed') })
     } finally {
       setBusyAction(null)
     }
@@ -155,8 +156,8 @@ export function CanvasExportMenu({
       void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
       setOpen(false)
       pushToast({ tone: 'success', title: m20t('canvas.saveSvgVaultToast') })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: translate('common.actionFailed') })
     } finally {
       setBusyAction(null)
     }
@@ -175,8 +176,8 @@ export function CanvasExportMenu({
           ? st('canvas.exportMarkdownToast', { count: res.node_count ?? nodeCount })
           : st('canvas.exportMarkdownFallback', { count: res.node_count ?? nodeCount }),
       })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: translate('common.actionFailed') })
     } finally {
       setBusyAction(null)
     }
@@ -212,7 +213,7 @@ export function CanvasExportMenu({
         <div
           data-testid="canvas-export-menu"
           role="menu"
-          className="absolute bottom-full right-0 z-[82] mb-2 w-64 rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--shadow-float)]"
+          className="absolute right-0 top-full z-[82] mt-2 w-64 rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--shadow-float)]"
         >
           <button
             type="button"

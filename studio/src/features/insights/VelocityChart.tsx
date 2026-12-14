@@ -261,7 +261,7 @@ export function StackedVelocityChart({ points }: StackedVelocityChartProps) {
                   onMouseEnter={() => setHoverIdx(idx)}
                   onFocus={() => setHoverIdx(idx)}
                   onBlur={() => setHoverIdx(null)}
-                  className="cursor-crosshair focus:outline-none"
+                  className="cursor-crosshair"
                 >
                   <title>{`${pt.date}: ${pt.value}`}</title>
                 </rect>

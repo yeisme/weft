@@ -109,10 +109,14 @@ export function DocumentStage({ src, mime, mediaKind, title, onAssetClick }: Doc
 
   const handleCopyText = async () => {
     if (!textContent) return
-    await host.copyText(textContent)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
-    pushToast({ tone: 'success', title: t('common.copied') })
+    try {
+      await host.copyText(textContent)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+      pushToast({ tone: 'success', title: t('common.copied') })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    }
   }
 
   if (isHtmlOrSvg) {

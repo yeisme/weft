@@ -520,24 +520,21 @@ func (e *Engine) tryCompleteLLM(ctx context.Context, providerID, model, system, 
 	if err != nil {
 		return "", false
 	}
+	sort.SliceStable(ps, func(i, j int) bool { return ps[i].IsDefault && !ps[j].IsDefault })
 	for _, p := range ps {
 		if providerID != "" && p.ID != providerID {
 			continue
 		}
 		key, err := e.creds.GetToken(p.CredentialRef)
 		if err != nil {
-			return "", false
-		}
-		if key == "" && p.Kind != "openai_compatible" {
-			if providerID != "" || p.IsDefault {
-				return "", false
-			}
 			continue
 		}
-		if reply, err := (agent.Runner{Client: e.httpClient}).Complete(ctx, p.AgentProvider, key, model, system, prompt); err == nil {
+		if key == "" && p.Kind != "openai_compatible" {
+			continue
+		}
+		if reply, err := (agent.Runner{Client: e.httpClient}).Complete(ctx, p.AgentProvider, key, model, system, prompt); err == nil && reply != "" {
 			return reply, true
 		}
-		return "", false
 	}
 	return "", false
 }
@@ -918,6 +915,7 @@ func (e *Engine) defaultProviderName(ctx context.Context, providerID string) (st
 	if err != nil {
 		return "", err
 	}
+	sort.SliceStable(ps, func(i, j int) bool { return ps[i].IsDefault && !ps[j].IsDefault })
 	for _, p := range ps {
 		if providerID == "" || p.ID == providerID {
 			return p.Name, nil

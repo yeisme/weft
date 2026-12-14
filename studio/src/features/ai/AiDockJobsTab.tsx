@@ -12,6 +12,8 @@ import { formatSessionStatus, sessionStatusTone } from './agentLabels'
 
 interface AiDockJobsTabProps {
   sessions: AgentSessionDTO[]
+  sessionsUnavailable?: boolean
+  onRetrySessions?: () => void
   daemonReadonly: boolean
   setActiveSessionId: (id: string | null) => void
   setAiDockTab: (tab: AiDockTab) => void
@@ -19,6 +21,8 @@ interface AiDockJobsTabProps {
 
 export function AiDockJobsTab({
   sessions,
+  sessionsUnavailable = false,
+  onRetrySessions,
   daemonReadonly,
   setActiveSessionId,
   setAiDockTab,
@@ -30,7 +34,16 @@ export function AiDockJobsTab({
 
   return (
     <div data-testid="ai-dock-jobs" className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
-      {sessions.length === 0 ? (
+      {sessionsUnavailable ? (
+        <EmptyState
+          variant="error"
+          testId="ai-dock-jobs-query-error"
+          title={t('ai.dataUnavailable')}
+          action={
+            onRetrySessions ? { label: t('ai.retryData'), onClick: onRetrySessions } : undefined
+          }
+        />
+      ) : sessions.length === 0 ? (
         <EmptyState
           icon={<HeadlessTermIcon size={18} />}
           title={agentT('jobsEmptyTitle')}
@@ -65,10 +78,10 @@ export function AiDockJobsTab({
                     try {
                       await cancelAgentSession(sess.id)
                       void qc.invalidateQueries({ queryKey: acpQueryKeys.sessions })
-                    } catch (err) {
+                    } catch {
                       pushToast({
                         tone: 'error',
-                        title: err instanceof Error ? err.message : String(err),
+                        title: t('common.actionFailed'),
                       })
                     }
                   }}

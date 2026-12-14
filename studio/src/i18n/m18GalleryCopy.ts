@@ -16,6 +16,8 @@ const en = {
   'ribbon.cool': 'Cool',
   'ribbon.mono': 'Mono',
   'ribbon.clear': 'Clear colour',
+  'ribbon.error': 'Colour data is unavailable.',
+  'ribbon.unavailable': 'Retry colour data',
 
   // Colour swatch copy (#14)
   'swatch.copyAria': 'Copy {value}',
@@ -96,6 +98,8 @@ const zhCN: Record<M18GalleryKey, string> = {
   'ribbon.cool': '冷色',
   'ribbon.mono': '单色',
   'ribbon.clear': '清除颜色',
+  'ribbon.error': '颜色数据暂时不可用。',
+  'ribbon.unavailable': '重试颜色数据',
 
   // 色值复制
   'swatch.copyAria': '复制 {value}',

@@ -1,8 +1,10 @@
 import { useContext, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query'
+import { useInRouterContext, useNavigate } from 'react-router-dom'
 import { ArrowUpRight, FileCode2, Film, Globe, Image as ImageIcon, Music } from 'lucide-react'
 import { formatTagLabel, getAsset, resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { buildLibraryUrl } from '../../app/router'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
 import { queryKeys } from '../../state/queryClient'
@@ -35,7 +37,12 @@ interface AssetRefChipProps {
 export const WARM_CHIP_CLASS =
   'mx-0.5 inline-flex items-center gap-1.5 rounded-[var(--radius-chip)] border border-[var(--line)] bg-[var(--bg-well)] py-0.5 pl-1 pr-1.5 text-[11px] font-medium text-[var(--ink)] transition-[border-color,background-color] duration-[var(--dur-micro)] hover:border-[var(--line-strong)] hover:bg-[var(--bg-surface)] hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] active:scale-[0.98] cursor-pointer'
 
-export function AssetRefChip({ assetId, title, meta, onInspect }: AssetRefChipProps) {
+function AssetRefChipInner({
+  assetId,
+  title,
+  meta,
+  onInspect,
+}: AssetRefChipProps) {
   const { t } = useI18n()
   const ctxQueryClient = useContext(QueryClientContext)
   const chipRef = useRef<HTMLSpanElement>(null)
@@ -113,6 +120,27 @@ export function AssetRefChip({ assetId, title, meta, onInspect }: AssetRefChipPr
       {popover && typeof document !== 'undefined' ? createPortal(popover, document.body) : popover}
     </span>
   )
+}
+
+function RouterAssetRefChip(props: AssetRefChipProps) {
+  const navigate = useNavigate()
+  return (
+    <AssetRefChipInner
+      {...props}
+      onInspect={(id) => {
+        if (props.onInspect) {
+          props.onInspect(id)
+          return
+        }
+        navigate(buildLibraryUrl({ asset: id }))
+      }}
+    />
+  )
+}
+
+export function AssetRefChip(props: AssetRefChipProps) {
+  const inRouter = useInRouterContext()
+  return inRouter ? <RouterAssetRefChip {...props} /> : <AssetRefChipInner {...props} />
 }
 
 interface AssetPreviewCardProps {

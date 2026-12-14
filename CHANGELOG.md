@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased · Wave 1 closure craft
+
+- Reframed the desktop primary spaces around Library, Tasks, Build and Monetize, and aligned the mobile dock around Library, Build, Create, Tasks and Profile while keeping Music reachable from the workspace rail.
+- Refined the Floating Agent Bar with glass-to-solid surface states, blank-area focus, multiline/entity-aware shape changes, safer textarea growth, thresholded context budget details and stable popover clicks.
+- Made font pairing and reduced-motion preferences apply on startup, added five-theme glass surface tokens, and centralized bottom dock collision calculations with compact desktop and mobile coverage.
+
+### M21 · Studio Atelier closure
+
+- Turned the shell layout and the motion policy into executable contracts: the three-zone top bar at 48px desktop and 56px on phones, the in-bar read-only pill, the collapsed-by-default inspector and the four shared motion durations with their reduced-motion fallbacks now fail a test instead of a review when they regress.
+- Closed a set of silent CSS-token defects that green tests could not see: added the nine-level UI type scale whose absence made three `/music` headings fall back to inherited sizes, replaced two unnamed layers above the toast lane with a named `--z-nested-popover`, and returned the card-hover and music-sheet animations to the four-tier duration scale. A token contract test now fails when a source file references an undefined `--text-*` / `--leading-*` token.
+- Closed the Spatial Canvas workflow: one shared grid spacing, pointer-capture-safe dragging, an undoable `Delete` key that stays inert while typing, confirmed and undoable edge deletion, frames that carry their contained nodes, per-board viewport memory, swatch-colored sticky notes and a single Canvas -> Build next step.
+- Closed the Topics, Search, Insights and Tags pages: moodboard topic covers with a labeled research-watch status, committed-only recent searches with full keyboard navigation, token-only Insights charts, swatch-only tag colors, confirmed merges and per-item confirmed, undoable auto-classify proposals.
+- Gave Build one publish next step for realized and monetized projects and made revision restore confirm and save the current draft first; kept asset cards to a single structural border with full-bleed media and an explicit zoom reset.
+- Added a Listen Now stage to `/music`, a visible store-backed volume control and a desktop-only, gesture-gated spectrum, and surfaced the track metadata the API already returned. [Atelier closure](docs/m21-studio-atelier-closure.md)
+- Added a negotiated Studio response envelope via `Accept: application/vnd.weft.studio.v2+json`, request IDs and backward-compatible error metadata. Library, Tags, Tasks, Topics, Insights and Monetize now distinguish skeleton loading, empty content and retryable failures.
+
 ## v1.7.0 · M17 Audio library, mobile Markdown and reversible history
 
 - Added a pure-Go audio engine for WAV, FLAC, MP3, M4A and OGG with metadata, HI-RES classification, 48-point waveform peaks and `.lrc` synced lyrics. `/music` is a Sosu-inspired library with songs, albums, artists and playlists, a persistent mini-player, A–B loop, 0.75×–2× speed and MediaSession controls. `weft music ls|playlists|lyrics` mirrors it on the command line. The starter workspace now includes HI-RES tracks with lyrics and a playlist. [Audio library and mobile UX](docs/audio-library-and-mobile-ux.md)

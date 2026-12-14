@@ -11,7 +11,7 @@ import { useI18nStore, type StudioLocale } from './index'
 const en = {
   // Sections & shared verbs
   music: 'Music',
-  eyebrow: 'Weft Audio',
+  eyebrow: 'Soundtrack & Audio Crate',
   songs: 'Songs',
   albums: 'Albums',
   artists: 'Artists',
@@ -139,7 +139,7 @@ export type MusicMobileKey = keyof typeof en
 
 const zhCN: Record<MusicMobileKey, string> = {
   music: '音乐',
-  eyebrow: 'Weft 音频',
+  eyebrow: '创作声景与配乐库',
   songs: '歌曲',
   albums: '专辑',
   artists: '艺术家',

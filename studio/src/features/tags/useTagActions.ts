@@ -40,14 +40,17 @@ export function useTagActions(options: UseTagActionsOptions = {}) {
     void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
   }
   const refresh = options.invalidate ?? invalidate
+  const notifyError = () => {
+    pushToast({ tone: 'error', title: t('common.actionFailed') })
+  }
 
-  const notifyMerge = (sourceKey: string, targetKey: string) => {
+  const notifyMerge = (sourceLabel: string, targetKey: string) => {
     pushToast({
       tone: 'success',
-      title: spt('tagMergeConfirmedToast', { source: sourceKey, target: targetKey }),
+      title: spt('tagMergeConfirmedToast', { source: sourceLabel, target: targetKey }),
       description: spt('tagMergeConfirmedHint'),
     })
-    onMergeConfirmed?.(sourceKey, targetKey)
+    onMergeConfirmed?.(sourceLabel, targetKey)
   }
 
   const setPreviewKey = (next: string | null) => {
@@ -58,29 +61,39 @@ export function useTagActions(options: UseTagActionsOptions = {}) {
     try {
       await createTagGroup({ name, color })
       refresh()
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
   }
 
   const handleDeleteGroup = async (groupId: string) => {
-    await deleteTagGroup(groupId)
-    refresh()
+    try {
+      await deleteTagGroup(groupId)
+      refresh()
+    } catch {
+      notifyError()
+    }
+  }
+
+  const handleMerge = async (sources: string[], targetKey: string) => {
+    const unique = Array.from(new Set(sources.filter((s) => s && s !== targetKey)))
+    if (daemonReadonly || !targetKey || unique.length === 0) return
+    try {
+      const res = await mergeTags(unique, targetKey)
+      refresh()
+      if (previewTagKey && unique.includes(previewTagKey)) setPreviewKey(targetKey)
+      const label = unique.map((s) => `#${s}`).join(', ')
+      notifyMerge(label, targetKey)
+      if (res.change_id) {
+        setUndoBanner({ changeId: res.change_id, summary: `${label} ⇒ #${targetKey}` })
+      }
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    }
   }
 
   const handleDragMerge = async (sourceKey: string, targetKey: string) => {
-    if (daemonReadonly || !sourceKey || !targetKey || sourceKey === targetKey) return
-    try {
-      const res = await mergeTags([sourceKey], targetKey)
-      refresh()
-      if (previewTagKey === sourceKey) setPreviewKey(targetKey)
-      notifyMerge(sourceKey, targetKey)
-      if (res.change_id) {
-        setUndoBanner({ changeId: res.change_id, summary: `#${sourceKey} ⇒ #${targetKey}` })
-      }
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
-    }
+    await handleMerge([sourceKey], targetKey)
   }
 
   const makeTagHandlers = (tag: TagWithPreviewDTO) => {
@@ -90,68 +103,90 @@ export function useTagActions(options: UseTagActionsOptions = {}) {
       onOpenPreview: () => setPreviewKey(tagKey),
       onFilter: () => navigate(buildLibraryUrl({ q: `tag:${tagKey}` })),
       onChangeGroup: async (groupId: string) => {
-        await updateTagMeta(tagKey, { group_id: groupId })
-        refresh()
+        try {
+          await updateTagMeta(tagKey, { group_id: groupId })
+          refresh()
+        } catch {
+          notifyError()
+        }
       },
       onChangeColor: async (hex: string) => {
         const previous = tag.color ?? ''
-        await updateTagMeta(tagKey, { color: hex })
-        refresh()
-        emitWeftUndo({
-          label: `#${tagKey}`,
-          undo: async () => {
-            await updateTagMeta(tagKey, { color: previous })
-            refresh()
-          },
-          redo: async () => {
-            await updateTagMeta(tagKey, { color: hex })
-            refresh()
-          },
-        })
+        try {
+          await updateTagMeta(tagKey, { color: hex })
+          refresh()
+          emitWeftUndo({
+            label: `#${tagKey}`,
+            undo: async () => {
+              await updateTagMeta(tagKey, { color: previous })
+              refresh()
+            },
+            redo: async () => {
+              await updateTagMeta(tagKey, { color: hex })
+              refresh()
+            },
+          })
+        } catch {
+          notifyError()
+        }
       },
       onTogglePin: async () => {
         const nextPinned = !pinned
-        await updateTagMeta(tagKey, { pinned: nextPinned })
-        refresh()
-        emitWeftUndo({
-          label: `#${tagKey}`,
-          undo: async () => {
-            await updateTagMeta(tagKey, { pinned: Boolean(pinned) })
-            refresh()
-          },
-          redo: async () => {
-            await updateTagMeta(tagKey, { pinned: nextPinned })
-            refresh()
-          },
-        })
+        try {
+          await updateTagMeta(tagKey, { pinned: nextPinned })
+          refresh()
+          emitWeftUndo({
+            label: `#${tagKey}`,
+            undo: async () => {
+              await updateTagMeta(tagKey, { pinned: Boolean(pinned) })
+              refresh()
+            },
+            redo: async () => {
+              await updateTagMeta(tagKey, { pinned: nextPinned })
+              refresh()
+            },
+          })
+        } catch {
+          notifyError()
+        }
       },
       onRename: async (nextName: string) => {
-        const res = await renameTag(tagKey, nextName)
-        refresh()
-        if (previewTagKey === tagKey) setPreviewKey(nextName)
-        pushToast({ tone: 'success', title: t('tags.renamedToast', { count: res.affected }) })
-        if (res.change_id) {
-          setUndoBanner({ changeId: res.change_id, summary: `${tagKey} → ${nextName}` })
+        try {
+          const res = await renameTag(tagKey, nextName)
+          refresh()
+          if (previewTagKey === tagKey) setPreviewKey(nextName)
+          pushToast({ tone: 'success', title: t('tags.renamedToast', { count: res.affected }) })
+          if (res.change_id) {
+            setUndoBanner({ changeId: res.change_id, summary: `${tagKey} → ${nextName}` })
+          }
+        } catch {
+          notifyError()
         }
       },
       onMerge: async (targetName: string) => {
-        const res = await mergeTags([tagKey], targetName)
-        refresh()
-        if (previewTagKey === tagKey) setPreviewKey(targetName)
-        notifyMerge(tagKey, targetName)
-        if (res.change_id) {
-          setUndoBanner({ changeId: res.change_id, summary: `${tagKey} ⇒ ${targetName}` })
-        }
+        await handleMerge([tagKey], targetName)
       },
       onDelete: async () => {
-        const res = await deleteTag(tagKey)
-        refresh()
-        if (previewTagKey === tagKey) setPreviewKey(null)
-        pushToast({ tone: 'success', title: t('tags.deletedToast', { count: res.affected }) })
-        if (res.change_id) setUndoBanner({ changeId: res.change_id, summary: `-#${tagKey}` })
+        try {
+          const res = await deleteTag(tagKey)
+          refresh()
+          if (previewTagKey === tagKey) setPreviewKey(null)
+          pushToast({ tone: 'success', title: t('tags.deletedToast', { count: res.affected }) })
+          if (res.change_id) setUndoBanner({ changeId: res.change_id, summary: `-#${tagKey}` })
+        } catch {
+          notifyError()
+        }
       },
     }
   }
 
-  return { invalidate, refresh, handleCreateGroup, handleDeleteGroup, handleDragMerge, makeTagHandlers }
+  return {
+    invalidate,
+    refresh,
+    handleCreateGroup,
+    handleDeleteGroup,
+    handleMerge,
+    handleDragMerge,
+    makeTagHandlers,
+  }
 }

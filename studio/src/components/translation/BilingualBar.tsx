@@ -10,6 +10,7 @@ import {
   type TranslationLocale,
 } from '../../api/endpoints/translate'
 import { useCraftT } from '../../i18n/craftCopy'
+import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import { GlossaryModal } from './GlossaryModal'
 
@@ -26,6 +27,8 @@ export interface BilingualBarProps {
   compact?: boolean
   allowBilingualSplit?: boolean
   onTranslated?: (res: TranslateRunResponse, targetLocale: TranslationLocale) => void
+  dataUnavailable?: boolean
+  onRetryData?: () => void
 }
 
 export function BilingualBar({
@@ -39,8 +42,11 @@ export function BilingualBar({
   compact = false,
   allowBilingualSplit = true,
   onTranslated,
+  dataUnavailable = false,
+  onRetryData,
 }: BilingualBarProps) {
   const { locale, ct } = useCraftT()
+  const { t } = useI18n()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
 
@@ -96,8 +102,8 @@ export function BilingualBar({
       if (activeView === 'original') {
         onChangeView(resolvedTargetLocale)
       }
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setTranslating(false)
     }
@@ -117,6 +123,12 @@ export function BilingualBar({
         compact ? 'text-[10px]' : 'text-[11px]'
       }`}
     >
+      {dataUnavailable && (
+        <div data-testid="bilingual-data-error" role="status" className="flex w-full items-center justify-between gap-2 rounded-[6px] bg-[var(--danger-bg)] px-2 py-1 text-[10px] text-[var(--ink-2)]">
+          <span>{ct('bilingual.dataUnavailable')}</span>
+          {onRetryData && <button type="button" data-testid="bilingual-data-retry" onClick={onRetryData} className="font-medium text-[var(--signal)] hover:underline cursor-pointer">{ct('bilingual.retryData')}</button>}
+        </div>
+      )}
       {/* Segmented Version Switcher */}
       <div
         role="group"

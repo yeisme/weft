@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { ArrowRightCircle, Check, Link2, Maximize2, Sparkles, Star } from 'lucide-react'
 import { formatWeftAssetRef } from '../../api/endpoints/vault'
 import type { AssetDTO, AssetStage } from '../../api/types.gen'
+import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { useLibraryCraftT } from '../../i18n/libraryCraftCopy'
 import { useUIStore } from '../../state/ui'
@@ -77,16 +78,15 @@ export function AssetCardHoverBar({
   const handleCopyRef = (e: MouseEvent) => {
     e.stopPropagation()
     const ref = formatWeftAssetRef(asset.id)
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(ref).catch(() => {})
-    }
-    setCopied(true)
-    if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current)
-    copyTimerRef.current = setTimeout(() => setCopied(false), 1400)
-    useUIStore.getState().pushToast({
-      tone: 'success',
-      title: lct('hover.refCopied', { ref }),
-    })
+    void host.copyText(ref).then(
+      () => {
+        setCopied(true)
+        if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current)
+        copyTimerRef.current = setTimeout(() => setCopied(false), 1400)
+        useUIStore.getState().pushToast({ tone: 'success', title: lct('hover.refCopied', { ref }) })
+      },
+      () => useUIStore.getState().pushToast({ tone: 'error', title: t('common.actionFailed') }),
+    )
   }
 
   const handleSendToAgent = (e: MouseEvent) => {

@@ -3,10 +3,13 @@ package httpapi
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yeisme/weft/pkg/apitypes"
 )
 
 // M19 Wave 2B · backend hot-query TTL cache.
@@ -80,7 +83,8 @@ type hotCacheEntry struct {
 	expiresAt time.Time
 	// insertedAt orders eviction once maxEntries is reached (FIFO by insert,
 	// refreshed on re-store so frequently used entries survive longest).
-	insertedAt time.Time
+	insertedAt  time.Time
+	insertedSeq uint64
 }
 
 // hotQueryCache is a bounded TTL cache for serialised hot JSON responses.
@@ -91,6 +95,7 @@ type hotQueryCache struct {
 	maxEntries int
 	now        func() time.Time
 	entries    map[string]hotCacheEntry
+	sequence   uint64
 }
 
 func newHotQueryCache(ttl time.Duration, maxEntries int) *hotQueryCache {
@@ -138,10 +143,11 @@ func (c *hotQueryCache) put(key string, body []byte) hotCacheEntry {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := c.now()
+	c.sequence++
 	// Body bytes are owned by the cache from here on; handlers may reuse their
 	// buffers (e.g. the index's facets snapshot) after we return.
 	stored := append([]byte(nil), body...)
-	e := hotCacheEntry{body: stored, etag: computeETag(stored), expiresAt: now.Add(c.ttl), insertedAt: now}
+	e := hotCacheEntry{body: stored, etag: computeETag(stored), expiresAt: now.Add(c.ttl), insertedAt: now, insertedSeq: c.sequence}
 	c.evictExpiredLocked(now)
 	if _, exists := c.entries[key]; !exists && len(c.entries) >= c.maxEntries {
 		c.evictOldestLocked()
@@ -162,9 +168,11 @@ func (c *hotQueryCache) evictExpiredLocked(now time.Time) {
 func (c *hotQueryCache) evictOldestLocked() {
 	oldestKey := ""
 	var oldest time.Time
+	var oldestSeq uint64
 	for k, e := range c.entries {
-		if oldestKey == "" || e.insertedAt.Before(oldest) {
+		if oldestKey == "" || e.insertedAt.Before(oldest) || (e.insertedAt.Equal(oldest) && e.insertedSeq < oldestSeq) {
 			oldestKey, oldest = k, e.insertedAt
+			oldestSeq = e.insertedSeq
 		}
 	}
 	if oldestKey != "" {
@@ -295,16 +303,38 @@ func (s *Server) invalidateCacheDomains(domains ...string) {
 // advertise it, and they do so before calling this helper.
 func writeCachedJSON(w http.ResponseWriter, r *http.Request, e hotCacheEntry) int {
 	h := w.Header()
-	h.Set("Content-Type", "application/json; charset=utf-8")
+	body := e.body
+	if h.Get("X-Weft-Internal-Protocol") == "v2" {
+		h.Del("X-Weft-Internal-Protocol")
+		h.Set("Content-Type", apitypes.StudioV2Accept)
+		h.Add("Vary", "Accept")
+		enveloped, err := json.Marshal(apitypes.StudioResponseEnvelope{
+			Data: json.RawMessage(e.body),
+			Meta: apitypes.StudioResponseMeta{API: apitypes.APIVersion, RequestID: h.Get("X-Request-ID")},
+		})
+		if err != nil {
+			WriteError(w, err)
+			return http.StatusInternalServerError
+		}
+		body = enveloped
+	} else {
+		h.Set("Content-Type", "application/json; charset=utf-8")
+	}
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Cache-Control", hotQueryCacheControl)
-	h.Set("ETag", e.etag)
-	if r != nil && ifNoneMatchSatisfied(r.Header.Get("If-None-Match"), e.etag) {
+	etag := e.etag
+	if h.Get("Content-Type") == apitypes.StudioV2Accept {
+		// request_id is response-scoped metadata and must not invalidate the
+		// cached representation on every request.
+		etag = computeETag(append([]byte("studio-v2\x00"), e.body...))
+	}
+	h.Set("ETag", etag)
+	if r != nil && ifNoneMatchSatisfied(r.Header.Get("If-None-Match"), etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return http.StatusNotModified
 	}
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(e.body)
+	_, _ = w.Write(body)
 	return http.StatusOK
 }
 

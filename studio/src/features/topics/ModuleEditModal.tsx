@@ -28,9 +28,9 @@ export interface ModuleEditModalProps {
   assets: readonly AssetDTO[]
   readOnly: boolean
   onClose: () => void
-  onCreate: (payload: CreateTopicModuleRequest) => Promise<void>
-  onUpdate: (moduleId: string, payload: UpdateTopicModuleRequest) => Promise<void>
-  onDelete: (moduleId: string) => Promise<void>
+  onCreate: (payload: CreateTopicModuleRequest) => Promise<boolean | void>
+  onUpdate: (moduleId: string, payload: UpdateTopicModuleRequest) => Promise<boolean | void>
+  onDelete: (moduleId: string) => Promise<boolean | void>
 }
 
 export function ModuleEditModal({
@@ -89,8 +89,8 @@ export function ModuleEditModal({
         asset_ids: assetIds,
         tags: parseCommaTags(tagsRaw),
       }
-      if (module) await onUpdate(module.id, payload)
-      else await onCreate(payload)
+      const saved = module ? await onUpdate(module.id, payload) : await onCreate(payload)
+      if (saved === false) return
       onClose()
     } finally {
       setSaving(false)
@@ -115,7 +115,7 @@ export function ModuleEditModal({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={t('topics.fieldModuleNamePlaceholder')}
-            className="h-9 w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+            className="h-9 w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)]"
           />
         </label>
 
@@ -144,7 +144,7 @@ export function ModuleEditModal({
             value={summary}
             onChange={(e) => setSummary(e.target.value)}
             placeholder={t('topics.fieldModuleSummaryPlaceholder')}
-            className="w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+            className="w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)]"
           />
         </label>
 
@@ -156,7 +156,7 @@ export function ModuleEditModal({
             value={tagsRaw}
             onChange={(e) => setTagsRaw(e.target.value)}
             placeholder={t('tasks.fieldTagsPlaceholder')}
-            className="h-8 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+            className="h-8 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)]"
           />
         </label>
 
@@ -204,7 +204,8 @@ export function ModuleEditModal({
                 data-testid="module-delete-btn"
                 onClick={async () => {
                   if (!confirmDelete) { setConfirmDelete(true); return }
-                  await onDelete(module.id)
+                  const deleted = await onDelete(module.id)
+                  if (deleted === false) return
                   onClose()
                 }}
               >

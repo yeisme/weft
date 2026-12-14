@@ -68,17 +68,19 @@ export function AiHubPage() {
         />
       }
     >
-      {tab === 'agents' ? (
-        <AgentManagerPanel />
-      ) : tab === 'rules' ? (
-        <AutomationRulesPanel />
-      ) : tab === 'providers' ? (
-        <ProvidersPanel />
-      ) : tab === 'mcp' ? (
-        <McpPanel />
-      ) : (
-        <SkillsPanel />
-      )}
+      <div className="pb-6">
+        {tab === 'agents' ? (
+          <AgentManagerPanel />
+        ) : tab === 'rules' ? (
+          <AutomationRulesPanel />
+        ) : tab === 'providers' ? (
+          <ProvidersPanel />
+        ) : tab === 'mcp' ? (
+          <McpPanel />
+        ) : (
+          <SkillsPanel />
+        )}
+      </div>
     </PageFrame>
   )
 }

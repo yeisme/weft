@@ -3,9 +3,13 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StudioRoutes } from '../../app/AppRoutes'
+import type { TagWithPreviewDTO } from '../../api/endpoints/tags'
 import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
+import { useUndoStore } from '../../state/undoStore'
 import { useUIStore } from '../../state/ui'
+import { PAPER_SWATCHES } from '../../design/swatches'
+import { TagPreviewDrawer } from './TagPreviewDrawer'
 
 const MOCK_TAGS_RESPONSE = {
   untagged_count: 2,
@@ -134,6 +138,7 @@ function createMockDataTransfer() {
 
 beforeEach(() => {
   setStudioLocale('zh-CN')
+  useUndoStore.getState().clear()
   useUIStore.setState({
     theme: 'light',
     sidebarCollapsed: false,
@@ -272,6 +277,31 @@ describe('TagsPage M11 2x usability (localized collage badges, orphan filter, pr
     expect(screen.queryByTestId('tag-preview-drawer')).not.toBeInTheDocument()
   })
 
+  it('shows a retry state when the tagged asset catalog fails', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      new Response(JSON.stringify({ error: 'tagged assets unavailable' }), { status: 503 }),
+    )
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <MemoryRouter>
+          <TagPreviewDrawer
+            tag={MOCK_TAGS_RESPONSE.items[0] as TagWithPreviewDTO}
+            readOnly
+            onClose={vi.fn()}
+            onOpenLibrary={vi.fn()}
+            onOpenAssetLightbox={vi.fn()}
+            onTogglePin={vi.fn(async () => undefined)}
+            onRename={vi.fn(async () => undefined)}
+            onMerge={vi.fn(async () => undefined)}
+            onDelete={vi.fn(async () => undefined)}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByTestId('tag-drawer-assets-error')).toHaveTextContent('标签关联资产暂时不可用。')
+    expect(screen.getByTestId('tag-drawer-assets-retry')).toHaveTextContent('重试标签关联资产')
+  })
+
   it('supports drag-to-merge across tag cards with highlighted drop overlay and Cmd+Z undo banner', async () => {
     const mergePayloads: unknown[] = []
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -326,8 +356,18 @@ describe('TagsPage M11 2x usability (localized collage badges, orphan filter, pr
 
     fireEvent.drop(targetCard, { dataTransfer })
 
+    // Merging is destructive: the drop only opens an explicit confirmation dialog.
+    await waitFor(() => {
+      expect(screen.getByTestId('tag-merge-confirm')).toBeInTheDocument()
+    })
+    expect(mergePayloads).toEqual([])
+    expect(screen.getByTestId('tag-merge-confirm')).toHaveTextContent('#draft-note')
+    expect(screen.getByTestId('tag-merge-confirm')).toHaveTextContent('#design')
+
+    fireEvent.click(screen.getByTestId('tag-merge-confirm-btn'))
     await waitFor(() => {
       expect(mergePayloads).toEqual([{ sources: ['draft-note'], target: 'design' }])
+      expect(screen.queryByTestId('tag-merge-confirm')).not.toBeInTheDocument()
     })
     expect(useUIStore.getState().undoBanner?.changeId).toBe('chg_merge_1')
   })
@@ -671,6 +711,12 @@ describe('TagAutoClassifyDrawer (M19 §3.4)', () => {
     expect(screen.getByTestId('tag-auto-classify-selected')).toHaveTextContent('已选 2 项')
 
     fireEvent.click(screen.getByTestId('tag-auto-classify-apply'))
+    // Apply is a two-step commit: an explicit confirmation summary appears first.
+    await waitFor(() => {
+      expect(screen.getByTestId('tag-auto-classify-confirm-summary')).toBeInTheDocument()
+    })
+    expect(requests.filter((r) => r.url === '/api/v1/tags:apply-classify')).toHaveLength(0)
+    fireEvent.click(screen.getByTestId('tag-auto-classify-confirm'))
     await waitFor(() => {
       expect(screen.queryByTestId('tag-auto-classify-drawer')).not.toBeInTheDocument()
     })
@@ -685,6 +731,13 @@ describe('TagAutoClassifyDrawer (M19 §3.4)', () => {
     await waitFor(() => expect(tagsFetchCount()).toBeGreaterThan(fetchesBefore))
     const state = useUIStore.getState()
     expect(state.undoBanner).toEqual({ changeId: 'chg_merge_9', summary: 'AI 整理：1 组 · 1 合并 · 0 补标' })
+    // Every applied change is registered in the global undo store for one ⌘Z revert.
+    const past = useUndoStore.getState().past
+    expect(past).toHaveLength(1)
+    expect(past[0]).toMatchObject({
+      serverChangeId: 'chg_merge_9',
+      label: 'AI 整理：1 组 · 1 合并 · 0 补标',
+    })
     const toast = state.toasts.find((x) => x.title === '智能整理已应用')
     expect(toast?.tone).toBe('success')
     expect(toast?.description).toContain('1 个分组 · 1 组合并 · 0 项素材补标')
@@ -742,5 +795,119 @@ describe('TagAutoClassifyDrawer (M19 §3.4)', () => {
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByTestId('tag-auto-classify-drawer')).not.toBeInTheDocument()
     expect(requests.filter((r) => r.url === '/api/v1/tags:apply-classify')).toHaveLength(0)
+  })
+})
+
+describe('Tags shared palette, governance parity & merge confirmation (M21 §3B)', () => {
+  it('offers exactly the 12 PAPER_SWATCHES with bilingual labels in both group and tag colour pickers', async () => {
+    installTagApiMock()
+    renderTagsPage()
+    await waitFor(() => expect(screen.getByTestId('tag-gallery-card-design')).toBeInTheDocument())
+
+    // Group colour picker (toolbar "New Group") exposes exactly the shared paper swatches.
+    fireEvent.click(screen.getByRole('button', { name: '新建分组' }))
+    const groupPalette = screen.getByRole('radiogroup', { name: '纸感色板' })
+    const groupSwatches = within(groupPalette).getAllByRole('radio')
+    expect(groupSwatches).toHaveLength(PAPER_SWATCHES.length)
+    expect(
+      groupSwatches.some((btn) => btn.getAttribute('aria-label') === '颜色：陶土'),
+    ).toBe(true)
+  })
+
+  it('renders stored legacy tag colours as-is alongside the shared swatches', async () => {
+    installTagApiMock()
+    renderTagsPage()
+    await waitFor(() => expect(screen.getByTestId('tag-gallery-card-design')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByTestId('tag-card-palette-trigger-design'))
+    const palette = screen.getByRole('radiogroup', { name: '纸感色板' })
+
+    // Twelve shared swatches, each with a bilingual swatch label.
+    for (const swatch of PAPER_SWATCHES) {
+      expect(screen.getByTestId(`tag-palette-card-design-${swatch.id}`)).toBeInTheDocument()
+    }
+    expect(
+      within(palette).getAllByRole('radio').some((b) => b.getAttribute('aria-label') === '颜色：陶土'),
+    ).toBe(true)
+    // The legacy #2563eb is not in PAPER_SWATCHES, so it is surfaced verbatim as "as-is".
+    expect(screen.getByTestId('tag-palette-card-design-custom')).toHaveAttribute(
+      'aria-label',
+      '颜色：#2563eb',
+    )
+  })
+
+  it('shows the same tags and counts in the gallery and the governance table', async () => {
+    installTagApiMock()
+    renderTagsPage()
+    await waitFor(() => expect(screen.getByTestId('tags-gallery-grid')).toBeInTheDocument())
+
+    const readCounts = (selector: string) => {
+      const map = new Map<string, string | null>()
+      document.querySelectorAll(selector).forEach((el) => {
+        // Only the card/row containers carry data-count; inner controls share the prefix.
+        if (!el.hasAttribute('data-count')) return
+        const key = (el.getAttribute('data-testid') ?? '').replace(/^tag-(gallery-card|row)-/, '')
+        map.set(key, el.getAttribute('data-count'))
+      })
+      return map
+    }
+
+    const gallery = readCounts('[data-testid^="tag-gallery-card-"]')
+    expect([...gallery.keys()].sort()).toEqual(['design', 'draft-note'])
+    expect(gallery.get('design')).toBe('4')
+    expect(gallery.get('draft-note')).toBe('1')
+
+    fireEvent.click(screen.getByTestId('tags-view-table'))
+    const table = readCounts('[data-testid^="tag-row-"]')
+    expect([...table.keys()].sort()).toEqual([...gallery.keys()].sort())
+    for (const [key, count] of gallery) expect(table.get(key)).toBe(count)
+  })
+
+  it('cancels a merge from the governance row without calling /tags:merge', async () => {
+    const mergePayloads: unknown[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url === '/api/v1/tags:merge' && init?.method === 'POST') {
+        mergePayloads.push(JSON.parse(String(init.body ?? '{}')))
+        return new Response(JSON.stringify({ affected: 1, change_id: 'chg_merge_x' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.startsWith('/api/v1/auth/status')) {
+        return new Response(
+          JSON.stringify({ auth_required: false, authenticated: true, readonly_mode: false }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.startsWith('/api/v1/tags')) {
+        return new Response(JSON.stringify(MOCK_TAGS_RESPONSE), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    renderTagsPage()
+    await waitFor(() => expect(screen.getByTestId('tag-gallery-card-design')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('tags-view-table'))
+    await waitFor(() => expect(screen.getByTestId('tag-row-draft-note')).toBeInTheDocument())
+
+    // Open the inline merge editor on the draft-note row.
+    fireEvent.click(screen.getByTestId('tag-row-merge-draft-note'))
+    fireEvent.change(screen.getByTestId('tag-row-merge-input-draft-note'), {
+      target: { value: 'design' },
+    })
+    fireEvent.click(screen.getByTestId('tag-row-merge-submit-draft-note'))
+
+    await waitFor(() => expect(screen.getByTestId('tag-merge-confirm')).toBeInTheDocument())
+    expect(mergePayloads).toEqual([])
+    fireEvent.click(screen.getByTestId('tag-merge-cancel'))
+    expect(screen.queryByTestId('tag-merge-confirm')).not.toBeInTheDocument()
+    expect(mergePayloads).toEqual([])
   })
 })

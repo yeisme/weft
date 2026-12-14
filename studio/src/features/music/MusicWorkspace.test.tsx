@@ -13,6 +13,7 @@ import { useAudioPlayerStore } from '../../state/audioPlayerStore'
 import { useUIStore } from '../../state/ui'
 import { useUndoStore } from '../../state/undoStore'
 import { AudioCardPreview } from '../vault/AudioCardPreview'
+import { AudioSpectrumCanvas } from './AudioSpectrumCanvas'
 import { FloatingMiniPlayer } from './FloatingMiniPlayer'
 import { GlobalAudioEngine } from './GlobalAudioEngine'
 import {
@@ -1323,8 +1324,9 @@ describe('MobileBottomNav', () => {
     expect(nav.className).toContain('md:hidden')
     expect(nav.className).toContain('safe-area-inset-bottom')
 
-    expect(within(nav).getByRole('link', { name: 'Music' })).toHaveAttribute('aria-current', 'page')
-    expect(within(nav).getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current')
+    expect(within(nav).getByRole('link', { name: 'All' })).not.toHaveAttribute('aria-current')
+    expect(within(nav).getByRole('link', { name: 'Build' })).not.toHaveAttribute('aria-current')
+    expect(within(nav).getByRole('link', { name: 'Tasks' })).not.toHaveAttribute('aria-current')
     expect(within(nav).getByRole('link', { name: 'Me' })).toHaveAttribute('href', '/sync')
 
     fireEvent.click(within(nav).getByTestId('mobile-create'))
@@ -1333,13 +1335,14 @@ describe('MobileBottomNav', () => {
   })
 
   it.each([
-    ['/', 'Home'],
-    ['/library?q=type%3Aaudio', 'Home'],
+    ['/', 'All'],
+    ['/library?q=type%3Aaudio', 'All'],
+    ['/build/example', 'Build'],
+    ['/tasks', 'Tasks'],
     ['/sync', 'Me'],
   ])('highlights the right tab for %s', (route, label) => {
     renderMusic(<MobileBottomNav />, { route })
     expect(screen.getByRole('link', { name: label })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByRole('link', { name: 'Music' })).not.toHaveAttribute('aria-current')
   })
 
   it('disables Create while the daemon is read-only', () => {
@@ -1461,7 +1464,8 @@ describe('Mobile PWA shell (< 768px) and desktop parity', () => {
     const mini = screen.getByTestId('floating-mini-player')
     expect(screen.getByTestId('weft-center-stage').contains(mini)).toBe(true)
     expect(mini.className).toContain('md:bottom-[5.5rem]')
-    expect(zIndexOf(mini)).toBeLessThan(zIndexOf(screen.getByTestId('floating-agent-bar').parentElement as Element))
+    const agentBar = await screen.findByTestId('floating-agent-bar')
+    expect(zIndexOf(mini)).toBeLessThan(zIndexOf(agentBar.parentElement as Element))
   })
 
   it('keeps the mini-player alive across route changes (the engine is not tied to /music)', async () => {
@@ -1735,5 +1739,243 @@ describe('useGlobalUndoRedo · behaviour preserved from AppShell', () => {
     renderMusic(<Harness onQuick={vi.fn()} />)
     keyDown({ key: 'z', metaKey: true })
     await waitFor(() => expect(toastTitles()).toContain('Nothing to undo'))
+  })
+})
+
+describe('Phase 2B · Listen Now hero', () => {
+  it('leads /music with one accent-filled play control and a 48-point waveform scrubber', async () => {
+    mockAudioApi()
+    const { container } = renderMusic(<MusicPage />)
+    const hero = await screen.findByTestId('music-listen-now')
+    expect(hero).toBeInTheDocument()
+
+    const play = screen.getByTestId('listen-now-play')
+    expect(play.className).toContain('bg-[var(--accent)]')
+    expect(play.className).toContain('h-14')
+
+    // The hero play button is the only --accent-filled surface on the first screen.
+    const accentFills = [...container.querySelectorAll('[class*="bg-[var(--accent)]"]')]
+    expect(accentFills).toHaveLength(1)
+    expect(accentFills[0]).toBe(play)
+
+    const scrubber = within(hero).getByTestId('listen-now-scrubber')
+    expect(scrubber).toHaveAttribute('data-points', '48')
+    expect(scrubber).toHaveAttribute('role', 'slider')
+    expect(scrubber.querySelectorAll('span[aria-hidden="true"]')).toHaveLength(48)
+    expect(scrubber).toHaveAttribute('aria-valuemin', '0')
+    expect(scrubber.getAttribute('aria-label')).toContain('Seek')
+  })
+
+  it('starts the featured queue from the hero and seeks with the keyboard', async () => {
+    installMediaStub()
+    mockAudioApi()
+    renderMusic(<MusicPage />)
+    await screen.findByTestId('music-listen-now')
+
+    fireEvent.click(screen.getByTestId('listen-now-play'))
+    expect(player().playing).toBe(true)
+    expect(queueIds()).toEqual(['trk_1', 'trk_2', 'trk_3'])
+    expect(player().currentTrack()?.asset_id).toBe('trk_1')
+
+    // Now that the featured track is current, the scrubber drives the real transport.
+    const scrubber = screen.getByTestId('listen-now-scrubber')
+    act(() => player().setTime(50, 200))
+    fireEvent.keyDown(scrubber, { key: 'ArrowRight' })
+    expect(player().currentTimeSec).toBe(55)
+    fireEvent.keyDown(scrubber, { key: 'Home' })
+    expect(player().currentTimeSec).toBe(0)
+    fireEvent.keyDown(scrubber, { key: 'End' })
+    expect(player().currentTimeSec).toBe(200)
+    fireEvent.keyDown(scrubber, { key: 'ArrowRight', shiftKey: true })
+    expect(player().currentTimeSec).toBe(200)
+
+    // The hero play turns into a pause affordance for the current track.
+    const heroPlay = screen.getByTestId('listen-now-play')
+    expect(heroPlay).toHaveAttribute('aria-label', 'Pause Night Signals')
+    fireEvent.click(heroPlay)
+    expect(player().playing).toBe(false)
+  })
+})
+
+describe('Phase 2B · track row metadata', () => {
+  const played = TRACKS.map((track) =>
+    track.asset_id === 'trk_1'
+      ? {
+          ...track,
+          play_count: 12,
+          last_played_at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+        }
+      : track,
+  )
+
+  it('surfaces play_count, localized last_played_at, genre/year and codec/bitrate', async () => {
+    mockAudioApi({ library: { ...LIBRARY, tracks: played } })
+    renderMusic(<MusicPage />)
+    const row = await screen.findByTestId('track-row-trk_1')
+
+    expect(within(row).getByTestId('track-meta')).toHaveTextContent('12 plays · 2 d ago')
+    expect(row).toHaveTextContent('Ambient · 2024')
+    expect(row).toHaveTextContent('FLAC · 2800 kbps')
+    expect(within(row).getByText('HI-RES')).toBeInTheDocument()
+    // Hi-Res badge is tinted with the signal token, never a default blue.
+    expect(within(row).getByText('HI-RES').className).toContain('text-[var(--signal)]')
+  })
+
+  it('localizes the play history line in zh-CN', async () => {
+    setStudioLocale('zh-CN')
+    mockAudioApi({ library: { ...LIBRARY, tracks: played } })
+    renderMusic(<MusicPage />)
+    const row = await screen.findByTestId('track-row-trk_1')
+    expect(within(row).getByTestId('track-meta')).toHaveTextContent('12 次播放 · 2 天前')
+  })
+
+  it('drops the history line for a never-played track instead of showing a placeholder', async () => {
+    mockAudioApi()
+    renderMusic(<MusicPage />)
+    const row = await screen.findByTestId('track-row-trk_2')
+    expect(within(row).queryByTestId('track-meta')).toBeNull()
+  })
+})
+
+describe('Phase 2B · volume control', () => {
+  const openSheet = () =>
+    act(() => {
+      player().playQueue([TRACKS[0]], 0, false)
+      player().openSheet('player')
+    })
+
+  it('desktop: the Now Playing view carries a visible volume slider wired to the store', () => {
+    renderMusic(<NowPlayingSheet />)
+    openSheet()
+
+    const row = screen.getByTestId('player-volume')
+    expect(row).toHaveAttribute('data-target', 'desktop')
+
+    const slider = screen.getByRole('slider', { name: 'Volume' })
+    expect(slider).toHaveAttribute('aria-valuetext', 'Volume 85%')
+    fireEvent.change(slider, { target: { value: '40' } })
+    expect(player().volume).toBeCloseTo(0.4, 2)
+
+    const mute = screen.getByTestId('player-volume-mute')
+    expect(mute).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(mute)
+    expect(player().muted).toBe(true)
+    expect(mute).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('phone: the sheet owns a ≥44px volume row inside the player pane', () => {
+    installMatchMedia(true)
+    renderMusic(<NowPlayingSheet />)
+    openSheet()
+
+    const row = screen.getByTestId('player-volume')
+    expect(row).toHaveAttribute('data-target', 'mobile')
+    const slider = screen.getByRole('slider', { name: 'Volume' })
+    expect(slider.className).toContain('h-11')
+    const mute = screen.getByTestId('player-volume-mute')
+    expect(mute.className).toContain('h-11')
+    expect(mute.className).toContain('w-11')
+
+    fireEvent.change(slider, { target: { value: '25' } })
+    expect(player().volume).toBeCloseTo(0.25, 2)
+  })
+})
+
+describe('Phase 2B · Now Playing sheet affordances', () => {
+  const openSheet = (tab: 'player' | 'queue' = 'player') =>
+    act(() => {
+      player().playQueue([TRACKS[0], TRACKS[1], TRACKS[2]], 0, false)
+      player().openSheet(tab)
+    })
+
+  it('labels the whole queue honestly instead of "Up next"', () => {
+    renderMusic(<NowPlayingSheet />)
+    openSheet('queue')
+
+    const heading = screen.getByTestId('queue-heading')
+    expect(heading).toHaveTextContent('Queue')
+    expect(heading).not.toHaveTextContent('Up next')
+    expect(within(heading).getByText('3')).toBeInTheDocument()
+    expect(within(screen.getByTestId('queue-list')).getAllByRole('button')).toHaveLength(3)
+  })
+
+  it('exposes a visible drag handle that dismisses the sheet on a downward swipe', () => {
+    renderMusic(<NowPlayingSheet />)
+    openSheet()
+
+    const handle = screen.getByTestId('sheet-drag-handle')
+    expect(handle).toHaveAttribute('title', 'Drag down to dismiss')
+    expect(within(handle).getByTestId('sheet-grabber')).toBeInTheDocument()
+
+    fireEvent.pointerDown(handle, { pointerId: 1, clientY: 100 })
+    fireEvent.pointerMove(handle, { pointerId: 1, clientY: 320 })
+    fireEvent.pointerUp(handle, { pointerId: 1, clientY: 320 })
+    expect(player().sheetOpen).toBe(false)
+  })
+})
+
+describe('Phase 2B · spectrum analyser gating', () => {
+  const stubAnalyser = () => {
+    const analyser = {
+      frequencyBinCount: 512,
+      fftSize: 1024,
+      smoothingTimeConstant: 0.8,
+      connect: vi.fn(),
+      getByteFrequencyData: vi.fn(),
+      getByteTimeDomainData: vi.fn(),
+    }
+    const ctx = {
+      state: 'running',
+      destination: {},
+      createMediaElementSource: vi.fn(() => ({ connect: vi.fn() })),
+      createAnalyser: vi.fn(() => analyser),
+      resume: vi.fn(() => Promise.resolve()),
+    }
+    // Must be a constructible function (arrow fns cannot be `new`-ed).
+    const AudioContextSpy = vi.fn(function (this: unknown) {
+      return ctx
+    })
+    vi.stubGlobal('AudioContext', AudioContextSpy)
+    return { AudioContextSpy, ctx }
+  }
+
+  const renderSpectrum = () =>
+    renderMusic(
+      <>
+        <GlobalAudioEngine />
+        <AudioSpectrumCanvas playing currentTimeSec={0} durationSec={200} waveformPeaks={[0.4, 0.6]} />
+      </>,
+    )
+
+  it('renders from waveform peaks until a real user gesture, then attaches the analyser once', async () => {
+    installMediaStub()
+    mockAudioApi()
+    const { AudioContextSpy } = stubAnalyser()
+    renderSpectrum()
+    act(() => player().playQueue([TRACKS[0]], 0, false))
+
+    const visualizer = screen.getByTestId('audio-spectrum-visualizer')
+    expect(visualizer).toHaveAttribute('data-source', 'peaks')
+    expect(AudioContextSpy).not.toHaveBeenCalled()
+
+    fireEvent.pointerDown(window)
+    await waitFor(() =>
+      expect(screen.getByTestId('audio-spectrum-visualizer')).toHaveAttribute('data-source', 'analyser'),
+    )
+    expect(AudioContextSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('never creates an AudioContext on a phone, even after a gesture', async () => {
+    installMatchMedia(true)
+    installMediaStub()
+    mockAudioApi()
+    const { AudioContextSpy } = stubAnalyser()
+    renderSpectrum()
+    act(() => player().playQueue([TRACKS[0]], 0, false))
+
+    fireEvent.pointerDown(window)
+    await act(async () => undefined)
+    expect(AudioContextSpy).not.toHaveBeenCalled()
+    expect(screen.getByTestId('audio-spectrum-visualizer')).toHaveAttribute('data-source', 'peaks')
   })
 })

@@ -1,12 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  Cpu,
-  Globe,
-  Lock,
-  Plus,
-  ShieldCheck,
-} from 'lucide-react'
+import { Cpu, Globe, Lock, Plus, ShieldCheck } from 'lucide-react'
 import { acpQueryKeys, createAcpAgent } from '../../api/endpoints/acp'
 import { licenseQuery } from '../../api/endpoints/license'
 import {
@@ -46,15 +40,26 @@ export function RemoteAcpPanel() {
   const [bindEngineId, setBindEngineId] = useState('claude-acp')
   const [bindName, setBindName] = useState('')
   const [binding, setBinding] = useState(false)
-  const license = useQuery(licenseQuery)
+  const license = useQuery({ ...licenseQuery, retry: false })
   const licenseReady = Boolean(license.data?.limits)
-  const canRemoteAcp = !licenseReady || Boolean(license.data?.pro_active && license.data.limits.remote_acp)
+  const canRemoteAcp =
+    licenseReady && Boolean(license.data?.pro_active && license.data.limits.remote_acp)
 
-  const enginesQuery = useQuery({ queryKey: remoteAcpQueryKeys.engines, queryFn: ({ signal }) => listRemoteEngines(signal), staleTime: 30_000, retry: false })
-  const nodesQuery = useQuery({ queryKey: remoteAcpQueryKeys.nodes, queryFn: ({ signal }) => listRemoteNodes(signal), staleTime: 15_000, retry: false })
+  const enginesQuery = useQuery({
+    queryKey: remoteAcpQueryKeys.engines,
+    queryFn: ({ signal }) => listRemoteEngines(signal),
+    staleTime: 30_000,
+    retry: false,
+  })
+  const nodesQuery = useQuery({
+    queryKey: remoteAcpQueryKeys.nodes,
+    queryFn: ({ signal }) => listRemoteNodes(signal),
+    staleTime: 15_000,
+    retry: false,
+  })
 
   const engines = enginesQuery.data?.engines ?? []
-  const protocol = enginesQuery.data?.protocol ?? 'acp.remote.v1'
+  const protocol = enginesQuery.data?.protocol
   const nodes = nodesQuery.data?.items ?? []
   const remoteEligibleEngines = engines.filter((e) => !e.local_only_non_route)
 
@@ -67,10 +72,10 @@ export function RemoteAcpPanel() {
       pushToast({
         tone: res.ok ? 'success' : 'warning',
         title: `${node.name} · ${res.ok ? t('agentMgr.healthy') : t('agentMgr.unhealthy')}${lat}`,
-        description: res.message || res.error,
+        description: res.ok ? undefined : t('common.actionFailed'),
       })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setCheckingId(null)
     }
@@ -84,8 +89,8 @@ export function RemoteAcpPanel() {
       void qc.invalidateQueries({ queryKey: remoteAcpQueryKeys.nodes })
       void qc.invalidateQueries({ queryKey: acpQueryKeys.agents })
       pushToast({ tone: 'warning', title: t('remoteAcp.revokedToast') })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setRevokingId(null)
     }
@@ -98,14 +103,18 @@ export function RemoteAcpPanel() {
       setConfirmDeleteId(null)
       void qc.invalidateQueries({ queryKey: remoteAcpQueryKeys.nodes })
       pushToast({ tone: 'success', title: t('remoteAcp.deletedToast') })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
   }
 
   const openBindForm = (node: RemoteAcpNodeDTO) => {
+    if (enginesQuery.isError || remoteEligibleEngines.length === 0) return
     const allowed = (node.engines ?? []).filter((id) => id !== 'agy-acp')
-    const defaultEngine = allowed[0] || remoteEligibleEngines[0]?.id || 'claude-acp'
+    const defaultEngine =
+      remoteEligibleEngines.find((engine) => allowed.includes(engine.id))?.id ||
+      remoteEligibleEngines[0]?.id
+    if (!defaultEngine) return
     setBindingNode(node)
     setBindEngineId(defaultEngine)
     setBindName(`${node.name} · ${defaultEngine}`)
@@ -113,7 +122,15 @@ export function RemoteAcpPanel() {
 
   const handleBindRemoteAgent = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!bindingNode || !bindName.trim() || bindEngineId === 'agy-acp' || binding) return
+    if (
+      !bindingNode ||
+      !bindName.trim() ||
+      bindEngineId === 'agy-acp' ||
+      enginesQuery.isError ||
+      remoteEligibleEngines.length === 0 ||
+      binding
+    )
+      return
     setBinding(true)
     try {
       const created = await createAcpAgent({
@@ -130,8 +147,8 @@ export function RemoteAcpPanel() {
       setBindingNode(null)
       void qc.invalidateQueries({ queryKey: acpQueryKeys.agents })
       pushToast({ tone: 'success', title: t('remoteAcp.agentBoundToast') })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setBinding(false)
     }
@@ -147,9 +164,11 @@ export function RemoteAcpPanel() {
           <div className="flex items-center gap-2">
             <Globe className="h-4 w-4 text-[var(--ink-2)]" />
             <span className="font-semibold text-[var(--ink)]">{t('remoteAcp.title')}</span>
-            <Badge tone="neutral" className="font-mono text-[10px]">
-              {protocol}
-            </Badge>
+            <span data-testid="remote-acp-protocol">
+              <Badge tone="neutral" className="font-mono text-[10px]">
+                {protocol ?? t('ai.dataUnavailable')}
+              </Badge>
+            </span>
           </div>
           <p className="mt-0.5 text-[11px] text-[var(--ink-2)]">{t('remoteAcp.subtitle')}</p>
         </div>
@@ -159,17 +178,47 @@ export function RemoteAcpPanel() {
             size="sm"
             variant="primary"
             data-testid="enroll-remote-node-btn"
-            onClick={() => canRemoteAcp ? setEnrollOpen(true) : openAuthModal('license', 'remote_acp')}
+            disabled={!licenseReady}
+            onClick={() =>
+              licenseReady && (canRemoteAcp ? setEnrollOpen(true) : openAuthModal('license', 'remote_acp'))
+            }
           >
             <Plus className="h-3.5 w-3.5" />
             <span>{t('remoteAcp.enrollNode')}</span>
           </Button>
         )}
       </div>
-      {licenseReady && !canRemoteAcp && <div className="rounded-[9px] border border-[var(--star-border)] bg-[var(--star-bg)] px-3 py-2 text-[11px] text-[var(--star)]">{t('remoteAcp.proRequiredHint')}</div>}
+      {license.isError && (
+        <div
+          data-testid="remote-license-query-error"
+          role="status"
+          className="flex items-center gap-2 rounded-[10px] border border-[var(--danger)]/30 bg-[var(--danger-bg)] px-3 py-2 text-[11px] text-[var(--danger)]"
+        >
+          <span className="min-w-0 flex-1">{t('ai.dataUnavailable')}</span>
+          <button
+            type="button"
+            className="cursor-pointer font-medium underline underline-offset-2"
+            onClick={() => void license.refetch()}
+          >
+            {t('ai.retryData')}
+          </button>
+        </div>
+      )}
+      {licenseReady && !canRemoteAcp && (
+        <div className="rounded-[9px] border border-[var(--star-border)] bg-[var(--star-bg)] px-3 py-2 text-[11px] text-[var(--star)]">
+          {t('remoteAcp.proRequiredHint')}
+        </div>
+      )}
 
       {/* Local 6-Engine Registry & SHA-256 Attestation */}
-      {engines.length > 0 && (
+      {enginesQuery.isError ? (
+        <EmptyState
+          variant="error"
+          testId="remote-engines-query-error"
+          title={t('ai.dataUnavailable')}
+          action={{ label: t('ai.retryData'), onClick: () => void enginesQuery.refetch() }}
+        />
+      ) : engines.length > 0 ? (
         <div className="space-y-2">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--ink)]">
             <Cpu className="h-3.5 w-3.5 text-[var(--ink-3)]" />
@@ -217,7 +266,7 @@ export function RemoteAcpPanel() {
             ))}
           </div>
         </div>
-      )}
+      ) : null}
 
       {/* Paired Remote Nodes */}
       <div className="space-y-2">
@@ -225,7 +274,14 @@ export function RemoteAcpPanel() {
           {t('remoteAcp.nodesTitle')}
         </div>
 
-        {nodes.length === 0 ? (
+        {nodesQuery.isError ? (
+          <EmptyState
+            variant="error"
+            testId="remote-nodes-query-error"
+            title={t('ai.dataUnavailable')}
+            action={{ label: t('ai.retryData'), onClick: () => void nodesQuery.refetch() }}
+          />
+        ) : nodes.length === 0 ? (
           <EmptyState
             icon={<Globe className="h-4 w-4" />}
             title={agentT('remoteNodesEmptyTitle')}
@@ -241,6 +297,7 @@ export function RemoteAcpPanel() {
                 checking={checkingId === node.id}
                 revoking={revokingId === node.id}
                 confirmingDelete={confirmDeleteId === node.id}
+                bindDisabled={enginesQuery.isError || remoteEligibleEngines.length === 0}
                 onBind={openBindForm}
                 onHealth={(n) => void handleHealth(n)}
                 onRevoke={(n) => void handleRevoke(n)}
@@ -273,19 +330,11 @@ export function RemoteAcpPanel() {
               onChange={setBindEngineId}
               ariaLabel={t('remoteAcp.selectEngine')}
               dataTestId="bind-remote-engine-select"
-              options={
-                remoteEligibleEngines.length > 0
-                  ? remoteEligibleEngines.map((e) => ({
-                      value: e.id,
-                      label: e.name || e.id,
-                      badge: e.id,
-                    }))
-                  : [
-                      { value: 'claude-acp', label: 'Claude ACP' },
-                      { value: 'codex-acp', label: 'Codex ACP' },
-                      { value: 'opencode-acp', label: 'OpenCode ACP' },
-                    ]
-              }
+              options={remoteEligibleEngines.map((e) => ({
+                value: e.id,
+                label: e.name || e.id,
+                badge: e.id,
+              }))}
             />
           </div>
           <div className="flex justify-end gap-1.5">
@@ -297,7 +346,7 @@ export function RemoteAcpPanel() {
               size="xs"
               variant="primary"
               data-testid="bind-remote-agent-submit"
-              disabled={binding}
+              disabled={binding || enginesQuery.isError || remoteEligibleEngines.length === 0}
             >
               {t('common.create')}
             </Button>

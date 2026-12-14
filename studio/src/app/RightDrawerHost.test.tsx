@@ -141,20 +141,62 @@ describe('RightDrawerHost macOS floating glass hover-peek & pinned card state ma
     fireEvent.click(screen.getByTestId('right-edge-handle'))
     expect(screen.getByTestId('right-inspector-peek')).toBeInTheDocument()
 
-    const header = screen.getByTestId('right-drawer-pin-btn').parentElement!
-    expect(within(header).getAllByRole('button')).toHaveLength(3) // Two tabs and one pin.
-    expect(within(header).queryByRole('button', { name: '关闭' })).toBeNull()
+    const peek = screen.getByTestId('right-inspector-peek')
+    const peekHeaderActions = screen.getByTestId('right-drawer-pin-btn').parentElement!
+    expect(within(peekHeaderActions).getAllByRole('button')).toHaveLength(2) // Wide toggle + Pin
+    expect(screen.getByTestId('right-drawer-wide-toggle')).toBeInTheDocument()
+    expect(within(peek).queryByRole('button', { name: '关闭' })).toBeNull()
     fireEvent.click(screen.getByTestId('right-drawer-pin-btn'))
     expect(useUIStore.getState().rightDrawerMode).toBe('pinned')
     expect(screen.getByTestId('right-inspector')).toBeInTheDocument()
     expect(screen.queryByTestId('right-inspector-peek')).not.toBeInTheDocument()
 
     expect(screen.queryByTestId('right-drawer-pin-btn')).toBeNull()
-    expect(within(screen.getByTestId('right-drawer-collapse-btn').parentElement!).getAllByRole('button')).toHaveLength(3)
+    expect(within(screen.getByTestId('right-drawer-collapse-btn').parentElement!).getAllByRole('button')).toHaveLength(2)
     fireEvent.click(screen.getByTestId('right-drawer-collapse-btn'))
     expect(useUIStore.getState().rightDrawerMode).toBe('collapsed')
     expect(screen.queryByTestId('right-inspector')).not.toBeInTheDocument()
     expect(screen.getByTestId('right-edge-handle')).toBeInTheDocument()
+  })
+
+  it('supports drag resize (320-680px), keyboard resize, double-click reset, and 560px wide toggle on pinned & peek drawers', () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
+    renderRightDrawer()
+
+    // Peek drawer: wide toggle & resizer
+    fireEvent.click(screen.getByTestId('right-edge-handle'))
+    const peek = screen.getByTestId('right-inspector-peek')
+    expect(peek).toHaveStyle({ width: '360px' })
+    expect(screen.getByTestId('right-drawer-resizer')).toHaveAttribute('role', 'separator')
+
+    fireEvent.click(screen.getByTestId('right-drawer-wide-toggle'))
+    expect(useUIStore.getState().rightDrawerWidth).toBe(560)
+    expect(localStorage.getItem('weft-right-drawer-width')).toBe('560')
+    expect(peek).toHaveStyle({ width: '560px' })
+
+    fireEvent.click(screen.getByTestId('right-drawer-wide-toggle'))
+    expect(useUIStore.getState().rightDrawerWidth).toBe(360)
+
+    // Pin and test pointer drag, keyboard ArrowLeft/Right, and double-click reset
+    fireEvent.click(screen.getByTestId('right-drawer-pin-btn'))
+    const pinned = screen.getByTestId('right-inspector')
+    const resizer = screen.getByTestId('right-drawer-resizer')
+
+    fireEvent.pointerDown(resizer, { button: 0, clientX: 1000 })
+    expect(pinned).toHaveAttribute('data-resizing', 'true')
+    fireEvent.pointerMove(window, { clientX: 850 })
+    expect(useUIStore.getState().rightDrawerWidth).toBe(510)
+    expect(pinned).toHaveStyle({ width: '510px' })
+    fireEvent.pointerUp(window)
+    expect(pinned).not.toHaveAttribute('data-resizing')
+
+    fireEvent.keyDown(resizer, { key: 'ArrowLeft' })
+    expect(useUIStore.getState().rightDrawerWidth).toBe(534)
+    fireEvent.keyDown(resizer, { key: 'ArrowRight' })
+    expect(useUIStore.getState().rightDrawerWidth).toBe(510)
+
+    fireEvent.doubleClick(resizer)
+    expect(useUIStore.getState().rightDrawerWidth).toBe(360)
   })
 
   it('keeps peek drawer open when triggered programmatically (e.g. Backlinks pill) without hovering it', () => {
@@ -203,8 +245,8 @@ describe('Symmetrical LeftDrawerHost, LeftRail Search item, TopQueryBar Spotligh
     expect(peek.className).toContain('rounded-[18px]')
 
     // Focus inside peek locks drawer open
-    const themeBtn = screen.getByTestId('theme-toggle-btn')
-    fireEvent.focus(themeBtn)
+    const pinBtn = screen.getByTestId('left-drawer-pin-btn')
+    fireEvent.focus(pinBtn)
     fireEvent.mouseLeave(peek)
     act(() => {
       vi.advanceTimersByTime(350)
@@ -213,13 +255,13 @@ describe('Symmetrical LeftDrawerHost, LeftRail Search item, TopQueryBar Spotligh
 
     // 1-click Pin snaps back to pinned LeftRail
     const header = screen.getByTestId('left-drawer-pin-btn').parentElement!
-    expect(within(header).getAllByRole('button')).toHaveLength(3) // Language, theme and pin.
+    expect(within(header).getAllByRole('button')).toHaveLength(2) // Language and pin.
     expect(within(header).queryByRole('button', { name: '关闭' })).toBeNull()
     fireEvent.click(screen.getByTestId('left-drawer-pin-btn'))
     expect(useUIStore.getState().sidebarCollapsed).toBe(false)
     expect(screen.queryByTestId('left-drawer-peek')).not.toBeInTheDocument()
     expect(screen.getByTestId('left-rail')).toBeInTheDocument()
-    expect(within(screen.getByTestId('left-rail-collapse-btn').parentElement!).getAllByRole('button')).toHaveLength(3)
+    expect(within(screen.getByTestId('left-rail-collapse-btn').parentElement!).getAllByRole('button')).toHaveLength(2)
     fireEvent.click(screen.getByTestId('left-rail-collapse-btn'))
     expect(screen.getByTestId('left-edge-handle')).toBeInTheDocument()
   })
@@ -335,12 +377,17 @@ describe('Symmetrical LeftDrawerHost, LeftRail Search item, TopQueryBar Spotligh
       expect(undoFn).toHaveBeenCalledTimes(1)
     })
 
-    // Spotlight preview popover fetches top hits and navigates to /search
+    // Spotlight preview popover portals to document.body, fetches top hits, and navigates to /search
     const input = screen.getByTestId('sooty-query-input')
+    expect(input.className).toContain('weft-bare-input')
+    const topBar = screen.getByTestId('top-query-bar')
     fireEvent.focus(input)
     fireEvent.change(input, { target: { value: '瑞士' } })
     await waitFor(() => {
-      expect(screen.getByTestId('spotlight-preview-popover')).toBeInTheDocument()
+      const spotlight = screen.getByTestId('spotlight-preview-popover')
+      expect(spotlight).toBeInTheDocument()
+      expect(topBar.contains(spotlight)).toBe(false)
+      expect(document.body.contains(spotlight)).toBe(true)
       expect(screen.getByTestId('spotlight-hit-ast_spot_1')).toHaveTextContent('瑞士网格参考')
     })
 

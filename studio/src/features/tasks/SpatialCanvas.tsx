@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { CanvasNodeDTO } from '../../api/endpoints/canvas'
 import type { ResearchDigestDTO } from '../../api/endpoints/research'
 import type { TaskDTO } from '../../api/endpoints/tasks'
 import type { TopicDTO } from '../../api/endpoints/topics'
@@ -15,6 +14,8 @@ import { CanvasStageOverlay } from './CanvasStageOverlay'
 import { CanvasWorldLayer } from './CanvasWorldLayer'
 import { useCanvasBatchActions } from './useCanvasBatchActions'
 import { useCanvasNodeCreators } from './useCanvasNodeCreators'
+import { useCanvasNodeHandlers } from './useCanvasNodeHandlers'
+import { useCanvasProjectExport } from './useCanvasProjectExport'
 import { useCanvasStageActions } from './useCanvasStageActions'
 import { useSpatialCanvasController } from './useSpatialCanvasController'
 import { useSpatialCanvasExtras } from './useSpatialCanvasExtras'
@@ -87,6 +88,7 @@ export function SpatialCanvas({
   const nodesById = useMemo(() => new Map(ctrl.nodes.map((n) => [n.id, n])), [ctrl.nodes])
 
   const inter = useSpatialCanvasInteractions({
+    boardId,
     stageRef,
     nodes: ctrl.nodes,
     nodesById,
@@ -99,6 +101,8 @@ export function SpatialCanvas({
   })
 
   const creators = useCanvasNodeCreators(ctrl.addNode, ctrl.addTaskNodeAt)
+
+  const nextStep = useCanvasProjectExport(boardId, boardTitle, onExportedProject)
 
   const createNoteAt = useCallback(
     async (x: number, y: number, focusAfter = false) => {
@@ -159,6 +163,7 @@ export function SpatialCanvas({
     tasksById,
     st,
     onRunAgent,
+    onSendToAgent: extras.sendNodeToAgent,
     onOpenDetail: extras.openNodeDetail,
     onDuplicate: (n) => void ctrl.duplicateNode(n),
     onToggleCollapse: (n) => void ctrl.patchNode(n, { collapsed: !n.collapsed }),
@@ -173,23 +178,26 @@ export function SpatialCanvas({
     getCenterWorld: inter.getCenterWorld,
   })
 
-  const nodeHandlers = useMemo(
-    () => ({
-      onPointerDownNode: inter.handleNodePointerDown,
-      onStartResize: inter.handleStartResize,
-      onStartConnect: inter.handleStartConnect,
-      onFinishConnect: inter.handleFinishConnect,
-      onContextMenuNode: actions.openNodeContextMenu,
-      onToggleCollapse: (n: CanvasNodeDTO) => void ctrl.patchNode(n, { collapsed: !n.collapsed }),
-      onInlineSaveNote: (n: CanvasNodeDTO, title: string, bodyMd: string) =>
-        void ctrl.patchNode(n, { title, body_md: bodyMd }),
-      onToggleTaskDone,
-      onRunAgent,
-      onOpenNodeDetail: extras.openNodeDetail,
-      onSetVariant: batch.handleSetVariant,
-    }),
-    [actions.openNodeContextMenu, batch.handleSetVariant, ctrl, extras.openNodeDetail, inter, onRunAgent, onToggleTaskDone],
-  )
+  const nodeHandlers = useCanvasNodeHandlers({
+    patchNode: ctrl.patchNode,
+    onPointerDownNode: inter.handleNodePointerDown,
+    onStartResize: inter.handleStartResize,
+    onStartConnect: inter.handleStartConnect,
+    onFinishConnect: inter.handleFinishConnect,
+    onContextMenuNode: actions.openNodeContextMenu,
+    onToggleTaskDone,
+    onRunAgent,
+    onSendToAgent: extras.sendNodeToAgent,
+    onOpenNodeDetail: extras.openNodeDetail,
+    onOpenAsset,
+    onOpenTaskId: extras.openTaskById,
+    onOpenTopic,
+    assetTitleMap: extras.assetTitleMap,
+    onSetVariant: batch.handleSetVariant,
+    onNudge: inter.nudgeNode,
+    onFocusNode: inter.focusNode,
+    nudgeStep: inter.nudgeStep,
+  })
 
   const cycleEdgeRouting = () => {
     setEdgeRouting((prev) =>
@@ -311,6 +319,11 @@ export function SpatialCanvas({
           onExportedProject,
           onUndo: () => void ctrl.runLocalUndo(),
           onRedo: () => void ctrl.runLocalRedo(),
+          nextStep: {
+            busy: nextStep.busy,
+            disabled: readOnly || ctrl.nodes.length === 0,
+            onExport: () => void nextStep.exportProject(),
+          },
         }}
         batchBar={{
           onBatchColor: batch.handleBatchColor,

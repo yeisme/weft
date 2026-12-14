@@ -13,6 +13,62 @@ export function parseMusicTab(value: string | null | undefined): MusicTab {
   return (MUSIC_TABS as readonly string[]).includes(value ?? '') ? (value as MusicTab) : 'songs'
 }
 
+export const CREATIVE_ROLES = ['all', 'bgm', 'sfx', 'voiceover', 'ambient'] as const
+export type CreativeRole = (typeof CREATIVE_ROLES)[number]
+export type TrackCreativeRole = Exclude<CreativeRole, 'all'>
+
+export function parseCreativeRole(value: string | null | undefined): CreativeRole {
+  return (CREATIVE_ROLES as readonly string[]).includes(value ?? '')
+    ? (value as CreativeRole)
+    : 'all'
+}
+
+const VOICEOVER_RE =
+  /\b(voiceover|voice-over|voice|vocal|spoken|speech|narration|narrator|podcast|dialogue|monologue|acapella|a cappella|adr)\b|人声|独白|旁白|配音|播客|对白/i
+const SFX_RE =
+  /\b(sfx|foley|whoosh|impact|riser|stinger|transition|ui|click|chime|glitch|boom|hit|swish|fx)\b|音效|转场|拟音/i
+const AMBIENT_RE =
+  /\b(ambient|ambience|drone|atmosphere|atmospheric|soundscape|field|nature|rain|wind|ocean|room tone|bed|pad|chill|meditation|lofi|lo-fi)\b|环境|氛围|声景|白噪音|白噪声|自然/i
+const SFX_MAX_DURATION_MS = 15_000
+
+/** Classifies an audio track into its creator-crate role by tags, genre, and clip duration. */
+export function classifyTrackRole(track: AudioTrackDTO): TrackCreativeRole {
+  const meta = `${track.genre ?? ''} ${(track.tags ?? []).join(' ')}`
+  if (VOICEOVER_RE.test(meta)) return 'voiceover'
+  if (SFX_RE.test(meta)) return 'sfx'
+  if (track.duration_ms > 0 && track.duration_ms <= SFX_MAX_DURATION_MS) return 'sfx'
+  if (AMBIENT_RE.test(meta)) return 'ambient'
+  return 'bgm'
+}
+
+/** Returns the most frequent creative role among a container's tracks, or null if empty. */
+export function dominantRoleForTracks(tracks: readonly AudioTrackDTO[]): TrackCreativeRole | null {
+  if (tracks.length === 0) return null
+  const counts: Record<TrackCreativeRole, number> = { bgm: 0, sfx: 0, voiceover: 0, ambient: 0 }
+  for (const track of tracks) counts[classifyTrackRole(track)] += 1
+  let winner: TrackCreativeRole = 'bgm'
+  let max = -1
+  for (const role of ['bgm', 'sfx', 'voiceover', 'ambient'] as const) {
+    if (counts[role] > max) {
+      max = counts[role]
+      winner = role
+    }
+  }
+  return winner
+}
+
+export function countCreativeRoles(tracks: readonly AudioTrackDTO[]): Record<CreativeRole, number> {
+  const counts: Record<CreativeRole, number> = {
+    all: tracks.length,
+    bgm: 0,
+    sfx: 0,
+    voiceover: 0,
+    ambient: 0,
+  }
+  for (const track of tracks) counts[classifyTrackRole(track)] += 1
+  return counts
+}
+
 /** An album / artist / playlist, tagged so callers never have to sniff properties. */
 export type MusicEntity =
   | { kind: 'album'; item: AudioAlbumDTO }
@@ -42,13 +98,14 @@ export interface LibraryView {
   playlists: AudioPlaylistDTO[]
 }
 
-/** With `hiresOnly`, every tab narrows consistently: containers stay when they hold >= 1 Hi-Res track. */
+/** With `hiresOnly` and `role`, every tab narrows consistently: containers stay when they hold >= 1 matching track. */
 export function viewLibrary(
   library: AudioLibraryResponse,
   index: TrackIndex,
   hiresOnly: boolean,
+  role: CreativeRole = 'all',
 ): LibraryView {
-  if (!hiresOnly) {
+  if (!hiresOnly && role === 'all') {
     return {
       tracks: library.tracks,
       albums: library.albums,
@@ -56,12 +113,21 @@ export function viewLibrary(
       playlists: library.playlists,
     }
   }
-  const hasHires = (ids: readonly string[]) => ids.some((id) => index.get(id)?.is_hires)
+  const matchesTrack = (track: AudioTrackDTO) =>
+    (!hiresOnly || track.is_hires) && (role === 'all' || classifyTrackRole(track) === role)
+  const hasMatch = (ids: readonly string[]) =>
+    ids.some((id) => {
+      const track = index.get(id)
+      return track ? matchesTrack(track) : false
+    })
   return {
-    tracks: library.tracks.filter((track) => track.is_hires),
-    albums: library.albums.filter((album) => album.is_hires || hasHires(album.track_ids)),
-    artists: library.artists.filter((artist) => hasHires(artist.track_ids)),
-    playlists: library.playlists.filter((playlist) => hasHires(playlist.track_ids)),
+    tracks: library.tracks.filter(matchesTrack),
+    albums: library.albums.filter((album) => {
+      if (role === 'all' && hiresOnly && album.is_hires) return true
+      return hasMatch(album.track_ids)
+    }),
+    artists: library.artists.filter((artist) => hasMatch(artist.track_ids)),
+    playlists: library.playlists.filter((playlist) => hasMatch(playlist.track_ids)),
   }
 }
 
@@ -139,4 +205,62 @@ export function entitiesFor(tab: MusicTab, view: LibraryView): MusicEntity[] {
   if (tab === 'artists') return view.artists.map((item) => ({ kind: 'artist', item }))
   if (tab === 'playlists') return view.playlists.map((item) => ({ kind: 'playlist', item }))
   return []
+}
+
+function albumLastPlayed(album: AudioAlbumDTO, index: TrackIndex): number {
+  let latest = 0
+  for (const id of album.track_ids) {
+    const raw = index.get(id)?.last_played_at
+    if (!raw) continue
+    const ts = Date.parse(raw)
+    if (Number.isFinite(ts) && ts > latest) latest = ts
+  }
+  return latest
+}
+
+function albumPlayCount(album: AudioAlbumDTO, index: TrackIndex): number {
+  let total = 0
+  for (const id of album.track_ids) total += index.get(id)?.play_count ?? 0
+  return total
+}
+
+export function sortRecentAlbums(
+  albums: readonly AudioAlbumDTO[],
+  index: TrackIndex,
+  limit = 8,
+): AudioAlbumDTO[] {
+  return [...albums]
+    .sort((a, b) => {
+      const diff = albumLastPlayed(b, index) - albumLastPlayed(a, index)
+      if (diff !== 0) return diff
+      return albumPlayCount(b, index) - albumPlayCount(a, index)
+    })
+    .slice(0, limit)
+}
+
+export function pickFeaturedAudio(
+  library: AudioLibraryResponse,
+  index: TrackIndex,
+  currentTrack: AudioTrackDTO | null,
+): {
+  album: AudioAlbumDTO | null
+  track: AudioTrackDTO | null
+  hasHistory: boolean
+} {
+  if (currentTrack) {
+    const album = library.albums.find((a) => a.track_ids.includes(currentTrack.asset_id)) ?? null
+    return { album, track: currentTrack, hasHistory: true }
+  }
+  const playedTracks = library.tracks
+    .filter((tr) => Boolean(tr.last_played_at))
+    .sort((a, b) => Date.parse(b.last_played_at ?? '') - Date.parse(a.last_played_at ?? ''))
+  if (playedTracks.length > 0) {
+    const latest = playedTracks[0]
+    const album = library.albums.find((a) => a.track_ids.includes(latest.asset_id)) ?? null
+    return { album, track: latest, hasHistory: true }
+  }
+  const album = library.albums[0] ?? null
+  const track =
+    (album ? resolveTracks(album.track_ids, index)[0] : undefined) ?? library.tracks[0] ?? null
+  return { album, track, hasHistory: false }
 }

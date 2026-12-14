@@ -1,15 +1,17 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Download, RefreshCw } from 'lucide-react'
+import { AlertTriangle, Download, RefreshCw } from 'lucide-react'
 import { listChanges, undoChange } from '../../api/endpoints/changes'
 import { getCreatorInsights } from '../../api/endpoints/insights'
 import { listProjects } from '../../api/endpoints/projects'
 import { listTasks, tasksQueryKeys } from '../../api/endpoints/tasks'
 import { buildLibraryUrl } from '../../app/router'
 import { Button } from '../../components/ui/Button'
+import { AsyncState } from '../../components/ui/AsyncState'
 import { PageFrame } from '../../components/ui/PageFrame'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
+import { Skeleton } from '../../components/ui/Skeleton'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
 import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
@@ -32,6 +34,7 @@ import { InsightsFunnelSection } from './InsightsFunnelSection'
 import { InsightsGoalCard } from './InsightsGoalCard'
 import { InsightsKpiRow } from './InsightsKpiRow'
 import { InsightsTelemetrySection } from './InsightsTelemetrySection'
+import { useInsightsCopyT } from './insightsCopy'
 import { StudioPulseSection } from './StudioPulseSection'
 import { HorizontalBarList } from './SvgCharts'
 
@@ -39,6 +42,7 @@ export function InsightsPage() {
   const { locale, t } = useI18n()
   const { ct } = useCraftT()
   const { m20t } = useM20CanvasT()
+  const ic = useInsightsCopyT()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
@@ -55,6 +59,7 @@ export function InsightsPage() {
     queryKey: queryKeys.changes,
     queryFn: ({ signal }) => listChanges(10, signal),
     staleTime: 15_000,
+    retry: false,
   })
   const tasksQuery = useQuery({
     queryKey: tasksQueryKeys.all,
@@ -95,11 +100,41 @@ export function InsightsPage() {
 
   const data = insightsQuery.data
   const changes = changesQuery.data?.items ?? []
+  const partialQueries = [changesQuery, tasksQuery, projectsQuery].filter((query) => query.isError)
+
+  if (insightsQuery.isError) {
+    return (
+      <AsyncState
+        isLoading={false}
+        error={insightsQuery.error}
+        onRetry={() => {
+          void insightsQuery.refetch()
+          void changesQuery.refetch()
+          void tasksQuery.refetch()
+          void projectsQuery.refetch()
+        }}
+        className="flex h-full items-center justify-center"
+      >
+        <span />
+      </AsyncState>
+    )
+  }
 
   if (insightsQuery.isLoading || !data) {
     return (
-      <div className="flex h-full items-center justify-center text-xs text-[var(--ink-3)]">
-        {t('common.loading')}
+      <div
+        data-testid="insights-loading"
+        aria-busy="true"
+        className="mx-auto max-w-6xl space-y-4 p-6"
+      >
+        <span className="sr-only">{ic('insightsCopy.loading')}</span>
+        <Skeleton shape="block" h={132} />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} shape="block" h={92} />
+          ))}
+        </div>
+        <Skeleton shape="block" h={220} />
       </div>
     )
   }
@@ -136,8 +171,8 @@ export function InsightsPage() {
       void qc.invalidateQueries({ queryKey: queryKeys.insights })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
       pushToast({ tone: 'success', title: t('library.undoApplied', { count: res.restored_count }) })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
   }
 
@@ -202,6 +237,8 @@ export function InsightsPage() {
             onClick={() => {
               void insightsQuery.refetch()
               void changesQuery.refetch()
+              void tasksQuery.refetch()
+              void projectsQuery.refetch()
             }}
           >
             <RefreshCw className="h-3.5 w-3.5" />
@@ -210,27 +247,71 @@ export function InsightsPage() {
         </>
       }
     >
+      {partialQueries.length > 0 && (
+        <div
+          data-testid="insights-partial-warning"
+          role="status"
+          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[var(--star)]/35 bg-[var(--star-bg)] px-3 py-2.5 text-xs text-[var(--ink-2)]"
+        >
+          <div className="flex min-w-0 items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--star)]" aria-hidden="true" />
+            <span>{t('insights.partialData')}</span>
+          </div>
+          <Button
+            size="xs"
+            variant="secondary"
+            data-testid="insights-partial-retry"
+            onClick={() => {
+              void changesQuery.refetch()
+              void tasksQuery.refetch()
+              void projectsQuery.refetch()
+            }}
+          >
+            {t('monetize.retry')}
+          </Button>
+        </div>
+      )}
       <div className="space-y-7">
-        {/* M14 Studio Pulse Bento */}
+        {/* 1. Studio Pulse — what happened across every workspace. */}
         {data.studio_pulse && <StudioPulseSection pulse={data.studio_pulse} />}
 
-        {/* Distribution & 2x2 Visual Chart Studio */}
-        <section className="space-y-4">
+        {/* 2. KPI row — the four headline numbers. */}
+        <section data-testid="insights-kpi-section" className="space-y-3">
           <h2 className="text-xs font-semibold tracking-tight text-[var(--ink-2)]">
-            {ct('insights.sectionDistribution')}
+            {ic('insightsCopy.kpiTitle')}
           </h2>
-
           <InsightsKpiRow distribution={dist} />
+        </section>
+
+        {/* 3. 30-day trend — goal, capture velocity and the daily heatmap. */}
+        <section data-testid="insights-trend-section" className="space-y-4">
+          <div className="space-y-1">
+            <h2 className="text-xs font-semibold tracking-tight text-[var(--ink-2)]">
+              {ic('insightsCopy.trendTitle')}
+            </h2>
+            <p className="text-[11px] text-[var(--ink-3)]">{ct('insights.sectionDistribution')}</p>
+          </div>
 
           <InsightsGoalCard dailyVelocity={dist.daily_velocity} buildsThisWeek={buildsThisWeek} />
+
+          <StackedVelocityChart points={windowedVelocity} />
 
           <ActivityHeatmap
             dailyVelocity={dist.daily_velocity}
             tasksDoneByDate={tasksDoneByDate}
             buildsUpdatedByDate={buildsUpdatedByDate}
           />
+        </section>
 
-          {/* 2x2 Visual Chart Studio */}
+        {/* 4. Clickable relationship charts — every mark routes back to real content. */}
+        <section data-testid="insights-relations-section" className="space-y-4">
+          <div className="space-y-1">
+            <h2 className="text-xs font-semibold tracking-tight text-[var(--ink-2)]">
+              {ic('insightsCopy.relationsTitle')}
+            </h2>
+            <p className="text-[11px] text-[var(--ink-3)]">{ic('insightsCopy.relationsHint')}</p>
+          </div>
+
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <InteractiveRingChart
               mediaSlices={mediaSlices}
@@ -239,14 +320,12 @@ export function InsightsPage() {
               onSelectQuery={(q) => navigate(buildLibraryUrl({ q }))}
             />
 
-            <StackedVelocityChart points={windowedVelocity} />
-
             <TagCooccurrenceMatrix
               pairs={cooccurrence}
               onSelectPair={(a, b) => navigate(buildLibraryUrl({ q: `tag:${a} tag:${b}` }))}
             />
 
-            <div className="weft-card flex flex-col justify-between gap-4 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4">
+            <div className="weft-card flex flex-col justify-between gap-4 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 lg:col-span-2">
               <div>
                 <h3 className="mb-2.5 text-xs font-semibold text-[var(--ink)]">
                   {ct('charts.paletteSpectrum')}
@@ -273,9 +352,10 @@ export function InsightsPage() {
                         key={hex}
                         type="button"
                         title={hex}
+                        aria-label={`${t('insights.colorSpectrum')} ${hex}`}
                         onClick={() => navigate(buildLibraryUrl({ q: `color:${hex}` }))}
                         style={{ backgroundColor: hex }}
-                        className="flex-1 transition-opacity hover:opacity-80 cursor-pointer"
+                        className="flex-1 cursor-pointer transition-opacity duration-[var(--dur-micro)] hover:opacity-80"
                       />
                     ))}
                   </div>

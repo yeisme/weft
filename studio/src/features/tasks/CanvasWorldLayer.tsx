@@ -42,8 +42,16 @@ export interface CanvasWorldLayerProps {
     | 'onInlineSaveNote'
     | 'onToggleTaskDone'
     | 'onRunAgent'
+    | 'onSendToAgent'
     | 'onOpenNodeDetail'
+    | 'onOpenAsset'
+    | 'onOpenTaskId'
+    | 'onOpenTopic'
+    | 'assetTitleMap'
     | 'onSetVariant'
+    | 'onNudge'
+    | 'onFocusNode'
+    | 'nudgeStep'
   >
   onSelectEdge: (edge: CanvasEdgeDTO | null) => void
   onDeleteEdge: (edge: CanvasEdgeDTO) => void

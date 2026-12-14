@@ -1,3 +1,5 @@
+import { useLayoutEffect, useState, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { SYNTAX_EXAMPLES } from '../features/vault/querySyntax'
 import { useI18n } from '../i18n'
 
@@ -14,16 +16,46 @@ const QUICK_OPERATORS = [
 
 interface QuerySyntaxPopoverProps {
   onInsertExpr: (expr: string, keepOpen?: boolean) => void
+  anchorRef?: RefObject<HTMLElement | null>
+  popoverRef?: RefObject<HTMLDivElement | null>
 }
 
-export function QuerySyntaxPopover({ onInsertExpr }: QuerySyntaxPopoverProps) {
+export function QuerySyntaxPopover({ onInsertExpr, anchorRef, popoverRef }: QuerySyntaxPopoverProps) {
   const { locale, t } = useI18n()
+  const [coords, setCoords] = useState({ top: 56, left: 24, width: 448 })
 
-  return (
+  useLayoutEffect(() => {
+    if (typeof window === 'undefined') return
+    const updatePosition = () => {
+      const vw = window.innerWidth || 1280
+      const vh = window.innerHeight || 800
+      const width = Math.min(448, Math.max(240, vw - 16))
+      const rect = anchorRef?.current?.getBoundingClientRect()
+      if (!rect) {
+        setCoords({ top: 56, left: Math.max(8, (vw - width) / 2), width })
+        return
+      }
+      const idealLeft = rect.left + rect.width / 2 - width / 2
+      const left = Math.max(8, Math.min(idealLeft, vw - width - 8))
+      const top = Math.max(8, Math.min(rect.bottom + 8, vh - 120))
+      setCoords({ top, left, width })
+    }
+    updatePosition()
+    window.addEventListener('resize', updatePosition)
+    window.addEventListener('scroll', updatePosition, { capture: true, passive: true })
+    return () => {
+      window.removeEventListener('resize', updatePosition)
+      window.removeEventListener('scroll', updatePosition, { capture: true })
+    }
+  }, [anchorRef])
+
+  const popoverNode = (
     <div
+      ref={popoverRef}
       data-testid="query-syntax-popover"
       data-popover-open="true"
-      className="absolute left-1/2 top-full z-[75] mt-2 w-full max-w-md -translate-x-1/2 rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-3 text-xs shadow-[var(--shadow-float)]"
+      style={{ top: coords.top, left: coords.left, width: coords.width }}
+      className="fixed z-[var(--z-popover)] max-h-[calc(100vh-16px)] overflow-y-auto rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-3 text-xs shadow-[var(--shadow-float)]"
     >
       <div className="mb-1 font-semibold text-[var(--ink)]">{t('query.syntaxTitle')}</div>
       <p className="mb-2 text-[11px] text-[var(--ink-2)]">{t('query.syntaxHint')}</p>
@@ -60,4 +92,6 @@ export function QuerySyntaxPopover({ onInsertExpr }: QuerySyntaxPopoverProps) {
       </div>
     </div>
   )
+
+  return typeof document !== 'undefined' ? createPortal(popoverNode, document.body) : popoverNode
 }

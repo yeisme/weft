@@ -17,6 +17,7 @@ import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
 import { Button } from '../../components/ui/Button'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useCraftT } from '../../i18n/craftCopy'
+import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import type { BuildEditorMode } from './useProjectDraft'
 
@@ -56,6 +57,7 @@ export function ProjectBilingualPane({
   onAssetClick,
 }: ProjectBilingualPaneProps) {
   const { ct } = useCraftT()
+  const { t } = useI18n()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
   const transTextareaRef = useRef<HTMLTextAreaElement>(null)
@@ -96,8 +98,8 @@ export function ProjectBilingualPane({
       })
       void qc.invalidateQueries({ queryKey: translationQueryKeys.entity('project', projectId) })
       pushToast({ tone: 'success', title: ct('bilingual.versionSaved', { locale: localeLabel }) })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setSaving(false)
     }
@@ -109,8 +111,8 @@ export function ProjectBilingualPane({
       await deleteTranslation('project', projectId, targetLocale)
       void qc.invalidateQueries({ queryKey: translationQueryKeys.entity('project', projectId) })
       pushToast({ tone: 'success', title: ct('bilingual.versionDeleted', { locale: localeLabel }) })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
   }
 

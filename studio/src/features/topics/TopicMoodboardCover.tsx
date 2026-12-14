@@ -3,8 +3,27 @@ import type { TopicDTO } from '../../api/endpoints/topics'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import { PAPER_SWATCHES } from '../../design/swatches'
 import { useM18SpacesT } from '../../i18n/m18SpacesCopy'
+import { useTopicWatchT, type TopicWatchCopyKey, type TopicWatchT } from './topicWatchCopy'
 
-export type TopicWatchStatus = 'running' | 'failed'
+export type TopicWatchStatus = 'running' | 'paused' | 'failed' | 'needsAttention'
+
+const WATCH_STATUS_KEY: Record<TopicWatchStatus, TopicWatchCopyKey> = {
+  running: 'topicWatch.running',
+  paused: 'topicWatch.paused',
+  failed: 'topicWatch.failed',
+  needsAttention: 'topicWatch.needsAttention',
+}
+
+const WATCH_STATUS_DOT: Record<TopicWatchStatus, string> = {
+  running: 'bg-[var(--ok)] animate-pulse motion-reduce:animate-none',
+  paused: 'bg-[var(--ink-3)]',
+  failed: 'bg-[var(--danger)]',
+  needsAttention: 'bg-[var(--signal)]',
+}
+
+function watchStatusLabel(t: TopicWatchT, status: TopicWatchStatus): string {
+  return t(WATCH_STATUS_KEY[status])
+}
 export type MoodboardAspect = 'square' | 'wide' | 'auto'
 
 export interface TopicMoodboardCoverProps {
@@ -50,6 +69,7 @@ export function TopicMoodboardCover({
   aspectMode = 'auto',
 }: TopicMoodboardCoverProps) {
   const spt = useM18SpacesT()
+  const watchT = useTopicWatchT()
   const [failedUrls, setFailedUrls] = useState<Set<string>>(() => new Set())
   const tileAspect =
     aspectMode === 'square' ? 'aspect-square' : aspectMode === 'wide' ? 'aspect-video' : 'aspect-[4/3]'
@@ -118,14 +138,16 @@ export function TopicMoodboardCover({
           data-testid={`topic-research-dot-${topic.id}`}
           data-status={watchStatus}
           role="status"
-          aria-label={watchStatus === 'running' ? spt('researchRunning') : spt('researchFailed')}
-          title={watchStatus === 'running' ? spt('researchRunning') : spt('researchFailed')}
-          className={`absolute bottom-2 left-2 h-2 w-2 rounded-full ring-2 ring-[var(--bg-surface)] ${
-            watchStatus === 'running'
-              ? 'bg-[var(--ok)] animate-pulse motion-reduce:animate-none'
-              : 'bg-[var(--danger)]'
-          }`}
-        />
+          aria-label={watchStatusLabel(watchT, watchStatus)}
+          title={watchStatusLabel(watchT, watchStatus)}
+          className="absolute bottom-2 left-2 inline-flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/95 px-2 py-1 text-[10px] font-medium text-[var(--ink-2)] shadow-2xs backdrop-blur-xs"
+        >
+          <span
+            aria-hidden
+            className={`h-1.5 w-1.5 shrink-0 rounded-full ${WATCH_STATUS_DOT[watchStatus]}`}
+          />
+          <span className="truncate">{watchStatusLabel(watchT, watchStatus)}</span>
+        </span>
       )}
     </div>
   )

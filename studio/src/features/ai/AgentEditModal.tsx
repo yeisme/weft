@@ -44,6 +44,7 @@ interface AgentEditModalProps {
   saving: boolean
   remoteNodes?: RemoteAcpNodeDTO[]
   remoteEngines?: RemoteEngineDTO[]
+  remoteDataUnavailable?: boolean
   onChange: (updater: (prev: AgentFormState) => AgentFormState) => void
   onClose: () => void
   onSubmit: (e: React.FormEvent) => void
@@ -55,13 +56,14 @@ export function AgentEditModal({
   saving,
   remoteNodes = [],
   remoteEngines = [],
+  remoteDataUnavailable = false,
   onChange,
   onClose,
   onSubmit,
 }: AgentEditModalProps) {
   const { t } = useI18n()
   const eligibleEngines = remoteEngines.filter((e) => !e.local_only_non_route)
-  const onlineNodes = remoteNodes.filter((n) => n.state !== 'revoked')
+  const onlineNodes = remoteNodes.filter((n) => n.state === 'online')
 
   return (
     <Modal
@@ -148,18 +150,19 @@ export function AgentEditModal({
                   onChange={(v) => onChange((f) => ({ ...f, engineId: v }))}
                   ariaLabel={t('remoteAcp.selectEngine')}
                   className="w-full"
-                  options={
-                    eligibleEngines.length > 0
-                      ? eligibleEngines.map((e) => ({ value: e.id, label: e.name || e.id }))
-                      : [
-                          { value: 'claude-acp', label: 'Claude ACP' },
-                          { value: 'codex-acp', label: 'Codex ACP' },
-                          { value: 'opencode-acp', label: 'OpenCode ACP' },
-                        ]
-                  }
+                  options={eligibleEngines.map((e) => ({ value: e.id, label: e.name || e.id }))}
                 />
               </div>
             </div>
+            {remoteDataUnavailable && (
+              <div
+                data-testid="agent-edit-remote-data-error"
+                role="status"
+                className="text-[10px] text-[var(--danger)]"
+              >
+                {t('ai.dataUnavailable')}
+              </div>
+            )}
             <p className="text-[10px] text-[var(--ink-3)]">{t('remoteAcp.agyBlockedHint')}</p>
           </div>
         ) : form.kind !== 'byok' ? (
@@ -269,7 +272,15 @@ export function AgentEditModal({
           <Button variant="ghost" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" variant="primary" disabled={saving}>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={
+              saving ||
+              (form.kind === 'acp_remote' &&
+                (remoteDataUnavailable || onlineNodes.length === 0 || eligibleEngines.length === 0))
+            }
+          >
             {saving ? t('common.saving') : t('common.save')}
           </Button>
         </div>

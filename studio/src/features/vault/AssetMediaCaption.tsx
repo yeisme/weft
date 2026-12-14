@@ -3,7 +3,7 @@ import type { AssetDTO } from '../../api/types.gen'
 import { getStageColor } from '../../design/stageColors'
 import { useGalleryT } from '../../i18n/m18GalleryCopy'
 import { useLibraryCraftT } from '../../i18n/libraryCraftCopy'
-import { CAPTION_SCRIM, STAR_ON_DARK } from './cardTokens'
+import { CAPTION_SCRIM, STAR_ON_SCRIM } from './cardTokens'
 import { formatDurationMs } from './media/mediaKind'
 
 interface AssetMediaCaptionProps {
@@ -75,11 +75,10 @@ export function AssetMediaCaption({ asset, variant, palette, tone }: AssetMediaC
             data-testid={`tile-rating-${asset.id}`}
             role="img"
             aria-label={g('card.ratingAria', { rating: asset.rating })}
-            className={`inline-flex items-center gap-0.5 font-mono text-[10px] font-medium tabular-nums ${
-              scrim ? 'text-[#e2b24f]' : 'text-[var(--star)]'
-            }`}
+            style={scrim ? { color: STAR_ON_SCRIM } : undefined}
+            className="inline-flex items-center gap-0.5 font-mono text-[10px] font-medium tabular-nums text-[var(--star)]"
           >
-            <Star className="h-2.5 w-2.5 fill-current" style={scrim ? { color: STAR_ON_DARK } : undefined} />
+            <Star className="h-2.5 w-2.5 fill-current" />
             {asset.rating}
           </span>
         )}

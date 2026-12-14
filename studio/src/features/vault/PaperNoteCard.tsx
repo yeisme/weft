@@ -13,7 +13,8 @@ interface PaperNoteCardProps {
 }
 
 /**
- * Paper note card (#11): warm paper tint, serif title, up to 6 lines of body, a dog-ear in the
+ * Paper note card (#11): warm paper tint, serif title (the `--font-serif` token when Phase 0
+ * defines it, otherwise the design-system editorial stack), up to 6 lines of body, a dog-ear in the
  * top-right corner. Tags and the character count only appear on hover/focus. No inner well.
  */
 export function PaperNoteCard({ asset, isHero, topTags, extraTagCount, charCount }: PaperNoteCardProps) {
@@ -48,14 +49,14 @@ export function PaperNoteCard({ asset, isHero, topTags, extraTagCount, charCount
 
       <div
         className="line-clamp-1 break-words text-[15px] font-semibold leading-snug text-[var(--ink)]"
-        style={{ fontFamily: EDITORIAL_SERIF }}
+        style={{ fontFamily: `var(--font-serif, ${EDITORIAL_SERIF})` }}
       >
         {asset.title || asset.id}
       </div>
 
       <p
-        className={`weft-fade-bottom min-h-0 break-words text-xs leading-relaxed text-[var(--ink-2)] ${
-          isHero ? 'line-clamp-6 max-md:line-clamp-4' : 'line-clamp-4 max-md:line-clamp-3'
+        className={`weft-fade-bottom line-clamp-6 min-h-0 flex-1 break-words leading-relaxed text-[var(--ink-2)] max-md:line-clamp-4 ${
+          isHero ? 'text-[12.5px]' : 'text-xs'
         }`}
       >
         {body}

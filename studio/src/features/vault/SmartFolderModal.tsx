@@ -55,8 +55,8 @@ export function SmartFolderModal() {
       void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
       pushToast({ tone: 'success', title: t('common.saved') })
       close()
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setSaving(false)
     }

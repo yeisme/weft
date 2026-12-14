@@ -85,7 +85,45 @@ const REDUCED_MOTION_STORAGE_KEY = 'weft-reduced-motion'
 const VIEW_STORAGE_KEY = 'weft-library-view'
 export const CARD_SCALE_STORAGE_KEY = 'weft-card-scale'
 const RIGHT_DRAWER_MODE_KEY = 'weft-right-drawer-mode'
+const RIGHT_DRAWER_WIDTH_KEY = 'weft-right-drawer-width'
 const ACTIVE_AGENT_KEY = 'weft-active-agent-id'
+
+export const RIGHT_DRAWER_WIDTH_DEFAULT = 360
+export const RIGHT_DRAWER_WIDTH_MIN = 320
+export const RIGHT_DRAWER_WIDTH_MAX = 680
+export const RIGHT_DRAWER_WIDE_WIDTH = 560
+
+export function clampRightDrawerWidth(width: number): number {
+  if (!Number.isFinite(width)) return RIGHT_DRAWER_WIDTH_DEFAULT
+  return Math.min(RIGHT_DRAWER_WIDTH_MAX, Math.max(RIGHT_DRAWER_WIDTH_MIN, Math.round(width)))
+}
+
+export function getMaxRightDrawerWidth(viewportWidth: number): number {
+  return Math.min(RIGHT_DRAWER_WIDTH_MAX, Math.max(RIGHT_DRAWER_WIDTH_MIN, viewportWidth - 440))
+}
+
+export function startRightDrawerDragResize(
+  startX: number,
+  startWidth: number,
+  onWidth: (width: number) => void,
+  onDone: () => void,
+): () => void {
+  const onMove = (evt: PointerEvent) => {
+    const maxW = getMaxRightDrawerWidth(typeof window !== 'undefined' ? window.innerWidth : 1440)
+    const next = Math.min(maxW, Math.max(RIGHT_DRAWER_WIDTH_MIN, Math.round(startWidth + (startX - evt.clientX))))
+    onWidth(next)
+  }
+  const cleanup = () => {
+    onDone()
+    window.removeEventListener('pointermove', onMove)
+    window.removeEventListener('pointerup', cleanup)
+    window.removeEventListener('pointercancel', cleanup)
+  }
+  window.addEventListener('pointermove', onMove)
+  window.addEventListener('pointerup', cleanup)
+  window.addEventListener('pointercancel', cleanup)
+  return cleanup
+}
 
 function safeGetStorage(key: string): string | null {
   try {
@@ -128,6 +166,13 @@ function loadInitialRightDrawerMode(): RightDrawerMode {
   return 'collapsed'
 }
 
+function loadInitialRightDrawerWidth(): number {
+  const saved = safeGetStorage(RIGHT_DRAWER_WIDTH_KEY)
+  if (!saved) return RIGHT_DRAWER_WIDTH_DEFAULT
+  const parsed = Number(saved)
+  return Number.isFinite(parsed) ? clampRightDrawerWidth(parsed) : RIGHT_DRAWER_WIDTH_DEFAULT
+}
+
 function loadInitialActiveAgentId(): string {
   const saved = safeGetStorage(ACTIVE_AGENT_KEY)
   return saved && saved.trim() ? saved.trim() : 'weft-byok'
@@ -157,7 +202,7 @@ export function applyFontPairingToDocument(pairing: FontPairing): void {
       ? 'ui-serif, Georgia, "Noto Serif SC", serif'
       : pairing === 'system'
         ? 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
-        : ''
+        : '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC", "Noto Sans SC", sans-serif'
   if (stack) {
     document.documentElement.style.setProperty('--font-sans', stack)
   } else {
@@ -212,6 +257,7 @@ export interface UIState {
   inspectorTab: InspectorTab
   rightDrawerMode: RightDrawerMode
   rightDrawerPeeking: boolean
+  rightDrawerWidth: number
   floatingComposerOpen: boolean
   agentContextPrompt: string | null
   agentFocusNonce: number
@@ -259,6 +305,8 @@ export interface UIState {
   setInspectorTab: (tab: InspectorTab) => void
   setRightDrawerMode: (mode: RightDrawerMode) => void
   setRightDrawerPeeking: (peeking: boolean) => void
+  setRightDrawerWidth: (width: number) => void
+  toggleWideAgentDrawer: () => void
   toggleRightDrawerMode: () => void
   openAiDock: () => void
   revealAiDrawer: (tab?: AiDockTab) => void
@@ -323,6 +371,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   inspectorTab: 'details',
   rightDrawerMode: initialRightMode,
   rightDrawerPeeking: false,
+  rightDrawerWidth: loadInitialRightDrawerWidth(),
   floatingComposerOpen: false,
   agentContextPrompt: null,
   agentFocusNonce: 0,
@@ -419,6 +468,18 @@ export const useUIStore = create<UIState>((set, get) => ({
   },
 
   setRightDrawerPeeking: (peeking) => set({ rightDrawerPeeking: peeking }),
+
+  setRightDrawerWidth: (width) => {
+    const next = clampRightDrawerWidth(width)
+    safeSetStorage(RIGHT_DRAWER_WIDTH_KEY, String(next))
+    set({ rightDrawerWidth: next })
+  },
+
+  toggleWideAgentDrawer: () => {
+    const next =
+      get().rightDrawerWidth >= 480 ? RIGHT_DRAWER_WIDTH_DEFAULT : RIGHT_DRAWER_WIDE_WIDTH
+    get().setRightDrawerWidth(next)
+  },
 
   toggleRightDrawerMode: () => {
     const isPinned = get().rightDrawerMode === 'pinned' && get().inspectorOpen

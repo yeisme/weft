@@ -6,6 +6,7 @@ import { handleSSEPayload } from '../../api/sse'
 import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { agentCopy } from '../../i18n/m15AgentCopy'
 import { registerBuildDocInserter, type BuildDocInsertResult } from '../build/buildDocInsert'
 import { AGENT_MENTION_QUERY_KEY } from './agentMentionData'
 import { AgentThreadView } from './AgentThreadView'
@@ -103,6 +104,31 @@ describe('M15 agent composer and dispatch', () => {
       agent_id: 'second', asset_ids: ['asset'], async: true, locale: 'en', prompt_override: '/auto-tagger\nCheck',
     }]])
     expect(useUIStore.getState().stagedDispatch).toBeNull()
+  })
+
+  it('keeps a staged dispatch blocked while the agent catalog is unavailable', async () => {
+    const post = vi.fn()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (init?.method === 'POST') {
+        post(String(input))
+        return Response.json({ session: { id: 'unexpected' }, async: true }, { status: 202 })
+      }
+      if (String(input).endsWith('/acp/agents')) {
+        return Response.json({ error: 'agent catalog unavailable' }, { status: 503 })
+      }
+      return Response.json({ items: [] })
+    })
+
+    mount(<FloatingAgentBar />)
+    expect(await screen.findByTestId('floating-agent-query-error')).toBeVisible()
+    act(() => useUIStore.getState().stageTaskDispatch(draft))
+
+    expect(await screen.findByTestId('dispatch-agent-query-error')).toBeVisible()
+    expect(screen.getByRole('button', { name: agentCopy('en', 'confirm') })).toBeDisabled()
+    fireEvent.click(screen.getByTestId('dispatch-prompt'))
+    fireEvent.keyDown(screen.getByTestId('dispatch-prompt'), { key: 'Enter' })
+    expect(post).not.toHaveBeenCalled()
+    expect(useUIStore.getState().stagedDispatch).toEqual(draft)
   })
 })
 

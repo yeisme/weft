@@ -80,6 +80,7 @@ export function ToastInboxPopover() {
   return (
     <div className="relative">
       <Tooltip
+        disabled={open}
         label={
           unread > 0
             ? `${t('inboxButtonLabel')} · ${t('inboxUnreadCount', { count: unread })}`
@@ -94,7 +95,7 @@ export function ToastInboxPopover() {
           aria-label={t('inboxButtonLabel')}
           aria-expanded={open}
           onClick={handleToggle}
-          className="relative flex h-7 w-7 items-center justify-center rounded-[var(--radius-control-sm,8px)] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+          className="relative flex h-11 w-11 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer md:h-7 md:w-7 md:rounded-[var(--radius-control-sm,8px)]"
         >
           <Bell className="h-3.5 w-3.5" />
           {unread > 0 && (

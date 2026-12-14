@@ -87,7 +87,7 @@ func (r Runner) Complete(ctx context.Context, p domain.AgentProvider, key, model
 			req.Header.Set("Authorization", "Bearer "+key)
 		}
 	}
-	client := http.Client{Timeout: 45 * time.Second}
+	client := http.Client{Timeout: 90 * time.Second}
 	if r.Client != nil {
 		client = *r.Client
 	}

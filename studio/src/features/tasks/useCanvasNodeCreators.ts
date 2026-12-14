@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import type { CanvasNodeDTO } from '../../api/endpoints/canvas'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
+import { DEFAULT_NOTE_COLOR } from './canvasHelpers'
 
 export interface UseCanvasNodeCreatorsOptions {
   createNode: (req: {
@@ -15,8 +16,8 @@ export interface UseCanvasNodeCreatorsOptions {
     z_index?: number
   }) => Promise<CanvasNodeDTO | null>
   createTaskNodeAt: (x: number, y: number) => Promise<unknown>
-  /** Paper sticky token written for new notes (#34 persistence contract: cream|sage|mist|clay). */
-  defaultNoteColor?: 'cream' | 'sage' | 'mist' | 'clay'
+  /** Sticky identity color: a `design/swatches.ts` id (never a semantic --ok/--signal/--danger token). */
+  defaultNoteColor?: string
 }
 
 export interface CanvasNodeCreators {
@@ -32,7 +33,7 @@ export interface CanvasNodeCreators {
 export function useCanvasNodeCreators(
   createNode: UseCanvasNodeCreatorsOptions['createNode'],
   createTaskNodeAt: UseCanvasNodeCreatorsOptions['createTaskNodeAt'],
-  defaultNoteColor: UseCanvasNodeCreatorsOptions['defaultNoteColor'] = 'cream',
+  defaultNoteColor: UseCanvasNodeCreatorsOptions['defaultNoteColor'] = DEFAULT_NOTE_COLOR,
 ) {
   const { st } = useM13SpatialT()
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null)

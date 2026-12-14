@@ -23,6 +23,21 @@ export interface ErrorEnvelope {
   error: ErrorDetail
 }
 
+export interface StudioResponseMeta {
+  api: number
+  request_id?: string
+}
+
+export interface StudioResponseEnvelope<T> {
+  data: T
+  meta: StudioResponseMeta
+}
+
+export interface StudioErrorEnvelope {
+  error: ErrorDetail
+  meta: StudioResponseMeta
+}
+
 // §3.1 Auth & System
 export interface AuthStatusResponse {
   auth_required: boolean

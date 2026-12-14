@@ -21,8 +21,9 @@ import { topicsQueryKeys, type TopicDTO } from '../../api/endpoints/topics'
 import type { AssetDTO } from '../../api/types.gen'
 import { useM18SpacesT } from '../../i18n/m18SpacesCopy'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
+import { translate } from '../../i18n'
 import { useUIStore } from '../../state/ui'
-import { emitWeftUndo } from '../vault/undoEvent'
+import { dispatchRegisterUndo } from '../../state/undoStore'
 import { cycleCanvasColor } from './canvasHelpers'
 
 interface HistoryEntry {
@@ -91,8 +92,8 @@ export function useSpatialCanvasController(
           nodes: res.nodes,
           edges: res.edges,
         }
-      } catch (err) {
-        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      } catch {
+        pushToast({ tone: 'error', title: translate('common.actionFailed') })
         return board
       } finally {
         setIsHydrating(false)
@@ -122,7 +123,13 @@ export function useSpatialCanvasController(
   const recordUndo = useCallback((entry: HistoryEntry) => {
     setHistoryPast((prev) => [...prev.slice(-24), entry])
     setHistoryFuture([])
-    emitWeftUndo(entry)
+    // Every reversible canvas action lands in the shared undo store (#34/#3), not a private stack.
+    dispatchRegisterUndo({
+      label: entry.label,
+      scope: 'canvas',
+      undo: entry.undo,
+      redo: entry.redo,
+    })
   }, [])
 
   const applyLocalNodes = useCallback(
@@ -146,36 +153,39 @@ export function useSpatialCanvasController(
   )
 
   const persistBatchLayout = useCallback(
-    (items: BatchLayoutItem[], immediate = false) => {
-      if (readOnly || items.length === 0) return
+    (items: BatchLayoutItem[], immediate = false): Promise<boolean> => {
+      if (readOnly || items.length === 0) return Promise.resolve(false)
       if (layoutTimerRef.current) clearTimeout(layoutTimerRef.current)
-      const flush = async () => {
+      const flush = async (): Promise<boolean> => {
         try {
           await batchLayoutCanvasNodes({ board_id: boardId, items })
           invalidateBoard()
-        } catch (err) {
-          pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+          return true
+        } catch {
+          pushToast({ tone: 'error', title: translate('common.actionFailed') })
+          return false
         }
       }
       if (immediate) {
-        void flush()
+        return flush()
       } else {
         layoutTimerRef.current = setTimeout(() => {
           layoutTimerRef.current = null
           void flush()
         }, 240)
+        return Promise.resolve(true)
       }
     },
     [boardId, invalidateBoard, pushToast, readOnly],
   )
 
   const commitGeometryMove = useCallback(
-    (before: BatchLayoutItem[], after: BatchLayoutItem[]) => {
-      persistBatchLayout(after, true)
+    async (before: BatchLayoutItem[], after: BatchLayoutItem[], label?: string): Promise<boolean> => {
+      if (!(await persistBatchLayout(after, true))) return false
       const movedFrame =
         before.length > 1 && nodes.some((n) => n.kind === 'frame' && after.some((a) => a.id === n.id))
       recordUndo({
-        label: movedFrame ? spt('frameMoveUndo') : st('canvas.undoMove'),
+        label: label ?? (movedFrame ? spt('frameMoveUndo') : st('canvas.undoMove')),
         undo: async () => {
           applyLocalNodes((prev) =>
             prev.map((n) => {
@@ -197,6 +207,7 @@ export function useSpatialCanvasController(
           invalidateBoard()
         },
       })
+      return true
     },
     [applyLocalNodes, boardId, invalidateBoard, nodes, persistBatchLayout, recordUndo, spt, st],
   )
@@ -224,8 +235,8 @@ export function useSpatialCanvasController(
           },
         })
         return created
-      } catch (err) {
-        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      } catch {
+        pushToast({ tone: 'error', title: translate('common.actionFailed') })
         return null
       }
     },
@@ -254,8 +265,8 @@ export function useSpatialCanvasController(
         })
         if (!node) return null
         return { task, node }
-      } catch (err) {
-        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      } catch {
+        pushToast({ tone: 'error', title: translate('common.actionFailed') })
         return null
       }
     },
@@ -280,22 +291,24 @@ export function useSpatialCanvasController(
 
   const patchNode = useCallback(
     async (node: CanvasNodeDTO, patch: Parameters<typeof updateCanvasNode>[1]) => {
-      if (readOnly) return
+      if (readOnly) return false
       applyLocalNodes((prev) => prev.map((n) => (n.id === node.id ? { ...n, ...patch } : n)))
       try {
         const updated = await updateCanvasNode(node.id, patch)
         applyLocalNodes((prev) => prev.map((n) => (n.id === node.id ? updated : n)))
         invalidateBoard()
-      } catch (err) {
-        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+        return true
+      } catch {
+        pushToast({ tone: 'error', title: translate('common.actionFailed') })
         invalidateBoard()
+        return false
       }
     },
     [applyLocalNodes, invalidateBoard, pushToast, readOnly],
   )
 
   const duplicateNode = useCallback(
-    async (node: CanvasNodeDTO) => {
+    async (node: CanvasNodeDTO): Promise<boolean> => {
       const created = await addNode({
         kind: node.kind,
         ref_id: node.ref_id,
@@ -308,7 +321,9 @@ export function useSpatialCanvasController(
         color: node.color,
         collapsed: node.collapsed,
       })
-      if (created) pushToast({ tone: 'success', title: st('canvas.nodeDuplicatedToast') })
+      if (!created) return false
+      pushToast({ tone: 'success', title: st('canvas.nodeDuplicatedToast') })
+      return true
     },
     [addNode, pushToast, st],
   )
@@ -359,8 +374,8 @@ export function useSpatialCanvasController(
             }
           },
         })
-      } catch (err) {
-        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      } catch {
+        pushToast({ tone: 'error', title: translate('common.actionFailed') })
         invalidateBoard()
       }
     },
@@ -402,8 +417,8 @@ export function useSpatialCanvasController(
             invalidateBoard()
           },
         })
-      } catch (err) {
-        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      } catch {
+        pushToast({ tone: 'error', title: translate('common.actionFailed') })
       }
     },
     [applyLocalEdges, boardId, edges, invalidateBoard, pushToast, readOnly, recordUndo, st],
@@ -442,8 +457,8 @@ export function useSpatialCanvasController(
             invalidateBoard()
           },
         })
-      } catch (err) {
-        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      } catch {
+        pushToast({ tone: 'error', title: translate('common.actionFailed') })
         invalidateBoard()
       }
     },
@@ -452,8 +467,8 @@ export function useSpatialCanvasController(
 
   /** Delete / Backspace on the current selection (#34): one undo entry restores every card. */
   const removeNodes = useCallback(
-    async (targets: readonly CanvasNodeDTO[]) => {
-      if (readOnly || targets.length === 0) return
+    async (targets: readonly CanvasNodeDTO[]): Promise<boolean> => {
+      if (readOnly || targets.length === 0) return false
       const ids = new Set(targets.map((n) => n.id))
       applyLocalNodes((prev) => prev.filter((n) => !ids.has(n.id)))
       applyLocalEdges((prev) =>
@@ -518,9 +533,11 @@ export function useSpatialCanvasController(
             invalidateBoard()
           },
         })
-      } catch (err) {
-        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+        return true
+      } catch {
+        pushToast({ tone: 'error', title: translate('common.actionFailed') })
         invalidateBoard()
+        return false
       }
     },
     [applyLocalEdges, applyLocalNodes, boardId, edges, invalidateBoard, pushToast, readOnly, recordUndo, spt, st],
@@ -591,8 +608,8 @@ export function useSpatialCanvasController(
           tone: 'success',
           title: st('canvas.autoLayoutToast', { count: res.updated || nextNodes.length }),
         })
-      } catch (err) {
-        pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      } catch {
+        pushToast({ tone: 'error', title: translate('common.actionFailed') })
       } finally {
         setIsAutoLayouting(false)
       }

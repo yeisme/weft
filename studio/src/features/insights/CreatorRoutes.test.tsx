@@ -26,10 +26,13 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function mockApiFetch(requestedUrls?: string[]) {
+function mockApiFetch(requestedUrls?: string[], options: { failChanges?: boolean } = {}) {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = String(input)
     requestedUrls?.push(url)
+    if (options.failChanges && url.startsWith('/api/v1/changes')) {
+      return new Response(JSON.stringify({ error: 'changes unavailable' }), { status: 503 })
+    }
     if (url.startsWith('/api/v1/auth/status')) {
       return new Response(
         JSON.stringify({ auth_required: false, authenticated: true, readonly_mode: false }),
@@ -269,6 +272,20 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
       expect(screen.getByText('weft_find')).toBeInTheDocument()
     })
 
+    // Narrative order: Studio Pulse → KPI row → 30-day trend → relationship charts → funnel.
+    const page = screen.getByTestId('insights-page')
+    const orderedIds = [
+      'studio-pulse-section',
+      'insights-kpi-section',
+      'insights-trend-section',
+      'insights-relations-section',
+      'insights-funnel-svg',
+    ]
+    const allNodes = Array.from(page.querySelectorAll('*'))
+    const positions = orderedIds.map((id) => allNodes.indexOf(screen.getByTestId(id)))
+    expect(positions).toEqual([...positions].sort((a, b) => a - b))
+    expect(positions.every((p) => p >= 0)).toBe(true)
+
     expect(urls.some((u) => u.includes('/api/v1/insights?locale=en'))).toBe(true)
 
     // Switch ring chart breakdown mode (Media -> Stage -> Source)
@@ -345,6 +362,34 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
     expect(starterLabels['design-system']).not.toBe(starterLabels['design'])
   })
 
+  it('makes supporting-data failures explicit and offers a retry without hiding primary insights', async () => {
+    const requestedUrls: string[] = []
+    mockApiFetch(requestedUrls, { failChanges: true })
+    const qc = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/insights']}>
+          <StudioRoutes />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId('insights-partial-warning')).toBeInTheDocument()
+      expect(screen.getByTestId('insights-page')).toBeInTheDocument()
+      expect(screen.getByTestId('insights-kpi-section')).toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getByTestId('insights-partial-retry'))
+    await waitFor(() => expect(requestedUrls.filter((url) => url.startsWith('/api/v1/changes')).length).toBeGreaterThan(1))
+
+    const beforeRefresh = requestedUrls.length
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+    await waitFor(() => expect(requestedUrls.length).toBeGreaterThan(beforeRefresh))
+    expect(requestedUrls.some((url) => url.startsWith('/api/v1/tasks'))).toBe(true)
+    expect(requestedUrls.some((url) => url.startsWith('/api/v1/projects'))).toBe(true)
+  })
+
   it('navigates cleanly from StudioPulseSection Bento cards to /tasks, /topics, and /ai', async () => {
     mockApiFetch()
     const qc = createStudioQueryClient()
@@ -389,36 +434,33 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
     fireEvent.click(screen.getByTestId('tags-view-table'))
     expect(screen.getByTestId('tag-row-ai')).toBeInTheDocument()
 
-    // Navigate to Monetize via left rail
-    fireEvent.click(screen.getByRole('button', { name: /Monetize/i }))
+    // Navigate to Deliver & Packs via left rail
+    fireEvent.click(screen.getByRole('button', { name: /Deliver & Packs/i }))
     await waitFor(() => {
       expect(screen.getByTestId('monetize-page')).toBeInTheDocument()
-      expect(screen.getByTestId('monetize-kpi-bento')).toBeInTheDocument()
+      const kpi = screen.getByTestId('monetize-kpi-bento')
+      expect(kpi).toHaveTextContent('Delivered Packs')
+      expect(kpi).toHaveTextContent('Linked Assets')
+      expect(kpi).toHaveTextContent('Pack Exports')
+      expect(kpi).toHaveTextContent('Read-only Shares')
+      expect(kpi).not.toHaveTextContent('USD')
+      expect(kpi).not.toHaveTextContent('$')
       expect(screen.getByTestId('monetize-row-prj_01')).toBeInTheDocument()
-      expect(screen.getByTestId('license-personal-prj_01')).toBeInTheDocument()
-      expect(screen.getByTestId('license-commercial-prj_01')).toBeInTheDocument()
-      expect(screen.getByTestId('license-team-prj_01')).toBeInTheDocument()
-      expect(screen.getByTestId('license-mit-prj_01')).toBeInTheDocument()
       expect(screen.getByTestId('pack-audit-badge-prj_01')).toHaveTextContent('6 eligible · 18.0 KB')
-      expect(screen.getByTestId('pack-audit-ring-prj_01')).toHaveTextContent('4/5 ready')
-      expect(screen.getByTestId('price-preset-free-prj_01')).toBeInTheDocument()
-      expect(screen.getByTestId('price-preset-usd19-prj_01')).toBeInTheDocument()
-      expect(screen.getByTestId('price-preset-usd49-prj_01')).toBeInTheDocument()
-      expect(screen.getByTestId('price-preset-cny99-prj_01')).toBeInTheDocument()
-      expect(screen.getByTestId('checkout-url-prj_01')).toBeInTheDocument()
-      expect(screen.getByTestId('record-sale-prj_01')).toBeInTheDocument()
+      expect(screen.getByTestId('pack-audit-ring-prj_01')).toHaveTextContent('4/4 ready')
+      expect(screen.queryByTestId('price-preset-free-prj_01')).toBeNull()
+      expect(screen.queryByTestId('price-preset-usd19-prj_01')).toBeNull()
+      expect(screen.queryByTestId('price-preset-usd49-prj_01')).toBeNull()
+      expect(screen.queryByTestId('checkout-url-prj_01')).toBeNull()
+      expect(screen.queryByTestId('record-sale-prj_01')).toBeNull()
     })
 
-    // Expanding PackAuditRing checklist & clicking Checkout URL Fix focuses the checkout input
+    // Expanding PackAuditRing checklist shows the 4 creator delivery readiness checks
     fireEvent.click(screen.getByTestId('pack-audit-ring-prj_01'))
-    fireEvent.click(screen.getByTestId('pack-audit-fix-checkout-prj_01'))
-    expect(document.activeElement).toBe(screen.getByTestId('checkout-url-prj_01'))
-
-    // Invalid checkout URL shows immediate https:// validation feedback
-    fireEvent.change(screen.getByTestId('checkout-url-prj_01'), {
-      target: { value: 'javascript:alert(1)' },
-    })
-    expect(screen.getByText('Checkout URL must start with https://')).toBeInTheDocument()
+    expect(screen.getByTestId('pack-audit-item-cover-prj_01')).toBeInTheDocument()
+    expect(screen.getByTestId('pack-audit-item-summary-prj_01')).toBeInTheDocument()
+    expect(screen.getByTestId('pack-audit-item-blueprint-prj_01')).toBeInTheDocument()
+    expect(screen.getByTestId('pack-audit-item-assets-prj_01')).toBeInTheDocument()
 
     // Open live Storefront Preview modal & test locale switching (bilingual)
     fireEvent.click(screen.getByTestId('monetize-preview-prj_01'))

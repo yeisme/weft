@@ -1,4 +1,9 @@
 export const en = {
+  'errorBoundary.title': 'Weft could not render this view',
+  'errorBoundary.body':
+    'Your local vault data is safe. Try rendering this view again or reload Weft.',
+  'errorBoundary.retry': 'Try again',
+  'errorBoundary.reload': 'Reload',
   'sync.title': 'Account & Sync',
   'sync.account': 'Account & identity',
   'sync.devices': 'Devices & LAN',
@@ -9,6 +14,7 @@ export const en = {
   'sync.headless': 'Headless service',
   'sync.ready': 'Ready',
   'sync.unknown': 'Sync status unavailable',
+  'sync.dataUnavailable': 'Sync data is unavailable. Retry to load it again.',
   'sync.attention': 'Conflicts need review',
   'sync.syncing': 'Syncing…',
   'sync.conflictOne': '{count} conflict',
@@ -73,7 +79,8 @@ export const en = {
   'sync.lastSync': 'Last synced {time}',
   'sync.neverSynced': 'Never synced',
   'sync.syncNow': 'Sync now',
-  'sync.result': 'Pushed {pushed} · Pulled {pulled} · Auto-merged {merged} · New conflicts {conflicts}',
+  'sync.result':
+    'Pushed {pushed} · Pulled {pulled} · Auto-merged {merged} · New conflicts {conflicts}',
   'sync.revoke': 'Unpair & revoke',
   'sync.unpaired': 'Device unpaired',
   'sync.noConflicts': 'No open conflicts.',
@@ -98,9 +105,11 @@ export const en = {
   'sync.manual_merge': 'Edit and save merge',
   'sync.resolved': 'Resolved “{title}”',
   'sync.embeddedTitle': 'Embedded backend',
-  'sync.embeddedDescription': 'Starts and stops with the client. Your local vault works offline without setup.',
+  'sync.embeddedDescription':
+    'Starts and stops with the client. Your local vault works offline without setup.',
   'sync.headlessTitle': 'Independent headless service',
-  'sync.headlessDescription': 'Run a shared backend on a server or NAS. Paired devices can sync while the desktop app is closed.',
+  'sync.headlessDescription':
+    'Run a shared backend on a server or NAS. Paired devices can sync while the desktop app is closed.',
   'sync.current': 'Currently running',
   'sync.hubSettings': 'Remote hub',
   'sync.probe': 'Test connection',
@@ -142,6 +151,7 @@ export const en = {
   'common.import': 'Import',
   'common.refresh': 'Refresh',
   'common.readonly': 'Read-only',
+  'common.actionFailed': 'That action could not be completed. Please try again.',
   'common.itemsCount': '{count} items',
   'common.confirmDelete': 'Click again to confirm',
 
@@ -166,7 +176,7 @@ export const en = {
   'nav.tasks': 'Tasks',
   'nav.topics': 'Topics & Modules',
   'nav.build': 'Build',
-  'nav.monetize': 'Monetize',
+  'nav.monetize': 'Deliver & Packs',
   'nav.insights': 'Insights',
   'nav.aiMcp': 'AI & MCP',
   'nav.types': 'Types',
@@ -180,12 +190,14 @@ export const en = {
   'nav.switchLanguage': 'Switch language',
   'nav.shortcuts': 'Keyboard shortcuts (?)',
   'nav.localVault': 'Local Vault',
+  'nav.dataUnavailable': 'Some navigation data is unavailable.',
+  'nav.retryData': 'Retry loading',
 
   // Built-in Smart Folders
   'smartFolder.highRated': 'High Rated',
   'smartFolder.untagged': 'Untagged',
   'smartFolder.aiCaptures': 'AI Captures',
-  'smartFolder.readyMonetize': 'Ready to Monetize',
+  'smartFolder.readyMonetize': 'Ready to Deliver',
 
   // Built-in Skills
   'skill.distillSparks.name': 'Distill Inbox',
@@ -193,11 +205,14 @@ export const en = {
   'skill.autoTagger.name': 'Suggest Tags',
   'skill.autoTagger.desc': 'Review untagged items and propose concise tags or smart folder rules.',
   'skill.realizeBlueprint.name': 'Draft Blueprint',
-  'skill.realizeBlueprint.desc': 'Turn selected references into a structured Markdown build spec with weft:// links.',
-  'skill.monetizePack.name': 'Release Checklist',
-  'skill.monetizePack.desc': 'Draft pack summary, deliverables list, and license pricing notes for a realized project.',
+  'skill.realizeBlueprint.desc':
+    'Turn selected references into a structured Markdown build spec with weft:// links.',
+  'skill.monetizePack.name': 'Delivery Checklist',
+  'skill.monetizePack.desc':
+    'Draft pack summary, deliverables list, and release notes for a ready project.',
   'skill.aiSessionDigest.name': 'Digest AI Notes',
-  'skill.aiSessionDigest.desc': 'Extract reusable prompts, key decisions, and next steps from captured CLI/chat logs.',
+  'skill.aiSessionDigest.desc':
+    'Extract reusable prompts, key decisions, and next steps from captured CLI/chat logs.',
 
   // Right Edge Hover-Peek Drawer
   'drawer.pin': 'Pin right sidebar (⌘.)',
@@ -207,7 +222,8 @@ export const en = {
 
   // Floating Agent Command Bar
   'agentBar.pillPlaceholder': 'Ask agent, / skill, @ asset…',
-  'agentBar.expandedPlaceholder': 'Ask about current workspace, type / for skills or @ to attach assets…',
+  'agentBar.expandedPlaceholder':
+    'Ask about current workspace, type / for skills or @ to attach assets…',
   'agentBar.contextAsset': 'Asset: {id}',
   'agentBar.contextQuery': 'Query: {query}',
   'agentBar.contextRoute': 'View: {route}',
@@ -233,14 +249,20 @@ export const en = {
   'agentBar.intentListing': 'Draft Listing',
   'agentBar.intentDeliverables': 'Check Deliverables',
   'agentBar.intentKeyPoints': 'Key Takeaways',
-  'agentBar.intentCuratePrompt': 'Organize the current context, suggest clean tags, and draft a concise summary.',
+  'agentBar.intentCuratePrompt':
+    'Organize the current context, suggest clean tags, and draft a concise summary.',
   'agentBar.intentSuggestTagsPrompt': 'Suggest clean, normalized tags for the current selection.',
-  'agentBar.intentTranslatePrompt': 'Translate the current title and summary into clear zh-CN and English.',
+  'agentBar.intentTranslatePrompt':
+    'Translate the current title and summary into clear zh-CN and English.',
   'agentBar.intentSummarizePrompt': 'Distill the core takeaways into 2–3 concise bullet points.',
-  'agentBar.intentBlueprintPrompt': 'Draft a structured Markdown blueprint referencing the current assets.',
-  'agentBar.intentBilingualPrompt': 'Complete missing zh-CN or English copy for the active project and pack.',
-  'agentBar.intentListingPrompt': 'Draft concise product listing copy and highlights for Gumroad or X.',
-  'agentBar.intentDeliverablesPrompt': 'Review linked deliverables, cover, license, and checkout readiness.',
+  'agentBar.intentBlueprintPrompt':
+    'Draft a structured Markdown blueprint referencing the current assets.',
+  'agentBar.intentBilingualPrompt':
+    'Complete missing zh-CN or English copy for the active project and pack.',
+  'agentBar.intentListingPrompt':
+    'Draft concise product listing copy and highlights for Gumroad or X.',
+  'agentBar.intentDeliverablesPrompt':
+    'Review linked deliverables, cover, summary, document, and non-private assets readiness.',
   'agentBar.intentKeyPointsPrompt': 'Summarize key milestones and next steps for this project.',
 
   // Conversational Agent Drawer
@@ -250,7 +272,8 @@ export const en = {
   'dock.newThread': 'New',
   'dock.cancelRun': 'Cancel',
   'dock.copyReply': 'Copy reply',
-  'dock.emptyThread': 'Ask a question below or use the floating bar (⌘J / ⌘/) to start an agent thread.',
+  'dock.emptyThread':
+    'Ask a question below or use the floating bar (⌘J / ⌘/) to start an agent thread.',
   'dock.emptyJobs': 'No background agent jobs yet.',
   'dock.streaming': 'Streaming…',
   'dock.replyPlaceholder': 'Follow up in this thread…',
@@ -287,8 +310,8 @@ export const en = {
   'stage.spark': 'Spark',
   'stage.curated': 'Curated',
   'stage.building': 'Building',
-  'stage.realized': 'Realized',
-  'stage.monetized': 'Monetized',
+  'stage.realized': 'Ready',
+  'stage.monetized': 'Shipped',
   'stage.idea': 'Idea',
 
   // Media Kinds & Sources
@@ -306,7 +329,8 @@ export const en = {
 
   // Library & Selection
   'library.emptyTitle': 'Your workbench is quiet',
-  'library.emptyDesc': 'Drop files here, paste from clipboard (⌘V), clip a web URL, or capture a note to begin.',
+  'library.emptyDesc':
+    'Drop files here, paste from clipboard (⌘V), clip a web URL, or capture a note to begin.',
   'library.emptyFilteredTitle': 'No matching assets',
   'library.emptyFilteredDesc': 'Try relaxing a tag, stage, or color filter in the query bar.',
   'library.dropHint': 'Drop files to capture to Inbox',
@@ -318,6 +342,9 @@ export const en = {
   'library.batchFolder': 'Add to folder',
   'library.batchDelete': 'Delete selected',
   'library.loadMore': 'Load more ({shown} / {total})',
+  'library.loadMoreError':
+    'More assets could not be loaded. Your current results are still available.',
+  'library.foldersUnavailable': 'Folders are unavailable. Folder actions are paused until they load.',
   'library.importedOne': 'Captured "{title}"',
   'library.importedMany': 'Captured {count} items',
   'library.deduplicated': 'Already in vault (deduplicated)',
@@ -328,18 +355,20 @@ export const en = {
   'library.ratingClearedToast': 'Cleared rating · {title}',
   'library.droppedToFolder': 'Added to folder "{name}"',
   'library.welcomeEyebrow': 'LOCAL-FIRST CREATOR WORKBENCH',
-  'library.welcomeTitle': 'Collect references, tag cleanly, write specs, ship packs',
-  'library.welcomeDesc': 'Store local files, web clips, and notes offline, search instantly with SOOTY syntax, and package .weftpack releases.',
+  'library.welcomeTitle': 'Topics & ideas → docs & creative scripts → soundtracks & Skills delivery',
+  'library.welcomeDesc':
+    'Capture trending topics and personal ideas offline, weave visuals, soundtracks and Skills into docs and scripts, and ship .weftpack or read-only shares.',
   'library.welcomeLoadStarter': 'Load Starter Workspace',
   'library.welcomeLoadingStarter': 'Loading starter workspace…',
   'library.welcomeSeededToast': 'Loaded {assets} starter assets & {projects} projects',
   'library.welcomeCaptureSpark': 'Capture Item (⌘N)',
   'library.welcomeImportPack': 'Import .weftpack',
-  'library.welcomeDropWhisper': 'Or drop any image, video, audio, HTML, Markdown, or code file anywhere on this canvas.',
-  'library.welcomeStep1': 'Capture',
-  'library.welcomeStep2': 'Tag & Curate',
-  'library.welcomeStep3': 'Write Spec',
-  'library.welcomeStep4': 'Pack & Ship',
+  'library.welcomeDropWhisper':
+    'Or drop any image, video, audio, HTML, Markdown, or code file anywhere on this canvas.',
+  'library.welcomeStep1': 'Topics & Ideas',
+  'library.welcomeStep2': 'Docs & Scripts',
+  'library.welcomeStep3': 'Soundtracks',
+  'library.welcomeStep4': 'Skills & Pack',
 
   // Inspector (Details & AI Dock)
   'inspector.details': 'Details',
@@ -354,8 +383,15 @@ export const en = {
   'inspector.foldersAndProjects': 'Folders & Projects',
   'inspector.addToFolder': 'Add to folder…',
   'inspector.attachToProject': 'Attach to Build project…',
+  'inspector.translationsUnavailable': 'Translation data is unavailable right now.',
+  'inspector.retryTranslations': 'Retry translations',
+  'inspector.foldersUnavailable': 'Folders are unavailable right now.',
+  'inspector.projectsUnavailable': 'Projects are unavailable right now.',
   'inspector.summary': 'Summary',
   'inspector.summarize': 'Summarize',
+  'inspector.refreshUrl': 'Re-fetch page',
+  'inspector.refreshUrlDone': 'Page content re-fetched',
+  'inspector.refreshUrlOffline': 'Page unreachable; kept as bookmark',
   'inspector.notes': 'Notes',
   'inspector.notePlaceholder': 'Add a note…',
   'inspector.summaryPlaceholder': 'Concise 1–2 sentence takeaway…',
@@ -371,6 +407,11 @@ export const en = {
   'inspector.qaApproved': 'Approved',
   'inspector.qaPending': 'Pending',
   'inspector.qaRejected': 'Rejected',
+  'inspector.rightsLabel': 'Rights & Export',
+  'inspector.rightsPrivate': 'Private (pack excluded)',
+  'inspector.rightsInternal': 'Internal (packable)',
+  'inspector.rightsPublicEval': 'Public preview (packable)',
+  'inspector.rightsLicensed': 'Commercial licensed',
 
   // Lightbox & Media Stages
   'lightbox.toggleInspector': 'Toggle inspector (I)',
@@ -479,6 +520,8 @@ export const en = {
 
   // Build / Realize Workspace
   'build.title': 'Build',
+  'build.dataUnavailable': 'Project data is temporarily unavailable.',
+  'build.retryData': 'Retry loading',
   'build.newProject': 'New Project',
   'build.projectTitlePlaceholder': 'Project title…',
   'build.projectSummaryPlaceholder': 'What are you building and shipping?',
@@ -492,13 +535,14 @@ export const en = {
   'build.roleDeliverable': 'Deliverable',
   'build.rolePackItem': 'Pack Item',
   'build.blueprint': 'Realization Blueprint',
-  'build.blueprintPlaceholder': '# Realization Spec\n\nEmbed vault items inline with weft://asset/<id>…',
+  'build.blueprintPlaceholder':
+    '# Realization Spec\n\nEmbed vault items inline with weft://asset/<id>…',
   'build.modeEdit': 'Edit',
   'build.modeSplit': 'Split',
   'build.modePreview': 'Rendered',
   'build.runBlueprintSkill': 'Draft Blueprint',
-  'build.promoteRealized': 'Mark Realized',
-  'build.promoteMonetize': 'Promote to Monetize',
+  'build.promoteRealized': 'Mark Ready',
+  'build.promoteMonetize': 'Promote to Deliver',
   'build.promotedToast': 'Project promoted to {stage}',
   'build.setCover': 'Set as pack cover',
   'build.currentCover': 'Pack cover',
@@ -507,51 +551,55 @@ export const en = {
   'build.assetPickerSearch': 'Search vault assets…',
 
   // Monetize / Packs & Showcase
-  'monetize.title': 'Monetize',
-  'monetize.subtitle': 'Package realized works into portable .weftpack archives and creator showcases.',
-  'monetize.publishedPacks': 'Published Packs',
-  'monetize.totalExports': 'Exports',
-  'monetize.totalSales': 'Sales',
-  'monetize.trackedRevenue': 'Tracked Revenue',
+  'monetize.title': 'Deliver & Packs',
+  'monetize.subtitle':
+    'Package ready works into portable .weftpack archives, read-only showcases, and cloud deploys.',
+  'monetize.publishedPacks': 'Delivered Packs',
+  'monetize.linkedAssets': 'Linked Assets',
+  'monetize.totalExports': 'Pack Exports',
+  'monetize.sharedLinks': 'Read-only Shares',
+  'monetize.totalSales': 'Releases',
+  'monetize.trackedRevenue': 'Exports',
   'monetize.importPack': 'Import .weftpack',
   'monetize.newPack': 'New Pack',
   'monetize.exportPack': 'Export .weftpack',
   'monetize.copyShowcase': 'Copy Showcase MD',
   'monetize.openInBuild': 'Open in Build',
-  'monetize.licenseTier': 'License',
-  'monetize.licensePrivate': 'Private',
-  'monetize.licenseFree': 'MIT / Free',
-  'monetize.licensePaid': 'Personal',
-  'monetize.licenseCommercial': 'Commercial',
+  'monetize.licenseTier': 'Visibility',
+  'monetize.licensePrivate': 'Local Only',
+  'monetize.licenseFree': 'Public / MIT',
+  'monetize.licensePaid': 'Creator Release',
+  'monetize.licenseCommercial': 'Studio Release',
   'monetize.licenseTeam': 'Team',
   'monetize.licenseMit': 'MIT',
-  'monetize.price': 'Price',
-  'monetize.currencyLabel': 'Currency',
-  'monetize.sales': 'Sales',
-  'monetize.revenue': 'Revenue',
-  'monetize.catalogValue': 'Catalog Value',
+  'monetize.price': 'Scope',
+  'monetize.currencyLabel': 'Locale',
+  'monetize.sales': 'Releases',
+  'monetize.revenue': 'Archive',
+  'monetize.catalogValue': 'Linked Assets',
   'monetize.includedItems': '{count} items',
-  'monetize.tierPricing': 'Tier Guide',
-  'monetize.checkoutUrl': 'Checkout URL',
-  'monetize.checkoutUrlPlaceholder': 'https://gumroad.com/l/your-pack',
-  'monetize.checkoutUrlInvalid': 'Checkout URL must start with https://',
-  'monetize.recordSale': '+1 Sale',
-  'monetize.saleRecordedToast': 'Logged sale (+{amount})',
-  'monetize.storefrontPreview': 'Storefront Preview',
+  'monetize.tierPricing': 'Delivery Scope',
+  'monetize.checkoutUrl': 'Read-only Share URL',
+  'monetize.checkoutUrlPlaceholder': 'https://example.com/share/your-pack',
+  'monetize.checkoutUrlInvalid': 'Share URL must start with https://',
+  'monetize.recordSale': 'Log Release',
+  'monetize.saleRecordedToast': 'Logged release',
+  'monetize.storefrontPreview': 'Showcase Preview',
   'monetize.copyStorefrontHtml': 'Copy HTML',
-  'monetize.downloadStorefrontHtml': 'Download Storefront HTML',
-  'monetize.storefrontDownloaded': 'Downloaded standalone storefront HTML',
-  'monetize.storefrontHtmlCopied': 'Storefront HTML copied',
-  'monetize.copyListingMd': 'Copy Gumroad / X Listing',
-  'monetize.listingMdCopied': 'Gumroad & X listing Markdown copied',
-  'monetize.storefrontError': 'Unable to render storefront preview',
+  'monetize.downloadStorefrontHtml': 'Download Showcase HTML',
+  'monetize.storefrontDownloaded': 'Downloaded standalone showcase HTML',
+  'monetize.storefrontHtmlCopied': 'Showcase HTML copied',
+  'monetize.copyListingMd': 'Copy Release MD',
+  'monetize.listingMdCopied': 'Release summary Markdown copied',
+  'monetize.storefrontError': 'Unable to render showcase preview',
   'monetize.retry': 'Retry',
   'monetize.goToBuild': 'Open Build Workspace',
   'monetize.privacyBadge': 'Privacy-safe (private assets excluded)',
   'monetize.auditReady': '{count} eligible · {size}',
   'monetize.auditExcluded': '{count} private excluded',
-  'monetize.auditNeedsAssets': 'Link assets in Build to publish',
-  'monetize.empty': 'No realized or monetized works yet. Promote a Build project or create a new pack.',
+  'monetize.auditNeedsAssets': 'Link assets in Build to deliver',
+  'monetize.empty':
+    'No ready or shipped works yet. Mark a Build project ready or create a new pack.',
   'monetize.showcaseCopied': 'Showcase Markdown copied',
   'monetize.packExported': 'Exported .weftpack archive',
   'monetize.importPreviewTitle': 'Import .weftpack Preview',
@@ -561,7 +609,7 @@ export const en = {
   'monetize.customFooter': 'Custom Footer Text',
   'monetize.customFooterPlaceholder': '© 2026 Studio Name · All rights reserved',
   'monetize.freeBrandingHint': 'Free keeps the brand badge',
-  'monetize.freeBrandingStatus': 'Built with Weft badge · Pro removes branding',
+  'monetize.freeBrandingStatus': 'Built with Weft badge · Pro customizes footer',
   'monetize.proWhiteLabelActive': 'Pro white label / custom footer active',
   'monetize.saveBranding': 'Save branding',
 
@@ -569,7 +617,7 @@ export const en = {
   'insights.title': 'Insights',
   'insights.subtitle': 'Library breakdown, project progress, and local tool activity.',
   'insights.bandDistribution': '1 · Asset, Source & Tag Distribution',
-  'insights.bandFunnel': '2 · Realization & Monetization Funnel',
+  'insights.bandFunnel': '2 · Capture → Build → Delivery Funnel',
   'insights.bandTelemetry': '3 · Local Tool & Skill Activity',
   'insights.totalAssets': 'Total Assets',
   'insights.sourceMix': 'Source Mix',
@@ -582,8 +630,8 @@ export const en = {
   'insights.velocity14d': 'Capture Velocity',
   'insights.nextActions': 'Next to Push',
   'insights.activeProjects': 'Building Projects',
-  'insights.realizedProjects': 'Realized Works',
-  'insights.monetizedPacks': 'Monetized Packs',
+  'insights.realizedProjects': 'Ready Works',
+  'insights.monetizedPacks': 'Delivered Packs',
   'insights.mcpCalls': 'MCP Calls',
   'insights.skillRuns': 'Skill Runs',
   'insights.adoptionRate': 'Proposal Adoption',
@@ -592,6 +640,8 @@ export const en = {
   'insights.recentActivity': 'Recent AI & CLI Activity',
   'insights.noActivity': 'No AI or CLI activity recorded yet.',
   'insights.cacheHit': 'RAM Index O(1)',
+  'insights.partialData':
+    'Some supporting insights are unavailable. The values shown may be incomplete.',
 
   // AI Hub (Skills, Agents, Rules, Providers, MCP)
   'ai.title': 'AI & MCP',
@@ -619,6 +669,8 @@ export const en = {
   'ai.recentRuns': 'Recent Skill Runs',
   'ai.changeLog': 'Undoable Change Log (Last 20)',
   'ai.noChanges': 'No batch mutations recorded yet.',
+  'ai.dataUnavailable': 'This AI data is temporarily unavailable.',
+  'ai.retryData': 'Retry',
   'ai.newSkill': 'New Skill',
   'ai.builtin': 'Built-in',
   'ai.custom': 'Custom',
@@ -638,6 +690,11 @@ export const en = {
   'ai.providerTest': 'Test',
   'ai.providerTestOk': 'Connected ({ms}ms)',
   'ai.providerTestFail': 'Connection failed ({ms}ms)',
+  'ai.providerTestFailedHint':
+    'The provider did not respond successfully. Check its settings and try again.',
+  'ai.providerActionError': 'The provider action could not be completed. Retry and try again.',
+  'ai.providerLoadError': 'Provider settings are unavailable. Retry to load them again.',
+  'ai.dispatchError': 'The task could not be dispatched. Review the task and try again.',
   'ai.providerDefault': 'Default',
   'ai.providerEmpty': 'No model providers configured yet.',
   'ai.mcpClients': 'Client Setup',
@@ -699,7 +756,8 @@ export const en = {
   'agentMgr.empty': 'No agents configured yet.',
   'agentMgr.savedToast': 'Agent saved',
   'agentMgr.deletedToast': 'Agent removed',
-  'agentMgr.healthByokOffline': 'Built-in BYOK agent ready (offline fallback active if no provider key is set)',
+  'agentMgr.healthByokOffline':
+    'Built-in BYOK agent ready (offline fallback active if no provider key is set)',
   'agentMgr.healthByokConfigured': 'Model provider configured and ready',
   'agentMgr.healthAcpReady': 'ACP stdio initialize succeeded',
   'agentMgr.healthCliReady': 'Headless CLI executable found in PATH',
@@ -714,11 +772,14 @@ export const en = {
 
   // Automation Rules Engine
   'rule.webCaptureAutoTag.name': 'Web Capture Auto-Tag',
-  'rule.webCaptureAutoTag.desc': 'Propose normalized tags whenever a new untagged web reference is captured.',
+  'rule.webCaptureAutoTag.desc':
+    'Propose normalized tags whenever a new untagged web reference is captured.',
   'rule.highRatedTranslateEn.name': 'High-Rated Auto-Translate (EN)',
-  'rule.highRatedTranslateEn.desc': 'Generate an English translation version when an asset reaches rating >= 4.',
-  'rule.realizedProjectMonetize.name': 'Realized Project Monetize Checklist',
-  'rule.realizedProjectMonetize.desc': 'Draft commercial positioning and pack readiness checklist when a project reaches realized stage.',
+  'rule.highRatedTranslateEn.desc':
+    'Generate an English translation version when an asset reaches rating >= 4.',
+  'rule.realizedProjectMonetize.name': 'Ready Project Delivery Checklist',
+  'rule.realizedProjectMonetize.desc':
+    'Draft delivery summary and .weftpack readiness checklist when a project reaches ready stage.',
   'rules.title': 'Automation Rules',
   'rules.subtitle': 'Event-driven rules backed by SOOTY queries and hot-reloaded local rule files.',
   'rules.reloadLocal': 'Reload Local Files',
@@ -758,7 +819,8 @@ export const en = {
   'rules.liveFeedTitle': 'Live Event Feed',
   'rules.liveListening': 'Listening',
   'rules.liveIdle': 'Standby',
-  'rules.liveEmpty': 'Waiting for local events. Capture, tag, or trigger a rule to watch live activity here.',
+  'rules.liveEmpty':
+    'Waiting for local events. Capture, tag, or trigger a rule to watch live activity here.',
   'rules.eventVaultCollection': 'Folder updated',
   'rules.eventCreatorChange': 'Change logged',
   'rules.eventEngineRun': 'Rule triggered',
@@ -772,6 +834,8 @@ export const en = {
   'auth.unlock': 'Unlock',
   'palette.placeholder': 'Search assets, projects, tags, or jump to command…',
   'palette.empty': 'No matching items or commands.',
+  'palette.dataUnavailable': 'Some search sources are unavailable.',
+  'palette.retryData': 'Retry search sources',
   'palette.sectionAssets': 'Assets',
   'palette.sectionProjects': 'Projects & Packs',
   'palette.sectionSmartFolders': 'Smart Folders',
@@ -808,7 +872,8 @@ export const en = {
 
   // Task Center (/tasks)
   'tasks.title': 'Task Center',
-  'tasks.subtitle': 'Track deliverables across Kanban, list, and today focus — or dispatch to a local Agent.',
+  'tasks.subtitle':
+    'Track deliverables across Kanban, list, and today focus — or dispatch to a local Agent.',
   'tasks.viewKanban': 'Kanban',
   'tasks.viewList': 'List',
   'tasks.viewToday': 'Today',
@@ -835,7 +900,8 @@ export const en = {
   'tasks.fieldTitle': 'Title',
   'tasks.fieldTitlePlaceholder': 'What needs to get done?',
   'tasks.fieldDescription': 'Notes & Checklist',
-  'tasks.fieldDescriptionPlaceholder': 'Add context, deliverables, or @[Title](weft://...) references…',
+  'tasks.fieldDescriptionPlaceholder':
+    'Add context, deliverables, or @[Title](weft://...) references…',
   'tasks.fieldStatus': 'Status',
   'tasks.fieldPriority': 'Priority',
   'tasks.fieldDueDate': 'Due Date',
@@ -852,7 +918,8 @@ export const en = {
   'tasks.dueToday': 'Due today',
   'tasks.overdue': 'Overdue',
   'tasks.emptyColumn': 'Drop tasks here',
-  'tasks.emptyAll': 'No tasks yet. Create your first task or sync checklists from a Build blueprint.',
+  'tasks.emptyAll':
+    'No tasks yet. Create your first task or sync checklists from a Build blueprint.',
   'tasks.emptyToday': 'Nothing urgent due today. High-priority P0/P1 and due tasks appear here.',
   'tasks.createdToast': 'Task created',
   'tasks.updatedToast': 'Task updated',
@@ -863,10 +930,14 @@ export const en = {
   'tasks.viewToggleAria': 'Task view mode',
   'tasks.searchPlaceholder': 'Filter tasks…',
   'tasks.openCountSummary': '{open} open · {done} done',
+  'tasks.partialData':
+    'Some supporting task data is unavailable. The tasks shown may be incomplete.',
+  'tasks.retryPartialData': 'Retry supporting data',
 
   // Topics & Modules (/topics)
   'topics.title': 'Topics & Modules',
-  'topics.subtitle': 'Group assets, tasks, and blueprints into structured creation topics and modules.',
+  'topics.subtitle':
+    'Group assets, tasks, and blueprints into structured creation topics and modules.',
   'topics.newTopic': 'New Topic',
   'topics.editTopic': 'Edit Topic',
   'topics.newModule': 'New Module',
@@ -886,8 +957,12 @@ export const en = {
   'topics.kindAll': 'All Kinds',
   'topics.modulesProgress': '{done}/{total} modules',
   'topics.tasksRatio': '{open} open / {total} tasks',
-  'topics.noModules': 'No modules in this topic yet. Add a design, code, content, release, or research module.',
+  'topics.noModules':
+    'No modules in this topic yet. Add a design, code, content, release, or research module.',
   'topics.emptyTopics': 'No topics yet. Create a topic to organize multi-module creator projects.',
+  'topics.partialData':
+    'Some supporting topic data is unavailable. The information shown may be incomplete.',
+  'topics.retryPartialData': 'Retry supporting data',
   'topics.attachedAssets': 'Assets',
   'topics.attachAssets': 'Attach Assets',
   'topics.moduleTasks': 'Module Tasks',
@@ -916,12 +991,13 @@ export const en = {
   'topics.moduleDeletedToast': 'Module deleted',
 
   // Monetize Cloud Deploy Tabs & Console
-  'monetize.tabPacks': 'Product Shelf',
+  'monetize.tabPacks': 'Delivery Shelf',
   'monetize.tabDeploy': 'Cloud Deploy',
-  'monetize.tabsAria': 'Monetize sections',
+  'monetize.tabsAria': 'Delivery & Packs sections',
   'monetize.quickDeploy': 'Deploy',
   'deploy.providersTitle': 'Cloud Accounts',
-  'deploy.providersSubtitle': 'Connect Vercel or Cloudflare Pages via browser OAuth or token (stored in 0600 local vault only).',
+  'deploy.providersSubtitle':
+    'Connect Vercel or Cloudflare Pages via browser OAuth or token (stored in 0600 local vault only).',
   'deploy.providerVercel': 'Vercel',
   'deploy.providerCloudflare': 'Cloudflare Pages',
   'deploy.providerBundle': 'Offline Deploy ZIP',
@@ -947,9 +1023,11 @@ export const en = {
   'deploy.cliLoginTitle': 'Complete Browser Authorization',
   'deploy.cliLoginOpenUrl': 'Open Authorization URL',
   'deploy.cliLoginCode': 'Device Code',
-  'deploy.cliInstallHint': 'CLI not found locally — run this command or connect with a Token instead:',
+  'deploy.cliInstallHint':
+    'CLI not found locally — run this command or connect with a Token instead:',
   'deploy.composerTitle': '1-Click Deploy Console',
-  'deploy.composerSubtitle': 'Publish a bilingual storefront or your full creator portfolio. Live URLs automatically sync back to your pack.',
+  'deploy.composerSubtitle':
+    'Publish a bilingual storefront or your full creator portfolio. Live URLs automatically sync back to your pack.',
   'deploy.targetLabel': 'Deploy Target',
   'deploy.targetHub': 'Full Creator Bilingual Portfolio',
   'deploy.targetProject': 'Single Pack Bilingual Storefront',
@@ -964,12 +1042,15 @@ export const en = {
   'deploy.deployNow': 'Deploy Now',
   'deploy.deploying': 'Deploying…',
   'deploy.downloadZip': 'Download Offline ZIP',
-  'deploy.zipHint': 'Works without any cloud account — includes bilingual index.html, vercel.json & wrangler.toml.',
+  'deploy.zipHint':
+    'Works without any cloud account — includes bilingual index.html, vercel.json & wrangler.toml.',
   'deploy.zipDownloadedToast': 'Downloaded offline deploy bundle (.zip)',
   'deploy.deploySuccessToast': 'Deployed cleanly to {provider}',
   'deploy.liveProgressTitle': 'Live Deploy Progress',
   'deploy.historyTitle': 'Deployment History',
-  'deploy.historyEmpty': 'No deployments yet. Launch to Vercel / Cloudflare or export an offline ZIP above.',
+  'deploy.historyEmpty':
+    'No deployments yet. Launch to Vercel / Cloudflare or export an offline ZIP above.',
+  'deploy.historyError': 'Deployment history is unavailable. Retry to load it again.',
   'deploy.statusPending': 'Pending',
   'deploy.statusBuilding': 'Building',
   'deploy.statusReady': 'Live',
@@ -977,8 +1058,11 @@ export const en = {
   'deploy.openLiveUrl': 'Visit Site',
   'deploy.redeploy': 'Redeploy',
   'deploy.quickModalTitle': '1-Click Deploy · {title}',
-  'deploy.quickModalSubtitle': 'Deploy this pack’s bilingual storefront to Vercel, Cloudflare Pages, or an offline ZIP.',
+  'deploy.quickModalSubtitle':
+    'Deploy this pack’s bilingual storefront to Vercel, Cloudflare Pages, or an offline ZIP.',
   'deploy.noAccountWarn': 'Connect {provider} above first, or switch to Offline Deploy ZIP.',
+  'deploy.providersError': 'Cloud provider status is unavailable. Retry before deploying.',
+  'deploy.actionError': 'The deployment action could not be completed. Please try again.',
 
   // M13 Symmetrical Left Drawer
   'drawer.leftPin': 'Pin left sidebar (⌘B)',
@@ -1000,7 +1084,8 @@ export const en = {
 
   // M13 Alt+N Quick-Create Center
   'quickCreate.title': 'Quick Create',
-  'quickCreate.subtitle': 'Capture files, URLs with research watches, spatial tasks, topics, blueprints, or smart folders.',
+  'quickCreate.subtitle':
+    'Capture files, URLs with research watches, spatial tasks, topics, blueprints, or smart folders.',
   'quickCreate.back': 'All Actions',
   'quickCreate.openTrigger': 'Quick Create (Alt+N)',
   'quickCreate.actionLocal': 'Capture Local File',
@@ -1010,7 +1095,8 @@ export const en = {
   'quickCreate.actionTask': 'New Canvas Task Card',
   'quickCreate.actionTaskDesc': 'Create a task and place its card directly on the spatial canvas.',
   'quickCreate.actionTopic': 'New Topic & Watch',
-  'quickCreate.actionTopicDesc': 'Start a structured topic and optionally attach a URL research watch.',
+  'quickCreate.actionTopicDesc':
+    'Start a structured topic and optionally attach a URL research watch.',
   'quickCreate.actionProject': 'New Build Blueprint',
   'quickCreate.actionProjectDesc': 'Create a realization project and open its Markdown workspace.',
   'quickCreate.actionSmartFolder': 'New Smart Folder',
@@ -1027,7 +1113,8 @@ export const en = {
   'quickCreate.scheduleDaily': 'Daily',
   'quickCreate.scheduleWeekly': 'Weekly',
   'quickCreate.researchPrompt': 'Research focus (optional)',
-  'quickCreate.researchPromptPlaceholder': 'Track design updates, pricing shifts, or new references…',
+  'quickCreate.researchPromptPlaceholder':
+    'Track design updates, pricing shifts, or new references…',
   'quickCreate.taskTitle': 'Task Title',
   'quickCreate.taskTitlePlaceholder': 'e.g. Polish spatial canvas onboarding card',
   'quickCreate.topicName': 'Topic Name',
@@ -1109,16 +1196,19 @@ export const en = {
   // M13 Remote ACP (acp.remote.v1)
   'agentMgr.kindAcpRemote': 'Remote ACP',
   'remoteAcp.title': 'Remote ACP Nodes (acp.remote.v1)',
-  'remoteAcp.subtitle': 'Pair trusted remote execution nodes with SHA-256 engine verification, R0–R3 risk tiers, and RE2 secret redaction.',
+  'remoteAcp.subtitle':
+    'Pair trusted remote execution nodes with SHA-256 engine verification, R0–R3 risk tiers, and RE2 secret redaction.',
   'remoteAcp.enrollNode': 'Pair Remote Node',
-  'remoteAcp.proRequiredHint': 'Pairing remote nodes requires Pro. The six local engines and Security Lab stay available.',
+  'remoteAcp.proRequiredHint':
+    'Pairing remote nodes requires Pro. The six local engines and Security Lab stay available.',
   'remoteAcp.enginesTitle': 'Local 6-Engine Registry & Compliance',
   'remoteAcp.engineAvailable': 'Available',
   'remoteAcp.engineUnavailable': 'Not Installed',
   'remoteAcp.agyLocalOnly': 'Local Only · No Remote Proxy',
   'remoteAcp.remoteEligible': 'Remote Eligible',
   'remoteAcp.nodesTitle': 'Paired Remote Nodes',
-  'remoteAcp.nodesEmpty': 'No remote nodes paired yet. Click "Pair Remote Node" to issue a one-time enrollment token or connect an endpoint.',
+  'remoteAcp.nodesEmpty':
+    'No remote nodes paired yet. Click "Pair Remote Node" to issue a one-time enrollment token or connect an endpoint.',
   'remoteAcp.stateEnrolling': 'Enrolling',
   'remoteAcp.stateOnline': 'Online',
   'remoteAcp.stateDegraded': 'Degraded',
@@ -1135,13 +1225,16 @@ export const en = {
   'remoteAcp.deletedToast': 'Removed remote node',
   'remoteAcp.bindAgent': 'Bind Agent',
   'remoteAcp.bindAgentTitle': 'Create Remote ACP Agent',
-  'remoteAcp.bindAgentSubtitle': 'Bind an online remote node and a remote-eligible engine (agy-acp is locked to local execution).',
+  'remoteAcp.bindAgentSubtitle':
+    'Bind an online remote node and a remote-eligible engine (agy-acp is locked to local execution).',
   'remoteAcp.selectNode': 'Remote Node',
   'remoteAcp.selectEngine': 'Remote Engine',
   'remoteAcp.noOnlineNodes': 'No online remote nodes available yet.',
-  'remoteAcp.agyBlockedHint': 'agy-acp is restricted to local-only execution and cannot be proxied remotely.',
+  'remoteAcp.agyBlockedHint':
+    'agy-acp is restricted to local-only execution and cannot be proxied remotely.',
   'remoteAcp.enrollModalTitle': 'Pair Remote Node',
-  'remoteAcp.enrollModalSubtitle': 'Issue a one-time enrollment token for lares-node or register an existing HTTPS/WSS endpoint.',
+  'remoteAcp.enrollModalSubtitle':
+    'Issue a one-time enrollment token for lares-node or register an existing HTTPS/WSS endpoint.',
   'remoteAcp.modeEnrollToken': 'One-Time Token (enr_)',
   'remoteAcp.modeDirectEndpoint': 'Existing Endpoint + Token',
   'remoteAcp.fieldNodeName': 'Node Name',
@@ -1157,7 +1250,8 @@ export const en = {
   'remoteAcp.generating': 'Generating…',
   'remoteAcp.connectNode': 'Save Remote Node',
   'remoteAcp.tokenIssuedTitle': 'One-Time Enrollment Command',
-  'remoteAcp.tokenIssuedHint': 'This token is displayed once and stored only in the 0600 local credential store. Run on your remote machine:',
+  'remoteAcp.tokenIssuedHint':
+    'This token is displayed once and stored only in the 0600 local credential store. Run on your remote machine:',
   'remoteAcp.copyCommand': 'Copy CLI Command',
   'remoteAcp.copyToken': 'Copy Token',
   'remoteAcp.sandboxTier1': 'Tier 1 · OS Sandbox',
@@ -1178,7 +1272,8 @@ export const en = {
   'library.batchDeleteConfirm': 'Confirm Delete ({count})',
   'library.batchDeleteUndoHint': 'Undoable from history',
   'library.dropTitle': 'Drop files to ingest into Library',
-  'library.dropSubtitle': 'Supports images, video, audio, Markdown, and PDF — ingested sequentially with previews',
+  'library.dropSubtitle':
+    'Supports images, video, audio, Markdown, and PDF — ingested sequentially with previews',
   'library.dropUploading': 'Ingesting {done}/{total}…',
   'lightbox.rateShortcutHint': '←/→ Step · 1–5 Rate · Space Close',
   'similar.title': 'Similar Assets',
@@ -1218,9 +1313,11 @@ export const en = {
   'remoteLab.decisionHardBlocked': 'Hard Blocked',
   'remoteLab.decisionAutoAllow': 'Auto Allow',
   'remoteLab.decisionApproval': 'Approval Required',
-  'remoteLab.agyBlockedReason': 'AGY is locked to local execution; remote proxying is strictly prohibited',
+  'remoteLab.agyBlockedReason':
+    'AGY is locked to local execution; remote proxying is strictly prohibited',
   'remoteLab.scrubTitle': 'Outbound RE2 Scrubber',
-  'remoteLab.scrubPlaceholder': 'Paste text containing keys or tokens to verify zero-plaintext outbound redaction…',
+  'remoteLab.scrubPlaceholder':
+    'Paste text containing keys or tokens to verify zero-plaintext outbound redaction…',
   'remoteLab.scrubSampleBtn': 'Load Sample Secrets',
   'remoteLab.runScrub': 'Preview Scrub',
   'remoteLab.scrubOutputLabel': 'Redacted Output',
@@ -1249,9 +1346,11 @@ export const en = {
   'rules.actionAddCanvasNode': 'Add to Spatial Canvas',
   'rules.actionCreateTask': 'Create Follow-up Task',
   'rule.researchDigestToCanvas.name': 'Pin Research Digests to Canvas',
-  'rule.researchDigestToCanvas.desc': 'Places a digest card on Spatial Canvas whenever a research digest arrives (disabled by default).',
+  'rule.researchDigestToCanvas.desc':
+    'Places a digest card on Spatial Canvas whenever a research digest arrives (disabled by default).',
   'rule.highPriorityTaskAgent.name': 'Dispatch Agent on Urgent Tasks',
-  'rule.highPriorityTaskAgent.desc': 'Runs the default Agent to draft steps when a P0/P1 urgent task is created (disabled by default).',
+  'rule.highPriorityTaskAgent.desc':
+    'Runs the default Agent to draft steps when a P0/P1 urgent task is created (disabled by default).',
   'research.watchQuota': 'Free quota {count}/{limit}',
 
   // M17 Notion × Obsidian Markdown: highlight, wikilinks, callouts, gutter, slash menu, bubble, audio
@@ -1312,7 +1411,8 @@ export const en = {
   'mdx.bubble.strike': 'Strikethrough',
   'mdx.bubble.link': 'Link',
   'mdx.bubble.polish': 'Ask Agent to polish',
-  'mdx.bubble.polishPrompt': 'Polish the passage below. Keep the meaning, Markdown syntax and links intact, and reply with the revised text only:\n\n{text}',
+  'mdx.bubble.polishPrompt':
+    'Polish the passage below. Keep the meaning, Markdown syntax and links intact, and reply with the revised text only:\n\n{text}',
   'mdx.bubble.polishToast': 'Sent the selection to the Agent bar',
   'mdx.audio.play': 'Play',
   'mdx.audio.pause': 'Pause',
@@ -1335,7 +1435,8 @@ export const en = {
   'backlinks.toggle': 'Show or hide backlinks',
   'backlinks.loading': 'Loading backlinks…',
   'backlinks.error': 'Backlinks are unavailable right now',
-  'backlinks.empty': 'Nothing links here yet. Mention this project with @ or [[wikilinks]] from tasks, topics, or the canvas.',
+  'backlinks.empty':
+    'Nothing links here yet. Mention this project with @ or [[wikilinks]] from tasks, topics, or the canvas.',
   'backlinks.open': 'Open {title}',
   'backlinks.kindProject': 'Project',
   'backlinks.kindTask': 'Task',

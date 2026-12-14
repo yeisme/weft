@@ -1,7 +1,8 @@
-import { useMemo, useState, type Ref } from 'react'
+import { useMemo, useRef, useState, type Ref } from 'react'
 import { Camera, ChevronDown, ImagePlus, Smile } from 'lucide-react'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { CreatorProjectDTO } from '../../api/types.gen'
+import { IconPickerPopover, WeftIconDisplay } from '../../components/icons/IconPicker'
 import { getStageColor } from '../../design/stageColors'
 import { useI18n } from '../../i18n'
 import { useDocsT } from '../../i18n/m18DocsCopy'
@@ -73,6 +74,8 @@ export function ProjectCoverBanner({
   const setSummaryOpen = onSummaryOpenChange
   const fm = useMemo(() => readDocFrontmatter(project.markdown_doc), [project.markdown_doc])
   const coverY = fm.coverY ?? 50
+  const [iconPickerOpen, setIconPickerOpen] = useState(false)
+  const iconBtnRef = useRef<HTMLButtonElement>(null)
 
   const coverAsset = project.assets?.find((a) => a.asset_id === project.cover_asset_id)?.asset
   const coverSrc = project.cover_url || coverAsset?.preview_url ||
@@ -91,12 +94,6 @@ export function ProjectCoverBanner({
       e.preventDefault()
       onDocFrontmatter('cover_y', Math.min(100, coverY + step))
     }
-  }
-
-  const cycleIcon = () => {
-    if (readOnly) return
-    const at = PAGE_ICONS.indexOf(fm.icon ?? '')
-    onDocFrontmatter('icon', PAGE_ICONS[(at + 1) % PAGE_ICONS.length])
   }
 
   return (
@@ -152,16 +149,32 @@ export function ProjectCoverBanner({
       {/* Page icon: 44px on phones / 56px from `md` up, always overlapping the banner by half its height */}
       <div className="relative mx-auto w-full max-w-[820px] px-6">
         <button
+          ref={iconBtnRef}
           type="button"
           data-testid="build-page-icon"
+          aria-haspopup="dialog"
+          aria-expanded={iconPickerOpen}
           aria-label={dt('pageIconAria', { icon: fm.icon ?? PAGE_ICONS[0]! })}
           title={dt('pageIconChoose')}
           disabled={readOnly}
-          onClick={cycleIcon}
+          onClick={() => !readOnly && setIconPickerOpen((v) => !v)}
           className="absolute top-[-22px] left-6 flex h-11 w-11 items-center justify-center rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] text-[20px] shadow-[var(--shadow-card)] transition-transform active:scale-95 disabled:cursor-default cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] md:top-[-28px] md:h-14 md:w-14 md:rounded-[14px] md:text-[26px]"
         >
-          <span aria-hidden="true">{fm.icon ?? <Smile className="h-5 w-5 text-[var(--ink-3)]" />}</span>
+          <WeftIconDisplay
+            icon={fm.icon}
+            fallback={<Smile className="h-5 w-5 text-[var(--ink-3)]" />}
+            iconClassName="h-6 w-6 text-[var(--signal)]"
+            emojiClassName="text-[20px] leading-none md:text-[26px]"
+          />
         </button>
+        <IconPickerPopover
+          open={iconPickerOpen}
+          anchorRef={iconBtnRef}
+          value={fm.icon}
+          onChange={(nextIcon) => onDocFrontmatter('icon', nextIcon)}
+          onClose={() => setIconPickerOpen(false)}
+          testId="build-page-icon-picker"
+        />
 
         <div className="pt-7 pb-1.5 md:pt-10 md:pb-2">
           <div ref={titleAnchorRef} data-testid="build-title-row" className="flex items-center gap-2">

@@ -8,6 +8,29 @@
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-sheet: var(--ease-spring);
 
+  /*
+   * UI type scale (design system §3.2). Nine levels; the paired line-height token sits beside each
+   * size. Consumers write `text-[length:var(--text-hero)] leading-[var(--leading-hero)]`.
+   */
+  --text-micro: 10px;
+  --leading-micro: 14px;
+  --text-meta: 11px;
+  --leading-meta: 16px;
+  --text-ui: 12px;
+  --leading-ui: 18px;
+  --text-body: 13px;
+  --leading-body: 20px;
+  --text-emph: 14px;
+  --leading-emph: 21px;
+  --text-title: 16px;
+  --leading-title: 24px;
+  --text-section: 20px;
+  --leading-section: 28px;
+  --text-hero: 28px;
+  --leading-hero: 34px;
+  --text-display: 44px;
+  --leading-display: 48px;
+
   --radius-micro: 4px;
   --radius-chip: 6px;
   --radius-control-sm: 8px;
@@ -35,6 +58,8 @@
   --z-popover: 80;
   --z-canvas-popover: 82;
   --z-toast: 85;
+  /* A menu opened from inside a modal (75) or popover (80): must stack above its own parent. */
+  --z-nested-popover: 90;
 }
 
 @supports (transition-timing-function: linear(0, 1)) {
@@ -53,6 +78,9 @@
   --bg-elevated: #ffffff;
   --bg-glass: rgba(255, 254, 251, 0.84);
   --bg-glass-strong: rgba(255, 254, 251, 0.94);
+  --glass-idle: var(--bg-glass-strong);
+  --glass-hover: var(--bg-elevated);
+  --glass-solid: var(--bg-surface);
   --bg-hover: rgba(22, 21, 19, 0.045);
   --bg-active: rgba(22, 21, 19, 0.08);
   --bg-well: rgba(22, 21, 19, 0.04);
@@ -115,6 +143,9 @@
   --bg-elevated: #22221f;
   --bg-glass: rgba(28, 28, 26, 0.86);
   --bg-glass-strong: rgba(30, 30, 28, 0.94);
+  --glass-idle: var(--bg-glass-strong);
+  --glass-hover: var(--bg-elevated);
+  --glass-solid: var(--bg-surface);
   --bg-hover: rgba(237, 236, 232, 0.055);
   --bg-active: rgba(237, 236, 232, 0.10);
   --bg-well: rgba(237, 236, 232, 0.045);
@@ -177,6 +208,9 @@
   --bg-elevated: #ffffff;
   --bg-glass: rgba(251, 253, 250, 0.84);
   --bg-glass-strong: rgba(251, 253, 250, 0.94);
+  --glass-idle: var(--bg-glass-strong);
+  --glass-hover: var(--bg-elevated);
+  --glass-solid: var(--bg-surface);
   --bg-hover: rgba(23, 33, 27, 0.045);
   --bg-active: rgba(23, 33, 27, 0.085);
   --bg-well: rgba(23, 33, 27, 0.04);
@@ -239,6 +273,9 @@
   --bg-elevated: #ffffff;
   --bg-glass: rgba(253, 250, 244, 0.84);
   --bg-glass-strong: rgba(253, 250, 244, 0.94);
+  --glass-idle: var(--bg-glass-strong);
+  --glass-hover: var(--bg-elevated);
+  --glass-solid: var(--bg-surface);
   --bg-hover: rgba(36, 30, 24, 0.045);
   --bg-active: rgba(36, 30, 24, 0.085);
   --bg-well: rgba(36, 30, 24, 0.04);
@@ -301,6 +338,9 @@
   --bg-elevated: #1d2330;
   --bg-glass: rgba(22, 27, 36, 0.86);
   --bg-glass-strong: rgba(24, 30, 40, 0.94);
+  --glass-idle: var(--bg-glass-strong);
+  --glass-hover: var(--bg-elevated);
+  --glass-solid: var(--bg-surface);
   --bg-hover: rgba(226, 232, 244, 0.055);
   --bg-active: rgba(226, 232, 244, 0.10);
   --bg-well: rgba(226, 232, 244, 0.045);
@@ -364,7 +404,7 @@
   }
 
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC", "Noto Sans SC", sans-serif;
+    font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC", "Noto Sans SC", sans-serif);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -386,6 +426,36 @@
     outline-offset: 2px;
     box-shadow: 0 0 0 4px var(--focus-halo);
   }
+
+  /* Borderless inputs inside capsules or overlays own focus via their outer container. */
+  .weft-bare-input:focus,
+  .weft-bare-input:focus-visible {
+    outline: none !important;
+    outline-offset: 0 !important;
+    box-shadow: none !important;
+  }
+
+  /* Locked typography metrics so synced syntax backdrop and transparent textarea never drift. */
+  .weft-source-metrics {
+    font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.65;
+    letter-spacing: 0;
+    font-variant-ligatures: none;
+    tab-size: 2;
+  }
+
+  .weft-source-textarea {
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    caret-color: var(--ink);
+  }
+
+  .weft-source-textarea::selection {
+    background-color: var(--signal-bg);
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+  }
 }
 
 .tabular-nums {
@@ -406,9 +476,9 @@
   border: 1px solid var(--line);
   box-shadow: var(--shadow-card);
   transition:
-    transform 220ms var(--ease-spring),
-    box-shadow 220ms var(--ease-spring),
-    border-color 180ms ease;
+    transform var(--dur-popover) var(--ease-spring),
+    box-shadow var(--dur-popover) var(--ease-spring),
+    border-color var(--dur-micro) var(--ease-spring);
 }
 
 .weft-card-interactive:hover {
@@ -435,8 +505,36 @@
   box-shadow: var(--specular-top);
 }
 
+.weft-glass-idle {
+  background-color: var(--glass-idle);
+}
+
+.weft-glass-hover:hover {
+  background-color: var(--glass-hover);
+}
+
+.weft-glass-solid {
+  background-color: var(--glass-solid);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+[data-testid="floating-agent-bar"][data-engaged="false"] {
+  background-color: var(--glass-idle);
+}
+
+[data-testid="floating-agent-bar"][data-engaged="false"]:hover {
+  background-color: var(--glass-hover);
+}
+
+[data-testid="floating-agent-bar"][data-engaged="true"] {
+  background-color: var(--glass-solid);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 .weft-glass-float {
-  background-color: var(--bg-glass-strong);
+  background-color: var(--glass-idle);
   -webkit-backdrop-filter: blur(22px) saturate(1.45);
   backdrop-filter: blur(22px) saturate(1.45);
   border: 1px solid var(--line);
@@ -730,6 +828,37 @@
   transition-delay: 0s, 0s, var(--dur-drawer);
 }
 
+/* M24 · Left outline rail spring drawer (kept mounted for smooth enter/exit) */
+.weft-outline-panel {
+  transition:
+    opacity var(--dur-popover) ease,
+    transform var(--dur-drawer) var(--ease-spring),
+    visibility 0s;
+}
+
+.weft-outline-panel[data-open="false"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition-delay: 0s, 0s, var(--dur-drawer);
+}
+
+.weft-outline-panel[data-open="false"][data-side="left"] {
+  transform: translate3d(-10px, 0, 0);
+}
+
+.weft-outline-panel[data-open="false"][data-side="right"] {
+  transform: translate3d(10px, 0, 0);
+}
+
+.weft-outline-panel[data-open="true"] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  visibility: visible;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+
 @layer components {
   .weft-paper {
     background-image: var(--grain-url);
@@ -767,6 +896,20 @@
     box-shadow: var(--specular-top), var(--shadow-float);
     padding: 6px;
   }
+
+  .weft-glass-float[data-engaged="false"] {
+    background-color: var(--glass-idle);
+  }
+
+  .weft-glass-float[data-engaged="false"]:hover {
+    background-color: var(--glass-hover);
+  }
+
+  .weft-glass-solid {
+    background-color: var(--glass-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 @keyframes weft-skeleton-shimmer {
@@ -776,6 +919,26 @@
   100% {
     background-position: -200% 0;
   }
+}
+
+@keyframes weftHeadingFlash {
+  0% {
+    background-color: var(--signal-bg);
+    box-shadow: 0 0 0 4px var(--signal-bg);
+  }
+  65% {
+    background-color: var(--signal-bg);
+    box-shadow: 0 0 0 2px var(--signal-bg);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: none;
+  }
+}
+
+.weft-heading-flash {
+  border-radius: var(--radius-chip);
+  animation: weftHeadingFlash 1.2s var(--ease-spring) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -813,6 +976,36 @@
     transform: none !important;
     transition: none !important;
   }
+}
+
+[data-reduced-motion="true"] *,
+[data-reduced-motion="true"] *::before,
+[data-reduced-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+[data-reduced-motion="true"] .weft-card-interactive:hover {
+  transform: none !important;
+}
+
+[data-reduced-motion="true"] .weft-skeleton {
+  animation: none !important;
+  background-image: none !important;
+}
+
+[data-reduced-motion="true"] .weft-cover-frame {
+  opacity: 1;
+  will-change: auto;
+}
+
+[data-reduced-motion="true"] .weft-cover-layer,
+[data-reduced-motion="true"] .weft-sticky-title,
+[data-reduced-motion="true"] .weft-header-swap {
+  transform: none !important;
+  transition: none !important;
 }
 
 @media print, (forced-colors: active) {
@@ -946,7 +1139,7 @@
      exactly one wavelength loops seamlessly. Mirrors WAVELENGTH in WavyAudioScrubber.tsx. */
   .music-wave-drift { animation: music-wave-drift 1.1s linear infinite; }
 
-  .music-sheet-enter { animation: music-sheet-in 280ms var(--ease-spring); }
+  .music-sheet-enter { animation: music-sheet-in var(--dur-sheet) var(--ease-sheet); }
   .music-drawer-enter { animation: music-drawer-in 260ms var(--ease-spring); }
 
   /* The build tool auto-generates a fallback for every color-mix() above that just paints the raw,

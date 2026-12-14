@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Home, Music2, Plus, UserRound, type LucideIcon } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { CheckSquare, Hammer, Home, Plus, UserRound, type LucideIcon } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import { DynamicPill } from '../components/ui/DynamicPill'
 import { useMusicMobileT, type MusicMobileKey } from '../i18n/m17MusicMobileCopy'
+import { useI18n } from '../i18n'
 import { useUIStore } from '../state/ui'
 
 interface NavTarget {
-  key: 'home' | 'music' | 'profile'
+  key: 'home' | 'build' | 'tasks' | 'profile'
   to: string
-  label: MusicMobileKey
+  label: string
   Icon: LucideIcon
   isActive: (pathname: string) => boolean
 }
@@ -22,11 +23,18 @@ const LEFT_TARGETS: readonly NavTarget[] = [
     isActive: (pathname) => pathname === '/' || pathname.startsWith('/library'),
   },
   {
-    key: 'music',
-    to: '/music',
-    label: 'mobileMusic',
-    Icon: Music2,
-    isActive: (pathname) => pathname.startsWith('/music'),
+    key: 'build',
+    to: '/build',
+    label: '',
+    Icon: Hammer,
+    isActive: (pathname) => pathname.startsWith('/build'),
+  },
+  {
+    key: 'tasks',
+    to: '/tasks',
+    label: '',
+    Icon: CheckSquare,
+    isActive: (pathname) => pathname.startsWith('/tasks'),
   },
 ]
 
@@ -47,7 +55,6 @@ function NavLinkItem({
   active: boolean
   itemRef: (el: HTMLAnchorElement | null) => void
 }) {
-  const t = useMusicMobileT()
   return (
     <Link
       ref={itemRef}
@@ -56,7 +63,7 @@ function NavLinkItem({
       className="relative z-[1] flex min-h-11 min-w-[4.25rem] flex-col items-center justify-center gap-0.5 rounded-full px-3 py-1 text-[11px] font-medium text-[var(--ink)] transition-transform duration-[var(--dur-micro)] active:scale-[0.96]"
     >
       <target.Icon className="h-[20px] w-[20px]" strokeWidth={active ? 2.4 : 1.8} />
-      <span className={active ? 'font-semibold' : 'text-[var(--ink-2)]'}>{t(target.label)}</span>
+      <span className={active ? 'font-semibold' : 'text-[var(--ink-2)]'}>{target.label}</span>
     </Link>
   )
 }
@@ -66,6 +73,7 @@ function NavLinkItem({
  */
 export function MobileBottomNav() {
   const t = useMusicMobileT()
+  const { t: shellT } = useI18n()
   const { pathname } = useLocation()
   const daemonReadonly = useUIStore((state) => state.daemonReadonly)
   const openQuickCreate = useUIStore((state) => state.openQuickCreate)
@@ -76,22 +84,31 @@ export function MobileBottomNav() {
   const [ready, setReady] = useState(false)
   const [keyboardOpen, setKeyboardOpen] = useState(false)
 
-  const activeKey =
-    [...LEFT_TARGETS, PROFILE_TARGET].find((item) => item.isActive(pathname))?.key ?? null
+  const targets = LEFT_TARGETS.map((target) => ({
+    ...target,
+    label:
+      target.key === 'home'
+        ? shellT('nav.all')
+        : target.key === 'build'
+          ? shellT('nav.build')
+          : shellT('nav.tasks'),
+  }))
 
-  const measure = useCallback(() => {
-    if (!activeKey) {
-      setIndicator((prev) => (prev.width === 0 ? prev : { left: 0, width: 0 }))
-      return
-    }
-    const el = itemRefs.current[activeKey]
-    if (!el) return
-    const left = el.offsetLeft + Math.max(0, (el.offsetWidth - 56) / 2)
-    const width = Math.min(56, el.offsetWidth)
-    setIndicator((prev) => (prev.left === left && prev.width === width ? prev : { left, width }))
-  }, [activeKey])
+  const activeKey =
+    [...targets, { ...PROFILE_TARGET, label: t(PROFILE_TARGET.label as MusicMobileKey) }].find((item) => item.isActive(pathname))?.key ?? null
 
   useEffect(() => {
+    const measure = () => {
+      if (!activeKey) {
+        setIndicator((prev) => (prev.width === 0 ? prev : { left: 0, width: 0 }))
+        return
+      }
+      const el = itemRefs.current[activeKey]
+      if (!el) return
+      const left = el.offsetLeft + Math.max(0, (el.offsetWidth - 56) / 2)
+      const width = Math.min(56, el.offsetWidth)
+      setIndicator((prev) => (prev.left === left && prev.width === width ? prev : { left, width }))
+    }
     const raf = requestAnimationFrame(() => {
       measure()
       setReady(true)
@@ -100,13 +117,13 @@ export function MobileBottomNav() {
     if (!el || typeof ResizeObserver === 'undefined') {
       return () => cancelAnimationFrame(raf)
     }
-    const observer = new ResizeObserver(() => measure())
+    const observer = new ResizeObserver(measure)
     observer.observe(el)
     return () => {
       cancelAnimationFrame(raf)
       observer.disconnect()
     }
-  }, [measure])
+  }, [activeKey])
 
   useEffect(() => {
     const vv = typeof window !== 'undefined' ? window.visualViewport : null
@@ -145,7 +162,7 @@ export function MobileBottomNav() {
             />
           )}
 
-          {LEFT_TARGETS.map((target) => (
+          {targets.map((target) => (
             <NavLinkItem
               key={target.key}
               target={target}
@@ -168,7 +185,7 @@ export function MobileBottomNav() {
           </button>
 
           <NavLinkItem
-            target={PROFILE_TARGET}
+            target={{ ...PROFILE_TARGET, label: t(PROFILE_TARGET.label as MusicMobileKey) }}
             active={activeKey === PROFILE_TARGET.key}
             itemRef={(el) => {
               itemRefs.current[PROFILE_TARGET.key] = el

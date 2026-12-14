@@ -65,7 +65,7 @@ export function BrandingControlsCard({ project, readOnly, onUpdated }: BrandingC
       pushToast({ tone: 'success', title: t('common.saved') })
     } catch (err) {
       if (handleProGateError(err, openAuthModal, 'white_label_branding')) return
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setSaving(false)
     }

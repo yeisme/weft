@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setStudioLocale, useI18n } from '../../i18n'
@@ -272,5 +272,79 @@ describe('Cross-Entity SearchPage (/search)', () => {
       />,
     )
     expect(screen.getByTestId('search-preview-pane').querySelector('svg[class*="lucide-file-code"]')).toBeInTheDocument()
+  })
+})
+
+describe('Search typed states & keyboard (M21 §3B)', () => {
+  it('shows a typed error state with Retry when the search request fails', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.startsWith('/api/v1/search')) {
+        return new Response(JSON.stringify({ message: 'boom' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({ top_colors: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    const qc = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/search?q=grid']}>
+          <Routes>
+            <Route path="/search" element={<SearchPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    await waitFor(() => {
+      const errorState = screen.getByTestId('search-error')
+      expect(errorState).toHaveTextContent('搜索失败')
+      expect(within(errorState).getByRole('button', { name: '重试' })).toBeInTheDocument()
+    })
+  })
+
+  it('Escape clears the committed query so the input returns to the no-query empty state', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.startsWith('/api/v1/search')) {
+        return new Response(
+          JSON.stringify({
+            query: 'grid',
+            scope: 'all',
+            total: 0,
+            counts: { assets: 0, tasks: 0, topics: 0, projects: 0, digests: 0, tags: 0 },
+            hits: [],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({ top_colors: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    const qc = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/search?q=grid']}>
+          <Routes>
+            <Route path="/search" element={<SearchPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    const input = screen.getByTestId('search-page-input') as HTMLInputElement
+    await waitFor(() => expect(input.value).toBe('grid'))
+    fireEvent.keyDown(input, { key: 'Escape' })
+    await waitFor(() => expect(input.value).toBe(''))
+    expect(screen.queryByTestId('search-empty-results')).not.toBeInTheDocument()
   })
 })

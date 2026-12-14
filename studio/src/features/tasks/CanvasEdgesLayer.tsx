@@ -1,5 +1,6 @@
 import type { CanvasEdgeDTO, CanvasNodeDTO } from '../../api/endpoints/canvas'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
+import { useCanvasCopyT } from './canvasCopy'
 import {
   computeBezierBetweenNodes,
   computeOrthogonalBetweenNodes,
@@ -46,6 +47,7 @@ export function CanvasEdgesLayer({
   onDeleteEdge,
 }: CanvasEdgesLayerProps) {
   const { st } = useM13SpatialT()
+  const ct = useCanvasCopyT()
   const showLines = layer === 'all' || layer === 'lines'
   const showLabels = layer === 'all' || layer === 'labels'
 
@@ -97,6 +99,7 @@ export function CanvasEdgesLayer({
         const strokeColor = edge.color || 'var(--line-strong)'
         const pillW = edge.label ? estimateLabelWidth(edge.label) : 0
         const isSelected = selectedEdgeId === edge.id
+        const edgeName = edge.label || st('canvas.kindNote')
 
         return (
           <g
@@ -107,7 +110,8 @@ export function CanvasEdgesLayer({
           >
             {showLines && (
               <>
-                {/* Wide invisible hit target: click SELECTS the connector (#34); Delete removes it. */}
+                {/* Wide invisible hit target: a click SELECTS the connector (#4) and never deletes
+                    it; removal needs the explicit ✕ affordance below or the Delete key. */}
                 <path
                   d={path}
                   fill="none"
@@ -122,7 +126,7 @@ export function CanvasEdgesLayer({
                     onSelectEdge?.(isSelected ? null : edge)
                   }}
                 >
-                  <title>{readOnly ? edge.label || '' : st('canvas.deleteEdge')}</title>
+                  <title>{ct('selectEdgeAria', { label: edge.label || '' })}</title>
                 </path>
                 <path
                   d={path}
@@ -148,9 +152,16 @@ export function CanvasEdgesLayer({
                     <g
                       data-testid={`canvas-edge-delete-${edge.id}`}
                       role="button"
-                      aria-label={st('canvas.deleteEdge')}
-                      className="pointer-events-auto cursor-pointer"
+                      tabIndex={0}
+                      aria-label={ct('edgeDeleteAria', { label: edgeName })}
+                      className="pointer-events-auto cursor-pointer rounded-full"
                       onClick={(e) => {
+                        e.stopPropagation()
+                        if (!readOnly) onDeleteEdge(edge)
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key !== 'Enter' && e.key !== ' ') return
+                        e.preventDefault()
                         e.stopPropagation()
                         if (!readOnly) onDeleteEdge(edge)
                       }}

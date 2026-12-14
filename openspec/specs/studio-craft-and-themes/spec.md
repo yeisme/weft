@@ -8,7 +8,7 @@ Deliver a responsive, low-saturation desktop and phone workbench across curated 
 
 ### Requirement: Curated low-saturation theme set
 
-Studio SHALL support a curated set of persisted themes selected through the `data-theme` attribute and stored under `weft-studio-theme`: `light` (Swiss Warm Paper), `dark` (Obsidian Darkroom), `sage` (Sage Paper) and `sand` (Warm Sand Archive). Every theme SHALL define the full semantic token set, including `--chart-1..5` and `--syn-{keyword,string,number,comment,fn}` with WCAG AA contrast on `--bg-surface`, and MUST NOT use purple or neon gradients or left coloured accent stripes on cards.
+Studio SHALL persist the five themes `light`, `dark`, `sage`, `sand` and `midnight` under `weft-studio-theme` and expose them through `data-theme`. Each theme SHALL define chart, syntax and glass tokens with accessible contrast. Font pairing and reduced-motion preferences SHALL persist and apply at startup. Cards MUST avoid neon gradients and decorative accent stripes.
 
 #### Scenario: Switch theme from TopQueryBar
 
@@ -31,7 +31,7 @@ Studio SHALL support a curated set of persisted themes selected through the `dat
 
 ### Requirement: Mutually exclusive direct Floating Agent bar
 
-`FloatingAgentBar` MUST NOT render whenever `(!inspectorCollapsed || rightDrawerPeeking) && inspectorTab === 'ai'`. When rendered it SHALL mount centered above the bottom canvas edge as a translucent single-line direct-input capsule (`opacity-65 hover:opacity-90`) that accepts typing without a two-step expand, SHALL switch to an opaque `bg-[var(--bg-surface)]` surface on focus or input, and SHALL open or peek the right AI drawer when the creator presses `Enter`.
+`FloatingAgentBar` MUST stay hidden while the right AI drawer is open or peeking on its AI tab. At rest it SHALL be a centered glass capsule with clear foreground content and `data-surface="glass"`. Clicking its non-control area or focusing its input SHALL produce an opaque `bg-[var(--bg-surface)]` surface with `data-surface="solid"`. Multiline text or entity chips SHALL use a rounded card shape. Selector and popover clicks SHALL preserve focus, and Enter SHALL reveal the AI drawer.
 
 #### Scenario: Enforce mutual exclusion and direct send on FloatingAgentBar
 

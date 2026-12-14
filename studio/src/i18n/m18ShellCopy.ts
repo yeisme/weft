@@ -34,6 +34,9 @@ const en = {
   // Vault overview (#04)
   overviewTitle: 'Current view',
   overviewCount: '{count} items',
+  overviewUnavailable: 'Unavailable',
+  overviewError: 'Vault overview data is unavailable right now.',
+  overviewRetry: 'Retry overview',
   overviewSpectrum: 'Colour spectrum',
   overviewHueHint: 'Hue {deg}°, about {count} items',
   overviewTypes: 'Media mix',
@@ -104,6 +107,9 @@ const zhCN: Record<M18ShellKey, string> = {
   // Vault overview (#04)
   overviewTitle: '当前视图',
   overviewCount: '{count} 项',
+  overviewUnavailable: '暂不可用',
+  overviewError: '资产库概览数据暂时不可用。',
+  overviewRetry: '重试概览',
   overviewSpectrum: '色谱',
   overviewHueHint: '色相 {deg}°，约 {count} 项',
   overviewTypes: '内容分布',

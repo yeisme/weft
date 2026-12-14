@@ -645,7 +645,7 @@ describe('Selection bubble helpers', () => {
     const tZh = (key: Parameters<typeof formatTranslation>[1], params?: Record<string, string | number>) =>
       formatTranslation('zh-CN', key, params)
     const ids = (query: string) => buildSlashItems(tZh, query).map((item) => item.id)
-    expect(buildSlashItems(tZh)).toHaveLength(20)
+    expect(buildSlashItems(tZh)).toHaveLength(21)
     expect(ids('heading')).toEqual(['h1', 'h2', 'h3'])
     expect(ids('标题')).toEqual(['h1', 'h2', 'h3'])
     expect(ids('表格')).toEqual(['table', 'table-3x3'])
@@ -714,7 +714,7 @@ describe('LiveMarkdownEditor: / slash menu, selection bubble, block gutter and u
 
     fireEvent.change(ta, { target: { value: '/' } })
     const menu = await screen.findByTestId('markdown-slash-menu')
-    expect(within(menu).getAllByRole('option')).toHaveLength(20)
+    expect(within(menu).getAllByRole('option')).toHaveLength(21)
     expect(screen.getByTestId('slash-option-h1')).toHaveAttribute('aria-selected', 'true')
 
     fireEvent.keyDown(ta, { key: 'ArrowDown' })
@@ -2084,5 +2084,15 @@ describe('LiveMarkdownEditor · LaTeX and prices through the rich surface', () =
     fireEvent.keyDown(richHost(), { key: 'e', metaKey: true })
     expect((screen.getByTestId('live-md-block-textarea') as HTMLTextAreaElement).value).toBe('Say $x^2$ now')
     expect(useUndoStore.getState().past).toHaveLength(0)
+  })
+
+  it('preserves ordered list start attribute across interrupted items and keeps code header badges nowrap', () => {
+    const md = ['1. First', '', '- sub', '', '2. Second', '', '```json', '{"a": 1}', '```'].join('\n')
+    render(<WeftMarkdown content={md} />)
+    const ols = Array.from(document.querySelectorAll('ol'))
+    expect(ols).toHaveLength(2)
+    expect(ols[0]).not.toHaveAttribute('start')
+    expect(ols[1]).toHaveAttribute('start', '2')
+    expect(screen.getByTestId('weft-code-wrap-btn').className).toContain('whitespace-nowrap')
   })
 })

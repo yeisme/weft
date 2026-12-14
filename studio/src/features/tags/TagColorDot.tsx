@@ -25,7 +25,7 @@ export function TagColorDot({ tagKey, color, onChangeColor }: TagColorDotProps) 
           e.stopPropagation()
           setOpen((prev) => !prev)
         }}
-        className="h-3.5 w-3.5 rounded-full border border-[var(--line-strong)] cursor-pointer"
+        className="h-3.5 w-3.5 rounded-full border border-[var(--line-strong)] cursor-pointer max-md:min-h-11 max-md:min-w-11"
         style={{ backgroundColor: color || 'transparent' }}
       />
       {open && (

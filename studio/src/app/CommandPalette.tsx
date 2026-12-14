@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import {
+  AlertTriangle,
   Command,
   FileText,
   FolderSearch,
@@ -15,6 +16,7 @@ import { audioLibraryQuery } from '../api/endpoints/audio'
 import { listProjects } from '../api/endpoints/projects'
 import { getVaultFacets, listAssets, listCollections } from '../api/endpoints/vault'
 import { Modal } from '../components/ui/Modal'
+import { host } from '../host'
 import { useI18n } from '../i18n'
 import { useShellT } from '../i18n/m18ShellCopy'
 import { useAudioPlayerStore } from '../state/audioPlayerStore'
@@ -52,25 +54,29 @@ export function CommandPalette() {
     queryFn: ({ signal }) => listAssets({ q: debounced, limit: 6 }, signal),
     enabled: open && debounced.length > 0,
     staleTime: 10_000,
+    retry: false,
   })
-  const audioQuery = useQuery({ ...audioLibraryQuery, enabled: open })
+  const audioQuery = useQuery({ ...audioLibraryQuery, enabled: open, retry: false })
   const projectsQuery = useQuery({
     queryKey: queryKeys.projectsAll,
     queryFn: ({ signal }) => listProjects(undefined, signal),
     enabled: open,
     staleTime: 20_000,
+    retry: false,
   })
   const collectionsQuery = useQuery({
     queryKey: queryKeys.vaultCollectionsAll,
     queryFn: ({ signal }) => listCollections(undefined, signal),
     enabled: open,
     staleTime: 20_000,
+    retry: false,
   })
   const facetsQuery = useQuery({
     queryKey: queryKeys.vaultFacets,
     queryFn: ({ signal }) => getVaultFacets(signal),
     enabled: open,
     staleTime: 15_000,
+    retry: false,
   })
 
   const items = useMemo(
@@ -113,6 +119,23 @@ export function CommandPalette() {
 
   const clampedIndex = items.length === 0 ? 0 : Math.min(activeIndex, items.length - 1)
   const activeItem = items[clampedIndex]
+  const hasQueryError = [
+    assetsQuery.isError && debounced.length > 0,
+    audioQuery.isError,
+    projectsQuery.isError,
+    collectionsQuery.isError,
+    facetsQuery.isError,
+  ].some(Boolean)
+
+  const retryQueries = () => {
+    void Promise.all([
+      ...(debounced.length > 0 ? [assetsQuery.refetch()] : []),
+      audioQuery.refetch(),
+      projectsQuery.refetch(),
+      collectionsQuery.refetch(),
+      facetsQuery.refetch(),
+    ])
+  }
 
   const runItem = (item?: CommandItem, primary = false) => {
     if (!item) return
@@ -126,8 +149,14 @@ export function CommandPalette() {
   const copyRef = (item?: CommandItem) => {
     const val = item?.copyRef ?? item?.hint
     if (!val) return
-    void navigator.clipboard?.writeText?.(val)
-    pushToast({ tone: 'success', title: st('paletteCopiedRef', { value: val }) })
+    void host.copyText(val).then(
+      () =>
+        pushToast({
+          tone: 'success',
+          title: st('paletteCopiedRef', { value: val }),
+        }),
+      () => pushToast({ tone: 'error', title: t('common.actionFailed') }),
+    )
   }
 
   const sectionLabel = (sec: PaletteSection) => {
@@ -195,6 +224,24 @@ export function CommandPalette() {
         <kbd className="weft-kbd">esc</kbd>
       </div>
 
+      {hasQueryError && (
+        <div
+          data-testid="command-palette-query-error"
+          role="status"
+          className="mb-3 flex items-center gap-2 rounded-[var(--radius-control,10px)] border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-left text-[11px] text-[var(--danger)]"
+        >
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          <span className="min-w-0 flex-1">{t('palette.dataUnavailable')}</span>
+          <button
+            type="button"
+            className="font-medium underline underline-offset-2 hover:no-underline cursor-pointer"
+            onClick={retryQueries}
+          >
+            {t('palette.retryData')}
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-3 md:grid-cols-[1.15fr_0.85fr]">
         <div
           ref={listRef}
@@ -203,7 +250,9 @@ export function CommandPalette() {
           className="max-h-80 space-y-0.5 overflow-y-auto pr-1"
         >
           {items.length === 0 ? (
-            <div className="py-6 text-center text-xs text-[var(--ink-3)]">{t('palette.empty')}</div>
+            <div className="py-6 text-center text-xs text-[var(--ink-3)]">
+              {t('palette.empty')}
+            </div>
           ) : (
             items.map((cmd, idx) => {
               const showHeader = idx === 0 || items[idx - 1].section !== cmd.section

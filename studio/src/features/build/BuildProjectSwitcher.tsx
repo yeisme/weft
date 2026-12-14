@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Check, ChevronDown, FolderKanban, Plus, Search, X } from 'lucide-react'
 import type { CreatorProjectDTO, ProjectStage } from '../../api/types.gen'
 import { Badge, type BadgeTone } from '../../components/ui/Badge'
@@ -40,9 +41,11 @@ export function BuildProjectSwitcher({
   const { t } = useI18n()
   const { ct } = useCraftT()
   const rootRef = useRef<HTMLDivElement>(null)
+  const popoverRef = useRef<HTMLDivElement>(null)
 
   const [internalOpen, setInternalOpen] = useState(false)
   const [internalCreating, setInternalCreating] = useState(false)
+  const [popoverPos, setPopoverPos] = useState<{ top: number; left: number }>({ top: 56, left: 24 })
   const [search, setSearch] = useState('')
   const [stageFilter, setStageFilter] = useState<'all' | ProjectStage>('all')
   const [newTitle, setNewTitle] = useState('')
@@ -66,10 +69,31 @@ export function BuildProjectSwitcher({
     onCreatingChange?.(next)
   }
 
+  useLayoutEffect(() => {
+    if (!open || typeof window === 'undefined') return
+    const updatePos = () => {
+      const rect = rootRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const width = window.innerWidth >= 640 ? 390 : 340
+      const clampedW = Math.min(width, Math.max(220, window.innerWidth - 24))
+      const left = Math.max(12, Math.min(rect.left, window.innerWidth - clampedW - 12))
+      const top = Math.min(rect.bottom + 8, Math.max(12, window.innerHeight - 160))
+      setPopoverPos({ top, left })
+    }
+    updatePos()
+    window.addEventListener('resize', updatePos)
+    window.addEventListener('scroll', updatePos, true)
+    return () => {
+      window.removeEventListener('resize', updatePos)
+      window.removeEventListener('scroll', updatePos, true)
+    }
+  }, [open])
+
   useEffect(() => {
     if (!open) return
     const handlePointerDown = (e: MouseEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) {
+      const target = e.target as Node
+      if (!rootRef.current?.contains(target) && !popoverRef.current?.contains(target)) {
         setInternalOpen(false)
         onOpenChangeRef.current?.(false)
       }
@@ -171,140 +195,146 @@ export function BuildProjectSwitcher({
         />
       </button>
 
-      {open && (
-        <div
-          role="dialog"
-          aria-label={ct('build.switcherAria')}
-          data-testid="build-project-switcher-popover"
-          className="weft-glass-float absolute top-full left-0 z-40 mt-2 w-[340px] max-w-[calc(100vw-2rem)] rounded-[16px] p-3 sm:w-[390px]"
-        >
-          {/* Search + New Project Toggle */}
-          <div className="mb-2.5 flex items-center gap-2">
-            <div className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 focus-within:border-[var(--line-strong)]">
-              <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
-              <input
-                data-testid="build-switcher-search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={ct('build.switcherSearch')}
-                className="min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
-              />
-              {search && (
-                <button
-                  type="button"
-                  aria-label="Clear search"
-                  onClick={() => setSearch('')}
-                  className="text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              )}
-            </div>
-            {!readOnly && (
-              <Button
-                size="sm"
-                variant={creating ? 'secondary' : 'primary'}
-                data-testid="build-switcher-new-btn"
-                onClick={() => setCreating(!creating)}
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>{t('build.newProject')}</span>
-              </Button>
-            )}
-          </div>
-
-          {/* Stage Segmented Filter */}
-          <div className="mb-2.5 overflow-x-auto pb-0.5">
-            <SegmentedPill
-              size="xs"
-              value={stageFilter}
-              onChange={setStageFilter}
-              options={stageOptions}
-              ariaLabel={t('build.title')}
-            />
-          </div>
-
-          {/* Inline Create Form */}
-          {creating && !readOnly && (
-            <form
-              data-testid="build-switcher-create-form"
-              onSubmit={(e) => void handleSubmitCreate(e)}
-              className="mb-2.5 space-y-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5"
+      {open &&
+        (typeof document !== 'undefined' ? (
+          createPortal(
+            <div
+              ref={popoverRef}
+              role="dialog"
+              aria-label={ct('build.switcherAria')}
+              data-testid="build-project-switcher-popover"
+              style={{ top: popoverPos.top, left: popoverPos.left }}
+              className="weft-glass-float fixed z-50 w-[340px] max-w-[calc(100vw-24px)] rounded-[16px] p-3 sm:w-[390px]"
             >
-              <input
-                autoFocus
-                required
-                data-testid="build-switcher-new-title"
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                placeholder={t('build.projectTitlePlaceholder')}
-                className="h-8 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
-              />
-              <input
-                data-testid="build-switcher-new-summary"
-                value={newSummary}
-                onChange={(e) => setNewSummary(e.target.value)}
-                placeholder={t('build.projectSummaryPlaceholder')}
-                className="h-7 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 text-[11px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
-              />
-              <div className="flex justify-end gap-1.5">
-                <Button size="xs" variant="ghost" onClick={() => setCreating(false)}>
-                  {t('common.cancel')}
-                </Button>
-                <Button size="xs" type="submit" variant="primary" disabled={submitting}>
-                  {t('common.create')}
-                </Button>
-              </div>
-            </form>
-          )}
-
-          {/* Project Card List */}
-          <div className="max-h-[280px] space-y-1.5 overflow-y-auto pr-0.5">
-            {filtered.length === 0 ? (
-              <div className="rounded-[var(--radius-control)] bg-[var(--bg-well)] px-4 py-6 text-center text-xs text-[var(--ink-3)]">
-                {projects.length === 0 ? t('build.emptyList') : ct('build.switcherEmpty')}
-              </div>
-            ) : (
-              filtered.map((prj) => {
-                const selected = prj.id === activeProject?.id
-                return (
-                  <button
-                    key={prj.id}
-                    type="button"
-                    data-testid={`build-switcher-item-${prj.id}`}
-                    onClick={() => {
-                      onSelectProject(prj.id)
-                      setOpen(false)
-                    }}
-                    className={`flex w-full items-start justify-between gap-2 rounded-[11px] border px-3 py-2.5 text-left transition-all duration-150 cursor-pointer ${
-                      selected
-                        ? 'border-[var(--line-strong)] bg-[var(--bg-surface)] shadow-xs'
-                        : 'border-transparent bg-transparent hover:border-[var(--line)] hover:bg-[var(--bg-surface)]/80'
-                    }`}
+              {/* Search + New Project Toggle */}
+              <div className="mb-2.5 flex items-center gap-2">
+                <div className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 focus-within:border-[var(--line-strong)]">
+                  <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
+                  <input
+                    data-testid="build-switcher-search"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder={ct('build.switcherSearch')}
+                    className="min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+                  />
+                  {search && (
+                    <button
+                      type="button"
+                      aria-label="Clear search"
+                      onClick={() => setSearch('')}
+                      className="text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+                {!readOnly && (
+                  <Button
+                    size="sm"
+                    variant={creating ? 'secondary' : 'primary'}
+                    data-testid="build-switcher-new-btn"
+                    onClick={() => setCreating(!creating)}
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate text-xs font-semibold text-[var(--ink)]">
-                          {prj.title}
-                        </span>
-                        {selected && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--ok)]" />}
-                      </div>
-                      {prj.summary && (
-                        <p className="mt-0.5 line-clamp-1 text-[11px] text-[var(--ink-2)]">
-                          {prj.summary}
-                        </p>
-                      )}
-                    </div>
-                    <Badge tone={STAGE_TONES[prj.stage]} className="shrink-0">
-                      {t(`stage.${prj.stage}` as const)}
-                    </Badge>
-                  </button>
-                )
-              })
-            )}
-          </div>
-        </div>
-      )}
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>{t('build.newProject')}</span>
+                  </Button>
+                )}
+              </div>
+
+              {/* Stage Segmented Filter */}
+              <div className="mb-2.5 overflow-x-auto pb-0.5">
+                <SegmentedPill
+                  size="xs"
+                  value={stageFilter}
+                  onChange={setStageFilter}
+                  options={stageOptions}
+                  ariaLabel={t('build.title')}
+                />
+              </div>
+
+              {/* Inline Create Form */}
+              {creating && !readOnly && (
+                <form
+                  data-testid="build-switcher-create-form"
+                  onSubmit={(e) => void handleSubmitCreate(e)}
+                  className="mb-2.5 space-y-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5"
+                >
+                  <input
+                    autoFocus
+                    required
+                    data-testid="build-switcher-new-title"
+                    value={newTitle}
+                    onChange={(e) => setNewTitle(e.target.value)}
+                    placeholder={t('build.projectTitlePlaceholder')}
+                    className="h-8 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+                  />
+                  <input
+                    data-testid="build-switcher-new-summary"
+                    value={newSummary}
+                    onChange={(e) => setNewSummary(e.target.value)}
+                    placeholder={t('build.projectSummaryPlaceholder')}
+                    className="h-7 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 text-[11px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+                  />
+                  <div className="flex justify-end gap-1.5">
+                    <Button size="xs" variant="ghost" onClick={() => setCreating(false)}>
+                      {t('common.cancel')}
+                    </Button>
+                    <Button size="xs" type="submit" variant="primary" disabled={submitting}>
+                      {t('common.create')}
+                    </Button>
+                  </div>
+                </form>
+              )}
+
+              {/* Project Card List */}
+              <div className="max-h-[280px] space-y-1.5 overflow-y-auto pr-0.5">
+                {filtered.length === 0 ? (
+                  <div className="rounded-[var(--radius-control)] bg-[var(--bg-well)] px-4 py-6 text-center text-xs text-[var(--ink-3)]">
+                    {projects.length === 0 ? t('build.emptyList') : ct('build.switcherEmpty')}
+                  </div>
+                ) : (
+                  filtered.map((prj) => {
+                    const selected = prj.id === activeProject?.id
+                    return (
+                      <button
+                        key={prj.id}
+                        type="button"
+                        data-testid={`build-switcher-item-${prj.id}`}
+                        onClick={() => {
+                          onSelectProject(prj.id)
+                          setOpen(false)
+                        }}
+                        className={`flex w-full items-start justify-between gap-2 rounded-[11px] border px-3 py-2.5 text-left transition-all duration-150 cursor-pointer ${
+                          selected
+                            ? 'border-[var(--line-strong)] bg-[var(--bg-surface)] shadow-xs'
+                            : 'border-transparent bg-transparent hover:border-[var(--line)] hover:bg-[var(--bg-surface)]/80'
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-xs font-semibold text-[var(--ink)]">
+                              {prj.title}
+                            </span>
+                            {selected && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--ok)]" />}
+                          </div>
+                          {prj.summary && (
+                            <p className="mt-0.5 line-clamp-1 text-[11px] text-[var(--ink-2)]">
+                              {prj.summary}
+                            </p>
+                          )}
+                        </div>
+                        <Badge tone={STAGE_TONES[prj.stage]} className="shrink-0">
+                          {t(`stage.${prj.stage}` as const)}
+                        </Badge>
+                      </button>
+                    )
+                  })
+                )}
+              </div>
+            </div>,
+            document.body,
+          )
+        ) : null)}
     </div>
   )
 }

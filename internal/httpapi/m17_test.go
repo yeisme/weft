@@ -228,6 +228,41 @@ func TestM17_UndoRedoTrashRevisionsAndBacklinks(t *testing.T) {
 		t.Fatalf("expected restored markdown_doc '# Original v1', got %q", pTarget.MarkdownDoc)
 	}
 
+	beforeTitle := "Title Before"
+	beforeSummary := "Summary Before"
+	beforeDoc := "# Title Before"
+	rec = doJSONReq(t, srv, "POST", "/api/v1/projects", "test-token", apitypes.CreateProjectRequest{
+		Title: beforeTitle, Summary: beforeSummary, MarkdownDoc: beforeDoc,
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create title revision project status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var pTitle apitypes.CreatorProjectDTO
+	_ = json.Unmarshal(rec.Body.Bytes(), &pTitle)
+	afterTitle := "Title After"
+	rec = doJSONReq(t, srv, "PATCH", "/api/v1/projects/"+pTitle.ID, "test-token", apitypes.PatchProjectRequest{Title: &afterTitle})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch title-only project status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	rec = doJSONReq(t, srv, "GET", "/api/v1/projects/"+pTitle.ID+"/revisions", "test-token", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list title revisions status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var titleRevList apitypes.ListProjectRevisionsResponse
+	_ = json.Unmarshal(rec.Body.Bytes(), &titleRevList)
+	if len(titleRevList.Items) != 1 || titleRevList.Items[0].Title != beforeTitle || titleRevList.Items[0].Summary != beforeSummary {
+		t.Fatalf("unexpected title-only revision: %+v", titleRevList)
+	}
+	rec = doJSONReq(t, srv, "POST", "/api/v1/projects/"+pTitle.ID+"/revisions/"+titleRevList.Items[0].ID+":restore", "test-token", map[string]any{})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("restore title-only revision status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	rec = doJSONReq(t, srv, "GET", "/api/v1/projects/"+pTitle.ID, "test-token", nil)
+	_ = json.Unmarshal(rec.Body.Bytes(), &pTitle)
+	if pTitle.Title != beforeTitle || pTitle.Summary != beforeSummary || pTitle.MarkdownDoc != beforeDoc {
+		t.Fatalf("title-only restore did not restore full snapshot: %+v", pTitle)
+	}
+
 	// Create referencing projects (mention + aliased wikilink) and check backlinks
 	rec = doJSONReq(t, srv, "POST", "/api/v1/projects", "test-token", apitypes.CreateProjectRequest{
 		Title:       "Referencing Project",

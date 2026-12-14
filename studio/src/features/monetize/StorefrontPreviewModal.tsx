@@ -77,12 +77,12 @@ export function StorefrontPreviewModal({
       .then((markup) => {
         if (!cancelled) setState({ key, html: markup, error: null })
       })
-      .catch((err) => {
+      .catch(() => {
         if (!cancelled && !controller.signal.aborted) {
           setState({
             key,
             html: '',
-            error: err instanceof Error ? err.message : String(err),
+            error: t('monetize.storefrontError'),
           })
         }
       })
@@ -91,23 +91,31 @@ export function StorefrontPreviewModal({
       cancelled = true
       controller.abort()
     }
-  }, [project, reloadTick, storefrontLocale])
+  }, [project, reloadTick, storefrontLocale, t])
 
   const handleCopyHtml = async () => {
     if (!html) return
-    await host.copyText(html)
-    setCopiedKey('html')
-    setTimeout(() => setCopiedKey(null), 1600)
-    pushToast({ tone: 'success', title: t('monetize.storefrontHtmlCopied') })
+    try {
+      await host.copyText(html)
+      setCopiedKey('html')
+      setTimeout(() => setCopiedKey(null), 1600)
+      pushToast({ tone: 'success', title: t('monetize.storefrontHtmlCopied') })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    }
   }
 
   const handleCopyListing = async () => {
     if (!project) return
     const copyLoc = storefrontLocale === 'en' ? 'en' : storefrontLocale === 'zh-CN' ? 'zh-CN' : locale
-    await host.copyText(buildGumroadXListingMarkdown(project, copyLoc))
-    setCopiedKey('listing')
-    setTimeout(() => setCopiedKey(null), 1600)
-    pushToast({ tone: 'success', title: t('monetize.listingMdCopied') })
+    try {
+      await host.copyText(buildGumroadXListingMarkdown(project, copyLoc))
+      setCopiedKey('listing')
+      setTimeout(() => setCopiedKey(null), 1600)
+      pushToast({ tone: 'success', title: t('monetize.listingMdCopied') })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    }
   }
 
   const handleDownloadHtml = async () => {
@@ -115,8 +123,8 @@ export function StorefrontPreviewModal({
     try {
       await downloadProjectShowcaseHtml(project.id, project.slug, storefrontLocale)
       pushToast({ tone: 'success', title: t('monetize.storefrontDownloaded') })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
   }
 
@@ -235,7 +243,6 @@ export function StorefrontPreviewModal({
             ) : error ? (
               <div className="flex flex-col items-center gap-2 text-center text-xs">
                 <div className="font-medium text-[var(--danger)]">{t('monetize.storefrontError')}</div>
-                <div className="max-w-sm font-mono text-[11px] text-[var(--ink-3)]">{error}</div>
                 <Button size="xs" variant="secondary" onClick={() => setReloadTick((n) => n + 1)}>
                   <RefreshCw className="h-3 w-3" />
                   <span>{t('monetize.retry')}</span>

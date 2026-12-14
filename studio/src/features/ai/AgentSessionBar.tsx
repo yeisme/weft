@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, History, Plus, Square, Trash2 } from 'lucide-react'
+import { AlertTriangle, ChevronDown, History, Plus, Square, Trash2 } from 'lucide-react'
 import {
   acpQueryKeys,
   cancelAgentSession,
@@ -21,7 +21,8 @@ const HIDDEN_SESSIONS_KEY = 'weft-hidden-agent-sessions'
 
 function readHiddenSessions(): string[] {
   try {
-    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(HIDDEN_SESSIONS_KEY) : null
+    const raw =
+      typeof localStorage !== 'undefined' ? localStorage.getItem(HIDDEN_SESSIONS_KEY) : null
     if (!raw) return []
     const parsed = JSON.parse(raw)
     return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : []
@@ -263,6 +264,23 @@ export function AgentSessionBar({
           </div>
         )}
       </div>
+      {sessionsQuery.isError && (
+        <div
+          data-testid="agent-sessions-query-error"
+          role="status"
+          className="flex items-center gap-1.5 text-[10px] text-[var(--danger)]"
+        >
+          <AlertTriangle className="h-3 w-3 shrink-0" />
+          <span className="min-w-0 flex-1">{t('ai.dataUnavailable')}</span>
+          <button
+            type="button"
+            className="font-medium underline underline-offset-2 cursor-pointer"
+            onClick={() => void sessionsQuery.refetch()}
+          >
+            {t('ai.retryData')}
+          </button>
+        </div>
+      )}
     </div>
   )
 }

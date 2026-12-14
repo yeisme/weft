@@ -1,4 +1,4 @@
-import { Film, Image as ImageIcon, Music, Search, Sparkles, X, FileText } from 'lucide-react'
+import { Film, FileText, Image as ImageIcon, Music, RefreshCw, Search, Sparkles, X } from 'lucide-react'
 import type { MediaKind } from '../../api/types.gen'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 
@@ -32,6 +32,8 @@ export function FormatBarAssetPicker({
   brokenThumbs,
   onThumbError,
   onPick,
+  unavailable,
+  onRetry,
   labels,
 }: {
   search: string
@@ -43,7 +45,9 @@ export function FormatBarAssetPicker({
   brokenThumbs: Record<string, boolean>
   onThumbError: (id: string) => void
   onPick: (id: string, title: string) => void
-  labels: { search: string; tabProject: string; tabVault: string; empty: string }
+  unavailable: boolean
+  onRetry: () => void
+  labels: { search: string; tabProject: string; tabVault: string; empty: string; error: string; retry: string }
 }) {
   return (
     <>
@@ -76,7 +80,24 @@ export function FormatBarAssetPicker({
       </div>
 
       <div className="max-h-60 space-y-1 overflow-y-auto pr-0.5">
-        {items.length === 0 ? (
+        {unavailable ? (
+          <div
+            data-testid="md-asset-picker-error"
+            role="status"
+            className="flex flex-col items-center gap-2 rounded-[var(--radius-control)] bg-[var(--danger-bg)] px-3 py-5 text-center text-[11px] text-[var(--ink-2)]"
+          >
+            <span>{labels.error}</span>
+            <button
+              type="button"
+              data-testid="md-asset-picker-retry"
+              onClick={onRetry}
+              className="inline-flex items-center gap-1 font-medium text-[var(--signal)] hover:underline cursor-pointer"
+            >
+              <RefreshCw className="h-3 w-3" />
+              {labels.retry}
+            </button>
+          </div>
+        ) : items.length === 0 ? (
           <div className="rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-5 text-center text-[11px] text-[var(--ink-3)]">
             {labels.empty}
           </div>

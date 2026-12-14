@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import type { AssetDTO } from '../../api/types.gen'
 import { useIsMobile } from '../../app/useIsMobile'
 import { Button } from '../../components/ui/Button'
+import { AsyncState } from '../../components/ui/AsyncState'
 import { ContextMenu, useContextMenu } from '../../components/ui/ContextMenu'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
@@ -39,7 +40,7 @@ export function LibraryPage() {
   const navigate = useNavigate()
   const isMobile = useIsMobile()
   const {
-    urlParams, query, updateUrl, items, total, folders, isLoading, lightboxAsset, lightboxIndex, loadMore,
+    urlParams, query, updateUrl, items, total, folders, isLoading, isError, error, isPartialError, isFoldersError, refetch, retryAssets, retryFolders, lightboxAsset, lightboxIndex, loadMore,
   } = useLibraryPageData()
 
   const viewMode = useUIStore((s) => s.viewMode)
@@ -80,6 +81,12 @@ export function LibraryPage() {
   const {
     invalidateVault, handleQuickQA, handleQuickRate, handleAdvanceStage, handleAddAssetToCanvas, handleDeleteAsset, runBatch,
   } = useLibraryAssetActions()
+
+  const handleOpenExternal = (url: string) => {
+    void host.openExternal(url).catch(() => {
+      useUIStore.getState().pushToast({ tone: 'error', title: t('common.actionFailed') })
+    })
+  }
 
   const { fileInputRef, draggingOver, uploading, uploadProgress, uploadFiles, handleImportTrigger } =
     useLibraryIngest({
@@ -127,7 +134,7 @@ export function LibraryPage() {
       setSelectedAssetId(a.id)
       updateUrl({ asset: a.id })
     },
-    onOpenExternal: (url) => void host.openExternal(url),
+    onOpenExternal: handleOpenExternal,
     onToggleStar: (a) => void handleQuickRate(a, a.rating >= 5 ? 0 : 5),
     onSetStage: (a, nextStage) => void handleAdvanceStage(a, nextStage),
     onAddToCanvas: (a) => void handleAddAssetToCanvas(a),
@@ -185,6 +192,7 @@ export function LibraryPage() {
           <LibraryBatchBar
             selectedCount={selectedAssetIds.length}
             folders={folders}
+            foldersUnavailable={isFoldersError}
             onSelectAll={() => setSelectedAssetIds(items.map((a) => a.id))}
             onClearSelection={clearSelection}
             onRunBatch={runBatch}
@@ -192,9 +200,8 @@ export function LibraryPage() {
         </Suspense>
       )}
 
-      {isLoading && items.length === 0 ? (
-        <div className="flex flex-1 items-center justify-center text-xs text-[var(--ink-3)]">{t('common.loading')}</div>
-      ) : items.length === 0 ? (
+      <AsyncState isLoading={isLoading && items.length === 0} error={isError ? error : undefined} onRetry={refetch} className="flex-1">
+      {items.length === 0 ? (
         query || urlParams.folder ? (
           <LibraryEmptyState filtered onClear={() => navigate('/library')} />
         ) : (
@@ -219,6 +226,30 @@ export function LibraryPage() {
             />
           </div>
           {kbdHintOpen && <VaultKeyboardHintBar />}
+          {isPartialError && (
+            <div
+              data-testid="library-load-more-error"
+              role="status"
+              className="mx-5 mt-2 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[var(--danger)]/30 bg-[var(--danger-bg)]/45 px-3 py-2 text-xs text-[var(--ink-2)]"
+            >
+              <span>{t('library.loadMoreError')}</span>
+              <Button size="xs" variant="secondary" onClick={retryAssets}>
+                {t('common.refresh')}
+              </Button>
+            </div>
+          )}
+          {isFoldersError && (
+            <div
+              data-testid="library-folders-error"
+              role="status"
+              className="mx-5 mt-2 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[var(--danger)]/30 bg-[var(--danger-bg)]/45 px-3 py-2 text-xs text-[var(--ink-2)]"
+            >
+              <span>{t('library.foldersUnavailable')}</span>
+              <Button size="xs" variant="secondary" onClick={retryFolders}>
+                {t('common.refresh')}
+              </Button>
+            </div>
+          )}
           <VirtualAssetGrid
             items={items}
             viewMode={viewMode}
@@ -246,6 +277,7 @@ export function LibraryPage() {
           />
         </>
       )}
+      </AsyncState>
 
       {selectedAssets.length >= 2 && !daemonReadonly && (
         <Suspense fallback={null}>

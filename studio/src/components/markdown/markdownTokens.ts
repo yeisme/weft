@@ -7,8 +7,16 @@ export interface MarkdownSection {
   rawMarkdown: string
 }
 
-export type WeftEntityKind = 'asset' | 'task' | 'topic' | 'module'
-export type NonAssetEntityKind = 'task' | 'topic' | 'module'
+export type WeftEntityKind =
+  | 'asset'
+  | 'task'
+  | 'topic'
+  | 'module'
+  | 'project'
+  | 'tag'
+  | 'canvas'
+  | 'digest'
+export type NonAssetEntityKind = Exclude<WeftEntityKind, 'asset'>
 
 export type InlineWeftToken =
   | { kind: 'text'; value: string }
@@ -99,6 +107,74 @@ export function slugifyHeading(title: string, index: number): string {
   return base ? `sec-${base}-${index}` : `sec-${index}`
 }
 
+export interface HeadingIdCandidate {
+  id: string
+  level: number
+  title: string
+  lineIndex?: number
+}
+
+/**
+ * Resolves each heading block's DOM `id` against whole-document headings so single-block Live
+ * renders and multi-block Preview/Split/Share renders stay aligned with `[TOC]` targets.
+ */
+export function resolveBlockHeadingIds(
+  blocks: Array<{ type: string; level?: number; text?: string }>,
+  documentHeadings: HeadingIdCandidate[] | undefined,
+  lineOffset: number | undefined,
+  sectionByTitle: Map<string, { id: string; rawMarkdown: string }>,
+): Map<number, string> {
+  const map = new Map<number, string>()
+  const used = new Set<number>()
+  let localHeadingIdx = 0
+  const isSingleBlock = blocks.length === 1 && lineOffset !== undefined
+
+  for (let bIdx = 0; bIdx < blocks.length; bIdx += 1) {
+    const blk = blocks[bIdx]
+    if (blk?.type !== 'heading') continue
+    const title = blk.text ?? ''
+    const level = blk.level ?? 1
+    let matchedIdx = -1
+
+    if (documentHeadings && documentHeadings.length > 0) {
+      if (isSingleBlock) {
+        matchedIdx = documentHeadings.findIndex(
+          (h, i) => !used.has(i) && h.lineIndex === lineOffset && h.title === title,
+        )
+        if (matchedIdx === -1) {
+          let bestDist = Number.POSITIVE_INFINITY
+          documentHeadings.forEach((h, i) => {
+            if (used.has(i) || h.title !== title || h.level !== level) return
+            const dist = h.lineIndex !== undefined ? Math.abs(h.lineIndex - lineOffset) : i
+            if (dist < bestDist) {
+              bestDist = dist
+              matchedIdx = i
+            }
+          })
+        }
+      }
+      if (matchedIdx === -1) {
+        matchedIdx = documentHeadings.findIndex(
+          (h, i) => !used.has(i) && h.level === level && h.title === title,
+        )
+      }
+      if (matchedIdx === -1) {
+        matchedIdx = documentHeadings.findIndex((h, i) => !used.has(i) && h.title === title)
+      }
+    }
+
+    if (matchedIdx !== -1 && documentHeadings) {
+      used.add(matchedIdx)
+      map.set(bIdx, documentHeadings[matchedIdx]!.id)
+    } else {
+      map.set(bIdx, sectionByTitle.get(title)?.id ?? slugifyHeading(title, localHeadingIdx))
+    }
+    localHeadingIdx += 1
+  }
+
+  return map
+}
+
 export function extractMarkdownSections(markdown: string): MarkdownSection[] {
   if (!markdown) return []
   const lines = markdown.split(/\r?\n/)
@@ -126,7 +202,7 @@ export function extractMarkdownSections(markdown: string): MarkdownSection[] {
       continue
     }
     if (inFence) continue
-    const match = /^(#{1,3})\s+(.+?)\s*#*\s*$/.exec(line)
+    const match = /^(#{1,4})\s+(.+?)\s*#*\s*$/.exec(line)
     if (match) {
       headings.push({ lineIdx: i, level: match[1].length, title: match[2].trim() })
     }
@@ -149,11 +225,15 @@ export function extractMarkdownSections(markdown: string): MarkdownSection[] {
   })
 }
 
-const READABLE_WEFT_REF_RE =
-  /^@\[([^\]]+)\]\(weft:\/\/(asset|task|topic|module)\/([a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*)\)$/
+const WEFT_ENTITY_KINDS = 'asset|task|topic|module|project|tag|canvas|digest'
 
-const BARE_WEFT_REF_RE =
-  /^weft:\/\/(asset|task|topic|module)\/([a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*)$/
+const READABLE_WEFT_REF_RE = new RegExp(
+  `^@\\[([^\\]]+)\\]\\(weft:\\/\\/(${WEFT_ENTITY_KINDS})\\/([a-zA-Z0-9_-]+(?:\\.[a-zA-Z0-9_-]+)*)\\)$`,
+)
+
+const BARE_WEFT_REF_RE = new RegExp(
+  `^weft:\\/\\/(${WEFT_ENTITY_KINDS})\\/([a-zA-Z0-9_-]+(?:\\.[a-zA-Z0-9_-]+)*)$`,
+)
 
 /**
  * Obsidian-style `==highlight==`. The delimiters must hug non-space text, so prose such as
@@ -163,7 +243,7 @@ const BARE_WEFT_REF_RE =
 export const HIGHLIGHT_RE_SOURCE = String.raw`==(?!\s)[^=\n]*[^=\s]==`
 
 const INLINE_TOKEN_RE = new RegExp(
-  String.raw`(${INLINE_MATH_SOURCE}|${HIGHLIGHT_RE_SOURCE}|\[\[[^\]\n]+\]\]|\[\^[a-zA-Z0-9_-]+\]|\{\{[a-zA-Z0-9_.-]+\}\}|@\[[^\]]+\]\(weft:\/\/(?:asset|task|topic|module)\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\)|weft:\/\/(?:asset|task|topic|module)\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*|#[\p{L}\p{N}_](?:[\p{L}\p{N}_:-]{0,46}[\p{L}\p{N}_])?)`,
+  String.raw`(${INLINE_MATH_SOURCE}|${HIGHLIGHT_RE_SOURCE}|\[\[[^\]\n]+\]\]|\[\^[a-zA-Z0-9_-]+\]|\{\{[a-zA-Z0-9_.-]+\}\}|@\[[^\]]+\]\(weft:\/\/(?:${WEFT_ENTITY_KINDS})\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\)|weft:\/\/(?:${WEFT_ENTITY_KINDS})\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*|#[\p{L}\p{N}_](?:[\p{L}\p{N}_:-]{0,46}[\p{L}\p{N}_])?)`,
   'gu',
 )
 

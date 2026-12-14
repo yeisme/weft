@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Lock, Plus, Trash2 } from 'lucide-react'
+import { AlertTriangle, Lock, Plus, Trash2 } from 'lucide-react'
 import {
   createGlossaryTerm,
   deleteGlossaryTerm,
@@ -12,6 +12,8 @@ import { Button } from '../ui/Button'
 import { CustomSelect } from '../ui/CustomSelect'
 import { Modal } from '../ui/Modal'
 import { useCraftT } from '../../i18n/craftCopy'
+import { useCraftT as useM18CraftT } from '../../i18n/m18CraftCopy'
+import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 
 interface GlossaryModalProps {
@@ -22,6 +24,8 @@ interface GlossaryModalProps {
 
 export function GlossaryModal({ open, readOnly = false, onClose }: GlossaryModalProps) {
   const { ct } = useCraftT()
+  const m18t = useM18CraftT()
+  const { t } = useI18n()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
 
@@ -54,8 +58,8 @@ export function GlossaryModal({ open, readOnly = false, onClose }: GlossaryModal
       setTargetTerm('')
       void qc.invalidateQueries({ queryKey: translationQueryKeys.glossary })
       pushToast({ tone: 'success', title: ct('glossary.addedToast') })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setSaving(false)
     }
@@ -67,8 +71,8 @@ export function GlossaryModal({ open, readOnly = false, onClose }: GlossaryModal
       await deleteGlossaryTerm(id)
       void qc.invalidateQueries({ queryKey: translationQueryKeys.glossary })
       pushToast({ tone: 'success', title: ct('glossary.deletedToast') })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
   }
 
@@ -123,8 +127,22 @@ export function GlossaryModal({ open, readOnly = false, onClose }: GlossaryModal
         )}
 
         <div className="max-h-64 divide-y divide-[var(--line)] overflow-y-auto rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)]">
-          {terms.length === 0 ? (
-            <div className="p-6 text-center text-xs text-[var(--ink-3)]">{ct('glossary.empty')}</div>
+          {glossaryQuery.isError ? (
+            <div
+              data-testid="glossary-query-error"
+              role="alert"
+              className="flex items-center gap-2 p-4 text-xs text-[var(--danger)]"
+            >
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              <span className="min-w-0 flex-1">{m18t('errorBody')}</span>
+              <Button size="xs" variant="secondary" onClick={() => void glossaryQuery.refetch()}>
+                {m18t('retry')}
+              </Button>
+            </div>
+          ) : terms.length === 0 ? (
+            <div className="p-6 text-center text-xs text-[var(--ink-3)]">
+              {ct('glossary.empty')}
+            </div>
           ) : (
             terms.map((term) => (
               <div

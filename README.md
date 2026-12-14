@@ -48,7 +48,7 @@ Skills and agents return reviewable Approve-Before-Apply proposals rather than m
 
 ```mermaid
 flowchart LR
-  Studio["Browser Studio / MyGo desktop / installable phone web app (4 themes, Spatial Canvas, /music, /search, ZH/EN)"] --> HTTP["Local HTTP & SSE API"]
+  Studio["Browser Studio / MyGo desktop / installable phone web app (5 themes, Spatial Canvas, /music, /search, ZH/EN)"] --> HTTP["Local HTTP & SSE API"]
   CLI["weft CLI"] --> HTTP
   AI["MCP clients"] --> MCP["10-tool MCP 2.0 (stdio / HTTP)"]
   MCP --> Vault["Vault services"]
@@ -99,7 +99,8 @@ The 10k index took 208 ms to hydrate at startup. With a running daemon, measured
 | Attach entity pills, confirm task dispatch, follow live Agent steps, stop a turn or queue a follow-up | [Streaming and dispatch](docs/agent-streaming-and-dispatch.md) |
 | Deploy a headless server, configure OAuth, pair devices or merge offline edits | [Headless server and sync](docs/headless-server-and-sync.md) |
 | Trace an ingest, query, SSE stream or security boundary | [Architecture](docs/architecture.md) |
-| Use the 4 Studio themes, Hybrid Live Markdown (`@`/`/`), Tags Gallery & SVG charts | [Creator workflow and Studio craft](docs/creator-workflow.md) |
+| Use the 5 Studio themes, Hybrid Live Markdown (`@`/`/`), Tags Gallery & SVG charts | [Creator workflow and Studio craft](docs/creator-workflow.md) |
+| Read the Editorial Atelier token system, the five-theme WCAG gates, the shell layout and motion contracts, and the canvas/search/tags closure rules | [Studio Atelier closure](docs/m21-studio-atelier-closure.md) · [Visual design system](docs/m18-visual-design-system.md) |
 | Use Multi-Board Spatial Canvas (`/tasks`, `:auto-layout`, Canvas->Build, `⌘F`), Library Spacebar Quick Look / Batch Dock / Similar Assets, Insights Studio Pulse, `/search`, `Alt+N`, `⌘Z`/`⇧⌘Z` & Research Watches | [Spatial canvas and research watches](docs/spatial-canvas-and-research.md) |
 | Manage `/tasks` checklist sync, Agent task dispatch, `/topics` modules & cross-entity tags | [Tasks, topics and modules](docs/tasks-and-topics.md) |
 | Pair `acp.remote.v1` (`lares-node`) workers, run the interactive R0–R4 & RE2 Security Lab, `weft remote` CLI & `4003` revoke | [Remote ACP (`acp.remote.v1`)](docs/remote-acp.md) |

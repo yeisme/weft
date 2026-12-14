@@ -70,7 +70,7 @@ describe('Bilingual i18n (zh-CN default + EN toggle + de-AI-slop & de-dramatizat
     ).toBe('AI 采集')
     expect(
       localizeSmartFolderName({ id: 'col_smart_ready_monetize', name: 'Ready to Monetize' }, tZh),
-    ).toBe('待上架变现')
+    ).toBe('待打包交付')
     expect(
       localizeSmartFolderName({ id: 'col_smart_high_rated', name: '我的置顶参考' }, tZh),
     ).toBe('我的置顶参考')

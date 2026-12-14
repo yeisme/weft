@@ -8,6 +8,7 @@ import {
   LayoutGrid,
   Link2,
   Loader2,
+  RefreshCw,
   SlidersHorizontal,
   type LucideIcon,
 } from 'lucide-react'
@@ -154,7 +155,18 @@ export function BuildDocumentInspector() {
           {query.isFetching && <Loader2 className="h-3 w-3 animate-spin" />}
         </h3>
         {query.isError ? (
-          <p className="px-1 py-2 text-[11px] text-[var(--ink-3)]">{t('backlinks.error')}</p>
+          <div className="flex items-center justify-between gap-2 px-1 py-2">
+            <p className="text-[11px] text-[var(--ink-3)]">{t('backlinks.error')}</p>
+            <button
+              type="button"
+              data-testid="build-doc-backlinks-retry"
+              onClick={() => void query.refetch()}
+              className="inline-flex shrink-0 items-center gap-1 text-[10px] font-medium text-[var(--signal)] hover:underline cursor-pointer"
+            >
+              <RefreshCw className="h-3 w-3" />
+              {t('common.refresh')}
+            </button>
+          </div>
         ) : query.isLoading ? (
           <p className="px-1 py-2 text-[11px] text-[var(--ink-3)]">{t('backlinks.loading')}</p>
         ) : groups.length === 0 ? (

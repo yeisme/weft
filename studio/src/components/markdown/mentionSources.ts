@@ -17,6 +17,7 @@ export interface MentionCandidate {
   subtitle?: string
   thumbUrl?: string
   mediaKind?: MediaKind
+  sourceType?: string
   color?: string
   status?: string
   priority?: string
@@ -93,6 +94,7 @@ export async function fetchMentionAssets(signal?: AbortSignal): Promise<MentionC
         subtitle: a.summary?.trim() || undefined,
         thumbUrl: a.thumb_url || resolveAssetMediaUrl(a.id, 'thumb256'),
         mediaKind: a.blob?.media_kind,
+        sourceType: a.source_type,
       }))
   } catch {
     return []
@@ -274,7 +276,7 @@ export function useMentionCandidates(
   return { candidates, loading: query.isLoading }
 }
 
-const MENTION_PREFIX_RE = /[\s（(【[：:，,、；;>*-]/u
+const MENTION_PREFIX_RE = /[\s（(【[：:，,、；;。.!?！？…>*-]/u
 
 export function detectMentionTrigger(
   value: string,

@@ -3,6 +3,7 @@ import {
   computeBezierBetweenNodes,
   computeOrthogonalBetweenNodes,
   effectiveNodeHeight,
+  resolveNoteSwatch,
   type CanvasEdgeRouting,
 } from './canvasHelpers'
 
@@ -21,11 +22,39 @@ function resolveThemeColor(varName: string, fallback: string): string {
   return val || fallback
 }
 
-const NOTE_FILL_FALLBACK: Record<string, string> = {
-  cream: '#FAF6E8',
-  sage: '#EEF4EC',
-  mist: '#EDF3F8',
-  clay: '#F8EFEA',
+/** Parse `#rgb`, `#rrggbb` or `rgb(r, g, b)` into 0..1 channels; `null` for anything else. */
+function parseColor(raw: string): [number, number, number] | null {
+  const s = raw.trim()
+  const hex = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)
+  if (hex) {
+    const h = hex[1]
+    const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h
+    return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16) / 255) as [number, number, number]
+  }
+  const rgb = s.match(/^rgb\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)$/i)
+  if (rgb) return [Number(rgb[1]) / 255, Number(rgb[2]) / 255, Number(rgb[3]) / 255]
+  return null
+}
+
+const toHex = (c: number) => Math.round(c * 255).toString(16).padStart(2, '0')
+
+/** Mix `hex` over `base` at `alpha`; falls back to `base` when the base colour is not parseable. */
+function mixOver(hex: string, base: string, alpha: number): string {
+  const fg = parseColor(hex)
+  const bg = parseColor(base)
+  if (!fg || !bg) return base
+  const mixed = fg.map((channel, i) => channel * alpha + bg[i] * (1 - alpha))
+  return `#${mixed.map(toHex).join('')}`
+}
+
+/**
+ * A sticky note's snapshot fill. Notes store a `design/swatches.ts` id, so resolve it to the
+ * swatch and mix a concrete paper tint (16% over the theme surface, matching `canvasTint`). A node
+ * with no identity color keeps the plain surface fill.
+ */
+function noteFill(color: string | undefined, kind: string | undefined, bgSurface: string): string {
+  const swatch = resolveNoteSwatch(color, kind)
+  return swatch ? mixOver(swatch.hex, bgSurface, 0.16) : bgSurface
 }
 
 export interface CanvasSvgSnapshotInput {
@@ -111,9 +140,7 @@ export function buildCanvasSvgSnapshot({
       const w = n.w || 260
       const h = effectiveNodeHeight(n)
       const isFrame = n.kind === 'frame'
-      const fill = isFrame
-        ? bgSurface
-        : (n.color && NOTE_FILL_FALLBACK[n.color]) || bgSurface
+      const fill = isFrame ? bgSurface : noteFill(n.color, n.kind, bgSurface)
       const opacityAttr = isFrame ? ' fill-opacity="0.55"' : ''
       const title = escapeXml((n.title || n.kind).slice(0, 46))
       const body = escapeXml((n.body_md || '').replace(/\s+/g, ' ').slice(0, 64))

@@ -45,6 +45,7 @@ export function MobileAssetSheet({
   const pushToast = useUIStore((s) => s.pushToast)
   const [addingTag, setAddingTag] = useState(false)
   const [tagDraft, setTagDraft] = useState('')
+  const [saving, setSaving] = useState(false)
   const isPlaying = useAudioPlayerStore((s) => Boolean(asset) && s.currentTrack()?.asset_id === asset?.id && s.playing)
 
   if (!asset) return null
@@ -53,11 +54,16 @@ export function MobileAssetSheet({
   const tagLabels = (asset.tags ?? []).map((tag) => (!tag.ns || tag.ns === 'tag' ? tag.value : `${tag.ns}:${tag.value}`))
 
   const save = async (patch: Parameters<typeof patchAsset>[1]) => {
-    if (readOnly) return
+    if (readOnly || saving) return false
+    setSaving(true)
     try {
       onUpdated(await patchAsset(asset.id, patch, asset.etag))
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+      return true
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
+      return false
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -154,7 +160,7 @@ export function MobileAssetSheet({
                 placeholder={t('library.batchTagPlaceholder')}
                 className="h-11 min-w-0 flex-1 rounded-[10px] bg-[var(--bg-well)] px-3 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)]"
               />
-              <button type="submit" className={`${CHIP} bg-[var(--accent)] text-[var(--accent-fg)]`}>
+              <button type="submit" disabled={saving} className={`${CHIP} bg-[var(--accent)] text-[var(--accent-fg)] disabled:pointer-events-none disabled:opacity-50`}>
                 {t('common.save')}
               </button>
             </form>
@@ -185,7 +191,7 @@ export function MobileAssetSheet({
             <button
               key={stage}
               type="button"
-              disabled={readOnly}
+              disabled={readOnly || saving}
               aria-pressed={asset.stage === stage}
               onClick={() => void save({ stage })}
               className={`${CHIP} ${asset.stage === stage ? 'bg-[var(--ink)] text-[var(--accent-fg)]' : 'bg-[var(--bg-well)] text-[var(--ink-2)]'}`}

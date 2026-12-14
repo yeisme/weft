@@ -46,10 +46,14 @@ export function PricingLicenseCalculator() {
   const snippet = LICENSE_TEXT[license]
 
   const handleCopyLicense = async () => {
-    await host.copyText(snippet)
-    setCopied(true)
-    pushToast({ tone: 'success', title: t('licenseCopied') })
-    setTimeout(() => setCopied(false), 1600)
+    try {
+      await host.copyText(snippet)
+      setCopied(true)
+      pushToast({ tone: 'success', title: t('licenseCopied') })
+      setTimeout(() => setCopied(false), 1600)
+    } catch {
+      pushToast({ tone: 'error', title: t('copyFailed') })
+    }
   }
 
   return (

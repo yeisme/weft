@@ -59,11 +59,10 @@ export function LyricPosterModal({ open, track, lines, onClose }: LyricPosterMod
       a.download = `${fileBase || 'lyric-poster'}.png`
       a.click()
       URL.revokeObjectURL(url)
-    } catch (error) {
+    } catch {
       useUIStore.getState().pushToast({
         tone: 'error',
         title: t('savePosterFailed'),
-        description: error instanceof Error ? error.message : undefined,
       })
     } finally {
       setBusy(null)
@@ -86,11 +85,10 @@ export function LyricPosterModal({ open, track, lines, onClose }: LyricPosterMod
         title: t('savedToLibrary'),
       })
       onClose()
-    } catch (error) {
+    } catch {
       useUIStore.getState().pushToast({
         tone: 'error',
         title: t('savePosterFailed'),
-        description: error instanceof Error ? error.message : undefined,
       })
     } finally {
       setBusy(null)

@@ -123,8 +123,8 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
       })
       setLastRun(res)
       void qc.invalidateQueries({ queryKey: queryKeys.skillRunsAll })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setRunning(false)
     }
@@ -170,8 +170,8 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
           },
         })
       }
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setApplyingId(null)
     }
@@ -200,13 +200,34 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
       ) : aiDockTab === 'jobs' ? (
         <AiDockJobsTab
           sessions={sessions}
+          sessionsUnavailable={sessionsQuery.isError}
+          onRetrySessions={() => void sessionsQuery.refetch()}
           daemonReadonly={daemonReadonly}
           setActiveSessionId={setActiveSessionId}
           setAiDockTab={setAiDockTab}
         />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <form onSubmit={(e) => void handleRun(e)} className="space-y-2 border-b border-[var(--line)] p-3">
+          {skillsQuery.isError && (
+            <div
+              data-testid="ai-dock-skills-query-error"
+              role="status"
+              className="flex items-center gap-2 border-b border-[var(--line)] px-3 py-2 text-[10px] text-[var(--danger)]"
+            >
+              <span className="min-w-0 flex-1">{t('ai.dataUnavailable')}</span>
+              <button
+                type="button"
+                className="font-medium underline underline-offset-2 cursor-pointer"
+                onClick={() => void skillsQuery.refetch()}
+              >
+                {t('ai.retryData')}
+              </button>
+            </div>
+          )}
+          <form
+            onSubmit={(e) => void handleRun(e)}
+            className="space-y-2 border-b border-[var(--line)] p-3"
+          >
             <div>
               <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
                 {t('ai.selectSkill')}
@@ -214,6 +235,7 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
               <CustomSelect
                 value={activeSlug}
                 onChange={setSelectedSlug}
+                disabled={skillsQuery.isError}
                 ariaLabel={t('ai.selectSkill')}
                 variant="compact"
                 options={
@@ -245,8 +267,18 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
               className="w-full resize-none rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
             />
 
-            <Button type="submit" variant="primary" size="sm" disabled={daemonReadonly || running} className="w-full">
-              {running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3 w-3" />}
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              disabled={daemonReadonly || skillsQuery.isError || running}
+              className="w-full"
+            >
+              {running ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Play className="h-3 w-3" />
+              )}
               <span>{running ? t('ai.running') : t('ai.runSkill')}</span>
             </Button>
           </form>

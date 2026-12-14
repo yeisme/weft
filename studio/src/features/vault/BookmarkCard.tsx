@@ -5,6 +5,8 @@ import { clampAccent } from '../music/musicTint'
 import { extractDomain } from './cardHelpers'
 import { useGalleryT } from '../../i18n/m18GalleryCopy'
 import { useLibraryCraftT } from '../../i18n/libraryCraftCopy'
+import { useI18n } from '../../i18n'
+import { useUIStore } from '../../state/ui'
 
 interface BookmarkCardProps {
   asset: AssetDTO
@@ -20,6 +22,8 @@ interface BookmarkCardProps {
 export function BookmarkCard({ asset, isHero, charCount }: BookmarkCardProps) {
   const g = useGalleryT()
   const { lct } = useLibraryCraftT()
+  const { t } = useI18n()
+  const pushToast = useUIStore((s) => s.pushToast)
   const domain = extractDomain(asset.source_url, asset.source_label)
   const bandColor = clampAccent(asset.blob?.palette?.[0]) ?? 'var(--signal)'
   const excerpt = asset.summary || asset.excerpt || asset.note || g('card.noExcerpt')
@@ -52,7 +56,9 @@ export function BookmarkCard({ asset, isHero, charCount }: BookmarkCardProps) {
               // Open through the host bridge (new tab / system browser) without selecting the tile.
               e.stopPropagation()
               e.preventDefault()
-              void host.openExternal(url)
+              void host.openExternal(url).catch(() => {
+                pushToast({ tone: 'error', title: t('common.actionFailed') })
+              })
             }}
             onDoubleClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => e.stopPropagation()}

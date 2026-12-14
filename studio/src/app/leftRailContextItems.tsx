@@ -96,8 +96,8 @@ export function useLeftRailCollectionMenu(opts: {
                 if (opts.isLibrary && opts.activeFolderId === col.id) navigate('/library')
                 pushToast({ tone: 'success', title: t('folder.deletedToast', { name: displayName }) })
               })
-              .catch((err) => {
-                pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+              .catch(() => {
+                pushToast({ tone: 'error', title: t('common.actionFailed') })
               })
           },
         },

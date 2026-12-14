@@ -42,6 +42,12 @@ type CaptureURLResponse struct {
 	AutoTags     []string `json:"auto_tags"`
 }
 
+type AssetRefreshURLResponse struct {
+	Asset     AssetDTO `json:"asset"`
+	Fetched   bool     `json:"fetched"`
+	FetchNote string   `json:"fetch_note,omitempty"`
+}
+
 type CaptureThoughtRequest struct {
 	Title         string      `json:"title,omitempty"`
 	Content       string      `json:"content"`

@@ -61,10 +61,14 @@ export function WeftMarkdownCodeBlock({ code, language }: WeftMarkdownCodeBlockP
   const visibleLines = collapsed ? lines.slice(0, COLLAPSED_PREVIEW_LINES) : lines
 
   const handleCopy = async () => {
-    await host.copyText(code)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
-    pushToast({ tone: 'success', title: t('markdown.codeCopied') })
+    try {
+      await host.copyText(code)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+      pushToast({ tone: 'success', title: t('markdown.codeCopied') })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    }
   }
 
   return (
@@ -72,13 +76,13 @@ export function WeftMarkdownCodeBlock({ code, language }: WeftMarkdownCodeBlockP
       data-testid="weft-code-block"
       className="my-2.5 overflow-hidden rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)]"
     >
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--bg-rail)] px-2.5 py-1 text-[11px]">
-        <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--ink-2)]">
-          {isDiagram && <GitBranch className="h-3 w-3 text-[var(--ink-3)]" />}
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-[var(--line)] bg-[var(--bg-rail)] px-2.5 py-1 text-[11px]">
+        <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--ink-2)]">
+          {isDiagram && <GitBranch className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />}
           <span>{isDiagram ? `${t('markdown.diagramLabel')} · ${normalizedLang}` : normalizedLang || 'text'}</span>
           <span className="font-normal text-[var(--ink-3)] tabular-nums">· {lines.length}L</span>
         </span>
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           {!isDiagram && (
             <>
               <button
@@ -87,26 +91,26 @@ export function WeftMarkdownCodeBlock({ code, language }: WeftMarkdownCodeBlockP
                 onClick={() => setWrap((v) => !v)}
                 aria-pressed={wrap}
                 title={mt('code.toggleWrap')}
-                className={`inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] transition-colors cursor-pointer ${
+                className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[4px] px-1.5 py-0.5 text-[10px] transition-colors cursor-pointer ${
                   wrap
                     ? 'bg-[var(--bg-active)] text-[var(--ink)]'
                     : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
                 }`}
               >
-                <WrapText className="h-2.5 w-2.5" />
+                <WrapText className="h-2.5 w-2.5 shrink-0" />
                 <span>{wrap ? mt('code.wrapOn') : mt('code.wrapOff')}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setShowLines((v) => !v)}
                 aria-pressed={showLines}
-                className={`inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] transition-colors cursor-pointer ${
+                className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[4px] px-1.5 py-0.5 text-[10px] transition-colors cursor-pointer ${
                   showLines
                     ? 'bg-[var(--bg-active)] text-[var(--ink)]'
                     : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
                 }`}
               >
-                <Hash className="h-2.5 w-2.5" />
+                <Hash className="h-2.5 w-2.5 shrink-0" />
                 <span>{t('markdown.lineNumbers')}</span>
               </button>
             </>
@@ -116,9 +120,9 @@ export function WeftMarkdownCodeBlock({ code, language }: WeftMarkdownCodeBlockP
               type="button"
               data-testid="weft-code-collapse-btn"
               onClick={() => setCollapsed((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[4px] px-1.5 py-0.5 text-[10px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
             >
-              {collapsed ? <ChevronDown className="h-3 w-3" /> : <ChevronUp className="h-3 w-3" />}
+              {collapsed ? <ChevronDown className="h-3 w-3 shrink-0" /> : <ChevronUp className="h-3 w-3 shrink-0" />}
               <span>{collapsed ? ct('md.expandCode', { count: lines.length }) : ct('md.collapseCode')}</span>
             </button>
           )}
@@ -126,7 +130,7 @@ export function WeftMarkdownCodeBlock({ code, language }: WeftMarkdownCodeBlockP
             type="button"
             data-testid="weft-code-copy-btn"
             onClick={() => void handleCopy()}
-            className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[4px] px-1.5 py-0.5 text-[10px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
           >
             {copied ? <Check className="h-3 w-3 text-[var(--ok)]" /> : <Copy className="h-3 w-3" />}
             <span>{copied ? t('common.copied') : t('markdown.copyCode')}</span>

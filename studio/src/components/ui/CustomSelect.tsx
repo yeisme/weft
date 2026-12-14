@@ -229,7 +229,7 @@ export function CustomSelect({
             }
           : { position: 'fixed', top: 0, left: 0, minWidth: 160 }
       }
-      className={`weft-popover z-[95] max-w-[300px] overflow-hidden rounded-[8px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-float)] ${menuClassName}`}
+      className={`weft-popover z-[var(--z-nested-popover)] max-w-[300px] overflow-hidden rounded-[8px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-float)] ${menuClassName}`}
     >
       <div
         style={menuCoords ? { maxHeight: menuCoords.maxHeight } : undefined}

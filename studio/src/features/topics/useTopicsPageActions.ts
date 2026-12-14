@@ -32,6 +32,9 @@ export function useTopicsPageActions(activeTopic: TopicDTO | null, closeTopic: (
   const qc = useQueryClient()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const pushToast = useUIStore((s) => s.pushToast)
+  const notifyError = () => {
+    pushToast({ tone: 'error', title: t('common.actionFailed') })
+  }
 
   const invalidate = useCallback(() => {
     void qc.invalidateQueries({ queryKey: topicsQueryKeys.all })
@@ -41,22 +44,40 @@ export function useTopicsPageActions(activeTopic: TopicDTO | null, closeTopic: (
   }, [qc])
 
   const handleCreateTopic = async (payload: CreateTopicRequest) => {
-    await createTopic(payload)
-    invalidate()
-    pushToast({ tone: 'success', title: t('topics.createdToast') })
+    try {
+      await createTopic(payload)
+      invalidate()
+      pushToast({ tone: 'success', title: t('topics.createdToast') })
+      return true
+    } catch {
+      notifyError()
+      return false
+    }
   }
 
   const handleUpdateTopic = async (id: string, payload: UpdateTopicRequest) => {
-    await updateTopic(id, payload)
-    invalidate()
-    pushToast({ tone: 'success', title: t('topics.updatedToast') })
+    try {
+      await updateTopic(id, payload)
+      invalidate()
+      pushToast({ tone: 'success', title: t('topics.updatedToast') })
+      return true
+    } catch {
+      notifyError()
+      return false
+    }
   }
 
   const handleDeleteTopic = async (id: string) => {
-    await deleteTopic(id)
-    if (activeTopic?.id === id) closeTopic()
-    invalidate()
-    pushToast({ tone: 'success', title: t('topics.deletedToast') })
+    try {
+      await deleteTopic(id)
+      if (activeTopic?.id === id) closeTopic()
+      invalidate()
+      pushToast({ tone: 'success', title: t('topics.deletedToast') })
+      return true
+    } catch {
+      notifyError()
+      return false
+    }
   }
 
   const handlePinTopicToCanvas = async (topic: TopicDTO) => {
@@ -100,48 +121,76 @@ export function useTopicsPageActions(activeTopic: TopicDTO | null, closeTopic: (
           void qc.invalidateQueries({ queryKey: canvasQueryKeys.board('default') })
         },
       })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
   }
 
   const handleCreateModule = async (payload: CreateTopicModuleRequest) => {
-    if (!activeTopic) return
-    await createTopicModule(activeTopic.id, payload)
-    invalidate()
-    pushToast({ tone: 'success', title: t('topics.moduleCreatedToast') })
+    if (!activeTopic) return false
+    try {
+      await createTopicModule(activeTopic.id, payload)
+      invalidate()
+      pushToast({ tone: 'success', title: t('topics.moduleCreatedToast') })
+      return true
+    } catch {
+      notifyError()
+      return false
+    }
   }
 
   const handleUpdateModule = async (moduleId: string, payload: UpdateTopicModuleRequest) => {
-    await updateTopicModule(moduleId, payload)
-    invalidate()
-    pushToast({ tone: 'success', title: t('topics.moduleUpdatedToast') })
+    try {
+      await updateTopicModule(moduleId, payload)
+      invalidate()
+      pushToast({ tone: 'success', title: t('topics.moduleUpdatedToast') })
+      return true
+    } catch {
+      notifyError()
+      return false
+    }
   }
 
   const handleDeleteModule = async (moduleId: string) => {
-    await deleteTopicModule(moduleId)
-    invalidate()
-    pushToast({ tone: 'success', title: t('topics.moduleDeletedToast') })
+    try {
+      await deleteTopicModule(moduleId)
+      invalidate()
+      pushToast({ tone: 'success', title: t('topics.moduleDeletedToast') })
+      return true
+    } catch {
+      notifyError()
+      return false
+    }
   }
 
   const handleToggleTask = async (task: TaskDTO) => {
     if (daemonReadonly) return
-    await updateTask(task.id, { status: task.status === 'done' ? 'todo' : 'done' })
-    invalidate()
+    try {
+      await updateTask(task.id, { status: task.status === 'done' ? 'todo' : 'done' })
+      invalidate()
+    } catch {
+      notifyError()
+    }
   }
 
   const handleQuickAddTask = async (moduleId: string, title: string) => {
-    if (!activeTopic || daemonReadonly) return
-    await createTask({
-      title,
-      topic_id: activeTopic.id,
-      module_id: moduleId,
-      priority: 'p2',
-      status: 'todo',
-      assignee_kind: 'user',
-    })
-    invalidate()
-    pushToast({ tone: 'success', title: t('tasks.createdToast') })
+    if (!activeTopic || daemonReadonly) return false
+    try {
+      await createTask({
+        title,
+        topic_id: activeTopic.id,
+        module_id: moduleId,
+        priority: 'p2',
+        status: 'todo',
+        assignee_kind: 'user',
+      })
+      invalidate()
+      pushToast({ tone: 'success', title: t('tasks.createdToast') })
+      return true
+    } catch {
+      notifyError()
+      return false
+    }
   }
 
   const handleCreateProjectBrief = async (topic: TopicDTO, onOpenProject: (id: string) => void) => {
@@ -174,8 +223,8 @@ export function useTopicsPageActions(activeTopic: TopicDTO | null, closeTopic: (
         title: m20t('topics.createBriefToast', { title: created.title || topic.name }),
       })
       onOpenProject(created.id)
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
   }
 

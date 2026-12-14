@@ -109,7 +109,7 @@ export function TagsToolbar({
               type="button"
               onClick={() => onSelectGroup(grp.id)}
               aria-pressed={activeGroup === grp.id}
-              className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs transition-[background-color,border-color,color,box-shadow] duration-150 cursor-pointer ${
+              className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs transition-[background-color,border-color,color,box-shadow] duration-[var(--dur-micro)] cursor-pointer ${
                 activeGroup === grp.id
                   ? 'border-[var(--line-strong)] bg-[var(--bg-surface)] font-medium text-[var(--ink)] shadow-2xs'
                   : 'border-transparent text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
@@ -117,7 +117,7 @@ export function TagsToolbar({
             >
               <span
                 aria-hidden
-                className={`h-[7px] w-[7px] rounded-full transition-shadow duration-150 ${
+                className={`h-[7px] w-[7px] rounded-full transition-shadow duration-[var(--dur-micro)] ${
                   activeGroup === grp.id ? 'ring-2 ring-[var(--bg-canvas)] ring-offset-1' : ''
                 }`}
                 style={{ backgroundColor: grp.color }}
@@ -155,7 +155,7 @@ export function TagsToolbar({
               value={newGroupName}
               onChange={(e) => setNewGroupName(e.target.value)}
               placeholder={t('tags.groupNamePlaceholder')}
-              className="h-7 w-28 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-xs focus:border-[var(--line-strong)] focus:outline-none"
+              className="h-7 w-28 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-xs focus:border-[var(--line-strong)]"
             />
             <div
               role="radiogroup"
@@ -172,7 +172,7 @@ export function TagsToolbar({
                 role="radio"
                 onClick={() => setNewGroupColor(hex)}
                 style={{ backgroundColor: hex }}
-                className={`h-3.5 w-3.5 shrink-0 rounded-full transition-shadow duration-150 cursor-pointer ${
+                className={`h-3.5 w-3.5 shrink-0 rounded-full transition-shadow duration-[var(--dur-micro)] cursor-pointer ${
                   newGroupColor === hex ? 'ring-2 ring-[var(--focus-ring)] ring-offset-1' : ''
                 }`}
               />
@@ -204,7 +204,7 @@ export function TagsToolbar({
             value={filter}
             onChange={(e) => onChangeFilter(e.target.value)}
             placeholder={t('tags.searchPlaceholder')}
-            className="min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+            className="min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)]"
           />
         </div>
       </div>

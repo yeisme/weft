@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { CheckSquare, Columns3, LayoutDashboard, Plus } from 'lucide-react'
 import { canvasQueryKeys, createCanvasNode } from '../../api/endpoints/canvas'
 import {
   createTask,
@@ -18,16 +17,15 @@ import { topicsQueryKeys } from '../../api/endpoints/topics'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import { buildBuildUrl, buildLibraryUrl } from '../../app/router'
 import { MENTION_CANDIDATES_QUERY_KEY } from '../../components/markdown/mentionSources'
-import { Button } from '../../components/ui/Button'
+import { AsyncState } from '../../components/ui/AsyncState'
 import { PageFrame } from '../../components/ui/PageFrame'
-import { SegmentedPill } from '../../components/ui/SegmentedPill'
+import { PartialDataNotice } from '../../components/ui/PartialDataNotice'
 import { useI18n } from '../../i18n'
 import { agentCopy } from '../../i18n/m15AgentCopy'
 import { splitEntityText } from '../ai/agentEntities'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
-import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
 import { useUIStore } from '../../state/ui'
-import { CanvasBoardSelector, resolveCanvasBoardMeta } from './CanvasBoardSelector'
+import { resolveCanvasBoardMeta } from './CanvasBoardSelector'
 import { SpatialCanvas } from './SpatialCanvas'
 import { TaskDetailModal } from './TaskDetailModal'
 import { sortTasksForDisplay } from './taskHelpers'
@@ -37,14 +35,12 @@ import {
   TasksChecklistToolbar,
   type TasksAssigneeFilter,
 } from './TasksChecklistToolbar'
+import { TasksPageHeaderActions, type TasksViewMode } from './TasksPageHeaderActions'
 import { useTasksPageData } from './useTasksPageData'
-
-type TasksViewMode = 'canvas' | 'kanban' | 'checklist'
 
 export function TasksPage() {
   const { locale, t } = useI18n()
   const { st } = useM13SpatialT()
-  const { m20t } = useM20CanvasT()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -68,12 +64,25 @@ export function TasksPage() {
   }>({ open: false, task: null, initialStatus: 'todo' })
 
   const [hydratedAttemptedSet] = useState<Set<string>>(() => new Set())
-  const { allTasks, topics, boards, agents, assets, digests } = useTasksPageData()
+  const {
+    allTasks,
+    topics,
+    projects,
+    boards,
+    agents,
+    assets,
+    digests,
+    isLoading,
+    isError,
+    isPartialError,
+    error,
+    refetch,
+  } = useTasksPageData()
 
   const activeBoardId = searchParams.get('board')?.trim() || 'default'
   const activeBoardMeta = useMemo(
-    () => resolveCanvasBoardMeta(activeBoardId, topics, st('canvas.boardDefault')),
-    [activeBoardId, st, topics],
+    () => resolveCanvasBoardMeta(activeBoardId, topics, st('canvas.boardDefault'), projects),
+    [activeBoardId, projects, st, topics],
   )
 
   const handleSelectBoard = useCallback(
@@ -180,8 +189,8 @@ export function TasksPage() {
     try {
       await updateTask(task.id, { status: task.status === 'done' ? 'todo' : 'done' })
       invalidate()
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
   }
 
@@ -190,8 +199,8 @@ export function TasksPage() {
     try {
       await updateTask(task.id, { status: nextStatus })
       invalidate()
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
   }
 
@@ -220,56 +229,23 @@ export function TasksPage() {
       scrollBody={viewMode !== 'canvas'}
       bottomClearance={viewMode !== 'canvas'}
       actions={
-        <>
-          <CanvasBoardSelector
-            activeBoardId={activeBoardId}
-            activeNodeCount={viewMode === 'canvas' ? activeBoardNodeCount : undefined}
-            boards={boards}
-            topics={topics}
-            readOnly={daemonReadonly}
-            hydrating={boardHydrating}
-            onSelectBoard={handleSelectBoard}
-          />
-          <SegmentedPill<TasksViewMode>
-            value={viewMode}
-            onChange={setViewMode}
-            size="xs"
-            ariaLabel={t('tasks.viewToggleAria')}
-            options={[
-              {
-                value: 'canvas',
-                label: st('canvas.viewSpatial'),
-                icon: <LayoutDashboard className="h-3 w-3" />,
-                testId: 'tasks-view-canvas',
-              },
-              {
-                value: 'kanban',
-                label: m20t('tasks.viewKanban'),
-                icon: <Columns3 className="h-3 w-3" />,
-                count: openCount,
-                testId: 'tasks-view-kanban',
-              },
-              {
-                value: 'checklist',
-                label: st('canvas.viewChecklist'),
-                icon: <CheckSquare className="h-3 w-3" />,
-                count: openCount,
-                testId: 'tasks-view-checklist',
-              },
-            ]}
-          />
-          {!daemonReadonly && (
-            <Button
-              size="sm"
-              variant="primary"
-              data-testid="tasks-new-btn"
-              onClick={() => setModalState({ open: true, task: null, initialStatus: 'todo' })}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>{t('tasks.newTask')}</span>
-            </Button>
-          )}
-        </>
+        <TasksPageHeaderActions
+          activeBoardId={activeBoardId}
+          activeBoardMeta={activeBoardMeta}
+          activeBoardNodeCount={activeBoardNodeCount}
+          boards={boards}
+          topics={topics}
+          projects={projects}
+          readOnly={daemonReadonly}
+          hydrating={boardHydrating}
+          viewMode={viewMode}
+          openCount={openCount}
+          onSelectBoard={handleSelectBoard}
+          onChangeViewMode={setViewMode}
+          onJumpTopic={(tid) => navigate(`/topics?topic=${encodeURIComponent(tid)}`)}
+          onJumpProject={(pid) => navigate(buildBuildUrl(pid))}
+          onNewTask={() => setModalState({ open: true, task: null, initialStatus: 'todo' })}
+        />
       }
       toolbar={
         viewMode !== 'canvas' ? (
@@ -287,6 +263,20 @@ export function TasksPage() {
         ) : undefined
       }
     >
+      <AsyncState
+        isLoading={isLoading}
+        error={isError ? error : undefined}
+        onRetry={refetch}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+      {isPartialError && (
+        <PartialDataNotice
+          testId="tasks-partial-warning"
+          body={t('tasks.partialData')}
+          retryLabel={t('tasks.retryPartialData')}
+          onRetry={refetch}
+        />
+      )}
       {viewMode === 'canvas' ? (
         <SpatialCanvas
           key={activeBoardId}
@@ -356,6 +346,7 @@ export function TasksPage() {
           onOpenProject={(pid) => navigate(buildBuildUrl(pid))}
         />
       )}
+      </AsyncState>
     </PageFrame>
   )
 }

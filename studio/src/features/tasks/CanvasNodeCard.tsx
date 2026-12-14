@@ -1,25 +1,29 @@
-import { useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { Check, ChevronDown, ChevronRight, Circle } from 'lucide-react'
+import { useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { CanvasNodeDTO } from '../../api/endpoints/canvas'
 import type { ResearchDigestDTO } from '../../api/endpoints/research'
 import type { TaskDTO } from '../../api/endpoints/tasks'
 import type { TopicDTO } from '../../api/endpoints/topics'
 import type { AssetDTO } from '../../api/types.gen'
+import { getSwatchLabel } from '../../design/swatches'
+import { useI18nStore } from '../../i18n'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
-import { useM18SpacesT, type M18SpacesKey } from '../../i18n/m18SpacesCopy'
+import { useM18SpacesT } from '../../i18n/m18SpacesCopy'
 import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
+import { useCanvasCopyT } from './canvasCopy'
 import {
-  canvasTintBgOverlay,
-  canvasTintClasses,
+  canvasTint,
   effectiveNodeHeight,
   resolveNodeVariant,
   resolveNoteColor,
-  type CanvasNoteColor,
   type CanvasNodeVariant,
 } from './canvasHelpers'
 import { CanvasAudioNodeBody } from './CanvasAudioNodeBody'
+import { CanvasNodeFrameHeader } from './CanvasNodeFrameHeader'
+import { CanvasNodeHeaderRow } from './CanvasNodeHeaderRow'
 import { CanvasConnectPorts } from './CanvasConnectPorts'
 import { CanvasNodeBody } from './CanvasNodeBody'
+import { buildCanvasEntityPayload } from './canvasEntityPayload'
 import { resolveAssetMediaKind } from '../vault/media/mediaKind'
 
 export interface CanvasNodeCardProps {
@@ -51,15 +55,17 @@ export interface CanvasNodeCardProps {
   onInlineSaveNote: (node: CanvasNodeDTO, title: string, bodyMd: string) => void
   onToggleTaskDone?: (task: TaskDTO) => void
   onRunAgent?: (task: TaskDTO) => void
+  onSendToAgent?: (node: CanvasNodeDTO) => void
   onOpenNodeDetail: (node: CanvasNodeDTO) => void
+  onOpenAsset?: (assetId: string) => void
+  onOpenTaskId?: (taskId: string) => void
+  onOpenTopic?: (topicId: string) => void
+  assetTitleMap?: Record<string, string>
   onSetVariant?: (node: CanvasNodeDTO, variant: CanvasNodeVariant) => void
-}
-
-const NOTE_COLOR_LABEL_KEY: Record<CanvasNoteColor, M18SpacesKey> = {
-  cream: 'noteColorCream',
-  sage: 'noteColorSage',
-  mist: 'noteColorMist',
-  clay: 'noteColorClay',
+  /** Keyboard movement (#9): one grid cell per arrow press, `step * 4` with Shift. */
+  onNudge?: (node: CanvasNodeDTO, dx: number, dy: number) => void
+  onFocusNode?: (node: CanvasNodeDTO) => void
+  nudgeStep?: number
 }
 
 export function CanvasNodeCard({
@@ -86,12 +92,22 @@ export function CanvasNodeCard({
   onInlineSaveNote,
   onToggleTaskDone,
   onRunAgent,
+  onSendToAgent,
   onOpenNodeDetail,
+  onOpenAsset,
+  onOpenTaskId,
+  onOpenTopic,
+  assetTitleMap,
   onSetVariant,
+  onNudge,
+  onFocusNode,
+  nudgeStep = 16,
 }: CanvasNodeCardProps) {
   const { st } = useM13SpatialT()
   const spt = useM18SpacesT()
   const { m20t } = useM20CanvasT()
+  const locale = useI18nStore((s) => s.locale)
+  const ct = useCanvasCopyT()
   const draftKey = `${node.id}:${node.updated_at}`
   const [noteDraft, setNoteDraft] = useState<{ key: string; title: string; body: string }>({
     key: draftKey,
@@ -113,11 +129,16 @@ export function CanvasNodeCard({
   const isAudio =
     node.kind === 'asset' && linkedAsset ? resolveAssetMediaKind(linkedAsset) === 'audio' : false
   const height = effectiveNodeHeight(node)
-  const tint = canvasTintClasses(node.color, node.kind)
-  const tintBg = canvasTintBgOverlay(node.color, node.kind)
+  const tint = canvasTint(node.color, node.kind)
   const noteColor = resolveNoteColor(node.color, node.kind)
   const variant = resolveNodeVariant(node)
   const zIndex = isFrame ? Math.max(1, node.z_index) : 20 + Math.max(1, node.z_index)
+  const displayTitle =
+    linkedTask?.title || linkedAsset?.title || linkedTopic?.name || linkedDigest?.title || node.title
+  const entityPayload = useMemo(
+    () => buildCanvasEntityPayload(node, linkedTask, linkedAsset, linkedTopic, linkedDigest),
+    [linkedAsset, linkedDigest, linkedTask, linkedTopic, node],
+  )
 
   const ringClass = isConnectTarget || searchMatched
     ? 'ring-2 ring-[var(--signal)] ring-offset-2 ring-offset-[var(--bg-canvas)]'
@@ -125,9 +146,38 @@ export function CanvasNodeCard({
       ? 'ring-2 ring-[var(--signal)]'
       : ''
 
+  // Identity color comes from `design/swatches.ts` (never --ok / --signal / --danger), so a note
+  // keeps the same color family in all five themes.
+  const surfaceStyle = isFrame
+    ? { backgroundColor: 'var(--bg-surface)', borderColor: 'var(--line-strong)' }
+    : { backgroundColor: tint.surface, borderColor: tint.border }
+
   const surfaceClass = isFrame
-    ? `rounded-[18px] border border-[var(--line-strong)] ${tint.border} bg-[var(--bg-surface)]/45`
-    : `weft-sticky flex flex-col rounded-[14px] border ${tint.border} ${tint.surface} shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]`
+    ? 'rounded-[18px] border'
+    : 'weft-sticky flex flex-col rounded-[14px] border shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]'
+
+  const handleKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    // Ignore keys typed into the inline title / note editors inside the card.
+    if (e.target !== e.currentTarget) return
+    if (readOnly) return
+    const step = e.shiftKey ? nudgeStep * 4 : nudgeStep
+    const moves: Record<string, [number, number]> = {
+      ArrowLeft: [-step, 0],
+      ArrowRight: [step, 0],
+      ArrowUp: [0, -step],
+      ArrowDown: [0, step],
+    }
+    const delta = moves[e.key]
+    if (delta) {
+      e.preventDefault()
+      onNudge?.(node, delta[0], delta[1])
+      return
+    }
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      onFocusNode?.(node)
+    }
+  }
 
   return (
     <div
@@ -150,135 +200,73 @@ export function CanvasNodeCard({
         onOpenNodeDetail(node)
       }}
       onContextMenu={(e) => onContextMenuNode(e, node)}
-      style={{ left: node.x, top: node.y, width: node.w || 260, height, zIndex }}
+      onKeyDown={handleKeyDown}
+      onFocus={() => onFocusNode?.(node)}
+      tabIndex={0}
+      role="group"
+      aria-label={ct('cardAria', { title: displayTitle || node.kind })}
+      data-node-id={node.id}
+      style={{ ...surfaceStyle, left: node.x, top: node.y, width: node.w || 260, height, zIndex }}
       className={`group/node absolute select-none ${
-        animatePosition ? 'transition-[left,top,box-shadow] duration-200' : 'transition-shadow'
+        animatePosition
+          ? 'transition-[left,top,box-shadow] duration-[var(--dur-popover)]'
+          : 'transition-shadow duration-[var(--dur-popover)]'
       } ${surfaceClass} ${ringClass}`}
     >
-      {tintBg && (
+      {isFrame && tint.frameWash && (
         <div
-          className={`pointer-events-none absolute inset-0 ${
-            isFrame ? 'rounded-[17px]' : 'rounded-[13px]'
-          }`}
-          style={{ backgroundColor: tintBg, opacity: isFrame ? 0.35 : 1 }}
+          className="pointer-events-none absolute inset-0 rounded-[17px]"
+          style={{ backgroundColor: tint.frameWash }}
         />
       )}
 
       {isFrame ? (
-        <div className="relative z-10 flex h-full flex-col">
-          <div className="flex items-center justify-between gap-2 px-3 py-2">
-            <div className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink)] shadow-2xs">
-              <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: tint.dot }} />
-              <span className="truncate">{node.title || st('canvas.kindFrame')}</span>
-              {containedCount > 0 && (
-                <span className="rounded-full bg-[var(--bg-well)] px-1.5 font-mono text-[9.5px] tabular-nums text-[var(--ink-2)]">
-                  {spt('frameChildCount', { count: containedCount })}
-                </span>
-              )}
-            </div>
-            <button
-              type="button"
-              aria-label={st('canvas.toggleCollapse')}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation()
-                onToggleCollapse(node)
-              }}
-              className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--bg-surface)]/90 text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
-            >
-              {node.collapsed ? (
-                <ChevronRight className="h-3 w-3" />
-              ) : (
-                <ChevronDown className="h-3 w-3" />
-              )}
-            </button>
-          </div>
-          {!node.collapsed && node.body_md && (
-            <p className="px-3.5 text-[11px] text-[var(--ink-3)]">{node.body_md}</p>
-          )}
-        </div>
+        <CanvasNodeFrameHeader
+          title={node.title}
+          dot={tint.dot}
+          containedCount={containedCount}
+          collapsed={Boolean(node.collapsed)}
+          fallbackLabel={st('canvas.kindFrame')}
+          collapseAria={ct('toggleCollapseAria', { title: displayTitle || node.kind })}
+          bodyMd={node.body_md}
+          onToggleCollapse={() => onToggleCollapse(node)}
+        />
       ) : (
         <div className="relative z-10 flex h-full min-h-0 flex-col overflow-hidden p-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-1.5">
-              {node.kind === 'task' && linkedTask ? (
-                <button
-                  type="button"
-                  disabled={readOnly}
-                  data-testid={`canvas-task-toggle-${linkedTask.id}`}
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onToggleTaskDone?.(linkedTask)
-                  }}
-                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border cursor-pointer disabled:opacity-45 ${
-                    linkedTask.status === 'done'
-                      ? 'border-[var(--ok)] bg-[var(--ok)] text-white'
-                      : 'border-[var(--line-strong)] bg-[var(--bg-surface)] text-transparent hover:border-[var(--ink)]'
-                  }`}
-                >
-                  {linkedTask.status === 'done' ? (
-                    <Check className="h-2.5 w-2.5 stroke-[2.5]" />
-                  ) : (
-                    <Circle className="h-2.5 w-2.5" />
-                  )}
-                </button>
-              ) : (
-                <span
-                  className="h-2 w-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: tint.dot }}
-                  aria-label={
-                    isNote && noteColor
-                      ? spt('noteColorAria', { name: spt(NOTE_COLOR_LABEL_KEY[noteColor]) })
-                      : undefined
-                  }
-                />
-              )}
-
-              {isNote && !readOnly ? (
-                <input
-                  value={activeNoteTitle}
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onChange={(e) =>
-                    setNoteDraft({ key: draftKey, title: e.target.value, body: activeNoteBody })
-                  }
-                  onBlur={commitNoteIfChanged}
-                  className="min-w-0 flex-1 bg-transparent text-xs font-semibold text-[var(--ink)] focus:outline-none"
-                />
-              ) : (
-                <span
-                  className={`truncate text-xs font-semibold ${
-                    linkedTask?.status === 'done'
-                      ? 'text-[var(--ink-3)] line-through'
-                      : 'text-[var(--ink)]'
-                  }`}
-                >
-                  {linkedTask?.title ||
-                    linkedAsset?.title ||
-                    linkedTopic?.name ||
-                    linkedDigest?.title ||
-                    node.title}
-                </span>
-              )}
-            </div>
-
-            <button
-              type="button"
-              aria-label={st('canvas.toggleCollapse')}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation()
-                onToggleCollapse(node)
-              }}
-              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[var(--ink-3)] opacity-0 transition-opacity group-hover/node:opacity-100 hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-            >
-              {node.collapsed ? (
+          <CanvasNodeHeaderRow
+            node={node}
+            readOnly={readOnly}
+            isNote={isNote}
+            selected={selected}
+            dot={tint.dot}
+            noteColorLabel={
+              tint.swatch ? getSwatchLabel(tint.swatch.hex, locale) : undefined
+            }
+            noteColorAria={
+              tint.swatch
+                ? spt('noteColorAria', { name: getSwatchLabel(tint.swatch.hex, locale) })
+                : ''
+            }
+            displayTitle={displayTitle}
+            titleDraft={activeNoteTitle}
+            linkedTask={linkedTask}
+            entityPayload={entityPayload}
+            collapseAria={ct('toggleCollapseAria', { title: displayTitle || node.kind })}
+            onTitleChange={(next) =>
+              setNoteDraft({ key: draftKey, title: next, body: activeNoteBody })
+            }
+            onTitleBlur={commitNoteIfChanged}
+            onToggleTaskDone={onToggleTaskDone}
+            onToggleCollapse={() => onToggleCollapse(node)}
+            onSendToAgent={onSendToAgent ? () => onSendToAgent(node) : undefined}
+            renderCollapseIcon={() =>
+              node.collapsed ? (
                 <ChevronRight className="h-3 w-3" />
               ) : (
                 <ChevronDown className="h-3 w-3" />
-              )}
-            </button>
-          </div>
+              )
+            }
+          />
 
           {variant !== 'sticky' && !node.collapsed && (
             <div className="mt-1.5 flex items-center justify-between gap-1.5">
@@ -328,12 +316,16 @@ export function CanvasNodeCard({
                   linkedDigest={linkedDigest}
                   noteBody={activeNoteBody}
                   autoFocusNote={autoFocusNote}
+                  assetTitleMap={assetTitleMap}
                   onNoteAutoFocused={onNoteAutoFocused}
                   onNoteBodyChange={(body) =>
                     setNoteDraft({ key: draftKey, title: activeNoteTitle, body })
                   }
                   onNoteBlur={commitNoteIfChanged}
                   onRunAgent={onRunAgent}
+                  onOpenAsset={onOpenAsset}
+                  onOpenTaskId={onOpenTaskId}
+                  onOpenTopic={onOpenTopic}
                 />
               )}
             </div>
@@ -348,12 +340,12 @@ export function CanvasNodeCard({
       {!readOnly && !node.collapsed && (
         <button
           type="button"
-          aria-label="Resize card"
+          aria-label={ct('resizeAria')}
           data-testid={`canvas-resize-${node.id}`}
           onPointerDown={(e) => onStartResize(node, e)}
-          className="absolute right-1 bottom-1 z-30 h-3.5 w-3.5 rounded-[4px] opacity-0 transition-opacity group-hover/node:opacity-100 cursor-nwse-resize"
+          className="absolute right-0 bottom-0 z-30 flex h-11 w-11 items-end justify-end rounded-[4px] text-[var(--ink-3)] transition-opacity duration-[var(--dur-micro)] group-hover/node:opacity-100 focus-visible:opacity-100 md:h-4 md:w-4 md:opacity-0 cursor-nwse-resize"
         >
-          <svg viewBox="0 0 12 12" className="h-3 w-3 text-[var(--ink-3)]">
+          <svg viewBox="0 0 12 12" className="mb-1 mr-1 h-3 w-3" aria-hidden="true">
             <path
               d="M10 2 L2 10 M10 6 L6 10"
               stroke="currentColor"

@@ -44,8 +44,8 @@ export function AssetCardPreview({ asset, cardScale = 'md', density, frameless =
   const allTags = (asset.tags ?? []).map(formatTagLabel)
   const topTags = allTags.slice(0, isHero ? 4 : 2)
   const extraTagCount = Math.max(0, allTags.length - topTags.length)
-  const paletteMax = isHero ? 5 : 4
-  const palette = (asset.blob?.palette ?? []).slice(0, paletteMax)
+  // Captions surface at most five palette dots (#10), for every density.
+  const palette = (asset.blob?.palette ?? []).slice(0, 5)
 
   if (kind === 'image' || kind === 'video') {
     // Phones have no hover: the caption becomes a static row under the media instead of a scrim.

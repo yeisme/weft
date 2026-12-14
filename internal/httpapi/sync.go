@@ -41,6 +41,14 @@ func (s *Server) registerSync() {
 // loopback middleware still handles origin, body limits and token enforcement.
 func (s *Server) runtimeSecurity(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestID := strings.TrimSpace(r.Header.Get("X-Request-ID"))
+		if !validRequestID(requestID) {
+			requestID = newRequestID()
+		}
+		w.Header().Set("X-Request-ID", requestID)
+		if acceptsStudioV2(r.Header.Get("Accept")) {
+			w.Header().Set("X-Weft-Internal-Protocol", "v2")
+		}
 		path := r.URL.Path
 		remote := s.runtime.Mode == "headless"
 		if remote && !isAllowedHost(r.Host) {
@@ -60,7 +68,8 @@ func (s *Server) runtimeSecurity(next http.Handler) http.Handler {
 				if r.Method == http.MethodOptions {
 					w.Header().Set("Access-Control-Allow-Origin", origin)
 					w.Header().Set("Access-Control-Allow-Credentials", "true")
-					w.Header().Set("Access-Control-Allow-Headers", "Content-Type, If-Match, Idempotency-Key, X-Weft-Token, Last-Event-ID")
+					w.Header().Set("Access-Control-Expose-Headers", "ETag, X-Request-ID")
+					w.Header().Set("Access-Control-Allow-Headers", "Accept, Content-Type, If-Match, Idempotency-Key, X-Request-ID, X-Weft-Token, X-Weft-Share-Passcode, Last-Event-ID")
 					w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 					w.WriteHeader(204)
 					return
@@ -115,7 +124,7 @@ func (s *Server) runtimeSecurity(next http.Handler) http.Handler {
 		if pairing || verified {
 			r = r.WithContext(context.WithValue(r.Context(), protocolAuthKey{}, true))
 		}
-		public := callback || path == "/api/v1/health" || path == "/api/v1/auth/session" || path == "/api/v1/auth/status" || path == "/api/v1/auth/logout" || path == "/api/v1/license/status"
+		public := callback || path == "/api/v1/health" || path == "/api/v1/auth/session" || path == "/api/v1/auth/status" || path == "/api/v1/auth/logout" || path == "/api/v1/license/status" || strings.HasPrefix(path, "/api/v1/public/shares/")
 		if (remote || m15) && s.requireAuth && strings.HasPrefix(path, "/api/") && !public && r.Method != http.MethodOptions && !s.auth.AuthenticateRequest(r) {
 			writeErrorCode(w, domain.ErrForbiddenOrigin, "authentication required", nil)
 			return

@@ -184,6 +184,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  // Canvas viewport memory (#6) is per board in localStorage; keep tests independent.
+  window.localStorage.clear()
 })
 
 describe('TasksPage (/tasks) — Infinite Spatial Canvas & Compact Checklist', () => {
@@ -329,7 +331,8 @@ describe('TasksPage (/tasks) — Infinite Spatial Canvas & Compact Checklist', (
     expect(screen.getByTestId('tasks-view-canvas')).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByTestId('tasks-view-checklist')).toHaveTextContent('紧凑清单')
 
-    // Inline sticky note save on blur
+    // Inline sticky note save on blur (click view mode to enter inline edit mode)
+    fireEvent.click(screen.getByTestId('canvas-note-view-cn_note_1'))
     const noteArea = screen.getByTestId('canvas-note-textarea-cn_note_1')
     fireEvent.change(noteArea, { target: { value: '更新后的空间便签结论' } })
     fireEvent.blur(noteArea)

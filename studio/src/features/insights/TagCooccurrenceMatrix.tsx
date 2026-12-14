@@ -205,6 +205,7 @@ export function TagCooccurrenceMatrix({ pairs, onSelectPair }: TagCooccurrenceMa
                       type="button"
                       data-testid={`cooccurrence-cell-${row}-${col}`}
                       disabled={count === 0}
+                      aria-label={ct('charts.cooccurrencePair', { a: row, b: col, count })}
                       title={
                         count > 0
                           ? ct('charts.cooccurrencePair', { a: row, b: col, count })
@@ -221,7 +222,7 @@ export function TagCooccurrenceMatrix({ pairs, onSelectPair }: TagCooccurrenceMa
                       onClick={() => {
                         if (count > 0) onSelectPair(row, col)
                       }}
-                      className={`flex h-7 items-center justify-center rounded-[6px] border font-mono text-[10px] tabular-nums transition-all duration-150 ${
+                      className={`flex h-7 items-center justify-center rounded-[6px] border font-mono text-[10px] tabular-nums transition-all duration-[var(--dur-micro)] ${
                         isSelf
                           ? 'border-transparent bg-[var(--bg-well)]'
                           : count > 0

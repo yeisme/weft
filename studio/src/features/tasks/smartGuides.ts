@@ -1,13 +1,16 @@
 import type { CanvasNodeDTO } from '../../api/endpoints/canvas'
-import { effectiveNodeHeight } from './canvasHelpers'
+import { CANVAS_GUIDE_TOLERANCE_PX, effectiveNodeHeight } from './canvasHelpers'
 
 /**
  * Magnetic alignment guides (#33, FigJam-style). While dragging, the moved nodes' left / center /
  * right x-edges and top / center / bottom y-edges are compared with every other node in view.
  * An edge within `SNAP_TOLERANCE_SCREEN_PX` (screen pixels) of a target edge produces a 1px
  * `--signal` guide line and the whole drag delta is nudged so the edges coincide.
+ *
+ * The tolerance is derived from the shared 16px grid step (`canvasHelpers`), so guides engage on
+ * the same rhythm as the dot lattice and `snapCoord` instead of inventing a second spacing.
  */
-export const SNAP_TOLERANCE_SCREEN_PX = 6
+export const SNAP_TOLERANCE_SCREEN_PX = CANVAS_GUIDE_TOLERANCE_PX
 
 export type GuideAxis = 'x' | 'y'
 

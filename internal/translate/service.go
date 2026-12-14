@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -252,9 +254,10 @@ func (s *Service) Run(ctx context.Context, req apitypes.TranslateRunRequest) (ap
 func (s *Service) translateFieldsRemote(ctx context.Context, targetLocale, agentID, providerID string, fields map[string]string) (map[string]string, string, bool) {
 	rawIn, _ := json.Marshal(fields)
 	sys := fmt.Sprintf(
-		"You are a precise technical and editorial translator. Translate all JSON string values into %s. "+
+		"You are a precise technical and editorial translator. Translate each field into %s. "+
 			"STRICT RULE: Keep every [[WEFT_KEEP_N]] placeholder token verbatim and untouched. "+
-			"Return ONLY a valid JSON object with the exact same keys.",
+			"Return each field wrapped exactly in <weft-field name=\"FIELD\">...translated content...</weft-field> tags. "+
+			"Return the same field names and no commentary.",
 		targetLocale,
 	)
 	userPrompt := string(rawIn)
@@ -273,7 +276,15 @@ func (s *Service) translateFieldsRemote(ctx context.Context, targetLocale, agent
 	if rawOut == "" {
 		return nil, "", false
 	}
-	parsed, ok := parseJSONStringMap(rawOut)
+	keys := make([]string, 0, len(fields))
+	for key := range fields {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	parsed, ok := parseTaggedFieldMap(rawOut, keys...)
+	if !ok {
+		parsed, ok = parseJSONStringMap(rawOut)
+	}
 	if !ok {
 		return nil, "", false
 	}
@@ -288,6 +299,7 @@ func (s *Service) tryBYOK(ctx context.Context, providerID, system, prompt string
 	if err != nil {
 		return "", false
 	}
+	sort.SliceStable(providers, func(i, j int) bool { return providers[i].IsDefault && !providers[j].IsDefault })
 	for _, p := range providers {
 		if providerID != "" && p.ID != providerID {
 			continue
@@ -297,17 +309,43 @@ func (s *Service) tryBYOK(ctx context.Context, providerID, system, prompt string
 			continue
 		}
 		if key == "" && p.Kind != "openai_compatible" {
-			if providerID != "" || p.IsDefault {
-				return "", false
-			}
 			continue
 		}
 		if reply, err := (agent.Runner{Client: s.httpClient}).Complete(ctx, p.AgentProvider, key, "", system, prompt); err == nil && reply != "" {
 			return reply, true
 		}
-		return "", false
 	}
 	return "", false
+}
+
+var taggedFieldRe = regexp.MustCompile(`(?s)<weft-field\s+name=["']([^"']+)["']\s*>(.*?)</weft-field\s*>`)
+
+func parseTaggedFieldMap(raw string, expectedKeys ...string) (map[string]string, bool) {
+	matches := taggedFieldRe.FindAllStringSubmatch(raw, -1)
+	if len(matches) == 0 {
+		return nil, false
+	}
+	allowed := make(map[string]struct{}, len(expectedKeys))
+	for _, key := range expectedKeys {
+		allowed[key] = struct{}{}
+	}
+	out := make(map[string]string, len(matches))
+	for _, match := range matches {
+		key := strings.TrimSpace(match[1])
+		if _, ok := allowed[key]; !ok {
+			return nil, false
+		}
+		if _, duplicate := out[key]; duplicate {
+			return nil, false
+		}
+		out[key] = strings.Trim(match[2], "\r\n")
+	}
+	for _, key := range expectedKeys {
+		if _, ok := out[key]; !ok {
+			return nil, false
+		}
+	}
+	return out, true
 }
 
 func parseJSONStringMap(raw string) (map[string]string, bool) {

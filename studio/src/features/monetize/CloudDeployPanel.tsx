@@ -73,9 +73,10 @@ export function CloudDeployPanel({ projects, readOnly }: CloudDeployPanelProps) 
   })
 
   const providers = useMemo(() => {
+    if (providersQuery.isError) return []
     const raw = providersQuery.data?.items
     return raw && raw.length > 0 ? raw : [...FALLBACK_PROVIDERS]
-  }, [providersQuery.data?.items])
+  }, [providersQuery.data?.items, providersQuery.isError])
 
   const history = useMemo(() => historyQuery.data?.items ?? [], [historyQuery.data?.items])
   const projectsById = useMemo(() => {
@@ -88,6 +89,7 @@ export function CloudDeployPanel({ projects, readOnly }: CloudDeployPanelProps) 
   const selectedProviderStatus = providers.find((p) => p.provider === provider)
   const cloudUnconnected =
     provider !== 'bundle' && Boolean(selectedProviderStatus && !selectedProviderStatus.connected)
+  const providerDataUnavailable = providersQuery.isError && provider !== 'bundle'
 
   useEffect(() => {
     return subscribeDeploySSE((evt) => {
@@ -124,8 +126,8 @@ export function CloudDeployPanel({ projects, readOnly }: CloudDeployPanelProps) 
         filename: slug ? `${slug}-deploy.zip` : 'weft-creator-hub.zip',
       })
       pushToast({ tone: 'success', title: t('deploy.zipDownloadedToast') })
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('deploy.actionError') })
     } finally {
       setDownloadingZip(false)
     }
@@ -163,8 +165,8 @@ export function CloudDeployPanel({ projects, readOnly }: CloudDeployPanelProps) 
       } else {
         pushToast({ tone: 'success', title: t('deploy.deploySuccessToast', { provider: providerName(runProvider) }) })
       }
-    } catch (err) {
-      pushToast({ tone: 'error', title: err instanceof Error ? err.message : String(err) })
+    } catch {
+      pushToast({ tone: 'error', title: t('deploy.actionError') })
     } finally {
       setDeploying(false)
     }
@@ -196,8 +198,14 @@ export function CloudDeployPanel({ projects, readOnly }: CloudDeployPanelProps) 
               onChanged={() => invalidateDeploy()}
             />
           ))}
-        </div>
-      </section>
+        </div>{providersQuery.isError && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[var(--danger-border)] bg-[var(--danger-bg)]/45 px-3 py-2 text-[11px] text-[var(--danger)]">
+            <span>{t('deploy.providersError')}</span>
+            <Button size="xs" variant="secondary" onClick={() => void providersQuery.refetch()}>
+              {t('monetize.retry')}
+            </Button>
+          </div>
+        )}</section>
 
       <section
         data-testid="deploy-composer"
@@ -303,7 +311,9 @@ export function CloudDeployPanel({ projects, readOnly }: CloudDeployPanelProps) 
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-3.5">
           <div className="text-[11px] text-[var(--ink-2)]">
-            {cloudUnconnected ? (
+            {providerDataUnavailable ? (
+              <span className="text-[var(--danger)]">{t('deploy.providersError')}</span>
+            ) : cloudUnconnected ? (
               <span className="text-[var(--star)]">
                 {t('deploy.noAccountWarn', { provider: providerName(provider as DeployProviderId) })}
               </span>
@@ -315,7 +325,7 @@ export function CloudDeployPanel({ projects, readOnly }: CloudDeployPanelProps) 
             <Button
               size="md"
               variant="primary"
-              disabled={deploying || cloudUnconnected || (targetKind === 'project' && !activeProjectId)}
+              disabled={deploying || cloudUnconnected || providerDataUnavailable || (targetKind === 'project' && !activeProjectId)}
               data-testid="deploy-run-btn"
               onClick={() => void handleDeploy()}
             >
@@ -368,6 +378,8 @@ export function CloudDeployPanel({ projects, readOnly }: CloudDeployPanelProps) 
 
       <DeployHistoryCard
         history={history}
+        error={historyQuery.error}
+        onRetry={() => void historyQuery.refetch()}
         projectsById={projectsById}
         readOnly={readOnly}
         deploying={deploying}

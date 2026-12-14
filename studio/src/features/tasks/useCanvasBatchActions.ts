@@ -2,7 +2,9 @@ import { useCallback } from 'react'
 import type { BatchLayoutItem, CanvasNodeDTO, UpdateCanvasNodeRequest } from '../../api/endpoints/canvas'
 import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
 import { useUIStore } from '../../state/ui'
+import { dispatchRegisterUndo } from '../../state/undoStore'
 import { computeArrangeLayout, type CanvasArrangeMode } from './canvasArrange'
+import { useCanvasCopyT } from './canvasCopy'
 import {
   resolveNodeVariant,
   snapCoord,
@@ -16,10 +18,10 @@ export interface UseCanvasBatchActionsOptions {
   readOnly: boolean
   setSelectedIds: (next: Set<string>) => void
   applyLocalNodes: (updater: (prev: CanvasNodeDTO[]) => CanvasNodeDTO[]) => void
-  commitGeometryMove: (before: BatchLayoutItem[], after: BatchLayoutItem[]) => void
-  patchNode: (node: CanvasNodeDTO, body: UpdateCanvasNodeRequest) => Promise<void>
-  duplicateNode: (node: CanvasNodeDTO) => Promise<void>
-  removeNodes: (targets: readonly CanvasNodeDTO[]) => Promise<void>
+  commitGeometryMove: (before: BatchLayoutItem[], after: BatchLayoutItem[]) => Promise<boolean>
+  patchNode: (node: CanvasNodeDTO, body: UpdateCanvasNodeRequest) => Promise<boolean>
+  duplicateNode: (node: CanvasNodeDTO) => Promise<boolean>
+  removeNodes: (targets: readonly CanvasNodeDTO[]) => Promise<boolean>
 }
 
 export function useCanvasBatchActions({
@@ -34,6 +36,7 @@ export function useCanvasBatchActions({
   removeNodes,
 }: UseCanvasBatchActionsOptions) {
   const { m20t } = useM20CanvasT()
+  const ct = useCanvasCopyT()
   const pushToast = useUIStore((s) => s.pushToast)
 
   const getSelectedNodes = useCallback(
@@ -42,36 +45,72 @@ export function useCanvasBatchActions({
   )
 
   const handleArrangeMode = useCallback(
-    (mode: CanvasArrangeMode) => {
+    async (mode: CanvasArrangeMode) => {
       if (readOnly || nodes.length === 0) return
-      const before: BatchLayoutItem[] = nodes.map((n) => ({ id: n.id, x: n.x, y: n.y }))
+      const before: BatchLayoutItem[] = nodes.map((n) => ({
+        id: n.id,
+        x: n.x,
+        y: n.y,
+        w: n.w,
+        h: n.h,
+      }))
       const after = computeArrangeLayout(mode, nodes)
       const byId = new Map(after.map((item) => [item.id, item]))
+      // Frames may also report a grown w/h (#5), so both geometry axes are applied here.
       applyLocalNodes((prev) =>
         prev.map((n) => {
           const hit = byId.get(n.id)
-          return hit ? { ...n, x: hit.x ?? n.x, y: hit.y ?? n.y } : n
+          if (!hit) return n
+          return {
+            ...n,
+            x: hit.x ?? n.x,
+            y: hit.y ?? n.y,
+            w: hit.w ?? n.w,
+            h: hit.h ?? n.h,
+          }
         }),
       )
-      commitGeometryMove(before, after)
+      if (!(await commitGeometryMove(before, after))) return
       pushToast({ tone: 'success', title: m20t('canvas.arrangeDone', { count: after.length }) })
     },
     [applyLocalNodes, commitGeometryMove, m20t, nodes, pushToast, readOnly],
   )
 
   const handleBatchColor = useCallback(
-    (color: CanvasNoteColor) => {
+    async (color: CanvasNoteColor) => {
       if (readOnly) return
       const selected = getSelectedNodes()
-      for (const n of selected) {
-        void patchNode(n, { color })
+      if (selected.length === 0) return
+      const previous = selected.map((n) => ({ id: n.id, color: n.color }))
+      const results = await Promise.all(selected.map((n) => patchNode(n, { color })))
+      const failed = results.filter((ok) => !ok).length
+      if (failed > 0) {
+        pushToast({ tone: 'warning', title: ct('batchColorFailed', { count: failed }) })
+        return
       }
+      pushToast({ tone: 'success', title: ct('batchColorToast', { count: selected.length }) })
+      dispatchRegisterUndo({
+        label: ct('batchColorUndo', { count: selected.length }),
+        scope: 'canvas',
+        undo: async () => {
+          for (const prev of previous) {
+            const node = nodes.find((n) => n.id === prev.id)
+            if (node) await patchNode(node, { color: prev.color ?? '' })
+          }
+        },
+        redo: async () => {
+          for (const prev of previous) {
+            const node = nodes.find((n) => n.id === prev.id)
+            if (node) await patchNode(node, { color })
+          }
+        },
+      })
     },
-    [getSelectedNodes, patchNode, readOnly],
+    [ct, getSelectedNodes, nodes, patchNode, pushToast, readOnly],
   )
 
   const handleBatchAlign = useCallback(
-    (axis: 'left' | 'top') => {
+    async (axis: 'left' | 'top') => {
       if (readOnly) return
       const selected = getSelectedNodes()
       if (selected.length < 2) return
@@ -92,7 +131,7 @@ export function useCanvasBatchActions({
           return hit ? { ...n, x: hit.x ?? n.x, y: hit.y ?? n.y } : n
         }),
       )
-      commitGeometryMove(before, after)
+      if (!(await commitGeometryMove(before, after))) return
       pushToast({
         tone: 'success',
         title: m20t('canvas.batchAlignedToast', { count: selected.length }),
@@ -105,14 +144,14 @@ export function useCanvasBatchActions({
     if (readOnly) return
     const selected = getSelectedNodes()
     if (selected.length === 0) return
-    for (const n of selected) {
-      await duplicateNode(n)
+    const results = await Promise.all(selected.map((n) => duplicateNode(n)))
+    const failed = results.filter((ok) => !ok).length
+    if (failed > 0) {
+      pushToast({ tone: 'warning', title: ct('batchDuplicateFailed', { count: failed }) })
+      return
     }
-    pushToast({
-      tone: 'success',
-      title: m20t('canvas.batchDuplicatedToast', { count: selected.length }),
-    })
-  }, [duplicateNode, getSelectedNodes, m20t, pushToast, readOnly])
+    pushToast({ tone: 'success', title: m20t('canvas.batchDuplicatedToast', { count: selected.length }) })
+  }, [ct, duplicateNode, getSelectedNodes, m20t, pushToast, readOnly])
 
   const handleBatchDelete = useCallback(() => {
     if (readOnly) return

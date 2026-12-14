@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { getAsset, listAssets, listCollections } from '../../api/endpoints/vault'
 import type { AssetSortMode } from '../../api/types.gen'
@@ -35,12 +35,14 @@ export function useLibraryPageData() {
   const assetsQuery = useQuery({
     queryKey: queryKeys.vaultAssets(listParams),
     queryFn: ({ signal }) => listAssets(listParams, signal),
+    placeholderData: keepPreviousData,
   })
 
   const foldersQuery = useQuery({
     queryKey: queryKeys.vaultCollections('folder'),
     queryFn: ({ signal }) => listCollections({ kind: 'folder' }, signal),
     staleTime: 30_000,
+    retry: false,
   })
 
   useEffect(() => {
@@ -52,6 +54,7 @@ export function useLibraryPageData() {
   const items = useMemo(() => assetsQuery.data?.items ?? [], [assetsQuery.data?.items])
   const total = assetsQuery.data?.total ?? items.length
   const folders = foldersQuery.data?.items ?? []
+  const assetListBlocked = assetsQuery.isError && items.length === 0
 
   const updateUrl = useCallback(
     (patch: Partial<ReturnType<typeof parseLibraryUrlParams>>) => {
@@ -77,6 +80,20 @@ export function useLibraryPageData() {
     total,
     folders,
     isLoading: assetsQuery.isLoading,
+    isError: assetListBlocked,
+    error: assetsQuery.error ?? foldersQuery.error,
+    isPartialError: assetsQuery.isError && items.length > 0,
+    isFoldersError: foldersQuery.isError,
+    refetch: () => {
+      void assetsQuery.refetch()
+      void foldersQuery.refetch()
+    },
+    retryAssets: () => {
+      void assetsQuery.refetch()
+    },
+    retryFolders: () => {
+      void foldersQuery.refetch()
+    },
     lightboxAsset,
     lightboxIndex,
     loadMore: () => setLimit((n) => n + PAGE_SIZE),

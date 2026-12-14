@@ -6,6 +6,7 @@ import { StudioRoutes } from '../../app/AppRoutes'
 import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { ResearchWatchPanel } from './ResearchWatchPanel'
 
 const MOCK_TOPICS = [
   {
@@ -713,5 +714,126 @@ describe('TopicsPage (/topics) & Cross-Entity TagPreviewDrawer', () => {
     await waitFor(() => {
       expect(screen.getByTestId('spatial-canvas')).toHaveAttribute('data-board-id', 'topic:top_1')
     })
+  })
+})
+
+describe('ResearchWatchPanel recovery states', () => {
+  it('distinguishes unavailable watches and digests from empty results and retries each query', async () => {
+    const requests: string[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      requests.push(url)
+      if (url.includes('/research/watches')) {
+        return new Response(JSON.stringify({ error: 'watches unavailable' }), { status: 503 })
+      }
+      if (url.includes('/research/digests')) {
+        return new Response(JSON.stringify({ error: 'digests unavailable' }), { status: 503 })
+      }
+      return new Response(JSON.stringify({ items: [] }), { status: 200 })
+    })
+    const qc = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <ResearchWatchPanel
+            targetKind="topic"
+            targetId="top_1"
+            defaultName="Swiss editorial watch"
+            assetsById={new Map()}
+            readOnly={false}
+            onOpenAsset={vi.fn()}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId('research-watches-error')).toBeInTheDocument()
+      expect(screen.getByTestId('research-digests-error')).toBeInTheDocument()
+    })
+
+    const retryButtons = screen.getAllByText('重试')
+    expect(retryButtons).toHaveLength(2)
+    fireEvent.click(retryButtons[0])
+    fireEvent.click(retryButtons[1])
+    expect(requests.filter((url) => url.includes('/research/')).length).toBeGreaterThanOrEqual(2)
+  })
+})
+
+describe('Topic card bento interactions (M21 §3B)', () => {
+  it('routes into the topic workspace when the card body is clicked and shows a labelled paused research status', async () => {
+    const pausedWatch = {
+      id: 'wch_paused',
+      target_kind: 'topic',
+      target_id: 'top_1',
+      name: '暂停的监控',
+      urls: [],
+      keywords: [],
+      prompt: '',
+      schedule: 'daily',
+      enabled: false,
+      last_status: 'idle',
+      unread_count: 3,
+      created_at: '2026-12-08T00:00:00Z',
+      updated_at: '2026-12-08T00:00:00Z',
+    }
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.startsWith('/api/v1/auth/status')) {
+        return new Response(
+          JSON.stringify({ auth_required: false, authenticated: true, readonly_mode: false }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.startsWith('/api/v1/research/watches')) {
+        return new Response(JSON.stringify({ items: [pausedWatch] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.startsWith('/api/v1/topics')) {
+        return new Response(JSON.stringify({ items: MOCK_TOPICS }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.startsWith('/api/v1/tasks')) {
+        return new Response(JSON.stringify({ items: MOCK_TASKS }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (url.startsWith('/api/v1/vault/assets')) {
+        return new Response(JSON.stringify({ items: MOCK_ASSETS, total: 1 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    const qc = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/topics']}>
+          <StudioRoutes />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    await waitFor(() => expect(screen.getByTestId('topic-card-top_1')).toBeInTheDocument())
+    const status = await screen.findByTestId('topic-research-dot-top_1')
+    // Never colour alone: the dot always carries a visible text label and an accessible name.
+    expect(status).toHaveAttribute('data-status', 'paused')
+    expect(status).toHaveAccessibleName('研究监控已暂停')
+    expect(status).toHaveTextContent('研究监控已暂停')
+
+    // Click the card body (a non-button region) to enter the existing topic destination.
+    fireEvent.click(screen.getByText('从色彩、版面到导出产品包的完整模块协作'))
+    await waitFor(() => expect(screen.getByTestId('topic-module-workspace')).toBeInTheDocument())
   })
 })

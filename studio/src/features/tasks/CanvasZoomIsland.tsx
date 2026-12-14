@@ -49,7 +49,7 @@ export function CanvasZoomIsland({
   const pct = Math.round(zoom * 100)
 
   const iconBtn =
-    'flex h-11 w-11 md:h-8 md:w-8 shrink-0 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] active:scale-[0.98] cursor-pointer'
+    'flex h-11 w-11 md:h-8 md:w-8 shrink-0 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors duration-[var(--dur-micro)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] active:scale-[0.98] cursor-pointer'
 
   return (
     <div
@@ -89,7 +89,7 @@ export function CanvasZoomIsland({
           title={spt('zoomIslandReset')}
           aria-label={spt('zoomIslandReset')}
           onClick={onZoomReset}
-          className="min-w-[44px] md:min-w-[40px] shrink-0 rounded-full py-2 md:py-0 text-center font-mono text-[11px] font-medium tabular-nums text-[var(--ink)] hover:bg-[var(--bg-hover)] cursor-pointer"
+          className="min-w-[44px] md:min-w-[40px] shrink-0 rounded-full py-2 md:py-0 text-center font-mono text-[11px] font-medium tabular-nums text-[var(--ink)] transition-colors duration-[var(--dur-micro)] hover:bg-[var(--bg-hover)] cursor-pointer"
         >
           {spt(ZOOM_PCT_ARIA, { percent: pct })}
         </button>

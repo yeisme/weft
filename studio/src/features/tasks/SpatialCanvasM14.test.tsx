@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StudioRoutes } from '../../app/AppRoutes'
+import { PAPER_SWATCHES } from '../../design/swatches'
 import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
@@ -312,6 +313,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  window.localStorage.clear()
 })
 
 describe('Spatial Canvas M14 — Multi-Board, Hydration, Tidy Layout, Search & Export', () => {
@@ -433,8 +435,10 @@ describe('Spatial Canvas M14 — Multi-Board, Hydration, Tidy Layout, Search & E
     expect(createCall).toBeDefined()
     const payload = createCall?.body as { kind: string; x: number; y: number; color: string }
     expect(payload.kind).toBe('note')
-    // #34 persistence contract: new sticky notes carry a paper sticky token (cream|sage|mist|clay)
-    expect(payload.color).toBe('cream')
+    // #7 identity contract: new sticky notes carry a `design/swatches.ts` swatch id (never a
+    // semantic --ok/--signal/--danger token), so the note keeps its color in every theme.
+    expect(payload.color).toBe('ochre')
+    expect(PAPER_SWATCHES.some((s) => s.id === payload.color)).toBe(true)
     expect(Math.abs(payload.x % 16)).toBe(0)
     expect(Math.abs(payload.y % 16)).toBe(0)
 
@@ -574,6 +578,8 @@ describe('Spatial Canvas M14 — Multi-Board, Hydration, Tidy Layout, Search & E
     const menu = screen.getByTestId('canvas-export-menu')
     expect(menu.className).toContain('bg-[var(--bg-surface)]')
     expect(menu.className).toContain('z-[82]')
+    expect(menu.className).toContain('top-full')
+    expect(menu.className).toContain('mt-2')
 
     fireEvent.click(screen.getByTestId('canvas-export-markdown-btn'))
     await waitFor(() => {

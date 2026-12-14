@@ -32,8 +32,6 @@ function isEditable(target: EventTarget | null): boolean {
   return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable
 }
 
-const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error))
-
 interface UseGlobalUndoRedoOptions {
   daemonReadonly: boolean
   searchInputRef: RefObject<HTMLInputElement | null>
@@ -75,8 +73,8 @@ export function useGlobalUndoRedo({
       try {
         const undone = await stack.undo()
         if (undone) pushToast({ tone: 'success', title: t('undo.undidToast', { label: undone.label }) })
-      } catch (error) {
-        pushToast({ tone: 'error', title: errorMessage(error) })
+      } catch {
+        pushToast({ tone: 'error', title: t('common.actionFailed') })
       }
       return
     }
@@ -92,7 +90,7 @@ export function useGlobalUndoRedo({
       if (!undoBanner && isWeftAPIError(error) && error.status === 404) {
         pushToast({ tone: 'info', title: t('library.nothingToUndo') })
       } else {
-        pushToast({ tone: 'error', title: errorMessage(error) })
+        pushToast({ tone: 'error', title: t('common.actionFailed') })
       }
     } finally {
       setUndoing(false)
@@ -110,8 +108,8 @@ export function useGlobalUndoRedo({
     try {
       const redone = await stack.redo()
       if (redone) pushToast({ tone: 'success', title: t('undo.redidToast', { label: redone.label }) })
-    } catch (error) {
-      pushToast({ tone: 'error', title: errorMessage(error) })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
   }, [daemonReadonly, pushToast, t])
 

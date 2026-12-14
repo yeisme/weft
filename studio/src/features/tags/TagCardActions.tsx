@@ -27,7 +27,7 @@ export function TagCardActions({
   const { ct } = useCraftT()
 
   return (
-    <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center gap-0.5 rounded-[7px] bg-[var(--bg-surface)]/95 pl-2 opacity-0 backdrop-blur-xs transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
+    <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center gap-0.5 rounded-[7px] bg-[var(--bg-surface)]/95 pl-2 opacity-0 backdrop-blur-xs transition-opacity duration-[var(--dur-micro)] group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
       <button
         type="button"
         title={ct('tags.filterTag')}
@@ -36,7 +36,7 @@ export function TagCardActions({
           e.stopPropagation()
           onFilter()
         }}
-        className="rounded-[6px] p-1 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+        className="rounded-[6px] p-1 max-md:min-h-11 max-md:min-w-11 max-md:inline-flex max-md:items-center max-md:justify-center text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
       >
         <Filter className="h-3 w-3" />
       </button>
@@ -50,7 +50,7 @@ export function TagCardActions({
               e.stopPropagation()
               void onTogglePin()
             }}
-            className={`rounded-[6px] p-1 cursor-pointer ${
+            className={`rounded-[6px] p-1 max-md:min-h-11 max-md:min-w-11 max-md:inline-flex max-md:items-center max-md:justify-center cursor-pointer ${
               tag.pinned
                 ? 'text-[var(--star)] hover:bg-[var(--bg-hover)]'
                 : 'text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
@@ -66,7 +66,7 @@ export function TagCardActions({
               e.stopPropagation()
               onRename()
             }}
-            className="rounded-[6px] p-1 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+            className="rounded-[6px] p-1 max-md:min-h-11 max-md:min-w-11 max-md:inline-flex max-md:items-center max-md:justify-center text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
           >
             <Pencil className="h-3 w-3" />
           </button>
@@ -78,7 +78,7 @@ export function TagCardActions({
               e.stopPropagation()
               onMerge()
             }}
-            className="rounded-[6px] p-1 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+            className="rounded-[6px] p-1 max-md:min-h-11 max-md:min-w-11 max-md:inline-flex max-md:items-center max-md:justify-center text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
           >
             <GitMerge className="h-3 w-3" />
           </button>
@@ -90,7 +90,7 @@ export function TagCardActions({
               e.stopPropagation()
               void onDelete()
             }}
-            className="rounded-[6px] p-1 text-[var(--ink-3)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] cursor-pointer"
+            className="rounded-[6px] p-1 max-md:min-h-11 max-md:min-w-11 max-md:inline-flex max-md:items-center max-md:justify-center text-[var(--ink-3)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] cursor-pointer"
           >
             <Trash2 className="h-3 w-3" />
           </button>

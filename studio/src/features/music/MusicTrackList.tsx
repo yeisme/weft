@@ -1,10 +1,13 @@
 import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Music2 } from 'lucide-react'
 import type { AudioTrackDTO } from '../../api/endpoints/audio'
 import { useIsMobile } from '../../app/useIsMobile'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { useMusicMobileT } from '../../i18n/m17MusicMobileCopy'
+import { useM18MusicT } from '../../i18n/m18MusicCopy'
 import { useAudioPlayerStore } from '../../state/audioPlayerStore'
+import { formatAudioCueMarkdown, insertOrCopyAudioCue } from './musicCreatorActions'
 import { MusicTrackRow } from './MusicTrackRow'
 import { TrackActionsSheet } from './TrackActionsSheet'
 
@@ -14,6 +17,7 @@ interface MusicTrackListProps {
   numbering?: 'index' | 'track'
   onAddToPlaylist: (track: AudioTrackDTO) => void
   onInspect: (track: AudioTrackDTO) => void
+  onQuoteTrack?: (track: AudioTrackDTO) => void
 }
 
 export function MusicTrackList({
@@ -21,8 +25,11 @@ export function MusicTrackList({
   numbering = 'index',
   onAddToPlaylist,
   onInspect,
+  onQuoteTrack,
 }: MusicTrackListProps) {
+  const qc = useQueryClient()
   const t = useMusicMobileT()
+  const tM18 = useM18MusicT()
   const isMobile = useIsMobile()
   const current = useAudioPlayerStore((state) => state.currentTrack())
   const playing = useAudioPlayerStore((state) => state.playing)
@@ -32,6 +39,14 @@ export function MusicTrackList({
     const player = useAudioPlayerStore.getState()
     if (player.currentTrack()?.asset_id === track.asset_id) player.togglePlay()
     else player.playTrack(track, [...tracks])
+  }
+
+  const quoteTrack = (track: AudioTrackDTO) => {
+    if (onQuoteTrack) {
+      onQuoteTrack(track)
+      return
+    }
+    void insertOrCopyAudioCue(formatAudioCueMarkdown(track), track.title, { qc, t: tM18 })
   }
 
   if (tracks.length === 0) {
@@ -59,6 +74,7 @@ export function MusicTrackList({
               playing={playing}
               isMobile={isMobile}
               onPlay={() => playRow(track)}
+              onQuote={() => quoteTrack(track)}
               onOpenActions={() => setActionTrack(track)}
               onAddToPlaylist={() => onAddToPlaylist(track)}
               onInspect={() => onInspect(track)}

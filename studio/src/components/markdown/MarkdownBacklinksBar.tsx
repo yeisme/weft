@@ -92,13 +92,37 @@ export function MarkdownBacklinksBar({
     const Icon = GROUP_META[groupOf(item.source_kind)].icon
     const relationKey = RELATION_LABEL[item.relation]
     const navigable = isInternalRoute(item.route)
+    const dragKind =
+      item.source_kind === 'asset'
+        ? 'asset'
+        : item.source_kind === 'topic'
+          ? 'topic'
+          : item.source_kind === 'project'
+            ? 'project'
+            : item.source_kind === 'task'
+              ? 'task'
+              : item.source_kind === 'canvas' || item.source_kind === 'canvas_node'
+                ? 'canvas'
+                : 'project'
+
     return (
       <button
         key={`${item.source_kind}:${item.source_id}:${item.relation}`}
         type="button"
+        draggable
         data-testid={`md-backlink-${item.source_kind}-${item.source_id}`}
         disabled={!navigable}
         title={t('backlinks.open', { title: item.title })}
+        onDragStart={(e) => {
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'copy'
+            e.dataTransfer.setData(
+              'application/x-weft-entity',
+              JSON.stringify({ kind: dragKind, id: item.source_id, title: item.title }),
+            )
+            e.dataTransfer.setData('text/plain', item.title)
+          }
+        }}
         onClick={() => navigable && navigate(item.route)}
         className="group flex w-full items-start gap-2.5 rounded-[9px] border border-transparent px-2 py-1.5 text-left transition-colors hover:border-[var(--line)] hover:bg-[var(--bg-surface)] disabled:cursor-default cursor-pointer"
       >

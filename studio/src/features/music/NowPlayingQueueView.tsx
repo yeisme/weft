@@ -18,8 +18,12 @@ export function NowPlayingQueueView() {
 
   return (
     <div className="mx-auto w-full max-w-xl pb-4">
-      <h2 className="mb-2 px-2 text-xs font-semibold uppercase tracking-[0.14em] text-[var(--ink-2)]">
-        {t('upNext')} · {queue.length}
+      <h2
+        data-testid="queue-heading"
+        className="mb-2 flex items-baseline gap-2 px-2 text-xs font-semibold uppercase tracking-[0.14em] text-[var(--ink-2)]"
+      >
+        <span>{t('queue')}</span>
+        <span className="font-mono tabular-nums text-[var(--ink-3)]">{queue.length}</span>
       </h2>
       <ol
         data-testid="queue-list"
