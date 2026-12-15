@@ -33,9 +33,9 @@ Skills and registered ACP/Headless agents SHALL present a before/after proposal 
 - **WHEN** the creator approves a specific run and proposal
 - **THEN** the target tag batch is applied and its change ID can be used to restore prior asset state while retained
 
-### Requirement: Ten-tool MCP surface
+### Requirement: Fourteen-tool MCP surface
 
-MCP 2.0 SHALL expose exactly `weft_asset_get`, `weft_capture`, `weft_collection_manage`, `weft_find`, `weft_insights`, `weft_pack_export`, `weft_project_get`, `weft_skill_run`, `weft_tag_list` and `weft_tag_mutate` over stdio and Streamable HTTP at `POST /api/v1/mcp`. The shared JSON-RPC implementation in `internal/mcpserver` MUST have zero `net/http` imports. The [schema and authorization matrix](../../../docs/cli-and-mcp.md) defines invocation-level access.
+MCP 2.0 SHALL expose exactly 14 tools over stdio and Streamable HTTP at `POST /api/v1/mcp`: the 10 core vault tools (`weft_asset_get`, `weft_capture`, `weft_collection_manage`, `weft_find`, `weft_insights`, `weft_pack_export`, `weft_project_get`, `weft_skill_run`, `weft_tag_list`, `weft_tag_mutate`) plus 4 Prototype Studio & Designer Playbook tools (`weft_design_system`, `weft_prototype_manage`, `weft_playbook_query`, `weft_playbook_distill`). The shared JSON-RPC implementation in `internal/mcpserver` MUST have zero `net/http` imports. The [schema and authorization matrix](../../../docs/cli-and-mcp.md) defines invocation-level access, ensuring read-only queries work without `--allow-write` while mutating actions (`create`, `extract`, `edit`, `variants`, `promote`, `approve`, `distill` write commits) require write permission or authenticated HTTP access.
 
 #### Scenario: Try a tag preview and then apply
 
@@ -43,9 +43,15 @@ MCP 2.0 SHALL expose exactly `weft_asset_get`, `weft_capture`, `weft_collection_
 - **THEN** it can inspect the preview
 - **AND** a subsequent `dry_run:false` call requires stdio write permission or authenticated access on token-protected HTTP
 
+#### Scenario: Query playbook patterns without write permission and gate prototype creation
+
+- **WHEN** a read-only MCP client calls `weft_playbook_query`
+- **THEN** it returns matching workspace Pattern Cards and Prompt Recipes while excluding private-only Taste Memory rules unless authorized
+- **AND** calling `weft_prototype_manage` with `action: "create"` without write permission returns `MCP_WRITE_DISABLED` or HTTP `403`
+
 ### Requirement: Resources and prompts
 
-MCP SHALL advertise insights, tags, available project and Smart Folder resources, support asset reads by URI and expose enabled skills as prompts with a `skill/` prefix.
+MCP SHALL advertise insights, tags, available project and Smart Folder resources, design systems (`weft://design-system/<id>`), prototypes (`weft://prototype/<id>`), and playbook summaries (`weft://playbook/taste`, `weft://playbook/taxonomy`), support asset reads by URI (`weft://asset/<id>`), and expose enabled skills as prompts with a `skill/` prefix.
 
 #### Scenario: Inspect an enabled custom skill
 

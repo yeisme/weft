@@ -306,7 +306,7 @@ func TestEndToEndCreatorWorkbenchAndMCPHTTP(t *testing.T) {
 	rec = doJSONReq(t, srv, http.MethodGet, "/api/v1/mcp/status", "", nil)
 	var mcpStatus apitypes.MCPStatusResponse
 	_ = json.Unmarshal(rec.Body.Bytes(), &mcpStatus)
-	if rec.Code != http.StatusOK || mcpStatus.ToolCount != 10 || mcpStatus.PromptsCount != 5 {
+	if rec.Code != http.StatusOK || mcpStatus.ToolCount != 14 || mcpStatus.PromptsCount != 5 {
 		t.Fatalf("mcp/status mismatch: %d %+v", rec.Code, mcpStatus)
 	}
 	roMCP := doJSONReq(t, srv, http.MethodPost, "/api/v1/mcp", "", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": "weft_insights", "arguments": map[string]any{}}})

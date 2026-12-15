@@ -2,6 +2,7 @@ import { useState, type DragEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   BarChart3,
+  BookMarked,
   Clock,
   Code2,
   Cpu,
@@ -10,6 +11,7 @@ import {
   FolderSearch,
   Image as ImageIcon,
   Inbox,
+  Layers,
   LayoutGrid,
   Music,
   Search,
@@ -21,6 +23,7 @@ import { PackBoxIcon } from '../components/icons/WeftIcons'
 import { localizeSmartFolderName, useI18n } from '../i18n'
 import { useShellT } from '../i18n/m18ShellCopy'
 import { useMusicMobileT } from '../i18n/m17MusicMobileCopy'
+import { useProtoPlaybookT } from '../i18n/protoPlaybookCopy'
 import { LeftRailNavRow as NavRow, LeftRailSectionHeader } from './LeftRailNavRow'
 import { buildLibraryUrl, type LibraryUrlParams } from './router'
 import type { LeftRailSectionKey } from './useLeftRailSections'
@@ -67,6 +70,7 @@ export function LeftRailGroups({
   const { t } = useI18n()
   const st = useShellT()
   const tm = useMusicMobileT()
+  const pt = useProtoPlaybookT()
   const navigate = useNavigate()
   const location = useLocation()
   const [dropFolderId, setDropFolderId] = useState<string | null>(null)
@@ -249,6 +253,8 @@ export function LeftRailGroups({
           <div className="space-y-0.5">
             {(
               [
+                ['/prototypes', pt('nav.prototypes'), undefined, location.pathname.startsWith('/prototypes'), <Layers className="h-3.5 w-3.5" />],
+                ['/playbook', pt('nav.playbook'), undefined, location.pathname.startsWith('/playbook'), <BookMarked className="h-3.5 w-3.5" />],
                 ['/topics', t('nav.topics'), activeTopicsCount, location.pathname === '/topics', <LayoutGrid className="h-3.5 w-3.5" />],
                 ['/monetize', t('nav.monetize'), monetizedCount, location.pathname === '/monetize', <PackBoxIcon size={14} />],
                 ['/insights', t('nav.insights'), undefined, location.pathname === '/insights', <BarChart3 className="h-3.5 w-3.5" />],

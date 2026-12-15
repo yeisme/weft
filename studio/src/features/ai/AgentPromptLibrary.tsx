@@ -5,6 +5,7 @@ import { IconPickerPopover, WeftIconDisplay } from '../../components/icons/IconP
 import { Tooltip } from '../../components/ui/Tooltip'
 import { useI18n } from '../../i18n'
 import { useM20ShellAiT } from '../../i18n/m20ShellAiCopy'
+import { PlaybookPromptSection } from './PlaybookPromptSection'
 
 export interface PromptTemplateItem {
   id: string
@@ -320,6 +321,14 @@ export function AgentPromptLibrary({
             </div>
           </div>
         )}
+
+        <PlaybookPromptSection
+          open={open}
+          onSelect={(text) => {
+            onInsert(text)
+            setOpen(false)
+          }}
+        />
 
         <div>
           <div className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">

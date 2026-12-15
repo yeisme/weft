@@ -1,6 +1,6 @@
 # Weft
 
-A local-first **Creator Inspiration, Realization & Monetization Workbench**. Save a reference image, a code sketch or a thought from an AI session—or drop files anywhere onto `/library` from Finder. Find anything across assets, tasks, topics, blueprints, research digests and tags via Spotlight, `/search` or `weft search`. Browse Library with Apple Photos continuous adaptive zoom (`120–420px`), macOS Spacebar Quick Look, floating multi-select Batch Action Dock, perceptual/tag Similar Assets and zero-shift filters; plan visually on a Multi-Board Infinite Spatial Canvas (`/tasks`) with Topic auto-hydration, deterministic tidy layout, `⌘F` node search, 1-click Canvas -> Build project export and Compact Checklist; schedule SSRF-safe autonomous Agent research watches wired straight into the Dynamic Automation Engine (`research.digest`, `creator.task`, `canvas.updated`); author blueprints in a hybrid Live Preview Markdown editor with readable `@[Title](weft://...)` mentions; dispatch built-in BYOK, local ACP/headless or remote `acp.remote.v1` (`lares-node`) agents backed by an interactive R0–R4 & RE2 Security Lab and Session Switcher; keep Chinese and English versions aligned without breaking code or internal links; and ship finished work as a portable `.weftpack`, standalone bilingual storefront, or one-click Vercel / Cloudflare Pages site. **M16 keeps the core zero-login, adds an on-demand three-tab AuthModal, offline Ed25519 Pro licensing, a 14-day local trial, structured Pro gates and controllable storefront branding.** **M17 adds a pure-Go audio library with a Sosu-inspired `/music` player (HI-RES badges, synced `.lrc` lyrics, A–B loop, MediaSession), a mobile-first installable Studio, Notion × Obsidian Markdown (`/` blocks, `==highlight==`, `[[wikilink]]`, collapsible callouts, inline audio, backlinks) and one reversible history across bidirectional Undo/Redo, Trash Restore and project revisions.**
+A local-first **Creator Inspiration, Realization & Monetization Workbench**. Save a reference image, a code sketch or a thought from an AI session—or drop files anywhere onto `/library` from Finder. Find anything across assets, tasks, topics, blueprints, research digests and tags via Spotlight, `/search` or `weft search`. Browse Library with Apple Photos continuous adaptive zoom (`120–420px`), macOS Spacebar Quick Look, floating multi-select Batch Action Dock, perceptual/tag Similar Assets and zero-shift filters; plan visually on a Multi-Board Infinite Spatial Canvas (`/tasks`) with Topic auto-hydration, deterministic tidy layout, `⌘F` node search, 1-click Canvas -> Build project export and Compact Checklist; schedule SSRF-safe autonomous Agent research watches wired straight into the Dynamic Automation Engine (`research.digest`, `creator.task`, `canvas.updated`); author blueprints in a hybrid Live Preview Markdown editor with readable `@[Title](weft://...)` mentions; dispatch built-in BYOK, local ACP/headless or remote `acp.remote.v1` (`lares-node`) agents backed by an interactive R0–R4 & RE2 Security Lab and Session Switcher; keep Chinese and English versions aligned without breaking code or internal links; and ship finished work as a portable `.weftpack`, standalone bilingual storefront, or one-click Vercel / Cloudflare Pages site. **M16 keeps the core zero-login, adds an on-demand three-tab AuthModal, offline Ed25519 Pro licensing, a 14-day local trial, structured Pro gates and controllable storefront branding.** **M17 adds a pure-Go audio library with a Sosu-inspired `/music` player (HI-RES badges, synced `.lrc` lyrics, A–B loop, MediaSession), a mobile-first installable Studio, Notion × Obsidian Markdown (`/` blocks, `==highlight==`, `[[wikilink]]`, collapsible callouts, inline audio, backlinks) and one reversible history across bidirectional Undo/Redo, Trash Restore and project revisions.** **Prototype Studio (`/prototypes`) & Designer Playbook (`/playbook`) add local-first multi-screen interactive prototypes, decks, decision rooms, launch kits and micro-tools powered by `DESIGN.md` tokens and an opaque zero-CDN loopback sandbox, alongside compounding Pattern Cards, parameterized SQLite Prompt Recipes, six-dimensional bilingual tags, private `TASTE.md` memory, an Approve-Before-Apply Distill Inbox, and a 14-tool MCP 2.0 catalog.**
 
 **Sparks → Curated → Build → Realize → Monetize**
 
@@ -38,6 +38,10 @@ weft deploy bundle --target hub --out creator-hub.zip
 weft insight --json
 weft music ls --no-daemon --json
 weft trash ls --no-daemon --json
+weft design list --json
+weft proto create --title "SaaS Pricing Flow" --kind prototype --device desktop --json
+weft playbook patterns --json
+weft playbook taste
 weft doctor --json
 weft license status --no-daemon --json
 ```
@@ -48,22 +52,26 @@ Skills and agents return reviewable Approve-Before-Apply proposals rather than m
 
 ```mermaid
 flowchart LR
-  Studio["Browser Studio / MyGo desktop / installable phone web app (5 themes, Spatial Canvas, /music, /search, ZH/EN)"] --> HTTP["Local HTTP & SSE API"]
+  Studio["Browser Studio / MyGo desktop / installable phone web app (5 themes, Spatial Canvas, /prototypes, /playbook, /music, /search, ZH/EN)"] --> HTTP["Local HTTP & SSE API"]
   CLI["weft CLI"] --> HTTP
-  AI["MCP clients"] --> MCP["10-tool MCP 2.0 (stdio / HTTP)"]
+  AI["MCP clients"] --> MCP["14-tool MCP 2.0 (stdio / HTTP)"]
   MCP --> Vault["Vault services"]
   HTTP --> Vault
+  HTTP --> Proto["Prototype Studio (DESIGN.md, opaque zero-CDN sandbox, Tweaks, Critique, Handoff)"]
+  HTTP --> Playbook["Designer Playbook (Patterns, Prompt Recipes, 6-dim Tags, TASTE.md, Distill Inbox)"]
   HTTP --> Sync["Paired LAN devices / headless sync hub"]
   HTTP --> Agents["Unified Agent runtime (BYOK / ACP stdio / Headless / acp.remote.v1)"]
   HTTP --> Research["Autonomous Research Daemon (SSRF-safe, 60s scheduler)"]
   HTTP --> Translate["Lossless translation & glossary"]
   HTTP --> Audio["Pure-Go audio library (HI-RES, 48-point waveform, LRC, byte ranges)"]
   HTTP --> Deploy["Cloud Deploy (Vercel / Cloudflare / offline ZIP)"]
+  Proto --> Vault
+  Playbook --> Vault
   Research --> Vault
   Research --> Agents
   Audio --> Vault
-  Vault --> CAS["SHA-256 media objects"]
-  Vault --> SQL["SQLite WAL metadata (Migrations 001–011)"]
+  Vault --> CAS["SHA-256 media & prototype HTML objects"]
+  Vault --> SQL["SQLite WAL metadata (Migrations 001–013)"]
   Vault --> History["Bidirectional change_log, Trash & project revisions"]
   SQL --> Index["RAM bitsets and text index"]
   HTTP --> Index
@@ -100,8 +108,9 @@ The 10k index took 208 ms to hydrate at startup. With a running daemon, measured
 | Deploy a headless server, configure OAuth, pair devices or merge offline edits | [Headless server and sync](docs/headless-server-and-sync.md) |
 | Trace an ingest, query, SSE stream or security boundary | [Architecture](docs/architecture.md) |
 | Use the 5 Studio themes, Hybrid Live Markdown (`@`/`/`), Tags Gallery & SVG charts | [Creator workflow and Studio craft](docs/creator-workflow.md) |
-| Read the Editorial Atelier token system, the five-theme WCAG gates, the shell layout and motion contracts, and the canvas/search/tags closure rules | [Studio Atelier closure](docs/m21-studio-atelier-closure.md) · [Visual design system](docs/m18-visual-design-system.md) |
+| Read the Editorial Atelier token system, the five-theme WCAG gates, the shell layout and motion contracts, and the canvas/search/tags closure rules | [Visual design system](docs/visual-design-system.md) · [Studio Atelier closure (archive)](docs/archive/m21-studio-atelier-closure.md) |
 | Use Multi-Board Spatial Canvas (`/tasks`, `:auto-layout`, Canvas->Build, `⌘F`), Library Spacebar Quick Look / Batch Dock / Similar Assets, Insights Studio Pulse, `/search`, `Alt+N`, `⌘Z`/`⇧⌘Z` & Research Watches | [Spatial canvas and research watches](docs/spatial-canvas-and-research.md) |
+| Build interactive multi-screen prototypes, decks & launch kits with `DESIGN.md` and compound assets into Pattern Cards, parameterized Prompt Recipes, six-dim tags & `TASTE.md` | [Prototype Studio and Designer Playbook](docs/prototype-studio-and-playbook.md) |
 | Manage `/tasks` checklist sync, Agent task dispatch, `/topics` modules & cross-entity tags | [Tasks, topics and modules](docs/tasks-and-topics.md) |
 | Pair `acp.remote.v1` (`lares-node`) workers, run the interactive R0–R4 & RE2 Security Lab, `weft remote` CLI & `4003` revoke | [Remote ACP (`acp.remote.v1`)](docs/remote-acp.md) |
 | Authenticate Vercel & Cloudflare (CLI OAuth or `0600` Token), deploy hubs/packs or export offline ZIPs | [Deploy to Vercel and Cloudflare](docs/deploy-vercel-cloudflare.md) |
@@ -116,4 +125,4 @@ The 10k index took 208 ms to hydrate at startup. With a running daemon, measured
 | Audit privacy, export `.weftpack` archives and host single-language or bilingual storefronts | [Monetization and .weftpack](docs/monetization-and-weftpack.md) |
 | Build the single binary, package/sign the desktop app or run `scripts/release-verify.sh` | [Desktop release](docs/desktop-release.md) |
 
-The [living capability specs](openspec/specs/) define observable behavior. The [M17 proposal](openspec/changes/m17-audio-mobile-markdown-undo/proposal.md), [design](openspec/changes/m17-audio-mobile-markdown-undo/design.md) and [acceptance checklist](openspec/changes/m17-audio-mobile-markdown-undo/tasks.md) track v1.7.0. The [M16 proposal](openspec/changes/m16-auth-modal-pro-licensing-plg/proposal.md), [design](openspec/changes/m16-auth-modal-pro-licensing-plg/design.md) and [acceptance checklist](openspec/changes/m16-auth-modal-pro-licensing-plg/tasks.md) track v1.6.0. The [M15 proposal](openspec/changes/m15-agent-ux-oauth-sync-dual-runtime/proposal.md), [design](openspec/changes/m15-agent-ux-oauth-sync-dual-runtime/design.md) and [acceptance checklist](openspec/changes/m15-agent-ux-oauth-sync-dual-runtime/tasks.md) track v1.5.0. Earlier milestones are recorded in [M14](openspec/changes/m14-studio-flow-cli-automation-closure/proposal.md), [M13](openspec/changes/m13-spatial-canvas-remote-acp-research/proposal.md), [M12](openspec/changes/m12-live-md-tasks-topics-deploy/proposal.md), [M10](openspec/changes/m10-flagship-craft-acp-bilingual/proposal.md), [M9](openspec/changes/m9-commercial-v1-release/proposal.md) and the [changelog](CHANGELOG.md).
+The [living capability specs](openspec/specs/) define observable behavior, including [Visual Craft System](openspec/specs/visual-craft-system/spec.md), [Prototype Studio](openspec/specs/prototype-studio/spec.md) and [Designer Playbook](openspec/specs/designer-playbook/spec.md) (tracked in [prototype-playbook-studio](openspec/changes/archive/2026-12-15-prototype-playbook-studio/proposal.md)). Active upcoming work is tracked in [export-only-sharing](openspec/changes/export-only-sharing/proposal.md). Completed milestone proposals and checklists are archived under [openspec/changes/archive/](openspec/changes/archive/) and summarized in the [changelog](CHANGELOG.md).

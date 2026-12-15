@@ -36,6 +36,17 @@ const MusicPage = lazy(() => import('../features/music/MusicPage').then((m) => (
 const SharedDocumentPage = lazy(() =>
   import('../features/share/SharedDocumentPage').then((m) => ({ default: m.SharedDocumentPage })),
 )
+const PrototypesPage = lazy(() =>
+  import('../features/prototypes/PrototypesPage').then((m) => ({ default: m.PrototypesPage })),
+)
+const PrototypeWorkbenchPage = lazy(() =>
+  import('../features/prototypes/PrototypeWorkbenchPage').then((m) => ({
+    default: m.PrototypeWorkbenchPage,
+  })),
+)
+const PlaybookPage = lazy(() =>
+  import('../features/playbook/PlaybookPage').then((m) => ({ default: m.PlaybookPage })),
+)
 
 function RouteFallback() {
   return (
@@ -162,6 +173,18 @@ export function StudioRoutes() {
         <Route
           path="/music"
           element={<Suspense fallback={<RouteFallback />}><MusicPage /></Suspense>}
+        />
+        <Route
+          path="/prototypes"
+          element={<Suspense fallback={<RouteFallback />}><PrototypesPage /></Suspense>}
+        />
+        <Route
+          path="/prototypes/:id"
+          element={<Suspense fallback={<RouteFallback />}><PrototypeWorkbenchPage /></Suspense>}
+        />
+        <Route
+          path="/playbook"
+          element={<Suspense fallback={<RouteFallback />}><PlaybookPage /></Suspense>}
         />
         <Route path="*" element={<Navigate to="/library" replace />} />
       </Route>

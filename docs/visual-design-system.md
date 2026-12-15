@@ -2,7 +2,7 @@
 
 > **状态**：设计定稿稿（Design Spec），供 M18 Wave 0 种子与 Wave 1/2 泳道直接施工。本文只定义视觉与交互契约，不含实现代码。
 > **基线**：提交 `f0cf708`（M17 收尾）。所有“现状”数字均来自对仓库的只读审计；所有对比度数字均由 Python（WCAG 2.1 公式，仅标准库）实算，可用附录 A 复现。
-> **配套文档**：[50 项细节施工蓝图](m18-50-details-blueprint.md) · [产品审视与打磨建议](m18-product-critique-and-polish.md) · [OpenSpec 变更](../openspec/changes/m18-visual-craft-overhaul/design.md) · [主规格](../openspec/specs/studio-craft-and-themes/spec.md)
+> **配套文档**：[主规格 · Visual Craft System](../openspec/specs/visual-craft-system/spec.md) · [主规格 · Studio Craft & Themes](../openspec/specs/studio-craft-and-themes/spec.md) · [M18 施工蓝图（归档）](archive/m18-50-details-blueprint.md) · [M21 收口记录（归档）](archive/m21-studio-atelier-closure.md)
 
 ---
 

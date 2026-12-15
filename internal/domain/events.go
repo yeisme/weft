@@ -28,8 +28,11 @@ const (
 	EventRemoteACPNode   EventType = "acp.remote.node"
 	EventDaemonState     EventType = "daemon.state"
 	EventResync          EventType = "resync"
-	EventLicenseUpdated  EventType = "license.updated"
-	EventAudioUpdated    EventType = "audio.updated"
+	EventLicenseUpdated      EventType = "license.updated"
+	EventAudioUpdated        EventType = "audio.updated"
+	EventPrototypeUpdated    EventType = "prototype.updated"
+	EventDesignSystemUpdated EventType = "design_system.updated"
+	EventPlaybookUpdated     EventType = "playbook.updated"
 )
 
 // Event is a sequenced domain event broadcast over SSE with Last-Event-ID support.

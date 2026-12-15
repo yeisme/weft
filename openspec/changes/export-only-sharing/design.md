@@ -11,7 +11,7 @@
   - Every non-test `.tsx` at or below 400 lines.
   - `desktop/main.go` at or below 150 lines.
   - An MCP catalog of exactly ten tools.
-- The working tree carries uncommitted M21–M24 work, including Migration `012_project_share_links` and the `/s/:token` reader in `studio/src/features/share/SharedDocumentPage.tsx`. This change reuses that reader UI and replaces its server delivery.
+- `main` (`742c464`) includes M21–M24 work, including Migration `012_project_share_links` and the `/s/:token` reader in `studio/src/features/share/SharedDocumentPage.tsx`. This change reuses that reader UI and replaces its server delivery. Migration `013_prototype_and_playbook` is owned by `prototype-playbook-studio`.
 
 ## Goals and non-goals
 
@@ -229,7 +229,7 @@ Dry runs are supported. Every successful import records `imported_shares`.
 
 ### 9. Share ledger and secret handling
 
-Migration `013_share_exports`:
+Migration `014_share_exports`:
 
 ```text
 share_series(id, source_kind, source_id, title, visibility, locale, teaser_json, site_url,
@@ -340,14 +340,14 @@ weft share open SOURCE [--code CODE] [--dry-run] [--accept-new-key] [--json]
 
 ## Migration and rollback
 
-- **Up:** Migration `013` creates the four tables and drops `deployments`.
+- **Up:** Migration `014` creates the four tables and drops `deployments`.
 - **Down:** recreates an empty `deployments` and drops the new tables.
 - **Left in place:** `license.json` and deploy credentials stay on disk, unused.
 - **Rollback:** reverting the change restores the previous binaries. Existing exports stay readable by any v3 reader.
 
 ## Open questions
 
-1. Drop the uncommitted M23 daemon-served share links (recommended), or keep them as a LAN-only preview? This decides the Migration number (`012` or `013`) and Lane C's file lease.
+1. Drop the M23 daemon-served share links (recommended), or keep them as a LAN-only preview? This decides Lane C's file lease (Migration is fixed at `014_share_exports` after `013_prototype_and_playbook`).
 2. Rename `/monetize` to `/share` (分享) in navigation? Recommended.
 3. Which homepage URL should attribution link to? To be set once the public repository exists.
 

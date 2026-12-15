@@ -1,4 +1,5 @@
-import { FileText, Layers, Loader2, Play, Radar, Star } from 'lucide-react'
+import { ExternalLink, FileText, Layers, Loader2, Play, Radar, Star } from 'lucide-react'
+import { Link, useInRouterContext } from 'react-router-dom'
 import type { CanvasNodeDTO } from '../../api/endpoints/canvas'
 import type { ResearchDigestDTO } from '../../api/endpoints/research'
 import type { TaskDTO } from '../../api/endpoints/tasks'
@@ -64,6 +65,7 @@ export function CanvasNodeBody({
 }: CanvasNodeBodyProps) {
   const { t } = useI18n()
   const { st } = useM13SpatialT()
+  const inRouter = useInRouterContext()
 
   const handleEntityClick = (kind: NonAssetEntityKind, id: string) => {
     if (kind === 'task') onOpenTaskId?.(id)
@@ -203,6 +205,45 @@ export function CanvasNodeBody({
           {linkedDigest && !linkedDigest.read_at && (
             <span className="h-2 w-2 rounded-full bg-[var(--signal)]" />
           )}
+        </div>
+      </>
+    )
+  }
+
+  if (node.kind === 'prototype') {
+    const protoId = typeof node.meta?.prototype_id === 'string' ? node.meta.prototype_id : ''
+    const device = typeof node.meta?.device_type === 'string' ? node.meta.device_type : 'desktop'
+    return (
+      <>
+        <div className="line-clamp-3 rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)]/80 p-2 text-[11px] leading-relaxed text-[var(--ink-2)]">
+          {node.body_md?.trim() || st('canvas.kindPrototype')}
+        </div>
+        <div className="mt-auto flex items-center justify-between gap-1.5 pt-1 text-[10px] text-[var(--ink-3)]">
+          <Badge tone="signal" className="text-[9.5px]">
+            {device}
+          </Badge>
+          {protoId &&
+            (inRouter ? (
+              <Link
+                to={`/prototypes/${protoId}`}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+                className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] font-medium text-[var(--signal)] hover:border-[var(--signal-border)]"
+              >
+                <ExternalLink className="h-2.5 w-2.5" />
+                <span>{st('canvas.kindPrototype')}</span>
+              </Link>
+            ) : (
+              <a
+                href={`/prototypes/${protoId}`}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+                className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] font-medium text-[var(--signal)] hover:border-[var(--signal-border)]"
+              >
+                <ExternalLink className="h-2.5 w-2.5" />
+                <span>{st('canvas.kindPrototype')}</span>
+              </a>
+            ))}
         </div>
       </>
     )

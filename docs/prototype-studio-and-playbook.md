@@ -1,0 +1,89 @@
+# Product Prototype Studio and Designer Playbook
+
+Weft combines a **local-first Product Prototype Studio (`/prototypes`)** with a **Designer Playbook & Knowledge Compounding Engine (`/playbook`)** so inspirations collected in the Vault continuously compound into reusable design systems (`DESIGN.md`), interactive multi-screen prototypes, structured feature pattern cards, parameterized prompt recipes, six-dimensional tags, and personal taste memory (`TASTE.md`).
+
+---
+
+## 1. Product Prototype Studio (`/prototypes` and `/prototypes/:id`)
+
+### Five interactive artifact modes
+
+| Mode (`artifact_kind`) | Purpose |
+| --- | --- |
+| `prototype` | Multi-screen clickable product flows with `data-weft-nav` transitions, live states (`default`/`loading`/`empty`/`error`), and `weft-tweaks` controls |
+| `deck` | 16:9 editorial magazine decks grounded in Vault research and metrics |
+| `decision_room` | Structured comparison tables and executive decision briefings |
+| `visual_kit` | Brand-aligned launch cards and social visual kits (`4:5` / `16:9`) |
+| `micro_tool` | Offline interactive calculators and parameter simulators |
+
+### Design System Studio (`DESIGN.md` & `tokens.css`)
+
+- Ships with **5 built-in design systems** (`Swiss Warm Paper`, `Obsidian Darkroom`, `Linear Precision`, `Stripe Crisp`, `Sage Archive`) seeded idempotently under a concurrency mutex.
+- **Extract from Vault (`POST /api/v1/design-systems:extract`)**: analyzes dominant hex palettes from Vault assets or a SOOTY query offline in pure Go, enforces WCAG 2.1 contrast (`>= 4.5:1`), and generates portable `DESIGN.md` + `tokens.css` (`--ds-*` CSS custom properties).
+- **Import `DESIGN.md`**: paste Google Stitch / OpenDesign-compatible `DESIGN.md` specs to create or update reusable token sets with a live **Component Specimen Preview**.
+
+### Opaque loopback preview sandbox & 0ms `postMessage` bridge
+
+Every screen HTML snapshot is stored in Weft's SHA-256 CAS (`prototype_revisions`) and served through a short-lived capability URL:
+
+1. Studio requests `POST /api/v1/prototypes/{id}/screens/{sid}:preview-cap`, receiving `{ url: "/api/v1/prototype-preview/<cap>", bridge_nonce, stripped_external_scripts, compat_css_active }`.
+2. Studio renders `<iframe src={cap.url} sandbox="allow-scripts" referrerPolicy="no-referrer" />` (**zero `allow-same-origin`**).
+3. `GET /api/v1/prototype-preview/{cap}` enforces strict opaque-origin isolation without weakening Studio's main `DefaultCSP`:
+   ```text
+   Content-Security-Policy: sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src http://127.0.0.1:* data: blob:; font-src data:; media-src http://127.0.0.1:* blob:; connect-src 'none'; form-action 'none'; base-uri 'none'
+   ```
+4. External `<script src="http...">` and `<link rel="stylesheet" href="http...">` tags are stripped during compilation; `weft://asset/<id>` references are rewritten to loopback media URLs; offline `compat.css`, `tokens.css`, and `bridge.js` are inlined automatically (0 bytes added to the main Studio JS bundle).
+5. Nonce-authenticated `postMessage` channels drive:
+   - `weft:host:apply-tokens` — **0ms** Design System swap without reloading the iframe.
+   - `weft:host:set-tweak` — **0ms** live `<!-- weft-tweaks: [...] -->` slider/color/text updates.
+   - `weft:host:set-state` — live `default` / `loading` / `empty` / `error` state preview.
+   - `weft:host:inspect` / `weft:proto:pin` — element-pinned review annotations queued for batch AI/edit resolution (`apply_queued_pins: true`).
+   - `weft:proto:navigate` — click-through multi-screen navigation in **Play Flow** mode.
+
+### Variants, 5-axis critique, Spatial Canvas sync & engineering handoff
+
+- **Variants (`:variants` & `:promote`)**: branch any screen into `refine`, `explore`, or `reimagine` explorations in the left screen tree and promote the winner back to the parent screen in one click.
+- **Deterministic 5-axis Critique (`:critique`)**: audits `a11y`, `brand`, `contrast`, `copy`, and `links` on a `0–10` scale with structured issue suggestions.
+- **Spatial Canvas sync (`:sync-canvas`)**: projects prototype screens onto `/tasks` as `prototype` nodes linked by `flow` edges, each with a direct jump link back to `/prototypes/:id`.
+- **Engineering Handoff (`:handoff`)**: generates a copy/export-ready bundle containing `PROTOTYPE.md`, `DESIGN.md`, `tokens.css`, `flow.json`, and `screens/*.html` for Claude Code, Codex, Cursor, or AGY.
+
+---
+
+## 2. Designer Playbook (`/playbook`)
+
+Raw inspirations stay clean in `/library` (`assets`), while distilled reusable knowledge compounds in four structured layers with bidirectional provenance:
+
+1. **Pattern Cards (`pattern_cards`)**: reusable feature/interaction blueprints containing user flow steps, state matrices, layout notes, acceptance checklists, optional CAS HTML snippets, and 1-click **Copy PRD Snippet**.
+2. **Parameterized Prompt Recipes (`prompt_recipes`)**: SQLite-backed prompt templates with `{{variable}}` slots, default/option values, negative constraints, visual proof references, and reuse counters (`POST /api/v1/playbook/prompts/{id}:render`). Recipes also surface automatically inside `AgentPromptLibrary` across Studio.
+3. **Six-Dimensional Tag Taxonomy (`tag_aliases`)**: combines freeform `#tag` freedom with six canonical namespaces—`feature:`, `pattern:`, `component:`, `style:`, `domain:`, `platform:`—backed by 31 seeded bilingual aliases (e.g., `定价页` / `pricing-page` -> `feature:pricing`).
+4. **Personal Taste Memory (`taste_rules` / `TASTE.md`)**: explicit `prefer`, `avoid`, and `craft` guardrails marked **`private_only` by default**, compiled live at `GET /api/v1/playbook/taste.md`, and excluded from public `.weftpack` / storefront exports and unauthorized MCP reads.
+
+### Approve-Before-Apply Distill Inbox, Reverse Prompting & Domain Synthesis
+
+- **Distill Inbox (`distill_inbox`)**: automated extraction (`POST /api/v1/playbook:distill`, or **Distill to Playbook** inside `/prototypes/:id`) and **Reverse Prompt** (`POST /api/v1/playbook:reverse-prompt`) queue reviewable proposals first. Designers review and click **Approve & Commit** (`:approve`) or **Dismiss** (`:dismiss`).
+- **Domain Knowledge Synthesis (`POST /api/v1/playbook:synthesize`)**: aggregates matching Pattern Cards and Vault assets for any scoped tag (e.g., `feature:pricing`) or SOOTY query into a structured Markdown playbook with `weft-ui` metric blocks and optional 1-click saving as a `/build` project (`save_as_build: true`).
+
+---
+
+## 3. CLI & MCP Quick Reference
+
+```sh
+# Design systems
+weft design list --json
+weft design extract --name "Warm SaaS" --query "tag:style:minimal" --json
+
+# Product prototypes
+weft proto create --title "SaaS Pricing & Checkout" --kind prototype --device desktop --json
+weft proto list --json
+weft proto handoff <prototype-id> --out ./handoff-bundle
+
+# Designer Playbook
+weft playbook patterns --json
+weft playbook prompts --json
+weft playbook render <recipe-id-or-slug> --var topic="Q4 Launch" --json
+weft playbook taste
+weft playbook distill --query "stage:curated" --json
+weft playbook synthesize --tag "feature:pricing" --save-build --json
+```
+
+All 4 MCP tools (`weft_design_system`, `weft_prototype_manage`, `weft_playbook_query`, `weft_playbook_distill`) share the same read/write authorization matrix as the core 10 tools. See [CLI and MCP reference](cli-and-mcp.md) and the living specs ([Prototype Studio](../openspec/specs/prototype-studio/spec.md) · [Designer Playbook](../openspec/specs/designer-playbook/spec.md)).

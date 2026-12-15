@@ -114,7 +114,7 @@ func TestCreatorCLIWorkflowE2E(t *testing.T) {
 		t.Fatalf("mcp --list-tools: %s", errOut)
 	}
 	var tools []map[string]any
-	if err := json.Unmarshal([]byte(out), &tools); err != nil || len(tools) != 10 {
+	if err := json.Unmarshal([]byte(out), &tools); err != nil || len(tools) != 14 {
 		t.Fatalf("expected 10 MCP tools, got %d (err=%v)", len(tools), err)
 	}
 	if code, out, errOut := execCLI(t, "", "mcp", "setup", "--client", "claude"); code != 0 || !strings.Contains(out, `"mcpServers"`) {

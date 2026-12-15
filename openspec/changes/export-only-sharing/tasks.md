@@ -4,16 +4,16 @@ Phases follow the delivery phase contract: CONTRACT, then BACKEND and FRONTEND i
 
 ## 0. Contract (design owner)
 
-- [ ] 0.1 Commit or branch-save the uncommitted M21–M24 work, so worker worktrees start from a commit that contains it.
-- [ ] 0.2 Resolve open questions 1 (M23 links) and 2 (`/share` route) in `design.md`. Fix the Migration number to `012` or `013` accordingly.
-- [ ] 0.3 Write `docs/share-format-v3.md`: the byte-level layout, the JSON schemas for `site.json`, `content.json` and `keys.json`, every derivation label, and the nonce and AAD layouts from design §4.
-- [ ] 0.4 Add `pkg/apitypes/share.go` with the request and response DTOs for the routes in design §10. Regenerate `studio/src/api/types.gen.ts`.
-- [ ] 0.5 Add stub entry points `runShare` in `cmd/weft/share_cli.go` and `registerShareRoutes` in `internal/httpapi/share_export.go`, so Lane C can wire them before Lane B fills them in.
-- [ ] 0.6 Add a hand-written public fixture export under `studio/src/viewer/__fixtures__/public/` that Lane D can develop against.
+- [ ] 0.1 Commit or branch-save the uncommitted `prototype-playbook-studio` work (M21–M24 is already merged on `main` at `742c464`), so worker worktrees start from a clean commit that contains Migration `013`.
+- [x] 0.2 Resolve open questions 1 (drop M23 daemon-served links) and 2 (use `/share` consistently) in `design.md`. Migration is fixed at `014_share_exports` (after `013_prototype_and_playbook`).
+- [x] 0.3 Write `docs/share-format-v3.md`: the byte-level layout, the JSON schemas for `site.json`, `content.json` and `keys.json`, every derivation label, and the nonce and AAD layouts from design §4.
+- [x] 0.4 Add `pkg/apitypes/share.go` with the request and response DTOs for the routes in design §10. Regenerate `studio/src/api/types.gen.ts`.
+- [x] 0.5 Add stub entry points `runShare` in `cmd/weft/share_cli.go` and `registerShareRoutes` in `internal/httpapi/share_export.go`, so Lane C can wire them before Lane B fills them in.
+- [x] 0.6 Add a hand-written public fixture export under `studio/src/viewer/__fixtures__/public/` that Lane D can develop against.
 
 ## 1. Lane A: share core (`internal/share`)
 
-- [ ] 1.1 Codes: generation, Crockford formatting and parsing (ambiguity mapping, hyphens, case) and `code_id`. Table tests cover each rule.
+- [x] 1.1 Codes: generation, Crockford formatting and parsing (ambiguity mapping, hyphens, case) and `code_id`. Table tests cover each rule.
 - [ ] 1.2 Crypto:
   - content encryption, per-object chunked AEAD, and key wrap/unwrap with decoys;
   - tests for a wrong code, a revoked code, a flipped byte, swapped chunks, a dropped final chunk, a mismatched version AAD, and an empty object.
@@ -28,7 +28,7 @@ Phases follow the delivery phase contract: CONTRACT, then BACKEND and FRONTEND i
   - directory, ZIP and HTTPS sources through `internal/ssrftransport` with the limits in design §8;
   - signature, pin and hash-chain checks, then unlock and decrypt;
   - an adapter that returns v2 manifest shapes plus a blob opener.
-- [ ] 1.7 Migration (`share_series`, `share_versions`, `share_codes`, `imported_shares`, drop `deployments`) with up and down tests, and store methods that never return code secrets from list queries.
+- [x] 1.7 Migration (`share_series`, `share_versions`, `share_codes`, `imported_shares`) with up and down scripts, and store methods that never return code secrets from list queries.
 - [ ] 1.8 Leak test: a sealed export of a seeded project contains none of its document text or asset titles outside the teaser, and no sealed object file is named after a plaintext hash.
 
 ## 2. Lane B: backend surface

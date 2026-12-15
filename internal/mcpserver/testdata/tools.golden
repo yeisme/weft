@@ -1,10 +1,14 @@
 weft_asset_get
 weft_capture
 weft_collection_manage
+weft_design_system
 weft_find
 weft_insights
 weft_pack_export
+weft_playbook_distill
+weft_playbook_query
 weft_project_get
+weft_prototype_manage
 weft_skill_run
 weft_tag_list
 weft_tag_mutate

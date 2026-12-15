@@ -19,10 +19,14 @@ const (
 	ToolAssetGet         = "weft_asset_get"
 	ToolCapture          = "weft_capture"
 	ToolCollectionManage = "weft_collection_manage"
+	ToolDesignSystem     = "weft_design_system"
 	ToolFind             = "weft_find"
 	ToolInsights         = "weft_insights"
 	ToolPackExport       = "weft_pack_export"
+	ToolPlaybookDistill  = "weft_playbook_distill"
+	ToolPlaybookQuery    = "weft_playbook_query"
 	ToolProjectGet       = "weft_project_get"
+	ToolPrototypeManage  = "weft_prototype_manage"
 	ToolSkillRun         = "weft_skill_run"
 	ToolTagList          = "weft_tag_list"
 	ToolTagMutate        = "weft_tag_mutate"
@@ -58,7 +62,12 @@ type PromptEntry struct {
 }
 
 func WhitelistedToolNames() []string {
-	return []string{ToolAssetGet, ToolCapture, ToolCollectionManage, ToolFind, ToolInsights, ToolPackExport, ToolProjectGet, ToolSkillRun, ToolTagList, ToolTagMutate}
+	return []string{
+		ToolAssetGet, ToolCapture, ToolCollectionManage, ToolDesignSystem,
+		ToolFind, ToolInsights, ToolPackExport, ToolPlaybookDistill,
+		ToolPlaybookQuery, ToolProjectGet, ToolPrototypeManage,
+		ToolSkillRun, ToolTagList, ToolTagMutate,
+	}
 }
 
 func IsWhitelistedTool(name string) bool {
@@ -89,10 +98,14 @@ func ListToolSchemas(_ bool) []ToolSchema {
 		{Name: ToolAssetGet, ReadOnly: true, Description: "Inspect metadata, tags, summary, excerpt, and palette for a Vault asset.", InputSchema: obj(map[string]any{"asset_id": s("Asset ID")}, "asset_id")},
 		{Name: ToolCapture, Description: "Capture a Spark from file, base64, URL (SSRF-guarded), AI thought, or code snippet.", InputSchema: obj(map[string]any{"mode": s("file|base64|url|thought|snippet"), "title": s("Title"), "content": s("Text or base64"), "url": s("Public http(s) URL"), "local_path": s("Allowlisted path"), "filename": s("Optional filename hint for base64"), "language": s("Code lang"), "tags": arr("Tags"), "stage": s("Lifecycle stage"), "auto_tag": b("Auto-tag")}, "mode")},
 		{Name: ToolCollectionManage, Description: "Create/delete Folder or Smart Folder, or add/remove items.", InputSchema: obj(map[string]any{"action": s("create|delete|add_item|remove_item"), "collection_id": s("ID"), "name": s("Name"), "kind": s("folder|smart"), "query_expr": s("SOOTY query"), "asset_id": s("Asset ID")}, "action")},
+		{Name: ToolDesignSystem, Description: "List, inspect, extract (from Vault palettes or DESIGN.md), create, or export portable DESIGN.md design systems.", InputSchema: obj(map[string]any{"action": s("list|get|extract|create|export_md"), "design_system_id": s("ID or slug"), "name": s("Name"), "asset_ids": arr("Vault asset IDs for palette extraction"), "design_md": s("DESIGN.md content to import"), "locale": s("zh-CN|en")}, "action")},
 		{Name: ToolFind, ReadOnly: true, Description: "Sub-millisecond SOOTY query-syntax search over the RAM bitset index.", InputSchema: obj(map[string]any{"query": s("SOOTY query"), "sort": s("newest|updated|rating|title|recent"), "limit": i("Max 50")})},
 		{Name: ToolInsights, ReadOnly: true, Description: "Return the O(1) 3-in-1 Creator Insights snapshot.", InputSchema: obj(map[string]any{})},
 		{Name: ToolPackExport, Description: "Export a Project or Collection as a privacy-filtered .weftpack.", InputSchema: obj(map[string]any{"project_id": s("Project ID"), "collection_id": s("Collection ID"), "include_private": b("Include private")})},
+		{Name: ToolPlaybookDistill, Description: "Distill Vault assets or prototypes into Pattern Cards, Prompt Recipes, Taste Rules (Approve-Before-Apply inbox), reverse-prompt from visuals, or synthesize a domain Playbook.", InputSchema: obj(map[string]any{"action": s("distill|approve|reverse_prompt|synthesize"), "inbox_id": s("Inbox item ID to approve"), "asset_ids": arr("Asset IDs"), "prototype_id": s("Prototype ID"), "screen_id": s("Screen ID"), "tag": s("Scoped tag"), "query": s("SOOTY query"), "save_as_build": b("Save synthesis as Build project"), "locale": s("zh-CN|en")}, "action")},
+		{Name: ToolPlaybookQuery, ReadOnly: true, Description: "Read-only query across Pattern/Feature Cards, Parameterized Prompt Recipes (with variable rendering), Taste Memory (TASTE.md), and 6-dim tag taxonomy.", InputSchema: obj(map[string]any{"target": s("patterns|prompts|taste|taste_md|taxonomy|inbox|render_prompt"), "id": s("Item ID"), "tag": s("Scoped tag"), "category": s("Prompt category"), "query": s("Search text"), "include_private": b("Include private taste rules (local only)")}, "target")},
 		{Name: ToolProjectGet, ReadOnly: true, Description: "Inspect a Build/Realize/Monetize Creator Project and linked assets.", InputSchema: obj(map[string]any{"project_id": s("Project ID or omit to list")})},
+		{Name: ToolPrototypeManage, Description: "List, inspect, create, generate screens, surgical edit, generate variants, critique, or export engineering handoff for interactive prototypes and decks.", InputSchema: obj(map[string]any{"action": s("list|get|create|generate|edit|variants|critique|handoff"), "prototype_id": s("Prototype ID or slug"), "screen_id": s("Screen ID"), "title": s("Title"), "artifact_kind": s("prototype|deck|decision_room|visual_kit|micro_tool"), "device_type": s("desktop|mobile|tablet|slide_16_9|social_4_5"), "design_system_id": s("Design System ID"), "prompt": s("Generation or edit instruction"), "creative_range": s("refine|explore|reimagine"), "count": i("Variant count 1-4"), "apply_queued_pins": b("Resolve queued annotations")}, "action")},
 		{Name: ToolSkillRun, ReadOnly: true, Description: "Run a Creator Skill (preview proposals by default; apply:true requires write).", InputSchema: obj(map[string]any{"slug": s("Skill slug"), "prompt": s("Prompt"), "query": s("SOOTY query"), "asset_ids": arr("Asset IDs"), "project_id": s("Project ID"), "apply": b("Apply proposals")}, "slug")},
 		{Name: ToolTagList, ReadOnly: true, Description: "List all tags, groups, live counts, and untagged count.", InputSchema: obj(map[string]any{})},
 		{Name: ToolTagMutate, Description: "Preview (dry_run:true default) or apply undoable batch tag/stage updates or rename.", InputSchema: obj(map[string]any{"query": s("SOOTY query"), "asset_ids": arr("IDs"), "add_tags": arr("Add tags"), "remove_tags": arr("Remove tags"), "stage": s("Stage"), "rename_from": s("From tag"), "rename_to": s("To tag"), "dry_run": b("Preview only (default true)")})},
@@ -101,8 +114,40 @@ func ListToolSchemas(_ bool) []ToolSchema {
 
 func RequiresWrite(toolName string, rawArgs json.RawMessage) bool {
 	switch toolName {
-	case ToolAssetGet, ToolFind, ToolInsights, ToolProjectGet, ToolTagList:
+	case ToolAssetGet, ToolFind, ToolInsights, ToolPlaybookQuery, ToolProjectGet, ToolTagList:
 		return false
+	case ToolDesignSystem:
+		var a struct {
+			Action string `json:"action"`
+		}
+		_ = json.Unmarshal(rawArgs, &a)
+		switch strings.ToLower(strings.TrimSpace(a.Action)) {
+		case "list", "get", "export_md":
+			return false
+		default:
+			return true
+		}
+	case ToolPrototypeManage:
+		var a struct {
+			Action string `json:"action"`
+		}
+		_ = json.Unmarshal(rawArgs, &a)
+		switch strings.ToLower(strings.TrimSpace(a.Action)) {
+		case "list", "get", "handoff":
+			return false
+		default:
+			return true
+		}
+	case ToolPlaybookDistill:
+		var a struct {
+			Action      string `json:"action"`
+			SaveAsBuild bool   `json:"save_as_build"`
+		}
+		_ = json.Unmarshal(rawArgs, &a)
+		if strings.ToLower(strings.TrimSpace(a.Action)) == "synthesize" && !a.SaveAsBuild {
+			return false
+		}
+		return true
 	case ToolSkillRun:
 		var a struct {
 			Apply bool `json:"apply"`
@@ -209,9 +254,31 @@ func (s *Server) CallTool(ctx context.Context, name string, rawArgs json.RawMess
 		return s.handleSkillRun(ctx, rawArgs)
 	case ToolPackExport:
 		return s.handlePackExport(ctx, rawArgs)
+	case ToolDesignSystem:
+		return s.handleActionDelegate(ctx, name, s.designSystem, rawArgs)
+	case ToolPrototypeManage:
+		return s.handleActionDelegate(ctx, name, s.prototypeManage, rawArgs)
+	case ToolPlaybookQuery:
+		return s.handleActionDelegate(ctx, name, s.playbookQuery, rawArgs)
+	case ToolPlaybookDistill:
+		return s.handleActionDelegate(ctx, name, s.playbookDistill, rawArgs)
 	default:
 		return errorToolResult(domain.NewError(domain.ErrInvalidArgument, "unsupported tool"))
 	}
+}
+
+func (s *Server) handleActionDelegate(ctx context.Context, name string, fn ActionHandler, rawArgs json.RawMessage) ToolResult {
+	if fn == nil {
+		return errorToolResult(domain.NewError(domain.ErrDaemonRequired, name+" handler unavailable"))
+	}
+	out, err := fn(ctx, rawArgs)
+	if err != nil {
+		return errorToolResult(err)
+	}
+	if RequiresWrite(name, rawArgs) {
+		s.auditLog(AuditEntry{Tool: name, Action: "allowed"})
+	}
+	return okToolResult(out)
 }
 
 func (s *Server) handleFind(rawArgs json.RawMessage) ToolResult {
@@ -479,6 +546,11 @@ func (s *Server) ListResources(ctx context.Context) []ResourceEntry {
 	out := []ResourceEntry{
 		{URI: "weft://insights", Name: "Creator Insights (3-in-1)", MimeType: "application/json"},
 		{URI: "weft://tags", Name: "Creator Tags & Groups", MimeType: "application/json"},
+		{URI: "weft://design-systems", Name: "Portable Design Systems (DESIGN.md)", MimeType: "application/json"},
+		{URI: "weft://prototypes", Name: "Prototype Studio Projects", MimeType: "application/json"},
+		{URI: "weft://playbook/patterns", Name: "Designer Pattern & Feature Cards", MimeType: "application/json"},
+		{URI: "weft://playbook/prompts", Name: "Parameterized Prompt Recipes", MimeType: "application/json"},
+		{URI: "weft://taxonomy/namespaces", Name: "Six-Dimensional Designer Tag Taxonomy", MimeType: "application/json"},
 	}
 	if s.store != nil {
 		if cols, err := s.store.ListCollections(ctx, domain.CollectionSmart); err == nil {
@@ -530,6 +602,66 @@ func (s *Server) ReadResource(ctx context.Context, uri string) (any, error) {
 			return nil, err
 		}
 		data = p
+	case uri == "weft://design-systems":
+		if s.store == nil {
+			return nil, domain.NewError(domain.ErrDaemonRequired, "store unavailable")
+		}
+		items, err := s.store.ListDesignSystems(ctx)
+		if err != nil {
+			return nil, err
+		}
+		data = map[string]any{"items": items, "total": len(items)}
+	case strings.HasPrefix(uri, "weft://design-system/"):
+		if s.store == nil {
+			return nil, domain.NewError(domain.ErrNotFound, "design system not found")
+		}
+		ds, err := s.store.GetDesignSystem(ctx, strings.TrimPrefix(uri, "weft://design-system/"))
+		if err != nil {
+			return nil, err
+		}
+		data = ds
+	case uri == "weft://prototypes":
+		if s.store == nil {
+			return nil, domain.NewError(domain.ErrDaemonRequired, "store unavailable")
+		}
+		items, err := s.store.ListPrototypes(ctx, store.PrototypeFilter{})
+		if err != nil {
+			return nil, err
+		}
+		data = map[string]any{"items": items, "total": len(items)}
+	case strings.HasPrefix(uri, "weft://prototype/"):
+		if s.store == nil {
+			return nil, domain.NewError(domain.ErrNotFound, "prototype not found")
+		}
+		p, err := s.store.GetPrototype(ctx, strings.TrimPrefix(uri, "weft://prototype/"))
+		if err != nil {
+			return nil, err
+		}
+		data = p
+	case uri == "weft://playbook/patterns":
+		if s.store == nil {
+			return nil, domain.NewError(domain.ErrDaemonRequired, "store unavailable")
+		}
+		items, err := s.store.ListPatternCards(ctx, store.PlaybookFilter{Visibility: "shareable"})
+		if err != nil {
+			return nil, err
+		}
+		data = map[string]any{"items": items, "total": len(items)}
+	case uri == "weft://playbook/prompts":
+		if s.store == nil {
+			return nil, domain.NewError(domain.ErrDaemonRequired, "store unavailable")
+		}
+		items, err := s.store.ListPromptRecipes(ctx, store.PlaybookFilter{Visibility: "shareable"})
+		if err != nil {
+			return nil, err
+		}
+		data = map[string]any{"items": items, "total": len(items)}
+	case uri == "weft://taxonomy/namespaces":
+		var aliases []domain.TagAlias
+		if s.store != nil {
+			aliases, _ = s.store.ListTagAliases(ctx)
+		}
+		data = map[string]any{"namespaces": domain.DesignerTaxonomyNamespaces, "aliases": aliases}
 	case strings.HasPrefix(uri, "weft://smart-folder/"):
 		if s.store == nil || s.index == nil {
 			return nil, domain.NewError(domain.ErrNotFound, "smart folder not found")

@@ -1,6 +1,6 @@
 /**
  * Lane-private visual constants that have no global token yet (index.css is Wave 0 owned).
- * Values come straight from docs/m18-50-details-blueprint.md §1.B.
+ * Values come straight from docs/archive/m18-50-details-blueprint.md §1.B.
  */
 
 /** `--font-serif` stack from the design system §3.1 for the paper note card (#11). */

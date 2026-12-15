@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -21,6 +22,8 @@ import (
 	"github.com/yeisme/weft/internal/engine"
 	"github.com/yeisme/weft/internal/kernel"
 	"github.com/yeisme/weft/internal/license"
+	"github.com/yeisme/weft/internal/playbook"
+	"github.com/yeisme/weft/internal/prototype"
 	"github.com/yeisme/weft/internal/research"
 	"github.com/yeisme/weft/internal/skills"
 	replica "github.com/yeisme/weft/internal/sync"
@@ -78,6 +81,9 @@ type Server struct {
 	onSSEStream     func() func()
 	onTelemetry     func(context.Context, domain.TelemetryEvent)
 	license         *license.Manager
+	protoSvc        *prototype.Service
+	playbookSvc     *playbook.Service
+	previewSecret   []byte
 }
 
 func NewServer(svc kernel.Service, opts Options, runtimeOptions ...RuntimeOptions) *Server {
@@ -160,6 +166,20 @@ func NewServer(svc kernel.Service, opts Options, runtimeOptions ...RuntimeOption
 			Store: vaultSvc.Store(), Vault: vaultSvc, Index: idx, ACP: acpMgr, Hub: hub,
 		})
 	}
+	previewSecret := make([]byte, 32)
+	_, _ = rand.Read(previewSecret)
+	var protoSvc *prototype.Service
+	var playbookSvc *playbook.Service
+	if vaultSvc != nil {
+		protoSvc = prototype.NewService(prototype.Config{
+			Store: vaultSvc.Store(), CAS: vaultSvc.CAS(), Index: idx, ACP: acpMgr,
+			Creds: creds, Hub: hub, HTTPClient: opts.AgentHTTPClient,
+		})
+		playbookSvc = playbook.NewService(playbook.Config{
+			Store: vaultSvc.Store(), CAS: vaultSvc.CAS(), Index: idx,
+			Creds: creds, Hub: hub, HTTPClient: opts.AgentHTTPClient,
+		})
+	}
 	s := &Server{
 		svc: svc, vaultSvc: vaultSvc, index: idx, capture: capSvc, skills: skillEng,
 		acpMgr: acpMgr, remoteHub: remoteHub, researchRunner: researchRunner,
@@ -169,7 +189,7 @@ func NewServer(svc kernel.Service, opts Options, runtimeOptions ...RuntimeOption
 		allowedOrigins: buildAllowedOriginSet(opts.AllowedOrigins), maxBodyBytes: maxBody,
 		sseHeartbeat: heartbeat, mediaServer: opts.MediaServer, drainFn: opts.Drain,
 		vaultGCFn: opts.VaultGC, onSSEStream: opts.OnSSEStream, onTelemetry: opts.OnTelemetry,
-		license: opts.License,
+		license: opts.License, protoSvc: protoSvc, playbookSvc: playbookSvc, previewSecret: previewSecret,
 	}
 	if s.license == nil && strings.TrimSpace(opts.DataDir) != "" {
 		s.license = license.NewManager(opts.DataDir)
@@ -305,6 +325,9 @@ func (s *Server) registerRoutes() {
 	s.registerIdentity()
 	s.registerLicenseRoutes()
 	s.registerSync()
+	s.registerPrototypeRoutes()
+	s.registerPlaybookRoutes()
+	s.registerShareRoutes()
 	m.HandleFunc("GET /api/v1/mcp/status", s.handleMCPStatus)
 	m.HandleFunc("POST /api/v1/mcp", s.handleMCP)
 	m.HandleFunc("/", s.handleFallback)

@@ -8,17 +8,18 @@ import "time"
 type CanvasNodeKind string
 
 const (
-	CanvasNodeTask   CanvasNodeKind = "task"
-	CanvasNodeAsset  CanvasNodeKind = "asset"
-	CanvasNodeNote   CanvasNodeKind = "note"
-	CanvasNodeTopic  CanvasNodeKind = "topic"
-	CanvasNodeDigest CanvasNodeKind = "digest"
-	CanvasNodeFrame  CanvasNodeKind = "frame"
+	CanvasNodeTask      CanvasNodeKind = "task"
+	CanvasNodeAsset     CanvasNodeKind = "asset"
+	CanvasNodeNote      CanvasNodeKind = "note"
+	CanvasNodeTopic     CanvasNodeKind = "topic"
+	CanvasNodeDigest    CanvasNodeKind = "digest"
+	CanvasNodeFrame     CanvasNodeKind = "frame"
+	CanvasNodePrototype CanvasNodeKind = "prototype"
 )
 
 func (k CanvasNodeKind) Valid() bool {
 	switch k {
-	case CanvasNodeTask, CanvasNodeAsset, CanvasNodeNote, CanvasNodeTopic, CanvasNodeDigest, CanvasNodeFrame:
+	case CanvasNodeTask, CanvasNodeAsset, CanvasNodeNote, CanvasNodeTopic, CanvasNodeDigest, CanvasNodeFrame, CanvasNodePrototype:
 		return true
 	default:
 		return false
@@ -31,10 +32,11 @@ type CanvasEdgeStyle string
 const (
 	CanvasEdgeSolid  CanvasEdgeStyle = "solid"
 	CanvasEdgeDashed CanvasEdgeStyle = "dashed"
+	CanvasEdgeFlow   CanvasEdgeStyle = "flow"
 )
 
 func (s CanvasEdgeStyle) Valid() bool {
-	return s == CanvasEdgeSolid || s == CanvasEdgeDashed
+	return s == CanvasEdgeSolid || s == CanvasEdgeDashed || s == CanvasEdgeFlow
 }
 
 // CanvasNode represents one positioned card or frame on a spatial canvas board.

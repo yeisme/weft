@@ -1,0 +1,12 @@
+{
+  "schema": "weft.pack.v3",
+  "pack_id": "0123456789abcdef0123456789abcdef",
+  "version": 1,
+  "exported_at": "2026-01-01T00:00:00Z",
+  "visibility": "public",
+  "locale": "bilingual",
+  "teaser": {"title": {"zh-CN": "示例分享", "en": "Example share"}, "summary": {"zh-CN": "公开示例", "en": "Public fixture"}, "attribution": true},
+  "content": {"path": "weft/content.json", "sha256": "", "bytes": 0},
+  "creator": {"public_key": "", "fingerprint": ""},
+  "generator": "weft fixture"
+}

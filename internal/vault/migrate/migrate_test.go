@@ -30,8 +30,8 @@ func TestMigrationsUpDown(t *testing.T) {
 	}
 
 	ver, err := migrate.Version(ctx, db)
-	if err != nil || ver != 12 {
-		t.Fatalf("Version = (%d, %v), want (12, nil)", ver, err)
+	if err != nil || ver != 14 {
+		t.Fatalf("Version = (%d, %v), want (14, nil)", ver, err)
 	}
 
 	expectedTables := []string{
@@ -45,6 +45,8 @@ func TestMigrationsUpDown(t *testing.T) {
 		"users", "oauth_providers", "workspaces", "sync_devices", "sync_oplog", "sync_conflicts",
 		"identity_claims",
 		"audio_tracks", "audio_playlists", "audio_playlist_items", "project_revisions", "project_shares",
+		"design_systems", "prototypes", "prototype_screens", "prototype_revisions", "prototype_annotations",
+		"pattern_cards", "prompt_recipes", "taste_rules", "distill_inbox", "tag_aliases",
 		"schema_migrations",
 	}
 	for _, tbl := range expectedTables {
@@ -137,6 +139,38 @@ func TestMigrationsUpDown(t *testing.T) {
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO acp_agents(id,slug,name,kind,remote_node_id,engine_id,created_at,updated_at) VALUES('agt_rem_1','remote-codex','Remote Codex','acp_remote','rnp_1','codex-acp','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`); err != nil {
 		t.Fatalf("insert acp_remote agent: %v", err)
+	}
+
+	// Verify 013 Prototype Studio, Designer Playbook, and expanded canvas_nodes/edges constraints.
+	if _, err := db.ExecContext(ctx, `INSERT INTO canvas_nodes(id,board_id,kind,title,created_at,updated_at) VALUES('cnd_proto','default','prototype','Login Screen','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert prototype canvas_node: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO canvas_edges(id,board_id,source_node_id,target_node_id,label,style,created_at) VALUES('ced_flow','default','cnd_proto','cnd_2','Submit','flow','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert flow canvas_edge: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO design_systems(id,slug,name,source_kind,created_at,updated_at) VALUES('ds_1','swiss','Swiss Paper','builtin','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert design_system: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO prototypes(id,slug,title,artifact_kind,device_type,design_system_id,created_at,updated_at) VALUES('prt_1','checkout','Checkout Flow','prototype','desktop','ds_1','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert prototype: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE prototypes SET artifact_kind='invalid' WHERE id='prt_1'`); err == nil {
+		t.Fatal("expected CHECK violation on invalid prototypes.artifact_kind")
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO pattern_cards(id,slug,title,rating,visibility,created_at,updated_at) VALUES('pat_1','pricing-matrix','Pricing Matrix',5,'shareable','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert pattern_card: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO prompt_recipes(id,slug,title,category,template_body,created_at,updated_at) VALUES('prm_1','saas-hero','SaaS Hero','prototype','Build {{product}}','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert prompt_recipe: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO taste_rules(id,kind,scope,title,rule_text,created_at,updated_at) VALUES('tst_1','avoid','global','No purple glow','Avoid neon purple gradients','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert taste_rule: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO distill_inbox(id,proposal_kind,title,payload_json,created_at,updated_at) VALUES('dst_1','pattern_card','Pricing','{}','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert distill_inbox: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO tag_aliases(alias_key,canonical_key,locale,created_at) VALUES('定价页','feature:pricing','zh-CN','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert tag_alias: %v", err)
 	}
 
 	// Down must cleanly remove all schema tables and reset version to 0.

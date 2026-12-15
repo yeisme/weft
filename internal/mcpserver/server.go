@@ -29,6 +29,7 @@ type (
 	CaptureHandler    func(ctx context.Context, rawArgs json.RawMessage) (any, error)
 	SkillRunHandler   func(ctx context.Context, slug string, req apitypes.RunSkillRequest, apply bool) (any, error)
 	PackExportHandler func(ctx context.Context, projectID, collectionID, outputPath string, includePrivate bool) (any, error)
+	ActionHandler     func(ctx context.Context, rawArgs json.RawMessage) (any, error)
 )
 
 type Config struct {
@@ -42,6 +43,10 @@ type Config struct {
 	Capture           CaptureHandler
 	SkillRun          SkillRunHandler
 	PackExport        PackExportHandler
+	DesignSystem      ActionHandler
+	PrototypeManage   ActionHandler
+	PlaybookQuery     ActionHandler
+	PlaybookDistill   ActionHandler
 }
 
 type Server struct {
@@ -55,6 +60,10 @@ type Server struct {
 	capture           CaptureHandler
 	skillRun          SkillRunHandler
 	packExport        PackExportHandler
+	designSystem      ActionHandler
+	prototypeManage   ActionHandler
+	playbookQuery     ActionHandler
+	playbookDistill   ActionHandler
 }
 
 func NewServer(cfg Config) (*Server, error) {
@@ -70,6 +79,8 @@ func NewServer(cfg Config) (*Server, error) {
 		version: ver, store: cfg.Store, index: cfg.Index, allowWrite: cfg.AllowWrite,
 		allowedIngestDirs: roots, audit: cfg.Audit, telemetry: cfg.Telemetry,
 		capture: cfg.Capture, skillRun: cfg.SkillRun, packExport: cfg.PackExport,
+		designSystem: cfg.DesignSystem, prototypeManage: cfg.PrototypeManage,
+		playbookQuery: cfg.PlaybookQuery, playbookDistill: cfg.PlaybookDistill,
 	}, nil
 }
 

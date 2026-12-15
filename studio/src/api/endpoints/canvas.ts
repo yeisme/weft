@@ -4,8 +4,8 @@ import type { CreatorProjectDTO } from '../types.gen'
 
 const BASE = '/api/v1'
 
-export type CanvasNodeKind = 'task' | 'asset' | 'note' | 'topic' | 'digest' | 'frame'
-export type CanvasEdgeStyle = 'solid' | 'dashed'
+export type CanvasNodeKind = 'task' | 'asset' | 'note' | 'topic' | 'digest' | 'frame' | 'prototype'
+export type CanvasEdgeStyle = 'solid' | 'dashed' | 'flow'
 
 export interface CanvasNodeDTO {
   id: string

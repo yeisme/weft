@@ -89,6 +89,14 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 		return runMusic(ctx, args[1:], stdout, stderr)
 	case "trash":
 		return runTrash(ctx, args[1:], stdout, stderr)
+	case "design":
+		return runDesignCLI(ctx, args[1:], stdout, stderr)
+	case "proto", "prototype":
+		return runProtoCLI(ctx, args[1:], stdout, stderr)
+	case "playbook":
+		return runPlaybookCLI(ctx, args[1:], stdout, stderr)
+	case "share":
+		return runShare(ctx, args[1:], stdout, stderr)
 	case "-v", "--version", "version":
 		fmt.Fprintf(stdout, "weft %s\n", app.Version)
 		return 0
@@ -125,6 +133,9 @@ Usage:
 	fmt.Fprintln(w, "  weft license <status|activate|trial|keygen|issue> [--json] [--no-daemon]")
 	fmt.Fprintln(w, "  weft music <ls|playlists|lyrics <asset_id>> [--json] [--no-daemon]")
 	fmt.Fprintln(w, "  weft trash <ls|restore <id...>> [--json] [--no-daemon]")
+	fmt.Fprintln(w, "  weft design <ls|extract|export> [--name N] [--query Q] [--design-md FILE] [--json]")
+	fmt.Fprintln(w, "  weft proto <ls|create|critique|handoff> [--title T] [--kind prototype|deck|decision_room|visual_kit|micro_tool] [--out DIR] [--json]")
+	fmt.Fprintln(w, "  weft playbook <patterns|prompts|taste|inbox|synthesize|taxonomy> [--tag T] [--save-build] [--json]")
 }
 
 type strList []string

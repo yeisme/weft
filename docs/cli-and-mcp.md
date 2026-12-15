@@ -26,13 +26,16 @@ The first column follows `weft`. Angle brackets denote values. Listed defaults r
 | `canvas <boards\|show\|export-md>` | Inspect Spatial Canvas boards or export structured board Markdown. Supports `--board <id>` (default `default`), `--no-daemon`, `--json`. |
 | `remote <engines\|nodes\|enroll\|revoke\|risk\|scrub>` | Operate `acp.remote.v1` remote nodes and run offline/live security checks. Supports `--name <name>`, `--engine <id>`, `--tool <name>`, `--remote`, `--text <text>`, `--no-daemon`, `--json`. `engines` enforces `agy-acp` `local_only_non_route: true` and masks `$HOME` to `~/`. See [Remote ACP](remote-acp.md). |
 | `deploy <bundle\|providers\|history>` | Export offline deployment ZIPs (`--target <hub\|project>`, `--project <id>`, `--locale <bilingual\|zh-CN\|en>`, `--out <file.zip>`) or inspect deploy provider status/history (`--no-daemon`, `--json`). |
+| `design <list\|extract\|export-md>` | Manage portable `DESIGN.md` design systems. `extract` builds WCAG-checked tokens from Vault assets (`--name`, `--query`, `--asset`, `--design-md`, `--json`). |
+| `proto <list\|create\|show\|handoff>` | Create and inspect multi-screen prototypes, decks, decision rooms, visual kits and micro-tools (`--title`, `--kind`, `--device`, `--design-system`, `--prompt`, `--out`, `--json`). See [Prototype Studio & Playbook](prototype-studio-and-playbook.md). |
+| `playbook <patterns\|prompts\|render\|taste\|inbox\|distill\|synthesize>` | Query Pattern Cards and Prompt Recipes, render `{{variable}}` templates (`--var k=v`), print compiled `TASTE.md`, inspect/approve Distill Inbox proposals, or synthesize a domain brief (`--tag`, `--query`, `--save-build`, `--json`). |
 | `pack export [file]` | `-o <file>` overrides the positional output path. `--project <id>` takes precedence over `--collection <id>`. Omitting both selects the vault. `--include-private` opts out of public filtering. `--json` prints the export summary. Exports include eligible `translations`. |
 | `pack import <file>` | `--dry-run` verifies the archive without importing. `--json` prints counts, `rewritten_refs` and the asset ID map when populated. Persists imported `translations` under remapped entity IDs. |
 | `vault gc`, `vault duplicates`, `vault blobs` | `--json` on all three. GC sweeps unreferenced blobs older than `--retention <duration>` (default `24h`). Duplicate grouping uses `--min-group <n>` (2) and perceptual hash `--max-distance <n>` (6). Blobs lists up to 200 recent records. |
 | `mcp` | Serve stdio. `--allow-write` enables protected calls. Repeat `--allow-ingest-dir <dir>` for allowed file roots. `--list-tools` prints the catalog and exits. Add `--json` for input schemas. |
 | `mcp call <tool>` | `--args <json-object>` (default `{}`), `--allow-write`, repeatable `--allow-ingest-dir <dir>`, `--json`. A one-shot JSON-RPC call. Inspect `result.isError` or the RPC error in the response. |
 | `mcp setup` | `--client <name>` (default `claude`, also `cursor`, `codex`, `agy`, `json`, `http`), `--http`, `--allow-write`. Prints configuration. The `http` client selects HTTP. The write switch adds an argument to stdio configurations. |
-| `doctor` | `--json`. Reports vault `schema_version` (`008`), version, index, daemon state, `canvas_boards`, `canvas_nodes`, `research_watches`, `remote_acp_engines` (`6`), `agy_local_only_locked: true` and `remote_acp_nodes`. Unhealthy reports exit 1. |
+| `doctor` | `--json`. Reports vault `schema_version` (`013`), version, index, daemon state, `canvas_boards`, `canvas_nodes`, `research_watches`, `remote_acp_engines` (`6`), `agy_local_only_locked: true` and `remote_acp_nodes`. Unhealthy reports exit 1. |
 | `help`, `-h`, `--help`, no arguments | Print top-level help. Command flag sets also handle `-h`/`--help`. |
 | `version`, `-v`, `--version` | Print the compiled application version. |
 
@@ -109,19 +112,23 @@ args = ["mcp"]
 
 For Streamable HTTP, start `weft up --addr 127.0.0.1:17788` and add `--http` to the setup command. The generator uses `http://127.0.0.1:17788/api/v1/mcp`. When using an ephemeral port, substitute the running Studio endpoint. Claude's generated block uses `type: "http"` and `url`, Cursor uses `url`, AGY uses `serverUrl`, and Codex emits `url` in the TOML table. Configure HTTP credentials separately for protected calls. [Setup implementation](../internal/mcpserver/setup.go)
 
-## The ten MCP tools and their input schemas
+## The fourteen MCP tools and their input schemas
 
-Weft MCP 2.0 uses JSON-RPC 2.0. The protocol default is `2024-11-05`. Initialization also recognizes `2025-03-26` and `2025-06-18`. Both transports share the exact same ten-tool catalog. All inputs are JSON objects. A bare field below is a string, `[]` means array of strings, `bool` means boolean, and `int` means integer. **Required fields are bold.** The advertised schema and invocation-level permission checks are distinct.
+Weft MCP 2.0 uses JSON-RPC 2.0. The protocol default is `2024-11-05`. Initialization also recognizes `2025-03-26` and `2025-06-18`. Both transports share the exact same fourteen-tool catalog (10 core vault tools + 4 Prototype Studio & Designer Playbook tools). All inputs are JSON objects. A bare field below is a string, `[]` means array of strings, `bool` means boolean, and `int` means integer. **Required fields are bold.** The advertised schema and invocation-level permission checks are distinct.
 
 | Tool | Input properties | Call permission and result |
 | --- | --- | --- |
 | `weft_asset_get` | **`asset_id`** | Read. Inspect one asset's metadata. Restricted assets are denied. |
 | `weft_capture` | **`mode`**, `title`, `content`, `url`, `local_path`, `filename`, `language`, `tags[]`, `stage`, `auto_tag:bool` | Write. Modes are `file`, `base64`, `url`, `thought`, `snippet`. Base64 payloads are limited to 20 MiB decoded. `file` mode validates `local_path` against `--allow-ingest-dir` roots. |
 | `weft_collection_manage` | **`action`**, `collection_id`, `name`, `kind`, `query_expr`, `asset_id` | Write. `create` (kind `folder` or `smart`), `delete`, `add_item`, `remove_item`. |
+| `weft_design_system` | **`action`**, `id`, `name`, `query`, `asset_ids[]`, `design_md`, `locale` | Read for `list`/`get`; Write for `extract`/`import`/`delete`. Manages portable `DESIGN.md` & `tokens.css` systems. |
 | `weft_find` | `query`, `sort`, `limit:int` | Read. Defaults to 20 results, maximum 50. Returns `items`, `total`, `query_ms`, `parsed_tokens`. |
 | `weft_insights` | none | Read. Returns the cached insights snapshot. |
 | `weft_pack_export` | `project_id`, `collection_id`, `include_private:bool` | Write, including default public export. The advertised inputs return an export summary. Use the pack CLI to save the archive. |
+| `weft_playbook_distill` | **`action`**, `id`, `asset_ids[]`, `prototype_id`, `screen_id`, `query`, `tag`, `title`, `save_as_build:bool`, `locale` | Read for `synthesize` dry preview; Write for `distill`, `reverse_prompt`, `approve`, `dismiss`, or `synthesize` with `save_as_build:true`. |
+| `weft_playbook_query` | `kind`, `tag`, `query`, `category`, `recipe_id`, `values:object`, `include_private:bool` | Read for `patterns`/`prompts`/`taxonomy`/`taste`; Write when rendering/mutating or requesting private taste rules without authorization. |
 | `weft_project_get` | `project_id` | Read. Omit the ID to list projects. |
+| `weft_prototype_manage` | **`action`**, `prototype_id`, `screen_id`, `title`, `artifact_kind`, `device_type`, `design_system_id`, `prompt`, `creative_range`, `apply_queued_pins:bool`, `locale` | Read for `list`/`get`/`critique`/`handoff`; Write for `create`/`edit`/`variants`/`promote`/`sync_canvas`. |
 | `weft_skill_run` | **`slug`**, `prompt`, `query`, `asset_ids[]`, `project_id`, `apply:bool` | Read permission for proposal generation. `apply:true` requires write. A writable store also records the run. |
 | `weft_tag_list` | none | Read. Tags, groups and untagged count. |
 | `weft_tag_mutate` | `query`, `asset_ids[]`, `add_tags[]`, `remove_tags[]`, `stage`, `rename_from`, `rename_to`, `dry_run:bool` | Preview with read permission when omitted or true. `dry_run:false` requires write. Supply both rename fields for a rename. |
@@ -137,7 +144,7 @@ HTTP returns JSON for requests and 202 for accepted notifications. The protocol 
 
 ### Resources and prompts
 
-`resources/list` advertises `weft://insights`, `weft://tags` and available `weft://project/<id>` and `weft://smart-folder/<id>` entries. `resources/read` also accepts `weft://asset/<id>`, subject to the restricted-asset check. Prompt names are `skill/<slug>`. Use `prompts/list` and `prompts/get` to discover and read enabled skill prompts.
+`resources/list` advertises `weft://insights`, `weft://tags`, `weft://playbook/taste`, `weft://playbook/taxonomy`, and available `weft://project/<id>`, `weft://smart-folder/<id>`, `weft://design-system/<id>`, and `weft://prototype/<id>` entries. `resources/read` also accepts `weft://asset/<id>`, subject to the restricted-asset check. Prompt names are `skill/<slug>`. Use `prompts/list` and `prompts/get` to discover and read enabled skill prompts.
 
 ### Approve a change and undo it
 

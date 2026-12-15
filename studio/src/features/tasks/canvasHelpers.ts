@@ -16,6 +16,8 @@ export function canvasKindLabelKey(kind: CanvasNodeKind): M13SpatialCopyKey {
       return 'canvas.kindDigest'
     case 'topic':
       return 'canvas.kindTopic'
+    case 'prototype':
+      return 'canvas.kindPrototype'
   }
 }
 

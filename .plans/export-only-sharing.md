@@ -5,8 +5,8 @@
 Replace every sharing path with one file export (`weft.pack.v3`: a folder that is a static site, or the same folder as a `.weftpack`), with public, unlisted and sealed (client-side encrypted, access-code) visibility. Delete Cloudflare/Vercel deploy and Pro licensing. The specification is in [`openspec/changes/export-only-sharing/`](../openspec/changes/export-only-sharing/); design section numbers below refer to its `design.md`.
 
 **Start conditions** (tasks 0.1–0.2, design owner):
-- The uncommitted M21–M24 work is committed, because worktrees branch from a commit.
-- Open questions 1 (M23 links) and 2 (`/share` route) are answered.
+- The uncommitted `prototype-playbook-studio` work (Migration `013`) is committed, because worktrees branch from a commit (M21–M24 is already merged on `main` at `742c464`).
+- Open questions 1 (M23 links) and 2 (`/share` route) are answered; share export tables use Migration `014_share_exports`.
 
 Phase 0 (contract) must land before any lane starts.
 

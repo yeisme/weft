@@ -34,7 +34,7 @@ func TestM15SyncCLIAndDoctor(t *testing.T) {
 		t.Fatal(cs)
 	}
 	doc := cmd("doctor", "--json")
-	if doc["schema_version"] != float64(12) || doc["runtime_mode"] != "embedded" || doc["sync_peers"] != float64(0) {
+	if doc["schema_version"] != float64(14) || doc["runtime_mode"] != "embedded" || doc["sync_peers"] != float64(0) {
 		t.Fatal(doc)
 	}
 	var out, err bytes.Buffer

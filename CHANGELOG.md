@@ -2,6 +2,15 @@
 
 ## Unreleased · Wave 1 closure craft
 
+### Product Prototype Studio (`/prototypes`) & Designer Playbook (`/playbook`)
+
+- Added Migration `013_prototype_and_playbook` with 10 durable tables (`design_systems`, `prototypes`, `prototype_screens`, `prototype_revisions`, `prototype_annotations`, `pattern_cards`, `prompt_recipes`, `taste_rules`, `distill_inbox`, `tag_aliases`) plus `prototype` Spatial Canvas nodes and `flow` edges.
+- Built `internal/prototype/` with 5 bundled `DESIGN.md` design systems, pure-Go WCAG palette extraction from Vault assets, SHA-256 CAS screen revision storage, 5 interactive artifact kinds (`prototype`, `deck`, `decision_room`, `visual_kit`, `micro_tool`), an opaque zero-CDN loopback preview sandbox (`GET /api/v1/prototype-preview/{cap}` with `sandbox allow-scripts`, `connect-src 'none'`, zero `allow-same-origin`), nonce-gated 0ms `postMessage` token/tweak/state/inspect/navigation bridge, screen variants (`refine`/`explore`/`reimagine`) with 1-click Promote, deterministic 5-axis Critique (`0–10`), Spatial Canvas sync, and engineering handoff export (`PROTOTYPE.md`, `DESIGN.md`, `tokens.css`, `flow.json`, `screens/*.html`).
+- Built `internal/playbook/` with structured Pattern Cards, SQLite parameterized Prompt Recipes (`{{variable}}` rendering & reuse stats, surfaced inside `AgentPromptLibrary`), six-dimensional tag taxonomy (`feature:`, `pattern:`, `component:`, `style:`, `domain:`, `platform:`) with 31 bilingual `tag_aliases`, private-by-default Taste Memory (`TASTE.md`), Approve-Before-Apply `distill_inbox`, Reverse Prompting, and 1-click Domain Synthesis into `/build`.
+- Expanded MCP 2.0 from 10 to **14 golden tools** (`weft_design_system`, `weft_prototype_manage`, `weft_playbook_query`, `weft_playbook_distill`) + read-only MCP Resources, added `weft design`, `weft proto`, and `weft playbook` CLI commands, and shipped Studio `/prototypes`, `/prototypes/:id`, and `/playbook` workbenches with full EN/zh-CN parity. [Prototype Studio & Playbook guide](docs/prototype-studio-and-playbook.md) · [OpenSpec change](openspec/changes/archive/2026-12-15-prototype-playbook-studio/proposal.md)
+
+### Wave 1 shell & editor craft
+
 - Reframed the desktop primary spaces around Library, Tasks, Build and Monetize, and aligned the mobile dock around Library, Build, Create, Tasks and Profile while keeping Music reachable from the workspace rail.
 - Refined the Floating Agent Bar with glass-to-solid surface states, blank-area focus, multiline/entity-aware shape changes, safer textarea growth, thresholded context budget details and stable popover clicks.
 - Made font pairing and reduced-motion preferences apply on startup, added five-theme glass surface tokens, and centralized bottom dock collision calculations with compact desktop and mobile coverage.
@@ -13,7 +22,7 @@
 - Closed the Spatial Canvas workflow: one shared grid spacing, pointer-capture-safe dragging, an undoable `Delete` key that stays inert while typing, confirmed and undoable edge deletion, frames that carry their contained nodes, per-board viewport memory, swatch-colored sticky notes and a single Canvas -> Build next step.
 - Closed the Topics, Search, Insights and Tags pages: moodboard topic covers with a labeled research-watch status, committed-only recent searches with full keyboard navigation, token-only Insights charts, swatch-only tag colors, confirmed merges and per-item confirmed, undoable auto-classify proposals.
 - Gave Build one publish next step for realized and monetized projects and made revision restore confirm and save the current draft first; kept asset cards to a single structural border with full-bleed media and an explicit zoom reset.
-- Added a Listen Now stage to `/music`, a visible store-backed volume control and a desktop-only, gesture-gated spectrum, and surfaced the track metadata the API already returned. [Atelier closure](docs/m21-studio-atelier-closure.md)
+- Added a Listen Now stage to `/music`, a visible store-backed volume control and a desktop-only, gesture-gated spectrum, and surfaced the track metadata the API already returned. [Atelier closure](docs/archive/m21-studio-atelier-closure.md)
 - Added a negotiated Studio response envelope via `Accept: application/vnd.weft.studio.v2+json`, request IDs and backward-compatible error metadata. Library, Tags, Tasks, Topics, Insights and Monetize now distinguish skeleton loading, empty content and retryable failures.
 
 ## v1.7.0 · M17 Audio library, mobile Markdown and reversible history
@@ -22,7 +31,7 @@
 - Studio is mobile-first below `768px` with a bottom dock and bottom sheets, and ships a Web App Manifest so a phone can Add to Home Screen over a LAN or headless server URL. There is no service worker or offline cache.
 - Markdown gains a Notion-style `/` menu, a block gutter with drag reorder, a selection bubble, `==highlight==`, `[[wikilink]]`, collapsible `> [!kind]+/-` callouts, inline audio players and project backlinks. [Markdown and undo history](docs/markdown-and-undo-history.md)
 - Migration `011` adds `audio_tracks`, `audio_playlists`, `audio_playlist_items`, `project_revisions` and `change_log` redo state. `change_log` is now bidirectional with `POST /api/v1/changes:redo`, deletion is recoverable from the Trash (`/api/v1/vault/trash`, `weft trash ls|restore`) and every differing Markdown save keeps a restorable project revision.
-- Release verification now expects schema 11 diagnostics with integer `audio_tracks` and `trash_count`, tolerates a growing starter library and adds live checks 4y (audio library, byte ranges, lyrics, playlists, backlinks, `weft music`) and 4z (Undo/Redo, Trash, revisions, Migration `011`). [M17 acceptance checklist](openspec/changes/m17-audio-mobile-markdown-undo/tasks.md)
+- Release verification now expects schema 11 diagnostics with integer `audio_tracks` and `trash_count`, tolerates a growing starter library and adds live checks 4y (audio library, byte ranges, lyrics, playlists, backlinks, `weft music`) and 4z (Undo/Redo, Trash, revisions, Migration `011`). [M17 acceptance checklist](openspec/changes/archive/2026-12-15-m17-audio-mobile-markdown-undo/tasks.md)
 
 ## v1.6.0 · M16 AuthModal, Pro licensing and product-led growth
 
@@ -38,11 +47,11 @@
 - Agent composers display removable entity pills. Task dispatch opens an editable confirmation bar. Confirm with Enter to see streamed steps, tool calls, text and proposals, or dismiss with Esc. Stop preserves partial output and queued follow-ups run in order. Replies use sanitized asset descriptions. [Agent streaming and dispatch](docs/agent-streaming-and-dispatch.md)
 - Migration `009` adds local users, OAuth provider metadata, workspaces, paired devices, a sync OpLog and conflict snapshots. GitHub, Google, Feishu and generic OIDC sign-in use RFC 7636 PKCE. Credentials stay in the owner-only store.
 - Desktop can use its embedded backend or connect to a headless server. LAN discovery, six-digit pairing, HLC-based exchange and SHA-256 blob transfer support incremental sync. Disjoint edits merge automatically. The Conflict Resolution Center preserves competing edits until a creator chooses a version, keeps both or merges fields. [Headless deployment and sync](docs/headless-server-and-sync.md)
-- Release verification adds daemon checks for OAuth redaction and PKCE, sync and conflict handling, CLI diagnostics at schema 9 and sanitized asynchronous task replies. [M15 acceptance checklist](openspec/changes/m15-agent-ux-oauth-sync-dual-runtime/tasks.md)
+- Release verification adds daemon checks for OAuth redaction and PKCE, sync and conflict handling, CLI diagnostics at schema 9 and sanitized asynchronous task replies. [M15 acceptance checklist](openspec/changes/archive/2026-12-15-m15-agent-ux-oauth-sync-dual-runtime/tasks.md)
 
 ## v1.4.0 · M14 studio flow, multi-board spatial canvas, dynamic engine closure and CLI parity
 
-Tracked in the [M14 proposal](openspec/changes/m14-studio-flow-cli-automation-closure/proposal.md) and [acceptance checklist](openspec/changes/m14-studio-flow-cli-automation-closure/tasks.md). Zero new SQLite migrations (reuses Migration `008`) and zero changes to the 10-tool MCP surface.
+Tracked in the [M14 proposal](openspec/changes/archive/2026-12-15-m14-studio-flow-cli-automation-closure/proposal.md) and [acceptance checklist](openspec/changes/archive/2026-12-15-m14-studio-flow-cli-automation-closure/tasks.md). Zero new SQLite migrations (reuses Migration `008`) and zero changes to the 10-tool MCP surface.
 
 - **Multi-Board Spatial Canvas, Topic auto-hydration, tidy layout & Canvas -> Build export.** Added `?board=` multi-board support (`CanvasBoardSelector`: `default`, per-Topic `topic:<id>`, custom boards), idempotent `POST /api/v1/canvas/boards/{boardId}:hydrate-topic` (plus **Open in Spatial Canvas** from `TopicModuleWorkspace` and `TopicBentoCard`), deterministic non-overlapping `POST ...:auto-layout` with reversible `:batch-layout` undo, structured `POST ...:export-markdown`, 1-click Canvas -> Build `POST ...:export-project` (`201`, linking all board asset `ref_id`s into `project_assets` via `CanvasExportMenu`), double-click blank-canvas sticky notes and `⌘F`/`Ctrl+F` `CanvasSearchOverlay`.
 - **Library Spacebar Quick Look, Floating Multi-Select Batch Dock, Finder drag-and-drop & Similar Assets.** Added Spacebar Quick Look + Lightbox `←`/`→` stepping and `1`–`5` star ratings, floating `LibraryBatchDock` (offset cleanly above `FloatingAgentBar` with batch tag, batch stage, batch staggered send to Spatial Canvas and batch delete with undo), full-window Finder drop ingest (`LibraryDropOverlay`), and `GET /api/v1/vault/assets/{id}/similar?limit=8` (`phash` Hamming `0.60` + tag Jaccard `0.30` + palette/`media_kind` `0.10`) powering `AssetSimilarSection` inside `AssetInspector`.
@@ -53,7 +62,7 @@ Tracked in the [M14 proposal](openspec/changes/m14-studio-flow-cli-automation-cl
 
 ## v1.3.0 · M13 spatial canvas, autonomous research watches, remote ACP and macOS workbench craft
 
-Tracked in the [M13 proposal](openspec/changes/m13-spatial-canvas-remote-acp-research/proposal.md) and [acceptance checklist](openspec/changes/m13-spatial-canvas-remote-acp-research/tasks.md).
+Tracked in the [M13 proposal](openspec/changes/archive/2026-12-15-m13-spatial-canvas-remote-acp-research/proposal.md) and [acceptance checklist](openspec/changes/archive/2026-12-15-m13-spatial-canvas-remote-acp-research/tasks.md).
 
 - **Symmetrical edge-hover drawers, mutual-exclusion direct Floating Agent Bar & dual `@`/`/` composers.** Retired the 60px collapsed left icon rail (`LeftRailCollapsed`) in favor of `LeftDrawerHost`, mirroring `RightDrawerHost` (`6px` edge hot zone, `20×64px` pill handle, `120ms`/`260ms` frosted-glass slide-out with focus lock and Pin). Enforced strict mutual exclusion so `FloatingAgentBar` unmounts whenever the right AI drawer is pinned or peeking, turned `FloatingAgentBar` into a translucent single-line direct-input capsule transitioning to solid opaque on focus, and wired identical upward `@`/`/` popovers into both `FloatingAgentBar` and `AgentThreadView`.
 - **Spotlight search, dedicated `/search` center, continuous Library zoom, `ContextMenu`, `Alt+N` & global `⌘Z`/`⇧⌘Z`.** Added cross-entity `GET /api/v1/search` across assets, tasks, topics, projects, research digests and tags, an instant Spotlight preview dropdown in `TopQueryBar`, and `/search` (`SearchPage` with entity counts, zero-shift downward `SearchFilterPopover`, recent searches and 1-click Save as Smart Folder). Upgraded Library with Apple Photos continuous adaptive zoom (`120–420px`, 3 density breakpoints `<168px`/`168–290px`/`>290px`, `⌘+`/`⌘-`/`Ctrl+Wheel`) and zero-shift `LibraryFilterPopover`, portaled macOS right-click `ContextMenu` (`z-[85]`) across Library, Spatial Canvas, Topics and Tags, `Alt+N` (`e.code === 'KeyN'`) `QuickCreateModal` (+ `Alt+Shift+T/P/U/B`), and global 30-entry `undoStore` (`weft:register-undo` + `UndoHistoryPopover`).
@@ -64,7 +73,7 @@ Tracked in the [M13 proposal](openspec/changes/m13-spatial-canvas-remote-acp-res
 
 ## v1.2.0 · M12 hybrid live Markdown, tasks/topics/modules and Vercel/Cloudflare cloud deploy
 
-Tracked in the [M12 proposal](openspec/changes/m12-live-md-tasks-topics-deploy/proposal.md) and [acceptance checklist](openspec/changes/m12-live-md-tasks-topics-deploy/tasks.md).
+Tracked in the [M12 proposal](openspec/changes/archive/2026-12-15-m12-live-md-tasks-topics-deploy/proposal.md) and [acceptance checklist](openspec/changes/archive/2026-12-15-m12-live-md-tasks-topics-deploy/tasks.md).
 
 - **Hybrid Live Preview Markdown and readable `@` / `/` mentions.** Added block-level `LiveMarkdownEditor` in Build (default `Live` plus `Split`, `Source` and `Preview`), readable `@[Title](weft://asset|task|topic|module/<id>)` syntax (100% backward-compatible with legacy bare `weft://asset/<id>` URIs), clickable inline `#tag` chips, hover Quick Look on asset chips, viewport-clamped cursor-anchored `@` mention and line-start `/` block popovers (also wired into `AssetInspector` notes), and a 2-row Build top chrome releasing `+130px` of writing height. Extended `[[WEFT_KEEP_N]]` lossless translation and `.weftpack` buyer ID rewriting to preserve and remap readable `@[Title](weft://asset/<id>)` references.
 - **First-class Tasks (`/tasks`), Topics & Modules (`/topics`) and cross-entity Tags.** Added Migration `007_m12_tasks_topics_deploy` (`topics`, `topic_modules`, `creator_tasks`, `deployments`), SSE events (`creator.task`, `creator.topic`, `deploy.progress`), Task Center (`/tasks`: Kanban / List / Today Focus, 4-column drag-and-drop, P0–P3 priorities, 2-way Build `- [ ]` checklist sync via `POST /api/v1/projects/{id}:sync-tasks`, and one-click ACP/BYOK Agent dispatch via `POST /api/v1/tasks/{id}:run-agent`), Bento Topics & Modules Studio (`/topics` with `design`/`code`/`content`/`release`/`research` modules, attached asset thumbnails and inline checkable tasks), cross-entity `GET /api/v1/tags/{key}/entities` powering the segmented `TagPreviewDrawer`, `weft task list` CLI and localized starter seeding (2 topics, 6 modules, 6 tasks).
@@ -80,7 +89,7 @@ Shipped on `main` (`c5758e9`).
 
 ## v1.1.0 · M10 flagship craft, ACP/headless agents, dynamic engine and native bilingual
 
-Tracked in the [M10 proposal](openspec/changes/m10-flagship-craft-acp-bilingual/proposal.md) and [acceptance checklist](openspec/changes/m10-flagship-craft-acp-bilingual/tasks.md).
+Tracked in the [M10 proposal](openspec/changes/archive/2026-12-15-m10-flagship-craft-acp-bilingual/proposal.md) and [acceptance checklist](openspec/changes/archive/2026-12-15-m10-flagship-craft-acp-bilingual/tasks.md).
 
 - **Right hover-peek drawer and floating Agent bar.** Added `pinned` / `collapsed` right sidebar modes with a 6px edge sensor, 20×64px handle, `120ms`/`260ms` hover-peek transitions and focus/dropdown/streaming lock, paired with a centered bottom Floating Agent Command Bar (`⌘J` / `⌘/`) supporting live context pills, `@` asset search, `/` skill selection and active Agent switching.
 - **Unified ACP and headless CLI agent runtime.** Added Migration `006_m10_acp_engine_i18n` (`acp_agents`, `agent_sessions`, `agent_messages`), JSON-RPC 2.0 over stdio ACP transport, headless CLI runner (`claude`, `codex`, `agy` and generic line streams), opt-in local CLI discovery, `read_only`/`workspace_write`/`confirm_all` sandboxing, per-agent concurrency semaphores, minimal environment allowlists, process-group timeout kills, `agent.chunk`/`agent.status` SSE streaming, Studio Agent Manager and `weft agent list|health|run` CLI commands.
@@ -92,7 +101,7 @@ Tracked in the [M10 proposal](openspec/changes/m10-flagship-craft-acp-bilingual/
 
 ## v1.0.0 · M9 commercial release
 
-Shipped on `main` (`111c560`); release acceptance is recorded in the [M9 checklist](openspec/changes/m9-commercial-v1-release/tasks.md).
+Shipped on `main` (`111c560`); release acceptance is recorded in the [M9 checklist](openspec/changes/archive/2026-12-15-m9-commercial-v1-release/tasks.md).
 
 - **Pack delivery.** Preserved project link roles and fractional positions on import, rewrote blueprint references to destination asset IDs and derived previews from newly imported media.
 - **Storefront.** Audited eligible and excluded items before export. Downloaded a standalone page with an eligible cover, bounded thumbnails, a palette and an HTTPS checkout link. Recorded sales and revenue in the project.

@@ -3,7 +3,7 @@ import { parseHexColor, toHexColor } from '../music/musicTint'
 /**
  * Colour value formats for the inspector swatches and the colour spectrum ribbon (#14).
  * The chosen format is persisted in `weft-color-format:v1` and the ribbon's open state in
- * `weft-color-ribbon:v1` (see docs/m18-50-details-blueprint.md §2).
+ * `weft-color-ribbon:v1` (see docs/archive/m18-50-details-blueprint.md §2).
  */
 export type ColorFormat = 'hex' | 'rgb' | 'oklch'
 export const COLOR_FORMATS: readonly ColorFormat[] = ['hex', 'rgb', 'oklch']

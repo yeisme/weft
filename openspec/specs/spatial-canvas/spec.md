@@ -10,8 +10,8 @@ Provide an interactive spatial workspace on `/tasks` where creators arrange task
 
 Migration `008_m13_canvas_research_remote_acp.{up,down}.sql` SHALL define `canvas_nodes` and `canvas_edges` with matching down-migration rollback:
 
-- `canvas_nodes(id, board_id DEFAULT 'default', kind CHECK('task','asset','note','topic','digest','frame'), ref_id, title, body_md, x, y, w DEFAULT 260, h DEFAULT 150, color, collapsed DEFAULT 0, z_index DEFAULT 1, meta_json DEFAULT '{}', created_at, updated_at)` indexed on `(board_id, z_index)`.
-- `canvas_edges(id, board_id DEFAULT 'default', source_node_id REFERENCES canvas_nodes(id) ON DELETE CASCADE, target_node_id REFERENCES canvas_nodes(id) ON DELETE CASCADE, label, style CHECK('solid','dashed'), color, created_at)` indexed on `(board_id)`.
+- `canvas_nodes(id, board_id DEFAULT 'default', kind CHECK('task','asset','note','topic','digest','frame','prototype'), ref_id, title, body_md, x, y, w DEFAULT 260, h DEFAULT 150, color, collapsed DEFAULT 0, z_index DEFAULT 1, meta_json DEFAULT '{}', created_at, updated_at)` indexed on `(board_id, z_index)` (extended with `prototype` in Migration `013`).
+- `canvas_edges(id, board_id DEFAULT 'default', source_node_id REFERENCES canvas_nodes(id) ON DELETE CASCADE, target_node_id REFERENCES canvas_nodes(id) ON DELETE CASCADE, label, style CHECK('solid','dashed','flow'), color, created_at)` indexed on `(board_id)` (extended with `flow` in Migration `013`).
 
 Starter workspace seeding (`POST /api/v1/vault/starter:seed?locale=zh-CN|en`) SHALL populate the `default` board with at least 2 topic frames, linked task cards, asset preview cards, 1 research digest card and 4 edges.
 
@@ -52,7 +52,7 @@ Every canvas mutation SHALL broadcast `canvas.updated` over `GET /api/v1/events`
 - `CanvasBoardSelector` (opaque macOS popover, zero native `<select>`) switching between `default`, every Topic (`topic:<id>`, auto-hydrating via `:hydrate-topic` when empty), existing custom boards and inline custom board creation
 - a dot-grid background adapting cleanly across `light`, `dark`, `sage` and `sand`
 - pan via Space+drag, middle-mouse drag or blank-canvas drag, zoom from `35%` to `200%` via `Ctrl/⌘+Wheel` or toolbar, `Fit` viewport reset, optional `16px` snap-to-grid and double-click on blank canvas to drop an inline-editable sticky `note` (undoable)
-- six node kinds: `frame` (resizable container rendered behind cards), `task` (checkbox, priority, status, action to stage Agent dispatch for confirmation), `asset` (visual thumbnail and star badge), `note` (inline-editable paper sticky card), `digest` (research digest preview) and `topic` (linked topic overview)
+- seven node kinds: `frame` (resizable container rendered behind cards), `task` (checkbox, priority, status, action to stage Agent dispatch for confirmation), `asset` (visual thumbnail and star badge), `note` (inline-editable paper sticky card), `digest` (research digest preview), `topic` (linked topic overview) and `prototype` (synced prototype screen card with device badge and direct link to `/prototypes/:id`, connected by `flow` edges via `POST /api/v1/prototypes/{id}:sync-canvas`)
 - node edge ports to draw smooth SVG cubic-bezier arrow connectors (`canvas_edges`) removable on click, resize handles, multi-select box / Shift-click batch drag, bottom-left interactive `CanvasMinimap`, bottom-center floating `CanvasToolbar` (including reversible **Tidy Layout** `:auto-layout`, **Search** lens and `CanvasExportMenu` for Build Project / Markdown export)
 - `⌘F` / `Ctrl+F` solid opaque `CanvasSearchOverlay` filtering nodes in real time with `↑`/`↓`/`Enter` viewport pan and highlight
 - native right-click `ContextMenu` on blank canvas and nodes plus local undo/redo bridged to global `⌘Z`/`⇧⌘Z` via `weft:register-undo`

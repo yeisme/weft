@@ -16,7 +16,7 @@ import (
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
-func TestGolden10CreatorToolsWhitelist(t *testing.T) {
+func TestGolden14CreatorToolsWhitelist(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("testdata", "tools.golden"))
 	if err != nil {
 		t.Fatalf("read tools.golden: %v", err)
@@ -28,12 +28,12 @@ func TestGolden10CreatorToolsWhitelist(t *testing.T) {
 		}
 	}
 	got := WhitelistedToolNames()
-	if len(got) != 10 || strings.Join(got, "\n") != strings.Join(want, "\n") {
+	if len(got) != 14 || strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("whitelist mismatch:\ngot:  %v\nwant: %v", got, want)
 	}
 	schemas := ListToolSchemas(false)
-	if len(schemas) != 10 {
-		t.Fatalf("ListToolSchemas len = %d, want 10", len(schemas))
+	if len(schemas) != 14 {
+		t.Fatalf("ListToolSchemas len = %d, want 14", len(schemas))
 	}
 }
 
@@ -70,6 +70,9 @@ func TestReadOnlyVsWriteClassificationAndUndoableMutate(t *testing.T) {
 		`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"weft_skill_run","arguments":{"slug":"auto-tagger"}}}`,
 		`{"jsonrpc":"2.0","id":5,"method":"resources/list"}`,
 		`{"jsonrpc":"2.0","id":6,"method":"prompts/list"}`,
+		`{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"weft_design_system","arguments":{"action":"list"}}}`,
+		`{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"weft_prototype_manage","arguments":{"action":"handoff","prototype_id":"prt_1"}}}`,
+		`{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"weft_playbook_query","arguments":{"target":"patterns"}}}`,
 	}
 	for _, f := range readFrames {
 		if !ReadOnlyRPC([]byte(f)) {
@@ -82,6 +85,9 @@ func TestReadOnlyVsWriteClassificationAndUndoableMutate(t *testing.T) {
 		`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"weft_capture","arguments":{"mode":"thought","content":"hi"}}}`,
 		`{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"weft_tag_mutate","arguments":{"query":"tag:ui","add_tags":["featured"],"dry_run":false}}}`,
 		`{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"weft_skill_run","arguments":{"slug":"auto-tagger","apply":true}}}`,
+		`{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"weft_design_system","arguments":{"action":"extract","name":"Mood"}}}`,
+		`{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"weft_prototype_manage","arguments":{"action":"create","title":"Demo"}}}`,
+		`{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"weft_playbook_distill","arguments":{"action":"distill"}}}`,
 	}
 	for _, f := range writeFrames {
 		if ReadOnlyRPC([]byte(f)) {

@@ -1,5 +1,5 @@
 /**
- * Library drag payload contract (docs/m18-50-details-blueprint.md §0.3 and #15).
+ * Library drag payload contract (docs/archive/m18-50-details-blueprint.md §0.3 and #15).
  *
  * - `application/x-weft-asset-id` — single id, kept for every existing drop target.
  * - `application/x-weft-asset-ids` — JSON string array, new in M18. Lane 2 writes it; the left-rail
