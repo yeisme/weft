@@ -5,7 +5,6 @@ import {
   createUser, createWorkspace, identityQuery, logoutAuthSession, providersQuery, saveProvider, startOAuth,
   switchUser, switchWorkspace, type IdentityDTO, type OAuthKind, type OAuthProviderDTO,
 } from '../../api/endpoints/auth'
-import { handleProGateError, licenseQuery } from '../../api/endpoints/license'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { useI18n } from '../../i18n'
@@ -18,7 +17,6 @@ function IdentityCard({ data, readOnly }: { data: IdentityDTO; readOnly: boolean
   const { t } = useI18n()
   const qc = useQueryClient()
   const action = useSyncAction()
-  const license = useQuery(licenseQuery)
   const openAuthModal = useUIStore((s) => s.openAuthModal)
   const [newName, setNewName] = useState('')
   const [workspaceName, setWorkspaceName] = useState('')
@@ -38,7 +36,6 @@ function IdentityCard({ data, readOnly }: { data: IdentityDTO; readOnly: boolean
         try {
           await createWorkspace(workspaceName.trim())
         } catch (err) {
-          if (handleProGateError(err, openAuthModal, 'max_workspaces')) return
           throw err
         }
         setWorkspaceName('')
@@ -77,7 +74,6 @@ function IdentityCard({ data, readOnly }: { data: IdentityDTO; readOnly: boolean
         <div className="grid gap-2">
           <span className="flex items-center gap-2">
             <span className={metaClass}>{t('sync.workspace')}</span>
-            {license.data?.limits && !license.data.pro_active && <span className="rounded-full bg-[var(--bg-well)] px-2 py-0.5 text-[10px] text-[var(--ink-2)]">{t('sync.workspaceQuota', { count: data.workspaces.length, limit: license.data.limits.max_workspaces || 1 })}</span>}
           </span>
           <CustomSelect ariaLabel={t('sync.workspace')} value={data.workspace.id} disabled={disabled}
             options={data.workspaces.map(w => ({ value: w.id, label: w.name }))}

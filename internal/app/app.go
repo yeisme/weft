@@ -28,7 +28,6 @@ import (
 	"github.com/yeisme/weft/internal/events"
 	"github.com/yeisme/weft/internal/httpapi"
 	"github.com/yeisme/weft/internal/kernel"
-	"github.com/yeisme/weft/internal/license"
 	"github.com/yeisme/weft/internal/mcpserver"
 	"github.com/yeisme/weft/internal/platform"
 	"github.com/yeisme/weft/internal/research"
@@ -121,8 +120,6 @@ type DoctorReport struct {
 	AudioTracks   int                `json:"audio_tracks"`
 	TrashCount    int                `json:"trash_count"`
 	Daemon        DoctorDaemonStatus `json:"daemon"`
-	LicenseTier   string             `json:"license_tier"`
-	TrialDaysLeft int                `json:"trial_days_left"`
 }
 
 type Runtime struct {
@@ -565,11 +562,6 @@ func Doctor(ctx context.Context, dataDir string) DoctorReport {
 	if err != nil {
 		report.OK = false
 		return report
-	}
-	if mgr := license.NewManager(paths.DataDir); mgr != nil {
-		if ent, entErr := mgr.Entitlements(time.Now().UTC(), license.Usage{}); entErr == nil {
-			report.LicenseTier, report.TrialDaysLeft = ent.Tier, ent.TrialDaysLeft
-		}
 	}
 	if cli, disc, ok := ConnectLeader(ctx, dataDir); ok {
 		defer cli.CloseIdleConnections()

@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	trashRetentionDays    = 30
-	maxProjectRevisions   = 30
+	trashRetentionDays  = 30
+	maxProjectRevisions = 30
 )
 
 func (s *Store) ListTrash(ctx context.Context) (apitypes.ListTrashResponse, error) {
@@ -275,7 +275,7 @@ WHERE p.id <> ?`, proj.ID); err == nil {
 						addItem(apitypes.ProjectBacklinkDTO{
 							SourceKind: "project", SourceID: id, Title: title,
 							Excerpt: excerpt,
-							Route: "/build/" + id, Relation: "shared_asset", UpdatedAt: updatedAt,
+							Route:   "/build/" + id, Relation: "shared_asset", UpdatedAt: updatedAt,
 						})
 					}
 				}

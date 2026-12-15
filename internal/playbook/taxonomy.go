@@ -54,10 +54,10 @@ func BuiltinTagAliases() []domain.TagAlias {
 func BuiltinPromptRecipes() []domain.PromptRecipe {
 	return []domain.PromptRecipe{
 		{
-			Slug:        "saas-multi-screen-flow",
-			Title:       "SaaS Multi-Screen Prototype Flow",
-			Summary:     "Generate a cohesive desktop workspace + upgrade flow constrained by DESIGN.md.",
-			Category:    domain.PromptCatPrototype,
+			Slug:         "saas-multi-screen-flow",
+			Title:        "SaaS Multi-Screen Prototype Flow",
+			Summary:      "Generate a cohesive desktop workspace + upgrade flow constrained by DESIGN.md.",
+			Category:     domain.PromptCatPrototype,
 			TemplateBody: "Design a calm, high-craft {{product_type}} workspace for {{target_persona}} focused on {{core_job}}. Use density={{density}} and include clickable navigation between overview and pricing screens.",
 			Variables: []domain.PromptVariable{
 				{Name: "product_type", Label: "Product Type", Default: "B2B SaaS"},
@@ -73,10 +73,10 @@ func BuiltinPromptRecipes() []domain.PromptRecipe {
 			Visibility:          domain.PlaybookShareable,
 		},
 		{
-			Slug:        "editorial-pitch-deck",
-			Title:       "Editorial Magazine Pitch Deck",
-			Summary:     "Structure research findings and metrics into a crisp 16:9 interactive deck.",
-			Category:    domain.PromptCatDeck,
+			Slug:         "editorial-pitch-deck",
+			Title:        "Editorial Magazine Pitch Deck",
+			Summary:      "Structure research findings and metrics into a crisp 16:9 interactive deck.",
+			Category:     domain.PromptCatDeck,
 			TemplateBody: "Build an editorial 16:9 presentation deck pitching {{topic}} to {{audience}}. Highlight key metric {{headline_metric}} with restrained Swiss typography.",
 			Variables: []domain.PromptVariable{
 				{Name: "topic", Label: "Topic", Default: "Q3 Product Prototype Initiative"},
@@ -91,10 +91,10 @@ func BuiltinPromptRecipes() []domain.PromptRecipe {
 			Visibility:          domain.PlaybookShareable,
 		},
 		{
-			Slug:        "ux-pattern-teardown",
-			Title:       "Competitor UX Feature Teardown",
-			Summary:     "Extract user flow, edge states, and acceptance criteria from reference screens.",
-			Category:    domain.PromptCatCritique,
+			Slug:         "ux-pattern-teardown",
+			Title:        "Competitor UX Feature Teardown",
+			Summary:      "Extract user flow, edge states, and acceptance criteria from reference screens.",
+			Category:     domain.PromptCatCritique,
 			TemplateBody: "Deconstruct the {{feature_name}} experience for {{domain_name}} into: 1) step-by-step user flow, 2) default/loading/empty/error states, 3) layout hierarchy, and 4) engineering acceptance checklist.",
 			Variables: []domain.PromptVariable{
 				{Name: "feature_name", Label: "Feature", Default: "Pricing & Plan Switcher"},

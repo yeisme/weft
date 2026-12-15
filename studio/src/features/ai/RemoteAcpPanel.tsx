@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Cpu, Globe, Lock, Plus, ShieldCheck } from 'lucide-react'
 import { acpQueryKeys, createAcpAgent } from '../../api/endpoints/acp'
-import { licenseQuery } from '../../api/endpoints/license'
 import {
   checkRemoteNodeHealth,
   deleteRemoteNode,
@@ -30,7 +29,6 @@ export function RemoteAcpPanel() {
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const setActiveAgentId = useUIStore((s) => s.setActiveAgentId)
   const pushToast = useUIStore((s) => s.pushToast)
-  const openAuthModal = useUIStore((s) => s.openAuthModal)
 
   const [enrollOpen, setEnrollOpen] = useState(false)
   const [checkingId, setCheckingId] = useState<string | null>(null)
@@ -40,10 +38,6 @@ export function RemoteAcpPanel() {
   const [bindEngineId, setBindEngineId] = useState('claude-acp')
   const [bindName, setBindName] = useState('')
   const [binding, setBinding] = useState(false)
-  const license = useQuery({ ...licenseQuery, retry: false })
-  const licenseReady = Boolean(license.data?.limits)
-  const canRemoteAcp =
-    licenseReady && Boolean(license.data?.pro_active && license.data.limits.remote_acp)
 
   const enginesQuery = useQuery({
     queryKey: remoteAcpQueryKeys.engines,
@@ -178,9 +172,9 @@ export function RemoteAcpPanel() {
             size="sm"
             variant="primary"
             data-testid="enroll-remote-node-btn"
-            disabled={!licenseReady}
+            disabled={daemonReadonly}
             onClick={() =>
-              licenseReady && (canRemoteAcp ? setEnrollOpen(true) : openAuthModal('license', 'remote_acp'))
+              setEnrollOpen(true)
             }
           >
             <Plus className="h-3.5 w-3.5" />
@@ -188,27 +182,6 @@ export function RemoteAcpPanel() {
           </Button>
         )}
       </div>
-      {license.isError && (
-        <div
-          data-testid="remote-license-query-error"
-          role="status"
-          className="flex items-center gap-2 rounded-[10px] border border-[var(--danger)]/30 bg-[var(--danger-bg)] px-3 py-2 text-[11px] text-[var(--danger)]"
-        >
-          <span className="min-w-0 flex-1">{t('ai.dataUnavailable')}</span>
-          <button
-            type="button"
-            className="cursor-pointer font-medium underline underline-offset-2"
-            onClick={() => void license.refetch()}
-          >
-            {t('ai.retryData')}
-          </button>
-        </div>
-      )}
-      {licenseReady && !canRemoteAcp && (
-        <div className="rounded-[9px] border border-[var(--star-border)] bg-[var(--star-bg)] px-3 py-2 text-[11px] text-[var(--star)]">
-          {t('remoteAcp.proRequiredHint')}
-        </div>
-      )}
 
       {/* Local 6-Engine Registry & SHA-256 Attestation */}
       {enginesQuery.isError ? (

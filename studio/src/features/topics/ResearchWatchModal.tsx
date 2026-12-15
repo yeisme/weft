@@ -12,7 +12,6 @@ import {
   type ResearchTargetKind,
   type ResearchWatchDTO,
 } from '../../api/endpoints/research'
-import { handleProGateError, licenseQuery } from '../../api/endpoints/license'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
@@ -67,8 +66,6 @@ export function ResearchWatchModal({
   const { st } = useM13SpatialT()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
-  const openAuthModal = useUIStore((s) => s.openAuthModal)
-  const license = useQuery({ ...licenseQuery, retry: false })
   const [name, setName] = useState(watch?.name ?? defaultName)
   const [urlsText, setUrlsText] = useState((watch?.urls ?? defaultUrls).join('\n'))
   const [keywordsText, setKeywordsText] = useState((watch?.keywords ?? []).join(', '))
@@ -160,7 +157,6 @@ export function ResearchWatchModal({
       onSaved?.(saved)
       onClose()
     } catch (err) {
-      if (handleProGateError(err, openAuthModal, 'max_research_watches')) return
       pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setSaving(false)
@@ -213,7 +209,6 @@ export function ResearchWatchModal({
               <p className="truncate text-[11px] text-[var(--ink-2)]">
                 {st('research.panelSubtitle')}
               </p>
-              {license.data?.limits && license.data.limits.max_research_watches > 0 && <span className="text-[10px] text-[var(--ink-3)]">{t('research.watchQuota', { count: license.data.usage?.research_watches ?? 0, limit: license.data.limits.max_research_watches })}</span>}
             </div>
           </div>
           <button

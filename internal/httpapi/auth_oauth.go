@@ -108,18 +108,8 @@ func (s *Server) handleIdentity(w http.ResponseWriter, r *http.Request) {
 		u, err := st.SaveIdentity(ctx, api.UserDTO{Handle: req.Handle, DisplayName: req.DisplayName, Email: req.Email, Role: req.Role})
 		answer(w, 201, map[string]any{"user": u}, err)
 	case "workspaces":
-		spaces, err := st.Workspaces(ctx)
+		_, err := st.Workspaces(ctx)
 		if err != nil {
-			WriteError(w, err)
-			return
-		}
-		e, eErr := s.entitlement(ctx)
-		if eErr != nil {
-			WriteError(w, eErr)
-			return
-		}
-		allowed := e.Limits.MaxWorkspaces < 0 || len(spaces) < e.Limits.MaxWorkspaces
-		if err := s.requireEntitlement(ctx, "max_workspaces", len(spaces), allowed); err != nil {
 			WriteError(w, err)
 			return
 		}

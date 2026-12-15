@@ -589,15 +589,8 @@ func (s *Server) handleProjectShowcaseHTML(w http.ResponseWriter, r *http.Reques
 	titleEN := firstStrLocal(SanitizeString(pEN.Title), basePTitle)
 	sumEN := firstStrLocal(SanitizeString(pEN.Summary), basePSum)
 	docEN := firstStrLocal(SanitizeString(pEN.MarkdownDoc), basePDoc)
-	proActive := false
-	if ent, entErr := s.entitlement(r.Context()); entErr == nil {
-		proActive = ent.ProActive
-	}
-	hideBranding := proActive && p.HideBranding
-	customFooter := ""
-	if proActive {
-		customFooter = strings.TrimSpace(p.CustomFooter)
-	}
+	hideBranding := p.HideBranding
+	customFooter := strings.TrimSpace(p.CustomFooter)
 
 	var buf bytes.Buffer
 	var err error

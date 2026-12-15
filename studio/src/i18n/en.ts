@@ -1199,8 +1199,6 @@ export const en = {
   'remoteAcp.subtitle':
     'Pair trusted remote execution nodes with SHA-256 engine verification, R0–R3 risk tiers, and RE2 secret redaction.',
   'remoteAcp.enrollNode': 'Pair Remote Node',
-  'remoteAcp.proRequiredHint':
-    'Pairing remote nodes requires Pro. The six local engines and Security Lab stay available.',
   'remoteAcp.enginesTitle': 'Local 6-Engine Registry & Compliance',
   'remoteAcp.engineAvailable': 'Available',
   'remoteAcp.engineUnavailable': 'Not Installed',
@@ -1252,6 +1250,7 @@ export const en = {
   'remoteAcp.tokenIssuedTitle': 'One-Time Enrollment Command',
   'remoteAcp.tokenIssuedHint':
     'This token is displayed once and stored only in the 0600 local credential store. Run on your remote machine:',
+  'remoteAcp.proRequiredHint': 'Remote node pairing is included.',
   'remoteAcp.copyCommand': 'Copy CLI Command',
   'remoteAcp.copyToken': 'Copy Token',
   'remoteAcp.sandboxTier1': 'Tier 1 · OS Sandbox',

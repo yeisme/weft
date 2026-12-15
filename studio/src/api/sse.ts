@@ -15,7 +15,6 @@ import { searchQueryKeys } from './endpoints/search'
 import { tasksQueryKeys } from './endpoints/tasks'
 import { topicsQueryKeys } from './endpoints/topics'
 import { translationQueryKeys } from './endpoints/translate'
-import { licenseQueryKeys } from './endpoints/license'
 import type {
   DaemonStateEventDTO,
   ResyncEventDTO,
@@ -125,7 +124,6 @@ export type LiveSSEEvent =
   | { type: 'research.digest'; payload: ResearchDigestEventDTO }
   | { type: 'canvas.updated'; payload: CanvasUpdatedEventDTO }
   | { type: 'acp.remote.node'; payload: RemoteAcpNodeEventDTO }
-  | { type: 'license.updated'; payload: LicenseUpdatedEventDTO }
 
 type LiveSSEListener = (event: LiveSSEEvent) => void
 type DeployProgressListener = (payload: DeployProgressEventDTO) => void
@@ -375,13 +373,6 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       return
     }
 
-    case 'license.updated': {
-      const payload = parseEventPayload<LicenseUpdatedEventDTO>(rawData)
-      if (payload) emitLiveEvent({ type: 'license.updated', payload })
-      void qc.invalidateQueries({ queryKey: licenseQueryKeys.status })
-      return
-    }
-
     case 'audio.updated': {
       void qc.invalidateQueries({ queryKey: audioQueryKeys.library })
       void qc.invalidateQueries({ queryKey: audioQueryKeys.playlists })
@@ -479,7 +470,6 @@ export class WeftEventStream {
       'research.digest',
       'canvas.updated',
       'acp.remote.node',
-      'license.updated',
       'audio.updated',
       'sync.status',
       'sync.conflict',

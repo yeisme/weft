@@ -168,27 +168,6 @@ describe('M14 AI Upgrades: Remote ACP Security Lab, Session Switcher, Save-to-Ca
     expect(screen.queryByTestId('remote-node-bind-remote-1')).not.toBeInTheDocument()
   })
 
-  it('does not expose remote enrollment while license entitlement is unavailable', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      if (String(input).endsWith('/api/v1/license/status')) {
-        return new Response(JSON.stringify({ error: 'license unavailable' }), { status: 503 })
-      }
-      return new Response(JSON.stringify({ items: [], engines: [] }), { status: 200 })
-    })
-
-    render(
-      <QueryClientProvider client={createStudioQueryClient()}>
-        <MemoryRouter>
-          <RemoteAcpPanel />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
-
-    expect(await screen.findByTestId('remote-license-query-error')).toHaveTextContent(
-      '这部分 AI 数据暂时不可用',
-    )
-    expect(screen.getByTestId('enroll-remote-node-btn')).toBeDisabled()
-  })
 
   it('does not offer fabricated engines in the generic remote-agent editor', () => {
     render(

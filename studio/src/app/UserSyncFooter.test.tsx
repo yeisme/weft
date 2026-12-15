@@ -33,6 +33,6 @@ describe('UserSyncFooter recovery', () => {
     const retry = screen.getByTestId('user-sync-retry')
     expect(retry).toBeInTheDocument()
     fireEvent.click(retry)
-    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(6))
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(4))
   })
 })

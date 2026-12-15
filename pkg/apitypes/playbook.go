@@ -198,13 +198,13 @@ type ReversePromptRequest struct {
 }
 
 type SynthesizePlaybookRequest struct {
-	Title        string   `json:"title,omitempty"`
-	Tag          string   `json:"tag,omitempty"`
-	TopicID      string   `json:"topic_id,omitempty"`
-	Query        string   `json:"query,omitempty"`
-	AssetIDs     []string `json:"asset_ids,omitempty"`
-	SaveAsBuild  bool     `json:"save_as_build,omitempty"`
-	Locale       string   `json:"locale,omitempty"`
+	Title       string   `json:"title,omitempty"`
+	Tag         string   `json:"tag,omitempty"`
+	TopicID     string   `json:"topic_id,omitempty"`
+	Query       string   `json:"query,omitempty"`
+	AssetIDs    []string `json:"asset_ids,omitempty"`
+	SaveAsBuild bool     `json:"save_as_build,omitempty"`
+	Locale      string   `json:"locale,omitempty"`
 }
 
 type SynthesizePlaybookResponse struct {

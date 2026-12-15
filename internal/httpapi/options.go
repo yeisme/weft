@@ -15,7 +15,6 @@ import (
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/engine"
 	"github.com/yeisme/weft/internal/kernel"
-	"github.com/yeisme/weft/internal/license"
 	"github.com/yeisme/weft/internal/research"
 	"github.com/yeisme/weft/internal/skills"
 	"github.com/yeisme/weft/internal/translate"
@@ -61,7 +60,6 @@ type Options struct {
 	VaultGC              func(ctx context.Context, retention time.Duration) ([]string, error)
 	OnSSEStream          func() func()
 	OnTelemetry          func(context.Context, domain.TelemetryEvent)
-	License              *license.Manager
 }
 
 // NewHTTPServer constructs an *http.Server with hardened timeouts (leaving

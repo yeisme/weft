@@ -24,21 +24,21 @@ import (
 const starterPackSlug = "editorial-design-kit-pack"
 
 type bilingualStarterAsset struct {
-	filename    string
-	lang        string
-	srcURL      string
-	stage       domain.AssetStage
-	rating      int
-	src         domain.SourceType
-	rights      domain.AssetRights
-	tags        []string
-	data        []byte
-	enTitle     string
-	enNote      string
-	enSummary   string
-	zhTitle     string
-	zhNote      string
-	zhSummary   string
+	filename  string
+	lang      string
+	srcURL    string
+	stage     domain.AssetStage
+	rating    int
+	src       domain.SourceType
+	rights    domain.AssetRights
+	tags      []string
+	data      []byte
+	enTitle   string
+	enNote    string
+	enSummary string
+	zhTitle   string
+	zhNote    string
+	zhSummary string
 }
 
 func requestLocale(r *http.Request) string {
@@ -163,8 +163,8 @@ func (s *Server) handleStarterSeed(w http.ResponseWriter, r *http.Request) {
 	})
 	idSVG, _ := seedAsset(bilingualStarterAsset{
 		filename: "bauhaus-precision-mark.svg", stage: domain.StageRealized, rating: 5, src: domain.SourceLocal, rights: domain.RightsLicensed,
-		tags: []string{"vector", "svg", "brand", "swiss"},
-		data: []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160"><rect width="240" height="160" fill="#F6F3EE"/><g stroke="#D8D2C8" stroke-width="1"><line x1="60" y1="0" x2="60" y2="160"/><line x1="120" y1="0" x2="120" y2="160"/><line x1="180" y1="0" x2="180" y2="160"/><line x1="0" y1="80" x2="240" y2="80"/></g><circle cx="90" cy="80" r="42" fill="#161616"/><rect x="120" y="38" width="60" height="84" fill="#D95D39"/><circle cx="150" cy="80" r="16" fill="#F6F3EE"/></svg>`),
+		tags:    []string{"vector", "svg", "brand", "swiss"},
+		data:    []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160"><rect width="240" height="160" fill="#F6F3EE"/><g stroke="#D8D2C8" stroke-width="1"><line x1="60" y1="0" x2="60" y2="160"/><line x1="120" y1="0" x2="120" y2="160"/><line x1="180" y1="0" x2="180" y2="160"/><line x1="0" y1="80" x2="240" y2="80"/></g><circle cx="90" cy="80" r="42" fill="#161616"/><rect x="120" y="38" width="60" height="84" fill="#D95D39"/><circle cx="150" cy="80" r="16" fill="#F6F3EE"/></svg>`),
 		enTitle: "Bauhaus Precision Mark", enNote: "Geometric vector emblem built on a 24px modular square.", enSummary: "Clean geometric brand mark ready for favicons, stamps, and cover cards.",
 		zhTitle: "包豪斯几何模数印记", zhNote: "基于 24px 方形模数绘制的极简矢量几何标志。", zhSummary: "可直接用于应用图标、封面徽章与版面印记的矢量原型。",
 	})
@@ -198,8 +198,8 @@ func (s *Server) handleStarterSeed(w http.ResponseWriter, r *http.Request) {
 	})
 	idCode, _ := seedAsset(bilingualStarterAsset{
 		filename: "contrast-ratio.ts", lang: "typescript", stage: domain.StageBuilding, rating: 4, src: domain.SourceLocal, rights: domain.RightsLicensed,
-		tags: []string{"code", "typescript", "color", "design-system"},
-		data: []byte("export function luminance(r: number, g: number, b: number): number {\n  const [rl, gl, bl] = [r, g, b].map((v) => {\n    const s = v / 255;\n    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);\n  });\n  return 0.2126 * rl + 0.7152 * gl + 0.0722 * bl;\n}\n\nexport function contrastRatio(a: [number, number, number], b: [number, number, number]): number {\n  const l1 = luminance(...a), l2 = luminance(...b);\n  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);\n}\n"),
+		tags:    []string{"code", "typescript", "color", "design-system"},
+		data:    []byte("export function luminance(r: number, g: number, b: number): number {\n  const [rl, gl, bl] = [r, g, b].map((v) => {\n    const s = v / 255;\n    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);\n  });\n  return 0.2126 * rl + 0.7152 * gl + 0.0722 * bl;\n}\n\nexport function contrastRatio(a: [number, number, number], b: [number, number, number]): number {\n  const l1 = luminance(...a), l2 = luminance(...b);\n  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);\n}\n"),
 		enTitle: "WCAG Contrast Ratio Helper", enNote: "Zero-dependency TypeScript utility for verifying AA/AAA ink contrast on warm paper and dark obsidian surfaces.", enSummary: "Pure relative-luminance calculator for design-token validation.",
 		zhTitle: "WCAG 对比度校验工具函数", zhNote: "零依赖 TypeScript 函数，用于验证浅纸与暗房主题下的文字对比度。", zhSummary: "用于设计色板 AA/AAA 达标检测的相对亮度计算模块。",
 	})
@@ -217,8 +217,8 @@ func (s *Server) handleStarterSeed(w http.ResponseWriter, r *http.Request) {
 	})
 	idHTML, _ := seedAsset(bilingualStarterAsset{
 		filename: "swiss-type-specimen.html", lang: "html", stage: domain.StageRealized, rating: 5, src: domain.SourceLocal, rights: domain.RightsLicensed,
-		tags: []string{"interactive", "html", "design-system", "color"},
-		data: []byte(`<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;padding:24px;font:14px/1.5 -apple-system,BlinkMacSystemFont,sans-serif;background:#F7F5F1;color:#171717}h1{margin:0 0 8px;font-size:20px;letter-spacing:-.02em}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}.sw{border:1px solid #DDD8CE;border-radius:6px;padding:12px;cursor:pointer;background:#FFF}.dot{height:36px;border-radius:4px;margin-bottom:8px}code{font-size:12px;color:#666}</style></head><body><h1>Weft Paper &amp; Ink Specimen</h1><div id="out">Click any swatch to inspect its role.</div><div class="grid"><div class="sw" onclick="pick('Warm Paper','#F7F5F1','Primary canvas')"><div class="dot" style="background:#F7F5F1;border:1px solid #E2DDD5"></div><b>Warm Paper</b><br><code>#F7F5F1</code></div><div class="sw" onclick="pick('Obsidian Ink','#161616','Primary typography')"><div class="dot" style="background:#161616"></div><b>Obsidian Ink</b><br><code>#161616</code></div><div class="sw" onclick="pick('Terracotta','#D95D39','Editorial accent')"><div class="dot" style="background:#D95D39"></div><b>Terracotta</b><br><code>#D95D39</code></div></div><script>function pick(n,h,r){document.getElementById('out').textContent=n+' ('+h+') — '+r;}</script></body></html>`),
+		tags:    []string{"interactive", "html", "design-system", "color"},
+		data:    []byte(`<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;padding:24px;font:14px/1.5 -apple-system,BlinkMacSystemFont,sans-serif;background:#F7F5F1;color:#171717}h1{margin:0 0 8px;font-size:20px;letter-spacing:-.02em}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}.sw{border:1px solid #DDD8CE;border-radius:6px;padding:12px;cursor:pointer;background:#FFF}.dot{height:36px;border-radius:4px;margin-bottom:8px}code{font-size:12px;color:#666}</style></head><body><h1>Weft Paper &amp; Ink Specimen</h1><div id="out">Click any swatch to inspect its role.</div><div class="grid"><div class="sw" onclick="pick('Warm Paper','#F7F5F1','Primary canvas')"><div class="dot" style="background:#F7F5F1;border:1px solid #E2DDD5"></div><b>Warm Paper</b><br><code>#F7F5F1</code></div><div class="sw" onclick="pick('Obsidian Ink','#161616','Primary typography')"><div class="dot" style="background:#161616"></div><b>Obsidian Ink</b><br><code>#161616</code></div><div class="sw" onclick="pick('Terracotta','#D95D39','Editorial accent')"><div class="dot" style="background:#D95D39"></div><b>Terracotta</b><br><code>#D95D39</code></div></div><script>function pick(n,h,r){document.getElementById('out').textContent=n+' ('+h+') — '+r;}</script></body></html>`),
 		enTitle: "Interactive Color & Type Specimen", enNote: "Self-contained HTML specimen card for previewing paper/obsidian swatches inside Weft's strict sandbox.", enSummary: "Interactive Swiss palette & typography swatch card.",
 		zhTitle: "交互式色彩与字体样张卡", zhNote: "可在严格沙箱内独立预览暖纸白与墨黑主色板的 HTML 样张。", zhSummary: "点击即可查看色值与用途的交互式瑞士色板卡片。",
 	})
@@ -638,13 +638,13 @@ func seedStarterM13(
 	frame1, _ := st.CreateCanvasNode(ctx, domain.CanvasNode{
 		BoardID: "default", Kind: domain.CanvasNodeFrame, RefID: t1.ID,
 		Title: pick("瑞士暖纸设计系统", "Swiss Warm Paper System"),
-		X: 40, Y: 40, W: 720, H: 472, Color: "#D95D39", ZIndex: 0,
+		X:     40, Y: 40, W: 720, H: 472, Color: "#D95D39", ZIndex: 0,
 		Meta: map[string]any{"topic_slug": t1.Slug},
 	})
 	frame2, _ := st.CreateCanvasNode(ctx, domain.CanvasNode{
 		BoardID: "default", Kind: domain.CanvasNodeFrame, RefID: t2.ID,
 		Title: pick("作品包发布与云端上线", "Pack Launch & Cloud Deploy"),
-		X: 868, Y: 40, W: 720, H: 472, Color: "#2B6CB0", ZIndex: 0,
+		X:     868, Y: 40, W: 720, H: 472, Color: "#2B6CB0", ZIndex: 0,
 		Meta: map[string]any{"topic_slug": t2.Slug},
 	})
 
@@ -677,23 +677,23 @@ func seedStarterM13(
 	assetNode1, _ := st.CreateCanvasNode(ctx, domain.CanvasNode{
 		BoardID: "default", Kind: domain.CanvasNodeAsset, RefID: idGrid,
 		Title: pick("瑞士暖纸十二栏版面网格", "Swiss Editorial Paper Grid"),
-		X: 452, Y: 108, W: 276, H: 196, ZIndex: 3,
+		X:     452, Y: 108, W: 276, H: 196, ZIndex: 3,
 	})
 	assetNode2, _ := st.CreateCanvasNode(ctx, domain.CanvasNode{
 		BoardID: "default", Kind: domain.CanvasNodeAsset, RefID: idGrad,
 		Title: pick("黑曜石暖琥珀地平线渐变", "Obsidian Horizon Gradient"),
-		X: 1280, Y: 108, W: 276, H: 196, ZIndex: 3,
+		X:     1280, Y: 108, W: 276, H: 196, ZIndex: 3,
 	})
 	assetNode3, _ := st.CreateCanvasNode(ctx, domain.CanvasNode{
 		BoardID: "default", Kind: domain.CanvasNodeAsset, RefID: idSVG,
 		Title: pick("包豪斯几何模数印记", "Bauhaus Precision Mark"),
-		X: 1280, Y: 328, W: 276, H: 152, ZIndex: 3,
+		X:     1280, Y: 328, W: 276, H: 152, ZIndex: 3,
 	})
 	noteNode, _ := st.CreateCanvasNode(ctx, domain.CanvasNode{
 		BoardID: "default", Kind: domain.CanvasNodeNote,
-		Title: pick("空间排布备忘", "Canvas Layout Note"),
+		Title:  pick("空间排布备忘", "Canvas Layout Note"),
 		BodyMD: pick("拖拽卡片右侧圆点即可连线；按 `Alt+N` 可随时新建任务、灵感或定时调研。", "Drag from any node port to connect cards; press `Alt+N` anytime for quick create."),
-		X: 896, Y: 316, W: 276, H: 152, Color: "#F5EAD6", ZIndex: 3,
+		X:      896, Y: 316, W: 276, H: 152, Color: "#F5EAD6", ZIndex: 3,
 	})
 
 	var digestNode domain.CanvasNode
@@ -702,7 +702,7 @@ func seedStarterM13(
 			BoardID: "default", Kind: domain.CanvasNodeDigest, RefID: seededDigest.ID,
 			Title:  seededDigest.Title,
 			BodyMD: strings.Join(seededDigest.DiffHighlights, "\n- "),
-			X: 452, Y: 328, W: 276, H: 156, Color: "#2F855A", ZIndex: 4,
+			X:      452, Y: 328, W: 276, H: 156, Color: "#2F855A", ZIndex: 4,
 			Meta: map[string]any{"watch_id": seededDigest.WatchID, "provider_mode": seededDigest.ProviderMode},
 		})
 	}

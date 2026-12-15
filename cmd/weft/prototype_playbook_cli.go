@@ -201,7 +201,9 @@ func reorderFlagArgs(args []string) []string {
 		arg := args[i]
 		if strings.HasPrefix(arg, "-") {
 			flags = append(flags, arg)
-			if !strings.Contains(arg, "=") && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+			name := strings.TrimLeft(strings.SplitN(arg, "=", 2)[0], "-")
+			boolFlag := name == "json" || name == "no-daemon" || strings.HasPrefix(name, "no-")
+			if !boolFlag && !strings.Contains(arg, "=") && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
 				flags = append(flags, args[i+1])
 				i++
 			}

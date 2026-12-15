@@ -470,11 +470,6 @@ describe('Translucent Direct-Use FloatingAgentBar, Strict Mutual Exclusion, Dual
           JSON.stringify({
             tier: 'pro',
             source: 'license_key',
-            pro_active: true,
-            trial_active: false,
-            trial_days_left: 0,
-            trial_used: true,
-            entitlement_mode: 'soft',
             limits: {
               max_sync_peers: 10,
               max_research_watches: 20,

@@ -10,7 +10,7 @@ export type InspectorTab = 'details' | 'ai'
 export type RightDrawerMode = 'pinned' | 'collapsed'
 export type AiDockTab = 'thread' | 'skills' | 'jobs'
 export type CaptureTab = 'local' | 'url' | 'thought'
-export type AuthModalTab = 'login' | 'headless' | 'license'
+export type AuthModalTab = 'login' | 'headless'
 export interface AuthModalState {
   open: boolean
   tab: AuthModalTab

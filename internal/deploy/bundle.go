@@ -17,7 +17,6 @@ import (
 	"unicode"
 
 	"github.com/yeisme/weft/internal/domain"
-	"github.com/yeisme/weft/internal/license"
 	"github.com/yeisme/weft/internal/vault/cas"
 )
 
@@ -446,12 +445,7 @@ func (e *Engine) renderProjectSite(ctx context.Context, projectID, customSiteNam
 	}
 
 	baseT, baseS, baseD := cleanText(p.Title), cleanText(p.Summary), cleanText(p.MarkdownDoc)
-	proActive := false
-	if e.dataDir != "" {
-		if ent, entErr := license.NewManager(e.dataDir).Entitlements(time.Now().UTC(), license.Usage{}); entErr == nil {
-			proActive = ent.ProActive
-		}
-	}
+	proActive := true
 	pZH, pEN := projTrans["zh-CN"], projTrans["en"]
 	titleZH := firstNonEmpty(cleanText(pZH.Title), baseT)
 	sumZH := firstNonEmpty(cleanText(pZH.Summary), baseS)
@@ -547,12 +541,7 @@ func (e *Engine) renderHubSite(ctx context.Context, customSiteName, locale strin
 	budget := 768 << 10
 	totalAssets := 0
 	hasZHContent := false
-	proActive := false
-	if e.dataDir != "" {
-		if ent, entErr := license.NewManager(e.dataDir).Entitlements(time.Now().UTC(), license.Usage{}); entErr == nil {
-			proActive = ent.ProActive
-		}
-	}
+	proActive := true
 	hubHideBranding := false
 	hubFooter := ""
 

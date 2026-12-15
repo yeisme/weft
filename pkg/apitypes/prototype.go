@@ -237,10 +237,10 @@ type GeneratePrototypeRequest struct {
 }
 
 type EditPrototypeScreenRequest struct {
-	Prompt             string `json:"prompt"`
-	ApplyQueuedPins    bool   `json:"apply_queued_pins,omitempty"`
-	AgentID            string `json:"agent_id,omitempty"`
-	Locale             string `json:"locale,omitempty"`
+	Prompt          string `json:"prompt"`
+	ApplyQueuedPins bool   `json:"apply_queued_pins,omitempty"`
+	AgentID         string `json:"agent_id,omitempty"`
+	Locale          string `json:"locale,omitempty"`
 }
 
 type GenerateVariantsRequest struct {
@@ -268,11 +268,11 @@ type UpdateAnnotationRequest struct {
 }
 
 type PrototypePreviewCapResponse struct {
-	URL                    string    `json:"url"`
-	BridgeNonce            string    `json:"bridge_nonce"`
-	ExpiresAt              time.Time `json:"expires_at"`
-	StrippedExternalScripts int      `json:"stripped_external_scripts"`
-	CompatCSSActive        bool      `json:"compat_css_active"`
+	URL                     string    `json:"url"`
+	BridgeNonce             string    `json:"bridge_nonce"`
+	ExpiresAt               time.Time `json:"expires_at"`
+	StrippedExternalScripts int       `json:"stripped_external_scripts"`
+	CompatCSSActive         bool      `json:"compat_css_active"`
 }
 
 type PrototypeHandoffResponse struct {

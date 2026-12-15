@@ -165,12 +165,12 @@ type CritiqueIssue struct {
 
 // CritiqueReport stores the hybrid 5-lens + deterministic quality audit for a screen.
 type CritiqueReport struct {
-	Mode       string             `json:"mode"` // "deterministic" | "hybrid_llm"
-	Composite  float64            `json:"composite"`
-	Scores     map[string]float64 `json:"scores"`
-	Issues     []CritiqueIssue    `json:"issues"`
-	Summary    string             `json:"summary,omitempty"`
-	EvaluatedAt time.Time         `json:"evaluated_at"`
+	Mode        string             `json:"mode"` // "deterministic" | "hybrid_llm"
+	Composite   float64            `json:"composite"`
+	Scores      map[string]float64 `json:"scores"`
+	Issues      []CritiqueIssue    `json:"issues"`
+	Summary     string             `json:"summary,omitempty"`
+	EvaluatedAt time.Time          `json:"evaluated_at"`
 }
 
 // Prototype represents an interactive multi-screen prototype, deck, decision room, visual kit, or micro-tool.

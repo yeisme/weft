@@ -106,17 +106,6 @@ func (s *Server) handlePatchProject(w http.ResponseWriter, r *http.Request) {
 	if req.Currency != nil {
 		*req.Currency = projectCurrency(*req.Currency)
 	}
-	if (req.HideBranding != nil && *req.HideBranding) || (req.CustomFooter != nil && strings.TrimSpace(*req.CustomFooter) != "") {
-		e, eErr := s.entitlement(r.Context())
-		if eErr != nil {
-			WriteError(w, eErr)
-			return
-		}
-		if err := s.requireEntitlement(r.Context(), "white_label_branding", 0, e.Limits.WhiteLabelBranding); err != nil {
-			WriteError(w, err)
-			return
-		}
-	}
 	patch := store.ProjectPatch{
 		Title: req.Title, Summary: req.Summary, MarkdownDoc: req.MarkdownDoc, CoverAssetID: req.CoverAssetID,
 		PriceCents: req.PriceCents, Currency: req.Currency, SalesCount: req.SalesCount, RevenueCents: req.RevenueCents,
