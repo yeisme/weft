@@ -117,7 +117,7 @@ func runProtoCLI(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	fs.StringVar(&locale, "locale", "en", "Locale")
 	fs.BoolVar(&asJSON, "json", false, "JSON output")
 	fs.BoolVar(&noDaemon, "no-daemon", true, "Run locally against vault")
-	if err := fs.Parse(args[1:]); err != nil {
+	if err := fs.Parse(reorderFlagArgs(args[1:])); err != nil {
 		return 2
 	}
 	_ = noDaemon
@@ -191,6 +191,25 @@ func runProtoCLI(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		fmt.Fprintf(stderr, "unknown proto subcommand %q\n", sub)
 		return 2
 	}
+}
+
+// reorderFlagArgs keeps Go's FlagSet from stopping at a positional ID. It preserves
+// flag/value pairs while moving them ahead of positional arguments.
+func reorderFlagArgs(args []string) []string {
+	flags, positional := make([]string, 0, len(args)), make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if strings.HasPrefix(arg, "-") {
+			flags = append(flags, arg)
+			if !strings.Contains(arg, "=") && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+				flags = append(flags, args[i+1])
+				i++
+			}
+			continue
+		}
+		positional = append(positional, arg)
+	}
+	return append(flags, positional...)
 }
 
 func runPlaybookCLI(ctx context.Context, args []string, stdout, stderr io.Writer) int {

@@ -96,6 +96,8 @@ export function calculateDockStack({
         ? 'bottom-[10.5rem] right-4 z-[85]'
         : miniPlayerVisible
           ? 'bottom-24 right-4 z-[85]'
+        : agentVisible
+          ? 'bottom-[5.5rem] right-4 z-[85]'
           : 'bottom-4 right-4 z-[85]'
 
   return {

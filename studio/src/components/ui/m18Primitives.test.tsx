@@ -216,6 +216,10 @@ describe('useDockStack', () => {
 
     const { result: narrow } = renderHook(() => useDockStack({ stageWidth: 1024 }))
     expect(narrow.current.miniPlayer.island).toBe(true)
+
+    useAudioPlayerStore.setState({ queue: [], currentIndex: -1, sheetOpen: false })
+    const { result: idle } = renderHook(() => useDockStack({ stageWidth: 1440 }))
+    expect(idle.current.toastViewport.className).toContain('bottom-[5.5rem]')
   })
 })
 

@@ -113,6 +113,7 @@ func main() {
 
 		if _, err := newWeftTray(TrayActions{
 			OpenStudio:    func() { mainWin.Show(); mainWin.Focus() },
+			Navigate:      func(path string) { mainWin.Show(); mainWin.Focus(); _ = mainWin.Page().LoadURL(cfg.startURL + path) },
 			ToggleCapsule: func() { capCtrl.toggle() },
 			// Desktop quit intentionally leaves daemon alive for active MCP sessions.
 			Quit: func() { mygo.App.Quit() },

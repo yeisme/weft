@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"html"
 	"html/template"
 	"io"
 	"math"
@@ -76,7 +77,7 @@ func labelsForLocale(loc string, stage domain.ProjectStage, count int) showcaseL
 	}
 }
 
-var showcaseTmpl = template.Must(template.New("showcase").Parse(`<!doctype html>
+var showcaseTmpl = template.Must(template.New("showcase").Funcs(template.FuncMap{"showcaseInline": showcaseInline, "tableRows": tableRowsHTTP}).Parse(`<!doctype html>
 <html lang="{{.Labels.LangAttr}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{.Title}} — Weft Pack Showcase</title>
 <style>
@@ -90,7 +91,7 @@ h2{margin:28px 0 12px;font-size:14px;text-transform:uppercase;letter-spacing:.08
 .card h3{margin:0 0 6px;font-size:15px;line-height:1.3}.card p{margin:0;font-size:13px;color:#57534C}
 .install{margin-top:28px;background:#FFF;border:1px solid #E3DFD7;border-radius:8px;padding:18px}pre{margin:10px 0 0;padding:12px 14px;border-radius:6px;background:#171717;color:#F3F1EC;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-x:auto}
 .doc{margin-top:24px;background:#FFF;border:1px solid #E3DFD7;border-radius:8px;padding:16px;font-size:13.5px;color:#3A3732}.foot{margin-top:36px;padding-top:16px;border-top:1px solid #E3DFD7;font-size:12px;color:#7D786F;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
-.doc mark{background:#F5D98B;color:inherit;padding:0 .18em;border-radius:3px}.weft-callout{margin:12px 0;padding:12px 14px;border-left:3px solid #C98245;border-radius:6px;background:#FFF4DF}.weft-callout.note{border-color:#6B8FB3;background:#EDF5FC}.weft-callout.warning,.weft-callout.caution{border-color:#C98245;background:#FFF4DF}.weft-callout.important{border-color:#A54845;background:#FFF0EF}.weft-callout strong{display:block;margin-bottom:3px}
+.doc table{width:100%;border-collapse:collapse;margin:10px 0}.doc th,.doc td{border:1px solid #E3DFD7;padding:7px 9px;text-align:left}.doc th{background:#F7F5F1;font-weight:600}.doc mark{background:#F5D98B;color:inherit;padding:0 .18em;border-radius:3px}.weft-callout{margin:12px 0;padding:12px 14px;border-left:3px solid #C98245;border-radius:6px;background:#FFF4DF}.weft-callout.note{border-color:#6B8FB3;background:#EDF5FC}.weft-callout.warning,.weft-callout.caution{border-color:#C98245;background:#FFF4DF}.weft-callout.important{border-color:#A54845;background:#FFF0EF}.weft-callout strong{display:block;margin-bottom:3px}
 .banner,.thumb{display:block;width:100%;object-fit:cover}.banner{max-height:210px;margin:0 0 18px;border-radius:6px;border:1px solid #E3DFD7}.thumb{height:140px;margin-bottom:10px;border-radius:5px;border:1px solid #ECE8E0}.palette{display:flex;margin:14px 0;border-radius:4px;overflow:hidden;border:1px solid #E3DFD7}.swatch{height:10px;flex:1}.buy{display:inline-flex;align-items:center;margin-top:16px;padding:9px 18px;background:#171717;color:#F7F5F1;font-size:13px;font-weight:500;text-decoration:none;border-radius:6px}
 </style></head><body><main class="wrap">
 <div class="top"><span>{{.Labels.TopBrand}}</span><span>{{.Labels.ItemsUnit}}</span></div>
@@ -105,14 +106,14 @@ h2{margin:28px 0 12px;font-size:14px;text-transform:uppercase;letter-spacing:.08
 </section>
 <h2>{{.Labels.AssetsTitle}}</h2>
 <div class="list">{{range .Assets}}<article class="card">{{if .Thumb}}<img class="thumb" src="{{.Thumb}}" alt="">{{end}}<div class="card-top"><span>{{.Kind}}</span><span>{{.Role}} · {{.SizeLabel}}</span></div><h3>{{.Title}}</h3>{{if .Desc}}<p>{{.Desc}}</p>{{end}}</article>{{else}}<p class="summary">{{.Labels.NoAssets}}</p>{{end}}</div>
-{{if .Notes}}<h2>{{.Labels.NotesTitle}}</h2><div class="doc">{{range .Notes}}{{if eq .Kind "heading"}}<h3>{{index .Lines 0}}</h3>{{else if eq .Kind "list"}}<ul>{{range .Lines}}<li>{{.}}</li>{{end}}</ul>{{else if eq .Kind "callout"}}<div class="weft-callout {{.Tone}}"><strong>{{.Title}}</strong>{{range .Lines}}<div>{{.}}</div>{{end}}</div>{{else}}<p>{{range .Lines}}{{.}} {{end}}</p>{{end}}{{end}}</div>{{end}}
+{{if .Notes}}<h2>{{.Labels.NotesTitle}}</h2><div class="doc">{{range .Notes}}{{if eq .Kind "heading"}}<h3>{{index .Lines 0}}</h3>{{else if eq .Kind "list"}}<ul>{{range .Lines}}<li>{{showcaseInline .}}</li>{{end}}</ul>{{else if eq .Kind "table"}}<table><thead><tr>{{range (index .Table 0)}}<th>{{showcaseInline .}}</th>{{end}}</tr></thead><tbody>{{range (tableRows .Table)}}<tr>{{range .}}<td>{{showcaseInline .}}</td>{{end}}</tr>{{end}}</tbody></table>{{else if eq .Kind "callout"}}<div class="weft-callout {{.Tone}}"><strong>{{.Title}}</strong>{{range .Lines}}<div>{{showcaseInline .}}</div>{{end}}</div>{{else}}<p>{{range .Lines}}{{showcaseInline .}} {{end}}</p>{{end}}{{end}}</div>{{end}}
 <section class="install"><strong>{{.Labels.InstallHead}}</strong><pre>weft pack import {{.Slug}}.weftpack</pre></section>
 <footer class="foot">{{if .HideBranding}}{{if .CustomFooter}}<span>{{.CustomFooter}}</span>{{end}}{{else}}<span>{{.Labels.FooterBrand}}</span>{{end}}<span>{{.Labels.SlugLabel}}: {{.Slug}}</span></footer>
 </main></body></html>`))
 
 // Pure-CSS zero-script self-contained bilingual storefront HTML using :checked radio inputs,
 // fully compatible with strict `sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:` CSP.
-var bilingualShowcaseTmpl = template.Must(template.New("bilingual_showcase").Parse(`<!doctype html>
+var bilingualShowcaseTmpl = template.Must(template.New("bilingual_showcase").Funcs(template.FuncMap{"showcaseInline": showcaseInline, "tableRows": tableRowsHTTP}).Parse(`<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{.TitleZH}} / {{.TitleEN}} — Weft Pack Showcase</title>
 <style>
@@ -133,7 +134,7 @@ h2{margin:28px 0 12px;font-size:14px;text-transform:uppercase;letter-spacing:.08
 .card{background:#FFF;border:1px solid #E3DFD7;border-radius:8px;padding:14px}.card-top{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#78736A;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
 .card h3{margin:0 0 6px;font-size:15px;line-height:1.3}.card p{margin:0;font-size:13px;color:#57534C}
 .install{margin-top:28px;background:#FFF;border:1px solid #E3DFD7;border-radius:8px;padding:18px}pre{margin:10px 0 0;padding:12px 14px;border-radius:6px;background:#171717;color:#F3F1EC;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-x:auto}
-.doc{margin-top:24px;background:#FFF;border:1px solid #E3DFD7;border-radius:8px;padding:16px;font-size:13.5px;color:#3A3732}.doc mark{background:#F5D98B;color:inherit;padding:0 .18em;border-radius:3px}.weft-callout{margin:12px 0;padding:12px 14px;border-left:3px solid #C98245;border-radius:6px;background:#FFF4DF}.weft-callout.note{border-color:#6B8FB3;background:#EDF5FC}.weft-callout.warning,.weft-callout.caution{border-color:#C98245;background:#FFF4DF}.weft-callout.important{border-color:#A54845;background:#FFF0EF}.weft-callout strong{display:block;margin-bottom:3px}.foot{margin-top:36px;padding-top:16px;border-top:1px solid #E3DFD7;font-size:12px;color:#7D786F;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.doc{margin-top:24px;background:#FFF;border:1px solid #E3DFD7;border-radius:8px;padding:16px;font-size:13.5px;color:#3A3732}.doc table{width:100%;border-collapse:collapse;margin:10px 0}.doc th,.doc td{border:1px solid #E3DFD7;padding:7px 9px;text-align:left}.doc th{background:#F7F5F1;font-weight:600}.doc mark{background:#F5D98B;color:inherit;padding:0 .18em;border-radius:3px}.weft-callout{margin:12px 0;padding:12px 14px;border-left:3px solid #C98245;border-radius:6px;background:#FFF4DF}.weft-callout.note{border-color:#6B8FB3;background:#EDF5FC}.weft-callout.warning,.weft-callout.caution{border-color:#C98245;background:#FFF4DF}.weft-callout.important{border-color:#A54845;background:#FFF0EF}.weft-callout strong{display:block;margin-bottom:3px}.foot{margin-top:36px;padding-top:16px;border-top:1px solid #E3DFD7;font-size:12px;color:#7D786F;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
 .banner,.thumb{display:block;width:100%;object-fit:cover}.banner{max-height:210px;margin:0 0 18px;border-radius:6px;border:1px solid #E3DFD7}.thumb{height:140px;margin-bottom:10px;border-radius:5px;border:1px solid #ECE8E0}.palette{display:flex;margin:14px 0;border-radius:4px;overflow:hidden;border:1px solid #E3DFD7}.swatch{height:10px;flex:1}.buy{display:inline-flex;align-items:center;margin-top:16px;padding:9px 18px;background:#171717;color:#F7F5F1;font-size:13px;font-weight:500;text-decoration:none;border-radius:6px}
 </style></head><body>
 <input class="lang-radio" type="radio" name="weft-lang" id="weft-lang-zh"{{if .DefaultZH}} checked{{end}}>
@@ -165,8 +166,8 @@ h2{margin:28px 0 12px;font-size:14px;text-transform:uppercase;letter-spacing:.08
 <div class="list">{{range .Assets}}<article class="card">{{if .Thumb}}<img class="thumb" src="{{.Thumb}}" alt="">{{end}}<div class="card-top"><span>{{.Kind}}</span><span>{{.Role}} · {{.SizeLabel}}</span></div><h3><span class="i18n-zh">{{.TitleZH}}</span><span class="i18n-en">{{.TitleEN}}</span></h3>{{if or .DescZH .DescEN}}<p><span class="i18n-zh">{{.DescZH}}</span><span class="i18n-en">{{.DescEN}}</span></p>{{end}}</article>{{else}}<p class="summary"><span class="i18n-zh">{{.LabelsZH.NoAssets}}</span><span class="i18n-en">{{.LabelsEN.NoAssets}}</span></p>{{end}}</div>
 {{if or .NotesZH .NotesEN}}
 <h2><span class="i18n-zh">{{.LabelsZH.NotesTitle}}</span><span class="i18n-en">{{.LabelsEN.NotesTitle}}</span></h2>
-<div class="doc i18n-zh">{{range .NotesZH}}{{if eq .Kind "heading"}}<h3>{{index .Lines 0}}</h3>{{else if eq .Kind "list"}}<ul>{{range .Lines}}<li>{{.}}</li>{{end}}</ul>{{else if eq .Kind "callout"}}<div class="weft-callout {{.Tone}}"><strong>{{.Title}}</strong>{{range .Lines}}<div>{{.}}</div>{{end}}</div>{{else}}<p>{{range .Lines}}{{.}} {{end}}</p>{{end}}{{end}}</div>
-<div class="doc i18n-en">{{range .NotesEN}}{{if eq .Kind "heading"}}<h3>{{index .Lines 0}}</h3>{{else if eq .Kind "list"}}<ul>{{range .Lines}}<li>{{.}}</li>{{end}}</ul>{{else if eq .Kind "callout"}}<div class="weft-callout {{.Tone}}"><strong>{{.Title}}</strong>{{range .Lines}}<div>{{.}}</div>{{end}}</div>{{else}}<p>{{range .Lines}}{{.}} {{end}}</p>{{end}}{{end}}</div>
+<div class="doc i18n-zh">{{range .NotesZH}}{{if eq .Kind "heading"}}<h3>{{index .Lines 0}}</h3>{{else if eq .Kind "list"}}<ul>{{range .Lines}}<li>{{showcaseInline .}}</li>{{end}}</ul>{{else if eq .Kind "table"}}<table><thead><tr>{{range (index .Table 0)}}<th>{{showcaseInline .}}</th>{{end}}</tr></thead><tbody>{{range (tableRows .Table)}}<tr>{{range .}}<td>{{showcaseInline .}}</td>{{end}}</tr>{{end}}</tbody></table>{{else if eq .Kind "callout"}}<div class="weft-callout {{.Tone}}"><strong>{{.Title}}</strong>{{range .Lines}}<div>{{showcaseInline .}}</div>{{end}}</div>{{else}}<p>{{range .Lines}}{{showcaseInline .}} {{end}}</p>{{end}}{{end}}</div>
+<div class="doc i18n-en">{{range .NotesEN}}{{if eq .Kind "heading"}}<h3>{{index .Lines 0}}</h3>{{else if eq .Kind "list"}}<ul>{{range .Lines}}<li>{{showcaseInline .}}</li>{{end}}</ul>{{else if eq .Kind "table"}}<table><thead><tr>{{range (index .Table 0)}}<th>{{showcaseInline .}}</th>{{end}}</tr></thead><tbody>{{range (tableRows .Table)}}<tr>{{range .}}<td>{{showcaseInline .}}</td>{{end}}</tr>{{end}}</tbody></table>{{else if eq .Kind "callout"}}<div class="weft-callout {{.Tone}}"><strong>{{.Title}}</strong>{{range .Lines}}<div>{{showcaseInline .}}</div>{{end}}</div>{{else}}<p>{{range .Lines}}{{showcaseInline .}} {{end}}</p>{{end}}{{end}}</div>
 {{end}}
 <section class="install"><strong><span class="i18n-zh">{{.LabelsZH.InstallHead}}</span><span class="i18n-en">{{.LabelsEN.InstallHead}}</span></strong><pre>weft pack import {{.Slug}}.weftpack</pre></section>
 <footer class="foot">{{if .HideBranding}}{{if .CustomFooter}}<span>{{.CustomFooter}}</span>{{end}}{{else}}<span><span class="i18n-zh">{{.LabelsZH.FooterBrand}}</span><span class="i18n-en">{{.LabelsEN.FooterBrand}}</span></span>{{end}}<span>{{.LabelsEN.SlugLabel}}: {{.Slug}}</span></footer>
@@ -256,6 +257,7 @@ type noteBlock struct {
 	Lines []string
 	Tone  string
 	Title string
+	Table [][]string
 }
 
 func storefrontNotes(doc string, titles map[string]string, unavailLabel string) []noteBlock {
@@ -288,6 +290,21 @@ func storefrontNotes(doc string, titles map[string]string, unavailLabel string) 
 			blocks[len(blocks)-1].Lines = append(blocks[len(blocks)-1].Lines, line)
 			continue
 		}
+		if strings.HasPrefix(line, "|") {
+			if prev == "table" && markdownTableSeparatorHTTP(line) {
+				continue
+			}
+			cells := markdownTableCellsHTTP(line)
+			if len(cells) > 0 && prev == "table" {
+				blocks[len(blocks)-1].Table = append(blocks[len(blocks)-1].Table, cells)
+				continue
+			}
+			if len(cells) > 0 {
+				blocks = append(blocks, noteBlock{Kind: "table", Table: [][]string{cells}})
+				prev = "table"
+				continue
+			}
+		}
 		if strings.HasPrefix(line, ">") {
 			line = strings.TrimSpace(strings.TrimPrefix(line, ">"))
 		}
@@ -310,10 +327,53 @@ func storefrontNotes(doc string, titles map[string]string, unavailLabel string) 
 	return blocks
 }
 
+func markdownTableCellsHTTP(line string) []string {
+	parts := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
+	if len(parts) < 2 {
+		return nil
+	}
+	allSep := true
+	for i := range parts {
+		parts[i] = strings.TrimSpace(parts[i])
+		if !regexp.MustCompile(`^:?-{3,}:?$`).MatchString(parts[i]) {
+			allSep = false
+		}
+	}
+	if allSep {
+		return nil
+	}
+	return parts
+}
+
+func markdownTableSeparatorHTTP(line string) bool {
+	parts := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
+	if len(parts) < 2 {
+		return false
+	}
+	for _, p := range parts {
+		if !regexp.MustCompile(`^:?-{3,}:?$`).MatchString(strings.TrimSpace(p)) {
+			return false
+		}
+	}
+	return true
+}
+
 var showcaseHighlightRe = regexp.MustCompile(`==([^=]+)==`)
 
+func tableRowsHTTP(table [][]string) [][]string {
+	if len(table) < 2 {
+		return nil
+	}
+	return table[1:]
+}
+
+func showcaseInline(line string) template.HTML {
+	escaped := html.EscapeString(line)
+	return template.HTML(showcaseHighlightRe.ReplaceAllString(escaped, `<mark>$1</mark>`))
+}
+
 func renderShowcaseInline(line string) string {
-	return showcaseHighlightRe.ReplaceAllString(line, `<mark>$1</mark>`)
+	return line
 }
 
 func pricingForLocale(p domain.CreatorProject, loc string) string {

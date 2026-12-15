@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"html"
 	"html/template"
 	"io"
 	"math"
@@ -134,6 +135,9 @@ func pricingText(p domain.CreatorProject, loc string) string {
 type noteBlock struct {
 	Kind  string
 	Lines []string
+	Tone  string
+	Title string
+	Table [][]string
 }
 
 func compileNotes(doc string, titles map[string]string, unavail string) []noteBlock {
@@ -146,11 +150,36 @@ func compileNotes(doc string, titles map[string]string, unavail string) []noteBl
 	doc = domain.ReplaceNonAssetEntityLabels(doc)
 	var blocks []noteBlock
 	prev := ""
+	calloutRe := regexp.MustCompile(`^>\s*\[!(tip|note|warning|important|caution)\][+-]?\s*(.*)$`)
 	for _, rawLine := range strings.Split(doc, "\n") {
 		line := strings.TrimSpace(rawLine)
 		if line == "" {
 			prev = ""
 			continue
+		}
+		if m := calloutRe.FindStringSubmatch(line); len(m) == 3 {
+			blocks = append(blocks, noteBlock{Kind: "callout", Tone: strings.ToLower(m[1]), Title: m[2]})
+			prev = "callout"
+			continue
+		}
+		if prev == "callout" && strings.HasPrefix(line, ">") {
+			blocks[len(blocks)-1].Lines = append(blocks[len(blocks)-1].Lines, strings.TrimSpace(strings.TrimPrefix(line, ">")))
+			continue
+		}
+		if strings.HasPrefix(line, "|") {
+			if prev == "table" && markdownTableSeparator(line) {
+				continue
+			}
+			cells := markdownTableCells(line)
+			if len(cells) > 0 && len(blocks) > 0 && prev == "table" {
+				blocks[len(blocks)-1].Table = append(blocks[len(blocks)-1].Table, cells)
+				continue
+			}
+			if len(cells) > 0 {
+				blocks = append(blocks, noteBlock{Kind: "table", Table: [][]string{cells}})
+				prev = "table"
+				continue
+			}
 		}
 		kind := "paragraph"
 		prefix, rest, _ := strings.Cut(line, " ")
@@ -168,6 +197,53 @@ func compileNotes(doc string, titles map[string]string, unavail string) []noteBl
 		prev = kind
 	}
 	return blocks
+}
+
+func markdownTableCells(line string) []string {
+	parts := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
+	if len(parts) < 2 {
+		return nil
+	}
+	for i := range parts {
+		parts[i] = strings.TrimSpace(parts[i])
+	}
+	allSep := true
+	for _, p := range parts {
+		if !regexp.MustCompile(`^:?-{3,}:?$`).MatchString(p) {
+			allSep = false
+			break
+		}
+	}
+	if allSep {
+		return nil
+	}
+	return parts
+}
+
+func markdownTableSeparator(line string) bool {
+	parts := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
+	if len(parts) < 2 {
+		return false
+	}
+	for _, p := range parts {
+		if !regexp.MustCompile(`^:?-{3,}:?$`).MatchString(strings.TrimSpace(p)) {
+			return false
+		}
+	}
+	return true
+}
+
+func deployInlineHTML(raw string) template.HTML {
+	escaped := html.EscapeString(raw)
+	escaped = regexp.MustCompile(`==([^=]+)==`).ReplaceAllString(escaped, `<mark>$1</mark>`)
+	return template.HTML(escaped)
+}
+
+func tableRows(table [][]string) [][]string {
+	if len(table) < 2 {
+		return nil
+	}
+	return table[1:]
 }
 
 func (e *Engine) embedImage(ctx context.Context, asset *domain.Asset, budget *int, variants ...string) template.URL {
@@ -592,7 +668,7 @@ Or drag and drop this extracted folder directly into Vercel / Cloudflare Pages D
 }
 
 // Pure-CSS zero-script bilingual single-pack showcase template.
-var projectSiteTmpl = template.Must(template.New("deploy_project_site").Parse(`<!doctype html>
+var projectSiteTmpl = template.Must(template.New("deploy_project_site").Funcs(template.FuncMap{"md": deployInlineHTML, "tableRows": tableRows}).Parse(`<!doctype html>
 <html lang="{{if .DefaultZH}}zh-CN{{else}}en{{end}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{.TitleZH}} / {{.TitleEN}} — Weft</title>
 <style>
@@ -614,7 +690,7 @@ h2{margin:28px 0 12px;font-size:13px;text-transform:uppercase;letter-spacing:.08
 .card{background:#FFF;border:1px solid #E3DFD7;border-radius:12px;padding:14px}.card-top{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#78736A;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
 .card h3{margin:0 0 6px;font-size:15px;line-height:1.3}.card p{margin:0;font-size:13px;color:#57534C}
 .install{margin-top:28px;background:#FFF;border:1px solid #E3DFD7;border-radius:12px;padding:18px}pre{margin:10px 0 0;padding:12px 14px;border-radius:8px;background:#171717;color:#F3F1EC;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-x:auto}
-.doc{margin-top:24px;background:#FFF;border:1px solid #E3DFD7;border-radius:12px;padding:18px;font-size:14px;color:#3A3732}.foot{margin-top:40px;padding-top:16px;border-top:1px solid #E3DFD7;font-size:12px;color:#7D786F;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.doc{margin-top:24px;background:#FFF;border:1px solid #E3DFD7;border-radius:12px;padding:18px;font-size:14px;color:#3A3732}.doc table{width:100%;border-collapse:collapse;margin:10px 0}.doc th,.doc td{border:1px solid #E3DFD7;padding:7px 9px;text-align:left}.doc th{background:#F7F5F1;font-weight:600}.doc mark{background:#F5D98B;border-radius:3px;padding:0 .18em}.weft-callout{margin:12px 0;padding:12px 14px;border-left:3px solid #C98245;border-radius:6px;background:#FFF4DF}.weft-callout.note{border-color:#6B8FB3;background:#EDF5FC}.weft-callout.important{border-color:#A54845;background:#FFF0EF}.weft-callout strong{display:block;margin-bottom:3px}.foot{margin-top:40px;padding-top:16px;border-top:1px solid #E3DFD7;font-size:12px;color:#7D786F;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
 .banner,.thumb{display:block;width:100%;object-fit:cover}.banner{max-height:240px;margin:0 0 20px;border-radius:10px;border:1px solid #E3DFD7}.thumb{height:148px;margin-bottom:10px;border-radius:8px;border:1px solid #ECE8E0}
 .palette{display:flex;margin:16px 0 0;border-radius:6px;overflow:hidden;border:1px solid #E3DFD7}.swatch{height:10px;flex:1}.buy{display:inline-flex;align-items:center;margin-top:16px;padding:10px 20px;background:#D95D39;color:#FFF;font-size:13px;font-weight:600;text-decoration:none;border-radius:8px}
 </style></head><body>
@@ -644,8 +720,8 @@ h2{margin:28px 0 12px;font-size:13px;text-transform:uppercase;letter-spacing:.08
 <div class="list">{{range .Assets}}<article class="card">{{if .Thumb}}<img class="thumb" src="{{.Thumb}}" alt="">{{end}}<div class="card-top"><span>{{.Kind}}</span><span>{{.Role}} · {{.SizeLabel}}</span></div><h3><span class="i18n-zh">{{.TitleZH}}</span><span class="i18n-en">{{.TitleEN}}</span></h3>{{if or .DescZH .DescEN}}<p><span class="i18n-zh">{{.DescZH}}</span><span class="i18n-en">{{.DescEN}}</span></p>{{end}}</article>{{else}}<p class="summary"><span class="i18n-zh">暂未关联公开素材。</span><span class="i18n-en">No assets linked yet.</span></p>{{end}}</div>
 {{if or .NotesZH .NotesEN}}
 <h2><span class="i18n-zh">作品说明</span><span class="i18n-en">Pack Notes</span></h2>
-<div class="doc i18n-zh">{{range .NotesZH}}{{if eq .Kind "heading"}}<h3>{{index .Lines 0}}</h3>{{else if eq .Kind "list"}}<ul>{{range .Lines}}<li>{{.}}</li>{{end}}</ul>{{else}}<p>{{range .Lines}}{{.}} {{end}}</p>{{end}}{{end}}</div>
-<div class="doc i18n-en">{{range .NotesEN}}{{if eq .Kind "heading"}}<h3>{{index .Lines 0}}</h3>{{else if eq .Kind "list"}}<ul>{{range .Lines}}<li>{{.}}</li>{{end}}</ul>{{else}}<p>{{range .Lines}}{{.}} {{end}}</p>{{end}}{{end}}</div>
+<div class="doc i18n-zh">{{range .NotesZH}}{{if eq .Kind "heading"}}<h3>{{md (index .Lines 0)}}</h3>{{else if eq .Kind "list"}}<ul>{{range .Lines}}<li>{{md .}}</li>{{end}}</ul>{{else if eq .Kind "table"}}<table><thead><tr>{{range (index .Table 0)}}<th>{{md .}}</th>{{end}}</tr></thead><tbody>{{range (tableRows .Table)}}<tr>{{range .}}<td>{{md .}}</td>{{end}}</tr>{{end}}</tbody></table>{{else if eq .Kind "callout"}}<div class="weft-callout {{.Tone}}"><strong>{{md .Title}}</strong>{{range .Lines}}<div>{{md .}}</div>{{end}}</div>{{else}}<p>{{range .Lines}}{{md .}} {{end}}</p>{{end}}{{end}}</div>
+<div class="doc i18n-en">{{range .NotesEN}}{{if eq .Kind "heading"}}<h3>{{md (index .Lines 0)}}</h3>{{else if eq .Kind "list"}}<ul>{{range .Lines}}<li>{{md .}}</li>{{end}}</ul>{{else if eq .Kind "table"}}<table><thead><tr>{{range (index .Table 0)}}<th>{{md .}}</th>{{end}}</tr></thead><tbody>{{range (tableRows .Table)}}<tr>{{range .}}<td>{{md .}}</td>{{end}}</tr>{{end}}</tbody></table>{{else if eq .Kind "callout"}}<div class="weft-callout {{.Tone}}"><strong>{{md .Title}}</strong>{{range .Lines}}<div>{{md .}}</div>{{end}}</div>{{else}}<p>{{range .Lines}}{{md .}} {{end}}</p>{{end}}{{end}}</div>
 {{end}}
 <section class="install"><strong><span class="i18n-zh">导入到 Weft Studio 或命令行</span><span class="i18n-en">Import into Weft Studio or CLI</span></strong><pre>weft pack import {{.Slug}}.weftpack</pre></section>
 <footer class="foot">{{if .HideBranding}}{{if .CustomFooter}}<span>{{.CustomFooter}}</span>{{end}}{{else}}<span><span class="i18n-zh">Built with Weft · 导入 .weftpack 一键复用</span><span class="i18n-en">Built with Weft — Import .weftpack in one click</span></span>{{end}}<span>{{.Slug}}</span></footer>

@@ -19,6 +19,7 @@ type TrayStatus struct {
 
 type TrayActions struct {
 	OpenStudio      func()
+	Navigate        func(path string)
 	ToggleCapsule   func()
 	TogglePauseJobs func(paused bool)
 	Quit            func()
@@ -62,6 +63,26 @@ func newWeftTray(actions TrayActions) (*weftTray, error) {
 	}
 	menu := mygo.NewMenu([]*mygo.MenuItem{
 		{ID: "open-studio", Label: "Open Studio", Click: call(actions.OpenStudio)},
+		{ID: "prototypes", Label: "Prototype Studio", Click: call(func() {
+			if actions.Navigate != nil {
+				actions.Navigate("/prototypes")
+			}
+		})},
+		{ID: "playbook", Label: "Designer Playbook", Click: call(func() {
+			if actions.Navigate != nil {
+				actions.Navigate("/playbook")
+			}
+		})},
+		{ID: "tasks", Label: "Spatial Canvas", Click: call(func() {
+			if actions.Navigate != nil {
+				actions.Navigate("/tasks")
+			}
+		})},
+		{ID: "music", Label: "Music", Click: call(func() {
+			if actions.Navigate != nil {
+				actions.Navigate("/music")
+			}
+		})},
 		{ID: "toggle-capsule", Label: "Toggle Capsule", Click: call(actions.ToggleCapsule)},
 		{
 			ID: "pause-background-jobs", Label: "Pause Background Jobs", Type: mygo.MenuItemCheckbox,
