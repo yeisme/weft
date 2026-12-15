@@ -462,10 +462,25 @@ func (r *Runner) synthesizeDigest(ctx context.Context, watch domain.ResearchWatc
 		}
 		prompt.WriteString("\nSources:\n")
 		for _, s := range sources {
-			prompt.WriteString(fmt.Sprintf("- %s (%s): %s\n", s.Title, s.URL, truncateRunes(s.Excerpt, 300)))
+			prompt.WriteString(fmt.Sprintf("- %s (%s): %s\n", s.Title, s.URL, truncateRunes(s.Excerpt, 1600)))
 		}
-		if out, mode, err := r.acpMgr.CompleteWithAgent(ctx, agentID, sys, prompt.String()); err == nil && strings.TrimSpace(out) != "" && mode != "offline_fallback" {
+		out, mode, err := r.acpMgr.CompleteWithAgent(ctx, agentID, sys, prompt.String())
+		if err == nil && strings.TrimSpace(out) != "" && mode != "offline_fallback" {
 			return domain.RedactSensitiveText(out), mode
+		}
+		if err != nil {
+			note := domain.RedactSensitiveText(strings.TrimSpace(err.Error()))
+			if len(note) > 180 {
+				note = note[:180] + "…"
+			}
+			if note == "" {
+				note = "the provider request failed"
+			}
+			if isZH {
+				diffs = append(diffs, "**联网摘要未完成：** "+note+"，以下为离线整理结果。")
+			} else {
+				diffs = append(diffs, "**Live synthesis unavailable:** "+note+". The digest below uses offline synthesis.")
+			}
 		}
 	}
 

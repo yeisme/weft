@@ -319,12 +319,14 @@ func (s *Store) BuildCanvasBoardMarkdown(ctx context.Context, boardID string) (s
 	var b strings.Builder
 	b.WriteString("# " + title + "\n")
 
-	for _, f := range frames {
+	for frameIndex, f := range frames {
 		fTitle := strings.TrimSpace(f.Title)
 		if fTitle == "" {
 			fTitle = f.ID
 		}
-		b.WriteString("\n## " + fTitle + "\n\n")
+		if !(len(frames) == 1 && frameIndex == 0 && strings.EqualFold(strings.TrimSpace(fTitle), strings.TrimSpace(title))) {
+			b.WriteString("\n## " + fTitle + "\n\n")
+		}
 		children := byFrame[f.ID]
 		if len(children) == 0 {
 			b.WriteString("_（空分组 / Empty frame）_\n")

@@ -280,7 +280,7 @@ export function computeFitViewport(
   }
 
   const padX = 64
-  const padTop = 52
+  const padTop = 76
   const padBottom = 124
   const contentW = Math.max(200, maxX - minX)
   const contentH = Math.max(160, maxY - minY)

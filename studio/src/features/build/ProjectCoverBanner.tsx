@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type Ref } from 'react'
+import { useEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { Camera, ChevronDown, ImagePlus, Smile } from 'lucide-react'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { CreatorProjectDTO } from '../../api/types.gen'
@@ -78,11 +78,18 @@ export function ProjectCoverBanner({
   const iconBtnRef = useRef<HTMLButtonElement>(null)
 
   const coverAsset = project.assets?.find((a) => a.asset_id === project.cover_asset_id)?.asset
-  const coverSrc = project.cover_url || coverAsset?.preview_url ||
-    (project.cover_asset_id ? resolveAssetMediaUrl(project.cover_asset_id, 'preview1024') : undefined)
+  const imageCoverAsset = coverAsset?.blob?.media_kind === 'image' ? coverAsset : undefined
+  const rawCoverSrc = project.cover_url?.trim() || imageCoverAsset?.preview_url?.trim() ||
+    (imageCoverAsset && project.cover_asset_id ? resolveAssetMediaUrl(project.cover_asset_id, 'preview1024') : undefined)
+  const cssCover = project.cover_url?.trim() && /^(?:linear|radial|conic)-gradient\(/i.test(project.cover_url.trim())
+    ? project.cover_url.trim()
+    : undefined
+  const coverSrc = cssCover ? undefined : rawCoverSrc
   const imageAssets = (project.assets ?? []).filter((a) => a.asset?.blob?.media_kind === 'image')
   const gradient = pickCoverGradient(project.id + project.slug)
-  const hasCover = Boolean(coverSrc)
+  const [failedCoverSrc, setFailedCoverSrc] = useState<string | null>(null)
+  useEffect(() => setFailedCoverSrc(null), [coverSrc])
+  const hasCover = Boolean(coverSrc && coverSrc !== failedCoverSrc)
 
   const nudge = (e: React.KeyboardEvent) => {
     if (readOnly) return
@@ -103,16 +110,17 @@ export function ProjectCoverBanner({
         data-testid="build-cover-media"
         data-has-cover={hasCover ? 'true' : undefined}
         className="weft-cover-frame relative h-28 w-full overflow-hidden bg-[var(--bg-canvas)] md:h-[200px]"
-        style={{ backgroundImage: gradient }}
+        style={{ backgroundImage: cssCover || gradient }}
       >
-        {hasCover && (
+        {coverSrc && hasCover && (
           <div data-testid="build-cover-layer" className="weft-cover-layer absolute inset-0">
             <img
               src={coverSrc}
-              alt={dt('coverFallbackAria')}
+              alt=""
               data-testid="build-cover-image"
               draggable={false}
               style={{ objectPosition: `center ${coverY}%` }}
+              onError={() => setFailedCoverSrc(coverSrc ?? null)}
               className="h-full w-full object-cover"
             />
           </div>

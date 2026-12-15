@@ -460,7 +460,7 @@ export const en = {
   'capture.language': 'Language',
   'capture.snippetContent': 'Paste code, Markdown, or JSON…',
   'capture.urlLabel': 'Web or social URL',
-  'capture.urlPlaceholder': 'https://sooty.app/help/search/',
+  'capture.urlPlaceholder': 'https://linear.app/method',
   'capture.optionalTitle': 'Title (optional — auto-extracted)',
   'capture.optionalNote': 'Note (optional)',
   'capture.thoughtTitle': 'Title (optional)',

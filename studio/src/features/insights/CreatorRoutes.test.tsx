@@ -435,7 +435,7 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
     expect(screen.getByTestId('tag-row-ai')).toBeInTheDocument()
 
     // Navigate to Deliver & Packs via left rail
-    fireEvent.click(screen.getByRole('button', { name: /Deliver & Packs/i }))
+    fireEvent.click(screen.getByRole('link', { name: /Deliver & Packs/i }))
     await waitFor(() => {
       expect(screen.getByTestId('monetize-page')).toBeInTheDocument()
       const kpi = screen.getByTestId('monetize-kpi-bento')

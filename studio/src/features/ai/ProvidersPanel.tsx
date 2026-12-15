@@ -28,6 +28,7 @@ export function ProvidersPanel() {
   const [model, setModel] = useState('')
   const [apiKey, setApiKey] = useState('')
   const [testingId, setTestingId] = useState<string | null>(null)
+  const [testResults, setTestResults] = useState<Record<string, { ok: boolean; message: string }>>({})
 
   const providersQuery = useQuery({
     queryKey: queryKeys.providers,
@@ -79,15 +80,18 @@ export function ProvidersPanel() {
     setTestingId(id)
     try {
       const res = await testProvider(id)
+      setTestResults((prev) => ({ ...prev, [id]: { ok: res.ok, message: res.message || (res.ok ? t('ai.providerTestOk', { ms: res.latency_ms }) : t('ai.providerTestFailedHint')) } }))
       pushToast({
         tone: res.ok ? 'success' : 'warning',
         title: res.ok
           ? t('ai.providerTestOk', { ms: res.latency_ms })
           : t('ai.providerTestFail', { ms: res.latency_ms }),
-        description: res.ok ? undefined : t('ai.providerTestFailedHint'),
+        description: res.ok ? undefined : (res.message || t('ai.providerTestFailedHint')),
       })
-    } catch {
-      showProviderError()
+    } catch (error) {
+      const message = error instanceof Error ? error.message : t('ai.providerActionError')
+      setTestResults((prev) => ({ ...prev, [id]: { ok: false, message } }))
+      pushToast({ tone: 'error', title: t('ai.providerActionError'), description: message })
     } finally {
       setTestingId(null)
     }
@@ -183,6 +187,7 @@ export function ProvidersPanel() {
                 </div>
               </div>
 
+              {testResults[p.id] && <div role="status" className={testResults[p.id].ok ? 'w-full text-[var(--success)]' : 'w-full text-[var(--danger)]'}>{testResults[p.id].message}</div>}
               {!daemonReadonly && (
                 <div className="flex items-center gap-1.5">
                   {!p.is_default && (

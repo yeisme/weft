@@ -215,7 +215,7 @@ var (
 	reMetaTag     = regexp.MustCompile(`(?is)<meta\b[^>]*>`)
 	reMetaName    = regexp.MustCompile(`(?i)\b(?:name|property)\s*=\s*["']([^"']+)["']`)
 	reMetaContent = regexp.MustCompile(`(?i)\bcontent\s*=\s*["']([^"']+)["']`)
-	reNoiseBlocks = regexp.MustCompile(`(?is)<(?:script|style|noscript|svg|iframe|head)[^>]*>.*?</(?:script|style|noscript|svg|iframe|head)>`)
+	reNoiseBlocks = regexp.MustCompile(`(?is)<(?:nav|header|footer|aside|script|style|noscript|svg|iframe|head)[^>]*>.*?</(?:nav|header|footer|aside|script|style|noscript|svg|iframe|head)>`)
 	reHTMLTags    = regexp.MustCompile(`(?s)<[^>]+>`)
 	reAnchorHref  = regexp.MustCompile(`(?is)<a\b[^>]*\bhref\s*=\s*["']([^"'#][^"']*)["'][^>]*>`)
 	reMultiSpace  = regexp.MustCompile(`\s+`)

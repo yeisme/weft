@@ -250,6 +250,8 @@ describe('M20 Lane 2 Vault Features', () => {
       </QueryClientProvider>,
     )
 
+    fireEvent.click(screen.getByTestId('capture-tab-url'))
+    expect(screen.getByPlaceholderText('https://linear.app/method')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('capture-preset-tag-inspiration'))
     expect(screen.getByPlaceholderText(/tags/i)).toHaveValue('inspiration')
   })

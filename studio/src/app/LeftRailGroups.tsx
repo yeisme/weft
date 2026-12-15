@@ -19,7 +19,6 @@ import {
   Terminal,
 } from 'lucide-react'
 import type { CollectionDTO, VaultFacetsResponse } from '../api/types.gen'
-import { PackBoxIcon } from '../components/icons/WeftIcons'
 import { localizeSmartFolderName, useI18n } from '../i18n'
 import { useShellT } from '../i18n/m18ShellCopy'
 import { useMusicMobileT } from '../i18n/m17MusicMobileCopy'
@@ -43,7 +42,6 @@ export interface LeftRailGroupsProps {
   smartFolders: CollectionDTO[]
   folders: CollectionDTO[]
   activeTopicsCount: number
-  monetizedCount: number
   urlParams: LibraryUrlParams
   daemonReadonly: boolean
   openSections: Record<LeftRailSectionKey, boolean>
@@ -58,7 +56,6 @@ export function LeftRailGroups({
   smartFolders,
   folders,
   activeTopicsCount,
-  monetizedCount,
   urlParams,
   daemonReadonly,
   openSections,
@@ -256,7 +253,6 @@ export function LeftRailGroups({
                 ['/prototypes', pt('nav.prototypes'), undefined, location.pathname.startsWith('/prototypes'), <Layers className="h-3.5 w-3.5" />],
                 ['/playbook', pt('nav.playbook'), undefined, location.pathname.startsWith('/playbook'), <BookMarked className="h-3.5 w-3.5" />],
                 ['/topics', t('nav.topics'), activeTopicsCount, location.pathname === '/topics', <LayoutGrid className="h-3.5 w-3.5" />],
-                ['/monetize', t('nav.monetize'), monetizedCount, location.pathname === '/monetize', <PackBoxIcon size={14} />],
                 ['/insights', t('nav.insights'), undefined, location.pathname === '/insights', <BarChart3 className="h-3.5 w-3.5" />],
                 ['/ai', t('nav.aiMcp'), undefined, location.pathname === '/ai', <Cpu className="h-3.5 w-3.5" />],
               ] as const

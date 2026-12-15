@@ -486,13 +486,13 @@ func (s *Server) handleCanvasBoardExportProject(w http.ResponseWriter, r *http.R
 		seen[aid] = true
 		assetIDs = append(assetIDs, aid)
 		if coverID == "" {
-			if _, aErr := st.GetAsset(r.Context(), aid); aErr == nil {
+			if asset, aErr := st.GetAsset(r.Context(), aid); aErr == nil && asset.Blob != nil && asset.Blob.MediaKind == "image" {
 				coverID = aid
 			}
 		}
 	}
 
-	summary := fmt.Sprintf("Exported from Spatial Canvas board %s (%d nodes).", boardID, len(nodes))
+	summary := fmt.Sprintf("Exported from Spatial Canvas board %s (%d nodes).", title, len(nodes))
 	proj, err := st.CreateProject(r.Context(), domain.CreatorProject{
 		Title:        title,
 		Summary:      summary,

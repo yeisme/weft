@@ -54,7 +54,7 @@ export function CanvasZoomIsland({
   return (
     <div
       data-testid="canvas-zoom-island"
-      className="weft-canvas-island pointer-events-auto absolute right-4 bottom-4 z-30 flex flex-col items-end gap-2 rounded-[16px] border border-[var(--line-strong)] p-1.5"
+      className="weft-canvas-island pointer-events-auto absolute right-4 bottom-20 z-30 flex flex-col items-end gap-2 rounded-[16px] border border-[var(--line-strong)] p-1.5"
     >
       {minimapOpen && (
         <CanvasMinimap

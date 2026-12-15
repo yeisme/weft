@@ -23,6 +23,7 @@ import { BuildDocumentInspector } from './BuildDocumentInspector'
 import { BuildPage } from './BuildPage'
 import { BuildProjectSwitcher } from './BuildProjectSwitcher'
 import { MarkdownFormatBar } from './MarkdownFormatBar'
+import { ProjectCoverBanner } from './ProjectCoverBanner'
 
 beforeEach(() => {
   setStudioLocale('zh-CN')
@@ -1363,6 +1364,30 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
     expect(titleWrapCls).toContain('md:pb-2')
     expect(titleWrapCls).not.toContain('pt-10')
     expect(titleWrapCls).not.toContain('pb-2')
+  })
+
+  it('does not render a broken image for a non-image cover asset', async () => {
+    const project = {
+      ...SAMPLE_PROJECTS[0],
+      cover_asset_id: 'ast_doc',
+      assets: [{ ...SAMPLE_PROJECTS[0].assets![0], asset_id: 'ast_doc', asset: { ...SAMPLE_PROJECTS[0].assets![0].asset!, id: 'ast_doc', preview_url: '/api/v1/vault/assets/ast_doc/preview', blob: { ...SAMPLE_PROJECTS[0].assets![0].asset!.blob!, media_kind: 'document' as const } } }],
+    }
+    const { container } = render(
+      <ProjectCoverBanner
+        project={project}
+        title={project.title}
+        summary={project.summary}
+        readOnly
+        summaryOpen={false}
+        onSummaryOpenChange={() => {}}
+        onTitleChange={() => {}}
+        onSummaryChange={() => {}}
+        onDocFrontmatter={() => {}}
+        onCoverAssetChange={() => {}}
+      />,
+    )
+    expect(screen.getByTestId('build-cover-media')).not.toHaveAttribute('data-has-cover')
+    expect(container.querySelector('img[data-testid="build-cover-image"]')).toBeNull()
   })
 
   it('status bar is a full-width hairline footer on phones and the floating bottom-right pill on desktop', async () => {

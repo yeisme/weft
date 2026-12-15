@@ -101,9 +101,6 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
   const folders = collections.filter((c) => c.kind === 'folder' || c.kind === 'board')
   const openTasksCount = tasks.filter((tk) => tk.status !== 'done').length
   const activeTopicsCount = topics.filter((tp) => tp.status !== 'archived').length
-  const monetizedCount = projects.filter(
-    (p) => p.stage === 'realized' || p.stage === 'monetized',
-  ).length
 
   const isLibrary = location.pathname === '/' || location.pathname === '/library'
   const q = urlParams.q ?? ''
@@ -215,11 +212,11 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
           totalAssets={facets?.total}
           projectsCount={projects.length}
           openTasksCount={openTasksCount}
-          monetizedCount={monetizedCount}
           isAllActive={isLibrary && !q && !urlParams.folder && urlParams.sort !== 'recent'}
           isBuildActive={location.pathname.startsWith('/build')}
           isTasksActive={location.pathname === '/tasks'}
           isMonetizeActive={location.pathname === '/monetize'}
+          monetizedCount={projects.filter((p) => p.stage === 'realized' || p.stage === 'monetized').length}
           onNavigate={navigateClose}
         />
 
@@ -228,7 +225,6 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
           smartFolders={smartFolders}
           folders={folders}
           activeTopicsCount={activeTopicsCount}
-          monetizedCount={monetizedCount}
           urlParams={urlParams}
           daemonReadonly={daemonReadonly}
           openSections={openSections}

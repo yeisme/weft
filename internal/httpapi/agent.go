@@ -104,7 +104,10 @@ func (s *Server) agentProviders(w http.ResponseWriter, r *http.Request) {
 		_, err = (agent.Runner{Client: s.agentHTTPClient}).Complete(ctx, current.AgentProvider, key, "", "Connectivity test", "Reply OK.")
 		msg := "Provider responded"
 		if err != nil {
-			msg = "Provider unavailable or request rejected"
+			msg = domain.RedactSensitiveText(strings.TrimSpace(err.Error()))
+			if msg == "" {
+				msg = "Provider unavailable or request rejected"
+			}
 		}
 		WriteJSON(w, http.StatusOK, map[string]any{"ok": err == nil, "latency_ms": time.Since(start).Milliseconds(), "message": msg})
 		return

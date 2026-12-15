@@ -54,9 +54,7 @@ export function CanvasEdgesLayer({
   return (
     <svg
       data-testid={layer === 'labels' ? 'canvas-edge-labels-layer' : 'canvas-edges-layer'}
-      className={`pointer-events-none absolute left-0 top-0 overflow-visible ${
-        layer === 'labels' ? 'z-30' : ''
-      }`}
+      className="pointer-events-none absolute left-0 top-0 z-0 overflow-visible"
       width="1"
       height="1"
     >

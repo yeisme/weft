@@ -444,7 +444,7 @@ export const zhCN: TranslationDict = {
   'capture.language': '语言类型',
   'capture.snippetContent': '粘贴代码、Markdown 或 JSON 内容…',
   'capture.urlLabel': '网页或社交媒体链接',
-  'capture.urlPlaceholder': 'https://sooty.app/help/search/',
+  'capture.urlPlaceholder': 'https://linear.app/method',
   'capture.optionalTitle': '标题（留空将自动提取网页标题）',
   'capture.optionalNote': '备注（可选）',
   'capture.thoughtTitle': '标题（可选）',
