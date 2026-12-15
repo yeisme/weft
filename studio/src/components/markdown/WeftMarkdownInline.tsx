@@ -6,6 +6,7 @@ import { parseInlineWeftTokens, type NonAssetEntityKind } from './markdownTokens
 import { MarkdownMath } from './MarkdownMath'
 import { scanInlineFormats } from './richBlockModel'
 import { WikilinkChip } from './WikilinkChip'
+import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 
 /** Only http(s) and in-app `/…` targets become links; everything else stays literal text. */
 export function isSafeHref(url: string): boolean {
@@ -125,6 +126,12 @@ function HighlightMark({ children }: { children: ReactNode }) {
   )
 }
 
+function InlineAssetImage({ assetId, alt }: { assetId: string; alt: string }) {
+  const [failed, setFailed] = useState(false)
+  if (failed) return <span className="text-[var(--ink-2)]">{alt || assetId}</span>
+  return <img src={resolveAssetMediaUrl(assetId, 'preview1024')} alt={alt} onError={() => setFailed(true)} className="my-1 inline-block max-h-64 max-w-full rounded-[8px] object-contain align-middle shadow-xs" />
+}
+
 function renderWeftTokens(
   text: string,
   keyPrefix: string,
@@ -239,6 +246,10 @@ export function renderInlineMarkdown(
           {renderWeftTokens(raw, `${keyPrefix}-w-${seq}`, handlers)}
         </span>,
       )
+    } else if (raw.startsWith('![')) {
+      const imageMatch = /^!\[([^\]]*)\]\(weft:\/\/asset\/([a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*)\)$/.exec(raw)
+      if (imageMatch) out.push(<InlineAssetImage key={`${keyPrefix}-img-${seq++}`} assetId={imageMatch[2]} alt={imageMatch[1]} />)
+      else out.push(<span key={`${keyPrefix}-img-text-${seq++}`}>{raw}</span>)
     } else if (raw.startsWith('**') && raw.endsWith('**')) {
       out.push(
         <strong key={`${keyPrefix}-b-${seq++}`}>

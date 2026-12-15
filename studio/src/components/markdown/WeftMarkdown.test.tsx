@@ -94,6 +94,13 @@ const SAMPLE_MD = [
 ].join('\n')
 
 describe('WeftMarkdown creator rendering engine', () => {
+  it('renders weft asset image syntax and falls back cleanly on load error', () => {
+    render(<WeftMarkdown content="![Swiss Cover](weft://asset/ast_123)" showToolbar={false} showMetaStrip={false} />)
+    const image = screen.getByAltText('Swiss Cover')
+    expect(image).toHaveAttribute('src', '/api/v1/vault/assets/ast_123/content?variant=preview1024')
+    fireEvent.error(image)
+    expect(screen.getByText('Swiss Cover')).toBeInTheDocument()
+  })
   it('renders GFM tables, task lists, callouts, {{var}} pills, weft://asset/ chips, lightweight diagram cards, TOC & 3-mode toggle', async () => {
     const copySpy = vi.spyOn(host, 'copyText').mockResolvedValue(undefined)
     const onVarClick = vi.fn()

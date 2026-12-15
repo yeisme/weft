@@ -386,7 +386,7 @@ func (s *Service) EditScreen(ctx context.Context, protoID, screenID string, req 
 	}
 
 	var editPrompt strings.Builder
-	editPrompt.WriteString("Perform a surgical edit on this HTML screen while preserving all --ds-* tokens and data-weft-nav attributes.\n")
+	editPrompt.WriteString("Perform a surgical edit on this HTML screen while preserving all --ds-* tokens, data-weft-nav attributes, and the existing <!-- weft-tweaks: [...] --> declaration exactly. Never remove or rewrite that declaration.\n")
 	if strings.TrimSpace(req.Prompt) != "" {
 		editPrompt.WriteString("User instruction: " + req.Prompt + "\n")
 	}
@@ -402,6 +402,7 @@ func (s *Service) EditScreen(ctx context.Context, protoID, screenID string, req 
 	newHTML, mode := curHTML, "offline_surgical"
 	if llmHTML, ok := s.tryCompleteHTML(ctx, sysPrompt, editPrompt.String()); ok {
 		newHTML, mode = llmHTML, "live_llm"
+		newHTML = preserveTweaksDeclaration(curHTML, newHTML)
 	} else {
 		// Deterministic offline surgical annotation stamp + prompt reflection so offline workflow stays verifiable.
 		note := strings.TrimSpace(req.Prompt)
@@ -422,6 +423,14 @@ func (s *Service) EditScreen(ctx context.Context, protoID, screenID string, req 
 		resolvedCnt, _ = s.store.ResolveQueuedAnnotations(ctx, sc.ID, rev.ID)
 	}
 	return updSc, resolvedCnt, mode, nil
+}
+
+func preserveTweaksDeclaration(currentHTML, updatedHTML string) string {
+	decl := tweaksCommentRe.FindString(currentHTML)
+	if decl == "" || tweaksCommentRe.MatchString(updatedHTML) {
+		return updatedHTML
+	}
+	return decl + "\n" + strings.TrimLeft(updatedHTML, "\n")
 }
 
 // GenerateVariants creates 1-4 Google Stitch-style design variant branches linked to parent screen.

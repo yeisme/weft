@@ -71,6 +71,16 @@ describe('Atelier shell layout contract', () => {
     expect(screen.getByTestId('top-readonly-pill')).toBeInTheDocument()
   })
 
+  it.each([
+    ['/prototypes', '产品原型工坊'],
+    ['/prototypes/demo', '产品原型工坊'],
+    ['/playbook', '设计师沉淀库'],
+  ])('uses the page title for %s', (route, title) => {
+    renderTopBar(route)
+    expect(screen.getByTestId('top-query-bar')).toHaveTextContent(title)
+    expect(screen.getByTestId('top-query-bar')).not.toHaveTextContent('全部资产')
+  })
+
   it('hides the right-drawer expand control while the AI drawer is pinned', () => {
     useUIStore.setState({ inspectorTab: 'ai', inspectorOpen: true, rightDrawerMode: 'pinned' })
     render(<MemoryRouter><ShellGlobalActions isMobile={false} /></MemoryRouter>)

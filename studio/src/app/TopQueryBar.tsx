@@ -6,6 +6,7 @@ import { TopBarSlotHost } from '../components/ui/TopBarSlot'
 import { useI18n } from '../i18n'
 import { useMusicMobileT } from '../i18n/m17MusicMobileCopy'
 import { useShellT } from '../i18n/m18ShellCopy'
+import { useProtoPlaybookT } from '../i18n/protoPlaybookCopy'
 import { useUIStore } from '../state/ui'
 import { MobileMenuButton } from './MobileShellChrome'
 import { parseLibraryUrlParams } from './router'
@@ -22,6 +23,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
   const { t } = useI18n()
   const mt = useMusicMobileT()
   const st = useShellT()
+  const pt = useProtoPlaybookT()
   const isMobile = useIsMobile()
   const location = useLocation()
   const [searchParams] = useSearchParams()
@@ -43,10 +45,12 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
     if (location.pathname === '/insights') return t('nav.insights')
     if (location.pathname === '/sync') return t('sync.title')
     if (location.pathname === '/ai') return t('nav.aiMcp')
+    if (location.pathname === '/prototypes' || location.pathname.startsWith('/prototypes/')) return pt('proto.title')
+    if (location.pathname === '/playbook' || location.pathname.startsWith('/playbook/')) return pt('pb.title')
     if (urlParams.q === 'stage:spark') return t('nav.sparks')
     if (urlParams.sort === 'recent') return t('nav.recent')
     return t('nav.all')
-  }, [location.pathname, t, urlParams.q, urlParams.sort])
+  }, [location.pathname, pt, t, urlParams.q, urlParams.sort])
 
   const title = location.pathname === '/music' ? mt('music') : routeTitle
 

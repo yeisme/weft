@@ -16,7 +16,7 @@ import { HIGHLIGHT_RE_SOURCE, parseAlertMarker } from './markdownTokens'
  */
 export const INLINE_FMT_SOURCE =
   String.raw`(${HIGHLIGHT_RE_SOURCE}|${INLINE_MATH_SOURCE}|` +
-  String.raw`\`[^\`]+\`|@\[[^\]]+\]\(weft:\/\/(?:asset|task|topic|module|project|tag|canvas|digest)\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\)|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|~~[^~]+~~|\*[^*]+\*)`
+  String.raw`\`[^\`]+\`|!\[[^\]]*\]\(weft:\/\/asset\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\)|@\[[^\]]+\]\(weft:\/\/(?:asset|task|topic|module|project|tag|canvas|digest)\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\)|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|~~[^~]+~~|\*[^*]+\*)`
 
 export type RichKind = 'paragraph' | 'heading' | 'quote' | 'ul' | 'ol'
 
