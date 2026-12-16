@@ -2,25 +2,25 @@ class Weft < Formula
   desc "Local-first AI creator inspiration, prototype & sharing workbench (CLI + Studio)"
   homepage "https://github.com/yeisme/weft"
   license "MIT"
-  version "0.1.0"
+  version "0.2.0"
 
   on_macos do
     if Hardware::CPU.arm?
       url "https://github.com/yeisme/weft/releases/download/v#{version}/weft_darwin_arm64.tar.gz"
-      sha256 "32c370d5acd7831a84536542403c38b0653305cc7b35790b33ec192f7fbd1eec"
+      sha256 "4257b2bacd3fb731cdf976dac796701190e1d0f6d9fa5d3fa01e5db9606e179f"
     else
       url "https://github.com/yeisme/weft/releases/download/v#{version}/weft_darwin_amd64.tar.gz"
-      sha256 "afc127aaddb9aa5a291a58086d5231c8e7ff7fa227ac0dd617f17b18ce0fefab"
+      sha256 "92d6597a820ceb4d17d177611b319eb34364b4a8e8b617ffd138f8e8c0f314ec"
     end
   end
 
   on_linux do
     if Hardware::CPU.arm?
       url "https://github.com/yeisme/weft/releases/download/v#{version}/weft_linux_arm64.tar.gz"
-      sha256 "a113695e0557b686ea380ff100c0b8a0d00bd564a0ad1d96e23965f52a72cbc7"
+      sha256 "c2fafdac5af7d6bfe90998cc290a7ea7f62d86a8af4db4690dc91df8fbd94b32"
     else
       url "https://github.com/yeisme/weft/releases/download/v#{version}/weft_linux_amd64.tar.gz"
-      sha256 "d168c1be088511055a8bb0d5ef092ee520d480597343f9d94f292530f338024d"
+      sha256 "5b6f28a96fc57e0f86eedd9315c0e2ee5ec6243f68b2e3bd7ae9934b3d20dd9d"
     end
   end
 
