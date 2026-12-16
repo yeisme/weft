@@ -35,7 +35,11 @@ The first column follows `weft`. Angle brackets denote values. Listed defaults r
 | `mcp` | Serve stdio. `--allow-write` enables protected calls. Repeat `--allow-ingest-dir <dir>` for allowed file roots. `--list-tools` prints the catalog and exits. Add `--json` for input schemas. |
 | `mcp call <tool>` | `--args <json-object>` (default `{}`), `--allow-write`, repeatable `--allow-ingest-dir <dir>`, `--json`. A one-shot JSON-RPC call. Inspect `result.isError` or the RPC error in the response. |
 | `mcp setup` | `--client <name>` (default `claude`, also `cursor`, `codex`, `agy`, `json`, `http`), `--http`, `--allow-write`. Prints configuration. The `http` client selects HTTP. The write switch adds an argument to stdio configurations. |
-| `doctor` | `--json`. Reports vault `schema_version` (`013`), version, index, daemon state, `canvas_boards`, `canvas_nodes`, `research_watches`, `remote_acp_engines` (`6`), `agy_local_only_locked: true` and `remote_acp_nodes`. Unhealthy reports exit 1. |
+| `doctor` | `--json`. Reports vault `schema_version` (`014`), version, index, daemon state, `canvas_boards`, `canvas_nodes`, `research_watches`, `remote_acp_engines` (`6`), `agy_local_only_locked: true` and `remote_acp_nodes`. Unhealthy reports exit 1. |
+| `music <ls\|playlists\|lyrics <asset_id>>` | Inspect local pure-Go audio tracks, playlists, and synced `.lrc` lyrics (`--no-daemon`, `--json`). |
+| `trash <ls\|restore <id...>>` | Inspect or restore soft-deleted items from the 30-day Trash (`--no-daemon`, `--json`). |
+| `share <ls\|show\|codes\|link\|export\|open>` | Export portable `public`/`unlisted`/`sealed` static share archives (`weft.pack.v3`), manage recipient access codes/revocation/CSV, format fragment links, and dry-run/open sealed shares. See [Sharing and export](sharing-and-export.md). |
+| `sync <status\|pair\|now\|conflicts>` | Inspect local/headless sync state, pair LAN devices, trigger sync, or list open merge conflicts (`--no-daemon`, `--json`). |
 | `help`, `-h`, `--help`, no arguments | Print top-level help. Command flag sets also handle `-h`/`--help`. |
 | `version`, `-v`, `--version` | Print the compiled application version. |
 
@@ -85,7 +89,7 @@ weft remote revoke <node-id> --json
 weft doctor --json
 ```
 
-`weft doctor --json` verifies vault schema `008`, index counts, daemon status, `canvas_boards`, `canvas_nodes`, `research_watches`, `remote_acp_engines` (`6`), `agy_local_only_locked: true` and `remote_acp_nodes` with zero host home-path leaks.
+`weft doctor --json` verifies vault schema `014`, index counts, daemon status, `canvas_boards`, `canvas_nodes`, `research_watches`, `remote_acp_engines` (`6`), `agy_local_only_locked: true` and `remote_acp_nodes` with zero host home-path leaks.
 
 ## Connect an MCP client
 
@@ -112,26 +116,33 @@ args = ["mcp"]
 
 For Streamable HTTP, start `weft up --addr 127.0.0.1:17788` and add `--http` to the setup command. The generator uses `http://127.0.0.1:17788/api/v1/mcp`. When using an ephemeral port, substitute the running Studio endpoint. Claude's generated block uses `type: "http"` and `url`, Cursor uses `url`, AGY uses `serverUrl`, and Codex emits `url` in the TOML table. Configure HTTP credentials separately for protected calls. [Setup implementation](../internal/mcpserver/setup.go)
 
-## The fourteen MCP tools and their input schemas
+## The twenty-one MCP tools and their input schemas
 
-Weft MCP 2.0 uses JSON-RPC 2.0. The protocol default is `2024-11-05`. Initialization also recognizes `2025-03-26` and `2025-06-18`. Both transports share the exact same fourteen-tool catalog (10 core vault tools + 4 Prototype Studio & Designer Playbook tools). All inputs are JSON objects. A bare field below is a string, `[]` means array of strings, `bool` means boolean, and `int` means integer. **Required fields are bold.** The advertised schema and invocation-level permission checks are distinct.
+Weft MCP 2.0 uses JSON-RPC 2.0. The protocol default is `2024-11-05`. Initialization also recognizes `2025-03-26` and `2025-06-18`. Both transports share the exact same **21-tool whitelisted catalog** (covering Vault, Unified Search, Workspace Snapshot, Projects, Prototypes, Design Systems, Designer Playbook, Spatial Canvas, Tasks, Topics, Skills, Undo History, and Packs). All inputs are JSON objects. A bare field below is a string, `[]` means array of strings, `bool` means boolean, `num` means number, and `int` means integer. **Required fields are bold.** The advertised schema and invocation-level permission checks are distinct.
 
 | Tool | Input properties | Call permission and result |
 | --- | --- | --- |
-| `weft_asset_get` | **`asset_id`** | Read. Inspect one asset's metadata. Restricted assets are denied. |
+| `weft_asset_get` | **`asset_id`** | Read. Inspect one asset's metadata, tags, summary, excerpt, and palette. Restricted assets are denied. |
+| `weft_canvas_manage` | **`action`**, `board_id`, `node_id`, `edge_id`, `kind`, `ref_id`, `title`, `body_md`, `x:num`, `y:num`, `w:num`, `h:num`, `color`, `source_node_id`, `target_node_id`, `label`, `style` | Read for `list_boards`/`get_board`/`export_markdown`; Write for `create_node`/`update_node`/`delete_node`/`create_edge`/`delete_edge`/`auto_layout`/`export_project`. Includes overlap & orphan diagnostics. |
 | `weft_capture` | **`mode`**, `title`, `content`, `url`, `local_path`, `filename`, `language`, `tags[]`, `stage`, `auto_tag:bool` | Write. Modes are `file`, `base64`, `url`, `thought`, `snippet`. Base64 payloads are limited to 20 MiB decoded. `file` mode validates `local_path` against `--allow-ingest-dir` roots. |
 | `weft_collection_manage` | **`action`**, `collection_id`, `name`, `kind`, `query_expr`, `asset_id` | Write. `create` (kind `folder` or `smart`), `delete`, `add_item`, `remove_item`. |
-| `weft_design_system` | **`action`**, `id`, `name`, `query`, `asset_ids[]`, `design_md`, `locale` | Read for `list`/`get`; Write for `extract`/`import`/`delete`. Manages portable `DESIGN.md` & `tokens.css` systems. |
-| `weft_find` | `query`, `sort`, `limit:int` | Read. Defaults to 20 results, maximum 50. Returns `items`, `total`, `query_ms`, `parsed_tokens`. |
-| `weft_insights` | none | Read. Returns the cached insights snapshot. |
-| `weft_pack_export` | `project_id`, `collection_id`, `include_private:bool` | Write, including default public export. The advertised inputs return an export summary. Use the pack CLI to save the archive. |
-| `weft_playbook_distill` | **`action`**, `id`, `asset_ids[]`, `prototype_id`, `screen_id`, `query`, `tag`, `title`, `save_as_build:bool`, `locale` | Read for `synthesize` dry preview; Write for `distill`, `reverse_prompt`, `approve`, `dismiss`, or `synthesize` with `save_as_build:true`. |
-| `weft_playbook_query` | `kind`, `tag`, `query`, `category`, `recipe_id`, `values:object`, `include_private:bool` | Read for `patterns`/`prompts`/`taxonomy`/`taste`; Write when rendering/mutating or requesting private taste rules without authorization. |
-| `weft_project_get` | `project_id` | Read. Omit the ID to list projects. |
-| `weft_prototype_manage` | **`action`**, `prototype_id`, `screen_id`, `title`, `artifact_kind`, `device_type`, `design_system_id`, `prompt`, `creative_range`, `apply_queued_pins:bool`, `locale` | Read for `list`/`get`/`critique`/`handoff`; Write for `create`/`edit`/`variants`/`promote`/`sync_canvas`. |
-| `weft_skill_run` | **`slug`**, `prompt`, `query`, `asset_ids[]`, `project_id`, `apply:bool` | Read permission for proposal generation. `apply:true` requires write. A writable store also records the run. |
-| `weft_tag_list` | none | Read. Tags, groups and untagged count. |
-| `weft_tag_mutate` | `query`, `asset_ids[]`, `add_tags[]`, `remove_tags[]`, `stage`, `rename_from`, `rename_to`, `dry_run:bool` | Preview with read permission when omitted or true. `dry_run:false` requires write. Supply both rename fields for a rename. |
+| `weft_design_system` | **`action`**, `design_system_id`, `name`, `asset_ids[]`, `design_md`, `locale` | Read for `list`/`get`/`export_md`; Write for `extract`/`create`. Manages portable `DESIGN.md` & `tokens.css` systems. |
+| `weft_find` | `query`, `sort`, `limit:int` | Read. Sub-millisecond SOOTY query search over RAM bitset index (default 20, max 50). |
+| `weft_history_undo` | **`action`**, `change_id`, `limit:int` | Read for `list`; Write for `undo`/`redo`. Enables safe self-recovery over undoable workspace mutations. |
+| `weft_insights` | none | Read. Returns the cached O(1) Creator Insights snapshot. |
+| `weft_pack_export` | `project_id`, `collection_id`, `include_private:bool` | Write, including default public export. Returns export summary; use `weft pack`/`weft share` CLI to save archives. |
+| `weft_playbook_distill` | **`action`**, `inbox_id`, `asset_ids[]`, `prototype_id`, `screen_id`, `tag`, `query`, `save_as_build:bool`, `locale` | Read for `synthesize` preview (`save_as_build:false`); Write for `distill`, `approve`, `reverse_prompt`, or `synthesize` with `save_as_build:true`. |
+| `weft_playbook_query` | **`target`**, `id`, `tag`, `category`, `query`, `include_private:bool` | Read (`patterns`/`prompts`/`taste`/`taste_md`/`taxonomy`/`inbox`/`render_prompt`). Private taste rules obey local-only boundary. |
+| `weft_project_get` | `project_id` | Read. Inspect a Build/Realize/Monetize project and linked assets (omit ID to list). |
+| `weft_project_manage` | **`action`**, `project_id`, `title`, `summary`, `stage`, `markdown_doc`, `append_md`, `edits[]`, `revision_id`, `asset_id`, `asset_ids[]`, `role`, `tags[]`, `cascade_assets:bool`, `sync_back:bool`, `reason` | Read for `list`/`get`/`list_revisions`; Write for `create`/`update`/`patch_doc`/`restore_revision`/`link_asset`/`unlink_asset`/`promote`/`sync_checklist`. |
+| `weft_prototype_manage` | **`action`**, `prototype_id`, `project_id`, `screen_id`, `title`, `slug`, `artifact_kind`, `device_type`, `design_system_id`, `prompt`, `html`, `edits[]`, `revision_id`, `revision_no:int`, `from_revision_no:int`, `to_revision_no:int`, `selector`, `element_label`, `body`, `tweaks_state:object`, `creative_range`, `count:int`, `apply_queued_pins:bool` | Read for `list`/`get`/`observe`/`handoff`/`list_revisions`/`list_annotations`/`diff_revisions`; Write for `create`/`from_project`/`generate`/`add_screen`/`edit`/`autofix`/`restore_revision`/`variants`/`promote`/`critique`/`annotate`/`update_tweaks`/`sync_canvas`. |
+| `weft_search` | `query`, `scope`, `tag`, `limit:int` | Read. Unified cross-entity search across assets, projects, prototypes, tasks, topics, digests, and tags. |
+| `weft_skill_run` | **`slug`**, `prompt`, `query`, `asset_ids[]`, `project_id`, `apply:bool` | Read permission for proposal generation. `apply:true` requires write. |
+| `weft_tag_list` | none | Read. Tags, groups, live counts, and untagged count. |
+| `weft_tag_mutate` | `query`, `asset_ids[]`, `add_tags[]`, `remove_tags[]`, `stage`, `rename_from`, `rename_to`, `dry_run:bool` | Preview with read permission when `dry_run` is omitted or true; `dry_run:false` requires write. |
+| `weft_task_manage` | **`action`**, `task_id`, `title`, `description_md`, `status`, `priority`, `project_id`, `topic_id`, `assignee_kind`, `assignee_agent_id`, `tags[]`, `asset_ids[]` | Read for `list`/`get`; Write for `create`/`update`/`delete`. |
+| `weft_topic_manage` | **`action`**, `topic_id`, `name`, `description`, `summary`, `kind`, `status`, `project_id`, `tags[]`, `limit:int` | Read for `list`/`get`/`list_digests`; Write for `create`/`update`/`add_module`. |
+| `weft_workspace_snapshot` | `project_id`, `prototype_id`, `screen_id`, `canvas_board_id` | Read. Live situational-awareness snapshot of active focus, recent projects, prototypes (critique & open pins), open tasks, canvas boards, and untagged inbox. |
 
 **File ingest directories.** `weft_capture` with `mode: "file"` validates `local_path` against `--allow-ingest-dir <dir>` roots and the media image allowlist (`.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`; use `mode: "snippet"` or `mode: "thought"` for Markdown/code). HTTP MCP runs without configured filesystem ingest roots by default. [Published schemas and gates](../internal/mcpserver/tools.go) · [Adapter](../internal/httpapi/mcp.go) · [Golden tool names](../internal/mcpserver/testdata/tools.golden)
 

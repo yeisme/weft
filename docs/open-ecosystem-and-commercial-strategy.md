@@ -1,94 +1,87 @@
-# 开放生态与商业策略
+# 开放生态与商业策略（MIT 开源版 · 2026）
 
-> **当前状态（2026-12）** 这份文档保留早期商业化探索，以下约束优先于后文的历史方案。Weft 当前核心是 MIT 授权的免费本地优先产品，已移除 Pro、trial、entitlement 和 license API。当前商业化交付围绕可审计 `.weftpack`、public/unlisted/sealed 静态分享、双语 storefront、MCP、Skill 和部署包展开。未知的商业指标保持未知，不用试用或付费数字填充。
+> **当前策略状态（2026-12，以本版为准）**
+>
+> 自提交 `5bfb9be` 起，Weft 核心产品已全面转为 **100% 免费、MIT 开源、本地优先**，并已彻底移除本地 Pro gate、离线试用（trial）、license key 与付费墙代码。本策略确立 MIT 开源前提下的可持续商业模型、开放生态边界与 90 天冷启动打法。
 
-## 当前开放生态边界
+---
 
-- Desktop、Studio、CLI 和 Go 服务遵循本地优先工作流，不要求登录、试用或付费授权才能使用核心能力。
-- `.weftpack`、静态分享 viewer、MCP 工具、Skill、Creator Hub 和部署包是当前可用的扩展与交付面。
-- `hide_branding` 和 `custom_footer` 是项目元数据与展示控制，不代表付费 entitlement。部署前应使用项目当前品牌状态进行确认。
-- 远程 ACP、研究、同步和白标能力按当前本地配置与运行模式判断。文档、UI 和 API 不应声称存在已实现的 Pro gate。
-- 历史 license 与 trial 说明仅用于追溯旧版本，不能作为当前操作步骤。
+## 1. 产品定位与生态边界
 
-Weft 采用 **Obsidian × Raycast** 的组合。桌面端和 Studio 保持闭源、高工艺和一致的本地体验，围绕 `.weftpack`、MCP、社区 Skill、主题与无头自托管协议建立开放生态。创作者可以先在本地完成工作，再决定是否登录、试用或购买 Pro。
+Weft 的市场切入点是 **「本地优先、Design-to-Agent 的创作者工作台」**：把视觉灵感持续沉淀为个人品味（`TASTE.md`）与设计系统（`DESIGN.md`），就地生成可交互原型、长文蓝图与双语作品，并通过标准 MCP + `SKILL.md` 桥接主流编码 Agent，最终以可审计、可加密的 `.weftpack` / 静态站交付。
 
-## 产品边界
+### 永久免费且 MIT 开源的本地核心（零阉割承诺）
 
-### 闭源高工艺核心
+以下能力永久免费、免登录、无配额上限，用户随时可以自托管或离线运行：
 
-- Desktop 和 Studio 负责创作工作台、空间画布、Live Markdown、研究调度、Agent 调度和商业化交付。
-- Local-first 是默认体验。第一次打开时创建本地 owner 和默认 workspace，捕获、整理、写作、研究、打包都不要求登录。
-- AuthModal 只在账户、远程服务或 Pro 功能需要时按需出现。三条路径分别是 OAuth PKCE、Headless Server 和 Offline Pro License。
+- **完整桌面端、Studio Web 与 CLI**：灵感资产库、空间画布、Live Markdown、原型工坊、沉淀库、自动调研监测、音频库、双语翻译。
+- **全部开放协议与本地扩展**：21+ 工具 MCP Server（stdio / HTTP）、AAIF `SKILL.md` 技能引擎、BYOK / Ollama / 本地 ACP & Headless CLI Agent、Remote ACP、局域网/无头自托管同步（`weft serve --headless`）。
+- **全部本地交付与品牌自主权**：`.weftpack` 导出导入、`public / unlisted / sealed` 静态分享包导出、`hide_branding` 与 `custom_footer` 元数据控制。
 
-### 开放协议生态
+### 开放协议护城河
 
-- `.weftpack` 是可审计的内容交换格式，带 SHA-256 对象、项目关系、翻译记录和公开许可信息。
-- MCP 提供稳定的只读和受控写入入口，方便外部 Agent 读取工作台上下文。
-- 社区 Skill 通过声明式输入、输出和权限边界扩展工作流。默认生成可审阅 proposal，不静默修改创作者内容。
-- 主题、Creator Hub 和无头自托管协议允许社区做视觉与部署层的扩展，核心数据仍由创作者掌握。
+- **`.weftpack`（`weft.pack.v3`）**：可审计、可校验 SHA-256、支持客户端 AES-256-GCM 加密的创作者作品与模板交换格式。
+- **标准 MCP 2.5**：既是外部编码 Agent（Claude Code / Codex / Cursor / Antigravity）的「视觉与设计记忆中枢」，也是可挂载外部 MCP 工具的安全本地宿主。
+- **AAIF `SKILL.md` 开放技能标准**：工作流以可读、可版本控制的 Markdown 技能包形式沉淀与分享，不制造私有插件锁定。
 
-## 黄金三层权益矩阵
+---
 
-| 层级 | 适用人群 | 核心权益 | 商业入口 |
-| --- | --- | --- | --- |
-| **Local Free** | 只想本地创作的人 | 永久免登录，2 台内网同步，3 条调研监测，1 个 workspace，带克制的 `Built with Weft` 导流角标 | 完整使用本地核心，分享 `.weftpack` 和公开 storefront |
-| **Signed-in Free** | 需要跨设备认领的人 | OAuth 登录，无损认领本地 owner 和内容，保留 Free 配额 | AuthModal 的 OAuth PKCE 标签页 |
-| **Weft Pro** | 要求自动化、远程和白标交付的创作者 | Local Free 全部权益，5 个 Pro gate 解锁，Remote ACP，白标 storefront，14 天离线试用 | 早鸟买断 ¥199 / $29，或订阅 ¥28/月 / $6/月 |
+## 2. MIT 开源下的四层可持续商业模型
 
-Pro 的授权 payload 预留 `product: "suite"`。未来 Creative Suite 联名授权可以复用同一套本地验证器和 `key_id` 轮换机制，不改变现有买家的离线使用方式。Studio 和 Team 是更高的 entitlement tier，可继续沿用 `hide_branding`、`custom_footer`、席位和团队配额字段。
+参考 Obsidian（核心免费 + Sync/Publish 订阅）、Raycast（免费启动器 + 托管 AI 便利）、AFFiNE（MIT 开源 + Cloud/Team）的成熟路径，Weft **不靠阉割本地功能收税，而靠「托管基础设施便利 + 免配多模态算力 + 创作者交易市场 + 团队品味治理」实现长期复利**：
 
-## 极简履约链路
+| 商业层级 | 目标人群 | 参考定价（双币种） | 付费价值主张（为什么愿意买单） | 与 MIT 本地的边界 |
+| :--- | :--- | :--- | :--- | :--- |
+| **1. Weft Local (MIT)** | 所有个人创作者与开发者 | **$0 / ¥0** | 完整本地工作台、自托管同步、BYOK、MCP/Skills、静态分享导出 | 永久开源免费，建立最高开发者口碑与传播势能 |
+| **2. Weft Cloud (Sync + Publish)** | 多设备创作者、自由职业设计师、独立开发者 | **$6/月 或 ¥29/月**（年付优惠） | ① **零运维 E2EE 多端中继同步**（Mac / Windows / 手机秒同步，无需自购 VPS 配反向代理）；② **`*.weft.run` / 自定义域名一键托管分享**，支持 Sealed 加密分享的**在线即时吊销访问码、版本更新与聚合访问统计**（无需重新导出上传静态托管） | 卖的是「零运维基础设施与持续托管便利」；自托管与手工静态托管永远免费 |
+| **3. Weft AI Credits（可选免配路由）** | 不愿折腾多家 API Key 或受限于跨境支付的视觉创作者 | **按量 $5 起 / ¥35 起** 或 **$12/月** | 开箱即用的多模态视觉打标、OCR、参考图拆解、原型生成与双语翻译额度；透明按次计费、不绑卡 | BYOK、Ollama、本地 Claude/Codex 永远免费且不设任何限制 |
+| **4. Weft Hub 市场 & Studio Team** | 模板/设计系统作者；产品设计与研发团队 | **市场分成 85/15**；**团队版 $18/人/月** | ① **Weft Hub 精选市场**：官方与社区高质量 `.weftpack`（行业 `DESIGN.md` 套件、交互原型库、Playbook 模式包、验证过的 `SKILL.md` 包）；② **团队治理版**：团队共享品牌 `DESIGN.md` / `TASTE.md` 规范库、多成员 RBAC、客户审稿批注流、SSO 与 CI 规范校验 | 创作者生态反哺获客；团队为「跨设计-工程一致性」买单 |
 
-支付和授权验证分离。Lemon Squeezy、Polar 或 Gumroad 负责支付、退款和买家邮件，Weft 负责离线签发和本地验证。
+> **阶段纪律**：在真实周活创作者未达 1,000 人前，**先不投入重支付/账单系统研发**；优先上线高质量开源产品 + 5 套标杆免费 `.weftpack` + `weft.run` Cloud Waitlist，用真实留存与 Waitlist 意愿验证定价，再开支付履约（Stripe / Polar / 微信支付宝）。
 
-1. 买家在支付页选择买断或订阅，支付平台发送签名 webhook。
-2. 一个最小 webhook worker 校验订单状态和产品 SKU，只提取 holder、email、plan、edition、product 和订单号。
-3. worker 在隔离环境调用 `weft license issue --privkey-file <issuer-key> --plan pro --edition perpetual --product weft --holder <holder> --json`。
-4. 命令输出 `WEFT-PRO.<payload>.<sig>`。worker 将授权 key 放入一次性邮件模板并自动邮件发送给买家，同时保存订单号与 `key_id` 的去重记录。
-5. 买家在 AuthModal 的 Offline Pro License 标签页激活。验证完全在本地完成，网络中断不影响后续使用。
+---
 
-私钥只存在签发环境的受限文件或密钥管理器中，文档、日志、webhook 响应和邮件模板都不得包含私钥。Webhook 重试使用订单号和 `key_id` 幂等。退款由支付平台处理，产品可以在下一次状态同步时标记订阅到期，买断授权保持其约定的 perpetual 语义。
+## 3. PLG 自然增长飞轮
 
-这种链路不把每次启动绑定到云端授权验证，消除了云端授权验证单点故障。支付平台不可用时，已激活的本地授权仍然可以使用。平台迁移时只需要保留产品 SKU、签发私钥和公开 key rotation 记录。
+```mermaid
+flowchart LR
+  A["创作者用 MIT Weft Local 完成真实作品<br/>(参考库 -> DESIGN.md -> 原型/蓝图)"] --> B["导出免费 .weftpack / 静态分享站<br/>(克制的 Built with Weft 来源链接，零追踪脚本)"]
+  B --> C["读者/客户/工程师预览作品或导入模板包<br/>30 秒体验完整本地工作台"]
+  C --> D["开发者一键接入 MCP + SKILL.md<br/>进入日常高频编码与设计闭环"]
+  D --> E["产生多端同步 / 一键发布 / 团队共享刚需<br/>自然转化为 Weft Cloud / Hub / Team"]
+```
 
-## PLG 获客飞轮
+- **尊重隐私的发现入口**：默认公开分享页脚保留克制的 `Built with Weft` 指向 Weft Hub 模板库，**绝不注入第三方追踪脚本、绝不回传创作者正文**，且用户随时可在本地通过 `hide_branding` 关闭。
+- **双引擎拉新**：
+  - **开发者引擎**：`brew install` + `weft mcp setup --install` + 官方 `weft-workbench/SKILL.md`；
+  - **设计师引擎**：`Weft Clipper` 浏览器插件 + `weft import eagle` 无损迁移 + 免费精选 `DESIGN.md` / 原型 `.weftpack`。
 
-1. 创作者用 Local Free 完成一个真实项目，得到一个双语 `.weftpack` 和 standalone storefront。
-2. Free storefront 保留小型 `Built with Weft` 角标。角标链接到 Creator Hub 的模板页，展示可复制的 pack、主题和 MCP Skill。
-3. 访客先下载一个可审计的免费 pack，再在本地打开并看到完整的 Studio 工作流。
-4. Remote ACP、research watches、多个 workspace 和 storefront branding 在当前 MIT 版本中按本地能力提供，不依赖付费 entitlement。
-5. 14 天离线 trial 让 Pro 价值在真实项目中被验证。完成项目后，买断或订阅 CTA 回到支付平台，webhook 自动履约。
+---
 
-导流角标只承担发现入口。它不遮挡内容，不把买家数据上传到 Weft，也不在 `.weftpack` 中注入追踪脚本。Pro 的 `hide_branding` 和 `custom_footer` 让付费创作者控制自己的品牌边界。
+## 4. 90 天双语冷启动打法
 
-## 90 天冷启动打法
+| 阶段 | 核心交付与抓手 | 主力渠道节奏 | 核心观察指标（未知指标保持实测空白，不虚构） |
+| :--- | :--- | :--- | :--- |
+| **Day 1–21：破冰种子期** | ① 预编译 `brew`/DMG/Release 上线；② 30 秒高冲击力 Demo（「5 张参考图 → `DESIGN.md` → 可点原型 → Claude Code 经 MCP 还原代码」）；③ 发布官方 `weft-workbench/SKILL.md` 与 `weft import eagle` | GitHub Open Source、Hacker News (Show HN)、X/Twitter (Build in Public)、V2EX、即刻、Linux.do | 安装下载数、GitHub Stars、首次启动完成率、MCP 成功连接率 |
+| **Day 22–60：生态扩散期** | ① 发布 `Weft Clipper` Chrome/Arc 插件；② 联合 5–10 位独立开发者与设计师推出 5 套标杆开源 `.weftpack`（SaaS 定价模式包、Swiss 杂志 `DESIGN.md`、独立开发 Launch Kit 等）；③ 发布双语实测对比文 | Product Hunt 正式首发、小红书、B 站、少数派、Figma/Cursor 社区 | Clipper 安装与日均采集数、`.weftpack` 下载导入数、7 日留存、首个原型/分享导出时间 |
+| **Day 61–90：商业验证期** | ① 在 `/share` 导出完成页自然挂出「一键发布到 `weft.run`」Beta Waitlist；② 上线 `Weft Hub` 社区模板与 Skill 目录站；③ 发布 3 篇真实设计-开发工作室案例 | Product Hunt Update、X 案例长文、Discord / 微信创作者社群 | `weft.run` Waitlist 登记率、外部静态分享回流率、30 日留存、首批付费意向访谈 |
 
-| 阶段 | 重点动作 | 渠道节奏 | 观察指标 |
-| --- | --- | --- | --- |
-| 1–14 天 | 准备 3 个双语 pack，分别覆盖研究、视觉参考和 Creator Hub | GitHub 发布 pack 与 MCP 示例，X 发布短视频和构建记录，小红书发布中文拆解 | pack 下载、首次打开、首个项目完成率 |
-| 15–30 天 | 发布 Local Free 和 14 天离线 trial，收集 gate 触发反馈 | Product Hunt 首发，X 做 build in public，即刻邀请本地创作者体验 | 激活率、trial start、首个导出时间、首个 `PRO_REQUIRED` 触发 |
-| 31–60 天 | 扩大模板和 Skill 供给，展示真实交付 | GitHub MCP 生态提交可复用工具，小红书发布前后对比，Creator Hub 上线精选 pack | pack 到 storefront 转化、角标点击、MCP 安装、激活到付费 |
-| 61–90 天 | 打磨 Pro 白标、Remote ACP 和 suite 联名预告 | Product Hunt 更新帖，X 分享客户案例，即刻组织小型工作流讨论 | trial 到付费、买断与订阅比例、退款率、30 日留存 |
+---
 
-每周只调整一个变量。首发期优先提高真实项目完成率，再优化支付页。渠道素材保持一套双语事实表，统一写清楚本地数据、离线试用和 Pro 配额，避免把 Local Free 描述成限时试用。
+## 5. 匿名转化漏斗与健康度量
 
-## 转化看板
+坚持零隐私侵入原则：仅在用户明确开启或通过开源发布页/Hub/Cloud 服务端侧统计聚合漏斗，**严禁采集本地工作区正文、资产文件与私有 `TASTE.md`**。
 
-看板按匿名 installation、pack slug 和订单号聚合，禁止采集项目正文和原始资产。建议保留以下漏斗。
+| 漏斗节点 | 度量定义 | 决策用途 |
+| :--- | :--- | :--- |
+| **Install → First Spark** | 安装后首次成功采集（拖入 / Clipper / Eagle 导入 / 示例库） | 检验冷启动与采集入口顺滑度 |
+| **First Spark → Compound** | 至少生成 1 份 `DESIGN.md` / Pattern Card / Prototype / Build 项目 | 检验「从收集走向产出」核心价值是否成立 |
+| **Compound → Agent Bridge** | 使用内置 Agent 2.0 审批提案或接入外部 MCP 客户端 | 检验 Agentic 生态粘性 |
+| **Compound → Share** | 导出 1 次 `.weftpack` 或静态分享站 | 检验交付与 PLG 传播能力 |
+| **Share → Cloud Waitlist / Paid** | 登记或订阅 `Weft Cloud` / `AI Credits` / `Team` | 检验商业化 PMF 与定价合理性 |
 
-| 漏斗节点 | 计算方式 | 决策用途 |
-| --- | --- | --- |
-| Install → Seed | 完成首次启动并载入 starter workspace | 判断首屏和首次价值是否清楚 |
-| Seed → Pack | 创建或导入一个 `.weftpack` | 判断开放生态的可分享性 |
-| Pack → Showcase | 生成 standalone storefront | 判断交付链路是否顺畅 |
-| Showcase → Trial | 从 gate 或 AuthModal 开始 trial | 判断 Pro 价值表达 |
-| Trial → Paid | trial 内完成支付并成功激活 | 判断定价和履约 |
-| Paid → Share | Pro 用户发布白标 storefront 或 Creator Hub | 判断 PLG 复利 |
+---
 
-报警只针对履约和体验异常，例如 webhook 重复签发、激活失败、trial 天数异常或 storefront 仍显示已隐藏的默认角标。不要用虚构的增长数字填充缺失数据。未知指标保持未知，按周记录覆盖范围和样本量。
+## 6. 历史方案归档说明
 
-## 操作入口
-
-- License 格式、轮换、环境变量、API 和 CLI 见 [Licensing and AuthModal](licensing-and-auth-modal.md)。
-- Pack 隐私审计、导入和 storefront 发布见 [Monetization and `.weftpack`](monetization-and-weftpack.md)。
-- 可观察行为和 Migration `010` 见 [licensing-and-auth-modal spec](../openspec/specs/licensing-and-auth-modal/spec.md)。
+早期版本（v1.6.0 / M16）曾探索过「闭源桌面核 + 离线 Ed25519 Pro License + 5 项本地配额门禁 + 14 天离线试用」方案。随着项目转为 MIT 全面开源，该方案已废弃并从代码库移除；历史设计与归档记录仅保留在 `CHANGELOG.md`（v1.6.0 节）与 `docs/licensing-and-auth-modal.md` 的历史注记中，不再作为当前产品或接口约束。
