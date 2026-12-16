@@ -1,14 +1,24 @@
-import { Eye, EyeOff, Keyboard } from 'lucide-react'
+import { Clock, Eye, EyeOff, Keyboard, Layers, LayoutGrid, Table2 } from 'lucide-react'
+import { useI18nStore } from '../../i18n'
 import { useM20VaultT } from '../../i18n/m20VaultCopy'
-import { getTileDensity, useLibraryZoomStore, type TileDensity } from '../../state/libraryZoom'
 
-const DENSITY_PRESETS: readonly { id: TileDensity; px: number }[] = [
-  { id: 'compact', px: 144 },
-  { id: 'standard', px: 236 },
-  { id: 'hero', px: 328 },
+export type LibraryLayoutMode = 'gallery' | 'deck' | 'ledger' | 'timeline'
+
+const LAYOUT_MODES: readonly {
+  id: LibraryLayoutMode
+  zh: string
+  en: string
+  Icon: typeof LayoutGrid
+}[] = [
+  { id: 'gallery', zh: '视觉墙', en: 'Wall', Icon: LayoutGrid },
+  { id: 'deck', zh: '卡组', en: 'Deck', Icon: Layers },
+  { id: 'ledger', zh: '台账', en: 'Ledger', Icon: Table2 },
+  { id: 'timeline', zh: '时间流', en: 'Timeline', Icon: Clock },
 ]
 
 interface LibraryToolbarControlsProps {
+  layoutMode: LibraryLayoutMode
+  onChangeLayoutMode: (mode: LibraryLayoutMode) => void
   frameless: boolean
   onToggleFrameless: () => void
   kbdHintOpen: boolean
@@ -16,67 +26,64 @@ interface LibraryToolbarControlsProps {
 }
 
 export function LibraryToolbarControls({
+  layoutMode,
+  onChangeLayoutMode,
   frameless,
   onToggleFrameless,
   kbdHintOpen,
   onToggleKbdHint,
 }: LibraryToolbarControlsProps) {
   const v = useM20VaultT()
-  const tileSizePx = useLibraryZoomStore((s) => s.tileSizePx)
-  const setTileSizePx = useLibraryZoomStore((s) => s.setTileSizePx)
-  const activeDensity = getTileDensity(tileSizePx)
-
-  const labelFor = (d: TileDensity) =>
-    d === 'compact'
-      ? v('density.compact')
-      : d === 'hero'
-        ? v('density.spacious')
-        : v('density.comfortable')
+  const locale = useI18nStore((s) => s.locale)
+  const zh = locale === 'zh-CN'
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       <div
         role="group"
-        aria-label={v('density.label')}
-        data-testid="library-density-group"
+        aria-label={zh ? '资产与媒体视图方案' : 'Asset & Media View Mode'}
+        data-testid="library-layout-group"
         className="inline-flex h-7 items-center rounded-full border border-[var(--line)] bg-[var(--bg-surface)] p-0.5"
       >
-        {DENSITY_PRESETS.map((preset) => {
-          const active = activeDensity === preset.id
+        {LAYOUT_MODES.map(({ id, zh: zhLabel, en: enLabel, Icon }) => {
+          const active = layoutMode === id
           return (
             <button
-              key={preset.id}
+              key={id}
               type="button"
-              data-testid={`density-btn-${preset.id}`}
+              data-testid={`layout-btn-${id}`}
               aria-pressed={active}
-              onClick={() => setTileSizePx(preset.px)}
-              className={`h-6 cursor-pointer rounded-full px-2.5 text-[10.5px] font-medium transition-colors ${
+              onClick={() => onChangeLayoutMode(id)}
+              className={`inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[10.5px] font-medium transition-colors ${
                 active
                   ? 'bg-[var(--ink)] text-[var(--accent-fg)]'
                   : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
               }`}
             >
-              {labelFor(preset.id)}
+              <Icon className="h-3 w-3" />
+              <span>{zh ? zhLabel : enLabel}</span>
             </button>
           )
         })}
       </div>
 
-      <button
-        type="button"
-        data-testid="library-frameless-toggle"
-        aria-pressed={frameless}
-        aria-label={v('density.captionsAria')}
-        onClick={onToggleFrameless}
-        className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[10.5px] font-medium transition-colors ${
-          frameless
-            ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--accent-fg)]'
-            : 'border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:text-[var(--ink)]'
-        }`}
-      >
-        {frameless ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
-        <span>{frameless ? v('density.captionsHide') : v('density.captionsShow')}</span>
-      </button>
+      {layoutMode === 'gallery' && (
+        <button
+          type="button"
+          data-testid="library-frameless-toggle"
+          aria-pressed={frameless}
+          aria-label={v('density.captionsAria')}
+          onClick={onToggleFrameless}
+          className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[10.5px] font-medium transition-colors ${
+            frameless
+              ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--accent-fg)]'
+              : 'border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:text-[var(--ink)]'
+          }`}
+        >
+          {frameless ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+          <span>{frameless ? v('density.captionsHide') : v('density.captionsShow')}</span>
+        </button>
+      )}
 
       <button
         type="button"

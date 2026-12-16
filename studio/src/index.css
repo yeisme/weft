@@ -1125,6 +1125,25 @@
     transition: none !important;
   }
 
+  .weft-flip-card {
+    transition: none;
+  }
+  .weft-flip-card[data-flipped="true"] {
+    transform: none;
+  }
+  .weft-flip-card[data-flipped="true"] .weft-flip-front,
+  .weft-flip-card[data-flipped="false"] .weft-flip-back {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .weft-flip-back {
+    transform: none;
+  }
+  .weft-page-sheet[data-turn-dir="next"],
+  .weft-page-sheet[data-turn-dir="prev"] {
+    animation: none;
+  }
+
   .weft-popover-enter,
   .weft-modal-enter,
   .weft-backdrop-enter {
@@ -1349,4 +1368,62 @@
     border-radius: 0 !important;
     box-shadow: none !important;
   }
+}
+
+/* Tactile 3D Flip & Page-Turn Card Motion (GPU-composited transform + opacity only) */
+.weft-flip-scene {
+  perspective: 1100px;
+}
+
+.weft-flip-card {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform var(--dur-base, 260ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.weft-flip-card[data-flipped="true"] {
+  transform: rotateY(180deg);
+}
+
+.weft-flip-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.weft-flip-back {
+  transform: rotateY(180deg);
+}
+
+@keyframes weft-page-turn-next {
+  from {
+    opacity: 0;
+    transform: translateX(10px) rotateY(-6deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) rotateY(0);
+  }
+}
+
+@keyframes weft-page-turn-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-10px) rotateY(6deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) rotateY(0);
+  }
+}
+
+.weft-page-sheet[data-turn-dir="next"] {
+  animation: weft-page-turn-next var(--dur-fast, 180ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.weft-page-sheet[data-turn-dir="prev"] {
+  animation: weft-page-turn-prev var(--dur-fast, 180ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
 }

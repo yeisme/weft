@@ -14,15 +14,15 @@ import { LibraryColorRibbon } from './LibraryColorRibbon'
 import { LibraryDropOverlay } from './LibraryDropOverlay'
 import { LibraryLightboxHost } from './LibraryLightboxHost'
 import { LibraryEmptyState, LibraryQueryBanner } from './LibraryOverlays'
+import { LibraryLayoutHost, loadSavedLibraryLayout } from './LibraryLayoutHost'
 import { LibraryStatsStrip } from './LibraryStatsStrip'
-import { LibraryToolbarControls, VaultKeyboardHintBar } from './LibraryToolbarControls'
+import { LibraryToolbarControls, VaultKeyboardHintBar, type LibraryLayoutMode } from './LibraryToolbarControls'
 import { MobileAssetSheet } from './MobileAssetSheet'
 import { useLibraryAssetActions } from './useLibraryAssetActions'
 import { useLibraryContextMenu } from './useLibraryContextMenu'
 import { useLibraryIngest } from './useLibraryIngest'
 import { useLibraryKeyboard } from './useLibraryKeyboard'
 import { useLibraryPageData } from './useLibraryPageData'
-import { VirtualAssetGrid } from './VirtualAssetGrid'
 
 const LibraryWelcomeCanvas = lazy(() =>
   import('./LibraryWelcomeCanvas').then((m) => ({ default: m.LibraryWelcomeCanvas })),
@@ -63,6 +63,11 @@ export function LibraryPage() {
       return false
     }
   })
+  const [layoutMode, setLayoutMode] = useState<LibraryLayoutMode>(loadSavedLibraryLayout)
+  const handleChangeLayoutMode = (next: LibraryLayoutMode) => {
+    setLayoutMode(next)
+    try { localStorage.setItem('weft-library-layout', next) } catch { /* ignore */ }
+  }
   const [kbdHintOpen, setKbdHintOpen] = useState(false)
   const ctxMenu = useContextMenu<AssetDTO>()
 
@@ -219,6 +224,8 @@ export function LibraryPage() {
           <div className="mx-5 mt-2 flex flex-wrap items-center justify-between gap-2">
             <LibraryStatsStrip items={items} />
             <LibraryToolbarControls
+              layoutMode={layoutMode}
+              onChangeLayoutMode={handleChangeLayoutMode}
               frameless={frameless}
               onToggleFrameless={toggleFrameless}
               kbdHintOpen={kbdHintOpen}
@@ -250,13 +257,14 @@ export function LibraryPage() {
               </Button>
             </div>
           )}
-          <VirtualAssetGrid
-            items={items}
+          <LibraryLayoutHost
+            layoutMode={layoutMode}
             viewMode={viewMode}
+            frameless={frameless}
+            items={items}
             selectedAssetId={selectedAssetId}
             selectedAssetIds={selectedAssetIds}
             readOnly={daemonReadonly}
-            frameless={frameless}
             onSelectAsset={(asset) => setSelectedAssetId(asset.id)}
             onOpenAsset={selectAndOpen}
             onToggleCheck={toggleSelectAssetId}

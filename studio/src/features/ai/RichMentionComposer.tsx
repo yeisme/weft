@@ -6,6 +6,7 @@ import { renderEntityFallbackIcon } from './AgentMentionResults'
 import type { AgentSlashItem } from './agentMentionData'
 import { detectAgentTrigger } from './agentMentionData'
 import { mergeEntities, splitEntityText, type AttachedEntity } from './agentEntities'
+import { ComposerInlineMirror, hasInlineHighlights } from './ComposerInlineMirror'
 import { ContextBudgetMeter } from './ContextBudgetMeter'
 
 export function EntityPill({ entity, onRemove }: { entity: AttachedEntity; onRemove?: () => void }) {
@@ -133,7 +134,9 @@ export function RichMentionComposer({
   ...textareaProps
 }: Props) {
   const [open, setOpen] = useState(false)
+  const [scrollTop, setScrollTop] = useState(0)
   const normalized = useMemo(() => extractReferences(value), [value])
+  const inlineActive = useMemo(() => hasInlineHighlights(normalized.text, entities), [normalized.text, entities])
 
   // External context actions can also prefill a legacy reference.
   useEffect(() => {
@@ -185,30 +188,64 @@ export function RichMentionComposer({
           ))}
         </div>
       )}
-      <textarea
-        {...textareaProps}
-        ref={textareaRef}
-        value={normalized.text}
-        disabled={disabled}
-        data-testid={testId}
-        onChange={(e) => {
-          resizeTextarea(e.currentTarget)
-          change(e.currentTarget.value)
-        }}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing || e.keyCode === 229) return
-          const { selectionStart, selectionEnd } = e.currentTarget
-          if (e.key === 'Backspace' && selectionStart === 0 && selectionEnd === 0 && (entities.length || onRemoveContext)) {
-            e.preventDefault()
-            if (entities.length) onEntities(entities.slice(0, -1))
-            else onRemoveContext?.()
-          } else if (!open && e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault()
-            onSubmit()
-          } else if (!open) onKeyDown?.(e)
-        }}
-        className={`weft-bare-input ${className}`}
-      />
+      <div className="relative">
+        {inlineActive && (
+          <ComposerInlineMirror
+            value={normalized.text}
+            entities={entities}
+            scrollTop={scrollTop}
+            className={className}
+          />
+        )}
+        <textarea
+          {...textareaProps}
+          ref={textareaRef}
+          value={normalized.text}
+          disabled={disabled}
+          data-testid={testId}
+          onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+          onChange={(e) => {
+            resizeTextarea(e.currentTarget)
+            setScrollTop(e.currentTarget.scrollTop)
+            change(e.currentTarget.value)
+          }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return
+            const { selectionStart, selectionEnd } = e.currentTarget
+            if (e.key === 'Backspace' && selectionStart === selectionEnd && selectionStart > 0 && entities.length > 0) {
+              const before = normalized.text.slice(0, selectionStart)
+              const matched = entities.find((ent) => {
+                const tok = `@${ent.title.trim()}`
+                return ent.title.trim() !== '' && (before.endsWith(tok) || before.endsWith(`${tok} `))
+              })
+              if (matched) {
+                e.preventDefault()
+                const tok = `@${matched.title.trim()}`
+                const dropLen = before.endsWith(`${tok} `) ? tok.length + 1 : tok.length
+                const nextVal = normalized.text.slice(0, selectionStart - dropLen) + normalized.text.slice(selectionEnd)
+                const nextCaret = selectionStart - dropLen
+                onChange(nextVal)
+                if (!nextVal.includes(tok)) {
+                  onEntities(entities.filter((ent) => !(ent.kind === matched.kind && ent.id === matched.id)))
+                }
+                requestAnimationFrame(() => {
+                  textareaRef.current?.setSelectionRange(nextCaret, nextCaret)
+                })
+                return
+              }
+            }
+            if (e.key === 'Backspace' && selectionStart === 0 && selectionEnd === 0 && (entities.length || onRemoveContext)) {
+              e.preventDefault()
+              if (entities.length) onEntities(entities.slice(0, -1))
+              else onRemoveContext?.()
+            } else if (!open && e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault()
+              onSubmit()
+            } else if (!open) onKeyDown?.(e)
+          }}
+          className={`weft-bare-input relative z-[1] ${inlineActive ? 'bg-transparent text-transparent caret-[var(--ink)] selection:bg-[var(--signal)]/20' : ''} ${className}`}
+        />
+      </div>
       {showBudget && <ContextBudgetMeter text={normalized.text} entitiesCount={entities.length} />}
     </div>
   )

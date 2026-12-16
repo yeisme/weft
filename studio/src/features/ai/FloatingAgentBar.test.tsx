@@ -234,7 +234,7 @@ describe('Translucent Direct-Use FloatingAgentBar, Strict Mutual Exclusion, Dual
       expect(screen.getByTestId('agent-mention-option-project-prj_01')).toBeInTheDocument()
     })
     fireEvent.click(screen.getByTestId('agent-mention-option-asset-ast_01'))
-    expect(textarea).toHaveValue('请参考 ')
+    expect(textarea).toHaveValue('请参考 @瑞士海报参考 ')
     expect(screen.getByText('瑞士海报参考')).toBeVisible()
 
     // Pressing Enter sends directly & peeks Right Agent drawer (which hides FloatingAgentBar)
@@ -389,7 +389,7 @@ describe('Translucent Direct-Use FloatingAgentBar, Strict Mutual Exclusion, Dual
       expect(screen.getByTestId('agent-mention-option-task-tsk_1')).toBeInTheDocument()
     })
     fireEvent.click(screen.getByTestId('agent-mention-option-task-tsk_1'))
-    expect(drawerInput).toHaveValue('检查 ')
+    expect(drawerInput).toHaveValue('检查 @完成空间画布卡片 ')
     expect(screen.getByText('完成空间画布卡片')).toBeVisible()
 
     // SSE agent.chunk + M13 research.digest / canvas.updated / acp.remote.node events

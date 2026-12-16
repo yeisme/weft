@@ -105,12 +105,15 @@ describe('M20 Lane 2 Vault Features', () => {
     expect(screen.getByTestId('asset-share-qr-svg').innerHTML).toContain('<svg')
   })
 
-  it('#19 LibraryToolbarControls switches density and frameless caption mode', () => {
+  it('#19 LibraryToolbarControls switches structural layout modes and frameless caption mode', () => {
     const onToggleFrameless = vi.fn()
     const onToggleKbdHint = vi.fn()
+    const onChangeLayoutMode = vi.fn()
     render(
       <>
         <LibraryToolbarControls
+          layoutMode="gallery"
+          onChangeLayoutMode={onChangeLayoutMode}
           frameless={false}
           onToggleFrameless={onToggleFrameless}
           kbdHintOpen
@@ -120,8 +123,14 @@ describe('M20 Lane 2 Vault Features', () => {
       </>,
     )
 
-    fireEvent.click(screen.getByTestId('density-btn-compact'))
-    expect(useLibraryZoomStore.getState().tileSizePx).toBe(144)
+    fireEvent.click(screen.getByTestId('layout-btn-ledger'))
+    expect(onChangeLayoutMode).toHaveBeenCalledWith('ledger')
+
+    fireEvent.click(screen.getByTestId('layout-btn-deck'))
+    expect(onChangeLayoutMode).toHaveBeenCalledWith('deck')
+
+    fireEvent.click(screen.getByTestId('layout-btn-timeline'))
+    expect(onChangeLayoutMode).toHaveBeenCalledWith('timeline')
 
     fireEvent.click(screen.getByTestId('library-frameless-toggle'))
     expect(onToggleFrameless).toHaveBeenCalledTimes(1)

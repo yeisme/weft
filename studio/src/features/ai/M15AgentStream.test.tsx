@@ -45,7 +45,8 @@ describe('M15 agent composer and dispatch', () => {
     for (const item of entities) {
       fireEvent.change(input, { target: { value: `Use @${item.kind}` } })
       fireEvent.click(await screen.findByTestId(`agent-mention-option-${item.kind}-${item.id}`))
-      expect(input).toHaveValue('Use ')
+      expect(input).toHaveValue(`Use @${item.title} `)
+      expect(input.value).not.toContain('weft://')
       expect(screen.getByRole('button', { name: `Remove ${item.title}` })).toBeVisible()
     }
     input.setSelectionRange(0, 2)

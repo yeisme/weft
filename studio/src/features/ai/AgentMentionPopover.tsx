@@ -146,8 +146,9 @@ export function AgentMentionPopover({
   const applyMention = useCallback(
     (item: AgentMentionItem, current: AgentComposerTrigger) => {
       const curVal = valueRef.current
-      const nextVal = curVal.slice(0, current.start) + curVal.slice(current.end)
-      const nextCaret = current.start
+      const inlineToken = `@${item.title} `
+      const nextVal = curVal.slice(0, current.start) + inlineToken + curVal.slice(current.end)
+      const nextCaret = current.start + inlineToken.length
       setDismissedState(null)
       setCaretOverride({ val: nextVal, pos: nextCaret })
       onChangeRef.current(nextVal)
@@ -220,6 +221,16 @@ export function AgentMentionPopover({
         e.preventDefault()
         e.stopPropagation()
         setActiveIndex((prev) => (prev - 1 + count) % count)
+      } else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && st.trigger.mode === 'mention' && st.trigger.query === '') {
+        const tabs: AgentMentionTab[] = ['all', 'asset', 'task', 'topic', 'project', 'tag']
+        e.preventDefault()
+        e.stopPropagation()
+        setActiveTab((prev) => {
+          const idx = tabs.indexOf(prev)
+          const delta = e.key === 'ArrowRight' ? 1 : -1
+          return tabs[(idx + delta + tabs.length) % tabs.length]
+        })
+        setActiveIndex(0)
       } else if ((e.key === 'Enter' || e.key === 'Tab') && count > 0) {
         e.preventDefault()
         e.stopPropagation()
