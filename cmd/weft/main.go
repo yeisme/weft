@@ -781,10 +781,31 @@ func runMCP(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		fs := flag.NewFlagSet("mcp setup", flag.ContinueOnError)
 		fs.SetOutput(stderr)
 		cliName, httpMode, allowWrite := fs.String("client", "claude", ""), fs.Bool("http", false, ""), fs.Bool("allow-write", false, "")
-		if err := fs.Parse(reorderFlags(args[1:], map[string]bool{"client": true})); err != nil {
+		installFlag, cfgPath, toolset := fs.Bool("install", false, ""), fs.String("config", "", ""), fs.String("toolset", "full", "")
+		if err := fs.Parse(reorderFlags(args[1:], map[string]bool{"client": true, "config": true, "toolset": true})); err != nil {
 			return flagExit(err)
 		}
-		sn, err := mcpserver.ClientSnippet(*cliName, "http://127.0.0.1:17788/api/v1/mcp", *httpMode || *cliName == "http", *allowWrite)
+		endpoint := "http://127.0.0.1:17788/api/v1/mcp"
+		if *installFlag {
+			targetPath := *cfgPath
+			if strings.TrimSpace(targetPath) == "" {
+				var pErr error
+				targetPath, pErr = mcpserver.DefaultClientConfigPath(*cliName, "")
+				if pErr != nil {
+					return failErr(stderr, pErr)
+				}
+			}
+			bak, iErr := mcpserver.InstallClientConfig(*cliName, targetPath, endpoint, *httpMode || *cliName == "http", *allowWrite, *toolset)
+			if iErr != nil {
+				return failErr(stderr, iErr)
+			}
+			fmt.Fprintf(stdout, "Installed Weft MCP config for %s -> %s\n", *cliName, targetPath)
+			if bak != "" {
+				fmt.Fprintf(stdout, "Backup saved at %s\n", bak)
+			}
+			return 0
+		}
+		sn, err := mcpserver.ClientSnippet(*cliName, endpoint, *httpMode || *cliName == "http", *allowWrite)
 		if err != nil {
 			return failErr(stderr, err)
 		}
@@ -794,18 +815,21 @@ func runMCP(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	isCall := len(args) > 0 && args[0] == "call"
 	parseArgs := args
 	if isCall {
-		parseArgs = reorderFlags(args[1:], map[string]bool{"args": true, "allow-ingest-dir": true})
+		parseArgs = reorderFlags(args[1:], map[string]bool{"args": true, "allow-ingest-dir": true, "toolset": true})
+	} else {
+		parseArgs = reorderFlags(args, map[string]bool{"args": true, "allow-ingest-dir": true, "toolset": true})
 	}
 	fs := flag.NewFlagSet("mcp", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	rawArgs, allowWrite, listTools, jsonOut := fs.String("args", "{}", ""), fs.Bool("allow-write", false, ""), fs.Bool("list-tools", false, ""), fs.Bool("json", false, "")
+	toolset := fs.String("toolset", "full", "")
 	var dirs strList
 	fs.Var(&dirs, "allow-ingest-dir", "")
 	if err := fs.Parse(parseArgs); err != nil {
 		return flagExit(err)
 	}
 	if !isCall && *listTools {
-		tools := mcpserver.ListToolSchemas(*allowWrite)
+		tools := mcpserver.ListToolSchemasForProfile(*allowWrite, *toolset)
 		if *jsonOut {
 			return writeJSON(stdout, stderr, tools)
 		}
@@ -819,7 +843,7 @@ func runMCP(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		return failErr(stderr, err)
 	}
 	defer b.Close()
-	srv, err := app.NewLocalMCPServer(b, *allowWrite, dirs)
+	srv, err := app.NewLocalMCPServerWithToolset(b, *allowWrite, dirs, *toolset)
 	if err != nil {
 		return failErr(stderr, err)
 	}

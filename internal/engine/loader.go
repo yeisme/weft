@@ -62,6 +62,31 @@ func (e *Engine) Reload(ctx context.Context) (apitypes.EngineReloadResponse, err
 		}
 	}
 
+	// AAIF SKILL.md standard directories: ${WEFT_DATA}/skills/<slug>/SKILL.md
+	// and ${WEFT_DATA}/engine/skills/<slug>/SKILL.md
+	for _, mdRoot := range []struct {
+		dir    string
+		prefix string
+	}{
+		{filepath.Join(e.dataDir, "skills"), "skills/"},
+		{skillsDir, "engine/skills/"},
+	} {
+		for _, slug := range listSkillMDDirs(mdRoot.dir) {
+			raw, err := os.ReadFile(filepath.Join(mdRoot.dir, slug, "SKILL.md"))
+			if err != nil {
+				continue
+			}
+			skill, err := ParseSkillMD(slug, raw)
+			if err != nil {
+				continue
+			}
+			if err := e.store.SaveProfile(ctx, skill); err == nil {
+				resp.LoadedSkills++
+				resp.Files = append(resp.Files, mdRoot.prefix+slug+"/SKILL.md")
+			}
+		}
+	}
+
 	sort.Strings(resp.Files)
 	resp.Reloaded = true
 	resp.RulesLoaded = resp.LoadedRules

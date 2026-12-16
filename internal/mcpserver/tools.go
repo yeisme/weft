@@ -3,8 +3,12 @@ package mcpserver
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -40,16 +44,35 @@ const (
 	ErrCodeWriteDisabled  = "MCP_WRITE_DISABLED"
 )
 
+// ToolAnnotations follows the MCP 2025/2026 tool safety annotation spec.
+type ToolAnnotations struct {
+	Title           string `json:"title,omitempty"`
+	ReadOnlyHint    bool   `json:"readOnlyHint"`
+	DestructiveHint bool   `json:"destructiveHint"`
+	IdempotentHint  bool   `json:"idempotentHint"`
+	OpenWorldHint   bool   `json:"openWorldHint"`
+}
+
 type ToolSchema struct {
-	Name        string         `json:"name"`
-	Description string         `json:"description"`
-	ReadOnly    bool           `json:"read_only,omitempty"`
-	InputSchema map[string]any `json:"inputSchema"`
+	Name        string           `json:"name"`
+	Description string           `json:"description"`
+	ReadOnly    bool             `json:"read_only,omitempty"`
+	Annotations *ToolAnnotations `json:"annotations,omitempty"`
+	InputSchema map[string]any   `json:"inputSchema"`
 }
 
 type ToolContent struct {
-	Type string `json:"type"`
-	Text string `json:"text,omitempty"`
+	Type     string `json:"type"`
+	Text     string `json:"text,omitempty"`
+	Data     string `json:"data,omitempty"`
+	MimeType string `json:"mimeType,omitempty"`
+}
+
+type ResourceTemplateEntry struct {
+	URITemplate string `json:"uriTemplate"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	MimeType    string `json:"mimeType,omitempty"`
 }
 
 type ToolResult struct {
@@ -120,7 +143,7 @@ func ListToolSchemas(_ bool) []ToolSchema {
 	}
 
 	return []ToolSchema{
-		{Name: ToolAssetGet, ReadOnly: true, Description: "Inspect metadata, tags, summary, excerpt, and palette for a Vault asset.", InputSchema: obj(map[string]any{"asset_id": s("Asset ID")}, "asset_id")},
+		{Name: ToolAssetGet, ReadOnly: true, Description: "Inspect metadata, tags, summary, excerpt, palette, and optional base64 image pixels for a Vault asset.", InputSchema: obj(map[string]any{"asset_id": s("Asset ID"), "include_image": b("When true and the asset is a bounded image, also return an MCP ImageContent block")}, "asset_id")},
 		{Name: ToolCanvasManage, Description: "Inspect spatial Canvas boards (with overlap & orphan diagnostics), manage nodes/edges, run auto-layout, or export boards to Markdown/Projects.", InputSchema: obj(map[string]any{"action": s("list_boards|get_board|create_node|update_node|delete_node|create_edge|delete_edge|auto_layout|export_markdown|export_project"), "board_id": s("Canvas board ID (default: 'default')"), "node_id": s("Canvas node ID"), "edge_id": s("Canvas edge ID"), "kind": s("note|asset|project|task|group|prototype"), "ref_id": s("Referenced entity ID"), "title": s("Node or exported project title"), "body_md": s("Markdown note body"), "x": num("Canvas X coordinate"), "y": num("Canvas Y coordinate"), "w": num("Node width"), "h": num("Node height"), "color": s("Node or edge color"), "source_node_id": s("Edge source node ID"), "target_node_id": s("Edge target node ID"), "label": s("Edge label"), "style": s("solid|dashed|flow")}, "action")},
 		{Name: ToolCapture, Description: "Capture a Spark from file, base64, URL (SSRF-guarded), AI thought, or code snippet.", InputSchema: obj(map[string]any{"mode": s("file|base64|url|thought|snippet"), "title": s("Title"), "content": s("Text or base64"), "url": s("Public http(s) URL"), "local_path": s("Allowlisted path"), "filename": s("Optional filename hint for base64"), "language": s("Code lang"), "tags": arr("Tags"), "stage": s("Lifecycle stage"), "auto_tag": b("Auto-tag")}, "mode")},
 		{Name: ToolCollectionManage, Description: "Create/delete Folder or Smart Folder, or add/remove items.", InputSchema: obj(map[string]any{"action": s("create|delete|add_item|remove_item"), "collection_id": s("ID"), "name": s("Name"), "kind": s("folder|smart"), "query_expr": s("SOOTY query"), "asset_id": s("Asset ID")}, "action")},
@@ -269,7 +292,7 @@ func ReadOnlyRPC(raw []byte) bool {
 		return false
 	}
 	switch req.Method {
-	case "initialize", "ping", "tools/list", "resources/list", "resources/read", "prompts/list", "prompts/get", "notifications/initialized", "notifications/cancelled", "initialized":
+	case "initialize", "ping", "tools/list", "resources/list", "resources/templates/list", "resources/read", "prompts/list", "prompts/get", "notifications/initialized", "notifications/cancelled", "initialized":
 		return true
 	case "tools/call":
 		var p struct {
@@ -399,7 +422,8 @@ func (s *Server) handleFind(rawArgs json.RawMessage) ToolResult {
 
 func (s *Server) handleAssetGet(ctx context.Context, rawArgs json.RawMessage) ToolResult {
 	var a struct {
-		AssetID string `json:"asset_id"`
+		AssetID      string `json:"asset_id"`
+		IncludeImage bool   `json:"include_image"`
 	}
 	if json.Unmarshal(rawArgs, &a) != nil || strings.TrimSpace(a.AssetID) == "" {
 		return errorToolResult(domain.NewError(domain.ErrInvalidArgument, "asset_id is required"))
@@ -421,7 +445,27 @@ func (s *Server) handleAssetGet(ctx context.Context, rawArgs json.RawMessage) To
 	if asset.Sensitivity == domain.SensitivityRestricted {
 		return errorToolResult(domain.NewError(domain.ErrPathDenied, "restricted asset cannot be read via MCP"))
 	}
-	return okToolResult(asset)
+	res := okToolResult(asset)
+	if a.IncludeImage && s.dataDir != "" && asset.Blob != nil && strings.EqualFold(asset.Blob.MediaKind, "image") && len(asset.BlobSHA256) == 64 {
+		sha := strings.ToLower(asset.BlobSHA256)
+		objPath := filepath.Join(s.dataDir, "objects", "sha256", sha[:2], sha[2:4], sha)
+		if info, err := os.Stat(objPath); err == nil && !info.IsDir() && info.Size() > 0 && info.Size() <= 2<<20 {
+			if raw, rErr := os.ReadFile(objPath); rErr == nil && len(raw) > 0 {
+				mime := strings.TrimSpace(asset.Blob.MIME)
+				if mime == "" {
+					mime = http.DetectContentType(raw)
+				}
+				if strings.HasPrefix(strings.ToLower(mime), "image/") {
+					res.Content = append(res.Content, ToolContent{
+						Type:     "image",
+						Data:     base64.StdEncoding.EncodeToString(raw),
+						MimeType: mime,
+					})
+				}
+			}
+		}
+	}
+	return res
 }
 
 func (s *Server) handleTagList(ctx context.Context) ToolResult {

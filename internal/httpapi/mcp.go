@@ -63,6 +63,7 @@ func NewMCPServerWithDeps(deps MCPServiceDeps) (*mcpserver.Server, error) {
 		playSvc = playbook.NewService(playbook.Config{Store: vaultSvc.Store(), CAS: vaultSvc.CAS(), Index: idx})
 	}
 	return mcpserver.NewServer(mcpserver.Config{
+		DataDir: deps.DataDir, Toolset: deps.Toolset,
 		Store: vaultSvc.Store(), Index: idx, AllowWrite: deps.AllowWrite,
 		AllowedIngestDirs: roots, Telemetry: deps.Telemetry,
 		Capture: func(ctx context.Context, rawArgs json.RawMessage) (any, error) {
@@ -350,6 +351,7 @@ func (s *Server) newMCPServer(allowWrite bool) (*mcpserver.Server, error) {
 		Index:       s.index,
 		Capture:     s.capture,
 		Skills:      s.skills,
+		DataDir:     s.vaultSvc.CAS().Root(),
 		ProtoSvc:    s.protoSvc,
 		PlaybookSvc: s.playbookSvc,
 		EventHub:    s.hub,

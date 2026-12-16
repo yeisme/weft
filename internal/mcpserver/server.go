@@ -21,7 +21,7 @@ import (
 const (
 	DefaultProtocolVersion = "2024-11-05"
 	maxStdioMessageBytes   = 32 << 20
-	serverInstructions     = "Use Weft to search creator assets with SOOTY query syntax, inspect projects and insights, capture sparks, manage tags with dry-run previews, and invoke Creator Skills."
+	serverInstructions     = "Use Weft as the creator's local design & visual memory workbench: start with weft_workspace_snapshot, read TASTE.md (weft://playbook/taste) and DESIGN.md before designing or writing UI, inspect visual references with weft_asset_get(include_image=true), and preview batch edits with dry_run=true."
 )
 
 type (
@@ -34,6 +34,8 @@ type (
 
 type Config struct {
 	Version           string
+	DataDir           string
+	Toolset           string
 	Store             *store.Store
 	Index             *index.Engine
 	AllowWrite        bool
@@ -58,6 +60,8 @@ type Config struct {
 
 type Server struct {
 	version           string
+	dataDir           string
+	toolset           string
 	store             *store.Store
 	index             *index.Engine
 	allowWrite        bool
@@ -90,7 +94,7 @@ func NewServer(cfg Config) (*Server, error) {
 		return nil, err
 	}
 	return &Server{
-		version: ver, store: cfg.Store, index: cfg.Index, allowWrite: cfg.AllowWrite,
+		version: ver, dataDir: strings.TrimSpace(cfg.DataDir), toolset: strings.TrimSpace(cfg.Toolset), store: cfg.Store, index: cfg.Index, allowWrite: cfg.AllowWrite,
 		allowedIngestDirs: roots, audit: cfg.Audit, telemetry: cfg.Telemetry,
 		capture: cfg.Capture, skillRun: cfg.SkillRun, packExport: cfg.PackExport,
 		designSystem: cfg.DesignSystem, prototypeManage: cfg.PrototypeManage,
@@ -188,7 +192,7 @@ func (s *Server) HandleJSONRPC(ctx context.Context, raw []byte) ([]byte, bool) {
 		}
 		_ = json.Unmarshal(req.Params, &p)
 		proto := DefaultProtocolVersion
-		if pv := strings.TrimSpace(p.ProtocolVersion); pv == "2024-11-05" || pv == "2025-03-26" || pv == "2025-06-18" {
+		if pv := strings.TrimSpace(p.ProtocolVersion); pv == "2024-11-05" || pv == "2025-03-26" || pv == "2025-06-18" || pv == "2026-07-28" {
 			proto = pv
 		}
 		return encodeRPC(req.ID, map[string]any{
@@ -200,9 +204,11 @@ func (s *Server) HandleJSONRPC(ctx context.Context, raw []byte) ([]byte, bool) {
 	case "ping":
 		return encodeRPC(req.ID, map[string]any{}, 0, ""), true
 	case "tools/list":
-		return encodeRPC(req.ID, map[string]any{"tools": ListToolSchemas(s.allowWrite)}, 0, ""), true
+		return encodeRPC(req.ID, map[string]any{"tools": ListToolSchemasForProfile(s.allowWrite, s.toolset)}, 0, ""), true
 	case "resources/list":
 		return encodeRPC(req.ID, map[string]any{"resources": s.ListResources(ctx)}, 0, ""), true
+	case "resources/templates/list":
+		return encodeRPC(req.ID, map[string]any{"resourceTemplates": ListResourceTemplates()}, 0, ""), true
 	case "resources/read":
 		var p struct {
 			URI string `json:"uri"`

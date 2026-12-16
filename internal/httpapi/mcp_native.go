@@ -31,6 +31,8 @@ type MCPServiceDeps struct {
 	EventHub        kernel.EventHub
 	AllowWrite      bool
 	AllowIngestDirs []string
+	DataDir         string
+	Toolset         string
 	Telemetry       mcpserver.TelemetryFunc
 }
 

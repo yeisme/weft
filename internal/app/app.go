@@ -550,10 +550,23 @@ func ConnectLeader(ctx context.Context, dataDir string) (*client.Client, daemon.
 }
 
 func NewLocalMCPServer(b *LocalBundle, allowWrite bool, allowIngestDirs []string) (*mcpserver.Server, error) {
-	return httpapi.NewMCPServerForServices(b.Vault, b.Index, b.Capture, b.Skills, allowWrite, allowIngestDirs,
-		func(ctx context.Context, name, status string, elapsed time.Duration) {
+	return NewLocalMCPServerWithToolset(b, allowWrite, allowIngestDirs, "")
+}
+
+func NewLocalMCPServerWithToolset(b *LocalBundle, allowWrite bool, allowIngestDirs []string, toolset string) (*mcpserver.Server, error) {
+	return httpapi.NewMCPServerWithDeps(httpapi.MCPServiceDeps{
+		VaultSvc:        b.Vault,
+		Index:           b.Index,
+		Capture:         b.Capture,
+		Skills:          b.Skills,
+		AllowWrite:      allowWrite,
+		AllowIngestDirs: allowIngestDirs,
+		DataDir:         b.Paths.DataDir,
+		Toolset:         toolset,
+		Telemetry: func(ctx context.Context, name, status string, elapsed time.Duration) {
 			_ = b.Vault.Store().RecordTelemetry(ctx, domain.TelemetryEvent{Kind: "mcp_call", Name: name, Status: status, DurationMS: elapsed.Milliseconds()})
-		})
+		},
+	})
 }
 
 func Doctor(ctx context.Context, dataDir string) DoctorReport {
