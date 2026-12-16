@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Weft Clipper</title>
+    <style>
+      :root {
+        --bg: #f8f7f4;
+        --surface: #ffffff;
+        --ink: #171717;
+        --ink-2: #57534e;
+        --line: #e5e2dc;
+        --accent: #171717;
+        --ok: #1f7a4c;
+        --err: #a91f48;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        width: 340px;
+        padding: 14px;
+        font: 12px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 10px;
+      }
+      .brand { font-weight: 700; font-size: 13px; letter-spacing: -0.01em; }
+      .dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        background: #a8a29e;
+        margin-right: 5px;
+      }
+      .dot.ok { background: var(--ok); }
+      .dot.err { background: var(--err); }
+      label { display: block; font-weight: 600; color: var(--ink-2); margin: 8px 0 4px; font-size: 11px; }
+      input, select {
+        width: 100%;
+        padding: 7px 9px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--surface);
+        color: var(--ink);
+        font-size: 12px;
+      }
+      .row { display: flex; gap: 8px; margin-top: 12px; }
+      button {
+        flex: 1;
+        padding: 8px 10px;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+        color: var(--ink);
+        font-weight: 600;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      button.primary {
+        background: var(--accent);
+        color: #ffffff;
+        border-color: var(--accent);
+      }
+      button:disabled { opacity: 0.5; cursor: not-allowed; }
+      #status {
+        margin-top: 10px;
+        min-height: 18px;
+        font-size: 11px;
+        color: var(--ink-2);
+      }
+      #status.ok { color: var(--ok); }
+      #status.err { color: var(--err); }
+      details { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+      summary { cursor: pointer; font-weight: 600; color: var(--ink-2); font-size: 11px; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <span class="brand"># Weft Clipper</span>
+      <span id="conn"><span class="dot" id="connDot"></span><span id="connText">Checking...</span></span>
+    </header>
+
+    <label for="title">Title</label>
+    <input id="title" type="text" placeholder="Page title" />
+
+    <label for="url">URL</label>
+    <input id="url" type="url" placeholder="https://..." />
+
+    <label for="tags">Tags (comma-separated)</label>
+    <input id="tags" type="text" value="clipper" placeholder="style:minimal, feature:pricing" />
+
+    <label for="stage">Stage</label>
+    <select id="stage">
+      <option value="spark">Inbox (spark)</option>
+      <option value="curated">Curated</option>
+    </select>
+
+    <div class="row">
+      <button id="saveBtn" class="primary" type="button">Save Spark</button>
+      <button id="extractBtn" type="button">Extract DESIGN.md</button>
+    </div>
+
+    <div id="status" role="status"></div>
+
+    <details>
+      <summary>Local Daemon Settings</summary>
+      <label for="endpoint">Weft Endpoint</label>
+      <input id="endpoint" type="url" placeholder="http://127.0.0.1:17788" />
+      <label for="token">API Token (X-Weft-Token)</label>
+      <input id="token" type="password" placeholder="Optional for loopback session" />
+      <div class="row">
+        <button id="saveCfgBtn" type="button">Save &amp; Test</button>
+      </div>
+    </details>
+
+    <script src="popup.js" type="module"></script>
+  </body>
+</html>
