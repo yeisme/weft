@@ -65,9 +65,7 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
   const setUndoBanner = useUIStore((s) => s.setUndoBanner)
   const openQuickCreate = useUIStore((s) => s.openQuickCreate)
   const pushToast = useUIStore((s) => s.pushToast)
-  const rightDrawerWidth = useUIStore(
-    (s) => (s as unknown as { rightDrawerWidth?: number }).rightDrawerWidth ?? 360,
-  )
+  const rightDrawerWidth = useUIStore((s) => (s as unknown as { rightDrawerWidth?: number }).rightDrawerWidth ?? 360)
   const isWideDrawer = rightDrawerWidth >= 480
   const insertToDoc = useInsertToDoc()
   const [reply, setReply] = useState('')
@@ -295,9 +293,7 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
       <div aria-live="polite" className={`min-h-0 flex-1 overflow-y-auto ${isWideDrawer ? 'space-y-4 px-5 py-4' : 'space-y-3 px-3.5 py-3'}`}>
         {visible.length === 0 && !isRunning ? (
           <AgentStarterPrompts
-            disabled={daemonReadonly || agentsQuery.isError}
-            pathname={locCtx?.location?.pathname}
-            hasSelection={Boolean(selectedAssetId)}
+            disabled={daemonReadonly || agentsQuery.isError} pathname={locCtx?.location?.pathname} hasSelection={Boolean(selectedAssetId)}
             onPick={(prompt) => {
               setReply(prompt)
               composerRef.current?.focus()

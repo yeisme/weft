@@ -489,8 +489,8 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
       expect(screen.queryByTestId('storefront-preview-modal')).not.toBeInTheDocument()
     })
 
-    // Navigate to AI & MCP via left rail
-    fireEvent.click(screen.getByRole('button', { name: /AI & MCP/i }))
+    // Navigate to AI & Connections via left rail
+    fireEvent.click(screen.getByRole('button', { name: /AI & Connections/i }))
     await waitFor(() => {
       expect(screen.getByTestId('ai-hub-page')).toBeInTheDocument()
     })

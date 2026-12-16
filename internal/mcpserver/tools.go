@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -453,7 +452,7 @@ func (s *Server) handleAssetGet(ctx context.Context, rawArgs json.RawMessage) To
 			if raw, rErr := os.ReadFile(objPath); rErr == nil && len(raw) > 0 {
 				mime := strings.TrimSpace(asset.Blob.MIME)
 				if mime == "" {
-					mime = http.DetectContentType(raw)
+					mime = sniffImageMIME(raw)
 				}
 				if strings.HasPrefix(strings.ToLower(mime), "image/") {
 					res.Content = append(res.Content, ToolContent{
@@ -466,6 +465,21 @@ func (s *Server) handleAssetGet(ctx context.Context, rawArgs json.RawMessage) To
 		}
 	}
 	return res
+}
+
+func sniffImageMIME(raw []byte) string {
+	switch {
+	case len(raw) >= 8 && bytes.HasPrefix(raw, []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a}):
+		return "image/png"
+	case len(raw) >= 3 && raw[0] == 0xff && raw[1] == 0xd8 && raw[2] == 0xff:
+		return "image/jpeg"
+	case len(raw) >= 12 && bytes.HasPrefix(raw, []byte("RIFF")) && bytes.Equal(raw[8:12], []byte("WEBP")):
+		return "image/webp"
+	case len(raw) >= 6 && (bytes.HasPrefix(raw, []byte("GIF87a")) || bytes.HasPrefix(raw, []byte("GIF89a"))):
+		return "image/gif"
+	default:
+		return ""
+	}
 }
 
 func (s *Server) handleTagList(ctx context.Context) ToolResult {
