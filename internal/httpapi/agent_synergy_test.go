@@ -894,3 +894,103 @@ func TestAgentBYOKToolLoopTrueSSEStreaming(t *testing.T) {
 		t.Fatalf("expected streamed tool_call weft_insights, got %+v", res.Message.ToolCalls)
 	}
 }
+
+func TestAgentAnthropicAndGeminiTrueSSEStreaming(t *testing.T) {
+	tok := "test-token"
+
+	// 1. Anthropic SSE: streamed input_json_delta tool_use + streamed text_delta reply
+	anthRound := 0
+	mockAnth := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		anthRound++
+		w.Header().Set("Content-Type", "text/event-stream")
+		flusher, _ := w.(http.Flusher)
+		writeEvent := func(ev, data string) {
+			_, _ = w.Write([]byte("event: " + ev + "\ndata: " + data + "\n\n"))
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
+		if anthRound == 1 {
+			writeEvent("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_sse_1","name":"weft_search","input":{}}}`)
+			writeEvent("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"q\":\"SSE\"}"}}`)
+			writeEvent("message_stop", `{"type":"message_stop"}`)
+			return
+		}
+		writeEvent("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`)
+		writeEvent("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Anthropic "}}`)
+		writeEvent("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"streamed reply."}}`)
+		writeEvent("message_stop", `{"type":"message_stop"}`)
+	}))
+	defer mockAnth.Close()
+
+	srv1, _ := newTestServer(t)
+	doJSONReq(t, srv1, http.MethodPost, "/api/v1/agent/providers", tok, map[string]any{
+		"name": "Mock Anthropic SSE", "kind": "anthropic", "base_url": mockAnth.URL + "/v1",
+		"default_model": "claude-mock-sse", "api_key": "sk-ant-sse", "is_default": true,
+	})
+	sess1Rec := doJSONReq(t, srv1, http.MethodPost, "/api/v1/agent/sessions", tok, map[string]any{
+		"agent_slug": "weft-byok", "locale": "en",
+	})
+	var sess1 apitypes.AgentSessionDTO
+	_ = json.Unmarshal(sess1Rec.Body.Bytes(), &sess1)
+	p1 := doJSONReq(t, srv1, http.MethodPost, "/api/v1/agent/sessions/"+sess1.ID+":prompt", tok, map[string]any{
+		"prompt": "Search SSE", "locale": "en",
+	})
+	if p1.Code != http.StatusOK {
+		t.Fatalf("anthropic sse prompt = %d: %s", p1.Code, p1.Body.String())
+	}
+	var res1 apitypes.AgentPromptResponse
+	_ = json.Unmarshal(p1.Body.Bytes(), &res1)
+	if res1.Message == nil || res1.Message.ContentMarkdown != "Anthropic streamed reply." {
+		t.Fatalf("expected assembled Anthropic SSE reply, got %+v", res1.Message)
+	}
+	if len(res1.Message.ToolCalls) != 1 || res1.Message.ToolCalls[0].Tool != "weft_search" {
+		t.Fatalf("expected Anthropic streamed tool_use weft_search, got %+v", res1.Message.ToolCalls)
+	}
+
+	// 2. Gemini SSE: streamGenerateContent?alt=sse with functionCall + chunked text
+	gemRound := 0
+	mockGem := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gemRound++
+		w.Header().Set("Content-Type", "text/event-stream")
+		flusher, _ := w.(http.Flusher)
+		writeData := func(data string) {
+			_, _ = w.Write([]byte("data: " + data + "\n\n"))
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
+		if gemRound == 1 {
+			writeData(`{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"weft_insights","args":{}}}]}}]}`)
+			return
+		}
+		writeData(`{"candidates":[{"content":{"role":"model","parts":[{"text":"Gemini "}]}}]}`)
+		writeData(`{"candidates":[{"content":{"role":"model","parts":[{"text":"SSE complete."}]}}]}`)
+	}))
+	defer mockGem.Close()
+
+	srv2, _ := newTestServer(t)
+	doJSONReq(t, srv2, http.MethodPost, "/api/v1/agent/providers", tok, map[string]any{
+		"name": "Mock Gemini SSE", "kind": "gemini", "base_url": mockGem.URL + "/v1beta",
+		"default_model": "gemini-2.5-sse", "api_key": "AIza-sse", "is_default": true,
+	})
+	sess2Rec := doJSONReq(t, srv2, http.MethodPost, "/api/v1/agent/sessions", tok, map[string]any{
+		"agent_slug": "weft-byok", "locale": "en",
+	})
+	var sess2 apitypes.AgentSessionDTO
+	_ = json.Unmarshal(sess2Rec.Body.Bytes(), &sess2)
+	p2 := doJSONReq(t, srv2, http.MethodPost, "/api/v1/agent/sessions/"+sess2.ID+":prompt", tok, map[string]any{
+		"prompt": "Check insights", "locale": "en",
+	})
+	if p2.Code != http.StatusOK {
+		t.Fatalf("gemini sse prompt = %d: %s", p2.Code, p2.Body.String())
+	}
+	var res2 apitypes.AgentPromptResponse
+	_ = json.Unmarshal(p2.Body.Bytes(), &res2)
+	if res2.Message == nil || res2.Message.ContentMarkdown != "Gemini SSE complete." {
+		t.Fatalf("expected assembled Gemini SSE reply, got %+v", res2.Message)
+	}
+	if len(res2.Message.ToolCalls) != 1 || res2.Message.ToolCalls[0].Tool != "weft_insights" {
+		t.Fatalf("expected Gemini streamed functionCall weft_insights, got %+v", res2.Message.ToolCalls)
+	}
+}

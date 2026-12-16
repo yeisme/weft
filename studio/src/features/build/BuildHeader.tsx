@@ -358,7 +358,6 @@ export function BuildHeader(props: BuildHeaderProps) {
           <Download className="h-3.5 w-3.5 shrink-0" />
           <span className="hidden min-[1840px]:inline">{ct('build.exportMd')}</span>
         </button>
-
         {/* P2 · format bar toggle */}
         {canFormat && (
           <button type="button" data-testid="build-format-bar-toggle" aria-pressed={formatBarOpen} title={mbt('build.formatBarToggle')} aria-label={mbt('build.formatBarToggle')} onClick={onToggleFormatBar} className={`${P2} h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[8px] px-1.5 text-[11px] font-medium transition-colors cursor-pointer min-[1840px]:px-2 ${formatBarOpen ? 'bg-[var(--bg-hover)] text-[var(--ink)]' : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'}`}>
@@ -366,24 +365,14 @@ export function BuildHeader(props: BuildHeaderProps) {
             <span className="hidden min-[1840px]:inline">{mbt('build.formatBarToggle')}</span>
           </button>
         )}
-
         {/* P0 · history */}
         <span className="hidden md:inline-flex">
           <HeaderIconBtn testId="build-history-btn" label={t('revisions.openTitle')} onClick={onOpenHistory}>
             <History className="h-4 w-4" />
           </HeaderIconBtn>
         </span>
-
         {/* P0 · ⋯ overflow (also the only mode switcher on <768px) */}
-        <BuildHeaderOverflowMenu
-          open={moreOpen}
-          onOpenChange={setMoreOpen}
-          triggerRef={moreRef}
-          actions={overflow}
-          modes={MODES.map((m) => ({ id: m, label: modeLabel(m), active: editorMode === m, onSelect: onChangeEditorMode }))}
-          modeGroupLabel={t('build.blueprint')}
-        />
-
+        <BuildHeaderOverflowMenu open={moreOpen} onOpenChange={setMoreOpen} triggerRef={moreRef} actions={overflow} modes={MODES.map((m) => ({ id: m, label: modeLabel(m), active: editorMode === m, onSelect: onChangeEditorMode }))} modeGroupLabel={t('build.blueprint')} />
         {/* P0 · new project */}
         {!readOnly && (
           <span className="hidden md:inline-flex">
@@ -395,6 +384,5 @@ export function BuildHeader(props: BuildHeaderProps) {
       </div>
     </div>
   )
-
   return <TopBarSlot>{row}</TopBarSlot>
 }

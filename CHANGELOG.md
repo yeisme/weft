@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased · V2 Creator Workbench, Agent 2.0, MCP 2.5 & Open Ecosystem
+
+- **Shell IA & Visual Craft**: Promoted `/prototypes` and `/playbook` into the primary workspace rail, eliminated duplicate search inputs on `/search`, replaced narrow-rail footer truncation with a compact sign-in icon, de-jargonized `SOOTY` and `AI & MCP` copy (`zh-CN`/`en`), and refactored oversized Studio `.tsx` components so all **109 test files / 901 tests** pass with zero failures.
+- **Built-in Agent 2.0**: Upgraded OpenAI/OpenAI-compatible, Anthropic Messages, and Google Gemini tool-loops to true token-by-token SSE streaming (`stream: true` / `streamGenerateContent?alt=sse`) with incremental tool-call accumulation and JSON fallback; added native multimodal Vision asset loading, automatic `TASTE.md` personal taste guardrail injection, `confirm_all` Approve-Before-Apply proposal interception, route-aware starter prompts, and persisted Review/Collab mode toggle in `AgentSessionBar`.
+- **AAIF `SKILL.md` & MCP 2.5**: Added Agent Skills Open Standard `SKILL.md` parser/validator with live directory hot-reload (`${WEFT_DATA}/skills/<slug>/SKILL.md`), published `skills/weft-workbench/SKILL.md`, and upgraded the 21-tool MCP server with `ToolAnnotations`, multimodal `ImageContent` on `weft_asset_get(include_image=true)`, `resources/templates/list`, `2026-07-28` negotiation, `--toolset core|creator|full`, and safe `weft mcp setup --client <name> --install` auto-configuration.
+- **CLI 2.0, Importers, Clipper & Release Tooling**: Shipped lossless importers (`weft import`) for Eagle `.library`, Obsidian vaults, Netscape HTML bookmarks, and local folders with `--dry-run` and SHA-256 deduplication; added `weft project`, `weft task`, `weft skill validate`, `weft init`, and `weft completion <zsh|bash|fish>`; built the MV3 **Weft Clipper** extension (`extensions/clipper/`) with live DOM `DESIGN.md` extraction; and added `scripts/install.sh`, `packaging/homebrew/weft.rb`, `.github/workflows/release.yml`, and `scripts/check-docs-parity.sh`.
+
 ## Unreleased · Export-only sharing closure
 
 - Added portable public, unlisted and sealed static share archives with local AES-GCM unlock, bilingual viewer content, HTTPS hosting guidance and fail-closed metadata validation.
