@@ -16,21 +16,28 @@ import (
 )
 
 const (
-	ToolAssetGet         = "weft_asset_get"
-	ToolCapture          = "weft_capture"
-	ToolCollectionManage = "weft_collection_manage"
-	ToolDesignSystem     = "weft_design_system"
-	ToolFind             = "weft_find"
-	ToolInsights         = "weft_insights"
-	ToolPackExport       = "weft_pack_export"
-	ToolPlaybookDistill  = "weft_playbook_distill"
-	ToolPlaybookQuery    = "weft_playbook_query"
-	ToolProjectGet       = "weft_project_get"
-	ToolPrototypeManage  = "weft_prototype_manage"
-	ToolSkillRun         = "weft_skill_run"
-	ToolTagList          = "weft_tag_list"
-	ToolTagMutate        = "weft_tag_mutate"
-	ErrCodeWriteDisabled = "MCP_WRITE_DISABLED"
+	ToolAssetGet          = "weft_asset_get"
+	ToolCanvasManage      = "weft_canvas_manage"
+	ToolCapture           = "weft_capture"
+	ToolCollectionManage  = "weft_collection_manage"
+	ToolDesignSystem      = "weft_design_system"
+	ToolFind              = "weft_find"
+	ToolHistoryUndo       = "weft_history_undo"
+	ToolInsights          = "weft_insights"
+	ToolPackExport        = "weft_pack_export"
+	ToolPlaybookDistill   = "weft_playbook_distill"
+	ToolPlaybookQuery     = "weft_playbook_query"
+	ToolProjectGet        = "weft_project_get"
+	ToolProjectManage     = "weft_project_manage"
+	ToolPrototypeManage   = "weft_prototype_manage"
+	ToolSearch            = "weft_search"
+	ToolSkillRun          = "weft_skill_run"
+	ToolTagList           = "weft_tag_list"
+	ToolTagMutate         = "weft_tag_mutate"
+	ToolTaskManage        = "weft_task_manage"
+	ToolTopicManage       = "weft_topic_manage"
+	ToolWorkspaceSnapshot = "weft_workspace_snapshot"
+	ErrCodeWriteDisabled  = "MCP_WRITE_DISABLED"
 )
 
 type ToolSchema struct {
@@ -63,10 +70,11 @@ type PromptEntry struct {
 
 func WhitelistedToolNames() []string {
 	return []string{
-		ToolAssetGet, ToolCapture, ToolCollectionManage, ToolDesignSystem,
-		ToolFind, ToolInsights, ToolPackExport, ToolPlaybookDistill,
-		ToolPlaybookQuery, ToolProjectGet, ToolPrototypeManage,
-		ToolSkillRun, ToolTagList, ToolTagMutate,
+		ToolAssetGet, ToolCanvasManage, ToolCapture, ToolCollectionManage, ToolDesignSystem,
+		ToolFind, ToolHistoryUndo, ToolInsights, ToolPackExport, ToolPlaybookDistill,
+		ToolPlaybookQuery, ToolProjectGet, ToolProjectManage, ToolPrototypeManage,
+		ToolSearch, ToolSkillRun, ToolTagList, ToolTagMutate, ToolTaskManage,
+		ToolTopicManage, ToolWorkspaceSnapshot,
 	}
 }
 
@@ -94,27 +102,51 @@ func ListToolSchemas(_ bool) []ToolSchema {
 		return map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": d}
 	}
 
+	num := func(d string) map[string]any { return map[string]any{"type": "number", "description": d} }
+	editsArr := func(d string) map[string]any {
+		return map[string]any{
+			"type":        "array",
+			"description": d,
+			"items": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"old_text":    s("Exact substring to replace"),
+					"new_text":    s("Replacement text"),
+					"replace_all": b("Replace all matches instead of single unique match"),
+				},
+				"required": []string{"old_text", "new_text"},
+			},
+		}
+	}
+
 	return []ToolSchema{
 		{Name: ToolAssetGet, ReadOnly: true, Description: "Inspect metadata, tags, summary, excerpt, and palette for a Vault asset.", InputSchema: obj(map[string]any{"asset_id": s("Asset ID")}, "asset_id")},
+		{Name: ToolCanvasManage, Description: "Inspect spatial Canvas boards (with overlap & orphan diagnostics), manage nodes/edges, run auto-layout, or export boards to Markdown/Projects.", InputSchema: obj(map[string]any{"action": s("list_boards|get_board|create_node|update_node|delete_node|create_edge|delete_edge|auto_layout|export_markdown|export_project"), "board_id": s("Canvas board ID (default: 'default')"), "node_id": s("Canvas node ID"), "edge_id": s("Canvas edge ID"), "kind": s("note|asset|project|task|group|prototype"), "ref_id": s("Referenced entity ID"), "title": s("Node or exported project title"), "body_md": s("Markdown note body"), "x": num("Canvas X coordinate"), "y": num("Canvas Y coordinate"), "w": num("Node width"), "h": num("Node height"), "color": s("Node or edge color"), "source_node_id": s("Edge source node ID"), "target_node_id": s("Edge target node ID"), "label": s("Edge label"), "style": s("solid|dashed|flow")}, "action")},
 		{Name: ToolCapture, Description: "Capture a Spark from file, base64, URL (SSRF-guarded), AI thought, or code snippet.", InputSchema: obj(map[string]any{"mode": s("file|base64|url|thought|snippet"), "title": s("Title"), "content": s("Text or base64"), "url": s("Public http(s) URL"), "local_path": s("Allowlisted path"), "filename": s("Optional filename hint for base64"), "language": s("Code lang"), "tags": arr("Tags"), "stage": s("Lifecycle stage"), "auto_tag": b("Auto-tag")}, "mode")},
 		{Name: ToolCollectionManage, Description: "Create/delete Folder or Smart Folder, or add/remove items.", InputSchema: obj(map[string]any{"action": s("create|delete|add_item|remove_item"), "collection_id": s("ID"), "name": s("Name"), "kind": s("folder|smart"), "query_expr": s("SOOTY query"), "asset_id": s("Asset ID")}, "action")},
 		{Name: ToolDesignSystem, Description: "List, inspect, extract (from Vault palettes or DESIGN.md), create, or export portable DESIGN.md design systems.", InputSchema: obj(map[string]any{"action": s("list|get|extract|create|export_md"), "design_system_id": s("ID or slug"), "name": s("Name"), "asset_ids": arr("Vault asset IDs for palette extraction"), "design_md": s("DESIGN.md content to import"), "locale": s("zh-CN|en")}, "action")},
 		{Name: ToolFind, ReadOnly: true, Description: "Sub-millisecond SOOTY query-syntax search over the RAM bitset index.", InputSchema: obj(map[string]any{"query": s("SOOTY query"), "sort": s("newest|updated|rating|title|recent"), "limit": i("Max 50")})},
+		{Name: ToolHistoryUndo, Description: "Inspect recent undoable workspace changes or undo/redo a specific change_id for safe self-recovery.", InputSchema: obj(map[string]any{"action": s("list|undo|redo"), "change_id": s("Change ID for undo/redo"), "limit": i("Max entries to list")}, "action")},
 		{Name: ToolInsights, ReadOnly: true, Description: "Return the O(1) 3-in-1 Creator Insights snapshot.", InputSchema: obj(map[string]any{})},
 		{Name: ToolPackExport, Description: "Export a Project or Collection as a privacy-filtered .weftpack.", InputSchema: obj(map[string]any{"project_id": s("Project ID"), "collection_id": s("Collection ID"), "include_private": b("Include private")})},
 		{Name: ToolPlaybookDistill, Description: "Distill Vault assets or prototypes into Pattern Cards, Prompt Recipes, Taste Rules (Approve-Before-Apply inbox), reverse-prompt from visuals, or synthesize a domain Playbook.", InputSchema: obj(map[string]any{"action": s("distill|approve|reverse_prompt|synthesize"), "inbox_id": s("Inbox item ID to approve"), "asset_ids": arr("Asset IDs"), "prototype_id": s("Prototype ID"), "screen_id": s("Screen ID"), "tag": s("Scoped tag"), "query": s("SOOTY query"), "save_as_build": b("Save synthesis as Build project"), "locale": s("zh-CN|en")}, "action")},
 		{Name: ToolPlaybookQuery, ReadOnly: true, Description: "Read-only query across Pattern/Feature Cards, Parameterized Prompt Recipes (with variable rendering), Taste Memory (TASTE.md), and 6-dim tag taxonomy.", InputSchema: obj(map[string]any{"target": s("patterns|prompts|taste|taste_md|taxonomy|inbox|render_prompt"), "id": s("Item ID"), "tag": s("Scoped tag"), "category": s("Prompt category"), "query": s("Search text"), "include_private": b("Include private taste rules (local only)")}, "target")},
 		{Name: ToolProjectGet, ReadOnly: true, Description: "Inspect a Build/Realize/Monetize Creator Project and linked assets.", InputSchema: obj(map[string]any{"project_id": s("Project ID or omit to list")})},
-		{Name: ToolPrototypeManage, Description: "List, inspect, create, generate screens, surgical edit, generate variants, critique, or export engineering handoff for interactive prototypes and decks.", InputSchema: obj(map[string]any{"action": s("list|get|create|generate|edit|variants|critique|handoff"), "prototype_id": s("Prototype ID or slug"), "screen_id": s("Screen ID"), "title": s("Title"), "artifact_kind": s("prototype|deck|decision_room|visual_kit|micro_tool"), "device_type": s("desktop|mobile|tablet|slide_16_9|social_4_5"), "design_system_id": s("Design System ID"), "prompt": s("Generation or edit instruction"), "creative_range": s("refine|explore|reimagine"), "count": i("Variant count 1-4"), "apply_queued_pins": b("Resolve queued annotations")}, "action")},
+		{Name: ToolProjectManage, Description: "Create or update Build/Realize/Monetize Projects, apply surgical revision-tracked Markdown doc edits, restore revisions, link assets, promote stages, or sync Markdown checklists into Tasks.", InputSchema: obj(map[string]any{"action": s("list|get|create|update|patch_doc|list_revisions|restore_revision|link_asset|unlink_asset|promote|sync_checklist"), "project_id": s("Project ID or slug"), "title": s("Project title"), "summary": s("Project summary"), "stage": s("idea|building|realized|monetized"), "markdown_doc": s("Full Markdown document"), "append_md": s("Markdown snippet to append"), "edits": editsArr("Surgical search/replace edits on markdown_doc"), "revision_id": s("Revision ID to restore"), "asset_id": s("Asset ID to link/unlink"), "asset_ids": arr("Initial linked asset IDs"), "role": s("reference|hero|deliverable"), "tags": arr("Project tags"), "cascade_assets": b("Cascade asset stage on promote"), "sync_back": b("Write task statuses back into markdown checklist"), "reason": s("Revision note")}, "action")},
+		{Name: ToolPrototypeManage, Description: "Full Prototype Studio control: inspect, observe real rendered DOM telemetry, create, synthesize from a Build project PRD, add screens, direct/surgical HTML edits, deterministic auto-fix & re-verify, revision diff/restore, variants, promote, critique, annotations, tweaks, canvas sync, and engineering handoff.", InputSchema: obj(map[string]any{"action": s("list|get|observe|create|from_project|generate|add_screen|edit|autofix|diff_revisions|restore_revision|variants|promote|critique|annotate|list_annotations|list_revisions|update_tweaks|sync_canvas|handoff"), "prototype_id": s("Prototype ID or slug"), "project_id": s("Source Build project ID for from_project"), "screen_id": s("Screen ID"), "title": s("Title"), "slug": s("Optional screen slug"), "artifact_kind": s("prototype|deck|decision_room|visual_kit|micro_tool"), "device_type": s("desktop|mobile|tablet|slide_16_9|social_4_5"), "design_system_id": s("Design System ID"), "prompt": s("Generation or edit instruction"), "html": s("Direct HTML5 content for add_screen or edit"), "edits": editsArr("Surgical search/replace edits on screen HTML"), "revision_id": s("Revision ID to restore"), "revision_no": i("Revision number to restore"), "from_revision_no": i("Base revision number for diff_revisions"), "to_revision_no": i("Target revision number for diff_revisions"), "selector": s("CSS selector for annotation"), "element_label": s("Human label for annotation"), "body": s("Annotation comment body"), "tweaks_state": map[string]any{"type": "object", "description": "Map of tweak key/CSS var overrides"}, "creative_range": s("refine|explore|reimagine"), "count": i("Variant or screen count 1-4"), "apply_queued_pins": b("Resolve queued annotations")}, "action")},
+		{Name: ToolSearch, ReadOnly: true, Description: "Unified cross-entity search across Vault assets, Projects, Prototypes, Tasks, Topics, Research Digests, and Tags.", InputSchema: obj(map[string]any{"query": s("Search keywords"), "scope": s("all|assets|projects|prototypes|tasks|topics|digests|tags"), "tag": s("Optional tag filter"), "limit": i("Max results (default 25)")})},
 		{Name: ToolSkillRun, ReadOnly: true, Description: "Run a Creator Skill (preview proposals by default; apply:true requires write).", InputSchema: obj(map[string]any{"slug": s("Skill slug"), "prompt": s("Prompt"), "query": s("SOOTY query"), "asset_ids": arr("Asset IDs"), "project_id": s("Project ID"), "apply": b("Apply proposals")}, "slug")},
 		{Name: ToolTagList, ReadOnly: true, Description: "List all tags, groups, live counts, and untagged count.", InputSchema: obj(map[string]any{})},
 		{Name: ToolTagMutate, Description: "Preview (dry_run:true default) or apply undoable batch tag/stage updates or rename.", InputSchema: obj(map[string]any{"query": s("SOOTY query"), "asset_ids": arr("IDs"), "add_tags": arr("Add tags"), "remove_tags": arr("Remove tags"), "stage": s("Stage"), "rename_from": s("From tag"), "rename_to": s("To tag"), "dry_run": b("Preview only (default true)")})},
+		{Name: ToolTaskManage, Description: "List, inspect, create, update, or delete Creator Tasks linked to projects, topics, or assets.", InputSchema: obj(map[string]any{"action": s("list|get|create|update|delete"), "task_id": s("Task ID"), "title": s("Task title"), "description_md": s("Task Markdown description"), "status": s("todo|in_progress|review|done"), "priority": s("p0|p1|p2|p3 (or urgent|high|medium|low)"), "project_id": s("Linked project ID"), "topic_id": s("Linked topic ID"), "assignee_kind": s("user|agent"), "assignee_agent_id": s("Assigned agent slug/ID"), "tags": arr("Task tags"), "asset_ids": arr("Linked asset IDs")}, "action")},
+		{Name: ToolTopicManage, Description: "List, inspect, create, or update Topics, add Topic Modules, or inspect Research Digests.", InputSchema: obj(map[string]any{"action": s("list|get|create|update|add_module|list_digests"), "topic_id": s("Topic ID or slug"), "name": s("Topic or module name"), "description": s("Topic description"), "summary": s("Module summary"), "kind": s("Module kind (research|design|build|delivery)"), "status": s("active|paused|archived"), "project_id": s("Linked project ID"), "tags": arr("Tags"), "limit": i("Max digests to return")}, "action")},
+		{Name: ToolWorkspaceSnapshot, ReadOnly: true, Description: "Return a live situational-awareness snapshot of the creator's workspace: active focus (project/prototype/screen/canvas), recent projects, prototypes with critique & queued pin counts, open tasks, canvas boards, and untagged inbox.", InputSchema: obj(map[string]any{"project_id": s("Focused project ID"), "prototype_id": s("Focused prototype ID"), "screen_id": s("Focused screen ID"), "canvas_board_id": s("Focused canvas board ID")})},
 	}
 }
 
 func RequiresWrite(toolName string, rawArgs json.RawMessage) bool {
 	switch toolName {
-	case ToolAssetGet, ToolFind, ToolInsights, ToolPlaybookQuery, ToolProjectGet, ToolTagList:
+	case ToolAssetGet, ToolFind, ToolInsights, ToolPlaybookQuery, ToolProjectGet, ToolSearch, ToolTagList, ToolWorkspaceSnapshot:
 		return false
 	case ToolDesignSystem:
 		var a struct {
@@ -133,11 +165,61 @@ func RequiresWrite(toolName string, rawArgs json.RawMessage) bool {
 		}
 		_ = json.Unmarshal(rawArgs, &a)
 		switch strings.ToLower(strings.TrimSpace(a.Action)) {
-		case "list", "get", "handoff":
+		case "list", "get", "observe", "handoff", "list_revisions", "list_annotations", "diff_revisions":
 			return false
 		default:
 			return true
 		}
+	case ToolProjectManage:
+		var a struct {
+			Action string `json:"action"`
+		}
+		_ = json.Unmarshal(rawArgs, &a)
+		switch strings.ToLower(strings.TrimSpace(a.Action)) {
+		case "list", "get", "list_revisions":
+			return false
+		default:
+			return true
+		}
+	case ToolCanvasManage:
+		var a struct {
+			Action string `json:"action"`
+		}
+		_ = json.Unmarshal(rawArgs, &a)
+		switch strings.ToLower(strings.TrimSpace(a.Action)) {
+		case "list_boards", "get_board", "export_markdown":
+			return false
+		default:
+			return true
+		}
+	case ToolTaskManage:
+		var a struct {
+			Action string `json:"action"`
+		}
+		_ = json.Unmarshal(rawArgs, &a)
+		switch strings.ToLower(strings.TrimSpace(a.Action)) {
+		case "list", "get":
+			return false
+		default:
+			return true
+		}
+	case ToolTopicManage:
+		var a struct {
+			Action string `json:"action"`
+		}
+		_ = json.Unmarshal(rawArgs, &a)
+		switch strings.ToLower(strings.TrimSpace(a.Action)) {
+		case "list", "get", "list_digests":
+			return false
+		default:
+			return true
+		}
+	case ToolHistoryUndo:
+		var a struct {
+			Action string `json:"action"`
+		}
+		_ = json.Unmarshal(rawArgs, &a)
+		return strings.ToLower(strings.TrimSpace(a.Action)) != "list"
 	case ToolPlaybookDistill:
 		var a struct {
 			Action      string `json:"action"`
@@ -262,6 +344,20 @@ func (s *Server) CallTool(ctx context.Context, name string, rawArgs json.RawMess
 		return s.handleActionDelegate(ctx, name, s.playbookQuery, rawArgs)
 	case ToolPlaybookDistill:
 		return s.handleActionDelegate(ctx, name, s.playbookDistill, rawArgs)
+	case ToolWorkspaceSnapshot:
+		return s.handleActionDelegate(ctx, name, s.workspaceSnapshot, rawArgs)
+	case ToolProjectManage:
+		return s.handleActionDelegate(ctx, name, s.projectManage, rawArgs)
+	case ToolCanvasManage:
+		return s.handleActionDelegate(ctx, name, s.canvasManage, rawArgs)
+	case ToolTaskManage:
+		return s.handleActionDelegate(ctx, name, s.taskManage, rawArgs)
+	case ToolHistoryUndo:
+		return s.handleActionDelegate(ctx, name, s.historyUndo, rawArgs)
+	case ToolSearch:
+		return s.handleActionDelegate(ctx, name, s.unifiedSearch, rawArgs)
+	case ToolTopicManage:
+		return s.handleActionDelegate(ctx, name, s.topicManage, rawArgs)
 	default:
 		return errorToolResult(domain.NewError(domain.ErrInvalidArgument, "unsupported tool"))
 	}
@@ -544,8 +640,11 @@ func (s *Server) handlePackExport(ctx context.Context, rawArgs json.RawMessage) 
 
 func (s *Server) ListResources(ctx context.Context) []ResourceEntry {
 	out := []ResourceEntry{
+		{URI: "weft://workspace", Name: "Live Workspace Snapshot", MimeType: "application/json"},
 		{URI: "weft://insights", Name: "Creator Insights (3-in-1)", MimeType: "application/json"},
 		{URI: "weft://tags", Name: "Creator Tags & Groups", MimeType: "application/json"},
+		{URI: "weft://canvas/boards", Name: "Spatial Canvas Boards", MimeType: "application/json"},
+		{URI: "weft://tasks", Name: "Creator Tasks", MimeType: "application/json"},
 		{URI: "weft://design-systems", Name: "Portable Design Systems (DESIGN.md)", MimeType: "application/json"},
 		{URI: "weft://prototypes", Name: "Prototype Studio Projects", MimeType: "application/json"},
 		{URI: "weft://playbook/patterns", Name: "Designer Pattern & Feature Cards", MimeType: "application/json"},
@@ -570,6 +669,44 @@ func (s *Server) ListResources(ctx context.Context) []ResourceEntry {
 func (s *Server) ReadResource(ctx context.Context, uri string) (any, error) {
 	var data any
 	switch {
+	case uri == "weft://workspace":
+		if s.workspaceSnapshot != nil {
+			res, err := s.workspaceSnapshot(ctx, json.RawMessage(`{}`))
+			if err != nil {
+				return nil, err
+			}
+			data = res
+		} else if s.index != nil {
+			data, _ = s.index.Insights()
+		}
+	case uri == "weft://canvas/boards":
+		if s.store == nil {
+			return nil, domain.NewError(domain.ErrDaemonRequired, "store unavailable")
+		}
+		boards, err := s.store.ListCanvasBoards(ctx)
+		if err != nil {
+			return nil, err
+		}
+		data = map[string]any{"boards": boards, "total": len(boards)}
+	case strings.HasPrefix(uri, "weft://canvas/board/"):
+		if s.store == nil {
+			return nil, domain.NewError(domain.ErrDaemonRequired, "store unavailable")
+		}
+		bid := strings.TrimPrefix(uri, "weft://canvas/board/")
+		nodes, edges, err := s.store.GetCanvasBoard(ctx, bid)
+		if err != nil {
+			return nil, err
+		}
+		data = map[string]any{"board_id": bid, "nodes": nodes, "edges": edges}
+	case uri == "weft://tasks":
+		if s.store == nil {
+			return nil, domain.NewError(domain.ErrDaemonRequired, "store unavailable")
+		}
+		tasks, err := s.store.ListTasks(ctx, store.TaskFilter{})
+		if err != nil {
+			return nil, err
+		}
+		data = map[string]any{"items": tasks, "total": len(tasks)}
 	case uri == "weft://insights":
 		if s.index == nil {
 			return nil, domain.NewError(domain.ErrDaemonRequired, "index unavailable")

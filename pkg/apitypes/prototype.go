@@ -236,11 +236,136 @@ type GeneratePrototypeRequest struct {
 	PromptRecipeID string   `json:"prompt_recipe_id,omitempty"`
 }
 
+type ScreenEditPatchDTO struct {
+	OldText    string `json:"old_text"`
+	NewText    string `json:"new_text"`
+	ReplaceAll bool   `json:"replace_all,omitempty"`
+}
+
 type EditPrototypeScreenRequest struct {
-	Prompt          string `json:"prompt"`
-	ApplyQueuedPins bool   `json:"apply_queued_pins,omitempty"`
-	AgentID         string `json:"agent_id,omitempty"`
-	Locale          string `json:"locale,omitempty"`
+	Prompt          string               `json:"prompt"`
+	HTML            string               `json:"html,omitempty"`
+	Edits           []ScreenEditPatchDTO `json:"edits,omitempty"`
+	ApplyQueuedPins bool                 `json:"apply_queued_pins,omitempty"`
+	AgentID         string               `json:"agent_id,omitempty"`
+	Locale          string               `json:"locale,omitempty"`
+}
+
+type RestorePrototypeRevisionRequest struct {
+	RevisionID string `json:"revision_id,omitempty"`
+	RevisionNo int64  `json:"revision_no,omitempty"`
+}
+
+type AutoFixPrototypeScreenRequest struct {
+	ResolveQueuedPins bool `json:"resolve_queued_pins,omitempty"`
+}
+
+type ScreenRuntimeErrorDTO struct {
+	Kind    string `json:"kind"`
+	Message string `json:"message"`
+	Line    int    `json:"line,omitempty"`
+	Col     int    `json:"col,omitempty"`
+}
+
+type ScreenElementRefDTO struct {
+	Selector string `json:"selector"`
+	Label    string `json:"label,omitempty"`
+	Detail   string `json:"detail,omitempty"`
+}
+
+type ScreenContrastSampleDTO struct {
+	Selector   string  `json:"selector"`
+	Text       string  `json:"text,omitempty"`
+	Foreground string  `json:"foreground"`
+	Background string  `json:"background"`
+	Ratio      float64 `json:"ratio"`
+	PassesAA   bool    `json:"passes_aa"`
+}
+
+type ScreenObservationDTO struct {
+	Device             string                    `json:"device,omitempty"`
+	PreviewState       string                    `json:"preview_state,omitempty"`
+	ViewportWidth      int                       `json:"viewport_width"`
+	ViewportHeight     int                       `json:"viewport_height"`
+	ScrollWidth        int                       `json:"scroll_width"`
+	ScrollHeight       int                       `json:"scroll_height"`
+	HorizontalOverflow bool                      `json:"horizontal_overflow"`
+	OverflowSelectors  []string                  `json:"overflow_selectors,omitempty"`
+	RuntimeErrors      []ScreenRuntimeErrorDTO   `json:"runtime_errors,omitempty"`
+	BrokenImages       []ScreenElementRefDTO     `json:"broken_images,omitempty"`
+	UnlabeledControls  []ScreenElementRefDTO     `json:"unlabeled_controls,omitempty"`
+	ContrastSamples    []ScreenContrastSampleDTO `json:"contrast_samples,omitempty"`
+	NavTargets         []string                  `json:"nav_targets,omitempty"`
+	Headings           []string                  `json:"headings,omitempty"`
+	InteractiveCount   int                       `json:"interactive_count"`
+	VisibleTextSample  string                    `json:"visible_text_sample,omitempty"`
+	ObservedAt         time.Time                 `json:"observed_at,omitempty"`
+}
+
+type ScreenStaticSummaryDTO struct {
+	HTMLBytes            int      `json:"html_bytes"`
+	HasViewportMeta      bool     `json:"has_viewport_meta"`
+	UsesDesignTokens     bool     `json:"uses_design_tokens"`
+	ExternalScriptCount  int      `json:"external_script_count"`
+	ExternalStyleCount   int      `json:"external_style_count"`
+	ImageCount           int      `json:"image_count"`
+	MissingAltCount      int      `json:"missing_alt_count"`
+	UnlabeledButtonCount int      `json:"unlabeled_button_count"`
+	Headings             []string `json:"headings,omitempty"`
+	NavTargets           []string `json:"nav_targets,omitempty"`
+	TweaksCount          int      `json:"tweaks_count"`
+}
+
+type ScreenObservationReportDTO struct {
+	PrototypeID          string                   `json:"prototype_id"`
+	ScreenID             string                   `json:"screen_id"`
+	ScreenTitle          string                   `json:"screen_title"`
+	ScreenSlug           string                   `json:"screen_slug"`
+	Revision             int64                    `json:"revision"`
+	LiveObservation      *ScreenObservationDTO    `json:"live_observation,omitempty"`
+	LiveObservationRev   int64                    `json:"live_observation_revision,omitempty"`
+	LiveObservationStale bool                     `json:"live_observation_stale,omitempty"`
+	StaticSummary        ScreenStaticSummaryDTO   `json:"static_summary"`
+	Critique             CritiqueReportDTO        `json:"critique"`
+	QueuedAnnotations    []PrototypeAnnotationDTO `json:"queued_annotations,omitempty"`
+}
+
+type ScreenAutoFixResponse struct {
+	Screen              PrototypeScreenDTO   `json:"screen"`
+	Revision            PrototypeRevisionDTO `json:"revision"`
+	BeforeScore         float64              `json:"before_score"`
+	AfterScore          float64              `json:"after_score"`
+	BeforeCritique      CritiqueReportDTO    `json:"before_critique"`
+	AfterCritique       CritiqueReportDTO    `json:"after_critique"`
+	AppliedFixes        []string             `json:"applied_fixes"`
+	RemainingIssues     []CritiqueIssueDTO   `json:"remaining_issues"`
+	ResolvedAnnotations int64                `json:"resolved_annotations,omitempty"`
+}
+
+type ScreenDiffLineDTO struct {
+	Kind    string `json:"kind"`
+	OldLine int    `json:"old_line,omitempty"`
+	NewLine int    `json:"new_line,omitempty"`
+	Text    string `json:"text"`
+}
+
+type ScreenRevisionDiffResponse struct {
+	PrototypeID  string              `json:"prototype_id"`
+	ScreenID     string              `json:"screen_id"`
+	FromRevNo    int64               `json:"from_revision_no"`
+	ToRevNo      int64               `json:"to_revision_no"`
+	AddedLines   int                 `json:"added_lines"`
+	RemovedLines int                 `json:"removed_lines"`
+	Truncated    bool                `json:"truncated,omitempty"`
+	Lines        []ScreenDiffLineDTO `json:"lines"`
+}
+
+type SynthesizePrototypeFromProjectRequest struct {
+	Title          string `json:"title,omitempty"`
+	DeviceType     string `json:"device_type,omitempty"`
+	ArtifactKind   string `json:"artifact_kind,omitempty"`
+	DesignSystemID string `json:"design_system_id,omitempty"`
+	Locale         string `json:"locale,omitempty"`
 }
 
 type GenerateVariantsRequest struct {

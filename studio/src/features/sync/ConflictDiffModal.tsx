@@ -3,8 +3,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { resolveConflict, type Resolution, type SyncConflictDTO } from '../../api/endpoints/sync'
 import { Button } from '../../components/ui/Button'
+import { Disclosure } from '../../components/ui/Disclosure'
+import { Textarea } from '../../components/ui/Input'
 import { useI18n, type TranslatorFn, type TranslationKey } from '../../i18n'
-import { cardClass, inputClass, metaClass, useSyncAction } from './syncControls'
+import { cardClass, metaClass, useSyncAction } from './syncControls'
 
 const labels: Record<string, TranslationKey | undefined> = {
   asset: 'sync.asset', task: 'sync.task', project: 'sync.project', topic: 'sync.topic', canvas_node: 'sync.canvasNode',
@@ -115,20 +117,27 @@ export function ConflictDiffModal({ conflict, readOnly, onClose }: {
       {primaryFields.map(field => <FieldDiff key={field} field={field} conflict={conflict} />)}
     </div>
     {unchangedFields.length > 0 && changedFields.length > 0 && (
-      <details className="rounded-[8px] border border-[var(--line)] bg-[var(--bg-canvas)]">
-        <summary className="cursor-pointer select-none px-2.5 py-1.5 text-xs text-[var(--ink-2)] hover:text-[var(--ink)]">
-          {t('sync.unchangedFields', { count: unchangedFields.length })}
-        </summary>
-        <div className="border-t border-[var(--line)]">
-          {unchangedFields.map(field => <FieldDiff key={field} field={field} conflict={conflict} />)}
-        </div>
-      </details>
+      <Disclosure
+        variant="card"
+        label={t('sync.unchangedFields', { count: unchangedFields.length })}
+        contentClassName="!p-0"
+      >
+        {unchangedFields.map(field => <FieldDiff key={field} field={field} conflict={conflict} />)}
+      </Disclosure>
     )}
-    {editing && <label className="grid gap-1 text-xs">{t('sync.mergedFields')}
-      <textarea rows={7} className={inputClass + ' font-mono'} value={draft} aria-invalid={invalid}
-        onChange={e => { setDraft(e.target.value); setInvalid(false) }} />
-      {invalid && <span role="alert" className="text-[var(--danger)]">{t('sync.invalidFields')}</span>}
-    </label>}
+    {editing && (
+      <label className="grid gap-1.5 text-xs font-medium text-[var(--ink-2)]">
+        {t('sync.mergedFields')}
+        <Textarea
+          rows={7}
+          mono
+          invalid={invalid}
+          value={draft}
+          onChange={e => { setDraft(e.target.value); setInvalid(false) }}
+        />
+        {invalid && <span role="alert" className="text-[11px] text-[var(--danger)]">{t('sync.invalidFields')}</span>}
+      </label>
+    )}
     <div className="flex flex-wrap gap-2">
       {(['keep_local', 'keep_remote', 'keep_both', 'manual_merge'] as const).map(strategy =>
         <Button key={strategy} disabled={readOnly || action.isPending}

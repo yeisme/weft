@@ -23,15 +23,26 @@ import (
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
+// ProposalApplier handles domain-extended proposals (e.g. prototype_autofix, canvas_auto_layout,
+// project_sync_checklist, task_create) using live daemon services.
+type ProposalApplier func(ctx context.Context, prop domain.AgentProposal) (changeID string, message string, handled bool, err error)
+
 type Engine struct {
-	store      *store.Store
-	index      *index.Engine
-	creds      *agent.Credentials
-	httpClient *http.Client
+	store           *store.Store
+	index           *index.Engine
+	creds           *agent.Credentials
+	httpClient      *http.Client
+	proposalApplier ProposalApplier
 }
 
 func NewEngine(st *store.Store, idx *index.Engine, creds *agent.Credentials, cli *http.Client) *Engine {
 	return &Engine{store: st, index: idx, creds: creds, httpClient: cli}
+}
+
+func (e *Engine) SetProposalApplier(fn ProposalApplier) {
+	if e != nil {
+		e.proposalApplier = fn
+	}
 }
 
 func isZHLocale(raw string) bool {
@@ -187,6 +198,9 @@ func (e *Engine) ApplyProposal(ctx context.Context, runID, proposalID string) (d
 			}
 			msg = "Created Build project with realization blueprint"
 		} else {
+			if cur, gErr := e.store.GetProject(ctx, projID); gErr == nil {
+				_, _ = e.store.SaveProjectRevision(ctx, cur.ID, cur.Title, cur.Summary, cur.MarkdownDoc, "agent", "proposal:"+prop.Title)
+			}
 			if _, err := e.store.UpdateProject(ctx, projID, store.ProjectPatch{MarkdownDoc: &doc}); err != nil {
 				return domain.AgentRun{}, "", "", err
 			}
@@ -232,6 +246,19 @@ func (e *Engine) ApplyProposal(ctx context.Context, runID, proposalID string) (d
 		}
 		msg = "Updated pack positioning & pricing"
 	default:
+		if e.proposalApplier != nil {
+			cid, customMsg, handled, cErr := e.proposalApplier(ctx, prop)
+			if cErr != nil {
+				return domain.AgentRun{}, "", "", cErr
+			}
+			if handled {
+				changeID = cid
+				if customMsg != "" {
+					msg = customMsg
+				}
+				break
+			}
+		}
 		return domain.AgentRun{}, "", "", domain.NewError(domain.ErrInvalidArgument, "unsupported proposal kind")
 	}
 	if err := e.store.MarkProposal(ctx, &run, propIdx); err != nil {

@@ -2,7 +2,10 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { updateProject } from '../../api/endpoints/projects'
 import type { CreatorProjectDTO } from '../../api/types.gen'
+import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
+import { Field, Input } from '../../components/ui/Input'
+import { Switch } from '../../components/ui/Switch'
 import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
@@ -13,7 +16,13 @@ interface BrandingControlsCardProps {
   onUpdated?: () => void
 }
 
-export function BrandingStatusPill() { return null }
+export function BrandingStatusPill({ project }: { project?: Pick<CreatorProjectDTO, 'hide_branding'> }) {
+  const { t } = useI18n()
+  if (!project) return <Badge tone="neutral">—</Badge>
+  return project.hide_branding
+    ? <Badge tone="signal">{t('monetize.brandingHidden')}</Badge>
+    : <Badge tone="ok">{t('monetize.brandingVisible')}</Badge>
+}
 
 export function BrandingControlsCard({ project, readOnly, onUpdated }: BrandingControlsCardProps) {
   const { t } = useI18n()
@@ -40,7 +49,7 @@ export function BrandingControlsCard({ project, readOnly, onUpdated }: BrandingC
       void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
       onUpdated?.()
       pushToast({ tone: 'success', title: t('common.saved') })
-    } catch (err) {
+    } catch {
       pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setSaving(false)
@@ -48,24 +57,25 @@ export function BrandingControlsCard({ project, readOnly, onUpdated }: BrandingC
   }
 
   return (
-    <div data-testid="branding-controls-card" className="flex flex-wrap items-end gap-x-4 gap-y-2 rounded-[10px] border border-[var(--line)] bg-[var(--bg-well)] p-2.5">
-      <label className="inline-flex min-h-8 items-center gap-2 text-[11px] font-medium">
-        <input type="checkbox" role="switch" checked={hideBranding} disabled={disabled}
-          aria-label={t('monetize.hideBranding')} aria-checked={hideBranding} data-testid="branding-hide-toggle"
-          onChange={(e) => void save(e.target.checked)}
-          className="peer sr-only" />
-        <span aria-hidden="true" className="relative h-4 w-7 rounded-full bg-[var(--ink-3)] after:absolute after:left-0.5 after:top-0.5 after:size-3 after:rounded-full after:bg-[var(--bg-surface)] after:transition-transform peer-checked:bg-[var(--signal)] peer-checked:after:translate-x-3 peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--signal)] peer-disabled:opacity-50" />
-        {t('monetize.hideBranding')}
-
-      </label>
-      <label className="grid min-w-0 flex-[1_1_12rem] gap-1 text-[11px] text-[var(--ink-2)]">
-        {t('monetize.customFooter')}
-        <input value={customFooter} disabled={disabled}
+    <div data-testid="branding-controls-card" className="flex flex-wrap items-end gap-x-4 gap-y-2.5 rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-well)] p-3">
+      <Switch
+        checked={hideBranding}
+        disabled={disabled}
+        ariaLabel={t('monetize.hideBranding')}
+        dataTestId="branding-hide-toggle"
+        onCheckedChange={(checked) => void save(checked)}
+        label={t('monetize.hideBranding')}
+        className="min-h-8"
+      />
+      <Field label={t('monetize.customFooter')} className="flex-[1_1_12rem]">
+        <Input
+          value={customFooter}
+          disabled={disabled}
           onChange={(e) => setFooterDraft(e.target.value)}
           placeholder={t('monetize.customFooterPlaceholder')}
-          className="h-8 w-full rounded-[7px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-xs focus-visible:outline-[var(--signal)]" />
-      </label>
-      <Button size="sm" variant="secondary" disabled={disabled} onClick={() => void save(hideBranding)}>
+        />
+      </Field>
+      <Button size="md" variant="secondary" disabled={disabled} onClick={() => void save(hideBranding)}>
         {t('monetize.saveBranding')}
       </Button>
     </div>

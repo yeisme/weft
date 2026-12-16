@@ -14,6 +14,7 @@ const GROUP_ORDER: readonly SearchEntityKind[] = [
   'task',
   'topic',
   'project',
+  'prototype',
   'digest',
   'tag',
 ]
@@ -33,7 +34,7 @@ export function SearchResultGroups({
   onOpen,
   onHover,
 }: SearchResultGroupsProps) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const spt = useM18SpacesT()
 
   const kindLabel = (kind: SearchEntityKind): string => {
@@ -44,6 +45,8 @@ export function SearchResultGroups({
         return t('search.entityTopic')
       case 'project':
         return t('search.entityProject')
+      case 'prototype':
+        return locale === 'zh-CN' ? '原型' : 'Prototypes'
       case 'digest':
         return t('search.entityDigest')
       case 'tag':

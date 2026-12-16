@@ -5,16 +5,17 @@ import "time"
 // --- M13 Unified Cross-Entity Search DTOs ---
 
 type SearchCountsDTO struct {
-	Assets   int `json:"assets"`
-	Tasks    int `json:"tasks"`
-	Topics   int `json:"topics"`
-	Projects int `json:"projects"`
-	Digests  int `json:"digests"`
-	Tags     int `json:"tags"`
+	Assets     int `json:"assets"`
+	Tasks      int `json:"tasks"`
+	Topics     int `json:"topics"`
+	Projects   int `json:"projects"`
+	Prototypes int `json:"prototypes"`
+	Digests    int `json:"digests"`
+	Tags       int `json:"tags"`
 }
 
 type SearchHitDTO struct {
-	EntityKind   string         `json:"entity_kind"` // asset|task|topic|project|digest|tag
+	EntityKind   string         `json:"entity_kind"` // asset|task|topic|project|prototype|digest|tag
 	ID           string         `json:"id"`
 	Title        string         `json:"title"`
 	Snippet      string         `json:"snippet"`

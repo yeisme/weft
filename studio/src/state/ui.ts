@@ -55,6 +55,31 @@ export interface ActiveBuildDocument {
   linkedAssetsCount: number
 }
 
+export interface ActivePrototypeContext {
+  prototypeId: string
+  prototypeTitle: string
+  screenId: string
+  screenTitle: string
+  screenSlug: string
+  device: string
+}
+
+function samePrototypeContext(
+  a: ActivePrototypeContext | null,
+  b: ActivePrototypeContext | null,
+): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  return (
+    a.prototypeId === b.prototypeId &&
+    a.prototypeTitle === b.prototypeTitle &&
+    a.screenId === b.screenId &&
+    a.screenTitle === b.screenTitle &&
+    a.screenSlug === b.screenSlug &&
+    a.device === b.device
+  )
+}
+
 function sameBuildDocument(a: ActiveBuildDocument | null, b: ActiveBuildDocument | null): boolean {
   if (a === b) return true
   if (!a || !b) return false
@@ -290,6 +315,10 @@ export interface UIState {
   unreadToastCount: number
   /** The document currently open in `/build`, or `null` when no editor is mounted. */
   activeBuildDocument: ActiveBuildDocument | null
+  /** Active Prototype Studio workbench context, or `null` when outside `/prototypes/:id`. */
+  activePrototypeContext: ActivePrototypeContext | null
+  /** Active Spatial Canvas board ID, or `null` when outside Canvas. */
+  activeCanvasBoardId: string | null
   /** True once the in-page title has scrolled out of the document viewport (header shows it instead). */
   buildScrolledPastTitle: boolean
 
@@ -344,6 +373,8 @@ export interface UIState {
   toggleZenMode: () => void
   setTopBarSlotMounted: (mounted: boolean) => void
   setActiveBuildDocument: (doc: ActiveBuildDocument | null) => void
+  setActivePrototypeContext: (ctx: ActivePrototypeContext | null) => void
+  setActiveCanvasBoardId: (boardId: string | null) => void
   setBuildScrolledPastTitle: (past: boolean) => void
   pushToast: (toast: Omit<ToastItem, 'id' | 'createdAt'>, durationMs?: number) => string
   dismissToast: (id: string) => void
@@ -403,6 +434,8 @@ export const useUIStore = create<UIState>((set, get) => ({
   toastHistory: [],
   unreadToastCount: 0,
   activeBuildDocument: null,
+  activePrototypeContext: null,
+  activeCanvasBoardId: null,
   buildScrolledPastTitle: false,
 
   setTheme: (theme) => {
@@ -601,6 +634,12 @@ export const useUIStore = create<UIState>((set, get) => ({
   // Value-compared so per-keystroke republishing is a no-op until a published field really changes.
   setActiveBuildDocument: (doc) =>
     set((s) => (sameBuildDocument(s.activeBuildDocument, doc) ? s : { activeBuildDocument: doc })),
+  setActivePrototypeContext: (ctx) =>
+    set((s) =>
+      samePrototypeContext(s.activePrototypeContext, ctx) ? s : { activePrototypeContext: ctx },
+    ),
+  setActiveCanvasBoardId: (boardId) =>
+    set((s) => (s.activeCanvasBoardId === boardId ? s : { activeCanvasBoardId: boardId })),
   setBuildScrolledPastTitle: (past) =>
     set((s) => (s.buildScrolledPastTitle === past ? s : { buildScrolledPastTitle: past })),
 

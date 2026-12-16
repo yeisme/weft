@@ -272,6 +272,22 @@ func (s *Server) handleProjectAction(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(buf.Bytes())
 	case "sync-tasks":
 		s.handleSyncProjectTasks(w, r, id)
+	case "to-prototype":
+		svc, ok := s.ensureProtoSvc(w)
+		if !ok {
+			return
+		}
+		var req apitypes.SynthesizePrototypeFromProjectRequest
+		_ = decodeJSONBody(r, &req)
+		if strings.TrimSpace(req.Locale) == "" {
+			req.Locale = requestLocale(r)
+		}
+		proto, err := svc.SynthesizeFromProject(r.Context(), id, req)
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		WriteJSON(w, http.StatusCreated, toPrototypeDTO(proto))
 	default:
 		writeErrorCode(w, domain.ErrNotFound, "unknown project action", nil)
 	}
@@ -301,6 +317,7 @@ func (s *Server) handleImportPack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dryRun := r.URL.Query().Get("dry_run") == "true"
+	s.publishEvent(r.Context(), domain.EventShareProgress, map[string]any{"phase": "started", "operation": "import", "dry_run": dryRun, "bytes": len(raw)})
 	packer, err := pack.NewPackerFromService(s.vaultSvc)
 	if err != nil {
 		WriteError(w, err)
@@ -311,6 +328,7 @@ func (s *Server) handleImportPack(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
+	s.publishEvent(r.Context(), domain.EventShareProgress, map[string]any{"phase": "completed", "operation": "import", "dry_run": dryRun, "bytes": len(raw), "imported": res.Imported, "blobs_imported": res.BlobsImported})
 	if !dryRun && s.index != nil {
 		_ = s.index.Hydrate(r.Context(), s.vaultSvc.Store())
 	}

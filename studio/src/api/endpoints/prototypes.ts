@@ -157,12 +157,114 @@ export interface PrototypeHandoffResponse {
   files: Record<string, string>
 }
 
+export interface ScreenRuntimeErrorDTO {
+  kind: string
+  message: string
+  line?: number
+  col?: number
+}
+
+export interface ScreenElementRefDTO {
+  selector: string
+  label?: string
+  detail?: string
+}
+
+export interface ScreenContrastSampleDTO {
+  selector: string
+  text?: string
+  foreground: string
+  background: string
+  ratio: number
+  passes_aa: boolean
+}
+
+export interface ScreenObservationDTO {
+  device?: string
+  preview_state?: string
+  viewport_width: number
+  viewport_height: number
+  scroll_width: number
+  scroll_height: number
+  horizontal_overflow: boolean
+  overflow_selectors?: string[]
+  runtime_errors?: ScreenRuntimeErrorDTO[]
+  broken_images?: ScreenElementRefDTO[]
+  unlabeled_controls?: ScreenElementRefDTO[]
+  contrast_samples?: ScreenContrastSampleDTO[]
+  nav_targets?: string[]
+  headings?: string[]
+  interactive_count: number
+  visible_text_sample?: string
+  observed_at?: string
+}
+
+export interface ScreenStaticSummaryDTO {
+  html_bytes: number
+  has_viewport_meta: boolean
+  uses_design_tokens: boolean
+  external_script_count: number
+  external_style_count: number
+  image_count: number
+  missing_alt_count: number
+  unlabeled_button_count: number
+  headings?: string[]
+  nav_targets?: string[]
+  tweaks_count: number
+}
+
+export interface ScreenObservationReportDTO {
+  prototype_id: string
+  screen_id: string
+  screen_title: string
+  screen_slug: string
+  revision: number
+  live_observation?: ScreenObservationDTO
+  live_observation_revision?: number
+  live_observation_stale?: boolean
+  static_summary: ScreenStaticSummaryDTO
+  critique: CritiqueReportDTO
+  queued_annotations?: PrototypeAnnotationDTO[]
+}
+
+export interface ScreenAutoFixResponse {
+  screen: PrototypeScreenDTO
+  revision: PrototypeRevisionDTO
+  before_score: number
+  after_score: number
+  before_critique: CritiqueReportDTO
+  after_critique: CritiqueReportDTO
+  applied_fixes: string[]
+  remaining_issues: CritiqueIssueDTO[]
+  resolved_annotations?: number
+}
+
+export interface ScreenDiffLineDTO {
+  kind: 'context' | 'add' | 'del' | string
+  old_line?: number
+  new_line?: number
+  text: string
+}
+
+export interface ScreenRevisionDiffResponse {
+  prototype_id: string
+  screen_id: string
+  from_revision_no: number
+  to_revision_no: number
+  added_lines: number
+  removed_lines: number
+  truncated?: boolean
+  summary: string
+  lines: ScreenDiffLineDTO[]
+}
+
 export const prototypeQueryKeys = {
   designSystems: ['design-systems'] as const,
   prototypes: (kind = '') => ['prototypes', kind] as const,
   prototype: (id: string) => ['prototype', id] as const,
   revisions: (pid: string, sid: string) => ['prototype-revisions', pid, sid] as const,
   annotations: (pid: string, sid = '') => ['prototype-annotations', pid, sid] as const,
+  observation: (pid: string, sid: string) => ['prototype-observation', pid, sid] as const,
 }
 
 export async function listDesignSystems(signal?: AbortSignal): Promise<{ items: DesignSystemDTO[]; total: number }> {
@@ -276,10 +378,60 @@ export async function issueScreenPreviewCap(
 export async function editPrototypeScreen(
   protoId: string,
   screenId: string,
-  body: { prompt: string; apply_queued_pins?: boolean; locale?: string },
+  body: {
+    prompt?: string
+    html?: string
+    edits?: { old_text: string; new_text: string; replace_all?: boolean }[]
+    apply_queued_pins?: boolean
+    locale?: string
+  },
 ): Promise<{ screen: PrototypeScreenDTO; resolved_annotations: number; mode: string }> {
   return request(
     `${BASE}/prototypes/${encodePathSegment(protoId)}/screens/${encodePathSegment(screenId)}:edit`,
+    { method: 'POST', body },
+  )
+}
+
+export async function getScreenObservation(
+  protoId: string,
+  screenId: string,
+  signal?: AbortSignal,
+): Promise<ScreenObservationReportDTO> {
+  return request(
+    `${BASE}/prototypes/${encodePathSegment(protoId)}/screens/${encodePathSegment(screenId)}/observation`,
+    { signal },
+  )
+}
+
+export async function reportScreenObservation(
+  protoId: string,
+  screenId: string,
+  observation: ScreenObservationDTO,
+): Promise<ScreenObservationReportDTO> {
+  return request(
+    `${BASE}/prototypes/${encodePathSegment(protoId)}/screens/${encodePathSegment(screenId)}:observe`,
+    { method: 'POST', body: observation },
+  )
+}
+
+export async function autoFixPrototypeScreen(
+  protoId: string,
+  screenId: string,
+  body?: { resolve_queued_pins?: boolean },
+): Promise<ScreenAutoFixResponse> {
+  return request(
+    `${BASE}/prototypes/${encodePathSegment(protoId)}/screens/${encodePathSegment(screenId)}:autofix`,
+    { method: 'POST', body: body ?? {} },
+  )
+}
+
+export async function restorePrototypeRevision(
+  protoId: string,
+  screenId: string,
+  body: { revision_id?: string; revision_no?: number },
+): Promise<{ screen: PrototypeScreenDTO; revision: PrototypeRevisionDTO }> {
+  return request(
+    `${BASE}/prototypes/${encodePathSegment(protoId)}/screens/${encodePathSegment(screenId)}:restore`,
     { method: 'POST', body },
   )
 }
@@ -324,6 +476,39 @@ export async function listScreenRevisions(
     `${BASE}/prototypes/${encodePathSegment(protoId)}/screens/${encodePathSegment(screenId)}/revisions`,
     { signal },
   )
+}
+
+export async function getScreenRevisionDiff(
+  protoId: string,
+  screenId: string,
+  fromRevNo?: number,
+  toRevNo?: number,
+  signal?: AbortSignal,
+): Promise<ScreenRevisionDiffResponse> {
+  const sp = new URLSearchParams()
+  if (fromRevNo && fromRevNo > 0) sp.set('from', String(fromRevNo))
+  if (toRevNo && toRevNo > 0) sp.set('to', String(toRevNo))
+  const qs = sp.toString()
+  return request(
+    `${BASE}/prototypes/${encodePathSegment(protoId)}/screens/${encodePathSegment(screenId)}/diff${qs ? `?${qs}` : ''}`,
+    { signal },
+  )
+}
+
+export async function synthesizePrototypeFromProject(
+  projectId: string,
+  body?: {
+    title?: string
+    device_type?: string
+    artifact_kind?: string
+    design_system_id?: string
+    locale?: string
+  },
+): Promise<PrototypeDTO> {
+  return request(`${BASE}/projects/${encodePathSegment(projectId)}:to-prototype`, {
+    method: 'POST',
+    body: body ?? {},
+  })
 }
 
 export async function listPrototypeAnnotations(

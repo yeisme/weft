@@ -8,6 +8,7 @@ import type {
 } from '../../api/endpoints/topics'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
+import { Input, Textarea } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
 import { getSwatchLabel } from '../../design/swatches'
 import { useI18n } from '../../i18n'
@@ -81,9 +82,10 @@ export function TopicEditModal({
       widthClass="max-w-md"
     >
       <form data-testid="topic-edit-form" onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-        <label className="block space-y-1">
+        <label className="block space-y-1.5">
           <span className="text-[11px] font-medium text-[var(--ink-2)]">{t('topics.fieldName')}</span>
-          <input
+          <Input
+            size="lg"
             autoFocus
             required
             disabled={readOnly}
@@ -91,20 +93,18 @@ export function TopicEditModal({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={t('topics.fieldTopicNamePlaceholder')}
-            className="h-9 w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)]"
           />
         </label>
 
-        <label className="block space-y-1">
+        <label className="block space-y-1.5">
           <span className="text-[11px] font-medium text-[var(--ink-2)]">{t('topics.fieldDesc')}</span>
-          <textarea
+          <Textarea
             rows={3}
             disabled={readOnly}
             data-testid="topic-desc-input"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder={t('topics.fieldDescPlaceholder')}
-            className="w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)]"
           />
         </label>
 
@@ -141,15 +141,14 @@ export function TopicEditModal({
           </div>
         </div>
 
-        <label className="block space-y-1">
+        <label className="block space-y-1.5">
           <span className="text-[11px] font-medium text-[var(--ink-2)]">{t('topics.fieldTags')}</span>
-          <input
+          <Input
             disabled={readOnly}
             data-testid="topic-tags-input"
             value={tagsRaw}
             onChange={(e) => setTagsRaw(e.target.value)}
             placeholder={t('tasks.fieldTagsPlaceholder')}
-            className="h-8 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)]"
           />
         </label>
 

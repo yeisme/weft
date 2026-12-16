@@ -140,7 +140,7 @@ export function LibraryFilterPopover({
       aria-label={st('filter.popoverAria')}
       data-testid="library-filter-popover"
       style={{ top: coords.top, left: coords.left }}
-      className="fixed z-[80] w-[min(368px,calc(100vw-16px))] rounded-[16px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-3.5 text-xs shadow-[var(--shadow-float)]"
+      className="weft-popover-enter fixed z-[80] w-[min(368px,calc(100vw-16px))] rounded-[var(--radius-stage,16px)] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-3.5 text-xs shadow-[var(--specular-top),var(--shadow-float)]"
     >
       {/* Header */}
       <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--line)] pb-2.5">

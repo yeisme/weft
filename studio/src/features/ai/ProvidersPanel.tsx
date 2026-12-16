@@ -12,6 +12,7 @@ import type { AgentProviderKind } from '../../api/types.gen'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
+import { Input, PasswordInput } from '../../components/ui/Input'
 import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
@@ -105,18 +106,18 @@ export function ProvidersPanel() {
           className="space-y-2.5 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 text-xs"
         >
           <div className="font-semibold text-[var(--ink)]">{t('ai.providerAdd')}</div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-            <input
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            <Input
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={t('ai.providerName')}
-              className="h-8 rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 focus:border-[var(--line-strong)] focus:outline-none"
             />
             <CustomSelect
               value={kind}
               onChange={(v) => setKind(v as AgentProviderKind)}
               ariaLabel={t('ai.providerKind')}
+              className="w-full"
               options={[
                 { value: 'openai', label: t('ai.providerKindOpenai') },
                 { value: 'anthropic', label: t('ai.providerKindAnthropic') },
@@ -124,26 +125,25 @@ export function ProvidersPanel() {
                 { value: 'openai_compatible', label: t('ai.providerKindCompat') },
               ]}
             />
-            <input
+            <Input
+              mono
               value={model}
               onChange={(e) => setModel(e.target.value)}
               placeholder={t('ai.providerModel')}
-              className="h-8 rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 font-mono text-xs focus:border-[var(--line-strong)] focus:outline-none"
             />
           </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <input
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <Input
+              mono
               value={baseUrl}
               onChange={(e) => setBaseUrl(e.target.value)}
               placeholder={t('ai.providerBaseUrl')}
-              className="h-8 rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 font-mono text-xs focus:border-[var(--line-strong)] focus:outline-none"
             />
-            <input
-              type="password"
+            <PasswordInput
+              mono
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
               placeholder={t('ai.providerApiKey')}
-              className="h-8 rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 font-mono text-xs focus:border-[var(--line-strong)] focus:outline-none"
             />
           </div>
           <div className="flex justify-end">
@@ -187,7 +187,7 @@ export function ProvidersPanel() {
                 </div>
               </div>
 
-              {testResults[p.id] && <div role="status" className={testResults[p.id].ok ? 'w-full text-[var(--success)]' : 'w-full text-[var(--danger)]'}>{testResults[p.id].message}</div>}
+              {testResults[p.id] && <div role="status" className={testResults[p.id].ok ? 'w-full text-[var(--ok)]' : 'w-full text-[var(--danger)]'}>{testResults[p.id].message}</div>}
               {!daemonReadonly && (
                 <div className="flex items-center gap-1.5">
                   {!p.is_default && (

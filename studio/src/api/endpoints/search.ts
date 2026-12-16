@@ -8,16 +8,25 @@ export type SearchScope =
   | 'tasks'
   | 'topics'
   | 'projects'
+  | 'prototypes'
   | 'digests'
   | 'tags'
 
-export type SearchEntityKind = 'asset' | 'task' | 'topic' | 'project' | 'digest' | 'tag'
+export type SearchEntityKind =
+  | 'asset'
+  | 'task'
+  | 'topic'
+  | 'project'
+  | 'prototype'
+  | 'digest'
+  | 'tag'
 
 export interface SearchCountsDTO {
   assets: number
   tasks: number
   topics: number
   projects: number
+  prototypes: number
   digests: number
   tags: number
 }
@@ -71,6 +80,9 @@ export function normalizeSearchEntityKind(raw: string): SearchEntityKind {
     case 'project':
     case 'projects':
       return 'project'
+    case 'prototype':
+    case 'prototypes':
+      return 'prototype'
     case 'digest':
     case 'digests':
     case 'research_digest':
@@ -109,12 +121,19 @@ export async function globalSearch(
     tasks: raw.counts?.tasks ?? 0,
     topics: raw.counts?.topics ?? 0,
     projects: raw.counts?.projects ?? 0,
+    prototypes: raw.counts?.prototypes ?? 0,
     digests: raw.counts?.digests ?? 0,
     tags: raw.counts?.tags ?? 0,
   }
   const hits = Array.isArray(raw.hits) ? raw.hits : []
   const computedTotal =
-    counts.assets + counts.tasks + counts.topics + counts.projects + counts.digests + counts.tags
+    counts.assets +
+    counts.tasks +
+    counts.topics +
+    counts.projects +
+    counts.prototypes +
+    counts.digests +
+    counts.tags
   return {
     query: raw.query ?? params.q ?? '',
     scope: raw.scope ?? params.scope ?? 'all',

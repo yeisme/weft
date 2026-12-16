@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { runSkill } from '../../api/endpoints/ai'
@@ -42,6 +42,12 @@ export function useProjectDraft(project: CreatorProjectDTO, readOnly: boolean, o
   const [summary, setSummary] = useState(project.summary)
   const [doc, setDoc] = useState(project.markdown_doc)
   const [savedSnapshot, setSavedSnapshot] = useState<RevisionSnapshot>({
+    title: project.title,
+    summary: project.summary,
+    doc: project.markdown_doc,
+  })
+  const [externalUpdate, setExternalUpdate] = useState<RevisionSnapshot | null>(null)
+  const lastPropRef = useRef<RevisionSnapshot>({
     title: project.title,
     summary: project.summary,
     doc: project.markdown_doc,
@@ -107,10 +113,58 @@ export function useProjectDraft(project: CreatorProjectDTO, readOnly: boolean, o
       setSummary(snap.summary)
       setDoc(snap.doc)
       setSavedSnapshot(snap)
+      setExternalUpdate(null)
       onUpdated()
     },
     [onUpdated],
   )
+
+  const acceptExternalUpdate = useCallback(() => {
+    if (!externalUpdate) return
+    setTitle(externalUpdate.title)
+    setSummary(externalUpdate.summary)
+    setDoc(externalUpdate.doc)
+    setSavedSnapshot(externalUpdate)
+    setExternalUpdate(null)
+  }, [externalUpdate])
+
+  const dismissExternalUpdate = useCallback(() => {
+    setExternalUpdate(null)
+  }, [])
+
+  // Live co-editing sync: only react when the server `project` prop itself changes (via SSE/refetch),
+  // never when local `savedSnapshot` advances ahead of a not-yet-refetched prop.
+  useEffect(() => {
+    const incoming: RevisionSnapshot = {
+      title: project.title,
+      summary: project.summary,
+      doc: project.markdown_doc,
+    }
+    const prevProp = lastPropRef.current
+    const propChanged =
+      incoming.title !== prevProp.title ||
+      incoming.summary !== prevProp.summary ||
+      incoming.doc !== prevProp.doc
+    lastPropRef.current = incoming
+    if (!propChanged) return
+    const differsFromSaved =
+      incoming.title !== savedSnapshot.title ||
+      incoming.summary !== savedSnapshot.summary ||
+      incoming.doc !== savedSnapshot.doc
+    if (!differsFromSaved || saving) return
+    const timer = window.setTimeout(() => {
+      if (!dirty) {
+        setTitle(incoming.title)
+        setSummary(incoming.summary)
+        setDoc(incoming.doc)
+        setSavedSnapshot(incoming)
+        setExternalUpdate(null)
+      } else {
+        setExternalUpdate(incoming)
+      }
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [dirty, project.markdown_doc, project.summary, project.title, savedSnapshot.doc, savedSnapshot.summary, savedSnapshot.title, saving])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -124,10 +178,10 @@ export function useProjectDraft(project: CreatorProjectDTO, readOnly: boolean, o
   }, [performSave])
 
   useEffect(() => {
-    if (!dirty || readOnly || saving) return
+    if (!dirty || readOnly || saving || externalUpdate) return
     const timer = window.setTimeout(() => void performSave(true), 2500)
     return () => window.clearTimeout(timer)
-  }, [dirty, performSave, readOnly, saving])
+  }, [dirty, externalUpdate, performSave, readOnly, saving])
 
   const handlePromote = async (stage: 'building' | 'realized' | 'monetized') => {
     if (readOnly) return
@@ -135,7 +189,7 @@ export function useProjectDraft(project: CreatorProjectDTO, readOnly: boolean, o
       await promoteProject(project.id, { stage, cascade_assets: true })
       onUpdated()
       pushToast({ tone: 'success', title: t('build.promotedToast', { stage: t(`stage.${stage}` as const) }) })
-      if (stage === 'monetized') navigate('/monetize')
+      if (stage === 'monetized') navigate('/share')
     } catch {
       pushToast({ tone: 'error', title: t('common.actionFailed') })
     }
@@ -219,6 +273,7 @@ export function useProjectDraft(project: CreatorProjectDTO, readOnly: boolean, o
     editorMode, setEditorMode, formatBarOpen, setFormatBarOpen,
     bilingualView, setBilingualView, bilingualTarget, setBilingualTarget,
     saving, syncingTasks, runningSkill, historyOpen, setHistoryOpen,
+    externalUpdate, acceptExternalUpdate, dismissExternalUpdate,
     translations, translationsUnavailable: translationQuery.isError, retryTranslations: () => void translationQuery.refetch(), dirty, saveState, assetTitleMap, assetMetaMap,
     performSave, applySnapshot, handleChangeStage, handleSyncTasks, handleRunBlueprintSkill,
     handleExportMarkdown, handlePromote, openAsset: (assetId: string) => navigate(buildLibraryUrl({ asset: assetId })),

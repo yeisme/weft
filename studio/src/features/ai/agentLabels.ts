@@ -43,7 +43,7 @@ export function resolveRouteLabel(pathname: string, t: TranslatorFn): string {
   if (pathname === '/tasks') return t('nav.tasks')
   if (pathname === '/topics') return t('nav.topics')
   if (pathname.startsWith('/build')) return t('nav.build')
-  if (pathname === '/monetize') return t('nav.monetize')
+  if (pathname === '/monetize' || pathname === '/share') return t('nav.monetize')
   if (pathname === '/insights') return t('nav.insights')
   if (pathname === '/ai') return t('nav.aiMcp')
   return t('nav.all')
@@ -130,8 +130,12 @@ export function sessionStatusTone(status: string): BadgeTone {
 
 export function formatProviderMode(mode: string | undefined, t: TranslatorFn): string {
   switch (mode) {
+    case 'live_llm_tools':
+      return `${t('ai.modeLive')} · Tools`
     case 'live_llm':
       return t('ai.modeLive')
+    case 'native_tools':
+      return 'Native Tools'
     case 'acp_stdio':
       return t('dock.providerAcp')
     case 'acp_remote':

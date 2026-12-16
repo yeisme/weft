@@ -27,6 +27,25 @@ fi
 echo "[stage-ui] building studio/..."
 (cd "${STUDIO_DIR}" && bun run build)
 
+echo "[stage-ui] building static share viewer..."
+(cd "${STUDIO_DIR}" && bun run build:viewer)
+
+VIEWER_ENTRY="$(find "${WEFT_ROOT}/internal/share/viewerdist" -maxdepth 1 -type f -name 'viewer-*.js' -print -quit)"
+if [[ -z "${VIEWER_ENTRY}" ]]; then
+  echo "ERROR: static share viewer entry chunk not found" >&2
+  exit 1
+fi
+VIEWER_GZIP_BYTES="$(gzip -c "${VIEWER_ENTRY}" | wc -c | tr -d ' ')"
+if (( VIEWER_GZIP_BYTES > 256000 )); then
+  echo "ERROR: static share viewer entry is ${VIEWER_GZIP_BYTES} gzip bytes, limit is 256000" >&2
+  exit 1
+fi
+if grep -q '/api/v1' "${VIEWER_ENTRY}"; then
+  echo "ERROR: static share viewer contains a server API path" >&2
+  exit 1
+fi
+echo "[stage-ui] static share viewer entry ${VIEWER_GZIP_BYTES} gzip bytes"
+
 if [[ ! -f "${DIST_SRC}/index.html" ]]; then
   echo "ERROR: expected built ${DIST_SRC}/index.html not found" >&2
   exit 1

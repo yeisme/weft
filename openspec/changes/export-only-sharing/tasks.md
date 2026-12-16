@@ -70,7 +70,7 @@ Phases follow the delivery phase contract: CONTRACT, then BACKEND and FRONTEND i
   - the secure-context guard, the file:// message for sealed shares, and the 256 MiB object guard;
   - an LRU blob-URL cache;
   - codes held in memory unless the user opts in.
-- [ ] 4.5 Guards:
+- [x] 4.5 Guards:
   - the bundle contains no `/api/v1` string;
   - the entry chunk is at most 250 KB gzip, excluding KaTeX (report the measurement if it is exceeded);
   - every viewer `.tsx` is at most 400 lines.

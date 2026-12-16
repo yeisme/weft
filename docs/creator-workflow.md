@@ -57,11 +57,11 @@ Build (`ProjectEditor`) and Lightbox (`AssetLightbox`) render and edit Markdown 
 - **2-row Build top chrome (`+130px` writing canvas):** Row 1 combines the project switcher pill, inline editable title, stage `SegmentedPill`, save state and compact actions (**Sync Tasks**, Export `.md`, Save, New Project). Row 2 pairs the compact `BilingualBar` (`Original / 中文 / English / Bilingual Split`, AI Translate, Glossary) with a collapsible **Linked Assets (`N`)** glass popover (replacing a permanent 68px strip) and the `Live / Split / Source / Preview` mode switch.
 - **2-way checklist sync:** Clicking **Sync Tasks** (`POST /api/v1/projects/{id}:sync-tasks`) keeps Build `- [ ]`/`- [x]` checklists synchronized with `/tasks`.
 
-## 5. Tasks (`/tasks`), Topics (`/topics`) and Cloud Deploy (`/monetize`)
+## 5. Tasks (`/tasks`), Topics (`/topics`) and Sharing (`/share`)
 
 - **Task Center (`/tasks`):** Kanban / List / Today Focus views, 4-column drag-and-drop status transitions, P0–P3 priorities, due dates, 2-way Build checklist sync and one-click Agent execution (`POST /api/v1/tasks/{id}:run-agent`).
 - **Topics & Modules (`/topics`):** Bento topic cards opening a structured module workspace (`design`, `code`, `content`, `release`, `research`) combining attached asset thumbnails, inline checkable tasks and linked Build blueprints. See [Tasks, topics and modules](tasks-and-topics.md).
-- **Cloud Deploy (`/monetize` → Cloud Deploy):** Dual-channel Vercel and Cloudflare quick auth (CLI OAuth + `0600` Token vault), one-click single-pack or bilingual Creator Hub deployment, zero-account offline ZIP export and automatic `showcase_url` writeback. See [Vercel and Cloudflare deploy](deploy-vercel-cloudflare.md).
+- **Sharing (`/share`):** Audit a project before export, choose public, unlisted or sealed delivery, inspect versions, manage labeled recipient codes, revoke access, copy links or QR codes, export metadata-only CSV, and preview remote or local imports before confirmation. See [Sharing and export](sharing-and-export.md). `/monetize` remains a legacy compatibility route for existing deploy workflows.
 
 ## 6. Interactive pure-SVG Insights charts
 

@@ -134,7 +134,7 @@ weft trash restore <asset_id>... --json
 
 Migration `011` 新增 `audio_tracks`、`audio_playlists`、`audio_playlist_items` 和 `project_revisions` 四张表，并给 `change_log` 增加 `entity_kind`、`redo_payload_json` 和 `undone_at` 三列。它是增量迁移，现有素材、项目和 ID 不变，并带有对应的 down 脚本。
 
-升级前先停止 daemon，备份 vault、媒体目录和 owner-only 凭据文件。升级后运行 `weft doctor --json`，确认 `schema_version` 为 `11`，并且 `audio_tracks` 和 `trash_count` 是整数。`trash_count` 是回收站里的素材数量。以只读方式打开的 vault（不是 leader daemon 的进程）会用 `DAEMON_REQUIRED` 错误拒绝所有会修改音频、歌单、回收站、重做和历史版本的请求，请改连正在运行的 daemon。
+升级前先停止 daemon，备份 vault、媒体目录和 owner-only 凭据文件。升级后运行 `weft doctor --json`，确认 `schema_version` 为 `14`，并且 `audio_tracks` 和 `trash_count` 是整数。`trash_count` 是回收站里的素材数量。以只读方式打开的 vault（不是 leader daemon 的进程）会用 `DAEMON_REQUIRED` 错误拒绝所有会修改音频、歌单、回收站、重做和历史版本的请求，请改连正在运行的 daemon。
 
 ## 排障
 

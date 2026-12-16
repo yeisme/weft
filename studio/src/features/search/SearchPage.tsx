@@ -18,7 +18,7 @@ import { useGlobalSearch } from './useGlobalSearch'
 import { useSearchKeyboard } from './useSearchKeyboard'
 
 export function SearchPage() {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const v = useM20VaultT()
   const sc = useSearchCopyT()
   const navigate = useNavigate()
@@ -96,10 +96,11 @@ export function SearchPage() {
         { value: 'tasks' as SearchScope, label: t('search.scopeTasks'), count: counts?.tasks, testId: 'search-scope-tasks' },
         { value: 'topics' as SearchScope, label: t('search.scopeTopics'), count: counts?.topics, testId: 'search-scope-topics' },
         { value: 'projects' as SearchScope, label: t('search.scopeProjects'), count: counts?.projects, testId: 'search-scope-projects' },
+        { value: 'prototypes' as SearchScope, label: locale === 'zh-CN' ? '原型' : 'Prototypes', count: counts?.prototypes, testId: 'search-scope-prototypes' },
         { value: 'digests' as SearchScope, label: t('search.scopeDigests'), count: counts?.digests, testId: 'search-scope-digests' },
         { value: 'tags' as SearchScope, label: t('search.scopeTags'), count: counts?.tags, testId: 'search-scope-tags' },
       ] as const,
-    [counts, shouldFetch, t, total],
+    [counts, locale, shouldFetch, t, total],
   )
 
   return (

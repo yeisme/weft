@@ -18,7 +18,7 @@ import (
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
-// prototypePreviewCSP enforces an opaque origin (zero allow-same-origin), blocks all
+// prototypePreviewCSP enforces an opaque origin without granting same-origin access, blocks all
 // outbound/API network connections (connect-src 'none'), and allows inline scripts/styles
 // strictly inside the sandboxed preview document without ever relaxing Studio's DefaultCSP.
 const prototypePreviewCSP = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src http://127.0.0.1:* data: blob:; font-src data:; media-src http://127.0.0.1:* blob:; connect-src 'none'; form-action 'none'; base-uri 'none'"
@@ -49,6 +49,8 @@ func (s *Server) registerPrototypeRoutes() {
 	m.HandleFunc("PATCH /api/v1/prototypes/{id}/screens/{sid}", s.handlePatchPrototypeScreen)
 	m.HandleFunc("DELETE /api/v1/prototypes/{id}/screens/{sid}", s.handleDeletePrototypeScreen)
 	m.HandleFunc("POST /api/v1/prototypes/{id}/screens/{sid}", s.handlePrototypeScreenAction)
+	m.HandleFunc("GET /api/v1/prototypes/{id}/screens/{sid}/observation", s.handleGetScreenObservation)
+	m.HandleFunc("GET /api/v1/prototypes/{id}/screens/{sid}/diff", s.handleGetScreenRevisionDiff)
 	m.HandleFunc("GET /api/v1/prototypes/{id}/screens/{sid}/revisions", s.handleListPrototypeRevisions)
 	m.HandleFunc("GET /api/v1/prototypes/{id}/annotations", s.handleListPrototypeAnnotations)
 	m.HandleFunc("POST /api/v1/prototypes/{id}/annotations", s.handleCreatePrototypeAnnotation)
@@ -656,9 +658,86 @@ func (s *Server) handlePrototypeScreenAction(w http.ResponseWriter, r *http.Requ
 			return
 		}
 		WriteJSON(w, http.StatusOK, toCritiqueDTO(&rep))
+	case "observe":
+		var req apitypes.ScreenObservationDTO
+		if !decodeOrErr(w, r, &req) {
+			return
+		}
+		rep, err := svc.RecordObservation(r.Context(), protoID, sid, fromScreenObservationDTO(req))
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		WriteJSON(w, http.StatusOK, toObservationReportDTO(rep))
+	case "autofix":
+		var req apitypes.AutoFixPrototypeScreenRequest
+		_ = decodeJSONBody(r, &req)
+		res, err := svc.AutoFixScreen(r.Context(), protoID, sid, req.ResolveQueuedPins)
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		WriteJSON(w, http.StatusOK, toAutoFixResponseDTO(res))
+	case "restore":
+		var req apitypes.RestorePrototypeRevisionRequest
+		if !decodeOrErr(w, r, &req) {
+			return
+		}
+		upd, rev, err := svc.RestoreRevision(r.Context(), protoID, sid, req.RevisionID, req.RevisionNo)
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		WriteJSON(w, http.StatusOK, map[string]any{
+			"screen":   toPrototypeScreenDTO(upd),
+			"revision": toPrototypeRevisionDTO(rev),
+		})
 	default:
 		writeErrorCode(w, domain.ErrInvalidArgument, "unsupported screen action", nil)
 	}
+}
+
+func (s *Server) handleGetScreenObservation(w http.ResponseWriter, r *http.Request) {
+	svc, ok := s.ensureProtoSvc(w)
+	if !ok {
+		return
+	}
+	rep, err := svc.ObserveScreen(r.Context(), r.PathValue("id"), r.PathValue("sid"))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, toObservationReportDTO(rep))
+}
+
+func (s *Server) handleGetScreenRevisionDiff(w http.ResponseWriter, r *http.Request) {
+	svc, ok := s.ensureProtoSvc(w)
+	if !ok {
+		return
+	}
+	fromNo, _ := strconv.ParseInt(strings.TrimSpace(r.URL.Query().Get("from")), 10, 64)
+	toNo, _ := strconv.ParseInt(strings.TrimSpace(r.URL.Query().Get("to")), 10, 64)
+	diff, err := svc.DiffRevisions(r.Context(), r.PathValue("id"), r.PathValue("sid"), fromNo, toNo)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	lines := make([]apitypes.ScreenDiffLineDTO, len(diff.Lines))
+	for i, ln := range diff.Lines {
+		lines[i] = apitypes.ScreenDiffLineDTO{
+			Kind: ln.Kind, OldLine: ln.OldLine, NewLine: ln.NewLine, Text: ln.Text,
+		}
+	}
+	WriteJSON(w, http.StatusOK, apitypes.ScreenRevisionDiffResponse{
+		PrototypeID:  diff.PrototypeID,
+		ScreenID:     diff.ScreenID,
+		FromRevNo:    diff.FromRevNo,
+		ToRevNo:      diff.ToRevNo,
+		AddedLines:   diff.AddedLines,
+		RemovedLines: diff.RemovedLines,
+		Truncated:    diff.Truncated,
+		Lines:        lines,
+	})
 }
 
 func (s *Server) handleListPrototypeRevisions(w http.ResponseWriter, r *http.Request) {
@@ -854,5 +933,147 @@ func toAnnotationDTO(a domain.PrototypeAnnotation) apitypes.PrototypeAnnotationD
 		Selector: a.Selector, ElementLabel: a.ElementLabel, XPct: a.XPct, YPct: a.YPct,
 		Author: a.Author, Body: a.Body, Status: string(a.Status),
 		ResolvedRevisionID: a.ResolvedRevisionID, CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt,
+	}
+}
+
+func toPrototypeRevisionDTO(rv domain.PrototypeRevision) apitypes.PrototypeRevisionDTO {
+	return apitypes.PrototypeRevisionDTO{
+		ID: rv.ID, PrototypeID: rv.PrototypeID, ScreenID: rv.ScreenID,
+		RevisionNo: rv.RevisionNo, HTMLBlobSHA256: rv.HTMLBlobSHA256,
+		HTML: rv.HTML, Prompt: rv.Prompt, AgentSlug: rv.AgentSlug,
+		DiffSummary: rv.DiffSummary, CreatedAt: rv.CreatedAt,
+	}
+}
+
+func fromScreenObservationDTO(d apitypes.ScreenObservationDTO) domain.ScreenObservation {
+	errs := make([]domain.ScreenRuntimeError, 0, len(d.RuntimeErrors))
+	for _, e := range d.RuntimeErrors {
+		errs = append(errs, domain.ScreenRuntimeError{Kind: e.Kind, Message: e.Message, Line: e.Line, Col: e.Col})
+	}
+	broken := make([]domain.ScreenElementRef, 0, len(d.BrokenImages))
+	for _, b := range d.BrokenImages {
+		broken = append(broken, domain.ScreenElementRef{Selector: b.Selector, Label: b.Label, Detail: b.Detail})
+	}
+	unlabeled := make([]domain.ScreenElementRef, 0, len(d.UnlabeledControls))
+	for _, u := range d.UnlabeledControls {
+		unlabeled = append(unlabeled, domain.ScreenElementRef{Selector: u.Selector, Label: u.Label, Detail: u.Detail})
+	}
+	contrast := make([]domain.ScreenContrastSample, 0, len(d.ContrastSamples))
+	for _, c := range d.ContrastSamples {
+		contrast = append(contrast, domain.ScreenContrastSample{
+			Selector: c.Selector, Text: c.Text, Foreground: c.Foreground,
+			Background: c.Background, Ratio: c.Ratio, PassesAA: c.PassesAA,
+		})
+	}
+	return domain.ScreenObservation{
+		Device: d.Device, PreviewState: d.PreviewState,
+		ViewportWidth: d.ViewportWidth, ViewportHeight: d.ViewportHeight,
+		ScrollWidth: d.ScrollWidth, ScrollHeight: d.ScrollHeight,
+		HorizontalOverflow: d.HorizontalOverflow, OverflowSelectors: d.OverflowSelectors,
+		RuntimeErrors: errs, BrokenImages: broken, UnlabeledControls: unlabeled,
+		ContrastSamples: contrast, NavTargets: d.NavTargets, Headings: d.Headings,
+		InteractiveCount: d.InteractiveCount, VisibleTextSample: d.VisibleTextSample,
+		ObservedAt: d.ObservedAt,
+	}
+}
+
+func toScreenObservationDTO(o *domain.ScreenObservation) *apitypes.ScreenObservationDTO {
+	if o == nil {
+		return nil
+	}
+	errs := make([]apitypes.ScreenRuntimeErrorDTO, 0, len(o.RuntimeErrors))
+	for _, e := range o.RuntimeErrors {
+		errs = append(errs, apitypes.ScreenRuntimeErrorDTO{Kind: e.Kind, Message: e.Message, Line: e.Line, Col: e.Col})
+	}
+	broken := make([]apitypes.ScreenElementRefDTO, 0, len(o.BrokenImages))
+	for _, b := range o.BrokenImages {
+		broken = append(broken, apitypes.ScreenElementRefDTO{Selector: b.Selector, Label: b.Label, Detail: b.Detail})
+	}
+	unlabeled := make([]apitypes.ScreenElementRefDTO, 0, len(o.UnlabeledControls))
+	for _, u := range o.UnlabeledControls {
+		unlabeled = append(unlabeled, apitypes.ScreenElementRefDTO{Selector: u.Selector, Label: u.Label, Detail: u.Detail})
+	}
+	contrast := make([]apitypes.ScreenContrastSampleDTO, 0, len(o.ContrastSamples))
+	for _, c := range o.ContrastSamples {
+		contrast = append(contrast, apitypes.ScreenContrastSampleDTO{
+			Selector: c.Selector, Text: c.Text, Foreground: c.Foreground,
+			Background: c.Background, Ratio: c.Ratio, PassesAA: c.PassesAA,
+		})
+	}
+	return &apitypes.ScreenObservationDTO{
+		Device: o.Device, PreviewState: o.PreviewState,
+		ViewportWidth: o.ViewportWidth, ViewportHeight: o.ViewportHeight,
+		ScrollWidth: o.ScrollWidth, ScrollHeight: o.ScrollHeight,
+		HorizontalOverflow: o.HorizontalOverflow, OverflowSelectors: o.OverflowSelectors,
+		RuntimeErrors: errs, BrokenImages: broken, UnlabeledControls: unlabeled,
+		ContrastSamples: contrast, NavTargets: o.NavTargets, Headings: o.Headings,
+		InteractiveCount: o.InteractiveCount, VisibleTextSample: o.VisibleTextSample,
+		ObservedAt: o.ObservedAt,
+	}
+}
+
+func toObservationReportDTO(r domain.ScreenObservationReport) apitypes.ScreenObservationReportDTO {
+	anns := make([]apitypes.PrototypeAnnotationDTO, 0, len(r.QueuedAnnotations))
+	for _, a := range r.QueuedAnnotations {
+		anns = append(anns, toAnnotationDTO(a))
+	}
+	crit := toCritiqueDTO(&r.Critique)
+	var critVal apitypes.CritiqueReportDTO
+	if crit != nil {
+		critVal = *crit
+	}
+	return apitypes.ScreenObservationReportDTO{
+		PrototypeID:          r.PrototypeID,
+		ScreenID:             r.ScreenID,
+		ScreenTitle:          r.ScreenTitle,
+		ScreenSlug:           r.ScreenSlug,
+		Revision:             r.Revision,
+		LiveObservation:      toScreenObservationDTO(r.LiveObservation),
+		LiveObservationRev:   r.LiveObservationRev,
+		LiveObservationStale: r.LiveObservationStale,
+		StaticSummary: apitypes.ScreenStaticSummaryDTO{
+			HTMLBytes:            r.StaticSummary.HTMLBytes,
+			HasViewportMeta:      r.StaticSummary.HasViewportMeta,
+			UsesDesignTokens:     r.StaticSummary.UsesDesignTokens,
+			ExternalScriptCount:  r.StaticSummary.ExternalScriptCount,
+			ExternalStyleCount:   r.StaticSummary.ExternalStyleCount,
+			ImageCount:           r.StaticSummary.ImageCount,
+			MissingAltCount:      r.StaticSummary.MissingAltCount,
+			UnlabeledButtonCount: r.StaticSummary.UnlabeledButtonCount,
+			Headings:             r.StaticSummary.Headings,
+			NavTargets:           r.StaticSummary.NavTargets,
+			TweaksCount:          r.StaticSummary.TweaksCount,
+		},
+		Critique:          critVal,
+		QueuedAnnotations: anns,
+	}
+}
+
+func toAutoFixResponseDTO(r domain.ScreenAutoFixResult) apitypes.ScreenAutoFixResponse {
+	beforeCrit := toCritiqueDTO(&r.BeforeCritique)
+	afterCrit := toCritiqueDTO(&r.AfterCritique)
+	rem := make([]apitypes.CritiqueIssueDTO, 0, len(r.RemainingIssues))
+	for _, is := range r.RemainingIssues {
+		rem = append(rem, apitypes.CritiqueIssueDTO{
+			Axis: is.Axis, Severity: is.Severity, Selector: is.Selector, Message: is.Message, Suggestion: is.Suggestion,
+		})
+	}
+	var bc, ac apitypes.CritiqueReportDTO
+	if beforeCrit != nil {
+		bc = *beforeCrit
+	}
+	if afterCrit != nil {
+		ac = *afterCrit
+	}
+	return apitypes.ScreenAutoFixResponse{
+		Screen:              toPrototypeScreenDTO(r.Screen),
+		Revision:            toPrototypeRevisionDTO(r.Revision),
+		BeforeScore:         r.BeforeScore,
+		AfterScore:          r.AfterScore,
+		BeforeCritique:      bc,
+		AfterCritique:       ac,
+		AppliedFixes:        nonNilStrs(r.AppliedFixes),
+		RemainingIssues:     rem,
+		ResolvedAnnotations: r.ResolvedAnnotations,
 	}
 }

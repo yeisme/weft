@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { Check } from 'lucide-react'
+import { Checkbox } from '../../components/ui/Checkbox'
 import { useDocsT } from '../../i18n/m18DocsCopy'
 import { HeaderIconBtn, HeaderPopoverSurface } from './BuildHeaderOverflowMenu'
 import {
@@ -154,17 +155,17 @@ export function DocumentTypographyPopover({
           {dt('typographyPreview')}
         </div>
       </div>
-      <label className="mt-1.5 flex cursor-pointer items-center gap-2 rounded-[8px] px-1.5 py-1 text-[11px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)]">
-        <input
-          type="checkbox"
-          data-testid="doc-typography-paragraph-focus"
+      <div className="mt-1.5 flex items-center justify-between rounded-[var(--radius-control-sm,8px)] px-1.5 py-1 hover:bg-[var(--bg-hover)]">
+        <Checkbox
+          tone="signal"
+          dataTestId="doc-typography-paragraph-focus"
           checked={paragraphFocus}
-          onChange={(e) => onParagraphFocusChange(e.target.checked)}
-          className="h-3 w-3 rounded-[3px] accent-[var(--signal)]"
+          onCheckedChange={onParagraphFocusChange}
+          label={dt('typographyParagraphFocus')}
+          className="flex-1"
         />
-        <span className="flex-1">{dt('typographyParagraphFocus')}</span>
-        {paragraphFocus && <Check className="h-3 w-3 text-[var(--ok)]" />}
-      </label>
+        {paragraphFocus && <Check className="h-3 w-3 shrink-0 text-[var(--ok)]" />}
+      </div>
     </HeaderPopoverSurface>
   )
 }

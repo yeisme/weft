@@ -63,10 +63,20 @@ func toAgentMessageDTO(m domain.AgentMessage) apitypes.AgentMessageDTO {
 			BeforeText: p.BeforeText, AfterText: p.AfterText, PatchPayload: p.PatchPayload, Applied: p.Applied,
 		}
 	}
+	var calls []apitypes.SkillToolCallDTO
+	if len(m.ToolCalls) > 0 {
+		calls = make([]apitypes.SkillToolCallDTO, len(m.ToolCalls))
+		for i, c := range m.ToolCalls {
+			calls[i] = apitypes.SkillToolCallDTO{
+				Tool: c.Tool, ArgsSummary: c.ArgsSummary, Status: c.Status,
+				DurationMS: c.DurationMS, ResultPreview: c.ResultPreview,
+			}
+		}
+	}
 	return apitypes.AgentMessageDTO{
 		ID: m.ID, SessionID: m.SessionID, Role: m.Role, ContentMarkdown: m.ContentMarkdown,
 		ToolName: m.ToolName, Status: m.Status, DurationMS: m.DurationMS,
-		ProviderMode: m.ProviderMode, Proposals: props, RunID: m.RunID, CreatedAt: m.CreatedAt,
+		ProviderMode: m.ProviderMode, Proposals: props, ToolCalls: calls, RunID: m.RunID, CreatedAt: m.CreatedAt,
 	}
 }
 

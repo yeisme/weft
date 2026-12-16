@@ -137,7 +137,7 @@ export function DeployQuickModal({
       <div data-testid="deploy-quick-modal" className="space-y-4">
         <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--ink-2)]">
           <span>{t('monetize.hideBranding')}</span>
-          <BrandingStatusPill />
+          <BrandingStatusPill project={project} />
         </div>
         <div className="space-y-1.5">
           <span className="block text-[11px] font-medium text-[var(--ink-2)]">

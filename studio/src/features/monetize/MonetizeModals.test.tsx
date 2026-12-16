@@ -24,11 +24,13 @@ describe('Monetize mutation dialogs', () => {
 
   it('keeps import confirmation available when the request fails', async () => {
     const onConfirm = vi.fn().mockRejectedValue(new Error('import failed'))
+    const onError = vi.fn()
     render(
       <ImportPreviewModal
         preview={{ imported: 1, deduplicated: 0, projects_imported: 1, issues: [] }}
         onClose={vi.fn()}
         onConfirm={onConfirm}
+        onError={onError}
       />,
     )
 
@@ -37,5 +39,6 @@ describe('Monetize mutation dialogs', () => {
     await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1))
     expect(screen.getByRole('button', { name: '确认导入' })).toBeEnabled()
     expect(screen.getByText('导入 .weftpack 预检')).toBeInTheDocument()
+    expect(onError).toHaveBeenCalledTimes(1)
   })
 })

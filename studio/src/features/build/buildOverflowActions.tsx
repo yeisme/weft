@@ -7,6 +7,7 @@ import {
   History,
   Languages,
   Layers,
+  LayoutTemplate,
   ListChecks,
   Pilcrow,
   Search,
@@ -27,6 +28,8 @@ export interface BuildOverflowContext {
   readOnly: boolean
   syncingTasks: boolean
   runningSkill: boolean
+  synthesizingPrototype?: boolean
+  hasToPrototype?: boolean
   canFormat: boolean
   formatBarOpen: boolean
   hasExportModal: boolean
@@ -36,6 +39,7 @@ export interface BuildOverflowContext {
     language: string
     linkedAssets: string
     syncTasks: string
+    toPrototype?: string
     export: string
     exportModal: string
     find: string
@@ -52,6 +56,7 @@ export interface BuildOverflowContext {
     onLanguage: () => void
     onLinkedAssets: () => void
     onSyncTasks: () => void
+    onToPrototype?: () => void
     onExport: () => void
     onExportModal: () => void
     onFind: () => void
@@ -88,6 +93,13 @@ export function buildOverflowActions(ctx: BuildOverflowContext): OverflowAction[
       trailing: <span className="font-mono text-[10px] tabular-nums text-[var(--ink-3)]">{ctx.projectAssetCount}</span>,
     }),
     item('sync', l.syncTasks, <ListChecks className="h-3.5 w-3.5" />, close(a.onSyncTasks), { disabled: ctx.readOnly || ctx.syncingTasks }),
+    ...(ctx.hasToPrototype && a.onToPrototype && l.toPrototype
+      ? [
+          item('toPrototype', l.toPrototype, <LayoutTemplate className="h-3.5 w-3.5 text-[var(--signal)]" />, close(a.onToPrototype), {
+            disabled: ctx.readOnly || Boolean(ctx.synthesizingPrototype),
+          }),
+        ]
+      : []),
     item('export', l.export, <Download className="h-3.5 w-3.5" />, close(a.onExport)),
     ...(ctx.hasExportModal ? [item('exportModal', l.exportModal, <Download className="h-3.5 w-3.5" />, close(a.onExportModal))] : []),
     ...(ctx.hasFindReplace ? [item('find', l.find, <Search className="h-3.5 w-3.5" />, close(a.onFind))] : []),

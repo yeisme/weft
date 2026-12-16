@@ -12,6 +12,7 @@ import {
   Hash,
   Layers,
   LayoutGrid,
+  LayoutTemplate,
   Loader2,
   Music,
   Package,
@@ -43,6 +44,7 @@ export const SPOTLIGHT_QUICK_ROUTES: readonly SpotlightQuickRoute[] = [
   { id: 'tasks', route: '/tasks', keywords: 'tasks canvas board 任务 画布 看板' },
   { id: 'topics', route: '/topics', keywords: 'topics modules research 话题 模块 选题' },
   { id: 'build', route: '/build', keywords: 'build docs script storyboard 落地 文档 分镜' },
+  { id: 'prototypes', route: '/prototypes', keywords: 'prototypes screen html ui mockup 原型 界面' },
   { id: 'monetize', route: '/monetize', keywords: 'monetize deliver packs export 作品交付 交付 导出' },
   { id: 'insights', route: '/insights', keywords: 'insights stats analytics 洞察 统计' },
   { id: 'tags', route: '/tags', keywords: 'tags 标签' },
@@ -67,6 +69,7 @@ const AT_FILTER_PILLS: ReadonlyArray<{ scope: SearchScope; kind?: SearchEntityKi
   { scope: 'all' },
   { scope: 'assets', kind: 'asset' },
   { scope: 'projects', kind: 'project' },
+  { scope: 'prototypes', kind: 'prototype' },
   { scope: 'topics', kind: 'topic' },
   { scope: 'tasks', kind: 'task' },
   { scope: 'tags', kind: 'tag' },
@@ -84,6 +87,7 @@ const ENTITY_ICON_MAP = {
   task: <CheckSquare className="h-3.5 w-3.5 text-[var(--ok)]" />,
   topic: <LayoutGrid className="h-3.5 w-3.5 text-[var(--star)]" />,
   project: <Hammer className="h-3.5 w-3.5 text-[var(--signal)]" />,
+  prototype: <LayoutTemplate className="h-3.5 w-3.5 text-[var(--signal)]" />,
   digest: <BookOpen className="h-3.5 w-3.5 text-[var(--ink-2)]" />,
   tag: <Hash className="h-3.5 w-3.5 text-[var(--ink-3)]" />,
   asset: <Layers className="h-3.5 w-3.5 text-[var(--ink-2)]" />,
@@ -93,6 +97,7 @@ const QUICK_ROUTE_ICON_MAP: Record<string, React.ReactNode> = {
   music: <Music className="h-3.5 w-3.5 text-[var(--signal)]" />,
   tasks: <CheckSquare className="h-3.5 w-3.5 text-[var(--ok)]" />,
   build: <Hammer className="h-3.5 w-3.5 text-[var(--signal)]" />,
+  prototypes: <LayoutTemplate className="h-3.5 w-3.5 text-[var(--signal)]" />,
   monetize: <Package className="h-3.5 w-3.5 text-[var(--star)]" />,
   insights: <BarChart3 className="h-3.5 w-3.5 text-[var(--ink-2)]" />,
   tags: <Hash className="h-3.5 w-3.5 text-[var(--ink-3)]" />,
@@ -175,6 +180,7 @@ export function SpotlightPreviewPopover({
       tasks: t('nav.tasks'),
       topics: t('nav.topics'),
       build: t('nav.build'),
+      prototypes: locale === 'zh-CN' ? '原型' : 'Prototypes',
       monetize: t('nav.monetize'),
       insights: t('nav.insights'),
       tags: t('nav.tags'),
@@ -186,10 +192,12 @@ export function SpotlightPreviewPopover({
 
   const atScopeLabel = (scope: SearchScope) => {
     if (scope === 'projects') return locale === 'zh-CN' ? '项目' : 'Projects'
+    if (scope === 'prototypes') return locale === 'zh-CN' ? '原型' : 'Prototypes'
     const map: Record<SearchScope, string> = {
       all: t('search.scopeAll'),
       assets: t('search.scopeAssets'),
       projects: 'Projects',
+      prototypes: 'Prototypes',
       topics: t('search.scopeTopics'),
       tasks: t('search.scopeTasks'),
       digests: t('search.scopeDigests'),
@@ -203,6 +211,7 @@ export function SpotlightPreviewPopover({
       task: t('search.entityTask'),
       topic: t('search.entityTopic'),
       project: t('search.entityProject'),
+      prototype: locale === 'zh-CN' ? '原型' : 'Prototype',
       digest: t('search.entityDigest'),
       tag: t('search.entityTag'),
       asset: t('search.entityAsset'),

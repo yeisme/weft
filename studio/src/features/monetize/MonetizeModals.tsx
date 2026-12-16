@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { ImportPackResponse, LicenseTier } from '../../api/types.gen'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
+import { Input } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
@@ -35,17 +36,17 @@ export function NewPackModal({ open, onClose, onCreate }: NewPackModalProps) {
   return (
     <Modal open={open} onClose={onClose} title={t('monetize.newPack')} widthClass="max-w-sm">
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3 text-xs">
-        <input
+        <Input
           required
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder={t('build.projectTitlePlaceholder')}
-          className="h-8 w-full rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 focus:border-[var(--line-strong)] focus:outline-none"
         />
         <CustomSelect
           value={tier}
           onChange={(v) => setTier(v as LicenseTier)}
           ariaLabel={t('monetize.licenseTier')}
+          className="w-full"
           options={[
             { value: 'free', label: t('monetize.licenseFree') },
             { value: 'paid', label: t('monetize.licensePaid') },
@@ -70,9 +71,10 @@ interface ImportPreviewModalProps {
   preview: ImportPackResponse | null
   onClose: () => void
   onConfirm: () => Promise<void>
+  onError?: (error: unknown) => void
 }
 
-export function ImportPreviewModal({ preview, onClose, onConfirm }: ImportPreviewModalProps) {
+export function ImportPreviewModal({ preview, onClose, onConfirm, onError }: ImportPreviewModalProps) {
   const { t } = useI18n()
   const { ct } = useCraftT()
   const [submitting, setSubmitting] = useState(false)
@@ -82,8 +84,9 @@ export function ImportPreviewModal({ preview, onClose, onConfirm }: ImportPrevie
     setSubmitting(true)
     try {
       await onConfirm()
-    } catch {
+    } catch (error) {
       // The owning page reports the request error. Keep this event handler settled.
+      onError?.(error)
     } finally {
       setSubmitting(false)
     }

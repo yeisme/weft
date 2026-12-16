@@ -78,6 +78,8 @@ export interface BuildHeaderProps {
   onOpenFindReplace?: () => void
   onOpenExportModal?: () => void
   onOpenShareModal?: () => void
+  onSynthesizePrototype?: () => void
+  synthesizingPrototype?: boolean
 }
 
 /** No display utility here: the owner composes `hidden md:inline-flex` so the two never fight. */
@@ -96,7 +98,7 @@ const SEG = `inline-flex h-6 items-center rounded-[var(--radius-control-sm)] px-
  * project switcher cross-fades into the document icon + title; clicking it scrolls back to the top.
  */
 export function BuildHeader(props: BuildHeaderProps) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const { ct } = useCraftT()
   const { mbt } = useMdBuildT()
   const dt = useDocsT()
@@ -118,6 +120,7 @@ export function BuildHeader(props: BuildHeaderProps) {
     editorMode, onChangeEditorMode, formatBarOpen, onToggleFormatBar, onInsertAssetRef, onOpenHistory,
     onUpdated, paragraphFocus, onParagraphFocusChange, docTitle, docIcon, onScrollToTop,
     onScrollToBottom, onOpenFindReplace, onOpenExportModal, onOpenShareModal,
+    onSynthesizePrototype, synthesizingPrototype,
   } = props
   // Never hide the switcher while its popover is open: the popover anchors to the trigger.
   const showStickyTitle = titleStuck && !switcherOpen
@@ -133,6 +136,8 @@ export function BuildHeader(props: BuildHeaderProps) {
     readOnly,
     syncingTasks,
     runningSkill,
+    synthesizingPrototype,
+    hasToPrototype: Boolean(onSynthesizePrototype),
     canFormat,
     formatBarOpen,
     hasExportModal: Boolean(onOpenExportModal),
@@ -142,6 +147,7 @@ export function BuildHeader(props: BuildHeaderProps) {
       language: dt('headerLanguage'),
       linkedAssets: dt('headerLinkedAssets'),
       syncTasks: dt('headerSyncTasks'),
+      toPrototype: locale === 'zh-CN' ? '生成交互原型' : 'Generate Prototype',
       export: dt('headerExport'),
       exportModal: mt('export.menuAction'),
       find: mt('find.menuAction'),
@@ -158,6 +164,7 @@ export function BuildHeader(props: BuildHeaderProps) {
       onLanguage: () => setLangOpen(true),
       onLinkedAssets: () => setAssetsSignal((n) => n + 1),
       onSyncTasks,
+      onToPrototype: onSynthesizePrototype,
       onExport: onExportMarkdown,
       onExportModal: onOpenExportModal ?? (() => undefined),
       onFind: onOpenFindReplace ?? (() => undefined),

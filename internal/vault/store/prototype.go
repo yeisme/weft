@@ -672,7 +672,14 @@ func (s *Store) UpdatePrototypeScreen(ctx context.Context, screenID string, patc
 	if patch.VariantKind != nil && patch.VariantKind.Valid() {
 		cur.VariantKind = *patch.VariantKind
 	}
-	cur.Revision++
+	critiqueOnly := patch.Critique != nil &&
+		patch.Title == nil && patch.DeviceType == nil && patch.Position == nil &&
+		patch.X == nil && patch.Y == nil && patch.W == nil && patch.H == nil &&
+		patch.HTMLBlobSHA256 == nil && patch.TweaksSchema == nil && patch.States == nil &&
+		patch.ParentScreenID == nil && patch.VariantKind == nil
+	if !critiqueOnly {
+		cur.Revision++
+	}
 	cur.UpdatedAt = time.Now().UTC()
 	err = s.withWriteTx(ctx, func(conn *sql.Conn) error {
 		_, err := conn.ExecContext(ctx, `

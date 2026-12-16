@@ -41,7 +41,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
     if (location.pathname === '/tasks') return t('nav.tasks')
     if (location.pathname === '/topics') return t('nav.topics')
     if (location.pathname.startsWith('/build')) return t('nav.build')
-    if (location.pathname === '/monetize') return t('nav.monetize')
+    if (location.pathname === '/monetize' || location.pathname === '/share') return t('nav.monetize')
     if (location.pathname === '/insights') return t('nav.insights')
     if (location.pathname === '/sync') return t('sync.title')
     if (location.pathname === '/ai') return t('nav.aiMcp')

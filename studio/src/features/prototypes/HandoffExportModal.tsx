@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Check, Copy, FileCode2 } from 'lucide-react'
 import { exportPrototypeHandoff } from '../../api/endpoints/prototypes'
@@ -28,13 +28,10 @@ export function HandoffExportModal({
 
   const fileNames = Object.keys(data?.files ?? {}).sort()
 
-  useEffect(() => {
-    if (fileNames.length > 0 && (!activeFile || !data?.files[activeFile])) {
-      setActiveFile(fileNames.includes('PROTOTYPE.md') ? 'PROTOTYPE.md' : fileNames[0])
-    }
-  }, [activeFile, data?.files, fileNames])
-
-  const content = activeFile ? (data?.files?.[activeFile] ?? '') : ''
+  const resolvedActiveFile = activeFile && data?.files?.[activeFile]
+    ? activeFile
+    : (fileNames.includes('PROTOTYPE.md') ? 'PROTOTYPE.md' : (fileNames[0] ?? ''))
+  const content = resolvedActiveFile ? (data?.files?.[resolvedActiveFile] ?? '') : ''
 
   const handleCopy = async () => {
     if (!content) return
@@ -64,7 +61,7 @@ export function HandoffExportModal({
                   data-testid={`handoff-file-${name}`}
                   onClick={() => setActiveFile(name)}
                   className={`inline-flex items-center gap-1 rounded-[7px] border px-2 py-1 font-mono text-[11px] transition-colors cursor-pointer ${
-                    activeFile === name
+                    resolvedActiveFile === name
                       ? 'border-[var(--signal-border)] bg-[var(--signal-bg)] text-[var(--signal)] font-medium'
                       : 'border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:text-[var(--ink)]'
                   }`}

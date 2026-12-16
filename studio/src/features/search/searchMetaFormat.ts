@@ -143,6 +143,15 @@ export function formatSearchMetaChips(
     return chips.slice(0, 3)
   }
 
+  if (kind === 'prototype') {
+    if (typeof meta.device_type === 'string' && meta.device_type) push(meta.device_type)
+    if (typeof meta.screen_count === 'number' && meta.screen_count > 0) {
+      push(isZh ? `${meta.screen_count} 屏` : `${meta.screen_count} screens`)
+    }
+    if (typeof meta.artifact_kind === 'string' && meta.artifact_kind) push(meta.artifact_kind)
+    return chips.slice(0, 3)
+  }
+
   if (kind === 'digest') {
     if (typeof meta.provider_mode === 'string') {
       push(localizeProviderMode(meta.provider_mode, isZh))

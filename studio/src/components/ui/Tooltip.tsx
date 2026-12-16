@@ -197,7 +197,7 @@ export function Tooltip({
                 transform: transformBySide[coords.actualSide],
                 zIndex: 85,
               }}
-              className="pointer-events-none flex max-w-[calc(100vw-24px)] items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control-sm)] bg-[var(--ink)] px-2 py-1.5 text-xs text-[var(--bg-surface)] shadow-[var(--shadow-popover)]"
+              className="weft-backdrop-enter pointer-events-none flex max-w-[calc(100vw-24px)] items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control-sm)] bg-[var(--ink)] px-2.5 py-1.5 text-xs text-[var(--bg-surface)] shadow-[var(--shadow-popover)]"
             >
               <span>{label}</span>
               {keys && keys.length > 0 && (
@@ -205,7 +205,7 @@ export function Tooltip({
                   {keys.map((k, idx) => (
                     <kbd
                       key={`${k}-${idx}`}
-                      className="weft-kbd border-transparent bg-white/15 text-current"
+                      className="weft-kbd border-[color-mix(in_srgb,var(--bg-surface)_22%,transparent)] bg-[color-mix(in_srgb,var(--bg-surface)_16%,transparent)] text-current"
                     >
                       {k}
                     </kbd>

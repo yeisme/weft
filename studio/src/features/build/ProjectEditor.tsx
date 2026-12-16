@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { UNSAFE_NavigationContext } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { updateProject } from '../../api/endpoints/projects'
+import { prototypeQueryKeys, synthesizePrototypeFromProject } from '../../api/endpoints/prototypes'
 import type { CreatorProjectDTO } from '../../api/types.gen'
 import { appendSourceBlock } from '../../components/markdown/liveMarkdownBlocks'
 import { prefersReducedMotion } from '../../components/markdown/MarkdownOutlineRail'
@@ -61,8 +64,10 @@ export interface ProjectEditorProps {
 export function ProjectEditor(props: ProjectEditorProps) {
   const { project, readOnly, onUpdated, onDelete } = props
   const dt = useDocsT()
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const agentT = useAgentT()
+  const qc = useQueryClient()
+  const navCtx = useContext(UNSAFE_NavigationContext)
   const pushToast = useUIStore((s) => s.pushToast)
   const setActiveBuildDocument = useUIStore((s) => s.setActiveBuildDocument)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -76,6 +81,7 @@ export function ProjectEditor(props: ProjectEditorProps) {
   const [findReplaceMode, setFindReplaceMode] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
+  const [synthesizingPrototype, setSynthesizingPrototype] = useState(false)
   const frontmatterEntries = useMemo(() => readFrontmatterEntries(draft.doc), [draft.doc])
   const docIcon = useMemo(() => readDocFrontmatter(draft.doc).icon, [draft.doc])
   const linkedAssetsCount = draft.projectAssets.length
@@ -176,6 +182,30 @@ export function ProjectEditor(props: ProjectEditorProps) {
     }
   }
 
+  const handleSynthesizePrototype = async () => {
+    if (readOnly || synthesizingPrototype) return
+    setSynthesizingPrototype(true)
+    try {
+      if (draft.dirty) await draft.performSave(true)
+      const proto = await synthesizePrototypeFromProject(project.id, { locale })
+      void qc.invalidateQueries({ queryKey: prototypeQueryKeys.prototypes() })
+      pushToast({
+        tone: 'success',
+        title:
+          locale === 'zh-CN'
+            ? `已生成交互原型「${proto.title}」（${proto.screens?.length ?? 1} 屏）`
+            : `Synthesized prototype "${proto.title}" (${proto.screens?.length ?? 1} screens)`,
+      })
+      if (navCtx?.navigator) {
+        navCtx.navigator.push(`/prototypes/${encodeURIComponent(proto.id)}`)
+      }
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } finally {
+      setSynthesizingPrototype(false)
+    }
+  }
+
   return (
     <div data-zen={zen.zenMode ? 'true' : undefined} className="flex h-full min-h-0 flex-col">
       <BuildHeader
@@ -221,6 +251,8 @@ export function ProjectEditor(props: ProjectEditorProps) {
         }}
         onOpenExportModal={() => setExportOpen(true)}
         onOpenShareModal={() => setShareOpen(true)}
+        onSynthesizePrototype={() => void handleSynthesizePrototype()}
+        synthesizingPrototype={synthesizingPrototype}
       />
 
       <BuildFindReplaceBar
@@ -232,6 +264,38 @@ export function ProjectEditor(props: ProjectEditorProps) {
         onCommitDoc={undo.commitDoc}
         onClose={() => setFindOpen(false)}
       />
+
+      {draft.externalUpdate && (
+        <div
+          data-testid="build-external-update-banner"
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--signal-border)] bg-[var(--signal-bg)] px-4 py-1.5 text-xs text-[var(--ink)]"
+        >
+          <span>
+            {draft.locale === 'zh-CN'
+              ? 'Agent 或外部工具已更新此文档（已暂停自动保存以避免覆盖）'
+              : 'An Agent or external tool updated this document (autosave paused to protect your draft)'}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              data-testid="build-accept-external-btn"
+              onClick={draft.acceptExternalUpdate}
+              className="rounded-md bg-[var(--signal)] px-2.5 py-0.5 text-[11px] font-medium text-white hover:opacity-90 cursor-pointer"
+            >
+              {draft.locale === 'zh-CN' ? '加载最新版本' : 'Load latest'}
+            </button>
+            <button
+              type="button"
+              data-testid="build-keep-local-btn"
+              onClick={draft.dismissExternalUpdate}
+              className="rounded-md border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              {draft.locale === 'zh-CN' ? '保留我的草稿' : 'Keep my draft'}
+            </button>
+          </div>
+        </div>
+      )}
 
       <ProjectDocumentBody
         draft={draft}

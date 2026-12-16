@@ -100,7 +100,7 @@ func smoothText(ctx context.Context, text string, emit func(string)) {
 		emit(text[start:])
 	}
 }
-func (m *Manager) streamProvider(ctx context.Context, system, prompt string, emit func(StreamChunk)) (string, bool, error) {
+func (m *Manager) streamProvider(ctx context.Context, system, prompt string, history []chatTurn, emit func(StreamChunk)) (string, bool, error) {
 	if m.creds == nil || m.store == nil {
 		return "", false, nil
 	}
@@ -134,7 +134,13 @@ func (m *Manager) streamProvider(ctx context.Context, system, prompt string, emi
 			lastErr = normalizeErr
 			continue
 		}
-		raw, marshalErr := json.Marshal(map[string]any{"model": p.DefaultModel, "stream": true, "messages": []map[string]string{{"role": "system", "content": system}, {"role": "user", "content": prompt}}})
+		msgs := make([]map[string]string, 0, len(history)+2)
+		msgs = append(msgs, map[string]string{"role": "system", "content": system})
+		for _, h := range history {
+			msgs = append(msgs, map[string]string{"role": h.Role, "content": h.Content})
+		}
+		msgs = append(msgs, map[string]string{"role": "user", "content": prompt})
+		raw, marshalErr := json.Marshal(map[string]any{"model": p.DefaultModel, "stream": true, "messages": msgs})
 		if marshalErr != nil {
 			lastErr = marshalErr
 			continue

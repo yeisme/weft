@@ -72,7 +72,7 @@ Run `bash scripts/release-verify.sh` from an integrated repository checkout. Wit
    - every non-test `.tsx` file under `studio/src/` `<= 400` lines
    - `0` native `<select>` tags in non-test `.tsx`
    - `0` `allow-same-origin` directives in non-test source
-2. **Go, desktop and MCP gates:** `go vet ./...`, `go test -count=1 ./...`, `go -C desktop vet|test|build`, `node desktop/build.mjs --dry-run-sign` and exact 10-tool match against `internal/mcpserver/testdata/tools.golden`.
+2. **Go, desktop and MCP gates:** `go vet ./...`, `go test -count=1 ./...`, `go -C desktop vet|test|build`, `node desktop/build.mjs --dry-run-sign` and an exact catalog match against `internal/mcpserver/testdata/tools.golden`.
 3. **Live isolated loopback daemon checks (portable temp `WEFT_DATA`):**
    - Localized Chinese starter seed (`POST /api/v1/vault/starter:seed?locale=zh-CN`) plus verified counterpart `en` records in `content_translations`
    - Lossless translation run (`POST /api/v1/translate:run`) preserving fenced code blocks and `weft://asset/<id>` URIs with zero residual `[[WEFT_KEEP_` placeholders

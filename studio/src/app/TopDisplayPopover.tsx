@@ -131,7 +131,7 @@ export function TopDisplayPopover({ open, anchorRef, onClose }: TopDisplayPopove
       aria-label={st('displayTitle')}
       data-testid="top-display-popover"
       style={{ top: coords.top, left: coords.left, width: coords.width }}
-      className="fixed z-[var(--z-popover)] rounded-[var(--radius-card,14px)] border border-[var(--line-strong)] bg-[var(--bg-elevated)] p-3 shadow-[var(--shadow-popover)]"
+      className="weft-elevated-surface weft-popover-enter fixed z-[var(--z-popover)] rounded-[var(--radius-card,14px)] p-3"
     >
       <div className="space-y-3">
         <div className="space-y-1.5">
@@ -144,7 +144,7 @@ export function TopDisplayPopover({ open, anchorRef, onClose }: TopDisplayPopove
             onChange={setViewMode}
             options={viewOptions}
             ariaLabel={st('displayViewLabel')}
-            className="w-full"
+            fullWidth
           />
         </div>
 
@@ -161,7 +161,7 @@ export function TopDisplayPopover({ open, anchorRef, onClose }: TopDisplayPopove
             }}
             options={densityOptions}
             ariaLabel={st('displayDensityLabel')}
-            className="w-full"
+            fullWidth
           />
         </div>
 

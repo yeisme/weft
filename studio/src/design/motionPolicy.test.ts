@@ -23,6 +23,7 @@ const REQUIRED_REDUCED_SELECTORS = [
   '[data-reduced-motion="true"] .weft-cover-layer',
   '[data-reduced-motion="true"] .weft-sticky-title',
   '[data-reduced-motion="true"] .weft-header-swap',
+  '[data-reduced-motion="true"] .weft-popover-enter',
 ] as const
 
 describe('motion policy contract', () => {

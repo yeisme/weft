@@ -1,18 +1,17 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Check } from 'lucide-react'
 import { Button } from '../components/ui/Button'
+import { Input, Textarea } from '../components/ui/Input'
 import { Modal } from '../components/ui/Modal'
 import { SegmentedPill } from '../components/ui/SegmentedPill'
+import { Switch } from '../components/ui/Switch'
 import { DEFAULT_SWATCH_HEX, PAPER_SWATCHES } from '../design/swatches'
 import { useI18n } from '../i18n'
 import { useUIStore, type QuickCreateActionId } from '../state/ui'
 import { QuickCreateMenu } from './QuickCreateMenu'
 import { executeQuickCreate, type ResearchSchedule } from './quickCreateSubmit'
-
-const FIELD_CLS =
-  'h-9 w-full rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--ink)] focus:border-[var(--line-strong)] focus:outline-none'
 
 export function QuickCreateModal() {
   const { t, locale } = useI18n()
@@ -126,35 +125,30 @@ export function QuickCreateModal() {
 
             {step === 'url' && (
               <>
-                <input
+                <Input
+                  size="lg"
                   required
                   type="url"
                   data-testid="quick-create-url-input"
                   value={urlInput}
                   onChange={(e) => setUrlInput(e.target.value)}
                   placeholder={t('quickCreate.urlPlaceholder')}
-                  className={FIELD_CLS}
                 />
-                <input
+                <Input
+                  size="lg"
                   value={titleInput}
                   onChange={(e) => setTitleInput(e.target.value)}
                   placeholder={t('quickCreate.titleOptional')}
-                  className={FIELD_CLS}
                 />
-                <label className="flex items-center gap-2 rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    data-testid="quick-create-url-watch-toggle"
-                    checked={enableWatch}
-                    onChange={(e) => setEnableWatch(e.target.checked)}
-                    className="accent-[var(--accent)]"
-                  />
-                  <span className="font-medium text-[var(--ink)]">
-                    {t('quickCreate.enableResearch')}
-                  </span>
-                </label>
+                <Switch
+                  layout="row"
+                  dataTestId="quick-create-url-watch-toggle"
+                  checked={enableWatch}
+                  onCheckedChange={setEnableWatch}
+                  label={t('quickCreate.enableResearch')}
+                />
                 {enableWatch && (
-                  <div className="space-y-2 rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] p-2.5">
+                  <div className="space-y-2.5 rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-canvas)] p-3">
                     <SegmentedPill
                       size="xs"
                       value={watchSchedule}
@@ -162,11 +156,11 @@ export function QuickCreateModal() {
                       options={scheduleOptions}
                       ariaLabel={t('quickCreate.researchSchedule')}
                     />
-                    <input
+                    <Input
+                      size="md"
                       value={watchPrompt}
                       onChange={(e) => setWatchPrompt(e.target.value)}
                       placeholder={t('quickCreate.researchPromptPlaceholder')}
-                      className={FIELD_CLS}
                     />
                   </div>
                 )}
@@ -175,13 +169,13 @@ export function QuickCreateModal() {
 
             {step === 'task' && (
               <>
-                <input
+                <Input
+                  size="lg"
                   required
                   data-testid="quick-create-task-title"
                   value={titleInput}
                   onChange={(e) => setTitleInput(e.target.value)}
                   placeholder={t('quickCreate.taskTitlePlaceholder')}
-                  className={FIELD_CLS}
                 />
                 <SegmentedPill
                   size="xs"
@@ -195,47 +189,55 @@ export function QuickCreateModal() {
                     { value: 'p3', label: 'P3' },
                   ]}
                 />
-                <textarea
+                <Textarea
                   rows={2}
                   value={notesInput}
                   onChange={(e) => setNotesInput(e.target.value)}
                   placeholder={t('quickCreate.notesOptional')}
-                  className="w-full resize-none rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5 text-xs text-[var(--ink)] focus:border-[var(--line-strong)] focus:outline-none"
+                  className="resize-none"
                 />
               </>
             )}
 
             {step === 'topic' && (
               <>
-                <input
+                <Input
+                  size="lg"
                   required
                   data-testid="quick-create-topic-name"
                   value={titleInput}
                   onChange={(e) => setTitleInput(e.target.value)}
                   placeholder={t('quickCreate.topicNamePlaceholder')}
-                  className={FIELD_CLS}
                 />
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {PAPER_SWATCHES.map((swatch) => (
-                    <button
-                      key={swatch.id}
-                      type="button"
-                      onClick={() => setTopicColor(swatch.hex)}
-                      aria-label={locale === 'zh-CN' ? swatch.zh : swatch.en}
-                      className={`h-5 w-5 rounded-full border cursor-pointer ${
-                        topicColor === swatch.hex ? 'ring-2 ring-[var(--focus-ring)]' : 'border-black/15'
-                      }`}
-                      style={{ backgroundColor: swatch.hex }}
-                    />
-                  ))}
+                <div className="flex flex-wrap items-center gap-2 py-0.5">
+                  {PAPER_SWATCHES.map((swatch) => {
+                    const selected = topicColor === swatch.hex
+                    return (
+                      <button
+                        key={swatch.id}
+                        type="button"
+                        onClick={() => setTopicColor(swatch.hex)}
+                        aria-label={locale === 'zh-CN' ? swatch.zh : swatch.en}
+                        aria-pressed={selected}
+                        className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border transition-transform hover:scale-105 motion-reduce:transition-none ${
+                          selected
+                            ? 'border-transparent ring-2 ring-[var(--focus-ring)] ring-offset-2 ring-offset-[var(--bg-surface)]'
+                            : 'border-black/15'
+                        }`}
+                        style={{ backgroundColor: swatch.hex }}
+                      >
+                        {selected && <Check className="h-3 w-3 text-white" strokeWidth={2.5} />}
+                      </button>
+                    )
+                  })}
                 </div>
-                <input
+                <Input
+                  size="lg"
                   type="url"
                   data-testid="quick-create-topic-watch-url"
                   value={urlInput}
                   onChange={(e) => setUrlInput(e.target.value)}
                   placeholder={t('quickCreate.researchUrlOptional')}
-                  className={FIELD_CLS}
                 />
                 {urlInput.trim() && (
                   <SegmentedPill
@@ -251,41 +253,42 @@ export function QuickCreateModal() {
 
             {step === 'project' && (
               <>
-                <input
+                <Input
+                  size="lg"
                   required
                   data-testid="quick-create-project-name"
                   value={titleInput}
                   onChange={(e) => setTitleInput(e.target.value)}
                   placeholder={t('quickCreate.projectNamePlaceholder')}
-                  className={FIELD_CLS}
                 />
-                <textarea
+                <Textarea
                   rows={2}
                   value={notesInput}
                   onChange={(e) => setNotesInput(e.target.value)}
                   placeholder={t('quickCreate.notesOptional')}
-                  className="w-full resize-none rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5 text-xs text-[var(--ink)] focus:border-[var(--line-strong)] focus:outline-none"
+                  className="resize-none"
                 />
               </>
             )}
 
             {step === 'smart_folder' && (
               <>
-                <input
+                <Input
+                  size="lg"
                   required
                   data-testid="quick-create-smart-name"
                   value={titleInput}
                   onChange={(e) => setTitleInput(e.target.value)}
                   placeholder={t('quickCreate.smartNamePlaceholder')}
-                  className={FIELD_CLS}
                 />
-                <input
+                <Input
+                  size="lg"
+                  mono
                   required
                   data-testid="quick-create-smart-query"
                   value={smartQuery}
                   onChange={(e) => setSmartQuery(e.target.value)}
                   placeholder={t('quickCreate.smartQueryPlaceholder')}
-                  className={`${FIELD_CLS} font-mono`}
                 />
               </>
             )}

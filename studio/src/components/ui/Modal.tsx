@@ -44,7 +44,7 @@ export function Modal({
 
   const modalNode = (
     <div
-      className="fixed inset-0 z-[75] flex items-center justify-center bg-black/35 p-4 backdrop-blur-[6px]"
+      className="weft-backdrop-enter fixed inset-0 z-[75] flex items-center justify-center bg-black/35 p-4 backdrop-blur-[6px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
@@ -55,9 +55,9 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`weft-glass-float w-full ${widthClass} overflow-hidden rounded-[var(--radius-overlay,18px)] border border-[var(--line-strong)] transition-[opacity,transform] duration-[var(--dur-popover)] ease-[var(--ease-spring)] motion-reduce:transition-none outline-none`}
+        className={`weft-glass-float weft-modal-enter w-full ${widthClass} overflow-hidden rounded-[var(--radius-overlay,18px)] border border-[var(--line-strong)] outline-none`}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-[var(--line)] px-5 py-3.5">
+        <div className="flex items-start justify-between gap-3 border-b border-[var(--line)] bg-[var(--bg-surface)]/55 px-5 py-3.5">
           <div className="min-w-0">
             <h2 id={titleId} className="text-sm font-semibold tracking-tight text-[var(--ink)]">
               {title}

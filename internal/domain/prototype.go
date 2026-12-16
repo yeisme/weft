@@ -253,3 +253,119 @@ type PrototypeAnnotation struct {
 	CreatedAt          time.Time        `json:"created_at"`
 	UpdatedAt          time.Time        `json:"updated_at"`
 }
+
+// ScreenRuntimeError records a real JS error or promise rejection captured inside the live preview stage.
+type ScreenRuntimeError struct {
+	Kind    string `json:"kind"` // "error" | "unhandledrejection"
+	Message string `json:"message"`
+	Line    int    `json:"line,omitempty"`
+	Col     int    `json:"col,omitempty"`
+}
+
+// ScreenElementRef pinpoints a DOM element surfaced by live rendered observation.
+type ScreenElementRef struct {
+	Selector string `json:"selector"`
+	Label    string `json:"label,omitempty"`
+	Detail   string `json:"detail,omitempty"`
+}
+
+// ScreenContrastSample captures computed foreground/background WCAG contrast from the rendered DOM.
+type ScreenContrastSample struct {
+	Selector   string  `json:"selector"`
+	Text       string  `json:"text,omitempty"`
+	Foreground string  `json:"foreground"`
+	Background string  `json:"background"`
+	Ratio      float64 `json:"ratio"`
+	PassesAA   bool    `json:"passes_aa"`
+}
+
+// ScreenObservation holds a real rendered DOM and runtime telemetry snapshot for a prototype screen.
+type ScreenObservation struct {
+	Device             string                 `json:"device,omitempty"`
+	PreviewState       string                 `json:"preview_state,omitempty"`
+	ViewportWidth      int                    `json:"viewport_width"`
+	ViewportHeight     int                    `json:"viewport_height"`
+	ScrollWidth        int                    `json:"scroll_width"`
+	ScrollHeight       int                    `json:"scroll_height"`
+	HorizontalOverflow bool                   `json:"horizontal_overflow"`
+	OverflowSelectors  []string               `json:"overflow_selectors,omitempty"`
+	RuntimeErrors      []ScreenRuntimeError   `json:"runtime_errors,omitempty"`
+	BrokenImages       []ScreenElementRef     `json:"broken_images,omitempty"`
+	UnlabeledControls  []ScreenElementRef     `json:"unlabeled_controls,omitempty"`
+	ContrastSamples    []ScreenContrastSample `json:"contrast_samples,omitempty"`
+	NavTargets         []string               `json:"nav_targets,omitempty"`
+	Headings           []string               `json:"headings,omitempty"`
+	InteractiveCount   int                    `json:"interactive_count"`
+	VisibleTextSample  string                 `json:"visible_text_sample,omitempty"`
+	ObservedAt         time.Time              `json:"observed_at"`
+}
+
+// ScreenStaticSummary summarizes structural properties extracted from screen HTML.
+type ScreenStaticSummary struct {
+	HTMLBytes            int      `json:"html_bytes"`
+	HasViewportMeta      bool     `json:"has_viewport_meta"`
+	UsesDesignTokens     bool     `json:"uses_design_tokens"`
+	ExternalScriptCount  int      `json:"external_script_count"`
+	ExternalStyleCount   int      `json:"external_style_count"`
+	ImageCount           int      `json:"image_count"`
+	MissingAltCount      int      `json:"missing_alt_count"`
+	UnlabeledButtonCount int      `json:"unlabeled_button_count"`
+	Headings             []string `json:"headings,omitempty"`
+	NavTargets           []string `json:"nav_targets,omitempty"`
+	TweaksCount          int      `json:"tweaks_count"`
+}
+
+// ScreenObservationReport combines static structure, live browser telemetry, critique, and open review pins.
+type ScreenObservationReport struct {
+	PrototypeID          string                `json:"prototype_id"`
+	ScreenID             string                `json:"screen_id"`
+	ScreenTitle          string                `json:"screen_title"`
+	ScreenSlug           string                `json:"screen_slug"`
+	Revision             int64                 `json:"revision"`
+	LiveObservation      *ScreenObservation    `json:"live_observation,omitempty"`
+	LiveObservationRev   int64                 `json:"live_observation_revision,omitempty"`
+	LiveObservationStale bool                  `json:"live_observation_stale,omitempty"`
+	StaticSummary        ScreenStaticSummary   `json:"static_summary"`
+	Critique             CritiqueReport        `json:"critique"`
+	QueuedAnnotations    []PrototypeAnnotation `json:"queued_annotations,omitempty"`
+}
+
+// ScreenEditPatch describes a single surgical text replacement inside a screen's HTML.
+type ScreenEditPatch struct {
+	OldText    string `json:"old_text"`
+	NewText    string `json:"new_text"`
+	ReplaceAll bool   `json:"replace_all,omitempty"`
+}
+
+// ScreenAutoFixResult reports the exact before/after proof of a deterministic self-healing pass.
+type ScreenAutoFixResult struct {
+	Screen              PrototypeScreen   `json:"screen"`
+	Revision            PrototypeRevision `json:"revision"`
+	BeforeScore         float64           `json:"before_score"`
+	AfterScore          float64           `json:"after_score"`
+	BeforeCritique      CritiqueReport    `json:"before_critique"`
+	AfterCritique       CritiqueReport    `json:"after_critique"`
+	AppliedFixes        []string          `json:"applied_fixes"`
+	RemainingIssues     []CritiqueIssue   `json:"remaining_issues"`
+	ResolvedAnnotations int64             `json:"resolved_annotations,omitempty"`
+}
+
+// ScreenDiffLine represents one unified diff row between two prototype screen revisions.
+type ScreenDiffLine struct {
+	Kind    string `json:"kind"` // "context" | "add" | "del"
+	OldLine int    `json:"old_line,omitempty"`
+	NewLine int    `json:"new_line,omitempty"`
+	Text    string `json:"text"`
+}
+
+// ScreenRevisionDiff captures a compact line-level diff between two revisions of a screen.
+type ScreenRevisionDiff struct {
+	PrototypeID  string           `json:"prototype_id"`
+	ScreenID     string           `json:"screen_id"`
+	FromRevNo    int64            `json:"from_revision_no"`
+	ToRevNo      int64            `json:"to_revision_no"`
+	AddedLines   int              `json:"added_lines"`
+	RemovedLines int              `json:"removed_lines"`
+	Truncated    bool             `json:"truncated,omitempty"`
+	Lines        []ScreenDiffLine `json:"lines"`
+}

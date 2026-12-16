@@ -1,0 +1,10 @@
+{
+  "chunk": {
+    "key_hex": "3031323334353637383961626364656630313233343536373839616263646566",
+    "object_id": "00112233445566778899aabbccddeeff",
+    "index": 0,
+    "count": 1,
+    "plaintext": "golden chunk",
+    "ciphertext_hex": "a91ccd65776d7f3b8758efe3878b1bab91d9180ab31f8f753e207fbe"
+  }
+}

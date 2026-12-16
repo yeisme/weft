@@ -8,6 +8,7 @@ export type OverflowActionId =
   | 'typography'
   | 'assets'
   | 'sync'
+  | 'toPrototype'
   | 'export'
   | 'exportModal'
   | 'find'

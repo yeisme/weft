@@ -10,7 +10,10 @@ import {
   patchProjectShare,
   type ProjectShareDTO,
 } from '../../api/endpoints/shares'
+import { Button } from '../../components/ui/Button'
+import { Checkbox } from '../../components/ui/Checkbox'
 import { CustomSelect } from '../../components/ui/CustomSelect'
+import { Input } from '../../components/ui/Input'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
@@ -160,11 +163,11 @@ export function BuildShareModal({
       aria-label={isZh ? '分享只读链接' : 'Share Read-Only Link'}
       data-testid="build-share-modal"
       onClick={onClose}
-      className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
+      className="weft-backdrop-enter fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-black/35 p-4 backdrop-blur-[6px]"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[86dvh] w-full max-w-lg flex-col overflow-hidden rounded-[16px] border border-[var(--line-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-float)]"
+        className="weft-glass-float weft-modal-enter flex max-h-[86dvh] w-full max-w-lg flex-col overflow-hidden rounded-[var(--radius-overlay,18px)] border border-[var(--line-strong)]"
       >
         <div className="flex items-start justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
           <div className="min-w-0">
@@ -231,49 +234,42 @@ export function BuildShareModal({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--ink-2)]">
-                <label className="inline-flex cursor-pointer items-center gap-1.5">
-                  <input
-                    type="checkbox"
-                    checked={showToc}
-                    onChange={(e) => setShowToc(e.target.checked)}
-                    className="h-3.5 w-3.5 rounded accent-[var(--signal)]"
-                  />
-                  <span>{isZh ? '显示浮动目录 / TOC' : 'Show Outline & TOC'}</span>
-                </label>
-                <label className="inline-flex cursor-pointer items-center gap-1.5">
-                  <input
-                    type="checkbox"
-                    checked={allowDownload}
-                    onChange={(e) => setAllowDownload(e.target.checked)}
-                    className="h-3.5 w-3.5 rounded accent-[var(--signal)]"
-                  />
-                  <span>{isZh ? '允许下载 .md 源码' : 'Allow .md download'}</span>
-                </label>
+              <div className="flex flex-wrap items-center gap-4 text-[11px] text-[var(--ink-2)]">
+                <Checkbox
+                  tone="signal"
+                  checked={showToc}
+                  onCheckedChange={setShowToc}
+                  label={isZh ? '显示浮动目录 / TOC' : 'Show Outline & TOC'}
+                />
+                <Checkbox
+                  tone="signal"
+                  checked={allowDownload}
+                  onCheckedChange={setAllowDownload}
+                  label={isZh ? '允许下载 .md 源码' : 'Allow .md download'}
+                />
               </div>
 
               <div className="flex items-center gap-2 pt-0.5">
-                <div className="relative flex-1">
-                  <Lock className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-[var(--ink-3)]" />
-                  <input
-                    type="text"
-                    data-testid="share-passcode-input"
-                    value={passcode}
-                    onChange={(e) => setPasscode(e.target.value)}
-                    placeholder={isZh ? '可选访问口令（4-32 位，留空则公开）' : 'Optional passcode (4-32 chars)'}
-                    className="weft-bare-input h-8 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] pr-2.5 pl-7 text-[11px] text-[var(--ink)] placeholder:text-[var(--ink-3)]"
-                  />
-                </div>
-                <button
-                  type="button"
+                <Input
+                  type="text"
+                  data-testid="share-passcode-input"
+                  value={passcode}
+                  onChange={(e) => setPasscode(e.target.value)}
+                  leadingIcon={<Lock className="h-3 w-3" />}
+                  placeholder={isZh ? '可选访问口令（4-32 位，留空则公开）' : 'Optional passcode (4-32 chars)'}
+                  wrapperClassName="flex-1"
+                />
+                <Button
+                  size="md"
+                  variant="primary"
                   data-testid="build-share-create-btn"
                   disabled={creating}
                   onClick={() => void handleCreate()}
-                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-[8px] bg-[var(--accent)] px-3 text-[11px] font-semibold text-[var(--accent-fg)] transition-opacity hover:opacity-90 disabled:opacity-40 cursor-pointer"
+                  className="shrink-0"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>{creating ? (isZh ? '生成中…' : 'Creating…') : (isZh ? '创建链接' : 'Create Link')}</span>
-                </button>
+                </Button>
               </div>
             </div>
           )}

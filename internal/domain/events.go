@@ -32,6 +32,7 @@ const (
 	EventPrototypeUpdated    EventType = "prototype.updated"
 	EventDesignSystemUpdated EventType = "design_system.updated"
 	EventPlaybookUpdated     EventType = "playbook.updated"
+	EventShareProgress       EventType = "share.progress"
 )
 
 // Event is a sequenced domain event broadcast over SSE with Last-Event-ID support.

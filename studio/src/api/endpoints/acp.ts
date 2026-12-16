@@ -92,6 +92,14 @@ export interface AcpAgentHealthResponse {
   agent?: AcpAgentDTO
 }
 
+export interface AgentToolCallDTO {
+  tool: string
+  args_summary?: string
+  status?: string
+  duration_ms?: number
+  result_preview?: string
+}
+
 export interface AgentMessageDTO {
   id: string
   session_id: string
@@ -102,6 +110,7 @@ export interface AgentMessageDTO {
   duration_ms?: number
   provider_mode?: string
   proposals?: SkillProposalDTO[]
+  tool_calls?: AgentToolCallDTO[]
   run_id?: string
   created_at: string
 }
@@ -122,6 +131,16 @@ export interface AgentSessionDTO {
   messages?: AgentMessageDTO[]
 }
 
+export interface WorkspaceContextDTO {
+  route?: string
+  project_id?: string
+  prototype_id?: string
+  screen_id?: string
+  canvas_board_id?: string
+  topic_id?: string
+  selected_asset_ids?: string[]
+}
+
 export interface CreateAgentSessionRequest {
   agent_id?: string
   agent_slug?: string
@@ -131,6 +150,7 @@ export interface CreateAgentSessionRequest {
   query?: string
   locale?: StudioLocale
   headless?: boolean
+  workspace_context?: WorkspaceContextDTO
 }
 
 export interface PromptAgentSessionRequest {
@@ -143,6 +163,7 @@ export interface PromptAgentSessionRequest {
   project_id?: string
   query?: string
   skill_slug?: string
+  workspace_context?: WorkspaceContextDTO
 }
 
 export interface PromptAgentSessionResponse {

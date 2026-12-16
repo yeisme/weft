@@ -7,6 +7,7 @@ import {
   Hash,
   Layers,
   LayoutGrid,
+  LayoutTemplate,
 } from 'lucide-react'
 import {
   normalizeSearchEntityKind,
@@ -62,6 +63,8 @@ function renderKindIcon(kind: SearchEntityKind) {
       return <LayoutGrid className="h-4 w-4 text-[var(--star)]" />
     case 'project':
       return <Hammer className="h-4 w-4 text-[var(--signal)]" />
+    case 'prototype':
+      return <LayoutTemplate className="h-4 w-4 text-[var(--signal)]" />
     case 'digest':
       return <BookOpen className="h-4 w-4 text-[var(--ink-2)]" />
     case 'tag':
@@ -76,6 +79,7 @@ function kindBadgeTone(kind: SearchEntityKind): BadgeTone {
     case 'task':
       return 'ok'
     case 'project':
+    case 'prototype':
       return 'signal'
     case 'topic':
       return 'star'
@@ -147,6 +151,8 @@ export function SearchResultCard({
         return t('search.entityTopic')
       case 'project':
         return t('search.entityProject')
+      case 'prototype':
+        return locale === 'zh-CN' ? '原型' : 'Prototype'
       case 'digest':
         return t('search.entityDigest')
       case 'tag':

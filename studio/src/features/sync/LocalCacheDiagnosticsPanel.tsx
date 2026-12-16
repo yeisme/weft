@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Activity, Database, RefreshCw, Trash2 } from 'lucide-react'
+import { Button } from '../../components/ui/Button'
 import { useM20ShellAiT } from '../../i18n/m20ShellAiCopy'
 import { useUIStore } from '../../state/ui'
 
@@ -104,42 +105,45 @@ export function LocalCacheDiagnosticsPanel() {
   return (
     <section
       data-testid="sync-diagnostics-panel"
-      className="rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
+      className="rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--bg-surface)] p-4 sm:p-5 shadow-[var(--specular-top),var(--shadow-card)]"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ink)]">
           <Database className="h-4 w-4 text-[var(--signal)]" />
           <span>{t('diagTitle')}</span>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            size="xs"
+            pill
+            variant="secondary"
             data-testid="diag-refresh-btn"
             onClick={refreshStats}
-            className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--line)] px-2.5 text-[11px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
           >
             <RefreshCw className="h-3 w-3" />
             <span>{t('diagRefreshBtn')}</span>
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            size="xs"
+            pill
+            variant="secondary"
             data-testid="diag-ping-btn"
-            disabled={pinging}
+            loading={pinging}
             onClick={() => void handlePing()}
-            className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--line)] px-2.5 text-[11px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:opacity-50 cursor-pointer"
           >
-            <Activity className="h-3 w-3" />
+            {!pinging && <Activity className="h-3 w-3" />}
             <span>{t('diagPingBtn')}</span>
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            size="xs"
+            pill
+            variant="danger"
             data-testid="diag-clear-media-btn"
             onClick={() => void handleClearMediaCache()}
-            className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--line)] px-2.5 text-[11px] text-[var(--danger)] hover:bg-[var(--danger-bg)] cursor-pointer"
           >
             <Trash2 className="h-3 w-3" />
             <span>{t('diagClearMediaBtn')}</span>
-          </button>
+          </Button>
         </div>
       </div>
 

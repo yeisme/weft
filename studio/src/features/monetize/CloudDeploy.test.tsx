@@ -325,19 +325,13 @@ describe('CloudDeploy (/monetize Cloud Deploy tab, Vercel/Cloudflare fast auth, 
   })
 
 
-  it('patches hide_branding and custom_footer for an active Pro license', async () => {
+  it('patches hide_branding and custom_footer for an branding settings', async () => {
     const calls: Array<{ method: string; url: string; body?: unknown }> = []
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input)
       const method = init?.method || 'GET'
       const body = init?.body && typeof init.body === 'string' ? JSON.parse(init.body) : undefined
       calls.push({ method, url, body })
-      if (url === '/api/v1/license/status') {
-        return Response.json({
-          limits: { max_sync_peers: 10, max_research_watches: 20, max_workspaces: 10, remote_acp: true, white_label_branding: true },
-          usage: { sync_peers: 0, research_watches: 0, workspaces: 1, remote_acp_nodes: 0 },
-        })
-      }
       if (url === '/api/v1/projects/prj_01' && method === 'PATCH') return Response.json({ ...BRANDING_PROJECT, ...body })
       return Response.json({ items: [] })
     })

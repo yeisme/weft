@@ -151,6 +151,14 @@ export function StudioRoutes() {
           }
         />
         <Route
+          path="/share"
+          element={
+            <Suspense fallback={<RouteFallback />}>
+              <MonetizePage />
+            </Suspense>
+          }
+        />
+        <Route
           path="/insights"
           element={
             <Suspense fallback={<RouteFallback />}>

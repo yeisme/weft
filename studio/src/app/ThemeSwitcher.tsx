@@ -140,7 +140,7 @@ export function ThemeSwitcher({
             data-testid="theme-switcher-popover"
             data-popover-open="true"
             style={{ position: 'fixed', top: popoverPos.top, left: popoverPos.left, zIndex: 80 }}
-            className="weft-glass-float w-[336px] max-w-[calc(100vw-24px)] rounded-[var(--radius-card,14px)] border border-[var(--line-strong)] p-2.5 shadow-[var(--shadow-float)]"
+            className="weft-glass-float weft-popover-enter w-[336px] max-w-[calc(100vw-24px)] rounded-[var(--radius-card,14px)] border border-[var(--line-strong)] p-2.5"
           >
             <div className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-3)]">
               {t('theme.selectorTitle')}

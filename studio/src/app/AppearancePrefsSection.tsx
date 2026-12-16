@@ -1,3 +1,4 @@
+import { Switch } from '../components/ui/Switch'
 import { useM20ShellAiT } from '../i18n/m20ShellAiCopy'
 import { useUIStore, type FontPairing } from '../state/ui'
 
@@ -50,24 +51,14 @@ export function AppearancePrefsSection() {
 
       <div className="flex items-center justify-between px-1">
         <span className="text-[11px] text-[var(--ink-2)]">{t('reducedMotionLabel')}</span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={reducedMotion}
-          data-testid="reduced-motion-toggle"
-          onClick={() => setReducedMotion(!reducedMotion)}
-          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
-            reducedMotion
-              ? 'border-[var(--accent)] bg-[var(--accent)]'
-              : 'border-[var(--line-strong)] bg-[var(--bg-well)]'
-          }`}
-        >
-          <span
-            className={`inline-block h-3.5 w-3.5 rounded-full bg-[var(--bg-surface)] shadow-xs transition-transform ${
-              reducedMotion ? 'translate-x-4' : 'translate-x-0.5'
-            }`}
-          />
-        </button>
+        <Switch
+          size="md"
+          tone="accent"
+          checked={reducedMotion}
+          ariaLabel={t('reducedMotionLabel')}
+          dataTestId="reduced-motion-toggle"
+          onCheckedChange={setReducedMotion}
+        />
       </div>
     </div>
   )

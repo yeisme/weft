@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { useMemo, useRef, useState, type Ref } from 'react'
 import { Camera, ChevronDown, ImagePlus, Smile } from 'lucide-react'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { CreatorProjectDTO } from '../../api/types.gen'
@@ -87,9 +87,8 @@ export function ProjectCoverBanner({
   const coverSrc = cssCover ? undefined : rawCoverSrc
   const imageAssets = (project.assets ?? []).filter((a) => a.asset?.blob?.media_kind === 'image')
   const gradient = pickCoverGradient(project.id + project.slug)
-  const [failedCoverSrc, setFailedCoverSrc] = useState<string | null>(null)
-  useEffect(() => setFailedCoverSrc(null), [coverSrc])
-  const hasCover = Boolean(coverSrc && coverSrc !== failedCoverSrc)
+  const [failedCover, setFailedCover] = useState<{ src: string; failed: boolean } | null>(null)
+  const hasCover = Boolean(coverSrc && !(failedCover?.failed && failedCover.src === coverSrc))
 
   const nudge = (e: React.KeyboardEvent) => {
     if (readOnly) return
@@ -120,7 +119,7 @@ export function ProjectCoverBanner({
               data-testid="build-cover-image"
               draggable={false}
               style={{ objectPosition: `center ${coverY}%` }}
-              onError={() => setFailedCoverSrc(coverSrc ?? null)}
+              onError={() => coverSrc && setFailedCover({ src: coverSrc, failed: true })}
               className="h-full w-full object-cover"
             />
           </div>

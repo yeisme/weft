@@ -1,8 +1,10 @@
-import { ChevronDown, Shield } from 'lucide-react'
+import { Shield } from 'lucide-react'
 import type { AcpAgentKind, AcpSandboxMode } from '../../api/endpoints/acp'
 import type { RemoteAcpNodeDTO, RemoteEngineDTO } from '../../api/endpoints/remoteAcp'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
+import { Disclosure } from '../../components/ui/Disclosure'
+import { Input } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
 import { useI18n } from '../../i18n'
 
@@ -74,14 +76,13 @@ export function AgentEditModal({
     >
       <form onSubmit={onSubmit} className="space-y-3 text-xs">
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">
+          <label className="mb-1.5 block text-[11px] font-medium text-[var(--ink-2)]">
             {t('agentMgr.fieldName')}
           </label>
-          <input
+          <Input
             required
             value={form.name}
             onChange={(e) => onChange((f) => ({ ...f, name: e.target.value }))}
-            className="h-8 w-full rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 text-xs focus:border-[var(--line-strong)] focus:outline-none"
           />
         </div>
 
@@ -168,69 +169,69 @@ export function AgentEditModal({
         ) : form.kind !== 'byok' ? (
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">
+              <label className="mb-1.5 block text-[11px] font-medium text-[var(--ink-2)]">
                 {t('agentMgr.fieldCommand')}
               </label>
-              <input
+              <Input
+                mono
                 value={form.command}
                 onChange={(e) => onChange((f) => ({ ...f, command: e.target.value }))}
                 placeholder="claude"
-                className="h-8 w-full rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 font-mono text-xs focus:border-[var(--line-strong)] focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">
+              <label className="mb-1.5 block text-[11px] font-medium text-[var(--ink-2)]">
                 {t('agentMgr.fieldArgs')}
               </label>
-              <input
+              <Input
+                mono
                 value={form.argsText}
                 onChange={(e) => onChange((f) => ({ ...f, argsText: e.target.value }))}
                 placeholder="-p --output-format stream-json"
-                className="h-8 w-full rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 font-mono text-xs focus:border-[var(--line-strong)] focus:outline-none"
               />
             </div>
           </div>
         ) : null}
 
         {/* Collapsible Advanced Security Section */}
-        <details className="rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2">
-          <summary className="flex items-center justify-between text-[11px] font-medium text-[var(--ink-2)] cursor-pointer">
-            <span className="inline-flex items-center gap-1.5">
-              <Shield className="h-3.5 w-3.5 text-[var(--ink-3)]" />
-              <span>{t('agentMgr.advancedSecurity')}</span>
-            </span>
-            <ChevronDown className="h-3.5 w-3.5 text-[var(--ink-3)]" />
-          </summary>
-          <div className="mt-2.5 space-y-2.5">
+        <Disclosure
+          variant="card"
+          icon={<Shield className="h-3.5 w-3.5" />}
+          label={t('agentMgr.advancedSecurity')}
+        >
+          <div className="space-y-2.5">
             <div>
               <label className="mb-1 block text-[11px] text-[var(--ink-2)]">
                 {t('agentMgr.fieldWorkdir')}
               </label>
-              <input
+              <Input
+                size="sm"
+                mono
                 value={form.workdir}
                 onChange={(e) => onChange((f) => ({ ...f, workdir: e.target.value }))}
-                className="h-7 w-full rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 font-mono text-[11px] focus:border-[var(--line-strong)] focus:outline-none"
               />
             </div>
             <div>
               <label className="mb-1 block text-[11px] text-[var(--ink-2)]">
                 {t('agentMgr.fieldAllowedDirs')}
               </label>
-              <input
+              <Input
+                size="sm"
+                mono
                 value={form.allowedDirsText}
                 onChange={(e) => onChange((f) => ({ ...f, allowedDirsText: e.target.value }))}
-                className="h-7 w-full rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 font-mono text-[11px] focus:border-[var(--line-strong)] focus:outline-none"
               />
             </div>
             <div>
               <label className="mb-1 block text-[11px] text-[var(--ink-2)]">
                 {t('agentMgr.fieldEnvAllowlist')}
               </label>
-              <input
+              <Input
+                size="sm"
+                mono
                 value={form.envAllowlistText}
                 onChange={(e) => onChange((f) => ({ ...f, envAllowlistText: e.target.value }))}
                 placeholder="OPENAI_API_KEY, ANTHROPIC_API_KEY"
-                className="h-7 w-full rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 font-mono text-[11px] focus:border-[var(--line-strong)] focus:outline-none"
               />
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -238,7 +239,9 @@ export function AgentEditModal({
                 <label className="mb-1 block text-[11px] text-[var(--ink-2)]">
                   {t('agentMgr.fieldConcurrency')}
                 </label>
-                <input
+                <Input
+                  size="sm"
+                  mono
                   type="number"
                   min={1}
                   max={8}
@@ -246,14 +249,16 @@ export function AgentEditModal({
                   onChange={(e) =>
                     onChange((f) => ({ ...f, maxConcurrency: Number(e.target.value) || 2 }))
                   }
-                  className="h-7 w-full rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 font-mono text-[11px] tabular-nums focus:border-[var(--line-strong)] focus:outline-none"
+                  className="tabular-nums"
                 />
               </div>
               <div>
                 <label className="mb-1 block text-[11px] text-[var(--ink-2)]">
                   {t('agentMgr.fieldTimeout')}
                 </label>
-                <input
+                <Input
+                  size="sm"
+                  mono
                   type="number"
                   min={10}
                   max={900}
@@ -261,12 +266,12 @@ export function AgentEditModal({
                   onChange={(e) =>
                     onChange((f) => ({ ...f, timeoutSec: Number(e.target.value) || 120 }))
                   }
-                  className="h-7 w-full rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 font-mono text-[11px] tabular-nums focus:border-[var(--line-strong)] focus:outline-none"
+                  className="tabular-nums"
                 />
               </div>
             </div>
           </div>
-        </details>
+        </Disclosure>
 
         <div className="flex justify-end gap-2 pt-1">
           <Button variant="ghost" onClick={onClose}>

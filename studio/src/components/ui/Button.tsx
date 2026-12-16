@@ -14,13 +14,13 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'bg-[var(--accent)] text-[var(--accent-fg)] border-transparent shadow-xs hover:opacity-92',
+    'bg-[var(--accent)] text-[var(--accent-fg)] border-transparent shadow-[var(--shadow-card)] hover:opacity-92',
   secondary:
-    'bg-[var(--bg-surface)] text-[var(--ink)] border-[var(--line)] shadow-2xs hover:bg-[var(--bg-hover)] hover:border-[var(--line-strong)]',
+    'bg-[var(--bg-surface)] text-[var(--ink)] border-[var(--line-strong)]/80 shadow-[var(--specular-top),var(--shadow-card)] hover:bg-[var(--bg-elevated)] hover:border-[var(--line-control)] active:bg-[var(--bg-active)] aria-[pressed=true]:bg-[var(--bg-active)] aria-[pressed=true]:border-[var(--line-strong)]',
   ghost:
-    'bg-transparent text-[var(--ink-2)] border-transparent hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]',
+    'bg-transparent text-[var(--ink-2)] border-transparent hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] active:bg-[var(--bg-active)] aria-[pressed=true]:bg-[var(--bg-active)] aria-[pressed=true]:text-[var(--ink)]',
   danger:
-    'bg-[var(--danger-bg)] text-[var(--danger)] border-[var(--danger-border)] hover:opacity-92',
+    'bg-[var(--danger-bg)] text-[var(--danger)] border-[var(--danger-border)] hover:border-[var(--danger)]/50 hover:opacity-92',
 }
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {

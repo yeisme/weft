@@ -71,7 +71,7 @@ export function PinnedSpacesGrid({
     },
     {
       key: 'monetize',
-      to: '/monetize',
+      to: '/share',
       label: t('nav.monetize'),
       count: monetizedCount,
       active: isMonetizeActive,

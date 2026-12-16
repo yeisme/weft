@@ -1,18 +1,35 @@
-import type { InputHTMLAttributes, ReactNode } from 'react'
+import { useId, type InputHTMLAttributes, type ReactNode } from 'react'
 import { useMutation } from '@tanstack/react-query'
+import { Field as UiField, Input, PasswordInput } from '../../components/ui/Input'
 import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 
 export const inputClass =
-  'w-full min-w-0 rounded-[8px] border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs text-[var(--ink)] focus-visible:outline-[var(--signal)]'
+  'weft-field h-8 w-full min-w-0 rounded-[var(--radius-control,10px)] px-2.5 text-xs'
 export const cardClass =
-  'min-w-0 space-y-3 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 shadow-[var(--shadow-card)]'
+  'min-w-0 space-y-3.5 rounded-[var(--radius-card,14px)] border border-[var(--line)] bg-[var(--bg-surface)] p-4 sm:p-5 shadow-[var(--specular-top),var(--shadow-card)]'
 export const metaClass = 'break-words text-xs text-[var(--ink-2)]'
 
-export function Card({ title, children }: { title: string; children: ReactNode }) {
+export function Card({
+  title,
+  subtitle,
+  action,
+  children,
+}: {
+  title: string
+  subtitle?: string
+  action?: ReactNode
+  children: ReactNode
+}) {
   return (
     <section aria-label={title} className={cardClass}>
-      <h2 className="text-sm font-semibold">{title}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold tracking-tight text-[var(--ink)]">{title}</h2>
+          {subtitle && <p className="mt-0.5 text-xs text-[var(--ink-2)]">{subtitle}</p>}
+        </div>
+        {action}
+      </div>
       {children}
     </section>
   )
@@ -20,13 +37,30 @@ export function Card({ title, children }: { title: string; children: ReactNode }
 
 export function Field({
   label,
+  hint,
+  mono,
+  trailing,
+  wrapperClassName = 'flex-1 min-w-0',
+  type,
+  id,
   ...props
-}: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
+}: Omit<InputHTMLAttributes<HTMLInputElement>, 'size'> & {
+  label: string
+  hint?: ReactNode
+  mono?: boolean
+  trailing?: ReactNode
+  wrapperClassName?: string
+}) {
+  const autoId = useId()
+  const fieldId = id ?? autoId
   return (
-    <label className="grid min-w-0 gap-1 text-xs text-[var(--ink-2)]">
-      {label}
-      <input className={inputClass} {...props} />
-    </label>
+    <UiField label={label} htmlFor={fieldId} hint={hint} className={wrapperClassName}>
+      {type === 'password' ? (
+        <PasswordInput id={fieldId} mono={mono} {...props} />
+      ) : (
+        <Input id={fieldId} type={type} mono={mono} trailing={trailing} {...props} />
+      )}
+    </UiField>
   )
 }
 

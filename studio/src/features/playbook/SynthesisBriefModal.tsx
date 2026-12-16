@@ -5,6 +5,8 @@ import { ArrowUpRight, Check, Copy, Sparkles } from 'lucide-react'
 import { synthesizePlaybook } from '../../api/endpoints/playbook'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
+import { Checkbox } from '../../components/ui/Checkbox'
+import { Input } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
 import { host } from '../../host'
 import { useI18nStore } from '../../i18n'
@@ -52,42 +54,38 @@ export function SynthesisBriefModal({
       <div data-testid="pb-synth-modal" className="space-y-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--ink-2)]">
+            <label className="mb-1.5 block text-[11px] font-medium text-[var(--ink-2)]">
               {t('pb.synthTagLabel')}
             </label>
-            <input
+            <Input
               type="text"
+              mono
               data-testid="pb-synth-tag-input"
               value={tag}
               onChange={(e) => setTag(e.target.value)}
               placeholder="feature:pricing"
-              className="h-8 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 font-mono text-xs text-[var(--ink)] outline-none"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--ink-2)]">
+            <label className="mb-1.5 block text-[11px] font-medium text-[var(--ink-2)]">
               {t('pb.synthQueryLabel')}
             </label>
-            <input
+            <Input
               type="text"
               data-testid="pb-synth-query-input"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="stage:curated"
-              className="h-8 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] outline-none"
             />
           </div>
         </div>
 
-        <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--ink-2)]">
-          <input
-            type="checkbox"
-            checked={saveAsBuild}
-            onChange={(e) => setSaveAsBuild(e.target.checked)}
-            className="accent-[var(--signal)]"
-          />
-          <span>{t('pb.synthSaveBuild')}</span>
-        </label>
+        <Checkbox
+          tone="signal"
+          checked={saveAsBuild}
+          onCheckedChange={setSaveAsBuild}
+          label={t('pb.synthSaveBuild')}
+        />
 
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>

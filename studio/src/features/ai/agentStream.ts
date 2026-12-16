@@ -5,7 +5,17 @@ import type { AgentChunkEventDTO, AgentStatusEventDTO } from '../../api/sse'
 import type { SkillProposalDTO } from '../../api/types.gen'
 import { useUIStore } from '../../state/ui'
 
-export interface StreamStep { id: string; label?: string; kind: 'step' | 'tool'; done: boolean }
+export interface StreamStep {
+  id: string
+  label?: string
+  kind: 'step' | 'tool'
+  done: boolean
+  toolName?: string
+  detail?: string
+  status?: string
+  durationMs?: number
+  outputPreview?: string
+}
 export interface StreamTurn {
   status: string
   steps: StreamStep[]
@@ -57,10 +67,26 @@ function freshTurn(qc: QueryClient, sid: string): StreamTurn {
 function mergeChunk(turn: StreamTurn, event: AgentChunkEventDTO): StreamTurn {
   const next = { ...turn, messageId: event.message_id || turn.messageId, runId: event.run_id || turn.runId }
   if (event.kind === 'step' || event.kind === 'tool') {
-    const label = event.step_label || event.tool_name || event.content || event.delta
-    const id = event.step_id || label || event.kind
-    const previous = next.steps.find((step) => step.id === id)
-    const step = { id, kind: event.kind as StreamStep['kind'], label: label || previous?.label, done: event.step_status === 'done' }
+    const isTool = event.kind === 'tool'
+    const meta = (event.metadata ?? {}) as Record<string, unknown>
+    const label = isTool
+      ? event.content || event.tool_name || event.delta
+      : event.step_label || event.tool_name || event.content || event.delta
+    const id = isTool
+      ? `tool-${next.steps.length}-${event.tool_name || 'call'}`
+      : event.step_id || label || event.kind
+    const previous = !isTool ? next.steps.find((step) => step.id === id) : undefined
+    const step: StreamStep = {
+      id,
+      kind: event.kind as StreamStep['kind'],
+      label: label || previous?.label,
+      done: isTool ? true : event.step_status === 'done',
+      toolName: event.tool_name,
+      detail: isTool ? event.content : undefined,
+      status: typeof meta.status === 'string' ? meta.status : undefined,
+      durationMs: typeof meta.duration_ms === 'number' ? meta.duration_ms : undefined,
+      outputPreview: typeof meta.output_preview === 'string' ? meta.output_preview : undefined,
+    }
     next.steps = previous ? next.steps.map((s) => s.id === id ? step : s) : [...next.steps, step]
   } else if (event.kind === 'text' || !event.kind) {
     next.text += event.delta ?? event.content ?? ''

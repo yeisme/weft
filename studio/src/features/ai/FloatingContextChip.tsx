@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { FileText, Music, X } from 'lucide-react'
+import { FileText, LayoutGrid, Layers, Music, X } from 'lucide-react'
 import type { AudioTrackDTO } from '../../api/endpoints/audio'
 import { useI18n } from '../../i18n'
 import { useAgentT } from '../../i18n/m18AgentCopy'
@@ -30,6 +30,8 @@ export function FloatingContextChip({
 }: FloatingContextChipProps) {
   const agentT = useAgentT()
   const activeBuildDocument = useUIStore((s) => s.activeBuildDocument)
+  const activePrototypeContext = useUIStore((s) => s.activePrototypeContext)
+  const activeCanvasBoardId = useUIStore((s) => s.activeCanvasBoardId)
   if (dismissed) return null
 
   let label: string | null = null
@@ -38,6 +40,12 @@ export function FloatingContextChip({
   if (selectedAssetTitle) {
     label = selectedAssetTitle
     prefix = <MiniAssetThumb src={selectedAssetThumbUrl} alt={selectedAssetTitle} />
+  } else if (activePrototypeContext) {
+    label = `${activePrototypeContext.prototypeTitle} · ${activePrototypeContext.screenTitle}`
+    prefix = <Layers className="h-3 w-3 shrink-0 text-[var(--signal)]" />
+  } else if (activeCanvasBoardId) {
+    label = `Canvas · ${activeCanvasBoardId}`
+    prefix = <LayoutGrid className="h-3 w-3 shrink-0 text-[var(--signal)]" />
   } else if (routeProjectId) {
     const docTitle =
       activeBuildDocument?.projectId === routeProjectId && activeBuildDocument.title.trim()

@@ -54,3 +54,37 @@ func TestCryptoRoundTripAndTamper(t *testing.T) {
 		t.Fatal("wrong code accepted")
 	}
 }
+
+func TestChunkRoundTripRejectsSwapDropAndTamper(t *testing.T) {
+	key := []byte("0123456789abcdef0123456789abcdef")
+	objectID := "00112233445566778899aabbccddeeff"
+	chunks := [][]byte{[]byte("first"), []byte("second"), []byte{}}
+	sealed := make([][]byte, len(chunks))
+	for i, plain := range chunks {
+		var err error
+		sealed[i], err = EncryptChunk(key, objectID, uint64(i), uint64(len(chunks)), plain)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := DecryptChunk(key, objectID, uint64(i), uint64(len(chunks)), sealed[i])
+		if err != nil || string(got) != string(plain) {
+			t.Fatalf("chunk %d decrypt = %q, %v", i, got, err)
+		}
+	}
+	if _, err := DecryptChunk(key, objectID, 1, uint64(len(chunks)), sealed[0]); err == nil {
+		t.Fatal("swapped chunk accepted")
+	}
+	if _, err := DecryptChunk(key, objectID, 0, uint64(len(chunks)), sealed[0][:len(sealed[0])-1]); err == nil {
+		t.Fatal("truncated chunk accepted")
+	}
+	sealed[1][0] ^= 1
+	if _, err := DecryptChunk(key, objectID, 1, uint64(len(chunks)), sealed[1]); err == nil {
+		t.Fatal("tampered chunk accepted")
+	}
+}
+
+func TestPackIDValidation(t *testing.T) {
+	if _, err := packBytes("0123456789abcdef0123456789abcdeg"); err == nil {
+		t.Fatal("non-hex pack id accepted")
+	}
+}

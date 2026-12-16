@@ -14,7 +14,9 @@ import {
 } from '../../api/endpoints/research'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
+import { Input, Textarea } from '../../components/ui/Input'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
+import { Switch } from '../../components/ui/Switch'
 import { useI18n } from '../../i18n'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { useUIStore } from '../../state/ui'
@@ -156,7 +158,7 @@ export function ResearchWatchModal({
       })
       onSaved?.(saved)
       onClose()
-    } catch (err) {
+    } catch {
       pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
       setSaving(false)
@@ -186,7 +188,7 @@ export function ResearchWatchModal({
   return createPortal(
     <div
       data-testid="research-watch-modal-backdrop"
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/35 p-4 backdrop-blur-[4px]"
+      className="weft-backdrop-enter fixed inset-0 z-[80] flex items-center justify-center bg-black/35 p-4 backdrop-blur-[6px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
@@ -195,7 +197,7 @@ export function ResearchWatchModal({
         role="dialog"
         aria-modal="true"
         data-testid="research-watch-modal"
-        className="w-full max-w-lg overflow-hidden rounded-[18px] border border-[var(--line-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-float)]"
+        className="weft-glass-float weft-modal-enter w-full max-w-lg overflow-hidden rounded-[var(--radius-overlay,18px)] border border-[var(--line-strong)]"
       >
         <div className="flex items-start justify-between gap-3 border-b border-[var(--line)] px-5 py-3.5">
           <div className="flex min-w-0 items-center gap-2">
@@ -242,11 +244,12 @@ export function ResearchWatchModal({
               </button>
             </div>
           )}
-          <label className="block space-y-1">
+          <label className="block space-y-1.5">
             <span className="text-[11px] font-medium text-[var(--ink-2)]">
               {st('research.fieldName')}
             </span>
-            <input
+            <Input
+              size="lg"
               autoFocus
               required
               disabled={readOnly}
@@ -254,51 +257,49 @@ export function ResearchWatchModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={st('research.fieldNamePlaceholder')}
-              className="h-9 w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)]"
             />
           </label>
 
-          <label className="block space-y-1">
+          <label className="block space-y-1.5">
             <span className="text-[11px] font-medium text-[var(--ink-2)]">
               {st('research.fieldUrls')}
             </span>
-            <textarea
+            <Textarea
               rows={3}
+              mono
               disabled={readOnly}
               data-testid="research-watch-urls-input"
               value={urlsText}
               onChange={(e) => setUrlsText(e.target.value)}
               placeholder={st('research.fieldUrlsPlaceholder')}
-              className="w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2 font-mono text-[11px] leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)]"
+              className="text-[11px]"
             />
           </label>
 
-          <label className="block space-y-1">
+          <label className="block space-y-1.5">
             <span className="text-[11px] font-medium text-[var(--ink-2)]">
               {st('research.fieldKeywords')}
             </span>
-            <input
+            <Input
               disabled={readOnly}
               data-testid="research-watch-keywords-input"
               value={keywordsText}
               onChange={(e) => setKeywordsText(e.target.value)}
               placeholder={st('research.fieldKeywordsPlaceholder')}
-              className="h-8 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)]"
             />
           </label>
 
-          <label className="block space-y-1">
+          <label className="block space-y-1.5">
             <span className="text-[11px] font-medium text-[var(--ink-2)]">
               {st('research.fieldPrompt')}
             </span>
-            <textarea
+            <Textarea
               rows={3}
               disabled={readOnly}
               data-testid="research-watch-prompt-input"
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               placeholder={st('research.fieldPromptPlaceholder')}
-              className="w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2 text-xs leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)]"
             />
           </label>
 
@@ -333,19 +334,14 @@ export function ResearchWatchModal({
             </div>
           </div>
 
-          <label className="flex items-center justify-between rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2 cursor-pointer">
-            <span className="text-[11.5px] font-medium text-[var(--ink)]">
-              {st('research.fieldEnabled')}
-            </span>
-            <input
-              type="checkbox"
-              disabled={readOnly}
-              checked={enabled}
-              onChange={(e) => setEnabled(e.target.checked)}
-              data-testid="research-watch-enabled-toggle"
-              className="h-4 w-4 accent-[var(--signal)] cursor-pointer"
-            />
-          </label>
+          <Switch
+            layout="row"
+            disabled={readOnly}
+            checked={enabled}
+            onCheckedChange={setEnabled}
+            dataTestId="research-watch-enabled-toggle"
+            label={st('research.fieldEnabled')}
+          />
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-3.5">
             <div>

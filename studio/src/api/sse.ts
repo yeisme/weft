@@ -9,6 +9,7 @@ import { canvasQueryKeys } from './endpoints/canvas'
 import { historyQueryKeys } from './endpoints/changes'
 import { deployQueryKeys } from './endpoints/deploy'
 import { engineQueryKeys } from './endpoints/engine'
+import { prototypeQueryKeys } from './endpoints/prototypes'
 import { remoteAcpQueryKeys } from './endpoints/remoteAcp'
 import { researchQueryKeys } from './endpoints/research'
 import { searchQueryKeys } from './endpoints/search'
@@ -85,6 +86,18 @@ export interface DeployProgressEventDTO {
   error?: string
 }
 
+export interface ShareProgressEventDTO {
+  operation?: 'export' | 'import' | string
+  phase?: 'started' | 'packed' | 'completed' | string
+  series_id?: string
+  visibility?: string
+  version?: number
+  bytes?: number
+  imported?: number
+  blobs_imported?: number
+  dry_run?: boolean
+}
+
 export interface ResearchDigestEventDTO {
   watch_id?: string
   digest_id?: string
@@ -121,6 +134,7 @@ export type LiveSSEEvent =
   | { type: 'engine.run'; payload: EngineRunEventDTO }
   | { type: 'translation.updated'; payload: TranslationUpdatedEventDTO }
   | { type: 'deploy.progress'; payload: DeployProgressEventDTO }
+  | { type: 'share.progress'; payload: ShareProgressEventDTO }
   | { type: 'research.digest'; payload: ResearchDigestEventDTO }
   | { type: 'canvas.updated'; payload: CanvasUpdatedEventDTO }
   | { type: 'acp.remote.node'; payload: RemoteAcpNodeEventDTO }
@@ -130,6 +144,7 @@ type DeployProgressListener = (payload: DeployProgressEventDTO) => void
 
 const liveListeners = new Set<LiveSSEListener>()
 const deployListeners = new Set<DeployProgressListener>()
+const shareProgressListeners = new Set<(payload: ShareProgressEventDTO) => void>()
 
 export function subscribeAgentSSE(listener: LiveSSEListener): () => void {
   liveListeners.add(listener)
@@ -143,6 +158,11 @@ export function subscribeDeploySSE(listener: DeployProgressListener): () => void
   return () => {
     deployListeners.delete(listener)
   }
+}
+
+export function subscribeShareProgressSSE(listener: (payload: ShareProgressEventDTO) => void): () => void {
+  shareProgressListeners.add(listener)
+  return () => { shareProgressListeners.delete(listener) }
 }
 
 function emitLiveEvent(event: LiveSSEEvent): void {
@@ -160,6 +180,11 @@ function emitLiveEvent(event: LiveSSEEvent): void {
       } catch {
         // Isolate subscriber errors so SSE stream stays healthy.
       }
+    }
+  }
+  if (event.type === 'share.progress') {
+    for (const listener of shareProgressListeners) {
+      try { listener(event.payload) } catch { /* isolate subscriber errors */ }
     }
   }
 }
@@ -280,6 +305,12 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       return
     }
 
+    case 'share.progress': {
+      const payload = parseEventPayload<ShareProgressEventDTO>(rawData)
+      if (payload) emitLiveEvent({ type: 'share.progress', payload })
+      return
+    }
+
     case 'agent.chunk': {
       const payload = parseEventPayload<AgentChunkEventDTO>(rawData)
       if (!payload || !payload.session_id) return
@@ -379,6 +410,39 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       return
     }
 
+    case 'prototype.updated': {
+      const payload = parseEventPayload<{ id?: string; screen_id?: string; op?: string }>(rawData)
+      void qc.invalidateQueries({ queryKey: ['prototypes'] })
+      if (payload?.id) {
+        void qc.invalidateQueries({ queryKey: prototypeQueryKeys.prototype(payload.id) })
+        if (payload.screen_id) {
+          void qc.invalidateQueries({
+            queryKey: prototypeQueryKeys.observation(payload.id, payload.screen_id),
+          })
+          void qc.invalidateQueries({
+            queryKey: prototypeQueryKeys.revisions(payload.id, payload.screen_id),
+          })
+          void qc.invalidateQueries({
+            queryKey: prototypeQueryKeys.annotations(payload.id, payload.screen_id),
+          })
+        }
+      }
+      return
+    }
+
+    case 'design_system.updated': {
+      void qc.invalidateQueries({ queryKey: prototypeQueryKeys.designSystems })
+      return
+    }
+
+    case 'playbook.updated': {
+      void qc.invalidateQueries({ queryKey: ['playbook-inbox'] })
+      void qc.invalidateQueries({ queryKey: ['playbook-patterns'] })
+      void qc.invalidateQueries({ queryKey: ['playbook-prompts'] })
+      void qc.invalidateQueries({ queryKey: ['playbook-taste'] })
+      return
+    }
+
     case 'sync.status':
     case 'sync.conflict': {
       void qc.invalidateQueries({ queryKey: ['runtime', 'info'] })
@@ -463,6 +527,7 @@ export class WeftEventStream {
       'creator.task',
       'creator.topic',
       'deploy.progress',
+      'share.progress',
       'agent.chunk',
       'agent.status',
       'engine.run',
@@ -471,6 +536,9 @@ export class WeftEventStream {
       'canvas.updated',
       'acp.remote.node',
       'audio.updated',
+      'prototype.updated',
+      'design_system.updated',
+      'playbook.updated',
       'sync.status',
       'sync.conflict',
       'daemon.state',

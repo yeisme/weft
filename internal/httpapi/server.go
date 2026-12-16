@@ -46,6 +46,7 @@ type RuntimeOptions struct{ Mode, Version, ListenAddr, PublicURL string }
 
 type Server struct {
 	providerMu      sync.Mutex
+	shareExportMu   sync.Mutex
 	oauth           *identity.OAuth
 	replica         *replica.Engine
 	runtime         RuntimeOptions
@@ -221,6 +222,7 @@ func NewServer(svc kernel.Service, opts Options, runtimeOptions ...RuntimeOption
 			}
 		}
 	}
+	s.wireAgentSynergy()
 	s.registerRoutes()
 	s.handler = s.runtimeSecurity(s.securityMiddleware(s.mux))
 	return s

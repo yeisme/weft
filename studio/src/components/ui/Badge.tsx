@@ -4,6 +4,7 @@ export type BadgeTone = 'neutral' | 'ok' | 'star' | 'danger' | 'signal'
 
 interface BadgeProps {
   tone?: BadgeTone
+  dot?: boolean
   children: ReactNode
   className?: string
   title?: string
@@ -17,12 +18,26 @@ const TONE_STYLES: Record<BadgeTone, string> = {
   signal: 'bg-[var(--signal-bg)] text-[var(--signal)] border-[var(--signal-border)]',
 }
 
-export function Badge({ tone = 'neutral', children, className = '', title }: BadgeProps) {
+export function Badge({
+  tone = 'neutral',
+  dot = false,
+  children,
+  className = '',
+  title,
+}: BadgeProps) {
   return (
     <span
       title={title}
-      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-tight tabular-nums ${TONE_STYLES[tone]} ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-tight tabular-nums ${TONE_STYLES[tone]} ${className}`}
     >
+      {dot && (
+        <span
+          aria-hidden="true"
+          className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+            tone === 'neutral' ? 'bg-[var(--ink-3)]' : 'bg-current'
+          }`}
+        />
+      )}
       {children}
     </span>
   )

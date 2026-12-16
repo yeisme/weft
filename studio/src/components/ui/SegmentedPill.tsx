@@ -21,6 +21,7 @@ export interface SegmentedPillProps<T extends string> {
   onChange: (val: T) => void
   options: readonly SegmentedPillOption<T>[]
   size?: 'xs' | 'sm'
+  fullWidth?: boolean
   className?: string
   ariaLabel?: string
 }
@@ -35,6 +36,7 @@ export function SegmentedPill<T extends string>({
   onChange,
   options,
   size = 'sm',
+  fullWidth = false,
   className = '',
   ariaLabel,
 }: SegmentedPillProps<T>) {
@@ -105,7 +107,7 @@ export function SegmentedPill<T extends string>({
       role="group"
       aria-label={ariaLabel}
       data-ready={ready ? 'true' : undefined}
-      className={`relative inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-well)] p-0.5 ${className}`}
+      className={`relative ${fullWidth ? 'flex w-full' : 'inline-flex max-w-full'} items-center gap-0.5 overflow-x-auto rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-well)] p-0.5 ${className}`}
     >
       {indicator.width > 0 && (
         <span
@@ -114,7 +116,7 @@ export function SegmentedPill<T extends string>({
             transform: `translateX(${indicator.left}px)`,
             width: `${indicator.width}px`,
           }}
-          className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0 rounded-[var(--radius-control-sm,8px)] border border-[var(--line)] bg-[var(--bg-surface)] shadow-xs motion-reduce:transition-none ${
+          className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0 rounded-[var(--radius-control-sm,8px)] border border-[var(--line)] bg-[var(--bg-elevated)] shadow-[var(--specular-top),var(--shadow-card)] motion-reduce:transition-none ${
             ready
               ? 'transition-[transform,width] duration-[var(--dur-popover)] ease-[var(--ease-spring)]'
               : ''
@@ -135,7 +137,7 @@ export function SegmentedPill<T extends string>({
             disabled={opt.disabled}
             onClick={() => onChange(opt.value)}
             onKeyDown={(e) => onKeyDown(e, index)}
-            className={`relative z-[1] inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-[var(--radius-control-sm,8px)] border border-transparent font-medium transition-colors duration-[var(--dur-micro)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 cursor-pointer ${SIZE_CLASSES[size]} ${
+            className={`relative z-[1] inline-flex ${fullWidth ? 'min-w-0 flex-1' : 'shrink-0'} items-center justify-center whitespace-nowrap rounded-[var(--radius-control-sm,8px)] border border-transparent font-medium transition-colors duration-[var(--dur-micro)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 cursor-pointer ${SIZE_CLASSES[size]} ${
               active
                 ? 'text-[var(--ink)]'
                 : 'text-[var(--ink-2)] hover:text-[var(--ink)]'

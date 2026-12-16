@@ -1,3 +1,5 @@
+> **历史文档** 该文档描述的 Pro、trial、entitlement 和 license API 已在 Weft 的 MIT 免费版本中移除。请参阅 [Monetization and `.weftpack`](monetization-and-weftpack.md) 了解当前导出与 storefront metadata。
+
 # Licensing and AuthModal 操作指南
 
 本指南面向维护 Weft 本地 vault、签发 Pro license 和排查 entitlement 的 operator。授权验证在本地完成，支付平台只负责订单和 webhook 履约。

@@ -46,6 +46,12 @@ export function useSpatialCanvasController(
   const spt = useM18SpacesT()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
+  const setActiveCanvasBoardId = useUIStore((s) => s.setActiveCanvasBoardId)
+
+  useEffect(() => {
+    setActiveCanvasBoardId(boardId)
+    return () => setActiveCanvasBoardId(null)
+  }, [boardId, setActiveCanvasBoardId])
 
   const [localNodesState, setLocalNodesState] = useState<{ rev: number; items: CanvasNodeDTO[] } | null>(null)
   const [localEdgesState, setLocalEdgesState] = useState<{ rev: number; items: CanvasEdgeDTO[] } | null>(null)

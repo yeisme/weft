@@ -11,7 +11,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/yeisme/weft/internal/acp"
 	"github.com/yeisme/weft/internal/agent"
@@ -33,22 +32,31 @@ type Config struct {
 	HTTPClient *http.Client
 }
 
+type screenObsEntry struct {
+	Revision       int64
+	HTMLBlobSHA256 string
+	Obs            domain.ScreenObservation
+}
+
 type Service struct {
-	store      *store.Store
-	cas        *cas.Store
-	index      *index.Engine
-	acpMgr     *acp.Manager
-	creds      *agent.Credentials
-	hub        kernel.EventHub
-	httpClient *http.Client
-	seedMu     sync.Mutex
-	seeded     bool
+	store        *store.Store
+	cas          *cas.Store
+	index        *index.Engine
+	acpMgr       *acp.Manager
+	creds        *agent.Credentials
+	hub          kernel.EventHub
+	httpClient   *http.Client
+	seedMu       sync.Mutex
+	seeded       bool
+	obsMu        sync.RWMutex
+	observations map[string]screenObsEntry
 }
 
 func NewService(cfg Config) *Service {
 	return &Service{
 		store: cfg.Store, cas: cfg.CAS, index: cfg.Index,
 		acpMgr: cfg.ACP, creds: cfg.Creds, hub: cfg.Hub, httpClient: cfg.HTTPClient,
+		observations: map[string]screenObsEntry{},
 	}
 }
 
@@ -363,7 +371,7 @@ func (s *Service) GenerateScreens(ctx context.Context, protoID string, req apity
 	return full, mode, nil
 }
 
-// EditScreen applies a surgical prompt + optional queued element-pinned annotations to an existing screen.
+// EditScreen applies direct HTML, surgical patches, or an LLM/offline prompt + optional queued element-pinned annotations.
 func (s *Service) EditScreen(ctx context.Context, protoID, screenID string, req apitypes.EditPrototypeScreenRequest) (domain.PrototypeScreen, int64, string, error) {
 	p, err := s.store.GetPrototype(ctx, protoID)
 	if err != nil {
@@ -385,36 +393,57 @@ func (s *Service) EditScreen(ctx context.Context, protoID, screenID string, req 
 		}
 	}
 
-	var editPrompt strings.Builder
-	editPrompt.WriteString("Perform a surgical edit on this HTML screen while preserving all --ds-* tokens, data-weft-nav attributes, and the existing <!-- weft-tweaks: [...] --> declaration exactly. Never remove or rewrite that declaration.\n")
-	if strings.TrimSpace(req.Prompt) != "" {
-		editPrompt.WriteString("User instruction: " + req.Prompt + "\n")
-	}
-	if len(queued) > 0 {
-		editPrompt.WriteString("Element-pinned review annotations to resolve:\n")
-		for i, a := range queued {
-			editPrompt.WriteString(fmt.Sprintf("%d. [%s] (%s): %s\n", i+1, a.Selector, a.ElementLabel, a.Body))
+	var newHTML, mode, diffSummary string
+	switch {
+	case len(req.Edits) > 0:
+		patched, appliedCount, patchErr := ApplyScreenHTMLPatches(curHTML, req.Edits)
+		if patchErr != nil {
+			return domain.PrototypeScreen{}, 0, "surgical_patch", patchErr
 		}
-	}
-	editPrompt.WriteString("\nCurrent HTML:\n```html\n" + curHTML + "\n```")
+		newHTML = preserveTweaksDeclaration(curHTML, patched)
+		mode = "surgical_patch"
+		diffSummary = fmt.Sprintf("Applied %d surgical HTML patch(es)", appliedCount)
+	case strings.TrimSpace(req.HTML) != "":
+		newHTML = preserveTweaksDeclaration(curHTML, req.HTML)
+		mode = "direct_html"
+		diffSummary = firstNonEmpty(strings.TrimSpace(req.Prompt), "Direct HTML update")
+	default:
+		var editPrompt strings.Builder
+		editPrompt.WriteString("Perform a surgical edit on this HTML screen while preserving all --ds-* tokens, data-weft-nav attributes, and the existing <!-- weft-tweaks: [...] --> declaration exactly. Never remove or rewrite that declaration.\n")
+		if strings.TrimSpace(req.Prompt) != "" {
+			editPrompt.WriteString("User instruction: " + req.Prompt + "\n")
+		}
+		if len(queued) > 0 {
+			editPrompt.WriteString("Element-pinned review annotations to resolve:\n")
+			for i, a := range queued {
+				editPrompt.WriteString(fmt.Sprintf("%d. [%s] (%s): %s\n", i+1, a.Selector, a.ElementLabel, a.Body))
+			}
+		}
+		editPrompt.WriteString("\nCurrent HTML:\n```html\n" + curHTML + "\n```")
 
-	sysPrompt := "You are Weft Prototype Editor. Return ONLY the complete updated HTML document using var(--ds-*) tokens."
-	newHTML, mode := curHTML, "offline_surgical"
-	if llmHTML, ok := s.tryCompleteHTML(ctx, sysPrompt, editPrompt.String()); ok {
-		newHTML, mode = llmHTML, "live_llm"
-		newHTML = preserveTweaksDeclaration(curHTML, newHTML)
-	} else {
-		// Deterministic offline surgical annotation stamp + prompt reflection so offline workflow stays verifiable.
-		note := strings.TrimSpace(req.Prompt)
-		if note == "" && len(queued) > 0 {
-			note = queued[0].Body
-		}
-		if note != "" {
-			banner := fmt.Sprintf("\n<!-- weft-revision-note: %s -->\n", strings.ReplaceAll(note, "-->", "--"))
-			newHTML = curHTML + banner
+		sysPrompt := "You are Weft Prototype Editor. Return ONLY the complete updated HTML document using var(--ds-*) tokens."
+		newHTML, mode = curHTML, "offline_surgical"
+		diffSummary = fmt.Sprintf("Resolved %d annotations", len(queued))
+		if llmHTML, ok := s.tryCompleteHTML(ctx, sysPrompt, editPrompt.String()); ok {
+			newHTML, mode = llmHTML, "live_llm"
+			newHTML = preserveTweaksDeclaration(curHTML, newHTML)
+		} else {
+			// Deterministic offline surgical annotation stamp + prompt reflection so offline workflow stays verifiable.
+			note := strings.TrimSpace(req.Prompt)
+			if note == "" && len(queued) > 0 {
+				note = queued[0].Body
+			}
+			if note != "" {
+				banner := fmt.Sprintf("\n<!-- weft-revision-note: %s -->\n", strings.ReplaceAll(note, "-->", "--"))
+				newHTML = curHTML + banner
+			}
 		}
 	}
-	updSc, rev, err := s.UpdateScreenHTML(ctx, p.ID, sc.ID, newHTML, firstNonEmpty(req.Prompt, "Surgical annotation edit"), mode, fmt.Sprintf("Resolved %d annotations", len(queued)))
+	if len(queued) > 0 && (mode == "surgical_patch" || mode == "direct_html") {
+		diffSummary = fmt.Sprintf("%s; resolved %d annotations", diffSummary, len(queued))
+	}
+	agentSlug := firstNonEmpty(strings.TrimSpace(req.AgentID), mode)
+	updSc, rev, err := s.UpdateScreenHTML(ctx, p.ID, sc.ID, newHTML, firstNonEmpty(req.Prompt, diffSummary), agentSlug, diffSummary)
 	if err != nil {
 		return domain.PrototypeScreen{}, 0, mode, err
 	}
@@ -512,7 +541,7 @@ func (s *Service) PromoteVariant(ctx context.Context, protoID, variantScreenID s
 	return upd, err
 }
 
-// CritiqueScreen runs deterministic zero-cost WCAG/a11y/security/link checks (plus optional LLM critique).
+// CritiqueScreen runs deterministic zero-cost WCAG/a11y/security/link/layout checks merged with any live rendered telemetry.
 func (s *Service) CritiqueScreen(ctx context.Context, protoID, screenID string) (domain.CritiqueReport, error) {
 	p, err := s.store.GetPrototype(ctx, protoID)
 	if err != nil {
@@ -523,114 +552,12 @@ func (s *Service) CritiqueScreen(ctx context.Context, protoID, screenID string) 
 		return domain.CritiqueReport{}, err
 	}
 	rawHTML := s.ReadHTMLBlob(sc.HTMLBlobSHA256)
-	var issues []domain.CritiqueIssue
-	scores := map[string]float64{
-		"contrast": 10.0, "a11y": 10.0, "links": 10.0, "brand": 10.0, "copy": 9.5,
+	var liveObs *domain.ScreenObservation
+	if entry, ok := s.getObservationEntry(sc.ID); ok && entry.HTMLBlobSHA256 == sc.HTMLBlobSHA256 {
+		obsCopy := entry.Obs
+		liveObs = &obsCopy
 	}
-
-	// 1. DesignSystem WCAG contrast check
-	if p.DesignSystemID != "" {
-		if ds, dErr := s.store.GetDesignSystem(ctx, p.DesignSystemID); dErr == nil {
-			bg, ink := ds.Tokens.Colors["bg"], ds.Tokens.Colors["ink"]
-			if bg != "" && ink != "" {
-				if r := ContrastRatio(ink, bg); r < 4.5 {
-					scores["contrast"] = 5.5
-					issues = append(issues, domain.CritiqueIssue{
-						Axis: "contrast", Severity: "error",
-						Message:    fmt.Sprintf("Primary ink (%s) on bg (%s) contrast is %.2f:1 (< 4.5:1 WCAG AA)", ink, bg, r),
-						Suggestion: "Darken --ds-ink or lighten --ds-bg in Design System Studio.",
-					})
-				}
-			}
-		}
-	}
-
-	// 2. External CDN / security violation check
-	if externalScriptRe.MatchString(rawHTML) {
-		scores["brand"] -= 2.5
-		issues = append(issues, domain.CritiqueIssue{
-			Axis: "security", Severity: "warn",
-			Message:    "External <script src=\"http...\"> tag detected and will be stripped offline.",
-			Suggestion: "Use semantic CSS with var(--ds-*) tokens and inline vanilla JS.",
-		})
-	}
-
-	// 3. Hardcoded color drift check
-	if !strings.Contains(rawHTML, "var(--ds-") {
-		scores["brand"] -= 3.0
-		issues = append(issues, domain.CritiqueIssue{
-			Axis: "brand", Severity: "warn",
-			Message:    "Screen does not reference any --ds-* Design System variables.",
-			Suggestion: "Bind colors and radii to var(--ds-bg), var(--ds-surface), var(--ds-ink), var(--ds-accent).",
-		})
-	}
-
-	// 4. Accessibility checks: missing alt on <img>, missing heading
-	imgTagRe := regexp.MustCompile(`(?i)<img\b[^>]*>`)
-	missingAlt := false
-	for _, imgTag := range imgTagRe.FindAllString(rawHTML, -1) {
-		if !strings.Contains(strings.ToLower(imgTag), "alt=") {
-			missingAlt = true
-			break
-		}
-	}
-	if missingAlt {
-		scores["a11y"] -= 2.0
-		issues = append(issues, domain.CritiqueIssue{
-			Axis: "a11y", Severity: "warn", Selector: "img",
-			Message:    "One or more <img> elements lack an alt attribute.",
-			Suggestion: "Add descriptive alt text to every informative image.",
-		})
-	}
-	if !regexp.MustCompile(`(?i)<h1\b`).MatchString(rawHTML) {
-		scores["a11y"] -= 1.0
-		issues = append(issues, domain.CritiqueIssue{
-			Axis: "a11y", Severity: "info",
-			Message:    "Missing top-level <h1> landmark heading.",
-			Suggestion: "Include a clear primary <h1> heading for screen-reader hierarchy.",
-		})
-	}
-
-	// 5. Broken data-weft-nav link check across sibling screens
-	validSlugs := map[string]bool{}
-	for _, sib := range p.Screens {
-		validSlugs[sib.Slug] = true
-	}
-	for _, target := range ExtractNavTargets(rawHTML) {
-		if !validSlugs[target] {
-			scores["links"] -= 2.0
-			issues = append(issues, domain.CritiqueIssue{
-				Axis: "links", Severity: "warn", Selector: fmt.Sprintf(`[data-weft-nav="%s"]`, target),
-				Message:    fmt.Sprintf("Interactive navigation target %q does not match any screen slug in this prototype.", target),
-				Suggestion: "Create the missing screen or update data-weft-nav to an existing screen slug.",
-			})
-		}
-	}
-
-	// 6. Anti-slop Lorem Ipsum check
-	if strings.Contains(strings.ToLower(rawHTML), "lorem ipsum") {
-		scores["copy"] -= 3.0
-		issues = append(issues, domain.CritiqueIssue{
-			Axis: "copy", Severity: "warn",
-			Message:    "Placeholder 'Lorem ipsum' detected.",
-			Suggestion: "Replace with grounded copy from the linked Build PRD or Research Digest.",
-		})
-	}
-
-	for k, v := range scores {
-		if v < 1.0 {
-			scores[k] = 1.0
-		}
-	}
-	composite := (scores["contrast"]*0.2 + scores["a11y"]*0.2 + scores["links"]*0.2 + scores["brand"]*0.2 + scores["copy"]*0.2)
-	rep := domain.CritiqueReport{
-		Mode:        "deterministic",
-		Composite:   float64(int(composite*10+0.5)) / 10.0,
-		Scores:      scores,
-		Issues:      issues,
-		Summary:     fmt.Sprintf("Composite %.1f/10 (%d findings across contrast, a11y, links, brand & copy).", composite, len(issues)),
-		EvaluatedAt: time.Now().UTC(),
-	}
+	rep := s.evaluateScreenCritique(ctx, p, sc, rawHTML, liveObs)
 	_, _ = s.store.UpdatePrototypeScreen(ctx, sc.ID, store.PrototypeScreenPatch{Critique: &rep})
 	return rep, nil
 }

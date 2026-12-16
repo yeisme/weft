@@ -276,7 +276,7 @@ export function TagAutoClassifyDrawer({ open, onClose }: TagAutoClassifyDrawerPr
             role="alert"
             className="flex flex-col items-center gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] px-4 py-6 text-center"
           >
-            <AlertTriangle className="h-4 w-4 text-[var(--warning)]" />
+            <AlertTriangle className="h-4 w-4 text-[var(--star)]" />
             <p className="text-xs text-[var(--ink-2)]">{t('tagsAi.loadError')}</p>
             <Button size="xs" variant="secondary" onClick={() => void query.refetch()}>
               {t('tagsAi.retry')}

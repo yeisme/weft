@@ -11,6 +11,7 @@ import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO, CreatorProjectDTO } from '../../api/types.gen'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
+import { Input, Textarea } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
 import { useI18n } from '../../i18n'
 import { parseCommaTags } from '../tasks/taskHelpers'
@@ -105,9 +106,10 @@ export function ModuleEditModal({
       widthClass="max-w-lg"
     >
       <form data-testid="module-edit-form" onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-        <label className="block space-y-1">
+        <label className="block space-y-1.5">
           <span className="text-[11px] font-medium text-[var(--ink-2)]">{t('topics.fieldName')}</span>
-          <input
+          <Input
+            size="lg"
             autoFocus
             required
             disabled={readOnly}
@@ -115,7 +117,6 @@ export function ModuleEditModal({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={t('topics.fieldModuleNamePlaceholder')}
-            className="h-9 w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)]"
           />
         </label>
 
@@ -135,28 +136,26 @@ export function ModuleEditModal({
           <CustomSelect value={projectId} onChange={setProjectId} options={projectOptions} disabled={readOnly} ariaLabel={t('topics.fieldProject')} dataTestId="module-project-select" className="w-full" />
         </div>
 
-        <label className="block space-y-1">
+        <label className="block space-y-1.5">
           <span className="text-[11px] font-medium text-[var(--ink-2)]">{t('topics.fieldModuleSummary')}</span>
-          <textarea
+          <Textarea
             rows={2}
             disabled={readOnly}
             data-testid="module-summary-input"
             value={summary}
             onChange={(e) => setSummary(e.target.value)}
             placeholder={t('topics.fieldModuleSummaryPlaceholder')}
-            className="w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)]"
           />
         </label>
 
-        <label className="block space-y-1">
+        <label className="block space-y-1.5">
           <span className="text-[11px] font-medium text-[var(--ink-2)]">{t('topics.fieldTags')}</span>
-          <input
+          <Input
             disabled={readOnly}
             data-testid="module-tags-input"
             value={tagsRaw}
             onChange={(e) => setTagsRaw(e.target.value)}
             placeholder={t('tasks.fieldTagsPlaceholder')}
-            className="h-8 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)]"
           />
         </label>
 

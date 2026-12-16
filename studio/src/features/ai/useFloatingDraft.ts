@@ -32,7 +32,9 @@ export function useFloatingDraft(streamRunning: boolean) {
 
   const buildMatch = /^\/build\/([^/]+)/.exec(pathname)
   const routeProjectId = buildMatch ? decodeURIComponent(buildMatch[1]) : null
-  const contextScopeKey = `${selectedAssetId ?? ''}|${routeProjectId ?? ''}|${currentTrack?.asset_id ?? ''}|${agentFocusNonce}`
+  const activePrototypeContext = useUIStore((s) => s.activePrototypeContext)
+  const activeCanvasBoardId = useUIStore((s) => s.activeCanvasBoardId)
+  const contextScopeKey = `${selectedAssetId ?? ''}|${routeProjectId ?? ''}|${activePrototypeContext?.prototypeId ?? ''}:${activePrototypeContext?.screenId ?? ''}|${activeCanvasBoardId ?? ''}|${currentTrack?.asset_id ?? ''}|${agentFocusNonce}`
   const contextDismissed = dismissedScopeKey === contextScopeKey
 
   const input =
@@ -61,6 +63,8 @@ export function useFloatingDraft(streamRunning: boolean) {
   return {
     pathname,
     routeProjectId,
+    activePrototypeContext,
+    activeCanvasBoardId,
     currentTrack,
     selectedAssetId,
     agentFocusNonce,

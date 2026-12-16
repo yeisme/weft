@@ -1,0 +1,404 @@
+package acp
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/yeisme/weft/internal/domain"
+)
+
+type chatTurn struct {
+	Role    string
+	Content string
+}
+
+// collectConversationHistory extracts a bounded window of recent user/assistant turns from the
+// persisted session so follow-up messages retain real multi-turn context across every provider.
+func collectConversationHistory(msgs []domain.AgentMessage) []chatTurn {
+	if len(msgs) == 0 {
+		return nil
+	}
+	const (
+		maxTurns    = 10
+		maxPerTurn  = 1400
+		maxTotalLen = 8000
+	)
+	var filtered []chatTurn
+	for _, msg := range msgs {
+		role := strings.ToLower(strings.TrimSpace(msg.Role))
+		if role != "user" && role != "assistant" {
+			continue
+		}
+		if msg.Status == "failed" || msg.Status == "cancelled" {
+			continue
+		}
+		text := strings.TrimSpace(msg.ContentMarkdown)
+		if text == "" {
+			continue
+		}
+		filtered = append(filtered, chatTurn{Role: role, Content: truncateRunes(text, maxPerTurn)})
+	}
+	if len(filtered) > maxTurns {
+		filtered = filtered[len(filtered)-maxTurns:]
+	}
+	// Trim oldest turns if total characters exceed budget.
+	total := 0
+	start := len(filtered)
+	for i := len(filtered) - 1; i >= 0; i-- {
+		if total+len(filtered[i].Content) > maxTotalLen && start < len(filtered) {
+			break
+		}
+		total += len(filtered[i].Content)
+		start = i
+	}
+	return filtered[start:]
+}
+
+func appendHistoryBlockForCLI(prompt string, history []chatTurn) string {
+	if len(history) == 0 {
+		return prompt
+	}
+	var b strings.Builder
+	b.WriteString("Recent Conversation History:\n")
+	for _, h := range history {
+		label := "User"
+		if h.Role == "assistant" {
+			label = "Assistant"
+		}
+		b.WriteString(label + ": " + truncateRunes(h.Content, 600) + "\n")
+	}
+	b.WriteString("\nCurrent Request:\n")
+	b.WriteString(prompt)
+	return b.String()
+}
+
+// runAnthropicToolLoop executes Anthropic Messages API native tool_use / tool_result multi-step loops.
+func (m *Manager) runAnthropicToolLoop(
+	ctx context.Context,
+	provider domain.AgentProvider,
+	apiKey, system, prompt string,
+	history []chatTurn,
+	schemas []ToolSchema,
+	emit func(StreamChunk),
+) (string, bool, []domain.AgentToolCall, error) {
+	tools := make([]map[string]any, 0, len(schemas))
+	for _, sc := range schemas {
+		tools = append(tools, map[string]any{
+			"name":         sc.Name,
+			"description":  sc.Description,
+			"input_schema": sc.InputSchema,
+		})
+	}
+	messages := make([]map[string]any, 0, len(history)+1)
+	for _, h := range history {
+		messages = append(messages, map[string]any{"role": h.Role, "content": h.Content})
+	}
+	messages = append(messages, map[string]any{"role": "user", "content": prompt})
+
+	client := http.Client{Timeout: 90 * time.Second}
+	if m.httpClient != nil {
+		client = *m.httpClient
+	}
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+	var recorded []domain.AgentToolCall
+	const maxRounds = 6
+
+	for round := 0; round < maxRounds; round++ {
+		if ctx.Err() != nil {
+			return "", true, recorded, ctx.Err()
+		}
+		raw, err := json.Marshal(map[string]any{
+			"model":      provider.DefaultModel,
+			"max_tokens": 4096,
+			"system":     system,
+			"tools":      tools,
+			"messages":   messages,
+		})
+		if err != nil {
+			return "", false, recorded, err
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, provider.BaseURL+"/messages", bytes.NewReader(raw))
+		if err != nil {
+			return "", false, recorded, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("anthropic-version", "2023-06-01")
+		req.Header.Set("x-api-key", apiKey)
+
+		resp, err := client.Do(req)
+		if err != nil {
+			if round == 0 {
+				return "", false, nil, nil
+			}
+			return "", true, recorded, err
+		}
+		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		resp.Body.Close()
+		if resp.StatusCode/100 != 2 {
+			if round == 0 {
+				return "", false, nil, nil
+			}
+			return "", true, recorded, errors.New("anthropic provider rejected tool-loop step")
+		}
+
+		var parsed struct {
+			Content []struct {
+				Type  string          `json:"type"`
+				Text  string          `json:"text"`
+				ID    string          `json:"id"`
+				Name  string          `json:"name"`
+				Input json.RawMessage `json:"input"`
+			} `json:"content"`
+		}
+		if err := json.Unmarshal(bodyBytes, &parsed); err != nil {
+			if round == 0 {
+				return "", false, nil, nil
+			}
+			return "", true, recorded, errors.New("invalid anthropic tool response")
+		}
+
+		var textParts []string
+		var toolUses []struct {
+			ID    string
+			Name  string
+			Input json.RawMessage
+		}
+		rawAssistantBlocks := make([]map[string]any, 0, len(parsed.Content))
+		for _, blk := range parsed.Content {
+			switch blk.Type {
+			case "text":
+				if strings.TrimSpace(blk.Text) != "" {
+					textParts = append(textParts, blk.Text)
+					rawAssistantBlocks = append(rawAssistantBlocks, map[string]any{"type": "text", "text": blk.Text})
+				}
+			case "tool_use":
+				in := blk.Input
+				if len(in) == 0 {
+					in = json.RawMessage(`{}`)
+				}
+				toolUses = append(toolUses, struct {
+					ID    string
+					Name  string
+					Input json.RawMessage
+				}{ID: blk.ID, Name: blk.Name, Input: in})
+				var inObj any
+				_ = json.Unmarshal(in, &inObj)
+				if inObj == nil {
+					inObj = map[string]any{}
+				}
+				rawAssistantBlocks = append(rawAssistantBlocks, map[string]any{
+					"type": "tool_use", "id": blk.ID, "name": blk.Name, "input": inObj,
+				})
+			}
+		}
+
+		if len(toolUses) == 0 {
+			reply := strings.TrimSpace(strings.Join(textParts, "\n"))
+			if apiKey != "" {
+				reply = strings.ReplaceAll(reply, apiKey, "[REDACTED]")
+			}
+			if reply == "" {
+				return "", true, recorded, errors.New("empty anthropic tool-loop reply")
+			}
+			emit(StreamChunk{Kind: "text", Content: reply})
+			return reply, true, recorded, nil
+		}
+
+		messages = append(messages, map[string]any{"role": "assistant", "content": rawAssistantBlocks})
+		toolResults := make([]map[string]any, 0, len(toolUses))
+		for _, tu := range toolUses {
+			out, rec := m.invokeAndTraceTool(ctx, tu.Name, tu.Input, emit)
+			recorded = append(recorded, rec)
+			if len(out) > 6000 {
+				out = out[:6000] + "\n...[truncated]"
+			}
+			toolResults = append(toolResults, map[string]any{
+				"type":        "tool_result",
+				"tool_use_id": tu.ID,
+				"content":     out,
+				"is_error":    rec.Status == "error",
+			})
+		}
+		messages = append(messages, map[string]any{"role": "user", "content": toolResults})
+	}
+
+	fallback := "Completed native tool actions across the workspace."
+	emit(StreamChunk{Kind: "text", Content: fallback})
+	return fallback, true, recorded, nil
+}
+
+// runGeminiToolLoop executes Google Gemini API native functionDeclarations / functionCall loops.
+func (m *Manager) runGeminiToolLoop(
+	ctx context.Context,
+	provider domain.AgentProvider,
+	apiKey, system, prompt string,
+	history []chatTurn,
+	schemas []ToolSchema,
+	emit func(StreamChunk),
+) (string, bool, []domain.AgentToolCall, error) {
+	if strings.ContainsAny(provider.DefaultModel, "/\\?#") {
+		return "", false, nil, nil
+	}
+	decls := make([]map[string]any, 0, len(schemas))
+	for _, sc := range schemas {
+		decls = append(decls, map[string]any{
+			"name":        sc.Name,
+			"description": sc.Description,
+			"parameters":  sc.InputSchema,
+		})
+	}
+	contents := make([]map[string]any, 0, len(history)+1)
+	for _, h := range history {
+		role := "user"
+		if h.Role == "assistant" {
+			role = "model"
+		}
+		contents = append(contents, map[string]any{
+			"role":  role,
+			"parts": []map[string]any{{"text": h.Content}},
+		})
+	}
+	contents = append(contents, map[string]any{
+		"role":  "user",
+		"parts": []map[string]any{{"text": prompt}},
+	})
+
+	client := http.Client{Timeout: 90 * time.Second}
+	if m.httpClient != nil {
+		client = *m.httpClient
+	}
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	endpoint := provider.BaseURL + "/models/" + url.PathEscape(provider.DefaultModel) + ":generateContent"
+
+	var recorded []domain.AgentToolCall
+	const maxRounds = 6
+
+	for round := 0; round < maxRounds; round++ {
+		if ctx.Err() != nil {
+			return "", true, recorded, ctx.Err()
+		}
+		raw, err := json.Marshal(map[string]any{
+			"systemInstruction": map[string]any{"parts": []map[string]any{{"text": system}}},
+			"tools":             []map[string]any{{"functionDeclarations": decls}},
+			"contents":          contents,
+		})
+		if err != nil {
+			return "", false, recorded, err
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(raw))
+		if err != nil {
+			return "", false, recorded, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("x-goog-api-key", apiKey)
+
+		resp, err := client.Do(req)
+		if err != nil {
+			if round == 0 {
+				return "", false, nil, nil
+			}
+			return "", true, recorded, err
+		}
+		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		resp.Body.Close()
+		if resp.StatusCode/100 != 2 {
+			if round == 0 {
+				return "", false, nil, nil
+			}
+			return "", true, recorded, errors.New("gemini provider rejected tool-loop step")
+		}
+
+		var parsed struct {
+			Candidates []struct {
+				Content struct {
+					Parts []struct {
+						Text         string `json:"text"`
+						FunctionCall *struct {
+							Name string         `json:"name"`
+							Args map[string]any `json:"args"`
+						} `json:"functionCall"`
+					} `json:"parts"`
+				} `json:"content"`
+			} `json:"candidates"`
+		}
+		if err := json.Unmarshal(bodyBytes, &parsed); err != nil || len(parsed.Candidates) == 0 {
+			if round == 0 {
+				return "", false, nil, nil
+			}
+			return "", true, recorded, errors.New("invalid gemini tool response")
+		}
+
+		parts := parsed.Candidates[0].Content.Parts
+		var textParts []string
+		var modelParts []map[string]any
+		var fnCalls []struct {
+			Name string
+			Args map[string]any
+		}
+		for _, pt := range parts {
+			if pt.FunctionCall != nil && strings.TrimSpace(pt.FunctionCall.Name) != "" {
+				args := pt.FunctionCall.Args
+				if args == nil {
+					args = map[string]any{}
+				}
+				fnCalls = append(fnCalls, struct {
+					Name string
+					Args map[string]any
+				}{Name: pt.FunctionCall.Name, Args: args})
+				modelParts = append(modelParts, map[string]any{
+					"functionCall": map[string]any{"name": pt.FunctionCall.Name, "args": args},
+				})
+			} else if strings.TrimSpace(pt.Text) != "" {
+				textParts = append(textParts, pt.Text)
+				modelParts = append(modelParts, map[string]any{"text": pt.Text})
+			}
+		}
+
+		if len(fnCalls) == 0 {
+			reply := strings.TrimSpace(strings.Join(textParts, "\n"))
+			if apiKey != "" {
+				reply = strings.ReplaceAll(reply, apiKey, "[REDACTED]")
+			}
+			if reply == "" {
+				return "", true, recorded, errors.New("empty gemini tool-loop reply")
+			}
+			emit(StreamChunk{Kind: "text", Content: reply})
+			return reply, true, recorded, nil
+		}
+
+		contents = append(contents, map[string]any{"role": "model", "parts": modelParts})
+		respParts := make([]map[string]any, 0, len(fnCalls))
+		for _, fc := range fnCalls {
+			rawArgs, _ := json.Marshal(fc.Args)
+			out, rec := m.invokeAndTraceTool(ctx, fc.Name, rawArgs, emit)
+			recorded = append(recorded, rec)
+			var parsedOut any
+			if json.Unmarshal([]byte(out), &parsedOut) != nil {
+				parsedOut = map[string]any{"output": truncateRunes(out, 5000)}
+			}
+			respObj, ok := parsedOut.(map[string]any)
+			if !ok {
+				respObj = map[string]any{"result": parsedOut}
+			}
+			respParts = append(respParts, map[string]any{
+				"functionResponse": map[string]any{
+					"name":     fc.Name,
+					"response": respObj,
+				},
+			})
+		}
+		contents = append(contents, map[string]any{"role": "user", "parts": respParts})
+	}
+
+	fallback := "Completed native tool actions across the workspace."
+	emit(StreamChunk{Kind: "text", Content: fallback})
+	return fallback, true, recorded, nil
+}

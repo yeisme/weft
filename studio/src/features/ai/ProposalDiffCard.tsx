@@ -3,6 +3,7 @@ import { Check } from 'lucide-react'
 import type { SkillProposalDTO } from '../../api/types.gen'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
+import { Checkbox } from '../../components/ui/Checkbox'
 import { useI18n } from '../../i18n'
 import { useAgentT } from '../../i18n/m18AgentCopy'
 import { computeWordDiff } from './wordDiff'
@@ -42,16 +43,13 @@ export function ProposalDiffCard({
     >
       <div className="flex items-start gap-2">
         {selectable && !proposal.applied && (
-          <label className="flex min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 shrink-0 items-center justify-center sm:pt-0.5 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={checked}
-              disabled={disabled}
-              aria-label={agentT('selectProposal', { title: proposal.title })}
-              onChange={() => onToggle?.(proposal.id)}
-              className="h-3.5 w-3.5 rounded-[var(--radius-micro)] accent-[var(--accent)] cursor-pointer"
-            />
-          </label>
+          <Checkbox
+            checked={checked}
+            disabled={disabled}
+            ariaLabel={agentT('selectProposal', { title: proposal.title })}
+            onCheckedChange={() => onToggle?.(proposal.id)}
+            className="min-h-[44px] min-w-[44px] shrink-0 justify-center sm:min-h-0 sm:min-w-0 sm:pt-0.5"
+          />
         )}
         <div className="min-w-0 flex-1 space-y-0.5">
           <div className="flex items-center justify-between gap-2">

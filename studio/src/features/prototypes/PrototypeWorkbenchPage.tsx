@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowLeft,
   BookMarked,
   FileCode2,
+  FileText,
   GitBranch,
   MapPin,
   Monitor,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react'
 import { triggerDistill } from '../../api/endpoints/playbook'
 import {
+  autoFixPrototypeScreen,
   createPrototypeAnnotation,
   createPrototypeScreen,
   critiquePrototypeScreen,
@@ -22,14 +24,20 @@ import {
   editPrototypeScreen,
   generateScreenVariants,
   getPrototype,
+  getScreenObservation,
+  getScreenRevisionDiff,
   listDesignSystems,
   listPrototypeAnnotations,
   listScreenRevisions,
   promoteScreenVariant,
   prototypeQueryKeys,
+  reportScreenObservation,
+  restorePrototypeRevision,
   syncPrototypeToCanvas,
   updatePrototype,
   updatePrototypeScreen,
+  type CritiqueIssueDTO,
+  type ScreenObservationDTO,
   type TweakFieldDTO,
 } from '../../api/endpoints/prototypes'
 import { Button } from '../../components/ui/Button'
@@ -40,7 +48,11 @@ import { useProtoPlaybookT } from '../../i18n/protoPlaybookCopy'
 import { useUIStore } from '../../state/ui'
 import { HandoffExportModal } from './HandoffExportModal'
 import { PrototypeInspectorTabs } from './PrototypeInspectorTabs'
-import { SandboxedPreviewStage, type LiveTweakEvent } from './SandboxedPreviewStage'
+import {
+  SandboxedPreviewStage,
+  type HighlightSelectorEvent,
+  type LiveTweakEvent,
+} from './SandboxedPreviewStage'
 import { ScreenTreeRail } from './ScreenTreeRail'
 
 export function PrototypeWorkbenchPage() {
@@ -49,6 +61,7 @@ export function PrototypeWorkbenchPage() {
   const t = useProtoPlaybookT()
   const locale = useI18nStore((s) => s.locale)
   const pushToast = useUIStore((s) => s.pushToast)
+  const setActivePrototypeContext = useUIStore((s) => s.setActivePrototypeContext)
   const qc = useQueryClient()
 
   const { data: proto, isLoading } = useQuery({
@@ -61,7 +74,7 @@ export function PrototypeWorkbenchPage() {
     queryFn: ({ signal }) => listDesignSystems(signal),
   })
 
-  const screens = proto?.screens ?? []
+  const screens = useMemo(() => proto?.screens ?? [], [proto?.screens])
   const designSystems = dsRes?.items ?? []
 
   const [activeScreenId, setActiveScreenId] = useState('')
@@ -73,6 +86,7 @@ export function PrototypeWorkbenchPage() {
   const [handoffOpen, setHandoffOpen] = useState(false)
   const [tweaksState, setTweaksState] = useState<Record<string, unknown>>({})
   const [liveTweak, setLiveTweak] = useState<LiveTweakEvent | null>(null)
+  const [highlightSelector, setHighlightSelector] = useState<HighlightSelectorEvent | null>(null)
 
   const activeScreen = screens.find((s) => s.id === activeScreenId) ?? screens[0] ?? null
   const activeDs =
@@ -80,15 +94,18 @@ export function PrototypeWorkbenchPage() {
 
   useEffect(() => {
     if (!proto) return
-    if (proto.device_type === 'mobile' || proto.device_type === 'tablet' || proto.device_type === 'desktop') {
+    const timer = window.setTimeout(() => {
+      if (proto.device_type === 'mobile' || proto.device_type === 'tablet' || proto.device_type === 'desktop') {
       setDevice(proto.device_type)
-    }
-    if (proto.design_system_id) setActiveDsId(proto.design_system_id)
-    setTweaksState(proto.tweaks_state ?? {})
-    if (screens.length > 0 && !screens.some((s) => s.id === activeScreenId)) {
-      setActiveScreenId(proto.entry_screen_id || screens[0].id)
-    }
-  }, [proto?.id, proto?.design_system_id, screens.length])
+      }
+      if (proto.design_system_id) setActiveDsId(proto.design_system_id)
+      setTweaksState(proto.tweaks_state ?? {})
+      if (screens.length > 0 && !screens.some((s) => s.id === activeScreenId)) {
+        setActiveScreenId(proto.entry_screen_id || screens[0].id)
+      }
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [proto, screens, activeScreenId])
 
   const { data: annRes } = useQuery({
     queryKey: prototypeQueryKeys.annotations(id, activeScreen?.id ?? ''),
@@ -102,11 +119,34 @@ export function PrototypeWorkbenchPage() {
     enabled: Boolean(id && activeScreen?.id),
   })
 
+  const { data: obsRes } = useQuery({
+    queryKey: prototypeQueryKeys.observation(id, activeScreen?.id ?? ''),
+    queryFn: ({ signal }) => getScreenObservation(id, activeScreen!.id, signal),
+    enabled: Boolean(id && activeScreen?.id),
+  })
+
+  useEffect(() => {
+    if (!proto || !activeScreen) return
+    setActivePrototypeContext({
+      prototypeId: proto.id,
+      prototypeTitle: proto.title,
+      screenId: activeScreen.id,
+      screenTitle: activeScreen.title,
+      screenSlug: activeScreen.slug,
+      device,
+    })
+  }, [proto, activeScreen, device, setActivePrototypeContext])
+
+  useEffect(() => {
+    return () => setActivePrototypeContext(null)
+  }, [setActivePrototypeContext])
+
   const refreshProto = () => {
     void qc.invalidateQueries({ queryKey: prototypeQueryKeys.prototype(id) })
     if (activeScreen?.id) {
       void qc.invalidateQueries({ queryKey: prototypeQueryKeys.annotations(id, activeScreen.id) })
       void qc.invalidateQueries({ queryKey: prototypeQueryKeys.revisions(id, activeScreen.id) })
+      void qc.invalidateQueries({ queryKey: prototypeQueryKeys.observation(id, activeScreen.id) })
     }
   }
 
@@ -166,6 +206,54 @@ export function PrototypeWorkbenchPage() {
     onSuccess: (report) => {
       refreshProto()
       pushToast({ tone: 'info', title: `${t('proto.critiqueScore')}: ${report.composite.toFixed(1)}/10` })
+    },
+  })
+
+  const observeMut = useMutation({
+    mutationFn: (obs: ScreenObservationDTO) => reportScreenObservation(id, activeScreen!.id, obs),
+    onSuccess: (report) => {
+      if (activeScreen?.id) {
+        qc.setQueryData(prototypeQueryKeys.observation(id, activeScreen.id), report)
+      }
+      void qc.invalidateQueries({ queryKey: prototypeQueryKeys.prototype(id) })
+    },
+  })
+
+  const autoFixMut = useMutation({
+    mutationFn: (resolveQueuedPins: boolean) =>
+      autoFixPrototypeScreen(id, activeScreen!.id, { resolve_queued_pins: resolveQueuedPins }),
+    onSuccess: (res) => {
+      refreshProto()
+      const delta = `${res.before_score.toFixed(1)} → ${res.after_score.toFixed(1)}`
+      pushToast({
+        tone: res.applied_fixes.length > 0 ? 'success' : 'info',
+        title:
+          res.applied_fixes.length > 0
+            ? locale === 'zh-CN'
+              ? `已自动修复 ${res.applied_fixes.length} 项 (${delta})`
+              : `Auto-fixed ${res.applied_fixes.length} issue(s) (${delta})`
+            : locale === 'zh-CN'
+              ? '未发现可自动修复项'
+              : 'No deterministic issues to auto-fix',
+      })
+    },
+  })
+
+  const restoreRevMut = useMutation({
+    mutationFn: (vars: { revisionId: string; revisionNo: number }) =>
+      restorePrototypeRevision(id, activeScreen!.id, {
+        revision_id: vars.revisionId,
+        revision_no: vars.revisionNo,
+      }),
+    onSuccess: (res) => {
+      refreshProto()
+      pushToast({
+        tone: 'success',
+        title:
+          locale === 'zh-CN'
+            ? `已恢复版本（现为 v${res.revision.revision_no}）`
+            : `Restored revision (now v${res.revision.revision_no})`,
+      })
     },
   })
 
@@ -230,6 +318,25 @@ export function PrototypeWorkbenchPage() {
     if (target) setActiveScreenId(target.id)
   }
 
+  const handleHighlightSelector = (selector: string) => {
+    setHighlightSelector((prev) => ({ selector, seq: (prev?.seq ?? 0) + 1 }))
+  }
+
+  const handleAskAgentFixIssue = (issue: CritiqueIssueDTO) => {
+    if (!activeScreen) return
+    const targetLoc = issue.selector ? ` (${issue.selector})` : ''
+    const fixHint = issue.suggestion ? ` Suggestion: ${issue.suggestion}` : ''
+    const promptText =
+      locale === 'zh-CN'
+        ? `修复页面「${activeScreen.title}」中的 [${issue.axis}] 问题${targetLoc}：${issue.message}${issue.suggestion ? `。建议：${issue.suggestion}` : ''}`
+        : `Fix the [${issue.axis}] issue on screen "${activeScreen.title}"${targetLoc}: ${issue.message}.${fixHint}`
+    useUIStore.setState((s) => ({
+      floatingComposerOpen: true,
+      agentContextPrompt: promptText,
+      agentFocusNonce: s.agentFocusNonce + 1,
+    }))
+  }
+
   if (isLoading || !proto) {
     return (
       <div className="flex h-full items-center justify-center bg-[var(--bg-canvas)] text-xs text-[var(--ink-3)]">
@@ -239,7 +346,12 @@ export function PrototypeWorkbenchPage() {
   }
 
   const anyBusy =
-    editMut.isPending || variantsMut.isPending || critiqueMut.isPending || saveHtmlMut.isPending
+    editMut.isPending ||
+    variantsMut.isPending ||
+    critiqueMut.isPending ||
+    autoFixMut.isPending ||
+    restoreRevMut.isPending ||
+    saveHtmlMut.isPending
 
   return (
     <div
@@ -253,6 +365,17 @@ export function PrototypeWorkbenchPage() {
             <span className="hidden sm:inline">{t('proto.backToList')}</span>
           </Button>
           <span className="truncate text-xs font-semibold text-[var(--ink)]">{proto.title}</span>
+          {proto.project_id && (
+            <button
+              type="button"
+              data-testid="proto-source-project-link"
+              onClick={() => navigate(`/build/${encodeURIComponent(proto.project_id!)}`)}
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-well)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink-2)] hover:border-[var(--line-strong)] hover:text-[var(--signal)] cursor-pointer"
+            >
+              <FileText className="h-2.5 w-2.5" />
+              <span>{locale === 'zh-CN' ? '源文档' : 'Source Doc'}</span>
+            </button>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -362,8 +485,10 @@ export function PrototypeWorkbenchPage() {
             pinMode={pinMode}
             tweaksState={tweaksState}
             liveTweak={liveTweak}
+            highlightSelector={highlightSelector}
             onNavigateSlug={handleNavigateSlug}
             onCreatePin={(pin) => createPinMut.mutate(pin)}
+            onObservation={(obs) => observeMut.mutate(obs)}
           />
         )}
 
@@ -372,10 +497,20 @@ export function PrototypeWorkbenchPage() {
             screen={activeScreen}
             annotations={annRes?.items ?? []}
             revisions={revRes?.items ?? []}
+            observation={obsRes ?? null}
             tweaksState={tweaksState}
             busy={anyBusy}
             onApplyEdit={(prompt, applyQueuedPins) => editMut.mutate({ prompt, applyQueuedPins })}
             onRunCritique={() => critiqueMut.mutate()}
+            onAutoFix={(resolveQueuedPins) => autoFixMut.mutate(resolveQueuedPins)}
+            onRestoreRevision={(revisionId, revisionNo) =>
+              restoreRevMut.mutate({ revisionId, revisionNo })
+            }
+            onHighlightSelector={handleHighlightSelector}
+            onAskAgentFixIssue={handleAskAgentFixIssue}
+            onInspectDiff={(fromRevNo, toRevNo) =>
+              getScreenRevisionDiff(proto.id, activeScreen.id, fromRevNo, toRevNo)
+            }
             onTweakChange={handleTweakChange}
             onSaveTweaks={() => saveTweaksMut.mutate()}
             onDeleteAnnotation={(annId) => deletePinMut.mutate(annId)}

@@ -215,7 +215,7 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
           isAllActive={isLibrary && !q && !urlParams.folder && urlParams.sort !== 'recent'}
           isBuildActive={location.pathname.startsWith('/build')}
           isTasksActive={location.pathname === '/tasks'}
-          isMonetizeActive={location.pathname === '/monetize'}
+          isMonetizeActive={location.pathname === '/monetize' || location.pathname === '/share'}
           monetizedCount={projects.filter((p) => p.stage === 'realized' || p.stage === 'monetized').length}
           onNavigate={navigateClose}
         />

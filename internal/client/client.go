@@ -179,6 +179,58 @@ func (c *Client) CaptureURL(ctx context.Context, req apitypes.CaptureURLRequest)
 func (c *Client) CaptureThought(ctx context.Context, req apitypes.CaptureThoughtRequest) (apitypes.CaptureThoughtResponse, error) {
 	return doTyped[apitypes.CaptureThoughtResponse](c, ctx, http.MethodPost, "/api/v1/capture/thought", req)
 }
+func (c *Client) ListShareSeries(ctx context.Context) (apitypes.ListShareSeriesResponse, error) {
+	return doTyped[apitypes.ListShareSeriesResponse](c, ctx, http.MethodGet, "/api/v1/shares", nil)
+}
+func (c *Client) GetShareSeries(ctx context.Context, id string) (apitypes.ShareSeriesDTO, error) {
+	return doTyped[apitypes.ShareSeriesDTO](c, ctx, http.MethodGet, "/api/v1/shares/"+url.PathEscape(id), nil)
+}
+func (c *Client) ListShareCodes(ctx context.Context, seriesID string) (apitypes.ListShareCodesResponse, error) {
+	return doTyped[apitypes.ListShareCodesResponse](c, ctx, http.MethodGet, "/api/v1/shares/"+url.PathEscape(seriesID)+"/codes", nil)
+}
+func (c *Client) CreateShareCode(ctx context.Context, seriesID string, req apitypes.CreateShareCodeRequest) (apitypes.ShareCodeDTO, error) {
+	return doTyped[apitypes.ShareCodeDTO](c, ctx, http.MethodPost, "/api/v1/shares/"+url.PathEscape(seriesID)+"/codes", req)
+}
+func (c *Client) RevokeShareCode(ctx context.Context, seriesID, codeID string) error {
+	_, err := c.doJSON(ctx, http.MethodPost, "/api/v1/shares/"+url.PathEscape(seriesID)+"/codes/"+url.PathEscape(codeID)+"/revoke", nil, nil, nil)
+	return err
+}
+func (c *Client) AuditShare(ctx context.Context, req apitypes.ShareAuditRequest) (apitypes.ShareAuditResponse, error) {
+	return doTyped[apitypes.ShareAuditResponse](c, ctx, http.MethodPost, "/api/v1/shares:audit", req)
+}
+func (c *Client) ListShareVersions(ctx context.Context, seriesID string) (apitypes.ListShareVersionsResponse, error) {
+	return doTyped[apitypes.ListShareVersionsResponse](c, ctx, http.MethodGet, "/api/v1/shares/"+url.PathEscape(seriesID)+"/versions", nil)
+}
+func (c *Client) ExportShare(ctx context.Context, req apitypes.ShareExportRequest) ([]byte, http.Header, error) {
+	reqCtx, cancel := c.withTimeout(ctx)
+	defer cancel()
+	raw, err := json.Marshal(req)
+	if err != nil {
+		return nil, nil, err
+	}
+	httpReq, err := http.NewRequestWithContext(reqCtx, http.MethodPost, c.baseURL+"/api/v1/shares:export", bytes.NewReader(raw))
+	if err != nil {
+		return nil, nil, err
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("Accept", "application/zip")
+	if c.token != "" {
+		httpReq.Header.Set(TokenHeaderName, c.token)
+	}
+	resp, err := c.httpClient.Do(httpReq)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, resp.Header, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, resp.Header, parseAPIError(resp.StatusCode, body)
+	}
+	return body, resp.Header, nil
+}
 func (c *Client) ListTags(ctx context.Context) (apitypes.ListTagsResponse, error) {
 	return doTyped[apitypes.ListTagsResponse](c, ctx, http.MethodGet, "/api/v1/tags", nil)
 }

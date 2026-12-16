@@ -218,7 +218,7 @@ export function CloudDeployPanel({ projects, readOnly }: CloudDeployPanelProps) 
             </h2>
             <p className="mt-0.5 text-xs text-[var(--ink-2)]">{t('deploy.composerSubtitle')}</p>
           </div>
-          <BrandingStatusPill />
+          <BrandingStatusPill project={projectsById.get(activeProjectId)} />
           <Button
             size="xs"
             variant="secondary"

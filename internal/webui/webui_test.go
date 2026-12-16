@@ -24,8 +24,8 @@ func TestCSPAndSPAFallback(t *testing.T) {
 	if got := rootRec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
 		t.Fatalf("X-Content-Type-Options = %q, want nosniff", got)
 	}
-	if !strings.Contains(rootRec.Body.String(), "Weft Studio") {
-		t.Fatalf("expected placeholder HTML, got %q", rootRec.Body.String())
+	if !strings.Contains(rootRec.Body.String(), "Weft Studio") && !strings.Contains(rootRec.Body.String(), `<div id="root"></div>`) {
+		t.Fatalf("expected embedded Studio shell, got %q", rootRec.Body.String())
 	}
 
 	// Hidden .gitkeep must NEVER be served.

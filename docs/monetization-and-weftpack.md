@@ -1,14 +1,16 @@
 # Deliver a project to a buyer
 
+> **Historical guide.** This document describes the earlier storefront and cloud-deploy workflow. The current delivery path is export-only sharing through [`sharing-and-export.md`](sharing-and-export.md), with public, unlisted, and sealed static archives.
+
 The buyer receives a `.weftpack` archive to import. The public sees a standalone single-language or bilingual product page. Your checkout provider handles payment and fulfillment. [Commercial capability](../openspec/specs/commercial-pack-and-showcase/spec.md)
 
-## M16 storefront attribution and white label
+## Storefront attribution and branding
 
 Free projects keep a restrained `Built with Weft` attribution in standalone `showcase.html`. The footer is a discovery link to the Creator Hub and contains no tracking script or project content upload. Local Free and Signed-in Free use the same attribution policy.
 
-Trial, Pro, Studio and Team projects can set `hide_branding: true` and a text `custom_footer` with `PATCH /api/v1/projects/{id}`. The renderer escapes the custom text and replaces the default footer when both fields are active. A Free request to either white-label capability returns `402 PRO_REQUIRED` with `error.details.feature = "white_label_branding"`. Reset with `hide_branding: false` and `custom_footer: ""` to restore the default attribution.
+Any project can set `hide_branding: true` and a text `custom_footer` with `PATCH /api/v1/projects/{id}`. The renderer escapes the custom text and replaces the default footer when both fields are active. Reset with `hide_branding: false` and `custom_footer: ""` to restore the default attribution.
 
-The public pack and storefront remain portable. Attribution is rendered at view time, while the `.weftpack` manifest preserves the project's license and branding fields for an eligible importer. See [Licensing and AuthModal](licensing-and-auth-modal.md) for entitlement status, trial behavior and offline license activation.
+The public pack and storefront remain portable. Attribution is rendered at view time, while the `.weftpack` manifest preserves the project's license and branding fields for an eligible importer. Branding metadata is available to every local project and does not require an account or paid entitlement.
 
 ## 1. Build the kit
 

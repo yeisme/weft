@@ -13,6 +13,7 @@ import type { TopicDTO } from '../../api/endpoints/topics'
 import { MarkdownMentionPopover } from '../../components/markdown/MarkdownMentionPopover'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
+import { Input, Textarea } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useI18n } from '../../i18n'
@@ -116,9 +117,10 @@ export function TaskDetailModal({
       widthClass="max-w-xl"
     >
       <form data-testid="task-detail-form" onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-        <label className="block space-y-1">
+        <label className="block space-y-1.5">
           <span className="text-[11px] font-medium text-[var(--ink-2)]">{t('tasks.fieldTitle')}</span>
-          <input
+          <Input
+            size="lg"
             autoFocus
             required
             disabled={readOnly}
@@ -126,28 +128,26 @@ export function TaskDetailModal({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder={t('tasks.fieldTitlePlaceholder')}
-            className="h-9 w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
           />
         </label>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <span className="block text-[11px] font-medium text-[var(--ink-2)]">{t('tasks.fieldStatus')}</span>
             <CustomSelect value={status} onChange={(v) => setStatus(v as TaskStatus)} options={statusOptions} disabled={readOnly} ariaLabel={t('tasks.fieldStatus')} dataTestId="task-status-select" className="w-full" />
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <span className="block text-[11px] font-medium text-[var(--ink-2)]">{t('tasks.fieldPriority')}</span>
             <CustomSelect value={priority} onChange={(v) => setPriority(v as TaskPriority)} options={priorityOptions} disabled={readOnly} ariaLabel={t('tasks.fieldPriority')} dataTestId="task-priority-select" className="w-full" />
           </div>
-          <label className="block space-y-1">
+          <label className="block space-y-1.5">
             <span className="block text-[11px] font-medium text-[var(--ink-2)]">{t('tasks.fieldDueDate')}</span>
-            <input
+            <Input
               type="date"
               disabled={readOnly}
               data-testid="task-due-input"
               value={dueAt}
               onChange={(e) => setDueAt(e.target.value)}
-              className="h-8 w-full rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] focus:border-[var(--line-strong)] focus:outline-none"
             />
           </label>
         </div>
@@ -184,19 +184,18 @@ export function TaskDetailModal({
           )}
         </div>
 
-        <label className="block space-y-1">
+        <label className="block space-y-1.5">
           <span className="text-[11px] font-medium text-[var(--ink-2)]">{t('tasks.fieldTags')}</span>
-          <input
+          <Input
             disabled={readOnly}
             data-testid="task-tags-input"
             value={tagsRaw}
             onChange={(e) => setTagsRaw(e.target.value)}
             placeholder={t('tasks.fieldTagsPlaceholder')}
-            className="h-8 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
           />
         </label>
 
-        <div className="block space-y-1">
+        <div className="block space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <label htmlFor="task-desc-textarea" className="text-[11px] font-medium text-[var(--ink-2)]">
               {t('tasks.fieldDescription')}
@@ -207,7 +206,7 @@ export function TaskDetailModal({
               </span>
             )}
           </div>
-          <textarea
+          <Textarea
             id="task-desc-textarea"
             ref={descTextareaRef}
             rows={4}
@@ -216,7 +215,6 @@ export function TaskDetailModal({
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder={t('tasks.fieldDescriptionPlaceholder')}
-            className="w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 py-2 text-xs leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
           />
           <MarkdownMentionPopover
             textareaRef={descTextareaRef}

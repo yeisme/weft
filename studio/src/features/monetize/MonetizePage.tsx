@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Cloud,
   Download,
@@ -31,6 +31,7 @@ import { useCraftT } from '../../i18n/craftCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { CloudDeployPanel } from './CloudDeployPanel'
+import { ShareExportPanel } from './ShareExportPanel'
 import { DeployQuickModal } from './DeployQuickModal'
 import { projectItemCount } from './monetizeCopy'
 import { ImportPreviewModal, NewPackModal } from './MonetizeModals'
@@ -74,11 +75,13 @@ export function MonetizePage() {
   const { ct } = useCraftT()
   const qc = useQueryClient()
   const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const pushToast = useUIStore((s) => s.pushToast)
 
-  const activeTab: MonetizeTab = searchParams.get('tab') === 'deploy' ? 'deploy' : 'packs'
+  const canonicalShare = location.pathname === '/share'
+  const activeTab: MonetizeTab = !canonicalShare && searchParams.get('tab') === 'deploy' ? 'deploy' : 'packs'
   const setActiveTab = (tab: MonetizeTab) => {
     const next = new URLSearchParams(searchParams)
     if (tab === 'deploy') next.set('tab', 'deploy')
@@ -180,12 +183,12 @@ export function MonetizePage() {
   return (
     <PageFrame
       testId="monetize-page"
-      title={t('monetize.title')}
-      subtitle={t('monetize.subtitle')}
+      title={canonicalShare ? t('share.title') : t('monetize.title')}
+      subtitle={canonicalShare ? t('share.subtitle') : t('monetize.subtitle')}
       bottomClearance
       actions={
         <>
-          <SegmentedPill<MonetizeTab>
+          {!canonicalShare ? <SegmentedPill<MonetizeTab>
             value={activeTab}
             onChange={setActiveTab}
             size="xs"
@@ -205,7 +208,7 @@ export function MonetizePage() {
                 testId: 'monetize-tab-deploy',
               },
             ]}
-          />
+          /> : null}
           {!daemonReadonly && activeTab === 'packs' && (
             <>
               <input
@@ -251,6 +254,7 @@ export function MonetizePage() {
         <CloudDeployPanel projects={works} readOnly={daemonReadonly} />
       ) : (
         <>
+      <ShareExportPanel projects={works} readOnly={daemonReadonly} />
       {/* 4 Independent Rounded Bento KPI Cards */}
       <div
         data-testid="monetize-kpi-bento"

@@ -1,5 +1,15 @@
 # 开放生态与商业策略
 
+> **当前状态（2026-12）** 这份文档保留早期商业化探索，以下约束优先于后文的历史方案。Weft 当前核心是 MIT 授权的免费本地优先产品，已移除 Pro、trial、entitlement 和 license API。当前商业化交付围绕可审计 `.weftpack`、public/unlisted/sealed 静态分享、双语 storefront、MCP、Skill 和部署包展开。未知的商业指标保持未知，不用试用或付费数字填充。
+
+## 当前开放生态边界
+
+- Desktop、Studio、CLI 和 Go 服务遵循本地优先工作流，不要求登录、试用或付费授权才能使用核心能力。
+- `.weftpack`、静态分享 viewer、MCP 工具、Skill、Creator Hub 和部署包是当前可用的扩展与交付面。
+- `hide_branding` 和 `custom_footer` 是项目元数据与展示控制，不代表付费 entitlement。部署前应使用项目当前品牌状态进行确认。
+- 远程 ACP、研究、同步和白标能力按当前本地配置与运行模式判断。文档、UI 和 API 不应声称存在已实现的 Pro gate。
+- 历史 license 与 trial 说明仅用于追溯旧版本，不能作为当前操作步骤。
+
 Weft 采用 **Obsidian × Raycast** 的组合。桌面端和 Studio 保持闭源、高工艺和一致的本地体验，围绕 `.weftpack`、MCP、社区 Skill、主题与无头自托管协议建立开放生态。创作者可以先在本地完成工作，再决定是否登录、试用或购买 Pro。
 
 ## 产品边界
@@ -46,7 +56,7 @@ Pro 的授权 payload 预留 `product: "suite"`。未来 Creative Suite 联名�
 1. 创作者用 Local Free 完成一个真实项目，得到一个双语 `.weftpack` 和 standalone storefront。
 2. Free storefront 保留小型 `Built with Weft` 角标。角标链接到 Creator Hub 的模板页，展示可复制的 pack、主题和 MCP Skill。
 3. 访客先下载一个可审计的免费 pack，再在本地打开并看到完整的 Studio 工作流。
-4. 当访客触发 Remote ACP、第四条 research watch、第二个 workspace 或白标导出时，`402 PRO_REQUIRED` 将 AuthModal 定位到 License 标签页。
+4. Remote ACP、research watches、多个 workspace 和 storefront branding 在当前 MIT 版本中按本地能力提供，不依赖付费 entitlement。
 5. 14 天离线 trial 让 Pro 价值在真实项目中被验证。完成项目后，买断或订阅 CTA 回到支付平台，webhook 自动履约。
 
 导流角标只承担发现入口。它不遮挡内容，不把买家数据上传到 Weft，也不在 `.weftpack` 中注入追踪脚本。Pro 的 `hide_branding` 和 `custom_footer` 让付费创作者控制自己的品牌边界。

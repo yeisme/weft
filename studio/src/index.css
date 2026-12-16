@@ -493,8 +493,8 @@
 }
 
 .weft-popover {
-  background-color: var(--bg-surface);
-  box-shadow: var(--shadow-popover);
+  background-color: var(--bg-elevated);
+  box-shadow: var(--specular-top), var(--shadow-popover);
 }
 
 .weft-glass {
@@ -910,6 +910,154 @@
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+
+  /* Unified Atelier form control surface (Input, Textarea, CustomSelect triggers) */
+  .weft-field {
+    border: 1px solid var(--line-strong);
+    background-color: var(--bg-surface);
+    color: var(--ink);
+    box-shadow: var(--shadow-card);
+    transition:
+      border-color var(--dur-micro) var(--ease-spring),
+      background-color var(--dur-micro) var(--ease-spring),
+      box-shadow var(--dur-micro) var(--ease-spring);
+  }
+
+  .weft-field::placeholder {
+    color: var(--ink-3);
+    opacity: 0.78;
+  }
+
+  .weft-field:hover:not(:disabled):not([aria-disabled="true"]):not(:focus):not(:focus-within):not([data-open="true"]) {
+    border-color: var(--line-control);
+  }
+
+  .weft-field:focus,
+  .weft-field:focus-within,
+  .weft-field[data-open="true"] {
+    border-color: var(--focus-ring);
+    background-color: var(--bg-elevated);
+    outline: none;
+    box-shadow: 0 0 0 3px var(--focus-halo);
+  }
+
+  .weft-field:focus-visible,
+  .weft-field:has(:focus-visible) {
+    border-color: var(--focus-ring);
+    background-color: var(--bg-elevated);
+    outline: none;
+    box-shadow:
+      0 0 0 1px var(--focus-ring),
+      0 0 0 4px var(--focus-halo);
+  }
+
+  .weft-field[aria-invalid="true"],
+  .weft-field[data-invalid="true"] {
+    border-color: var(--danger);
+  }
+
+  .weft-field[aria-invalid="true"]:focus,
+  .weft-field[aria-invalid="true"]:focus-within,
+  .weft-field[data-invalid="true"]:focus-within {
+    border-color: var(--danger);
+    box-shadow: 0 0 0 3px var(--danger-bg);
+  }
+
+  .weft-field:disabled,
+  .weft-field[aria-disabled="true"],
+  .weft-field[data-disabled="true"] {
+    opacity: 0.48;
+    cursor: not-allowed;
+  }
+
+  .weft-elevated-surface {
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--line-strong);
+    box-shadow: var(--specular-top), var(--shadow-float);
+  }
+
+  .weft-popover-enter {
+    transform-origin: top center;
+    animation: weft-popover-in-down var(--dur-popover) var(--ease-spring) both;
+  }
+
+  .weft-popover-enter[data-side="top"] {
+    transform-origin: bottom center;
+    animation-name: weft-popover-in-up;
+  }
+
+  .weft-modal-enter {
+    animation: weft-modal-in var(--dur-popover) var(--ease-spring) both;
+  }
+
+  .weft-backdrop-enter {
+    animation: weft-backdrop-in var(--dur-micro) var(--ease-spring) both;
+  }
+
+  .weft-disclosure > summary {
+    list-style: none;
+  }
+
+  .weft-disclosure > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .weft-switch-thumb {
+    background-color: #ffffff;
+    box-shadow: 0 1px 2px rgba(22, 21, 19, 0.18), 0 0 0 1px var(--line);
+  }
+
+  [data-theme="dark"] .weft-switch-thumb,
+  [data-theme="midnight"] .weft-switch-thumb {
+    background-color: var(--ink-2);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  }
+
+  .peer:checked + span > .weft-switch-thumb {
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+  }
+}
+
+@keyframes weft-popover-in-down {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes weft-popover-in-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes weft-modal-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes weft-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes weft-skeleton-shimmer {
@@ -976,6 +1124,13 @@
     transform: none !important;
     transition: none !important;
   }
+
+  .weft-popover-enter,
+  .weft-modal-enter,
+  .weft-backdrop-enter {
+    animation: none !important;
+    transform: none !important;
+  }
 }
 
 [data-reduced-motion="true"] *,
@@ -1006,6 +1161,13 @@
 [data-reduced-motion="true"] .weft-header-swap {
   transform: none !important;
   transition: none !important;
+}
+
+[data-reduced-motion="true"] .weft-popover-enter,
+[data-reduced-motion="true"] .weft-modal-enter,
+[data-reduced-motion="true"] .weft-backdrop-enter {
+  animation: none !important;
+  transform: none !important;
 }
 
 @media print, (forced-colors: active) {

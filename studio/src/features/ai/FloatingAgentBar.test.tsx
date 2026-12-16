@@ -465,23 +465,6 @@ describe('Translucent Direct-Use FloatingAgentBar, Strict Mutual Exclusion, Dual
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         )
       }
-      if (url === '/api/v1/license/status') {
-        return new Response(
-          JSON.stringify({
-            tier: 'pro',
-            source: 'license_key',
-            limits: {
-              max_sync_peers: 10,
-              max_research_watches: 20,
-              max_workspaces: 10,
-              remote_acp: true,
-              white_label_branding: true,
-            },
-            usage: { sync_peers: 0, research_watches: 0, workspaces: 1, remote_acp_nodes: 0 },
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        )
-      }
       if (url === '/api/v1/acp/agents' && method === 'POST') {
         return new Response(
           JSON.stringify({

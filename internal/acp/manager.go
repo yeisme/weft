@@ -34,6 +34,7 @@ type Manager struct {
 	remoteHub  *remote.Hub
 	dataDir    string
 	httpClient *http.Client
+	tools      ToolBridge
 
 	semMu    sync.Mutex
 	sems     map[string]chan struct{}
@@ -43,6 +44,13 @@ type Manager struct {
 	cancelMu sync.Mutex
 	cancels  map[string]context.CancelFunc
 	queues   map[string][]queuedTurn
+}
+
+// SetToolBridge wires native Weft tools (typically backed by mcpserver.Server) into the Agent loop.
+func (m *Manager) SetToolBridge(tb ToolBridge) {
+	if m != nil {
+		m.tools = tb
+	}
 }
 
 func NewManager(st *store.Store, idx *index.Engine, creds *agent.Credentials, hub events.Publisher, dataDir string, cli *http.Client) *Manager {
@@ -373,7 +381,7 @@ func (m *Manager) Submit(ctx context.Context, id string, req apitypes.AgentPromp
 	m.turns.Add(1)
 	m.cancelMu.Unlock()
 	execute := func() (domain.AgentMessage, error) {
-		msg, err := m.executeTurn(run, sess, ag, prompt, t.id)
+		msg, err := m.executeTurn(run, sess, ag, prompt, t.id, req.WorkspaceContext)
 		cancel()
 		if done != nil {
 			done(msg)
@@ -418,7 +426,7 @@ func (m *Manager) nextTurn(id string) {
 		run, cancel := context.WithCancel(ctx)
 		m.cancels[id] = cancel
 		go func() {
-			msg, _ := m.executeTurn(run, sess, ag, prompt, t.id)
+			msg, _ := m.executeTurn(run, sess, ag, prompt, t.id, t.req.WorkspaceContext)
 			cancel()
 			if t.done != nil {
 				t.done(msg)
@@ -457,9 +465,13 @@ func (m *Manager) prepareTurn(ctx context.Context, sessionID string, req apitype
 
 	if req.AssetIDs != nil {
 		sess.AssetIDs = req.AssetIDs
+	} else if req.WorkspaceContext != nil && len(req.WorkspaceContext.SelectedAssetIDs) > 0 {
+		sess.AssetIDs = req.WorkspaceContext.SelectedAssetIDs
 	}
 	if strings.TrimSpace(req.ProjectID) != "" {
 		sess.ProjectID = strings.TrimSpace(req.ProjectID)
+	} else if req.WorkspaceContext != nil && strings.TrimSpace(req.WorkspaceContext.ProjectID) != "" {
+		sess.ProjectID = strings.TrimSpace(req.WorkspaceContext.ProjectID)
 	}
 	if strings.TrimSpace(req.Query) != "" {
 		sess.Query = strings.TrimSpace(req.Query)
@@ -488,7 +500,7 @@ func (m *Manager) prepareTurn(ctx context.Context, sessionID string, req apitype
 	return sess, ag, promptText, nil
 }
 
-func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag domain.ACPAgent, promptText, turnID string) (domain.AgentMessage, error) {
+func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag domain.ACPAgent, promptText, turnID string, wctx *apitypes.WorkspaceContextDTO) (domain.AgentMessage, error) {
 	started := time.Now()
 	release, err := m.acquireSlot(ctx, ag)
 	if err != nil {
@@ -503,10 +515,9 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 	assets, proj := m.gatherContext(ctx, sess)
 	step("context", "Load context", "done")
 	step("assets", "Mount assets", "running")
-	if len(assets) > 0 {
-		m.publish(ctx, domain.EventAgentChunk, map[string]any{"session_id": sess.ID, "turn_id": turnID, "kind": "tool", "tool_name": "weft_asset_get"})
-	}
-	fullPrompt := buildAgentContextPrompt(promptText, sess.Locale, assets, proj)
+	history := collectConversationHistory(sess.Messages)
+	fullPrompt := m.buildRichContextPrompt(ctx, promptText, sess.Locale, assets, proj, wctx)
+	cliPrompt := appendHistoryBlockForCLI(fullPrompt, history)
 	step("assets", "Mount assets", "done")
 	var partial strings.Builder
 	var streamMu sync.Mutex
@@ -520,7 +531,11 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 			if ch.Kind == "text" {
 				partial.WriteString(delta)
 			}
-			m.publish(ctx, domain.EventAgentChunk, map[string]any{"session_id": sess.ID, "turn_id": turnID, "agent_id": ag.ID, "agent_slug": ag.Slug, "kind": ch.Kind, "delta": delta, "content": delta, "tool_name": ch.ToolName})
+			payload := map[string]any{"session_id": sess.ID, "turn_id": turnID, "agent_id": ag.ID, "agent_slug": ag.Slug, "kind": ch.Kind, "delta": delta, "content": delta, "tool_name": ch.ToolName}
+			if len(ch.Metadata) > 0 {
+				payload["metadata"] = ch.Metadata
+			}
+			m.publish(ctx, domain.EventAgentChunk, payload)
 		}
 		safe := domain.RedactSensitiveText(ch.Content)
 		if ch.Kind == "text" {
@@ -537,9 +552,10 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 	step("agent", "Invoke agent", "running")
 	var replyMD, providerMode string
 	var proposals []domain.AgentProposal
+	var toolCalls []domain.AgentToolCall
 	switch ag.Kind {
 	case domain.AgentKindBYOK:
-		replyMD, providerMode, proposals = m.runBYOK(ctx, sess.Locale, promptText, fullPrompt, assets, proj, onChunk)
+		replyMD, providerMode, proposals, toolCalls = m.runBYOK(ctx, sess.Locale, promptText, fullPrompt, history, assets, proj, wctx, onChunk)
 		if providerMode == "stream_error" {
 			return fail(errors.New("model stream interrupted"))
 		}
@@ -551,7 +567,7 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 		out, runErr := RunACPPrompt(ctx, StdioConfig{
 			Command: ag.Command, Args: ag.Args, Workdir: wd,
 			Env: BuildSanitizedEnv(ag.EnvAllowlist), Timeout: time.Duration(ag.TimeoutSec) * time.Second,
-		}, fullPrompt, onChunk)
+		}, cliPrompt, onChunk)
 		if runErr != nil {
 			return fail(runErr)
 		}
@@ -565,7 +581,7 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 		out, runErr := RunHeadlessCLI(ctx, HeadlessConfig{
 			Command: ag.Command, Args: ag.Args, Workdir: wd,
 			Env: BuildSanitizedEnv(ag.EnvAllowlist), Timeout: time.Duration(ag.TimeoutSec) * time.Second,
-		}, fullPrompt, onChunk)
+		}, cliPrompt, onChunk)
 		if runErr != nil {
 			return fail(runErr)
 		}
@@ -581,7 +597,7 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 			return fail(rErr)
 		}
 		res, runErr := m.remoteHub.ExecuteTurn(
-			ctx, ag.RemoteNodeID, engID, sess.ID, fullPrompt,
+			ctx, ag.RemoteNodeID, engID, sess.ID, cliPrompt,
 			time.Duration(ag.TimeoutSec)*time.Second,
 			func(delta string) { onChunk(StreamChunk{Kind: "text", Content: delta}) },
 		)
@@ -599,10 +615,15 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 	}
 	step("agent", "Invoke agent", "done")
 	step("proposals", "Prepare proposals", "running")
-	proposals = buildSafeProposals(sess.Locale, assets, proj)
+	if len(proposals) == 0 {
+		proposals = buildSafeProposals(sess.Locale, assets, proj)
+	}
+	if toolCalls == nil {
+		toolCalls = []domain.AgentToolCall{}
+	}
 	elapsedMS := time.Since(started).Milliseconds()
 	runID := ""
-	if len(proposals) > 0 && !m.store.ReadOnly() {
+	if (len(proposals) > 0 || len(toolCalls) > 0) && !m.store.ReadOnly() {
 		runID = "run_" + store.NewULID()
 		_ = m.store.SaveRun(ctx, domain.AgentRun{
 			ID:               runID,
@@ -613,7 +634,7 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 			Mode:             providerMode,
 			Status:           "ok",
 			ResponseMarkdown: replyMD,
-			ToolCalls:        []domain.AgentToolCall{},
+			ToolCalls:        toolCalls,
 			Proposals:        proposals,
 			DurationMS:       elapsedMS,
 			CreatedAt:        started.UTC(),
@@ -632,11 +653,13 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 		DurationMS:      elapsedMS,
 		ProviderMode:    providerMode,
 		Proposals:       proposals,
+		ToolCalls:       toolCalls,
 		RunID:           runID,
 	})
 	if saveErr != nil {
 		return fail(saveErr)
 	}
+	msg.ToolCalls = toolCalls
 	sess.Status = "completed"
 	_ = m.store.UpdateAgentSession(ctx, sess)
 	m.publish(ctx, domain.EventAgentStatus, map[string]any{
@@ -741,24 +764,42 @@ func (m *Manager) CompleteWithAgent(ctx context.Context, agentIDOrSlug, systemPr
 	}
 }
 
-func (m *Manager) runBYOK(ctx context.Context, locale, userPrompt, fullPrompt string, assets []domain.Asset, proj *domain.CreatorProject, onChunk func(StreamChunk)) (string, string, []domain.AgentProposal) {
+func (m *Manager) runBYOK(ctx context.Context, locale, userPrompt, fullPrompt string, history []chatTurn, assets []domain.Asset, proj *domain.CreatorProject, wctx *apitypes.WorkspaceContextDTO, onChunk func(StreamChunk)) (string, string, []domain.AgentProposal, []domain.AgentToolCall) {
 	isZH := isChineseLocale(locale)
-	sys := "You are Weft's built-in creative workbench assistant. Be concise, concrete, and structured. Never invent file paths. Reply in English. Write Markdown directly, never wrap the whole reply in a Markdown code block. Use weft-svg fenced blocks for inline SVG diagrams, weft-ui fenced JSON with kind metrics, callout, steps, or bars for structured cards, $...$ or $$...$$ for KaTeX math, and @[title](weft://asset/<id>) when citing vault assets."
+	sys := "You are Weft's built-in creative workbench assistant with direct access to native Weft tools (Vault, Unified Search, Topics, Projects/Docs, Prototype Studio observe/edit/autofix/diff/restore/from_project, Spatial Canvas, Tasks, Playbook, Undo History). Observe before editing, use surgical patches, verify results after modifying prototypes or layouts, and self-correct if a tool returns an error. Be concise, concrete, and structured. Never invent file paths. Reply in English. Write Markdown directly, never wrap the whole reply in a Markdown code block. Use weft-svg fenced blocks for inline SVG diagrams, weft-ui fenced JSON with kind metrics, callout, steps, or bars for structured cards, $...$ or $$...$$ for KaTeX math, and @[title](weft://asset/<id>) when citing vault assets."
 	if isZH {
-		sys = "你是 Weft 创作工作台的内置助手。回答保持克制、具体、结构清晰，不使用空洞营销词，不编造文件路径。请使用自然中文作答。直接书写 Markdown，绝不要把整段回复包在 Markdown 代码块中。行内 SVG 使用 weft-svg 围栏块，结构化卡片使用 kind 为 metrics、callout、steps 或 bars 的 weft-ui 围栏 JSON，数学公式使用 $...$ 或 $$...$$，引用 Vault 素材使用 @[标题](weft://asset/<id>)。"
+		sys = "你是 Weft 创作工作台的内置助手，拥有直接调用 Weft 原生工具（素材库、跨实体全局搜索、话题与研究、项目文档、原型工作台实时观察/补丁/自动修复/版本对比与恢复/从文档生成原型、空间画布、任务、Playbook 与撤销历史）的能力。修改前先观察现状，优先使用局部补丁，修改原型或画布后复验结果并在报错时自主修正。回答保持克制、具体、结构清晰，不编造文件路径，使用自然中文直接书写 Markdown。行内 SVG 使用 weft-svg 围栏块，结构化卡片使用 weft-ui 围栏 JSON，引用 Vault 素材使用 @[标题](weft://asset/<id>)。"
 	}
 	proposals := buildSafeProposals(locale, assets, proj)
-	if reply, used, err := m.streamProvider(ctx, sys, fullPrompt, onChunk); used {
+	if m.tools != nil {
+		if reply, used, toolCalls, err := m.runBYOKToolLoop(ctx, sys, fullPrompt, history, onChunk); used {
+			if err == nil {
+				return domain.RedactSensitiveText(reply), "live_llm_tools", proposals, toolCalls
+			}
+			if reply != "" && ctx.Err() == nil {
+				return reply, "stream_error", nil, toolCalls
+			}
+		}
+	}
+	if reply, used, err := m.streamProvider(ctx, sys, fullPrompt, history, onChunk); used {
 		if err == nil {
-			return domain.RedactSensitiveText(reply), "live_llm", proposals
+			return domain.RedactSensitiveText(reply), "live_llm", proposals, nil
 		}
 		if reply != "" && ctx.Err() == nil {
-			return reply, "stream_error", nil
+			return reply, "stream_error", nil, nil
 		}
+	}
+	if m.tools != nil {
+		reply, nativeProps, toolCalls := m.runNativeToolOrchestrator(ctx, locale, userPrompt, assets, proj, wctx, onChunk)
+		if len(nativeProps) > 0 {
+			proposals = append(nativeProps, proposals...)
+		}
+		onChunk(StreamChunk{Kind: "text", Content: reply})
+		return reply, "native_tools", proposals, toolCalls
 	}
 	reply := synthesizeOfflineAgentReply(locale, userPrompt, assets, proj)
 	onChunk(StreamChunk{Kind: "text", Content: reply})
-	return reply, "offline_fallback", proposals
+	return reply, "offline_fallback", proposals, nil
 }
 
 func (m *Manager) tryCompleteBYOK(ctx context.Context, system, prompt string) (string, bool) {

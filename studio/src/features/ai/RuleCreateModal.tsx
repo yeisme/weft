@@ -1,5 +1,6 @@
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
+import { Input } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
 import { useI18n } from '../../i18n'
 import type { M14RuleActionKind, M14RuleTriggerEvent } from './agentLabels'
@@ -60,14 +61,13 @@ export function RuleCreateModal({
     <Modal open={open} onClose={onClose} title={t('rules.newRule')} widthClass="max-w-md">
       <form onSubmit={onSubmit} className="space-y-3 text-xs">
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">
+          <label className="mb-1.5 block text-[11px] font-medium text-[var(--ink-2)]">
             {t('rules.fieldName')}
           </label>
-          <input
+          <Input
             required
             value={name}
             onChange={(e) => onNameChange(e.target.value)}
-            className="h-8 w-full rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 text-xs focus:border-[var(--line-strong)] focus:outline-none"
           />
         </div>
 
@@ -115,26 +115,26 @@ export function RuleCreateModal({
         </div>
 
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">
+          <label className="mb-1.5 block text-[11px] font-medium text-[var(--ink-2)]">
             {t('rules.fieldFilter')}
           </label>
-          <input
+          <Input
+            mono
             value={filterQuery}
             onChange={(e) => onFilterChange(e.target.value)}
             placeholder="source:web -has:tag"
-            className="h-8 w-full rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 font-mono text-xs focus:border-[var(--line-strong)] focus:outline-none"
           />
         </div>
 
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">
+          <label className="mb-1.5 block text-[11px] font-medium text-[var(--ink-2)]">
             {t('rules.fieldActionTarget')}
           </label>
-          <input
+          <Input
+            mono
             value={actionTarget}
             onChange={(e) => onTargetChange(e.target.value)}
             placeholder={resolveTargetPlaceholder(actionKind)}
-            className="h-8 w-full rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 font-mono text-xs focus:border-[var(--line-strong)] focus:outline-none"
           />
         </div>
 

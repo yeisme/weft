@@ -1,0 +1,705 @@
+package acp
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/yeisme/weft/internal/agent"
+	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/vault/store"
+	"github.com/yeisme/weft/pkg/apitypes"
+)
+
+// ToolSchema describes one native Weft tool exposed to the Agent runtime.
+type ToolSchema struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	ReadOnly    bool           `json:"read_only,omitempty"`
+	InputSchema map[string]any `json:"inputSchema"`
+}
+
+// ToolBridge connects acp.Manager to Weft's native MCP tool registry without import cycles.
+type ToolBridge interface {
+	ListTools() []ToolSchema
+	CallTool(ctx context.Context, name string, rawArgs json.RawMessage) (output string, isError bool)
+}
+
+func (m *Manager) buildRichContextPrompt(ctx context.Context, prompt, locale string, assets []domain.Asset, proj *domain.CreatorProject, wctx *apitypes.WorkspaceContextDTO) string {
+	var b strings.Builder
+	b.WriteString(prompt)
+
+	if wctx != nil {
+		var parts []string
+		if strings.TrimSpace(wctx.Route) != "" {
+			parts = append(parts, "route="+strings.TrimSpace(wctx.Route))
+		}
+		if strings.TrimSpace(wctx.PrototypeID) != "" {
+			parts = append(parts, "prototype_id="+strings.TrimSpace(wctx.PrototypeID))
+		}
+		if strings.TrimSpace(wctx.ScreenID) != "" {
+			parts = append(parts, "screen_id="+strings.TrimSpace(wctx.ScreenID))
+		}
+		if strings.TrimSpace(wctx.CanvasBoardID) != "" {
+			parts = append(parts, "canvas_board_id="+strings.TrimSpace(wctx.CanvasBoardID))
+		}
+		if strings.TrimSpace(wctx.ProjectID) != "" {
+			parts = append(parts, "project_id="+strings.TrimSpace(wctx.ProjectID))
+		}
+		if strings.TrimSpace(wctx.TopicID) != "" {
+			parts = append(parts, "topic_id="+strings.TrimSpace(wctx.TopicID))
+		}
+		if len(parts) > 0 {
+			b.WriteString("\n\nActive Workspace Focus: " + strings.Join(parts, ", "))
+		}
+	}
+
+	if proj != nil {
+		b.WriteString(fmt.Sprintf("\n\nActive Project: %s (id=%s, stage=%s, assets=%d)\nSummary: %s", proj.Title, proj.ID, proj.Stage, len(proj.Assets), proj.Summary))
+		if doc := strings.TrimSpace(proj.MarkdownDoc); doc != "" {
+			if len(doc) > 1200 {
+				doc = doc[:1200] + "\n..."
+			}
+			b.WriteString("\nMarkdown Excerpt:\n" + doc)
+		}
+	}
+
+	if len(assets) > 0 {
+		b.WriteString(fmt.Sprintf("\n\nReferenced Assets (%d):\n", len(assets)))
+		for _, a := range assets {
+			b.WriteString(fmt.Sprintf("- [%s] %s (stage=%s): %s\n", a.ID, a.Title, a.Stage, cleanAssetSummaryForAgent(a, locale)))
+		}
+	}
+
+	// Ground external/BYOK agents with live focus telemetry if Prototype or Canvas is active
+	if m.tools != nil && wctx != nil {
+		if strings.TrimSpace(wctx.PrototypeID) != "" {
+			args, _ := json.Marshal(map[string]any{
+				"action":       "observe",
+				"prototype_id": wctx.PrototypeID,
+				"screen_id":    wctx.ScreenID,
+			})
+			if out, isErr := m.tools.CallTool(ctx, "weft_prototype_manage", args); !isErr && out != "" {
+				b.WriteString("\n\nActive Prototype Observation:\n" + truncateRunes(out, 1600))
+			}
+		} else if strings.TrimSpace(wctx.CanvasBoardID) != "" {
+			args, _ := json.Marshal(map[string]any{
+				"action":   "get_board",
+				"board_id": wctx.CanvasBoardID,
+			})
+			if out, isErr := m.tools.CallTool(ctx, "weft_canvas_manage", args); !isErr && out != "" {
+				b.WriteString("\n\nActive Canvas Snapshot:\n" + truncateRunes(out, 1200))
+			}
+		}
+	}
+
+	if isChineseLocale(locale) {
+		b.WriteString("\n\nPlease respond in natural Simplified Chinese.")
+	}
+	return b.String()
+}
+
+// runBYOKToolLoop executes a multi-step native tool-calling loop across OpenAI, OpenAI-compatible,
+// Anthropic Messages API, and Google Gemini API providers with multi-turn conversation memory.
+func (m *Manager) runBYOKToolLoop(ctx context.Context, system, prompt string, history []chatTurn, emit func(StreamChunk)) (string, bool, []domain.AgentToolCall, error) {
+	if m.creds == nil || m.store == nil || m.tools == nil {
+		return "", false, nil, nil
+	}
+	ps, err := m.store.Providers(ctx)
+	if err != nil || len(ps) == 0 {
+		return "", false, nil, err
+	}
+	sort.SliceStable(ps, func(i, j int) bool { return ps[i].IsDefault && !ps[j].IsDefault })
+
+	var provider domain.AgentProvider
+	var apiKey string
+	found := false
+	for _, entry := range ps {
+		p := entry.AgentProvider
+		key, keyErr := m.creds.GetToken(entry.CredentialRef)
+		if keyErr != nil {
+			continue
+		}
+		if key == "" && p.Kind != "openai_compatible" {
+			continue
+		}
+		if agent.NormalizeProvider(&p) != nil {
+			continue
+		}
+		provider, apiKey, found = p, key, true
+		break
+	}
+	if !found {
+		return "", false, nil, nil
+	}
+
+	schemas := m.tools.ListTools()
+	switch provider.Kind {
+	case "anthropic":
+		return m.runAnthropicToolLoop(ctx, provider, apiKey, system, prompt, history, schemas, emit)
+	case "gemini":
+		return m.runGeminiToolLoop(ctx, provider, apiKey, system, prompt, history, schemas, emit)
+	}
+
+	openAITools := make([]map[string]any, 0, len(schemas))
+	for _, sc := range schemas {
+		openAITools = append(openAITools, map[string]any{
+			"type": "function",
+			"function": map[string]any{
+				"name":        sc.Name,
+				"description": sc.Description,
+				"parameters":  sc.InputSchema,
+			},
+		})
+	}
+
+	messages := make([]map[string]any, 0, len(history)+2)
+	messages = append(messages, map[string]any{"role": "system", "content": system})
+	for _, h := range history {
+		messages = append(messages, map[string]any{"role": h.Role, "content": h.Content})
+	}
+	messages = append(messages, map[string]any{"role": "user", "content": prompt})
+
+	client := http.Client{Timeout: 90 * time.Second}
+	if m.httpClient != nil {
+		client = *m.httpClient
+	}
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+	var recordedCalls []domain.AgentToolCall
+	const maxRounds = 6
+
+	for round := 0; round < maxRounds; round++ {
+		if ctx.Err() != nil {
+			return "", true, recordedCalls, ctx.Err()
+		}
+		reqBody := map[string]any{
+			"model":       provider.DefaultModel,
+			"messages":    messages,
+			"tools":       openAITools,
+			"tool_choice": "auto",
+		}
+		raw, err := json.Marshal(reqBody)
+		if err != nil {
+			return "", false, recordedCalls, err
+		}
+		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, provider.BaseURL+"/chat/completions", bytes.NewReader(raw))
+		if err != nil {
+			return "", false, recordedCalls, err
+		}
+		httpReq.Header.Set("Content-Type", "application/json")
+		if apiKey != "" {
+			httpReq.Header.Set("Authorization", "Bearer "+apiKey)
+		}
+		resp, err := client.Do(httpReq)
+		if err != nil {
+			if round == 0 {
+				return "", false, nil, nil
+			}
+			return "", true, recordedCalls, err
+		}
+		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		resp.Body.Close()
+
+		if resp.StatusCode/100 != 2 {
+			// If first call rejected `tools` parameter, fall back gracefully to plain streaming.
+			if round == 0 {
+				return "", false, nil, nil
+			}
+			return "", true, recordedCalls, errors.New("model provider rejected tool-loop step")
+		}
+
+		var parsed struct {
+			Choices []struct {
+				Message struct {
+					Role      string `json:"role"`
+					Content   string `json:"content"`
+					ToolCalls []struct {
+						ID       string `json:"id"`
+						Type     string `json:"type"`
+						Function struct {
+							Name      string `json:"name"`
+							Arguments string `json:"arguments"`
+						} `json:"function"`
+					} `json:"tool_calls"`
+				} `json:"message"`
+			} `json:"choices"`
+		}
+		if err := json.Unmarshal(bodyBytes, &parsed); err != nil || len(parsed.Choices) == 0 {
+			if round == 0 {
+				return "", false, nil, nil
+			}
+			return "", true, recordedCalls, errors.New("invalid tool-loop response")
+		}
+		msg := parsed.Choices[0].Message
+		if len(msg.ToolCalls) == 0 {
+			reply := strings.TrimSpace(msg.Content)
+			if apiKey != "" {
+				reply = strings.ReplaceAll(reply, apiKey, "[REDACTED]")
+			}
+			if reply == "" {
+				return "", true, recordedCalls, errors.New("empty tool-loop reply")
+			}
+			emit(StreamChunk{Kind: "text", Content: reply})
+			return reply, true, recordedCalls, nil
+		}
+
+		assistantEntry := map[string]any{
+			"role":       "assistant",
+			"content":    msg.Content,
+			"tool_calls": msg.ToolCalls,
+		}
+		messages = append(messages, assistantEntry)
+
+		for _, tc := range msg.ToolCalls {
+			rawArgs := json.RawMessage(strings.TrimSpace(tc.Function.Arguments))
+			if len(rawArgs) == 0 {
+				rawArgs = json.RawMessage(`{}`)
+			}
+			out, callRec := m.invokeAndTraceTool(ctx, tc.Function.Name, rawArgs, emit)
+			recordedCalls = append(recordedCalls, callRec)
+
+			toolContent := out
+			if len(toolContent) > 6000 {
+				toolContent = toolContent[:6000] + "\n...[truncated]"
+			}
+			messages = append(messages, map[string]any{
+				"role":         "tool",
+				"tool_call_id": tc.ID,
+				"content":      toolContent,
+			})
+		}
+	}
+
+	// Safety net if all rounds ended on tool calls
+	fallbackText := "Completed native tool actions across the workspace."
+	emit(StreamChunk{Kind: "text", Content: fallbackText})
+	return fallbackText, true, recordedCalls, nil
+}
+
+func (m *Manager) invokeAndTraceTool(ctx context.Context, name string, rawArgs json.RawMessage, emit func(StreamChunk)) (string, domain.AgentToolCall) {
+	t0 := time.Now()
+	out, isErr := m.tools.CallTool(ctx, name, rawArgs)
+	dur := time.Since(t0).Milliseconds()
+	status := "ok"
+	if isErr {
+		status = "error"
+	}
+	var argsMap map[string]any
+	_ = json.Unmarshal(rawArgs, &argsMap)
+	preview := summarizeToolOutput(name, argsMap, out, isErr)
+	emit(StreamChunk{
+		Kind:     "tool",
+		ToolName: name,
+		Content:  preview,
+		Metadata: map[string]any{
+			"status":         status,
+			"duration_ms":    dur,
+			"args":           argsMap,
+			"output_preview": truncateRunes(domain.RedactSensitiveText(out), 360),
+		},
+	})
+	return out, domain.AgentToolCall{
+		Tool:          name,
+		ArgsSummary:   truncateRunes(string(rawArgs), 180),
+		ResultPreview: preview,
+		Status:        status,
+		DurationMS:    dur,
+	}
+}
+
+func summarizeToolOutput(name string, args map[string]any, out string, isErr bool) string {
+	action, _ := args["action"].(string)
+	head := name
+	if action != "" {
+		head = name + ":" + action
+	}
+	if isErr {
+		return head + " → error: " + truncateRunes(out, 140)
+	}
+	var obj map[string]any
+	if json.Unmarshal([]byte(out), &obj) == nil {
+		if crit, ok := obj["critique"].(map[string]any); ok {
+			if comp, ok := crit["composite"].(float64); ok {
+				issCount := 0
+				if issues, ok := crit["issues"].([]any); ok {
+					issCount = len(issues)
+				}
+				return fmt.Sprintf("%s → score %.1f/10 (%d issues)", head, comp, issCount)
+			}
+		}
+		if before, ok := obj["before_score"].(float64); ok {
+			after, _ := obj["after_score"].(float64)
+			fixes := 0
+			if af, ok := obj["applied_fixes"].([]any); ok {
+				fixes = len(af)
+			}
+			return fmt.Sprintf("%s → fixed %d issue(s), %.1f → %.1f", head, fixes, before, after)
+		}
+		if diag, ok := obj["diagnostics"].(map[string]any); ok {
+			nc, _ := diag["node_count"].(float64)
+			ov, _ := diag["overlap_count"].(float64)
+			return fmt.Sprintf("%s → %d nodes, %d overlaps", head, int(nc), int(ov))
+		}
+		if tot, ok := obj["total"].(float64); ok {
+			return fmt.Sprintf("%s → %d item(s)", head, int(tot))
+		}
+	}
+	return head + " → " + truncateRunes(out, 120)
+}
+
+var uncheckedTaskLineRe = regexp.MustCompile(`(?m)^\s*[-*]\s+\[\s\]\s+(.+)$`)
+
+// runNativeToolOrchestrator powers Weft's built-in Agent with REAL native tool calls and
+// context-aware Approve-Before-Apply proposals even when no cloud LLM API key is configured.
+func (m *Manager) runNativeToolOrchestrator(
+	ctx context.Context,
+	locale, userPrompt string,
+	assets []domain.Asset,
+	proj *domain.CreatorProject,
+	wctx *apitypes.WorkspaceContextDTO,
+	emit func(StreamChunk),
+) (string, []domain.AgentProposal, []domain.AgentToolCall) {
+	isZH := isChineseLocale(locale)
+	low := strings.ToLower(userPrompt)
+	var calls []domain.AgentToolCall
+	var proposals []domain.AgentProposal
+	var b strings.Builder
+
+	callTool := func(name string, args map[string]any) (map[string]any, string, bool) {
+		raw, _ := json.Marshal(args)
+		out, rec := m.invokeAndTraceTool(ctx, name, raw, emit)
+		calls = append(calls, rec)
+		var parsed map[string]any
+		_ = json.Unmarshal([]byte(out), &parsed)
+		return parsed, out, rec.Status == "error"
+	}
+
+	handledFocus := false
+
+	// 1. Prototype Studio focus or explicit prototype intent
+	protoID := ""
+	screenID := ""
+	if wctx != nil {
+		protoID = strings.TrimSpace(wctx.PrototypeID)
+		screenID = strings.TrimSpace(wctx.ScreenID)
+	}
+	if protoID != "" {
+		handledFocus = true
+		obsData, _, isErr := callTool("weft_prototype_manage", map[string]any{
+			"action":       "observe",
+			"prototype_id": protoID,
+			"screen_id":    screenID,
+		})
+		if !isErr && obsData != nil {
+			title, _ := obsData["screen_title"].(string)
+			sid, _ := obsData["screen_id"].(string)
+			crit, _ := obsData["critique"].(map[string]any)
+			score, _ := crit["composite"].(float64)
+			mode, _ := crit["mode"].(string)
+			issues, _ := crit["issues"].([]any)
+			liveObs, _ := obsData["live_observation"].(map[string]any)
+			queuedPins, _ := obsData["queued_annotations"].([]any)
+
+			wantsDirectFix := containsAny(low, "autofix", "auto-fix", "自动修复", "立即修复", "修复问题", "fix issues", "heal")
+			if wantsDirectFix && len(issues) > 0 {
+				fixData, _, fixErr := callTool("weft_prototype_manage", map[string]any{
+					"action":            "autofix",
+					"prototype_id":      protoID,
+					"screen_id":         sid,
+					"apply_queued_pins": len(queuedPins) > 0,
+				})
+				if !fixErr && fixData != nil {
+					beforeScore, _ := fixData["before_score"].(float64)
+					afterScore, _ := fixData["after_score"].(float64)
+					applied, _ := fixData["applied_fixes"].([]any)
+					rem, _ := fixData["remaining_issues"].([]any)
+					if isZH {
+						b.WriteString(fmt.Sprintf("### 原型页面「%s」已完成自动修复并复验\n\n", title))
+						b.WriteString(fmt.Sprintf("- **质量评分**：`%.1f` → **`%.1f / 10`**（已应用 %d 项修复，剩余 %d 项）\n", beforeScore, afterScore, len(applied), len(rem)))
+						for _, fx := range applied {
+							b.WriteString(fmt.Sprintf("  - %v\n", fx))
+						}
+						b.WriteString("\n> 已保存为新的可回退版本，可在右侧「代码 → 版本历史」中随时一键恢复。\n")
+					} else {
+						b.WriteString(fmt.Sprintf("### Prototype Screen %q Auto-Fixed & Re-Verified\n\n", title))
+						b.WriteString(fmt.Sprintf("- **Quality Score**: `%.1f` → **`%.1f / 10`** (%d fixes applied, %d remaining)\n", beforeScore, afterScore, len(applied), len(rem)))
+						for _, fx := range applied {
+							b.WriteString(fmt.Sprintf("  - %v\n", fx))
+						}
+						b.WriteString("\n> Saved as a new non-destructive revision; restore any prior version from the Code tab.\n")
+					}
+					return b.String(), proposals, calls
+				}
+			}
+
+			if isZH {
+				b.WriteString(fmt.Sprintf("### 原型页面实时观察：%s\n\n", title))
+				b.WriteString(fmt.Sprintf("- **综合评分**：`%.1f / 10`（模式：`%s`，发现 %d 项问题，待处理批注 %d 项）\n", score, mode, len(issues), len(queuedPins)))
+			} else {
+				b.WriteString(fmt.Sprintf("### Prototype Screen Observation: %s\n\n", title))
+				b.WriteString(fmt.Sprintf("- **Composite Score**: `%.1f / 10` (mode: `%s`, %d findings, %d open pins)\n", score, mode, len(issues), len(queuedPins)))
+			}
+			if liveObs != nil {
+				vw, _ := liveObs["viewport_width"].(float64)
+				vh, _ := liveObs["viewport_height"].(float64)
+				ov, _ := liveObs["horizontal_overflow"].(bool)
+				rErrs, _ := liveObs["runtime_errors"].([]any)
+				bImgs, _ := liveObs["broken_images"].([]any)
+				if isZH {
+					b.WriteString(fmt.Sprintf("- **实时 DOM 状态**：视口 `%dx%d`，JS 错误 `%d`，横向溢出 `%v`，失效图片 `%d`\n", int(vw), int(vh), len(rErrs), ov, len(bImgs)))
+				} else {
+					b.WriteString(fmt.Sprintf("- **Live DOM Telemetry**: viewport `%dx%d`, JS errors `%d`, horizontal overflow `%v`, broken images `%d`\n", int(vw), int(vh), len(rErrs), ov, len(bImgs)))
+				}
+			}
+			for i, rawIss := range issues {
+				if i >= 6 {
+					break
+				}
+				if iss, ok := rawIss.(map[string]any); ok {
+					b.WriteString(fmt.Sprintf("  - **[%v]** %v\n", iss["axis"], iss["message"]))
+				}
+			}
+			if len(issues) > 0 {
+				propTitle := fmt.Sprintf("Auto-fix %d issue(s) on screen %q", len(issues), title)
+				propSummary := fmt.Sprintf("Apply deterministic security/a11y/token/layout fixes (current score %.1f/10)", score)
+				if isZH {
+					propTitle = fmt.Sprintf("自动修复页面「%s」的 %d 项问题", title, len(issues))
+					propSummary = fmt.Sprintf("一键修复外链、无障碍、Design Token 与布局问题（当前 %.1f/10，生成新版本可回退）", score)
+				}
+				proposals = append(proposals, domain.AgentProposal{
+					ID:         "prop_" + store.NewULID(),
+					Kind:       "prototype_autofix",
+					Title:      propTitle,
+					Summary:    propSummary,
+					TargetRef:  title,
+					BeforeText: fmt.Sprintf("Score %.1f/10 · %d issues", score, len(issues)),
+					AfterText:  "Auto-fixed & re-verified revision",
+					PatchPayload: map[string]any{
+						"prototype_id":        protoID,
+						"screen_id":           sid,
+						"resolve_queued_pins": len(queuedPins) > 0,
+					},
+				})
+			}
+		}
+	}
+
+	// 2. Spatial Canvas focus or explicit canvas intent
+	canvasBoardID := ""
+	if wctx != nil && strings.TrimSpace(wctx.CanvasBoardID) != "" {
+		canvasBoardID = strings.TrimSpace(wctx.CanvasBoardID)
+	} else if !handledFocus && containsAny(low, "canvas", "画布", "白板", "排版", "重叠", "overlap", "arrange") {
+		canvasBoardID = "default"
+	}
+	if canvasBoardID != "" {
+		handledFocus = true
+		boardData, _, isErr := callTool("weft_canvas_manage", map[string]any{
+			"action":   "get_board",
+			"board_id": canvasBoardID,
+		})
+		if !isErr && boardData != nil {
+			diag, _ := boardData["diagnostics"].(map[string]any)
+			nodeCnt, _ := diag["node_count"].(float64)
+			edgeCnt, _ := diag["edge_count"].(float64)
+			ovCnt, _ := diag["overlap_count"].(float64)
+			orpCnt, _ := diag["orphan_count"].(float64)
+			if isZH {
+				b.WriteString(fmt.Sprintf("### 空间画布诊断（`%s`）\n\n", canvasBoardID))
+				b.WriteString(fmt.Sprintf("- 节点总数：**%d** · 连线：**%d** · 重叠节点对：**%d** · 孤立节点：**%d**\n", int(nodeCnt), int(edgeCnt), int(ovCnt), int(orpCnt)))
+			} else {
+				b.WriteString(fmt.Sprintf("### Spatial Canvas Diagnostics (`%s`)\n\n", canvasBoardID))
+				b.WriteString(fmt.Sprintf("- Nodes: **%d** · Edges: **%d** · Overlapping pairs: **%d** · Unconnected nodes: **%d**\n", int(nodeCnt), int(edgeCnt), int(ovCnt), int(orpCnt)))
+			}
+			if int(nodeCnt) > 0 && (int(ovCnt) > 0 || containsAny(low, "layout", "arrange", "tidy", "整理", "排版", "布局")) {
+				pTitle := fmt.Sprintf("Auto-layout Canvas board %q", canvasBoardID)
+				pSummary := fmt.Sprintf("Resolve %d overlapping node pair(s) across %d cards", int(ovCnt), int(nodeCnt))
+				if isZH {
+					pTitle = fmt.Sprintf("自动整理画布「%s」布局", canvasBoardID)
+					pSummary = fmt.Sprintf("重新排布 %d 个节点，消除 %d 处卡片重叠", int(nodeCnt), int(ovCnt))
+				}
+				proposals = append(proposals, domain.AgentProposal{
+					ID:           "prop_" + store.NewULID(),
+					Kind:         "canvas_auto_layout",
+					Title:        pTitle,
+					Summary:      pSummary,
+					TargetRef:    "canvas:" + canvasBoardID,
+					BeforeText:   fmt.Sprintf("%d overlaps", int(ovCnt)),
+					AfterText:    "0 overlaps (clean grid)",
+					PatchPayload: map[string]any{"board_id": canvasBoardID},
+				})
+			}
+			if int(nodeCnt) > 0 && containsAny(low, "export", "project", "doc", "导出", "文档", "项目", "总结") {
+				pTitle := fmt.Sprintf("Synthesize Canvas %q into a Build Project", canvasBoardID)
+				if isZH {
+					pTitle = fmt.Sprintf("将画布「%s」汇总生成项目文档", canvasBoardID)
+				}
+				proposals = append(proposals, domain.AgentProposal{
+					ID:           "prop_" + store.NewULID(),
+					Kind:         "canvas_export_project",
+					Title:        pTitle,
+					Summary:      fmt.Sprintf("Export %d canvas cards and linked assets into a Build Markdown document", int(nodeCnt)),
+					TargetRef:    "canvas:" + canvasBoardID,
+					BeforeText:   fmt.Sprintf("%d spatial cards", int(nodeCnt)),
+					AfterText:    "New Build project",
+					PatchPayload: map[string]any{"board_id": canvasBoardID},
+				})
+			}
+		}
+	}
+
+	// 3. Active Project / Build Doc focus
+	if proj != nil {
+		handledFocus = true
+		unchecked := uncheckedTaskLineRe.FindAllStringSubmatch(proj.MarkdownDoc, -1)
+		tasksData, _, _ := callTool("weft_task_manage", map[string]any{
+			"action":     "list",
+			"project_id": proj.ID,
+		})
+		taskTotal := 0
+		if tasksData != nil {
+			if t, ok := tasksData["total"].(float64); ok {
+				taskTotal = int(t)
+			}
+		}
+		if isZH {
+			b.WriteString(fmt.Sprintf("### 项目文档观察：%s\n\n", proj.Title))
+			b.WriteString(fmt.Sprintf("- **阶段**：%s · **文档长度**：%d 字符 · **关联素材**：%d 项 · **关联任务**：%d 项\n", localizeProjectStageZH(proj.Stage), len(proj.MarkdownDoc), len(proj.Assets), taskTotal))
+			if len(unchecked) > 0 {
+				b.WriteString(fmt.Sprintf("- 检测到文档内有 **%d** 条未完成 Markdown 清单项（`- [ ]`），可一键同步到任务看板。\n", len(unchecked)))
+			}
+		} else {
+			b.WriteString(fmt.Sprintf("### Active Project Analysis: %s\n\n", proj.Title))
+			b.WriteString(fmt.Sprintf("- **Stage**: `%s` · **Doc length**: %d chars · **Linked assets**: %d · **Linked tasks**: %d\n", proj.Stage, len(proj.MarkdownDoc), len(proj.Assets), taskTotal))
+			if len(unchecked) > 0 {
+				b.WriteString(fmt.Sprintf("- Detected **%d** unchecked Markdown checklist item(s) (`- [ ]`) ready to sync into Creator Tasks.\n", len(unchecked)))
+			}
+		}
+		if len(unchecked) > 0 {
+			pTitle := fmt.Sprintf("Sync %d checklist item(s) from %q to Tasks", len(unchecked), proj.Title)
+			if isZH {
+				pTitle = fmt.Sprintf("将「%s」中的 %d 条清单项同步为任务", proj.Title, len(unchecked))
+			}
+			proposals = append(proposals, domain.AgentProposal{
+				ID:           "prop_" + store.NewULID(),
+				Kind:         "project_sync_checklist",
+				Title:        pTitle,
+				Summary:      "Create/sync real Creator Tasks from Markdown checkboxes",
+				TargetRef:    proj.Title,
+				BeforeText:   fmt.Sprintf("%d markdown checklist items", len(unchecked)),
+				AfterText:    "Synced to Tasks board",
+				PatchPayload: map[string]any{"project_id": proj.ID, "sync_back": true},
+			})
+		}
+		if containsAny(low, "prototype", "screen", "mockup", "wireframe", "原型", "页面", "界面", "可交互") {
+			pTitle := fmt.Sprintf("Synthesize interactive Prototype from %q", proj.Title)
+			pSummary := "Generate multi-screen navigable HTML prototype from this document's sections & linked assets"
+			if isZH {
+				pTitle = fmt.Sprintf("基于「%s」生成可交互多屏原型", proj.Title)
+				pSummary = "按文档章节、清单与关联素材自动生成带流转连线和 Design Token 的可交互原型"
+			}
+			proposals = append(proposals, domain.AgentProposal{
+				ID:           "prop_" + store.NewULID(),
+				Kind:         "project_to_prototype",
+				Title:        pTitle,
+				Summary:      pSummary,
+				TargetRef:    proj.Title,
+				BeforeText:   fmt.Sprintf("Build doc (%d chars)", len(proj.MarkdownDoc)),
+				AfterText:    "Multi-screen Prototype",
+				PatchPayload: map[string]any{"project_id": proj.ID, "device_type": "desktop"},
+			})
+		}
+	}
+
+	// 4. General workspace snapshot & search if no specific focus or user asked for workspace overview
+	if !handledFocus || containsAny(low, "workspace", "overview", "summary", "工作台", "全局", "概览", "现状") {
+		snapArgs := map[string]any{}
+		if proj != nil {
+			snapArgs["project_id"] = proj.ID
+		}
+		if protoID != "" {
+			snapArgs["prototype_id"] = protoID
+		}
+		snap, _, isErr := callTool("weft_workspace_snapshot", snapArgs)
+		if !isErr && snap != nil {
+			vaultInfo, _ := snap["vault"].(map[string]any)
+			projInfo, _ := snap["projects"].(map[string]any)
+			protoInfo, _ := snap["prototypes"].(map[string]any)
+			taskInfo, _ := snap["tasks"].(map[string]any)
+			totalAssets, _ := vaultInfo["total_assets"].(float64)
+			untagged, _ := vaultInfo["untagged_count"].(float64)
+			projTotal, _ := projInfo["total"].(float64)
+			protoTotal, _ := protoInfo["total"].(float64)
+			openTasks, _ := taskInfo["open_count"].(float64)
+			if isZH {
+				b.WriteString("### 当前工作台实时全景\n\n")
+				b.WriteString(fmt.Sprintf("- **素材库**：%d 项素材（%d 项待打标）\n- **项目文档**：%d 个 · **原型工作台**：%d 个 · **待办任务**：%d 项\n", int(totalAssets), int(untagged), int(projTotal), int(protoTotal), int(openTasks)))
+			} else {
+				b.WriteString("### Live Workspace Snapshot\n\n")
+				b.WriteString(fmt.Sprintf("- **Vault**: %d assets (%d untagged)\n- **Projects**: %d · **Prototypes**: %d · **Open Tasks**: %d\n", int(totalAssets), int(untagged), int(projTotal), int(protoTotal), int(openTasks)))
+			}
+		}
+		if len(assets) > 0 {
+			b.WriteString("\n")
+			for _, a := range assets {
+				b.WriteString(fmt.Sprintf("- @[%s](weft://asset/%s) · %s\n", assetLinkTitle(a.Title), a.ID, cleanAssetSummaryForAgent(a, locale)))
+			}
+		}
+	}
+
+	// 5. Explicit task creation intent
+	if containsAny(low, "创建任务", "新建任务", "加个任务", "create task", "add task", "new task") {
+		taskTitle := strings.TrimSpace(userPrompt)
+		for _, prefix := range []string{"创建任务", "新建任务", "加个任务", "create task", "add task", "new task", ":", "："} {
+			taskTitle = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(taskTitle), prefix))
+		}
+		if taskTitle == "" {
+			taskTitle = "Follow-up creator action"
+		}
+		taskTitle = truncateRunes(taskTitle, 72)
+		payload := map[string]any{
+			"title":    taskTitle,
+			"priority": "medium",
+			"status":   "todo",
+		}
+		if proj != nil {
+			payload["project_id"] = proj.ID
+		}
+		pTitle := fmt.Sprintf("Create task: %s", taskTitle)
+		if isZH {
+			pTitle = fmt.Sprintf("创建任务：%s", taskTitle)
+		}
+		proposals = append(proposals, domain.AgentProposal{
+			ID:           "prop_" + store.NewULID(),
+			Kind:         "task_create",
+			Title:        pTitle,
+			Summary:      "Add directly to Creator Tasks board",
+			TargetRef:    "tasks",
+			BeforeText:   "(new task)",
+			AfterText:    taskTitle,
+			PatchPayload: payload,
+		})
+	}
+
+	if b.Len() == 0 {
+		return synthesizeOfflineAgentReply(locale, userPrompt, assets, proj), proposals, calls
+	}
+	return b.String(), proposals, calls
+}
+
+func containsAny(s string, subs ...string) bool {
+	for _, sub := range subs {
+		if strings.Contains(s, sub) {
+			return true
+		}
+	}
+	return false
+}

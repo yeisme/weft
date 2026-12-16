@@ -133,7 +133,7 @@ gate go -C desktop build -o "$tmp/weft-desktop" .
 gate node desktop/build.mjs --dry-run-sign
 go build -o "$tmp/weft" ./cmd/weft
 
-# 3. Exact 10-tool MCP catalog check.
+# 3. Exact MCP catalog check against the checked-in golden surface.
 export WEFT_DATA="$tmp/source" WEFT_WATCH_DIRS= WEFT_ENTITLEMENT_MODE=enforced
 "$tmp/weft" mcp --list-tools --json >"$tmp/tools.json"
 python3 -I - "$tmp/tools.json" <<'PY'
@@ -141,8 +141,8 @@ import json, sys
 from pathlib import Path
 names = sorted(tool["name"] for tool in json.loads(Path(sys.argv[1]).read_text()))
 expected = Path("internal/mcpserver/testdata/tools.golden").read_text().splitlines()
-assert len(names) == 10 and names == expected, names
-print("PASS exact 10 MCP tools")
+assert names == expected and len(names) == len(expected), {"actual": names, "expected": expected}
+print(f"PASS exact MCP catalog ({len(names)} tools)")
 PY
 
 # 4. Isolated loopback daemon end-to-end M9 + M10 + M12 + M13 + M14 + M15 + M16 + M17 verification.
@@ -642,59 +642,7 @@ assert "agy_reverse_proxy_prohibited" in risk_raw and '"R4"' in risk_raw, (
     f"expected R4 + agy_reverse_proxy_prohibited for remote agy-acp, got {risk_payload}"
 )
 
-# 4w. M16 Free entitlement gates, 14-day trial unlock and storefront white-label.
-license_status, license_payload, license_raw = request_json("license/status")
-assert license_status == 200, f"expected 200 on GET /api/v1/license/status, got {license_status}: {license_payload}"
-assert license_payload.get("tier") == "free" and license_payload.get("pro_active") is False, license_payload
-free_limits = license_payload.get("limits") or {}
-assert free_limits.get("max_sync_peers") == 2, free_limits
-assert free_limits.get("max_research_watches") == 3, free_limits
-assert free_limits.get("max_workspaces") == 1, free_limits
-assert free_limits.get("remote_acp") is False, free_limits
-assert free_limits.get("white_label_branding") is False, free_limits
-
-def assert_pro_required(status, payload, feature, label):
-    assert status == 402, f"expected 402 for {label}, got {status}: {payload}"
-    error = payload.get("error") or {}
-    assert error.get("code") == "PRO_REQUIRED", f"expected PRO_REQUIRED for {label}, got {payload}"
-    assert (error.get("details") or {}).get("feature") == feature, (
-        f"expected feature={feature} for {label}, got {payload}"
-    )
-
-enroll_status, enroll_payload, enroll_raw = request_json_allow_error(
-    "acp/remote/nodes:enroll",
-    json.dumps({"name": "m13-verify-node", "transport": "https_sse", "allowed_risk_tier": "R1"}).encode("utf-8"),
-)
-assert_pro_required(enroll_status, enroll_payload, "remote_acp", "Free Remote ACP enrollment")
-
-workspace_status, workspace_payload, _ = request_json_allow_error(
-    "auth/workspaces", json.dumps({"name": "M16 Free second workspace"}).encode("utf-8")
-)
-assert_pro_required(workspace_status, workspace_payload, "max_workspaces", "Free second workspace")
-
-assert projects and projects[0].get("id"), f"expected at least one project for M16 branding checks, got {projects}"
-project_id = projects[0]["id"]
-branding_status, branding_payload, _ = request_json_allow_error(
-    f"projects/{quote(project_id, safe='')}", b'{"hide_branding":true}', method="PATCH"
-)
-assert_pro_required(branding_status, branding_payload, "white_label_branding", "Free white-label branding")
-with request(f"projects/{quote(project_id, safe='')}/showcase.html") as showcase_response:
-    free_showcase = showcase_response.read().decode("utf-8", errors="replace")
-assert "Built with Weft" in free_showcase or "由 Weft" in free_showcase, (
-    "expected Built with Weft or 由 Weft attribution in Free showcase footer"
-)
-
-trial_status, trial_payload, _ = request_json("license/trial:start", b"{}", method="POST")
-assert trial_status == 200, f"expected 200 on POST /api/v1/license/trial:start, got {trial_status}: {trial_payload}"
-assert trial_payload.get("tier") == "trial", trial_payload
-assert trial_payload.get("pro_active") is True, trial_payload
-assert trial_payload.get("trial_active") is True, trial_payload
-assert trial_payload.get("trial_used") is True, trial_payload
-assert trial_payload.get("trial_days_left") == 14, trial_payload
-trial_limits = trial_payload.get("limits") or {}
-assert trial_limits.get("remote_acp") is True, trial_limits
-assert trial_limits.get("white_label_branding") is True, trial_limits
-
+# 4w. Open-source Remote ACP enrollment remains usable without licensing gates.
 enroll_status, enroll_payload, enroll_raw = request_json(
     "acp/remote/nodes:enroll",
     json.dumps({"name": "m13-verify-node", "transport": "https_sse", "allowed_risk_tier": "R1"}).encode("utf-8"),
@@ -717,25 +665,6 @@ finally:
     if enrolled_node_id:
         with request(f"acp/remote/nodes/{enrolled_node_id}", method="DELETE"):
             pass
-white_label_status, white_label_payload, _ = request_json(
-    f"projects/{quote(project_id, safe='')}",
-    json.dumps({"hide_branding": True, "custom_footer": "Studio Custom Brand 2026"}).encode("utf-8"),
-    method="PATCH",
-)
-assert white_label_status == 200, f"expected 200 for trial white-label update, got {white_label_status}: {white_label_payload}"
-with request(f"projects/{quote(project_id, safe='')}/showcase.html") as showcase_response:
-    white_label_showcase = showcase_response.read().decode("utf-8", errors="replace")
-assert "Studio Custom Brand 2026" in white_label_showcase, "custom footer missing from trial showcase"
-assert "Built with Weft" not in white_label_showcase and "由 Weft" not in white_label_showcase, (
-    "default Weft attribution remained after white-label update"
-)
-reset_status, reset_payload, _ = request_json(
-    f"projects/{quote(project_id, safe='')}",
-    b'{"hide_branding":false,"custom_footer":""}',
-    method="PATCH",
-)
-assert reset_status == 200, f"expected 200 resetting storefront branding, got {reset_status}: {reset_payload}"
-print("PASS M16 Free entitlement limits and PRO_REQUIRED gates, 14-day trial unlock, Remote ACP unlock and white-label storefront")
 print(f"PASS Remote ACP acp.remote.v1 ({len(engines_list)} engines, agy-acp R4 blocked, enr_ enrollment 201 & non-echo)")
 
 # 4p. M14 Spatial Canvas power endpoints: :auto-layout, :export-markdown, :export-project & :hydrate-topic.
@@ -957,20 +886,16 @@ assert all(c["id"] != conflict["id"] for c in (remaining["conflicts"] or []))
 assert remaining["open_count"] == conflicts["open_count"] - 1
 sync_status, _ = run_cli_json("sync", "status", "--no-daemon", "--json")
 assert isinstance(sync_status, dict) and sync_status, "expected local sync diagnostics"
-assert cli_doctor["schema_version"] == 11, "expected schema 11 from weft doctor --json"
-assert cli_doctor.get("license_tier") in ("free", "trial", "pro", "studio", "team"), (
-    f"expected a valid license tier from weft doctor --json, got {cli_doctor}"
-)
-assert isinstance(cli_doctor.get("trial_days_left"), int), (
-    f"expected integer trial_days_left from weft doctor --json, got {cli_doctor}"
-)
+assert cli_doctor["schema_version"] == 14, "expected schema 14 from weft doctor --json"
 assert isinstance(cli_doctor.get("audio_tracks"), int), (
     f"expected integer audio_tracks from weft doctor --json, got {cli_doctor}"
 )
 assert isinstance(cli_doctor.get("trash_count"), int), (
     f"expected integer trash_count from weft doctor --json, got {cli_doctor}"
 )
-print("PASS M16/M17 embedded runtime, six-digit pairing, HLC title conflict and resolution, sync CLI and schema 11 license, audio and trash diagnostics")
+assert projects and projects[0].get("id"), f"expected at least one project for later checks, got {projects}"
+project_id = projects[0]["id"]
+print("PASS M15/M17 embedded runtime, six-digit pairing, HLC title conflict and resolution, sync CLI, schema 14, audio and trash diagnostics")
 
 # 4u. Link an actual HTML specimen, dispatch asynchronously and inspect the durable reply.
 first_task = tasks[0]
@@ -1003,66 +928,7 @@ else:
     raise AssertionError("timed out waiting for async task Agent to complete")
 print("PASS M15 async task dispatch, completed session and sanitized assistant Markdown")
 
-# 4v. M16 offline Ed25519 license CLI keygen, issue, activate, status and tamper rejection.
-lic_dir = tmp / "m16-license-cli"
-lic_dir.mkdir(parents=True, exist_ok=True)
-license_env = {**os.environ, "WEFT_DATA": str(lic_dir)}
-license_env.pop("WEFT_LICENSE_PUBKEY", None)
-keygen_raw = subprocess.check_output(
-    [str(tmp / "weft"), "license", "keygen", "--json"], env=license_env, timeout=30
-).decode("utf-8", errors="replace")
-keygen = json.loads(keygen_raw)
-public_key = keygen.get("public_key")
-private_key = keygen.get("private_key")
-assert isinstance(public_key, str) and public_key, f"license keygen did not return public_key: {keygen}"
-assert isinstance(private_key, str) and private_key, "license keygen did not return private_key"
-issuer_key = lic_dir / "issuer.key"
-issuer_key.write_text(private_key + "\n")
-issuer_key.chmod(0o600)
-issue_raw = subprocess.check_output(
-    [
-        str(tmp / "weft"), "license", "issue", "--privkey-file", str(issuer_key),
-        "--plan", "pro", "--edition", "perpetual", "--product", "weft",
-        "--holder", "Verify Creator", "--json",
-    ],
-    env=license_env,
-    timeout=30,
-).decode("utf-8", errors="replace")
-issued = json.loads(issue_raw)
-license_key = issued.get("license_key")
-assert isinstance(license_key, str) and license_key.startswith("WEFT-PRO."), (
-    f"license issue did not return a WEFT-PRO key: {issued}"
-)
-activated_env = {**license_env, "WEFT_LICENSE_PUBKEY": public_key}
-activate_raw = subprocess.check_output(
-    [str(tmp / "weft"), "license", "activate", license_key, "--no-daemon", "--json"],
-    env=activated_env,
-    timeout=30,
-).decode("utf-8", errors="replace")
-activated = json.loads(activate_raw)
-assert activated.get("tier") == "pro" and activated.get("pro_active") is True, activated
-assert (activated.get("license") or {}).get("holder") == "Verify Creator", activated
-license_file = lic_dir / "license.json"
-assert license_file.stat().st_mode & 0o777 == 0o600, "expected license.json mode 0600"
-tampered_key = license_key[:-4] + "AAAA"
-tampered = subprocess.run(
-    [str(tmp / "weft"), "license", "activate", tampered_key, "--no-daemon", "--json"],
-    env=activated_env,
-    stdout=subprocess.PIPE,
-    stderr=subprocess.PIPE,
-    timeout=30,
-)
-assert tampered.returncode != 0, "tampered license key unexpectedly activated"
-status_raw = subprocess.check_output(
-    [str(tmp / "weft"), "license", "status", "--no-daemon", "--json"],
-    env=activated_env,
-    timeout=30,
-).decode("utf-8", errors="replace")
-status_payload = json.loads(status_raw)
-assert status_payload.get("tier") == "pro", status_payload
-print("PASS M16 weft license keygen -> issue -> activate -> status, 0600 license state and tamper rejection")
-
-# 4x. M16 local claim validation and Migration 010 SQLite shape.
+# 4v. M16 local claim validation and Migration 010 SQLite shape.
 claim_status, claim_payload, _ = request_json_allow_error("auth/claim-local", b"{}", method="POST")
 assert claim_status == 400, f"expected 400 for local-owner claim validation, got {claim_status}: {claim_payload}"
 assert (claim_payload.get("error") or {}).get("code") == "INVALID_ARGUMENT", claim_payload

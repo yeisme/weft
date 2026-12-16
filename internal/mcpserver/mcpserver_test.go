@@ -16,7 +16,7 @@ import (
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
-func TestGolden14CreatorToolsWhitelist(t *testing.T) {
+func TestGoldenCreatorToolsWhitelist(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("testdata", "tools.golden"))
 	if err != nil {
 		t.Fatalf("read tools.golden: %v", err)
@@ -28,12 +28,12 @@ func TestGolden14CreatorToolsWhitelist(t *testing.T) {
 		}
 	}
 	got := WhitelistedToolNames()
-	if len(got) != 14 || strings.Join(got, "\n") != strings.Join(want, "\n") {
+	if len(got) != 21 || strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("whitelist mismatch:\ngot:  %v\nwant: %v", got, want)
 	}
 	schemas := ListToolSchemas(false)
-	if len(schemas) != 14 {
-		t.Fatalf("ListToolSchemas len = %d, want 14", len(schemas))
+	if len(schemas) != 21 {
+		t.Fatalf("ListToolSchemas len = %d, want 21", len(schemas))
 	}
 }
 
@@ -73,6 +73,16 @@ func TestReadOnlyVsWriteClassificationAndUndoableMutate(t *testing.T) {
 		`{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"weft_design_system","arguments":{"action":"list"}}}`,
 		`{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"weft_prototype_manage","arguments":{"action":"handoff","prototype_id":"prt_1"}}}`,
 		`{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"weft_playbook_query","arguments":{"target":"patterns"}}}`,
+		`{"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"weft_workspace_snapshot","arguments":{}}}`,
+		`{"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"weft_prototype_manage","arguments":{"action":"observe","prototype_id":"prt_1","screen_id":"scr_1"}}}`,
+		`{"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"weft_canvas_manage","arguments":{"action":"get_board","board_id":"default"}}}`,
+		`{"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"weft_project_manage","arguments":{"action":"list_revisions","project_id":"prj_1"}}}`,
+		`{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"weft_task_manage","arguments":{"action":"list"}}}`,
+		`{"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"weft_history_undo","arguments":{"action":"list"}}}`,
+		`{"jsonrpc":"2.0","id":27,"method":"tools/call","params":{"name":"weft_search","arguments":{"q":"checkout","scope":"prototypes"}}}`,
+		`{"jsonrpc":"2.0","id":28,"method":"tools/call","params":{"name":"weft_topic_manage","arguments":{"action":"list"}}}`,
+		`{"jsonrpc":"2.0","id":29,"method":"tools/call","params":{"name":"weft_topic_manage","arguments":{"action":"list_digests","topic_id":"top_1"}}}`,
+		`{"jsonrpc":"2.0","id":30,"method":"tools/call","params":{"name":"weft_prototype_manage","arguments":{"action":"diff_revisions","prototype_id":"prt_1","screen_id":"scr_1"}}}`,
 	}
 	for _, f := range readFrames {
 		if !ReadOnlyRPC([]byte(f)) {
@@ -88,6 +98,14 @@ func TestReadOnlyVsWriteClassificationAndUndoableMutate(t *testing.T) {
 		`{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"weft_design_system","arguments":{"action":"extract","name":"Mood"}}}`,
 		`{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"weft_prototype_manage","arguments":{"action":"create","title":"Demo"}}}`,
 		`{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"weft_playbook_distill","arguments":{"action":"distill"}}}`,
+		`{"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"weft_prototype_manage","arguments":{"action":"autofix","prototype_id":"prt_1","screen_id":"scr_1"}}}`,
+		`{"jsonrpc":"2.0","id":23,"method":"tools/call","params":{"name":"weft_project_manage","arguments":{"action":"patch_doc","project_id":"prj_1","append_md":"hi"}}}`,
+		`{"jsonrpc":"2.0","id":24,"method":"tools/call","params":{"name":"weft_canvas_manage","arguments":{"action":"auto_layout","board_id":"default"}}}`,
+		`{"jsonrpc":"2.0","id":25,"method":"tools/call","params":{"name":"weft_task_manage","arguments":{"action":"create","title":"Ship"}}}`,
+		`{"jsonrpc":"2.0","id":26,"method":"tools/call","params":{"name":"weft_history_undo","arguments":{"action":"undo","change_id":"chg_1"}}}`,
+		`{"jsonrpc":"2.0","id":31,"method":"tools/call","params":{"name":"weft_topic_manage","arguments":{"action":"create","title":"AI UX"}}}`,
+		`{"jsonrpc":"2.0","id":32,"method":"tools/call","params":{"name":"weft_topic_manage","arguments":{"action":"add_module","topic_id":"top_1","title":"Module A"}}}`,
+		`{"jsonrpc":"2.0","id":33,"method":"tools/call","params":{"name":"weft_prototype_manage","arguments":{"action":"from_project","project_id":"prj_1"}}}`,
 	}
 	for _, f := range writeFrames {
 		if ReadOnlyRPC([]byte(f)) {

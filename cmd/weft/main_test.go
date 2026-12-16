@@ -108,14 +108,14 @@ func TestCreatorCLIWorkflowE2E(t *testing.T) {
 		t.Fatalf("vault gc: %s", errOut)
 	}
 
-	// 8. MCP 2.0 (10 tools, setup snippet, direct call)
+	// 8. MCP 2.0 (21 tools, setup snippet, direct call)
 	code, out, errOut = execCLI(t, "", "mcp", "--list-tools", "--json")
 	if code != 0 {
 		t.Fatalf("mcp --list-tools: %s", errOut)
 	}
 	var tools []map[string]any
-	if err := json.Unmarshal([]byte(out), &tools); err != nil || len(tools) != 14 {
-		t.Fatalf("expected 10 MCP tools, got %d (err=%v)", len(tools), err)
+	if err := json.Unmarshal([]byte(out), &tools); err != nil || len(tools) != 21 {
+		t.Fatalf("expected 21 MCP tools, got %d (err=%v)", len(tools), err)
 	}
 	if code, out, errOut := execCLI(t, "", "mcp", "setup", "--client", "claude"); code != 0 || !strings.Contains(out, `"mcpServers"`) {
 		t.Fatalf("mcp setup = (%d, %s, %s)", code, out, errOut)
@@ -127,5 +127,30 @@ func TestCreatorCLIWorkflowE2E(t *testing.T) {
 	// 9. Daemon status
 	if code, out, errOut := execCLI(t, "", "daemon", "status", "--json"); code != 0 || !strings.Contains(out, `"running": false`) {
 		t.Fatalf("daemon status = (%d, %s, %s)", code, out, errOut)
+	}
+}
+
+func TestShareCodeLink(t *testing.T) {
+	if got := shareCodeLink("https://example.test/share/", "AB CD"); got != "https://example.test/share/#c=AB+CD" {
+		t.Fatalf("shareCodeLink = %q", got)
+	}
+	if got := shareCodeLink("", "secret"); got != "" {
+		t.Fatalf("empty site URL leaked link %q", got)
+	}
+	for _, unsafe := range []string{"javascript:alert(1)", "https://user:pass@example.test/share"} {
+		if got := shareCodeLink(unsafe, "secret"); got != "" {
+			t.Fatalf("unsafe site URL generated link %q", got)
+		}
+	}
+}
+
+func TestShareLinkCommandParsesSeparateFlagsAndJSON(t *testing.T) {
+	code, out, errOut := execCLI(t, "", "share", "link", "--site-url", "https://example.test/share", "--code", "0024-H36H-2NCS-VRH6-DAQF-6DVV-QZ", "--json")
+	if code != 0 || errOut != "" {
+		t.Fatalf("share link = (%d, %q, %q)", code, out, errOut)
+	}
+	var result map[string]string
+	if err := json.Unmarshal([]byte(out), &result); err != nil || result["link"] != "https://example.test/share#c=0024-H36H-2NCS-VRH6-DAQF-6DVV-QZ" {
+		t.Fatalf("share link JSON = %q, err=%v", out, err)
 	}
 }

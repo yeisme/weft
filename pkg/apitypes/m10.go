@@ -97,6 +97,7 @@ type AgentMessageDTO struct {
 	DurationMS      int64              `json:"duration_ms"`
 	ProviderMode    string             `json:"provider_mode,omitempty"`
 	Proposals       []SkillProposalDTO `json:"proposals"`
+	ToolCalls       []SkillToolCallDTO `json:"tool_calls,omitempty"`
 	RunID           string             `json:"run_id,omitempty"`
 	CreatedAt       time.Time          `json:"created_at"`
 }
@@ -121,27 +122,39 @@ type ListAgentSessionsResponse struct {
 	Items []AgentSessionDTO `json:"items"`
 }
 
+type WorkspaceContextDTO struct {
+	Route            string   `json:"route,omitempty"`
+	ProjectID        string   `json:"project_id,omitempty"`
+	PrototypeID      string   `json:"prototype_id,omitempty"`
+	ScreenID         string   `json:"screen_id,omitempty"`
+	CanvasBoardID    string   `json:"canvas_board_id,omitempty"`
+	TopicID          string   `json:"topic_id,omitempty"`
+	SelectedAssetIDs []string `json:"selected_asset_ids,omitempty"`
+}
+
 type CreateAgentSessionRequest struct {
-	AgentID   string   `json:"agent_id,omitempty"`
-	AgentSlug string   `json:"agent_slug,omitempty"`
-	Title     string   `json:"title,omitempty"`
-	AssetIDs  []string `json:"asset_ids,omitempty"`
-	ProjectID string   `json:"project_id,omitempty"`
-	Query     string   `json:"query,omitempty"`
-	Locale    string   `json:"locale,omitempty"`
-	Headless  bool     `json:"headless,omitempty"`
+	AgentID          string               `json:"agent_id,omitempty"`
+	AgentSlug        string               `json:"agent_slug,omitempty"`
+	Title            string               `json:"title,omitempty"`
+	AssetIDs         []string             `json:"asset_ids,omitempty"`
+	ProjectID        string               `json:"project_id,omitempty"`
+	Query            string               `json:"query,omitempty"`
+	Locale           string               `json:"locale,omitempty"`
+	Headless         bool                 `json:"headless,omitempty"`
+	WorkspaceContext *WorkspaceContextDTO `json:"workspace_context,omitempty"`
 }
 
 type AgentPromptRequest struct {
-	Async     bool     `json:"async,omitempty"`
-	Queue     bool     `json:"queue,omitempty"`
-	Prompt    string   `json:"prompt"`
-	AssetIDs  []string `json:"asset_ids,omitempty"`
-	ProjectID string   `json:"project_id,omitempty"`
-	Query     string   `json:"query,omitempty"`
-	Locale    string   `json:"locale,omitempty"`
-	Headless  bool     `json:"headless,omitempty"`
-	SkillSlug string   `json:"skill_slug,omitempty"`
+	Async            bool                 `json:"async,omitempty"`
+	Queue            bool                 `json:"queue,omitempty"`
+	Prompt           string               `json:"prompt"`
+	AssetIDs         []string             `json:"asset_ids,omitempty"`
+	ProjectID        string               `json:"project_id,omitempty"`
+	Query            string               `json:"query,omitempty"`
+	Locale           string               `json:"locale,omitempty"`
+	Headless         bool                 `json:"headless,omitempty"`
+	SkillSlug        string               `json:"skill_slug,omitempty"`
+	WorkspaceContext *WorkspaceContextDTO `json:"workspace_context,omitempty"`
 }
 
 type AgentPromptResponse struct {

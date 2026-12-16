@@ -179,7 +179,7 @@ export function buildCommandItems({
     { id: 'tasks', section: 'actions', label: t('nav.tasks'), hint: '/tasks', icon: 'action', run: () => navigate('/tasks') },
     { id: 'topics', section: 'actions', label: t('nav.topics'), hint: '/topics', icon: 'action', run: () => navigate('/topics') },
     { id: 'build', section: 'actions', label: t('nav.build'), hint: '/build', icon: 'action', run: () => navigate('/build') },
-    { id: 'monetize', section: 'actions', label: t('nav.monetize'), hint: '/monetize', icon: 'action', run: () => navigate('/monetize') },
+    { id: 'monetize', section: 'actions', label: t('nav.monetize'), hint: '/share', icon: 'action', run: () => navigate('/share') },
     { id: 'insights', section: 'actions', label: t('nav.insights'), hint: '/insights', icon: 'action', run: () => navigate('/insights') },
     { id: 'ai', section: 'actions', label: t('nav.aiMcp'), hint: '/ai', icon: 'action', run: () => navigate('/ai') },
     { id: 'capture-local', section: 'actions', label: `${t('capture.title')} · ${t('capture.tabLocal')}`, hint: '⌘N', icon: 'action', run: () => openCaptureModal('local') },

@@ -248,6 +248,7 @@ func (p *Packer) ImportFromReaderAt(ctx context.Context, r io.ReaderAt, size int
 		return apitypes.ImportPackResponse{}, domain.NewError(domain.ErrInvalidArgument, "invalid weftpack zip archive")
 	}
 	var manifestFile *zip.File
+	var nestedPackFile *zip.File
 	blobFiles := make(map[string]*zip.File)
 	for _, f := range zr.File {
 		name := filepath.ToSlash(f.Name)
@@ -256,6 +257,8 @@ func (p *Packer) ImportFromReaderAt(ctx context.Context, r io.ReaderAt, size int
 		}
 		if name == manifestFileName {
 			manifestFile = f
+		} else if name == "weft/content.weftpack" {
+			nestedPackFile = f
 		} else if strings.HasPrefix(name, objectDirPrefix) {
 			if parts := strings.Split(strings.TrimPrefix(name, objectDirPrefix), "/"); len(parts) == 3 && cas.IsValidSHA256(parts[2]) {
 				blobFiles[parts[2]] = f
@@ -263,6 +266,21 @@ func (p *Packer) ImportFromReaderAt(ctx context.Context, r io.ReaderAt, size int
 		}
 	}
 	if manifestFile == nil {
+		if nestedPackFile != nil {
+			rc, openErr := nestedPackFile.Open()
+			if openErr != nil {
+				return apitypes.ImportPackResponse{}, openErr
+			}
+			nested, readErr := io.ReadAll(io.LimitReader(rc, p.cas.MaxBytes()+1))
+			_ = rc.Close()
+			if readErr != nil {
+				return apitypes.ImportPackResponse{}, readErr
+			}
+			if int64(len(nested)) > p.cas.MaxBytes() {
+				return apitypes.ImportPackResponse{}, domain.NewError(domain.ErrPayloadTooLarge, "nested weftpack exceeds size limit")
+			}
+			return p.ImportFromReaderAt(ctx, bytes.NewReader(nested), int64(len(nested)), dryRun)
+		}
 		return apitypes.ImportPackResponse{}, domain.NewError(domain.ErrInvalidArgument, "manifest.json missing from weftpack")
 	}
 	rc, err := manifestFile.Open()

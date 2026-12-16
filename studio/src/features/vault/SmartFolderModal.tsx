@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { createCollection, patchCollection } from '../../api/endpoints/vault'
 import { Button } from '../../components/ui/Button'
+import { Input } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
 import { DEFAULT_SWATCH_HEX, getSwatchLabel, PAPER_SWATCHES } from '../../design/swatches'
 import { useI18n } from '../../i18n'
@@ -69,12 +70,11 @@ export function SmartFolderModal() {
           <label className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">
             {t('folder.nameLabel')}
           </label>
-          <input
+          <Input
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={t('folder.namePlaceholder')}
-            className="h-8 w-full rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
           />
         </div>
 
@@ -85,12 +85,12 @@ export function SmartFolderModal() {
               <label className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">
                 {t('folder.queryLabel')}
               </label>
-              <input
+              <Input
                 required
+                mono
                 value={queryExpr}
                 onChange={(e) => setQueryExpr(e.target.value)}
                 placeholder={t('folder.queryPlaceholder')}
-                className="h-8 w-full rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 font-mono text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
               />
             </div>
           </>

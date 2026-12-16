@@ -13,9 +13,21 @@ type ShareAuditRequest struct {
 	SourceID   string          `json:"source_id"`
 	Visibility ShareVisibility `json:"visibility"`
 }
+type ShareAuditResponse struct {
+	SourceKind    string          `json:"source_kind"`
+	SourceID      string          `json:"source_id"`
+	Visibility    ShareVisibility `json:"visibility"`
+	EligibleCount int             `json:"eligible_count"`
+	ExcludedCount int             `json:"excluded_count"`
+	TotalBytes    int64           `json:"total_bytes"`
+	HasSummary    bool            `json:"has_summary"`
+	Ready         bool            `json:"ready"`
+	Warnings      []string        `json:"warnings"`
+}
 type ShareExportRequest struct {
 	SourceKind string          `json:"source_kind"`
 	SourceID   string          `json:"source_id"`
+	Title      string          `json:"title,omitempty"`
 	SeriesID   string          `json:"series_id,omitempty"`
 	Visibility ShareVisibility `json:"visibility"`
 	Locale     string          `json:"locale,omitempty"`
@@ -34,6 +46,9 @@ type ShareSeriesDTO struct {
 	CreatedAt     string          `json:"created_at"`
 	UpdatedAt     string          `json:"updated_at"`
 }
+type ListShareSeriesResponse struct {
+	Items []ShareSeriesDTO `json:"items"`
+}
 type ShareVersionDTO struct {
 	SeriesID      string `json:"series_id"`
 	Version       int    `json:"version"`
@@ -41,6 +56,9 @@ type ShareVersionDTO struct {
 	ContentSHA256 string `json:"content_sha256"`
 	AssetCount    int    `json:"asset_count"`
 	Bytes         int64  `json:"bytes"`
+}
+type ListShareVersionsResponse struct {
+	Items []ShareVersionDTO `json:"items"`
 }
 type ShareCodeDTO struct {
 	ID        string `json:"id"`
@@ -50,6 +68,12 @@ type ShareCodeDTO struct {
 	RevokedAt string `json:"revoked_at,omitempty"`
 	Code      string `json:"code,omitempty"`
 	Link      string `json:"link,omitempty"`
+}
+type CreateShareCodeRequest struct {
+	Label string `json:"label,omitempty"`
+}
+type ListShareCodesResponse struct {
+	Items []ShareCodeDTO `json:"items"`
 }
 type ShareExportResponse struct {
 	Series  ShareSeriesDTO  `json:"series"`

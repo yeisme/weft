@@ -67,12 +67,12 @@ func ExecuteUnifiedSearch(ctx context.Context, st *store.Store, idx *index.Engin
 	query := strings.TrimSpace(opts.Query)
 	scope := strings.ToLower(strings.TrimSpace(opts.Scope))
 	switch scope {
-	case "", "all", "assets", "tasks", "topics", "projects", "digests", "tags":
+	case "", "all", "assets", "tasks", "topics", "projects", "prototypes", "digests", "tags":
 		if scope == "" {
 			scope = "all"
 		}
 	default:
-		return apitypes.UnifiedSearchResponse{}, domain.NewError(domain.ErrInvalidArgument, "scope must be one of all, assets, tasks, topics, projects, digests, tags")
+		return apitypes.UnifiedSearchResponse{}, domain.NewError(domain.ErrInvalidArgument, "scope must be one of all, assets, tasks, topics, projects, prototypes, digests, tags")
 	}
 
 	stage := strings.TrimSpace(opts.Stage)
@@ -97,12 +97,13 @@ func ExecuteUnifiedSearch(ctx context.Context, st *store.Store, idx *index.Engin
 		hit   apitypes.SearchHitDTO
 	}
 	var (
-		assetHits   []scoredHit
-		taskHits    []scoredHit
-		topicHits   []scoredHit
-		projectHits []scoredHit
-		digestHits  []scoredHit
-		tagHits     []scoredHit
+		assetHits     []scoredHit
+		taskHits      []scoredHit
+		topicHits     []scoredHit
+		projectHits   []scoredHit
+		prototypeHits []scoredHit
+		digestHits    []scoredHit
+		tagHits       []scoredHit
 	)
 	var counts apitypes.SearchCountsDTO
 
@@ -279,6 +280,48 @@ func ExecuteUnifiedSearch(ctx context.Context, st *store.Store, idx *index.Engin
 		}
 	}
 
+	// 4b. Prototypes
+	if !assetOnlyFilters && stage == "" {
+		if protos, err := st.ListPrototypes(ctx, store.PrototypeFilter{Tag: tagFilter}); err == nil {
+			for _, pr := range protos {
+				title := SanitizeString(pr.Title)
+				var scText strings.Builder
+				for _, sc := range pr.Screens {
+					scText.WriteString(" " + sc.Title + " " + sc.Slug)
+				}
+				haystack := title + " " + pr.Slug + " " + pr.Summary + " " + string(pr.ArtifactKind) + " " + strings.Join(pr.Tags, " ") + scText.String()
+				matched, ok := matchTermsAll(terms, haystack)
+				if !ok {
+					continue
+				}
+				counts.Prototypes++
+				score := 93
+				if hasAnyTitleMatch(terms, title) {
+					score += 40
+				}
+				prototypeHits = append(prototypeHits, scoredHit{
+					score: score,
+					hit: apitypes.SearchHitDTO{
+						EntityKind:   "prototype",
+						ID:           pr.ID,
+						Title:        title,
+						Snippet:      makeSearchSnippet(firstNonEmptyStr(pr.Summary, fmt.Sprintf("%s · %d screens", pr.ArtifactKind, len(pr.Screens))), terms, 160),
+						MatchedTerms: matched,
+						Meta: map[string]any{
+							"slug":          pr.Slug,
+							"artifact_kind": string(pr.ArtifactKind),
+							"device_type":   string(pr.DeviceType),
+							"screen_count":  len(pr.Screens),
+							"project_id":    pr.ProjectID,
+							"tags":          nonNilStrs(pr.Tags),
+						},
+						Route: "/prototypes/" + url.PathEscape(pr.ID),
+					},
+				})
+			}
+		}
+	}
+
 	// 5. Research Digests
 	if !assetOnlyFilters && stage == "" && tagFilter == "" {
 		if digests, _, err := st.ListResearchDigests(ctx, store.ResearchDigestFilter{Limit: 200}); err == nil {
@@ -376,19 +419,22 @@ func ExecuteUnifiedSearch(ctx context.Context, st *store.Store, idx *index.Engin
 		combined, total = topicHits, counts.Topics
 	case "projects":
 		combined, total = projectHits, counts.Projects
+	case "prototypes":
+		combined, total = prototypeHits, counts.Prototypes
 	case "digests":
 		combined, total = digestHits, counts.Digests
 	case "tags":
 		combined, total = tagHits, counts.Tags
 	default:
-		combined = make([]scoredHit, 0, len(assetHits)+len(taskHits)+len(topicHits)+len(projectHits)+len(digestHits)+len(tagHits))
+		combined = make([]scoredHit, 0, len(assetHits)+len(taskHits)+len(topicHits)+len(projectHits)+len(prototypeHits)+len(digestHits)+len(tagHits))
 		combined = append(combined, assetHits...)
+		combined = append(combined, prototypeHits...)
 		combined = append(combined, topicHits...)
 		combined = append(combined, projectHits...)
 		combined = append(combined, taskHits...)
 		combined = append(combined, digestHits...)
 		combined = append(combined, tagHits...)
-		total = counts.Assets + counts.Tasks + counts.Topics + counts.Projects + counts.Digests + counts.Tags
+		total = counts.Assets + counts.Tasks + counts.Topics + counts.Projects + counts.Prototypes + counts.Digests + counts.Tags
 	}
 
 	sort.SliceStable(combined, func(i, j int) bool {

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { BookOpen, CheckSquare, FileCode2, Globe, Hammer, Hash, Layers, LayoutGrid, Music, Play } from 'lucide-react'
+import { BookOpen, CheckSquare, FileCode2, Globe, Hammer, Hash, Layers, LayoutGrid, LayoutTemplate, Music, Play } from 'lucide-react'
 import {
   normalizeSearchEntityKind,
   type SearchEntityKind,
@@ -25,6 +25,7 @@ function kindTone(kind: SearchEntityKind): BadgeTone {
     case 'task':
       return 'ok'
     case 'project':
+    case 'prototype':
       return 'signal'
     case 'topic':
       return 'star'
@@ -72,6 +73,8 @@ function kindIcon(kind: SearchEntityKind) {
       return <LayoutGrid className="h-5 w-5 text-[var(--star)]" />
     case 'project':
       return <Hammer className="h-5 w-5 text-[var(--signal)]" />
+    case 'prototype':
+      return <LayoutTemplate className="h-5 w-5 text-[var(--signal)]" />
     case 'digest':
       return <BookOpen className="h-5 w-5 text-[var(--ink-2)]" />
     case 'tag':
@@ -121,6 +124,8 @@ export function SearchPreviewPane({ hit, query, onOpen, t }: SearchPreviewPanePr
         return t('search.entityTopic')
       case 'project':
         return t('search.entityProject')
+      case 'prototype':
+        return locale === 'zh-CN' ? '原型' : 'Prototype'
       case 'digest':
         return t('search.entityDigest')
       case 'tag':

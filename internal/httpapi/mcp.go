@@ -25,7 +25,8 @@ import (
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
-// NewMCPServerForServices constructs the 14-tool MCP 2.0 server backed by Vault, Index, Capture, Skills, Prototype Studio & Playbook.
+// NewMCPServerForServices constructs the 19-tool MCP 2.0 server backed by Vault, Index, Capture, Skills,
+// Prototype Studio, Playbook, Projects, Spatial Canvas, Tasks & Undo History.
 func NewMCPServerForServices(
 	vaultSvc *ingest.Service,
 	idx *index.Engine,
@@ -35,15 +36,35 @@ func NewMCPServerForServices(
 	allowIngestDirs []string,
 	telemetry mcpserver.TelemetryFunc,
 ) (*mcpserver.Server, error) {
-	roots, err := phash.CanonicalizeAllowedDirs(allowIngestDirs)
+	return NewMCPServerWithDeps(MCPServiceDeps{
+		VaultSvc:        vaultSvc,
+		Index:           idx,
+		Capture:         capSvc,
+		Skills:          skillEng,
+		AllowWrite:      allowWrite,
+		AllowIngestDirs: allowIngestDirs,
+		Telemetry:       telemetry,
+	})
+}
+
+// NewMCPServerWithDeps constructs the MCP server sharing live daemon services and SSE EventHub.
+func NewMCPServerWithDeps(deps MCPServiceDeps) (*mcpserver.Server, error) {
+	vaultSvc, idx, capSvc, skillEng := deps.VaultSvc, deps.Index, deps.Capture, deps.Skills
+	roots, err := phash.CanonicalizeAllowedDirs(deps.AllowIngestDirs)
 	if err != nil {
 		return nil, err
 	}
-	protoSvc := prototype.NewService(prototype.Config{Store: vaultSvc.Store(), CAS: vaultSvc.CAS(), Index: idx})
-	playSvc := playbook.NewService(playbook.Config{Store: vaultSvc.Store(), CAS: vaultSvc.CAS(), Index: idx})
+	protoSvc := deps.ProtoSvc
+	if protoSvc == nil {
+		protoSvc = prototype.NewService(prototype.Config{Store: vaultSvc.Store(), CAS: vaultSvc.CAS(), Index: idx, Hub: deps.EventHub})
+	}
+	playSvc := deps.PlaybookSvc
+	if playSvc == nil {
+		playSvc = playbook.NewService(playbook.Config{Store: vaultSvc.Store(), CAS: vaultSvc.CAS(), Index: idx})
+	}
 	return mcpserver.NewServer(mcpserver.Config{
-		Store: vaultSvc.Store(), Index: idx, AllowWrite: allowWrite,
-		AllowedIngestDirs: roots, Telemetry: telemetry,
+		Store: vaultSvc.Store(), Index: idx, AllowWrite: deps.AllowWrite,
+		AllowedIngestDirs: roots, Telemetry: deps.Telemetry,
 		Capture: func(ctx context.Context, rawArgs json.RawMessage) (any, error) {
 			var a struct {
 				Mode     string   `json:"mode"`
@@ -205,76 +226,14 @@ func NewMCPServerForServices(
 				return nil, domain.NewError(domain.ErrInvalidArgument, "action must be list, get, extract, create, or export_md")
 			}
 		},
-		PrototypeManage: func(ctx context.Context, rawArgs json.RawMessage) (any, error) {
-			var a struct {
-				Action          string   `json:"action"`
-				PrototypeID     string   `json:"prototype_id"`
-				ScreenID        string   `json:"screen_id"`
-				Title           string   `json:"title"`
-				ArtifactKind    string   `json:"artifact_kind"`
-				DeviceType      string   `json:"device_type"`
-				DesignSystemID  string   `json:"design_system_id"`
-				Prompt          string   `json:"prompt"`
-				CreativeRange   string   `json:"creative_range"`
-				Aspects         []string `json:"aspects"`
-				Count           int      `json:"count"`
-				ApplyQueuedPins bool     `json:"apply_queued_pins"`
-				Locale          string   `json:"locale"`
-			}
-			if err := json.Unmarshal(rawArgs, &a); err != nil {
-				return nil, domain.NewError(domain.ErrInvalidArgument, "invalid prototype_manage arguments")
-			}
-			switch strings.ToLower(strings.TrimSpace(a.Action)) {
-			case "list":
-				items, err := vaultSvc.Store().ListPrototypes(ctx, store.PrototypeFilter{ArtifactKind: a.ArtifactKind})
-				if err != nil {
-					return nil, err
-				}
-				return map[string]any{"items": items, "total": len(items)}, nil
-			case "get":
-				p, err := vaultSvc.Store().GetPrototype(ctx, a.PrototypeID)
-				if err != nil {
-					return nil, err
-				}
-				protoSvc.HydratePrototypeHTML(&p)
-				return p, nil
-			case "create":
-				return protoSvc.CreatePrototype(ctx, apitypes.CreatePrototypeRequest{
-					Title: a.Title, ArtifactKind: a.ArtifactKind, DeviceType: a.DeviceType,
-					DesignSystemID: a.DesignSystemID, Prompt: a.Prompt, Locale: a.Locale,
-				})
-			case "generate":
-				p, mode, err := protoSvc.GenerateScreens(ctx, a.PrototypeID, apitypes.GeneratePrototypeRequest{
-					Prompt: a.Prompt, ScreenCount: a.Count, Locale: a.Locale,
-				})
-				if err != nil {
-					return nil, err
-				}
-				return map[string]any{"prototype": p, "mode": mode}, nil
-			case "edit":
-				sc, res, mode, err := protoSvc.EditScreen(ctx, a.PrototypeID, a.ScreenID, apitypes.EditPrototypeScreenRequest{
-					Prompt: a.Prompt, ApplyQueuedPins: a.ApplyQueuedPins, Locale: a.Locale,
-				})
-				if err != nil {
-					return nil, err
-				}
-				return map[string]any{"screen": sc, "resolved_annotations": res, "mode": mode}, nil
-			case "variants":
-				vars, err := protoSvc.GenerateVariants(ctx, a.PrototypeID, a.ScreenID, apitypes.GenerateVariantsRequest{
-					Prompt: a.Prompt, Count: a.Count, CreativeRange: a.CreativeRange, Aspects: a.Aspects, Locale: a.Locale,
-				})
-				if err != nil {
-					return nil, err
-				}
-				return map[string]any{"items": vars, "total": len(vars)}, nil
-			case "critique":
-				return protoSvc.CritiqueScreen(ctx, a.PrototypeID, a.ScreenID)
-			case "handoff":
-				return protoSvc.ExportHandoff(ctx, a.PrototypeID, "")
-			default:
-				return nil, domain.NewError(domain.ErrInvalidArgument, "unsupported prototype_manage action")
-			}
-		},
+		PrototypeManage:   makePrototypeManageHandler(vaultSvc.Store(), protoSvc, deps.EventHub),
+		WorkspaceSnapshot: makeWorkspaceSnapshotHandler(vaultSvc.Store(), idx, protoSvc),
+		ProjectManage:     makeProjectManageHandler(vaultSvc.Store(), idx, deps.EventHub),
+		CanvasManage:      makeCanvasManageHandler(vaultSvc.Store(), idx, deps.EventHub),
+		TaskManage:        makeTaskManageHandler(vaultSvc.Store(), deps.EventHub),
+		HistoryUndo:       makeHistoryUndoHandler(vaultSvc.Store(), idx, deps.EventHub),
+		UnifiedSearch:     makeUnifiedSearchHandler(vaultSvc.Store(), idx),
+		TopicManage:       makeTopicManageHandler(vaultSvc.Store(), deps.EventHub),
 		PlaybookQuery: func(ctx context.Context, rawArgs json.RawMessage) (any, error) {
 			var a struct {
 				Target         string            `json:"target"`
@@ -386,7 +345,17 @@ func (s *Server) newMCPServer(allowWrite bool) (*mcpserver.Server, error) {
 	if s.vaultSvc == nil {
 		return nil, domain.NewError(domain.ErrDaemonRequired, "vault unavailable")
 	}
-	return NewMCPServerForServices(s.vaultSvc, s.index, s.capture, s.skills, allowWrite, nil, s.mcpActivity)
+	return NewMCPServerWithDeps(MCPServiceDeps{
+		VaultSvc:    s.vaultSvc,
+		Index:       s.index,
+		Capture:     s.capture,
+		Skills:      s.skills,
+		ProtoSvc:    s.protoSvc,
+		PlaybookSvc: s.playbookSvc,
+		EventHub:    s.hub,
+		AllowWrite:  allowWrite,
+		Telemetry:   s.mcpActivity,
+	})
 }
 
 func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {

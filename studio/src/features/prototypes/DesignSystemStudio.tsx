@@ -115,12 +115,14 @@ export function DesignSystemStudio() {
   const selected = systems.find((s) => s.id === selectedId) ?? systems[0] ?? null
 
   useEffect(() => {
-    if (selected) {
+    if (!selected) return
+    const timer = window.setTimeout(() => {
       setSelectedId(selected.id)
       setDraftMd(selected.design_md || '')
       setDraftCss(selected.tokens_css || '')
-    }
-  }, [selected?.id, selected?.revision])
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [selected])
 
   const saveMut = useMutation({
     mutationFn: () =>

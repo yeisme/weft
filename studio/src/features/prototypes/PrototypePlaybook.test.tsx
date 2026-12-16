@@ -4,6 +4,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as playbookApi from '../../api/endpoints/playbook'
 import * as protoApi from '../../api/endpoints/prototypes'
+import { useUIStore } from '../../state/ui'
+import { AgentThreadBubble } from '../ai/AgentThreadBubble'
 import { PlaybookPage } from '../playbook/PlaybookPage'
 import { PrototypesPage } from './PrototypesPage'
 import { PrototypeWorkbenchPage } from './PrototypeWorkbenchPage'
@@ -18,6 +20,7 @@ vi.mock('../../api/endpoints/prototypes', async () => {
     issueScreenPreviewCap: vi.fn(),
     listPrototypeAnnotations: vi.fn(),
     listScreenRevisions: vi.fn(),
+    getScreenRevisionDiff: vi.fn(),
     critiquePrototypeScreen: vi.fn(),
     exportPrototypeHandoff: vi.fn(),
   }
@@ -273,5 +276,114 @@ describe('Prototype Studio & Designer Playbook UI', () => {
     await waitFor(() => expect(screen.getByTestId('pb-inbox-approve-inb_1')).toBeTruthy())
     fireEvent.click(screen.getByTestId('pb-inbox-approve-inb_1'))
     await waitFor(() => expect(playbookApi.approveDistillInbox).toHaveBeenCalledWith('inb_1'))
+  })
+
+  it('supports critique issue Ask Agent prefill, inline revision diff viewer, and persisted tool_calls timeline', async () => {
+    const protoWithCritique: protoApi.PrototypeDTO = {
+      ...sampleProto,
+      project_id: 'prj_demo',
+      screens: [
+        {
+          ...sampleProto.screens![0],
+          revision: 2,
+          critique: {
+            mode: 'hybrid',
+            composite: 7.4,
+            scores: { accessibility: 6.5 },
+            issues: [
+              {
+                axis: 'accessibility',
+                severity: 'high',
+                selector: 'button.cta',
+                message: 'Contrast ratio 2.4:1 below WCAG AA',
+                suggestion: 'Darken foreground text to #141413',
+              },
+            ],
+            evaluated_at: '2026-12-16T00:00:00Z',
+          },
+        },
+      ],
+    }
+    vi.mocked(protoApi.getPrototype).mockResolvedValue(protoWithCritique)
+    vi.mocked(protoApi.listScreenRevisions).mockResolvedValue({
+      items: [
+        { id: 'rev_2', prototype_id: 'prt_1', screen_id: 'scr_1', revision_no: 2, html_blob_sha256: 'b', diff_summary: 'Auto-fix contrast', created_at: '2026-12-16T00:01:00Z' },
+        { id: 'rev_1', prototype_id: 'prt_1', screen_id: 'scr_1', revision_no: 1, html_blob_sha256: 'a', diff_summary: 'Initial', created_at: '2026-12-16T00:00:00Z' },
+      ],
+      total: 2,
+    })
+    vi.mocked(protoApi.getScreenRevisionDiff).mockResolvedValue({
+      prototype_id: 'prt_1',
+      screen_id: 'scr_1',
+      from_revision_no: 1,
+      to_revision_no: 2,
+      added_lines: 1,
+      removed_lines: 1,
+      summary: '+1 / -1 lines',
+      lines: [
+        { kind: 'del', old_line: 1, text: '<button class="cta">Old</button>' },
+        { kind: 'add', new_line: 1, text: '<button class="cta" aria-label="Buy">New</button>' },
+      ],
+    })
+
+    useUIStore.setState({ floatingComposerOpen: false, agentContextPrompt: null })
+    wrap(
+      <Routes>
+        <Route path="/prototypes/:id" element={<PrototypeWorkbenchPage />} />
+      </Routes>,
+      ['/prototypes/prt_1'],
+    )
+
+    // Source Doc link appears when prototype links back to a Build project
+    await waitFor(() => expect(screen.getByTestId('proto-source-project-link')).toBeTruthy())
+
+    // Clicking "Ask Agent" on a critique issue prefills FloatingAgentBar prompt with exact selector
+    const askBtn = await waitFor(() => screen.getByTestId('proto-issue-ask-agent-0'))
+    fireEvent.click(askBtn)
+    expect(useUIStore.getState().floatingComposerOpen).toBe(true)
+    expect(useUIStore.getState().agentContextPrompt).toContain('button.cta')
+
+    // Switching to Code tab and clicking Diff renders real +/- lines
+    fireEvent.click(screen.getByTestId('proto-insp-code'))
+    const diffBtn = await waitFor(() => screen.getByTestId('proto-diff-rev-1'))
+    fireEvent.click(diffBtn)
+    const diffPanel = await waitFor(() => screen.getByTestId('proto-revision-diff-panel'))
+    expect(diffPanel.textContent).toContain('+1')
+    expect(diffPanel.textContent).toContain('-1')
+    expect(diffPanel.textContent).toContain('aria-label="Buy"')
+
+    cleanup()
+
+    // Persisted tool_calls render inside AgentThreadBubble even with no live StreamTurn
+    wrap(
+      <AgentThreadBubble
+        msg={{
+          id: 'msg_persisted',
+          session_id: 'ses_1',
+          role: 'assistant',
+          content_markdown: 'Inspected screen and searched vault.',
+          provider_mode: 'live_llm_tools',
+          tool_calls: [
+            {
+              tool: 'weft_search',
+              args_summary: 'scope=prototypes',
+              status: 'ok',
+              duration_ms: 14,
+              result_preview: '{"total":1}',
+            },
+          ],
+          created_at: '2026-12-16T00:00:00Z',
+        }}
+        daemonReadonly={false}
+        applyingId={null}
+        copied={false}
+        onCopy={() => {}}
+        onApplyProposal={() => {}}
+      />,
+    )
+    const timeline = screen.getByTestId('agent-step-timeline')
+    expect(timeline.textContent).toContain('1 tool')
+    fireEvent.click(timeline.querySelector('button')!)
+    expect(screen.getByTestId('agent-tool-step-weft_search').textContent).toContain('14ms')
   })
 })

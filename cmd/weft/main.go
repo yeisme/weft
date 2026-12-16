@@ -126,6 +126,7 @@ Usage:
   weft vault <gc|duplicates|blobs> ... [--retention 24h] [--min-group 2] [--json]
   weft mcp [--allow-write] [--allow-ingest-dir DIR]... [--list-tools] [--json] | setup | call <tool> --args '{...}'
   weft serve --headless [--bind <addr>] [--public-url <url>]
+  weft share <ls|show|codes|link|export|open> [ID] [--project ID] [--visibility public|unlisted|sealed] [--out FILE] [--code CODE] [--site-url URL] [--csv] [--json]
   weft sync <status|pair|now|conflicts> [--json] [--no-daemon]
   weft doctor [--json] | weft version`)
 	fmt.Fprintln(w, "  weft music <ls|playlists|lyrics <asset_id>> [--json] [--no-daemon]")

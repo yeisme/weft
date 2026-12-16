@@ -313,8 +313,10 @@ UPDATE agent_sessions SET title=?, status=?, asset_ids_json=?, project_id=?, que
 
 func (s *Store) ListAgentMessages(ctx context.Context, sessionID string) ([]domain.AgentMessage, error) {
 	rows, err := s.db.QueryContext(ctx, `
-SELECT id,session_id,role,content_markdown,tool_name,status,duration_ms,provider_mode,proposals_json,run_id,created_at
-FROM agent_messages WHERE session_id=? ORDER BY created_at ASC, id ASC`, sessionID)
+SELECT m.id,m.session_id,m.role,m.content_markdown,m.tool_name,m.status,m.duration_ms,m.provider_mode,m.proposals_json,m.run_id,m.created_at,COALESCE(r.tool_calls_json,'[]')
+FROM agent_messages m
+LEFT JOIN agent_runs r ON r.id = m.run_id AND m.run_id != ''
+WHERE m.session_id=? ORDER BY m.created_at ASC, m.id ASC`, sessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -322,14 +324,15 @@ FROM agent_messages WHERE session_id=? ORDER BY created_at ASC, id ASC`, session
 	out := []domain.AgentMessage{}
 	for rows.Next() {
 		var m domain.AgentMessage
-		var propsRaw, cr string
-		if err := rows.Scan(&m.ID, &m.SessionID, &m.Role, &m.ContentMarkdown, &m.ToolName, &m.Status, &m.DurationMS, &m.ProviderMode, &propsRaw, &m.RunID, &cr); err != nil {
+		var propsRaw, callsRaw, cr string
+		if err := rows.Scan(&m.ID, &m.SessionID, &m.Role, &m.ContentMarkdown, &m.ToolName, &m.Status, &m.DurationMS, &m.ProviderMode, &propsRaw, &m.RunID, &cr, &callsRaw); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(propsRaw), &m.Proposals)
 		if m.Proposals == nil {
 			m.Proposals = []domain.AgentProposal{}
 		}
+		_ = json.Unmarshal([]byte(callsRaw), &m.ToolCalls)
 		m.CreatedAt = parseTime(cr)
 		out = append(out, m)
 	}

@@ -183,7 +183,7 @@ export function ContextMenu({
       data-popover-open="true"
       onContextMenu={(e) => e.preventDefault()}
       style={{ left: pos.left, top: pos.top }}
-      className="fixed z-[85] min-w-[208px] max-w-[280px] select-none overflow-hidden rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-float)]"
+      className="weft-popover-enter fixed z-[85] min-w-[208px] max-w-[280px] select-none overflow-hidden rounded-[var(--radius-card,14px)] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--specular-top),var(--shadow-float)]"
     >
       {items.map((item, idx) => {
         if (item.divider) {
@@ -233,7 +233,7 @@ export function ContextMenu({
               <span className="truncate font-medium">{item.label}</span>
             </span>
             {item.shortcut && (
-              <kbd className="shrink-0 font-mono text-[10px] text-[var(--ink-3)]">
+              <kbd className="weft-kbd shrink-0 text-[10px]">
                 {item.shortcut}
               </kbd>
             )}

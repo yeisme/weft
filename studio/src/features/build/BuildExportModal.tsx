@@ -4,6 +4,7 @@ import { computeMarkdownStats, parseMarkdownBlocks } from '../../components/mark
 import { extractMarkdownSections } from '../../components/markdown/markdownTokens'
 import { sanitizeHtmlMarkup } from '../../components/markdown/svgSanitizer'
 import { findFrontmatterEnd } from '../../components/markdown/yamlFrontmatter'
+import { Checkbox } from '../../components/ui/Checkbox'
 import { host } from '../../host'
 import { useM20EditorT } from '../../i18n/m20EditorCopy'
 import { useUIStore } from '../../state/ui'
@@ -143,12 +144,12 @@ export function BuildExportModal({
       aria-label={mt('export.title')}
       data-testid="build-export-modal"
       onKeyDown={(e) => e.key === 'Escape' && onClose()}
-      className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
+      className="weft-backdrop-enter fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-black/35 p-4 backdrop-blur-[6px]"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-4 shadow-[var(--shadow-float)]"
+        className="weft-glass-float weft-modal-enter w-full max-w-md rounded-[var(--radius-overlay,18px)] border border-[var(--line-strong)] p-4"
       >
         <div className="mb-3 flex items-start justify-between gap-2">
           <div>
@@ -166,16 +167,15 @@ export function BuildExportModal({
           </button>
         </div>
 
-        <label className="mb-3 flex cursor-pointer items-center gap-2 rounded-[8px] border border-[var(--line)] bg-[var(--bg-well)] px-2.5 py-2 text-[12px] text-[var(--ink-2)]">
-          <input
-            type="checkbox"
-            data-testid="build-export-include-fm"
+        <div className="mb-3 rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-well)] px-3 py-2">
+          <Checkbox
+            tone="signal"
+            dataTestId="build-export-include-fm"
             checked={includeFrontmatter}
-            onChange={(e) => setIncludeFrontmatter(e.target.checked)}
-            className="h-3.5 w-3.5 rounded-[3px] accent-[var(--signal)]"
+            onCheckedChange={setIncludeFrontmatter}
+            label={mt('export.includeFrontmatter')}
           />
-          <span>{mt('export.includeFrontmatter')}</span>
-        </label>
+        </div>
 
         <div className="space-y-2">
           {onOpenShare && (

@@ -82,6 +82,9 @@ func CompileScreenHTML(rawHTML string, ds *domain.DesignSystem, tweaks map[strin
 	// 3. Build injected <head> block: compat CSS + active DesignSystem tokens.css + tweak CSS var overrides.
 	var headBuf strings.Builder
 	headBuf.WriteString(`<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">`)
+	if opts.IncludeBridge {
+		headBuf.WriteString(`<script>(function(){window.__WEFT_ERRS__=[];window.addEventListener('error',function(e){if(window.__WEFT_ERRS__.length<15){window.__WEFT_ERRS__.push({kind:'error',message:String((e&&e.message)||'Script error').slice(0,220),line:(e&&e.lineno)||0,col:(e&&e.colno)||0});}});window.addEventListener('unhandledrejection',function(e){if(window.__WEFT_ERRS__.length<15){var r=e&&e.reason;window.__WEFT_ERRS__.push({kind:'unhandledrejection',message:String((r&&r.message)||r||'Unhandled promise rejection').slice(0,220),line:0,col:0});}});})();</script>`)
+	}
 	if opts.CompatCSSURL != "" {
 		headBuf.WriteString(`<link rel="stylesheet" href="` + opts.CompatCSSURL + `">`)
 	} else {

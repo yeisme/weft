@@ -9,29 +9,45 @@ import {
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ChevronDown } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
+import { useI18n } from '../../i18n'
+import { CustomSelectMenu } from './CustomSelectMenu'
+import {
+  computeSelectMenuCoords,
+  filterSelectOptions,
+  findTypeAheadIndex,
+  type MenuCoords,
+} from './customSelectPosition'
 
 export interface CustomSelectOption {
   value: string
   label: string
   description?: string
   badge?: string
+  icon?: ReactNode
+  dotColor?: string
+  group?: string
   disabled?: boolean
 }
 
 export type CustomSelectVariant = 'well' | 'glass' | 'compact'
 export type CustomSelectPlacement = 'bottom' | 'top'
+export type CustomSelectSize = 'sm' | 'md' | 'lg'
 
-interface CustomSelectProps {
+export interface CustomSelectProps {
   value: string
   options: readonly CustomSelectOption[]
   onChange: (value: string) => void
   placeholder?: string
   disabled?: boolean
   variant?: CustomSelectVariant
+  size?: CustomSelectSize
   placement?: CustomSelectPlacement
   align?: 'left' | 'right'
   leadingIcon?: ReactNode
+  searchable?: boolean
+  searchPlaceholder?: string
+  emptyLabel?: string
   className?: string
   menuClassName?: string
   id?: string
@@ -40,19 +56,16 @@ interface CustomSelectProps {
 }
 
 const TRIGGER_VARIANT_CLASSES: Record<CustomSelectVariant, string> = {
-  well: 'h-8 rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs hover:border-[var(--line-strong)]',
+  well: 'weft-field h-8 rounded-[var(--radius-control,10px)] px-3 text-xs',
   glass:
-    'h-7 rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs hover:border-[var(--line-strong)]',
-  compact:
-    'h-7 rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-[11px] hover:border-[var(--line-strong)]',
+    'h-8 rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-glass-strong)] px-3 text-xs shadow-[var(--specular-top)] backdrop-blur-md transition-[border-color,background-color,box-shadow] duration-[var(--dur-micro)] ease-[var(--ease-spring)] hover:border-[var(--line-strong)] data-[open=true]:border-[var(--focus-ring)] data-[open=true]:ring-[3px] data-[open=true]:ring-[var(--focus-halo)]',
+  compact: 'weft-field h-7 rounded-[var(--radius-control-sm,8px)] px-2.5 text-[11px]',
 }
 
-interface MenuCoords {
-  top?: number
-  bottom?: number
-  left: number
-  minWidth: number
-  maxHeight: number
+const SIZE_HEIGHT_CLASSES: Record<CustomSelectSize, string> = {
+  sm: '!h-7 !rounded-[var(--radius-control-sm,8px)] !px-2.5 !text-[11px]',
+  md: '!h-8 !rounded-[var(--radius-control,10px)] !px-3 !text-xs',
+  lg: '!h-9 !rounded-[var(--radius-control,10px)] !px-3 !text-xs',
 }
 
 export function CustomSelect({
@@ -62,69 +75,63 @@ export function CustomSelect({
   placeholder = '—',
   disabled = false,
   variant = 'well',
+  size,
   placement = 'bottom',
   align = 'left',
   leadingIcon,
+  searchable,
+  searchPlaceholder,
+  emptyLabel,
   className = '',
   menuClassName = '',
   id,
   ariaLabel,
   dataTestId,
 }: CustomSelectProps) {
+  const { locale } = useI18n()
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
+  const [searchQuery, setSearchQuery] = useState('')
   const [menuCoords, setMenuCoords] = useState<MenuCoords | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
+  const optionRefs = useRef<Record<number, HTMLButtonElement | null>>({})
+  const typeAheadRef = useRef<{ buffer: string; timer: ReturnType<typeof setTimeout> | null }>({
+    buffer: '',
+    timer: null,
+  })
   const listboxId = useId()
 
+  const showSearch = searchable ?? options.length >= 10
+  const filteredOptions = useMemo(
+    () => (showSearch && searchQuery.trim() ? filterSelectOptions(options, searchQuery) : options),
+    [options, searchQuery, showSearch],
+  )
   const selectedOption = useMemo(
     () => options.find((opt) => opt.value === value),
     [options, value],
   )
-
   const enabledIndices = useMemo(
-    () => options.map((o, idx) => (o.disabled ? -1 : idx)).filter((idx) => idx >= 0),
-    [options],
+    () => filteredOptions.map((o, idx) => (o.disabled ? -1 : idx)).filter((idx) => idx >= 0),
+    [filteredOptions],
   )
 
   const updatePosition = useCallback(() => {
     const el = triggerRef.current
     if (!el || typeof window === 'undefined') return
-    const rect = el.getBoundingClientRect()
-    const viewportW = window.innerWidth || 1024
-    const viewportH = window.innerHeight || 768
-    const margin = 8
-    const gap = 6
-    const estHeight = Math.min(248, options.length * 34 + 12)
-    const spaceBelow = viewportH - rect.bottom - margin - gap
-    const spaceAbove = rect.top - margin - gap
-    const openTop =
-      placement === 'top'
-        ? spaceAbove >= estHeight || spaceAbove >= spaceBelow
-        : spaceBelow < estHeight && spaceAbove > spaceBelow
-    const minWidth = rect.width > 0 ? rect.width : 140
-    const boxWidth = Math.min(Math.max(minWidth, 160), Math.min(300, viewportW - margin * 2))
-    const rawLeft = align === 'right' ? rect.right - boxWidth : rect.left
-    const left = Math.max(margin, Math.min(rawLeft, viewportW - boxWidth - margin))
-
-    if (openTop) {
-      setMenuCoords({
-        bottom: Math.max(margin, viewportH - rect.top + gap),
-        left,
-        minWidth,
-        maxHeight: Math.max(120, Math.min(240, spaceAbove)),
-      })
-    } else {
-      setMenuCoords({
-        top: Math.max(margin, rect.bottom + gap),
-        left,
-        minWidth,
-        maxHeight: Math.max(120, Math.min(240, spaceBelow)),
-      })
-    }
-  }, [align, options.length, placement])
+    setMenuCoords(
+      computeSelectMenuCoords({
+        rect: el.getBoundingClientRect(),
+        optionCount: filteredOptions.length,
+        hasSearch: showSearch,
+        placement,
+        align,
+        viewportW: window.innerWidth || 1024,
+        viewportH: window.innerHeight || 768,
+      }),
+    )
+  }, [align, filteredOptions.length, placement, showSearch])
 
   useLayoutEffect(() => {
     if (!open) return
@@ -140,19 +147,34 @@ export function CustomSelect({
 
   useEffect(() => {
     if (!open) return
+    optionRefs.current[activeIndex]?.scrollIntoView?.({ block: 'nearest' })
+  }, [activeIndex, open])
+
+  useEffect(() => {
+    const state = typeAheadRef.current
+    return () => {
+      if (state.timer) clearTimeout(state.timer)
+    }
+  }, [])
+
+  const closeMenu = useCallback((restoreFocus = false) => {
+    setOpen(false)
+    setSearchQuery('')
+    if (restoreFocus) triggerRef.current?.focus()
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
     const onMouseDown = (e: MouseEvent) => {
       const target = e.target as Node
-      if (
-        !containerRef.current?.contains(target) &&
-        !menuRef.current?.contains(target)
-      ) {
-        setOpen(false)
+      if (!containerRef.current?.contains(target) && !menuRef.current?.contains(target)) {
+        closeMenu(false)
       }
     }
     const onWindowKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation()
-        setOpen(false)
+        closeMenu(true)
       }
     }
     window.addEventListener('mousedown', onMouseDown)
@@ -161,12 +183,14 @@ export function CustomSelect({
       window.removeEventListener('mousedown', onMouseDown)
       window.removeEventListener('keydown', onWindowKey, true)
     }
-  }, [open])
+  }, [closeMenu, open])
 
   const openMenu = () => {
     if (disabled || options.length === 0) return
+    setSearchQuery('')
     const currentIdx = options.findIndex((o) => o.value === value && !o.disabled)
-    setActiveIndex(currentIdx >= 0 ? currentIdx : enabledIndices[0] ?? 0)
+    const firstEnabled = options.findIndex((o) => !o.disabled)
+    setActiveIndex(currentIdx >= 0 ? currentIdx : firstEnabled >= 0 ? firstEnabled : 0)
     setOpen(true)
   }
 
@@ -179,14 +203,13 @@ export function CustomSelect({
   }
 
   const selectIndex = (idx: number) => {
-    const opt = options[idx]
+    const opt = filteredOptions[idx]
     if (!opt || opt.disabled) return
     onChange(opt.value)
-    setOpen(false)
+    closeMenu(true)
   }
 
-  const handleTriggerKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-    if (disabled) return
+  const handleNavigationKey = (e: React.KeyboardEvent, allowTypeAhead: boolean) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       if (!open) openMenu()
@@ -201,83 +224,58 @@ export function CustomSelect({
     } else if (e.key === 'End' && open) {
       e.preventDefault()
       if (enabledIndices.length > 0) setActiveIndex(enabledIndices[enabledIndices.length - 1])
-    } else if (e.key === 'Enter' || e.key === ' ') {
+    } else if (e.key === 'Enter' || (allowTypeAhead && e.key === ' ')) {
       e.preventDefault()
       if (!open) openMenu()
       else selectIndex(activeIndex)
     } else if (e.key === 'Tab' && open) {
-      setOpen(false)
+      closeMenu(false)
+    } else if (allowTypeAhead && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const state = typeAheadRef.current
+      if (state.timer) clearTimeout(state.timer)
+      state.buffer += e.key
+      state.timer = setTimeout(() => {
+        state.buffer = ''
+        state.timer = null
+      }, 500)
+      const matched = findTypeAheadIndex(filteredOptions, state.buffer, open ? activeIndex : -1)
+      if (matched >= 0) {
+        if (!open) setOpen(true)
+        setActiveIndex(matched)
+      }
     }
   }
 
+  const resolvedSearchPlaceholder =
+    searchPlaceholder ?? (locale === 'zh-CN' ? '筛选选项…' : 'Filter options…')
+  const resolvedEmptyLabel =
+    emptyLabel ?? (locale === 'zh-CN' ? '没有匹配的选项' : 'No matching options')
+
   const listboxNode = open ? (
-    <div
-      ref={menuRef}
-      id={listboxId}
-      role="listbox"
-      aria-label={ariaLabel}
-      data-weft-select-listbox="true"
-      onMouseDown={(e) => e.stopPropagation()}
-      style={
-        menuCoords
-          ? {
-              position: 'fixed',
-              top: menuCoords.top,
-              bottom: menuCoords.bottom,
-              left: menuCoords.left,
-              minWidth: menuCoords.minWidth,
-            }
-          : { position: 'fixed', top: 0, left: 0, minWidth: 160 }
-      }
-      className={`weft-popover z-[var(--z-nested-popover)] max-w-[300px] overflow-hidden rounded-[8px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-float)] ${menuClassName}`}
-    >
-      <div
-        style={menuCoords ? { maxHeight: menuCoords.maxHeight } : undefined}
-        className="max-h-60 overflow-y-auto space-y-0.5"
-      >
-        {options.map((opt, idx) => {
-          const isSelected = opt.value === value
-          const isActive = idx === activeIndex
-          return (
-            <button
-              key={`${opt.value}-${idx}`}
-              type="button"
-              role="option"
-              aria-selected={isSelected}
-              disabled={opt.disabled}
-              onMouseEnter={() => {
-                if (!opt.disabled) setActiveIndex(idx)
-              }}
-              onClick={() => selectIndex(idx)}
-              className={`flex w-full items-center justify-between gap-2 rounded-[5px] px-2.5 py-1.5 text-left text-xs transition-colors disabled:pointer-events-none disabled:opacity-40 cursor-pointer ${
-                isSelected
-                  ? 'bg-[var(--bg-active)] text-[var(--ink)] font-medium'
-                  : isActive
-                    ? 'bg-[var(--bg-hover)] text-[var(--ink)]'
-                    : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
-              }`}
-            >
-              <div className="min-w-0 flex-1">
-                <div className="truncate">{opt.label}</div>
-                {opt.description && (
-                  <div className="mt-0.5 truncate text-[10px] text-[var(--ink-3)]">
-                    {opt.description}
-                  </div>
-                )}
-              </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                {opt.badge && (
-                  <span className="rounded-[4px] bg-[var(--bg-well)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-3)]">
-                    {opt.badge}
-                  </span>
-                )}
-                {isSelected && <Check className="h-3.5 w-3.5 text-[var(--ink)]" />}
-              </div>
-            </button>
-          )
-        })}
-      </div>
-    </div>
+    <CustomSelectMenu
+      listboxId={listboxId}
+      ariaLabel={ariaLabel}
+      menuRef={menuRef}
+      optionRefs={optionRefs}
+      menuCoords={menuCoords}
+      menuClassName={menuClassName}
+      showSearch={showSearch}
+      searchQuery={searchQuery}
+      searchPlaceholder={resolvedSearchPlaceholder}
+      emptyLabel={resolvedEmptyLabel}
+      value={value}
+      activeIndex={activeIndex}
+      options={filteredOptions}
+      onSearchChange={(nextQ) => {
+        setSearchQuery(nextQ)
+        const nextFiltered = nextQ.trim() ? filterSelectOptions(options, nextQ) : options
+        const first = nextFiltered.findIndex((o) => !o.disabled)
+        setActiveIndex(first >= 0 ? first : 0)
+      }}
+      onSearchKeyDown={(e) => handleNavigationKey(e, false)}
+      onHoverIndex={setActiveIndex}
+      onSelectIndex={selectIndex}
+    />
   ) : null
 
   return (
@@ -291,26 +289,40 @@ export function CustomSelect({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listboxId : undefined}
+        data-open={open ? 'true' : undefined}
         data-testid={dataTestId}
         disabled={disabled}
-        onClick={() => (open ? setOpen(false) : openMenu())}
-        onKeyDown={handleTriggerKeyDown}
-        className={`flex w-full items-center justify-between gap-2 text-left font-medium text-[var(--ink)] transition-colors duration-100 disabled:pointer-events-none disabled:opacity-45 cursor-pointer ${TRIGGER_VARIANT_CLASSES[variant]}`}
+        onClick={() => (open ? closeMenu(false) : openMenu())}
+        onKeyDown={(e) => {
+          if (!disabled) handleNavigationKey(e, true)
+        }}
+        className={`flex w-full items-center justify-between gap-2 text-left font-medium text-[var(--ink)] disabled:pointer-events-none disabled:opacity-45 cursor-pointer ${TRIGGER_VARIANT_CLASSES[variant]} ${size ? SIZE_HEIGHT_CLASSES[size] : ''}`}
       >
         <span className="flex min-w-0 flex-1 items-center gap-1.5">
-          {leadingIcon && <span className="shrink-0 text-[var(--ink-3)]">{leadingIcon}</span>}
+          {leadingIcon ? (
+            <span className="shrink-0 text-[var(--ink-3)]">{leadingIcon}</span>
+          ) : selectedOption?.dotColor ? (
+            <span
+              aria-hidden="true"
+              className="h-2 w-2 shrink-0 rounded-full ring-1 ring-black/10"
+              style={{ backgroundColor: selectedOption.dotColor }}
+            />
+          ) : selectedOption?.icon ? (
+            <span className="shrink-0 text-[var(--ink-3)]">{selectedOption.icon}</span>
+          ) : null}
           <span className={`truncate ${selectedOption ? 'text-[var(--ink)]' : 'text-[var(--ink-3)]'}`}>
             {selectedOption ? selectedOption.label : placeholder}
           </span>
         </span>
         <ChevronDown
-          className={`h-3.5 w-3.5 shrink-0 text-[var(--ink-3)] transition-transform duration-100 ${
-            open ? 'rotate-180' : ''
+          className={`h-3.5 w-3.5 shrink-0 text-[var(--ink-3)] transition-transform duration-[var(--dur-micro)] ease-[var(--ease-spring)] motion-reduce:transition-none ${
+            open ? 'rotate-180 text-[var(--ink)]' : ''
           }`}
         />
       </button>
 
-      {listboxNode && (typeof document !== 'undefined' ? createPortal(listboxNode, document.body) : listboxNode)}
+      {listboxNode &&
+        (typeof document !== 'undefined' ? createPortal(listboxNode, document.body) : listboxNode)}
     </div>
   )
 }

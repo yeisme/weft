@@ -1,0 +1,45 @@
+{
+  "id": "/",
+  "name": "Weft Studio",
+  "short_name": "Weft",
+  "description": "Local-first creator workbench: library, tasks, canvas and a persistent audio player.",
+  "lang": "zh-CN",
+  "start_url": "/library",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f8f8f6",
+  "theme_color": "#f8f8f6",
+  "categories": ["productivity", "music"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23171717'/%3E%3Cpath d='M9 11h14M9 21h14M12 8v16M20 8v16' stroke='%23f7f5f1' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    { "name": "Music", "short_name": "Music", "url": "/music" },
+    { "name": "Library", "short_name": "Library", "url": "/library" },
+    { "name": "Search", "short_name": "Search", "url": "/search" }
+  ]
+}

@@ -7,6 +7,7 @@ import {
   acpQueryKeys,
   promptAgentSession,
   type AcpAgentDTO,
+  type WorkspaceContextDTO,
 } from '../../api/endpoints/acp'
 import { getAsset, resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO, ListAssetsResponse } from '../../api/types.gen'
@@ -63,22 +64,68 @@ export function useSelectedAssetPreview(
   return { title, thumbUrl }
 }
 
+export function collectLiveWorkspaceContext(opts?: {
+  pathname?: string
+  projectId?: string | null
+  assetIds?: string[]
+  dismissed?: boolean
+}): WorkspaceContextDTO | undefined {
+  if (opts?.dismissed) return undefined
+  const ui = useUIStore.getState()
+  const route =
+    opts?.pathname ?? (typeof window !== 'undefined' ? window.location.pathname : undefined)
+  const buildMatch = route ? /^\/build\/([^/]+)/.exec(route) : null
+  const routeProjectId = buildMatch ? decodeURIComponent(buildMatch[1]) : undefined
+  const projectId =
+    opts?.projectId || routeProjectId || ui.activeBuildDocument?.projectId || undefined
+  const protoCtx = ui.activePrototypeContext
+  const canvasBoardId = ui.activeCanvasBoardId || undefined
+  const selectedIds = opts?.assetIds?.length
+    ? opts.assetIds
+    : ui.selectedAssetId
+      ? [ui.selectedAssetId]
+      : undefined
+  const hasMeaningfulRoute = Boolean(route && route !== '/' && route !== '/library')
+  if (!hasMeaningfulRoute && !projectId && !protoCtx && !canvasBoardId && !selectedIds?.length) {
+    return undefined
+  }
+  return {
+    route: hasMeaningfulRoute ? route : undefined,
+    project_id: projectId,
+    prototype_id: protoCtx?.prototypeId,
+    screen_id: protoCtx?.screenId,
+    canvas_board_id: canvasBoardId,
+    selected_asset_ids: selectedIds,
+  }
+}
+
 export async function sendAgentPrompt(params: {
   qc: QueryClient
   queue: boolean
   prompt: string
   skillSlug: string | null
   assetIds: string[]
+  projectId?: string | null
+  workspaceContext?: WorkspaceContextDTO
   activeQuery?: string
   activeSessionId: string | null
   currentAgent?: AcpAgentDTO
   locale: StudioLocale
 }): Promise<string> {
   const effectivePrompt = params.prompt || `/${params.skillSlug}`
+  const wctx =
+    params.workspaceContext ??
+    collectLiveWorkspaceContext({
+      projectId: params.projectId,
+      assetIds: params.assetIds,
+    })
+  const projectId = params.projectId || wctx?.project_id || undefined
   const context = {
     asset_ids: params.assetIds.length ? params.assetIds : undefined,
+    project_id: projectId,
     query: params.activeQuery || undefined,
     locale: params.locale,
+    workspace_context: wctx,
   }
 
   let sessionId = params.activeSessionId
@@ -118,9 +165,58 @@ export function buildContextualIntents(
   pathname: string,
   t: TranslatorFn,
 ): readonly ContextualIntentChip[] {
-  const isBuildOrMonetize = pathname.startsWith('/build') || pathname === '/monetize'
+  const isZH = translate('nav.all') !== 'Library' && translate('nav.all') !== 'All'
+  if (pathname.startsWith('/prototypes/')) {
+    return [
+      {
+        id: 'proto-observe',
+        label: isZH ? '实时观察并诊断' : 'Observe & Diagnose',
+        prompt: isZH
+          ? '实时观察当前原型页面的 DOM 状态、对比度与可访问性问题'
+          : 'Observe this prototype screen live DOM telemetry, contrast, and accessibility issues',
+        icon: 'summary',
+      },
+      {
+        id: 'proto-autofix',
+        label: isZH ? '自动修复问题' : 'Auto-Fix Issues',
+        prompt: isZH
+          ? '自动修复当前原型页面的可访问性、外链与布局问题并复验'
+          : 'Auto-fix accessibility, CDN, token, and layout issues on this screen and re-verify',
+        icon: 'blueprint',
+      },
+    ]
+  }
+  if (pathname.startsWith('/tasks') || pathname.startsWith('/canvas')) {
+    return [
+      {
+        id: 'canvas-layout',
+        label: isZH ? '诊断并整理画布' : 'Diagnose & Arrange Canvas',
+        prompt: isZH
+          ? '检查当前空间画布是否存在卡片重叠并给出自动整理方案'
+          : 'Inspect this spatial canvas board for overlapping cards and arrange the layout',
+        icon: 'blueprint',
+      },
+      {
+        id: 'canvas-export',
+        label: isZH ? '画布沉淀为项目' : 'Board to Project Doc',
+        prompt: isZH
+          ? '将当前画布内容汇总沉淀为一篇项目文档'
+          : 'Synthesize this canvas board into a structured Build project document',
+        icon: 'summary',
+      },
+    ]
+  }
+  const isBuildOrMonetize = pathname.startsWith('/build') || pathname === '/monetize' || pathname === '/share'
   if (isBuildOrMonetize) {
     return [
+      {
+        id: 'build-to-prototype',
+        label: isZH ? '生成交互原型' : 'Generate Prototype',
+        prompt: isZH
+          ? '根据当前项目文档生成多屏可交互 HTML5 原型'
+          : 'Generate an interactive multi-screen HTML5 prototype from this Build document',
+        icon: 'blueprint',
+      },
       {
         id: 'bilingual',
         label: t('agentBar.intentBilingual'),

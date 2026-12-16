@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { UNSAFE_NavigationContext } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowUp, Loader2, X } from 'lucide-react'
 import { acpQueryKeys, listAcpAgents, type AgentMessageDTO } from '../../api/endpoints/acp'
@@ -41,11 +42,19 @@ const PROPOSAL_INVALIDATIONS = [
   queryKeys.tags,
   queryKeys.projectsAll,
   queryKeys.changes,
+  ['prototypes'],
+  ['prototype'],
+  ['prototype-observation'],
+  ['prototype-revisions'],
+  ['canvasBoard'],
+  ['canvasBoards'],
+  ['tasks'],
 ] as const
 export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadViewProps) {
   const { locale, t } = useI18n()
   const agentT = useAgentT()
   const qc = useQueryClient()
+  const navCtx = useContext(UNSAFE_NavigationContext)
   const activeAgentId = useUIStore((s) => s.activeAgentId)
   const setActiveAgentId = useUIStore((s) => s.setActiveAgentId)
   const activeSessionId = useUIStore((s) => s.activeSessionId)
@@ -230,6 +239,10 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
 
       const summary = proposalIds.length > 1 ? agentT('batchAppliedSummary', { count: proposalIds.length }) : lastMessage || t('common.applied')
       pushToast({ tone: 'success', title: summary })
+      const protoMatch = /Synthesized Prototype[\s\S]*?id=(prt_[a-zA-Z0-9_-]+)/.exec(lastMessage)
+      if (protoMatch?.[1] && navCtx?.navigator) {
+        navCtx.navigator.push(`/prototypes/${encodeURIComponent(protoMatch[1])}`)
+      }
 
       if (changeIds.length > 0) {
         const latestChangeId = changeIds[changeIds.length - 1]

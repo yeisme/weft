@@ -108,8 +108,17 @@ export function ProposalRow({
           checked={checked}
           onChange={onToggle}
           aria-label={ariaLabel}
-          className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded-[var(--radius-micro)] accent-[var(--accent)] cursor-pointer"
+          className="peer sr-only"
         />
+        <span
+          aria-hidden="true"
+          className="mt-0.5 flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-[var(--radius-micro,4px)] border border-[var(--line-control)] bg-[var(--bg-surface)] text-transparent shadow-2xs transition-[background-color,border-color,color] duration-[var(--dur-micro)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--focus-ring)] peer-focus-visible:shadow-[0_0_0_4px_var(--focus-halo)] peer-checked:border-[var(--accent)] peer-checked:bg-[var(--accent)] peer-checked:text-[var(--accent-fg)] peer-checked:[&>svg]:scale-100 peer-checked:[&>svg]:opacity-100"
+        >
+          <Check
+            className="h-3 w-3 scale-75 opacity-0 transition-[transform,opacity] duration-[var(--dur-micro)] ease-[var(--ease-spring)] motion-reduce:transition-none"
+            strokeWidth={2.75}
+          />
+        </span>
         {leading}
         <div className="min-w-0 flex-1">{children}</div>
       </label>

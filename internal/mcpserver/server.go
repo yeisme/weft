@@ -47,6 +47,13 @@ type Config struct {
 	PrototypeManage   ActionHandler
 	PlaybookQuery     ActionHandler
 	PlaybookDistill   ActionHandler
+	WorkspaceSnapshot ActionHandler
+	ProjectManage     ActionHandler
+	CanvasManage      ActionHandler
+	TaskManage        ActionHandler
+	HistoryUndo       ActionHandler
+	UnifiedSearch     ActionHandler
+	TopicManage       ActionHandler
 }
 
 type Server struct {
@@ -64,6 +71,13 @@ type Server struct {
 	prototypeManage   ActionHandler
 	playbookQuery     ActionHandler
 	playbookDistill   ActionHandler
+	workspaceSnapshot ActionHandler
+	projectManage     ActionHandler
+	canvasManage      ActionHandler
+	taskManage        ActionHandler
+	historyUndo       ActionHandler
+	unifiedSearch     ActionHandler
+	topicManage       ActionHandler
 }
 
 func NewServer(cfg Config) (*Server, error) {
@@ -81,6 +95,9 @@ func NewServer(cfg Config) (*Server, error) {
 		capture: cfg.Capture, skillRun: cfg.SkillRun, packExport: cfg.PackExport,
 		designSystem: cfg.DesignSystem, prototypeManage: cfg.PrototypeManage,
 		playbookQuery: cfg.PlaybookQuery, playbookDistill: cfg.PlaybookDistill,
+		workspaceSnapshot: cfg.WorkspaceSnapshot, projectManage: cfg.ProjectManage,
+		canvasManage: cfg.CanvasManage, taskManage: cfg.TaskManage, historyUndo: cfg.HistoryUndo,
+		unifiedSearch: cfg.UnifiedSearch, topicManage: cfg.TopicManage,
 	}, nil
 }
 

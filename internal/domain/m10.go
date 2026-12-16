@@ -92,6 +92,7 @@ type AgentMessage struct {
 	DurationMS      int64           `json:"duration_ms"`
 	ProviderMode    string          `json:"provider_mode,omitempty"`
 	Proposals       []AgentProposal `json:"proposals,omitempty"`
+	ToolCalls       []AgentToolCall `json:"tool_calls,omitempty"`
 	RunID           string          `json:"run_id,omitempty"`
 	CreatedAt       time.Time       `json:"created_at"`
 }

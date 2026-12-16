@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased · Export-only sharing closure
+
+- Added portable public, unlisted and sealed static share archives with local AES-GCM unlock, bilingual viewer content, HTTPS hosting guidance and fail-closed metadata validation.
+- Added the `/share` Studio workspace with readiness audits, persistent share history and version inspection, labeled recipient codes, revocation, copyable links, QR codes, metadata-only CSV export, remote HTTPS opening, teaser preview and dry-run import confirmation. `/monetize` remains available for legacy deploy workflows.
+- Added `share.progress` events for export and import, strict host/origin protection, tamper checks and browser/CLI integration coverage. The full Studio suite currently passes 105 files and 883 tests, and `scripts/share-e2e.sh` passes with the installed Chrome patch warning noted in verification output.
+
 ## Unreleased · Wave 1 closure craft
 
 ### Product Prototype Studio (`/prototypes`) & Designer Playbook (`/playbook`)

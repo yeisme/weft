@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { setSessionToken } from '../api/client'
 import { createAuthSession } from '../api/endpoints/auth'
 import { Button } from '../components/ui/Button'
+import { PasswordInput } from '../components/ui/Input'
 import { Modal } from '../components/ui/Modal'
 import { useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
@@ -27,6 +28,7 @@ export function AuthUnlockModal() {
       setSessionToken(tokenInput.trim())
       setTokenInput('')
       setAuthLocked(Boolean(status.auth_required && !status.authenticated))
+      void qc.invalidateQueries()
       void qc.invalidateQueries({ queryKey: queryKeys.authStatus })
       pushToast({ tone: 'success', title: t('common.saved') })
     } catch {
@@ -45,12 +47,12 @@ export function AuthUnlockModal() {
       widthClass="max-w-sm"
     >
       <form onSubmit={(e) => void handleUnlock(e)} className="space-y-3">
-        <input
-          type="password"
+        <PasswordInput
+          size="lg"
+          mono
           value={tokenInput}
           onChange={(e) => setTokenInput(e.target.value)}
           placeholder={t('auth.placeholder')}
-          className="h-9 w-full rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 font-mono text-xs text-[var(--ink)] focus:border-[var(--line-strong)] focus:outline-none"
         />
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={() => setAuthLocked(false)}>

@@ -5,6 +5,7 @@ import type { AgentMessageDTO } from '../../api/endpoints/acp'
 import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
 import { Tooltip } from '../../components/ui/Tooltip'
 import { host } from '../../host'
+import { Disclosure } from '../../components/ui/Disclosure'
 import { useI18n } from '../../i18n'
 import { agentCopy } from '../../i18n/m15AgentCopy'
 import { useAgentT } from '../../i18n/m18AgentCopy'
@@ -90,19 +91,22 @@ export function AgentThreadBubble({
 
   if (msg.role === 'tool') {
     return (
-      <details className="rounded-[var(--radius-control-sm)] bg-[var(--bg-well)]/60 px-2.5 py-1.5 text-[11px]">
-        <summary className="flex cursor-pointer items-center gap-1.5 font-mono text-[10px] text-[var(--ink-2)]">
-          <Wrench className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />
-          <span>{msg.tool_name || t('dock.toolCall')}</span>
-        </summary>
+      <Disclosure
+        variant="card"
+        icon={<Wrench className="h-3 w-3" />}
+        label={<span className="font-mono text-[10px]">{msg.tool_name || t('dock.toolCall')}</span>}
+        className="bg-[var(--bg-well)]/60"
+        summaryClassName="!px-2.5 !py-1.5"
+        contentClassName="!px-2.5 !py-1.5"
+      >
         <pre
-          className={`mt-1.5 overflow-auto font-mono text-[var(--ink-3)] ${
+          className={`overflow-auto font-mono text-[var(--ink-3)] ${
             isWide ? 'max-h-56 text-[11px]' : 'max-h-36 text-[10px]'
           }`}
         >
           {content}
         </pre>
-      </details>
+      </Disclosure>
     )
   }
 
@@ -110,6 +114,29 @@ export function AgentThreadBubble({
     msg.duration_ms !== undefined && msg.duration_ms > 0
       ? ` · ${(msg.duration_ms / 1000).toFixed(1)} s`
       : ''
+
+  const effectiveTurn: StreamTurn | undefined =
+    turn ??
+    (msg.tool_calls && msg.tool_calls.length > 0
+      ? {
+          status: 'completed',
+          runId: msg.run_id || msg.id,
+          messageId: msg.id,
+          text: msg.content_markdown || '',
+          proposals: msg.proposals ?? [],
+          startedWithHistory: true,
+          steps: msg.tool_calls.map((tc, idx) => ({
+            id: `${msg.id}-tc-${idx}`,
+            kind: 'tool',
+            label: tc.args_summary ? `${tc.tool}(${tc.args_summary})` : tc.tool,
+            toolName: tc.tool,
+            status: tc.status || 'ok',
+            durationMs: tc.duration_ms,
+            outputPreview: tc.result_preview,
+            done: true,
+          })),
+        }
+      : undefined)
 
   return (
     <article
@@ -191,7 +218,7 @@ export function AgentThreadBubble({
         </div>
       </div>
 
-      {turn && <AgentStepTimeline turn={turn} />}
+      {effectiveTurn && <AgentStepTimeline turn={effectiveTurn} />}
 
       {msg.content_markdown && (
         <div

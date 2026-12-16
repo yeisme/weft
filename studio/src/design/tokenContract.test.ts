@@ -63,4 +63,18 @@ describe('design token contract', () => {
     const undefinedUsed = [...used].filter((t) => !definedTokens.has(t))
     expect(undefinedUsed, `referenced but never defined: ${undefinedUsed.join(', ')}`).toEqual([])
   })
+
+  it('never references undefined semantic status tokens (--warn, --warning, --success)', () => {
+    const forbidden = ['--warn', '--warning', '--success'] as const
+    const violations: string[] = []
+    for (const file of nonTestSource) {
+      const text = readFileSync(file, 'utf8') as string
+      for (const tok of forbidden) {
+        if (new RegExp(`var\\(${tok}(?:\\s*,|\\s*\\))`).test(text)) {
+          violations.push(`${file}: ${tok}`)
+        }
+      }
+    }
+    expect(violations, `undefined semantic tokens referenced: ${violations.join(', ')}`).toEqual([])
+  })
 })

@@ -1,10 +1,10 @@
 # Weft
 
-A local-first **Creator Inspiration, Realization & Monetization Workbench**. Save a reference image, a code sketch or a thought from an AI session—or drop files anywhere onto `/library` from Finder. Find anything across assets, tasks, topics, blueprints, research digests and tags via Spotlight, `/search` or `weft search`. Browse Library with Apple Photos continuous adaptive zoom (`120–420px`), macOS Spacebar Quick Look, floating multi-select Batch Action Dock, perceptual/tag Similar Assets and zero-shift filters; plan visually on a Multi-Board Infinite Spatial Canvas (`/tasks`) with Topic auto-hydration, deterministic tidy layout, `⌘F` node search, 1-click Canvas -> Build project export and Compact Checklist; schedule SSRF-safe autonomous Agent research watches wired straight into the Dynamic Automation Engine (`research.digest`, `creator.task`, `canvas.updated`); author blueprints in a hybrid Live Preview Markdown editor with readable `@[Title](weft://...)` mentions; dispatch built-in BYOK, local ACP/headless or remote `acp.remote.v1` (`lares-node`) agents backed by an interactive R0–R4 & RE2 Security Lab and Session Switcher; keep Chinese and English versions aligned without breaking code or internal links; and ship finished work as a portable `.weftpack`, standalone bilingual storefront, or one-click Vercel / Cloudflare Pages site. **M16 keeps the core zero-login, adds an on-demand three-tab AuthModal, offline Ed25519 Pro licensing, a 14-day local trial, structured Pro gates and controllable storefront branding.** **M17 adds a pure-Go audio library with a Sosu-inspired `/music` player (HI-RES badges, synced `.lrc` lyrics, A–B loop, MediaSession), a mobile-first installable Studio, Notion × Obsidian Markdown (`/` blocks, `==highlight==`, `[[wikilink]]`, collapsible callouts, inline audio, backlinks) and one reversible history across bidirectional Undo/Redo, Trash Restore and project revisions.** **Prototype Studio (`/prototypes`) & Designer Playbook (`/playbook`) add local-first multi-screen interactive prototypes, decks, decision rooms, launch kits and micro-tools powered by `DESIGN.md` tokens and an opaque zero-CDN loopback sandbox, alongside compounding Pattern Cards, parameterized SQLite Prompt Recipes, six-dimensional bilingual tags, private `TASTE.md` memory, an Approve-Before-Apply Distill Inbox, and a 14-tool MCP 2.0 catalog.**
+A local-first **Creator Inspiration, Realization & Sharing Workbench**. Save a reference image, a code sketch or a thought from an AI session—or drop files anywhere onto `/library` from Finder. Find anything across assets, tasks, topics, blueprints, research digests and tags via Spotlight, `/search` or `weft search`. Browse Library with Apple Photos continuous adaptive zoom (`120–420px`), macOS Spacebar Quick Look, floating multi-select Batch Action Dock, perceptual/tag Similar Assets and zero-shift filters; plan visually on a Multi-Board Infinite Spatial Canvas (`/tasks`) with Topic auto-hydration, deterministic tidy layout, `⌘F` node search, 1-click Canvas -> Build project export and Compact Checklist; schedule SSRF-safe autonomous Agent research watches wired straight into the Dynamic Automation Engine (`research.digest`, `creator.task`, `canvas.updated`); author blueprints in a hybrid Live Preview Markdown editor with readable `@[Title](weft://...)` mentions; dispatch built-in BYOK, local ACP/headless or remote `acp.remote.v1` (`lares-node`) agents backed by an interactive R0–R4 & RE2 Security Lab and Session Switcher; keep Chinese and English versions aligned without breaking code or internal links; and ship finished work as a portable `.weftpack` or standalone bilingual static share. **The local-first core is fully free and MIT-licensed, with no login, trial or paywall required.** **M17 adds a pure-Go audio library with a Sosu-inspired `/music` player (HI-RES badges, synced `.lrc` lyrics, A–B loop, MediaSession), a mobile-first installable Studio, Notion × Obsidian Markdown (`/` blocks, `==highlight==`, `[[wikilink]]`, collapsible callouts, inline audio, backlinks) and one reversible history across bidirectional Undo/Redo, Trash Restore and project revisions.** **Prototype Studio (`/prototypes`) & Designer Playbook (`/playbook`) add local-first multi-screen interactive prototypes, decks, decision rooms, launch kits and micro-tools powered by `DESIGN.md` tokens and an opaque zero-CDN loopback sandbox, alongside compounding Pattern Cards, parameterized SQLite Prompt Recipes, six-dimensional bilingual tags, private `TASTE.md` memory, an Approve-Before-Apply Distill Inbox, and a 14-tool MCP 2.0 catalog.**
 
-**Sparks → Curated → Build → Realize → Monetize**
+**Sparks → Curated → Build → Realize → Share**
 
-收集参考、多画板空间画布、定期自动调研、动态引擎闭环、远程安全 ACP、实时双语写作、一键部署交付。
+收集参考、多画板空间画布、定期自动调研、动态引擎闭环、远程安全 ACP、实时双语写作、可审计的静态分享交付。
 
 ## First five minutes
 
@@ -43,10 +43,21 @@ weft proto create --title "SaaS Pricing Flow" --kind prototype --device desktop 
 weft playbook patterns --json
 weft playbook taste
 weft doctor --json
-weft license status --no-daemon --json
 ```
 
 Skills and agents return reviewable Approve-Before-Apply proposals rather than mutating your library silently. To connect an MCP assistant, run `weft mcp setup --client claude` (or `cursor`, `codex`, `agy`).
+
+### Portable sharing
+
+Export a project as a static share archive that can be extracted onto any static host. Public shares can be read and downloaded by anyone with the URL. Unlisted shares add crawler protection, while sealed shares keep the project pack encrypted and unlock locally with a recipient code.
+
+```sh
+weft share export --project PROJECT_ID --visibility public --out share.weftpack
+weft share export --project PROJECT_ID --visibility sealed --series SERIES_ID --out sealed.weftpack
+weft share open sealed.weftpack --code RECIPIENT_CODE --dry-run
+```
+
+The real daemon, archive, revocation and Chromium smoke path is available at `scripts/share-e2e.sh`.
 
 ## How the pieces fit
 
@@ -64,7 +75,7 @@ flowchart LR
   HTTP --> Research["Autonomous Research Daemon (SSRF-safe, 60s scheduler)"]
   HTTP --> Translate["Lossless translation & glossary"]
   HTTP --> Audio["Pure-Go audio library (HI-RES, 48-point waveform, LRC, byte ranges)"]
-  HTTP --> Deploy["Cloud Deploy (Vercel / Cloudflare / offline ZIP)"]
+  HTTP --> Share["Portable static shares (public / unlisted / sealed)"]
   Proto --> Vault
   Playbook --> Vault
   Research --> Vault
@@ -83,7 +94,7 @@ flowchart LR
   Pack --> Deploy
 ```
 
-By default the desktop starts an embedded backend. You can also run a headless server on a NAS or VPS, and a phone can open its LAN or headless URL and use Add to Home Screen for the mobile `/music` player. Open the user and sync capsule at the foot of the left rail to manage identity, pair devices or resolve conflicting edits. Web clipping and Scheduled Research Watches fetch only SSRF-validated public HTTP/HTTPS URLs (`1 MiB` / `12s` bounds, blocking loopback, private, link-local and cloud-metadata IPs). Thought capture redacts recognized credentials and host paths before storage. LLM, Vercel/Cloudflare deploy and remote ACP node tokens live in an owner-only `0600` file (`provider_credentials.json`) outside SQLite and are never returned in API list responses or `.weftpack` exports. Local ACP and headless CLI agents (`claude`, `codex`, `agy`, custom stdio) are opt-in under `read_only`/`workspace_write`/`confirm_all` sandboxes with minimal environment allowlists and process-group cleanup. Remote `acp.remote.v1` nodes (`lares-node`) enforce a locked 6-engine SHA-256 catalog, strict `agy-acp` local-only compliance (`agy_reverse_proxy_prohibited`), deterministic R0–R4 tool risk gating, a 14-rule RE2 pre-transmission secret scrubber and instant `4003` revocation. The HTTP API validates Host and Origin, protects writes, and sandboxes HTML/SVG previews, storefronts and compiled Creator Hubs with zero `allow-same-origin`. Public pack exports, storefronts and deploy bundles exclude `user-private` and non-normal sensitivity items by default.
+By default the desktop starts an embedded backend. You can also run a headless server on a NAS or VPS, and a phone can open its LAN or headless URL and use Add to Home Screen for the mobile `/music` player. Open the user and sync capsule at the foot of the left rail to manage identity, pair devices or resolve conflicting edits. Web clipping and Scheduled Research Watches fetch only SSRF-validated public HTTP/HTTPS URLs (`1 MiB` / `12s` bounds, blocking loopback, private, link-local and cloud-metadata IPs). Thought capture redacts recognized credentials and host paths before storage. LLM and remote ACP node tokens live in an owner-only `0600` file (`provider_credentials.json`) outside SQLite and are never returned in API list responses or `.weftpack` exports. Local ACP and headless CLI agents (`claude`, `codex`, `agy`, custom stdio) are opt-in under `read_only`/`workspace_write`/`confirm_all` sandboxes with minimal environment allowlists and process-group cleanup. Remote `acp.remote.v1` nodes (`lares-node`) enforce a locked 6-engine SHA-256 catalog, strict `agy-acp` local-only compliance (`agy_reverse_proxy_prohibited`), deterministic R0–R4 tool risk gating, a 14-rule RE2 pre-transmission secret scrubber and instant `4003` revocation. The HTTP API validates Host and Origin, protects writes, and sandboxes HTML/SVG previews, storefronts and compiled Creator Hubs with zero `allow-same-origin`. Public pack exports, storefronts and deploy bundles exclude `user-private` and non-normal sensitivity items by default.
 
 ## Measured performance baseline
 
@@ -113,8 +124,8 @@ The 10k index took 208 ms to hydrate at startup. With a running daemon, measured
 | Build interactive multi-screen prototypes, decks & launch kits with `DESIGN.md` and compound assets into Pattern Cards, parameterized Prompt Recipes, six-dim tags & `TASTE.md` | [Prototype Studio and Designer Playbook](docs/prototype-studio-and-playbook.md) |
 | Manage `/tasks` checklist sync, Agent task dispatch, `/topics` modules & cross-entity tags | [Tasks, topics and modules](docs/tasks-and-topics.md) |
 | Pair `acp.remote.v1` (`lares-node`) workers, run the interactive R0–R4 & RE2 Security Lab, `weft remote` CLI & `4003` revoke | [Remote ACP (`acp.remote.v1`)](docs/remote-acp.md) |
-| Authenticate Vercel & Cloudflare (CLI OAuth or `0600` Token), deploy hubs/packs or export offline ZIPs | [Deploy to Vercel and Cloudflare](docs/deploy-vercel-cloudflare.md) |
-| Use zero-login local core, AuthModal, offline Pro licensing, trial, entitlement gates or storefront white label | [Licensing and AuthModal](docs/licensing-and-auth-modal.md) |
+| Export and publish public, unlisted, or sealed static shares | [Sharing and export](docs/sharing-and-export.md) |
+| Package creator work, configure storefront metadata and export `.weftpack` archives | [Monetization and `.weftpack`](docs/monetization-and-weftpack.md) |
 | Listen in `/music` (HI-RES, `.lrc` lyrics, A–B loop, playlists, `weft music`), install the phone web app and play over LAN or a headless server | [Audio library and mobile UX](docs/audio-library-and-mobile-ux.md) |
 | Write with `/` blocks, `==highlight==`, `[[wikilink]]`, collapsible callouts and backlinks, or recover work with Undo/Redo, Trash (`weft trash`) and project revisions | [Markdown and undo history](docs/markdown-and-undo-history.md) |
 | Plan the Obsidian × Raycast commercial model, `.weftpack` ecosystem, fulfillment and 90-day GTM | [Open ecosystem and commercial strategy](docs/open-ecosystem-and-commercial-strategy.md) |

@@ -3,10 +3,8 @@ import { Upload } from 'lucide-react'
 import type { ThoughtKind, ThoughtSourceType } from '../../api/types.gen'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
+import { Input, Textarea } from '../../components/ui/Input'
 import { useI18n } from '../../i18n'
-
-const FIELD_CLASS =
-  'h-8 rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none'
 
 function Field({ placeholder, value, onChange, mono = false, className = '' }: {
   placeholder: string
@@ -16,11 +14,12 @@ function Field({ placeholder, value, onChange, mono = false, className = '' }: {
   className?: string
 }) {
   return (
-    <input
+    <Input
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
-      className={`${FIELD_CLASS} ${mono ? 'font-mono' : ''} ${className}`}
+      mono={mono}
+      className={className}
     />
   )
 }
@@ -49,7 +48,7 @@ export function CaptureLocalFields({
   const { t } = useI18n()
   return (
     <>
-      <div className="flex items-center justify-between gap-3 rounded-[6px] border border-dashed border-[var(--line-strong)] bg-[var(--bg-canvas)] px-3.5 py-3">
+      <div className="flex items-center justify-between gap-3 rounded-[var(--radius-control,10px)] border border-dashed border-[var(--line-control)] bg-[var(--bg-canvas)] px-3.5 py-3">
         <div className="flex items-center gap-2 text-[var(--ink-2)]">
           <Upload className="h-4 w-4 text-[var(--ink-3)]" />
           <span>{t('capture.dropFiles')}</span>
@@ -81,12 +80,12 @@ export function CaptureLocalFields({
         />
       </div>
 
-      <textarea
+      <Textarea
         rows={6}
+        mono
         value={content}
         onChange={(e) => onContent(e.target.value)}
         placeholder={t('capture.snippetContent')}
-        className="w-full rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5 font-mono text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
       />
     </>
   )
@@ -107,22 +106,21 @@ export function CaptureUrlFields({
   return (
     <>
       <Labeled label={t('capture.urlLabel')}>
-        <input
+        <Input
           type="url"
+          mono
           required
           value={url}
           onChange={(e) => onUrl(e.target.value)}
           placeholder={t('capture.urlPlaceholder')}
-          className={`${FIELD_CLASS} w-full font-mono`}
         />
       </Labeled>
       <Field placeholder={t('capture.optionalTitle')} value={title} onChange={onTitle} className="w-full" />
-      <textarea
+      <Textarea
         rows={3}
         value={note}
         onChange={(e) => onNote(e.target.value)}
         placeholder={t('capture.optionalNote')}
-        className="w-full rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
       />
     </>
   )
@@ -174,13 +172,12 @@ export function CaptureThoughtFields({
         <Field placeholder={t('capture.thoughtTitle')} value={title} onChange={onTitle} />
         <Field placeholder={t('capture.thoughtModel')} value={model} onChange={onModel} mono />
       </div>
-      <textarea
+      <Textarea
         rows={6}
         required
         value={content}
         onChange={(e) => onContent(e.target.value)}
         placeholder={t('capture.thoughtContent')}
-        className="w-full rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5 text-xs leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
       />
     </>
   )

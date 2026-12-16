@@ -18,7 +18,12 @@ import { AgentComposerTopRail, ComposerDropOverlay } from './AgentComposerTopRai
 import { useSessionStream } from './agentStream'
 import { runAgentSlashCommand, saveMarkdownNoteToCanvas } from './canvasNoteHelper'
 import { DispatchConfirmBar } from './DispatchConfirmBar'
-import { sendAgentPrompt, stopAgentTurn, useSelectedAssetPreview } from './FloatingAgentIslandParts'
+import {
+  collectLiveWorkspaceContext,
+  sendAgentPrompt,
+  stopAgentTurn,
+  useSelectedAssetPreview,
+} from './FloatingAgentIslandParts'
 import { FloatingContextChip, FloatingQuickIntents } from './FloatingContextChip'
 import { RichMentionComposer } from './RichMentionComposer'
 import { useComposerDropZone } from './useComposerDropZone'
@@ -186,12 +191,20 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
 
     draft.setSubmitting(true)
     try {
+      const attachedAssets = assetIds(draft.entities, draft.contextDismissed ? null : draft.selectedAssetId)
       const sessionId = await sendAgentPrompt({
         qc,
         queue: agentStreaming || stream.running,
         prompt: entityPrompt(cleanPrompt, draft.entities),
         skillSlug: draft.selectedSkillSlug,
-        assetIds: assetIds(draft.entities, draft.contextDismissed ? null : draft.selectedAssetId),
+        assetIds: attachedAssets,
+        projectId: draft.contextDismissed ? undefined : draft.routeProjectId,
+        workspaceContext: collectLiveWorkspaceContext({
+          pathname: draft.pathname,
+          projectId: draft.routeProjectId,
+          assetIds: attachedAssets,
+          dismissed: draft.contextDismissed,
+        }),
         activeQuery: draft.contextDismissed ? undefined : activeQuery,
         activeSessionId,
         currentAgent,

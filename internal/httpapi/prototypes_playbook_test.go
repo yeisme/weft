@@ -103,13 +103,13 @@ func TestPrototypeStudioPreviewSandboxAndPlaybookHTTP(t *testing.T) {
 		t.Fatalf("POST prompt :render = %d body=%s", rec.Code, rec.Body.String())
 	}
 
-	// 14-tool MCP status verification
+	// 21-tool MCP status verification
 	rec = doJSONReq(t, srv, http.MethodGet, "/api/v1/mcp/status", tok, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /mcp/status = %d", rec.Code)
 	}
 	var mcpStatus apitypes.MCPStatusResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &mcpStatus); err != nil || mcpStatus.ToolCount != 14 {
-		t.Fatalf("expected MCP ToolCount=14, got %d err=%v", mcpStatus.ToolCount, err)
+	if err := json.Unmarshal(rec.Body.Bytes(), &mcpStatus); err != nil || mcpStatus.ToolCount != 21 {
+		t.Fatalf("expected MCP ToolCount=21, got %d err=%v", mcpStatus.ToolCount, err)
 	}
 }

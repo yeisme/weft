@@ -157,6 +157,46 @@ func TestCreatorPackExportPrivacyAndRoundTrip(t *testing.T) {
 	}
 }
 
+func TestImportStaticShareWrapper(t *testing.T) {
+	ctx := t.Context()
+	src, err := ingest.NewService(ctx, ingest.Config{VaultDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	dst, err := ingest.NewService(ctx, ingest.Config{VaultDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dst.Close()
+	project, err := src.Store().CreateProject(ctx, domain.CreatorProject{Title: "Static wrapper"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exporter, _ := pack.NewPackerFromService(src)
+	var inner bytes.Buffer
+	if _, err := exporter.ExportToWriter(ctx, &inner, pack.ExportOptions{ProjectID: project.ID}); err != nil {
+		t.Fatal(err)
+	}
+	var outer bytes.Buffer
+	zw := zip.NewWriter(&outer)
+	entry, err := zw.Create("weft/content.weftpack")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := entry.Write(inner.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	importer, _ := pack.NewPackerFromService(dst)
+	result, err := importer.ImportFromReaderAt(ctx, bytes.NewReader(outer.Bytes()), int64(outer.Len()), true)
+	if err != nil || result.ProjectsImported != 1 || !result.DryRun {
+		t.Fatalf("static share import = %+v, err=%v", result, err)
+	}
+}
+
 func TestCreatorPackBilingualTranslationsRoundTrip(t *testing.T) {
 	ctx := t.Context()
 	src, err := ingest.NewService(ctx, ingest.Config{VaultDir: t.TempDir()})
