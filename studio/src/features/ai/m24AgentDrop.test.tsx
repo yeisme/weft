@@ -115,20 +115,21 @@ describe('M24 Universal Drag-and-Drop onto AI Composers', () => {
     fireEvent.dragEnter(bar, { dataTransfer: dt })
     expect(bar).toHaveAttribute('data-layout', 'two-tier')
     expect(bar).toHaveAttribute('data-drag-over', 'true')
-    expect(screen.getByTestId('floating-drop-overlay')).toHaveTextContent('松开以附加到当前提问')
+    expect(screen.getByTestId('floating-drop-overlay')).toHaveTextContent('松开以引用')
 
     // Entering & leaving nested textarea does not clear isDragOver (depth counter prevents flicker)
     fireEvent.dragEnter(textarea, { dataTransfer: dt })
     fireEvent.dragLeave(bar, { dataTransfer: dt })
     expect(screen.getByTestId('floating-drop-overlay')).toBeInTheDocument()
 
-    // Drop attaches both deduplicated asset pills and does NOT append raw weft://asset text
+    // Drop attaches both deduplicated asset pills and inserts inline @Title tokens (never raw weft://asset text)
     fireEvent.drop(bar, { dataTransfer: dt })
     await waitFor(() => {
       expect(screen.getByText('缓存主视觉')).toBeInTheDocument()
       expect(screen.getByText('极简网格规范')).toBeInTheDocument()
     })
-    expect(textarea).toHaveValue('')
+    expect(textarea).toHaveValue('@缓存主视觉 @极简网格规范 ')
+    expect((textarea as HTMLTextAreaElement).value).not.toContain('weft://asset/')
     expect(fetchSpy.mock.calls.some(([u]) => String(u) === '/api/v1/vault/assets/ast_1')).toBe(false)
     expect(fetchSpy.mock.calls.some(([u]) => String(u) === '/api/v1/vault/assets/ast_2')).toBe(true)
   })

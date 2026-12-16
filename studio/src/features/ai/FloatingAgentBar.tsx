@@ -1,45 +1,30 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUp, Globe, Loader2, Square } from 'lucide-react'
+import { ArrowUp, AtSign, Globe, Loader2, Paperclip, Square } from 'lucide-react'
 import { acpQueryKeys, listAcpAgents } from '../../api/endpoints/acp'
-import {
-  AcpNodeIcon,
-  EdgeDockIcon,
-  HeadlessTermIcon,
-  WeftMarkIcon,
-} from '../../components/icons/WeftIcons'
+import { AcpNodeIcon, EdgeDockIcon, HeadlessTermIcon, WeftMarkIcon } from '../../components/icons/WeftIcons'
 import { useI18n } from '../../i18n'
 import { agentCopy } from '../../i18n/m15AgentCopy'
 import { useUIStore } from '../../state/ui'
 import { assetIds, entityPrompt } from './agentEntities'
 import { makeDefaultByokAgent } from './agentLabels'
 import type { AgentSlashItem } from './agentMentionData'
-import { AgentComposerTopRail, ComposerDropOverlay } from './AgentComposerTopRail'
+import { AgentComposerTopRail } from './AgentComposerTopRail'
 import { useSessionStream } from './agentStream'
 import { runAgentSlashCommand, saveMarkdownNoteToCanvas } from './canvasNoteHelper'
 import { DispatchConfirmBar } from './DispatchConfirmBar'
-import {
-  collectLiveWorkspaceContext,
-  sendAgentPrompt,
-  stopAgentTurn,
-  useSelectedAssetPreview,
-} from './FloatingAgentIslandParts'
+import { collectLiveWorkspaceContext, sendAgentPrompt, stopAgentTurn, useSelectedAssetPreview } from './FloatingAgentIslandParts'
 import { FloatingContextChip, FloatingQuickIntents } from './FloatingContextChip'
 import { RichMentionComposer } from './RichMentionComposer'
 import { useComposerDropZone } from './useComposerDropZone'
 import { useFloatingDraft } from './useFloatingDraft'
-interface FloatingAgentBarProps {
-  activeQuery?: string
-}
-export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
+export function FloatingAgentBar({ activeQuery }: { activeQuery?: string }) {
   const { locale, t } = useI18n()
   const qc = useQueryClient()
   const inspectorOpen = useUIStore((s) => s.inspectorOpen)
   const rightDrawerMode = useUIStore((s) => s.rightDrawerMode)
   const rightDrawerPeeking = useUIStore((s) => s.rightDrawerPeeking)
-  const rightDrawerWidth = useUIStore(
-    (s) => (s as unknown as { rightDrawerWidth?: number }).rightDrawerWidth ?? 360,
-  )
+  const rightDrawerWidth = useUIStore((s) => (s as unknown as { rightDrawerWidth?: number }).rightDrawerWidth ?? 360)
   const inspectorTab = useUIStore((s) => s.inspectorTab)
   const activeAgentId = useUIStore((s) => s.activeAgentId)
   const setActiveAgentId = useUIStore((s) => s.setActiveAgentId)
@@ -63,10 +48,7 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
   const [reopenKey, setReopenKey] = useState(0)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
-  const { title: selectedAssetTitle, thumbUrl: selectedAssetThumbUrl } = useSelectedAssetPreview(
-    draft.selectedAssetId,
-    qc,
-  )
+  const { title: selectedAssetTitle, thumbUrl: selectedAssetThumbUrl } = useSelectedAssetPreview(draft.selectedAssetId, qc)
   const agentsQuery = useQuery({
     queryKey: acpQueryKeys.agents,
     queryFn: ({ signal }) => listAcpAgents(signal),
@@ -98,14 +80,9 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
     t,
   })
   useEffect(() => {
-    if (rightAgentDrawerVisible) return
-    if (draft.floatingComposerOpen || draft.agentFocusNonce > 0) {
-      inputRef.current?.focus()
-    }
+    if (!rightAgentDrawerVisible && (draft.floatingComposerOpen || draft.agentFocusNonce > 0)) inputRef.current?.focus()
   }, [draft.agentFocusNonce, draft.floatingComposerOpen, rightAgentDrawerVisible])
-  if (rightAgentDrawerVisible) {
-    return null
-  }
+  if (rightAgentDrawerVisible) return null
   const progress = (agentStreaming || stream.running) && activeSessionId && (
     <div className="absolute bottom-full right-0 mb-1.5 flex items-center gap-2 rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] shadow-[var(--shadow-float)]">
       {stream.queued > 0 && <span role="status">{agentCopy(locale, 'queued', { count: stream.queued })}</span>}
@@ -272,9 +249,22 @@ export function FloatingAgentBar({ activeQuery }: FloatingAgentBarProps) {
           twoTier
             ? 'gap-1.5 rounded-2xl border-[var(--line-strong)] bg-[var(--bg-surface)] px-3 pt-2 pb-2 shadow-[var(--shadow-float)]'
             : 'rounded-full weft-glass-float border-[var(--line)] px-3 py-1.5 hover:border-[var(--line-strong)]'
-        } ${dropZone.isDragOver ? 'ring-2 ring-[var(--signal)] border-[var(--signal)]' : ''}`}
+        } ${dropZone.isDragOver ? 'ring-2 ring-[var(--signal)] border-[var(--signal)] shadow-[var(--shadow-float)]' : ''}`}
       >
-        <ComposerDropOverlay visible={dropZone.isDragOver} testId="floating-drop-overlay" />
+        {dropZone.isDragOver && (
+          <div
+            data-testid="floating-drop-overlay"
+            data-drop-kind={dropZone.dropKind ?? 'mention'}
+            className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center gap-1.5 rounded-[inherit] border-2 border-[var(--signal)] bg-[var(--bg-surface)]/95 px-3 text-xs font-medium text-[var(--signal)] shadow-[var(--shadow-float)] backdrop-blur-xs"
+          >
+            {dropZone.dropKind === 'file' ? <Paperclip className="h-3.5 w-3.5 shrink-0" /> : <AtSign className="h-3.5 w-3.5 shrink-0" />}
+            <span>
+              {dropZone.dropKind === 'file'
+                ? (locale === 'zh-CN' ? '松开上传并引用' : 'Drop to upload & reference')
+                : (locale === 'zh-CN' ? '松开以引用' : 'Drop to reference')}
+            </span>
+          </div>
+        )}
         {progress}
         {agentsQuery.isError && (
           <span data-testid="floating-agent-query-error" role="status" className="flex shrink-0 items-center gap-1 text-[10px] text-[var(--danger)]">

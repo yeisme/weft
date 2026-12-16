@@ -243,9 +243,14 @@ export function AgentMentionPopover({
         }
       }
     }
-    const onReopen = () => {
+    const onReopen = (evt?: Event) => {
       setDismissedState(null)
-      syncCaret()
+      const detail = (evt as CustomEvent<{ val?: string; pos?: number }> | undefined)?.detail
+      if (detail && typeof detail.val === 'string' && typeof detail.pos === 'number') {
+        setCaretOverride({ val: detail.val, pos: detail.pos })
+      } else {
+        syncCaret()
+      }
     }
     el.addEventListener('click', syncCaret)
     el.addEventListener('keyup', syncCaret)

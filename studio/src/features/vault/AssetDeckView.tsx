@@ -1,5 +1,7 @@
+import { useEffect, useRef } from 'react'
 import { AssetCardPreview } from './AssetCardPreview'
 import type { StructuralAssetViewProps } from './AssetLedgerView'
+import { markInternalDragEnd, resolveDraggedAssetIds, writeAssetDragPayload } from './dragPayload'
 
 /**
  * Tactile 3D Editorial Card Deck: generous 2–3 column layout giving text/note cards
@@ -8,13 +10,23 @@ import type { StructuralAssetViewProps } from './AssetLedgerView'
 export function AssetDeckView({
   items,
   selectedAssetId,
+  selectedAssetIds,
+  readOnly,
   onSelectAsset,
   onOpenAsset,
   onContextMenuAsset,
   footer,
 }: StructuralAssetViewProps) {
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    containerRef.current?.querySelectorAll('img').forEach((img) => {
+      img.draggable = false
+    })
+  }, [items])
+
   return (
-    <div data-testid="library-deck-view" className="min-h-0 flex-1 overflow-auto px-5 py-4">
+    <div ref={containerRef} data-testid="library-deck-view" className="min-h-0 flex-1 overflow-auto px-5 py-4">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((asset) => {
           const active = selectedAssetId === asset.id
@@ -22,6 +34,16 @@ export function AssetDeckView({
             <div
               key={asset.id}
               data-testid={`deck-card-${asset.id}`}
+              draggable={!readOnly}
+              onDragStart={(e) => {
+                if (readOnly) {
+                  e.preventDefault()
+                  return
+                }
+                const draggedIds = resolveDraggedAssetIds(selectedAssetIds, asset.id)
+                writeAssetDragPayload(e.dataTransfer, draggedIds, asset.id)
+              }}
+              onDragEnd={() => markInternalDragEnd()}
               onClick={() => onSelectAsset(asset)}
               onDoubleClick={() => onOpenAsset(asset)}
               onContextMenu={(e) => onContextMenuAsset(e, asset)}

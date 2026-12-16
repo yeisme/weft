@@ -8,7 +8,7 @@ import type { CardScale } from '../../state/ui'
 import { AssetCardHoverBar } from './AssetCardHoverBar'
 import { AssetCardPreview } from './AssetCardPreview'
 import { attachDragStackGhost } from './DragStackGhost'
-import { writeAssetDragPayload } from './dragPayload'
+import { markInternalDragEnd, writeAssetDragPayload } from './dragPayload'
 import { resolveAssetMediaKind } from './media/mediaKind'
 
 export interface AssetTileProps {
@@ -82,6 +82,7 @@ export function AssetTile({
   }
 
   const handleDragEnd = () => {
+    markInternalDragEnd()
     disposeGhostRef.current?.()
     disposeGhostRef.current = null
   }

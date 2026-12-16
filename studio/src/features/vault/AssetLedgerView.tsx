@@ -4,6 +4,7 @@ import type { AssetDTO, AssetStage } from '../../api/types.gen'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import { Badge } from '../../components/ui/Badge'
 import { useI18nStore } from '../../i18n'
+import { markInternalDragEnd, resolveDraggedAssetIds, writeAssetDragPayload } from './dragPayload'
 
 type SortKey = 'updated' | 'title' | 'size' | 'rating'
 
@@ -147,6 +148,16 @@ export function AssetLedgerView({
                 <tr
                   key={asset.id}
                   data-testid={`ledger-row-${asset.id}`}
+                  draggable={!readOnly}
+                  onDragStart={(e) => {
+                    if (readOnly) {
+                      e.preventDefault()
+                      return
+                    }
+                    const draggedIds = resolveDraggedAssetIds(selectedAssetIds, asset.id)
+                    writeAssetDragPayload(e.dataTransfer, draggedIds, asset.id)
+                  }}
+                  onDragEnd={() => markInternalDragEnd()}
                   onClick={() => onSelectAsset(asset)}
                   onDoubleClick={() => onOpenAsset(asset)}
                   onContextMenu={(e) => onContextMenuAsset(e, asset)}
@@ -173,6 +184,7 @@ export function AssetLedgerView({
                           src={asset.thumb_url || resolveAssetMediaUrl(asset.id, 'thumb256')}
                           alt=""
                           loading="lazy"
+                          draggable={false}
                           className="h-8 w-8 shrink-0 rounded-[6px] border border-[var(--line)] object-cover"
                         />
                       ) : (

@@ -4,6 +4,7 @@ import type { AssetDTO } from '../../api/types.gen'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
+import { isInternalWeftDrag } from './dragPayload'
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
@@ -148,20 +149,28 @@ export function useLibraryIngest({
       }
     }
     const onDragEnter = (e: DragEvent) => {
+      if (isInternalWeftDrag(e.dataTransfer)) return
       if (writeDisabled || !hasDragFiles(e.dataTransfer)) return
       e.preventDefault()
       dragDepthRef.current += 1
       setDraggingOver(true)
     }
     const onDragOver = (e: DragEvent) => {
+      if (isInternalWeftDrag(e.dataTransfer)) return
       if (writeDisabled || !hasDragFiles(e.dataTransfer)) return
       e.preventDefault()
     }
-    const onDragLeave = () => {
+    const onDragLeave = (e: DragEvent) => {
+      if (isInternalWeftDrag(e.dataTransfer)) return
       dragDepthRef.current = Math.max(0, dragDepthRef.current - 1)
       if (dragDepthRef.current === 0) setDraggingOver(false)
     }
     const onDrop = (e: DragEvent) => {
+      if (isInternalWeftDrag(e.dataTransfer)) {
+        dragDepthRef.current = 0
+        setDraggingOver(false)
+        return
+      }
       e.preventDefault()
       dragDepthRef.current = 0
       setDraggingOver(false)

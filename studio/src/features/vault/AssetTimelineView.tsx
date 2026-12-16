@@ -5,6 +5,7 @@ import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import { Badge } from '../../components/ui/Badge'
 import { useI18nStore } from '../../i18n'
 import type { StructuralAssetViewProps } from './AssetLedgerView'
+import { markInternalDragEnd, resolveDraggedAssetIds, writeAssetDragPayload } from './dragPayload'
 
 type TimeBucket = 'today' | 'week' | 'month' | 'earlier'
 
@@ -22,6 +23,7 @@ function bucketFor(iso?: string): TimeBucket {
 export function AssetTimelineView({
   items,
   selectedAssetId,
+  selectedAssetIds,
   readOnly,
   onSelectAsset,
   onOpenAsset,
@@ -66,6 +68,16 @@ export function AssetTimelineView({
                   <div
                     key={asset.id}
                     data-testid={`timeline-row-${asset.id}`}
+                    draggable={!readOnly}
+                    onDragStart={(e) => {
+                      if (readOnly) {
+                        e.preventDefault()
+                        return
+                      }
+                      const draggedIds = resolveDraggedAssetIds(selectedAssetIds, asset.id)
+                      writeAssetDragPayload(e.dataTransfer, draggedIds, asset.id)
+                    }}
+                    onDragEnd={() => markInternalDragEnd()}
                     onClick={() => onSelectAsset(asset)}
                     onDoubleClick={() => onOpenAsset(asset)}
                     onContextMenu={(e) => onContextMenuAsset(e, asset)}
@@ -80,6 +92,7 @@ export function AssetTimelineView({
                         src={asset.thumb_url || resolveAssetMediaUrl(asset.id, 'thumb256')}
                         alt=""
                         loading="lazy"
+                        draggable={false}
                         className="h-14 w-20 shrink-0 rounded-[8px] border border-[var(--line)] object-cover"
                       />
                     ) : (

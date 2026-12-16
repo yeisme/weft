@@ -57,7 +57,7 @@ export function insertComposerTrigger(
   const existing = detectAgentTrigger(value, start)
   const expectedMode = token === '@' ? 'mention' : 'slash'
   if (existing && existing.mode === expectedMode && existing.query === '' && start === end) {
-    el?.dispatchEvent(new CustomEvent('weft:reopen-trigger'))
+    el?.dispatchEvent(new CustomEvent('weft:reopen-trigger', { detail: { val: value, pos: start } }))
     requestAnimationFrame(() => {
       const node = textareaRef.current
       if (!node) return
@@ -76,7 +76,7 @@ export function insertComposerTrigger(
   const nextValue = value.slice(0, start) + inserted + value.slice(end)
   const nextCaret = start + inserted.length
   onChange(nextValue)
-  el?.dispatchEvent(new CustomEvent('weft:reopen-trigger'))
+  el?.dispatchEvent(new CustomEvent('weft:reopen-trigger', { detail: { val: nextValue, pos: nextCaret } }))
   requestAnimationFrame(() => {
     const node = textareaRef.current
     if (!node) return
@@ -214,10 +214,12 @@ export function RichMentionComposer({
             const { selectionStart, selectionEnd } = e.currentTarget
             if (e.key === 'Backspace' && selectionStart === selectionEnd && selectionStart > 0 && entities.length > 0) {
               const before = normalized.text.slice(0, selectionStart)
-              const matched = entities.find((ent) => {
-                const tok = `@${ent.title.trim()}`
-                return ent.title.trim() !== '' && (before.endsWith(tok) || before.endsWith(`${tok} `))
-              })
+              const matched = [...entities]
+                .sort((a, b) => b.title.trim().length - a.title.trim().length)
+                .find((ent) => {
+                  const tok = `@${ent.title.trim()}`
+                  return ent.title.trim() !== '' && (before.endsWith(tok) || before.endsWith(`${tok} `))
+                })
               if (matched) {
                 e.preventDefault()
                 const tok = `@${matched.title.trim()}`
