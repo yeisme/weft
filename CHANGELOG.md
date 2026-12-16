@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased · V2 Creator Workbench, Agent 2.0, MCP 2.5 & Open Ecosystem
+## v0.1.0 (2026-12-16) · Initial Public Open-Source Release (MIT)
 
 - **Shell IA & Visual Craft**: Promoted `/prototypes` and `/playbook` into the primary workspace rail, eliminated duplicate search inputs on `/search`, replaced narrow-rail footer truncation with a compact sign-in icon, de-jargonized `SOOTY` and `AI & MCP` copy (`zh-CN`/`en`), and refactored oversized Studio `.tsx` components so all **109 test files / 901 tests** pass with zero failures.
 - **Built-in Agent 2.0**: Upgraded OpenAI/OpenAI-compatible, Anthropic Messages, and Google Gemini tool-loops to true token-by-token SSE streaming (`stream: true` / `streamGenerateContent?alt=sse`) with incremental tool-call accumulation and JSON fallback; added native multimodal Vision asset loading, automatic `TASTE.md` personal taste guardrail injection, `confirm_all` Approve-Before-Apply proposal interception, route-aware starter prompts, and persisted Review/Collab mode toggle in `AgentSessionBar`.

@@ -11,7 +11,7 @@ const APIVersion = 1
 const StudioV2Accept = "application/vnd.weft.studio.v2+json"
 
 // ReleaseVersion identifies builds made without a packaging version override.
-const ReleaseVersion = "1.7.0"
+const ReleaseVersion = "0.1.0"
 
 // ErrorDetail is the canonical error body inside ErrorEnvelope.
 type ErrorDetail struct {

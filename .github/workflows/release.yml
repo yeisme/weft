@@ -46,6 +46,10 @@ jobs:
       - name: Build Multi-Platform Binaries
         run: |
           set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [[ -z "${VERSION}" || "${VERSION}" == "${GITHUB_REF_NAME}" ]]; then
+            VERSION="0.1.0"
+          fi
           mkdir -p dist
           TARGETS=("darwin arm64" "darwin amd64" "linux amd64" "linux arm64" "windows amd64")
           for entry in "${TARGETS[@]}"; do
@@ -54,9 +58,9 @@ jobs:
             if [[ "${GOOS}" == "windows" ]]; then EXT=".exe"; fi
             STAGE="dist/stage_${GOOS}_${GOARCH}"
             mkdir -p "${STAGE}"
-            echo "Building weft for ${GOOS}/${GOARCH}..."
+            echo "Building weft ${VERSION} for ${GOOS}/${GOARCH}..."
             CGO_ENABLED=0 GOOS="${GOOS}" GOARCH="${GOARCH}" \
-              go build -trimpath -ldflags="-s -w" -o "${STAGE}/weft${EXT}" ./cmd/weft
+              go build -trimpath -ldflags="-s -w -X github.com/yeisme/weft/internal/app.Version=${VERSION}" -o "${STAGE}/weft${EXT}" ./cmd/weft
             cp LICENSE README.md "${STAGE}/"
             if [[ "${GOOS}" == "windows" ]]; then
               (cd "${STAGE}" && zip -q "../weft_${GOOS}_${GOARCH}.zip" "weft${EXT}" LICENSE README.md)
