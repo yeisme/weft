@@ -314,7 +314,9 @@ describe('Symmetrical LeftDrawerHost, LeftRail Search item, TopQueryBar Spotligh
       </QueryClientProvider>,
     )
 
-    expect(screen.getByText('全局搜索')).toBeInTheDocument()
+    expect(screen.getByText('原型工坊')).toBeInTheDocument()
+    expect(screen.getByText('沉淀库')).toBeInTheDocument()
+    expect(screen.queryByText('全局搜索')).not.toBeInTheDocument()
     await waitFor(() => {
       expect(screen.getAllByText('待打标')).toHaveLength(1)
     })

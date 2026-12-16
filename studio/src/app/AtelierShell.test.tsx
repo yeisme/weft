@@ -65,6 +65,12 @@ describe('Atelier shell layout contract', () => {
     expect(within(bar).queryByTestId('top-expand-right-btn')).toBeInTheDocument()
   })
 
+  it('hides the duplicate top search capsule while on /search', () => {
+    renderTopBar('/search')
+    const bar = screen.getByTestId('top-query-bar')
+    expect(within(bar).queryByTestId('sooty-query-input')).not.toBeInTheDocument()
+  })
+
   it('shows the read-only pill inside the top bar instead of a banner', () => {
     useUIStore.setState({ daemonReadonly: true })
     renderTopBar()

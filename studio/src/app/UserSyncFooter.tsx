@@ -1,6 +1,6 @@
 import { useIsMutating, useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, RefreshCw, UserCheck } from 'lucide-react'
+import { AlertTriangle, LogIn, RefreshCw, UserCheck } from 'lucide-react'
 import { identityQuery } from '../api/endpoints/auth'
 import { peerSyncKey, runtimeQuery } from '../api/endpoints/sync'
 import { Tooltip } from '../components/ui/Tooltip'
@@ -149,13 +149,14 @@ export function UserSyncFooter({
             </button>
           </Tooltip>
         ) : (
-          <Tooltip label={authT('title')} side="top">
+          <Tooltip label={authT('signIn')} side="top">
             <button
               type="button"
+              aria-label={authT('signIn')}
               onClick={() => openAuthModal('login')}
-              className="shrink-0 rounded-full border border-[var(--signal-border)] bg-[var(--signal-bg)] px-2 py-0.5 text-[10px] font-medium text-[var(--signal)] transition-opacity hover:opacity-85 cursor-pointer"
+              className="flex size-6 shrink-0 items-center justify-center rounded-full border border-[var(--signal-border)] bg-[var(--signal-bg)] text-[var(--signal)] transition-opacity hover:opacity-85 cursor-pointer"
             >
-              {authT('signIn')}
+              <LogIn className="size-3" />
             </button>
           </Tooltip>
         )}

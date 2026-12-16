@@ -34,6 +34,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
 
   const isLibrary = location.pathname === '/' || location.pathname === '/library'
   const isBuild = location.pathname === '/build' || location.pathname.startsWith('/build/')
+  const isSearch = location.pathname === '/search'
 
   const routeTitle = useMemo(() => {
     if (location.pathname === '/search') return t('nav.search')
@@ -98,7 +99,11 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
         {!isMobile && <TopBarSlotHost />}
       </div>
 
-      <TopSearchCapsule searchInputRef={searchInputRef} isMobile={isMobile} compact={isBuild} />
+      {isSearch ? (
+        <div className="min-w-0 flex-1" aria-hidden="true" />
+      ) : (
+        <TopSearchCapsule searchInputRef={searchInputRef} isMobile={isMobile} compact={isBuild} />
+      )}
 
       <div className="flex shrink-0 items-center gap-1">
         {isLibrary && !isMobile && (

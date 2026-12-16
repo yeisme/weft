@@ -14,7 +14,6 @@ import {
   Layers,
   LayoutGrid,
   Music,
-  Search,
   Tag,
   Terminal,
 } from 'lucide-react'
@@ -102,23 +101,23 @@ export function LeftRailGroups({
         {openSections.workspace && (
           <div className="space-y-0.5">
             <NavRow
-              label={t('nav.search')}
-              active={location.pathname === '/search'}
-              icon={<Search className="h-3.5 w-3.5" />}
-              onClick={() => navigate('/search')}
-            />
-            <NavRow
-              label={tm('music')}
-              active={location.pathname.startsWith('/music')}
-              icon={<Music className="h-3.5 w-3.5" />}
-              onClick={() => navigate('/music')}
-            />
-            <NavRow
               label={t('nav.sparks')}
               count={facets?.by_stage?.spark}
               active={isLibrary && q === 'stage:spark'}
               icon={<Inbox className="h-3.5 w-3.5" />}
               onClick={() => navigate(buildLibraryUrl({ q: 'stage:spark' }))}
+            />
+            <NavRow
+              label={pt('nav.prototypes')}
+              active={location.pathname.startsWith('/prototypes')}
+              icon={<Layers className="h-3.5 w-3.5" />}
+              onClick={() => navigate('/prototypes')}
+            />
+            <NavRow
+              label={pt('nav.playbook')}
+              active={location.pathname.startsWith('/playbook')}
+              icon={<BookMarked className="h-3.5 w-3.5" />}
+              onClick={() => navigate('/playbook')}
             />
             <NavRow
               label={t('nav.recent')}
@@ -250,11 +249,10 @@ export function LeftRailGroups({
           <div className="space-y-0.5">
             {(
               [
-                ['/prototypes', pt('nav.prototypes'), undefined, location.pathname.startsWith('/prototypes'), <Layers className="h-3.5 w-3.5" />],
-                ['/playbook', pt('nav.playbook'), undefined, location.pathname.startsWith('/playbook'), <BookMarked className="h-3.5 w-3.5" />],
                 ['/topics', t('nav.topics'), activeTopicsCount, location.pathname === '/topics', <LayoutGrid className="h-3.5 w-3.5" />],
                 ['/insights', t('nav.insights'), undefined, location.pathname === '/insights', <BarChart3 className="h-3.5 w-3.5" />],
                 ['/ai', t('nav.aiMcp'), undefined, location.pathname === '/ai', <Cpu className="h-3.5 w-3.5" />],
+                ['/music', tm('music'), undefined, location.pathname.startsWith('/music'), <Music className="h-3.5 w-3.5" />],
               ] as const
             ).map(([path, label, count, active, icon]) => (
               <NavRow
