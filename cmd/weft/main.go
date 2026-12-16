@@ -75,6 +75,14 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 		return runDeploy(ctx, args[1:], stdout, stderr)
 	case "task", "tasks":
 		return runTask(ctx, args[1:], stdout, stderr)
+	case "project", "projects":
+		return runProjectCLI(ctx, args[1:], stdout, stderr)
+	case "import":
+		return runImportCLI(ctx, args[1:], stdout, stderr)
+	case "init":
+		return runInitCLI(ctx, args[1:], stdout, stderr)
+	case "completion":
+		return runCompletionCLI(args[1:], stdout, stderr)
 	case "pack":
 		return runPack(ctx, args[1:], stdout, stderr)
 	case "vault":
@@ -133,6 +141,9 @@ Usage:
 	fmt.Fprintln(w, "  weft trash <ls|restore <id...>> [--json] [--no-daemon]")
 	fmt.Fprintln(w, "  weft design <ls|extract|export> [--name N] [--query Q] [--design-md FILE] [--json]")
 	fmt.Fprintln(w, "  weft proto <ls|create|critique|handoff> [--title T] [--kind prototype|deck|decision_room|visual_kit|micro_tool] [--out DIR] [--json]")
+	fmt.Fprintln(w, "  weft project <ls|show|create|promote> [ID] [--title T] [--stage S] [--json]")
+	fmt.Fprintln(w, "  weft import <eagle|obsidian|bookmarks|dir> <PATH> [--dry-run] [--recursive] [--tags a,b] [--json]")
+	fmt.Fprintln(w, "  weft init [--json] | weft completion <zsh|bash|fish>")
 	fmt.Fprintln(w, "  weft playbook <patterns|prompts|taste|inbox|synthesize|taxonomy> [--tag T] [--save-build] [--json]")
 }
 
@@ -577,9 +588,12 @@ func runInsight(ctx context.Context, args []string, stdout, stderr io.Writer) in
 
 func runSkill(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		return usageErr(stderr, "weft skill <ls|run> [slug] [flags]")
+		return usageErr(stderr, "weft skill <ls|run|validate> [slug|path] [flags]")
 	}
 	sub := args[0]
+	if sub == "validate" {
+		return runSkillValidateCLI(args[1:], stdout, stderr)
+	}
 	fs := flag.NewFlagSet("skill", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	query, projectID, prompt := fs.String("query", "", ""), fs.String("project", "", ""), fs.String("prompt", "", "")

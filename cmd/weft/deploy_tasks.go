@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yeisme/weft/internal/client"
+	"github.com/yeisme/weft/internal/app"
 	"github.com/yeisme/weft/internal/deploy"
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/vault/store"
@@ -177,11 +178,12 @@ func runDeploy(ctx context.Context, args []string, stdout, stderr io.Writer) int
 
 func runTask(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		return usageErr(stderr, "weft task <list> [--status S] [--priority P] [--topic ID] [--assignee user|agent] [--tag T] [--no-daemon] [--json]")
+		return usageErr(stderr, "weft task <list|add|done> [--title T] [--status S] [--priority P] [--topic ID] [--project ID] [--json]")
 	}
 	sub := args[0]
 	fs := flag.NewFlagSet("task", flag.ContinueOnError)
 	fs.SetOutput(stderr)
+	title := fs.String("title", "", "")
 	status := fs.String("status", "", "")
 	priority := fs.String("priority", "", "")
 	topicID := fs.String("topic", "", "")
@@ -192,12 +194,55 @@ func runTask(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	noDaemon := fs.Bool("no-daemon", false, "")
 	jsonOut := fs.Bool("json", false, "")
 	if err := fs.Parse(reorderFlags(args[1:], map[string]bool{
-		"status": true, "priority": true, "topic": true, "module": true, "project": true, "assignee": true, "tag": true,
+		"title": true, "status": true, "priority": true, "topic": true, "module": true, "project": true, "assignee": true, "tag": true,
 	})); err != nil {
 		return flagExit(err)
 	}
 
 	switch sub {
+	case "add", "create":
+		tTitle := strings.TrimSpace(*title)
+		if tTitle == "" && fs.NArg() > 0 {
+			tTitle = strings.TrimSpace(strings.Join(fs.Args(), " "))
+		}
+		if tTitle == "" {
+			return usageErr(stderr, "weft task add <title> [--priority p1|p2|p3] [--project ID] [--topic ID]")
+		}
+		b, err := app.OpenLocal(ctx, "", false)
+		if err != nil {
+			return failErr(stderr, err)
+		}
+		defer b.Close()
+		prio := domain.TaskPriority(strings.TrimSpace(*priority))
+		if !prio.Valid() {
+			prio = domain.TaskPriority("p2")
+		}
+		tk, err := b.Vault.Store().CreateTask(ctx, domain.CreatorTask{
+			Title:     tTitle,
+			Status:    domain.TaskTodo,
+			Priority:  prio,
+			ProjectID: strings.TrimSpace(*projectID),
+			TopicID:   strings.TrimSpace(*topicID),
+		})
+		if err != nil {
+			return failErr(stderr, err)
+		}
+		return printAny(stdout, stderr, *jsonOut, tk, fmt.Sprintf("created task %s [%s] %s\n", tk.ID, tk.Priority, tk.Title))
+	case "done", "complete":
+		if fs.NArg() == 0 {
+			return usageErr(stderr, "weft task done <task-id>")
+		}
+		b, err := app.OpenLocal(ctx, "", false)
+		if err != nil {
+			return failErr(stderr, err)
+		}
+		defer b.Close()
+		doneSt := domain.TaskDone
+		tk, err := b.Vault.Store().UpdateTask(ctx, fs.Arg(0), store.TaskPatch{Status: &doneSt})
+		if err != nil {
+			return failErr(stderr, err)
+		}
+		return printAny(stdout, stderr, *jsonOut, tk, fmt.Sprintf("completed task %s (%s)\n", tk.ID, tk.Title))
 	case "list", "ls":
 		var resp apitypes.ListTasksResponse
 		if cli := tryLeader(ctx, *noDaemon); cli != nil {
