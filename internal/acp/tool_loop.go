@@ -1,6 +1,7 @@
 package acp
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -217,6 +218,7 @@ func (m *Manager) runBYOKToolLoop(ctx context.Context, approvalMode ApprovalMode
 			"messages":    messages,
 			"tools":       openAITools,
 			"tool_choice": "auto",
+			"stream":      true,
 		}
 		raw, err := json.Marshal(reqBody)
 		if err != nil {
@@ -227,6 +229,7 @@ func (m *Manager) runBYOKToolLoop(ctx context.Context, approvalMode ApprovalMode
 			return "", false, collectProposals(), recordedCalls, err
 		}
 		httpReq.Header.Set("Content-Type", "application/json")
+		httpReq.Header.Set("Accept", "text/event-stream, application/json")
 		if apiKey != "" {
 			httpReq.Header.Set("Authorization", "Bearer "+apiKey)
 		}
@@ -237,10 +240,9 @@ func (m *Manager) runBYOKToolLoop(ctx context.Context, approvalMode ApprovalMode
 			}
 			return "", true, collectProposals(), recordedCalls, err
 		}
-		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-		resp.Body.Close()
 
 		if resp.StatusCode/100 != 2 {
+			resp.Body.Close()
 			// If first call rejected multimodal or `tools` parameter, fall back gracefully.
 			if round == 0 {
 				return "", false, nil, nil, nil
@@ -248,49 +250,147 @@ func (m *Manager) runBYOKToolLoop(ctx context.Context, approvalMode ApprovalMode
 			return "", true, collectProposals(), recordedCalls, errors.New("model provider rejected tool-loop step")
 		}
 
-		var parsed struct {
-			Choices []struct {
-				Message struct {
-					Role      string `json:"role"`
-					Content   string `json:"content"`
-					ToolCalls []struct {
-						ID       string `json:"id"`
-						Type     string `json:"type"`
-						Function struct {
-							Name      string `json:"name"`
-							Arguments string `json:"arguments"`
-						} `json:"function"`
-					} `json:"tool_calls"`
-				} `json:"message"`
-			} `json:"choices"`
+		type openAIToolCall struct {
+			ID       string `json:"id"`
+			Type     string `json:"type"`
+			Function struct {
+				Name      string `json:"name"`
+				Arguments string `json:"arguments"`
+			} `json:"function"`
 		}
-		if err := json.Unmarshal(bodyBytes, &parsed); err != nil || len(parsed.Choices) == 0 {
-			if round == 0 {
-				return "", false, nil, nil, nil
+		var msgContent string
+		var msgToolCalls []openAIToolCall
+		streamedText := false
+
+		if strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") {
+			var contentBuf strings.Builder
+			tcByIndex := map[int]*openAIToolCall{}
+			maxIdx := -1
+			scanner := bufio.NewScanner(io.LimitReader(resp.Body, 8<<20))
+			scanner.Buffer(make([]byte, 0, 64*1024), 1<<20)
+			for scanner.Scan() {
+				if reviewCtx.Err() != nil {
+					resp.Body.Close()
+					return contentBuf.String(), true, collectProposals(), recordedCalls, reviewCtx.Err()
+				}
+				line := strings.TrimSpace(scanner.Text())
+				if !strings.HasPrefix(line, "data:") {
+					continue
+				}
+				payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+				if payload == "" || payload == "[DONE]" {
+					continue
+				}
+				var ev struct {
+					Choices []struct {
+						Delta struct {
+							Content   string `json:"content"`
+							ToolCalls []struct {
+								Index    int    `json:"index"`
+								ID       string `json:"id"`
+								Type     string `json:"type"`
+								Function struct {
+									Name      string `json:"name"`
+									Arguments string `json:"arguments"`
+								} `json:"function"`
+							} `json:"tool_calls"`
+						} `json:"delta"`
+					} `json:"choices"`
+				}
+				if json.Unmarshal([]byte(payload), &ev) != nil || len(ev.Choices) == 0 {
+					continue
+				}
+				d := ev.Choices[0].Delta
+				if d.Content != "" {
+					delta := d.Content
+					if apiKey != "" {
+						delta = strings.ReplaceAll(delta, apiKey, "[REDACTED]")
+					}
+					contentBuf.WriteString(delta)
+					emit(StreamChunk{Kind: "text", Content: delta})
+					streamedText = true
+				}
+				for _, dtc := range d.ToolCalls {
+					idx := dtc.Index
+					if idx < 0 {
+						idx = 0
+					}
+					entry, ok := tcByIndex[idx]
+					if !ok {
+						entry = &openAIToolCall{Type: "function"}
+						tcByIndex[idx] = entry
+					}
+					if idx > maxIdx {
+						maxIdx = idx
+					}
+					if dtc.ID != "" {
+						entry.ID = dtc.ID
+					}
+					if dtc.Type != "" {
+						entry.Type = dtc.Type
+					}
+					if dtc.Function.Name != "" {
+						entry.Function.Name += dtc.Function.Name
+					}
+					if dtc.Function.Arguments != "" {
+						entry.Function.Arguments += dtc.Function.Arguments
+					}
+				}
 			}
-			return "", true, collectProposals(), recordedCalls, errors.New("invalid tool-loop response")
+			resp.Body.Close()
+			msgContent = contentBuf.String()
+			for idx := 0; idx <= maxIdx; idx++ {
+				if tc, ok := tcByIndex[idx]; ok && strings.TrimSpace(tc.Function.Name) != "" {
+					if tc.ID == "" {
+						tc.ID = fmt.Sprintf("call_%d_%d", round, idx)
+					}
+					msgToolCalls = append(msgToolCalls, *tc)
+				}
+			}
+		} else {
+			bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+			resp.Body.Close()
+			var parsed struct {
+				Choices []struct {
+					Message struct {
+						Role      string           `json:"role"`
+						Content   string           `json:"content"`
+						ToolCalls []openAIToolCall `json:"tool_calls"`
+					} `json:"message"`
+				} `json:"choices"`
+			}
+			if err := json.Unmarshal(bodyBytes, &parsed); err != nil || len(parsed.Choices) == 0 {
+				if round == 0 {
+					return "", false, nil, nil, nil
+				}
+				return "", true, collectProposals(), recordedCalls, errors.New("invalid tool-loop response")
+			}
+			msgContent = parsed.Choices[0].Message.Content
+			msgToolCalls = parsed.Choices[0].Message.ToolCalls
 		}
-		msg := parsed.Choices[0].Message
-		if len(msg.ToolCalls) == 0 {
-			reply := strings.TrimSpace(msg.Content)
+
+		if len(msgToolCalls) == 0 {
+			reply := strings.TrimSpace(msgContent)
 			if apiKey != "" {
 				reply = strings.ReplaceAll(reply, apiKey, "[REDACTED]")
 			}
 			if reply == "" {
 				return "", true, collectProposals(), recordedCalls, errors.New("empty tool-loop reply")
 			}
-			emit(StreamChunk{Kind: "text", Content: reply})
+			if !streamedText {
+				emit(StreamChunk{Kind: "text", Content: reply})
+			}
 			return reply, true, collectProposals(), recordedCalls, nil
 		}
 
 		assistantEntry := map[string]any{
 			"role":       "assistant",
-			"content":    msg.Content,
-			"tool_calls": msg.ToolCalls,
+			"content":    msgContent,
+			"tool_calls": msgToolCalls,
 		}
 		messages = append(messages, assistantEntry)
 
-		for _, tc := range msg.ToolCalls {
+		for _, tc := range msgToolCalls {
 			rawArgs := json.RawMessage(strings.TrimSpace(tc.Function.Arguments))
 			if len(rawArgs) == 0 {
 				rawArgs = json.RawMessage(`{}`)

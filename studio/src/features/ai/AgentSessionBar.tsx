@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ChevronDown, History, Plus, Square, Trash2 } from 'lucide-react'
+import { AlertTriangle, ChevronDown, History, Plus, ShieldCheck, Square, Trash2, Zap } from 'lucide-react'
 import {
   acpQueryKeys,
   cancelAgentSession,
   listAgentSessions,
+  updateAcpAgent,
   type AcpAgentDTO,
   type AgentSessionDTO,
 } from '../../api/endpoints/acp'
+import { listProviders } from '../../api/endpoints/ai'
+import { queryKeys } from '../../state/queryClient'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
@@ -69,8 +72,48 @@ export function AgentSessionBar({
   const pushToast = useUIStore((s) => s.pushToast)
 
   const [menuOpen, setMenuOpen] = useState(false)
+  const [togglingTrust, setTogglingTrust] = useState(false)
   const [hiddenIds, setHiddenIds] = useState<string[]>(readHiddenSessions)
   const popRef = useRef<HTMLDivElement>(null)
+
+  const providersQuery = useQuery({
+    queryKey: queryKeys.providers,
+    queryFn: ({ signal }) => listProviders(signal),
+    staleTime: 30_000,
+    retry: false,
+  })
+
+  const defaultProvider = useMemo(() => {
+    const items = providersQuery.data?.items ?? []
+    return items.find((p) => p.is_default) ?? items[0]
+  }, [providersQuery.data?.items])
+
+  const isReviewMode = currentAgent?.sandbox_mode === 'confirm_all'
+
+  const handleToggleTrustMode = async () => {
+    if (!currentAgent || daemonReadonly || togglingTrust) return
+    const nextMode = isReviewMode ? 'workspace_write' : 'confirm_all'
+    setTogglingTrust(true)
+    try {
+      await updateAcpAgent(currentAgent.id, { sandbox_mode: nextMode })
+      void qc.invalidateQueries({ queryKey: acpQueryKeys.agents })
+      pushToast({
+        tone: 'success',
+        title:
+          nextMode === 'confirm_all'
+            ? locale === 'zh-CN'
+              ? '已切换为审阅模式（写操作需确认）'
+              : 'Switched to Review mode (Approve-Before-Apply)'
+            : locale === 'zh-CN'
+              ? '已切换为流畅协作模式'
+              : 'Switched to Collaborative mode',
+      })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } finally {
+      setTogglingTrust(false)
+    }
+  }
 
   const sessionsQuery = useQuery({
     queryKey: acpQueryKeys.sessions,
@@ -152,10 +195,51 @@ export function AgentSessionBar({
           className="min-w-0 flex-1"
           options={enabledAgents.map((a) => ({
             value: a.id,
-            label: a.name,
-            badge: formatAgentKind(a.kind, t),
+            label:
+              a.kind === 'byok' && defaultProvider?.default_model
+                ? `${a.name} · ${defaultProvider.default_model}`
+                : a.name,
+            badge:
+              a.kind === 'byok' && !defaultProvider
+                ? locale === 'zh-CN'
+                  ? '离线原生'
+                  : 'Offline'
+                : formatAgentKind(a.kind, t),
           }))}
         />
+        {currentAgent && !isRunning && (
+          <button
+            type="button"
+            data-testid="agent-trust-mode-toggle"
+            disabled={daemonReadonly || togglingTrust}
+            onClick={() => void handleToggleTrustMode()}
+            title={
+              isReviewMode
+                ? locale === 'zh-CN'
+                  ? '审阅模式：写操作会先生成审批卡片，点击切换为流畅协作'
+                  : 'Review mode: writes queue Approve-Before-Apply proposals. Click to switch.'
+                : locale === 'zh-CN'
+                  ? '流畅协作：允许工具直接执行可撤销编辑，点击切换为审阅模式'
+                  : 'Collaborative mode: reversible edits apply directly. Click for Review mode.'
+            }
+            className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-[var(--radius-control-sm,8px)] border px-2 text-[10px] font-medium transition-colors cursor-pointer disabled:opacity-50 ${
+              isReviewMode
+                ? 'border-[var(--ok-border)] bg-[var(--ok-bg)] text-[var(--ok)]'
+                : 'border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:border-[var(--line-strong)] hover:text-[var(--ink)]'
+            }`}
+          >
+            {isReviewMode ? <ShieldCheck className="h-3 w-3" /> : <Zap className="h-3 w-3" />}
+            <span>
+              {isReviewMode
+                ? locale === 'zh-CN'
+                  ? '审阅'
+                  : 'Review'
+                : locale === 'zh-CN'
+                  ? '协作'
+                  : 'Collab'}
+            </span>
+          </button>
+        )}
         {isRunning && activeSessionId && (
           <Button size="xs" variant="danger" disabled={daemonReadonly} onClick={onCancel}>
             <Square className="h-2.5 w-2.5" />

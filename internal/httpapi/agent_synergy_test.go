@@ -835,3 +835,62 @@ func TestAgentBYOKToolLoopReviewGateAndTasteGrounding(t *testing.T) {
 		t.Fatalf("expected intercepted task_create proposal on message, got %+v", promptRes.Message.Proposals)
 	}
 }
+
+func TestAgentBYOKToolLoopTrueSSEStreaming(t *testing.T) {
+	srv, _ := newTestServer(t)
+	tok := "test-token"
+
+	round := 0
+	mockSSE := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		round++
+		w.Header().Set("Content-Type", "text/event-stream")
+		flusher, _ := w.(http.Flusher)
+		writeEvent := func(data string) {
+			_, _ = w.Write([]byte("data: " + data + "\n\n"))
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
+		if round == 1 {
+			writeEvent(`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_sse_1","type":"function","function":{"name":"weft_","arguments":""}}]}}]}`)
+			writeEvent(`{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"insights","arguments":"{}"}}]}}]}`)
+			writeEvent(`[DONE]`)
+			return
+		}
+		writeEvent(`{"choices":[{"delta":{"content":"Streamed "}}]}`)
+		writeEvent(`{"choices":[{"delta":{"content":"workspace "}}]}`)
+		writeEvent(`{"choices":[{"delta":{"content":"insight ready."}}]}`)
+		writeEvent(`[DONE]`)
+	}))
+	defer mockSSE.Close()
+
+	doJSONReq(t, srv, http.MethodPost, "/api/v1/agent/providers", tok, map[string]any{
+		"name":          "Mock SSE OpenAI",
+		"kind":          "openai_compatible",
+		"base_url":      mockSSE.URL,
+		"default_model": "mock-sse-gpt",
+		"is_default":    true,
+	})
+	sessRec := doJSONReq(t, srv, http.MethodPost, "/api/v1/agent/sessions", tok, map[string]any{
+		"agent_slug": "weft-byok",
+		"locale":     "en",
+	})
+	var sess apitypes.AgentSessionDTO
+	_ = json.Unmarshal(sessRec.Body.Bytes(), &sess)
+
+	promptRec := doJSONReq(t, srv, http.MethodPost, "/api/v1/agent/sessions/"+sess.ID+":prompt", tok, map[string]any{
+		"prompt": "Summarize workspace insights",
+		"locale": "en",
+	})
+	if promptRec.Code != http.StatusOK {
+		t.Fatalf("sse prompt = %d: %s", promptRec.Code, promptRec.Body.String())
+	}
+	var res apitypes.AgentPromptResponse
+	_ = json.Unmarshal(promptRec.Body.Bytes(), &res)
+	if res.Message == nil || res.Message.ContentMarkdown != "Streamed workspace insight ready." {
+		t.Fatalf("expected assembled SSE reply, got %+v", res.Message)
+	}
+	if len(res.Message.ToolCalls) != 1 || res.Message.ToolCalls[0].Tool != "weft_insights" {
+		t.Fatalf("expected streamed tool_call weft_insights, got %+v", res.Message.ToolCalls)
+	}
+}
