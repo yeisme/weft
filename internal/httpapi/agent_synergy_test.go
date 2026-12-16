@@ -713,3 +713,125 @@ func TestRound2ProjectToPrototypeUnifiedSearchDiffAndTopics(t *testing.T) {
 		t.Fatalf("expected MCP weft_search to find prototype %s, got %s", protoID, searchMCP.Body.String())
 	}
 }
+
+func TestAgentBYOKToolLoopReviewGateAndTasteGrounding(t *testing.T) {
+	srv, _ := newTestServer(t)
+	tok := "test-token"
+
+	// 1. Seed a TASTE.md rule so buildRichContextPrompt auto-injects personal taste guardrails
+	tasteRec := doJSONReq(t, srv, http.MethodPost, "/api/v1/playbook/taste", tok, map[string]any{
+		"kind":      "prefer",
+		"title":     "Swiss Warm Paper Discipline",
+		"rule_text": "Prefer warm off-white surfaces and strict 4.5:1 text contrast.",
+	})
+	if tasteRec.Code != http.StatusCreated && tasteRec.Code != http.StatusOK {
+		t.Fatalf("seed taste rule = %d: %s", tasteRec.Code, tasteRec.Body.String())
+	}
+
+	// 2. Mock OpenAI-compatible provider that invokes a mutating tool (weft_task_manage:create)
+	round := 0
+	var seenTasteInPrompt bool
+	var seenQueuedNotice bool
+	mockLLM := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		round++
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		rawBody, _ := json.Marshal(body)
+		if strings.Contains(string(rawBody), "Swiss Warm Paper Discipline") {
+			seenTasteInPrompt = true
+		}
+		if strings.Contains(string(rawBody), "queued_for_approval") {
+			seenQueuedNotice = true
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if round == 1 {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"choices": []map[string]any{{
+					"message": map[string]any{
+						"role":    "assistant",
+						"content": "",
+						"tool_calls": []map[string]any{{
+							"id":   "call_1",
+							"type": "function",
+							"function": map[string]any{
+								"name":      "weft_task_manage",
+								"arguments": `{"action":"create","title":"Review-gated task from LLM","priority":"high"}`,
+							},
+						}},
+					},
+				}},
+			})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"choices": []map[string]any{{
+				"message": map[string]any{
+					"role":    "assistant",
+					"content": "Queued the proposed task for your review.",
+				},
+			}},
+		})
+	}))
+	defer mockLLM.Close()
+
+	// 3. Register mock provider as default
+	provRec := doJSONReq(t, srv, http.MethodPost, "/api/v1/agent/providers", tok, map[string]any{
+		"name":          "Mock Local OpenAI",
+		"kind":          "openai_compatible",
+		"base_url":      mockLLM.URL,
+		"default_model": "mock-gpt",
+		"is_default":    true,
+	})
+	if provRec.Code != http.StatusCreated && provRec.Code != http.StatusOK {
+		t.Fatalf("create provider = %d: %s", provRec.Code, provRec.Body.String())
+	}
+
+	// 3b. Switch built-in weft-byok to confirm_all sandbox_mode to enforce Approve-Before-Apply review gate
+	patchAgentRec := doJSONReq(t, srv, http.MethodPatch, "/api/v1/acp/agents/weft-byok", tok, map[string]any{
+		"sandbox_mode": "confirm_all",
+	})
+	if patchAgentRec.Code != http.StatusOK {
+		t.Fatalf("patch weft-byok sandbox_mode = %d: %s", patchAgentRec.Code, patchAgentRec.Body.String())
+	}
+
+	// 4. Create session and run prompt -> verify write was intercepted into an Approve-Before-Apply proposal
+	sessRec := doJSONReq(t, srv, http.MethodPost, "/api/v1/agent/sessions", tok, map[string]any{
+		"agent_slug": "weft-byok",
+		"locale":     "en",
+	})
+	var sess apitypes.AgentSessionDTO
+	_ = json.Unmarshal(sessRec.Body.Bytes(), &sess)
+
+	promptRec := doJSONReq(t, srv, http.MethodPost, "/api/v1/agent/sessions/"+sess.ID+":prompt", tok, map[string]any{
+		"prompt": "Create a follow-up task for polishing contrast",
+		"locale": "en",
+	})
+	if promptRec.Code != http.StatusOK {
+		t.Fatalf("prompt = %d: %s", promptRec.Code, promptRec.Body.String())
+	}
+	var promptRes apitypes.AgentPromptResponse
+	_ = json.Unmarshal(promptRec.Body.Bytes(), &promptRes)
+
+	if !seenTasteInPrompt {
+		t.Fatalf("expected TASTE.md rule to be auto-injected into BYOK agent prompt")
+	}
+	if !seenQueuedNotice {
+		t.Fatalf("expected review gate to intercept weft_task_manage:create with queued_for_approval")
+	}
+	// Verify task was NOT silently written to SQLite!
+	tasksRec := doJSONReq(t, srv, http.MethodGet, "/api/v1/tasks", tok, nil)
+	if strings.Contains(tasksRec.Body.String(), "Review-gated task from LLM") {
+		t.Fatalf("mutating tool bypassed Approve-Before-Apply review gate and wrote directly to SQLite!")
+	}
+	// Verify reviewable task_create proposal was attached to the assistant message
+	foundProposal := false
+	for _, p := range promptRes.Message.Proposals {
+		if p.Kind == "task_create" && strings.Contains(p.Title, "Review-gated task from LLM") && !p.Applied {
+			foundProposal = true
+			break
+		}
+	}
+	if !foundProposal {
+		t.Fatalf("expected intercepted task_create proposal on message, got %+v", promptRes.Message.Proposals)
+	}
+}

@@ -85,6 +85,7 @@ func (m *Manager) runAnthropicToolLoop(
 	provider domain.AgentProvider,
 	apiKey, system, prompt string,
 	history []chatTurn,
+	imgs []VisionImage,
 	schemas []ToolSchema,
 	emit func(StreamChunk),
 ) (string, bool, []domain.AgentToolCall, error) {
@@ -100,7 +101,7 @@ func (m *Manager) runAnthropicToolLoop(
 	for _, h := range history {
 		messages = append(messages, map[string]any{"role": h.Role, "content": h.Content})
 	}
-	messages = append(messages, map[string]any{"role": "user", "content": prompt})
+	messages = append(messages, map[string]any{"role": "user", "content": buildAnthropicUserContent(prompt, imgs)})
 
 	client := http.Client{Timeout: 90 * time.Second}
 	if m.httpClient != nil {
@@ -241,6 +242,7 @@ func (m *Manager) runGeminiToolLoop(
 	provider domain.AgentProvider,
 	apiKey, system, prompt string,
 	history []chatTurn,
+	imgs []VisionImage,
 	schemas []ToolSchema,
 	emit func(StreamChunk),
 ) (string, bool, []domain.AgentToolCall, error) {
@@ -268,7 +270,7 @@ func (m *Manager) runGeminiToolLoop(
 	}
 	contents = append(contents, map[string]any{
 		"role":  "user",
-		"parts": []map[string]any{{"text": prompt}},
+		"parts": buildGeminiUserParts(prompt, imgs),
 	})
 
 	client := http.Client{Timeout: 90 * time.Second}

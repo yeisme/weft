@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { UNSAFE_NavigationContext } from 'react-router-dom'
+import { UNSAFE_LocationContext, UNSAFE_NavigationContext } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowUp, Loader2, X } from 'lucide-react'
 import { acpQueryKeys, listAcpAgents, type AgentMessageDTO } from '../../api/endpoints/acp'
@@ -55,6 +55,7 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
   const agentT = useAgentT()
   const qc = useQueryClient()
   const navCtx = useContext(UNSAFE_NavigationContext)
+  const locCtx = useContext(UNSAFE_LocationContext)
   const activeAgentId = useUIStore((s) => s.activeAgentId)
   const setActiveAgentId = useUIStore((s) => s.setActiveAgentId)
   const activeSessionId = useUIStore((s) => s.activeSessionId)
@@ -295,6 +296,8 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
         {visible.length === 0 && !isRunning ? (
           <AgentStarterPrompts
             disabled={daemonReadonly || agentsQuery.isError}
+            pathname={locCtx?.location?.pathname}
+            hasSelection={Boolean(selectedAssetId)}
             onPick={(prompt) => {
               setReply(prompt)
               composerRef.current?.focus()

@@ -555,7 +555,7 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 	var toolCalls []domain.AgentToolCall
 	switch ag.Kind {
 	case domain.AgentKindBYOK:
-		replyMD, providerMode, proposals, toolCalls = m.runBYOK(ctx, sess.Locale, promptText, fullPrompt, history, assets, proj, wctx, onChunk)
+		replyMD, providerMode, proposals, toolCalls = m.runBYOK(ctx, ag, sess.Locale, promptText, fullPrompt, history, assets, proj, wctx, onChunk)
 		if providerMode == "stream_error" {
 			return fail(errors.New("model stream interrupted"))
 		}
@@ -764,15 +764,23 @@ func (m *Manager) CompleteWithAgent(ctx context.Context, agentIDOrSlug, systemPr
 	}
 }
 
-func (m *Manager) runBYOK(ctx context.Context, locale, userPrompt, fullPrompt string, history []chatTurn, assets []domain.Asset, proj *domain.CreatorProject, wctx *apitypes.WorkspaceContextDTO, onChunk func(StreamChunk)) (string, string, []domain.AgentProposal, []domain.AgentToolCall) {
+func (m *Manager) runBYOK(ctx context.Context, ag domain.ACPAgent, locale, userPrompt, fullPrompt string, history []chatTurn, assets []domain.Asset, proj *domain.CreatorProject, wctx *apitypes.WorkspaceContextDTO, onChunk func(StreamChunk)) (string, string, []domain.AgentProposal, []domain.AgentToolCall) {
 	isZH := isChineseLocale(locale)
 	sys := "You are Weft's built-in creative workbench assistant with direct access to native Weft tools (Vault, Unified Search, Topics, Projects/Docs, Prototype Studio observe/edit/autofix/diff/restore/from_project, Spatial Canvas, Tasks, Playbook, Undo History). Observe before editing, use surgical patches, verify results after modifying prototypes or layouts, and self-correct if a tool returns an error. Be concise, concrete, and structured. Never invent file paths. Reply in English. Write Markdown directly, never wrap the whole reply in a Markdown code block. Use weft-svg fenced blocks for inline SVG diagrams, weft-ui fenced JSON with kind metrics, callout, steps, or bars for structured cards, $...$ or $$...$$ for KaTeX math, and @[title](weft://asset/<id>) when citing vault assets."
 	if isZH {
 		sys = "你是 Weft 创作工作台的内置助手，拥有直接调用 Weft 原生工具（素材库、跨实体全局搜索、话题与研究、项目文档、原型工作台实时观察/补丁/自动修复/版本对比与恢复/从文档生成原型、空间画布、任务、Playbook 与撤销历史）的能力。修改前先观察现状，优先使用局部补丁，修改原型或画布后复验结果并在报错时自主修正。回答保持克制、具体、结构清晰，不编造文件路径，使用自然中文直接书写 Markdown。行内 SVG 使用 weft-svg 围栏块，结构化卡片使用 weft-ui 围栏 JSON，引用 Vault 素材使用 @[标题](weft://asset/<id>)。"
 	}
 	proposals := buildSafeProposals(locale, assets, proj)
+	visionImgs := loadVisionImages(m.dataDir, assets)
+	approvalMode := ApprovalModeDirect
+	if ag.SandboxMode == domain.SandboxConfirmAll {
+		approvalMode = ApprovalModeReview
+	}
 	if m.tools != nil {
-		if reply, used, toolCalls, err := m.runBYOKToolLoop(ctx, sys, fullPrompt, history, onChunk); used {
+		if reply, used, gatedProps, toolCalls, err := m.runBYOKToolLoop(ctx, approvalMode, sys, fullPrompt, history, visionImgs, onChunk); used {
+			if len(gatedProps) > 0 {
+				proposals = append(gatedProps, proposals...)
+			}
 			if err == nil {
 				return domain.RedactSensitiveText(reply), "live_llm_tools", proposals, toolCalls
 			}

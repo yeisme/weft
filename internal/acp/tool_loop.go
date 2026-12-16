@@ -79,7 +79,30 @@ func (m *Manager) buildRichContextPrompt(ctx context.Context, prompt, locale str
 		}
 	}
 
-	// Ground external/BYOK agents with live focus telemetry if Prototype or Canvas is active
+	// Auto-ground built-in Agent with personal Taste Memory (TASTE.md) and live focus telemetry.
+	if m.tools != nil {
+		tasteArgs, _ := json.Marshal(map[string]any{
+			"target":          "taste_md",
+			"include_private": true,
+		})
+		if out, isErr := m.tools.CallTool(ctx, "weft_playbook_query", tasteArgs); !isErr && strings.TrimSpace(out) != "" {
+			var parsed struct {
+				Markdown string `json:"markdown"`
+				TasteMD  string `json:"taste_md"`
+			}
+			tasteText := strings.TrimSpace(out)
+			if json.Unmarshal([]byte(out), &parsed) == nil {
+				if strings.TrimSpace(parsed.Markdown) != "" {
+					tasteText = strings.TrimSpace(parsed.Markdown)
+				} else if strings.TrimSpace(parsed.TasteMD) != "" {
+					tasteText = strings.TrimSpace(parsed.TasteMD)
+				}
+			}
+			if tasteText != "" && !strings.HasPrefix(tasteText, "{") {
+				b.WriteString("\n\nPersonal Taste Guardrails (TASTE.md):\n" + truncateRunes(tasteText, 900))
+			}
+		}
+	}
 	if m.tools != nil && wctx != nil {
 		if strings.TrimSpace(wctx.PrototypeID) != "" {
 			args, _ := json.Marshal(map[string]any{
@@ -108,14 +131,15 @@ func (m *Manager) buildRichContextPrompt(ctx context.Context, prompt, locale str
 }
 
 // runBYOKToolLoop executes a multi-step native tool-calling loop across OpenAI, OpenAI-compatible,
-// Anthropic Messages API, and Google Gemini API providers with multi-turn conversation memory.
-func (m *Manager) runBYOKToolLoop(ctx context.Context, system, prompt string, history []chatTurn, emit func(StreamChunk)) (string, bool, []domain.AgentToolCall, error) {
+// Anthropic Messages API, and Google Gemini API providers with multi-turn conversation memory,
+// multimodal Vision image mounting, and Approve-Before-Apply write gating.
+func (m *Manager) runBYOKToolLoop(ctx context.Context, approvalMode ApprovalMode, system, prompt string, history []chatTurn, imgs []VisionImage, emit func(StreamChunk)) (string, bool, []domain.AgentProposal, []domain.AgentToolCall, error) {
 	if m.creds == nil || m.store == nil || m.tools == nil {
-		return "", false, nil, nil
+		return "", false, nil, nil, nil
 	}
 	ps, err := m.store.Providers(ctx)
 	if err != nil || len(ps) == 0 {
-		return "", false, nil, err
+		return "", false, nil, nil, err
 	}
 	sort.SliceStable(ps, func(i, j int) bool { return ps[i].IsDefault && !ps[j].IsDefault })
 
@@ -138,15 +162,22 @@ func (m *Manager) runBYOKToolLoop(ctx context.Context, system, prompt string, hi
 		break
 	}
 	if !found {
-		return "", false, nil, nil
+		return "", false, nil, nil, nil
 	}
 
+	reviewCtx := ctx
+	collectProposals := func() []domain.AgentProposal { return nil }
+	if approvalMode == ApprovalModeReview {
+		reviewCtx, collectProposals = WithReviewApprovalCollector(ctx)
+	}
 	schemas := m.tools.ListTools()
 	switch provider.Kind {
 	case "anthropic":
-		return m.runAnthropicToolLoop(ctx, provider, apiKey, system, prompt, history, schemas, emit)
+		reply, used, calls, runErr := m.runAnthropicToolLoop(reviewCtx, provider, apiKey, system, prompt, history, imgs, schemas, emit)
+		return reply, used, collectProposals(), calls, runErr
 	case "gemini":
-		return m.runGeminiToolLoop(ctx, provider, apiKey, system, prompt, history, schemas, emit)
+		reply, used, calls, runErr := m.runGeminiToolLoop(reviewCtx, provider, apiKey, system, prompt, history, imgs, schemas, emit)
+		return reply, used, collectProposals(), calls, runErr
 	}
 
 	openAITools := make([]map[string]any, 0, len(schemas))
@@ -166,7 +197,7 @@ func (m *Manager) runBYOKToolLoop(ctx context.Context, system, prompt string, hi
 	for _, h := range history {
 		messages = append(messages, map[string]any{"role": h.Role, "content": h.Content})
 	}
-	messages = append(messages, map[string]any{"role": "user", "content": prompt})
+	messages = append(messages, map[string]any{"role": "user", "content": buildOpenAIUserContent(prompt, imgs)})
 
 	client := http.Client{Timeout: 90 * time.Second}
 	if m.httpClient != nil {
@@ -178,8 +209,8 @@ func (m *Manager) runBYOKToolLoop(ctx context.Context, system, prompt string, hi
 	const maxRounds = 6
 
 	for round := 0; round < maxRounds; round++ {
-		if ctx.Err() != nil {
-			return "", true, recordedCalls, ctx.Err()
+		if reviewCtx.Err() != nil {
+			return "", true, collectProposals(), recordedCalls, reviewCtx.Err()
 		}
 		reqBody := map[string]any{
 			"model":       provider.DefaultModel,
@@ -189,11 +220,11 @@ func (m *Manager) runBYOKToolLoop(ctx context.Context, system, prompt string, hi
 		}
 		raw, err := json.Marshal(reqBody)
 		if err != nil {
-			return "", false, recordedCalls, err
+			return "", false, collectProposals(), recordedCalls, err
 		}
-		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, provider.BaseURL+"/chat/completions", bytes.NewReader(raw))
+		httpReq, err := http.NewRequestWithContext(reviewCtx, http.MethodPost, provider.BaseURL+"/chat/completions", bytes.NewReader(raw))
 		if err != nil {
-			return "", false, recordedCalls, err
+			return "", false, collectProposals(), recordedCalls, err
 		}
 		httpReq.Header.Set("Content-Type", "application/json")
 		if apiKey != "" {
@@ -202,19 +233,19 @@ func (m *Manager) runBYOKToolLoop(ctx context.Context, system, prompt string, hi
 		resp, err := client.Do(httpReq)
 		if err != nil {
 			if round == 0 {
-				return "", false, nil, nil
+				return "", false, nil, nil, nil
 			}
-			return "", true, recordedCalls, err
+			return "", true, collectProposals(), recordedCalls, err
 		}
 		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 		resp.Body.Close()
 
 		if resp.StatusCode/100 != 2 {
-			// If first call rejected `tools` parameter, fall back gracefully to plain streaming.
+			// If first call rejected multimodal or `tools` parameter, fall back gracefully.
 			if round == 0 {
-				return "", false, nil, nil
+				return "", false, nil, nil, nil
 			}
-			return "", true, recordedCalls, errors.New("model provider rejected tool-loop step")
+			return "", true, collectProposals(), recordedCalls, errors.New("model provider rejected tool-loop step")
 		}
 
 		var parsed struct {
@@ -235,9 +266,9 @@ func (m *Manager) runBYOKToolLoop(ctx context.Context, system, prompt string, hi
 		}
 		if err := json.Unmarshal(bodyBytes, &parsed); err != nil || len(parsed.Choices) == 0 {
 			if round == 0 {
-				return "", false, nil, nil
+				return "", false, nil, nil, nil
 			}
-			return "", true, recordedCalls, errors.New("invalid tool-loop response")
+			return "", true, collectProposals(), recordedCalls, errors.New("invalid tool-loop response")
 		}
 		msg := parsed.Choices[0].Message
 		if len(msg.ToolCalls) == 0 {
@@ -246,10 +277,10 @@ func (m *Manager) runBYOKToolLoop(ctx context.Context, system, prompt string, hi
 				reply = strings.ReplaceAll(reply, apiKey, "[REDACTED]")
 			}
 			if reply == "" {
-				return "", true, recordedCalls, errors.New("empty tool-loop reply")
+				return "", true, collectProposals(), recordedCalls, errors.New("empty tool-loop reply")
 			}
 			emit(StreamChunk{Kind: "text", Content: reply})
-			return reply, true, recordedCalls, nil
+			return reply, true, collectProposals(), recordedCalls, nil
 		}
 
 		assistantEntry := map[string]any{
@@ -264,7 +295,7 @@ func (m *Manager) runBYOKToolLoop(ctx context.Context, system, prompt string, hi
 			if len(rawArgs) == 0 {
 				rawArgs = json.RawMessage(`{}`)
 			}
-			out, callRec := m.invokeAndTraceTool(ctx, tc.Function.Name, rawArgs, emit)
+			out, callRec := m.invokeAndTraceTool(reviewCtx, tc.Function.Name, rawArgs, emit)
 			recordedCalls = append(recordedCalls, callRec)
 
 			toolContent := out
@@ -282,7 +313,7 @@ func (m *Manager) runBYOKToolLoop(ctx context.Context, system, prompt string, hi
 	// Safety net if all rounds ended on tool calls
 	fallbackText := "Completed native tool actions across the workspace."
 	emit(StreamChunk{Kind: "text", Content: fallbackText})
-	return fallbackText, true, recordedCalls, nil
+	return fallbackText, true, collectProposals(), recordedCalls, nil
 }
 
 func (m *Manager) invokeAndTraceTool(ctx context.Context, name string, rawArgs json.RawMessage, emit func(StreamChunk)) (string, domain.AgentToolCall) {

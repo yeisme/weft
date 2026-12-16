@@ -32,6 +32,25 @@ func (b mcpToolBridge) ListTools() []acp.ToolSchema {
 }
 
 func (b mcpToolBridge) CallTool(ctx context.Context, name string, rawArgs json.RawMessage) (string, bool) {
+	if acp.ApprovalModeFromContext(ctx) == acp.ApprovalModeReview && mcpserver.RequiresWrite(name, rawArgs) {
+		if prop, ok := buildInterceptedWriteProposal(name, rawArgs); ok {
+			acp.RecordInterceptedProposal(ctx, prop)
+			out, _ := json.Marshal(map[string]any{
+				"status":      "queued_for_approval",
+				"proposal_id": prop.ID,
+				"kind":        prop.Kind,
+				"title":       prop.Title,
+				"message":     "Write action intercepted by Approve-Before-Apply review gate. Explain this proposal to the creator so they can approve it.",
+			})
+			return string(out), false
+		}
+		out, _ := json.Marshal(map[string]any{
+			"status":  "approval_required",
+			"tool":    name,
+			"message": "Direct write/destructive mutation is blocked in review mode. Summarize the recommended change for the creator instead.",
+		})
+		return string(out), false
+	}
 	mcpSrv, err := b.srv.newMCPServer(true)
 	if err != nil {
 		return fmt.Sprintf(`{"error":{"message":%q}}`, err.Error()), true
@@ -42,6 +61,108 @@ func (b mcpToolBridge) CallTool(ctx context.Context, name string, rawArgs json.R
 		text = res.Content[0].Text
 	}
 	return text, res.IsError
+}
+
+func buildInterceptedWriteProposal(toolName string, rawArgs json.RawMessage) (domain.AgentProposal, bool) {
+	var args map[string]any
+	if err := json.Unmarshal(rawArgs, &args); err != nil || args == nil {
+		return domain.AgentProposal{}, false
+	}
+	str := func(key string) string {
+		v, _ := args[key].(string)
+		return strings.TrimSpace(v)
+	}
+	action := strings.ToLower(str("action"))
+	switch toolName {
+	case mcpserver.ToolTaskManage:
+		if action == "create" && str("title") != "" {
+			return domain.AgentProposal{
+				ID:           "prop_" + store.NewULID(),
+				Kind:         "task_create",
+				Title:        "Create task: " + str("title"),
+				Summary:      "Proposed by Agent via review gate",
+				TargetRef:    "tasks",
+				BeforeText:   "(new task)",
+				AfterText:    str("title"),
+				PatchPayload: args,
+			}, true
+		}
+	case mcpserver.ToolCanvasManage:
+		if action == "auto_layout" || action == "export_project" {
+			boardID := str("board_id")
+			if boardID == "" {
+				boardID = "default"
+			}
+			kind := "canvas_auto_layout"
+			title := fmt.Sprintf("Auto-layout Canvas %q", boardID)
+			if action == "export_project" {
+				kind = "canvas_export_project"
+				title = fmt.Sprintf("Export Canvas %q into Build Project", boardID)
+			}
+			return domain.AgentProposal{
+				ID:           "prop_" + store.NewULID(),
+				Kind:         kind,
+				Title:        title,
+				Summary:      "Proposed by Agent via review gate",
+				TargetRef:    "canvas:" + boardID,
+				BeforeText:   boardID,
+				AfterText:    action,
+				PatchPayload: args,
+			}, true
+		}
+	case mcpserver.ToolPrototypeManage:
+		if action == "autofix" && str("prototype_id") != "" {
+			return domain.AgentProposal{
+				ID:           "prop_" + store.NewULID(),
+				Kind:         "prototype_autofix",
+				Title:        "Auto-fix prototype screen",
+				Summary:      "Proposed by Agent via review gate",
+				TargetRef:    str("prototype_id"),
+				BeforeText:   "current screen",
+				AfterText:    "auto-fixed revision",
+				PatchPayload: args,
+			}, true
+		}
+	case mcpserver.ToolProjectManage:
+		if action == "sync_checklist" && str("project_id") != "" {
+			return domain.AgentProposal{
+				ID:           "prop_" + store.NewULID(),
+				Kind:         "project_sync_checklist",
+				Title:        "Sync project checklist to Tasks",
+				Summary:      "Proposed by Agent via review gate",
+				TargetRef:    str("project_id"),
+				BeforeText:   "markdown checklist",
+				AfterText:    "synced tasks",
+				PatchPayload: args,
+			}, true
+		}
+		if action == "patch_doc" && str("project_id") != "" && str("markdown_doc") != "" {
+			return domain.AgentProposal{
+				ID:           "prop_" + store.NewULID(),
+				Kind:         "project_doc_patch",
+				Title:        "Update project Markdown blueprint",
+				Summary:      "Proposed by Agent via review gate",
+				TargetRef:    str("project_id"),
+				BeforeText:   "existing document",
+				AfterText:    "revised blueprint",
+				PatchPayload: args,
+			}, true
+		}
+	case mcpserver.ToolTagMutate:
+		if rawIDs, ok := args["asset_ids"].([]any); ok && len(rawIDs) > 0 {
+			return domain.AgentProposal{
+				ID:           "prop_" + store.NewULID(),
+				Kind:         "tag_batch",
+				Title:        fmt.Sprintf("Batch update tags/stage for %d asset(s)", len(rawIDs)),
+				Summary:      "Proposed by Agent via review gate",
+				TargetRef:    "vault",
+				BeforeText:   "current tags",
+				AfterText:    "proposed tags/stage",
+				PatchPayload: args,
+			}, true
+		}
+	}
+	return domain.AgentProposal{}, false
 }
 
 // wireAgentSynergy connects Weft's built-in Agent runtime (acp.Manager) to the live 19-tool MCP engine
