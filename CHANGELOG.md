@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.0 (2026-12-16) · Security Hardening, Bidirectional MCP Host & Official Starter Kits
+
+- **Security & Dependency Hardening**: Upgraded `golang.org/x/image` (`v0.25.0` → `v0.49.0`) and `golang.org/x/sys` (`v0.44.0` → `v0.51.0`), closing both Dependabot TIFF security advisories.
+- **Bidirectional MCP Client / Host (`internal/mcpclient/`)**: Weft's built-in Agent can now connect to external `stdio` and `Streamable HTTP` MCP servers (with 6 curated presets: Figma, Google Stitch, Firecrawl, GitHub, Eikona, Sonora). Configs persist locally in `${WEFT_DATA}/mcp_clients.json`, secrets stay in the `0600` local `CredentialStore`, stdio subprocesses enforce strict `env_allowlist` isolation, and all mutating external MCP tool calls default to Approve-Before-Apply confirmation cards (`external_mcp_call`). Added `weft mcp client <presets|ls|add|rm|test>` and Studio's `ExternalMcpPanel` under `/ai`.
+- **Studio Agent 1-Click Landing Actions**: Added **Save to Prototype** (`createPrototype`) and **Distill to Playbook** (`createPatternCard`) buttons directly onto `AgentThreadBubble` alongside `Save to Canvas` and `Insert to Doc`.
+- **Official `.weftpack` Starter Kits & Static Weft Hub**: Added reproducible `kits/build_kits.go` generating 5 MIT-licensed `.weftpack` starter kits (`saas-pricing-patterns`, `swiss-editorial-design-system`, `indie-launch-kit`, `design-engineer-mcp-pack`, `bilingual-research-brief-kit`) attached automatically to GitHub Releases, plus the zero-CDN static landing & Hub page in `site/index.html`.
+
 ## v0.1.0 (2026-12-16) · Initial Public Open-Source Release (MIT)
 
 - **Shell IA & Visual Craft**: Promoted `/prototypes` and `/playbook` into the primary workspace rail, eliminated duplicate search inputs on `/search`, replaced narrow-rail footer truncation with a compact sign-in icon, de-jargonized `SOOTY` and `AI & MCP` copy (`zh-CN`/`en`), and refactored oversized Studio `.tsx` components so all **109 test files / 901 tests** pass with zero failures.

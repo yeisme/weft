@@ -70,7 +70,10 @@ jobs:
             rm -rf "${STAGE}"
           done
           (cd dist && sha256sum weft_* > SHA256SUMS.txt)
-          ls -lh dist/
+          echo "Building 5 official .weftpack starter kits..."
+          go run ./kits/build_kits.go --out dist/kits
+          (cd dist/kits && sha256sum *.weftpack >> ../SHA256SUMS.txt)
+          ls -lh dist/ dist/kits/
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -80,4 +83,5 @@ jobs:
           files: |
             dist/weft_*.tar.gz
             dist/weft_*.zip
+            dist/kits/*.weftpack
             dist/SHA256SUMS.txt

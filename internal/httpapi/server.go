@@ -21,6 +21,7 @@ import (
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/engine"
 	"github.com/yeisme/weft/internal/kernel"
+	"github.com/yeisme/weft/internal/mcpclient"
 	"github.com/yeisme/weft/internal/playbook"
 	"github.com/yeisme/weft/internal/prototype"
 	"github.com/yeisme/weft/internal/research"
@@ -82,6 +83,7 @@ type Server struct {
 	onTelemetry     func(context.Context, domain.TelemetryEvent)
 	protoSvc        *prototype.Service
 	playbookSvc     *playbook.Service
+	mcpClients      *mcpclient.Manager
 	previewSecret   []byte
 }
 
@@ -188,6 +190,9 @@ func NewServer(svc kernel.Service, opts Options, runtimeOptions ...RuntimeOption
 		allowedOrigins: buildAllowedOriginSet(opts.AllowedOrigins), maxBodyBytes: maxBody,
 		sseHeartbeat: heartbeat, mediaServer: opts.MediaServer, drainFn: opts.Drain,
 		vaultGCFn: opts.VaultGC, onSSEStream: opts.OnSSEStream, onTelemetry: opts.OnTelemetry, protoSvc: protoSvc, playbookSvc: playbookSvc, previewSecret: previewSecret,
+	}
+	if strings.TrimSpace(opts.DataDir) != "" {
+		s.mcpClients = mcpclient.NewManager(opts.DataDir, opts.AgentHTTPClient)
 	}
 	if len(runtimeOptions) > 0 {
 		s.runtime = runtimeOptions[0]
@@ -324,6 +329,11 @@ func (s *Server) registerRoutes() {
 	s.registerPlaybookRoutes()
 	s.registerShareRoutes()
 	m.HandleFunc("GET /api/v1/mcp/status", s.handleMCPStatus)
+	m.HandleFunc("GET /api/v1/mcp/clients", s.handleListMCPClients)
+	m.HandleFunc("POST /api/v1/mcp/clients", s.handleUpsertMCPClient)
+	m.HandleFunc("DELETE /api/v1/mcp/clients/{id}", s.handleDeleteMCPClient)
+	m.HandleFunc("POST /api/v1/mcp/clients/{id}", s.handleTestMCPClient)
+	m.HandleFunc("GET /api/v1/mcp/client-presets", s.handleListMCPClientPresets)
 	m.HandleFunc("POST /api/v1/mcp", s.handleMCP)
 	m.HandleFunc("/", s.handleFallback)
 }

@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Check, Code2, Copy, FilePlus2, LayoutGrid, StickyNote, Wrench } from 'lucide-react'
+import { BookMarked, Check, Code2, Copy, FilePlus2, Layers, LayoutGrid, StickyNote, Wrench } from 'lucide-react'
 import type { AgentMessageDTO } from '../../api/endpoints/acp'
+import { createPatternCard } from '../../api/endpoints/playbook'
+import { createPrototype } from '../../api/endpoints/prototypes'
 import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
 import { Tooltip } from '../../components/ui/Tooltip'
 import { host } from '../../host'
@@ -65,6 +67,44 @@ export function AgentThreadBubble({
   )
   const isWide = wide ?? rightDrawerWidth >= 480
   const [blockCopied, setBlockCopied] = useState(false)
+  const [savedProto, setSavedProto] = useState(false)
+  const [savedPlaybook, setSavedPlaybook] = useState(false)
+
+  const handleSaveToPrototype = async () => {
+    if (!msg.content_markdown || daemonReadonly) return
+    const firstLine = msg.content_markdown.split('\n').find((l) => l.trim())?.replace(/^#+\s*/, '').slice(0, 60) || 'Agent Prototype'
+    try {
+      const created = await createPrototype({
+        title: firstLine,
+        summary: msg.content_markdown.slice(0, 180),
+        prompt: msg.content_markdown,
+        locale,
+      })
+      void qc.invalidateQueries({ queryKey: ['prototypes'] })
+      setSavedProto(true)
+      pushToast({ tone: 'success', title: locale === 'zh-CN' ? `已生成原型：${created.title}` : `Saved to Prototype: ${created.title}` })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    }
+  }
+
+  const handleDistillPlaybook = async () => {
+    if (!msg.content_markdown || daemonReadonly) return
+    const firstLine = msg.content_markdown.split('\n').find((l) => l.trim())?.replace(/^#+\s*/, '').slice(0, 60) || 'Agent Pattern'
+    try {
+      await createPatternCard({
+        title: firstLine,
+        summary: msg.content_markdown.slice(0, 200),
+        layout_notes_md: msg.content_markdown,
+        tags: ['agent-distilled'],
+      })
+      void qc.invalidateQueries({ queryKey: ['playbook-patterns'] })
+      setSavedPlaybook(true)
+      pushToast({ tone: 'success', title: locale === 'zh-CN' ? '已沉淀为设计模式卡' : 'Distilled into Playbook pattern' })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    }
+  }
   const running = turn?.status === 'running'
   const rawContent = cleanAgentMarkdown(msg.content_markdown || '')
   const content = running
@@ -194,6 +234,36 @@ export function AgentThreadBubble({
                 <span>{agentT('insertToDoc')}</span>
               </button>
             </Tooltip>
+          )}
+          {msg.content_markdown && !running && !daemonReadonly && (
+            <>
+              <Tooltip label={locale === 'zh-CN' ? '转为可交互原型' : 'Save to Prototype'}>
+                <button
+                  type="button"
+                  data-testid={`thread-save-proto-${msg.id}`}
+                  onClick={() => void handleSaveToPrototype()}
+                  className={`inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-chip)] px-1.5 text-[10px] font-medium text-[var(--ink-3)] transition-all hover:bg-[var(--bg-hover)] hover:text-[var(--signal)] cursor-pointer ${
+                    savedProto ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'
+                  }`}
+                >
+                  {savedProto ? <Check className="h-3 w-3 text-[var(--ok)]" /> : <Layers className="h-3 w-3" />}
+                  <span>{locale === 'zh-CN' ? '存原型' : 'Prototype'}</span>
+                </button>
+              </Tooltip>
+              <Tooltip label={locale === 'zh-CN' ? '沉淀到方法论库' : 'Distill to Playbook'}>
+                <button
+                  type="button"
+                  data-testid={`thread-distill-playbook-${msg.id}`}
+                  onClick={() => void handleDistillPlaybook()}
+                  className={`inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-chip)] px-1.5 text-[10px] font-medium text-[var(--ink-3)] transition-all hover:bg-[var(--bg-hover)] hover:text-[var(--signal)] cursor-pointer ${
+                    savedPlaybook ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'
+                  }`}
+                >
+                  {savedPlaybook ? <Check className="h-3 w-3 text-[var(--ok)]" /> : <BookMarked className="h-3 w-3" />}
+                  <span>{locale === 'zh-CN' ? '沉淀' : 'Playbook'}</span>
+                </button>
+              </Tooltip>
+            </>
           )}
           {msg.content_markdown && (
             <button

@@ -791,6 +791,9 @@ func runVault(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 }
 
 func runMCP(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "client" {
+		return runMCPClientCLI(ctx, args[1:], stdout, stderr)
+	}
 	if len(args) > 0 && args[0] == "setup" {
 		fs := flag.NewFlagSet("mcp setup", flag.ContinueOnError)
 		fs.SetOutput(stderr)

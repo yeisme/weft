@@ -6,7 +6,24 @@ A local-first **Creator Inspiration, Realization & Sharing Workbench**. Save a r
 
 收集参考、多画板空间画布、定期自动调研、动态引擎闭环、远程安全 ACP、实时双语写作、可审计的静态分享交付。
 
-## First five minutes
+## Quick Install (Prebuilt Binary)
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/yeisme/weft/main/scripts/install.sh | sh
+weft init && weft up
+```
+
+Or connect Weft to Claude Code, Cursor, Codex, and external MCP tools (Figma, Stitch, Firecrawl, GitHub):
+
+```sh
+weft mcp setup --client claude --install
+weft mcp client presets
+weft mcp client add --preset figma
+```
+
+Browse the static **Weft Hub** showcase in [`site/index.html`](site/index.html) or build/import the 5 free MIT `.weftpack` starter kits in [`kits/README.md`](kits/README.md) (also attached to every [GitHub Release](https://github.com/yeisme/weft/releases/latest)).
+
+## First five minutes (Build from Source)
 
 From a source checkout with Go and Bun installed, build the Studio assets and put the CLI on your path for this shell.
 

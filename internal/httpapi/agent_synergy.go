@@ -8,6 +8,7 @@ import (
 
 	"github.com/yeisme/weft/internal/acp"
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/mcpclient"
 	"github.com/yeisme/weft/internal/mcpserver"
 	"github.com/yeisme/weft/internal/vault/store"
 	"github.com/yeisme/weft/pkg/apitypes"
@@ -19,19 +20,73 @@ type mcpToolBridge struct {
 
 func (b mcpToolBridge) ListTools() []acp.ToolSchema {
 	raw := mcpserver.ListToolSchemas(true)
-	out := make([]acp.ToolSchema, len(raw))
-	for i, sc := range raw {
-		out[i] = acp.ToolSchema{
+	out := make([]acp.ToolSchema, 0, len(raw)+8)
+	for _, sc := range raw {
+		out = append(out, acp.ToolSchema{
 			Name:        sc.Name,
 			Description: sc.Description,
 			ReadOnly:    sc.ReadOnly,
 			InputSchema: sc.InputSchema,
+		})
+	}
+	if b.srv.mcpClients != nil {
+		for _, ext := range b.srv.mcpClients.ListEnabledTools(context.Background()) {
+			var schemaMap map[string]any
+			if len(ext.InputSchema) > 0 {
+				_ = json.Unmarshal(ext.InputSchema, &schemaMap)
+			}
+			if schemaMap == nil {
+				schemaMap = map[string]any{"type": "object", "properties": map[string]any{}}
+			}
+			out = append(out, acp.ToolSchema{
+				Name:        ext.FullName,
+				Description: ext.Description,
+				ReadOnly:    ext.ReadOnly,
+				InputSchema: schemaMap,
+			})
 		}
 	}
 	return out
 }
 
 func (b mcpToolBridge) CallTool(ctx context.Context, name string, rawArgs json.RawMessage) (string, bool) {
+	if serverID, toolName, isExt := mcpclient.ParsePrefixedToolName(name); isExt {
+		if b.srv.mcpClients == nil {
+			return `{"error":{"message":"external MCP client manager unavailable"}}`, true
+		}
+		if acp.ApprovalModeFromContext(ctx) == acp.ApprovalModeReview && !b.srv.mcpClients.IsToolReadOnly(name) {
+			var argsObj map[string]any
+			_ = json.Unmarshal(rawArgs, &argsObj)
+			if argsObj == nil {
+				argsObj = map[string]any{}
+			}
+			prop := domain.AgentProposal{
+				ID:         "prop_" + store.NewULID(),
+				Kind:       "external_mcp_call",
+				Title:      fmt.Sprintf("Run external tool %s/%s", serverID, toolName),
+				Summary:    "External MCP write action intercepted by Approve-Before-Apply review gate",
+				TargetRef:  "mcp:" + serverID,
+				BeforeText: serverID + "/" + toolName,
+				AfterText:  string(rawArgs),
+				PatchPayload: map[string]any{
+					"tool":      name,
+					"server_id": serverID,
+					"tool_name": toolName,
+					"arguments": argsObj,
+				},
+			}
+			acp.RecordInterceptedProposal(ctx, prop)
+			out, _ := json.Marshal(map[string]any{
+				"status":      "queued_for_approval",
+				"proposal_id": prop.ID,
+				"kind":        prop.Kind,
+				"title":       prop.Title,
+				"message":     "External MCP write action intercepted by Approve-Before-Apply review gate. Explain this proposal to the creator so they can approve it.",
+			})
+			return string(out), false
+		}
+		return b.srv.mcpClients.CallPrefixedTool(ctx, name, rawArgs)
+	}
 	if acp.ApprovalModeFromContext(ctx) == acp.ApprovalModeReview && mcpserver.RequiresWrite(name, rawArgs) {
 		if prop, ok := buildInterceptedWriteProposal(name, rawArgs); ok {
 			acp.RecordInterceptedProposal(ctx, prop)
@@ -189,6 +244,18 @@ func (s *Server) wireAgentSynergy() {
 			return v
 		}
 		switch prop.Kind {
+		case "external_mcp_call":
+			if s.mcpClients == nil {
+				return "", "", true, domain.NewError(domain.ErrDaemonRequired, "external MCP client manager unavailable")
+			}
+			tool := strField("tool")
+			rawArgs, _ := json.Marshal(prop.PatchPayload["arguments"])
+			out, isErr := s.mcpClients.CallPrefixedTool(ctx, tool, rawArgs)
+			if isErr {
+				return "", "", true, domain.NewError(domain.ErrInternal, out)
+			}
+			return "", fmt.Sprintf("Executed external MCP tool %s: %s", tool, out), true, nil
+
 		case "prototype_autofix":
 			if s.protoSvc == nil {
 				return "", "", true, domain.NewError(domain.ErrDaemonRequired, "prototype service unavailable")

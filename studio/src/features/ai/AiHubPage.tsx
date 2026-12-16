@@ -6,6 +6,7 @@ import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useI18n } from '../../i18n'
 import { AgentManagerPanel } from './AgentManagerPanel'
 import { AutomationRulesPanel } from './AutomationRulesPanel'
+import { ExternalMcpPanel } from './ExternalMcpPanel'
 import { McpPanel } from './McpPanel'
 import { ProvidersPanel } from './ProvidersPanel'
 import { SkillsPanel } from './SkillsPanel'
@@ -76,7 +77,10 @@ export function AiHubPage() {
         ) : tab === 'providers' ? (
           <ProvidersPanel />
         ) : tab === 'mcp' ? (
-          <McpPanel />
+          <>
+            <McpPanel />
+            <ExternalMcpPanel />
+          </>
         ) : (
           <SkillsPanel />
         )}

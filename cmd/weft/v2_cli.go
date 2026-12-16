@@ -13,6 +13,8 @@ import (
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/engine"
 	"github.com/yeisme/weft/internal/importer"
+	"github.com/yeisme/weft/internal/mcpclient"
+	"github.com/yeisme/weft/internal/platform"
 	"github.com/yeisme/weft/internal/vault/store"
 )
 
@@ -220,4 +222,141 @@ func runSkillValidateCLI(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "valid SKILL.md: slug=%s name=%q tools=%d\n", prof.Slug, prof.Name, len(prof.AllowedTools))
 	return 0
+}
+
+func runMCPClientCLI(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		return usageErr(stderr, "weft mcp client <presets|ls|add|rm|test> [flags]")
+	}
+	dataDir, err := platform.DataDir()
+	if err != nil {
+		return failErr(stderr, err)
+	}
+	mgr := mcpclient.NewManager(dataDir, nil)
+	switch args[0] {
+	case "presets":
+		presets := mcpclient.BuiltinPresets()
+		var lines []string
+		for _, p := range presets {
+			lines = append(lines, fmt.Sprintf("%s\t[%s]\t%s\t%s", p.ID, p.Transport, p.Name, p.Description))
+		}
+		return printAny(stdout, stderr, slicesContains(args[1:], "--json"), map[string]any{"items": presets, "total": len(presets)}, strings.Join(lines, "\n")+"\n")
+	case "ls", "list":
+		items, err := mgr.Store().List()
+		if err != nil {
+			return failErr(stderr, err)
+		}
+		var lines []string
+		for _, it := range items {
+			state := "enabled"
+			if !it.Enabled {
+				state = "disabled"
+			}
+			lines = append(lines, fmt.Sprintf("%s\t[%s]\t%s\t%s", it.ID, it.Transport, state, it.Name))
+		}
+		if len(lines) == 0 {
+			lines = append(lines, "(no external MCP clients configured)")
+		}
+		return printAny(stdout, stderr, slicesContains(args[1:], "--json"), map[string]any{"items": items, "total": len(items)}, strings.Join(lines, "\n")+"\n")
+	case "add":
+		fs := flag.NewFlagSet("mcp client add", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		id := fs.String("id", "", "")
+		name := fs.String("name", "", "")
+		preset := fs.String("preset", "", "")
+		transport := fs.String("transport", "http", "")
+		endpoint := fs.String("url", "", "")
+		cmdBin := fs.String("command", "", "")
+		cmdArgs := fs.String("args", "", "comma-separated args")
+		envAllow := fs.String("env", "", "comma-separated env allowlist")
+		bearer := fs.String("token", "", "")
+		jsonOut := fs.Bool("json", false, "")
+		if err := fs.Parse(reorderFlags(args[1:], map[string]bool{
+			"id": true, "name": true, "preset": true, "transport": true, "url": true,
+			"command": true, "args": true, "env": true, "token": true,
+		})); err != nil {
+			return flagExit(err)
+		}
+		req := mcpclient.UpsertRequest{
+			ID:          *id,
+			Name:        *name,
+			Transport:   *transport,
+			URL:         *endpoint,
+			Command:     *cmdBin,
+			BearerToken: *bearer,
+		}
+		if *preset != "" {
+			for _, p := range mcpclient.BuiltinPresets() {
+				if p.ID == *preset {
+					if req.ID == "" {
+						req.ID = p.ID
+					}
+					if req.Name == "" {
+						req.Name = p.Name
+					}
+					req.Description = p.Description
+					req.Transport = p.Transport
+					if req.URL == "" {
+						req.URL = p.URL
+					}
+					if req.Command == "" {
+						req.Command = p.Command
+					}
+					if len(req.Args) == 0 {
+						req.Args = p.Args
+					}
+					if len(req.EnvAllowlist) == 0 {
+						req.EnvAllowlist = p.EnvAllowlist
+					}
+					req.PresetID = p.ID
+					break
+				}
+			}
+		}
+		if strings.TrimSpace(*cmdArgs) != "" {
+			req.Args = splitCSV(*cmdArgs)
+		}
+		if strings.TrimSpace(*envAllow) != "" {
+			req.EnvAllowlist = splitCSV(*envAllow)
+		}
+		cfg, err := mgr.Store().Upsert(req)
+		if err != nil {
+			return failErr(stderr, err)
+		}
+		return printAny(stdout, stderr, *jsonOut, cfg, fmt.Sprintf("saved external MCP client %s (%s)\n", cfg.ID, cfg.Transport))
+	case "rm", "delete":
+		if len(args) < 2 {
+			return usageErr(stderr, "weft mcp client rm <id>")
+		}
+		if err := mgr.Store().Delete(args[1]); err != nil {
+			return failErr(stderr, err)
+		}
+		fmt.Fprintf(stdout, "removed external MCP client %s\n", args[1])
+		return 0
+	case "test":
+		if len(args) < 2 {
+			return usageErr(stderr, "weft mcp client test <id> [--json]")
+		}
+		rep := mgr.TestServer(ctx, args[1])
+		txt := fmt.Sprintf("ok=%v server=%s tools=%d latency=%dms", rep.OK, rep.ServerID, rep.ToolCount, rep.LatencyMS)
+		if rep.Error != "" {
+			txt += " error=" + rep.Error
+		}
+		code := printAny(stdout, stderr, slicesContains(args[2:], "--json"), rep, txt+"\n")
+		if code == 0 && !rep.OK {
+			return 1
+		}
+		return code
+	default:
+		return usageErr(stderr, "weft mcp client <presets|ls|add|rm|test>")
+	}
+}
+
+func slicesContains(ss []string, target string) bool {
+	for _, s := range ss {
+		if s == target {
+			return true
+		}
+	}
+	return false
 }

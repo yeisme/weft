@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Weft — Local-First Creator Workbench &amp; Weft Hub</title>
+  <meta name="description" content="Local-first MIT open-source creator inspiration vault, interactive HTML5 prototype studio, Playbook, bidirectional MCP 2.5 host, and AAIF SKILL.md workbench." />
+  <style>
+    :root {
+      --paper: #f7f5f1;
+      --surface: #ffffff;
+      --well: #efebe4;
+      --line: #e4dfd7;
+      --ink: #171717;
+      --ink-2: #52504c;
+      --ink-3: #7c7872;
+      --signal: #d95d39;
+      --ok: #1f7a4c;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, "PingFang SC", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+    header {
+      position: sticky; top: 0; z-index: 20;
+      background: rgba(247, 245, 241, 0.9);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--line);
+    }
+    .nav {
+      height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -0.02em; }
+    .brand-mark {
+      width: 28px; height: 28px; border-radius: 7px; background: var(--ink); color: var(--paper);
+      display: grid; place-items: center; font-family: ui-monospace, monospace; font-size: 15px;
+    }
+    .nav-links { display: flex; align-items: center; gap: 18px; font-size: 13px; color: var(--ink-2); }
+    .nav-links a:hover { color: var(--ink); }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 9px 16px; border-radius: 999px; font-size: 13px; font-weight: 600;
+      border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer;
+    }
+    .btn-primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+    .btn:hover { opacity: 0.9; }
+    .hero { padding: 72px 0 56px; border-bottom: 1px solid var(--line); }
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px;
+      border-radius: 999px; background: var(--well); border: 1px solid var(--line);
+      font-size: 12px; font-weight: 600; color: var(--ink-2); margin-bottom: 20px;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--signal); }
+    h1 {
+      margin: 0 0 18px; font-size: clamp(34px, 5vw, 56px); line-height: 1.08;
+      letter-spacing: -0.03em; max-width: 18ch;
+    }
+    .lead { max-width: 62ch; font-size: 17px; color: var(--ink-2); margin: 0 0 28px; }
+    .install-box {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+      padding: 10px 14px; border-radius: var(--radius);
+      background: var(--surface); border: 1px solid var(--line); max-width: 720px;
+    }
+    .install-box code {
+      flex: 1 1 320px; font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink);
+      overflow-x: auto;
+    }
+    section { padding: 56px 0; border-bottom: 1px solid var(--line); }
+    h2 { margin: 0 0 10px; font-size: 26px; letter-spacing: -0.02em; }
+    .sub { margin: 0 0 28px; color: var(--ink-2); max-width: 64ch; }
+    .grid-4 { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+    .grid-3 { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+    .card {
+      background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+      padding: 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
+    }
+    .card h3 { margin: 0; font-size: 16px; letter-spacing: -0.01em; }
+    .card p { margin: 0; font-size: 13.5px; color: var(--ink-2); }
+    .tag-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tag {
+      font: 11px/1 ui-monospace, monospace; padding: 4px 8px; border-radius: 6px;
+      background: var(--well); color: var(--ink-2);
+    }
+    .step-num { font: 12px/1 ui-monospace, monospace; color: var(--signal); font-weight: 700; }
+    footer { padding: 36px 0; font-size: 13px; color: var(--ink-3); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="#"><span class="brand-mark">#</span><span>Weft</span></a>
+      <nav class="nav-links">
+        <a href="#loop">Creator Loop</a>
+        <a href="#mcp">MCP 2.5 &amp; Skills</a>
+        <a href="#hub">Weft Hub Kits</a>
+        <a class="btn btn-primary" href="https://github.com/yeisme/weft" target="_blank" rel="noreferrer">GitHub · MIT</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div class="eyebrow"><span class="dot"></span><span>v0.2.0 · 100% MIT Open Source · Local-First SQLite + CAS</span></div>
+      <h1>From raw sparks to shipped prototypes &amp; AI skills.</h1>
+      <p class="lead">
+        Weft is a single-binary local-first workbench for designers, indie makers, and design engineers.
+        Capture inspiration, distill your taste into <code>DESIGN.md</code> &amp; <code>TASTE.md</code>, build sandboxed HTML5 prototypes,
+        connect Claude / Cursor / Codex / Figma over bidirectional MCP 2.5, and export encrypted static shares.
+      </p>
+      <div class="install-box">
+        <code id="install-cmd">curl -fsSL https://raw.githubusercontent.com/yeisme/weft/main/scripts/install.sh | sh</code>
+        <button class="btn btn-primary" id="copy-install" type="button">Copy install</button>
+        <a class="btn" href="https://github.com/yeisme/weft/releases/latest" target="_blank" rel="noreferrer">Releases</a>
+      </div>
+    </section>
+
+    <section id="loop">
+      <h2>One coherent 4-step creator loop</h2>
+      <p class="sub">No account required, zero cloud lock-in, and reversible <code>change_log</code> history across every surface.</p>
+      <div class="grid-4">
+        <article class="card">
+          <div>
+            <div class="step-num">01 · CAPTURE</div>
+            <h3>Visual Vault &amp; Clipper</h3>
+          </div>
+          <p>Ingest images, audio, URLs, and Eagle/Obsidian/Bookmark libraries with SHA-256 deduplication and perceptual color extraction.</p>
+        </article>
+        <article class="card">
+          <div>
+            <div class="step-num">02 · DISTILL</div>
+            <h3>Playbook &amp; TASTE.md</h3>
+          </div>
+          <p>Turn saved references into structured Pattern Cards, parameterized Prompt Recipes, and private <code>TASTE.md</code> guardrails.</p>
+        </article>
+        <article class="card">
+          <div>
+            <div class="step-num">03 · PROTOTYPE</div>
+            <h3>Sandboxed HTML5 Studio</h3>
+          </div>
+          <p>Iterate on live multi-screen HTML5 prototypes with 0ms token tweaks, automated 5-axis critique, variants, and engineering handoff.</p>
+        </article>
+        <article class="card">
+          <div>
+            <div class="step-num">04 · DELIVER</div>
+            <h3>Static Share &amp; .weftpack</h3>
+          </div>
+          <p>Export public, unlisted, or AES-GCM sealed static archives you can host anywhere—plus portable <code>.weftpack</code> starter kits.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="mcp">
+      <h2>Bidirectional MCP 2.5 Host &amp; AAIF SKILL.md</h2>
+      <p class="sub">Expose your local creative memory to coding agents, and let Weft's built-in streaming Agent safely call external MCP tools.</p>
+      <div class="grid-3">
+        <article class="card">
+          <h3>21-Tool MCP 2.5 Server</h3>
+          <p>Tool Annotations, multimodal <code>ImageContent</code> vision, Resource Templates, <code>--toolset core|creator|full</code>, and 1-command <code>weft mcp setup --client claude --install</code>.</p>
+        </article>
+        <article class="card">
+          <h3>External MCP Client / Host</h3>
+          <p>Connect Figma, Google Stitch, Firecrawl, GitHub, Eikona, and Sonora via stdio or Streamable HTTP—with strict <code>env_allowlist</code> and Approve-Before-Apply confirmation cards.</p>
+        </article>
+        <article class="card">
+          <h3>Built-in Agent 2.0 + AAIF Skills</h3>
+          <p>True SSE token streaming across OpenAI, Anthropic, and Gemini, native Vision input, hot-reloaded <code>SKILL.md</code> directories, and 1-click landing into Prototype, Canvas, Doc, or Playbook.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="hub">
+      <h2>Weft Hub · Official Free .weftpack Starter Kits</h2>
+      <p class="sub">Download any MIT-licensed kit and import it via <code>weft pack import &lt;file&gt;</code> or drag-and-drop in Studio.</p>
+      <div class="grid-3" id="kits-grid"></div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <span>Weft · MIT Open Source · Local-First Creator Workbench</span>
+    <span><a href="https://github.com/yeisme/weft/blob/main/CHANGELOG.md" target="_blank" rel="noreferrer">Changelog</a> · <a href="https://github.com/yeisme/weft/tree/main/docs" target="_blank" rel="noreferrer">Docs</a></span>
+  </footer>
+
+  <script>
+    const RELEASE_BASE = 'https://github.com/yeisme/weft/releases/latest/download/';
+    const KITS = [
+      {
+        slug: 'saas-pricing-patterns',
+        title: 'SaaS Pricing Pattern Pack',
+        desc: '3-tier SaaS pricing layouts, contrast audit checklist, and warm-paper wireframe reference.',
+        tags: ['pricing', 'saas', 'wireframe']
+      },
+      {
+        slug: 'swiss-editorial-design-system',
+        title: 'Swiss Editorial DESIGN.md Kit',
+        desc: 'Warm-paper surface tokens, hairline border system, and vermilion signal accent palette.',
+        tags: ['design.md', 'tokens', 'swiss']
+      },
+      {
+        slug: 'indie-launch-kit',
+        title: 'Indie Hacker Launch Kit',
+        desc: '7-day launch sprint checklist, Show HN / Product Hunt playbook, and funnel diagram.',
+        tags: ['launch', 'gtm', 'checklist']
+      },
+      {
+        slug: 'design-engineer-mcp-pack',
+        title: 'Design-Engineer MCP Workflow Pack',
+        desc: 'Bidirectional MCP 2.5 + AAIF SKILL.md workflows bridging Claude, Cursor, Codex, and Figma.',
+        tags: ['mcp', 'skills', 'agent']
+      },
+      {
+        slug: 'bilingual-research-brief-kit',
+        title: 'Bilingual Research Brief Kit',
+        desc: 'EN/zh-CN competitive teardown matrix, executive summary template, and quadrant visual.',
+        tags: ['research', 'bilingual', 'template']
+      }
+    ];
+
+    const grid = document.getElementById('kits-grid');
+    KITS.forEach((k) => {
+      const el = document.createElement('article');
+      el.className = 'card';
+      el.innerHTML = `
+        <div>
+          <h3>${k.title}</h3>
+          <p style="margin-top:8px">${k.desc}</p>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div class="tag-row">${k.tags.map((t) => `<span class="tag">${t}</span>`).join('')}</div>
+          <div><a class="btn" href="${RELEASE_BASE}${k.slug}.weftpack">Download .weftpack</a></div>
+        </div>
+      `;
+      grid.appendChild(el);
+    });
+
+    document.getElementById('copy-install').addEventListener('click', async (e) => {
+      const cmd = document.getElementById('install-cmd').textContent;
+      try {
+        await navigator.clipboard.writeText(cmd);
+        e.target.textContent = 'Copied!';
+        setTimeout(() => (e.target.textContent = 'Copy install'), 1600);
+      } catch {}
+    });
+  </script>
+</body>
+</html>

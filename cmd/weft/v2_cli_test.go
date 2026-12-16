@@ -80,4 +80,22 @@ func TestCLIv2InitProjectTaskImportSkillAndCompletion(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "#compdef weft") {
 		t.Fatalf("completion zsh failed: code=%d out=%s err=%s", code, out, errOut)
 	}
+
+	// 7. weft mcp client presets / add / ls / rm
+	code, out, errOut = runCmd("mcp", "client", "presets", "--json")
+	if code != 0 || !strings.Contains(out, `"figma"`) {
+		t.Fatalf("mcp client presets failed: code=%d out=%s err=%s", code, out, errOut)
+	}
+	code, out, errOut = runCmd("mcp", "client", "add", "--preset", "figma", "--json")
+	if code != 0 || !strings.Contains(out, `"id": "figma"`) {
+		t.Fatalf("mcp client add failed: code=%d out=%s err=%s", code, out, errOut)
+	}
+	code, out, errOut = runCmd("mcp", "client", "ls", "--json")
+	if code != 0 || !strings.Contains(out, `"figma"`) {
+		t.Fatalf("mcp client ls failed: code=%d out=%s err=%s", code, out, errOut)
+	}
+	code, out, errOut = runCmd("mcp", "client", "rm", "figma")
+	if code != 0 || !strings.Contains(out, "removed external MCP client figma") {
+		t.Fatalf("mcp client rm failed: code=%d out=%s err=%s", code, out, errOut)
+	}
 }
