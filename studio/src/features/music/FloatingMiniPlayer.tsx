@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
+import { UNSAFE_LocationContext } from 'react-router-dom'
 import { Captions, ListMusic, Mic2, Pause, Play, SkipForward, X, type LucideIcon } from 'lucide-react'
 import { Tooltip } from '../../components/ui/Tooltip'
 import { useDockStack } from '../../components/ui/useDockStack'
@@ -71,6 +72,9 @@ export function FloatingMiniPlayer({ liftForAgentBar = false, anchorLeft = false
   const [miniLyrics, setMiniLyrics] = useState(loadMiniLyricsEnabled)
   const dock = useDockStack({ floatingAgentVisible: liftForAgentBar })
 
+  const locCtx = useContext(UNSAFE_LocationContext)
+  const onMusicPage = Boolean(locCtx?.location?.pathname?.startsWith('/music'))
+
   // The full-screen sheet owns the controls while it is open.
   if (!track || sheetOpen) return null
 
@@ -93,7 +97,7 @@ export function FloatingMiniPlayer({ liftForAgentBar = false, anchorLeft = false
   // shell's own padding (`pb-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom))]`), so the
   // capsule must NOT add a second inset here — it would float above the home indicator.
 
-  if (dock.miniPlayer.island) {
+  if (dock.miniPlayer.island || (onMusicPage && liftForAgentBar)) {
     return (
       <button
         type="button"

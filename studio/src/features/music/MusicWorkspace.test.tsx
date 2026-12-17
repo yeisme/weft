@@ -1751,7 +1751,7 @@ describe('Phase 2B · Listen Now hero', () => {
 
     const play = screen.getByTestId('listen-now-play')
     expect(play.className).toContain('bg-[var(--accent)]')
-    expect(play.className).toContain('h-14')
+    expect(play.className).toContain('h-9')
 
     // The hero play button is the only --accent-filled surface on the first screen.
     const accentFills = [...container.querySelectorAll('[class*="bg-[var(--accent)]"]')]

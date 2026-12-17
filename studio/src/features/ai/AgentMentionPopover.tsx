@@ -295,9 +295,9 @@ export function AgentMentionPopover({
       const vh = window.innerHeight || 800
       const hasBox = rect.width > 0 && rect.height > 0
       const maxViewportW = Math.max(220, vw - 16)
-      const width = hasBox
-        ? Math.min(480, Math.max(Math.min(180, maxViewportW), rect.width), maxViewportW)
-        : Math.min(380, maxViewportW)
+      const isSlashWide = trigger?.mode === 'slash' && vw >= 768
+      const desiredW = isSlashWide ? Math.min(640, maxViewportW) : Math.min(480, Math.max(Math.min(180, maxViewportW), rect.width), maxViewportW)
+      const width = hasBox ? desiredW : Math.min(isSlashWide ? 600 : 380, maxViewportW)
       const rawLeft = hasBox ? Math.min(rect.left, Math.max(rect.left, rect.right - width)) : 16
       const left = Math.max(8, Math.min(rawLeft, Math.max(8, vw - width - 8)))
       const canPlaceTop = !hasBox || rect.top >= 240
@@ -325,7 +325,7 @@ export function AgentMentionPopover({
       window.removeEventListener('resize', syncPos)
       window.removeEventListener('scroll', syncPos, true)
     }
-  }, [anchorRef, isOpen, placement, textareaRef, value])
+  }, [anchorRef, isOpen, placement, textareaRef, trigger?.mode, value])
 
   if (!isOpen || !trigger) return null
 

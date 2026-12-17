@@ -26,6 +26,7 @@ import {
 import { WeftIconDisplay } from '../../components/icons/IconPicker'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { type TranslatorFn } from '../../i18n'
+import { SlashCommandPreview } from './SlashCommandPreview'
 import {
   type AgentComposerTrigger,
   type AgentMentionItem,
@@ -255,67 +256,72 @@ export function AgentMentionResults({
     )
   }
 
+  const activeSlashItem = slashItems[safeIndex]
+
   return (
-    <>
-      <div className="mb-1.5 flex items-center gap-1 px-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
-        <Slash className="h-3 w-3 text-[var(--signal)]" />
-        <span>{t('agentBar.slashTitle')}</span>
-      </div>
-      <div className="max-h-56 space-y-0.5 overflow-y-auto pr-0.5">
-        {skillsError && (
-          <div
-            data-testid="agent-slash-query-error"
-            role="status"
-            className="mb-1 flex items-center gap-2 px-2 py-2 text-[11px] text-[var(--danger)]"
-          >
-            <span className="min-w-0 flex-1">{t('ai.dataUnavailable')}</span>
-            <button
-              type="button"
-              className="cursor-pointer font-medium underline underline-offset-2"
-              onClick={retrySkills}
+    <div className="grid grid-cols-1 md:grid-cols-[1.15fr_0.85fr] md:gap-2">
+      <div className="min-w-0">
+        <div className="mb-1.5 flex items-center gap-1 px-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
+          <Slash className="h-3 w-3 text-[var(--signal)]" />
+          <span>{t('agentBar.slashTitle')}</span>
+        </div>
+        <div className="max-h-56 space-y-0.5 overflow-y-auto pr-0.5">
+          {skillsError && (
+            <div
+              data-testid="agent-slash-query-error"
+              role="status"
+              className="mb-1 flex items-center gap-2 px-2 py-2 text-[11px] text-[var(--danger)]"
             >
-              {t('ai.retryData')}
-            </button>
-          </div>
-        )}
-        {slashItems.length === 0 ? (
-          <div className="py-4 text-center text-[11px] text-[var(--ink-3)]">
-            {t('agentBar.noMatches')}
-          </div>
-        ) : (
-          slashItems.map((item, idx) => (
-            <button
-              key={item.id}
-              type="button"
-              role="option"
-              aria-selected={idx === safeIndex}
-              data-testid={`agent-slash-option-${item.id}`}
-              onMouseEnter={() => onHover(idx)}
-              onClick={() => applySlash(item, trigger)}
-              className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-[9px] px-2 py-1.5 text-left transition-colors ${
-                idx === safeIndex
-                  ? 'bg-[var(--bg-active)] text-[var(--ink)]'
-                  : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)]'
-              }`}
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)]">
-                  {renderSlashCommandIcon(item)}
+              <span className="min-w-0 flex-1">{t('ai.dataUnavailable')}</span>
+              <button
+                type="button"
+                className="cursor-pointer font-medium underline underline-offset-2"
+                onClick={retrySkills}
+              >
+                {t('ai.retryData')}
+              </button>
+            </div>
+          )}
+          {slashItems.length === 0 ? (
+            <div className="py-4 text-center text-[11px] text-[var(--ink-3)]">
+              {t('agentBar.noMatches')}
+            </div>
+          ) : (
+            slashItems.map((item, idx) => (
+              <button
+                key={item.id}
+                type="button"
+                role="option"
+                aria-selected={idx === safeIndex}
+                data-testid={`agent-slash-option-${item.id}`}
+                onMouseEnter={() => onHover(idx)}
+                onClick={() => applySlash(item, trigger)}
+                className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-[9px] px-2 py-1.5 text-left transition-colors ${
+                  idx === safeIndex
+                    ? 'bg-[var(--bg-active)] text-[var(--ink)]'
+                    : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)]'
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)]">
+                    {renderSlashCommandIcon(item)}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium text-[var(--ink)]">{item.label}</span>
+                    {item.description && (
+                      <span className="block truncate text-[10px] text-[var(--ink-3)]">
+                        {item.description}
+                      </span>
+                    )}
+                  </span>
                 </span>
-                <span className="min-w-0">
-                  <span className="block truncate font-medium text-[var(--ink)]">{item.label}</span>
-                  {item.description && (
-                    <span className="block truncate text-[10px] text-[var(--ink-3)]">
-                      {item.description}
-                    </span>
-                  )}
-                </span>
-              </span>
-              <span className="shrink-0 font-mono text-[10px] text-[var(--ink-3)]">{item.command}</span>
-            </button>
-          ))
-        )}
+                <span className="shrink-0 font-mono text-[10px] text-[var(--ink-3)]">{item.command}</span>
+              </button>
+            ))
+          )}
+        </div>
       </div>
-    </>
+      <SlashCommandPreview item={activeSlashItem} />
+    </div>
   )
 }

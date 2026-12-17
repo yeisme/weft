@@ -71,7 +71,7 @@ export function LibraryColorRibbon({ query, onChangeQuery }: LibraryColorRibbonP
     }`
 
   return (
-    <div data-testid="library-color-ribbon" data-open={open ? 'true' : undefined} className="mx-5 mt-2 shrink-0">
+    <div data-testid="library-color-ribbon" data-open={open ? 'true' : undefined} className="relative inline-flex shrink-0 items-center">
       <div className="flex items-center gap-2">
         <button
           type="button"
@@ -120,7 +120,7 @@ export function LibraryColorRibbon({ query, onChangeQuery }: LibraryColorRibbonP
           id="library-color-spectrum"
           role="group"
           aria-label={g('ribbon.toggle')}
-          className="mt-2 flex items-center overflow-x-auto rounded-[10px] bg-[var(--bg-surface)] px-2 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="absolute left-0 top-full z-[var(--z-nested-popover)] mt-1.5 flex min-w-[320px] max-w-[min(640px,92vw)] items-center overflow-x-auto rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2.5 py-2 shadow-[var(--shadow-popover)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {facetsQuery.isError && (
             <div

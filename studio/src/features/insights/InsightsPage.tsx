@@ -34,6 +34,7 @@ import { InsightsFunnelSection } from './InsightsFunnelSection'
 import { InsightsGoalCard } from './InsightsGoalCard'
 import { InsightsKpiRow } from './InsightsKpiRow'
 import { InsightsTelemetrySection } from './InsightsTelemetrySection'
+import { InsightsWorkLineageSection } from './InsightsWorkLineageSection'
 import { useInsightsCopyT } from './insightsCopy'
 import { StudioPulseSection } from './StudioPulseSection'
 import { HorizontalBarList } from './SvgCharts'
@@ -274,6 +275,14 @@ export function InsightsPage() {
       <div className="space-y-7">
         {/* 1. Studio Pulse — what happened across every workspace. */}
         {data.studio_pulse && <StudioPulseSection pulse={data.studio_pulse} />}
+
+        {/* 1b. Work Lineage & clickable @Entity links */}
+        <InsightsWorkLineageSection
+          projects={projectsQuery.data?.items ?? []}
+          tasks={tasksQuery.data?.items ?? []}
+          onOpenProject={(pid) => navigate(`/build/${encodeURIComponent(pid)}`)}
+          onOpenTasks={() => navigate('/tasks')}
+        />
 
         {/* 2. KPI row — the four headline numbers. */}
         <section data-testid="insights-kpi-section" className="space-y-3">

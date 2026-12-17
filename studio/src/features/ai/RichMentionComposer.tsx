@@ -8,15 +8,28 @@ import { detectAgentTrigger } from './agentMentionData'
 import { mergeEntities, splitEntityText, type AttachedEntity } from './agentEntities'
 import { ComposerInlineMirror, hasInlineHighlights } from './ComposerInlineMirror'
 import { ContextBudgetMeter } from './ContextBudgetMeter'
+import { useComposerHistory } from './useComposerHistory'
+
+function entityHoverAnimClass(entity: AttachedEntity): string {
+  if (entity.mediaKind === 'audio') return 'weft-pill-anim-audio'
+  if (entity.mediaKind === 'image' || entity.mediaKind === 'video') return 'weft-pill-anim-image'
+  if (entity.kind === 'task') return 'weft-pill-anim-task'
+  if (entity.kind === 'topic') return 'weft-pill-anim-topic'
+  if (entity.kind === 'project') return 'weft-pill-anim-project'
+  if (entity.kind === 'tag') return 'weft-pill-anim-tag'
+  return 'weft-pill-anim-image'
+}
 
 export function EntityPill({ entity, onRemove }: { entity: AttachedEntity; onRemove?: () => void }) {
   const { t } = useI18n()
   const [failed, setFailed] = useState(false)
   const useThumb = Boolean(entity.thumbUrl) && !failed && (entity.mediaKind === 'image' || !entity.mediaKind)
+  const animClass = entityHoverAnimClass(entity)
   return (
     <span
       title={entity.subtitle || entity.title}
-      className="inline-flex max-w-[180px] shrink-0 items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-well)] px-2 py-0.5 align-middle text-[10.5px] text-[var(--ink)]"
+      data-entity-kind={entity.mediaKind || entity.kind}
+      className={`inline-flex max-w-[180px] shrink-0 items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-0.5 align-middle text-[10.5px] text-[var(--ink)] shadow-xs ${animClass}`}
     >
       {useThumb ? (
         <img
@@ -137,6 +150,10 @@ export function RichMentionComposer({
   const [scrollTop, setScrollTop] = useState(0)
   const normalized = useMemo(() => extractReferences(value), [value])
   const inlineActive = useMemo(() => hasInlineHighlights(normalized.text, entities), [normalized.text, entities])
+  const history = useComposerHistory(normalized.text, entities, (snap) => {
+    onChange(snap.value)
+    onEntities(snap.entities)
+  })
 
   // External context actions can also prefill a legacy reference.
   useEffect(() => {
@@ -211,6 +228,13 @@ export function RichMentionComposer({
           }}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || e.keyCode === 229) return
+            if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'z') {
+              const handled = e.shiftKey ? history.redo() : history.undo()
+              if (handled) {
+                e.preventDefault()
+                return
+              }
+            }
             const { selectionStart, selectionEnd } = e.currentTarget
             if (e.key === 'Backspace' && selectionStart === selectionEnd && selectionStart > 0 && entities.length > 0) {
               const before = normalized.text.slice(0, selectionStart)

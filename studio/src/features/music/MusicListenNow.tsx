@@ -105,29 +105,29 @@ export function MusicListenNow({
     <section
       data-testid="music-listen-now"
       aria-label={t('listenNow')}
-      className="px-4 pb-6 md:px-8"
+      className="px-4 pb-3 md:px-8"
     >
       <div
         data-testid="music-soundstage"
         className="overflow-hidden rounded-[var(--radius-stage)] border border-[var(--line)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)]"
       >
-        <div style={tonalStyle(accentColor)} className="music-tonal-hero relative p-4 md:p-6">
+        <div style={tonalStyle(accentColor)} className="music-tonal-hero relative p-3 md:p-4">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute -right-12 -top-16 h-56 w-56 rounded-full opacity-25 blur-3xl"
             style={{ backgroundColor: 'var(--music-accent, var(--accent))' }}
           />
 
-          <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end">
+          <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center">
             <MusicCoverArt
               coverUrl={coverUrl}
               accentColor={accentColor}
               seed={active?.asset_id ?? heroTitle}
               peaks={active?.waveform_peaks}
-              size="lg"
+              size="md"
               playing={isCurrent && playing}
               loading="eager"
-              className="h-28 w-28 shrink-0 rounded-[var(--radius-art)] shadow-[var(--shadow-card)] sm:h-36 sm:w-36 md:h-[164px] md:w-[164px]"
+              className="h-16 w-16 shrink-0 rounded-[10px] shadow-[var(--shadow-card)] sm:h-20 sm:w-20"
             />
 
             <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -158,7 +158,7 @@ export function MusicListenNow({
                 )}
               </div>
 
-              <h2 className="truncate text-[length:var(--text-hero)] font-semibold leading-tight tracking-[-0.02em] text-[var(--ink)]">
+              <h2 className="truncate text-lg font-semibold leading-tight tracking-[-0.02em] text-[var(--ink)]">
                 {heroTitle}
               </h2>
               {heroMeta.length > 0 && (
@@ -191,7 +191,7 @@ export function MusicListenNow({
                       : `${t17('play')} ${heroTitle}`
                   }
                   onClick={() => (isCurrent ? togglePlay() : playFeatured(false))}
-                  className="inline-flex h-14 shrink-0 items-center gap-2 rounded-full bg-[var(--accent)] px-6 text-sm font-semibold text-[var(--accent-fg)] shadow-[var(--shadow-card)] transition-transform active:scale-[0.98]"
+                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-xs font-semibold text-[var(--accent-fg)] shadow-[var(--shadow-card)] transition-transform active:scale-[0.98]"
                 >
                   {isCurrent && playing ? (
                     <Pause className="h-4 w-4 fill-current" />

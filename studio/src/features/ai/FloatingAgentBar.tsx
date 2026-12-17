@@ -15,7 +15,7 @@ import { runAgentSlashCommand, saveMarkdownNoteToCanvas } from './canvasNoteHelp
 import { DispatchConfirmBar } from './DispatchConfirmBar'
 import { collectLiveWorkspaceContext, sendAgentPrompt, stopAgentTurn, useSelectedAssetPreview } from './FloatingAgentIslandParts'
 import { FloatingContextChip, FloatingQuickIntents } from './FloatingContextChip'
-import { RichMentionComposer } from './RichMentionComposer'
+import { EntityPill, RichMentionComposer } from './RichMentionComposer'
 import { useComposerDropZone } from './useComposerDropZone'
 import { useFloatingDraft } from './useFloatingDraft'
 export function FloatingAgentBar({ activeQuery }: { activeQuery?: string }) {
@@ -245,12 +245,26 @@ export function FloatingAgentBar({ activeQuery }: { activeQuery?: string }) {
           }
           if (!target.closest('textarea')) inputRef.current?.focus()
         }}
-        className={`pointer-events-auto relative flex w-full max-w-[660px] flex-col border transition-[border-color,box-shadow,border-radius] duration-200 ${
+        className={`pointer-events-auto relative flex w-full max-w-[540px] flex-col border transition-[border-color,box-shadow,border-radius] duration-200 ${
           twoTier
             ? 'gap-1.5 rounded-2xl border-[var(--line-strong)] bg-[var(--bg-surface)] px-3 pt-2 pb-2 shadow-[var(--shadow-float)]'
             : 'rounded-full weft-glass-float border-[var(--line)] px-3 py-1.5 hover:border-[var(--line-strong)]'
         } ${dropZone.isDragOver ? 'ring-2 ring-[var(--signal)] border-[var(--signal)] shadow-[var(--shadow-float)]' : ''}`}
       >
+        {draft.entities.length > 0 && (
+          <div
+            data-testid="floating-entity-island"
+            className="pointer-events-auto absolute -top-9 left-2 right-2 flex max-w-full flex-wrap items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {draft.entities.map((ent, idx) => (
+              <EntityPill
+                key={`island-${ent.kind}:${ent.id}`}
+                entity={ent}
+                onRemove={() => draft.setEntities(draft.entities.filter((_, i) => i !== idx))}
+              />
+            ))}
+          </div>
+        )}
         {dropZone.isDragOver && (
           <div
             data-testid="floating-drop-overlay"
@@ -277,35 +291,20 @@ export function FloatingAgentBar({ activeQuery }: { activeQuery?: string }) {
 
         {twoTier && (
           <AgentComposerTopRail
-            textareaRef={inputRef}
-            value={draft.input}
-            onChange={draft.setInput}
-            entities={draft.entities}
-            onEntities={draft.setEntities}
-            disabled={daemonReadonly || agentsQuery.isError}
-            testIdPrefix="floating"
-            leadingIcon={agentIcon}
+            textareaRef={inputRef} value={draft.input} onChange={draft.setInput}
+            entities={[]} onEntities={draft.setEntities}
+            disabled={daemonReadonly || agentsQuery.isError} testIdPrefix="floating" leadingIcon={agentIcon}
             contextSlot={
               <FloatingContextChip
-                selectedAssetTitle={selectedAssetTitle}
-                selectedAssetThumbUrl={selectedAssetThumbUrl}
-                routeProjectId={draft.routeProjectId}
-                currentTrack={draft.currentTrack}
-                dismissed={draft.contextDismissed}
-                onDismiss={draft.dismissContext}
+                selectedAssetTitle={selectedAssetTitle} selectedAssetThumbUrl={selectedAssetThumbUrl}
+                routeProjectId={draft.routeProjectId} currentTrack={draft.currentTrack}
+                dismissed={draft.contextDismissed} onDismiss={draft.dismissContext}
               />
             }
-            selectedSkillSlug={draft.selectedSkillSlug}
-            onClearSkill={() => draft.setSelectedSkillSlug(null)}
-            enabledAgents={enabledAgents}
-            currentAgentId={currentAgent?.id}
-            onSelectAgent={setActiveAgentId}
-            onOpenDrawer={() => revealAiDrawer('thread')}
-            onTriggerReopen={() => setReopenKey((n) => n + 1)}
-            onInsertPrompt={(text) => {
-              draft.setInput(draft.input.trim() ? `${draft.input.trim()}\n${text}` : text)
-              inputRef.current?.focus()
-            }}
+            selectedSkillSlug={draft.selectedSkillSlug} onClearSkill={() => draft.setSelectedSkillSlug(null)}
+            enabledAgents={enabledAgents} currentAgentId={currentAgent?.id} onSelectAgent={setActiveAgentId}
+            onOpenDrawer={() => revealAiDrawer('thread')} onTriggerReopen={() => setReopenKey((n) => n + 1)}
+            onInsertPrompt={(text) => { draft.setInput(draft.input.trim() ? `${draft.input.trim()}\n${text}` : text); inputRef.current?.focus() }}
           />
         )}
 
@@ -325,12 +324,8 @@ export function FloatingAgentBar({ activeQuery }: { activeQuery?: string }) {
           )}
 
           <RichMentionComposer
-            textareaRef={inputRef}
-            anchorRef={containerRef}
-            reopenKey={reopenKey}
-            entities={draft.entities}
-            onEntities={draft.setEntities}
-            hideInlineEntities={twoTier}
+            textareaRef={inputRef} anchorRef={containerRef} reopenKey={reopenKey}
+            entities={draft.entities} onEntities={draft.setEntities} hideInlineEntities
             onRemoveContext={!draft.contextDismissed && draft.selectedAssetId ? draft.dismissContext : undefined}
             onOpenChange={draft.setMentionOpen}
             onSelectSlash={handleSelectSlash}

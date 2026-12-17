@@ -1140,8 +1140,18 @@
     transform: none;
   }
   .weft-page-sheet[data-turn-dir="next"],
-  .weft-page-sheet[data-turn-dir="prev"] {
-    animation: none;
+  .weft-page-sheet[data-turn-dir="prev"],
+  .weft-pill-anim-image,
+  .weft-pill-anim-audio,
+  .weft-pill-anim-task,
+  .weft-pill-anim-topic,
+  .weft-pill-anim-project,
+  .weft-pill-anim-tag,
+  .weft-slash-demo-pop,
+  .weft-slash-demo-bar {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
   }
 
   .weft-popover-enter,
@@ -1426,4 +1436,47 @@
 
 .weft-page-sheet[data-turn-dir="prev"] {
   animation: weft-page-turn-prev var(--dur-fast, 180ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+/* Per-kind @ mention pill micro-animations & Slash preview motion */
+@keyframes weft-pill-hop {
+  0%, 100% { transform: translateY(0); }
+  45% { transform: translateY(-3px) scale(1.04); }
+}
+
+@keyframes weft-pill-audio-wave {
+  0%, 100% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(-2.5px) scale(1.05); }
+  70% { transform: translateY(-1px) scale(0.98); }
+}
+
+@keyframes weft-slash-pop {
+  from { opacity: 0; transform: translateY(5px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.weft-pill-anim-image,
+.weft-pill-anim-audio,
+.weft-pill-anim-task,
+.weft-pill-anim-topic,
+.weft-pill-anim-project,
+.weft-pill-anim-tag {
+  transition: transform var(--dur-micro, 140ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)),
+              box-shadow var(--dur-micro, 140ms) ease;
+}
+
+.weft-pill-anim-image:hover { transform: translateY(-2.5px) rotate(-1.8deg); box-shadow: var(--shadow-card-hover); }
+.weft-pill-anim-audio:hover { animation: weft-pill-audio-wave 360ms ease-in-out; }
+.weft-pill-anim-task:hover { transform: translateY(-2px) scale(1.04); }
+.weft-pill-anim-topic:hover { animation: weft-pill-hop 320ms ease-out; }
+.weft-pill-anim-project:hover { transform: translateY(-2.5px) rotate(1.5deg); box-shadow: var(--shadow-card-hover); }
+.weft-pill-anim-tag:hover { transform: translateY(-2px) scale(1.06); }
+
+.weft-slash-demo-pop {
+  animation: weft-slash-pop 240ms var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.weft-slash-demo-bar {
+  transform-origin: bottom;
+  animation: weft-slash-pop 280ms var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }

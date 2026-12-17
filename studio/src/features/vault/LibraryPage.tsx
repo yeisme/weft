@@ -220,9 +220,11 @@ export function LibraryPage() {
         )
       ) : (
         <>
-          <LibraryColorRibbon query={query} onChangeQuery={(q) => updateUrl({ q })} />
           <div className="mx-5 mt-2 flex flex-wrap items-center justify-between gap-2">
-            <LibraryStatsStrip items={items} />
+            <div className="flex flex-wrap items-center gap-1.5">
+              <LibraryColorRibbon query={query} onChangeQuery={(q) => updateUrl({ q })} />
+              <LibraryStatsStrip items={items} />
+            </div>
             <LibraryToolbarControls
               layoutMode={layoutMode}
               onChangeLayoutMode={handleChangeLayoutMode}

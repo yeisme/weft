@@ -51,13 +51,13 @@ export function LibraryStatsStrip({ items }: LibraryStatsStripProps) {
   }
 
   return (
-    <div data-testid="library-stats-strip" className="inline-flex flex-wrap items-center gap-1.5">
+    <div data-testid="library-stats-strip" className="relative inline-flex items-center">
       <button
         type="button"
         data-testid="library-stats-toggle"
         aria-expanded={open}
         onClick={toggle}
-        className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--bg-surface)] px-2.5 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+        className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
       >
         <BarChart3 className="h-3 w-3 text-[var(--ink-3)]" />
         <span>{v('stats.toggle')}</span>
@@ -70,7 +70,7 @@ export function LibraryStatsStrip({ items }: LibraryStatsStripProps) {
       {open && (
         <div
           data-testid="library-stats-breakdown"
-          className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-[10.5px] text-[var(--ink-2)]"
+          className="absolute left-0 top-full z-[var(--z-nested-popover)] mt-1.5 inline-flex w-max max-w-[90vw] flex-wrap items-center gap-1.5 rounded-[10px] border border-[var(--line-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-[11px] text-[var(--ink-2)] shadow-[var(--shadow-popover)]"
         >
           <span className="font-mono tabular-nums">{v('stats.items', { count: stats.total })}</span>
           <span className="text-[var(--line-strong)]">·</span>

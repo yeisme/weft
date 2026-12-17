@@ -17,6 +17,7 @@ import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
 import { useUIStore } from '../../state/ui'
 import { ResearchWatchModal } from './ResearchWatchModal'
 import { TopicBentoCard } from './TopicBentoCard'
+import { TopicsKanbanView } from './TopicsKanbanView'
 import {
   loadTopicWatchCadence,
   saveTopicWatchCadence,
@@ -38,6 +39,7 @@ export function TopicsPage() {
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const pushToast = useUIStore((s) => s.pushToast)
 
+  const [viewKind, setViewKind] = useState<'bento' | 'kanban'>('bento')
   const [gridCols, setGridCols] = useState<'2' | '3' | '4'>('3')
   const [aspectMode, setAspectMode] = useState<MoodboardAspect>('auto')
   const [cadenceOverrides, setCadenceOverrides] = useState<Record<string, TopicWatchCadence>>({})
@@ -215,28 +217,11 @@ export function TopicsPage() {
           toolbar={
             topics.length > 0 ? (
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <SegmentedPill<'2' | '3' | '4'>
-                  value={gridCols}
-                  onChange={setGridCols}
-                  size="xs"
-                  ariaLabel={m20t('topics.gridColsAria')}
-                  options={[
-                    { value: '2', label: m20t('topics.gridCols2'), testId: 'topics-cols-2' },
-                    { value: '3', label: m20t('topics.gridCols3'), testId: 'topics-cols-3' },
-                    { value: '4', label: m20t('topics.gridCols4'), testId: 'topics-cols-4' },
-                  ]}
-                />
-                <SegmentedPill<MoodboardAspect>
-                  value={aspectMode}
-                  onChange={setAspectMode}
-                  size="xs"
-                  ariaLabel={m20t('topics.aspectAria')}
-                  options={[
-                    { value: 'square', label: m20t('topics.aspectSquare'), testId: 'topics-aspect-square' },
-                    { value: 'wide', label: m20t('topics.aspectWide'), testId: 'topics-aspect-wide' },
-                    { value: 'auto', label: m20t('topics.aspectAuto'), testId: 'topics-aspect-auto' },
-                  ]}
-                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <SegmentedPill<'bento' | 'kanban'> value={viewKind} onChange={setViewKind} size="xs" ariaLabel="Topics View" options={[{ value: 'bento', label: '画廊', testId: 'topics-view-bento' }, { value: 'kanban', label: '泳道排期', testId: 'topics-view-kanban' }]} />
+                  {viewKind === 'bento' && <SegmentedPill<'2' | '3' | '4'> value={gridCols} onChange={setGridCols} size="xs" ariaLabel={m20t('topics.gridColsAria')} options={[{ value: '2', label: m20t('topics.gridCols2'), testId: 'topics-cols-2' }, { value: '3', label: m20t('topics.gridCols3'), testId: 'topics-cols-3' }, { value: '4', label: m20t('topics.gridCols4'), testId: 'topics-cols-4' }]} />}
+                </div>
+                {viewKind === 'bento' && <SegmentedPill<MoodboardAspect> value={aspectMode} onChange={setAspectMode} size="xs" ariaLabel={m20t('topics.aspectAria')} options={[{ value: 'square', label: m20t('topics.aspectSquare'), testId: 'topics-aspect-square' }, { value: 'wide', label: m20t('topics.aspectWide'), testId: 'topics-aspect-wide' }, { value: 'auto', label: m20t('topics.aspectAuto'), testId: 'topics-aspect-auto' }]} />}
               </div>
             ) : undefined
           }
@@ -270,6 +255,14 @@ export function TopicsPage() {
                       variant: 'secondary',
                     }
               }
+            />
+          ) : viewKind === 'kanban' ? (
+            <TopicsKanbanView
+              topics={topics}
+              taskStatsByTopic={new Map(Array.from(taskStatsByTopic.entries()).map(([k, v]) => [k, { total: v.total, done: Math.max(0, v.total - v.open) }]))}
+              readOnly={daemonReadonly}
+              onOpenTopic={openTopic}
+              onCreateTopic={() => setTopicModal({ open: true, topic: null })}
             />
           ) : (
             <div

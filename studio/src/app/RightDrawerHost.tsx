@@ -223,7 +223,7 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
   const handleFilterField = (field: 'tag' | 'color', val: string) =>
     navigate(buildLibraryUrl({ ...urlParams, q: toggleQueryPredicate(urlParams.q ?? '', field, val) }))
   const isPinned = rightDrawerMode === 'pinned' && inspectorOpen
-  const showPinnedRail = isPinned && (detailsIsPanel || inspectorTab === 'ai')
+  const showPinnedRail = isPinned
 
   const renderDrawerBody = () => (
     <div className="min-h-0 flex-1 overflow-hidden">

@@ -1,24 +1,33 @@
 import { useMemo } from 'react'
-import { ChevronDown, Star, Tag as TagIcon } from 'lucide-react'
+import { ChevronDown, Hash, Star, Tag as TagIcon } from 'lucide-react'
 import type { TagWithPreviewDTO } from '../../api/endpoints/tags'
 import { useM18SpacesT } from '../../i18n/m18SpacesCopy'
 
 const MAX_CLOUD_ITEMS = 48
 const PHONE_VISIBLE_ITEMS = 24
 
-/**
- * Usage-count quintile → (font size px, font weight class, tracking class).
- * Highest quintile first. Weight steps alongside size so the top tags read as
- * anchors even at small viewport widths where the 20px step is clamped.
- */
 const QUINTILE_STYLES = [
-  { size: 20, weight: 'font-semibold', tracking: 'tracking-tight' },
-  { size: 16, weight: 'font-semibold', tracking: 'tracking-tight' },
-  { size: 14, weight: 'font-medium', tracking: 'tracking-normal' },
-  { size: 13, weight: 'font-medium', tracking: 'tracking-normal' },
-  { size: 12, weight: 'font-normal', tracking: 'tracking-normal' },
+  { size: 19, weight: 'font-semibold', tracking: 'tracking-tight', pad: 'px-3 py-1' },
+  { size: 16, weight: 'font-semibold', tracking: 'tracking-tight', pad: 'px-2.5 py-0.5' },
+  { size: 14, weight: 'font-medium', tracking: 'tracking-normal', pad: 'px-2.5 py-0.5' },
+  { size: 13, weight: 'font-medium', tracking: 'tracking-normal', pad: 'px-2 py-0.5' },
+  { size: 12, weight: 'font-normal', tracking: 'tracking-normal', pad: 'px-2 py-0.5' },
 ] as const
 const QUINTILE_STOPS = [0.2, 0.4, 0.6, 0.8] as const
+
+const HARMONIC_TONES = [
+  'bg-[var(--signal-bg)] text-[var(--signal)] border-[var(--signal-border,rgba(217,93,57,0.28))]',
+  'bg-[var(--ok-bg)] text-[var(--ok)] border-[var(--ok-border,rgba(31,122,76,0.28))]',
+  'bg-[var(--star-bg)] text-[var(--star)] border-[var(--star-border,rgba(180,120,24,0.28))]',
+  'bg-[var(--bg-surface)] text-[var(--ink)] border-[var(--line-strong)]',
+  'bg-[var(--bg-well)] text-[var(--ink-2)] border-[var(--line)]',
+] as const
+
+function hashToneIndex(key: string): number {
+  let h = 0
+  for (let i = 0; i < key.length; i += 1) h = (h * 31 + key.charCodeAt(i)) >>> 0
+  return h % HARMONIC_TONES.length
+}
 
 export interface TagCloudProps {
   items: TagWithPreviewDTO[]
@@ -56,7 +65,7 @@ export function TagCloud({ items, open, onToggle, onSelectTag, onFocusTag }: Tag
   if (displayed.length === 0) return null
 
   return (
-    <div data-testid="tags-cloud" className="mb-3">
+    <div data-testid="tags-cloud" className="mb-4">
       <button
         type="button"
         data-testid="tags-cloud-toggle"
@@ -75,13 +84,17 @@ export function TagCloud({ items, open, onToggle, onSelectTag, onFocusTag }: Tag
       </button>
 
       {open && (
-        <nav aria-label={spt('tagCloudAria')} className="mt-2">
+        <nav
+          aria-label={spt('tagCloudAria')}
+          className="mt-2 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]/80 p-3.5 shadow-xs"
+        >
           <ul
             data-testid="tags-cloud-list"
-            className="flex flex-wrap items-center gap-x-2 gap-y-1.5"
+            className="flex flex-wrap items-center justify-center gap-2"
           >
             {displayed.map((tag, index) => {
               const style = styleFor(tag.count)
+              const toneClass = HARMONIC_TONES[hashToneIndex(tag.key)]
               return (
                 <li
                   key={tag.key}
@@ -97,27 +110,35 @@ export function TagCloud({ items, open, onToggle, onSelectTag, onFocusTag }: Tag
                     style={{
                       fontSize: `${style.size}px`,
                       lineHeight: 1.2,
+                      ...(tag.color
+                        ? {
+                            borderColor: `${tag.color}55`,
+                            backgroundColor: `${tag.color}18`,
+                          }
+                        : undefined),
                     }}
-                    className={`group/cloud inline-flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 -my-0.5 transition-[color,background-color] duration-[var(--dur-micro)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)] motion-reduce:transition-none cursor-pointer ${style.weight} ${style.tracking}`}
+                    className={`weft-pill-anim-tag group/cloud inline-flex items-center gap-1.5 rounded-full border ${style.pad} ${toneClass} hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)] cursor-pointer ${style.weight} ${style.tracking}`}
                   >
-                    {tag.color && (
+                    {tag.color ? (
                       <span
                         aria-hidden="true"
-                        className="h-[0.55em] w-[0.55em] shrink-0 rounded-full border border-[var(--line-strong)]"
+                        className="h-[0.55em] w-[0.55em] shrink-0 rounded-full"
                         style={{ backgroundColor: tag.color }}
                       />
+                    ) : (
+                      <Hash aria-hidden className="h-[0.7em] w-[0.7em] shrink-0 opacity-60" />
                     )}
                     {tag.pinned && (
                       <Star
                         aria-hidden
-                        className="h-[0.62em] w-[0.62em] shrink-0 fill-current text-[var(--star)] opacity-90"
+                        className="h-[0.65em] w-[0.65em] shrink-0 fill-current text-[var(--star)]"
                       />
                     )}
                     <span className="inline-flex items-baseline">
                       <span>{`#${tag.key}`}</span>
                       <span
                         aria-hidden
-                        className="ml-1 font-mono text-[11px] font-normal tabular-nums text-[var(--ink-3)] transition-colors group-hover/cloud:text-[var(--ink-2)]"
+                        className="ml-1.5 rounded-full bg-[var(--bg-canvas)]/70 px-1.5 py-0.2 font-mono text-[10.5px] font-normal tabular-nums text-[var(--ink-2)]"
                       >
                         {tag.count}
                       </span>
