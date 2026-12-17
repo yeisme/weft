@@ -1,12 +1,15 @@
 package httpapi
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -18,7 +21,7 @@ import (
 
 const (
 	defaultOneTimeTokenTTL = 10 * time.Minute
-	defaultSessionTTL      = 24 * time.Hour
+	defaultSessionTTL      = 30 * 24 * time.Hour
 )
 
 type loginToken struct {
@@ -32,13 +35,15 @@ type AuthManager struct {
 	loginTokens map[string]loginToken
 	profiles    map[string]identity.Identity
 	sessions    map[string]time.Time
+	revoked     map[string]time.Time
 	now         func() time.Time
 }
 
 func NewAuthManager(apiToken string) *AuthManager {
 	return &AuthManager{
 		apiToken: strings.TrimSpace(apiToken), loginTokens: map[string]loginToken{},
-		profiles: map[string]identity.Identity{}, sessions: map[string]time.Time{}, now: time.Now,
+		profiles: map[string]identity.Identity{}, sessions: map[string]time.Time{},
+		revoked: map[string]time.Time{}, now: time.Now,
 	}
 }
 
@@ -111,8 +116,14 @@ func (a *AuthManager) ExchangeOneTimeToken(tok string) (string, bool) {
 	return sessionID, err == nil
 }
 
+func (a *AuthManager) signSessionLocked(nonce string, expUnix int64) string {
+	mac := hmac.New(sha256.New, []byte("weft-session-v1:"+a.apiToken))
+	_, _ = fmt.Fprintf(mac, "%s.%d", nonce, expUnix)
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
 func (a *AuthManager) IssueSession() (string, error) {
-	id, err := GenerateRandomToken()
+	nonce, err := GenerateRandomToken()
 	if err != nil {
 		return "", err
 	}
@@ -120,7 +131,14 @@ func (a *AuthManager) IssueSession() (string, error) {
 	defer a.mu.Unlock()
 	now := a.now()
 	a.pruneLocked(now)
-	a.sessions[id] = now.Add(defaultSessionTTL)
+	exp := now.Add(defaultSessionTTL)
+	id := nonce
+	if a.apiToken != "" {
+		expUnix := exp.Unix()
+		sig := a.signSessionLocked(nonce, expUnix)
+		id = fmt.Sprintf("%s.%d.%s", nonce, expUnix, sig)
+	}
+	a.sessions[id] = exp
 	return id, nil
 }
 
@@ -138,6 +156,9 @@ func (a *AuthManager) RevokeSession(sessionID string) {
 	a.mu.Lock()
 	delete(a.sessions, sessionID)
 	delete(a.profiles, sessionID)
+	if sessionID != "" {
+		a.revoked[sessionID] = a.now().Add(defaultSessionTTL)
+	}
 	a.mu.Unlock()
 }
 
@@ -149,13 +170,32 @@ func (a *AuthManager) ValidateSession(sessionID string) bool {
 	defer a.mu.Unlock()
 	now := a.now()
 	a.pruneLocked(now)
+	if exp, isRevoked := a.revoked[sessionID]; isRevoked && now.Before(exp) {
+		return false
+	}
 	matched := false
 	for candidate, exp := range a.sessions {
 		if now.Before(exp) && subtle.ConstantTimeCompare([]byte(candidate), []byte(sessionID)) == 1 {
 			matched = true
 		}
 	}
-	return matched
+	if matched {
+		return true
+	}
+	// Stateless HMAC-signed session cookie survives local daemon restarts cleanly.
+	if a.apiToken != "" {
+		parts := strings.Split(sessionID, ".")
+		if len(parts) == 3 && len(parts[0]) >= 32 {
+			expUnix, err := strconv.ParseInt(parts[1], 10, 64)
+			if err == nil && now.Unix() < expUnix {
+				expectedSig := a.signSessionLocked(parts[0], expUnix)
+				if subtle.ConstantTimeCompare([]byte(expectedSig), []byte(parts[2])) == 1 {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func (a *AuthManager) AuthenticateRequest(r *http.Request) bool {
@@ -184,6 +224,11 @@ func (a *AuthManager) pruneLocked(now time.Time) {
 			delete(a.profiles, k)
 		}
 	}
+	for k, exp := range a.revoked {
+		if !now.Before(exp) {
+			delete(a.revoked, k)
+		}
+	}
 }
 
 func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
@@ -204,7 +249,7 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func setSessionCookie(w http.ResponseWriter, r *http.Request, sessionID string) {
-	maxAge := 0
+	maxAge := int(defaultSessionTTL.Seconds())
 	if sessionID == "" {
 		maxAge = -1
 	}

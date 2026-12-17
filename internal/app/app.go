@@ -325,6 +325,16 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 	requireToken := !cfg.UseUDS || (ctrlLn != nil && ctrlLn.RequiresToken)
 	apiToken := strings.TrimSpace(cfg.APIToken)
 	if requireToken && apiToken == "" {
+		if envTok := strings.TrimSpace(os.Getenv("WEFT_API_TOKEN")); len(envTok) >= 32 {
+			apiToken = envTok
+		}
+	}
+	if requireToken && apiToken == "" {
+		if tok, err := loadOrCreatePersistentToken(paths.DataDir); err == nil {
+			apiToken = tok
+		}
+	}
+	if requireToken && apiToken == "" {
 		if apiToken, err = httpapi.GenerateRandomToken(); err != nil {
 			return nil, err
 		}
@@ -333,11 +343,13 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 	var loginURL string
 	if requireToken {
 		authMgr = httpapi.NewAuthManager(apiToken)
+		if cfg.DevReusableToken {
+			authMgr.RegisterReusableToken(apiToken, 30*24*time.Hour)
+		}
 		if !cfg.UseUDS && cfg.EnableUI {
-			if tok, err := authMgr.IssueOneTimeToken(); err == nil {
-				if cfg.DevReusableToken {
-					authMgr.RegisterReusableToken(tok, 24*time.Hour)
-				}
+			if cfg.DevReusableToken {
+				loginURL = endpoint + "/auth/login?token=" + url.QueryEscape(apiToken)
+			} else if tok, err := authMgr.IssueOneTimeToken(); err == nil {
 				loginURL = endpoint + "/auth/login?token=" + url.QueryEscape(tok)
 			}
 		}
@@ -619,4 +631,37 @@ func SafeEndpointLabel(ep string) string {
 		return "unix://weftd.sock"
 	}
 	return ep
+}
+
+// loadOrCreatePersistentToken keeps a stable, owner-only (0600) local machine token under
+// ${WEFT_DATA}/local_auth_token so restarting weft never invalidates browser sessions or requires
+// re-pasting a brand-new token every launch.
+func loadOrCreatePersistentToken(dataDir string) (string, error) {
+	if strings.TrimSpace(dataDir) == "" {
+		return "", domain.NewError(domain.ErrInvalidArgument, "data dir is empty")
+	}
+	tokPath := filepath.Join(dataDir, "local_auth_token")
+	if info, err := os.Lstat(tokPath); err == nil && info.Mode().IsRegular() {
+		if raw, rErr := os.ReadFile(tokPath); rErr == nil {
+			if existing := strings.TrimSpace(string(raw)); len(existing) >= 32 && !strings.ContainsAny(existing, "\r\n\t ") {
+				return existing, nil
+			}
+		}
+	}
+	tok, err := httpapi.GenerateRandomToken()
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		return "", err
+	}
+	tmp := tokPath + ".tmp"
+	if err := os.WriteFile(tmp, []byte(tok+"\n"), 0o600); err != nil {
+		return "", err
+	}
+	if err := os.Rename(tmp, tokPath); err != nil {
+		_ = os.Remove(tmp)
+		return "", err
+	}
+	return tok, nil
 }
