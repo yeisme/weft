@@ -156,7 +156,7 @@ function MentionVisual({ item }: { item: AgentMentionItem }) {
   }
 
   return (
-    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)]">
+    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-chip)] bg-[var(--bg-well)]">
       {renderEntityFallbackIcon(item)}
     </span>
   )
@@ -314,7 +314,7 @@ export function AgentMentionResults({
                 }`}
               >
                 <span className="flex min-w-0 items-center gap-2">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)]">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-chip)] bg-[var(--bg-well)]">
                     {renderSlashCommandIcon(item)}
                   </span>
                   <span className="min-w-0">

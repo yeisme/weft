@@ -1,8 +1,9 @@
+import { studioThemeSource } from '../test/studioThemeSource'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-const css = readFileSync('src/index.css', 'utf8')
+const css = studioThemeSource()
 
 function walkFiles(dir: string): string[] {
   const out: string[] = []

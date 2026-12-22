@@ -154,10 +154,10 @@ export function FunnelSvg({ stages, onSelectStage }: FunnelSvgProps) {
               key={st.stage}
               type="button"
               onClick={() => onSelectStage(st.stage)}
-              className="group at-paper at-press weft-card-interactive flex flex-col justify-end rounded-[12px] bg-[var(--bg-surface)] p-3 text-left cursor-pointer"
+              className="at-card at-card-sm weft-card-interactive group flex flex-col justify-end p-3 text-left cursor-pointer"
             >
               <Spotlight />
-              <div className="mb-2.5 flex h-16 items-end rounded-[8px] bg-[var(--bg-well)] p-1.5">
+              <div className="mb-2.5 flex h-16 items-end rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] p-1.5">
                 {barH > 0 && (
                   <div
                     className="w-full rounded-[5px] transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-spring)] group-hover:opacity-85"

@@ -132,7 +132,7 @@ export function SynthesisBriefModal({
             </div>
             <pre
               data-testid="pb-synth-output"
-              className="max-h-72 overflow-auto whitespace-pre-wrap rounded-[10px] border border-[var(--line)] bg-[var(--bg-well)] p-3 font-mono text-[11px] leading-relaxed text-[var(--ink)]"
+              className="max-h-72 overflow-auto whitespace-pre-wrap rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3 font-mono text-[11px] leading-relaxed text-[var(--ink)]"
             >
               {result.markdown}
             </pre>

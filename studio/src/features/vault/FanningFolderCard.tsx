@@ -154,24 +154,25 @@ export function FanningFolderCard({
         aria-current={active ? 'page' : undefined}
         onClick={onClick}
         style={style}
-        className={`weft-rail-tile weft-fan-card weft-fan-compact group flex min-h-[72px] min-w-0 flex-col justify-between rounded-[12px] px-2.5 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${className}`.trim()}
+        className={`weft-rail-tile weft-fan-card weft-fan-compact at-card at-card-sm at-card-link at-press group flex min-h-[62px] min-w-0 flex-col justify-between gap-1.5 px-2.5 py-2 ${className}`.trim()}
       >
-        <div className="flex items-start justify-between gap-1.5">
-          <div className="flex items-center gap-1.5">
-            <span className="flex shrink-0 items-center text-[var(--space-ink)]">
-              {icon ?? <Folder className="h-3.5 w-3.5" />}
-            </span>
-            {pocket}
-          </div>
+        <div className="flex h-4 items-center justify-between gap-1.5">
+          <span className="flex shrink-0 items-center text-[var(--space-ink)]">
+            {icon ?? <Folder className="h-3.5 w-3.5" />}
+          </span>
+          {pocket}
+        </div>
+        {/* Name left, count right on one baseline: the same rhythm as the navigation rows below. */}
+        <div className="flex min-w-0 items-baseline justify-between gap-1.5">
+          <span className="weft-tile-label truncate text-[length:var(--text-ui)] leading-[var(--leading-ui)] font-medium text-[var(--ink-2)]">
+            {name}
+          </span>
           {count !== undefined && (
-            <span className="truncate font-mono text-[length:var(--text-emph)] leading-none font-medium tabular-nums text-[var(--ink)]">
+            <span className="shrink-0 font-mono text-[length:var(--text-micro)] leading-[var(--leading-micro)] tabular-nums text-[var(--ink-3)]">
               {count.toLocaleString()}
             </span>
           )}
         </div>
-        <span className="truncate text-[length:var(--text-ui)] leading-[var(--leading-ui)] font-medium text-[var(--ink-2)]">
-          {name}
-        </span>
       </Link>
     )
   }
@@ -192,10 +193,8 @@ export function FanningFolderCard({
         onClick?.()
       }}
       style={style}
-        className={`weft-fan-card at-stack at-press group relative flex flex-col gap-2 rounded-[var(--radius-card,14px)] border px-2.5 pt-2.5 pb-2 transition-colors ${
-        dropActive
-          ? 'border-[var(--signal)] bg-[var(--signal-bg)]'
-          : 'border-[var(--line)] bg-[var(--bg-surface)] hover:border-[var(--line-strong)]'
+      className={`weft-fan-card at-card at-card-link at-press group relative flex flex-col gap-2 px-2.5 pt-2.5 pb-2 ${
+        dropActive ? 'border-[var(--signal)] bg-[var(--signal-bg)]' : ''
       } ${className}`.trim()}
     >
       <button

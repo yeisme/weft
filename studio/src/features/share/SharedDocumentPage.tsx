@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { Download, FileText, Globe, ListTree, Lock, Music, Pause, Play, Sparkles } from 'lucide-react'
+import { Download, FileText, Globe, ListTree, Lock, Music, Pause, Play } from 'lucide-react'
 import { fetchPublicShare, type PublicShareViewResponse } from '../../api/endpoints/shares'
 import { WeftIconDisplay } from '../../components/icons/IconPicker'
 import { readDocFrontmatter } from '../../components/markdown/markdownBlocks'
@@ -154,7 +154,7 @@ export function SharedDocumentPage() {
             }
             setActivePasscode(code)
           }}
-          className="w-full max-w-sm rounded-[18px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-float)]"
+          className="at-card at-bound at-stack w-full max-w-sm p-6"
         >
           <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-[12px] bg-[var(--signal-bg)] text-[var(--signal)]">
             <Lock className="h-5 w-5" />
@@ -170,7 +170,7 @@ export function SharedDocumentPage() {
             onChange={(e) => setPasscodeInput(e.target.value)}
             placeholder="输入访问口令…"
             autoFocus
-            className="mt-4 h-9 w-full rounded-[9px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] px-3 text-xs text-[var(--ink)]"
+            className="mt-4 h-9 w-full weft-field rounded-[var(--radius-control)] px-3 text-xs text-[var(--ink)]"
           />
           {passcodeError && (
             <p className="mt-1.5 text-[11px] text-[var(--danger)]">口令不正确，请重试。</p>
@@ -193,7 +193,7 @@ export function SharedDocumentPage() {
         data-testid="share-unavailable-state"
         className="flex min-h-dvh items-center justify-center bg-[var(--bg-shell)] p-4"
       >
-        <div className="at-paper max-w-sm rounded-[18px] border border-[var(--line)] bg-[var(--bg-surface)] p-6 text-center shadow-[var(--shadow-card)]">
+        <div className="at-card max-w-sm p-6 text-center">
           <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-[var(--bg-well)] text-[var(--ink-3)]">
             <FileText className="h-5 w-5" />
           </div>
@@ -215,12 +215,12 @@ export function SharedDocumentPage() {
       data-testid="shared-document-page"
       className="flex h-dvh flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--ink)]"
     >
-      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--bg-surface)]/90 px-4 backdrop-blur-md">
+      <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--bg-surface)] px-4 max-md:py-1.5">
         <div className="flex min-w-0 items-center gap-2">
           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] bg-[var(--signal-bg)] text-[var(--signal)]">
             <WeftIconDisplay
               icon={fm.icon}
-              fallback={<Sparkles className="h-3.5 w-3.5" />}
+              fallback={<FileText className="h-3.5 w-3.5" />}
               iconClassName="h-3.5 w-3.5"
               emojiClassName="text-[13px] leading-none"
             />
@@ -228,7 +228,7 @@ export function SharedDocumentPage() {
           <span className="truncate text-xs font-semibold text-[var(--ink)]">{renderedTitle}</span>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
           {data.share.show_toc && (
             <button
               type="button"
@@ -280,7 +280,7 @@ export function SharedDocumentPage() {
                 activePasscode ? `?passcode=${encodeURIComponent(activePasscode)}` : ''
               }`}
               data-testid="share-download-md"
-              className="inline-flex h-7 items-center gap-1 rounded-[8px] bg-[var(--accent)] px-2.5 text-[11px] font-semibold text-[var(--accent-fg)] hover:opacity-90"
+              className="at-ink at-press inline-flex h-7 items-center gap-1 rounded-[8px] bg-[var(--accent)] px-2.5 text-[11px] font-semibold text-[var(--accent-fg)] hover:opacity-90"
             >
               <Download className="h-3 w-3" />
               <span>.md</span>
@@ -300,7 +300,7 @@ export function SharedDocumentPage() {
           />
         )}
 
-        <div ref={scrollRef} className="at-sheet weft-paper min-h-0 flex-1 overflow-y-auto">
+        <div ref={scrollRef} className="weft-paper min-h-0 flex-1 overflow-y-auto">
           {data.cover_url && (
             <div className="h-36 w-full overflow-hidden border-b border-[var(--line)] bg-[var(--bg-rail)] md:h-52">
               <img
@@ -316,9 +316,9 @@ export function SharedDocumentPage() {
             </div>
           )}
 
-          <main className="mx-auto w-full max-w-[800px] px-6 py-8 pb-24">
+          <main className="weft-doc-page at-card at-bound at-stack mx-auto px-6 py-8 pb-24">
             <div className="mb-6 border-b border-[var(--line)] pb-5">
-              <h1 className="text-[28px] leading-[34px] font-[650] tracking-[-0.02em] text-[var(--ink)]">
+              <h1 className="at-display">
                 {renderedTitle}
               </h1>
               {renderedSummary && (
@@ -339,7 +339,7 @@ export function SharedDocumentPage() {
             </div>
 
             {audioAssets.length > 0 && (
-              <div className="mb-6 space-y-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] p-3">
+              <div className="mb-6 space-y-2 at-card at-card-sm p-3">
                 {audioAssets.map((track) => {
                   const audioUrl = activePasscode
                     ? `${track.content_url}?passcode=${encodeURIComponent(activePasscode)}`
@@ -367,6 +367,7 @@ export function SharedDocumentPage() {
 
             <WeftMarkdown
               content={renderedMarkdown}
+              uiMode="readonly"
               assetTitleMap={assetTitleMap}
               assetMetaMap={assetMetaMap}
               showToolbar={false}

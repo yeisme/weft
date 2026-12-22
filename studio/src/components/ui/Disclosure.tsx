@@ -33,7 +33,7 @@ export function Disclosure({
       <details
         open={defaultOpen || undefined}
         data-testid={dataTestId}
-        className={`at-paper group weft-disclosure rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-canvas)] transition-colors duration-[var(--dur-micro)] open:border-[var(--line-strong)] ${className}`.trim()}
+        className={`group weft-disclosure at-card at-card-sm transition-colors duration-[var(--dur-micro)] open:border-[var(--line-strong)] ${className}`.trim()}
       >
         <summary
           className={`flex cursor-pointer select-none items-center justify-between gap-2 rounded-[var(--radius-control,10px)] px-3 py-2 text-xs font-medium text-[var(--ink-2)] transition-colors duration-[var(--dur-micro)] hover:text-[var(--ink)] ${summaryClassName}`.trim()}

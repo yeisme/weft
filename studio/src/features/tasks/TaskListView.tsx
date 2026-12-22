@@ -80,7 +80,7 @@ export function TaskListView({
         {!readOnly && onQuickAddTask ? (
           <form
             onSubmit={(e) => void submitQuickAdd(e)}
-            className="flex min-w-[240px] flex-1 items-center gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 py-1.5 shadow-2xs focus-within:border-[var(--line-strong)]"
+            className="flex min-w-[240px] flex-1 items-center gap-2 weft-field rounded-[var(--radius-control)] px-3 py-1.5"
           >
             <Plus className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
             <input
@@ -88,7 +88,7 @@ export function TaskListView({
               onChange={(e) => setQuickTitle(e.target.value)}
               data-testid="checklist-quick-add-input"
               placeholder={st('canvas.checklistQuickAdd')}
-              className="min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+              className="weft-bare-input min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] outline-none"
             />
             <Button
               type="submit"
@@ -122,13 +122,13 @@ export function TaskListView({
       </div>
 
       {visibleTasks.length === 0 ? (
-        <div className="mx-auto my-10 max-w-md rounded-[16px] border border-[var(--line)] bg-[var(--bg-surface)] p-6 text-center weft-card">
+        <div className="mx-auto my-10 max-w-md at-card p-6 text-center">
           <p className="text-xs leading-relaxed text-[var(--ink-2)]">
             {scope === 'today' ? t('tasks.emptyToday') : emptyText}
           </p>
         </div>
       ) : (
-        <div className="at-task-ledger weft-card overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] divide-y divide-[var(--line)]">
+        <div className="at-card overflow-hidden divide-y divide-[var(--line)]">
           {visibleTasks.map((task) => {
             const isDone = task.status === 'done'
             const topic = task.topic_id ? topicLookup.get(task.topic_id) : undefined

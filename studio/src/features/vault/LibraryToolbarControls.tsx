@@ -137,7 +137,7 @@ export function VaultKeyboardHintBar() {
   return (
     <div
       data-testid="vault-kbd-hint-pill"
-      className="mx-5 mt-1.5 flex flex-wrap items-center gap-2 rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 py-1.5 text-[10.5px] text-[var(--ink-2)]"
+      className="mx-5 mt-1.5 flex flex-wrap items-center gap-2 at-card at-card-sm px-3 py-1.5 text-[10.5px] text-[var(--ink-2)]"
     >
       {items.map(([keycap, label]) => (
         <span key={keycap} className="inline-flex items-center gap-1">

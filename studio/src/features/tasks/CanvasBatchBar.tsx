@@ -45,7 +45,7 @@ export function CanvasBatchBar({
       aria-label={m20t('canvas.batchSelected', { count: selectedCount })}
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
-      className="pointer-events-auto absolute bottom-5 left-1/2 z-[35] flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)] px-3 py-1.5 shadow-[var(--shadow-float)]"
+      className="pointer-events-auto absolute bottom-5 left-1/2 z-[35] flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap weft-popover rounded-full px-3 py-1.5 shadow-[var(--shadow-float)]"
     >
       <span
         data-testid="canvas-batch-count"

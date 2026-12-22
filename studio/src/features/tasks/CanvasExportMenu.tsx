@@ -213,7 +213,7 @@ export function CanvasExportMenu({
         <div
           data-testid="canvas-export-menu"
           role="menu"
-          className="absolute right-0 top-full z-[82] mt-2 w-64 rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--shadow-float)]"
+          className="absolute right-0 top-full z-[82] mt-2 w-64 weft-popover rounded-[var(--radius-card-sm)] p-1.5"
         >
           <button
             type="button"

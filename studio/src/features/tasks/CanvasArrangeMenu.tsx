@@ -75,7 +75,7 @@ export function CanvasArrangeMenu({ disabled, onArrange }: CanvasArrangeMenuProp
         <div
           data-testid="canvas-arrange-menu"
           role="menu"
-          className="absolute left-0 top-full z-[82] mt-2 w-48 rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--shadow-float)]"
+          className="absolute left-0 top-full z-[82] mt-2 w-48 weft-popover rounded-[var(--radius-card-sm)] p-1.5"
         >
           {options.map((opt) => {
             const Icon = opt.icon

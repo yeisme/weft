@@ -64,7 +64,7 @@ function ShortcutsModalBody({ pathname }: { pathname: string }) {
       <div className="space-y-4">
         <div
           data-testid="shortcuts-search-wrapper"
-          className="at-well relative flex h-8 items-center rounded-[var(--radius-control)] border border-[var(--line)] transition-shadow focus-within:border-[var(--line-strong)] focus-within:ring-2 focus-within:ring-[var(--focus-ring)]"
+          className="weft-field relative flex h-11 items-center rounded-[var(--radius-control)] focus-within:border-[var(--line-strong)] focus-within:ring-2 focus-within:ring-[var(--focus-ring)] md:h-8"
         >
           <Search className="pointer-events-none ml-2.5 h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
           <input
@@ -74,7 +74,7 @@ function ShortcutsModalBody({ pathname }: { pathname: string }) {
             placeholder={tM20('shortcutsFilterPlaceholder')}
             aria-label={tM20('shortcutsFilterPlaceholder')}
             data-testid="shortcuts-search-input"
-            className="h-full w-full bg-transparent pl-2 pr-3 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+            className="weft-bare-input h-full w-full bg-transparent pl-2 pr-3 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] outline-none"
           />
         </div>
 
@@ -93,10 +93,8 @@ function ShortcutsModalBody({ pathname }: { pathname: string }) {
                   key={sec.id}
                   data-testid={`shortcuts-section-${sec.id}`}
                   data-route-match={isRouteMatch ? 'true' : 'false'}
-                  className={`at-paper space-y-1.5 rounded-[var(--radius-card)] p-3 ${
-                    isRouteMatch
-                      ? 'border border-[var(--signal-border)] bg-[var(--signal-bg)]/35'
-                      : 'bg-[var(--bg-well)]/60'
+                  className={`at-card at-bound space-y-1.5 p-3 ${
+                    isRouteMatch ? 'bg-[var(--card-selected-bg)] outline outline-1 -outline-offset-1 outline-[var(--card-selected-line)]' : ''
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">

@@ -124,7 +124,7 @@ export function McpAppsSandboxStage() {
   return (
     <section
       data-testid="mcp-apps-stage"
-      className="l8-ai-module space-y-4 rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
+      className="space-y-4"
     >
       <SectionHead kicker={t('apps.kicker')} title={t('apps.title')} standfirst={t('apps.standfirst')} />
       {appsQuery.isError && (
@@ -151,7 +151,7 @@ export function McpAppsSandboxStage() {
 
         {active && (
           <div className="grid grid-cols-1 gap-4 @min-[900px]:grid-cols-[minmax(0,1.55fr)_minmax(320px,1fr)]">
-            <div className="v3-stage min-w-0 overflow-hidden rounded-[var(--radius-stage)]">
+            <div className="at-card min-w-0 self-start overflow-hidden">
               <div
                 data-testid="mcp-app-ribbon"
                 className="v3-ribbon flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 font-mono text-[10px] tracking-[0.04em] text-[var(--ink-2)]"
@@ -177,7 +177,7 @@ export function McpAppsSandboxStage() {
                   role="group"
                   aria-label={t('apps.address')}
                   title={templated ? t('apps.targetHint') : undefined}
-                  className="flex h-8 min-w-[220px] flex-1 items-center overflow-hidden rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--bg-surface)] pl-3 font-mono text-[11px]"
+                  className="flex h-8 min-w-[220px] flex-1 items-center overflow-hidden rounded-[var(--radius-control)] bg-[var(--bg-well)] pl-3 font-mono text-[11px]"
                 >
                   <span className={`shrink-0 truncate ${templated ? 'text-[var(--ink-3)]' : 'text-[var(--ink)]'}`}>{uriPrefix}</span>
                   {templated && (
@@ -192,7 +192,7 @@ export function McpAppsSandboxStage() {
                         onChange={(e) => setTargetDraft(e.target.value)}
                         onBlur={commitTarget}
                         onKeyDown={onTargetKey}
-                        className={`weft-field at-well mx-0.5 h-6 min-w-[72px] flex-1 rounded-[6px] px-1.5 text-[var(--signal)] outline-none placeholder:text-[var(--ink-3)] ${
+                        className={`weft-field mx-0.5 h-6 min-w-[72px] flex-1 rounded-[var(--radius-chip)] px-1.5 text-[var(--signal)] outline-none placeholder:text-[var(--ink-3)] ${
                           draftInvalid ? 'ring-1 ring-[var(--danger)]' : ''
                         }`}
                       />
@@ -210,7 +210,7 @@ export function McpAppsSandboxStage() {
               </div>
 
               <div className="p-3 @min-[600px]:p-4">
-                <div key={`${activeUri}#${reloadNonce}`} className="v3-swap v3-mat rounded-[14px] p-2.5">
+                <div key={`${activeUri}#${reloadNonce}`} className="v3-swap rounded-[var(--radius-control)] bg-[var(--bg-well)] p-2">
                   <iframe
                     ref={iframeRef}
                     data-testid="mcp-app-iframe"
@@ -218,7 +218,7 @@ export function McpAppsSandboxStage() {
                     src={getMcpAppPreviewUrl(activeUri)}
                     sandbox="allow-scripts"
                     referrerPolicy="no-referrer"
-                    className="v3-stage-frame block h-[440px] w-full rounded-[8px] border-0 bg-[var(--bg-surface)]"
+                    className="block h-[440px] w-full rounded-[var(--radius-chip)] border-0 bg-[var(--bg-surface)]"
                   />
                 </div>
                 <div className="mt-2 flex min-w-0 items-baseline justify-between gap-3 px-1">
@@ -258,9 +258,7 @@ function AppTab({
       data-testid={`mcp-app-card-${app.id}`}
       onClick={() => onSelect(app)}
       style={{ '--v3-i': index } as CSSProperties}
-      className={`v3-rise v3-lift flex min-w-0 cursor-pointer items-start gap-2.5 rounded-[12px] border p-2.5 text-left ${
-        active ? 'v3-selected border-[var(--signal-border)] bg-[var(--bg-elevated)]' : 'at-paper border-[var(--line)] bg-[var(--bg-surface)]'
-      }`}
+      className="v3-rise v3-lift at-card at-card-sm at-card-link at-press flex min-w-0 cursor-pointer items-start gap-2.5 p-2.5 text-left"
     >
       <span data-lit={active} className="v3-keycap flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px]">
         <Icon className="h-4 w-4" aria-hidden="true" />

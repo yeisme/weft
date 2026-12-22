@@ -2,28 +2,6 @@
   container: agent-dock / inline-size;
 }
 
-/* Keep SegmentedPill's focus and arrow-key handling, with a single ink underline. */
-.weft-agent-dock .weft-agent-tabs {
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  padding: 0;
-  gap: 4px;
-}
-
-.weft-agent-tabs > span[aria-hidden] {
-  inset-block: auto 0;
-  height: 2px;
-  border: 0;
-  background: var(--ink);
-  box-shadow: none;
-}
-
-.weft-agent-tabs > button {
-  min-height: 36px;
-  outline-offset: -3px;
-}
-
 .weft-agent-dock .weft-agent-select > button {
   width: fit-content;
   max-width: 100%;
@@ -42,138 +20,221 @@
   outline: 2px solid var(--focus-ring);
 }
 
-/* In the thread the run belongs to the answer. Keep steps and recovery controls inline. */
-.weft-agent-dock [data-testid="agent-run-timeline"] {
-  background: transparent;
-  box-shadow: none;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  overflow-wrap: anywhere;
-}
-
-.weft-agent-dock [data-testid="agent-run-phase-pill"] > span {
-  border: 0;
-  padding-inline: 0;
-  background: transparent;
-}
-
-.weft-agent-dock :has(> [data-testid="agent-user-message"]) + div
-  [data-testid="agent-run-timeline"][data-phase="done"] [data-testid="agent-run-goal"] {
-  display: none;
-}
-
-@container agent-dock (max-width: 360px) {
-  .weft-reply-actions button {
-    min-width: 28px;
-    height: 28px;
-    justify-content: center;
-  }
-
-  .weft-reply-actions button:not([data-canvas-primary]) > [data-action-label] {
+.weft-session-tools { min-width: 0; max-width: 58%; }
+.weft-session-bar [data-testid="agent-session-popover"] { margin: 0 8px; }
+.weft-session-bar [data-testid="agent-session-new"] { min-width: 28px; padding-inline: 6px; }
+.weft-session-bar [data-testid="agent-session-new"] span { display: none; }
+@container agent-dock (width < 460px) {
+  .weft-session-identity {
     position: absolute;
     width: 1px;
     height: 1px;
-    overflow: hidden;
+    padding: 0;
     clip-path: inset(50%);
+    overflow: hidden;
   }
 }
-
-@container agent-dock (max-width: 350px) {
-  .weft-preset-options {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 2px;
-  }
-
-  .weft-preset-options > button {
-    flex-direction: column;
-    justify-content: center;
-    padding: 8px 0;
-    gap: 6px;
-    line-height: 1.4;
-  }
+@container agent-dock (width >= 520px) {
+  .weft-session-bar [data-testid="agent-session-new"] span { display: inline; }
 }
 
+.weft-thread-scroll {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+  background: var(--grain-url);
+}
 
-.weft-reply-actions[data-comparison-only] button[data-canvas-primary] {
-  min-height: 30px;
-  padding-inline: 10px;
-  border-radius: var(--radius-control-sm);
+.weft-thread-pages {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+  padding: 13px 12px 18px;
+}
+
+.at-agent-starters,
+.weft-turn {
+  --binding-space: 26px;
+  padding-block: 14px 10px;
+  padding-inline-end: 14px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.at-agent-starters h3 {
+  padding: 0 4px 10px;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.at-agent-starters .weft-entry::before {
+  content: '';
+  flex: 0 0 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+
+.at-agent-starters [data-testid="agent-starter-compare"]::before { content: none; }
+
+.weft-turn-question {
+  font: 600 var(--text-emph)/1.6 var(--font-serif);
   color: var(--ink);
-  background: var(--bg-well);
-  font-size: 11px;
+  text-wrap: pretty;
 }
 
-.weft-reply-actions[data-comparison-only] button[data-canvas-primary]:hover {
-  background: var(--bg-hover);
+.weft-turn-question:not(:last-child) {
+  padding-bottom: 11px;
+  margin-bottom: 7px;
+  border-bottom: 1px solid var(--line-strong);
 }
 
-.weft-reply-actions[data-comparison-only] button:not([data-canvas-primary]) > [data-action-label] {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+.weft-turn .at-agent-reply,
+.weft-turn .weft-prose {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.weft-turn .weft-prose {
+  font-size: var(--text-body);
+  line-height: 1.75;
+}
+
+.weft-turn .weft-prose :where(pre, table, img) { max-width: 100%; }
+.weft-turn .weft-prose :where(.ui-result:first-child) { border-top: 0; margin-top: 0; padding-top: 3px; }
+.weft-turn .weft-prose :where(.ui-result:last-child) { border-bottom: 0; margin-bottom: 0; padding-bottom: 2px; }
+
+.weft-run-details { min-width: 0; overflow-wrap: anywhere; }
+.weft-run-details > :first-child { align-items: center; }
+.weft-run-toggle,
+.weft-execution-note:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-meta);
+  color: var(--ink-2);
+}
+
+.weft-run-toggle {
+  min-height: 28px;
+  cursor: pointer;
+}
+
+.weft-run-toggle:hover { color: var(--ink); }
+.weft-run-details [data-testid="agent-run-steps-list"] > li {
+  border: none;
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+}
+
+.weft-reply-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.weft-reply-actions > [data-testid="agent-step-timeline"] { margin-right: auto; }
+.weft-reply-actions > [data-testid="agent-step-timeline"]:has(> button[aria-expanded=true]) { flex-basis: 100%; }
+.weft-reply-actions:has(> [data-testid="agent-step-timeline"]) > button[aria-expanded] { margin-left: 0; }
+.weft-reply-actions > [data-testid="agent-step-timeline"] > button { padding-inline: 0; color: var(--ink-2); }
+
+.weft-reply-actions button,
+.weft-thread-jump {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 29px;
+  padding-inline: 8px;
+  border-radius: var(--radius-control-sm);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.weft-reply-actions > button,
+.weft-thread-jump {
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--keycap);
+  background: var(--key-face);
+}
+.weft-reply-actions > button[aria-expanded] { min-width: 30px; padding-inline: 6px; margin-left: auto; }
+.weft-reply-actions button[data-saved] { color: var(--ok); }
+.weft-reply-actions button:hover, .weft-thread-jump:hover { color: var(--ink); border-color: var(--line-control); }
+.weft-reply-actions > button:is(:active, [aria-expanded=true]), .weft-thread-jump:active { box-shadow: var(--press); }
+
+.weft-reply-more:not([hidden]) {
+  display: grid;
+  flex-basis: 100%;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 126px), 1fr));
+  gap: 4px;
+  padding-block: 6px 0;
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+}
+
+.weft-reply-more > div { grid-column: 1 / -1; }
+.weft-reply-more button { justify-content: flex-start; text-align: left; }
+.weft-reply-more button:hover { background: var(--bg-hover); }
+.weft-execution-note { color: var(--ink-3); padding-inline: 8px; }
+.weft-execution-note:empty { display: none; }
+.weft-thread-jump {
+  align-self: center;
+  margin-block: 4px;
+  flex: none;
+  color: var(--ink);
+}
+
+@container agent-dock (width < 328px) {
+  .weft-reply-actions > [data-testid="agent-step-timeline"] { flex-basis: 100%; }
+}
+@container agent-dock (width < 412px) {
+  .weft-reply-actions:lang(en) > [data-testid="agent-step-timeline"] { flex-basis: 100%; }
+}
+@container agent-dock (width < 320px) {
+  .weft-thread-pages { padding-inline: 8px; }
+  .at-agent-starters, .weft-turn { --binding-space: 22px; padding-inline-end: 10px; }
+  .weft-reply-actions > button { padding-inline: 6px; }
+  .weft-reply-actions { gap: 4px; }
+}
+
+@container agent-dock (width >= 478px) {
+  .weft-thread-pages { padding: 16px 16px 22px; gap: 20px; }
+  .at-agent-starters, .weft-turn { --binding-space: 34px; padding-block: 20px 16px; padding-inline-end: 22px; }
+  .weft-turn-question { font-size: var(--text-title); }
+  .weft-turn .weft-prose { font-size: var(--text-emph); }
+  .weft-reply-actions button { min-height: 32px; font-size: var(--text-ui); }
+}
+
+@media (pointer: coarse), (max-width: 767px) {
+  .weft-thread-pages { padding-block: 9px 13px; }
+  .weft-turn { padding-block: 10px 8px; }
+  .weft-turn-question:not(:last-child) { padding-bottom: 7px; margin-bottom: 4px; }
+  .weft-turn .at-agent-reply { gap: 6px; padding-block: 0; }
+  .weft-turn .weft-reply-actions { padding-top: 7px; }
+  .weft-turn .ui-result-inline { padding-block: 4px; margin-block: 4px; }
+  .weft-turn .ui-result-title { margin-bottom: 2px; }
+  .weft-agent-dock :is(.weft-reply-actions button, .weft-thread-jump, .weft-run-toggle,
+    [data-testid="agent-session-bar"] :is(button, summary), [data-testid="agent-step-timeline"] > button) {
+    min-height: 44px;
+    min-width: 44px;
+  }
 }
 
 @layer components {
+  /* The drawer is the same page as the stage: canvas underneath, and only content gets a card. The bars that hold
+     tabs and the session are lines on the canvas, never white bands of their own. */
   .weft-agent-dock {
     background: var(--bg-canvas);
-  }
-
-  .weft-agent-dock .weft-agent-tabs {
-    box-shadow: none;
-  }
-
-  .weft-agent-dock [data-testid="agent-session-bar"] {
-    background: var(--bg-surface);
-    box-shadow: var(--edge-hi), var(--lift-1);
-  }
-
-  .weft-agent-dock [data-testid="agent-session-popover"],
-  .weft-agent-dock [data-testid="agent-session-switcher"] + * {
-    background: var(--bg-surface);
-    border-color: var(--line-strong);
-    box-shadow: var(--edge-hi), var(--lift-3);
-  }
-
-  .weft-agent-dock [data-testid="agent-run-timeline"] {
-    background: var(--bg-surface);
-    border-color: var(--line);
-    box-shadow: var(--edge-hi), var(--lift-1);
-  }
-
-  .weft-agent-dock [data-testid^="agent-run-step-"] {
-    background: var(--bg-well);
-    border-color: var(--line);
-    box-shadow: var(--deboss);
-  }
-
-  .weft-agent-dock [data-testid="agent-step-timeline"] {
-    position: relative;
-    padding-inline-start: 10px;
-    border-inline-start: 2px solid var(--line);
-  }
-
-  .weft-agent-dock [data-testid="agent-step-timeline"]::before {
-    content: "";
-    position: absolute;
-    inset: 4px auto 4px -2px;
-    width: 2px;
-    background: var(--signal);
-    opacity: .55;
-    pointer-events: none;
-  }
-
-  .weft-agent-dock [data-testid="agent-user-message"] {
-    background: color-mix(in oklab, var(--bg-surface) 82%, var(--signal));
-    border: 1px solid var(--line);
-    box-shadow: var(--edge-hi), var(--lift-1);
-  }
-
-  .weft-agent-dock [data-testid="agent-streaming-bubble"] {
-    padding-block: 8px;
   }
 
   .weft-agent-dock [data-testid="agent-message-executor"],
@@ -183,82 +244,37 @@
     color: var(--ink-3);
   }
 
-  .weft-agent-dock [data-testid="context-budget-meter"] {
-    padding: 4px 6px;
-    border-radius: var(--radius-chip);
-    background: var(--bg-well);
-    box-shadow: var(--deboss);
-  }
-
-  .weft-agent-dock [data-testid="ai-dock-jobs"] > div,
-  .weft-agent-dock [data-testid^="proposal-card-"] {
-    background: var(--bg-surface);
-    border-color: var(--line);
-    box-shadow: var(--edge-hi), var(--lift-1);
-  }
-
-  .weft-agent-dock [data-testid="dispatch-confirm-bar"] {
-    background: var(--bg-surface);
-    border-color: var(--line-strong);
-    box-shadow: var(--edge-hi), var(--lift-3);
-  }
-
   .weft-agent-dock [data-testid^="proposal-card-"] [data-diff="added"],
   .weft-agent-dock [data-testid^="proposal-card-"] [data-diff="removed"] {
     text-decoration-thickness: 1px;
     text-underline-offset: 3px;
   }
 
-  .weft-agent-dock [data-testid="agent-starter-prompts"] .weft-entry {
-    min-height: 44px;
-    padding-inline: 8px;
-    border-radius: var(--radius-control-sm);
-    background: var(--bg-surface);
-    box-shadow: var(--edge-hi), var(--lift-1);
-  }
-
-  .weft-agent-dock [data-testid="agent-starter-prompts"] .weft-entry + .weft-entry {
-    margin-top: 6px;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .weft-agent-dock [data-testid="agent-starter-prompts"] .weft-entry {
-      transition: none;
-    }
-  }
-
-  :root[data-reduced-motion="true"] .weft-agent-dock [data-testid="agent-starter-prompts"] .weft-entry {
-    transition: none;
-  }
-}
-
-@layer components {
+  /* The budget is one thin line under the figures: a track in the well tone, filled as far as the context goes. */
   .weft-agent-dock [data-testid="context-budget-meter"] {
     position: relative;
-    isolation: isolate;
-    overflow: hidden;
+    padding: 0 0 6px;
+    background: transparent;
+    box-shadow: none;
   }
 
   .weft-agent-dock [data-testid="context-budget-meter"]::before,
   .weft-agent-dock [data-testid="context-budget-meter"]::after {
     content: "";
     position: absolute;
-    inset: auto 6px 2px;
+    inset: auto 0 0;
     height: 2px;
     border-radius: 999px;
     pointer-events: none;
   }
 
   .weft-agent-dock [data-testid="context-budget-meter"]::before {
-    background: var(--bg-canvas);
-    box-shadow: var(--deboss);
+    background: var(--bg-active);
   }
 
   .weft-agent-dock [data-testid="context-budget-meter"]::after {
-    right: auto;
-    width: calc(100% - 12px);
     transform-origin: left center;
     transform: scaleX(var(--budget-ratio, 0));
-    background: var(--accent);
+    background: var(--ink-3);
   }
 }

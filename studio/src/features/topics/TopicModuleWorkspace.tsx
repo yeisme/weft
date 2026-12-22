@@ -171,7 +171,7 @@ export function TopicModuleWorkspace({
       }
     >
       {filteredModules.length === 0 ? (
-        <div className="mx-auto my-12 max-w-md rounded-[16px] border border-[var(--line)] bg-[var(--bg-surface)] p-6 text-center weft-card">
+        <div className="mx-auto my-12 max-w-md at-card p-6 text-center">
           <p className="text-xs leading-relaxed text-[var(--ink-2)]">{t('topics.noModules')}</p>
           {!readOnly && (
             <div className="mt-4">

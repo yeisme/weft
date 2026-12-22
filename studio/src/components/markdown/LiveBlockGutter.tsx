@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent, type HTMLAttributes } from 'react'
 import { createPortal } from 'react-dom'
+import { useIsMobile } from '../../app/useIsMobile'
 import {
   ArrowDown,
   ArrowUp,
@@ -131,6 +132,7 @@ export function LiveBlockGutter({
   handleProps,
 }: LiveBlockGutterProps) {
   const { t } = useI18n()
+  const mobile = useIsMobile()
   const mt = useM20EditorT()
   const gripRef = useRef<HTMLButtonElement>(null)
   const [menu, setMenu] = useState<{ top: number; left: number } | null>(null)
@@ -198,22 +200,24 @@ export function LiveBlockGutter({
           items[(at + step + items.length) % items.length]?.focus()
         }
       }}
-      className={`flex w-11 shrink-0 items-center justify-end gap-0.5 pr-1.5 opacity-0 transition-opacity duration-[var(--dur-micro)] group-hover/blk:opacity-100 group-focus-within/blk:opacity-100 data-[active=true]:opacity-75 data-[open=true]:opacity-100 ${offsetClass}`}
+      className={`flex w-11 shrink-0 items-center justify-end gap-0.5 md:pr-1.5 opacity-0 max-md:opacity-70 transition-opacity duration-[var(--dur-micro)] group-hover/blk:opacity-100 group-focus-within/blk:opacity-100 data-[active=true]:opacity-75 data-[open=true]:opacity-100 ${offsetClass}`}
     >
-      <button
-        type="button"
-        data-testid={`md-block-insert-${index}`}
-        title={t('mdx.gutter.insert')}
-        aria-label={t('mdx.gutter.insert')}
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={(e) => {
-          e.stopPropagation()
-          run({ type: 'insert' })
-        }}
-        className={gutterButton}
-      >
-        <Plus className="h-3.5 w-3.5" />
-      </button>
+      {!mobile && (
+        <button
+          type="button"
+          data-testid={`md-block-insert-${index}`}
+          title={t('mdx.gutter.insert')}
+          aria-label={t('mdx.gutter.insert')}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            e.stopPropagation()
+            run({ type: 'insert' })
+          }}
+          className={gutterButton}
+        >
+          <Plus className="h-3.5 w-3.5" />
+        </button>
+      )}
       <button
         ref={gripRef}
         type="button"
@@ -227,7 +231,7 @@ export function LiveBlockGutter({
           e.stopPropagation()
           toggleMenu()
         }}
-        className={`${gutterButton} ${pinned ? '' : 'cursor-grab active:cursor-grabbing'}`}
+        className={`${gutterButton} max-md:min-h-11 max-md:min-w-11 ${pinned ? '' : 'cursor-grab active:cursor-grabbing'}`}
       >
         <GripVertical className="h-3.5 w-3.5" />
       </button>
@@ -242,8 +246,15 @@ export function LiveBlockGutter({
             onMouseDown={(e) => e.preventDefault()}
             onClick={(e) => e.stopPropagation()}
             style={{ top: menu.top, left: menu.left, width: MENU_WIDTH }}
-            className="fixed z-[70] max-h-[min(26rem,calc(100vh-24px))] overflow-y-auto rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-float)]"
+            className="fixed z-[70] max-h-[min(372px,calc(100dvh-24px))] overflow-y-auto rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-float)]"
           >
+            {mobile && (
+              <button type="button" role="menuitem" data-testid={`md-block-insert-${index}`}
+                onClick={() => run({ type: 'insert' })} className={itemClass}>
+                <Plus className="h-3.5 w-3.5 shrink-0" />
+                {t('mdx.gutter.insert')}
+              </button>
+            )}
             {!pinned && (
               <>
                 <div className="px-2 pt-1 pb-0.5 text-[10px] font-semibold tracking-wide text-[var(--ink-3)]">

@@ -33,7 +33,7 @@ export function AiDockJobsTab({
   const pushToast = useUIStore((s) => s.pushToast)
 
   return (
-    <div data-testid="ai-dock-jobs" className="at-paper min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+    <div data-testid="ai-dock-jobs" className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
       {sessionsUnavailable ? (
         <EmptyState
           variant="error"
@@ -53,7 +53,7 @@ export function AiDockJobsTab({
         sessions.map((sess) => (
           <div
             key={sess.id}
-            className="space-y-2 rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--bg-surface)] p-3"
+            className="at-card at-card-sm space-y-2 p-3"
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">

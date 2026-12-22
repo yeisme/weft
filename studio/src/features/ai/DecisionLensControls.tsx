@@ -57,7 +57,7 @@ export function DecisionLensStrip({ disabled = false }: { disabled?: boolean }) 
         <Compass size={14} className={lens === 'none' ? '' : 'text-[var(--signal)]'} />
         {lens !== 'none' && (isZh ? current?.labelZh : current?.labelEn)}
       </summary>
-      <div className="absolute right-0 z-30 mt-1 w-48 rounded-xl border border-[var(--line)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--shadow-float)]">
+      <div className="absolute right-0 z-30 mt-1 w-48 weft-popover rounded-[var(--radius-card-sm)] p-1.5">
         <p className="px-2 pb-1 pt-1 text-[11px] text-[var(--ink-3)]">{label}</p>
         {LENS_OPTIONS.map((opt) => {
           const active = lens === opt.id

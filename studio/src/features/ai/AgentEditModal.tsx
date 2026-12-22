@@ -131,7 +131,7 @@ export function AgentEditModal({
         </div>
 
         {form.kind === 'acp_remote' ? (
-          <div className="space-y-2 rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] p-2.5">
+          <div className="space-y-2 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-2.5">
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">

@@ -17,6 +17,8 @@ export interface EmptyStateProps {
   secondaryAction?: ReactNode
   shortcut?: string | string[]
   variant?: EmptyStateVariant
+  /** Fill the grid cell it sits in, so two empty panes beside each other are the same card. */
+  fill?: boolean
   testId?: string
   className?: string
 }
@@ -39,6 +41,7 @@ export function EmptyState({
   secondaryAction,
   shortcut,
   variant = 'region',
+  fill = false,
   testId,
   className = '',
 }: EmptyStateProps) {
@@ -61,10 +64,10 @@ export function EmptyState({
       <div
         data-testid={testId}
         data-variant={variant}
-        className={`at-paper flex items-center gap-3 rounded-[var(--radius-card,14px)] px-3 py-2 text-left ${className}`}
+        className={`flex items-center gap-3 rounded-[var(--radius-card-sm,12px)] bg-[var(--bg-well)] px-3 py-2.5 text-left ${className}`}
       >
         {icon && (
-          <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--bg-well)] text-[var(--ink-3)]">
+          <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--bg-surface)] text-[var(--ink-3)]">
             {icon}
           </div>
         )}
@@ -80,13 +83,15 @@ export function EmptyState({
   const badgeTone =
     variant === 'error'
       ? 'bg-[var(--danger-bg)] text-[var(--danger)]'
-      : 'bg-[var(--bg-surface)] text-[var(--ink-2)]'
+      : 'bg-[var(--bg-well)] text-[var(--ink-2)]'
 
   return (
     <div
       data-testid={testId}
       data-variant={variant}
-      className={`at-sheet at-fold relative mx-auto flex w-full max-w-[520px] flex-col items-center justify-center rounded-[var(--radius-card,14px)] border border-[var(--line)] bg-[var(--bg-elevated)] px-6 py-10 text-center ${className}`}
+      className={`at-card at-empty mx-auto flex w-full flex-col items-center justify-center px-6 py-10 text-center ${
+        fill ? 'h-full' : 'max-w-[520px]'
+      } ${className}`}
     >
       {icon && (
         <div

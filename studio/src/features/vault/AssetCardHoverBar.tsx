@@ -109,13 +109,13 @@ export function AssetCardHoverBar({
         setRateOpen(false)
         setHoverStar(null)
       }}
-      className={`absolute right-2 z-20 flex items-end gap-1 ${aboveFooter ? 'bottom-9 flex-col-reverse' : 'top-2 flex-col'} transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-spring)] ${
+      className={`weft-tile-commands absolute right-2.5 z-20 flex items-end gap-1 ${aboveFooter ? 'bottom-12 flex-col-reverse' : 'top-2.5 flex-col'} transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-spring)] ${
         rateOpen
           ? 'opacity-100 pointer-events-auto'
           : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100'
       }`}
     >
-      <div className="weft-glass-float flex items-center gap-0.5 rounded-full p-0.5">
+      <div className="weft-card-tools flex items-center gap-0.5 rounded-full p-0.5">
         {/* 1. Quick Look */}
         <button
           type="button"
@@ -208,7 +208,7 @@ export function AssetCardHoverBar({
           data-weft-no-drag
           role="group"
           aria-label={lct('hover.rate')}
-          className="weft-glass-float flex touch-none items-center gap-0.5 rounded-full px-1.5 py-1"
+          className="weft-card-tools flex touch-none items-center gap-0.5 rounded-full px-1.5 py-1"
           onPointerMove={(e) => setHoverStar(starFromClientX(e.clientX, pickerRef.current))}
           onPointerUp={(e) => {
             // A press-drag-release commits the star under the pointer; a plain click is handled

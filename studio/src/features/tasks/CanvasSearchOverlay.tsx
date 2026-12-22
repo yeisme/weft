@@ -106,7 +106,7 @@ export function CanvasSearchOverlay({
       aria-label={st('canvas.searchNodes')}
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
-      className="absolute top-3.5 right-3.5 z-[80] w-80 max-w-[calc(100%-28px)] overflow-hidden rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-float)]"
+      className="absolute top-3.5 right-3.5 z-[80] w-80 max-w-[calc(100%-28px)] overflow-hidden weft-popover rounded-[var(--radius-card-sm)]"
     >
       <div className="flex items-center gap-1.5 px-2.5 py-2">
         <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />

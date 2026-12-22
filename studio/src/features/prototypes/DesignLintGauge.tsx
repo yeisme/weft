@@ -34,7 +34,7 @@ export function LintScorecard({
 }) {
   const tone = report.passed ? 'text-[var(--ok)]' : 'text-[var(--danger)]'
   return (
-    <div data-testid="lint-scorecard" className="at-sheet space-y-3 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-3">
+    <div data-testid="lint-scorecard" className="at-card space-y-3 p-3">
       <div className="flex items-start gap-3">
         <ScoreGauge score={score} passed={report.passed} label={t('lint.score', { score })} />
         <div className="min-w-0 flex-1 space-y-2 pt-1">

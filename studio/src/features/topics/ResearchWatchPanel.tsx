@@ -194,16 +194,14 @@ export function ResearchWatchPanel({
   return (
     <section
       data-testid="research-watch-panel"
-      className="mt-6 space-y-4 rounded-[16px] border border-[var(--line)] bg-[var(--bg-surface)]/80 p-4 weft-card"
+      className="mt-9 space-y-4"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-[var(--signal-bg)] text-[var(--signal)]">
-            <Radar className="h-4 w-4" />
-          </span>
+          <Radar className="h-4 w-4 shrink-0 text-[var(--signal)]" aria-hidden="true" />
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h3 className="text-[13.5px] font-semibold tracking-tight text-[var(--ink)]">
+              <h3 className="at-title">
                 {st('research.panelTitle')}
               </h3>
               {unreadCount > 0 && (
@@ -264,7 +262,7 @@ export function ResearchWatchPanel({
       {watchesQuery.isError ? (
         <div
           data-testid="research-watches-error"
-          className="flex flex-col items-center gap-2 rounded-[12px] bg-[var(--danger-bg)]/45 px-4 py-5 text-center"
+          className="flex flex-col items-center gap-2 rounded-[var(--radius-card)] bg-[var(--danger-bg)]/45 px-4 py-5 text-center"
         >
           <p className="text-xs text-[var(--danger)]">{st('research.watchesError')}</p>
           <Button size="xs" variant="secondary" onClick={() => void watchesQuery.refetch()}>
@@ -276,7 +274,7 @@ export function ResearchWatchPanel({
           variant="inline"
           icon={<Radar className="h-3.5 w-3.5" />}
           title={st('research.emptyWatches')}
-          className="rounded-[12px] bg-[var(--bg-canvas)]/70"
+          className="at-tray"
         />
       ) : (
         <div className="@container">
@@ -299,7 +297,7 @@ export function ResearchWatchPanel({
       {digestsQuery.isError ? (
         <div
           data-testid="research-digests-error"
-          className="flex flex-col items-center gap-2 rounded-[12px] bg-[var(--danger-bg)]/45 px-4 py-5 text-center"
+          className="flex flex-col items-center gap-2 rounded-[var(--radius-card)] bg-[var(--danger-bg)]/45 px-4 py-5 text-center"
         >
           <p className="text-xs text-[var(--danger)]">{st('research.digestsError')}</p>
           <Button size="xs" variant="secondary" onClick={() => void digestsQuery.refetch()}>

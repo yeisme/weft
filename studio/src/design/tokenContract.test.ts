@@ -1,3 +1,4 @@
+import { studioThemeSource } from '../test/studioThemeSource'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -9,7 +10,7 @@ import { describe, expect, it } from 'vitest'
  * catch this (it does not resolve the cascade), so this test resolves it by reading the source.
  */
 
-const css = readFileSync('src/index.css', 'utf8') as string
+const css = studioThemeSource()
 
 function walkFiles(dir: string): string[] {
   const out: string[] = []

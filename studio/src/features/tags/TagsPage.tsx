@@ -20,7 +20,6 @@ import { TagRow } from './TagRow'
 import { TagsPageActions, type TagsViewMode } from './TagsPageActions'
 import { TagsToolbar, type TagsSortMode } from './TagsToolbar'
 import { useTagActions } from './useTagActions'
-import './atelierTags.css'
 
 export function TagsPage() {
   const { t } = useI18n()
@@ -259,9 +258,9 @@ export function TagsPage() {
           </div>
         ) : (
           <div className="@container">
-          <div className="at-tag-ledger weft-card overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
+          <div className="at-card at-bound at-ledger overflow-hidden">
             {/* Four columns need ~640px (fixed 160 + 80 + 196 beside a readable name); narrower, each row stacks and the header goes. */}
-            <div className="hidden grid-cols-[minmax(0,1.5fr)_160px_80px_196px] items-center gap-3 border-b border-[var(--line)] bg-[var(--bg-rail)]/80 px-3.5 py-2 text-[10.5px] font-medium text-[var(--ink-3)] @min-[640px]:grid">
+            <div className="hidden grid-cols-[minmax(0,1.5fr)_160px_80px_196px] items-center gap-3 border-b border-[var(--line)] px-3.5 py-2 text-[10.5px] font-medium text-[var(--ink-3)] @min-[640px]:grid">
               <span>{t('tags.colTag')}</span>
               <span>{t('tags.colGroup')}</span>
               <span className="text-right">{t('tags.colCount')}</span>

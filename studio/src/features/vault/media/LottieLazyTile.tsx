@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Pause, Play, Sparkles, Star } from 'lucide-react'
+import { Pause, Play } from 'lucide-react'
 import { getSessionToken } from '../../../api/client'
 import { resolveAssetMediaUrl } from '../../../api/endpoints/vault'
 import type { AssetDTO } from '../../../api/types.gen'
 import { Tooltip } from '../../../components/ui/Tooltip'
 import { useRegionCompanionT } from '../../../i18n/regionCompanionCopy'
 import { useUIStore } from '../../../state/ui'
-import { CardTags } from '../AssetCardDocPreviews'
+import { CardFooter, CardHeader } from '../CardChrome'
 import { isLottieAnimationData } from './mediaKind'
 
 export interface LottieAnimationLike {
@@ -187,26 +187,13 @@ export function LottieLazyTile({
       data-lottie-playing={shouldPlay && status === 'ready' ? 'true' : 'false'}
       className="weft-doc-sheet flex h-full w-full flex-col overflow-hidden"
     >
-      <div className="weft-doc-front flex h-full flex-col gap-2">
-        <div className="flex min-w-0 items-center justify-between gap-2 pr-6">
-          <span className="inline-flex items-center gap-1 rounded-[var(--radius-chip,6px)] bg-[var(--bg-well)] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-2)]">
-            <Sparkles className="h-2.5 w-2.5 text-[var(--signal)]" />
-            <span>{rc('mediaTile.lottieBadge')}</span>
-          </span>
-          {asset.rating > 0 && (
-            <span
-              data-testid={`tile-rating-${asset.id}`}
-              className="inline-flex shrink-0 items-center gap-0.5 font-mono text-[10px] tabular-nums text-[var(--star)]"
-            >
-              <Star className="h-2.5 w-2.5 fill-current" />
-              {asset.rating}
-            </span>
-          )}
-        </div>
+      <div className="weft-doc-front h-full">
+        <CardHeader asset={asset} icon="motion" label={rc('mediaTile.lottieBadge')} />
+        <div className="weft-doc-title line-clamp-1 text-[var(--ink)]" title={asset.title || asset.id}>{asset.title || asset.id}</div>
 
         <div
           className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-[var(--radius-control-sm,8px)] bg-[var(--bg-well)] ${
-            isHero ? 'min-h-[120px]' : 'min-h-[76px]'
+            isHero ? 'min-h-[120px]' : 'min-h-[60px]'
           }`}
         >
           <div
@@ -217,7 +204,7 @@ export function LottieLazyTile({
 
           {status !== 'ready' && (
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 px-2 text-center">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--bg-surface)] text-[var(--signal)] shadow-[var(--shadow-card)]">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--ink)] shadow-[var(--shadow-card)]">
                 <Play className="h-3.5 w-3.5 translate-x-px fill-current" />
               </span>
               <span className="text-[10px] font-medium text-[var(--ink-2)]">
@@ -259,12 +246,7 @@ export function LottieLazyTile({
           </div>
         </div>
 
-        <div className="weft-doc-title line-clamp-1 text-[var(--ink)]">{asset.title || asset.id}</div>
-        {topTags.length > 0 && (
-          <div className="weft-doc-meta text-[var(--ink-2)]">
-            <CardTags tags={topTags} extra={extraTagCount} />
-          </div>
-        )}
+        <CardFooter asset={asset} tags={topTags} extra={extraTagCount} />
       </div>
     </div>
   )

@@ -121,7 +121,7 @@ export function RemoteAcpSecurityLab({ defaultOpen = false }: RemoteAcpSecurityL
   return (
     <div
       data-testid="remote-acp-security-lab"
-      className="@container rounded-[12px] border border-[var(--line)] bg-[var(--bg-canvas)] text-xs"
+      className="@container rounded-[var(--radius-control)] bg-[var(--bg-well)] text-xs"
     >
       <button
         type="button"
@@ -150,7 +150,7 @@ export function RemoteAcpSecurityLab({ defaultOpen = false }: RemoteAcpSecurityL
           {/* Card 1: R0-R4 Risk Classifier */}
           <div
             data-testid="risk-classifier-lab"
-            className="space-y-3 rounded-[11px] border border-[var(--line)] bg-[var(--bg-surface)] p-3"
+            className="space-y-3 rounded-[var(--radius-control)] bg-[var(--bg-surface)] p-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold text-[var(--ink)]">{t('remoteLab.riskTitle')}</span>
@@ -183,7 +183,7 @@ export function RemoteAcpSecurityLab({ defaultOpen = false }: RemoteAcpSecurityL
                       className={`rounded-full border px-2 py-0.5 font-mono text-[10.5px] transition-colors cursor-pointer ${
                         active
                           ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--accent-fg)] font-medium'
-                          : 'border-[var(--line)] bg-[var(--bg-canvas)] text-[var(--ink-2)] hover:text-[var(--ink)]'
+                          : 'border-transparent bg-[var(--bg-well)] text-[var(--ink-2)] hover:text-[var(--ink)]'
                       }`}
                     >
                       {eng.label}
@@ -219,7 +219,7 @@ export function RemoteAcpSecurityLab({ defaultOpen = false }: RemoteAcpSecurityL
                   value={toolName}
                   onChange={(e) => setToolName(e.target.value)}
                   placeholder={t('remoteLab.toolPlaceholder')}
-                  className="h-7 w-full rounded-[7px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2 font-mono text-[11px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+                  className="h-7 w-full weft-field rounded-[var(--radius-control-sm)] px-2 font-mono text-[11px] placeholder:text-[var(--ink-3)]"
                 />
               </div>
 
@@ -237,7 +237,7 @@ export function RemoteAcpSecurityLab({ defaultOpen = false }: RemoteAcpSecurityL
             {riskResult && (
               <div
                 data-testid="lab-risk-result"
-                className="space-y-1.5 rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] p-2.5"
+                className="space-y-1.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-2.5"
               >
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Badge tone={riskTierTone(riskResult.risk_tier)} className="font-mono font-semibold">
@@ -281,7 +281,7 @@ export function RemoteAcpSecurityLab({ defaultOpen = false }: RemoteAcpSecurityL
           {/* Card 2: Outbound RE2 Scrubber */}
           <div
             data-testid="scrub-preview-lab"
-            className="space-y-3 rounded-[11px] border border-[var(--line)] bg-[var(--bg-surface)] p-3"
+            className="space-y-3 rounded-[var(--radius-control)] bg-[var(--bg-surface)] p-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold text-[var(--ink)]">{t('remoteLab.scrubTitle')}</span>
@@ -303,7 +303,7 @@ export function RemoteAcpSecurityLab({ defaultOpen = false }: RemoteAcpSecurityL
               value={scrubText}
               onChange={(e) => setScrubText(e.target.value)}
               placeholder={t('remoteLab.scrubPlaceholder')}
-              className="w-full resize-none rounded-[8px] border border-[var(--line)] bg-[var(--bg-canvas)] p-2 font-mono text-[11px] leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+              className="w-full resize-none weft-field rounded-[var(--radius-control-sm)] p-2 font-mono text-[11px] leading-relaxed placeholder:text-[var(--ink-3)]"
             />
 
             <div className="flex justify-end">
@@ -321,7 +321,7 @@ export function RemoteAcpSecurityLab({ defaultOpen = false }: RemoteAcpSecurityL
             {scrubResult && (
               <div
                 data-testid="lab-scrub-result"
-                className="space-y-2 rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] p-2.5"
+                className="space-y-2 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-2.5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px]">
                   <span className="font-medium text-[var(--ink)]">
@@ -353,7 +353,7 @@ export function RemoteAcpSecurityLab({ defaultOpen = false }: RemoteAcpSecurityL
                   </div>
                   <pre
                     data-testid="lab-scrub-output"
-                    className="max-h-28 overflow-auto whitespace-pre-wrap break-all rounded-[7px] border border-[var(--line)] bg-[var(--bg-surface)] p-2 font-mono text-[10.5px] text-[var(--ink)]"
+                    className="max-h-28 overflow-auto whitespace-pre-wrap break-all rounded-[var(--radius-control-sm)] bg-[var(--bg-surface)] p-2 font-mono text-[10.5px] text-[var(--ink)]"
                   >
                     {scrubResult.scrubbed_text}
                   </pre>

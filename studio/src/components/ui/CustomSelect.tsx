@@ -53,6 +53,7 @@ export interface CustomSelectProps {
   id?: string
   ariaLabel?: string
   dataTestId?: string
+  menuTestId?: string
 }
 
 const TRIGGER_VARIANT_CLASSES: Record<CustomSelectVariant, string> = {
@@ -87,6 +88,7 @@ export function CustomSelect({
   id,
   ariaLabel,
   dataTestId,
+  menuTestId,
 }: CustomSelectProps) {
   const { locale } = useI18n()
   const [open, setOpen] = useState(false)
@@ -253,6 +255,7 @@ export function CustomSelect({
 
   const listboxNode = open ? (
     <CustomSelectMenu
+      testId={menuTestId}
       listboxId={listboxId}
       ariaLabel={ariaLabel}
       menuRef={menuRef}

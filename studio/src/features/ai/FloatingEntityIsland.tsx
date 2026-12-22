@@ -18,6 +18,7 @@ import {
   type AgentRunPhase,
 } from '../../state/agentRunStore'
 import { entityKey, isEntityMentionedInline, type AttachedEntity } from './agentEntities'
+import { COMPOSER_CHIP_CLASS } from './ComposerControls'
 import { EntityPill } from './RichMentionComposer'
 
 export interface FloatingEntityIslandProps {
@@ -35,6 +36,7 @@ export interface FloatingEntityIslandProps {
  * Unified hovering context, `/skill`, and `@` entity island docked cleanly above both
  * the FloatingAgentBar and Right Agent Drawer capsule composers.
  * Entities already written inline as `@Title` in `inlineText` stay inline-only to avoid duplicates.
+ * The wrapper is only a line to lie on: it never paints and never takes the pointer, its chips do.
  */
 export function FloatingEntityIsland({
   entities,
@@ -57,21 +59,21 @@ export function FloatingEntityIsland({
   return (
     <div
       data-testid={`${testIdPrefix}-entity-island`}
-      className="pointer-events-auto absolute bottom-[calc(100%+4px)] left-2 right-2 flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="pointer-events-none absolute bottom-[calc(100%+4px)] left-1 right-1 flex flex-nowrap items-center gap-1.5 overflow-x-auto px-1 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {hasContext && contextChip}
       {selectedSkillSlug && (
         <span
           data-testid={`${testIdPrefix}-selected-skill`}
-          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--signal-border)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[10.5px] text-[var(--signal)] shadow-xs transition-colors hover:border-[var(--signal)]"
+          className={`${COMPOSER_CHIP_CLASS} pl-2 pr-1 font-mono`}
         >
-          <span>/{selectedSkillSlug}</span>
+          <span className="text-[var(--signal)]">/{selectedSkillSlug}</span>
           <button
             type="button"
             aria-label={t('common.remove')}
             onMouseDown={(e) => e.preventDefault()}
             onClick={onClearSkill}
-            className="cursor-pointer rounded-full p-0.5 hover:opacity-70"
+            className="cursor-pointer rounded-full p-0.5 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
           >
             <X className="h-2.5 w-2.5" />
           </button>
@@ -211,7 +213,7 @@ export function LiveAgentRunStrip({
       role="status"
       data-testid="floating-live-run-strip"
       data-phase={phase}
-      className="pointer-events-auto flex w-full max-w-[580px] items-center justify-between gap-2 rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-[11px] text-[var(--ink)] shadow-[var(--shadow-float)]"
+      className="pointer-events-auto flex w-full max-w-[580px] items-center justify-between gap-2 weft-popover rounded-full px-3 py-1.5 text-[11px] text-[var(--ink)] shadow-[var(--shadow-float)]"
     >
       <div className="flex min-w-0 flex-1 items-center gap-2">
         {isRunning ? (

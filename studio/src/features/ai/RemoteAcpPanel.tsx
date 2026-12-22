@@ -151,7 +151,7 @@ export function RemoteAcpPanel() {
   return (
     <section
       data-testid="remote-acp-panel"
-      className="space-y-4 rounded-[16px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 text-xs"
+      className="space-y-4 at-card at-bound p-4 text-xs"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -202,7 +202,7 @@ export function RemoteAcpPanel() {
               <div
                 key={eng.id}
                 data-testid={`remote-engine-card-${eng.id}`}
-                className="flex flex-col justify-between gap-1.5 rounded-[11px] border border-[var(--line)] bg-[var(--bg-canvas)] p-2.5"
+                className="flex flex-col justify-between gap-1.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-2.5"
               >
                 <div className="flex items-center justify-between gap-1.5">
                   <span className="truncate font-medium text-[var(--ink)]">
@@ -286,7 +286,7 @@ export function RemoteAcpPanel() {
         <form
           data-testid="bind-remote-agent-form"
           onSubmit={(e) => void handleBindRemoteAgent(e)}
-          className="@container space-y-2.5 rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] p-3"
+          className="@container space-y-2.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3"
         >
           <div className="font-semibold text-[var(--ink)]">{t('remoteAcp.bindAgentTitle')}</div>
           <p className="text-[11px] text-[var(--ink-2)]">{t('remoteAcp.bindAgentSubtitle')}</p>
@@ -296,7 +296,7 @@ export function RemoteAcpPanel() {
               data-testid="bind-remote-agent-name"
               value={bindName}
               onChange={(e) => setBindName(e.target.value)}
-              className="h-8 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs focus:border-[var(--line-strong)] focus:outline-none"
+              className="h-8 weft-field rounded-[var(--radius-control-sm)] px-2.5 text-xs"
             />
             <CustomSelect
               value={bindEngineId}

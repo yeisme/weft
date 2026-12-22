@@ -1,137 +1,22 @@
+/*
+ * Task views. Task cards are `.at-card` on an `.at-tray`, so this file keeps only what is about tasks:
+ * the board's row height, the swimlane cell as a drop target, and the ghost of a card in flight.
+ */
 @layer components {
-  [data-testid='tasks-page'] [data-testid='tasks-filter-strip'] {
-    padding: 0.45rem 0.6rem;
-    border: 0;
-    background: var(--bg-well);
-    box-shadow: var(--deboss);
-  }
-
   [data-testid='tasks-page'] [data-testid='tasks-kanban-board'] {
     align-items: stretch;
   }
 
-  [data-testid='tasks-timeline-view'] > form,
-  [data-testid='tasks-timeline-view'] > section,
-  [data-testid='tasks-swimlane-view'] [data-testid^='swimlane-lane-'] {
-    box-shadow: var(--edge-hi), var(--lift-1);
-  }
-
-  [data-testid='tasks-timeline-view'] > section,
-  [data-testid='tasks-swimlane-view'] [data-testid^='swimlane-lane-'] {
-    background: color-mix(in oklab, var(--bg-well) 52%, var(--bg-surface));
-  }
-
-  [data-testid='tasks-timeline-view'] > section[data-drag-over='true'] {
-    border-style: dashed;
-    box-shadow: var(--edge-hi), var(--lift-2);
-  }
-
   [data-testid^='swimlane-cell-'][data-drag-over='true'] {
-    outline: 1px dashed var(--signal);
-    outline-offset: -2px;
-    background-image: repeating-linear-gradient(
-      -45deg,
-      color-mix(in oklab, var(--signal) 12%, transparent) 0 5px,
-      transparent 5px 10px
-    );
+    border-radius: var(--radius-control);
+    background-color: color-mix(in oklab, var(--signal) 7%, var(--bg-surface));
+    outline: 1.5px solid var(--signal);
+    outline-offset: -1.5px;
   }
 
-  .at-task-tray {
-    position: relative;
-    background: var(--bg-elevated);
-    border-color: var(--line-strong);
-    box-shadow: var(--edge-hi), var(--deboss);
-  }
-
-  .at-task-tray > header {
-    min-height: 2rem;
-    border-bottom: 1px solid var(--line);
-    padding-bottom: 0.55rem;
-  }
-
-  .at-task-tray > header h3 {
-    font-family: var(--font-mono);
-    font-size: var(--text-micro);
-    letter-spacing: var(--tracking-kicker);
-    text-transform: uppercase;
-  }
-
-  .at-task-tray[data-drag-over='true'] {
-    border-style: dashed;
-    box-shadow: var(--edge-hi), var(--deboss), var(--lift-1);
-  }
-
-  .at-task-card {
-    position: relative;
-    border-color: var(--line-strong);
-    background: var(--bg-elevated);
-    transition: transform var(--dur-micro) var(--ease-spring), opacity var(--dur-micro) ease;
-  }
-
-  .at-task-card::before {
-    content: '';
-    position: absolute;
-    inset: 0.35rem auto 0.35rem 0;
-    width: 2px;
-    border-radius: 2px;
-    background: color-mix(in oklab, var(--signal) 48%, transparent);
-    opacity: 0;
-    transition: opacity var(--dur-micro) ease;
-    pointer-events: none;
-  }
-
-  .at-task-card:hover::before,
-  .at-task-card:focus-within::before {
-    opacity: 1;
-  }
-
+  /* The card you are holding stays in place as a ghost until it is dropped. */
   .at-task-card[data-dragging='true'] {
-    transform: translateY(-2px) rotate(0.6deg) scale(0.985);
-    opacity: 0.58;
-    box-shadow: var(--edge-hi), var(--lift-3);
-  }
-
-  .at-task-card [class*='font-semibold'] {
-    font-family: var(--font-serif);
-    font-size: 0.84rem;
-    letter-spacing: -0.01em;
-  }
-
-  .at-task-card [class*='font-mono'] {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .at-task-meta {
-    color: var(--ink-2);
-  }
-
-  .at-task-card [class*='line-through'],
-  .at-task-ledger [class*='line-through'] {
-    color: var(--ink-2);
-  }
-
-  .at-task-ledger {
-    border-color: var(--line-strong);
-    background: var(--bg-elevated);
-    box-shadow: var(--edge-hi), var(--deboss);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .at-task-card,
-    .at-task-card::before {
-      transition: none;
-    }
-    .at-task-card[data-dragging='true'] {
-      transform: none;
-    }
-  }
-
-  :root[data-reduced-motion='true'] .at-task-card,
-  :root[data-reduced-motion='true'] .at-task-card::before {
-    transition: none;
-  }
-  :root[data-reduced-motion='true'] .at-task-card[data-dragging='true'] {
-    transform: none;
+    opacity: 0.5;
+    box-shadow: var(--shadow-float);
   }
 }

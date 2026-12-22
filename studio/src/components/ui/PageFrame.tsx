@@ -15,6 +15,8 @@ export interface PageFrameProps {
   bottomClearance?: boolean
   /** Single slim 42px inline header bar (title + toolbar + actions, no subtitle bloat) for canvas-first workspaces. */
   compact?: boolean
+  /** Drop the hairline under the header when the toolbar already ends in one of its own (an underlined tab strip). */
+  rule?: boolean
   /** Omit the inner page header completely when TopQueryBar and canvas controls own the chrome. */
   hideHeader?: boolean
 }
@@ -32,6 +34,7 @@ export function PageFrame({
   scrollBody = true,
   bottomClearance = true,
   compact = false,
+  rule = true,
   hideHeader = false,
 }: PageFrameProps) {
   const hasMiniPlayer = useAudioPlayerStore((s) => Boolean(s.currentTrack()) && !s.sheetOpen)
@@ -58,7 +61,7 @@ export function PageFrame({
         (compact ? (
           <header
             data-testid={testId ? `${testId}-header` : 'page-frame-header'}
-            className="weft-reveal flex min-h-[42px] shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-[var(--line)] px-4 py-1.5"
+            className="flex min-h-[42px] shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-[var(--line)] px-4 py-1.5"
           >
             <div className="flex min-w-0 items-center gap-2">
               {leading && <div className="flex shrink-0 items-center">{leading}</div>}
@@ -81,7 +84,7 @@ export function PageFrame({
             )}
           </header>
         ) : (
-          <div className="weft-reveal shrink-0">
+          <div className="shrink-0">
             <header className="flex flex-wrap items-center justify-between gap-2.5 px-4 sm:px-6 pt-3 pb-2.5">
               <div className="flex min-w-0 items-center gap-2.5">
                 {leading && <div className="flex shrink-0 items-center">{leading}</div>}
@@ -112,13 +115,13 @@ export function PageFrame({
                 {toolbar}
               </div>
             )}
-            <div className="at-rule mx-4 mt-1.5 mb-2 sm:mx-6" aria-hidden="true" />
+            {rule && <div className="at-rule mx-4 mt-1 mb-2 sm:mx-6" aria-hidden="true" />}
           </div>
         ))}
 
       <div
         data-testid={testId ? `${testId}-body` : 'page-frame-body'}
-        className={`weft-reveal-body ${scrollClass} ${paddingClass}`.trim()}
+        className={`${scrollClass} ${paddingClass}`.trim()}
       >
         {children}
       </div>

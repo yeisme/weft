@@ -455,7 +455,8 @@ describe('Prototype Studio & Designer Playbook UI', () => {
       />,
     )
     const timeline = screen.getByTestId('agent-step-timeline')
-    expect(timeline.textContent).toContain('1 tool')
+    expect(timeline.textContent).toContain('执行步骤 · 1')
+    expect(screen.queryByTestId('agent-tool-step-weft_search')).toBeNull()
     fireEvent.click(timeline.querySelector('button')!)
     expect(screen.getByTestId('agent-tool-step-weft_search').textContent).toContain('14ms')
   })

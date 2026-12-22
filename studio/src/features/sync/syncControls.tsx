@@ -7,7 +7,7 @@ import { useUIStore } from '../../state/ui'
 export const inputClass =
   'weft-field h-8 w-full min-w-0 rounded-[var(--radius-control,10px)] px-2.5 text-xs'
 export const cardClass =
-  'min-w-0 space-y-3.5 rounded-[var(--radius-card,14px)] border border-[var(--line)] bg-[var(--bg-surface)] p-4 sm:p-5 shadow-[var(--specular-top),var(--shadow-card)]'
+  'at-card at-bound min-w-0 space-y-3.5 p-4 sm:p-5'
 export const metaClass = 'break-words text-xs text-[var(--ink-2)]'
 
 export function StatusDot({

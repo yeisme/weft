@@ -146,7 +146,7 @@ export function PackAuditRing({
       {expanded && (
         <div
           data-testid={`pack-audit-checklist-${project.id}`}
-          className="rounded-[12px] border border-[var(--line)] bg-[var(--bg-canvas)] p-2.5"
+          className="rounded-[var(--radius-control)] bg-[var(--bg-well)] p-2.5"
         >
           <div className="mb-2 flex items-center justify-between text-[10px] font-medium text-[var(--ink-3)]">
             <span>{ct('monetize.readyChecklist')}</span>
@@ -160,7 +160,7 @@ export function PackAuditRing({
                 key={item.id}
                 data-testid={`pack-audit-item-${item.id}-${project.id}`}
                 data-passed={item.passed ? 'true' : 'false'}
-                className="flex items-center justify-between gap-2 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px]"
+                className="flex items-center justify-between gap-2 rounded-[var(--radius-control-sm)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px]"
               >
                 <span className="flex min-w-0 items-center gap-1.5">
                   {item.passed ? (

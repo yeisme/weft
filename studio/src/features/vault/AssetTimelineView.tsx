@@ -50,7 +50,7 @@ export function AssetTimelineView({
   }, [items, zh])
 
   return (
-    <div data-testid="library-timeline-view" className="weft-timeline-surface at-paper min-h-0 flex-1 overflow-auto px-5 py-3 pb-24">
+    <div data-testid="library-timeline-view" className="min-h-0 flex-1 overflow-auto px-5 py-3 pb-24">
       {onSwitchView && (
         <div className="mb-4 flex items-center justify-between gap-2">
           <div className="inline-flex items-center gap-3 text-xs">
@@ -94,7 +94,7 @@ export function AssetTimelineView({
               <span aria-hidden="true" className="h-px flex-1 bg-[var(--line)]" />
             </div>
 
-            <div className="divide-y divide-[var(--line)] border-l border-[var(--line)] pl-4">
+            <div className="at-card divide-y divide-[var(--line)] overflow-hidden">
               {group.assets.map((asset) => {
                 const active = selectedAssetId === asset.id
                 const isImg = asset.blob?.media_kind === 'image'
@@ -140,7 +140,7 @@ export function AssetTimelineView({
                         onClick={() => onSelectAsset(asset)}
                         onDoubleClick={() => onOpenAsset(asset)}
                         onContextMenu={(e) => onContextMenuAsset(e, asset)}
-                        className={`weft-entry group flex cursor-pointer items-center gap-3.5 rounded-[var(--radius-control,10px)] px-2.5 py-2.5 transition-colors ${
+                        className={`group flex cursor-pointer items-center gap-3.5 px-3.5 py-2.5 transition-colors ${
                           active ? 'bg-[var(--bg-active)]' : 'hover:bg-[var(--bg-hover)]'
                         }`}
                       >
@@ -150,10 +150,10 @@ export function AssetTimelineView({
                             alt=""
                             loading="lazy"
                             draggable={false}
-                            className="h-12 w-16 shrink-0 rounded-[8px] bg-[var(--bg-well)] object-cover"
+                            className="h-12 w-16 shrink-0 rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] object-cover"
                           />
                         ) : (
-                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-well)]">
+                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[var(--radius-control-sm)] bg-[var(--bg-well)]">
                             {isAudio ? (
                               <Music className="h-4 w-4 text-[var(--ok)]" />
                             ) : isVideo ? (

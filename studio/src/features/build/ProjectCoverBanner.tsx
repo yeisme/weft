@@ -165,7 +165,7 @@ export function ProjectCoverBanner({
           title={dt('pageIconChoose')}
           disabled={readOnly}
           onClick={() => !readOnly && setIconPickerOpen((v) => !v)}
-          className="absolute top-[-22px] left-6 flex h-11 w-11 items-center justify-center rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] text-[20px] shadow-[var(--shadow-card)] transition-transform active:scale-95 disabled:cursor-default cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] md:top-[-28px] md:h-14 md:w-14 md:rounded-[14px] md:text-[26px]"
+          className="absolute top-[-22px] left-6 flex h-11 w-11 items-center justify-center rounded-[var(--radius-card-sm)] border border-[var(--line)] bg-[var(--bg-surface)] text-[20px] shadow-[var(--shadow-card)] transition-transform active:scale-95 disabled:cursor-default cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] md:top-[-28px] md:h-14 md:w-14 md:rounded-[14px] md:text-[26px]"
         >
           <WeftIconDisplay
             icon={fm.icon}
@@ -268,7 +268,7 @@ function CoverPicker({
           role="dialog"
           aria-label={title}
           data-testid="build-cover-picker"
-          className="absolute right-0 bottom-8 z-20 w-64 rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-2 shadow-[var(--shadow-float)]"
+          className="absolute right-0 bottom-8 z-20 w-64 weft-popover rounded-[var(--radius-card-sm)] p-2"
         >
           <div className="mb-1 px-1 text-[10px] font-semibold text-[var(--ink-3)]">{title}</div>
           {images.length === 0 ? (

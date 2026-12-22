@@ -11,8 +11,8 @@ import { useIsMobile } from '../../app/useIsMobile'
 import { MobileBottomSheet } from '../../components/ui/MobileBottomSheet'
 import { useI18n, type TranslatorFn } from '../../i18n'
 import { useModelMenuT } from '../../i18n/modelMenuCopy'
-import { formatAgentKind } from './agentLabels'
 import { supportsModel, type AgentTarget } from './agentTarget'
+import { ModelMenuAgentSelect } from './ModelMenuAgentSelect'
 import { buildMenuSections, type MenuRow } from './modelMenuSections'
 import { useAgentCatalog, useProviderCatalogs, useProviders, usableProviders } from './useModelCatalog'
 
@@ -42,9 +42,9 @@ interface ModelMenuProps {
 }
 
 /**
- * One popover for the whole "who answers" decision: agents as chips, then the browsed agent's
- * providers and models. Picking a row applies it immediately. Typing a model ID that is not listed
- * adds a "Use “…”" row, so there is no separate form and no blocking dialog.
+ * One popover for the whole "who answers" decision: an agent dropdown on top, then the browsed agent's
+ * providers and models. Browsing an agent changes nothing yet; picking a model row applies both immediately.
+ * Typing a model ID that is not listed adds a "Use “…”" row, so there is no separate form and no blocking dialog.
  */
 export function ModelMenu({ agents, current, target, anchorRef, onSelect, onClose }: ModelMenuProps) {
   const t = useModelMenuT()
@@ -54,10 +54,12 @@ export function ModelMenu({ agents, current, target, anchorRef, onSelect, onClos
   const listId = useId()
   const rootRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  const agentRef = useRef<HTMLButtonElement>(null)
   const [style, setStyle] = useState<CSSProperties>()
   const [query, setQuery] = useState('')
   const [browseId, setBrowseId] = useState(() =>
     agents.find((a) => a.id === target?.agent_id)?.id ?? current?.id ?? agents[0]?.id ?? '')
+  const [agentsOpen, setAgentsOpen] = useState(false)
   const [hovered, setHovered] = useState<number | null>(null)
 
   const agent = agents.find((a) => a.id === browseId) ?? agents[0]
@@ -114,12 +116,15 @@ export function ModelMenu({ agents, current, target, anchorRef, onSelect, onClos
   }, [isMobile, placed])
 
   useEffect(() => {
-    // Escape closes only this menu: it must not also collapse the drawer or close a lightbox.
+    // Escape closes one layer at a time: the agent list, then this menu. It must not also collapse the drawer or
+    // close a lightbox.
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.preventDefault()
       event.stopImmediatePropagation()
-      onClose()
+      if (!agentsOpen) return onClose()
+      setAgentsOpen(false)
+      agentRef.current?.focus({ preventScroll: true })
     }
     // Pointer or focus leaving the menu dismisses it on desktop. On phones the bottom sheet owns
     // dismissal (backdrop tap, grabber swipe, Escape), so tapping its chrome must not close it early.
@@ -139,7 +144,7 @@ export function ModelMenu({ agents, current, target, anchorRef, onSelect, onClos
       document.removeEventListener('pointerdown', onOutside, true)
       document.removeEventListener('focusin', onOutside, true)
     }
-  }, [anchorRef, isMobile, onClose])
+  }, [agentsOpen, anchorRef, isMobile, onClose])
 
   useEffect(() => {
     if (active >= 0) document.getElementById(`${listId}-${active}`)?.scrollIntoView?.({ block: 'nearest' })
@@ -148,6 +153,15 @@ export function ModelMenu({ agents, current, target, anchorRef, onSelect, onClos
   if (!agent) return null
 
   const choose = (row: MenuRow) => onSelect({ agent_id: agent.id, provider_id: row.providerId, model: row.model })
+  const browse = (agentId: string) => {
+    setBrowseId(agentId)
+    setQuery('')
+    setHovered(null)
+    setAgentsOpen(false)
+    // Straight on to the models. On phones focusing the field would raise the keyboard over them.
+    const next = isMobile ? agentRef : searchRef
+    next.current?.focus({ preventScroll: true })
+  }
   const move = (delta: number) => {
     if (!rows.length) return
     setHovered((active + delta + rows.length) % rows.length)
@@ -166,37 +180,23 @@ export function ModelMenu({ agents, current, target, anchorRef, onSelect, onClos
 
   const body = (
     <>
-      <div className="relative shrink-0 border-b border-[var(--line)] px-2.5 py-2">
-        <Search aria-hidden="true" className="pointer-events-none absolute left-5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--ink-3)]" />
-        <input
-          ref={searchRef} type="search" value={query} data-testid="model-menu-search"
-          role="combobox" aria-expanded="true" aria-controls={listId} aria-autocomplete="list"
-          aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
-          aria-label={t('searchPlaceholder')} placeholder={t('searchPlaceholder')} autoComplete="off" spellCheck={false}
-          onChange={(event) => { setQuery(event.target.value); setHovered(null) }} onKeyDown={onSearchKeyDown}
-          className="h-8 w-full rounded-[var(--radius-control-sm,8px)] bg-[var(--bg-well)] pl-8 pr-2 text-xs text-[var(--ink)] outline-none placeholder:text-[var(--ink-3)] focus-visible:ring-2 focus-visible:ring-[var(--focus-halo)]"
-        />
+      <div className="relative z-10 shrink-0 space-y-1.5 border-b border-[var(--line)] p-2">
+        <ModelMenuAgentSelect agents={agents} agent={agent} threadAgentId={target?.agent_id} triggerRef={agentRef}
+          open={agentsOpen} onOpenChange={setAgentsOpen} onBrowse={browse} inline={isMobile} />
+        <div className="relative">
+          <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--ink-3)]" />
+          <input
+            ref={searchRef} type="search" value={query} data-testid="model-menu-search"
+            role="combobox" aria-expanded="true" aria-controls={listId} aria-autocomplete="list"
+            aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
+            aria-label={t('searchPlaceholder')} placeholder={t('searchPlaceholder')} autoComplete="off" spellCheck={false}
+            onChange={(event) => { setQuery(event.target.value); setHovered(null) }} onKeyDown={onSearchKeyDown}
+            className="h-8 w-full rounded-[var(--radius-control)] border border-transparent bg-[var(--bg-well)] pl-8 pr-2 text-xs text-[var(--ink)] outline-none placeholder:text-[var(--ink-3)] focus-visible:border-[var(--focus-ring)] focus-visible:ring-2 focus-visible:ring-[var(--focus-halo)]"
+          />
+        </div>
       </div>
 
-      {agents.length > 1 && (
-        <div role="tablist" aria-label={t('agentTabs')} className="flex shrink-0 gap-1 overflow-x-auto border-b border-[var(--line)] px-2.5 py-1.5">
-          {agents.map((item) => (
-            <button
-              key={item.id} type="button" role="tab" aria-selected={item.id === agent.id}
-              data-testid={`model-menu-agent-${item.id}`} title={formatAgentKind(item.kind, tr)}
-              onClick={() => { setBrowseId(item.id); setQuery(''); setHovered(null) }}
-              className={`inline-flex h-6 max-w-[160px] shrink-0 cursor-pointer items-center whitespace-nowrap rounded-full px-2.5 text-[11px] font-medium ${
-                item.id === agent.id ? 'bg-[var(--ink)] text-[var(--bg-surface)]' : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
-              }`}
-            >
-              <span className="truncate">{item.name}</span>
-              {item.id === target?.agent_id && item.id !== agent.id && <span aria-hidden="true" className="ml-1.5 size-1.5 shrink-0 rounded-full bg-[var(--signal)]" />}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div id={listId} role="listbox" aria-label={t('menuTitle')} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
+      <div id={listId} role="listbox" aria-label={t('menuTitle')} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-1.5">
         {providerLoadError && (
           <div role="status" className="flex items-center gap-2 px-2 py-1.5 text-[11px] text-[var(--danger)]">
             <span className="min-w-0 flex-1">{tr('ai.providerLoadError')}</span>
@@ -208,36 +208,34 @@ export function ModelMenu({ agents, current, target, anchorRef, onSelect, onClos
           return (
             <div key={section.key} role="group" aria-label={section.title ?? agent.name} data-testid={`model-section-${section.key}`} className="pb-1">
               {section.title && (
-                <div className="flex min-w-0 items-center gap-1.5 px-2 pb-0.5 pt-1.5 text-[10.5px] font-semibold uppercase tracking-wide text-[var(--ink-3)]">
-                  <span className="min-w-0 truncate">{section.title}</span>
-                  {section.kind && <span className="shrink-0 font-normal normal-case">{section.kind}</span>}
-                  {section.tags.map((tag) => (
-                    <span key={tag} className="shrink-0 rounded-full bg-[var(--bg-well)] px-1.5 py-px text-[10px] font-medium normal-case text-[var(--ink-2)]">{tag}</span>
-                  ))}
+                <div className="flex min-w-0 items-baseline gap-1.5 px-2 pb-1 pt-1.5 text-[11px] leading-4 text-[var(--ink-3)]">
+                  <span className="min-w-0 truncate font-semibold text-[var(--ink-2)]">{section.title}</span>
+                  {section.kind && <span className="shrink-0">{section.kind}</span>}
+                  <span className="ml-auto flex shrink-0 gap-2 text-[10.5px]">{section.tags.map((tag) => <span key={tag}>{tag}</span>)}</span>
                 </div>
               )}
               {section.rows.map((row, i) => {
                 const index = start + i
                 return (
                   <button
-                    key={row.key} id={`${listId}-${index}`} type="button" role="option" aria-selected={row.selected}
+                    key={row.key} id={`${listId}-${index}`} type="button" role="option" tabIndex={-1} aria-selected={row.selected}
                     data-active={index === active ? 'true' : undefined} data-testid="model-option"
                     onMouseMove={() => hovered !== index && setHovered(index)} onClick={() => choose(row)}
-                    className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-[var(--radius-control-sm,8px)] px-2 py-1 text-left text-xs text-[var(--ink)] data-[active=true]:bg-[var(--bg-hover)]"
+                    className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-[var(--radius-control-sm)] px-2 py-1 text-left text-xs text-[var(--ink)] data-[active=true]:bg-[var(--bg-hover)]"
                   >
                     <Check aria-hidden="true" className={`size-3.5 shrink-0 text-[var(--signal)] ${row.selected ? '' : 'invisible'}`} />
                     <span className="min-w-0 flex-1">
                       <span className={`block truncate ${row.mono ? 'font-mono text-[11.5px]' : ''} ${row.selected ? 'font-semibold' : ''}`}>{row.label}</span>
                       {row.description && <span className="block truncate text-[10.5px] text-[var(--ink-3)]">{row.description}</span>}
                     </span>
-                    {row.tag && <span className="shrink-0 rounded-full bg-[var(--bg-well)] px-1.5 py-px text-[10px] font-medium text-[var(--ink-2)]">{row.tag}</span>}
+                    {row.tag && <span className="shrink-0 text-[10.5px] text-[var(--ink-3)]">{row.tag}</span>}
                   </button>
                 )
               })}
               {section.loading && (
                 <div aria-busy="true" role="status" className="space-y-1.5 px-2 py-1.5">
                   <span className="sr-only">{t('loading')}</span>
-                  {[72, 54, 64].map((w) => <div key={w} aria-hidden="true" className="h-3 animate-pulse rounded bg-[var(--bg-well)]" style={{ width: `${w}%` }} />)}
+                  {[72, 54, 64].map((w) => <div key={w} aria-hidden="true" className="h-3 rounded bg-[var(--bg-well)]" style={{ width: `${w}%` }} />)}
                 </div>
               )}
               {section.note && (
@@ -259,11 +257,11 @@ export function ModelMenu({ agents, current, target, anchorRef, onSelect, onClos
         )}
       </div>
 
-      <div className="shrink-0 space-y-1 border-t border-[var(--line)] px-3 py-2 text-[10.5px] text-[var(--ink-3)]">
+      <div className="shrink-0 space-y-1 border-t border-[var(--line)] px-4 py-2.5 text-[10.5px] leading-4 text-[var(--ink-3)]">
         {!query.trim() && supportsModel(agent.kind, agent.command) && <p>{t('customHint')}</p>}
         <p>{t('scopeNote')}</p>
         {inRouter && (
-          <div className="flex gap-3 pt-0.5 text-[11px] font-medium text-[var(--signal)]">
+          <div className="-mx-1.5 flex gap-1 pt-1 text-[11px] font-medium text-[var(--ink-2)] [&>a]:rounded-[var(--radius-chip)] [&>a]:px-1.5 [&>a]:py-0.5 [&>a:hover]:bg-[var(--bg-hover)] [&>a:hover]:text-[var(--ink)]">
             <Link to="/ai?tab=agents" onClick={onClose}>{t('manageAgents')}</Link>
             <Link to="/ai?tab=providers" onClick={onClose}>{t('manageProviders')}</Link>
           </div>
@@ -285,7 +283,7 @@ export function ModelMenu({ agents, current, target, anchorRef, onSelect, onClos
   return createPortal(
     <div
       ref={rootRef} role="dialog" aria-label={t('switchLabel')} data-testid="model-menu" data-popover-open="true" style={style}
-      className="at-float weft-popover-enter fixed z-[var(--z-popover)] flex flex-col overflow-hidden rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] text-xs shadow-[var(--shadow-float)]"
+      className="weft-popover-enter fixed z-[var(--z-popover)] flex flex-col rounded-[var(--radius-card)] border text-xs"
     >
       {body}
     </div>,

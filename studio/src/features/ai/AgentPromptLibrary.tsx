@@ -171,6 +171,16 @@ export function AgentPromptLibrary({
           : 'Structure the following data into a concise ```weft-ui``` metric card highlighting key figures:',
       builtin: true,
     },
+    {
+      id: 'builtin-mdx-ui',
+      title: locale === 'zh-CN' ? 'MDX 智能交互 UI' : 'MDX Intelligent UI',
+      icon: 'lucide:sparkles',
+      body:
+        locale === 'zh-CN'
+          ? '请使用可流式渲染的声明式 MDX 智能 UI 组件（支持 <MetricGrid>、<SelectList>、<Checklist>、<BarChart>、<Timeline>、<Callout>）清晰呈现以下分析：'
+          : 'Present the following analysis using streaming declarative MDX Intelligent UI components (<MetricGrid>, <SelectList>, <Checklist>, <BarChart>, <Timeline>, <Callout>):',
+      builtin: true,
+    },
   ]
 
   const handleSaveCustom = () => {

@@ -254,15 +254,15 @@ export function ShareExportPanel({ projects, readOnly }: { projects: readonly Cr
   const auditError = auditQuery.isError ? formatActionError(auditQuery.error, t('common.actionFailed')) : null
 
   return (
-    <section data-testid="share-export-panel" className="weft-card space-y-3 rounded-[16px] border border-[var(--line)] bg-[var(--bg-surface)] p-5">
+    <section data-testid="share-export-panel" className="at-card at-bound space-y-3 p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-[14px] font-semibold text-[var(--ink)]"><ShieldCheck className="h-4 w-4 text-[var(--signal)]" />{t('monetize.shareExportTitle')}</h2>
+          <h2 className="at-title flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-[var(--signal)]" />{t('monetize.shareExportTitle')}</h2>
           <p className="mt-0.5 text-xs text-[var(--ink-2)]">{t('monetize.shareExportSubtitle')}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex max-w-[45%] shrink-0 flex-col items-end gap-1">
           {busy && progress?.operation === 'export' ? <span className="text-[11px] text-[var(--ink-2)]" role="status">{progress.phase}</span> : null}
-          <Button size="sm" variant="primary" disabled={readOnly || busy || !project || auditQuery.data?.ready !== true} onClick={() => void handleExport()}>
+          <Button size="sm" variant="primary" className="shrink-0 whitespace-nowrap" disabled={readOnly || busy || !project || auditQuery.data?.ready !== true} onClick={() => void handleExport()}>
             {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}{t('common.export')}
           </Button>
         </div>
@@ -302,7 +302,7 @@ export function ShareExportPanel({ projects, readOnly }: { projects: readonly Cr
       <div className="border-t border-[var(--line)] pt-3">
         <div className="mb-2 flex items-center justify-between text-[11px] font-medium text-[var(--ink-2)]">
           <span>{t('monetize.shareHistory')}</span>
-          <button type="button" aria-label={t('common.refresh')} title={t('common.refresh')} className="cursor-pointer text-[var(--signal)] disabled:cursor-wait disabled:opacity-50" disabled={historyQuery.isFetching} onClick={() => void refreshHistory()}>↻</button>
+          <button type="button" aria-label={t('common.refresh')} title={t('common.refresh')} className="cursor-pointer text-[var(--ink-3)] hover:text-[var(--ink)] disabled:cursor-wait disabled:opacity-50" disabled={historyQuery.isFetching} onClick={() => void refreshHistory()}>↻</button>
         </div>
         {seriesItems.length ? (
           <ul className="space-y-1">
@@ -372,14 +372,14 @@ export function ShareExportPanel({ projects, readOnly }: { projects: readonly Cr
         <div className="mb-2 text-[11px] font-medium text-[var(--ink-2)]">{t('monetize.shareOpenTitle')}</div>
         <div className="flex flex-wrap items-center gap-2">
           <input type="file" accept=".weftpack,.zip" onChange={(event) => { setSealedFile(event.target.files?.[0] ?? null); setShareUrl(''); setShareTeaser(null) }} disabled={opening} className="max-w-full text-xs text-[var(--ink-2)]" />
-          <Input value={shareUrl} onChange={(event) => { setShareUrl(event.target.value); if (event.target.value) { setSealedFile(null); setShareTeaser(null) } }} placeholder={t('monetize.shareUrlPlaceholder')} aria-label={t('monetize.shareUrl')} disabled={opening} className="min-w-[14rem] flex-1" />
-          <Input mono value={sealedCode} onChange={(event) => setSealedCode(event.target.value)} placeholder={t('monetize.shareCodePlaceholder')} disabled={opening} className="min-w-[12rem] flex-1" />
+          <Input value={shareUrl} onChange={(event) => { setShareUrl(event.target.value); if (event.target.value) { setSealedFile(null); setShareTeaser(null) } }} placeholder={t('monetize.shareUrlPlaceholder')} aria-label={t('monetize.shareUrl')} disabled={opening} className="min-w-[14rem] flex-1 max-md:basis-full" />
+          <Input mono value={sealedCode} onChange={(event) => setSealedCode(event.target.value)} placeholder={t('monetize.shareCodePlaceholder')} disabled={opening} className="min-w-0 flex-1 md:min-w-[12rem]" />
           <Button size="md" variant="secondary" disabled={(!sealedFile && !shareUrl.trim()) || opening} onClick={() => void handleOpenSealed()}>
             {opening ? <Loader2 className="h-3 w-3 animate-spin" /> : <ShieldCheck className="h-3 w-3" />}{t('monetize.shareOpen')}
           </Button>
         </div>
         {shareTeaser ? (
-          <div className="mt-2 rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-well)] px-3 py-2 text-[11px] text-[var(--ink-2)]">
+          <div className="mt-2 rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-2 text-[11px] text-[var(--ink-2)]">
             <div className="flex items-center justify-between gap-2"><strong className="truncate text-[var(--ink)]">{shareTeaser.title || t('monetize.shareUntitled')}</strong><span>{shareTeaser.visibility || '—'}</span></div>
             {shareTeaser.summary ? <p className="mt-1 line-clamp-2">{shareTeaser.summary}</p> : null}
           </div>

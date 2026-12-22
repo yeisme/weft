@@ -27,7 +27,7 @@ export function InsightsFunnelSection({ funnel }: InsightsFunnelSectionProps) {
 
   return (
     <section className="@container space-y-4 border-t border-[var(--line)] pt-6">
-      <h2 className="text-xs font-semibold tracking-tight text-[var(--ink-2)]">
+      <h2 className="at-title">
         {ct('insights.sectionFunnel')}
       </h2>
 
@@ -44,17 +44,17 @@ export function InsightsFunnelSection({ funnel }: InsightsFunnelSectionProps) {
           {stats.map(([label, val]) => (
             <div
               key={label}
-              className="at-paper insights-chart-animate weft-card rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
+              className="at-card insights-chart-animate p-4"
             >
               <div className="text-[11px] font-medium text-[var(--ink-2)]">{label}</div>
-              <div className="mt-1.5 font-mono text-base font-semibold tabular-nums text-[var(--ink)]">
+              <div className="at-numeral mt-2 text-[18px] leading-none text-[var(--ink)]">
                 {val}
               </div>
             </div>
           ))}
         </div>
 
-        <div className="at-paper weft-card overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
+        <div className="at-card at-bound at-ledger overflow-hidden">
           <div className="border-b border-[var(--line)] px-4 py-2.5 text-xs font-semibold text-[var(--ink)]">
             {t('insights.nextActions')}
           </div>

@@ -17,7 +17,7 @@ import { agentCopy } from '../../i18n/m15AgentCopy'
 import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import { emitWeftUndo } from '../vault/undoEvent'
-import type { AgentRunPhase } from '../../state/agentRunStore'
+import { isAgentRunRunning, type AgentRunPhase } from '../../state/agentRunStore'
 import { formatRunPhaseLabel } from './AgentRunTimeline'
 import { formatSessionStatus, sessionStatusTone } from './agentLabels'
 import { DecisionLensStrip } from './DecisionLensControls'
@@ -51,6 +51,7 @@ export interface AgentSessionBarProps {
   currentAgent?: AcpAgentDTO
   activeSessionId: string | null
   isRunning: boolean
+  cancelling?: boolean
   runPhase?: AgentRunPhase
   daemonReadonly: boolean
   onSelectSession: (id: string | null) => void
@@ -63,6 +64,7 @@ export function AgentSessionBar({
   currentAgent,
   activeSessionId,
   isRunning,
+  cancelling,
   runPhase,
   daemonReadonly,
   onSelectSession,
@@ -184,13 +186,14 @@ export function AgentSessionBar({
   return (
     <div
       data-testid="agent-session-bar"
-      className="shrink-0 space-y-0.5 border-b border-[var(--line)] px-3 py-1.5"
+      className="weft-session-bar relative flex shrink-0 flex-wrap items-center gap-1 border-b border-[var(--line)] px-3 py-1.5"
     >
-      <div ref={popRef} className="relative flex items-center justify-between gap-1.5">
+      <div ref={popRef} className="flex min-w-0 flex-1 items-center justify-between gap-1">
         <button
           type="button"
           ref={switchRef}
           data-testid="agent-session-switcher"
+          title={[sessionLabel, currentAgent?.name].filter(Boolean).join(' · ')}
           aria-haspopup="listbox"
           aria-controls={menuOpen ? listId : undefined}
           data-running={isRunning ? 'true' : 'false'}
@@ -203,7 +206,7 @@ export function AgentSessionBar({
               <span
                 data-testid="agent-session-running-dot"
                 aria-hidden="true"
-                className="h-2 w-2 shrink-0 rounded-full bg-[var(--signal)] motion-safe:animate-pulse"
+                className="h-2 w-2 shrink-0 rounded-full bg-[var(--signal)]"
               />
             ) : (
               <History className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />
@@ -215,14 +218,16 @@ export function AgentSessionBar({
           <span className="flex shrink-0 items-center gap-1">
             {isRunning && (
               <span data-testid="agent-session-running-badge" className="text-[10px] text-[var(--signal)]">
-                {runPhase && runPhase !== 'idle' ? formatRunPhaseLabel(runPhase, locale) : formatSessionStatus('running', t)}
+                <span data-testid={isAgentRunRunning(runPhase) ? 'agent-run-phase-pill' : undefined} role="status">
+                  {runPhase && isAgentRunRunning(runPhase) ? formatRunPhaseLabel(runPhase, locale) : formatSessionStatus('running', t)}
+                </span>
               </span>
             )}
             <ChevronDown className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />
           </span>
         </button>
 
-        <Button size="xs" variant="ghost" data-testid="agent-session-new" onClick={() => { setMenuOpen(false); onNewSession() }}>
+        <Button size="xs" variant="ghost" data-testid="agent-session-new" aria-label={t('sessionBar.newSession')} title={t('sessionBar.newSession')} onClick={() => { setMenuOpen(false); onNewSession() }}>
           <Plus className="h-3 w-3" />
           <span>{t('sessionBar.newSession')}</span>
         </Button>
@@ -234,7 +239,7 @@ export function AgentSessionBar({
             aria-label={t('sessionBar.recentSessions')}
             data-popover-open="true"
             data-testid="agent-session-popover"
-            className="absolute left-0 right-0 top-full z-[80] mt-1.5 max-h-64 overflow-y-auto rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--shadow-float)]"
+            className="weft-popover absolute left-0 right-0 top-full z-[80] mt-1.5 max-h-64 overflow-y-auto rounded-[var(--radius-card)] p-1.5"
           >
             {visibleSessions.length === 0 ? (
               <div className="px-2 py-4 text-center text-[11px] text-[var(--ink-3)]">
@@ -300,10 +305,10 @@ export function AgentSessionBar({
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-1.5">
+      <div className="weft-session-tools flex items-center justify-between gap-1">
         {/* Read-only: the agent, provider and model are switched in one place, the composer's model menu. */}
         <div data-testid={activeSessionId ? 'bound-session-agent' : 'session-agent-label'}
-          className="min-w-0 flex-1 truncate px-1 text-[11px] font-medium text-[var(--ink)]"
+          className={`min-w-0 flex-1 truncate px-1 text-[11px] font-medium text-[var(--ink)] ${currentAgent ? 'weft-session-identity' : ''}`}
           title={locale === 'zh-CN' ? '在输入栏切换 Agent 与模型' : 'Switch agent and model in the composer'}>
           {currentAgent?.name ?? (activeSessionId && activeSession ? t('ai.dataUnavailable') : t('common.loading'))}
         </div>
@@ -336,14 +341,14 @@ export function AgentSessionBar({
         )}
         <DecisionLensStrip disabled={daemonReadonly} />
         {isRunning && activeSessionId && (
-          <Button size="xs" variant="danger" disabled={daemonReadonly} onClick={onCancel}>
+          <Button size="xs" variant="danger" data-testid="agent-run-stop-btn" disabled={daemonReadonly || cancelling} onClick={onCancel}>
             <Square className="h-2.5 w-2.5" />
             <span>{agentCopy(locale, 'stop')}</span>
           </Button>
         )}
       </div>
       {sessionsQuery.isError && (
-        <div data-testid="agent-sessions-query-error" role="status" className="flex items-center gap-1.5 text-[10px] text-[var(--danger)]">
+        <div data-testid="agent-sessions-query-error" role="status" className="flex w-full items-center gap-1.5 text-[10px] text-[var(--danger)]">
           <AlertTriangle className="h-3 w-3 shrink-0" />
           <span className="min-w-0 flex-1">{t('ai.dataUnavailable')}</span>
           <button type="button" className="font-medium underline underline-offset-2 cursor-pointer" onClick={() => void sessionsQuery.refetch()}>

@@ -1,14 +1,13 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { UNSAFE_LocationContext, UNSAFE_NavigationContext } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUp, AtSign, Loader2, Slash } from 'lucide-react'
+import { ArrowDown, AtSign, Slash } from 'lucide-react'
 import { acpQueryKeys, listAcpAgents, type AgentMessageDTO } from '../../api/endpoints/acp'
 import { agentRunQueryKeys, getAgentSessionStatus, mapSessionStatusToHydrateInput, type AgentStreamEventDTO } from '../../api/endpoints/agents'
 import { applySkillProposal, listSkillRuns } from '../../api/endpoints/ai'
 import { redoChange, undoChange } from '../../api/endpoints/changes'
 import { formatActionError } from '../../api/errorMessage'
 import { subscribeAgentSSE } from '../../api/sse'
-import { Button } from '../../components/ui/Button'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { agentCopy } from '../../i18n/m15AgentCopy'
@@ -27,8 +26,11 @@ import { AgentSessionBar } from './AgentSessionBar'
 import { AgentStarterPrompts } from './AgentStarterPrompts'
 import { markProposalApplied, refreshAgentSession, threadMessages, useSessionStream } from './agentStream'
 import { applyAgentStreamEventToStore } from './agentStreamEvents'
+import { threadPages } from './threadLayout'
+import { useThreadScroll } from './useThreadScroll'
 import { AgentThreadBubble } from './AgentThreadBubble'
 import { runAgentSlashCommand, saveMarkdownNoteToCanvas } from './canvasNoteHelper'
+import { COMPOSER_CARD_CLASS, COMPOSER_TRIGGER_CLASS, ComposerSendButton } from './ComposerControls'
 import { useConsumeAgentContextPrompt } from './DecisionLensControls'
 import { buildDecisionAgentInstruction, useDecisionModelSync } from './decisionModels'
 import { DispatchConfirmBar } from './DispatchConfirmBar'
@@ -79,7 +81,7 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null)
   const [savedCanvasMsgId, setSavedCanvasMsgId] = useState<string | null>(null)
   const [appliedIds, setAppliedIds] = useState<Set<string>>(() => new Set())
-  const bottomRef = useRef<HTMLDivElement>(null), composerRef = useRef<HTMLTextAreaElement>(null), composerCardRef = useRef<HTMLDivElement>(null)
+  const composerRef = useRef<HTMLTextAreaElement>(null), composerCardRef = useRef<HTMLDivElement>(null)
   const streamAbortRef = useRef<AbortController | null>(null)
 
   const agentsQuery = useQuery({ queryKey: acpQueryKeys.agents, queryFn: ({ signal }) => listAcpAgents(signal), staleTime: 20_000, retry: false })
@@ -120,9 +122,13 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
   const messages = sessionQuery.data?.messages ?? []
   const { turns, queued, running: streamRunning } = useSessionStream(activeSessionId, sessionQuery.data?.status)
   const sessionRun = useAgentRunStore(selectRunBySession(activeSessionId))
-  const isRunning = streamRunning || Boolean(sessionRun && isAgentRunRunning(sessionRun.phase))
+  const latestTurn = turns.at(-1)
+  const isRunning = sessionRun && (latestTurn?.runId === sessionRun.runId || !latestTurn)
+    ? isAgentRunRunning(sessionRun.phase) : streamRunning || isAgentRunRunning(sessionRun?.phase)
   const visible = threadMessages(messages, turns, activeSessionId ?? '', isRunning)
-  const lastIsAssistant = visible.length > 0 && visible[visible.length - 1].msg.role === 'assistant'
+  const pages = threadPages(visible, activeSessionId ?? '')
+  const current = [...visible].reverse().find(row => row.msg.role === 'assistant' && sessionRun && row.msg.run_id === sessionRun.runId)
+    ?? (visible.at(-1)?.msg.role === 'assistant' && !visible.at(-1)?.msg.run_id ? visible.at(-1) : undefined)
 
   useEffect(() => {
     const ui = useUIStore.getState()
@@ -130,12 +136,9 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
   }, [activeSessionId, isRunning, sessionRun])
   const comparisonId = !isRunning && messages.length === 2 &&
     messages[1]?.tool_calls?.some((call) => call.tool === 'weft_asset_compare') ? messages[1].id : null
-  useEffect(() => {
-    if (comparisonId) { const viewport = bottomRef.current?.parentElement; if (viewport) viewport.scrollTop = 0 }
-  }, [comparisonId])
-  useEffect(() => {
-    if (!comparisonId) bottomRef.current?.scrollIntoView?.({ block: 'end' })
-  }, [comparisonId, messages.length, turns, sessionRun?.steps.length])
+  const { viewport, onScroll, away, jump } = useThreadScroll(activeSessionId, comparisonId, [
+    visible.length, visible.at(-1)?.msg.content_markdown?.length, sessionRun?.steps.length, sessionRun?.phase,
+  ].join(':'))
 
   const handleContextPrompt = useCallback((readable: string, refs: AttachedEntity[]) => {
     if (refs.length) setEntities((cur) => mergeEntities(cur, refs))
@@ -246,15 +249,15 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
   }
 
   const runTimelineNode = sessionRun ? (
-    <AgentRunTimeline run={sessionRun} daemonReadonly={daemonReadonly} cancelling={cancelling} retrying={sending} onCancel={() => void handleCancelRun()} onRetry={() => void handleRetryRun()} />
+    <AgentRunTimeline inThread run={sessionRun} daemonReadonly={daemonReadonly} cancelling={cancelling} retrying={sending} onCancel={() => void handleCancelRun()} onRetry={() => void handleRetryRun()} />
   ) : null
   const expanded = composerMultiline || entities.length > 0 || Boolean(outputFormat) || reply.includes('\n') || reply.length > 34
 
   return (
-    <div data-testid="agent-thread-view" data-wide={isWideDrawer ? 'true' : 'false'} className="at-paper at-agent-thread flex h-full flex-col overflow-hidden text-xs">
+    <div data-testid="agent-thread-view" data-wide={isWideDrawer ? 'true' : 'false'} className="at-agent-thread flex h-full flex-col overflow-hidden text-xs">
       <AgentSessionBar
         enabledAgents={enabledAgents} currentAgent={activeSessionId && !sessionQuery.data ? undefined : currentAgent} activeSessionId={activeSessionId}
-        isRunning={isRunning} runPhase={sessionRun?.phase} daemonReadonly={daemonReadonly}
+        isRunning={isRunning} cancelling={cancelling} runPhase={sessionRun?.phase} daemonReadonly={daemonReadonly}
         onSelectSession={setActiveSessionId}
         onNewSession={() => setActiveSessionId(null)} onCancel={() => void handleCancelRun()}
       />
@@ -264,37 +267,45 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
           <button type="button" className="font-medium underline underline-offset-2 cursor-pointer" onClick={() => void agentsQuery.refetch()}>{t('ai.retryData')}</button>
         </div>
       )}
-      <div aria-live="polite" className={`min-h-0 flex-1 overflow-y-auto ${isWideDrawer ? 'space-y-4 px-5 py-4' : 'space-y-3 px-3.5 py-3'}`}>
+      <div ref={viewport} onScroll={onScroll} data-testid="thread-scroll" className="weft-thread-scroll min-h-0 flex-1 overflow-y-auto">
+        <div key={activeSessionId ?? 'new'} role="log" aria-live="polite" aria-relevant="additions" className="weft-thread-pages">
         {visible.length === 0 && !isRunning && !sessionRun ? (
           <AgentStarterPrompts
             disabled={daemonReadonly || agentsQuery.isError} pathname={locCtx?.location?.pathname}
-            hasSelection={Boolean(implicitId || attached)} activeFormat={outputFormat}
-            onSelectFormat={(fmt) => { setOutputFormat(fmt); composerRef.current?.focus() }}
+            hasSelection={Boolean(implicitId || attached)}
             onCompare={compare}
             onPick={(prompt) => { setReply((cur) => (cur.trim() ? cur.trimEnd() + '\n' + prompt : prompt)); composerRef.current?.focus() }}
           />
         ) : (
           <>
-            {visible.map(({ msg, turn }, idx) => (
-              <div key={msg.id} className={isWideDrawer ? 'space-y-4' : 'space-y-3'}>
-                {lastIsAssistant && idx === visible.length - 1 && runTimelineNode}
-                <AgentThreadBubble
-                  msg={{ ...msg, proposals: msg.proposals?.map((p) => (appliedIds.has(p.id) ? { ...p, applied: true } : p)) }}
-                  turn={turn} wide={isWideDrawer} hideStepTimeline={Boolean(sessionRun && lastIsAssistant && idx === visible.length - 1)}
-                  daemonReadonly={daemonReadonly} applyingId={applyingId} copied={copiedMsgId === msg.id}
-                  savedToCanvas={savedCanvasMsgId === msg.id} onCopy={(item) => void handleCopyReply(item)}
-                  onSaveToCanvas={(item) => void handleSaveToCanvas(item)} onInsertToDoc={insertToDoc.available ? insertToDoc.insert : undefined}
-                  insertedToDoc={insertToDoc.insertedId === msg.id} insertDocTitle={insertToDoc.title}
-                  onApplyProposal={(rId, pId) => void handleApplyProposals(rId, [pId])}
-                  onApplyProposals={(rId, pIds) => void handleApplyProposals(rId, pIds)}
-                />
-              </div>
+            {pages.map((page, index) => (
+              <section key={page.key} data-testid="agent-turn-card" className="at-card at-bound weft-turn">
+                {page.rows.map(({ msg, key, turn }) => (
+                  <AgentThreadBubble key={key}
+                    msg={{ ...msg, proposals: msg.proposals?.map((p) => (appliedIds.has(p.id) ? { ...p, applied: true } : p)) }}
+                    turn={turn} wide={isWideDrawer} hideStepTimeline={Boolean(sessionRun && current?.msg.id === msg.id)}
+                    runDetails={current?.msg.id === msg.id ? runTimelineNode : null}
+                    daemonReadonly={daemonReadonly} applyingId={applyingId} copied={copiedMsgId === msg.id}
+                    savedToCanvas={savedCanvasMsgId === msg.id} onCopy={(item) => void handleCopyReply(item)}
+                    onSaveToCanvas={(item) => void handleSaveToCanvas(item)} onInsertToDoc={insertToDoc.available ? insertToDoc.insert : undefined}
+                    insertedToDoc={insertToDoc.insertedId === msg.id} insertDocTitle={insertToDoc.title}
+                    onApplyProposal={(rId, pId) => void handleApplyProposals(rId, [pId])}
+                    onApplyProposals={(rId, pIds) => void handleApplyProposals(rId, pIds)}
+                  />
+                ))}
+                {!current && index === pages.length - 1 && runTimelineNode}
+              </section>
             ))}
-            {!lastIsAssistant && runTimelineNode}
+            {!pages.length && runTimelineNode && <section className="at-card at-bound weft-turn">{runTimelineNode}</section>}
           </>
         )}
-        <div ref={bottomRef} />
+        </div>
       </div>
+      {away && (
+        <button type="button" className="weft-thread-jump" onClick={jump} data-testid="thread-jump-latest">
+          <ArrowDown size={13} />{locale === 'zh-CN' ? '回到最新' : 'Jump to latest'}
+        </button>
+      )}
       {staged ? (
         <DispatchConfirmBar draft={staged} agents={enabledAgents} agentsUnavailable={agentsQuery.isError} onRetryAgents={() => void agentsQuery.refetch()} />
       ) : (
@@ -320,9 +331,7 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
           <div
             ref={composerCardRef} {...dropZone.dropHandlers} data-expanded={pickerOpen || expanded}
             data-testid="drawer-composer-card" data-drag-over={dropZone.isDragOver ? 'true' : 'false'}
-            className={`at-float weft-thread-composer relative flex items-end gap-1 rounded-2xl border bg-[var(--bg-surface)] px-2 py-1.5 shadow-[var(--shadow-card)] focus-within:border-[var(--line-strong)] ${
-              dropZone.isDragOver ? 'border-[var(--signal)] ring-2 ring-[var(--signal)]' : 'border-[var(--line)]'
-            }`}
+            className={`${COMPOSER_CARD_CLASS} weft-thread-composer flex items-end gap-1`}
           >
             <FloatingEntityIsland
               entities={entities} inlineText={reply} selectedSkillSlug={selectedSkillSlug}
@@ -337,20 +346,19 @@ export function AgentThreadView({ activeQuery, selectedAssetId }: AgentThreadVie
               outputFormat={outputFormat} onClearOutputFormat={() => setOutputFormat(null)}
               onSelectSlash={handleSelectSlash} onSubmit={() => void handleSend()}
               placeholder={selectedSkillSlug ? (locale === 'zh-CN' ? '输入技能要求或参数' : 'Enter instructions or parameters') : visible.length ? t('dock.replyPlaceholder') : locale === 'zh-CN' ? '输入要求，@ 引用内容，/ 插入块' : 'Write a message, @ mention, or / block'}
-              className="w-full min-h-[26px] max-h-[240px] min-w-0 flex-1 resize-none bg-transparent py-1 pl-1 text-[13px] leading-[19px] text-[var(--ink)] placeholder:text-[var(--ink-3)]"
+              className="w-full min-h-[26px] max-h-[240px] min-w-0 flex-1 resize-none bg-transparent py-1 text-[13px] leading-[19px] text-[var(--ink)] placeholder:text-[var(--ink-3)]"
             />
             <button type="button" data-agent-trigger-btn="true" data-testid="drawer-mention-btn" aria-label={t('agentBar.mentionTitle')} title={t('agentBar.mentionTitle')} disabled={daemonReadonly}
               onClick={() => { setReopenKey((n) => n + 1); insertComposerTrigger(composerRef, reply, setReply, '@') }}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:opacity-35 cursor-pointer"><AtSign className="h-3.5 w-3.5" /><span>{locale === 'zh-CN' ? '引用' : 'Mention'}</span></button>
+              className={COMPOSER_TRIGGER_CLASS}><AtSign className="h-3.5 w-3.5" /><span>{locale === 'zh-CN' ? '引用' : 'Mention'}</span></button>
             <button type="button" data-agent-trigger-btn="true" data-testid="drawer-slash-btn" aria-label={t('agentBar.slashTitle')} title={t('agentBar.slashTitle')} disabled={daemonReadonly}
               onClick={() => { setReopenKey((n) => n + 1); insertComposerTrigger(composerRef, reply, setReply, '/') }}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:opacity-35 cursor-pointer"><Slash className="h-3.5 w-3.5" /><span>{locale === 'zh-CN' ? '命令' : 'Commands'}</span></button>
-            <OutputFormatPicker value={outputFormat} onChange={setOutputFormat} disabled={daemonReadonly} testIdPrefix="drawer" />
+              className={COMPOSER_TRIGGER_CLASS}><Slash className="h-3.5 w-3.5" /><span>{locale === 'zh-CN' ? '命令' : 'Commands'}</span></button>
+            <OutputFormatPicker value={outputFormat} onChange={(fmt) => { setOutputFormat(fmt); composerRef.current?.focus() }} disabled={daemonReadonly} testIdPrefix="drawer" />
             <ModelPicker key={`model-${activeSessionId}`} picker={picker} disabled={daemonReadonly || sending || isRunning || queued > 0 || Boolean(activeSessionId && !sessionQuery.data)}
               onAgentChosen={(id) => { if (!activeSessionId) setActiveAgentId(id) }} />
-            <Button type="submit" size="xs" className="!size-7 !p-0" pill variant="primary" disabled={pickerOpen || picker.unavailable || isBareComposerTrigger(reply) || daemonReadonly || agentsQuery.isError || sending || (!reply.trim() && !selectedSkillSlug && !entities.length && !outputFormat)} aria-label={t('agentBar.send')}>
-              {sending ? <Loader2 className="h-3 w-3 animate-spin" /> : <ArrowUp className="h-3 w-3" />}
-            </Button>
+            <ComposerSendButton type="submit" submitting={sending}
+              disabled={pickerOpen || picker.unavailable || isBareComposerTrigger(reply) || daemonReadonly || agentsQuery.isError || sending || (!reply.trim() && !selectedSkillSlug && !entities.length && !outputFormat)} />
           </div>
         </form>
       )}

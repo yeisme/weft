@@ -107,7 +107,7 @@ export function AssetLedgerView({
   }, [items, sortKey, sortDir])
 
   return (
-    <div data-testid="library-ledger-view" className="weft-ledger-surface at-paper min-h-0 flex-1 overflow-auto px-5 py-3 pb-24">
+    <div data-testid="library-ledger-view" className="min-h-0 flex-1 overflow-auto px-5 py-3 pb-24">
       {onSwitchView && (
         <div className="mb-2.5 flex items-center justify-between gap-2">
           <div className="inline-flex items-center gap-3 text-xs">
@@ -138,7 +138,7 @@ export function AssetLedgerView({
         </div>
       )}
 
-      <div className="overflow-x-auto border-y border-[var(--line)]">
+      <div className="at-card at-bound at-ledger overflow-x-auto">
         <table className="w-full border-collapse text-left text-xs">
           <thead>
             <tr className="border-b border-[var(--line)] text-[10.5px] font-medium text-[var(--ink-3)]">
@@ -223,10 +223,10 @@ export function AssetLedgerView({
                           alt=""
                           loading="lazy"
                           draggable={false}
-                          className="h-8 w-8 shrink-0 rounded-[6px] bg-[var(--bg-well)] object-cover"
+                          className="h-8 w-8 shrink-0 rounded-[var(--radius-chip)] bg-[var(--bg-well)] object-cover"
                         />
                       ) : (
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[var(--bg-well)]">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-chip)] bg-[var(--bg-well)]">
                           <MediaKindIcon kind={asset.blob?.media_kind || (asset.source_url ? 'url' : 'note')} />
                         </div>
                       )}

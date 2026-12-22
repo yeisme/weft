@@ -1,12 +1,14 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { ArrowUpRight, Copy, Download, Star } from 'lucide-react'
 import { Link, useInRouterContext } from 'react-router-dom'
 import { buildLibraryUrl } from '../../app/router'
 import { downloadTextFile } from '../../features/insights/insightsExport'
+import { Checkbox } from '../ui/Checkbox'
 import { CustomSelect } from '../ui/CustomSelect'
 import { host } from '../../host'
 import { useUIStore } from '../../state/ui'
-import { useComparisonSnapshot } from './comparisonSnapshot'
+import { useUiChoice } from './uiChoiceContext'
+import { chosenPair } from './uiDocument'
 import { useI18n } from '../../i18n'
 import type { UiCompareAsset, UiSpec } from './generativeUiSpec'
 import './UiAssetCompare.css'
@@ -82,13 +84,15 @@ function Comparison({ spec }: CompareProps) {
   const labels = copy[locale]
   const names = spec.items.map((item) => spec.items.some((other) => item.id !== other.id && item.title === other.title)
     ? `${item.title} · ${item.id}` : item.title)
-  const [pair, setPair] = useState([0, 1])
-  const [diff, setDiff] = useState(Boolean(spec.differencesOnly))
-  useComparisonSnapshot(spec, pair, diff)
+  const [choice, change] = useUiChoice()
+  const pair = chosenPair(spec.items, choice)
+  const diff = choice?.kind === 'asset-compare' ? choice.diff : Boolean(spec.differencesOnly)
+  const update = (next: number[], differences: boolean) =>
+    change({ kind: 'asset-compare', ids: next.map(i => spec.items[i].id), diff: differences })
   const [a, b] = pair.map((index) => spec.items[index])
   function select(side: number, index: number) {
     // Selecting the other side swaps the pair, including when only two assets are available.
-    setPair(index === pair[1 - side] ? [pair[1], pair[0]] : pair.map((value, i) => side === i ? index : value))
+    update(index === pair[1 - side] ? [pair[1], pair[0]] : pair.map((value, i) => side === i ? index : value), diff)
   }
 
   const rating = (n: number) => n
@@ -145,10 +149,7 @@ function Comparison({ spec }: CompareProps) {
             {native ? <><Copy size={13} aria-hidden="true" />{locale === 'zh-CN' ? '复制 CSV' : 'Copy CSV'}</>
               : <><Download size={13} aria-hidden="true" />{labels.export}</>}
           </button>
-          <label className="inline-flex min-h-7 cursor-pointer items-center gap-1.5 text-[var(--ink-2)]">
-            <input type="checkbox" checked={diff} onChange={(event) => setDiff(event.target.checked)} />
-            {labels.diff}
-          </label>
+          <Checkbox tone="signal" checked={diff} label={labels.diff} onCheckedChange={value => update(pair, value)} />
         </div>
       </div>
       <div className="asset-compare-row asset-compare-pickers">

@@ -159,7 +159,7 @@ export function ImageQuickAdjustModal({
       widthClass="max-w-2xl"
     >
       <div data-testid="image-quick-adjust-modal" className="space-y-3 text-xs">
-        <div className="flex h-[320px] w-full items-center justify-center overflow-hidden rounded-[12px] border border-[var(--line)] bg-[var(--bg-canvas)] p-2">
+        <div className="flex h-[320px] w-full items-center justify-center overflow-hidden rounded-[var(--radius-control)] bg-[var(--bg-well)] p-2">
           {loadError ? (
             <span className="text-[11px] text-[var(--danger)]">{v('adjust.loadError')}</span>
           ) : (

@@ -112,7 +112,7 @@ export function ListenNowScrubber({
       onPointerUp={stopDragging}
       onPointerCancel={stopDragging}
       onKeyDown={onKeyDown}
-      className={`group relative flex h-12 min-w-0 flex-1 touch-none items-center gap-[2px] rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${className}`}
+      className={`group relative flex h-12 min-w-0 flex-1 touch-none items-center justify-between gap-[2px] rounded-[var(--radius-control-sm)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${className}`}
     >
       {bars.map((level, index) => {
         const played = index / bars.length < progress
@@ -120,7 +120,7 @@ export function ListenNowScrubber({
           <span
             key={index}
             aria-hidden="true"
-            className={`music-wave-bar min-w-[2px] flex-1 rounded-full ${played ? 'music-wave-bar-played' : ''}`}
+            className={`music-wave-bar min-w-[2px] max-w-[5px] flex-1 rounded-full ${played ? 'music-wave-bar-played' : ''}`}
             style={{ height: `${Math.max(10, Math.round(level * 100))}%` }}
           />
         )

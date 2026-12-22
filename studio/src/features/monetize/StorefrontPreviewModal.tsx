@@ -234,7 +234,7 @@ export function StorefrontPreviewModal({
           </div>
 
           {/* Sandboxed Storefront Stage */}
-          <div className="flex h-[64vh] min-h-[400px] items-center justify-center overflow-auto rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] p-4">
+          <div className="flex h-[64vh] min-h-[400px] items-center justify-center overflow-auto rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] p-4">
             {loading ? (
               <div className="flex items-center gap-2 text-xs text-[var(--ink-3)]">
                 <Loader2 className="h-4 w-4 animate-spin" />

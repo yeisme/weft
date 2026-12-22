@@ -154,7 +154,7 @@ export function CanvasBoardSelector({
           data-testid="canvas-board-selector-popover"
           role="menu"
           style={{ zIndex: 'var(--z-canvas-popover)' }}
-          className="absolute right-0 top-full z-[82] mt-1.5 max-h-[70vh] w-72 overflow-y-auto rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--shadow-float)]"
+          className="absolute right-0 top-full z-[82] mt-1.5 max-h-[70vh] w-72 overflow-y-auto weft-popover rounded-[var(--radius-card)] p-1.5"
         >
           {/* Main default board */}
           <div className="px-2 pb-1 pt-1 text-[10px] font-semibold tracking-wider text-[var(--ink-3)] uppercase">
@@ -340,7 +340,7 @@ export function CanvasBoardSelector({
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder={st('canvas.boardNewPlaceholder')}
-                  className="h-7 min-w-0 flex-1 rounded-[8px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+                  className="h-7 min-w-0 flex-1 weft-field rounded-[var(--radius-control-sm)] px-2 text-xs placeholder:text-[var(--ink-3)]"
                 />
                 <button
                   type="submit"

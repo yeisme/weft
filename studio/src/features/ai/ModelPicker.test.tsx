@@ -93,6 +93,28 @@ it.each(['Cancel', 'Share and send', 'New thread without history'])('previews de
   }
 })
 
+it('switches the agent of a thread from the dropdown above the model search', async () => {
+  mount()
+  const button = screen.getByTestId('agent-model-picker')
+  fireEvent.click(button)
+  const menu = await screen.findByTestId('model-menu')
+  const agentSelect = within(menu).getByTestId('model-menu-agent')
+  const search = within(menu).getByTestId('model-menu-search')
+  expect(agentSelect).toHaveTextContent('Writer')
+  expect(agentSelect.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+  // Looking at another agent changes nothing until one of its models is chosen.
+  fireEvent.click(agentSelect)
+  fireEvent.click(within(menu).getByTestId('model-menu-agent-cli'))
+  expect(agentSelect).toHaveTextContent('CLI')
+  expect(button).toHaveTextContent('original')
+
+  fireEvent.change(search, { target: { value: 'gpt-next' } })
+  fireEvent.click(await within(menu).findByRole('option', { name: 'Use “gpt-next”' }))
+  await waitFor(() => expect(screen.queryByTestId('model-menu')).toBeNull())
+  await waitFor(() => expect(button).toHaveTextContent('CLI · gpt-next'))
+})
+
 it('locks switching during execution', () => {
   mount('running')
   expect(screen.getByTestId('agent-model-picker')).toBeDisabled()

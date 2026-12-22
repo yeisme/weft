@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased · Agent results and paper surfaces
+
+- Studio, the desktop capsule and the share reader now use the same five paper palettes. Related rows share one bound sheet. Independent assets and tasks keep their own cards.
+- Each Agent turn keeps the question, reply and controls together. Expand steps or More for details. Output formats now live in one keyboard-accessible picker.
+- Generated checklists, choices and comparison pairs survive a save to Canvas or an insertion into Build. Copy uses the visible values. The original message and individual block source remain available separately.
+- Library cards keep their touch controls clear of the title and the back of each card. Keyboard triage accepts the next shortcut as soon as the next card is visible.
+- Shared results render as read-only text and tables. Studio distinguishes a live partial result from an unfinished block in a completed, cancelled or failed turn.
+
 ## v0.2.0 (2026-12-16) · Security Hardening, Bidirectional MCP Host & Official Starter Kits
 
 - **Security & Dependency Hardening**: Upgraded `golang.org/x/image` (`v0.25.0` → `v0.49.0`) and `golang.org/x/sys` (`v0.44.0` → `v0.51.0`), closing both Dependabot TIFF security advisories.

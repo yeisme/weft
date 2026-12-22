@@ -88,14 +88,14 @@ export function GlossaryModal({ open, readOnly = false, onClose }: GlossaryModal
         {!readOnly && (
           <form
             onSubmit={(e) => void handleAdd(e)}
-            className="grid grid-cols-1 gap-2 rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] p-2.5 sm:grid-cols-[1fr_92px_1fr_auto]"
+            className="grid grid-cols-1 gap-2 rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] p-2.5 sm:grid-cols-[1fr_92px_1fr_auto]"
           >
             <input
               value={sourceTerm}
               onChange={(e) => setSourceTerm(e.target.value)}
               placeholder={ct('glossary.sourcePlaceholder')}
               aria-label={ct('glossary.sourceTerm')}
-              className="h-7 rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+              className="h-7 weft-field rounded-[var(--radius-control-sm)] px-2 text-xs placeholder:text-[var(--ink-3)]"
             />
             <CustomSelect
               value={targetLocale}
@@ -112,7 +112,7 @@ export function GlossaryModal({ open, readOnly = false, onClose }: GlossaryModal
               onChange={(e) => setTargetTerm(e.target.value)}
               placeholder={ct('glossary.targetPlaceholder')}
               aria-label={ct('glossary.targetTerm')}
-              className="h-7 rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+              className="h-7 weft-field rounded-[var(--radius-control-sm)] px-2 text-xs placeholder:text-[var(--ink-3)]"
             />
             <Button
               size="xs"

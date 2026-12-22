@@ -283,6 +283,8 @@ describe('Unfiled Inbox Triage Deck', () => {
     fireEvent.keyDown(window, { key: '5' })
     await waitFor(() => {
       expect(calls.some((c) => c.method === 'PATCH' && c.url.endsWith('/t1') && (c.body as { rating?: number })?.rating === 5)).toBe(true)
+      expect(screen.getByTestId('triage-rate-5')).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByTestId('triage-tag-btn')).toBeEnabled()
     })
 
     // 2. Key 'T' opens inline tag picker -> add #swiss (Escape closes picker without closing modal)
@@ -308,6 +310,7 @@ describe('Unfiled Inbox Triage Deck', () => {
     fireEvent.keyDown(folderInput, { key: 'Enter' })
     await waitFor(() => {
       expect(screen.getByTestId('triage-active-card-t3')).toBeInTheDocument()
+      expect(screen.getByTestId('triage-skip-btn')).toBeEnabled()
     })
     expect(calls.some((c) => c.method === 'POST' && c.url.includes('/collections/col_type/items'))).toBe(true)
 

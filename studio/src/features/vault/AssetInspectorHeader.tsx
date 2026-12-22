@@ -71,7 +71,7 @@ export function AssetInspectorHeader({
         disabled={!onOpenLightbox}
         aria-label={onOpenLightbox ? `${t('inspector.openLightbox')} · ${asset.title}` : asset.title}
         onClick={() => onOpenLightbox?.(asset)}
-        className="group relative mb-2.5 block w-full overflow-hidden rounded-[10px] border border-[var(--line)] bg-[var(--bg-well)] text-left enabled:cursor-pointer"
+        className="group relative mb-2.5 block w-full overflow-hidden rounded-[var(--radius-control)] bg-[var(--bg-well)] text-left enabled:cursor-pointer"
       >
         {(kind === 'image' || kind === 'video') && failedPreview !== previewUrl ? (
           <img

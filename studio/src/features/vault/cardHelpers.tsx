@@ -1,4 +1,5 @@
-import { Code2, FileText, Globe, Sparkles, Terminal } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { AppWindow, AudioLines, Code2, FileText, Globe, Shapes, Sparkles, Terminal } from 'lucide-react'
 import type { AssetDTO, MediaKind } from '../../api/types.gen'
 import { useI18n } from '../../i18n'
 import { localizeMediaBadge, useLibraryCraftT } from '../../i18n/libraryCraftCopy'
@@ -44,7 +45,7 @@ export function extractDomain(url?: string, fallback?: string): string {
   return fallback || 'web'
 }
 
-export type SourceBadgeIcon = 'web' | 'cli' | 'ai' | 'file' | 'code'
+export type SourceBadgeIcon = 'web' | 'cli' | 'ai' | 'file' | 'code' | 'audio' | 'interactive' | 'motion'
 
 /** Borderless badge copy for document cards: domain, file kind or a localized source label. */
 export function useSourceBadge(asset: AssetDTO, kind: MediaKind, isCode: boolean) {
@@ -71,7 +72,8 @@ export function useSourceBadge(asset: AssetDTO, kind: MediaKind, isCode: boolean
       mono: false,
     }
   }
-  return { icon: 'file' as const, label: localizeMediaBadge(locale, kind), mono: false }
+  const icon = kind === 'audio' || kind === 'interactive' ? kind : ('file' as const)
+  return { icon, label: localizeMediaBadge(locale, kind), mono: false }
 }
 
 function sourceLabel(asset: AssetDTO, t: ReturnType<typeof useI18n>['t']): string {
@@ -80,20 +82,14 @@ function sourceLabel(asset: AssetDTO, t: ReturnType<typeof useI18n>['t']): strin
   return localized !== key ? localized : asset.source_type
 }
 
+const BADGE_ICONS = {
+  web: Globe, cli: Terminal, ai: Sparkles, code: Code2, audio: AudioLines, interactive: AppWindow, motion: Shapes, file: FileText,
+} as const satisfies Record<SourceBadgeIcon, typeof Globe>
+
+/** The icon names the kind by its shape. One tone for all of them, so no kind shouts louder than another. */
 export function SourceBadgeIconGlyph({ icon }: { icon: SourceBadgeIcon }) {
-  const cls = 'h-2.5 w-2.5 shrink-0'
-  switch (icon) {
-    case 'web':
-      return <Globe className={`${cls} text-[var(--signal)]`} />
-    case 'cli':
-      return <Terminal className={`${cls} text-[var(--ink-2)]`} />
-    case 'ai':
-      return <Sparkles className={`${cls} text-[var(--star)]`} />
-    case 'code':
-      return <Code2 className={`${cls} text-[var(--ink-3)]`} />
-    default:
-      return <FileText className={`${cls} text-[var(--ink-3)]`} />
-  }
+  const Icon = BADGE_ICONS[icon]
+  return <Icon className="h-2.5 w-2.5 shrink-0 text-[var(--ink-3)]" />
 }
 
 /** One borderless badge: `--bg-well` fill, no stroke (#09). */
@@ -101,18 +97,21 @@ export function SourceBadge({
   icon,
   label,
   mono = false,
+  glyph,
   className = '',
 }: {
   icon: SourceBadgeIcon
   label: string
   mono?: boolean
+  /** Drawn instead of the icon. */
+  glyph?: ReactNode
   className?: string
 }) {
   return (
     <span
       className={`weft-depth inline-flex min-w-0 items-center gap-1 rounded-full bg-[var(--bg-well)] px-2 py-0.5 text-[11px] text-[var(--ink-2)] ${className}`}
     >
-      <SourceBadgeIconGlyph icon={icon} />
+      {glyph ?? <SourceBadgeIconGlyph icon={icon} />}
       <span className={`truncate ${mono ? 'font-mono text-[10px]' : 'font-medium'}`}>{label}</span>
     </span>
   )

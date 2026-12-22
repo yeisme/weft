@@ -241,6 +241,8 @@ export function BuildHeader(props: BuildHeaderProps) {
               ref={stageRef}
               type="button"
               data-testid="build-stage-trigger"
+              title={t(`stage.${project.stage}` as const)}
+              aria-label={t(`stage.${project.stage}` as const)}
               aria-haspopup="menu"
               aria-expanded={stageOpen}
               disabled={readOnly}

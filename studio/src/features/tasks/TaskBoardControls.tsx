@@ -7,7 +7,7 @@ import { TASK_PRIORITIES, TASK_STATUSES, taskStatusLabelKey } from './taskHelper
 import { toggleItem } from './taskBoardPreferences'
 import type { TaskBoard } from './useTaskBoard'
 
-const control = 'rounded-md border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-1 text-xs text-[var(--ink-2)] hover:bg-[var(--bg-hover)] disabled:opacity-50'
+const control = 'rounded-[var(--radius-control-sm)] border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-1 text-xs text-[var(--ink-2)] hover:bg-[var(--bg-hover)] disabled:opacity-50'
 const icon = 'rounded p-1 hover:bg-[var(--bg-hover)] disabled:opacity-30'
 
 export function TaskBoardControls({ board, tasks, agents, readOnly }: {
@@ -38,7 +38,7 @@ export function TaskBoardControls({ board, tasks, agents, readOnly }: {
         event.currentTarget.querySelector('summary')?.focus()
       }}>
         <summary className={control + ' cursor-pointer'}>{zh ? '在制限额' : 'WIP limits'}</summary>
-        <div className="absolute right-0 z-20 grid gap-2 rounded-lg border border-[var(--line)] bg-[var(--bg-surface)] p-3 shadow-lg">
+        <div className="weft-popover absolute right-0 z-20 mt-1.5 grid gap-2 rounded-[var(--radius-card)] p-3">
           {TASK_STATUSES.map(status => (
             <label key={status} className="flex items-center justify-between gap-2 whitespace-nowrap">
               {t(taskStatusLabelKey(status))}

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { MapPin } from 'lucide-react'
 import type { StudioLocale } from '../../i18n'
@@ -166,14 +167,32 @@ export interface EntityChipPreviewPos {
   bottom: number
 }
 
+const PREVIEW_WIDTH = 236
+const PREVIEW_GAP = 8
+
+/** Rows that can already lie between a chip and the page above it: quick intents and the live run strip. */
+const ROWS_ABOVE_CHIP = '[data-testid="floating-quick-intents"], [data-testid="floating-live-run-strip"]'
+
+/**
+ * Anchors the preview above its chip. When one of the rows above the composer crosses the same columns the
+ * preview is held above that row instead, so it never covers (or is cut by) the quick intents.
+ */
 export function computeChipPreviewPos(anchor: HTMLElement): EntityChipPreviewPos {
   const rect = anchor.getBoundingClientRect()
   const vw = typeof window !== 'undefined' ? window.innerWidth || 1280 : 1280
   const vh = typeof window !== 'undefined' ? window.innerHeight || 800 : 800
-  const cardWidth = 236
-  const left = Math.max(8, Math.min(rect.left, vw - cardWidth - 8))
-  const bottom = Math.max(8, vh - rect.top + 8)
-  return { left, bottom }
+  const left = Math.max(PREVIEW_GAP, Math.min(rect.left, vw - PREVIEW_WIDTH - PREVIEW_GAP))
+  const right = left + PREVIEW_WIDTH
+
+  let ceiling = rect.top
+  if (typeof document !== 'undefined') {
+    for (const row of document.querySelectorAll(ROWS_ABOVE_CHIP)) {
+      const r = row.getBoundingClientRect()
+      const crosses = r.width > 0 && r.left < right + PREVIEW_GAP && r.right > left - PREVIEW_GAP
+      if (crosses && r.top < rect.top) ceiling = Math.min(ceiling, r.top)
+    }
+  }
+  return { left, bottom: Math.max(PREVIEW_GAP, vh - ceiling + PREVIEW_GAP) }
 }
 
 export function EntityChipPreviewCard({
@@ -188,7 +207,9 @@ export function EntityChipPreviewCard({
   thumbFailed: boolean
 }) {
   const isZh = locale === 'zh-CN'
-  const showThumb = Boolean(entity.thumbUrl) && !thumbFailed
+  // The pill only loads thumbnails for images, so a missing one for a document is first noticed here.
+  const [broken, setBroken] = useState(false)
+  const showThumb = Boolean(entity.thumbUrl) && !thumbFailed && !broken
 
   const card = (
     <div
@@ -196,38 +217,35 @@ export function EntityChipPreviewCard({
       data-testid="entity-chip-preview"
       data-side="top"
       style={{ left: pos.left, bottom: pos.bottom }}
-      className="at-float weft-popover-enter pointer-events-none fixed z-[var(--z-popover)] w-[236px] rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-elevated)] p-2.5 text-left shadow-[var(--shadow-float)]"
+      className="weft-popover-enter pointer-events-none fixed z-[var(--z-popover)] w-[236px] rounded-[var(--radius-card)] border p-2.5 text-left"
     >
       <div className="flex items-start gap-2.5">
         {showThumb ? (
           <img
             src={entity.thumbUrl}
             alt=""
-            className="h-10 w-10 shrink-0 rounded-[8px] border border-[var(--line)] object-cover"
+            onError={() => setBroken(true)}
+            className="h-10 w-10 shrink-0 rounded-[8px] bg-[var(--bg-well)] object-cover"
           />
         ) : (
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[var(--line)] bg-[var(--bg-well)] text-[var(--ink-2)]">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-well)] text-[var(--ink-2)]">
             {renderEntityFallbackIcon(entity)}
           </div>
         )}
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex items-center gap-1.5">
-            <span className="rounded-full border border-[var(--signal-border)] bg-[var(--signal-bg)] px-1.5 py-0.2 text-[9.5px] font-medium text-[var(--signal)]">
-              {formatEntityKindBadge(entity, locale)}
-            </span>
-          </div>
-          <div className="line-clamp-2 text-[11.5px] font-semibold leading-snug text-[var(--ink)]">
+        <div className="min-w-0 flex-1">
+          <div className="text-[10px] leading-[14px] text-[var(--ink-3)]">{formatEntityKindBadge(entity, locale)}</div>
+          <div className="line-clamp-2 text-xs font-semibold leading-snug text-[var(--ink)]">
             {entity.title}
           </div>
           {entity.subtitle && (
-            <div className="line-clamp-2 text-[10px] leading-snug text-[var(--ink-2)]">
+            <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[var(--ink-2)]">
               {entity.subtitle}
             </div>
           )}
         </div>
       </div>
-      <div className="mt-2 flex items-center gap-1 border-t border-[var(--line)] pt-1.5 text-[9.5px] text-[var(--ink-3)]">
-        <MapPin className="h-2.5 w-2.5 shrink-0 text-[var(--signal)]" />
+      <div className="mt-2 flex items-center gap-1 border-t border-[var(--line)] pt-1.5 text-[10px] text-[var(--ink-3)]">
+        <MapPin className="h-2.5 w-2.5 shrink-0" />
         <span>{isZh ? '点击定位闪烁' : 'Click to jump & highlight'}</span>
       </div>
     </div>

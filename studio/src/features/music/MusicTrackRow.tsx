@@ -77,7 +77,7 @@ export function MusicTrackRow({
     <li
       data-testid={`track-row-${track.asset_id}`}
       data-active={active ? 'true' : 'false'}
-      className={`music-track-row group flex min-h-[68px] items-center gap-2 rounded-2xl px-1.5 transition-colors ${
+      className={`group flex min-h-[68px] items-center gap-2 rounded-[var(--radius-card)] px-1.5 transition-colors ${
         active ? 'bg-[var(--bg-active)]' : 'hover:bg-[var(--bg-hover)]'
       }`}
     >
@@ -86,7 +86,7 @@ export function MusicTrackRow({
         aria-label={`${active && playing ? t('pause') : t('play')} ${track.title}`}
         aria-current={active ? 'true' : undefined}
         onClick={onPlay}
-        className="flex min-h-[68px] min-w-0 flex-1 items-center gap-3 rounded-2xl text-left"
+        className="flex min-h-[68px] min-w-0 flex-1 items-center gap-3 rounded-[var(--radius-card)] text-left"
       >
         <span className="hidden w-6 shrink-0 text-right font-mono text-xs tabular-nums text-[var(--ink-3)] md:inline-block">
           {String(indexNumber).padStart(2, '0')}
@@ -133,7 +133,7 @@ export function MusicTrackRow({
           <span className="mt-0.5 flex min-w-0 items-center gap-x-2 overflow-hidden text-xs text-[var(--ink-2)]">
             <span
               data-testid="track-role-badge"
-              className="shrink-0 rounded-full border border-[var(--line)] bg-[var(--bg-well)] px-1.5 py-px text-[10px] font-medium text-[var(--ink-2)]"
+              className="shrink-0 rounded-full bg-[var(--bg-well)] px-1.5 py-px text-[10px] font-medium text-[var(--ink-2)]"
             >
               {tM18(roleBadgeKey(role))}
             </span>

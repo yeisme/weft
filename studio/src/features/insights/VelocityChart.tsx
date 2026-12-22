@@ -114,7 +114,7 @@ export function StackedVelocityChart({ points }: StackedVelocityChartProps) {
     <div
       data-testid="insights-velocity-card"
       data-velocity-mode={mode}
-      className="insights-chart-animate at-paper weft-card flex flex-col rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
+      className="insights-chart-animate at-card flex flex-col p-4"
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -135,7 +135,7 @@ export function StackedVelocityChart({ points }: StackedVelocityChartProps) {
             <span
               role="status"
               data-testid="insights-velocity-tooltip"
-              className="rounded-full border border-[var(--signal-border)] bg-[var(--signal-bg)] px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums text-[var(--signal)]"
+              className="rounded-full bg-[var(--signal-bg)] px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums text-[var(--signal)]"
             >
               {m20t('insights.tooltipDelta', { delta: activeDeltaLabel })}
             </span>

@@ -38,7 +38,7 @@ export function StyleGuideShelf({ allGuides, packs }: { allGuides: StyleGuideDTO
   return (
     <section
       data-testid="style-guide-shelf"
-      className="l8-ai-module min-w-0 space-y-3 rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
+      className="min-w-0 space-y-3"
     >
       <SectionHead
         kicker={t('packs.kicker')}
@@ -46,7 +46,7 @@ export function StyleGuideShelf({ allGuides, packs }: { allGuides: StyleGuideDTO
         standfirst={t('packs.standfirst')}
         actions={<span className="at-folio">{t('packs.count', { count: guides.length })}</span>}
       />
-      <label className="weft-field at-well flex h-9 items-center gap-2 rounded-[var(--radius-control)] px-3">
+      <label className="weft-field flex h-9 items-center gap-2 rounded-[var(--radius-control)] px-3">
         <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" aria-hidden="true" />
         <input
           type="search"
@@ -55,7 +55,7 @@ export function StyleGuideShelf({ allGuides, packs }: { allGuides: StyleGuideDTO
           aria-label={t('packs.search')}
           placeholder={t('packs.search')}
           onChange={(e) => setQuery(e.target.value)}
-          className="h-full min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] outline-none placeholder:text-[var(--ink-3)]"
+          className="weft-bare-input h-full min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] outline-none placeholder:text-[var(--ink-3)]"
         />
       </label>
       <FilterChips
@@ -89,7 +89,7 @@ export function StyleGuideShelf({ allGuides, packs }: { allGuides: StyleGuideDTO
       {packs.length > 0 && (
         <div className="space-y-1.5 border-t border-[var(--line)] pt-3">
           <div className="at-kicker">{t('packs.installed')}</div>
-          <ul className="l8-ai-ledger">
+          <ul className="divide-y divide-[var(--line)]">
             {packs.map((p) => (
               <li key={p.slug} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
                 <span className="font-mono text-[11px] text-[var(--ink)]">{p.slug}</span>
@@ -125,7 +125,7 @@ function SpecimenCard({
     <article
       data-testid={`style-guide-${guide.slug}`}
       style={{ '--v3-i': index } as CSSProperties}
-      className={`v3-rise v3-specimen at-paper flex min-w-0 flex-col rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] ${
+      className={`v3-rise v3-specimen at-card flex min-w-0 flex-col ${
         lead ? '@min-[1080px]:col-span-2' : ''
       }`}
     >

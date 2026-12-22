@@ -59,7 +59,7 @@ export function PricingLicenseCalculator() {
   return (
     <section
       data-testid="pricing-license-calculator"
-      className="mt-5 grid grid-cols-1 gap-4 rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--bg-surface)] p-4 lg:grid-cols-2"
+      className="mt-5 grid grid-cols-1 gap-4 at-card p-4 lg:grid-cols-2"
     >
       <div className="space-y-3">
         <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ink)]">
@@ -77,7 +77,7 @@ export function PricingLicenseCalculator() {
               data-testid="calc-price-input"
               value={priceUsd}
               onChange={(e) => setPriceUsd(Number(e.target.value) || 0)}
-              className="h-8 w-full rounded-[var(--radius-control-sm)] border border-[var(--line)] bg-[var(--bg-well)] px-2.5 font-mono text-xs text-[var(--ink)] focus:border-[var(--line-strong)] focus:outline-none"
+              className="h-8 w-full weft-field rounded-[var(--radius-control-sm)] px-2.5 font-mono text-xs"
             />
           </label>
           <label className="space-y-1 text-[11px] text-[var(--ink-2)]">
@@ -90,7 +90,7 @@ export function PricingLicenseCalculator() {
               data-testid="calc-fee-input"
               value={feePct}
               onChange={(e) => setFeePct(Number(e.target.value) || 0)}
-              className="h-8 w-full rounded-[var(--radius-control-sm)] border border-[var(--line)] bg-[var(--bg-well)] px-2.5 font-mono text-xs text-[var(--ink)] focus:border-[var(--line-strong)] focus:outline-none"
+              className="h-8 w-full weft-field rounded-[var(--radius-control-sm)] px-2.5 font-mono text-xs"
             />
           </label>
         </div>
@@ -171,7 +171,7 @@ export function PricingLicenseCalculator() {
 
         <pre
           data-testid="license-snippet-preview"
-          className="flex-1 whitespace-pre-wrap rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--bg-well)] p-2.5 font-mono text-[11px] leading-relaxed text-[var(--ink-2)]"
+          className="flex-1 whitespace-pre-wrap rounded-[var(--radius-control)] bg-[var(--bg-well)] p-2.5 font-mono text-[11px] leading-relaxed text-[var(--ink-2)]"
         >
           {snippet}
         </pre>

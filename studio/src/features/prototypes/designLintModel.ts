@@ -98,20 +98,17 @@ export function lintCategoryLabel(category: string, t: V3InteropT): string {
   return key ? t(key) : category
 }
 
-export const SEVERITY_TONE: Record<DesignLintSeverity, { text: string; rail: string; chip: string }> = {
+export const SEVERITY_TONE: Record<DesignLintSeverity, { text: string; chip: string }> = {
   error: {
     text: 'text-[var(--danger)]',
-    rail: 'before:bg-[var(--danger)]',
     chip: 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]',
   },
   warn: {
     text: 'text-[var(--star)]',
-    rail: 'before:bg-[var(--star)]',
     chip: 'border-[var(--star-border)] bg-[var(--star-bg)] text-[var(--star)]',
   },
   info: {
     text: 'text-[var(--signal)]',
-    rail: 'before:bg-[var(--signal)]',
     chip: 'border-[var(--signal-border)] bg-[var(--signal-bg)] text-[var(--signal)]',
   },
 }

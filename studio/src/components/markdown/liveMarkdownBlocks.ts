@@ -1,6 +1,8 @@
 // Lossless source-preserving block splitter for Obsidian-style Live Preview editing
 import { useUndoStore, type UndoEntry } from '../../state/undoStore'
 import { matchDisplayMath, startsDisplayMath } from './mathSyntax'
+import { isMdxUiRootLine } from './mdxGenerativeUi'
+import { sourceAt } from './uiSource'
 import { findFrontmatterEnd } from './yamlFrontmatter'
 
 export interface SourceBlock {
@@ -30,9 +32,10 @@ function isTableSeparator(line: string): boolean {
 
 function isBlockStarter(trimmed: string): boolean {
   return (
-    /^(#{1,4}\s|```|>\s?|[-*+]\s|\d+\.\s|-{3,}$|\*{3,}$|:::(?:note|tip|warn|warning)\b|<details(?:\s+open)?\s*>)/i.test(
+    /^(#{1,4}\s|```|~~~|>\s?|[-*+]\s|\d+\.\s|-{3,}$|\*{3,}$|:::(?:note|tip|warn|warning)\b|<details(?:\s+open)?\s*>)/i.test(
       trimmed,
     ) ||
+    isMdxUiRootLine(trimmed) ||
     TOC_MARKER_RE.test(trimmed) ||
     FOOTNOTE_DEF_RE.test(trimmed) ||
     STANDALONE_ASSET_RE.test(trimmed) ||
@@ -75,13 +78,10 @@ export function splitMarkdownIntoSourceBlocks(markdown: string): SourceBlock[] {
 
     const start = i
 
-    // Fenced code block
-    if (/^```([a-zA-Z0-9_-]*)\s*$/.test(trimmed)) {
-      i += 1
-      while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) i += 1
-      const end = i < lines.length ? i : lines.length - 1
-      pushBlock(start, end)
-      i = end + 1
+    const source = sourceAt(lines, i)
+    if (source) {
+      pushBlock(start, source.end)
+      i = source.end + 1
       continue
     }
 
@@ -125,7 +125,8 @@ export function splitMarkdownIntoSourceBlocks(markdown: string): SourceBlock[] {
     if (
       STANDALONE_READABLE_ASSET_RE.test(trimmed) ||
       STANDALONE_ASSET_RE.test(trimmed) ||
-      TOC_MARKER_RE.test(trimmed) ||
+      isMdxUiRootLine(trimmed) ||
+    TOC_MARKER_RE.test(trimmed) ||
       /^(#{1,4})\s+/.test(trimmed) ||
       /^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)
     ) {

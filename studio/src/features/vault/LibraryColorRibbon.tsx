@@ -133,7 +133,7 @@ export function LibraryColorRibbon({ query, onChangeQuery }: LibraryColorRibbonP
           id="library-color-spectrum"
           role="group"
           aria-label={g('ribbon.toggle')}
-          className="absolute left-0 top-full z-[var(--z-nested-popover)] mt-1.5 flex min-w-[320px] max-w-[min(640px,92vw)] items-center overflow-x-auto rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2.5 py-2 shadow-[var(--shadow-popover)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="absolute left-0 top-full z-[var(--z-nested-popover)] mt-1.5 flex min-w-[320px] max-w-[min(640px,92vw)] items-center overflow-x-auto weft-popover rounded-[var(--radius-card)] px-2.5 py-2 shadow-[var(--shadow-popover)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {facetsQuery.isError && (
             <div data-testid="library-color-ribbon-error" role="status" className="mr-2 shrink-0 rounded-[8px] bg-[var(--danger-bg)] px-2 py-1 text-[10px] text-[var(--danger)]">

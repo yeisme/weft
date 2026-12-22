@@ -1,3 +1,7 @@
+/*
+ * Music. Panels are `.at-card`, covers are artwork on the page, and controls are flat until they are pointed at.
+ * This file holds what only music has: the record, the ambient colour behind the lyrics, and the waveform's two inks.
+ */
 @layer components {
   .music-vinyl-disc {
     background:
@@ -33,25 +37,39 @@
 
   .music-fluid-blob {
     filter: blur(64px);
-    animation: music-fluid-drift 24s ease-in-out infinite alternate;
     will-change: transform;
   }
 
   .music-fluid-blob-alt {
     filter: blur(64px);
-    animation: music-fluid-drift 28s ease-in-out infinite alternate-reverse;
     will-change: transform;
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .music-vinyl-spin {
-      animation: none;
-    }
+  .music-wave-bar {
+    background-color: color-mix(in oklab, var(--ink-2) 72%, var(--line-strong));
+  }
 
+  .music-wave-bar-played {
+    background-color: var(--signal);
+  }
+
+  [data-theme="dark"] .music-wave-bar:not(.music-wave-bar-played),
+  [data-theme="midnight"] .music-wave-bar:not(.music-wave-bar-played) {
+    background-color: color-mix(in oklab, var(--ink-2) 48%, var(--line-strong));
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .music-vinyl-spin,
     .music-fluid-blob,
     .music-fluid-blob-alt {
       animation: none;
     }
+  }
+
+  :root[data-reduced-motion="true"] .music-vinyl-spin,
+  :root[data-reduced-motion="true"] .music-fluid-blob,
+  :root[data-reduced-motion="true"] .music-fluid-blob-alt {
+    animation: none;
   }
 }
 
@@ -73,146 +91,5 @@
   }
   100% {
     transform: translate3d(-2%, 5%, 0) scale(0.97);
-  }
-}
-
-@layer components {
-  .music-deck {
-    background: var(--bg-surface);
-    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-2);
-  }
-
-  .music-deck-key {
-    min-width: 44px;
-    min-height: 44px;
-    background: var(--bg-surface);
-    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-1);
-  }
-
-  .music-deck-key.at-ink {
-    box-shadow: var(--edge-hi), var(--lift-1);
-  }
-
-  .music-track-ledger {
-    background-image: linear-gradient(to bottom, transparent 0 47px, var(--line) 48px, transparent 49px);
-    background-size: 100% 49px;
-  }
-
-  .music-track-ledger > li {
-    border-bottom: 1px solid var(--line);
-  }
-
-  .music-track-ledger > li[data-playing="true"] {
-    background: color-mix(in oklab, var(--signal-bg) 65%, transparent);
-    box-shadow: inset 2px 0 0 var(--signal);
-  }
-
-  .music-deboss-track {
-    background: var(--bg-well);
-    box-shadow: var(--deboss);
-  }
-
-  .music-deck .music-folio,
-  .music-folio {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0.03em;
-    color: var(--ink-2);
-  }
-
-  .music-sleeve {
-    position: relative;
-    padding: 5px;
-    background: var(--bg-surface);
-    border: 1px solid var(--line);
-    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-1);
-  }
-
-  .music-sleeve::before {
-    content: "";
-    position: absolute;
-    inset: 5px auto 5px 5px;
-    width: 2px;
-    background: var(--signal);
-    opacity: 0.45;
-    pointer-events: none;
-  }
-
-  .music-sleeve > * { position: relative; }
-
-
-  .music-wave-bar {
-    background-color: color-mix(in oklab, var(--ink-2) 72%, var(--line-strong));
-  }
-
-  .music-wave-bar-played {
-    background-color: var(--signal);
-  }
-
-  [data-theme="dark"] .music-wave-bar,
-  [data-theme="midnight"] .music-wave-bar {
-    background-color: color-mix(in oklab, var(--ink-2) 48%, var(--line-strong));
-  }
-
-  .music-deck .music-wave-rail,
-  .music-deck [data-testid="wavy-scrubber"] > :first-child {
-    box-shadow: var(--deboss);
-  }
-
-  :root[data-reduced-motion="true"] .music-vinyl-spin,
-  :root[data-reduced-motion="true"] .music-fluid-blob,
-  :root[data-reduced-motion="true"] .music-fluid-blob-alt {
-    animation: none;
-  }
-}
-
-@layer components {
-  .music-deck-key:focus-visible,
-  .music-mini-player :where(button, [role="button"]):focus-visible,
-  .music-deck :where(button, [role="slider"]):focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 2px;
-    box-shadow: 0 0 0 4px var(--focus-halo), var(--edge-hi), var(--lift-1);
-  }
-
-  .music-mini-player :where(button, [role="button"]) {
-    transition: transform var(--dur-micro) var(--ease-spring), background-color var(--dur-micro) var(--ease-spring);
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .music-mini-player :where(button, [role="button"]):hover {
-      transform: translateY(-0.5px);
-    }
-  }
-
-  .music-mini-player :where(button, [role="button"]):active {
-    transform: translateY(0.5px) scale(0.985);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .music-mini-player :where(button, [role="button"]),
-    .music-deck .music-wave-drift {
-      transition: none;
-      animation: none;
-    }
-  }
-
-  :root[data-reduced-motion="true"] .music-mini-player :where(button, [role="button"]),
-  :root[data-reduced-motion="true"] .music-deck .music-wave-drift {
-    transition: none;
-    animation: none;
-  }
-}
-
-@layer components {
-  .music-page {
-    min-width: 0;
-    overflow-x: clip;
-  }
-
-  .music-page .music-deck,
-  .music-page .music-track-ledger {
-    min-width: 0;
-    max-width: 100%;
   }
 }

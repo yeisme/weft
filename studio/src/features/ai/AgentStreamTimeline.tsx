@@ -5,12 +5,12 @@ import { agentCopy } from '../../i18n/m15AgentCopy'
 import { useI18n } from '../../i18n'
 import type { StreamTurn } from './agentStream'
 
-export function AgentStepTimeline({ turn }: { turn: StreamTurn }) {
+export function AgentStepTimeline({ turn, inThread = false }: { turn: StreamTurn; inThread?: boolean }) {
   const { locale } = useI18n()
   const [override, setOverride] = useState<boolean | null>(null)
   const running = turn.status === 'running'
   const toolCount = turn.steps.filter((s) => s.kind === 'tool').length
-  const open = override ?? running
+  const open = override ?? (running && !inThread)
   if (!turn.steps.length) return null
 
   return (
@@ -24,7 +24,7 @@ export function AgentStepTimeline({ turn }: { turn: StreamTurn }) {
         {running && (
           <span
             aria-hidden
-            className="h-1.5 w-1.5 rounded-full bg-[var(--signal)] motion-safe:animate-pulse"
+            className="h-1.5 w-1.5 rounded-full bg-[var(--signal)] "
           />
         )}
         <ChevronDown
@@ -33,7 +33,7 @@ export function AgentStepTimeline({ turn }: { turn: StreamTurn }) {
         />
         <span>
           {agentCopy(locale, 'steps')} · {turn.steps.length}
-          {toolCount > 0 ? ` (${toolCount} tool${toolCount > 1 ? 's' : ''})` : ''}
+          {toolCount > 0 && !inThread ? ` (${toolCount} ${locale === 'zh-CN' ? '工具' : 'tools'})` : ''}
         </span>
       </button>
       {open && (
@@ -49,7 +49,7 @@ export function AgentStepTimeline({ turn }: { turn: StreamTurn }) {
                   className="py-0.5"
                 >
                   <Disclosure
-                    variant="card"
+                    variant="ghost"
                     icon={
                       isErr ? (
                         <AlertCircle size={12} className="text-[var(--danger)]" />
@@ -69,7 +69,6 @@ export function AgentStepTimeline({ turn }: { turn: StreamTurn }) {
                         </span>
                       ) : undefined
                     }
-                    className="bg-[var(--bg-well)]/60"
                     summaryClassName="!px-2 !py-1"
                     contentClassName="!px-2 !py-1.5"
                   >
@@ -93,7 +92,7 @@ export function AgentStepTimeline({ turn }: { turn: StreamTurn }) {
                 ) : running ? (
                   <span
                     aria-hidden
-                    className="h-2 w-2 shrink-0 rounded-full bg-[var(--signal)] motion-safe:animate-pulse"
+                    className="h-2 w-2 shrink-0 rounded-full bg-[var(--signal)] "
                   />
                 ) : (
                   <Circle size={10} className="shrink-0 text-[var(--ink-3)]" />

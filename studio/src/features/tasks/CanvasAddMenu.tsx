@@ -66,7 +66,7 @@ export function CanvasAddMenu({
         <div
           data-testid="canvas-add-menu"
           role="menu"
-          className="absolute bottom-full left-0 z-[80] mb-2 w-48 rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-float)]"
+          className="absolute bottom-full left-0 z-[80] mb-2 w-48 weft-popover rounded-[var(--radius-card-sm)] p-1"
         >
           <button
             type="button"

@@ -134,7 +134,7 @@ export function MusicSleepTimer({
           data-testid="sleep-timer-popover"
           role="dialog"
           aria-label={tM20('sleepTimerLabel')}
-          className={`absolute ${popoverPosClass} z-[80] w-44 rounded-[var(--radius-card)] bg-[var(--bg-elevated)] p-1.5 shadow-[var(--shadow-popover)]`}
+          className={`absolute ${popoverPosClass} z-[80] w-44 weft-popover rounded-[var(--radius-card)] p-1.5`}
         >
           <div className="px-2 py-1 text-[11px] font-semibold text-[var(--ink-2)]">
             {statusLabel}

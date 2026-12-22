@@ -75,7 +75,7 @@ export function LightboxDocumentPane({
   const targetLabel = targetLocale === 'zh-CN' ? '中文' : 'English'
   const splitPanes = bilingualView === 'bilingual' && gridWidth >= BILINGUAL_SPLIT_MIN_WIDTH
   const paneClass =
-    'flex min-h-0 flex-col overflow-hidden rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)]'
+    'flex min-h-0 flex-col overflow-hidden at-card'
   const headClass =
     'flex items-center justify-between border-b border-[var(--line)] bg-[var(--bg-rail)] px-3 py-1.5 text-[10px] font-medium text-[var(--ink-2)]'
 

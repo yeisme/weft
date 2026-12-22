@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
 import type { StyleGuideDTO } from '../../api/endpoints/v3Interop'
 import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
@@ -26,7 +26,7 @@ export function StyleGuidePreview({ guide, onClose }: { guide: StyleGuideDTO | n
         <div data-testid={`style-guide-sheet-${guide.slug}`} className="@container">
           <div className="grid grid-cols-1 gap-5 @min-[620px]:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
             <div className="min-w-0 space-y-4">
-              <StyleGuidePlate guide={guide} t={t} className="at-sheet" />
+              <StyleGuidePlate guide={guide} t={t} />
               {dots.length > 0 && (
                 <div className="space-y-2">
                   <div className="at-kicker">{t('packs.palette')}</div>
@@ -62,7 +62,7 @@ export function StyleGuidePreview({ guide, onClose }: { guide: StyleGuideDTO | n
                   onCopied={() => pushToast({ tone: 'success', title: t('packs.mdCopied', { name: guide.name }) })}
                 />
               </div>
-              <div className="at-well max-h-[52vh] overflow-y-auto rounded-[12px] p-4">
+              <div className="at-well max-h-[52vh] overflow-y-auto rounded-[var(--radius-card-sm)] p-4">
                 <WeftMarkdown content={guide.content_md} compact showToolbar={false} hideMeta />
               </div>
             </div>
@@ -73,7 +73,7 @@ export function StyleGuidePreview({ guide, onClose }: { guide: StyleGuideDTO | n
   )
 }
 
-/** A paint chip pulled from the deck: leans a little at rest, straightens under the pointer, copies its hex. */
+/** One colour of the guide as a small card; a click copies its hex. */
 function PaintChip({ hex, role, index }: { hex: string; role: string; index: number }) {
   const t = useV3InteropT()
   const pushToast = useUIStore((s) => s.pushToast)
@@ -97,10 +97,9 @@ function PaintChip({ hex, role, index }: { hex: string; role: string; index: num
       aria-label={t('packs.copyHex', { hex })}
       data-testid={`style-guide-chip-${index}`}
       onClick={() => void copy()}
-      style={{ '--v3-lean': `${index % 2 ? 1.4 : -1.2}deg` } as CSSProperties}
-      className="v3-chip at-paper flex w-[86px] cursor-pointer flex-col overflow-hidden rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] text-left"
+      className="v3-chip at-card at-card-sm at-card-link at-press flex w-[86px] cursor-pointer flex-col overflow-hidden text-left"
     >
-      <span className="block h-14 w-full" style={{ backgroundColor: hex, boxShadow: 'inset 0 -1px 0 rgb(var(--shadow-rgb) / 0.12)' }} />
+      <span className="block h-14 w-full" style={{ backgroundColor: hex, boxShadow: 'inset 0 -1px 0 var(--line)' }} />
       <span className="space-y-0.5 px-2 py-1.5">
         <span className="block text-[10px] font-semibold text-[var(--ink)]">{role}</span>
         <span className="flex items-center gap-1 font-mono text-[10px] text-[var(--ink-3)]">

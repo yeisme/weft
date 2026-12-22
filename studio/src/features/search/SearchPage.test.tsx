@@ -121,7 +121,7 @@ describe('Cross-Entity SearchPage (/search)', () => {
     fireEvent.click(screen.getByTestId('search-filter-trigger'))
     const popover = screen.getByTestId('search-filter-popover')
     expect(popover).toBeInTheDocument()
-    expect(popover.className).toContain('bg-[var(--bg-surface)]')
+    expect(popover.className).toContain('weft-popover')
 
     fireEvent.click(screen.getByTestId('search-filter-stage-curated'))
     fireEvent.click(screen.getByTestId('search-filter-rating-4'))
@@ -235,8 +235,11 @@ describe('Cross-Entity SearchPage (/search)', () => {
 
     const pane = screen.getByTestId('search-preview-pane')
     // The pane docks beside the results only when the page column is >= 800px wide.
+    // One card, top-aligned with the first result and held in view while the results scroll.
     expect(pane.className).toContain('@min-[800px]:self-start')
-    expect(pane.className).toContain('@min-[800px]:top-2')
+    expect(pane.className).toContain('sticky top-0')
+    expect(pane.className.split(/\s+/)).toContain('at-card')
+    expect(pane.querySelector('.at-card')).toBeNull()
     expect(pane.querySelector('svg.lucide-music')).toBeInTheDocument()
 
     const marks = pane.querySelectorAll('mark')

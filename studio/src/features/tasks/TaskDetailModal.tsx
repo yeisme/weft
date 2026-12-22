@@ -285,7 +285,7 @@ export function TaskDetailModal({
         </div>
         {task && embedded && <TaskDetailHistory id={task.id} agents={agents} onRetry={!readOnly && onStageDispatch && !runningAgent && !saving ? stage : undefined} />}
         {task?.project_id && onOpenProject && (
-          <div className="flex items-center justify-between gap-2 rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2">
+          <div className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-2">
             <span className="text-[11px] text-[var(--ink-2)]">
               {task.source_md_line ? t('tasks.syncedFromLine', { line: task.source_md_line }) : t('tasks.openLinkedProject')}
             </span>

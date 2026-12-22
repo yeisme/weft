@@ -183,7 +183,7 @@ export function AgentQuickTest({ agent, onClose }: AgentQuickTestProps) {
   return (
     <div
       data-testid={`agent-quicktest-box-${agent.slug}`}
-      className="mt-3 space-y-2.5 rounded-[12px] border border-[var(--line)] bg-[var(--bg-canvas)] p-3 text-xs"
+      className="mt-3 space-y-2.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3 text-xs"
     >
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] font-medium text-[var(--ink-2)]">
@@ -207,7 +207,7 @@ export function AgentQuickTest({ agent, onClose }: AgentQuickTestProps) {
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           placeholder={t('agentMgr.quickTestPlaceholder')}
-          className="h-8 min-w-0 flex-1 rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+          className="h-8 min-w-0 flex-1 weft-field rounded-[var(--radius-control-sm)] px-2.5 text-xs placeholder:text-[var(--ink-3)]"
         />
         <Button
           type="submit"
@@ -224,7 +224,7 @@ export function AgentQuickTest({ agent, onClose }: AgentQuickTestProps) {
       {result && (
         <div
           data-testid={`agent-quicktest-result-${agent.slug}`}
-          className="space-y-1.5 rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5"
+          className="space-y-1.5 rounded-[var(--radius-control)] bg-[var(--bg-surface)] p-2.5"
         >
           <div className="flex items-center justify-between gap-2 text-[10px] text-[var(--ink-3)]">
             <Badge

@@ -147,14 +147,14 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
         label: (
           <span className="inline-flex items-center gap-1">
             <span>{t('inspector.ai')}</span>
-            {agentStreaming && <span className="h-1.5 w-1.5 rounded-full bg-[var(--ok)] animate-pulse" />}
+            {agentStreaming && inspectorTab !== 'ai' && <span className="h-1.5 w-1.5 rounded-full bg-[var(--ok)]" />}
           </span>
         ),
         icon: <MessageSquareText className="h-3 w-3" />,
         testId: 'inspector-tab-ai',
       },
     ],
-    [agentStreaming, dt, isBuildRoute, t],
+    [agentStreaming, dt, inspectorTab, isBuildRoute, t],
   )
 
   const handleFilterField = (field: 'tag' | 'color' | 'type', val: string) =>

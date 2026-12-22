@@ -175,6 +175,50 @@
   }
 }
 @media (max-width: 767px) {
+  .weft-batch-bar,
+  .weft-batch-dock {
+    display: grid;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 8px;
+  }
+
+  .weft-batch-bar {
+    margin-inline: 12px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    flex-shrink: 0;
+  }
+  .weft-batch-bar > button:last-child { grid-column: 3; grid-row: 1; }
+  .weft-batch-bar > button:first-of-type { justify-self: end; }
+  .weft-batch-bar > div { min-width: 0; width: 100%; }
+  .weft-batch-bar > div:has(input) { grid-column: 1 / -1; }
+  .weft-batch-bar input { width: 100%; }
+  .weft-batch-bar > button { max-width: 100%; }
+  .weft-batch-bar > span:first-child { padding-inline-start: 8px; }
+
+  .weft-batch-bar > span:empty,
+  .weft-batch-dock > span:empty { display: none; }
+  .weft-batch-dock {
+    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    background-image: var(--paper-face), var(--grain-url);
+  }
+  .weft-batch-dock > div { position: static; }
+  .weft-batch-dock > button,
+  .weft-batch-dock > div > button {
+    width: 100%;
+    justify-content: center;
+    padding-inline: 3px;
+    line-height: 1.3;
+  }
+  .weft-batch-dock .weft-popover {
+    inset-inline: 0;
+    margin-inline: auto;
+    max-width: 100%;
+    max-height: min(36dvh, 240px);
+    overflow-y: auto;
+  }
+
   .weft-library-bar {
     margin-inline: 12px;
   }
@@ -182,23 +226,24 @@
     padding-top: 2px;
   }
   .weft-library-bar [data-testid="library-layout-group"] {
-    height: 36px;
+    height: 48px;
   }
   .weft-library-bar [data-testid="library-layout-group"] button,
   .library-tools-secondary :is([aria-expanded], .library-compare, .library-filter-btn),
   .weft-library-bar .library-display-btn {
-    min-height: 34px;
-    min-width: 32px;
+    min-height: 44px;
+    min-width: 44px;
   }
+  .library-types { gap: 4px; }
   .library-types button {
-    min-height: 38px;
+    min-height: 44px;
+    min-width: 44px;
   }
 }
 
 @layer components {
   .weft-library-bar {
     border-bottom: 1px solid var(--line);
-    background: linear-gradient(to bottom, color-mix(in oklab, var(--bg-canvas) 86%, var(--bg-surface)), transparent);
   }
 
   .library-types button,
@@ -213,60 +258,14 @@
     outline-offset: 2px;
   }
 
+  /* The layout switch is the same track and thumb as SegmentedPill. */
   .weft-library-bar [data-testid='library-layout-group'] {
     background: var(--bg-well);
-    box-shadow: var(--deboss);
     border-radius: var(--radius-control);
     padding: 2px;
   }
 
   .weft-library-bar [data-testid='library-layout-group'] button[aria-pressed='true'] {
-    background: var(--bg-surface);
-    box-shadow: var(--edge-hi), var(--lift-1);
-  }
-
-  .weft-ledger-surface table {
-    border-top: 2px solid var(--ink);
-    background: var(--bg-surface);
-  }
-
-  .weft-ledger-surface thead tr {
-    background: color-mix(in oklab, var(--bg-well) 72%, var(--bg-surface));
-    box-shadow: inset 0 1px 0 var(--edge-hi);
-  }
-
-  :root:not([data-reduced-motion='true']) .weft-ledger-surface tbody tr {
-    background: var(--bg-surface);
-    transition: background-color var(--dur-micro) var(--ease-spring);
-  }
-
-  .weft-ledger-surface tbody tr:hover {
-    background: var(--bg-hover);
-  }
-
-  .weft-timeline-surface .weft-entry {
-    position: relative;
-    border-bottom: 1px solid var(--line);
-    border-radius: var(--radius-control);
-    background: var(--bg-surface);
-    box-shadow: var(--edge-hi);
-  }
-
-  .weft-timeline-surface .weft-entry::before {
-    content: '';
-    position: absolute;
-    left: -21px;
-    top: 50%;
-    width: 7px;
-    height: 7px;
-    border: 2px solid var(--bg-surface);
-    border-radius: 50%;
-    background: var(--signal);
-    box-shadow: 0 0 0 1px var(--line-strong);
-    transform: translateY(-50%);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .weft-ledger-surface tbody tr { transition: none; }
+    background: var(--bg-elevated);
   }
 }

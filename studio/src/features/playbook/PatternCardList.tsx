@@ -137,12 +137,12 @@ export function PatternCardList({
                 <article
                   key={card.id}
                   data-testid={`pb-pattern-card-${card.slug}`}
-                  className="l8-recipe-card group flex flex-col justify-between space-y-3.5 rounded-[var(--radius-card,14px)] border border-[var(--line)] bg-[var(--bg-surface)] p-4 shadow-[var(--shadow-card)]"
+                  className="at-card at-fold group flex flex-col justify-between space-y-3.5 p-4"
                 >
                   <div className="space-y-3">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <h3 className="text-sm font-semibold text-[var(--ink)]">{card.title}</h3>
+                        <h3 className="at-title text-[15px] leading-snug">{card.title}</h3>
                         {card.summary && (
                           <p className="mt-1 text-xs leading-relaxed text-[var(--ink-2)]">{card.summary}</p>
                         )}
@@ -177,7 +177,7 @@ export function PatternCardList({
                       >
                         {card.user_flow.slice(0, 4).map((step, i) => (
                           <li key={i} className="flex items-baseline gap-2.5">
-                            <span className="l8-playbook-step-number w-4 shrink-0 text-right text-[11px] font-medium tabular-nums text-[var(--ink-3)]">
+                            <span className="w-4 shrink-0 text-right text-[11px] font-medium tabular-nums text-[var(--ink-3)]">
                               {i + 1}.
                             </span>
                             <span className="min-w-0 flex-1 text-[var(--ink)]">{step}</span>

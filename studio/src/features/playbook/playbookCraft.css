@@ -1,7 +1,0 @@
-@layer components {
-  .l8-recipe-card { border-radius: var(--radius-card) !important; box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-1) !important; position: relative; overflow: hidden; }
-  .l8-recipe-card::before { content: ""; position: absolute; inset: 0 0 auto; height: 2px; background: var(--signal); opacity: .65; }
-  .l8-recipe-card h3, .l8-recipe-card [data-recipe-title] { font-family: var(--font-serif); font-size: var(--text-body); }
-  .l8-playbook-step-number { font-family: var(--font-mono); color: var(--signal); font-variant-numeric: tabular-nums; }
-  .l8-playbook-note { background: color-mix(in oklab, var(--bg-surface) 92%, var(--signal)); box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-1); }
-}

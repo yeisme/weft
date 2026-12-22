@@ -295,10 +295,10 @@ export function SandboxedPreviewStage({
   return (
     <div
       data-testid="proto-preview-stage"
-      className="l8-preview-stage relative flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--bg-well)]"
+      className="l8-preview-stage relative flex min-h-0 min-w-0 flex-1 flex-col"
     >
       {/* Leaf container: the badge row follows the width the preview column actually gets. */}
-      <div className="@container border-b border-[var(--line)] bg-[var(--bg-surface)]">
+      <div className="@container border-b border-[var(--line)] bg-[var(--bg-canvas)]">
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-1.5">
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
             <Badge tone="ok" className="max-w-full whitespace-nowrap" title={t('proto.sandboxBadge')}>
@@ -344,7 +344,7 @@ export function SandboxedPreviewStage({
 
       <div className="flex min-h-0 flex-1 items-stretch justify-center overflow-auto p-3 pb-16 sm:p-4 sm:pb-16">
         <div
-          className={`l8-preview-device flex h-full min-h-[480px] flex-col overflow-hidden rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)] ${frameWidthClass}`}
+          className={`l8-preview-device flex h-full min-h-[480px] flex-col overflow-hidden ${frameWidthClass}`}
         >
           {capErr ? (
             <div className="flex flex-1 items-center justify-center p-6 text-xs text-[var(--danger)]">

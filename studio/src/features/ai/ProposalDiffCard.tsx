@@ -39,7 +39,7 @@ export function ProposalDiffCard({
   return (
     <div
       data-testid={`proposal-card-${proposal.id}`}
-      className="at-paper space-y-2 rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--bg-surface)] p-3"
+      className="at-card at-card-sm space-y-2 p-3"
     >
       <div className="flex items-start gap-2">
         {selectable && !proposal.applied && (
@@ -68,7 +68,7 @@ export function ProposalDiffCard({
       {hasDiff && (
         <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 font-mono text-[11px] leading-relaxed">
           <div className="rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] px-2.5 py-1.5 text-[var(--ink-2)]">
-            <div className="mb-0.5 text-[10px] font-sans font-medium uppercase tracking-wider text-[var(--ink-3)]">
+            <div className="mb-0.5 text-[10px] font-sans font-medium text-[var(--ink-3)]">
               {agentT('beforeLabel')}
             </div>
             <div className="break-words whitespace-pre-wrap">
@@ -91,7 +91,7 @@ export function ProposalDiffCard({
           </div>
 
           <div className="rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] px-2.5 py-1.5 text-[var(--ink)]">
-            <div className="mb-0.5 text-[10px] font-sans font-medium uppercase tracking-wider text-[var(--ink-3)]">
+            <div className="mb-0.5 text-[10px] font-sans font-medium text-[var(--ink-3)]">
               {agentT('afterLabel')}
             </div>
             <div className="break-words whitespace-pre-wrap">

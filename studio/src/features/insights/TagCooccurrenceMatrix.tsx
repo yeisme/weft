@@ -126,7 +126,7 @@ export function TagCooccurrenceMatrix({ pairs, onSelectPair }: TagCooccurrenceMa
   return (
     <div
       data-testid="insights-cooccurrence-matrix"
-      className="insights-ledger at-paper insights-chart-animate weft-card flex flex-col rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
+      className="at-card insights-chart-animate flex flex-col p-4"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-xs font-semibold text-[var(--ink)]">{ct('charts.cooccurrenceTitle')}</h3>
@@ -135,7 +135,7 @@ export function TagCooccurrenceMatrix({ pairs, onSelectPair }: TagCooccurrenceMa
             data-testid="cooccurrence-banner"
             className={`inline-flex max-w-full items-center truncate rounded-full px-2 py-0.5 font-mono text-[10px] tabular-nums transition-colors ${
               hovered
-                ? 'border border-[var(--signal-border)] bg-[var(--signal-bg)] font-medium text-[var(--signal)]'
+                ? 'bg-[var(--signal-bg)] font-medium text-[var(--signal)]'
                 : 'text-[var(--ink-3)]'
             }`}
           >
@@ -152,7 +152,7 @@ export function TagCooccurrenceMatrix({ pairs, onSelectPair }: TagCooccurrenceMa
               type="button"
               data-testid="cooccurrence-open-library"
               onClick={() => onSelectPair(hovered.a, hovered.b)}
-              className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-well)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
             >
               <span>{m20t('insights.cooccurrenceOpenLibrary', { count: hovered.count })}</span>
               <ExternalLink className="h-2.5 w-2.5" />
@@ -226,7 +226,7 @@ export function TagCooccurrenceMatrix({ pairs, onSelectPair }: TagCooccurrenceMa
                         isSelf
                           ? 'border-transparent bg-[var(--bg-well)]'
                           : count > 0
-                            ? 'border-[var(--line)] font-medium text-[var(--ink)] hover:scale-[1.04] hover:border-[var(--line-strong)] cursor-pointer'
+                            ? 'border-[var(--line)] font-medium text-[var(--ink)] hover:border-[var(--line-strong)] cursor-pointer'
                             : 'border-transparent bg-[var(--bg-canvas)]'
                       }`}
                       style={

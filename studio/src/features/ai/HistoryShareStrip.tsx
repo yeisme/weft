@@ -43,7 +43,7 @@ export function HistoryShareStrip({ picker, className = '' }: HistoryShareStripP
         event.stopPropagation()
         picker.decide('cancel')
       }}
-      className={`mb-1.5 space-y-1.5 rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-well)] px-3 py-2 text-xs break-words ${className}`}
+      className={`mb-1.5 space-y-1.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-2 text-xs break-words ${className}`}
     >
       <p className="font-medium text-[var(--ink)]">{before}<strong>{info.target}</strong>{after}</p>
       <p className="text-[var(--ink-2)]">{t('historySummary', { count: info.history_count, previous: info.previous_target })}</p>

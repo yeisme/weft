@@ -123,7 +123,7 @@ export function BookmarkBlock({ assetId, title, meta, onInspect }: BookmarkBlock
             alt=""
             loading="lazy"
             onError={() => setFailed(image)}
-            className="h-full w-full object-cover transition-transform duration-[var(--dur-popover)] group-hover:scale-[1.03] motion-reduce:transition-none"
+            className="h-full w-full object-cover"
           />
         ) : (
           <div className="flex h-full items-center justify-center text-xl font-semibold text-white/90" style={{ background: `hsl(${hue} 40% 48%)` }}>

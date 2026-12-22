@@ -258,7 +258,7 @@ function CreatedSummary({ result, onDone }: { result: DesignSystemCreatedDTO; on
             key={s.key}
             data-testid={`dtcg-swatch-${s.key}`}
             style={{ '--v3-i': idx } as CSSProperties}
-            className="v3-rise at-paper flex w-[84px] flex-col overflow-hidden rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)]"
+            className="v3-rise at-card at-card-sm flex w-[84px] flex-col overflow-hidden"
           >
             <span className="block h-12 w-full" style={{ backgroundColor: s.hex, boxShadow: 'inset 0 -1px 0 var(--line)' }} />
             <span className="space-y-0.5 px-2 py-1.5">

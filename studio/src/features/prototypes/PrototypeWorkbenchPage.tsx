@@ -226,7 +226,7 @@ export function PrototypeWorkbenchPage() {
       ref={measureRef}
       data-testid="prototype-workbench"
       data-layout={layout.mode}
-      className="l8-workbench weft-reveal-body flex h-full min-h-0 flex-col bg-[var(--bg-canvas)] text-[var(--ink)]"
+      className="flex h-full min-h-0 flex-col bg-[var(--bg-canvas)] text-[var(--ink)]"
     >
       <PrototypeWorkbenchHeader
         locale={locale}

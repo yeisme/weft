@@ -121,10 +121,10 @@ export function LibraryWelcomeCanvas({
       />
 
       <div className="my-auto w-full max-w-[568px] shrink-0">
-        <section className="weft-stage overflow-hidden rounded-[18px] border border-[var(--line)] bg-[var(--bg-surface)]">
+        <section className="at-card overflow-hidden">
           <WovenRibbon />
           <div className="px-5 pt-3 pb-6 sm:px-7">
-            <h2 className="text-[23px] font-semibold tracking-tight text-[var(--ink)]">
+            <h2 className="at-section text-[23px]">
               {readOnly ? (locale === 'zh-CN' ? '这个素材库还没有内容' : 'This library is empty') : t('library.welcomeTitle')}
             </h2>
             {!readOnly && <>
@@ -139,7 +139,7 @@ export function LibraryWelcomeCanvas({
               </div>
             </>}
           </div>
-          {!readOnly && <div className="flex flex-wrap gap-1 border-t border-[var(--line)] bg-[var(--bg-well)]/50 px-3 py-2 sm:px-4">
+          {!readOnly && <div className="flex flex-wrap gap-1 border-t border-[var(--line)] px-3 py-2 sm:px-4">
             <Button variant="ghost" data-testid="welcome-seed-btn" loading={seeding} onClick={() => void handleSeedStarter()}>
               {!seeding && <Layers size={14} />}{seeding ? t('library.welcomeLoadingStarter') : t('library.welcomeLoadStarter')}
             </Button>

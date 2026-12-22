@@ -41,7 +41,7 @@ interface WeftMarkdownBlocksProps {
   onEntityClick?: (kind: NonAssetEntityKind, id: string) => void
   onTagClick?: (tag: string) => void
   onToggleTask?: (lineIndex: number, nextChecked: boolean) => void
-  onCopySection: (raw: string) => void
+  onCopySection?: (raw: string) => void
   keyPrefix?: string
 }
 
@@ -156,8 +156,14 @@ export function WeftMarkdownBlocks({
           // Agent-authored visuals are drawn, not shown as code: sanitized SVG, declarative cards, sandboxed HTML.
           const lang = blk.language.trim().toLowerCase()
           if (lang === 'svg' || lang === 'weft-svg') return <MarkdownSvgBlock key={k} code={blk.code} />
-          if (isGenerativeFence(lang)) return <MarkdownGenerativeUiBlock key={k} kind={lang} code={blk.code} />
+          if (isGenerativeFence(lang)) {
+            return <MarkdownGenerativeUiBlock key={k} kind={lang} code={blk.code} sourceLine={blk.sourceLine} unclosed={Boolean(blk.unclosed)} />
+          }
           return <WeftMarkdownCodeBlock key={k} code={blk.code} language={blk.language} />
+        }
+
+        if (blk.type === 'mdx_ui') {
+          return <MarkdownGenerativeUiBlock key={k} kind="mdx-ui" code={blk.source} sourceLine={blk.sourceLine} unclosed={Boolean(blk.unclosed)} />
         }
 
         if (blk.type === 'hr') return <hr key={k} />
@@ -234,7 +240,7 @@ export function WeftMarkdownBlocks({
             return (
               <h2 key={k} id={headingId} className="group flex items-center justify-between gap-2">
                 <span>{inline}</span>
-                {sec && (
+                {sec && onCopySection && (
                   <button
                     type="button"
                     data-testid={`weft-copy-section-${headingId ?? sec.id}`}

@@ -274,7 +274,7 @@ export function TagAutoClassifyDrawer({ open, onClose }: TagAutoClassifyDrawerPr
         {query.isError && (
           <div
             role="alert"
-            className="flex flex-col items-center gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] px-4 py-6 text-center"
+            className="flex flex-col items-center gap-2 at-card at-card-sm px-4 py-6 text-center"
           >
             <AlertTriangle className="h-4 w-4 text-[var(--star)]" />
             <p className="text-xs text-[var(--ink-2)]">{t('tagsAi.loadError')}</p>
@@ -287,7 +287,7 @@ export function TagAutoClassifyDrawer({ open, onClose }: TagAutoClassifyDrawerPr
         {isEmpty && (
           <p
             data-testid="tag-auto-classify-empty"
-            className="rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] px-4 py-6 text-center text-xs text-[var(--ink-2)]"
+            className="at-card at-card-sm px-4 py-6 text-center text-xs text-[var(--ink-2)]"
           >
             {t('tagsAi.emptyAll')}
           </p>

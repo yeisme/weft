@@ -47,7 +47,7 @@ export function AssetListView({
   const anyChecked = selectedAssetIds.length > 0
 
   return (
-    <div style={{ height: totalHeight, position: 'relative' }}>
+    <div className="at-card at-bound at-ledger" style={{ height: totalHeight, position: 'relative' }}>
       <div style={{ transform: `translateY(${offsetTop}px)` }}>
         {items.map((asset) => {
           const isSelected = asset.id === selectedAssetId

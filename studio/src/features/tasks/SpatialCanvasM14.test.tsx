@@ -346,14 +346,16 @@ describe('Spatial Canvas M14 — Multi-Board, Hydration, Tidy Layout, Search & E
     // Open board selector popover — verify solid opaque surface + topic & custom board entries
     fireEvent.click(screen.getByTestId('canvas-board-selector-btn'))
     const popover = screen.getByTestId('canvas-board-selector-popover')
-    expect(popover.className).toContain('bg-[var(--bg-surface)]')
+    expect(popover.className).toContain('weft-popover')
     expect(popover.className).toContain('z-[82]')
-    expect(screen.getByTestId('canvas-board-option-topic:top_swiss')).toHaveTextContent('瑞士暖纸设计体系')
-    expect(screen.getByTestId('canvas-board-option-topic:top_swiss')).toHaveTextContent('1 个模块')
-    expect(screen.getByTestId('canvas-board-option-q1-launch')).toBeInTheDocument()
+    // The board counts and topic list load independently in the header.
+    const topic = await screen.findByTestId('canvas-board-option-topic:top_swiss')
+    expect(topic).toHaveTextContent('瑞士暖纸设计体系')
+    expect(topic).toHaveTextContent('1 个模块')
+    expect(await screen.findByTestId('canvas-board-option-q1-launch')).toBeInTheDocument()
 
     // Select unhydrated Topic board -> auto-hydrates via :hydrate-topic
-    fireEvent.click(screen.getByTestId('canvas-board-option-topic:top_swiss'))
+    fireEvent.click(topic)
     await waitFor(() => {
       expect(
         calls.some(
@@ -547,7 +549,7 @@ describe('Spatial Canvas M14 — Multi-Board, Hydration, Tidy Layout, Search & E
     fireEvent.keyDown(window, { key: 'f', metaKey: true })
     const overlay = screen.getByTestId('canvas-search-overlay')
     expect(overlay).toBeInTheDocument()
-    expect(overlay.className).toContain('bg-[var(--bg-surface)]')
+    expect(overlay.className).toContain('weft-popover')
     expect(overlay.className).toContain('z-[80]')
 
     const input = screen.getByTestId('canvas-search-input')
@@ -597,7 +599,7 @@ describe('Spatial Canvas M14 — Multi-Board, Hydration, Tidy Layout, Search & E
     // 1. Copy Structured Markdown
     fireEvent.click(screen.getByTestId('canvas-export-btn'))
     const menu = screen.getByTestId('canvas-export-menu')
-    expect(menu.className).toContain('bg-[var(--bg-surface)]')
+    expect(menu.className).toContain('weft-popover')
     expect(menu.className).toContain('z-[82]')
     expect(menu.className).toContain('top-full')
     expect(menu.className).toContain('mt-2')

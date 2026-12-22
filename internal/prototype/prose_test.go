@@ -133,3 +133,45 @@ func TestBuildStarterScreensStripsFencedCardFromTitleAndBrief(t *testing.T) {
 		}
 	}
 }
+
+func TestSanitizePrototypeDisplayCleansLegacyWeftUiAndMdxLeaks(t *testing.T) {
+	t.Run("extracts top-level JSON title from legacy weft-ui record", func(t *testing.T) {
+		rawSummary := "```weft-ui\n{\"kind\":\"asset-compare\",\"title\":\"Rainy Neon Palette\",\"items\":[{\"id\":\"a1\",\"title\":\"Shot A\"}]}\n```"
+		title, summary := SanitizePrototypeDisplay("```weft-ui", rawSummary)
+		if title != "Rainy Neon Palette" {
+			t.Fatalf("title = %q, want Rainy Neon Palette", title)
+		}
+		if summary != "" {
+			t.Fatalf("summary = %q, want empty", summary)
+		}
+	})
+
+	t.Run("falls back cleanly when legacy weft-ui JSON has no top-level title", func(t *testing.T) {
+		rawSummary := "```weft-ui\n{\"items\":[{\"colors\":[\"#205544\"],\"id\":\"ast_01\"}]}"
+		title, summary := SanitizePrototypeDisplay("```weft-ui", rawSummary)
+		if title != untitledPrototype {
+			t.Fatalf("title = %q, want %q", title, untitledPrototype)
+		}
+		if summary != "" {
+			t.Fatalf("summary = %q, want empty", summary)
+		}
+	})
+
+	t.Run("strips MDX Intelligent UI tags and preserves surrounding prose", func(t *testing.T) {
+		rawSummary := "<MetricGrid title=\"Q4 Revenue\">\n  <Metric label=\"ARR\" value=\"$1.2M\" />\n</MetricGrid>\nExecutive checkout flow."
+		title, summary := SanitizePrototypeDisplay("<MetricGrid title=\"Q4 Revenue\">", rawSummary)
+		if title != "Executive checkout flow." {
+			t.Fatalf("title = %q, want prose summary line", title)
+		}
+		if summary != "Executive checkout flow." {
+			t.Fatalf("summary = %q, want clean prose", summary)
+		}
+	})
+
+	t.Run("keeps clean user-authored title untouched", func(t *testing.T) {
+		title, summary := SanitizePrototypeDisplay("Live Synergy Checkout", "Two-step checkout prototype.")
+		if title != "Live Synergy Checkout" || summary != "Two-step checkout prototype." {
+			t.Fatalf("got (%q, %q)", title, summary)
+		}
+	})
+}

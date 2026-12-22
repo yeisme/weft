@@ -53,20 +53,16 @@ export function TasksSwimlaneCard({
         onDragStartTask(task.id)
       }}
       onDragEnd={onDragEndTask}
-      className={`at-task-card at-paper weft-card-interactive group rounded-[10px] border bg-[var(--bg-canvas)] ${compact ? 'p-1' : 'p-2'} transition-[transform,opacity] duration-200 ease-[var(--ease-spring)] ${
+      className={`at-task-card at-card weft-card-interactive group ${compact ? 'p-1.5' : 'p-2.5'} ${
         !readOnly ? 'cursor-grab active:cursor-grabbing' : ''
-      } ${
-        isDragging
-          ? 'scale-[0.98] border-[var(--signal)] opacity-50'
-          : 'border-[var(--line)] hover:border-[var(--line-strong)]'
       }`}
     >
       <Spotlight />
       <div className="flex items-start gap-1">
-        {!readOnly && (
+        {!readOnly && !compact && (
           <GripVertical
             aria-hidden="true"
-            className="mt-0.5 h-3 w-3 shrink-0 text-[var(--ink-3)] opacity-0 transition-opacity group-hover:opacity-70"
+            className="absolute left-0 top-3 h-2.5 w-2.5 text-[var(--ink-3)] opacity-0 transition-opacity group-hover:opacity-70"
           />
         )}
         <button
@@ -75,7 +71,7 @@ export function TasksSwimlaneCard({
           className="min-w-0 flex-1 text-left cursor-pointer"
         >
           <span
-            className={`block wrap-anywhere text-[11.5px] font-medium leading-snug ${
+            className={`block wrap-anywhere font-serif text-[12.5px] font-semibold leading-snug ${
               task.status === 'done'
                 ? 'text-[var(--ink-3)] line-through'
                 : 'text-[var(--ink)]'
@@ -92,7 +88,7 @@ export function TasksSwimlaneCard({
             title={st('canvas.dispatchAgent')}
             aria-label={st('canvas.dispatchAgent')}
             onClick={() => onStageDispatch(task)}
-            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] text-[var(--ink-3)] opacity-0 transition-opacity focus-visible:opacity-100 hover:bg-[var(--bg-hover)] hover:text-[var(--signal)] group-hover:opacity-100 disabled:opacity-40 cursor-pointer"
+            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[var(--radius-chip)] text-[var(--ink-3)] opacity-0 transition-opacity focus-visible:opacity-100 hover:bg-[var(--bg-hover)] hover:text-[var(--signal)] group-hover:opacity-100 disabled:opacity-40 cursor-pointer"
           >
             <Bot className="h-3 w-3" />
           </button>
@@ -100,7 +96,7 @@ export function TasksSwimlaneCard({
       </div>
 
       {(groupBy !== 'priority' || topic || due) && (
-        <div className="at-task-meta mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--ink-3)]">
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--ink-3)]">
           {groupBy !== 'priority' && (
             <Badge tone={taskPriorityTone(task.priority)} className="weft-depth text-[9px]">
               {task.priority.toUpperCase()}

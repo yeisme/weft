@@ -55,9 +55,9 @@ export function UserSyncFooter({
   }
 
   return (
-    <footer className="at-paper shrink-0 space-y-1.5 border-t border-[var(--line)] p-2">
+    <footer className="shrink-0 space-y-1.5 border-t border-[var(--line)] p-2">
       {statusUnavailable && (
-        <div className="flex items-center justify-between gap-1.5 rounded-[var(--radius-control-sm,8px)] border border-[var(--line)] bg-[var(--bg-well)] px-2 py-1 text-[10px] text-[var(--ink-2)]">
+        <div className="flex items-center justify-between gap-1.5 rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] px-2 py-1 text-[10px] text-[var(--ink-2)]">
           <span className="min-w-0 flex-1 truncate" title={t('sync.dataUnavailable')}>
             {t('sync.dataUnavailable')}
           </span>
@@ -154,7 +154,7 @@ export function UserSyncFooter({
               type="button"
               aria-label={authT('signIn')}
               onClick={() => openAuthModal('login')}
-              className="flex size-6 shrink-0 items-center justify-center rounded-full border border-[var(--signal-border)] bg-[var(--signal-bg)] text-[var(--signal)] transition-opacity hover:opacity-85 cursor-pointer"
+              className="flex size-6 shrink-0 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
             >
               <LogIn className="size-3" />
             </button>

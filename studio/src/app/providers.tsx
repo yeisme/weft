@@ -35,6 +35,18 @@ export function AppProviders({ children }: ProvidersProps) {
     applyReducedMotionToDocument(reducedMotion)
   }, [reducedMotion])
 
+  useLayoutEffect(() => {
+    // An occluded desktop WebView may pause transitions even as the DOM updates.
+    const root = document.documentElement
+    const sync = () => root.toggleAttribute('data-page-hidden', document.hidden)
+    sync()
+    document.addEventListener('visibilitychange', sync)
+    return () => {
+      document.removeEventListener('visibilitychange', sync)
+      root.removeAttribute('data-page-hidden')
+    }
+  }, [])
+
   useEffect(() => {
     if (typeof document !== 'undefined') {
       document.documentElement.lang = locale

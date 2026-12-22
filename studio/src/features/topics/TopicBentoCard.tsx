@@ -71,14 +71,14 @@ export function TopicBentoCard({
         if ((e.target as HTMLElement).closest('button, a, input, select, textarea')) return
         onOpen()
       }}
-      className="at-topic-folder at-paper at-press weft-card-interactive group flex cursor-pointer flex-col overflow-hidden rounded-[16px] bg-[var(--bg-surface)]"
+      className="at-card at-stack at-press weft-card-interactive group flex cursor-pointer flex-col overflow-hidden"
     >
       <Spotlight />
       {/* #35 Seamless moodboard collage cover + research-watch status dot */}
       <button
         type="button"
         onClick={onOpen}
-        className="block w-full cursor-pointer text-left"
+        className="at-mat block w-full cursor-pointer pb-0 text-left"
         aria-label={topic.name}
       >
         <TopicMoodboardCover
@@ -102,15 +102,12 @@ export function TopicBentoCard({
                 className="weft-depth h-2.5 w-2.5 shrink-0 rounded-full"
                 style={{ backgroundColor: topic.color || 'var(--signal)' }}
               />
-              <h2 className="truncate text-[14px] font-semibold tracking-tight text-[var(--ink)]">
+              <h2 className="at-title truncate text-[15px]">
                 {topic.name}
               </h2>
             </button>
 
             <div className="flex shrink-0 items-center gap-1">
-              <Badge tone={topicStatusTone(topic.status)} className="text-[10px]">
-                {t(topicStatusLabelKey(topic.status))}
-              </Badge>
               {onOpenCanvas && (
                 <button
                   type="button"
@@ -121,7 +118,7 @@ export function TopicBentoCard({
                     e.stopPropagation()
                     onOpenCanvas()
                   }}
-                  className="flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-3)] opacity-0 transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-spring)] hover:bg-[var(--signal-bg)] hover:text-[var(--signal)] group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer max-md:min-h-11 max-md:min-w-11"
+                  className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-chip)] text-[var(--ink-3)] opacity-0 transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-spring)] hover:bg-[var(--signal-bg)] hover:text-[var(--signal)] group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer max-md:min-h-11 max-md:min-w-11"
                 >
                   <LayoutDashboard className="h-3 w-3" />
                 </button>
@@ -136,7 +133,7 @@ export function TopicBentoCard({
                     e.stopPropagation()
                     onOpenResearch()
                   }}
-                  className="flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-3)] opacity-0 transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-spring)] hover:bg-[var(--signal-bg)] hover:text-[var(--signal)] group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer max-md:min-h-11 max-md:min-w-11"
+                  className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-chip)] text-[var(--ink-3)] opacity-0 transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-spring)] hover:bg-[var(--signal-bg)] hover:text-[var(--signal)] group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer max-md:min-h-11 max-md:min-w-11"
                 >
                   <Radar className="h-3 w-3" />
                 </button>
@@ -151,11 +148,15 @@ export function TopicBentoCard({
                     e.stopPropagation()
                     onEdit()
                   }}
-                  className="flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-3)] opacity-0 transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-spring)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer max-md:min-h-11 max-md:min-w-11"
+                  className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-chip)] text-[var(--ink-3)] opacity-0 transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-spring)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer max-md:min-h-11 max-md:min-w-11"
                 >
                   <Pencil className="h-3 w-3" />
                 </button>
               )}
+              {/* Last, so it holds the card's right edge while the actions appear beside it. */}
+              <Badge tone={topicStatusTone(topic.status)} className="text-[10px]">
+                {t(topicStatusLabelKey(topic.status))}
+              </Badge>
             </div>
           </div>
 
@@ -207,7 +208,7 @@ export function TopicBentoCard({
           <div className="flex flex-wrap items-center justify-between gap-1.5">
             <span
               data-testid={`topic-linked-summary-${topic.id}`}
-              className="rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[10px] tabular-nums text-[var(--ink-3)]"
+              className="font-mono text-[10px] tabular-nums text-[var(--ink-3)]"
             >
               {m20t('topics.linkedSummary', { assets: linkedAssetsCount, tasks: totalTaskCount })}
             </span>
@@ -223,7 +224,7 @@ export function TopicBentoCard({
                   const next = order[(order.indexOf(watchCadence) + 1) % order.length]
                   onChangeCadence(next)
                 }}
-                className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink-2)] hover:border-[var(--line-strong)] hover:text-[var(--ink)] disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-well)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:opacity-50 cursor-pointer"
               >
                 <Radar className="h-2.5 w-2.5 text-[var(--signal)]" />
                 <span>
@@ -242,7 +243,7 @@ export function TopicBentoCard({
               {visibleTags.map((tag) => (
                 <span
                   key={tag}
-                  className="rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink-2)]"
+                  className="rounded-full bg-[var(--bg-well)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink-2)]"
                 >
                   #{tag}
                 </span>

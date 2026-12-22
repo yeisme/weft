@@ -58,7 +58,7 @@ export function BrandingControlsCard({ project, readOnly, onUpdated }: BrandingC
   }
 
   return (
-    <div data-testid="branding-controls-card" className="flex flex-wrap items-end gap-x-4 gap-y-2.5 rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-well)] p-3">
+    <div data-testid="branding-controls-card" className="flex flex-wrap items-end gap-x-4 gap-y-2.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3">
       <Switch
         checked={hideBranding}
         disabled={disabled}

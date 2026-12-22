@@ -35,7 +35,7 @@ const en = {
   presetSvgPrompt:
     'Draw an SVG diagram of the current document’s structure. Reply with one ```svg block: an <svg viewBox="…"> with no scripts, currentColor for lines and text, and style="fill:var(--signal)" for accents.',
   presetCardPrompt:
-    'Summarize the key numbers as a ```weft-ui JSON block, e.g. {"type":"metrics","items":[{"label":"…","value":"…","delta":"+12%"}]} (also "bar-chart", "comparison", "timeline", "cards").',
+    'Summarize the key numbers as a streaming ```weft-ui JSON block, e.g. {"type":"metrics","items":[{"label":"…","value":"…","delta":"+12%"}]} (supports "bar-chart", "comparison", "timeline", "cards", "checklist", "select-list") or declarative MDX Intelligent UI tags such as <MetricGrid>, <SelectList>, <Checklist>, or <Timeline>.',
   presetMathPrompt: 'Explain the derivation step by step with LaTeX: inline $…$ and display $$…$$ blocks only.',
   cmdDiagram: 'Draw an SVG diagram',
   cmdChart: 'Make a metrics / chart card',
@@ -77,7 +77,7 @@ const zhCN: Record<M18AgentKey, string> = {
   presetSvgPrompt:
     '把当前文档的结构画成一张 SVG 图解。只用一个 ```svg 代码块回复：带 viewBox 的 <svg>，不含脚本，线条与文字用 currentColor，强调色用 style="fill:var(--signal)"。',
   presetCardPrompt:
-    '把关键数字整理成一个 ```weft-ui JSON 代码块，例如 {"type":"metrics","items":[{"label":"…","value":"…","delta":"+12%"}]}（还支持 "bar-chart"、"comparison"、"timeline"、"cards"）。',
+    '把关键数字整理成一个可流式渲染的 ```weft-ui JSON 代码块，例如 {"type":"metrics","items":[{"label":"…","value":"…","delta":"+12%"}]}（支持 "bar-chart"、"comparison"、"timeline"、"cards"、"checklist"、"select-list"），或直接输出声明式 MDX 智能 UI 组件（如 <MetricGrid>、<SelectList>、<Checklist>、<Timeline>）。',
   presetMathPrompt: '请用 LaTeX 逐步推导：行内公式用 $…$，独立公式用 $$…$$，不要使用其他分隔符。',
   cmdDiagram: '画一张 SVG 图解',
   cmdChart: '生成指标 / 图表卡片',

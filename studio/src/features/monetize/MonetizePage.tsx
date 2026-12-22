@@ -175,10 +175,10 @@ export function MonetizePage() {
   }
 
   const kpiCards = [
-    { id: 'packs', label: t('monetize.publishedPacks'), val: String(works.length), icon: Package, accent: false },
-    { id: 'linked-assets', label: t('monetize.linkedAssets'), val: String(totals.linkedAssets), icon: Layers, accent: false },
-    { id: 'exports', label: t('monetize.totalExports'), val: String(totals.exports), icon: Download, accent: false },
-    { id: 'shares', label: t('monetize.sharedLinks'), val: String(totals.sharedLinks), icon: Share2, accent: true },
+    { id: 'packs', label: t('monetize.publishedPacks'), val: String(works.length), icon: Package },
+    { id: 'linked-assets', label: t('monetize.linkedAssets'), val: String(totals.linkedAssets), icon: Layers },
+    { id: 'exports', label: t('monetize.totalExports'), val: String(totals.exports), icon: Download },
+    { id: 'shares', label: t('monetize.sharedLinks'), val: String(totals.sharedLinks), icon: Share2 },
   ] as const
 
   return (
@@ -253,15 +253,14 @@ export function MonetizePage() {
       ) : (
         <>
       <ShareExportPanel projects={works} readOnly={daemonReadonly} />
-      {/* 4 Independent Rounded Bento KPI Cards */}
       <div
         data-testid="monetize-kpi-bento"
-        className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4"
+        className="my-5 grid grid-cols-2 gap-3 sm:grid-cols-4"
       >
-        {kpiCards.map(({ id, label, val, icon: Icon, accent }) => (
+        {kpiCards.map(({ id, label, val, icon: Icon }) => (
           <div
             key={id}
-            className="weft-card flex flex-col justify-between rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] px-4 py-3.5"
+            className="at-card flex flex-col justify-between px-4 py-3.5"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="truncate text-[11px] font-medium text-[var(--ink-2)]">
@@ -269,13 +268,7 @@ export function MonetizePage() {
               </span>
               <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
             </div>
-            <div
-              className={`mt-2 font-mono text-xl font-semibold tracking-tight tabular-nums ${
-                accent ? 'text-[var(--star)]' : 'text-[var(--ink)]'
-              }`}
-            >
-              {val}
-            </div>
+            <div className="at-numeral mt-2 text-[22px] leading-none text-[var(--ink)]">{val}</div>
           </div>
         ))}
       </div>
@@ -293,8 +286,8 @@ export function MonetizePage() {
 
       {/* Product Catalog Grid */}
       {works.length === 0 ? (
-        <div className="mx-auto my-12 max-w-md rounded-[16px] border border-[var(--line)] bg-[var(--bg-surface)] p-6 text-center weft-card">
-          <div className="text-sm font-semibold text-[var(--ink)]">{t('monetize.title')}</div>
+        <div className="at-card mx-auto my-12 max-w-md p-6 text-center">
+          <div className="at-title text-[14px]">{t('monetize.title')}</div>
           <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-2)]">
             {t('monetize.empty')}
           </p>

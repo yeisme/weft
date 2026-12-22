@@ -7,7 +7,8 @@ import {
   type CanvasBoardResponse,
   type CanvasNodeDTO,
 } from '../../api/endpoints/canvas'
-import { parseWeftUi } from '../../components/markdown/generativeUiSpec'
+import { readUiSpecs } from '../../components/markdown/uiDocument'
+import { sourceAt } from '../../components/markdown/uiSource'
 import type { TranslatorFn } from '../../i18n'
 import type { QuickCreateActionId, ToastItem } from '../../state/ui'
 import { useUndoStore } from '../../state/undoStore'
@@ -101,10 +102,8 @@ function resolveActiveBoardId(explicitBoardId?: string): string {
 }
 
 function leadingCard(markdown: string) {
-  const match = /^```weft-ui[ \t]*\r?\n([\s\S]*?)\r?\n```(?:\s|$)/i.exec(markdown.trimStart())
-  if (!match) return null
-  const parsed = parseWeftUi(match[1])
-  return parsed.ok ? parsed.specs[0] : null
+  const source = sourceAt(markdown.trimStart().split(/\r?\n/), 0)
+  return source ? readUiSpecs(source)[0] ?? null : null
 }
 
 function cardTitle(card: NonNullable<ReturnType<typeof leadingCard>>): string {

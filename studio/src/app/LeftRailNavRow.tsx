@@ -81,11 +81,11 @@ export function LeftRailNavRow({
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
-      className={`weft-rail-row flex h-[30px] w-full items-center justify-between gap-2 rounded-[9px] border px-2.5 text-left text-[12px] cursor-pointer ${
+      className={`weft-rail-row flex h-[30px] w-full items-center justify-between gap-2 rounded-[var(--radius-control,10px)] border px-2.5 text-left text-[12px] cursor-pointer ${
         dropActive
           ? 'border-[var(--signal-border)] bg-[var(--signal-bg)] text-[var(--signal)] ring-1 ring-[var(--signal)]'
           : active
-            ? 'border-[var(--line)] bg-[var(--bg-surface)] font-medium text-[var(--ink)] shadow-xs'
+            ? 'border-[var(--line)] bg-[var(--bg-surface)] font-medium text-[var(--ink)] shadow-[var(--shadow-card)]'
             : 'border-transparent text-[var(--ink-2)]'
       }`}
     >

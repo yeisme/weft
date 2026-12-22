@@ -52,7 +52,7 @@ export function PlayerVolume({ target }: { target: 'desktop' | 'mobile' }) {
         aria-label={t('volume')}
         aria-valuetext={t('volumePercent', { percent })}
         onChange={(event) => setVolume(Number(event.target.value) / 100)}
-        className={`music-deboss-track min-w-0 flex-1 cursor-pointer accent-[var(--accent)] ${
+        className={`min-w-0 flex-1 cursor-pointer accent-[var(--accent)] ${
           isMobile ? 'h-11' : 'h-9'
         }`}
       />

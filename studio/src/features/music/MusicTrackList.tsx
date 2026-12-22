@@ -61,7 +61,7 @@ export function MusicTrackList({
 
   return (
     <>
-      <ul data-testid="music-track-list" className="music-track-ledger @container space-y-0.5">
+      <ul data-testid="music-track-list" className="at-card at-bound at-ledger @container min-w-0 py-1 pr-1">
         {tracks.map((track, index) => {
           const active = current?.asset_id === track.asset_id
           const number = numbering === 'track' && track.track_num > 0 ? track.track_num : index + 1

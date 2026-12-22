@@ -168,7 +168,7 @@ export function BuildFindReplaceBar({
           }}
           data-testid="build-find-input"
           placeholder={mt('find.placeholder')}
-          className="h-7 w-full rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] pr-2 pl-7 text-[12px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+          className="h-7 w-full weft-field rounded-[var(--radius-control-sm)] pr-2 pl-7 text-[12px] placeholder:text-[var(--ink-3)]"
         />
       </div>
 
@@ -253,7 +253,7 @@ export function BuildFindReplaceBar({
             onChange={(e) => setReplacement(e.target.value)}
             data-testid="build-replace-input"
             placeholder={mt('replace.placeholder')}
-            className="h-7 min-w-[180px] flex-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 text-[12px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+            className="h-7 min-w-[180px] flex-1 weft-field rounded-[var(--radius-control-sm)] px-2.5 text-[12px] placeholder:text-[var(--ink-3)]"
           />
           <button
             type="button"

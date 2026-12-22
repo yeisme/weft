@@ -89,7 +89,7 @@ export function ShellGlobalActions({ isMobile }: ShellGlobalActionsProps) {
             {agentStreaming && (
               <span
                 data-testid="top-right-streaming-dot"
-                className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[var(--ok)] animate-pulse"
+                className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[var(--ok)]"
               />
             )}
           </button>

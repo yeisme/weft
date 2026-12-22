@@ -76,7 +76,7 @@ export function TagRow({
                 if (e.key === 'Enter') void submitRename()
                 if (e.key === 'Escape') setMode('idle')
               }}
-              className="h-6 w-40 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] px-2 text-xs"
+              className="h-6 w-40 weft-field rounded-[var(--radius-control-sm)] px-2 text-xs"
             />
             <Button size="xs" variant="primary" onClick={() => void submitRename()}>
               {t('common.save')}
@@ -95,7 +95,7 @@ export function TagRow({
                 if (e.key === 'Escape') setMode('idle')
               }}
               placeholder={t('tags.mergeInto')}
-              className="h-6 w-32 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] px-2 text-xs"
+              className="h-6 w-32 weft-field rounded-[var(--radius-control-sm)] px-2 text-xs"
             />
             <Button
               size="xs"

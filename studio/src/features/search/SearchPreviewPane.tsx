@@ -1,16 +1,17 @@
 import type { ReactNode } from 'react'
-import { BookOpen, CheckSquare, FileCode2, Globe, Hammer, Hash, Layers, LayoutGrid, LayoutTemplate, Music, Play } from 'lucide-react'
+import { BookOpen, CheckSquare, Eye, FileCode2, Globe, Hammer, Hash, Layers, LayoutGrid, LayoutTemplate, Music, Play } from 'lucide-react'
 import {
   normalizeSearchEntityKind,
   type SearchEntityKind,
   type SearchHitDTO,
 } from '../../api/endpoints/search'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
-import { Badge, type BadgeTone } from '../../components/ui/Badge'
+import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { useI18n, type TranslatorFn } from '../../i18n'
 import { useM18SpacesT } from '../../i18n/m18SpacesCopy'
+import { useSearchCopyT } from './searchCopy'
 import { formatReadableSnippet, formatSearchMetaChips } from './searchMetaFormat'
 
 interface SearchPreviewPaneProps {
@@ -18,20 +19,6 @@ interface SearchPreviewPaneProps {
   query: string
   onOpen: (hit: SearchHitDTO) => void
   t: TranslatorFn
-}
-
-function kindTone(kind: SearchEntityKind): BadgeTone {
-  switch (kind) {
-    case 'task':
-      return 'ok'
-    case 'project':
-    case 'prototype':
-      return 'signal'
-    case 'topic':
-      return 'star'
-    default:
-      return 'neutral'
-  }
 }
 
 function escapeRegExp(raw: string): string {
@@ -68,37 +55,37 @@ function assetFallbackIcon(mediaKind: string) {
 function kindIcon(kind: SearchEntityKind) {
   switch (kind) {
     case 'task':
-      return <CheckSquare className="h-5 w-5 text-[var(--ok)]" />
+      return <CheckSquare className="h-5 w-5" />
     case 'topic':
-      return <LayoutGrid className="h-5 w-5 text-[var(--star)]" />
+      return <LayoutGrid className="h-5 w-5" />
     case 'project':
-      return <Hammer className="h-5 w-5 text-[var(--signal)]" />
+      return <Hammer className="h-5 w-5" />
     case 'prototype':
-      return <LayoutTemplate className="h-5 w-5 text-[var(--signal)]" />
+      return <LayoutTemplate className="h-5 w-5" />
     case 'digest':
-      return <BookOpen className="h-5 w-5 text-[var(--ink-2)]" />
+      return <BookOpen className="h-5 w-5" />
     case 'tag':
-      return <Hash className="h-5 w-5 text-[var(--ink-3)]" />
+      return <Hash className="h-5 w-5" />
     default:
-      return <Layers className="h-5 w-5 text-[var(--ink-2)]" />
+      return <Layers className="h-5 w-5" />
   }
 }
 
 export function SearchPreviewPane({ hit, query, onOpen, t }: SearchPreviewPaneProps) {
   const { locale } = useI18n()
   const spt = useM18SpacesT()
+  const sc = useSearchCopyT()
 
-  const asideClass =
-    'hidden @min-[800px]:flex @min-[800px]:self-start sticky top-0 @min-[800px]:top-2 w-[380px] shrink-0 flex-col gap-3 rounded-[16px] border border-[var(--line)] bg-[var(--bg-surface)] p-4'
-
+  // The pane has no frame of its own while it is empty: the empty state is the card, and the grid stretches it to the
+  // height of the one beside it.
   if (!hit) {
     return (
       <aside
         data-testid="search-preview-pane"
         aria-label={spt('searchPreviewPaneAria')}
-        className={asideClass}
+        className="hidden min-w-0 @min-[800px]:block"
       >
-        <EmptyState variant="region" title={spt('searchPreviewEmpty')} />
+        <EmptyState fill icon={<Eye className="h-4 w-4" />} title={spt('searchPreviewEmpty')} body={sc('searchCopy.previewBody')} />
       </aside>
     )
   }
@@ -139,9 +126,9 @@ export function SearchPreviewPane({ hit, query, onOpen, t }: SearchPreviewPanePr
     <aside
       data-testid="search-preview-pane"
       aria-label={spt('searchPreviewPaneAria')}
-      className={asideClass}
+      className="at-card sticky top-0 hidden min-w-0 flex-col gap-3 p-4 @min-[800px]:flex @min-[800px]:self-start"
     >
-      <div className="aspect-[4/3] w-full overflow-hidden rounded-[12px] bg-[var(--bg-canvas)]">
+      <div className="-m-2.5 mb-0 aspect-[4/3] overflow-hidden rounded-[calc(var(--radius-card)-7px)] bg-[var(--bg-well)]">
         {hasVisual ? (
           <div className="relative h-full w-full">
             <img
@@ -160,21 +147,17 @@ export function SearchPreviewPane({ hit, query, onOpen, t }: SearchPreviewPanePr
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-[var(--ink-3)]">
             {kind === 'asset' ? assetFallbackIcon(mediaKind) : kindIcon(kind)}
-            <span className="text-[11px] font-medium uppercase tracking-wider">
-              {kindLabel}
-            </span>
+            <span className="text-[11px]">{kindLabel}</span>
           </div>
         )}
       </div>
 
       <div className="flex items-center gap-2">
-        <Badge tone={kindTone(kind)}>{kindLabel}</Badge>
-        <span className="font-mono text-[10px] text-[var(--ink-3)]">
-          {spt('searchSelectedHint')}
-        </span>
+        <Badge tone="neutral">{kindLabel}</Badge>
+        <span className="text-[11px] text-[var(--ink-3)]">{spt('searchSelectedHint')}</span>
       </div>
 
-      <h2 className="text-[14px] font-semibold leading-snug text-[var(--ink)]">
+      <h2 className="at-title [overflow-wrap:anywhere]">
         {highlightText(hit.title || hit.id, terms)}
       </h2>
 
@@ -186,14 +169,7 @@ export function SearchPreviewPane({ hit, query, onOpen, t }: SearchPreviewPanePr
 
       {chips.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
-          {chips.map((label) => (
-            <span
-              key={label}
-              className="rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink-2)]"
-            >
-              {label}
-            </span>
-          ))}
+          {chips.map((label) => <Badge key={label} tone="neutral">{label}</Badge>)}
         </div>
       )}
 

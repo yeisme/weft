@@ -49,7 +49,7 @@ function IdentitySummary({ data }: { data?: IdentityDTO }) {
   if (!data?.user) return <p className="text-xs text-[var(--ink-2)]">{t('identityHint')}</p>
   const signedIn = data.user.auth_kind !== 'local'
   return (
-    <div className="flex items-center gap-3 rounded-[var(--radius-card,14px)] border border-[var(--line)] bg-[var(--bg-well)] p-3">
+    <div className="flex items-center gap-3 rounded-[var(--radius-card-sm)] bg-[var(--bg-well)] p-3">
       {data.user.avatar_url ? (
         <img
           src={data.user.avatar_url}
@@ -139,11 +139,11 @@ function ProviderCard({ config, readOnly }: { config: OAuthProviderDTO; readOnly
   return (
     <section
       aria-label={name}
-      className="rounded-[var(--radius-card,14px)] border border-[var(--line)] bg-[var(--bg-surface)] p-3.5 shadow-[var(--shadow-card)]"
+      className="at-card at-bound p-3.5"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-control-sm,8px)] border border-[var(--line)] bg-[var(--bg-well)] text-[var(--ink)]">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-control-sm,8px)] bg-[var(--bg-well)] text-[var(--ink)]">
             <Icon className="size-3.5" strokeWidth={1.7} />
           </span>
           <h3 className="truncate text-xs font-semibold text-[var(--ink)]">{name}</h3>
@@ -179,7 +179,7 @@ function ProviderCard({ config, readOnly }: { config: OAuthProviderDTO; readOnly
       {setupOpen && (
         <form
           onSubmit={(event) => void save(event)}
-          className="mt-2.5 grid gap-2.5 rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-canvas)] p-2.5"
+          className="mt-2.5 grid gap-2.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-2.5"
         >
           <Field label={t('clientId')} htmlFor={`${idPrefix}-cid`}>
             <Input

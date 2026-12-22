@@ -59,11 +59,11 @@ export function InsightsGoalCard({ dailyVelocity, buildsThisWeek = 0 }: Insights
   return (
     <section
       data-testid="insights-goal-card"
-      className="insights-goal-card at-paper weft-card flex flex-wrap items-center justify-between gap-4 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
+      className="at-card flex flex-wrap items-center justify-between gap-4 p-4"
     >
       <div className="flex items-center gap-4">
         <div className="relative flex h-16 w-16 shrink-0 items-center justify-center">
-          <svg viewBox="0 0 64 64" className="insights-goal-ring h-16 w-16 overflow-visible -rotate-90" aria-hidden>
+          <svg viewBox="0 0 64 64" className="h-16 w-16 overflow-visible -rotate-90" aria-hidden>
             <circle
               cx="32"
               cy="32"
@@ -113,18 +113,18 @@ export function InsightsGoalCard({ dailyVelocity, buildsThisWeek = 0 }: Insights
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-2 text-[11px] text-[var(--ink-2)]">
-          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 py-1 font-mono tabular-nums">
+          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-well)] px-2.5 py-1 font-mono tabular-nums">
             <Flame className="h-3 w-3 text-[var(--signal)]" />
             {m20t('insights.goalStreak', { days: streakDays })}
           </span>
           {buildsThisWeek > 0 && (
-            <span className="rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 py-1 font-mono tabular-nums">
+            <span className="rounded-full bg-[var(--bg-well)] px-2.5 py-1 font-mono tabular-nums">
               {m20t('insights.goalBuildsThisWeek', { count: buildsThisWeek })}
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-2 py-1">
+        <div className="flex items-center gap-1.5 rounded-full bg-[var(--bg-well)] px-2 py-1">
           <span className="text-[10.5px] text-[var(--ink-3)]">{m20t('insights.goalTargetLabel')}</span>
           <button
             type="button"

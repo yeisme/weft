@@ -1,14 +1,10 @@
+import { useI18n } from '../../i18n'
 import { useEffect, useState } from 'react'
 import { ExternalLink, Image as ImageIcon, Link2, Lock } from 'lucide-react'
 import type { AssetDTO, ListAssetsResponse } from '../../api/types.gen'
 import { capsuleAuthHeaders } from './capsuleCaptureApi'
 
-function thumbUrlFor(assetId: string, hostKind: 'browser' | 'mygo'): string {
-  const id = encodeURIComponent(assetId)
-  return hostKind === 'mygo'
-    ? `/media/${id}/thumb256`
-    : `/api/v1/vault/assets/${id}/content?variant=thumb256`
-}
+import { CapsuleThumbnail } from './CapsuleThumbnail'
 
 export interface CapsuleRecentStripProps {
   hostKind: 'browser' | 'mygo'
@@ -25,6 +21,7 @@ export function CapsuleRecentStrip({
   onCopyAsset,
   onOpenMain,
 }: CapsuleRecentStripProps) {
+  const zh = useI18n().locale === 'zh-CN'
   const [items, setItems] = useState<AssetDTO[]>([])
   const [loaded, setLoaded] = useState(false)
 
@@ -48,9 +45,9 @@ export function CapsuleRecentStrip({
 
   if (!loaded) {
     return (
-      <div data-testid="capsule-recent-strip" className="grid flex-1 grid-cols-3 gap-2 overflow-y-auto p-2.5">
+      <div data-testid="capsule-recent-strip" className="weft-capsule-recent">
         {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="aspect-square rounded-[10px] bg-[var(--bg-well)]" />
+          <div key={i} className="rounded-[10px] bg-[var(--bg-well)]" />
         ))}
       </div>
     )
@@ -62,7 +59,7 @@ export function CapsuleRecentStrip({
         data-testid="capsule-recent-strip"
         className="flex flex-1 flex-col items-center justify-center px-6 text-center text-[11px] text-[var(--ink-3)]"
       >
-        No recent captures yet. Take a screenshot, paste an image, or drop files to start.
+        {zh ? '还没有最近收集的素材。可截图、粘贴或拖入文件。' : 'Take a screenshot, paste an image, or drop files to start.'}
       </div>
     )
   }
@@ -70,7 +67,7 @@ export function CapsuleRecentStrip({
   return (
     <div
       data-testid="capsule-recent-strip"
-      className="grid min-h-0 flex-1 grid-cols-3 content-start gap-2 overflow-y-auto p-2.5"
+      className="weft-capsule-recent"
     >
       {items.map((asset) => {
         const isRestricted = asset.sensitivity === 'restricted'
@@ -81,7 +78,7 @@ export function CapsuleRecentStrip({
           <div
             key={asset.id}
             data-testid={`capsule-recent-item-${asset.id}`}
-            className="group relative aspect-square overflow-hidden rounded-[10px] bg-[var(--bg-well)] shadow-[var(--shadow-card)]"
+            className="at-card at-card-sm at-mat group relative overflow-hidden"
           >
             <button
               type="button"
@@ -96,15 +93,10 @@ export function CapsuleRecentStrip({
                   className="flex h-full w-full flex-col items-center justify-center gap-1 bg-[var(--star-bg)] px-1.5 text-center text-[var(--star)]"
                 >
                   <Lock className="h-4 w-4" />
-                  <span className="line-clamp-1 text-[10px] font-medium">Restricted</span>
+                  <span className="line-clamp-1 text-[10px] font-medium">{zh ? '受限' : 'Restricted'}</span>
                 </div>
               ) : (
-                <img
-                  src={thumbUrlFor(asset.id, hostKind)}
-                  alt={label}
-                  loading="lazy"
-                  className="h-full w-full object-cover"
-                />
+                <CapsuleThumbnail asset={asset} hostKind={hostKind} showName />
               )}
             </button>
 

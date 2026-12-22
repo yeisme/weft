@@ -11,11 +11,11 @@ interface BadgeProps {
 }
 
 const TONE_STYLES: Record<BadgeTone, string> = {
-  neutral: 'bg-[var(--bg-well)] text-[var(--ink-2)] border-[var(--line)]',
-  ok: 'bg-[var(--ok-bg)] text-[var(--ok)] border-[var(--ok-border)]',
-  star: 'bg-[var(--star-bg)] text-[var(--star)] border-[var(--star-border)]',
-  danger: 'bg-[var(--danger-bg)] text-[var(--danger)] border-[var(--danger-border)]',
-  signal: 'bg-[var(--signal-bg)] text-[var(--signal)] border-[var(--signal-border)]',
+  neutral: 'bg-[var(--bg-well)] text-[var(--ink-2)]',
+  ok: 'bg-[var(--ok-bg)] text-[var(--ok)]',
+  star: 'bg-[var(--star-bg)] text-[var(--star)]',
+  danger: 'bg-[var(--danger-bg)] text-[var(--danger)]',
+  signal: 'bg-[var(--signal-bg)] text-[var(--signal)]',
 }
 
 export function Badge({
@@ -28,7 +28,7 @@ export function Badge({
   return (
     <span
       title={title}
-      className={`at-paper inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-tight tabular-nums ${TONE_STYLES[tone]} ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium leading-tight tabular-nums ${TONE_STYLES[tone]} ${className}`}
     >
       {dot && (
         <span

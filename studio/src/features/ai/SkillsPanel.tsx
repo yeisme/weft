@@ -56,7 +56,7 @@ export function SkillsPanel() {
     <div
       data-testid={testId}
       role="status"
-      className="flex items-center gap-2 rounded-[10px] border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-[11px] text-[var(--danger)]"
+      className="flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-[11px] text-[var(--danger)]"
     >
       <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
       <span className="min-w-0 flex-1">{t('ai.dataUnavailable')}</span>
@@ -114,7 +114,7 @@ export function SkillsPanel() {
 
   // Leaf container: list + detail go side by side once the column fits 280px + a ~370px detail.
   return (
-    <div className="l8-ai-module @container">
+    <div className="@container">
       <div className="grid grid-cols-1 gap-5 @2xl:grid-cols-[280px_1fr]">
         {/* Left: Skills List */}
         <div className="space-y-3">
@@ -133,14 +133,14 @@ export function SkillsPanel() {
           {newOpen && (
             <form
               onSubmit={(e) => void handleCreateSkill(e)}
-              className="space-y-2 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-3.5 text-xs"
+              className="space-y-2 at-card at-bound p-3.5 text-xs"
             >
               <input
                 required
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder={t('ai.providerName')}
-                className="h-8 w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 focus:border-[var(--line-strong)] focus:outline-none"
+                className="h-8 w-full weft-field rounded-[var(--radius-control-sm)] px-2.5"
               />
               <textarea
                 required
@@ -148,7 +148,7 @@ export function SkillsPanel() {
                 value={newPrompt}
                 onChange={(e) => setNewPrompt(e.target.value)}
                 placeholder={t('ai.skillPromptPlaceholder')}
-                className="w-full rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] p-2.5 text-xs focus:border-[var(--line-strong)] focus:outline-none"
+                className="w-full weft-field rounded-[var(--radius-control-sm)] p-2.5 text-xs"
               />
               <div className="flex justify-end gap-1">
                 <Button size="xs" variant="ghost" onClick={() => setNewOpen(false)}>
@@ -164,7 +164,7 @@ export function SkillsPanel() {
           {skillsQuery.isError ? (
             unavailable('skills-query-error', () => void skillsQuery.refetch())
           ) : (
-            <div className="divide-y divide-[var(--line)] overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
+            <div className="divide-y divide-[var(--line)] overflow-hidden at-card at-bound at-ledger">
               {skills.map((skill) => {
                 const meta = localizeSkillMeta(skill, t)
                 return (
@@ -219,7 +219,7 @@ export function SkillsPanel() {
         {/* Right: Runner + Recent Runs + Change Log */}
         <div className="space-y-5">
           {selectedSkill && (
-            <div className="space-y-2.5 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 text-xs">
+            <div className="space-y-2.5 at-card at-bound p-4 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="font-semibold text-[var(--ink)]">{selectedMeta?.name}</div>
@@ -243,7 +243,7 @@ export function SkillsPanel() {
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder={t('ai.promptPlaceholder')}
-                className="w-full rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] p-2.5 text-xs focus:border-[var(--line-strong)] focus:outline-none"
+                className="w-full weft-field rounded-[var(--radius-control)] p-2.5 text-xs"
               />
             </div>
           )}
@@ -258,7 +258,7 @@ export function SkillsPanel() {
               : runs.map((run) => (
                   <div
                     key={run.id}
-                    className="space-y-2.5 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 text-xs"
+                    className="space-y-2.5 at-card at-bound p-4 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-[11px] font-medium text-[var(--ink)]">
@@ -284,7 +284,7 @@ export function SkillsPanel() {
                     {(run.proposals ?? []).map((prop) => (
                       <div
                         key={prop.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-2"
                       >
                         <div className="min-w-0">
                           <div className="font-medium text-[var(--ink)]">{prop.title}</div>
@@ -329,7 +329,7 @@ export function SkillsPanel() {
           </div>
 
           {/* Undoable Change Log */}
-          <div className="overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
+          <div className="overflow-hidden at-card at-bound at-ledger">
             <div className="border-b border-[var(--line)] px-4 py-2 text-xs font-semibold text-[var(--ink)]">
               {t('ai.changeLog')}
             </div>

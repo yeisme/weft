@@ -46,7 +46,7 @@ export function TagAutoClassifyFooter({
           role="group"
           aria-label={t('tagsAi.confirmTitle')}
           data-testid="tag-auto-classify-confirm-summary"
-          className="rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-well)] px-3 py-2.5 text-[11px] text-[var(--ink-2)]"
+          className="rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-2.5 text-[11px] text-[var(--ink-2)]"
         >
           <p className="font-medium text-[var(--ink)]">{t('tagsAi.confirmTitle')}</p>
           <p className="mt-0.5 leading-relaxed">

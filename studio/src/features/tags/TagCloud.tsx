@@ -86,7 +86,7 @@ export function TagCloud({ items, open, onToggle, onSelectTag, onFocusTag }: Tag
       {open && (
         <nav
           aria-label={spt('tagCloudAria')}
-            className="at-tag-cloud at-sheet mt-2 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]/80 p-3.5 shadow-xs"
+          className="at-card mt-2 p-3.5"
         >
           <ul
             data-testid="tags-cloud-list"
@@ -117,7 +117,7 @@ export function TagCloud({ items, open, onToggle, onSelectTag, onFocusTag }: Tag
                           }
                         : undefined),
                     }}
-                    className={`weft-pill-anim-tag group/cloud inline-flex items-center gap-1.5 rounded-full border ${style.pad} ${toneClass} hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)] cursor-pointer ${style.weight} ${style.tracking}`}
+                    className={`weft-pill-anim-tag group/cloud inline-flex items-center gap-1.5 rounded-full border ${style.pad} ${toneClass} focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)] cursor-pointer ${style.weight} ${style.tracking}`}
                   >
                     {tag.color ? (
                       <span

@@ -22,12 +22,17 @@ import { extractMarkdownSections, slugifyHeading, type NonAssetEntityKind } from
 import type { FootnoteItem } from './MarkdownFootnotesBlock'
 import type { TocHeading } from './MarkdownTocBlock'
 import { CALLOUT_COLLAPSE_CSS } from './CalloutShell'
+import { snapshotMarkdown } from './uiDocument'
+import { UiDocumentContext, useUiChoices, type UiDocumentState } from './uiChoiceContext'
 import { WeftMarkdownBlocks } from './WeftMarkdownBlocks'
 
 export type MarkdownViewMode = 'rendered' | 'source' | 'split'
 
 export interface WeftMarkdownProps {
   content: string
+  uiMode?: 'document' | 'reply' | 'readonly'
+  uiState?: UiDocumentState
+  streaming?: boolean
   className?: string
   compact?: boolean
   showToolbar?: boolean
@@ -56,6 +61,9 @@ export interface WeftMarkdownProps {
 
 export function WeftMarkdown({
   content,
+  uiMode = 'document',
+  uiState,
+  streaming = false,
   className = '',
   compact = false,
   showToolbar = true,
@@ -82,11 +90,14 @@ export function WeftMarkdown({
   onToggleTask,
 }: WeftMarkdownProps) {
   const effectiveShowMeta = !hideMeta && showMeta !== false && showMetaStrip
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const local = useUiChoices()
+  const state = uiState ?? local
   const { isZh, ct } = useCraftT()
   const pushToast = useUIStore((s) => s.pushToast)
 
-  const [mode, setMode] = useState<MarkdownViewMode>(defaultMode)
+  const [requestedMode, setMode] = useState<MarkdownViewMode>(defaultMode)
+  const mode = uiMode === 'readonly' ? 'rendered' : requestedMode
   const [tocOpen, setTocOpen] = useState(false)
 
   const sections = useMemo(() => extractMarkdownSections(content), [content])
@@ -138,7 +149,7 @@ export function WeftMarkdown({
 
   const handleCopyPlain = async () => {
     try {
-      await host.copyText(stripMarkdownToPlainText(content))
+      await host.copyText(stripMarkdownToPlainText(snapshotMarkdown(content, state.choices), locale))
       pushToast({ tone: 'success', title: ct('md.plainCopied') })
     } catch {
       pushToast({ tone: 'error', title: t('common.actionFailed') })
@@ -169,7 +180,7 @@ export function WeftMarkdown({
 
   return (
     <div data-testid={testId} data-mode={mode} className={`flex min-h-0 flex-col ${className}`}>
-      {(showToolbar || effectiveShowMeta) && (
+      {uiMode !== 'readonly' && (showToolbar || effectiveShowMeta) && (
         <div
           data-testid="weft-md-meta-strip"
           className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-2 text-[10px] text-[var(--ink-3)]"
@@ -296,25 +307,27 @@ export function WeftMarkdown({
                 : ''
             }`}
           >
-            <WeftMarkdownBlocks
-              blocks={blocks}
-              sectionByTitle={sectionByTitle}
-              documentHeadings={effectiveHeadings}
-              lineOffset={lineOffset}
-              assetTitleMap={assetTitleMap}
-              assetMetaMap={assetMetaMap}
-              footnoteDefinitions={effectiveFootnoteDefs}
-              footnotesEditable={footnotesEditable}
-              onUpdateFootnote={onUpdateFootnote}
-              onAddFootnote={onAddFootnote}
-              onDeleteFootnote={onDeleteFootnote}
-              onVariableClick={onVariableClick}
-              onAssetClick={onAssetClick}
-              onEntityClick={onEntityClick}
-              onTagClick={onTagClick}
-              onToggleTask={onToggleTask}
-              onCopySection={(raw) => void handleCopySection(raw)}
-            />
+            <UiDocumentContext.Provider value={{ state, streaming, mode: uiMode }}>
+              <WeftMarkdownBlocks
+                blocks={blocks}
+                sectionByTitle={sectionByTitle}
+                documentHeadings={effectiveHeadings}
+                lineOffset={lineOffset}
+                assetTitleMap={assetTitleMap}
+                assetMetaMap={assetMetaMap}
+                footnoteDefinitions={effectiveFootnoteDefs}
+                footnotesEditable={footnotesEditable}
+                onUpdateFootnote={onUpdateFootnote}
+                onAddFootnote={onAddFootnote}
+                onDeleteFootnote={onDeleteFootnote}
+                onVariableClick={onVariableClick}
+                onAssetClick={onAssetClick}
+                onEntityClick={onEntityClick}
+                onTagClick={onTagClick}
+                onToggleTask={uiMode === 'readonly' ? undefined : onToggleTask}
+                onCopySection={uiMode === 'document' ? (raw) => void handleCopySection(raw) : undefined}
+              />
+            </UiDocumentContext.Provider>
           </div>
         )}
 

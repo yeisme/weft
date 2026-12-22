@@ -344,7 +344,7 @@ export function AgentMentionPopover({
         top: portalPos.top,
         bottom: portalPos.bottom,
       }}
-      className="fixed z-[var(--z-popover)] rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-2 text-xs shadow-[var(--shadow-float)]"
+      className="fixed z-[var(--z-popover)] weft-popover rounded-[var(--radius-card)] p-2 text-xs"
     >
       <AgentMentionResults
         trigger={trigger}

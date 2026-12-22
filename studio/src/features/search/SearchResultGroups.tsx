@@ -79,15 +79,13 @@ export function SearchResultGroups({
       data-testid="search-results-list"
       className="space-y-3"
     >
-      {groups.map((group, groupIdx) => (
-        <div key={group.kind} className="space-y-1.5">
+      {groups.map((group) => (
+        <div key={group.kind} className="at-card at-bound at-ledger min-w-0 py-1 pr-2">
           <div
-            className={`sticky top-0 z-10 bg-[var(--bg-canvas)]/95 px-1 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-3)] ${
-              groupIdx === 0 ? '' : 'pt-2'
-            }`}
+            className="sticky top-0 z-10 border-b border-[var(--line-strong)] bg-[var(--bg-surface)] px-2 py-2.5 text-xs font-semibold text-[var(--ink)]"
           >
             {kindLabel(group.kind)}
-            <span className="ml-1.5 font-medium normal-case tracking-normal text-[var(--ink-3)]/80">
+            <span className="ml-1.5 font-normal text-[var(--ink-3)]">
               · {spt('searchGroupCount', { count: group.items.length })}
             </span>
           </div>
@@ -103,7 +101,7 @@ export function SearchResultGroups({
                 aria-selected={active}
                 data-active={active ? 'true' : undefined}
                 onMouseEnter={() => onHover(hit.id)}
-                className="rounded-[13px]"
+                className="py-1"
               >
                 <SearchResultCard
                   hit={hit}

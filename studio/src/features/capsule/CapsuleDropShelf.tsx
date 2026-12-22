@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FileImage, FileText, Folder, Layers, Tag, Trash2, Upload, X } from 'lucide-react'
 import type { CollectionDTO, ListCollectionsResponse } from '../../api/types.gen'
@@ -22,6 +23,7 @@ function formatBytes(size: number): string {
 }
 
 export function CapsuleDropShelf({ onIngested, onStatus }: CapsuleDropShelfProps) {
+  const zh = useI18n().locale === 'zh-CN'
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [staged, setStaged] = useState<StagedFile[]>([])
   const [dragOver, setDragOver] = useState(false)
@@ -199,17 +201,17 @@ export function CapsuleDropShelf({ onIngested, onStatus }: CapsuleDropShelfProps
               <Layers className="h-4 w-4" />
             </span>
             <span className="text-xs font-medium text-[var(--ink)]">
-              Drop files from Finder or Browser
+              {zh ? '拖入文件或点按选择' : 'Drop files from Finder or Browser'}
             </span>
             <span className="text-[11px] text-[var(--ink-3)]">
-              Pin Capsule to collect multiple assets, then batch save
+              {zh ? '固定悬浮窗后可分次拖入，一起保存' : 'Pin Capsule to collect multiple assets, then batch save'}
             </span>
           </button>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex items-center justify-between px-2.5 py-1.5 text-[11px] text-[var(--ink-2)]">
               <span className="font-medium tabular-nums">
-                {staged.length} {staged.length === 1 ? 'item staged' : 'items staged'}
+                {staged.length} {zh ? '个文件' : staged.length === 1 ? 'item staged' : 'items staged'}
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -217,7 +219,7 @@ export function CapsuleDropShelf({ onIngested, onStatus }: CapsuleDropShelfProps
                   onClick={() => fileInputRef.current?.click()}
                   className="cursor-pointer text-[11px] text-[var(--signal)] hover:underline"
                 >
-                  Add more
+                  {zh ? '继续添加' : 'Add more'}
                 </button>
                 <button
                   type="button"
@@ -226,7 +228,7 @@ export function CapsuleDropShelf({ onIngested, onStatus }: CapsuleDropShelfProps
                   className="inline-flex cursor-pointer items-center gap-0.5 text-[11px] text-[var(--ink-3)] hover:text-[var(--danger)]"
                 >
                   <Trash2 className="h-3 w-3" />
-                  Clear
+                  {zh ? '清空' : 'Clear'}
                 </button>
               </div>
             </div>
@@ -288,8 +290,8 @@ export function CapsuleDropShelf({ onIngested, onStatus }: CapsuleDropShelfProps
             aria-label="Batch tags"
             value={tagsText}
             onChange={(e) => setTagsText(e.target.value)}
-            placeholder="Tags: ui, color"
-            className="h-7 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-canvas)] pl-7 pr-2 text-[11px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--focus-ring)] focus:outline-none"
+            placeholder={zh ? '标签，如 ui, color' : 'Tags: ui, color'}
+            className="h-7 w-full weft-field rounded-[var(--radius-control-sm)] pl-7 pr-2 text-[11px] placeholder:text-[var(--ink-3)]"
           />
         </label>
       </div>
@@ -299,13 +301,13 @@ export function CapsuleDropShelf({ onIngested, onStatus }: CapsuleDropShelfProps
         data-testid="capsule-batch-ingest-btn"
         disabled={staged.length === 0 || ingesting}
         onClick={() => void handleBatchIngest()}
-        className="inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-[8px] bg-[var(--accent)] px-3 text-xs font-medium text-[var(--accent-fg)] transition-opacity hover:opacity-92 disabled:pointer-events-none disabled:opacity-40"
+        className="at-press at-ink inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-[8px] bg-[var(--accent)] px-3 text-xs font-medium text-[var(--accent-fg)] transition-opacity hover:opacity-92 disabled:pointer-events-none disabled:opacity-40"
       >
         <Upload className="h-3.5 w-3.5" />
         <span>
           {progress
-            ? `Saving ${progress.done}/${progress.total}…`
-            : `Save to Vault${staged.length > 0 ? ` (${staged.length})` : ''}`}
+            ? `${zh ? '保存中' : 'Saving'} ${progress.done}/${progress.total}…`
+            : `${zh ? '保存至素材库' : 'Save to Vault'}${staged.length > 0 ? ` (${staged.length})` : ''}`}
         </span>
       </button>
     </div>
@@ -321,12 +323,13 @@ function FolderPicker({
   value: string
   onChange: (next: string) => void
 }) {
+  const zh = useI18n().locale === 'zh-CN'
   const options = useMemo<CustomSelectOption[]>(
     () => [
-      { value: '', label: 'Unfiled (Spark)' },
+      { value: '', label: zh ? '收集箱' : 'Unfiled (Spark)' },
       ...folders.map((folder) => ({ value: folder.id, label: folder.name })),
     ],
-    [folders],
+    [folders, zh],
   )
   return (
     <CustomSelect

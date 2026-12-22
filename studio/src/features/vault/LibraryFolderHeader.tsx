@@ -182,7 +182,7 @@ export function LibraryFolderHeader({
     return (
       <div
         data-testid="folder-not-found"
-        className="mx-5 mt-3 flex items-center justify-between gap-3 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] px-4 py-3 text-xs"
+        className="mx-5 mt-3 flex items-center justify-between gap-3 at-card at-card-sm px-4 py-3 text-xs"
       >
         <span className="text-[var(--ink-2)]">{t('folder.notFoundTitle')}</span>
         <Button size="xs" variant="secondary" onClick={() => navigate('/library')}>
@@ -197,7 +197,7 @@ export function LibraryFolderHeader({
 
   return (
     <div data-testid="library-folder-header" className="mx-5 mt-3 shrink-0 space-y-2.5">
-      <div className="rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] px-3.5 py-2.5 shadow-2xs">
+      <div className="at-card at-card-sm px-3.5 py-2.5">
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-[11px] text-[var(--ink-3)]">
           <button
             type="button"
@@ -249,7 +249,7 @@ export function LibraryFolderHeader({
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2.5">
             <span
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] border border-[var(--line)] bg-[var(--bg-well)]"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control-sm)] bg-[var(--bg-well)]"
               style={folder.color ? { color: folder.color } : undefined}
             >
               <FolderOpen className="h-4 w-4" />
@@ -308,7 +308,7 @@ export function LibraryFolderHeader({
       {directAssetCount === 0 && !hasSearchQuery && (
         <div
           data-testid="folder-empty-state"
-          className="flex flex-col items-center justify-center gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)]/75 px-6 py-8 text-center"
+          className="flex flex-col items-center justify-center gap-2 at-tray px-6 py-8 text-center"
         >
           <span
             className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--bg-well)] text-[var(--ink-3)]"

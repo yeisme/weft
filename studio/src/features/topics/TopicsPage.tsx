@@ -28,7 +28,6 @@ import { TopicModuleWorkspace } from './TopicModuleWorkspace'
 import type { MoodboardAspect } from './TopicMoodboardCover'
 import { useTopicsPageActions } from './useTopicsPageActions'
 import { useTopicsPageData } from './useTopicsPageData'
-import './atelierTopics.css'
 
 export function TopicsPage() {
   const { t } = useI18n()
@@ -272,7 +271,7 @@ export function TopicsPage() {
                 data-testid="topics-bento-grid"
                 data-grid-cols={gridCols}
                 data-aspect-mode={aspectMode}
-                className={`grid grid-cols-1 gap-4 @lg:grid-cols-2 ${
+                className={`grid grid-cols-1 items-start gap-4 @min-[512px]:grid-cols-2 ${
                   gridCols === '2'
                     ? ''
                     : gridCols === '4'

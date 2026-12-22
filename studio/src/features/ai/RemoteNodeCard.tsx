@@ -57,7 +57,7 @@ export function RemoteNodeCard({
   return (
     <div
       data-testid={`remote-node-card-${node.id}`}
-      className="flex flex-wrap items-center justify-between gap-2.5 rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--bg-canvas)] p-3"
+      className="flex flex-wrap items-center justify-between gap-2.5 rounded-[var(--radius-card-sm)] bg-[var(--bg-well)] p-3"
     >
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-1.5">

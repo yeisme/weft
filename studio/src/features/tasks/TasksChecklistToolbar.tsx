@@ -48,20 +48,20 @@ export function TasksChecklistToolbar({
   ]
 
   return (
-    <div className="task-filter-bar at-well mb-3" data-testid="tasks-filter-strip">
+    <div className="task-filter-bar mb-3" data-testid="tasks-filter-strip">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="task-filter-search flex h-7 min-w-0 items-center gap-1.5 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 focus-within:border-[var(--line-strong)]">
+        <div className="task-filter-search weft-field flex h-7 min-w-0 items-center gap-1.5 rounded-[var(--radius-control-sm)] px-2.5">
           <Search className="h-3 w-3 text-[var(--ink-3)]" />
           <input
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
             data-testid="tasks-search-input"
             placeholder={t('tasks.searchPlaceholder')}
-            className="min-w-0 w-36 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none sm:w-44"
+            className="weft-bare-input min-w-0 w-36 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] outline-none sm:w-44"
           />
         </div>
 
-        <button className="task-filter-toggle flex shrink-0 items-center gap-1 rounded-lg px-2 text-xs text-[var(--ink-2)] hover:bg-[var(--bg-hover)]"
+        <button className="task-filter-toggle flex shrink-0 items-center gap-1 rounded-[var(--radius-control-sm)] px-2 text-xs text-[var(--ink-2)] hover:bg-[var(--bg-hover)]"
           aria-expanded={expanded} type="button" onClick={() => setExpanded(open => !open)}>
           <SlidersHorizontal size={14} />
           {locale === 'zh-CN' ? '筛选与显示' : 'View options'}

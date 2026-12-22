@@ -145,9 +145,9 @@ export function TrashRestoreTab({ readOnly = false }: { readOnly?: boolean }) {
           <li
             key={item.id}
             data-testid={`trash-item-${item.id}`}
-            className="flex items-center gap-2.5 rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] p-1.5"
+            className="flex items-center gap-2.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-1.5"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)]">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control-sm)] bg-[var(--bg-well)]">
               {showThumb ? (
                 <img
                   src={item.thumb_url}

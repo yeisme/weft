@@ -1,7 +1,5 @@
 import { ArrowUpRight, Columns2 } from 'lucide-react'
 import { useI18n } from '../../i18n'
-import { AgentVisualPresets } from './AgentVisualPresets'
-import type { AgentOutputFormat } from './OutputFormatChips'
 
 interface StarterAction {
   label: string
@@ -112,6 +110,9 @@ const ROUTE_STARTERS: Record<string, StarterSet> = {
   },
 }
 
+const STARTER_ROW_CLASS =
+  'weft-entry flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 px-1 py-2 text-left text-[length:var(--text-body)] leading-5 text-[var(--ink)] transition-colors enabled:hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50'
+
 function pickStarterSet(pathname?: string, hasSelection?: boolean): StarterSet {
   const path = (pathname ?? '').toLowerCase()
   if (path.startsWith('/prototypes')) return ROUTE_STARTERS.prototypes
@@ -128,16 +129,12 @@ export function AgentStarterPrompts({
   disabled,
   pathname,
   hasSelection,
-  activeFormat = null,
-  onSelectFormat,
   onPick,
   onCompare,
 }: {
   disabled: boolean
   pathname?: string
   hasSelection?: boolean
-  activeFormat?: AgentOutputFormat | null
-  onSelectFormat?: (format: AgentOutputFormat | null) => void
   onPick: (prompt: string) => void
   onCompare?: () => void
 }) {
@@ -152,9 +149,9 @@ export function AgentStarterPrompts({
         : isZh ? '从这里开始' : 'Start here'
 
   return (
-    <div className="at-agent-starters min-w-0 pt-2 text-left">
-      <h3 className="mb-1.5 px-1 text-[11px] font-medium text-[var(--ink-3)]">{heading}</h3>
-      <div data-testid="agent-starter-prompts" className="divide-y divide-[var(--line)]/70">
+    <div className="at-agent-starters at-card at-bound at-stack min-w-0 text-left">
+      <h3 className="at-title mb-1">{heading}</h3>
+      <div data-testid="agent-starter-prompts" className="divide-y divide-[var(--line)]">
         {(isZh ? prompts['zh-CN'] : prompts.en).map((action, idx) => (
           <button
             key={action.label}
@@ -162,7 +159,7 @@ export function AgentStarterPrompts({
             disabled={disabled}
             data-testid={`agent-starter-prompt-${idx}`}
             onClick={() => onPick(action.prompt)}
-            className="weft-entry flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 px-1 py-2 text-left text-[12.5px] leading-5 text-[var(--ink-2)] transition-colors enabled:hover:bg-[var(--bg-hover)] enabled:hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50"
+            className={STARTER_ROW_CLASS}
           >
             <span className="min-w-0 flex-1 truncate">{action.label}</span>
             <ArrowUpRight aria-hidden="true" className="weft-entry-arrow h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
@@ -175,19 +172,13 @@ export function AgentStarterPrompts({
           onClick={onCompare}
           disabled={disabled}
           data-testid="agent-starter-compare"
-          className="weft-entry mt-1 flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-[var(--radius-control-sm)] px-1 text-left text-[12.5px] text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
+          className={`border-t border-[var(--line)] ${STARTER_ROW_CLASS}`}
         >
-          <Columns2 size={14} className="shrink-0 text-[var(--signal)]" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate">{isZh ? '对照素材 · 决策 PK' : 'Compare assets · PK'}</span>
+          <Columns2 size={14} className="shrink-0 text-[var(--ink-3)]" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate">{isZh ? '对照素材' : 'Compare assets'}</span>
           <span className="text-[11px] text-[var(--ink-3)]">{isZh ? '本地' : 'Local'}</span>
         </button>
       )}
-      <AgentVisualPresets
-        disabled={disabled}
-        activeFormat={activeFormat}
-        onSelectFormat={onSelectFormat}
-        onPick={onPick}
-      />
     </div>
   )
 }

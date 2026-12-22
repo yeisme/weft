@@ -48,7 +48,7 @@ function AssetMiniThumb({
       type="button"
       title={label}
       onClick={onClick}
-      className="relative h-11 w-14 shrink-0 overflow-hidden rounded-[8px] border border-[var(--line)] bg-[var(--bg-canvas)] transition-colors hover:border-[var(--line-strong)] cursor-pointer"
+      className="relative h-11 w-14 shrink-0 overflow-hidden rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] transition-opacity hover:opacity-85 cursor-pointer"
     >
       {isVisual && !failed ? (
         <img
@@ -108,7 +108,7 @@ export function TopicModuleCard({
   return (
     <article
       data-testid={`module-card-${mod.id}`}
-      className={`weft-card-interactive flex flex-col justify-between gap-3.5 rounded-[16px] bg-[var(--bg-surface)] p-4 ${
+      className={`at-card flex flex-col justify-between gap-3.5 p-4 ${
         highlighted ? 'ring-2 ring-[var(--signal)]' : ''
       }`}
     >
@@ -123,7 +123,7 @@ export function TopicModuleCard({
                 {t(moduleStatusLabelKey(mod.status))}
               </Badge>
             </div>
-            <h3 className="mt-1.5 truncate text-[14px] font-semibold tracking-tight text-[var(--ink)]">
+            <h3 className="at-title mt-1.5 truncate text-[15px]">
               {mod.name}
             </h3>
             {mod.summary && (
@@ -187,7 +187,7 @@ export function TopicModuleCard({
                   else if (e.key === 'Escape') setAddingTask(false)
                 }}
                 placeholder={t('topics.quickTaskPlaceholder')}
-                className="h-7 min-w-0 flex-1 rounded-[8px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] px-2.5 text-xs text-[var(--ink)]"
+                className="h-7 min-w-0 flex-1 weft-field rounded-[var(--radius-control-sm)] px-2.5 text-xs"
               />
               <Button
                 size="xs"
@@ -211,7 +211,7 @@ export function TopicModuleCard({
                   <div
                     key={task.id}
                     data-testid={`module-task-${task.id}`}
-                    className="flex items-center gap-2 rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 py-1.5"
+                    className="flex items-center gap-2 rounded-[var(--radius-control)] bg-[var(--bg-well)] px-2.5 py-1.5"
                   >
                     <button
                       type="button"
@@ -248,7 +248,7 @@ export function TopicModuleCard({
           {visibleTags.map((tag) => (
             <span
               key={tag}
-              className="rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink-2)]"
+              className="rounded-full bg-[var(--bg-well)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink-2)]"
             >
               #{tag}
             </span>

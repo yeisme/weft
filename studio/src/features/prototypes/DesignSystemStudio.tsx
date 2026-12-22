@@ -25,7 +25,7 @@ import { DtcgBrandModal } from './DtcgBrandModal'
 import { DtcgTokensPane } from './DtcgTokensPane'
 
 const FIELD =
-  'weft-field at-well w-full rounded-[var(--radius-control-sm)] text-xs text-[var(--ink)] outline-none placeholder:text-[var(--ink-3)]'
+  'weft-field w-full rounded-[var(--radius-control)] text-xs outline-none placeholder:text-[var(--ink-3)]'
 
 /** Up to this many systems the list fits beside the board and stays in view while the board scrolls. */
 const STICKY_LIST_MAX = 6
@@ -153,9 +153,9 @@ export function DesignSystemStudio() {
         <div className="min-w-0 space-y-4 @3xl:col-span-8">
           {selected && (
             <>
-              <div className="at-sheet space-y-3 rounded-[16px] border border-[var(--line)] bg-[var(--bg-surface)] p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                  <span className="at-kicker">{t('ds.specimenTitle')}</span>
+              <div className="at-card at-bound space-y-3 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="at-title">{t('ds.specimenTitle')}</h2>
                   <div className="flex items-center gap-1.5">
                     <CopyButton text={draftMd} label={t('ds.copyMd')} />
                     <CopyButton text={draftCss} label={t('ds.copyCss')} />
@@ -164,7 +164,7 @@ export function DesignSystemStudio() {
                 <DesignSpecimenBoard ds={selected} />
               </div>
 
-              <div className="at-paper space-y-3 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4">
+              <div className="at-card at-bound space-y-3 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <SegmentedPill
                     size="xs"
@@ -191,7 +191,7 @@ export function DesignSystemStudio() {
                     spellCheck={false}
                     aria-label={codeTab === 'md' ? 'DESIGN.md' : 'tokens.css'}
                     onChange={(e) => editDraft(codeTab === 'md' ? { md: e.target.value } : { css: e.target.value })}
-                    className={`${FIELD} rounded-[10px] p-3 font-mono text-[11px] leading-relaxed`}
+                    className={`${FIELD} p-3 font-mono text-[11px] leading-relaxed`}
                   />
                 )}
               </div>
@@ -252,7 +252,7 @@ export function DesignSystemStudio() {
   )
 }
 
-/** A design system in the list: its palette as a printed strip, name, summary and mode; lit while selected. */
+/** A design system in the list: its palette as a printed strip, name, summary and mode, on the shared small card. */
 function SystemCard({
   ds,
   index,
@@ -279,11 +279,9 @@ function SystemCard({
         aria-pressed={active}
         data-testid={`ds-card-${ds.slug}`}
         onClick={onSelect}
-        className={`v3-lift flex w-full cursor-pointer gap-3 rounded-[12px] border p-2.5 text-left ${
-          active ? 'v3-selected border-[var(--signal-border)] bg-[var(--bg-elevated)]' : 'at-paper border-[var(--line)] bg-[var(--bg-surface)]'
-        }`}
+        className="v3-lift at-card at-card-sm at-card-link at-press flex w-full cursor-pointer gap-3 p-3 text-left"
       >
-        <span aria-hidden="true" className="flex h-[52px] w-9 shrink-0 flex-col overflow-hidden rounded-[7px] shadow-[0_0_0_1px_var(--line)]">
+        <span aria-hidden="true" className="flex h-[52px] w-9 shrink-0 flex-col overflow-hidden rounded-[var(--radius-chip)] shadow-[0_0_0_1px_var(--line)]">
           {strip.map((hex, i) => (
             <span key={`${hex}-${i}`} className="block flex-1" style={{ backgroundColor: hex }} />
           ))}

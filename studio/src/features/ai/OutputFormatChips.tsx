@@ -142,6 +142,8 @@ export function OutputFormatPicker({
   const { locale } = useI18n()
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
   const isZh = locale === 'zh-CN'
   const activeSpec = value ? getOutputFormatSpec(value) : null
   const ActiveIcon = activeSpec ? activeSpec.Icon : SlidersHorizontal
@@ -149,17 +151,39 @@ export function OutputFormatPicker({
 
   useEffect(() => {
     if (!open) return
-    const onDown = (e: MouseEvent) => {
+    const menu = menuRef.current
+    const options = menu?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')
+    const selected = menu?.querySelector<HTMLButtonElement>('[aria-checked="true"]') ?? options?.[0]
+    selected?.focus({ preventScroll: true })
+    const onDown = (e: Event) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false)
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        setOpen(false)
+        triggerRef.current?.focus()
+        return
+      }
+      if (!options?.length || !menu?.contains(e.target as Node)) return
+      const index = Array.from(options).indexOf(document.activeElement as HTMLButtonElement)
+      const count = options.length
+      const next = e.key === 'ArrowDown' ? (index + 1) % count
+        : e.key === 'ArrowUp' ? (index - 1 + count) % count
+          : e.key === 'Home' ? 0 : e.key === 'End' ? count - 1 : -1
+      if (next >= 0) {
+        e.preventDefault()
+        options[next]?.focus()
+      }
     }
     document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
+    document.addEventListener('keydown', onKey, true)
+    document.addEventListener('focusin', onDown)
     return () => {
       document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('focusin', onDown)
     }
   }, [open])
 
@@ -173,6 +197,7 @@ export function OutputFormatPicker({
           aria-label={btnLabel}
           aria-expanded={open}
           aria-haspopup="menu"
+          ref={triggerRef}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => setOpen((v) => !v)}
           className={`flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors disabled:opacity-35 ${
@@ -187,8 +212,11 @@ export function OutputFormatPicker({
       {open && (
         <div
           role="menu"
+          ref={menuRef}
+          aria-label={btnLabel}
+          data-popover-open="true"
           data-testid={`${testIdPrefix}-format-menu`}
-          className="weft-popover-enter absolute bottom-[calc(100%+6px)] right-0 z-[var(--z-popover)] min-w-[148px] rounded-[var(--radius-card)] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-float)]"
+          className={`weft-popover-enter weft-popover absolute bottom-[calc(100%+8px)] z-[var(--z-popover)] min-w-[148px] rounded-[var(--radius-card)] p-1 ${testIdPrefix === 'drawer' ? 'left-1/2 -translate-x-1/2' : 'right-0'}`}
         >
           <div className="px-2 py-1 text-[10px] font-medium text-[var(--ink-3)]">
             {btnLabel}

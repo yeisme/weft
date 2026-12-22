@@ -1,13 +1,11 @@
 import { useEffect, useMemo, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
-  ArrowUp,
   AtSign,
   FileText,
   Globe,
   Layers,
   LayoutGrid,
-  Loader2,
   Music,
   Paperclip,
   Slash,
@@ -28,7 +26,6 @@ import {
   HeadlessTermIcon,
   WeftMarkIcon,
 } from '../../components/icons/WeftIcons'
-import { MagneticFace } from '../../components/ui/MagneticFace'
 import { useI18n, type StudioLocale } from '../../i18n'
 import { useAgentT } from '../../i18n/m18AgentCopy'
 import {
@@ -38,6 +35,7 @@ import {
   useAgentRunStore,
 } from '../../state/agentRunStore'
 import { useUIStore } from '../../state/ui'
+import { COMPOSER_CHIP_CLASS, COMPOSER_TRIGGER_CLASS, ComposerSendButton } from './ComposerControls'
 import {
   buildContextualIntents,
   MiniAssetThumb,
@@ -122,7 +120,7 @@ export function FloatingContextChip({ onDismiss, ...specProps }: FloatingContext
   return (
     <span
       data-testid="floating-context-pill"
-      className="inline-flex max-w-[220px] shrink-0 items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] py-0.5 pl-2 pr-1 text-[10.5px] font-medium text-[var(--ink)] shadow-xs transition-colors hover:border-[var(--line-strong)]"
+      className={`${COMPOSER_CHIP_CLASS} max-w-[220px] pl-2 pr-1`}
     >
       {spec.prefix}
       <span className="truncate">{spec.label}</span>
@@ -172,7 +170,7 @@ export function FloatingQuickIntents({
           disabled={disabled}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => onPrefill(intent)}
-          className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-[11px] font-medium text-[var(--ink-2)] shadow-[var(--shadow-popover)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--ink)] disabled:pointer-events-none disabled:opacity-40"
+          className="inline-flex h-[26px] cursor-pointer items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-[11px] font-medium text-[var(--ink-2)] hover:border-[var(--line-strong)] hover:text-[var(--ink)] disabled:pointer-events-none disabled:opacity-40"
         >
           {renderIntentIcon(intent.icon)}
           <span>{intent.label}</span>
@@ -200,7 +198,7 @@ export function FloatingDropOverlay({
     <div
       data-testid="floating-drop-overlay"
       data-drop-kind={dropKind ?? 'mention'}
-      className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center gap-1.5 rounded-[inherit] border-2 border-[var(--signal)] bg-[var(--bg-surface)]/95 px-3 text-xs font-medium text-[var(--signal)] shadow-[var(--shadow-float)] backdrop-blur-xs"
+      className="weft-composer-drop pointer-events-none absolute inset-0 z-20 flex items-center justify-center gap-1.5 rounded-[inherit] px-3 text-xs font-medium text-[var(--signal)]"
     >
       {dropKind === 'file' ? (
         <Paperclip className="h-3.5 w-3.5 shrink-0" />
@@ -247,7 +245,7 @@ export function FloatingActionButtons({
         aria-label={t('agentBar.mentionTitle')} title={t('agentBar.mentionTitle')}
         disabled={disabled}
         onClick={onTriggerAt}
-        className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:opacity-35"
+        className={COMPOSER_TRIGGER_CLASS}
       >
         <AtSign className="h-3.5 w-3.5" />
       </button>
@@ -258,7 +256,7 @@ export function FloatingActionButtons({
         aria-label={t('agentBar.slashTitle')} title={t('agentBar.slashTitle')}
         disabled={disabled}
         onClick={onTriggerSlash}
-        className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:opacity-35"
+        className={COMPOSER_TRIGGER_CLASS}
       >
         <Slash className="h-3.5 w-3.5" />
       </button>
@@ -267,26 +265,11 @@ export function FloatingActionButtons({
         title={t('agentBar.openDrawer')}
         aria-label={t('agentBar.openDrawer')}
         onClick={onOpenDrawer}
-        className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+        className={COMPOSER_TRIGGER_CLASS}
       >
         <EdgeDockIcon size={13} />
       </button>
-      <button
-        type="button"
-        data-testid="floating-agent-send"
-        disabled={!canSend}
-        aria-label={t('agentBar.send')}
-        onClick={onSend}
-        className="at-ink at-press weft-magnetic flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full disabled:pointer-events-none disabled:opacity-35"
-      >
-        <MagneticFace className="h-full">
-          {submitting ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <ArrowUp className="h-3.5 w-3.5" />
-          )}
-        </MagneticFace>
-      </button>
+      <ComposerSendButton testId="floating-agent-send" disabled={!canSend} submitting={submitting} onClick={onSend} />
     </>
   )
 }

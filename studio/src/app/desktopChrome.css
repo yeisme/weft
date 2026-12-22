@@ -27,30 +27,43 @@ html[data-host="desktop"] body {
   overscroll-behavior: none;
 }
 
-/* Edge-to-edge docked workspace panels: zero outer floating card gaps, crisp 1px rail dividers. */
-[data-weft-shell] > [data-testid="weft-center-stage"] {
-  margin: 8px 0 8px 8px;
-  border: 1px solid var(--line-strong);
+/* The shell is one desk. The rail sits in the recessed margin; the stage and the right drawer are two identical cards
+   lying on it with an even 8px gutter. Heights are left to the flex row: `height: 100%` plus a margin made the
+   drawer 16px taller than the window. */
+[data-weft-shell] > [data-testid="weft-center-stage"],
+[data-weft-shell] > [data-testid="right-inspector"] {
+  height: auto;
+  border: 1px solid var(--line);
   border-radius: var(--radius-card);
-  box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-2);
+  background-color: var(--bg-canvas);
+  box-shadow: var(--shadow-stage);
+}
+
+[data-weft-shell] > [data-testid="weft-center-stage"] {
+  margin: 8px;
+}
+
+[data-weft-shell] > [data-testid="right-inspector"] {
+  margin: 8px 8px 8px 0;
+}
+
+[data-weft-shell] > [data-testid="right-inspector"][data-overlay] {
+  margin: 8px;
+  box-shadow: var(--shadow-float);
 }
 
 [data-weft-shell] > [data-testid="left-rail"] {
   border: 0;
-  border-right: 1px solid var(--line);
   border-radius: 0;
-  box-shadow:
-    inset -1px 0 0 rgb(var(--hi-rgb) / calc(0.35 * var(--hi-strength))),
-    6px 0 18px rgb(var(--shadow-rgb) / calc(0.11 * var(--depth)));
+  background: var(--paper-face), var(--grain-url), var(--bg-rail);
+  box-shadow: inset -1px 0 0 var(--line-strong), inset -4px 0 8px -5px var(--line-strong);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
-[data-weft-shell] > [data-testid="right-inspector"] {
-  border: 0;
-  border-left: 0;
-  border-radius: 0;
-  margin: 8px 8px 8px 0;
-  border-radius: var(--radius-card);
-  box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-2);
+/* Leave a strip of the desk between the shelf and the paper. */
+[data-weft-shell] > [data-testid="left-rail"] ~ [data-testid="weft-center-stage"] {
+  margin-left: 8px;
 }
 
 /* Thin top-edge drag strip spanning the window top perimeter without intercepting header buttons. */
@@ -110,9 +123,6 @@ html[data-host="desktop"] body {
 
   [data-weft-shell] > [data-testid="weft-center-stage"] {
     margin: 6px 6px 8px;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-card);
-    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-2);
   }
 }
 
@@ -138,42 +148,11 @@ html[data-host="desktop"] body {
 }
 
 @layer components {
-  /* The shell is a single desk object. Keep the stage edge quiet and let the
-     canvas sheet carry the depth cue at its perimeter. */
-  [data-weft-shell] > [data-testid="weft-center-stage"] {
-    background: var(--bg-canvas);
-    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-2);
-  }
-
-  [data-weft-shell] > [data-testid="left-rail"] {
-    background: var(--bg-rail);
-    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-1);
-  }
-
-  [data-weft-shell] > [data-testid="right-inspector"] {
-    background: var(--bg-surface);
-    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-2);
-  }
-
-  [data-testid="left-rail-header"],
-  [data-testid="top-query-bar"],
-  [data-testid="right-drawer-header"] {
-    box-shadow: var(--specular-top);
-  }
-
-  [data-testid="left-rail-header"] > div:first-child > a > span:first-child {
-    box-shadow: var(--edge-hi), var(--lift-1);
-  }
-
-  [data-testid="top-query-bar"] .weft-kbd,
-  [data-testid="command-palette"] ~ * .weft-kbd {
-    box-shadow: var(--deboss);
-  }
-
   [data-testid="top-query-bar"] .weft-kbd,
   [data-testid="command-palette"] kbd {
     border: 1px solid var(--line);
-    background: var(--bg-elevated);
+    background: var(--key-face);
+    box-shadow: var(--keycap);
     color: var(--ink-2);
   }
 
@@ -181,63 +160,23 @@ html[data-host="desktop"] body {
     outline: none;
   }
 
-  [data-testid="right-drawer-header"] {
-    border-bottom-color: var(--line-strong);
+  /* The drawer's tabs are the same segmented control as everywhere else. On routes with one panel there is
+     nothing to switch, so the control reads as the drawer's title. */
+  [data-testid="right-drawer-header"] [role="group"]:not(:has(> button ~ button)) {
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
   }
 
-  [data-testid="right-drawer-header"] [role="group"] {
-    gap: 2px;
+  [data-testid="right-drawer-header"] [role="group"]:not(:has(> button ~ button)) > span[aria-hidden] {
+    display: none;
   }
 
-  [data-testid="right-drawer-header"] [aria-pressed] {
-    min-height: 34px;
-    padding-inline: 12px;
-    border: 1px solid transparent;
-    border-bottom-color: var(--line);
-    border-radius: var(--radius-control-sm) var(--radius-control-sm) 0 0;
-    color: var(--ink-2);
-  }
-
-  [data-testid="right-drawer-header"] [aria-pressed="true"] {
-    border-color: var(--line-strong) var(--line-strong) var(--bg-surface);
-    background: var(--bg-surface);
-    box-shadow: var(--edge-hi), var(--lift-1);
-    color: var(--ink);
-    margin-bottom: -1px;
-    z-index: 2;
-  }
-
-  [data-testid="right-drawer-header"] [aria-pressed="false"] {
-    background: var(--bg-well);
-    box-shadow: var(--deboss);
-  }
-
-  /* Dark surfaces need one readable tonal step for the selected index tab. The
-     short signal rule keeps the tab connected to the sheet without restoring a
-     full bottom border. */
-  [data-theme="dark"] [data-testid="right-drawer-header"] [aria-pressed="true"],
-  [data-theme="midnight"] [data-testid="right-drawer-header"] [aria-pressed="true"] {
-    background: color-mix(in oklab, var(--bg-surface) 86%, var(--signal) 14%);
-    border-color: var(--line-strong) var(--line-strong) transparent;
-    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-2);
-  }
-
-  [data-theme="dark"] [data-testid="right-drawer-header"] [aria-pressed="true"]::before,
-  [data-theme="midnight"] [data-testid="right-drawer-header"] [aria-pressed="true"]::before {
-    content: '';
-    position: absolute;
-    top: -1px;
-    left: 12px;
-    width: 24px;
-    height: 2px;
-    border-radius: 999px;
-    background: var(--signal);
-  }
-
-  /* The light drawer seam gets one warm, shared surface and relies on the
-     stage's right hairline as the sole divider. */
-  [data-theme="light"] [data-testid="right-inspector"] {
-    background: color-mix(in oklab, var(--bg-surface) 94%, var(--bg-canvas) 6%);
+  [data-testid="right-drawer-header"] [role="group"]:not(:has(> button ~ button)) > button {
+    padding-inline: 4px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: default;
   }
 
   [data-testid="right-drawer-resizer"] > span {
@@ -249,20 +188,18 @@ html[data-host="desktop"] body {
   }
 
   [data-testid="command-palette"] [role="option"][aria-selected="true"] {
-    background: var(--bg-well);
-    box-shadow: inset 2px 0 0 var(--accent), var(--deboss);
+    background: var(--bg-active);
   }
 
-  [data-testid="command-palette"] [role="option"]:focus-visible,
-  [data-testid="right-drawer-header"] [aria-pressed]:focus-visible {
+  [data-testid="command-palette"] [role="option"]:focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
   }
 
   [data-testid="theme-switcher-popover"] {
-    background: var(--bg-surface);
+    background: var(--bg-elevated);
     border-color: var(--line-strong);
-    box-shadow: var(--edge-hi), var(--lift-3);
+    box-shadow: var(--shadow-float);
   }
 
   [data-testid="quick-create-modal"] {
@@ -280,5 +217,31 @@ html[data-host="desktop"] body {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
   }
+}
 
+/* The header shares the remaining stage width with two independently resizable rails.
+   Collapse secondary labels before the project switcher disappears. */
+[data-testid="build-header-lead"] { min-width: 36px; }
+[data-testid="build-project-switcher-trigger"] { box-shadow: var(--keycap); background-image: var(--key-face); }
+[data-testid="build-project-switcher-trigger"]:is([aria-expanded=true], :active) { box-shadow: var(--press); }
+[data-testid="build-stage-trigger"] { box-shadow: var(--deboss); }
+@container (max-width: 315px) {
+  [data-testid="build-header-row-1"] { gap: 2px; }
+  [data-testid="build-stage-trigger"] .whitespace-nowrap {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+  [data-testid="build-share-btn"] { padding-inline: 5px; }
+}
+@container (max-width: 250px) {
+  [data-testid="build-project-switcher-trigger"] { gap: 2px; padding-inline: 4px; }
+  [data-testid="build-stage-trigger"] { gap: 3px; }
+  [data-testid="build-header-row-1"] > [data-testid="build-publish-cta"] { margin-inline: 0; }
+}
+
+@media (max-width: 767px) {
+  [data-testid="build-header-row-1"] :is(button, a) { min-width: 44px; min-height: 44px; }
+  [data-testid="build-header-lead"] { min-width: 54px; }
 }

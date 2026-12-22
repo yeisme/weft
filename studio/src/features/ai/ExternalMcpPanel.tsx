@@ -135,13 +135,13 @@ export function ExternalMcpPanel() {
   return (
     <section
       data-testid="external-mcp-panel"
-      className="l8-ai-module mt-6 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 space-y-4"
+      className="space-y-4 pt-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-0.5">
           <div className="flex items-center gap-2">
             <Plug className="h-4 w-4 text-[var(--signal)]" />
-            <h3 className="text-sm font-semibold text-[var(--ink)]">
+            <h3 className="at-title">
               {zh ? '外部 MCP 工具主机（Client / Host）' : 'External MCP Connections (Client / Host)'}
             </h3>
             <Badge tone="neutral">{clients.length}</Badge>
@@ -166,7 +166,7 @@ export function ExternalMcpPanel() {
       {showForm && (
         <div
           data-testid="external-mcp-form"
-          className="@container rounded-[12px] border border-[var(--line)] bg-[var(--bg-well)] p-3 space-y-2.5"
+          className="@container rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3 space-y-2.5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <SegmentedPill
@@ -190,14 +190,14 @@ export function ExternalMcpPanel() {
               placeholder="server-id (e.g. figma-local)"
               value={id}
               onChange={(e) => setId(e.target.value)}
-              className="h-8 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] outline-none"
+              className="h-8 weft-field rounded-[var(--radius-control-sm)] px-2.5 text-xs"
             />
             <input
               type="text"
               placeholder={zh ? '显示名称' : 'Display name'}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="h-8 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] outline-none"
+              className="h-8 weft-field rounded-[var(--radius-control-sm)] px-2.5 text-xs"
             />
           </div>
           {transport === 'http' ? (
@@ -207,14 +207,14 @@ export function ExternalMcpPanel() {
                 placeholder="https://... or http://127.0.0.1:3845/mcp"
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
-                className="h-8 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] outline-none"
+                className="h-8 weft-field rounded-[var(--radius-control-sm)] px-2.5 text-xs"
               />
               <input
                 type="password"
                 placeholder={zh ? 'Bearer Token（可选）' : 'Bearer Token (optional)'}
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
-                className="h-8 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] outline-none"
+                className="h-8 weft-field rounded-[var(--radius-control-sm)] px-2.5 text-xs"
               />
             </div>
           ) : (
@@ -224,21 +224,21 @@ export function ExternalMcpPanel() {
                 placeholder="command (e.g. npx)"
                 value={command}
                 onChange={(e) => setCommand(e.target.value)}
-                className="h-8 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] outline-none"
+                className="h-8 weft-field rounded-[var(--radius-control-sm)] px-2.5 text-xs"
               />
               <input
                 type="text"
                 placeholder="args (e.g. -y firecrawl-mcp)"
                 value={argsText}
                 onChange={(e) => setArgsText(e.target.value)}
-                className="h-8 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] outline-none"
+                className="h-8 weft-field rounded-[var(--radius-control-sm)] px-2.5 text-xs"
               />
               <input
                 type="text"
                 placeholder="env allowlist (COMMA,SEP)"
                 value={envText}
                 onChange={(e) => setEnvText(e.target.value)}
-                className="h-8 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] outline-none"
+                className="h-8 weft-field rounded-[var(--radius-control-sm)] px-2.5 text-xs"
               />
             </div>
           )}
@@ -275,7 +275,7 @@ export function ExternalMcpPanel() {
         {isLoading ? (
           <div className="text-xs text-[var(--ink-3)]">{zh ? '加载中…' : 'Loading…'}</div>
         ) : clients.length === 0 ? (
-          <div className="rounded-[10px] border border-[var(--line)] bg-[var(--bg-well)] p-3 text-xs text-[var(--ink-3)]">
+          <div className="rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3 text-xs text-[var(--ink-3)]">
             {zh
               ? '尚未接入外部 MCP 服务器。可点击上方推荐预设或「自定义连接」添加。'
               : 'No external MCP servers configured yet. Click a preset above or add a custom server.'}
@@ -287,7 +287,7 @@ export function ExternalMcpPanel() {
               <div
                 key={c.id}
                 data-testid={`external-mcp-row-${c.id}`}
-                className="at-paper rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] p-3 space-y-2"
+                className="at-card at-card-sm p-3 space-y-2"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0 space-y-0.5">
@@ -327,7 +327,7 @@ export function ExternalMcpPanel() {
                   </div>
                 </div>
                 {rep && (
-                  <div className="rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 py-2 text-[11px] space-y-1">
+                  <div className="space-y-1 rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] px-2.5 py-2 text-[11px]">
                     <div className="flex items-center gap-1.5 font-medium">
                       {rep.ok ? (
                         <CheckCircle2 className="h-3.5 w-3.5 text-[var(--ok)]" />

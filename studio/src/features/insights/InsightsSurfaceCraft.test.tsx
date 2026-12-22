@@ -88,8 +88,8 @@ describe('Insights surface craft (Anti-AI-Slop)', () => {
       'pulse-card-automation',
     ]) {
       const card = screen.getByTestId(id)
-      expect(card.className).toContain('border-[var(--line)]')
-      expect(card.className).toContain('bg-[var(--bg-surface)]')
+      // The frame comes from the shared card, never from a hand-written border or background.
+      expect(card.className.split(/\s+/)).toContain('at-card')
       const innerBorders = Array.from(card.querySelectorAll('*')).filter((el) =>
         String(el.getAttribute('class') ?? '').split(/\s+/).includes('border'),
       )

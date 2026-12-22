@@ -316,7 +316,7 @@ export function LeftRail({ mode = 'pinned', width, resizing = false, resizer, on
     return (
       <div
         data-testid="left-rail"
-      className="weft-rail weft-paper at-paper flex h-full w-full flex-col overflow-hidden select-none"
+      className="weft-rail weft-paper flex h-full w-full flex-col overflow-hidden select-none"
       >
         {content}
       </div>
@@ -328,7 +328,7 @@ export function LeftRail({ mode = 'pinned', width, resizing = false, resizer, on
       data-testid="left-rail"
       data-resizing={resizing ? 'true' : undefined}
       style={{ width: `${resolvedWidth}px` }}
-      className="weft-rail weft-glass weft-paper at-paper relative flex h-full shrink-0 flex-col overflow-hidden border-r border-[var(--line)] rounded-none select-none transition-none"
+      className="weft-rail weft-paper relative flex h-full shrink-0 flex-col overflow-hidden rounded-none select-none transition-none"
     >
       {content}
       {resizer}

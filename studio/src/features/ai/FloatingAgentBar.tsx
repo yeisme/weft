@@ -11,6 +11,7 @@ import { AgentMarkdownComposer } from './AgentMarkdownComposer'
 import type { AgentSlashItem } from './agentMentionData'
 import { useSessionStream } from './agentStream'
 import { runAgentSlashCommand, saveMarkdownNoteToCanvas } from './canvasNoteHelper'
+import { COMPOSER_CARD_CLASS } from './ComposerControls'
 import { DispatchConfirmBar } from './DispatchConfirmBar'
 import { collectLiveWorkspaceContext, sendAgentPrompt, stopAgentTurn, useSelectedAssetPreview } from './FloatingAgentIslandParts'
 import {
@@ -202,7 +203,7 @@ export function FloatingAgentBar({ activeQuery }: { activeQuery?: string }) {
       className={`pointer-events-none absolute inset-x-0 bottom-3.5 z-[60] flex flex-col items-center px-4 ${rightPeekOffsetClass}`}
     >
       {(showRunStrip || showQuickIntents) && (
-        <div className={`flex w-full max-w-[640px] flex-col items-center gap-1.5 ${hasIslandAbove ? 'mb-9' : 'mb-1.5'}`}>
+        <div className={`flex w-full max-w-[640px] flex-col items-center gap-1.5 ${hasIslandAbove ? 'mb-[42px]' : 'mb-2'}`}>
           {runStripNode}
           <FloatingQuickIntents
             pathname={draft.pathname} visible={showQuickIntents} disabled={daemonReadonly} className="mb-0"
@@ -224,9 +225,7 @@ export function FloatingAgentBar({ activeQuery }: { activeQuery?: string }) {
           }
           if (!target.closest('textarea, [contenteditable="true"], [data-testid="agent-composer-blocks"]')) inputRef.current?.focus()
         }}
-        className={`at-float pointer-events-auto relative flex w-full max-w-[640px] flex-col rounded-2xl border border-[var(--line-strong)] bg-[var(--bg-surface)] px-3 py-1.5 shadow-[var(--shadow-float)] ${
-          dropZone.isDragOver ? 'ring-2 ring-[var(--signal)] border-[var(--signal)]' : ''
-        }`}
+        className={`${COMPOSER_CARD_CLASS} pointer-events-auto flex w-full max-w-[640px] flex-col`}
       >
         <HistoryShareStrip picker={picker} />
         <FloatingEntityIsland
@@ -266,7 +265,7 @@ export function FloatingAgentBar({ activeQuery }: { activeQuery?: string }) {
           />
           <ModelPicker key={`model-${activeSessionId}`} picker={picker} disabled={controlsDisabled || draft.submitting || agentStreaming || stream.running || runIsActive || stream.queued > 0 || Boolean(activeSessionId && !session)}
             onAgentChosen={(id) => { if (!activeSessionId) setActiveAgentId(id) }} />
-          <OutputFormatPicker value={draft.outputFormat} onChange={draft.setOutputFormat} disabled={controlsDisabled} testIdPrefix="floating" />
+          <OutputFormatPicker value={draft.outputFormat} onChange={fmt => { draft.setOutputFormat(fmt); inputRef.current?.focus() }} disabled={controlsDisabled} testIdPrefix="floating" />
           <FloatingActionButtons
             disabled={controlsDisabled} canSend={canSend} submitting={draft.submitting}
             onTriggerAt={() => { setReopenKey((n) => n + 1); insertComposerTrigger(inputRef, draft.input, draft.setInput, '@') }}

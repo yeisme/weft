@@ -55,9 +55,9 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`weft-glass-float at-float weft-modal-enter w-full ${widthClass} overflow-hidden rounded-[var(--radius-overlay,18px)] border border-[var(--line-strong)] outline-none`}
+        className={`weft-glass-float weft-modal-enter flex max-h-[calc(100dvh-2rem)] w-full flex-col ${widthClass} overflow-hidden rounded-[var(--radius-overlay,18px)] outline-none`}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-[var(--line)] bg-[var(--bg-surface)]/55 px-5 py-3.5">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--line)] px-5 py-3.5">
           <div className="min-w-0">
             <h2 id={titleId} className="at-title text-sm tracking-tight">
               {title}
@@ -73,7 +73,7 @@ export function Modal({
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
-        <div className="max-h-[88dvh] md:max-h-[80vh] overflow-x-hidden overflow-y-auto p-5">
+        <div className="min-h-0 max-h-[88dvh] md:max-h-[80vh] overflow-x-hidden overflow-y-auto p-5">
           {children}
         </div>
       </div>

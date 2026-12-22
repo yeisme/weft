@@ -188,7 +188,7 @@ export function AssetInspectorTags({
                 }
               }}
               placeholder={t('inspector.addTagPlaceholder')}
-              className="h-7 min-w-0 flex-1 rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-[11px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+              className="h-7 min-w-0 flex-1 weft-field rounded-[var(--radius-control-sm)] px-2 text-[11px] placeholder:text-[var(--ink-3)]"
             />
             <button
               type="button"

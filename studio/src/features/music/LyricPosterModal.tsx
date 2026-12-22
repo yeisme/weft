@@ -98,7 +98,7 @@ export function LyricPosterModal({ open, track, lines, onClose }: LyricPosterMod
   return (
     <Modal open={open} onClose={onClose} title={t('lyricPoster')} widthClass="max-w-lg">
       <div data-testid="lyric-poster-modal" className="flex flex-col items-center gap-4">
-        <div className="w-full max-w-[360px] overflow-hidden rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--bg-well)] shadow-[var(--shadow-card)]">
+        <div className="w-full max-w-[360px] overflow-hidden rounded-[var(--radius-card-sm)] bg-[var(--bg-well)]">
           <img
             src={previewSrc}
             alt={t('lyricPoster')}

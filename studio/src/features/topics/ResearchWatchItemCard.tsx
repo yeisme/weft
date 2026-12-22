@@ -60,7 +60,7 @@ export function ResearchWatchItemCard({
   return (
     <div
       data-testid={`research-watch-card-${watch.id}`}
-      className="flex flex-col justify-between gap-2.5 rounded-[13px] border border-[var(--line)] bg-[var(--bg-canvas)] p-3"
+      className="at-card at-card-sm flex flex-col justify-between gap-2.5 p-3"
     >
       <div className="space-y-1.5">
         <div className="flex items-start justify-between gap-2">
@@ -98,7 +98,7 @@ export function ResearchWatchItemCard({
                 title={watch.enabled ? st('research.pauseWatch') : st('research.resumeWatch')}
                 aria-label={watch.enabled ? st('research.pauseWatch') : st('research.resumeWatch')}
                 onClick={() => onToggleEnabled(watch)}
-                className="flex h-6 w-6 items-center justify-center rounded-[7px] border border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer max-md:min-h-11 max-md:min-w-11"
+                className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-chip)] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer max-md:min-h-11 max-md:min-w-11"
               >
                 <Pause className="h-3 w-3" />
               </button>
@@ -108,7 +108,7 @@ export function ResearchWatchItemCard({
                 title={st('research.editWatch')}
                 aria-label={st('research.editWatch')}
                 onClick={() => onEdit(watch)}
-                className="flex h-6 w-6 items-center justify-center rounded-[7px] border border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer max-md:min-h-11 max-md:min-w-11"
+                className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-chip)] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer max-md:min-h-11 max-md:min-w-11"
               >
                 <Pencil className="h-3 w-3" />
               </button>

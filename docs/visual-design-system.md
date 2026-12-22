@@ -1,6 +1,6 @@
 # Weft M18 视觉设计系统 · Editorial Atelier
 
-> **状态**：设计定稿稿（Design Spec），供 M18 Wave 0 种子与 Wave 1/2 泳道直接施工。本文只定义视觉与交互契约，不含实现代码。
+> **当前实现**见第 4.10、4.11 节和[纸卡与生成结果的变更说明](../openspec/changes/bound-paper-agent-results/design.md)。早期审计数字和波次目标用于回溯。
 > **基线**：提交 `f0cf708`（M17 收尾）。所有“现状”数字均来自对仓库的只读审计；所有对比度数字均由 Python（WCAG 2.1 公式，仅标准库）实算，可用附录 A 复现。
 > **配套文档**：[主规格 · Visual Craft System](../openspec/specs/visual-craft-system/spec.md) · [主规格 · Studio Craft & Themes](../openspec/specs/studio-craft-and-themes/spec.md) · [M18 施工蓝图（归档）](archive/m18-50-details-blueprint.md) · [M21 收口记录（归档）](archive/m21-studio-atelier-closure.md)
 
@@ -12,9 +12,9 @@ M17 之后 Weft 的功能已经完整，但界面读起来像“工程师拼出�
 
 - **纸（Paper）**：温润纸面与极淡纸纹，内容是主角，界面退后。
 - **排版（Editorial）**：像精装刊物一样的字号阶梯、版心与中文排印。
-- **玻璃（Glass）**：只给“漂浮”的东西用玻璃（抽屉、胶囊、浮层），滚动内容永远不糊。
+- **操作**用立体键帽，输入区有内压边。菜单、抽屉和悬浮窗沿用实色纸面，只有覆盖图片或视频的查看工具需要透出底图。
 
-三条硬约束贯穿全文：**零 Go 改动**、**每个非测试 `.tsx` ≤ 400 行（M18 触及的文件目标 ≤ 360）**、**284 个现有 Vitest 用例保持绿色（仅 3 处有意更新）**。
+M18 的初始范围包括**零 Go 改动**、**每个非测试 `.tsx` ≤ 400 行（M18 触及的文件目标 ≤ 360）**、**284 个现有 Vitest 用例保持绿色（仅 3 处有意更新）**。
 
 ---
 
@@ -24,7 +24,7 @@ M17 之后 Weft 的功能已经完整，但界面读起来像“工程师拼出�
 
 1. **内容先于框（Content over chrome）**：用户收藏的图、写下的字、听的歌是画面主体；控件只在需要时出现。
 2. **一处焦点（One focal point）**：每屏只有一个用 `--signal` 强调的焦点，其余靠层级与留白说话。
-3. **材质有逻辑（Honest materials）**：纸面承载内容，玻璃承载漂浮，墨台承载代码；不混用、不堆叠。
+3. **材质有逻辑（Honest materials）**：纸面承载内容，金属装订标识分组，代码和媒体放入纸面上的嵌入区。
 4. **动效有目的（Purposeful motion）**：每段动画都在回答“它从哪来、到哪去”，并且有减少动态的等价物。
 5. **数字会说话（Measured craft）**：每条审美规则都有阈值、基线和自动化校验方式。
 
@@ -198,11 +198,11 @@ M17 之后 Weft 的功能已经完整，但界面读起来像“工程师拼出�
 
 ### 2.6 Wave 0 迁移说明
 
-1. 用附录 B 的 CSS 块整体替换 `studio/src/index.css` 中四个主题块，追加 `midnight`；保留 M17 音乐层（`.music-*`）与 `@supports not (color-mix…)` 回退。
+1. 五个主题的运行时色值与字体统一维护在 `studio/src/styles/paperTokens.css`。Studio、桌面悬浮窗及离线查看器共享这个文件。附录 B 保留早期取色记录。
 2. `studio/src/state/ui.ts`：`StudioTheme` 增加 `'midnight'`，`STUDIO_THEMES` 顺序为 `light, dark, sage, sand, midnight`，`loadInitialTheme()` 接受 `'midnight'`（`darkroom` 仍映射到 `dark`，未知值回落 `light`）。
 3. 主题名文案：`theme.midnight` = `午夜石青` / `Midnight Slate`；其余四个名称不变。
 4. `musicTint.test.ts` 的 `THEMES` 夹具同步为上表值并加入 `midnight`（属于 3 处有意测试更新之一）。
-5. 新增 `studio/src/design/themeContrast.test.ts`：直接解析 `index.css` 五个主题块，复用附录 A 的算法做门禁。
+5. `studio/src/design/themeContrast.test.ts` 按入口的导入顺序读取五个主题块，复用附录 A 的算法做门禁。
 
 ### 2.7 共享色板与阶段色（Wave 0 种子）
 
@@ -304,17 +304,17 @@ Weft 是本地优先应用，**不下载任何网络字体**（离线可用、�
 
 ## 4. 表面物理、纸纹与动效契约
 
-### 4.1 表面阶梯与玻璃配方
+### 4.1 纸面层次与浮层
 
 | 层 | 令牌 | 材质 | 典型元素 |
 |---|---|---|---|
 | 0 桌面 | `--bg-shell` | 纸（可选纸纹） | 浮动卡片之间的缝隙 |
-| 1 侧栏 | `--bg-rail` / `weft-glass` | 玻璃（`blur(18px) saturate(1.15)`） | LeftRail、表头 |
+| 1 侧栏 | `--bg-rail` | 实色纸面、内侧压线 | LeftRail、表头 |
 | 2 页面 | `--bg-canvas` + `.weft-paper` | 纸 + 纸纹 | 页面背景、画布 |
 | 3 卡片 | `--bg-surface` | 纸 | 资产卡、输入框 |
-| 4 浮层 | `--bg-elevated` / `weft-glass-float` | 实色或强玻璃（`blur(24px) saturate(1.5)`） | 菜单、弹层、胶囊、抽屉 |
+| 4 浮层 | `--bg-elevated` / `weft-glass-float` | 实色纸面、细边和 `--shadow-float` | 菜单、弹层、胶囊、抽屉 |
 
-玻璃只给**漂浮**元素：顶栏、侧栏、底部胶囊、悬停抽屉、Tooltip 之外的浮层。滚动内容区、卡片网格内部**禁止** `backdrop-filter`（防止滚动时 GPU 重算模糊）。所有玻璃都带 `--specular-top` 1px 顶部高光。
+`weft-glass-float` 是兼容旧组件的类名，与 `weft-popover` 使用同一张实色纸。媒体查看器中覆盖底图的工具条可使用 `weft-glass`。滚动内容和卡片网格保持清晰，不启用背景模糊。
 
 ### 4.2 纸纹配方（零资源、零脚本、零滚动卡顿）
 
@@ -342,12 +342,12 @@ Weft 是本地优先应用，**不下载任何网络字体**（离线可用、�
 
 - `feColorMatrix` 把噪声压成**不透明灰度**（alpha 固定为 1），强度完全由 `opacity` 决定，对比度模型可精确推导：浅色纸面最坏变暗 α、深色纸面最坏变亮 α，§2.4 已按此最坏情况验算。
 - 静态背景图只栅格化一次并被缓存：无动画、无 `fixed`、不拦截指针事件、不新增 DOM、不创建层叠上下文。
-- **只允许显式挂载**：`PageFrame` 根、`LibraryPage` 画布、`MusicPage` 根、Build 文档画布、`SpatialCanvas` 舞台、LeftRail。禁止嵌套（`.weft-paper .weft-paper` 会叠加两层错位噪声），由 M18 回归测试检查。
+- 纸纹统一挂在桌面、主要画布与纸卡上。正文、表格行和清单项共享外层的纸面，避免叠印。
 - `--grain-opacity` 数值令牌同时保留，供文档与测试读取。
 
 ### 4.3 圆角、层级与间距尺度
 
-**圆角（10 个语义令牌，替代 25 种写法）**
+**圆角**
 
 | 令牌 | 值 | 用途 |
 |---|---|---|
@@ -355,8 +355,9 @@ Weft 是本地优先应用，**不下载任何网络字体**（离线可用、�
 | `--radius-chip` | 6px | 行内引用芯片、标签、菜单项 |
 | `--radius-control-sm` | 8px | xs 按钮、分段滑块 |
 | `--radius-control` | 10px | sm/md 按钮、输入框、分段轨道 |
-| `--radius-card` | 14px | 资产卡（媒体同半径全出血）、普通卡片、弹层、Toast |
-| `--radius-stage` | 16px | 外壳浮动舞台（中央舞台、侧栏、检视栏） |
+| `--radius-card-sm` | 12px | 小型快捷入口和紧凑纸卡 |
+| `--radius-card` | 14px | 资产卡、普通卡片、弹层、Toast |
+| `--radius-stage` | 16px | 大型独立浮层。工作台与检视栏沿用 14px 卡片圆角 |
 | `--radius-overlay` | 18px | 模态框、悬停抽屉、命令面板 |
 | `--radius-art` | 20px | 网格中的专辑封面（测试锁定） |
 | `--radius-sheet` | 28px | 底部 Sheet 顶角、全屏播放器封面（测试锁定） |
@@ -389,12 +390,12 @@ Weft 是本地优先应用，**不下载任何网络字体**（离线可用、�
 
 | 档位 | 进入 | 退出（×0.7） | 曲线 | 适用 |
 |---|---|---|---|---|
-| 微 Micro | 120ms | 84ms | `--ease-spring` | 悬停、按压（主按钮 `scale(0.97)`，次按钮 `scale(0.98)`）、开关、芯片、复选框、Tooltip 淡入 |
-| 浮层 Popover | 180ms | 126ms | `--ease-spring` | 菜单、弹层、命令面板、分段滑块、卡片悬浮上移 2px |
+| 微 Micro | 120ms | 84ms | `--ease-spring` | 按压键帽、开关、复选框 |
+| 浮层 Popover | 180ms | 126ms | `--ease-spring` | 菜单、弹层、命令面板、分段滑块 |
 | 抽屉 Drawer | 260ms | 182ms | `--ease-spring` | 侧边抽屉、检视栏、Dock 位移、Toast 展开 |
 | 页签 Sheet | 320ms | 224ms | `--ease-sheet` | 底部 Sheet、全屏播放器、手机资产详情 |
 
-环境动画（非交互）：流体光斑 24s 漂移、黑胶 1.8s/圈、均衡器（沿用）、骨架屏流光 1.4s——全部在 reduced-motion 下静止。
+静置时纸面、骨架和状态标记保持静止。播放和加载中的进度只反映当前活动。系统或应用开启减弱动画时，反馈改用颜色、轮廓或最终位置。
 
 ```css
 :root {
@@ -406,13 +407,13 @@ Weft 是本地优先应用，**不下载任何网络字体**（离线可用、�
 
 #### Studio 外壳与指针反馈
 
-- 外壳和画布使用当前主题的静态纸纹与低饱和径向光。顶栏和侧栏叠加 1px 渐变受光边。强制色模式保留系统焦点和当前项标记。
+- 桌面与画布叠加当前主题的静态纸纹，纸面左上受光。强制色模式保留系统焦点和当前项标记。
 - 导航用 `useRailIndicator` 读取滚动容器内的偏移，侧栏光条和手机底栏底片在 260ms 内平移到当前项。筛选条件重叠时，当前可见文件夹优先，其次是内置查询、智能文件夹、最近排序。
-- `weft-reveal` 与 `weft-reveal-body` 在标题和内容挂载时上移 8px，淡入并从 4px 模糊恢复清晰。内容晚 40ms 开始。不要给路由出口、输入框或虚拟列表增加动画用的 key。
-- 将 `Spotlight` 放在 `weft-card-interactive` 卡片的直接子层，图标或角标可加 `weft-depth`。鼠标移入时，表面与 1px 内缘分别平移光斑，高光只扫过一次。卡片每轴最多倾斜 2°，角标位移不超过 2px。
-- 主操作用 `MagneticFace` 包裹按钮内容，外层按钮保持原点击范围。横向跟随最多 2.5px，纵向最多 1.5px。普通列表用 `weft-entry`，箭头加 `weft-entry-arrow`。
-- `usePointerMotion` 全局只保留一个待执行帧。每帧读取一次当前目标尺寸，更新局部 CSS 变量。滚动、拖动、失焦和离开目标时清理。尺寸直接更新，动画仅使用变换、透明度和滤镜。
-- 系统或应用任一减弱动效选项生效时，取消入场、倾角、追光、磁吸和扫光。触屏不追踪指针，键盘仍可操作预览和卡内控件。
+- 路由标题和正文首帧直接显示。WKWebView 隐藏时可能暂停动画。`AppProviders` 同步 `data-page-hidden`，这时直接显示翻面结果。
+- 悬停只提示可操作区域，如加深边线、显示箭头或工具。卡片保持原位，关闭指针追光、扫光与自动倾斜。
+- `MagneticFace` 只承载可按下的键面。外层按钮和焦点环保持原位，按下时键面下沉 1px。
+- 保留用户主动触发的翻页、拖动与归位。翻面卡必须隐藏非活动面并加 `inert`，避免 WKWebView 把卡背画到正面上，也避免键盘焦点走到卡背。
+- 手机主要控件触区至少 44 × 44px。素材勾选框和时间线勾选圈保留 18px 视觉尺寸。素材背面的操作固定在上方，正文和标签可滚动。悬浮窗使用桌面密度，紧凑 360 × 64px，展开搜索或最近列表 360 × 420px。
 
 Tooltip 时序：指针悬停 500ms 后出现；800ms 内移到下一个触发器时 0ms 出现（暖启动）；键盘聚焦立即出现。
 
@@ -461,12 +462,12 @@ Tooltip 时序：指针悬停 500ms 后出现；800ms 内移到下一个触发�
 | 动效 | 默认 | 回退 |
 |---|---|---|
 | 抽屉、Sheet、Dock 位移 | 位移 + 弹簧 | 120ms 透明度淡入淡出 |
-| 卡片悬浮上移、媒体放大 | `translateY(-2px)`、`scale(1.03)` | 无位移，仅阴影变化 |
+| 卡片悬停 | 细线、阴影与可用操作 | 相同，无位移 |
 | 分段滑块 | 滑动 | 直接跳位 |
 | Toast 叠层展开 | 位移展开 | 直接全部展开 |
-| 黑胶旋转、流体光斑、频谱 | 持续动画 | 静止帧（频谱停在最后一帧或峰值轮廓） |
-| 骨架屏流光 | 1.4s 流光 | 静态 `--bg-well` 底色 |
-| 状态呼吸点、Agent 进度点 | 脉冲 | 静止实心点 |
+| 播放中的黑胶、频谱 | 跟随播放状态 | 静止帧 |
+| 骨架与纸纹 | 静态 | 静态 |
+| Agent 进度 | 单处文字状态 | 同左 |
 | 页面平滑滚动（大纲跳转） | `smooth` | `auto` |
 
 ### 4.9 页面内容按所在列的宽度布局（容器查询，而非窗口断点）
@@ -488,13 +489,15 @@ Tooltip 时序：指针悬停 500ms 后出现；800ms 内移到下一个触发�
 
 `FloatingAgentBar` 恒为实色双层盒子：`data-surface="solid"`、`data-layout="two-row"`、`rounded-2xl`、`max-w-[640px]`、`bg-[var(--bg-surface)]`、`shadow-[var(--shadow-float)]`。第一层是输入，第二层依次为模型按钮、输出格式、`@`、`/`、抽屉开关和发送。悬停、聚焦、拖入文件、多行文本或实体胶囊**都不改变**它的宽度、圆角和材质，只有文本行在 180px 上限内增高。右抽屉里的输入栏同样恒为 `rounded-2xl`。快捷意图胶囊仍随 `isEngaged` 出现，但位于盒子上方，不推动盒子。
 
-模型按钮的菜单与历史共享确认条也遵循同一原则：菜单是输入栏上方的弹层（手机为底部 Sheet），确认条是输入栏上方的内联条，都不是模态窗口。
+模型菜单位于输入栏上方，手机使用底部 Sheet。目标变更后的历史共享确认条保留在草稿上方。格式入口支持键盘选择和 Escape 返回，空会话用一张装订清单列出可做的事。
+
+一轮对话只占一张 `.weft-turn` 纸卡。提问用衬线标题，回答和生成结果按细线分段。执行步骤默认收起，审批和失败原因保留在正文。复制和存画布常驻，插入文档、原始回复和其他动作放进「更多操作」。上翻阅读时停止跟随，新内容留在原位置下方。清单和选项的保存规则见[写作与撤销](markdown-and-undo-history.md#在文档中保留生成结果)。
 
 ### 4.11 材质与光：Tactile Atelier（拟物质感层）
 
-目标是让界面像一张光线良好的工作台：纸有边缘和投影，墨有分量，玻璃浮在上方，字有出版物的层级。实现集中在 `studio/src/styles/atelier.css`（令牌 + 可选 `.at-*` 类），由 `design/atelierContract.test.ts` 守门。不新增依赖、不下载字体，动效沿用站内的指针与弹簧 Hook。
+工作区使用一套纸张、装订与键帽材质。`studio/src/styles/atelier.css` 从主题变量派生阴影、纸边和压痕，`design/atelierContract.test.ts` 校验这些规则。文字使用系统字体。
 
-**一个光源，三种材质。** 光来自左上：凸起的东西顶边和左边受光、底边和右边落入阴影。材质只有三种：纸（卡片、页面）、墨（主操作、选中的索引标签、代码舞台）、玻璃（浮动栏、弹层）。
+**光来自左上。** 卡片和页面使用纸面，主操作使用墨色键帽。悬浮菜单有实色底和抬高的阴影。媒体用裱边，半透明遮罩只在需要看见底图的查看器中使用。
 
 | 主题输入（每个主题只提供这四项） | `light` | `dark` | `sage` | `sand` | `midnight` |
 |---|---|---|---|---|---|
@@ -517,10 +520,12 @@ Tooltip 时序：指针悬停 500ms 后出现；800ms 内移到下一个触发�
 |---|---|
 | `.at-paper` / `.at-sheet` / `.at-float` | 静止的纸 / 悬起的纸（悬停卡片、舞台）/ 手持的纸（弹层、浮动栏） |
 | `.at-well` | 压入纸面：输入框、搜索胶囊、分段控件轨道 |
-| `.at-ink` + `.at-press` | 主操作：一块墨，顶边受光、底边收阴影；按住时压入纸面（`--press` 内阴影）。`.at-press` 只是状态变化：没有 `transform`、没有 `transition`，所以不会移动点击热区，也不与外壳已有的按压动效（磁吸按钮面 0.97、普通按钮 0.98、卡片倾斜）争夺 `transform` |
-| `.at-stack` | 卡片后面叠两页纸，表示“这里不止一个” |
+| `.at-ink` + `.at-press` | 墨色主键与按压态。`--keycap`、`--keycap-ink` 提供厚度，按下时用 `--press` 内阴影 |
+| `.at-stack` | 纸叠用 `--stack-lip` 露出两层纸边，表示集合或一组内容 |
+| `.at-bound` / `.at-ledger` | 一组搜索结果、表格、清单或设置表单共用一张装订纸，以细线分行。`--binding-space` 留出左侧装订位 |
+| `.at-tray` | 看板列和分区用压低的底面。独立素材、看板任务和可打开的作品各有一张纸卡 |
 | `.at-mat` | 照片/封面的裱板：印刷式边框和一圈窗口细线 |
-| `.at-fold` | 右上角折角：“这是一份文档”；宿主需 `position: relative`，`--fold` 调大小 |
+| `.at-fold` | 文档正面的右下折角，`--fold-size` 控制大小 |
 | `.weft-kbd` | 键帽：顶边受光，底边 2px 表示键的厚度 |
 
 | 排印角色 | 字体与用途 |
@@ -529,17 +534,17 @@ Tooltip 时序：指针悬停 500ms 后出现；800ms 内移到下一个触发�
 | `.at-display` / `.at-section` / `.at-title` | 衬线：页面大标题 / 分区标题 / 卡片标题 |
 | `.at-standfirst` | 标题下的一句话说明 |
 | `.at-numeral` | 衬线、等高数字、`tabular-nums`：KPI 大数字 |
-| `.at-folio` / `.at-caption` / `.at-rule` | 等宽页码、计数、时间 / 图注 / 带短粗头的细线 |
+| `.at-folio` / `.at-caption` / `.at-rule` | 等宽页码、计数、时间 / 图注 / 贯穿一行的 1px 分隔线 |
 
 使用规则：
 
 1. 层级靠字体、细线和留白，不靠再加一层框；同一元素不叠 `border` 与 `ring` 与 `mat`。细线一律 1px `var(--line)`。
 2. 阴影颜色必须来自令牌；不要为了让暗色主题“看得见”而写死白色描边，去调 `--depth` / `--hi-strength` 的输入。
-3. 可按压的东西给按压反馈（`.at-press` 的压入阴影，或外壳已有的 `:active` 缩放），可聚焦的东西给 `:focus-visible` 圈；动效只动 `transform`、`opacity`、`clip-path`（`studioMotion.css` / `railMotion.css` 由 `motionPolicy.test.ts` 强制），并为 `prefers-reduced-motion` 与 `[data-reduced-motion="true"]` 提供回退。同一元素只让一套系统拥有 `transform`：不要在 `.at-*` 类上再加位移或缩放。
+3. 按压只改变键面，键盘使用 `:focus-visible`。`studioMotion.css` 和 `railMotion.css` 的动效由 `motionPolicy.test.ts` 守护，兼顾系统和应用的减弱动画设置。
 4. 页眉的 kicker 不得重复标题：用左栏分组名（“工作台”“创作流”，已有 i18n 键），没有合适的词就不传 `kicker`。
 5. 材质不是容器：不要为了某个 `@container` 之外的理由给页面根或整页内容包装层加 `container-type`；只放在被查询的叶子网格上（`design/layoutContainerContract.test.ts` 只守舞台、`AppShell` 与 `PageFrame`，其余靠评审）。
 6. 受保护的设计不因质感改动结构：Agent 输入栏的固定双层盒子与 640px、Quick Look 停靠在全局右侧栏旁、容器查询布局约定。嵌入的原型预览（沙箱 iframe）保持原型自己的配色，不随主题变暗。
-7. V3 互通面板（宿主接入、MCP Apps 舞台、连接器、插件与扩展包、设计检查 2.0、设计系统样张、DTCG / BrandKit）的材质与动效集中在 `studio/src/features/ai/v3InteropCraft.css`，全部由上面的令牌派生。入场与状态：`.v3-rise`（依次入场，用 `--v3-i` 设序号）、`.v3-unfold`（展开的补丁与载荷）、`.v3-swap`（舞台换片，给容器换 `key` 就会重放）、`.v3-pop`（计数变化）、`.v3-led` / `.v3-ping`（呼吸与闪圈）、`.v3-sweep`（检查进行中，光沿细线走过）、`.v3-progress`（用 `scaleX` 填充，不动 `width`）、`.v3-ring-arc` + `.v3-bead`（表盘弧线与游珠，分数变化时一起过渡）。悬停：`.v3-tint`（一层透明度，不插值颜色）、`.v3-lift`、`.v3-specimen` + `.v3-plate`、`.v3-chip`。只动 `transform`、`opacity`、`stroke-dashoffset`，时长只用四档令牌，且在 `prefers-reduced-motion` 与 `[data-reduced-motion="true"]` 下全部停止。
+7. 互通面板的材质由 `studio/src/features/ai/v3InteropCraft.css` 统一派生。展开、切换和状态变化只给一次反馈，静置时停止。
 8. V3 的每个实物隐喻只有一种材质：`.v3-keycap`（配电盘按键，`data-lit` 点亮）、`.v3-filetab`（代码井上的文件标签）、`.v3-stage` / `.v3-mat`（舞台与裱板）、`.v3-rail`（JSON-RPC 线）、`.v3-node`（生态总线的节点）、`.v3-spine` / `.v3-slot`（插件卡带的握把与空插槽）、`.v3-stamp` / `.v3-seal`（橡皮章与印章的双圈）。双圈之间的空隙必须填纸色（用 `--v3-paper` 指定所在表面）：`box-shadow` 逐层叠画，写 `transparent` 会露出下面那一圈，双圈就变成一条粗边。
 9. 样张用被展示对象自己的颜色和字体，不随主题变化：风格指南样张（`StyleGuidePlate`，尺寸全部用 `cqw`，同一张图从卡片放大到弹窗）与设计系统样张板（`DesignSpecimenBoard`）的颜色只来自数据（`palette_hint`、`tokens.colors`），组件里不写死色值。`palette_hint` 的中间色只有在底色上达到 4.5:1 才当墨色，否则当表面色，墨色由底色混出。WCAG 比值显示时只截断、不进位，4.49 不会显示成 4.5。
 
@@ -597,7 +602,7 @@ Tooltip 时序：指针悬停 500ms 后出现；800ms 内移到下一个触发�
 
 | 状态 | 规格 |
 |---|---|
-| default | `--bg-well` 底 + `linear-gradient(90deg, transparent, var(--bg-hover), transparent)` 流光 1.4s |
+| default | 静态 `--bg-well` 底色 |
 | loading | 容器 `aria-busy="true"`，区域内只出现一次视觉隐藏文本“正在加载… / Loading…” |
 | empty / error | 由 `EmptyState` 或错误提示替换，切换时 120ms 淡入，不发生布局位移 |
 | reduced motion | 无流光，静态底色 |
@@ -637,16 +642,15 @@ Tooltip 时序：指针悬停 500ms 后出现；800ms 内移到下一个触发�
 
 禁止虚线框（`border-dashed` 只保留给拖放目标）。
 
-### 5.6 DynamicPill（动态胶囊外壳）
+### 5.6 底部操作区
 
-| 项 | 规格 |
+`useDockStack()` 统一计算底部间距，同时考虑 Agent 输入栏、批量操作、播放器和通知的位置。
+
+| 元素 | 结构与用途 |
 |---|---|
-| 外形 | 圆角 9999px，`--bg-glass-strong`，`blur(24px) saturate(1.5)`，`--specular-top`，`--shadow-float`，内边距 6px |
-| 高度 | 44px（Agent 栏、批量 Dock）/ 52px（迷你播放器岛形态）/ 66px（迷你播放器完整形态） |
-| 状态 | idle（Agent：`opacity-65`）→ engaged（实色 `--bg-surface`、`--line-strong`）→ island（迷你播放器收缩为 52px 封面圆盘）→ expanded |
-| 堆叠 | 由 `useDockStack()` 计算，Agent 最低，批量 Dock 在其上 8px，迷你播放器占右列或收为岛（详见蓝图 #06） |
-| 动效 | 位移 260ms 抽屉档；形态切换 180ms；reduced motion 下仅淡入淡出 |
-| 手机 | Agent 栏不显示；批量 Dock 位于迷你播放器之上 8px；全部位于标签栏之上 |
+| Agent 输入栏 | 见第 4.10 节，实色双层输入框，宽度上限 640px |
+| 素材批量操作 | 实色纸卡，桌面可换行，手机按三列排列。菜单位于纸卡上方 |
+| 手机导航和迷你歌词 | `DynamicPill` 使用 `--radius-pill`、实色底、细边与 `--shadow-float`。底栏包含五个触控目标 |
 
 ### 5.7 Modal
 
@@ -671,7 +675,7 @@ Tooltip 时序：指针悬停 500ms 后出现；800ms 内移到下一个触发�
 | loading / empty | 内部使用 `Skeleton` / `EmptyState` inline 变体 |
 | reduced motion | 无位移，120ms 淡入淡出；手势仍可关闭 |
 
-### 5.9 FloatingBottomNav（手机悬浮玻璃标签栏）
+### 5.9 MobileBottomNav（手机底部导航）
 
 ```
  ╭────────────────────────────────────────────────╮   左右各 16px 内缩，距安全区 8px

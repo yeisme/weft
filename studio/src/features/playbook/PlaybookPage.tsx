@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import './playbookCraft.css'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search, Sparkles, Wand2 } from 'lucide-react'
 import {
@@ -110,8 +109,9 @@ export function PlaybookPage() {
           </Button>
         </div>
       }
+      rule={tab !== 'patterns' && tab !== 'prompts'}
       toolbar={
-        <div className="l8-playbook-panel flex w-full flex-col gap-2.5">
+        <div className="flex w-full flex-col gap-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <SegmentedPill
               size="sm"

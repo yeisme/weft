@@ -60,7 +60,7 @@ export function RevisionDiffView({ from, to, testId }: { from: string; to: strin
   }
 
   return (
-    <div data-testid={`${testId}-visual`} className="overflow-hidden rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] font-mono text-[10.5px] leading-relaxed">
+    <div data-testid={`${testId}-visual`} className="overflow-hidden rounded-[var(--radius-control)] bg-[var(--bg-well)] font-mono text-[10.5px] leading-relaxed">
       <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--bg-surface)] px-2 py-1 text-[10px] font-medium">
         <div className="flex items-center gap-1.5">
           <span className="rounded-[var(--radius-micro)] bg-[var(--ok-bg)] px-1.5 py-px text-[var(--ok)] tabular-nums">
@@ -130,7 +130,7 @@ export function RevisionReasonPill({ reason, locale }: { reason: string; locale:
 
 export function RenderedRevisionPreview({ content, testId }: { content: string; testId: string }) {
   return (
-    <div className="mt-2.5 max-h-64 overflow-auto rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5">
+    <div className="mt-2.5 max-h-64 overflow-auto rounded-[var(--radius-control)] bg-[var(--bg-well)] p-2.5">
       <WeftMarkdown content={content} compact showToolbar={false} hideMeta testId={testId} />
     </div>
   )

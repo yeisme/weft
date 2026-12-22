@@ -12,14 +12,15 @@
   [data-testid="tasks-page-header"] { padding-inline: 12px; }
   [data-testid="tasks-page-header"] > :first-child { display: none; }
   [data-testid="tasks-page-header"] > :last-child { width: 100%; justify-content: space-between; }
-  [data-testid="tasks-new-btn"] .weft-magnetic-face { min-height: 40px; min-width: 40px; }
+  [data-testid="tasks-new-btn"] .weft-magnetic-face { min-height: 44px; min-width: 44px; }
   [data-testid="tasks-new-btn"] .weft-magnetic-face > span { display: none; }
   [data-testid="tasks-swimlane-view"] > :first-child > span { display: none; }
 }
 @media (pointer: coarse) {
-  [data-task-anchor] button[aria-label] { opacity: 1; min-width: 32px; min-height: 32px; }
+  [data-task-anchor] button[aria-label] { opacity: 1; min-width: 44px; min-height: 44px; }
 }
 @media (max-width: 767px) {
+  .task-filter-search, .task-filter-toggle { min-height: 44px; }
   .task-view-tabs { max-width: calc(100% - 48px); }
   .task-view-tabs > button { padding-inline: 6px; }
 }

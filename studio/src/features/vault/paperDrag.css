@@ -29,7 +29,7 @@
   border-radius: var(--radius-control, 10px);
   background: var(--bg-surface);
   border: 1px solid var(--line);
-  box-shadow: var(--shadow-float), var(--specular-top);
+  box-shadow: var(--shadow-float);
   transform-origin: 50% 88%;
 }
 
@@ -109,20 +109,4 @@
 
 :root[data-reduced-motion='true'] .weft-stack-drag-card[data-stack-depth='2'] {
   transform: translate3d(3px, 5px, 0);
-}
-
-@layer components {
-  .weft-stack-drag-card {
-    border-color: var(--line);
-    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-3);
-  }
-
-  .weft-stack-drag-card::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    border-radius: inherit;
-    box-shadow: inset 1px 1px 0 color-mix(in oklab, var(--ink) 8%, transparent);
-  }
 }

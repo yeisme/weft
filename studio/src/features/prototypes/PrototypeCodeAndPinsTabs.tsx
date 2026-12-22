@@ -28,7 +28,7 @@ export function PrototypeTweaksTab({
   return (
     <div className="space-y-3">
       {tweaks.length === 0 ? (
-        <div className="rounded-[10px] border border-[var(--line)] bg-[var(--bg-well)] p-3 text-xs text-[var(--ink-2)]">
+        <div className="rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3 text-xs text-[var(--ink-2)]">
           {emptyLabel}
         </div>
       ) : (
@@ -39,7 +39,7 @@ export function PrototypeTweaksTab({
               <div
                 key={field.key}
                 data-testid={`proto-tweak-${field.key}`}
-                className="rounded-[10px] border border-[var(--line)] bg-[var(--bg-well)] p-2.5 space-y-1.5"
+                className="rounded-[var(--radius-control)] bg-[var(--bg-well)] p-2.5 space-y-1.5"
               >
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="font-medium text-[var(--ink)]">{field.label}</span>
@@ -81,7 +81,7 @@ export function PrototypeTweaksTab({
                     type="text"
                     value={String(val)}
                     onChange={(e) => onTweakChange(field, e.target.value)}
-                    className="h-7 w-full rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-xs text-[var(--ink)] outline-none"
+                    className="h-7 w-full weft-field rounded-[var(--radius-control-sm)] px-2 text-xs"
                   />
                 )}
               </div>
@@ -109,7 +109,7 @@ export function PrototypePinsTab({
   return (
     <div className="space-y-2">
       {annotations.length === 0 ? (
-        <div className="rounded-[10px] border border-[var(--line)] bg-[var(--bg-well)] p-3 text-xs text-[var(--ink-2)]">
+        <div className="rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3 text-xs text-[var(--ink-2)]">
           {emptyLabel}
         </div>
       ) : (
@@ -117,7 +117,7 @@ export function PrototypePinsTab({
           <div
             key={ann.id}
             data-testid={`proto-pin-card-${ann.id}`}
-            className="rounded-[10px] border border-[var(--line)] bg-[var(--bg-well)] p-2.5 space-y-1.5"
+            className="rounded-[var(--radius-control)] bg-[var(--bg-well)] p-2.5 space-y-1.5"
           >
             <div className="flex items-center justify-between gap-1.5">
               <span className="inline-flex min-w-0 items-center gap-1 font-mono text-[10px] text-[var(--signal)]">
@@ -196,7 +196,7 @@ export function PrototypeCodeTab({
         data-testid="proto-html-editor"
         value={htmlDraft}
         onChange={(e) => onChangeHtml(e.target.value)}
-        className="w-full rounded-[10px] border border-[var(--line)] bg-[var(--bg-well)] p-2.5 font-mono text-[11px] leading-relaxed text-[var(--ink)] outline-none focus:border-[var(--line-strong)]"
+        className="w-full weft-field rounded-[var(--radius-control)] p-2.5 font-mono text-[11px] leading-relaxed"
       />
       {revisions.length > 0 && (
         <div className="space-y-1.5 border-t border-[var(--line)] pt-2">
@@ -223,7 +223,7 @@ export function PrototypeCodeTab({
           {activeDiff && (
             <div
               data-testid="proto-revision-diff-panel"
-              className="rounded-[9px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] p-2 space-y-1.5"
+              className="rounded-[var(--radius-control)] bg-[var(--bg-well)] p-2 space-y-1.5"
             >
               <div className="flex items-center justify-between gap-1 text-[10px]">
                 <span className="font-mono font-medium text-[var(--ink)]">
@@ -242,7 +242,7 @@ export function PrototypeCodeTab({
                   </button>
                 </div>
               </div>
-              <div className="max-h-48 overflow-auto rounded-[6px] border border-[var(--line)] bg-[var(--bg-well)] font-mono text-[10px] leading-relaxed">
+              <div className="max-h-48 overflow-auto rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] font-mono text-[10px] leading-relaxed">
                 {activeDiff.lines.length === 0 ? (
                   <div className="px-2 py-1.5 text-[var(--ink-3)]">
                     {locale === 'zh-CN' ? '无内容差异' : 'No line changes'}

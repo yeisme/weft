@@ -16,6 +16,11 @@ export const UI_TONE_VAR: Record<UiTone, string> = {
   ink: 'var(--ink-2)',
 }
 
+/** Models may encode checkbox flags as strings. Only affirmative values opt in. */
+export function uiFlag(v: unknown) {
+  return v === true || v === 1 || (typeof v === 'string' && /^(true|1|yes)$/i.test(v.trim()))
+}
+
 const TONES = new Set<string>(Object.keys(UI_TONE_VAR))
 const CHART_CYCLE: readonly UiTone[] = ['signal', 'ok', 'star', 'ink', 'danger']
 
@@ -54,6 +59,20 @@ export interface UiCardItem {
   tone: UiTone
 }
 
+export interface UiCheckItem {
+  label: string
+  checked: boolean
+  note?: string
+}
+
+export interface UiSelectOption {
+  value: string
+  label: string
+  badge?: string
+  description?: string
+  selected?: boolean
+}
+
 const mediaKinds = ['', 'image', 'audio', 'video', 'interactive', 'document'] as const
 const stages = ['spark', 'curated', 'building', 'realized', 'monetized'] as const
 
@@ -77,10 +96,17 @@ export type UiSpec =
   | { kind: 'comparison'; title?: string; columns: UiColumn[]; rows: Array<{ label: string; values: string[] }> }
   | { kind: 'timeline'; title?: string; steps: UiStep[] }
   | { kind: 'cards'; title?: string; items: UiCardItem[] }
+  | { kind: 'checklist'; title?: string; items: UiCheckItem[] }
+  | { kind: 'select-list'; title?: string; placeholder?: string; description?: string; options: UiSelectOption[] }
+  | { kind: 'callout'; title?: string; body: string; tone: UiTone }
 
 export type UiParseResult =
   | { ok: true; specs: UiSpec[] }
   | { ok: false; reason: 'json' | 'unsupported' | 'invalid'; kind?: string }
+
+export type UiStreamingParseResult =
+  | { ok: true; specs: UiSpec[]; streaming: boolean }
+  | { ok: false; reason: 'streaming' | 'json' | 'unsupported' | 'invalid'; kind?: string; partialTitle?: string }
 
 const KIND_ALIASES: Record<string, UiSpec['kind']> = {
   'asset-compare': 'asset-compare',
@@ -89,6 +115,9 @@ const KIND_ALIASES: Record<string, UiSpec['kind']> = {
   comparison: 'comparison', compare: 'comparison', table: 'comparison',
   timeline: 'timeline', steps: 'timeline', roadmap: 'timeline',
   cards: 'cards', card: 'cards', list: 'cards',
+  checklist: 'checklist', tasks: 'checklist', todos: 'checklist',
+  'select-list': 'select-list', select: 'select-list', dropdown: 'select-list', options: 'select-list', choices: 'select-list',
+  callout: 'callout', notice: 'callout', alert: 'callout',
 }
 
 const LIMITS = { metrics: 12, bars: 24, columns: 6, rows: 24, steps: 30, cards: 24, text: 240 } as const
@@ -156,7 +185,8 @@ function bars(o: Rec): UiSpec {
     return [{ label, value, display, tone: toneOf(pick(entry, 'tone', 'color'), CHART_CYCLE[i % CHART_CYCLE.length]) }]
   })
   const orientation = text(o.orientation, 12).toLowerCase()
-  const horizontal = orientation ? orientation.startsWith('h') : parsed.length > 7 || parsed.some((b) => b.label.length > 9)
+  const horizontal = orientation ? orientation.startsWith('h') : typeof o.horizontal === 'boolean'
+    ? o.horizontal : parsed.length > 7 || parsed.some((b) => b.label.length > 9)
   return { kind: 'bar-chart', title: text(o.title, 100) || undefined, unit: text(o.unit, 12) || undefined, bars: parsed, horizontal }
 }
 
@@ -173,7 +203,7 @@ function cell(v: unknown): string {
 function comparison(o: Rec): UiSpec {
   const columns = list(pick(o, 'columns', 'options', 'headers'), LIMITS.columns).map((raw): UiColumn =>
     isRec(raw)
-      ? { label: text(pick(raw, 'label', 'name', 'title'), 40), highlight: Boolean(pick(raw, 'highlight', 'recommended', 'featured')) }
+      ? { label: text(pick(raw, 'label', 'name', 'title'), 40), highlight: uiFlag(pick(raw, 'highlight', 'recommended', 'featured')) }
       : { label: text(raw, 40), highlight: false },
   )
   const rows = list(pick(o, 'rows', 'features', 'items'), LIMITS.rows).flatMap((raw): Array<{ label: string; values: string[] }> => {
@@ -250,8 +280,48 @@ function assetCompare(o: Rec): UiSpec | null {
   return { kind: 'asset-compare', title: text(o.title, 120), items, differencesOnly: o.differencesOnly === true }
 }
 
+function checklist(o: Rec): UiSpec {
+  const items = list(pick(o, 'items', 'tasks', 'steps', 'data'), LIMITS.cards).flatMap((raw): UiCheckItem[] => {
+    const rec = isRec(raw) ? raw : { label: raw }
+    const label = text(pick(rec, 'label', 'title', 'text', 'name'), 120)
+    if (!label) return []
+    return [{ label, checked: uiFlag(pick(rec, 'checked', 'done', 'completed')), note: text(pick(rec, 'note', 'description'), 160) || undefined }]
+  })
+  return { kind: 'checklist', title: text(o.title, 100) || undefined, items }
+}
+
+function selectList(o: Rec): UiSpec {
+  const options = list(pick(o, 'options', 'items', 'choices', 'data'), LIMITS.cards).flatMap((raw): UiSelectOption[] => {
+    const rec = isRec(raw) ? raw : { label: raw, value: raw }
+    const label = text(pick(rec, 'label', 'title', 'name'), 80)
+    const value = text(pick(rec, 'value', 'id', 'key') ?? label, 60)
+    if (!label || !value) return []
+    return [{
+      value,
+      label,
+      badge: text(pick(rec, 'badge', 'tag'), 24) || undefined,
+      description: text(pick(rec, 'description', 'hint', 'note'), 160) || undefined,
+      selected: uiFlag(pick(rec, 'selected', 'default')),
+    }]
+  })
+  return {
+    kind: 'select-list',
+    title: text(o.title, 100) || undefined,
+    placeholder: text(o.placeholder, 60) || undefined,
+    description: text(pick(o, 'description', 'subtitle'), 160) || undefined,
+    options,
+  }
+}
+
+function callout(o: Rec): UiSpec {
+  const title = text(o.title, 100) || undefined
+  const body = text(pick(o, 'body', 'text', 'message', 'description'), 400)
+  return { kind: 'callout', title, body, tone: toneOf(pick(o, 'tone', 'variant', 'level'), 'signal') }
+}
+
 const BUILDERS: Record<UiSpec['kind'], (o: Rec) => UiSpec | null> = {
   metrics, 'bar-chart': bars, comparison, timeline, cards, 'asset-compare': assetCompare,
+  checklist, 'select-list': selectList, callout,
 }
 
 /** True once a card has something to draw (an empty `items: []` is valid JSON but not a card). */
@@ -269,6 +339,145 @@ export function specHasContent(spec: UiSpec): boolean {
       return spec.steps.length > 0
     case 'cards':
       return spec.items.length > 0
+    case 'checklist':
+      return spec.items.length > 0
+    case 'select-list':
+      return spec.options.length > 0
+    case 'callout':
+      return Boolean(spec.body || spec.title)
+  }
+}
+
+/**
+ * Best-effort O(n) repair for a half-streamed JSON payload so completed items inside a `weft-ui`
+ * stream can render live before the closing fence arrives.
+ */
+export function repairPartialJson(source: string): string | null {
+  let s = source.trim()
+  if (!s || (s[0] !== '{' && s[0] !== '[')) return null
+
+  const stack: string[] = []
+  let inString = false
+  let escaped = false
+  for (let i = 0; i < s.length; i += 1) {
+    const ch = s[i]
+    if (inString) {
+      if (escaped) {
+        escaped = false
+      } else if (ch === '\\') {
+        escaped = true
+      } else if (ch === '"') {
+        inString = false
+      }
+      continue
+    }
+    if (ch === '"') {
+      inString = true
+    } else if (ch === '{') {
+      stack.push('}')
+    } else if (ch === '[') {
+      stack.push(']')
+    } else if ((ch === '}' || ch === ']') && stack.length > 0 && stack[stack.length - 1] === ch) {
+      stack.pop()
+    }
+  }
+
+  if (inString) {
+    if (escaped) s = s.slice(0, -1)
+    s += '"'
+  }
+
+  // Trim trailing dangling property keys, colons, commas or truncated primitive tokens
+  for (let pass = 0; pass < 4; pass += 1) {
+    const before = s
+    s = s
+      .replace(/,\s*$/, '')
+      .replace(/([{,]\s*"(?:[^"\\]|\\.)*"\s*:\s*)$/, (m) => (m.startsWith('{') ? '{' : ''))
+      .replace(/([{,]\s*"(?:[^"\\]|\\.)*"\s*:\s*(?:tru|tr|t|fals|fal|fa|f|nul|nu|n|-)\s*)$/, (m) => (m.startsWith('{') ? '{' : ''))
+      .replace(/([{,]\s*"(?:[^"\\]|\\.)*"\s*)$/, (m) => (m.startsWith('{') ? '{' : ''))
+      .replace(/,\s*$/, '')
+    if (s === before) break
+  }
+
+  // Recompute remaining open containers after trimming
+  const closeStack: string[] = []
+  inString = false
+  escaped = false
+  for (let i = 0; i < s.length; i += 1) {
+    const ch = s[i]
+    if (inString) {
+      if (escaped) escaped = false
+      else if (ch === '\\') escaped = true
+      else if (ch === '"') inString = false
+      continue
+    }
+    if (ch === '"') inString = true
+    else if (ch === '{') closeStack.push('}')
+    else if (ch === '[') closeStack.push(']')
+    else if ((ch === '}' || ch === ']') && closeStack.length > 0 && closeStack[closeStack.length - 1] === ch) {
+      closeStack.pop()
+    }
+  }
+  if (inString) s += '"'
+  s = s.replace(/,\s*$/, '')
+  while (closeStack.length > 0) s += closeStack.pop()
+  return s
+}
+
+/** True only when a partially-streamed spec already has at least one meaningful completed item. */
+function specHasStreamableItem(spec: UiSpec): boolean {
+  switch (spec.kind) {
+    case 'metrics':
+      return spec.items.some((m) => Boolean(m.label && m.value))
+    case 'bar-chart':
+      return spec.bars.length > 0
+    case 'comparison':
+      return spec.columns.length > 0 && spec.rows.length > 0
+    case 'timeline':
+      return spec.steps.length > 0
+    case 'cards':
+      return spec.items.some((c) => Boolean(c.title && c.body))
+    case 'checklist':
+      return spec.items.length > 0
+    case 'select-list':
+      return spec.options.length > 0
+    case 'callout':
+      return Boolean(spec.body && spec.body.length >= 4)
+    case 'asset-compare':
+      return spec.items.length >= 2
+  }
+}
+
+/**
+ * Progressive streaming parser for ```weft-ui blocks:
+ * - Complete valid JSON → `{ ok: true, specs, streaming: false }`
+ * - Partial JSON with >=1 complete item → `{ ok: true, specs, streaming: true }` (live card updates!)
+ * - Partial JSON before first complete item → `{ ok: false, reason: 'streaming', partialTitle }`
+ */
+export function parseWeftUiStreaming(source: string, isStreamUnclosed = false): UiStreamingParseResult {
+  const strict = parseWeftUi(source)
+  if (strict.ok) {
+    return { ok: true, specs: strict.specs, streaming: isStreamUnclosed }
+  }
+  const trimmed = source.trim()
+  if (!isStreamUnclosed) return strict
+
+  const repaired = repairPartialJson(trimmed)
+  if (repaired) {
+    const partial = parseWeftUi(repaired)
+    if (partial.ok) {
+      const ready = partial.specs.filter(specHasStreamableItem)
+      if (ready.length > 0) {
+        return { ok: true, specs: ready, streaming: true }
+      }
+    }
+  }
+
+  const titleMatch = /"title"\s*:\s*"([^"\\]{1,80})"/.exec(trimmed)
+  return {
+    ok: false,
+    reason: 'streaming',
+    partialTitle: titleMatch?.[1],
   }
 }
 

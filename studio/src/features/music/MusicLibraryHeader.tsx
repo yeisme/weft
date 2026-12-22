@@ -1,4 +1,5 @@
 import { Plus, Shuffle } from 'lucide-react'
+import { Button } from '../../components/ui/Button'
 import { useMusicMobileT } from '../../i18n/m17MusicMobileCopy'
 import { useM18MusicT } from '../../i18n/m18MusicCopy'
 
@@ -16,43 +17,31 @@ export function MusicLibraryHeader({
   const t = useMusicMobileT()
   const tM18 = useM18MusicT()
   return (
-    <header className="music-library-header flex flex-wrap items-end justify-between gap-4 px-4 pb-5 pt-5 md:px-8">
+    <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 pb-4 pt-3 md:px-8">
+      {/* The same three roles as PageFrame: kicker, serif title, one-line standfirst. */}
       <div className="min-w-0 max-w-2xl">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--ink-2)]">
-          {t('eyebrow')}
-        </p>
-        <h1 className="mt-1 text-[length:var(--text-display)] font-bold leading-tight tracking-[-0.035em] text-[var(--ink)]">
-          {t('music')}
-        </h1>
-        <p
-          data-testid="music-crate-subtitle"
-          className="mt-1.5 text-sm leading-relaxed text-[var(--ink-2)]"
-        >
+        <p className="at-kicker mb-1">{t('eyebrow')}</p>
+        <h1 className="at-section leading-snug">{t('music')}</h1>
+        <p data-testid="music-crate-subtitle" className="at-standfirst mt-0.5">
           {tM18('crateSubtitle')}
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        <button
-          type="button"
-          data-testid="music-shuffle"
-          disabled={!hasTracks}
-          onClick={onShuffle}
-          className="inline-flex h-11 items-center gap-2 rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)] px-5 text-sm font-semibold text-[var(--ink)] shadow-[var(--shadow-card)] transition-colors hover:bg-[var(--bg-hover)] active:scale-[0.98] disabled:opacity-40"
-        >
-          <Shuffle className="h-4 w-4" />
-          {t('shuffle')}
-        </button>
-        <button
-          type="button"
+        <Button size="sm" className="max-md:h-11 max-md:px-4" data-testid="music-shuffle" disabled={!hasTracks} onClick={onShuffle}>
+          <Shuffle className="h-3.5 w-3.5" />
+          <span>{t('shuffle')}</span>
+        </Button>
+        <Button
+          size="sm"
+          className="max-md:h-11 max-md:px-4"
           data-testid="music-new-playlist"
           aria-label={t('createPlaylist')}
           title={t('createPlaylist')}
           onClick={onNewPlaylist}
-          className="inline-flex h-11 items-center gap-2 rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)] px-3.5 text-sm text-[var(--ink)] hover:bg-[var(--bg-hover)]"
         >
-          <Plus className="h-4 w-4" />
+          <Plus className="h-3.5 w-3.5" />
           <span className="max-md:hidden">{t('createPlaylist')}</span>
-        </button>
+        </Button>
       </div>
     </header>
   )

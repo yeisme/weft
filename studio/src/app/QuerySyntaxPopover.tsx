@@ -55,7 +55,7 @@ export function QuerySyntaxPopover({ onInsertExpr, anchorRef, popoverRef }: Quer
       data-testid="query-syntax-popover"
       data-popover-open="true"
       style={{ top: coords.top, left: coords.left, width: coords.width }}
-      className="fixed z-[var(--z-popover)] max-h-[calc(100vh-16px)] overflow-y-auto rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-3 text-xs shadow-[var(--shadow-float)]"
+      className="fixed z-[var(--z-popover)] max-h-[calc(100vh-16px)] overflow-y-auto weft-popover rounded-[var(--radius-card)] p-3 text-xs"
     >
       <div className="mb-1 font-semibold text-[var(--ink)]">{t('query.syntaxTitle')}</div>
       <p className="mb-2 text-[11px] text-[var(--ink-2)]">{t('query.syntaxHint')}</p>

@@ -90,7 +90,7 @@ export function LibraryStatsStrip({ items }: LibraryStatsStripProps) {
       {open && (
         <div
           data-testid="library-stats-breakdown"
-          className="absolute left-0 top-full z-[var(--z-nested-popover)] mt-1.5 inline-flex w-max max-w-[90vw] flex-wrap items-center gap-1.5 rounded-[10px] border border-[var(--line-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-[11px] text-[var(--ink-2)] shadow-[var(--shadow-popover)]"
+          className="absolute left-0 top-full z-[var(--z-nested-popover)] mt-1.5 inline-flex w-max max-w-[90vw] flex-wrap items-center gap-1.5 weft-popover rounded-[var(--radius-card)] px-3 py-1.5 text-[11px] text-[var(--ink-2)] shadow-[var(--shadow-popover)]"
         >
           <span className="font-mono tabular-nums">{v('stats.items', { count: stats.total })}</span>
           <span className="text-[var(--line-strong)]">·</span>

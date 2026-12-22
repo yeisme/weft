@@ -60,7 +60,7 @@ export function BridgeInspector({
     <aside
       data-testid="mcp-bridge-inspector"
       aria-label={t('apps.inspector')}
-      className="at-sheet flex min-w-0 flex-col overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]"
+      className="at-card flex min-w-0 flex-col overflow-hidden"
     >
       <header className="space-y-2.5 border-b border-[var(--line)] px-3 py-2.5">
         <div className="flex items-start justify-between gap-2">

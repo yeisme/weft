@@ -146,7 +146,7 @@ export function DocumentTypographyPopover({
           onChange={(measure) => patch({ measure })}
         />
       </div>
-      <div className="mx-1.5 mt-1 rounded-[8px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2 py-1.5">
+      <div className="mx-1.5 mt-1 rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] px-2 py-1.5">
         <div
           data-testid="doc-typography-sample"
           className={`${FONT_CLASS[typo.family]} text-[var(--ink-2)]`}

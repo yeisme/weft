@@ -58,11 +58,11 @@ export function InsightsWorkLineageSection({
   return (
     <section
       data-testid="insights-work-lineage"
-      className="@container rounded-[var(--radius-card,14px)] border border-[var(--line)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)]"
+      className="@container at-card at-bound at-ledger"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-3.5 sm:px-5">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-[var(--ink)]">
+          <h3 className="at-title">
             {zh ? '作品链路与实体关联' : 'Work Lineage'}
           </h3>
           <p className="mt-0.5 text-xs text-[var(--ink-2)]">

@@ -52,7 +52,7 @@ export function DeployHistoryCard({
   return (
     <section
       data-testid="deploy-history-list"
-      className="weft-card overflow-hidden rounded-[16px] border border-[var(--line)] bg-[var(--bg-surface)]"
+      className="at-card at-bound at-ledger overflow-hidden"
     >
       <div className="border-b border-[var(--line)] px-4 py-3">
         <h2 className="text-[13px] font-semibold tracking-tight text-[var(--ink)]">

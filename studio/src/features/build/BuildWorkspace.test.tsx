@@ -1299,16 +1299,14 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
       screen.getByTestId('build-project-switcher-trigger').closest('.weft-header-swap')?.className,
     ).toContain('min-w-0')
 
-    // Long titles truncate inside the slot; the stage badge + count only exist where the slot is the full row.
+    // The switcher keeps the count on phones. Only the adjacent stage control names the stage.
     const triggerEl = screen.getByTestId('build-project-switcher-trigger')
     const title = within(triggerEl).getByText('暖纸设计套件')
     expect(title.className.split(/\s+/)).toEqual(
       expect.arrayContaining(['min-w-0', 'flex-1', 'truncate']),
     )
-    const stageBadge = within(triggerEl).getByText('实现中')
-    expect(stageBadge.className.split(/\s+/)).toEqual(
-      expect.arrayContaining(['shrink-0', 'md:hidden']),
-    )
+    expect(within(triggerEl).queryByText('实现中')).toBeNull()
+    expect(screen.getByTestId('build-stage-trigger')).toHaveAccessibleName('实现中')
     expect(within(triggerEl).getByText('2').className.split(/\s+/)).toEqual(
       expect.arrayContaining(['shrink-0', 'md:hidden']),
     )

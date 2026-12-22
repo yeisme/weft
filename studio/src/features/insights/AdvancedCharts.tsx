@@ -109,7 +109,7 @@ export function InteractiveRingChart({
   return (
     <div
       data-testid="insights-ring-chart"
-      className="at-paper insights-chart-animate @container weft-card flex flex-col rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
+      className="at-card insights-chart-animate @container flex flex-col p-4"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-xs font-semibold text-[var(--ink)]">{ct('charts.breakdownTitle')}</h3>

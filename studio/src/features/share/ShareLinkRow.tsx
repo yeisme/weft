@@ -40,9 +40,7 @@ export function ShareLinkRow({
   return (
     <div
       data-testid={`share-row-${share.token}`}
-      className={`rounded-[12px] border p-3 transition-colors ${
-        isRevoked ? 'border-[var(--line)] bg-[var(--bg-well)] opacity-70' : 'border-[var(--line)] bg-[var(--bg-canvas)]'
-      }`}
+      className={`rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3 ${isRevoked ? 'opacity-70' : ''}`}
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
@@ -135,7 +133,7 @@ export function ShareLinkRow({
       </div>
 
       {showingQr && qrDataUrl && !isRevoked && (
-        <div className="mt-2.5 flex items-center gap-3 rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5">
+        <div className="mt-2.5 flex items-center gap-3 rounded-[var(--radius-control-sm)] bg-[var(--bg-surface)] p-2.5">
           <img
             src={qrDataUrl}
             alt="Share QR Code"

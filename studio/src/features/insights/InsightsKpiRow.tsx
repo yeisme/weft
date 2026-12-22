@@ -12,10 +12,9 @@ interface InsightsKpiRowProps {
 }
 
 const CARD =
-  'insights-kpi-card at-paper at-press weft-card-interactive flex flex-col justify-between rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] px-4 py-3.5'
+  'at-card weft-card-interactive flex flex-col justify-between px-4 py-3.5'
 const LABEL = 'text-[11px] font-medium text-[var(--ink-2)]'
-const VALUE =
-  'at-numeral insights-kpi-value font-mono text-xl font-semibold tracking-tight tabular-nums text-[var(--ink)]'
+const VALUE = 'at-numeral text-[22px] leading-none text-[var(--ink)]'
 
 function Sparkline({ values, ariaLabel }: { values: number[]; ariaLabel: string }) {
   const points = sparkPath(values)
@@ -56,7 +55,7 @@ export function InsightsKpiRow({ distribution }: InsightsKpiRowProps) {
 
   return (
     <div className="@container">
-      <div className="grid grid-cols-1 gap-3 @md:grid-cols-2 @min-[800px]:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 @min-[448px]:grid-cols-2 @min-[800px]:grid-cols-4">
         {/* a) Total assets */}
         <div className={CARD}>
           <Spotlight />

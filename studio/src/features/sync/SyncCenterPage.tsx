@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeftRight } from 'lucide-react'
-import './syncCraft.css'
 import { runtimeQuery } from '../../api/endpoints/sync'
 import { PageFrame } from '../../components/ui/PageFrame'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
@@ -24,7 +23,7 @@ export default function SyncCenterPage() {
     <PageFrame testId="sync-center" title={t('sync.title')} leading={<ArrowLeftRight size={18} />}
       toolbar={<SegmentedPill value={tab} onChange={setTab} ariaLabel={t('sync.title')} className="max-w-full flex-wrap"
         options={tabs.map(value => ({ value, label: t(`sync.${value}`), count: value === 'conflicts' ? runtime.data?.open_conflicts : undefined }))} />}>
-      <div className="l8-sync-panel mx-auto max-w-5xl space-y-5">
+      <div className="mx-auto max-w-5xl space-y-5">
         {tab === 'account' && <AccountOAuthPanel readOnly={readOnly} />}
         {tab === 'devices' && (
           <>

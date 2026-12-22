@@ -127,7 +127,7 @@ export function PromptRecipeList({
               <div
                 key={recipe.id}
                 data-testid={`pb-prompt-card-${recipe.slug}`}
-                className="l8-recipe-card group flex flex-col justify-between rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 space-y-3"
+                className="at-card at-fold group flex flex-col justify-between space-y-3 p-4"
               >
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-2">
@@ -138,19 +138,19 @@ export function PromptRecipeList({
                           {t('pb.useCount', { count: recipe.use_count })}
                         </span>
                       </div>
-                      <h3 className="mt-1 text-sm font-semibold text-[var(--ink)]">{recipe.title}</h3>
+                      <h3 className="at-title mt-1.5 text-[15px] leading-snug">{recipe.title}</h3>
                     </div>
                     <button
                       type="button"
                       aria-label="Delete prompt recipe"
                       onClick={() => deleteMut.mutate(recipe.id)}
-                      className="rounded p-1 text-[var(--ink-3)] opacity-0 transition-opacity hover:text-[var(--danger)] group-hover:opacity-100 cursor-pointer"
+                      className="rounded-[var(--radius-chip)] p-1 text-[var(--ink-3)] opacity-0 transition-opacity hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
 
-                  <p className="line-clamp-3 rounded-[9px] border border-[var(--line)] bg-[var(--bg-well)] p-2.5 font-mono text-[11px] leading-relaxed text-[var(--ink-2)]">
+                  <p className="line-clamp-3 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-2.5 font-mono text-[11px] leading-relaxed text-[var(--ink-2)]">
                     {recipe.template_body}
                   </p>
 
@@ -221,7 +221,7 @@ export function PromptRecipeList({
                     data-testid={`pb-var-input-${v.name}`}
                     value={varValues[v.name] ?? ''}
                     onChange={(e) => setVarValues((prev) => ({ ...prev, [v.name]: e.target.value }))}
-                    className="h-8 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] outline-none"
+                    className="h-8 w-full weft-field rounded-[var(--radius-control-sm)] px-2.5 text-xs"
                   />
                 )}
               </div>
@@ -253,7 +253,7 @@ export function PromptRecipeList({
                 </div>
                 <pre
                   data-testid="pb-rendered-output"
-                  className="max-h-56 overflow-auto whitespace-pre-wrap rounded-[10px] border border-[var(--line)] bg-[var(--bg-well)] p-3 font-mono text-[11px] leading-relaxed text-[var(--ink)]"
+                  className="max-h-56 overflow-auto whitespace-pre-wrap rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3 font-mono text-[11px] leading-relaxed text-[var(--ink)]"
                 >
                   {renderedText}
                 </pre>
@@ -275,7 +275,7 @@ export function PromptRecipeList({
                 data-testid="pb-prompt-title-input"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="h-8 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] outline-none"
+                className="h-8 w-full weft-field rounded-[var(--radius-control-sm)] px-2.5 text-xs"
               />
             </div>
             <div>
@@ -307,7 +307,7 @@ export function PromptRecipeList({
               value={templateBody}
               onChange={(e) => setTemplateBody(e.target.value)}
               placeholder="Design a {{surface}} for {{product_name}} using {{style_direction}}."
-              className="w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5 font-mono text-[11px] text-[var(--ink)] outline-none"
+              className="w-full weft-field rounded-[var(--radius-control-sm)] p-2.5 font-mono text-[11px]"
             />
           </div>
           <div>
@@ -319,7 +319,7 @@ export function PromptRecipeList({
               value={negConstraints}
               onChange={(e) => setNegConstraints(e.target.value)}
               placeholder="Avoid generic gradient hero cards and lorem ipsum"
-              className="h-8 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] outline-none"
+              className="h-8 w-full weft-field rounded-[var(--radius-control-sm)] px-2.5 text-xs"
             />
           </div>
           <div>
@@ -330,7 +330,7 @@ export function PromptRecipeList({
               type="text"
               value={tagsRaw}
               onChange={(e) => setTagsRaw(e.target.value)}
-              className="h-8 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 font-mono text-[11px] text-[var(--ink)] outline-none"
+              className="h-8 w-full weft-field rounded-[var(--radius-control-sm)] px-2.5 font-mono text-[11px]"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">

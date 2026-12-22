@@ -42,7 +42,7 @@ export function ComposerDropOverlay({
   return (
     <div
       data-testid={testId}
-      className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center gap-1.5 rounded-[inherit] border-2 border-[var(--signal)] bg-[var(--bg-surface)]/92 px-3 text-xs font-medium text-[var(--signal)] shadow-[var(--shadow-float)] backdrop-blur-xs"
+      className="weft-composer-drop pointer-events-none absolute inset-0 z-20 flex items-center justify-center gap-1.5 rounded-[inherit] px-3 text-xs font-medium text-[var(--signal)]"
     >
       <Paperclip className="h-3.5 w-3.5 shrink-0" />
       <span>{locale === 'zh-CN' ? '松开以附加到当前提问' : 'Drop to attach to this prompt'}</span>

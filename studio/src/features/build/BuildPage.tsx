@@ -92,7 +92,7 @@ export function BuildPage() {
     return (
       <div
         data-testid="build-page"
-        className="weft-reveal-body flex h-full min-h-0 flex-col bg-[var(--bg-canvas)] text-[var(--ink)]"
+        className="flex h-full min-h-0 flex-col bg-[var(--bg-canvas)] text-[var(--ink)]"
       >
         <ProjectEditor
           key={detailQuery.data.id}
@@ -177,7 +177,7 @@ export function BuildPage() {
       }
     >
       <div className="flex h-full flex-col items-center justify-center gap-3 p-8 pb-24 text-center">
-        <div className="flex h-11 w-11 items-center justify-center rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-3)] weft-card">
+        <div className="flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] bg-[var(--bg-well)] text-[var(--ink-3)]">
           <FolderPlus className="h-5 w-5" />
         </div>
         <p className="max-w-sm text-xs leading-relaxed text-[var(--ink-2)]">

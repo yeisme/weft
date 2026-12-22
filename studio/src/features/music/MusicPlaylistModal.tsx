@@ -99,7 +99,7 @@ function PlaylistForm({
           autoFocus
           placeholder={t('playlistNamePlaceholder')}
           onChange={(event) => setName(event.target.value)}
-          className="mt-1 h-10 w-full rounded-xl border border-[var(--line)] bg-[var(--bg-canvas)] px-3 text-sm text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+          className="mt-1 h-10 w-full weft-field rounded-[var(--radius-control)] px-3 text-sm placeholder:text-[var(--ink-3)]"
         />
       </label>
 
@@ -186,7 +186,7 @@ function PlaylistForm({
             placeholder={t('searchSongs')}
             aria-label={t('searchSongs')}
             onChange={(event) => setQuery(event.target.value)}
-            className="h-9 w-full rounded-xl border border-[var(--line)] bg-[var(--bg-canvas)] pl-9 pr-3 text-sm text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+            className="h-9 w-full weft-field rounded-[var(--radius-control)] pl-9 pr-3 text-sm placeholder:text-[var(--ink-3)]"
           />
         </div>
         <ul className="mt-1.5 max-h-40 divide-y divide-[var(--line)] overflow-y-auto rounded-xl border border-[var(--line)]">

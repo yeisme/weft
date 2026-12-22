@@ -137,7 +137,7 @@ export function WavyAudioScrubber({
       className={`relative h-8 w-full cursor-pointer touch-none select-none rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] ${className}`}
     >
       {/* Remaining rail: crisp and thin so the wavy part reads as "done". */}
-      <div className="music-deboss-track absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-[var(--line-strong)]" />
+      <div className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-[var(--line-strong)]" />
 
       {loopStyle && (
         <div

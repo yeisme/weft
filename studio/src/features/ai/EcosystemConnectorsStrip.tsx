@@ -188,8 +188,8 @@ function PeerCard({ wide, ...v }: ConnectorView & { wide: boolean }) {
       data-testid={`external-mcp-preset-${v.preset.id}`}
       data-configured={v.configured}
       style={{ '--v3-i': v.index } as CSSProperties}
-      className={`v3-rise at-paper relative flex min-w-0 flex-col gap-2 rounded-[12px] border bg-[var(--bg-surface)] p-3 @min-[900px]:mt-9 ${
-        v.configured ? 'border-[var(--line-strong)]' : 'border-[var(--line)]'
+      className={`v3-rise at-card at-card-sm relative flex min-w-0 flex-col gap-2 p-3 @min-[900px]:mt-9 ${
+        v.configured ? 'border-[var(--line-strong)]' : ''
       } ${wide ? '@min-[520px]:col-span-2 @min-[900px]:col-span-1' : ''}`}
     >
       <span aria-hidden="true" className="absolute -top-[21px] left-[19px] hidden h-[20px] w-px bg-[var(--line-strong)] @min-[900px]:block" />

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Image as ImageIcon, Star } from 'lucide-react'
+import { Image as ImageIcon } from 'lucide-react'
 import { formatTagLabel, resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO } from '../../api/types.gen'
 import { useIsMobile } from '../../app/useIsMobile'
@@ -9,9 +9,11 @@ import type { CardScale } from '../../state/ui'
 import { getStageColor } from '../../design/stageColors'
 import { AudioCardPreview } from './AudioCardPreview'
 import { BookmarkCard } from './BookmarkCard'
-import { getAssetBody, getCharCount, isCodeDocument, isWebClip, SourceBadge, useSourceBadge } from './cardHelpers'
+import { CardFooter, CardHeader, MediaMat } from './CardChrome'
+import { getAssetBody, getCharCount, isCodeDocument, isWebClip } from './cardHelpers'
+import { htmlToPreviewText } from './cardText'
 import { CodeStageCard } from './CodeStageCard'
-import { CardTags, CompactDocCardPreview } from './AssetCardDocPreviews'
+import { CompactDocCardPreview } from './AssetCardDocPreviews'
 import { AssetMediaCaption } from './AssetMediaCaption'
 import { LottieLazyTile } from './media/LottieLazyTile'
 import { isLottieJsonAsset, isSvgAsset, resolveAssetMediaKind } from './media/mediaKind'
@@ -27,8 +29,8 @@ export interface AssetCardPreviewProps {
 }
 
 /**
- * Frameless editorial cards (#09–#13) + Wave 4B hover-scrub video, sandboxed animated SVG,
- * and lazy-chunked Lottie tiles: one stroke on the tile root, nothing framed inside.
+ * What lies on a gallery card (#09–#13), for every kind of asset. The tile owns the only frame. Inside it a picture
+ * sits in the shared mat, and everything else is a header, a title, its content and a footer (`CardChrome`).
  */
 export function AssetCardPreview({ asset, cardScale = 'md', density, frameless = false }: AssetCardPreviewProps) {
   const isMobile = useIsMobile()
@@ -76,11 +78,11 @@ export function AssetCardPreview({ asset, cardScale = 'md', density, frameless =
     const captionInline = isMobile && !isCompact
     return (
       <div className="flex h-full w-full flex-col overflow-hidden rounded-[inherit]">
-        <div className="weft-media-mat at-mat relative min-h-0 flex-1 overflow-hidden bg-[var(--bg-rail)]">
+        <MediaMat>
           {thumbFailed ? (
             <div
               data-testid={`asset-thumb-fallback-${asset.id}`}
-              className="weft-media-placeholder flex h-full w-full flex-col items-center justify-center gap-1.5 bg-[var(--bg-well)] text-[var(--ink-3)]"
+              className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-[var(--ink-3)]"
             >
               <ImageIcon className="h-6 w-6 opacity-70" />
               <span className="max-w-[82%] truncate text-[10px] font-medium text-[var(--ink-2)]">
@@ -104,7 +106,7 @@ export function AssetCardPreview({ asset, cardScale = 'md', density, frameless =
               tone="scrim"
             />
           )}
-        </div>
+        </MediaMat>
         {!frameless && captionInline && (
           <AssetMediaCaption asset={asset} variant="image" palette={[]} tone="surface" />
         )}
@@ -169,26 +171,13 @@ function InteractiveCardPreview({
   extraTagCount: number
 }) {
   const { lct } = useLibraryCraftT()
-  const badge = useSourceBadge(asset, 'interactive', false)
   return (
     <div className="weft-doc-sheet h-full w-full">
-      <div className="weft-doc-front h-full">
-        <div className="flex min-w-0 items-center justify-between gap-2 pr-6">
-          <SourceBadge icon={badge.icon} label={lct('card.interactiveBadge')} />
-          {asset.rating > 0 && (
-            <span
-              data-testid={`tile-rating-${asset.id}`}
-              className="inline-flex shrink-0 items-center gap-0.5 font-mono text-[10px] tabular-nums text-[var(--star)]"
-            >
-              <Star className="h-2.5 w-2.5 fill-current" />
-              {asset.rating}
-            </span>
-          )}
-        </div>
-
+      <div className="weft-doc-front at-fold h-full">
+        <CardHeader asset={asset} icon="interactive" label={lct('card.interactiveBadge')} />
         <div className="weft-doc-title line-clamp-2 text-[var(--ink)]">{asset.title || asset.id}</div>
         <div className="weft-doc-body text-[var(--ink-2)]">
-          <p className={isHero ? 'line-clamp-5' : 'line-clamp-3'}>{body || lct('card.emptySnippet')}</p>
+          <p className={isHero ? 'line-clamp-5' : 'line-clamp-3'}>{htmlToPreviewText(body) || lct('card.emptySnippet')}</p>
         </div>
         {palette.length > 0 && (
           <div aria-hidden="true" className="flex gap-1">
@@ -197,10 +186,8 @@ function InteractiveCardPreview({
             ))}
           </div>
         )}
-        <div className="weft-doc-meta text-[var(--ink-2)]">
-          {asset.language && <span className="shrink-0 font-mono uppercase text-[var(--signal)]">{asset.language}</span>}
-          <CardTags tags={topTags} extra={extraTagCount} />
-        </div>
+        <CardFooter asset={asset} tags={topTags} extra={extraTagCount}
+          detail={asset.language ? <span className="uppercase">{asset.language}</span> : undefined} />
       </div>
     </div>
   )

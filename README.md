@@ -4,6 +4,8 @@ A local-first **Creator Inspiration, Realization & Sharing Workbench**. Save a r
 
 **Compare assets locally.** Choose **Compare** in Library or type `/compare` in the Agent composer. Pick two to six assets to open a saved, interactive [comparison](docs/agent-streaming-and-dispatch.md#compare-assets-locally) without configuring a model. Change the pair, show only differences, export CSV or save the view to the canvas.
 
+**Keep the result you chose.** Each Agent turn shares one sheet for the question, reply and generated controls. [Copy the visible result](docs/agent-streaming-and-dispatch.md#keep-a-generated-result), save a note to Canvas, or insert it into the open Build document. The [static viewer](docs/sharing-and-export.md#read-only-results) shows the saved choices without interactive controls.
+
 **Sparks → Curated → Build → Realize → Share**
 
 收集参考、多画板空间画布、定期自动调研、动态引擎闭环、远程安全 ACP、实时双语写作、可审计的静态分享交付。

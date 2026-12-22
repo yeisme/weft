@@ -23,6 +23,15 @@ The picker stays aligned with the input. The command preview appears only when t
 
 The authenticated endpoint `POST /api/v1/agent/asset-comparison` accepts `asset_ids` and `locale` (`en` or `zh-CN`). It requires a writable library and the enabled built-in Agent. It invokes the read-only `weft_asset_compare` tool and commits the new session, run and messages in a single transaction. The result includes limited titles, media types, stage, rating, tags and available size, dimensions and palette. File bodies and source URLs are excluded.
 
+## Keep a generated result
+
+One sheet groups the question, response and generated content for each turn. Use the format menu by the input to request a visual output. Open **Steps** to inspect tool calls. Approvals and errors remain visible when the steps are closed.
+
+- **Copy** replaces recognized UI blocks with readable text, including the checked rows, the current option and the displayed A/B pair. Ordinary prose and fenced code keep their original structure.
+- **More actions** includes the original reply. Open the code icon on a block to inspect and copy just its source. Returning to the preview preserves the current choices.
+- **Save to canvas** creates a note. With a Build document open, use **More actions** to insert the same result. Each action has its own undo entry. The saved note or document retains the other options for later editing.
+- Unsaved changes belong to the open result. They do not change the source message, model history or provider request. The [share reader](sharing-and-export.md#read-only-results) displays only the saved values.
+
 ## Switch between details and the Agent
 
 Select a task or tag to see **Details** in the right sidebar. Return to **Agent** to continue drafting. Use the lock beside the Agent tab to keep the conversation in front while browsing. The reference button adds the selected object explicitly. Selecting an object alone leaves the draft unchanged.
@@ -43,8 +52,10 @@ Task dispatch starts a conversation. **Agent runs** in the task details reopens 
 
 ## Follow, stop or queue a turn
 
-Expand the timeline above the reply. As the Agent loads context, mounts assets and invokes a model or tool, the active step appears, then changes to done. Text arrives incrementally. Compatible BYOK providers stream model tokens, and the offline fallback can deliver a saved answer in smaller chunks. Proposal cards appear as they become available. For an HTML reference, the reply uses its title, link and a short description. You can open the reference itself for its source.
+Expand the steps within the turn to see the timeline. As the Agent loads context, mounts assets and invokes a model or tool, the active step appears, then changes to done. Text arrives incrementally. Compatible BYOK providers stream model tokens, and the offline fallback can deliver a saved answer in smaller chunks. Proposal cards appear as they become available. For an HTML reference, the reply uses its title, link and a short description. You can open the reference itself for its source.
 
+- **Scroll up** to read an earlier passage without following incoming text. Return to the bottom or use the jump button to resume following the reply.
+- In a live turn, complete rows can appear before a generated block closes. Once the turn ends, an invalid or unfinished block shows a source fallback in Studio. It no longer looks like ongoing work.
 - **Stop** cancels the active turn. The partial reply remains in the session, marked as cancelled. If you close the drawer, the floating bar still offers Stop and a way back to the live output.
 - **Queue a follow-up** by typing during generation and pressing Enter. The queue count increases. Follow-ups run one at a time in submission order in the same session when the active turn ends.
 - **Reopen a session** with the session switcher to inspect its messages. The drawer shows the current selection. The executor under a reply comes from that turn. Older messages may have no model recorded. Use the completed assistant message for the final Markdown, or review its proposals individually.

@@ -15,7 +15,7 @@ export interface TagDrawerTopicsListProps {
 }
 
 const rowClass =
-  'flex w-full items-center justify-between gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)]/92 p-3 text-left transition-colors hover:border-[var(--line-strong)] cursor-pointer'
+  'at-card at-card-sm at-card-link flex w-full items-center justify-between gap-2 p-3 text-left cursor-pointer'
 
 export function TagDrawerTopicsList({
   topics,

@@ -247,7 +247,7 @@ describe('MCP Apps bridge wire', () => {
 })
 
 describe('Extensions: cartridges and specimens', () => {
-  it('lights the declared capability slots and the grip once a cartridge is switched on', async () => {
+  it('lights the declared capability slots, and only those, once a cartridge is switched on', async () => {
     wrap(<PluginsPacksPanel />)
     const row = await screen.findByTestId('plugin-row-cjk-linter')
     const lit = () => [...row.querySelectorAll('[data-on="true"]')].map((el) => el.textContent?.trim())
@@ -256,7 +256,7 @@ describe('Extensions: cartridges and specimens', () => {
     expect(row).toHaveTextContent('Off')
     fireEvent.click(screen.getByTestId('plugin-toggle-cjk-linter'))
     await waitFor(() => expect(screen.getByTestId('plugin-row-cjk-linter')).toHaveAttribute('data-enabled', 'true'))
-    expect(screen.getByTestId('plugin-row-cjk-linter').querySelectorAll('[data-on="true"]')).toHaveLength(3)
+    expect(screen.getByTestId('plugin-row-cjk-linter').querySelectorAll('[data-on="true"]')).toHaveLength(2)
   })
 
   it('keeps a spare slot with the manifest template after the last cartridge', async () => {

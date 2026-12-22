@@ -146,7 +146,7 @@ export function CanvasNodeBody({
             />
           </div>
         ) : (
-          <div className="flex min-h-0 flex-1 items-start gap-2 rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)]/80 p-2 text-[11px] text-[var(--ink-2)]">
+          <div className="flex min-h-0 flex-1 items-start gap-2 rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] p-2 text-[11px] text-[var(--ink-2)]">
             <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
             <div className="line-clamp-3 leading-relaxed">
               {assetRaw
@@ -215,7 +215,7 @@ export function CanvasNodeBody({
     const device = typeof node.meta?.device_type === 'string' ? node.meta.device_type : 'desktop'
     return (
       <>
-        <div className="line-clamp-3 rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)]/80 p-2 text-[11px] leading-relaxed text-[var(--ink-2)]">
+        <div className="line-clamp-3 rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] p-2 text-[11px] leading-relaxed text-[var(--ink-2)]">
           {node.body_md?.trim() || st('canvas.kindPrototype')}
         </div>
         <div className="mt-auto flex items-center justify-between gap-1.5 pt-1 text-[10px] text-[var(--ink-3)]">

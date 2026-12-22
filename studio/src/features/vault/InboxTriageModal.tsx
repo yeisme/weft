@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Check, FolderInput, RotateCcw, SkipForward, Tag, Trash2, X } from 'lucide-react'
@@ -224,7 +224,9 @@ function InboxTriageSession({ initialAssets, folders, readOnly = false, onMutate
     } finally { setBusy(false) }
   }, [gc, history, locked, onMutated, pushToast, queue, t])
 
-  useEffect(() => {
+  // A new card and its enabled buttons must take keyboard input in the same
+  // frame. A passive effect leaves the previous card's locked handler active.
+  useLayoutEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault(); e.stopPropagation()

@@ -167,7 +167,7 @@ export function BuildExportModal({
           </button>
         </div>
 
-        <div className="mb-3 rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-well)] px-3 py-2">
+        <div className="mb-3 rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-2">
           <Checkbox
             tone="signal"
             dataTestId="build-export-include-fm"
@@ -257,7 +257,7 @@ function ExportRow({
   onClick: () => void
 }) {
   return (
-    <div className="flex items-center justify-between gap-2 rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2">
+    <div className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-2">
       <div className="flex min-w-0 items-center gap-2.5">
         <span className="shrink-0">{icon}</span>
         <div className="min-w-0">

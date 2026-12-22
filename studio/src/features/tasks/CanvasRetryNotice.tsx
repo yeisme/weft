@@ -15,7 +15,7 @@ export function CanvasRetryNotice({ ctrl, readOnly, tasksById }: CanvasRetryNoti
   return (
     <div
       role="alert"
-      className="absolute left-1/2 top-16 z-40 max-h-48 -translate-x-1/2 overflow-auto rounded-lg bg-[var(--bg-surface)] p-3 text-sm shadow-md"
+      className="absolute left-1/2 top-16 z-40 max-h-48 -translate-x-1/2 overflow-auto weft-popover rounded-[var(--radius-card)] p-3 text-sm"
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
     >

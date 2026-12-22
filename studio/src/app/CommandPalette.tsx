@@ -189,7 +189,7 @@ export function CommandPalette() {
     >
       <div
         data-testid="command-palette"
-        className="at-well mb-3 flex items-center gap-2 rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 py-1.5 focus-within:border-[var(--line-strong)]"
+        className="weft-field mb-3 flex items-center gap-2 rounded-[var(--radius-control,10px)] px-2.5 py-1.5"
       >
         <Search className="h-3.5 w-3.5 text-[var(--ink-3)]" />
         <input
@@ -295,7 +295,7 @@ export function CommandPalette() {
           )}
         </div>
 
-        <div className="hidden rounded-[var(--radius-card,14px)] border border-[var(--line)] bg-[var(--bg-surface)] md:block">
+        <div className="hidden rounded-[var(--radius-card,14px)] bg-[var(--bg-well)] md:block">
           <CommandPalettePreview item={activeItem} />
         </div>
       </div>

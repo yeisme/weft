@@ -209,7 +209,7 @@ export function CloudDeployPanel({ projects, readOnly }: CloudDeployPanelProps) 
 
       <section
         data-testid="deploy-composer"
-        className="weft-card space-y-4 rounded-[16px] border border-[var(--line)] bg-[var(--bg-surface)] p-5"
+        className="at-card at-bound space-y-4 p-5"
       >
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
@@ -290,7 +290,7 @@ export function CloudDeployPanel({ projects, readOnly }: CloudDeployPanelProps) 
               value={siteName}
               onChange={(e) => setSiteName(e.target.value)}
               placeholder={t('deploy.siteNamePlaceholder')}
-              className="h-8 w-full rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 font-mono text-xs text-[var(--ink)] focus:border-[var(--line-strong)] focus:outline-none"
+              className="h-8 w-full weft-field rounded-[var(--radius-control-sm)] px-2.5 font-mono text-xs"
             />
           </label>
 
@@ -336,7 +336,7 @@ export function CloudDeployPanel({ projects, readOnly }: CloudDeployPanelProps) 
         </div>
 
         {(progressSteps.length > 0 || lastResult) && (
-          <div data-testid="deploy-live-progress" className="space-y-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-canvas)] p-3 text-xs">
+          <div data-testid="deploy-live-progress" className="space-y-2 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3 text-xs">
             <div className="flex items-center justify-between gap-2">
               <span className="font-medium text-[var(--ink)]">{t('deploy.liveProgressTitle')}</span>
               {latestProgress?.percent !== undefined && (

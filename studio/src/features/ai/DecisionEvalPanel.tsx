@@ -100,7 +100,7 @@ export function DecisionEvalPanel({
     <div
       data-testid={`${testIdPrefix}-panel`}
       data-model={modelId}
-      className={`rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] ${compact ? 'space-y-2.5 p-3' : 'space-y-3 p-3.5'}`}
+      className={`at-card ${compact ? 'space-y-2.5 p-3' : 'space-y-3 p-3.5'}`}
     >
       {/* Model Switcher + Live Score, Verdict & Baseline Reset */}
       <div className="flex flex-wrap items-center justify-between gap-2">

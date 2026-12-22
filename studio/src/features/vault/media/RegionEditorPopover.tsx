@@ -122,7 +122,7 @@ export function RegionEditorPopover({
           value={editor.label}
           onChange={(e) => onChange((prev) => (prev ? { ...prev, label: e.target.value } : null))}
           placeholder={rc('region.labelPlaceholder')}
-          className="w-full rounded-[var(--radius-control-sm,8px)] border border-[var(--line-control)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+          className="w-full weft-field rounded-[var(--radius-control-sm)] px-2.5 py-1.5 text-xs placeholder:text-[var(--ink-3)]"
         />
       </label>
 
@@ -134,7 +134,7 @@ export function RegionEditorPopover({
           value={editor.tagsText}
           onChange={(e) => onChange((prev) => (prev ? { ...prev, tagsText: e.target.value } : null))}
           placeholder={rc('region.tagsPlaceholder')}
-          className="w-full rounded-[var(--radius-control-sm,8px)] border border-[var(--line-control)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+          className="w-full weft-field rounded-[var(--radius-control-sm)] px-2.5 py-1.5 text-xs placeholder:text-[var(--ink-3)]"
         />
         <div className="flex flex-wrap gap-1 pt-0.5">
           {QUICK_TAGS.map((tg) => (
@@ -165,7 +165,7 @@ export function RegionEditorPopover({
           value={editor.note}
           onChange={(e) => onChange((prev) => (prev ? { ...prev, note: e.target.value } : null))}
           placeholder={rc('region.notePlaceholder')}
-          className="w-full resize-none rounded-[var(--radius-control-sm,8px)] border border-[var(--line-control)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+          className="w-full resize-none weft-field rounded-[var(--radius-control-sm)] px-2.5 py-1.5 text-xs placeholder:text-[var(--ink-3)]"
         />
       </label>
 

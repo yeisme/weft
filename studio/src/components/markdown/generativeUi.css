@@ -1,0 +1,85 @@
+/* Results are printed on the current sheet. Only standalone embeds own a paper edge. */
+.ui-result {
+  display: flow-root;
+  margin-block: 0.85em;
+  padding: 14px 16px;
+  font: var(--text-body)/1.6 var(--font-sans);
+  color: var(--ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ui-result-inline {
+  border-block: 1px solid var(--line);
+  margin-block: 0.65em;
+  padding: 12px 0;
+}
+.ui-result-inline + .ui-result-inline { margin-top: 0; padding-top: 6px; border-top: 0; }
+.ui-result-actions {
+  display: flex;
+  position: relative;
+  z-index: 1;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 3px;
+  min-height: var(--result-key);
+  pointer-events: none;
+}
+.ui-result { --result-key: 28px; }
+.ui-result-actions[data-titled] { margin-bottom: calc(-1 * var(--result-key)); }
+.ui-result-actions button {
+  color: var(--ink-2);
+  min-width: var(--result-key);
+  min-height: var(--result-key);
+  justify-content: center;
+  pointer-events: auto;
+}
+.ui-result-body, [data-testid="canvas-json-card"] { min-width: 0; container: result / inline-size; }
+.ui-result-body > * + * { margin-top: 13px; padding-top: 12px; border-top: 1px solid var(--line); }
+.ui-result-body > :first-child { min-height: 24px; }
+.ui-result-actions[data-titled] + .ui-result-body > :first-child:not([data-testid="weft-ui-callout"]) > :first-child,
+.ui-result-actions[data-titled] + .ui-result-body > [data-testid="weft-ui-callout"]:first-child .ui-result-title {
+  padding-inline-end: calc(var(--result-key) + 6px);
+  min-height: var(--result-key);
+  display: flex;
+  align-items: center;
+}
+.ui-result-title {
+  font: 600 var(--text-emph)/1.45 var(--font-serif);
+  margin-bottom: 7px;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+.ui-result-detail { color: var(--ink-2); font-size: var(--text-ui); line-height: 1.65; margin-block: 5px; }
+.ui-result-list > * + * { border-top: 1px solid var(--line); }
+.ui-result-list .ui-entry { padding-block: 9px; }
+.ui-result-list .ui-entry:first-child { padding-top: 0; }
+.ui-result-list .ui-entry:last-child { padding-bottom: 0; }
+.ui-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ui-metric { padding: 4px 0 2px; }
+.ui-table table { width: 100%; border-collapse: collapse; font-size: var(--text-ui); }
+.ui-table :is(td, th) { padding: 7px 8px; text-align: left; min-width: 5em; border-bottom: 1px solid var(--line); }
+.ui-result-progress { color: var(--ink-2); font-size: var(--text-ui); min-height: 12px; }
+.ui-result-progress span:empty { display: inline-block; width: 4em; height: 3px; border-radius: 4px; background: var(--line-strong); }
+.ui-result-inline .ui-result-progress:not(:only-child) { display: none; }
+.ui-result :is(pre, [role="status"]) { clear: both; }
+.ui-result pre { border-radius: var(--radius-control); margin: 0; }
+.ui-result :is(button, input):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.ui-result [role="combobox"] { border: 1px solid var(--line-control); }
+.ui-result input[type="checkbox"].sr-only { margin: 0; height: 1px; width: 1px; }
+@container result (max-width: 300px) {
+  .ui-metric-grid { gap: 6px 8px; }
+  .ui-metric .at-numeral { font-size: var(--text-title); }
+}
+@media (pointer: coarse), (max-width: 767px) {
+  .ui-result { --result-key: 44px; }
+  [data-testid="weft-ui-select-menu"] [role="option"], .ui-result-actions button, .ui-result [role="combobox"], .ui-result-list label,
+  .ui-result .asset-compare-export, .ui-result .asset-compare a, .ui-result .asset-compare label {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

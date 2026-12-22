@@ -212,7 +212,7 @@ function ImportWizardModalInner({ open, onClose, folders, defaultCollectionId, o
                 { label: wt('stat.folders'), val: activeSummary.folders_count },
                 { label: wt('stat.tags'), val: activeSummary.tags_count },
               ].map((stat) => (
-                <div key={stat.label} className="rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 py-2">
+                <div key={stat.label} className="rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] px-2.5 py-2">
                   <div className="text-[10px] text-[var(--ink-3)]">{stat.label}</div>
                   <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-[var(--ink)]">{stat.val}</div>
                 </div>
@@ -231,7 +231,7 @@ function ImportWizardModalInner({ open, onClose, folders, defaultCollectionId, o
                   <span>{wt('sampleTitlesLabel', { shown: sampleItems.length, total: activeSummary.scanned })}</span>
                   {!result && activeSummary.skipped > 0 && <span className="font-mono">{wt('skippedMeta', { count: activeSummary.skipped })}</span>}
                 </div>
-                <ul className="max-h-28 space-y-1 overflow-y-auto rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] p-2">
+                <ul className="max-h-28 space-y-1 overflow-y-auto rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] p-2">
                   {sampleItems.map((item, idx) => (
                     <li key={`${item.title}-${idx}`} className="flex items-center justify-between gap-2 text-[11px]">
                       <span className="truncate text-[var(--ink)]">{item.title}</span>

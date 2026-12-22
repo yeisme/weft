@@ -89,7 +89,7 @@ export function LibraryZoomSlider() {
         <div
           role="tooltip"
           data-testid="library-zoom-tooltip"
-          className="pointer-events-none absolute left-1/2 top-full z-[80] mt-2 -translate-x-1/2 whitespace-nowrap rounded-[var(--radius-control-sm,8px)] border border-[var(--line-strong)] bg-[var(--bg-elevated)] px-2 py-1 font-mono text-[10px] font-medium tabular-nums text-[var(--ink)] shadow-[var(--shadow-popover)]"
+          className="pointer-events-none absolute left-1/2 top-full z-[80] mt-2 -translate-x-1/2 whitespace-nowrap weft-popover rounded-[var(--radius-control-sm,8px)] px-2 py-1 font-mono text-[10px] font-medium tabular-nums text-[var(--ink)] shadow-[var(--shadow-popover)]"
         >
           {spatialT('zoom.pxTooltip', { px: tileSizePx, density: densityLabel })}
         </div>

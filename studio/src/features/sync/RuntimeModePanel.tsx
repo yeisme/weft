@@ -163,11 +163,8 @@ export function RuntimeModePanel({ readOnly }: { readOnly: boolean }) {
             <section
               key={mode}
               aria-label={t(`sync.${mode}Title`)}
-              className={`min-w-0 space-y-2.5 rounded-[var(--radius-card,14px)] border p-4 sm:p-5 shadow-[var(--specular-top),var(--shadow-card)] ${
-                active
-                  ? 'border-[var(--line-strong)] bg-[var(--bg-surface)]'
-                  : 'border-[var(--line)] bg-[var(--bg-surface)]'
-              }`}
+              data-selected={active ? 'true' : undefined}
+              className="at-card min-w-0 space-y-2.5 p-4 sm:p-5"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2.5">

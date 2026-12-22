@@ -102,7 +102,7 @@ describe('MusicPage · Sosu-style library', () => {
     expect(queueIds()).toEqual(['trk_1', 'trk_3'])
   })
 
-  it('renders albums as 2-col rounded-[20px] artwork cards with a bottom tonal scrim', async () => {
+  it('renders albums as 2-col paper-mounted artwork cards with a bottom tonal scrim', async () => {
     mockAudioApi()
     renderMusic(<MusicPage />)
     fireEvent.click(await screen.findByTestId('music-tab-albums'))
@@ -116,7 +116,7 @@ describe('MusicPage · Sosu-style library', () => {
     const card = screen.getByTestId('music-card-alb_1')
     expect(within(card).getByText('Night Signals')).toBeInTheDocument()
     expect(within(card).getByText('Aurora Vale · 2024')).toBeInTheDocument()
-    expect(card.querySelector('.music-cover')?.className).toContain('rounded-[20px]')
+    expect(card.querySelector('.music-cover')).toHaveClass('at-card', 'at-mat')
     expect(card.querySelector('.music-card-scrim')).not.toBeNull()
     expect(within(card).getByText('HI-RES')).toBeInTheDocument()
     expect(within(screen.getByTestId('music-card-alb_2')).queryByText('HI-RES')).toBeNull()

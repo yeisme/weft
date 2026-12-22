@@ -84,7 +84,7 @@ export function TriageFolderPicker({
 }) {
   const gc = useGalleryCraftT()
   return (
-    <div data-testid="triage-folder-picker" className="rounded-[var(--radius-card,14px)] border border-[var(--line-strong)] bg-[var(--bg-elevated)] p-2.5 shadow-[var(--shadow-popover)]">
+    <div data-testid="triage-folder-picker" className="weft-popover rounded-[var(--radius-card,14px)] p-2.5">
       <input
         autoFocus data-testid="triage-folder-search" value={query}
         onChange={(e) => { onChangeQuery(e.target.value); onChangeCursor(0) }}
@@ -97,7 +97,7 @@ export function TriageFolderPicker({
           }
         }}
         placeholder={gc('triage.folderPlaceholder')}
-        className="h-8 w-full rounded-[var(--radius-control-sm,8px)] border border-[var(--line-control)] bg-[var(--bg-canvas)] px-2.5 text-[length:var(--text-ui)] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--focus-ring)] focus:outline-none"
+        className="h-8 w-full weft-field rounded-[var(--radius-control-sm)] px-2.5 text-[length:var(--text-ui)] placeholder:text-[var(--ink-3)]"
       />
       <div className="mt-1.5 max-h-36 overflow-y-auto">
         {options.length === 0 ? (
@@ -134,13 +134,13 @@ export function TriageTagPicker({
     <form
       data-testid="triage-tag-picker"
       onSubmit={(e) => { e.preventDefault(); onSubmit(draft) }}
-      className="flex items-center gap-2 rounded-[var(--radius-card,14px)] border border-[var(--line-strong)] bg-[var(--bg-elevated)] p-2.5 shadow-[var(--shadow-popover)]"
+      className="flex items-center gap-2 weft-popover rounded-[var(--radius-card,14px)] p-2.5"
     >
       <input
         autoFocus data-testid="triage-tag-input" value={draft}
         onChange={(e) => onChangeDraft(e.target.value)}
         placeholder={gc('triage.tagPlaceholder')}
-        className="h-8 min-w-0 flex-1 rounded-[var(--radius-control-sm,8px)] border border-[var(--line-control)] bg-[var(--bg-canvas)] px-2.5 text-[length:var(--text-ui)] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--focus-ring)] focus:outline-none"
+        className="h-8 min-w-0 flex-1 weft-field rounded-[var(--radius-control-sm)] px-2.5 text-[length:var(--text-ui)] placeholder:text-[var(--ink-3)]"
       />
       <Button size="sm" variant="primary" type="submit" data-testid="triage-tag-submit" disabled={!draft.trim() || busy}>
         {gc('triage.tagApply')}
@@ -226,7 +226,7 @@ function AssetStagePreview({ asset }: { asset: AssetDTO }) {
     return (
       <div className="flex h-[200px] w-full flex-col items-center justify-center gap-4 rounded-[var(--radius-control,10px)] bg-[var(--bg-well)] px-6">
         <div className="flex items-center gap-3">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--bg-surface)] text-[var(--signal)] shadow-[var(--shadow-card)]">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--bg-surface)] text-[var(--signal)]">
             <Music className="h-5 w-5" aria-hidden="true" />
           </span>
           <div className="min-w-0">
@@ -283,10 +283,10 @@ export function TriageCardDeck({ queue, exiting, busy = false, onRate }: TriageC
   return (
     <div className="weft-triage-stage pb-6" data-testid="triage-card-deck">
       {behind.map((item, idx) => (
-        <div key={item.id} aria-hidden="true" data-testid={`triage-behind-card-${idx + 1}`} data-deck-depth={idx + 1} className="weft-triage-behind" />
+        <div key={item.id} aria-hidden="true" data-testid={`triage-behind-card-${idx + 1}`} data-deck-depth={idx + 1} className="at-card weft-triage-behind" />
       ))}
 
-      <article key={current.id} data-testid={`triage-active-card-${current.id}`} data-exit={exiting ?? undefined} className="weft-triage-card weft-triage-front flex flex-col gap-3 p-3.5">
+      <article key={current.id} data-testid={`triage-active-card-${current.id}`} data-exit={exiting ?? undefined} className="at-card weft-triage-front flex flex-col gap-3 p-3.5">
         <AssetStagePreview key={current.id} asset={current} />
         <div className="flex flex-wrap items-start justify-between gap-2 px-0.5">
           <div className="min-w-0 flex-1">

@@ -45,7 +45,7 @@ function PopoverPanel(props: ComposerPopoverConfig & { trigger: AgentComposerTri
       }`}
     >
       <span className="flex min-w-0 items-center gap-2">
-        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)]">
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-chip)] bg-[var(--bg-well)]">
           {renderSlashCommandIcon(item)}
         </span>
         <span className="min-w-0">
@@ -247,7 +247,7 @@ export function AgentMarkdownComposer({
                     onCompositionChange={c.setComposing} onCaretChange={c.setCaretPos}
                   />
                 ) : (
-                  <div data-testid={`agent-composer-block-editor-${blk.index}`} className="rounded-[8px] border border-[var(--line-strong)] bg-[var(--bg-canvas)]/70 p-2">
+                  <div data-testid={`agent-composer-block-editor-${blk.index}`} className="rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] p-2">
                     <textarea
                       ref={blockTextareaRef} autoFocus={c.isFocused} disabled={disabled}
                       rows={Math.max(2, Math.min(8, blk.raw.split('\n').length))} value={blk.raw}

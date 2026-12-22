@@ -77,6 +77,12 @@ export function formatAgentKind(kind: string, t: TranslatorFn): string {
   }
 }
 
+/** The three-to-four letter badge next to an agent's name. Product acronyms, so the same in every locale. */
+export function agentKindTag(kind: string): 'BYOK' | 'ACP' | 'CLI' {
+  if (kind === 'byok') return 'BYOK'
+  return kind === 'acp_stdio' || kind === 'acp_remote' ? 'ACP' : 'CLI'
+}
+
 export function formatSandboxMode(mode: string, t: TranslatorFn): string {
   switch (mode) {
     case 'read_only':

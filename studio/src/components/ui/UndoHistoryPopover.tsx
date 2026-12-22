@@ -353,7 +353,7 @@ export function UndoHistoryPopover() {
         <div
           data-testid="undo-history-popover"
           data-popover-open="true"
-          className="absolute right-0 top-full z-[80] mt-2 w-80 rounded-[var(--radius-card,14px)] border border-[var(--line-strong)] bg-[var(--bg-elevated)] p-2.5 text-xs shadow-[var(--shadow-popover)]"
+          className="absolute right-0 top-full z-[80] mt-2 w-80 weft-popover rounded-[var(--radius-card,14px)] p-2.5 text-xs"
         >
           <HistoryPanel
             readOnly={daemonReadonly}

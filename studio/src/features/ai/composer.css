@@ -7,11 +7,9 @@
   overflow-x: hidden;
   overscroll-behavior: contain;
   padding: 6px;
-  background: var(--bg-surface);
   color: var(--ink);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-card);
-  box-shadow: var(--shadow-float);
   font-size: var(--text-ui);
   line-height: var(--leading-ui);
 }
@@ -91,17 +89,27 @@
   display: grid;
   grid-template-columns: auto auto auto minmax(0, 1fr) auto;
   align-items: center;
-  padding-inline-start: 10px;
-  border-radius: var(--radius-stage);
-}
-.weft-thread-composer:focus-within {
-  box-shadow: 0 0 0 2px var(--focus-halo), var(--shadow-card);
 }
 .weft-thread-composer > .weft-composer { grid-column: 1 / -1; min-width: 0; }
+/* Both composers have a fixed second row. Press the key face without moving its target. */
+:is([data-testid="floating-input-row"], .weft-thread-composer) :is(
+  [data-testid$="-format-btn"], [data-agent-trigger-btn], [data-agent-model-picker] > button),
+:is([data-testid="floating-input-row"], .weft-thread-composer) > button:not(.weft-composer-send) {
+  height: 28px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control-sm);
+  color: var(--ink-2);
+  background: var(--key-face);
+  box-shadow: var(--keycap);
+}
+:is([data-testid="floating-input-row"], .weft-thread-composer) button:not(.weft-composer-send):is(:active:enabled, [aria-expanded=true]) {
+  box-shadow: var(--press);
+  background: var(--bg-active);
+  color: var(--ink);
+}
 .weft-thread-composer [data-agent-trigger-btn] {
   width: auto;
   padding: 0 6px;
-  border-radius: var(--radius-control-sm);
   gap: 4px;
 }
 .weft-thread-composer [data-agent-trigger-btn] span { font-size: var(--text-meta); }
@@ -110,8 +118,8 @@
   justify-self: end;
   max-width: min(100%, 108px);
 }
-.weft-thread-composer button[type="submit"] { grid-column: -2; justify-self: end; }
-@container (max-width: 269px) {
+.weft-thread-composer > .weft-composer-send { grid-column: -2; justify-self: end; }
+@container (max-width: 285px) {
   .weft-thread-composer [data-agent-trigger-btn] span { display: none; }
 }
 @container (max-width: 330px) {
@@ -128,9 +136,15 @@
 [data-testid="floating-input-row"] > .weft-composer { grid-column: 1 / -1; }
 [data-testid="floating-input-row"] > [data-agent-model-picker] { grid-column: 1 / 3; justify-self: start; }
 @media (pointer: coarse) {
-  .weft-mention-filter, .weft-mention-footer button { min-height: 35px; }
+  .weft-mention-filter, .weft-mention-footer button { min-height: 44px; }
   .weft-mention-footer > span, .weft-mention-footer kbd { display: none; }
-  .weft-thread-composer > button, [data-testid="floating-input-row"] > button { min-width: 34px; min-height: 34px; }
+  .weft-thread-composer > button, [data-testid="floating-input-row"] > button,
+  .weft-thread-composer :is([data-agent-model-picker] > button, [data-testid$="-format-btn"], [role="menuitemradio"]) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .weft-thread-composer [data-agent-trigger-btn] span { display: none; }
+  .weft-composer-send .weft-magnetic-face { min-height: 44px; }
   .weft-composer textarea, .weft-composer .weft-composer-mirror { font-size: 16px; line-height: 22px; }
 }
 .weft-bare-input[data-mirrored="true"] {
@@ -212,164 +226,107 @@
 }
 
 @layer components {
-  /* Tactile Atelier agent surfaces. Geometry stays owned by the existing composer layout. */
-  [data-testid="floating-agent-bar"],
-  .weft-thread-composer {
-    background: var(--bg-surface);
+  /* One composer. The floating bar and the drawer's composer are the same card: solid surface, one hairline, the same
+     quiet buttons. Geometry stays owned by the grids above; only the height it is held at differs. */
+  .weft-composer-card {
     border-color: var(--line-strong);
-    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-3);
+    background-image: var(--paper-face), var(--grain-url);
+    box-shadow: var(--shadow-float);
   }
 
-  [data-testid="floating-agent-bar"][data-drag-over="true"],
-  .weft-thread-composer[data-drag-over="true"] {
+  .weft-composer-card.weft-thread-composer {
+    box-shadow: var(--shadow-card-hover);
+  }
+
+  /* The text field is bare, so the card itself answers the focus: its hairline firms up. */
+  .weft-composer-card:has(textarea:focus) {
+    border-color: var(--line-control);
+  }
+
+  /* A drop is announced by the card's own line turning dashed; the overlay inside only carries the words. */
+  .weft-composer-card[data-drag-over="true"] {
     border-style: dashed;
     border-color: var(--signal);
-    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-3);
   }
 
-  [data-testid="floating-input-row"] {
-    position: relative;
-    padding-top: 3px;
-  }
-
-  [data-testid="floating-input-row"]::before {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto;
-    height: 1px;
-    background: var(--line);
-    pointer-events: none;
-  }
-
-  [data-testid="floating-input-row"] > button,
-  .weft-thread-composer > button,
-  [data-agent-trigger-btn] {
-    box-shadow: var(--deboss);
-  }
-
-  [data-testid="floating-input-row"] > button:not([data-testid="floating-agent-send"]),
-  .weft-thread-composer [data-agent-trigger-btn] {
+  /* Send is the only ink. With nothing to send it is a plain tone, not a faded slab. */
+  .weft-composer-send:disabled > .at-ink {
     color: var(--ink-3);
     background: var(--bg-well);
-    border: 1px solid var(--line);
-  }
-
-  [data-testid="floating-agent-send"] {
-    background: var(--accent);
-    color: var(--accent-fg);
-    box-shadow: var(--edge-hi), var(--lift-1);
-  }
-
-  [data-testid="floating-agent-send"] .weft-magnetic,
-  [data-testid="floating-agent-send"] > * {
-    border-radius: inherit;
-  }
-
-  [data-testid="floating-context-pill"],
-  [data-testid^="floating-entity-"] {
-    background: var(--bg-well);
-    border-color: var(--line);
     box-shadow: var(--deboss);
-  }
-
-  [data-testid="floating-drop-overlay"],
-  [data-testid$="-composer-drop-overlay"] {
-    border-style: dashed;
-    background: color-mix(in oklab, var(--bg-surface) 94%, var(--signal));
-    box-shadow: var(--edge-hi), var(--lift-2);
-  }
-
-  .weft-picker,
-  [data-testid="model-menu"],
-  [data-testid="entity-chip-preview"] {
-    background: var(--bg-surface);
-    border-color: var(--line-strong);
-    box-shadow: var(--edge-hi), var(--lift-3);
-  }
-
-  .weft-picker [role="option"][data-active="true"],
-  [data-testid="model-menu"] [role="option"][data-active="true"],
-  .weft-picker button:hover,
-  [data-testid="model-menu"] button:hover {
-    background: var(--bg-well);
-  }
-
-  .weft-mention-option[data-active="true"] {
-    box-shadow: var(--deboss);
-  }
-
-  .weft-composer [data-testid^="entity-pill-"],
-  .weft-composer [data-testid^="composer-entity-"] {
-    background: var(--bg-well);
-    border-color: var(--line-strong);
-    box-shadow: var(--deboss);
-    font-family: var(--font-mono);
-  }
-
-  [data-testid="history-share-strip"] {
-    position: relative;
-    background: var(--bg-surface);
-    border-color: var(--line);
-    box-shadow: var(--edge-hi), var(--lift-1);
-  }
-
-  [data-testid="history-share-strip"]::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 14px;
-    height: 14px;
-    border-bottom-left-radius: 4px;
-    background: linear-gradient(225deg, var(--bg-canvas) 0 50%, var(--bg-elevated) 50% 100%);
-    pointer-events: none;
-  }
-
-  [data-testid="floating-quick-intents"] > button,
-  [data-testid="agent-starter-prompts"] .weft-entry {
-    box-shadow: var(--lift-1);
-  }
-
-  [data-testid="floating-quick-intents"] > button:active,
-  [data-testid="agent-starter-prompts"] .weft-entry:active,
-  [data-agent-trigger-btn]:active,
-  [data-testid="floating-input-row"] > button:active {
-    box-shadow: var(--press);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    [data-testid="floating-agent-bar"],
-    .weft-thread-composer,
-    [data-testid="floating-quick-intents"] > button,
-    [data-testid="agent-starter-prompts"] .weft-entry {
-      transition: none;
-    }
-  }
-
-  :root[data-reduced-motion="true"] [data-testid="floating-agent-bar"],
-  :root[data-reduced-motion="true"] .weft-thread-composer {
-    transition: none;
-  }
-}
-
-@layer components {
-  /* Keep darkroom sheets legible against the canvas and make disabled ink remain a control. */
-  [data-testid="floating-agent-bar"],
-  .weft-thread-composer {
-    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-3), 0 0 0 1px color-mix(in oklab, var(--line-strong) 72%, var(--bg-canvas));
-  }
-
-  [data-testid="floating-agent-send"]:disabled {
-    opacity: 1;
-    color: color-mix(in oklab, var(--accent-fg) 62%, var(--ink-2));
-    background: color-mix(in oklab, var(--accent) 42%, var(--bg-well));
-    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-1);
   }
 
   [data-testid="floating-agent-input"]::placeholder,
   [data-testid="drawer-thread-input"]::placeholder,
   .weft-thread-composer textarea::placeholder {
-    color: var(--ink-2);
+    color: var(--ink-3);
     opacity: 1;
+  }
+
+  /* The row above the composer is only a line to lie on: it never paints. (An attribute prefix once matched this
+     wrapper together with its chips and turned the whole width into a grey bar.) */
+  [data-testid="floating-entity-island"],
+  [data-testid="drawer-entity-island"] {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+
+  /* What lies on it are small cards: context, `/skill` and `@` entities. */
+  .weft-context-chip {
+    height: 26px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+    background: var(--bg-surface);
+    box-shadow: var(--shadow-card);
+    color: var(--ink);
+  }
+
+  .weft-context-chip:hover {
+    border-color: var(--line-strong);
+  }
+
+  .weft-composer-drop {
+    background: color-mix(in oklab, var(--bg-surface) 94%, var(--signal));
+  }
+
+  /* Pickers, the model menu and the chip preview are the one floating sheet. */
+  .weft-picker,
+  [data-testid="model-menu"],
+  [data-testid="entity-chip-preview"] {
+    background: var(--bg-elevated);
+    border-color: var(--line-strong);
+    box-shadow: var(--shadow-float);
+  }
+
+  .weft-picker [role="option"][data-active="true"],
+  .weft-picker button:hover {
+    background: var(--bg-hover);
+  }
+
+  .weft-mention-footer button.weft-mention-commit:hover,
+  .weft-mention-filter[aria-pressed="true"]:hover {
+    background: var(--ink);
+  }
+
+  .weft-composer [data-testid^="entity-pill-"],
+  .weft-composer [data-testid^="composer-entity-"] {
+    background: var(--bg-well);
+    border-color: var(--line);
+    box-shadow: none;
+  }
+
+  [data-testid="history-share-strip"] {
+    background: var(--bg-surface);
+    border-color: var(--line-strong);
+    box-shadow: var(--shadow-card);
+  }
+
+  [data-testid="floating-quick-intents"] > button {
+    box-shadow: var(--shadow-card);
+  }
+
+  [data-testid="floating-quick-intents"] > button:active {
+    box-shadow: var(--press);
   }
 }

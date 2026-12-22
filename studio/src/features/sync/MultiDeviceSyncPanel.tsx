@@ -43,7 +43,7 @@ function DeviceCard({ runtime, readOnly }: { runtime: RuntimeInfoDTO; readOnly: 
   return (
     <Card title={t('sync.thisDevice')}>
       <div className="flex items-center gap-2.5">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-control-sm,8px)] border border-[var(--line)] bg-[var(--bg-well)] text-[var(--ink)]">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-control-sm,8px)] bg-[var(--bg-well)] text-[var(--ink)]">
           <Laptop size={16} strokeWidth={1.6} />
         </span>
         <strong className="truncate text-sm font-semibold text-[var(--ink)]">{runtime.device_name}</strong>
@@ -86,7 +86,7 @@ function PairCode({ pair }: { pair: PairingDTO }) {
     )
   }
   return (
-    <div className="rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-well)] p-3">
+    <div className="rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3">
       <div className="flex items-center justify-between gap-2">
         <div className="font-mono text-2xl font-semibold tracking-[0.22em] text-[var(--ink)] tabular-nums">
           {pair.pair_code}

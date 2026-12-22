@@ -4,16 +4,14 @@
 }
 
 @layer components {
+  /* What lies on a gallery card. The tile (`.at-card`) owns the frame; folds belong to the front face only. Every kind ends up with the same header, serif title and one-line footer. */
   .weft-doc-sheet {
     color: var(--ink);
     background: var(--bg-surface);
-    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-1);
   }
 
   .weft-doc-front {
-    background:
-      linear-gradient(135deg, color-mix(in oklab, var(--bg-surface) 92%, var(--bg-elevated)) 0%, transparent 24%),
-      var(--bg-surface);
+    background: var(--paper-face), var(--grain-url), var(--bg-surface);
   }
 
   .weft-doc-title {
@@ -24,60 +22,45 @@
 
   .weft-doc-body { color: var(--ink-2); }
 
+  /* The selection box sits just above the dog-ear. */
+  .weft-doc-front.at-fold {
+    --fold-size: clamp(14px, 7cqw, 22px);
+  }
+
   .weft-doc-meta {
-    border-top: 1px solid var(--line);
-    padding-top: 7px;
+    border-top: 1px solid var(--line-strong);
+    padding-top: 9px;
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
-    letter-spacing: 0.025em;
+    letter-spacing: 0.02em;
   }
 
-  .weft-media-mat {
-    padding: 6px;
-    border-radius: inherit;
-    background: var(--bg-surface);
+  /* The player on an audio card: a window like a picture's, in the well tone or a breath of the cover's colour. */
+  .weft-doc-window {
+    box-shadow: var(--deboss);
+    background: var(--audio-tint, var(--bg-well));
   }
 
-  .weft-media-tile {
-    border: 0;
-    box-shadow: none;
+  /* A small tile keeps the same mat, one step finer. */
+  [data-density='compact'] .at-mat {
+    --mat: 4px;
   }
 
-  .weft-media-tile:hover {
-    border: 0;
-    box-shadow: none;
-  }
-
-  .weft-media-tile[data-selected='true'] .weft-media-mat {
-    box-shadow: 0 0 0 2px var(--signal), var(--edge-hi), var(--edge-lo), var(--lift-1);
-  }
-
-  .weft-media-mat > :where(img, video, canvas, picture, .weft-media-placeholder) {
-    border-radius: calc(var(--radius-card) - 6px);
-  }
-
-  .weft-media-placeholder {
-    background: linear-gradient(135deg, color-mix(in oklab, var(--bg-well) 75%, var(--bg-surface)), var(--bg-well));
-  }
-
-  .weft-card-interactive[data-selected='true']::after {
-    content: '';
-    position: absolute;
-    inset: 6px 6px auto auto;
-    width: 10px;
-    height: 10px;
-    z-index: 22;
-    border-top: 2px solid var(--signal);
-    border-right: 2px solid var(--signal);
-    pointer-events: none;
+  /* Hover tools on a card: a small raised pill, not a floating panel. */
+  .weft-card-tools {
+    border: 1px solid var(--line);
+    background: var(--bg-elevated);
+    box-shadow: var(--shadow-card-hover);
   }
 
   .weft-media-caption {
     min-width: 0;
   }
 
+  /* 1px of air keeps the stage dot's ring inside the clip. */
   .weft-media-caption > :first-child {
     min-width: 0;
+    padding: 1px;
     overflow: hidden;
   }
 
@@ -133,39 +116,81 @@
     padding-block: 8px;
   }
 
+  /* A narrow thumbnail keeps the entire tool strip within its own edge. */
+  @media (max-width: 767px) {
+    [data-asset-tile] .weft-tile-commands {
+      max-width: calc(100% - 20px);
+    }
+    [data-asset-tile] .weft-card-tools {
+      max-width: 100%;
+      overflow-x: auto;
+      scrollbar-width: none;
+      scroll-snap-type: inline proximity;
+    }
+    [data-asset-tile] .weft-card-tools button { flex: none; scroll-snap-align: start; }
+    [data-asset-tile] .weft-card-tools button:focus-visible { outline-offset: -3px; }
+  }
+
+  /* Audio is an ordinary card. Its stripe is gone; the class only names it. */
   .weft-audio-sleeve {
-    position: relative;
-    background:
-      linear-gradient(90deg, color-mix(in oklab, var(--signal) 24%, var(--bg-surface)) 0 4px, transparent 4px),
-      var(--bg-surface);
-  }
-
-  .weft-audio-sleeve::before {
-    content: '';
-    position: absolute;
-    inset: 0 auto 0 0;
-    width: 5px;
-    background: linear-gradient(to right, var(--signal), color-mix(in oklab, var(--signal) 58%, var(--bg-surface)));
-    opacity: 0.92;
-    pointer-events: none;
-  }
-
-  .weft-audio-sleeve svg rect {
-    stroke: color-mix(in oklab, var(--ink) 16%, transparent);
-    stroke-width: 0.35px;
-  }
-
-  .weft-deck-card {
-    border-color: var(--line);
     background: var(--bg-surface);
   }
+}
+
+.weft-doc-back {
+  display: flex;
+  flex-direction: column;
+  background: var(--paper-face), var(--grain-url), var(--bg-surface);
+  color: var(--ink-2);
+  padding: 6px 12px 10px;
+}
+
+.weft-reverse-actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 4px;
+  font: 500 11px/1.4 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.weft-reverse-actions > span { flex: 1; }
+.weft-reverse-actions button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px;
+  border-radius: var(--radius-control-sm);
+  cursor: pointer;
+  color: var(--ink);
+}
+.weft-reverse-actions button:is(:hover, :focus-visible) { background: var(--bg-well); }
+.weft-reverse-actions button:active { box-shadow: var(--deboss); }
+.weft-reverse-body {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  padding: 6px 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+@container doc-sheet (width < 254px) {
+  .weft-reverse-actions button span { display: none; }
+  .weft-doc-back { padding: 2px 8px 4px; }
+  .weft-reverse-actions { padding-bottom: 0; gap: 0; }
 }
 
 .weft-doc-front {
   display: flex;
   flex-direction: column;
-  gap: clamp(6px, 4cqh, 12px);
-  padding: clamp(12px, 6cqw, 24px);
+  gap: clamp(6px, 4cqh, 10px);
+  padding: 14px 16px 13px;
   overflow: hidden;
 }
 
@@ -193,20 +218,24 @@
   flex: none;
   align-items: center;
   gap: 10px;
-  padding-right: 18px;
+  padding-right: 24px;
   font-size: 11px;
   line-height: 1.5;
 }
 
+@container doc-sheet (width < 190px) {
+  .weft-reverse-actions > span > span { display: none; }
+}
+
 @container doc-sheet (height < 190px) {
-  .weft-doc-front { gap: 5px; padding: 10px 12px; }
+  .weft-doc-front { gap: 5px; padding: 10px 12px 9px; }
   .weft-doc-title { font-size: 14px; }
   .weft-doc-body { font-size: 12px; }
   .weft-doc-meta { font-size: 10px; }
 }
 
 @container doc-sheet (height < 156px) {
-  .weft-doc-meta:not(:has(button)) { display: none; }
+  .weft-doc-meta:not([data-lead]) { display: none; }
   .weft-doc-title { -webkit-line-clamp: 1; }
 }
 
@@ -235,28 +264,21 @@
   max-height: round(down, 100cqh, 1lh);
 }
 
-/* Specimen deck cards: quiet elevation without cursor glow or inner borders. */
-.weft-deck-card {
-  box-shadow: var(--shadow-card);
+/* The back has its own controls and must remain readable under the pointer. */
+[data-asset-tile]:has(.weft-flip-card[data-flipped="true"]) > :is(.weft-tile-check, .weft-tile-commands) {
+  visibility: hidden;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .weft-deck-card:hover {
-    box-shadow: var(--shadow-card-hover);
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-reduced-motion="true"]) .weft-deck-card {
-    transition:
-      transform var(--dur-popover) var(--ease-spring),
-      border-color var(--dur-micro) var(--ease-spring),
-      box-shadow var(--dur-popover) var(--ease-spring);
+/* No pointer to reveal them with: the topics take the date's place and the line stays still. */
+@media (hover: none) {
+  /* A tap also triggers :hover on some phones. Keep the keyboard path available. */
+  [data-asset-tile] .weft-tile-commands:not(:focus-within) {
+    opacity: 0;
+    pointer-events: none;
   }
 
-  @media (hover: hover) and (pointer: fine) {
-    :root:not([data-reduced-motion="true"]) .weft-deck-card:hover {
-      transform: translateY(-2px);
-    }
-  }
+  .weft-card-foot:has(> :nth-child(2)) { display: flex; align-items: center; gap: 4px; }
+  .weft-card-foot:has(> :nth-child(2)) > :first-child { flex: none; opacity: 1; }
+  .weft-card-foot:has(> :nth-child(2)) > :first-child time { display: none; }
+  .weft-card-foot > :nth-child(2) { position: static; min-width: 0; flex: 1; opacity: 1; overflow: hidden; }
 }

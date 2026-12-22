@@ -132,7 +132,7 @@ export function LiveEventFeedCard() {
   return (
     <div
       data-testid="live-event-feed-card"
-      className="flex flex-col rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]"
+      className="flex flex-col at-card at-bound at-ledger"
     >
       <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2.5">
         <div className="flex items-center gap-2">
@@ -143,7 +143,7 @@ export function LiveEventFeedCard() {
           <span className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[10px] text-[var(--ink-2)]">
             <span
               className={`h-1.5 w-1.5 rounded-full ${
-                sseConnected ? 'bg-[var(--ok)] animate-pulse' : 'bg-[var(--ink-3)]/50'
+                sseConnected ? 'bg-[var(--ok)]' : 'bg-[var(--ink-3)]/50'
               }`}
             />
             <span>{sseConnected ? t('rules.liveListening') : t('rules.liveIdle')}</span>

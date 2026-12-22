@@ -881,8 +881,9 @@ func toPrototypeDTO(p domain.Prototype) apitypes.PrototypeDTO {
 	for _, sc := range p.Screens {
 		screens = append(screens, toPrototypeScreenDTO(sc))
 	}
+	cleanTitle, cleanSummary := prototype.SanitizePrototypeDisplay(p.Title, p.Summary)
 	return apitypes.PrototypeDTO{
-		ID: p.ID, Slug: p.Slug, Title: p.Title, Summary: p.Summary,
+		ID: p.ID, Slug: p.Slug, Title: cleanTitle, Summary: cleanSummary,
 		ArtifactKind: string(p.ArtifactKind), DeviceType: string(p.DeviceType),
 		DesignSystemID: p.DesignSystemID, ProjectID: p.ProjectID, TopicID: p.TopicID,
 		CanvasBoardID: p.CanvasBoardID, EntryScreenID: p.EntryScreenID,

@@ -47,7 +47,7 @@ export function CanvasMountAssetModal({
         role="dialog"
         aria-modal="true"
         data-testid="canvas-mount-asset-modal"
-        className="w-full max-w-md overflow-hidden rounded-[16px] border border-[var(--line-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-float)]"
+        className="w-full max-w-md overflow-hidden weft-popover rounded-[var(--radius-card)]"
       >
         <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-3">
           <h3 className="text-xs font-semibold text-[var(--ink)]">
@@ -64,7 +64,7 @@ export function CanvasMountAssetModal({
         </div>
 
         <div className="p-3">
-          <div className="mb-2.5 flex h-8 items-center gap-2 rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 focus-within:border-[var(--line-strong)]">
+          <div className="mb-2.5 flex h-8 items-center gap-2 weft-field rounded-[var(--radius-control-sm)] px-2.5">
             <Search className="h-3.5 w-3.5 text-[var(--ink-3)]" />
             <input
               autoFocus
@@ -72,7 +72,7 @@ export function CanvasMountAssetModal({
               onChange={(e) => setQuery(e.target.value)}
               data-testid="canvas-mount-asset-search"
               placeholder={st('canvas.mountAssetSearch')}
-              className="min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+              className="weft-bare-input min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] outline-none"
             />
           </div>
 

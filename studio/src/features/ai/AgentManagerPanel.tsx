@@ -234,7 +234,7 @@ export function AgentManagerPanel() {
   }
 
   return (
-    <div data-testid="agent-manager-panel" className="l8-ai-module space-y-4 text-xs">
+    <div data-testid="agent-manager-panel" className="space-y-4 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="font-semibold text-[var(--ink)]">{t('agentMgr.title')}</div>
@@ -260,7 +260,7 @@ export function AgentManagerPanel() {
       </div>
 
       {discovered.length > 0 && (
-        <div className="rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4">
+        <div className="at-card at-bound p-4">
           <div className="mb-2.5 text-[11px] font-semibold text-[var(--ink)]">
             {t('agentMgr.discoveredTitle')}
           </div>
@@ -269,7 +269,7 @@ export function AgentManagerPanel() {
               <div
                 key={cli.slug}
                 data-testid={`discovered-cli-${cli.slug}`}
-                className="flex items-center justify-between gap-2 rounded-[11px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2.5"
+                className="flex items-center justify-between gap-2 rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-2.5"
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 font-medium text-[var(--ink)]">
@@ -305,7 +305,7 @@ export function AgentManagerPanel() {
             action={{ label: t('ai.retryData'), onClick: () => void agentsQuery.refetch() }}
           />
         ) : agents.length === 0 ? (
-          <div className="rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-6 text-center text-xs text-[var(--ink-3)]">
+          <div className="at-card p-6 text-center text-xs text-[var(--ink-3)]">
             {t('agentMgr.empty')}
           </div>
         ) : (

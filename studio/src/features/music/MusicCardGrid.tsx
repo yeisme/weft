@@ -70,7 +70,7 @@ export function MusicCardGrid({ entities, index, onOpen, onPlay, onQuote }: Musi
           const role = dominantRoleForTracks(tracks)
           const leadPeaks = tracks[0]?.waveform_peaks ?? []
           return (
-            <li key={`${entity.kind}-${item.id}`} className="group relative at-paper at-press">
+            <li key={`${entity.kind}-${item.id}`} className="group relative">
               <button
                 type="button"
                 data-testid={`music-card-${item.id}`}
@@ -79,7 +79,7 @@ export function MusicCardGrid({ entities, index, onOpen, onPlay, onQuote }: Musi
                 style={tonalStyle(item.accent_color)}
                 className="block w-full text-left"
               >
-                <span className="music-cover relative block aspect-square w-full overflow-hidden rounded-[20px] shadow-[var(--shadow-card)] transition-transform duration-300 group-hover:-translate-y-0.5">
+                <span className="music-cover at-card at-mat relative block aspect-square w-full overflow-hidden">
                   <MusicCoverArt
                     bare
                     coverUrl={item.cover_url}
@@ -122,7 +122,7 @@ export function MusicCardGrid({ entities, index, onOpen, onPlay, onQuote }: Musi
                     data-testid={`music-card-quote-${item.id}`}
                     aria-label={`${tM18('quoteToDoc')}: ${item.name}`}
                     onClick={() => handleQuote(entity)}
-                    className="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/70 text-white shadow-[var(--shadow-card)] backdrop-blur-xs transition-[transform,scale,opacity] duration-[var(--dur-micro)] ease-[var(--ease-spring)] hover:scale-105 hover:bg-black/85 focus-visible:opacity-100 active:scale-95 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
+                    className="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/70 text-white shadow-[var(--shadow-card)] backdrop-blur-xs transition-[transform,scale,opacity] duration-[var(--dur-micro)] ease-[var(--ease-spring)] hover:bg-black/85 focus-visible:opacity-100 active:scale-95 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
                   >
                     <AtSign className="h-3.5 w-3.5" />
                   </button>
@@ -131,7 +131,7 @@ export function MusicCardGrid({ entities, index, onOpen, onPlay, onQuote }: Musi
                   type="button"
                   aria-label={`${t('play')} ${item.name}`}
                   onClick={() => onPlay(entity)}
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--ink)] shadow-[var(--shadow-float)] transition-[transform,scale,opacity] duration-[var(--dur-micro)] ease-[var(--ease-spring)] hover:scale-105 focus-visible:opacity-100 active:scale-95 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--ink)] shadow-[var(--shadow-float)] transition-[transform,scale,opacity] duration-[var(--dur-micro)] ease-[var(--ease-spring)] focus-visible:opacity-100 active:scale-95 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
                 >
                   <Play className="ml-0.5 h-4 w-4 fill-current" />
                 </button>

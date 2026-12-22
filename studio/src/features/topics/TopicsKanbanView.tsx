@@ -50,7 +50,7 @@ export function TopicsKanbanView({
             <section
               key={key}
               data-testid={`topics-lane-${key}`}
-              className="at-topic-tray flex min-h-[260px] flex-col rounded-[14px] border border-[var(--line)] bg-[var(--bg-well)]/60 p-3"
+              className="at-tray flex min-h-[260px] flex-col p-3"
             >
               <div className="mb-3 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--ink)]">
@@ -70,7 +70,7 @@ export function TopicsKanbanView({
                       type="button"
                       data-testid={`topics-kanban-card-${topic.id}`}
                       onClick={() => onOpenTopic(topic.id)}
-                      className="at-topic-folder at-paper at-press group w-full rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] p-3 text-left transition-transform duration-[var(--dur-micro)] ease-[var(--ease-spring)] hover:-translate-y-0.5 hover:border-[var(--line-strong)] hover:shadow-[var(--shadow-card-hover)] motion-reduce:hover:translate-y-0 cursor-pointer"
+                      className="at-card at-stack at-press weft-card-interactive group w-full p-3 text-left cursor-pointer"
                     >
                       <div className="flex items-center gap-2">
                         <span
@@ -78,7 +78,7 @@ export function TopicsKanbanView({
                           className="h-2.5 w-2.5 shrink-0 rounded-full"
                           style={{ backgroundColor: topic.color || 'var(--signal)' }}
                         />
-                        <span className="truncate text-xs font-semibold text-[var(--ink)]">{topic.name}</span>
+                        <span className="truncate font-serif text-[13px] font-semibold text-[var(--ink)]">{topic.name}</span>
                       </div>
                       {topic.description && (
                         <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-[var(--ink-2)]">
@@ -113,7 +113,7 @@ export function TopicsKanbanView({
                   )
                 })}
                 {laneTopics.length === 0 && (
-                  <div className="rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)]/50 p-4 text-center text-[11px] text-[var(--ink-3)]">
+                  <div className="p-4 text-center text-[11px] text-[var(--ink-3)]">
                     {zh ? '当前泳道暂无话题' : 'No topics in this lane'}
                   </div>
                 )}
@@ -123,7 +123,7 @@ export function TopicsKanbanView({
                 <button
                   type="button"
                   onClick={onCreateTopic}
-                  className="mt-3 inline-flex w-full items-center justify-center gap-1 rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] py-1.5 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
+                  className="mt-3 inline-flex w-full items-center justify-center gap-1 rounded-[var(--radius-control)] py-1.5 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
                 >
                   <Plus className="h-3 w-3" />
                   <span>{zh ? '新建话题' : 'New Topic'}</span>

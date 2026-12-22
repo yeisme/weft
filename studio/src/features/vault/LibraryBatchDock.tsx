@@ -125,11 +125,11 @@ export function LibraryBatchDock({
 
   if (count < 2) return null
 
-  const pillBtn =
-    'inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors cursor-pointer'
-  const idleBtn = `${pillBtn} text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]`
+  const dockBtn =
+    'inline-flex min-h-7 items-center gap-1 rounded-[var(--radius-control-sm)] px-2.5 text-[11px] font-medium transition-colors cursor-pointer'
+  const idleBtn = `${dockBtn} text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]`
   const tabBtn = (active: boolean) =>
-    `${pillBtn} ${active ? 'bg-[var(--bg-active)] text-[var(--ink)]' : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'}`
+    `${dockBtn} ${active ? 'bg-[var(--bg-active)] text-[var(--ink)]' : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'}`
   const togglePop = (next: Exclude<DockPopover, null>) => {
     setConfirmDelete(false)
     setOpenPopover((curr) => (curr === next ? null : next))
@@ -199,7 +199,7 @@ export function LibraryBatchDock({
   }
 
   const popCls =
-    'absolute bottom-full left-0 z-[80] mb-2 rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-float)]'
+    'absolute bottom-full left-0 z-[80] mb-2 weft-popover rounded-[var(--radius-card)]'
 
   return (
     <div className={`pointer-events-none absolute inset-x-0 flex justify-center px-4 ${batchDock.className}`}>
@@ -208,13 +208,13 @@ export function LibraryBatchDock({
         data-testid="library-batch-dock"
         data-offset={batchDock.offset}
         data-settled={justSettled ? 'true' : undefined}
-        className={`pointer-events-auto weft-dynamic-pill at-float relative flex flex-wrap items-center gap-1.5 px-3 py-1.5 text-xs ${
+        className={`pointer-events-auto at-card at-float weft-batch-dock relative flex flex-wrap items-center gap-1.5 px-3 py-1.5 text-xs ${
           justSettled ? 'ring-1 ring-[var(--signal-border)]' : ''
         }`}
       >
         <span
           data-testid="batch-dock-count"
-          className="inline-flex items-center rounded-full bg-[var(--bg-well)] px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--ink)]"
+          className="inline-flex items-center justify-center rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--ink)]"
         >
           {t('library.selectedCount', { count })}
         </span>
@@ -238,7 +238,7 @@ export function LibraryBatchDock({
               <input
                 autoFocus data-testid="batch-dock-tag-input" value={tagDraft}
                 onChange={(e) => setTagDraft(e.target.value)} placeholder={t('library.batchTagPlaceholder')}
-                className="h-7 min-w-0 flex-1 rounded-[7px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2 text-[11px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+                className="h-7 min-w-0 flex-1 weft-field rounded-[var(--radius-control-sm)] px-2 text-[11px] placeholder:text-[var(--ink-3)]"
               />
               <button type="submit" data-testid="batch-dock-tag-apply" disabled={!tagDraft.trim()} className="h-7 shrink-0 rounded-[7px] bg-[var(--accent)] px-2.5 text-[11px] font-medium text-[var(--accent-fg)] disabled:opacity-40 cursor-pointer">
                 {t('library.batchTagSubmit')}
@@ -309,7 +309,7 @@ export function LibraryBatchDock({
         <button
           type="button" data-testid="batch-dock-canvas-btn" disabled={sending}
           onClick={() => { setOpenPopover(null); setConfirmDelete(false); void sendToCanvas(selectedAssets) }}
-          className={`${pillBtn} text-[var(--signal)] hover:bg-[var(--signal-bg)] disabled:opacity-45`}
+          className={`${dockBtn} text-[var(--signal)] hover:bg-[var(--signal-bg)] disabled:opacity-45`}
         >
           {sending ? <Loader2 className="h-3 w-3 animate-spin" /> : <LayoutGrid className="h-3 w-3" />}
           <span>{t('library.batchSendToCanvas')}</span>
@@ -324,7 +324,7 @@ export function LibraryBatchDock({
         <button
           type="button" data-testid="batch-dock-delete-btn" aria-label={t('library.batchDeleteUndoHint')}
           onClick={() => void handleDeleteClick()}
-          className={`${pillBtn} ${confirmDelete ? 'bg-[var(--danger)] text-[var(--accent-fg)]' : 'text-[var(--danger)] hover:bg-[var(--danger-bg)]'}`}
+          className={`${dockBtn} ${confirmDelete ? 'bg-[var(--danger)] text-[var(--accent-fg)]' : 'text-[var(--danger)] hover:bg-[var(--danger-bg)]'}`}
         >
           <Trash2 className="h-3 w-3" />
           <span>{confirmDelete ? t('library.batchDeleteConfirm', { count }) : t('library.batchDeleteBtn')}</span>
@@ -332,9 +332,9 @@ export function LibraryBatchDock({
 
         <button
           type="button" data-testid="batch-dock-clear-btn" aria-label={t('library.deselect')} onClick={onClearSelection}
-          className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+          className={`${dockBtn} text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]`}
         >
-          <X className="h-3.5 w-3.5" /><span className="hidden sm:inline">{t('library.deselect')}</span>
+          <X className="h-3.5 w-3.5" /><span>{t('library.deselect')}</span>
         </button>
       </div>
     </div>

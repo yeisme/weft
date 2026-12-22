@@ -27,7 +27,7 @@ export function ContextBudgetMeter({
     <div
       data-testid="context-budget-meter"
       style={{ '--budget-ratio': Math.min(1, tokens / TOKEN_BUDGET_WARN) } as CSSProperties}
-      className={`at-well mt-1 flex items-center gap-2 font-mono text-[10px] tabular-nums ${
+      className={`mt-1 flex items-center gap-2 font-mono text-[10px] tabular-nums ${
         nearLimit ? 'text-[var(--star)]' : 'text-[var(--ink-3)]'
       } ${className}`}
     >

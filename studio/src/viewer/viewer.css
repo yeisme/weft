@@ -1,8 +1,19 @@
+@import "../styles/atelier.css";
+@import "../styles/paperTokens.css";
 @layer components {
   :root { font-family: var(--font-sans); color: var(--ink); background: var(--bg-shell); }
-  .viewer-shell { min-height: 100dvh; background: var(--bg-shell); color: var(--ink); }
-  .viewer-card { width: min(100%, 560px); padding: 36px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--bg-surface); box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-2); }
-  .viewer-actions { display: flex; justify-content: flex-end; }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; padding: clamp(12px, 5vw, 64px) clamp(12px, 4vw, 36px); min-height: 100dvh; background-image: var(--grain-url); }
+  .viewer-card { --binding-space: clamp(24px, 5vw, 48px); width: min(100%, 680px); margin: 0 auto; padding: clamp(22px, 5vw, 48px); overflow-wrap: anywhere; }
+  .viewer-card h1 { margin-top: 0; font: 600 clamp(24px, 4vw, 36px)/1.32 var(--font-serif); text-wrap: balance; }
+  .viewer-card button, .viewer-card input { min-width: 44px; min-height: 44px; font: 500 14px/1.4 var(--font-sans); border-radius: var(--radius-control); }
+  .viewer-card button { cursor: pointer; padding-inline: 14px; border: 1px solid var(--line-strong); background: var(--bg-surface); box-shadow: var(--keycap); color: var(--ink); }
+  .viewer-unlock button { color: var(--accent-fg); background: var(--accent); box-shadow: var(--keycap-ink); }
+  .viewer-card button:enabled:active { box-shadow: var(--press); }
+  .viewer-card button:disabled { opacity: .65; cursor: default; }
+  .viewer-card input { width: 100%; padding: 8px 12px; background: var(--bg-well); box-shadow: var(--deboss); border: 1px solid var(--line-control); color: var(--ink); }
+  .viewer-card :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+  .viewer-actions { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
   .viewer-kicker { letter-spacing: .16em; font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
   .viewer-summary { color: var(--ink-2); line-height: 1.6; }
   .viewer-unlock { display: grid; gap: 12px; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }

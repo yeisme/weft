@@ -1,12 +1,8 @@
+import { useI18n } from '../../i18n'
 import { ExternalLink, Image as ImageIcon, Lock } from 'lucide-react'
 import type { AssetDTO } from '../../api/types.gen'
 
-function thumbUrlFor(assetId: string, hostKind: 'browser' | 'mygo'): string {
-  const id = encodeURIComponent(assetId)
-  return hostKind === 'mygo'
-    ? `/media/${id}/thumb256`
-    : `/api/v1/vault/assets/${id}/content?variant=thumb256`
-}
+import { CapsuleThumbnail } from './CapsuleThumbnail'
 
 interface CapsuleResultRowProps {
   asset: AssetDTO
@@ -27,6 +23,8 @@ export function CapsuleResultRow({
   onCopyAsset,
   onOpenMain,
 }: CapsuleResultRowProps) {
+  const { t, locale } = useI18n()
+  const zh = locale === 'zh-CN'
   const isRestricted = asset.sensitivity === 'restricted'
   const route = `/library?asset=${encodeURIComponent(asset.id)}`
 
@@ -34,7 +32,7 @@ export function CapsuleResultRow({
     <div
       data-testid={`capsule-item-${asset.id}`}
       onMouseEnter={onHover}
-      className={`flex items-center gap-2 rounded-[6px] p-1.5 transition-colors ${
+      className={`weft-capsule-row flex items-center gap-2 p-1.5 transition-colors ${
         active ? 'bg-[var(--bg-active)]' : 'hover:bg-[var(--bg-hover)]'
       }`}
     >
@@ -49,11 +47,7 @@ export function CapsuleResultRow({
         </div>
       ) : (
         <div className="h-8 w-8 shrink-0 overflow-hidden rounded-[5px] border border-[var(--line)] weft-checkerboard">
-          <img
-            src={thumbUrlFor(asset.id, hostKind)}
-            alt={asset.title || asset.id}
-            className="h-full w-full object-cover"
-          />
+          <CapsuleThumbnail asset={asset} hostKind={hostKind} />
         </div>
       )}
 
@@ -64,12 +58,12 @@ export function CapsuleResultRow({
           </span>
           {isRestricted && (
             <span className="rounded-[3px] bg-[var(--star-bg)] px-1 py-0.2 text-[9px] font-medium text-[var(--star)]">
-              Restricted
+              {zh ? '受限' : 'Restricted'}
             </span>
           )}
         </div>
         <div className="truncate font-mono text-[10px] text-[var(--ink-3)]">
-          {asset.stage} · {asset.source_type}
+          {t(`stage.${asset.stage}`)} · {t(`source.${asset.source_type}`)}
         </div>
       </button>
 

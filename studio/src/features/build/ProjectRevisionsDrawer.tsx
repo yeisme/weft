@@ -200,7 +200,7 @@ export function ProjectRevisionsDrawer({ open, projectId, readOnly = false, curr
 
         {revisions.length > 0 && (
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-1.5">
-            <div role="group" aria-label={dt('revisionViewLabel')} className="inline-flex items-center gap-0.5 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--bg-well)] p-0.5">
+            <div role="group" aria-label={dt('revisionViewLabel')} className="inline-flex items-center gap-0.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-0.5">
               {(['rendered', 'diff'] as const).map((v) => (
                 <button
                   key={v}

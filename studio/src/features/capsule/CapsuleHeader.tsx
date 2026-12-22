@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n'
 import {
   ClipboardPaste,
   Code2,
@@ -8,7 +9,6 @@ import {
   Pin,
   PinOff,
   Pipette,
-  Sparkles,
   X,
 } from 'lucide-react'
 import type { ClipboardInspection, DeepLinkCapturePayload } from '../../host'
@@ -50,6 +50,7 @@ export function CapsuleHeader({
   onFindSimilarColor,
   onDismissClip,
 }: CapsuleHeaderProps) {
+  const zh = useI18n().locale === 'zh-CN'
   return (
     <>
       <div
@@ -64,13 +65,13 @@ export function CapsuleHeader({
             role="tablist"
             aria-label="Capsule modes"
             style={{ ['--app-region' as string]: 'no-drag' }}
-            className="flex items-center rounded-[7px] bg-[var(--bg-well)] p-0.5 text-[11px]"
+            className="at-well flex items-center rounded-[var(--radius-control-sm)] p-0.5 text-[11px]"
           >
             {(
               [
-                ['search', 'Search'],
-                ['drop', 'Drop'],
-                ['recent', 'Recent'],
+                ['search', zh ? '搜索' : 'Search'],
+                ['drop', zh ? '暂存' : 'Drop'],
+                ['recent', zh ? '最近' : 'Recent'],
               ] as const
             ).map(([modeId, label]) => (
               <button
@@ -82,7 +83,7 @@ export function CapsuleHeader({
                 onClick={() => onSwitchTab(modeId)}
                 className={`cursor-pointer rounded-[5px] px-2 py-0.5 font-medium transition-colors ${
                   tab === modeId
-                    ? 'bg-[var(--bg-surface)] text-[var(--ink)] shadow-[var(--shadow-card)]'
+                    ? 'bg-[var(--bg-surface)] text-[var(--ink)] shadow-[var(--keycap)]'
                     : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
                 }`}
               >
@@ -143,7 +144,7 @@ export function CapsuleHeader({
           className="flex items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--signal-bg)] px-2.5 py-1.5 text-[11px]"
         >
           <span className="min-w-0 flex-1 truncate text-[var(--ink)]">
-            Save {pendingDeepLink.kind}: {pendingDeepLink.url || pendingDeepLink.text}
+            {zh ? '保存' : 'Save'} {pendingDeepLink.kind} · {pendingDeepLink.url || pendingDeepLink.text}
           </span>
           <div className="flex shrink-0 items-center gap-1">
             <button
@@ -151,7 +152,7 @@ export function CapsuleHeader({
               onClick={onConfirmDeepLink}
               className="cursor-pointer rounded-[5px] bg-[var(--accent)] px-2 py-0.5 text-[10px] font-medium text-[var(--accent-fg)]"
             >
-              Save
+              {zh ? '保存' : 'Save'}
             </button>
             <button
               type="button"
@@ -194,7 +195,7 @@ export function CapsuleHeader({
               onClick={() => onFindSimilarColor(clipHint.colorHex!)}
               className="cursor-pointer rounded-[5px] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ink)] hover:bg-[var(--bg-hover)]"
             >
-              Similar
+              {zh ? '相近色' : 'Similar'}
             </button>
           )}
           <button
@@ -203,8 +204,7 @@ export function CapsuleHeader({
             onClick={() => onSaveClipboard(clipHint)}
             className="inline-flex cursor-pointer items-center gap-0.5 rounded-[5px] bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-fg)]"
           >
-            <Sparkles className="h-2.5 w-2.5" />
-            Save
+            {zh ? '保存' : 'Save'}
           </button>
           <button
             type="button"

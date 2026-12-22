@@ -179,13 +179,13 @@ export function DeployProviderCard({
   return (
     <article
       data-testid={`deploy-provider-card-${status.provider}`}
-      className="weft-card flex flex-col justify-between gap-3.5 rounded-[16px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
+      className="at-card flex flex-col justify-between gap-3.5 p-4"
     >
       <div className="space-y-3">
         {/* Header: Brand Mark + Title + Connection Status */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] text-[var(--ink)]">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] text-[var(--ink)]">
               {status.provider === 'vercel' ? (
                 <Triangle className="h-3.5 w-3.5 fill-current" />
               ) : (
@@ -287,7 +287,7 @@ export function DeployProviderCard({
         {cliResult && (
           <div
             data-testid={`deploy-cli-panel-${status.provider}`}
-            className="space-y-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-canvas)] p-3 text-xs"
+            className="space-y-2 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3 text-xs"
           >
             <div className="font-medium text-[var(--ink)]">{t('deploy.cliLoginTitle')}</div>
             {cliResult.login_url ? (
@@ -325,7 +325,7 @@ export function DeployProviderCard({
                 <p className="text-[11px] leading-relaxed text-[var(--ink-2)]">
                   {cliResult.message || t('deploy.cliInstallHint')}
                 </p>
-                <div className="flex items-center justify-between gap-2 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 py-1.5">
+                <div className="flex items-center justify-between gap-2 rounded-[var(--radius-control-sm)] bg-[var(--bg-surface)] px-2.5 py-1.5">
                   <code className="flex items-center gap-1.5 truncate font-mono text-[11px] text-[var(--ink)]">
                     <Terminal className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />
                     <span className="truncate">{commandHint}</span>
@@ -352,7 +352,7 @@ export function DeployProviderCard({
           <form
             data-testid={`deploy-token-form-${status.provider}`}
             onSubmit={(e) => void handleConnectToken(e)}
-            className="space-y-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-canvas)] p-3"
+            className="space-y-2 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3"
           >
             <div className="flex items-center justify-between gap-2">
               <a
@@ -373,7 +373,7 @@ export function DeployProviderCard({
                 value={tokenValue}
                 onChange={(e) => setTokenValue(e.target.value)}
                 placeholder={t('deploy.tokenInputPlaceholder')}
-                className="h-8 min-w-0 flex-1 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 font-mono text-xs text-[var(--ink)] placeholder:font-sans placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+                className="h-8 min-w-0 flex-1 weft-field rounded-[var(--radius-control-sm)] px-2.5 font-mono text-xs placeholder:font-sans placeholder:text-[var(--ink-3)]"
               />
               <Button
                 type="submit"

@@ -164,6 +164,9 @@ describe('Session-scoped live turns', () => {
     expect(document.body.textContent).not.toMatch(/weft:\/\/|<p>|bad\(\)/)
     const emit = (type: string, data: object) => act(() => handleSSEPayload(type, JSON.stringify({ session_id: 's', ...data }), qc))
     emit('agent.chunk', { kind: 'step', step_id: 'load', step_label: 'Load context', step_status: 'running' })
+    const detail = await screen.findByRole('button', { name: /Execution steps/ })
+    expect(detail).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(detail)
     expect((await screen.findByText('Load context')).closest('li')).toHaveAttribute('data-state', 'running')
     emit('agent.chunk', { kind: 'step', step_id: 'load', step_status: 'done' })
     emit('agent.chunk', { kind: 'tool', tool_name: 'Search references' })
@@ -318,6 +321,9 @@ describe('Session-scoped live turns', () => {
     expect(screen.getByTestId('agent-run-phase-pill')).toHaveTextContent('思考规划')
     expect(useAgentRunStore.getState().runsBySession['sess-hyd']?.steps.some((st) => st.id.startsWith('phase:'))).toBe(false)
 
+    const toggleSteps = screen.getByTestId('agent-run-steps-toggle')
+    expect(toggleSteps).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(toggleSteps)
     // Tool start -> tool result with duration + artifact -> synced to store & UI
     emit('agent.chunk', { kind: 'tool_start', step_id: 't1', tool_name: 'task_manage', step_label: '创建发布任务', args_summary: 'action=create, title=Publish Beta' })
     expect(await screen.findByTestId('agent-run-step-t1')).toHaveAttribute('data-status', 'running')
@@ -500,21 +506,24 @@ describe('Visual prompt presets and slash hints', () => {
     })
     mount(<AgentThreadView selectedAssetId={null} />)
     expect(within(screen.getByTestId('agent-starter-prompts')).getAllByRole('button')).toHaveLength(3)
-    const presets = within(screen.getByTestId('agent-visual-presets')).getAllByRole('button')
+    fireEvent.click(screen.getByTestId('drawer-format-btn'))
+    const presets = within(screen.getByTestId('drawer-format-menu')).getAllByRole('menuitemradio')
     expect(presets.map((b) => b.textContent)).toEqual(['SVG diagram', 'Metrics card', 'LaTeX math'])
 
     const input = screen.getByTestId('drawer-thread-input') as HTMLTextAreaElement
-    fireEvent.click(screen.getByTestId('agent-visual-preset-svg'))
+    fireEvent.click(screen.getByTestId('drawer-format-option-svg'))
     expect(screen.getByTestId('output-format-chip-svg')).toHaveTextContent('Format: SVG diagram')
     expect(input.value).toBe('')
     expect(input).toHaveFocus()
 
-    fireEvent.click(screen.getByTestId('agent-visual-preset-card'))
+    fireEvent.click(screen.getByTestId('drawer-format-btn'))
+    fireEvent.click(screen.getByTestId('drawer-format-option-card'))
     expect(screen.getByTestId('output-format-chip-card')).toHaveTextContent('Format: Metrics card')
     expect(screen.queryByTestId('output-format-chip-svg')).toBeNull()
     expect(input.value).toBe('')
 
-    fireEvent.click(screen.getByTestId('agent-visual-preset-math'))
+    fireEvent.click(screen.getByTestId('drawer-format-btn'))
+    fireEvent.click(screen.getByTestId('drawer-format-option-math'))
     expect(screen.getByTestId('output-format-chip-math')).toHaveTextContent('Format: LaTeX math')
     expect(input.value).toBe('')
 
@@ -532,9 +541,8 @@ describe('Visual prompt presets and slash hints', () => {
     useUIStore.setState({ daemonReadonly: true })
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ items: [] }))
     mount(<AgentThreadView selectedAssetId={null} />)
-    expect(screen.getByTestId('agent-visual-preset-svg')).toBeDisabled()
-    expect(screen.getByTestId('agent-visual-preset-svg')).toHaveTextContent('SVG 图解')
-    expect(screen.getByTestId('agent-visual-preset-math')).toHaveTextContent('LaTeX 公式')
+    expect(screen.getByTestId('drawer-format-btn')).toBeDisabled()
+    expect(screen.getByTestId('drawer-format-btn')).toHaveAccessibleName('输出格式')
   })
 
   it.each([

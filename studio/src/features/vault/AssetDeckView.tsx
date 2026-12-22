@@ -77,12 +77,12 @@ export function AssetDeckView({
                 onClick={() => onSelectAsset(asset)}
                 onDoubleClick={() => onOpenAsset(asset)}
                 onContextMenu={(e) => onContextMenuAsset(e, asset)}
-                className={`weft-deck-card at-stack at-press group relative flex min-h-[240px] cursor-pointer flex-col overflow-hidden rounded-[var(--radius-card,14px)] border bg-[var(--bg-surface)] ${
+                className={`weft-deck-card at-card at-card-link at-press group relative flex min-h-[240px] cursor-pointer flex-col overflow-hidden ${
                   active
-                    ? 'border-[var(--signal)] ring-2 ring-[var(--signal)]/20'
+                    ? 'outline-2 outline-offset-1 outline-[var(--signal)]'
                     : checked
-                      ? 'border-[var(--ink)]'
-                      : 'border-[var(--line)] hover:border-[var(--line-strong)]'
+                      ? 'outline-2 outline-offset-1 outline-[var(--ink)]'
+                      : ''
                 }`}
               >
                 <button
@@ -107,33 +107,35 @@ export function AssetDeckView({
 
                 {isVisual ? (
                   <>
-                    <div className="at-mat relative aspect-[16/10] w-full shrink-0 overflow-hidden bg-[var(--bg-well)]">
-                      {failedThumbs[asset.id] ? (
-                        <div className="flex h-full w-full items-center justify-center text-[var(--ink-3)]">
-                          {kind === 'video' ? <Film className="h-6 w-6 opacity-65" /> : <ImageIcon className="h-6 w-6 opacity-65" />}
-                        </div>
-                      ) : (
-                        <img
-                          src={thumbUrl}
-                          alt={asset.title || asset.id}
-                          loading="lazy"
-                          onError={() => setFailedThumbs((prev) => ({ ...prev, [asset.id]: true }))}
-                          className="h-full w-full object-cover"
-                        />
-                      )}
-                      {kind === 'video' && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute right-2.5 top-2.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/50 text-white"
-                        >
-                          <svg viewBox="0 0 12 12" className="h-3 w-3 fill-current">
-                            <path d="M3.5 2.2v7.6L10 6z" />
-                          </svg>
-                        </span>
-                      )}
+                    <div className="at-mat w-full shrink-0">
+                      <div data-mat-window="" className="relative aspect-[16/10] overflow-hidden bg-[var(--bg-well)]">
+                        {failedThumbs[asset.id] ? (
+                          <div className="flex h-full w-full items-center justify-center text-[var(--ink-3)]">
+                            {kind === 'video' ? <Film className="h-6 w-6 opacity-65" /> : <ImageIcon className="h-6 w-6 opacity-65" />}
+                          </div>
+                        ) : (
+                          <img
+                            src={thumbUrl}
+                            alt={asset.title || asset.id}
+                            loading="lazy"
+                            onError={() => setFailedThumbs((prev) => ({ ...prev, [asset.id]: true }))}
+                            className="h-full w-full object-cover"
+                          />
+                        )}
+                        {kind === 'video' && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute bottom-2 left-2 flex h-5 w-5 items-center justify-center rounded-full bg-black/55 text-white"
+                          >
+                            <svg viewBox="0 0 12 12" className="h-3 w-3 fill-current">
+                              <path d="M3.5 2.2v7.6L10 6z" />
+                            </svg>
+                          </span>
+                        )}
+                      </div>
                     </div>
 
-                    <div className="flex flex-1 flex-col justify-between gap-2 px-3.5 py-3">
+                    <div className="flex flex-1 flex-col justify-between gap-2 px-4 pb-3.5 pt-2.5">
                       <div className="space-y-1">
                         <div className="line-clamp-2 text-[13.5px] font-medium leading-snug text-[var(--ink)]">
                           {asset.title || asset.id}

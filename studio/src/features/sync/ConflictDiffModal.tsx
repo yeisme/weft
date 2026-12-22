@@ -109,7 +109,7 @@ export function ConflictDiffModal({ conflict, readOnly, onClose }: {
     </div>
     <div className="flex flex-wrap gap-1">{conflict.field_names.map(field => <span key={field}
       className="rounded-full bg-[var(--star-bg)] px-2 py-0.5 text-xs text-[var(--star)]">{diffLabel(field, t)}</span>)}</div>
-    <div className="overflow-hidden rounded-[8px] border border-[var(--line)]">
+    <div className="overflow-hidden rounded-[var(--radius-control)] bg-[var(--bg-well)]">
       <div className="grid grid-cols-2 divide-x divide-[var(--line)]">
         <div className="p-2"><h3 className="text-xs font-semibold">{t('sync.localVersion')}</h3><p className="break-all text-xs">{conflict.local_hlc}</p>{conflict.local_snapshot === null && <p className={metaClass}>{t('sync.deleted')}</p>}</div>
         <div className="p-2"><h3 className="text-xs font-semibold">{t('sync.remoteVersion')}</h3><p className="break-all text-xs">{conflict.remote_device_name || conflict.remote_device_id} · {conflict.remote_hlc}</p>{conflict.remote_snapshot === null && <p className={metaClass}>{t('sync.deleted')}</p>}</div>

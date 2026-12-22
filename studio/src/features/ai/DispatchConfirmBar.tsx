@@ -116,7 +116,7 @@ export function DispatchConfirmBar({
           cancel()
         }
       }}
-      className="at-float relative w-full space-y-2 rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-2.5 text-xs opacity-100 shadow-[var(--shadow-float)]"
+      className="weft-popover rounded-[var(--radius-card)] relative w-full space-y-2 p-2.5 text-xs opacity-100"
     >
       <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
         <strong className="text-[var(--ink-2)]">{agentCopy(locale, 'dispatch')}</strong>

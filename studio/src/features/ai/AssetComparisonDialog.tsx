@@ -183,12 +183,12 @@ export function AssetComparisonDialog({ initial }: { initial: ComparisonChoice[]
           if (e.key !== 'Escape') e.stopPropagation()
         }}
       >
-        <label className="flex h-10 items-center gap-2 rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 focus-within:border-[var(--signal)]">
+        <label className="flex h-10 items-center gap-2 weft-field rounded-[var(--radius-control)] px-3">
           <Search className="size-4 text-[var(--ink-3)]" />
           <input
             ref={search}
             type="search"
-            className="min-w-0 flex-1 bg-transparent outline-none"
+            className="weft-bare-input min-w-0 flex-1 bg-transparent outline-none"
             value={input}
             disabled={pending}
             onChange={(e) => setInput(e.target.value)}

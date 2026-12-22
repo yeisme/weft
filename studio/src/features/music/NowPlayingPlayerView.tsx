@@ -31,7 +31,7 @@ function ControlButton({
       title={label}
       aria-pressed={pressed}
       onClick={onClick}
-      className={`music-deck-key at-press flex h-12 w-12 items-center justify-center rounded-full transition-colors active:scale-95 ${
+      className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors active:scale-95 ${
         pressed ? 'bg-[var(--bg-active)] text-[var(--ink)]' : 'text-[var(--ink)] hover:bg-[var(--bg-hover)]'
       }`}
     >
@@ -69,7 +69,7 @@ export function NowPlayingPlayerView({
       ) : (
         <div
           data-testid="now-playing-artwork"
-          className="music-sleeve music-cover aspect-square w-[min(74vw,21rem)] shrink-0 rounded-[28px] shadow-[var(--shadow-float)]"
+          className="music-cover aspect-square overflow-hidden w-[min(74vw,21rem)] shrink-0 rounded-[28px] shadow-[var(--shadow-float)]"
         >
           {track.cover_url ? (
             <img src={track.cover_url} alt="" className="h-full w-full object-cover" />
@@ -123,7 +123,7 @@ export function NowPlayingPlayerView({
           data-testid="now-playing-toggle"
           aria-label={playing ? t('pause') : t('play')}
           onClick={togglePlay}
-          className="music-deck-key at-ink at-press flex h-16 w-16 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-fg)] shadow-[var(--shadow-float)] transition-transform active:scale-95"
+          className="at-ink at-press flex h-16 w-16 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-fg)] transition-transform active:scale-95"
         >
           {playing ? (
             <Pause className="h-7 w-7 fill-current" />

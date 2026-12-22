@@ -28,7 +28,7 @@ interface InspectorNotesSectionProps {
 }
 
 const TEXTAREA_CLASS =
-  'w-full resize-none rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] p-2 text-[11px] leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none'
+  'weft-field w-full resize-none rounded-[var(--radius-control-sm)] p-2 text-[11px] leading-relaxed'
 const LABEL_CLASS = 'text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]'
 
 /** Bilingual switcher plus the summary and note editors (the note keeps @-mention support). */

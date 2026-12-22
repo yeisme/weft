@@ -188,7 +188,7 @@ export function HandoffExportModal({
             </div>
           </div>
 
-          <pre className="max-h-[52vh] overflow-auto rounded-[10px] border border-[var(--line)] bg-[var(--bg-well)] p-3 font-mono text-[11px] leading-relaxed text-[var(--ink)]">
+          <pre className="max-h-[52vh] overflow-auto rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3 font-mono text-[11px] leading-relaxed text-[var(--ink)]">
             {content}
           </pre>
         </div>

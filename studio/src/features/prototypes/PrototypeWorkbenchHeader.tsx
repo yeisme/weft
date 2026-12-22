@@ -20,6 +20,7 @@ import { Button } from '../../components/ui/Button'
 import { CustomSelect, type CustomSelectOption } from '../../components/ui/CustomSelect'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useProtoPlaybookT } from '../../i18n/protoPlaybookCopy'
+import { prototypeCardCopy } from './prototypeCardCopy'
 import type { PrototypeEngineInfo } from './PrototypeBlockKit'
 
 /**
@@ -101,6 +102,7 @@ export function PrototypeWorkbenchHeader({
 }: PrototypeWorkbenchHeaderProps) {
   const t = useProtoPlaybookT()
   const isZh = locale === 'zh-CN'
+  const { title } = prototypeCardCopy(proto, isZh ? 'zh-CN' : 'en')
   const [moreOpen, setMoreOpen] = useState(false)
   const moreRef = useRef<HTMLDivElement>(null)
 
@@ -148,19 +150,19 @@ export function PrototypeWorkbenchHeader({
   return (
     <header
       data-testid="proto-workbench-header"
-      className="l8-workbench-header @container shrink-0 border-b border-[var(--line)] bg-[var(--bg-surface)]"
+      className="@container shrink-0 border-b border-[var(--line)] bg-[var(--bg-canvas)]"
     >
       <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-x-2 gap-y-1 px-2.5 py-1">
-        <div className="flex min-w-0 flex-auto flex-wrap items-center gap-x-1.5 gap-y-1">
+        <div className="flex min-w-0 flex-auto flex-wrap items-center gap-x-1.5 gap-y-1 max-md:basis-full max-md:flex-nowrap max-md:gap-x-0.5">
           <Button size="xs" variant="ghost" onClick={onBack} title={t('proto.backToList')} className="shrink-0">
             <ArrowLeft className="h-3.5 w-3.5" />
           </Button>
 
           <span
-            title={proto.title}
-            className="min-w-0 max-w-[160px] truncate text-xs font-semibold text-[var(--ink)] @max-[759px]:max-w-[96px]"
+            title={title}
+            className="min-w-0 max-w-[160px] truncate text-xs font-semibold text-[var(--ink)] @max-[759px]:max-w-[96px] max-md:flex-1"
           >
-            {proto.title}
+            {title}
           </span>
 
           {proto.project_id && (
@@ -210,16 +212,18 @@ export function PrototypeWorkbenchHeader({
               variant="compact"
               value={activeScreenId}
               onChange={(id) => onSelectScreen?.(id)}
-              className="w-36 shrink-0 @max-[759px]:w-28"
+              className="w-36 shrink-0 @max-[759px]:w-28 max-md:max-w-[30%]"
               options={screenOptions}
             />
           )}
         </div>
 
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5 @max-[1119px]:order-last @max-[1119px]:basis-full">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 @max-[1119px]:order-last @max-[1119px]:basis-full max-md:contents">
           <SegmentedPill
             size="xs"
             value={device}
+            ariaLabel={isZh ? '预览设备' : 'Device'}
+            className="max-md:order-last max-md:[&_button>span:last-child]:sr-only"
             onChange={onChangeDevice}
             options={[
               { value: 'desktop', label: isZh ? '桌面' : 'Desktop', icon: <Monitor className="h-3 w-3" /> },
@@ -231,6 +235,8 @@ export function PrototypeWorkbenchHeader({
           <SegmentedPill
             size="xs"
             value={previewState}
+            ariaLabel={isZh ? '预览状态' : 'Preview state'}
+            className="max-md:order-last max-md:[&_button]:px-1"
             onChange={onChangePreviewState}
             options={[
               { value: 'default', label: isZh ? '默认' : 'Default' },
@@ -242,10 +248,11 @@ export function PrototypeWorkbenchHeader({
 
           <CustomSelect
             dataTestId="proto-workbench-ds-select"
+            ariaLabel={isZh ? '设计系统' : 'Design system'}
             variant="compact"
             value={activeDs?.id ?? ''}
             onChange={onSwitchDesignSystem}
-            className="w-36 shrink-0"
+            className="w-36 shrink-0 max-md:min-w-24 max-md:flex-1"
             options={designSystems.map((ds) => ({
               value: ds.id,
               label: ds.name,
@@ -323,7 +330,7 @@ export function PrototypeWorkbenchHeader({
               <div
                 role="menu"
                 data-testid="proto-more-menu"
-                className="absolute right-0 top-full z-40 mt-1.5 w-48 rounded-[10px] border border-[var(--line-strong)] bg-[var(--bg-elevated)] p-1 shadow-[var(--shadow-pop)]"
+                className="absolute right-0 top-full z-40 mt-1.5 w-48 weft-popover rounded-[var(--radius-card)] p-1"
               >
                 <button
                   type="button"

@@ -96,7 +96,7 @@ export function CanvasMinimap({
       role="group"
       aria-label={st('canvas.minimapAria')}
       onDoubleClick={(e) => e.stopPropagation()}
-      className="relative overflow-hidden rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1 shadow-2xs"
+      className="flex w-full justify-center overflow-hidden rounded-[var(--radius-control-sm)] bg-[var(--bg-canvas)]"
     >
       <svg
         ref={svgRef}
@@ -129,7 +129,7 @@ export function CanvasMinimap({
             e.currentTarget.releasePointerCapture(e.pointerId)
           }
         }}
-        className="block rounded-[9px] bg-[var(--bg-canvas)] cursor-crosshair"
+        className="block bg-[var(--bg-canvas)] cursor-crosshair"
       >
         {nodes.map((node) => {
           const isFrame = node.kind === 'frame'

@@ -130,7 +130,7 @@ export function SearchPage() {
         ) : undefined
       }
       toolbar={
-        <div className="l8-search-toolbar flex w-full flex-col gap-2.5">
+        <div className="flex w-full min-w-0 flex-col gap-3 pt-1">
           <form
             onSubmit={(e) => {
               e.preventDefault()
@@ -138,7 +138,7 @@ export function SearchPage() {
             }}
             className="flex w-full items-center gap-2"
           >
-            <div className="l8-search-input flex h-10 min-w-0 flex-1 items-center gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] px-3.5 shadow-2xs transition-colors focus-within:border-[var(--line-strong)]">
+            <div className="l8-search-input flex h-10 min-w-0 flex-1 items-center gap-2.5 px-3.5">
               <Search className="h-4 w-4 shrink-0 text-[var(--ink-3)]" />
               <input
                 data-testid="search-page-input"
@@ -150,7 +150,7 @@ export function SearchPage() {
                 }}
                 onKeyDown={onKeyDown}
                 placeholder={t('search.inputPlaceholder')}
-                className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-3)]"
+                className="weft-bare-input min-w-0 flex-1 bg-transparent text-[13px] text-[var(--ink)] outline-none placeholder:text-[var(--ink-3)]"
               />
               {draft && (
                 <button
@@ -175,22 +175,19 @@ export function SearchPage() {
             />
           </form>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="overflow-x-auto">
-              <SegmentedPill
-                size="xs"
-                value={urlScope}
-                onChange={setScope}
-                options={scopeOptions}
-                ariaLabel={t('search.scopeAria')}
-              />
-            </div>
+          {/* The control scrolls inside its own track, so nothing around it may clip its height or its active chip. */}
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 py-0.5">
+            <SegmentedPill
+              size="xs"
+              value={urlScope}
+              onChange={setScope}
+              options={scopeOptions}
+              ariaLabel={t('search.scopeAria')}
+            />
             {shouldFetch && !searchQuery.isFetching && (
               <span className="inline-flex items-center gap-2 font-mono text-[11px] text-[var(--ink-3)] tabular-nums">
                 {activeQuery && hits.length > 0 && (
-                  <span className="rounded-full bg-[var(--bg-well)] px-2 py-0.5 font-sans text-[10px] text-[var(--ink-2)]">
-                    {v('search.fuzzyHint')}
-                  </span>
+                  <span className="font-sans">{v('search.fuzzyHint')}</span>
                 )}
                 <span>{t('search.resultsCount', { count: hits.length })}</span>
               </span>
@@ -199,9 +196,9 @@ export function SearchPage() {
         </div>
       }
     >
-      <div className="mx-auto max-w-5xl space-y-4">
+      <div className="space-y-4">
         {recent.length > 0 && (
-          <div data-testid="search-recent-bar" className="l8-search-recent flex flex-wrap items-center gap-1.5">
+          <div data-testid="search-recent-bar" className="flex flex-wrap items-center gap-1.5">
             <span className="inline-flex items-center gap-1 text-[11px] text-[var(--ink-3)]">
               <Clock className="h-3 w-3" />
               <span>{t('search.recentTitle')}</span>
@@ -243,11 +240,12 @@ export function SearchPage() {
           </div>
         )}
 
-        <div className="l8-search-results @container">
-          <div className="grid grid-cols-1 gap-4 pb-24 @min-[800px]:grid-cols-[minmax(0,1fr)_380px]">
-            <div className="min-w-0 space-y-3">
+        <div className="@container">
+          <div className="grid grid-cols-1 gap-4 pb-24 @min-[800px]:grid-cols-[minmax(0,1fr)_minmax(340px,380px)]">
+            <div className="min-w-0">
               {!shouldFetch ? (
                 <EmptyState
+                  fill
                   variant="first-run"
                   icon={<Search className="h-4 w-4" />}
                   title={t('search.emptyPrompt')}
@@ -255,6 +253,7 @@ export function SearchPage() {
                 />
               ) : searchQuery.isError && !searchQuery.isFetching ? (
                 <EmptyState
+                  fill
                   variant="error"
                   testId="search-error"
                   icon={<Search className="h-4 w-4" />}
@@ -269,7 +268,7 @@ export function SearchPage() {
                 <div
                   data-testid="search-loading"
                   aria-busy="true"
-                  className="space-y-3 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
+                  className="at-card space-y-3 p-4"
                 >
                   <span className="sr-only">{sc('searchCopy.loading')}</span>
                   {[0, 1, 2].map((i) => (
@@ -284,8 +283,10 @@ export function SearchPage() {
                 </div>
               ) : hits.length === 0 ? (
                 <EmptyState
+                  fill
                   variant="filtered"
                   testId="search-empty-results"
+                  icon={<Search className="h-4 w-4" />}
                   title={t('search.emptyResults')}
                   body={sc('searchCopy.noResultsBody')}
                   action={{

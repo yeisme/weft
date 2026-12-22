@@ -105,7 +105,7 @@ export function FloatingMiniPlayer({ liftForAgentBar = false, anchorLeft = false
         aria-label={t('nowPlaying')}
         onClick={() => openSheet('player')}
         style={tonalStyle(track.accent_color)}
-        className={`music-mini-player music-deck weft-dynamic-pill absolute ${anchorLeft ? 'left-4' : 'right-4'} flex h-[52px] w-[52px] items-center justify-center rounded-full border border-[var(--line-strong)] p-1 shadow-[var(--shadow-float)] ${dock.miniPlayer.className}`}
+        className={`music-mini-player weft-dynamic-pill absolute ${anchorLeft ? 'left-4' : 'right-4'} flex h-[52px] w-[52px] items-center justify-center rounded-full border border-[var(--line-strong)] p-1 shadow-[var(--shadow-float)] ${dock.miniPlayer.className}`}
       >
         <span className="music-artwork-disc h-full w-full overflow-hidden rounded-full">
           {track.cover_url ? (
@@ -126,7 +126,7 @@ export function FloatingMiniPlayer({ liftForAgentBar = false, anchorLeft = false
       role="region"
       aria-label={t('nowPlaying')}
       style={tonalStyle(track.accent_color)}
-      className={`music-mini-player music-deck weft-dynamic-pill absolute inset-x-2 mx-auto flex max-w-xl items-center gap-1 rounded-full border border-[var(--line-strong)] p-1.5 pr-2 shadow-[var(--shadow-float)] backdrop-blur-xl ${desktopAnchorClass} ${dock.miniPlayer.className}`}
+      className={`music-mini-player weft-dynamic-pill absolute inset-x-2 mx-auto flex max-w-xl items-center gap-1 rounded-full border border-[var(--line-strong)] p-1.5 pr-2 shadow-[var(--shadow-float)] backdrop-blur-xl ${desktopAnchorClass} ${dock.miniPlayer.className}`}
     >
       {miniLyrics && hasLyrics && <MiniLyricsPill rawLyrics={track.lyrics_lrc} />}
 

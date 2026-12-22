@@ -57,7 +57,7 @@ export function HostBay({
   )
 }
 
-/** One key on the switchboard: a pressed-in monogram that lights up while its host is on the bench. */
+/** One host on the switchboard: a small card with its monogram, selected like every other card. */
 function HostKey({
   host,
   index,
@@ -76,9 +76,7 @@ function HostKey({
       data-testid={`connect-host-${host.id}`}
       onClick={() => onSelect(host.id)}
       style={{ '--v3-i': index } as CSSProperties}
-      className={`v3-rise v3-lift flex min-w-0 cursor-pointer items-center gap-2.5 rounded-[11px] border py-1.5 pl-1.5 pr-2.5 text-left ${
-        active ? 'v3-selected border-[var(--signal-border)] bg-[var(--bg-elevated)]' : 'at-paper border-[var(--line)] bg-[var(--bg-surface)]'
-      }`}
+      className="v3-rise v3-lift at-card at-card-sm at-card-link at-press flex min-w-0 cursor-pointer items-center gap-2.5 py-1.5 pl-1.5 pr-2.5 text-left"
     >
       <span
         data-lit={active}
@@ -162,7 +160,7 @@ export function DshSafeguard({ t }: { t: V3InteropT }) {
   )
 }
 
-/** The generated JSON / TOML config in a debossed well under a file tab that names where it goes. */
+/** The generated JSON / TOML config in a flat well under a file tab that names where it goes. */
 export function ConfigWell({ plan, path, t }: { plan: ConnectPlanDTO; path: string; t: V3InteropT }) {
   const { dir, file } = splitConfigPath(path || plan.config_path_hint)
   return (
@@ -202,7 +200,7 @@ export function FormFieldSheet({ plan, t }: { plan: ConnectPlanDTO; t: V3Interop
   const done = fields.filter((f) => copied.has(f.key)).length
   const allDone = fields.length > 0 && done === fields.length
   return (
-    <div data-testid="connect-form-sheet" className="at-paper overflow-hidden rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)]">
+    <div data-testid="connect-form-sheet" className="overflow-hidden rounded-[var(--radius-control)] bg-[var(--bg-well)]">
       <div className="space-y-1.5 px-3 pb-2.5 pt-3">
         <div className="flex items-center justify-between gap-2">
           <span className="at-kicker">{t('connect.formTitle')}</span>
@@ -211,14 +209,14 @@ export function FormFieldSheet({ plan, t }: { plan: ConnectPlanDTO; t: V3Interop
           </span>
         </div>
         <p className="at-caption">{allDone ? t('connect.formAllDone') : t('connect.formHint')}</p>
-        <div aria-hidden="true" className="h-[3px] overflow-hidden rounded-full bg-[var(--bg-well)]">
+        <div aria-hidden="true" className="h-[3px] overflow-hidden rounded-full bg-[var(--line-strong)]">
           <div
             className="v3-progress h-full rounded-full bg-[var(--ok)]"
             style={{ '--v3-progress': fields.length ? done / fields.length : 0 } as CSSProperties}
           />
         </div>
       </div>
-      <ol className="l8-ai-ledger">
+      <ol className="divide-y divide-[var(--line)] border-t border-[var(--line)]">
         {fields.map((f, idx) => {
           const isDone = copied.has(f.key)
           return (

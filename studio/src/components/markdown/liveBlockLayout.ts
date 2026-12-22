@@ -1,5 +1,6 @@
 import type { SourceBlock } from './liveMarkdownBlocks'
 import { extractTocHeadings } from './markdownBlocks'
+import { isMdxUiRootLine } from './mdxGenerativeUi'
 import type { TocHeading } from './MarkdownTocBlock'
 
 /**
@@ -33,7 +34,7 @@ export function classifyLiveBlock(raw: string): LiveBlockVisualKind {
   if (/^##\s+/.test(first)) return 'h2'
   if (/^###\s+/.test(first)) return 'h3'
   if (/^####\s+/.test(first)) return 'h4'
-  if (/^```/.test(first) || /^\$\$/.test(first)) return 'code'
+  if (/^```/.test(first) || /^\$\$/.test(first) || isMdxUiRootLine(first)) return 'code'
   if (/^:::(?:note|tip|warn|warning)\b/i.test(first)) return 'callout'
   if (/^<details(?:\s+open)?\s*>/i.test(first)) return 'details'
   if (first.startsWith('>')) {

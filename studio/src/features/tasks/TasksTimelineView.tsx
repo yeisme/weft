@@ -147,7 +147,7 @@ export function TasksTimelineView({
       {!readOnly && (
         <form
           onSubmit={(e) => void submitQuickAdd(e)}
-          className="rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5 shadow-2xs focus-within:border-[var(--line-strong)]"
+          className="at-card p-2.5"
         >
           <div className="flex items-center gap-2">
             <Plus className="h-4 w-4 shrink-0 text-[var(--signal)]" />
@@ -162,13 +162,13 @@ export function TasksTimelineView({
                   ? `添加到「${QUICK_CHIP_LABELS[quickBucket].zh}」，按 Enter 立即排期…`
                   : `Add task to ${QUICK_CHIP_LABELS[quickBucket].en}, press Enter…`
               }
-              className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+              className="weft-bare-input min-w-0 flex-1 bg-transparent text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-3)] outline-none"
             />
             <button
               type="submit"
               data-testid="timeline-quick-add-submit"
               disabled={!quickTitle.trim() || submitting}
-              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-[8px] bg-[var(--accent)] px-2.5 text-xs font-medium text-[var(--accent-fg)] transition-opacity hover:opacity-90 disabled:opacity-35 cursor-pointer"
+              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-[var(--radius-control-sm)] bg-[var(--accent)] px-2.5 text-xs font-medium text-[var(--accent-fg)] transition-opacity hover:opacity-90 disabled:opacity-35 cursor-pointer"
             >
               <Plus className="h-3 w-3" />
               <span>{isZh ? '添加' : 'Add'}</span>
@@ -221,7 +221,7 @@ export function TasksTimelineView({
                   data-testid="tasks-view-checklist"
                   onClick={onSwitchChecklist}
                   title={st('canvas.viewChecklist')}
-                  className="ml-1 inline-flex h-6 items-center gap-1 rounded-[7px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2 text-[10.5px] text-[var(--ink-2)] hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
+                  className="ml-1 inline-flex h-6 items-center gap-1 rounded-[var(--radius-chip)] bg-[var(--bg-well)] px-2 text-[10.5px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
                 >
                   <ListChecks className="h-3 w-3" />
                   <span>{st('canvas.viewChecklist')}</span>
@@ -254,11 +254,7 @@ export function TasksTimelineView({
               }
             }}
             onDrop={(e) => meta.droppable && handleDropOnBucket(key as TimelineDropBucket, e)}
-            className={`overflow-hidden rounded-[14px] border transition-[background-color,border-color,box-shadow] duration-150 ${
-              isDropTarget
-                ? 'border-[var(--signal)] bg-[var(--signal-bg)]/30 ring-2 ring-[var(--signal)]'
-                : 'border-[var(--line)] bg-[var(--bg-surface)]'
-            }`}
+            className="at-card at-bound at-ledger overflow-hidden"
           >
             <header className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-3.5 py-2">
               <div className="flex items-center gap-2">
@@ -316,7 +312,7 @@ export function TasksTimelineView({
 
       <section
         data-testid="timeline-section-completed"
-        className="overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]"
+        className="overflow-hidden at-card at-bound at-ledger"
       >
         <button
           type="button"

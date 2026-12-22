@@ -146,6 +146,9 @@ describe('Weft Capsule 2.0 polymorphic workflow, privacy redaction, Drop Shelf &
     const publicRow = screen.getByTestId('capsule-item-ast_public_1')
     expect(publicRow.querySelector('img')?.getAttribute('src')).toBe('/media/ast_public_1/thumb256')
 
+    fireEvent.error(publicRow.querySelector('img')!)
+    expect(publicRow.querySelector('img')).toBeNull()
+    expect(publicRow.querySelector('.at-well')).toBeInTheDocument()
     fireEvent.keyDown(searchInput, { key: 'Enter' })
     await waitFor(() => {
       expect(adapter.copyText).toHaveBeenCalledWith('weft://asset/ast_public_1')

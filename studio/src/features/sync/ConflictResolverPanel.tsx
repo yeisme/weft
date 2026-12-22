@@ -19,7 +19,7 @@ export function ConflictResolverPanel({ readOnly }: { readOnly: boolean }) {
         <CheckCircle2 size={18} className="text-[var(--ok)]" />{t('sync.noConflicts')}
       </div>}
       {conflicts.map(c => <button key={c.id} type="button" aria-expanded={c.id === id} onClick={() => setId(c.id)}
-        className="flex w-full items-center gap-3 rounded-[8px] p-2 text-left hover:bg-[var(--bg-hover)]">
+        className="flex w-full items-center gap-3 rounded-[var(--radius-control-sm)] p-2 text-left hover:bg-[var(--bg-hover)]">
         <span className="min-w-0 flex-1"><strong className="block truncate text-sm">{c.entity_title || c.entity_id}</strong>
           <span className={metaClass}>{c.field_names.map(field => diffLabel(field, t)).join(' · ')}</span></span><ChevronRight size={15} />
       </button>)}

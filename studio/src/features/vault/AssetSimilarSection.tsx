@@ -239,7 +239,7 @@ export function AssetSimilarSection({
               type="button"
               data-testid={`similar-asset-${item.asset.id}`}
               onClick={() => onSelectAsset(item.asset.id)}
-              className="group flex flex-col overflow-hidden rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] text-left transition-colors hover:border-[var(--line-strong)] cursor-pointer"
+              className="group flex flex-col overflow-hidden at-card at-card-sm at-card-link text-left cursor-pointer"
             >
               <div className="relative h-16 w-full overflow-hidden bg-[var(--bg-canvas)]">
                 {thumbSrc ? (
@@ -247,7 +247,7 @@ export function AssetSimilarSection({
                     src={thumbSrc}
                     alt={item.asset.title || item.asset.id}
                     loading="lazy"
-                    className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+                    className="h-full w-full object-cover"
                   />
                 ) : (
                   <div className="flex h-full w-full items-center justify-center gap-1.5 px-2 text-[var(--ink-3)]">

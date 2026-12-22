@@ -1,9 +1,9 @@
-import { readFileSync } from 'node:fs'
+import { studioThemeSource } from '../test/studioThemeSource'
 import { describe, expect, it } from 'vitest'
 import { STAGE_COLORS } from './stageColors'
 import { PAPER_SWATCHES } from './swatches'
 
-const cssSource = readFileSync('src/index.css', 'utf8') as string
+const cssSource = studioThemeSource()
 
 type RGB = [number, number, number] // 0..1
 type RGBA = [number, number, number, number] // r,g,b in 0..1, a in 0..1

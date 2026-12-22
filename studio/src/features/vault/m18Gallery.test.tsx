@@ -171,10 +171,42 @@ describe('#09 · frameless editorial cards', () => {
     }
   })
 
-  it('fills visual tiles with the tile radius and keeps the caption mounted', () => {
+  it('gives every kind of asset the same card: one class, one radius, one selection', () => {
+    const frames = [IMAGE, VIDEO, AUDIO, CODE, WEB, NOTE, HTML].map((asset) => {
+      const { tile, unmount } = renderTile(asset, { active: true })
+      const frame = tile.className
+      // Document folds live inside the common frame and turn with the page.
+      expect(tile.innerHTML, asset.id).not.toMatch(/at-stack|weft-paper-corner|h-\[3px\]|linear-gradient\(225deg/)
+      const paper = [NOTE, CODE, WEB, HTML].includes(asset)
+      expect(tile.querySelectorAll('.weft-doc-front.at-fold')).toHaveLength(paper ? 1 : 0)
+      unmount()
+      return frame
+    })
+    expect(new Set(frames).size).toBe(1)
+    expect(frames[0]).toContain('at-card')
+    expect(frames[0]).toContain('outline-[var(--signal)]')
+    expect(frames[0]).not.toMatch(/rounded-/)
+  })
+
+  it('ends every text, code and sound card with the same line: stage, then date', () => {
+    for (const asset of [AUDIO, CODE, WEB, NOTE, HTML]) {
+      const { tile, unmount } = renderTile(asset)
+      const meta = tile.querySelectorAll('.weft-doc-meta')
+      expect(meta, asset.id).toHaveLength(1)
+      expect(meta[0], asset.id).toHaveTextContent('Curated')
+      expect(meta[0].querySelector('time'), asset.id).toHaveTextContent('2026-12-07')
+      unmount()
+    }
+  })
+
+  it('frames a picture in one mat whose window holds everything drawn over it', () => {
     const { tile } = renderTile(IMAGE)
-    expect(tile.className).toContain('rounded-[16px]')
-    // The media wrapper inherits the tile radius, so media and tile corners are identical.
+    const mats = tile.querySelectorAll('.at-mat')
+    expect(mats).toHaveLength(1)
+    const window = mats[0].firstElementChild as HTMLElement
+    expect(window).toHaveAttribute('data-mat-window')
+    expect(window).toContainElement(tile.querySelector('img'))
+    expect(window).toContainElement(screen.getByTestId('image-caption-ast_img'))
     expect(tile.querySelector('.rounded-\\[inherit\\]')).toBeInTheDocument()
     expect(tile.querySelector('.rounded-\\[12px\\], .rounded-\\[10px\\]')).toBeNull()
     const caption = screen.getByTestId('image-caption-ast_img')
@@ -218,27 +250,31 @@ describe('#09 · frameless editorial cards', () => {
     expect(screen.getByTestId('tile-rating-ast_seven').className).toContain('text-[var(--star)]')
   })
 
-  it('renders the paper note, ink-stage code and magazine bookmark cards', () => {
+  it('renders the paper note, code and bookmark cards on the same paper', () => {
     const { container, unmount } = renderTile(NOTE)
-    const paper = container.querySelector('[style*="--star) 5%"]') as HTMLElement
-    expect(paper).toBeInTheDocument()
+    // One paper tone for every kind: a note is not tinted, and its corner is not folded.
+    expect(container.querySelector('[style*="--star) 5%"]')).toBeNull()
     expect(screen.getByText('Warm paper notes').style.fontFamily).toContain('New York')
-    expect(container.querySelector('[style*="linear-gradient(225deg"]')).toBeInTheDocument()
     // Tags and the character count are resting-hidden on the paper card.
     expect(screen.getByText('#poster').closest('.opacity-0')).toBeInTheDocument()
     expect(screen.getByText('#poster').closest('.group-hover\\:opacity-100')).toBeInTheDocument()
     unmount()
 
     const code = renderTile(CODE)
-    expect(code.tile.querySelector('.bg-\\[var\\(--code-stage\\)\\]')).toBeInTheDocument()
+    // The source sits on an ink window; the card around it stays paper.
+    const stage = code.tile.querySelector('.bg-\\[var\\(--code-stage\\)\\]') as HTMLElement
+    expect(stage).toBeInTheDocument()
+    expect(stage).not.toContainElement(screen.getByText('bitset.go'))
     expect(screen.getByText(/func \(b \*Bitset\)/).className).toContain('var(--code-syn-keyword)')
     expect(screen.getByRole('button', { name: 'Copy source' })).toBeInTheDocument()
     code.unmount()
 
     renderTile(WEB)
     expect(screen.getAllByText('sooty.app')).toHaveLength(1)
-    const band = screen.getByText('SOOTY Search Syntax Guide').closest('[data-asset-tile]')?.querySelector('[class*="h-[3px]"]') as HTMLElement
-    expect(band.getAttribute('style')).toContain('rgb(58, 135, 83)')
+    // The site's colour marks its initial in the badge instead of a band across the card.
+    const initial = screen.getByText('S', { selector: 'span[aria-hidden]' })
+    expect(initial.nextElementSibling).toHaveTextContent('sooty.app')
+    expect(initial.getAttribute('style')).toMatch(/#3a8753|rgb\(58, 135, 83\)/)
     expect(screen.getByRole('link', { name: 'Open sooty.app in a new tab' })).toHaveAttribute('rel', 'noopener noreferrer')
   })
 })

@@ -174,7 +174,7 @@ export function HoverDwellPreviewBody({
 
   return (
     <div className="flex flex-col">
-      <div className="relative h-[186px] w-full overflow-hidden rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)]">
+      <div className="relative h-[186px] w-full overflow-hidden rounded-[var(--radius-control)] bg-[var(--bg-well)]">
         {mode === 'image' || mode === 'video' ? (
           <>
             {imgStatus === 'loading' && (

@@ -55,13 +55,13 @@ export function ProjectAssetAttachModal({
   return (
     <Modal open={open} onClose={handleClose} title={t('build.assetPickerTitle')} widthClass="max-w-lg">
       <div className="mb-3 flex items-center gap-2">
-        <div className="flex h-8 flex-1 items-center gap-1.5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5">
+        <div className="flex h-8 flex-1 items-center gap-1.5 weft-field rounded-[var(--radius-control-sm)] px-2.5">
           <Search className="h-3.5 w-3.5 text-[var(--ink-3)]" />
           <input
             value={pickerSearch}
             onChange={(e) => setPickerSearch(e.target.value)}
             placeholder={t('build.assetPickerSearch')}
-            className="min-w-0 flex-1 bg-transparent text-xs focus:outline-none"
+            className="weft-bare-input min-w-0 flex-1 bg-transparent text-xs outline-none"
           />
         </div>
         <CustomSelect
@@ -208,7 +208,7 @@ export function ProjectAssetStrip({
               return (
                 <div
                   key={link.asset_id}
-                  className={`flex items-center gap-2 rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] p-1.5 text-[11px] shadow-2xs transition-colors hover:border-[var(--line-strong)] ${
+                  className={`flex items-center gap-2 at-card at-card-sm at-card-link p-1.5 text-[11px] ${
                     isPopover ? 'w-full' : 'w-48 shrink-0'
                   }`}
                 >

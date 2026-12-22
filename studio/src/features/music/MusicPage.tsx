@@ -322,7 +322,7 @@ export function MusicPage() {
 /** Own scroll container (the shell's `<main>` is overflow-hidden); bottom padding clears the mini-player. */
 function PageFrame({ children }: { children: React.ReactNode }) {
   return (
-    <div data-testid="music-page" className="music-page weft-reveal-body weft-paper h-full overflow-y-auto overscroll-contain pb-36">
+    <div data-testid="music-page" className="weft-paper h-full min-w-0 overflow-x-clip overflow-y-auto overscroll-contain pb-36">
       <div className="mx-auto max-w-6xl">{children}</div>
     </div>
   )

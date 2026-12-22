@@ -1,3 +1,4 @@
+import { mapSources } from '../../components/markdown/uiSource'
 import type { WorkspaceReferenceDTO } from '../../api/endpoints/acp'
 import { listPrototypes } from '../../api/endpoints/prototypes'
 import { listCollections } from '../../api/endpoints/vault'
@@ -517,7 +518,12 @@ export function resolveAtomicMentionDeletion(
 }
 
 export function cleanAgentMarkdown(text: string): string {
-  // Keep code examples literal. Use an inert template for legacy HTML excerpts.
+  // Separate declared UI and code before legacy HTML cleanup, including partially streamed tags.
+  if (!text.includes('<')) return text
+  return mapSources(text, (_source, raw) => raw, cleanLegacyExcerpt)
+}
+
+function cleanLegacyExcerpt(text: string) {
   return text
     .split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/g)
     .map((part, i) => {

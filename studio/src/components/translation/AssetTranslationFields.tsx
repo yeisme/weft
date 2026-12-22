@@ -103,7 +103,7 @@ export function AssetTranslationFields({
           onBlur={() => {
             if (dirty) void handleSave()
           }}
-          className="h-7 w-full rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-[11px] font-medium text-[var(--ink)] focus:border-[var(--line-strong)] focus:outline-none"
+          className="h-7 w-full weft-field rounded-[var(--radius-control-sm)] px-2 text-[11px] font-medium"
         />
       </div>
 
@@ -119,7 +119,7 @@ export function AssetTranslationFields({
           onBlur={() => {
             if (dirty) void handleSave()
           }}
-          className="w-full resize-none rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] p-2 text-[11px] leading-relaxed text-[var(--ink)] focus:border-[var(--line-strong)] focus:outline-none"
+          className="w-full resize-none weft-field rounded-[var(--radius-control-sm)] p-2 text-[11px] leading-relaxed"
         />
       </div>
 
@@ -135,7 +135,7 @@ export function AssetTranslationFields({
           onBlur={() => {
             if (dirty) void handleSave()
           }}
-          className="w-full resize-none rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)] p-2 text-[11px] leading-relaxed text-[var(--ink)] focus:border-[var(--line-strong)] focus:outline-none"
+          className="w-full resize-none weft-field rounded-[var(--radius-control-sm)] p-2 text-[11px] leading-relaxed"
         />
       </div>
 

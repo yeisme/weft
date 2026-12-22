@@ -20,6 +20,14 @@ weft share export --project PROJECT_ID --visibility sealed --series SERIES_ID --
 
 Sealed exports require at least one active code. Create and manage codes with `weft share codes SERIES_ID`. Plaintext is returned only when a code is created. Use `weft share link --site-url URL --code CODE` to format a recipient fragment link, `--site-url URL` when creating a code to print one immediately, or `--csv` to export non-secret recipient metadata.
 
+## Read-only results
+
+Insert the current Agent result into a project before exporting. Both the in-app reader and the standalone viewer render metrics, bar charts, comparisons, timelines, card lists, callouts, checklists, the selected option and the saved A/B pair. Shared results have no edit, model, source or callback controls. Unfinished or unsupported result blocks show a short notice. Ordinary fenced code remains literal.
+
+A viewer can read the results from the archive on a local static server without contacting a Weft daemon. Language switching also works once loaded. A local theme preference takes precedence over the operating system’s light or dark setting.
+
+The file still contains the project document. A choice of display values or a differences-only filter does not remove alternative values from that file. Remove sensitive content from the document before export.
+
 ## Hosting
 
 1. Extract the archive into a new directory.

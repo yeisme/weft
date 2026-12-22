@@ -193,7 +193,7 @@ export function BuildShareModal({
 
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
           {!readOnly && (
-            <div className="space-y-2.5 rounded-[12px] border border-[var(--line)] bg-[var(--bg-canvas)] p-3">
+            <div className="space-y-2.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3">
               <div className="grid grid-cols-2 gap-2 text-[11px]">
                 <div className="space-y-1">
                   <span className="block font-medium text-[var(--ink-2)]">
@@ -282,7 +282,7 @@ export function BuildShareModal({
             ) : shares.length === 0 ? (
               <div
                 data-testid="build-share-empty"
-                className="rounded-[12px] border border-[var(--line)] bg-[var(--bg-well)] py-6 text-center text-xs text-[var(--ink-3)]"
+                className="rounded-[var(--radius-control)] bg-[var(--bg-well)] py-6 text-center text-xs text-[var(--ink-3)]"
               >
                 {isZh ? '还没有分享链接，点击上方「创建链接」即可一键生成。' : 'No share links yet. Create one above.'}
               </div>

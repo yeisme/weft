@@ -51,12 +51,10 @@ export function DesignLintIssueCard({
       data-channel={issue.channel}
       data-spotlight={spotlight || undefined}
       style={{ '--v3-i': index } as CSSProperties}
-      className={`v3-rise relative space-y-1.5 rounded-[11px] border p-2.5 pl-3.5 before:pointer-events-none before:absolute before:inset-y-2.5 before:left-0 before:rounded-full ${tone.rail} ${
+      className={`v3-rise space-y-1.5 p-3 ${
         advisory
-          ? 'border-[var(--line)] bg-transparent before:w-[2px]'
-          : spotlight
-            ? 'at-sheet border-[var(--danger-border)] bg-[var(--bg-surface)] before:w-[3px]'
-            : 'at-paper border-[var(--line)] bg-[var(--bg-surface)] before:w-[2px]'
+          ? 'rounded-[var(--radius-card-sm)] bg-[var(--bg-well)]'
+          : `at-card at-card-sm ${spotlight ? 'border-[var(--danger-border)]' : ''}`
       }`}
     >
       <div className="flex flex-wrap items-center gap-1.5">
@@ -122,7 +120,7 @@ export function DesignLintIssueCard({
         )}
       </div>
       {fix && open && (
-        <div data-testid={`lint-autofix-${issue.issue_id}`} className="v3-unfold at-well space-y-2.5 rounded-[10px] p-2.5">
+        <div data-testid={`lint-autofix-${issue.issue_id}`} className="v3-unfold space-y-2.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-2.5">
           <div className="flex flex-wrap items-center justify-between gap-1.5">
             <span className="at-kicker">{t('lint.approveTitle')}</span>
             <Badge tone={fix.risk_level === 'R2' ? 'star' : 'ok'} className="shrink-0 whitespace-nowrap">
@@ -171,7 +169,7 @@ function PatchPreview({
     <div className="space-y-1">
       <div className="at-folio">{label}</div>
       {(oldText !== undefined || newText !== undefined) && (
-        <div className="overflow-hidden rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] font-mono text-[10px] leading-relaxed">
+        <div className="overflow-hidden rounded-[var(--radius-control-sm)] bg-[var(--bg-surface)] font-mono text-[10px] leading-relaxed">
           {oldText !== undefined && (
             <DiffLine kind="old" caption={t('lint.before')} text={formatPatchValue(oldText)} resolveToken={resolveToken} />
           )}

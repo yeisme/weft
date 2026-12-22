@@ -183,7 +183,7 @@ export function ContextMenu({
       data-popover-open="true"
       onContextMenu={(e) => e.preventDefault()}
       style={{ left: pos.left, top: pos.top }}
-      className="weft-popover-enter at-float fixed z-[85] min-w-[208px] max-w-[280px] select-none overflow-hidden rounded-[var(--radius-card,14px)] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--specular-top),var(--shadow-float)]"
+      className="weft-popover-enter weft-popover rounded-[var(--radius-card)] fixed z-[85] min-w-[208px] max-w-[280px] select-none overflow-hidden p-1.5"
     >
       {items.map((item, idx) => {
         if (item.divider) {

@@ -1,78 +1,95 @@
-import { useMemo, useState } from 'react'
-import { AppWindow, Code2, Eye, LayoutDashboard, Maximize2, Minimize2 } from 'lucide-react'
+import { useContext, useMemo, useState } from 'react'
+import { AppWindow, Code2, Copy, Eye, Maximize2, Minimize2 } from 'lucide-react'
+import { host } from '../../host'
+import { useUIStore } from '../../state/ui'
 import { useI18n } from '../../i18n'
 import { useEmbedsT } from '../../i18n/m19EmbedsCopy'
 import { UiSpecView } from './GenerativeUiParts'
-import { parseWeftUi, specHasContent } from './generativeUiSpec'
+import { parseWeftUiStreaming, specHasContent } from './generativeUiSpec'
 import { HTML_PREVIEW_MAX_CHARS } from './htmlPreviewDoc'
 import { HtmlPreviewFrame } from './HtmlPreviewFrame'
 import { EmbedAction, EmbedFrame, EmbedNote, EmbedSource } from './MarkdownEmbedFrame'
+import { MDX_UI_ROOT_TAGS, parseMdxUiStreaming } from './mdxGenerativeUi'
+import { choiceKey } from './uiDocument'
+import { isUiLanguage, type UiLanguage } from './uiSource'
+import { UiChoiceKey, UiDocumentContext } from './uiChoiceContext'
+import { ReadOnlyUi } from './ReadOnlyUi'
+import './generativeUi.css'
 
-export type GenerativeFenceKind = 'weft-ui' | 'html-preview'
+export type GenerativeFenceKind = UiLanguage | 'html-preview'
 
-/** Fence languages this block owns, so the renderer can route without knowing the details. */
-export const isGenerativeFence = (language: string): language is GenerativeFenceKind => language === 'weft-ui' || language === 'html-preview'
+export const isGenerativeFence = (language: string): language is GenerativeFenceKind =>
+  isUiLanguage(language) || language === 'html-preview'
 
-/** A ```weft-ui fence: declarative JSON drawn with native, theme-token components (no script, no HTML). */
-function WeftUiCard({ code }: { code: string }) {
+function ResultBlock({ kind, code, unclosed, line }: {
+  kind: UiLanguage; code: string; unclosed: boolean; line: number
+}) {
+  const scope = useContext(UiDocumentContext)
+  const { t, locale } = useI18n()
   const et = useEmbedsT()
-  const { locale } = useI18n()
-  const parsed = useMemo(() => parseWeftUi(code), [code])
+  const pushToast = useUIStore(s => s.pushToast)
   const [showSource, setShowSource] = useState(false)
-
-  const specs = parsed.ok ? parsed.specs.filter(specHasContent) : []
+  const mdx = kind !== 'weft-ui'
+  const id = mdx ? 'mdx-ui' : 'weft-ui'
+  const live = unclosed && Boolean(scope?.streaming)
+  const parsed = useMemo(() => mdx ? parseMdxUiStreaming(code, live) : parseWeftUiStreaming(code, live), [mdx, code, live])
+  const specs = parsed.ok && (!unclosed || live) ? parsed.specs.filter(specHasContent) : []
   const drawable = specs.length > 0
-  const badge = specs.length === 1 && specs[0].kind === 'asset-compare'
-    ? (locale === 'zh-CN' ? `${specs[0].items.length} 项素材` : `${specs[0].items.length} assets`)
-    : et('ui.badge')
-  // A fence that is still streaming in is not an error: stay quiet until it parses.
-  const streaming = !parsed.ok && parsed.reason === 'json' && !/[}\]]\s*$/.test(code.trim())
-  const note = !parsed.ok
-    ? streaming
-      ? et('ui.streaming')
-      : parsed.reason === 'unsupported'
-        ? et('ui.unknown', { kind: parsed.kind || '?' })
-        : parsed.reason === 'invalid'
-          ? locale === 'zh-CN' ? '素材对照数据无效，已显示源码。' : 'Invalid asset comparison data. Showing source.'
-          : et('ui.invalid')
-    : drawable
-      ? null
-      : et('ui.empty')
+  const sourceVisible = showSource || (!drawable && !live)
+  const reply = scope?.mode === 'reply'
+  const name = specs[0]?.title || et('ui.badge')
+  const invalid = mdx || unclosed ? et('ui.incomplete')
+    : !parsed.ok && parsed.reason === 'unsupported' ? et('ui.unknown', { kind: 'kind' in parsed ? parsed.kind || '?' : '?' })
+      : !parsed.ok && parsed.reason === 'invalid' ? et('ui.compareInvalid')
+        : !parsed.ok ? et('ui.invalid') : et('ui.empty')
 
+  if (scope?.mode === 'readonly') {
+    return drawable ? <ReadOnlyUi specs={specs} locale={locale} /> : <div role="note">{et('ui.unavailable')}</div>
+  }
+
+  const copySource = async () => {
+    try {
+      await host.copyText(code)
+      pushToast({ tone: 'success', title: t('common.copied') })
+    } catch {
+      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    }
+  }
   return (
-    <EmbedFrame
-      testId="weft-ui-block"
-      label={badge}
-      icon={<LayoutDashboard className="h-3 w-3" />}
-      badge={badge}
-      actions={
-        <EmbedAction
-          testId="weft-ui-toggle-source"
-          label={showSource || !drawable ? et('ui.showPreview') : et('ui.showSource')}
-          icon={showSource ? <Eye className="h-3.5 w-3.5" /> : <Code2 className="h-3.5 w-3.5" />}
-          pressed={showSource}
-          disabled={!drawable}
-          onClick={() => setShowSource((v) => !v)}
-        />
-      }
-      footer={
-        note && (
-          <EmbedNote testId={streaming ? 'weft-ui-streaming' : 'weft-ui-invalid'} tone={streaming ? 'muted' : 'warn'}>
-            {note}
-          </EmbedNote>
-        )
-      }
+    <div role="group" aria-label={name} data-testid={`${id}-block`}
+      className={`ui-result ${reply ? 'ui-result-inline' : 'at-card'}`}
+      onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}
     >
-      {drawable && !showSource ? (
-        <div data-testid="weft-ui-render" className="space-y-4 p-3">
-          {specs.map((spec, i) => (
-            <UiSpecView key={i} spec={spec} />
-          ))}
-        </div>
+      <div className="ui-result-actions" data-titled={!sourceVisible && Boolean(specs[0]?.title) || undefined}>
+        {sourceVisible && <EmbedAction testId={`${id}-copy-source`} label={et('ui.copySource')}
+          icon={<Copy size={14} />} onClick={() => void copySource()} />}
+        <EmbedAction testId={`${id}-toggle-source`}
+          label={sourceVisible ? et('ui.showPreview') : et('ui.showSource')}
+          icon={sourceVisible ? <Eye size={14} /> : <Code2 size={14} />}
+          pressed={sourceVisible} disabled={!drawable && !live} onClick={() => setShowSource(v => !v)} />
+      </div>
+      {sourceVisible ? (
+        <>
+          {!drawable && !live && <EmbedNote testId={`${id}-invalid`} tone="warn">{invalid}</EmbedNote>}
+          <EmbedSource code={code} testId={`${id}-source`} />
+        </>
       ) : (
-        <EmbedSource code={code} testId="weft-ui-source" />
+        <div data-testid={`${id}-render`} className="ui-result-body" data-streaming={String(live)} aria-busy={live}>
+          {specs.map((spec, i) => {
+            const key = choiceKey(line, i, spec)
+            return <UiChoiceKey.Provider key={key} value={key}><UiSpecView spec={spec} /></UiChoiceKey.Provider>
+          })}
+          {live && (
+            <div data-testid={`${id}-streaming`} className="ui-result-progress">
+              <span data-testid="mdx-ui-streaming-shimmer">
+                {reply ? null : et('ui.streaming')}
+                {'pendingLabel' in parsed && parsed.pendingLabel && !MDX_UI_ROOT_TAGS.some(tag => tag === parsed.pendingLabel) ? ` ${parsed.pendingLabel}` : null}
+              </span>
+            </div>
+          )}
+        </div>
       )}
-    </EmbedFrame>
+    </div>
   )
 }
 
@@ -126,6 +143,14 @@ function HtmlPreviewCard({ code }: { code: string }) {
   )
 }
 
-export function MarkdownGenerativeUiBlock({ code, kind }: { code: string; kind: GenerativeFenceKind }) {
-  return kind === 'weft-ui' ? <WeftUiCard code={code} /> : <HtmlPreviewCard code={code} />
+export function MarkdownGenerativeUiBlock({
+  code, kind, sourceLine = 0, unclosed = false,
+}: {
+  code: string
+  kind: GenerativeFenceKind
+  sourceLine?: number
+  unclosed?: boolean
+}) {
+  if (kind === 'html-preview') return <HtmlPreviewCard code={code} />
+  return <ResultBlock kind={kind} code={code} line={sourceLine} unclosed={unclosed} />
 }

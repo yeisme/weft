@@ -67,7 +67,7 @@ function PreviewTile({
         <Icon className={`${compact ? 'h-3 w-3' : 'h-3.5 w-3.5'} shrink-0 stroke-[1.5]`} />
         <span
           data-testid={`tag-preview-kind-${asset.id}`}
-          className={`truncate rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/85 px-1.5 font-medium text-[var(--ink-2)] backdrop-blur-sm ${
+          className={`truncate rounded-full bg-[var(--bg-surface)] px-1.5 font-medium text-[var(--ink-2)] ${
             compact ? 'py-0 text-[9px] leading-tight' : 'py-px text-[9.5px]'
           }`}
         >
@@ -118,7 +118,8 @@ export function TagCollagePreview({
         : 'grid-cols-2 grid-rows-2'
 
   return (
-    <>
+    <div className="at-mat pb-0">
+      <div data-mat-window className="overflow-hidden">
       <div
         role="button"
         tabIndex={0}
@@ -182,6 +183,7 @@ export function TagCollagePreview({
       ) : (
         <div className="h-[3px] w-full bg-[var(--line)]" />
       )}
-    </>
+      </div>
+    </div>
   )
 }

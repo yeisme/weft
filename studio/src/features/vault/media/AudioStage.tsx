@@ -135,7 +135,7 @@ export function AudioStage({ src, title, mime, durationMs }: AudioStageProps) {
       data-testid="media-stage-audio"
       className="flex h-full w-full flex-col items-center justify-center bg-[var(--bg-canvas)] px-8 pb-[max(3rem,var(--lightbox-bottom-clear,0px))] pt-12"
     >
-      <div className="w-full max-w-2xl space-y-4 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] p-5">
+      <div className="w-full max-w-2xl space-y-4 at-card p-5">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
             <Volume2 className="h-4 w-4 shrink-0 text-[var(--ink-2)]" />
@@ -167,7 +167,7 @@ export function AudioStage({ src, title, mime, durationMs }: AudioStageProps) {
           height={112}
           data-testid="audio-waveform-canvas"
           onClick={handleSeekClick}
-          className="h-28 w-full cursor-pointer rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)]"
+          className="h-28 w-full cursor-pointer rounded-[var(--radius-control)] bg-[var(--bg-well)]"
         />
 
         <audio

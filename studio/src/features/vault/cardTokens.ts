@@ -19,13 +19,7 @@ export const CAPTION_SCRIM = 'linear-gradient(to top, rgba(10, 10, 9, 0.72), tra
 /** Near-black stage behind video posters so letterboxing never flashes paper white. */
 export const VIDEO_STAGE_BG = '#141413'
 
-/** Dog-ear fold in the top-right corner of a paper note card (#11). */
-export const DOG_EAR_GRADIENT = 'linear-gradient(225deg, var(--bg-canvas) 50%, var(--line-strong) 50%)'
-
-/** Paper tint of a note card: 5% of `--star` mixed into the surface (#11). */
-export const PAPER_NOTE_BG = 'color-mix(in srgb, var(--star) 5%, var(--bg-surface))'
-
-/** Cover tint of the audio card: 8% of the clamped accent mixed into the surface (#22). */
+/** Tint of the waveform window on an audio card: 8% of the clamped cover accent mixed into the surface (#22). */
 export const AUDIO_TINT_BG = 'color-mix(in srgb, var(--music-accent) 8%, var(--bg-surface))'
 
 /** Darkroom veil of Quick Look: a 60% dark field under the ambient colour glow (#16). */

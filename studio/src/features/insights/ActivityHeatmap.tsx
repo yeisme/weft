@@ -85,7 +85,7 @@ export function ActivityHeatmap({
     <section
       data-testid="insights-activity-heatmap"
       aria-label={spt('heatmapTitle')}
-      className="insights-ledger at-paper @container weft-card rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
+      className="at-card @container p-4"
     >
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-xs font-semibold text-[var(--ink)]">{spt('heatmapTitle')}</h3>
@@ -131,7 +131,7 @@ export function ActivityHeatmap({
                 title={formatDayAria(locale, day.iso, day.count, spt)}
                 aria-label={formatDayAria(locale, day.iso, day.count, spt)}
                 onClick={() => setSelectedIso((prev) => (prev === day.iso ? null : day.iso))}
-                className={`insights-heatmap-cell flex aspect-square items-center justify-center rounded-[6px] border border-[var(--line)] font-mono text-[10px] tabular-nums text-[var(--ink)] transition-transform hover:scale-105 cursor-pointer ${
+                className={`flex aspect-square items-center justify-center rounded-[6px] border border-[var(--line)] font-mono text-[10px] tabular-nums text-[var(--ink)] cursor-pointer ${
                   isSelected
                     ? 'ring-2 ring-[var(--signal)] font-semibold text-[var(--ink)]'
                     : isToday
@@ -152,7 +152,7 @@ export function ActivityHeatmap({
           {kpis.map((kpi) => (
             <div
               key={kpi.label}
-              className="rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 py-2"
+              className="rounded-[var(--radius-control)] bg-[var(--bg-well)] px-2.5 py-2"
             >
               <div className="text-[10px] text-[var(--ink-3)]">{kpi.label}</div>
               <div className="mt-0.5 flex items-baseline gap-1 font-mono text-sm font-semibold tabular-nums text-[var(--ink)]">
@@ -167,7 +167,7 @@ export function ActivityHeatmap({
       {selectedIso ? (
         <div
           data-testid="insights-heatmap-drilldown"
-          className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2"
+          className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-2"
         >
           <span className="text-xs font-semibold text-[var(--ink)]">
             {m20t('insights.heatmapSelectedDay', { date: selectedIso })}
@@ -193,7 +193,7 @@ export function ActivityHeatmap({
               type="button"
               data-testid="insights-heatmap-clear-day"
               onClick={() => setSelectedIso(null)}
-              className="rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-0.5 font-sans text-[10.5px] text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
+              className="rounded-full bg-[var(--bg-surface)] px-2 py-0.5 font-sans text-[10.5px] text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
             >
               {m20t('insights.heatmapClearDay')}
             </button>

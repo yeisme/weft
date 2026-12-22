@@ -52,7 +52,7 @@ export function FormatBarAssetPicker({
   return (
     <>
       <div className="mb-2 flex items-center gap-1.5">
-        <div className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 focus-within:border-[var(--line-strong)]">
+        <div className="flex h-7 min-w-0 flex-1 items-center gap-1.5 weft-field rounded-[var(--radius-control-sm)] px-2">
           <Search className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />
           <input
             autoFocus
@@ -60,7 +60,7 @@ export function FormatBarAssetPicker({
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={labels.search}
-            className="min-w-0 flex-1 bg-transparent text-[11px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+            className="weft-bare-input min-w-0 flex-1 bg-transparent text-[11px] text-[var(--ink)] placeholder:text-[var(--ink-3)] outline-none"
           />
           {search && (
             <button type="button" onClick={() => onSearchChange('')} className="text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer">

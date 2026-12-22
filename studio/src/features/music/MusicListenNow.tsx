@@ -109,7 +109,7 @@ export function MusicListenNow({
     >
       <div
         data-testid="music-soundstage"
-        className="music-deck at-sheet overflow-hidden rounded-[var(--radius-stage)] border border-[var(--line)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)]"
+        className="at-card overflow-hidden"
       >
         <div style={tonalStyle(accentColor)} className="music-tonal-hero relative p-3 md:p-4">
           <div
@@ -127,18 +127,18 @@ export function MusicListenNow({
               size="md"
               playing={isCurrent && playing}
               loading="eager"
-              className="h-16 w-16 shrink-0 rounded-[10px] shadow-[var(--shadow-card)] sm:h-20 sm:w-20"
+              className="h-16 w-16 shrink-0 rounded-[var(--radius-control)] sm:h-20 sm:w-20"
             />
 
             <div className="flex min-w-0 flex-1 flex-col gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-2)]">
+                <p className="at-kicker text-[var(--ink-2)]">
                   {eyebrow}
                 </p>
                 {role && (
                   <span
                     data-testid="listen-now-role"
-                    className="rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)]/75 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[var(--ink)]"
+                    className="rounded-full bg-[var(--bg-surface)]/75 px-2 py-0.5 text-[10px] font-medium text-[var(--ink)]"
                   >
                     {t(roleBadgeKey(role))}
                   </span>
@@ -158,7 +158,7 @@ export function MusicListenNow({
                 )}
               </div>
 
-              <h2 className="truncate text-lg font-semibold leading-tight tracking-[-0.02em] text-[var(--ink)]">
+              <h2 className="at-section truncate leading-snug">
                 {heroTitle}
               </h2>
               {heroMeta.length > 0 && (
@@ -191,7 +191,7 @@ export function MusicListenNow({
                       : `${t17('play')} ${heroTitle}`
                   }
                   onClick={() => (isCurrent ? togglePlay() : playFeatured(false))}
-                  className="music-deck-key at-ink at-press inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-xs font-semibold text-[var(--accent-fg)] shadow-[var(--shadow-card)] transition-transform active:scale-[0.98]"
+                  className="at-ink at-press inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-xs font-semibold text-[var(--accent-fg)] transition-transform active:scale-[0.98]"
                 >
                   {isCurrent && playing ? (
                     <Pause className="h-4 w-4 fill-current" />
@@ -205,7 +205,7 @@ export function MusicListenNow({
                     type="button"
                     aria-label={t17('shuffle')}
                     onClick={() => playFeatured(true)}
-                    className="music-deck-key at-press inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)]/70 text-[var(--ink)] transition-colors hover:bg-[var(--bg-surface)]"
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/70 max-md:h-11 max-md:w-11 text-[var(--ink)] transition-colors hover:bg-[var(--bg-surface)]"
                   >
                     <Shuffle className="h-4 w-4" />
                   </button>
@@ -221,7 +221,7 @@ export function MusicListenNow({
                           t,
                         })
                       }
-                      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)]/80 px-3.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--bg-surface)] active:scale-[0.98]"
+                      className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/70 px-3.5 max-md:h-11 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--bg-surface)] active:scale-[0.98]"
                     >
                       <AtSign className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{t('insertDocCue')}</span>
@@ -230,7 +230,7 @@ export function MusicListenNow({
                       type="button"
                       data-testid="listen-now-send-agent"
                       onClick={() => sendTrackToAgent(active, t)}
-                      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)]/80 px-3.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--bg-surface)] active:scale-[0.98]"
+                      className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/70 px-3.5 max-md:h-11 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--bg-surface)] active:scale-[0.98]"
                     >
                       <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{t('sendToAgentScore')}</span>
@@ -284,7 +284,7 @@ export function MusicListenNow({
                           accentColor={album.accent_color}
                           seed={album.id}
                           size="sm"
-                          className="aspect-square w-full rounded-[var(--radius-art)] shadow-[var(--shadow-card)] transition-transform duration-[var(--dur-micro)] group-hover:-translate-y-0.5"
+                          className="aspect-square w-full rounded-[var(--radius-art)] shadow-[var(--shadow-card)]"
                         />
                         <span className="mt-1.5 block truncate text-xs font-medium text-[var(--ink)]">
                           {album.name}

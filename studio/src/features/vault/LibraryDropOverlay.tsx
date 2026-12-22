@@ -18,10 +18,10 @@ export function LibraryDropOverlay({
     return (
       <div
         data-testid="library-drop-overlay"
-        className="weft-drop-sheet at-sheet at-fold pointer-events-none absolute inset-3 z-50 flex items-center justify-center rounded-[20px] border-2 border-dashed border-[var(--signal)] bg-[var(--bg-surface)]/92 p-6 text-center shadow-[var(--shadow-float)] backdrop-blur-md"
+        className="weft-drop-sheet pointer-events-none absolute inset-3 z-50 flex items-center justify-center rounded-[var(--radius-card,14px)] border-2 border-dashed border-[var(--signal)] bg-[var(--bg-surface)]/92 p-6 text-center shadow-[var(--shadow-float)] backdrop-blur-md"
       >
         <div className="flex max-w-sm flex-col items-center gap-2.5">
-          <span className="flex h-12 w-12 items-center justify-center rounded-[14px] border border-[var(--signal-border)] bg-[var(--signal-bg)] text-[var(--signal)]">
+          <span className="flex h-12 w-12 items-center justify-center rounded-[var(--radius-card-sm,12px)] bg-[var(--signal-bg)] text-[var(--signal)]">
             <UploadCloud className="h-6 w-6" />
           </span>
           <div className="text-sm font-semibold tracking-tight text-[var(--ink)]">
@@ -39,7 +39,7 @@ export function LibraryDropOverlay({
     return (
       <div
         data-testid="library-upload-progress"
-        className="pointer-events-none absolute left-1/2 top-3 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-[11px] font-medium text-[var(--ink)] shadow-[var(--shadow-float)]"
+        className="pointer-events-none absolute left-1/2 top-3 z-40 flex -translate-x-1/2 items-center gap-2 weft-popover rounded-full px-3.5 py-1.5 text-[11px] font-medium text-[var(--ink)] shadow-[var(--shadow-float)]"
       >
         <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--signal)]" />
         <span className="tabular-nums">

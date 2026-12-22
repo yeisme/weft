@@ -197,13 +197,10 @@ export function TagGalleryCard({
       data-testid={`tag-gallery-card-${tag.key}`}
       data-count={tag.count}
       data-selected={selected ? 'true' : undefined}
+      data-drag-over={isDropTarget ? 'true' : undefined}
       data-group={groupName ?? undefined}
       onContextMenu={(e) => ctxMenu.openMenu(e)}
-      className={`at-tag-card at-paper at-press weft-card-interactive group relative flex flex-col overflow-hidden rounded-[14px] bg-[var(--bg-surface)] motion-reduce:transition-none ${
-        selected || isDropTarget
-          ? 'ring-2 ring-[var(--signal)] ring-offset-1 ring-offset-[var(--bg-canvas)]'
-          : ''
-      }`}
+      className="at-card at-stack at-press weft-card-interactive group relative flex flex-col overflow-hidden motion-reduce:transition-none"
     >
       <Spotlight />
       <TagCollagePreview
@@ -227,7 +224,7 @@ export function TagGalleryCard({
                 if (e.key === 'Enter') void submitRename()
                 if (e.key === 'Escape') setMode('idle')
               }}
-              className="h-6 min-w-0 flex-1 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] px-2 text-xs"
+              className="h-6 min-w-0 flex-1 weft-field rounded-[var(--radius-control-sm)] px-2 text-xs"
             />
             <Button size="xs" variant="primary" onClick={() => void submitRename()}>
               {t('common.save')}
@@ -244,7 +241,7 @@ export function TagGalleryCard({
                 if (e.key === 'Escape') setMode('idle')
               }}
               placeholder={t('tags.mergeInto')}
-              className="h-6 min-w-0 flex-1 rounded-[6px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] px-2 text-xs"
+              className="h-6 min-w-0 flex-1 weft-field rounded-[var(--radius-control-sm)] px-2 text-xs"
             />
             <Button size="xs" variant="primary" onClick={() => void submitMerge()}>
               {t('tags.merge')}
@@ -276,7 +273,7 @@ export function TagGalleryCard({
               </button>
               <span className="flex shrink-0 items-center gap-1.5">
                 {tag.count <= 1 && (
-                  <span className="rounded-full border border-[var(--line)] bg-[var(--bg-well)] px-1.5 py-px text-[9.5px] text-[var(--ink-3)]">
+                  <span className="rounded-full bg-[var(--bg-well)] px-1.5 py-px text-[9.5px] text-[var(--ink-3)]">
                     {lct('tags.orphanBadge')}
                   </span>
                 )}
@@ -290,7 +287,7 @@ export function TagGalleryCard({
               {groupName ? (
                 <span
                   data-testid={`tag-card-group-${tag.key}`}
-                  className="inline-flex min-w-0 max-w-[60%] items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-well)] px-2 py-px text-[var(--ink-2)]"
+                  className="inline-flex min-w-0 max-w-[60%] items-center gap-1.5 rounded-full bg-[var(--bg-well)] px-2 py-px text-[var(--ink-2)]"
                 >
                   {groupColor && (
                     <span

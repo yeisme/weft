@@ -5,7 +5,6 @@ import { RotateCcw, X } from 'lucide-react'
 import { getAuthStatus } from '../api/endpoints/auth'
 import { Button } from '../components/ui/Button'
 import { ProgressiveBlurScrim } from '../components/ui/ProgressiveBlurScrim'
-import { usePointerMotion } from '../components/ui/usePointerMotion'
 import { useDockStack } from '../components/ui/useDockStack'
 import { AgentDraftProvider } from '../features/ai/AgentDraftProvider'
 import { AuthModal } from '../features/auth/AuthModal'
@@ -29,6 +28,7 @@ import { useGlobalUndoRedo } from './useGlobalUndoRedo'
 import { useIsMobile } from './useIsMobile'
 import './desktopChrome.css'
 import './studioMotion.css'
+import './touchTargets.css'
 
 const AudioRuntime = lazy(() => import('./AudioRuntime').then((m) => ({ default: m.AudioRuntime })))
 const AssetComparisonDialog = lazy(() =>
@@ -103,8 +103,6 @@ function StudioShell() {
     retry: false,
   })
 
-  const reducedMotion = useUIStore((s) => s.reducedMotion)
-  usePointerMotion(reducedMotion)
   const platform = usePlatformInfo()
   const isMobile = useIsMobile()
   const dockStack = useDockStack({

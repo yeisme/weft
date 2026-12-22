@@ -27,7 +27,7 @@ export function ThemePreviewCard({
       data-testid={`theme-option-${themeId}`}
       onClick={() => onSelect(themeId)}
       onKeyDown={onKeyDown}
-      className={`group at-press ${selected ? 'at-stack' : ''} flex flex-col items-center gap-1.5 rounded-[var(--radius-control,10px)] p-1 text-center transition-colors duration-[var(--dur-micro)] cursor-pointer ${
+      className={`group at-press flex flex-col items-center gap-1.5 rounded-[var(--radius-control,10px)] p-1 text-center transition-colors duration-[var(--dur-micro)] cursor-pointer ${
         selected
           ? 'bg-[var(--bg-active)] text-[var(--ink)]'
           : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'

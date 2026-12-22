@@ -1,0 +1,30 @@
+/* The native capsule clips at its exact 360px window. Keep the rim inside it. */
+html:has(.weft-capsule), body:has(.weft-capsule), #root:has(.weft-capsule) {
+  background: transparent;
+}
+.weft-capsule {
+  box-shadow: var(--edge-hi), var(--edge-lo), inset 0 -2px 0 var(--line);
+}
+.weft-capsule [role="tablist"] { margin-bottom: 1px; }
+.weft-capsule-row + .weft-capsule-row { border-top: 1px solid var(--line); }
+.weft-capsule-row:focus-within { background-color: var(--bg-active); }
+.weft-capsule .at-mat { --mat: 4px; }
+.weft-capsule .at-mat > button { border-radius: var(--radius-control-sm); overflow: hidden; }
+
+/* Give each row the full height of its tiles, even with a WebKit scroll bar. */
+.weft-capsule-recent {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px;
+}
+.weft-capsule-recent > div {
+  flex: none;
+  width: calc((100% - 16px) / 3);
+  aspect-ratio: 1;
+}

@@ -190,7 +190,7 @@ describe('SOOTY Query Syntax & 3-Pane Creator Workbench', () => {
     fireEvent.click(screen.getByTestId('toggle-filter-strip'))
     const filterPopover = screen.getByTestId('library-filter-popover')
     expect(filterPopover).toBeInTheDocument()
-    expect(filterPopover.className).toContain('bg-[var(--bg-surface)]')
+    expect(filterPopover.className).toContain('weft-popover')
     expect(filterPopover.className).toContain('z-[80]')
     expect(screen.queryByTestId('library-filter-strip')).toBeNull()
 
@@ -454,7 +454,7 @@ describe('SOOTY Query Syntax & 3-Pane Creator Workbench', () => {
     fireEvent.contextMenu(screen.getByTestId('asset-tile-ast_web_4'), { clientX: 240, clientY: 180 })
     const ctxMenu = screen.getByTestId('asset-context-menu')
     expect(ctxMenu).toBeInTheDocument()
-    expect(ctxMenu.className).toContain('bg-[var(--bg-surface)]')
+    expect(ctxMenu.className).toContain('weft-popover')
     expect(screen.getByTestId('context-menu-item-open-url')).toBeInTheDocument()
     expect(screen.getByTestId('context-menu-item-add-to-canvas')).toBeInTheDocument()
     expect(screen.getByTestId('context-menu-item-start-watch')).toBeInTheDocument()
@@ -608,7 +608,7 @@ describe('SOOTY Query Syntax & 3-Pane Creator Workbench', () => {
     // Batch Tag opaque popover
     fireEvent.click(screen.getByTestId('batch-dock-tag-btn'))
     const tagPop = screen.getByTestId('batch-dock-tag-popover')
-    expect(tagPop.className).toContain('bg-[var(--bg-surface)]')
+    expect(tagPop.className).toContain('weft-popover')
     fireEvent.change(screen.getByTestId('batch-dock-tag-input'), { target: { value: 'swiss' } })
     fireEvent.click(screen.getByTestId('batch-dock-tag-apply'))
     await waitFor(() => {

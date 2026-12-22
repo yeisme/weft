@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { ArrowDownRight, ArrowUpRight, Check, Minus } from 'lucide-react'
 import { useEmbedsT } from '../../i18n/m19EmbedsCopy'
+import { UiCallout, UiChecklist, UiSelectList } from './GenerativeUiInteractive'
 import { UiAssetCompare } from './UiAssetCompare'
 import { UI_TONE_VAR, type UiBar, type UiSpec } from './generativeUiSpec'
 
@@ -12,7 +13,7 @@ import { UI_TONE_VAR, type UiBar, type UiSpec } from './generativeUiSpec'
 type Spec<K extends UiSpec['kind']> = Extract<UiSpec, { kind: K }>
 
 function CardTitle({ children }: { children?: string }) {
-  return children ? <div className="mb-2 text-xs font-semibold text-[var(--ink)]">{children}</div> : null
+  return children ? <div className="ui-result-title">{children}</div> : null
 }
 
 const TREND = {
@@ -25,20 +26,20 @@ export function UiMetrics({ spec }: { spec: Spec<'metrics'> }) {
   return (
     <div data-testid="weft-ui-metrics">
       <CardTitle>{spec.title}</CardTitle>
-      <div className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(7.5rem,1fr))]">
+      <div className="ui-metric-grid">
         {spec.items.map((m, i) => {
           const { Icon, className } = TREND[m.trend]
           return (
-            <div key={i} className="min-w-0 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2">
-              <div className="truncate text-[10px] font-medium uppercase tracking-wide text-[var(--ink-3)]">{m.label}</div>
-              <div className="mt-0.5 truncate text-lg font-semibold tabular-nums leading-tight text-[var(--ink)]">{m.value}</div>
+            <div key={i} className="min-w-0 ui-metric">
+              <div className="text-xs font-medium text-[var(--ink-2)]">{m.label}</div>
+              <div className="at-numeral mt-0.5 text-xl leading-tight text-[var(--ink)]">{m.value}</div>
               {m.delta && (
                 <div className={`mt-0.5 inline-flex items-center gap-0.5 text-[11px] font-medium tabular-nums ${className}`}>
                   <Icon className="h-3 w-3" aria-hidden="true" />
                   <span>{m.delta}</span>
                 </div>
               )}
-              {m.hint && <div className="mt-0.5 truncate text-[10px] text-[var(--ink-3)]">{m.hint}</div>}
+              {m.hint && <div className="mt-0.5 text-[11px] text-[var(--ink-2)]">{m.hint}</div>}
             </div>
           )
         })}
@@ -167,7 +168,7 @@ export function UiComparison({ spec }: { spec: Spec<'comparison'> }) {
   return (
     <div data-testid="weft-ui-comparison">
       <CardTitle>{spec.title}</CardTitle>
-      <div className="overflow-x-auto rounded-[var(--radius-control)] border border-[var(--line)]">
+      <div className="overflow-x-auto ui-table">
         <table>
           <thead>
             <tr>
@@ -230,18 +231,24 @@ export function UiCards({ spec }: { spec: Spec<'cards'> }) {
   return (
     <div data-testid="weft-ui-cards">
       <CardTitle>{spec.title}</CardTitle>
-      <div className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))]">
+      <div className="ui-result-list">
         {spec.items.map((c, i) => (
           <div
             key={i}
-            style={{ borderLeftColor: UI_TONE_VAR[c.tone] }}
-            className="min-w-0 rounded-[var(--radius-control)] border border-l-[3px] border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2"
+            className="min-w-0 ui-entry"
           >
-            {c.tag && (
-              <span className="mb-1 inline-block rounded-[var(--radius-micro)] border border-[var(--line)] bg-[var(--bg-surface)] px-1 text-[10px] font-medium text-[var(--ink-2)]">
-                {c.tag}
-              </span>
-            )}
+            <div className="mb-1 flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                style={{ backgroundColor: UI_TONE_VAR[c.tone] }}
+                className="h-2 w-2 shrink-0 rounded-full"
+              />
+              {c.tag && (
+                <span className="at-caption">
+                  {c.tag}
+                </span>
+              )}
+            </div>
             {c.title && <div className="text-xs font-semibold text-[var(--ink)]">{c.title}</div>}
             {c.body && <div className="mt-0.5 text-[11px] leading-relaxed text-[var(--ink-2)]">{c.body}</div>}
           </div>
@@ -266,5 +273,11 @@ export function UiSpecView({ spec }: { spec: UiSpec }) {
       return <UiTimeline spec={spec} />
     case 'cards':
       return <UiCards spec={spec} />
+    case 'checklist':
+      return <UiChecklist spec={spec} />
+    case 'select-list':
+      return <UiSelectList spec={spec} />
+    case 'callout':
+      return <UiCallout spec={spec} />
   }
 }

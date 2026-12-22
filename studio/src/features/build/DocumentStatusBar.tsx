@@ -69,7 +69,7 @@ export function DocumentStatusBar({
   const stats = computeMarkdownStats(doc)
   const unitLabel = dt('statusChars', { count: stats.totalUnits.toLocaleString() })
   const saveLabel = saveState === 'saving' ? dt('statusSaving') : saveState === 'dirty' ? dt('statusUnsaved') : dt('statusSaved')
-  const dotClass = saveState === 'dirty' ? 'bg-[var(--star)]' : saveState === 'saving' ? 'bg-[var(--signal)] animate-pulse' : 'bg-[var(--ok)]'
+  const dotClass = saveState === 'dirty' ? 'bg-[var(--star)]' : saveState === 'saving' ? 'bg-[var(--signal)]' : 'bg-[var(--ok)]'
 
   // Phones get generous tap height; desktop keeps a quiet 22px editorial metadata strip.
   const seg = 'inline-flex h-5 items-center gap-1 rounded-[var(--radius-chip)] px-1.5 text-[11px] text-[var(--ink-3)] tabular-nums transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer max-md:h-9 max-md:min-w-9 max-md:justify-center'

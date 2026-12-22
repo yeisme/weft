@@ -1,6 +1,5 @@
 import { UNSAFE_LocationContext, UNSAFE_NavigationContext } from 'react-router-dom'
 import { useContext, useMemo, useState } from 'react'
-import './aiAdminCraft.css'
 import { Cpu, KeyRound, Puzzle, Sparkles } from 'lucide-react'
 import { AcpNodeIcon, EngineBoltIcon } from '../../components/icons/WeftIcons'
 import { PageFrame } from '../../components/ui/PageFrame'
@@ -98,7 +97,7 @@ export function AiHubPage() {
     >
       {/* pb-28: the floating Agent dock sits over the last ~100px of the stage, so the end of every hub
           tab scrolls fully clear of it with room to breathe. */}
-      <div className="l8-ai-admin pb-28">
+      <div className="pb-28">
         {tab === 'agents' ? (
           <AgentManagerPanel />
         ) : tab === 'rules' ? (

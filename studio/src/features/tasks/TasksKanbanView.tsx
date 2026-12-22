@@ -141,11 +141,7 @@ export function TasksKanbanView({
               }
             }}
             onDrop={(e) => handleDropOnColumn(col.status, e)}
-            className={`at-task-tray flex min-w-0 flex-col rounded-[14px] border ${board?.prefs.compact ? 'p-1.5' : 'p-2.5'}  ${
-              isDropTarget
-                ? 'border-[var(--signal)] bg-[var(--signal-bg)]/30 ring-2 ring-[var(--signal)]'
-                : 'border-[var(--line)] bg-[var(--bg-surface)]'
-            }`}
+            className={`at-tray flex min-w-0 flex-col ${board?.prefs.compact ? 'p-1.5' : 'p-2.5'}`}
           >
             <header className={mobile && !board?.prefs.limits[col.status] ? 'sr-only' : 'mb-2 flex flex-wrap items-center justify-between gap-1 text-[10px]'}>
               <div className="flex items-center gap-2">
@@ -154,7 +150,7 @@ export function TasksKanbanView({
               </div>
               <span
                 data-testid={`kanban-count-${col.status}`}
-                className="rounded-full bg-[var(--bg-well)] px-2 py-0.5 font-mono text-[10px] tabular-nums text-[var(--ink-2)]"
+                className="px-1 font-mono text-[10px] tabular-nums text-[var(--ink-3)]"
               >
                 {colTasks.length}
               </span>
@@ -167,7 +163,7 @@ export function TasksKanbanView({
                   e.preventDefault()
                   void submitQuickAdd(col.status)
                 }}
-                className={`flex items-center gap-1.5 rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2 py-1 focus-within:border-[var(--line-strong)] ${slim ? '' : 'mb-2'}`}
+                className={`weft-field flex items-center gap-1.5 rounded-[var(--radius-control)] px-2 py-1 ${slim ? '' : 'mb-2'}`}
               >
                 <input
                   type="text"
@@ -178,14 +174,14 @@ export function TasksKanbanView({
                   }
                   aria-label={m20t('tasks.kanbanQuickAddPlaceholder', { column: col.label })}
                   placeholder={slim ? (isZh ? '新建…' : 'Add…') : m20t('tasks.kanbanQuickAddPlaceholder', { column: col.label })}
-                  className="min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+                  className="weft-bare-input min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] outline-none"
                 />
                 <button
                   type="submit"
                   data-testid={`kanban-quick-submit-${col.status}`}
                   disabled={!drafts[col.status].trim() || submitting === col.status}
                   aria-label={t('tasks.newTask')}
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:opacity-35 cursor-pointer"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-chip)] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:opacity-35 cursor-pointer"
                 >
                   <Plus className="h-3.5 w-3.5" />
                 </button>
@@ -195,10 +191,8 @@ export function TasksKanbanView({
             <div className="flex flex-1 flex-col gap-2">
               {slim && !readOnly ? null : colTasks.length === 0 ? (
                 <div
-                  className={`flex min-h-16 flex-1 items-center justify-center rounded-[12px] border p-2 text-center text-[11px] transition-colors ${
-                    isDropTarget
-                      ? 'border-[var(--signal)]/50 bg-[var(--signal-bg)]/20 text-[var(--signal)]'
-                      : 'border-[var(--line)] bg-[var(--bg-canvas)]/50 text-[var(--ink-3)]'
+                  className={`flex min-h-16 flex-1 items-center justify-center p-2 text-center text-[11px] ${
+                    isDropTarget ? 'text-[var(--signal)]' : 'text-[var(--ink-3)]'
                   }`}
                 >
                   {isDropTarget
@@ -229,12 +223,8 @@ export function TasksKanbanView({
                         setDraggingId(null)
                         setDragOverCol(null)
                       }}
-                      className={`at-task-card at-paper weft-card-interactive group rounded-[12px] border bg-[var(--bg-canvas)] ${board?.prefs.compact ? 'p-1.5' : 'p-3'} transition-[transform,opacity] duration-200 ease-[var(--ease-spring)] ${
+                      className={`at-task-card at-card weft-card-interactive group ${board?.prefs.compact ? 'p-1.5' : 'p-3'} ${
                         !readOnly ? 'cursor-grab active:cursor-grabbing' : ''
-                      } ${
-                        isDragging
-                          ? 'scale-[0.98] border-[var(--signal)] opacity-50 shadow-[var(--shadow-float)]'
-                          : 'border-[var(--line)] hover:border-[var(--line-strong)]'
                       }`}
                     >
                       <Spotlight />
@@ -245,15 +235,16 @@ export function TasksKanbanView({
                         className="block w-full text-left cursor-pointer"
                       >
                         <div className="flex items-start justify-between gap-1.5">
-                          <div className="flex min-w-0 items-start gap-1">
-                            {!readOnly && (
+                          <div className="min-w-0">
+                            {/* The grip sits in the card's own margin, so the title stays on the same left edge as the rows below it. */}
+                            {!readOnly && !board?.prefs.compact && (
                               <GripVertical
                                 aria-hidden="true"
-                                className="mt-0.5 h-3 w-3 shrink-0 text-[var(--ink-3)] opacity-0 transition-opacity group-hover:opacity-70"
+                                className="absolute left-0 top-3.5 h-3 w-3 text-[var(--ink-3)] opacity-0 transition-opacity group-hover:opacity-70"
                               />
                             )}
                             <span
-                              className={`min-w-0 wrap-anywhere text-xs font-semibold leading-snug ${
+                              className={`min-w-0 wrap-anywhere font-serif text-[13px] font-semibold leading-snug ${
                                 task.status === 'done'
                                   ? 'text-[var(--ink-3)] line-through'
                                   : 'text-[var(--ink)]'
@@ -268,9 +259,9 @@ export function TasksKanbanView({
                         </div>
 
                         {(topic || task.due_at) && (
-                          <div className="at-task-meta mt-2 flex flex-wrap items-center gap-1.5 text-[10.5px] text-[var(--ink-3)]">
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10.5px] text-[var(--ink-3)]">
                             {topic && (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] text-[var(--ink-2)]">
+                              <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--ink-2)]">
                                 <span
                                   className="h-1.5 w-1.5 rounded-full"
                                   style={{ backgroundColor: topic.color || 'var(--signal)' }}
@@ -298,7 +289,7 @@ export function TasksKanbanView({
                                 title={m20t('tasks.kanbanMoveTo', { status: prevLabel })}
                                 aria-label={m20t('tasks.kanbanMoveTo', { status: prevLabel })}
                                 onClick={() => board?.prefs.manual ? board.move(task, { status: prevStatus }) : onMoveStatus(task, prevStatus)}
-                                className="inline-flex h-6 items-center gap-0.5 rounded-[7px] border border-[var(--line)] bg-[var(--bg-surface)] px-1.5 text-[10px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+                                className="inline-flex h-6 items-center gap-0.5 rounded-[var(--radius-chip)] bg-[var(--bg-well)] px-1.5 text-[10px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
                               >
                                 <ArrowLeft className="h-3 w-3" />
                                 {(mobile || !board?.prefs.compact) && <span>{prevLabel}</span>}
@@ -311,7 +302,7 @@ export function TasksKanbanView({
                                 title={m20t('tasks.kanbanMoveTo', { status: nextLabel })}
                                 aria-label={m20t('tasks.kanbanMoveTo', { status: nextLabel })}
                                 onClick={() => board?.prefs.manual ? board.move(task, { status: nextStatus }) : onMoveStatus(task, nextStatus)}
-                                className="inline-flex h-6 items-center gap-0.5 rounded-[7px] border border-[var(--line)] bg-[var(--bg-surface)] px-1.5 text-[10px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+                                className="inline-flex h-6 items-center gap-0.5 rounded-[var(--radius-chip)] bg-[var(--bg-well)] px-1.5 text-[10px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
                               >
                                 {(mobile || !board?.prefs.compact) && <span>{nextLabel}</span>}
                                 <ArrowRight className="h-3 w-3" />
@@ -325,7 +316,7 @@ export function TasksKanbanView({
                             title={st('canvas.dispatchAgent')}
                             aria-label={st('canvas.dispatchAgent')}
                             onClick={() => onStageDispatch(task)}
-                            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--signal)] disabled:opacity-40 cursor-pointer"
+                            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-chip)] text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--signal)] disabled:opacity-40 cursor-pointer"
                           >
                             <Bot className="h-3.5 w-3.5" />
                           </button>

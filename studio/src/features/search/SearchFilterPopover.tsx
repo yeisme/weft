@@ -130,7 +130,7 @@ export function SearchFilterPopover({
         <div
           data-testid="search-filter-popover"
           data-popover-open="true"
-          className="absolute right-0 top-full z-[80] mt-2 w-[340px] space-y-3 rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-3.5 text-xs shadow-[var(--shadow-float)]"
+          className="absolute right-0 top-full z-[80] mt-2 w-[340px] space-y-3 weft-popover rounded-[var(--radius-card)] p-3.5 text-xs"
         >
           <div className="flex items-center justify-between border-b border-[var(--line)] pb-2">
             <span className="font-semibold text-[var(--ink)]">{t('search.filterBtn')}</span>

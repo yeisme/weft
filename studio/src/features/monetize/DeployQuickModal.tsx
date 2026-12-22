@@ -164,7 +164,7 @@ export function DeployQuickModal({
               data-testid="quick-deploy-site-input"
               value={siteName}
               onChange={(e) => setSiteName(e.target.value)}
-              className="h-8 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 font-mono text-xs text-[var(--ink)] focus:border-[var(--line-strong)] focus:outline-none"
+              className="h-8 w-full weft-field rounded-[var(--radius-control-sm)] px-2.5 font-mono text-xs"
             />
           </label>
           <div className="space-y-1">
@@ -209,7 +209,7 @@ export function DeployQuickModal({
         )}
 
         {(progress?.message || result?.url) && (
-          <div className="space-y-1.5 rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] p-3 text-xs">
+          <div className="space-y-1.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3 text-xs">
             {progress?.message && <div className="text-[var(--ink-2)]">{progress.message}</div>}
             {result?.url && (
               <a

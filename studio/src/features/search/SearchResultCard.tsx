@@ -15,7 +15,7 @@ import {
   type SearchEntityKind,
   type SearchHitDTO,
 } from '../../api/endpoints/search'
-import { Badge, type BadgeTone } from '../../components/ui/Badge'
+import { Badge } from '../../components/ui/Badge'
 import { useI18n } from '../../i18n'
 import { useM20VaultT } from '../../i18n/m20VaultCopy'
 import type { FuseRange } from './fuseSearch'
@@ -59,33 +59,19 @@ function highlightText(text: string, terms: string[]): ReactNode {
 function renderKindIcon(kind: SearchEntityKind) {
   switch (kind) {
     case 'task':
-      return <CheckSquare className="h-4 w-4 text-[var(--ok)]" />
+      return <CheckSquare className="h-4 w-4" />
     case 'topic':
-      return <LayoutGrid className="h-4 w-4 text-[var(--star)]" />
+      return <LayoutGrid className="h-4 w-4" />
     case 'project':
-      return <Hammer className="h-4 w-4 text-[var(--signal)]" />
+      return <Hammer className="h-4 w-4" />
     case 'prototype':
-      return <LayoutTemplate className="h-4 w-4 text-[var(--signal)]" />
+      return <LayoutTemplate className="h-4 w-4" />
     case 'digest':
-      return <BookOpen className="h-4 w-4 text-[var(--ink-2)]" />
+      return <BookOpen className="h-4 w-4" />
     case 'tag':
-      return <Hash className="h-4 w-4 text-[var(--ink-3)]" />
+      return <Hash className="h-4 w-4" />
     default:
-      return <Layers className="h-4 w-4 text-[var(--ink-2)]" />
-  }
-}
-
-function kindBadgeTone(kind: SearchEntityKind): BadgeTone {
-  switch (kind) {
-    case 'task':
-      return 'ok'
-    case 'project':
-    case 'prototype':
-      return 'signal'
-    case 'topic':
-      return 'star'
-    default:
-      return 'neutral'
+      return <Layers className="h-4 w-4" />
   }
 }
 
@@ -171,15 +157,12 @@ export function SearchResultCard({
       type="button"
       data-testid={`search-result-card-${hit.id}`}
       data-active={active ? 'true' : undefined}
+      data-selected={active ? 'true' : undefined}
       aria-selected={active || undefined}
       onClick={() => onOpen(hit)}
-      className={`l8-search-card weft-entry group flex w-full items-start gap-3 rounded-[13px] border p-3.5 text-left hover:border-[var(--line-strong)] hover:shadow-[var(--shadow-card-hover)] cursor-pointer ${
-        active
-          ? 'border-[var(--line-strong)] bg-[var(--signal-bg)]'
-          : 'border-[var(--line)] bg-[var(--bg-surface)]'
-      }`}
+      className="l8-search-card at-press weft-entry group flex w-full cursor-pointer items-start gap-2.5 rounded-[var(--radius-control)] px-2 py-2.5 text-left hover:bg-[var(--bg-hover)]"
     >
-      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)]">
+      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] text-[var(--ink-2)]">
         {renderKindIcon(kind)}
       </span>
 
@@ -194,7 +177,7 @@ export function SearchResultCard({
             {fuzzyMatched && (
               <Badge tone="neutral">{v('search.fuzzyBadge')}</Badge>
             )}
-            <Badge tone={kindBadgeTone(kind)}>{kindLabel}</Badge>
+            <Badge tone="neutral">{kindLabel}</Badge>
             <ArrowUpRight className="weft-entry-arrow h-3.5 w-3.5 text-[var(--ink-3)]" />
           </span>
         </span>
@@ -209,14 +192,7 @@ export function SearchResultCard({
 
         {metaChips.length > 0 && (
           <span className="flex flex-wrap items-center gap-1.5 pt-0.5">
-            {metaChips.map((label) => (
-              <span
-                key={label}
-                className="rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink-2)]"
-              >
-                {label}
-              </span>
-            ))}
+            {metaChips.map((label) => <Badge key={label} tone="neutral">{label}</Badge>)}
           </span>
         )}
       </span>

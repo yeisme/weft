@@ -61,10 +61,10 @@ export function PluginsPacksPanel() {
 
   return (
     <div data-testid="plugins-packs-panel" className="@container">
-      <div className="space-y-4">
+      <div className="space-y-9">
         <section
           data-testid="plugins-section"
-          className="l8-ai-module min-w-0 space-y-3 rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
+          className="min-w-0 space-y-3"
         >
           <SectionHead
             kicker={t('plugins.kicker')}

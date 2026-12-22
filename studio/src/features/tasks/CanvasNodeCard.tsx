@@ -172,8 +172,8 @@ export function CanvasNodeCard({
     : { backgroundColor: tint.surface, borderColor: tint.border }
 
   const surfaceClass = isFrame
-    ? 'rounded-[18px] border'
-    : 'weft-sticky flex flex-col rounded-[14px] border shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]'
+    ? 'weft-canvas-frame rounded-[var(--radius-card)] border'
+    : 'weft-sticky flex flex-col rounded-[var(--radius-card)] border shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]'
 
   const handleKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     // Ignore keys typed into the inline title / note editors inside the card.
@@ -231,7 +231,7 @@ export function CanvasNodeCard({
     >
       {isFrame && tint.frameWash && (
         <div
-          className="pointer-events-none absolute inset-0 rounded-[17px]"
+          className="pointer-events-none absolute inset-0 rounded-[inherit]"
           style={{ backgroundColor: tint.frameWash }}
         />
       )}

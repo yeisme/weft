@@ -43,13 +43,8 @@ export function ResearchDigestCard({
     <article
       data-testid={`research-digest-${digest.id}`}
       data-highlighted={highlighted ? 'true' : undefined}
-      className={`rounded-[14px] border bg-[var(--bg-surface)] p-4 transition-colors ${
-        highlighted
-          ? 'border-[var(--signal)] ring-2 ring-[var(--signal)]/30 shadow-[var(--shadow-card)]'
-          : isRead
-            ? 'border-[var(--line)]'
-            : 'border-[var(--signal-border)] shadow-[var(--shadow-card)]'
-      }`}
+      data-selected={highlighted ? 'true' : undefined}
+      className="at-card p-4"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
@@ -98,7 +93,7 @@ export function ResearchDigestCard({
 
       {/* Diff Highlights vs Previous Run */}
       {highlights.length > 0 && (
-        <div className="mt-3 rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2">
+        <div className="mt-3 rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-2">
           <div className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-semibold text-[var(--ink-2)]">
             <Sparkles className="h-3 w-3 text-[var(--star)]" />
             <span>{st('research.diffHighlights')}</span>
@@ -136,7 +131,7 @@ export function ResearchDigestCard({
                   type="button"
                   data-testid={`digest-attached-asset-${aid}`}
                   onClick={() => onOpenAsset(aid)}
-                  className="inline-flex max-w-[220px] items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--signal-border)] hover:text-[var(--signal)] cursor-pointer"
+                  className="inline-flex max-w-[220px] items-center gap-1.5 rounded-full bg-[var(--bg-well)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink)] transition-colors hover:text-[var(--signal)] cursor-pointer"
                 >
                   <FileText className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />
                   <span className="truncate">{asset?.title || aid}</span>

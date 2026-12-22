@@ -72,7 +72,7 @@ export function LightboxFilmstrip({ items, currentIndex, onSelect }: LightboxFil
               aria-label={g('lightbox.filmstripItem', { title })}
               title={title}
               onClick={() => onSelect(asset.id)}
-              className={`at-mat h-14 w-14 shrink-0 cursor-pointer overflow-hidden rounded-[8px] transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-spring)] ${
+              className={`h-14 w-14 shrink-0 cursor-pointer overflow-hidden rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] p-[3px] transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-spring)] ${
                 current
                   ? 'ring-2 ring-[var(--signal)] ring-offset-2 ring-offset-[var(--bg-glass-strong)]'
                   : 'opacity-65 hover:opacity-100'
@@ -83,10 +83,10 @@ export function LightboxFilmstrip({ items, currentIndex, onSelect }: LightboxFil
                   src={asset.thumb_url || resolveAssetMediaUrl(asset.id, 'thumb256')}
                   alt=""
                   loading="lazy"
-                  className="h-full w-full object-cover"
+                  className="h-full w-full rounded-[4px] object-cover"
                 />
               ) : (
-                <span className="flex h-full w-full items-center justify-center bg-[var(--bg-well)] px-1 text-center text-[9px] font-medium text-[var(--ink-2)]">
+                <span className="flex h-full w-full items-center justify-center rounded-[4px] bg-[var(--bg-well)] px-1 text-center text-[9px] font-medium text-[var(--ink-2)]">
                   {localizeMediaBadge(locale, kind)}
                 </span>
               )}

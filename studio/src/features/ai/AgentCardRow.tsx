@@ -55,7 +55,7 @@ export function AgentCardRow({
   return (
     <div
       data-testid={`agent-card-${agent.slug}`}
-      className="at-paper at-press rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 transition-colors hover:border-[var(--line-strong)]"
+      className="at-card at-card-link at-press p-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1">

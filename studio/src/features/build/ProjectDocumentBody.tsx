@@ -274,7 +274,7 @@ function SplitPanes({
         {editorMode === 'split' && (
           <div
             data-testid="build-split-preview-pane"
-            className="weft-paper min-h-0 flex-1 overflow-y-auto scroll-pb-40 bg-[var(--bg-surface)] px-5 pt-4 pb-40"
+            className="weft-doc-page at-card at-bound min-h-0 flex-1 overflow-y-auto scroll-pb-40 px-5 pt-4 pb-40"
           >
             <PreviewMarkdown draft={draft} readOnly={readOnly} toggleTask={toggleTask} onAssetClick={onAssetClick} />
           </div>

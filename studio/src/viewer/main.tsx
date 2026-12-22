@@ -72,6 +72,7 @@ function Viewer() {
   const [manifest, setManifest] = useState<PublicManifest | null>(null)
   const [media, setMedia] = useState<Array<{ title: string; kind: string; url: string; mime: string }>>([])
   const [english, setEnglish] = useState(false)
+  useEffect(() => { document.documentElement.lang = english ? 'en' : 'zh-CN' }, [english])
   const autoUnlockAttempted = useRef(false)
   const title = english ? site?.teaser?.title?.en || site?.teaser?.title?.['zh-CN'] : site?.teaser?.title?.['zh-CN'] || site?.teaser?.title?.en
   const summary = english ? site?.teaser?.summary?.en || site?.teaser?.summary?.['zh-CN'] : site?.teaser?.summary?.['zh-CN'] || site?.teaser?.summary?.en
@@ -156,14 +157,16 @@ function Viewer() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code, sealed, site])
 
-  if (error) return <main className="viewer-card"><h1>Weft Share</h1><p>{error}</p></main>
+  if (error) return <main className="viewer-card at-card at-stack at-bound"><h1>Weft Share</h1><p>{error}</p></main>
   return (
-    <main className="viewer-card">
-      <div className="viewer-actions"><button type="button" onClick={() => setEnglish((value) => !value)}>{english ? '中文' : 'EN'}</button></div>
-      <p className="viewer-kicker">WEFT SHARE</p>
+    <main className="viewer-card at-card at-stack at-bound">
+      <header className="viewer-actions">
+        <span className="viewer-kicker">WEFT SHARE</span>
+        <button type="button" onClick={() => setEnglish((value) => !value)}>{english ? '中文' : 'EN'}</button>
+      </header>
       <h1>{renderedTitle || 'Weft Share'}</h1>
       {renderedSummary && <p className="viewer-summary">{renderedSummary}</p>}
-      {project?.markdown_doc && <article className="viewer-document"><ShareMarkdown content={project.markdown_doc} /></article>}
+      {project?.markdown_doc && <article className="viewer-document"><ShareMarkdown content={project.markdown_doc} locale={english ? 'en' : 'zh-CN'} /></article>}
       {media.length > 0 && <section className="viewer-media" aria-label={english ? 'Media' : '媒体'}>{media.map((item) => item.kind === 'image' ? <figure key={item.url}><img src={item.url} alt={item.title} /><figcaption>{item.title}</figcaption></figure> : <figure key={item.url}><audio controls src={item.url} /><figcaption>{item.title}</figcaption></figure>)}</section>}
       {sealed ? (
         <section className="viewer-unlock">
@@ -184,4 +187,16 @@ function Viewer() {
   )
 }
 
+const appearance = window.matchMedia('(prefers-color-scheme: dark)')
+const applyAppearance = () => {
+  let theme = appearance.matches ? 'dark' : 'light'
+  try {
+    // A same-origin Studio may have a preference. Exported archives never carry sender settings.
+    const saved = localStorage.getItem('weft-studio-theme')
+    if (saved && ['light', 'dark', 'sand', 'sage', 'midnight'].includes(saved)) theme = saved
+  } catch { /* Sandboxed and file origins may disable storage. */ }
+  document.documentElement.dataset.theme = theme
+}
+applyAppearance()
+appearance.addEventListener('change', applyAppearance)
 createRoot(document.getElementById('root')!).render(<StrictMode><Viewer /></StrictMode>)

@@ -37,7 +37,11 @@ const en = {
   'svg.togglePaper': 'Toggle paper canvas',
 
   // weft-ui generative cards
-  'ui.badge': 'Generative card',
+  'ui.badge': 'Results',
+  'ui.copySource': 'Copy source',
+  'ui.incomplete': 'This block is incomplete. The source is shown below.',
+  'ui.unavailable': 'This block could not be displayed.',
+  'ui.compareInvalid': 'Invalid asset comparison data. Showing source.',
   'ui.showSource': 'Source',
   'ui.showPreview': 'Preview',
   'ui.invalid': 'This card isn’t valid JSON yet — showing the source.',
@@ -100,7 +104,11 @@ const zhCN: Record<EmbedsKey, string> = {
   'svg.zoomReset': '适应窗口',
   'svg.togglePaper': '切换纸面画布',
 
-  'ui.badge': '生成式卡片',
+  'ui.badge': '结果',
+  'ui.copySource': '复制源码',
+  'ui.incomplete': '内容不完整，已显示源码。',
+  'ui.unavailable': '这段内容暂时无法显示。',
+  'ui.compareInvalid': '素材对照数据无效，已显示源码。',
   'ui.showSource': '源码',
   'ui.showPreview': '预览',
   'ui.invalid': '这张卡片的 JSON 还不完整，先显示源码。',

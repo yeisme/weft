@@ -198,7 +198,7 @@ export function LibraryPage() {
 
   return (
     // `.weft-paper` is mounted once on the Library canvas (design system §4.2).
-    <div className="weft-canvas weft-paper weft-reveal-body relative flex h-full min-h-0 flex-col bg-[var(--bg-canvas)]">
+    <div className="weft-canvas weft-paper relative flex h-full min-h-0 flex-col bg-[var(--bg-canvas)]">
       <input
         ref={fileInputRef}
         type="file"

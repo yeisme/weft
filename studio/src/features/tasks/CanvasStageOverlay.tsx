@@ -24,7 +24,7 @@ export function CanvasStageOverlay({
           data-testid="canvas-hydrating-indicator"
           role="status"
           aria-live="polite"
-          className="pointer-events-none absolute top-3.5 left-1/2 z-[76] flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] shadow-[var(--shadow-float)]"
+          className="pointer-events-none absolute top-3.5 left-1/2 z-[76] flex -translate-x-1/2 items-center gap-2 weft-popover rounded-full px-3 py-1.5 text-xs font-medium text-[var(--ink)] shadow-[var(--shadow-float)]"
         >
           <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--signal)]" />
           <span>{hydratingLabel}</span>

@@ -1,3 +1,4 @@
+import { studioThemeSource } from '../test/studioThemeSource'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
@@ -9,7 +10,7 @@ import { describe, expect, it } from 'vitest'
  */
 
 const atelier = readFileSync('src/styles/atelier.css', 'utf8') as string
-const index = readFileSync('src/index.css', 'utf8') as string
+const index = studioThemeSource()
 
 const THEMES = ['light', 'dark', 'sage', 'sand', 'midnight'] as const
 const INPUTS = ['--shadow-rgb', '--hi-rgb', '--depth', '--hi-strength'] as const
@@ -78,5 +79,19 @@ describe('Tactile Atelier foundation', () => {
     expect(atelier).toContain('.at-fold::after {')
     const components = atelier.slice(atelier.indexOf('@layer components'))
     expect(components).not.toMatch(/#[0-9a-f]{3,8}\b/i)
+  })
+
+  it('keeps bindings, stacked edges and button faces on the shared material tokens', () => {
+    expect(atelier).toMatch(/\.at-bound::before\s*\{[^}]*var\(--metal\)[^}]*pointer-events: none/)
+    expect(atelier).toMatch(/\.at-stack\s*\{[^}]*var\(--stack-lip\)/)
+    for (const token of ['--keycap', '--keycap-ink', '--spine', '--paper-edge', '--paper-face']) {
+      expect(atelier, token).toContain(`${token}:`)
+    }
+    const motion = readFileSync('src/app/studioMotion.css', 'utf8')
+    expect(motion).not.toMatch(/animation:\s*weft-reveal|\brotate[XY]\(/)
+    expect(index).toMatch(/\[data-flipped="false"\] > \.weft-flip-back,[^}]+visibility:\s*hidden/)
+    for (const part of ['card', 'face']) {
+      expect(index).toContain(`:not([data-reduced-motion="true"], [data-page-hidden]) .weft-flip-${part} {`)
+    }
   })
 })

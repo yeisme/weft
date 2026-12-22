@@ -161,7 +161,7 @@ export function CompanionPairingModal({
       widthClass="max-w-md"
     >
       <div data-testid="companion-pairing-modal" className="space-y-4">
-        <div className="rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-well)] px-4 py-3.5 text-center">
+        <div className="rounded-[var(--radius-control)] bg-[var(--bg-well)] px-4 py-3.5 text-center">
           <div className="text-[11px] font-medium text-[var(--ink-3)]">{rc('pair.codeLabel')}</div>
           <div
             data-testid="companion-pairing-code"

@@ -111,11 +111,11 @@ export function ProvidersPanel() {
   }
 
   return (
-    <div className="l8-ai-module space-y-5">
+    <div className="space-y-5">
       {!daemonReadonly && (
         <form
           onSubmit={(e) => void handleCreate(e)}
-          className="space-y-2.5 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 text-xs"
+          className="space-y-2.5 at-card p-4 text-xs"
         >
           <div className="font-semibold text-[var(--ink)]">{editingId ? t('common.edit') : t('ai.providerAdd')}</div>
           <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-2">
@@ -173,7 +173,7 @@ export function ProvidersPanel() {
         </form>
       )}
 
-      <div className="l8-ai-ledger divide-y divide-[var(--line)] overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
+      <div className="at-card at-bound at-ledger divide-y divide-[var(--line)] overflow-hidden">
         {providersQuery.isError ? (
           <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-xs text-[var(--danger)]">
             <span>{t('ai.providerLoadError')}</span>
@@ -256,7 +256,7 @@ export function ProvidersPanel() {
                         .then(() => qc.invalidateQueries({ queryKey: queryKeys.providers }))
                         .catch(showProviderError)
                     }}
-                    className="rounded-[5px] p-1 text-[var(--ink-3)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] cursor-pointer"
+                    className="rounded-[var(--radius-chip)] p-1 text-[var(--ink-3)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>

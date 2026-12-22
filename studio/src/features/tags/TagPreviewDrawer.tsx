@@ -239,7 +239,7 @@ export function TagPreviewDrawer({
                   if (e.key === 'Escape') setMode('idle')
                 }}
                 placeholder={mode === 'rename' ? lct('tags.drawerRenamePlaceholder') : lct('tags.drawerMergePlaceholder')}
-                className="h-7 min-w-0 flex-1 rounded-[8px] border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)]"
+                className="h-7 min-w-0 flex-1 weft-field rounded-[var(--radius-control-sm)] px-2.5 text-xs"
               />
               <Button size="xs" variant="primary" data-testid={`tag-drawer-${mode}-submit`} onClick={() => void submitAction()}>
                 {mode === 'rename' ? t('common.save') : t('tags.merge')}
@@ -312,9 +312,9 @@ export function TagPreviewDrawer({
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenAssetLightbox(asset) }
                       }}
-                      className="group flex items-center gap-3 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)]/92 p-2.5 text-left hover:border-[var(--line-strong)] hover:shadow-xs cursor-pointer"
+                      className="at-card at-card-sm at-card-link group flex items-center gap-3 p-2.5 text-left cursor-pointer"
                     >
-                      <div className="h-14 w-16 shrink-0 overflow-hidden rounded-[9px] border border-[var(--line)] bg-[var(--bg-rail)]">
+                      <div className="h-14 w-16 shrink-0 overflow-hidden rounded-[var(--radius-control-sm)] bg-[var(--bg-well)]">
                         <DrawerAssetThumb asset={asset} />
                       </div>
                       <div className="min-w-0 flex-1">
@@ -354,7 +354,7 @@ export function TagPreviewDrawer({
                     type="button"
                     data-testid={`tag-drawer-task-${task.id}`}
                     onClick={() => { onClose(); navigate(`/tasks?task=${encodeURIComponent(task.id)}`) }}
-                    className="flex flex-col gap-1.5 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)]/92 p-3 text-left transition-colors hover:border-[var(--line-strong)] cursor-pointer"
+                    className="at-card at-card-sm at-card-link flex flex-col gap-1.5 p-3 text-left cursor-pointer"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate text-xs font-semibold text-[var(--ink)]">{task.title}</span>

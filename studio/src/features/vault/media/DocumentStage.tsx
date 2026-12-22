@@ -295,7 +295,7 @@ export function DocumentStage({ src, mime, mediaKind, title, onAssetClick }: Doc
       data-testid="media-stage-document"
       className="flex h-full w-full flex-col overflow-hidden bg-[var(--bg-canvas)] px-6 pb-[max(1.5rem,var(--lightbox-bottom-clear,0px))] pt-14"
     >
-      <div className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col overflow-hidden rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] p-5">
+      <div className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col overflow-hidden at-card p-5">
         <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--line)] pb-2.5">
           <span className="truncate font-mono text-[11px] text-[var(--ink-2)]">
             {title} · {mime || 'text/plain'}

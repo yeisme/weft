@@ -81,7 +81,7 @@ export function PackProductCard({
   return (
     <article
       data-testid={`monetize-row-${project.id}`}
-      className="group weft-card-interactive flex flex-col overflow-hidden rounded-[16px] bg-[var(--bg-surface)]"
+      className="group weft-card-interactive at-card at-stack flex flex-col overflow-hidden"
     >
       {/* Flagship Cover Hero Strip (h-40) */}
       {coverSrc ? (
@@ -90,7 +90,7 @@ export function PackProductCard({
             src={coverSrc}
             alt={project.title}
             loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.025]"
+            className="h-full w-full object-cover"
           />
           <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-black/75 px-4 py-2 text-[11px] text-white backdrop-blur-md">
             <span className="truncate font-mono text-[10px] opacity-90">

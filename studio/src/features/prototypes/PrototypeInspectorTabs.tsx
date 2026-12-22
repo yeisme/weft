@@ -120,7 +120,7 @@ export function PrototypeInspectorTabs({
     <aside
       data-testid="proto-inspector"
       style={{ width }}
-      className="l8-inspector flex shrink-0 flex-col border-l border-[var(--line)] bg-[var(--bg-surface)]"
+      className="flex shrink-0 flex-col border-l border-[var(--line)] bg-[var(--bg-canvas)]"
     >
       <div className="border-b border-[var(--line)] p-2.5">
         {/* Counts ride as superscripts instead of pills, so all five tabs fit the default 296px width in
@@ -159,7 +159,7 @@ export function PrototypeInspectorTabs({
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder={t('proto.iteratePlaceholder')}
-                className="l8-inspector-textarea w-full rounded-[10px] border border-[var(--line)] bg-[var(--bg-well)] p-2.5 text-xs text-[var(--ink)] outline-none focus:border-[var(--line-strong)]"
+                className="weft-field w-full rounded-[var(--radius-control)] p-2.5 text-xs outline-none placeholder:text-[var(--ink-3)]"
               />
               <div className="flex flex-col gap-1.5">
                 <Button
@@ -183,7 +183,6 @@ export function PrototypeInspectorTabs({
                     variant="secondary"
                     loading={busy}
                     data-testid="proto-resolve-pins-btn"
-                    className="l8-inspector-secondary"
                     onClick={() => {
                       onApplyEdit(prompt.trim() || 'Resolve queued element pins', true)
                       setPrompt('')
@@ -199,7 +198,6 @@ export function PrototypeInspectorTabs({
                   variant="secondary"
                   loading={busy}
                   data-testid="proto-critique-btn"
-                  className="l8-inspector-secondary"
                   onClick={onRunCritique}
                 >
                   <ShieldCheck className="h-3.5 w-3.5" />
@@ -226,7 +224,7 @@ export function PrototypeInspectorTabs({
             {effectiveLive && (
               <div
                 data-testid="proto-live-telemetry-card"
-                className="rounded-[12px] border border-[var(--line)] bg-[var(--bg-well)] p-3 space-y-1.5"
+                className="rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3 space-y-1.5"
               >
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="inline-flex items-center gap-1 font-semibold text-[var(--ink)]">
@@ -261,7 +259,7 @@ export function PrototypeInspectorTabs({
             {screen.critique && (
               <div
                 data-testid="proto-critique-card"
-                className="rounded-[12px] border border-[var(--line)] bg-[var(--bg-well)] p-3 space-y-2.5"
+                className="rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3 space-y-2.5"
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[var(--ink)]">{t('proto.critiqueScore')}</span>
@@ -294,7 +292,7 @@ export function PrototypeInspectorTabs({
                       <div
                         key={idx}
                         data-testid={`proto-critique-issue-${idx}`}
-                        className="rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)]/80 p-2 text-[11px] leading-snug text-[var(--ink-2)] space-y-1"
+                        className="rounded-[var(--radius-control-sm)] bg-[var(--bg-surface)] p-2 text-[11px] leading-snug text-[var(--ink-2)] space-y-1"
                       >
                         <div>
                           <span className="font-medium text-[var(--ink)]">[{iss.axis}]</span> {iss.message}

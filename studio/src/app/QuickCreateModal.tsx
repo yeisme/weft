@@ -149,7 +149,7 @@ export function QuickCreateModal() {
                   label={t('quickCreate.enableResearch')}
                 />
                 {enableWatch && (
-                  <div className="space-y-2.5 rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-canvas)] p-3">
+                  <div className="space-y-2.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3">
                     <SegmentedPill
                       size="xs"
                       value={watchSchedule}

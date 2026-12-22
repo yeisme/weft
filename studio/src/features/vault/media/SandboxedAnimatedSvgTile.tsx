@@ -6,6 +6,7 @@ import { Tooltip } from '../../../components/ui/Tooltip'
 import { useRegionCompanionT } from '../../../i18n/regionCompanionCopy'
 import { useUIStore } from '../../../state/ui'
 import { AssetMediaCaption } from '../AssetMediaCaption'
+import { MediaKindChip, MediaMat } from '../CardChrome'
 import { isScriptedSvgAsset } from './mediaKind'
 
 export interface SandboxedAnimatedSvgTileProps {
@@ -114,7 +115,7 @@ export function SandboxedAnimatedSvgTile({
       data-in-view={inView ? 'true' : 'false'}
       className="flex h-full w-full flex-col overflow-hidden rounded-[inherit]"
     >
-      <div className="weft-media-mat at-mat relative min-h-0 flex-1 overflow-hidden bg-[var(--bg-rail)]">
+      <MediaMat>
         {isAnimating ? (
           useIframe ? (
             <iframe
@@ -136,7 +137,7 @@ export function SandboxedAnimatedSvgTile({
         ) : thumbFailed ? (
           <div
             data-testid={`asset-thumb-fallback-${asset.id}`}
-            className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-[var(--bg-well)] text-[var(--ink-3)]"
+            className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-[var(--ink-3)]"
           >
             <ImageIcon className="h-6 w-6 opacity-70" />
             <span className="max-w-[82%] truncate text-[10px] font-medium text-[var(--ink-2)]">
@@ -153,12 +154,7 @@ export function SandboxedAnimatedSvgTile({
           />
         )}
 
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute left-8 top-2 rounded-[var(--radius-chip,6px)] bg-[var(--bg-glass-strong)] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink)]"
-        >
-          {rc('mediaTile.svgBadge')}
-        </span>
+        {!captionInline && <MediaKindChip>{rc('mediaTile.svgBadge')}</MediaKindChip>}
 
         {!isCompact && (
           <div className="absolute right-2 top-10 z-20">
@@ -192,7 +188,7 @@ export function SandboxedAnimatedSvgTile({
             tone="scrim"
           />
         )}
-      </div>
+      </MediaMat>
       {!frameless && captionInline && (
         <AssetMediaCaption asset={asset} variant="image" palette={[]} tone="surface" />
       )}

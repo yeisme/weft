@@ -102,7 +102,7 @@ export function AssetResearchSection({ asset, readOnly = false }: AssetResearchS
           {watches.map((w) => (
             <div
               key={w.id}
-              className="flex items-center justify-between gap-2 rounded-[8px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 py-1.5"
+              className="flex items-center justify-between gap-2 rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] px-2.5 py-1.5"
             >
               <button
                 type="button"
@@ -146,7 +146,7 @@ export function AssetResearchSection({ asset, readOnly = false }: AssetResearchS
           ))}
 
           {latestDigest && (
-            <div className="rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] p-2 text-[10.5px]">
+            <div className="rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] p-2 text-[10.5px]">
               <div className="truncate font-medium text-[var(--ink)]">{latestDigest.title}</div>
               <p className="mt-0.5 line-clamp-2 leading-relaxed text-[var(--ink-2)]">
                 {latestDigest.diff_highlights?.[0] || latestDigest.summary_md}

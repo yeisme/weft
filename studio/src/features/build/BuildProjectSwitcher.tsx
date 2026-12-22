@@ -168,6 +168,7 @@ export function BuildProjectSwitcher({
       <button
         type="button"
         data-testid="build-project-switcher-trigger"
+        title={activeProject?.title}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={ct('build.switcherAria')}
@@ -178,13 +179,6 @@ export function BuildProjectSwitcher({
         <span className="min-w-0 flex-1 truncate text-xs font-semibold text-[var(--ink)]">
           {activeProject ? activeProject.title : t('build.newProject')}
         </span>
-        {/* The 168px header slot has no room for these two, and the stage already has its own pill
-            right next to the switcher — they only show on phones, where the slot is the full row. */}
-        {activeProject && (
-          <Badge tone={STAGE_TONES[activeProject.stage]} className="shrink-0 md:hidden">
-            {t(`stage.${activeProject.stage}` as const)}
-          </Badge>
-        )}
         <span className="shrink-0 rounded-full bg-[var(--bg-well)] px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-[var(--ink-3)] md:hidden">
           {projects.length}
         </span>
@@ -208,14 +202,14 @@ export function BuildProjectSwitcher({
             >
               {/* Search + New Project Toggle */}
               <div className="mb-2.5 flex items-center gap-2">
-                <div className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 focus-within:border-[var(--line-strong)]">
+                <div className="flex h-8 min-w-0 flex-1 items-center gap-1.5 weft-field rounded-[var(--radius-control)] px-2.5">
                   <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
                   <input
                     data-testid="build-switcher-search"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder={ct('build.switcherSearch')}
-                    className="min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+                    className="weft-bare-input min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] outline-none"
                   />
                   {search && (
                     <button
@@ -257,7 +251,7 @@ export function BuildProjectSwitcher({
                 <form
                   data-testid="build-switcher-create-form"
                   onSubmit={(e) => void handleSubmitCreate(e)}
-                  className="mb-2.5 space-y-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5"
+                  className="mb-2.5 space-y-2 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-2.5"
                 >
                   <input
                     autoFocus
@@ -266,14 +260,14 @@ export function BuildProjectSwitcher({
                     value={newTitle}
                     onChange={(e) => setNewTitle(e.target.value)}
                     placeholder={t('build.projectTitlePlaceholder')}
-                    className="h-8 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+                    className="h-8 w-full weft-field rounded-[var(--radius-control-sm)] px-2.5 text-xs placeholder:text-[var(--ink-3)]"
                   />
                   <input
                     data-testid="build-switcher-new-summary"
                     value={newSummary}
                     onChange={(e) => setNewSummary(e.target.value)}
                     placeholder={t('build.projectSummaryPlaceholder')}
-                    className="h-7 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 text-[11px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+                    className="h-7 w-full weft-field rounded-[var(--radius-control-sm)] px-2.5 text-[11px] placeholder:text-[var(--ink-3)]"
                   />
                   <div className="flex justify-end gap-1.5">
                     <Button size="xs" variant="ghost" onClick={() => setCreating(false)}>

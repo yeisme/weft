@@ -1,5 +1,5 @@
+import { useI18n } from '../../i18n'
 import { useRef } from 'react'
-import { Check } from 'lucide-react'
 import { host, type HostAdapter } from '../../host'
 import { CapsuleDropShelf } from './CapsuleDropShelf'
 import { CapsuleHeader } from './CapsuleHeader'
@@ -22,6 +22,7 @@ function detectInitialWindowMode(explicit?: 'capsule' | 'loupe'): 'capsule' | 'l
 }
 
 export function CapsuleApp({ adapter = host, initialWindowMode }: CapsuleAppProps) {
+  const zh = useI18n().locale === 'zh-CN'
   const isStandaloneLoupe = detectInitialWindowMode(initialWindowMode) === 'loupe'
   const inputRef = useRef<HTMLInputElement>(null)
   const ctrl = useCapsuleController(adapter, isStandaloneLoupe)
@@ -49,7 +50,7 @@ export function CapsuleApp({ adapter = host, initialWindowMode }: CapsuleAppProp
       data-mode={ctrl.tab}
       data-pinned={ctrl.pinned ? 'true' : 'false'}
       data-expanded={ctrl.expanded ? 'true' : 'false'}
-      className={`at-float weft-popover flex w-[360px] flex-col overflow-hidden rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] text-[var(--ink)] ${
+      className={`at-card at-float weft-capsule flex w-[360px] max-w-full flex-col overflow-hidden text-[var(--ink)] ${
         ctrl.tab === 'drop' ? 'h-[360px]' : ctrl.expanded ? 'h-[420px]' : 'h-[64px]'
       }`}
     >
@@ -80,6 +81,7 @@ export function CapsuleApp({ adapter = host, initialWindowMode }: CapsuleAppProp
           trimmed={ctrl.trimmed}
           expanded={ctrl.expanded}
           items={ctrl.items}
+          searchState={ctrl.searchState}
           safeIndex={ctrl.safeIndex}
           hostKind={adapter.kind}
           onFocus={() => ctrl.setFocused(true)}
@@ -116,19 +118,18 @@ export function CapsuleApp({ adapter = host, initialWindowMode }: CapsuleAppProp
       {ctrl.expanded && (
         <footer className="flex shrink-0 items-center justify-between border-t border-[var(--line)] bg-[var(--bg-rail)] px-2.5 py-1 text-[10px] text-[var(--ink-3)]">
           {ctrl.statusMessage ? (
-            <span data-testid="capsule-status" className="flex items-center gap-1 text-[var(--ok)]">
-              <Check className="h-3 w-3" />
+            <span data-testid="capsule-status" role="status" className="min-w-0 truncate text-[var(--ink-2)]">
               {ctrl.statusMessage}
             </span>
           ) : (
-            <span>Enter copy ref · ⌘V paste</span>
+            <span>{zh ? '回车复制引用 · ⌘V 粘贴' : 'Enter copy ref · ⌘V paste'}</span>
           )}
           <button
             type="button"
             onClick={() => void ctrl.handleOpenMain('/library')}
-            className="cursor-pointer text-[var(--ink-2)] hover:text-[var(--ink)]"
+            className="shrink-0 cursor-pointer text-[var(--ink-2)] hover:text-[var(--ink)]"
           >
-            Open Weft
+            {zh ? '打开 Weft' : 'Open Weft'}
           </button>
         </footer>
       )}

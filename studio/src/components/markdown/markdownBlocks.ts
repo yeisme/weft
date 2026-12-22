@@ -1,5 +1,8 @@
 // Zero-dependency pure-TS magazine-grade GFM & dynamic block parser
 import { matchDisplayMath, startsDisplayMath } from './mathSyntax'
+import { isMdxUiRootLine } from './mdxGenerativeUi'
+import { sourceAt, isUiLanguage } from './uiSource'
+import { plainUiMarkdown } from './uiDocument'
 import { parseAlertMarker, slugifyHeading, type AlertKind } from './markdownTokens'
 import { findFrontmatterEnd, HIDDEN_FRONTMATTER_KEYS, listFrontmatterEntries } from './yamlFrontmatter'
 
@@ -21,7 +24,8 @@ export interface MdListItem {
 export type MdBlock =
   | { type: 'frontmatter'; entries: FrontmatterEntry[] }
   | { type: 'heading'; level: 1 | 2 | 3 | 4; text: string }
-  | { type: 'code'; language: string; code: string }
+  | { type: 'code'; language: string; code: string; unclosed?: boolean; sourceLine?: number }
+  | { type: 'mdx_ui'; source: string; sourceLine: number; unclosed?: boolean }
   // Display math `$$ … $$` (§4.1); `formula` is the trimmed TeX between the delimiters.
   | { type: 'math'; formula: string }
   | { type: 'hr' }
@@ -89,13 +93,14 @@ function parseLeadingFrontmatter(
 
 function isBlockStarter(trimmed: string): boolean {
   return (
-    /^(#{1,4}\s|```|>\s?|[-*+]\s|\d+\.\s|-{3,}$|\*{3,}$|:::(?:note|tip|warn|warning)\b|<details(?:\s+open)?\s*>)/i.test(
+    /^(#{1,4}\s|```|~~~|>\s?|[-*+]\s|\d+\.\s|-{3,}$|\*{3,}$|:::(?:note|tip|warn|warning)\b|<details(?:\s+open)?\s*>)/i.test(
       trimmed,
     ) ||
     TOC_MARKER_RE.test(trimmed) ||
     FOOTNOTE_DEF_RE.test(trimmed) ||
     STANDALONE_ASSET_RE.test(trimmed) ||
-    STANDALONE_READABLE_ASSET_RE.test(trimmed)
+    STANDALONE_READABLE_ASSET_RE.test(trimmed) ||
+    isMdxUiRootLine(trimmed)
   )
 }
 
@@ -121,18 +126,17 @@ export function parseMarkdownBlocks(markdown: string, lineOffset = 0): MdBlock[]
       continue
     }
 
-    // Fenced code block
-    const fence = /^```([a-zA-Z0-9_-]*)\s*$/.exec(trimmed)
-    if (fence) {
-      const lang = fence[1] || ''
-      const buf: string[] = []
-      i += 1
-      while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) {
-        buf.push(lines[i])
-        i += 1
+    const source = sourceAt(lines, i)
+    if (source) {
+      const state = source.unclosed ? { unclosed: true } : {}
+      if (source.inline) {
+        blocks.push({ type: 'mdx_ui', sourceLine: i, source: source.code, ...state })
+      } else {
+        const language = /^(?:`+|~+)\s*([^\s`~]*)/.exec(trimmed)?.[1] ?? ''
+        blocks.push({ type: 'code', language, code: source.code,
+          ...(isUiLanguage(source.lang) ? { sourceLine: i } : {}), ...state })
       }
-      if (i < lines.length) i += 1
-      blocks.push({ type: 'code', language: lang, code: buf.join('\n') })
+      i = source.end + 1
       continue
     }
 
@@ -419,8 +423,8 @@ export function toggleMarkdownTaskAtLine(
   return lines.join(hasCRLF ? '\r\n' : '\n')
 }
 
-export function stripMarkdownToPlainText(markdown: string): string {
-  return markdown
+export function stripMarkdownToPlainText(markdown: string, locale = 'zh-CN'): string {
+  return plainUiMarkdown(markdown, locale)
     .replace(/\r\n/g, '\n')
     .replace(/^---\n[\s\S]*?\n---\n?/, '')
     .replace(/```[a-zA-Z0-9_-]*\n([\s\S]*?)```/g, '$1')

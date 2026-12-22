@@ -2,28 +2,14 @@ import { useState } from 'react'
 import './prototypesCraft.css'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  FileSpreadsheet,
-  Layers,
-  Monitor,
-  Palette,
-  Plus,
-  Presentation,
-  Smartphone,
-  Sparkles,
-  Tablet,
-  Trash2,
-  Wrench,
-} from 'lucide-react'
+import { Layers, Plus, Sparkles } from 'lucide-react'
 import {
   createPrototype,
   deletePrototype,
   listDesignSystems,
   listPrototypes,
   prototypeQueryKeys,
-  type PrototypeDTO,
 } from '../../api/endpoints/prototypes'
-import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -34,20 +20,12 @@ import { useI18n, useI18nStore } from '../../i18n'
 import { useProtoPlaybookT } from '../../i18n/protoPlaybookCopy'
 import { useUIStore } from '../../state/ui'
 import { DesignSystemStudio } from './DesignSystemStudio'
+import { PrototypeCard } from './PrototypeCard'
+import { untitledPrototype } from './prototypeCardCopy'
 
-const KIND_ICON = {
-  prototype: Layers,
-  deck: Presentation,
-  decision_room: FileSpreadsheet,
-  visual_kit: Palette,
-  micro_tool: Wrench,
-} as const
-
-function DeviceIcon({ device }: { device: string }) {
-  if (device === 'mobile') return <Smartphone className="h-3 w-3" />
-  if (device === 'tablet') return <Tablet className="h-3 w-3" />
-  return <Monitor className="h-3 w-3" />
-}
+// Pixel steps only: Tailwind cannot order a rem step (`@lg`) against a px one, and the wider rule would lose.
+const GRID_CLASS = 'grid grid-cols-1 gap-3.5 @min-[540px]:grid-cols-2 @min-[860px]:grid-cols-3 @min-[1240px]:grid-cols-4'
+const FIELD_CLASS = 'weft-field w-full rounded-[var(--radius-control)] text-xs outline-none placeholder:text-[var(--ink-3)]'
 
 export function PrototypesPage() {
   const t = useProtoPlaybookT()
@@ -81,7 +59,7 @@ export function PrototypesPage() {
   const createMut = useMutation({
     mutationFn: () =>
       createPrototype({
-        title: title.trim() || (locale === 'zh-CN' ? '未命名交互原型' : 'Untitled Prototype'),
+        title: title.trim() || untitledPrototype(locale),
         summary: brief.trim() || undefined,
         artifact_kind: kind,
         device_type: device,
@@ -105,21 +83,6 @@ export function PrototypesPage() {
       pushToast({ tone: 'info', title: locale === 'zh-CN' ? '已删除原型' : 'Prototype deleted' })
     },
   })
-
-  const kindLabel = (k: string) => {
-    switch (k) {
-      case 'deck':
-        return t('proto.kindDeck')
-      case 'decision_room':
-        return t('proto.kindDecisionRoom')
-      case 'visual_kit':
-        return t('proto.kindVisualKit')
-      case 'micro_tool':
-        return t('proto.kindMicroTool')
-      default:
-        return t('proto.kindPrototype')
-    }
-  }
 
   return (
     <PageFrame
@@ -180,13 +143,14 @@ export function PrototypesPage() {
       {tab === 'design-systems' ? (
         <DesignSystemStudio />
       ) : isLoading ? (
-        <div className="l8-prototypes-grid @container">
-          <div className="grid grid-cols-1 gap-3 @lg:grid-cols-2 @min-[750px]:grid-cols-3">
+        <div className="@container" aria-busy="true">
+          <div className={GRID_CLASS}>
             {[0, 1, 2].map((idx) => (
-              <div
-                key={idx}
-                className="h-36 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
-              />
+              <div key={idx} className="at-card flex min-h-[172px] flex-col gap-3 px-4 py-3.5">
+                <div className="weft-skeleton h-[22px] w-20 rounded-full" />
+                <div className="weft-skeleton h-4 w-3/5 rounded" />
+                <div className="weft-skeleton h-3 w-4/5 rounded" />
+              </div>
             ))}
           </div>
         </div>
@@ -200,65 +164,10 @@ export function PrototypesPage() {
         />
       ) : (
         <div className="@container">
-          <div className="grid grid-cols-1 gap-3 @lg:grid-cols-2 @min-[750px]:grid-cols-3">
-            {prototypes.map((item: PrototypeDTO) => {
-              const KindIcon = KIND_ICON[item.artifact_kind as keyof typeof KIND_ICON] ?? Layers
-              const screenCount = item.screens?.length ?? Math.max(1, item.flow?.length ?? 1)
-              return (
-                <div
-                  key={item.id}
-                  data-testid={`proto-card-${item.id}`}
-                  onClick={() => navigate(`/prototypes/${item.id}`)}
-                  className="l8-prototype-card weft-card-interactive group flex cursor-pointer flex-col justify-between rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] border border-[var(--line)] bg-[var(--bg-well)] text-[var(--ink-2)]">
-                          <KindIcon className="h-3.5 w-3.5" />
-                        </span>
-                        <div className="min-w-0">
-                          <h3 className="truncate text-xs font-semibold text-[var(--ink)]">{item.title}</h3>
-                          <div className="flex items-center gap-1.5 text-[10px] text-[var(--ink-3)]">
-                            <DeviceIcon device={item.device_type} />
-                            <span>{kindLabel(item.artifact_kind)}</span>
-                          </div>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        aria-label="Delete prototype"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          deleteMut.mutate(item.id)
-                        }}
-                        className="rounded p-1 text-[var(--ink-3)] opacity-0 transition-opacity hover:text-[var(--danger)] group-hover:opacity-100 cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-
-                    {item.summary && (
-                      <p className="line-clamp-2 text-[11px] leading-relaxed text-[var(--ink-2)]">
-                        {item.summary}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-2.5">
-                    <div className="flex flex-wrap items-center gap-1">
-                      <Badge tone="neutral">{t('proto.screensCount', { count: screenCount })}</Badge>
-                      {(item.tags ?? []).slice(0, 2).map((tag) => (
-                        <Badge key={tag} tone="signal">
-                          {tag}
-                        </Badge>
-                      ))}
-                    </div>
-                    <span className="font-mono text-[10px] text-[var(--ink-3)]">v{item.active_revision || 1}</span>
-                  </div>
-                </div>
-              )
-            })}
+          <div className={GRID_CLASS}>
+            {prototypes.map((item) => (
+              <PrototypeCard key={item.id} item={item} onDelete={() => deleteMut.mutate(item.id)} />
+            ))}
           </div>
         </div>
       )}
@@ -279,7 +188,7 @@ export function PrototypesPage() {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={locale === 'zh-CN' ? '例如：SaaS 定价与结账流程原型' : 'e.g. SaaS Pricing & Checkout Flow'}
-              className="h-8 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] outline-none focus:border-[var(--line-strong)]"
+              className={`${FIELD_CLASS} h-9 px-3`}
             />
           </div>
 
@@ -351,7 +260,7 @@ export function PrototypesPage() {
                   ? '描述核心用户路径、交互重点或希望承接的 Vault 灵感…'
                   : 'Describe key user flow, visual tone, or Vault references…'
               }
-              className="w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5 text-xs text-[var(--ink)] outline-none focus:border-[var(--line-strong)]"
+              className={`${FIELD_CLASS} p-3`}
             />
           </div>
 

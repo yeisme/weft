@@ -5,6 +5,7 @@ import type { AssetDTO } from '../../../api/types.gen'
 import { useRegionCompanionT } from '../../../i18n/regionCompanionCopy'
 import { useUIStore } from '../../../state/ui'
 import { AssetMediaCaption } from '../AssetMediaCaption'
+import { MediaKindChip, MediaMat } from '../CardChrome'
 import { VIDEO_STAGE_BG } from '../cardTokens'
 import { formatDurationMs, formatTimeSeconds } from './mediaKind'
 
@@ -154,13 +155,13 @@ export function VideoHoverScrubPreview({
       data-testid={`video-scrub-tile-${asset.id}`}
       data-scrub-armed={scrubArmed ? 'true' : 'false'}
       className="flex h-full w-full flex-col overflow-hidden rounded-[inherit]"
-      style={{ backgroundColor: VIDEO_STAGE_BG }}
     >
-      <div className="weft-media-mat at-mat relative min-h-0 flex-1 overflow-hidden bg-[var(--bg-rail)]">
+      {/* The dark stage is only for a poster; without one the window keeps the paper tone of every other fallback. */}
+      <MediaMat style={thumbFailed ? undefined : { backgroundColor: VIDEO_STAGE_BG }}>
         {thumbFailed ? (
           <div
             data-testid={`asset-thumb-fallback-${asset.id}`}
-            className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-[var(--bg-well)] text-[var(--ink-3)]"
+            className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-[var(--ink-3)]"
           >
             <Film className="h-6 w-6 opacity-70" />
             <span className="max-w-[82%] truncate text-[10px] font-medium text-[var(--ink-2)]">
@@ -173,7 +174,7 @@ export function VideoHoverScrubPreview({
             alt={asset.title || asset.id}
             loading="lazy"
             onError={() => setFailedThumb(thumbUrl)}
-            className="h-full w-full object-cover weft-tile-media opacity-92 group-hover:opacity-100"
+            className="h-full w-full object-cover weft-tile-media"
           />
         )}
 
@@ -198,15 +199,13 @@ export function VideoHoverScrubPreview({
           />
         )}
 
-        {!scrubArmed && (
-          <span
-            aria-hidden="true"
-            className="absolute left-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-black/45 text-white transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-spring)] group-hover:opacity-0 motion-reduce:transition-none"
-          >
-            <svg viewBox="0 0 12 12" className="h-3 w-3 fill-current">
+        {!scrubArmed && !captionInline && (
+          <MediaKindChip>
+            <svg viewBox="0 0 12 12" className="-ml-0.5 h-2.5 w-2.5 fill-current">
               <path d="M3.5 2.2v7.6L10 6z" />
             </svg>
-          </span>
+            {durationSec > 0 && totalLabel}
+          </MediaKindChip>
         )}
 
         {scrubArmed && scrubRatio !== null && (
@@ -240,7 +239,7 @@ export function VideoHoverScrubPreview({
             tone="scrim"
           />
         )}
-      </div>
+      </MediaMat>
       {!frameless && captionInline && (
         <AssetMediaCaption asset={asset} variant="video" palette={[]} tone="surface" />
       )}

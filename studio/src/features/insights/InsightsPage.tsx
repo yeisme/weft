@@ -132,7 +132,7 @@ export function InsightsPage() {
         <span className="sr-only">{ic('insightsCopy.loading')}</span>
         <Skeleton shape="block" h={132} />
         <div className="@container">
-          <div className="grid grid-cols-1 gap-3 @md:grid-cols-2 @min-[800px]:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 @min-[448px]:grid-cols-2 @min-[800px]:grid-cols-4">
             {[0, 1, 2, 3].map((i) => (
               <Skeleton key={i} shape="block" h={92} />
             ))}
@@ -233,7 +233,7 @@ export function InsightsPage() {
             <Download className="h-3.5 w-3.5" />
             <span>{m20t('insights.exportJson')}</span>
           </Button>
-          <span className="rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 py-1 font-mono text-[10px] tabular-nums text-[var(--ink-2)]">
+          <span className="at-folio px-1">
             {t('insights.cacheHit')} · {data.index_stats.last_query_ms.toFixed(2)}ms
           </span>
           <Button
@@ -252,12 +252,12 @@ export function InsightsPage() {
         </>
       }
     >
-      <div className="insights-report @container">
+      <div className="@container">
       {partialQueries.length > 0 && (
         <div
           data-testid="insights-partial-warning"
           role="status"
-          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[var(--star)]/35 bg-[var(--star-bg)] px-3 py-2.5 text-xs text-[var(--ink-2)]"
+          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--star)]/35 bg-[var(--star-bg)] px-3 py-2.5 text-xs text-[var(--ink-2)]"
         >
           <div className="flex min-w-0 items-start gap-2">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--star)]" aria-hidden="true" />
@@ -291,7 +291,7 @@ export function InsightsPage() {
 
         {/* 2. KPI row — the four headline numbers. */}
         <section data-testid="insights-kpi-section" className="space-y-3">
-          <h2 className="text-xs font-semibold tracking-tight text-[var(--ink-2)]">
+          <h2 className="at-title">
             {ic('insightsCopy.kpiTitle')}
           </h2>
           <InsightsKpiRow distribution={dist} />
@@ -300,7 +300,7 @@ export function InsightsPage() {
         {/* 3. 30-day trend — goal, capture velocity and the daily heatmap. */}
         <section data-testid="insights-trend-section" className="space-y-4">
           <div className="space-y-1">
-            <h2 className="text-xs font-semibold tracking-tight text-[var(--ink-2)]">
+            <h2 className="at-title">
               {ic('insightsCopy.trendTitle')}
             </h2>
             <p className="text-[11px] text-[var(--ink-3)]">{ct('insights.sectionDistribution')}</p>
@@ -320,7 +320,7 @@ export function InsightsPage() {
         {/* 4. Clickable relationship charts — every mark routes back to real content. */}
         <section data-testid="insights-relations-section" className="@container space-y-4">
           <div className="space-y-1">
-            <h2 className="text-xs font-semibold tracking-tight text-[var(--ink-2)]">
+            <h2 className="at-title">
               {ic('insightsCopy.relationsTitle')}
             </h2>
             <p className="text-[11px] text-[var(--ink-3)]">{ic('insightsCopy.relationsHint')}</p>
@@ -339,7 +339,7 @@ export function InsightsPage() {
               onSelectPair={(a, b) => navigate(buildLibraryUrl({ q: `tag:${a} tag:${b}` }))}
             />
 
-            <div className="weft-card flex flex-col justify-between gap-4 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 @3xl:col-span-2">
+            <div className="at-card flex flex-col justify-between gap-4 p-4 @3xl:col-span-2">
               <div>
                 <h3 className="mb-2.5 text-xs font-semibold text-[var(--ink)]">
                   {ct('charts.paletteSpectrum')}
@@ -360,7 +360,7 @@ export function InsightsPage() {
                   <div className="mb-1.5 text-[11px] font-medium text-[var(--ink-2)]">
                     {t('insights.colorSpectrum')}
                   </div>
-                  <div className="flex h-6 overflow-hidden rounded-[8px] border border-[var(--line)]">
+                  <div className="flex h-6 overflow-hidden rounded-[var(--radius-control-sm)]">
                     {dist.top_colors.slice(0, 8).map((hex) => (
                       <button
                         key={hex}

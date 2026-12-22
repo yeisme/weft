@@ -226,7 +226,7 @@ export function SpotlightPreviewPopover({
       data-popover-open="true"
       onMouseDown={(e) => e.preventDefault()}
       style={{ top: coords.top, left: coords.left, width: coords.width }}
-      className="fixed z-[var(--z-popover)] max-h-[calc(100vh-16px)] overflow-y-auto rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-float)]"
+      className="fixed z-[var(--z-popover)] max-h-[calc(100vh-16px)] overflow-y-auto weft-popover rounded-[var(--radius-card)]"
     >
       {isAtMode && (
         <div
@@ -283,7 +283,7 @@ export function SpotlightPreviewPopover({
                     className="flex w-full items-center justify-between gap-2.5 rounded-[10px] px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer"
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] border border-[var(--line)] bg-[var(--bg-canvas)]">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-chip)] bg-[var(--bg-well)]">
                         {QUICK_ROUTE_ICON_MAP[item.id] ?? <LayoutGrid className="h-3.5 w-3.5 text-[var(--ink-2)]" />}
                       </span>
                       <span className="truncate text-xs font-medium text-[var(--ink)]">{label}</span>
@@ -333,7 +333,7 @@ export function SpotlightPreviewPopover({
                   onClick={() => onSelectHit(hit)}
                   className="flex w-full items-start gap-2.5 rounded-[10px] px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer"
                 >
-                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] border border-[var(--line)] bg-[var(--bg-canvas)]">
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-chip)] bg-[var(--bg-well)]">
                     {ENTITY_ICON_MAP[kind]}
                   </span>
                   <span className="min-w-0 flex-1">

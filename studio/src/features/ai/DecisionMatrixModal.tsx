@@ -297,7 +297,7 @@ export function DecisionMatrixModal({ open, assets, onClose, onBack }: DecisionM
 
         {tab === 'matrix' && (
           <div className="grid grid-cols-1 gap-4 @2xl:grid-cols-[1.15fr_0.85fr]">
-            <div className="divide-y divide-[var(--line)] rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
+            <div className="divide-y divide-[var(--line)] at-card">
               {assets.map((asset, idx) => {
                 const ev = evaluations.get(asset.id)!
                 const color = DECISION_CHART_COLORS[idx % DECISION_CHART_COLORS.length]
@@ -323,7 +323,7 @@ export function DecisionMatrixModal({ open, assets, onClose, onBack }: DecisionM
                 )
               })}
             </div>
-            <div className="rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-3">
+            <div className="at-card p-3">
               <DecisionRadarChart axes={radarAxes} series={radarSeries} hoveredSeriesId={hoveredId} onHoverSeries={setHoveredId} testIdPrefix="matrix-radar" />
             </div>
           </div>

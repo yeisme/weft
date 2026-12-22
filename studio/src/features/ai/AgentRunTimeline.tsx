@@ -20,6 +20,7 @@ import { useUIStore } from '../../state/ui'
 
 export interface AgentRunTimelineProps {
   run: ActiveAgentRun
+  inThread?: boolean
   daemonReadonly?: boolean
   cancelling?: boolean
   retrying?: boolean
@@ -98,7 +99,7 @@ function StepRow({ step, locale }: { step: AgentRunStep; locale: StudioLocale })
   const dataState = step.status === 'ok' ? 'done' : step.status
 
   return (
-    <li data-testid={`agent-run-step-${step.id}`} data-status={step.status} data-state={dataState} className="rounded-[var(--radius-control-sm)] border border-[var(--line)] bg-[var(--bg-canvas)]/70">
+    <li data-testid={`agent-run-step-${step.id}`} data-status={step.status} data-state={dataState} className="overflow-hidden rounded-[var(--radius-control-sm)] border border-transparent bg-[var(--bg-well)]">
       <button
         type="button"
         disabled={!hasDetails}
@@ -129,7 +130,7 @@ function StepRow({ step, locale }: { step: AgentRunStep; locale: StudioLocale })
             <div className="break-words"><span className="text-[var(--ink-3)]">{isZh ? '参数：' : 'Args: '}</span><span>{step.argsSummary}</span></div>
           )}
           {step.resultPreview && (
-            <pre className="max-h-28 overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-chip)] bg-[var(--bg-well)] p-1.5 text-[10px] text-[var(--ink-2)]">
+            <pre className="max-h-28 overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-chip)] bg-[var(--bg-surface)] p-1.5 text-[10px] text-[var(--ink-2)]">
               {step.resultPreview}
             </pre>
           )}
@@ -140,7 +141,7 @@ function StepRow({ step, locale }: { step: AgentRunStep; locale: StudioLocale })
 }
 
 export function AgentRunTimeline({
-  run, daemonReadonly = false, cancelling = false, retrying = false, onCancel, onRetry, onNavigateArtifact,
+  run, inThread = false, daemonReadonly = false, cancelling = false, retrying = false, onCancel, onRetry, onNavigateArtifact,
 }: AgentRunTimelineProps) {
   const { locale } = useI18n()
   const navCtx = useContext(UNSAFE_NavigationContext)
@@ -149,17 +150,17 @@ export function AgentRunTimeline({
   const running = isAgentRunRunning(run.phase)
   const stateKey = `${run.runId}:${running ? 'live' : run.phase}`
   const [override, setOverride] = useState<{ key: string; open: boolean } | null>(null)
+  const stepsOpen = override?.key === stateKey ? override.open : !inThread && (running || run.phase === 'error')
   const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
-    if (!running) return
+    if (!running || (inThread && !stepsOpen)) return
     const timer = setInterval(() => setNow(Date.now()), 500)
     return () => clearInterval(timer)
-  }, [running, run.runId])
+  }, [running, run.runId, inThread, stepsOpen])
 
   const elapsedMs = (run.finishedAt ?? (running ? Math.max(now, run.updatedAt) : run.updatedAt)) - run.startedAt
   const phaseMeta = PHASE_META[run.phase] ?? PHASE_META.idle
-  const stepsOpen = override?.key === stateKey ? override.open : (running || run.phase === 'error')
   const canRetry = (run.phase === 'error' || run.phase === 'cancelled') && Boolean(onRetry)
   const errorDetail = run.phase === 'error' && run.error
     ? agentTimeoutLabel(run.error, locale) ?? formatActionError(run.error, isZh ? '执行失败' : 'Execution failed', locale).description
@@ -178,25 +179,34 @@ export function AgentRunTimeline({
       data-phase={run.phase}
       data-running={running ? 'true' : 'false'}
       aria-label={isZh ? 'Agent 执行状态' : 'Agent execution status'}
-      className="at-paper space-y-2 rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5 shadow-[var(--shadow-card)]"
+      className={inThread ? 'weft-run-details' : 'at-card space-y-2 p-3'}
     >
       <div className="flex items-start justify-between gap-2">
+        {inThread && (
+          <button type="button" data-testid="agent-run-steps-toggle" aria-expanded={stepsOpen}
+            onClick={() => setOverride({ key: stateKey, open: !stepsOpen })} className="weft-run-toggle">
+            <ChevronDown size={12} aria-hidden="true" className={stepsOpen ? '' : '-rotate-90'} />
+            {run.steps.length ? `${agentCopy(locale, 'steps')} · ${run.steps.length}` : (isZh ? '执行详情' : 'Run details')}
+          </button>
+        )}
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span data-testid="agent-run-phase-pill">
-              <Badge tone={phaseMeta.tone} dot className="text-[10px]">{formatRunPhaseLabel(run.phase, locale)}</Badge>
-            </span>
-            <span data-testid="agent-run-elapsed" className="font-mono text-[10.5px] text-[var(--ink-3)] tabular-nums">
+            {!(inThread && running) && (
+              <span data-testid="agent-run-phase-pill" hidden={inThread && run.phase === 'done' && !stepsOpen}>
+                <Badge tone={phaseMeta.tone} dot className="text-[10px]">{inThread && !isZh && run.phase === 'cancelled' ? agentCopy(locale, 'cancelled') : formatRunPhaseLabel(run.phase, locale)}</Badge>
+              </span>
+            )}
+            <span hidden={inThread && !stepsOpen} data-testid="agent-run-elapsed" className="font-mono text-[10.5px] text-[var(--ink-3)] tabular-nums">
               {formatElapsed(elapsedMs)}
             </span>
-            <AgentRunCaption run={run} />
+            {!inThread && <AgentRunCaption run={run} />}
           </div>
-          {goal && (
+          {!inThread && goal && (
             <p data-testid="agent-run-goal" title={goal} className="truncate text-[11.5px] font-medium text-[var(--ink)]">{goal}</p>
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          {running && onCancel && (
+          {!inThread && running && onCancel && (
             <Button size="xs" variant="danger" data-testid="agent-run-stop-btn" disabled={daemonReadonly || cancelling} onClick={onCancel}>
               <Square className="h-2.5 w-2.5 fill-current" />
               <span>{isZh ? '停止' : 'Stop'}</span>
@@ -217,9 +227,15 @@ export function AgentRunTimeline({
         </p>
       )}
 
+      {inThread && (
+        <div hidden={!stepsOpen} className="weft-execution-note">
+          <AgentRunCaption run={run} />
+          {goal && <span data-testid="agent-run-goal">{goal}</span>}
+        </div>
+      )}
       {run.steps.length > 0 && (
         <div className="space-y-1.5">
-          <button
+          {!inThread && (<button
             type="button"
             data-testid="agent-run-steps-toggle"
             aria-expanded={stepsOpen}
@@ -228,7 +244,7 @@ export function AgentRunTimeline({
           >
             <ChevronDown className={`h-3 w-3 transition-transform duration-[var(--dur-micro)] ${stepsOpen ? '' : '-rotate-90'}`} />
             <span>{agentCopy(locale, 'steps')} · {run.steps.length}</span>
-          </button>
+          </button>)}
           {stepsOpen && (
             <ol data-testid="agent-run-steps-list" className="space-y-1 border-l border-[var(--line)] pl-2.5">
               {run.steps.map((step) => <StepRow key={step.id} step={step} locale={locale} />)}
@@ -246,7 +262,7 @@ export function AgentRunTimeline({
               type="button"
               data-testid={`agent-run-artifact-${art.kind}-${art.id}`}
               onClick={() => handleArtifactClick(art)}
-              className="inline-flex max-w-[200px] items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-well)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--bg-hover)] cursor-pointer"
+              className="inline-flex h-6 max-w-[200px] items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-[10.5px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--bg-hover)] cursor-pointer"
             >
               <ArtifactIcon kind={art.kind} />
               <span className="truncate">{art.title || art.id}</span>

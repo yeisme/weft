@@ -91,7 +91,7 @@ export function TasteMemoryPanel() {
     <div className="@container">
       <div data-testid="playbook-taste-panel" className="grid grid-cols-1 gap-4 @2xl:grid-cols-12">
         <div className="space-y-3 @2xl:col-span-7">
-          <div className="rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-3.5 space-y-2.5">
+          <div className="at-card at-bound p-3.5 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-[var(--ink)]">{t('pb.newTaste')}</span>
               <Badge tone="neutral">
@@ -116,7 +116,7 @@ export function TasteMemoryPanel() {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder={locale === 'zh-CN' ? '守则标题…' : 'Rule title…'}
-                className="h-7 rounded-[6px] border border-[var(--line)] bg-[var(--bg-well)] px-2 text-xs text-[var(--ink)] outline-none sm:col-span-2"
+                className="h-7 weft-field rounded-[var(--radius-control-sm)] px-2 text-xs sm:col-span-2"
               />
             </div>
             <div className="flex gap-2">
@@ -130,13 +130,13 @@ export function TasteMemoryPanel() {
                     ? '描述你在排版、配色、动效或组件上的明确审美要求…'
                     : 'State your concrete aesthetic preference or guardrail…'
                 }
-                className="h-8 min-w-0 flex-1 rounded-[7px] border border-[var(--line)] bg-[var(--bg-well)] px-2.5 text-xs text-[var(--ink)] outline-none"
+                className="h-8 min-w-0 flex-1 weft-field rounded-[var(--radius-control-sm)] px-2.5 text-xs"
               />
               <input
                 type="text"
                 value={scope}
                 onChange={(e) => setScope(e.target.value)}
-                className="h-8 w-24 rounded-[7px] border border-[var(--line)] bg-[var(--bg-well)] px-2 font-mono text-[11px] text-[var(--ink-2)] outline-none"
+                className="h-8 w-24 weft-field rounded-[var(--radius-control-sm)] px-2 font-mono text-[11px] text-[var(--ink-2)]"
               />
               <Button
                 size="sm"
@@ -156,7 +156,7 @@ export function TasteMemoryPanel() {
               <div
                 key={rule.id}
                 data-testid={`pb-taste-rule-${rule.id}`}
-                className={`rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] p-3 space-y-1.5 ${
+                className={`at-card at-card-sm p-3 space-y-1.5 ${
                   rule.enabled ? '' : 'opacity-60'
                 }`}
               >
@@ -191,7 +191,7 @@ export function TasteMemoryPanel() {
         </div>
 
         <div className="@2xl:col-span-5">
-          <div className="sticky top-0 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 space-y-3">
+          <div className="sticky top-0 at-card at-bound p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 <Lock className="h-3.5 w-3.5 text-[var(--ink-3)]" />
@@ -204,7 +204,7 @@ export function TasteMemoryPanel() {
             </div>
             <pre
               data-testid="pb-taste-md-preview"
-              className="max-h-[55vh] overflow-auto whitespace-pre-wrap rounded-[10px] border border-[var(--line)] bg-[var(--bg-well)] p-3 font-mono text-[11px] leading-relaxed text-[var(--ink)]"
+              className="max-h-[55vh] overflow-auto whitespace-pre-wrap rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3 font-mono text-[11px] leading-relaxed text-[var(--ink)]"
             >
               {markdown}
             </pre>

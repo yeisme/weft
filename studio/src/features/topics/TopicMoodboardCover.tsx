@@ -15,7 +15,7 @@ const WATCH_STATUS_KEY: Record<TopicWatchStatus, TopicWatchCopyKey> = {
 }
 
 const WATCH_STATUS_DOT: Record<TopicWatchStatus, string> = {
-  running: 'bg-[var(--ok)] animate-pulse motion-reduce:animate-none',
+  running: 'bg-[var(--ok)]',
   paused: 'bg-[var(--ink-3)]',
   failed: 'bg-[var(--danger)]',
   needsAttention: 'bg-[var(--signal)]',
@@ -99,7 +99,7 @@ export function TopicMoodboardCover({
   }
 
   return (
-    <div className="relative overflow-hidden rounded-t-[16px]">
+    <div data-mat-window className="relative overflow-hidden">
       <div
         role="img"
         aria-label={spt('moodboardAria', { name: topic.name })}
@@ -140,7 +140,7 @@ export function TopicMoodboardCover({
           role="status"
           aria-label={watchStatusLabel(watchT, watchStatus)}
           title={watchStatusLabel(watchT, watchStatus)}
-          className="absolute bottom-2 left-2 inline-flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/95 px-2 py-1 text-[10px] font-medium text-[var(--ink-2)] shadow-2xs backdrop-blur-xs"
+          className="absolute bottom-2 left-2 inline-flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full bg-[var(--bg-surface)] px-2 py-1 text-[10px] font-medium text-[var(--ink-2)]"
         >
           <span
             aria-hidden

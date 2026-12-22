@@ -20,7 +20,7 @@ export function useCapsuleController(adapter: HostAdapter, isStandaloneLoupe: bo
   const [pinned, setPinned] = useState(false)
   const [query, setQuery] = useState('')
   const [focused, setFocused] = useState(false)
-  const [items, setItems] = useState<AssetDTO[]>([])
+  const [results, setResults] = useState<{ query: string; items: AssetDTO[]; failed: boolean }>()
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
   const [reloadSeq, setReloadSeq] = useState(0)
@@ -31,6 +31,10 @@ export function useCapsuleController(adapter: HostAdapter, isStandaloneLoupe: bo
   const [pendingDeepLink, setPendingDeepLink] = useState<DeepLinkCapturePayload | null>(null)
 
   const trimmed = query.trim()
+  // Enter only acts on results for the current query, even on a slow connection.
+  const current = results?.query === trimmed ? results : undefined
+  const items = current?.items ?? []
+  const searchState = !current ? 'pending' as const : current.failed ? 'error' as const : 'ready' as const
   const expanded =
     tab !== 'search' || focused || trimmed.length > 0 || pendingDeepLink !== null
   const safeIndex = items.length > 0 ? Math.min(selectedIndex, items.length - 1) : 0
@@ -92,9 +96,16 @@ export function useCapsuleController(adapter: HostAdapter, isStandaloneLoupe: bo
       headers: capsuleAuthHeaders({ Accept: 'application/json' }),
       signal: controller.signal,
     })
-      .then((res) => (res.ok ? (res.json() as Promise<ListAssetsResponse>) : { items: [], total: 0 }))
-      .then((data) => setItems(data.items ?? []))
-      .catch(() => {})
+      .then((res) => {
+        if (!res.ok) throw new Error('Search unavailable')
+        return res.json() as Promise<ListAssetsResponse>
+      })
+      .then((data) => {
+        if (!controller.signal.aborted) setResults({ query: trimmed, items: data.items ?? [], failed: false })
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setResults({ query: trimmed, items: [], failed: true })
+      })
     return () => controller.abort()
   }, [expanded, isStandaloneLoupe, reloadSeq, tab, trimmed])
 
@@ -289,6 +300,7 @@ export function useCapsuleController(adapter: HostAdapter, isStandaloneLoupe: bo
     trimmed,
     expanded,
     items,
+    searchState,
     safeIndex,
     statusMessage,
     reloadSeq,

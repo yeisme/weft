@@ -94,8 +94,8 @@ export function AuthHeadlessTab() {
   }
   return (
     <div className="grid min-w-0 gap-3.5">
-      <div className="flex min-w-0 items-start gap-3 rounded-[var(--radius-card,14px)] border border-[var(--line)] bg-[var(--bg-well)] p-3.5">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-control-sm,8px)] border border-[var(--line)] bg-[var(--bg-surface)] text-[var(--signal)]">
+      <div className="flex min-w-0 items-start gap-3 rounded-[var(--radius-card-sm)] bg-[var(--bg-well)] p-3.5">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-control-sm,8px)] bg-[var(--bg-well)] text-[var(--signal)]">
           <Server className="size-4" />
         </span>
         <div className="min-w-0">
@@ -106,7 +106,7 @@ export function AuthHeadlessTab() {
         </div>
       </div>
 
-      <div className="grid min-w-0 gap-3 rounded-[var(--radius-card,14px)] border border-[var(--line)] bg-[var(--bg-surface)] p-3.5 shadow-[var(--shadow-card)]">
+      <div className="grid min-w-0 gap-3 at-card at-bound p-3.5">
         <Field label={t('serverUrl')} htmlFor={`${idPrefix}-url`}>
           <Input
             id={`${idPrefix}-url`}
@@ -150,11 +150,11 @@ export function AuthHeadlessTab() {
         )}
       </div>
 
-      <div className="min-w-0 rounded-[var(--radius-card,14px)] border border-[var(--line)] bg-[var(--bg-well)] p-3">
+      <div className="min-w-0 rounded-[var(--radius-card-sm)] bg-[var(--bg-well)] p-3">
         <div className="mb-2 text-[11px] font-medium text-[var(--ink-2)]">
           {t('headlessCommand')}
         </div>
-        <div className="flex min-w-0 items-center gap-2 rounded-[var(--radius-control-sm,8px)] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 py-1.5">
+        <div className="flex min-w-0 items-center gap-2 rounded-[var(--radius-control-sm,8px)] bg-[var(--bg-surface)] px-2.5 py-1.5">
           <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-[11px] text-[var(--ink)]">
             {command}
           </code>

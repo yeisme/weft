@@ -63,14 +63,14 @@ export function TasksTimelineRow({
       onDragEnd={onDragEndTask}
       className={`@container group flex items-center gap-2.5 px-3.5 py-2 transition-[transform,opacity,background-color] duration-150 ${
         isDragging
-          ? 'scale-[0.99] bg-[var(--signal-bg)]/40 opacity-50'
+          ? 'opacity-50'
           : 'hover:bg-[var(--bg-hover)]'
       }`}
     >
       {!readOnly && (
         <GripVertical
           aria-hidden="true"
-          className="h-3.5 w-3.5 shrink-0 cursor-grab text-[var(--ink-3)] opacity-0 transition-opacity group-hover:opacity-75 active:cursor-grabbing"
+          className="hidden h-3.5 w-3.5 shrink-0 cursor-grab md:block text-[var(--ink-3)] opacity-0 transition-opacity group-hover:opacity-75 active:cursor-grabbing"
         />
       )}
 
@@ -80,13 +80,15 @@ export function TasksTimelineRow({
         data-testid={`timeline-check-${task.id}`}
         aria-label={isDone ? (isZh ? '标记未完成' : 'Mark incomplete') : (isZh ? '标记完成' : 'Complete task')}
         onClick={() => onToggleDone(task)}
-        className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-[1.5px] transition-[transform,background-color,border-color,color] duration-200 active:scale-90 cursor-pointer disabled:opacity-45 ${
+        className="flex shrink-0 cursor-pointer items-center justify-center rounded-full disabled:opacity-45"
+      >
+        <span className={`flex h-[18px] w-[18px] items-center justify-center rounded-full border-[1.5px] transition-colors ${
           isDone
             ? 'border-[var(--ok)] bg-[var(--ok)] text-white'
-            : 'border-[var(--line-strong)] bg-[var(--bg-canvas)] text-transparent hover:border-[var(--signal)] hover:text-[var(--signal)]/50'
-        }`}
-      >
-        <Check className="h-2.5 w-2.5 stroke-[2.75]" />
+            : 'border-[var(--line-control)] bg-[var(--bg-canvas)] text-transparent hover:border-[var(--signal)] hover:text-[var(--signal)]/50'
+        }`}>
+          <Check className="h-2.5 w-2.5 stroke-[2.75]" />
+        </span>
       </button>
 
       <button
@@ -114,7 +116,7 @@ export function TasksTimelineRow({
           {task.priority.toUpperCase()}
         </Badge>
         {topic && (
-          <span className="hidden items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[10px] text-[var(--ink-2)] md:inline-flex">
+          <span className="hidden items-center gap-1 text-[10.5px] text-[var(--ink-2)] md:inline-flex">
             <span
               className="h-1.5 w-1.5 rounded-full"
               style={{ backgroundColor: topic.color || 'var(--signal)' }}
@@ -140,7 +142,7 @@ export function TasksTimelineRow({
             type="button"
             data-testid={`timeline-reschedule-${task.id}-today`}
             onClick={() => onPatchTask(task, { due_at: computeBucketIso('today') })}
-            className="h-5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-1.5 text-[10px] text-[var(--ink-2)] hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
+            className="h-6 rounded-[var(--radius-chip)] bg-[var(--bg-well)] px-1.5 text-[10px] text-[var(--ink-2)] hover:bg-[var(--bg-active)] hover:text-[var(--ink)] cursor-pointer"
           >
             {isZh ? '今天' : 'Today'}
           </button>
@@ -148,7 +150,7 @@ export function TasksTimelineRow({
             type="button"
             data-testid={`timeline-reschedule-${task.id}-tomorrow`}
             onClick={() => onPatchTask(task, { due_at: computeBucketIso('tomorrow') })}
-            className="h-5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-1.5 text-[10px] text-[var(--ink-2)] hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
+            className="h-6 rounded-[var(--radius-chip)] bg-[var(--bg-well)] px-1.5 text-[10px] text-[var(--ink-2)] hover:bg-[var(--bg-active)] hover:text-[var(--ink)] cursor-pointer"
           >
             {isZh ? '明天' : 'Tmrw'}
           </button>
@@ -156,7 +158,7 @@ export function TasksTimelineRow({
             type="button"
             data-testid={`timeline-reschedule-${task.id}-plus1`}
             onClick={() => onPatchTask(task, { due_at: computePostponeOneDayIso(task.due_at) })}
-            className="h-5 rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-1.5 text-[10px] text-[var(--ink-2)] hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
+            className="h-6 rounded-[var(--radius-chip)] bg-[var(--bg-well)] px-1.5 text-[10px] text-[var(--ink-2)] hover:bg-[var(--bg-active)] hover:text-[var(--ink)] cursor-pointer"
           >
             {isZh ? '顺延+1天' : '+1d'}
           </button>

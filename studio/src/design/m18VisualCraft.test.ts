@@ -1,9 +1,10 @@
+import { studioThemeSource } from '../test/studioThemeSource'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const SRC_ROOT = 'src'
-const cssSource = readFileSync('src/index.css', 'utf8') as string
+const cssSource = studioThemeSource()
 
 const THEME_NAMES = ['light', 'dark', 'sage', 'sand', 'midnight'] as const
 type ThemeName = (typeof THEME_NAMES)[number]

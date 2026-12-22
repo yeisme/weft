@@ -45,7 +45,7 @@ export function RevisionCard({
     <li
       key={rev.id}
       data-testid={`revision-item-${rev.id}`}
-      className="rounded-[12px] border border-[var(--line)] bg-[var(--bg-canvas)] p-3"
+      className="rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -112,7 +112,7 @@ export function RevisionCard({
           role="alertdialog"
           aria-label={dt('restoreConfirmTitle')}
           data-testid={`revision-restore-confirm-${rev.id}`}
-          className="mt-2 rounded-[10px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-2.5"
+          className="mt-2 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-2.5"
         >
           <p className="text-[11px] font-semibold text-[var(--ink)]">{dt('restoreConfirmTitle')}</p>
           <p className="mt-1 text-[10.5px] leading-relaxed text-[var(--ink-2)]">

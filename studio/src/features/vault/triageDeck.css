@@ -1,27 +1,17 @@
-/* Unfiled Inbox Triage Deck — stacked editorial card deck & directional transitions. */
+/* Unfiled Inbox Triage Deck: `.at-card` sheets, the next two peeking out below, and one exit per decision. */
 
 .weft-triage-stage {
   position: relative;
   width: 100%;
   min-height: 340px;
+  padding: 10px 8px 20px;
   isolation: isolate;
-}
-
-.weft-triage-card {
-  border-radius: var(--radius-card, 14px);
-  background: var(--bg-surface);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-stage), var(--specular-top);
 }
 
 .weft-triage-behind {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  border-radius: var(--radius-card, 14px);
-  background: var(--bg-surface);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-card);
   transform-origin: bottom center;
 }
 
@@ -104,20 +94,4 @@
 
 :root[data-reduced-motion='true'] .weft-triage-front[data-exit] {
   transform: none;
-}
-
-@layer components {
-  .weft-triage-stage { padding: 10px 8px 20px; }
-
-  .weft-triage-card {
-    border-color: var(--line);
-    background: var(--bg-surface);
-    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-2);
-  }
-
-  .weft-triage-behind {
-    border-color: var(--line);
-    background: var(--bg-surface);
-    box-shadow: var(--lift-1);
-  }
 }

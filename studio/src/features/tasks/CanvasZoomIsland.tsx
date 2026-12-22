@@ -54,7 +54,7 @@ export function CanvasZoomIsland({
   return (
     <div
       data-testid="canvas-zoom-island"
-      className="weft-canvas-island pointer-events-auto absolute right-4 bottom-20 z-30 flex flex-col items-end gap-2 rounded-[16px] border border-[var(--line-strong)] p-1.5"
+      className="weft-canvas-island weft-popover pointer-events-auto absolute right-4 bottom-20 z-30 flex flex-col items-end gap-1.5 rounded-[var(--radius-card)] p-1.5"
     >
       {minimapOpen && (
         <CanvasMinimap
@@ -70,7 +70,7 @@ export function CanvasZoomIsland({
         role="toolbar"
         aria-label={spt('zoomIslandAria')}
         aria-orientation="horizontal"
-        className="flex items-center gap-0.5 rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/70 px-0.5 py-0.5"
+        className="flex items-center gap-0.5"
       >
         {children}
         <button

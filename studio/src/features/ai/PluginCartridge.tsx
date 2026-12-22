@@ -44,10 +44,9 @@ export function PluginCartridge({
       data-testid={`plugin-row-${plugin.id}`}
       data-enabled={plugin.enabled}
       style={{ '--v3-i': index } as CSSProperties}
-      className="v3-rise at-paper flex min-w-0 overflow-hidden rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)]"
+      className="v3-rise at-card at-card-sm flex min-w-0 overflow-hidden"
     >
-      <span aria-hidden="true" data-on={plugin.enabled && plugin.valid} className="v3-spine w-3 shrink-0" />
-      <div className="min-w-0 flex-1 space-y-2.5 p-3">
+      <div className="min-w-0 flex-1 space-y-2.5 p-3.5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -136,7 +135,7 @@ export function PluginSlotEmpty({ t }: { t: V3InteropT }) {
   return (
     <div
       data-testid="plugins-empty"
-      className="v3-slot grid grid-cols-1 gap-4 rounded-[14px] p-4 @min-[720px]:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] @min-[720px]:gap-6 @min-[720px]:p-5"
+      className="v3-slot grid grid-cols-1 gap-4 rounded-[var(--radius-card)] p-4 @min-[720px]:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] @min-[720px]:gap-6 @min-[720px]:p-5"
     >
       <div className="min-w-0 space-y-3">
         <div className="flex items-center gap-2">
@@ -160,7 +159,7 @@ export function PluginSlotEmpty({ t }: { t: V3InteropT }) {
           ))}
         </ol>
       </div>
-      <div className="at-paper min-w-0 self-start overflow-hidden rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)]">
+      <div className="at-card at-card-sm min-w-0 self-start overflow-hidden">
         <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-3 py-1.5">
           <span className="font-mono text-[11px] font-semibold text-[var(--ink)]">weft-plugin.json</span>
           <CopyButton text={PLUGIN_MANIFEST_SKELETON} label={t('plugins.copyManifest')} testId="plugins-copy-manifest" />
@@ -181,7 +180,7 @@ export function PluginSlotSpare({ installed, t }: { installed: number; t: V3Inte
     <li
       data-testid="plugins-spare-slot"
       style={{ '--v3-i': installed } as CSSProperties}
-      className={`v3-rise v3-slot flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-[12px] px-4 py-3 ${SPAN_2[installed % 2]} ${SPAN_3[installed % 3]}`}
+      className={`v3-rise v3-slot flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-[var(--radius-card-sm)] px-4 py-3 ${SPAN_2[installed % 2]} ${SPAN_3[installed % 3]}`}
     >
       <div className="min-w-0 space-y-1">
         <div className="flex items-center gap-2">

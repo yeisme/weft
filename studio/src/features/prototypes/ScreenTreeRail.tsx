@@ -56,7 +56,7 @@ export function ScreenTreeRail({
     <aside
       data-testid="proto-screen-rail"
       style={{ width }}
-      className="l8-screen-rail @container flex shrink-0 flex-col border-r border-[var(--line)] bg-[var(--bg-rail)]"
+      className="@container flex shrink-0 flex-col border-r border-[var(--line)] bg-[var(--bg-canvas)]"
     >
       <div className="border-b border-[var(--line)] p-3 space-y-2">
         <div className="flex items-center justify-between gap-1">
@@ -85,7 +85,7 @@ export function ScreenTreeRail({
               onChange={(e) => setNewTitle(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
               placeholder={locale === 'zh-CN' ? '屏幕名称…' : 'Screen name…'}
-              className="h-7 min-w-0 flex-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-[11px] text-[var(--ink)] outline-none"
+              className="h-7 min-w-0 flex-1 weft-field rounded-[var(--radius-control-sm)] px-2 text-[11px]"
             />
             <Button size="xs" variant="primary" data-testid="proto-new-screen-submit" onClick={handleAdd}>
               +
@@ -176,7 +176,7 @@ export function ScreenTreeRail({
         </div>
 
         {designSystem && (
-          <div className="flex items-center justify-between gap-1 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-1.5">
+          <div className="flex items-center justify-between gap-1 rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] px-2 py-1.5">
             <span className="truncate text-[10px] font-medium text-[var(--ink-2)]">
               {designSystem.name}
             </span>

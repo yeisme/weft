@@ -4,6 +4,7 @@ import type { CustomSelectOption } from './CustomSelect'
 import type { MenuCoords } from './customSelectPosition'
 
 interface CustomSelectMenuProps {
+  testId?: string
   listboxId: string
   ariaLabel?: string
   menuRef: RefObject<HTMLDivElement | null>
@@ -24,6 +25,7 @@ interface CustomSelectMenuProps {
 }
 
 export function CustomSelectMenu({
+  testId,
   listboxId,
   ariaLabel,
   menuRef,
@@ -47,6 +49,7 @@ export function CustomSelectMenu({
       ref={menuRef}
       id={listboxId}
       role="listbox"
+      data-testid={testId}
       aria-label={ariaLabel}
       data-weft-select-listbox="true"
       data-side={menuCoords?.side ?? 'bottom'}
@@ -66,7 +69,7 @@ export function CustomSelectMenu({
       className={`weft-elevated-surface at-float weft-popover-enter z-[var(--z-nested-popover)] overflow-hidden rounded-[var(--radius-card,14px)] p-1.5 ${menuClassName}`}
     >
       {showSearch && (
-        <div className="at-well mb-1.5 flex items-center gap-1.5 rounded-[var(--radius-control-sm,8px)] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 py-1">
+        <div className="weft-field mb-1.5 flex items-center gap-1.5 rounded-[var(--radius-control-sm,8px)] px-2.5 py-1">
           <Search className="h-3 w-3 shrink-0 text-[var(--ink-3)]" aria-hidden="true" />
           <input
             type="text"

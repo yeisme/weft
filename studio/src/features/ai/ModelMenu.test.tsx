@@ -130,7 +130,7 @@ describe('ModelMenu', () => {
   const byok = agent({ id: 'weft-byok', name: 'Weft BYOK', kind: 'byok', command: '' })
   const acp = agent({ id: 'acp', name: 'Gemini ACP', kind: 'acp_stdio', command: 'gemini-acp' })
 
-  it('asks an ACP agent for its models only after its chip is opened, and applies the pick immediately', async () => {
+  it('asks an ACP agent for its models only after it is picked in the dropdown, and applies the model immediately', async () => {
     const onSelect = vi.fn()
     const calls = mountMenu({ agents: [byok, acp], target: { agent_id: 'weft-byok', provider_id: 'p', model: 'base' }, onSelect }, (url) => {
       if (url.endsWith('/acp/agents/acp:models')) {
@@ -142,10 +142,92 @@ describe('ModelMenu', () => {
     expect(await within(menu).findByRole('option', { name: /live-2/ })).toBeVisible()
     expect(calls.some((c) => c.includes(':models'))).toBe(false)
 
+    fireEvent.click(within(menu).getByTestId('model-menu-agent'))
     fireEvent.click(within(menu).getByTestId('model-menu-agent-acp'))
+    expect(onSelect).not.toHaveBeenCalled()
     fireEvent.click(await within(menu).findByRole('option', { name: 'Fast' }))
     expect(calls).toContain('POST /api/v1/acp/agents/acp:models')
     expect(onSelect).toHaveBeenCalledWith({ agent_id: 'acp', provider_id: undefined, model: 'fast' })
+  })
+
+  it('browses agents in one vertical list that says which is shown, which answers the thread and what kind each is', async () => {
+    const cli = agent({ id: 'claude', name: 'Claude Code with a deliberately long workspace name', kind: 'headless_cli', command: 'claude' })
+    mountMenu({ agents: [byok, acp, cli], target: { agent_id: 'weft-byok', provider_id: 'p', model: 'base' } }, (url) =>
+      url.includes(':models') ? Response.json({ models: [] }) : Response.json({ models: ['base'] }))
+    const menu = await screen.findByTestId('model-menu')
+    // The old horizontal pill row clipped the last agent at 360px.
+    expect(within(menu).queryByRole('tablist')).toBeNull()
+
+    const trigger = within(menu).getByTestId('model-menu-agent')
+    expect(trigger).toHaveTextContent('Weft BYOK')
+    expect(trigger).toHaveTextContent('BYOK')
+    expect(trigger).toHaveAccessibleName('Agent: Weft BYOK (This thread)')
+    expect(trigger.querySelector('[data-in-thread]')).toHaveAttribute('data-in-thread', 'true')
+    expect(within(menu).queryByTestId('model-menu-agent-list')).toBeNull()
+
+    fireEvent.click(trigger)
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    const list = within(menu).getByTestId('model-menu-agent-list')
+    // It opens over the model search, which comes later in the DOM: without its own layer the field paints through it.
+    expect(list.className.split(/\s+/)).toContain('z-10')
+    const options = within(list).getAllByRole('option')
+    expect(options.map((o) => o.dataset.testid)).toEqual(['weft-byok', 'acp', 'claude'].map((id) => `model-menu-agent-${id}`))
+    expect(options.map((o) => o.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false'])
+    expect(options.map((o) => o.lastElementChild?.textContent)).toEqual(['BYOK', 'ACP', 'CLI'])
+    expect(options[0]).toHaveTextContent('This thread')
+    expect(options[2]).not.toHaveTextContent('This thread')
+    // Long names wrap: nothing in a row is cut off.
+    for (const option of options) expect(option.innerHTML).not.toContain('truncate')
+
+    fireEvent.click(options[2])
+    expect(within(menu).queryByTestId('model-menu-agent-list')).toBeNull()
+    expect(trigger).toHaveTextContent('Claude Code with a deliberately long workspace name')
+    expect(trigger.querySelector('[data-in-thread]')).toHaveAttribute('data-in-thread', 'false')
+    expect(within(menu).getByTestId('model-menu-search')).toHaveFocus()
+  })
+
+  it('drives the agent dropdown from the keyboard and lets Escape close one layer at a time', async () => {
+    const cli = agent({ id: 'claude', name: 'Claude', kind: 'headless_cli', command: 'claude' })
+    const onClose = vi.fn()
+    mountMenu({ agents: [byok, acp, cli], target: { agent_id: 'weft-byok', provider_id: 'p', model: 'base' }, onClose }, (url) =>
+      url.includes(':models') ? Response.json({ models: [] }) : Response.json({ models: ['base'] }))
+    const menu = await screen.findByTestId('model-menu')
+    const trigger = within(menu).getByTestId('model-menu-agent')
+    const activeId = () => document.getElementById(trigger.getAttribute('aria-activedescendant') ?? '')?.dataset.testid
+
+    trigger.focus()
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+    expect(activeId()).toBe('model-menu-agent-weft-byok')
+    fireEvent.keyDown(trigger, { key: 'ArrowUp' })
+    expect(activeId()).toBe('model-menu-agent-claude')
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+    expect(activeId()).toBe('model-menu-agent-acp')
+    expect(trigger).toHaveFocus()
+
+    fireEvent.keyDown(trigger, { key: 'Escape' })
+    expect(within(menu).queryByTestId('model-menu-agent-list')).toBeNull()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(trigger).toHaveTextContent('Weft BYOK')
+    expect(trigger).toHaveFocus()
+
+    fireEvent.keyDown(trigger, { key: 'Enter' })
+    fireEvent.keyDown(trigger, { key: 'End' })
+    fireEvent.keyDown(trigger, { key: 'Enter' })
+    expect(trigger).toHaveTextContent('Claude')
+    expect(within(menu).queryByTestId('model-menu-agent-list')).toBeNull()
+
+    fireEvent.keyDown(within(menu).getByTestId('model-menu-search'), { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('names the only agent without offering a list of one', async () => {
+    mountMenu({ agents: [byok], target: { agent_id: 'weft-byok', provider_id: 'p', model: 'base' } }, () => Response.json({ models: ['base'] }))
+    const menu = await screen.findByTestId('model-menu')
+    const label = within(menu).getByTestId('model-menu-agent')
+    expect(label).toHaveTextContent('Weft BYOK')
+    expect(within(label).queryByRole('button')).toBeNull()
+    expect(label).not.toHaveAttribute('aria-haspopup')
   })
 
   it('falls back quietly when the agent reports nothing and still lets the user keep its default', async () => {

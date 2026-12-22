@@ -104,7 +104,9 @@ export function DocScrollRegion({
           {header}
         </div>
       )}
-      {children}
+      <div className="weft-doc-page at-card at-bound at-stack flex min-w-0 flex-1 flex-col">
+        {children}
+      </div>
     </div>
   )
 }

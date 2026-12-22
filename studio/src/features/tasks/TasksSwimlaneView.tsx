@@ -209,7 +209,7 @@ export function TasksSwimlaneView({
             {columns.map((col) => (
               <div
                 key={col.status}
-                className="flex flex-wrap items-center justify-between text-[10px] rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] px-3 py-1.5"
+                className="flex flex-wrap items-center justify-between px-3 py-1 text-[10px]"
               >
                 <div className="flex items-center gap-1.5">
                   <span className="h-2 w-2 rounded-full" style={{ backgroundColor: col.dot }} />
@@ -234,7 +234,7 @@ export function TasksSwimlaneView({
               <section
                 key={lane.key}
                 data-testid={`swimlane-lane-${lane.key}`}
-                className="overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]"
+                className="at-tray overflow-hidden"
               >
                 <button
                   type="button"
@@ -244,7 +244,7 @@ export function TasksSwimlaneView({
                     board ? board.change({ collapsed: toggleItem(board.prefs.collapsed, laneId) })
                       : setCollapsed((prev) => ({ ...prev, [laneId]: !prev[laneId] }))
                   }
-                  className="flex w-full items-center justify-between gap-3 border-b border-[var(--line)] bg-[var(--bg-canvas)]/60 px-3 py-2 text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer"
+                  className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer"
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     {isCollapsed ? (
@@ -253,7 +253,7 @@ export function TasksSwimlaneView({
                       <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
                     )}
                     <span
-                      className="h-3.5 w-1 shrink-0 rounded-full"
+                      className="h-2 w-2 shrink-0 rounded-full"
                       style={{ backgroundColor: lane.dot }}
                     />
                     <span className="truncate text-xs font-semibold text-[var(--ink)]">
@@ -306,11 +306,7 @@ export function TasksSwimlaneView({
                             }
                           }}
                           onDrop={(e) => handleDropCell(lane.key, col.status, e)}
-                          className={`flex flex-col gap-1.5 ${board?.prefs.compact ? 'min-h-10 p-1' : 'min-h-14 p-2'} ${
-                            isOver
-                              ? 'bg-[var(--signal-bg)]/35 ring-2 ring-inset ring-[var(--signal)]'
-                              : ''
-                          }`}
+                          className={`flex flex-col gap-1.5 ${board?.prefs.compact ? 'min-h-10 p-1' : 'min-h-14 p-2'}`}
                         >
                           {cellTasks.map((task) => (
                             <TasksSwimlaneCard
@@ -363,7 +359,7 @@ export function TasksSwimlaneView({
                                     if (!addDraft.trim()) setActiveAddCell(null)
                                   }}
                                   placeholder={isZh ? '输入标题，回车创建…' : 'Task title, press Enter…'}
-                                  className="w-full rounded-[8px] border border-[var(--signal)] bg-[var(--bg-canvas)] px-2 py-1 text-[11px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+                                  className="weft-field w-full rounded-[var(--radius-control-sm)] px-2 py-1 text-[11px]"
                                 />
                               </form>
                             ) : (
@@ -375,7 +371,7 @@ export function TasksSwimlaneView({
                                   setActiveAddCell(cellKey)
                                   setAddDraft('')
                                 }}
-                                className="mt-auto flex h-6 w-full items-center justify-center gap-1 rounded-[7px] text-[10.5px] text-[var(--ink-3)] opacity-60 transition-opacity hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] hover:opacity-100 cursor-pointer"
+                                className="mt-auto flex h-6 w-full items-center justify-center gap-1 rounded-[var(--radius-chip)] text-[10.5px] text-[var(--ink-3)] opacity-60 transition-opacity hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] hover:opacity-100 cursor-pointer"
                               >
                                 <Plus className="h-3 w-3" />
                               </button>

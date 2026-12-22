@@ -115,7 +115,7 @@ export function PackPricingBar({
   }
 
   return (
-    <div className="space-y-2.5 rounded-[12px] border border-[var(--line)] bg-[var(--bg-canvas)] p-3">
+    <div className="space-y-2.5 rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3">
       {/* License Segmented Pill + Custom Price Input */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <SegmentedPill<CommercialLicenseTab | 'private'>
@@ -172,7 +172,7 @@ export function PackPricingBar({
                   })
                 }
               }}
-              className="h-7 w-16 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 font-mono text-[11px] tabular-nums text-[var(--ink)] focus:border-[var(--line-strong)] focus:outline-none"
+              className="h-7 w-16 weft-field rounded-[var(--radius-control-sm)] px-2 font-mono text-[11px] tabular-nums"
             />
           </div>
         </div>

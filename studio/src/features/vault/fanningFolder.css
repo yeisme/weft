@@ -20,10 +20,19 @@
   transform-style: preserve-3d;
 }
 
+/* Sidebar shortcut: no miniature folder. When a space has pictures they lie as a small row of prints. */
 .weft-fan-compact .weft-fan-stage {
-  height: 30px;
-  width: 44px;
+  display: flex;
+  height: 16px;
+  width: auto;
   flex-shrink: 0;
+  perspective: none;
+}
+
+.weft-fan-compact .weft-fan-stage[data-empty-sheets],
+.weft-fan-compact .weft-fan-back,
+.weft-fan-compact .weft-fan-flap {
+  display: none;
 }
 
 /* Back paper folder board + subtle ear tab (zero structural border). */
@@ -32,7 +41,6 @@
   inset: 12px 2px 0 2px;
   border-radius: var(--radius-control, 10px);
   background: color-mix(in srgb, var(--folder-tint) 14%, var(--bg-well));
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ink) 6%, transparent);
 }
 
 .weft-fan-back::before {
@@ -47,18 +55,6 @@
   background: inherit;
 }
 
-.weft-fan-compact .weft-fan-back {
-  inset: 6px 1px 0 1px;
-  border-radius: var(--radius-chip, 6px);
-}
-
-.weft-fan-compact .weft-fan-back::before {
-  top: -4px;
-  width: 46%;
-  height: 5px;
-  border-radius: 3px 3px 0 0;
-}
-
 /* Up to 3 layered paper sheets / real preview thumbnails inside the pocket. */
 .weft-fan-sheets {
   position: absolute;
@@ -67,7 +63,8 @@
 }
 
 .weft-fan-compact .weft-fan-sheets {
-  inset: 2px 3px 3px 3px;
+  position: static;
+  display: flex;
 }
 
 .weft-fan-sheet {
@@ -88,12 +85,19 @@
 }
 
 .weft-fan-compact .weft-fan-sheet {
-  bottom: 2px;
-  width: 58%;
-  max-width: 24px;
-  height: 20px;
-  margin-left: -29%;
+  position: relative;
+  left: auto;
+  bottom: auto;
+  width: 16px;
+  max-width: none;
+  height: 16px;
+  margin-left: -5px;
   border-radius: var(--radius-micro, 4px);
+  box-shadow: 0 0 0 1.5px var(--bg-surface);
+}
+
+.weft-fan-compact .weft-fan-sheet:first-child {
+  margin-left: 0;
 }
 
 /* Blank paper-sheet ruling lines when a folder has no visual previews yet. */
@@ -191,21 +195,22 @@
   z-index: 2;
 }
 
-.weft-fan-compact .weft-fan-sheet[data-sheet-index='0'] {
-  --sheet-rest-x: -3px;
-  --sheet-fan-x: -6px;
-  --sheet-fan-y: -4px;
+/* At rest the prints sit in a straight row; under the pointer they only spread a little, without tilting. */
+.weft-fan-compact .weft-fan-sheet[data-sheet-index] {
+  --sheet-rest-x: 0px;
+  --sheet-rest-y: 0px;
+  --sheet-rest-rot: 0deg;
+  --sheet-fan-x: 0px;
+  --sheet-fan-y: 0px;
+  --sheet-fan-rot: 0deg;
 }
 
-.weft-fan-compact .weft-fan-sheet[data-sheet-index='1'] {
-  --sheet-fan-y: -6px;
-}
-
-.weft-fan-compact .weft-fan-sheet[data-sheet-index='2'] {
-  --sheet-rest-x: 3px;
-  --sheet-fan-x: 6px;
-  --sheet-fan-y: -4px;
-}
+.weft-fan-compact .weft-fan-sheet[data-sheet-index='0'] { z-index: 3; }
+.weft-fan-compact .weft-fan-sheet[data-sheet-index='1'] { z-index: 2; }
+.weft-fan-compact .weft-fan-sheet[data-sheet-index='2'] { z-index: 1; }
+.weft-fan-compact .weft-fan-sheet[data-sheet-count='3'][data-sheet-index='0'] { --sheet-fan-x: -4px; }
+.weft-fan-compact .weft-fan-sheet[data-sheet-count='3'][data-sheet-index='1'] { --sheet-fan-x: -2px; }
+.weft-fan-compact .weft-fan-sheet[data-sheet-count='2'][data-sheet-index='0'] { --sheet-fan-x: -2px; }
 
 /* Semi-translucent front folder flap. */
 .weft-fan-flap {
@@ -225,11 +230,6 @@
   box-shadow: var(--specular-top), var(--shadow-card);
   transform-origin: bottom center;
   transform: rotateX(0deg);
-}
-
-.weft-fan-compact .weft-fan-flap {
-  height: 17px;
-  border-radius: var(--radius-micro, 4px) var(--radius-chip, 6px) var(--radius-chip, 6px) var(--radius-chip, 6px);
 }
 
 .weft-fan-card[data-drop-active='true'] .weft-fan-flap {
@@ -301,12 +301,11 @@
 }
 
 @layer components {
-  .weft-fan-card {
-    border-color: var(--line);
-    background: color-mix(in oklab, var(--bg-surface) 92%, var(--bg-well));
-    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-1);
+  /* A folder is a card with a second edge under it. Its pocket is drawn in tones, without inner outlines. */
+  .weft-fan-card:not(.weft-fan-compact) {
+    box-shadow: var(--stack-lip), var(--shadow-card);
   }
 
-  .weft-fan-back { box-shadow: var(--edge-hi), var(--lift-1); }
+  .weft-fan-back { box-shadow: none; }
   .weft-fan-flap { border-top: 1px solid var(--line); }
 }

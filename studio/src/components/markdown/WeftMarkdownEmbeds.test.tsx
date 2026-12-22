@@ -568,9 +568,16 @@ describe('weft-ui · declarative cards', () => {
   })
 
   it('stays quiet while a card is still streaming, and explains a card that is wrong', () => {
-    renderMd(fence('weft-ui', '{"type":"metrics","items":[{"label":"a"'))
+    const partial = ['```weft-ui', '{"type":"metrics","items":[{"label":"a"'].join('\n')
+    renderMd(partial, { streaming: true })
     expect(screen.getByTestId('weft-ui-streaming')).toHaveTextContent('still being written')
+    expect(screen.queryByTestId('weft-ui-source')).toBeNull()
+    cleanup()
+
+    renderMd(partial)
     expect(screen.getByTestId('weft-ui-source')).toHaveTextContent('"items"')
+    expect(screen.queryByTestId('weft-ui-streaming')).toBeNull()
+    expect(screen.getByTestId('weft-ui-invalid')).toBeVisible()
     cleanup()
 
     renderMd(fence('weft-ui', '{not json}'))

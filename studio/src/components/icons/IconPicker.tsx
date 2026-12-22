@@ -189,7 +189,7 @@ export function IconPickerPopover({
       aria-label={isZh ? '选择图标' : 'Choose icon'}
       style={{ top: pos.top, left: pos.left, width: 264 }}
       onMouseDown={(e) => e.stopPropagation()}
-      className="fixed z-[var(--z-nested-popover)] rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-2.5 text-xs shadow-[var(--shadow-float)]"
+      className="fixed z-[var(--z-nested-popover)] weft-popover rounded-[var(--radius-card-sm)] p-2.5 text-xs"
     >
       <div className="mb-2 flex items-center justify-between gap-1 border-b border-[var(--line)] pb-1.5">
         <div className="inline-flex rounded-[7px] bg-[var(--bg-well)] p-0.5 text-[10.5px]">
@@ -287,7 +287,7 @@ export function IconPickerPopover({
               value={customText}
               onChange={(e) => setCustomText(e.target.value)}
               placeholder={isZh ? '输入自定义 Emoji / 符号…' : 'Custom emoji or symbol…'}
-              className="weft-bare-input h-7 min-w-0 flex-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2 text-[11px] text-[var(--ink)]"
+              className="weft-field h-7 min-w-0 flex-1 rounded-[var(--radius-control-sm)] px-2 text-[11px]"
             />
             <button
               type="button"

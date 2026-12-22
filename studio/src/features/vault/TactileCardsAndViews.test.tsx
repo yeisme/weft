@@ -57,8 +57,17 @@ describe('Tactile PaperNoteCard 3D flip & page-turn + Unified 5-View System', ()
 
     fireEvent.click(screen.getByTestId(`paper-note-flip-btn-${asset.id}`))
     expect(flipCard).toHaveAttribute('data-flipped', 'true')
+    expect(flipCard.querySelector('.weft-flip-front')).toHaveAttribute('inert')
+    const back = flipCard.querySelector('.weft-flip-back')
+    expect(back).not.toHaveAttribute('inert')
+    const copy = screen.getByTestId(`paper-note-copy-btn-${asset.id}`)
+    expect(copy).toHaveAccessibleName()
+    expect(copy.closest('.weft-reverse-body')).toBeNull()
+    expect(back?.querySelector('.weft-reverse-body')).toHaveTextContent('#typography')
     fireEvent.click(screen.getByTestId(`paper-note-unflip-btn-${asset.id}`))
     expect(flipCard).toHaveAttribute('data-flipped', 'false')
+    expect(back).toHaveAttribute('inert')
+    expect(pager.textContent).toMatch(/^2\//)
   })
 
   it('renders AssetDeckView without Spotlight glow or rigid h-[260px] clipping', () => {

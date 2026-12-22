@@ -332,7 +332,7 @@ export function AccountOAuthPanel({ readOnly }: { readOnly: boolean }) {
         {configs.data?.providers ? (
           <div
             data-testid="sync-oauth-provider-list"
-            className="divide-y divide-[var(--line)] overflow-hidden rounded-[var(--radius-card,14px)] border border-[var(--line)] bg-[var(--bg-surface)] shadow-[var(--specular-top),var(--shadow-card)]"
+            className="divide-y divide-[var(--line)] overflow-hidden at-card at-bound at-ledger"
           >
             {providers.map((kind) => {
               const config = configs.data.providers.find((p) => p.provider === kind)

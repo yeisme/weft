@@ -1,6 +1,7 @@
 package prototype
 
 import (
+	"encoding/json"
 	"regexp"
 	"strings"
 )
@@ -52,6 +53,138 @@ func proseTitle(title, prompt string) string {
 		return untitledPrototype
 	}
 	return clipRunes(derived, maxDerivedTitleRunes)
+}
+
+var mdxRootTagRe = regexp.MustCompile(`^<(?:MetricGrid|KpiRow|KpiGrid|Metrics|Metric|KpiCard|BarChart|Chart|CompareTable|Comparison|Timeline|Roadmap|CardGrid|Cards|InsightCard|Checklist|ActionChecklist|SelectList|DropdownList|ChoiceList|Callout|AssetCompare)\b`)
+var mdxTitleAttrRe = regexp.MustCompile(`\btitle\s*=\s*(?:"([^"]{1,120})"|'([^']{1,120})')`)
+
+// extractTopLevelCardTitle reads a top-level "title" field from a fenced weft-ui/JSON block
+// or a root MDX JSX tag attribute, ignoring nested item titles.
+func extractTopLevelCardTitle(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	if m := mdxTitleAttrRe.FindStringSubmatch(s); len(m) >= 3 && mdxRootTagRe.MatchString(s) {
+		t := strings.TrimSpace(m[1])
+		if t == "" {
+			t = strings.TrimSpace(m[2])
+		}
+		if t != "" {
+			return clipRunes(t, maxDerivedTitleRunes)
+		}
+	}
+	// Strip optional leading ```lang / ~~~lang fence line and trailing closing fence.
+	lines := splitLines(s)
+	start := 0
+	if len(lines) > 0 {
+		first := strings.TrimSpace(lines[0])
+		if strings.HasPrefix(first, "```") || strings.HasPrefix(first, "~~~") {
+			start = 1
+		}
+	}
+	end := len(lines)
+	for i := start; i < len(lines); i++ {
+		tr := strings.TrimSpace(lines[i])
+		if tr == "```" || tr == "~~~" {
+			end = i
+			break
+		}
+	}
+	body := strings.TrimSpace(strings.Join(lines[start:end], "\n"))
+	if !strings.HasPrefix(body, "{") {
+		return ""
+	}
+	var obj map[string]any
+	if err := json.Unmarshal([]byte(body), &obj); err != nil {
+		return ""
+	}
+	if rawTitle, ok := obj["title"].(string); ok {
+		clean := strings.TrimSpace(rawTitle)
+		if clean != "" {
+			return clipRunes(clean, maxDerivedTitleRunes)
+		}
+	}
+	return ""
+}
+
+// stripMdxUiBlocks removes top-level declarative MDX Intelligent UI JSX blocks from prose summaries.
+func stripMdxUiBlocks(md string) string {
+	lines := splitLines(md)
+	out := make([]string, 0, len(lines))
+	skipping := false
+	closingTag := ""
+	for _, line := range lines {
+		tr := strings.TrimSpace(line)
+		if skipping {
+			if closingTag != "" && strings.Contains(tr, closingTag) {
+				skipping = false
+				closingTag = ""
+			}
+			continue
+		}
+		if mdxRootTagRe.MatchString(tr) {
+			if strings.HasSuffix(tr, "/>") {
+				continue
+			}
+			// Extract tag name to wait for </TagName>
+			rest := tr[1:]
+			tag := rest
+			if idx := strings.IndexAny(rest, " \t/>"); idx >= 0 {
+				tag = rest[:idx]
+			}
+			closingTag = "</" + tag + ">"
+			if strings.Contains(tr, closingTag) {
+				closingTag = ""
+				continue
+			}
+			skipping = true
+			continue
+		}
+		out = append(out, line)
+	}
+	return strings.TrimSpace(strings.Join(out, "\n"))
+}
+
+// SanitizePrototypeDisplay cleans stored prototype titles and summaries before rendering or
+// returning via API DTOs, ensuring legacy rows created with raw ```weft-ui fences, raw JSON,
+// or MDX UI blocks never leak markup into prototype cards.
+func SanitizePrototypeDisplay(title, summary string) (cleanTitle, cleanSummary string) {
+	rawTitle := strings.TrimSpace(title)
+	rawSummary := strings.TrimSpace(summary)
+
+	cleanSummary = stripMdxUiBlocks(stripFencedBlocks(rawSummary))
+	if strings.HasPrefix(cleanSummary, "{") || strings.HasPrefix(cleanSummary, "[") {
+		var tmp any
+		if json.Unmarshal([]byte(cleanSummary), &tmp) == nil {
+			cleanSummary = ""
+		}
+	}
+
+	titleHasFenceOrMdx := strings.Contains(rawTitle, "```") ||
+		strings.Contains(rawTitle, "~~~") ||
+		strings.ContainsAny(rawTitle, "\r\n") ||
+		mdxRootTagRe.MatchString(rawTitle)
+
+	if !titleHasFenceOrMdx {
+		return rawTitle, cleanSummary
+	}
+
+	// Prefer plain prose outside fences, then top-level card title from JSON/MDX, else fallback.
+	derived := firstProseLine(stripMdxUiBlocks(rawTitle))
+	if derived == "" {
+		derived = firstProseLine(cleanSummary)
+	}
+	if derived == "" {
+		derived = extractTopLevelCardTitle(rawTitle)
+	}
+	if derived == "" {
+		derived = extractTopLevelCardTitle(rawSummary)
+	}
+	if derived == "" {
+		derived = untitledPrototype
+	}
+	return clipRunes(derived, maxDerivedTitleRunes), cleanSummary
 }
 
 // clipRunes shortens s to at most n runes, marking the cut with an ellipsis.

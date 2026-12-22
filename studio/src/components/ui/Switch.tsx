@@ -92,7 +92,7 @@ export function Switch({
   if (layout === 'row') {
     return (
       <label
-        className={`at-paper flex min-h-11 items-center justify-between gap-3 rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2 transition-colors duration-[var(--dur-micro)] hover:border-[var(--line-strong)] ${
+        className={`flex min-h-11 items-center justify-between gap-3 rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-surface)] px-3 py-2 transition-colors duration-[var(--dur-micro)] hover:border-[var(--line-strong)] ${
           disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
         } ${className}`.trim()}
       >

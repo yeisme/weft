@@ -26,7 +26,7 @@ interface RemoteNodeEnrollModalProps {
 }
 
 const INPUT_CLS =
-  'h-8 w-full rounded-[8px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 text-xs text-[var(--ink)] focus:border-[var(--line-strong)] focus:outline-none'
+  'weft-field h-8 w-full rounded-[var(--radius-control-sm)] px-2.5 text-xs'
 
 export function RemoteNodeEnrollModal({ open, onClose }: RemoteNodeEnrollModalProps) {
   const { t } = useI18n()
@@ -117,7 +117,7 @@ export function RemoteNodeEnrollModal({ open, onClose }: RemoteNodeEnrollModalPr
             <p className="text-[11px] leading-relaxed text-[var(--ink-2)]">
               {t('remoteAcp.tokenIssuedHint')}
             </p>
-            <div className="rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] p-3 font-mono text-[11px] break-all text-[var(--ink)]">
+            <div className="rounded-[var(--radius-control)] bg-[var(--bg-well)] p-3 font-mono text-[11px] break-all text-[var(--ink)]">
               {issued.connect_command}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2">

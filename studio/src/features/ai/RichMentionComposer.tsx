@@ -14,6 +14,7 @@ import {
   splitEntityText,
   type AttachedEntity,
 } from './agentEntities'
+import { COMPOSER_CHIP_CLASS } from './ComposerControls'
 import { ComposerInlineMirror, hasInlineHighlights } from './ComposerInlineMirror'
 import { ContextBudgetMeter } from './ContextBudgetMeter'
 import {
@@ -80,9 +81,7 @@ export function EntityPill({ entity, onRemove }: { entity: AttachedEntity; onRem
       ref={pillRef}
       data-entity-kind={entity.entityType || entity.mediaKind || entity.kind}
       data-testid={`entity-pill-${entity.entityType ?? entity.kind}-${entity.id}`}
-      className={`inline-flex max-w-[180px] shrink-0 items-center gap-0.5 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] py-0.5 pl-2 align-middle text-[10.5px] text-[var(--ink)] shadow-xs transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--bg-elevated)] ${
-        onRemove ? 'pr-1' : 'pr-2'
-      }`}
+      className={`${COMPOSER_CHIP_CLASS} max-w-[200px] pl-1.5 align-middle ${onRemove ? 'pr-1' : 'pr-2'}`}
     >
       <button
         type="button"
@@ -90,10 +89,10 @@ export function EntityPill({ entity, onRemove }: { entity: AttachedEntity; onRem
         onMouseEnter={schedulePreview}
         onMouseLeave={clearPreview}
         onClick={handleJump}
-        className="flex min-w-0 cursor-pointer items-center gap-1 text-left"
+        className="flex min-w-0 cursor-pointer items-center gap-1.5 text-left"
       >
         {useThumb ? (
-          <img src={entity.thumbUrl} alt="" onError={() => setFailed(true)} className="h-3.5 w-3.5 shrink-0 rounded object-cover" />
+          <img src={entity.thumbUrl} alt="" onError={() => setFailed(true)} className="h-4 w-4 shrink-0 rounded-[4px] object-cover" />
         ) : (
           <span className="flex shrink-0 items-center">{fallbackIcon}</span>
         )}

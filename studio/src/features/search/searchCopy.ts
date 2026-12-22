@@ -9,7 +9,8 @@ import { useI18nStore, type StudioLocale } from '../../i18n'
  */
 export const searchCopy = {
   'zh-CN': {
-    'searchCopy.noQueryBody': '输入关键词，或从最近的搜索继续。',
+    'searchCopy.noQueryBody': '可加 tag:、stage: 缩小范围，或从最近的搜索继续。',
+    'searchCopy.previewBody': '摘要、标签与封面会显示在这里。',
     'searchCopy.noResultsBody': '换一个关键词，或清除筛选条件后重试。',
     'searchCopy.errorTitle': '搜索失败',
     'searchCopy.errorBody': '索引或网络暂时不可用，请稍后重试。',
@@ -19,7 +20,8 @@ export const searchCopy = {
     'searchCopy.loading': '正在搜索…',
   },
   en: {
-    'searchCopy.noQueryBody': 'Type a keyword, or continue from a recent search.',
+    'searchCopy.noQueryBody': 'Narrow it with tag: or stage:, or continue from a recent search.',
+    'searchCopy.previewBody': 'Its summary, tags and cover appear here.',
     'searchCopy.noResultsBody': 'Try another keyword, or clear the filters and search again.',
     'searchCopy.errorTitle': 'Search failed',
     'searchCopy.errorBody': 'The index or network is temporarily unavailable. Please retry.',

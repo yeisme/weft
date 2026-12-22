@@ -164,7 +164,7 @@ export function ModuleEditModal({
             <span className="block text-[11px] font-medium text-[var(--ink-2)]">
               {t('topics.attachAssets')} ({assetIds.length})
             </span>
-            <div className="grid max-h-32 grid-cols-2 gap-1.5 overflow-y-auto rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] p-2">
+            <div className="grid max-h-32 grid-cols-2 gap-1.5 overflow-y-auto rounded-[var(--radius-control)] bg-[var(--bg-well)] p-2">
               {assets.slice(0, 18).map((asset) => {
                 const picked = assetIds.includes(asset.id)
                 return (
@@ -173,7 +173,7 @@ export function ModuleEditModal({
                     type="button"
                     disabled={readOnly}
                     onClick={() => toggleAsset(asset.id)}
-                    className={`flex items-center gap-2 rounded-[8px] border px-2 py-1 text-left text-[11px] transition-colors cursor-pointer ${
+                    className={`flex items-center gap-2 rounded-[var(--radius-control-sm)] border px-2 py-1 text-left text-[11px] transition-colors cursor-pointer ${
                       picked
                         ? 'border-[var(--signal)] bg-[var(--signal-bg)] text-[var(--ink)]'
                         : 'border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:border-[var(--line-strong)]'

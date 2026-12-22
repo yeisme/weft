@@ -155,7 +155,7 @@ export function TagsToolbar({
               value={newGroupName}
               onChange={(e) => setNewGroupName(e.target.value)}
               placeholder={t('tags.groupNamePlaceholder')}
-              className="h-7 w-28 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-xs focus:border-[var(--line-strong)]"
+              className="h-7 w-28 weft-field rounded-[var(--radius-control-sm)] px-2 text-xs"
             />
             <div
               role="radiogroup"
@@ -198,13 +198,13 @@ export function TagsToolbar({
           dataTestId="tags-sort-select"
           className="w-32"
         />
-        <div className="flex h-7 w-48 items-center gap-1.5 rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5">
+        <div className="flex h-7 w-48 items-center gap-1.5 weft-field rounded-[var(--radius-control-sm)] px-2.5">
           <Search className="h-3 w-3 text-[var(--ink-3)]" />
           <input
             value={filter}
             onChange={(e) => onChangeFilter(e.target.value)}
             placeholder={t('tags.searchPlaceholder')}
-            className="min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)]"
+            className="weft-bare-input min-w-0 flex-1 bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] outline-none"
           />
         </div>
       </div>

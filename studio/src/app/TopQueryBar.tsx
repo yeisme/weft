@@ -129,7 +129,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
       >
         <span
           key={location.pathname}
-          className={`weft-reveal truncate text-[13px] font-semibold tracking-tight text-[var(--ink)] ${
+          className={`truncate text-[13px] font-semibold tracking-tight text-[var(--ink)] ${
             isBuild ? 'hidden 2xl:inline' : ''
           }`}
         >

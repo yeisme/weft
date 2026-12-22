@@ -29,7 +29,7 @@ export function ProtoPinComposer({
   return (
     <div
       data-testid="proto-pin-composer"
-      className="mx-4 mb-3 flex flex-wrap items-center gap-2 rounded-[12px] border border-[var(--signal-border)] bg-[var(--bg-elevated)] p-2.5 shadow-[var(--shadow-float)]"
+      className="mx-4 mb-3 flex flex-wrap items-center gap-2 weft-popover rounded-[var(--radius-card)] p-2.5"
     >
       <span className="inline-flex items-center gap-1 rounded bg-[var(--signal-bg)] px-2 py-0.5 font-mono text-[10px] text-[var(--signal)]">
         <MapPin className="h-3 w-3" />
@@ -48,7 +48,7 @@ export function ProtoPinComposer({
         onChange={(e) => onChangeText(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && onSave()}
         placeholder={placeholder}
-        className="h-7 min-w-[180px] flex-1 rounded-[7px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink)] outline-none focus:border-[var(--line-strong)]"
+        className="h-7 min-w-[180px] flex-1 weft-field rounded-[var(--radius-control-sm)] px-2.5 text-xs"
       />
       <Button size="xs" variant="secondary" data-testid="proto-pin-ask-agent" onClick={onAskAgent}>
         <Sparkles className="h-3 w-3 text-[var(--signal)]" />

@@ -105,7 +105,7 @@ export function LocalCacheDiagnosticsPanel() {
   return (
     <section
       data-testid="sync-diagnostics-panel"
-      className="rounded-[var(--radius-card,14px)] border border-[var(--line)] bg-[var(--bg-surface)] px-4 py-3 sm:px-5 shadow-[var(--specular-top),var(--shadow-card)]"
+      className="at-card at-bound px-4 py-3 sm:px-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
         <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ink)]">

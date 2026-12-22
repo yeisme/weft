@@ -64,7 +64,7 @@ export function HostConnectPanel() {
   return (
     <section
       data-testid="host-connect-panel"
-      className="l8-ai-module space-y-4 rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
+      className="space-y-4"
     >
       <SectionHead
         kicker={t('connect.kicker', { count: counts.all })}
@@ -161,7 +161,7 @@ function HostBench({
     <section
       data-testid="connect-detail"
       aria-label={host.name}
-      className="v3-swap at-sheet min-w-0 self-start overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] @min-[880px]:sticky @min-[880px]:top-4"
+      className="v3-swap at-card min-w-0 self-start overflow-hidden @min-[880px]:sticky @min-[880px]:top-4"
     >
       <header className="space-y-3 border-b border-[var(--line)] px-4 pb-3.5 pt-3.5">
         <div className="flex items-center justify-between gap-2">

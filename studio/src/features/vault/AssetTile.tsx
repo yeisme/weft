@@ -60,13 +60,11 @@ export function AssetTile({
   const kind = resolveAssetMediaKind(asset)
   const isVisualTile = kind === 'image' || kind === 'video'
   const isCompact = density === 'compact'
-  // Media fills the tile edge-to-edge, so its radius is the tile radius (#09, #10).
-  const radiusClass = isCompact ? 'rounded-[10px]' : isVisualTile ? 'rounded-[16px]' : 'rounded-[var(--radius-card)]'
-
-  const ringClass = active && !isVisualTile
-    ? 'ring-2 ring-[var(--signal)] ring-offset-1 ring-offset-[var(--bg-canvas)]'
-    : checked && !isVisualTile
-      ? 'ring-2 ring-[var(--ink)]'
+  // One card for every kind (#09): same radius, hairline, lift and selection. An outline keeps the resting shadow.
+  const selectionClass = active
+    ? 'outline-2 outline-offset-1 outline-[var(--signal)]'
+    : checked
+      ? 'outline-2 outline-offset-1 outline-[var(--ink)]'
       : ''
 
   const handleDragStart = (e: DragEvent<HTMLDivElement>) => {
@@ -99,7 +97,7 @@ export function AssetTile({
       data-density={density ?? 'standard'}
       data-selected={active ? 'true' : undefined}
       style={height ? { height } : undefined}
-      className={`weft-card-interactive ${isVisualTile ? 'weft-media-tile' : ''} at-paper at-press group relative flex w-full flex-col overflow-hidden bg-[var(--bg-surface)] text-left ${radiusClass} ${ringClass}`}
+      className={`weft-card-interactive at-card at-press group relative flex w-full flex-col overflow-hidden text-left ${selectionClass}`}
     >
       <Spotlight />
       {/* Multi-select checkbox */}
@@ -110,24 +108,26 @@ export function AssetTile({
           e.stopPropagation()
           onToggleCheck(e)
         }}
-        className={`absolute ${
-          isVisualTile || isCompact ? 'left-2 top-2' : 'bottom-2 right-2'
-        } z-20 flex h-4.5 w-4.5 items-center justify-center rounded-[5px] border border-[var(--line-control)] transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-spring)] cursor-pointer ${
-          checked
-            ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--accent-fg)] opacity-100'
-            : anyChecked
-              ? 'bg-[var(--bg-surface)]/95 opacity-95'
-              : 'bg-[var(--bg-surface)]/95 opacity-0 group-hover:opacity-100 focus:opacity-100'
-        }`}
+        aria-pressed={checked}
+        className={`weft-tile-check absolute z-20 flex size-4.5 cursor-pointer items-center justify-center rounded-[5px] transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-spring)] max-md:size-11 ${
+          isVisualTile
+            ? 'left-3.5 top-3.5 max-md:left-0 max-md:top-0'
+            : isCompact ? 'bottom-2 right-2 max-md:bottom-0 max-md:right-0' : 'bottom-3 right-3.5 max-md:bottom-0 max-md:right-0'
+        } ${checked || anyChecked ? 'opacity-100' : 'opacity-0 max-md:opacity-100 group-hover:opacity-100 focus:opacity-100'}`}
       >
-        {checked && <Check className="h-2.5 w-2.5 stroke-[3]" />}
+        <span aria-hidden="true" className={`flex size-4.5 items-center justify-center rounded-[5px] border ${
+          checked ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--accent-fg)]'
+            : 'border-[var(--line-control)] bg-[var(--bg-surface)]/95'
+        }`}>
+          {checked && <Check className="h-2.5 w-2.5 stroke-[3]" />}
+        </span>
       </button>
 
-      {/* Frosted-Glass Hover Action Dock */}
+      {/* Hover tools: over the picture's corner, or above the footer where a header needs that corner. */}
       <AssetCardHoverBar
         asset={asset}
         readOnly={readOnly}
-        aboveFooter={kind === 'document' && !isCompact}
+        aboveFooter={(kind === 'document' || kind === 'interactive') && !isCompact}
         onOpen={onOpen}
         onQuickRate={onQuickRate}
         onAdvanceStage={onAdvanceStage}

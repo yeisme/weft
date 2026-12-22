@@ -1,3 +1,6 @@
+import { plainUiMarkdown, readUiSpecs } from './uiDocument'
+import { isUiLanguage } from './uiSource'
+import { uiSpecsText } from './mdxGenerativeUi'
 import { useMemo, type ReactNode } from 'react'
 import { Check } from 'lucide-react'
 import { parseMarkdownBlocks, type MdBlock } from './markdownBlocks'
@@ -9,7 +12,7 @@ const LEADING_FM_RE = /^---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)/
 
 /** Strips leading YAML frontmatter and splits long Markdown notes along block/line boundaries. */
 export function paginateMarkdownCard(raw: string, maxChars = 210): string[] {
-  const clean = raw.replace(/\r\n/g, '\n').replace(LEADING_FM_RE, '').trim()
+  const clean = plainUiMarkdown(raw).replace(/\r\n/g, '\n').replace(LEADING_FM_RE, '').trim()
   if (!clean) return ['']
   if (clean.length <= maxChars) return [clean]
   const chunks = clean.split(/\n{2,}/).map((c) => c.trim()).filter(Boolean)
@@ -203,6 +206,12 @@ function renderBlock(blk: MdBlock, key: string, compact: boolean): ReactNode {
         <span className="line-clamp-2 min-w-0 flex-1 italic leading-snug">{renderCardInlineMarkdown(bodyText, `${key}-q`)}</span>
       </div>
     )
+  }
+  if (blk.type === 'mdx_ui' || (blk.type === 'code' && isUiLanguage(blk.language.toLowerCase()))) {
+    const lang = blk.type === 'mdx_ui' ? 'mdx-ui' : blk.language.toLowerCase()
+    const code = blk.type === 'mdx_ui' ? blk.source : blk.code
+    const specs = readUiSpecs({ lang, code, unclosed: Boolean(blk.unclosed) })
+    return specs.length ? <div key={key} className="whitespace-pre-line break-words">{uiSpecsText(specs)}</div> : null
   }
   if (blk.type === 'code') {
     const preview = blk.code.split('\n').slice(0, 2).join('\n')

@@ -59,7 +59,7 @@ export function MiniPlayerVolume() {
           data-testid="mini-player-volume-popover"
           role="dialog"
           aria-label={t('volume')}
-          className="absolute bottom-full left-1/2 z-[80] mb-2 flex -translate-x-1/2 flex-col items-center gap-2 rounded-[var(--radius-card)] bg-[var(--bg-elevated)] p-2.5 shadow-[var(--shadow-popover)]"
+          className="absolute bottom-full left-1/2 z-[80] mb-2 flex -translate-x-1/2 flex-col items-center gap-2 weft-popover rounded-[var(--radius-card)] p-2.5 shadow-[var(--shadow-popover)]"
         >
           <div className="flex h-[120px] items-center justify-center">
             <input

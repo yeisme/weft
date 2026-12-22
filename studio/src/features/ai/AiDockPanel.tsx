@@ -184,10 +184,9 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
     : null
 
   return (
-    <div data-testid="ai-dock-panel" className="at-paper weft-agent-dock flex h-full min-w-0 flex-col overflow-hidden text-xs">
-      <div className="flex shrink-0 items-center border-b border-[var(--line)] px-3">
+    <div data-testid="ai-dock-panel" className="weft-agent-dock flex h-full min-w-0 flex-col overflow-hidden text-xs">
+      <div className="flex shrink-0 items-center border-b border-[var(--line)] px-3 py-2">
         <SegmentedPill
-          className="weft-agent-tabs"
           value={aiDockTab}
           onChange={setAiDockTab}
           options={tabOptions}
@@ -229,10 +228,10 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
           )}
           <form
             onSubmit={(e) => void handleRun(e)}
-            className="space-y-2 border-b border-[var(--line)] p-3"
+            className="space-y-2.5 border-b border-[var(--line)] p-3"
           >
             <div>
-              <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
+              <label className="mb-1.5 block text-[11px] font-medium text-[var(--ink-3)]">
                 {t('ai.selectSkill')}
               </label>
               <CustomSelect
@@ -267,7 +266,7 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               placeholder={t('ai.promptPlaceholder')}
-              className="w-full resize-none rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--bg-surface)] p-2.5 text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--line-strong)] focus:outline-none"
+              className="weft-field w-full resize-none rounded-[var(--radius-control)] p-2.5 text-xs outline-none placeholder:text-[var(--ink-3)]"
             />
 
             <Button
@@ -309,7 +308,7 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
 
                 {(lastRun.proposals ?? []).length > 0 && (
                   <div className="space-y-2">
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
+                    <div className="text-[11px] font-medium text-[var(--ink-3)]">
                       {t('ai.proposals')}
                     </div>
                     <ProposalBatchGroup
