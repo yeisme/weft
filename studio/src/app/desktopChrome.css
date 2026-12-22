@@ -1,0 +1,284 @@
+/* Native desktop titlebar drag regions, edge-to-edge docked shell & cross-platform chrome insets (MyGo macOS / Windows / Linux). */
+
+.weft-titlebar-drag {
+  --app-region: drag;
+  -webkit-app-region: drag;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.weft-titlebar-drag button,
+.weft-titlebar-drag a,
+.weft-titlebar-drag input,
+.weft-titlebar-drag textarea,
+.weft-titlebar-drag [role="button"],
+.weft-titlebar-drag [role="combobox"],
+.weft-titlebar-drag [role="tablist"],
+.weft-titlebar-drag [role="tab"],
+.weft-titlebar-drag [contenteditable="true"],
+.weft-titlebar-nodrag {
+  --app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
+
+/* Native desktop feel: suppress outer shell rubber-band overscroll. */
+html[data-host="desktop"],
+html[data-host="desktop"] body {
+  overscroll-behavior: none;
+}
+
+/* Edge-to-edge docked workspace panels: zero outer floating card gaps, crisp 1px rail dividers. */
+[data-weft-shell] > [data-testid="weft-center-stage"] {
+  margin: 8px 0 8px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-2);
+}
+
+[data-weft-shell] > [data-testid="left-rail"] {
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow:
+    inset -1px 0 0 rgb(var(--hi-rgb) / calc(0.35 * var(--hi-strength))),
+    6px 0 18px rgb(var(--shadow-rgb) / calc(0.11 * var(--depth)));
+}
+
+[data-weft-shell] > [data-testid="right-inspector"] {
+  border: 0;
+  border-left: 0;
+  border-radius: 0;
+  margin: 8px 8px 8px 0;
+  border-radius: var(--radius-card);
+  box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-2);
+}
+
+/* Thin top-edge drag strip spanning the window top perimeter without intercepting header buttons. */
+.weft-desktop-top-drag {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 5;
+  height: 6px;
+}
+
+/* macOS inset traffic lights at (16, 18): inline horizontal clearance inside the 44px pinned LeftRail header
+   so LeftRail, TopQueryBar, and RightDrawerHost share one pixel-aligned 44px top divider. */
+.weft-mac-traffic-strip {
+  display: none;
+}
+
+[data-host="desktop"][data-platform="mac"] .weft-mac-traffic-strip {
+  display: block;
+  height: 100%;
+  width: max(var(--mygo-titlebar-inset-left, 78px), 78px);
+}
+
+/* When LeftRail is collapsed on macOS desktop, keep TopQueryBar clear of the inset traffic lights. */
+[data-host="desktop"][data-platform="mac"] [data-testid="top-query-bar"][data-sidebar-collapsed="true"] {
+  padding-left: max(var(--mygo-titlebar-inset-left, var(--mygo-titlebar-left, 76px)), 76px);
+}
+
+/* Windows & Linux desktop: keep native top-right caption buttons clear of rightmost top header controls. */
+[data-host="desktop"][data-platform="windows"] [data-testid="right-drawer-header"][data-pinned="true"],
+[data-host="desktop"][data-platform="linux"] [data-testid="right-drawer-header"][data-pinned="true"],
+[data-host="desktop"][data-platform="windows"] [data-testid="top-query-bar"][data-right-pinned="false"],
+[data-host="desktop"][data-platform="linux"] [data-testid="top-query-bar"][data-right-pinned="false"] {
+  padding-right: max(var(--mygo-titlebar-inset-right, var(--mygo-titlebar-right, 138px)), 138px);
+}
+
+/* Lightbox macOS traffic-light clearance (prevents red/yellow/green dots colliding with meta pill). */
+[data-host="desktop"][data-platform="mac"] .weft-lightbox-meta {
+  left: max(var(--mygo-titlebar-inset-left, 86px), 86px);
+  top: 10px;
+}
+
+/* Lightbox Windows & Linux top-right caption button clearance. */
+[data-host="desktop"][data-platform="windows"] .weft-lightbox-actions,
+[data-host="desktop"][data-platform="linux"] .weft-lightbox-actions {
+  right: max(var(--mygo-titlebar-inset-right, 146px), 146px);
+  top: 8px;
+}
+
+/* Mobile touch feel: crisp tap response without unintended double-tap zoom. */
+@media (max-width: 767px) {
+  .weft-mobile-target {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  [data-weft-shell] > [data-testid="weft-center-stage"] {
+    margin: 6px 6px 8px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-card);
+    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-2);
+  }
+}
+
+/* Both rails resize independently of the window. Fit the remaining titlebar. */
+.weft-query-bar { container: query-bar / inline-size; }
+@container query-bar (max-width: 685px) {
+  .weft-query-bar .weft-kbd { display: none; }
+
+  .weft-history-anchor { position: static; }
+  .weft-history-anchor [data-testid="undo-history-popover"] {
+    right: 8px;
+    max-width: calc(100% - 16px);
+  }
+}
+@container query-bar (max-width: 520px) {
+  .weft-global-actions [data-testid="top-capture-btn"] .weft-magnetic-face > span,
+  .weft-global-actions [data-testid="top-undo-btn"],
+  .weft-global-actions [data-testid="top-redo-btn"] { display: none; }
+}
+@media (max-width: 380px) {
+  .weft-query-bar:has([data-testid="sooty-query-input"]:focus) .weft-global-actions { display: none; }
+  [data-testid="sooty-query-input"]:not(:focus)::placeholder { opacity: 0; }
+}
+
+@layer components {
+  /* The shell is a single desk object. Keep the stage edge quiet and let the
+     canvas sheet carry the depth cue at its perimeter. */
+  [data-weft-shell] > [data-testid="weft-center-stage"] {
+    background: var(--bg-canvas);
+    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-2);
+  }
+
+  [data-weft-shell] > [data-testid="left-rail"] {
+    background: var(--bg-rail);
+    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-1);
+  }
+
+  [data-weft-shell] > [data-testid="right-inspector"] {
+    background: var(--bg-surface);
+    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-2);
+  }
+
+  [data-testid="left-rail-header"],
+  [data-testid="top-query-bar"],
+  [data-testid="right-drawer-header"] {
+    box-shadow: var(--specular-top);
+  }
+
+  [data-testid="left-rail-header"] > div:first-child > a > span:first-child {
+    box-shadow: var(--edge-hi), var(--lift-1);
+  }
+
+  [data-testid="top-query-bar"] .weft-kbd,
+  [data-testid="command-palette"] ~ * .weft-kbd {
+    box-shadow: var(--deboss);
+  }
+
+  [data-testid="top-query-bar"] .weft-kbd,
+  [data-testid="command-palette"] kbd {
+    border: 1px solid var(--line);
+    background: var(--bg-elevated);
+    color: var(--ink-2);
+  }
+
+  [data-testid="top-query-bar"] [data-testid="sooty-query-input"]:focus {
+    outline: none;
+  }
+
+  [data-testid="right-drawer-header"] {
+    border-bottom-color: var(--line-strong);
+  }
+
+  [data-testid="right-drawer-header"] [role="group"] {
+    gap: 2px;
+  }
+
+  [data-testid="right-drawer-header"] [aria-pressed] {
+    min-height: 34px;
+    padding-inline: 12px;
+    border: 1px solid transparent;
+    border-bottom-color: var(--line);
+    border-radius: var(--radius-control-sm) var(--radius-control-sm) 0 0;
+    color: var(--ink-2);
+  }
+
+  [data-testid="right-drawer-header"] [aria-pressed="true"] {
+    border-color: var(--line-strong) var(--line-strong) var(--bg-surface);
+    background: var(--bg-surface);
+    box-shadow: var(--edge-hi), var(--lift-1);
+    color: var(--ink);
+    margin-bottom: -1px;
+    z-index: 2;
+  }
+
+  [data-testid="right-drawer-header"] [aria-pressed="false"] {
+    background: var(--bg-well);
+    box-shadow: var(--deboss);
+  }
+
+  /* Dark surfaces need one readable tonal step for the selected index tab. The
+     short signal rule keeps the tab connected to the sheet without restoring a
+     full bottom border. */
+  [data-theme="dark"] [data-testid="right-drawer-header"] [aria-pressed="true"],
+  [data-theme="midnight"] [data-testid="right-drawer-header"] [aria-pressed="true"] {
+    background: color-mix(in oklab, var(--bg-surface) 86%, var(--signal) 14%);
+    border-color: var(--line-strong) var(--line-strong) transparent;
+    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-2);
+  }
+
+  [data-theme="dark"] [data-testid="right-drawer-header"] [aria-pressed="true"]::before,
+  [data-theme="midnight"] [data-testid="right-drawer-header"] [aria-pressed="true"]::before {
+    content: '';
+    position: absolute;
+    top: -1px;
+    left: 12px;
+    width: 24px;
+    height: 2px;
+    border-radius: 999px;
+    background: var(--signal);
+  }
+
+  /* The light drawer seam gets one warm, shared surface and relies on the
+     stage's right hairline as the sole divider. */
+  [data-theme="light"] [data-testid="right-inspector"] {
+    background: color-mix(in oklab, var(--bg-surface) 94%, var(--bg-canvas) 6%);
+  }
+
+  [data-testid="right-drawer-resizer"] > span {
+    border-radius: 999px;
+  }
+
+  [data-testid="command-palette"] {
+    border-color: var(--line-strong);
+  }
+
+  [data-testid="command-palette"] [role="option"][aria-selected="true"] {
+    background: var(--bg-well);
+    box-shadow: inset 2px 0 0 var(--accent), var(--deboss);
+  }
+
+  [data-testid="command-palette"] [role="option"]:focus-visible,
+  [data-testid="right-drawer-header"] [aria-pressed]:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  [data-testid="theme-switcher-popover"] {
+    background: var(--bg-surface);
+    border-color: var(--line-strong);
+    box-shadow: var(--edge-hi), var(--lift-3);
+  }
+
+  [data-testid="quick-create-modal"] {
+    border-radius: var(--radius-card);
+  }
+
+  [data-testid="quick-create-modal"] .at-paper {
+    background: var(--bg-surface);
+  }
+
+  [data-testid="pomodoro-widget"] button:focus-visible,
+  [data-testid="user-sync-retry"]:focus-visible,
+  [data-testid="mobile-bottom-nav"] a:focus-visible,
+  [data-testid="mobile-bottom-nav"] button:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+}

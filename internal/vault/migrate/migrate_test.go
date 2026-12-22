@@ -30,8 +30,8 @@ func TestMigrationsUpDown(t *testing.T) {
 	}
 
 	ver, err := migrate.Version(ctx, db)
-	if err != nil || ver != 14 {
-		t.Fatalf("Version = (%d, %v), want (14, nil)", ver, err)
+	if err != nil || ver != 17 {
+		t.Fatalf("Version = (%d, %v), want (17, nil)", ver, err)
 	}
 
 	expectedTables := []string{
@@ -40,13 +40,14 @@ func TestMigrationsUpDown(t *testing.T) {
 		"tag_groups", "tag_meta", "creator_projects", "project_assets", "change_log",
 		"acp_agents", "agent_sessions", "agent_messages", "automation_rules", "automation_runs",
 		"content_translations", "glossary_terms",
-		"topics", "topic_modules", "creator_tasks", "deployments",
+		"topics", "topic_modules", "creator_tasks", "creator_task_sessions", "deployments",
 		"canvas_nodes", "canvas_edges", "research_watches", "research_digests", "remote_acp_nodes",
 		"users", "oauth_providers", "workspaces", "sync_devices", "sync_oplog", "sync_conflicts",
 		"identity_claims",
 		"audio_tracks", "audio_playlists", "audio_playlist_items", "project_revisions", "project_shares",
 		"design_systems", "prototypes", "prototype_screens", "prototype_revisions", "prototype_annotations",
 		"pattern_cards", "prompt_recipes", "taste_rules", "distill_inbox", "tag_aliases",
+		"asset_regions", "companion_clients",
 		"schema_migrations",
 	}
 	for _, tbl := range expectedTables {
@@ -171,6 +172,35 @@ func TestMigrationsUpDown(t *testing.T) {
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO tag_aliases(alias_key,canonical_key,locale,created_at) VALUES('定价页','feature:pricing','zh-CN','2026-01-01T00:00:00Z')`); err != nil {
 		t.Fatalf("insert tag_alias: %v", err)
+	}
+
+	// Verify 015 collection hierarchy (parent_id).
+	if _, err := db.ExecContext(ctx, `INSERT INTO collections(id,kind,name,parent_id,created_at,updated_at) VALUES('col_root','folder','Root','','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert root collection: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO collections(id,kind,name,parent_id,created_at,updated_at) VALUES('col_child','folder','Child','col_root','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert child collection: %v", err)
+	}
+	var gotParent string
+	if err := db.QueryRowContext(ctx, `SELECT parent_id FROM collections WHERE id='col_child'`).Scan(&gotParent); err != nil || gotParent != "col_root" {
+		t.Fatalf("child parent_id = (%q, %v), want ('col_root', nil)", gotParent, err)
+	}
+
+	// Verify 017 asset_regions and companion_clients constraints.
+	if _, err := db.ExecContext(ctx, `INSERT INTO asset_regions(id,asset_id,kind,x,y,w,h,label,created_at,updated_at) VALUES('rgn_1','ast_1','rect',0.1,0.2,0.3,0.4,'Hero CTA','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert asset_region: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE asset_regions SET kind='circle' WHERE id='rgn_1'`); err == nil {
+		t.Fatal("expected CHECK violation on invalid asset_regions.kind")
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE asset_regions SET x=1.5 WHERE id='rgn_1'`); err == nil {
+		t.Fatal("expected CHECK violation on out-of-range asset_regions.x")
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO companion_clients(id,name,kind,allowed_origin,scopes_json,token_hash,created_at) VALUES('cmp_1','Clipper','clipper','chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','["capture","read"]','`+strings.Repeat("b", 64)+`','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("insert companion_client: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE companion_clients SET kind='unknown' WHERE id='cmp_1'`); err == nil {
+		t.Fatal("expected CHECK violation on invalid companion_clients.kind")
 	}
 
 	// Down must cleanly remove all schema tables and reset version to 0.

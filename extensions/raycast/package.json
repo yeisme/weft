@@ -1,0 +1,107 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "weft",
+  "title": "Weft",
+  "description": "Zero-config local-first companion for Weft Creator Workbench: search visual & spark assets with SOOTY queries, search by color palette, quick-capture sparks, save clipboard items, and inspect recent captures.",
+  "icon": "weft-icon.png",
+  "author": "yeisme",
+  "categories": [
+    "Productivity",
+    "Design Tools",
+    "Developer Tools"
+  ],
+  "license": "MIT",
+  "preferences": [
+    {
+      "name": "endpoint",
+      "type": "textfield",
+      "required": false,
+      "title": "Custom Weft Endpoint",
+      "description": "Optional remote or custom Weft daemon URL (e.g. http://127.0.0.1:17788). Leave blank for zero-config local discovery.",
+      "placeholder": "Auto-discovered from local Weft daemon"
+    },
+    {
+      "name": "token",
+      "type": "password",
+      "required": false,
+      "title": "Custom API Token",
+      "description": "Optional X-Weft-Token override when connecting to a custom/remote endpoint. Leave blank for local auto-discovery.",
+      "placeholder": "Auto-read from token_path"
+    },
+    {
+      "name": "dataDir",
+      "type": "textfield",
+      "required": false,
+      "title": "WEFT_DATA Directory Override",
+      "description": "Optional override for the local Weft data directory (defaults to WEFT_DATA env or ~/Library/Application Support/weft).",
+      "placeholder": "~/Library/Application Support/weft"
+    },
+    {
+      "name": "defaultStage",
+      "type": "dropdown",
+      "required": false,
+      "default": "spark",
+      "title": "Default Capture Stage",
+      "description": "Creator stage assigned to quick sparks and clipboard captures.",
+      "data": [
+        { "title": "Spark (灵感)", "value": "spark" },
+        { "title": "Curated (精选)", "value": "curated" },
+        { "title": "Building (构建)", "value": "building" },
+        { "title": "Realized (成品)", "value": "realized" }
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "name": "search-assets",
+      "title": "Search Weft Vault",
+      "subtitle": "Weft",
+      "description": "Search your local Weft Vault with SOOTY syntax and color filters in Grid or List view.",
+      "mode": "view"
+    },
+    {
+      "name": "quick-spark",
+      "title": "Quick Capture Spark",
+      "subtitle": "Weft",
+      "description": "Capture a thought spark, prompt, code snippet, or URL bookmark into Weft Vault.",
+      "mode": "view"
+    },
+    {
+      "name": "save-clipboard",
+      "title": "Save Clipboard to Weft",
+      "subtitle": "Weft",
+      "description": "Instantly save clipboard images, URLs, colors, snippets, or notes into Weft Vault.",
+      "mode": "no-view"
+    },
+    {
+      "name": "color-search",
+      "title": "Search by Color Palette",
+      "subtitle": "Weft",
+      "description": "Find visually similar Vault references from a clipboard HEX, preset swatch, or custom color.",
+      "mode": "view"
+    },
+    {
+      "name": "recent-captures",
+      "title": "Recent Captures",
+      "subtitle": "Weft",
+      "description": "Browse your latest Weft captures and copy or paste weft:// references.",
+      "mode": "view"
+    }
+  ],
+  "dependencies": {
+    "@raycast/api": "^1.88.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.17",
+    "@types/react": "19.0.10",
+    "react": "19.0.0",
+    "typescript": "^5.7.2"
+  },
+  "scripts": {
+    "dev": "ray develop",
+    "build": "ray build -e dist",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts",
+    "test:bun": "bun test"
+  }
+}

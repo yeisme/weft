@@ -1,18 +1,24 @@
 {
   "manifest_version": 3,
   "name": "Weft Clipper",
-  "version": "1.0.0",
-  "description": "Save web images, pages, and live DOM DESIGN.md tokens directly into your local Weft Creator Workbench.",
+  "version": "2.5.0",
+  "description": "Save web images, hover-save large visuals, region crops, page colors (HEX/OKLCH), clean Markdown, thought sparks, and DESIGN.md tokens into your local Weft Creator Workbench.",
   "permissions": [
     "activeTab",
     "contextMenus",
     "scripting",
     "storage"
   ],
+  "optional_permissions": [
+    "nativeMessaging"
+  ],
   "host_permissions": [
     "http://127.0.0.1/*",
     "http://localhost/*"
   ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  },
   "action": {
     "default_title": "Weft Clipper",
     "default_popup": "popup.html"
@@ -21,12 +27,31 @@
     "service_worker": "background.js",
     "type": "module"
   },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["hover-overlay.js"],
+      "run_at": "document_idle"
+    }
+  ],
   "commands": {
     "_execute_action": {
       "suggested_key": {
         "default": "Alt+Shift+W"
       },
       "description": "Open Weft Clipper popup"
+    },
+    "region-crop": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "Start region crop capture"
+    },
+    "pick-color": {
+      "suggested_key": {
+        "default": "Alt+Shift+C"
+      },
+      "description": "Pick color from active webpage"
     }
   }
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -221,6 +222,12 @@ func (s *Server) handleBatchAssets(w http.ResponseWriter, r *http.Request) {
 	var req apitypes.BatchAssetsRequest
 	if !decodeOrErr(w, r, &req) {
 		return
+	}
+	if req.Delete && s.requireAuth && s.auth != nil && !s.auth.AuthenticatePrimaryRequest(r) {
+		if client, ok := s.auth.AuthenticateCompanionRequest(r); !ok || !client.HasScope(domain.ScopeFull) {
+			writeErrorCode(w, domain.ErrForbiddenOrigin, "batch delete requires full companion scope", nil)
+			return
+		}
 	}
 	addTags, err := parseTagStrings(req.AddTags)
 	if err != nil {
@@ -449,7 +456,62 @@ func (s *Server) collectionDTO(c domain.Collection) apitypes.CollectionDTO {
 	if c.Kind == domain.CollectionSmart && s.index != nil {
 		liveCnt = s.index.EvalCount(c.QueryExpr)
 	}
-	return toCollectionDTO(c, liveCnt)
+	dto := toCollectionDTO(c, liveCnt)
+	dto.PreviewAssetIDs = s.collectionPreviewAssetIDs(c)
+	return dto
+}
+
+func (s *Server) collectionPreviewAssetIDs(c domain.Collection) []string {
+	if s.index == nil {
+		return nil
+	}
+	const maxPreviewAssets = 3
+	var items []domain.Asset
+	if c.Kind == domain.CollectionSmart {
+		items = s.index.Search(index.SearchRequest{
+			Query: c.QueryExpr, MediaKind: "image", Sort: "newest", Limit: maxPreviewAssets,
+			IncludeRestricted: true, IncludeUserPrivate: true,
+		}).Items
+	} else {
+		items = s.index.Search(index.SearchRequest{
+			CollectionID: c.ID, MediaKind: "image", Sort: "newest", Limit: maxPreviewAssets,
+			IncludeRestricted: true, IncludeUserPrivate: true,
+		}).Items
+		if len(items) == 0 && len(c.Items) > 0 {
+			for _, it := range c.Items {
+				if a, ok := s.index.GetAsset(it.AssetID); ok && isVisualPreviewAsset(a) {
+					items = append(items, a)
+				}
+			}
+			sort.Slice(items, func(i, j int) bool {
+				if !items[i].CreatedAt.Equal(items[j].CreatedAt) {
+					return items[i].CreatedAt.After(items[j].CreatedAt)
+				}
+				return items[i].ID > items[j].ID
+			})
+			if len(items) > maxPreviewAssets {
+				items = items[:maxPreviewAssets]
+			}
+		}
+	}
+	if len(items) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(items))
+	for _, a := range items {
+		out = append(out, a.ID)
+	}
+	return out
+}
+
+func isVisualPreviewAsset(a domain.Asset) bool {
+	if a.Blob == nil {
+		return false
+	}
+	if strings.EqualFold(a.Blob.MediaKind, "image") {
+		return true
+	}
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(a.Blob.MIME)), "image/")
 }
 
 func (s *Server) handleListCollections(w http.ResponseWriter, r *http.Request) {
@@ -479,7 +541,7 @@ func (s *Server) handleCreateCollection(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	col, err := st.CreateCollection(r.Context(), domain.Collection{
-		Kind: domain.CollectionKind(req.Kind), Name: req.Name, QueryExpr: req.QueryExpr, Icon: req.Icon, Color: req.Color,
+		Kind: domain.CollectionKind(req.Kind), Name: req.Name, ParentID: req.ParentID, QueryExpr: req.QueryExpr, Icon: req.Icon, Color: req.Color,
 	})
 	if err != nil {
 		WriteError(w, err)
@@ -488,6 +550,7 @@ func (s *Server) handleCreateCollection(w http.ResponseWriter, r *http.Request) 
 	if s.index != nil {
 		s.index.SyncCollections(r.Context(), st)
 	}
+	s.invalidateCacheDomains(assetMutationDomains...)
 	s.publishEvent(r.Context(), domain.EventVaultCollection, map[string]string{"op": "created", "id": col.ID})
 	WriteJSON(w, http.StatusCreated, s.collectionDTO(col))
 }
@@ -520,7 +583,7 @@ func (s *Server) handlePatchCollection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	col, err := st.UpdateCollection(r.Context(), r.PathValue("id"), rev, kernel.UpdateCollectionPatch{
-		Name: req.Name, QueryExpr: req.QueryExpr, Icon: req.Icon, Color: req.Color,
+		Name: req.Name, ParentID: req.ParentID, QueryExpr: req.QueryExpr, Icon: req.Icon, Color: req.Color,
 	})
 	if err != nil {
 		WriteError(w, err)
@@ -529,6 +592,8 @@ func (s *Server) handlePatchCollection(w http.ResponseWriter, r *http.Request) {
 	if s.index != nil {
 		s.index.SyncCollections(r.Context(), st)
 	}
+	s.invalidateCacheDomains(assetMutationDomains...)
+	s.publishEvent(r.Context(), domain.EventVaultCollection, map[string]string{"op": "updated", "id": col.ID})
 	WriteJSON(w, http.StatusOK, s.collectionDTO(col))
 }
 
@@ -545,6 +610,8 @@ func (s *Server) handleDeleteCollection(w http.ResponseWriter, r *http.Request) 
 	if s.index != nil {
 		s.index.SyncCollections(r.Context(), st)
 	}
+	s.invalidateCacheDomains(assetMutationDomains...)
+	s.publishEvent(r.Context(), domain.EventVaultCollection, map[string]string{"op": "deleted", "id": id})
 	WriteJSON(w, http.StatusOK, map[string]string{"deleted": id})
 }
 
@@ -565,12 +632,14 @@ func (s *Server) handleUpsertCollectionItem(w http.ResponseWriter, r *http.Reque
 	if s.index != nil {
 		s.index.SyncCollections(r.Context(), st)
 	}
+	s.invalidateCacheDomains(assetMutationDomains...)
+	s.publishEvent(r.Context(), domain.EventVaultCollection, map[string]string{"op": "item_added", "id": colID})
 	col, err := st.GetCollection(r.Context(), colID)
 	if err != nil {
 		WriteError(w, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, toCollectionDTO(col, col.ItemCount))
+	WriteJSON(w, http.StatusOK, s.collectionDTO(col))
 }
 
 func (s *Server) handleRemoveCollectionItem(w http.ResponseWriter, r *http.Request) {
@@ -578,13 +647,16 @@ func (s *Server) handleRemoveCollectionItem(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
+	colID := r.PathValue("id")
 	assetID := r.PathValue("asset_id")
-	if err := st.RemoveCollectionItem(r.Context(), r.PathValue("id"), assetID); err != nil {
+	if err := st.RemoveCollectionItem(r.Context(), colID, assetID); err != nil {
 		WriteError(w, err)
 		return
 	}
 	if s.index != nil {
 		s.index.SyncCollections(r.Context(), st)
 	}
+	s.invalidateCacheDomains(assetMutationDomains...)
+	s.publishEvent(r.Context(), domain.EventVaultCollection, map[string]string{"op": "item_removed", "id": colID})
 	WriteJSON(w, http.StatusOK, map[string]string{"removed": assetID})
 }

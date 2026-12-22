@@ -1,24 +1,29 @@
-import { Clock, Eye, EyeOff, Keyboard, Layers, LayoutGrid, Table2 } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { Layers, LayoutGrid, List, Rows3, SlidersHorizontal, Table2 } from 'lucide-react'
+import { TopDisplayPopover } from '../../app/TopDisplayPopover'
+import { LibraryZoomSlider } from '../../app/TopLibraryControls'
+import { Tooltip } from '../../components/ui/Tooltip'
 import { useI18nStore } from '../../i18n'
+import { useShellT } from '../../i18n/m18ShellCopy'
 import { useM20VaultT } from '../../i18n/m20VaultCopy'
+import type { LibraryViewMode } from '../../state/ui'
 
-export type LibraryLayoutMode = 'gallery' | 'deck' | 'ledger' | 'timeline'
-
-const LAYOUT_MODES: readonly {
-  id: LibraryLayoutMode
+const PRIMARY_VIEWS: readonly {
+  id: Exclude<LibraryViewMode, 'timeline'>
   zh: string
   en: string
   Icon: typeof LayoutGrid
 }[] = [
-  { id: 'gallery', zh: '视觉墙', en: 'Wall', Icon: LayoutGrid },
-  { id: 'deck', zh: '卡组', en: 'Deck', Icon: Layers },
+  { id: 'justified', zh: '画廊', en: 'Wall', Icon: Rows3 },
+  { id: 'grid', zh: '网格', en: 'Grid', Icon: LayoutGrid },
+  { id: 'deck', zh: '叠卡', en: 'Deck', Icon: Layers },
+  { id: 'list', zh: '列表', en: 'List', Icon: List },
   { id: 'ledger', zh: '台账', en: 'Ledger', Icon: Table2 },
-  { id: 'timeline', zh: '时间流', en: 'Timeline', Icon: Clock },
 ]
 
-interface LibraryToolbarControlsProps {
-  layoutMode: LibraryLayoutMode
-  onChangeLayoutMode: (mode: LibraryLayoutMode) => void
+export interface LibraryToolbarControlsProps {
+  viewMode: LibraryViewMode
+  onChangeViewMode: (mode: LibraryViewMode) => void
   frameless: boolean
   onToggleFrameless: () => void
   kbdHintOpen: boolean
@@ -26,81 +31,95 @@ interface LibraryToolbarControlsProps {
 }
 
 export function LibraryToolbarControls({
-  layoutMode,
-  onChangeLayoutMode,
+  viewMode,
+  onChangeViewMode,
   frameless,
   onToggleFrameless,
   kbdHintOpen,
   onToggleKbdHint,
 }: LibraryToolbarControlsProps) {
-  const v = useM20VaultT()
   const locale = useI18nStore((s) => s.locale)
+  const st = useShellT()
   const zh = locale === 'zh-CN'
+  const displayBtnRef = useRef<HTMLButtonElement>(null)
+  const [displayOpen, setDisplayOpen] = useState(false)
+
+  const isVisualView = viewMode === 'justified' || viewMode === 'grid' || viewMode === 'deck'
+
+  const toggleDisplay = () => {
+    const next = !displayOpen
+    if (next && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('weft:close-popovers', { detail: { except: 'display' } }))
+    }
+    setDisplayOpen(next)
+  }
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="library-view-controls flex shrink-0 items-center gap-1.5">
       <div
         role="group"
-        aria-label={zh ? '资产与媒体视图方案' : 'Asset & Media View Mode'}
+        aria-label={zh ? '素材视图模式' : 'Library view mode'}
         data-testid="library-layout-group"
-        className="inline-flex h-7 items-center rounded-full border border-[var(--line)] bg-[var(--bg-surface)] p-0.5"
+        className="inline-flex h-[30px] items-center rounded-[9px] bg-[var(--bg-well)] p-0.5"
       >
-        {LAYOUT_MODES.map(({ id, zh: zhLabel, en: enLabel, Icon }) => {
-          const active = layoutMode === id
+        {PRIMARY_VIEWS.map(({ id, zh: zhLabel, en: enLabel, Icon }) => {
+          const active = viewMode === id || (id === 'ledger' && viewMode === 'timeline')
+          const label = zh ? zhLabel : enLabel
           return (
-            <button
-              key={id}
-              type="button"
-              data-testid={`layout-btn-${id}`}
-              aria-pressed={active}
-              onClick={() => onChangeLayoutMode(id)}
-              className={`inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[10.5px] font-medium transition-colors ${
-                active
-                  ? 'bg-[var(--ink)] text-[var(--accent-fg)]'
-                  : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-              }`}
-            >
-              <Icon className="h-3 w-3" />
-              <span>{zh ? zhLabel : enLabel}</span>
-            </button>
+            <Tooltip key={id} label={label} side="bottom">
+              <button
+                type="button"
+                data-testid={`layout-btn-${id}`}
+                aria-label={label}
+                aria-pressed={active}
+                onClick={() => onChangeViewMode(id)}
+                className={`inline-flex h-6 cursor-pointer items-center gap-1 rounded-[6px] px-2 text-[11.5px] font-medium transition-colors ${
+                  active
+                    ? 'bg-[var(--bg-elevated)] text-[var(--ink)] shadow-[var(--shadow-card)]'
+                    : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span>{label}</span>
+              </button>
+            </Tooltip>
           )
         })}
       </div>
 
-      {layoutMode === 'gallery' && (
-        <button
-          type="button"
-          data-testid="library-frameless-toggle"
-          aria-pressed={frameless}
-          aria-label={v('density.captionsAria')}
-          onClick={onToggleFrameless}
-          className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[10.5px] font-medium transition-colors ${
-            frameless
-              ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--accent-fg)]'
-              : 'border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:text-[var(--ink)]'
-          }`}
-        >
-          {frameless ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
-          <span>{frameless ? v('density.captionsHide') : v('density.captionsShow')}</span>
-        </button>
-      )}
+      {isVisualView && <LibraryZoomSlider />}
 
-      <button
-        type="button"
-        data-testid="vault-kbd-hint-toggle"
-        aria-pressed={kbdHintOpen}
-        aria-label={v('kbd.toggleHint')}
-        title={v('kbd.toggleHint')}
-        onClick={onToggleKbdHint}
-        className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2 text-[10.5px] font-medium transition-colors ${
-          kbdHintOpen
-            ? 'border-[var(--line-strong)] bg-[var(--bg-active)] text-[var(--ink)]'
-            : 'border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-3)] hover:text-[var(--ink)]'
-        }`}
-      >
-        <Keyboard className="h-3 w-3" />
-        <span className="font-mono text-[10px]">?</span>
-      </button>
+      <div className="relative">
+        <Tooltip label={st('displayButton')} side="bottom">
+          <button
+            ref={displayBtnRef}
+            type="button"
+            data-testid="top-display-btn"
+            aria-label={st('displayButton')}
+            aria-haspopup="dialog"
+            aria-expanded={displayOpen}
+            onClick={toggleDisplay}
+            className={`library-display-btn inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-[7px] px-2 text-[11.5px] font-medium transition-colors ${
+              displayOpen
+                ? 'bg-[var(--bg-active)] text-[var(--ink)]'
+                : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
+            }`}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
+            <span>{st('displayButton')}</span>
+          </button>
+        </Tooltip>
+
+        <TopDisplayPopover
+          open={displayOpen}
+          anchorRef={displayBtnRef}
+          onClose={() => setDisplayOpen(false)}
+          frameless={frameless}
+          onToggleFrameless={onToggleFrameless}
+          kbdHintOpen={kbdHintOpen}
+          onToggleKbdHint={onToggleKbdHint}
+        />
+      </div>
     </div>
   )
 }

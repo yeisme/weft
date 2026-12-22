@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { isWeftAPIError } from '../api/client'
+import { formatActionError } from '../api/errorMessage'
 import { undoChange } from '../api/endpoints/changes'
 import { useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
@@ -73,8 +74,8 @@ export function useGlobalUndoRedo({
       try {
         const undone = await stack.undo()
         if (undone) pushToast({ tone: 'success', title: t('undo.undidToast', { label: undone.label }) })
-      } catch {
-        pushToast({ tone: 'error', title: t('common.actionFailed') })
+      } catch (err) {
+        pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
       }
       return
     }
@@ -90,7 +91,7 @@ export function useGlobalUndoRedo({
       if (!undoBanner && isWeftAPIError(error) && error.status === 404) {
         pushToast({ tone: 'info', title: t('library.nothingToUndo') })
       } else {
-        pushToast({ tone: 'error', title: t('common.actionFailed') })
+        pushToast({ tone: 'error', ...formatActionError(error, t('common.actionFailed')) })
       }
     } finally {
       setUndoing(false)
@@ -108,8 +109,8 @@ export function useGlobalUndoRedo({
     try {
       const redone = await stack.redo()
       if (redone) pushToast({ tone: 'success', title: t('undo.redidToast', { label: redone.label }) })
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     }
   }, [daemonReadonly, pushToast, t])
 
@@ -131,7 +132,7 @@ export function useGlobalUndoRedo({
       if (meta && (key === 'k' || key === 'p')) {
         event.preventDefault()
         setCommandPaletteOpen(true)
-      } else if (meta && key === 'n') {
+      } else if (meta && !event.altKey && !event.shiftKey && (key === 'n' || event.code === 'KeyN')) {
         event.preventDefault()
         if (!daemonReadonly) openCaptureModal('local')
       } else if (meta && key === 'b') {

@@ -18,8 +18,8 @@ import (
 
 func TestMCP25AnnotationsToolsetProfilesAndTemplates(t *testing.T) {
 	full := ListToolSchemasForProfile(false, "full")
-	if len(full) != 21 {
-		t.Fatalf("full profile len = %d, want 21", len(full))
+	if len(full) != 22 {
+		t.Fatalf("full profile len = %d, want 22", len(full))
 	}
 	for _, sc := range full {
 		if sc.Annotations == nil {
@@ -28,6 +28,20 @@ func TestMCP25AnnotationsToolsetProfilesAndTemplates(t *testing.T) {
 		if sc.Annotations.ReadOnlyHint != sc.ReadOnly {
 			t.Fatalf("tool %s ReadOnlyHint mismatch", sc.Name)
 		}
+	}
+
+	creator := ListToolSchemasForProfile(false, "creator")
+	if len(creator) != 14 {
+		t.Fatalf("creator profile len = %d, want 14", len(creator))
+	}
+	foundCompare := false
+	for _, sc := range creator {
+		if sc.Name == ToolAssetCompare {
+			foundCompare = sc.ReadOnly && sc.Annotations.ReadOnlyHint && sc.Annotations.IdempotentHint && !sc.Annotations.DestructiveHint
+		}
+	}
+	if !foundCompare {
+		t.Fatal("creator profile must expose read-only asset comparison")
 	}
 
 	core := ListToolSchemasForProfile(false, "core")

@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 import { calculateDockStack } from '../components/ui/useDockStack'
+import { PageFrame } from '../components/ui/PageFrame'
 import { useUIStore } from '../state/ui'
 import { ShellGlobalActions } from './ShellGlobalActions'
 import { TopQueryBar } from './TopQueryBar'
@@ -53,16 +54,24 @@ afterEach(() => {
 })
 
 describe('Atelier shell layout contract', () => {
-  it('keeps the top bar to three zones with a single boxed search capsule', () => {
+  it('keeps the top bar at 44px on desktop with pure search capsule and global actions (no crowded library filter/display)', () => {
     renderTopBar()
     const bar = screen.getByTestId('top-query-bar')
-    expect(bar).toHaveClass('h-[48px]')
+    expect(bar).toHaveClass('h-[44px]')
     expect(within(bar).getByTestId('sooty-query-input')).toBeInTheDocument()
     expect(within(bar).getByTestId('top-capture-btn')).toBeInTheDocument()
-    expect(within(bar).getByTestId('toggle-filter-strip')).toBeInTheDocument()
-    expect(within(bar).getByTestId('top-display-btn')).toBeInTheDocument()
+    expect(within(bar).queryByTestId('toggle-filter-strip')).toBeNull()
+    expect(within(bar).queryByTestId('top-display-btn')).toBeNull()
     expect(within(bar).queryByTestId('theme-switcher-btn')).toBeInTheDocument()
     expect(within(bar).queryByTestId('top-expand-right-btn')).toBeInTheDocument()
+  })
+
+  it('keeps TopSearchCapsule free of clipped predicate chips and shows only free-text keywords', () => {
+    renderTopBar('/library?q=type:video+rating:%3E%3D4+swiss')
+    const bar = screen.getByTestId('top-query-bar')
+    expect(within(bar).queryByTestId('query-token-type')).toBeNull()
+    expect(within(bar).queryByTestId('query-token-rating')).toBeNull()
+    expect(within(bar).getByTestId('sooty-query-input')).toHaveValue('swiss')
   })
 
   it('hides the duplicate top search capsule while on /search', () => {
@@ -157,5 +166,39 @@ describe('Atelier shell layout contract', () => {
     })
     expect(sheetOpen.miniPlayer.visible).toBe(false)
     expect(sheetOpen.batchDock.visible).toBe(false)
+  })
+
+  it('supports compact 42px single-row and hideHeader modes in PageFrame for canvas-first views', () => {
+    const { rerender } = render(
+      <PageFrame
+        testId="canvas-page"
+        title="任务中心"
+        subtitle="被紧凑模式隐藏的副标题"
+        toolbar={<span data-testid="inline-filter">筛选</span>}
+        actions={<button type="button">新建</button>}
+        compact
+        noPadding
+        scrollBody={false}
+        bottomClearance={false}
+      >
+        <div>画布本体</div>
+      </PageFrame>,
+    )
+
+    const header = screen.getByTestId('canvas-page-header')
+    expect(header).toHaveClass('min-h-[42px]')
+    expect(within(header).getByRole('heading', { name: '任务中心' })).toBeInTheDocument()
+    expect(within(header).getByTestId('inline-filter')).toBeInTheDocument()
+    expect(within(header).getByRole('button', { name: '新建' })).toBeInTheDocument()
+    expect(screen.queryByText('被紧凑模式隐藏的副标题')).toBeNull()
+
+    rerender(
+      <PageFrame testId="canvas-page" title="任务中心" hideHeader noPadding scrollBody={false} bottomClearance={false}>
+        <div>全屏画布</div>
+      </PageFrame>,
+    )
+    expect(screen.queryByTestId('canvas-page-header')).toBeNull()
+    expect(screen.queryByRole('heading', { name: '任务中心' })).toBeNull()
+    expect(screen.getByTestId('canvas-page-body')).toHaveTextContent('全屏画布')
   })
 })

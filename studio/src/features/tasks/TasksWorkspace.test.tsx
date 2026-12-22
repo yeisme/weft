@@ -315,8 +315,9 @@ describe('TasksPage (/tasks) — Infinite Spatial Canvas & Compact Checklist', (
       </QueryClientProvider>,
     )
 
+    // The lazy route and identity lookup run before the canvas query starts.
+    await screen.findByTestId('spatial-canvas', {}, { timeout: 4000 })
     await waitFor(() => {
-      expect(screen.getByTestId('spatial-canvas')).toBeInTheDocument()
       expect(screen.getByTestId('canvas-node-cn_frame_1')).toBeInTheDocument()
       expect(screen.getByTestId('canvas-node-cn_task_2')).toBeInTheDocument()
       expect(screen.getByTestId('canvas-node-cn_note_1')).toBeInTheDocument()
@@ -324,12 +325,14 @@ describe('TasksPage (/tasks) — Infinite Spatial Canvas & Compact Checklist', (
       expect(screen.getByTestId('canvas-edge-ce_1')).toBeInTheDocument()
     })
 
-    // Zero native <select>, minimap & toolbar visible, top segmented pill shows 空间画布 / 紧凑清单
+    // Zero native <select>, minimap & toolbar visible, top segmented pill shows 4 primary views
     expect(document.querySelectorAll('select').length).toBe(0)
     expect(screen.getByTestId('canvas-minimap')).toBeInTheDocument()
     expect(screen.getByTestId('canvas-toolbar')).toBeInTheDocument()
     expect(screen.getByTestId('tasks-view-canvas')).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByTestId('tasks-view-checklist')).toHaveTextContent('紧凑清单')
+    expect(screen.getByTestId('tasks-view-timeline')).toHaveTextContent('时间线')
+    expect(screen.getByTestId('tasks-view-kanban')).toHaveTextContent('看板')
+    expect(screen.getByTestId('tasks-view-swimlane')).toHaveTextContent('泳道')
 
     // Inline sticky note save on blur (click view mode to enter inline edit mode)
     fireEvent.click(screen.getByTestId('canvas-note-view-cn_note_1'))
@@ -382,7 +385,10 @@ describe('TasksPage (/tasks) — Infinite Spatial Canvas & Compact Checklist', (
       expect(calls.some((c) => c.method === 'DELETE' && c.url === '/api/v1/canvas/edges/ce_1')).toBe(true)
     })
 
-    // 1-click switch to Compact Checklist + inline quick-add + Today filter
+    // Switch to Timeline (hides board selector) then 1-click Compact Checklist + quick-add + Today filter
+    fireEvent.click(screen.getByTestId('tasks-view-timeline'))
+    expect(screen.getByTestId('tasks-timeline-view')).toBeInTheDocument()
+    expect(screen.queryByTestId('canvas-board-selector-btn')).not.toBeInTheDocument()
     fireEvent.click(screen.getByTestId('tasks-view-checklist'))
     expect(screen.getByTestId('tasks-compact-checklist')).toBeInTheDocument()
     expect(screen.getByTestId('task-row-tsk_1')).toBeInTheDocument()

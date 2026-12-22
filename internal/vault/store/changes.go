@@ -168,28 +168,40 @@ func (s *Store) UndoChange(ctx context.Context, changeID string) (string, []stri
 	var undoneID string
 	var restoredIDs []string
 	err := s.withWriteTx(ctx, func(conn *sql.Conn) error {
-		var payload string
+		var entityKind, payload string
 		var row *sql.Row
 		if strings.TrimSpace(changeID) != "" {
-			row = conn.QueryRowContext(ctx, `SELECT id,undo_payload_json FROM change_log WHERE id=? AND undone=0`, changeID)
+			row = conn.QueryRowContext(ctx, `SELECT id,entity_kind,undo_payload_json FROM change_log WHERE id=? AND undone=0`, changeID)
 		} else {
-			row = conn.QueryRowContext(ctx, `SELECT id,undo_payload_json FROM change_log WHERE undone=0 ORDER BY created_at DESC LIMIT 1`)
+			row = conn.QueryRowContext(ctx, `SELECT id,entity_kind,undo_payload_json FROM change_log WHERE undone=0 ORDER BY created_at DESC LIMIT 1`)
 		}
-		if err := row.Scan(&undoneID, &payload); err != nil {
+		if err := row.Scan(&undoneID, &entityKind, &payload); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return domain.NewError(domain.ErrNotFound, "no undoable change found")
 			}
 			return err
 		}
-		var snaps []domain.AssetUndoSnapshot
-		if err := json.Unmarshal([]byte(payload), &snaps); err != nil {
-			return domain.WrapError(domain.ErrInternal, "corrupt undo payload", err)
-		}
 		now := formatTime(time.Now().UTC())
-		var applyErr error
-		restoredIDs, applyErr = applyAssetSnapshotsTx(ctx, conn, snaps, now)
-		if applyErr != nil {
-			return applyErr
+		if entityKind == "region" {
+			var snaps []domain.AssetRegionUndoSnapshot
+			if err := json.Unmarshal([]byte(payload), &snaps); err != nil {
+				return domain.WrapError(domain.ErrInternal, "corrupt region undo payload", err)
+			}
+			var applyErr error
+			restoredIDs, applyErr = applyRegionSnapshotsTx(ctx, conn, snaps, now)
+			if applyErr != nil {
+				return applyErr
+			}
+		} else {
+			var snaps []domain.AssetUndoSnapshot
+			if err := json.Unmarshal([]byte(payload), &snaps); err != nil {
+				return domain.WrapError(domain.ErrInternal, "corrupt undo payload", err)
+			}
+			var applyErr error
+			restoredIDs, applyErr = applyAssetSnapshotsTx(ctx, conn, snaps, now)
+			if applyErr != nil {
+				return applyErr
+			}
 		}
 		_, err := conn.ExecContext(ctx, `UPDATE change_log SET undone=1, undone_at=? WHERE id=?`, now, undoneID)
 		return err
@@ -201,31 +213,46 @@ func (s *Store) RedoChange(ctx context.Context, changeID string) (string, []stri
 	var redoneID string
 	var restoredIDs []string
 	err := s.withWriteTx(ctx, func(conn *sql.Conn) error {
-		var payload string
+		var entityKind, payload string
 		var row *sql.Row
 		if strings.TrimSpace(changeID) != "" {
-			row = conn.QueryRowContext(ctx, `SELECT id,redo_payload_json FROM change_log WHERE id=? AND undone=1`, changeID)
+			row = conn.QueryRowContext(ctx, `SELECT id,entity_kind,redo_payload_json FROM change_log WHERE id=? AND undone=1`, changeID)
 		} else {
-			row = conn.QueryRowContext(ctx, `SELECT id,redo_payload_json FROM change_log WHERE undone=1 ORDER BY undone_at DESC, created_at DESC LIMIT 1`)
+			row = conn.QueryRowContext(ctx, `SELECT id,entity_kind,redo_payload_json FROM change_log WHERE undone=1 ORDER BY undone_at DESC, created_at DESC LIMIT 1`)
 		}
-		if err := row.Scan(&redoneID, &payload); err != nil {
+		if err := row.Scan(&redoneID, &entityKind, &payload); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return domain.NewError(domain.ErrNotFound, "no redoable change found")
 			}
 			return err
 		}
-		var snaps []domain.AssetUndoSnapshot
-		if err := json.Unmarshal([]byte(payload), &snaps); err != nil {
-			return domain.WrapError(domain.ErrInternal, "corrupt redo payload", err)
-		}
-		if len(snaps) == 0 {
-			return domain.NewError(domain.ErrNotFound, "no redoable snapshot payload")
-		}
 		now := formatTime(time.Now().UTC())
-		var applyErr error
-		restoredIDs, applyErr = applyAssetSnapshotsTx(ctx, conn, snaps, now)
-		if applyErr != nil {
-			return applyErr
+		if entityKind == "region" {
+			var snaps []domain.AssetRegionUndoSnapshot
+			if err := json.Unmarshal([]byte(payload), &snaps); err != nil {
+				return domain.WrapError(domain.ErrInternal, "corrupt region redo payload", err)
+			}
+			if len(snaps) == 0 {
+				return domain.NewError(domain.ErrNotFound, "no redoable snapshot payload")
+			}
+			var applyErr error
+			restoredIDs, applyErr = applyRegionSnapshotsTx(ctx, conn, snaps, now)
+			if applyErr != nil {
+				return applyErr
+			}
+		} else {
+			var snaps []domain.AssetUndoSnapshot
+			if err := json.Unmarshal([]byte(payload), &snaps); err != nil {
+				return domain.WrapError(domain.ErrInternal, "corrupt redo payload", err)
+			}
+			if len(snaps) == 0 {
+				return domain.NewError(domain.ErrNotFound, "no redoable snapshot payload")
+			}
+			var applyErr error
+			restoredIDs, applyErr = applyAssetSnapshotsTx(ctx, conn, snaps, now)
+			if applyErr != nil {
+				return applyErr
+			}
 		}
 		_, err := conn.ExecContext(ctx, `UPDATE change_log SET undone=0, undone_at='' WHERE id=?`, redoneID)
 		return err
@@ -264,8 +291,15 @@ func insertChangeLogTx(ctx context.Context, conn *sql.Conn, actor, summary strin
 }
 
 func insertChangeLogWithRedoTx(ctx context.Context, conn *sql.Conn, actor, summary string, affected int, undoJSON, redoJSON string) (string, error) {
+	return insertChangeLogWithEntityTx(ctx, conn, "asset", actor, summary, affected, undoJSON, redoJSON)
+}
+
+func insertChangeLogWithEntityTx(ctx context.Context, conn *sql.Conn, entityKind, actor, summary string, affected int, undoJSON, redoJSON string) (string, error) {
 	id := NewChangeID()
-	if _, err := conn.ExecContext(ctx, `INSERT INTO change_log(id,actor,summary,affected_count,undo_payload_json,redo_payload_json,entity_kind,undone,undone_at,created_at) VALUES(?,?,?,?,?,?,'asset',0,'',?)`, id, actor, summary, affected, undoJSON, redoJSON, formatTime(time.Now().UTC())); err != nil {
+	if strings.TrimSpace(entityKind) == "" {
+		entityKind = "asset"
+	}
+	if _, err := conn.ExecContext(ctx, `INSERT INTO change_log(id,actor,summary,affected_count,undo_payload_json,redo_payload_json,entity_kind,undone,undone_at,created_at) VALUES(?,?,?,?,?,?,?,0,'',?)`, id, actor, summary, affected, undoJSON, redoJSON, entityKind, formatTime(time.Now().UTC())); err != nil {
 		return "", err
 	}
 	_, _ = conn.ExecContext(ctx, `DELETE FROM change_log WHERE id NOT IN (SELECT id FROM change_log ORDER BY created_at DESC LIMIT ?)`, maxChangeLogRetention)

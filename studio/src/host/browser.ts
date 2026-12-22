@@ -1,6 +1,14 @@
 import { request } from '../api/client'
 import type { IngestAssetResponse } from '../api/types.gen'
-import type { HostAdapter, HostCaps, HostEvent, ImportFilesOptions } from './types'
+import type {
+  CapsuleMode,
+  CaptureRegionOptions,
+  ClipboardInspection,
+  HostAdapter,
+  HostCaps,
+  HostEvent,
+  ImportFilesOptions,
+} from './types'
 
 const BROWSER_CAPS: HostCaps = Object.freeze({
   nativeDialogs: false,
@@ -8,7 +16,17 @@ const BROWSER_CAPS: HostCaps = Object.freeze({
   dragOut: false,
   reveal: false,
   capsule: false,
+  nativeCapture: false,
+  screenEyedropper: false,
 })
+
+const HEX_COLOR_RE = /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
+const OKLCH_RE = /^oklch\([^)]+\)$/i
+const RGB_RE = /^rgba?\(\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})/i
+
+interface BrowserEyeDropper {
+  open: () => Promise<{ sRGBHex: string }>
+}
 
 async function fallbackCopyText(text: string): Promise<void> {
   if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
@@ -43,6 +61,74 @@ function isSafeExternalUrl(rawUrl: string): boolean {
   }
 }
 
+function normalizeBrowserHex(raw: string): string | undefined {
+  const m = HEX_COLOR_RE.exec(raw)
+  if (m) {
+    const d = m[1].toLowerCase()
+    if (d.length === 3 || d.length === 4) {
+      return `#${d[0]}${d[0]}${d[1]}${d[1]}${d[2]}${d[2]}`
+    }
+    return `#${d.slice(0, 6)}`
+  }
+  const rm = RGB_RE.exec(raw)
+  if (rm) {
+    const [r, g, b] = [Number(rm[1]), Number(rm[2]), Number(rm[3])]
+    if (r <= 255 && g <= 255 && b <= 255) {
+      const h = (n: number) => n.toString(16).padStart(2, '0')
+      return `#${h(r)}${h(g)}${h(b)}`
+    }
+  }
+  return undefined
+}
+
+function classifyBrowserClipboardText(raw: string): ClipboardInspection {
+  const trimmed = raw.trim()
+  if (!trimmed) return { kind: 'empty' }
+  if (trimmed.length <= 64 && !/[\r\n]/.test(trimmed)) {
+    const hex = normalizeBrowserHex(trimmed)
+    if (hex || OKLCH_RE.test(trimmed)) {
+      return {
+        kind: 'color',
+        colorHex: hex,
+        colorRaw: trimmed,
+        preview: trimmed,
+        byteLength: trimmed.length,
+      }
+    }
+  }
+  if (trimmed.length <= 2048 && !/\s/.test(trimmed) && isSafeExternalUrl(trimmed)) {
+    try {
+      const parsed = new URL(trimmed)
+      return {
+        kind: 'url',
+        url: parsed.toString(),
+        preview: `${parsed.hostname}${parsed.pathname === '/' ? '' : parsed.pathname}`.slice(0, 96),
+        byteLength: trimmed.length,
+      }
+    } catch {
+      // fall through
+    }
+  }
+  if (
+    trimmed.startsWith('```') ||
+    /(?:^|\n)\s*(?:import |export |const |function |func |def |class |SELECT )/m.test(trimmed)
+  ) {
+    return {
+      kind: 'code',
+      language: 'code',
+      preview: trimmed.split('\n')[0]?.trim().slice(0, 100),
+      content: trimmed.slice(0, 16384),
+      byteLength: trimmed.length,
+    }
+  }
+  return {
+    kind: 'text',
+    preview: trimmed.replace(/\s+/g, ' ').slice(0, 120),
+    content: trimmed.slice(0, 16384),
+    byteLength: trimmed.length,
+  }
+}
+
 function extractClipboardImage(event?: ClipboardEvent): File | null {
   const dt = event?.clipboardData
   if (!dt) return null
@@ -59,6 +145,9 @@ function extractClipboardImage(event?: ClipboardEvent): File | null {
 }
 
 export function createBrowserHost(): HostAdapter {
+  let capsuleMode: CapsuleMode = 'search'
+  let capsulePinned = false
+
   return {
     kind: 'browser',
     caps: BROWSER_CAPS,
@@ -82,6 +171,50 @@ export function createBrowserHost(): HostAdapter {
         method: 'POST',
         body: form,
       })
+    },
+
+    async captureRegion(_opts?: CaptureRegionOptions) {
+      return { cancelled: false, unsupported: true, asset: null }
+    },
+
+    async startScreenEyedropper() {
+      const EyeDropperCtor =
+        typeof window !== 'undefined'
+          ? (window as unknown as { EyeDropper?: new () => BrowserEyeDropper }).EyeDropper
+          : undefined
+      if (typeof EyeDropperCtor === 'function') {
+        try {
+          const picked = await new EyeDropperCtor().open()
+          return { cancelled: false, pickedHex: picked.sRGBHex }
+        } catch {
+          return { cancelled: true }
+        }
+      }
+      return { cancelled: false, unsupported: true }
+    },
+
+    async inspectClipboard() {
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+          const text = await navigator.clipboard.readText()
+          return classifyBrowserClipboardText(text)
+        }
+      } catch {
+        // Browser clipboard read permission denied or unavailable.
+      }
+      return { kind: 'empty' }
+    },
+
+    async setCapsuleMode(mode: CapsuleMode) {
+      if (mode !== 'close-loupe') {
+        capsuleMode = mode
+      }
+      return { mode: capsuleMode, pinned: capsulePinned, visible: true }
+    },
+
+    async setCapsulePinned(pinned: boolean) {
+      capsulePinned = Boolean(pinned)
+      return capsulePinned
     },
 
     async copyText(text: string) {

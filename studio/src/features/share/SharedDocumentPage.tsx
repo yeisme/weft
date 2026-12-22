@@ -193,7 +193,7 @@ export function SharedDocumentPage() {
         data-testid="share-unavailable-state"
         className="flex min-h-dvh items-center justify-center bg-[var(--bg-shell)] p-4"
       >
-        <div className="max-w-sm rounded-[18px] border border-[var(--line)] bg-[var(--bg-surface)] p-6 text-center shadow-[var(--shadow-card)]">
+        <div className="at-paper max-w-sm rounded-[18px] border border-[var(--line)] bg-[var(--bg-surface)] p-6 text-center shadow-[var(--shadow-card)]">
           <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-[var(--bg-well)] text-[var(--ink-3)]">
             <FileText className="h-5 w-5" />
           </div>
@@ -300,7 +300,7 @@ export function SharedDocumentPage() {
           />
         )}
 
-        <div ref={scrollRef} className="weft-paper min-h-0 flex-1 overflow-y-auto">
+        <div ref={scrollRef} className="at-sheet weft-paper min-h-0 flex-1 overflow-y-auto">
           {data.cover_url && (
             <div className="h-36 w-full overflow-hidden border-b border-[var(--line)] bg-[var(--bg-rail)] md:h-52">
               <img

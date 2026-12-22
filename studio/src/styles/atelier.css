@@ -1,0 +1,308 @@
+/*
+ * Tactile Atelier — foundation tokens and opt-in classes.
+ *
+ * One light source (top-left), three honest materials (paper, ink, glass), five themes.
+ * Everything here is a token or an opt-in `.at-*` class; components pick them up by name and
+ * never hard-code a shadow colour. Theme blocks in index.css only set the four inputs below
+ * (`--shadow-rgb`, `--hi-rgb`, `--depth`, `--hi-strength`) and point their `--shadow-*` aliases
+ * at the derived stacks, so a sixth theme needs four lines, not forty.
+ */
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --font-serif: ui-serif, "New York", "Iowan Old Style", "Charter", Georgia, "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, "JetBrains Mono", Menlo, Monaco, Consolas, "Noto Sans Mono CJK SC", monospace;
+}
+
+/* Derived stacks are recomputed in every themed scope, so a nested `data-theme` previews correctly. */
+:root,
+[data-theme] {
+  /* Bevel: light catches the top and left edge of a sheet, the bottom and right edge fall into shade. */
+  --edge-hi:
+    inset 0 1px 0 rgb(var(--hi-rgb) / calc(0.9 * var(--hi-strength))),
+    inset 1px 0 0 rgb(var(--hi-rgb) / calc(0.4 * var(--hi-strength)));
+  --edge-lo:
+    inset 0 -1px 0 rgb(var(--shadow-rgb) / calc(0.06 * var(--depth))),
+    inset -1px 0 0 rgb(var(--shadow-rgb) / calc(0.03 * var(--depth)));
+
+  /* Resting height, from a note on the desk to a sheet held above it. Contact, ambient, then penumbra. */
+  --lift-1:
+    0.5px 1px 1px rgb(var(--shadow-rgb) / calc(0.07 * var(--depth))),
+    1px 2px 5px rgb(var(--shadow-rgb) / calc(0.05 * var(--depth)));
+  --lift-2:
+    0.5px 1px 1px rgb(var(--shadow-rgb) / calc(0.07 * var(--depth))),
+    1px 4px 10px rgb(var(--shadow-rgb) / calc(0.06 * var(--depth))),
+    2px 14px 28px rgb(var(--shadow-rgb) / calc(0.06 * var(--depth)));
+  --lift-3:
+    1px 2px 2px rgb(var(--shadow-rgb) / calc(0.08 * var(--depth))),
+    2px 10px 20px rgb(var(--shadow-rgb) / calc(0.09 * var(--depth))),
+    4px 28px 56px rgb(var(--shadow-rgb) / calc(0.1 * var(--depth)));
+
+  /* Pressed into the paper: inputs, tracks and the search capsule. A lip of light sits under the well. */
+  --deboss:
+    inset 0 1px 2px rgb(var(--shadow-rgb) / calc(0.12 * var(--depth))),
+    inset 0 0 0 1px rgb(var(--shadow-rgb) / calc(0.05 * var(--depth))),
+    0 1px 0 rgb(var(--hi-rgb) / calc(0.75 * var(--hi-strength)));
+  /* A raised control while it is held down. */
+  --press: inset 0 1px 3px rgb(var(--shadow-rgb) / calc(0.2 * var(--depth)));
+
+  /* Typographic rhythm for publishing roles (see the `.at-*` type classes). */
+  --tracking-kicker: 0.14em;
+  --tracking-display: -0.012em;
+}
+
+/* Theme inputs. Light and sand shadows are warm brown so paper does not look grey. */
+:root,
+[data-theme="light"] {
+  --shadow-rgb: 52 38 22;
+  --hi-rgb: 255 253 247;
+  --depth: 1.15;
+  --hi-strength: 1;
+}
+
+[data-theme="dark"] {
+  --shadow-rgb: 0 0 0;
+  --hi-rgb: 255 238 214;
+  --depth: 2.1;
+  --hi-strength: 0.085;
+}
+
+[data-theme="sage"] {
+  --shadow-rgb: 23 33 27;
+  --hi-rgb: 248 255 246;
+  --depth: 1.25;
+  --hi-strength: 1;
+}
+
+[data-theme="sand"] {
+  --shadow-rgb: 54 38 20;
+  --hi-rgb: 255 250 238;
+  --depth: 1.2;
+  --hi-strength: 1;
+}
+
+[data-theme="midnight"] {
+  --shadow-rgb: 2 5 12;
+  --hi-rgb: 190 205 250;
+  --depth: 2.3;
+  --hi-strength: 0.09;
+}
+
+:root {
+  /* Fullwidth punctuation and CJK/Latin spacing handled by the engine where it supports it. */
+  text-autospace: normal;
+}
+
+@layer components {
+  /* ---- Materials -------------------------------------------------------------------------- */
+
+  /* Raised paper at rest. Pair with a surface background, a radius and (optionally) a 1px line. */
+  .at-paper {
+    box-shadow: var(--shadow-card);
+  }
+
+  /* A sheet lifted above its neighbours: hovered cards, stages. */
+  .at-sheet {
+    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-2);
+  }
+
+  /* A sheet held in the hand: popovers, floating bars. */
+  .at-float {
+    box-shadow: var(--edge-hi), var(--lift-3);
+  }
+
+  /* Pressed into the paper. */
+  .at-well {
+    background-color: var(--bg-well);
+    box-shadow: var(--deboss);
+  }
+
+  /* The primary action as a slab of ink: lit at the top edge, shaded at the bottom. */
+  .at-ink {
+    background-color: var(--accent);
+    background-image: linear-gradient(
+      to bottom,
+      color-mix(in oklab, var(--accent) 86%, rgb(var(--hi-rgb))),
+      var(--accent) 62%
+    );
+    color: var(--accent-fg);
+    box-shadow:
+      inset 0 1px 0 rgb(var(--hi-rgb) / 0.22),
+      inset 0 -1px 0 rgb(var(--shadow-rgb) / 0.35),
+      0.5px 1px 1px rgb(var(--shadow-rgb) / calc(0.22 * var(--depth))),
+      1px 3px 8px rgb(var(--shadow-rgb) / calc(0.14 * var(--depth)));
+  }
+
+  /* Pressable: the raised surface sinks into the page while it is held. This is a state change only. It has no
+     transform and no transition, so it composes with the transforms the shell motion system already owns (the
+     magnetic face, card tilt, the 0.98 button press), never moves a hit area, and needs no reduced-motion fallback. */
+  .at-press {
+    touch-action: manipulation;
+  }
+
+  .at-ink:not(:disabled):active,
+  .at-press.at-paper:not(:disabled):active,
+  .at-press.at-sheet:not(:disabled):active {
+    box-shadow: var(--press);
+  }
+
+  /* Pages stacked behind a card to say "there is more than one here". The host must not clip overflow. */
+  .at-stack {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .at-stack::before,
+  .at-stack::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background-color: var(--bg-surface);
+    border: 1px solid var(--line);
+    box-shadow: var(--lift-1);
+    pointer-events: none;
+  }
+
+  .at-stack::before {
+    transform: translate(3px, 4px) rotate(0.6deg);
+  }
+
+  .at-stack::after {
+    transform: translate(-2px, 8px) rotate(-0.5deg);
+    opacity: 0.78;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .at-stack::before,
+    .at-stack::after {
+      transform: translate(2px, 3px);
+    }
+  }
+
+  /* A mat board around a photo, cover or thumbnail: a printed border with a thin ring at the window.
+     The first child is the picture. */
+  .at-mat {
+    padding: 4px;
+    background-color: var(--bg-surface);
+    border: 1px solid var(--line);
+    border-radius: calc(var(--radius-card) - 2px);
+    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-1);
+  }
+
+  .at-mat > :where(img, video, canvas, picture, [data-mat-window]) {
+    display: block;
+    border-radius: calc(var(--radius-card) - 6px);
+    box-shadow: 0 0 0 1px rgb(var(--shadow-rgb) / calc(0.16 * var(--depth)));
+  }
+
+  /* A dog-eared top-right corner: "this is a document". The host needs `position: relative`; set `--fold` to resize. */
+  .at-fold::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: var(--fold, 20px);
+    height: var(--fold, 20px);
+    border-bottom-left-radius: 5px;
+    background: linear-gradient(
+      225deg,
+      var(--bg-canvas) 0 50%,
+      color-mix(in oklab, var(--bg-elevated) 80%, var(--line-strong)) 50% 100%
+    );
+    box-shadow: -1px 1px 2px rgb(var(--shadow-rgb) / calc(0.12 * var(--depth)));
+    pointer-events: none;
+  }
+
+  /* ---- Publishing type roles ---------------------------------------------------------------- */
+
+  /* Running head above a title: mono, tracked, tiny. */
+  .at-kicker {
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    line-height: var(--leading-micro);
+    font-weight: 600;
+    letter-spacing: var(--tracking-kicker);
+    text-transform: uppercase;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Page title. */
+  .at-display {
+    font-family: var(--font-serif);
+    font-size: var(--text-hero);
+    line-height: var(--leading-hero);
+    font-weight: 600;
+    letter-spacing: var(--tracking-display);
+    text-wrap: balance;
+    font-optical-sizing: auto;
+    color: var(--ink);
+  }
+
+  /* Section and card titles. */
+  .at-section {
+    font-family: var(--font-serif);
+    font-size: var(--text-section);
+    line-height: var(--leading-section);
+    font-weight: 600;
+    letter-spacing: -0.008em;
+    text-wrap: balance;
+    color: var(--ink);
+  }
+
+  .at-title {
+    font-family: var(--font-serif);
+    font-size: var(--text-title);
+    line-height: var(--leading-title);
+    font-weight: 600;
+    letter-spacing: -0.004em;
+    text-wrap: balance;
+    color: var(--ink);
+  }
+
+  /* One-line promise under a title. */
+  .at-standfirst {
+    font-size: var(--text-body);
+    line-height: 1.65;
+    color: var(--ink-2);
+    text-wrap: pretty;
+  }
+
+  /* Big figures: lining, tabular, serif. */
+  .at-numeral {
+    font-family: var(--font-serif);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    font-variant-numeric: lining-nums tabular-nums;
+    font-feature-settings: "lnum", "tnum";
+  }
+
+  /* Page numbers, counters, timestamps. */
+  .at-folio {
+    font-family: var(--font-mono);
+    font-size: var(--text-meta);
+    line-height: var(--leading-meta);
+    letter-spacing: 0.04em;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-3);
+  }
+
+  .at-caption {
+    font-size: var(--text-meta);
+    line-height: var(--leading-meta);
+    color: var(--ink-3);
+    text-wrap: pretty;
+  }
+
+  /* Hairline with a short heavier stub, like the rule under a magazine department head. */
+  .at-rule {
+    height: 1px;
+    border: 0;
+    background:
+      linear-gradient(to right, var(--ink) 0 28px, transparent 28px),
+      linear-gradient(to right, var(--line) 0 100%);
+    opacity: 0.9;
+  }
+}

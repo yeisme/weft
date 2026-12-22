@@ -55,7 +55,7 @@ export function AgentCardRow({
   return (
     <div
       data-testid={`agent-card-${agent.slug}`}
-      className="rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 transition-colors hover:border-[var(--line-strong)]"
+      className="at-paper at-press rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 transition-colors hover:border-[var(--line-strong)]"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
@@ -80,6 +80,9 @@ export function AgentCardRow({
             })}
             {agent.engine_id ? ` · ${agent.engine_id}` : agent.command ? ` · ${agent.command}` : ''}
           </div>
+          {(agent.provider_id || agent.model) && <div className="mt-1 truncate font-mono text-[11px] text-[var(--ink-2)]">
+            {[agent.provider_id, agent.model].filter(Boolean).join(' · ')}
+          </div>}
           {agent.last_error && (
             <div className="mt-1 truncate text-[11px] text-[var(--danger)]">{agent.last_error}</div>
           )}

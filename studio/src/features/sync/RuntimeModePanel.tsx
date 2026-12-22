@@ -3,11 +3,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, Laptop, Server } from 'lucide-react'
 import { setSessionToken } from '../../api/client'
 import { runtimeQuery, updateSyncConfig, type RuntimeInfoDTO } from '../../api/endpoints/sync'
-import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
+import { Tooltip } from '../../components/ui/Tooltip'
 import { host, type HostAdapter } from '../../host'
 import { useI18n } from '../../i18n'
-import { Card, cardClass, Field, httpEndpoint, metaClass, QueryMessage, useSyncAction } from './syncControls'
+import { LocalCacheDiagnosticsPanel } from './LocalCacheDiagnosticsPanel'
+import { Card, Field, httpEndpoint, metaClass, QueryMessage, StatusDot, useSyncAction } from './syncControls'
 
 const commands = [
   'weft serve --headless --bind 0.0.0.0:18990',
@@ -136,9 +137,11 @@ function RuntimeSettings({ runtime, readOnly }: { runtime: RuntimeInfoDTO; readO
       </div>
       {probeResult?.url === url && (
         <div role="status">
-          <Badge tone={probeResult.ok ? 'ok' : 'danger'} dot>
-            {t(probeResult.ok ? 'sync.reachable' : 'sync.unreachable')}
-          </Badge>
+          <StatusDot
+            tone={probeResult.ok ? 'ok' : 'danger'}
+            label={t(probeResult.ok ? 'sync.reachable' : 'sync.unreachable')}
+            className="text-xs"
+          />
         </div>
       )}
       <DesktopTarget url={url} readOnly={readOnly} />
@@ -160,20 +163,28 @@ export function RuntimeModePanel({ readOnly }: { readOnly: boolean }) {
             <section
               key={mode}
               aria-label={t(`sync.${mode}Title`)}
-              className={`${cardClass} ${active ? 'border-[var(--signal-border)] bg-[var(--bg-elevated)]' : ''}`}
+              className={`min-w-0 space-y-2.5 rounded-[var(--radius-card,14px)] border p-4 sm:p-5 shadow-[var(--specular-top),var(--shadow-card)] ${
+                active
+                  ? 'border-[var(--line-strong)] bg-[var(--bg-surface)]'
+                  : 'border-[var(--line)] bg-[var(--bg-surface)]'
+              }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="flex size-8 items-center justify-center rounded-[var(--radius-control-sm,8px)] border border-[var(--line)] bg-[var(--bg-well)] text-[var(--ink)]">
-                  <Icon size={16} strokeWidth={1.6} />
-                </span>
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-control-sm,8px)] bg-[var(--bg-well)] text-[var(--ink)]">
+                    <Icon size={16} strokeWidth={1.6} />
+                  </span>
+                  <h2 className="truncate text-sm font-semibold text-[var(--ink)]">
+                    {t(`sync.${mode}Title`)}
+                  </h2>
+                </div>
                 {active && (
-                  <Badge tone="signal" dot>
-                    <Check size={11} />
-                    {t('sync.current')}
-                  </Badge>
+                  <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[var(--signal)]">
+                    <Check size={12} />
+                    <span>{t('sync.current')}</span>
+                  </span>
                 )}
               </div>
-              <h2 className="text-sm font-semibold text-[var(--ink)]">{t(`sync.${mode}Title`)}</h2>
               <p className={metaClass}>{t(`sync.${mode}Description`)}</p>
             </section>
           )
@@ -189,30 +200,30 @@ export function RuntimeModePanel({ readOnly }: { readOnly: boolean }) {
         <QueryMessage error={runtime.error} />
       )}
       <Card title={t('sync.startService')}>
-        <div className="space-y-2">
+        <div className="divide-y divide-[var(--line)] border-t border-[var(--line)]">
           {commands.map((command) => (
-            <div
-              key={command}
-              className="flex items-center justify-between gap-3 rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-well)] px-3 py-2"
-            >
-              <code className="min-w-0 break-all text-xs text-[var(--ink)]">{command}</code>
-              <Button
-                size="xs"
-                aria-label={t('sync.copyCommand', { command })}
-                variant="ghost"
-                onClick={() =>
-                  copy.mutate(async () => {
-                    await host.copyText(command)
-                    return t('common.copied')
-                  })
-                }
-              >
-                <Copy size={13} />
-              </Button>
+            <div key={command} className="flex items-center justify-between gap-3 py-2.5 first:pt-3 last:pb-0">
+              <code className="min-w-0 break-all font-mono text-xs text-[var(--ink)]">{command}</code>
+              <Tooltip label={t('sync.copyCommand', { command })}>
+                <Button
+                  size="xs"
+                  aria-label={t('sync.copyCommand', { command })}
+                  variant="ghost"
+                  onClick={() =>
+                    copy.mutate(async () => {
+                      await host.copyText(command)
+                      return t('common.copied')
+                    })
+                  }
+                >
+                  <Copy size={13} />
+                </Button>
+              </Tooltip>
             </div>
           ))}
         </div>
       </Card>
+      <LocalCacheDiagnosticsPanel />
     </>
   )
 }

@@ -1,6 +1,6 @@
 import { useI18nStore, type StudioLocale } from '../../i18n'
 import { encodePathSegment, request } from '../client'
-import type { SkillProposalDTO } from '../types.gen'
+import type { AgentProviderKind, SkillProposalDTO } from '../types.gen'
 
 const BASE = '/api/v1'
 
@@ -18,6 +18,8 @@ export interface AcpAgentDTO {
   workdir?: string
   remote_node_id?: string
   engine_id?: string
+  provider_id?: string
+  model?: string
   sandbox_mode: AcpSandboxMode
   max_concurrency: number
   timeout_sec: number
@@ -58,6 +60,8 @@ export interface CreateAcpAgentRequest {
   workdir?: string
   remote_node_id?: string
   engine_id?: string
+  provider_id?: string
+  model?: string
   sandbox_mode?: AcpSandboxMode
   max_concurrency?: number
   timeout_sec?: number
@@ -74,6 +78,8 @@ export interface UpdateAcpAgentRequest {
   workdir?: string
   remote_node_id?: string
   engine_id?: string
+  provider_id?: string
+  model?: string
   sandbox_mode?: AcpSandboxMode
   max_concurrency?: number
   timeout_sec?: number
@@ -101,6 +107,9 @@ export interface AgentToolCallDTO {
 }
 
 export interface AgentMessageDTO {
+  provider_id?: string
+  model?: string
+  agent_id?: string
   id: string
   session_id: string
   role: 'user' | 'assistant' | 'tool' | 'system' | string
@@ -116,6 +125,8 @@ export interface AgentMessageDTO {
 }
 
 export interface AgentSessionDTO {
+  provider_id?: string
+  model?: string
   id: string
   agent_id: string
   agent_slug: string
@@ -131,7 +142,13 @@ export interface AgentSessionDTO {
   messages?: AgentMessageDTO[]
 }
 
+export interface WorkspaceReferenceDTO {
+  kind: 'project' | 'task' | 'topic' | 'module' | 'prototype' | 'folder' | 'tag'
+  id: string
+}
+
 export interface WorkspaceContextDTO {
+  references?: WorkspaceReferenceDTO[]
   route?: string
   project_id?: string
   prototype_id?: string
@@ -142,6 +159,8 @@ export interface WorkspaceContextDTO {
 }
 
 export interface CreateAgentSessionRequest {
+  provider_id?: string
+  model?: string
   agent_id?: string
   agent_slug?: string
   title?: string
@@ -154,6 +173,10 @@ export interface CreateAgentSessionRequest {
 }
 
 export interface PromptAgentSessionRequest {
+  provider_id?: string
+  model?: string
+  agent_id?: string
+  history_token?: string
   async?: boolean
   queue?: boolean
   prompt: string
@@ -185,6 +208,10 @@ export const acpQueryKeys = {
   agents: ['acpAgents'] as const,
   sessions: ['agentSessions'] as const,
   session: (id: string) => ['agentSession', id] as const,
+  /** Models an ACP stdio agent advertises (`POST /acp/agents/{id}:models`). */
+  agentModels: (id: string) => ['acpAgentModels', id] as const,
+  /** Live model catalogue of a saved BYOK provider (`GET /agent/providers/{id}/models`). */
+  providerModels: (id: string) => ['providerModels', id] as const,
 }
 
 export function listAcpAgents(signal?: AbortSignal): Promise<ListAcpAgentsResponse> {
@@ -228,6 +255,14 @@ export function listAgentSessions(
   })
 }
 
+export function compareAssets(assetIds: string[], locale: StudioLocale): Promise<AgentSessionDTO> {
+  return request<AgentSessionDTO>(`${BASE}/agent/asset-comparison`, {
+    method: 'POST',
+    body: { asset_ids: assetIds, locale },
+    headers: { 'Accept-Language': locale },
+  })
+}
+
 export function createAgentSession(body: CreateAgentSessionRequest): Promise<AgentSessionDTO> {
   const locale = body.locale ?? useI18nStore.getState().locale
   return request<AgentSessionDTO>(`${BASE}/agent/sessions`, {
@@ -261,4 +296,64 @@ export function cancelAgentSession(id: string): Promise<{ cancelled?: boolean; s
     `${BASE}/agent/sessions/${encodePathSegment(id)}:cancel`,
     { method: 'POST', body: {} },
   )
+}
+
+export interface AgentHistoryPreview {
+  confirmation_required: boolean
+  history_token?: string
+  history_count: number
+  previous_target: string
+  target: string
+  scopes: string[]
+}
+
+export function previewAgentPrompt(id: string, body: PromptAgentSessionRequest) {
+  return request<AgentHistoryPreview>(`${BASE}/acp/sessions/${encodePathSegment(id)}:preview`, {
+    method: 'POST', body,
+  })
+}
+
+export function listProviderModels(id: string, signal?: AbortSignal) {
+  return request<{ models: string[] }>(`${BASE}/agent/providers/${encodePathSegment(id)}/models`, { signal })
+}
+
+/** Where an ACP agent's model list came from. `unavailable` is a normal, quiet fallback to presets. */
+export type AcpAgentModelsSource = 'probe' | 'cache' | 'preset' | 'unavailable'
+
+export interface AcpAgentModelChoice {
+  id: string
+  name?: string
+  description?: string
+  group?: string
+}
+
+export interface AcpAgentModelsResponse {
+  id: string
+  slug: string
+  source: AcpAgentModelsSource
+  current?: string
+  models: AcpAgentModelChoice[]
+  message?: string
+  checked_at?: string
+}
+
+/** Asks an ACP stdio agent which models it offers (starts it briefly; cached by the daemon). */
+export function listAcpAgentModels(id: string, signal?: AbortSignal): Promise<AcpAgentModelsResponse> {
+  return request<AcpAgentModelsResponse>(`${BASE}/acp/agents/${encodePathSegment(id)}:models`, {
+    method: 'POST',
+    body: {},
+    signal,
+  })
+}
+
+/**
+ * Lists models for a provider that is not saved yet (or whose endpoint/key changed in the form).
+ * The key travels in the body only for this call; the daemon never stores or echoes it.
+ */
+export type ProviderModelsQuery =
+  | { provider_id: string }
+  | { kind: AgentProviderKind; base_url?: string; api_key?: string }
+
+export function previewProviderModels(body: ProviderModelsQuery, signal?: AbortSignal) {
+  return request<{ models: string[] }>(`${BASE}/agent/providers:models`, { method: 'POST', body, signal })
 }

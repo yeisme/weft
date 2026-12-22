@@ -84,6 +84,7 @@ type UpdateAssetPatch struct {
 type UpdateCollectionPatch struct {
 	Name      *string
 	Kind      *domain.CollectionKind
+	ParentID  *string
 	QueryExpr *string
 	Icon      *string
 	Color     *string

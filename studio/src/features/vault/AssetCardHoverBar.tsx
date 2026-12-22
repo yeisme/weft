@@ -24,6 +24,7 @@ export function getNextAssetStage(stage: AssetStage): AssetStage | null {
 export interface AssetCardHoverBarProps {
   asset: AssetDTO
   readOnly?: boolean
+  aboveFooter?: boolean
   onOpen: () => void
   onQuickRate?: (asset: AssetDTO, rating: number) => void
   onAdvanceStage?: (asset: AssetDTO, nextStage: AssetStage) => void
@@ -46,6 +47,7 @@ function isStarButton(target: EventTarget | null): boolean {
 export function AssetCardHoverBar({
   asset,
   readOnly = false,
+  aboveFooter = false,
   onOpen,
   onQuickRate,
   onAdvanceStage,
@@ -95,7 +97,7 @@ export function AssetCardHoverBar({
   }
 
   const iconBtnClass =
-    'flex h-6 w-6 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors duration-150 hover:bg-[var(--bg-active)] hover:text-[var(--ink)] active:scale-[0.95] disabled:pointer-events-none disabled:opacity-35 cursor-pointer'
+    'flex h-6 w-6 items-center justify-center rounded-full text-[var(--ink-2)] hover:bg-[var(--bg-active)] hover:text-[var(--ink)] active:scale-[0.95] disabled:pointer-events-none disabled:opacity-35 cursor-pointer'
 
   return (
     <div
@@ -107,10 +109,10 @@ export function AssetCardHoverBar({
         setRateOpen(false)
         setHoverStar(null)
       }}
-      className={`absolute right-2 top-2 z-20 flex flex-col items-end gap-1 transition-all duration-150 ${
+      className={`absolute right-2 z-20 flex items-end gap-1 ${aboveFooter ? 'bottom-9 flex-col-reverse' : 'top-2 flex-col'} transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-spring)] ${
         rateOpen
-          ? 'opacity-100 pointer-events-auto translate-y-0'
-          : 'pointer-events-none translate-y-0.5 opacity-0 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:translate-y-0 group-focus-within:opacity-100'
+          ? 'opacity-100 pointer-events-auto'
+          : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100'
       }`}
     >
       <div className="weft-glass-float flex items-center gap-0.5 rounded-full p-0.5">
@@ -250,7 +252,7 @@ export function AssetCardHoverBar({
                   active ? 'text-[var(--star)]' : 'text-[var(--ink-3)]'
                 }`}
               >
-                <Star className={`h-3.5 w-3.5 transition-transform ${active ? 'scale-110 fill-current' : ''}`} />
+                <Star className={`h-3.5 w-3.5 transition-transform duration-[var(--dur-micro)] ease-[var(--ease-spring)] ${active ? 'scale-110 fill-current' : ''}`} />
               </button>
             )
           })}

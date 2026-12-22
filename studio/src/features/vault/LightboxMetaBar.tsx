@@ -5,13 +5,18 @@ interface LightboxMetaBarProps {
   asset: AssetDTO
   mediaKindLabel: string
   position: { index: number; total: number } | null
+  /** Docked in the shell stage: no traffic-light clearance (`weft-lightbox-meta`) is needed. */
+  docked?: boolean
 }
 
 /** Top-left Quick Look glass bar: position counter, title, pixel size and media kind (#16). */
-export function LightboxMetaBar({ asset, mediaKindLabel, position }: LightboxMetaBarProps) {
+export function LightboxMetaBar({ asset, mediaKindLabel, position, docked = false }: LightboxMetaBarProps) {
   const g = useGalleryT()
   return (
-    <div className="weft-glass absolute left-3 top-3 z-10 flex h-9 max-w-[calc(100%-132px)] items-center gap-2 rounded-[8px] px-2.5 text-[11px] text-[var(--ink)] md:max-w-[min(38vw,440px)]">
+    <div
+      data-testid="lightbox-meta-bar"
+      className={`${docked ? '' : 'weft-lightbox-meta '}weft-lightbox-bar weft-glass at-float weft-titlebar-nodrag absolute left-3 top-3 z-10 flex h-9 max-w-[calc(100%-132px)] items-center gap-2 rounded-[8px] px-2.5 text-[11px] text-[var(--ink)] md:max-w-[min(38vw,440px)]`}
+    >
       {position && (
         <span
           aria-label={g('lightbox.position', { index: position.index, total: position.total })}

@@ -38,12 +38,28 @@ LeftRail SHALL open with a 2×2 grid of pinned space tiles — All, Music, Build
 
 ### Requirement: M18-04 Collapsed-by-default inspector and Vault overview
 
-When no preference is stored, `weft-right-drawer-mode` SHALL default to `collapsed` so the gallery spans the stage, and stored `pinned` or `collapsed` values MUST be respected. Opening the inspector with no asset selected SHALL show `VaultOverviewPanel` — the current view's colour spectrum, a media-mix ring, quick tag chips and a drop-to-import zone — instead of a hint sentence.
+When no preference is stored, `weft-right-drawer-mode` SHALL default to `collapsed` so the gallery spans the stage, and stored `pinned` or `collapsed` values MUST be respected. Opening the inspector with no asset selected SHALL show `VaultOverviewPanel` — the full library’s colour spectrum, a segmented media mix, filterable tags and a drop-to-import zone — instead of a hint sentence.
 
 #### Scenario: Open the inspector with nothing selected
 
 - **WHEN** a creator with no stored drawer preference presses `⌘.` on `/library` without a selection
-- **THEN** `right-inspector` opens with `vault-overview-panel` showing the spectrum, media mix and top tags of the current view
+- **THEN** `right-inspector` opens with `vault-overview-panel` showing the spectrum, media mix and top tags of the full library
+
+#### Scenario: Inspect an asset while drafting
+
+- **WHEN** a creator selects a tile with an open sidebar
+- **THEN** the asset details appear and the session draft remains available
+- **AND** a locked Agent stays in front and offers an explicit attach action
+
+### Requirement: Compare assets across the workspace
+
+Studio SHALL open the same comparison picker from the library, batch actions and `/compare`. A valid comparison SHALL render as two selectable columns in both a thread and a canvas note. The renderer SHALL ignore supplied actions and URLs.
+
+#### Scenario: Reuse a comparison
+
+- **WHEN** the creator chooses a different pair, enables differences only and saves the reply to the canvas
+- **THEN** the saved note opens with that pair and filter and the complete set of alternatives
+- **AND** the original message is unchanged and CSV output includes only the visible pair and fields
 
 ### Requirement: M18-05 Command palette with live preview
 
@@ -81,6 +97,21 @@ Collapsed drawer handles SHALL behave as the Edge-peek pill defined by `studio-c
 
 - **WHEN** three toasts arrive within one second and the creator hovers the deck
 - **THEN** the deck expands into a list with `8px` gaps and no toast dismisses itself while hovered
+
+### Requirement: Studio shell motion and pointer feedback
+
+Studio SHALL use `cubic-bezier(0.16, 1, 0.3, 1)` for shell movement. Navigation indicators SHALL translate without animating dimensions. Page headers and bodies SHALL enter 40ms apart with an 8px rise, opacity and up to 4px blur. Virtualized rows MUST NOT replay page entry when scrolling.
+
+#### Scenario: Move across a card and a primary action
+
+- **WHEN** a mouse moves across an opted-in card and a primary button
+- **THEN** one pending animation frame updates local pointer variables, the surface and 1px rim follow the pointer, tilt stays within 2° per axis and the button face presses to 0.97 scale without moving its hit area
+- **AND** keyboard users can reach card actions independently of the card's activation surface
+
+#### Scenario: Reduce motion during navigation
+
+- **WHEN** the system requests reduced motion or the Studio preference is enabled
+- **THEN** navigation marks the current destination immediately and content stays readable without tilt, magnetic movement, shimmer or entrance motion
 
 ### Requirement: M18-09 Frameless editorial cards
 

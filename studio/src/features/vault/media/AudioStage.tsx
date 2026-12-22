@@ -133,7 +133,7 @@ export function AudioStage({ src, title, mime, durationMs }: AudioStageProps) {
   return (
     <div
       data-testid="media-stage-audio"
-      className="flex h-full w-full flex-col items-center justify-center bg-[var(--bg-canvas)] px-8 py-12"
+      className="flex h-full w-full flex-col items-center justify-center bg-[var(--bg-canvas)] px-8 pb-[max(3rem,var(--lightbox-bottom-clear,0px))] pt-12"
     >
       <div className="w-full max-w-2xl space-y-4 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] p-5">
         <div className="flex items-center justify-between gap-3">

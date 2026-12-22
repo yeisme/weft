@@ -1,38 +1,31 @@
-import { useState, type DragEvent } from 'react'
+import { useContext, useState, type DragEvent } from 'react'
+import { QueryClientContext } from '@tanstack/react-query'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   BarChart3,
   BookMarked,
   Clock,
-  Code2,
   Cpu,
-  Film,
-  Folder,
   FolderSearch,
-  Image as ImageIcon,
   Inbox,
   Layers,
   LayoutGrid,
+  ListChecks,
   Music,
   Tag,
-  Terminal,
 } from 'lucide-react'
-import type { CollectionDTO, VaultFacetsResponse } from '../api/types.gen'
+import type { CollectionDTO, ListAssetsResponse, VaultFacetsResponse } from '../api/types.gen'
+import { filterUnfiledSparkAssets, OPEN_INBOX_TRIAGE_EVENT } from '../features/vault/TriageCardDeck'
 import { localizeSmartFolderName, useI18n } from '../i18n'
+import { useGalleryCraftT } from '../i18n/galleryCraftCopy'
 import { useShellT } from '../i18n/m18ShellCopy'
 import { useMusicMobileT } from '../i18n/m17MusicMobileCopy'
 import { useProtoPlaybookT } from '../i18n/protoPlaybookCopy'
+import { queryKeys } from '../state/queryClient'
+import { LeftRailFolderTree } from './LeftRailFolderTree'
 import { LeftRailNavRow as NavRow, LeftRailSectionHeader } from './LeftRailNavRow'
 import { buildLibraryUrl, type LibraryUrlParams } from './router'
 import type { LeftRailSectionKey } from './useLeftRailSections'
-
-const MEDIA_KIND_ROWS = [
-  ['image', 'media.image', ImageIcon],
-  ['document', 'media.document', Code2],
-  ['video', 'media.video', Film],
-  ['audio', 'media.audio', Music],
-  ['interactive', 'media.interactive', Terminal],
-] as const
 
 const COLLAPSE_LIMIT = 6
 
@@ -45,9 +38,10 @@ export interface LeftRailGroupsProps {
   daemonReadonly: boolean
   openSections: Record<LeftRailSectionKey, boolean>
   onToggleSection: (key: LeftRailSectionKey) => void
-  onOpenSmartFolderModal: (opts: { kind: 'smart' | 'folder'; initialQuery?: string }) => void
+  onOpenSmartFolderModal: (opts: { kind: 'smart' | 'folder'; initialQuery?: string; parentId?: string }) => void
   onOpenContextMenu: (e: React.MouseEvent, item: CollectionDTO) => void
   onFolderDrop: (e: DragEvent, folderId: string, folderName: string) => void
+  onFolderMove?: (folderId: string, targetParentId: string) => void
 }
 
 export function LeftRailGroups({
@@ -62,33 +56,53 @@ export function LeftRailGroups({
   onOpenSmartFolderModal,
   onOpenContextMenu,
   onFolderDrop,
+  onFolderMove,
 }: LeftRailGroupsProps) {
   const { t } = useI18n()
+  const gc = useGalleryCraftT()
   const st = useShellT()
   const tm = useMusicMobileT()
   const pt = useProtoPlaybookT()
   const navigate = useNavigate()
   const location = useLocation()
-  const [dropFolderId, setDropFolderId] = useState<string | null>(null)
+  const queryClient = useContext(QueryClientContext)
   const [showAllSmart, setShowAllSmart] = useState(false)
-  const [showAllFolders, setShowAllFolders] = useState(false)
 
   const isLibrary = location.pathname === '/' || location.pathname === '/library'
   const q = urlParams.q ?? ''
+
+  const cachedAssetLists = queryClient?.getQueriesData<ListAssetsResponse>({
+    queryKey: queryKeys.vaultAssetsAll,
+  })
+  const cachedItems = cachedAssetLists?.flatMap(([, data]) => data?.items ?? []) ?? []
+  const uniqueCached = cachedItems.length > 0
+    ? Array.from(new Map(cachedItems.map((item) => [item.id, item])).values())
+    : []
+  const unfiledCount =
+    uniqueCached.length > 0
+      ? filterUnfiledSparkAssets(uniqueCached).length
+      : (facets?.by_stage?.spark ?? 0)
+
+  const handleOpenTriage = () => {
+    if (isLibrary && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(OPEN_INBOX_TRIAGE_EVENT))
+      return
+    }
+    navigate('/library?triage=1')
+  }
 
   const visibleSmart =
     showAllSmart || smartFolders.length <= COLLAPSE_LIMIT
       ? smartFolders
       : smartFolders.slice(0, COLLAPSE_LIMIT)
 
-  const visibleFolders =
-    showAllFolders || folders.length <= COLLAPSE_LIMIT
-      ? folders
-      : folders.slice(0, COLLAPSE_LIMIT)
-
-  const hasAssetDragPayload = (e: DragEvent) =>
-    e.dataTransfer.types.includes('application/x-weft-asset-ids') ||
-    e.dataTransfer.types.includes('application/x-weft-asset-id')
+  // A saved query, spark filter and recent sort can all match the same URL.
+  // Retain each filter's visual state while identifying a single visible destination.
+  const folderCurrent = openSections.folders && folders.some((folder) => folder.id === urlParams.folder)
+  const directQuery = openSections.workspace && q === 'stage:spark'
+  const smartCurrent = openSections.smart && q && !directQuery
+    ? visibleSmart.find((folder) => folder.query_expr === q)?.id
+    : undefined
 
   return (
     <>
@@ -104,9 +118,20 @@ export function LeftRailGroups({
               label={t('nav.sparks')}
               count={facets?.by_stage?.spark}
               active={isLibrary && q === 'stage:spark'}
+              current={isLibrary && q === 'stage:spark' && !folderCurrent}
               icon={<Inbox className="h-3.5 w-3.5" />}
               onClick={() => navigate(buildLibraryUrl({ q: 'stage:spark' }))}
             />
+            {!daemonReadonly && unfiledCount > 0 && (
+              <NavRow
+                testId="left-rail-triage-btn"
+                label={gc('triage.trigger')}
+                count={unfiledCount}
+                active={false}
+                icon={<ListChecks className="h-3.5 w-3.5" />}
+                onClick={handleOpenTriage}
+              />
+            )}
             <NavRow
               label={pt('nav.prototypes')}
               active={location.pathname.startsWith('/prototypes')}
@@ -122,6 +147,7 @@ export function LeftRailGroups({
             <NavRow
               label={t('nav.recent')}
               active={isLibrary && urlParams.sort === 'recent'}
+              current={isLibrary && urlParams.sort === 'recent' && !folderCurrent && !directQuery && !smartCurrent}
               icon={<Clock className="h-3.5 w-3.5" />}
               onClick={() => navigate(buildLibraryUrl({ sort: 'recent' }))}
             />
@@ -160,6 +186,7 @@ export function LeftRailGroups({
                   label={localizeSmartFolderName(sf, t)}
                   count={liveCount}
                   active={isLibrary && Boolean(expr) && q === expr}
+                  current={isLibrary && !folderCurrent && smartCurrent === sf.id}
                   icon={
                     sf.color ? (
                       <span
@@ -199,43 +226,17 @@ export function LeftRailGroups({
           onAdd={!daemonReadonly ? () => onOpenSmartFolderModal({ kind: 'folder' }) : undefined}
         />
         {openSections.folders && (
-          <div className="space-y-0.5">
-            {visibleFolders.map((folder) => (
-              <NavRow
-                key={folder.id}
-                testId={`left-rail-folder-${folder.id}`}
-                label={folder.name}
-                count={folder.item_count}
-                active={isLibrary && urlParams.folder === folder.id}
-                dropActive={dropFolderId === folder.id}
-                icon={<Folder className="h-3.5 w-3.5" />}
-                onClick={() => navigate(buildLibraryUrl({ folder: folder.id }))}
-                onContextMenu={(e) => onOpenContextMenu(e, folder)}
-                onDragOver={(e) => {
-                  if (daemonReadonly || !hasAssetDragPayload(e)) return
-                  e.preventDefault()
-                  e.dataTransfer.dropEffect = 'copy'
-                  setDropFolderId(folder.id)
-                }}
-                onDragLeave={() => setDropFolderId((id) => (id === folder.id ? null : id))}
-                onDrop={(e) => {
-                  setDropFolderId(null)
-                  onFolderDrop(e, folder.id, folder.name)
-                }}
-              />
-            ))}
-            {folders.length > COLLAPSE_LIMIT && (
-              <button
-                type="button"
-                onClick={() => setShowAllFolders((v) => !v)}
-                className="w-full px-2 py-1 text-left text-[11px] text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
-              >
-                {showAllFolders
-                  ? st('showFewerItems')
-                  : st('showAllItems', { count: folders.length })}
-              </button>
-            )}
-          </div>
+          <LeftRailFolderTree
+            folders={folders}
+            activeFolderId={urlParams.folder}
+            isLibrary={isLibrary}
+            daemonReadonly={daemonReadonly}
+            onSelectFolder={(folderId) => navigate(buildLibraryUrl({ folder: folderId }))}
+            onCreateSubfolder={(parentId) => onOpenSmartFolderModal({ kind: 'folder', parentId })}
+            onOpenContextMenu={onOpenContextMenu}
+            onFolderDrop={onFolderDrop}
+            onFolderMove={onFolderMove}
+          />
         )}
       </div>
 
@@ -262,28 +263,6 @@ export function LeftRailGroups({
                 active={active}
                 icon={icon}
                 onClick={() => navigate(path)}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div>
-        <LeftRailSectionHeader
-          label={t('nav.types')}
-          open={openSections.types}
-          onToggle={() => onToggleSection('types')}
-        />
-        {openSections.types && (
-          <div className="space-y-0.5">
-            {MEDIA_KIND_ROWS.map(([kind, labelKey, Icon]) => (
-              <NavRow
-                key={kind}
-                label={t(labelKey)}
-                count={facets?.by_media_kind?.[kind]}
-                active={isLibrary && q === `type:${kind}`}
-                icon={<Icon className="h-3.5 w-3.5" />}
-                onClick={() => navigate(buildLibraryUrl({ q: `type:${kind}` }))}
               />
             ))}
           </div>

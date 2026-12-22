@@ -1,3 +1,5 @@
+import { AgentModelField, ProviderFields } from './ModelSelect'
+import { supportsModel } from './agentTarget'
 import { Shield } from 'lucide-react'
 import type { AcpAgentKind, AcpSandboxMode } from '../../api/endpoints/acp'
 import type { RemoteAcpNodeDTO, RemoteEngineDTO } from '../../api/endpoints/remoteAcp'
@@ -14,6 +16,8 @@ export interface AgentFormState {
   kind: AcpAgentKind
   command: string
   argsText: string
+  model: string
+  providerId: string
   remoteNodeId: string
   engineId: string
   sandboxMode: AcpSandboxMode
@@ -30,6 +34,8 @@ export const EMPTY_AGENT_FORM: AgentFormState = {
   kind: 'headless_cli',
   command: '',
   argsText: '',
+  model: '',
+  providerId: '',
   remoteNodeId: '',
   engineId: 'claude-acp',
   sandboxMode: 'read_only',
@@ -63,7 +69,8 @@ export function AgentEditModal({
   onClose,
   onSubmit,
 }: AgentEditModalProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const zh = locale === 'zh-CN'
   const eligibleEngines = remoteEngines.filter((e) => !e.local_only_non_route)
   const onlineNodes = remoteNodes.filter((n) => n.state === 'online')
 
@@ -93,7 +100,7 @@ export function AgentEditModal({
             </label>
             <CustomSelect
               value={form.kind}
-              onChange={(v) => onChange((f) => ({ ...f, kind: v as AcpAgentKind }))}
+              onChange={(v) => onChange((f) => ({ ...f, kind: v as AcpAgentKind, model: '', providerId: '' }))}
               ariaLabel={t('agentMgr.fieldKind')}
               className="w-full"
               options={[
@@ -181,16 +188,25 @@ export function AgentEditModal({
             </div>
             <div>
               <label className="mb-1.5 block text-[11px] font-medium text-[var(--ink-2)]">
-                {t('agentMgr.fieldArgs')}
+                {zh ? '附加参数（JSON 字符串数组）' : 'Arguments (JSON string array)'}
               </label>
               <Input
                 mono
                 value={form.argsText}
                 onChange={(e) => onChange((f) => ({ ...f, argsText: e.target.value }))}
-                placeholder="-p --output-format stream-json"
+                aria-label={zh ? '附加参数' : 'Arguments'}
+                placeholder={'["-p","my prompt"]'}
               />
             </div>
           </div>
+        ) : null}
+
+        {form.kind === 'byok' ? (
+          <ProviderFields providerId={form.providerId} model={form.model}
+            onChange={(providerId, model) => onChange(f => ({ ...f, providerId, model }))} />
+        ) : supportsModel(form.kind, form.command) ? (
+          <AgentModelField agent={{ id: form.editingId ?? '', kind: form.kind, command: form.command }}
+            model={form.model} onChange={model => onChange(f => ({ ...f, model }))} />
         ) : null}
 
         {/* Collapsible Advanced Security Section */}

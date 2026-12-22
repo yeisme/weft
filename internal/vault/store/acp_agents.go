@@ -11,7 +11,7 @@ import (
 	"github.com/yeisme/weft/internal/domain"
 )
 
-const acpAgentCols = `id,slug,name,kind,command,args_json,workdir,sandbox_mode,max_concurrency,timeout_sec,allowed_dirs_json,env_allowlist_json,enabled,builtin,status,last_health_at,last_error,remote_node_id,engine_id,created_at,updated_at`
+const acpAgentCols = `id,slug,name,kind,command,args_json,workdir,sandbox_mode,max_concurrency,timeout_sec,allowed_dirs_json,env_allowlist_json,enabled,builtin,status,last_health_at,last_error,remote_node_id,engine_id,provider_id,model,created_at,updated_at`
 
 func scanACPAgent(sc rowScanner) (domain.ACPAgent, error) {
 	var a domain.ACPAgent
@@ -20,7 +20,7 @@ func scanACPAgent(sc rowScanner) (domain.ACPAgent, error) {
 	if err := sc.Scan(
 		&a.ID, &a.Slug, &a.Name, &kind, &a.Command, &argsRaw, &a.Workdir, &sandbox,
 		&a.MaxConcurrency, &a.TimeoutSec, &dirsRaw, &envRaw, &enabled, &builtin,
-		&a.Status, &a.LastHealthAt, &a.LastError, &a.RemoteNodeID, &a.EngineID, &created, &updated,
+		&a.Status, &a.LastHealthAt, &a.LastError, &a.RemoteNodeID, &a.EngineID, &a.ProviderID, &a.Model, &created, &updated,
 	); err != nil {
 		return domain.ACPAgent{}, err
 	}
@@ -76,6 +76,9 @@ func (s *Store) GetACPAgent(ctx context.Context, idOrSlug string) (domain.ACPAge
 
 func (s *Store) SaveACPAgent(ctx context.Context, a domain.ACPAgent) (domain.ACPAgent, error) {
 	if err := s.requireWritable(); err != nil {
+		return domain.ACPAgent{}, err
+	}
+	if err := domain.ValidateAgentTarget(a.ProviderID, a.Model); err != nil {
 		return domain.ACPAgent{}, err
 	}
 	a.Slug = strings.TrimSpace(a.Slug)
@@ -144,8 +147,8 @@ func (s *Store) SaveACPAgent(ctx context.Context, a domain.ACPAgent) (domain.ACP
 INSERT INTO acp_agents(
   id,slug,name,kind,command,args_json,workdir,sandbox_mode,max_concurrency,timeout_sec,
   allowed_dirs_json,env_allowlist_json,enabled,builtin,status,last_health_at,last_error,
-  remote_node_id,engine_id,created_at,updated_at
-) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+  remote_node_id,engine_id,provider_id,model,created_at,updated_at
+) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(id) DO UPDATE SET
   slug=excluded.slug,name=excluded.name,kind=excluded.kind,command=excluded.command,
   args_json=excluded.args_json,workdir=excluded.workdir,sandbox_mode=excluded.sandbox_mode,
@@ -153,10 +156,10 @@ ON CONFLICT(id) DO UPDATE SET
   allowed_dirs_json=excluded.allowed_dirs_json,env_allowlist_json=excluded.env_allowlist_json,
   enabled=excluded.enabled,status=excluded.status,last_health_at=excluded.last_health_at,
   last_error=excluded.last_error,remote_node_id=excluded.remote_node_id,
-  engine_id=excluded.engine_id,updated_at=excluded.updated_at`,
+  engine_id=excluded.engine_id,provider_id=excluded.provider_id,model=excluded.model,updated_at=excluded.updated_at`,
 			a.ID, a.Slug, a.Name, string(a.Kind), a.Command, string(argsJSON), a.Workdir, string(a.SandboxMode),
 			a.MaxConcurrency, a.TimeoutSec, string(dirsJSON), string(envJSON), enabledInt, builtinInt,
-			a.Status, a.LastHealthAt, a.LastError, a.RemoteNodeID, a.EngineID, formatTime(a.CreatedAt), formatTime(a.UpdatedAt),
+			a.Status, a.LastHealthAt, a.LastError, a.RemoteNodeID, a.EngineID, a.ProviderID, a.Model, formatTime(a.CreatedAt), formatTime(a.UpdatedAt),
 		)
 		if err != nil {
 			return domain.WrapError(domain.ErrInvalidArgument, "duplicate agent slug or invalid fields", err)
@@ -198,13 +201,13 @@ func (s *Store) DeleteACPAgent(ctx context.Context, id string) error {
 	})
 }
 
-const agentSessionCols = `id,agent_id,agent_slug,title,status,asset_ids_json,project_id,query,locale,headless,created_at,updated_at`
+const agentSessionCols = `id,agent_id,agent_slug,title,status,asset_ids_json,project_id,query,locale,headless,provider_id,model,target_hash,created_at,updated_at`
 
 func scanAgentSession(sc rowScanner) (domain.AgentSession, error) {
 	var s domain.AgentSession
 	var assetRaw, cr, up string
 	var headless int
-	if err := sc.Scan(&s.ID, &s.AgentID, &s.AgentSlug, &s.Title, &s.Status, &assetRaw, &s.ProjectID, &s.Query, &s.Locale, &headless, &cr, &up); err != nil {
+	if err := sc.Scan(&s.ID, &s.AgentID, &s.AgentSlug, &s.Title, &s.Status, &assetRaw, &s.ProjectID, &s.Query, &s.Locale, &headless, &s.ProviderID, &s.Model, &s.TargetHash, &cr, &up); err != nil {
 		return domain.AgentSession{}, err
 	}
 	_ = json.Unmarshal([]byte(assetRaw), &s.AssetIDs)
@@ -219,6 +222,9 @@ func scanAgentSession(sc rowScanner) (domain.AgentSession, error) {
 
 func (s *Store) CreateAgentSession(ctx context.Context, sess domain.AgentSession) (domain.AgentSession, error) {
 	if err := s.requireWritable(); err != nil {
+		return domain.AgentSession{}, err
+	}
+	if err := domain.ValidateAgentTarget(sess.ProviderID, sess.Model); err != nil {
 		return domain.AgentSession{}, err
 	}
 	now := time.Now().UTC()
@@ -244,10 +250,10 @@ func (s *Store) CreateAgentSession(ctx context.Context, sess domain.AgentSession
 		headlessInt = 1
 	}
 	_, err := s.db.ExecContext(ctx, `
-INSERT INTO agent_sessions(id,agent_id,agent_slug,title,status,asset_ids_json,project_id,query,locale,headless,created_at,updated_at)
-VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+INSERT INTO agent_sessions(id,agent_id,agent_slug,title,status,asset_ids_json,project_id,query,locale,headless,provider_id,model,target_hash,created_at,updated_at)
+VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		sess.ID, sess.AgentID, sess.AgentSlug, sess.Title, sess.Status, string(assetJSON),
-		sess.ProjectID, sess.Query, sess.Locale, headlessInt, formatTime(sess.CreatedAt), formatTime(sess.UpdatedAt),
+		sess.ProjectID, sess.Query, sess.Locale, headlessInt, sess.ProviderID, sess.Model, sess.TargetHash, formatTime(sess.CreatedAt), formatTime(sess.UpdatedAt),
 	)
 	if err != nil {
 		return domain.AgentSession{}, err
@@ -305,15 +311,15 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sess domain.AgentSession
 		headlessInt = 1
 	}
 	_, err := s.db.ExecContext(ctx, `
-UPDATE agent_sessions SET title=?, status=?, asset_ids_json=?, project_id=?, query=?, locale=?, headless=?, updated_at=? WHERE id=?`,
-		sess.Title, sess.Status, string(assetJSON), sess.ProjectID, sess.Query, sess.Locale, headlessInt, formatTime(time.Now().UTC()), sess.ID,
+UPDATE agent_sessions SET agent_id=?, agent_slug=?, provider_id=?, model=?, target_hash=?, title=?, status=?, asset_ids_json=?, project_id=?, query=?, locale=?, headless=?, updated_at=? WHERE id=?`,
+		sess.AgentID, sess.AgentSlug, sess.ProviderID, sess.Model, sess.TargetHash, sess.Title, sess.Status, string(assetJSON), sess.ProjectID, sess.Query, sess.Locale, headlessInt, formatTime(time.Now().UTC()), sess.ID,
 	)
 	return err
 }
 
 func (s *Store) ListAgentMessages(ctx context.Context, sessionID string) ([]domain.AgentMessage, error) {
 	rows, err := s.db.QueryContext(ctx, `
-SELECT m.id,m.session_id,m.role,m.content_markdown,m.tool_name,m.status,m.duration_ms,m.provider_mode,m.proposals_json,m.run_id,m.created_at,COALESCE(r.tool_calls_json,'[]')
+SELECT m.id,m.session_id,m.role,m.content_markdown,m.tool_name,m.status,m.duration_ms,m.provider_mode,m.agent_id,m.provider_id,m.model,m.proposals_json,m.run_id,m.created_at,COALESCE(r.tool_calls_json,'[]')
 FROM agent_messages m
 LEFT JOIN agent_runs r ON r.id = m.run_id AND m.run_id != ''
 WHERE m.session_id=? ORDER BY m.created_at ASC, m.id ASC`, sessionID)
@@ -325,7 +331,7 @@ WHERE m.session_id=? ORDER BY m.created_at ASC, m.id ASC`, sessionID)
 	for rows.Next() {
 		var m domain.AgentMessage
 		var propsRaw, callsRaw, cr string
-		if err := rows.Scan(&m.ID, &m.SessionID, &m.Role, &m.ContentMarkdown, &m.ToolName, &m.Status, &m.DurationMS, &m.ProviderMode, &propsRaw, &m.RunID, &cr, &callsRaw); err != nil {
+		if err := rows.Scan(&m.ID, &m.SessionID, &m.Role, &m.ContentMarkdown, &m.ToolName, &m.Status, &m.DurationMS, &m.ProviderMode, &m.AgentID, &m.ProviderID, &m.Model, &propsRaw, &m.RunID, &cr, &callsRaw); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(propsRaw), &m.Proposals)
@@ -357,9 +363,9 @@ func (s *Store) AppendAgentMessage(ctx context.Context, m domain.AgentMessage) (
 	}
 	propsJSON, _ := json.Marshal(m.Proposals)
 	_, err := s.db.ExecContext(ctx, `
-INSERT INTO agent_messages(id,session_id,role,content_markdown,tool_name,status,duration_ms,provider_mode,proposals_json,run_id,created_at)
-VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
-		m.ID, m.SessionID, m.Role, m.ContentMarkdown, m.ToolName, m.Status, m.DurationMS, m.ProviderMode, string(propsJSON), m.RunID, formatTime(m.CreatedAt),
+INSERT INTO agent_messages(id,session_id,role,content_markdown,tool_name,status,duration_ms,provider_mode,agent_id,provider_id,model,proposals_json,run_id,created_at)
+VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		m.ID, m.SessionID, m.Role, m.ContentMarkdown, m.ToolName, m.Status, m.DurationMS, m.ProviderMode, m.AgentID, m.ProviderID, m.Model, string(propsJSON), m.RunID, formatTime(m.CreatedAt),
 	)
 	if err != nil {
 		return domain.AgentMessage{}, err

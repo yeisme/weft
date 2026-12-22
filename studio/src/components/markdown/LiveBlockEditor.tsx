@@ -1,6 +1,53 @@
+import type { HTMLAttributes, ReactNode } from 'react'
 import { Check, PenLine } from 'lucide-react'
 import { useMdBuildT } from '../../i18n/mdBuildCopy'
+import { LiveBlockGutter, type BlockAction } from './LiveBlockGutter'
+import { blockRowSpacingClass, classifyLiveBlock, gutterTopOffsetClass } from './liveBlockLayout'
 import { MarkdownEditorOverlays } from './MarkdownSlashMenu'
+
+/** Aligns an active editing block with the exact `flex items-start` gutter column used by rendered blocks. */
+export function LiveActiveBlockRow({
+  draft,
+  index,
+  isFirstVisible,
+  readOnly,
+  pinned,
+  canMoveUp,
+  canMoveDown,
+  onAction,
+  handleProps,
+  children,
+}: {
+  draft: string
+  index: number
+  isFirstVisible: boolean
+  readOnly: boolean
+  pinned: boolean
+  canMoveUp: boolean
+  canMoveDown: boolean
+  onAction: (action: BlockAction) => void
+  handleProps: HTMLAttributes<HTMLButtonElement>
+  children: ReactNode
+}) {
+  const kind = classifyLiveBlock(draft)
+  return (
+    <div className={`group/blk relative flex items-start ${blockRowSpacingClass(kind, isFirstVisible)}`}>
+      {!readOnly && (
+        <LiveBlockGutter
+          index={index}
+          pinned={pinned}
+          active
+          offsetClass={gutterTopOffsetClass(kind)}
+          canMoveUp={canMoveUp}
+          canMoveDown={canMoveDown}
+          onAction={onAction}
+          handleProps={handleProps}
+        />
+      )}
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
+  )
+}
 
 /**
  * The Markdown SOURCE surface of the active block: the raw textarea with its hint row, "Done" button
@@ -42,7 +89,7 @@ export function LiveBlockEditor({
     <div
       data-testid={`live-md-active-${testSuffix}`}
       data-surface="source"
-      className="my-1.5 rounded-[11px] border border-[var(--line-strong)] bg-[var(--bg-surface)] px-3.5 py-2.5 shadow-xs transition-all"
+      className="rounded-[11px] border border-[var(--line-strong)] bg-[var(--bg-surface)] px-3.5 py-2.5 shadow-[var(--shadow-card)]"
     >
       <textarea
         ref={textareaRef}

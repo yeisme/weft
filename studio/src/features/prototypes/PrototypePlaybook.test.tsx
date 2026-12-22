@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as aiApi from '../../api/endpoints/ai'
 import * as playbookApi from '../../api/endpoints/playbook'
 import * as protoApi from '../../api/endpoints/prototypes'
 import { useUIStore } from '../../state/ui'
@@ -9,6 +10,14 @@ import { AgentThreadBubble } from '../ai/AgentThreadBubble'
 import { PlaybookPage } from '../playbook/PlaybookPage'
 import { PrototypesPage } from './PrototypesPage'
 import { PrototypeWorkbenchPage } from './PrototypeWorkbenchPage'
+
+vi.mock('../../api/endpoints/ai', async () => {
+  const actual = await vi.importActual<typeof aiApi>('../../api/endpoints/ai')
+  return {
+    ...actual,
+    listProviders: vi.fn(),
+  }
+})
 
 vi.mock('../../api/endpoints/prototypes', async () => {
   const actual = await vi.importActual<typeof protoApi>('../../api/endpoints/prototypes')
@@ -21,6 +30,9 @@ vi.mock('../../api/endpoints/prototypes', async () => {
     listPrototypeAnnotations: vi.fn(),
     listScreenRevisions: vi.fn(),
     getScreenRevisionDiff: vi.fn(),
+    getScreenObservation: vi.fn(),
+    reportScreenObservation: vi.fn(),
+    editPrototypeScreen: vi.fn(),
     critiquePrototypeScreen: vi.fn(),
     exportPrototypeHandoff: vi.fn(),
   }
@@ -49,6 +61,18 @@ function wrap(ui: React.ReactNode, initialEntries: string[] = ['/']) {
       <MemoryRouter initialEntries={initialEntries}>{ui}</MemoryRouter>
     </QueryClientProvider>,
   )
+}
+
+/**
+ * jsdom has no layout, so the workbench (which sizes its panes from its own measured width, not the
+ * window) is told how wide it is. Only the workbench root reports a width; everything else keeps
+ * jsdom's all-zero rect.
+ */
+function mockWorkbenchWidth(width: number) {
+  return vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const w = this.getAttribute('data-testid') === 'prototype-workbench' ? width : 0
+    return { width: w, height: 0, top: 0, left: 0, right: w, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect
+  })
 }
 
 const sampleDS: protoApi.DesignSystemDTO = {
@@ -115,6 +139,7 @@ const sampleProto: protoApi.PrototypeDTO = {
 describe('Prototype Studio & Designer Playbook UI', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(aiApi.listProviders).mockResolvedValue({ items: [] })
     vi.mocked(protoApi.listDesignSystems).mockResolvedValue({ items: [sampleDS], total: 1 })
     vi.mocked(protoApi.listPrototypes).mockResolvedValue({ items: [sampleProto], total: 1 })
     vi.mocked(protoApi.getPrototype).mockResolvedValue(sampleProto)
@@ -127,10 +152,58 @@ describe('Prototype Studio & Designer Playbook UI', () => {
     })
     vi.mocked(protoApi.listPrototypeAnnotations).mockResolvedValue({ items: [], total: 0 })
     vi.mocked(protoApi.listScreenRevisions).mockResolvedValue({ items: [], total: 0 })
+    vi.mocked(protoApi.getScreenObservation).mockResolvedValue({
+      prototype_id: 'prt_1',
+      screen_id: 'scr_1',
+      screen_title: 'Overview',
+      screen_slug: 'overview',
+      revision: 1,
+      static_summary: {
+        html_bytes: 120,
+        has_viewport_meta: true,
+        uses_design_tokens: true,
+        external_script_count: 0,
+        external_style_count: 0,
+        image_count: 0,
+        missing_alt_count: 0,
+        unlabeled_button_count: 0,
+        tweaks_count: 1,
+      },
+      critique: { mode: 'deterministic', composite: 9.5, scores: {}, issues: [], evaluated_at: '2026-12-16T00:00:00Z' },
+    })
+    vi.mocked(protoApi.reportScreenObservation).mockImplementation(async (_pid, _sid, obs) => ({
+      prototype_id: 'prt_1',
+      screen_id: 'scr_1',
+      screen_title: 'Overview',
+      screen_slug: 'overview',
+      revision: 1,
+      live_observation: obs,
+      static_summary: {
+        html_bytes: 120,
+        has_viewport_meta: true,
+        uses_design_tokens: true,
+        external_script_count: 0,
+        external_style_count: 0,
+        image_count: 0,
+        missing_alt_count: 0,
+        unlabeled_button_count: 0,
+        tweaks_count: 1,
+      },
+      critique: { mode: 'observed_live', composite: 9.5, scores: {}, issues: [], evaluated_at: '2026-12-16T00:00:00Z' },
+    }))
+    vi.mocked(protoApi.editPrototypeScreen).mockResolvedValue({
+      screen: { ...sampleProto.screens![0], revision: 2 },
+      resolved_annotations: 0,
+      mode: 'offline_surgical',
+    })
     vi.mocked(protoApi.exportPrototypeHandoff).mockResolvedValue({
       prototype_id: 'prt_1',
       title: 'SaaS Pricing Flow',
-      files: { 'PROTOTYPE.md': '# SaaS Pricing Flow', 'DESIGN.md': '# Swiss Paper' },
+      files: {
+        'PROTOTYPE.md': '# SaaS Pricing Flow',
+        'DESIGN.md': '# Swiss Paper',
+        'screens/01-overview.html': '<!doctype html><html><body><h1>Overview</h1></body></html>',
+      },
     })
 
     vi.mocked(playbookApi.listPatternCards).mockResolvedValue({
@@ -385,5 +458,214 @@ describe('Prototype Studio & Designer Playbook UI', () => {
     expect(timeline.textContent).toContain('1 tool')
     fireEvent.click(timeline.querySelector('button')!)
     expect(screen.getByTestId('agent-tool-step-weft_search').textContent).toContain('14ms')
+  })
+
+  it('supports collapsible rails, Visual Block Kit insertion, engine indicator, live DOM dimensions (never 0x0), and standalone HTML download', async () => {
+    // 1. A 1000px workbench (medium layout) collapses the ScreenTreeRail into a header screen picker;
+    //    both rails still toggle. The layout follows the measured workbench width, not the window.
+    const widthSpy = mockWorkbenchWidth(1000)
+
+    // Simulate zero-dim backend observation first to verify 0x0 is never displayed
+    vi.mocked(protoApi.getScreenObservation).mockResolvedValueOnce({
+      prototype_id: 'prt_1',
+      screen_id: 'scr_1',
+      screen_title: 'Overview',
+      screen_slug: 'overview',
+      revision: 1,
+      live_observation: {
+        viewport_width: 0,
+        viewport_height: 0,
+        scroll_width: 0,
+        scroll_height: 0,
+        horizontal_overflow: false,
+        interactive_count: 1,
+      },
+      static_summary: {
+        html_bytes: 120,
+        has_viewport_meta: true,
+        uses_design_tokens: true,
+        external_script_count: 0,
+        external_style_count: 0,
+        image_count: 0,
+        missing_alt_count: 0,
+        unlabeled_button_count: 0,
+        tweaks_count: 1,
+      },
+      critique: { mode: 'deterministic', composite: 9.5, scores: {}, issues: [], evaluated_at: '2026-12-16T00:00:00Z' },
+    })
+
+    wrap(
+      <Routes>
+        <Route path="/prototypes/:id" element={<PrototypeWorkbenchPage />} />
+        <Route path="/ai" element={<div data-testid="ai-settings-page">AI Settings</div>} />
+      </Routes>,
+      ['/prototypes/prt_1'],
+    )
+
+    const iframe = await waitFor(() => screen.getByTestId('proto-sandbox-iframe') as HTMLIFrameElement)
+
+    // Left screen rail starts collapsed in the medium layout (the header carries a screen picker
+    // instead), inspector is open
+    expect(screen.getByTestId('prototype-workbench').getAttribute('data-layout')).toBe('medium')
+    expect(screen.queryByTestId('proto-screen-rail')).toBeNull()
+    expect(screen.getByTestId('proto-screen-picker')).toBeTruthy()
+    expect(screen.getByTestId('proto-inspector')).toBeTruthy()
+    expect(screen.getByTestId('proto-inspector-resizer')).toBeTruthy()
+
+    // Never shows 0x0 — shows Sampling/采样中 until real non-zero telemetry arrives
+    const zeroDims = await waitFor(() => screen.getByTestId('proto-live-dims'))
+    expect(zeroDims.textContent).not.toContain('0×0')
+
+    // Emit live non-zero DOM observation from sandbox iframe -> Inspector updates immediately
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          source: iframe.contentWindow,
+          data: {
+            nonce: 'nonce-123',
+            type: 'weft:proto:observation',
+            observation: {
+              viewport_width: 960,
+              viewport_height: 683,
+              scroll_width: 960,
+              scroll_height: 683,
+              horizontal_overflow: false,
+              interactive_count: 4,
+            },
+          },
+        }),
+      )
+    })
+    await waitFor(() => expect(screen.getByTestId('proto-live-dims').textContent).toBe('960×683'))
+
+    // Expand left screen rail and collapse/expand inspector
+    fireEvent.click(screen.getByTestId('proto-toggle-screens-btn'))
+    await waitFor(() => expect(screen.getByTestId('proto-screen-rail')).toBeTruthy())
+    expect(screen.getByTestId('proto-screens-resizer')).toBeTruthy()
+
+    // Local engine indicator pill & banner appear when no provider is configured
+    expect(screen.getByTestId('proto-engine-pill').textContent).toMatch(/本地引擎|Local Engine/)
+    expect(screen.getByTestId('proto-engine-banner')).toBeTruthy()
+    expect(screen.getByTestId('proto-setup-ai-btn')).toBeTruthy()
+
+    // Visual Block Kit 1-click insertion triggers editPrototypeScreen immediately
+    fireEvent.click(screen.getByTestId('proto-block-kpi'))
+    await waitFor(() =>
+      expect(protoApi.editPrototypeScreen).toHaveBeenCalledWith(
+        'prt_1',
+        'scr_1',
+        expect.objectContaining({ apply_queued_pins: false }),
+      ),
+    )
+
+    // More menu preserves proto-pin-mode-btn cleanly accessible
+    fireEvent.click(screen.getByTestId('proto-more-menu-btn'))
+    await waitFor(() => expect(screen.getByTestId('proto-pin-mode-btn')).toBeTruthy())
+    fireEvent.click(screen.getByTestId('proto-pin-mode-btn'))
+
+    // Collapse inspector
+    fireEvent.click(screen.getByTestId('proto-toggle-inspector-btn'))
+    await waitFor(() => expect(screen.queryByTestId('proto-inspector')).toBeNull())
+
+    // Handoff modal -> Standalone HTML (.html) Blob download works
+    const createUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-html')
+    const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+    fireEvent.click(screen.getByTestId('proto-handoff-btn'))
+    const downloadBtn = await waitFor(() => screen.getByTestId('proto-download-html-btn'))
+    fireEvent.click(downloadBtn)
+    expect(createUrlSpy).toHaveBeenCalledTimes(1)
+    expect(clickSpy).toHaveBeenCalledTimes(1)
+    expect(revokeUrlSpy).toHaveBeenCalledWith('blob:mock-html')
+
+    createUrlSpy.mockRestore()
+    revokeUrlSpy.mockRestore()
+    clickSpy.mockRestore()
+    widthSpy.mockRestore()
+    cleanup()
+
+    // 2. Live AI engine indicator when a BYOK provider is configured
+    vi.mocked(aiApi.listProviders).mockResolvedValueOnce({
+      items: [
+        {
+          id: 'prv_1',
+          name: 'OpenAI',
+          kind: 'openai',
+          default_model: 'gpt-4.1',
+          enabled: true,
+          is_default: true,
+          has_api_key: true,
+          created_at: '2026-12-16T00:00:00Z',
+          updated_at: '2026-12-16T00:00:00Z',
+        },
+      ],
+    })
+    wrap(
+      <Routes>
+        <Route path="/prototypes/:id" element={<PrototypeWorkbenchPage />} />
+      </Routes>,
+      ['/prototypes/prt_1'],
+    )
+    await waitFor(() => expect(screen.getByTestId('proto-engine-pill').textContent).toContain('Live AI · gpt-4.1'))
+    expect(screen.getByTestId('proto-engine-banner').textContent).toContain('gpt-4.1')
+  })
+
+  it('follows the measured workbench width: wide shows three inline panes, narrow turns the inspector into a Tweaks sheet', async () => {
+    // Wide (>= 1100): screens rail | preview | inspector are all inline, no screen picker.
+    const wideSpy = mockWorkbenchWidth(1300)
+    wrap(
+      <Routes>
+        <Route path="/prototypes/:id" element={<PrototypeWorkbenchPage />} />
+      </Routes>,
+      ['/prototypes/prt_1'],
+    )
+    await waitFor(() => expect(screen.getByTestId('proto-sandbox-iframe')).toBeTruthy())
+    expect(screen.getByTestId('prototype-workbench').getAttribute('data-layout')).toBe('wide')
+    expect(screen.getByTestId('proto-screen-rail')).toBeTruthy()
+    expect(screen.getByTestId('proto-screens-resizer')).toBeTruthy()
+    expect(screen.getByTestId('proto-inspector-resizer')).toBeTruthy()
+    expect(screen.queryByTestId('proto-screen-picker')).toBeNull()
+    wideSpy.mockRestore()
+    cleanup()
+
+    // Narrow (< 760): the inspector starts closed and opens as an overlay sheet from the Tweaks button.
+    const narrowSpy = mockWorkbenchWidth(600)
+    wrap(
+      <Routes>
+        <Route path="/prototypes/:id" element={<PrototypeWorkbenchPage />} />
+      </Routes>,
+      ['/prototypes/prt_1'],
+    )
+    await waitFor(() => expect(screen.getByTestId('proto-sandbox-iframe')).toBeTruthy())
+    expect(screen.getByTestId('prototype-workbench').getAttribute('data-layout')).toBe('narrow')
+    expect(screen.queryByTestId('proto-inspector')).toBeNull()
+    expect(screen.queryByTestId('proto-screen-rail')).toBeNull()
+    expect(screen.getByTestId('proto-screen-picker')).toBeTruthy()
+
+    fireEvent.click(screen.getByTestId('proto-toggle-inspector-btn'))
+    await waitFor(() => expect(screen.getByTestId('proto-inspector-sheet')).toBeTruthy())
+    expect(screen.getByTestId('proto-inspector')).toBeTruthy()
+    expect(screen.queryByTestId('proto-inspector-resizer')).toBeNull()
+    expect(screen.getByTestId('proto-toggle-inspector-btn').getAttribute('aria-pressed')).toBe('true')
+
+    // The scrim dismisses the sheet, and so does Escape.
+    fireEvent.click(screen.getByTestId('proto-sheet-scrim'))
+    await waitFor(() => expect(screen.queryByTestId('proto-inspector-sheet')).toBeNull())
+    fireEvent.click(screen.getByTestId('proto-toggle-inspector-btn'))
+    await waitFor(() => expect(screen.getByTestId('proto-inspector-sheet')).toBeTruthy())
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByTestId('proto-inspector-sheet')).toBeNull())
+
+    // Opening the screens rail while the inspector sheet is up swaps sheets (they never stack),
+    // and choosing a screen from the rail sheet dismisses it.
+    fireEvent.click(screen.getByTestId('proto-toggle-inspector-btn'))
+    await waitFor(() => expect(screen.getByTestId('proto-inspector-sheet')).toBeTruthy())
+    fireEvent.click(screen.getByTestId('proto-toggle-screens-btn'))
+    await waitFor(() => expect(screen.getByTestId('proto-screens-sheet')).toBeTruthy())
+    expect(screen.queryByTestId('proto-inspector-sheet')).toBeNull()
+    fireEvent.click(screen.getByTestId('proto-screen-item-overview'))
+    await waitFor(() => expect(screen.queryByTestId('proto-screens-sheet')).toBeNull())
+    narrowSpy.mockRestore()
   })
 })

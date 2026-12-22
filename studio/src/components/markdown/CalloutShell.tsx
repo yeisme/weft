@@ -83,7 +83,7 @@ export function CalloutShell({
     return (
       <div
         data-testid={testId}
-        className={`weft-callout-shell relative my-2.5 overflow-hidden rounded-[var(--radius-control)] border border-[var(--line)] p-3 pl-4 text-xs leading-relaxed ${className}`}
+        className={`weft-callout-shell at-paper at-fold relative my-1.5 overflow-hidden rounded-[10px] border border-[var(--line)] p-3 pl-4 text-xs leading-relaxed shadow-[var(--shadow-card)] ${className}`}
         style={{ backgroundColor: `color-mix(in oklab, ${style.bg} 70%, var(--bg-surface))` }}
       >
         <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px]" style={{ backgroundColor: style.fg }} />
@@ -99,7 +99,7 @@ export function CalloutShell({
       data-testid={testId}
       data-collapsible="true"
       data-tone={tone}
-      className={`weft-callout-shell group relative my-2.5 overflow-hidden rounded-[var(--radius-control)] border border-[var(--line)] text-xs leading-relaxed ${className}`}
+      className={`weft-callout-shell at-paper at-fold group relative my-1.5 overflow-hidden rounded-[10px] border border-[var(--line)] text-xs leading-relaxed shadow-[var(--shadow-card)] ${className}`}
       style={{ backgroundColor: `color-mix(in oklab, ${style.bg} 70%, var(--bg-surface))` }}
     >
       <summary

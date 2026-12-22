@@ -1,32 +1,26 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ExternalLink } from 'lucide-react'
-import {
-  listTranslations,
-  translationQueryKeys,
-} from '../../api/endpoints/translate'
-import {
-  autoTagAsset,
-  deleteAsset,
-  formatTagLabel,
-  getAsset,
-  patchAsset,
-  refreshAssetUrl,
-  summarizeAsset,
-} from '../../api/endpoints/vault'
-import type { AssetDTO, AssetRights, AssetStage, QAStatus } from '../../api/types.gen'
+import { isWeftAPIError } from '../../api/client'
+import { listTranslations, translationQueryKeys } from '../../api/endpoints/translate'
+import { autoTagAsset, deleteAsset, formatTagLabel, getAsset, patchAsset, refreshAssetUrl, summarizeAsset } from '../../api/endpoints/vault'
+import { formatActionError } from '../../api/errorMessage'
+import type { AssetDTO, AssetRegionDTO, AssetRights, AssetStage, QAStatus } from '../../api/types.gen'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import type { BilingualViewMode } from '../../components/translation/BilingualBar'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { AssetDecisionSection } from '../ai/DecisionLensControls'
+import { upsertDecisionSectionInNote } from '../ai/decisionModels'
 import { AssetInspectorHeader } from './AssetInspectorHeader'
 import { AssetInspectorSpecCard } from './AssetInspectorSpecCard'
 import { AssetInspectorTags } from './AssetInspectorTags'
 import { AssetResearchSection } from './AssetResearchSection'
 import { AssetSimilarSection } from './AssetSimilarSection'
 import { InspectorNotesSection } from './InspectorNotesSection'
+import { AssetRegionsSection } from './media/AssetRegionsSection'
 import { useAssetInspectorDraft } from './useAssetInspectorDraft'
 
 const STAGES: readonly AssetStage[] = ['spark', 'curated', 'building', 'realized', 'monetized']
@@ -35,6 +29,10 @@ interface AssetInspectorProps {
   assetId: string | null
   initialAsset?: AssetDTO
   readOnly?: boolean
+  activeRegionId?: string | null
+  onFocusRegion?: (region: AssetRegionDTO) => void
+  onEnterRegionMode?: () => void
+  onAfterMentionRegion?: () => void
   onOpenLightbox?: (asset: AssetDTO) => void
   onFilterByTag?: (tag: string) => void
   onFilterByColor?: (hex: string) => void
@@ -44,15 +42,9 @@ interface AssetInspectorProps {
 }
 
 export function AssetInspector({
-  assetId,
-  initialAsset,
-  readOnly = false,
-  onOpenLightbox,
-  onFilterByTag,
-  onFilterByColor,
-  onSelectAsset,
-  onDeleted,
-  onUpdated,
+  assetId, initialAsset, readOnly = false, activeRegionId,
+  onFocusRegion, onEnterRegionMode, onAfterMentionRegion,
+  onOpenLightbox, onFilterByTag, onFilterByColor, onSelectAsset, onDeleted, onUpdated,
 }: AssetInspectorProps) {
   const { t } = useI18n()
   const qc = useQueryClient()
@@ -83,7 +75,13 @@ export function AssetInspector({
 
   if (!assetId || !asset) {
     return (
-      <div className="flex h-full flex-col items-center justify-center p-6 text-center text-xs leading-relaxed text-[var(--ink-3)]">{t('inspector.empty')}</div>
+      <div className="flex h-full flex-col items-center justify-center p-6 text-center text-xs leading-relaxed text-[var(--ink-2)]">
+        {!assetId ? t('inspector.empty') : assetQuery.isError ? (
+          <button type="button" className="cursor-pointer text-[var(--signal)] hover:underline" onClick={() => void assetQuery.refetch()}>
+            {t('nav.retryData')}
+          </button>
+        ) : <span role="status">{t('common.loading')}</span>}
+      </div>
     )
   }
 
@@ -96,7 +94,8 @@ export function AssetInspector({
     onUpdated?.(next)
   }
 
-  const reportError = () => pushToast({ tone: 'error', title: t('common.actionFailed') })
+  const reportError = (err?: unknown) =>
+    pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
 
   const savePatch = async (req: Parameters<typeof patchAsset>[1]) => {
     if (readOnly) return undefined
@@ -104,8 +103,19 @@ export function AssetInspector({
       const next = await patchAsset(asset.id, req, asset.etag)
       syncUpdated(next)
       return next
-    } catch {
-      reportError()
+    } catch (err) {
+      if (isWeftAPIError(err) && (err.status === 409 || err.status === 412)) {
+        try {
+          const fresh = await getAsset(asset.id)
+          const retried = await patchAsset(asset.id, req, fresh.etag ?? err.currentETag)
+          syncUpdated(retried)
+          return retried
+        } catch (retryErr) {
+          reportError(retryErr)
+          return undefined
+        }
+      }
+      reportError(err)
       return undefined
     }
   }
@@ -118,8 +128,8 @@ export function AssetInspector({
       const novel = res.suggested_tags.filter((tg) => !tagLabels.includes(tg))
       patch({ ...activeDraft, suggested: novel })
       if (novel.length === 0) pushToast({ tone: 'info', title: t('common.saved') })
-    } catch {
-      reportError()
+    } catch (err) {
+      reportError(err)
     } finally {
       setBusyAi(false)
     }
@@ -132,8 +142,8 @@ export function AssetInspector({
       const res = await summarizeAsset(asset.id, { apply: true })
       patch({ ...activeDraft, summary: res.summary })
       if (res.asset) syncUpdated(res.asset)
-    } catch {
-      reportError()
+    } catch (err) {
+      reportError(err)
     } finally {
       setBusyAi(false)
     }
@@ -145,11 +155,7 @@ export function AssetInspector({
     try {
       const res = await refreshAssetUrl(asset.id)
       if (res.asset) {
-        patch({
-          ...activeDraft,
-          title: res.asset.title,
-          summary: res.asset.summary ?? '',
-        })
+        patch({ ...activeDraft, title: res.asset.title, summary: res.asset.summary ?? '' })
         syncUpdated(res.asset)
       }
       pushToast({
@@ -157,8 +163,8 @@ export function AssetInspector({
         title: res.fetched ? t('inspector.refreshUrlDone') : t('inspector.refreshUrlOffline'),
         description: res.fetch_note || undefined,
       })
-    } catch {
-      reportError()
+    } catch (err) {
+      reportError(err)
     } finally {
       setBusyAi(false)
     }
@@ -175,8 +181,8 @@ export function AssetInspector({
       void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
       onDeleted?.(asset.id)
-    } catch {
-      reportError()
+    } catch (err) {
+      reportError(err)
     }
   }
 
@@ -187,45 +193,29 @@ export function AssetInspector({
   })()
 
   return (
-    <div data-testid="asset-inspector-details" className="h-full overflow-y-auto p-3.5 text-xs">
-      <AssetInspectorHeader
-        asset={asset}
-        titleDraft={activeDraft.title}
-        readOnly={readOnly}
-        confirmDel={activeDraft.confirmDel}
+    <div data-testid="asset-inspector-details" className="@container h-full overflow-y-auto p-3.5 text-xs text-[var(--ink)]">
+      <AssetInspectorHeader key={asset.id}
+        asset={asset} titleDraft={activeDraft.title} readOnly={readOnly} confirmDel={activeDraft.confirmDel}
         onTitleChange={(val) => patch({ title: val })}
         onTitleCommit={() => {
-          if (activeDraft.title.trim() && activeDraft.title !== asset.title) {
-            void savePatch({ title: activeDraft.title.trim() })
-          }
+          if (activeDraft.title.trim() && activeDraft.title !== asset.title) void savePatch({ title: activeDraft.title.trim() })
         }}
         onRate={(rating) => void savePatch({ rating })}
-        onOpenLightbox={onOpenLightbox}
-        onFilterByColor={onFilterByColor}
-        onDelete={() => void handleDelete()}
+        onOpenLightbox={onOpenLightbox} onFilterByColor={onFilterByColor} onDelete={() => void handleDelete()}
       />
 
       <AssetInspectorSpecCard asset={asset} />
 
+      <AssetRegionsSection
+        asset={asset} readOnly={readOnly} activeRegionId={activeRegionId}
+        onFocusRegion={onFocusRegion} onEnterRegionMode={onEnterRegionMode}
+        onOpenLightbox={onOpenLightbox} onAfterMentionRegion={onAfterMentionRegion}
+      />
+
       {/* Stage & Review */}
       <section className="border-b border-[var(--line)] py-3">
         <div className="mb-1.5 flex items-center justify-between">
-          <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
-            {t('inspector.stage')}
-          </span>
-          <CustomSelect
-            value={asset.qa_status}
-            disabled={readOnly}
-            onChange={(v) => void savePatch({ qa_status: v as QAStatus })}
-            variant="compact"
-            className="w-24"
-            ariaLabel={t('inspector.qaStatus')}
-            options={[
-              { value: 'approved', label: t('inspector.qaApproved') },
-              { value: 'pending', label: t('inspector.qaPending') },
-              { value: 'rejected', label: t('inspector.qaRejected') },
-            ]}
-          />
+          <span className="text-xs font-medium text-[var(--ink-2)]">{t('inspector.stage')}</span>
         </div>
         <div className="flex flex-wrap gap-1">
           {STAGES.map((st) => (
@@ -235,9 +225,9 @@ export function AssetInspector({
               aria-pressed={asset.stage === st}
               disabled={readOnly}
               onClick={() => void savePatch({ stage: st })}
-              className={`cursor-pointer rounded-[5px] px-2 py-1 text-[11px] transition-colors disabled:opacity-40 ${
+              className={`min-h-7 grow cursor-pointer rounded-[5px] px-1.5 py-1 text-[11px] disabled:opacity-40 ${
                 asset.stage === st
-                  ? 'bg-[var(--ink)] font-medium text-[var(--accent-fg)]'
+                  ? 'bg-[var(--signal)] font-medium text-[var(--signal-fg)]'
                   : 'bg-[var(--bg-well)] text-[var(--ink-2)] hover:text-[var(--ink)]'
               }`}
             >
@@ -246,16 +236,24 @@ export function AssetInspector({
           ))}
         </div>
         <div className="mt-2.5 flex items-center justify-between gap-2">
-          <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
-            {t('inspector.rightsLabel')}
-          </span>
+          <span className="text-xs font-medium text-[var(--ink-2)]">{t('inspector.qaStatus')}</span>
           <CustomSelect
-            value={asset.rights}
-            disabled={readOnly}
+            value={asset.qa_status} disabled={readOnly}
+            onChange={(v) => void savePatch({ qa_status: v as QAStatus })}
+            variant="compact" className="w-36" ariaLabel={t('inspector.qaStatus')}
+            options={[
+              { value: 'approved', label: t('inspector.qaApproved') },
+              { value: 'pending', label: t('inspector.qaPending') },
+              { value: 'rejected', label: t('inspector.qaRejected') },
+            ]}
+          />
+        </div>
+        <div className="mt-2.5 flex items-center justify-between gap-2">
+          <span className="text-xs font-medium text-[var(--ink-2)]">{t('inspector.rightsLabel')}</span>
+          <CustomSelect
+            value={asset.rights} disabled={readOnly}
             onChange={(v) => void savePatch({ rights: v as AssetRights })}
-            variant="compact"
-            className="w-36"
-            ariaLabel={t('inspector.rightsLabel')}
+            variant="compact" className="w-36" ariaLabel={t('inspector.rightsLabel')}
             options={[
               { value: 'user-private', label: t('inspector.rightsPrivate') },
               { value: 'internal', label: t('inspector.rightsInternal') },
@@ -268,6 +266,7 @@ export function AssetInspector({
 
       <AssetInspectorTags
         assetId={asset.id}
+        collectionIds={asset.collection_ids}
         tagLabels={tagLabels}
         suggestedTags={activeDraft.suggested}
         readOnly={readOnly}
@@ -307,27 +306,27 @@ export function AssetInspector({
         onRefreshUrl={asset.source_url ? () => void handleRefreshUrl() : undefined}
       />
 
-      <AssetResearchSection asset={asset} readOnly={readOnly} />
-      <AssetSimilarSection
-        assetId={asset.id}
-        currentAsset={asset}
+      <AssetDecisionSection
+        asset={asset}
         readOnly={readOnly}
-        onSelectAsset={(id) => (onSelectAsset ? onSelectAsset(id) : setSelectedAssetId(id))}
-        onSyncedTags={syncUpdated}
+        onApplySuggestions={async (nextTags, nextStage) => {
+          const next = await savePatch({ tags: [...new Set([...tagLabels, ...nextTags])], stage: nextStage })
+          if (next) pushToast({ tone: 'success', title: t('common.applied') })
+        }}
+        onApplyDecision={async ({ tags: nextTags, stage: nextStage, rating, summaryMarkdown }) => {
+          const note = upsertDecisionSectionInNote(activeDraft.note || asset.note, summaryMarkdown)
+          const next = await savePatch({ tags: [...new Set([...tagLabels, ...nextTags])], stage: nextStage, rating, note })
+          if (next) { patch({ note }); pushToast({ tone: 'success', title: t('common.applied') }) }
+        }}
       />
+      <AssetResearchSection asset={asset} readOnly={readOnly} />
+      <AssetSimilarSection assetId={asset.id} currentAsset={asset} readOnly={readOnly} onSelectAsset={(id) => (onSelectAsset ? onSelectAsset(id) : setSelectedAssetId(id))} onSyncedTags={syncUpdated} />
 
       {/* Source & Timestamps */}
       <section className="space-y-1.5 pt-3 text-[11px] text-[var(--ink-2)]">
         {asset.source_url && (
-          <button
-            type="button"
-            onClick={() => {
-              void host.openExternal(asset.source_url!).catch(() => {
-                pushToast({ tone: 'error', title: t('common.actionFailed') })
-              })
-            }}
-            className="flex w-full cursor-pointer items-center gap-1.5 truncate text-left text-[var(--signal)] hover:underline"
-          >
+          <button type="button" onClick={() => void host.openExternal(asset.source_url!).catch(reportError)}
+            className="flex w-full cursor-pointer items-center gap-1.5 truncate text-left text-[var(--signal)] hover:underline">
             <ExternalLink className="h-3 w-3 shrink-0" />
             <span className="truncate">{asset.source_url}</span>
           </button>

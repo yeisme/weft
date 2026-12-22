@@ -11,6 +11,16 @@ import { BilingualBar, type BilingualViewMode } from '../../components/translati
 import { useCraftT } from '../../i18n/craftCopy'
 import { useCraftT as useM18CraftT } from '../../i18n/m18CraftCopy'
 import { useI18n } from '../../i18n'
+import { useElementWidth } from '../../components/ui/useElementWidth'
+
+/**
+ * Source and translation sit side by side once the grid is this wide (two panes of ~378px). The
+ * grid is measured with a ResizeObserver rather than made a CSS container: `WeftMarkdown` renders
+ * `position: fixed` popovers (live block gutter, asset preview), and a container could become their
+ * containing block in some engines. The lightbox pane also sits beside the right drawer, so the
+ * window width says nothing about the room the grid has.
+ */
+export const BILINGUAL_SPLIT_MIN_WIDTH = 768
 
 interface LightboxDocumentPaneProps {
   asset: AssetDTO
@@ -31,6 +41,7 @@ export function LightboxDocumentPane({
   const { locale } = useI18n()
   const { ct } = useCraftT()
   const m18t = useM18CraftT()
+  const [gridRef, gridWidth] = useElementWidth<HTMLDivElement>()
   const translationsQuery = useQuery({
     queryKey: translationQueryKeys.entity('asset', asset.id),
     queryFn: ({ signal }) => listTranslations('asset', asset.id, signal),
@@ -62,13 +73,14 @@ export function LightboxDocumentPane({
     .filter(Boolean)
     .join('\n\n')
   const targetLabel = targetLocale === 'zh-CN' ? '中文' : 'English'
+  const splitPanes = bilingualView === 'bilingual' && gridWidth >= BILINGUAL_SPLIT_MIN_WIDTH
   const paneClass =
     'flex min-h-0 flex-col overflow-hidden rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)]'
   const headClass =
     'flex items-center justify-between border-b border-[var(--line)] bg-[var(--bg-rail)] px-3 py-1.5 text-[10px] font-medium text-[var(--ink-2)]'
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[var(--bg-canvas)] px-6 pb-16 pt-16 max-md:px-3 max-md:pt-14">
+    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[var(--bg-canvas)] px-6 pb-[max(4rem,var(--lightbox-bottom-clear,0px))] pt-16 max-md:px-3 max-md:pt-14">
       <div className="weft-glass absolute left-1/2 top-3 z-10 w-max max-w-[calc(100%-260px)] -translate-x-1/2 rounded-[8px] px-2 py-1 max-md:left-3 max-md:top-[52px] max-md:max-w-[calc(100%-24px)] max-md:translate-x-0">
         <BilingualBar
           entityType="asset"
@@ -84,8 +96,10 @@ export function LightboxDocumentPane({
       </div>
 
       <div
+        ref={gridRef}
+        data-testid="lightbox-document-grid"
         className={`mx-auto grid min-h-0 w-full max-w-5xl flex-1 gap-3 overflow-hidden ${
-          bilingualView === 'bilingual' ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1'
+          splitPanes ? 'grid-cols-2' : 'grid-cols-1'
         }`}
       >
         {bilingualView === 'bilingual' && (

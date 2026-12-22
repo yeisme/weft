@@ -27,10 +27,15 @@ interface LightboxChromeProps {
   onQuickRate?: (asset: AssetDTO, rating: number) => Promise<void> | void
   onOpenQr?: () => void
   onOpenAdjust?: () => void
+  /**
+   * The lightbox sits inside the shell stage (below the window title bar), so it needs neither the
+   * drag band nor the traffic-light / caption-button clearance of the full-window overlay.
+   */
+  docked?: boolean
 }
 
 const glassBtn =
-  'weft-glass cursor-pointer rounded-[8px] text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)]'
+  'weft-glass at-float cursor-pointer rounded-[8px] text-[var(--ink)] transition-colors hover:bg-[var(--bg-hover)]'
 
 /** Icon-only glass control: one localized accessible name plus the shared Tooltip. */
 function ChromeButton({
@@ -87,6 +92,7 @@ export function LightboxChrome({
   onQuickRate,
   onOpenQr,
   onOpenAdjust,
+  docked = false,
 }: LightboxChromeProps) {
   const g = useGalleryT()
   const v = useM20VaultT()
@@ -95,10 +101,22 @@ export function LightboxChrome({
 
   return (
     <>
-      <LightboxMetaBar asset={asset} mediaKindLabel={mediaKindLabel} position={position} />
+      {/* Invisible top drag band so desktop users can reposition the window in full-window Lightbox mode. */}
+      {!docked && (
+        <div
+          aria-hidden="true"
+          data-testid="lightbox-top-drag-strip"
+          className="weft-titlebar-drag absolute inset-x-0 top-0 z-[5] h-9"
+        />
+      )}
+
+      <LightboxMetaBar asset={asset} mediaKindLabel={mediaKindLabel} position={position} docked={docked} />
 
       {/* Top-right controls */}
-      <div className="absolute right-3 top-3 z-10 flex items-center gap-1">
+      <div
+        data-testid="lightbox-actions-bar"
+        className={`${docked ? '' : 'weft-lightbox-actions '}weft-titlebar-nodrag absolute right-3 top-3 z-10 flex items-center gap-1`}
+      >
         {onOpenAdjust && (
           <ChromeButton label={v('adjust.trigger')} testId="lightbox-adjust-btn" onClick={onOpenAdjust} className={chromeBtn}>
             <SlidersHorizontal className="h-3.5 w-3.5" />

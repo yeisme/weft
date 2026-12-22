@@ -74,9 +74,9 @@ export function WeftMarkdownCodeBlock({ code, language }: WeftMarkdownCodeBlockP
   return (
     <div
       data-testid="weft-code-block"
-      className="my-2.5 overflow-hidden rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)]"
+      className="weft-code-stage at-paper my-1.5 overflow-hidden rounded-[10px] border border-[var(--line)] bg-[var(--code-stage,var(--bg-surface))] shadow-[var(--shadow-card)]"
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-[var(--line)] bg-[var(--bg-rail)] px-2.5 py-1 text-[11px]">
+      <div className="weft-code-toolbar flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-[var(--line)] bg-[var(--bg-rail)] px-2.5 py-1 text-[11px]">
         <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--ink-2)]">
           {isDiagram && <GitBranch className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />}
           <span>{isDiagram ? `${t('markdown.diagramLabel')} · ${normalizedLang}` : normalizedLang || 'text'}</span>

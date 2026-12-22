@@ -33,7 +33,7 @@ export function AiDockJobsTab({
   const pushToast = useUIStore((s) => s.pushToast)
 
   return (
-    <div data-testid="ai-dock-jobs" className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+    <div data-testid="ai-dock-jobs" className="at-paper min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
       {sessionsUnavailable ? (
         <EmptyState
           variant="error"

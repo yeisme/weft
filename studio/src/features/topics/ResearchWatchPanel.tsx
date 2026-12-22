@@ -279,18 +279,20 @@ export function ResearchWatchPanel({
           className="rounded-[12px] bg-[var(--bg-canvas)]/70"
         />
       ) : (
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-          {watches.map((watch) => (
-            <ResearchWatchItemCard
-              key={watch.id}
-              watch={watch}
-              isRunning={runningWatchId === watch.id || watch.last_status === 'running'}
-              readOnly={readOnly}
-              onRunNow={(w) => void handleRunNow(w)}
-              onToggleEnabled={(w) => void handleToggleEnabled(w)}
-              onEdit={(w) => setModalState({ open: true, watch: w })}
-            />
-          ))}
+        <div className="@container">
+          <div className="grid grid-cols-1 gap-3 @2xl:grid-cols-2">
+            {watches.map((watch) => (
+              <ResearchWatchItemCard
+                key={watch.id}
+                watch={watch}
+                isRunning={runningWatchId === watch.id || watch.last_status === 'running'}
+                readOnly={readOnly}
+                onRunNow={(w) => void handleRunNow(w)}
+                onToggleEnabled={(w) => void handleToggleEnabled(w)}
+                onEdit={(w) => setModalState({ open: true, watch: w })}
+              />
+            ))}
+          </div>
         </div>
       )}
 

@@ -47,29 +47,40 @@ func installSyncJournal(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	if installed != 0 {
+		var regionTrig int
+		if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE name='sync_asset_region_insert'").Scan(&regionTrig); err != nil {
+			return err
+		}
+		if regionTrig != 0 {
+			return tx.Commit()
+		}
+		assetSchema := syncEntities[0]
+		if _, err = tx.ExecContext(ctx, "DROP VIEW IF EXISTS sync_view_asset"); err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, buildSyncViewSQL(assetSchema)); err != nil {
+			return err
+		}
+		for _, item := range []struct{ action, id string }{{"INSERT", "NEW.asset_id"}, {"DELETE", "OLD.asset_id"}, {"UPDATE", "NEW.asset_id"}} {
+			q := buildSyncTriggerSQL(assetSchema, "sync_view_asset", item.action, "asset_regions", item.id, "region_"+strings.ToLower(item.action))
+			if _, err = tx.ExecContext(ctx, q); err != nil {
+				return fmt.Errorf("install asset region journal: %w", err)
+			}
+		}
 		return tx.Commit()
 	}
 	for _, s := range syncEntities {
-		pairs := []string{}
-		for _, col := range strings.Fields(s.columns) {
-			pairs = append(pairs, "'"+col+"',"+col)
-		}
-		where := ""
-		if s.kind == "asset" {
-			pairs = append(pairs, "'tags',json((SELECT json_group_array(json_object('ns',ns,'value',value) ORDER BY ns,value) FROM asset_tags WHERE asset_id=assets.id))")
-			where = " WHERE deleted_at IS NULL"
-		}
-		if s.kind == "project" {
-			pairs = append(pairs, "'assets',json((SELECT json_group_array(json_object('asset_id',asset_id,'role',role,'position',position) ORDER BY asset_id) FROM project_assets WHERE project_id=creator_projects.id))")
-		}
 		view := "sync_view_" + s.kind
-		if _, err = tx.ExecContext(ctx, "CREATE VIEW "+view+" AS SELECT id,json_object("+strings.Join(pairs, ",")+") AS fields FROM "+s.table+where); err != nil {
+		if _, err = tx.ExecContext(ctx, buildSyncViewSQL(s)); err != nil {
 			return err
 		}
 		triggers := []struct{ action, table, id, suffix string }{{"INSERT", s.table, "NEW.id", "insert"}, {"UPDATE", s.table, "NEW.id", "update"}, {"DELETE", s.table, "OLD.id", "delete"}}
 		if s.kind == "asset" {
 			for _, item := range []struct{ action, id string }{{"INSERT", "NEW.asset_id"}, {"DELETE", "OLD.asset_id"}, {"UPDATE", "NEW.asset_id"}} {
 				triggers = append(triggers, struct{ action, table, id, suffix string }{item.action, "asset_tags", item.id, "tag_" + strings.ToLower(item.action)})
+			}
+			for _, item := range []struct{ action, id string }{{"INSERT", "NEW.asset_id"}, {"DELETE", "OLD.asset_id"}, {"UPDATE", "NEW.asset_id"}} {
+				triggers = append(triggers, struct{ action, table, id, suffix string }{item.action, "asset_regions", item.id, "region_" + strings.ToLower(item.action)})
 			}
 		}
 		if s.kind == "project" {
@@ -78,17 +89,7 @@ func installSyncJournal(ctx context.Context, db *sql.DB) error {
 			}
 		}
 		for _, t := range triggers {
-			fields := "(SELECT fields FROM " + view + " WHERE id=" + t.id + ")"
-			prev := " FROM sync_oplog WHERE accepted=1 AND entity_kind='" + s.kind + "' AND entity_id=" + t.id + " ORDER BY seq DESC LIMIT 1)"
-			hashes := "'[]'"
-			if s.kind == "asset" {
-				hashes = "CASE WHEN " + fields + " IS NULL THEN '[]' ELSE json_array(json_extract(" + fields + ",'$.blob_sha256')) END"
-			}
-			q := fmt.Sprintf(`CREATE TRIGGER sync_%s_%s AFTER %s ON %s
-WHEN (SELECT capture_paused FROM sync_devices WHERE id='local')=0 AND COALESCE(%s,'null')<>COALESCE((SELECT fields_json%s,'null')
-BEGIN %s
-INSERT INTO sync_oplog(op_id,entity_kind,entity_id,op_type,device_id,hlc,base_hlc,base_fields_json,fields_json,blob_hashes_json,created_at)
-SELECT lower(hex(randomblob(16))),'%s',%s,CASE WHEN %s IS NULL THEN 'delete' ELSE 'upsert' END,device_id,last_hlc,COALESCE((SELECT hlc%s,''),COALESCE((SELECT fields_json%s,'null'),COALESCE(%s,'null'),%s,strftime('%%Y-%%m-%%dT%%H:%%M:%%fZ','now') FROM sync_devices WHERE id='local'; END`, s.kind, t.suffix, t.action, t.table, fields, prev, tickSQL, s.kind, t.id, fields, prev, prev, fields, hashes)
+			q := buildSyncTriggerSQL(s, view, t.action, t.table, t.id, t.suffix)
 			if _, err = tx.ExecContext(ctx, q); err != nil {
 				return fmt.Errorf("install %s journal: %w", s.kind, err)
 			}
@@ -99,6 +100,38 @@ SELECT lower(hex(randomblob(16))),'%s',%s,CASE WHEN %s IS NULL THEN 'delete' ELS
 		}
 	}
 	return tx.Commit()
+}
+
+func buildSyncViewSQL(s entitySchema) string {
+	pairs := []string{}
+	for _, col := range strings.Fields(s.columns) {
+		pairs = append(pairs, "'"+col+"',"+col)
+	}
+	where := ""
+	if s.kind == "asset" {
+		pairs = append(pairs, "'tags',json((SELECT json_group_array(json_object('ns',ns,'value',value) ORDER BY ns,value) FROM asset_tags WHERE asset_id=assets.id))")
+		pairs = append(pairs, "'regions',json((SELECT json_group_array(json_object('id',id,'kind',kind,'x',x,'y',y,'w',w,'h',h,'label',label,'note',note,'color_hex',color_hex,'tags_json',tags_json,'linked_ref',linked_ref) ORDER BY created_at,id) FROM asset_regions WHERE asset_id=assets.id AND deleted_at IS NULL))")
+		where = " WHERE deleted_at IS NULL"
+	}
+	if s.kind == "project" {
+		pairs = append(pairs, "'assets',json((SELECT json_group_array(json_object('asset_id',asset_id,'role',role,'position',position) ORDER BY asset_id) FROM project_assets WHERE project_id=creator_projects.id))")
+	}
+	return "CREATE VIEW sync_view_" + s.kind + " AS SELECT id,json_object(" + strings.Join(pairs, ",") + ") AS fields FROM " + s.table + where
+}
+
+func buildSyncTriggerSQL(s entitySchema, view, action, table, idExpr, suffix string) string {
+	fields := "(SELECT fields FROM " + view + " WHERE id=" + idExpr + ")"
+	prev := " FROM sync_oplog WHERE accepted=1 AND entity_kind='" + s.kind + "' AND entity_id=" + idExpr + " ORDER BY seq DESC LIMIT 1)"
+	hashes := "'[]'"
+	if s.kind == "asset" {
+		hashes = "CASE WHEN " + fields + " IS NULL THEN '[]' ELSE json_array(json_extract(" + fields + ",'$.blob_sha256')) END"
+	}
+	return fmt.Sprintf(`CREATE TRIGGER sync_%s_%s AFTER %s ON %s
+WHEN (SELECT capture_paused FROM sync_devices WHERE id='local')=0 AND COALESCE(%s,'null')<>COALESCE((SELECT fields_json%s,'null')
+BEGIN %s
+INSERT INTO sync_oplog(op_id,entity_kind,entity_id,op_type,device_id,hlc,base_hlc,base_fields_json,fields_json,blob_hashes_json,created_at)
+SELECT lower(hex(randomblob(16))),'%s',%s,CASE WHEN %s IS NULL THEN 'delete' ELSE 'upsert' END,device_id,last_hlc,COALESCE((SELECT hlc%s,''),COALESCE((SELECT fields_json%s,'null'),COALESCE(%s,'null'),%s,strftime('%%Y-%%m-%%dT%%H:%%M:%%fZ','now') FROM sync_devices WHERE id='local'; END`,
+		s.kind, suffix, action, table, fields, prev, tickSQL, s.kind, idExpr, fields, prev, prev, fields, hashes)
 }
 func SyncSnapshot(ctx context.Context, tx *sql.Tx, kind, id string) (map[string]any, error) {
 	s, err := schemaFor(kind)
@@ -155,6 +188,7 @@ func ApplySyncSnapshot(ctx context.Context, tx *sql.Tx, kind, id string, f map[s
 	}
 	if kind == "asset" {
 		allowed["tags"] = true
+		allowed["regions"] = true
 		updates = append(updates, "deleted_at=NULL", "revision=revision+1")
 	}
 	if kind == "project" {
@@ -215,8 +249,78 @@ func ApplySyncSnapshot(ctx context.Context, tx *sql.Tx, kind, id string, f map[s
 			return err
 		}
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO asset_fts(rowid,title,note,tags) SELECT rowid,title,trim(note||' '||summary||' '||excerpt),? FROM assets WHERE id=?", formatTagsForFTS(tags), id)
-	return err
+	if _, err = tx.ExecContext(ctx, "INSERT INTO asset_fts(rowid,title,note,tags) SELECT rowid,title,trim(note||' '||summary||' '||excerpt),? FROM assets WHERE id=?", formatTagsForFTS(tags), id); err != nil {
+		return err
+	}
+	if rawRegions, hasRegions := f["regions"]; hasRegions && rawRegions != nil {
+		if _, err = tx.ExecContext(ctx, "DELETE FROM asset_regions WHERE asset_id=?", id); err != nil {
+			return err
+		}
+		var regions []struct {
+			ID        string  `json:"id"`
+			Kind      string  `json:"kind"`
+			X         float64 `json:"x"`
+			Y         float64 `json:"y"`
+			W         float64 `json:"w"`
+			H         float64 `json:"h"`
+			Label     string  `json:"label"`
+			Note      string  `json:"note"`
+			ColorHex  string  `json:"color_hex"`
+			TagsJSON  string  `json:"tags_json"`
+			LinkedRef string  `json:"linked_ref"`
+		}
+		rdata, err := json.Marshal(rawRegions)
+		if err != nil {
+			return err
+		}
+		if err = json.Unmarshal(rdata, &regions); err != nil {
+			return invalidIdentity("invalid sync regions")
+		}
+		ts := stamp()
+		for _, rg := range regions {
+			rk := domain.AssetRegionKind(rg.Kind)
+			if rk == "" {
+				rk = domain.RegionKindRect
+			}
+			if rk == domain.RegionKindPin {
+				rg.W, rg.H = 0, 0
+			}
+			if err = domain.ValidateRegionGeometry(rk, rg.X, rg.Y, rg.W, rg.H); err != nil {
+				return err
+			}
+			normHex, ok := domain.NormalizeColorHex(rg.ColorHex)
+			if !ok {
+				return invalidIdentity("invalid sync region color")
+			}
+			linkedRef, err := validateRegionLinkedRef(rg.LinkedRef)
+			if err != nil {
+				return err
+			}
+			tagsJSON := strings.TrimSpace(rg.TagsJSON)
+			if tagsJSON == "" {
+				tagsJSON = "[]"
+			}
+			var parsedTags []string
+			if err = json.Unmarshal([]byte(tagsJSON), &parsedTags); err != nil {
+				return invalidIdentity("invalid sync region tags")
+			}
+			normTags, err := normalizeRegionTags(parsedTags)
+			if err != nil {
+				return err
+			}
+			rid := strings.TrimSpace(rg.ID)
+			if rid == "" {
+				rid = NewAssetRegionID()
+			}
+			if _, err = tx.ExecContext(ctx,
+				`INSERT INTO asset_regions(id,asset_id,kind,x,y,w,h,label,note,color_hex,tags_json,linked_ref,revision,created_at,updated_at,deleted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,NULL)`,
+				rid, id, string(rk), rg.X, rg.Y, rg.W, rg.H, strings.TrimSpace(rg.Label), strings.TrimSpace(rg.Note), normHex, marshalRegionTags(normTags), linkedRef, ts, ts,
+			); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 const opColumns = "seq,op_id,entity_kind,entity_id,op_type,device_id,user_id,hlc,base_hlc,fields_json,base_fields_json,blob_hashes_json,created_at"

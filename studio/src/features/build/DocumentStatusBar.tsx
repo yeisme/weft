@@ -9,12 +9,9 @@ import type { SaveState } from './useProjectDraft'
 
 /**
  * #31 Document status micro-bar. Every segment is a button: "chars" toggles the outline rail,
- * "backlinks" toggles the backlinks bar. Reading time is hidden on phones.
- *
- * - `<768px`: a quiet full-width hairline footer strip in normal flex flow (directly below the
- *   editor, which is `min-h-0 flex-1 overflow-y-auto`), so it never covers the document.
- * - `≥768px`: the floating bottom-right pill, positioned cleanly above the bottom-centered
- *   FloatingAgentBar (`md:bottom-[4.5rem]`) so they never collide at 1024px–1440px.
+ * "backlinks" toggles the backlinks panel. Anchored as a quiet integrated metadata row directly
+ * beneath the document header inside the reading measure, so it never collides with the centered
+ * `FloatingAgentBar` or obscures bottom lines of the document at any viewport width.
  */
 export function DocumentStatusBar({
   doc,
@@ -74,15 +71,16 @@ export function DocumentStatusBar({
   const saveLabel = saveState === 'saving' ? dt('statusSaving') : saveState === 'dirty' ? dt('statusUnsaved') : dt('statusSaved')
   const dotClass = saveState === 'dirty' ? 'bg-[var(--star)]' : saveState === 'saving' ? 'bg-[var(--signal)] animate-pulse' : 'bg-[var(--ok)]'
 
-  // Phones get a 44px touch target; desktop keeps the quiet 20px pill.
-  const seg = 'inline-flex h-5 items-center gap-1 rounded-[var(--radius-chip)] px-1.5 text-[11px] text-[var(--ink-3)] tabular-nums transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer max-md:h-11 max-md:min-w-11 max-md:justify-center'
+  // Phones get generous tap height; desktop keeps a quiet 22px editorial metadata strip.
+  const seg = 'inline-flex h-5 items-center gap-1 rounded-[var(--radius-chip)] px-1.5 text-[11px] text-[var(--ink-3)] tabular-nums transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer max-md:h-9 max-md:min-w-9 max-md:justify-center'
 
   return (
-    <div
-      data-testid="md-status-bar"
-      data-save-state={saveState}
-      className="flex w-full max-w-full shrink-0 items-center justify-between gap-1 border-t border-[var(--line)] bg-[var(--bg-surface)]/95 px-3 py-1.5 md:mx-0 md:my-0 md:w-fit md:shrink md:flex-wrap md:justify-start md:rounded-full md:border md:border-[var(--line)] md:px-1.5 md:py-0.5 md:shadow-xs md:backdrop-blur-sm md:absolute md:right-4 md:bottom-[4.5rem] md:z-10"
-    >
+    <div className="weft-doc-measure mx-auto w-full max-w-[820px] shrink-0 px-6">
+      <div
+        data-testid="md-status-bar"
+        data-save-state={saveState}
+        className="flex w-full flex-wrap items-center gap-x-1 gap-y-1 border-b border-[var(--line)]/80 py-1.5 text-[11px]"
+      >
       <button type="button" data-testid="md-status-chars" aria-pressed={outlineOpen} title={dt('statusToggleOutline')} onClick={onToggleOutline} className={`${seg} shrink-0`}>
         <ListTree className="h-3 w-3" />
         <span>{unitLabel}</span>
@@ -103,7 +101,7 @@ export function DocumentStatusBar({
             role="dialog"
             aria-label={mt('stats.detailsTitle')}
             data-testid="md-status-details-popover"
-            className="weft-glass-float absolute bottom-7 right-0 z-30 w-52 rounded-[10px] border border-[var(--line-strong)] p-2.5 shadow-[var(--shadow-float)]"
+            className="weft-glass-float absolute top-7 left-0 z-30 w-52 rounded-[10px] border border-[var(--line-strong)] p-2.5 shadow-[var(--shadow-float)]"
           >
             <div className="mb-1.5 border-b border-[var(--line)] pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
               {mt('stats.detailsTitle')}
@@ -169,10 +167,11 @@ export function DocumentStatusBar({
         <span>{backlinkLabel}</span>
       </button>
       <span aria-hidden="true" className="text-[var(--line-strong)]">·</span>
-      <span data-testid="md-status-save" className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-1 text-[11px] text-[var(--ink-3)]">
+      <span data-testid="md-status-save" className="ml-auto inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-1 text-[11px] text-[var(--ink-3)]">
         <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${dotClass}`} />
         {saveLabel}
       </span>
+      </div>
     </div>
   )
 }

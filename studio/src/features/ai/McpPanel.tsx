@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Check, Copy, Play, Terminal } from 'lucide-react'
 import { callMcpJsonRpc, getMCPStatus } from '../../api/endpoints/mcp'
+import { formatActionError } from '../../api/errorMessage'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
@@ -118,8 +119,8 @@ export function McpPanel() {
       setTimeout(() => {
         setCopiedId((curr) => (curr === card.id ? null : curr))
       }, 1800)
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     }
   }
 
@@ -130,17 +131,22 @@ export function McpPanel() {
       const { response, latencyMs } = await callMcpJsonRpc(rpcMethod, parsed)
       setRpcMs(latencyMs)
       setRpcOutput(JSON.stringify(response, null, 2))
-    } catch {
-      setRpcOutput(t('common.actionFailed'))
+    } catch (err) {
+      const formatted = formatActionError(err, t('common.actionFailed'))
+      setRpcMs(null)
+      setRpcOutput(formatted.description ? `${formatted.title}: ${formatted.description}` : formatted.title)
     } finally {
       setRunning(false)
     }
   }
 
   return (
-    <div className="space-y-5 text-xs">
+    <div className="l8-ai-mcp-root space-y-5 text-xs">
       {/* 5 Visual MCP Client One-Click Config Cards */}
-      <div className="space-y-3">
+      {/* Leaf container: the card columns follow the page column (window - rails - drawer), not the
+          window. A card needs ~220px (monogram + name + format badge + 10px JSON preview), so two
+          columns from 448px and three from 672px. */}
+      <div className="@container space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="font-semibold text-[var(--ink)]">{t('ai.mcpClients')}</div>
@@ -171,7 +177,7 @@ export function McpPanel() {
 
         <div
           data-testid="mcp-client-cards"
-          className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3"
+          className="grid grid-cols-1 gap-3 @md:grid-cols-2 @2xl:grid-cols-3"
         >
           {MCP_CLIENT_CARDS.map((card) => {
             const configText = resolveCardConfig(card)
@@ -189,8 +195,10 @@ export function McpPanel() {
                         {card.monogram}
                       </span>
                       <div className="min-w-0">
-                        <div className="truncate font-semibold text-[var(--ink)]">{card.name}</div>
-                        <div className="truncate font-mono text-[10px] text-[var(--ink-3)]">
+                        <div className="truncate font-semibold text-[var(--ink)]" title={card.name}>
+                          {card.name}
+                        </div>
+                        <div className="truncate font-mono text-[10px] text-[var(--ink-3)]" title={card.configPath}>
                           {card.configPath}
                         </div>
                       </div>
@@ -200,7 +208,7 @@ export function McpPanel() {
                     </Badge>
                   </div>
 
-                  <pre className="max-h-24 overflow-auto rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] p-2.5 font-mono text-[10px] leading-relaxed text-[var(--ink-2)]">
+                  <pre className="l8-mcp-code-well max-h-24 overflow-auto rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] p-2.5 font-mono text-[10px] leading-relaxed text-[var(--ink-2)]">
                     {configText}
                   </pre>
                 </div>
@@ -221,8 +229,8 @@ export function McpPanel() {
         </div>
       </div>
 
-      {/* MCP 2.0 Tools Catalog */}
-      <div className="rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
+      {/* MCP 2.0 Tools Catalog: two columns once each tool row (name + description + badge) has ~256px */}
+      <div className="@container rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
         <div className="flex items-center gap-2 border-b border-[var(--line)] px-4 py-2.5 font-semibold text-[var(--ink)]">
           <Terminal className="h-3.5 w-3.5 text-[var(--ink-2)]" />
           <span>{t('ai.mcpTools', { count: status ? status.tool_count ?? tools.length : 0 })}</span>
@@ -232,7 +240,7 @@ export function McpPanel() {
             {t('ai.dataUnavailable')}
           </div>
         ) : (
-          <div className="grid grid-cols-1 divide-y divide-[var(--line)] md:grid-cols-2 md:divide-x">
+          <div className="grid grid-cols-1 divide-y divide-[var(--line)] @lg:grid-cols-2 @lg:divide-x">
             {tools.map((tool) => (
               <div key={tool.name} className="flex items-start justify-between gap-2 px-4 py-2.5">
                 <div className="min-w-0">

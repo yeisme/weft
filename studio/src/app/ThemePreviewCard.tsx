@@ -27,7 +27,7 @@ export function ThemePreviewCard({
       data-testid={`theme-option-${themeId}`}
       onClick={() => onSelect(themeId)}
       onKeyDown={onKeyDown}
-      className={`group flex flex-col items-center gap-1.5 rounded-[var(--radius-control,10px)] p-1 text-center transition-colors duration-[var(--dur-micro)] cursor-pointer ${
+      className={`group at-press ${selected ? 'at-stack' : ''} flex flex-col items-center gap-1.5 rounded-[var(--radius-control,10px)] p-1 text-center transition-colors duration-[var(--dur-micro)] cursor-pointer ${
         selected
           ? 'bg-[var(--bg-active)] text-[var(--ink)]'
           : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
@@ -35,7 +35,7 @@ export function ThemePreviewCard({
     >
       <span
         data-theme={themeId}
-        className={`relative flex h-10 w-14 flex-col justify-between overflow-hidden rounded-[var(--radius-control-sm,8px)] border bg-[var(--bg-canvas)] p-1.5 shadow-2xs transition-shadow ${
+        className={`at-paper relative flex h-10 w-14 flex-col justify-between overflow-hidden rounded-[var(--radius-control-sm,8px)] border bg-[var(--bg-canvas)] p-1.5 shadow-2xs transition-shadow ${
           selected
             ? 'border-[var(--focus-ring)] ring-2 ring-[var(--focus-ring)]'
             : 'border-[var(--line-strong)]'

@@ -3,6 +3,8 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strconv"
@@ -22,6 +24,8 @@ func missing(msg string) error { return domain.NewError(domain.ErrNotFound, msg)
 func (s *Server) registerAgentAndSkillRoutes() {
 	m := s.mux
 	m.HandleFunc("GET /api/v1/agent/providers", s.agentProviders)
+	m.HandleFunc("GET /api/v1/agent/providers/{id}/models", s.providerModels)
+	m.HandleFunc("POST /api/v1/agent/providers:models", s.providerModelsPreview)
 	m.HandleFunc("POST /api/v1/agent/providers", s.agentProviders)
 	m.HandleFunc("PATCH /api/v1/agent/providers/{id}", s.agentProviders)
 	m.HandleFunc("DELETE /api/v1/agent/providers/{id}", s.agentProviders)
@@ -329,6 +333,210 @@ func (s *Server) handleAgentRunAction(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, apitypes.ApplyProposalResponse{Run: toSkillRunDTO(run), AppliedProposalID: req.ProposalID, ChangeID: chgID, Message: msg})
 }
 
+func (s *Server) handleGetAgentSessionStatus(w http.ResponseWriter, r *http.Request) {
+	if s.acpMgr == nil {
+		writeErrorCode(w, domain.ErrDaemonRequired, "acp manager unavailable", nil)
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		writeErrorCode(w, domain.ErrInvalidArgument, "session id is required", nil)
+		return
+	}
+	res, err := s.acpMgr.GetSessionStatus(r.Context(), id)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleCancelAgentSessionRun(w http.ResponseWriter, r *http.Request) {
+	if s.acpMgr == nil {
+		writeErrorCode(w, domain.ErrDaemonRequired, "acp manager unavailable", nil)
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		writeErrorCode(w, domain.ErrInvalidArgument, "session id is required", nil)
+		return
+	}
+	res, _, err := s.acpMgr.CancelSessionRun(r.Context(), id)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleAgentSessionMessages(w http.ResponseWriter, r *http.Request) {
+	if s.acpMgr == nil {
+		writeErrorCode(w, domain.ErrDaemonRequired, "acp manager unavailable", nil)
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		writeErrorCode(w, domain.ErrInvalidArgument, "session id is required", nil)
+		return
+	}
+	var body struct {
+		apitypes.AgentPromptRequest
+		Content string `json:"content,omitempty"`
+		Stream  bool   `json:"stream,omitempty"`
+	}
+	if !decodeOrErr(w, r, &body) {
+		return
+	}
+	req := body.AgentPromptRequest
+	if strings.TrimSpace(req.Prompt) == "" && strings.TrimSpace(body.Content) != "" {
+		req.Prompt = body.Content
+	}
+	if strings.TrimSpace(req.Locale) == "" {
+		req.Locale = requestLocale(r)
+	}
+
+	wantsSSE := strings.Contains(strings.ToLower(r.Header.Get("Accept")), "text/event-stream") ||
+		strings.EqualFold(r.URL.Query().Get("stream"), "true") ||
+		body.Stream
+	if !wantsSSE {
+		turn, err := s.acpMgr.Submit(r.Context(), id, req, nil)
+		if err != nil && turn.Message == nil {
+			WriteError(w, err)
+			return
+		}
+		out := apitypes.AgentPromptResponse{
+			Session:     toAgentSessionDTO(turn.Session),
+			TurnID:      turn.TurnID,
+			RunID:       turn.RunID,
+			Queued:      turn.Queued,
+			QueuedCount: turn.QueuedCount,
+		}
+		if turn.Message != nil {
+			mDTO := toAgentMessageDTO(*turn.Message)
+			out.Message = &mDTO
+			if mDTO.RunID != "" {
+				out.RunID = mDTO.RunID
+			}
+		}
+		status := http.StatusOK
+		if turn.Async {
+			status = http.StatusAccepted
+		}
+		WriteJSON(w, status, out)
+		return
+	}
+
+	if s.hub == nil {
+		writeErrorCode(w, domain.ErrDaemonRequired, "event stream unavailable", nil)
+		return
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeErrorCode(w, domain.ErrInternal, "streaming unsupported", nil)
+		return
+	}
+	sub, err := s.hub.Subscribe(r.Context(), 0)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	defer sub.Cancel()
+
+	req.Async = true
+	turn, err := s.acpMgr.Submit(r.Context(), id, req, nil)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.WriteString(w, ": connected\n\n")
+	flusher.Flush()
+
+	writeSSE := func(eventName string, payload map[string]any) {
+		raw, _ := json.Marshal(payload)
+		_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", eventName, raw)
+		flusher.Flush()
+	}
+
+	ticker := time.NewTicker(s.sseHeartbeat)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-ticker.C:
+			_, _ = io.WriteString(w, ": keepalive\n\n")
+			flusher.Flush()
+		case ev, open := <-sub.Events:
+			if !open {
+				return
+			}
+			if ev.Type != domain.EventAgentChunk && ev.Type != domain.EventAgentStatus {
+				continue
+			}
+			var payload map[string]any
+			if json.Unmarshal(ev.Data, &payload) != nil || payload == nil {
+				continue
+			}
+			if sid, _ := payload["session_id"].(string); sid != id {
+				continue
+			}
+			if tid, _ := payload["turn_id"].(string); tid != "" && turn.TurnID != "" && tid != turn.TurnID {
+				continue
+			}
+			if rid, _ := payload["run_id"].(string); rid != "" && turn.RunID != "" && rid != turn.RunID {
+				continue
+			}
+
+			if ev.Type == domain.EventAgentChunk {
+				kind, _ := payload["kind"].(string)
+				switch kind {
+				case "tool_start":
+					if stVal, ok := payload["step_status"]; ok {
+						payload["status"] = stVal
+					}
+					writeSSE("tool_start", payload)
+				case "tool":
+					payload["kind"] = "tool_result"
+					if stVal, ok := payload["step_status"]; ok {
+						payload["status"] = stVal
+					}
+					writeSSE("tool_result", payload)
+				case "done", "error", "cancelled":
+					writeSSE(kind, payload)
+					return
+				case "":
+					writeSSE("text", payload)
+				default:
+					writeSSE(kind, payload)
+				}
+				continue
+			}
+
+			statusVal, _ := payload["status"].(string)
+			switch statusVal {
+			case "completed":
+				payload["kind"] = "done"
+				writeSSE("done", payload)
+				return
+			case "failed":
+				payload["kind"] = "error"
+				writeSSE("error", payload)
+				return
+			case "cancelled":
+				payload["kind"] = "cancelled"
+				writeSSE("cancelled", payload)
+				return
+			}
+		}
+	}
+}
+
 func (s *Server) completeLLM(ctx context.Context, providerID, model, system, prompt string) (string, bool, error) {
 	st, err := s.metadataStore()
 	if err != nil || s.creds == nil {
@@ -356,4 +564,86 @@ func (s *Server) completeLLM(ctx context.Context, providerID, model, system, pro
 		return reply, err == nil, err
 	}
 	return "", false, nil
+}
+
+func (s *Server) providerModels(w http.ResponseWriter, r *http.Request) {
+	s.savedProviderModels(w, r, r.PathValue("id"))
+}
+
+// savedProviderModels lists the catalogue of a registered provider, queried with its stored key.
+func (s *Server) savedProviderModels(w http.ResponseWriter, r *http.Request, id string) {
+	st, ok := s.storeOrErr(w)
+	if !ok {
+		return
+	}
+	list, err := st.Providers(r.Context())
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	for _, p := range list {
+		if p.ID != id {
+			continue
+		}
+		key, err := s.creds.GetToken(p.CredentialRef)
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		s.writeProviderModels(w, r, p.AgentProvider, key)
+		return
+	}
+	WriteError(w, missing("provider not found"))
+}
+
+// writeProviderModels queries one provider's catalogue. The key is only ever sent upstream: it is
+// not logged, stored or echoed, and Runner.Models drops any model ID that contains it.
+func (s *Server) writeProviderModels(w http.ResponseWriter, r *http.Request, p domain.AgentProvider, key string) {
+	models, err := (agent.Runner{Client: s.agentHTTPClient}).Models(r.Context(), p, key)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	WriteJSON(w, http.StatusOK, apitypes.ProviderModelsResponse{Models: models})
+}
+
+// providerModelsPreview lists a model catalogue before a provider is saved. The body is either
+// {"provider_id"} (a saved provider, queried with its stored key) or {"kind", "base_url"?, "api_key"?}
+// (an unsaved one). The forms cannot be mixed: a stored key must never be sent to an endpoint that
+// the request chose.
+func (s *Server) providerModelsPreview(w http.ResponseWriter, r *http.Request) {
+	var req apitypes.ProviderModelsRequest
+	if !decodeOrErr(w, r, &req) {
+		return
+	}
+	id, kind, baseURL, key := strings.TrimSpace(req.ProviderID), strings.TrimSpace(req.Kind), strings.TrimSpace(req.BaseURL), strings.TrimSpace(req.APIKey)
+	if id != "" {
+		if kind != "" || baseURL != "" || key != "" {
+			WriteError(w, bad("provider_id cannot be combined with kind, base_url or api_key"))
+			return
+		}
+		s.savedProviderModels(w, r, id)
+		return
+	}
+	if kind == "" {
+		WriteError(w, bad("provider_id or kind is required"))
+		return
+	}
+	if strings.ContainsAny(key, "\r\n\x00") {
+		WriteError(w, bad("invalid api key"))
+		return
+	}
+	p := domain.AgentProvider{Kind: kind, BaseURL: baseURL}
+	// Same endpoint rules as saving a provider; a key pasted into the URL would travel in the
+	// request path, so refuse it exactly like the save flow does.
+	err := agent.NormalizeEndpoint(&p)
+	if err == nil {
+		err = domain.ValidatePublicData(p, key)
+	}
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	s.writeProviderModels(w, r, p, key)
 }

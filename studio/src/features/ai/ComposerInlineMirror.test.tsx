@@ -160,23 +160,23 @@ describe('Codex-style inline @ / composer', () => {
 
     fireEvent.drop(wrap, { dataTransfer: dt })
     await waitFor(() => {
-      expect(input.value).toBe('@Swiss Hero Shot ')
+      expect(input.value).toBe('')
       expect(screen.getByTestId('drop-ent-count')).toHaveTextContent('1')
-      expect(screen.getByTestId('composer-inline-mention')).toHaveTextContent('@Swiss Hero Shot')
+      expect(screen.getByTestId('entity-pill-asset-ast_1')).toHaveTextContent('Swiss Hero Shot')
     })
 
-    // Dropping the same asset again must not duplicate @Swiss Hero Shot
+    // Dropping the same asset again must not duplicate the attached pill or inject inline text
     fireEvent.drop(wrap, { dataTransfer: dt })
     await waitFor(() => {
-      expect(input.value).toBe('@Swiss Hero Shot ')
+      expect(input.value).toBe('')
       expect(screen.getByTestId('drop-ent-count')).toHaveTextContent('1')
     })
 
     // Must never call ingestAsset
     expect(fetchSpy.mock.calls.some(([url]) => String(url).includes(':ingest'))).toBe(false)
 
-    // Backspace deletes the dragged-in inline @Title atomically
-    input.setSelectionRange(input.value.length, input.value.length)
+    // Backspace at position 0 in empty input removes the dragged-in attachment atomically
+    input.setSelectionRange(0, 0)
     fireEvent.keyDown(input, { key: 'Backspace' })
     expect(input.value).toBe('')
     expect(screen.getByTestId('drop-ent-count')).toHaveTextContent('0')

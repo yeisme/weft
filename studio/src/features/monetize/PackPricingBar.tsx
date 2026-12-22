@@ -193,7 +193,7 @@ export function PackPricingBar({
               aria-pressed={active}
               data-testid={`price-preset-${preset.id}-${project.id}`}
               onClick={() => void onUpdatePricing(preset.patch)}
-              className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums transition-all active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 cursor-pointer ${
+              className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums transition-[transform,scale,opacity] duration-[var(--dur-micro)] ease-[var(--ease-spring)] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 cursor-pointer ${
                 active
                   ? 'border-[var(--line-strong)] bg-[var(--accent)] text-[var(--accent-fg)] shadow-2xs'
                   : 'border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:border-[var(--line-strong)] hover:text-[var(--ink)]'

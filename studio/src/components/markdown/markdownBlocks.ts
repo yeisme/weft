@@ -300,10 +300,10 @@ export function parseMarkdownBlocks(markdown: string, lineOffset = 0): MdBlock[]
       const items: MdListItem[] = []
       while (i < lines.length && /^[-*+]\s+/.test(lines[i].trim())) {
         const body = lines[i].trim().replace(/^[-*+]\s+/, '')
-        const task = /^\[(x|X| )\]\s+(.*)$/.exec(body)
+        const task = /^\[(x|X| )\](?:\s+(.*))?$/.exec(body)
         if (task) {
           items.push({
-            text: task[2],
+            text: task[2] ?? '',
             checked: task[1].toLowerCase() === 'x',
             lineIndex: lineOffset + i,
           })
@@ -413,7 +413,7 @@ export function toggleMarkdownTaskAtLine(
   const lines = markdown.replace(/\r\n/g, '\n').split('\n')
   if (lineIndex < 0 || lineIndex >= lines.length) return markdown
   const target = lines[lineIndex]
-  const replaced = target.replace(/^(\s*[-*+]\s+)\[(x|X| )\](\s+)/, `$1[${nextChecked ? 'x' : ' '}]$3`)
+  const replaced = target.replace(/^(\s*[-*+]\s+)\[(x|X| )\](\s*)/, `$1[${nextChecked ? 'x' : ' '}]$3`)
   if (replaced === target) return markdown
   lines[lineIndex] = replaced
   return lines.join(hasCRLF ? '\r\n' : '\n')
@@ -427,7 +427,7 @@ export function stripMarkdownToPlainText(markdown: string): string {
     .replace(/^:::(?:note|tip|warn|warning)(?:\s+.*)?$/gim, '')
     .replace(/^:::$/gm, '')
     .replace(/<\/?(?:details|summary)(?:\s+open)?>/gi, '')
-    .replace(/@\[([^\]]+)\]\(weft:\/\/(?:asset|task|topic|module)\/[^)]+\)/g, '$1')
+    .replace(/@\[([^\]]+)\]\(weft:\/\/(?:asset|task|topic|module|project|prototype|tag|canvas|digest)\/[^)]+\)/g, '$1')
     .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
     .replace(/\[\[([^\]|\n]+)\|([^\]\n]+)\]\]/g, '$2')
     .replace(/\[\[([^\]\n]+)\]\]/g, '$1')

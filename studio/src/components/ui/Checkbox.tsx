@@ -50,7 +50,7 @@ export function Checkbox({
 
   return (
     <label
-      className={`inline-flex items-center gap-2 select-none ${
+      className={`inline-flex min-h-11 items-center gap-2 select-none md:min-h-0 ${
         disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
       } ${className}`.trim()}
     >
@@ -68,7 +68,7 @@ export function Checkbox({
       />
       <span
         aria-hidden="true"
-        className={`flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-[var(--radius-micro,4px)] border border-[var(--line-control)] bg-[var(--bg-surface)] text-transparent shadow-2xs transition-[background-color,border-color,color,box-shadow] duration-[var(--dur-micro)] ease-[var(--ease-spring)] hover:border-[var(--ink-2)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--focus-ring)] peer-focus-visible:shadow-[0_0_0_4px_var(--focus-halo)] peer-checked:[&>svg]:scale-100 peer-checked:[&>svg]:opacity-100 ${TONE_BOX[tone]} ${boxClassName}`.trim()}
+        className={`at-paper flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-[var(--radius-micro,4px)] border border-[var(--line-control)] bg-[var(--bg-surface)] text-transparent shadow-2xs transition-[background-color,border-color,color,box-shadow] duration-[var(--dur-micro)] ease-[var(--ease-spring)] hover:border-[var(--ink-2)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--focus-ring)] peer-focus-visible:shadow-[0_0_0_4px_var(--focus-halo)] peer-checked:[&>svg]:scale-100 peer-checked:[&>svg]:opacity-100 ${TONE_BOX[tone]} ${boxClassName}`.trim()}
       >
         <Check
           className="h-3 w-3 scale-75 opacity-0 transition-[transform,opacity] duration-[var(--dur-micro)] ease-[var(--ease-spring)] motion-reduce:transition-none"

@@ -1,13 +1,7 @@
 import {
-  useCallback,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ClipboardEvent as ReactClipboardEvent,
-  type FocusEvent as ReactFocusEvent,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
-  type RefObject,
+  useCallback, useLayoutEffect, useRef, useState,
+  type ClipboardEvent as ReactClipboardEvent, type FocusEvent as ReactFocusEvent,
+  type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type RefObject,
 } from 'react'
 import { FileCode2 } from 'lucide-react'
 import type { ProjectAssetLinkDTO } from '../../api/types.gen'
@@ -16,28 +10,15 @@ import { LiveLinkPopover } from './LiveLinkPopover'
 import { RichContent } from './LiveRichContent'
 import { MarkdownEditorOverlays } from './MarkdownSlashMenu'
 import {
-  backspaceInModel,
-  enterInModel,
-  firstTextOffset,
-  parseRichBlock,
-  richSignature,
-  type RichModel,
+  backspaceInModel, enterInModel, firstTextOffset, parseRichBlock,
+  richSignature, scanInlineFormats, type RichModel,
 } from './richBlockModel'
-import {
-  deleteRichSelection,
-  insertRichText,
-  readRichSelection,
-  richValue,
-  writeRichSelection,
-} from './richDom'
+import { deleteRichSelection, insertRichText, readRichSelection, richValue, writeRichSelection } from './richDom'
 import { anchorOf, useRichLinkEditor } from './useRichLinkEditor'
 import type { InlineMarkdownHandlers } from './WeftMarkdownInline'
 
 export type RichCaret = 'start' | 'end' | { start: number; end: number }
-export interface RichRange {
-  start: number
-  end: number
-}
+export interface RichRange { start: number; end: number }
 
 /** The editing host quacks like a `<textarea>` (value + offsets) so the `/` `@` overlays and bubble run on it. */
 export interface RichSurface extends HTMLDivElement {
@@ -48,69 +29,46 @@ export interface RichSurface extends HTMLDivElement {
 }
 
 export interface LiveRichBlockProps {
-  /** The block's raw Markdown (the session draft). */
   draft: string
   testSuffix: string
   placeholder?: string
   readOnly: boolean
   projectAssets?: ProjectAssetLinkDTO[]
-  /** Click targets for the chips inside the block (assets, tasks, topics, tags, variables). */
   inline: InlineMarkdownHandlers
   initialCaret: RichCaret
-  /** Open the Nth link's editor straight away (⌘+Click on a link of the rendered block). */
   initialLinkIndex?: number
   surfaceRef: RefObject<HTMLElement | null>
   onChange: (next: string, selection?: RichRange) => void
-  /** Enter inside a paragraph / heading / quote: continue in a new block. `after === ''` → empty block below. */
   onSplit: (before: string, after: string) => void
-  /** ArrowUp / ArrowDown at the edge of the block. Return `true` when a neighbour took over. */
   onNavigate: (direction: 'up' | 'down') => boolean
-  /** Escape · ⌘Enter · ⌘E — shared with the Markdown source editor. */
   onKeyDown: (e: ReactKeyboardEvent<HTMLElement>) => void
   onBlur: () => void
   onToggleSource: () => void
   onOverlayChange: (open: boolean) => void
+  onTaskToggled?: (nextBlockDraft: string) => void
+  compact?: boolean
+  autoFocus?: boolean
+  liveInlineFormat?: boolean
+  chatEnterMode?: boolean
+  onEnterSubmit?: () => void
+  onEmptyBackspace?: () => boolean
+  onFocus?: () => void
+  onCompositionChange?: (composing: boolean) => void
+  onCaretChange?: (caret: number) => void
 }
 
-interface View {
-  /** What the surface currently serialises to. */
-  md: string
-  /** Bumping it mounts a fresh surface (kind change, structural edit, external change). */
-  key: number
-  /** The model the current surface was rendered from. */
-  model: RichModel
-  caret?: RichCaret
-}
+interface View { md: string; key: number; model: RichModel; caret?: RichCaret }
 
 function makeView(md: string, key: number, caret?: RichCaret): View {
   const model = parseRichBlock(md) ?? { kind: 'paragraph', level: 0, lines: [{ prefix: '', text: md }] }
   return { md, key, model, caret }
 }
 
-/**
- * Obsidian / Notion hybrid block editor for paragraphs, headings (H1–H4), quotes and lists. The
- * block stays in its own `.weft-prose` typography — bold, italic, code, highlights, links and
- * `weft://` chips keep their rendered look — and every edit serialises back to canonical Markdown.
- * Links and chips act on click in the rendered view, so entering this editor never loses that;
- * links are edited through the caret popover / ⌘+Click, raw syntax through ⌘E (source mode).
- */
 export function LiveRichBlock({
-  draft,
-  testSuffix,
-  placeholder,
-  readOnly,
-  projectAssets,
-  inline,
-  initialCaret,
-  initialLinkIndex,
-  surfaceRef,
-  onChange,
-  onSplit,
-  onNavigate,
-  onKeyDown,
-  onBlur,
-  onToggleSource,
-  onOverlayChange,
+  draft, testSuffix, placeholder, readOnly, projectAssets, inline, initialCaret, initialLinkIndex,
+  surfaceRef, onChange, onSplit, onNavigate, onKeyDown, onBlur, onToggleSource, onOverlayChange,
+  onTaskToggled, compact = false, autoFocus = true, liveInlineFormat = false, chatEnterMode = false,
+  onEnterSubmit, onEmptyBackspace, onFocus, onCompositionChange, onCaretChange,
 }: LiveRichBlockProps) {
   const { mbt } = useMdBuildT()
   const [view, setView] = useState<View>(() => makeView(draft, 0, initialCaret))
@@ -124,7 +82,7 @@ export function LiveRichBlock({
   const host = () => surfaceRef.current as HTMLDivElement | null
 
   // An edit that did not originate in this surface (the `/` / `@` menus, a format toggle): rebuild from it.
-  if (draft !== view.md) setView(makeView(draft, view.key + 1))
+  if (draft !== view.md) setView(makeView(draft, view.key + 1, compact ? initialCaret : undefined))
 
   useLayoutEffect(() => {
     emittedRef.current = view.md
@@ -140,13 +98,22 @@ export function LiveRichBlock({
     const range = sel ? { start: sel.start, end: sel.end } : undefined
     if (range) lastRange.current = range
     const next = parseRichBlock(md)
-    const rebuild = next !== null && !composingRef.current && richSignature(next) !== richSignature(modelRef.current)
+    const inlineTokenChanged =
+      liveInlineFormat &&
+      next !== null &&
+      !composingRef.current &&
+      scanInlineFormats(md).length !== scanInlineFormats(emittedRef.current).length
+    const rebuild =
+      next !== null &&
+      !composingRef.current &&
+      (richSignature(next) !== richSignature(modelRef.current) || inlineTokenChanged)
     const changed = md !== emittedRef.current
+    if (range) onCaretChange?.(range.start === range.end ? range.start : -1)
     if (!changed && !rebuild) return
     emittedRef.current = md
     setView((v) => (rebuild ? makeView(md, v.key + 1, range) : v.md === md ? v : { ...v, md }))
     if (changed) onChange(md, range)
-  }, [onChange, surfaceRef])
+  }, [liveInlineFormat, onCaretChange, onChange, surfaceRef])
   useLayoutEffect(() => {
     api.current.sync = syncFromDom
   })
@@ -174,7 +141,7 @@ export function LiveRichBlock({
   // Focus + caret whenever a fresh surface mounts.
   useLayoutEffect(() => {
     const el = host()
-    if (!el || readOnly) return
+    if (!el || readOnly || !autoFocus) return
     el.focus({ preventScroll: true })
     const c = view.caret
     if (c !== undefined) {
@@ -194,7 +161,9 @@ export function LiveRichBlock({
     text?.classList.toggle('line-through', checked)
     text?.classList.toggle('text-[var(--ink-3)]', checked)
     api.current.sync()
-  }, [])
+    const el = surfaceRef.current as HTMLDivElement | null
+    if (el && onTaskToggled) onTaskToggled(richValue(el))
+  }, [onTaskToggled, surfaceRef])
 
   const trackOverlay = (open: boolean) => {
     overlayRef.current = open
@@ -209,9 +178,14 @@ export function LiveRichBlock({
     const sel = readRichSelection(el)
     const model = sel ? parseRichBlock(sel.md) : null
     if (!sel || !model) return
+    if (chatEnterMode && !e.shiftKey && model.kind !== 'ul' && model.kind !== 'ol') {
+      onEnterSubmit?.()
+      return
+    }
     const result = enterInModel(model, sel.start)
     if (result.type === 'draft') commitStructural(result.edit.draft, result.edit.caret)
     else if (result.type === 'split') onSplit(result.before, result.after)
+    else if (chatEnterMode && e.shiftKey) onSplit(sel.md, '')
   }
 
   const handleBackspace = (e: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -219,6 +193,10 @@ export function LiveRichBlock({
     const sel = el ? readRichSelection(el) : null
     const model = sel ? parseRichBlock(sel.md) : null
     if (!sel || !model || sel.start !== sel.end) return
+    if (model.kind === 'paragraph' && sel.start === 0 && onEmptyBackspace?.()) {
+      e.preventDefault()
+      return
+    }
     const result = backspaceInModel(model, sel.start)
     if (result === null) return
     e.preventDefault()
@@ -281,17 +259,30 @@ export function LiveRichBlock({
     onBlur()
   }
 
+  const syncCaret = () => {
+    const el = host()
+    const sel = el ? readRichSelection(el) : null
+    if (sel) {
+      lastRange.current = { start: sel.start, end: sel.end }
+      onCaretChange?.(sel.start === sel.end ? sel.start : -1)
+    }
+  }
+
   const empty = view.md === ''
   return (
     <div
       ref={wrapRef}
       data-testid={`live-md-active-${testSuffix}`}
       data-surface="rich"
-      className="group/rich relative -mx-2.5 rounded-[10px] bg-[var(--bg-hover)]/60 px-2.5 py-0.5 ring-1 ring-[var(--line)] transition-colors focus-within:ring-[var(--line-strong)]"
+      className={
+        compact
+          ? 'group/rich relative'
+          : 'group/rich relative rounded-[8px] bg-[color-mix(in_srgb,var(--bg-surface)_72%,transparent)] px-2.5 py-0.5 transition-colors before:pointer-events-none before:absolute before:inset-y-1 before:left-0 before:w-[2px] before:rounded-full before:bg-[var(--signal)]/55'
+      }
     >
       <div className="relative flex min-h-0 flex-col">
         {empty && (
-          <div aria-hidden="true" data-testid="live-md-rich-placeholder" className="weft-prose pointer-events-none absolute inset-x-0 top-0 select-none">
+          <div aria-hidden="true" data-testid="live-md-rich-placeholder" className={`${compact ? 'weft-prose weft-composer-prose' : 'weft-prose'} pointer-events-none absolute inset-x-0 top-0 select-none`}>
             <p className="text-[var(--ink-3)]">{placeholder || mbt('live.emptyHint')}</p>
           </div>
         )}
@@ -305,43 +296,52 @@ export function LiveRichBlock({
             spellCheck
             onInput={() => syncFromDom()}
             onKeyDown={handleKeyDown}
+            onKeyUp={syncCaret}
+            onClick={syncCaret}
+            onFocus={onFocus}
             onPaste={handlePaste}
             onClickCapture={handleClickCapture}
             onBlur={handleBlur}
             onCompositionStart={() => {
               composingRef.current = true
+              onCompositionChange?.(true)
             }}
             onCompositionEnd={() => {
               composingRef.current = false
+              onCompositionChange?.(false)
               syncFromDom()
             }}
             // The global `:focus-visible` halo (box-shadow) would be clipped to two stray lines by the scroller;
             // focus is shown by the block's own ring (`focus-within` on the wrapper) instead.
-            className="weft-prose min-h-[1.7em] cursor-text outline-none focus-visible:shadow-none"
+            className={`${compact ? 'weft-prose weft-composer-prose min-h-[1.45em]' : 'weft-prose min-h-[1.7em]'} cursor-text outline-none focus-visible:shadow-none`}
           >
             <RichContent key={view.key} model={view.model} handlers={inline} onToggleTask={toggleTask} />
           </div>
         </div>
       </div>
-      <button
-        type="button"
-        data-testid="live-md-source-toggle"
-        aria-label={mbt('live.sourceToggle')}
-        title={mbt('live.sourceToggle')}
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={onToggleSource}
-        className="absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-3)] opacity-0 transition-opacity hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] focus-visible:opacity-100 group-hover/rich:opacity-100 group-focus-within/rich:opacity-100 cursor-pointer"
-      >
-        <FileCode2 className="h-3.5 w-3.5" />
-      </button>
-      <MarkdownEditorOverlays
-        textareaRef={surfaceRef as unknown as RefObject<HTMLTextAreaElement | null>}
-        value={view.md}
-        onChange={(next) => onChange(next)}
-        projectAssets={projectAssets}
-        disabled={readOnly}
-        onOverlayChange={trackOverlay}
-      />
+      {!compact && (
+        <>
+          <button
+            type="button"
+            data-testid="live-md-source-toggle"
+            aria-label={mbt('live.sourceToggle')}
+            title={mbt('live.sourceToggle')}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={onToggleSource}
+            className="absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-3)] opacity-0 transition-opacity duration-[var(--dur-micro)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] hover:opacity-100 focus-visible:opacity-100 group-hover/rich:opacity-75 cursor-pointer"
+          >
+            <FileCode2 className="h-3.5 w-3.5" />
+          </button>
+          <MarkdownEditorOverlays
+            textareaRef={surfaceRef as unknown as RefObject<HTMLTextAreaElement | null>}
+            value={view.md}
+            onChange={(next) => onChange(next)}
+            projectAssets={projectAssets}
+            disabled={readOnly}
+            onOverlayChange={trackOverlay}
+          />
+        </>
+      )}
       {link && (
         <LiveLinkPopover
           anchor={link.anchor}

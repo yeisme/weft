@@ -20,10 +20,21 @@ func invalid(msg string) error { return domain.NewError(domain.ErrInvalidArgumen
 
 var defaults = map[string]string{"openai": "https://api.openai.com/v1", "anthropic": "https://api.anthropic.com/v1", "gemini": "https://generativelanguage.googleapis.com/v1beta", "openai_compatible": "http://127.0.0.1:11434/v1"}
 
+// NormalizeProvider validates a saved provider: kind, display name, default model and endpoint.
 func NormalizeProvider(p *domain.AgentProvider) error {
-	base, ok := defaults[p.Kind]
-	if !ok || strings.TrimSpace(p.DefaultModel) == "" || strings.TrimSpace(p.Name) == "" {
+	if _, ok := defaults[p.Kind]; !ok || strings.TrimSpace(p.DefaultModel) == "" || strings.TrimSpace(p.Name) == "" {
 		return invalid("valid provider kind, name and default model are required")
+	}
+	return NormalizeEndpoint(p)
+}
+
+// NormalizeEndpoint validates only what is needed to reach a provider: a supported kind and a
+// base URL that is HTTPS or loopback HTTP (defaulted per kind when empty). It deliberately
+// ignores name and default model so an unsaved provider can list its model catalogue.
+func NormalizeEndpoint(p *domain.AgentProvider) error {
+	base, ok := defaults[p.Kind]
+	if !ok {
+		return invalid("valid provider kind is required")
 	}
 	if p.BaseURL == "" {
 		p.BaseURL = base
@@ -76,17 +87,7 @@ func (r Runner) Complete(ctx context.Context, p domain.AgentProvider, key, model
 		return "", invalid("invalid model request")
 	}
 	req.Header.Set("Content-Type", "application/json")
-	switch p.Kind {
-	case "anthropic":
-		req.Header.Set("anthropic-version", "2023-06-01")
-		req.Header.Set("x-api-key", key)
-	case "gemini":
-		req.Header.Set("x-goog-api-key", key)
-	default:
-		if key != "" {
-			req.Header.Set("Authorization", "Bearer "+key)
-		}
-	}
+	setProviderHeaders(req, p.Kind, key)
 	client := http.Client{Timeout: 90 * time.Second}
 	if r.Client != nil {
 		client = *r.Client
@@ -136,4 +137,18 @@ func (r Runner) Complete(ctx context.Context, p domain.AgentProvider, key, model
 		return "", e
 	}
 	return result, nil
+}
+
+func setProviderHeaders(req *http.Request, kind, key string) {
+	switch kind {
+	case "anthropic":
+		req.Header.Set("anthropic-version", "2023-06-01")
+		req.Header.Set("x-api-key", key)
+	case "gemini":
+		req.Header.Set("x-goog-api-key", key)
+	default:
+		if key != "" {
+			req.Header.Set("Authorization", "Bearer "+key)
+		}
+	}
 }

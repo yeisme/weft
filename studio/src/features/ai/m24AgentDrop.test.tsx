@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setStudioLocale } from '../../i18n'
+import { useAgentRunStore } from '../../state/agentRunStore'
 import { createStudioQueryClient, queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { ASSET_ID_MIME, ASSET_IDS_MIME } from '../vault/dragPayload'
@@ -29,6 +30,7 @@ function mockDataTransfer(entries: Record<string, string>, files: File[] = []): 
 beforeEach(() => {
   localStorage.clear()
   setStudioLocale('zh-CN')
+  useAgentRunStore.getState().clearRun()
   useUIStore.setState({
     theme: 'light',
     rightDrawerMode: 'collapsed',
@@ -45,12 +47,16 @@ beforeEach(() => {
     dispatchingTaskId: null,
     agentStreaming: false,
     selectedAssetId: null,
+    activeBuildDocument: null,
+    activePrototypeContext: null,
+    activeCanvasBoardId: null,
     daemonReadonly: false,
     toasts: [],
   })
 })
 
 afterEach(() => {
+  useAgentRunStore.getState().clearRun()
   cleanup()
   vi.restoreAllMocks()
 })
@@ -103,7 +109,7 @@ describe('M24 Universal Drag-and-Drop onto AI Composers', () => {
 
     const bar = screen.getByTestId('floating-agent-bar')
     const textarea = screen.getByTestId('floating-agent-input')
-    expect(bar).toHaveAttribute('data-layout', 'compact')
+    expect(bar).toHaveAttribute('data-layout', 'two-row')
 
     const dt = mockDataTransfer({
       [ASSET_ID_MIME]: 'ast_1',
@@ -111,9 +117,9 @@ describe('M24 Universal Drag-and-Drop onto AI Composers', () => {
       'text/plain': 'weft://asset/ast_1\nweft://asset/ast_2',
     })
 
-    // Enter container -> expands collapsed bar & renders crisp drop overlay
+    // Enter container -> the bar keeps its fixed shape and renders the crisp drop overlay
     fireEvent.dragEnter(bar, { dataTransfer: dt })
-    expect(bar).toHaveAttribute('data-layout', 'two-tier')
+    expect(bar).toHaveAttribute('data-layout', 'two-row')
     expect(bar).toHaveAttribute('data-drag-over', 'true')
     expect(screen.getByTestId('floating-drop-overlay')).toHaveTextContent('松开以引用')
 
@@ -122,13 +128,13 @@ describe('M24 Universal Drag-and-Drop onto AI Composers', () => {
     fireEvent.dragLeave(bar, { dataTransfer: dt })
     expect(screen.getByTestId('floating-drop-overlay')).toBeInTheDocument()
 
-    // Drop attaches both deduplicated asset pills and inserts inline @Title tokens (never raw weft://asset text)
+    // Drop attaches both deduplicated asset pills ONCE in FloatingEntityIsland without duplicating @Title into textarea
     fireEvent.drop(bar, { dataTransfer: dt })
     await waitFor(() => {
       expect(screen.getByText('缓存主视觉')).toBeInTheDocument()
       expect(screen.getByText('极简网格规范')).toBeInTheDocument()
     })
-    expect(textarea).toHaveValue('@缓存主视觉 @极简网格规范 ')
+    expect(textarea).toHaveValue('')
     expect((textarea as HTMLTextAreaElement).value).not.toContain('weft://asset/')
     expect(fetchSpy.mock.calls.some(([u]) => String(u) === '/api/v1/vault/assets/ast_1')).toBe(false)
     expect(fetchSpy.mock.calls.some(([u]) => String(u) === '/api/v1/vault/assets/ast_2')).toBe(true)
@@ -254,5 +260,78 @@ describe('M24 Universal Drag-and-Drop onto AI Composers', () => {
       }),
     })
     expect(textarea.value).toBe('请帮我分析：\n> 第一行内容\n> 第二行内容')
+  })
+
+  it('unifies context chip with dragged asset, folder, and prototype pills in FloatingEntityIsland above the input pill without duplication', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+    useUIStore.setState({
+      activeBuildDocument: {
+        projectId: 'prj_live',
+        title: 'Live Co-Edit Doc',
+        frontmatterEntries: [],
+        linkedAssetsCount: 2,
+      },
+    })
+
+    const qc = createStudioQueryClient()
+    qc.setQueryData(queryKeys.vaultAsset('ast_drop_1'), {
+      id: 'ast_drop_1',
+      title: '配色参考图',
+      source_type: 'local',
+      blob: { sha256: 'd1', size: 1024, mime: 'image/png', media_kind: 'image', created_at: '2026-12-08T00:00:00Z' },
+    })
+
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/build/prj_live']}>
+          <FloatingAgentBar />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    const bar = screen.getByTestId('floating-agent-bar')
+    const inputRow = screen.getByTestId('floating-input-row')
+    const island = screen.getByTestId('floating-entity-island')
+    const ctxPill = screen.getByTestId('floating-context-pill')
+    expect(island.contains(ctxPill)).toBe(true)
+    expect(inputRow.contains(ctxPill)).toBe(false)
+
+    // Drop asset + folder + prototype -> all appear cleanly ONCE in FloatingEntityIsland
+    await act(async () => {
+      fireEvent.drop(bar, { dataTransfer: mockDataTransfer({ [ASSET_ID_MIME]: 'ast_drop_1' }) })
+      await Promise.resolve()
+    })
+    fireEvent.drop(bar, {
+      dataTransfer: mockDataTransfer({
+        [WEFT_ENTITY_MIME]: JSON.stringify([
+          { kind: 'folder', id: 'col_7', title: '品牌文件夹' },
+          { kind: 'prototype', id: 'proto_3', title: '首页原型' },
+        ]),
+      }),
+    })
+
+    expect(screen.getByTestId('entity-pill-asset-ast_drop_1')).toBeInTheDocument()
+    expect(screen.getByTestId('entity-pill-folder-col_7')).toBeInTheDocument()
+    expect(screen.getByTestId('entity-pill-prototype-proto_3')).toBeInTheDocument()
+    expect(inputRow.contains(screen.getByTestId('entity-pill-asset-ast_drop_1'))).toBe(false)
+
+    // Dropping the same asset again never duplicates
+    await act(async () => {
+      fireEvent.drop(bar, { dataTransfer: mockDataTransfer({ [ASSET_ID_MIME]: 'ast_drop_1' }) })
+      await Promise.resolve()
+    })
+    expect(screen.getAllByTestId('entity-pill-asset-ast_drop_1')).toHaveLength(1)
+
+    // Removing folder & prototype chips syncs cleanly
+    fireEvent.click(screen.getByRole('button', { name: '移除 品牌文件夹' }))
+    fireEvent.click(screen.getByRole('button', { name: '移除 首页原型' }))
+    expect(screen.queryByTestId('entity-pill-folder-col_7')).toBeNull()
+    expect(screen.queryByTestId('entity-pill-prototype-proto_3')).toBeNull()
+    expect(screen.getByTestId('floating-context-pill')).toBeInTheDocument()
   })
 })

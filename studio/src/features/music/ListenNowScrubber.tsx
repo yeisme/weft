@@ -120,7 +120,7 @@ export function ListenNowScrubber({
           <span
             key={index}
             aria-hidden="true"
-            className={`min-w-[2px] flex-1 rounded-full ${played ? 'bg-[var(--accent)]' : 'bg-[var(--line-strong)]'}`}
+            className={`music-wave-bar min-w-[2px] flex-1 rounded-full ${played ? 'music-wave-bar-played' : ''}`}
             style={{ height: `${Math.max(10, Math.round(level * 100))}%` }}
           />
         )

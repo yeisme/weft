@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -33,13 +35,23 @@ type Engine struct {
 	index     *index.Engine
 	hub       kernel.EventHub
 	skills    *skills.Engine
-	acpMgr    *acp.Manager
-	translate *translate.Service
-	dataDir   string
+	acpMgr              *acp.Manager
+	translate           *translate.Service
+	mcpCaller           MCPCaller
+	webhookClient       *http.Client
+	webhookAllowedHosts []string
+	dataDir             string
 
 	dedupeWindow time.Duration
 	dedupeMu     sync.Mutex
 	lastFired    map[string]time.Time
+
+	cursorMu   sync.RWMutex
+	cursorSeq  uint64
+	cursorRing []CursorEvent
+
+	v3RulesMu sync.RWMutex
+	v3Rules   map[string]domain.AutomationRule
 
 	activeDepth atomic.Int32
 	stopMu      sync.Mutex
@@ -49,14 +61,17 @@ type Engine struct {
 
 // Config configures the event-driven automation engine.
 type Config struct {
-	Store        *store.Store
-	Index        *index.Engine
-	Hub          kernel.EventHub
-	Skills       *skills.Engine
-	ACP          *acp.Manager
-	Translate    *translate.Service
-	DataDir      string
-	DedupeWindow time.Duration
+	Store               *store.Store
+	Index               *index.Engine
+	Hub                 kernel.EventHub
+	Skills              *skills.Engine
+	ACP                 *acp.Manager
+	Translate           *translate.Service
+	MCPCaller           MCPCaller
+	WebhookHTTPClient   *http.Client
+	WebhookAllowedHosts []string
+	DataDir             string
+	DedupeWindow        time.Duration
 }
 
 func New(cfg Config) *Engine {
@@ -65,15 +80,19 @@ func New(cfg Config) *Engine {
 		win = DefaultDedupeWindow
 	}
 	return &Engine{
-		store:        cfg.Store,
-		index:        cfg.Index,
-		hub:          cfg.Hub,
-		skills:       cfg.Skills,
-		acpMgr:       cfg.ACP,
-		translate:    cfg.Translate,
-		dataDir:      strings.TrimSpace(cfg.DataDir),
-		dedupeWindow: win,
-		lastFired:    make(map[string]time.Time),
+		store:               cfg.Store,
+		index:               cfg.Index,
+		hub:                 cfg.Hub,
+		skills:              cfg.Skills,
+		acpMgr:              cfg.ACP,
+		translate:           cfg.Translate,
+		mcpCaller:           cfg.MCPCaller,
+		webhookClient:       cfg.WebhookHTTPClient,
+		webhookAllowedHosts: append([]string(nil), cfg.WebhookAllowedHosts...),
+		dataDir:             strings.TrimSpace(cfg.DataDir),
+		dedupeWindow:        win,
+		lastFired:           make(map[string]time.Time),
+		v3Rules:             make(map[string]domain.AutomationRule),
 	}
 }
 
@@ -137,16 +156,16 @@ func (e *Engine) Stop() {
 // HandleEvent evaluates all enabled automation rules matching ev.Type with 30s
 // deduplication and recursion depth guard (depth <= 2).
 func (e *Engine) HandleEvent(ctx context.Context, ev domain.Event) {
-	switch ev.Type {
-	case domain.EventVaultAsset, domain.EventCreatorTags, domain.EventCreatorProject,
-		domain.EventResearchDigest, domain.EventCreatorTask, domain.EventCanvasUpdated:
-	default:
+	if !isSubscribedEvent(ev.Type) {
 		return
 	}
+	op := extractEventOp(ev)
+	entityID := extractEventEntityID(ev)
+	e.recordCursorEvent(ev, entityID, op)
 	if e.store == nil || e.store.ReadOnly() {
 		return
 	}
-	switch extractEventOp(ev) {
+	switch op {
 	case "deleted", "node_deleted", "edge_deleted", "starter_seeded":
 		return
 	}
@@ -164,16 +183,12 @@ func (e *Engine) HandleEvent(ctx context.Context, ev domain.Event) {
 		return
 	}
 
-	rules, err := e.store.ListAutomationRules(ctx)
-	if err != nil {
-		return
-	}
-	entityID := extractEventEntityID(ev)
+	rules := e.listEffectiveRules(ctx)
 	for _, rule := range rules {
 		if !rule.Enabled || rule.TriggerEvent != string(ev.Type) {
 			continue
 		}
-		if !e.matchesEvent(ctx, rule, ev.Type, entityID) {
+		if !e.matchesEvent(ctx, rule, ev, entityID) {
 			continue
 		}
 		dedupeKey := rule.ID + "|" + entityID
@@ -202,8 +217,12 @@ func (e *Engine) allowFire(key string) bool {
 	return true
 }
 
-func (e *Engine) matchesEvent(ctx context.Context, rule domain.AutomationRule, evType domain.EventType, entityID string) bool {
+func (e *Engine) matchesEvent(ctx context.Context, rule domain.AutomationRule, ev domain.Event, entityID string) bool {
+	evType := ev.Type
 	q := strings.TrimSpace(rule.FilterQuery)
+	if isV3EntityEvent(evType) {
+		return matchesV3EventQuery(ev, entityID, q)
+	}
 	switch evType {
 	case domain.EventCreatorProject:
 		if entityID == "" {
@@ -364,6 +383,10 @@ func (e *Engine) executeRule(ctx context.Context, rule domain.AutomationRule, ev
 		status, summary = e.executeAddCanvasNode(ctx, rule, evType, entityID, effectiveDepth)
 	case domain.RuleActionCreateTask:
 		status, summary = e.executeCreateTask(ctx, rule, evType, entityID, effectiveDepth)
+	case domain.RuleActionCallMCPTool:
+		status, summary = e.executeCallMCPTool(ctx, rule, evType, entityID)
+	case domain.RuleActionWebhookPost:
+		status, summary = e.executeWebhookPost(ctx, rule, evType, entityID)
 	default:
 		status, summary = "error", "unsupported action_kind"
 	}
@@ -771,6 +794,15 @@ func describePlannedAction(rule domain.AutomationRule) string {
 		title := firstStr(strField(rule.ActionConfig, "title"), "Follow up")
 		priority := firstStr(strField(rule.ActionConfig, "priority"), "p1")
 		return fmt.Sprintf("create_task(title=%s,priority=%s)", title, priority)
+	case domain.RuleActionCallMCPTool:
+		tool := firstStr(strField(rule.ActionConfig, "tool"), strField(rule.ActionConfig, "prefixed_tool"), "ext__unknown")
+		return fmt.Sprintf("call_mcp_tool(%s)", tool)
+	case domain.RuleActionWebhookPost:
+		target := strField(rule.ActionConfig, "url")
+		if u, err := url.Parse(target); err == nil && u.Hostname() != "" {
+			return fmt.Sprintf("webhook_post(%s)", u.Hostname())
+		}
+		return "webhook_post"
 	default:
 		return string(rule.ActionKind)
 	}
@@ -801,7 +833,11 @@ func extractEventEntityID(ev domain.Event) string {
 	if err := json.Unmarshal(ev.Data, &m); err != nil {
 		return ""
 	}
-	for _, k := range []string{"asset_id", "project_id", "digest_id", "task_id", "node_id", "id"} {
+	for _, k := range []string{
+		"asset_id", "project_id", "digest_id", "task_id", "node_id",
+		"prototype_id", "playbook_id", "design_system_id", "plugin_id",
+		"handoff_id", "connector_id", "share_id", "id",
+	} {
 		if s, ok := m[k].(string); ok && strings.TrimSpace(s) != "" {
 			return strings.TrimSpace(s)
 		}

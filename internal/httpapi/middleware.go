@@ -1,15 +1,22 @@
 package httpapi
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/yeisme/weft/internal/domain"
+)
+
+var (
+	chromeExtensionIDRe = regexp.MustCompile(`^[a-z0-9]{32}$`)
+	mozExtensionUUIDRe  = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 )
 
 func isAllowedHost(rawHost string) bool {
@@ -57,10 +64,71 @@ func normalizeOrigin(raw string) (string, bool) {
 		return "", false
 	}
 	scheme := strings.ToLower(u.Scheme)
-	if (scheme != "http" && scheme != "https" && scheme != "mygo") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" || !isAllowedHost(u.Host) {
+	if u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" {
 		return "", false
 	}
-	return scheme + "://" + strings.ToLower(u.Host), true
+	switch scheme {
+	case "http", "https", "mygo":
+		if !isAllowedHost(u.Host) {
+			return "", false
+		}
+		return scheme + "://" + strings.ToLower(u.Host), true
+	case "chrome-extension":
+		if u.Port() != "" {
+			return "", false
+		}
+		host := strings.ToLower(u.Hostname())
+		if !chromeExtensionIDRe.MatchString(host) {
+			return "", false
+		}
+		return "chrome-extension://" + host, true
+	case "moz-extension":
+		if u.Port() != "" {
+			return "", false
+		}
+		host := strings.ToLower(u.Hostname())
+		if !mozExtensionUUIDRe.MatchString(host) {
+			return "", false
+		}
+		return "moz-extension://" + host, true
+	default:
+		return "", false
+	}
+}
+
+func isExtensionOrigin(norm string) bool {
+	return strings.HasPrefix(norm, "chrome-extension://") || strings.HasPrefix(norm, "moz-extension://")
+}
+
+func isCompanionPairHandshakePath(path string) bool {
+	if path == "/api/v1/companion/pair:start" {
+		return true
+	}
+	if strings.HasPrefix(path, "/api/v1/companion/pair/") {
+		rest := strings.TrimPrefix(path, "/api/v1/companion/pair/")
+		return rest != "" && !strings.ContainsAny(rest, ":/")
+	}
+	return false
+}
+
+func isCompanionPairStartRoute(method, path string) bool {
+	return method == http.MethodPost && path == "/api/v1/companion/pair:start"
+}
+
+func isCompanionPublicReadRoute(method, path string) bool {
+	if method != http.MethodGet && method != http.MethodHead {
+		return false
+	}
+	return path == "/api/v1/health" || isCompanionPairHandshakePath(path)
+}
+
+func (s *Server) hasActiveCompanionOrigin(ctx context.Context, normOrigin string) bool {
+	st, err := s.metadataStore()
+	if err != nil || st == nil {
+		return false
+	}
+	ok, err := st.HasActiveCompanionOrigin(ctx, normOrigin)
+	return err == nil && ok
 }
 
 func buildAllowedOriginSet(origins []string) map[string]struct{} {
@@ -73,10 +141,30 @@ func buildAllowedOriginSet(origins []string) map[string]struct{} {
 	return set
 }
 
-func (s *Server) isOriginAllowed(rawOrigin, reqHost string) (string, bool) {
+func (s *Server) isOriginAllowed(r *http.Request, rawOrigin string) (string, bool) {
 	norm, ok := normalizeOrigin(rawOrigin)
 	if !ok {
 		return "", false
+	}
+	if isExtensionOrigin(norm) {
+		if r != nil && isCompanionPairHandshakePath(r.URL.Path) {
+			return norm, true
+		}
+		if _, explicit := s.allowedOrigins[norm]; explicit {
+			return norm, true
+		}
+		ctx := context.Background()
+		if r != nil {
+			ctx = r.Context()
+		}
+		if s.hasActiveCompanionOrigin(ctx, norm) {
+			return norm, true
+		}
+		return "", false
+	}
+	reqHost := ""
+	if r != nil {
+		reqHost = r.Host
 	}
 	h := strings.ToLower(strings.TrimSpace(reqHost))
 	if norm == "http://"+h || norm == "https://"+h {
@@ -109,20 +197,24 @@ func (s *Server) securityMiddleware(next http.Handler) http.Handler {
 			return
 		}
 		origin, originMatched := r.Header.Get("Origin"), false
+		originIsExtension := false
 		if origin != "" {
-			matched, ok := s.isOriginAllowed(origin, r.Host)
+			matched, ok := s.isOriginAllowed(r, origin)
 			if !ok {
 				writeErrorCode(w, domain.ErrForbiddenOrigin, "cross-origin request forbidden", nil)
 				return
 			}
 			originMatched = true
+			originIsExtension = isExtensionOrigin(matched)
 			w.Header().Add("Vary", "Origin")
 			w.Header().Set("Access-Control-Allow-Origin", matched)
-			w.Header().Set("Access-Control-Allow-Credentials", "true")
+			if !originIsExtension {
+				w.Header().Set("Access-Control-Allow-Credentials", "true")
+			}
 			w.Header().Set("Access-Control-Expose-Headers", "ETag, X-Request-ID")
 			if r.Method == http.MethodOptions {
 				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-				w.Header().Set("Access-Control-Allow-Headers", "Accept, Content-Type, If-Match, Idempotency-Key, X-Request-ID, X-Weft-Token, X-Weft-Share-Passcode, Last-Event-ID")
+				w.Header().Set("Access-Control-Allow-Headers", "Accept, Authorization, Content-Type, If-Match, Idempotency-Key, X-Request-ID, X-Weft-Token, X-Weft-Share-Passcode, Last-Event-ID")
 				w.WriteHeader(http.StatusNoContent)
 				return
 			}
@@ -137,7 +229,7 @@ func (s *Server) securityMiddleware(next http.Handler) http.Handler {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			if isMutatingMethod(r.Method) {
-				if s.requireAuth && !(r.Method == "POST" && r.URL.Path == "/api/v1/mcp") && !isReadOnlyComputeRoute(r.Method, r.URL.Path) && (s.auth == nil || !s.auth.AuthenticateRequest(r)) {
+				if s.requireAuth && !(r.Method == "POST" && r.URL.Path == "/api/v1/mcp") && !isReadOnlyComputeRoute(r.Method, r.URL.Path) && !isCompanionPairStartRoute(r.Method, r.URL.Path) && (s.auth == nil || !s.auth.AuthenticateRequest(r)) {
 					writeErrorCode(w, domain.ErrForbiddenOrigin, "missing or invalid authentication token", nil)
 					return
 				}
@@ -147,6 +239,12 @@ func (s *Server) securityMiddleware(next http.Handler) http.Handler {
 					return
 				}
 				r.Body = http.MaxBytesReader(w, r.Body, limit)
+			} else if s.requireAuth && !isCompanionPublicReadRoute(r.Method, r.URL.Path) {
+				tok := extractRequestToken(r)
+				if (originIsExtension || strings.HasPrefix(tok, companionTokenPrefix)) && (s.auth == nil || !s.auth.AuthenticateRequest(r)) {
+					writeErrorCode(w, domain.ErrForbiddenOrigin, "missing or invalid companion authentication token", nil)
+					return
+				}
 			}
 		}
 		next.ServeHTTP(w, r)

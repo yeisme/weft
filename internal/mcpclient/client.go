@@ -86,6 +86,9 @@ func (c *sessionClient) initParams() map[string]any {
 }
 
 func (c *sessionClient) doHTTP(ctx context.Context, sessionID string, payload rpcRequest) (rpcResponse, string, error) {
+	if err := ValidateHTTPEndpoint(c.cfg.URL); err != nil {
+		return rpcResponse{}, sessionID, err
+	}
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return rpcResponse{}, sessionID, err

@@ -11,28 +11,29 @@ import (
 type ErrorCode string
 
 const (
-	ErrValidationFailed     ErrorCode = "VALIDATION_FAILED"
-	ErrInvalidArgument      ErrorCode = "INVALID_ARGUMENT"
-	ErrPathDenied           ErrorCode = "PATH_DENIED"
-	ErrMetadataFileReadonly ErrorCode = "METADATA_FILE_READONLY"
-	ErrForbiddenOrigin      ErrorCode = "FORBIDDEN_ORIGIN"
-	ErrNotFound             ErrorCode = "NOT_FOUND"
-	ErrSolutionExists       ErrorCode = "SOLUTION_EXISTS"
-	ErrRepoBusy             ErrorCode = "REPO_BUSY"
-	ErrEvidenceImmutable    ErrorCode = "EVIDENCE_IMMUTABLE"
-	ErrStaleTemplateDigest  ErrorCode = "STALE_TEMPLATE_DIGEST"
-	ErrRevisionConflict     ErrorCode = "REVISION_CONFLICT"
-	ErrPayloadTooLarge      ErrorCode = "PAYLOAD_TOO_LARGE"
-	ErrUnsupportedMedia     ErrorCode = "UNSUPPORTED_MEDIA"
-	ErrRegistryFailed       ErrorCode = "REGISTRY_FAILED"
-	ErrLocked               ErrorCode = "LOCKED"
-	ErrPreconditionRequired ErrorCode = "PRECONDITION_REQUIRED"
-	ErrInternal             ErrorCode = "INTERNAL"
-	ErrRegistryUnavailable  ErrorCode = "REGISTRY_UNAVAILABLE"
-	ErrDaemonRequired       ErrorCode = "DAEMON_REQUIRED"
-	ErrDaemonVersionSkew    ErrorCode = "DAEMON_VERSION_SKEW"
-	ErrDaemonBusyUpgrade    ErrorCode = "DAEMON_BUSY_UPGRADE"
-	ErrDaemonUnhealthy      ErrorCode = "DAEMON_UNHEALTHY"
+	ErrValidationFailed            ErrorCode = "VALIDATION_FAILED"
+	ErrInvalidArgument             ErrorCode = "INVALID_ARGUMENT"
+	ErrPathDenied                  ErrorCode = "PATH_DENIED"
+	ErrMetadataFileReadonly        ErrorCode = "METADATA_FILE_READONLY"
+	ErrForbiddenOrigin             ErrorCode = "FORBIDDEN_ORIGIN"
+	ErrNotFound                    ErrorCode = "NOT_FOUND"
+	ErrSolutionExists              ErrorCode = "SOLUTION_EXISTS"
+	ErrRepoBusy                    ErrorCode = "REPO_BUSY"
+	ErrEvidenceImmutable           ErrorCode = "EVIDENCE_IMMUTABLE"
+	ErrStaleTemplateDigest         ErrorCode = "STALE_TEMPLATE_DIGEST"
+	ErrRevisionConflict            ErrorCode = "REVISION_CONFLICT"
+	ErrPayloadTooLarge             ErrorCode = "PAYLOAD_TOO_LARGE"
+	ErrUnsupportedMedia            ErrorCode = "UNSUPPORTED_MEDIA"
+	ErrRegistryFailed              ErrorCode = "REGISTRY_FAILED"
+	ErrLocked                      ErrorCode = "LOCKED"
+	ErrPreconditionRequired        ErrorCode = "PRECONDITION_REQUIRED"
+	ErrHistoryConfirmationRequired ErrorCode = "HISTORY_CONFIRMATION_REQUIRED"
+	ErrInternal                    ErrorCode = "INTERNAL"
+	ErrRegistryUnavailable         ErrorCode = "REGISTRY_UNAVAILABLE"
+	ErrDaemonRequired              ErrorCode = "DAEMON_REQUIRED"
+	ErrDaemonVersionSkew           ErrorCode = "DAEMON_VERSION_SKEW"
+	ErrDaemonBusyUpgrade           ErrorCode = "DAEMON_BUSY_UPGRADE"
+	ErrDaemonUnhealthy             ErrorCode = "DAEMON_UNHEALTHY"
 )
 
 // HTTPStatus maps each stable ErrorCode to its canonical HTTP status code.
@@ -56,7 +57,7 @@ func (c ErrorCode) HTTPStatus() int {
 		return http.StatusUnprocessableEntity
 	case ErrLocked:
 		return http.StatusLocked
-	case ErrPreconditionRequired:
+	case ErrPreconditionRequired, ErrHistoryConfirmationRequired:
 		return http.StatusPreconditionRequired
 	case ErrRegistryUnavailable, ErrDaemonRequired, ErrDaemonVersionSkew, ErrDaemonBusyUpgrade, ErrDaemonUnhealthy:
 		return http.StatusServiceUnavailable

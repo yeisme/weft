@@ -1,0 +1,262 @@
+/* The same preview can sit in a gallery, a narrow column or a large deck. */
+.weft-doc-sheet {
+  container: doc-sheet / size;
+}
+
+@layer components {
+  .weft-doc-sheet {
+    color: var(--ink);
+    background: var(--bg-surface);
+    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-1);
+  }
+
+  .weft-doc-front {
+    background:
+      linear-gradient(135deg, color-mix(in oklab, var(--bg-surface) 92%, var(--bg-elevated)) 0%, transparent 24%),
+      var(--bg-surface);
+  }
+
+  .weft-doc-title {
+    font-family: var(--font-serif);
+    font-weight: 600;
+    letter-spacing: -0.012em;
+  }
+
+  .weft-doc-body { color: var(--ink-2); }
+
+  .weft-doc-meta {
+    border-top: 1px solid var(--line);
+    padding-top: 7px;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.025em;
+  }
+
+  .weft-media-mat {
+    padding: 6px;
+    border-radius: inherit;
+    background: var(--bg-surface);
+  }
+
+  .weft-media-tile {
+    border: 0;
+    box-shadow: none;
+  }
+
+  .weft-media-tile:hover {
+    border: 0;
+    box-shadow: none;
+  }
+
+  .weft-media-tile[data-selected='true'] .weft-media-mat {
+    box-shadow: 0 0 0 2px var(--signal), var(--edge-hi), var(--edge-lo), var(--lift-1);
+  }
+
+  .weft-media-mat > :where(img, video, canvas, picture, .weft-media-placeholder) {
+    border-radius: calc(var(--radius-card) - 6px);
+  }
+
+  .weft-media-placeholder {
+    background: linear-gradient(135deg, color-mix(in oklab, var(--bg-well) 75%, var(--bg-surface)), var(--bg-well));
+  }
+
+  .weft-card-interactive[data-selected='true']::after {
+    content: '';
+    position: absolute;
+    inset: 6px 6px auto auto;
+    width: 10px;
+    height: 10px;
+    z-index: 22;
+    border-top: 2px solid var(--signal);
+    border-right: 2px solid var(--signal);
+    pointer-events: none;
+  }
+
+  .weft-media-caption {
+    min-width: 0;
+  }
+
+  .weft-media-caption > :first-child {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .weft-media-caption-title {
+    display: block;
+    overflow: hidden;
+    max-width: 100%;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 767px) {
+    .weft-media-caption[data-tone='surface'] {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      min-height: 40px;
+      align-items: start;
+      padding-block: 6px;
+      row-gap: 2px;
+    }
+
+    .weft-media-caption[data-tone='surface'] > :first-child {
+      align-items: flex-start;
+      min-width: 0;
+      padding-top: 1px;
+    }
+
+    .weft-media-caption[data-tone='surface'] .weft-media-caption-title {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      white-space: normal;
+      line-height: 1.25;
+    }
+
+    .weft-media-caption[data-tone='surface'] > :last-child {
+      align-self: start;
+      padding-top: 1px;
+    }
+  }
+
+  [data-testid='asset-lightbox'][data-docked='true'] > :first-child {
+    border-right: 1px solid var(--line-strong);
+    box-shadow: var(--shadow-stage);
+  }
+
+  [data-testid='asset-lightbox'][data-docked='true'] .weft-lightbox-bar {
+    background-color: color-mix(in oklab, var(--bg-glass-strong) 86%, var(--bg-surface));
+    border-color: var(--line-strong);
+  }
+
+  [data-testid='asset-lightbox'][data-docked='true'] .weft-lightbox-filmstrip {
+    padding-block: 8px;
+  }
+
+  .weft-audio-sleeve {
+    position: relative;
+    background:
+      linear-gradient(90deg, color-mix(in oklab, var(--signal) 24%, var(--bg-surface)) 0 4px, transparent 4px),
+      var(--bg-surface);
+  }
+
+  .weft-audio-sleeve::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 5px;
+    background: linear-gradient(to right, var(--signal), color-mix(in oklab, var(--signal) 58%, var(--bg-surface)));
+    opacity: 0.92;
+    pointer-events: none;
+  }
+
+  .weft-audio-sleeve svg rect {
+    stroke: color-mix(in oklab, var(--ink) 16%, transparent);
+    stroke-width: 0.35px;
+  }
+
+  .weft-deck-card {
+    border-color: var(--line);
+    background: var(--bg-surface);
+  }
+}
+
+.weft-doc-front {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(6px, 4cqh, 12px);
+  padding: clamp(12px, 6cqw, 24px);
+  overflow: hidden;
+}
+
+.weft-doc-title {
+  flex: none;
+  font-size: clamp(15px, 6.2cqw, 21px);
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.weft-doc-body {
+  container: doc-body / size;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: clamp(12px, 4.6cqw, 15px);
+  line-height: 1.65;
+}
+
+.weft-doc-meta {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding-right: 18px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+@container doc-sheet (height < 190px) {
+  .weft-doc-front { gap: 5px; padding: 10px 12px; }
+  .weft-doc-title { font-size: 14px; }
+  .weft-doc-body { font-size: 12px; }
+  .weft-doc-meta { font-size: 10px; }
+}
+
+@container doc-sheet (height < 156px) {
+  .weft-doc-meta:not(:has(button)) { display: none; }
+  .weft-doc-title { -webkit-line-clamp: 1; }
+}
+
+@container doc-sheet (width < 218px) {
+  .weft-card-tags > :not(:first-child) { display: none; }
+  .weft-doc-meta { gap: 6px; }
+}
+
+@container doc-body (height < 60px) {
+  .weft-doc-body > p,
+  .weft-doc-body > div > p:only-child {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+}
+
+@container doc-body (height < 40px) {
+  .weft-doc-body > p,
+  .weft-doc-body > div > p:only-child { -webkit-line-clamp: 1; }
+}
+
+/* End the ink stage on a complete baseline, including wrapped source lines. */
+.weft-code-lines {
+  max-height: round(down, 100cqh, 1lh);
+}
+
+/* Specimen deck cards: quiet elevation without cursor glow or inner borders. */
+.weft-deck-card {
+  box-shadow: var(--shadow-card);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .weft-deck-card:hover {
+    box-shadow: var(--shadow-card-hover);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduced-motion="true"]) .weft-deck-card {
+    transition:
+      transform var(--dur-popover) var(--ease-spring),
+      border-color var(--dur-micro) var(--ease-spring),
+      box-shadow var(--dur-popover) var(--ease-spring);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    :root:not([data-reduced-motion="true"]) .weft-deck-card:hover {
+      transform: translateY(-2px);
+    }
+  }
+}

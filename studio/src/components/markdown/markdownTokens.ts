@@ -13,6 +13,7 @@ export type WeftEntityKind =
   | 'topic'
   | 'module'
   | 'project'
+  | 'prototype'
   | 'tag'
   | 'canvas'
   | 'digest'
@@ -225,7 +226,7 @@ export function extractMarkdownSections(markdown: string): MarkdownSection[] {
   })
 }
 
-const WEFT_ENTITY_KINDS = 'asset|task|topic|module|project|tag|canvas|digest'
+const WEFT_ENTITY_KINDS = 'asset|task|topic|module|project|prototype|tag|canvas|digest'
 
 const READABLE_WEFT_REF_RE = new RegExp(
   `^@\\[([^\\]]+)\\]\\(weft:\\/\\/(${WEFT_ENTITY_KINDS})\\/([a-zA-Z0-9_-]+(?:\\.[a-zA-Z0-9_-]+)*)\\)$`,

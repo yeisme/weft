@@ -10,6 +10,7 @@ import {
   ASSET_IDS_MIME,
   decodeAssetIdsPayload,
 } from '../vault/dragPayload'
+import { setPaperDragTargetActive } from '../vault/DragStackGhost'
 import { mergeEntities, type AttachedEntity } from './agentEntities'
 import { AGENT_MENTION_QUERY_KEY, type AgentMentionKind } from './agentMentionData'
 
@@ -90,40 +91,6 @@ export function detectDropKind(dt: DataTransfer | null | undefined): ComposerDro
     return 'mention'
   }
   return null
-}
-
-function appendInlineMentions(
-  current: string,
-  added: AttachedEntity[],
-  textarea: HTMLTextAreaElement | null,
-): { value: string; caret: number; changed: boolean } {
-  const seen = new Set<string>()
-  const tokens: string[] = []
-  for (const entity of added) {
-    const title = entity.title.trim()
-    if (!title || seen.has(title)) continue
-    seen.add(title)
-    const tok = `@${title}`
-    if (!current.includes(tok)) tokens.push(tok)
-  }
-  if (tokens.length === 0) {
-    return { value: current, caret: current.length, changed: false }
-  }
-  const chunk = `${tokens.join(' ')} `
-  const isFocused = typeof document !== 'undefined' && textarea !== null && document.activeElement === textarea
-  if (isFocused) {
-    const start = textarea.selectionStart ?? current.length
-    const end = textarea.selectionEnd ?? start
-    const prefix = start > 0 && !/\s/.test(current[start - 1]) ? ' ' : ''
-    const nextValue = current.slice(0, start) + prefix + chunk + current.slice(end)
-    return { value: nextValue, caret: start + prefix.length + chunk.length, changed: true }
-  }
-  if (!current) {
-    return { value: chunk, caret: chunk.length, changed: true }
-  }
-  const sep = /\s$/.test(current) ? '' : ' '
-  const nextValue = `${current}${sep}${chunk}`
-  return { value: nextValue, caret: nextValue.length, changed: true }
 }
 
 function assetToEntity(asset: AssetDTO): AttachedEntity {
@@ -250,12 +217,7 @@ export function useComposerDropZone({
       const nextEntities = mergeEntities(entitiesRef.current, resolved)
       entitiesRef.current = nextEntities
       onChangeEntitiesRef.current(nextEntities)
-      const inline = appendInlineMentions(valueRef.current, resolved, textareaRef.current)
-      if (inline.changed) {
-        valueRef.current = inline.value
-        onChangeValueRef.current(inline.value)
-      }
-      focusTextarea(inline.caret)
+      focusTextarea()
     }
   }
 
@@ -264,7 +226,26 @@ export function useComposerDropZone({
     const quotes: string[] = []
 
     for (const item of payloads) {
-      if (isMentionKind(item.kind) && item.id) {
+      if ((item.kind === 'folder' || item.kind === 'collection') && item.id) {
+        addedEntities.push({
+          kind: 'topic',
+          entityType: 'folder',
+          sourceType: 'folder',
+          id: item.id,
+          title: item.title?.trim() || item.id,
+          subtitle: item.subtitle?.trim() || undefined,
+        })
+      } else if (item.kind === 'prototype' && item.id) {
+        addedEntities.push({
+          kind: 'project',
+          entityType: 'prototype',
+          sourceType: 'prototype',
+          mediaKind: 'interactive',
+          id: item.id,
+          title: item.title?.trim() || item.id,
+          subtitle: item.subtitle?.trim() || undefined,
+        })
+      } else if (isMentionKind(item.kind) && item.id) {
         addedEntities.push({
           kind: item.kind,
           id: item.id,
@@ -294,12 +275,6 @@ export function useComposerDropZone({
       const nextEntities = mergeEntities(entitiesRef.current, addedEntities)
       entitiesRef.current = nextEntities
       onChangeEntitiesRef.current(nextEntities)
-      const inline = appendInlineMentions(nextValue, addedEntities, textareaRef.current)
-      if (inline.changed) {
-        nextValue = inline.value
-        nextCaret = inline.caret
-        valueChanged = true
-      }
     }
     if (quotes.length > 0) {
       nextValue = appendQuotedText(nextValue, quotes.join('\n\n'))
@@ -334,7 +309,9 @@ export function useComposerDropZone({
         if (res?.asset) added.push(assetToEntity(res.asset))
       }
       if (added.length > 0) {
-        onChangeEntitiesRef.current(mergeEntities(entitiesRef.current, added))
+        const nextEntities = mergeEntities(entitiesRef.current, added)
+        entitiesRef.current = nextEntities
+        onChangeEntitiesRef.current(nextEntities)
         void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
         void qc.invalidateQueries({ queryKey: AGENT_MENTION_QUERY_KEY })
         pushToastRef.current({
@@ -362,6 +339,7 @@ export function useComposerDropZone({
     setDropKind(kind)
     if (dragDepthRef.current === 1) {
       setIsDragOver(true)
+      setPaperDragTargetActive(true)
       onExpandRef.current?.()
     }
   }
@@ -372,6 +350,7 @@ export function useComposerDropZone({
     e.preventDefault()
     e.stopPropagation()
     setDropKind((prev) => (prev === kind ? prev : kind))
+    setPaperDragTargetActive(true)
     try {
       e.dataTransfer.dropEffect = 'copy'
     } catch {
@@ -386,6 +365,7 @@ export function useComposerDropZone({
     if (dragDepthRef.current === 0) {
       setIsDragOver(false)
       setDropKind(null)
+      setPaperDragTargetActive(false)
     }
   }
 
@@ -393,6 +373,7 @@ export function useComposerDropZone({
     dragDepthRef.current = 0
     setIsDragOver(false)
     setDropKind(null)
+    setPaperDragTargetActive(false)
     if (!enabled) return
     const dt = e.dataTransfer
     if (!dt) return

@@ -92,7 +92,7 @@ export function BuildPage() {
     return (
       <div
         data-testid="build-page"
-        className="flex h-full min-h-0 flex-col bg-[var(--bg-canvas)] text-[var(--ink)]"
+        className="weft-reveal-body flex h-full min-h-0 flex-col bg-[var(--bg-canvas)] text-[var(--ink)]"
       >
         <ProjectEditor
           key={detailQuery.data.id}

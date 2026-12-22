@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { ModelPicker, useAgentTarget } from './ModelPicker'
+import { useEffect, useRef, useState } from 'react'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { ArrowUp, Loader2, X } from 'lucide-react'
 import { acpQueryKeys, type AcpAgentDTO } from '../../api/endpoints/acp'
@@ -10,7 +11,7 @@ import { useI18n } from '../../i18n'
 import { agentCopy } from '../../i18n/m15AgentCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore, type StagedAgentDispatch } from '../../state/ui'
-import { entityPrompt, type AttachedEntity } from './agentEntities'
+import { entityPrompt, isBareComposerTrigger, workspaceReferences, type AttachedEntity } from './agentEntities'
 import { readStream, recordAgentEvent } from './agentStream'
 import { RichMentionComposer } from './RichMentionComposer'
 
@@ -33,10 +34,16 @@ export function DispatchConfirmBar({
   const activeAgent = useUIStore((s) => s.activeAgentId)
   const busy = useUIStore((s) => !!s.dispatchingTaskId)
   const readonly = useUIStore((s) => s.daemonReadonly)
-  const cancel = useUIStore((s) => s.clearStagedDispatch)
+  const [failed, setFailed] = useState(false)
   const locked = busy || readonly || agentsUnavailable
   const agentId = draft.agentId || activeAgent
-  const agent = agents.find((a) => a.id === agentId || a.slug === agentId)
+  const selected = agents.find((a) => a.id === agentId || a.slug === agentId)
+  const picker = useAgentTarget(null, undefined, selected, agents, draft.taskId)
+  const agent = picker.current
+  const cancel = () => {
+    picker.select(null)
+    useUIStore.getState().clearStagedDispatch()
+  }
   const metadata = useQueries({
     queries: draft.attachedAssets.map((asset) => ({
       queryKey: queryKeys.vaultAsset(asset.id),
@@ -64,32 +71,36 @@ export function DispatchConfirmBar({
       ui.dispatchingTaskId ||
       ui.daemonReadonly ||
       agentsUnavailable ||
-      !draft.prompt.trim()
+      picker.unavailable || isBareComposerTrigger(draft.prompt) || !draft.prompt.trim()
     )
       return
+    setFailed(false)
+    if (picker.target) picker.select(picker.target)
     useUIStore.setState({ dispatchingTaskId: draft.taskId })
     try {
       const prompt = entityPrompt(draft.prompt, entities.filter((e) => e.kind !== 'asset'))
+      const references = workspaceReferences(entities, prompt)
       const result = await runTaskWithAgent(draft.taskId, {
+        ...(references.length ? { workspace_context: { references } } : {}),
         prompt_override: draft.skillSlug ? `/${draft.skillSlug}\n${prompt}` : prompt,
-        asset_ids: assets.map((a) => a.id), agent_id: agent?.id ?? agentId, async: true, locale,
+        asset_ids: assets.map((a) => a.id), agent_id: agent?.id ?? agentId, ...picker.target, async: true, locale,
       })
       const sid = result.session?.id || result.session_id
-      if (sid) {
-        ui.setActiveSessionId(sid)
-        ui.setActiveAgentId(result.session?.agent_id || agent?.id || agentId)
-        if (result.session) qc.setQueryData(acpQueryKeys.session(sid), result.session)
-        if (!readStream(qc, sid).turns.length) {
-          recordAgentEvent(qc, { session_id: sid, status: result.session?.status ?? (result.async ? 'running' : 'completed') })
-        }
-        void qc.invalidateQueries({ queryKey: acpQueryKeys.session(sid) })
+      if (!sid) throw new Error(t('ai.dispatchError'))
+      ui.setActiveSessionId(sid)
+      ui.setActiveAgentId(result.session?.agent_id || agent?.id || agentId)
+      if (result.session) qc.setQueryData(acpQueryKeys.session(sid), result.session)
+      if (!readStream(qc, sid).turns.length) {
+        recordAgentEvent(qc, { session_id: sid, status: result.session?.status ?? (result.async ? 'running' : 'completed') })
       }
-      ui.clearStagedDispatch()
+      void qc.invalidateQueries({ queryKey: acpQueryKeys.session(sid) })
+      cancel()
       ui.revealAiDrawer('thread')
       for (const queryKey of [tasksQueryKeys.all, acpQueryKeys.sessions, canvasQueryKeys.boards, ['canvasBoard']]) {
         void qc.invalidateQueries({ queryKey })
       }
     } catch {
+      setFailed(true)
       ui.pushToast({ tone: 'error', title: t('ai.dispatchError') })
     } finally {
       useUIStore.setState({ dispatchingTaskId: null })
@@ -98,14 +109,14 @@ export function DispatchConfirmBar({
 
   return (
     <div role="group" aria-label={agentCopy(locale, 'dispatch')} data-testid="dispatch-confirm-bar"
-      onKeyDownCapture={(e) => {
-        if (e.key === 'Escape' && !busy && !e.nativeEvent.isComposing) {
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && e.currentTarget.contains(e.target as Node) && e.keyCode !== 229 && !busy && !e.nativeEvent.isComposing) {
           e.preventDefault()
           e.stopPropagation()
           cancel()
         }
       }}
-      className="relative w-full space-y-2 rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-2.5 text-xs opacity-100 shadow-[var(--shadow-float)]"
+      className="at-float relative w-full space-y-2 rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-2.5 text-xs opacity-100 shadow-[var(--shadow-float)]"
     >
       <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
         <strong className="text-[var(--ink-2)]">{agentCopy(locale, 'dispatch')}</strong>
@@ -116,7 +127,8 @@ export function DispatchConfirmBar({
         ))}
         <CustomSelect variant="compact" placement="top" ariaLabel={t('agentBar.pickAgent')}
           dataTestId="dispatch-agent" menuClassName="!z-[80]" value={agent?.id ?? agentId} disabled={locked}
-          options={agents.map((a) => ({ value: a.id, label: a.name }))} onChange={(id) => edit({ agentId: id })} />
+          options={agents.map((a) => ({ value: a.id, label: a.name }))} onChange={(id) => { picker.select(null); edit({ agentId: id }) }} />
+        <ModelPicker picker={picker} disabled={locked} />
         <button type="button" disabled={busy} className="ml-auto text-[var(--ink-2)]" onClick={cancel}>{agentCopy(locale, 'cancel')}</button>
       </div>
       {agentsUnavailable && (
@@ -151,9 +163,9 @@ export function DispatchConfirmBar({
         testId="dispatch-prompt" className="w-full resize-none rounded-lg bg-[var(--bg-well)] p-2 text-xs" onSubmit={() => void confirm()}
       />
       <div className="flex justify-end">
-        <button type="button" onClick={() => void confirm()} disabled={locked || !draft.prompt.trim()}
+        <button type="button" onClick={() => void confirm()} disabled={locked || picker.unavailable || isBareComposerTrigger(draft.prompt) || !draft.prompt.trim()}
           className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)] px-3 py-1 text-[var(--accent-fg)] disabled:opacity-50">
-          {busy ? <Loader2 size={12} className="animate-spin" /> : <ArrowUp size={12} />}{agentCopy(locale, 'confirm')}
+          {busy ? <Loader2 size={12} className="animate-spin" /> : <ArrowUp size={12} />}{failed ? t('ai.retryData') : agentCopy(locale, 'confirm')}
         </button>
       </div>
     </div>

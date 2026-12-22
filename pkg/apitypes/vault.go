@@ -199,17 +199,19 @@ type CollectionItemDTO struct {
 
 // CollectionDTO represents a manual Folder or live SOOTY Smart Folder.
 type CollectionDTO struct {
-	ID        string              `json:"id"`
-	Kind      string              `json:"kind"` // "folder" | "smart" | "board"
-	Name      string              `json:"name"`
-	QueryExpr string              `json:"query_expr,omitempty"`
-	Icon      string              `json:"icon,omitempty"`
-	Color     string              `json:"color,omitempty"`
-	ItemCount int                 `json:"item_count"`
-	Items     []CollectionItemDTO `json:"items"`
-	Revision  int64               `json:"revision"`
-	CreatedAt time.Time           `json:"created_at"`
-	UpdatedAt time.Time           `json:"updated_at"`
+	ID              string              `json:"id"`
+	Kind            string              `json:"kind"` // "folder" | "smart" | "board"
+	Name            string              `json:"name"`
+	ParentID        string              `json:"parent_id,omitempty"`
+	QueryExpr       string              `json:"query_expr,omitempty"`
+	Icon            string              `json:"icon,omitempty"`
+	Color           string              `json:"color,omitempty"`
+	ItemCount       int                 `json:"item_count"`
+	PreviewAssetIDs []string            `json:"preview_asset_ids,omitempty"`
+	Items           []CollectionItemDTO `json:"items"`
+	Revision        int64               `json:"revision"`
+	CreatedAt       time.Time           `json:"created_at"`
+	UpdatedAt       time.Time           `json:"updated_at"`
 }
 
 // ListCollectionsResponse is returned by GET /api/v1/vault/collections.
@@ -221,6 +223,7 @@ type ListCollectionsResponse struct {
 type CreateCollectionRequest struct {
 	Name      string `json:"name"`
 	Kind      string `json:"kind"`
+	ParentID  string `json:"parent_id,omitempty"`
 	QueryExpr string `json:"query_expr,omitempty"`
 	Icon      string `json:"icon,omitempty"`
 	Color     string `json:"color,omitempty"`
@@ -229,6 +232,7 @@ type CreateCollectionRequest struct {
 // UpdateCollectionRequest is the body for PATCH /api/v1/vault/collections/{id}.
 type UpdateCollectionRequest struct {
 	Name      *string `json:"name,omitempty"`
+	ParentID  *string `json:"parent_id,omitempty"`
 	QueryExpr *string `json:"query_expr,omitempty"`
 	Icon      *string `json:"icon,omitempty"`
 	Color     *string `json:"color,omitempty"`

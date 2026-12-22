@@ -8,6 +8,7 @@ import { fetchAllMentionCandidates } from '../../components/markdown/mentionSour
 import { localizeSkillMeta, useI18nStore, type TranslatorFn } from '../../i18n'
 import { translateAgentCopy } from '../../i18n/m18AgentCopy'
 import { queryKeys } from '../../state/queryClient'
+import type { AgentOutputFormat } from './OutputFormatChips'
 
 const FALLBACK_QC = new QueryClient()
 
@@ -41,6 +42,10 @@ export type AgentSlashIconKey =
   | 'math'
   | 'skill'
 
+export type AgentSlashCategory = 'command' | 'skill' | 'markdown'
+
+export type MarkdownBlockInsertKind = 'code' | 'checklist' | 'table' | 'math' | 'quote' | 'divider'
+
 export interface AgentSlashItem {
   id: string
   command: string
@@ -50,8 +55,11 @@ export interface AgentSlashItem {
   customIcon?: string
   skillSlug?: string
   promptTemplate?: string
-  action?: 'undo' | 'new_task' | 'new_topic' | 'add_canvas_note' | 'research'
+  action?: 'compare' | 'undo' | 'new_task' | 'new_topic' | 'add_canvas_note' | 'research'
   isSkill?: boolean
+  category?: AgentSlashCategory
+  outputFormat?: AgentOutputFormat
+  markdownBlock?: MarkdownBlockInsertKind
   /**
    * Prompt-only command: choosing it writes `promptTemplate` into the composer (after any text the user
    * already typed) instead of selecting a skill.
@@ -213,6 +221,14 @@ export function buildAgentSlashItems(
       promptTemplate: t('agentBar.intentTranslatePrompt'),
     },
     {
+      id: 'compare',
+      command: '/compare',
+      label: '/compare',
+      description: locale === 'zh-CN' ? '在本机对照 2–6 项素材' : 'Compare 2–6 assets locally',
+      icon: 'chart',
+      action: 'compare',
+    },
+    {
       id: 'canvas',
       command: '/canvas',
       label: '/canvas',
@@ -253,13 +269,14 @@ export function buildAgentSlashItems(
       icon: 'undo',
       action: 'undo',
     },
-    // M19 Wave 2A: ask for output this app can draw inline (SVG fence, `weft-ui` card, LaTeX).
+    // Structured output formats: attach clean OutputFormatChip instead of dumping raw schema text.
     {
       id: 'diagram',
       command: '/diagram',
       label: '/diagram',
       description: translateAgentCopy(locale, 'cmdDiagram'),
       icon: 'diagram',
+      outputFormat: 'svg',
       promptTemplate: translateAgentCopy(locale, 'presetSvgPrompt'),
       fillPrompt: true,
     },
@@ -269,6 +286,7 @@ export function buildAgentSlashItems(
       label: '/chart',
       description: translateAgentCopy(locale, 'cmdChart'),
       icon: 'chart',
+      outputFormat: 'card',
       promptTemplate: translateAgentCopy(locale, 'presetCardPrompt'),
       fillPrompt: true,
     },
@@ -278,29 +296,90 @@ export function buildAgentSlashItems(
       label: '/math',
       description: translateAgentCopy(locale, 'cmdMath'),
       icon: 'math',
+      outputFormat: 'math',
       promptTemplate: translateAgentCopy(locale, 'presetMathPrompt'),
       fillPrompt: true,
     },
   ]
 
-  const seen = new Set(builtins.map((b) => b.id))
+  const isZh = locale === 'zh-CN'
+  const markdownBlocks: AgentSlashItem[] = [
+    {
+      id: 'md-code',
+      command: '/code',
+      label: isZh ? '代码块' : 'Code Block',
+      description: isZh ? '插入语法高亮代码块 (```lang)' : 'Insert fenced code block (```lang)',
+      customIcon: 'lucide:code-2',
+      category: 'markdown',
+      markdownBlock: 'code',
+    },
+    {
+      id: 'md-checklist',
+      command: '/todo',
+      label: isZh ? '待办清单' : 'Checklist',
+      description: isZh ? '插入可勾选待办清单 (- [ ])' : 'Insert interactive checklist (- [ ])',
+      customIcon: 'lucide:check-square',
+      category: 'markdown',
+      markdownBlock: 'checklist',
+    },
+    {
+      id: 'md-table',
+      command: '/table',
+      label: isZh ? '表格' : 'Table',
+      description: isZh ? '插入 Markdown 对照表格' : 'Insert Markdown comparison table',
+      customIcon: 'lucide:layout-grid',
+      category: 'markdown',
+      markdownBlock: 'table',
+    },
+    {
+      id: 'md-math',
+      command: '/latex',
+      label: isZh ? 'LaTeX 公式' : 'Math Block',
+      description: isZh ? '插入独立 KaTeX 公式块 ($$)' : 'Insert display KaTeX math block ($$)',
+      customIcon: 'lucide:sigma',
+      category: 'markdown',
+      markdownBlock: 'math',
+    },
+    {
+      id: 'md-quote',
+      command: '/quote',
+      label: isZh ? '引用块' : 'Quote',
+      description: isZh ? '插入引用段落 (> )' : 'Insert blockquote (> )',
+      customIcon: 'lucide:file-text',
+      category: 'markdown',
+      markdownBlock: 'quote',
+    },
+    {
+      id: 'md-divider',
+      command: '/divider',
+      label: isZh ? '分割线' : 'Divider',
+      description: isZh ? '插入水平分割线 (---)' : 'Insert horizontal divider (---)',
+      customIcon: 'lucide:layers',
+      category: 'markdown',
+      markdownBlock: 'divider',
+    },
+  ]
+
+  const seen = new Set([...builtins.map((b) => b.id), ...markdownBlocks.map((b) => b.id)])
   const skillItems: AgentSlashItem[] = []
 
   for (const sk of skills) {
-    if (!sk.slug || seen.has(sk.slug)) continue
+    if (!sk.slug?.trim() || sk.enabled === false || seen.has(sk.slug)) continue
     seen.add(sk.slug)
     const meta = localizeSkillMeta(sk, t)
+    if (!meta.name?.trim()) continue
     skillItems.push({
       id: sk.slug,
       command: `/${sk.slug}`,
       label: meta.name,
-      description: meta.description,
+      description: meta.description ?? '',
       icon: 'skill',
       customIcon: sk.icon ? (sk.icon.includes(':') || /\p{Extended_Pictographic}/u.test(sk.icon) ? sk.icon : `lucide:${sk.icon}`) : undefined,
       skillSlug: sk.slug,
       isSkill: true,
+      category: 'skill',
     })
   }
 
-  return [...builtins, ...skillItems]
+  return [...builtins.map((item) => ({ ...item, category: 'command' as const })), ...skillItems, ...markdownBlocks]
 }

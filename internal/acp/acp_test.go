@@ -29,7 +29,8 @@ func TestHelperProcess(t *testing.T) {
 		return
 	}
 	switch mode {
-	case "acp_stdio":
+	case "acp_stdio", "acp_model":
+		selected := false
 		sc := bufio.NewScanner(os.Stdin)
 		for sc.Scan() {
 			var req struct {
@@ -44,8 +45,22 @@ func TestHelperProcess(t *testing.T) {
 			case "initialize":
 				fmt.Printf(`{"jsonrpc":"2.0","id":%d,"result":{"protocolVersion":1,"serverInfo":{"name":"mock-acp"}}}`+"\n", *req.ID)
 			case "session/new":
+				if mode == "acp_model" {
+					fmt.Printf(`{"jsonrpc":"2.0","id":%d,"result":{"sessionId":"peer_ses_1","configOptions":[{"id":"engine","category":"model","type":"select","currentValue":"original","options":[{"value":"chosen"}]},{"id":"speed","currentValue":true}]}}`+"\n", *req.ID)
+					continue
+				}
 				fmt.Printf(`{"jsonrpc":"2.0","id":%d,"result":{"sessionId":"peer_ses_1"}}`+"\n", *req.ID)
+			case "session/set_config_option":
+				var option struct{ SessionID, ConfigID, Value string }
+				if json.Unmarshal(req.Params, &option) != nil || option.ConfigID != "engine" || option.Value != "chosen" || option.SessionID != "peer_ses_1" {
+					os.Exit(2)
+				}
+				selected = true
+				fmt.Printf(`{"jsonrpc":"2.0","id":%d,"result":{"configOptions":[{"id":"engine","category":"model","type":"select","currentValue":"chosen"}]}}`+"\n", *req.ID)
 			case "session/prompt":
+				if mode == "acp_model" && !selected {
+					os.Exit(3)
+				}
 				fmt.Println(`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"peer_ses_1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Hello "}}}}`)
 				fmt.Println(`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"peer_ses_1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"from ACP!"}}}}`)
 				fmt.Printf(`{"jsonrpc":"2.0","id":%d,"result":{"stopReason":"end_turn"}}`+"\n", *req.ID)
@@ -218,5 +233,16 @@ func TestManagerConcurrencyHealthAndSSEEvents(t *testing.T) {
 	wg.Wait()
 	if succeeded.Load() != 2 || time.Since(t0) < 250*time.Millisecond {
 		t.Fatalf("expected serialized max_concurrency=1 (>=250ms, 2 ok), got ok=%d elapsed=%v", succeeded.Load(), time.Since(t0))
+	}
+}
+
+func TestACPModelNegotiation(t *testing.T) {
+	cfg := acp.StdioConfig{Command: os.Args[0], Args: []string{"-test.run=TestHelperProcess"}, Env: append(acp.BuildSanitizedEnv(nil), "WEFT_ACP_TEST_MODE=acp_model"), Timeout: 5 * time.Second, Model: "chosen"}
+	if out, err := acp.RunACPPrompt(t.Context(), cfg, "hello", nil); err != nil || out != "Hello from ACP!" {
+		t.Fatal(out, err)
+	}
+	cfg.Model = "absent"
+	if out, err := acp.RunACPPrompt(t.Context(), cfg, "must stay local", nil); err == nil || !strings.Contains(err.Error(), "does not offer") || out != "" {
+		t.Fatal(out, err)
 	}
 }

@@ -40,6 +40,7 @@ export function MarkdownMentionPopover({
   const onOpenChangeRef = useRef(onOpenChange)
   const valueRef = useRef(value)
   const onChangeRef = useRef(onChange)
+  const activeTriggerRef = useRef<MentionTrigger | null>(null)
 
   const [trigger, setTrigger] = useState<MentionTrigger | null>(null)
   const [pos, setPos] = useState<PopoverRect>({ top: 80, left: 24, width: 352 })
@@ -61,6 +62,7 @@ export function MarkdownMentionPopover({
   )
 
   const closePopover = useCallback(() => {
+    activeTriggerRef.current = null
     setTrigger(null)
     setBookmarkPicking(false)
     onOpenChangeRef.current?.(false)
@@ -94,13 +96,19 @@ export function MarkdownMentionPopover({
 
   const applyMentionCandidate = useCallback(
     (candidate: MentionCandidate, currentTrigger: MentionTrigger) => {
-      const currentVal = valueRef.current
+      // Single-fire guard: clear synchronously before state flush so rapid Enter + Click cannot double-insert.
+      if (!activeTriggerRef.current) return
+      activeTriggerRef.current = null
+      const liveEl = textareaRef.current
+      const currentVal = liveEl ? liveEl.value : valueRef.current
+      const safeStart = Math.max(0, Math.min(currentTrigger.start, currentVal.length))
+      const safeEnd = Math.max(safeStart, Math.min(currentTrigger.end, currentVal.length))
       const insertion = formatCandidateInsertion(candidate)
       const nextValue =
-        currentVal.slice(0, currentTrigger.start) +
+        currentVal.slice(0, safeStart) +
         insertion +
-        currentVal.slice(currentTrigger.end)
-      const nextCaret = currentTrigger.start + insertion.length
+        currentVal.slice(safeEnd)
+      const nextCaret = safeStart + insertion.length
       onChangeRef.current(nextValue)
       setTrigger(null)
       onOpenChangeRef.current?.(false)
@@ -116,31 +124,40 @@ export function MarkdownMentionPopover({
 
   const applySlashCommand = useCallback(
     (cmd: SlashCommandItem, currentTrigger: MentionTrigger) => {
-      const currentVal = valueRef.current
+      if (!activeTriggerRef.current) return
+      const liveEl = textareaRef.current
+      const currentVal = liveEl ? liveEl.value : valueRef.current
+      const safeStart = Math.max(0, Math.min(currentTrigger.start, currentVal.length))
+      const safeEnd = Math.max(safeStart, Math.min(currentTrigger.end, currentVal.length))
       const result = cmd.run(mbt)
       const nextValue =
-        currentVal.slice(0, currentTrigger.start) +
+        currentVal.slice(0, safeStart) +
         result.snippet +
-        currentVal.slice(currentTrigger.end)
-      const nextCaret = currentTrigger.start + result.caretOffset
+        currentVal.slice(safeEnd)
+      const nextCaret = safeStart + result.caretOffset
       onChangeRef.current(nextValue)
 
       if (result.switchToMentionAsset) {
-        setActiveTab('asset')
-        setActiveIndex(0)
-        setTrigger({
+        const nextTrigger: MentionTrigger = {
           mode: 'mention',
-          start: currentTrigger.start,
+          start: safeStart,
           end: nextCaret,
           query: '',
-        })
+        }
+        activeTriggerRef.current = nextTrigger
+        setActiveTab('asset')
+        setActiveIndex(0)
+        setTrigger(nextTrigger)
         onOpenChangeRef.current?.(true)
       } else if (result.switchToBookmark) {
         // Replace the `/bookmark` token with `@` so the picker stays anchored to a mention trigger.
-        setTrigger({ mode: 'mention', start: currentTrigger.start, end: nextCaret, query: '' })
+        const nextTrigger: MentionTrigger = { mode: 'mention', start: safeStart, end: nextCaret, query: '' }
+        activeTriggerRef.current = nextTrigger
+        setTrigger(nextTrigger)
         setBookmarkPicking(true)
         onOpenChangeRef.current?.(true)
       } else {
+        activeTriggerRef.current = null
         setTrigger(null)
         onOpenChangeRef.current?.(false)
       }
@@ -157,10 +174,14 @@ export function MarkdownMentionPopover({
 
   const applyBookmark = useCallback(
     (snippet: string, currentTrigger: MentionTrigger) => {
-      const currentVal = valueRef.current
+      activeTriggerRef.current = null
+      const liveEl = textareaRef.current
+      const currentVal = liveEl ? liveEl.value : valueRef.current
+      const safeStart = Math.max(0, Math.min(currentTrigger.start, currentVal.length))
+      const safeEnd = Math.max(safeStart, Math.min(currentTrigger.end, currentVal.length))
       const insertion = `${snippet}\n`
-      const nextCaret = currentTrigger.start + insertion.length
-      onChangeRef.current(currentVal.slice(0, currentTrigger.start) + insertion + currentVal.slice(currentTrigger.end))
+      const nextCaret = safeStart + insertion.length
+      onChangeRef.current(currentVal.slice(0, safeStart) + insertion + currentVal.slice(safeEnd))
       setTrigger(null)
       setBookmarkPicking(false)
       onOpenChangeRef.current?.(false)
@@ -184,6 +205,7 @@ export function MarkdownMentionPopover({
     closePopover,
   })
   useEffect(() => {
+    activeTriggerRef.current = trigger
     latestRef.current = {
       trigger,
       safeActiveIndex,
@@ -210,25 +232,27 @@ export function MarkdownMentionPopover({
     const syncFromTextarea = () => {
       const caret = el.selectionStart ?? el.value.length
       const next = detectMentionTrigger(el.value, caret, enableSlash)
-      const wasOpen = latestRef.current.trigger !== null
+      const wasOpen = activeTriggerRef.current !== null
       if (!next) {
         if (wasOpen) {
+          activeTriggerRef.current = null
           setTrigger(null)
           onOpenChangeRef.current?.(false)
         }
         return
       }
-      if (latestRef.current.trigger?.mode !== next.mode) {
+      if (activeTriggerRef.current?.mode !== next.mode) {
         setActiveTab('all')
         setActiveIndex(0)
       }
+      activeTriggerRef.current = next
       setTrigger(next)
       setPos(
         measureTextareaCaretCoords(
           el,
           caret,
-          next.mode === 'mention' ? 372 : 296,
-          next.mode === 'mention' ? 316 : 300,
+          next.mode === 'mention' ? 396 : 296,
+          next.mode === 'mention' ? 324 : 300,
         ),
       )
       if (!wasOpen) onOpenChangeRef.current?.(true)
@@ -236,9 +260,10 @@ export function MarkdownMentionPopover({
 
     const onKeyDown = (e: KeyboardEvent) => {
       const state = latestRef.current
-      if (!state.trigger) return
+      const currentTrigger = activeTriggerRef.current
+      if (!currentTrigger) return
       const count =
-        state.trigger.mode === 'slash'
+        currentTrigger.mode === 'slash'
           ? state.filteredSlash.length
           : state.filteredCandidates.length
 
@@ -263,12 +288,12 @@ export function MarkdownMentionPopover({
       if ((e.key === 'Enter' || e.key === 'Tab') && count > 0) {
         e.preventDefault()
         e.stopPropagation()
-        if (state.trigger.mode === 'slash') {
+        if (currentTrigger.mode === 'slash') {
           const item = state.filteredSlash[state.safeActiveIndex]
-          if (item) state.applySlashCommand(item, state.trigger)
+          if (item) state.applySlashCommand(item, currentTrigger)
         } else {
           const item = state.filteredCandidates[state.safeActiveIndex]
-          if (item) state.applyMentionCandidate(item, state.trigger)
+          if (item) state.applyMentionCandidate(item, currentTrigger)
         }
       }
     }

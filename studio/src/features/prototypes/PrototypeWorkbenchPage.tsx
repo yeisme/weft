@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
+import './prototypesCraft.css'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
+import { listProviders } from '../../api/endpoints/ai'
 import {
   getPrototype,
   getScreenObservation,
@@ -10,12 +12,15 @@ import {
   listScreenRevisions,
   prototypeQueryKeys,
   type CritiqueIssueDTO,
+  type ScreenObservationDTO,
   type TweakFieldDTO,
 } from '../../api/endpoints/prototypes'
 import { useI18nStore } from '../../i18n'
 import { useProtoPlaybookT } from '../../i18n/protoPlaybookCopy'
+import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { HandoffExportModal } from './HandoffExportModal'
+import type { PrototypeEngineInfo } from './PrototypeBlockKit'
 import { PrototypeInspectorTabs } from './PrototypeInspectorTabs'
 import { PrototypeWorkbenchHeader } from './PrototypeWorkbenchHeader'
 import {
@@ -25,6 +30,8 @@ import {
 } from './SandboxedPreviewStage'
 import { ScreenTreeRail } from './ScreenTreeRail'
 import { usePrototypeWorkbenchActions } from './usePrototypeWorkbenchActions'
+import { usePrototypeWorkbenchPanes } from './usePrototypeWorkbenchPanes'
+import { WorkbenchPaneSlot, WorkbenchResizer, WorkbenchSheetScrim } from './WorkbenchPaneChrome'
 
 export function PrototypeWorkbenchPage() {
   const { id = '' } = useParams()
@@ -42,9 +49,26 @@ export function PrototypeWorkbenchPage() {
     queryKey: prototypeQueryKeys.designSystems,
     queryFn: ({ signal }) => listDesignSystems(signal),
   })
+  const { data: providersRes } = useQuery({
+    queryKey: queryKeys.providers,
+    queryFn: ({ signal }) => listProviders(signal),
+    staleTime: 30_000,
+    retry: false,
+  })
 
   const screens = useMemo(() => proto?.screens ?? [], [proto?.screens])
   const designSystems = dsRes?.items ?? []
+
+  const engine = useMemo<PrototypeEngineInfo>(() => {
+    const usable = (providersRes?.items ?? []).filter(
+      (p) => p.enabled !== false && (p.has_api_key || p.kind === 'openai_compatible'),
+    )
+    const active = usable.find((p) => p.is_default) ?? usable[0]
+    if (active) {
+      return { isLive: true, label: active.default_model || active.name }
+    }
+    return { isLive: false, label: locale === 'zh-CN' ? '本地引擎' : 'Local Engine' }
+  }, [locale, providersRes?.items])
 
   const [activeScreenId, setActiveScreenId] = useState('')
   const [device, setDevice] = useState<'desktop' | 'tablet' | 'mobile'>('desktop')
@@ -55,17 +79,24 @@ export function PrototypeWorkbenchPage() {
   const [handoffOpen, setHandoffOpen] = useState(false)
   const [tweaksState, setTweaksState] = useState<Record<string, unknown>>({})
   const [liveTweak, setLiveTweak] = useState<LiveTweakEvent | null>(null)
+  const [liveObs, setLiveObs] = useState<ScreenObservationDTO | null>(null)
   const [highlightSelector, setHighlightSelector] = useState<HighlightSelectorEvent | null>(null)
 
   const activeScreen = screens.find((s) => s.id === activeScreenId) ?? screens[0] ?? null
   const activeDs =
     designSystems.find((d) => d.id === (activeDsId || proto?.design_system_id)) ?? designSystems[0]
 
+  const { layout, hasSheet, draggingRail, measureRef, ...panes } = usePrototypeWorkbenchPanes({
+    hasScreen: Boolean(activeScreen),
+    playMode,
+    exitPlayMode: () => setPlayMode(false),
+  })
+
   useEffect(() => {
     if (!proto) return
     const timer = window.setTimeout(() => {
       if (proto.device_type === 'mobile' || proto.device_type === 'tablet' || proto.device_type === 'desktop') {
-      setDevice(proto.device_type)
+        setDevice(proto.device_type)
       }
       if (proto.design_system_id) setActiveDsId(proto.design_system_id)
       setTweaksState(proto.tweaks_state ?? {})
@@ -81,13 +112,11 @@ export function PrototypeWorkbenchPage() {
     queryFn: ({ signal }) => listPrototypeAnnotations(id, activeScreen?.id, signal),
     enabled: Boolean(id && activeScreen?.id),
   })
-
   const { data: revRes } = useQuery({
     queryKey: prototypeQueryKeys.revisions(id, activeScreen?.id ?? ''),
     queryFn: ({ signal }) => listScreenRevisions(id, activeScreen!.id, signal),
     enabled: Boolean(id && activeScreen?.id),
   })
-
   const { data: obsRes } = useQuery({
     queryKey: prototypeQueryKeys.observation(id, activeScreen?.id ?? ''),
     queryFn: ({ signal }) => getScreenObservation(id, activeScreen!.id, signal),
@@ -106,9 +135,7 @@ export function PrototypeWorkbenchPage() {
     })
   }, [proto, activeScreen, device, setActivePrototypeContext])
 
-  useEffect(() => {
-    return () => setActivePrototypeContext(null)
-  }, [setActivePrototypeContext])
+  useEffect(() => () => setActivePrototypeContext(null), [setActivePrototypeContext])
 
   const {
     dsSwitchMut,
@@ -187,10 +214,19 @@ export function PrototypeWorkbenchPage() {
     restoreRevMut.isPending ||
     saveHtmlMut.isPending
 
+  const isZh = locale === 'zh-CN'
+  // Choosing a screen from a rail that floats over the preview dismisses it.
+  const selectScreenFromRail = (screenId: string) => {
+    setActiveScreenId(screenId)
+    panes.afterRailSelect()
+  }
+
   return (
     <div
+      ref={measureRef}
       data-testid="prototype-workbench"
-      className="flex h-full min-h-0 flex-col bg-[var(--bg-canvas)] text-[var(--ink)]"
+      data-layout={layout.mode}
+      className="l8-workbench weft-reveal-body flex h-full min-h-0 flex-col bg-[var(--bg-canvas)] text-[var(--ink)]"
     >
       <PrototypeWorkbenchHeader
         locale={locale}
@@ -199,12 +235,22 @@ export function PrototypeWorkbenchPage() {
         previewState={previewState}
         activeDs={activeDs}
         designSystems={designSystems}
+        engine={engine}
+        screensOpen={layout.screensOpen}
+        inspectorOpen={layout.inspectorOpen}
         pinMode={pinMode}
         playMode={playMode}
         syncPending={syncCanvasMut.isPending}
         distillPending={distillMut.isPending}
+        screens={screens}
+        activeScreenId={activeScreen?.id ?? ''}
+        showScreenPicker={layout.showScreenPicker}
+        onSelectScreen={setActiveScreenId}
         onBack={() => navigate('/prototypes')}
         onOpenProject={(pid) => navigate(`/build/${encodeURIComponent(pid)}`)}
+        onOpenAiSettings={() => navigate('/ai')}
+        onToggleScreens={panes.toggleScreens}
+        onToggleInspector={panes.toggleInspector}
         onChangeDevice={setDevice}
         onChangePreviewState={setPreviewState}
         onSwitchDesignSystem={(nextId) => {
@@ -224,17 +270,27 @@ export function PrototypeWorkbenchPage() {
         onOpenHandoff={() => setHandoffOpen(true)}
       />
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        {!playMode && (
-          <ScreenTreeRail
-            screens={screens}
-            activeScreenId={activeScreen?.id ?? ''}
-            designSystem={activeDs}
-            busy={anyBusy}
-            onSelectScreen={setActiveScreenId}
-            onAddScreen={(title) => addScreenMut.mutate(title)}
-            onGenerateVariants={(range) => variantsMut.mutate(range)}
-            onPromoteVariant={(variantId) => promoteMut.mutate(variantId)}
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        {layout.screens !== 'hidden' && (
+          <WorkbenchPaneSlot side="left" presentation={layout.screens} sheetTestId="proto-screens-sheet">
+            <ScreenTreeRail
+              screens={screens}
+              activeScreenId={activeScreen?.id ?? ''}
+              designSystem={activeDs}
+              width={layout.screensWidth}
+              busy={anyBusy}
+              onSelectScreen={selectScreenFromRail}
+              onAddScreen={(title) => addScreenMut.mutate(title)}
+              onGenerateVariants={(range) => variantsMut.mutate(range)}
+              onPromoteVariant={(variantId) => promoteMut.mutate(variantId)}
+            />
+          </WorkbenchPaneSlot>
+        )}
+        {layout.screens === 'inline' && (
+          <WorkbenchResizer
+            testId="proto-screens-resizer"
+            active={draggingRail === 'screens'}
+            onPointerDown={(e) => panes.startResizeRail('screens', e)}
           />
         )}
 
@@ -249,40 +305,67 @@ export function PrototypeWorkbenchPage() {
             tweaksState={tweaksState}
             liveTweak={liveTweak}
             highlightSelector={highlightSelector}
+            draggingRail={draggingRail !== null}
             onNavigateSlug={handleNavigateSlug}
             onCreatePin={(pin) => createPinMut.mutate(pin)}
             onObservation={(obs) => observeMut.mutate(obs)}
+            onLiveObservationChange={setLiveObs}
           />
         )}
 
-        {!playMode && activeScreen && (
-          <PrototypeInspectorTabs
-            screen={activeScreen}
-            annotations={annRes?.items ?? []}
-            revisions={revRes?.items ?? []}
-            observation={obsRes ?? null}
-            tweaksState={tweaksState}
-            busy={anyBusy}
-            onApplyEdit={(prompt, applyQueuedPins) => editMut.mutate({ prompt, applyQueuedPins })}
-            onRunCritique={() => critiqueMut.mutate()}
-            onAutoFix={(resolveQueuedPins) => autoFixMut.mutate(resolveQueuedPins)}
-            onRestoreRevision={(revisionId, revisionNo) =>
-              restoreRevMut.mutate({ revisionId, revisionNo })
-            }
-            onHighlightSelector={handleHighlightSelector}
-            onAskAgentFixIssue={handleAskAgentFixIssue}
-            onInspectDiff={(fromRevNo, toRevNo) =>
-              getScreenRevisionDiff(proto.id, activeScreen.id, fromRevNo, toRevNo)
-            }
-            onTweakChange={handleTweakChange}
-            onSaveTweaks={() => saveTweaksMut.mutate()}
-            onDeleteAnnotation={(annId) => deletePinMut.mutate(annId)}
-            onSaveHtml={(html) => saveHtmlMut.mutate(html)}
+        {layout.inspector === 'inline' && (
+          <WorkbenchResizer
+            testId="proto-inspector-resizer"
+            active={draggingRail === 'inspector'}
+            onPointerDown={(e) => panes.startResizeRail('inspector', e)}
           />
+        )}
+        {layout.inspector !== 'hidden' && activeScreen && (
+          <WorkbenchPaneSlot side="right" presentation={layout.inspector} sheetTestId="proto-inspector-sheet">
+            <PrototypeInspectorTabs
+              prototypeId={proto.id}
+              screen={activeScreen}
+              annotations={annRes?.items ?? []}
+              revisions={revRes?.items ?? []}
+              observation={obsRes ?? null}
+              liveObservation={liveObs}
+              engine={engine}
+              width={layout.inspectorWidth}
+              tweaksState={tweaksState}
+              busy={anyBusy}
+              onApplyEdit={(prompt, applyQueuedPins) => editMut.mutate({ prompt, applyQueuedPins })}
+              onOpenAiSettings={() => navigate('/ai')}
+              onRunCritique={() => critiqueMut.mutate()}
+              onAutoFix={(resolveQueuedPins) => autoFixMut.mutate(resolveQueuedPins)}
+              onRestoreRevision={(revisionId, revisionNo) =>
+                restoreRevMut.mutate({ revisionId, revisionNo })
+              }
+              onHighlightSelector={handleHighlightSelector}
+              onAskAgentFixIssue={handleAskAgentFixIssue}
+              onInspectDiff={(fromRevNo, toRevNo) =>
+                getScreenRevisionDiff(proto.id, activeScreen.id, fromRevNo, toRevNo)
+              }
+              onTweakChange={handleTweakChange}
+              onSaveTweaks={() => saveTweaksMut.mutate()}
+              onDeleteAnnotation={(annId) => deletePinMut.mutate(annId)}
+              onSaveHtml={(html) => saveHtmlMut.mutate(html)}
+            />
+          </WorkbenchPaneSlot>
+        )}
+
+        {hasSheet && (
+          <WorkbenchSheetScrim label={isZh ? '关闭面板' : 'Close panel'} onClose={panes.closeSheets} />
         )}
       </div>
 
-      <HandoffExportModal open={handoffOpen} prototypeId={proto.id} onClose={() => setHandoffOpen(false)} />
+      <HandoffExportModal
+        open={handoffOpen}
+        prototypeId={proto.id}
+        activeScreenSlug={activeScreen?.slug}
+        activeScreenHtml={activeScreen?.html}
+        tokensCss={activeDs?.tokens_css}
+        onClose={() => setHandoffOpen(false)}
+      />
     </div>
   )
 }

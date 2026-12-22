@@ -4,6 +4,7 @@ import type { AssetDTO, QAStatus } from '../../api/types.gen'
 import { Tooltip } from '../../components/ui/Tooltip'
 import { useI18n } from '../../i18n'
 import { useGalleryT } from '../../i18n/m18GalleryCopy'
+import { hasLightboxActionBar } from './lightboxLayout'
 
 export interface LightboxZoomControls {
   percent: number
@@ -57,11 +58,11 @@ export function LightboxActionBar({ asset, readOnly, zoom, onQuickQA, onQuickRat
   const { t } = useI18n()
   const g = useGalleryT()
 
-  if (!zoom && readOnly) return null
+  if (!hasLightboxActionBar(Boolean(zoom), readOnly)) return null
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center px-3">
-      <div className="weft-glass pointer-events-auto flex h-9 max-w-full items-center gap-1 overflow-hidden rounded-[10px] px-1.5 text-[11px] max-md:h-12">
+    <div className="pointer-events-none absolute inset-x-0 bottom-[var(--lightbox-action-bottom,0.75rem)] z-10 flex justify-center px-3">
+      <div className="weft-lightbox-bar weft-glass at-float pointer-events-auto flex h-9 max-w-full items-center gap-1 overflow-hidden rounded-[10px] px-1.5 text-[11px] max-md:h-12">
         {zoom && (
           <>
             <ZoomButton label={g('lightbox.zoomOut')} onClick={zoom.onZoomOut}>

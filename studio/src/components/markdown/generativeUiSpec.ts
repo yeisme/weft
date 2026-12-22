@@ -2,12 +2,12 @@
 // card list as JSON and the app draws it with native components — no script, no HTML, no remote
 // anything. This file only turns untrusted JSON into a small, bounded, fully-typed model:
 //   • tolerant of the shapes models really emit (aliases, strings for numbers, arrays for objects);
-//   • strict about output: lengths and counts are clamped, and colours can only be one of five
-//     theme tones, never a CSS value from the payload.
+//   • strict about output: lengths and counts are clamped, and only literal six-digit hex swatches
+//     are accepted as asset data. Card styling always uses theme tones.
 
 export type UiTone = 'signal' | 'ok' | 'star' | 'danger' | 'ink'
 
-/** The ONLY colours a card can use: the active theme's own tokens. */
+/** Card styling uses the active theme's own tokens. */
 export const UI_TONE_VAR: Record<UiTone, string> = {
   signal: 'var(--signal)',
   ok: 'var(--ok)',
@@ -54,7 +54,24 @@ export interface UiCardItem {
   tone: UiTone
 }
 
+const mediaKinds = ['', 'image', 'audio', 'video', 'interactive', 'document'] as const
+const stages = ['spark', 'curated', 'building', 'realized', 'monetized'] as const
+
+export interface UiCompareAsset {
+  id: string
+  title: string
+  media: typeof mediaKinds[number]
+  stage: typeof stages[number]
+  rating: number
+  tags: string[]
+  size?: number
+  width?: number
+  height?: number
+  colors?: string[]
+}
+
 export type UiSpec =
+  | { kind: 'asset-compare'; title: string; items: UiCompareAsset[]; differencesOnly?: boolean }
   | { kind: 'metrics'; title?: string; items: UiMetric[] }
   | { kind: 'bar-chart'; title?: string; unit?: string; bars: UiBar[]; horizontal: boolean }
   | { kind: 'comparison'; title?: string; columns: UiColumn[]; rows: Array<{ label: string; values: string[] }> }
@@ -63,9 +80,10 @@ export type UiSpec =
 
 export type UiParseResult =
   | { ok: true; specs: UiSpec[] }
-  | { ok: false; reason: 'json' | 'unsupported'; kind?: string }
+  | { ok: false; reason: 'json' | 'unsupported' | 'invalid'; kind?: string }
 
 const KIND_ALIASES: Record<string, UiSpec['kind']> = {
+  'asset-compare': 'asset-compare',
   metrics: 'metrics', metric: 'metrics', kpi: 'metrics', kpis: 'metrics', stats: 'metrics', stat: 'metrics',
   'bar-chart': 'bar-chart', barchart: 'bar-chart', bar: 'bar-chart', chart: 'bar-chart',
   comparison: 'comparison', compare: 'comparison', table: 'comparison',
@@ -196,11 +214,51 @@ function cards(o: Rec): UiSpec {
   return { kind: 'cards', title: text(o.title, 100) || undefined, items }
 }
 
-const BUILDERS: Record<UiSpec['kind'], (o: Rec) => UiSpec> = { metrics, 'bar-chart': bars, comparison, timeline, cards }
+function boundedInteger(value: unknown, min: number, max = Number.MAX_SAFE_INTEGER) {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max ? value : undefined
+}
+
+function assetText(value: string, max: number) {
+  return [...value.slice(0, max * 2).trim()].slice(0, max).join('')
+}
+
+// Mirror domain.ValidSlug without trimming or truncating an identifier into a different asset.
+// Copy only the fields we render. In particular, ignore any URLs or actions on the source object.
+function assetCompare(o: Rec): UiSpec | null {
+  if (!Array.isArray(o.items) || o.items.length < 2 || o.items.length > 6 || typeof o.title !== 'string') return null
+  const items: UiCompareAsset[] = []
+  for (const raw of o.items) {
+    if (!isRec(raw)) return null
+    const { id, title, tags } = raw
+    const media = mediaKinds.find((kind) => kind === raw.media)
+    const stage = stages.find((kind) => kind === raw.stage)
+    const rating = boundedInteger(raw.rating, 0, 5)
+    if (typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id) || items.some((item) => item.id === id)) return null
+    if (media === undefined || !stage || rating === undefined || typeof title !== 'string' || !Array.isArray(tags)) return null
+    const colors = list(raw.colors, 6)
+      .filter((c): c is string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c))
+      .map((c) => c.toUpperCase())
+    items.push({
+      id, title: assetText(title, 120) || id, media, stage, rating,
+      tags: [...new Set(list(tags, 8).map((tag) => typeof tag === 'string' ? assetText(tag, 48) : '').filter(Boolean))],
+      size: boundedInteger(raw.size, 0),
+      width: boundedInteger(raw.width, 1),
+      height: boundedInteger(raw.height, 1),
+      colors: colors.length ? colors : undefined,
+    })
+  }
+  return { kind: 'asset-compare', title: text(o.title, 120), items, differencesOnly: o.differencesOnly === true }
+}
+
+const BUILDERS: Record<UiSpec['kind'], (o: Rec) => UiSpec | null> = {
+  metrics, 'bar-chart': bars, comparison, timeline, cards, 'asset-compare': assetCompare,
+}
 
 /** True once a card has something to draw (an empty `items: []` is valid JSON but not a card). */
 export function specHasContent(spec: UiSpec): boolean {
   switch (spec.kind) {
+    case 'asset-compare':
+      return spec.items.length >= 2
     case 'metrics':
       return spec.items.length > 0
     case 'bar-chart':
@@ -240,9 +298,11 @@ export function parseWeftUi(source: string): UiParseResult {
   for (const entry of entries.slice(0, 8)) {
     if (!isRec(entry)) return { ok: false, reason: 'unsupported' }
     const rawKind = text(pick(entry, 'type', 'kind', 'component'), 24).toLowerCase()
-    const kind = KIND_ALIASES[rawKind] ?? (rawKind ? undefined : 'cards')
+    const kind = Object.hasOwn(KIND_ALIASES, rawKind) ? KIND_ALIASES[rawKind] : rawKind ? undefined : 'cards'
     if (!kind) return { ok: false, reason: 'unsupported', kind: rawKind }
-    specs.push(BUILDERS[kind](entry))
+    const spec = BUILDERS[kind](entry)
+    if (!spec) return { ok: false, reason: 'invalid' }
+    specs.push(spec)
   }
   return specs.length > 0 ? { ok: true, specs } : { ok: false, reason: 'unsupported' }
 }

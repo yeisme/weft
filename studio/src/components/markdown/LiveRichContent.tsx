@@ -65,14 +65,17 @@ function RichContentView({ model, handlers, onToggleTask }: RichContentProps) {
           return (
             <li key={i} data-md-prefix={line.prefix} className={task ? 'task-list-item flex items-center gap-2' : undefined}>
               {task && (
-                <input
-                  type="checkbox"
-                  data-testid={`rich-task-checkbox-${i}`}
-                  aria-label={line.text}
-                  defaultChecked={checked}
-                  onChange={(e) => onToggleTask(e.currentTarget.closest('li') as HTMLElement, e.currentTarget.checked)}
-                  className="h-3.5 w-3.5 shrink-0 rounded-[3px] accent-[var(--signal)] cursor-pointer"
-                />
+                <span ref={setNonEditable} className="inline-flex shrink-0 items-center">
+                  <input
+                    type="checkbox"
+                    data-testid={`rich-task-checkbox-${i}`}
+                    aria-label={line.text}
+                    defaultChecked={checked}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => onToggleTask(e.currentTarget.closest('li') as HTMLElement, e.currentTarget.checked)}
+                    className="h-3.5 w-3.5 shrink-0 rounded-[3px] accent-[var(--signal)] cursor-pointer"
+                  />
+                </span>
               )}
               {task ? (
                 <span data-md-task-text="" className={checked ? 'text-[var(--ink-3)] line-through' : undefined}>

@@ -19,6 +19,7 @@ import {
   listProjects,
   type ShowcaseLocale,
 } from '../../api/endpoints/projects'
+import { formatActionError } from '../../api/errorMessage'
 import type { CreatorProjectDTO, ImportPackResponse } from '../../api/types.gen'
 import { buildBuildUrl } from '../../app/router'
 import { Button } from '../../components/ui/Button'
@@ -139,8 +140,8 @@ export function MonetizePage() {
       await exportProjectPack(prj.id, prj.slug, false)
       invalidate()
       pushToast({ tone: 'success', title: t('monetize.packExported') })
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     } finally {
       setBusyId(null)
     }
@@ -152,8 +153,8 @@ export function MonetizePage() {
       setNewOpen(false)
       invalidate()
       pushToast({ tone: 'success', title: t('common.saved') })
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     }
   }
 
@@ -168,8 +169,8 @@ export function MonetizePage() {
         tone: 'success',
         title: t('monetize.importedToast', { assets: res.imported ?? 0, projects: res.projects_imported ?? 0 }),
       })
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     }
   }
 
@@ -224,11 +225,8 @@ export function MonetizePage() {
                     const preview = await importPack(file, true)
                     setImportFile(file)
                     setImportPreview(preview)
-                  } catch {
-                    pushToast({
-                      tone: 'error',
-                      title: t('common.actionFailed'),
-                    })
+                  } catch (err) {
+                    pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
                   }
                 }}
               />
@@ -333,8 +331,8 @@ export function MonetizePage() {
                 try {
                   await host.copyText(buildReleaseSummaryMarkdown(prj, locale))
                   pushToast({ tone: 'success', title: t('monetize.listingMdCopied') })
-                } catch {
-                  pushToast({ tone: 'error', title: t('common.actionFailed') })
+                } catch (err) {
+                  pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
                 }
               }}
               onQuickDeploy={() => setDeployProject(prj)}

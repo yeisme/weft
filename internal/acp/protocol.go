@@ -6,14 +6,25 @@ package acp
 import (
 	"encoding/json"
 	"strings"
+
+	"github.com/yeisme/weft/pkg/apitypes"
 )
 
 // StreamChunk is the normalized streaming emission across BYOK, ACP stdio, and Headless CLI runners.
 type StreamChunk struct {
-	Kind     string         `json:"kind"` // "text" | "tool" | "proposal" | "status"
-	Content  string         `json:"content"`
-	ToolName string         `json:"tool_name,omitempty"`
-	Metadata map[string]any `json:"metadata,omitempty"`
+	Kind          string                         `json:"kind"` // "phase" | "step" | "tool_start" | "tool" | "artifact" | "text" | "proposal" | "status" | "done" | "error" | "cancelled"
+	Content       string                         `json:"content"`
+	ToolName      string                         `json:"tool_name,omitempty"`
+	StepID        string                         `json:"step_id,omitempty"`
+	StepLabel     string                         `json:"step_label,omitempty"`
+	StepStatus    string                         `json:"step_status,omitempty"`
+	Phase         string                         `json:"phase,omitempty"`
+	ArgsSummary   string                         `json:"args_summary,omitempty"`
+	ResultPreview string                         `json:"result_preview,omitempty"`
+	Status        string                         `json:"status,omitempty"`
+	DurationMS    int64                          `json:"duration_ms,omitempty"`
+	Artifacts     []apitypes.AgentRunArtifactDTO `json:"artifacts,omitempty"`
+	Metadata      map[string]any                 `json:"metadata,omitempty"`
 }
 
 // RPCRequest is a JSON-RPC 2.0 request or notification frame.

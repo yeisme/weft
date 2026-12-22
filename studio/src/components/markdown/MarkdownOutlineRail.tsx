@@ -234,7 +234,7 @@ export function MarkdownOutlineRail({
           >
             <span
               style={{ width: isActive ? 18 : TICK_WIDTH[h.level] }}
-              className={`block rounded-full transition-all duration-[var(--dur-micro)] ${
+              className={`block rounded-full ${
                 isActive
                   ? 'h-[2.5px] bg-[var(--signal)] shadow-[0_0_0_2px_var(--signal-bg)]'
                   : 'h-[1.5px] bg-[var(--line-strong)] group-hover/tick:bg-[var(--ink-2)]'

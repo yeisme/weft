@@ -28,12 +28,12 @@ func TestGoldenCreatorToolsWhitelist(t *testing.T) {
 		}
 	}
 	got := WhitelistedToolNames()
-	if len(got) != 21 || strings.Join(got, "\n") != strings.Join(want, "\n") {
+	if len(got) != 22 || strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("whitelist mismatch:\ngot:  %v\nwant: %v", got, want)
 	}
 	schemas := ListToolSchemas(false)
-	if len(schemas) != 21 {
-		t.Fatalf("ListToolSchemas len = %d, want 21", len(schemas))
+	if len(schemas) != 22 {
+		t.Fatalf("ListToolSchemas len = %d, want 22", len(schemas))
 	}
 }
 

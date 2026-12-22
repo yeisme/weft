@@ -89,24 +89,36 @@ type PatchModuleRequest struct {
 
 // --- M12 Creator Tasks DTOs ---
 
+type TaskAgentRunDTO struct {
+	AgentName  string    `json:"agent_name,omitempty"`
+	ProviderID string    `json:"provider_id,omitempty"`
+	Model      string    `json:"model,omitempty"`
+	SessionID  string    `json:"session_id"`
+	RunID      string    `json:"run_id,omitempty"`
+	AgentID    string    `json:"agent_id"`
+	Status     string    `json:"status"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
 type TaskDTO struct {
-	ID              string    `json:"id"`
-	Title           string    `json:"title"`
-	DescriptionMD   string    `json:"description_md"`
-	Status          string    `json:"status"`
-	Priority        string    `json:"priority"`
-	DueAt           string    `json:"due_at,omitempty"`
-	TopicID         string    `json:"topic_id,omitempty"`
-	ModuleID        string    `json:"module_id,omitempty"`
-	ProjectID       string    `json:"project_id,omitempty"`
-	AssetIDs        []string  `json:"asset_ids"`
-	Tags            []string  `json:"tags"`
-	AssigneeKind    string    `json:"assignee_kind"`
-	AssigneeAgentID string    `json:"assignee_agent_id,omitempty"`
-	SourceMDLine    int       `json:"source_md_line"`
-	SortOrder       int       `json:"sort_order"`
-	CreatedAt       time.Time `json:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	AgentRuns       []TaskAgentRunDTO `json:"agent_runs,omitempty"`
+	ID              string            `json:"id"`
+	Title           string            `json:"title"`
+	DescriptionMD   string            `json:"description_md"`
+	Status          string            `json:"status"`
+	Priority        string            `json:"priority"`
+	DueAt           string            `json:"due_at,omitempty"`
+	TopicID         string            `json:"topic_id,omitempty"`
+	ModuleID        string            `json:"module_id,omitempty"`
+	ProjectID       string            `json:"project_id,omitempty"`
+	AssetIDs        []string          `json:"asset_ids"`
+	Tags            []string          `json:"tags"`
+	AssigneeKind    string            `json:"assignee_kind"`
+	AssigneeAgentID string            `json:"assignee_agent_id,omitempty"`
+	SourceMDLine    int               `json:"source_md_line"`
+	SortOrder       int               `json:"sort_order"`
+	CreatedAt       time.Time         `json:"created_at"`
+	UpdatedAt       time.Time         `json:"updated_at"`
 }
 
 type ListTasksResponse struct {
@@ -147,13 +159,29 @@ type PatchTaskRequest struct {
 	SortOrder       *int      `json:"sort_order,omitempty"`
 }
 
+type MoveTaskRequest struct {
+	SourceMDLine      *int      `json:"source_md_line,omitempty"`
+	Status            string    `json:"status"`
+	BeforeID          string    `json:"before_id,omitempty"`
+	ExpectedUpdatedAt time.Time `json:"expected_updated_at"`
+	TopicID           *string   `json:"topic_id,omitempty"`
+	ModuleID          *string   `json:"module_id,omitempty"`
+	ProjectID         *string   `json:"project_id,omitempty"`
+	Priority          *string   `json:"priority,omitempty"`
+	AssigneeKind      *string   `json:"assignee_kind,omitempty"`
+	AssigneeAgentID   *string   `json:"assignee_agent_id,omitempty"`
+}
+
 type RunTaskAgentRequest struct {
-	Async          bool     `json:"async,omitempty"`
-	AssetIDs       []string `json:"asset_ids,omitempty"`
-	PromptOverride string   `json:"prompt_override,omitempty"`
-	AgentID        string   `json:"agent_id,omitempty"`
-	Prompt         string   `json:"prompt,omitempty"`
-	Locale         string   `json:"locale,omitempty"`
+	WorkspaceContext *WorkspaceContextDTO `json:"workspace_context,omitempty"`
+	ProviderID       string               `json:"provider_id,omitempty"`
+	Model            string               `json:"model,omitempty"`
+	Async            bool                 `json:"async,omitempty"`
+	AssetIDs         []string             `json:"asset_ids,omitempty"`
+	PromptOverride   string               `json:"prompt_override,omitempty"`
+	AgentID          string               `json:"agent_id,omitempty"`
+	Prompt           string               `json:"prompt,omitempty"`
+	Locale           string               `json:"locale,omitempty"`
 }
 
 type RunTaskAgentResponse struct {

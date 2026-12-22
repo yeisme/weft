@@ -1,6 +1,24 @@
 package domain
 
-import "time"
+import (
+	"strings"
+	"time"
+	"unicode"
+)
+
+// ValidateAgentTarget checks optional routing fields before they enter public
+// session and agent records. Provider availability is checked at admission.
+func ValidateAgentTarget(provider, model string) error {
+	for _, value := range []string{provider, model} {
+		if len(value) > 256 || strings.IndexFunc(value, unicode.IsControl) >= 0 || ValidatePublicData(value) != nil {
+			return NewError(ErrInvalidArgument, "invalid provider or model")
+		}
+	}
+	if model == "{{prompt}}" || strings.HasPrefix(model, "-") {
+		return NewError(ErrInvalidArgument, "invalid model")
+	}
+	return nil
+}
 
 // ACPAgentKind classifies how Weft invokes an agent runtime.
 type ACPAgentKind string
@@ -41,6 +59,8 @@ func (m SandboxMode) Valid() bool {
 
 // ACPAgent represents a builtin BYOK, ACP stdio, or Headless CLI agent definition.
 type ACPAgent struct {
+	ProviderID     string       `json:"provider_id,omitempty"`
+	Model          string       `json:"model,omitempty"`
 	ID             string       `json:"id"`
 	Slug           string       `json:"slug"`
 	Name           string       `json:"name"`
@@ -66,23 +86,29 @@ type ACPAgent struct {
 
 // AgentSession persists a multi-turn or headless conversation thread.
 type AgentSession struct {
-	ID        string         `json:"id"`
-	AgentID   string         `json:"agent_id"`
-	AgentSlug string         `json:"agent_slug"`
-	Title     string         `json:"title"`
-	Status    string         `json:"status"`
-	AssetIDs  []string       `json:"asset_ids"`
-	ProjectID string         `json:"project_id"`
-	Query     string         `json:"query"`
-	Locale    string         `json:"locale"`
-	Headless  bool           `json:"headless"`
-	Messages  []AgentMessage `json:"messages,omitempty"`
-	CreatedAt time.Time      `json:"created_at"`
-	UpdatedAt time.Time      `json:"updated_at"`
+	ProviderID string         `json:"provider_id,omitempty"`
+	Model      string         `json:"model,omitempty"`
+	TargetHash string         `json:"-"`
+	ID         string         `json:"id"`
+	AgentID    string         `json:"agent_id"`
+	AgentSlug  string         `json:"agent_slug"`
+	Title      string         `json:"title"`
+	Status     string         `json:"status"`
+	AssetIDs   []string       `json:"asset_ids"`
+	ProjectID  string         `json:"project_id"`
+	Query      string         `json:"query"`
+	Locale     string         `json:"locale"`
+	Headless   bool           `json:"headless"`
+	Messages   []AgentMessage `json:"messages,omitempty"`
+	CreatedAt  time.Time      `json:"created_at"`
+	UpdatedAt  time.Time      `json:"updated_at"`
 }
 
 // AgentMessage stores one turn or tool emission inside an AgentSession.
 type AgentMessage struct {
+	ProviderID      string          `json:"provider_id,omitempty"`
+	Model           string          `json:"model,omitempty"`
+	AgentID         string          `json:"agent_id,omitempty"`
 	ID              string          `json:"id"`
 	SessionID       string          `json:"session_id"`
 	Role            string          `json:"role"`

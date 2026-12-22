@@ -16,33 +16,24 @@ Open the theme popover in the top bar (`TopQueryBar`) to switch themes at any ti
 
 Every theme defines a five-level surface ladder, calibrated `--chart-1..5` data-visualization colors and `--syn-{keyword,string,number,comment,fn}` code syntax variables, all checked against WCAG 2.1 contrast by a test that parses `index.css` directly. The accent and the focus signal are deliberately different in `light`, `dark` and `midnight`, so what you *do* and what you are *looking at* stay visually apart. Cards use uniform `1px solid var(--line)` borders without neon accents, left colored stripes or nested boxes. Identity colors for topics, smart folders, tags and sticky notes come from the twelve shared paper swatches in `design/swatches.ts`; stage colors come from `design/stageColors.ts`.
 
-## 2. Right edge hover-peek drawer and bottom floating Agent bar
+## 2. Right sidebar and floating Agent bar
 
-The top bar is a single 48px row on desktop (56px on phones) split into three zones: a contextual title, one centered search capsule and the global actions. It is the only boxed control at rest; every other icon action is borderless until hovered. `⌘K` and `⌘P` open the two-pane command palette with a preview, and `/` focuses the inline query. A read-only vault shows a compact pill inside the bar rather than a full-width banner, so the page body never moves.
+The Library opens with capture, file selection and import options in an empty workspace. Once assets are available, use the media filters above the grid to narrow the current search. **All** clears the positive media filter while retaining other predicates. The statistics control reports the loaded results. The sidebar overview reports totals across the library, with filters for media, colors and tags.
 
-For a new creator the right drawer starts **collapsed** and the gallery owns the full stage. Opening it with nothing selected shows a vault overview (type breakdown and top tags from the existing facets) instead of an empty panel; selecting an asset replaces it with the inspector.
+Select **Compare assets** to compare local metadata, switch the active pair and [save a comparison to the canvas](agent-streaming-and-dispatch.md#compare-assets-locally).
 
-To give the media canvas full width without losing instant access to details or agents, M10 splits AI interaction into two coordinated surfaces:
+The right sidebar opens to **Details** or **Agent**. Drag the divider or focus it and use the arrow keys to resize. Double-click it to return to 340 pixels. On narrow screens the sidebar overlays the workspace. Select a task or tag to open its details. Lock **Agent** to keep the conversation visible and choose when to reference the selection.
 
-- **Right drawer (`RightDrawerHost`):**
-  - **`pinned` mode:** Flush 312px right rail with **Details** and **AI** (Thread / Skills / Headless Jobs) tabs plus a header button to collapse to the edge.
-  - **`collapsed` mode:** Full-width main canvas with a `6px` right-edge hover zone and a centered `20px × 64px` vertical handle showing an idle/busy indicator dot.
-  - **`hover-peek` state:** Moving the pointer into the right edge slides out a `340px` translucent `weft-glass` drawer after `120ms`; leaving retracts it after `260ms`. **Focus and stream lock** keeps the drawer open while an input inside it is focused, a menu is open or an agent is actively streaming chunks. Clicking **Pin** snaps cleanly back to `pinned`.
-- **Bottom floating Agent bar (`FloatingAgentBar`):**
-  - Rests centered `16px` above the bottom of `<main>` (`pointer-events-none` outer wrapper so surrounding canvas clicks pass through cleanly).
-  - Starts as a `36px` slim pill; clicking or pressing `⌘J` / `⌘/` expands it (up to `620px` wide) with:
-    - a live **context pill** showing the selected asset, active query or current project (removable in one click)
-    - `@` autocomplete to insert `weft://asset/<id>` references
-    - `/` autocomplete to launch built-in or custom skills
-    - an **Agent switcher** choosing `weft-byok` or any enabled local ACP / Headless agent
-  - Submitting sends the prompt to `POST /api/v1/agent/sessions` + `:prompt` and streams the live thread and any Approve-Before-Apply diff cards directly into the right Agent drawer via SSE.
+Press **Space** on a selected asset to open Quick Look. On desktop it opens beside the sidebar instead of covering it: the file stays on the left and the Agent on the right. The sidebar switches to **Agent** with the asset attached as context, and **Details** shows the asset's inspector, including image regions. Closing Quick Look puts the sidebar back unless you used it in the meantime. On phones Quick Look stays full screen.
+
+Use the floating bar or sidebar to edit the same session draft, insert workspace references with `@`, choose commands with `/` and choose the agent, provider and model from the menu on the model button. Pick models from the list; type an ID only through the **Use “…”** row. Both composers keep one fixed shape. Read [Streaming and dispatch](agent-streaming-and-dispatch.md) for keyboard shortcuts, cross-provider history sharing and task review.
 
 ## 3. Tags Visual Gallery, cross-entity drawer and governance table
 
 `TagsPage` (`/tags`) opens in **Gallery** view by default and switches cleanly to a compact **Table** view, with sorting by usage or name:
 
 - **Visual Gallery cards (`TagGalleryCard`):** Powered by `GET /api/v1/tags` single-query `preview_assets` (up to 4 items) and `palette` (up to 5 hex swatches). Each card shows an adaptive 1-, 2-, 3- or 4-tile collage (real thumbnails for images; clean typographic specimen tiles for code, Markdown, audio or interactive assets), a `3px` dominant palette strip, `#tag`, pin star, `tabular-nums` count and hover quick actions (Filter, Rename, Merge, Delete).
-- **Cross-entity tag drawer (`TagPreviewDrawer`):** Clicking a tag slides out an inline drawer with `Assets`, `Tasks` and `Topics & Modules` segments backed by `GET /api/v1/tags/{key}/entities`, uniting vault media with planning tasks and topic modules under one `#tag`.
+- **Cross-entity tag drawer (`TagPreviewDrawer`):** Selecting a tag opens the shared right sidebar with `Assets`, `Tasks` and `Topics & Modules` segments backed by `GET /api/v1/tags/{key}/entities`, uniting vault media with planning tasks and topic modules under one `#tag`.
 - **Atomic cleanup:** Rename and drag-to-merge run transactionally and log before-states to `change_log` for `⌘Z` undo.
 
 ## 4. Hybrid Live Preview Markdown, `@` / `/` popovers and 2-row Build chrome
@@ -59,7 +50,7 @@ Build (`ProjectEditor`) and Lightbox (`AssetLightbox`) render and edit Markdown 
 
 ## 5. Tasks (`/tasks`), Topics (`/topics`) and Sharing (`/share`)
 
-- **Task Center (`/tasks`):** Kanban / List / Today Focus views, 4-column drag-and-drop status transitions, P0–P3 priorities, due dates, 2-way Build checklist sync and one-click Agent execution (`POST /api/v1/tasks/{id}:run-agent`).
+- **Task Center (`/tasks`):** Canvas, timeline, Kanban and swimlanes share four statuses, priorities, due dates, checklist sync and reviewed Agent dispatch (`POST /api/v1/tasks/{id}:run-agent`).
 - **Topics & Modules (`/topics`):** Bento topic cards opening a structured module workspace (`design`, `code`, `content`, `release`, `research`) combining attached asset thumbnails, inline checkable tasks and linked Build blueprints. See [Tasks, topics and modules](tasks-and-topics.md).
 - **Sharing (`/share`):** Audit a project before export, choose public, unlisted or sealed delivery, inspect versions, manage labeled recipient codes, revoke access, copy links or QR codes, export metadata-only CSV, and preview remote or local imports before confirmation. See [Sharing and export](sharing-and-export.md). `/monetize` remains a legacy compatibility route for existing deploy workflows.
 

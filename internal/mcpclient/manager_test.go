@@ -185,3 +185,136 @@ func TestStdioMCPClientEnvIsolation(t *testing.T) {
 		t.Fatalf("env allowlist isolation broken: %q", out)
 	}
 }
+
+func TestValidateHTTPEndpoint(t *testing.T) {
+	valid := []string{
+		"http://127.0.0.1:4290/mcp",
+		"http://localhost:19800/mcp",
+		"http://100.64.0.12:4290/mcp",
+		"https://mac-studio.tailnet.ts.net/mcp",
+		"https://mcp.linear.app/mcp",
+	}
+	for _, u := range valid {
+		if err := ValidateHTTPEndpoint(u); err != nil {
+			t.Errorf("expected valid endpoint %q, got err: %v", u, err)
+		}
+	}
+
+	invalid := []string{
+		"",
+		"   ",
+		"http://user:pass@127.0.0.1:4290/mcp",
+		"https://token@mcp.linear.app/mcp",
+		"http:///mcp",
+		"ftp://127.0.0.1:4290/mcp",
+		"file:///etc/passwd",
+		"http://127.0.0.1:4290/mcp\r\nX-Injected: 1",
+		"http://127.0.0.1:4290/mcp\x00",
+	}
+	for _, u := range invalid {
+		if err := ValidateHTTPEndpoint(u); err == nil {
+			t.Errorf("expected invalid endpoint %q to be rejected", u)
+		}
+	}
+}
+
+func TestBuiltinPresetsCountAndRequiredEntries(t *testing.T) {
+	presets := BuiltinPresets()
+	if len(presets) != 14 {
+		t.Fatalf("expected 14 builtin presets, got %d", len(presets))
+	}
+	byID := map[string]Preset{}
+	for _, p := range presets {
+		byID[p.ID] = p
+	}
+	want := map[string]string{
+		"figma":       "design",
+		"stitch":      "design",
+		"firecrawl":   "research",
+		"github":      "engineering",
+		"eikona":      "media",
+		"sonora":      "media",
+		"astralis":    "distribution",
+		"muweave":     "media",
+		"layerlab":    "design",
+		"drivebridge": "storage",
+		"lares":       "orchestration",
+		"notion":      "knowledge",
+		"lark-feishu": "collaboration",
+		"linear":      "engineering",
+	}
+	for id, cat := range want {
+		p, ok := byID[id]
+		if !ok {
+			t.Errorf("missing preset %q", id)
+			continue
+		}
+		if p.Category != cat {
+			t.Errorf("preset %q category = %q, want %q", id, p.Category, cat)
+		}
+		if p.Transport == TransportHTTP {
+			if err := ValidateHTTPEndpoint(p.URL); err != nil {
+				t.Errorf("preset %q invalid HTTP URL %q: %v", id, p.URL, err)
+			}
+		}
+	}
+}
+
+func TestHostCheckRedactedStatuses(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			ID     int    `json:"id"`
+			Method string `json:"method"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		w.Header().Set("Content-Type", "application/json")
+		switch req.Method {
+		case "initialize":
+			_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": map[string]any{"protocolVersion": "2025-06-18"}})
+		case "tools/list":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"jsonrpc": "2.0", "id": req.ID,
+				"result": map[string]any{"tools": []map[string]any{{"name": "ping", "description": "Ping"}}},
+			})
+		}
+	}))
+	defer srv.Close()
+
+	mgr := NewManager(t.TempDir(), srv.Client())
+	_, err := mgr.Store().Upsert(UpsertRequest{
+		ID:          "astralis",
+		Name:        "Astralis",
+		Transport:   TransportHTTP,
+		URL:         srv.URL,
+		BearerToken: "secret_astralis_token_xyz",
+	})
+	if err != nil {
+		t.Fatalf("upsert online: %v", err)
+	}
+	res := mgr.HostCheck(context.Background(), "astralis")
+	if res.Status != "online" || res.ToolCount != 1 {
+		t.Fatalf("expected online with 1 tool, got %+v", res)
+	}
+
+	disabled := false
+	_, err = mgr.Store().Upsert(UpsertRequest{
+		ID:        "lares",
+		Name:      "Lares",
+		Transport: TransportHTTP,
+		URL:       "http://127.0.0.1:17900/mcp",
+		Enabled:   &disabled,
+	})
+	if err != nil {
+		t.Fatalf("upsert disabled: %v", err)
+	}
+	resDisabled := mgr.HostCheck(context.Background(), "lares")
+	if resDisabled.Status != "disabled" {
+		t.Fatalf("expected disabled status, got %+v", resDisabled)
+	}
+
+	// Verify host path & bearer token redaction
+	msg := redactHostCheckMessage("exec /Users/yeisme/.config/weft/bin failed with Bearer supersecret123 token_path=/Users/yeisme/.weft/token")
+	if strings.Contains(msg, "/Users/yeisme") || strings.Contains(msg, "supersecret123") {
+		t.Fatalf("redaction leaked sensitive data: %q", msg)
+	}
+}

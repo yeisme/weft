@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { setSessionToken } from '../api/client'
 import { createAuthSession } from '../api/endpoints/auth'
+import { formatActionError } from '../api/errorMessage'
 import { Button } from '../components/ui/Button'
 import { PasswordInput } from '../components/ui/Input'
 import { Modal } from '../components/ui/Modal'
@@ -31,8 +32,8 @@ export function AuthUnlockModal() {
       void qc.invalidateQueries()
       void qc.invalidateQueries({ queryKey: queryKeys.authStatus })
       pushToast({ tone: 'success', title: t('common.saved') })
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     } finally {
       setUnlocking(false)
     }

@@ -28,6 +28,7 @@ import { TopicModuleWorkspace } from './TopicModuleWorkspace'
 import type { MoodboardAspect } from './TopicMoodboardCover'
 import { useTopicsPageActions } from './useTopicsPageActions'
 import { useTopicsPageData } from './useTopicsPageData'
+import './atelierTopics.css'
 
 export function TopicsPage() {
   const { t } = useI18n()
@@ -198,6 +199,7 @@ export function TopicsPage() {
       ) : (
         <PageFrame
           testId="topics-page"
+          kicker={t('nav.creator')}
           title={t('topics.title')}
           subtitle={t('topics.subtitle')}
           bottomClearance
@@ -265,58 +267,60 @@ export function TopicsPage() {
               onCreateTopic={() => setTopicModal({ open: true, topic: null })}
             />
           ) : (
-            <div
-              data-testid="topics-bento-grid"
-              data-grid-cols={gridCols}
-              data-aspect-mode={aspectMode}
-              className={`grid grid-cols-1 gap-4 md:grid-cols-2 ${
-                gridCols === '2'
-                  ? 'xl:grid-cols-2'
-                  : gridCols === '4'
-                    ? 'xl:grid-cols-4'
-                    : 'xl:grid-cols-3'
-              }`}
-            >
-              {topics.map((topic) => {
-                const stats = taskStatsByTopic.get(topic.id)
-                const openCount = stats?.open ?? topic.open_task_count ?? 0
-                const totalCount = stats?.total ?? topic.total_task_count ?? 0
-                const cadence = cadenceOverrides[topic.id] ?? loadTopicWatchCadence(topic.id)
-                return (
-                  <TopicBentoCard
-                    key={topic.id}
-                    topic={topic}
-                    openTaskCount={openCount}
-                    totalTaskCount={totalCount}
-                    readOnly={daemonReadonly}
-                    onOpen={() => openTopic(topic.id)}
-                    onOpenCanvas={() =>
-                      navigate(`/tasks?board=topic:${encodeURIComponent(topic.id)}`)
-                    }
-                    onEdit={() => setTopicModal({ open: true, topic })}
-                    onOpenResearch={() => setWatchTargetTopic(topic)}
-                    onContextMenu={(e) => ctxMenu.openMenu(e, topic)}
-                    thumbnails={thumbnailsByTopic.get(topic.id)}
-                    watchStatus={watchStatusByTopic.get(topic.id) ?? null}
-                    aspectMode={aspectMode}
-                    watchCadence={cadence}
-                    onChangeCadence={(next) => {
-                      saveTopicWatchCadence(topic.id, next)
-                      setCadenceOverrides((prev) => ({ ...prev, [topic.id]: next }))
-                      const label =
-                        next === 'realtime'
-                          ? m20t('topics.cadenceRealtime')
-                          : next === 'daily'
-                            ? m20t('topics.cadenceDaily')
-                            : m20t('topics.cadenceWeekly')
-                      pushToast({
-                        tone: 'success',
-                        title: m20t('topics.cadenceUpdatedToast', { cadence: label }),
-                      })
-                    }}
-                  />
-                )
-              })}
+            <div className="@container">
+              <div
+                data-testid="topics-bento-grid"
+                data-grid-cols={gridCols}
+                data-aspect-mode={aspectMode}
+                className={`grid grid-cols-1 gap-4 @lg:grid-cols-2 ${
+                  gridCols === '2'
+                    ? ''
+                    : gridCols === '4'
+                      ? '@min-[780px]:grid-cols-3 @min-[1050px]:grid-cols-4'
+                      : '@min-[780px]:grid-cols-3'
+                }`}
+              >
+                {topics.map((topic) => {
+                  const stats = taskStatsByTopic.get(topic.id)
+                  const openCount = stats?.open ?? topic.open_task_count ?? 0
+                  const totalCount = stats?.total ?? topic.total_task_count ?? 0
+                  const cadence = cadenceOverrides[topic.id] ?? loadTopicWatchCadence(topic.id)
+                  return (
+                    <TopicBentoCard
+                      key={topic.id}
+                      topic={topic}
+                      openTaskCount={openCount}
+                      totalTaskCount={totalCount}
+                      readOnly={daemonReadonly}
+                      onOpen={() => openTopic(topic.id)}
+                      onOpenCanvas={() =>
+                        navigate(`/tasks?board=topic:${encodeURIComponent(topic.id)}`)
+                      }
+                      onEdit={() => setTopicModal({ open: true, topic })}
+                      onOpenResearch={() => setWatchTargetTopic(topic)}
+                      onContextMenu={(e) => ctxMenu.openMenu(e, topic)}
+                      thumbnails={thumbnailsByTopic.get(topic.id)}
+                      watchStatus={watchStatusByTopic.get(topic.id) ?? null}
+                      aspectMode={aspectMode}
+                      watchCadence={cadence}
+                      onChangeCadence={(next) => {
+                        saveTopicWatchCadence(topic.id, next)
+                        setCadenceOverrides((prev) => ({ ...prev, [topic.id]: next }))
+                        const label =
+                          next === 'realtime'
+                            ? m20t('topics.cadenceRealtime')
+                            : next === 'daily'
+                              ? m20t('topics.cadenceDaily')
+                              : m20t('topics.cadenceWeekly')
+                        pushToast({
+                          tone: 'success',
+                          title: m20t('topics.cadenceUpdatedToast', { cadence: label }),
+                        })
+                      }}
+                    />
+                  )
+                })}
+              </div>
             </div>
           )}
           </AsyncState>

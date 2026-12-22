@@ -5,6 +5,7 @@ export type ErrorCode =
   | 'NOT_FOUND'
   | 'REVISION_CONFLICT'
   | 'PRECONDITION_REQUIRED'
+  | 'HISTORY_CONFIRMATION_REQUIRED'
   | 'FORBIDDEN_ORIGIN'
   | 'UNAUTHORIZED'
   | 'READONLY_MODE'
@@ -305,10 +306,12 @@ export interface CollectionDTO {
   id: string
   kind: CollectionKind
   name: string
+  parent_id?: string
   query_expr?: string
   icon?: string
   color?: string
   item_count: number
+  preview_asset_ids?: string[]
   items?: CollectionItemDTO[]
   revision: number
   etag?: string
@@ -323,6 +326,7 @@ export interface ListCollectionsResponse {
 export interface CreateCollectionRequest {
   name: string
   kind: 'folder' | 'smart'
+  parent_id?: string
   query_expr?: string
   icon?: string
   color?: string
@@ -330,6 +334,7 @@ export interface CreateCollectionRequest {
 
 export interface UpdateCollectionRequest {
   name?: string
+  parent_id?: string
   query_expr?: string
   icon?: string
   color?: string
@@ -762,4 +767,110 @@ export interface DaemonStateEventDTO {
 
 export interface ResyncEventDTO {
   reason?: string
+}
+
+// §3.11 Image Region Annotations & Companion Pairing (Wave 1)
+export type AssetRegionKind = 'rect' | 'pin'
+
+export interface AssetRegionDTO {
+  id: string
+  asset_id: string
+  kind: AssetRegionKind
+  x: number
+  y: number
+  w: number
+  h: number
+  label: string
+  note?: string
+  color_hex?: string
+  tags?: string[]
+  linked_ref?: string
+  revision: number
+  created_at: string
+  updated_at: string
+}
+
+export interface ListAssetRegionsResponse {
+  items: AssetRegionDTO[]
+}
+
+export interface CreateAssetRegionRequest {
+  kind: AssetRegionKind
+  x: number
+  y: number
+  w?: number
+  h?: number
+  label?: string
+  note?: string
+  color_hex?: string
+  tags?: string[]
+  linked_ref?: string
+}
+
+export interface UpdateAssetRegionRequest {
+  kind?: AssetRegionKind
+  x?: number
+  y?: number
+  w?: number
+  h?: number
+  label?: string
+  note?: string
+  color_hex?: string
+  tags?: string[]
+  linked_ref?: string
+}
+
+export type CompanionClientKind = 'clipper' | 'raycast' | 'shortcuts' | 'custom'
+export type CompanionScope = 'read' | 'capture' | 'tag' | 'full'
+
+export interface CompanionClientDTO {
+  id: string
+  name: string
+  kind: CompanionClientKind | string
+  allowed_origin?: string
+  scopes: string[]
+  created_at: string
+  last_used_at?: string
+  revoked_at?: string
+}
+
+export interface ListCompanionClientsResponse {
+  items: CompanionClientDTO[]
+}
+
+export interface CreatePairingChallengeRequest {
+  name: string
+  kind: CompanionClientKind | string
+  scopes?: string[]
+  origin?: string
+}
+
+export interface PairingChallengeDTO {
+  challenge_id: string
+  code: string
+  name: string
+  kind: CompanionClientKind | string
+  allowed_origin?: string
+  origin?: string
+  scopes: string[]
+  status?: 'pending' | 'approved' | 'denied' | 'expired' | 'claimed' | string
+  expires_at: string
+  created_at?: string
+  token?: string
+  client?: CompanionClientDTO
+}
+
+export interface ApprovePairingRequest {
+  code?: string
+  scopes?: string[]
+  deny?: boolean
+  approved?: boolean
+}
+
+export interface ApprovePairingResponse {
+  challenge_id?: string
+  status?: string
+  approved?: boolean
+  denied?: boolean
+  client?: CompanionClientDTO
 }

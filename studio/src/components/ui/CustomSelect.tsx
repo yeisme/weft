@@ -56,10 +56,10 @@ export interface CustomSelectProps {
 }
 
 const TRIGGER_VARIANT_CLASSES: Record<CustomSelectVariant, string> = {
-  well: 'weft-field h-8 rounded-[var(--radius-control,10px)] px-3 text-xs',
+  well: 'weft-field at-well h-8 rounded-[var(--radius-control,10px)] px-3 text-xs',
   glass:
-    'h-8 rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-glass-strong)] px-3 text-xs shadow-[var(--specular-top)] backdrop-blur-md transition-[border-color,background-color,box-shadow] duration-[var(--dur-micro)] ease-[var(--ease-spring)] hover:border-[var(--line-strong)] data-[open=true]:border-[var(--focus-ring)] data-[open=true]:ring-[3px] data-[open=true]:ring-[var(--focus-halo)]',
-  compact: 'weft-field h-7 rounded-[var(--radius-control-sm,8px)] px-2.5 text-[11px]',
+    'at-press h-8 rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-glass-strong)] px-3 text-xs shadow-[var(--specular-top)] backdrop-blur-md transition-[border-color,background-color,box-shadow] duration-[var(--dur-micro)] ease-[var(--ease-spring)] hover:border-[var(--line-strong)] data-[open=true]:border-[var(--focus-ring)] data-[open=true]:ring-[3px] data-[open=true]:ring-[var(--focus-halo)]',
+  compact: 'weft-field at-well h-7 rounded-[var(--radius-control-sm,8px)] px-2.5 text-[11px]',
 }
 
 const SIZE_HEIGHT_CLASSES: Record<CustomSelectSize, string> = {

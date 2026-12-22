@@ -19,6 +19,13 @@ const TONE_COLOR: Record<ToastTone, string> = {
   error: 'text-[var(--danger)]',
 }
 
+const TONE_STUB: Record<ToastTone, string> = {
+  info: 'bg-[var(--signal)]',
+  success: 'bg-[var(--ok)]',
+  warning: 'bg-[var(--star)]',
+  error: 'bg-[var(--danger)]',
+}
+
 interface ToastCardProps {
   toast: ToastItem
   indexFromFront: number
@@ -70,10 +77,11 @@ function ToastCard({ toast, indexFromFront, expanded, dismissLabel, onDismiss }:
         opacity: stackOpacity,
         zIndex: 85 - indexFromFront,
       }}
-      className={`weft-glass-float pointer-events-auto z-[85] flex items-start gap-2.5 rounded-[var(--radius-card,14px)] border border-[var(--line-strong)] px-3.5 py-2.5 shadow-[var(--shadow-float)] transition-[transform,opacity] duration-[var(--dur-drawer)] ease-[var(--ease-spring)] motion-reduce:transition-none ${
+      className={`weft-glass-float at-paper relative pointer-events-auto z-[85] flex items-start gap-2.5 rounded-[var(--radius-card,14px)] border border-[var(--line-strong)] px-3.5 py-2.5 shadow-[var(--shadow-float)] transition-[transform,opacity] duration-[var(--dur-drawer)] ease-[var(--ease-spring)] motion-reduce:transition-none ${
         !expanded && indexFromFront > 0 ? 'absolute inset-x-0 bottom-0' : 'relative'
       }`}
     >
+      <span aria-hidden="true" className={`absolute inset-y-2 left-0 w-0.5 rounded-full ${TONE_STUB[toast.tone]}`} />
       <Icon className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${TONE_COLOR[toast.tone]}`} />
       <div className="min-w-0 flex-1">
         <div className="text-xs font-medium text-[var(--ink)]">{toast.title}</div>

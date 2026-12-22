@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Code2, Eye, LayoutGrid } from 'lucide-react'
+import { UiAssetCompare } from '../../components/markdown/UiAssetCompare'
 import { UI_TONE_VAR, type UiSpec } from '../../components/markdown/generativeUiSpec'
 import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
 import { parseCanvasStructuredData, type CanvasStructuredModel } from './canvasJsonModel'
@@ -10,6 +11,7 @@ export interface CanvasJsonPreviewProps {
 }
 
 function CompactUiSpec({ spec }: { spec: UiSpec }) {
+  if (spec.kind === 'asset-compare') return <UiAssetCompare spec={spec} />
   if (spec.kind === 'metrics') {
     return (
       <div className="space-y-1.5">

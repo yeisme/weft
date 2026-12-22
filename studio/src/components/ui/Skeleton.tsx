@@ -38,7 +38,7 @@ export function Skeleton({
     return (
       <div aria-busy="true" className={`inline-flex items-center justify-center ${className}`}>
         <span className="sr-only">{ariaLabel}</span>
-        <span aria-hidden="true" className="weft-skeleton block shrink-0" style={style} />
+        <span aria-hidden="true" className="weft-skeleton at-well block shrink-0" style={style} />
       </div>
     )
   }
@@ -52,7 +52,7 @@ export function Skeleton({
     return (
       <div aria-busy="true" className={className}>
         <span className="sr-only">{ariaLabel}</span>
-        <div aria-hidden="true" className="weft-skeleton" style={style} />
+        <div aria-hidden="true" className="weft-skeleton at-well" style={style} />
       </div>
     )
   }
@@ -71,7 +71,7 @@ export function Skeleton({
           height: lineHeight,
           borderRadius: lineRadius,
         }
-        return <div key={idx} aria-hidden="true" className="weft-skeleton" style={style} />
+        return <div key={idx} aria-hidden="true" className="weft-skeleton at-well" style={style} />
       })}
     </div>
   )

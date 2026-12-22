@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Check } from 'lucide-react'
+import { formatActionError } from '../api/errorMessage'
 import { Button } from '../components/ui/Button'
 import { Input, Textarea } from '../components/ui/Input'
 import { Modal } from '../components/ui/Modal'
@@ -94,8 +95,8 @@ export function QuickCreateModal() {
       pushToast({ tone: 'success', title: result.toast })
       resetAndClose()
       if (result.navigateTo) navigate(result.navigateTo)
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     } finally {
       setSubmitting(false)
     }

@@ -1,0 +1,4 @@
+@layer components {
+  .l8-sync-card { border-radius: var(--radius-card) !important; box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-1); }
+  .l8-sync-led { box-shadow: 0 0 0 3px color-mix(in oklab, currentColor 16%, transparent), 0 0 8px color-mix(in oklab, currentColor 55%, transparent); }
+}

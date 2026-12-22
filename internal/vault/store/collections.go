@@ -18,6 +18,47 @@ func normalizeCollectionKind(k domain.CollectionKind) domain.CollectionKind {
 	return k
 }
 
+func validateCollectionParentTx(ctx context.Context, conn *sql.Conn, selfID, parentID string) error {
+	parentID = strings.TrimSpace(parentID)
+	if parentID == "" {
+		return nil
+	}
+	if selfID != "" && parentID == selfID {
+		return domain.NewError(domain.ErrInvalidArgument, "folder cannot be its own parent")
+	}
+	var kind, nextParent string
+	err := conn.QueryRowContext(ctx, `SELECT kind, parent_id FROM collections WHERE id=?`, parentID).Scan(&kind, &nextParent)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.NewError(domain.ErrNotFound, "parent folder not found")
+	}
+	if err != nil {
+		return err
+	}
+	if kind == string(domain.CollectionSmart) {
+		return domain.NewError(domain.ErrInvalidArgument, "smart folder cannot be a parent folder")
+	}
+	visited := map[string]bool{parentID: true}
+	cur := strings.TrimSpace(nextParent)
+	for cur != "" {
+		if selfID != "" && cur == selfID {
+			return domain.NewError(domain.ErrInvalidArgument, "cannot move folder into its own descendant")
+		}
+		if visited[cur] {
+			return domain.NewError(domain.ErrInvalidArgument, "folder hierarchy cycle detected")
+		}
+		visited[cur] = true
+		var next string
+		if err := conn.QueryRowContext(ctx, `SELECT parent_id FROM collections WHERE id=?`, cur).Scan(&next); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				break
+			}
+			return err
+		}
+		cur = strings.TrimSpace(next)
+	}
+	return nil
+}
+
 func (s *Store) CreateCollection(ctx context.Context, col domain.Collection) (domain.Collection, error) {
 	if col.Kind == "" {
 		col.Kind = domain.CollectionFolder
@@ -28,6 +69,10 @@ func (s *Store) CreateCollection(ctx context.Context, col domain.Collection) (do
 	col.Name = strings.TrimSpace(col.Name)
 	if col.Name == "" {
 		return domain.Collection{}, domain.NewError(domain.ErrInvalidArgument, "collection name is required")
+	}
+	col.ParentID = strings.TrimSpace(col.ParentID)
+	if col.Kind == domain.CollectionSmart && col.ParentID != "" {
+		return domain.Collection{}, domain.NewError(domain.ErrInvalidArgument, "smart folder cannot have a parent folder")
 	}
 	if col.ID == "" {
 		col.ID = NewCollectionID()
@@ -41,9 +86,12 @@ func (s *Store) CreateCollection(ctx context.Context, col domain.Collection) (do
 	}
 	var created domain.Collection
 	err := s.withWriteTx(ctx, func(conn *sql.Conn) error {
+		if err := validateCollectionParentTx(ctx, conn, col.ID, col.ParentID); err != nil {
+			return err
+		}
 		if _, err := conn.ExecContext(ctx,
-			`INSERT INTO collections(id,kind,name,query_expr,icon,color,revision,created_at,updated_at) VALUES(?,?,?,?,?,?,1,?,?)`,
-			col.ID, string(col.Kind), col.Name, strings.TrimSpace(col.QueryExpr), strings.TrimSpace(col.Icon), strings.TrimSpace(col.Color), formatTime(col.CreatedAt), formatTime(col.UpdatedAt),
+			`INSERT INTO collections(id,kind,name,parent_id,query_expr,icon,color,revision,created_at,updated_at) VALUES(?,?,?,?,?,?,?,1,?,?)`,
+			col.ID, string(col.Kind), col.Name, col.ParentID, strings.TrimSpace(col.QueryExpr), strings.TrimSpace(col.Icon), strings.TrimSpace(col.Color), formatTime(col.CreatedAt), formatTime(col.UpdatedAt),
 		); err != nil {
 			return err
 		}
@@ -86,9 +134,31 @@ func (s *Store) UpdateCollection(ctx context.Context, id string, expectedRev int
 		if err := checkCollectionRevision(ctx, conn, id, expectedRev); err != nil {
 			return err
 		}
+		var existingKind string
+		if err := conn.QueryRowContext(ctx, `SELECT kind FROM collections WHERE id=?`, id).Scan(&existingKind); err != nil {
+			return err
+		}
+		effectiveKind := domain.CollectionKind(existingKind)
+		if patch.Kind != nil {
+			effectiveKind = *patch.Kind
+		}
+		var parentID *string
+		if patch.ParentID != nil {
+			p := strings.TrimSpace(*patch.ParentID)
+			if effectiveKind == domain.CollectionSmart && p != "" {
+				return domain.NewError(domain.ErrInvalidArgument, "smart folder cannot have a parent folder")
+			}
+			if err := validateCollectionParentTx(ctx, conn, id, p); err != nil {
+				return err
+			}
+			parentID = &p
+		} else if effectiveKind == domain.CollectionSmart {
+			empty := ""
+			parentID = &empty
+		}
 		if _, err := conn.ExecContext(ctx,
-			`UPDATE collections SET name=COALESCE(?,name),kind=COALESCE(?,kind),query_expr=COALESCE(?,query_expr),icon=COALESCE(?,icon),color=COALESCE(?,color),revision=revision+1,updated_at=? WHERE id=?`,
-			name, patch.Kind, patch.QueryExpr, patch.Icon, patch.Color, formatTime(time.Now().UTC()), id,
+			`UPDATE collections SET name=COALESCE(?,name),kind=COALESCE(?,kind),parent_id=COALESCE(?,parent_id),query_expr=COALESCE(?,query_expr),icon=COALESCE(?,icon),color=COALESCE(?,color),revision=revision+1,updated_at=? WHERE id=?`,
+			name, patch.Kind, parentID, patch.QueryExpr, patch.Icon, patch.Color, formatTime(time.Now().UTC()), id,
 		); err != nil {
 			return err
 		}
@@ -102,6 +172,14 @@ func (s *Store) UpdateCollection(ctx context.Context, id string, expectedRev int
 func (s *Store) DeleteCollection(ctx context.Context, id string, expectedRev int64) error {
 	return s.withWriteTx(ctx, func(conn *sql.Conn) error {
 		if err := checkCollectionRevision(ctx, conn, id, expectedRev); err != nil {
+			return err
+		}
+		var parentID string
+		_ = conn.QueryRowContext(ctx, `SELECT parent_id FROM collections WHERE id=?`, id).Scan(&parentID)
+		if _, err := conn.ExecContext(ctx,
+			`UPDATE collections SET parent_id=?, revision=revision+1, updated_at=? WHERE parent_id=?`,
+			strings.TrimSpace(parentID), formatTime(time.Now().UTC()), id,
+		); err != nil {
 			return err
 		}
 		_, err := conn.ExecContext(ctx, "DELETE FROM collections WHERE id=?", id)
@@ -122,7 +200,7 @@ func (s *Store) ListCollections(ctx context.Context, kind domain.CollectionKind)
 }
 
 func listCollectionsTx(ctx context.Context, q dbExecQuerier, kind domain.CollectionKind) ([]domain.Collection, error) {
-	query := `SELECT id,kind,name,query_expr,icon,color,revision,created_at,updated_at FROM collections`
+	query := `SELECT id,kind,name,parent_id,query_expr,icon,color,revision,created_at,updated_at FROM collections`
 	if kind == domain.CollectionSmart {
 		query += ` WHERE kind='smart'`
 	} else if kind == domain.CollectionFolder || kind == domain.CollectionBoard {
@@ -215,7 +293,7 @@ func (s *Store) RemoveCollectionItem(ctx context.Context, collectionID, assetID 
 }
 
 func loadCollectionByID(ctx context.Context, q dbExecQuerier, id string) (domain.Collection, error) {
-	c, err := scanCollection(q.QueryRowContext(ctx, `SELECT id,kind,name,query_expr,icon,color,revision,created_at,updated_at FROM collections WHERE id=?`, id))
+	c, err := scanCollection(q.QueryRowContext(ctx, `SELECT id,kind,name,parent_id,query_expr,icon,color,revision,created_at,updated_at FROM collections WHERE id=?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Collection{}, domain.NewError(domain.ErrNotFound, "collection not found")
 	}
@@ -234,9 +312,10 @@ func loadCollectionByID(ctx context.Context, q dbExecQuerier, id string) (domain
 func scanCollection(sc rowScanner) (domain.Collection, error) {
 	var c domain.Collection
 	var kind, cr, up string
-	if err := sc.Scan(&c.ID, &kind, &c.Name, &c.QueryExpr, &c.Icon, &c.Color, &c.Revision, &cr, &up); err != nil {
+	if err := sc.Scan(&c.ID, &kind, &c.Name, &c.ParentID, &c.QueryExpr, &c.Icon, &c.Color, &c.Revision, &cr, &up); err != nil {
 		return domain.Collection{}, err
 	}
+	c.ParentID = strings.TrimSpace(c.ParentID)
 	c.Kind, c.CreatedAt, c.UpdatedAt = normalizeCollectionKind(domain.CollectionKind(kind)), parseTime(cr), parseTime(up)
 	return c, nil
 }

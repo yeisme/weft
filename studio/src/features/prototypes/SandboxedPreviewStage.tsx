@@ -8,6 +8,7 @@ import {
   type ScreenObservationDTO,
 } from '../../api/endpoints/prototypes'
 import { Badge } from '../../components/ui/Badge'
+import { useI18nStore } from '../../i18n'
 import { useProtoPlaybookT } from '../../i18n/protoPlaybookCopy'
 import { useUIStore } from '../../state/ui'
 import { ProtoPinComposer } from './ProtoPinComposer'
@@ -34,6 +35,7 @@ export interface SandboxedPreviewStageProps {
   tweaksState: Record<string, unknown>
   liveTweak: LiveTweakEvent | null
   highlightSelector?: HighlightSelectorEvent | null
+  draggingRail?: boolean
   onNavigateSlug: (slug: string) => void
   onCreatePin: (pin: {
     selector: string
@@ -43,6 +45,7 @@ export interface SandboxedPreviewStageProps {
     body: string
   }) => void
   onObservation?: (obs: ScreenObservationDTO) => void
+  onLiveObservationChange?: (obs: ScreenObservationDTO | null) => void
 }
 
 function buildTokenVars(ds?: DesignSystemDTO): Record<string, string> {
@@ -73,17 +76,25 @@ export function SandboxedPreviewStage({
   tweaksState,
   liveTweak,
   highlightSelector,
+  draggingRail = false,
   onNavigateSlug,
   onCreatePin,
   onObservation,
+  onLiveObservationChange,
 }: SandboxedPreviewStageProps) {
   const t = useProtoPlaybookT()
+  const locale = useI18nStore((s) => s.locale)
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const [cap, setCap] = useState<PrototypePreviewCapResponse | null>(null)
   const [capErr, setCapErr] = useState<string | null>(null)
   const [ready, setReady] = useState(false)
   const [liveObs, setLiveObs] = useState<ScreenObservationDTO | null>(null)
   const lastObsSigRef = useRef<string>('')
+  const zeroRetryRef = useRef<number>(0)
+  const onLiveObsRef = useRef(onLiveObservationChange)
+  useEffect(() => {
+    onLiveObsRef.current = onLiveObservationChange
+  }, [onLiveObservationChange])
   const [pendingPin, setPendingPin] = useState<{
     selector: string
     label: string
@@ -105,7 +116,9 @@ export function SandboxedPreviewStage({
       setReady(false)
       setCapErr(null)
       setLiveObs(null)
+      onLiveObsRef.current?.(null)
       lastObsSigRef.current = ''
+      zeroRetryRef.current = 0
     }, 0)
     issueScreenPreviewCap(prototypeId, screen.id)
       .then((res) => {
@@ -190,53 +203,40 @@ export function SandboxedPreviewStage({
         onNavigateSlug(data.targetSlug)
       } else if (data.type === 'weft:proto:observation' && data.observation && typeof data.observation === 'object') {
         const rawObs = data.observation as ScreenObservationDTO
-        const enriched: ScreenObservationDTO = {
-          ...rawObs,
-          device,
-          preview_state: rawObs.preview_state || previewState,
-        }
+        const enriched: ScreenObservationDTO = { ...rawObs, device, preview_state: rawObs.preview_state || previewState }
         setLiveObs(enriched)
-        const sig = JSON.stringify({
-          ck: contentKey,
-          d: enriched.device,
-          st: enriched.preview_state,
-          vw: enriched.viewport_width,
-          sw: enriched.scroll_width,
-          ov: enriched.horizontal_overflow,
-          errs: (enriched.runtime_errors ?? []).length,
-          imgs: (enriched.broken_images ?? []).length,
-          ctrls: (enriched.unlabeled_controls ?? []).length,
-          lowC: (enriched.contrast_samples ?? []).filter((c) => !c.passes_aa).length,
-        })
+        if (enriched.viewport_width <= 0 || enriched.viewport_height <= 0) {
+          if (zeroRetryRef.current < 2) {
+            zeroRetryRef.current += 1
+            window.setTimeout(() => postToFrame({ type: 'weft:host:observe' }), 220)
+          }
+          return
+        }
+        onLiveObservationChange?.(enriched)
+        const sig = `${contentKey}|${enriched.device}|${enriched.preview_state}|${enriched.viewport_width}x${enriched.viewport_height}|${enriched.scroll_width}|${enriched.horizontal_overflow}|${(enriched.runtime_errors ?? []).length}|${(enriched.broken_images ?? []).length}|${(enriched.unlabeled_controls ?? []).length}|${(enriched.contrast_samples ?? []).filter((c) => !c.passes_aa).length}`
         if (onObservation && sig !== lastObsSigRef.current) {
           lastObsSigRef.current = sig
           onObservation(enriched)
         }
       } else if (data.type === 'weft:proto:pin' && typeof data.selector === 'string') {
-        const rawStyles =
-          data.styles && typeof data.styles === 'object'
-            ? (data.styles as Record<string, string>)
-            : undefined
         setPendingPin({
           selector: data.selector,
           label: typeof data.label === 'string' ? data.label : data.selector,
           xPct: typeof data.xPct === 'number' ? data.xPct : 50,
           yPct: typeof data.yPct === 'number' ? data.yPct : 50,
           outerHTML: typeof data.outerHTML === 'string' ? data.outerHTML : undefined,
-          styles: rawStyles,
+          styles: data.styles && typeof data.styles === 'object' ? (data.styles as Record<string, string>) : undefined,
         })
         setPinText('')
       }
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [cap?.bridge_nonce, contentKey, device, onNavigateSlug, onObservation, previewState])
+  }, [cap?.bridge_nonce, contentKey, device, onLiveObservationChange, onNavigateSlug, onObservation, postToFrame, previewState])
 
   useEffect(() => {
     if (!ready) return
-    const timer = window.setTimeout(() => {
-      postToFrame({ type: 'weft:host:observe' })
-    }, 240)
+    const timer = window.setTimeout(() => postToFrame({ type: 'weft:host:observe' }), 240)
     return () => window.clearTimeout(timer)
   }, [device, postToFrame, ready])
 
@@ -252,11 +252,14 @@ export function SandboxedPreviewStage({
   }, [liveObs])
 
   const frameWidthClass =
-    device === 'mobile'
-      ? 'w-[390px] max-w-full'
-      : device === 'tablet'
-        ? 'w-[834px] max-w-full'
-        : 'w-full'
+    device === 'mobile' ? 'w-[390px] max-w-full' : device === 'tablet' ? 'w-[834px] max-w-full' : 'w-full'
+  const samplingLabel = locale === 'zh-CN' ? 'DOM · 采样中…' : 'DOM · Sampling…'
+  const obsPillLabel =
+    liveIssueCount > 0
+      ? `DOM: ${liveIssueCount} issue${liveIssueCount > 1 ? 's' : ''}`
+      : liveObs && liveObs.viewport_width > 0 && liveObs.viewport_height > 0
+        ? `DOM OK · ${liveObs.viewport_width}×${liveObs.viewport_height}`
+        : samplingLabel
 
   const submitPin = () => {
     if (!pendingPin || !pinText.trim()) return
@@ -292,55 +295,56 @@ export function SandboxedPreviewStage({
   return (
     <div
       data-testid="proto-preview-stage"
-      className="relative flex min-h-0 flex-1 flex-col bg-[var(--bg-well)]"
+      className="l8-preview-stage relative flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--bg-well)]"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--bg-surface)] px-3 py-1.5">
-        <div className="flex items-center gap-2">
-          <Badge tone="ok">
-            <ShieldCheck className="h-3 w-3" />
-            <span>{t('proto.sandboxBadge')}</span>
-          </Badge>
-          {cap && cap.stripped_external_scripts > 0 && (
-            <Badge tone="star">
-              <AlertTriangle className="h-3 w-3" />
-              <span>{t('proto.strippedWarn', { count: cap.stripped_external_scripts })}</span>
+      {/* Leaf container: the badge row follows the width the preview column actually gets. */}
+      <div className="@container border-b border-[var(--line)] bg-[var(--bg-surface)]">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-1.5">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
+            <Badge tone="ok" className="max-w-full whitespace-nowrap" title={t('proto.sandboxBadge')}>
+              <ShieldCheck className="h-3 w-3 shrink-0" />
+              <span className="truncate">{t('proto.sandboxBadge')}</span>
             </Badge>
-          )}
-          {liveObs && (
-            <button
-              type="button"
-              data-testid="proto-live-obs-pill"
-              title="Re-run live DOM observation"
-              onClick={() => {
-                lastObsSigRef.current = ''
-                postToFrame({ type: 'weft:host:observe' })
-              }}
-              className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-well)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink-2)] hover:border-[var(--line-strong)] cursor-pointer"
-            >
-              <Activity
-                className={`h-3 w-3 ${liveIssueCount > 0 ? 'text-[var(--star)]' : 'text-[var(--ok)]'}`}
-              />
-              <span>
-                {liveIssueCount > 0
-                  ? `DOM: ${liveIssueCount} issue${liveIssueCount > 1 ? 's' : ''}`
-                  : `DOM OK · ${liveObs.viewport_width}×${liveObs.viewport_height}`}
-              </span>
-              <RefreshCw className="h-2.5 w-2.5 text-[var(--ink-3)]" />
-            </button>
-          )}
-        </div>
-        <div className="flex items-center gap-2 font-mono text-[10px] text-[var(--ink-3)]">
-          <span>{screen.slug}</span>
-          <span>·</span>
-          <span>{device}</span>
-          <span>·</span>
-          <span>{previewState}</span>
+            {cap && cap.stripped_external_scripts > 0 && (
+              <Badge
+                tone="star"
+                className="max-w-full whitespace-nowrap"
+                title={t('proto.strippedWarn', { count: cap.stripped_external_scripts })}
+              >
+                <AlertTriangle className="h-3 w-3 shrink-0" />
+                <span className="truncate">{t('proto.strippedWarn', { count: cap.stripped_external_scripts })}</span>
+              </Badge>
+            )}
+            {liveObs && (
+              <button
+                type="button"
+                data-testid="proto-live-obs-pill"
+                title="Re-run live DOM observation"
+                onClick={() => {
+                  lastObsSigRef.current = ''
+                  postToFrame({ type: 'weft:host:observe' })
+                }}
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[var(--line)] bg-[var(--bg-well)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink-2)] hover:border-[var(--line-strong)] cursor-pointer"
+              >
+                <Activity className={`h-3 w-3 ${liveIssueCount > 0 ? 'text-[var(--star)]' : 'text-[var(--ok)]'}`} />
+                <span>{obsPillLabel}</span>
+                <RefreshCw className="h-2.5 w-2.5 text-[var(--ink-3)]" />
+              </button>
+            )}
+          </div>
+          <div className="flex shrink-0 items-center gap-2 whitespace-nowrap font-mono text-[10px] text-[var(--ink-3)]">
+            <span>{screen.slug}</span>
+            <span className="@max-[479px]:hidden">·</span>
+            <span className="@max-[479px]:hidden">{device}</span>
+            <span className="@max-[479px]:hidden">·</span>
+            <span className="@max-[479px]:hidden">{previewState}</span>
+          </div>
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 items-stretch justify-center overflow-auto p-3 sm:p-4">
+      <div className="flex min-h-0 flex-1 items-stretch justify-center overflow-auto p-3 pb-16 sm:p-4 sm:pb-16">
         <div
-          className={`flex h-full min-h-[480px] flex-col overflow-hidden rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)] transition-[width] duration-[var(--dur-popover)] ${frameWidthClass}`}
+          className={`l8-preview-device flex h-full min-h-[480px] flex-col overflow-hidden rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)] ${frameWidthClass}`}
         >
           {capErr ? (
             <div className="flex flex-1 items-center justify-center p-6 text-xs text-[var(--danger)]">
@@ -355,7 +359,7 @@ export function SandboxedPreviewStage({
               src={cap.url}
               sandbox="allow-scripts"
               referrerPolicy="no-referrer"
-              className="h-full min-h-[480px] w-full flex-1 border-0 bg-[var(--bg-surface)]"
+              className={`h-full min-h-[480px] w-full flex-1 border-0 bg-[var(--bg-surface)] ${draggingRail ? 'pointer-events-none' : ''}`}
             />
           ) : (
             <div className="flex flex-1 items-center justify-center p-6 text-xs text-[var(--ink-3)]">

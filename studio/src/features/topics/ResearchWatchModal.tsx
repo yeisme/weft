@@ -303,34 +303,36 @@ export function ResearchWatchModal({
             />
           </label>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1">
-              <span className="block text-[11px] font-medium text-[var(--ink-2)]">
-                {st('research.fieldSchedule')}
-              </span>
-              <SegmentedPill<ResearchSchedule>
-                value={schedule}
-                onChange={setSchedule}
-                size="xs"
-                ariaLabel={st('research.fieldSchedule')}
-                options={scheduleOptions}
-                className="w-full justify-between"
-              />
-            </div>
+          <div className="@container">
+            <div className="grid grid-cols-1 gap-3 @sm:grid-cols-2">
+              <div className="space-y-1">
+                <span className="block text-[11px] font-medium text-[var(--ink-2)]">
+                  {st('research.fieldSchedule')}
+                </span>
+                <SegmentedPill<ResearchSchedule>
+                  value={schedule}
+                  onChange={setSchedule}
+                  size="xs"
+                  ariaLabel={st('research.fieldSchedule')}
+                  options={scheduleOptions}
+                  className="w-full justify-between"
+                />
+              </div>
 
-            <div className="space-y-1">
-              <span className="block text-[11px] font-medium text-[var(--ink-2)]">
-                {st('research.fieldAgent')}
-              </span>
-              <CustomSelect
-                value={selectedAgentId}
-                onChange={setAgentId}
-                options={agentOptions}
-                disabled={readOnly}
-                ariaLabel={st('research.fieldAgent')}
-                dataTestId="research-watch-agent-select"
-                className="w-full"
-              />
+              <div className="space-y-1">
+                <span className="block text-[11px] font-medium text-[var(--ink-2)]">
+                  {st('research.fieldAgent')}
+                </span>
+                <CustomSelect
+                  value={selectedAgentId}
+                  onChange={setAgentId}
+                  options={agentOptions}
+                  disabled={readOnly}
+                  ariaLabel={st('research.fieldAgent')}
+                  dataTestId="research-watch-agent-select"
+                  className="w-full"
+                />
+              </div>
             </div>
           </div>
 

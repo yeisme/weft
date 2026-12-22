@@ -9,7 +9,8 @@ export interface ComposerSnapshot {
 function sameSnapshot(a: ComposerSnapshot, b: ComposerSnapshot): boolean {
   if (a.value !== b.value || a.entities.length !== b.entities.length) return false
   for (let i = 0; i < a.entities.length; i += 1) {
-    if (a.entities[i].kind !== b.entities[i].kind || a.entities[i].id !== b.entities[i].id) {
+    if (a.entities[i].kind !== b.entities[i].kind || a.entities[i].id !== b.entities[i].id ||
+        a.entities[i].entityType !== b.entities[i].entityType || a.entities[i].inlineLabel !== b.entities[i].inlineLabel) {
       return false
     }
   }
@@ -24,12 +25,14 @@ export function useComposerHistory(
   value: string,
   entities: AttachedEntity[],
   onRestore: (snap: ComposerSnapshot) => void,
+  composing = false,
 ) {
   const stackRef = useRef<ComposerSnapshot[]>([{ value, entities }])
   const indexRef = useRef(0)
   const restoringRef = useRef(false)
 
   useEffect(() => {
+    if (composing) return
     if (restoringRef.current) {
       restoringRef.current = false
       return
@@ -42,7 +45,7 @@ export function useComposerHistory(
     if (nextStack.length > 50) nextStack.shift()
     stackRef.current = nextStack
     indexRef.current = nextStack.length - 1
-  }, [value, entities])
+  }, [value, entities, composing])
 
   const undo = useCallback((): boolean => {
     if (indexRef.current <= 0) return false

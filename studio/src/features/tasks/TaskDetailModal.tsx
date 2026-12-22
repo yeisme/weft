@@ -1,14 +1,18 @@
 import { useMemo, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { ArrowUpRight, Bot, Loader2, Play, Trash2, User } from 'lucide-react'
 import type { AcpAgentDTO } from '../../api/endpoints/acp'
 import type {
   CreateTaskRequest,
+  TaskAgentRun,
   TaskAssigneeKind,
   TaskDTO,
   TaskPriority,
   TaskStatus,
   UpdateTaskRequest,
 } from '../../api/endpoints/tasks'
+import type { AssetDTO, CreatorProjectDTO } from '../../api/types.gen'
+import { InspectorContent, useInspectorHost } from '../../app/InspectorSelection'
 import type { TopicDTO } from '../../api/endpoints/topics'
 import { MarkdownMentionPopover } from '../../components/markdown/MarkdownMentionPopover'
 import { Button } from '../../components/ui/Button'
@@ -18,6 +22,8 @@ import { Modal } from '../../components/ui/Modal'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useI18n } from '../../i18n'
 import { useMdBuildT } from '../../i18n/mdBuildCopy'
+import { useUIStore } from '../../state/ui'
+import { TaskDetailHistory } from './TaskDetailHistory'
 import {
   normalizeDateInput,
   parseCommaTags,
@@ -33,6 +39,8 @@ export interface TaskDetailModalProps {
   initialStatus?: TaskStatus
   topics: readonly TopicDTO[]
   agents: readonly AcpAgentDTO[]
+  projects?: readonly CreatorProjectDTO[]
+  assets?: readonly AssetDTO[]
   readOnly: boolean
   runningAgent?: boolean
   onClose: () => void
@@ -44,10 +52,14 @@ export interface TaskDetailModalProps {
 }
 
 export function TaskDetailModal({
-  open, task, initialStatus = 'todo', topics, agents, readOnly, runningAgent = false,
+  open, task, projects = [], assets = [], initialStatus = 'todo', topics, agents, readOnly, runningAgent = false,
   onClose, onCreate, onUpdate, onDelete, onStageDispatch, onOpenProject,
 }: TaskDetailModalProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const zh = locale === 'zh-CN'
+  const host = useInspectorHost()
+  const qc = useQueryClient()
+  const embedded = Boolean(host && task)
   const { mbt } = useMdBuildT()
   const descTextareaRef = useRef<HTMLTextAreaElement>(null)
 
@@ -61,6 +73,9 @@ export function TaskDetailModal({
   const [assigneeKind, setAssigneeKind] = useState<TaskAssigneeKind>(task?.assignee_kind ?? 'user')
   const [agentId, setAgentId] = useState(task?.assignee_agent_id || 'weft-byok')
   const [tagsRaw, setTagsRaw] = useState((task?.tags ?? []).join(', '))
+  const [projectId, setProjectId] = useState(task?.project_id ?? '')
+  const [assetIds, setAssetIds] = useState(task?.asset_ids ?? [])
+  const [error, setError] = useState(false)
   const [saving, setSaving] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
@@ -83,45 +98,63 @@ export function TaskDetailModal({
     return enabled.length === 0 ? [{ value: 'weft-byok', label: 'Weft BYOK' }] : enabled.map((a) => ({ value: a.slug || a.id, label: a.name }))
   }, [agents])
 
+  const common = {
+    title: title.trim(),
+    description_md: description.trim(),
+    status,
+    priority,
+    due_at: dueAt ? `${dueAt}T23:59:59Z` : '',
+    topic_id: topicId || '',
+    module_id: topicId ? moduleId || '' : '',
+    assignee_kind: assigneeKind,
+    assignee_agent_id: assigneeKind === 'agent' ? agentId || 'weft-byok' : '',
+    tags: parseCommaTags(tagsRaw),
+    project_id: projectId,
+    asset_ids: assetIds,
+  }
+  const [initial] = useState(common)
+  const stage = (run?: TaskAgentRun) => {
+    if (!task || !onStageDispatch || readOnly || runningAgent || saving || useUIStore.getState().dispatchingTaskId) return
+    // Historical runs may store a slug. Use the canonical id for the dispatch picker.
+    const agent = run && (agents.find(a => a.id === run.agent_id) ?? agents.find(a => a.slug === run.agent_id))
+    const agentId = agent?.id ?? run?.agent_id
+    qc.setQueryData(['taskAgentTarget', task.id], run && agentId ? {
+      agent_id: agentId, provider_id: run.provider_id, model: run.model,
+    } : null)
+    if (embedded) useUIStore.getState().revealAiDrawer('thread')
+    else onClose()
+    onStageDispatch(agentId ? { ...task, assignee_agent_id: agentId } : task)
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!title.trim() || readOnly) return
+    if (!title.trim() || readOnly || saving) return
+    setError(false)
     setSaving(true)
     try {
-      const common = {
-        title: title.trim(),
-        description_md: description.trim(),
-        status,
-        priority,
-        due_at: dueAt ? `${dueAt}T23:59:59Z` : '',
-        topic_id: topicId || '',
-        module_id: topicId ? moduleId || '' : '',
-        assignee_kind: assigneeKind,
-        assignee_agent_id: assigneeKind === 'agent' ? agentId || 'weft-byok' : '',
-        tags: parseCommaTags(tagsRaw),
-      }
-      if (task) await onUpdate(task.id, common)
-      else await onCreate(common)
+      if (task) {
+        // The board stays interactive while this form is open. Avoid writing back stale fields.
+        const patch = Object.fromEntries(
+          Object.entries(common).filter(([key, value]) =>
+            JSON.stringify(initial[key as keyof typeof initial]) !== JSON.stringify(value)),
+        )
+        if (Object.keys(patch).length) await onUpdate(task.id, patch)
+      } else await onCreate(common)
       onClose()
+    } catch {
+      setError(true)
     } finally {
       setSaving(false)
     }
   }
 
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={task ? t('tasks.editTask') : t('tasks.newTask')}
-      subtitle={task?.source_md_line ? t('tasks.syncedFromLine', { line: task.source_md_line }) : undefined}
-      widthClass="max-w-xl"
-    >
+  const form = (
       <form data-testid="task-detail-form" onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
         <label className="block space-y-1.5">
           <span className="text-[11px] font-medium text-[var(--ink-2)]">{t('tasks.fieldTitle')}</span>
           <Input
             size="lg"
-            autoFocus
+            autoFocus={!embedded}
             required
             disabled={readOnly}
             data-testid="task-title-input"
@@ -131,7 +164,7 @@ export function TaskDetailModal({
           />
         </label>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className={embedded ? 'grid grid-cols-2 gap-3 [&>label]:col-span-2' : 'grid grid-cols-1 gap-3 sm:grid-cols-3'}>
           <div className="space-y-1.5">
             <span className="block text-[11px] font-medium text-[var(--ink-2)]">{t('tasks.fieldStatus')}</span>
             <CustomSelect value={status} onChange={(v) => setStatus(v as TaskStatus)} options={statusOptions} disabled={readOnly} ariaLabel={t('tasks.fieldStatus')} dataTestId="task-status-select" className="w-full" />
@@ -152,7 +185,7 @@ export function TaskDetailModal({
           </label>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className={embedded ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-1 gap-3 sm:grid-cols-2'}>
           <div className="space-y-1">
             <span className="block text-[11px] font-medium text-[var(--ink-2)]">{t('tasks.fieldTopic')}</span>
             <CustomSelect value={topicId} onChange={(v) => { setTopicId(v); setModuleId('') }} options={topicOptions} disabled={readOnly} ariaLabel={t('tasks.fieldTopic')} dataTestId="task-topic-select" className="w-full" />
@@ -163,7 +196,7 @@ export function TaskDetailModal({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className={embedded ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-1 gap-3 sm:grid-cols-2'}>
           <div className="space-y-1">
             <span className="block text-[11px] font-medium text-[var(--ink-2)]">{t('tasks.fieldAssignee')}</span>
             <SegmentedPill<TaskAssigneeKind>
@@ -225,6 +258,32 @@ export function TaskDetailModal({
           />
         </div>
 
+        <div className="space-y-1.5">
+          <span className="text-[11px] font-medium text-[var(--ink-2)]">{zh ? '关联项目' : 'Project'}</span>
+          <CustomSelect value={projectId} onChange={setProjectId} disabled={readOnly}
+            ariaLabel={zh ? '关联项目' : 'Project'} dataTestId="task-project-select" className="w-full"
+            options={[
+              { value: '', label: zh ? '无项目' : 'No project' },
+              ...(projectId && !projects.some(p => p.id === projectId) ? [{ value: projectId, label: projectId }] : []),
+              ...projects.map(p => ({ value: p.id, label: p.title || p.id })),
+            ]} />
+        </div>
+        <div className="space-y-1.5">
+          <span className="text-[11px] font-medium text-[var(--ink-2)]">{zh ? '关联素材' : 'Assets'}</span>
+          <div className="flex flex-wrap gap-1">
+            {assetIds.map(id => (
+              <button key={id} type="button" disabled={readOnly} className="max-w-full truncate rounded-lg bg-[var(--bg-well)] px-2 py-1 text-xs"
+                onClick={() => setAssetIds(ids => ids.filter(item => item !== id))}>
+                {assets.find(asset => asset.id === id)?.title || id}{!readOnly && ' ×'}
+              </button>
+            ))}
+          </div>
+          {!readOnly && <CustomSelect value="" onChange={id => setAssetIds(ids => [...new Set([...ids, id])])}
+            ariaLabel={zh ? '添加素材' : 'Add asset'} placeholder={zh ? '添加最近的素材' : 'Add recent asset'}
+            dataTestId="task-asset-select" className="w-full"
+            options={assets.filter(a => !assetIds.includes(a.id)).map(a => ({ value: a.id, label: a.title || a.id }))} />}
+        </div>
+        {task && embedded && <TaskDetailHistory id={task.id} agents={agents} onRetry={!readOnly && onStageDispatch && !runningAgent && !saving ? stage : undefined} />}
         {task?.project_id && onOpenProject && (
           <div className="flex items-center justify-between gap-2 rounded-[10px] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2">
             <span className="text-[11px] text-[var(--ink-2)]">
@@ -237,17 +296,26 @@ export function TaskDetailModal({
           </div>
         )}
 
+        {error && <p role="alert" className="text-xs text-[var(--danger)]">{t('common.actionFailed')}</p>}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-3.5">
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {task && !readOnly && (
               <Button
                 size="sm"
                 variant="danger"
+                disabled={saving}
                 data-testid="task-delete-btn"
                 onClick={async () => {
                   if (!confirmDelete) { setConfirmDelete(true); return }
-                  await onDelete(task.id)
-                  onClose()
+                  setSaving(true)
+                  try {
+                    await onDelete(task.id)
+                    onClose()
+                  } catch {
+                    setError(true)
+                  } finally {
+                    setSaving(false)
+                  }
                 }}
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -255,7 +323,7 @@ export function TaskDetailModal({
               </Button>
             )}
             {task && !readOnly && onStageDispatch && (
-              <Button size="sm" variant="secondary" disabled={runningAgent} data-testid="task-modal-run-agent-btn" onClick={() => { onClose(); onStageDispatch(task) }}>
+              <Button size="sm" variant="secondary" disabled={runningAgent || saving} data-testid="task-modal-run-agent-btn" onClick={() => stage()}>
                 {runningAgent ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
                 <span>{runningAgent ? t('tasks.runningAgent') : t('tasks.runAgent')}</span>
               </Button>
@@ -271,6 +339,25 @@ export function TaskDetailModal({
           </div>
         </div>
       </form>
+  )
+  if (embedded && task) {
+    return (
+      <InspectorContent title={task.title} entity={{ kind: 'task', id: task.id, title: task.title }}>
+        <section data-testid="task-detail-panel" className="h-full overflow-y-auto p-3">
+          {form}
+        </section>
+      </InspectorContent>
+    )
+  }
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={task ? t('tasks.editTask') : t('tasks.newTask')}
+      subtitle={task?.source_md_line ? t('tasks.syncedFromLine', { line: task.source_md_line }) : undefined}
+      widthClass="max-w-xl"
+    >
+      {form}
     </Modal>
   )
 }

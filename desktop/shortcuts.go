@@ -21,6 +21,30 @@ func resolveCapsuleHotkey(getenv func(string) string) string {
 	return defaultCapsuleHotkey
 }
 
+func resolveOptionalHotkey(getenv func(string) string, envVar, fallback string) string {
+	if getenv != nil {
+		raw := strings.TrimSpace(getenv(envVar))
+		if raw != "" {
+			switch strings.ToLower(raw) {
+			case "off", "none", "false", "disabled":
+				return ""
+			}
+			if isValidAccelerator(raw) {
+				return raw
+			}
+		}
+	}
+	return fallback
+}
+
+func resolveCaptureRegionHotkey(getenv func(string) string) string {
+	return resolveOptionalHotkey(getenv, captureRegionHotkeyEnvVar, defaultCaptureRegionHotkey)
+}
+
+func resolveEyedropperHotkey(getenv func(string) string) string {
+	return resolveOptionalHotkey(getenv, eyedropperHotkeyEnvVar, defaultEyedropperHotkey)
+}
+
 // registerGlobalShortcut validates acc against acceleratorPattern and invokes
 // register. On invalid input or OS registration failure (e.g., shortcut conflict
 // or headless session), it logs and returns false so the tray menu remains the

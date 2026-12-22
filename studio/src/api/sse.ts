@@ -7,9 +7,11 @@ import { acpQueryKeys } from './endpoints/acp'
 import { audioQueryKeys } from './endpoints/audio'
 import { canvasQueryKeys } from './endpoints/canvas'
 import { historyQueryKeys } from './endpoints/changes'
+import { companionQueryKeys } from './endpoints/companion'
 import { deployQueryKeys } from './endpoints/deploy'
 import { engineQueryKeys } from './endpoints/engine'
 import { prototypeQueryKeys } from './endpoints/prototypes'
+import { regionQueryKeys } from './endpoints/regions'
 import { remoteAcpQueryKeys } from './endpoints/remoteAcp'
 import { researchQueryKeys } from './endpoints/research'
 import { searchQueryKeys } from './endpoints/search'
@@ -128,6 +130,24 @@ export interface LicenseUpdatedEventDTO {
   key_id?: string
 }
 
+export interface CompanionPairRequestedEventDTO {
+  challenge_id: string
+  code: string
+  name: string
+  kind?: string
+  allowed_origin?: string
+  origin?: string
+  scopes?: string[]
+  expires_at: string
+  created_at?: string
+}
+
+export interface VaultRegionEventDTO {
+  op?: string
+  asset_id?: string
+  region_id?: string
+}
+
 export type LiveSSEEvent =
   | { type: 'agent.chunk'; payload: AgentChunkEventDTO }
   | { type: 'agent.status'; payload: AgentStatusEventDTO }
@@ -138,13 +158,16 @@ export type LiveSSEEvent =
   | { type: 'research.digest'; payload: ResearchDigestEventDTO }
   | { type: 'canvas.updated'; payload: CanvasUpdatedEventDTO }
   | { type: 'acp.remote.node'; payload: RemoteAcpNodeEventDTO }
+  | { type: 'companion.pair_requested'; payload: CompanionPairRequestedEventDTO }
 
 type LiveSSEListener = (event: LiveSSEEvent) => void
 type DeployProgressListener = (payload: DeployProgressEventDTO) => void
+type CompanionPairingListenerFn = (payload: CompanionPairRequestedEventDTO) => void
 
 const liveListeners = new Set<LiveSSEListener>()
 const deployListeners = new Set<DeployProgressListener>()
 const shareProgressListeners = new Set<(payload: ShareProgressEventDTO) => void>()
+const companionPairListeners = new Set<CompanionPairingListenerFn>()
 
 export function subscribeAgentSSE(listener: LiveSSEListener): () => void {
   liveListeners.add(listener)
@@ -163,6 +186,13 @@ export function subscribeDeploySSE(listener: DeployProgressListener): () => void
 export function subscribeShareProgressSSE(listener: (payload: ShareProgressEventDTO) => void): () => void {
   shareProgressListeners.add(listener)
   return () => { shareProgressListeners.delete(listener) }
+}
+
+export function subscribeCompanionPairingSSE(listener: CompanionPairingListenerFn): () => void {
+  companionPairListeners.add(listener)
+  return () => {
+    companionPairListeners.delete(listener)
+  }
 }
 
 function emitLiveEvent(event: LiveSSEEvent): void {
@@ -185,6 +215,15 @@ function emitLiveEvent(event: LiveSSEEvent): void {
   if (event.type === 'share.progress') {
     for (const listener of shareProgressListeners) {
       try { listener(event.payload) } catch { /* isolate subscriber errors */ }
+    }
+  }
+  if (event.type === 'companion.pair_requested') {
+    for (const listener of companionPairListeners) {
+      try {
+        listener(event.payload)
+      } catch {
+        // Isolate subscriber errors so SSE stream stays healthy.
+      }
     }
   }
 }
@@ -450,6 +489,30 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       return
     }
 
+    case 'companion.pair_requested': {
+      const payload = parseEventPayload<CompanionPairRequestedEventDTO>(rawData)
+      if (payload?.challenge_id && payload.code) {
+        emitLiveEvent({ type: 'companion.pair_requested', payload })
+      }
+      return
+    }
+
+    case 'companion.client':
+    case 'companion.clients': {
+      void qc.invalidateQueries({ queryKey: companionQueryKeys.clients })
+      return
+    }
+
+    case 'vault.region': {
+      const payload = parseEventPayload<VaultRegionEventDTO>(rawData)
+      if (payload?.asset_id) {
+        void qc.invalidateQueries({ queryKey: regionQueryKeys.byAsset(payload.asset_id) })
+      } else {
+        void qc.invalidateQueries({ queryKey: regionQueryKeys.all })
+      }
+      return
+    }
+
     case 'daemon.state': {
       const payload = parseEventPayload<DaemonStateEventDTO>(rawData)
       if (!payload) return
@@ -541,6 +604,10 @@ export class WeftEventStream {
       'playbook.updated',
       'sync.status',
       'sync.conflict',
+      'companion.pair_requested',
+      'companion.client',
+      'companion.clients',
+      'vault.region',
       'daemon.state',
       'resync',
     ]

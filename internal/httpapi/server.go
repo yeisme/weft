@@ -23,6 +23,7 @@ import (
 	"github.com/yeisme/weft/internal/kernel"
 	"github.com/yeisme/weft/internal/mcpclient"
 	"github.com/yeisme/weft/internal/playbook"
+	"github.com/yeisme/weft/internal/plugins"
 	"github.com/yeisme/weft/internal/prototype"
 	"github.com/yeisme/weft/internal/research"
 	"github.com/yeisme/weft/internal/skills"
@@ -31,6 +32,7 @@ import (
 	"github.com/yeisme/weft/internal/vault/index"
 	"github.com/yeisme/weft/internal/vault/ingest"
 	"github.com/yeisme/weft/internal/vault/store"
+	"github.com/yeisme/weft/internal/watch"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
@@ -81,10 +83,14 @@ type Server struct {
 	vaultGCFn       func(ctx context.Context, retention time.Duration) ([]string, error)
 	onSSEStream     func() func()
 	onTelemetry     func(context.Context, domain.TelemetryEvent)
-	protoSvc        *prototype.Service
-	playbookSvc     *playbook.Service
-	mcpClients      *mcpclient.Manager
-	previewSecret   []byte
+	protoSvc         *prototype.Service
+	playbookSvc      *playbook.Service
+	pluginMgr        *plugins.Manager
+	mcpClients       *mcpclient.Manager
+	companionPairing *companionPairingManager
+	watcher          *watch.Service
+	previewSecret    []byte
+	startedAt        time.Time
 }
 
 func NewServer(svc kernel.Service, opts Options, runtimeOptions ...RuntimeOptions) *Server {
@@ -141,10 +147,18 @@ func NewServer(svc kernel.Service, opts Options, runtimeOptions ...RuntimeOption
 	if transSvc == nil && vaultSvc != nil {
 		transSvc = translate.NewService(vaultSvc.Store(), creds, acpMgr, hub, opts.AgentHTTPClient)
 	}
+	mcpClients := opts.MCPClients
+	if mcpClients == nil && strings.TrimSpace(opts.DataDir) != "" {
+		mcpClients = mcpclient.NewManager(opts.DataDir, opts.AgentHTTPClient)
+	}
+	pluginMgr := opts.Plugins
+	if pluginMgr == nil && strings.TrimSpace(opts.DataDir) != "" {
+		pluginMgr = plugins.NewManager(opts.DataDir)
+	}
 	if autoEng == nil && vaultSvc != nil {
 		autoEng = engine.New(engine.Config{
 			Store: vaultSvc.Store(), Index: idx, Hub: hub, Skills: skillEng,
-			ACP: acpMgr, Translate: transSvc, DataDir: opts.DataDir,
+			ACP: acpMgr, Translate: transSvc, MCPCaller: mcpClients, DataDir: opts.DataDir,
 		})
 	}
 	deployEng := opts.Deploy
@@ -181,6 +195,10 @@ func NewServer(svc kernel.Service, opts Options, runtimeOptions ...RuntimeOption
 			Creds: creds, Hub: hub, HTTPClient: opts.AgentHTTPClient,
 		})
 	}
+	watcher := opts.Watcher
+	if watcher == nil && strings.TrimSpace(opts.DataDir) != "" && vaultSvc != nil {
+		watcher = watch.NewService(opts.DataDir, vaultSvc, idx, hub, watch.Options{})
+	}
 	s := &Server{
 		svc: svc, vaultSvc: vaultSvc, index: idx, capture: capSvc, skills: skillEng,
 		acpMgr: acpMgr, remoteHub: remoteHub, researchRunner: researchRunner,
@@ -189,10 +207,7 @@ func NewServer(svc kernel.Service, opts Options, runtimeOptions ...RuntimeOption
 		uiHandler: opts.UIHandler, auth: authMgr, requireAuth: requireAuth,
 		allowedOrigins: buildAllowedOriginSet(opts.AllowedOrigins), maxBodyBytes: maxBody,
 		sseHeartbeat: heartbeat, mediaServer: opts.MediaServer, drainFn: opts.Drain,
-		vaultGCFn: opts.VaultGC, onSSEStream: opts.OnSSEStream, onTelemetry: opts.OnTelemetry, protoSvc: protoSvc, playbookSvc: playbookSvc, previewSecret: previewSecret,
-	}
-	if strings.TrimSpace(opts.DataDir) != "" {
-		s.mcpClients = mcpclient.NewManager(opts.DataDir, opts.AgentHTTPClient)
+		vaultGCFn: opts.VaultGC, onSSEStream: opts.OnSSEStream, onTelemetry: opts.OnTelemetry, protoSvc: protoSvc, playbookSvc: playbookSvc, pluginMgr: pluginMgr, mcpClients: mcpClients, companionPairing: newCompanionPairingManager(), watcher: watcher, previewSecret: previewSecret, startedAt: time.Now().UTC(),
 	}
 	if len(runtimeOptions) > 0 {
 		s.runtime = runtimeOptions[0]
@@ -201,6 +216,7 @@ func NewServer(svc kernel.Service, opts Options, runtimeOptions ...RuntimeOption
 		if s.auth == nil {
 			s.auth = NewAuthManager("")
 		}
+		s.auth.SetCompanionAuthenticator(vaultSvc.Store().AuthenticateCompanionToken)
 		if creds == nil {
 			creds = agent.NewCredentials(vaultSvc.CAS().Root())
 			s.creds = creds
@@ -229,7 +245,7 @@ func NewServer(svc kernel.Service, opts Options, runtimeOptions ...RuntimeOption
 	}
 	s.wireAgentSynergy()
 	s.registerRoutes()
-	s.handler = s.runtimeSecurity(s.securityMiddleware(s.mux))
+	s.handler = s.runtimeSecurity(s.securityMiddleware(s.v3ActionMiddleware(s.mux)))
 	return s
 }
 
@@ -256,9 +272,24 @@ func (s *Server) registerRoutes() {
 	m.HandleFunc("POST /api/v1/vault/assets/{id}", s.handleAssetAction)
 	m.HandleFunc("GET /api/v1/vault/assets/{id}/content", s.handleAssetContent)
 	m.HandleFunc("GET /api/v1/vault/assets/{id}/similar", s.handleSimilarAssets)
+	m.HandleFunc("GET /api/v1/vault/assets/{id}/regions", s.handleListAssetRegions)
+	m.HandleFunc("POST /api/v1/vault/assets/{id}/regions", s.handleCreateAssetRegion)
+	m.HandleFunc("PATCH /api/v1/vault/assets/{id}/regions/{rid}", s.handlePatchAssetRegion)
+	m.HandleFunc("DELETE /api/v1/vault/assets/{id}/regions/{rid}", s.handleDeleteAssetRegion)
+	m.HandleFunc("POST /api/v1/companion/pair:start", s.handleCompanionPairStart)
+	m.HandleFunc("GET /api/v1/companion/pair/{challenge_id}", s.handleCompanionPairPoll)
+	m.HandleFunc("POST /api/v1/companion/pair/{challenge_id}", s.handleCompanionPairAction)
+	m.HandleFunc("GET /api/v1/companion/clients", s.handleListCompanionClients)
+	m.HandleFunc("DELETE /api/v1/companion/clients/{id}", s.handleRevokeCompanionClient)
+	m.HandleFunc("GET /api/v1/watch/folders", s.handleListWatchFolders)
+	m.HandleFunc("POST /api/v1/watch/folders", s.handleAddWatchFolder)
+	m.HandleFunc("PATCH /api/v1/watch/folders/{id}", s.handlePatchWatchFolder)
+	m.HandleFunc("DELETE /api/v1/watch/folders/{id}", s.handleDeleteWatchFolder)
+	m.HandleFunc("POST /api/v1/watch/folders/{id}", s.handleWatchFolderAction)
 	m.HandleFunc("POST /api/v1/vault/media-cap", s.handleMediaCap)
 	m.HandleFunc("GET /api/v1/vault/facets", s.handleVaultFacets)
 	m.HandleFunc("POST /api/v1/vault/starter:seed", s.handleStarterSeed)
+	m.HandleFunc("POST /api/v1/vault/import", s.handleVaultImport)
 	m.HandleFunc("GET /api/v1/vault/trash", s.handleListTrash)
 	m.HandleFunc("POST /api/v1/vault/trash:restore", s.handleRestoreTrash)
 	m.HandleFunc("DELETE /api/v1/vault/trash/{id}", s.handlePurgeTrashItem)
@@ -321,6 +352,11 @@ func (s *Server) registerRoutes() {
 	s.registerAgentAndSkillRoutes()
 	s.registerM10Routes()
 	s.registerACPSessions()
+	m.HandleFunc("POST /api/v1/agent/sessions/{id}/cancel", s.handleCancelAgentSessionRun)
+	m.HandleFunc("GET /api/v1/agent/sessions/{id}/status", s.handleGetAgentSessionStatus)
+	m.HandleFunc("POST /api/v1/agent/sessions/{id}/messages", s.handleAgentSessionMessages)
+	m.HandleFunc("POST /api/v1/acp/sessions/{id}/cancel", s.handleCancelAgentSessionRun)
+	m.HandleFunc("GET /api/v1/acp/sessions/{id}/status", s.handleGetAgentSessionStatus)
 	s.registerM12Routes()
 	s.registerM13Routes()
 	s.registerIdentity()
@@ -335,6 +371,7 @@ func (s *Server) registerRoutes() {
 	m.HandleFunc("POST /api/v1/mcp/clients/{id}", s.handleTestMCPClient)
 	m.HandleFunc("GET /api/v1/mcp/client-presets", s.handleListMCPClientPresets)
 	m.HandleFunc("POST /api/v1/mcp", s.handleMCP)
+	s.registerV3InteropRoutes()
 	m.HandleFunc("/", s.handleFallback)
 }
 

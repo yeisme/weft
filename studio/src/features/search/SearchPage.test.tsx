@@ -234,8 +234,9 @@ describe('Cross-Entity SearchPage (/search)', () => {
     )
 
     const pane = screen.getByTestId('search-preview-pane')
-    expect(pane.className).toContain('lg:self-start')
-    expect(pane.className).toContain('lg:top-2')
+    // The pane docks beside the results only when the page column is >= 800px wide.
+    expect(pane.className).toContain('@min-[800px]:self-start')
+    expect(pane.className).toContain('@min-[800px]:top-2')
     expect(pane.querySelector('svg.lucide-music')).toBeInTheDocument()
 
     const marks = pane.querySelectorAll('mark')

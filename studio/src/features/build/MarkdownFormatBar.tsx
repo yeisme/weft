@@ -234,7 +234,7 @@ export function MarkdownFormatBar({
   return (
     <div
       data-testid="markdown-format-bar"
-      className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[var(--line)] bg-[var(--bg-surface)]/85 px-3 py-1.5"
+      className="at-float @container flex flex-wrap items-center justify-between gap-1.5 border-b border-[var(--line)] bg-[var(--bg-surface)]/85 px-3 py-1.5"
     >
       <div className="flex flex-wrap items-center gap-0.5">
         {buttons.map(({ id, label, icon: Icon, iconOnly }) => (
@@ -251,7 +251,7 @@ export function MarkdownFormatBar({
             }`}
           >
             <Icon className="h-3.5 w-3.5 shrink-0" />
-            {!iconOnly && <span className="hidden xl:inline">{label}</span>}
+            {!iconOnly && <span className="hidden @min-[720px]:inline">{label}</span>}
           </button>
         ))}
       </div>
@@ -267,7 +267,7 @@ export function MarkdownFormatBar({
             if (!pickerOpen) updatePopoverPos()
             setPickerOpen((v) => !v)
           }}
-          className="inline-flex h-6 items-center gap-1 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-[11px] font-medium text-[var(--signal)] shadow-2xs transition-all hover:border-[var(--line-strong)] hover:bg-[var(--signal-bg)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
+          className="inline-flex h-6 items-center gap-1 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-[11px] font-medium text-[var(--signal)] shadow-2xs transition-[scale,opacity] duration-[var(--dur-micro)] ease-[var(--ease-spring)] hover:border-[var(--line-strong)] hover:bg-[var(--signal-bg)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
         >
           <Layers className="h-3 w-3 shrink-0" />
           <span>{ct('mdBar.insertAsset')}</span>

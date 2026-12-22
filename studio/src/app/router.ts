@@ -43,7 +43,15 @@ export function hasRightDetailsPanel(pathname: string): boolean {
   return (
     pathname === '/' ||
     pathname === '/library' ||
+    pathname === '/tags' ||
+    pathname === '/tasks' ||
     pathname === '/build' ||
     pathname.startsWith('/build/')
   )
+}
+
+/** A visible Details tab can still be empty. Only open it by default for useful content. */
+export function canOpenRightDetails(pathname: string, hasSelection: boolean): boolean {
+  if (pathname === '/tasks' || pathname === '/tags') return hasSelection
+  return hasRightDetailsPanel(pathname)
 }

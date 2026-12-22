@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Copy, FolderOpen, Maximize2, QrCode, SlidersHorizontal, Star, Trash2 } from 'lucide-react'
 import { formatWeftAssetRef, resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { formatActionError } from '../../api/errorMessage'
 import type { AssetDTO } from '../../api/types.gen'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
@@ -10,7 +11,7 @@ import { useUIStore } from '../../state/ui'
 import { AssetShareQrModal } from './AssetShareQrModal'
 import { ColorSwatchCopy } from './ColorSwatchCopy'
 import { ImageQuickAdjustModal } from './ImageQuickAdjustModal'
-import { resolveAssetMediaKind } from './media/mediaKind'
+import { formatDurationMs, resolveAssetMediaKind } from './media/mediaKind'
 
 function formatBytes(bytes?: number): string {
   if (!bytes || bytes <= 0) return '—'
@@ -51,54 +52,65 @@ export function AssetInspectorHeader({
   const [qrOpen, setQrOpen] = useState(false)
   const [adjustOpen, setAdjustOpen] = useState(false)
   const kind = resolveAssetMediaKind(asset)
+  const previewUrl = asset.preview_url || resolveAssetMediaUrl(asset.id, 'preview1024')
+  const [failedPreview, setFailedPreview] = useState<string>()
+  const metadata = [
+    (asset.blob?.mime?.split('/')[1] || kind).toUpperCase(),
+    asset.blob?.width && asset.blob.height ? `${asset.blob.width}×${asset.blob.height}` : null,
+    asset.blob?.duration_ms ? formatDurationMs(asset.blob.duration_ms) : null,
+    asset.blob?.size ? formatBytes(asset.blob.size) : null,
+  ].filter(Boolean).join(' · ')
   const palette = asset.blob?.palette ?? []
   const iconBtn =
     'cursor-pointer rounded-[5px] p-1.5 text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
 
   return (
     <>
-      <div
+      <button
+        type="button"
+        disabled={!onOpenLightbox}
+        aria-label={onOpenLightbox ? `${t('inspector.openLightbox')} · ${asset.title}` : asset.title}
         onClick={() => onOpenLightbox?.(asset)}
-        className="group relative mb-3 shrink-0 cursor-pointer overflow-hidden rounded-[8px] bg-[var(--bg-well)]"
+        className="group relative mb-2.5 block w-full overflow-hidden rounded-[10px] border border-[var(--line)] bg-[var(--bg-well)] text-left enabled:cursor-pointer"
       >
-        {kind === 'image' || kind === 'video' ? (
+        {(kind === 'image' || kind === 'video') && failedPreview !== previewUrl ? (
           <img
-            src={asset.preview_url || resolveAssetMediaUrl(asset.id, 'preview1024')}
+            src={previewUrl}
+            onError={() => setFailedPreview(previewUrl)}
             alt={asset.title}
-            className="aspect-[16/10] w-full object-cover"
+            className="aspect-[16/10] max-h-[32vh] w-full object-contain"
           />
         ) : (
-          <div className="p-3">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]">
+          <span className="block p-4 [overflow-wrap:anywhere]">
+            <span className="block pr-6 font-mono text-[11px] uppercase tracking-wider text-[var(--signal)]">
               {asset.language || asset.blob?.mime || kind}
-            </div>
-            <p className="mt-1 line-clamp-4 text-[11px] leading-relaxed text-[var(--ink-2)]">
+            </span>
+            <span className="mt-2 line-clamp-4 text-[13px] leading-relaxed text-[var(--ink-2)]">
               {asset.summary || asset.excerpt || asset.note || asset.title}
-            </p>
-          </div>
+            </span>
+          </span>
         )}
-        <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-[5px] bg-black/55 text-white opacity-0 transition-opacity group-hover:opacity-100">
-          <Maximize2 className="h-3 w-3" />
-        </span>
-      </div>
-
-      <ColorSwatchCopy palette={palette} onFilterByColor={onFilterByColor} />
+        {onOpenLightbox && (
+          <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-[5px] bg-black/55 text-white opacity-75 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+            <Maximize2 className="h-3 w-3" />
+          </span>
+        )}
+      </button>
 
       <input
         value={titleDraft}
+        title={titleDraft}
         disabled={readOnly}
         aria-label={g('inspector.title')}
         onChange={(e) => onTitleChange(e.target.value)}
         onBlur={onTitleCommit}
-        className="w-full rounded-[5px] border border-transparent bg-transparent px-1 py-0.5 text-[13px] font-semibold text-[var(--ink)] hover:border-[var(--line)] focus:border-[var(--line-strong)] focus:bg-[var(--bg-surface)] focus:outline-none"
+        className="w-full rounded-[5px] border border-transparent bg-transparent px-1 py-0.5 text-[16px] leading-6 font-semibold text-[var(--ink)] hover:border-[var(--line)] focus:border-[var(--line-strong)] focus:bg-[var(--bg-surface)] focus:outline-none"
       />
-      <div className="mt-0.5 px-1 font-mono text-[10px] text-[var(--ink-3)]">
-        {(asset.blob?.mime?.split('/')[1] || kind).toUpperCase()}
-        {asset.blob?.width && asset.blob?.height ? ` · ${asset.blob.width}×${asset.blob.height}` : ''}
-        {` · ${formatBytes(asset.blob?.size)}`}
+      <div className="mt-0.5 px-1 font-mono text-[11px] text-[var(--ink-2)] [overflow-wrap:anywhere]">
+        {metadata}
       </div>
 
-      <div className="mt-2.5 flex items-center justify-between border-b border-[var(--line)] pb-3">
+      <div className="my-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <div role="group" aria-label={g('inspector.rating')} className="flex items-center gap-0.5">
           {[1, 2, 3, 4, 5].map((star) => (
             <button
@@ -108,20 +120,20 @@ export function AssetInspectorHeader({
               aria-pressed={star <= asset.rating}
               aria-label={g('inspector.rate', { rating: star })}
               onClick={() => onRate(asset.rating === star ? 0 : star)}
-              className="cursor-pointer p-0.5 disabled:opacity-40"
+              className="cursor-pointer py-1.5 px-0.5 disabled:opacity-60"
             >
               <Star
                 className={`h-3.5 w-3.5 ${
                   star <= asset.rating
                     ? 'fill-[var(--star)] text-[var(--star)]'
-                    : 'text-[var(--line-strong)] hover:text-[var(--star)]'
+                    : 'text-[var(--ink-3)] hover:text-[var(--star)]'
                 }`}
               />
             </button>
           ))}
         </div>
 
-        <div className="flex items-center gap-0.5">
+        <div className="flex flex-wrap items-center gap-0.5">
           <button
             type="button"
             data-testid="inspector-qr-btn"
@@ -152,8 +164,8 @@ export function AssetInspectorHeader({
               try {
                 await host.copyText(formatWeftAssetRef(asset.id))
                 pushToast({ tone: 'success', title: t('common.copied') })
-              } catch {
-                pushToast({ tone: 'error', title: t('common.actionFailed') })
+              } catch (err) {
+                pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
               }
             }}
             className={iconBtn}
@@ -177,8 +189,8 @@ export function AssetInspectorHeader({
               title={t('inspector.reveal')}
               aria-label={t('inspector.reveal')}
               onClick={() => {
-                void Promise.resolve(host.reveal?.({ kind: 'asset', assetId: asset.id })).catch(() => {
-                  pushToast({ tone: 'error', title: t('common.actionFailed') })
+                void Promise.resolve(host.reveal?.({ kind: 'asset', assetId: asset.id })).catch((err) => {
+                  pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
                 })
               }}
               className={iconBtn}
@@ -203,6 +215,12 @@ export function AssetInspectorHeader({
           )}
         </div>
       </div>
+
+      {palette.length > 0 && (
+        <div className="[&>div>div:first-child]:flex-wrap [&>div>div:first-child>div]:flex-wrap">
+          <ColorSwatchCopy palette={palette} onFilterByColor={onFilterByColor} />
+        </div>
+      )}
 
       {qrOpen && (
         <AssetShareQrModal

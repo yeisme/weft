@@ -1,0 +1,14 @@
+DROP TRIGGER IF EXISTS sync_asset_region_insert;
+DROP TRIGGER IF EXISTS sync_asset_region_update;
+DROP TRIGGER IF EXISTS sync_asset_region_delete;
+DROP TRIGGER IF EXISTS sync_asset_tag_insert;
+DROP TRIGGER IF EXISTS sync_asset_tag_update;
+DROP TRIGGER IF EXISTS sync_asset_tag_delete;
+DROP TRIGGER IF EXISTS sync_asset_insert;
+DROP TRIGGER IF EXISTS sync_asset_update;
+DROP TRIGGER IF EXISTS sync_asset_delete;
+DROP VIEW IF EXISTS sync_view_asset;
+DROP INDEX IF EXISTS idx_companion_clients_origin;
+DROP TABLE IF EXISTS companion_clients;
+DROP INDEX IF EXISTS idx_asset_regions_asset;
+DROP TABLE IF EXISTS asset_regions;

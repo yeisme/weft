@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from 'react'
+import './searchCraft.css'
 import { useNavigate } from 'react-router-dom'
 import { Clock, FolderPlus, Search, X } from 'lucide-react'
 import type { SearchHitDTO, SearchScope } from '../../api/endpoints/search'
@@ -129,7 +130,7 @@ export function SearchPage() {
         ) : undefined
       }
       toolbar={
-        <div className="flex w-full flex-col gap-2.5">
+        <div className="l8-search-toolbar flex w-full flex-col gap-2.5">
           <form
             onSubmit={(e) => {
               e.preventDefault()
@@ -137,7 +138,7 @@ export function SearchPage() {
             }}
             className="flex w-full items-center gap-2"
           >
-            <div className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] px-3.5 shadow-2xs transition-colors focus-within:border-[var(--line-strong)]">
+            <div className="l8-search-input flex h-10 min-w-0 flex-1 items-center gap-2 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)] px-3.5 shadow-2xs transition-colors focus-within:border-[var(--line-strong)]">
               <Search className="h-4 w-4 shrink-0 text-[var(--ink-3)]" />
               <input
                 data-testid="search-page-input"
@@ -200,7 +201,7 @@ export function SearchPage() {
     >
       <div className="mx-auto max-w-5xl space-y-4">
         {recent.length > 0 && (
-          <div data-testid="search-recent-bar" className="flex flex-wrap items-center gap-1.5">
+          <div data-testid="search-recent-bar" className="l8-search-recent flex flex-wrap items-center gap-1.5">
             <span className="inline-flex items-center gap-1 text-[11px] text-[var(--ink-3)]">
               <Clock className="h-3 w-3" />
               <span>{t('search.recentTitle')}</span>
@@ -242,76 +243,78 @@ export function SearchPage() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 gap-4 pb-24 lg:grid-cols-[minmax(0,1fr)_380px]">
-          <div className="min-w-0 space-y-3">
-            {!shouldFetch ? (
-              <EmptyState
-                variant="first-run"
-                icon={<Search className="h-4 w-4" />}
-                title={t('search.emptyPrompt')}
-                body={sc('searchCopy.noQueryBody')}
-              />
-            ) : searchQuery.isError && !searchQuery.isFetching ? (
-              <EmptyState
-                variant="error"
-                testId="search-error"
-                icon={<Search className="h-4 w-4" />}
-                title={sc('searchCopy.errorTitle')}
-                body={sc('searchCopy.errorBody')}
-                action={{
-                  label: sc('searchCopy.retry'),
-                  onClick: () => void searchQuery.refetch(),
-                }}
-              />
-            ) : searchQuery.isFetching && hits.length === 0 ? (
-              <div
-                data-testid="search-loading"
-                aria-busy="true"
-                className="space-y-3 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
-              >
-                <span className="sr-only">{sc('searchCopy.loading')}</span>
-                {[0, 1, 2].map((i) => (
-                  <div key={i} className="flex items-start gap-3">
-                    <Skeleton shape="circle" w={32} />
-                    <div className="min-w-0 flex-1 space-y-2">
-                      <Skeleton shape="line" w="55%" h={12} />
-                      <Skeleton shape="line" lines={2} h={10} />
+        <div className="l8-search-results @container">
+          <div className="grid grid-cols-1 gap-4 pb-24 @min-[800px]:grid-cols-[minmax(0,1fr)_380px]">
+            <div className="min-w-0 space-y-3">
+              {!shouldFetch ? (
+                <EmptyState
+                  variant="first-run"
+                  icon={<Search className="h-4 w-4" />}
+                  title={t('search.emptyPrompt')}
+                  body={sc('searchCopy.noQueryBody')}
+                />
+              ) : searchQuery.isError && !searchQuery.isFetching ? (
+                <EmptyState
+                  variant="error"
+                  testId="search-error"
+                  icon={<Search className="h-4 w-4" />}
+                  title={sc('searchCopy.errorTitle')}
+                  body={sc('searchCopy.errorBody')}
+                  action={{
+                    label: sc('searchCopy.retry'),
+                    onClick: () => void searchQuery.refetch(),
+                  }}
+                />
+              ) : searchQuery.isFetching && hits.length === 0 ? (
+                <div
+                  data-testid="search-loading"
+                  aria-busy="true"
+                  className="space-y-3 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
+                >
+                  <span className="sr-only">{sc('searchCopy.loading')}</span>
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className="flex items-start gap-3">
+                      <Skeleton shape="circle" w={32} />
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <Skeleton shape="line" w="55%" h={12} />
+                        <Skeleton shape="line" lines={2} h={10} />
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            ) : hits.length === 0 ? (
-              <EmptyState
-                variant="filtered"
-                testId="search-empty-results"
-                title={t('search.emptyResults')}
-                body={sc('searchCopy.noResultsBody')}
-                action={{
-                  label: activeFilterCount > 0 ? sc('searchCopy.clearFilters') : t('search.clearRecent'),
-                  onClick: () => {
-                    if (activeFilterCount > 0) setFilters(EMPTY_SEARCH_FILTERS)
-                    else clearRecent()
-                  },
-                  variant: 'secondary',
-                }}
-              />
-            ) : (
-              <SearchResultGroups
-                hits={hits}
-                query={activeQuery}
-                activeId={activeId}
-                onOpen={handleOpenHit}
-                onHover={setActiveId}
-              />
-            )}
-          </div>
+                  ))}
+                </div>
+              ) : hits.length === 0 ? (
+                <EmptyState
+                  variant="filtered"
+                  testId="search-empty-results"
+                  title={t('search.emptyResults')}
+                  body={sc('searchCopy.noResultsBody')}
+                  action={{
+                    label: activeFilterCount > 0 ? sc('searchCopy.clearFilters') : t('search.clearRecent'),
+                    onClick: () => {
+                      if (activeFilterCount > 0) setFilters(EMPTY_SEARCH_FILTERS)
+                      else clearRecent()
+                    },
+                    variant: 'secondary',
+                  }}
+                />
+              ) : (
+                <SearchResultGroups
+                  hits={hits}
+                  query={activeQuery}
+                  activeId={activeId}
+                  onOpen={handleOpenHit}
+                  onHover={setActiveId}
+                />
+              )}
+            </div>
 
-          <SearchPreviewPane
-            hit={activeHit}
-            query={activeQuery}
-            onOpen={handleOpenHit}
-            t={t}
-          />
+            <SearchPreviewPane
+              hit={activeHit}
+              query={activeQuery}
+              onOpen={handleOpenHit}
+              t={t}
+            />
+          </div>
         </div>
       </div>
     </PageFrame>

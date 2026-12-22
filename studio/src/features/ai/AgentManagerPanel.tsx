@@ -1,3 +1,4 @@
+import { supportsModel } from './agentTarget'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, RefreshCw } from 'lucide-react'
@@ -16,6 +17,7 @@ import {
   listRemoteNodes,
   remoteAcpQueryKeys,
 } from '../../api/endpoints/remoteAcp'
+import { formatActionError } from '../../api/errorMessage'
 import { HeadlessTermIcon } from '../../components/icons/WeftIcons'
 import { Button } from '../../components/ui/Button'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -33,12 +35,15 @@ function splitCsv(raw: string): string[] {
     .filter(Boolean)
 }
 
-function splitArgs(raw: string): string[] {
-  return raw.trim().split(/\s+/).filter(Boolean)
+export function parseAgentArgs(raw: string): string[] | null {
+  try {
+    const args: unknown = JSON.parse(raw.trim() || '[]')
+    return Array.isArray(args) && args.every(value => typeof value === 'string') ? args : null
+  } catch { return null }
 }
 
 export function AgentManagerPanel() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const qc = useQueryClient()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const activeAgentId = useUIStore((s) => s.activeAgentId)
@@ -94,7 +99,9 @@ export function AgentManagerPanel() {
       name: agent.name,
       kind: agent.kind,
       command: agent.command || '',
-      argsText: (agent.args ?? []).join(' '),
+      argsText: JSON.stringify(agent.args ?? []),
+      providerId: agent.provider_id || '',
+      model: agent.model || '',
       remoteNodeId: agent.remote_node_id || '',
       engineId: agent.engine_id || 'claude-acp',
       sandboxMode: agent.sandbox_mode,
@@ -117,12 +124,19 @@ export function AgentManagerPanel() {
         (remoteDataUnavailable || remoteNodes.length === 0 || remoteEngines.length === 0))
     )
       return
+    const args = form.kind === 'acp_remote' || form.kind === 'byok' ? [] : parseAgentArgs(form.argsText)
+    if (!args) {
+      pushToast({ tone: 'error', title: locale === 'zh-CN' ? '请用 JSON 字符串数组填写参数，例如 ["-p","my prompt"]' : 'Enter arguments as a JSON string array, e.g. ["-p","my prompt"]' })
+      return
+    }
     setSaving(true)
     const payload = {
       name: form.name.trim(),
       kind: form.kind,
       command: form.kind === 'acp_remote' ? '' : form.command.trim(),
-      args: form.kind === 'acp_remote' ? [] : splitArgs(form.argsText),
+      args,
+      provider_id: form.kind === 'byok' ? form.providerId : '',
+      model: supportsModel(form.kind, form.command) ? form.model.trim() : '',
       remote_node_id:
         form.kind === 'acp_remote' ? form.remoteNodeId.trim() || undefined : undefined,
       engine_id: form.kind === 'acp_remote' ? form.engineId.trim() || undefined : undefined,
@@ -142,8 +156,8 @@ export function AgentManagerPanel() {
       setModalOpen(false)
       void qc.invalidateQueries({ queryKey: acpQueryKeys.agents })
       pushToast({ tone: 'success', title: t('agentMgr.savedToast') })
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     } finally {
       setSaving(false)
     }
@@ -166,8 +180,8 @@ export function AgentManagerPanel() {
       })
       void qc.invalidateQueries({ queryKey: acpQueryKeys.agents })
       pushToast({ tone: 'success', title: t('agentMgr.savedToast') })
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     } finally {
       setRegisteringSlug(null)
     }
@@ -185,8 +199,8 @@ export function AgentManagerPanel() {
         }`,
         description: formatAgentHealthMessage(res, t),
       })
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     } finally {
       setCheckingId(null)
     }
@@ -198,8 +212,8 @@ export function AgentManagerPanel() {
       await updateAcpAgent(agent.id, { enabled: !agent.enabled })
       if (agent.enabled && quickTestAgentId === agent.id) setQuickTestAgentId(null)
       void qc.invalidateQueries({ queryKey: acpQueryKeys.agents })
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     }
   }
 
@@ -214,13 +228,13 @@ export function AgentManagerPanel() {
       if (quickTestAgentId === id) setQuickTestAgentId(null)
       void qc.invalidateQueries({ queryKey: acpQueryKeys.agents })
       pushToast({ tone: 'success', title: t('agentMgr.deletedToast') })
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     }
   }
 
   return (
-    <div data-testid="agent-manager-panel" className="space-y-4 text-xs">
+    <div data-testid="agent-manager-panel" className="l8-ai-module space-y-4 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="font-semibold text-[var(--ink)]">{t('agentMgr.title')}</div>

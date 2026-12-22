@@ -150,7 +150,7 @@ export function MarkdownOutlineNav({
           <div
             data-testid="md-outline-progress-fill"
             style={{ width: `${progress}%` }}
-            className="h-full rounded-full bg-[var(--signal)] transition-[width] duration-[var(--dur-micro)]"
+            className="h-full rounded-full bg-[var(--signal)]"
           />
         </div>
         <div className="relative mt-2 flex items-center">

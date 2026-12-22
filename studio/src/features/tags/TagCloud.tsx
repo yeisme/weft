@@ -86,7 +86,7 @@ export function TagCloud({ items, open, onToggle, onSelectTag, onFocusTag }: Tag
       {open && (
         <nav
           aria-label={spt('tagCloudAria')}
-          className="mt-2 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]/80 p-3.5 shadow-xs"
+            className="at-tag-cloud at-sheet mt-2 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]/80 p-3.5 shadow-xs"
         >
           <ul
             data-testid="tags-cloud-list"
@@ -112,8 +112,8 @@ export function TagCloud({ items, open, onToggle, onSelectTag, onFocusTag }: Tag
                       lineHeight: 1.2,
                       ...(tag.color
                         ? {
-                            borderColor: `${tag.color}55`,
-                            backgroundColor: `${tag.color}18`,
+                            borderColor: `color-mix(in oklab, var(--line-strong) 72%, ${tag.color})`,
+                            backgroundColor: `color-mix(in oklab, var(--bg-surface) 88%, ${tag.color})`,
                           }
                         : undefined),
                     }}
@@ -135,7 +135,7 @@ export function TagCloud({ items, open, onToggle, onSelectTag, onFocusTag }: Tag
                       />
                     )}
                     <span className="inline-flex items-baseline">
-                      <span>{`#${tag.key}`}</span>
+                      <span>{tag.color ? `#${tag.key.replace(/^#+/, '')}` : tag.key.replace(/^#+/, '')}</span>
                       <span
                         aria-hidden
                         className="ml-1.5 rounded-full bg-[var(--bg-canvas)]/70 px-1.5 py-0.2 font-mono text-[10.5px] font-normal tabular-nums text-[var(--ink-2)]"

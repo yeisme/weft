@@ -1,6 +1,7 @@
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import { ArrowRight, CheckSquare, Layers, LayoutDashboard, Pencil, Radar } from 'lucide-react'
 import type { TopicDTO } from '../../api/endpoints/topics'
+import { Spotlight } from '../../components/ui/Spotlight'
 import { Badge } from '../../components/ui/Badge'
 import { useI18n } from '../../i18n'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
@@ -70,8 +71,9 @@ export function TopicBentoCard({
         if ((e.target as HTMLElement).closest('button, a, input, select, textarea')) return
         onOpen()
       }}
-      className="weft-card-interactive group flex cursor-pointer flex-col overflow-hidden rounded-[16px] bg-[var(--bg-surface)]"
+      className="at-topic-folder at-paper at-press weft-card-interactive group flex cursor-pointer flex-col overflow-hidden rounded-[16px] bg-[var(--bg-surface)]"
     >
+      <Spotlight />
       {/* #35 Seamless moodboard collage cover + research-watch status dot */}
       <button
         type="button"
@@ -97,7 +99,7 @@ export function TopicBentoCard({
               className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
             >
               <span
-                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                className="weft-depth h-2.5 w-2.5 shrink-0 rounded-full"
                 style={{ backgroundColor: topic.color || 'var(--signal)' }}
               />
               <h2 className="truncate text-[14px] font-semibold tracking-tight text-[var(--ink)]">
@@ -119,7 +121,7 @@ export function TopicBentoCard({
                     e.stopPropagation()
                     onOpenCanvas()
                   }}
-                  className="flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-3)] opacity-0 transition-opacity hover:bg-[var(--signal-bg)] hover:text-[var(--signal)] group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer max-md:min-h-11 max-md:min-w-11"
+                  className="flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-3)] opacity-0 transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-spring)] hover:bg-[var(--signal-bg)] hover:text-[var(--signal)] group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer max-md:min-h-11 max-md:min-w-11"
                 >
                   <LayoutDashboard className="h-3 w-3" />
                 </button>
@@ -134,7 +136,7 @@ export function TopicBentoCard({
                     e.stopPropagation()
                     onOpenResearch()
                   }}
-                  className="flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-3)] opacity-0 transition-opacity hover:bg-[var(--signal-bg)] hover:text-[var(--signal)] group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer max-md:min-h-11 max-md:min-w-11"
+                  className="flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-3)] opacity-0 transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-spring)] hover:bg-[var(--signal-bg)] hover:text-[var(--signal)] group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer max-md:min-h-11 max-md:min-w-11"
                 >
                   <Radar className="h-3 w-3" />
                 </button>
@@ -149,7 +151,7 @@ export function TopicBentoCard({
                     e.stopPropagation()
                     onEdit()
                   }}
-                  className="flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-3)] opacity-0 transition-opacity hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer max-md:min-h-11 max-md:min-w-11"
+                  className="flex h-6 w-6 items-center justify-center rounded-[7px] text-[var(--ink-3)] opacity-0 transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-spring)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer max-md:min-h-11 max-md:min-w-11"
                 >
                   <Pencil className="h-3 w-3" />
                 </button>
@@ -174,9 +176,9 @@ export function TopicBentoCard({
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-well)]">
               <div
-                className="h-full rounded-full transition-all duration-[var(--dur-drawer)]"
+                className="h-full origin-left rounded-full transition-transform duration-[var(--dur-drawer)] ease-[var(--ease-spring)]"
                 style={{
-                  width: `${pct}%`,
+                  transform: `scaleX(${pct / 100})`,
                   backgroundColor: pct === 100 ? 'var(--ok)' : topic.color || 'var(--signal)',
                 }}
               />

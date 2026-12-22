@@ -8,7 +8,7 @@ Expose the creator vault to local assistants and give the creator explicit appro
 
 ### Requirement: Built-in and custom Creator Skills
 
-Weft SHALL seed `distill-sparks`, `auto-tagger`, `realize-blueprint`, `monetize-pack` and `ai-session-digest`. It SHALL support custom skill profiles with a system prompt, provider/model choices and allowlisted tool names, as well as file-backed skill definitions under `${WEFT_DATA}/engine/skills/*.{json,yaml}`. A run (`POST /api/v1/skills/{slug}:run`) SHALL accept `locale` (or `Accept-Language`), return its mode (`live_llm` or `offline_fallback`), localized response Markdown and proposed changes, and support deterministic offline fallback in both `zh-CN` and `en`.
+Weft SHALL seed `distill-sparks`, `auto-tagger`, `realize-blueprint`, `monetize-pack` and `ai-session-digest`. Custom profiles SHALL support a system prompt, provider/model, tool allowlists and `${WEFT_DATA}/engine/skills/*.{json,yaml}`. `POST /api/v1/skills/{slug}:run` SHALL accept `locale` or `Accept-Language`, support deterministic offline fallback in `zh-CN` and `en`, and return `live_llm` or `offline_fallback` mode, localized Markdown and proposals.
 
 #### Scenario: Run the tagger without a provider in Chinese
 
@@ -33,9 +33,9 @@ Skills and registered ACP/Headless agents SHALL present a before/after proposal 
 - **WHEN** the creator approves a specific run and proposal
 - **THEN** the target tag batch is applied and its change ID can be used to restore prior asset state while retained
 
-### Requirement: Fourteen-tool MCP surface
+### Requirement: MCP tool profiles
 
-MCP 2.0 SHALL expose exactly 14 tools over stdio and Streamable HTTP at `POST /api/v1/mcp`: the 10 core vault tools (`weft_asset_get`, `weft_capture`, `weft_collection_manage`, `weft_find`, `weft_insights`, `weft_pack_export`, `weft_project_get`, `weft_skill_run`, `weft_tag_list`, `weft_tag_mutate`) plus 4 Prototype Studio & Designer Playbook tools (`weft_design_system`, `weft_prototype_manage`, `weft_playbook_query`, `weft_playbook_distill`). The shared JSON-RPC implementation in `internal/mcpserver` MUST have zero `net/http` imports. The [schema and authorization matrix](../../../docs/cli-and-mcp.md) defines invocation-level access, ensuring read-only queries work without `--allow-write` while mutating actions (`create`, `extract`, `edit`, `variants`, `promote`, `approve`, `distill` write commits) require write permission or authenticated HTTP access.
+The full MCP catalog SHALL expose 22 tools over stdio and Streamable HTTP at `POST /api/v1/mcp`. The creator profile SHALL contain 14 tools and core SHALL contain eight. Full and creator SHALL expose the read-only `weft_asset_compare` tool. The shared JSON-RPC implementation in `internal/mcpserver` MUST have zero `net/http` imports. [Read operations](../../../docs/cli-and-mcp.md) SHALL work without `--allow-write`. Mutations MUST require write permission or authenticated HTTP access.
 
 #### Scenario: Try a tag preview and then apply
 
@@ -48,6 +48,21 @@ MCP 2.0 SHALL expose exactly 14 tools over stdio and Streamable HTTP at `POST /a
 - **WHEN** a read-only MCP client calls `weft_playbook_query`
 - **THEN** it returns matching workspace Pattern Cards and Prompt Recipes while excluding private-only Taste Memory rules unless authorized
 - **AND** calling `weft_prototype_manage` with `action: "create"` without write permission returns `MCP_WRITE_DISABLED` or HTTP `403`
+
+#### Scenario: Compare assets without a model
+
+- **WHEN** an authorized client supplies two to six distinct asset IDs in order
+- **THEN** the tool returns a bounded `asset-compare` metadata card in that order without file bodies or source URLs
+- **AND** a missing, deleted or restricted asset fails the whole request
+
+### Requirement: Stored local comparison
+
+A writable daemon with the built-in Agent enabled SHALL allow an authenticated Studio client to call `POST /api/v1/agent/asset-comparison` with `asset_ids` and `locale`. It SHALL persist the result as a standalone session with a native tool record and two messages in one transaction without calling a provider.
+
+#### Scenario: Continue a saved comparison
+
+- **WHEN** a creator selects another provider to continue the local thread
+- **THEN** the daemon requires an explicit history-sharing decision before sending the comparison to that provider
 
 ### Requirement: Resources and prompts
 

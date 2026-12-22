@@ -1,7 +1,15 @@
-import type { HTMLAttributes } from 'react'
+import { useState, type HTMLAttributes } from 'react'
+import { Check, Clipboard, Copy, Trash2 } from 'lucide-react'
+import { useI18n } from '../../i18n'
 import { useMdBuildT } from '../../i18n/mdBuildCopy'
 import type { AssetPreviewMeta } from './AssetRefChip'
 import { LiveBlockGutter, type BlockAction } from './LiveBlockGutter'
+import {
+  blockRowSpacingClass,
+  classifyLiveBlock,
+  gutterTopOffsetClass,
+  isCardStyleBlock,
+} from './liveBlockLayout'
 import type { SourceBlock } from './liveMarkdownBlocks'
 import { caretFromClick, hitsInteractive, type SessionCaret } from './liveSession'
 import type { NonAssetEntityKind } from './markdownTokens'
@@ -17,6 +25,7 @@ export interface OpenOptions {
 
 export interface LiveRenderedBlockProps {
   block: SourceBlock
+  isFirstVisible?: boolean
   readOnly: boolean
   pinned: boolean
   canMoveUp: boolean
@@ -49,13 +58,13 @@ function selectingInside(block: HTMLElement): boolean {
 }
 
 /**
- * One rendered block of the Live editor. Clicking its prose opens the rich editor with the caret
- * under the pointer; clicking something *interactive inside it* — a link, an asset / entity / tag /
- * wikilink chip, a task checkbox, a toggle — runs that control's own action and leaves the block
- * alone. ⌘/Ctrl+Click on a link edits it instead of following it.
+ * One rendered block of the Live editor. Uses a block-relative `flex items-start` gutter column so
+ * `+` and `⋮⋮` always align with the block's own first line. Clicking prose opens the rich editor
+ * with the caret under the pointer; card-style blocks expose clean hover quick-actions.
  */
 export function LiveRenderedBlock({
   block,
+  isFirstVisible = false,
   readOnly,
   pinned,
   canMoveUp,
@@ -80,10 +89,25 @@ export function LiveRenderedBlock({
   onTagClick,
   onVariableClick,
 }: LiveRenderedBlockProps) {
+  const { t } = useI18n()
   const { mbt } = useMdBuildT()
+  const [copied, setCopied] = useState(false)
+  const blockKind = classifyLiveBlock(block.raw)
+  const cardBlock = isCardStyleBlock(blockKind)
+  const rowSpacing = blockRowSpacingClass(blockKind, isFirstVisible)
+  const gutterOffset = gutterTopOffsetClass(blockKind)
+
+  const handleQuickCopy = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    onAction({ type: 'copy' })
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 1200)
+  }
+
   return (
     <div
       data-testid={`live-md-block-${block.index}`}
+      data-block-kind={blockKind}
       data-dragging={dragging ? 'true' : undefined}
       role={readOnly ? undefined : 'group'}
       tabIndex={readOnly ? undefined : 0}
@@ -108,14 +132,15 @@ export function LiveRenderedBlock({
         }
       }}
       {...(readOnly ? {} : targetProps)}
-      className={`group/blk relative -mx-2.5 rounded-[10px] px-2.5 py-0.5 transition-[background-color,opacity] duration-[var(--dur-drawer)] ease-[var(--ease-spring)] ${
-        readOnly ? '' : 'hover:bg-[var(--bg-hover)]/70 cursor-text'
-      } ${dragging ? 'opacity-40' : ''} ${dimmed ? 'opacity-35' : ''}`}
+      className={`group/blk relative flex items-start ${rowSpacing} transition-opacity duration-[var(--dur-drawer)] ease-[var(--ease-spring)] ${
+        dragging ? 'opacity-40' : ''
+      } ${dimmed ? 'opacity-35' : ''}`}
     >
       {!readOnly && (
         <LiveBlockGutter
           index={block.index}
           pinned={pinned}
+          offsetClass={gutterOffset}
           canMoveUp={canMoveUp}
           canMoveDown={canMoveDown}
           onAction={onAction}
@@ -125,29 +150,82 @@ export function LiveRenderedBlock({
       {drop && (
         <span
           data-testid="md-drop-indicator"
-          className={`pointer-events-none absolute inset-x-0 h-0.5 rounded-full bg-[var(--signal)] ${drop.after ? '-bottom-px' : '-top-px'}`}
+          className={`pointer-events-none absolute right-0 h-0.5 rounded-full bg-[var(--signal)] ${
+            readOnly ? 'left-0' : 'left-11'
+          } ${drop.after ? '-bottom-px' : '-top-px'}`}
         />
       )}
-      <WeftMarkdown
-        content={block.raw}
-        lineOffset={block.startLine}
-        showToolbar={false}
-        hideMeta
-        testId={`live-md-rendered-${block.index}`}
-        documentHeadings={documentHeadings}
-        footnoteDefinitions={footnoteDefinitions}
-        footnotesEditable={!readOnly && Boolean(onUpdateFootnote)}
-        onUpdateFootnote={onUpdateFootnote ? (idx, next) => onUpdateFootnote(block, idx, next) : undefined}
-        onAddFootnote={onAddFootnote ? (next) => onAddFootnote(block, next) : undefined}
-        onDeleteFootnote={onDeleteFootnote ? (idx) => onDeleteFootnote(block, idx) : undefined}
-        assetTitleMap={assetTitleMap}
-        assetMetaMap={assetMetaMap}
-        onAssetClick={onAssetClick}
-        onEntityClick={onEntityClick}
-        onTagClick={onTagClick}
-        onVariableClick={onVariableClick}
-        onToggleTask={readOnly ? undefined : onToggleTask}
-      />
+      <div
+        className={`relative min-w-0 flex-1 rounded-[8px] transition-colors duration-[var(--dur-micro)] ${
+          cardBlock ? 'px-1 py-0.5' : 'px-2.5 py-0.5'
+        } ${readOnly ? '' : cardBlock ? 'cursor-text' : 'hover:bg-[var(--bg-hover)]/45 cursor-text'}`}
+      >
+        {!readOnly && !pinned && cardBlock && (
+          <div
+            data-testid={`live-block-card-actions-${block.index}`}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={(e) => e.stopPropagation()}
+            className="absolute top-2 right-2 z-10 flex items-center gap-0.5 rounded-[7px] border border-[var(--line)] bg-[var(--bg-surface)]/95 p-0.5 opacity-0 shadow-xs backdrop-blur-xs transition-opacity duration-[var(--dur-micro)] group-hover/blk:opacity-100 group-focus-within/blk:opacity-100"
+          >
+            <button
+              type="button"
+              data-testid={`live-card-copy-${block.index}`}
+              title={t('common.copy')}
+              aria-label={t('common.copy')}
+              onClick={handleQuickCopy}
+              className="flex h-5 w-5 items-center justify-center rounded-[5px] text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              {copied ? <Check className="h-3 w-3 text-[var(--ok)]" /> : <Clipboard className="h-3 w-3" />}
+            </button>
+            <button
+              type="button"
+              data-testid={`live-card-duplicate-${block.index}`}
+              title={t('mdx.gutter.duplicate')}
+              aria-label={t('mdx.gutter.duplicate')}
+              onClick={(e) => {
+                e.stopPropagation()
+                onAction({ type: 'duplicate' })
+              }}
+              className="flex h-5 w-5 items-center justify-center rounded-[5px] text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              <Copy className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              data-testid={`live-card-delete-${block.index}`}
+              title={t('mdx.gutter.delete')}
+              aria-label={t('mdx.gutter.delete')}
+              onClick={(e) => {
+                e.stopPropagation()
+                onAction({ type: 'delete' })
+              }}
+              className="flex h-5 w-5 items-center justify-center rounded-[5px] text-[var(--ink-3)] transition-colors hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] cursor-pointer"
+            >
+              <Trash2 className="h-3 w-3" />
+            </button>
+          </div>
+        )}
+        <WeftMarkdown
+          content={block.raw}
+          lineOffset={block.startLine}
+          showToolbar={false}
+          hideMeta
+          testId={`live-md-rendered-${block.index}`}
+          documentHeadings={documentHeadings}
+          footnoteDefinitions={footnoteDefinitions}
+          footnotesEditable={!readOnly && Boolean(onUpdateFootnote)}
+          onUpdateFootnote={onUpdateFootnote ? (idx, next) => onUpdateFootnote(block, idx, next) : undefined}
+          onAddFootnote={onAddFootnote ? (next) => onAddFootnote(block, next) : undefined}
+          onDeleteFootnote={onDeleteFootnote ? (idx) => onDeleteFootnote(block, idx) : undefined}
+          assetTitleMap={assetTitleMap}
+          assetMetaMap={assetMetaMap}
+          onAssetClick={onAssetClick}
+          onEntityClick={onEntityClick}
+          onTagClick={onTagClick}
+          onVariableClick={onVariableClick}
+          onToggleTask={readOnly ? undefined : onToggleTask}
+        />
+      </div>
     </div>
   )
 }

@@ -69,12 +69,40 @@ export function MarkdownSourceEditor({
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div
+        data-testid="build-source-status"
+        className="flex h-7 shrink-0 items-center justify-between border-b border-[var(--line)] bg-[var(--bg-rail)]/75 px-4 font-mono text-[10px] text-[var(--ink-3)]"
+      >
+        <div className="flex items-center gap-3">
+          <span className="tabular-nums">
+            Ln {cursorInfo.line}, Col {cursorInfo.col}
+          </span>
+          <span className="hidden sm:inline">
+            · Markdown + YAML + KaTeX + SVG
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1">
+            <span className="h-1.5 w-1.5 rounded-full bg-[var(--signal)]" />
+            <span># / @</span>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-1.5 w-1.5 rounded-full bg-[var(--syn-string)]" />
+            <span>Code</span>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-1.5 w-1.5 rounded-full bg-[var(--star)]" />
+            <span>Math</span>
+          </span>
+        </div>
+      </div>
+
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <pre
           ref={backdropRef}
           aria-hidden="true"
           data-testid="build-source-highlight-layer"
-          className="weft-source-metrics pointer-events-none absolute inset-0 m-0 overflow-hidden whitespace-pre-wrap break-words px-5 pt-4 pb-24 font-mono text-xs leading-relaxed text-[var(--ink)] select-none"
+          className="weft-source-metrics pointer-events-none absolute inset-0 m-0 overflow-hidden whitespace-pre-wrap break-words px-5 pt-4 pb-40 font-mono text-xs leading-relaxed text-[var(--ink)] select-none"
         >
           {tokenLines.map((spans, lineIdx) => (
             <span key={lineIdx}>
@@ -104,36 +132,8 @@ export function MarkdownSourceEditor({
             updateCursor()
           }}
           placeholder={placeholder}
-          className="weft-bare-input weft-source-metrics weft-source-textarea relative z-[1] h-full min-h-0 w-full resize-none bg-transparent px-5 pt-4 pb-24 font-mono text-xs leading-relaxed text-transparent caret-[var(--ink)] placeholder:text-[var(--ink-3)]"
+          className="weft-bare-input weft-source-metrics weft-source-textarea relative z-[1] h-full min-h-0 w-full resize-none scroll-pb-40 bg-transparent px-5 pt-4 pb-40 font-mono text-xs leading-relaxed text-transparent caret-[var(--ink)] placeholder:text-[var(--ink-3)]"
         />
-      </div>
-
-      <div
-        data-testid="build-source-status"
-        className="flex h-6 shrink-0 items-center justify-between border-t border-[var(--line)] bg-[var(--bg-rail)]/70 px-4 font-mono text-[10px] text-[var(--ink-3)]"
-      >
-        <div className="flex items-center gap-3">
-          <span>
-            Ln {cursorInfo.line}, Col {cursorInfo.col}
-          </span>
-          <span className="hidden sm:inline">
-            · Markdown + YAML + KaTeX + SVG
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-[var(--signal)]" />
-            <span># / @</span>
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-[var(--syn-string)]" />
-            <span>Code</span>
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-[var(--star)]" />
-            <span>Math</span>
-          </span>
-        </div>
       </div>
     </div>
   )

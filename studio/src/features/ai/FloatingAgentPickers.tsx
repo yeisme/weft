@@ -1,323 +1,269 @@
-import type { ReactNode } from 'react'
-import { ArrowUp, AtSign, Loader2, Slash, X } from 'lucide-react'
-import type { AcpAgentDTO } from '../../api/endpoints/acp'
-import type { AssetDTO } from '../../api/types.gen'
-import { EdgeDockIcon, HeadlessTermIcon } from '../../components/icons/WeftIcons'
-import { CustomSelect } from '../../components/ui/CustomSelect'
-import { useI18n } from '../../i18n'
-import { formatAgentKind } from './agentLabels'
+import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
+import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query'
+import { localizeSmartFolderName, useI18n } from '../../i18n'
 import {
-  MiniAssetThumb,
-  renderIntentIcon,
-  type ContextualIntentChip,
-} from './FloatingAgentIslandParts'
+  AGENT_MENTION_EXTRAS_KEY, computeTriggerPortalPos, detectComposerTrigger, entityKey,
+  fetchExtraMentionOptions, filterAndRankMentions, findInlineMentionRanges, inlineLabel, labelForInsertion,
+  type AttachedEntity, type ComposerMentionOption, type ComposerMentionTab, type TriggerPortalPos,
+} from './agentEntities'
+import { AgentMentionResults } from './AgentMentionResults'
+import { ComposerMentionList, mentionTabs, useMentionLabels } from './ComposerMentionList'
+import {
+  buildAgentSlashItems, useAgentMentionCandidates, useAgentSlashSkills,
+  type AgentComposerTrigger, type AgentSlashItem,
+} from './agentMentionData'
+import { useVaultMentionSearch } from './useVaultMentionSearch'
+import './composer.css'
 
-export interface FloatingSkillOption {
-  slug: string
-  name: string
-  description: string
+const FALLBACK_QC = new QueryClient()
+const recentCommands = new WeakMap<QueryClient, string[]>()
+
+interface Props {
+  textareaRef: RefObject<HTMLTextAreaElement | null>
+  anchorRef?: RefObject<HTMLElement | null>
+  value: string
+  entities: AttachedEntity[]
+  caretPos?: number
+  onCaret: (next: number) => void
+  onChange: (nextValue: string) => void
+  composing: boolean
+  disabled?: boolean
+  skillsOnly?: boolean
+  reopenKey?: number
+  onSelectMention: (items: AttachedEntity[]) => void
+  onSelectSlash: (item: AgentSlashItem, remainingText?: string) => void
+  onOpenChange: (open: boolean) => void
 }
 
-export interface AttachedAsset {
-  id: string
-  title: string
+export function ComposerTriggerPopover(props: Props) {
+  const { textareaRef, value, entities, caretPos, onCaret, disabled, reopenKey, onOpenChange } = props
+  const [dismissed, setDismissed] = useState<{ value: string; reopenKey?: number } | null>(null)
+  // Escape suppresses the current edit only. Retyping the same query starts a new search.
+  if (dismissed && dismissed.value !== value) setDismissed(null)
+  const trigger = useMemo(() => {
+    if (disabled || (dismissed?.value === value && dismissed.reopenKey === reopenKey)) return null
+    const caret = caretPos ?? value.length
+    if (caret < 0) return null
+    const match = detectComposerTrigger(value, caret)
+    if (match && findInlineMentionRanges(value, entities).some((r) => match.start >= r.start && match.start < r.end)) return null
+    return match
+  }, [caretPos, disabled, dismissed, entities, reopenKey, value])
+
+  const open = Boolean(trigger)
+  useLayoutEffect(() => { onOpenChange(open) }, [open, onOpenChange])
+
+  useEffect(() => {
+    const el = textareaRef.current
+    if (!el || disabled) return
+    const reopen = (event: Event) => {
+      setDismissed(null)
+      const detail = (event as CustomEvent<{ pos: number }>).detail
+      onCaret(detail?.pos ?? (el.selectionStart === el.selectionEnd ? el.selectionStart : -1))
+    }
+    el.addEventListener('focus', reopen)
+    el.addEventListener('weft:reopen-trigger', reopen)
+    return () => {
+      el.removeEventListener('focus', reopen)
+      el.removeEventListener('weft:reopen-trigger', reopen)
+    }
+  }, [disabled, onCaret, textareaRef])
+
+  return trigger ? (
+    <PickerPanel {...props} key={`${trigger.mode}-${trigger.start}`} trigger={trigger}
+      dismiss={() => setDismissed({ value, reopenKey })} />
+  ) : null
 }
 
-export function SlashSkillMenu({
-  options,
-  activeIndex,
-  onHover,
-  onSelect,
-}: {
-  options: readonly FloatingSkillOption[]
-  activeIndex: number
-  onHover: (idx: number) => void
-  onSelect: (slug: string) => void
-}) {
-  const { t } = useI18n()
-  return (
-    <div
-      data-testid="floating-slash-menu"
-      role="listbox"
-      className="absolute bottom-full left-0 right-0 z-[80] border border-[var(--line-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-float)] mb-2 rounded-[14px] p-1.5 text-xs"
-    >
-      <div className="mb-1 flex items-center gap-1 px-2 text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
-        <Slash className="h-3 w-3" />
-        <span>{t('agentBar.slashSkillsTitle')}</span>
-      </div>
-      {options.length === 0 ? (
-        <div className="px-2 py-2 text-[11px] text-[var(--ink-3)]">{t('agentBar.noMatches')}</div>
+function PickerPanel({
+  textareaRef, anchorRef, value, trigger, entities, composing, skillsOnly, onChange, onSelectMention, onSelectSlash, dismiss,
+}: Props & { trigger: AgentComposerTrigger; dismiss: () => void }) {
+  const { locale, t } = useI18n()
+  const labels = useMentionLabels()
+  const listId = useId()
+  const popoverRef = useRef<HTMLDivElement>(null)
+  const [position, setPosition] = useState<TriggerPortalPos | null>(null)
+  const [tab, setTab] = useState<ComposerMentionTab>('all')
+  const [batch, setBatch] = useState<ComposerMentionOption[] | null>(null)
+  const { mode, query } = trigger
+  const [selection, setSelection] = useState({ query, index: 0 })
+  const select = (index: number) => setSelection({ query, index })
+  if (selection.query !== query) select(0)
+  const changeTab = (next: ComposerMentionTab) => { setTab(next); select(0) }
+  const mention = mode === 'mention'
+  const ctxQc = useContext(QueryClientContext)
+  const base = useAgentMentionCandidates(mention)
+  const search = useVaultMentionSearch(
+    mention && !composing && (tab === 'all' || tab === 'asset') ? query : '', base.items, FALLBACK_QC,
+  )
+  const extras = useQuery({
+    queryKey: AGENT_MENTION_EXTRAS_KEY,
+    queryFn: ({ signal }) => fetchExtraMentionOptions(signal),
+    enabled: mention && Boolean(ctxQc), staleTime: 20_000, retry: false,
+  }, ctxQc ?? FALLBACK_QC)
+  const skills = useAgentSlashSkills(!mention)
+  const extraItems = useMemo(() => (extras.data?.items ?? []).map((item) =>
+    item.entityType === 'folder' && item.status === 'smart'
+      ? { ...item, title: localizeSmartFolderName({ id: item.id, name: item.title }, t) }
+      : item), [extras.data, t])
+  const extraError = Boolean(((tab === 'all' || tab === 'folder') && extras.data?.folderError) ||
+    ((tab === 'all' || tab === 'prototype') && extras.data?.prototypeError))
+  const options = useMemo(() => {
+    if (!mention) return []
+    const matches = filterAndRankMentions(base.items, extraItems, tab, query)
+    if (!search.items?.length) return matches
+    // Keep the highlighted local results stable while the full-text index catches up.
+    const seen = new Set(matches.map(entityKey))
+    return [...matches, ...search.items.filter((item) => !seen.has(entityKey(item)))]
+  }, [base.items, extraItems, mention, query, search.items, tab])
+  const [recent] = useState(() => recentCommands.get(ctxQc ?? FALLBACK_QC) ?? [])
+  const commands = useMemo(() => {
+    if (mention) return []
+    const q = query.toLowerCase()
+    const matches = buildAgentSlashItems(skills.items, t).filter((item) =>
+      (!skillsOnly || item.skillSlug) && [item.id, item.command, item.label, item.description].some((s) => s.toLowerCase().includes(q)))
+    if (q || !recent.length) return matches
+    const rank = (item: AgentSlashItem) => recent.includes(item.id) ? recent.indexOf(item.id) : recent.length
+    return matches.sort((a, b) => rank(a) - rank(b))
+  }, [mention, query, recent, skills.items, skillsOnly, t])
+  const count = mention ? options.length : commands.length
+  const index = selection.query === query && count ? Math.min(selection.index, count - 1) : 0
+
+  const insert = (items: ComposerMentionOption[]) => {
+    if (!items.length) return
+    const refs: AttachedEntity[] = []
+    for (const item of items) {
+      refs.push(labelForInsertion(item, [...entities, ...refs], labels[item.entityType ?? item.kind]))
+    }
+    const after = value.slice(trigger.end)
+    const tokens = refs.map((item) => `@${inlineLabel(item)}`).join(' ')
+    const next = value.slice(0, trigger.start) + tokens + (after.startsWith(' ') ? '' : ' ') + after
+    const caret = trigger.start + tokens.length + 1
+    onChange(next)
+    onSelectMention(refs)
+    requestAnimationFrame(() => {
+      const el = textareaRef.current
+      if (el?.value !== next) return
+      el.focus()
+      el.setSelectionRange(caret, caret)
+    })
+  }
+  const choose = (item: ComposerMentionOption) => {
+    if (!batch) return insert([item])
+    const remaining = batch.filter((ref) => entityKey(ref) !== entityKey(item))
+    setBatch(remaining.length === batch.length ? [...batch, item] : remaining)
+  }
+  const applySlash = (item: AgentSlashItem) => {
+    recentCommands.set(ctxQc ?? FALLBACK_QC, [item.id, ...recent.filter((id) => id !== item.id)].slice(0, 3))
+    const stripped = (value.slice(0, trigger.start) + value.slice(trigger.end)).trimStart()
+    onChange(stripped)
+    onSelectSlash(item, stripped)
+    requestAnimationFrame(() => textareaRef.current?.focus())
+  }
+
+  useLayoutEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    el.setAttribute('aria-controls', listId)
+    el.setAttribute('aria-autocomplete', 'list')
+    if (count && position) {
+      const activeId = `${listId}-${index}`
+      el.setAttribute('aria-activedescendant', activeId)
+      document.getElementById(activeId)?.scrollIntoView?.({ block: 'nearest' })
+    }
+    return () => {
+      el.removeAttribute('aria-controls')
+      el.removeAttribute('aria-autocomplete')
+      el.removeAttribute('aria-activedescendant')
+    }
+  }, [count, index, listId, position, query, tab, textareaRef])
+
+  useLayoutEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    const keyDown = (e: KeyboardEvent) => {
+      if (composing || e.isComposing || e.keyCode === 229 || e.shiftKey || e.altKey) return
+      const mod = e.metaKey || e.ctrlKey
+      if (mod && (e.key !== 'Enter' || !mention)) return
+      if (e.key === 'Escape') dismiss()
+      else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && count) {
+        select((index + (e.key === 'ArrowDown' ? 1 : -1) + count) % count)
+      } else if (mention && !query && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        const next = mentionTabs.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : -1)
+        changeTab(mentionTabs[(next + mentionTabs.length) % mentionTabs.length])
+      } else if (mod && batch) insert(batch)
+      else if (mod && options[index]) setBatch([options[index]])
+      else if ((e.key === 'Enter' || e.key === 'Tab') && count) {
+        if (mention) choose(options[index])
+        else applySlash(commands[index])
+      } else if (e.key !== 'Enter') return
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    const outside = (event: Event) => {
+      const target = event.target
+      if (!(target instanceof Element) || target === el || popoverRef.current?.contains(target) ||
+        target.closest('[data-agent-trigger-btn="true"]')) return
+      dismiss()
+    }
+    el.addEventListener('keydown', keyDown, true)
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('mousedown', outside)
+    document.addEventListener('focusin', outside)
+    return () => {
+      el.removeEventListener('keydown', keyDown, true)
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('mousedown', outside)
+      document.removeEventListener('focusin', outside)
+    }
+  })
+
+  useLayoutEffect(() => {
+    const anchor = anchorRef?.current ?? textareaRef.current
+    if (!anchor) return
+    const sync = () => setPosition(computeTriggerPortalPos(anchor, mode, 'top'))
+    const scroll = (event: Event) => {
+      if (event.target instanceof Node && popoverRef.current?.contains(event.target)) return
+      sync()
+    }
+    sync()
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : undefined
+    ro?.observe(anchor)
+    window.addEventListener('resize', sync)
+    window.addEventListener('scroll', scroll, true)
+    window.visualViewport?.addEventListener('resize', sync)
+    window.visualViewport?.addEventListener('scroll', sync)
+    return () => {
+      ro?.disconnect()
+      window.removeEventListener('resize', sync)
+      window.removeEventListener('scroll', scroll, true)
+      window.visualViewport?.removeEventListener('resize', sync)
+      window.visualViewport?.removeEventListener('scroll', sync)
+    }
+  }, [anchorRef, mode, textareaRef])
+
+  if (!position) return null
+  const { resolvedPlacement, ...style } = position
+  return createPortal(
+    <div ref={popoverRef} lang={locale} data-testid="agent-mention-popover" data-mode={mode} data-side={resolvedPlacement}
+      data-placement={resolvedPlacement} data-popover-open="true" onMouseDown={(e) => e.preventDefault()}
+      style={style} className="weft-picker weft-popover-enter fixed z-[var(--z-popover)]">
+      {mention ? (
+        <ComposerMentionList id={listId} activeTab={tab} changeTab={changeTab} items={options} query={query}
+          loading={base.loading || extras.isLoading || search.pending} error={base.error || extras.isError || extraError || search.error}
+          retry={() => { base.retry(); void extras.refetch(); search.retry() }} activeIndex={index} hover={select}
+          choose={choose} batch={batch} toggleBatch={() => setBatch(batch ? null : [])} commit={() => insert(batch ?? [])} />
       ) : (
-        options.map((skill, idx) => (
-          <button
-            key={skill.slug}
-            type="button"
-            role="option"
-            aria-selected={idx === activeIndex}
-            data-testid={`slash-skill-${skill.slug}`}
-            onMouseEnter={() => onHover(idx)}
-            onClick={() => onSelect(skill.slug)}
-            className={`flex w-full items-center justify-between gap-2 rounded-[9px] px-2.5 py-1.5 text-left cursor-pointer ${
-              idx === activeIndex
-                ? 'bg-[var(--bg-active)] text-[var(--ink)]'
-                : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)]'
-            }`}
-          >
-            <div className="min-w-0">
-              <div className="truncate font-medium text-[var(--ink)]">{skill.name}</div>
-              {skill.description && (
-                <div className="truncate text-[10px] text-[var(--ink-3)]">{skill.description}</div>
-              )}
-            </div>
-            <span className="shrink-0 font-mono text-[10px] text-[var(--ink-3)]">
-              /{skill.slug}
-            </span>
-          </button>
-        ))
+        <>
+          <AgentMentionResults
+            listId={listId} trigger={trigger} t={t} activeTab="all" onTabChange={() => undefined}
+            safeIndex={index} mentionItems={[]} mentionLoading={false} mentionError={false} retryMentions={base.retry}
+            slashItems={commands} recentIds={query ? [] : recent} wide={position.width >= 520} skillsError={skills.error} retrySkills={skills.retry}
+            applyMention={() => undefined} applySlash={applySlash} onHover={select}
+          />
+          <div className="weft-mention-footer"><span>{t('agentBar.kbdHint')}</span></div>
+        </>
       )}
-    </div>
-  )
-}
-
-export function MentionAssetMenu({
-  options,
-  activeIndex,
-  onHover,
-  onSelect,
-}: {
-  options: readonly AssetDTO[]
-  activeIndex: number
-  onHover: (idx: number) => void
-  onSelect: (asset: AttachedAsset) => void
-}) {
-  const { t } = useI18n()
-  return (
-    <div
-      data-testid="floating-mention-menu"
-      role="listbox"
-      className="absolute bottom-full left-0 right-0 z-[80] border border-[var(--line-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-float)] mb-2 rounded-[14px] p-1.5 text-xs"
-    >
-      <div className="mb-1 flex items-center gap-1 px-2 text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
-        <AtSign className="h-3 w-3" />
-        <span>{t('agentBar.mentionAssetsTitle')}</span>
-      </div>
-      {options.length === 0 ? (
-        <div className="px-2 py-2 text-[11px] text-[var(--ink-3)]">{t('agentBar.noMatches')}</div>
-      ) : (
-        options.map((asset, idx) => (
-          <button
-            key={asset.id}
-            type="button"
-            role="option"
-            aria-selected={idx === activeIndex}
-            data-testid={`mention-asset-${asset.id}`}
-            onMouseEnter={() => onHover(idx)}
-            onClick={() => onSelect({ id: asset.id, title: asset.title || asset.id })}
-            className={`flex w-full items-center justify-between gap-2 rounded-[9px] px-2.5 py-1.5 text-left cursor-pointer ${
-              idx === activeIndex
-                ? 'bg-[var(--bg-active)] text-[var(--ink)]'
-                : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)]'
-            }`}
-          >
-            <span className="truncate font-medium text-[var(--ink)]">
-              {asset.title || asset.id}
-            </span>
-            <span className="shrink-0 font-mono text-[10px] text-[var(--ink-3)]">{asset.id}</span>
-          </button>
-        ))
-      )}
-    </div>
-  )
-}
-
-export function FloatingContextStrip({
-  contextDismissed,
-  contextLabel,
-  contextThumbUrl,
-  selectedSkillSlug,
-  attachedAssets,
-  intents,
-  disabled,
-  onDismissContext,
-  onClearSkill,
-  onRemoveAsset,
-  onTriggerIntent,
-  onClose,
-}: {
-  contextDismissed: boolean
-  contextLabel: string
-  contextThumbUrl?: string
-  selectedSkillSlug: string | null
-  attachedAssets: readonly AttachedAsset[]
-  intents: readonly ContextualIntentChip[]
-  disabled: boolean
-  onDismissContext: () => void
-  onClearSkill: () => void
-  onRemoveAsset: (id: string) => void
-  onTriggerIntent: (intent: ContextualIntentChip) => void
-  onClose: () => void
-}) {
-  const { t } = useI18n()
-  return (
-    <div className="mb-2 space-y-1.5">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          {!contextDismissed && (
-            <span
-              data-testid="floating-context-pill"
-              className="inline-flex max-w-[260px] items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--ink)]"
-            >
-              <MiniAssetThumb src={contextThumbUrl} alt={contextLabel} />
-              <span className="truncate">{contextLabel}</span>
-              <button
-                type="button"
-                aria-label={t('agentBar.clearContext')}
-                onClick={onDismissContext}
-                className="text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
-              >
-                <X className="h-2.5 w-2.5" />
-              </button>
-            </span>
-          )}
-          {selectedSkillSlug && (
-            <span
-              data-testid="floating-selected-skill"
-              className="inline-flex items-center gap-1 rounded-full border border-[var(--signal-border)] bg-[var(--signal-bg)] px-2 py-0.5 font-mono text-[10px] text-[var(--signal)]"
-            >
-              <span>/{selectedSkillSlug}</span>
-              <button
-                type="button"
-                aria-label={t('common.remove')}
-                onClick={onClearSkill}
-                className="hover:opacity-70 cursor-pointer"
-              >
-                <X className="h-2.5 w-2.5" />
-              </button>
-            </span>
-          )}
-          {attachedAssets.map((asset) => (
-            <span
-              key={asset.id}
-              className="inline-flex max-w-[160px] items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-well)] px-2 py-0.5 text-[10px] text-[var(--ink)]"
-            >
-              <span className="truncate">@{asset.title}</span>
-              <button
-                type="button"
-                aria-label={t('common.remove')}
-                onClick={() => onRemoveAsset(asset.id)}
-                className="text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
-              >
-                <X className="h-2.5 w-2.5" />
-              </button>
-            </span>
-          ))}
-        </div>
-        <button
-          type="button"
-          aria-label={t('common.close')}
-          onClick={onClose}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-1.5">
-        {intents.map((intent) => (
-          <button
-            key={intent.id}
-            type="button"
-            disabled={disabled}
-            data-testid={`floating-intent-${intent.id}`}
-            onClick={() => onTriggerIntent(intent)}
-            className="inline-flex h-6 items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/85 px-2.5 text-[11px] font-medium text-[var(--ink-2)] transition-all hover:border-[var(--line-strong)] hover:bg-[var(--bg-surface)] hover:text-[var(--ink)] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
-          >
-            {renderIntentIcon(intent.icon)}
-            <span>{intent.label}</span>
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-export function FloatingComposerFooter({
-  currentAgent,
-  enabledAgents,
-  agentIcon,
-  headlessMode,
-  submitting,
-  canSend,
-  onSelectAgent,
-  onToggleHeadless,
-  onOpenDrawer,
-  onSend,
-}: {
-  currentAgent: AcpAgentDTO | undefined
-  enabledAgents: readonly AcpAgentDTO[]
-  agentIcon: ReactNode
-  headlessMode: boolean
-  submitting: boolean
-  canSend: boolean
-  onSelectAgent: (id: string) => void
-  onToggleHeadless: () => void
-  onOpenDrawer: () => void
-  onSend: () => void
-}) {
-  const { t } = useI18n()
-  return (
-    <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-[var(--line)] pt-2">
-      <div className="flex min-w-0 items-center gap-1.5">
-        <CustomSelect
-          value={currentAgent?.id ?? 'weft-byok'}
-          onChange={onSelectAgent}
-          placement="top"
-          variant="compact"
-          ariaLabel={t('agentBar.pickAgent')}
-          dataTestId="floating-agent-selector"
-          className="w-40"
-          leadingIcon={agentIcon}
-          options={enabledAgents.map((a) => ({
-            value: a.id,
-            label: a.name,
-            badge: formatAgentKind(a.kind, t),
-          }))}
-        />
-        <button
-          type="button"
-          aria-pressed={headlessMode}
-          onClick={onToggleHeadless}
-          className={`inline-flex h-7 items-center gap-1 rounded-[9px] border px-2.5 text-[11px] transition-colors cursor-pointer ${
-            headlessMode
-              ? 'border-[var(--signal-border)] bg-[var(--signal-bg)] font-medium text-[var(--signal)]'
-              : 'border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:text-[var(--ink)]'
-          }`}
-        >
-          <HeadlessTermIcon size={12} />
-          <span>{t('agentBar.backgroundRun')}</span>
-        </button>
-      </div>
-      <div className="flex shrink-0 items-center gap-1.5">
-        <button
-          type="button"
-          title={t('agentBar.openDrawer')}
-          aria-label={t('agentBar.openDrawer')}
-          onClick={onOpenDrawer}
-          className="flex h-7 w-7 items-center justify-center rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
-        >
-          <EdgeDockIcon size={13} />
-        </button>
-        <button
-          type="button"
-          data-testid="floating-agent-send"
-          disabled={!canSend}
-          onClick={onSend}
-          className="inline-flex h-7 items-center gap-1 rounded-full bg-[var(--accent)] px-3 text-xs font-medium text-[var(--accent-fg)] shadow-xs transition-all hover:opacity-90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
-        >
-          {submitting ? <Loader2 className="h-3 w-3 animate-spin" /> : <ArrowUp className="h-3 w-3" />}
-          <span>{submitting ? t('agentBar.sending') : t('agentBar.send')}</span>
-        </button>
-      </div>
-    </div>
+    </div>, document.body,
   )
 }

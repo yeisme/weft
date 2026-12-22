@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import type { AssetDTO, QAStatus } from '../../api/types.gen'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { InspectorContent, useInspectorHost } from '../../app/InspectorSelection'
 import { useIsMobile } from '../../app/useIsMobile'
 import { MobileBottomSheet } from '../../components/ui/MobileBottomSheet'
 import { useI18n } from '../../i18n'
 import { useGalleryT } from '../../i18n/m18GalleryCopy'
+import { useUIStore } from '../../state/ui'
 import type { BilingualViewMode } from '../../components/translation/BilingualBar'
 import { AssetInspector } from './AssetInspector'
 import { AssetShareQrModal } from './AssetShareQrModal'
@@ -12,12 +14,15 @@ import { ImageQuickAdjustModal } from './ImageQuickAdjustModal'
 import { AudioStage } from './media/AudioStage'
 import { DocumentStage } from './media/DocumentStage'
 import { ImageStage, type LightboxBackdrop } from './media/ImageStage'
+import { useLightboxRegions } from './media/useLightboxRegions'
 import { VideoStage } from './media/VideoStage'
 import { isSandboxedHtmlOrSvg, resolveAssetMediaKind } from './media/mediaKind'
 import { LightboxAmbient } from './LightboxAmbient'
 import { LightboxChrome } from './LightboxChrome'
 import { LightboxDocumentPane } from './LightboxDocumentPane'
 import { LightboxFilmstrip } from './LightboxFilmstrip'
+import { hasLightboxActionBar, hasLightboxFilmstrip, useLightboxBottomInset } from './lightboxLayout'
+import { useLightboxDrawerDock } from './useLightboxDrawerDock'
 import { useLightboxShortcuts } from './useLightboxShortcuts'
 
 interface AssetLightboxProps {
@@ -43,9 +48,10 @@ interface AssetLightboxProps {
 const ZOOM_STEP = 0.25
 
 /**
- * Quick Look 2.0 (#16). Layer 65 — the named `--z-lightbox` lane: above the mini-player (55) and
- * the Agent bar (60), under the phone sheet (72) and Modal (75). On phones the inspector rail
- * becomes a collapsible bottom sheet so the media stage keeps most of the viewport.
+ * Quick Look 2.0 (#16) + Wave 1B Region Pin (`R`) & Pixel Loupe (`I`). On desktop it is docked in the
+ * stage (`--z-lightbox-stage`, under the floating Agent bar) beside the one global right drawer: the
+ * drawer shows the Agent by default and this asset's region-aware inspector on its Details tab. Phones
+ * keep the full-screen overlay at layer 65 (`--z-lightbox`) with the inspector in a bottom sheet.
  */
 export function AssetLightbox({
   asset,
@@ -68,8 +74,13 @@ export function AssetLightbox({
   const { t } = useI18n()
   const g = useGalleryT()
   const isMobile = useIsMobile()
+  const inspectorHost = useInspectorHost()
   const [backdrop, setBackdrop] = useState<LightboxBackdrop>('ambient')
-  const [inspectorOpen, setInspectorOpen] = useState(() => !isMobile)
+  // Phones own a local bottom sheet; desktop mirrors and toggles the global right drawer.
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const drawerOpen = useUIStore((s) => s.inspectorOpen && s.rightDrawerMode === 'pinned')
+  const inspectorOpen = isMobile ? sheetOpen : drawerOpen
+  useLightboxDrawerDock(!isMobile)
   const [bilingualView, setBilingualView] = useState<BilingualViewMode>('original')
   const [zoomState, setZoomState] = useState({ id: '', zoom: 1 })
   const [resetToken, setResetToken] = useState(0)
@@ -84,32 +95,49 @@ export function AssetLightbox({
   const useSandboxedDocument = mediaKind === 'document' || mediaKind === 'interactive' || isHtmlOrSvg
   const isImageStage = Boolean(asset) && mediaKind === 'image' && !isHtmlOrSvg
 
-  const zoom = zoomState.id === asset?.id ? zoomState.zoom : 1
+  const assetId = asset?.id ?? ''
+  const zoom = zoomState.id === assetId ? zoomState.zoom : 1
   const setZoom = (next: number) => {
     if (asset) setZoomState({ id: asset.id, zoom: Math.max(0.25, Math.min(4, Math.round(next * 100) / 100)) })
   }
   const resetZoom = () => {
-    setZoomState({ id: asset?.id ?? '', zoom: 1 })
+    setZoomState({ id: assetId, zoom: 1 })
     setResetToken((token) => token + 1)
   }
-  const toggleInspector = () => setInspectorOpen((open) => !open)
+  const toggleInspector = () => (isMobile ? setSheetOpen((open) => !open) : useUIStore.getState().toggleInspector())
+
+  const shortcutsEnabled = !(isMobile && sheetOpen)
+  const regionCtl = useLightboxRegions({ assetId, isImageStage, shortcutsEnabled })
 
   const currentIndex = asset && siblings ? siblings.findIndex((item) => item.id === asset.id) : -1
   const position = currentIndex >= 0 && siblings ? { index: currentIndex + 1, total: siblings.length } : null
+  const bottomInset = useLightboxBottomInset({
+    docked: !isMobile,
+    actionBar: hasLightboxActionBar(isImageStage, readOnly),
+    filmstrip: hasLightboxFilmstrip(siblings?.length ?? 0, currentIndex),
+  })
 
   useLightboxShortcuts({
     asset,
     hasPrev,
     hasNext,
     readOnly,
-    onClose,
+    onClose: () => {
+      if (regionCtl.toolMode !== 'view') {
+        regionCtl.setToolMode('view')
+        return
+      }
+      onClose()
+    },
     onPrev,
     onNext,
-    onToggleInspector: toggleInspector,
+    // On image stages `I` toggles Pixel Loupe eyedropper; on non-image stages `I` preserves inspector toggle.
+    onToggleInspector: isImageStage
+      ? () => regionCtl.setToolMode(regionCtl.toolMode === 'loupe' ? 'view' : 'loupe')
+      : toggleInspector,
     onResetZoom: resetZoom,
     onQuickRate,
-    // The phone sheet owns Escape / arrows while it is open.
-    enabled: !(isMobile && inspectorOpen),
+    enabled: shortcutsEnabled,
   })
 
   if (!asset) return null
@@ -117,31 +145,41 @@ export function AssetLightbox({
   const originalUrl = asset.content_url || resolveAssetMediaUrl(asset.id, 'original')
   const imageUrl = asset.preview_url || resolveAssetMediaUrl(asset.id, 'preview1024')
   const mediaKindLabel = t(`media.${mediaKind}` as 'media.image')
-  const inspector = inspectorOpen ? (
-    <div data-testid="lightbox-inspector-body" className="pb-2">
-      <AssetInspector
-        assetId={asset.id}
-        initialAsset={asset}
-        readOnly={readOnly}
-        onUpdated={onUpdated}
-        onDeleted={onDeleted}
-        onFilterByColor={onFindSimilarColor}
-        onFilterByTag={onFilterByTag}
-        onSelectAsset={onSelectAssetId}
-      />
-    </div>
-  ) : null
+
+  const inspector = (
+    <AssetInspector
+      assetId={asset.id}
+      initialAsset={asset}
+      readOnly={readOnly}
+      activeRegionId={regionCtl.focusedRegionId}
+      onFocusRegion={isImageStage ? regionCtl.focusRegion : undefined}
+      onEnterRegionMode={isImageStage ? () => regionCtl.setToolMode('region') : undefined}
+      // Docked, the floating composer stays on screen beside the file, so the mention lands there and
+      // Quick Look stays open; the full-screen phone overlay covers the composer and has to close.
+      onAfterMentionRegion={isMobile ? onClose : undefined}
+      onUpdated={onUpdated}
+      onDeleted={onDeleted}
+      onFilterByColor={onFindSimilarColor}
+      onFilterByTag={onFilterByTag}
+      onSelectAsset={onSelectAssetId}
+    />
+  )
 
   return (
     <div
       data-testid="asset-lightbox"
+      data-docked={isMobile ? undefined : 'true'}
       role="dialog"
-      aria-modal="true"
+      // Docked Quick Look leaves the global sidebar interactive, so only the phone overlay is modal.
+      aria-modal={isMobile ? true : undefined}
       aria-label={asset.title || asset.id}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
-      className="fixed inset-0 z-[65] flex items-stretch bg-black/80"
+      style={bottomInset}
+      className={`flex items-stretch bg-black/80 ${
+        isMobile ? 'fixed inset-0 z-[65]' : 'absolute inset-0 z-[var(--z-lightbox-stage)]'
+      }`}
     >
       <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-[var(--bg-canvas)]">
         {isImageStage && <LightboxAmbient color={blob?.palette?.[0]} />}
@@ -178,6 +216,18 @@ export function AssetLightbox({
               zoom={zoom}
               onZoomChange={setZoom}
               resetToken={resetToken}
+              toolMode={regionCtl.toolMode}
+              onToolModeChange={regionCtl.setToolMode}
+              readOnly={readOnly}
+              regions={regionCtl.regions}
+              activeRegionId={regionCtl.focusedRegionId}
+              focusRegionRequest={regionCtl.focusRequest}
+              onSelectRegion={(region) => regionCtl.setFocusedRegionId(region.id)}
+              onCreateRegion={regionCtl.createRegion}
+              onUpdateRegion={regionCtl.updateRegion}
+              onDeleteRegion={regionCtl.deleteRegion}
+              onFindSimilarColor={onFindSimilarColor}
+              onSaveSwatch={regionCtl.saveSwatch}
             />
           )}
         </div>
@@ -200,44 +250,56 @@ export function AssetLightbox({
           onQuickRate={onQuickRate}
           onOpenQr={() => setQrOpen(true)}
           onOpenAdjust={isImageStage ? () => setAdjustOpen(true) : undefined}
+          docked={!isMobile}
         />
 
         {siblings && currentIndex >= 0 && (
-          <LightboxFilmstrip
-            items={siblings}
-            currentIndex={currentIndex}
-            onSelect={(id) => onSelectAssetId?.(id)}
-          />
+          <LightboxFilmstrip items={siblings} currentIndex={currentIndex} onSelect={(id) => onSelectAssetId?.(id)} />
         )}
       </div>
 
       {isMobile ? (
         <MobileBottomSheet
-          open={inspectorOpen}
-          onClose={() => setInspectorOpen(false)}
+          open={sheetOpen}
+          onClose={() => setSheetOpen(false)}
           title={g('lightbox.inspectorSheet')}
           closeLabel={g('sheet.close')}
           testId="lightbox-inspector-sheet"
         >
-          <div data-testid="lightbox-inspector-rail">{inspector}</div>
+          <div data-testid="lightbox-inspector-rail">
+            {sheetOpen && (
+              <div data-testid="lightbox-inspector-body" className="pb-2">
+                {inspector}
+              </div>
+            )}
+          </div>
         </MobileBottomSheet>
       ) : (
-        inspectorOpen && (
-          <aside
-            data-testid="lightbox-inspector-rail"
-            className="h-full w-[296px] shrink-0 overflow-y-auto border-l border-[var(--line)] bg-[var(--bg-rail)]"
-          >
-            {inspector}
-          </aside>
-        )
+        // The inspector joins the global drawer's Details tab without stealing the Agent tab. A page
+        // rendered without the shell (no host) falls back to an inline rail that mirrors the drawer state.
+        <InspectorContent title={asset.title || asset.id} activate={false}>
+          {inspectorHost ? (
+            <div data-testid="lightbox-inspector-rail" className="h-full min-h-0">
+              <div data-testid="lightbox-inspector-body" className="h-full">
+                {inspector}
+              </div>
+            </div>
+          ) : (
+            drawerOpen && (
+              <aside
+                data-testid="lightbox-inspector-rail"
+                className="h-full w-[296px] shrink-0 overflow-y-auto border-l border-[var(--line)] bg-[var(--bg-rail)]"
+              >
+                <div data-testid="lightbox-inspector-body" className="pb-2">
+                  {inspector}
+                </div>
+              </aside>
+            )
+          )}
+        </InspectorContent>
       )}
 
-      <AssetShareQrModal
-        open={qrOpen}
-        onClose={() => setQrOpen(false)}
-        assetId={asset.id}
-        title={asset.title}
-      />
+      <AssetShareQrModal open={qrOpen} onClose={() => setQrOpen(false)} assetId={asset.id} title={asset.title} />
       {isImageStage && (
         <ImageQuickAdjustModal
           open={adjustOpen}

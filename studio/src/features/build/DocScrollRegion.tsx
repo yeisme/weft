@@ -57,7 +57,7 @@ export function DocScrollRegion({
       }
       if (progressBarRef.current && readPct !== lastReadPct) {
         lastReadPct = readPct
-        progressBarRef.current.style.width = `${readPct}%`
+        progressBarRef.current.style.transform = `scaleX(${Number(readPct) / 100})`
       }
       if (!measurable) return
       const next = past ? gap < TITLE_RELEASE_PX : gap <= 0
@@ -83,7 +83,7 @@ export function DocScrollRegion({
     <div
       ref={scrollRef}
       data-testid="build-doc-scroll"
-      className={`weft-paper relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto ${
+      className={`weft-paper relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto scroll-pb-40 ${
         surface === 'surface' ? 'bg-[var(--bg-surface)]' : 'bg-[var(--bg-canvas)]'
       }`}
     >
@@ -95,8 +95,8 @@ export function DocScrollRegion({
         <div
           ref={progressBarRef}
           data-testid="doc-reading-progress"
-          className="h-full bg-[var(--signal)] transition-[width] duration-75"
-          style={{ width: '0%' }}
+          className="h-full origin-left bg-[var(--signal)] transition-transform duration-[var(--dur-micro)] ease-[var(--ease-spring)]"
+          style={{ transform: 'scaleX(0)' }}
         />
       </div>
       {header && (

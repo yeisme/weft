@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import './playbookCraft.css'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search, Sparkles, Wand2 } from 'lucide-react'
 import {
@@ -11,8 +12,8 @@ import {
 import { Button } from '../../components/ui/Button'
 import { PageFrame } from '../../components/ui/PageFrame'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
-import { useI18nStore } from '../../i18n'
-import { useProtoPlaybookT, type ProtoPlaybookKey } from '../../i18n/protoPlaybookCopy'
+import { useI18n, useI18nStore } from '../../i18n'
+import { useProtoPlaybookT } from '../../i18n/protoPlaybookCopy'
 import { useUIStore } from '../../state/ui'
 import { DistillInboxPanel } from './DistillInboxPanel'
 import { PatternCardList } from './PatternCardList'
@@ -20,19 +21,21 @@ import { PromptRecipeList } from './PromptRecipeList'
 import { SynthesisBriefModal } from './SynthesisBriefModal'
 import { TasteMemoryPanel } from './TasteMemoryPanel'
 
-const NAMESPACE_CHIPS: ReadonlyArray<{ prefix: string; labelKey: ProtoPlaybookKey }> = [
-  { prefix: '', labelKey: 'pb.allNamespaces' },
-  { prefix: 'feature:', labelKey: 'pb.nsFeature' },
-  { prefix: 'pattern:', labelKey: 'pb.nsPattern' },
-  { prefix: 'component:', labelKey: 'pb.nsComponent' },
-  { prefix: 'style:', labelKey: 'pb.nsStyle' },
-  { prefix: 'domain:', labelKey: 'pb.nsDomain' },
-  { prefix: 'platform:', labelKey: 'pb.nsPlatform' },
+const NAMESPACE_TABS: ReadonlyArray<{ prefix: string; zh: string; en: string }> = [
+  { prefix: '', zh: '全部维度', en: 'All' },
+  { prefix: 'feature:', zh: '功能', en: 'Feature' },
+  { prefix: 'pattern:', zh: '模式', en: 'Pattern' },
+  { prefix: 'component:', zh: '组件', en: 'Component' },
+  { prefix: 'style:', zh: '风格', en: 'Style' },
+  { prefix: 'domain:', zh: '行业', en: 'Domain' },
+  { prefix: 'platform:', zh: '端型', en: 'Platform' },
 ]
 
 export function PlaybookPage() {
   const t = useProtoPlaybookT()
+  const { t: appT } = useI18n()
   const locale = useI18nStore((s) => s.locale)
+  const zh = locale === 'zh-CN'
   const pushToast = useUIStore((s) => s.pushToast)
   const qc = useQueryClient()
 
@@ -81,6 +84,7 @@ export function PlaybookPage() {
   return (
     <PageFrame
       testId="playbook-page"
+      kicker={appT('nav.creator')}
       title={t('pb.title')}
       subtitle={t('pb.subtitle')}
       actions={
@@ -107,7 +111,7 @@ export function PlaybookPage() {
         </div>
       }
       toolbar={
-        <div className="flex w-full flex-col gap-2">
+        <div className="l8-playbook-panel flex w-full flex-col gap-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <SegmentedPill
               size="sm"
@@ -122,50 +126,70 @@ export function PlaybookPage() {
             />
 
             {(tab === 'patterns' || tab === 'prompts') && (
-              <div className="relative flex items-center">
+              <div className="relative flex w-full items-center sm:w-56">
                 <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[var(--ink-3)]" />
                 <input
                   type="text"
                   data-testid="pb-search-input"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder={locale === 'zh-CN' ? '搜索功能卡、提示词或标签…' : 'Search patterns, prompts, tags…'}
-                  className="h-8 w-56 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] pl-8 pr-2.5 text-xs text-[var(--ink)] outline-none focus:border-[var(--line-strong)]"
+                  placeholder={zh ? '搜索功能卡、提示词或标签…' : 'Search patterns, prompts, tags…'}
+                  className="weft-field h-8 w-full rounded-[var(--radius-control,10px)] pl-8 pr-2.5 text-xs"
                 />
               </div>
             )}
           </div>
 
           {(tab === 'patterns' || tab === 'prompts') && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {NAMESPACE_CHIPS.map((ns) => {
-                const active = nsPrefix === ns.prefix && !tagFilter
-                return (
-                  <button
-                    key={ns.prefix || 'all'}
-                    type="button"
-                    data-testid={`pb-ns-${ns.prefix || 'all'}`}
-                    onClick={() => {
-                      setNsPrefix(ns.prefix)
-                      setTagFilter('')
-                    }}
-                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors duration-[var(--dur-micro)] cursor-pointer ${
-                      active
-                        ? 'border-[var(--signal-border)] bg-[var(--signal-bg)] text-[var(--signal)]'
-                        : 'border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:text-[var(--ink)]'
-                    }`}
-                  >
-                    {t(ns.labelKey)}
-                  </button>
-                )
-              })}
+            <div
+              data-testid="pb-namespace-strip"
+              className="flex items-center justify-between gap-3 border-b border-[var(--line)]"
+            >
+              <div
+                role="tablist"
+                aria-label={zh ? '维度筛选' : 'Dimension filter'}
+                className="flex min-w-0 items-center gap-4 overflow-x-auto"
+              >
+                {NAMESPACE_TABS.map((ns) => {
+                  const active = nsPrefix === ns.prefix && !tagFilter
+                  return (
+                    <button
+                      key={ns.prefix || 'all'}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      data-testid={`pb-ns-${ns.prefix || 'all'}`}
+                      onClick={() => {
+                        setNsPrefix(ns.prefix)
+                        setTagFilter('')
+                      }}
+                      className={`relative shrink-0 whitespace-nowrap py-2 text-xs transition-colors duration-[var(--dur-micro)] cursor-pointer md:pb-2 md:pt-1 ${
+                        active
+                          ? 'font-semibold text-[var(--ink)]'
+                          : 'font-normal text-[var(--ink-2)] hover:text-[var(--ink)]'
+                      }`}
+                    >
+                      {zh ? ns.zh : ns.en}
+                      {active && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-x-0 bottom-0 h-[1.5px] rounded-full bg-[var(--signal)]"
+                        />
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+
               {tagFilter && (
                 <button
                   type="button"
+                  data-testid="pb-active-tag-filter"
                   onClick={() => setTagFilter('')}
-                  className="rounded-full border border-[var(--signal-border)] bg-[var(--signal-bg)] px-2.5 py-0.5 font-mono text-[11px] text-[var(--signal)] cursor-pointer"
+                  className="mb-1 inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-chip,6px)] bg-[var(--signal-bg)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--signal)] transition-opacity hover:opacity-85 cursor-pointer"
                 >
-                  {tagFilter} ×
+                  <span>#{tagFilter}</span>
+                  <span aria-hidden="true">×</span>
                 </button>
               )}
             </div>

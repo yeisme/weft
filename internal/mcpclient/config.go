@@ -73,7 +73,7 @@ type Preset struct {
 	DocsURL      string   `json:"docs_url,omitempty"`
 }
 
-// BuiltinPresets returns the 6 curated external MCP server templates.
+// BuiltinPresets returns the 14 curated external MCP server templates.
 func BuiltinPresets() []Preset {
 	return []Preset{
 		{
@@ -138,7 +138,115 @@ func BuiltinPresets() []Preset {
 			Args:         []string{"mcp"},
 			EnvAllowlist: []string{"SONORA_API_KEY"},
 		},
+		{
+			ID:           "astralis",
+			Name:         "Astralis Media Connector MCP",
+			Category:     "distribution",
+			Description:  "Query multi-platform trending boards, package visual covers, and distribute across 7-platform matrices over loopback or Tailnet.",
+			Transport:    TransportHTTP,
+			URL:          "http://127.0.0.1:4290/mcp",
+			EnvAllowlist: []string{"ASTRALIS_MCP_TOKEN"},
+		},
+		{
+			ID:           "muweave",
+			Name:         "MuWeave Studio MCP",
+			Category:     "media",
+			Description:  "Connect to MuWeave local episodic drama, storyboard, and media pipeline workers.",
+			Transport:    TransportHTTP,
+			URL:          "http://127.0.0.1:19800/mcp",
+			EnvAllowlist: []string{"MUWEAVE_MCP_TOKEN"},
+		},
+		{
+			ID:           "layerlab",
+			Name:         "LayerLab Canvas MCP",
+			Category:     "design",
+			Description:  "Hand off heavy pixel and vector layer compositions to LayerLab over loopback or Tailnet.",
+			Transport:    TransportHTTP,
+			URL:          "http://127.0.0.1:18473/mcp",
+			EnvAllowlist: []string{"LAYERLAB_MCP_TOKEN"},
+		},
+		{
+			ID:           "drivebridge",
+			Name:         "DriveBridge Storage MCP",
+			Category:     "storage",
+			Description:  "Sync and archive project assets with external cloud drives via DriveBridge stdio MCP.",
+			Transport:    TransportStdio,
+			Command:      "drivebridge",
+			Args:         []string{"mcp"},
+			EnvAllowlist: []string{"DRIVEBRIDGE_TOKEN"},
+		},
+		{
+			ID:           "lares",
+			Name:         "Lares Orchestration MCP",
+			Category:     "orchestration",
+			Description:  "Coordinate routines, approval boards, and cross-app workflows via Lares MCP.",
+			Transport:    TransportHTTP,
+			URL:          "http://127.0.0.1:17900/mcp",
+			EnvAllowlist: []string{"LARES_MCP_TOKEN"},
+		},
+		{
+			ID:           "notion",
+			Name:         "Notion Knowledge MCP",
+			Category:     "knowledge",
+			Description:  "Read and sync pages, databases, and specs from Notion workspaces.",
+			Transport:    TransportStdio,
+			Command:      "npx",
+			Args:         []string{"-y", "@notionhq/notion-mcp-server"},
+			EnvAllowlist: []string{"NOTION_API_KEY", "OPENAPI_MCP_HEADERS"},
+			DocsURL:      "https://developers.notion.com/docs/mcp",
+		},
+		{
+			ID:           "lark-feishu",
+			Name:         "Lark / Feishu Collaboration MCP",
+			Category:     "collaboration",
+			Description:  "Access Feishu docs, tasks, approvals, and IM surfaces via lark-cli MCP.",
+			Transport:    TransportStdio,
+			Command:      "lark-cli",
+			Args:         []string{"mcp"},
+			EnvAllowlist: []string{"LARK_APP_ID", "LARK_APP_SECRET"},
+		},
+		{
+			ID:           "linear",
+			Name:         "Linear Engineering MCP",
+			Category:     "engineering",
+			Description:  "Query and update Linear issues, projects, and cycles via Streamable HTTP MCP.",
+			Transport:    TransportHTTP,
+			URL:          "https://mcp.linear.app/mcp",
+			EnvAllowlist: []string{"LINEAR_API_KEY"},
+			DocsURL:      "https://linear.app/docs/mcp",
+		},
 	}
+}
+
+// ValidateHTTPEndpoint validates a Streamable HTTP MCP endpoint URL.
+// Both loopback (e.g. http://127.0.0.1:4290/mcp) and Tailnet/remote http(s) endpoints
+// (e.g. https://host.tailnet.example/mcp or http://100.x.y.z:4290/mcp) are accepted,
+// while non-http(s) schemes, empty hosts, control characters, and embedded URL credentials are rejected.
+func ValidateHTTPEndpoint(raw string) error {
+	endpoint := strings.TrimSpace(raw)
+	if endpoint == "" || strings.ContainsAny(endpoint, "\r\n\t\x00") {
+		return domain.NewError(domain.ErrInvalidArgument, "http transport requires a valid http/https URL")
+	}
+	for _, r := range endpoint {
+		if r < 0x20 || r == 0x7f {
+			return domain.NewError(domain.ErrInvalidArgument, "http transport URL must not contain control characters")
+		}
+	}
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return domain.NewError(domain.ErrInvalidArgument, "http transport requires a valid http/https URL")
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return domain.NewError(domain.ErrInvalidArgument, "http transport requires an http or https URL scheme")
+	}
+	if u.User != nil {
+		return domain.NewError(domain.ErrInvalidArgument, "http transport URL must not contain embedded credentials; use bearer_token instead")
+	}
+	if strings.TrimSpace(u.Hostname()) == "" {
+		return domain.NewError(domain.ErrInvalidArgument, "http transport requires a non-empty host")
+	}
+	return nil
 }
 
 // Store persists ServerConfig entries in ${WEFT_DATA}/mcp_clients.json.
@@ -241,9 +349,8 @@ func (s *Store) Upsert(req UpsertRequest) (ServerConfig, error) {
 			return ServerConfig{}, domain.NewError(domain.ErrInvalidArgument, "stdio transport requires a safe executable command")
 		}
 	} else {
-		u, err := url.Parse(endpoint)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return ServerConfig{}, domain.NewError(domain.ErrInvalidArgument, "http transport requires a valid http/https URL")
+		if err := ValidateHTTPEndpoint(endpoint); err != nil {
+			return ServerConfig{}, err
 		}
 	}
 

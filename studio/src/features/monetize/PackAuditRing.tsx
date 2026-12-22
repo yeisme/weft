@@ -109,7 +109,6 @@ export function PackAuditRing({
               strokeLinecap="round"
               strokeDasharray={circumference}
               strokeDashoffset={dashOffset}
-              className="transition-all duration-300"
             />
           </svg>
           <span className="font-mono text-[11px] font-semibold tabular-nums text-[var(--ink)]">

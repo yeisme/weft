@@ -10,6 +10,7 @@ import {
   type PromptAgentSessionResponse,
 } from '../../api/endpoints/acp'
 import { subscribeAgentSSE } from '../../api/sse'
+import { formatActionError } from '../../api/errorMessage'
 import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
@@ -83,14 +84,30 @@ export function AgentQuickTest({ agent, onClose }: AgentQuickTestProps) {
       } else if (evt.type === 'agent.status' && evt.payload.session_id === sid) {
         if (evt.payload.status !== 'running') {
           setRunning(false)
+          const rawErr =
+            evt.payload.error ||
+            (evt.payload.status === 'failed' || evt.payload.status === 'error'
+              ? evt.payload.message || t('common.actionFailed')
+              : undefined)
+          const formattedErr = rawErr
+            ? formatActionError(rawErr, t('common.actionFailed'))
+            : undefined
+          const errText = formattedErr ? (formattedErr.description ?? formattedErr.title) : undefined
           setResult((prev) =>
             prev
               ? {
                   ...prev,
                   status: evt.payload.status,
-                  error: evt.payload.error ? t('common.actionFailed') : prev.error,
+                  error: errText ?? prev.error,
                 }
-              : prev,
+              : errText
+                ? {
+                    reply: '',
+                    latencyMs: Math.max(1, Math.round(performance.now() - startTimeRef.current)),
+                    status: evt.payload.status,
+                    error: errText,
+                  }
+                : prev,
           )
         }
       }
@@ -151,13 +168,14 @@ export function AgentQuickTest({ agent, onClose }: AgentQuickTestProps) {
       })
       void qc.invalidateQueries({ queryKey: acpQueryKeys.sessions })
       if (finalStatus !== 'running') setRunning(false)
-    } catch {
+    } catch (err) {
+      const formatted = formatActionError(err, t('common.actionFailed'))
       setRunning(false)
       setResult({
         reply: '',
         latencyMs: Math.max(1, Math.round(performance.now() - startTimeRef.current)),
         status: 'failed',
-        error: t('common.actionFailed'),
+        error: formatted.description ?? formatted.title,
       })
     }
   }

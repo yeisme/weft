@@ -85,7 +85,7 @@ export function ActivityHeatmap({
     <section
       data-testid="insights-activity-heatmap"
       aria-label={spt('heatmapTitle')}
-      className="weft-card rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
+      className="insights-ledger at-paper @container weft-card rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
     >
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-xs font-semibold text-[var(--ink)]">{spt('heatmapTitle')}</h3>
@@ -108,9 +108,9 @@ export function ActivityHeatmap({
         </div>
       </div>
 
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
+      <div className="flex flex-col gap-4 @min-[690px]:flex-row @min-[690px]:items-center">
         <div
-          className="grid min-w-0 flex-1 grid-cols-[repeat(10,minmax(0,1fr))] gap-1.5 sm:grid-cols-[repeat(15,minmax(0,1fr))]"
+          className="grid min-w-0 flex-1 grid-cols-[repeat(10,minmax(0,1fr))] gap-1.5 @min-[440px]:grid-cols-[repeat(15,minmax(0,1fr))]"
           role="group"
           aria-label={spt('heatmapTitle')}
         >
@@ -131,12 +131,12 @@ export function ActivityHeatmap({
                 title={formatDayAria(locale, day.iso, day.count, spt)}
                 aria-label={formatDayAria(locale, day.iso, day.count, spt)}
                 onClick={() => setSelectedIso((prev) => (prev === day.iso ? null : day.iso))}
-                className={`flex aspect-square items-center justify-center rounded-[6px] border border-[var(--line)] font-mono text-[10px] tabular-nums transition-transform hover:scale-105 cursor-pointer ${
+                className={`insights-heatmap-cell flex aspect-square items-center justify-center rounded-[6px] border border-[var(--line)] font-mono text-[10px] tabular-nums text-[var(--ink)] transition-transform hover:scale-105 cursor-pointer ${
                   isSelected
                     ? 'ring-2 ring-[var(--signal)] font-semibold text-[var(--ink)]'
                     : isToday
-                      ? 'ring-1 ring-[var(--ink)] font-semibold text-[var(--ink)]'
-                      : 'text-[var(--ink-3)]'
+                      ? 'ring-2 ring-[var(--signal)] font-semibold text-[var(--ink)]'
+                      : 'font-medium'
                 }`}
                 style={{
                   backgroundColor: `color-mix(in srgb, var(--chart-1) ${HEATMAP_MIX[level]}%, var(--bg-canvas))`,
@@ -148,7 +148,7 @@ export function ActivityHeatmap({
           })}
         </div>
 
-        <div className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4 lg:w-[228px] lg:grid-cols-2">
+        <div className="grid shrink-0 grid-cols-2 gap-2 @min-[440px]:grid-cols-4 @min-[690px]:w-[228px] @min-[690px]:grid-cols-2">
           {kpis.map((kpi) => (
             <div
               key={kpi.label}

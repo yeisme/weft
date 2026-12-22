@@ -64,7 +64,7 @@ function ShortcutsModalBody({ pathname }: { pathname: string }) {
       <div className="space-y-4">
         <div
           data-testid="shortcuts-search-wrapper"
-          className="relative flex h-8 items-center rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--bg-well)] transition-shadow focus-within:border-[var(--line-strong)] focus-within:ring-2 focus-within:ring-[var(--focus-ring)]"
+          className="at-well relative flex h-8 items-center rounded-[var(--radius-control)] border border-[var(--line)] transition-shadow focus-within:border-[var(--line-strong)] focus-within:ring-2 focus-within:ring-[var(--focus-ring)]"
         >
           <Search className="pointer-events-none ml-2.5 h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
           <input
@@ -93,14 +93,14 @@ function ShortcutsModalBody({ pathname }: { pathname: string }) {
                   key={sec.id}
                   data-testid={`shortcuts-section-${sec.id}`}
                   data-route-match={isRouteMatch ? 'true' : 'false'}
-                  className={`space-y-1.5 rounded-[var(--radius-card)] p-3 ${
+                  className={`at-paper space-y-1.5 rounded-[var(--radius-card)] p-3 ${
                     isRouteMatch
                       ? 'border border-[var(--signal-border)] bg-[var(--signal-bg)]/35'
                       : 'bg-[var(--bg-well)]/60'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
+                    <h3 className="at-kicker">
                       {agentT(sec.titleKey)}
                     </h3>
                     {isRouteMatch && (

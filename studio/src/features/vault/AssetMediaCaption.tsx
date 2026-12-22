@@ -29,25 +29,27 @@ export function AssetMediaCaption({ asset, variant, palette, tone }: AssetMediaC
   return (
     <div
       data-testid={`image-caption-${asset.id}`}
+      data-tone={tone}
       className={
         scrim
-          ? 'pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-center justify-between gap-2 px-3 pb-2 pt-8 text-white opacity-0 transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-spring)] group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none'
-          : 'flex shrink-0 items-center justify-between gap-2 bg-[var(--bg-surface)] px-2.5 py-1.5 text-[var(--ink)]'
+          ? 'weft-media-caption pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-center justify-between gap-2 px-3 pb-2 pt-8 text-white opacity-0 transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-spring)] group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none'
+          : 'weft-media-caption flex shrink-0 items-center justify-between gap-2 bg-[var(--bg-surface)] px-2.5 py-1.5 text-[var(--ink)]'
       }
       style={scrim ? { backgroundImage: CAPTION_SCRIM } : undefined}
     >
       <div className="flex min-w-0 items-center gap-1.5">
         <span
           aria-hidden="true"
-          className="h-1.5 w-1.5 shrink-0 rounded-full ring-1 ring-white/45"
+          className="weft-depth h-1.5 w-1.5 shrink-0 rounded-full ring-1 ring-white/45"
           style={{ backgroundColor: getStageColor(asset.stage) }}
         />
-        <span className={`truncate text-[11px] font-medium ${scrim ? 'text-white' : ''}`}>{title}</span>
+        <span className={`weft-media-caption-title min-w-0 truncate text-[11px] font-medium ${scrim ? 'text-white' : ''}`}>{title}</span>
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
         {palette.length > 0 && (
           <span
+            role="img"
             aria-label={lct('card.paletteHint')}
             className="inline-flex items-center gap-0.5 rounded-full px-1 py-0.5"
           >

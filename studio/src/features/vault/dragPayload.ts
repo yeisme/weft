@@ -7,6 +7,7 @@
  */
 export const ASSET_ID_MIME = 'application/x-weft-asset-id'
 export const ASSET_IDS_MIME = 'application/x-weft-asset-ids'
+export const FOLDER_ID_MIME = 'application/x-weft-folder-id'
 export const WEFT_ENTITY_MIME = 'application/x-weft-entity'
 
 let internalDragActive = false
@@ -80,6 +81,7 @@ export function isInternalWeftDrag(dt: DataTransfer | null | undefined): boolean
   if (
     types.includes(ASSET_ID_MIME) ||
     types.includes(ASSET_IDS_MIME) ||
+    types.includes(FOLDER_ID_MIME) ||
     types.includes(WEFT_ENTITY_MIME)
   ) {
     return true

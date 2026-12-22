@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowUp,
   CheckSquare,
+  Clipboard,
   Code2,
   Copy,
   GripVertical,
@@ -26,6 +27,7 @@ export type BlockAction =
   | { type: 'insert' }
   | { type: 'move'; delta: -1 | 1 }
   | { type: 'convert'; kind: SourceBlockKind }
+  | { type: 'copy' }
   | { type: 'duplicate' }
   | { type: 'delete' }
 
@@ -108,6 +110,10 @@ export interface LiveBlockGutterProps {
   index: number
   /** Frontmatter stays on top: no drag, move, convert or duplicate. */
   pinned?: boolean
+  /** Keeps handles gently visible while this block is actively being edited. */
+  active?: boolean
+  /** First-line vertical alignment padding matching the owning block's visual kind. */
+  offsetClass?: string
   canMoveUp: boolean
   canMoveDown: boolean
   onAction: (action: BlockAction) => void
@@ -117,6 +123,8 @@ export interface LiveBlockGutterProps {
 export function LiveBlockGutter({
   index,
   pinned = false,
+  active = false,
+  offsetClass = 'pt-[4px]',
   canMoveUp,
   canMoveDown,
   onAction,
@@ -174,6 +182,7 @@ export function LiveBlockGutter({
     <div
       data-testid={`md-block-gutter-${index}`}
       data-open={menu ? 'true' : 'false'}
+      data-active={active ? 'true' : 'false'}
       onKeyDown={(e) => {
         // Keep Enter/Space on gutter controls from bubbling into the block's click-to-edit handler.
         e.stopPropagation()
@@ -189,7 +198,7 @@ export function LiveBlockGutter({
           items[(at + step + items.length) % items.length]?.focus()
         }
       }}
-      className="absolute top-0.5 -left-[2.9rem] flex items-center gap-0.5 opacity-0 transition-opacity group-hover/blk:opacity-100 group-focus-within/blk:opacity-100 data-[open=true]:opacity-100"
+      className={`flex w-11 shrink-0 items-center justify-end gap-0.5 pr-1.5 opacity-0 transition-opacity duration-[var(--dur-micro)] group-hover/blk:opacity-100 group-focus-within/blk:opacity-100 data-[active=true]:opacity-75 data-[open=true]:opacity-100 ${offsetClass}`}
     >
       <button
         type="button"
@@ -275,6 +284,16 @@ export function LiveBlockGutter({
                 >
                   <ArrowDown className="h-3.5 w-3.5 shrink-0" />
                   <span>{t('mdx.gutter.moveDown')}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="md-block-copy"
+                  onClick={() => run({ type: 'copy' })}
+                  className={itemClass}
+                >
+                  <Clipboard className="h-3.5 w-3.5 shrink-0" />
+                  <span>{t('common.copy')}</span>
                 </button>
                 <button
                   type="button"

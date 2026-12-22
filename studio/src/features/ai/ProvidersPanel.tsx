@@ -1,3 +1,4 @@
+import { ProviderModelField } from './ModelSelect'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, KeyRound, Plus, Trash2, Zap } from 'lucide-react'
@@ -18,7 +19,7 @@ import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 
 export function ProvidersPanel() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const qc = useQueryClient()
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const pushToast = useUIStore((s) => s.pushToast)
@@ -28,6 +29,7 @@ export function ProvidersPanel() {
   const [baseUrl, setBaseUrl] = useState('')
   const [model, setModel] = useState('')
   const [apiKey, setApiKey] = useState('')
+  const [editingId, setEditingId] = useState('')
   const [testingId, setTestingId] = useState<string | null>(null)
   const [testResults, setTestResults] = useState<Record<string, { ok: boolean; message: string }>>({})
 
@@ -37,6 +39,9 @@ export function ProvidersPanel() {
   })
 
   const providers = providersQuery.data?.items ?? []
+
+  const editing = providers.find(p => p.id === editingId)
+  const needsNewKey = editing?.has_api_key && editing.base_url !== baseUrl.trim() && !apiKey.trim()
 
   const showProviderError = () =>
     pushToast({ tone: 'error', title: t('ai.providerActionError') })
@@ -56,16 +61,23 @@ export function ProvidersPanel() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!name.trim() || daemonReadonly) return
+    if (!name.trim() || daemonReadonly || needsNewKey || !model.trim()) return
     try {
-      await createProvider({
+      const payload = {
         name: name.trim(),
         kind,
         base_url: baseUrl.trim() || undefined,
         default_model: model.trim() || undefined,
         api_key: apiKey.trim() || undefined,
-        is_default: providers.length === 0,
-      })
+      }
+      if (editingId) {
+        await updateProvider(editingId, { ...payload, base_url: baseUrl.trim(), default_model: model.trim() })
+        setTestResults({})
+        qc.removeQueries({ queryKey: ['providerModels', editingId] })
+        setEditingId('')
+      } else {
+        await createProvider({ ...payload, is_default: providers.length === 0 })
+      }
       setName('')
       setBaseUrl('')
       setModel('')
@@ -99,14 +111,14 @@ export function ProvidersPanel() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="l8-ai-module space-y-5">
       {!daemonReadonly && (
         <form
           onSubmit={(e) => void handleCreate(e)}
           className="space-y-2.5 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 text-xs"
         >
-          <div className="font-semibold text-[var(--ink)]">{t('ai.providerAdd')}</div>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <div className="font-semibold text-[var(--ink)]">{editingId ? t('common.edit') : t('ai.providerAdd')}</div>
+          <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-2">
             <Input
               required
               value={name}
@@ -125,12 +137,11 @@ export function ProvidersPanel() {
                 { value: 'openai_compatible', label: t('ai.providerKindCompat') },
               ]}
             />
-            <Input
-              mono
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              placeholder={t('ai.providerModel')}
-            />
+            <div className="sm:col-span-2">
+              <ProviderModelField
+                saved={editing && editing.base_url === baseUrl.trim() && editing.kind === kind && !apiKey.trim() ? editing : undefined}
+                kind={kind} baseUrl={baseUrl} apiKey={apiKey} model={model} onChange={setModel} />
+            </div>
           </div>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <Input
@@ -146,16 +157,23 @@ export function ProvidersPanel() {
               placeholder={t('ai.providerApiKey')}
             />
           </div>
-          <div className="flex justify-end">
-            <Button type="submit" variant="primary">
+          {needsNewKey && <p role="status" className="text-[var(--ink-2)]">
+            {locale === 'zh-CN' ? '地址已变更，请为新地址重新输入密钥。' : 'Enter a key for the new endpoint.'}
+          </p>}
+          <div className="flex justify-end gap-2">
+            {editingId && <Button onClick={() => {
+              setEditingId(''); setName(''); setBaseUrl(''); setModel(''); setApiKey('')
+            }}>{t('common.cancel')}</Button>}
+            <Button type="submit" variant="primary" disabled={needsNewKey || !model.trim()}
+              title={!model.trim() ? (locale === 'zh-CN' ? '保存前请先选择模型。' : 'Choose a model before saving.') : undefined}>
               <Plus className="h-3.5 w-3.5" />
-              <span>{t('ai.providerAdd')}</span>
+              <span>{editingId ? t('common.save') : t('ai.providerAdd')}</span>
             </Button>
           </div>
         </form>
       )}
 
-      <div className="divide-y divide-[var(--line)] overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
+      <div className="l8-ai-ledger divide-y divide-[var(--line)] overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
         {providersQuery.isError ? (
           <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-xs text-[var(--danger)]">
             <span>{t('ai.providerLoadError')}</span>
@@ -190,6 +208,10 @@ export function ProvidersPanel() {
               {testResults[p.id] && <div role="status" className={testResults[p.id].ok ? 'w-full text-[var(--ok)]' : 'w-full text-[var(--danger)]'}>{testResults[p.id].message}</div>}
               {!daemonReadonly && (
                 <div className="flex items-center gap-1.5">
+                  <Button size="xs" variant="ghost" onClick={() => {
+                    setEditingId(p.id); setName(p.name); setKind(p.kind); setModel(p.default_model ?? '')
+                    setBaseUrl(p.base_url ?? ''); setApiKey('')
+                  }}>{t('common.edit')}</Button>
                   {!p.is_default && (
                     <Button
                       size="xs"

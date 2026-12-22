@@ -1,5 +1,5 @@
 import type React from 'react'
-import { ChevronDown, ChevronRight, Plus } from 'lucide-react'
+import { ArrowRight, ChevronDown, ChevronRight, Plus } from 'lucide-react'
 
 export interface LeftRailSectionHeaderProps {
   label: string
@@ -45,6 +45,7 @@ export interface LeftRailNavRowProps {
   label: string
   count?: number
   active: boolean
+  current?: boolean
   dropActive?: boolean
   icon: React.ReactNode
   testId?: string
@@ -59,6 +60,7 @@ export function LeftRailNavRow({
   label,
   count,
   active,
+  current = active,
   dropActive,
   icon,
   testId,
@@ -72,32 +74,37 @@ export function LeftRailNavRow({
     <button
       type="button"
       data-testid={testId}
+      aria-current={current ? 'page' : undefined}
+      data-drop-active={dropActive || undefined}
       onClick={onClick}
       onContextMenu={onContextMenu}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
-      className={`flex h-[30px] w-full items-center justify-between gap-2 rounded-[9px] border px-2.5 text-left text-[12px] transition-all duration-150 active:scale-[0.99] cursor-pointer ${
+      className={`weft-rail-row flex h-[30px] w-full items-center justify-between gap-2 rounded-[9px] border px-2.5 text-left text-[12px] cursor-pointer ${
         dropActive
           ? 'border-[var(--signal-border)] bg-[var(--signal-bg)] text-[var(--signal)] ring-1 ring-[var(--signal)]'
           : active
             ? 'border-[var(--line)] bg-[var(--bg-surface)] font-medium text-[var(--ink)] shadow-xs'
-            : 'border-transparent text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
+            : 'border-transparent text-[var(--ink-2)]'
       }`}
     >
       <span className="flex min-w-0 items-center gap-2">
         <span className={active ? 'text-[var(--ink)]' : 'text-[var(--ink-3)]'}>{icon}</span>
         <span className="truncate">{label}</span>
       </span>
-      {count !== undefined && (
-        <span
-          className={`shrink-0 rounded-full px-1.5 py-px font-mono text-[10px] tabular-nums ${
-            active ? 'bg-[var(--bg-well)] text-[var(--ink-2)]' : 'text-[var(--ink-3)]'
-          }`}
-        >
-          {count.toLocaleString()}
-        </span>
-      )}
+      <span className="flex shrink-0 items-center">
+        <ArrowRight aria-hidden="true" className="weft-rail-arrow" size={12} />
+        {count !== undefined && (
+          <span
+            className={`shrink-0 rounded-full px-1.5 py-px font-mono text-[10px] tabular-nums ${
+              active ? 'bg-[var(--bg-well)] text-[var(--ink-2)]' : 'text-[var(--ink-3)]'
+            }`}
+          >
+            {count.toLocaleString()}
+          </span>
+        )}
+      </span>
     </button>
   )
 }

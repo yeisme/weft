@@ -1,3 +1,4 @@
+import './editorialCards.css'
 import type { AssetDTO, MediaKind } from '../../api/types.gen'
 import { getStageColor } from '../../design/stageColors'
 import { SourceBadge, useSourceBadge } from './cardHelpers'
@@ -30,6 +31,17 @@ export function CompactDocCardPreview({
       <div className="line-clamp-2 break-words text-[11.5px] font-semibold leading-snug text-[var(--ink)]">
         {asset.title || asset.id}
       </div>
+    </div>
+  )
+}
+
+/** Keep the first topic legible when there is room for only one. */
+export function CardTags({ tags, extra = 0 }: { tags: string[]; extra?: number }) {
+  if (!tags.length) return null
+  return (
+    <div className="weft-card-tags flex min-w-0 items-center gap-2 overflow-hidden">
+      {tags.map((tag) => <span key={tag} className="truncate" title={tag}>#{tag}</span>)}
+      {extra > 0 && <span className="shrink-0 font-mono tabular-nums">+{extra}</span>}
     </div>
   )
 }

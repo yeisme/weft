@@ -1,0 +1,264 @@
+.weft-agent-dock {
+  container: agent-dock / inline-size;
+}
+
+/* Keep SegmentedPill's focus and arrow-key handling, with a single ink underline. */
+.weft-agent-dock .weft-agent-tabs {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  gap: 4px;
+}
+
+.weft-agent-tabs > span[aria-hidden] {
+  inset-block: auto 0;
+  height: 2px;
+  border: 0;
+  background: var(--ink);
+  box-shadow: none;
+}
+
+.weft-agent-tabs > button {
+  min-height: 36px;
+  outline-offset: -3px;
+}
+
+.weft-agent-dock .weft-agent-select > button {
+  width: fit-content;
+  max-width: 100%;
+  padding-inline: 4px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  transition: none;
+}
+
+.weft-agent-dock .weft-agent-select > button:is(:hover, [aria-expanded=true]) {
+  background: var(--bg-hover);
+}
+
+.weft-agent-dock .weft-agent-select > button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+}
+
+/* In the thread the run belongs to the answer. Keep steps and recovery controls inline. */
+.weft-agent-dock [data-testid="agent-run-timeline"] {
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  overflow-wrap: anywhere;
+}
+
+.weft-agent-dock [data-testid="agent-run-phase-pill"] > span {
+  border: 0;
+  padding-inline: 0;
+  background: transparent;
+}
+
+.weft-agent-dock :has(> [data-testid="agent-user-message"]) + div
+  [data-testid="agent-run-timeline"][data-phase="done"] [data-testid="agent-run-goal"] {
+  display: none;
+}
+
+@container agent-dock (max-width: 360px) {
+  .weft-reply-actions button {
+    min-width: 28px;
+    height: 28px;
+    justify-content: center;
+  }
+
+  .weft-reply-actions button:not([data-canvas-primary]) > [data-action-label] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@container agent-dock (max-width: 350px) {
+  .weft-preset-options {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px;
+  }
+
+  .weft-preset-options > button {
+    flex-direction: column;
+    justify-content: center;
+    padding: 8px 0;
+    gap: 6px;
+    line-height: 1.4;
+  }
+}
+
+
+.weft-reply-actions[data-comparison-only] button[data-canvas-primary] {
+  min-height: 30px;
+  padding-inline: 10px;
+  border-radius: var(--radius-control-sm);
+  color: var(--ink);
+  background: var(--bg-well);
+  font-size: 11px;
+}
+
+.weft-reply-actions[data-comparison-only] button[data-canvas-primary]:hover {
+  background: var(--bg-hover);
+}
+
+.weft-reply-actions[data-comparison-only] button:not([data-canvas-primary]) > [data-action-label] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@layer components {
+  .weft-agent-dock {
+    background: var(--bg-canvas);
+  }
+
+  .weft-agent-dock .weft-agent-tabs {
+    box-shadow: none;
+  }
+
+  .weft-agent-dock [data-testid="agent-session-bar"] {
+    background: var(--bg-surface);
+    box-shadow: var(--edge-hi), var(--lift-1);
+  }
+
+  .weft-agent-dock [data-testid="agent-session-popover"],
+  .weft-agent-dock [data-testid="agent-session-switcher"] + * {
+    background: var(--bg-surface);
+    border-color: var(--line-strong);
+    box-shadow: var(--edge-hi), var(--lift-3);
+  }
+
+  .weft-agent-dock [data-testid="agent-run-timeline"] {
+    background: var(--bg-surface);
+    border-color: var(--line);
+    box-shadow: var(--edge-hi), var(--lift-1);
+  }
+
+  .weft-agent-dock [data-testid^="agent-run-step-"] {
+    background: var(--bg-well);
+    border-color: var(--line);
+    box-shadow: var(--deboss);
+  }
+
+  .weft-agent-dock [data-testid="agent-step-timeline"] {
+    position: relative;
+    padding-inline-start: 10px;
+    border-inline-start: 2px solid var(--line);
+  }
+
+  .weft-agent-dock [data-testid="agent-step-timeline"]::before {
+    content: "";
+    position: absolute;
+    inset: 4px auto 4px -2px;
+    width: 2px;
+    background: var(--signal);
+    opacity: .55;
+    pointer-events: none;
+  }
+
+  .weft-agent-dock [data-testid="agent-user-message"] {
+    background: color-mix(in oklab, var(--bg-surface) 82%, var(--signal));
+    border: 1px solid var(--line);
+    box-shadow: var(--edge-hi), var(--lift-1);
+  }
+
+  .weft-agent-dock [data-testid="agent-streaming-bubble"] {
+    padding-block: 8px;
+  }
+
+  .weft-agent-dock [data-testid="agent-message-executor"],
+  .weft-agent-dock [data-testid="agent-run-executor"] {
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    color: var(--ink-3);
+  }
+
+  .weft-agent-dock [data-testid="context-budget-meter"] {
+    padding: 4px 6px;
+    border-radius: var(--radius-chip);
+    background: var(--bg-well);
+    box-shadow: var(--deboss);
+  }
+
+  .weft-agent-dock [data-testid="ai-dock-jobs"] > div,
+  .weft-agent-dock [data-testid^="proposal-card-"] {
+    background: var(--bg-surface);
+    border-color: var(--line);
+    box-shadow: var(--edge-hi), var(--lift-1);
+  }
+
+  .weft-agent-dock [data-testid="dispatch-confirm-bar"] {
+    background: var(--bg-surface);
+    border-color: var(--line-strong);
+    box-shadow: var(--edge-hi), var(--lift-3);
+  }
+
+  .weft-agent-dock [data-testid^="proposal-card-"] [data-diff="added"],
+  .weft-agent-dock [data-testid^="proposal-card-"] [data-diff="removed"] {
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+
+  .weft-agent-dock [data-testid="agent-starter-prompts"] .weft-entry {
+    min-height: 44px;
+    padding-inline: 8px;
+    border-radius: var(--radius-control-sm);
+    background: var(--bg-surface);
+    box-shadow: var(--edge-hi), var(--lift-1);
+  }
+
+  .weft-agent-dock [data-testid="agent-starter-prompts"] .weft-entry + .weft-entry {
+    margin-top: 6px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .weft-agent-dock [data-testid="agent-starter-prompts"] .weft-entry {
+      transition: none;
+    }
+  }
+
+  :root[data-reduced-motion="true"] .weft-agent-dock [data-testid="agent-starter-prompts"] .weft-entry {
+    transition: none;
+  }
+}
+
+@layer components {
+  .weft-agent-dock [data-testid="context-budget-meter"] {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+  }
+
+  .weft-agent-dock [data-testid="context-budget-meter"]::before,
+  .weft-agent-dock [data-testid="context-budget-meter"]::after {
+    content: "";
+    position: absolute;
+    inset: auto 6px 2px;
+    height: 2px;
+    border-radius: 999px;
+    pointer-events: none;
+  }
+
+  .weft-agent-dock [data-testid="context-budget-meter"]::before {
+    background: var(--bg-canvas);
+    box-shadow: var(--deboss);
+  }
+
+  .weft-agent-dock [data-testid="context-budget-meter"]::after {
+    right: auto;
+    width: calc(100% - 12px);
+    transform-origin: left center;
+    transform: scaleX(var(--budget-ratio, 0));
+    background: var(--accent);
+  }
+}

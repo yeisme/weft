@@ -45,7 +45,8 @@ describe('motion policy contract', () => {
   it('keeps shared transitions on compositor-friendly properties and the 4-tier duration scale', () => {
     const sharedCardRule = css.match(/\.weft-card-interactive\s*\{([\s\S]*?)\}/)?.[1] ?? ''
     expect(sharedCardRule).toContain('transform')
-    expect(sharedCardRule).toContain('box-shadow')
+    expect(sharedCardRule).toContain('box-shadow: var(--shadow-card)')
+    expect(sharedCardRule).not.toMatch(/transition:[^;]*(?:shadow|color)/)
     expect(sharedCardRule).not.toMatch(/(?:top|left|width|height)\s*:/)
     // Every shared surface reads its duration from a tier token, never a raw millisecond literal.
     expect(sharedCardRule).toMatch(/transition:[\s\S]*var\(--dur-popover\)/)
@@ -55,6 +56,30 @@ describe('motion policy contract', () => {
     expect(sheetRule).toContain('var(--dur-sheet)')
     expect(sheetRule).toContain('var(--ease-sheet)')
     expect(sheetRule).not.toMatch(/\b\d+ms\b/)
+  })
+
+  it('keeps the shell and rail motion on the shared curve and compositor properties', () => {
+    expect(css).toContain('--ease-spring: cubic-bezier(0.16, 1, 0.3, 1)')
+    for (const file of ['src/app/studioMotion.css', 'src/app/railMotion.css']) {
+      const source = readFileSync(file, 'utf8')
+      expect(source).toContain('prefers-reduced-motion: no-preference')
+      expect(source).toContain('data-reduced-motion="true"')
+      for (const [, value] of source.matchAll(/(?:transition|animation):\s*([^;]+);/g)) {
+        expect(value).toContain('var(--ease-spring)')
+        expect(value).not.toMatch(/\b(?:ease|linear|all|width|height|left|top|border|color|shadow)\b(?!-spring)/)
+      }
+      for (const [, value] of source.matchAll(/transition:\s*([^;]+);/g)) {
+        for (const part of value.split(',')) expect(part.trim()).toMatch(/^(?:transform|opacity|filter)\s/)
+      }
+    }
+  })
+
+  it('rejects blanket transitions and geometry interpolation in Studio components', () => {
+    const violations = walkFiles('src').filter((file) => {
+      if (!file.endsWith('.tsx') || file.endsWith('.test.tsx')) return false
+      return /\btransition-(?:all\b|\[[^\]]*\b(?:width|height|top|left)\b)/.test(readFileSync(file, 'utf8'))
+    })
+    expect(violations).toEqual([])
   })
 
   it('leaks no raw z-index above the named toast layer in any non-test source file', () => {

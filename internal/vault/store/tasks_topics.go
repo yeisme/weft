@@ -15,6 +15,7 @@ import (
 const (
 	topicSelectCols  = `id,slug,name,description,color,icon,status,COALESCE(cover_asset_id,''),tags_json,sort_order,created_at,updated_at`
 	moduleSelectCols = `id,topic_id,COALESCE(project_id,''),name,summary,kind,status,sort_order,asset_ids_json,tags_json,created_at,updated_at`
+	taskOrdering     = "sort_order ASC, CASE priority WHEN 'p0' THEN 0 WHEN 'p1' THEN 1 WHEN 'p2' THEN 2 ELSE 3 END ASC, updated_at DESC, id DESC"
 	taskSelectCols   = `id,title,description_md,status,priority,due_at,COALESCE(topic_id,''),COALESCE(module_id,''),COALESCE(project_id,''),asset_ids_json,tags_json,assignee_kind,assignee_agent_id,source_md_line,sort_order,created_at,updated_at`
 )
 
@@ -55,20 +56,22 @@ type TaskFilter struct {
 
 // TaskPatch defines mutable fields for UpdateTask.
 type TaskPatch struct {
-	Title           *string
-	DescriptionMD   *string
-	Status          *domain.TaskStatus
-	Priority        *domain.TaskPriority
-	DueAt           *string
-	TopicID         *string
-	ModuleID        *string
-	ProjectID       *string
-	AssetIDs        *[]string
-	Tags            *[]string
-	AssigneeKind    *domain.AssigneeKind
-	AssigneeAgentID *string
-	SourceMDLine    *int
-	SortOrder       *int
+	ExpectedUpdatedAt time.Time
+	MoveBeforeID      *string // nil leaves order alone, empty appends to the destination column.
+	Title             *string
+	DescriptionMD     *string
+	Status            *domain.TaskStatus
+	Priority          *domain.TaskPriority
+	DueAt             *string
+	TopicID           *string
+	ModuleID          *string
+	ProjectID         *string
+	AssetIDs          *[]string
+	Tags              *[]string
+	AssigneeKind      *domain.AssigneeKind
+	AssigneeAgentID   *string
+	SourceMDLine      *int
+	SortOrder         *int
 }
 
 // SyncTasksResult reports counts and resulting tasks after syncing a project's Markdown checklists.
@@ -656,7 +659,7 @@ func (s *Store) ListTasks(ctx context.Context, f TaskFilter) ([]domain.CreatorTa
 	if len(conds) > 0 {
 		query += ` WHERE ` + strings.Join(conds, " AND ")
 	}
-	query += ` ORDER BY sort_order ASC, CASE priority WHEN 'p0' THEN 0 WHEN 'p1' THEN 1 WHEN 'p2' THEN 2 ELSE 3 END ASC, updated_at DESC, id DESC`
+	query += " ORDER BY " + taskOrdering
 
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -730,12 +733,11 @@ func (s *Store) CreateTask(ctx context.Context, t domain.CreatorTask) (domain.Cr
 
 	var created domain.CreatorTask
 	err := s.withWriteTx(ctx, func(conn *sql.Conn) error {
-		// Automatically inherit TopicID when ModuleID is specified without TopicID.
-		if mID := t.ModuleID; mID != "" && t.TopicID == "" {
-			var modTopic string
-			if conn.QueryRowContext(ctx, `SELECT topic_id FROM topic_modules WHERE id=?`, mID).Scan(&modTopic) == nil && modTopic != "" {
-				t.TopicID = modTopic
-			}
+		if err := validateTaskModule(ctx, conn, &t); err != nil {
+			return err
+		}
+		if t.AssigneeKind == domain.AssigneeUser {
+			t.AssigneeAgentID = ""
 		}
 		if _, err := conn.ExecContext(ctx,
 			`INSERT INTO creator_tasks(id,title,description_md,status,priority,due_at,topic_id,module_id,project_id,asset_ids_json,tags_json,assignee_kind,assignee_agent_id,source_md_line,sort_order,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
@@ -767,6 +769,9 @@ func (s *Store) UpdateTask(ctx context.Context, id string, patch TaskPatch) (dom
 		if err != nil {
 			return err
 		}
+		if !patch.ExpectedUpdatedAt.IsZero() && !cur.UpdatedAt.Equal(patch.ExpectedUpdatedAt) {
+			return domain.NewError(domain.ErrRevisionConflict, "task has changed")
+		}
 		if patch.Title != nil {
 			if cur.Title = strings.TrimSpace(*patch.Title); cur.Title == "" {
 				return domain.NewError(domain.ErrInvalidArgument, "task title cannot be empty")
@@ -791,19 +796,20 @@ func (s *Store) UpdateTask(ctx context.Context, id string, patch TaskPatch) (dom
 			cur.DueAt = strings.TrimSpace(*patch.DueAt)
 		}
 		if patch.TopicID != nil {
-			cur.TopicID = strings.TrimSpace(*patch.TopicID)
+			if topic := strings.TrimSpace(*patch.TopicID); topic != cur.TopicID {
+				cur.TopicID, cur.ModuleID = topic, ""
+			}
 		}
 		if patch.ModuleID != nil {
 			cur.ModuleID = strings.TrimSpace(*patch.ModuleID)
-			if cur.ModuleID != "" && cur.TopicID == "" {
-				var modTopic string
-				if conn.QueryRowContext(ctx, `SELECT topic_id FROM topic_modules WHERE id=?`, cur.ModuleID).Scan(&modTopic) == nil && modTopic != "" {
-					cur.TopicID = modTopic
-				}
+			if err := validateTaskModule(ctx, conn, &cur); err != nil {
+				return err
 			}
 		}
 		if patch.ProjectID != nil {
-			cur.ProjectID = strings.TrimSpace(*patch.ProjectID)
+			if project := strings.TrimSpace(*patch.ProjectID); project != cur.ProjectID {
+				cur.ProjectID, cur.SourceMDLine = project, 0
+			}
 		}
 		if patch.AssetIDs != nil {
 			cur.AssetIDs = normalizeStringSlice(*patch.AssetIDs)
@@ -820,7 +826,9 @@ func (s *Store) UpdateTask(ctx context.Context, id string, patch TaskPatch) (dom
 		if patch.AssigneeAgentID != nil {
 			cur.AssigneeAgentID = strings.TrimSpace(*patch.AssigneeAgentID)
 		}
-		if cur.AssigneeKind == domain.AssigneeAgent && cur.AssigneeAgentID == "" {
+		if cur.AssigneeKind == domain.AssigneeUser {
+			cur.AssigneeAgentID = ""
+		} else if cur.AssigneeAgentID == "" {
 			cur.AssigneeAgentID = "weft-byok"
 		}
 		if patch.SourceMDLine != nil {
@@ -828,6 +836,11 @@ func (s *Store) UpdateTask(ctx context.Context, id string, patch TaskPatch) (dom
 		}
 		if patch.SortOrder != nil {
 			cur.SortOrder = *patch.SortOrder
+		}
+		if patch.MoveBeforeID != nil {
+			if err := positionTask(ctx, conn, &cur, patch); err != nil {
+				return err
+			}
 		}
 		if _, err := conn.ExecContext(ctx,
 			`UPDATE creator_tasks SET title=?,description_md=?,status=?,priority=?,due_at=?,topic_id=?,module_id=?,project_id=?,asset_ids_json=?,tags_json=?,assignee_kind=?,assignee_agent_id=?,source_md_line=?,sort_order=?,updated_at=? WHERE id=?`,

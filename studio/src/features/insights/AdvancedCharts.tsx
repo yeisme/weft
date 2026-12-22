@@ -109,7 +109,7 @@ export function InteractiveRingChart({
   return (
     <div
       data-testid="insights-ring-chart"
-      className="weft-card flex flex-col rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
+      className="at-paper insights-chart-animate @container weft-card flex flex-col rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-xs font-semibold text-[var(--ink)]">{ct('charts.breakdownTitle')}</h3>
@@ -132,7 +132,7 @@ export function InteractiveRingChart({
       {total === 0 ? (
         <div className="flex h-40 items-center justify-center text-xs text-[var(--ink-3)]">—</div>
       ) : (
-        <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-[156px_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 items-center gap-4 @min-[330px]:grid-cols-[156px_minmax(0,1fr)]">
           <div className="relative mx-auto h-[156px] w-[156px]">
             <svg
               viewBox="0 0 160 160"
@@ -151,7 +151,7 @@ export function InteractiveRingChart({
                     onMouseEnter={() => setHoveredKey(arc.key)}
                     onMouseLeave={() => setHoveredKey(null)}
                     onClick={() => onSelectQuery(arc.query)}
-                    className="cursor-pointer transition-all duration-[var(--dur-micro)]"
+                    className="cursor-pointer"
                   >
                     <title>{`${arc.label}: ${arc.count} (${arc.pct}%)`}</title>
                   </path>

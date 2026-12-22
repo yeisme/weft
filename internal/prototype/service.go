@@ -189,9 +189,14 @@ func (s *Service) CreatePrototype(ctx context.Context, req apitypes.CreateProtot
 	if !dev.Valid() {
 		dev = domain.DeviceDesktop
 	}
+	// The title, summary and brief are printed on the starter screens as headings and paragraphs, so
+	// a fenced card pasted in with an agent reply must not reach them. The prompt itself is kept
+	// whole in the revision log below.
+	title := proseTitle(req.Title, req.Prompt)
+	brief := stripFencedBlocks(req.Prompt)
 	p, err := s.store.CreatePrototype(ctx, domain.Prototype{
-		Title:            req.Title,
-		Summary:          req.Summary,
+		Title:            title,
+		Summary:          stripFencedBlocks(req.Summary),
 		ArtifactKind:     kind,
 		DeviceType:       dev,
 		DesignSystemID:   dsID,
@@ -207,7 +212,7 @@ func (s *Service) CreatePrototype(ctx context.Context, req apitypes.CreateProtot
 	}
 	seed := req.SeedStarter == nil || *req.SeedStarter
 	if seed {
-		specs, rawEdges := BuildStarterScreens(p.Title, req.Prompt, p.ArtifactKind, p.DeviceType, req.Locale)
+		specs, rawEdges := BuildStarterScreens(p.Title, brief, p.ArtifactKind, p.DeviceType, req.Locale)
 		slugToID := map[string]string{}
 		for i, sp := range specs {
 			sha, err := s.SaveHTMLBlob(sp.HTML)
@@ -427,16 +432,12 @@ func (s *Service) EditScreen(ctx context.Context, protoID, screenID string, req 
 		if llmHTML, ok := s.tryCompleteHTML(ctx, sysPrompt, editPrompt.String()); ok {
 			newHTML, mode = llmHTML, "live_llm"
 			newHTML = preserveTweaksDeclaration(curHTML, newHTML)
+			if strings.TrimSpace(req.Prompt) != "" {
+				diffSummary = strings.TrimSpace(req.Prompt)
+			}
 		} else {
-			// Deterministic offline surgical annotation stamp + prompt reflection so offline workflow stays verifiable.
-			note := strings.TrimSpace(req.Prompt)
-			if note == "" && len(queued) > 0 {
-				note = queued[0].Body
-			}
-			if note != "" {
-				banner := fmt.Sprintf("\n<!-- weft-revision-note: %s -->\n", strings.ReplaceAll(note, "-->", "--"))
-				newHTML = curHTML + banner
-			}
+			newHTML, diffSummary = ApplyOfflineStructuralEdit(curHTML, req.Prompt, queued)
+			newHTML = preserveTweaksDeclaration(curHTML, newHTML)
 		}
 	}
 	if len(queued) > 0 && (mode == "surgical_patch" || mode == "direct_html") {

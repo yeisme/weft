@@ -2,11 +2,11 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 
 /**
  * #29 shared hover/focus preview driver for inline reference chips.
- * Opens after `delayMs` (200ms by default — long enough that a cursor passing through a line of
- * chips does not flicker popovers), closes immediately on leave/blur/`Esc`, and cancels the
- * pending open when the pointer leaves before the delay elapses. Keyboard focus opens at once.
+ * Opens after `delayMs` (420ms by default — deliberate dwell that prevents accidental popovers
+ * when sweeping across chips), exposes `dwelling` + `dwellProgress` for radial progress ring
+ * feedback, closes on leave/blur/`Esc`, and opens immediately on keyboard focus.
  */
-export const HOVER_PREVIEW_DELAY_MS = 200
+export const HOVER_PREVIEW_DELAY_MS = 420
 
 export interface HoverPreviewPlacement {
   top: number
@@ -25,6 +25,10 @@ export interface UseHoverPreviewOptions {
 
 export interface HoverPreviewApi {
   open: boolean
+  /** True while pointer is hovering and the dwell delay has not yet completed. */
+  dwelling: boolean
+  /** Normalized dwell progress in [0, 1] for radial ring feedback. */
+  dwellProgress: number
   placement: HoverPreviewPlacement | null
   /** True once the pointer has entered the preview card itself (keeps it mounted). */
   insidePreview: boolean
@@ -63,7 +67,10 @@ export function useHoverPreview({
 }: UseHoverPreviewOptions): HoverPreviewApi {
   const [placement, setPlacement] = useState<HoverPreviewPlacement | null>(null)
   const [insidePreview, setInsidePreview] = useState(false)
+  const [dwelling, setDwelling] = useState(false)
+  const [dwellProgress, setDwellProgress] = useState(0)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const rafRef = useRef<number | null>(null)
   const focusedRef = useRef(false)
   const hoveringRef = useRef(false)
   const insidePreviewRef = useRef(false)
@@ -73,17 +80,44 @@ export function useHoverPreview({
       clearTimeout(timerRef.current)
       timerRef.current = null
     }
+    if (rafRef.current !== null && typeof cancelAnimationFrame !== 'undefined') {
+      cancelAnimationFrame(rafRef.current)
+      rafRef.current = null
+    }
   }, [])
 
   const scheduleOpen = useCallback(
     (delay: number) => {
       clearTimer()
       if (delay <= 0) {
+        setDwelling(false)
+        setDwellProgress(1)
         setPlacement(computePlacement(anchorRef.current?.getBoundingClientRect() ?? null, width, estimatedHeight))
         return
       }
+      setDwelling(true)
+      setDwellProgress(0)
+      const start = Date.now()
+      if (typeof requestAnimationFrame !== 'undefined') {
+        const tick = () => {
+          const ratio = Math.min(1, (Date.now() - start) / delay)
+          setDwellProgress(ratio)
+          if (ratio < 1 && timerRef.current !== null) {
+            rafRef.current = requestAnimationFrame(tick)
+          } else {
+            rafRef.current = null
+          }
+        }
+        rafRef.current = requestAnimationFrame(tick)
+      }
       timerRef.current = setTimeout(() => {
         timerRef.current = null
+        if (rafRef.current !== null && typeof cancelAnimationFrame !== 'undefined') {
+          cancelAnimationFrame(rafRef.current)
+          rafRef.current = null
+        }
+        setDwelling(false)
+        setDwellProgress(1)
         setPlacement(computePlacement(anchorRef.current?.getBoundingClientRect() ?? null, width, estimatedHeight))
       }, delay)
     },
@@ -98,6 +132,8 @@ export function useHoverPreview({
   const maybeClose = useCallback(() => {
     if (hoveringRef.current || focusedRef.current || insidePreviewRef.current) return
     clearTimer()
+    setDwelling(false)
+    setDwellProgress(0)
     setPlacement(null)
   }, [clearTimer])
 
@@ -107,6 +143,8 @@ export function useHoverPreview({
     insidePreviewRef.current = false
     setInsidePreview(false)
     clearTimer()
+    setDwelling(false)
+    setDwellProgress(0)
     setPlacement(null)
   }, [clearTimer])
 
@@ -124,6 +162,8 @@ export function useHoverPreview({
   if (!enabled) {
     return {
       open: false,
+      dwelling: false,
+      dwellProgress: 0,
       placement: null,
       insidePreview: false,
       anchorProps: { onMouseEnter: () => {}, onMouseLeave: () => {}, onFocus: () => {}, onBlur: () => {} },
@@ -134,6 +174,8 @@ export function useHoverPreview({
 
   return {
     open: placement !== null,
+    dwelling,
+    dwellProgress,
     placement,
     insidePreview,
     anchorProps: {

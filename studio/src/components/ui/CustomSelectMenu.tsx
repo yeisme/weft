@@ -63,10 +63,10 @@ export function CustomSelectMenu({
             }
           : { position: 'fixed', top: 0, left: 0, minWidth: 168 }
       }
-      className={`weft-elevated-surface weft-popover-enter z-[var(--z-nested-popover)] overflow-hidden rounded-[var(--radius-card,14px)] p-1.5 ${menuClassName}`}
+      className={`weft-elevated-surface at-float weft-popover-enter z-[var(--z-nested-popover)] overflow-hidden rounded-[var(--radius-card,14px)] p-1.5 ${menuClassName}`}
     >
       {showSearch && (
-        <div className="mb-1.5 flex items-center gap-1.5 rounded-[var(--radius-control-sm,8px)] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 py-1">
+        <div className="at-well mb-1.5 flex items-center gap-1.5 rounded-[var(--radius-control-sm,8px)] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 py-1">
           <Search className="h-3 w-3 shrink-0 text-[var(--ink-3)]" aria-hidden="true" />
           <input
             type="text"
@@ -98,7 +98,7 @@ export function CustomSelectMenu({
               <div key={`${opt.value}-${idx}`}>
                 {showGroupHeader && (
                   <div
-                    className={`px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-3)] ${
+                    className={`at-kicker px-2.5 pb-1 ${
                       idx > 0 ? 'mt-1.5 border-t border-[var(--line)] pt-2' : 'pt-0.5'
                     }`}
                   >
@@ -121,8 +121,8 @@ export function CustomSelectMenu({
                     isSelected
                       ? 'bg-[var(--bg-active)]/80 font-medium text-[var(--ink)]'
                       : isActive
-                        ? 'bg-[var(--bg-hover)] text-[var(--ink)]'
-                        : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
+                        ? 'bg-[var(--bg-well)] text-[var(--ink)]'
+                        : 'text-[var(--ink-2)] hover:bg-[var(--bg-well)] hover:text-[var(--ink)]'
                   }`}
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-2">

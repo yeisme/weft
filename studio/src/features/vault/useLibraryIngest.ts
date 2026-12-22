@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ingestAsset } from '../../api/endpoints/vault'
+import { formatActionError } from '../../api/errorMessage'
 import type { AssetDTO } from '../../api/types.gen'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
@@ -72,10 +73,10 @@ export function useLibraryIngest({
                 : t('library.importedOne', { title: lastAsset?.title || 'Asset' })
               : t('library.importedMany', { count: files.length }),
         })
-      } catch {
+      } catch (err) {
         pushToast({
           tone: 'error',
-          title: t('common.actionFailed'),
+          ...formatActionError(err, t('common.actionFailed')),
         })
       } finally {
         setUploading(false)
@@ -101,8 +102,8 @@ export function useLibraryIngest({
         } else {
           onIngested()
         }
-      } catch {
-        pushToast({ tone: 'error', title: t('common.actionFailed') })
+      } catch (err) {
+        pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
       } finally {
         setUploading(false)
       }
@@ -123,8 +124,8 @@ export function useLibraryIngest({
           tone: 'success',
           title: t('library.importedOne', { title: res.asset.title || res.asset.id }),
         })
-      } catch {
-        pushToast({ tone: 'error', title: t('common.actionFailed') })
+      } catch (err) {
+        pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
       } finally {
         setUploading(false)
       }

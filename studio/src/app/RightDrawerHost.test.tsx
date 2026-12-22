@@ -5,7 +5,11 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setStudioLocale } from '../i18n'
 import { createStudioQueryClient } from '../state/queryClient'
-import { useUIStore } from '../state/ui'
+import {
+  LEFT_DRAWER_WIDTH_DEFAULT,
+  RIGHT_DRAWER_WIDTH_DEFAULT,
+  useUIStore,
+} from '../state/ui'
 import { useUndoStore } from '../state/undoStore'
 import { LeftDrawerHost } from './LeftDrawerHost'
 import { LeftRail } from './LeftRail'
@@ -14,7 +18,6 @@ import { ThemeSwitcher } from './ThemeSwitcher'
 import { TopQueryBar } from './TopQueryBar'
 
 beforeEach(() => {
-  vi.useFakeTimers()
   localStorage.clear()
   setStudioLocale('zh-CN')
   useUndoStore.getState().clear()
@@ -22,11 +25,13 @@ beforeEach(() => {
     theme: 'light',
     sidebarCollapsed: false,
     leftDrawerPeeking: false,
+    leftDrawerWidth: LEFT_DRAWER_WIDTH_DEFAULT,
     cardScale: 'md',
     viewMode: 'justified',
     inspectorOpen: false,
     rightDrawerMode: 'collapsed',
     rightDrawerPeeking: false,
+    rightDrawerWidth: RIGHT_DRAWER_WIDTH_DEFAULT,
     inspectorTab: 'ai',
     aiDockTab: 'thread',
     selectedAssetId: null,
@@ -43,16 +48,15 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
-  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
-function renderRightDrawer() {
+function renderRightDrawer(route = '/library', isLibraryRoute = true) {
   const qc = createStudioQueryClient()
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={['/library']}>
-        <RightDrawerHost isLibraryRoute={true} urlParams={{}} />
+      <MemoryRouter initialEntries={[route]}>
+        <RightDrawerHost isLibraryRoute={isLibraryRoute} urlParams={{}} />
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -69,205 +73,157 @@ function renderLeftDrawer() {
   )
 }
 
-describe('RightDrawerHost macOS floating glass hover-peek & pinned card state machine', () => {
-  it('opens true floating glass peek drawer after 120ms hover and retracts after 260ms leave', () => {
+describe('RightDrawerHost unified docked rail & free drag-resize (single top-bar toggle, zero floating edge handles)', () => {
+  it('renders nothing inside the main canvas when collapsed and expands cleanly via shortcut or top bar', () => {
     renderRightDrawer()
 
     expect(screen.queryByTestId('right-inspector')).not.toBeInTheDocument()
-    expect(screen.getByTestId('right-edge-zone')).toBeInTheDocument()
-    expect(screen.getByTestId('right-edge-handle')).toBeInTheDocument()
-
-    fireEvent.mouseEnter(screen.getByTestId('right-edge-zone'))
-    act(() => {
-      vi.advanceTimersByTime(100)
-    })
     expect(screen.queryByTestId('right-inspector-peek')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('right-edge-zone')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('right-edge-handle')).not.toBeInTheDocument()
 
-    act(() => {
-      vi.advanceTimersByTime(30)
-    })
-    const peek = screen.getByTestId('right-inspector-peek')
-    expect(peek).toBeInTheDocument()
-    expect(peek.className).toContain('bg-[var(--bg-surface)]')
-    expect(peek.className).toContain('rounded-[18px]')
-
-    fireEvent.mouseLeave(peek)
-    act(() => {
-      vi.advanceTimersByTime(220)
-    })
-    expect(screen.getByTestId('right-inspector-peek')).toBeInTheDocument()
-
-    act(() => {
-      vi.advanceTimersByTime(60)
-    })
-    expect(screen.queryByTestId('right-inspector-peek')).not.toBeInTheDocument()
-  })
-
-  it('locks peek drawer open while input is focused or agent is streaming', () => {
-    renderRightDrawer()
-
-    fireEvent.click(screen.getByTestId('right-edge-handle'))
-    const peek = screen.getByTestId('right-inspector-peek')
-
-    const tabBtn = screen.getByTestId('inspector-tab-ai')
-    fireEvent.focus(tabBtn)
-    fireEvent.mouseLeave(peek)
-    act(() => {
-      vi.advanceTimersByTime(400)
-    })
-    expect(screen.getByTestId('right-inspector-peek')).toBeInTheDocument()
-
-    act(() => {
-      useUIStore.getState().setAgentStreaming(true)
-    })
-    fireEvent.blur(tabBtn)
-    act(() => {
-      vi.advanceTimersByTime(400)
-    })
-    expect(screen.getByTestId('right-inspector-peek')).toBeInTheDocument()
-
-    act(() => {
-      useUIStore.getState().setAgentStreaming(false)
-    })
-    act(() => {
-      vi.advanceTimersByTime(300)
-    })
-    expect(screen.queryByTestId('right-inspector-peek')).not.toBeInTheDocument()
-  })
-
-  it('snaps cleanly between peek glass card, pinned 320px macOS stage card, and collapsed modes', () => {
-    renderRightDrawer()
-
-    fireEvent.click(screen.getByTestId('right-edge-handle'))
-    expect(screen.getByTestId('right-inspector-peek')).toBeInTheDocument()
-
-    const peek = screen.getByTestId('right-inspector-peek')
-    const peekHeaderActions = screen.getByTestId('right-drawer-pin-btn').parentElement!
-    expect(within(peekHeaderActions).getAllByRole('button')).toHaveLength(2) // Wide toggle + Pin
-    expect(screen.getByTestId('right-drawer-wide-toggle')).toBeInTheDocument()
-    expect(within(peek).queryByRole('button', { name: '关闭' })).toBeNull()
-    fireEvent.click(screen.getByTestId('right-drawer-pin-btn'))
+    // Cmd/Ctrl+. expands the full docked rail
+    fireEvent.keyDown(window, { key: '.', metaKey: true })
     expect(useUIStore.getState().rightDrawerMode).toBe('pinned')
-    expect(screen.getByTestId('right-inspector')).toBeInTheDocument()
-    expect(screen.queryByTestId('right-inspector-peek')).not.toBeInTheDocument()
+    expect(useUIStore.getState().inspectorOpen).toBe(true)
 
+    const rail = screen.getByTestId('right-inspector')
+    expect(rail).toBeInTheDocument()
+    expect(rail).toHaveStyle({ width: '340px' })
+    expect(screen.getByTestId('right-drawer-header')).toHaveClass('h-[44px]')
+
+    // Wide Mode toggle is completely gone; only the single collapse control remains
+    expect(screen.queryByTestId('right-drawer-wide-toggle')).toBeNull()
     expect(screen.queryByTestId('right-drawer-pin-btn')).toBeNull()
-    expect(within(screen.getByTestId('right-drawer-collapse-btn').parentElement!).getAllByRole('button')).toHaveLength(2)
+    const actionsWrap = screen.getByTestId('right-drawer-collapse-btn').parentElement!
+    expect(within(actionsWrap).getAllByRole('button')).toHaveLength(1)
+
     fireEvent.click(screen.getByTestId('right-drawer-collapse-btn'))
     expect(useUIStore.getState().rightDrawerMode).toBe('collapsed')
+    expect(useUIStore.getState().inspectorOpen).toBe(false)
     expect(screen.queryByTestId('right-inspector')).not.toBeInTheDocument()
-    expect(screen.getByTestId('right-edge-handle')).toBeInTheDocument()
+    expect(screen.queryByTestId('right-edge-handle')).not.toBeInTheDocument()
   })
 
-  it('supports drag resize (320-680px), keyboard resize, double-click reset, and 560px wide toggle on pinned & peek drawers', () => {
+  it('supports free drag resize (280-680px), keyboard resize, double-click reset, and remembers width across collapse', () => {
     Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
     renderRightDrawer()
 
-    // Peek drawer: wide toggle & resizer
-    fireEvent.click(screen.getByTestId('right-edge-handle'))
-    const peek = screen.getByTestId('right-inspector-peek')
-    expect(peek).toHaveStyle({ width: '360px' })
-    expect(screen.getByTestId('right-drawer-resizer')).toHaveAttribute('role', 'separator')
-
-    fireEvent.click(screen.getByTestId('right-drawer-wide-toggle'))
-    expect(useUIStore.getState().rightDrawerWidth).toBe(560)
-    expect(localStorage.getItem('weft-right-drawer-width')).toBe('560')
-    expect(peek).toHaveStyle({ width: '560px' })
-
-    fireEvent.click(screen.getByTestId('right-drawer-wide-toggle'))
-    expect(useUIStore.getState().rightDrawerWidth).toBe(360)
-
-    // Pin and test pointer drag, keyboard ArrowLeft/Right, and double-click reset
-    fireEvent.click(screen.getByTestId('right-drawer-pin-btn'))
-    const pinned = screen.getByTestId('right-inspector')
+    fireEvent.keyDown(window, { key: '.', metaKey: true })
+    const rail = screen.getByTestId('right-inspector')
     const resizer = screen.getByTestId('right-drawer-resizer')
+    expect(resizer).toHaveAttribute('role', 'separator')
+    expect(resizer).toHaveAttribute('aria-valuemin', '280')
+    expect(rail).toHaveStyle({ width: '340px' })
 
+    // Drag wider
     fireEvent.pointerDown(resizer, { button: 0, clientX: 1000 })
-    expect(pinned).toHaveAttribute('data-resizing', 'true')
-    fireEvent.pointerMove(window, { clientX: 850 })
+    expect(rail).toHaveAttribute('data-resizing', 'true')
+    fireEvent.pointerMove(window, { clientX: 830 })
     expect(useUIStore.getState().rightDrawerWidth).toBe(510)
-    expect(pinned).toHaveStyle({ width: '510px' })
+    expect(localStorage.getItem('weft-right-drawer-width')).toBe('510')
+    expect(rail).toHaveStyle({ width: '510px' })
     fireEvent.pointerUp(window)
-    expect(pinned).not.toHaveAttribute('data-resizing')
+    expect(rail).not.toHaveAttribute('data-resizing')
 
+    // Drag narrower down to 280px min clamp
+    fireEvent.pointerDown(resizer, { button: 0, clientX: 900 })
+    fireEvent.pointerMove(window, { clientX: 1300 })
+    expect(useUIStore.getState().rightDrawerWidth).toBe(280)
+    expect(rail).toHaveStyle({ width: '280px' })
+    fireEvent.pointerUp(window)
+
+    // Keyboard resize
     fireEvent.keyDown(resizer, { key: 'ArrowLeft' })
-    expect(useUIStore.getState().rightDrawerWidth).toBe(534)
+    expect(useUIStore.getState().rightDrawerWidth).toBe(304)
     fireEvent.keyDown(resizer, { key: 'ArrowRight' })
-    expect(useUIStore.getState().rightDrawerWidth).toBe(510)
+    expect(useUIStore.getState().rightDrawerWidth).toBe(280)
 
-    fireEvent.doubleClick(resizer)
-    expect(useUIStore.getState().rightDrawerWidth).toBe(360)
+    // Collapse & re-expand remembers 280px width
+    fireEvent.click(screen.getByTestId('right-drawer-collapse-btn'))
+    fireEvent.keyDown(window, { key: '.', metaKey: true })
+    expect(screen.getByTestId('right-inspector')).toHaveStyle({ width: '280px' })
+
+    // Double-click resets to 340px default
+    fireEvent.doubleClick(screen.getByTestId('right-drawer-resizer'))
+    expect(useUIStore.getState().rightDrawerWidth).toBe(340)
+    expect(localStorage.getItem('weft-right-drawer-width')).toBe('340')
   })
 
-  it('keeps peek drawer open when triggered programmatically (e.g. Backlinks pill) without hovering it', () => {
+  it('expands docked rail directly when triggered programmatically via setInspectorTab or revealAiDrawer', () => {
     renderRightDrawer()
     act(() => {
       useUIStore.getState().setInspectorTab('details')
     })
-    expect(screen.getByTestId('right-inspector-peek')).toBeInTheDocument()
+    expect(screen.getByTestId('right-inspector')).toBeInTheDocument()
+    expect(useUIStore.getState().rightDrawerMode).toBe('pinned')
+    expect(useUIStore.getState().inspectorOpen).toBe(true)
+
     act(() => {
-      vi.advanceTimersByTime(500)
+      useUIStore.getState().setRightDrawerMode('collapsed')
     })
-    expect(screen.getByTestId('right-inspector-peek')).toBeInTheDocument()
+    expect(screen.queryByTestId('right-inspector')).not.toBeInTheDocument()
+
+    act(() => {
+      useUIStore.getState().revealAiDrawer('thread')
+    })
+    expect(screen.getByTestId('right-inspector')).toBeInTheDocument()
+    expect(useUIStore.getState().inspectorTab).toBe('ai')
+    expect(useUIStore.getState().rightDrawerMode).toBe('pinned')
   })
 })
 
-describe('Symmetrical LeftDrawerHost, LeftRail Search item, TopQueryBar Spotlight & UndoHistory', () => {
-  it('disappears 100% when collapsed, reveals floating glass drawer on 120ms hover, and pins with 1 click', () => {
-    useUIStore.setState({ sidebarCollapsed: true, leftDrawerPeeking: false })
+describe('Symmetrical LeftDrawerHost drag-resize, collapse/expand, LeftRail Search & TopQueryBar', () => {
+  it('supports free drag resize (180-340px), keyboard resize, double-click reset, and click-to-expand collapse', () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true })
     renderLeftDrawer()
 
-    expect(screen.queryByTestId('left-rail')).not.toBeInTheDocument()
-    const zone = screen.getByTestId('left-edge-zone')
-    const handle = screen.getByTestId('left-edge-handle')
-    expect(zone.className).toContain('w-[6px]')
-    expect(zone.className).toContain('top-[62px]')
-    expect(handle.className).toContain('w-[18px]')
-    expect(handle.className).toContain('h-[36px]')
-    expect(handle.className).toContain('top-[68px]')
-    expect(handle.className).not.toContain('top-1/2')
-    expect(handle).toHaveAttribute('aria-label', '悬停或点击展开左侧导航')
+    const rail = screen.getByTestId('left-rail')
+    expect(rail).toHaveStyle({ width: '216px' })
+    expect(screen.getByTestId('left-rail-header')).toHaveClass('h-[44px]')
 
-    fireEvent.mouseEnter(zone)
-    act(() => {
-      vi.advanceTimersByTime(100)
-    })
-    expect(screen.queryByTestId('left-drawer-peek')).not.toBeInTheDocument()
+    const resizer = screen.getByTestId('left-drawer-resizer')
+    expect(resizer).toHaveAttribute('role', 'separator')
+    expect(resizer).toHaveAttribute('aria-valuemin', '180')
+    expect(resizer).toHaveAttribute('aria-valuemax', '340')
 
-    act(() => {
-      vi.advanceTimersByTime(30)
-    })
-    const peek = screen.getByTestId('left-drawer-peek')
-    expect(peek).toBeInTheDocument()
-    expect(peek.className).toContain('top-[62px]')
-    expect(peek.className).toContain('bg-[var(--bg-surface)]')
-    expect(peek.className).toContain('w-[232px]')
-    expect(peek.className).toContain('rounded-[18px]')
+    // Drag wider
+    fireEvent.pointerDown(resizer, { button: 0, clientX: 216 })
+    expect(rail).toHaveAttribute('data-resizing', 'true')
+    fireEvent.pointerMove(window, { clientX: 296 })
+    expect(useUIStore.getState().leftDrawerWidth).toBe(296)
+    expect(localStorage.getItem('weft-left-drawer-width')).toBe('296')
+    expect(rail).toHaveStyle({ width: '296px' })
+    fireEvent.pointerUp(window)
+    expect(rail).not.toHaveAttribute('data-resizing')
 
-    // Focus inside peek locks drawer open
-    const pinBtn = screen.getByTestId('left-drawer-pin-btn')
-    fireEvent.focus(pinBtn)
-    fireEvent.mouseLeave(peek)
-    act(() => {
-      vi.advanceTimersByTime(350)
-    })
-    expect(screen.getByTestId('left-drawer-peek')).toBeInTheDocument()
+    // Keyboard resize & clamp
+    fireEvent.keyDown(resizer, { key: 'ArrowRight' })
+    expect(useUIStore.getState().leftDrawerWidth).toBe(320)
+    fireEvent.keyDown(resizer, { key: 'ArrowLeft' })
+    expect(useUIStore.getState().leftDrawerWidth).toBe(296)
 
-    // 1-click Pin snaps back to pinned LeftRail
-    const header = screen.getByTestId('left-drawer-pin-btn').parentElement!
-    expect(within(header).getAllByRole('button')).toHaveLength(2) // Language and pin.
-    expect(within(header).queryByRole('button', { name: '关闭' })).toBeNull()
-    fireEvent.click(screen.getByTestId('left-drawer-pin-btn'))
-    expect(useUIStore.getState().sidebarCollapsed).toBe(false)
-    expect(screen.queryByTestId('left-drawer-peek')).not.toBeInTheDocument()
-    expect(screen.getByTestId('left-rail')).toBeInTheDocument()
-    expect(within(screen.getByTestId('left-rail-collapse-btn').parentElement!).getAllByRole('button')).toHaveLength(2)
+    // Collapse removes LeftRail cleanly without spawning any floating edge handle in the canvas
     fireEvent.click(screen.getByTestId('left-rail-collapse-btn'))
-    expect(screen.getByTestId('left-edge-handle')).toBeInTheDocument()
+    expect(useUIStore.getState().sidebarCollapsed).toBe(true)
+    expect(screen.queryByTestId('left-rail')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('left-drawer-peek')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('left-edge-handle')).not.toBeInTheDocument()
+
+    // Re-expand remembers 296px width
+    act(() => {
+      useUIStore.getState().setSidebarCollapsed(false)
+    })
+    expect(useUIStore.getState().sidebarCollapsed).toBe(false)
+    expect(screen.getByTestId('left-rail')).toHaveStyle({ width: '296px' })
+
+    // Double-click resets to 216px default
+    fireEvent.doubleClick(screen.getByTestId('left-drawer-resizer'))
+    expect(useUIStore.getState().leftDrawerWidth).toBe(216)
+    expect(localStorage.getItem('weft-left-drawer-width')).toBe('216')
   })
 
-  it('includes dedicated Global Search item in LeftRail and deduplicates Untagged row', async () => {
-    vi.useRealTimers()
+  it('includes dedicated Prototypes/Playbook items in LeftRail and deduplicates Untagged row', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
       if (url.includes('/collections')) {
@@ -323,7 +279,6 @@ describe('Symmetrical LeftDrawerHost, LeftRail Search item, TopQueryBar Spotligh
   })
 
   it('shows Spotlight instant preview popover & UndoHistoryPopover inside TopQueryBar', async () => {
-    vi.useRealTimers()
     const undoFn = vi.fn()
     const redoFn = vi.fn()
     useUndoStore.getState().push({ label: '调整卡片坐标', undo: undoFn, redo: redoFn })
@@ -369,7 +324,6 @@ describe('Symmetrical LeftDrawerHost, LeftRail Search item, TopQueryBar Spotligh
       </QueryClientProvider>,
     )
 
-    // UndoHistoryPopover opens and shows pushed action
     fireEvent.click(screen.getByTestId('undo-history-trigger'))
     const undoPop = screen.getByTestId('undo-history-popover')
     expect(undoPop).toBeInTheDocument()
@@ -379,7 +333,6 @@ describe('Symmetrical LeftDrawerHost, LeftRail Search item, TopQueryBar Spotligh
       expect(undoFn).toHaveBeenCalledTimes(1)
     })
 
-    // Spotlight preview popover portals to document.body, fetches top hits, and navigates to /search
     const input = screen.getByTestId('sooty-query-input')
     expect(input.className).toContain('weft-bare-input')
     const topBar = screen.getByTestId('top-query-bar')
@@ -397,8 +350,7 @@ describe('Symmetrical LeftDrawerHost, LeftRail Search item, TopQueryBar Spotligh
     expect(screen.getByTestId('search-route-landed')).toBeInTheDocument()
   })
 
-  it('shows 1-click TopQueryBar restore buttons only when sidebars are collapsed and pins on click', () => {
-    vi.useRealTimers()
+  it('shows 1-click TopQueryBar restore buttons only when sidebars are collapsed and expands on click', () => {
     const qc = createStudioQueryClient()
     const inputRef = createRef<HTMLInputElement>()
     useUIStore.setState({ sidebarCollapsed: false, rightDrawerMode: 'collapsed', inspectorOpen: false })
@@ -411,7 +363,6 @@ describe('Symmetrical LeftDrawerHost, LeftRail Search item, TopQueryBar Spotligh
       </QueryClientProvider>,
     )
 
-    // Left rail is pinned initially -> no left expand button; right drawer is collapsed -> top-expand-right-btn shown
     expect(screen.queryByTestId('top-expand-left-btn')).toBeNull()
     const expandRight = screen.getByTestId('top-expand-right-btn')
     fireEvent.click(expandRight)
@@ -419,7 +370,6 @@ describe('Symmetrical LeftDrawerHost, LeftRail Search item, TopQueryBar Spotligh
     expect(useUIStore.getState().inspectorTab).toBe('ai')
     expect(screen.queryByTestId('top-expand-right-btn')).toBeNull()
 
-    // Collapsing left sidebar reveals top-expand-left-btn right in the top bar
     act(() => {
       useUIStore.getState().setSidebarCollapsed(true)
     })

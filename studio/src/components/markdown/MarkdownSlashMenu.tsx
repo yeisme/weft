@@ -195,7 +195,7 @@ export function MarkdownSlashMenu({
       data-testid="markdown-slash-menu"
       onMouseDown={(e) => e.preventDefault()}
       style={{ top: pos.top, left: pos.left, width: pos.width }}
-      className="fixed z-[70] rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-2 shadow-[var(--shadow-float)]"
+      className="weft-editor-float at-float fixed z-[70] rounded-[14px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-2 shadow-[var(--shadow-float)]"
     >
       {bookmarkPicking ? (
         <BookmarkPicker

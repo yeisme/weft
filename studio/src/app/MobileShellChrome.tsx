@@ -16,7 +16,7 @@ export function MobileMenuButton() {
       data-testid="mobile-menu-btn"
       aria-label={t('openMenu')}
       onClick={() => openDrawer(true)}
-      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors active:scale-95 hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] weft-mobile-target"
     >
       <Menu className="h-5 w-5" />
     </button>
@@ -63,20 +63,20 @@ function MobileNavDrawer() {
         aria-label={t('close')}
         tabIndex={-1}
         onClick={close}
-        className="absolute inset-0 bg-black/40"
+        className="absolute inset-0 bg-black/35 backdrop-blur-[6px] transition-opacity"
       />
       <aside
         role="dialog"
         aria-modal="true"
         aria-label={t('menu')}
-        className="music-drawer-enter absolute inset-y-0 left-0 w-[min(86vw,320px)] overflow-hidden bg-[var(--bg-surface)] pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] shadow-[var(--shadow-float)]"
+        className="music-drawer-enter absolute inset-y-0 left-0 w-[min(86vw,320px)] overflow-hidden rounded-r-2xl border-r border-[var(--line)] bg-[var(--bg-surface)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)] shadow-[var(--shadow-float)]"
       >
         <button
           type="button"
           data-testid="mobile-nav-close-btn"
           aria-label={t('close')}
           onClick={close}
-          className="absolute right-2 top-[calc(env(safe-area-inset-top)+0.5rem)] z-10 flex h-11 w-11 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+          className="absolute right-2 top-[calc(env(safe-area-inset-top)+0.5rem)] z-10 flex h-11 w-11 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors active:scale-95 hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] weft-mobile-target"
         >
           <X className="h-4 w-4" />
         </button>

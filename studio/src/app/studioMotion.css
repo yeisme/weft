@@ -1,0 +1,233 @@
+/* Paper and reflected light stay still. Only the fixed chrome samples its backdrop. */
+@media screen and (forced-colors: none) {
+  [data-weft-shell] {
+    background-image:
+      var(--grain-url),
+      radial-gradient(ellipse 55% 65% at 12% 0%, color-mix(in srgb, var(--chart-1) 14%, transparent), transparent),
+      radial-gradient(ellipse 60% 80% at 100% 96%, color-mix(in srgb, var(--chart-2) 12%, transparent), transparent);
+  }
+
+  .weft-canvas {
+    background-image:
+      var(--grain-url),
+      radial-gradient(ellipse 80% 48% at 6% 0%, color-mix(in srgb, var(--chart-3) 4%, transparent), transparent),
+      radial-gradient(ellipse 58% 60% at 96% 94%, color-mix(in srgb, var(--chart-2) 3%, transparent), transparent);
+    background-size: 160px 160px, auto, auto;
+  }
+
+  .weft-header,
+  .weft-rail {
+    position: relative;
+    background-color: var(--bg-glass);
+    -webkit-backdrop-filter: blur(18px) saturate(1.15);
+    backdrop-filter: blur(18px) saturate(1.15);
+    box-shadow: var(--specular-top), var(--shadow-card);
+  }
+
+  .weft-header {
+    background-image: linear-gradient(112deg, var(--bg-well), transparent 36%, var(--signal-bg) 145%);
+  }
+
+  .weft-rail {
+    background-color: color-mix(in srgb, var(--bg-rail) 76%, transparent);
+    box-shadow: var(--specular-top), var(--shadow-stage);
+  }
+
+  .weft-header::before,
+  .weft-rail::before,
+  .weft-spotlight > span {
+    position: absolute;
+    content: '';
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    padding: 1px;
+    mask: linear-gradient(white 0 0) content-box, linear-gradient(white 0 0);
+    mask-composite: exclude;
+  }
+
+  .weft-header::before,
+  .weft-rail::before {
+    background: linear-gradient(162deg, rgb(255 255 255 / 36%), transparent 40%, var(--line));
+  }
+}
+
+/* The routed components mount after Suspense resolves. No keys on the outlet or its scrollers. */
+@keyframes weft-reveal {
+  from { opacity: 0; transform: translateY(8px); filter: blur(4px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+
+@keyframes weft-arrange {
+  from { transform: translate(var(--from-x), var(--from-y)); }
+  to { transform: translate(0, 0); }
+}
+
+@keyframes weft-glint {
+  from { transform: translateX(-85%); opacity: 0; }
+  22% { opacity: 1; }
+  to { transform: translateX(85%); opacity: 0; }
+}
+
+.weft-card-interactive:has(> .weft-spotlight),
+.weft-entry {
+  position: relative;
+}
+
+/* The transparent tile surface owns selection. Nested media controls keep their own hits. */
+.weft-tile-preview :is(button, a, [role="slider"], .weft-flip-back) {
+  pointer-events: auto;
+}
+
+/* Paint the inset focus ring above the preview without intercepting its buttons. */
+.weft-card-interactive > [role="button"]:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-card-overlay);
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow: inherit;
+}
+
+.weft-spotlight,
+.weft-entry::before,
+.weft-entry-arrow {
+  pointer-events: none;
+  opacity: 0;
+}
+
+.weft-spotlight {
+  position: absolute;
+  z-index: var(--z-card-overlay);
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.weft-entry::before {
+  content: '';
+  position: absolute;
+  inset: 22% auto 22% 1px;
+  width: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--signal);
+}
+
+.weft-entry:is(:focus-visible, :has(:focus-visible))::before,
+.weft-entry:focus-visible .weft-entry-arrow {
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .weft-entry:hover::before,
+  .weft-entry:hover .weft-entry-arrow {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  :root:not([data-reduced-motion="true"]) {
+    .weft-arrange {
+      animation: weft-arrange var(--dur-popover) var(--ease-spring);
+    }
+
+    .weft-reveal,
+    .weft-reveal-body {
+      animation: weft-reveal var(--dur-drawer) var(--ease-spring) backwards;
+    }
+
+    .weft-reveal-body {
+      animation-delay: calc(var(--dur-micro) / 3);
+    }
+
+    .weft-entry::before,
+    .weft-entry-arrow,
+    .weft-button:not(.weft-magnetic),
+    .weft-magnetic-face {
+      transition: transform var(--dur-popover) var(--ease-spring), opacity var(--dur-micro) var(--ease-spring);
+    }
+
+    .weft-button:not(.weft-magnetic):enabled:active {
+      transform: scale(0.98);
+    }
+
+    .weft-magnetic:enabled:active > .weft-magnetic-face {
+      transform: scale(0.97);
+      transition-duration: var(--dur-micro);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .weft-entry::before { transform: scaleY(0.4); }
+      .weft-entry:is(:hover, :focus-visible, :has(:focus-visible))::before { transform: scaleY(1); }
+      .weft-entry-arrow { transform: translateX(-4px); }
+      .weft-entry:is(:hover, :focus-visible) .weft-entry-arrow { transform: translateX(0); }
+
+      .weft-magnetic-face {
+        --glint: color-mix(in srgb, var(--accent-fg) 24%, transparent);
+      }
+
+      .weft-magnetic[data-tracking]:enabled:not(:active) > .weft-magnetic-face {
+        transform: translate(calc(var(--pointer-x) * 2.5px), calc(var(--pointer-y) * 1.5px));
+      }
+
+      .weft-magnetic[data-tracking]:enabled > .weft-magnetic-face::after,
+      [data-tracking] > .weft-spotlight::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: linear-gradient(112deg, transparent 39%, var(--glint) 50%, transparent 61%);
+        animation: weft-glint var(--dur-sheet) var(--ease-spring) backwards;
+        opacity: 0;
+      }
+
+      .weft-card-interactive[data-tracking] {
+        transform: perspective(900px) translateY(-2px)
+          rotateX(calc(var(--pointer-y) * -2deg)) rotateY(calc(var(--pointer-x) * 2deg));
+      }
+
+      .weft-tile-media {
+        transition: transform var(--dur-drawer) var(--ease-spring);
+      }
+      [data-tracking] .weft-tile-media { transform: scale(1.03); }
+      [data-tracking] .weft-paper-corner { transform: scale(1.2); }
+
+      [data-tracking] .weft-pulse-arrow { transform: translate(2px, -2px); }
+      .weft-pulse-arrow,
+      .weft-paper-corner,
+      .weft-depth {
+        transition: transform var(--dur-popover) var(--ease-spring);
+      }
+
+      [data-tracking] .weft-depth {
+        transform: translate(calc(var(--pointer-x) * 2px), calc(var(--pointer-y) * 2px));
+      }
+
+      .weft-spotlight {
+        --glint: rgb(255 255 255 / 13%);
+        transition: opacity var(--dur-popover) var(--ease-spring);
+      }
+
+      [data-tracking] > .weft-spotlight {
+        opacity: 1;
+      }
+
+      /* Translate two small, fixed gradients instead of repainting a card-sized gradient per move. */
+      [data-tracking] > .weft-spotlight::before,
+      [data-tracking] > .weft-spotlight > span::before {
+        position: absolute;
+        content: '';
+        inset: 0 auto auto 0;
+        width: 320px;
+        height: 320px;
+        transform: translate(calc(var(--mouse-x, 0px) - 50%), calc(var(--mouse-y, 0px) - 50%));
+        background: radial-gradient(closest-side, color-mix(in srgb, var(--chart-3) 10%, transparent), transparent);
+      }
+
+      [data-tracking] > .weft-spotlight > span::before {
+        background: radial-gradient(closest-side, color-mix(in srgb, var(--chart-3) 82%, var(--ink)), transparent);
+      }
+    }
+  }
+}

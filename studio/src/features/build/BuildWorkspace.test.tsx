@@ -18,6 +18,9 @@ import { useUIStore } from '../../state/ui'
 import { useUndoStore } from '../../state/undoStore'
 import { PackAuditRing } from '../monetize/PackAuditRing'
 import { AssetInspector } from '../vault/AssetInspector'
+import { BookmarkCard } from '../vault/BookmarkCard'
+import { CodeStageCard } from '../vault/CodeStageCard'
+import { PaperNoteCard } from '../vault/PaperNoteCard'
 import { insertIntoBuildDocument } from './buildDocInsert'
 import { BuildDocumentInspector } from './BuildDocumentInspector'
 import { BuildPage } from './BuildPage'
@@ -1200,7 +1203,7 @@ function classesOf(id: string): string[] {
 }
 
 describe('Build header · mobile (<768px) collision fix & responsive density', () => {
-  it('composes the mode pill as `hidden md:inline-flex` with no bare `inline-flex` that would defeat `hidden` on phones', async () => {
+  it('composes the mode pill as `hidden md:@min-[560px]:inline-flex` with no bare `inline-flex` that would defeat `hidden` on phones', async () => {
     mockProjectApi([])
     renderBuildPage()
     await waitFor(() => expect(screen.getByTestId('build-mode-track')).toBeInTheDocument())
@@ -1209,7 +1212,8 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
     // The bug: `TRACK` carried a bare `inline-flex`, so the class list read `hidden md:inline-flex inline-flex`
     // and the pill leaked onto 390px phones, colliding with the project switcher.
     expect(track).toContain('hidden')
-    expect(track).toContain('md:inline-flex')
+    // `md:` keeps phones on the `⋯` menu; the container variant drops the pill into `⋯` when the header is narrow.
+    expect(track).toContain('md:@min-[560px]:inline-flex')
     expect(track).not.toContain('inline-flex')
 
     // Track shell (height / well / radius) is still applied — only the display utility moved out.
@@ -1283,9 +1287,10 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
     expect(trigger).not.toContain('md:w-auto')
     expect(trigger).not.toContain('md:max-w-[300px]')
 
-    // The lead slot keeps the 168px cap, and every wrapper between it and the trigger may shrink.
+    // The lead slot keeps the 168px cap (it stops flexing once the header is >= 560px wide, so a narrow
+    // header lets it shrink instead of pushing `⋯` out), and every wrapper between it and the trigger may shrink.
     const lead = classesOf('build-header-lead')
-    expect(lead).toEqual(expect.arrayContaining(['min-w-0', 'md:flex-none', 'md:max-w-[168px]']))
+    expect(lead).toEqual(expect.arrayContaining(['min-w-0', '@min-[560px]:flex-none', 'md:max-w-[168px]']))
     const root = screen.getByTestId('build-project-switcher-trigger').parentElement!
     expect(root.className.split(/\s+/)).toEqual(
       expect.arrayContaining(['relative', 'w-full', 'min-w-0']),
@@ -1390,62 +1395,41 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
     expect(container.querySelector('img[data-testid="build-cover-image"]')).toBeNull()
   })
 
-  it('status bar is a full-width hairline footer on phones and the floating bottom-right pill on desktop', async () => {
+  it('anchors the status bar as an integrated metadata row beneath the header with generous bottom clearance above FloatingAgentBar', async () => {
     mockProjectApi([])
     renderBuildPage()
     await waitFor(() => expect(screen.getByTestId('md-status-bar')).toBeInTheDocument())
 
     const bar = classesOf('md-status-bar')
-    // Phones: in flex flow, full width, hairline top border, quiet surface, never covering the document.
-    for (const cls of [
-      'w-full',
-      'justify-between',
-      'shrink-0',
-      'border-t',
-      'border-[var(--line)]',
-      'bg-[var(--bg-surface)]/95',
-      'px-3',
-      'py-1.5',
-    ]) {
+    // Integrated in document flow beneath the header — never floats at the bottom edge over FloatingAgentBar.
+    for (const cls of ['flex', 'w-full', 'flex-wrap', 'items-center', 'border-b', 'py-1.5']) {
       expect(bar, cls).toContain(cls)
     }
-    expect(bar).not.toContain('border')
-    expect(bar).not.toContain('rounded-full')
-    expect(bar).not.toContain('self-end')
-    expect(bar).not.toContain('mx-3')
     expect(bar).not.toContain('absolute')
-    // Desktop: the pill returns, anchored bottom-right cleanly above the centered floating agent bar.
-    for (const cls of [
-      'md:w-fit',
-      'md:rounded-full',
-      'md:border',
-      'md:px-1.5',
-      'md:py-0.5',
-      'md:shadow-xs',
-      'md:backdrop-blur-sm',
-      'md:absolute',
-      'md:right-4',
-      'md:bottom-[4.5rem]',
-    ]) {
-      expect(bar, cls).toContain(cls)
-    }
+    expect(bar).not.toContain('md:absolute')
+    expect(bar).not.toContain('md:bottom-[4.5rem]')
 
-    // M19: the unified document scroll region (cover + editor) sits directly above the status bar in the
-    // flex column and owns scrolling; the live editor flows at natural height inside it (`.weft-doc-flow`).
     const pane = screen.getByTestId('build-live-pane')
     const scroll = screen.getByTestId('build-doc-scroll')
+    const docHeader = screen.getByTestId('build-doc-header')
     const editor = screen.getByTestId('live-markdown-editor')
+    const barEl = screen.getByTestId('md-status-bar')
     expect(pane.contains(scroll)).toBe(true)
     expect(scroll.contains(editor)).toBe(true)
-    expect(pane.contains(screen.getByTestId('md-status-bar'))).toBe(true)
+    expect(scroll.contains(barEl)).toBe(true)
     expect(
-      scroll.compareDocumentPosition(screen.getByTestId('md-status-bar')) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      docHeader.compareDocumentPosition(barEl) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
+    expect(
+      barEl.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+
     const scrollCls = scroll.className.split(/\s+/)
-    for (const cls of ['min-h-0', 'flex-1', 'overflow-y-auto'])
+    for (const cls of ['min-h-0', 'flex-1', 'overflow-y-auto', 'scroll-pb-40']) {
       expect(scrollCls, cls).toContain(cls)
+    }
     expect(editor.className.split(/\s+/)).toContain('weft-doc-flow')
+    expect(editor.querySelector('.weft-doc-measure')?.className.split(/\s+/)).toContain('pb-40')
     expect(pane.className.split(/\s+/)).toEqual(
       expect.arrayContaining(['flex-col', 'md:flex-row', 'min-h-0', 'flex-1']),
     )
@@ -1773,7 +1757,7 @@ describe('M19 Document tab · properties, linked assets and the status-bar entry
     expect(screen.getByTestId('build-doc-assets-open')).toBeDisabled()
   })
 
-  it('opens the Document tab from the status-bar backlinks count and toggles it off again (collapsed → peek)', async () => {
+  it('opens the Document tab from the status-bar backlinks count and toggles it off again (collapsed → docked)', async () => {
     mockProjectApi([], backlinksRoute)
     // as if the Agent tab was used last: the entry point must switch to the Document tab
     useUIStore.setState({ inspectorTab: 'ai' })
@@ -1785,15 +1769,19 @@ describe('M19 Document tab · properties, linked assets and the status-bar entry
     fireEvent.click(toggle)
     expect(useUIStore.getState()).toMatchObject({
       inspectorTab: 'details',
-      rightDrawerPeeking: true,
+      rightDrawerMode: 'pinned',
+      inspectorOpen: true,
     })
-    const peek = await screen.findByTestId('right-inspector-peek')
-    expect(within(peek).getByTestId('build-doc-inspector')).toBeInTheDocument()
+    const drawer = await screen.findByTestId('right-inspector')
+    expect(within(drawer).getByTestId('build-doc-inspector')).toBeInTheDocument()
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
 
     fireEvent.click(toggle)
-    expect(useUIStore.getState().rightDrawerPeeking).toBe(false)
-    expect(screen.queryByTestId('right-inspector-peek')).toBeNull()
+    expect(useUIStore.getState()).toMatchObject({
+      rightDrawerMode: 'collapsed',
+      inspectorOpen: false,
+    })
+    expect(screen.queryByTestId('right-inspector')).toBeNull()
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
   })
 
@@ -1819,7 +1807,7 @@ describe('M19 Document tab · properties, linked assets and the status-bar entry
     })
   })
 
-  describe('drawer opening gestures (hover-peek and ⌘.)', () => {
+  describe('drawer opening gestures (edge handle and ⌘.)', () => {
     const renderDrawerAt = (path: string) =>
       render(
         <QueryClientProvider client={createStudioQueryClient()}>
@@ -1834,15 +1822,21 @@ describe('M19 Document tab · properties, linked assets and the status-bar entry
       useUIStore.setState({ inspectorTab: 'details' })
       renderDrawerAt('/build/prj_01')
 
-      fireEvent.mouseEnter(screen.getByTestId('right-edge-zone'))
-      await waitFor(() => expect(useUIStore.getState().rightDrawerPeeking).toBe(true))
+      expect(screen.queryByTestId('right-edge-handle')).toBeNull()
+      fireEvent.keyDown(window, { key: '.', metaKey: true })
+      await waitFor(() =>
+        expect(useUIStore.getState()).toMatchObject({
+          rightDrawerMode: 'pinned',
+          inspectorOpen: true,
+        }),
+      )
       expect(useUIStore.getState().inspectorTab).toBe('details')
       expect(
-        within(screen.getByTestId('right-inspector-peek')).getByTestId('build-doc-inspector-empty'),
+        within(screen.getByTestId('right-inspector')).getByTestId('build-doc-inspector-empty'),
       ).toBeInTheDocument()
       expect(screen.getByTestId('inspector-tab-details')).toHaveTextContent('文档')
 
-      act(() => useUIStore.setState({ rightDrawerPeeking: false }))
+      act(() => useUIStore.setState({ rightDrawerMode: 'collapsed', inspectorOpen: false }))
       fireEvent.keyDown(window, { key: '.', metaKey: true })
       expect(useUIStore.getState()).toMatchObject({
         inspectorTab: 'details',
@@ -1857,8 +1851,14 @@ describe('M19 Document tab · properties, linked assets and the status-bar entry
       useUIStore.setState({ inspectorTab: 'details' })
       renderDrawerAt('/tasks')
 
-      fireEvent.mouseEnter(screen.getByTestId('right-edge-zone'))
-      await waitFor(() => expect(useUIStore.getState().rightDrawerPeeking).toBe(true))
+      expect(screen.queryByTestId('right-edge-handle')).toBeNull()
+      fireEvent.keyDown(window, { key: '.', metaKey: true })
+      await waitFor(() =>
+        expect(useUIStore.getState()).toMatchObject({
+          rightDrawerMode: 'pinned',
+          inspectorOpen: true,
+        }),
+      )
       expect(useUIStore.getState().inspectorTab).toBe('ai')
       expect(screen.getByTestId('inspector-tab-details')).toHaveTextContent('详情')
 
@@ -2412,5 +2412,181 @@ describe('Phase 2C · stage colour, publish next step and live document state', 
     expect(patchIndex).toBeGreaterThan(-1)
     expect(patchIndex).toBeLessThan(restoreIndex)
     expect(JSON.parse(calls[patchIndex]!.body)).toMatchObject({ title: '草稿标题' })
+  })
+})
+
+describe('Build & Library Markdown polish regressions', () => {
+  it('docks Split source status strip at the top edge and gives source + preview panes pb-40 clearance', async () => {
+    mockProjectApi([])
+    renderBuildPage()
+    await screen.findByTestId('live-markdown-editor')
+
+    fireEvent.click(screen.getByTestId('build-mode-split'))
+    const status = await screen.findByTestId('build-source-status')
+    const textarea = screen.getByTestId('build-blueprint-textarea')
+    const highlight = screen.getByTestId('build-source-highlight-layer')
+    const previewPane = screen.getByTestId('build-split-preview-pane')
+
+    // Top-docked source status bar precedes the textarea in DOM order so it never collides with FloatingAgentBar.
+    expect(status.compareDocumentPosition(textarea) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(status.className.split(/\s+/)).toContain('border-b')
+    expect(textarea.className.split(/\s+/)).toContain('pb-40')
+    expect(highlight.className.split(/\s+/)).toContain('pb-40')
+    expect(previewPane.className.split(/\s+/)).toContain('pb-40')
+  })
+
+  it('aligns Live block gutters inline with each block row, edits headings seamlessly, and shows card quick actions', async () => {
+    const richProject: CreatorProjectDTO = {
+      ...SAMPLE_PROJECTS[0],
+      markdown_doc: ['# Hero Workspace', '', '> Editorial quote card', '', '```ts\nconst x = 1\n```'].join('\n'),
+    }
+    mockProjectApi([], undefined, richProject)
+    renderBuildPage()
+    await screen.findByTestId('live-markdown-editor')
+
+    const headingRow = screen.getByTestId('live-md-block-0')
+    const gutter = screen.getByTestId('md-block-gutter-0')
+    expect(headingRow.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex', 'items-start']))
+    expect(headingRow.contains(gutter)).toBe(true)
+    expect(gutter.className).not.toContain('-left-')
+    expect(gutter.className.split(/\s+/)).toContain('w-11')
+
+    // Heading is the true :first-child of .weft-prose (no <style> node pushing it down away from the gutter).
+    const prose = within(screen.getByTestId('live-md-rendered-0')).getByTestId('weft-md-rendered')
+    expect(prose.firstElementChild?.tagName).toBe('H1')
+
+    // Card-style blocks render tactile chrome and hover quick actions (copy / duplicate / delete).
+    expect(screen.getByTestId('weft-md-quote-card')).toBeInTheDocument()
+    expect(screen.getByTestId('live-block-card-actions-1')).toBeInTheDocument()
+    expect(screen.getByTestId('live-block-card-actions-2')).toBeInTheDocument()
+
+    // Focusing a heading edits in-place without a stiff grey ring box or always-visible right icon, while keeping gutter active.
+    fireEvent.click(headingRow)
+    const active = screen.getByTestId('live-md-active-0')
+    expect(active).toHaveAttribute('data-surface', 'rich')
+    expect(active.className).not.toContain('ring-1')
+    expect(screen.getByTestId('live-md-source-toggle').className).not.toContain('group-focus-within/rich:opacity-100')
+    expect(screen.getByTestId('md-block-gutter-0')).toHaveAttribute('data-active', 'true')
+  })
+
+  it('toggles task checkboxes directly in BOTH Live view and Split Preview and persists immediately', async () => {
+    const calls: RecordedCall[] = []
+    const checklistProject: CreatorProjectDTO = {
+      ...SAMPLE_PROJECTS[0],
+      markdown_doc: ['# LaunchPad Studio PRD', '', '- [ ] Onboard creators', '- [ ] Ship gallery cards'].join('\n'),
+    }
+    mockProjectApi(calls, undefined, checklistProject)
+    renderBuildPage()
+    await screen.findByTestId('live-markdown-editor')
+
+    // 1. Live view toggle persists immediately without waiting for 2.5s autosave.
+    const liveBox = screen.getByTestId('weft-task-checkbox-2') as HTMLInputElement
+    expect(liveBox.checked).toBe(false)
+    fireEvent.click(liveBox)
+    await waitFor(() => {
+      const patches = calls.filter((c) => c.method === 'PATCH' && c.url === '/api/v1/projects/prj_01')
+      expect(patches.length).toBeGreaterThanOrEqual(1)
+      expect(JSON.parse(patches.at(-1)!.body).markdown_doc).toContain('- [x] Onboard creators')
+    })
+    expect((screen.getByTestId('weft-task-checkbox-2') as HTMLInputElement).checked).toBe(true)
+
+    // 2. Split preview toggle updates source textarea and persists immediately too.
+    fireEvent.click(screen.getByTestId('build-mode-split'))
+    const splitBox = await screen.findByTestId('weft-task-checkbox-3')
+    fireEvent.click(splitBox)
+    await waitFor(() => {
+      const patches = calls.filter((c) => c.method === 'PATCH' && c.url === '/api/v1/projects/prj_01')
+      expect(JSON.parse(patches.at(-1)!.body).markdown_doc).toContain('- [x] Ship gallery cards')
+    })
+    expect((screen.getByTestId('build-blueprint-textarea') as HTMLTextAreaElement).value).toContain(
+      '- [x] Ship gallery cards',
+    )
+  })
+
+  it('opens @ mention popover across projects and prototypes in Split mode and inserts readable weft:// refs once cleanly', async () => {
+    mockProjectApi([], (url) => {
+      if (url === '/api/v1/prototypes') {
+        return json({
+          items: [
+            { id: 'proto_1', title: 'Mobile Checkout Flow', summary: '3-step checkout', device_type: 'mobile' },
+          ],
+        })
+      }
+      return undefined
+    })
+    renderBuildPage()
+    await screen.findByTestId('live-markdown-editor')
+
+    fireEvent.click(screen.getByTestId('build-mode-split'))
+    const ta = (await screen.findByTestId('build-blueprint-textarea')) as HTMLTextAreaElement
+    const nextVal = `${ta.value}\n\nCheck @`
+    fireEvent.change(ta, { target: { value: nextVal, selectionStart: nextVal.length, selectionEnd: nextVal.length } })
+    ta.setSelectionRange(nextVal.length, nextVal.length)
+    fireEvent.keyUp(ta, { key: '@' })
+
+    const popover = await screen.findByTestId('markdown-mention-popover')
+    expect(popover).toHaveAttribute('data-mode', 'mention')
+    expect(screen.getByTestId('mention-tab-project')).toBeInTheDocument()
+    expect(screen.getByTestId('mention-tab-prototype')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('mention-tab-prototype'))
+    const option = await screen.findByTestId('mention-option-prototype-proto_1')
+    fireEvent.click(option)
+
+    await waitFor(() => expect(screen.queryByTestId('markdown-mention-popover')).toBeNull())
+    expect(ta.value).toContain('@[Mobile Checkout Flow](weft://prototype/proto_1) ')
+    expect(ta.value.match(/weft:\/\/prototype\/proto_1/g)).toHaveLength(1)
+    expect(screen.getByTestId('weft-prototype-chip-proto_1')).toBeInTheDocument()
+  })
+
+  it('renders formatted Markdown previews on PaperNoteCard (no raw #, **, - [ ]) and supports tactile flip on all three cards', () => {
+    const mdAsset = {
+      ...SAMPLE_PROJECTS[0].assets![0]!.asset!,
+      id: 'ast_md_note',
+      title: 'Launch Checklist',
+      note: '## Sprint Goals\n\nShip **warm cards** with `inlineCode`.\n\n- [x] Parsed heading\n- [ ] Check preview\n- Bullet item',
+      tags: [{ ns: 'tag', value: 'notes' }],
+    }
+    const { container } = render(
+      <PaperNoteCard asset={mdAsset} isHero={false} topTags={['notes']} extraTagCount={0} charCount={96} />,
+    )
+    const page = screen.getByTestId('paper-note-page-ast_md_note')
+    expect(page.textContent).toContain('Sprint Goals')
+    expect(page.textContent).toContain('warm cards')
+    expect(page.textContent).toContain('inlineCode')
+    expect(page.textContent).toContain('Parsed heading')
+    expect(page.textContent).not.toContain('## ')
+    expect(page.textContent).not.toContain('**')
+    expect(page.textContent).not.toContain('- [ ]')
+    expect(page.textContent).not.toContain('- [x]')
+    expect(page.querySelector('strong')).toHaveTextContent('warm cards')
+    expect(page.querySelector('code')).toHaveTextContent('inlineCode')
+    expect(page.querySelector('[data-md-card-check="checked"]')).toBeInTheDocument()
+    expect(page.querySelector('[data-md-card-check="unchecked"]')).toBeInTheDocument()
+
+    // Flip PaperNoteCard to back and back to front.
+    fireEvent.click(screen.getByTestId('paper-note-flip-btn-ast_md_note'))
+    expect(screen.getByTestId('paper-note-flip-ast_md_note')).toHaveAttribute('data-flipped', 'true')
+    fireEvent.click(screen.getByTestId('paper-note-unflip-btn-ast_md_note'))
+    expect(screen.getByTestId('paper-note-flip-ast_md_note')).toHaveAttribute('data-flipped', 'false')
+    expect(container.querySelectorAll('.border')).toHaveLength(0)
+
+    // CodeStageCard & BookmarkCard flip cleanly with stripped Markdown excerpt on BookmarkCard.
+    const codeAsset = { ...mdAsset, id: 'ast_code_flip', language: 'ts', note: 'export const ok = true\nconsole.log(ok)' }
+    render(<CodeStageCard asset={codeAsset} isHero={false} />)
+    fireEvent.click(screen.getByTestId('code-stage-flip-btn-ast_code_flip'))
+    expect(screen.getByTestId('code-stage-flip-ast_code_flip')).toHaveAttribute('data-flipped', 'true')
+
+    const bookmarkAsset = {
+      ...mdAsset,
+      id: 'ast_bm_flip',
+      source_type: 'web' as const,
+      source_url: 'https://weft.design/craft',
+      summary: '## Craft **notes** with `tokens`',
+    }
+    render(<BookmarkCard asset={bookmarkAsset} isHero={false} charCount={32} />)
+    expect(screen.getByText('Craft notes with tokens')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('bookmark-flip-btn-ast_bm_flip'))
+    expect(screen.getByTestId('bookmark-flip-ast_bm_flip')).toHaveAttribute('data-flipped', 'true')
   })
 })

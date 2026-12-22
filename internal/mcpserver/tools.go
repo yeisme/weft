@@ -13,12 +13,14 @@ import (
 	"time"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/kernel"
 	"github.com/yeisme/weft/internal/vault/index"
 	"github.com/yeisme/weft/internal/vault/store"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
 const (
+	ToolAssetCompare      = "weft_asset_compare"
 	ToolAssetGet          = "weft_asset_get"
 	ToolCanvasManage      = "weft_canvas_manage"
 	ToolCapture           = "weft_capture"
@@ -92,7 +94,7 @@ type PromptEntry struct {
 
 func WhitelistedToolNames() []string {
 	return []string{
-		ToolAssetGet, ToolCanvasManage, ToolCapture, ToolCollectionManage, ToolDesignSystem,
+		ToolAssetCompare, ToolAssetGet, ToolCanvasManage, ToolCapture, ToolCollectionManage, ToolDesignSystem,
 		ToolFind, ToolHistoryUndo, ToolInsights, ToolPackExport, ToolPlaybookDistill,
 		ToolPlaybookQuery, ToolProjectGet, ToolProjectManage, ToolPrototypeManage,
 		ToolSearch, ToolSkillRun, ToolTagList, ToolTagMutate, ToolTaskManage,
@@ -142,10 +144,11 @@ func ListToolSchemas(_ bool) []ToolSchema {
 	}
 
 	return []ToolSchema{
+		assetCompareSchema(),
 		{Name: ToolAssetGet, ReadOnly: true, Description: "Inspect metadata, tags, summary, excerpt, palette, and optional base64 image pixels for a Vault asset.", InputSchema: obj(map[string]any{"asset_id": s("Asset ID"), "include_image": b("When true and the asset is a bounded image, also return an MCP ImageContent block")}, "asset_id")},
 		{Name: ToolCanvasManage, Description: "Inspect spatial Canvas boards (with overlap & orphan diagnostics), manage nodes/edges, run auto-layout, or export boards to Markdown/Projects.", InputSchema: obj(map[string]any{"action": s("list_boards|get_board|create_node|update_node|delete_node|create_edge|delete_edge|auto_layout|export_markdown|export_project"), "board_id": s("Canvas board ID (default: 'default')"), "node_id": s("Canvas node ID"), "edge_id": s("Canvas edge ID"), "kind": s("note|asset|project|task|group|prototype"), "ref_id": s("Referenced entity ID"), "title": s("Node or exported project title"), "body_md": s("Markdown note body"), "x": num("Canvas X coordinate"), "y": num("Canvas Y coordinate"), "w": num("Node width"), "h": num("Node height"), "color": s("Node or edge color"), "source_node_id": s("Edge source node ID"), "target_node_id": s("Edge target node ID"), "label": s("Edge label"), "style": s("solid|dashed|flow")}, "action")},
 		{Name: ToolCapture, Description: "Capture a Spark from file, base64, URL (SSRF-guarded), AI thought, or code snippet.", InputSchema: obj(map[string]any{"mode": s("file|base64|url|thought|snippet"), "title": s("Title"), "content": s("Text or base64"), "url": s("Public http(s) URL"), "local_path": s("Allowlisted path"), "filename": s("Optional filename hint for base64"), "language": s("Code lang"), "tags": arr("Tags"), "stage": s("Lifecycle stage"), "auto_tag": b("Auto-tag")}, "mode")},
-		{Name: ToolCollectionManage, Description: "Create/delete Folder or Smart Folder, or add/remove items.", InputSchema: obj(map[string]any{"action": s("create|delete|add_item|remove_item"), "collection_id": s("ID"), "name": s("Name"), "kind": s("folder|smart"), "query_expr": s("SOOTY query"), "asset_id": s("Asset ID")}, "action")},
+		{Name: ToolCollectionManage, Description: "Create/update/delete Folder or Smart Folder (with optional parent_id hierarchy), or add/remove items.", InputSchema: obj(map[string]any{"action": s("create|update|delete|add_item|remove_item"), "collection_id": s("ID"), "name": s("Name"), "kind": s("folder|smart"), "parent_id": s("Optional parent folder ID (empty string moves to root)"), "query_expr": s("SOOTY query"), "asset_id": s("Asset ID")}, "action")},
 		{Name: ToolDesignSystem, Description: "List, inspect, extract (from Vault palettes or DESIGN.md), create, or export portable DESIGN.md design systems.", InputSchema: obj(map[string]any{"action": s("list|get|extract|create|export_md"), "design_system_id": s("ID or slug"), "name": s("Name"), "asset_ids": arr("Vault asset IDs for palette extraction"), "design_md": s("DESIGN.md content to import"), "locale": s("zh-CN|en")}, "action")},
 		{Name: ToolFind, ReadOnly: true, Description: "Sub-millisecond SOOTY query-syntax search over the RAM bitset index.", InputSchema: obj(map[string]any{"query": s("SOOTY query"), "sort": s("newest|updated|rating|title|recent"), "limit": i("Max 50")})},
 		{Name: ToolHistoryUndo, Description: "Inspect recent undoable workspace changes or undo/redo a specific change_id for safe self-recovery.", InputSchema: obj(map[string]any{"action": s("list|undo|redo"), "change_id": s("Change ID for undo/redo"), "limit": i("Max entries to list")}, "action")},
@@ -168,7 +171,7 @@ func ListToolSchemas(_ bool) []ToolSchema {
 
 func RequiresWrite(toolName string, rawArgs json.RawMessage) bool {
 	switch toolName {
-	case ToolAssetGet, ToolFind, ToolInsights, ToolPlaybookQuery, ToolProjectGet, ToolSearch, ToolTagList, ToolWorkspaceSnapshot:
+	case ToolAssetCompare, ToolAssetGet, ToolFind, ToolInsights, ToolPlaybookQuery, ToolProjectGet, ToolSearch, ToolTagList, ToolWorkspaceSnapshot:
 		return false
 	case ToolDesignSystem:
 		var a struct {
@@ -328,6 +331,8 @@ func (s *Server) CallTool(ctx context.Context, name string, rawArgs json.RawMess
 	switch name {
 	case ToolFind:
 		return s.handleFind(rawArgs)
+	case ToolAssetCompare:
+		return s.handleAssetCompare(ctx, rawArgs)
 	case ToolAssetGet:
 		return s.handleAssetGet(ctx, rawArgs)
 	case ToolInsights:
@@ -610,12 +615,13 @@ func (s *Server) handleCollectionManage(ctx context.Context, rawArgs json.RawMes
 		return errorToolResult(domain.NewError(domain.ErrDaemonRequired, "store unavailable"))
 	}
 	var a struct {
-		Action       string `json:"action"`
-		CollectionID string `json:"collection_id"`
-		Name         string `json:"name"`
-		Kind         string `json:"kind"`
-		QueryExpr    string `json:"query_expr"`
-		AssetID      string `json:"asset_id"`
+		Action       string  `json:"action"`
+		CollectionID string  `json:"collection_id"`
+		Name         *string `json:"name"`
+		Kind         string  `json:"kind"`
+		ParentID     *string `json:"parent_id"`
+		QueryExpr    *string `json:"query_expr"`
+		AssetID      string  `json:"asset_id"`
 	}
 	if json.Unmarshal(rawArgs, &a) != nil {
 		return errorToolResult(domain.NewError(domain.ErrInvalidArgument, "invalid arguments"))
@@ -628,7 +634,23 @@ func (s *Server) handleCollectionManage(ctx context.Context, rawArgs json.RawMes
 		if k == "" {
 			k = domain.CollectionFolder
 		}
-		out, err = s.store.CreateCollection(ctx, domain.Collection{Kind: k, Name: a.Name, QueryExpr: a.QueryExpr})
+		col := domain.Collection{Kind: k}
+		if a.Name != nil {
+			col.Name = *a.Name
+		}
+		if a.ParentID != nil {
+			col.ParentID = *a.ParentID
+		}
+		if a.QueryExpr != nil {
+			col.QueryExpr = *a.QueryExpr
+		}
+		out, err = s.store.CreateCollection(ctx, col)
+	case "update":
+		out, err = s.store.UpdateCollection(ctx, a.CollectionID, 0, kernel.UpdateCollectionPatch{
+			Name:      a.Name,
+			ParentID:  a.ParentID,
+			QueryExpr: a.QueryExpr,
+		})
 	case "delete":
 		err, out = s.store.DeleteCollection(ctx, a.CollectionID, 0), map[string]string{"deleted": a.CollectionID}
 	case "add_item":
@@ -638,7 +660,7 @@ func (s *Server) handleCollectionManage(ctx context.Context, rawArgs json.RawMes
 	case "remove_item":
 		err, out = s.store.RemoveCollectionItem(ctx, a.CollectionID, a.AssetID), map[string]string{"removed": a.AssetID}
 	default:
-		return errorToolResult(domain.NewError(domain.ErrInvalidArgument, "action must be create, delete, add_item, or remove_item"))
+		return errorToolResult(domain.NewError(domain.ErrInvalidArgument, "action must be create, update, delete, add_item, or remove_item"))
 	}
 	if err != nil {
 		return errorToolResult(err)

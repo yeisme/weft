@@ -44,7 +44,7 @@ func (s *Server) registerM10Routes() {
 
 func toACPAgentDTO(a domain.ACPAgent) apitypes.ACPAgentDTO {
 	return apitypes.ACPAgentDTO{
-		ID: a.ID, Slug: a.Slug, Name: a.Name, Kind: string(a.Kind), Command: a.Command,
+		ID: a.ID, ProviderID: a.ProviderID, Model: a.Model, Slug: a.Slug, Name: a.Name, Kind: string(a.Kind), Command: a.Command,
 		Args: nonNilStrs(a.Args), Workdir: a.Workdir, SandboxMode: string(a.SandboxMode),
 		MaxConcurrency: a.MaxConcurrency, TimeoutSec: a.TimeoutSec,
 		AllowedDirs: nonNilStrs(a.AllowedDirs), EnvAllowlist: nonNilStrs(a.EnvAllowlist),
@@ -64,7 +64,8 @@ func toAgentMessageDTO(m domain.AgentMessage) apitypes.AgentMessageDTO {
 		}
 	}
 	var calls []apitypes.SkillToolCallDTO
-	if len(m.ToolCalls) > 0 {
+	// A shared run ID joins the same tool calls to both messages. Display them once.
+	if m.Role != "user" && len(m.ToolCalls) > 0 {
 		calls = make([]apitypes.SkillToolCallDTO, len(m.ToolCalls))
 		for i, c := range m.ToolCalls {
 			calls[i] = apitypes.SkillToolCallDTO{
@@ -74,7 +75,7 @@ func toAgentMessageDTO(m domain.AgentMessage) apitypes.AgentMessageDTO {
 		}
 	}
 	return apitypes.AgentMessageDTO{
-		ID: m.ID, SessionID: m.SessionID, Role: m.Role, ContentMarkdown: m.ContentMarkdown,
+		ID: m.ID, AgentID: m.AgentID, ProviderID: m.ProviderID, Model: m.Model, SessionID: m.SessionID, Role: m.Role, ContentMarkdown: m.ContentMarkdown,
 		ToolName: m.ToolName, Status: m.Status, DurationMS: m.DurationMS,
 		ProviderMode: m.ProviderMode, Proposals: props, ToolCalls: calls, RunID: m.RunID, CreatedAt: m.CreatedAt,
 	}
@@ -89,7 +90,7 @@ func toAgentSessionDTO(sess domain.AgentSession) apitypes.AgentSessionDTO {
 		}
 	}
 	return apitypes.AgentSessionDTO{
-		ID: sess.ID, AgentID: sess.AgentID, AgentSlug: sess.AgentSlug, Title: sess.Title,
+		ID: sess.ID, ProviderID: sess.ProviderID, Model: sess.Model, AgentID: sess.AgentID, AgentSlug: sess.AgentSlug, Title: sess.Title,
 		Status: sess.Status, AssetIDs: nonNilStrs(sess.AssetIDs), ProjectID: sess.ProjectID,
 		Query: sess.Query, Locale: sess.Locale, Headless: sess.Headless, Messages: msgs,
 		CreatedAt: sess.CreatedAt, UpdatedAt: sess.UpdatedAt,
@@ -131,7 +132,7 @@ func (s *Server) handleCreateACPAgent(w http.ResponseWriter, r *http.Request) {
 		enabled = *req.Enabled
 	}
 	saved, err := st.SaveACPAgent(r.Context(), domain.ACPAgent{
-		Slug: req.Slug, Name: req.Name, Kind: domain.ACPAgentKind(req.Kind),
+		Slug: req.Slug, ProviderID: strings.TrimSpace(req.ProviderID), Model: strings.TrimSpace(req.Model), Name: req.Name, Kind: domain.ACPAgentKind(req.Kind),
 		Command: req.Command, Args: req.Args, Workdir: req.Workdir,
 		SandboxMode: domain.SandboxMode(req.SandboxMode), MaxConcurrency: req.MaxConcurrency,
 		TimeoutSec: req.TimeoutSec, AllowedDirs: req.AllowedDirs, EnvAllowlist: req.EnvAllowlist,
@@ -158,6 +159,12 @@ func (s *Server) handlePatchACPAgent(w http.ResponseWriter, r *http.Request) {
 	var req apitypes.PatchACPAgentRequest
 	if !decodeOrErr(w, r, &req) {
 		return
+	}
+	if req.ProviderID != nil {
+		cur.ProviderID = strings.TrimSpace(*req.ProviderID)
+	}
+	if req.Model != nil {
+		cur.Model = strings.TrimSpace(*req.Model)
 	}
 	if req.Name != nil {
 		cur.Name = *req.Name
@@ -221,12 +228,23 @@ func (s *Server) handleDeleteACPAgent(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleACPAgentAction(w http.ResponseWriter, r *http.Request) {
 	id, action, hasColon := strings.Cut(r.PathValue("id"), ":")
-	if !hasColon || action != "health" || strings.TrimSpace(id) == "" {
+	if !hasColon || (action != "health" && action != "models") || strings.TrimSpace(id) == "" {
 		writeErrorCode(w, domain.ErrNotFound, "unknown acp agent action", nil)
 		return
 	}
 	if s.acpMgr == nil {
 		writeErrorCode(w, domain.ErrDaemonRequired, "acp manager unavailable", nil)
+		return
+	}
+	if action == "models" {
+		// Expected problems (missing command, refused workdir, timeout, a peer that advertises no
+		// models) come back as 200 with source "unavailable" so the UI can fall back to presets.
+		res, err := s.acpMgr.ListAgentModels(r.Context(), id)
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		WriteJSON(w, http.StatusOK, res)
 		return
 	}
 	res, err := s.acpMgr.CheckHealth(r.Context(), id)
@@ -288,7 +306,7 @@ func (s *Server) handleCreateAgentSession(w http.ResponseWriter, r *http.Request
 		loc = requestLocale(r)
 	}
 	sess, err := st.CreateAgentSession(r.Context(), domain.AgentSession{
-		AgentID: ag.ID, AgentSlug: ag.Slug, Title: strings.TrimSpace(req.Title), Status: "idle",
+		AgentID: ag.ID, AgentSlug: ag.Slug, ProviderID: strings.TrimSpace(req.ProviderID), Model: strings.TrimSpace(req.Model), Title: strings.TrimSpace(req.Title), Status: "idle",
 		AssetIDs: req.AssetIDs, ProjectID: strings.TrimSpace(req.ProjectID), Query: strings.TrimSpace(req.Query),
 		Locale: loc, Headless: req.Headless,
 	})
@@ -331,12 +349,13 @@ func (s *Server) handleAgentSessionAction(w http.ResponseWriter, r *http.Request
 		if strings.TrimSpace(req.Locale) == "" {
 			req.Locale = requestLocale(r)
 		}
-		sess, msg, queued, err := s.acpMgr.PromptSession(r.Context(), id, req)
+		turn, err := s.acpMgr.Submit(r.Context(), id, req, nil)
+		sess, msg, queued := turn.Session, turn.Message, turn.Async
 		if err != nil && msg == nil {
 			WriteError(w, err)
 			return
 		}
-		resp := apitypes.AgentPromptResponse{Session: toAgentSessionDTO(sess), Queued: queued}
+		resp := apitypes.AgentPromptResponse{Session: toAgentSessionDTO(sess), Queued: queued, RunID: turn.RunID, TurnID: turn.TurnID, QueuedCount: turn.QueuedCount}
 		if queued {
 			resp.JobID = sess.ID
 		}

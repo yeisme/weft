@@ -1,4 +1,4 @@
-import type { AcpAgentDTO, AcpAgentHealthResponse } from '../../api/endpoints/acp'
+import type { AcpAgentDTO, AcpAgentHealthResponse, AgentSessionDTO } from '../../api/endpoints/acp'
 import type { AutomationRuleDTO } from '../../api/endpoints/engine'
 import type { BadgeTone } from '../../components/ui/Badge'
 import type { TranslationKey, TranslatorFn } from '../../i18n'
@@ -10,6 +10,19 @@ export const FALLBACK_BUILTIN_SKILLS = [
   { slug: 'monetize-pack', name: 'Monetize Pack', description: '', builtin: true },
   { slug: 'ai-session-digest', name: 'AI Session Digest', description: '', builtin: true },
 ] as const
+
+// An existing session is bound by the daemon. The saved preference only chooses new sessions.
+export function sessionAgent(agents: AcpAgentDTO[], preferred: string, session?: AgentSessionDTO) {
+  if (session?.agent_id || session?.agent_slug) {
+    return agents.find((a) => a.id === session.agent_id || a.slug === session.agent_slug)
+  }
+  return agents.find((a) => a.id === preferred || a.slug === preferred) ?? agents[0]
+}
+
+export function agentTimeoutLabel(detail: string, locale: string) {
+  if (!/^(?:context deadline exceeded|request timed out)$/i.test(detail.trim())) return undefined
+  return locale === 'zh-CN' ? '等待回复超时' : 'Response timed out'
+}
 
 export function makeDefaultByokAgent(t: TranslatorFn): AcpAgentDTO {
   return {

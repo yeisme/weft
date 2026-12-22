@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { updateProject } from '../../api/endpoints/projects'
+import { formatActionError } from '../../api/errorMessage'
 import type { CreatorProjectDTO } from '../../api/types.gen'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
@@ -49,8 +50,8 @@ export function BrandingControlsCard({ project, readOnly, onUpdated }: BrandingC
       void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
       onUpdated?.()
       pushToast({ tone: 'success', title: t('common.saved') })
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     } finally {
       setSaving(false)
     }

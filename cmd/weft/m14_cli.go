@@ -44,7 +44,9 @@ func runDoctorM14(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	jsonOut := fs.Bool("json", false, "")
-	if err := fs.Parse(args); err != nil {
+	bundle := fs.Bool("bundle", false, "export a redacted diagnostic zip bundle")
+	outPath := fs.String("out", "weft-diagnostics.zip", "output path for --bundle zip archive")
+	if err := fs.Parse(reorderFlags(args, map[string]bool{"out": true})); err != nil {
 		return flagExit(err)
 	}
 	base := app.Doctor(ctx, "")
@@ -91,6 +93,18 @@ func runDoctorM14(ctx context.Context, args []string, stdout, stderr io.Writer) 
 			}
 			_ = st.Close()
 		}
+	}
+
+	if *bundle {
+		summary, err := writeDoctorBundle(ctx, rep, *outPath, "")
+		if err != nil {
+			return failErr(stderr, err)
+		}
+		if *jsonOut {
+			return writeJSON(stdout, stderr, summary)
+		}
+		fmt.Fprintf(stdout, "wrote diagnostic bundle %s (files=%d, redacted=%d)\n", *outPath, len(summary.IncludedFiles), summary.RedactedFields)
+		return 0
 	}
 
 	if *jsonOut {

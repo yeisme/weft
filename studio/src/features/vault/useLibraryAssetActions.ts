@@ -1,7 +1,16 @@
 import { useCallback } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { isWeftAPIError } from '../../api/client'
 import { canvasQueryKeys, createCanvasNode, deleteCanvasNode } from '../../api/endpoints/canvas'
-import { batchAssets, deleteAsset, patchAsset } from '../../api/endpoints/vault'
+import {
+  addCollectionItem,
+  batchAssets,
+  deleteAsset,
+  getAsset,
+  patchAsset,
+  removeCollectionItem,
+} from '../../api/endpoints/vault'
+import { formatActionError } from '../../api/errorMessage'
 import type { AssetDTO, AssetStage, QAStatus } from '../../api/types.gen'
 import { useI18n } from '../../i18n'
 import { useLibraryCraftT } from '../../i18n/libraryCraftCopy'
@@ -9,6 +18,21 @@ import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { emitWeftUndo } from './undoEvent'
+
+async function patchAssetWithRetry(
+  asset: AssetDTO,
+  body: Parameters<typeof patchAsset>[1],
+): Promise<AssetDTO> {
+  try {
+    return await patchAsset(asset.id, body, asset.etag)
+  } catch (err) {
+    if (isWeftAPIError(err) && (err.status === 409 || err.status === 412)) {
+      const fresh = await getAsset(asset.id)
+      return await patchAsset(asset.id, body, fresh.etag ?? err.currentETag)
+    }
+    throw err
+  }
+}
 
 export function useLibraryAssetActions() {
   const { t } = useI18n()
@@ -24,6 +48,11 @@ export function useLibraryAssetActions() {
   const setUndoBanner = useUIStore((s) => s.setUndoBanner)
   const pushToast = useUIStore((s) => s.pushToast)
 
+  const reportError = useCallback(
+    (err: unknown) => pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) }),
+    [pushToast, t],
+  )
+
   const invalidateVault = useCallback(() => {
     void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
     void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
@@ -35,14 +64,14 @@ export function useLibraryAssetActions() {
     async (asset: AssetDTO, qa: QAStatus) => {
       if (daemonReadonly) return
       try {
-        const next = await patchAsset(asset.id, { qa_status: qa }, asset.etag)
+        const next = await patchAssetWithRetry(asset, { qa_status: qa })
         qc.setQueryData(queryKeys.vaultAsset(next.id), next)
         invalidateVault()
-      } catch {
-        pushToast({ tone: 'error', title: t('common.actionFailed') })
+      } catch (err) {
+        reportError(err)
       }
     },
-    [daemonReadonly, invalidateVault, pushToast, qc, t],
+    [daemonReadonly, invalidateVault, qc, reportError],
   )
 
   const handleQuickRate = useCallback(
@@ -50,7 +79,7 @@ export function useLibraryAssetActions() {
       if (daemonReadonly) return
       const prevRating = asset.rating
       try {
-        const next = await patchAsset(asset.id, { rating }, asset.etag)
+        const next = await patchAssetWithRetry(asset, { rating })
         qc.setQueryData(queryKeys.vaultAsset(next.id), next)
         invalidateVault()
         pushToast({
@@ -71,11 +100,11 @@ export function useLibraryAssetActions() {
             invalidateVault()
           },
         })
-      } catch {
-        pushToast({ tone: 'error', title: t('common.actionFailed') })
+      } catch (err) {
+        reportError(err)
       }
     },
-    [daemonReadonly, invalidateVault, pushToast, qc, st, t],
+    [daemonReadonly, invalidateVault, pushToast, qc, reportError, st, t],
   )
 
   const handleAdvanceStage = useCallback(
@@ -83,7 +112,7 @@ export function useLibraryAssetActions() {
       if (daemonReadonly) return
       const prevStage = asset.stage
       try {
-        const next = await patchAsset(asset.id, { stage: nextStage }, asset.etag)
+        const next = await patchAssetWithRetry(asset, { stage: nextStage })
         qc.setQueryData(queryKeys.vaultAsset(next.id), next)
         invalidateVault()
         const stageLabel = t(`stage.${nextStage}` as const)
@@ -105,11 +134,11 @@ export function useLibraryAssetActions() {
             invalidateVault()
           },
         })
-      } catch {
-        pushToast({ tone: 'error', title: t('common.actionFailed') })
+      } catch (err) {
+        reportError(err)
       }
     },
-    [daemonReadonly, invalidateVault, lct, pushToast, qc, st, t],
+    [daemonReadonly, invalidateVault, lct, pushToast, qc, reportError, st, t],
   )
 
   const handleAddAssetToCanvas = useCallback(
@@ -155,29 +184,66 @@ export function useLibraryAssetActions() {
             void qc.invalidateQueries({ queryKey: canvasQueryKeys.board('default') })
           },
         })
-      } catch {
-        pushToast({ tone: 'error', title: t('common.actionFailed') })
+      } catch (err) {
+        reportError(err)
       }
     },
-    [daemonReadonly, pushToast, qc, st, t],
+    [daemonReadonly, pushToast, qc, reportError, st],
+  )
+
+  const handleRemoveFromFolder = useCallback(
+    async (asset: AssetDTO, folderId: string, folderName: string) => {
+      if (daemonReadonly || !folderId) return
+      try {
+        await removeCollectionItem(folderId, asset.id)
+        invalidateVault()
+        void qc.invalidateQueries({ queryKey: queryKeys.vaultAsset(asset.id) })
+        pushToast({ tone: 'success', title: t('folder.removedAssetToast', { name: folderName }) })
+        emitWeftUndo({
+          label: `${t('folder.removeAsset')}: ${asset.title || asset.id}`,
+          undo: async () => {
+            await addCollectionItem(folderId, asset.id)
+            invalidateVault()
+            void qc.invalidateQueries({ queryKey: queryKeys.vaultAsset(asset.id) })
+          },
+          redo: async () => {
+            await removeCollectionItem(folderId, asset.id)
+            invalidateVault()
+            void qc.invalidateQueries({ queryKey: queryKeys.vaultAsset(asset.id) })
+          },
+        })
+      } catch (err) {
+        reportError(err)
+      }
+    },
+    [daemonReadonly, invalidateVault, pushToast, qc, reportError, t],
   )
 
   const handleDeleteAsset = useCallback(
     async (asset: AssetDTO) => {
       if (daemonReadonly) return
       try {
-        await deleteAsset(asset.id, asset.etag)
+        try {
+          await deleteAsset(asset.id, asset.etag)
+        } catch (err) {
+          if (isWeftAPIError(err) && (err.status === 409 || err.status === 412)) {
+            const fresh = await getAsset(asset.id)
+            await deleteAsset(asset.id, fresh.etag ?? err.currentETag)
+          } else {
+            throw err
+          }
+        }
         if (selectedAssetId === asset.id) setSelectedAssetId(null)
         invalidateVault()
         pushToast({
           tone: 'success',
           title: st('ctx.deletedAssetToast', { title: asset.title || asset.id }),
         })
-      } catch {
-        pushToast({ tone: 'error', title: t('common.actionFailed') })
+      } catch (err) {
+        reportError(err)
       }
     },
-    [daemonReadonly, invalidateVault, pushToast, selectedAssetId, setSelectedAssetId, st, t],
+    [daemonReadonly, invalidateVault, pushToast, reportError, selectedAssetId, setSelectedAssetId, st],
   )
 
   const runBatch = useCallback(
@@ -192,11 +258,11 @@ export function useLibraryAssetActions() {
         if (res.change_id) {
           setUndoBanner({ changeId: res.change_id, summary: `${label} (${count})` })
         }
-      } catch {
-        pushToast({ tone: 'error', title: t('common.actionFailed') })
+      } catch (err) {
+        reportError(err)
       }
     },
-    [clearSelection, daemonReadonly, invalidateVault, pushToast, selectedAssetIds, setUndoBanner, t],
+    [clearSelection, daemonReadonly, invalidateVault, pushToast, reportError, selectedAssetIds, setUndoBanner, t],
   )
 
   return {
@@ -205,6 +271,7 @@ export function useLibraryAssetActions() {
     handleQuickRate,
     handleAdvanceStage,
     handleAddAssetToCanvas,
+    handleRemoveFromFolder,
     handleDeleteAsset,
     runBatch,
   }

@@ -120,6 +120,12 @@ func (h *appHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(`{"error":{"code":"DAEMON_REQUIRED","message":"daemon not attached","retryable":true}}`))
 			return
 		}
+		// MyGo can supply a body without a length header. ReverseProxy
+		// drops zero-length bodies, so mark this stream as unknown length.
+		if r.URL.Scheme == "mygo" && r.ContentLength == 0 && r.Body != nil && r.Body != http.NoBody && r.Header.Get("Content-Length") == "" {
+			r = r.WithContext(r.Context())
+			r.ContentLength = -1
+		}
 		proxy.ServeHTTP(w, r)
 		return
 	}
@@ -236,7 +242,8 @@ func contentSecurityPolicy(html string) string {
 	}
 	return "default-src 'self'; script-src 'self'" + hashes.String() +
 		"; connect-src 'self' http://127.0.0.1:*; img-src 'self' data: blob: http://127.0.0.1:*; " +
-		"media-src 'self' blob: http://127.0.0.1:*; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'"
+		"media-src 'self' blob: http://127.0.0.1:*; frame-src 'self' blob: data: http://127.0.0.1:* https:; " +
+		"style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'"
 }
 
 func hasUnsafeURLPath(u *url.URL) bool {

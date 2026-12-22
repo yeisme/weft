@@ -20,9 +20,11 @@ type starterScreenSpec struct {
 // BuildStarterScreens returns crisp, token-driven, interactive offline starter screens for each ArtifactKind.
 func BuildStarterScreens(title, prompt string, kind domain.ArtifactKind, device domain.DeviceType, locale string) ([]starterScreenSpec, []domain.PrototypeFlowEdge) {
 	isZH := strings.HasPrefix(strings.ToLower(locale), "zh")
-	rawTitle := firstNonEmpty(title, "Untitled Prototype")
+	// Callers other than CreatePrototype (AddScreen, tests) may still pass text that carries a
+	// fenced card; both calls are no-ops on clean input.
+	rawTitle := firstNonEmpty(proseTitle(title, prompt), untitledPrototype)
 	safeTitle := html.EscapeString(rawTitle)
-	safeBrief := html.EscapeString(firstNonEmpty(prompt, defaultBrief(kind, isZH)))
+	safeBrief := html.EscapeString(firstNonEmpty(stripFencedBlocks(prompt), defaultBrief(kind, isZH)))
 	if !device.Valid() {
 		device = domain.DeviceDesktop
 	}

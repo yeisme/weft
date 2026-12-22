@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"regexp"
-	"sort"
 	"strings"
 	"time"
 	"unicode"
@@ -100,18 +99,10 @@ func smoothText(ctx context.Context, text string, emit func(string)) {
 		emit(text[start:])
 	}
 }
-func (m *Manager) streamProvider(ctx context.Context, system, prompt string, history []chatTurn, emit func(StreamChunk)) (string, bool, error) {
-	if m.creds == nil || m.store == nil {
-		return "", false, nil
-	}
-	ps, err := m.store.Providers(ctx)
-	if err != nil {
-		return "", false, err
-	}
-	sort.SliceStable(ps, func(i, j int) bool { return ps[i].IsDefault && !ps[j].IsDefault })
+func (m *Manager) streamProvider(ctx context.Context, target *turnTarget, system, prompt string, history []chatTurn, emit func(StreamChunk)) (string, bool, error) {
 	var lastErr error
 	attempted := false
-	for _, entry := range ps {
+	for _, entry := range target.providers {
 		p := entry.AgentProvider
 		key, keyErr := m.creds.GetToken(entry.CredentialRef)
 		if keyErr != nil {
@@ -121,8 +112,9 @@ func (m *Manager) streamProvider(ctx context.Context, system, prompt string, his
 			continue
 		}
 		attempted = true
+		target.agent.ProviderID, target.agent.Model = p.ID, p.DefaultModel
 		if p.Kind != "openai" && p.Kind != "openai_compatible" {
-			text, completeErr := (agent.Runner{Client: m.httpClient}).Complete(ctx, p, key, "", system, prompt)
+			text, completeErr := (agent.Runner{Client: m.httpClient}).Complete(ctx, p, key, "", system, appendHistoryBlockForCLI(prompt, history))
 			if completeErr == nil && text != "" {
 				emit(StreamChunk{Kind: "text", Content: text})
 				return text, true, nil

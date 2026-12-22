@@ -167,7 +167,7 @@ export function DocumentPropertiesPanel({ doc, readOnly = false, onCommit, class
       data-state={open ? 'open' : 'collapsed'}
       role="group"
       aria-label={dt('propsTitle')}
-      className={`weft-doc-measure mx-auto w-full max-w-[820px] shrink-0 pt-3 pr-6 pl-14 ${className}`}
+      className={`weft-doc-measure weft-properties-card mx-auto w-full max-w-[820px] shrink-0 pt-3 pr-6 pl-14 ${className}`}
     >
       <div className="rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)]">
         <header className="flex h-8 items-center gap-1 px-1.5">

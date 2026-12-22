@@ -19,6 +19,7 @@ export default defineConfig({
   name: "Weft",
   identifier: "com.yeisme.weft",
   version: "1.0.0",
+  urlSchemes: ["weft"],
   devUrl: "http://127.0.0.1:5178",
   devCommand: "bun run --cwd ../studio dev",
   buildCommand: "node build.mjs --prepare",

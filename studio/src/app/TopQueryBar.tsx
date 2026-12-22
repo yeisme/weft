@@ -1,17 +1,19 @@
-import { useMemo } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { PanelLeftOpen } from 'lucide-react'
 import { Tooltip } from '../components/ui/Tooltip'
 import { TopBarSlotHost } from '../components/ui/TopBarSlot'
+import '../components/ui/progressiveBlur.css'
 import { useI18n } from '../i18n'
 import { useMusicMobileT } from '../i18n/m17MusicMobileCopy'
 import { useShellT } from '../i18n/m18ShellCopy'
 import { useProtoPlaybookT } from '../i18n/protoPlaybookCopy'
 import { useUIStore } from '../state/ui'
+import { consumeSidebarMeltOrigin, recordSidebarMeltOrigin } from './LeftDrawerHost'
 import { MobileMenuButton } from './MobileShellChrome'
+import { formatShortcutKeys, usePlatformInfo } from './platform'
 import { parseLibraryUrlParams } from './router'
 import { ShellGlobalActions } from './ShellGlobalActions'
-import { TopLibraryControls } from './TopLibraryControls'
 import { TopSearchCapsule } from './TopSearchCapsule'
 import { useIsMobile } from './useIsMobile'
 
@@ -24,15 +26,46 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
   const mt = useMusicMobileT()
   const st = useShellT()
   const pt = useProtoPlaybookT()
+  const platform = usePlatformInfo()
   const isMobile = useIsMobile()
   const location = useLocation()
   const [searchParams] = useSearchParams()
   const urlParams = useMemo(() => parseLibraryUrlParams(searchParams), [searchParams])
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed)
+  const leftDrawerWidth = useUIStore((s) => s.leftDrawerWidth)
   const setSidebarCollapsed = useUIStore((s) => s.setSidebarCollapsed)
+  const rightDrawerMode = useUIStore((s) => s.rightDrawerMode)
+  const inspectorOpen = useUIStore((s) => s.inspectorOpen)
 
-  const isLibrary = location.pathname === '/' || location.pathname === '/library'
+  const expandBtnRef = useRef<HTMLButtonElement>(null)
+
+  const isRightPinned = rightDrawerMode === 'pinned' && inspectorOpen
+  const leftShortcutKeys = useMemo(() => formatShortcutKeys(['mod', 'B'], platform.platform), [platform.platform])
+  const macCollapsedInset = !isMobile && platform.isDesktopMac && sidebarCollapsed
+  const winRightInset = !isMobile && platform.isDesktopWinOrLinux && !isRightPinned
+
+  useLayoutEffect(() => {
+    const btn = expandBtnRef.current
+    if (isMobile || !sidebarCollapsed || !btn) return
+    const originX = consumeSidebarMeltOrigin()
+    const rect = btn.getBoundingClientRect()
+    const fallbackOffset = Math.min(Math.max(leftDrawerWidth - 48, 36), 180)
+    const rawDelta = originX !== null && rect.width > 0 ? originX - rect.left : fallbackOffset
+    const clamped = Math.max(-240, Math.min(240, Math.round(rawDelta)))
+    btn.style.setProperty('--melt-from-x', `${clamped}px`)
+    btn.dataset.melting = 'true'
+    const clear = () => {
+      delete btn.dataset.melting
+    }
+    btn.addEventListener('animationend', clear, { once: true })
+    const timer = window.setTimeout(clear, 320)
+    return () => {
+      window.clearTimeout(timer)
+      btn.removeEventListener('animationend', clear)
+    }
+  }, [isMobile, leftDrawerWidth, sidebarCollapsed])
+
   const isBuild = location.pathname === '/build' || location.pathname.startsWith('/build/')
   const isSearch = location.pathname === '/search'
 
@@ -55,22 +88,35 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
 
   const title = location.pathname === '/music' ? mt('music') : routeTitle
 
+  const desktopPaddingClass = `${
+    macCollapsedInset ? 'pl-[max(var(--mygo-titlebar-inset-left,var(--mygo-titlebar-left,76px)),76px)]' : 'pl-3'
+  } ${
+    winRightInset ? 'pr-[max(var(--mygo-titlebar-inset-right,var(--mygo-titlebar-right,138px)),138px)]' : 'pr-3'
+  }`
+
   return (
     <header
       data-testid="top-query-bar"
-      className={`relative z-20 flex shrink-0 items-center border-b border-[var(--line)] bg-[var(--bg-glass)] backdrop-blur-md ${
-        isMobile ? 'h-[56px] gap-1.5 px-2' : 'h-[48px] gap-2 px-3'
+      data-sidebar-collapsed={!isMobile && sidebarCollapsed ? 'true' : undefined}
+      data-right-pinned={!isMobile ? (isRightPinned ? 'true' : 'false') : undefined}
+      className={`weft-query-bar weft-header relative z-20 flex shrink-0 items-center border-b border-[var(--line)] ${
+        isMobile ? 'h-[56px] gap-1.5 px-2.5' : `weft-titlebar-drag h-[44px] gap-2 ${desktopPaddingClass}`
       }`}
     >
       {isMobile && <MobileMenuButton />}
       {!isMobile && sidebarCollapsed && (
-        <Tooltip label={t('drawer.leftPin')} keys={['⌘', 'B']} side="bottom">
+        <Tooltip label={t('drawer.leftPin')} keys={leftShortcutKeys} side="bottom">
           <button
+            ref={expandBtnRef}
             type="button"
             data-testid="top-expand-left-btn"
             aria-label={t('drawer.leftPin')}
-            onClick={() => setSidebarCollapsed(false)}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control-sm,8px)] text-[var(--ink-2)] transition-colors duration-[var(--dur-micro)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+            onClick={() => {
+              const rect = expandBtnRef.current?.getBoundingClientRect()
+              recordSidebarMeltOrigin(rect && rect.width > 0 ? rect.left : null)
+              setSidebarCollapsed(false)
+            }}
+            className="weft-melting-toggle flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control-sm,8px)] text-[var(--ink-2)] hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer"
           >
             <PanelLeftOpen className="h-3.5 w-3.5" />
           </button>
@@ -82,7 +128,8 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
         } items-center`}
       >
         <span
-          className={`whitespace-nowrap text-[13px] font-semibold tracking-tight text-[var(--ink)] ${
+          key={location.pathname}
+          className={`weft-reveal truncate text-[13px] font-semibold tracking-tight text-[var(--ink)] ${
             isBuild ? 'hidden 2xl:inline' : ''
           }`}
         >
@@ -105,13 +152,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
         <TopSearchCapsule searchInputRef={searchInputRef} isMobile={isMobile} compact={isBuild} />
       )}
 
-      <div className="flex shrink-0 items-center gap-1">
-        {isLibrary && !isMobile && (
-          <>
-            <TopLibraryControls />
-            <span className="mx-0.5 h-4 w-px bg-[var(--line)]" aria-hidden="true" />
-          </>
-        )}
+      <div className="weft-global-actions flex shrink-0 items-center gap-1">
         <ShellGlobalActions isMobile={isMobile} />
       </div>
     </header>

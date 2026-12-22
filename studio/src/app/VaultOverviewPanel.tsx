@@ -1,8 +1,9 @@
-import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { RefreshCw, Upload } from 'lucide-react'
+import { ArrowUpRight, RefreshCw, Upload } from 'lucide-react'
 import { getVaultFacets } from '../api/endpoints/vault'
+import type { MediaKind } from '../api/types.gen'
 import { Skeleton } from '../components/ui/Skeleton'
+import { useI18n } from '../i18n'
 import { useShellT } from '../i18n/m18ShellCopy'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
@@ -10,94 +11,23 @@ import { useUIStore } from '../state/ui'
 export interface VaultOverviewPanelProps {
   onFilterByTag: (tag: string) => void
   onFilterByColor: (hex: string) => void
+  onFilterByKind?: (kind: MediaKind) => void
 }
-
-const CHART_COLORS = [
-  'var(--chart-1)',
-  'var(--chart-2)',
-  'var(--chart-3)',
-  'var(--chart-4)',
-  'var(--chart-5)',
-] as const
 
 const KIND_ORDER = ['image', 'document', 'audio', 'video', 'interactive'] as const
+const sectionTitle = 'mb-2.5 text-[12px] font-semibold text-[var(--ink)]'
 
-function hexToHue(hex: string): number {
-  const clean = hex.replace('#', '')
-  if (clean.length !== 6) return 0
-  const r = parseInt(clean.slice(0, 2), 16) / 255
-  const g = parseInt(clean.slice(2, 4), 16) / 255
-  const b = parseInt(clean.slice(4, 6), 16) / 255
-  const max = Math.max(r, g, b)
-  const min = Math.min(r, g, b)
-  const d = max - min
-  if (d === 0) return 0
-  let h: number
-  if (max === r) h = ((g - b) / d) % 6
-  else if (max === g) h = (b - r) / d + 2
-  else h = (r - g) / d + 4
-  return Math.round((h * 60 + 360) % 360)
-}
-
-export function VaultOverviewPanel({ onFilterByTag, onFilterByColor }: VaultOverviewPanelProps) {
+export function VaultOverviewPanel({ onFilterByTag, onFilterByColor, onFilterByKind }: VaultOverviewPanelProps) {
   const st = useShellT()
+  const { t } = useI18n()
   const openCaptureModal = useUIStore((s) => s.openCaptureModal)
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
-
   const { data: facets, isLoading, isError, refetch } = useQuery({
     queryKey: queryKeys.vaultFacets,
     queryFn: ({ signal }) => getVaultFacets(signal),
     staleTime: 15_000,
     retry: false,
   })
-
-  const spectrumBins = useMemo(() => {
-    const bins = Array.from({ length: 12 }, (_, idx) => ({
-      deg: idx * 30,
-      count: 0,
-      hex: '',
-    }))
-    for (const hex of facets?.top_colors ?? []) {
-      const hue = hexToHue(hex)
-      const idx = Math.min(11, Math.floor(hue / 30))
-      bins[idx].count += 1
-      if (!bins[idx].hex) bins[idx].hex = hex
-    }
-    const maxCount = Math.max(1, ...bins.map((b) => b.count))
-    return bins.map((b) => ({
-      ...b,
-      heightPct: b.count === 0 ? 12 : Math.max(20, Math.round((b.count / maxCount) * 100)),
-    }))
-  }, [facets?.top_colors])
-
-  const mediaMix = useMemo(() => {
-    const byKind = facets?.by_media_kind ?? {}
-    const entries = KIND_ORDER.map((kind, index) => ({
-      kind,
-      count: byKind[kind] ?? 0,
-      color: CHART_COLORS[index % CHART_COLORS.length],
-    })).filter((item) => item.count > 0)
-    const sum = entries.reduce((acc, item) => acc + item.count, 0)
-    const radius = 36
-    const circumference = 2 * Math.PI * radius
-    let offset = 0
-    return {
-      sum,
-      circumference,
-      segments: entries.map((item) => {
-        const ratio = sum > 0 ? item.count / sum : 0
-        const dash = ratio * circumference
-        const seg = {
-          ...item,
-          pct: Math.round(ratio * 100),
-          dashArray: `${dash} ${circumference - dash}`,
-          dashOffset: -offset,
-        }
-        offset += dash
-        return seg
-      }),
-    }
-  }, [facets?.by_media_kind])
 
   if (isLoading && !facets) {
     return (
@@ -110,30 +40,33 @@ export function VaultOverviewPanel({ onFilterByTag, onFilterByColor }: VaultOver
     )
   }
 
-  const total = facets?.total ?? 0
+  // Facets cover the library, independent of any filters on the current grid.
+  const unavailable = isError || !facets || !Number.isFinite(facets.total)
   const topTags = (facets?.tags ?? []).slice(0, 8)
-
-  const kindLabel = (kind: string) => {
-    if (kind === 'image') return st('overviewKindImage')
-    if (kind === 'document') return st('overviewKindDoc')
-    if (kind === 'audio') return st('overviewKindAudio')
-    if (kind === 'video') return st('overviewKindVideo')
-    return st('overviewKindOther')
+  const colors = [...new Set((facets?.top_colors ?? []).filter(hex => /^#[\da-f]{6}$/i.test(hex)))]
+  const labels = {
+    image: st('overviewKindImage'), document: st('overviewKindDoc'), audio: st('overviewKindAudio'),
+    video: st('overviewKindVideo'), interactive: t('media.interactive'),
   }
+  const mix = KIND_ORDER.map((kind, i) => ({
+    kind, count: facets?.by_media_kind?.[kind] ?? 0, color: `var(--chart-${i + 1})`,
+  })).filter(item => item.count > 0).sort((a, b) => b.count - a.count)
+
+  const share = (count: number) => facets && facets.total > 0 ? `${Math.round(count / facets.total * 100)}%` : '—'
 
   return (
     <div
       data-testid="vault-overview-panel"
-      className="flex h-full flex-col gap-5 overflow-y-auto p-4 text-xs text-[var(--ink)]"
+      className="@container flex h-full flex-col gap-5 overflow-y-auto p-4 text-xs text-[var(--ink)]"
     >
-      <div className="flex items-baseline justify-between gap-2">
-        <h3 className="text-[13px] font-semibold text-[var(--ink)]">{st('overviewTitle')}</h3>
-        <span className="font-mono text-[11px] tabular-nums text-[var(--ink-2)]">
-          {isError ? st('overviewUnavailable') : st('overviewCount', { count: total.toLocaleString() })}
+      <header className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-[14px] font-semibold">{t('folder.allAssetsRoot')}</h3>
+        <span className="font-mono text-[13px] tabular-nums text-[var(--ink-2)]">
+          {unavailable ? st('overviewUnavailable') : st('overviewCount', { count: facets.total.toLocaleString() })}
         </span>
-      </div>
+      </header>
 
-      {isError ? (
+      {unavailable ? (
         <div
           data-testid="vault-overview-error"
           role="status"
@@ -144,128 +77,102 @@ export function VaultOverviewPanel({ onFilterByTag, onFilterByColor }: VaultOver
             type="button"
             data-testid="vault-overview-retry"
             onClick={() => void refetch()}
-            className="inline-flex h-7 items-center gap-1.5 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-[11px] font-medium text-[var(--ink-2)] hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
+            className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-[11px] font-medium hover:border-[var(--line-strong)]"
           >
             <RefreshCw className="h-3 w-3" />
             {st('overviewRetry')}
           </button>
         </div>
       ) : (
-      <>
-      <section className="space-y-2">
-        <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-3)]">
-          {st('overviewSpectrum')}
-        </div>
-        <div className="flex h-12 items-end gap-1 rounded-[var(--radius-control,10px)] bg-[var(--bg-well)] p-2">
-          {spectrumBins.map((bin) => (
-            <button
-              key={bin.deg}
-              type="button"
-              disabled={!bin.hex}
-              title={bin.hex ? st('overviewHueHint', { deg: bin.deg, count: bin.count }) : undefined}
-              aria-label={bin.hex ? st('overviewHueHint', { deg: bin.deg, count: bin.count }) : undefined}
-              onClick={() => bin.hex && onFilterByColor(bin.hex)}
-              className="flex h-full flex-1 items-end rounded-[3px] disabled:pointer-events-none cursor-pointer"
-            >
-              <span
-                className="w-full rounded-[3px] transition-opacity hover:opacity-85"
-                style={{
-                  height: `${bin.heightPct}%`,
-                  backgroundColor: bin.hex || 'var(--line)',
-                  opacity: bin.count > 0 ? 1 : 0.35,
-                }}
-              />
-            </button>
-          ))}
-        </div>
-      </section>
+        <>
+          {mix.length > 0 && (
+            <section>
+              <h4 className={sectionTitle}>{st('overviewTypes')}</h4>
+              <div className="mb-2 flex h-2.5 gap-0.5 overflow-hidden rounded-sm bg-[var(--bg-well)]" aria-hidden="true">
+                {mix.map(({ kind, count, color }) => (
+                  <span key={kind} className="min-w-px" style={{ flex: count, backgroundColor: color }} />
+                ))}
+              </div>
+              <div className="grid gap-x-5 @min-[440px]:grid-cols-2">
+                {mix.map(({ kind, count, color }) => (
+                  <button
+                    type="button"
+                    key={kind}
+                    aria-label={`${labels[kind]} · ${st('overviewCount', { count: count.toLocaleString() })} · ${share(count)}`}
+                    disabled={!onFilterByKind}
+                    onClick={() => onFilterByKind?.(kind)}
+                    className="group -mx-1 flex min-h-8 items-center gap-2 rounded-md px-1 text-[var(--ink-2)] enabled:cursor-pointer enabled:hover:bg-[var(--bg-hover)] enabled:hover:text-[var(--ink)]"
+                  >
+                    <span className="size-2 rounded-sm" style={{ backgroundColor: color }} />
+                    {labels[kind]}
+                    {onFilterByKind && <ArrowUpRight aria-hidden className="size-3 text-[var(--signal)] opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />}
+                    <span className="ml-auto font-mono tabular-nums text-[var(--ink)]">{count.toLocaleString()}</span>
+                    <span className="w-10 text-right font-mono text-[11px] tabular-nums text-[var(--ink-3)]">
+                      {share(count)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
 
-      {mediaMix.segments.length > 0 && (
-        <section className="space-y-2">
-          <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-3)]">
-            {st('overviewTypes')}
-          </div>
-          <div className="flex items-center gap-4">
-            <svg viewBox="0 0 96 96" className="h-24 w-24 shrink-0 -rotate-90" aria-hidden="true">
-              <circle
-                cx="48"
-                cy="48"
-                r="36"
-                fill="none"
-                stroke="var(--bg-well)"
-                strokeWidth="12"
-              />
-              {mediaMix.segments.map((seg) => (
-                <circle
-                  key={seg.kind}
-                  cx="48"
-                  cy="48"
-                  r="36"
-                  fill="none"
-                  stroke={seg.color}
-                  strokeWidth="12"
-                  strokeDasharray={seg.dashArray}
-                  strokeDashoffset={seg.dashOffset}
-                />
-              ))}
-            </svg>
-            <div className="min-w-0 flex-1 space-y-1.5">
-              {mediaMix.segments.map((seg) => (
-                <div key={seg.kind} className="flex items-center justify-between gap-2 text-[11px]">
-                  <span className="flex min-w-0 items-center gap-1.5 text-[var(--ink-2)]">
-                    <span
-                      className="h-2 w-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: seg.color }}
-                    />
-                    <span className="truncate">{kindLabel(seg.kind)}</span>
-                  </span>
-                  <span className="font-mono tabular-nums text-[var(--ink)]">{seg.pct}%</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
+          {colors.length > 0 && (
+            <section className="border-t border-[var(--line)] pt-4">
+              <h4 className={sectionTitle}>{st('overviewSpectrum')}</h4>
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(24px,1fr))] gap-1">
+                {colors.map(hex => (
+                  <button
+                    key={hex}
+                    type="button"
+                    aria-label={hex}
+                    title={hex}
+                    onClick={() => onFilterByColor(hex)}
+                    className="h-9 cursor-pointer rounded border border-[var(--line)] hover:outline-2 hover:outline-offset-1 hover:outline-[var(--ink)]"
+                    style={{ backgroundColor: hex }}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
 
-      {topTags.length > 0 && (
-        <section className="space-y-2">
-          <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-3)]">
-            {st('overviewTopTags')}
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {topTags.map((tag) => {
-              const clean = tag.value.replace(/^tag:/, '')
-              return (
-                <button
-                  key={tag.value}
-                  type="button"
-                  onClick={() => onFilterByTag(clean)}
-                  className="inline-flex items-center gap-1 rounded-[var(--radius-chip,6px)] bg-[var(--bg-well)] px-2 py-1 text-[11px] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-                >
-                  <span>#{clean}</span>
-                  <span className="font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
-                    {tag.count}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        </section>
-      )}
-      </>
+          {topTags.length > 0 && (
+            <section className="border-t border-[var(--line)] pt-4">
+              <h4 className={sectionTitle}>{st('overviewTopTags')}</h4>
+              <div className="flex flex-wrap gap-1.5">
+                {topTags.map(tag => {
+                  const clean = tag.value.replace(/^tag:/, '')
+                  return (
+                    <button
+                      key={tag.value}
+                      type="button"
+                      title={clean}
+                      aria-label={`#${clean} · ${st('overviewCount', { count: tag.count.toLocaleString() })}`}
+                      onClick={() => onFilterByTag(clean)}
+                      className="inline-flex min-h-7 max-w-full cursor-pointer items-center gap-2 rounded-[var(--radius-chip,6px)] bg-[var(--bg-well)] px-2 text-[var(--ink-2)] hover:bg-[var(--signal-bg)] hover:text-[var(--signal)]"
+                    >
+                      <span className="truncate">#{clean}</span>
+                      <span className="font-mono text-[11px] tabular-nums text-[var(--ink-3)]">{tag.count}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </section>
+          )}
+          {facets.total === 0 && !daemonReadonly && (
+            <p className="leading-relaxed text-[var(--ink-2)]">{t('library.emptyDesc')}</p>
+          )}
+        </>
       )}
 
       {!daemonReadonly && (
         <button
           type="button"
           onClick={() => openCaptureModal('local')}
-          className="mt-auto flex flex-col items-center justify-center gap-1.5 rounded-[var(--radius-card,14px)] border border-dashed border-[var(--line-control)] bg-[var(--bg-well)]/60 px-4 py-5 text-center transition-colors hover:bg-[var(--bg-hover)] cursor-pointer"
+          className="mt-auto flex min-h-12 shrink-0 cursor-pointer flex-wrap items-center gap-2 rounded-[var(--radius-control,10px)] border border-dashed border-[var(--line-control)] px-3 py-2 text-left hover:border-[var(--signal)] hover:bg-[var(--signal-bg)]"
         >
-          <Upload className="h-4 w-4 text-[var(--ink-2)]" />
-          <span className="text-xs font-medium text-[var(--ink)]">{st('overviewDropHint')}</span>
-          <span className="font-mono text-[10px] text-[var(--ink-3)]">
-            {st('overviewDropShortcut')}
-          </span>
+          <Upload className="size-4 text-[var(--signal)]" />
+          <span className="font-medium">{st('overviewDropHint')}</span>
+          <span className="ml-auto text-[11px] text-[var(--ink-3)]">{st('overviewDropShortcut')}</span>
         </button>
       )}
     </div>

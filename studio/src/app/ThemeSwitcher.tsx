@@ -72,13 +72,26 @@ export function ThemeSwitcher({
         triggerRef.current?.focus()
       }
     }
+    const onClosePopovers = (e: Event) => {
+      if ((e as CustomEvent<{ except?: string }>).detail?.except !== 'theme') setOpen(false)
+    }
     window.addEventListener('mousedown', onDown)
     window.addEventListener('keydown', onKey as unknown as EventListener)
+    window.addEventListener('weft:close-popovers', onClosePopovers)
     return () => {
       window.removeEventListener('mousedown', onDown)
       window.removeEventListener('keydown', onKey as unknown as EventListener)
+      window.removeEventListener('weft:close-popovers', onClosePopovers)
     }
   }, [open, theme])
+
+  const handleToggle = () => {
+    const next = !open
+    if (next && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('weft:close-popovers', { detail: { except: 'theme' } }))
+    }
+    setOpen(next)
+  }
 
   const handleSelect = (nextTheme: StudioTheme) => {
     setTheme(nextTheme)
@@ -115,7 +128,7 @@ export function ThemeSwitcher({
           aria-label={t('theme.selectorTitle')}
           aria-expanded={open}
           aria-haspopup="menu"
-          onClick={() => setOpen((v) => !v)}
+          onClick={handleToggle}
           className={`flex items-center justify-center rounded-[var(--radius-control-sm,8px)] text-[var(--ink-2)] transition-colors duration-[var(--dur-micro)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] active:scale-[0.98] cursor-pointer ${
             compact ? 'h-7 w-7' : 'h-7 gap-1 px-1.5'
           }`}

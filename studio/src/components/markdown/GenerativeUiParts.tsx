@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { ArrowDownRight, ArrowUpRight, Check, Minus } from 'lucide-react'
 import { useEmbedsT } from '../../i18n/m19EmbedsCopy'
+import { UiAssetCompare } from './UiAssetCompare'
 import { UI_TONE_VAR, type UiBar, type UiSpec } from './generativeUiSpec'
 
 // Native renderers for `weft-ui` cards. Everything is theme tokens (`--ink`, `--signal`, `--ok`,
@@ -257,6 +258,8 @@ export function UiSpecView({ spec }: { spec: UiSpec }) {
       return <UiMetrics spec={spec} />
     case 'bar-chart':
       return <UiBarChart spec={spec} />
+    case 'asset-compare':
+      return <UiAssetCompare spec={spec} />
     case 'comparison':
       return <UiComparison spec={spec} />
     case 'timeline':

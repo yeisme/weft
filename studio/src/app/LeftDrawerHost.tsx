@@ -1,160 +1,149 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useI18n } from '../i18n'
-import { useShellT } from '../i18n/m18ShellCopy'
-import { useUIStore } from '../state/ui'
-import { EdgePeekHandle } from './EdgePeekHandle'
+import {
+  getMaxLeftDrawerWidth,
+  LEFT_DRAWER_WIDTH_DEFAULT,
+  LEFT_DRAWER_WIDTH_MIN,
+  startLeftDrawerDragResize,
+  useUIStore,
+} from '../state/ui'
 import { LeftRail } from './LeftRail'
 
-const HOVER_OPEN_DELAY_MS = 120
-const HOVER_CLOSE_DELAY_MS = 260
+let pendingSidebarMeltX: number | null = null
+
+export function recordSidebarMeltOrigin(clientX: number | null): void {
+  pendingSidebarMeltX = clientX !== null && Number.isFinite(clientX) ? clientX : null
+}
+
+export function consumeSidebarMeltOrigin(): number | null {
+  const val = pendingSidebarMeltX
+  pendingSidebarMeltX = null
+  return val
+}
 
 export function LeftDrawerHost() {
-  const { t } = useI18n()
-  const st = useShellT()
+  const { locale } = useI18n()
 
   const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed)
-  const leftDrawerPeeking = useUIStore((s) => s.leftDrawerPeeking)
-  const setSidebarCollapsed = useUIStore((s) => s.setSidebarCollapsed)
-  const setLeftDrawerPeeking = useUIStore((s) => s.setLeftDrawerPeeking)
+  const leftDrawerWidth = useUIStore((s) => s.leftDrawerWidth)
+  const setLeftDrawerWidth = useUIStore((s) => s.setLeftDrawerWidth)
 
-  const peekRef = useRef<HTMLElement>(null)
-  const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const pointerInsideRef = useRef(false)
-  const hasFocusInsideRef = useRef(false)
+  const [resizing, setResizing] = useState(false)
+  const [viewportWidth, setViewportWidth] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1440,
+  )
+  const dragCleanupRef = useRef<(() => void) | null>(null)
+  const prevCollapsedRef = useRef(sidebarCollapsed)
 
-  const clearTimers = useCallback(() => {
-    if (openTimerRef.current !== null) {
-      clearTimeout(openTimerRef.current)
-      openTimerRef.current = null
-    }
-    if (closeTimerRef.current !== null) {
-      clearTimeout(closeTimerRef.current)
-      closeTimerRef.current = null
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const onResize = () => setViewportWidth(window.innerWidth)
+    window.addEventListener('resize', onResize)
+    return () => {
+      window.removeEventListener('resize', onResize)
+      dragCleanupRef.current?.()
     }
   }, [])
 
-  const isPeekLocked = useCallback((): boolean => {
-    if (hasFocusInsideRef.current) return true
-    if (
-      typeof document !== 'undefined' &&
-      document.querySelector('[data-testid="left-rail-context-menu"]')
-    ) {
-      return true
-    }
-    const el = peekRef.current
-    if (!el) return false
-    return Boolean(el.querySelector('[role="listbox"], [data-popover-open="true"]'))
-  }, [])
+  const maxAllowedWidth = getMaxLeftDrawerWidth(viewportWidth)
+  const effectiveWidth = Math.min(maxAllowedWidth, Math.max(LEFT_DRAWER_WIDTH_MIN, leftDrawerWidth))
 
-  const scheduleOpen = useCallback(() => {
-    if (closeTimerRef.current !== null) {
-      clearTimeout(closeTimerRef.current)
-      closeTimerRef.current = null
-    }
-    if (openTimerRef.current !== null) return
-    openTimerRef.current = setTimeout(() => {
-      openTimerRef.current = null
-      setLeftDrawerPeeking(true)
-    }, HOVER_OPEN_DELAY_MS)
-  }, [setLeftDrawerPeeking])
+  useLayoutEffect(() => {
+    const wasCollapsed = prevCollapsedRef.current
+    prevCollapsedRef.current = sidebarCollapsed
+    if (typeof document === 'undefined') return
 
-  const scheduleClose = useCallback(() => {
-    if (openTimerRef.current !== null) {
-      clearTimeout(openTimerRef.current)
-      openTimerRef.current = null
-    }
-    if (isPeekLocked()) return
-    if (closeTimerRef.current !== null) {
-      clearTimeout(closeTimerRef.current)
-    }
-    closeTimerRef.current = setTimeout(() => {
-      closeTimerRef.current = null
-      if (!pointerInsideRef.current && !isPeekLocked()) {
-        setLeftDrawerPeeking(false)
+    // Expanding from collapsed: smoothly unmelt the pinned rail into place.
+    if (wasCollapsed && !sidebarCollapsed) {
+      consumeSidebarMeltOrigin()
+      const rail = document.querySelector<HTMLElement>('[data-weft-shell] > [data-testid="left-rail"]')
+      if (!rail) return
+      rail.dataset.meltEnter = 'true'
+      const clear = () => {
+        delete rail.dataset.meltEnter
       }
-    }, HOVER_CLOSE_DELAY_MS)
-  }, [isPeekLocked, setLeftDrawerPeeking])
+      rail.addEventListener('animationend', clear, { once: true })
+      const timer = window.setTimeout(clear, 320)
+      return () => {
+        window.clearTimeout(timer)
+        rail.removeEventListener('animationend', clear)
+      }
+    }
 
-  useEffect(() => clearTimers, [clearTimers])
+    if (sidebarCollapsed) return
 
-  if (!sidebarCollapsed) {
-    return <LeftRail mode="pinned" />
+    // Record the collapse button's horizontal origin right before unmounting on collapse.
+    const fallbackX = Math.max(24, effectiveWidth - 36)
+    const captureOrigin = () => {
+      const btn = document.querySelector<HTMLElement>('[data-testid="left-rail-collapse-btn"]')
+      const rect = btn?.getBoundingClientRect()
+      recordSidebarMeltOrigin(rect && rect.width > 0 ? rect.left : fallbackX)
+    }
+    return captureOrigin
+  }, [effectiveWidth, sidebarCollapsed])
+
+  const handleResizerPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    dragCleanupRef.current?.()
+    setResizing(true)
+    dragCleanupRef.current = startLeftDrawerDragResize(
+      e.clientX,
+      effectiveWidth,
+      setLeftDrawerWidth,
+      () => {
+        setResizing(false)
+        dragCleanupRef.current = null
+      },
+    )
   }
 
-  return (
-    <>
-      <EdgePeekHandle
-        side="left"
-        peeking={leftDrawerPeeking}
-        zoneTestId="left-edge-zone"
-        handleTestId="left-edge-handle"
-        ariaLabel={t('drawer.leftEdgeHandleLabel')}
-        tooltipLabel={st('leftEdgeTooltip')}
-        tooltipKeys={['⌘', 'B']}
-        onZoneEnter={() => {
-          pointerInsideRef.current = true
-          scheduleOpen()
-        }}
-        onZoneLeave={() => {
-          pointerInsideRef.current = false
-          scheduleClose()
-        }}
-        onOpen={() => {
-          clearTimers()
-          setLeftDrawerPeeking(true)
-        }}
-      />
+  // Expand control lives exclusively in TopQueryBar (`top-expand-left-btn`, Cmd/Ctrl+B) —
+  // never render a duplicate floating ear handle inside the main canvas.
+  if (sidebarCollapsed) {
+    return null
+  }
 
-      {leftDrawerPeeking && (
-        <aside
-          ref={peekRef}
-          data-testid="left-drawer-peek"
-          onMouseEnter={() => {
-            pointerInsideRef.current = true
-            if (closeTimerRef.current !== null) {
-              clearTimeout(closeTimerRef.current)
-              closeTimerRef.current = null
-            }
-          }}
-          onMouseLeave={() => {
-            pointerInsideRef.current = false
-            scheduleClose()
-          }}
-          onFocusCapture={() => {
-            hasFocusInsideRef.current = true
-            if (closeTimerRef.current !== null) {
-              clearTimeout(closeTimerRef.current)
-              closeTimerRef.current = null
-            }
-          }}
-          onBlurCapture={(e) => {
-            const next = e.relatedTarget as Node | null
-            const stillInside = Boolean(next && peekRef.current?.contains(next))
-            hasFocusInsideRef.current = stillInside
-            if (!stillInside && !pointerInsideRef.current) {
-              scheduleClose()
-            }
-          }}
-          className="bg-[var(--bg-surface)] border border-[var(--line-strong)] shadow-[var(--shadow-float)] fixed top-[62px] bottom-2.5 left-2.5 z-40 flex w-[232px] flex-col overflow-hidden rounded-[18px] transition-transform duration-[var(--dur-drawer)] ease-[var(--ease-spring)]"
-        >
-          <LeftRail
-            mode="peek"
-            onPin={() => {
-              clearTimers()
-              pointerInsideRef.current = false
-              hasFocusInsideRef.current = false
-              setSidebarCollapsed(false)
-            }}
-            onClosePeek={() => {
-              clearTimers()
-              pointerInsideRef.current = false
-              hasFocusInsideRef.current = false
-              setLeftDrawerPeeking(false)
-            }}
-          />
-        </aside>
-      )}
-    </>
+  const resizer = (
+    <div
+      role="separator"
+      tabIndex={0}
+      aria-orientation="vertical"
+      aria-label={locale === 'zh-CN' ? '拖拽调整左侧栏宽度' : 'Resize left sidebar'}
+      aria-valuenow={effectiveWidth}
+      aria-valuemin={LEFT_DRAWER_WIDTH_MIN}
+      aria-valuemax={maxAllowedWidth}
+      data-testid="left-drawer-resizer"
+      onPointerDown={handleResizerPointerDown}
+      onDoubleClick={() => setLeftDrawerWidth(LEFT_DRAWER_WIDTH_DEFAULT)}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowRight') {
+          e.preventDefault()
+          setLeftDrawerWidth(Math.min(maxAllowedWidth, effectiveWidth + 24))
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault()
+          setLeftDrawerWidth(Math.max(LEFT_DRAWER_WIDTH_MIN, effectiveWidth - 24))
+        }
+      }}
+      className="group absolute inset-y-0 right-0 z-20 flex w-[6px] cursor-col-resize select-none touch-none items-stretch justify-end focus-visible:outline-none"
+    >
+      <span
+        aria-hidden="true"
+        className={`h-full w-[2px] transition-colors ${
+          resizing
+            ? 'bg-[var(--signal)]'
+            : 'bg-transparent group-hover:bg-[var(--signal)]/55 group-focus-visible:bg-[var(--signal)]'
+        }`}
+      />
+    </div>
+  )
+
+  return (
+    <LeftRail
+      mode="pinned"
+      width={effectiveWidth}
+      resizing={resizing}
+      resizer={resizer}
+    />
   )
 }

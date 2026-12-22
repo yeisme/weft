@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { CanvasNodeDTO } from '../../api/endpoints/canvas'
 import type { ResearchDigestDTO } from '../../api/endpoints/research'
@@ -108,6 +108,25 @@ export function CanvasNodeCard({
   const { m20t } = useM20CanvasT()
   const locale = useI18nStore((s) => s.locale)
   const ct = useCanvasCopyT()
+  // Keep world coordinates authoritative for hit testing. Only the delta moves on auto-layout.
+  const cardRef = useRef<HTMLDivElement>(null)
+  const previous = useRef({ x: node.x, y: node.y })
+  useLayoutEffect(() => {
+    const card = cardRef.current
+    const dx = previous.current.x - node.x
+    const dy = previous.current.y - node.y
+    previous.current = { x: node.x, y: node.y }
+    if (!card || !animatePosition || (!dx && !dy)) return
+    card.style.setProperty('--from-x', `${dx}px`)
+    card.style.setProperty('--from-y', `${dy}px`)
+    card.classList.add('weft-arrange')
+    return () => {
+      card.classList.remove('weft-arrange')
+      card.style.removeProperty('--from-x')
+      card.style.removeProperty('--from-y')
+    }
+  }, [animatePosition, node.x, node.y])
+
   const draftKey = `${node.id}:${node.updated_at}`
   const [noteDraft, setNoteDraft] = useState<{ key: string; title: string; body: string }>({
     key: draftKey,
@@ -181,6 +200,7 @@ export function CanvasNodeCard({
 
   return (
     <div
+      ref={cardRef}
       data-testid={`canvas-node-${node.id}`}
       data-node-kind={node.kind}
       data-node-variant={!isFrame ? variant : undefined}
@@ -207,11 +227,7 @@ export function CanvasNodeCard({
       aria-label={ct('cardAria', { title: displayTitle || node.kind })}
       data-node-id={node.id}
       style={{ ...surfaceStyle, left: node.x, top: node.y, width: node.w || 260, height, zIndex }}
-      className={`group/node absolute select-none ${
-        animatePosition
-          ? 'transition-[left,top,box-shadow] duration-[var(--dur-popover)]'
-          : 'transition-shadow duration-[var(--dur-popover)]'
-      } ${surfaceClass} ${ringClass}`}
+      className={`group/node absolute select-none ${surfaceClass} ${ringClass}`}
     >
       {isFrame && tint.frameWash && (
         <div

@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yeisme/weft/internal/domain"
 )
 
 const toolPrefix = "ext__"
@@ -175,4 +178,130 @@ func (m *Manager) CallPrefixedTool(ctx context.Context, prefixedName string, raw
 		return fmt.Sprintf(`{"error":{"message":%q}}`, err.Error()), true
 	}
 	return res.Text, res.IsError
+}
+
+var (
+	unixHostPathRe = regexp.MustCompile(`(?i)/(?:Users|home|var|tmp|private|opt|etc|Volumes)/[^\s"'` + "`" + `,;:\)\]]+`)
+	winHostPathRe  = regexp.MustCompile(`(?i)[A-Z]:\\[^\s"'` + "`" + `,;:\)\]]+`)
+	bearerSecretRe = regexp.MustCompile(`(?i)bearer\s+[A-Za-z0-9._~+/=-]+`)
+	tokenPathKVRe  = regexp.MustCompile(`(?i)token_path\s*[:=]\s*\S+`)
+)
+
+// redactHostCheckMessage strips host filesystem paths, bearer tokens, and token_path references.
+func redactHostCheckMessage(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	s = domain.RedactSensitiveText(s)
+	s = bearerSecretRe.ReplaceAllString(s, "Bearer [redacted]")
+	s = tokenPathKVRe.ReplaceAllString(s, "token_path=[redacted]")
+	s = unixHostPathRe.ReplaceAllString(s, "[redacted-path]")
+	s = winHostPathRe.ReplaceAllString(s, "[redacted-path]")
+	if len(s) > 240 {
+		s = s[:240]
+	}
+	return s
+}
+
+func classifyHostCheckError(err error) string {
+	if err == nil {
+		return "online"
+	}
+	lower := strings.ToLower(err.Error())
+	for _, needle := range []string{
+		"connection refused",
+		"no such host",
+		"deadline exceeded",
+		"i/o timeout",
+		"timed out",
+		"executable file not found",
+		"no such file or directory",
+		"eof",
+		"network is unreachable",
+		"connect:",
+	} {
+		if strings.Contains(lower, needle) {
+			return "offline"
+		}
+	}
+	return "error"
+}
+
+// HostCheck performs a redacted logical connectivity check against a configured MCP connector.
+// It never returns tokens, token_path, or host filesystem paths.
+func (m *Manager) HostCheck(ctx context.Context, serverID string) domain.HostCheckResult {
+	start := time.Now()
+	now := start.UTC().Format(time.RFC3339)
+	cfg, ok, err := m.store.Get(serverID)
+	if err != nil {
+		return domain.HostCheckResult{
+			ServerID:  serverID,
+			Status:    "error",
+			LatencyMS: time.Since(start).Milliseconds(),
+			CheckedAt: now,
+			Message:   redactHostCheckMessage(err.Error()),
+		}
+	}
+	if !ok {
+		return domain.HostCheckResult{
+			ServerID:  serverID,
+			Status:    "offline",
+			LatencyMS: time.Since(start).Milliseconds(),
+			CheckedAt: now,
+			Message:   "connector not configured",
+		}
+	}
+	if !cfg.Enabled {
+		return domain.HostCheckResult{
+			ServerID:  cfg.ID,
+			Name:      cfg.Name,
+			Transport: cfg.Transport,
+			Status:    "disabled",
+			LatencyMS: time.Since(start).Milliseconds(),
+			CheckedAt: now,
+			Message:   "connector is disabled",
+		}
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	sc := &sessionClient{cfg: cfg, bearer: m.store.BearerToken(cfg), httpClient: m.httpClient}
+	tools, err := sc.listTools(probeCtx)
+	if err != nil {
+		return domain.HostCheckResult{
+			ServerID:  cfg.ID,
+			Name:      cfg.Name,
+			Transport: cfg.Transport,
+			Status:    classifyHostCheckError(err),
+			LatencyMS: time.Since(start).Milliseconds(),
+			CheckedAt: now,
+			Message:   redactHostCheckMessage(err.Error()),
+		}
+	}
+	m.mu.Lock()
+	m.cache[cfg.ID] = tools
+	m.cacheAt[cfg.ID] = time.Now()
+	m.mu.Unlock()
+	return domain.HostCheckResult{
+		ServerID:  cfg.ID,
+		Name:      cfg.Name,
+		Transport: cfg.Transport,
+		Status:    "online",
+		ToolCount: len(tools),
+		LatencyMS: time.Since(start).Milliseconds(),
+		CheckedAt: now,
+	}
+}
+
+// HostCheckAll runs redacted HostCheck across all configured connectors.
+func (m *Manager) HostCheckAll(ctx context.Context) []domain.HostCheckResult {
+	list, err := m.store.List()
+	if err != nil || len(list) == 0 {
+		return []domain.HostCheckResult{}
+	}
+	out := make([]domain.HostCheckResult, 0, len(list))
+	for _, cfg := range list {
+		out = append(out, m.HostCheck(ctx, cfg.ID))
+	}
+	return out
 }

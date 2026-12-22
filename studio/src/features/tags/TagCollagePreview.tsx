@@ -40,7 +40,7 @@ function PreviewTile({
           alt=""
           loading="lazy"
           onError={() => setImgFailed(true)}
-          className="h-full w-full object-cover transition-transform duration-[var(--dur-drawer)] ease-[var(--ease-spring)] group-hover:scale-[1.03] motion-reduce:transition-none"
+          className="h-full w-full object-cover weft-tile-media"
         />
       </div>
     )

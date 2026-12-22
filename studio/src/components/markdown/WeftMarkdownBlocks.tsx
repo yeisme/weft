@@ -4,7 +4,7 @@ import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
 import { AssetPreviewCard, type AssetPreviewMeta } from './AssetRefChip'
 import { BookmarkBlock } from './BookmarkBlock'
-import { CalloutShell, CALLOUT_COLLAPSE_CSS, type CalloutTone } from './CalloutShell'
+import { CalloutShell, type CalloutTone } from './CalloutShell'
 import { MarkdownAudioEmbed } from './MarkdownAudioEmbed'
 import { MarkdownFootnotesBlock, type FootnoteItem } from './MarkdownFootnotesBlock'
 import { isGenerativeFence, MarkdownGenerativeUiBlock } from './MarkdownGenerativeUiBlock'
@@ -129,7 +129,6 @@ export function WeftMarkdownBlocks({
 
   return (
     <>
-      {keyPrefix === 'blk' && <style aria-hidden="true">{CALLOUT_COLLAPSE_CSS}</style>}
       {blocks.map((blk, bIdx) => {
         const k = `${keyPrefix}-${bIdx}`
 
@@ -138,7 +137,7 @@ export function WeftMarkdownBlocks({
             <div
               key={k}
               data-testid="weft-md-frontmatter"
-              className="mb-3 flex flex-wrap items-center gap-1.5 rounded-[var(--radius-chip)] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 py-2"
+              className="weft-frontmatter-card at-paper mb-3 flex flex-wrap items-center gap-1.5 rounded-[var(--radius-chip)] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 py-2"
             >
               {blk.entries.map((entry) => (
                 <span
@@ -280,7 +279,11 @@ export function WeftMarkdownBlocks({
 
         if (blk.type === 'blockquote') {
           return (
-            <blockquote key={k}>
+            <blockquote
+              key={k}
+              data-testid="weft-md-quote-card"
+              className="weft-pull-quote !my-1.5 rounded-[10px] border border-[var(--line)] !border-l-[3px] !border-l-[var(--signal)]/60 !bg-[var(--bg-surface)]/90 !px-3.5 !py-2.5 text-[var(--ink-2)] shadow-[var(--shadow-card)]"
+            >
               {renderInlineMarkdown(blk.text, `${k}-bq`, inlineHandlers)}
             </blockquote>
           )
@@ -326,12 +329,26 @@ export function WeftMarkdownBlocks({
 
         if (blk.type === 'list') {
           const ListTag = blk.ordered ? 'ol' : 'ul'
+          const isChecklist = !blk.ordered && blk.items.some((item) => item.checked !== undefined)
           return (
-            <ListTag key={k} start={blk.ordered && blk.start && blk.start !== 1 ? blk.start : undefined}>
+            <ListTag
+              key={k}
+              data-testid={isChecklist ? 'weft-checklist-card' : undefined}
+              start={blk.ordered && blk.start && blk.start !== 1 ? blk.start : undefined}
+              className={
+                isChecklist
+                  ? 'weft-task-list at-paper !my-1.5 space-y-1 rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)]/85 !px-3 !py-2 shadow-[var(--shadow-card)]'
+                  : undefined
+              }
+            >
               {blk.items.map((item, iIdx) => (
                 <li
                   key={iIdx}
-                  className={item.checked !== undefined ? 'task-list-item flex items-center gap-2' : undefined}
+                  className={
+                    item.checked !== undefined
+                      ? 'task-list-item !ml-0 flex items-start gap-2 rounded-[6px] px-1.5 py-0.5 transition-colors hover:bg-[var(--bg-hover)]/60'
+                      : undefined
+                  }
                 >
                   {item.checked !== undefined && (
                     <input
@@ -341,7 +358,7 @@ export function WeftMarkdownBlocks({
                       readOnly={!onToggleTask}
                       onClick={(e) => e.stopPropagation()}
                       onChange={onToggleTask ? () => onToggleTask(item.lineIndex, !item.checked) : undefined}
-                      className={`h-3.5 w-3.5 rounded-[3px] accent-[var(--signal)] ${onToggleTask ? 'cursor-pointer' : ''}`}
+                      className={`mt-[3px] h-3.5 w-3.5 shrink-0 rounded-[3px] accent-[var(--signal)] ${onToggleTask ? 'cursor-pointer' : ''}`}
                     />
                   )}
                   <span className={item.checked ? 'text-[var(--ink-3)] line-through' : undefined}>

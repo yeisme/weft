@@ -109,7 +109,8 @@ describe('MusicPage · Sosu-style library', () => {
 
     const grid = await screen.findByTestId('music-card-grid')
     expect(grid.className).toContain('grid-cols-2')
-    expect(grid.className).toContain('lg:grid-cols-4')
+    // Columns follow the page column (container query), not the window: 4 cards from 650px of content.
+    expect(grid.className).toContain('@min-[650px]:grid-cols-4')
     expect(screen.getByTestId('location')).toHaveTextContent('/music?tab=albums')
 
     const card = screen.getByTestId('music-card-alb_1')
@@ -1318,7 +1319,8 @@ describe('Playlists · create, edit, reorder, delete — all undoable', () => {
 })
 
 describe('MobileBottomNav', () => {
-  it('marks the active destination and opens the quick-create menu from +', () => {
+  it('marks the active destination and opens unified Quick Capture from +', () => {
+    useUIStore.setState({ captureModalOpen: false, captureModalTab: 'url' })
     renderMusic(<MobileBottomNav />, { route: '/music' })
     const nav = screen.getByRole('navigation', { name: 'Main navigation' })
     expect(nav.className).toContain('md:hidden')
@@ -1330,8 +1332,8 @@ describe('MobileBottomNav', () => {
     expect(within(nav).getByRole('link', { name: 'Me' })).toHaveAttribute('href', '/sync')
 
     fireEvent.click(within(nav).getByTestId('mobile-create'))
-    expect(useUIStore.getState().quickCreateOpen).toBe(true)
-    expect(useUIStore.getState().quickCreateAction).toBe('menu')
+    expect(useUIStore.getState().captureModalOpen).toBe(true)
+    expect(useUIStore.getState().captureModalTab).toBe('local')
   })
 
   it.each([
@@ -1481,13 +1483,13 @@ describe('Mobile PWA shell (< 768px) and desktop parity', () => {
     expect(screen.getByTestId('floating-mini-player')).toHaveTextContent('Glass Harbor')
   })
 
-  it('desktop: the pre-M17 floating-card shell is untouched, plus a localised Music row and title', async () => {
+  it('desktop: uses edge-to-edge docked shell, plus a localised Music row and title', async () => {
     mockAudioApi()
     renderShell('/library')
 
     const rail = await screen.findByTestId('left-rail')
     expect(screen.getByTestId('weft-shell').className).toBe(
-      'flex h-screen w-screen gap-2.5 overflow-hidden bg-[var(--bg-shell)] p-2.5 text-[var(--ink)]',
+      'flex h-screen w-screen gap-0 overflow-hidden bg-[var(--bg-shell)] p-0 text-[var(--ink)]',
     )
     for (const id of ['mobile-bottom-nav', 'mobile-menu-btn', 'mobile-nav-drawer', 'mobile-right-drawer']) {
       expect(screen.queryByTestId(id), id).toBeNull()

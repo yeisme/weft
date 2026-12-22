@@ -16,8 +16,8 @@ import (
 // ListToolSchemasForProfile returns deterministically ordered tool schemas with standard
 // MCP 2025/2026 ToolAnnotations, optionally scoped to a token-saving toolset profile:
 //   - "core": 8 high-leverage tools (~2k tokens)
-//   - "creator": 13 tools covering vault, design systems, prototypes, playbook, build, and tasks
-//   - "full" (or empty): all 21 whitelisted tools
+//   - "creator": 14 tools covering vault, design systems, prototypes, playbook, build, and tasks
+//   - "full" (or empty): all 22 whitelisted tools
 func ListToolSchemasForProfile(allowWrite bool, profile string) []ToolSchema {
 	all := ListToolSchemas(allowWrite)
 	for i := range all {
@@ -52,6 +52,7 @@ func ListToolSchemasForProfile(allowWrite bool, profile string) []ToolSchema {
 			ToolPrototypeManage:   true,
 			ToolPlaybookQuery:     true,
 			ToolPlaybookDistill:   true,
+			ToolAssetCompare:      true,
 			ToolProjectManage:     true,
 			ToolCanvasManage:      true,
 			ToolTaskManage:        true,
@@ -88,13 +89,22 @@ func annotateTool(sc ToolSchema) *ToolAnnotations {
 
 // ListResourceTemplates advertises standard URI templates for MCP 2025/2026 clients.
 func ListResourceTemplates() []ResourceTemplateEntry {
-	return []ResourceTemplateEntry{
+	out := []ResourceTemplateEntry{
 		{URITemplate: "weft://asset/{id}", Name: "Vault Asset", Description: "Inspect asset metadata, tags, summary, and palette", MimeType: "application/json"},
 		{URITemplate: "weft://project/{id}", Name: "Creator Project", Description: "Read Build project Markdown blueprint and linked assets", MimeType: "application/json"},
 		{URITemplate: "weft://smart-folder/{id}", Name: "Smart Folder", Description: "Evaluate a live SOOTY Smart Folder query", MimeType: "application/json"},
 		{URITemplate: "weft://design-system/{id}", Name: "Design System (DESIGN.md)", Description: "Read portable DESIGN.md and CSS tokens", MimeType: "text/markdown"},
 		{URITemplate: "weft://prototype/{id}", Name: "Interactive Prototype", Description: "Read prototype screens, flow graph, and handoff spec", MimeType: "application/json"},
 	}
+	for _, app := range ListMCPApps() {
+		out = append(out, ResourceTemplateEntry{
+			URITemplate: app.URITemplate,
+			Name:        app.Name,
+			Description: app.Description,
+			MimeType:    app.MimeType,
+		})
+	}
+	return out
 }
 
 // DefaultClientConfigPath resolves the standard MCP config file path for supported clients.
@@ -122,6 +132,27 @@ func DefaultClientConfigPath(client, homeDir string) (string, error) {
 		return filepath.Join(homeDir, ".gemini", "antigravity", "mcp_config.json"), nil
 	case "codex":
 		return filepath.Join(homeDir, ".codex", "config.toml"), nil
+	case "vscode":
+		if runtime.GOOS == "darwin" {
+			return filepath.Join(homeDir, "Library", "Application Support", "Code", "User", "mcp.json"), nil
+		}
+		return filepath.Join(homeDir, ".config", "Code", "User", "mcp.json"), nil
+	case "zed":
+		return filepath.Join(homeDir, ".config", "zed", "settings.json"), nil
+	case "opencode":
+		return filepath.Join(homeDir, ".config", "opencode", "opencode.json"), nil
+	case "dsh":
+		dshHome := strings.TrimSpace(os.Getenv("DSH_HOME"))
+		if dshHome == "" {
+			dshHome = filepath.Join(homeDir, ".dsh")
+		}
+		return filepath.Join(dshHome, "profiles", "web", "package.json"), nil
+	case "workbuddy":
+		return filepath.Join(homeDir, ".workbuddy", "mcp.json"), nil
+	case "qwenwork":
+		return filepath.Join(homeDir, ".qwenwork", "mcp.json"), nil
+	case "qoder":
+		return filepath.Join(homeDir, ".qoder", "mcp.json"), nil
 	default:
 		return "", domain.NewError(domain.ErrInvalidArgument, "unsupported client for --install: "+client)
 	}

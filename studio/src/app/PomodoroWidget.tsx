@@ -59,7 +59,7 @@ export function PomodoroWidget() {
   return (
     <div
       data-testid="pomodoro-widget"
-      className="mx-2 mb-2 rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-well)]/70 px-2.5 py-2"
+      className="at-well mx-2 mb-2 rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-well)]/70 px-2.5 py-2"
     >
       <div className="flex items-center justify-between gap-1.5">
         <button

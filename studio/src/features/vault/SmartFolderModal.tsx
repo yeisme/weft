@@ -1,30 +1,70 @@
-import { useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
-import { createCollection, patchCollection } from '../../api/endpoints/vault'
+import { useMemo, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { createCollection, listCollections, patchCollection } from '../../api/endpoints/vault'
+import { formatActionError } from '../../api/errorMessage'
 import { Button } from '../../components/ui/Button'
+import { CustomSelect } from '../../components/ui/CustomSelect'
 import { Input } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
 import { DEFAULT_SWATCH_HEX, getSwatchLabel, PAPER_SWATCHES } from '../../design/swatches'
 import { useI18n } from '../../i18n'
 import { useGalleryT } from '../../i18n/m18GalleryCopy'
 import { queryKeys } from '../../state/queryClient'
-import { useUIStore } from '../../state/ui'
+import { useUIStore, type SmartFolderModalState } from '../../state/ui'
+import { buildFolderPathOptions } from './folderTree'
 import { SmartFolderRuleBuilder } from './SmartFolderRuleBuilder'
 
 export function SmartFolderModal() {
+  const modal = useUIStore((s) => s.smartFolderModal)
+  const close = useUIStore((s) => s.closeSmartFolderModal)
+  const formKey = [
+    modal.open ? 'open' : 'closed',
+    modal.kind,
+    modal.editingId ?? 'new',
+    modal.parentId ?? '',
+    modal.initialName ?? '',
+    modal.initialQuery ?? '',
+    modal.initialColor ?? '',
+  ].join('|')
+
+  return <SmartFolderModalInner key={formKey} modal={modal} close={close} />
+}
+
+function SmartFolderModalInner({
+  modal,
+  close,
+}: {
+  modal: SmartFolderModalState
+  close: () => void
+}) {
   const { t, locale } = useI18n()
   const g = useGalleryT()
   const qc = useQueryClient()
-  const modal = useUIStore((s) => s.smartFolderModal)
-  const close = useUIStore((s) => s.closeSmartFolderModal)
   const pushToast = useUIStore((s) => s.pushToast)
 
   const [name, setName] = useState(modal.initialName ?? '')
   const [queryExpr, setQueryExpr] = useState(modal.initialQuery ?? '')
   const [color, setColor] = useState<string>(modal.initialColor || DEFAULT_SWATCH_HEX)
+  const [parentId, setParentId] = useState<string>(modal.parentId ?? '')
   const [saving, setSaving] = useState(false)
 
   const isSmart = modal.kind === 'smart'
+  const foldersQuery = useQuery({
+    queryKey: queryKeys.vaultCollections('folder'),
+    queryFn: ({ signal }) => listCollections({ kind: 'folder' }, signal),
+    enabled: modal.open && !isSmart,
+    staleTime: 20_000,
+    retry: false,
+  })
+
+  const parentOptions = useMemo(() => {
+    const nested = buildFolderPathOptions(foldersQuery.data?.items ?? [], modal.editingId)
+    return [
+      { value: '', label: t('folder.parentRoot') },
+      ...nested.map((opt) => ({ value: opt.value, label: opt.label })),
+    ]
+  }, [foldersQuery.data?.items, modal.editingId, t])
+
   const title = modal.editingId
     ? isSmart
       ? t('folder.editSmartTitle')
@@ -41,6 +81,7 @@ export function SmartFolderModal() {
       if (modal.editingId) {
         await patchCollection(modal.editingId, {
           name: name.trim(),
+          parent_id: isSmart ? undefined : parentId,
           query_expr: isSmart ? queryExpr.trim() : undefined,
           color,
         })
@@ -48,6 +89,7 @@ export function SmartFolderModal() {
         await createCollection({
           name: name.trim(),
           kind: modal.kind,
+          parent_id: isSmart ? undefined : parentId || undefined,
           query_expr: isSmart ? queryExpr.trim() : undefined,
           color,
         })
@@ -56,8 +98,8 @@ export function SmartFolderModal() {
       void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
       pushToast({ tone: 'success', title: t('common.saved') })
       close()
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     } finally {
       setSaving(false)
     }
@@ -77,6 +119,21 @@ export function SmartFolderModal() {
             placeholder={t('folder.namePlaceholder')}
           />
         </div>
+
+        {!isSmart && (
+          <div>
+            <label className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">
+              {t('folder.parentLabel')}
+            </label>
+            <CustomSelect
+              value={parentId}
+              onChange={setParentId}
+              className="w-full"
+              ariaLabel={t('folder.parentLabel')}
+              options={parentOptions}
+            />
+          </div>
+        )}
 
         {isSmart && (
           <>

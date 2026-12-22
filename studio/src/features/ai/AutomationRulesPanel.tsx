@@ -13,6 +13,7 @@ import {
   type AutomationRuleDTO,
   type DryRunRuleResponse,
 } from '../../api/endpoints/engine'
+import { formatActionError } from '../../api/errorMessage'
 import { EngineBoltIcon } from '../../components/icons/WeftIcons'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
@@ -107,8 +108,8 @@ export function AutomationRulesPanel() {
           skills: res.skills_loaded ?? 0,
         }),
       })
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     } finally {
       setReloading(false)
     }
@@ -119,8 +120,8 @@ export function AutomationRulesPanel() {
     try {
       const res = await testEngineRule(rule.id)
       setDryRuns((prev) => ({ ...prev, [rule.id]: res }))
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     } finally {
       setTestingId(null)
     }
@@ -131,8 +132,8 @@ export function AutomationRulesPanel() {
     try {
       await updateEngineRule(rule.id, { enabled: !rule.enabled })
       void qc.invalidateQueries({ queryKey: engineQueryKeys.rules })
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     }
   }
 
@@ -154,15 +155,15 @@ export function AutomationRulesPanel() {
       setModalOpen(false)
       void qc.invalidateQueries({ queryKey: engineQueryKeys.rules })
       pushToast({ tone: 'success', title: t('rules.createdToast') })
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     } finally {
       setCreating(false)
     }
   }
 
   return (
-    <div data-testid="automation-rules-panel" className="space-y-5 text-xs">
+    <div data-testid="automation-rules-panel" className="l8-ai-module space-y-5 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="font-semibold text-[var(--ink)]">{t('rules.title')}</div>
@@ -262,11 +263,8 @@ export function AutomationRulesPanel() {
                                 await deleteEngineRule(rule.id)
                                 void qc.invalidateQueries({ queryKey: engineQueryKeys.rules })
                                 pushToast({ tone: 'success', title: t('rules.deletedToast') })
-                              } catch {
-                                pushToast({
-                                  tone: 'error',
-                                  title: t('common.actionFailed'),
-                                })
+                              } catch (err) {
+                                pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
                               }
                             }}
                             className="rounded-[7px] p-1 text-[var(--ink-3)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] cursor-pointer"
@@ -318,56 +316,59 @@ export function AutomationRulesPanel() {
         )}
       </div>
 
-      {/* Side-by-side Live Event Feed + Recent Rule Runs */}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <LiveEventFeedCard />
+      {/* Side-by-side Live Event Feed + Recent Rule Runs: each card needs ~320px. Leaf container, so
+          the modal below (rendered at the root) is untouched. */}
+      <div className="@container">
+        <div className="grid grid-cols-1 gap-4 @2xl:grid-cols-2">
+          <LiveEventFeedCard />
 
-        <div className="rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
-          <div className="border-b border-[var(--line)] px-4 py-2.5 text-xs font-semibold text-[var(--ink)]">
-            {t('rules.recentRuns')}
-          </div>
-          {runsQuery.isError ? (
-            <EmptyState
-              variant="error"
-              testId="automation-runs-query-error"
-              title={t('ai.dataUnavailable')}
-              action={{ label: t('ai.retryData'), onClick: () => void runsQuery.refetch() }}
-            />
-          ) : runs.length === 0 ? (
-            <div className="p-4 text-[11px] text-[var(--ink-3)]">{t('rules.noRuns')}</div>
-          ) : (
-            <div className="max-h-72 divide-y divide-[var(--line)] overflow-y-auto">
-              {runs.map((run) => {
-                const matchedRule = rules.find((r) => r.id === run.rule_id)
-                const displayRuleName = matchedRule
-                  ? localizeRuleMeta(matchedRule, t).name
-                  : run.rule_name
-                return (
-                  <div key={run.id} className="flex items-center justify-between gap-3 px-4 py-2">
-                    <div className="min-w-0">
-                      <div className="truncate font-medium text-[var(--ink)]">
-                        {displayRuleName}
-                      </div>
-                      <div className="truncate text-[11px] text-[var(--ink-3)]">
-                        {formatTriggerEvent(run.trigger_event, t)}
-                        {run.summary ? ` · ${run.summary}` : ''}
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <Badge tone={ruleRunStatusTone(run.status)}>
-                        {formatRuleRunStatus(run.status, t)}
-                      </Badge>
-                      {run.duration_ms !== undefined && (
-                        <span className="font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
-                          {run.duration_ms}ms
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
+          <div className="rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
+            <div className="border-b border-[var(--line)] px-4 py-2.5 text-xs font-semibold text-[var(--ink)]">
+              {t('rules.recentRuns')}
             </div>
-          )}
+            {runsQuery.isError ? (
+              <EmptyState
+                variant="error"
+                testId="automation-runs-query-error"
+                title={t('ai.dataUnavailable')}
+                action={{ label: t('ai.retryData'), onClick: () => void runsQuery.refetch() }}
+              />
+            ) : runs.length === 0 ? (
+              <div className="p-4 text-[11px] text-[var(--ink-3)]">{t('rules.noRuns')}</div>
+            ) : (
+              <div className="max-h-72 divide-y divide-[var(--line)] overflow-y-auto">
+                {runs.map((run) => {
+                  const matchedRule = rules.find((r) => r.id === run.rule_id)
+                  const displayRuleName = matchedRule
+                    ? localizeRuleMeta(matchedRule, t).name
+                    : run.rule_name
+                  return (
+                    <div key={run.id} className="flex items-center justify-between gap-3 px-4 py-2">
+                      <div className="min-w-0">
+                        <div className="truncate font-medium text-[var(--ink)]">
+                          {displayRuleName}
+                        </div>
+                        <div className="truncate text-[11px] text-[var(--ink-3)]">
+                          {formatTriggerEvent(run.trigger_event, t)}
+                          {run.summary ? ` · ${run.summary}` : ''}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Badge tone={ruleRunStatusTone(run.status)}>
+                          {formatRuleRunStatus(run.status, t)}
+                        </Badge>
+                        {run.duration_ms !== undefined && (
+                          <span className="font-mono text-[10px] tabular-nums text-[var(--ink-3)]">
+                            {run.duration_ms}ms
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

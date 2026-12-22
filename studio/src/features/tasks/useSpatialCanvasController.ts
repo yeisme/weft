@@ -1,5 +1,6 @@
+import { pendingMountKey, restoreMounts, rememberTaskMount, retryTaskMount, type TaskMount } from './canvasTaskMount'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   autoLayoutCanvasBoard,
   batchLayoutCanvasNodes,
@@ -63,7 +64,17 @@ export function useSpatialCanvasController(
   const [localHydratedSet] = useState<Set<string>>(() => new Set())
   const hydratedAttempted = options?.hydratedAttemptedSet ?? localHydratedSet
 
+  const mountKey = pendingMountKey(qc, boardId)
+  const { data: pendingMounts = [] } = useQuery<TaskMount[]>({
+    queryKey: mountKey,
+    queryFn: skipToken,
+    initialData: () => restoreMounts(mountKey),
+  })
+  const retrying = useRef(false)
+  const [mountBusy, setMountBusy] = useState(false)
+
   const boardQuery = useQuery({
+    retry: false,
     queryKey: canvasQueryKeys.board(boardId),
     queryFn: async ({ signal }) => {
       const board = await getCanvasBoard(boardId, signal)
@@ -98,9 +109,9 @@ export function useSpatialCanvasController(
           nodes: res.nodes,
           edges: res.edges,
         }
-      } catch {
-        pushToast({ tone: 'error', title: translate('common.actionFailed') })
-        return board
+      } catch (err) {
+        hydratedAttempted.delete(boardId)
+        throw err
       } finally {
         setIsHydrating(false)
       }
@@ -253,6 +264,7 @@ export function useSpatialCanvasController(
     async (x: number, y: number): Promise<{ task: TaskDTO; node: CanvasNodeDTO } | null> => {
       if (readOnly) return null
       try {
+        const key = pendingMountKey(qc, boardId)
         const task = await createTask({
           title: st('canvas.defaultTaskTitle'),
           status: 'todo',
@@ -260,7 +272,8 @@ export function useSpatialCanvasController(
           assignee_kind: 'user',
         })
         void qc.invalidateQueries({ queryKey: tasksQueryKeys.all })
-        const node = await addNode({
+        const request: TaskMount = {
+          board_id: boardId,
           kind: 'task',
           ref_id: task.id,
           title: task.title,
@@ -268,15 +281,19 @@ export function useSpatialCanvasController(
           y,
           w: 268,
           h: 146,
-        })
-        if (!node) return null
+        }
+        const node = await addNode(request)
+        if (!node) {
+          rememberTaskMount(qc, request, key)
+          return null
+        }
         return { task, node }
       } catch {
         pushToast({ tone: 'error', title: translate('common.actionFailed') })
         return null
       }
     },
-    [addNode, pushToast, qc, readOnly, st],
+    [addNode, boardId, pushToast, qc, readOnly, st],
   )
 
   const mountAssetNodeAt = useCallback(
@@ -652,6 +669,25 @@ export function useSpatialCanvasController(
 
   return {
     isLoading: boardQuery.isLoading,
+    loadFailed: boardQuery.isError,
+    reload: boardQuery.refetch,
+    pendingMounts,
+    mountBusy,
+    retryMount: async (request: TaskMount) => {
+      if (readOnly || retrying.current || request.board_id !== boardId) return
+      if (mountKey[2] !== pendingMountKey(qc, boardId)[2]) return
+      retrying.current = true
+      setMountBusy(true)
+      try {
+        await retryTaskMount(qc, request, addNode)
+        invalidateBoard()
+      } catch {
+        pushToast({ tone: 'error', title: translate('common.actionFailed') })
+      } finally {
+        retrying.current = false
+        setMountBusy(false)
+      }
+    },
     isHydrating,
     isAutoLayouting,
     nodes,

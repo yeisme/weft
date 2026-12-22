@@ -8,9 +8,10 @@ import { formatReadableWeftRef } from './markdownTokens'
 const FALLBACK_QUERY_CLIENT = new QueryClient()
 
 export type MentionEntityKind = 'asset' | 'task' | 'topic' | 'module' | 'tag'
-export type MentionFilterTab = 'all' | MentionEntityKind
+export type MarkdownMentionKind = MentionEntityKind | 'project' | 'prototype'
+export type MentionFilterTab = 'all' | MarkdownMentionKind
 
-export interface MentionCandidate {
+export interface BaseMentionCandidate {
   kind: MentionEntityKind
   id: string
   title: string
@@ -23,6 +24,10 @@ export interface MentionCandidate {
   priority?: string
   tagValue?: string
   count?: number
+}
+
+export interface MentionCandidate extends Omit<BaseMentionCandidate, 'kind'> {
+  kind: MarkdownMentionKind
 }
 
 export interface MentionTrigger {
@@ -80,7 +85,22 @@ function asArray<T>(payload: unknown): T[] {
   return []
 }
 
-export async function fetchMentionAssets(signal?: AbortSignal): Promise<MentionCandidate[]> {
+interface RawProjectRecord {
+  id: string
+  title?: string
+  summary?: string
+  stage?: string
+}
+
+interface RawPrototypeRecord {
+  id: string
+  title?: string
+  summary?: string
+  artifact_kind?: string
+  device_type?: string
+}
+
+export async function fetchMentionAssets(signal?: AbortSignal): Promise<BaseMentionCandidate[]> {
   try {
     const res = await request<{ items?: AssetDTO[] } | AssetDTO[]>('/api/v1/vault/assets?limit=60', {
       signal,
@@ -101,7 +121,7 @@ export async function fetchMentionAssets(signal?: AbortSignal): Promise<MentionC
   }
 }
 
-export async function fetchMentionTasks(signal?: AbortSignal): Promise<MentionCandidate[]> {
+export async function fetchMentionTasks(signal?: AbortSignal): Promise<BaseMentionCandidate[]> {
   try {
     const res = await request<{ items?: RawTaskRecord[] } | RawTaskRecord[]>('/api/v1/tasks', {
       signal,
@@ -122,15 +142,15 @@ export async function fetchMentionTasks(signal?: AbortSignal): Promise<MentionCa
 
 export async function fetchMentionTopicsAndModules(
   signal?: AbortSignal,
-): Promise<{ topics: MentionCandidate[]; modules: MentionCandidate[] }> {
+): Promise<{ topics: BaseMentionCandidate[]; modules: BaseMentionCandidate[] }> {
   try {
     const res = await request<
       { items?: RawTopicRecord[]; modules?: RawModuleRecord[] } | RawTopicRecord[]
     >('/api/v1/topics', { signal })
     const rawTopics = asArray<RawTopicRecord>(res)
     const topicNameById = new Map<string, { name: string; color?: string }>()
-    const topics: MentionCandidate[] = []
-    const modules: MentionCandidate[] = []
+    const topics: BaseMentionCandidate[] = []
+    const modules: BaseMentionCandidate[] = []
     const seenModuleIds = new Set<string>()
 
     for (const topic of rawTopics) {
@@ -181,7 +201,7 @@ export async function fetchMentionTopicsAndModules(
   }
 }
 
-export async function fetchMentionTags(signal?: AbortSignal): Promise<MentionCandidate[]> {
+export async function fetchMentionTags(signal?: AbortSignal): Promise<BaseMentionCandidate[]> {
   try {
     const res = await request<{ items?: TagItemDTO[] } | TagItemDTO[]>('/api/v1/tags', { signal })
     return asArray<TagItemDTO>(res)
@@ -202,7 +222,46 @@ export async function fetchMentionTags(signal?: AbortSignal): Promise<MentionCan
   }
 }
 
-export async function fetchAllMentionCandidates(signal?: AbortSignal): Promise<MentionCandidate[]> {
+export async function fetchMentionProjects(signal?: AbortSignal): Promise<MentionCandidate[]> {
+  try {
+    const res = await request<{ items?: RawProjectRecord[] } | RawProjectRecord[]>('/api/v1/projects', {
+      signal,
+    })
+    return asArray<RawProjectRecord>(res)
+      .filter((p) => Boolean(p?.id))
+      .map((p) => ({
+        kind: 'project' as const,
+        id: p.id,
+        title: p.title?.trim() || p.id,
+        subtitle: p.summary?.trim() || undefined,
+        status: p.stage,
+      }))
+  } catch {
+    return []
+  }
+}
+
+export async function fetchMentionPrototypes(signal?: AbortSignal): Promise<MentionCandidate[]> {
+  try {
+    const res = await request<{ items?: RawPrototypeRecord[] } | RawPrototypeRecord[]>(
+      '/api/v1/prototypes',
+      { signal },
+    )
+    return asArray<RawPrototypeRecord>(res)
+      .filter((p) => Boolean(p?.id))
+      .map((p) => ({
+        kind: 'prototype' as const,
+        id: p.id,
+        title: p.title?.trim() || p.id,
+        subtitle: p.summary?.trim() || p.device_type || p.artifact_kind || undefined,
+        status: p.artifact_kind,
+      }))
+  } catch {
+    return []
+  }
+}
+
+export async function fetchAllMentionCandidates(signal?: AbortSignal): Promise<BaseMentionCandidate[]> {
   const [assets, tasks, { topics, modules }, tags] = await Promise.all([
     fetchMentionAssets(signal),
     fetchMentionTasks(signal),
@@ -210,6 +269,17 @@ export async function fetchAllMentionCandidates(signal?: AbortSignal): Promise<M
     fetchMentionTags(signal),
   ])
   return [...assets, ...tasks, ...topics, ...modules, ...tags]
+}
+
+export async function fetchMarkdownMentionCandidates(signal?: AbortSignal): Promise<MentionCandidate[]> {
+  const [base, projects, prototypes] = await Promise.all([
+    fetchAllMentionCandidates(signal),
+    fetchMentionProjects(signal),
+    fetchMentionPrototypes(signal),
+  ])
+  const assets = base.filter((i) => i.kind === 'asset')
+  const rest = base.filter((i) => i.kind !== 'asset')
+  return [...assets, ...projects, ...prototypes, ...rest]
 }
 
 export async function syncProjectTasks(
@@ -249,7 +319,7 @@ export function useMentionCandidates(
   const query = useQuery(
     {
       queryKey: MENTION_CANDIDATES_QUERY_KEY,
-      queryFn: ({ signal }) => fetchAllMentionCandidates(signal),
+      queryFn: ({ signal }) => fetchMarkdownMentionCandidates(signal),
       enabled: enabled && Boolean(ctxQueryClient),
       staleTime: 30_000,
       retry: false,
@@ -277,6 +347,7 @@ export function useMentionCandidates(
 }
 
 const MENTION_PREFIX_RE = /[\s（(【[：:，,、；;。.!?！？…>*-]/u
+const MENTION_CJK_PREV_RE = /[\u4e00-\u9fff\u3400-\u4dbf\u3040-\u30ff\uac00-\ud7af]/u
 
 export function detectMentionTrigger(
   value: string,
@@ -300,13 +371,15 @@ export function detectMentionTrigger(
     }
   }
 
-  // 2. Check inline `@` mention trigger
+  // 2. Check inline `@` mention trigger (allow CJK characters before `@`, block ASCII email handles)
   const atRelIdx = beforeOnLine.lastIndexOf('@')
   if (atRelIdx === -1) return null
 
   const atAbsIdx = lineStart + atRelIdx
   const prevChar = atAbsIdx > 0 ? value[atAbsIdx - 1] : ''
-  if (prevChar !== '' && !MENTION_PREFIX_RE.test(prevChar)) return null
+  if (prevChar !== '' && !MENTION_PREFIX_RE.test(prevChar) && !MENTION_CJK_PREV_RE.test(prevChar)) {
+    return null
+  }
 
   const query = beforeOnLine.slice(atRelIdx + 1)
   if (query.length > 40 || /[\s[\]()]/.test(query)) return null
@@ -362,7 +435,25 @@ export function measureTextareaCaretCoords(
   let caretBottom = rect.top + 28
   let caretTop = rect.top + 8
 
-  if (typeof document !== 'undefined' && typeof window !== 'undefined' && rect.width > 0) {
+  // Rich `contenteditable` surfaces (`LiveRichBlock`) expose exact viewport caret coordinates via Selection.
+  if (typeof window !== 'undefined' && textarea.tagName !== 'TEXTAREA') {
+    const sel = window.getSelection?.()
+    if (sel && sel.rangeCount > 0 && textarea.contains(sel.anchorNode)) {
+      const range = sel.getRangeAt(0).cloneRange()
+      range.collapse(true)
+      const rangeRect =
+        typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect() : null
+      if (rangeRect && (rangeRect.height > 0 || rangeRect.left > 0 || rangeRect.top > 0)) {
+        caretLeft = rangeRect.left
+        caretTop = rangeRect.top
+        caretBottom = rangeRect.bottom || rangeRect.top + 20
+      } else if (rect.height > 0) {
+        caretLeft = rect.left + 8
+        caretTop = rect.top
+        caretBottom = rect.bottom
+      }
+    }
+  } else if (typeof document !== 'undefined' && typeof window !== 'undefined' && rect.width > 0) {
     const mirror = document.createElement('div')
     const computed = window.getComputedStyle(textarea)
     mirror.style.position = 'fixed'

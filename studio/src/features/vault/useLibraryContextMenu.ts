@@ -13,6 +13,7 @@ interface UseLibraryContextMenuOptions {
   onSetStage: (asset: AssetDTO, nextStage: AssetStage) => void
   onAddToCanvas: (asset: AssetDTO) => void
   onStartResearchWatch: (asset: AssetDTO) => void
+  onRemoveFromFolder?: (asset: AssetDTO) => void
   onDelete: (asset: AssetDTO) => void
 }
 
@@ -26,6 +27,7 @@ export function useLibraryContextMenu({
   onSetStage,
   onAddToCanvas,
   onStartResearchWatch,
+  onRemoveFromFolder,
   onDelete,
 }: UseLibraryContextMenuOptions) {
   const { t } = useI18n()
@@ -44,8 +46,9 @@ export function useLibraryContextMenu({
       onSetStage,
       onAddToCanvas,
       onStartResearchWatch,
+      onRemoveFromFolder,
       onDelete,
     })
-  }, [asset, onDelete, onAddToCanvas, onOpenExternal, onPreview, onSetStage, onStartResearchWatch, onToggleStar, readOnly, st, t])
+  }, [asset, onDelete, onAddToCanvas, onOpenExternal, onPreview, onRemoveFromFolder, onSetStage, onStartResearchWatch, onToggleStar, readOnly, st, t])
 }
 

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import './searchCraft.css'
 import {
   ArrowUpRight,
   BookOpen,
@@ -172,7 +173,7 @@ export function SearchResultCard({
       data-active={active ? 'true' : undefined}
       aria-selected={active || undefined}
       onClick={() => onOpen(hit)}
-      className={`group flex w-full items-start gap-3 rounded-[13px] border p-3.5 text-left transition-all hover:border-[var(--line-strong)] hover:shadow-[var(--shadow-card-hover)] cursor-pointer ${
+      className={`l8-search-card weft-entry group flex w-full items-start gap-3 rounded-[13px] border p-3.5 text-left hover:border-[var(--line-strong)] hover:shadow-[var(--shadow-card-hover)] cursor-pointer ${
         active
           ? 'border-[var(--line-strong)] bg-[var(--signal-bg)]'
           : 'border-[var(--line)] bg-[var(--bg-surface)]'
@@ -184,7 +185,7 @@ export function SearchResultCard({
 
       <span className="min-w-0 flex-1 space-y-1">
         <span className="flex items-center justify-between gap-2">
-          <span className="truncate text-[13px] font-semibold text-[var(--ink)]">
+          <span data-search-title className="truncate text-[13px] font-semibold text-[var(--ink)]">
             {titleIndices && titleIndices.length > 0
               ? highlightWithIndices(hit.title || hit.id, titleIndices)
               : highlightText(hit.title || hit.id, terms)}
@@ -194,7 +195,7 @@ export function SearchResultCard({
               <Badge tone="neutral">{v('search.fuzzyBadge')}</Badge>
             )}
             <Badge tone={kindBadgeTone(kind)}>{kindLabel}</Badge>
-            <ArrowUpRight className="h-3.5 w-3.5 text-[var(--ink-3)] opacity-0 transition-opacity group-hover:opacity-100" />
+            <ArrowUpRight className="weft-entry-arrow h-3.5 w-3.5 text-[var(--ink-3)]" />
           </span>
         </span>
 

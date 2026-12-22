@@ -91,12 +91,13 @@ describe('Lane 2 lease invariants (M18 Wave 1)', () => {
     expect(byName('LibraryBatchDock.tsx')).toContain('useDockStack')
   })
 
-  it('writes both drag payload MIME types and lifts Quick Look to layer 65', () => {
+  it('writes both drag payload MIME types and layers Quick Look (stage token on desktop, 65 on phones)', () => {
     const drag = byName('dragPayload.ts')
     expect(drag).toContain("application/x-weft-asset-id")
     expect(drag).toContain("'application/x-weft-asset-ids'")
     const lightbox = byName('AssetLightbox.tsx')
     expect(lightbox).toContain('z-[65]')
+    expect(lightbox).toContain('z-[var(--z-lightbox-stage)]')
     expect(lightbox).not.toMatch(/\bz-50\b|z-\[(?:6[0-46-9]|7[0-9])\]/)
   })
 

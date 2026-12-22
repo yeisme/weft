@@ -119,6 +119,9 @@ function mount(handler?: Handler) {
       open = false
       return Response.json({ conflict })
     }
+    if (path === '/companion/clients' && method === 'GET') {
+      return Response.json({ items: [] })
+    }
     throw new Error('Unexpected request ' + method + ' ' + path)
   })
   render(
@@ -460,5 +463,47 @@ describe('Account & Sync', () => {
       'Sync data is unavailable. Retry to load it again.',
     )
     expect(screen.queryByText('No open conflicts.')).toBeNull()
+  })
+
+  it('uses a single-column hairline OAuth list and scopes diagnostics strictly to the runtime tab', async () => {
+    mount((path) => (path === '/health' ? { ok: true } : undefined))
+
+    // Account tab: identity summary has hairline bottom divider (no nested well banner),
+    // OAuth providers live in one hairline-divided single-column container, and diagnostics stay absent.
+    const identitySummary = await screen.findByTestId('sync-identity-summary')
+    expect(identitySummary.className).toContain('border-b')
+    expect(identitySummary.className).not.toContain('bg-[var(--bg-well)]')
+
+    const providerList = await screen.findByTestId('sync-oauth-provider-list')
+    expect(providerList.className).toContain('divide-y')
+    expect(providerList.className).not.toContain('sm:grid-cols-2')
+    expect(screen.queryByTestId('sync-diagnostics-panel')).toBeNull()
+
+    // Expanding Configure reveals a flat inline hairline form (no nested rounded bordered box)
+    fireEvent.click(screen.getByTestId('oauth-configure-github'))
+    const form = screen.getByTestId('oauth-form-github')
+    expect(form.className).toContain('border-t')
+    expect(form.className).not.toContain('rounded-[var(--radius-control')
+
+    // Devices & Conflicts tabs also stay free of diagnostics clutter
+    fireEvent.click(button('Devices & LAN'))
+    expect(await screen.findByLabelText('Device name')).toBeVisible()
+    expect(screen.queryByTestId('sync-diagnostics-panel')).toBeNull()
+
+    fireEvent.click(button(/Conflicts/))
+    expect(await screen.findByRole('button', { name: /Cover/ })).toBeVisible()
+    expect(screen.queryByTestId('sync-diagnostics-panel')).toBeNull()
+
+    // Runtime tab hosts LocalCacheDiagnosticsPanel as a flat typographic ledger with all test hooks
+    fireEvent.click(button('Runtime mode'))
+    const diag = await screen.findByTestId('sync-diagnostics-panel')
+    expect(diag).toBeVisible()
+    expect(screen.getByTestId('diag-query-count')).toBeVisible()
+    expect(screen.getByTestId('diag-refresh-btn')).toBeVisible()
+    expect(screen.getByTestId('diag-clear-media-btn')).toBeVisible()
+    expect(diag.querySelectorAll('.bg-\\[var\\(--bg-well\\)\\]').length).toBe(0)
+
+    fireEvent.click(screen.getByTestId('diag-ping-btn'))
+    await waitFor(() => expect(screen.getByTestId('diag-ping-result').textContent).toContain('OK'))
   })
 })

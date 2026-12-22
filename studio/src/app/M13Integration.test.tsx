@@ -70,13 +70,15 @@ describe('M13 Cross-Lane Integration Seams', () => {
     expect(bar.getByText('账号与同步')).toBeVisible()
     expect(bar.queryByRole('button', { name: /⌘B|固定或收起右侧栏/ })).toBeNull()
     fireEvent.keyDown(window, { key: 'b', metaKey: true })
-    expect(screen.getByTestId('left-edge-handle')).toBeVisible()
+    expect(bar.getByTestId('top-expand-left-btn')).toBeVisible()
+    expect(screen.queryByTestId('left-edge-handle')).toBeNull()
     fireEvent.keyDown(window, { key: '.', metaKey: true })
     expect(screen.getByTestId('right-inspector')).toBeVisible()
     fireEvent.click(bar.getByRole('button', { name: 'Agent' }))
     expect(screen.getByTestId('right-inspector')).toBeVisible()
     fireEvent.keyDown(window, { key: '.', metaKey: true })
-    expect(screen.getByTestId('right-edge-handle')).toBeVisible()
+    expect(bar.getByTestId('top-expand-right-btn')).toBeVisible()
+    expect(screen.queryByTestId('right-edge-handle')).toBeNull()
   })
 
   it('wires ContextMenu on LeftRail folders & smart folders (open, rename, delete + undo)', async () => {

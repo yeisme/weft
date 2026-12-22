@@ -35,7 +35,11 @@ The first column follows `weft`. Angle brackets denote values. Listed defaults r
 | `mcp` | Serve stdio. `--allow-write` enables protected calls. Repeat `--allow-ingest-dir <dir>` for allowed file roots. `--list-tools` prints the catalog and exits. Add `--json` for input schemas. |
 | `mcp call <tool>` | `--args <json-object>` (default `{}`), `--allow-write`, repeatable `--allow-ingest-dir <dir>`, `--json`. A one-shot JSON-RPC call. Inspect `result.isError` or the RPC error in the response. |
 | `mcp setup` | `--client <name>` (default `claude`, also `cursor`, `codex`, `agy`, `json`, `http`), `--http`, `--allow-write`. Prints configuration. The `http` client selects HTTP. The write switch adds an argument to stdio configurations. |
-| `doctor` | `--json`. Reports vault `schema_version` (`014`), version, index, daemon state, `canvas_boards`, `canvas_nodes`, `research_watches`, `remote_acp_engines` (`6`), `agy_local_only_locked: true` and `remote_acp_nodes`. Unhealthy reports exit 1. |
+| `doctor` | `--json`, `--bundle [--out weft-diagnostics.zip]`. Reports vault `schema_version` (`017`), version, index, daemon state, `canvas_boards`, `canvas_nodes`, `research_watches`, `remote_acp_engines` (`6`), `agy_local_only_locked: true` and `remote_acp_nodes`, or writes a redacted `0600` diagnostics archive. Unhealthy reports exit 1. |
+| `clip` | Quick-capture local files, `--clipboard`, `--screenshot`, `--url`, or stdin (`--tags`, `--folder`, `--stage`, `--title`, `--json`). |
+| `watch <ls\|add\|rm\|pause\|resume\|run>` | Manage host-local auto-ingest watch folders (`${WEFT_DATA}/watch_folders.json`, `0600`) or run a debounced local watch loop (`--once`, `--interval`, `--tags`, `--folder`, `--recursive`, `--json`). |
+| `open <asset\|folder\|tag\|url>` | Open a Studio deep-link (`weft://` or entity ID) in the browser/desktop app (`--dry-run`, `--json`). |
+| `clipper <pair\|install-host\|native-host\|clients\|revoke>` | Pair browser extensions, install Chrome/Chromium/Brave/Edge Native Messaging manifests, serve the stdio Native Messaging host, or list/revoke companion clients. |
 | `music <ls\|playlists\|lyrics <asset_id>>` | Inspect local pure-Go audio tracks, playlists, and synced `.lrc` lyrics (`--no-daemon`, `--json`). |
 | `trash <ls\|restore <id...>>` | Inspect or restore soft-deleted items from the 30-day Trash (`--no-daemon`, `--json`). |
 | `share <ls\|show\|codes\|link\|export\|open>` | Export portable `public`/`unlisted`/`sealed` static share archives (`weft.pack.v3`), manage recipient access codes/revocation/CSV, format fragment links, and dry-run/open sealed shares. See [Sharing and export](sharing-and-export.md). |
@@ -89,7 +93,7 @@ weft remote revoke <node-id> --json
 weft doctor --json
 ```
 
-`weft doctor --json` verifies vault schema `014`, index counts, daemon status, `canvas_boards`, `canvas_nodes`, `research_watches`, `remote_acp_engines` (`6`), `agy_local_only_locked: true` and `remote_acp_nodes` with zero host home-path leaks.
+`weft doctor --json` verifies vault schema `015`, index counts, daemon status, `canvas_boards`, `canvas_nodes`, `research_watches`, `remote_acp_engines` (`6`), `agy_local_only_locked: true` and `remote_acp_nodes` with zero host home-path leaks.
 
 ## Connect an MCP client
 
@@ -116,13 +120,14 @@ args = ["mcp"]
 
 For Streamable HTTP, start `weft up --addr 127.0.0.1:17788` and add `--http` to the setup command. The generator uses `http://127.0.0.1:17788/api/v1/mcp`. When using an ephemeral port, substitute the running Studio endpoint. Claude's generated block uses `type: "http"` and `url`, Cursor uses `url`, AGY uses `serverUrl`, and Codex emits `url` in the TOML table. Configure HTTP credentials separately for protected calls. [Setup implementation](../internal/mcpserver/setup.go)
 
-## The twenty-one MCP tools and their input schemas
+## The twenty-two MCP tools and their input schemas
 
-Weft MCP 2.0 uses JSON-RPC 2.0. The protocol default is `2024-11-05`. Initialization also recognizes `2025-03-26` and `2025-06-18`. Both transports share the exact same **21-tool whitelisted catalog** (covering Vault, Unified Search, Workspace Snapshot, Projects, Prototypes, Design Systems, Designer Playbook, Spatial Canvas, Tasks, Topics, Skills, Undo History, and Packs). All inputs are JSON objects. A bare field below is a string, `[]` means array of strings, `bool` means boolean, `num` means number, and `int` means integer. **Required fields are bold.** The advertised schema and invocation-level permission checks are distinct.
+Weft MCP 2.0 uses JSON-RPC 2.0. The protocol default is `2024-11-05`. Initialization also recognizes `2025-03-26` and `2025-06-18`. Both transports share the exact same **22-tool whitelisted catalog** (covering Vault, Unified Search, Workspace Snapshot, Projects, Prototypes, Design Systems, Designer Playbook, Spatial Canvas, Tasks, Topics, Skills, Undo History, and Packs). All inputs are JSON objects. A bare field below is a string, `[]` means array of strings, `bool` means boolean, `num` means number, and `int` means integer. **Required fields are bold.** The advertised schema and invocation-level permission checks are distinct.
 
 | Tool | Input properties | Call permission and result |
 | --- | --- | --- |
 | `weft_asset_get` | **`asset_id`** | Read. Inspect one asset's metadata, tags, summary, excerpt, and palette. Restricted assets are denied. |
+| `weft_asset_compare` | **`asset_ids[]`**, `locale` | Read. Select 2–6 distinct assets in order. Returns an `asset-compare` card with bounded metadata. Missing, deleted or restricted assets fail the whole call. Locale accepts `zh-CN` (default) or `en`. Available in creator and full profiles. |
 | `weft_canvas_manage` | **`action`**, `board_id`, `node_id`, `edge_id`, `kind`, `ref_id`, `title`, `body_md`, `x:num`, `y:num`, `w:num`, `h:num`, `color`, `source_node_id`, `target_node_id`, `label`, `style` | Read for `list_boards`/`get_board`/`export_markdown`; Write for `create_node`/`update_node`/`delete_node`/`create_edge`/`delete_edge`/`auto_layout`/`export_project`. Includes overlap & orphan diagnostics. |
 | `weft_capture` | **`mode`**, `title`, `content`, `url`, `local_path`, `filename`, `language`, `tags[]`, `stage`, `auto_tag:bool` | Write. Modes are `file`, `base64`, `url`, `thought`, `snippet`. Base64 payloads are limited to 20 MiB decoded. `file` mode validates `local_path` against `--allow-ingest-dir` roots. |
 | `weft_collection_manage` | **`action`**, `collection_id`, `name`, `kind`, `query_expr`, `asset_id` | Write. `create` (kind `folder` or `smart`), `delete`, `add_item`, `remove_item`. |

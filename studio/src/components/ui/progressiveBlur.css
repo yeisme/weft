@@ -1,0 +1,197 @@
+/* Progressive Blur Scrim (4-layer CSS backdrop-filter + mask-image gradient) & Melting Chrome. */
+
+.weft-pblur-scrim {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+  --pblur-dir: to bottom;
+  --pblur-tint: var(--bg-canvas);
+  --pblur-r1: 1.5px;
+  --pblur-r2: 3.5px;
+  --pblur-r3: 6.5px;
+  --pblur-r4: 10px;
+}
+
+.weft-pblur-scrim[data-progressive-blur-edge='top'] {
+  --pblur-dir: to bottom;
+}
+
+.weft-pblur-scrim[data-progressive-blur-edge='bottom'] {
+  --pblur-dir: to top;
+}
+
+.weft-pblur-scrim[data-progressive-blur-edge='left'] {
+  --pblur-dir: to right;
+}
+
+.weft-pblur-scrim[data-progressive-blur-edge='right'] {
+  --pblur-dir: to left;
+}
+
+.weft-pblur-scrim[data-progressive-blur-tone='canvas'] {
+  --pblur-tint: var(--bg-canvas);
+}
+
+.weft-pblur-scrim[data-progressive-blur-tone='surface'] {
+  --pblur-tint: var(--bg-surface);
+}
+
+.weft-pblur-scrim[data-progressive-blur-tone='glass'] {
+  --pblur-tint: var(--bg-glass);
+}
+
+.weft-pblur-scrim[data-progressive-blur-tone='backdrop'] {
+  --pblur-tint: var(--bg-shell);
+}
+
+.weft-pblur-scrim[data-progressive-blur-intensity='subtle'] {
+  --pblur-r1: 1px;
+  --pblur-r2: 2.5px;
+  --pblur-r3: 4.5px;
+  --pblur-r4: 7px;
+}
+
+.weft-pblur-scrim[data-progressive-blur-intensity='strong'] {
+  --pblur-r1: 2px;
+  --pblur-r2: 5px;
+  --pblur-r3: 9px;
+  --pblur-r4: 14px;
+}
+
+.weft-pblur-layer,
+.weft-pblur-tint {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.weft-pblur-l1 {
+  -webkit-backdrop-filter: blur(var(--pblur-r1));
+  backdrop-filter: blur(var(--pblur-r1));
+  -webkit-mask-image: linear-gradient(var(--pblur-dir), #000 0%, #000 62%, transparent 100%);
+  mask-image: linear-gradient(var(--pblur-dir), #000 0%, #000 62%, transparent 100%);
+}
+
+.weft-pblur-l2 {
+  -webkit-backdrop-filter: blur(var(--pblur-r2));
+  backdrop-filter: blur(var(--pblur-r2));
+  -webkit-mask-image: linear-gradient(var(--pblur-dir), #000 0%, #000 42%, transparent 80%);
+  mask-image: linear-gradient(var(--pblur-dir), #000 0%, #000 42%, transparent 80%);
+}
+
+.weft-pblur-l3 {
+  -webkit-backdrop-filter: blur(var(--pblur-r3));
+  backdrop-filter: blur(var(--pblur-r3));
+  -webkit-mask-image: linear-gradient(var(--pblur-dir), #000 0%, #000 22%, transparent 56%);
+  mask-image: linear-gradient(var(--pblur-dir), #000 0%, #000 22%, transparent 56%);
+}
+
+.weft-pblur-l4 {
+  -webkit-backdrop-filter: blur(var(--pblur-r4));
+  backdrop-filter: blur(var(--pblur-r4));
+  -webkit-mask-image: linear-gradient(var(--pblur-dir), #000 0%, #000 8%, transparent 32%);
+  mask-image: linear-gradient(var(--pblur-dir), #000 0%, #000 8%, transparent 32%);
+}
+
+.weft-pblur-tint {
+  background: linear-gradient(
+    var(--pblur-dir),
+    color-mix(in srgb, var(--pblur-tint) 68%, transparent) 0%,
+    color-mix(in srgb, var(--pblur-tint) 24%, transparent) 48%,
+    transparent 100%
+  );
+}
+
+/* Reduced-transparency, forced-colors, or non-backdrop-filter fallback: smooth linear tint only. */
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .weft-pblur-layer {
+    display: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .weft-pblur-tint {
+    background: linear-gradient(
+      var(--pblur-dir),
+      color-mix(in srgb, var(--pblur-tint) 92%, transparent) 0%,
+      color-mix(in srgb, var(--pblur-tint) 48%, transparent) 55%,
+      transparent 100%
+    );
+  }
+}
+
+:root[data-reduced-transparency='true'] .weft-pblur-layer {
+  display: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root[data-reduced-transparency='true'] .weft-pblur-tint {
+  background: linear-gradient(
+    var(--pblur-dir),
+    color-mix(in srgb, var(--pblur-tint) 92%, transparent) 0%,
+    color-mix(in srgb, var(--pblur-tint) 48%, transparent) 55%,
+    transparent 100%
+  );
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .weft-pblur-layer {
+    display: none;
+  }
+
+  .weft-pblur-tint {
+    background: linear-gradient(
+      var(--pblur-dir),
+      color-mix(in srgb, var(--pblur-tint) 90%, transparent) 0%,
+      color-mix(in srgb, var(--pblur-tint) 42%, transparent) 54%,
+      transparent 100%
+    );
+  }
+}
+
+/* Melting Sidebar Toggle & Unmelting Left Rail */
+.weft-melting-toggle {
+  background-color: color-mix(in srgb, var(--bg-glass) 86%, transparent);
+  box-shadow: var(--specular-top), inset 0 0 0 1px var(--line);
+}
+
+.weft-melting-toggle:hover {
+  background-color: var(--bg-hover);
+  box-shadow: var(--specular-top), inset 0 0 0 1px var(--line-strong);
+}
+
+@keyframes weft-toggle-melt-in {
+  from {
+    opacity: 0.25;
+    transform: translateX(var(--melt-from-x, 56px)) scale(0.9);
+    filter: blur(2.5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes weft-rail-unmelt {
+  from {
+    opacity: 0.72;
+    transform: translateX(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  :root:not([data-reduced-motion='true']) .weft-melting-toggle[data-melting='true'] {
+    animation: weft-toggle-melt-in var(--dur-drawer) var(--ease-spring) backwards;
+  }
+
+  :root:not([data-reduced-motion='true']) [data-testid='left-rail'][data-melt-enter='true'] {
+    animation: weft-rail-unmelt var(--dur-drawer) var(--ease-spring) backwards;
+  }
+}

@@ -178,7 +178,7 @@ function collectStops(root: Node, out: DomPoint[] = []): DomPoint[] {
   }
   if (root.nodeType !== ELEMENT_NODE) return out
   const el = root as Element
-  if (isAtom(el) || el.tagName === 'INPUT' || el.tagName === 'BR') return out
+  if (isAtom(el) || el.getAttribute('contenteditable') === 'false' || el.tagName === 'INPUT' || el.tagName === 'BR') return out
   for (let k = 0; k <= el.childNodes.length; k += 1) out.push({ node: el, offset: k })
   el.childNodes.forEach((child) => collectStops(child, out))
   return out

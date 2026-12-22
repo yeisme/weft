@@ -24,6 +24,16 @@ Weft 的市场切入点是 **「本地优先、Design-to-Agent 的创作者工�
 - **标准 MCP 2.5**：既是外部编码 Agent（Claude Code / Codex / Cursor / Antigravity）的「视觉与设计记忆中枢」，也是可挂载外部 MCP 工具的安全本地宿主。
 - **AAIF `SKILL.md` 开放技能标准**：工作流以可读、可版本控制的 Markdown 技能包形式沉淀与分享，不制造私有插件锁定。
 
+### 外部媒体连接器边界（External Media Connectors Boundary）
+
+Weft 的 MIT 开源核心严格聚焦于**本地优先的灵感资产库、设计令牌/原型中枢与母稿唯一事实源（SSOT）**（`/library` 灵感与参考收藏、标签与视觉品味 `TASTE.md`/`DESIGN.md`/W3C DTCG、DOM 原型、`/build` 母稿全文与修订历史、`.weftpack` 静态交付）。登录态社媒抓取、实时多平台热点榜单、多账号隔离浏览器池、7 平台矩阵发布、私域评论商机 CRM 与投放归因等重运营能力**明确留在核心之外，零侵入 Weft SQLite Schema**。
+
+这些外部媒体连接能力通过双向标准 **Streamable HTTP MCP**（同时兼容本机回环与跨机 Tailnet + Bearer Token 鉴权，Weft 已内置 `astralis` 等 14 个外部 MCP 预设）委托给独立媒体连接器（如 Astralis）承接：
+
+- 热点情报与社媒调研通过 `weft_capture` / `weft_project_manage` 进入 Weft；
+- 多平台分发包与视觉包装通过 `weft_project_get` 与 `yeisme.design-token.v1` 只读消费 Weft `/build` 母稿与设计令牌；
+- 发布结果通过 `weft_project_manage(patch_doc)` 幂等回写至母稿文末的受控 Markdown 标记块（`<!-- astralis:receipts:start -->` ... `<!-- astralis:receipts:end -->`），自然进入 Weft 版本历史且保持 `.weftpack` / Markdown 导出纯净可读。
+
 ---
 
 ## 2. MIT 开源下的四层可持续商业模型

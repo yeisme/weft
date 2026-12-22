@@ -66,6 +66,8 @@ export function TaskListView({
     try {
       await onQuickAddTask(clean)
       setQuickTitle('')
+    } catch {
+      // Creation reports its error centrally. Keep the draft for retry.
     } finally {
       setAdding(false)
     }
@@ -126,7 +128,7 @@ export function TaskListView({
           </p>
         </div>
       ) : (
-        <div className="weft-card overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] divide-y divide-[var(--line)]">
+        <div className="at-task-ledger weft-card overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] divide-y divide-[var(--line)]">
           {visibleTasks.map((task) => {
             const isDone = task.status === 'done'
             const topic = task.topic_id ? topicLookup.get(task.topic_id) : undefined

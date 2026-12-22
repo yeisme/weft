@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import './prototypesCraft.css'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -29,7 +30,7 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { Modal } from '../../components/ui/Modal'
 import { PageFrame } from '../../components/ui/PageFrame'
 import { SegmentedPill } from '../../components/ui/SegmentedPill'
-import { useI18nStore } from '../../i18n'
+import { useI18n, useI18nStore } from '../../i18n'
 import { useProtoPlaybookT } from '../../i18n/protoPlaybookCopy'
 import { useUIStore } from '../../state/ui'
 import { DesignSystemStudio } from './DesignSystemStudio'
@@ -50,6 +51,7 @@ function DeviceIcon({ device }: { device: string }) {
 
 export function PrototypesPage() {
   const t = useProtoPlaybookT()
+  const { t: appT } = useI18n()
   const locale = useI18nStore((s) => s.locale)
   const navigate = useNavigate()
   const pushToast = useUIStore((s) => s.pushToast)
@@ -122,6 +124,7 @@ export function PrototypesPage() {
   return (
     <PageFrame
       testId="prototypes-page"
+      kicker={appT('nav.workspace')}
       title={t('proto.title')}
       subtitle={t('proto.subtitle')}
       actions={
@@ -177,13 +180,15 @@ export function PrototypesPage() {
       {tab === 'design-systems' ? (
         <DesignSystemStudio />
       ) : isLoading ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {[0, 1, 2].map((idx) => (
-            <div
-              key={idx}
-              className="h-36 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
-            />
-          ))}
+        <div className="l8-prototypes-grid @container">
+          <div className="grid grid-cols-1 gap-3 @lg:grid-cols-2 @min-[750px]:grid-cols-3">
+            {[0, 1, 2].map((idx) => (
+              <div
+                key={idx}
+                className="h-36 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
+              />
+            ))}
+          </div>
         </div>
       ) : prototypes.length === 0 ? (
         <EmptyState
@@ -194,65 +199,67 @@ export function PrototypesPage() {
           action={{ label: t('proto.newBtn'), onClick: () => setCreateOpen(true) }}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {prototypes.map((item: PrototypeDTO) => {
-            const KindIcon = KIND_ICON[item.artifact_kind as keyof typeof KIND_ICON] ?? Layers
-            const screenCount = item.screens?.length ?? Math.max(1, item.flow?.length ?? 1)
-            return (
-              <div
-                key={item.id}
-                data-testid={`proto-card-${item.id}`}
-                onClick={() => navigate(`/prototypes/${item.id}`)}
-                className="weft-card-interactive group flex cursor-pointer flex-col justify-between rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
-              >
-                <div className="space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] border border-[var(--line)] bg-[var(--bg-well)] text-[var(--ink-2)]">
-                        <KindIcon className="h-3.5 w-3.5" />
-                      </span>
-                      <div className="min-w-0">
-                        <h3 className="truncate text-xs font-semibold text-[var(--ink)]">{item.title}</h3>
-                        <div className="flex items-center gap-1.5 text-[10px] text-[var(--ink-3)]">
-                          <DeviceIcon device={item.device_type} />
-                          <span>{kindLabel(item.artifact_kind)}</span>
+        <div className="@container">
+          <div className="grid grid-cols-1 gap-3 @lg:grid-cols-2 @min-[750px]:grid-cols-3">
+            {prototypes.map((item: PrototypeDTO) => {
+              const KindIcon = KIND_ICON[item.artifact_kind as keyof typeof KIND_ICON] ?? Layers
+              const screenCount = item.screens?.length ?? Math.max(1, item.flow?.length ?? 1)
+              return (
+                <div
+                  key={item.id}
+                  data-testid={`proto-card-${item.id}`}
+                  onClick={() => navigate(`/prototypes/${item.id}`)}
+                  className="l8-prototype-card weft-card-interactive group flex cursor-pointer flex-col justify-between rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] border border-[var(--line)] bg-[var(--bg-well)] text-[var(--ink-2)]">
+                          <KindIcon className="h-3.5 w-3.5" />
+                        </span>
+                        <div className="min-w-0">
+                          <h3 className="truncate text-xs font-semibold text-[var(--ink)]">{item.title}</h3>
+                          <div className="flex items-center gap-1.5 text-[10px] text-[var(--ink-3)]">
+                            <DeviceIcon device={item.device_type} />
+                            <span>{kindLabel(item.artifact_kind)}</span>
+                          </div>
                         </div>
                       </div>
+                      <button
+                        type="button"
+                        aria-label="Delete prototype"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          deleteMut.mutate(item.id)
+                        }}
+                        className="rounded p-1 text-[var(--ink-3)] opacity-0 transition-opacity hover:text-[var(--danger)] group-hover:opacity-100 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      aria-label="Delete prototype"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        deleteMut.mutate(item.id)
-                      }}
-                      className="rounded p-1 text-[var(--ink-3)] opacity-0 transition-opacity hover:text-[var(--danger)] group-hover:opacity-100 cursor-pointer"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+
+                    {item.summary && (
+                      <p className="line-clamp-2 text-[11px] leading-relaxed text-[var(--ink-2)]">
+                        {item.summary}
+                      </p>
+                    )}
                   </div>
 
-                  {item.summary && (
-                    <p className="line-clamp-2 text-[11px] leading-relaxed text-[var(--ink-2)]">
-                      {item.summary}
-                    </p>
-                  )}
-                </div>
-
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-2.5">
-                  <div className="flex flex-wrap items-center gap-1">
-                    <Badge tone="neutral">{t('proto.screensCount', { count: screenCount })}</Badge>
-                    {(item.tags ?? []).slice(0, 2).map((tag) => (
-                      <Badge key={tag} tone="signal">
-                        {tag}
-                      </Badge>
-                    ))}
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-2.5">
+                    <div className="flex flex-wrap items-center gap-1">
+                      <Badge tone="neutral">{t('proto.screensCount', { count: screenCount })}</Badge>
+                      {(item.tags ?? []).slice(0, 2).map((tag) => (
+                        <Badge key={tag} tone="signal">
+                          {tag}
+                        </Badge>
+                      ))}
+                    </div>
+                    <span className="font-mono text-[10px] text-[var(--ink-3)]">v{item.active_revision || 1}</span>
                   </div>
-                  <span className="font-mono text-[10px] text-[var(--ink-3)]">v{item.active_revision || 1}</span>
                 </div>
-              </div>
-            )
-          })}
+              )
+            })}
+          </div>
         </div>
       )}
 

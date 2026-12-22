@@ -35,7 +35,7 @@ export function QuickCreateMenu({ onChoose }: QuickCreateMenuProps) {
               type="button"
               data-testid={`quick-create-action-${item.id}`}
               onClick={() => onChoose(item.id)}
-              className="flex items-start gap-2.5 rounded-[var(--radius-card,14px)] border border-[var(--line)] bg-[var(--bg-surface)] p-3 text-left transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--bg-hover)] cursor-pointer"
+              className="at-paper at-press flex items-start gap-2.5 rounded-[var(--radius-card,14px)] border border-[var(--line)] bg-[var(--bg-surface)] p-3 text-left transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--bg-hover)] cursor-pointer"
             >
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-canvas)] text-[var(--ink)]">
                 <Icon className="h-4 w-4" />

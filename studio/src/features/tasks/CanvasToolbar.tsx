@@ -1,10 +1,22 @@
-import { GitBranch, Grid2x2, LayoutGrid, Loader2, Redo2, Search, Undo2 } from 'lucide-react'
+import {
+  GitBranch,
+  Grid2x2,
+  Hand,
+  LayoutGrid,
+  Loader2,
+  MousePointer2,
+  Redo2,
+  Search,
+  Undo2,
+} from 'lucide-react'
 import type { CanvasEdgeDTO, CanvasNodeDTO } from '../../api/endpoints/canvas'
+import { useI18n } from '../../i18n'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
 import { useUIStore } from '../../state/ui'
 import type { CanvasArrangeMode } from './canvasArrange'
 import type { CanvasEdgeRouting } from './canvasHelpers'
+import type { CanvasInteractionMode } from './useSpatialCanvasInteractions'
 import { CanvasAddMenu } from './CanvasAddMenu'
 import { CanvasArrangeMenu } from './CanvasArrangeMenu'
 import { CanvasExportMenu } from './CanvasExportMenu'
@@ -24,6 +36,7 @@ export interface CanvasToolbarProps {
   edges?: readonly CanvasEdgeDTO[]
   edgeRouting?: CanvasEdgeRouting
   snapToGrid: boolean
+  interactionMode?: CanvasInteractionMode
   searchOpen: boolean
   isAutoLayouting: boolean
   canUndo: boolean
@@ -35,6 +48,7 @@ export interface CanvasToolbarProps {
   onAddNote: () => void
   onAddFrame: () => void
   onOpenMountAsset: () => void
+  onToggleInteractionMode?: () => void
   onToggleSnap: () => void
   onToggleSearch: () => void
   onAutoLayout: () => void
@@ -62,6 +76,7 @@ export function CanvasToolbar({
   edges = [],
   edgeRouting = 'bezier',
   snapToGrid,
+  interactionMode = 'pan',
   searchOpen,
   isAutoLayouting,
   canUndo,
@@ -73,6 +88,7 @@ export function CanvasToolbar({
   onAddNote,
   onAddFrame,
   onOpenMountAsset,
+  onToggleInteractionMode,
   onToggleSnap,
   onToggleSearch,
   onAutoLayout,
@@ -83,8 +99,10 @@ export function CanvasToolbar({
   onRedo,
   nextStep,
 }: CanvasToolbarProps) {
+  const { locale } = useI18n()
   const { st } = useM13SpatialT()
   const { m20t } = useM20CanvasT()
+  const isZh = locale === 'zh-CN'
   const stagedDispatchOpen = useUIStore((s) => Boolean(s.stagedDispatch))
 
   // Every icon-only control is >= 44px on phones and settles to 32px from md up (#9).
@@ -96,31 +114,86 @@ export function CanvasToolbar({
   if (stagedDispatchOpen) return null
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-3 z-[25] flex justify-center px-3">
-      <div
-        data-testid="canvas-toolbar"
-        role="toolbar"
-        aria-label={st('canvas.toolbarAria')}
-        onPointerDown={(e) => e.stopPropagation()}
-        onDoubleClick={(e) => e.stopPropagation()}
-        className="pointer-events-auto flex w-max max-w-full items-center gap-1 whitespace-nowrap rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2 py-1 shadow-[var(--shadow-float)]"
-      >
-        {/* Tools scroll horizontally on narrow boards; the next-step CTA below stays pinned. */}
-        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
-          {/* The add trigger is demoted to a quiet pill so the board keeps exactly ONE filled
-              `--accent` control on screen: the Canvas → Build next-step CTA (#8). */}
-          <div
-            data-canvas-quiet-accent="true"
-            className="shrink-0 [&>button]:bg-[var(--bg-well)] [&>button]:text-[var(--ink)]"
-          >
-            <CanvasAddMenu
-              readOnly={readOnly}
-              onAddTask={onAddTask}
-              onAddNote={onAddNote}
-              onAddFrame={onAddFrame}
-              onOpenMountAsset={onOpenMountAsset}
-            />
-          </div>
+    <>
+      <div className="@container pointer-events-none absolute inset-x-0 top-2.5 z-[25] flex justify-center px-3">
+        <div
+          data-testid="canvas-toolbar"
+          role="toolbar"
+          aria-label={st('canvas.toolbarAria')}
+          onPointerDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          className="pointer-events-auto flex w-max max-w-full items-center gap-1 whitespace-nowrap rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2 py-0.5 shadow-[var(--shadow-float)]"
+        >
+          {/* Tools scroll horizontally on narrow boards; the next-step CTA below stays pinned. */}
+          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
+            {/* The add trigger is demoted to a quiet pill so the board keeps exactly ONE filled
+                `--accent` control on screen: the Canvas → Build next-step CTA (#8). */}
+            <div
+              data-canvas-quiet-accent="true"
+              className="shrink-0 [&>button]:bg-[var(--bg-well)] [&>button]:text-[var(--ink)]"
+            >
+              <CanvasAddMenu
+                readOnly={readOnly}
+                onAddTask={onAddTask}
+                onAddNote={onAddNote}
+                onAddFrame={onAddFrame}
+                onOpenMountAsset={onOpenMountAsset}
+              />
+            </div>
+
+            {onToggleInteractionMode && (
+              <>
+                {SEP}
+                <button
+                  type="button"
+                  data-testid="canvas-mode-toggle"
+                  aria-pressed={interactionMode === 'select'}
+                  title={
+                    interactionMode === 'pan'
+                      ? isZh
+                        ? '当前：抓手平移（点击切为框选，或按住 Shift 框选）'
+                        : 'Hand pan mode (click for Select marquee, or Shift+drag)'
+                      : isZh
+                        ? '当前：框选模式（点击切回抓手平移，Space/双指仍可平移）'
+                        : 'Select marquee mode (click for Hand pan; Space/scroll still pans)'
+                  }
+                  aria-label={
+                    interactionMode === 'pan'
+                      ? isZh
+                        ? '抓手平移'
+                        : 'Hand pan'
+                      : isZh
+                        ? '框选模式'
+                        : 'Select marquee'
+                  }
+                  onClick={onToggleInteractionMode}
+                  className={`inline-flex h-11 md:h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full text-[11px] font-medium transition-colors duration-[var(--dur-micro)] cursor-pointer ${
+                    compact ? 'w-11 md:w-8 px-0' : 'px-2'
+                  } ${
+                    interactionMode === 'select'
+                      ? 'bg-[var(--signal-bg)] text-[var(--signal)]'
+                      : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  {interactionMode === 'pan' ? (
+                    <Hand className="h-3 w-3 shrink-0" />
+                  ) : (
+                    <MousePointer2 className="h-3 w-3 shrink-0" />
+                  )}
+                  {!compact && (
+                    <span className="hidden @min-[800px]:inline">
+                      {interactionMode === 'pan'
+                        ? isZh
+                          ? '抓手'
+                          : 'Pan'
+                        : isZh
+                          ? '框选'
+                          : 'Select'}
+                    </span>
+                  )}
+                </button>
+              </>
+            )}
 
           {SEP}
 
@@ -141,7 +214,7 @@ export function CanvasToolbar({
             }`}
           >
             <Grid2x2 className="h-3 w-3 shrink-0" />
-            {!compact && <span className="hidden lg:inline">{st('canvas.snapGrid')}</span>}
+            {!compact && <span className="hidden @min-[800px]:inline">{st('canvas.snapGrid')}</span>}
           </button>
 
           {/* Tidy Auto-Layout */}
@@ -184,7 +257,7 @@ export function CanvasToolbar({
             >
               <GitBranch className="h-3 w-3 shrink-0" />
               {!compact && (
-                <span className="hidden lg:inline">
+                <span className="hidden @min-[800px]:inline">
                   {edgeRouting === 'bezier'
                     ? m20t('canvas.edgeStyleBezier')
                     : edgeRouting === 'orthogonal'
@@ -272,5 +345,17 @@ export function CanvasToolbar({
         )}
       </div>
     </div>
+
+      <div
+        data-testid="canvas-interaction-hint"
+        className={`pointer-events-none absolute bottom-3 left-3 z-[20] hidden rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/90 px-2.5 py-1 text-[10.5px] text-[var(--ink-3)] shadow-2xs transition-opacity duration-200 sm:block ${
+          nodeCount === 0 ? 'opacity-85' : 'opacity-0 group-hover/stage:opacity-90'
+        }`}
+      >
+        {isZh
+          ? '双指滚轮平移 · ⌘滚轮缩放 · 双击空白新建'
+          : 'Scroll to pan · ⌘+scroll to zoom · Double-click to add'}
+      </div>
+    </>
   )
 }

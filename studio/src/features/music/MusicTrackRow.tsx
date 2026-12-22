@@ -77,7 +77,7 @@ export function MusicTrackRow({
     <li
       data-testid={`track-row-${track.asset_id}`}
       data-active={active ? 'true' : 'false'}
-      className={`group flex min-h-[68px] items-center gap-2 rounded-2xl px-1.5 transition-colors ${
+      className={`music-track-row group flex min-h-[68px] items-center gap-2 rounded-2xl px-1.5 transition-colors ${
         active ? 'bg-[var(--bg-active)]' : 'hover:bg-[var(--bg-hover)]'
       }`}
     >
@@ -139,7 +139,7 @@ export function MusicTrackRow({
             </span>
             <span className="truncate">
               {track.artist}
-              {track.album ? <span className="lg:hidden"> · {track.album}</span> : null}
+              {track.album ? <span className="@min-[700px]:hidden"> · {track.album}</span> : null}
             </span>
             {devices.length > 0 && <SyncedChip devices={devices} t={t} />}
           </span>
@@ -154,7 +154,7 @@ export function MusicTrackRow({
         </span>
       </button>
 
-      <span className="hidden w-40 shrink-0 flex-col text-xs text-[var(--ink-2)] lg:flex">
+      <span className="hidden w-40 shrink-0 flex-col text-xs text-[var(--ink-2)] @min-[700px]:flex">
         <span className="truncate">{track.album || track.album_artist || ''}</span>
         {genreYear && <span className="mt-0.5 truncate text-[11px] text-[var(--ink-3)]">{genreYear}</span>}
       </span>
@@ -167,12 +167,12 @@ export function MusicTrackRow({
             </span>
           )}
           {spec && (
-            <span className="hidden font-mono text-[11px] tabular-nums text-[var(--ink-3)] md:inline">
+            <span className="hidden font-mono text-[11px] tabular-nums text-[var(--ink-3)] @min-[600px]:inline">
               {spec}
             </span>
           )}
           {codec && (
-            <span className="hidden font-mono text-[11px] tabular-nums text-[var(--ink-3)] md:inline">
+            <span className="hidden font-mono text-[11px] tabular-nums text-[var(--ink-3)] @min-[600px]:inline">
               {codec}
             </span>
           )}

@@ -89,7 +89,7 @@ export function SearchPreviewPane({ hit, query, onOpen, t }: SearchPreviewPanePr
   const spt = useM18SpacesT()
 
   const asideClass =
-    'hidden lg:flex lg:self-start sticky top-0 lg:top-2 w-[380px] shrink-0 flex-col gap-3 rounded-[16px] border border-[var(--line)] bg-[var(--bg-surface)] p-4'
+    'hidden @min-[800px]:flex @min-[800px]:self-start sticky top-0 @min-[800px]:top-2 w-[380px] shrink-0 flex-col gap-3 rounded-[16px] border border-[var(--line)] bg-[var(--bg-surface)] p-4'
 
   if (!hit) {
     return (

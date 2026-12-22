@@ -15,11 +15,14 @@ import (
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/engine"
 	"github.com/yeisme/weft/internal/kernel"
+	"github.com/yeisme/weft/internal/mcpclient"
+	"github.com/yeisme/weft/internal/plugins"
 	"github.com/yeisme/weft/internal/research"
 	"github.com/yeisme/weft/internal/skills"
 	"github.com/yeisme/weft/internal/translate"
 	"github.com/yeisme/weft/internal/vault/index"
 	"github.com/yeisme/weft/internal/vault/ingest"
+	"github.com/yeisme/weft/internal/watch"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
@@ -53,9 +56,12 @@ type Options struct {
 	Translate            *translate.Service
 	Engine               *engine.Engine
 	Deploy               *deploy.Engine
+	Plugins              *plugins.Manager
+	MCPClients           *mcpclient.Manager
 	Credentials          *agent.Credentials
 	AgentHTTPClient      *http.Client
 	MediaServer          *MediaServer
+	Watcher              *watch.Service
 	Drain                func(ctx context.Context) (apitypes.DrainResponse, error)
 	VaultGC              func(ctx context.Context, retention time.Duration) ([]string, error)
 	OnSSEStream          func() func()

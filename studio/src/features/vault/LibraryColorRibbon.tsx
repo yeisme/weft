@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, RefreshCw, X } from 'lucide-react'
 import { getVaultFacets } from '../../api/endpoints/vault'
@@ -7,11 +7,7 @@ import { useI18n } from '../../i18n'
 import { useGalleryT } from '../../i18n/m18GalleryCopy'
 import { useM20VaultT } from '../../i18n/m20VaultCopy'
 import { queryKeys } from '../../state/queryClient'
-import {
-  clusterHueBuckets,
-  loadColorRibbonOpen,
-  saveColorRibbonOpen,
-} from './colorFormat'
+import { clusterHueBuckets, saveColorRibbonOpen } from './colorFormat'
 import { hasQueryPredicate, parseQueryTokens, toggleQueryPredicate } from './querySyntax'
 
 const TONES = ['warm', 'cool', 'mono'] as const
@@ -31,16 +27,14 @@ function withoutColorPredicate(query: string): string {
     .trim()
 }
 
-/**
- * Collapsible colour spectrum ribbon (#14). Twelve 30° hue buckets are clustered live from the
- * library's `top_colors`, so every dot is a real extracted colour and empty buckets stay hidden.
- * One click keeps a single `color:` predicate in the query.
- */
+/** Collapsible colour spectrum ribbon (#14) with outside-click, Escape, and mutually-exclusive dismissal. */
 export function LibraryColorRibbon({ query, onChangeQuery }: LibraryColorRibbonProps) {
   const { locale } = useI18n()
   const g = useGalleryT()
   const v = useM20VaultT()
-  const [open, setOpen] = useState(() => loadColorRibbonOpen())
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const facetsQuery = useQuery({
     queryKey: queryKeys.vaultFacets,
     queryFn: ({ signal }) => getVaultFacets(signal),
@@ -56,8 +50,35 @@ export function LibraryColorRibbon({ query, onChangeQuery }: LibraryColorRibbonP
   const activeTone = TONES.find((tone) => hasQueryPredicate(query, 'color', tone))
   const hasColorFilter = Boolean(activeBucket || activePaper || activeTone)
 
+  useLayoutEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false)
+        triggerRef.current?.focus()
+      }
+    }
+    const onClosePopovers = (e: Event) => {
+      if ((e as CustomEvent<{ except?: string }>).detail?.except !== 'color') setOpen(false)
+    }
+    window.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('weft:close-popovers', onClosePopovers)
+    return () => {
+      window.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('weft:close-popovers', onClosePopovers)
+    }
+  }, [open])
+
   const toggleOpen = () => {
     const next = !open
+    if (next && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('weft:close-popovers', { detail: { except: 'color' } }))
+    }
     setOpen(next)
     saveColorRibbonOpen(next)
   }
@@ -71,18 +92,21 @@ export function LibraryColorRibbon({ query, onChangeQuery }: LibraryColorRibbonP
     }`
 
   return (
-    <div data-testid="library-color-ribbon" data-open={open ? 'true' : undefined} className="relative inline-flex shrink-0 items-center">
+    <div ref={rootRef} data-testid="library-color-ribbon" data-open={open ? 'true' : undefined} className="relative inline-flex shrink-0 items-center">
       <div className="flex items-center gap-2">
         <button
+          ref={triggerRef}
           type="button"
           data-testid="library-color-ribbon-toggle"
           aria-expanded={open}
+          aria-label={g('ribbon.toggle')}
+          title={g('ribbon.toggle')}
           aria-controls="library-color-spectrum"
           onClick={toggleOpen}
           className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-full bg-[var(--bg-surface)] px-3 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] md:h-7 md:px-2.5"
         >
           <span aria-hidden="true" className="flex items-center gap-0.5">
-            {buckets.slice(0, open ? 12 : 5).map((bucket) => (
+            {buckets.slice(0, 5).map((bucket) => (
               <span key={bucket.hue} className="h-2 w-2 rounded-full" style={{ backgroundColor: bucket.hex }} />
             ))}
             {buckets.length === 0 && <span className="h-2 w-2 rounded-full bg-[var(--line-strong)]" />}
@@ -91,24 +115,13 @@ export function LibraryColorRibbon({ query, onChangeQuery }: LibraryColorRibbonP
           <ChevronDown className={`h-3 w-3 transition-transform duration-[var(--dur-popover)] ${open ? 'rotate-180' : ''}`} />
         </button>
         {facetsQuery.isError && (
-          <button
-            type="button"
-            data-testid="library-color-ribbon-retry"
-            onClick={() => void facetsQuery.refetch()}
-            className="inline-flex h-11 items-center gap-1 rounded-full px-2 text-[10px] font-medium text-[var(--danger)] hover:bg-[var(--danger-bg)] md:h-7"
-          >
+          <button type="button" data-testid="library-color-ribbon-retry" onClick={() => void facetsQuery.refetch()} className="inline-flex h-11 items-center gap-1 rounded-full px-2 text-[10px] font-medium text-[var(--danger)] hover:bg-[var(--danger-bg)] md:h-7">
             <RefreshCw className="h-3 w-3" />
             <span>{g('ribbon.unavailable')}</span>
           </button>
         )}
         {hasColorFilter && (
-          <button
-            type="button"
-            data-testid="ribbon-clear"
-            title={v('color.clearFilter')}
-            onClick={clear}
-            className="inline-flex h-11 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] font-medium text-[var(--signal)] transition-colors hover:bg-[var(--signal-bg)] md:h-7 md:px-2"
-          >
+          <button type="button" data-testid="ribbon-clear" title={v('color.clearFilter')} onClick={clear} className="inline-flex h-11 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] font-medium text-[var(--signal)] transition-colors hover:bg-[var(--signal-bg)] md:h-7 md:px-2">
             <X className="h-3 w-3" />
             <span>{g('ribbon.clear')}</span>
           </button>
@@ -123,11 +136,7 @@ export function LibraryColorRibbon({ query, onChangeQuery }: LibraryColorRibbonP
           className="absolute left-0 top-full z-[var(--z-nested-popover)] mt-1.5 flex min-w-[320px] max-w-[min(640px,92vw)] items-center overflow-x-auto rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] px-2.5 py-2 shadow-[var(--shadow-popover)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {facetsQuery.isError && (
-            <div
-              data-testid="library-color-ribbon-error"
-              role="status"
-              className="mr-2 shrink-0 rounded-[8px] bg-[var(--danger-bg)] px-2 py-1 text-[10px] text-[var(--danger)]"
-            >
+            <div data-testid="library-color-ribbon-error" role="status" className="mr-2 shrink-0 rounded-[8px] bg-[var(--danger-bg)] px-2 py-1 text-[10px] text-[var(--danger)]">
               {g('ribbon.error')}
             </div>
           )}
@@ -176,12 +185,7 @@ export function LibraryColorRibbon({ query, onChangeQuery }: LibraryColorRibbonP
 
           <span aria-hidden="true" className="mx-2 h-6 w-px shrink-0 bg-[var(--line)]" />
 
-          <div
-            role="group"
-            aria-label={v('color.paperSwatches')}
-            data-testid="ribbon-paper-swatches"
-            className="flex shrink-0 items-center gap-1"
-          >
+          <div role="group" aria-label={v('color.paperSwatches')} data-testid="ribbon-paper-swatches" className="flex shrink-0 items-center gap-1">
             {PAPER_SWATCHES.slice(0, 6).map((swatch) => {
               const active = activePaper?.id === swatch.id
               const label = getSwatchLabel(swatch.hex, locale)
@@ -195,11 +199,7 @@ export function LibraryColorRibbon({ query, onChangeQuery }: LibraryColorRibbonP
                   title={v('color.swatchMatchTooltip', { hex: `${label} (${swatch.hex})`, count: approxCount })}
                   onClick={() => pick(swatch.hex)}
                   style={{ backgroundColor: swatch.hex }}
-                  className={`h-5 w-5 shrink-0 cursor-pointer rounded-full transition-transform hover:scale-110 ${
-                    active
-                      ? 'ring-2 ring-[var(--signal)] ring-offset-2 ring-offset-[var(--bg-surface)]'
-                      : 'ring-1 ring-[var(--line-control)]'
-                  }`}
+                  className={`h-5 w-5 shrink-0 cursor-pointer rounded-full transition-transform hover:scale-110 ${active ? 'ring-2 ring-[var(--signal)] ring-offset-2 ring-offset-[var(--bg-surface)]' : 'ring-1 ring-[var(--line-control)]'}`}
                 />
               )
             })}

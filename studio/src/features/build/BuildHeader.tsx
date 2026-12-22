@@ -24,11 +24,20 @@ export type { BuildEditorMode } from './useProjectDraft'
 const STAGES: readonly ProjectStage[] = ['idea', 'building', 'realized', 'monetized']
 const MODES: readonly BuildEditorMode[] = ['live', 'split', 'edit', 'preview']
 
-/** P1 ≥ 1280px (`xl`), P2 ≥ 1536px (`2xl`); kept mounted so every control stays reachable via `⋯`. */
-const P1 = 'hidden 2xl:inline-flex'
-const P2 = 'hidden 2xl:inline-flex'
-/** Modes stay mounted for the desktop pill; on `<768px` they are reached through the `⋯` menu. */
-const MODE_TRACK_VISIBILITY = 'hidden md:inline-flex'
+/**
+ * P1 / P2 follow the header's own width (it sits in the shell top bar slot: window - rails - drawer - ~320px),
+ * not the window: P0 alone needs ~550px, P1 adds ~90px and P2 ~180px more. Kept mounted so every control
+ * stays reachable via `⋯`.
+ */
+const P1 = 'hidden @min-[680px]:inline-flex'
+const P2 = 'hidden @min-[860px]:inline-flex'
+/**
+ * The mode pill, history and "new project" are P0 on a roomy header and drop into `⋯` below ~560px of
+ * header width (the row would otherwise scroll `⋯` out of reach beside a wide drawer). `md:` keeps phones
+ * on the `⋯` menu; the container variant measures the header, not the window. Modes stay mounted.
+ */
+const P0_WIDE = 'hidden md:@min-[560px]:inline-flex'
+const MODE_TRACK_VISIBILITY = P0_WIDE
 
 export interface BuildHeaderProps {
   project: CreatorProjectDTO
@@ -180,10 +189,10 @@ export function BuildHeader(props: BuildHeaderProps) {
   })
 
   const row = (
-    <div data-testid="build-header" role="region" aria-label={t('build.title')} className="flex h-12 w-full min-w-0 max-w-full items-center overflow-hidden">
+    <div data-testid="build-header" role="region" aria-label={t('build.title')} className="@container flex h-12 w-full min-w-0 max-w-full items-center overflow-hidden">
       <div data-testid="build-header-row-1" className="flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto px-0.5 [scrollbar-width:none]">
         {/* Lead slot: the switcher and the sticky title share one grid cell and cross-fade (index.css). */}
-        <div data-testid="build-header-lead" className={`grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] [&>*]:col-start-1 [&>*]:row-start-1 ${rightWideOpen ? 'md:max-w-[104px]' : 'md:flex-none md:max-w-[168px]'}`}>
+        <div data-testid="build-header-lead" className={`grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] [&>*]:col-start-1 [&>*]:row-start-1 ${rightWideOpen ? 'md:max-w-[104px]' : '@min-[560px]:flex-none md:max-w-[168px]'}`}>
           <div className="weft-header-swap min-w-0" data-dimmed={showStickyTitle ? 'true' : undefined} inert={showStickyTitle}>
             <BuildProjectSwitcher
               projects={projects}
@@ -334,11 +343,11 @@ export function BuildHeader(props: BuildHeaderProps) {
             className="hidden h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--ink)] md:inline-flex cursor-pointer"
           >
             <Share2 className="h-3.5 w-3.5 shrink-0 text-[var(--signal)]" />
-            <span className="hidden xl:inline">{mt('export.menuAction').split('/')[1]?.trim() || '分享'}</span>
+            <span className="hidden @min-[760px]:inline">{mt('export.menuAction').split('/')[1]?.trim() || '分享'}</span>
           </button>
         )}
         {/* P0 · save status */}
-        <span className="hidden 2xl:inline-flex shrink-0"><SaveStatusBadge state={saveState} /></span>
+        <span className="hidden @min-[860px]:inline-flex shrink-0"><SaveStatusBadge state={saveState} /></span>
         {!readOnly && (
           <HeaderIconBtn testId="build-save-btn" label={saving ? t('common.saving') : t('common.save')} disabled={!dirty || saving} onClick={onSave}>
             <Save className="h-4 w-4" />
@@ -366,7 +375,7 @@ export function BuildHeader(props: BuildHeaderProps) {
           </button>
         )}
         {/* P0 · history */}
-        <span className="hidden md:inline-flex">
+        <span className={P0_WIDE}>
           <HeaderIconBtn testId="build-history-btn" label={t('revisions.openTitle')} onClick={onOpenHistory}>
             <History className="h-4 w-4" />
           </HeaderIconBtn>
@@ -375,7 +384,7 @@ export function BuildHeader(props: BuildHeaderProps) {
         <BuildHeaderOverflowMenu open={moreOpen} onOpenChange={setMoreOpen} triggerRef={moreRef} actions={overflow} modes={MODES.map((m) => ({ id: m, label: modeLabel(m), active: editorMode === m, onSelect: onChangeEditorMode }))} modeGroupLabel={t('build.blueprint')} />
         {/* P0 · new project */}
         {!readOnly && (
-          <span className="hidden md:inline-flex">
+          <span className={P0_WIDE}>
             <HeaderIconBtn testId="build-header-new-project" label={t('build.newProject')} onClick={onOpenQuickCreate}>
               <Plus className="h-4 w-4" />
             </HeaderIconBtn>

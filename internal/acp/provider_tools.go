@@ -117,6 +117,9 @@ func (m *Manager) runAnthropicToolLoop(
 		if ctx.Err() != nil {
 			return "", true, recorded, ctx.Err()
 		}
+		if round > 0 {
+			emit(StreamChunk{Kind: "phase", Phase: PhaseThinking, StepID: "thinking", StepLabel: "Analyzing tool results"})
+		}
 		raw, err := json.Marshal(map[string]any{
 			"model":      provider.DefaultModel,
 			"max_tokens": 4096,
@@ -139,6 +142,9 @@ func (m *Manager) runAnthropicToolLoop(
 
 		resp, err := client.Do(req)
 		if err != nil {
+			if ctx.Err() != nil {
+				return "", true, recorded, ctx.Err()
+			}
 			if round == 0 {
 				return "", false, nil, nil
 			}
@@ -433,6 +439,9 @@ func (m *Manager) runGeminiToolLoop(
 		if ctx.Err() != nil {
 			return "", true, recorded, ctx.Err()
 		}
+		if round > 0 {
+			emit(StreamChunk{Kind: "phase", Phase: PhaseThinking, StepID: "thinking", StepLabel: "Analyzing tool results"})
+		}
 		raw, err := json.Marshal(map[string]any{
 			"systemInstruction": map[string]any{"parts": []map[string]any{{"text": system}}},
 			"tools":             []map[string]any{{"functionDeclarations": decls}},
@@ -455,6 +464,9 @@ func (m *Manager) runGeminiToolLoop(
 
 		resp, err := client.Do(req)
 		if err != nil {
+			if ctx.Err() != nil {
+				return "", true, recorded, ctx.Err()
+			}
 			if round == 0 {
 				return "", false, nil, nil
 			}

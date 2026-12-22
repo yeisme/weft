@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Copy } from 'lucide-react'
+import { Check, ChevronRight, Copy } from 'lucide-react'
 import type { AssetDTO } from '../../api/types.gen'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
@@ -55,44 +55,45 @@ export function AssetInspectorSpecCard({ asset }: AssetInspectorSpecCardProps) {
   }
 
   return (
-    <section
+    <details
       data-testid="asset-spec-card"
-      className="my-2.5 rounded-[10px] border border-[var(--line)] bg-[var(--bg-rail)]/55 p-2.5 text-[11px]"
+      className="group/spec border-y border-[var(--line)] text-[11px] open:pb-3"
     >
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
+      <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 hover:text-[var(--signal)] [&::-webkit-details-marker]:hidden">
+        <ChevronRight className="size-3.5 text-[var(--ink-3)] group-open/spec:rotate-90" />
+        <span className="text-xs font-medium">
           {v('spec.title')}
         </span>
         <span
           data-testid="spec-kind-pill"
-          className="rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink-2)]"
+          className="ml-auto text-[11px] font-medium text-[var(--ink-2)]"
         >
           {t(`media.${kind}` as 'media.image')}
         </span>
-      </div>
+      </summary>
 
-      <dl className="grid grid-cols-2 gap-x-2 gap-y-1.5">
+      <dl className="grid grid-cols-2 gap-2 @min-[480px]:grid-cols-4">
         <div>
-          <dt className="text-[9.5px] text-[var(--ink-3)]">{v('spec.dimensions')}</dt>
-          <dd data-testid="spec-dimensions" className="font-mono text-[10.5px] tabular-nums text-[var(--ink)]">
+          <dt className="text-[11px] text-[var(--ink-3)]">{v('spec.dimensions')}</dt>
+          <dd data-testid="spec-dimensions" className="font-mono text-[11px] tabular-nums text-[var(--ink)]">
             {dims}
           </dd>
         </div>
         <div>
-          <dt className="text-[9.5px] text-[var(--ink-3)]">{v('spec.size')}</dt>
-          <dd data-testid="spec-size" className="font-mono text-[10.5px] tabular-nums text-[var(--ink)]">
+          <dt className="text-[11px] text-[var(--ink-3)]">{v('spec.size')}</dt>
+          <dd data-testid="spec-size" className="font-mono text-[11px] tabular-nums text-[var(--ink)]">
             {formatBytes(asset.blob?.size)}
           </dd>
         </div>
         <div>
-          <dt className="text-[9.5px] text-[var(--ink-3)]">{v('spec.mime')}</dt>
-          <dd className="truncate font-mono text-[10.5px] text-[var(--ink)]">
+          <dt className="text-[11px] text-[var(--ink-3)]">{v('spec.mime')}</dt>
+          <dd title={asset.blob?.mime} className="truncate font-mono text-[11px] text-[var(--ink)]">
             {asset.blob?.mime || '—'}
           </dd>
         </div>
         <div>
-          <dt className="text-[9.5px] text-[var(--ink-3)]">{v('spec.created')}</dt>
-          <dd className="truncate font-mono text-[10.5px] tabular-nums text-[var(--ink)]">
+          <dt className="text-[11px] text-[var(--ink-3)]">{v('spec.created')}</dt>
+          <dd title={asset.blob?.mime} className="truncate font-mono text-[11px] tabular-nums text-[var(--ink)]">
             {formatDate(asset.created_at)}
           </dd>
         </div>
@@ -101,7 +102,7 @@ export function AssetInspectorSpecCard({ asset }: AssetInspectorSpecCardProps) {
       {sha && (
         <div className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--line)] pt-1.5">
           <div className="min-w-0">
-            <span className="mr-1.5 text-[9.5px] text-[var(--ink-3)]">{v('spec.sha256')}</span>
+            <span className="mr-1.5 text-[11px] text-[var(--ink-3)]">{v('spec.sha256')}</span>
             <code data-testid="spec-sha256" className="font-mono text-[10px] text-[var(--ink-2)]">
               {truncateHash(sha)}
             </code>
@@ -118,6 +119,6 @@ export function AssetInspectorSpecCard({ asset }: AssetInspectorSpecCardProps) {
           </button>
         </div>
       )}
-    </section>
+    </details>
   )
 }

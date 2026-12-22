@@ -1,18 +1,22 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { captureSnippet, captureThought, captureUrl } from '../../api/endpoints/capture'
 import { ingestAsset } from '../../api/endpoints/vault'
-import type { CaptureSnippetRequest, ThoughtKind, ThoughtSourceType } from '../../api/types.gen'
+import { formatActionError } from '../../api/errorMessage'
+import type { AssetStage, CaptureSnippetRequest } from '../../api/types.gen'
 import { useI18n } from '../../i18n'
+import { useDecisionStore } from '../../state/decisionStore'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore, type CaptureTab } from '../../state/ui'
+import {
+  analyzeCaptureInput,
+  evaluateWithOverrides,
+  useDecisionModelSync,
+  type DecisionWeightPreset,
+} from '../ai/decisionModels'
 
-function parseTagList(raw: string): string[] {
-  return raw
-    .split(/[,，]/)
-    .map((s) => s.trim().replace(/^#/, ''))
-    .filter(Boolean)
-}
+const parseTagList = (raw: string) =>
+  raw.split(/[,，]/).map((s) => s.trim().replace(/^#/, '')).filter(Boolean)
 
 const SNIPPET_MIME: Record<string, CaptureSnippetRequest['mime']> = {
   markdown: 'text/markdown',
@@ -20,193 +24,191 @@ const SNIPPET_MIME: Record<string, CaptureSnippetRequest['mime']> = {
   html: 'text/html',
 }
 
-/** Everything the three-source capture modal edits and submits, independent of its layout. */
+interface CaptureDecisionDraft {
+  expanded: boolean
+  attach: boolean
+  attachTouched: boolean
+  scores: Record<string, number>
+  preset: DecisionWeightPreset
+  rationale: string
+}
+
+const EMPTY_DRAFT: CaptureDecisionDraft = {
+  expanded: false, attach: false, attachTouched: false, scores: {}, preset: 'balanced', rationale: '',
+}
+
+/** Unified smart omnibox state for Quick Capture (URL / Note / Code / Files + Calm Decision Triage). */
 export function useQuickCapture() {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const qc = useQueryClient()
   const initialTab = useUIStore((s) => s.captureModalTab)
   const close = useUIStore((s) => s.closeCaptureModal)
   const pushToast = useUIStore((s) => s.pushToast)
+  const { evalModel, setEvalModel } = useDecisionModelSync()
 
-  const [tab, setTab] = useState<CaptureTab>(initialTab)
-  const [busy, setBusy] = useState(false)
-
-  // Local / Snippet state
-  const [snippetTitle, setSnippetTitle] = useState('')
-  const [snippetLang, setSnippetLang] = useState('markdown')
-  const [snippetContent, setSnippetContent] = useState('')
-
-  // Web URL state
-  const [urlValue, setUrlValue] = useState('')
-  const [urlTitle, setUrlTitle] = useState('')
-  const [urlNote, setUrlNote] = useState('')
-
-  // AI Thought / Prompt state
-  const [thoughtTitle, setThoughtTitle] = useState('')
-  const [thoughtKind, setThoughtKind] = useState<ThoughtKind>('prompt')
-  const [thoughtSource, setThoughtSource] = useState<ThoughtSourceType>('ai_chat')
-  const [thoughtModel, setThoughtModel] = useState('')
-  const [thoughtContent, setThoughtContent] = useState('')
-
-  // Shared options
+  const [overrideState, setOverrideState] = useState<{ forTab: CaptureTab; mode: CaptureTab | 'auto' } | null>(null)
+  const [rawInput, setRawInputState] = useState('')
+  const [customTitle, setCustomTitle] = useState('')
   const [tagsRaw, setTagsRaw] = useState('')
+  const [selectedStage, setSelectedStage] = useState<AssetStage | null>(null)
+  const [draft, setDraft] = useState<CaptureDecisionDraft>(EMPTY_DRAFT)
   const [autoTag, setAutoTag] = useState(true)
   const [autoSummarize, setAutoSummarize] = useState(false)
   const [pastedImage, setPastedImage] = useState<{ file: File; previewUrl: string } | null>(null)
-  const [queuedCount, setQueuedCount] = useState(0)
+  const [queuedFiles, setQueuedFiles] = useState<File[]>([])
+  const [appliedSuggestions, setAppliedSuggestions] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  const defaultMode: CaptureTab | 'auto' = initialTab === 'url' || initialTab === 'thought' ? initialTab : 'auto'
+  const modeOverride: CaptureTab | 'auto' = overrideState?.forTab === initialTab ? overrideState.mode : defaultMode
+  const analysis = useMemo(
+    () => analyzeCaptureInput(rawInput, queuedFiles.length, Boolean(pastedImage), evalModel, locale),
+    [rawInput, queuedFiles.length, pastedImage, evalModel, locale],
+  )
+  const liveEvaluation = useMemo(
+    () => evaluateWithOverrides(analysis.evaluation, { scores: draft.scores, preset: draft.preset, rationale: draft.rationale }, locale),
+    [analysis.evaluation, draft.scores, draft.preset, draft.rationale, locale],
+  )
+  const tab: CaptureTab = modeOverride === 'auto' ? analysis.detectedTab : modeOverride
 
   const invalidateAll = () => {
-    void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
-    void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
-    void qc.invalidateQueries({ queryKey: queryKeys.tags })
-    void qc.invalidateQueries({ queryKey: queryKeys.insights })
+    for (const qk of [queryKeys.vaultAssetsAll, queryKeys.vaultFacets, queryKeys.tags, queryKeys.insights]) {
+      void qc.invalidateQueries({ queryKey: qk })
+    }
   }
-
-  const resetAndClose = () => {
-    setSnippetTitle('')
-    setSnippetContent('')
-    setUrlValue('')
-    setUrlTitle('')
-    setUrlNote('')
-    setThoughtTitle('')
-    setThoughtContent('')
-    setTagsRaw('')
-    if (pastedImage?.previewUrl) URL.revokeObjectURL(pastedImage.previewUrl)
-    setPastedImage(null)
-    setQueuedCount(0)
-    close()
-  }
-
   const clearPastedImage = () => {
     if (pastedImage?.previewUrl) URL.revokeObjectURL(pastedImage.previewUrl)
     setPastedImage(null)
   }
+  const resetAndClose = () => {
+    setRawInputState(''); setCustomTitle(''); setTagsRaw(''); setSelectedStage(null)
+    setDraft(EMPTY_DRAFT); setAppliedSuggestions(false); setOverrideState(null)
+    clearPastedImage(); setQueuedFiles([]); close()
+  }
 
   const handlePaste = (e: React.ClipboardEvent) => {
     const items = Array.from(e.clipboardData?.items ?? [])
-    const imgItem = items.find((item) => item.type.startsWith('image/'))
-    const file = imgItem?.getAsFile() ?? Array.from(e.clipboardData?.files ?? []).find((f) => f.type.startsWith('image/'))
+    const file =
+      items.find((item) => item.type.startsWith('image/'))?.getAsFile() ??
+      Array.from(e.clipboardData?.files ?? []).find((f) => f.type.startsWith('image/'))
     if (!file) return
     e.preventDefault()
     if (pastedImage?.previewUrl) URL.revokeObjectURL(pastedImage.previewUrl)
-    const previewUrl = URL.createObjectURL(file)
-    setPastedImage({ file, previewUrl })
+    setPastedImage({ file, previewUrl: URL.createObjectURL(file) })
   }
-
+  const handleFilesSelected = (files: FileList | File[] | null) => {
+    if (files && files.length > 0) setQueuedFiles((prev) => [...prev, ...Array.from(files)])
+  }
+  const removeQueuedFile = (idx: number) => setQueuedFiles((prev) => prev.filter((_, i) => i !== idx))
   const togglePresetTag = (tag: string) => {
     const existing = parseTagList(tagsRaw)
-    const has = existing.includes(tag)
-    const next = has ? existing.filter((tItem) => tItem !== tag) : [...existing, tag]
-    setTagsRaw(next.join(', '))
+    setTagsRaw((existing.includes(tag) ? existing.filter((i) => i !== tag) : [...existing, tag]).join(', '))
   }
-
-  const fail = () => pushToast({ tone: 'error', title: t('common.actionFailed') })
-
-  const handleFilesSelected = async (files: FileList | null) => {
-    if (!files || files.length === 0) return
-    setQueuedCount(files.length)
-    setBusy(true)
-    const tags = parseTagList(tagsRaw)
-    try {
-      for (const file of Array.from(files)) {
-        await ingestAsset({
-          file,
-          filename: file.name,
-          title: file.name.replace(/\.[^/.]+$/, '').slice(0, 80),
-          stage: 'spark',
-          source_type: 'local',
-          tags,
-        })
-      }
-      invalidateAll()
-      pushToast({ tone: 'success', title: t('library.importedMany', { count: files.length }) })
-      resetAndClose()
-    } catch {
-      fail()
-    } finally {
-      setBusy(false)
-    }
+  const applySuggestedMeta = (tags: string[], stage: AssetStage) => {
+    setTagsRaw(Array.from(new Set([...parseTagList(tagsRaw), ...tags])).join(', '))
+    setSelectedStage(stage)
+    setAppliedSuggestions(true)
+  }
+  const persistOverrideIfTuned = (assetId: string | undefined) => {
+    if (!assetId || !liveEvaluation.isOverridden) return
+    useDecisionStore.getState().setOverride(assetId, evalModel, {
+      scores: draft.scores, preset: draft.preset, rationale: draft.rationale,
+    })
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (busy) return
     const tags = parseTagList(tagsRaw)
+    const stage: AssetStage = selectedStage ?? 'spark'
+    const evalNote = draft.attach ? liveEvaluation.summaryMarkdown : ''
+    const mergedNote = [rawInput.trim(), evalNote].filter(Boolean).join('\n\n') || undefined
     setBusy(true)
     try {
       let importedTitle = ''
+      let importedId: string | undefined
       let fetchNote: string | undefined
       if (pastedImage) {
         const res = await ingestAsset({
-          file: pastedImage.file,
-          filename: pastedImage.file.name || 'pasted-image.png',
-          title: snippetTitle.trim() || pastedImage.file.name.replace(/\.[^/.]+$/, '') || 'Pasted image',
-          stage: 'spark',
-          source_type: 'local',
-          tags,
+          file: pastedImage.file, filename: pastedImage.file.name || 'pasted-image.png',
+          title: customTitle.trim() || analysis.suggestedTitle || 'Pasted image',
+          note: mergedNote, stage, source_type: 'local', tags,
         })
-        importedTitle = res.asset.title
-      } else if (tab === 'local') {
-        if (!snippetContent.trim()) return
-        const res = await captureSnippet({
-          title: snippetTitle.trim() || `Snippet (${snippetLang})`,
-          content: snippetContent,
-          language: snippetLang,
-          mime: SNIPPET_MIME[snippetLang] ?? 'text/plain',
-          tags,
-          stage: 'spark',
-          auto_tag: autoTag,
-        })
-        importedTitle = res.asset.title
+        importedTitle = res.asset.title; importedId = res.asset.id
+      } else if (queuedFiles.length > 0) {
+        for (const file of queuedFiles) {
+          const fallbackName = file.name.replace(/\.[^/.]+$/, '').slice(0, 80)
+          const res = await ingestAsset({
+            file, filename: file.name,
+            title: queuedFiles.length === 1 && customTitle.trim() ? customTitle.trim() : fallbackName,
+            note: mergedNote, stage, source_type: 'local', tags,
+          })
+          persistOverrideIfTuned(res.asset?.id)
+        }
+        invalidateAll()
+        pushToast({ tone: 'success', title: t('library.importedMany', { count: queuedFiles.length }) })
+        resetAndClose(); return
       } else if (tab === 'url') {
-        if (!urlValue.trim()) return
+        const url = analysis.extractedUrl ?? rawInput.trim()
+        if (!url) return
         const res = await captureUrl({
-          url: urlValue.trim(),
-          title: urlTitle.trim() || undefined,
-          note: urlNote.trim() || undefined,
-          tags,
-          stage: 'spark',
-          auto_tag: autoTag,
+          url, title: customTitle.trim() || undefined,
+          note: [analysis.extractedNote, evalNote].filter(Boolean).join('\n\n') || undefined,
+          tags, stage, auto_tag: autoTag,
         })
-        importedTitle = res.asset.title
-        fetchNote = res.fetch_note
+        importedTitle = res.asset.title; importedId = res.asset.id; fetchNote = res.fetch_note
+      } else if (tab === 'local') {
+        if (!rawInput.trim()) return
+        const lang = analysis.detectedLanguage ?? 'markdown'
+        const res = await captureSnippet({
+          title: customTitle.trim() || analysis.suggestedTitle || `Snippet (${lang})`,
+          content: rawInput, language: lang, mime: SNIPPET_MIME[lang] ?? 'text/plain',
+          note: evalNote || undefined, tags, stage, auto_tag: autoTag,
+        })
+        importedTitle = res.asset.title; importedId = res.asset.id
       } else {
-        if (!thoughtContent.trim()) return
+        if (!rawInput.trim()) return
         const res = await captureThought({
-          title: thoughtTitle.trim() || undefined,
-          content: thoughtContent,
-          kind: thoughtKind,
-          source_type: thoughtSource,
-          model: thoughtModel.trim() || undefined,
-          tags,
-          stage: 'spark',
-          auto_tag: autoTag,
-          auto_summarize: autoSummarize,
+          title: customTitle.trim() || analysis.suggestedTitle || undefined,
+          content: evalNote ? `${rawInput.trim()}\n\n---\n\n${evalNote}` : rawInput,
+          kind: 'thought', source_type: 'ai_chat', tags, stage, auto_tag: autoTag, auto_summarize: autoSummarize,
         })
-        importedTitle = res.asset.title
+        importedTitle = res.asset.title; importedId = res.asset.id
       }
+      persistOverrideIfTuned(importedId)
       invalidateAll()
-      pushToast({
-        tone: fetchNote ? 'warning' : 'success',
-        title: t('library.importedOne', { title: importedTitle }),
-        description: fetchNote,
-      })
+      pushToast({ tone: fetchNote ? 'warning' : 'success', title: t('library.importedOne', { title: importedTitle }), description: fetchNote })
       resetAndClose()
-    } catch {
-      fail()
-    } finally {
-      setBusy(false)
-    }
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
+    } finally { setBusy(false) }
   }
 
   return {
-    tab, setTab, busy, tagsRaw, setTagsRaw, autoTag, setAutoTag, autoSummarize, setAutoSummarize,
-    snippetTitle, setSnippetTitle, snippetLang, setSnippetLang, snippetContent, setSnippetContent,
-    urlValue, setUrlValue, urlTitle, setUrlTitle, urlNote, setUrlNote,
-    thoughtTitle, setThoughtTitle, thoughtKind, setThoughtKind, thoughtSource, setThoughtSource,
-    thoughtModel, setThoughtModel, thoughtContent, setThoughtContent,
-    pastedImage, clearPastedImage, queuedCount,
-    handlePaste, togglePresetTag,
-    handleSubmit, handleFilesSelected, close,
+    tab, modeOverride,
+    setTab: (next: CaptureTab) => setOverrideState({ forTab: initialTab, mode: next }),
+    resetAutoMode: () => setOverrideState({ forTab: initialTab, mode: 'auto' }),
+    rawInput, setRawInput: (v: string) => { setRawInputState(v); setAppliedSuggestions(false) },
+    customTitle, setCustomTitle, tagsRaw, setTagsRaw, selectedStage, setSelectedStage,
+    decisionExpanded: draft.expanded,
+    setDecisionExpanded: (next: boolean | ((p: boolean) => boolean)) =>
+      setDraft((d) => ({ ...d, expanded: typeof next === 'function' ? next(d.expanded) : next })),
+    attachEval: draft.attach,
+    setAttachEval: (checked: boolean) => setDraft((d) => ({ ...d, attach: checked, attachTouched: true })),
+    weightPreset: draft.preset,
+    setWeightPreset: (preset: DecisionWeightPreset) =>
+      setDraft((d) => ({ ...d, preset, attach: !d.attachTouched && preset !== 'balanced' ? true : d.attach })),
+    rationale: draft.rationale,
+    setRationale: (rationale: string) =>
+      setDraft((d) => ({ ...d, rationale, attach: !d.attachTouched && rationale.trim() ? true : d.attach })),
+    setCriterionScore: (key: string, score: number) =>
+      setDraft((d) => ({ ...d, scores: { ...d.scores, [key]: score }, attach: d.attachTouched ? d.attach : true })),
+    resetDecisionDraft: () =>
+      setDraft((d) => ({ ...d, scores: {}, preset: 'balanced', rationale: '', attach: d.attachTouched ? d.attach : false })),
+    autoTag, setAutoTag, autoSummarize, setAutoSummarize, pastedImage, clearPastedImage,
+    queuedFiles, removeQueuedFile, queuedCount: queuedFiles.length,
+    evalModel, setEvalModel: (next: typeof evalModel) => { setEvalModel(next); setDraft((d) => ({ ...d, scores: {} })) },
+    analysis, liveEvaluation, appliedSuggestions, applySuggestedMeta,
+    busy, handlePaste, togglePresetTag, handleSubmit, handleFilesSelected, close,
   }
 }

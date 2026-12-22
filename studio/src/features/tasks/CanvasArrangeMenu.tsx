@@ -68,7 +68,7 @@ export function CanvasArrangeMenu({ disabled, onArrange }: CanvasArrangeMenuProp
         }`}
       >
         <SlidersHorizontal className="h-3 w-3 shrink-0" />
-        <span className="hidden lg:inline">{m20t('canvas.arrangeMenu')}</span>
+        <span className="hidden @min-[800px]:inline">{m20t('canvas.arrangeMenu')}</span>
       </button>
 
       {open && (

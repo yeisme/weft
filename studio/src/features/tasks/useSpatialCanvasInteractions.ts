@@ -44,6 +44,8 @@ type DragInteraction =
   | { kind: 'marquee'; startWorldX: number; startWorldY: number }
   | { kind: 'connect'; sourceId: string; startX: number; startY: number }
 
+export type CanvasInteractionMode = 'pan' | 'select'
+
 export interface UseSpatialInteractionsOptions {
   /** Board whose pan + zoom are remembered under `weft-canvas-viewport:v1:<board>` (#6). */
   boardId: string
@@ -53,6 +55,7 @@ export interface UseSpatialInteractionsOptions {
   focusNodeId?: string | null
   readOnly: boolean
   snapToGrid: boolean
+  interactionMode?: CanvasInteractionMode
   applyLocalNodes: (updater: (prev: CanvasNodeDTO[]) => CanvasNodeDTO[]) => void
   commitGeometryMove: (before: BatchLayoutItem[], after: BatchLayoutItem[], label?: string) => Promise<boolean>
   addEdge: (sourceId: string, targetId: string) => Promise<void>
@@ -62,6 +65,31 @@ type CapturableElement = Element & {
   setPointerCapture?: (id: number) => void
   hasPointerCapture?: (id: number) => boolean
   releasePointerCapture?: (id: number) => void
+}
+
+const WHEEL_PASSTHROUGH_SELECTOR =
+  '[data-testid="canvas-search-overlay"], [data-testid="canvas-context-menu"], [data-testid="canvas-export-menu"], [data-testid="canvas-toolbar"]'
+
+function isScrollableChild(target: EventTarget | null, boundary: HTMLElement): boolean {
+  let node = target instanceof HTMLElement ? target : null
+  if (node?.closest(WHEEL_PASSTHROUGH_SELECTOR)) return true
+  while (node && node !== boundary) {
+    if (node.tagName === 'TEXTAREA' && node.scrollHeight > node.clientHeight + 1) {
+      return true
+    }
+    const style = typeof window !== 'undefined' ? window.getComputedStyle(node) : null
+    if (style) {
+      const canY =
+        (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+        node.scrollHeight > node.clientHeight + 1
+      const canX =
+        (style.overflowX === 'auto' || style.overflowX === 'scroll') &&
+        node.scrollWidth > node.clientWidth + 1
+      if (canY || canX) return true
+    }
+    node = node.parentElement
+  }
+  return false
 }
 
 /** Drop target for a connector drag finished outside the React tree (`elementFromPoint`). */
@@ -84,6 +112,7 @@ export function useSpatialCanvasInteractions({
   focusNodeId = null,
   readOnly,
   snapToGrid,
+  interactionMode = 'pan',
   applyLocalNodes,
   commitGeometryMove,
   addEdge,
@@ -101,6 +130,7 @@ export function useSpatialCanvasInteractions({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
   const [spacePressed, setSpacePressed] = useState(false)
+  const [isPanning, setIsPanning] = useState(false)
   const [marquee, setMarquee] = useState<CanvasRect | null>(null)
   const [draftConnect, setDraftConnect] = useState<DraftConnectionState | null>(null)
   const [guides, setGuides] = useState<GuideLine[]>([])
@@ -197,20 +227,41 @@ export function useSpatialCanvasInteractions({
     const el = stageRef.current
     if (!el) return
     const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey) return
+      const lineScale =
+        e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? Math.max(el.clientHeight, 480) : 1
+      const rawDx = e.deltaX * lineScale
+      const rawDy = e.deltaY * lineScale
+
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault()
+        const rect = el.getBoundingClientRect()
+        const cx = e.clientX - rect.left
+        const cy = e.clientY - rect.top
+        const clampedDy = Math.max(-140, Math.min(140, rawDy))
+        const zoomFactor = Math.exp(-clampedDy * 0.0015)
+        setViewport((prev) => {
+          const nextZoom = clampCanvasZoom(Number((prev.zoom * zoomFactor).toFixed(4)))
+          const ratio = nextZoom / prev.zoom
+          return {
+            zoom: nextZoom,
+            x: Math.round(cx - (cx - prev.x) * ratio),
+            y: Math.round(cy - (cy - prev.y) * ratio),
+          }
+        })
+        return
+      }
+
+      if (isScrollableChild(e.target, el)) return
+      if (rawDx === 0 && rawDy === 0) return
+
       e.preventDefault()
-      const rect = el.getBoundingClientRect()
-      const cx = e.clientX - rect.left
-      const cy = e.clientY - rect.top
-      setViewport((prev) => {
-        const nextZoom = clampCanvasZoom(prev.zoom * (e.deltaY < 0 ? 1.1 : 0.91))
-        const ratio = nextZoom / prev.zoom
-        return {
-          zoom: nextZoom,
-          x: Math.round(cx - (cx - prev.x) * ratio),
-          y: Math.round(cy - (cy - prev.y) * ratio),
-        }
-      })
+      const panDx = e.shiftKey && rawDx === 0 ? rawDy : rawDx
+      const panDy = e.shiftKey && rawDx === 0 ? 0 : rawDy
+      setViewport((prev) => ({
+        ...prev,
+        x: Math.round(prev.x - panDx),
+        y: Math.round(prev.y - panDy),
+      }))
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
@@ -294,6 +345,7 @@ export function useSpatialCanvasInteractions({
     (pointer?: { clientX: number; clientY: number }) => {
       const drag = dragRef.current
       dragRef.current = null
+      setIsPanning(false)
       setMarquee(null)
       setGuides([])
       releaseCapturedPointer()
@@ -343,7 +395,11 @@ export function useSpatialCanvasInteractions({
     const rect = stageRef.current?.getBoundingClientRect()
     if (!rect) return
     setSelectedEdgeId(null)
-    if (e.shiftKey && !spacePressed && e.button === 0) {
+    const wantsMarquee =
+      e.button === 0 &&
+      !spacePressed &&
+      (interactionMode === 'select' ? !e.altKey : e.shiftKey)
+    if (wantsMarquee) {
       const world = screenToWorld(e.clientX, e.clientY, rect, viewport)
       dragRef.current = { kind: 'marquee', startWorldX: world.x, startWorldY: world.y }
       setMarquee({ x: world.x, y: world.y, w: 0, h: 0 })
@@ -351,6 +407,7 @@ export function useSpatialCanvasInteractions({
       return
     }
     setSelectedIds(new Set())
+    setIsPanning(true)
     dragRef.current = {
       kind: 'pan',
       startClientX: e.clientX,
@@ -544,6 +601,7 @@ export function useSpatialCanvasInteractions({
     selectedEdgeId,
     setSelectedEdgeId,
     spacePressed,
+    isPanning,
     marquee,
     draftConnect,
     guides,

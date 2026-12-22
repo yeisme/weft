@@ -140,3 +140,215 @@ func TestPrototypeServiceLifecycleVariantsCritiqueAndHandoff(t *testing.T) {
 		}
 	}
 }
+
+func TestOfflineStructuralEditVisibleBlocksThemesHeadlineAndDiff(t *testing.T) {
+	baseHTML := `<!-- weft-tweaks: [{"key":"radius","label":"Radius","kind":"range","css_var":"--ds-radius-md","default":12,"min":4,"max":24,"unit":"px"}] -->
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Demo</title>
+</head>
+<body>
+  <main class="shell">
+    <h1>Initial Title</h1>
+    <button type="button" data-weft-nav="pricing">Go Pricing</button>
+  </main>
+</body>
+</html>`
+
+	cases := []struct {
+		name      string
+		prompt    string
+		wantSnips []string
+	}{
+		{
+			name:      "kpi metrics block (zh)",
+			prompt:    "插入核心指标 KPI 卡片区",
+			wantSnips: []string{`data-weft-block="kpi"`, `data-kpi-range="30d"`, `weft-tweaks:`, `data-weft-nav="pricing"`, `weft-revision-note:`},
+		},
+		{
+			name:      "pricing block (en)",
+			prompt:    "Insert pricing comparison tiers",
+			wantSnips: []string{`data-weft-block="pricing"`, `data-billing-toggle`, `data-month=`},
+		},
+		{
+			name:      "interactive form (zh)",
+			prompt:    "增加注册登录表单",
+			wantSnips: []string{`data-weft-block="form"`, `<form`, `type="email"`, `weft-blk-label`},
+		},
+		{
+			name:      "dark theme + headline update",
+			prompt:    "标题改为：极光工作台，切换为暗色表面并增大圆角",
+			wantSnips: []string{`<h1>极光工作台</h1>`, `data-weft-theme-override="dark"`, `data-weft-radius="rounded"`, `weft-tweaks:`},
+		},
+		{
+			name:      "english headline rename + table + timeline + faq + navbar",
+			prompt:    "title: Mission Control; add navbar, table, timeline and faq",
+			wantSnips: []string{`<h1>Mission Control</h1>`, `data-weft-block="navbar"`, `data-weft-block="table"`, `data-weft-block="timeline"`, `data-weft-block="faq"`},
+		},
+		{
+			name:      "freeform creative prompt fallback renders visible card",
+			prompt:    "加入一个实时协作点赞互动区",
+			wantSnips: []string{`data-weft-block="custom-feature"`, `加入一个实时协作点赞互动区`, `data-custom-toggle`},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			out, summary := prototype.ApplyOfflineStructuralEdit(baseHTML, tc.prompt, nil)
+			if out == baseHTML {
+				t.Fatalf("expected visible HTML transformation for %q", tc.prompt)
+			}
+			if strings.TrimSpace(summary) == "" {
+				t.Fatalf("expected non-empty summary for %q", tc.prompt)
+			}
+			for _, snip := range tc.wantSnips {
+				if !strings.Contains(out, snip) {
+					t.Fatalf("prompt %q output missing %q", tc.prompt, snip)
+				}
+			}
+		})
+	}
+
+	// End-to-end service EditScreen offline path -> verify non-empty DiffRevisions and Critique >= 8.5
+	ctx := context.Background()
+	tmp := t.TempDir()
+	st, err := store.Open(ctx, filepath.Join(tmp, "vault.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	c, err := cas.New(tmp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := prototype.NewService(prototype.Config{Store: st, CAS: c})
+
+	p, err := svc.CreatePrototype(ctx, apitypes.CreatePrototypeRequest{
+		Title: "Offline Edit Suite", ArtifactKind: "prototype", DeviceType: "desktop",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scID := p.Screens[0].ID
+
+	upd, _, mode, err := svc.EditScreen(ctx, p.ID, scID, apitypes.EditPrototypeScreenRequest{
+		Prompt: "插入定价方案并切换暗色表面",
+	})
+	if err != nil {
+		t.Fatalf("EditScreen offline: %v", err)
+	}
+	if mode != "offline_surgical" {
+		t.Fatalf("mode = %q, want offline_surgical", mode)
+	}
+	if !strings.Contains(upd.HTML, `data-weft-block="pricing"`) || !strings.Contains(upd.HTML, `data-weft-theme-override="dark"`) {
+		t.Fatalf("offline EditScreen did not insert visible pricing + dark theme")
+	}
+	if !strings.Contains(upd.HTML, "weft-tweaks:") {
+		t.Fatalf("weft-tweaks declaration lost during offline edit")
+	}
+
+	diff, err := svc.DiffRevisions(ctx, p.ID, scID, 0, 0)
+	if err != nil {
+		t.Fatalf("DiffRevisions: %v", err)
+	}
+	if diff.AddedLines < 5 || len(diff.Lines) == 0 {
+		t.Fatalf("expected substantial line diff after structural edit, got +%d/-%d (%d rows)", diff.AddedLines, diff.RemovedLines, len(diff.Lines))
+	}
+
+	rep, err := svc.CritiqueScreen(ctx, p.ID, scID)
+	if err != nil || rep.Composite < 8.5 {
+		t.Fatalf("CritiqueScreen after offline structural edit = %.1f (err=%v), issues=%+v", rep.Composite, err, rep.Issues)
+	}
+}
+
+// A pasted ```weft-ui card (or any fenced block) is machine data, not prose: its body must
+// never surface as paragraphs, headings or summary text in a prototype synthesized from a project.
+func TestSynthesizeFromProjectSkipsFencedBlocks(t *testing.T) {
+	const (
+		card     = "```weft-ui\n{\"kind\":\"asset-compare\",\"items\":[{\"colors\":[\"#205544\"],\"title\":\"x\"}]}\n```"
+		sentence = "Keep the palette stable across every scene."
+	)
+	cases := []struct {
+		name, summary, doc string
+	}{
+		{
+			name:    "weft-ui fence inside a section",
+			summary: "Launch continuity board.",
+			doc:     "# Continuity Board\n\n## Continuity\n\n" + sentence + "\n\n" + card + "\n\n- Review hero shots\n\n## Delivery\n\n- Export the handoff\n",
+		},
+		{
+			name:    "tilde fence with json info string hides heading-like lines",
+			summary: "Launch continuity board.",
+			doc:     "## Continuity\n\n" + sentence + "\n\n~~~json\n{\"kind\":\"asset-compare\",\"colors\":[\"#205544\"]}\n# not a heading\n- not a bullet\n~~~\n\n- Review hero shots\n",
+		},
+		{
+			name:    "longer fence is not closed by a shorter inner fence",
+			summary: "Launch continuity board.",
+			doc:     "## Continuity\n\n" + sentence + "\n\n````md\n```weft-ui\n{\"kind\":\"asset-compare\",\"colors\":[\"#205544\"]}\n```\nstill code\n````\n\n- Review hero shots\n",
+		},
+		{
+			name:    "summary that opens with a fence",
+			summary: card + "\nLaunch continuity board.",
+			doc:     "## Continuity\n\n" + sentence + "\n\n- Review hero shots\n",
+		},
+		{
+			name:    "summary that is only a fence",
+			summary: card,
+			doc:     "## Continuity\n\n" + sentence + "\n\n- Review hero shots\n",
+		},
+		{
+			name:    "unterminated fence swallows the rest of the document",
+			summary: "Launch continuity board.",
+			doc:     "## Continuity\n\n" + sentence + "\n\n```weft-ui\n{\"kind\":\"asset-compare\",\"colors\":[\"#205544\"]}\n## Hidden heading\n- hidden bullet\n",
+		},
+	}
+	leaks := []string{"```", "~~~", "weft-ui", "asset-compare", "#205544", "not a heading", "not a bullet", "still code", "Hidden heading", "hidden bullet"}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			tmp := t.TempDir()
+			st, err := store.Open(ctx, filepath.Join(tmp, "vault.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer st.Close()
+			c, err := cas.New(tmp)
+			if err != nil {
+				t.Fatal(err)
+			}
+			svc := prototype.NewService(prototype.Config{Store: st, CAS: c})
+			proj, err := st.CreateProject(ctx, domain.CreatorProject{
+				Title: "Continuity Board", Summary: tc.summary, Stage: domain.ProjectBuilding, MarkdownDoc: tc.doc,
+			}, nil)
+			if err != nil {
+				t.Fatalf("CreateProject: %v", err)
+			}
+			proto, err := svc.SynthesizeFromProject(ctx, proj.ID, apitypes.SynthesizePrototypeFromProjectRequest{DeviceType: "desktop"})
+			if err != nil {
+				t.Fatalf("SynthesizeFromProject: %v", err)
+			}
+			check := func(where, text string) {
+				t.Helper()
+				for _, leak := range leaks {
+					if strings.Contains(text, leak) {
+						t.Errorf("%s leaks fenced content %q", where, leak)
+					}
+				}
+			}
+			check("prototype summary", proto.Summary)
+			sawSentence := false
+			for _, sc := range proto.Screens {
+				check("screen title "+sc.Slug, sc.Title)
+				check("screen html "+sc.Slug, sc.HTML)
+				sawSentence = sawSentence || strings.Contains(sc.HTML, sentence)
+			}
+			if !sawSentence {
+				t.Errorf("prose around the fence was dropped: %q missing from every screen", sentence)
+			}
+		})
+	}
+}

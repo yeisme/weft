@@ -16,7 +16,7 @@ export function MusicLibraryHeader({
   const t = useMusicMobileT()
   const tM18 = useM18MusicT()
   return (
-    <header className="flex flex-wrap items-end justify-between gap-4 px-4 pb-5 pt-5 md:px-8">
+    <header className="music-library-header flex flex-wrap items-end justify-between gap-4 px-4 pb-5 pt-5 md:px-8">
       <div className="min-w-0 max-w-2xl">
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--ink-2)]">
           {t('eyebrow')}
@@ -46,6 +46,7 @@ export function MusicLibraryHeader({
           type="button"
           data-testid="music-new-playlist"
           aria-label={t('createPlaylist')}
+          title={t('createPlaylist')}
           onClick={onNewPlaylist}
           className="inline-flex h-11 items-center gap-2 rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)] px-3.5 text-sm text-[var(--ink)] hover:bg-[var(--bg-hover)]"
         >

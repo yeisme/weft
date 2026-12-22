@@ -18,7 +18,7 @@ export function LibraryDropOverlay({
     return (
       <div
         data-testid="library-drop-overlay"
-        className="pointer-events-none absolute inset-3 z-50 flex items-center justify-center rounded-[20px] border-2 border-dashed border-[var(--signal)] bg-[var(--bg-surface)]/92 p-6 text-center shadow-[var(--shadow-float)] backdrop-blur-md"
+        className="weft-drop-sheet at-sheet at-fold pointer-events-none absolute inset-3 z-50 flex items-center justify-center rounded-[20px] border-2 border-dashed border-[var(--signal)] bg-[var(--bg-surface)]/92 p-6 text-center shadow-[var(--shadow-float)] backdrop-blur-md"
       >
         <div className="flex max-w-sm flex-col items-center gap-2.5">
           <span className="flex h-12 w-12 items-center justify-center rounded-[14px] border border-[var(--signal-border)] bg-[var(--signal-bg)] text-[var(--signal)]">

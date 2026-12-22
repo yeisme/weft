@@ -39,7 +39,7 @@ export function MentionPickerBody({
   onPickBookmark: (snippet: string) => void
   onCancelBookmark: () => void
 }) {
-  const { mbt } = useMdBuildT()
+  const { isZh, mbt } = useMdBuildT()
 
   if (mode === 'mention' && bookmarkPicking) {
     return (
@@ -54,7 +54,7 @@ export function MentionPickerBody({
   if (mode === 'mention') {
     return (
       <>
-        <div className="mb-2 overflow-x-auto pb-0.5">
+        <div className="mb-2 overflow-x-auto pb-0.5 [scrollbar-width:none]">
           <SegmentedPill
             size="xs"
             value={activeTab}
@@ -63,8 +63,10 @@ export function MentionPickerBody({
             options={[
               { value: 'all', label: mbt('mention.tabAll'), testId: 'mention-tab-all' },
               { value: 'asset', label: mbt('mention.tabAsset'), testId: 'mention-tab-asset' },
+              { value: 'project', label: isZh ? '项目' : 'Projects', testId: 'mention-tab-project' },
               { value: 'task', label: mbt('mention.tabTask'), testId: 'mention-tab-task' },
               { value: 'topic', label: mbt('mention.tabTopic'), testId: 'mention-tab-topic' },
+              { value: 'prototype', label: isZh ? '原型' : 'Prototypes', testId: 'mention-tab-prototype' },
               { value: 'module', label: mbt('mention.tabModule'), testId: 'mention-tab-module' },
               { value: 'tag', label: mbt('mention.tabTag'), testId: 'mention-tab-tag' },
             ]}

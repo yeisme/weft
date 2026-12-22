@@ -144,14 +144,22 @@ export function ProjectDocumentBody({
 
             {draft.editorMode === 'live' ? (
               <div data-testid="build-live-pane" className="relative flex min-h-0 flex-1 flex-col md:flex-row">
-                {/* The scroll region owns scrolling and hosts the cover; the editor flows at natural height inside
-                    it (`.weft-doc-flow`). The Properties panel owns the leading YAML block, so the editor hides
-                    its raw frontmatter card. The outline rail follows in DOM (tab) order but sits on the left. */}
+                {/* The scroll region owns scrolling and hosts the cover, integrated metadata row and
+                    editor at natural height (`.weft-doc-flow`). The Properties panel owns the leading
+                    YAML block, so the editor hides its raw frontmatter card. The outline rail follows
+                    in DOM (tab) order but sits on the left. */}
                 <DocScrollRegion scrollRef={docScrollRef} titleAnchorRef={titleAnchorRef} header={header}>
+                  <LiveStatusBar
+                    draft={draft}
+                    linkedAssets={assets.length}
+                    outlineOpen={outlineOpen}
+                    onToggleOutline={() => setOutlineOpen((v) => !v)}
+                  />
                   <DocumentPropertiesPanel doc={draft.doc} readOnly={readOnly} onCommit={undo.commitDoc} />
                   <LiveMarkdownEditor
                     value={draft.doc}
                     onChange={draft.setDoc}
+                    onTaskToggled={(nextDoc) => void draft.persistDocNow(nextDoc)}
                     undoKey={undoKey}
                     readOnly={readOnly}
                     hideFrontmatterBlock
@@ -171,16 +179,10 @@ export function ProjectDocumentBody({
                   side="left"
                   className="hidden md:flex"
                 />
-                <LiveStatusBar
-                  draft={draft}
-                  linkedAssets={assets.length}
-                  outlineOpen={outlineOpen}
-                  onToggleOutline={() => setOutlineOpen((v) => !v)}
-                />
               </div>
             ) : draft.editorMode === 'preview' ? (
               <DocScrollRegion scrollRef={docScrollRef} titleAnchorRef={titleAnchorRef} header={header} surface="surface">
-                <div className="px-5 pt-4 pb-24">
+                <div className="px-5 pt-4 pb-40">
                   <PreviewMarkdown draft={draft} readOnly={readOnly} toggleTask={toggleTask} onAssetClick={onAssetClick} />
                 </div>
               </DocScrollRegion>
@@ -222,7 +224,14 @@ function PreviewMarkdown({
       assetTitleMap={draft.assetTitleMap}
       assetMetaMap={draft.assetMetaMap}
       onAssetClick={onAssetClick}
-      onToggleTask={readOnly ? undefined : toggleTask}
+      onToggleTask={
+        readOnly
+          ? undefined
+          : (lineIndex, checked) => {
+              const nextDoc = toggleTask(lineIndex, checked)
+              void draft.persistDocNow(nextDoc)
+            }
+      }
     />
   )
 }
@@ -246,26 +255,31 @@ function SplitPanes({
   const { t } = useI18n()
   const { editorMode, doc } = draft
   return (
-    <div
-      className={`min-h-0 flex-1 overflow-hidden divide-[var(--line)] ${
-        editorMode === 'split' ? 'grid grid-cols-1 divide-y lg:grid-cols-2 lg:divide-x lg:divide-y-0' : 'flex'
-      }`}
-    >
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--bg-canvas)] weft-paper">
-        <MarkdownSourceEditor
-          textareaRef={textareaRef}
-          value={doc}
-          disabled={readOnly}
-          onChange={editSource}
-          placeholder={t('build.blueprintPlaceholder')}
-        />
-        <MarkdownMentionPopover textareaRef={textareaRef} value={doc} onChange={editSource} projectAssets={draft.projectAssets} disabled={readOnly} />
-      </div>
-      {editorMode === 'split' && (
-        <div className="weft-paper min-h-0 flex-1 overflow-y-auto bg-[var(--bg-surface)] px-5 pt-4 pb-24">
-          <PreviewMarkdown draft={draft} readOnly={readOnly} toggleTask={toggleTask} onAssetClick={onAssetClick} />
+    <div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
+      <div
+        className={`min-h-0 flex-1 overflow-hidden divide-[var(--line)] ${
+          editorMode === 'split' ? 'grid grid-cols-1 divide-y @min-[760px]:grid-cols-2 @min-[760px]:divide-x @min-[760px]:divide-y-0' : 'flex'
+        }`}
+      >
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--bg-canvas)] weft-paper">
+          <MarkdownSourceEditor
+            textareaRef={textareaRef}
+            value={doc}
+            disabled={readOnly}
+            onChange={editSource}
+            placeholder={t('build.blueprintPlaceholder')}
+          />
+          <MarkdownMentionPopover textareaRef={textareaRef} value={doc} onChange={editSource} projectAssets={draft.projectAssets} disabled={readOnly} />
         </div>
-      )}
+        {editorMode === 'split' && (
+          <div
+            data-testid="build-split-preview-pane"
+            className="weft-paper min-h-0 flex-1 overflow-y-auto scroll-pb-40 bg-[var(--bg-surface)] px-5 pt-4 pb-40"
+          >
+            <PreviewMarkdown draft={draft} readOnly={readOnly} toggleTask={toggleTask} onAssetClick={onAssetClick} />
+          </div>
+        )}
+      </div>
     </div>
   )
 }

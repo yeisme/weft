@@ -105,15 +105,15 @@ describe('M20 Lane 2 Vault Features', () => {
     expect(screen.getByTestId('asset-share-qr-svg').innerHTML).toContain('<svg')
   })
 
-  it('#19 LibraryToolbarControls switches structural layout modes and frameless caption mode', () => {
+  it('#19 LibraryToolbarControls switches unified 5-view modes and opens Display popover for timeline/frameless/shortcuts', () => {
     const onToggleFrameless = vi.fn()
     const onToggleKbdHint = vi.fn()
-    const onChangeLayoutMode = vi.fn()
+    const onChangeViewMode = vi.fn()
     render(
       <>
         <LibraryToolbarControls
-          layoutMode="gallery"
-          onChangeLayoutMode={onChangeLayoutMode}
+          viewMode="justified"
+          onChangeViewMode={onChangeViewMode}
           frameless={false}
           onToggleFrameless={onToggleFrameless}
           kbdHintOpen
@@ -123,18 +123,26 @@ describe('M20 Lane 2 Vault Features', () => {
       </>,
     )
 
-    fireEvent.click(screen.getByTestId('layout-btn-ledger'))
-    expect(onChangeLayoutMode).toHaveBeenCalledWith('ledger')
+    fireEvent.click(screen.getByTestId('layout-btn-grid'))
+    expect(onChangeViewMode).toHaveBeenCalledWith('grid')
 
     fireEvent.click(screen.getByTestId('layout-btn-deck'))
-    expect(onChangeLayoutMode).toHaveBeenCalledWith('deck')
+    expect(onChangeViewMode).toHaveBeenCalledWith('deck')
 
-    fireEvent.click(screen.getByTestId('layout-btn-timeline'))
-    expect(onChangeLayoutMode).toHaveBeenCalledWith('timeline')
+    fireEvent.click(screen.getByTestId('layout-btn-list'))
+    expect(onChangeViewMode).toHaveBeenCalledWith('list')
 
+    fireEvent.click(screen.getByTestId('layout-btn-ledger'))
+    expect(onChangeViewMode).toHaveBeenCalledWith('ledger')
+
+    fireEvent.click(screen.getByTestId('top-display-btn'))
     fireEvent.click(screen.getByTestId('library-frameless-toggle'))
     expect(onToggleFrameless).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId('vault-kbd-hint-pill')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('view-mode-timeline'))
+    expect(useUIStore.getState().viewMode).toBe('timeline')
+    expect(screen.queryByTestId('library-frameless-toggle')).toBeNull()
   })
 
   it('#21 AssetInspectorSpecCard displays dimensions, size, and truncated SHA-256', () => {

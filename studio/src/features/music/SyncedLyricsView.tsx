@@ -232,7 +232,7 @@ export function SyncedLyricsView({ raw, currentTime, onSeek, track }: SyncedLyri
                   pausedUntil.current = 0
                   onSeek(line.timeSec)
                 }}
-                className={`flex w-full items-start gap-3 text-left text-2xl leading-snug transition-all duration-300 ${lineClass(
+                className={`flex w-full items-start gap-3 text-left text-2xl leading-snug transition-[transform,scale,opacity,filter] duration-[var(--dur-drawer)] ease-[var(--ease-spring)] ${lineClass(
                   Math.abs(index - active),
                   isActive,
                   selectMode,

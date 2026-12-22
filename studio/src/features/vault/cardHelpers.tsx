@@ -110,7 +110,7 @@ export function SourceBadge({
 }) {
   return (
     <span
-      className={`inline-flex min-w-0 items-center gap-1 rounded-full bg-[var(--bg-well)] px-2 py-0.5 text-[11px] text-[var(--ink-2)] ${className}`}
+      className={`weft-depth inline-flex min-w-0 items-center gap-1 rounded-full bg-[var(--bg-well)] px-2 py-0.5 text-[11px] text-[var(--ink-2)] ${className}`}
     >
       <SourceBadgeIconGlyph icon={icon} />
       <span className={`truncate ${mono ? 'font-mono text-[10px]' : 'font-medium'}`}>{label}</span>

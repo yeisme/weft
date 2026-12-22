@@ -26,7 +26,7 @@ export function InsightsFunnelSection({ funnel }: InsightsFunnelSectionProps) {
   ]
 
   return (
-    <section className="space-y-4 border-t border-[var(--line)] pt-6">
+    <section className="@container space-y-4 border-t border-[var(--line)] pt-6">
       <h2 className="text-xs font-semibold tracking-tight text-[var(--ink-2)]">
         {ct('insights.sectionFunnel')}
       </h2>
@@ -39,12 +39,12 @@ export function InsightsFunnelSection({ funnel }: InsightsFunnelSectionProps) {
         onSelectStage={(stage: AssetStage) => navigate(buildLibraryUrl({ q: `stage:${stage}` }))}
       />
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-2">
         <div className="grid grid-cols-2 gap-3">
           {stats.map(([label, val]) => (
             <div
               key={label}
-              className="weft-card rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
+              className="at-paper insights-chart-animate weft-card rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
             >
               <div className="text-[11px] font-medium text-[var(--ink-2)]">{label}</div>
               <div className="mt-1.5 font-mono text-base font-semibold tabular-nums text-[var(--ink)]">
@@ -54,7 +54,7 @@ export function InsightsFunnelSection({ funnel }: InsightsFunnelSectionProps) {
           ))}
         </div>
 
-        <div className="weft-card overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
+        <div className="at-paper weft-card overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
           <div className="border-b border-[var(--line)] px-4 py-2.5 text-xs font-semibold text-[var(--ink)]">
             {t('insights.nextActions')}
           </div>

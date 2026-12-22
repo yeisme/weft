@@ -1,9 +1,18 @@
-import type { ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { useContext, useMemo, type ReactNode } from 'react'
+import { QueryClientContext } from '@tanstack/react-query'
 import { CheckSquare, Hammer, LayoutGrid } from 'lucide-react'
+import type { ListCollectionsResponse } from '../api/types.gen'
 import { PackBoxIcon } from '../components/icons/WeftIcons'
+import {
+  extractFolderPreviewIds,
+  FanningFolderCard,
+  type CollectionWithPreviews,
+} from '../features/vault/FanningFolderCard'
 import { useI18n } from '../i18n'
 import { useShellT } from '../i18n/m18ShellCopy'
+import { queryKeys } from '../state/queryClient'
+
+export type PinnedSpaceKey = 'all' | 'build' | 'tasks' | 'monetize'
 
 export interface PinnedSpacesGridProps {
   totalAssets?: number
@@ -14,11 +23,12 @@ export interface PinnedSpacesGridProps {
   isBuildActive: boolean
   isTasksActive: boolean
   isMonetizeActive: boolean
+  spacePreviews?: Partial<Record<PinnedSpaceKey, readonly string[]>>
   onNavigate?: () => void
 }
 
 interface SpaceTile {
-  key: string
+  key: PinnedSpaceKey
   to: string
   label: string
   count?: number
@@ -36,10 +46,35 @@ export function PinnedSpacesGrid({
   isBuildActive,
   isTasksActive,
   isMonetizeActive,
+  spacePreviews,
   onNavigate,
 }: PinnedSpacesGridProps) {
   const { t } = useI18n()
   const st = useShellT()
+  const queryClient = useContext(QueryClientContext)
+
+  const cachedCollections = queryClient?.getQueryData<ListCollectionsResponse>(
+    queryKeys.vaultCollectionsAll,
+  )?.items as CollectionWithPreviews[] | undefined
+
+  const explicitAllPreviews = spacePreviews?.all
+
+  const inferredAllPreviews = useMemo(() => {
+    if (explicitAllPreviews) return explicitAllPreviews
+    if (!cachedCollections?.length) return []
+    const seen = new Set<string>()
+    const out: string[] = []
+    for (const col of cachedCollections) {
+      for (const id of extractFolderPreviewIds(col)) {
+        if (!seen.has(id)) {
+          seen.add(id)
+          out.push(id)
+          if (out.length >= 3) return out
+        }
+      }
+    }
+    return out
+  }, [cachedCollections, explicitAllPreviews])
 
   const tiles: SpaceTile[] = [
     {
@@ -83,34 +118,21 @@ export function PinnedSpacesGrid({
   return (
     <div role="group" aria-label={st('pinnedSpacesLabel')} className="grid grid-cols-2 gap-1.5">
       {tiles.map((tile) => (
-        <Link
+        <FanningFolderCard
           key={tile.key}
+          testId={`pinned-space-card-${tile.key}`}
+          variant="compact"
           to={tile.to}
-          aria-current={tile.active ? 'page' : undefined}
+          name={tile.label}
+          count={tile.count}
+          active={tile.active}
+          color={tile.chartVar}
+          icon={tile.icon}
+          previewAssetIds={
+            tile.key === 'all' ? inferredAllPreviews : (spacePreviews?.[tile.key] ?? [])
+          }
           onClick={() => onNavigate?.()}
-          style={{
-            backgroundColor: `color-mix(in srgb, ${tile.chartVar} 12%, var(--bg-surface))`,
-          }}
-          className={`flex min-h-[64px] flex-col justify-between rounded-[var(--radius-card,14px)] p-2.5 transition-[box-shadow,transform] duration-[var(--dur-micro)] active:scale-[0.98] ${
-            tile.active
-              ? 'ring-[1.5px] ring-inset ring-[var(--ink)] shadow-[var(--shadow-card)]'
-              : 'hover:shadow-[var(--shadow-card)]'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-1">
-            <span style={{ color: tile.chartVar }} className="flex shrink-0 items-center">
-              {tile.icon}
-            </span>
-            {tile.count !== undefined && (
-              <span className="font-mono text-[15px] leading-none font-semibold tabular-nums text-[var(--ink)]">
-                {tile.count.toLocaleString()}
-              </span>
-            )}
-          </div>
-          <span className="truncate text-[11px] leading-tight font-medium text-[var(--ink-2)]">
-            {tile.label}
-          </span>
-        </Link>
+        />
       ))}
     </div>
   )

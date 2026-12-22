@@ -1,17 +1,24 @@
-import { useState, type ReactNode } from 'react'
+import { targetKey, type AgentTarget, type HistoryDecision } from './ModelPicker'
+import { useState } from 'react'
+import { agentPromptLabel } from './agentPromptLabel'
 import { useQuery, type QueryClient } from '@tanstack/react-query'
-import { CheckSquare, FileText, Languages, Sparkles, Tag, Wand2 } from 'lucide-react'
+import { CheckSquare, FileText, Languages, Tag, Wand2 } from 'lucide-react'
 import {
-  createAgentSession,
-  cancelAgentSession,
   acpQueryKeys,
+  createAgentSession,
   promptAgentSession,
+  previewAgentPrompt,
+  type AgentHistoryPreview,
+  type PromptAgentSessionRequest,
   type AcpAgentDTO,
   type WorkspaceContextDTO,
 } from '../../api/endpoints/acp'
+import { agentRunQueryKeys, cancelAgentSessionRun } from '../../api/endpoints/agents'
 import { getAsset, resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { formatActionError } from '../../api/errorMessage'
 import type { AssetDTO, ListAssetsResponse } from '../../api/types.gen'
-import { translate, useI18n, type StudioLocale, type TranslatorFn } from '../../i18n'
+import { translate, type StudioLocale, type TranslatorFn } from '../../i18n'
+import { useAgentRunStore } from '../../state/agentRunStore'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { acceptPrompt, readStream, recordAgentEvent } from './agentStream'
@@ -19,22 +26,33 @@ import { acceptPrompt, readStream, recordAgentEvent } from './agentStream'
 export async function stopAgentTurn(qc: QueryClient, sid: string) {
   try {
     const before = readStream(qc, sid)
-    const result = await cancelAgentSession(sid)
+    const result = await cancelAgentSessionRun(sid)
     const current = readStream(qc, sid)
     const status = current.turns.at(-1)?.status
-    if (result.cancelled !== false && current.turns.length === before.turns.length && (!status || status === 'running')) {
+    if (result.cancelled !== false) {
+      useAgentRunStore.getState().finishRun(sid, 'cancelled', { runId: result.run_id })
+    }
+    if (
+      result.cancelled !== false &&
+      current.turns.length === before.turns.length &&
+      (!status || status === 'running')
+    ) {
       recordAgentEvent(qc, { session_id: sid, status: result.status ?? 'cancelled', queued_count: 0 })
     }
     void qc.invalidateQueries({ queryKey: acpQueryKeys.session(sid) })
-  } catch {
-    useUIStore.getState().pushToast({ tone: 'error', title: translate('common.actionFailed') })
+    void qc.invalidateQueries({ queryKey: agentRunQueryKeys.status(sid) })
+  } catch (err) {
+    useUIStore.getState().pushToast({
+      tone: 'error',
+      ...formatActionError(err, translate('common.actionFailed')),
+    })
   }
 }
 
 export function useSelectedAssetPreview(
   selectedAssetId: string | null,
   qc: QueryClient,
-): { title?: string; thumbUrl?: string } {
+): { title?: string; thumbUrl?: string; eligible: boolean } {
   const cachedListAsset: AssetDTO | undefined = selectedAssetId
     ? qc
         .getQueriesData<ListAssetsResponse>({ queryKey: queryKeys.vaultAssetsAll })
@@ -61,7 +79,7 @@ export function useSelectedAssetPreview(
     (asset && (asset.blob?.media_kind === 'image' || asset.blob?.media_kind === 'video')
       ? resolveAssetMediaUrl(asset.id, 'thumb256')
       : undefined)
-  return { title, thumbUrl }
+  return { title, thumbUrl, eligible: asset?.sensitivity === 'normal' || asset?.sensitivity === 'personal' }
 }
 
 export function collectLiveWorkspaceContext(opts?: {
@@ -80,7 +98,7 @@ export function collectLiveWorkspaceContext(opts?: {
     opts?.projectId || routeProjectId || ui.activeBuildDocument?.projectId || undefined
   const protoCtx = ui.activePrototypeContext
   const canvasBoardId = ui.activeCanvasBoardId || undefined
-  const selectedIds = opts?.assetIds?.length
+  const selectedIds = opts?.assetIds !== undefined
     ? opts.assetIds
     : ui.selectedAssetId
       ? [ui.selectedAssetId]
@@ -99,58 +117,123 @@ export function collectLiveWorkspaceContext(opts?: {
   }
 }
 
-export async function sendAgentPrompt(params: {
-  qc: QueryClient
-  queue: boolean
+export interface SavedDispatch {
+  target?: AgentTarget
   prompt: string
   skillSlug: string | null
   assetIds: string[]
   projectId?: string | null
-  workspaceContext?: WorkspaceContextDTO
+  workspaceContext?: WorkspaceContextDTO | null
+  references?: WorkspaceContextDTO['references']
   activeQuery?: string
+}
+
+export const lastDispatchKey = (sessionId: string) => ['agentLastDispatch', sessionId] as const
+
+export async function sendAgentPrompt(params: SavedDispatch & {
+  qc: QueryClient
+  queue: boolean
   activeSessionId: string | null
+  onSessionCreated?: (sid: string) => boolean | void
+  confirmHistory?: (info: AgentHistoryPreview) => Promise<HistoryDecision>
   currentAgent?: AcpAgentDTO
   locale: StudioLocale
-}): Promise<string> {
+}): Promise<string | null> {
   const effectivePrompt = params.prompt || `/${params.skillSlug}`
+  const goal = agentPromptLabel(effectivePrompt)
   const wctx =
-    params.workspaceContext ??
-    collectLiveWorkspaceContext({
+    params.workspaceContext !== undefined ? params.workspaceContext : collectLiveWorkspaceContext({
       projectId: params.projectId,
       assetIds: params.assetIds,
     })
   const projectId = params.projectId || wctx?.project_id || undefined
   const context = {
-    asset_ids: params.assetIds.length ? params.assetIds : undefined,
+    // An omitted list inherits session assets. An empty list explicitly clears them.
+    asset_ids: params.assetIds,
     project_id: projectId,
     query: params.activeQuery || undefined,
     locale: params.locale,
-    workspace_context: wctx,
+    workspace_context: wctx ?? undefined,
   }
 
+  const body: PromptAgentSessionRequest = {
+    ...params.target, ...context, prompt: effectivePrompt,
+    workspace_context: params.references?.length ? { ...wctx, references: params.references } : context.workspace_context,
+    async: true, queue: params.queue || undefined, skill_slug: params.skillSlug || undefined,
+  }
   let sessionId = params.activeSessionId
+  if (sessionId && params.target && !params.queue) {
+    const info = await previewAgentPrompt(sessionId, body)
+    if (info.confirmation_required !== false) {
+      if (!info.history_token || !info.target || !Array.isArray(info.scopes) || !params.confirmHistory) {
+        throw new Error(translate('ai.dataUnavailable'))
+      }
+      const decision = await params.confirmHistory(info)
+      if (decision === 'cancel') return null
+      if (decision === 'fresh') sessionId = null
+      else body.history_token = info.history_token
+    }
+  }
   if (!sessionId) {
     const created = await createAgentSession({
       agent_id: params.currentAgent?.id,
+      ...params.target,
       agent_slug: params.currentAgent?.slug,
-      title: effectivePrompt.slice(0, 60),
+      title: Array.from(goal).slice(0, 60).join(''),
       ...context,
     })
     sessionId = created.id
+    params.qc.setQueryData(acpQueryKeys.session(sessionId), created)
+    const activate = !!params.activeSessionId || params.onSessionCreated?.(sessionId) !== false
     const ui = useUIStore.getState()
-    if (!ui.activeSessionId) ui.setActiveSessionId(sessionId)
+    if (activate && ui.activeSessionId === params.activeSessionId) ui.setActiveSessionId(sessionId)
+  }
+
+  // Keep the exact dispatch across drawer/floating remounts. Never cache a history grant.
+  params.qc.setQueryData<SavedDispatch>(lastDispatchKey(sessionId), {
+    prompt: params.prompt, skillSlug: params.skillSlug, target: params.target,
+    assetIds: params.assetIds, activeQuery: params.activeQuery, projectId,
+    workspaceContext: body.workspace_context ?? null,
+  })
+  const runStore = useAgentRunStore.getState()
+  if (!params.queue) {
+    runStore.startRun({
+      sessionId,
+      goal,
+      agentId: params.currentAgent?.id,
+      agentName: params.currentAgent?.name,
+      phase: 'context',
+      lastPrompt: effectivePrompt,
+    })
   }
 
   const before = readStream(params.qc, sessionId)
-  const res = await promptAgentSession(sessionId, {
-    prompt: effectivePrompt,
-    ...context,
-    async: true,
-    queue: params.queue || undefined,
-    skill_slug: params.skillSlug || undefined,
-  })
-  acceptPrompt(params.qc, sessionId, res, before)
-  return sessionId
+  try {
+    const res = await promptAgentSession(sessionId, body)
+    if (!params.activeSessionId) params.qc.setQueryData(targetKey(null), null)
+    acceptPrompt(params.qc, sessionId, res, before)
+    const terminalStatus = (res.session?.status ?? res.status ?? '').toLowerCase()
+    if (!params.queue) {
+      if (terminalStatus === 'completed' || terminalStatus === 'done') {
+        useAgentRunStore.getState().finishRun(sessionId, 'done', { runId: res.run_id })
+      } else if (terminalStatus === 'failed' || terminalStatus === 'error') {
+        useAgentRunStore.getState().finishRun(sessionId, 'error', { runId: res.run_id })
+      } else if (terminalStatus === 'cancelled') {
+        useAgentRunStore.getState().finishRun(sessionId, 'cancelled', { runId: res.run_id })
+      } else if (res.run_id) {
+        useAgentRunStore.getState().updatePhase(sessionId, 'context', { runId: res.run_id })
+      }
+    }
+    return sessionId
+  } catch (err) {
+    if (!params.queue) {
+      const formatted = formatActionError(err, translate('common.actionFailed'))
+      useAgentRunStore
+        .getState()
+        .finishRun(sessionId, 'error', { error: formatted.description ?? formatted.title })
+    }
+    throw err
+  }
 }
 
 export interface ContextualIntentChip {
@@ -206,7 +289,8 @@ export function buildContextualIntents(
       },
     ]
   }
-  const isBuildOrMonetize = pathname.startsWith('/build') || pathname === '/monetize' || pathname === '/share'
+  const isBuildOrMonetize =
+    pathname.startsWith('/build') || pathname === '/monetize' || pathname === '/share'
   if (isBuildOrMonetize) {
     return [
       {
@@ -302,85 +386,5 @@ export function MiniAssetThumb({ src, alt }: { src?: string; alt: string }) {
       onError={() => setFailed(true)}
       className="h-4 w-4 shrink-0 rounded-[4px] border border-[var(--line)] object-cover"
     />
-  )
-}
-
-interface FloatingCollapsedIslandProps {
-  agentIcon: ReactNode
-  agentStreaming: boolean
-  disabled: boolean
-  selectedAssetTitle?: string
-  selectedAssetThumbUrl?: string
-  onExpand: () => void
-  onQuickCurate: () => void
-  onQuickTranslate: () => void
-}
-
-export function FloatingCollapsedIsland({
-  agentIcon,
-  agentStreaming,
-  disabled,
-  selectedAssetTitle,
-  selectedAssetThumbUrl,
-  onExpand,
-  onQuickCurate,
-  onQuickTranslate,
-}: FloatingCollapsedIslandProps) {
-  const { t } = useI18n()
-  return (
-    <div
-      data-testid="floating-agent-island"
-      className="weft-glass-float flex h-10 max-w-full items-center gap-1.5 rounded-full pl-3 pr-1.5 text-xs transition-all duration-200 hover:border-[var(--line-strong)]"
-    >
-      <button
-        type="button"
-        data-testid="floating-agent-pill"
-        onClick={onExpand}
-        className="flex min-w-0 items-center gap-2 py-1 text-left text-[var(--ink-2)] transition-colors hover:text-[var(--ink)] cursor-pointer"
-      >
-        <span className="flex shrink-0 items-center text-[var(--ink)]">{agentIcon}</span>
-        {selectedAssetTitle && (
-          <span
-            data-testid="floating-collapsed-asset"
-            className="inline-flex max-w-[140px] shrink-0 items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/90 px-1.5 py-0.5 text-[10px] font-medium text-[var(--ink)]"
-          >
-            <MiniAssetThumb src={selectedAssetThumbUrl} alt={selectedAssetTitle} />
-            <span className="truncate">{selectedAssetTitle}</span>
-          </span>
-        )}
-        <span className="truncate">{t('agentBar.pillPlaceholder')}</span>
-        {agentStreaming && (
-          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--ok)] animate-pulse" />
-        )}
-        <kbd className="hidden rounded-[5px] border border-[var(--line)] bg-[var(--bg-surface)]/80 px-1.5 py-0.5 font-mono text-[10px] leading-none text-[var(--ink-3)] sm:inline-block">
-          ⌘J
-        </kbd>
-      </button>
-
-      <div className="h-4 w-px shrink-0 bg-[var(--line)]" />
-
-      <div className="flex shrink-0 items-center gap-1">
-        <button
-          type="button"
-          data-testid="floating-quick-curate"
-          disabled={disabled}
-          onClick={onQuickCurate}
-          className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/90 px-2.5 text-[11px] font-medium text-[var(--ink-2)] transition-all hover:border-[var(--line-strong)] hover:bg-[var(--bg-surface)] hover:text-[var(--ink)] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
-        >
-          <Sparkles className="h-3 w-3 text-[var(--ink-3)]" />
-          <span>{t('agentBar.quickCurate')}</span>
-        </button>
-        <button
-          type="button"
-          data-testid="floating-quick-translate"
-          disabled={disabled}
-          onClick={onQuickTranslate}
-          className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/90 px-2.5 text-[11px] font-medium text-[var(--ink-2)] transition-all hover:border-[var(--line-strong)] hover:bg-[var(--bg-surface)] hover:text-[var(--ink)] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
-        >
-          <Languages className="h-3 w-3 text-[var(--ink-3)]" />
-          <span>{t('agentBar.quickTranslate')}</span>
-        </button>
-      </div>
-    </div>
   )
 }

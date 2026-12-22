@@ -4,6 +4,7 @@ import {
   BarChart3,
   BookOpen,
   CheckSquare,
+  Clock3,
   Code2,
   Compass,
   FileText,
@@ -36,6 +37,7 @@ import {
 } from './agentMentionData'
 
 interface AgentMentionResultsProps {
+  listId?: string
   trigger: AgentComposerTrigger
   t: TranslatorFn
   activeTab: AgentMentionTab
@@ -46,6 +48,8 @@ interface AgentMentionResultsProps {
   mentionError: boolean
   retryMentions: () => void
   slashItems: AgentSlashItem[]
+  recentIds?: string[]
+  wide?: boolean
   skillsError: boolean
   retrySkills: () => void
   applyMention: (item: AgentMentionItem, trigger: AgentComposerTrigger) => void
@@ -159,6 +163,7 @@ function MentionVisual({ item }: { item: AgentMentionItem }) {
 }
 
 export function AgentMentionResults({
+  listId,
   trigger,
   t,
   activeTab,
@@ -169,6 +174,8 @@ export function AgentMentionResults({
   mentionError,
   retryMentions,
   slashItems,
+  recentIds = [],
+  wide = false,
   skillsError,
   retrySkills,
   applyMention,
@@ -231,9 +238,9 @@ export function AgentMentionResults({
                 role="option"
                 aria-selected={idx === safeIndex}
                 data-testid={`agent-mention-option-${item.kind}-${item.id}`}
-                onMouseEnter={() => onHover(idx)}
+                onMouseMove={() => { if (idx !== safeIndex) onHover(idx) }}
                 onClick={() => applyMention(item, trigger)}
-                className={`flex w-full cursor-pointer items-center gap-2 rounded-[9px] px-2 py-1.5 text-left transition-colors ${
+                className={`flex w-full cursor-pointer items-center gap-2 rounded-[9px] px-2 py-1.5 text-left ${
                   idx === safeIndex
                     ? 'bg-[var(--bg-active)] text-[var(--ink)]'
                     : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)]'
@@ -259,13 +266,13 @@ export function AgentMentionResults({
   const activeSlashItem = slashItems[safeIndex]
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-[1.15fr_0.85fr] md:gap-2">
-      <div className="min-w-0">
+    <div className={wide ? 'grid min-h-[60px] grid-cols-[1.15fr_0.85fr] gap-2' : 'flex min-h-[60px] flex-col'}>
+      <div className="flex min-h-0 min-w-0 flex-col">
         <div className="mb-1.5 flex items-center gap-1 px-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
           <Slash className="h-3 w-3 text-[var(--signal)]" />
           <span>{t('agentBar.slashTitle')}</span>
         </div>
-        <div className="max-h-56 space-y-0.5 overflow-y-auto pr-0.5">
+        <div id={listId} role={listId ? "listbox" : undefined} aria-label={t('agentBar.slashTitle')} className="weft-command-list max-h-56 space-y-0.5 overflow-y-auto pr-0.5">
           {skillsError && (
             <div
               data-testid="agent-slash-query-error"
@@ -290,13 +297,17 @@ export function AgentMentionResults({
             slashItems.map((item, idx) => (
               <button
                 key={item.id}
+                id={listId ? `${listId}-${idx}` : undefined}
+                tabIndex={listId ? -1 : undefined}
                 type="button"
                 role="option"
                 aria-selected={idx === safeIndex}
                 data-testid={`agent-slash-option-${item.id}`}
-                onMouseEnter={() => onHover(idx)}
+                data-recent={recentIds.includes(item.id) || undefined}
+                title={item.description || item.label}
+                onMouseMove={() => { if (idx !== safeIndex) onHover(idx) }}
                 onClick={() => applySlash(item, trigger)}
-                className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-[9px] px-2 py-1.5 text-left transition-colors ${
+                className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-[9px] px-2 py-1.5 text-left ${
                   idx === safeIndex
                     ? 'bg-[var(--bg-active)] text-[var(--ink)]'
                     : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)]'
@@ -309,19 +320,23 @@ export function AgentMentionResults({
                   <span className="min-w-0">
                     <span className="block truncate font-medium text-[var(--ink)]">{item.label}</span>
                     {item.description && (
-                      <span className="block truncate text-[10px] text-[var(--ink-3)]">
+                      <span className="block truncate text-[length:var(--text-meta)] text-[var(--ink-2)]">
                         {item.description}
                       </span>
                     )}
                   </span>
                 </span>
-                <span className="shrink-0 font-mono text-[10px] text-[var(--ink-3)]">{item.command}</span>
+                {recentIds.includes(item.id) && (
+                  <span className="shrink-0 text-[var(--ink-3)]" title={t('nav.recent')}>
+                    <Clock3 aria-hidden size={13} /><span className="sr-only">{t('nav.recent')}</span>
+                  </span>
+                )}
               </button>
             ))
           )}
         </div>
       </div>
-      <SlashCommandPreview item={activeSlashItem} />
+      {wide && <SlashCommandPreview item={activeSlashItem} />}
     </div>
   )
 }

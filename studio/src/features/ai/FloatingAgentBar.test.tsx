@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { handleSSEPayload, subscribeAgentSSE } from '../../api/sse'
 import { host } from '../../host'
 import { setStudioLocale } from '../../i18n'
+import { useAgentRunStore } from '../../state/agentRunStore'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { AgentThreadView } from './AgentThreadView'
@@ -15,6 +16,7 @@ import { FloatingAgentBar } from './FloatingAgentBar'
 beforeEach(() => {
   localStorage.clear()
   setStudioLocale('zh-CN')
+  useAgentRunStore.getState().clearRun()
   useUIStore.setState({
     theme: 'light',
     rightDrawerMode: 'collapsed',
@@ -31,11 +33,15 @@ beforeEach(() => {
     dispatchingTaskId: null,
     agentStreaming: false,
     selectedAssetId: null,
+    activeBuildDocument: null,
+    activePrototypeContext: null,
+    activeCanvasBoardId: null,
     daemonReadonly: false,
   })
 })
 
 afterEach(() => {
+  useAgentRunStore.getState().clearRun()
   cleanup()
   vi.restoreAllMocks()
 })
@@ -58,18 +64,22 @@ describe('Translucent Direct-Use FloatingAgentBar, Strict Mutual Exclusion, Dual
       </QueryClientProvider>,
     )
 
-    // Resting surface uses glass; focus transitions to a clear solid surface.
+    // The composer has one fixed shape: resting, focused and typing never change its surface or layout.
     const bar = screen.getByTestId('floating-agent-bar')
     expect(bar).toBeInTheDocument()
-    expect(bar.className).toContain('weft-glass-float')
-    expect(bar.className).toContain('rounded-full')
-    expect(bar).toHaveAttribute('data-surface', 'glass')
+    expect(bar.className).toContain('bg-[var(--bg-surface)]')
+    expect(bar.className).toContain('rounded-2xl')
+    expect(bar.className).not.toContain('weft-glass-float')
+    expect(bar.className).not.toContain('rounded-full')
+    expect(bar).toHaveAttribute('data-surface', 'solid')
+    expect(bar).toHaveAttribute('data-layout', 'two-row')
     expect(screen.getByTestId('floating-agent-input')).toBeInTheDocument()
 
+    const restingClass = bar.className
     fireEvent.focus(screen.getByTestId('floating-agent-input'))
-    expect(screen.getByTestId('floating-agent-bar').className).toContain('bg-[var(--bg-surface)]')
-    expect(screen.getByTestId('floating-agent-bar').className).toContain('rounded-2xl')
+    expect(screen.getByTestId('floating-agent-bar').className).toBe(restingClass)
     expect(screen.getByTestId('floating-agent-bar')).toHaveAttribute('data-surface', 'solid')
+    expect(screen.getByTestId('floating-agent-bar')).toHaveAttribute('data-layout', 'two-row')
 
     // Peeking Right Agent drawer hides FloatingAgentBar completely
     act(() => {
@@ -235,9 +245,10 @@ describe('Translucent Direct-Use FloatingAgentBar, Strict Mutual Exclusion, Dual
     })
     fireEvent.click(screen.getByTestId('agent-mention-option-asset-ast_01'))
     expect(textarea).toHaveValue('请参考 @瑞士海报参考 ')
-    expect(screen.getByText('瑞士海报参考')).toBeVisible()
+    expect(screen.getByTestId('composer-inline-mention')).toHaveTextContent('@瑞士海报参考')
+    expect(screen.queryByTestId('entity-pill-asset-ast_01')).toBeNull()
 
-    // Pressing Enter sends directly & peeks Right Agent drawer (which hides FloatingAgentBar)
+    // Pressing Enter sends directly & opens Right Agent drawer (which hides FloatingAgentBar)
     fireEvent.keyDown(textarea, { key: 'Enter' })
     await waitFor(() => {
       const promptReq = requests.find((r) => r.url === '/api/v1/acp/sessions/sess_01:prompt')
@@ -247,7 +258,8 @@ describe('Translucent Direct-Use FloatingAgentBar, Strict Mutual Exclusion, Dual
       expect(promptReq?.body?.asset_ids).toEqual(['ast_01'])
     })
     expect(useUIStore.getState().inspectorTab).toBe('ai')
-    expect(useUIStore.getState().rightDrawerPeeking).toBe(true)
+    expect(useUIStore.getState().rightDrawerMode).toBe('pinned')
+    expect(useUIStore.getState().inspectorOpen).toBe(true)
   })
 
   it('shows a retry state when the slash skill catalog is unavailable', async () => {
@@ -390,7 +402,8 @@ describe('Translucent Direct-Use FloatingAgentBar, Strict Mutual Exclusion, Dual
     })
     fireEvent.click(screen.getByTestId('agent-mention-option-task-tsk_1'))
     expect(drawerInput).toHaveValue('检查 @完成空间画布卡片 ')
-    expect(screen.getByText('完成空间画布卡片')).toBeVisible()
+    expect(screen.getByTestId('composer-inline-mention')).toHaveTextContent('@完成空间画布卡片')
+    expect(screen.queryByTestId('entity-pill-task-tsk_1')).toBeNull()
 
     // SSE agent.chunk + M13 research.digest / canvas.updated / acp.remote.node events
     const seenTypes: string[] = []
@@ -750,5 +763,336 @@ describe('Translucent Direct-Use FloatingAgentBar, Strict Mutual Exclusion, Dual
     expect(popLeft).toBeGreaterThanOrEqual(720)
     expect(popLeft + popWidth).toBeLessThanOrEqual(1010)
     expect(popLeft + popWidth).toBeLessThanOrEqual(window.innerWidth - 8)
+  })
+
+  it('docks FloatingContextChip in FloatingEntityIsland above the single-line input pill (never wedged inside input row)', () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+    useUIStore.setState({
+      activeBuildDocument: {
+        projectId: 'prj_coedit',
+        title: 'Live Co-Edit Doc',
+        frontmatterEntries: [],
+        linkedAssetsCount: 1,
+      },
+    })
+
+    const qc = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/build/prj_coedit']}>
+          <FloatingAgentBar />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    const pill = screen.getByTestId('floating-context-pill')
+    const island = screen.getByTestId('floating-entity-island')
+    const inputRow = screen.getByTestId('floating-input-row')
+    const input = screen.getByTestId('floating-agent-input')
+
+    expect(pill).toHaveTextContent('Live Co-Edit Doc')
+    expect(island.contains(pill)).toBe(true)
+    expect(inputRow.contains(pill)).toBe(false)
+    expect(input.className).toContain('whitespace-nowrap')
+
+    // Dismissing context chip cleans up the hovering island without losing composer access
+    fireEvent.click(screen.getByRole('button', { name: /移除上下文/ }))
+    expect(screen.queryByTestId('floating-context-pill')).toBeNull()
+    expect(screen.queryByTestId('floating-entity-island')).toBeNull()
+  })
+
+  it('opens @ picker after CJK punctuation with fuzzy search across Assets/Projects/Folders/Prototypes and syncs atomic Backspace deletion', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.startsWith('/api/v1/vault/assets')) {
+        return new Response(
+          JSON.stringify({
+            items: [{ id: 'ast_01', title: '瑞士海报参考', summary: '网格比例' }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.startsWith('/api/v1/projects')) {
+        return new Response(
+          JSON.stringify({ items: [{ id: 'prj_01', title: '品牌视觉文档', stage: 'building' }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.startsWith('/api/v1/vault/collections')) {
+        return new Response(
+          JSON.stringify({ items: [{ id: 'col_01', kind: 'folder', name: '灵感收藏夹', item_count: 5 }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      if (url.startsWith('/api/v1/prototypes')) {
+        return new Response(
+          JSON.stringify({ items: [{ id: 'proto_01', slug: 'hero-proto', title: '首页交互原型', device_type: 'desktop' }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    const qc = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/library']}>
+          <FloatingAgentBar />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    const textarea = screen.getByTestId('floating-agent-input') as HTMLTextAreaElement
+
+    // Email addresses must NOT falsely trigger the @ picker
+    fireEvent.change(textarea, { target: { value: 'contact user@example.com' } })
+    expect(screen.queryByTestId('agent-mention-popover')).toBeNull()
+
+    // Typing @ directly after CJK punctuation reliably opens picker across Assets, Projects, Folders, Prototypes
+    fireEvent.change(textarea, { target: { value: '请先参考。@' } })
+    await waitFor(() => {
+      expect(screen.getByTestId('agent-mention-option-asset-ast_01')).toBeInTheDocument()
+      expect(screen.getByTestId('agent-mention-option-project-prj_01')).toBeInTheDocument()
+      expect(screen.getByTestId('agent-mention-option-folder-col_01')).toBeInTheDocument()
+      expect(screen.getByTestId('agent-mention-option-prototype-proto_01')).toBeInTheDocument()
+    })
+
+    // ArrowDown / ArrowUp navigates cleanly across mention options
+    expect(screen.getByTestId('agent-mention-option-asset-ast_01')).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(textarea, { key: 'ArrowDown' })
+    expect(screen.getByTestId('agent-mention-option-project-prj_01')).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(textarea, { key: 'ArrowUp' })
+    expect(screen.getByTestId('agent-mention-option-asset-ast_01')).toHaveAttribute('aria-selected', 'true')
+
+    // Fuzzy subsequence search ('海参' -> '瑞士海报参考') ranks the match first and Tab inserts cleanly ONCE
+    fireEvent.change(textarea, { target: { value: '请先参考。@海参' } })
+    await waitFor(() => {
+      expect(screen.getByTestId('agent-mention-option-asset-ast_01')).toBeInTheDocument()
+      expect(screen.queryByTestId('agent-mention-option-folder-col_01')).toBeNull()
+    })
+    fireEvent.keyDown(textarea, { key: 'Tab' })
+    expect(textarea).toHaveValue('请先参考。@瑞士海报参考 ')
+    expect(screen.getByTestId('composer-inline-mention')).toHaveTextContent('@瑞士海报参考')
+    expect(screen.queryByTestId('entity-pill-asset-ast_01')).toBeNull()
+
+    // Backspacing INSIDE the @Title token atomically deletes the token AND removes the entity (zero orphan chip!)
+    textarea.setSelectionRange(9, 9) // inside '@瑞士海报参考'
+    fireEvent.keyDown(textarea, { key: 'Backspace' })
+    expect(textarea).toHaveValue('请先参考。 ')
+    expect(screen.queryByTestId('composer-inline-mention')).toBeNull()
+    expect(screen.queryByTestId('entity-pill-asset-ast_01')).toBeNull()
+  })
+
+  it('renders Live Agent Run Strip above FloatingAgentBar with real phase/tool/elapsed/details and calls /cancel on Stop', async () => {
+    const cancelCalls: string[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.endsWith('/api/v1/agent/sessions/sess_run_1/cancel') && init?.method === 'POST') {
+        cancelCalls.push(url)
+        return new Response(
+          JSON.stringify({ cancelled: true, session_id: 'sess_run_1', run_id: 'run_1', status: 'cancelled' }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    act(() => {
+      const store = useAgentRunStore.getState()
+      store.startRun({
+        sessionId: 'sess_run_1',
+        runId: 'run_1',
+        goal: '整理所有海报资产',
+        phase: 'tools',
+        startedAt: Date.now() - 4200,
+      })
+      store.upsertStep('sess_run_1', {
+        id: 'step_search',
+        kind: 'tool',
+        label: '搜索素材库',
+        tool: 'weft_search',
+        status: 'running',
+      })
+    })
+
+    const qc = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/library']}>
+          <FloatingAgentBar />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    const strip = screen.getByTestId('floating-live-run-strip')
+    expect(strip).toHaveAttribute('data-phase', 'tools')
+    expect(screen.getByTestId('live-run-phase-label')).toHaveTextContent('执行工具')
+    expect(screen.getByTestId('live-run-step-badge')).toHaveTextContent('搜索素材库')
+    expect(screen.getByTestId('live-run-elapsed').textContent).toMatch(/^\d+s$/)
+
+    // Clicking Stop invokes real /cancel endpoint and clears running strip
+    fireEvent.click(screen.getByTestId('live-run-stop'))
+    await waitFor(() => {
+      expect(cancelCalls).toHaveLength(1)
+      expect(useAgentRunStore.getState().runsBySession['sess_run_1']?.phase).toBe('cancelled')
+      expect(screen.queryByTestId('floating-live-run-strip')).toBeNull()
+    })
+
+    // Completed run with artifacts displays artifact count and clickable View Details opens AI drawer
+    act(() => {
+      const store = useAgentRunStore.getState()
+      store.startRun({
+        sessionId: 'sess_run_2',
+        runId: 'run_2',
+        goal: '创建首页原型',
+        phase: 'synthesizing',
+      })
+      store.addArtifact('sess_run_2', {
+        id: 'proto_9',
+        kind: 'prototype',
+        title: 'Landing Hero',
+        action: 'created',
+      })
+      store.finishRun('sess_run_2', 'done')
+    })
+
+    expect(screen.getByTestId('floating-live-run-strip')).toHaveAttribute('data-phase', 'done')
+    expect(screen.getByTestId('live-run-artifact-badge')).toHaveTextContent('产出 1 项')
+
+    fireEvent.click(screen.getByTestId('live-run-open-details'))
+    expect(useUIStore.getState().activeSessionId).toBe('sess_run_2')
+    expect(useUIStore.getState().inspectorTab).toBe('ai')
+    expect(useUIStore.getState().rightDrawerMode).toBe('pinned')
+    expect(useUIStore.getState().inspectorOpen).toBe(true)
+  })
+
+  it('streams live SSE phase/tool/artifact/done updates into LiveAgentRunStrip and reconciles /status when Right Drawer is closed', async () => {
+    const statusUrls: string[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/api/v1/agent/sessions/sess_bg/status')) {
+        statusUrls.push(url)
+        return new Response(
+          JSON.stringify({
+            session_id: 'sess_bg',
+            run_id: 'run_bg_1',
+            active: true,
+            goal: '生成设计规范',
+            phase: 'thinking',
+            status: 'running',
+            steps: [],
+            artifacts: [],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    // Seed an in-flight run before FloatingAgentBar mounts (simulating closing the Right Drawer mid-run)
+    act(() => {
+      useUIStore.setState({ activeSessionId: 'sess_bg' })
+      useAgentRunStore.getState().startRun({
+        sessionId: 'sess_bg',
+        runId: 'run_bg_1',
+        goal: '生成设计规范',
+        phase: 'context',
+      })
+    })
+
+    const qc = createStudioQueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/build/prj_1']}>
+          <FloatingAgentBar />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    // Reconciles /status even when an activeRun already exists in store
+    await waitFor(() => {
+      expect(statusUrls).toHaveLength(1)
+      expect(screen.getByTestId('floating-live-run-strip')).toHaveAttribute('data-phase', 'thinking')
+    })
+
+    // Live SSE while AgentThreadView is NOT mounted: phase -> tool_start -> tool + artifact -> done
+    act(() => {
+      handleSSEPayload(
+        'agent.chunk',
+        JSON.stringify({
+          session_id: 'sess_bg',
+          run_id: 'run_bg_1',
+          kind: 'phase',
+          phase: 'thinking',
+          step_label: 'Planning response',
+        }),
+        qc,
+      )
+    })
+    // Phase chunk must NOT inject synthetic phase:* step rows
+    expect(
+      useAgentRunStore.getState().runsBySession['sess_bg']?.steps.some((s) => s.id.startsWith('phase:')),
+    ).toBe(false)
+
+    act(() => {
+      handleSSEPayload(
+        'agent.chunk',
+        JSON.stringify({
+          session_id: 'sess_bg',
+          run_id: 'run_bg_1',
+          kind: 'tool_start',
+          step_id: 'tool-1',
+          tool_name: 'weft_search',
+          step_label: '检索素材库',
+        }),
+        qc,
+      )
+    })
+    expect(screen.getByTestId('floating-live-run-strip')).toHaveAttribute('data-phase', 'tools')
+    expect(screen.getByTestId('live-run-step-badge')).toHaveTextContent('检索素材库')
+
+    act(() => {
+      handleSSEPayload(
+        'agent.chunk',
+        JSON.stringify({
+          session_id: 'sess_bg',
+          run_id: 'run_bg_1',
+          kind: 'tool',
+          step_id: 'tool-1',
+          tool_name: 'weft_search',
+          step_label: '检索素材库',
+          step_status: 'ok',
+          duration_ms: 42,
+          artifacts: [{ id: 'prj_1', kind: 'project', title: '设计规范文档', action: 'updated' }],
+        }),
+        qc,
+      )
+      handleSSEPayload(
+        'agent.chunk',
+        JSON.stringify({
+          session_id: 'sess_bg',
+          run_id: 'run_bg_1',
+          kind: 'done',
+        }),
+        qc,
+      )
+    })
+
+    expect(screen.getByTestId('floating-live-run-strip')).toHaveAttribute('data-phase', 'done')
+    expect(screen.getByTestId('live-run-artifact-badge')).toHaveTextContent('产出 1 项')
   })
 })

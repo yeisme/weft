@@ -16,13 +16,18 @@ Loading the starter workspace via `POST /api/v1/vault/starter:seed?locale=zh-CN|
 
 ## 2. Task Center (`/tasks`)
 
-Open **Tasks** from the left rail (or press `⌘P` and jump to `/tasks`) to manage work across three views via `SegmentedPill`:
+Open **Tasks** from the left rail or jump to `/tasks` with the command palette. Each view works with the same four states, `todo`, `in_progress`, `review` and `done`.
 
-- **Kanban:** Four drag-and-drop columns (`todo`, `in_progress`, `review`, `done`) displaying localized priority labels (`P0`–`P3`), parent topic/module pill, due date, tags and assignee (`User` vs `Agent`).
-- **List:** Compact tabular view filterable by priority, topic, assignee (`All` / `Mine` / `Agent`) and tags.
-- **Today Focus:** High-priority and due-soon tasks distilled into one execution queue.
+- **Kanban** gives populated columns more space. Empty columns still accept drops and quick entry. Expand them individually. Phones show one column and four status selectors with counts.
+- **Swimlanes** group by priority, topic, project or assignee (user or Agent). Create in a cell or drag between lanes to change its group and status together. Switching topics clears incompatible modules. Changing projects detaches the old checklist line.
+- **Timeline** schedules work by due date and links to the compact checklist. Rescheduling a completed item keeps it completed.
+- **Canvas** arranges tasks alongside other objects. If the task saves but its card fails to mount, retry the card from the same browser tab without creating another task.
 
-Clicking any task opens `TaskDetailModal` to edit its Markdown description (with `@` mention autocomplete), linked assets, topic/module assignment, tags and jump link back to the originating Build project when synced from Markdown.
+Choose priority and date ordering or switch to manual ordering for drag insertion and keyboard-accessible move controls. Undo restores the last board move when the task revision is still current. Batch edit changes status, priority or assignee on selected tasks. Failed items remain selected. Optional work-in-progress limits warn when the full column exceeds its limit, even with filters active. They never block a move.
+
+Studio remembers the view, filters other than search text, grouping, density, sort mode, expanded columns, collapsed lanes and limits locally per workspace or device. Manual positions are stored in the vault. A view specified in the URL takes precedence when opening Tasks.
+
+Select a task to edit its description, references, dates or assignment in **Details** on the right. Switching to **Agent** retains the form while that task remains selected. Lock **Agent** to keep chatting while selecting a task or tag, then use the reference action to attach it to the draft.
 
 ### Two-way Build checklist sync
 
@@ -32,14 +37,12 @@ Every Build blueprint checklist (`- [ ]` / `- [x]`) can synchronize bidirectiona
 2. The server scans `- [ ]` and `- [x]` lines in `creator_projects.markdown_doc`, idempotently creating or updating `creator_tasks` rows carrying `project_id` and `source_md_line`.
 3. Repeated calls return `{synced, created, updated, items}` without duplicating tasks, and task completion changes in `/tasks` reconcile cleanly back to the project checklist.
 
-### One-click Agent task dispatch
+### Dispatch and review
 
-When a task has `assignee_kind: "agent"` (for example `assignee_agent_id: "weft-byok"` or an enabled local `claude` / `codex` / `agy` agent):
-
-1. Click **Dispatch Agent** on the task card (or call `POST /api/v1/tasks/{id}:run-agent`).
-2. Weft bundles the task title, Markdown description, attached assets and parent topic/module context into an `acp.Manager` session.
-3. Live chunks stream into the right Agent drawer over SSE (`agent.chunk`, `agent.status`), the response returns `{task, session_id, message_markdown, provider_mode}`, and `todo`/`in_progress` tasks move automatically to `review`.
-4. Any suggested tag, stage or blueprint edits follow Weft's **Approve-Before-Apply** workflow—nothing writes to SQLite silently.
+1. Choose **Dispatch Agent**, review the instruction and attached objects, then confirm the Agent and model.
+2. Weft records the task, session and run together before execution. Follow live steps in the right drawer. The asynchronous receipt confirms admission only.
+3. A successful latest run moves an unchanged task from `todo` or `in_progress` to `review`. Edits made during the run take precedence. A failed or cancelled run leaves the status alone.
+4. Open **Agent runs** in task details to inspect the linked conversation or prepare a new dispatch after failure or cancellation. Review proposed changes separately and mark the task done when satisfied.
 
 ## 3. Topics and Modules (`/topics`)
 
@@ -66,8 +69,10 @@ Tags and inline mentions bridge Library, Build, Tasks and Topics:
 | `GET/POST /api/v1/topics`, `GET/PATCH/DELETE /api/v1/topics/{id}` | Manage topics; `TopicDTO` embeds `modules`, `open_task_count` and `total_task_count`. |
 | `POST /api/v1/topics/{id}/modules`, `PATCH/DELETE /api/v1/modules/{id}` | Manage modules under a topic (`kind`: `design`, `code`, `content`, `release`, `research`). |
 | `GET/POST /api/v1/tasks` | List/filter (`status`, `priority`, `topic_id`, `module_id`, `project_id`, `assignee_kind`, `tag`) and create tasks. |
+| `GET /api/v1/tasks/{id}` | Read a task and its linked `agent_runs`, newest first. |
+| `POST /api/v1/tasks/{id}:move` | Send `status`, `expected_updated_at`, optional group changes and `before_id`. Omit the anchor to append. A stale revision returns HTTP 412. |
 | `PATCH/DELETE /api/v1/tasks/{id}` | Update status, priority, assignee, links or delete a task. |
-| `POST /api/v1/tasks/{id}:run-agent` | Dispatch task context to `acp.Manager` and move active tasks to `review`. |
+| `POST /api/v1/tasks/{id}:run-agent` | Start a linked run with optional `provider_id`, `model`, `workspace_context` and `prompt_override`. |
 | `POST /api/v1/projects/{id}:sync-tasks` | Idempotent 2-way sync between project Markdown checklists and `creator_tasks`. |
 | `GET /api/v1/tags/{key}/entities` | Return `{tag, assets, tasks, topics, modules}` for a normalized tag key. |
 | SSE `creator.task`, `creator.topic` | Sequenced EventHub updates on `GET /api/v1/events` refreshing Studio caches automatically. |

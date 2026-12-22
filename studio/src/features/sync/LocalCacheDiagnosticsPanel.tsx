@@ -105,18 +105,17 @@ export function LocalCacheDiagnosticsPanel() {
   return (
     <section
       data-testid="sync-diagnostics-panel"
-      className="rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--bg-surface)] p-4 sm:p-5 shadow-[var(--specular-top),var(--shadow-card)]"
+      className="rounded-[var(--radius-card,14px)] border border-[var(--line)] bg-[var(--bg-surface)] px-4 py-3 sm:px-5 shadow-[var(--specular-top),var(--shadow-card)]"
     >
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
         <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ink)]">
-          <Database className="h-4 w-4 text-[var(--signal)]" />
+          <Database className="h-3.5 w-3.5 text-[var(--ink-3)]" />
           <span>{t('diagTitle')}</span>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1">
           <Button
             size="xs"
-            pill
-            variant="secondary"
+            variant="ghost"
             data-testid="diag-refresh-btn"
             onClick={refreshStats}
           >
@@ -125,8 +124,7 @@ export function LocalCacheDiagnosticsPanel() {
           </Button>
           <Button
             size="xs"
-            pill
-            variant="secondary"
+            variant="ghost"
             data-testid="diag-ping-btn"
             loading={pinging}
             onClick={() => void handlePing()}
@@ -136,9 +134,9 @@ export function LocalCacheDiagnosticsPanel() {
           </Button>
           <Button
             size="xs"
-            pill
-            variant="danger"
+            variant="ghost"
             data-testid="diag-clear-media-btn"
+            className="text-[var(--danger)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)]"
             onClick={() => void handleClearMediaCache()}
           >
             <Trash2 className="h-3 w-3" />
@@ -147,37 +145,42 @@ export function LocalCacheDiagnosticsPanel() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-2">
-          <div className="text-[10px] uppercase tracking-wider text-[var(--ink-3)]">
-            {t('diagQueryCache')}
-          </div>
-          <div data-testid="diag-query-count" className="mt-0.5 font-mono text-sm font-semibold text-[var(--ink)]">
-            {t('diagEntriesCount', { count: stats.queryEntries })}
-          </div>
-          <div className="font-mono text-[10px] text-[var(--ink-3)]">
-            localStorage: {stats.storageKeys} · {t('diagEstSize', { size: formatBytes(stats.storageBytes) })}
-          </div>
+      <dl className="grid grid-cols-1 gap-y-2.5 border-t border-[var(--line)] pt-2.5 sm:grid-cols-3 sm:divide-x sm:divide-[var(--line)]">
+        <div className="min-w-0 sm:pr-4">
+          <dt className="text-[11px] text-[var(--ink-3)]">{t('diagQueryCache')}</dt>
+          <dd className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span
+              data-testid="diag-query-count"
+              className="text-[13px] font-semibold tabular-nums text-[var(--ink)]"
+            >
+              {t('diagEntriesCount', { count: stats.queryEntries })}
+            </span>
+            <span className="text-[11px] tabular-nums text-[var(--ink-3)]">
+              localStorage {stats.storageKeys} · {t('diagEstSize', { size: formatBytes(stats.storageBytes) })}
+            </span>
+          </dd>
         </div>
 
-        <div className="rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-2">
-          <div className="text-[10px] uppercase tracking-wider text-[var(--ink-3)]">
-            {t('diagMediaCache')}
-          </div>
-          <div data-testid="diag-media-count" className="mt-0.5 font-mono text-sm font-semibold text-[var(--ink)]">
+        <div className="min-w-0 sm:px-4">
+          <dt className="text-[11px] text-[var(--ink-3)]">{t('diagMediaCache')}</dt>
+          <dd
+            data-testid="diag-media-count"
+            className="mt-0.5 text-[13px] font-semibold tabular-nums text-[var(--ink)]"
+          >
             {t('diagEntriesCount', { count: stats.mediaEntries })}
-          </div>
+          </dd>
         </div>
 
-        <div className="rounded-[var(--radius-control)] bg-[var(--bg-well)] px-3 py-2">
-          <div className="text-[10px] uppercase tracking-wider text-[var(--ink-3)]">
-            {t('diagPingBtn')}
-          </div>
-          <div data-testid="diag-ping-result" className="mt-0.5 font-mono text-sm font-semibold text-[var(--ink)]">
+        <div className="min-w-0 sm:pl-4">
+          <dt className="text-[11px] text-[var(--ink-3)]">{t('diagPingBtn')}</dt>
+          <dd
+            data-testid="diag-ping-result"
+            className="mt-0.5 text-[13px] font-semibold tabular-nums text-[var(--ink)]"
+          >
             {pingResult ? t('diagPingResult', pingResult) : '—'}
-          </div>
+          </dd>
         </div>
-      </div>
+      </dl>
     </section>
   )
 }

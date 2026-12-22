@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Eye, Filter, GitMerge, Pencil, Pin, Star, Trash2 } from 'lucide-react'
 import type { TagWithPreviewDTO } from '../../api/endpoints/tags'
+import { Spotlight } from '../../components/ui/Spotlight'
 import { Button } from '../../components/ui/Button'
 import { ContextMenu, useContextMenu, type ContextMenuItem } from '../../components/ui/ContextMenu'
 import { useI18n } from '../../i18n'
@@ -198,12 +199,13 @@ export function TagGalleryCard({
       data-selected={selected ? 'true' : undefined}
       data-group={groupName ?? undefined}
       onContextMenu={(e) => ctxMenu.openMenu(e)}
-      className={`weft-card-interactive group relative flex flex-col overflow-hidden rounded-[14px] bg-[var(--bg-surface)] motion-reduce:transition-none ${
+      className={`at-tag-card at-paper at-press weft-card-interactive group relative flex flex-col overflow-hidden rounded-[14px] bg-[var(--bg-surface)] motion-reduce:transition-none ${
         selected || isDropTarget
           ? 'ring-2 ring-[var(--signal)] ring-offset-1 ring-offset-[var(--bg-canvas)]'
           : ''
       }`}
     >
+      <Spotlight />
       <TagCollagePreview
         tagKey={tag.key}
         count={tag.count}
@@ -254,7 +256,7 @@ export function TagGalleryCard({
               <button
                 type="button"
                 onClick={onOpenPreview}
-                className="group/title inline-flex min-w-0 items-center gap-1.5 text-left text-[13px] font-semibold tracking-tight text-[var(--ink)] transition-colors hover:text-[var(--signal)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] cursor-pointer"
+                className="group/title inline-flex min-w-0 items-center gap-1.5 text-left text-[13px] font-semibold tracking-tight text-[var(--ink)] hover:text-[var(--signal)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] cursor-pointer"
               >
                 {tag.pinned && (
                   <Star
@@ -278,7 +280,7 @@ export function TagGalleryCard({
                     {lct('tags.orphanBadge')}
                   </span>
                 )}
-                <span className="font-mono text-[11px] font-medium tabular-nums text-[var(--ink-2)]">
+                <span className="weft-depth font-mono text-[11px] font-medium tabular-nums text-[var(--ink-2)]">
                   {tag.count.toLocaleString()}
                 </span>
               </span>

@@ -5,6 +5,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -28,8 +29,10 @@ import (
 	"github.com/yeisme/weft/internal/events"
 	"github.com/yeisme/weft/internal/httpapi"
 	"github.com/yeisme/weft/internal/kernel"
+	"github.com/yeisme/weft/internal/mcpclient"
 	"github.com/yeisme/weft/internal/mcpserver"
 	"github.com/yeisme/weft/internal/platform"
+	"github.com/yeisme/weft/internal/plugins"
 	"github.com/yeisme/weft/internal/research"
 	"github.com/yeisme/weft/internal/skills"
 	replica "github.com/yeisme/weft/internal/sync"
@@ -40,6 +43,7 @@ import (
 	"github.com/yeisme/weft/internal/vault/migrate"
 	"github.com/yeisme/weft/internal/vault/phash"
 	"github.com/yeisme/weft/internal/vault/store"
+	"github.com/yeisme/weft/internal/watch"
 	"github.com/yeisme/weft/internal/webui"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
@@ -77,16 +81,18 @@ type ServerConfig struct {
 }
 
 type LocalBundle struct {
-	Paths     platform.Paths
-	Vault     *ingest.Service
-	Index     *index.Engine
-	Capture   *capture.Service
-	Skills    *skills.Engine
-	ACP       *acp.Manager
-	Translate *translate.Service
-	Engine    *engine.Engine
-	Deploy    *deploy.Engine
-	Creds     *agent.Credentials
+	Paths      platform.Paths
+	Vault      *ingest.Service
+	Index      *index.Engine
+	Capture    *capture.Service
+	Skills     *skills.Engine
+	ACP        *acp.Manager
+	Translate  *translate.Service
+	Engine     *engine.Engine
+	Deploy     *deploy.Engine
+	Creds      *agent.Credentials
+	Plugins    *plugins.Manager
+	MCPClients *mcpclient.Manager
 }
 
 func (b *LocalBundle) Close() error {
@@ -129,8 +135,11 @@ type Runtime struct {
 	vaultSvc                              *ingest.Service
 	index                                 *index.Engine
 	autoEng                               *engine.Engine
+	pluginMgr                             *plugins.Manager
+	mcpClients                            *mcpclient.Manager
 	researchSched                         *research.Scheduler
 	watchFolderDone                       chan struct{}
+	watchSvcDone                          chan struct{}
 	mediaServer                           *httpapi.MediaServer
 	httpServer                            *http.Server
 	ctrlListener                          *daemon.ControlListener
@@ -199,11 +208,13 @@ func OpenLocal(ctx context.Context, dataDir string, readOnly bool) (*LocalBundle
 		}
 	})
 	creds := agent.NewCredentials(paths.DataDir)
+	mcpClients := mcpclient.NewManager(paths.DataDir, nil)
+	pluginMgr := plugins.NewManager(paths.DataDir)
 	skillEng := skills.NewEngine(vaultSvc.Store(), idx, creds, nil)
 	acpMgr := acp.NewManager(vaultSvc.Store(), idx, creds, nil, paths.DataDir, nil)
 	transSvc := translate.NewService(vaultSvc.Store(), creds, acpMgr, nil, nil)
 	autoEng := engine.New(engine.Config{
-		Store: vaultSvc.Store(), Index: idx, Skills: skillEng, ACP: acpMgr, Translate: transSvc, DataDir: paths.DataDir,
+		Store: vaultSvc.Store(), Index: idx, Skills: skillEng, ACP: acpMgr, Translate: transSvc, MCPCaller: mcpClients, DataDir: paths.DataDir,
 	})
 	deployEng := deploy.NewEngine(deploy.Config{
 		Store: vaultSvc.Store(), Vault: vaultSvc, Creds: creds, DataDir: paths.DataDir,
@@ -212,6 +223,7 @@ func OpenLocal(ctx context.Context, dataDir string, readOnly bool) (*LocalBundle
 		Paths: paths, Vault: vaultSvc, Index: idx,
 		Capture: capture.NewService(vaultSvc), Skills: skillEng,
 		ACP: acpMgr, Translate: transSvc, Engine: autoEng, Deploy: deployEng, Creds: creds,
+		Plugins: pluginMgr, MCPClients: mcpClients,
 	}, nil
 }
 
@@ -280,12 +292,14 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 		return nil, err
 	}
 	creds := agent.NewCredentials(paths.DataDir)
+	mcpClients := mcpclient.NewManager(paths.DataDir, nil)
+	pluginMgr := plugins.NewManager(paths.DataDir)
 	capSvc := capture.NewService(vaultSvc)
 	skillEng := skills.NewEngine(vaultSvc.Store(), idx, creds, nil)
 	acpMgr := acp.NewManager(vaultSvc.Store(), idx, creds, hub, paths.DataDir, nil)
 	transSvc := translate.NewService(vaultSvc.Store(), creds, acpMgr, hub, nil)
 	autoEng := engine.New(engine.Config{
-		Store: vaultSvc.Store(), Index: idx, Hub: hub, Skills: skillEng, ACP: acpMgr, Translate: transSvc, DataDir: paths.DataDir,
+		Store: vaultSvc.Store(), Index: idx, Hub: hub, Skills: skillEng, ACP: acpMgr, Translate: transSvc, MCPCaller: mcpClients, DataDir: paths.DataDir,
 	})
 	deployEng := deploy.NewEngine(deploy.Config{
 		Store: vaultSvc.Store(), Vault: vaultSvc, Creds: creds, Hub: hub, DataDir: paths.DataDir,
@@ -383,7 +397,7 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 
 	baseCtx, baseCancel := context.WithCancel(context.Background())
 	rt := &Runtime{
-		version: ver, paths: paths, vaultSvc: vaultSvc, index: idx, autoEng: autoEng, researchSched: researchSched, mediaServer: mediaSrv, ctrlListener: ctrlLn,
+		version: ver, paths: paths, vaultSvc: vaultSvc, index: idx, autoEng: autoEng, pluginMgr: pluginMgr, mcpClients: mcpClients, researchSched: researchSched, mediaServer: mediaSrv, ctrlListener: ctrlLn,
 		endpoint: endpoint, loginURL: loginURL, apiToken: apiToken,
 		shutdownTimeout: cfg.ShutdownTimeout, baseCancel: baseCancel,
 		drainCh: make(chan struct{}), serveErrCh: make(chan error, 1),
@@ -411,11 +425,15 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 	if !cfg.UseUDS {
 		listenAddr = ln.Addr().String()
 	}
+	watchSvc := watch.NewService(paths.DataDir, vaultSvc, idx, hub, watch.Options{
+		PollInterval: cfg.WatchFolderInterval,
+	})
 	rt.api = httpapi.NewServer(core, httpapi.Options{
 		DataDir: paths.DataDir, AllowedOrigins: extraOrigins, Auth: authMgr, RequireToken: requireToken,
 		EventHub: hub, UIHandler: uiHandler, VaultService: vaultSvc, Index: idx, Capture: capSvc, Skills: skillEng,
 		ACP: acpMgr, RemoteACP: acpMgr.RemoteHub(), Research: researchRunner, Translate: transSvc, Engine: autoEng, Deploy: deployEng,
-		Credentials: creds, MediaServer: mediaSrv,
+		Plugins: pluginMgr, MCPClients: mcpClients,
+		Credentials: creds, MediaServer: mediaSrv, Watcher: watchSvc,
 		Drain: func(context.Context) (apitypes.DrainResponse, error) {
 			rt.triggerDrain()
 			return apitypes.DrainResponse{Draining: true}, nil
@@ -441,8 +459,9 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 	rt.httpServer = httpapi.NewHTTPServer(ln.Addr().String(), handler)
 
 	if lk != nil {
+		startedAt := time.Now().UTC()
 		leader, err := daemon.PublishLeader(lk, paths, daemon.Discovery{
-			Version: ver, API: apitypes.APIVersion, PID: os.Getpid(), Endpoint: endpoint, StartedAt: time.Now().UTC(),
+			Version: ver, API: apitypes.APIVersion, PID: os.Getpid(), Endpoint: endpoint, StartedAt: startedAt,
 		}, apiToken)
 		lk = nil // owned or released by PublishLeader
 		if err != nil {
@@ -450,6 +469,7 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 			return nil, err
 		}
 		rt.leader = leader
+		_ = enrichDiscoveryFileV3(paths.DiscoveryPath, leader.Discovery(), requireToken)
 	}
 	if out := strings.TrimSpace(cfg.TokenOutPath); out != "" {
 		_ = os.MkdirAll(filepath.Dir(out), 0o700)
@@ -460,6 +480,10 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 			rt.watchFolderDone = make(chan struct{})
 			go func() { defer close(rt.watchFolderDone); _ = wf.Run(baseCtx) }()
 		}
+	}
+	if !cfg.ReadOnly && watchSvc != nil {
+		rt.watchSvcDone = make(chan struct{})
+		go func() { defer close(rt.watchSvcDone); _ = watchSvc.Run(baseCtx) }()
 	}
 	go func() {
 		if err := rt.httpServer.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -518,6 +542,9 @@ func (r *Runtime) Shutdown(ctx context.Context) error {
 		}
 		if r.watchFolderDone != nil {
 			<-r.watchFolderDone
+		}
+		if r.watchSvcDone != nil {
+			<-r.watchSvcDone
 		}
 		if r.ctrlListener != nil {
 			_ = r.ctrlListener.Close()
@@ -664,4 +691,53 @@ func loadOrCreatePersistentToken(dataDir string) (string, error) {
 		return "", err
 	}
 	return tok, nil
+}
+
+// enrichDiscoveryFileV3 augments weftd.json with yeisme-loopback-discovery/v1 metadata
+// while preserving all legacy daemon.Discovery fields for backwards compatibility.
+func enrichDiscoveryFileV3(discoveryPath string, d daemon.Discovery, authRequired bool) error {
+	if strings.TrimSpace(discoveryPath) == "" {
+		return nil
+	}
+	baseURL := strings.TrimRight(strings.TrimSpace(d.Endpoint), "/")
+	payload := map[string]any{
+		"schema":             domain.SchemaLoopbackDiscoveryV1,
+		"product_id":         "weft-inspiration-vault",
+		"app":                "weft-inspiration-vault",
+		"handoff_protocol":   domain.SchemaHandoffV1,
+		"mcp_apps_supported": true,
+		"pid":                d.PID,
+		"version":            d.Version,
+		"api":                d.API,
+		"endpoint":           d.Endpoint,
+		"base_url":           baseURL,
+		"mcp_endpoint":       baseURL + "/api/v1/mcp",
+		"health_url":         baseURL + "/api/v1/health",
+		"auth_required":      authRequired,
+		"capabilities": []string{
+			domain.SchemaDesignTokenV1,
+			domain.SchemaMCPAppV1,
+			domain.SchemaDesignLintV1,
+			domain.SchemaHandoffV1,
+			domain.SchemaApprovalV1,
+			domain.SchemaPluginInteropV1,
+		},
+		"started_at": d.StartedAt.UTC().Format(time.RFC3339),
+	}
+	if strings.TrimSpace(d.TokenPath) != "" {
+		payload["token_path"] = d.TokenPath
+	}
+	raw, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := discoveryPath + ".v3.tmp"
+	if err := os.WriteFile(tmp, append(raw, '\n'), 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, discoveryPath); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }

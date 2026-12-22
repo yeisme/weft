@@ -1,6 +1,8 @@
 # Weft
 
-A local-first **Creator Inspiration, Realization & Sharing Workbench**. Save a reference image, a code sketch or a thought from an AI session—or drop files anywhere onto `/library` from Finder. Find anything across assets, tasks, topics, blueprints, research digests and tags via Spotlight, `/search` or `weft search`. Browse Library with Apple Photos continuous adaptive zoom (`120–420px`), macOS Spacebar Quick Look, floating multi-select Batch Action Dock, perceptual/tag Similar Assets and zero-shift filters; plan visually on a Multi-Board Infinite Spatial Canvas (`/tasks`) with Topic auto-hydration, deterministic tidy layout, `⌘F` node search, 1-click Canvas -> Build project export and Compact Checklist; schedule SSRF-safe autonomous Agent research watches wired straight into the Dynamic Automation Engine (`research.digest`, `creator.task`, `canvas.updated`); author blueprints in a hybrid Live Preview Markdown editor with readable `@[Title](weft://...)` mentions; dispatch built-in BYOK, local ACP/headless or remote `acp.remote.v1` (`lares-node`) agents backed by an interactive R0–R4 & RE2 Security Lab and Session Switcher; keep Chinese and English versions aligned without breaking code or internal links; and ship finished work as a portable `.weftpack` or standalone bilingual static share. **The local-first core is fully free and MIT-licensed, with no login, trial or paywall required.** **M17 adds a pure-Go audio library with a Sosu-inspired `/music` player (HI-RES badges, synced `.lrc` lyrics, A–B loop, MediaSession), a mobile-first installable Studio, Notion × Obsidian Markdown (`/` blocks, `==highlight==`, `[[wikilink]]`, collapsible callouts, inline audio, backlinks) and one reversible history across bidirectional Undo/Redo, Trash Restore and project revisions.** **Prototype Studio (`/prototypes`) & Designer Playbook (`/playbook`) add local-first multi-screen interactive prototypes, decks, decision rooms, launch kits and micro-tools powered by `DESIGN.md` tokens and an opaque zero-CDN loopback sandbox, alongside compounding Pattern Cards, parameterized SQLite Prompt Recipes, six-dimensional bilingual tags, private `TASTE.md` memory, an Approve-Before-Apply Distill Inbox, and a 21-tool MCP 2.0 catalog.**
+A local-first **Creator Inspiration, Realization & Sharing Workbench**. Save a reference image, a code sketch or a thought from an AI session—or drop files anywhere onto `/library` from Finder. Find anything across assets, tasks, topics, blueprints, research digests and tags via Spotlight, `/search` or `weft search`. Browse Library with Apple Photos continuous adaptive zoom (`120–420px`), macOS Spacebar Quick Look, floating multi-select Batch Action Dock, perceptual/tag Similar Assets and zero-shift filters; plan visually on a Multi-Board Infinite Spatial Canvas (`/tasks`) with Topic auto-hydration, deterministic tidy layout, `⌘F` node search, 1-click Canvas -> Build project export and Compact Checklist; schedule SSRF-safe autonomous Agent research watches wired straight into the Dynamic Automation Engine (`research.digest`, `creator.task`, `canvas.updated`); author blueprints in a hybrid Live Preview Markdown editor with readable `@[Title](weft://...)` mentions; dispatch built-in BYOK, local ACP/headless or remote `acp.remote.v1` (`lares-node`) agents backed by an interactive R0–R4 & RE2 Security Lab and Session Switcher; keep Chinese and English versions aligned without breaking code or internal links; and ship finished work as a portable `.weftpack` or standalone bilingual static share. **The local-first core is fully free and MIT-licensed, with no login, trial or paywall required.** **M17 adds a pure-Go audio library with a Sosu-inspired `/music` player (HI-RES badges, synced `.lrc` lyrics, A–B loop, MediaSession), a mobile-first installable Studio, Notion × Obsidian Markdown (`/` blocks, `==highlight==`, `[[wikilink]]`, collapsible callouts, inline audio, backlinks) and one reversible history across bidirectional Undo/Redo, Trash Restore and project revisions.** **Prototype Studio (`/prototypes`) & Designer Playbook (`/playbook`) add local-first multi-screen interactive prototypes, decks, decision rooms, launch kits and micro-tools powered by `DESIGN.md` tokens and an opaque zero-CDN loopback sandbox, alongside compounding Pattern Cards, parameterized SQLite Prompt Recipes, six-dimensional bilingual tags, private `TASTE.md` memory, an Approve-Before-Apply Distill Inbox, and a 22-tool MCP 2.0 catalog.**
+
+**Compare assets locally.** Choose **Compare** in Library or type `/compare` in the Agent composer. Pick two to six assets to open a saved, interactive [comparison](docs/agent-streaming-and-dispatch.md#compare-assets-locally) without configuring a model. Change the pair, show only differences, export CSV or save the view to the canvas.
 
 **Sparks → Curated → Build → Realize → Share**
 
@@ -35,7 +37,7 @@ export PATH="$PWD/bin:$PATH"
 weft up
 ```
 
-In the empty Library, choose **Load Curated Creator Workspace** (or **加载示例工作台** in `zh-CN`). The button calls `POST /api/v1/vault/starter:seed?locale=zh-CN|en`, seeding native starter assets, 3 HI-RES starter tracks with synced lyrics and a starter playlist (listen in `/music`), projects (with readable `@[Title](weft://asset/<id>)` blueprints), 2 topics, 6 modules, 6 tasks, the `default` Spatial Canvas board (2 topic frames, linked task/asset/digest cards and 4 cubic-bezier edges), 1 scheduled research watch with a diff-highlighted digest, and counterpart language entries in `content_translations`. Switch themes (`light`, `dark`, `sage`, `sand`) from the top bar, use each sidebar's single pin control to dock or collapse it (`⌘B` for the left, `⌘.` for the right), press `Alt+N` for Quick-Create, `⌘Z`/`⇧⌘Z` for global Undo/Redo (backed by a durable change log, a 30-day Trash and project revisions), or type directly into the translucent bottom Floating Agent bar with `@` and `/`.
+In the empty Library, choose **Load Curated Creator Workspace** (or **加载示例工作台** in `zh-CN`). The button calls `POST /api/v1/vault/starter:seed?locale=zh-CN|en`, seeding native starter assets, 3 HI-RES starter tracks with synced lyrics and a starter playlist (listen in `/music`), projects (with readable `@[Title](weft://asset/<id>)` blueprints), 2 topics, 6 modules, 6 tasks, the `default` Spatial Canvas board (2 topic frames, linked task/asset/digest cards and 4 cubic-bezier edges), 1 scheduled research watch with a diff-highlighted digest, and counterpart language entries in `content_translations`. Switch themes (`light`, `dark`, `sage`, `sand`) from the top bar, use each sidebar's single pin control to dock or collapse it (`⌘B` for the left, `⌘.` for the right), press `Alt+N` for Quick-Create, `⌘Z`/`⇧⌘Z` for global Undo/Redo (backed by a durable change log, a 30-day Trash and project revisions), or type directly into the bottom Floating Agent bar with `@` and `/`.
 
 Leave Studio running and try these commands in a second shell with `bin` on its path:
 
@@ -82,7 +84,7 @@ The real daemon, archive, revocation and Chromium smoke path is available at `sc
 flowchart LR
   Studio["Browser Studio / MyGo desktop / installable phone web app (5 themes, Spatial Canvas, /prototypes, /playbook, /music, /search, ZH/EN)"] --> HTTP["Local HTTP & SSE API"]
   CLI["weft CLI"] --> HTTP
-  AI["MCP clients"] --> MCP["21-tool MCP 2.0 (stdio / HTTP)"]
+  AI["MCP clients"] --> MCP["22-tool MCP 2.0 (stdio / HTTP)"]
   MCP --> Vault["Vault services"]
   HTTP --> Vault
   HTTP --> Proto["Prototype Studio (DESIGN.md, opaque zero-CDN sandbox, Tweaks, Critique, Handoff)"]
@@ -99,7 +101,7 @@ flowchart LR
   Research --> Agents
   Audio --> Vault
   Vault --> CAS["SHA-256 media & prototype HTML objects"]
-  Vault --> SQL["SQLite WAL metadata (Migrations 001–014)"]
+  Vault --> SQL["SQLite WAL metadata (Migrations 001–017)"]
   Vault --> History["Bidirectional change_log, Trash & project revisions"]
   SQL --> Index["RAM bitsets and text index"]
   HTTP --> Index
@@ -132,14 +134,14 @@ The 10k index took 208 ms to hydrate at startup. With a running daemon, measured
 
 | To… | Read |
 | --- | --- |
-| Attach entity pills, confirm task dispatch, follow live Agent steps, stop a turn or queue a follow-up | [Streaming and dispatch](docs/agent-streaming-and-dispatch.md) |
+| Reference workspace objects, switch models, review history sharing and follow Agent runs | [Streaming and dispatch](docs/agent-streaming-and-dispatch.md) |
 | Deploy a headless server, configure OAuth, pair devices or merge offline edits | [Headless server and sync](docs/headless-server-and-sync.md) |
 | Trace an ingest, query, SSE stream or security boundary | [Architecture](docs/architecture.md) |
 | Use the 5 Studio themes, Hybrid Live Markdown (`@`/`/`), Tags Gallery & SVG charts | [Creator workflow and Studio craft](docs/creator-workflow.md) |
-| Read the Editorial Atelier token system, the five-theme WCAG gates, the shell layout and motion contracts, and the canvas/search/tags closure rules | [Visual design system](docs/visual-design-system.md) · [Studio Atelier closure (archive)](docs/archive/m21-studio-atelier-closure.md) |
+| Read the Editorial Atelier token system, the Tactile Atelier material, light and type layer, the five-theme WCAG gates, the frosted shell, pointer feedback and reduced-motion contracts, and the canvas/search/tags closure rules | [Visual design system](docs/visual-design-system.md) · [Studio Atelier closure (archive)](docs/archive/m21-studio-atelier-closure.md) |
 | Use Multi-Board Spatial Canvas (`/tasks`, `:auto-layout`, Canvas->Build, `⌘F`), Library Spacebar Quick Look / Batch Dock / Similar Assets, Insights Studio Pulse, `/search`, `Alt+N`, `⌘Z`/`⇧⌘Z` & Research Watches | [Spatial canvas and research watches](docs/spatial-canvas-and-research.md) |
 | Build interactive multi-screen prototypes, decks & launch kits with `DESIGN.md` and compound assets into Pattern Cards, parameterized Prompt Recipes, six-dim tags & `TASTE.md` | [Prototype Studio and Designer Playbook](docs/prototype-studio-and-playbook.md) |
-| Manage `/tasks` checklist sync, Agent task dispatch, `/topics` modules & cross-entity tags | [Tasks, topics and modules](docs/tasks-and-topics.md) |
+| Configure Kanban and swimlanes, review task runs, sync checklists and inspect tags | [Tasks, topics and modules](docs/tasks-and-topics.md) |
 | Pair `acp.remote.v1` (`lares-node`) workers, run the interactive R0–R4 & RE2 Security Lab, `weft remote` CLI & `4003` revoke | [Remote ACP (`acp.remote.v1`)](docs/remote-acp.md) |
 | Export and publish public, unlisted, or sealed static shares | [Sharing and export](docs/sharing-and-export.md) |
 | Package creator work, configure storefront metadata and export `.weftpack` archives | [Monetization and `.weftpack`](docs/monetization-and-weftpack.md) |

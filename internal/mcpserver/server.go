@@ -197,18 +197,25 @@ func (s *Server) HandleJSONRPC(ctx context.Context, raw []byte) ([]byte, bool) {
 		}
 		return encodeRPC(req.ID, map[string]any{
 			"protocolVersion": proto,
-			"capabilities":    map[string]any{"resources": map[string]any{}, "prompts": map[string]any{}, "tools": map[string]any{"listChanged": false}},
-			"serverInfo":      map[string]any{"name": "weft", "version": SanitizeString(s.version)},
-			"instructions":    serverInstructions,
+			"capabilities": map[string]any{
+				"resources": map[string]any{},
+				"prompts":   map[string]any{},
+				"tools":     map[string]any{"listChanged": false},
+				"extensions": map[string]any{
+					MCPAppExtensionKey: map[string]any{"version": MCPAppExtensionVersion},
+				},
+			},
+			"serverInfo":   map[string]any{"name": "weft", "version": SanitizeString(s.version)},
+			"instructions": serverInstructions,
 		}, 0, ""), true
 	case "ping":
 		return encodeRPC(req.ID, map[string]any{}, 0, ""), true
 	case "tools/list":
 		return encodeRPC(req.ID, map[string]any{"tools": ListToolSchemasForProfile(s.allowWrite, s.toolset)}, 0, ""), true
 	case "resources/list":
-		return encodeRPC(req.ID, map[string]any{"resources": s.ListResources(ctx)}, 0, ""), true
+		return encodeRPC(req.ID, map[string]any{"resources": s.listAllResources(ctx)}, 0, ""), true
 	case "resources/templates/list":
-		return encodeRPC(req.ID, map[string]any{"resourceTemplates": ListResourceTemplates()}, 0, ""), true
+		return encodeRPC(req.ID, map[string]any{"resourceTemplates": ListAllResourceTemplates()}, 0, ""), true
 	case "resources/read":
 		var p struct {
 			URI string `json:"uri"`
@@ -216,7 +223,15 @@ func (s *Server) HandleJSONRPC(ctx context.Context, raw []byte) ([]byte, bool) {
 		if json.Unmarshal(req.Params, &p) != nil {
 			return encodeRPC(req.ID, nil, -32602, "invalid resource URI"), true
 		}
-		out, err := s.ReadResource(ctx, p.URI)
+		var (
+			out any
+			err error
+		)
+		if IsMCPAppURI(p.URI) {
+			out, err = s.ReadMCPAppResource(ctx, p.URI)
+		} else {
+			out, err = s.ReadResource(ctx, p.URI)
+		}
 		if err != nil {
 			return encodeRPC(req.ID, nil, -32602, err.Error()), true
 		}

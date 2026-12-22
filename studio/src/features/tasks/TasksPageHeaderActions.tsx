@@ -1,4 +1,11 @@
-import { ArrowUpRight, CheckSquare, Columns3, LayoutDashboard, Plus } from 'lucide-react'
+import {
+  ArrowUpRight,
+  CalendarRange,
+  Columns3,
+  LayoutDashboard,
+  Plus,
+  Rows3,
+} from 'lucide-react'
 import type { CanvasBoardSummaryDTO } from '../../api/endpoints/canvas'
 import type { TopicDTO } from '../../api/endpoints/topics'
 import type { CreatorProjectDTO } from '../../api/types.gen'
@@ -9,7 +16,8 @@ import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
 import { CanvasBoardSelector, type ResolvedBoardMeta } from './CanvasBoardSelector'
 
-export type TasksViewMode = 'canvas' | 'kanban' | 'checklist'
+export type TasksViewMode = 'canvas' | 'timeline' | 'kanban' | 'swimlane' | 'checklist'
+type PrimaryTasksViewMode = 'canvas' | 'timeline' | 'kanban' | 'swimlane'
 
 export interface TasksPageHeaderActionsProps {
   activeBoardId: string
@@ -46,17 +54,21 @@ export function TasksPageHeaderActions({
   onJumpProject,
   onNewTask,
 }: TasksPageHeaderActionsProps) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const { st } = useM13SpatialT()
   const { m20t } = useM20CanvasT()
+  const isZh = locale === 'zh-CN'
+
+  const showBoardControls = viewMode === 'canvas'
+  const primaryMode: PrimaryTasksViewMode = viewMode === 'checklist' ? 'timeline' : viewMode
 
   const jumpTarget =
-    activeBoardMeta.kind === 'topic' && activeBoardMeta.topicId
+    showBoardControls && activeBoardMeta.kind === 'topic' && activeBoardMeta.topicId
       ? {
           label: st('canvas.boardOpenTopic'),
           onClick: () => onJumpTopic(activeBoardMeta.topicId!),
         }
-      : activeBoardMeta.kind === 'project' && activeBoardMeta.projectId
+      : showBoardControls && activeBoardMeta.kind === 'project' && activeBoardMeta.projectId
         ? {
             label: st('canvas.boardOpenProject'),
             onClick: () => onJumpProject(activeBoardMeta.projectId!),
@@ -65,58 +77,66 @@ export function TasksPageHeaderActions({
 
   return (
     <>
-      <CanvasBoardSelector
-        activeBoardId={activeBoardId}
-        activeNodeCount={viewMode === 'canvas' ? activeBoardNodeCount : undefined}
-        boards={boards}
-        topics={topics}
-        projects={projects}
-        readOnly={readOnly}
-        hydrating={hydrating}
-        onSelectBoard={onSelectBoard}
-      />
+      {showBoardControls && (
+        <CanvasBoardSelector
+          activeBoardId={activeBoardId}
+          activeNodeCount={activeBoardNodeCount}
+          boards={boards}
+          topics={topics}
+          projects={projects}
+          readOnly={readOnly}
+          hydrating={hydrating}
+          onSelectBoard={onSelectBoard}
+        />
+      )}
       {jumpTarget && (
         <button
           type="button"
           data-testid="canvas-board-jump-btn"
           onClick={jumpTarget.onClick}
-          className="inline-flex h-8 shrink-0 items-center gap-1 rounded-[9px] border border-[var(--line)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--ink-2)] transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-[11px] font-medium text-[var(--ink-2)] transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
         >
           <span>{jumpTarget.label}</span>
-          <ArrowUpRight className="h-3.5 w-3.5" />
+          <ArrowUpRight className="h-3 w-3" />
         </button>
       )}
-      <SegmentedPill<TasksViewMode>
-        value={viewMode}
+      <SegmentedPill<PrimaryTasksViewMode>
+        className="task-view-tabs"
+        value={primaryMode}
         onChange={onChangeViewMode}
         size="xs"
         ariaLabel={t('tasks.viewToggleAria')}
         options={[
           {
             value: 'canvas',
-            label: st('canvas.viewSpatial'),
+            label: isZh ? '画布' : 'Canvas',
             icon: <LayoutDashboard className="h-3 w-3" />,
             testId: 'tasks-view-canvas',
+          },
+          {
+            value: 'timeline',
+            label: isZh ? '时间线' : 'Timeline',
+            icon: <CalendarRange className="h-3 w-3" />,
+            count: openCount,
+            testId: 'tasks-view-timeline',
           },
           {
             value: 'kanban',
             label: m20t('tasks.viewKanban'),
             icon: <Columns3 className="h-3 w-3" />,
-            count: openCount,
             testId: 'tasks-view-kanban',
           },
           {
-            value: 'checklist',
-            label: st('canvas.viewChecklist'),
-            icon: <CheckSquare className="h-3 w-3" />,
-            count: openCount,
-            testId: 'tasks-view-checklist',
+            value: 'swimlane',
+            label: isZh ? '泳道' : 'Swimlane',
+            icon: <Rows3 className="h-3 w-3" />,
+            testId: 'tasks-view-swimlane',
           },
         ]}
       />
       {!readOnly && (
-        <Button size="sm" variant="primary" data-testid="tasks-new-btn" onClick={onNewTask}>
-          <Plus className="h-3.5 w-3.5" />
+        <Button size="xs" variant="primary" data-testid="tasks-new-btn" aria-label={t('tasks.newTask')} onClick={onNewTask}>
+          <Plus className="h-3 w-3" />
           <span>{t('tasks.newTask')}</span>
         </Button>
       )}

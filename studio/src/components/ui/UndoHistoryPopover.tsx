@@ -284,7 +284,7 @@ export function UndoHistoryPopover() {
     'flex h-5.5 w-5.5 items-center justify-center rounded-[6px] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:pointer-events-none disabled:opacity-35 cursor-pointer'
 
   return (
-    <div ref={containerRef} className="relative flex shrink-0 items-center">
+    <div ref={containerRef} className="weft-history-anchor relative flex shrink-0 items-center">
       {isMobile ? (
         <button
           type="button"

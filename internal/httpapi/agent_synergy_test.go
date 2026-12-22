@@ -1,13 +1,17 @@
 package httpapi_test
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yeisme/weft/internal/events"
 	"github.com/yeisme/weft/internal/httpapi"
@@ -228,8 +232,8 @@ func TestLiveBYOKMultiStepToolLoopWithSelfCorrection(t *testing.T) {
 			Tools []any `json:"tools"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
-		if len(req.Tools) < 19 {
-			t.Errorf("expected >= 19 native tools passed to LLM, got %d", len(req.Tools))
+		if len(req.Tools) < 22 {
+			t.Errorf("expected >= 22 native tools passed to LLM, got %d", len(req.Tools))
 		}
 		for _, m := range req.Messages {
 			if m.Role == "tool" {
@@ -371,8 +375,8 @@ func TestRound2MultiTurnHistoryAndAnthropicGeminiToolLoops(t *testing.T) {
 			Tools []any `json:"tools"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
-		if len(req.Tools) < 21 {
-			t.Errorf("anthropic expected >= 21 tools, got %d", len(req.Tools))
+		if len(req.Tools) < 22 {
+			t.Errorf("anthropic expected >= 22 tools, got %d", len(req.Tools))
 		}
 		for _, m := range req.Messages {
 			s := string(m.Content)
@@ -992,5 +996,343 @@ func TestAgentAnthropicAndGeminiTrueSSEStreaming(t *testing.T) {
 	}
 	if len(res2.Message.ToolCalls) != 1 || res2.Message.ToolCalls[0].Tool != "weft_insights" {
 		t.Fatalf("expected Gemini streamed functionCall weft_insights, got %+v", res2.Message.ToolCalls)
+	}
+}
+
+type sseFrame struct {
+	Event string
+	Data  map[string]any
+}
+
+func readSSEFrames(t *testing.T, body io.Reader) []sseFrame {
+	t.Helper()
+	var frames []sseFrame
+	sc := bufio.NewScanner(body)
+	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
+	curEvent := ""
+	var dataLines []string
+	flush := func() {
+		if len(dataLines) == 0 {
+			curEvent = ""
+			return
+		}
+		raw := strings.Join(dataLines, "\n")
+		var m map[string]any
+		_ = json.Unmarshal([]byte(raw), &m)
+		frames = append(frames, sseFrame{Event: curEvent, Data: m})
+		curEvent = ""
+		dataLines = nil
+	}
+	for sc.Scan() {
+		line := sc.Text()
+		if line == "" {
+			flush()
+			continue
+		}
+		if strings.HasPrefix(line, "event:") {
+			curEvent = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
+		} else if strings.HasPrefix(line, "data:") {
+			dataLines = append(dataLines, strings.TrimSpace(strings.TrimPrefix(line, "data:")))
+		}
+	}
+	flush()
+	return frames
+}
+
+func TestAgentMessagesSSEOfflineNativeToolsAndStatusRecovery(t *testing.T) {
+	srv, _ := newTestServer(t)
+	tok := "test-token"
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+
+	// Seed a Build project so we can test real offline Build doc editing + revision saving.
+	projRec := doJSONReq(t, srv, http.MethodPost, "/api/v1/projects", tok, map[string]any{
+		"title":        "Launch Blueprint",
+		"stage":        "building",
+		"markdown_doc": "# Launch Blueprint\n\n## Goals\n- Ship real telemetry\n",
+	})
+	if projRec.Code != http.StatusCreated {
+		t.Fatalf("create project = %d: %s", projRec.Code, projRec.Body.String())
+	}
+	var proj struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(projRec.Body.Bytes(), &proj)
+
+	sessRec := doJSONReq(t, srv, http.MethodPost, "/api/v1/agent/sessions", tok, map[string]any{
+		"agent_slug": "weft-byok",
+		"locale":     "en",
+	})
+	if sessRec.Code != http.StatusCreated {
+		t.Fatalf("create session = %d: %s", sessRec.Code, sessRec.Body.String())
+	}
+	var sess apitypes.AgentSessionDTO
+	_ = json.Unmarshal(sessRec.Body.Bytes(), &sess)
+
+	postSSE := func(payload map[string]any) []sseFrame {
+		t.Helper()
+		raw, _ := json.Marshal(payload)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, ts.URL+"/api/v1/agent/sessions/"+sess.ID+"/messages", bytes.NewReader(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "text/event-stream")
+		req.Header.Set("X-Weft-Token", tok)
+		resp, err := ts.Client().Do(req)
+		if err != nil {
+			t.Fatalf("POST /messages SSE: %v", err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || !strings.Contains(resp.Header.Get("Content-Type"), "text/event-stream") {
+			b, _ := io.ReadAll(resp.Body)
+			t.Fatalf("POST /messages SSE = %d (%s): %s", resp.StatusCode, resp.Header.Get("Content-Type"), string(b))
+		}
+		return readSSEFrames(t, resp.Body)
+	}
+
+	// 1. Offline task creation over real SSE -> emits phase, tool_start, tool_result, artifact, text, done + creates real SQLite task!
+	frames := postSSE(map[string]any{"prompt": "Create task Ship live telemetry", "locale": "en"})
+	var sawPhases = map[string]bool{}
+	var sawToolStart, sawToolResult, sawTaskArtifact, sawText, sawDone bool
+	for _, f := range frames {
+		switch f.Event {
+		case "phase":
+			if ph, _ := f.Data["phase"].(string); ph != "" {
+				sawPhases[ph] = true
+			}
+		case "tool_start":
+			if f.Data["tool_name"] == "weft_task_manage" {
+				sawToolStart = true
+			}
+		case "tool_result":
+			if f.Data["tool_name"] == "weft_task_manage" && f.Data["status"] == "ok" {
+				sawToolResult = true
+			}
+		case "artifact":
+			if art, ok := f.Data["artifact"].(map[string]any); ok && art["kind"] == "task" && art["action"] == "created" {
+				sawTaskArtifact = true
+			}
+		case "text":
+			sawText = true
+		case "done":
+			sawDone = true
+		}
+	}
+	if !sawPhases["context"] || !sawPhases["thinking"] || !sawPhases["tools"] || !sawPhases["synthesizing"] {
+		t.Fatalf("expected all 4 live phases over SSE, got %+v", sawPhases)
+	}
+	if !sawToolStart || !sawToolResult || !sawTaskArtifact || !sawText || !sawDone {
+		t.Fatalf("missing SSE events: tool_start=%v tool_result=%v artifact=%v text=%v done=%v", sawToolStart, sawToolResult, sawTaskArtifact, sawText, sawDone)
+	}
+	tasksRec := doJSONReq(t, srv, http.MethodGet, "/api/v1/tasks", tok, nil)
+	if !strings.Contains(tasksRec.Body.String(), "Ship live telemetry") {
+		t.Fatalf("expected real task created in SQLite, got: %s", tasksRec.Body.String())
+	}
+
+	statusRec := doJSONReq(t, srv, http.MethodGet, "/api/v1/agent/sessions/"+sess.ID+"/status", tok, nil)
+	if statusRec.Code != http.StatusOK {
+		t.Fatalf("GET /status = %d: %s", statusRec.Code, statusRec.Body.String())
+	}
+	var stDTO apitypes.AgentSessionStatusResponse
+	_ = json.Unmarshal(statusRec.Body.Bytes(), &stDTO)
+	if stDTO.Active || stDTO.Phase != "done" || len(stDTO.Artifacts) == 0 || stDTO.Artifacts[0].Kind != "task" {
+		t.Fatalf("unexpected /status after task creation: %+v", stDTO)
+	}
+
+	// 2. Offline folder creation -> real collection persisted + folder artifact returned on /status
+	postSSE(map[string]any{"prompt": "Create folder Brand Moodboard", "locale": "en"})
+	colsRec := doJSONReq(t, srv, http.MethodGet, "/api/v1/vault/collections", tok, nil)
+	if !strings.Contains(colsRec.Body.String(), "Brand Moodboard") {
+		t.Fatalf("expected real folder persisted, got: %s", colsRec.Body.String())
+	}
+	statusRec = doJSONReq(t, srv, http.MethodGet, "/api/v1/agent/sessions/"+sess.ID+"/status", tok, nil)
+	_ = json.Unmarshal(statusRec.Body.Bytes(), &stDTO)
+	if len(stDTO.Artifacts) == 0 || stDTO.Artifacts[0].Kind != "folder" {
+		t.Fatalf("expected folder artifact on /status, got: %+v", stDTO.Artifacts)
+	}
+
+	// 3. Offline Build doc edit -> appends section to real project + saves revision + project artifact
+	postSSE(map[string]any{
+		"prompt":            "Edit doc: Launch verification checklist complete",
+		"locale":            "en",
+		"workspace_context": map[string]any{"route": "/build/" + proj.ID, "project_id": proj.ID},
+	})
+	projGet := doJSONReq(t, srv, http.MethodGet, "/api/v1/projects/"+proj.ID, tok, nil)
+	if !strings.Contains(projGet.Body.String(), "Launch verification checklist complete") {
+		t.Fatalf("expected Build doc updated in SQLite, got: %s", projGet.Body.String())
+	}
+	statusRec = doJSONReq(t, srv, http.MethodGet, "/api/v1/agent/sessions/"+sess.ID+"/status", tok, nil)
+	_ = json.Unmarshal(statusRec.Body.Bytes(), &stDTO)
+	hasProjArtifact := false
+	for _, a := range stDTO.Artifacts {
+		if a.Kind == "project" && a.ID == proj.ID && a.Action == "updated" {
+			hasProjArtifact = true
+		}
+	}
+	if !hasProjArtifact {
+		t.Fatalf("expected updated project artifact on /status, got: %+v", stDTO.Artifacts)
+	}
+
+	// 4. Offline unified search -> executes real weft_search tool
+	searchFrames := postSSE(map[string]any{"prompt": "Search Launch Blueprint", "locale": "en"})
+	sawSearchTool := false
+	for _, f := range searchFrames {
+		if f.Event == "tool_result" && f.Data["tool_name"] == "weft_search" && f.Data["status"] == "ok" {
+			sawSearchTool = true
+		}
+	}
+	if !sawSearchTool {
+		t.Fatalf("expected weft_search tool_result in offline search SSE")
+	}
+
+	// 5. Offline standalone prototype creation -> creates real prototype + prototype artifact
+	sessProtoRec := doJSONReq(t, srv, http.MethodPost, "/api/v1/agent/sessions", tok, map[string]any{
+		"agent_slug": "weft-byok",
+		"locale":     "en",
+	})
+	var sessProto apitypes.AgentSessionDTO
+	_ = json.Unmarshal(sessProtoRec.Body.Bytes(), &sessProto)
+	protoPromptRec := doJSONReq(t, srv, http.MethodPost, "/api/v1/agent/sessions/"+sessProto.ID+"/messages", tok, map[string]any{
+		"prompt": "Create prototype Pricing Sandbox",
+		"locale": "en",
+	})
+	if protoPromptRec.Code != http.StatusOK {
+		t.Fatalf("create prototype message = %d: %s", protoPromptRec.Code, protoPromptRec.Body.String())
+	}
+	protosRec := doJSONReq(t, srv, http.MethodGet, "/api/v1/prototypes", tok, nil)
+	if !strings.Contains(protosRec.Body.String(), "Pricing Sandbox") {
+		t.Fatalf("expected real prototype created, got: %s", protosRec.Body.String())
+	}
+	protoStatusRec := doJSONReq(t, srv, http.MethodGet, "/api/v1/agent/sessions/"+sessProto.ID+"/status", tok, nil)
+	var protoSt apitypes.AgentSessionStatusResponse
+	_ = json.Unmarshal(protoStatusRec.Body.Bytes(), &protoSt)
+	if len(protoSt.Artifacts) == 0 || protoSt.Artifacts[0].Kind != "prototype" {
+		t.Fatalf("expected prototype artifact on /status, got %+v", protoSt)
+	}
+}
+
+func TestAgentSessionRealHTTPCancellationInterruptsStream(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	hub := events.NewHub(128)
+	vaultSvc, err := ingest.NewService(ctx, ingest.Config{VaultDir: filepath.Join(dir, "vault"), EventHub: hub, Workers: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = vaultSvc.Close() })
+
+	llmCancelled := make(chan struct{}, 1)
+	mockSlowLLM := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		flusher, _ := w.(http.Flusher)
+		_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Streaming partial...\"}}]}\n\n")
+		if flusher != nil {
+			flusher.Flush()
+		}
+		<-r.Context().Done()
+		select {
+		case llmCancelled <- struct{}{}:
+		default:
+		}
+	}))
+	defer mockSlowLLM.Close()
+
+	core := kernel.NewCoreService(kernel.CoreServiceConfig{Version: "0.8.0", Vault: vaultSvc, Events: hub})
+	tok := "test-token"
+	srv := httpapi.NewServer(core, httpapi.Options{
+		DataDir:         dir,
+		APIToken:        tok,
+		VaultService:    vaultSvc,
+		AgentHTTPClient: mockSlowLLM.Client(),
+	})
+	t.Cleanup(func() { srv.Close() })
+
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+
+	doJSONReq(t, srv, http.MethodPost, "/api/v1/agent/providers", tok, map[string]any{
+		"name": "Slow Mock", "kind": "openai_compatible", "base_url": mockSlowLLM.URL + "/v1",
+		"default_model": "slow-model", "is_default": true,
+	})
+	sessRec := doJSONReq(t, srv, http.MethodPost, "/api/v1/agent/sessions", tok, map[string]any{
+		"agent_slug": "weft-byok", "locale": "en",
+	})
+	var sess apitypes.AgentSessionDTO
+	_ = json.Unmarshal(sessRec.Body.Bytes(), &sess)
+
+	reqBody, _ := json.Marshal(map[string]any{"prompt": "Draft a long report", "locale": "en"})
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, ts.URL+"/api/v1/agent/sessions/"+sess.ID+"/messages", bytes.NewReader(reqBody))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "text/event-stream")
+	req.Header.Set("X-Weft-Token", tok)
+	resp, err := ts.Client().Do(req)
+	if err != nil {
+		t.Fatalf("open SSE stream: %v", err)
+	}
+	defer resp.Body.Close()
+
+	// Read frames until the first text chunk arrives, then inspect live /status and POST /cancel.
+	sc := bufio.NewScanner(resp.Body)
+	curEvent := ""
+	sawCancelled := false
+	triggeredCancel := false
+	var cancelRes apitypes.CancelAgentSessionResponse
+	for sc.Scan() {
+		line := sc.Text()
+		if strings.HasPrefix(line, "event:") {
+			curEvent = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
+			continue
+		}
+		if !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		if curEvent == "text" && !triggeredCancel {
+			triggeredCancel = true
+			// Confirm live status is active and synthesizing
+			stRec := doJSONReq(t, srv, http.MethodGet, "/api/v1/agent/sessions/"+sess.ID+"/status", tok, nil)
+			var liveSt apitypes.AgentSessionStatusResponse
+			_ = json.Unmarshal(stRec.Body.Bytes(), &liveSt)
+			if !liveSt.Active || liveSt.Phase != "synthesizing" || liveSt.RunID == "" {
+				t.Fatalf("expected active synthesizing status before cancel, got %+v", liveSt)
+			}
+			cRec := doJSONReq(t, srv, http.MethodPost, "/api/v1/agent/sessions/"+sess.ID+"/cancel", tok, map[string]any{})
+			if cRec.Code != http.StatusOK {
+				t.Fatalf("POST /cancel = %d: %s", cRec.Code, cRec.Body.String())
+			}
+			_ = json.Unmarshal(cRec.Body.Bytes(), &cancelRes)
+		}
+		if curEvent == "cancelled" {
+			sawCancelled = true
+			break
+		}
+	}
+
+	if !triggeredCancel || !cancelRes.Cancelled || cancelRes.SessionID != sess.ID || cancelRes.RunID == "" {
+		t.Fatalf("expected real cancel response, got triggered=%v res=%+v", triggeredCancel, cancelRes)
+	}
+	if !sawCancelled {
+		t.Fatal("expected SSE stream to emit event: cancelled")
+	}
+
+	select {
+	case <-llmCancelled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("mock upstream LLM request context was not cancelled")
+	}
+
+	// Verify /status settled to cancelled and second /cancel reports cancelled=false
+	afterRec := doJSONReq(t, srv, http.MethodGet, "/api/v1/agent/sessions/"+sess.ID+"/status", tok, nil)
+	var afterSt apitypes.AgentSessionStatusResponse
+	_ = json.Unmarshal(afterRec.Body.Bytes(), &afterSt)
+	if afterSt.Active || afterSt.Phase != "cancelled" || afterSt.Status != "cancelled" {
+		t.Fatalf("expected settled cancelled status, got %+v", afterSt)
+	}
+
+	idleCancelRec := doJSONReq(t, srv, http.MethodPost, "/api/v1/agent/sessions/"+sess.ID+"/cancel", tok, map[string]any{})
+	var idleCancel apitypes.CancelAgentSessionResponse
+	_ = json.Unmarshal(idleCancelRec.Body.Bytes(), &idleCancel)
+	if idleCancel.Cancelled {
+		t.Fatalf("expected idle cancel to return cancelled=false, got %+v", idleCancel)
 	}
 }

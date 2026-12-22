@@ -1,13 +1,15 @@
 import { useState } from 'react'
-import { Trash2, X } from 'lucide-react'
+import { FolderMinus, Trash2, X } from 'lucide-react'
 import type { AssetStage, BatchAssetsRequest, CollectionDTO } from '../../api/types.gen'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { useI18n } from '../../i18n'
+import { buildFolderPathOptions } from './folderTree'
 
 interface LibraryBatchBarProps {
   selectedCount: number
   folders: CollectionDTO[]
+  activeFolderId?: string
   foldersUnavailable?: boolean
   onSelectAll: () => void
   onClearSelection: () => void
@@ -17,6 +19,7 @@ interface LibraryBatchBarProps {
 export function LibraryBatchBar({
   selectedCount,
   folders,
+  activeFolderId,
   foldersUnavailable = false,
   onSelectAll,
   onClearSelection,
@@ -24,11 +27,12 @@ export function LibraryBatchBar({
 }: LibraryBatchBarProps) {
   const { t } = useI18n()
   const [batchTag, setBatchTag] = useState('')
+  const folderOptions = buildFolderPathOptions(folders).map((opt) => ({ value: opt.value, label: opt.label }))
 
   return (
     <div
       data-testid="library-batch-bar"
-      className="weft-glass mx-5 mt-3 flex flex-wrap items-center gap-2 rounded-[14px] px-3.5 py-2 text-xs"
+      className="weft-glass at-float mx-5 mt-3 flex flex-wrap items-center gap-2 rounded-[14px] px-3.5 py-2 text-xs"
     >
       <span className="font-medium tabular-nums text-[var(--ink)]">
         {t('library.selectedCount', { count: selectedCount })}
@@ -81,14 +85,25 @@ export function LibraryBatchBar({
         value=""
         placeholder={t('library.batchFolder')}
         variant="compact"
-        className="w-32"
+        className="w-36"
         ariaLabel={t('library.batchFolder')}
         disabled={foldersUnavailable}
-        options={folders.map((f) => ({ value: f.id, label: f.name }))}
+        options={folderOptions}
         onChange={(folderId) => {
           if (folderId) void onRunBatch({ add_collection_id: folderId }, 'folder')
         }}
       />
+
+      {activeFolderId && (
+        <Button
+          size="xs"
+          variant="secondary"
+          onClick={() => void onRunBatch({ remove_collection_id: activeFolderId }, t('folder.removeAsset'))}
+        >
+          <FolderMinus className="h-3 w-3" />
+          {t('folder.removeAsset')}
+        </Button>
+      )}
 
       <Button
         size="xs"

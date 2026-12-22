@@ -191,7 +191,7 @@ func buildInterceptedWriteProposal(toolName string, rawArgs json.RawMessage) (do
 				PatchPayload: args,
 			}, true
 		}
-		if action == "patch_doc" && str("project_id") != "" && str("markdown_doc") != "" {
+		if action == "patch_doc" && str("project_id") != "" && (str("markdown_doc") != "" || str("append_md") != "") {
 			return domain.AgentProposal{
 				ID:           "prop_" + store.NewULID(),
 				Kind:         "project_doc_patch",
@@ -200,6 +200,19 @@ func buildInterceptedWriteProposal(toolName string, rawArgs json.RawMessage) (do
 				TargetRef:    str("project_id"),
 				BeforeText:   "existing document",
 				AfterText:    "revised blueprint",
+				PatchPayload: args,
+			}, true
+		}
+	case mcpserver.ToolCollectionManage:
+		if action == "create" && str("name") != "" {
+			return domain.AgentProposal{
+				ID:           "prop_" + store.NewULID(),
+				Kind:         "collection_create",
+				Title:        "Create folder: " + str("name"),
+				Summary:      "Proposed by Agent via review gate",
+				TargetRef:    "library",
+				BeforeText:   "(new folder)",
+				AfterText:    str("name"),
 				PatchPayload: args,
 			}, true
 		}
@@ -373,6 +386,26 @@ func (s *Server) wireAgentSynergy() {
 			}
 			s.publishEvent(ctx, domain.EventCreatorTask, map[string]string{"op": "created", "id": tk.ID})
 			return "", fmt.Sprintf("Created task %q", tk.Title), true, nil
+
+		case "collection_create":
+			colKind := domain.CollectionKind(strField("kind"))
+			if colKind == "" {
+				colKind = domain.CollectionFolder
+			}
+			col, cErr := st.CreateCollection(ctx, domain.Collection{
+				Name:      strField("name"),
+				Kind:      colKind,
+				ParentID:  strField("parent_id"),
+				QueryExpr: strField("query_expr"),
+			})
+			if cErr != nil {
+				return "", "", true, cErr
+			}
+			if s.index != nil {
+				s.index.SyncCollections(ctx, st)
+			}
+			s.publishEvent(ctx, domain.EventVaultCollection, map[string]string{"op": "created", "id": col.ID})
+			return "", fmt.Sprintf("Created folder %q", col.Name), true, nil
 
 		default:
 			return "", "", false, nil

@@ -194,6 +194,18 @@ describe('#09 · frameless editorial cards', () => {
     expect(surface.className).toContain('rounded-[inherit]')
   })
 
+  it('separates the tile keyboard target from the note controls and the decorative light', () => {
+    const { tile, onSelect, onOpen } = renderTile(NOTE)
+    const surface = tile.querySelector<HTMLElement>('[role="button"]')!
+    expect(surface.querySelector('button, a, [role="slider"]')).toBeNull()
+    expect(tile.querySelector('.weft-spotlight')).toHaveAttribute('aria-hidden', 'true')
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Flip card' }), { key: 'Enter' })
+    expect(onOpen).not.toHaveBeenCalled()
+    fireEvent.keyDown(surface, { key: 'Enter' })
+    expect(onSelect).toHaveBeenCalledOnce()
+    expect(onOpen).toHaveBeenCalledOnce()
+  })
+
   it('caps the media caption at five palette dots and paints stars from --star', () => {
     const manyColours = ['#ab5a4a', '#5e6fb5', '#3a8753', '#bc7c40', '#997bc4', '#c36e87', '#1c9f8f']
     renderTile({ ...IMAGE, id: 'ast_seven', blob: { ...imageBlob, palette: manyColours } })
@@ -467,10 +479,15 @@ describe('#16 · Quick Look 2.0', () => {
     return { ...utils, onQuickRate, root: utils.container.querySelector('[data-testid="asset-lightbox"]') as HTMLElement }
   }
 
-  it('sits on layer 65 with the ambient glow, filmstrip, zoom pill and localized labels', async () => {
+  it('docks in the stage under the Agent bar with the ambient glow, filmstrip, zoom pill and localized labels', async () => {
     mockFetch()
     const { root } = renderLightbox(IMAGE)
-    expect(root.className).toContain('z-[65]')
+    // Desktop: absolute inside <main> on the stage token (58, under the floating Agent bar at 60).
+    expect(root.className).toContain('absolute')
+    expect(root.className).toContain('z-[var(--z-lightbox-stage)]')
+    expect(root.className).not.toContain('fixed')
+    expect(root).toHaveAttribute('data-docked', 'true')
+    expect(root).not.toHaveAttribute('aria-modal')
     expect(screen.getByTestId('lightbox-ambient')).toBeInTheDocument()
     expect(screen.getByTestId('lightbox-filmstrip')).toBeInTheDocument()
     expect(screen.getByTestId('lightbox-filmstrip-ast_aud')).toBeInTheDocument()

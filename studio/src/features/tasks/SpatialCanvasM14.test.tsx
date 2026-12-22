@@ -138,7 +138,7 @@ interface RecordedCall {
   body?: unknown
 }
 
-function setupM14FetchMock(calls: RecordedCall[]) {
+function setupM14FetchMock(calls: RecordedCall[], failHydration = false) {
   let noteCounter = 0
   let defaultNodes = [...MOCK_DEFAULT_BOARD.nodes]
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -177,6 +177,10 @@ function setupM14FetchMock(calls: RecordedCall[]) {
       )
     }
     if (url === '/api/v1/canvas/boards/topic%3Atop_swiss:hydrate-topic' && method === 'POST') {
+      if (failHydration) {
+        failHydration = false
+        return new Response('{}', { status: 500 })
+      }
       return new Response(JSON.stringify(MOCK_HYDRATED_TOPIC_BOARD), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
@@ -375,6 +379,23 @@ describe('Spatial Canvas M14 — Multi-Board, Hydration, Tidy Layout, Search & E
       expect(screen.getByTestId('spatial-canvas')).toHaveAttribute('data-board-id', 'Q2-发布企划')
       expect(screen.getByTestId('canvas-board-current-name')).toHaveTextContent('Q2-发布企划')
     })
+  })
+
+  it('allows retry after topic hydration fails', async () => {
+    const calls: RecordedCall[] = []
+    setupM14FetchMock(calls, true)
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <MemoryRouter initialEntries={['/tasks?board=topic:top_swiss']}>
+          <StudioRoutes />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByText('画布加载失败')).toBeInTheDocument()
+    expect(screen.queryByTestId('canvas-empty-state')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    expect(await screen.findByTestId('canvas-node-cn_top_frame')).toBeInTheDocument()
+    expect(calls.filter((c) => c.url.endsWith(':hydrate-topic'))).toHaveLength(2)
   })
 
   it('auto-hydrates direct deep link /tasks?board=topic:top_swiss on first load', async () => {

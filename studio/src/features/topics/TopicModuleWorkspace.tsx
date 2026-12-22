@@ -183,24 +183,26 @@ export function TopicModuleWorkspace({
           )}
         </div>
       ) : (
-        <div data-testid="topic-modules-grid" className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {filteredModules.map((mod) => (
-            <TopicModuleCard
-              key={mod.id}
-              mod={mod}
-              tasks={tasksByModule.get(mod.id) ?? []}
-              assetsById={assetsById}
-              linkedProject={mod.project_id ? projectsById.get(mod.project_id) : undefined}
-              highlighted={highlightedModuleId === mod.id}
-              readOnly={readOnly}
-              onEditModule={() => onEditModule(mod)}
-              onToggleTask={onToggleTask}
-              onQuickAddTask={(title) => onQuickAddTask(mod.id, title)}
-              onOpenAsset={onOpenAsset}
-              onOpenProject={onOpenProject}
-              onOpenTask={onOpenTask}
-            />
-          ))}
+        <div className="@container">
+          <div data-testid="topic-modules-grid" className="grid grid-cols-1 gap-4 @2xl:grid-cols-2">
+            {filteredModules.map((mod) => (
+              <TopicModuleCard
+                key={mod.id}
+                mod={mod}
+                tasks={tasksByModule.get(mod.id) ?? []}
+                assetsById={assetsById}
+                linkedProject={mod.project_id ? projectsById.get(mod.project_id) : undefined}
+                highlighted={highlightedModuleId === mod.id}
+                readOnly={readOnly}
+                onEditModule={() => onEditModule(mod)}
+                onToggleTask={onToggleTask}
+                onQuickAddTask={(title) => onQuickAddTask(mod.id, title)}
+                onOpenAsset={onOpenAsset}
+                onOpenProject={onOpenProject}
+                onOpenTask={onOpenTask}
+              />
+            ))}
+          </div>
         </div>
       )}
 

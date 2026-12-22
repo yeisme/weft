@@ -64,10 +64,10 @@ export function Switch({
   const track = (
     <span
       aria-hidden="true"
-      className={`relative inline-flex shrink-0 items-center rounded-full border border-[var(--line-control)] bg-[var(--bg-well)] p-px transition-colors duration-[var(--dur-micro)] ease-[var(--ease-spring)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--focus-ring)] peer-focus-visible:shadow-[0_0_0_4px_var(--focus-halo)] peer-disabled:opacity-45 ${TRACK_SIZE[size]} ${TONE_TRACK[tone]}`}
+      className={`at-well relative inline-flex shrink-0 items-center rounded-full border border-[var(--line-control)] bg-[var(--bg-well)] p-px transition-colors duration-[var(--dur-micro)] ease-[var(--ease-spring)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--focus-ring)] peer-focus-visible:shadow-[0_0_0_4px_var(--focus-halo)] peer-disabled:opacity-45 ${TRACK_SIZE[size]} ${TONE_TRACK[tone]}`}
     >
       <span
-        className={`weft-switch-thumb pointer-events-none block rounded-full transition-transform duration-[var(--dur-micro)] ease-[var(--ease-spring)] motion-reduce:transition-none ${THUMB_DIM[size]}`}
+        className={`weft-switch-thumb at-paper pointer-events-none block rounded-full transition-transform duration-[var(--dur-micro)] ease-[var(--ease-spring)] motion-reduce:transition-none ${THUMB_DIM[size]}`}
       />
     </span>
   )
@@ -92,7 +92,7 @@ export function Switch({
   if (layout === 'row') {
     return (
       <label
-        className={`flex items-center justify-between gap-3 rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2 transition-colors duration-[var(--dur-micro)] hover:border-[var(--line-strong)] ${
+        className={`at-paper flex min-h-11 items-center justify-between gap-3 rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-canvas)] px-3 py-2 transition-colors duration-[var(--dur-micro)] hover:border-[var(--line-strong)] ${
           disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
         } ${className}`.trim()}
       >
@@ -116,7 +116,7 @@ export function Switch({
 
   return (
     <label
-      className={`inline-flex items-center gap-2 select-none ${
+      className={`inline-flex min-h-11 items-center gap-2 select-none md:min-h-0 ${
         disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
       } ${className}`.trim()}
     >

@@ -10,6 +10,34 @@ export const cardClass =
   'min-w-0 space-y-3.5 rounded-[var(--radius-card,14px)] border border-[var(--line)] bg-[var(--bg-surface)] p-4 sm:p-5 shadow-[var(--specular-top),var(--shadow-card)]'
 export const metaClass = 'break-words text-xs text-[var(--ink-2)]'
 
+export function StatusDot({
+  tone,
+  label,
+  className = '',
+}: {
+  tone: 'ok' | 'danger' | 'signal' | 'neutral'
+  label: ReactNode
+  className?: string
+}) {
+  const textTone =
+    tone === 'ok'
+      ? 'text-[var(--ok)]'
+      : tone === 'danger'
+        ? 'text-[var(--danger)]'
+        : tone === 'signal'
+          ? 'text-[var(--signal)]'
+          : 'text-[var(--ink-3)]'
+  const dotTone = tone === 'neutral' ? 'bg-[var(--ink-3)]' : 'bg-current'
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${textTone} ${className}`.trim()}
+    >
+      <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotTone}`} />
+      <span>{label}</span>
+    </span>
+  )
+}
+
 export function Card({
   title,
   subtitle,

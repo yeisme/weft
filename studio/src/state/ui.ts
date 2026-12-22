@@ -4,7 +4,7 @@ import { create } from 'zustand'
 
 export type StudioTheme = 'light' | 'dark' | 'sage' | 'sand' | 'midnight'
 export type FontPairing = 'sans' | 'serif' | 'system'
-export type LibraryViewMode = 'justified' | 'grid' | 'list'
+export type LibraryViewMode = 'justified' | 'grid' | 'deck' | 'list' | 'ledger' | 'timeline'
 export type CardScale = 'sm' | 'md' | 'lg'
 export type InspectorTab = 'details' | 'ai'
 export type RightDrawerMode = 'pinned' | 'collapsed'
@@ -102,21 +102,59 @@ export interface SmartFolderModalState {
   editingId?: string
   initialName?: string
   initialColor?: string
+  parentId?: string
 }
 
 const THEME_STORAGE_KEY = 'weft-studio-theme'
 const FONT_PAIRING_STORAGE_KEY = 'weft-font-pairing'
 const REDUCED_MOTION_STORAGE_KEY = 'weft-reduced-motion'
 const VIEW_STORAGE_KEY = 'weft-library-view'
+const LEGACY_LAYOUT_STORAGE_KEY = 'weft-library-layout'
 export const CARD_SCALE_STORAGE_KEY = 'weft-card-scale'
 const RIGHT_DRAWER_MODE_KEY = 'weft-right-drawer-mode'
 const RIGHT_DRAWER_WIDTH_KEY = 'weft-right-drawer-width'
+const LEFT_DRAWER_WIDTH_KEY = 'weft-left-drawer-width'
 const ACTIVE_AGENT_KEY = 'weft-active-agent-id'
 
-export const RIGHT_DRAWER_WIDTH_DEFAULT = 360
-export const RIGHT_DRAWER_WIDTH_MIN = 320
+export const LEFT_DRAWER_WIDTH_DEFAULT = 216
+export const LEFT_DRAWER_WIDTH_MIN = 180
+export const LEFT_DRAWER_WIDTH_MAX = 340
+
+export const RIGHT_DRAWER_WIDTH_DEFAULT = 340
+export const RIGHT_DRAWER_WIDTH_MIN = 280
 export const RIGHT_DRAWER_WIDTH_MAX = 680
-export const RIGHT_DRAWER_WIDE_WIDTH = 560
+
+export function clampLeftDrawerWidth(width: number): number {
+  if (!Number.isFinite(width)) return LEFT_DRAWER_WIDTH_DEFAULT
+  return Math.min(LEFT_DRAWER_WIDTH_MAX, Math.max(LEFT_DRAWER_WIDTH_MIN, Math.round(width)))
+}
+
+export function getMaxLeftDrawerWidth(viewportWidth: number): number {
+  return Math.min(LEFT_DRAWER_WIDTH_MAX, Math.max(LEFT_DRAWER_WIDTH_MIN, viewportWidth - 480))
+}
+
+export function startLeftDrawerDragResize(
+  startX: number,
+  startWidth: number,
+  onWidth: (width: number) => void,
+  onDone: () => void,
+): () => void {
+  const onMove = (evt: PointerEvent) => {
+    const maxW = getMaxLeftDrawerWidth(typeof window !== 'undefined' ? window.innerWidth : 1440)
+    const next = Math.min(maxW, Math.max(LEFT_DRAWER_WIDTH_MIN, Math.round(startWidth + (evt.clientX - startX))))
+    onWidth(next)
+  }
+  const cleanup = () => {
+    onDone()
+    window.removeEventListener('pointermove', onMove)
+    window.removeEventListener('pointerup', cleanup)
+    window.removeEventListener('pointercancel', cleanup)
+  }
+  window.addEventListener('pointermove', onMove)
+  window.addEventListener('pointerup', cleanup)
+  window.addEventListener('pointercancel', cleanup)
+  return cleanup
+}
 
 export function clampRightDrawerWidth(width: number): number {
   if (!Number.isFinite(width)) return RIGHT_DRAWER_WIDTH_DEFAULT
@@ -125,6 +163,14 @@ export function clampRightDrawerWidth(width: number): number {
 
 export function getMaxRightDrawerWidth(viewportWidth: number): number {
   return Math.min(RIGHT_DRAWER_WIDTH_MAX, Math.max(RIGHT_DRAWER_WIDTH_MIN, viewportWidth - 440))
+}
+
+/**
+ * True when the stage would be squeezed below 440px by a docked right drawer, so the drawer floats
+ * over the stage instead. `leftWidth` is the visible left rail width (0 when it is collapsed).
+ */
+export function isRightDrawerOverlay(viewportWidth: number, leftWidth: number): boolean {
+  return viewportWidth - leftWidth < 440 + RIGHT_DRAWER_WIDTH_MIN
 }
 
 export function startRightDrawerDragResize(
@@ -173,10 +219,20 @@ function loadInitialTheme(): StudioTheme {
   return 'light'
 }
 
-function loadInitialViewMode(): LibraryViewMode {
-  const saved = safeGetStorage(VIEW_STORAGE_KEY)
-  if (saved === 'grid' || saved === 'list' || saved === 'justified') return saved
-  return 'justified'
+export function normalizeLibraryViewMode(raw: string | null): LibraryViewMode | null {
+  if (raw === 'wall' || raw === 'gallery' || raw === 'justified') return 'justified'
+  if (raw === 'grid' || raw === 'deck' || raw === 'list' || raw === 'ledger' || raw === 'timeline') {
+    return raw
+  }
+  return null
+}
+
+export function loadInitialViewMode(): LibraryViewMode {
+  const legacyLayout = safeGetStorage(LEGACY_LAYOUT_STORAGE_KEY)
+  if (legacyLayout === 'deck' || legacyLayout === 'ledger' || legacyLayout === 'timeline') {
+    return legacyLayout
+  }
+  return normalizeLibraryViewMode(safeGetStorage(VIEW_STORAGE_KEY)) ?? 'justified'
 }
 
 export function loadInitialCardScale(): CardScale {
@@ -186,9 +242,18 @@ export function loadInitialCardScale(): CardScale {
 }
 
 function loadInitialRightDrawerMode(): RightDrawerMode {
+  // A persisted desktop pin must not obscure the page when opened on a phone.
+  if (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 767px)').matches) return 'collapsed'
   const saved = safeGetStorage(RIGHT_DRAWER_MODE_KEY)
   if (saved === 'collapsed' || saved === 'pinned') return saved
   return 'collapsed'
+}
+
+function loadInitialLeftDrawerWidth(): number {
+  const saved = safeGetStorage(LEFT_DRAWER_WIDTH_KEY)
+  if (!saved) return LEFT_DRAWER_WIDTH_DEFAULT
+  const parsed = Number(saved)
+  return Number.isFinite(parsed) ? clampLeftDrawerWidth(parsed) : LEFT_DRAWER_WIDTH_DEFAULT
 }
 
 function loadInitialRightDrawerWidth(): number {
@@ -268,7 +333,11 @@ export interface StagedAgentDispatch {
   skillSlug?: string
 }
 
+export interface ComparisonChoice { id: string; title: string; sensitivity?: string }
+
 export interface UIState {
+  comparisonChoices: ComparisonChoice[] | null
+  openAssetComparison: (assets: ComparisonChoice[]) => void
   stagedDispatch: StagedAgentDispatch | null
   dispatchingTaskId: string | null
   stageTaskDispatch: (payload: StagedAgentDispatch) => void
@@ -278,8 +347,10 @@ export interface UIState {
   reducedMotion: boolean
   sidebarCollapsed: boolean
   leftDrawerPeeking: boolean
+  leftDrawerWidth: number
   inspectorOpen: boolean
   inspectorTab: InspectorTab
+  agentLocked: boolean
   rightDrawerMode: RightDrawerMode
   rightDrawerPeeking: boolean
   rightDrawerWidth: number
@@ -329,13 +400,13 @@ export interface UIState {
   toggleSidebar: () => void
   setSidebarCollapsed: (collapsed: boolean) => void
   setLeftDrawerPeeking: (peeking: boolean) => void
+  setLeftDrawerWidth: (width: number) => void
   setInspectorOpen: (open: boolean) => void
   toggleInspector: () => void
   setInspectorTab: (tab: InspectorTab) => void
   setRightDrawerMode: (mode: RightDrawerMode) => void
   setRightDrawerPeeking: (peeking: boolean) => void
   setRightDrawerWidth: (width: number) => void
-  toggleWideAgentDrawer: () => void
   toggleRightDrawerMode: () => void
   openAiDock: () => void
   revealAiDrawer: (tab?: AiDockTab) => void
@@ -390,7 +461,11 @@ export const useUIStore = create<UIState>((set, get) => ({
   stagedDispatch: null,
   dispatchingTaskId: null,
   stageTaskDispatch: (payload) => {
-    if (!get().dispatchingTaskId) set({ stagedDispatch: payload, aiDockTab: 'thread' })
+    if (get().dispatchingTaskId) return
+    set({ stagedDispatch: payload, aiDockTab: 'thread' })
+    if (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 767px)').matches) {
+      get().revealAiDrawer('thread')
+    }
   },
   clearStagedDispatch: () => set({ stagedDispatch: null }),
   theme: loadInitialTheme(),
@@ -398,8 +473,16 @@ export const useUIStore = create<UIState>((set, get) => ({
   reducedMotion: loadInitialReducedMotion(),
   sidebarCollapsed: false,
   leftDrawerPeeking: false,
+  leftDrawerWidth: loadInitialLeftDrawerWidth(),
   inspectorOpen: initialRightMode === 'pinned',
   inspectorTab: 'details',
+  agentLocked: false,
+  comparisonChoices: null,
+  openAssetComparison: assets => {
+    if (get().daemonReadonly) return
+    const unique = new Map(assets.map(({ id, title, sensitivity }) => [id, { id, title: title || id, ...(sensitivity === 'restricted' && { sensitivity }) }]))
+    set({ comparisonChoices: Array.from(unique.values()) })
+  },
   rightDrawerMode: initialRightMode,
   rightDrawerPeeking: false,
   rightDrawerWidth: loadInitialRightDrawerWidth(),
@@ -474,6 +557,12 @@ export const useUIStore = create<UIState>((set, get) => ({
     }),
   setLeftDrawerPeeking: (peeking) => set({ leftDrawerPeeking: peeking }),
 
+  setLeftDrawerWidth: (width) => {
+    const next = clampLeftDrawerWidth(width)
+    safeSetStorage(LEFT_DRAWER_WIDTH_KEY, String(next))
+    set({ leftDrawerWidth: next })
+  },
+
   setInspectorOpen: (open) => {
     const mode: RightDrawerMode = open ? 'pinned' : 'collapsed'
     safeSetStorage(RIGHT_DRAWER_MODE_KEY, mode)
@@ -485,11 +574,15 @@ export const useUIStore = create<UIState>((set, get) => ({
     get().setInspectorOpen(nextOpen)
   },
 
-  setInspectorTab: (tab) =>
-    set((s) => ({
+  setInspectorTab: (tab) => {
+    safeSetStorage(RIGHT_DRAWER_MODE_KEY, 'pinned')
+    set({
       inspectorTab: tab,
-      ...(s.rightDrawerMode === 'pinned' ? { inspectorOpen: true } : { rightDrawerPeeking: true }),
-    })),
+      inspectorOpen: true,
+      rightDrawerMode: 'pinned',
+      rightDrawerPeeking: false,
+    })
+  },
 
   setRightDrawerMode: (mode) => {
     safeSetStorage(RIGHT_DRAWER_MODE_KEY, mode)
@@ -506,12 +599,6 @@ export const useUIStore = create<UIState>((set, get) => ({
     const next = clampRightDrawerWidth(width)
     safeSetStorage(RIGHT_DRAWER_WIDTH_KEY, String(next))
     set({ rightDrawerWidth: next })
-  },
-
-  toggleWideAgentDrawer: () => {
-    const next =
-      get().rightDrawerWidth >= 480 ? RIGHT_DRAWER_WIDTH_DEFAULT : RIGHT_DRAWER_WIDE_WIDTH
-    get().setRightDrawerWidth(next)
   },
 
   toggleRightDrawerMode: () => {
@@ -535,15 +622,16 @@ export const useUIStore = create<UIState>((set, get) => ({
       }
     }),
 
-  revealAiDrawer: (tab = 'thread') =>
-    set((s) => {
-      const isPinned = s.rightDrawerMode === 'pinned' && s.inspectorOpen
-      return {
-        inspectorTab: 'ai',
-        aiDockTab: tab,
-        ...(isPinned ? { inspectorOpen: true } : { rightDrawerPeeking: true }),
-      }
-    }),
+  revealAiDrawer: (tab = 'thread') => {
+    safeSetStorage(RIGHT_DRAWER_MODE_KEY, 'pinned')
+    set({
+      inspectorTab: 'ai',
+      aiDockTab: tab,
+      inspectorOpen: true,
+      rightDrawerMode: 'pinned',
+      rightDrawerPeeking: false,
+    })
+  },
 
   setFloatingComposerOpen: (open) => set({ floatingComposerOpen: open }),
   toggleFloatingComposer: () => set((s) => ({ floatingComposerOpen: !s.floatingComposerOpen })),
@@ -573,6 +661,11 @@ export const useUIStore = create<UIState>((set, get) => ({
 
   setViewMode: (mode) => {
     safeSetStorage(VIEW_STORAGE_KEY, mode)
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.removeItem(LEGACY_LAYOUT_STORAGE_KEY)
+    } catch {
+      // Ignore storage errors.
+    }
     set({ viewMode: mode })
   },
 
@@ -615,6 +708,7 @@ export const useUIStore = create<UIState>((set, get) => ({
         editingId: opts?.editingId,
         initialName: opts?.initialName,
         initialColor: opts?.initialColor,
+        parentId: opts?.parentId,
       },
     }),
 

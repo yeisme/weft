@@ -1,11 +1,14 @@
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef } from 'react'
 import { Plus } from 'lucide-react'
 import type { ProjectAssetLinkDTO } from '../../api/types.gen'
+import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { useMdBuildT } from '../../i18n/mdBuildCopy'
+import { useUIStore } from '../../state/ui'
 import type { AssetPreviewMeta } from './AssetRefChip'
-import { LiveBlockEditor } from './LiveBlockEditor'
+import { LiveActiveBlockRow, LiveBlockEditor } from './LiveBlockEditor'
 import { useBlockReorder, type BlockAction } from './LiveBlockGutter'
+import { resolveLiveDocHeadings } from './liveBlockLayout'
 import { LiveRenderedBlock } from './LiveRenderedBlock'
 import { LiveRichBlock } from './LiveRichBlock'
 import {
@@ -23,16 +26,17 @@ import {
   type FootnoteDefinitionItem,
   type SourceBlock,
 } from './liveMarkdownBlocks'
-import type { EditingSession } from './liveSession'
-import { extractTocHeadings, toggleMarkdownTaskAtLine } from './markdownBlocks'
+import { sessionDoc, type EditingSession } from './liveSession'
+import { toggleMarkdownTaskAtLine } from './markdownBlocks'
 import type { NonAssetEntityKind } from './markdownTokens'
-import type { TocHeading } from './MarkdownTocBlock'
 import { isRichDraft } from './richBlockModel'
 import { useLiveBlockSession } from './useLiveBlockSession'
 
 export interface LiveMarkdownEditorProps {
   value: string
   onChange: (nextValue: string) => void
+  /** Fired right after a task checkbox toggles so hosts can persist without waiting for debounce. */
+  onTaskToggled?: (nextValue: string) => void
   readOnly?: boolean
   placeholder?: string
   projectAssets?: ProjectAssetLinkDTO[]
@@ -70,6 +74,7 @@ interface SurfaceEl extends HTMLElement {
 export function LiveMarkdownEditor({
   value,
   onChange,
+  onTaskToggled,
   readOnly = false,
   placeholder,
   projectAssets,
@@ -88,6 +93,7 @@ export function LiveMarkdownEditor({
 }: LiveMarkdownEditorProps) {
   const { t } = useI18n()
   const { mbt } = useMdBuildT()
+  const pushToast = useUIStore((s) => s.pushToast)
   const activeTextareaRef = useRef<HTMLTextAreaElement>(null)
   const richSurfaceRef = useRef<HTMLElement>(null)
   const onChangeRef = useRef(onChange)
@@ -149,57 +155,39 @@ export function LiveMarkdownEditor({
   })
   const dimOthers = paragraphFocus && activeSession !== null
   const footnoteDefs = useMemo(() => extractFootnoteDefinitions(value), [value])
-  const docHeadings = useMemo<TocHeading[]>(() => {
-    const headings = extractTocHeadings(value)
-    if (headings.length === 0) return headings
-    let cursor = 0
-    return headings.map((h) => {
-      const matchIdx = blocks.findIndex((b, idx) => {
-        if (idx < cursor) return false
-        const m = /^(#{1,4})\s+(.+?)\s*#*\s*$/.exec(b.raw.trim())
-        return Boolean(m && m[1].length === h.level && m[2].trim() === h.title)
-      })
-      if (matchIdx !== -1) {
-        cursor = matchIdx + 1
-        return { ...h, lineIndex: blocks[matchIdx]!.startLine }
-      }
-      return h
-    })
-  }, [blocks, value])
+  const docHeadings = useMemo(() => resolveLiveDocHeadings(value, blocks), [blocks, value])
 
   const handleToggleTask = useCallback(
     (lineIndex: number, nextChecked: boolean) => {
       closeSession()
-      commitDoc(toggleMarkdownTaskAtLine(value, lineIndex, nextChecked), t('mdx.undo.toggleTask'), `task-${lineIndex}`)
+      const nextDoc = toggleMarkdownTaskAtLine(value, lineIndex, nextChecked)
+      commitDoc(nextDoc, t('mdx.undo.toggleTask'), `task-${lineIndex}`)
+      if (nextDoc !== value) onTaskToggled?.(nextDoc)
     },
-    [closeSession, commitDoc, t, value],
+    [closeSession, commitDoc, onTaskToggled, t, value],
   )
 
+  const replaceFootnoteBlock = useCallback(
+    (block: SourceBlock, nextRaw: string, label: string) => {
+      closeSession()
+      commitDoc(replaceSourceBlock(value, block, nextRaw), label, nextOp())
+    },
+    [closeSession, commitDoc, value],
+  )
   const handleUpdateFootnote = useCallback(
-    (block: SourceBlock, fnIndex: number, next: FootnoteDefinitionItem) => {
-      closeSession()
-      const nextRaw = updateFootnoteInBlock(block.raw, fnIndex, next)
-      commitDoc(replaceSourceBlock(value, block, nextRaw), t('mdx.undo.edit', { n: block.index + 1 }), nextOp())
-    },
-    [closeSession, commitDoc, t, value],
+    (block: SourceBlock, fnIndex: number, next: FootnoteDefinitionItem) =>
+      replaceFootnoteBlock(block, updateFootnoteInBlock(block.raw, fnIndex, next), t('mdx.undo.edit', { n: block.index + 1 })),
+    [replaceFootnoteBlock, t],
   )
-
   const handleAddFootnote = useCallback(
-    (block: SourceBlock, next: FootnoteDefinitionItem) => {
-      closeSession()
-      const nextRaw = addFootnoteToBlock(block.raw, next)
-      commitDoc(replaceSourceBlock(value, block, nextRaw), t('mdx.undo.edit', { n: block.index + 1 }), nextOp())
-    },
-    [closeSession, commitDoc, t, value],
+    (block: SourceBlock, next: FootnoteDefinitionItem) =>
+      replaceFootnoteBlock(block, addFootnoteToBlock(block.raw, next), t('mdx.undo.edit', { n: block.index + 1 })),
+    [replaceFootnoteBlock, t],
   )
-
   const handleDeleteFootnote = useCallback(
-    (block: SourceBlock, fnIndex: number) => {
-      closeSession()
-      const nextRaw = deleteFootnoteFromBlock(block.raw, fnIndex)
-      commitDoc(replaceSourceBlock(value, block, nextRaw), t('mdx.undo.delete'), nextOp())
-    },
-    [closeSession, commitDoc, t, value],
+    (block: SourceBlock, fnIndex: number) =>
+      replaceFootnoteBlock(block, deleteFootnoteFromBlock(block.raw, fnIndex), t('mdx.undo.delete')),
+    [replaceFootnoteBlock, t],
   )
 
   const moveBlock = useCallback(
@@ -209,6 +197,16 @@ export function LiveMarkdownEditor({
   const reorder = useBlockReorder(moveBlock)
 
   const runBlockAction = (index: number, action: BlockAction) => {
+    if (action.type === 'copy') {
+      const raw = blocks[index]?.raw
+      if (raw) {
+        void host.copyText(raw).then(
+          () => pushToast({ tone: 'success', title: t('common.copied') }),
+          () => pushToast({ tone: 'error', title: t('common.actionFailed') }),
+        )
+      }
+      return
+    }
     if (readOnly) return
     closeSession()
     if (action.type === 'insert') return openNewBlock(index)
@@ -243,55 +241,25 @@ export function LiveMarkdownEditor({
 
   const renderActive = (session: EditingSession, testSuffix: string) => {
     const key = `${session.kind}-${session.anchor ?? 'end'}-${session.nonce}-${session.surface}`
-    const onBlur = () => {
-      if (!overlayOpenRef.current) finishIfCurrent(session.nonce)
-    }
+    const onBlur = () => { if (!overlayOpenRef.current) finishIfCurrent(session.nonce) }
     if (session.surface === 'rich') {
       return (
         <LiveRichBlock
-          key={key}
-          draft={session.draft}
-          testSuffix={testSuffix}
-          placeholder={placeholder}
-          readOnly={readOnly}
-          projectAssets={projectAssets}
-          inline={{
-            assetTitleMap,
-            assetMetaMap,
-            footnoteDefinitions: footnoteDefs,
-            onAssetClick,
-            onEntityClick,
-            onTagClick,
-            onVariableClick,
-          }}
-          initialCaret={session.caret}
-          initialLinkIndex={session.linkIndex}
-          surfaceRef={richSurfaceRef}
-          onChange={handleDraftChange}
-          onSplit={handleSplit}
-          onNavigate={navigate}
-          onKeyDown={handleEditorKeyDown}
-          onBlur={onBlur}
-          onToggleSource={toggleSurface}
-          onOverlayChange={trackOverlay}
+          key={key} draft={session.draft} testSuffix={testSuffix} placeholder={placeholder} readOnly={readOnly} projectAssets={projectAssets}
+          inline={{ assetTitleMap, assetMetaMap, footnoteDefinitions: footnoteDefs, onAssetClick, onEntityClick, onTagClick, onVariableClick }}
+          initialCaret={session.caret} initialLinkIndex={session.linkIndex} surfaceRef={richSurfaceRef}
+          onChange={handleDraftChange} onSplit={handleSplit} onNavigate={navigate} onKeyDown={handleEditorKeyDown}
+          onBlur={onBlur} onToggleSource={toggleSurface} onOverlayChange={trackOverlay}
+          onTaskToggled={onTaskToggled ? (nextBlock) => onTaskToggled(sessionDoc(session, blocks, nextBlock)) : undefined}
         />
       )
     }
     return (
       <LiveBlockEditor
-        key={key}
-        draft={session.draft}
-        testSuffix={testSuffix}
-        placeholder={placeholder}
-        readOnly={readOnly}
-        projectAssets={projectAssets}
-        textareaRef={activeTextareaRef}
-        onChange={(next) => handleDraftChange(next)}
-        onKeyDown={handleEditorKeyDown}
-        onBlur={onBlur}
-        onDone={finishEditing}
-        onToggleRich={isRichDraft(session.draft) ? toggleSurface : undefined}
-        onOverlayChange={trackOverlay}
+        key={key} draft={session.draft} testSuffix={testSuffix} placeholder={placeholder} readOnly={readOnly}
+        projectAssets={projectAssets} textareaRef={activeTextareaRef} onChange={(next) => handleDraftChange(next)}
+        onKeyDown={handleEditorKeyDown} onBlur={onBlur} onDone={finishEditing}
+        onToggleRich={isRichDraft(session.draft) ? toggleSurface : undefined} onOverlayChange={trackOverlay}
       />
     )
   }
@@ -300,38 +268,60 @@ export function LiveMarkdownEditor({
   // A new block anchored before the first visible block (list exit on the very first item).
   const newBeforeFirst = activeSession?.kind === 'new' && (activeSession.anchor === -1 || (hiddenFrontmatter && activeSession.anchor === 0))
 
+  const renderNewRow = (session: EditingSession) => (
+    <div className="my-0.5 flex items-start">
+      {!readOnly && <span aria-hidden="true" className="w-11 shrink-0" />}
+      <div className="min-w-0 flex-1">{renderActive(session, 'new')}</div>
+    </div>
+  )
+
   return (
     <div
       ref={externalScrollRef}
       data-testid={testId}
       data-paragraph-focus={dimOthers ? 'true' : undefined}
-      className={`weft-doc min-h-0 flex-1 overflow-y-auto bg-[var(--bg-canvas)] ${className}`}
+      className={`weft-doc min-h-0 flex-1 overflow-y-auto scroll-pb-40 bg-[var(--bg-canvas)] ${className}`}
     >
-      <div className="weft-doc-measure mx-auto w-full max-w-[820px] pt-5 pr-6 pb-28 pl-14">
+      <div className={`weft-doc-measure mx-auto w-full max-w-[820px] pt-5 pr-6 pb-40 ${readOnly ? 'pl-14' : 'pl-3'}`}>
         {visibleBlocks.length === 0 && !activeSession && (
-          <button
-            type="button"
-            disabled={readOnly}
-            data-testid="live-md-empty-prompt"
-            onClick={() => openNewBlock()}
-            className="w-full rounded-[12px] border border-dashed border-[var(--line)] bg-[var(--bg-surface)]/60 px-4 py-8 text-left text-xs leading-relaxed text-[var(--ink-3)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--ink-2)] disabled:cursor-default cursor-text"
-          >
-            {placeholder || mbt('live.emptyHint')}
-          </button>
+          <div className={readOnly ? '' : 'pl-11'}>
+            <button
+              type="button"
+              disabled={readOnly}
+              data-testid="live-md-empty-prompt"
+              onClick={() => openNewBlock()}
+              className="w-full rounded-[12px] border border-dashed border-[var(--line)] bg-[var(--bg-surface)]/60 px-4 py-8 text-left text-xs leading-relaxed text-[var(--ink-3)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--ink-2)] disabled:cursor-default cursor-text"
+            >
+              {placeholder || mbt('live.emptyHint')}
+            </button>
+          </div>
         )}
 
-        <div className="space-y-0.5">
-          {newBeforeFirst && activeSession && renderActive(activeSession, 'new')}
-          {visibleBlocks.map((blk) => {
+        <div>
+          {newBeforeFirst && activeSession && renderNewRow(activeSession)}
+          {visibleBlocks.map((blk, visIdx) => {
             const isEditingThis = activeSession?.kind === 'block' && activeSession.anchor === blk.index
             const drop = reorder.dropAt?.index === blk.index ? reorder.dropAt : null
             return (
               <Fragment key={`blk-${blk.index}`}>
                 {isEditingThis ? (
-                  <div>{renderActive(activeSession, String(blk.index))}</div>
+                  <LiveActiveBlockRow
+                    draft={activeSession.draft}
+                    index={blk.index}
+                    isFirstVisible={visIdx === 0}
+                    readOnly={readOnly}
+                    pinned={frontmatterPinned && blk.index === 0}
+                    canMoveUp={blk.index > (frontmatterPinned ? 1 : 0)}
+                    canMoveDown={blk.index < blocks.length - 1}
+                    onAction={(action) => runBlockAction(blk.index, action)}
+                    handleProps={reorder.handleProps(blk.index)}
+                  >
+                    {renderActive(activeSession, String(blk.index))}
+                  </LiveActiveBlockRow>
                 ) : (
                   <LiveRenderedBlock
                     block={blk}
+                    isFirstVisible={visIdx === 0}
                     readOnly={readOnly}
                     pinned={frontmatterPinned && blk.index === 0}
                     canMoveUp={blk.index > (frontmatterPinned ? 1 : 0)}
@@ -357,24 +347,26 @@ export function LiveMarkdownEditor({
                     onVariableClick={onVariableClick}
                   />
                 )}
-                {activeSession?.kind === 'new' && activeSession.anchor === blk.index && renderActive(activeSession, 'new')}
+                {activeSession?.kind === 'new' && activeSession.anchor === blk.index && renderNewRow(activeSession)}
               </Fragment>
             )
           })}
         </div>
 
-        {activeSession?.kind === 'new' && activeSession.anchor === null && renderActive(activeSession, 'new')}
+        {activeSession?.kind === 'new' && activeSession.anchor === null && renderNewRow(activeSession)}
 
         {!readOnly && activeSession?.kind !== 'new' && (
-          <button
-            type="button"
-            data-testid="live-md-add-block"
-            onClick={() => openNewBlock()}
-            className="mt-4 flex w-full items-center gap-1.5 rounded-[10px] border border-dashed border-transparent px-2.5 py-2 text-xs text-[var(--ink-3)] transition-colors hover:border-[var(--line)] hover:bg-[var(--bg-canvas)]/70 hover:text-[var(--ink-2)] cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>{mbt('live.addBlock')}</span>
-          </button>
+          <div className="pl-11">
+            <button
+              type="button"
+              data-testid="live-md-add-block"
+              onClick={() => openNewBlock()}
+              className="mt-4 flex w-full items-center gap-1.5 rounded-[10px] border border-dashed border-transparent px-2.5 py-2 text-xs text-[var(--ink-3)] transition-colors hover:border-[var(--line)] hover:bg-[var(--bg-canvas)]/70 hover:text-[var(--ink-2)] cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{mbt('live.addBlock')}</span>
+            </button>
+          </div>
         )}
       </div>
     </div>

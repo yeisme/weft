@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react'
 import type { AssetDTO } from '../../api/types.gen'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { ProgressiveBlurScrim } from '../../components/ui/ProgressiveBlurScrim'
 import { useGalleryT } from '../../i18n/m18GalleryCopy'
 import { localizeMediaBadge, useLibraryCraftT } from '../../i18n/libraryCraftCopy'
+import { hasLightboxFilmstrip } from './lightboxLayout'
 import { resolveAssetMediaKind } from './media/mediaKind'
 
 /** Thumbnails shown on each side of the current asset. */
@@ -33,16 +35,25 @@ export function LightboxFilmstrip({ items, currentIndex, onSelect }: LightboxFil
     }
   }, [currentIndex])
 
-  if (currentIndex < 0 || items.length < 2) return null
+  if (!hasLightboxFilmstrip(items.length, currentIndex)) return null
 
   return (
-    <div
-      ref={stripRef}
-      data-testid="lightbox-filmstrip"
-      role="group"
-      aria-label={g('lightbox.filmstrip')}
-      className="absolute inset-x-0 bottom-[68px] z-10 hidden justify-center overflow-hidden px-3 py-1.5 md:flex"
-    >
+    <>
+      <ProgressiveBlurScrim
+        edge="bottom"
+        size={96}
+        tone="backdrop"
+        intensity="normal"
+        testId="lightbox-filmstrip-scrim"
+        className="inset-x-0 bottom-0 z-[8] hidden md:block"
+      />
+      <div
+        ref={stripRef}
+        data-testid="lightbox-filmstrip"
+        role="group"
+        aria-label={g('lightbox.filmstrip')}
+        className="weft-lightbox-filmstrip absolute inset-x-0 bottom-[var(--lightbox-filmstrip-bottom,68px)] z-10 hidden justify-center overflow-hidden px-3 py-1.5 md:flex"
+      >
       <div className="flex shrink-0 items-center gap-1.5">
         {SLOT_OFFSETS.map((offset) => {
           const position = currentIndex + offset
@@ -61,7 +72,7 @@ export function LightboxFilmstrip({ items, currentIndex, onSelect }: LightboxFil
               aria-label={g('lightbox.filmstripItem', { title })}
               title={title}
               onClick={() => onSelect(asset.id)}
-              className={`h-14 w-14 shrink-0 cursor-pointer overflow-hidden rounded-[8px] transition-all duration-[var(--dur-micro)] ease-[var(--ease-spring)] ${
+              className={`at-mat h-14 w-14 shrink-0 cursor-pointer overflow-hidden rounded-[8px] transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-spring)] ${
                 current
                   ? 'ring-2 ring-[var(--signal)] ring-offset-2 ring-offset-[var(--bg-glass-strong)]'
                   : 'opacity-65 hover:opacity-100'
@@ -84,5 +95,6 @@ export function LightboxFilmstrip({ items, currentIndex, onSelect }: LightboxFil
         })}
       </div>
     </div>
+    </>
   )
 }

@@ -4,22 +4,36 @@ import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-
 import { RotateCcw, X } from 'lucide-react'
 import { getAuthStatus } from '../api/endpoints/auth'
 import { Button } from '../components/ui/Button'
+import { ProgressiveBlurScrim } from '../components/ui/ProgressiveBlurScrim'
+import { usePointerMotion } from '../components/ui/usePointerMotion'
 import { useDockStack } from '../components/ui/useDockStack'
+import { AgentDraftProvider } from '../features/ai/AgentDraftProvider'
 import { AuthModal } from '../features/auth/AuthModal'
 import { host } from '../host'
 import { useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
 import { AuthUnlockModal } from './AuthUnlockModal'
+import { InspectorProvider } from './InspectorSelection'
 import { LeftDrawerHost } from './LeftDrawerHost'
 import { MobileShellChrome } from './MobileShellChrome'
 import { RightDrawerHost } from './RightDrawerHost'
 import { TopQueryBar } from './TopQueryBar'
-import { parseLibraryUrlParams } from './router'
+import {
+  formatShortcutCombo,
+  syncDocumentPlatformAttributes,
+  usePlatformInfo,
+} from './platform'
+import { hasRightDetailsPanel, parseLibraryUrlParams } from './router'
 import { useGlobalUndoRedo } from './useGlobalUndoRedo'
 import { useIsMobile } from './useIsMobile'
+import './desktopChrome.css'
+import './studioMotion.css'
 
 const AudioRuntime = lazy(() => import('./AudioRuntime').then((m) => ({ default: m.AudioRuntime })))
+const AssetComparisonDialog = lazy(() =>
+  import('../features/ai/AssetComparisonDialog').then(m => ({ default: m.AssetComparisonDialog })),
+)
 const QuickCaptureModal = lazy(() =>
   import('../features/vault/QuickCaptureModal').then((m) => ({ default: m.QuickCaptureModal })),
 )
@@ -38,8 +52,17 @@ const ShortcutsModal = lazy(() =>
 const FloatingAgentBar = lazy(() =>
   import('../features/ai/FloatingAgentBar').then((m) => ({ default: m.FloatingAgentBar })),
 )
+const CompanionPairingListener = lazy(() =>
+  import('../features/sync/CompanionPairingModal').then((m) => ({
+    default: m.CompanionPairingListener,
+  })),
+)
 
 export function AppShell() {
+  return <AgentDraftProvider><InspectorProvider><StudioShell /></InspectorProvider></AgentDraftProvider>
+}
+
+function StudioShell() {
   const { t } = useI18n()
   const navigate = useNavigate()
   const location = useLocation()
@@ -54,6 +77,7 @@ export function AppShell() {
   const rightDrawerPeeking = useUIStore((s) => s.rightDrawerPeeking)
   const inspectorTab = useUIStore((s) => s.inspectorTab)
   const zenMode = useUIStore((s) => s.zenMode)
+  const comparisonChoices = useUIStore(s => s.comparisonChoices)
   const captureModalOpen = useUIStore((s) => s.captureModalOpen)
   const quickCreateOpen = useUIStore((s) => s.quickCreateOpen)
   const smartFolderModalOpen = useUIStore((s) => s.smartFolderModal.open)
@@ -69,7 +93,7 @@ export function AppShell() {
   const setAuthLocked = useUIStore((s) => s.setAuthLocked)
 
   const rightAgentDrawerVisible =
-    inspectorTab === 'ai' &&
+    (inspectorTab === 'ai' || !hasRightDetailsPanel(location.pathname)) &&
     ((rightDrawerMode === 'pinned' && inspectorOpen) || rightDrawerPeeking)
 
   const authQuery = useQuery({
@@ -79,6 +103,9 @@ export function AppShell() {
     retry: false,
   })
 
+  const reducedMotion = useUIStore((s) => s.reducedMotion)
+  usePointerMotion(reducedMotion)
+  const platform = usePlatformInfo()
   const isMobile = useIsMobile()
   const dockStack = useDockStack({
     stageRef,
@@ -97,6 +124,10 @@ export function AppShell() {
   }, [authQuery.data, setAuthLocked, setDaemonReadonly])
 
   useEffect(() => {
+    syncDocumentPlatformAttributes(platform)
+  }, [platform])
+
+  useEffect(() => {
     const off = host.onHostEvent((evt) => {
       if (evt.type === 'capsule.handoff' && evt.route) {
         navigate(evt.route)
@@ -106,18 +137,25 @@ export function AppShell() {
   }, [navigate])
 
   const shellClass = isMobile
-    ? 'flex h-dvh w-screen overflow-hidden bg-[var(--bg-shell)] pb-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)] text-[var(--ink)]'
-    : 'flex h-screen w-screen gap-2.5 overflow-hidden bg-[var(--bg-shell)] p-2.5 text-[var(--ink)]'
+    ? 'flex h-dvh w-screen overflow-hidden bg-[var(--bg-shell)] pb-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] text-[var(--ink)]'
+    : 'flex h-screen w-screen gap-0 overflow-hidden bg-[var(--bg-shell)] p-0 text-[var(--ink)]'
   const rightDrawer = <RightDrawerHost isLibraryRoute={isLibraryRoute} urlParams={urlParams} />
 
   return (
-    <div data-testid="weft-shell" className={shellClass}>
+    <div data-testid="weft-shell" data-weft-shell="" className={shellClass}>
+      {platform.isDesktop && !isMobile && !zenMode && (
+        <div
+          aria-hidden="true"
+          data-testid="desktop-top-drag-strip"
+          className="weft-desktop-top-drag weft-titlebar-drag"
+        />
+      )}
       {!isMobile && !zenMode && <LeftDrawerHost />}
 
       <div
         ref={stageRef}
         data-testid="weft-center-stage"
-        className="weft-stage relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-stage,16px)]"
+        className="weft-stage at-sheet relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-none"
       >
         {!zenMode && <TopQueryBar searchInputRef={searchInputRef} />}
 
@@ -135,7 +173,9 @@ export function AppShell() {
                 onClick={() => void handleUndo()}
               >
                 <RotateCcw className="h-3 w-3" />
-                <span>{t('common.undo')} ⌘Z</span>
+                <span>
+                  {t('common.undo')} {formatShortcutCombo(['mod', 'Z'], platform.platform)}
+                </span>
               </Button>
               <button
                 type="button"
@@ -149,14 +189,34 @@ export function AppShell() {
           </div>
         )}
 
-        <main className="min-h-0 flex-1 overflow-hidden">
+        <main className="relative min-h-0 flex-1 overflow-hidden">
+          {!zenMode && (
+            <ProgressiveBlurScrim
+              edge="top"
+              size={8}
+              tone="canvas"
+              intensity="subtle"
+              testId="top-bar-blur-scrim"
+              className="inset-x-0 top-0 z-[5]"
+            />
+          )}
           <Outlet />
         </main>
 
         {dockStack.agentBar.visible && (
-          <Suspense fallback={null}>
-            <FloatingAgentBar activeQuery={urlParams.q} />
-          </Suspense>
+          <>
+            <ProgressiveBlurScrim
+              edge="bottom"
+              size={76}
+              tone="canvas"
+              intensity="normal"
+              testId="bottom-agent-blur-scrim"
+              className="inset-x-0 bottom-0 z-[35]"
+            />
+            <Suspense fallback={null}>
+              <FloatingAgentBar activeQuery={urlParams.q} />
+            </Suspense>
+          </>
         )}
         <Suspense fallback={null}>
           <AudioRuntime
@@ -167,20 +227,25 @@ export function AppShell() {
       </div>
 
       {!isMobile && !zenMode && rightDrawer}
-      {isMobile && rightAgentDrawerVisible && (
+      {isMobile && !zenMode && inspectorOpen && rightDrawerMode === 'pinned' && (
         <div
           data-testid="mobile-right-drawer"
           onClick={(e) => {
             if (e.target === e.currentTarget) setRightDrawerMode('collapsed')
           }}
-          className="fixed inset-0 z-[70] flex justify-end bg-black/35 py-[env(safe-area-inset-top)] pr-1"
+          className="fixed inset-0 z-[70] flex justify-end bg-black/35 backdrop-blur-[6px] pb-[env(safe-area-inset-bottom)] pl-3 pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)]"
         >
-          {rightDrawer}
+          <div className="h-full w-full max-w-[94vw] overflow-hidden rounded-l-2xl shadow-[var(--shadow-float)]">
+            {rightDrawer}
+          </div>
         </div>
       )}
 
       {isMobile && <MobileShellChrome />}
 
+      {comparisonChoices && <Suspense fallback={null}>
+        <AssetComparisonDialog initial={comparisonChoices} />
+      </Suspense>}
       {captureModalOpen && (
         <Suspense fallback={null}>
           <QuickCaptureModal />
@@ -209,6 +274,9 @@ export function AppShell() {
 
       <AuthModal />
       <AuthUnlockModal />
+      <Suspense fallback={null}>
+        <CompanionPairingListener />
+      </Suspense>
     </div>
   )
 }

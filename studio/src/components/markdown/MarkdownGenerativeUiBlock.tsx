@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { AppWindow, Code2, Eye, LayoutDashboard, Maximize2, Minimize2 } from 'lucide-react'
+import { useI18n } from '../../i18n'
 import { useEmbedsT } from '../../i18n/m19EmbedsCopy'
 import { UiSpecView } from './GenerativeUiParts'
 import { parseWeftUi, specHasContent } from './generativeUiSpec'
@@ -15,11 +16,15 @@ export const isGenerativeFence = (language: string): language is GenerativeFence
 /** A ```weft-ui fence: declarative JSON drawn with native, theme-token components (no script, no HTML). */
 function WeftUiCard({ code }: { code: string }) {
   const et = useEmbedsT()
+  const { locale } = useI18n()
   const parsed = useMemo(() => parseWeftUi(code), [code])
   const [showSource, setShowSource] = useState(false)
 
   const specs = parsed.ok ? parsed.specs.filter(specHasContent) : []
   const drawable = specs.length > 0
+  const badge = specs.length === 1 && specs[0].kind === 'asset-compare'
+    ? (locale === 'zh-CN' ? `${specs[0].items.length} 项素材` : `${specs[0].items.length} assets`)
+    : et('ui.badge')
   // A fence that is still streaming in is not an error: stay quiet until it parses.
   const streaming = !parsed.ok && parsed.reason === 'json' && !/[}\]]\s*$/.test(code.trim())
   const note = !parsed.ok
@@ -27,7 +32,9 @@ function WeftUiCard({ code }: { code: string }) {
       ? et('ui.streaming')
       : parsed.reason === 'unsupported'
         ? et('ui.unknown', { kind: parsed.kind || '?' })
-        : et('ui.invalid')
+        : parsed.reason === 'invalid'
+          ? locale === 'zh-CN' ? '素材对照数据无效，已显示源码。' : 'Invalid asset comparison data. Showing source.'
+          : et('ui.invalid')
     : drawable
       ? null
       : et('ui.empty')
@@ -35,9 +42,9 @@ function WeftUiCard({ code }: { code: string }) {
   return (
     <EmbedFrame
       testId="weft-ui-block"
-      label={et('ui.badge')}
+      label={badge}
       icon={<LayoutDashboard className="h-3 w-3" />}
-      badge={et('ui.badge')}
+      badge={badge}
       actions={
         <EmbedAction
           testId="weft-ui-toggle-source"

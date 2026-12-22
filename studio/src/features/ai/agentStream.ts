@@ -16,7 +16,9 @@ export interface StreamStep {
   durationMs?: number
   outputPreview?: string
 }
+export type TurnExecution = Pick<AgentMessageDTO, 'agent_id' | 'provider_id' | 'model' | 'provider_mode'>
 export interface StreamTurn {
+  execution?: TurnExecution
   status: string
   steps: StreamStep[]
   text: string
@@ -28,13 +30,13 @@ export interface StreamTurn {
   error?: string
 }
 
-interface SessionStream {
+export interface SessionStream {
   turns: StreamTurn[]
   queued: number
   queueRevision: number
 }
 const empty: SessionStream = { turns: [], queued: 0, queueRevision: 0 }
-const streamKey = (sessionId: string | null) => ['agentStream', sessionId] as const
+export const streamKey = (sessionId: string | null) => ['agentStream', sessionId] as const
 
 export function readStream(qc: QueryClient, sid: string) {
   return qc.getQueryData<SessionStream>(streamKey(sid)) ?? empty
@@ -99,7 +101,7 @@ function mergeChunk(turn: StreamTurn, event: AgentChunkEventDTO): StreamTurn {
   return next
 }
 
-export function recordAgentEvent(qc: QueryClient, event: AgentChunkEventDTO | AgentStatusEventDTO) {
+export function recordAgentEvent(qc: QueryClient, event: (AgentChunkEventDTO | AgentStatusEventDTO) & TurnExecution & { run_id?: string }) {
   const sid = event.session_id
   if (!sid) return
   const current = readStream(qc, sid)
@@ -110,6 +112,14 @@ export function recordAgentEvent(qc: QueryClient, event: AgentChunkEventDTO | Ag
   const base = newTurn ? freshTurn(qc, sid) : previous
   const turn = isStatus ? { ...base, messageId: event.message_id || base.messageId, error: event.error || base.error } : mergeChunk(base, event)
   turn.status = status
+  turn.runId = event.run_id || base.runId
+  const previousTarget = event.run_id && event.run_id !== base.runId ? undefined : base.execution
+  turn.execution = {
+    agent_id: event.agent_id ?? previousTarget?.agent_id,
+    provider_id: event.provider_id ?? previousTarget?.provider_id,
+    model: event.model ?? previousTarget?.model,
+    provider_mode: event.provider_mode ?? previousTarget?.provider_mode,
+  }
   if (status === 'completed') turn.steps = turn.steps.map((s) => ({ ...s, done: true }))
   const remaining = isStatus ? event.queued_count : undefined
   const queued = remaining ?? (newTurn ? Math.max(0, current.queued - 1) : current.queued)
@@ -193,7 +203,7 @@ export function threadMessages(messages: AgentMessageDTO[], turns: StreamTurn[],
       proposals.set(p.id, proposals.get(p.id)?.applied ? { ...p, applied: true } : p)
     }
     const msg = {
-      ...saved, content_markdown: live && turn.text ? turn.text : saved.content_markdown || turn.text,
+      ...turn.execution, ...saved, content_markdown: live && turn.text ? turn.text : saved.content_markdown || turn.text,
       run_id: saved.run_id || turn.runId, proposals: [...proposals.values()],
     }
     return { msg, turn }
@@ -205,7 +215,7 @@ export function threadMessages(messages: AgentMessageDTO[], turns: StreamTurn[],
     if (turn.status === 'completed' && !turn.steps.length && !turn.text && !turn.proposals.length) return
     visible.push({ turn, msg: {
       id: turn.messageId ?? `stream-${sid}-${index}`, session_id: sid,
-      role: 'assistant', content_markdown: turn.text, proposals: turn.proposals, run_id: turn.runId, created_at: '',
+      ...turn.execution, role: 'assistant', content_markdown: turn.text, proposals: turn.proposals, run_id: turn.runId, created_at: '',
     } })
   })
   return visible

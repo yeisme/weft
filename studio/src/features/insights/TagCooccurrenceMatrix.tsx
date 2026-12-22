@@ -126,7 +126,7 @@ export function TagCooccurrenceMatrix({ pairs, onSelectPair }: TagCooccurrenceMa
   return (
     <div
       data-testid="insights-cooccurrence-matrix"
-      className="weft-card flex flex-col rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
+      className="insights-ledger at-paper insights-chart-animate weft-card flex flex-col rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-xs font-semibold text-[var(--ink)]">{ct('charts.cooccurrenceTitle')}</h3>
@@ -222,7 +222,7 @@ export function TagCooccurrenceMatrix({ pairs, onSelectPair }: TagCooccurrenceMa
                       onClick={() => {
                         if (count > 0) onSelectPair(row, col)
                       }}
-                      className={`flex h-7 items-center justify-center rounded-[6px] border font-mono text-[10px] tabular-nums transition-all duration-[var(--dur-micro)] ${
+                      className={`flex h-7 items-center justify-center rounded-[6px] border font-mono text-[10px] tabular-nums transition-transform duration-[var(--dur-micro)] ease-[var(--ease-spring)] ${
                         isSelf
                           ? 'border-transparent bg-[var(--bg-well)]'
                           : count > 0

@@ -30,10 +30,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     if (!this.state.error) return this.props.children
     return (
       <div className="flex h-full min-h-[320px] items-center justify-center bg-[var(--bg-canvas)] p-6">
-        <div className="w-full max-w-md rounded-[8px] border border-[var(--danger-border)] bg-[var(--bg-surface)] p-5">
+        <div className="at-paper at-fold w-full max-w-md rounded-[8px] border border-[var(--danger-border)] bg-[var(--bg-surface)] p-5">
           <div className="flex items-center gap-2 text-[var(--danger)]">
             <AlertTriangle className="h-4 w-4 shrink-0" />
-            <h1 className="text-sm font-semibold">{translate('errorBoundary.title')}</h1>
+            <h1 className="at-title text-sm font-semibold">{translate('errorBoundary.title')}</h1>
           </div>
           <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-2)]">
             {translate('errorBoundary.body')}

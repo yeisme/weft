@@ -1,3 +1,4 @@
+import { CanvasRetryNotice } from './CanvasRetryNotice'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ResearchDigestDTO } from '../../api/endpoints/research'
 import type { TaskDTO } from '../../api/endpoints/tasks'
@@ -7,6 +8,7 @@ import { ContextMenu } from '../../components/ui/ContextMenu'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { clampCanvasZoom, type CanvasEdgeRouting } from './canvasHelpers'
 import { canvasGridStyle } from './canvasGridStyle'
+import { CanvasNodeDetail } from './TaskDetailCanvasNode'
 import { CanvasChrome } from './CanvasChrome'
 import { CanvasMountAssetModal } from './CanvasMountAssetModal'
 import { CanvasSearchOverlay } from './CanvasSearchOverlay'
@@ -19,9 +21,14 @@ import { useCanvasProjectExport } from './useCanvasProjectExport'
 import { useCanvasStageActions } from './useCanvasStageActions'
 import { useSpatialCanvasController } from './useSpatialCanvasController'
 import { useSpatialCanvasExtras } from './useSpatialCanvasExtras'
-import { useSpatialCanvasInteractions } from './useSpatialCanvasInteractions'
+import {
+  useSpatialCanvasInteractions,
+  type CanvasInteractionMode,
+} from './useSpatialCanvasInteractions'
 
 export interface SpatialCanvasProps {
+  taskDetailOpen?: boolean
+  onClearTaskDetail?: () => void
   boardId?: string
   boardTitle?: string
   focusNodeId?: string | null
@@ -43,6 +50,8 @@ export interface SpatialCanvasProps {
 }
 
 export function SpatialCanvas({
+  taskDetailOpen,
+  onClearTaskDetail,
   boardId = 'default',
   boardTitle,
   focusNodeId = null,
@@ -65,6 +74,7 @@ export function SpatialCanvas({
   const { st } = useM13SpatialT()
   const stageRef = useRef<HTMLDivElement>(null)
   const [snapToGrid, setSnapToGrid] = useState(true)
+  const [interactionMode, setInteractionMode] = useState<CanvasInteractionMode>('pan')
   const [edgeRouting, setEdgeRouting] = useState<CanvasEdgeRouting>('bezier')
   const [mountModalAt, setMountModalAt] = useState<{ x: number; y: number } | null>(null)
 
@@ -74,8 +84,8 @@ export function SpatialCanvas({
   })
 
   useEffect(() => {
-    onBoardNodeCountChange?.(ctrl.nodes.length)
-  }, [ctrl.nodes.length, onBoardNodeCountChange])
+    if (!ctrl.loadFailed && !ctrl.isLoading) onBoardNodeCountChange?.(ctrl.nodes.length)
+  }, [ctrl.loadFailed, ctrl.isLoading, ctrl.nodes.length, onBoardNodeCountChange])
 
   useEffect(() => {
     onHydratingChange?.(ctrl.isHydrating)
@@ -95,10 +105,21 @@ export function SpatialCanvas({
     focusNodeId,
     readOnly,
     snapToGrid,
+    interactionMode,
     applyLocalNodes: ctrl.applyLocalNodes,
     commitGeometryMove: ctrl.commitGeometryMove,
     addEdge: ctrl.addEdge,
   })
+
+  const singleNode = inter.selectedIds.size === 1 ? nodesById.get([...inter.selectedIds][0]) : undefined
+  const openSelection = (target: EventTarget) => {
+    if (!(target instanceof Element) || target.closest('button, input, textarea, a, [contenteditable]')) return
+    const id = target.closest<HTMLElement>('[data-node-id]')?.dataset.nodeId
+    if (!singleNode || singleNode.id !== id) return
+    const task = singleNode.kind === 'task' && singleNode.ref_id && tasksById.get(singleNode.ref_id)
+    if (task) onOpenTask(task)
+    else if (taskDetailOpen) onClearTaskDetail?.()
+  }
 
   const creators = useCanvasNodeCreators(ctrl.addNode, ctrl.addTaskNodeAt)
 
@@ -209,8 +230,14 @@ export function SpatialCanvas({
     inter.setViewport((p) => ({ ...p, zoom: clampCanvasZoom(p.zoom + delta) }))
 
   return (
+    <>
+    {!taskDetailOpen && singleNode && singleNode.kind !== 'task' && (
+      <CanvasNodeDetail key={singleNode.id} node={singleNode} onClose={() => inter.setSelectedIds(new Set())} />
+    )}
     <div
       ref={stageRef}
+      onClick={(e) => { if (!e.shiftKey && e.detail <= 1) openSelection(e.target) }}
+      onKeyDown={(e) => { if (e.key === 'Enter') openSelection(e.target) }}
       data-testid="spatial-canvas"
       data-board-id={boardId}
       data-snap-to-grid={snapToGrid ? 'true' : undefined}
@@ -221,10 +248,15 @@ export function SpatialCanvas({
       onDoubleClick={extras.handleStageDoubleClick}
       onContextMenu={actions.openStageContextMenu}
       style={canvasGridStyle(inter.viewport)}
-      className={`weft-paper relative h-full min-h-[480px] w-full flex-1 overflow-hidden bg-[var(--bg-canvas)] ${
-        inter.spacePressed ? 'cursor-grab' : 'cursor-default'
+      className={`group/stage weft-paper relative h-full min-h-[480px] w-full flex-1 overflow-hidden bg-[var(--bg-canvas)] ${
+        inter.isPanning
+          ? 'cursor-grabbing'
+          : inter.spacePressed || interactionMode === 'pan'
+            ? 'cursor-grab'
+            : 'cursor-default'
       }`}
     >
+      <CanvasRetryNotice ctrl={ctrl} readOnly={readOnly} tasksById={tasksById} />
       <CanvasWorldLayer
         nodes={ctrl.nodes}
         edges={ctrl.edges}
@@ -253,7 +285,7 @@ export function SpatialCanvas({
 
       <CanvasStageOverlay
         isHydrating={ctrl.isHydrating}
-        showEmpty={!ctrl.isLoading && !ctrl.isHydrating && ctrl.nodes.length === 0}
+        showEmpty={!ctrl.loadFailed && !ctrl.pendingMounts.length && !ctrl.isLoading && !ctrl.isHydrating && ctrl.nodes.length === 0}
         hydratingLabel={st('canvas.boardHydrating')}
         emptyTitle={st('canvas.emptyTitle')}
         emptyHint={st('canvas.emptyHint')}
@@ -294,6 +326,7 @@ export function SpatialCanvas({
           edges: ctrl.edges,
           edgeRouting,
           snapToGrid,
+          interactionMode,
           searchOpen: extras.searchOpen,
           isAutoLayouting: ctrl.isAutoLayouting,
           canUndo: ctrl.canUndo,
@@ -311,6 +344,8 @@ export function SpatialCanvas({
             creators.createFrameAt(c.x - 90, c.y - 60)
           },
           onOpenMountAsset: () => setMountModalAt(inter.getCenterWorld()),
+          onToggleInteractionMode: () =>
+            setInteractionMode((m) => (m === 'pan' ? 'select' : 'pan')),
           onToggleSnap: () => setSnapToGrid((v) => !v),
           onToggleSearch: () => extras.setSearchOpen((v) => !v),
           onAutoLayout: extras.handleAutoLayout,
@@ -354,5 +389,6 @@ export function SpatialCanvas({
         onClose={() => setMountModalAt(null)}
       />
     </div>
+    </>
   )
 }

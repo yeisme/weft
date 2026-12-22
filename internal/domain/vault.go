@@ -234,6 +234,7 @@ type Collection struct {
 	ID        string           `json:"id"`
 	Kind      CollectionKind   `json:"kind"`
 	Name      string           `json:"name"`
+	ParentID  string           `json:"parent_id,omitempty"`
 	QueryExpr string           `json:"query_expr,omitempty"`
 	Icon      string           `json:"icon,omitempty"`
 	Color     string           `json:"color,omitempty"`

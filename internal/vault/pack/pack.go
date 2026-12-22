@@ -41,6 +41,7 @@ type Manifest struct {
 	Collections  []domain.Collection         `json:"collections,omitempty"`
 	Blobs        []domain.BlobMeta           `json:"blobs,omitempty"`
 	Assets       []domain.Asset              `json:"assets"`
+	Regions      []domain.AssetRegion        `json:"regions,omitempty"`
 	Translations []domain.ContentTranslation `json:"translations,omitempty"`
 }
 
@@ -193,7 +194,27 @@ func (p *Packer) ExportToWriter(ctx context.Context, w io.Writer, opts ExportOpt
 		}
 		return translations[i].Locale < translations[j].Locale
 	})
-	manifest := Manifest{Schema: SchemaVersion, ExportedAt: time.Now().UTC().Truncate(time.Second), Projects: projects, Collections: collections, Blobs: blobs, Assets: assets, Translations: translations}
+	var regions []domain.AssetRegion
+	if regMap, err := p.store.ListAssetRegionsBatch(ctx, assetIDs); err == nil {
+		for _, aid := range assetIDs {
+			for _, rg := range regMap[aid] {
+				rg.Label = domain.RedactSensitiveText(rg.Label)
+				rg.Note = domain.RedactSensitiveText(rg.Note)
+				rg.LinkedRef = sanitizePackRegionLinkedRef(rg.LinkedRef, assetIDSet)
+				regions = append(regions, rg)
+			}
+		}
+	}
+	sort.Slice(regions, func(i, j int) bool {
+		if regions[i].AssetID != regions[j].AssetID {
+			return regions[i].AssetID < regions[j].AssetID
+		}
+		if !regions[i].CreatedAt.Equal(regions[j].CreatedAt) {
+			return regions[i].CreatedAt.Before(regions[j].CreatedAt)
+		}
+		return regions[i].ID < regions[j].ID
+	})
+	manifest := Manifest{Schema: SchemaVersion, ExportedAt: time.Now().UTC().Truncate(time.Second), Projects: projects, Collections: collections, Blobs: blobs, Assets: assets, Regions: regions, Translations: translations}
 	if err := domain.ValidatePublicData(manifest); err != nil {
 		return ExportResult{}, err
 	}
@@ -401,6 +422,29 @@ func (p *Packer) ImportFromReaderAt(ctx context.Context, r io.ReaderAt, size int
 		res.CollectionsImported, res.ProjectsImported, res.TranslationsImported = len(manifest.Collections), len(manifest.Projects), len(manifest.Translations)
 		return res, nil
 	}
+	if len(manifest.Regions) > 0 {
+		existingByAsset := make(map[string][]domain.AssetRegion)
+		for _, rg := range manifest.Regions {
+			mappedAssetID := res.AssetIDMap[rg.AssetID]
+			if mappedAssetID == "" {
+				continue
+			}
+			existing, loaded := existingByAsset[mappedAssetID]
+			if !loaded {
+				existing, _ = p.store.ListAssetRegions(ctx, mappedAssetID)
+				existingByAsset[mappedAssetID] = existing
+			}
+			rg.AssetID = mappedAssetID
+			rg.LinkedRef = rewritePackRegionLinkedRef(rg.LinkedRef, res.AssetIDMap)
+			if hasEquivalentRegion(existing, rg) {
+				continue
+			}
+			rg.ID = store.NewAssetRegionID()
+			if created, err := p.store.CreateAssetRegion(ctx, rg); err == nil {
+				existingByAsset[mappedAssetID] = append(existingByAsset[mappedAssetID], created)
+			}
+		}
+	}
 	for _, col := range manifest.Collections {
 		col.ID = store.NewCollectionID()
 		if created, err := p.store.CreateCollection(ctx, col); err == nil {
@@ -550,6 +594,47 @@ func (p *Packer) collectEntities(ctx context.Context, opts ExportOptions) ([]dom
 		col.ItemCount -= before - len(col.Items)
 	}
 	return eligible, collections, projects, skipped, nil
+}
+
+func sanitizePackRegionLinkedRef(raw string, includedAssets map[string]bool) string {
+	s := strings.TrimSpace(domain.RedactSensitiveText(raw))
+	if s == "" || !strings.HasPrefix(s, "weft://") {
+		return ""
+	}
+	if strings.HasPrefix(s, domain.AssetRefPrefix) {
+		rest := strings.TrimPrefix(s, domain.AssetRefPrefix)
+		assetID, _, _ := strings.Cut(rest, "#")
+		if !includedAssets[assetID] {
+			return ""
+		}
+	}
+	return s
+}
+
+func rewritePackRegionLinkedRef(raw string, assetIDMap map[string]string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" || !strings.HasPrefix(s, "weft://") {
+		return ""
+	}
+	if strings.HasPrefix(s, domain.AssetRefPrefix) {
+		rest := strings.TrimPrefix(s, domain.AssetRefPrefix)
+		assetID, _, _ := strings.Cut(rest, "#")
+		mapped := assetIDMap[assetID]
+		if mapped == "" {
+			return ""
+		}
+		return domain.AssetRefPrefix + mapped
+	}
+	return s
+}
+
+func hasEquivalentRegion(existing []domain.AssetRegion, cand domain.AssetRegion) bool {
+	for _, e := range existing {
+		if e.Kind == cand.Kind && e.X == cand.X && e.Y == cand.Y && e.W == cand.W && e.H == cand.H && e.Label == cand.Label && e.Note == cand.Note && e.ColorHex == cand.ColorHex {
+			return true
+		}
+	}
+	return false
 }
 
 var packHints = map[string]string{"text/markdown": "asset.md", "text/html": "asset.html", "application/json": "asset.json", "text/plain": "asset.txt", "image/svg+xml": "asset.svg"}

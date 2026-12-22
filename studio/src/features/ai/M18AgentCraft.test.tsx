@@ -161,7 +161,8 @@ describe('M18 Lane 6 Agent Craft, Proposal Diff & Shortcuts Overlay', () => {
 
     const wrap = screen.getByTestId('agent-starter-prompts')
     expect(wrap.querySelectorAll('button')).toHaveLength(3)
-    expect(screen.getByTestId('agent-starter-prompt-0')).toHaveTextContent('提炼当前选中素材的核心灵感')
+    expect(wrap.textContent).not.toMatch(/\b0[123]\b/)
+    expect(screen.getByTestId('agent-starter-prompt-0')).toHaveTextContent('提炼视觉特征')
 
     setStudioLocale('en')
     rerender(
@@ -170,7 +171,7 @@ describe('M18 Lane 6 Agent Craft, Proposal Diff & Shortcuts Overlay', () => {
       </QueryClientProvider>,
     )
     const chip0 = screen.getByTestId('agent-starter-prompt-0')
-    expect(chip0).toHaveTextContent('Distill key insights from selection')
+    expect(chip0).toHaveTextContent('Distill visual traits')
     fireEvent.click(chip0)
 
     const input = screen.getByTestId('drawer-thread-input')

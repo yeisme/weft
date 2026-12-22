@@ -62,9 +62,10 @@ export function TagRow({
     <div
       data-testid={`tag-row-${tag.key}`}
       data-count={tag.count}
-      className="grid grid-cols-[minmax(0,1.5fr)_160px_80px_196px] items-center gap-3 px-3.5 py-2.5 text-xs transition-colors duration-[var(--dur-micro)] hover:bg-[var(--bg-hover)]"
+      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-3.5 py-2.5 text-xs transition-colors duration-[var(--dur-micro)] hover:bg-[var(--bg-hover)] @min-[640px]:grid-cols-[minmax(0,1.5fr)_160px_80px_196px]"
     >
-      <div className="min-w-0">
+      {/* Below ~640px of table width the row stacks: name | count on top, group | actions beneath. */}
+      <div className="col-start-1 row-start-1 min-w-0 @min-[640px]:col-auto @min-[640px]:row-auto">
         {mode === 'rename' ? (
           <div className="flex items-center gap-1">
             <input
@@ -159,7 +160,7 @@ export function TagRow({
         )}
       </div>
 
-      <div>
+      <div className="col-start-1 row-start-2 min-w-0 max-w-[200px] @min-[640px]:col-auto @min-[640px]:row-auto @min-[640px]:max-w-none">
         <CustomSelect
           value={tag.group_id ?? ''}
           disabled={readOnly}
@@ -170,11 +171,11 @@ export function TagRow({
         />
       </div>
 
-      <div className="text-right font-mono text-[11px] tabular-nums text-[var(--ink-2)]">
+      <div className="col-start-2 row-start-1 text-right font-mono text-[11px] tabular-nums text-[var(--ink-2)] @min-[640px]:col-auto @min-[640px]:row-auto">
         {tag.count}
       </div>
 
-      <div className="flex items-center justify-end gap-1">
+      <div className="col-start-2 row-start-2 flex items-center justify-end gap-1 @min-[640px]:col-auto @min-[640px]:row-auto">
         <button
           type="button"
           title={ct('tags.filterTag')}

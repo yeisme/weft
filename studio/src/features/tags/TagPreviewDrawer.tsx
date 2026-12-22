@@ -25,6 +25,7 @@ import { TagPalettePicker } from './TagPalettePicker'
 
 export interface TagPreviewDrawerProps {
   tag: TagWithPreviewDTO
+  embedded?: boolean
   groupName?: string
   groupColor?: string
   readOnly: boolean
@@ -73,7 +74,7 @@ function DrawerAssetThumb({ asset }: { asset: AssetDTO }) {
 }
 
 export function TagPreviewDrawer({
-  tag, groupName, groupColor, readOnly, onClose, onOpenLibrary,
+  tag, embedded, groupName, groupColor, readOnly, onClose, onOpenLibrary,
   onOpenAssetLightbox, onTogglePin, onChangeColor, onRename, onMerge, onDelete,
 }: TagPreviewDrawerProps) {
   const { t } = useI18n()
@@ -85,6 +86,7 @@ export function TagPreviewDrawer({
   const [draft, setDraft] = useState('')
 
   useEffect(() => {
+    if (embedded) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (mode !== 'idle') setMode('idle')
@@ -93,7 +95,7 @@ export function TagPreviewDrawer({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [mode, onClose])
+  }, [embedded, mode, onClose])
 
   const queryParams = { q: `tag:${tag.key}`, limit: 24 }
   const assetsQuery = useQuery({
@@ -131,16 +133,23 @@ export function TagPreviewDrawer({
 
   return (
     <>
-      <button
+      {!embedded && <button
         type="button"
         aria-label={lct('tags.drawerClose')}
         onClick={onClose}
         className="absolute inset-0 z-20 bg-black/12 backdrop-blur-[1px] cursor-default"
-      />
+      />}
       <aside
         data-testid="tag-preview-drawer"
         aria-label={`#${tag.key}`}
-        className="weft-glass-float absolute inset-y-3 right-3 z-30 flex w-[416px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-[18px]"
+        onKeyDown={e => {
+          if (embedded && e.key === 'Escape' && !e.defaultPrevented) {
+            e.preventDefault()
+            if (mode !== 'idle') setMode('idle')
+            else onClose()
+          }
+        }}
+        className={embedded ? 'flex h-full min-w-0 flex-col overflow-y-auto' : "weft-glass-float absolute inset-y-3 right-3 z-30 flex w-[416px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-[18px]"}
       >
         <div className="shrink-0 border-b border-[var(--line)] px-4 pt-4 pb-3">
           <div className="flex items-start justify-between gap-2">
@@ -172,7 +181,7 @@ export function TagPreviewDrawer({
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
-            <Button size="xs" variant="primary" data-testid="tag-drawer-open-library" onClick={onOpenLibrary}>
+            <Button size="xs" variant="primary" className={embedded ? 'w-full' : ''} data-testid="tag-drawer-open-library" onClick={onOpenLibrary}>
               <span>{lct('tags.openFullLibrary')}</span>
               <ArrowUpRight className="h-3 w-3" />
             </Button>
@@ -303,7 +312,7 @@ export function TagPreviewDrawer({
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenAssetLightbox(asset) }
                       }}
-                      className="group flex items-center gap-3 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)]/92 p-2.5 text-left transition-all hover:border-[var(--line-strong)] hover:shadow-xs cursor-pointer"
+                      className="group flex items-center gap-3 rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)]/92 p-2.5 text-left hover:border-[var(--line-strong)] hover:shadow-xs cursor-pointer"
                     >
                       <div className="h-14 w-16 shrink-0 overflow-hidden rounded-[9px] border border-[var(--line)] bg-[var(--bg-rail)]">
                         <DrawerAssetThumb asset={asset} />

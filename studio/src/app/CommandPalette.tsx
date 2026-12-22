@@ -15,6 +15,7 @@ import {
 import { audioLibraryQuery } from '../api/endpoints/audio'
 import { listProjects } from '../api/endpoints/projects'
 import { getVaultFacets, listAssets, listCollections } from '../api/endpoints/vault'
+import { formatActionError } from '../api/errorMessage'
 import { Modal } from '../components/ui/Modal'
 import { host } from '../host'
 import { useI18n } from '../i18n'
@@ -155,7 +156,7 @@ export function CommandPalette() {
           tone: 'success',
           title: st('paletteCopiedRef', { value: val }),
         }),
-      () => pushToast({ tone: 'error', title: t('common.actionFailed') }),
+      (err) => pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) }),
     )
   }
 
@@ -188,7 +189,7 @@ export function CommandPalette() {
     >
       <div
         data-testid="command-palette"
-        className="mb-3 flex items-center gap-2 rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 py-1.5 focus-within:border-[var(--line-strong)]"
+        className="at-well mb-3 flex items-center gap-2 rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 py-1.5 focus-within:border-[var(--line-strong)]"
       >
         <Search className="h-3.5 w-3.5 text-[var(--ink-3)]" />
         <input

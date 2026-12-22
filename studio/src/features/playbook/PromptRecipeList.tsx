@@ -121,74 +121,76 @@ export function PromptRecipeList({
           action={{ label: t('pb.newPrompt'), onClick: () => setCreateOpen(true) }}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {items.map((recipe) => (
-            <div
-              key={recipe.id}
-              data-testid={`pb-prompt-card-${recipe.slug}`}
-              className="group flex flex-col justify-between rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 space-y-3"
-            >
-              <div className="space-y-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <Badge tone="signal">{recipe.category}</Badge>
-                      <span className="font-mono text-[10px] text-[var(--ink-3)]">
-                        {t('pb.useCount', { count: recipe.use_count })}
-                      </span>
+        <div className="@container">
+          <div className="grid grid-cols-1 gap-3 @min-[620px]:grid-cols-2">
+            {items.map((recipe) => (
+              <div
+                key={recipe.id}
+                data-testid={`pb-prompt-card-${recipe.slug}`}
+                className="l8-recipe-card group flex flex-col justify-between rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 space-y-3"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <Badge tone="signal">{recipe.category}</Badge>
+                        <span className="font-mono text-[10px] text-[var(--ink-3)]">
+                          {t('pb.useCount', { count: recipe.use_count })}
+                        </span>
+                      </div>
+                      <h3 className="mt-1 text-sm font-semibold text-[var(--ink)]">{recipe.title}</h3>
                     </div>
-                    <h3 className="mt-1 text-sm font-semibold text-[var(--ink)]">{recipe.title}</h3>
+                    <button
+                      type="button"
+                      aria-label="Delete prompt recipe"
+                      onClick={() => deleteMut.mutate(recipe.id)}
+                      className="rounded p-1 text-[var(--ink-3)] opacity-0 transition-opacity hover:text-[var(--danger)] group-hover:opacity-100 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    aria-label="Delete prompt recipe"
-                    onClick={() => deleteMut.mutate(recipe.id)}
-                    className="rounded p-1 text-[var(--ink-3)] opacity-0 transition-opacity hover:text-[var(--danger)] group-hover:opacity-100 cursor-pointer"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+
+                  <p className="line-clamp-3 rounded-[9px] border border-[var(--line)] bg-[var(--bg-well)] p-2.5 font-mono text-[11px] leading-relaxed text-[var(--ink-2)]">
+                    {recipe.template_body}
+                  </p>
+
+                  {(recipe.variables ?? []).length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1">
+                      {recipe.variables.map((v) => (
+                        <Badge key={v.name} tone="neutral">
+                          {`{{${v.name}}}`}
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
-                <p className="line-clamp-3 rounded-[9px] border border-[var(--line)] bg-[var(--bg-well)] p-2.5 font-mono text-[11px] leading-relaxed text-[var(--ink-2)]">
-                  {recipe.template_body}
-                </p>
-
-                {(recipe.variables ?? []).length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-2.5">
                   <div className="flex flex-wrap items-center gap-1">
-                    {recipe.variables.map((v) => (
-                      <Badge key={v.name} tone="neutral">
-                        {`{{${v.name}}}`}
-                      </Badge>
+                    {(recipe.tags ?? []).slice(0, 3).map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => onSelectTag(tag)}
+                        className="rounded-full border border-[var(--line)] bg-[var(--bg-well)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
+                      >
+                        {tag}
+                      </button>
                     ))}
                   </div>
-                )}
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-2.5">
-                <div className="flex flex-wrap items-center gap-1">
-                  {(recipe.tags ?? []).slice(0, 3).map((tag) => (
-                    <button
-                      key={tag}
-                      type="button"
-                      onClick={() => onSelectTag(tag)}
-                      className="rounded-full border border-[var(--line)] bg-[var(--bg-well)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
-                    >
-                      {tag}
-                    </button>
-                  ))}
+                  <Button
+                    size="xs"
+                    variant="primary"
+                    data-testid={`pb-render-open-${recipe.slug}`}
+                    onClick={() => openFillModal(recipe)}
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    <span>{t('pb.renderPrompt')}</span>
+                  </Button>
                 </div>
-                <Button
-                  size="xs"
-                  variant="primary"
-                  data-testid={`pb-render-open-${recipe.slug}`}
-                  onClick={() => openFillModal(recipe)}
-                >
-                  <Sparkles className="h-3 w-3" />
-                  <span>{t('pb.renderPrompt')}</span>
-                </Button>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       )}
 

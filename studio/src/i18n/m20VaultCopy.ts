@@ -129,6 +129,7 @@ const en = {
   'stats.images': '{count} images',
   'stats.audio': '{count} audio',
   'stats.video': '{count} video',
+  'stats.interactive': '{count} interactive',
   'stats.docs': '{count} docs',
   'stats.items': '{count} loaded',
 } as const
@@ -260,6 +261,7 @@ const zhCN: Record<M20VaultKey, string> = {
   'stats.images': '{count} 图片',
   'stats.audio': '{count} 音频',
   'stats.video': '{count} 视频',
+  'stats.interactive': '{count} 交互',
   'stats.docs': '{count} 文档',
   'stats.items': '已加载 {count} 项',
 }

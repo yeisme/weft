@@ -1,0 +1,128 @@
+/* Tactile Paper Stack — spring-damped multi-card drag overlay (Editorial Atelier L1 & 5 themes). */
+
+.weft-stack-drag-root {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: var(--z-popover, 80);
+  pointer-events: none;
+  user-select: none;
+  transform: translate3d(
+    calc(var(--paper-x, -1000px) - 24px),
+    calc(var(--paper-y, -1000px) - 22px),
+    0
+  );
+}
+
+.weft-stack-drag-stack {
+  position: relative;
+  width: 112px;
+  height: 84px;
+  transform-origin: 36% 24%;
+  transform: rotate(var(--paper-tilt, 0deg));
+}
+
+.weft-stack-drag-card {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: var(--radius-control, 10px);
+  background: var(--bg-surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-float), var(--specular-top);
+  transform-origin: 50% 88%;
+}
+
+/* Back-to-front paper scatter with velocity-coupled trailing lag. */
+.weft-stack-drag-card[data-stack-depth='0'] {
+  z-index: 3;
+  transform: translate3d(0, 0, 0) rotate(0deg);
+}
+
+.weft-stack-drag-card[data-stack-depth='1'] {
+  z-index: 2;
+  transform: translate3d(
+      calc(-6px + var(--paper-lag-x, 0px) * 0.55),
+      calc(5px + var(--paper-lag-y, 0px) * 0.55),
+      0
+    )
+    rotate(-6deg);
+}
+
+.weft-stack-drag-card[data-stack-depth='2'] {
+  z-index: 1;
+  transform: translate3d(
+      calc(7px + var(--paper-lag-x, 0px) * 1.05),
+      calc(8px + var(--paper-lag-y, 0px) * 1.05),
+      0
+    )
+    rotate(6deg);
+}
+
+/* Over a valid drop target (Agent bar / FanningFolderCard / folder tree): stack tucks neatly & lifts. */
+.weft-stack-drag-root[data-over-target='true'] .weft-stack-drag-stack {
+  transform: rotate(calc(var(--paper-tilt, 0deg) * 0.35)) scale(0.94);
+}
+
+.weft-stack-drag-root[data-over-target='true'] .weft-stack-drag-card[data-stack-depth='0'] {
+  border-color: var(--signal);
+  box-shadow: 0 0 0 2px var(--signal), 0 0 0 6px var(--focus-halo), var(--shadow-float);
+}
+
+.weft-stack-drag-root[data-over-target='true'] .weft-stack-drag-card[data-stack-depth='1'] {
+  transform: translate3d(-2px, 3px, 0) rotate(-2deg);
+}
+
+.weft-stack-drag-root[data-over-target='true'] .weft-stack-drag-card[data-stack-depth='2'] {
+  transform: translate3d(2px, 5px, 0) rotate(2deg);
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  :root:not([data-reduced-motion='true']) .weft-stack-drag-stack,
+  :root:not([data-reduced-motion='true']) .weft-stack-drag-card {
+    transition: transform var(--dur-micro) var(--ease-spring), opacity var(--dur-micro) var(--ease-spring);
+  }
+}
+
+/* Reduced motion: static compact card following pointer with zero spring swing or card fan lag. */
+@media (prefers-reduced-motion: reduce) {
+  .weft-stack-drag-stack {
+    transform: none;
+  }
+
+  .weft-stack-drag-card[data-stack-depth='1'] {
+    transform: translate3d(-3px, 3px, 0);
+  }
+
+  .weft-stack-drag-card[data-stack-depth='2'] {
+    transform: translate3d(3px, 5px, 0);
+  }
+}
+
+:root[data-reduced-motion='true'] .weft-stack-drag-stack {
+  transform: none;
+}
+
+:root[data-reduced-motion='true'] .weft-stack-drag-card[data-stack-depth='1'] {
+  transform: translate3d(-3px, 3px, 0);
+}
+
+:root[data-reduced-motion='true'] .weft-stack-drag-card[data-stack-depth='2'] {
+  transform: translate3d(3px, 5px, 0);
+}
+
+@layer components {
+  .weft-stack-drag-card {
+    border-color: var(--line);
+    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-3);
+  }
+
+  .weft-stack-drag-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    box-shadow: inset 1px 1px 0 color-mix(in oklab, var(--ink) 8%, transparent);
+  }
+}

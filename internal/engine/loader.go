@@ -40,7 +40,7 @@ func (e *Engine) Reload(ctx context.Context) (apitypes.EngineReloadResponse, err
 			continue
 		}
 		rule.SourceFile = "rules/" + entry
-		if _, err := e.store.SaveAutomationRule(ctx, rule); err == nil {
+		if _, err := e.RegisterRule(ctx, rule); err == nil {
 			resp.LoadedRules++
 			resp.Files = append(resp.Files, rule.SourceFile)
 		}
@@ -138,7 +138,7 @@ func parseRuleFile(filename string, raw []byte) (domain.AutomationRule, bool) {
 		trigger = string(domain.EventVaultAsset)
 	}
 	actionKind := domain.AutomationRuleActionKind(strField(data, "action_kind"))
-	if !actionKind.Valid() {
+	if !domain.ValidAutomationActionKind(actionKind) {
 		return domain.AutomationRule{}, false
 	}
 	cfg, _ := data["action_config"].(map[string]any)

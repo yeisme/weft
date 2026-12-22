@@ -114,7 +114,7 @@ export function StackedVelocityChart({ points }: StackedVelocityChartProps) {
     <div
       data-testid="insights-velocity-card"
       data-velocity-mode={mode}
-      className="weft-card flex flex-col rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
+      className="insights-chart-animate at-paper weft-card flex flex-col rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">

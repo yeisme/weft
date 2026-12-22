@@ -50,7 +50,7 @@ func toCollectionDTO(c domain.Collection, liveCount int) apitypes.CollectionDTO 
 		cnt = liveCount
 	}
 	return apitypes.CollectionDTO{
-		ID: c.ID, Kind: string(c.Kind), Name: SanitizeString(c.Name), QueryExpr: c.QueryExpr,
+		ID: c.ID, Kind: string(c.Kind), Name: SanitizeString(c.Name), ParentID: c.ParentID, QueryExpr: c.QueryExpr,
 		Icon: c.Icon, Color: c.Color, ItemCount: cnt, Items: items, Revision: c.Revision, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
 	}
 }
@@ -103,5 +103,42 @@ func toSkillRunDTO(r domain.AgentRun) apitypes.SkillRunDTO {
 	return apitypes.SkillRunDTO{
 		ID: r.ID, SkillID: r.AgentID, Prompt: r.Prompt, Mode: r.Mode, Status: r.Status, ResponseMarkdown: r.ResponseMarkdown,
 		ToolCalls: calls, Proposals: props, AppliedCount: r.AppliedCount, DurationMS: r.DurationMS, CreatedAt: r.CreatedAt,
+	}
+}
+
+func toAssetRegionDTO(r domain.AssetRegion) apitypes.AssetRegionDTO {
+	return apitypes.AssetRegionDTO{
+		ID:        r.ID,
+		AssetID:   r.AssetID,
+		Kind:      string(r.Kind),
+		X:         r.X,
+		Y:         r.Y,
+		W:         r.W,
+		H:         r.H,
+		Label:     SanitizeString(r.Label),
+		Note:      SanitizeString(r.Note),
+		ColorHex:  r.ColorHex,
+		Tags:      nonNilStrs(r.Tags),
+		LinkedRef: r.LinkedRef,
+		Revision:  r.Revision,
+		CreatedAt: r.CreatedAt,
+		UpdatedAt: r.UpdatedAt,
+	}
+}
+
+func toCompanionClientDTO(c domain.CompanionClient) apitypes.CompanionClientDTO {
+	scopes := make([]string, len(c.Scopes))
+	for i, s := range c.Scopes {
+		scopes[i] = string(s)
+	}
+	return apitypes.CompanionClientDTO{
+		ID:            c.ID,
+		Name:          SanitizeString(c.Name),
+		Kind:          string(c.Kind),
+		AllowedOrigin: c.AllowedOrigin,
+		Scopes:        scopes,
+		CreatedAt:     c.CreatedAt,
+		LastUsedAt:    c.LastUsedAt,
+		RevokedAt:     c.RevokedAt,
 	}
 }

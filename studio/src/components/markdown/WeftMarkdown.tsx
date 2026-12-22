@@ -21,6 +21,7 @@ import {
 import { extractMarkdownSections, slugifyHeading, type NonAssetEntityKind } from './markdownTokens'
 import type { FootnoteItem } from './MarkdownFootnotesBlock'
 import type { TocHeading } from './MarkdownTocBlock'
+import { CALLOUT_COLLAPSE_CSS } from './CalloutShell'
 import { WeftMarkdownBlocks } from './WeftMarkdownBlocks'
 
 export type MarkdownViewMode = 'rendered' | 'source' | 'split'
@@ -282,6 +283,10 @@ export function WeftMarkdown({
           mode === 'split' ? 'grid grid-cols-1 gap-3 lg:grid-cols-2' : ''
         }`}
       >
+        {(mode === 'rendered' || mode === 'split') &&
+          blocks.some((b) => b.type === 'callout' || b.type === 'alert') && (
+            <style aria-hidden="true">{CALLOUT_COLLAPSE_CSS}</style>
+          )}
         {(mode === 'rendered' || mode === 'split') && (
           <div
             data-testid="weft-md-rendered"

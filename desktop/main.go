@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"log"
 	"os"
+	"strings"
 
 	"github.com/egoist/mygo"
 
@@ -18,6 +19,26 @@ import (
 var renderer embed.FS
 
 var appVersion = apitypes.ReleaseVersion
+
+func mainWindowOptions(dev bool) mygo.WindowOptions {
+	devTools := mygo.DevToolsDisabled
+	if dev {
+		devTools = mygo.DevToolsEnabled
+	}
+	return mygo.WindowOptions{
+		Title:                "Weft Studio",
+		Width:                1440,
+		Height:               900,
+		MinWidth:             960,
+		MinHeight:            620,
+		Hidden:               true,
+		TitleBarStyle:        mygo.TitleBarHiddenInset,
+		TrafficLightPosition: &mygo.Point{X: 16, Y: 18},
+		TitleBarHeight:       44,
+		BackgroundColor:      "light-dark(#f3efe8, #141413)",
+		Page:                 mygo.PageOptions{DevTools: devTools},
+	}
+}
 
 func main() {
 	cfg, err := resolveConfig(os.Getenv, mygo.IsDev())
@@ -74,8 +95,20 @@ func main() {
 	mygo.Bind(host)
 	upCtrl := configureUpdater(cfg, handler, os.Getenv)
 
+	deepLinks := newDeepLinkDispatcher()
+	mygo.App.OnOpenURL(func(rawURL string) {
+		if err := deepLinks.HandleRawURL(rawURL); err != nil {
+			log.Printf("rejected weft deep link: %v", err)
+		}
+	})
+
 	var mainWin *mygo.Window
-	mygo.App.OnSecondInstance(func(_ []string, _ string) {
+	mygo.App.OnSecondInstance(func(args []string, _ string) {
+		for _, arg := range args {
+			if strings.HasPrefix(strings.ToLower(strings.TrimSpace(arg)), weftDeepLinkScheme+"://") {
+				_ = deepLinks.HandleRawURL(arg)
+			}
+		}
 		if mainWin != nil {
 			mainWin.Show()
 			mainWin.Focus()
@@ -84,14 +117,7 @@ func main() {
 
 	mygo.App.WhenReady(func() {
 		mygo.App.SetMenu(upCtrl.buildAppMenu())
-		devTools := mygo.DevToolsDisabled
-		if cfg.dev {
-			devTools = mygo.DevToolsEnabled
-		}
-		mainWin = mygo.NewWindow(mygo.WindowOptions{
-			Title: "Weft Studio", Width: 1440, Height: 900, Hidden: true,
-			Page: mygo.PageOptions{DevTools: devTools},
-		})
+		mainWin = mygo.NewWindow(mainWindowOptions(cfg.dev))
 		wireWindowGuards(mainWin, cfg.devOrigin)
 		mainWin.OnFileDrop(func(e *mygo.FileDropEvent) {
 			if e == nil || len(e.Paths) == 0 {
@@ -104,22 +130,7 @@ func main() {
 		mainWin.OnReadyToShow(func() { mainWin.Show() })
 		_ = mainWin.Page().LoadURL(cfg.startURL)
 
-		capsuleWin := mygo.NewWindow(capsuleWindowOptions(cfg.devOrigin, cfg.dev))
-		wireWindowGuards(capsuleWin, cfg.devOrigin)
-		capCtrl := newCapsuleController(capsuleWin)
-		host.setWindows(mainWin, capCtrl)
-
-		registerGlobalShortcut(resolveCapsuleHotkey(os.Getenv), func() { capCtrl.toggle() }, mygo.GlobalShortcut.Register)
-
-		if _, err := newWeftTray(TrayActions{
-			OpenStudio:    func() { mainWin.Show(); mainWin.Focus() },
-			Navigate:      func(path string) { mainWin.Show(); mainWin.Focus(); _ = mainWin.Page().LoadURL(cfg.startURL + path) },
-			ToggleCapsule: func() { capCtrl.toggle() },
-			// Desktop quit intentionally leaves daemon alive for active MCP sessions.
-			Quit: func() { mygo.App.Quit() },
-		}); err != nil {
-			log.Printf("system tray unavailable: %v", err)
-		}
+		wireCompanionDesktop(cfg, mainWin, host, deepLinks, os.Getenv)
 	})
 
 	if err := mygo.App.Run(); err != nil {

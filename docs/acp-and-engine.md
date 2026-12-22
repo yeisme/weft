@@ -33,15 +33,31 @@ Each agent record enforces five runtime guardrails:
 | `allowed_dirs_json` | JSON array of permitted roots | Requested `workdir` must fall within `allowed_dirs` or the active Vault data directory. |
 | `env_allowlist_json` | JSON array of variable names | Subprocesses receive only minimal `PATH`, `HOME` and `LANG` plus explicitly allowlisted keys. Unlisted host secrets and BYOK credential files are never inherited. |
 
+### Model selection and history sharing
+
+Set provider credentials and endpoint in **AI & Connections**. Studio lists a provider's models for you to pick, so no model ID has to be typed. For a provider that is not saved yet, **Fetch models** asks the daemon with the values in the form. The key is used for that one request and is never stored or returned by it. When a provider has no model catalogue, Studio shows its saved default and suggested models; a custom ID can still be entered. Configure defaults for each Agent in **Manage agents**. JSON argument arrays preserve spaces, quotes and empty CLI arguments. Per-thread choices leave those defaults intact.
+
+- BYOK supports provider and model selection. Codex and Claude CLI support model arguments. A local ACP server must negotiate the requested model. Other executors choose their own model.
+- Where models come from: a BYOK provider lists its live catalogue (a provider without a saved key shows its default model and presets). An ACP stdio agent reports its own: the daemon starts the agent briefly (`initialize`, then `session/new` without a prompt or MCP servers), reads its `model` select options and caches the answer for ten minutes. Only models that the later negotiation can apply are listed. Claude Code lists its `opus`, `sonnet` and `haiku` aliases; Codex and remote agents offer *Agent default*.
+- In Studio one menu beside the input switches Agent, provider and model; picking a row applies at once and typing an ID in the menu's search box offers any model that is not listed.
+- Migration `016_agent_targets` stores the selected target on agents and sessions, executor metadata on messages and task links in `creator_task_sessions`. Missing historical metadata remains unknown.
+- Preview a destination change locally with the same request body as the prompt. If `confirmation_required` is true, show the target, message count and scopes. Only send the returned `history_token` after explicit confirmation. A new thread omits prior conversation history.
+- Confirmation expires after five minutes. A changed destination, history, input or request context requires another preview. Invalid or missing confirmation returns HTTP 428 with `HISTORY_CONFIRMATION_REQUIRED`. A model change within the same provider and Agent does not itself transfer history to another destination.
+
 ### Agent HTTP & SSE API
 
 | Method and path | Purpose |
 | --- | --- |
+| `GET /api/v1/agent/providers/{id}/models` | List model IDs with the configured provider credentials on the daemon. |
+| `POST /api/v1/agent/providers:models` | List model IDs for a provider that is not saved yet, or whose endpoint or key changed in a form. Body: `{"provider_id"}` or `{"kind","base_url?","api_key?"}`. The key is never stored or echoed. |
+| `POST /api/v1/acp/sessions/{id}:preview` | Check history sharing locally without submitting a turn. |
+| `POST /api/v1/acp/sessions/{id}:prompt` | Submit a prompt with optional `agent_id`, `provider_id`, `model`, `history_token` and `async`. Track the returned `run_id` and `turn_id`. |
 | `GET /api/v1/acp/agents` | List registered agents (`items`) plus local CLI discovery (`discovered`). |
 | `POST /api/v1/acp/agents` | Register an `acp_stdio`, `headless_cli` or `byok` agent. |
-| `PATCH /api/v1/acp/agents/{id}` | Update command, args, sandbox mode, concurrency, timeout, `allowed_dirs`, `env_allowlist` or `enabled`. |
+| `PATCH /api/v1/acp/agents/{id}` | Update provider, model, command, args, sandbox mode, concurrency, timeout, `allowed_dirs`, `env_allowlist` or `enabled`. |
 | `DELETE /api/v1/acp/agents/{id}` | Remove a custom agent (built-in `weft-byok` is protected). |
 | `POST /api/v1/acp/agents/{id}:health` | Probe binary/provider reachability and latency; updates `status`, `last_health_at` and `last_error`. |
+| `POST /api/v1/acp/agents/{id}:models` | Ask an `acp_stdio` agent which models it offers. Returns `source` (`probe`, `cache`, `preset` or `unavailable`), `current` and `models`. An agent that cannot answer is a normal `200` with `source: "unavailable"`, so clients fall back to presets quietly. |
 | `GET /api/v1/agent/sessions` | List persisted conversational and headless sessions (`agent_sessions`). |
 | `POST /api/v1/agent/sessions` | Create a session bound to `agent_id` / `agent_slug` and optional `asset_ids`, `project_id`, `query`, `locale`, `headless`. |
 | `GET /api/v1/agent/sessions/{id}` | Fetch session details and ordered `agent_messages` (including `proposals_json`). |

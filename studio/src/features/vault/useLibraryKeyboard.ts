@@ -62,8 +62,13 @@ export function useLibraryKeyboard({
     if (modalBlocking || items.length === 0) return
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return
-      if (isEditableElement(e.target)) return
+      if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return
+      // Splitters, the inspector and portal menus own their keyboard events.
+      // An arrow used to resize a rail must never replace a conversation.
+      if (isEditableElement(e.target) || isInteractiveControl(e.target)) return
+      if (e.target instanceof Element && e.target.closest(
+        'aside, nav, [role="separator"], [role="dialog"], [role="listbox"], [role="combobox"], [role="slider"]',
+      )) return
 
       const currentIdx = selectedAssetId
         ? items.findIndex((item) => item.id === selectedAssetId)
@@ -124,7 +129,6 @@ export function useLibraryKeyboard({
       }
 
       if (e.key === ' ') {
-        if (isInteractiveControl(e.target)) return
         const targetAsset = currentIdx >= 0 ? items[currentIdx] : items[0]
         if (!targetAsset) return
         e.preventDefault()

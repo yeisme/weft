@@ -1,8 +1,9 @@
 import { useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { FolderOpen, Pencil, Trash2 } from 'lucide-react'
-import { createCollection, deleteCollection } from '../api/endpoints/vault'
+import { CornerLeftUp, FolderOpen, FolderPlus, Pencil, Trash2 } from 'lucide-react'
+import { createCollection, deleteCollection, patchCollection } from '../api/endpoints/vault'
+import { formatActionError } from '../api/errorMessage'
 import type { CollectionDTO } from '../api/types.gen'
 import { useContextMenu, type ContextMenuItem } from '../components/ui/ContextMenu'
 import { localizeSmartFolderName, useI18n } from '../i18n'
@@ -27,6 +28,11 @@ export function useLeftRailCollectionMenu(opts: {
   const contextItems = useMemo<ContextMenuItem[]>(() => {
     const col = ctxMenu.menu.data
     if (!col) return []
+    const isSmart = col.kind === 'smart'
+    const invalidate = () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
+      void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
+    }
     const items: ContextMenuItem[] = [
       {
         id: 'open',
@@ -34,7 +40,7 @@ export function useLeftRailCollectionMenu(opts: {
         icon: <FolderOpen className="h-3.5 w-3.5" />,
         onSelect: () => {
           navigate(
-            col.kind === 'smart'
+            isSmart
               ? buildLibraryUrl({ q: col.query_expr || undefined })
               : buildLibraryUrl({ folder: col.id }),
           )
@@ -44,20 +50,62 @@ export function useLeftRailCollectionMenu(opts: {
     ]
 
     if (!daemonReadonly) {
-      items.push(
-        {
-          id: 'rename',
-          label: t('folder.rename'),
-          icon: <Pencil className="h-3.5 w-3.5" />,
+      if (!isSmart) {
+        items.push({
+          id: 'new-subfolder',
+          label: t('folder.newSubfolder'),
+          icon: <FolderPlus className="h-3.5 w-3.5" />,
           onSelect: () =>
             openSmartFolderModal({
-              kind: col.kind === 'smart' ? 'smart' : 'folder',
-              editingId: col.id,
-              initialName: col.name,
-              initialQuery: col.query_expr || '',
-              initialColor: col.color,
+              kind: 'folder',
+              parentId: col.id,
             }),
-        },
+        })
+      }
+      items.push({
+        id: 'rename',
+        label: t('folder.rename'),
+        icon: <Pencil className="h-3.5 w-3.5" />,
+        onSelect: () =>
+          openSmartFolderModal({
+            kind: isSmart ? 'smart' : 'folder',
+            editingId: col.id,
+            initialName: col.name,
+            initialQuery: col.query_expr || '',
+            initialColor: col.color,
+            parentId: isSmart ? undefined : (col.parent_id ?? ''),
+          }),
+      })
+      if (!isSmart && col.parent_id) {
+        const prevParent = col.parent_id
+        items.push({
+          id: 'move-root',
+          label: t('folder.moveToRoot'),
+          icon: <CornerLeftUp className="h-3.5 w-3.5" />,
+          onSelect: () => {
+            void patchCollection(col.id, { parent_id: '' })
+              .then(() => {
+                invalidate()
+                dispatchRegisterUndo({
+                  label: t('folder.movedToRootToast', { name: col.name }),
+                  undo: async () => {
+                    await patchCollection(col.id, { parent_id: prevParent })
+                    invalidate()
+                  },
+                  redo: async () => {
+                    await patchCollection(col.id, { parent_id: '' })
+                    invalidate()
+                  },
+                })
+                pushToast({ tone: 'success', title: t('folder.movedToRootToast', { name: col.name }) })
+              })
+              .catch((err) => {
+                pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
+              })
+          },
+        })
+      }
+      items.push(
         { id: 'div-delete', divider: true },
         {
           id: 'delete',
@@ -65,23 +113,19 @@ export function useLeftRailCollectionMenu(opts: {
           icon: <Trash2 className="h-3.5 w-3.5" />,
           danger: true,
           onSelect: () => {
-            const invalidate = () => {
-              void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
-              void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
-            }
             void deleteCollection(col.id)
               .then(() => {
                 invalidate()
-                const displayName =
-                  col.kind === 'smart' ? localizeSmartFolderName(col, t) : col.name
+                const displayName = isSmart ? localizeSmartFolderName(col, t) : col.name
                 let restoredId = ''
                 dispatchRegisterUndo({
                   label: `${t('folder.delete')}: ${displayName}`,
                   undo: async () => {
                     const recreated = await createCollection({
                       name: col.name,
-                      kind: col.kind === 'smart' ? 'smart' : 'folder',
-                      query_expr: col.kind === 'smart' ? col.query_expr : undefined,
+                      kind: isSmart ? 'smart' : 'folder',
+                      parent_id: isSmart ? undefined : col.parent_id || undefined,
+                      query_expr: isSmart ? col.query_expr : undefined,
                       color: col.color,
                     })
                     restoredId = recreated.id
@@ -93,11 +137,13 @@ export function useLeftRailCollectionMenu(opts: {
                     invalidate()
                   },
                 })
-                if (opts.isLibrary && opts.activeFolderId === col.id) navigate('/library')
+                if (opts.isLibrary && opts.activeFolderId === col.id) {
+                  navigate(col.parent_id ? buildLibraryUrl({ folder: col.parent_id }) : '/library')
+                }
                 pushToast({ tone: 'success', title: t('folder.deletedToast', { name: displayName }) })
               })
-              .catch(() => {
-                pushToast({ tone: 'error', title: t('common.actionFailed') })
+              .catch((err) => {
+                pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
               })
           },
         },

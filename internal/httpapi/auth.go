@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -29,14 +30,19 @@ type loginToken struct {
 	reusable bool
 }
 
+// CompanionAuthenticator validates a companion bearer token against persistent
+// non-revoked companion_clients hashes.
+type CompanionAuthenticator func(ctx context.Context, rawToken string) (domain.CompanionClient, bool, error)
+
 type AuthManager struct {
-	mu          sync.Mutex
-	apiToken    string
-	loginTokens map[string]loginToken
-	profiles    map[string]identity.Identity
-	sessions    map[string]time.Time
-	revoked     map[string]time.Time
-	now         func() time.Time
+	mu            sync.Mutex
+	apiToken      string
+	loginTokens   map[string]loginToken
+	profiles      map[string]identity.Identity
+	sessions      map[string]time.Time
+	revoked       map[string]time.Time
+	companionAuth CompanionAuthenticator
+	now           func() time.Time
 }
 
 func NewAuthManager(apiToken string) *AuthManager {
@@ -198,18 +204,150 @@ func (a *AuthManager) ValidateSession(sessionID string) bool {
 	return false
 }
 
-func (a *AuthManager) AuthenticateRequest(r *http.Request) bool {
+func (a *AuthManager) SetCompanionAuthenticator(fn CompanionAuthenticator) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.companionAuth = fn
+	a.mu.Unlock()
+}
+
+func extractRequestToken(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
+	if tok := strings.TrimSpace(r.Header.Get(TokenHeaderName)); tok != "" {
+		return tok
+	}
+	authz := strings.TrimSpace(r.Header.Get("Authorization"))
+	if len(authz) > 7 && strings.EqualFold(authz[:7], "Bearer ") {
+		return strings.TrimSpace(authz[7:])
+	}
+	return ""
+}
+
+// AuthenticatePrimaryRequest checks only main Studio/daemon credentials
+// (API token, HttpOnly session cookie, or verified peer protocol auth).
+// Companion client tokens are never accepted here.
+func (a *AuthManager) AuthenticatePrimaryRequest(r *http.Request) bool {
 	if a == nil {
 		return true
 	}
 	if r.Context().Value(protocolAuthKey{}) == true {
 		return true
 	}
-	if tok := r.Header.Get(TokenHeaderName); tok != "" && a.ValidateAPIToken(tok) {
+	if tok := extractRequestToken(r); tok != "" && a.ValidateAPIToken(tok) {
 		return true
+	}
+	// Never allow browser extension origins to piggyback on the Studio HttpOnly
+	// session cookie to escalate past companion scopes or reach primary-only APIs.
+	if rawOrigin := strings.TrimSpace(r.Header.Get("Origin")); rawOrigin != "" {
+		if norm, ok := normalizeOrigin(rawOrigin); ok && isExtensionOrigin(norm) {
+			return false
+		}
 	}
 	c, err := r.Cookie(SessionCookieName)
 	return err == nil && c != nil && a.ValidateSession(c.Value)
+}
+
+// AuthenticateCompanionRequest resolves an active non-revoked companion client
+// from X-Weft-Token or Authorization: Bearer and verifies origin binding.
+func (a *AuthManager) AuthenticateCompanionRequest(r *http.Request) (domain.CompanionClient, bool) {
+	if a == nil || r == nil {
+		return domain.CompanionClient{}, false
+	}
+	tok := extractRequestToken(r)
+	if tok == "" {
+		return domain.CompanionClient{}, false
+	}
+	a.mu.Lock()
+	fn := a.companionAuth
+	a.mu.Unlock()
+	if fn == nil {
+		return domain.CompanionClient{}, false
+	}
+	client, ok, err := fn(r.Context(), tok)
+	if err != nil || !ok {
+		return domain.CompanionClient{}, false
+	}
+	if client.AllowedOrigin != "" {
+		if rawOrigin := strings.TrimSpace(r.Header.Get("Origin")); rawOrigin != "" {
+			normOrigin, valid := normalizeOrigin(rawOrigin)
+			if !valid || !strings.EqualFold(normOrigin, client.AllowedOrigin) {
+				return domain.CompanionClient{}, false
+			}
+		}
+	}
+	return client, true
+}
+
+func (a *AuthManager) AuthenticateRequest(r *http.Request) bool {
+	if a == nil {
+		return true
+	}
+	if a.AuthenticatePrimaryRequest(r) {
+		return true
+	}
+	client, ok := a.AuthenticateCompanionRequest(r)
+	if !ok {
+		return false
+	}
+	requiredScopes, allowed := requiredCompanionScopes(r.Method, r.URL.Path)
+	if !allowed {
+		return false
+	}
+	for _, sc := range requiredScopes {
+		if client.HasScope(sc) {
+			return true
+		}
+	}
+	return false
+}
+
+// requiredCompanionScopes maps an HTTP method + path to the companion scopes
+// authorized to invoke it (any scope in the returned slice, or "full", grants access).
+// Returns (_, false) for sensitive primary-only routes.
+func requiredCompanionScopes(method, path string) ([]domain.CompanionScope, bool) {
+	if strings.HasPrefix(path, "/api/v1/companion/") ||
+		strings.HasPrefix(path, "/api/v1/watch/") ||
+		strings.HasPrefix(path, "/api/v1/auth/") ||
+		strings.HasPrefix(path, "/api/v1/admin/") ||
+		strings.HasPrefix(path, "/api/v1/sync/") ||
+		strings.HasPrefix(path, "/api/v1/runtime/") ||
+		strings.HasPrefix(path, "/api/v1/mcp/clients") {
+		return nil, false
+	}
+	if method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions {
+		return []domain.CompanionScope{domain.ScopeRead}, true
+	}
+	if method == http.MethodPost && path == "/api/v1/changes:preview" {
+		return []domain.CompanionScope{domain.ScopeRead}, true
+	}
+	if method == http.MethodPost && (path == "/api/v1/vault/assets:ingest" ||
+		strings.HasPrefix(path, "/api/v1/capture/") ||
+		path == "/api/v1/vault/import" ||
+		path == "/api/v1/design-systems" ||
+		path == "/api/v1/design-systems:extract") {
+		return []domain.CompanionScope{domain.ScopeCapture}, true
+	}
+	if strings.HasPrefix(path, "/api/v1/vault/assets/") && strings.Contains(path, "/regions") {
+		if method == http.MethodPost {
+			return []domain.CompanionScope{domain.ScopeCapture, domain.ScopeTag}, true
+		}
+		if method == http.MethodPatch || method == http.MethodDelete {
+			return []domain.CompanionScope{domain.ScopeTag}, true
+		}
+	}
+	if (method == http.MethodPatch && strings.HasPrefix(path, "/api/v1/vault/assets/")) ||
+		(method == http.MethodPost && path == "/api/v1/vault/assets:batch") ||
+		(method == http.MethodPost && strings.HasPrefix(path, "/api/v1/vault/assets/") && strings.Contains(path, ":")) ||
+		(strings.HasPrefix(path, "/api/v1/tags") && method != http.MethodDelete) ||
+		(method == http.MethodPost && path == "/api/v1/tag-groups") ||
+		(strings.HasPrefix(path, "/api/v1/vault/collections") && (method == http.MethodPost || method == http.MethodPut || method == http.MethodPatch || (method == http.MethodDelete && strings.Contains(path, "/items/")))) {
+		return []domain.CompanionScope{domain.ScopeTag}, true
+	}
+	return []domain.CompanionScope{domain.ScopeFull}, true
 }
 
 func (a *AuthManager) pruneLocked(now time.Time) {

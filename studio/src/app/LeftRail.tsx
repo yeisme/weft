@@ -1,28 +1,35 @@
-import type { DragEvent } from 'react'
+import type { DragEvent, ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { AlertTriangle, PanelLeftClose, Pin } from 'lucide-react'
+import { AlertTriangle, PanelLeftClose } from 'lucide-react'
 import { listProjects } from '../api/endpoints/projects'
 import { listTasks, tasksQueryKeys } from '../api/endpoints/tasks'
 import { listTopics, topicsQueryKeys } from '../api/endpoints/topics'
-import { addCollectionItem, getVaultFacets, listCollections } from '../api/endpoints/vault'
+import { formatActionError } from '../api/errorMessage'
+import { addCollectionItem, getVaultFacets, listCollections, patchCollection } from '../api/endpoints/vault'
 import { WeftMarkIcon } from '../components/icons/WeftIcons'
 import { ContextMenu } from '../components/ui/ContextMenu'
 import { Tooltip } from '../components/ui/Tooltip'
 import { useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
+import { dispatchRegisterUndo } from '../state/undoStore'
 import { useLeftRailCollectionMenu } from './leftRailContextItems'
 import { LeftRailGroups } from './LeftRailGroups'
 import { PinnedSpacesGrid } from './PinnedSpacesGrid'
 import { useLeftRailSections } from './useLeftRailSections'
+import { useRailIndicator } from './useRailIndicator'
 import { UserSyncFooter } from './UserSyncFooter'
+import { formatShortcutKeys, usePlatformInfo } from './platform'
 import { parseLibraryUrlParams } from './router'
+import './railMotion.css'
 
 export interface LeftRailProps {
-  /** `sheet` is the phone drawer: same content as `peek`, minus the pin / collapse control. */
-  mode?: 'pinned' | 'peek' | 'sheet'
-  onPin?: () => void
+  /** `sheet` is the phone drawer: same content as `pinned`, minus the collapse control and resizer. */
+  mode?: 'pinned' | 'sheet'
+  width?: number
+  resizing?: boolean
+  resizer?: ReactNode
   onClosePeek?: () => void
 }
 
@@ -43,8 +50,9 @@ function parseDraggedAssetIds(e: DragEvent): string[] {
   return single ? [single] : []
 }
 
-export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps) {
+export function LeftRail({ mode = 'pinned', width, resizing = false, resizer, onClosePeek }: LeftRailProps) {
   const { locale, toggleLocale, t } = useI18n()
+  const platform = usePlatformInfo()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const location = useLocation()
@@ -52,11 +60,14 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
   const urlParams = parseLibraryUrlParams(searchParams)
 
   const toggleSidebar = useUIStore((s) => s.toggleSidebar)
+  const leftDrawerWidth = useUIStore((s) => s.leftDrawerWidth)
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const openSmartFolderModal = useUIStore((s) => s.openSmartFolderModal)
   const pushToast = useUIStore((s) => s.pushToast)
   const { open: openSections, toggle: toggleSection } = useLeftRailSections()
+  const indicatorRef = useRailIndicator('vertical', mode)
   const navigateClose = mode === 'sheet' ? undefined : onClosePeek
+  const resolvedWidth = width ?? leftDrawerWidth
 
   const facetsQuery = useQuery({
     queryKey: queryKeys.vaultFacets,
@@ -122,36 +133,89 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
         tone: 'success',
         title: t('library.droppedToFolder', { name: folderName }),
       })
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
+    }
+  }
+
+  const handleFolderMove = async (folderId: string, targetParentId: string) => {
+    if (daemonReadonly) return
+    const target = folders.find((f) => f.id === folderId)
+    if (!target) return
+    const prevParentId = target.parent_id ?? ''
+    if (prevParentId === targetParentId) return
+    const invalidate = () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
+      void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
+    }
+    try {
+      await patchCollection(folderId, { parent_id: targetParentId })
+      invalidate()
+      dispatchRegisterUndo({
+        label: `${t('folder.movedToast', { name: target.name })}`,
+        undo: async () => {
+          await patchCollection(folderId, { parent_id: prevParentId })
+          invalidate()
+        },
+        redo: async () => {
+          await patchCollection(folderId, { parent_id: targetParentId })
+          invalidate()
+        },
+      })
+      pushToast({
+        tone: 'success',
+        title: targetParentId
+          ? t('folder.movedToast', { name: target.name })
+          : t('folder.movedToRootToast', { name: target.name }),
+      })
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     }
   }
 
   const iconBtnCls =
     'flex h-6 w-6 items-center justify-center rounded-[var(--radius-control-sm,8px)] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer'
 
+  const sidebarShortcutKeys = formatShortcutKeys(['mod', 'B'], platform.platform)
+  const collapseLabel = locale === 'zh-CN' ? '收起左侧栏' : 'Collapse left sidebar'
+
   const content = (
     <>
       <div
-        className={`flex shrink-0 items-center justify-between border-b border-[var(--line)] ${
-          mode === 'sheet' ? 'h-[56px] pl-3 pr-14' : 'h-[48px] px-3'
+        data-testid="left-rail-header"
+        className={`relative z-10 flex shrink-0 items-center justify-between gap-1 border-b border-[var(--line)] ${
+          mode === 'pinned'
+            ? `weft-titlebar-drag h-[44px] ${platform.isDesktopMac ? 'pl-0 pr-2.5' : 'px-3'}`
+            : 'h-[56px] pl-3 pr-14'
         }`}
       >
-        <button
-          type="button"
-          onClick={() => navigate('/library')}
-          className="flex items-center gap-2 text-[13px] font-semibold tracking-tight text-[var(--ink)] cursor-pointer"
-        >
-          <span className="flex h-6 w-6 items-center justify-center rounded-[7px] bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs">
-            <WeftMarkIcon size={13} />
-          </span>
-          <span>Weft</span>
-        </button>
+        <div className="flex min-w-0 items-center">
+          {mode === 'pinned' && (
+            <div
+              aria-hidden="true"
+              data-testid="left-rail-mac-drag-strip"
+              className={`weft-mac-traffic-strip weft-titlebar-drag shrink-0 ${
+                platform.isDesktopMac ? '!block h-[44px] w-[max(var(--mygo-titlebar-inset-left,78px),78px)]' : ''
+              }`}
+            />
+          )}
+          <button
+            type="button"
+            onClick={() => navigate('/library')}
+            className="flex min-w-0 items-center gap-2 text-[15px] font-semibold tracking-[-0.035em] text-[var(--ink)] cursor-pointer"
+          >
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs">
+              <WeftMarkIcon size={15} />
+            </span>
+            <span className="truncate">Weft</span>
+          </button>
+        </div>
 
-        <div className="flex items-center gap-0.5">
+        <div className="flex shrink-0 items-center gap-0.5">
           <Tooltip label={t('nav.switchLanguage')} side="bottom">
             <button
               type="button"
+              aria-label={t('nav.switchLanguage')}
               onClick={toggleLocale}
               className="flex h-6 items-center justify-center rounded-[7px] px-1.5 font-mono text-[10px] font-medium text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
             >
@@ -159,80 +223,80 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
             </button>
           </Tooltip>
           {mode !== 'sheet' && (
-            <Tooltip
-              label={t(mode === 'peek' ? 'drawer.leftPin' : 'drawer.leftCollapseToEdge')}
-              keys={['⌘', 'B']}
-              side="bottom"
-            >
+            <Tooltip label={collapseLabel} keys={sidebarShortcutKeys} side="bottom">
               <button
                 type="button"
-                data-testid={mode === 'peek' ? 'left-drawer-pin-btn' : 'left-rail-collapse-btn'}
-                aria-label={t(mode === 'peek' ? 'drawer.leftPin' : 'drawer.leftCollapseToEdge')}
-                onClick={mode === 'peek' ? (onPin ?? toggleSidebar) : toggleSidebar}
+                data-testid="left-rail-collapse-btn"
+                aria-label={collapseLabel}
+                onClick={toggleSidebar}
                 className={iconBtnCls}
               >
-                {mode === 'peek' ? <Pin size={14} /> : <PanelLeftClose size={14} />}
+                <PanelLeftClose size={14} />
               </button>
             </Tooltip>
           )}
         </div>
       </div>
 
-      <nav className="min-h-0 flex-1 space-y-4 overflow-y-auto px-2 py-3">
-        {hasNavigationError && (
-          <div
-            data-testid="left-rail-query-error"
-            role="status"
-            className="rounded-[var(--radius-control,10px)] border border-[var(--danger-border)] bg-[var(--danger-bg)] px-2.5 py-2 text-[11px] text-[var(--danger)]"
-          >
-            <div className="flex items-start gap-2">
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <div className="min-w-0 flex-1">
-                <p>{t('nav.dataUnavailable')}</p>
-                <button
-                  type="button"
-                  className="mt-1 font-medium underline underline-offset-2 hover:no-underline cursor-pointer"
-                  onClick={() => {
-                    void Promise.all([
-                      facetsQuery.refetch(),
-                      collectionsQuery.refetch(),
-                      projectsQuery.refetch(),
-                      tasksQuery.refetch(),
-                      topicsQuery.refetch(),
-                    ])
-                  }}
-                >
-                  {t('nav.retryData')}
-                </button>
+      <nav className="relative min-h-0 flex-1 overflow-y-auto px-2 py-3">
+        <span ref={indicatorRef} aria-hidden="true" className="weft-rail-indicator" />
+        <div className="space-y-4">
+          {hasNavigationError && (
+            <div
+              data-testid="left-rail-query-error"
+              role="status"
+              className="rounded-[var(--radius-control,10px)] border border-[var(--danger-border)] bg-[var(--danger-bg)] px-2.5 py-2 text-[11px] text-[var(--danger)]"
+            >
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p>{t('nav.dataUnavailable')}</p>
+                  <button
+                    type="button"
+                    className="mt-1 font-medium underline underline-offset-2 hover:no-underline cursor-pointer"
+                    onClick={() => {
+                      void Promise.all([
+                        facetsQuery.refetch(),
+                        collectionsQuery.refetch(),
+                        projectsQuery.refetch(),
+                        tasksQuery.refetch(),
+                        topicsQuery.refetch(),
+                      ])
+                    }}
+                  >
+                    {t('nav.retryData')}
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        )}
-        <PinnedSpacesGrid
-          totalAssets={facets?.total}
-          projectsCount={projects.length}
-          openTasksCount={openTasksCount}
-          isAllActive={isLibrary && !q && !urlParams.folder && urlParams.sort !== 'recent'}
-          isBuildActive={location.pathname.startsWith('/build')}
-          isTasksActive={location.pathname === '/tasks'}
-          isMonetizeActive={location.pathname === '/monetize' || location.pathname === '/share'}
-          monetizedCount={projects.filter((p) => p.stage === 'realized' || p.stage === 'monetized').length}
-          onNavigate={navigateClose}
-        />
+          )}
+          <PinnedSpacesGrid
+            totalAssets={facets?.total}
+            projectsCount={projects.length}
+            openTasksCount={openTasksCount}
+            isAllActive={isLibrary && !q && !urlParams.folder && urlParams.sort !== 'recent'}
+            isBuildActive={location.pathname.startsWith('/build')}
+            isTasksActive={location.pathname === '/tasks'}
+            isMonetizeActive={location.pathname === '/monetize' || location.pathname === '/share'}
+            monetizedCount={projects.filter((p) => p.stage === 'realized' || p.stage === 'monetized').length}
+            onNavigate={navigateClose}
+          />
 
-        <LeftRailGroups
-          facets={facets}
-          smartFolders={smartFolders}
-          folders={folders}
-          activeTopicsCount={activeTopicsCount}
-          urlParams={urlParams}
-          daemonReadonly={daemonReadonly}
-          openSections={openSections}
-          onToggleSection={toggleSection}
-          onOpenSmartFolderModal={openSmartFolderModal}
-          onOpenContextMenu={ctxMenu.openMenu}
-          onFolderDrop={(e, folderId, folderName) => void handleFolderDrop(e, folderId, folderName)}
-        />
+          <LeftRailGroups
+            facets={facets}
+            smartFolders={smartFolders}
+            folders={folders}
+            activeTopicsCount={activeTopicsCount}
+            urlParams={urlParams}
+            daemonReadonly={daemonReadonly}
+            openSections={openSections}
+            onToggleSection={toggleSection}
+            onOpenSmartFolderModal={openSmartFolderModal}
+            onOpenContextMenu={ctxMenu.openMenu}
+            onFolderDrop={(e, folderId, folderName) => void handleFolderDrop(e, folderId, folderName)}
+            onFolderMove={(folderId, targetParentId) => void handleFolderMove(folderId, targetParentId)}
+          />
+        </div>
       </nav>
 
       <UserSyncFooter assetCount={facets?.total} onNavigate={navigateClose} />
@@ -248,11 +312,11 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
     </>
   )
 
-  if (mode === 'peek' || mode === 'sheet') {
+  if (mode === 'sheet') {
     return (
       <div
         data-testid="left-rail"
-        className="weft-paper flex h-full w-full flex-col overflow-hidden select-none"
+      className="weft-rail weft-paper at-paper flex h-full w-full flex-col overflow-hidden select-none"
       >
         {content}
       </div>
@@ -262,9 +326,12 @@ export function LeftRail({ mode = 'pinned', onPin, onClosePeek }: LeftRailProps)
   return (
     <aside
       data-testid="left-rail"
-      className="weft-glass weft-paper flex h-full w-[220px] shrink-0 flex-col overflow-hidden rounded-[var(--radius-stage,16px)] select-none"
+      data-resizing={resizing ? 'true' : undefined}
+      style={{ width: `${resolvedWidth}px` }}
+      className="weft-rail weft-glass weft-paper at-paper relative flex h-full shrink-0 flex-col overflow-hidden border-r border-[var(--line)] rounded-none select-none transition-none"
     >
       {content}
+      {resizer}
     </aside>
   )
 }

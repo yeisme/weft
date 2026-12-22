@@ -1,47 +1,49 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { agentPromptLabel } from './agentPromptLabel'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, ChevronDown, History, Plus, ShieldCheck, Square, Trash2, Zap } from 'lucide-react'
 import {
   acpQueryKeys,
-  cancelAgentSession,
   listAgentSessions,
   updateAcpAgent,
   type AcpAgentDTO,
   type AgentSessionDTO,
 } from '../../api/endpoints/acp'
-import { listProviders } from '../../api/endpoints/ai'
-import { queryKeys } from '../../state/queryClient'
+import { cancelAgentSessionRun } from '../../api/endpoints/agents'
+import { formatActionError } from '../../api/errorMessage'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
-import { CustomSelect } from '../../components/ui/CustomSelect'
 import { agentCopy } from '../../i18n/m15AgentCopy'
 import { useI18n } from '../../i18n'
 import { useUIStore } from '../../state/ui'
 import { emitWeftUndo } from '../vault/undoEvent'
-import { formatAgentKind, formatSessionStatus, sessionStatusTone } from './agentLabels'
+import type { AgentRunPhase } from '../../state/agentRunStore'
+import { formatRunPhaseLabel } from './AgentRunTimeline'
+import { formatSessionStatus, sessionStatusTone } from './agentLabels'
+import { DecisionLensStrip } from './DecisionLensControls'
 
 const HIDDEN_SESSIONS_KEY = 'weft-hidden-agent-sessions'
+const BYOK_SANDBOX_KEY = 'weft-byok-sandbox-mode'
+
+function readByokSandbox(): 'workspace_write' | 'confirm_all' {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(BYOK_SANDBOX_KEY) === 'confirm_all' ? 'confirm_all' : 'workspace_write'
+  } catch { return 'workspace_write' }
+}
 
 function readHiddenSessions(): string[] {
   try {
-    const raw =
-      typeof localStorage !== 'undefined' ? localStorage.getItem(HIDDEN_SESSIONS_KEY) : null
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(HIDDEN_SESSIONS_KEY) : null
     if (!raw) return []
     const parsed = JSON.parse(raw)
     return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : []
-  } catch {
-    return []
-  }
+  } catch { return [] }
 }
 
 function writeHiddenSessions(ids: string[]): void {
   try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(HIDDEN_SESSIONS_KEY, JSON.stringify(ids))
-    }
-  } catch {
-    // Ignore storage quota or sandbox errors.
-  }
+    if (typeof localStorage !== 'undefined') localStorage.setItem(HIDDEN_SESSIONS_KEY, JSON.stringify(ids))
+  } catch { /* ignore storage errors */ }
 }
 
 export interface AgentSessionBarProps {
@@ -49,8 +51,8 @@ export interface AgentSessionBarProps {
   currentAgent?: AcpAgentDTO
   activeSessionId: string | null
   isRunning: boolean
+  runPhase?: AgentRunPhase
   daemonReadonly: boolean
-  onSelectAgent: (id: string) => void
   onSelectSession: (id: string | null) => void
   onNewSession: () => void
   onCancel: () => void
@@ -61,8 +63,8 @@ export function AgentSessionBar({
   currentAgent,
   activeSessionId,
   isRunning,
+  runPhase,
   daemonReadonly,
-  onSelectAgent,
   onSelectSession,
   onNewSession,
   onCancel,
@@ -73,43 +75,36 @@ export function AgentSessionBar({
 
   const [menuOpen, setMenuOpen] = useState(false)
   const [togglingTrust, setTogglingTrust] = useState(false)
+  const [byokSandbox, setByokSandbox] = useState<'workspace_write' | 'confirm_all'>(readByokSandbox)
   const [hiddenIds, setHiddenIds] = useState<string[]>(readHiddenSessions)
+  const listId = useId()
+  const switchRef = useRef<HTMLButtonElement>(null)
   const popRef = useRef<HTMLDivElement>(null)
 
-  const providersQuery = useQuery({
-    queryKey: queryKeys.providers,
-    queryFn: ({ signal }) => listProviders(signal),
-    staleTime: 30_000,
-    retry: false,
-  })
-
-  const defaultProvider = useMemo(() => {
-    const items = providersQuery.data?.items ?? []
-    return items.find((p) => p.is_default) ?? items[0]
-  }, [providersQuery.data?.items])
-
-  const isReviewMode = currentAgent?.sandbox_mode === 'confirm_all'
+  const isSyntheticByok = currentAgent?.id === 'weft-byok'
+  const isReviewMode = (isSyntheticByok ? byokSandbox : currentAgent?.sandbox_mode) === 'confirm_all'
 
   const handleToggleTrustMode = async () => {
     if (!currentAgent || daemonReadonly || togglingTrust) return
     const nextMode = isReviewMode ? 'workspace_write' : 'confirm_all'
+    const successTitle = nextMode === 'confirm_all'
+      ? (locale === 'zh-CN' ? '已切换为审阅模式（写操作需确认）' : 'Switched to Review mode (Approve-Before-Apply)')
+      : (locale === 'zh-CN' ? '已切换为流畅协作模式' : 'Switched to Collaborative mode')
+
+    if (isSyntheticByok) {
+      setByokSandbox(nextMode)
+      try { if (typeof localStorage !== 'undefined') localStorage.setItem(BYOK_SANDBOX_KEY, nextMode) } catch { /* ignore */ }
+      pushToast({ tone: 'success', title: successTitle })
+      return
+    }
+
     setTogglingTrust(true)
     try {
       await updateAcpAgent(currentAgent.id, { sandbox_mode: nextMode })
       void qc.invalidateQueries({ queryKey: acpQueryKeys.agents })
-      pushToast({
-        tone: 'success',
-        title:
-          nextMode === 'confirm_all'
-            ? locale === 'zh-CN'
-              ? '已切换为审阅模式（写操作需确认）'
-              : 'Switched to Review mode (Approve-Before-Apply)'
-            : locale === 'zh-CN'
-              ? '已切换为流畅协作模式'
-              : 'Switched to Collaborative mode',
-      })
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+      pushToast({ tone: 'success', title: successTitle })
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     } finally {
       setTogglingTrust(false)
     }
@@ -129,13 +124,19 @@ export function AgentSessionBar({
 
   const activeSession = visibleSessions.find((s) => s.id === activeSessionId)
 
+  const sessionLabel = agentPromptLabel(activeSession?.title?.trim()) ||
+    (activeSessionId ? t('sessionBar.untitled') : t('sessionBar.recentSessions'))
+
   useEffect(() => {
     if (!menuOpen) return
     const onDown = (e: MouseEvent) => {
       if (!popRef.current?.contains(e.target as Node)) setMenuOpen(false)
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false)
+      if (e.key === 'Escape') {
+        setMenuOpen(false)
+        switchRef.current?.focus()
+      }
     }
     document.addEventListener('mousedown', onDown)
     window.addEventListener('keydown', onKey)
@@ -147,7 +148,7 @@ export function AgentSessionBar({
 
   const handleDeleteSession = async (sess: AgentSessionDTO) => {
     if (sess.status === 'running' && !daemonReadonly) {
-      await cancelAgentSession(sess.id).catch(() => undefined)
+      await cancelAgentSessionRun(sess.id).catch(() => undefined)
       void qc.invalidateQueries({ queryKey: acpQueryKeys.sessions })
     }
     const prevHidden = hiddenIds
@@ -157,7 +158,7 @@ export function AgentSessionBar({
     const wasActive = activeSessionId === sess.id
     if (wasActive) onSelectSession(null)
 
-    const title = sess.title?.trim() || t('sessionBar.untitled')
+    const title = agentPromptLabel(sess.title?.trim()) || t('sessionBar.untitled')
     pushToast({ tone: 'info', title: t('sessionBar.deletedToast') })
     emitWeftUndo({
       label: t('sessionBar.undoDeleteLabel', { title }),
@@ -183,105 +184,54 @@ export function AgentSessionBar({
   return (
     <div
       data-testid="agent-session-bar"
-      className="space-y-1.5 border-b border-[var(--line)] px-3 py-2"
+      className="shrink-0 space-y-0.5 border-b border-[var(--line)] px-3 py-1.5"
     >
-      <div className="flex items-center justify-between gap-1.5">
-        <CustomSelect
-          value={currentAgent?.id ?? 'weft-byok'}
-          onChange={onSelectAgent}
-          variant="compact"
-          menuClassName="!z-[80]"
-          ariaLabel={t('agentBar.pickAgent')}
-          className="min-w-0 flex-1"
-          options={enabledAgents.map((a) => ({
-            value: a.id,
-            label:
-              a.kind === 'byok' && defaultProvider?.default_model
-                ? `${a.name} · ${defaultProvider.default_model}`
-                : a.name,
-            badge:
-              a.kind === 'byok' && !defaultProvider
-                ? locale === 'zh-CN'
-                  ? '离线原生'
-                  : 'Offline'
-                : formatAgentKind(a.kind, t),
-          }))}
-        />
-        {currentAgent && !isRunning && (
-          <button
-            type="button"
-            data-testid="agent-trust-mode-toggle"
-            disabled={daemonReadonly || togglingTrust}
-            onClick={() => void handleToggleTrustMode()}
-            title={
-              isReviewMode
-                ? locale === 'zh-CN'
-                  ? '审阅模式：写操作会先生成审批卡片，点击切换为流畅协作'
-                  : 'Review mode: writes queue Approve-Before-Apply proposals. Click to switch.'
-                : locale === 'zh-CN'
-                  ? '流畅协作：允许工具直接执行可撤销编辑，点击切换为审阅模式'
-                  : 'Collaborative mode: reversible edits apply directly. Click for Review mode.'
-            }
-            className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-[var(--radius-control-sm,8px)] border px-2 text-[10px] font-medium transition-colors cursor-pointer disabled:opacity-50 ${
-              isReviewMode
-                ? 'border-[var(--ok-border)] bg-[var(--ok-bg)] text-[var(--ok)]'
-                : 'border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:border-[var(--line-strong)] hover:text-[var(--ink)]'
-            }`}
-          >
-            {isReviewMode ? <ShieldCheck className="h-3 w-3" /> : <Zap className="h-3 w-3" />}
-            <span>
-              {isReviewMode
-                ? locale === 'zh-CN'
-                  ? '审阅'
-                  : 'Review'
-                : locale === 'zh-CN'
-                  ? '协作'
-                  : 'Collab'}
-            </span>
-          </button>
-        )}
-        {isRunning && activeSessionId && (
-          <Button size="xs" variant="danger" disabled={daemonReadonly} onClick={onCancel}>
-            <Square className="h-2.5 w-2.5" />
-            <span>{agentCopy(locale, 'stop')}</span>
-          </Button>
-        )}
-      </div>
-
       <div ref={popRef} className="relative flex items-center justify-between gap-1.5">
         <button
           type="button"
+          ref={switchRef}
           data-testid="agent-session-switcher"
+          aria-haspopup="listbox"
+          aria-controls={menuOpen ? listId : undefined}
+          data-running={isRunning ? 'true' : 'false'}
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen((v) => !v)}
-          className="flex h-7 min-w-0 flex-1 items-center justify-between gap-1.5 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-[11px] text-[var(--ink)] transition-colors hover:border-[var(--line-strong)] cursor-pointer"
+          className="flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-[var(--radius-control-sm)] px-1 text-xs font-medium text-[var(--ink)] hover:bg-[var(--bg-hover)] aria-expanded:bg-[var(--bg-hover)]"
         >
           <span className="flex min-w-0 items-center gap-1.5">
-            <History className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />
-            <span className="truncate font-medium">
-              {activeSession?.title?.trim() ||
-                (activeSessionId ? t('sessionBar.untitled') : t('sessionBar.recentSessions'))}
+            {isRunning ? (
+              <span
+                data-testid="agent-session-running-dot"
+                aria-hidden="true"
+                className="h-2 w-2 shrink-0 rounded-full bg-[var(--signal)] motion-safe:animate-pulse"
+              />
+            ) : (
+              <History className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />
+            )}
+            <span className="truncate font-semibold" title={sessionLabel}>
+              {sessionLabel}
             </span>
           </span>
-          <ChevronDown className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />
+          <span className="flex shrink-0 items-center gap-1">
+            {isRunning && (
+              <span data-testid="agent-session-running-badge" className="text-[10px] text-[var(--signal)]">
+                {runPhase && runPhase !== 'idle' ? formatRunPhaseLabel(runPhase, locale) : formatSessionStatus('running', t)}
+              </span>
+            )}
+            <ChevronDown className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />
+          </span>
         </button>
 
-        <Button
-          size="xs"
-          variant="ghost"
-          data-testid="agent-session-new"
-          onClick={() => {
-            setMenuOpen(false)
-            onNewSession()
-          }}
-        >
+        <Button size="xs" variant="ghost" data-testid="agent-session-new" onClick={() => { setMenuOpen(false); onNewSession() }}>
           <Plus className="h-3 w-3" />
           <span>{t('sessionBar.newSession')}</span>
         </Button>
 
         {menuOpen && (
           <div
+            id={listId}
             role="listbox"
+            aria-label={t('sessionBar.recentSessions')}
             data-popover-open="true"
             data-testid="agent-session-popover"
             className="absolute left-0 right-0 top-full z-[80] mt-1.5 max-h-64 overflow-y-auto rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--shadow-float)]"
@@ -297,7 +247,7 @@ export function AgentSessionBar({
                   return (
                     <div
                       key={sess.id}
-                      className={`group flex items-center justify-between gap-1.5 rounded-[8px] px-2 py-1.5 transition-colors ${
+                      className={`group flex items-center justify-between gap-1.5 rounded-[8px] px-2 py-1.5 ${
                         selected
                           ? 'bg-[var(--bg-active)] text-[var(--ink)]'
                           : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)]'
@@ -311,14 +261,15 @@ export function AgentSessionBar({
                         onClick={() => {
                           onSelectSession(sess.id)
                           setMenuOpen(false)
+                          switchRef.current?.focus()
                         }}
                         className="min-w-0 flex-1 text-left cursor-pointer"
                       >
                         <div className="truncate text-[11px] font-medium text-[var(--ink)]">
-                          {sess.title?.trim() || t('sessionBar.untitled')}
+                          {agentPromptLabel(sess.title?.trim()) || t('sessionBar.untitled')}
                         </div>
                         <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-[var(--ink-3)]">
-                          <span className="truncate font-mono">{sess.agent_slug}</span>
+                          <span className="truncate font-mono">{enabledAgents.find((a) => a.id === sess.agent_id || a.slug === sess.agent_slug)?.name ?? sess.agent_slug}</span>
                           <Badge tone={sessionStatusTone(sess.status)} className="text-[9px]">
                             {formatSessionStatus(sess.status, t)}
                           </Badge>
@@ -348,19 +299,54 @@ export function AgentSessionBar({
           </div>
         )}
       </div>
-      {sessionsQuery.isError && (
-        <div
-          data-testid="agent-sessions-query-error"
-          role="status"
-          className="flex items-center gap-1.5 text-[10px] text-[var(--danger)]"
-        >
-          <AlertTriangle className="h-3 w-3 shrink-0" />
-          <span className="min-w-0 flex-1">{t('ai.dataUnavailable')}</span>
+
+      <div className="flex items-center justify-between gap-1.5">
+        {/* Read-only: the agent, provider and model are switched in one place, the composer's model menu. */}
+        <div data-testid={activeSessionId ? 'bound-session-agent' : 'session-agent-label'}
+          className="min-w-0 flex-1 truncate px-1 text-[11px] font-medium text-[var(--ink)]"
+          title={locale === 'zh-CN' ? '在输入栏切换 Agent 与模型' : 'Switch agent and model in the composer'}>
+          {currentAgent?.name ?? (activeSessionId && activeSession ? t('ai.dataUnavailable') : t('common.loading'))}
+        </div>
+        {currentAgent && !isRunning && (
           <button
             type="button"
-            className="font-medium underline underline-offset-2 cursor-pointer"
-            onClick={() => void sessionsQuery.refetch()}
+            data-testid="agent-trust-mode-toggle"
+            aria-pressed={isReviewMode}
+            aria-label={locale === 'zh-CN' ? '审阅模式' : 'Review mode'}
+            disabled={daemonReadonly || togglingTrust}
+            onClick={() => void handleToggleTrustMode()}
+            title={
+              isReviewMode
+                ? locale === 'zh-CN'
+                  ? '审阅模式：写操作会先生成审批卡片，点击切换为流畅协作'
+                  : 'Review mode: writes queue Approve-Before-Apply proposals. Click to switch.'
+                : locale === 'zh-CN'
+                  ? '流畅协作：允许工具直接执行可撤销编辑，点击切换为审阅模式'
+                  : 'Collaborative mode: reversible edits apply directly. Click for Review mode.'
+            }
+            className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-[var(--radius-control-sm)] px-1.5 text-[11px] font-medium hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-50 ${
+              isReviewMode
+                ? 'text-[var(--ok)]'
+                : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+            }`}
           >
+            {isReviewMode ? <ShieldCheck className="h-3 w-3" /> : <Zap className="h-3 w-3" />}
+            <span>{isReviewMode ? (locale === 'zh-CN' ? '审阅' : 'Review') : (locale === 'zh-CN' ? '协作' : 'Collab')}</span>
+          </button>
+        )}
+        <DecisionLensStrip disabled={daemonReadonly} />
+        {isRunning && activeSessionId && (
+          <Button size="xs" variant="danger" disabled={daemonReadonly} onClick={onCancel}>
+            <Square className="h-2.5 w-2.5" />
+            <span>{agentCopy(locale, 'stop')}</span>
+          </Button>
+        )}
+      </div>
+      {sessionsQuery.isError && (
+        <div data-testid="agent-sessions-query-error" role="status" className="flex items-center gap-1.5 text-[10px] text-[var(--danger)]">
+          <AlertTriangle className="h-3 w-3 shrink-0" />
+          <span className="min-w-0 flex-1">{t('ai.dataUnavailable')}</span>
+          <button type="button" className="font-medium underline underline-offset-2 cursor-pointer" onClick={() => void sessionsQuery.refetch()}>
             {t('ai.retryData')}
           </button>
         </div>

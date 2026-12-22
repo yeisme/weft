@@ -7,8 +7,8 @@ import { useMusicMobileT } from '../../i18n/m17MusicMobileCopy'
 export function MusicSkeleton() {
   const t = useMusicMobileT()
   return (
-    <div data-testid="music-loading" role="status" aria-label={t('loading')} className="px-4 md:px-8">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
+    <div data-testid="music-loading" role="status" aria-label={t('loading')} className="@container px-4 md:px-8">
+      <div className="grid grid-cols-2 gap-3 @min-[480px]:grid-cols-3 @min-[480px]:gap-4 @min-[650px]:grid-cols-4 @min-[815px]:grid-cols-5">
         {Array.from({ length: 6 }, (_, index) => (
           <Skeleton key={index} shape="block" h={180} radius="var(--radius-art)" />
         ))}

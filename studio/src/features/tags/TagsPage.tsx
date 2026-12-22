@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { listTags } from '../../api/endpoints/tags'
+import { InspectorContent, useInspectorHost } from '../../app/InspectorSelection'
 import { buildLibraryUrl } from '../../app/router'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { AsyncState } from '../../components/ui/AsyncState'
@@ -19,6 +20,7 @@ import { TagRow } from './TagRow'
 import { TagsPageActions, type TagsViewMode } from './TagsPageActions'
 import { TagsToolbar, type TagsSortMode } from './TagsToolbar'
 import { useTagActions } from './useTagActions'
+import './atelierTags.css'
 
 export function TagsPage() {
   const { t } = useI18n()
@@ -32,7 +34,18 @@ export function TagsPage() {
   const [sortBy, setSortBy] = useState<TagsSortMode>('usage')
   const [filter, setFilter] = useState('')
   const [activeGroup, setActiveGroup] = useState<string>('all')
-  const [previewTagKey, setPreviewTagKey] = useState<string | null>(null)
+  const host = useInspectorHost()
+  const previewTagKey = searchParams.get('tag')?.trim() || null
+  const setPreviewTagKey = (key: string | null) => {
+    const next = new URLSearchParams(searchParams)
+    if (key) next.set('tag', key)
+    else next.delete('tag')
+    setSearchParams(next, { replace: !key })
+    if (key && host) {
+      const state = useUIStore.getState()
+      state.setInspectorTab(state.agentLocked ? 'ai' : 'details')
+    }
+  }
   const [draggingTagKey, setDraggingTagKey] = useState<string | null>(null)
   const [cloudOpen, setCloudOpen] = useState(true)
   const [autoClassifyOpen, setAutoClassifyOpen] = useState(false)
@@ -87,10 +100,9 @@ export function TagsPage() {
     [items],
   )
 
-  const urlTagParam = searchParams.get('tag')?.trim() || null
 
   const previewTag = useMemo(() => {
-    const target = previewTagKey ?? urlTagParam
+    const target = previewTagKey
     if (!target) return null
     const lower = target.toLowerCase()
     const stripped = lower.startsWith('tag:') ? lower.slice(4) : lower
@@ -102,12 +114,12 @@ export function TagsPage() {
           item.value.toLowerCase() === stripped,
       ) ?? null
     )
-  }, [items, previewTagKey, urlTagParam])
+  }, [items, previewTagKey])
 
   const activePreviewKey = previewTag?.key ?? previewTagKey
 
   const { handleCreateGroup, handleDeleteGroup, handleMerge, makeTagHandlers } = useTagActions({
-    previewTagKey,
+    previewTagKey: activePreviewKey,
     onPreviewTagChange: setPreviewTagKey,
   })
 
@@ -130,14 +142,7 @@ export function TagsPage() {
     }
   }
 
-  const closePreviewDrawer = () => {
-    setPreviewTagKey(null)
-    if (searchParams.has('tag')) {
-      const next = new URLSearchParams(searchParams)
-      next.delete('tag')
-      setSearchParams(next, { replace: true })
-    }
-  }
+  const closePreviewDrawer = () => setPreviewTagKey(null)
 
   const groupOptions = useMemo(
     () => [
@@ -164,6 +169,7 @@ export function TagsPage() {
     <div className="relative h-full min-h-0">
       <PageFrame
         testId="tags-page"
+        kicker={t('nav.workspace')}
         title={t('tags.title')}
         subtitle={t('tags.subtitle')}
         bottomClearance
@@ -219,39 +225,43 @@ export function TagsPage() {
             action={{ label: t('common.clear'), onClick: resetFilters }}
           />
         ) : viewMode === 'gallery' ? (
-          <div
-            data-testid="tags-gallery-grid"
-            className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-          >
-            {filtered.map((tag) => {
-              const grp = tag.group_id ? groupMap.get(tag.group_id) : undefined
-              const handlers = makeTagHandlers(tag)
-              return (
-                <TagGalleryCard
-                  key={tag.key}
-                  tag={tag}
-                  groupName={grp?.name}
-                  groupColor={grp?.color}
-                  selected={activePreviewKey === tag.key}
-                  draggingTagKey={draggingTagKey}
-                  readOnly={daemonReadonly}
-                  onOpenPreview={handlers.onOpenPreview}
-                  onFilter={handlers.onFilter}
-                  onTogglePin={handlers.onTogglePin}
-                  onChangeColor={handlers.onChangeColor}
-                  onRename={handlers.onRename}
-                  onMerge={(target) => requestMerge([tag.key], target)}
-                  onDelete={handlers.onDelete}
-                  onDragStartTag={setDraggingTagKey}
-                  onDragEndTag={() => setDraggingTagKey(null)}
-                  onDropMerge={(source, target) => requestMerge([source], target)}
-                />
-              )
-            })}
+          <div className="@container">
+            <div
+              data-testid="tags-gallery-grid"
+              className="grid grid-cols-1 gap-4 @min-[400px]:grid-cols-2 @min-[610px]:grid-cols-3 @min-[810px]:grid-cols-4"
+            >
+              {filtered.map((tag) => {
+                const grp = tag.group_id ? groupMap.get(tag.group_id) : undefined
+                const handlers = makeTagHandlers(tag)
+                return (
+                  <TagGalleryCard
+                    key={tag.key}
+                    tag={tag}
+                    groupName={grp?.name}
+                    groupColor={grp?.color}
+                    selected={activePreviewKey === tag.key}
+                    draggingTagKey={draggingTagKey}
+                    readOnly={daemonReadonly}
+                    onOpenPreview={handlers.onOpenPreview}
+                    onFilter={handlers.onFilter}
+                    onTogglePin={handlers.onTogglePin}
+                    onChangeColor={handlers.onChangeColor}
+                    onRename={handlers.onRename}
+                    onMerge={(target) => requestMerge([tag.key], target)}
+                    onDelete={handlers.onDelete}
+                    onDragStartTag={setDraggingTagKey}
+                    onDragEndTag={() => setDraggingTagKey(null)}
+                    onDropMerge={(source, target) => requestMerge([source], target)}
+                  />
+                )
+              })}
+            </div>
           </div>
         ) : (
-          <div className="weft-card overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
-            <div className="grid grid-cols-[minmax(0,1.5fr)_160px_80px_196px] items-center gap-3 border-b border-[var(--line)] bg-[var(--bg-rail)]/80 px-3.5 py-2 text-[10.5px] font-medium text-[var(--ink-3)]">
+          <div className="@container">
+          <div className="at-tag-ledger weft-card overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)]">
+            {/* Four columns need ~640px (fixed 160 + 80 + 196 beside a readable name); narrower, each row stacks and the header goes. */}
+            <div className="hidden grid-cols-[minmax(0,1.5fr)_160px_80px_196px] items-center gap-3 border-b border-[var(--line)] bg-[var(--bg-rail)]/80 px-3.5 py-2 text-[10.5px] font-medium text-[var(--ink-3)] @min-[640px]:grid">
               <span>{t('tags.colTag')}</span>
               <span>{t('tags.colGroup')}</span>
               <span className="text-right">{t('tags.colCount')}</span>
@@ -279,6 +289,7 @@ export function TagsPage() {
               })}
             </div>
           </div>
+          </div>
           )}
           </AsyncState>
       </PageFrame>
@@ -300,24 +311,27 @@ export function TagsPage() {
         const grp = previewTag.group_id ? groupMap.get(previewTag.group_id) : undefined
         const handlers = makeTagHandlers(previewTag)
         return (
-          <TagPreviewDrawer
-            key={previewTag.key}
-            tag={previewTag}
-            groupName={grp?.name}
-            groupColor={grp?.color}
-            readOnly={daemonReadonly}
-            onClose={closePreviewDrawer}
-            onOpenLibrary={handlers.onFilter}
-            onOpenAssetLightbox={(asset) => {
-              setSelectedAssetId(asset.id)
-              navigate(buildLibraryUrl({ q: `tag:${previewTag.key}`, asset: asset.id }))
-            }}
-            onTogglePin={handlers.onTogglePin}
-            onChangeColor={handlers.onChangeColor}
-            onRename={handlers.onRename}
-            onMerge={(target) => requestMerge([previewTag.key], target)}
-            onDelete={handlers.onDelete}
-          />
+          <InspectorContent title={`#${previewTag.key}`} entity={{ kind: 'tag', id: previewTag.key.replace(/^#/, ''), title: previewTag.key }}>
+            <TagPreviewDrawer
+              embedded={Boolean(host)}
+              key={previewTag.key}
+              tag={previewTag}
+              groupName={grp?.name}
+              groupColor={grp?.color}
+              readOnly={daemonReadonly}
+              onClose={closePreviewDrawer}
+              onOpenLibrary={handlers.onFilter}
+              onOpenAssetLightbox={(asset) => {
+                setSelectedAssetId(asset.id)
+                navigate(buildLibraryUrl({ q: `tag:${previewTag.key}`, asset: asset.id }))
+              }}
+              onTogglePin={handlers.onTogglePin}
+              onChangeColor={handlers.onChangeColor}
+              onRename={handlers.onRename}
+              onMerge={(target) => requestMerge([previewTag.key], target)}
+              onDelete={handlers.onDelete}
+            />
+          </InspectorContent>
         )
       })()}
     </div>

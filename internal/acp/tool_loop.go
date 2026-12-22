@@ -10,11 +10,9 @@ import (
 	"io"
 	"net/http"
 	"regexp"
-	"sort"
 	"strings"
 	"time"
 
-	"github.com/yeisme/weft/internal/agent"
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/vault/store"
 	"github.com/yeisme/weft/pkg/apitypes"
@@ -39,6 +37,7 @@ func (m *Manager) buildRichContextPrompt(ctx context.Context, prompt, locale str
 	b.WriteString(prompt)
 
 	if wctx != nil {
+		b.WriteString(m.mentionContext(ctx, prompt, wctx.References))
 		var parts []string
 		if strings.TrimSpace(wctx.Route) != "" {
 			parts = append(parts, "route="+strings.TrimSpace(wctx.Route))
@@ -76,12 +75,14 @@ func (m *Manager) buildRichContextPrompt(ctx context.Context, prompt, locale str
 	if len(assets) > 0 {
 		b.WriteString(fmt.Sprintf("\n\nReferenced Assets (%d):\n", len(assets)))
 		for _, a := range assets {
-			b.WriteString(fmt.Sprintf("- [%s] %s (stage=%s): %s\n", a.ID, a.Title, a.Stage, cleanAssetSummaryForAgent(a, locale)))
+			b.WriteString(fmt.Sprintf("- [%s] %s (stage=%s): %s\n", a.ID, domain.RedactSensitiveText(a.Title), a.Stage, cleanAssetSummaryForAgent(a, locale)))
 		}
 	}
 
+	b.WriteString(m.assetRegionContext(ctx, prompt, assets))
+
 	// Auto-ground built-in Agent with personal Taste Memory (TASTE.md) and live focus telemetry.
-	if m.tools != nil {
+	if m.tools != nil && ctx.Err() == nil {
 		tasteArgs, _ := json.Marshal(map[string]any{
 			"target":          "taste_md",
 			"include_private": true,
@@ -104,7 +105,7 @@ func (m *Manager) buildRichContextPrompt(ctx context.Context, prompt, locale str
 			}
 		}
 	}
-	if m.tools != nil && wctx != nil {
+	if m.tools != nil && wctx != nil && ctx.Err() == nil {
 		if strings.TrimSpace(wctx.PrototypeID) != "" {
 			args, _ := json.Marshal(map[string]any{
 				"action":       "observe",
@@ -134,36 +135,14 @@ func (m *Manager) buildRichContextPrompt(ctx context.Context, prompt, locale str
 // runBYOKToolLoop executes a multi-step native tool-calling loop across OpenAI, OpenAI-compatible,
 // Anthropic Messages API, and Google Gemini API providers with multi-turn conversation memory,
 // multimodal Vision image mounting, and Approve-Before-Apply write gating.
-func (m *Manager) runBYOKToolLoop(ctx context.Context, approvalMode ApprovalMode, system, prompt string, history []chatTurn, imgs []VisionImage, emit func(StreamChunk)) (string, bool, []domain.AgentProposal, []domain.AgentToolCall, error) {
-	if m.creds == nil || m.store == nil || m.tools == nil {
+func (m *Manager) runBYOKToolLoop(ctx context.Context, ps []store.ProviderRecord, approvalMode ApprovalMode, system, prompt string, history []chatTurn, imgs []VisionImage, emit func(StreamChunk)) (string, bool, []domain.AgentProposal, []domain.AgentToolCall, error) {
+	if m.tools == nil || len(ps) == 0 {
 		return "", false, nil, nil, nil
 	}
-	ps, err := m.store.Providers(ctx)
-	if err != nil || len(ps) == 0 {
-		return "", false, nil, nil, err
-	}
-	sort.SliceStable(ps, func(i, j int) bool { return ps[i].IsDefault && !ps[j].IsDefault })
-
-	var provider domain.AgentProvider
-	var apiKey string
-	found := false
-	for _, entry := range ps {
-		p := entry.AgentProvider
-		key, keyErr := m.creds.GetToken(entry.CredentialRef)
-		if keyErr != nil {
-			continue
-		}
-		if key == "" && p.Kind != "openai_compatible" {
-			continue
-		}
-		if agent.NormalizeProvider(&p) != nil {
-			continue
-		}
-		provider, apiKey, found = p, key, true
-		break
-	}
-	if !found {
-		return "", false, nil, nil, nil
+	provider := ps[0].AgentProvider
+	apiKey, keyErr := m.creds.GetToken(ps[0].CredentialRef)
+	if keyErr != nil || (apiKey == "" && provider.Kind != "openai_compatible") {
+		return "", false, nil, nil, keyErr
 	}
 
 	reviewCtx := ctx
@@ -213,6 +192,9 @@ func (m *Manager) runBYOKToolLoop(ctx context.Context, approvalMode ApprovalMode
 		if reviewCtx.Err() != nil {
 			return "", true, collectProposals(), recordedCalls, reviewCtx.Err()
 		}
+		if round > 0 {
+			emit(StreamChunk{Kind: "phase", Phase: PhaseThinking, StepID: "thinking", StepLabel: "Analyzing tool results"})
+		}
 		reqBody := map[string]any{
 			"model":       provider.DefaultModel,
 			"messages":    messages,
@@ -235,6 +217,9 @@ func (m *Manager) runBYOKToolLoop(ctx context.Context, approvalMode ApprovalMode
 		}
 		resp, err := client.Do(httpReq)
 		if err != nil {
+			if reviewCtx.Err() != nil {
+				return "", true, collectProposals(), recordedCalls, reviewCtx.Err()
+			}
 			if round == 0 {
 				return "", false, nil, nil, nil
 			}
@@ -417,30 +402,65 @@ func (m *Manager) runBYOKToolLoop(ctx context.Context, approvalMode ApprovalMode
 }
 
 func (m *Manager) invokeAndTraceTool(ctx context.Context, name string, rawArgs json.RawMessage, emit func(StreamChunk)) (string, domain.AgentToolCall) {
+	stepID := "tool_" + store.NewULID()
+	var argsMap map[string]any
+	_ = json.Unmarshal(rawArgs, &argsMap)
+	argsSummary := summarizeToolArgs(rawArgs)
+	label := toolStepLabel(name, argsMap)
+
+	emit(StreamChunk{
+		Kind:        "tool_start",
+		ToolName:    name,
+		StepID:      stepID,
+		StepLabel:   label,
+		Phase:       PhaseTools,
+		ArgsSummary: argsSummary,
+		Status:      "running",
+	})
+
 	t0 := time.Now()
 	out, isErr := m.tools.CallTool(ctx, name, rawArgs)
 	dur := time.Since(t0).Milliseconds()
-	status := "ok"
-	if isErr {
-		status = "error"
+	status := toolStatusFromOutput(out, isErr)
+	if ctx.Err() != nil {
+		status = "cancelled"
 	}
-	var argsMap map[string]any
-	_ = json.Unmarshal(rawArgs, &argsMap)
 	preview := summarizeToolOutput(name, argsMap, out, isErr)
+	var artifacts []apitypes.AgentRunArtifactDTO
+	if status != "cancelled" {
+		artifacts = extractToolArtifacts(name, argsMap, out, isErr)
+	}
+	redactedOut := truncateRunes(domain.RedactSensitiveText(out), 360)
+
+	meta := map[string]any{
+		"status":         status,
+		"duration_ms":    dur,
+		"args":           argsMap,
+		"args_summary":   argsSummary,
+		"output_preview": redactedOut,
+		"result_preview": preview,
+	}
+	if len(artifacts) > 0 {
+		meta["artifacts"] = artifacts
+	}
+
 	emit(StreamChunk{
-		Kind:     "tool",
-		ToolName: name,
-		Content:  preview,
-		Metadata: map[string]any{
-			"status":         status,
-			"duration_ms":    dur,
-			"args":           argsMap,
-			"output_preview": truncateRunes(domain.RedactSensitiveText(out), 360),
-		},
+		Kind:          "tool",
+		ToolName:      name,
+		StepID:        stepID,
+		StepLabel:     label,
+		Phase:         PhaseTools,
+		Content:       preview,
+		ArgsSummary:   argsSummary,
+		ResultPreview: preview,
+		Status:        status,
+		DurationMS:    dur,
+		Artifacts:     artifacts,
+		Metadata:      meta,
 	})
 	return out, domain.AgentToolCall{
 		Tool:          name,
-		ArgsSummary:   truncateRunes(string(rawArgs), 180),
+		ArgsSummary:   argsSummary,
 		ResultPreview: preview,
 		Status:        status,
 		DurationMS:    dur,
@@ -488,11 +508,14 @@ func summarizeToolOutput(name string, args map[string]any, out string, isErr boo
 }
 
 var uncheckedTaskLineRe = regexp.MustCompile(`(?m)^\s*[-*]\s+\[\s\]\s+(.+)$`)
+var checkedTaskLineRe = regexp.MustCompile(`(?m)^\s*[-*]\s+\[[xX]\]\s+(.+)$`)
+var markdownHeadingRe = regexp.MustCompile(`(?m)^#{1,3}\s+(.+)$`)
 
-// runNativeToolOrchestrator powers Weft's built-in Agent with REAL native tool calls and
-// context-aware Approve-Before-Apply proposals even when no cloud LLM API key is configured.
+// runNativeToolOrchestrator powers Weft's built-in Agent with REAL native tool calls,
+// produced artifacts, and context-aware Approve-Before-Apply proposals even when no cloud LLM API key is configured.
 func (m *Manager) runNativeToolOrchestrator(
 	ctx context.Context,
+	approvalMode ApprovalMode,
 	locale, userPrompt string,
 	assets []domain.Asset,
 	proj *domain.CreatorProject,
@@ -505,9 +528,18 @@ func (m *Manager) runNativeToolOrchestrator(
 	var proposals []domain.AgentProposal
 	var b strings.Builder
 
+	toolCtx := ctx
+	collectIntercepted := func() []domain.AgentProposal { return nil }
+	if approvalMode == ApprovalModeReview {
+		toolCtx, collectIntercepted = WithReviewApprovalCollector(ctx)
+	}
+
 	callTool := func(name string, args map[string]any) (map[string]any, string, bool) {
+		if toolCtx.Err() != nil {
+			return nil, "", true
+		}
 		raw, _ := json.Marshal(args)
-		out, rec := m.invokeAndTraceTool(ctx, name, raw, emit)
+		out, rec := m.invokeAndTraceTool(toolCtx, name, raw, emit)
 		calls = append(calls, rec)
 		var parsed map[string]any
 		_ = json.Unmarshal([]byte(out), &parsed)
@@ -549,6 +581,15 @@ func (m *Manager) runNativeToolOrchestrator(
 					"apply_queued_pins": len(queuedPins) > 0,
 				})
 				if !fixErr && fixData != nil {
+					if st, _ := fixData["status"].(string); st == "queued_for_approval" {
+						proposals = append(proposals, collectIntercepted()...)
+						if isZH {
+							b.WriteString(fmt.Sprintf("### 已生成原型「%s」自动修复待审批提案\n\n请在下方确认应用。\n", title))
+						} else {
+							b.WriteString(fmt.Sprintf("### Queued Auto-Fix Proposal for Screen %q\n\nApprove below to apply the revision.\n", title))
+						}
+						return b.String(), proposals, calls
+					}
 					beforeScore, _ := fixData["before_score"].(float64)
 					afterScore, _ := fixData["after_score"].(float64)
 					applied, _ := fixData["applied_fixes"].([]any)
@@ -631,7 +672,7 @@ func (m *Manager) runNativeToolOrchestrator(
 	} else if !handledFocus && containsAny(low, "canvas", "画布", "白板", "排版", "重叠", "overlap", "arrange") {
 		canvasBoardID = "default"
 	}
-	if canvasBoardID != "" {
+	if canvasBoardID != "" && toolCtx.Err() == nil {
 		handledFocus = true
 		boardData, _, isErr := callTool("weft_canvas_manage", map[string]any{
 			"action":   "get_board",
@@ -687,10 +728,22 @@ func (m *Manager) runNativeToolOrchestrator(
 		}
 	}
 
-	// 3. Active Project / Build Doc focus
-	if proj != nil {
+	// 3. Active Project / Build Doc focus (inspect, summarize, or edit/append)
+	if proj != nil && toolCtx.Err() == nil {
 		handledFocus = true
-		unchecked := uncheckedTaskLineRe.FindAllStringSubmatch(proj.MarkdownDoc, -1)
+		projData, _, projErr := callTool("weft_project_manage", map[string]any{
+			"action":     "get",
+			"project_id": proj.ID,
+		})
+		docText := proj.MarkdownDoc
+		if !projErr && projData != nil {
+			if md, ok := projData["markdown_doc"].(string); ok && md != "" {
+				docText = md
+			}
+		}
+		unchecked := uncheckedTaskLineRe.FindAllStringSubmatch(docText, -1)
+		checked := checkedTaskLineRe.FindAllStringSubmatch(docText, -1)
+		headings := markdownHeadingRe.FindAllStringSubmatch(docText, -1)
 		tasksData, _, _ := callTool("weft_task_manage", map[string]any{
 			"action":     "list",
 			"project_id": proj.ID,
@@ -701,15 +754,82 @@ func (m *Manager) runNativeToolOrchestrator(
 				taskTotal = int(t)
 			}
 		}
+
+		wantsDocEdit := containsAny(low,
+			"edit doc", "update doc", "append to doc", "add section", "append section", "write section",
+			"编辑文档", "更新文档", "补充文档", "追加到文档", "写入文档", "添加章节", "补充章节",
+		)
+		if wantsDocEdit {
+			appendText := extractPromptPayload(userPrompt,
+				"编辑文档", "更新文档", "补充文档", "追加到文档", "写入文档", "添加章节", "补充章节",
+				"edit doc", "update doc", "append to doc", "add section", "append section", "write section",
+			)
+			if appendText == "" {
+				if isZH {
+					appendText = "## 后续行动建议\n\n- [ ] 核对关键目标与验收标准\n"
+				} else {
+					appendText = "## Next Steps\n\n- [ ] Review key deliverables and acceptance criteria\n"
+				}
+			} else if !strings.HasPrefix(appendText, "#") && !strings.HasPrefix(appendText, "-") {
+				if isZH {
+					appendText = "## Agent 补充说明\n\n" + appendText + "\n"
+				} else {
+					appendText = "## Agent Notes\n\n" + appendText + "\n"
+				}
+			}
+			patchRes, _, patchErr := callTool("weft_project_manage", map[string]any{
+				"action":     "patch_doc",
+				"project_id": proj.ID,
+				"append_md":  appendText,
+				"reason":     "agent_native_edit",
+			})
+			if !patchErr && patchRes != nil {
+				if st, _ := patchRes["status"].(string); st == "queued_for_approval" {
+					if isZH {
+						b.WriteString(fmt.Sprintf("### 已生成项目文档「%s」的修改提案\n\n请在下方审阅并确认应用。\n\n", proj.Title))
+					} else {
+						b.WriteString(fmt.Sprintf("### Queued Edit Proposal for %q\n\nReview and approve the document update below.\n\n", proj.Title))
+					}
+				} else {
+					revID, _ := patchRes["previous_revision_id"].(string)
+					if isZH {
+						b.WriteString(fmt.Sprintf("### 已更新项目文档：%s\n\n- 已追加内容并保存历史快照（`%s`），可随时在版本历史中回退。\n\n", proj.Title, firstNonEmpty(revID, "revision")))
+					} else {
+						b.WriteString(fmt.Sprintf("### Updated Build Document: %s\n\n- Appended the new section and preserved a rollback revision (`%s`).\n\n", proj.Title, firstNonEmpty(revID, "revision")))
+					}
+				}
+			}
+		}
+
 		if isZH {
 			b.WriteString(fmt.Sprintf("### 项目文档观察：%s\n\n", proj.Title))
-			b.WriteString(fmt.Sprintf("- **阶段**：%s · **文档长度**：%d 字符 · **关联素材**：%d 项 · **关联任务**：%d 项\n", localizeProjectStageZH(proj.Stage), len(proj.MarkdownDoc), len(proj.Assets), taskTotal))
+			b.WriteString(fmt.Sprintf("- **阶段**：%s · **文档长度**：%d 字符 · **清单进度**：%d/%d · **关联素材**：%d 项 · **关联任务**：%d 项\n", localizeProjectStageZH(proj.Stage), len(docText), len(checked), len(checked)+len(unchecked), len(proj.Assets), taskTotal))
+			if len(headings) > 0 {
+				var hs []string
+				for i, h := range headings {
+					if i >= 6 {
+						break
+					}
+					hs = append(hs, strings.TrimSpace(h[1]))
+				}
+				b.WriteString("- **文档结构**：" + strings.Join(hs, " → ") + "\n")
+			}
 			if len(unchecked) > 0 {
 				b.WriteString(fmt.Sprintf("- 检测到文档内有 **%d** 条未完成 Markdown 清单项（`- [ ]`），可一键同步到任务看板。\n", len(unchecked)))
 			}
 		} else {
 			b.WriteString(fmt.Sprintf("### Active Project Analysis: %s\n\n", proj.Title))
-			b.WriteString(fmt.Sprintf("- **Stage**: `%s` · **Doc length**: %d chars · **Linked assets**: %d · **Linked tasks**: %d\n", proj.Stage, len(proj.MarkdownDoc), len(proj.Assets), taskTotal))
+			b.WriteString(fmt.Sprintf("- **Stage**: `%s` · **Doc length**: %d chars · **Checklist**: %d/%d · **Linked assets**: %d · **Linked tasks**: %d\n", proj.Stage, len(docText), len(checked), len(checked)+len(unchecked), len(proj.Assets), taskTotal))
+			if len(headings) > 0 {
+				var hs []string
+				for i, h := range headings {
+					if i >= 6 {
+						break
+					}
+					hs = append(hs, strings.TrimSpace(h[1]))
+				}
+				b.WriteString("- **Sections**: " + strings.Join(hs, " → ") + "\n")
+			}
 			if len(unchecked) > 0 {
 				b.WriteString(fmt.Sprintf("- Detected **%d** unchecked Markdown checklist item(s) (`- [ ]`) ready to sync into Creator Tasks.\n", len(unchecked)))
 			}
@@ -743,15 +863,188 @@ func (m *Manager) runNativeToolOrchestrator(
 				Title:        pTitle,
 				Summary:      pSummary,
 				TargetRef:    proj.Title,
-				BeforeText:   fmt.Sprintf("Build doc (%d chars)", len(proj.MarkdownDoc)),
+				BeforeText:   fmt.Sprintf("Build doc (%d chars)", len(docText)),
 				AfterText:    "Multi-screen Prototype",
 				PatchPayload: map[string]any{"project_id": proj.ID, "device_type": "desktop"},
 			})
 		}
 	}
 
-	// 4. General workspace snapshot & search if no specific focus or user asked for workspace overview
-	if !handledFocus || containsAny(low, "workspace", "overview", "summary", "工作台", "全局", "概览", "现状") {
+	// 4. Unified Vault & Workspace Search intent
+	if toolCtx.Err() == nil && containsAny(low, "search", "find ", "lookup", "搜索", "查找", "检索", "搜一下") {
+		handledFocus = true
+		query := extractPromptPayload(userPrompt,
+			"搜索素材", "搜索项目", "搜索工作台", "搜一下", "搜索", "查找", "检索",
+			"search vault for", "search vault", "search for", "search", "find in vault", "find", "lookup",
+		)
+		if query == "" {
+			query = strings.TrimSpace(userPrompt)
+		}
+		searchData, _, isErr := callTool("weft_search", map[string]any{
+			"q":     query,
+			"scope": "all",
+			"limit": 10,
+		})
+		if !isErr && searchData != nil {
+			hits, _ := searchData["hits"].([]any)
+			if b.Len() > 0 {
+				b.WriteString("\n")
+			}
+			if isZH {
+				b.WriteString(fmt.Sprintf("### 跨工作台检索结果：「%s」（共 %d 项）\n\n", query, len(hits)))
+			} else {
+				b.WriteString(fmt.Sprintf("### Vault & Workspace Search: %q (%d hits)\n\n", query, len(hits)))
+			}
+			if len(hits) == 0 {
+				if isZH {
+					b.WriteString("- 未找到直接匹配的实体，可尝试缩短关键词或先采集相关素材。\n")
+				} else {
+					b.WriteString("- No matching entities found for that query.\n")
+				}
+			} else {
+				for i, rawHit := range hits {
+					if i >= 8 {
+						break
+					}
+					hit, ok := rawHit.(map[string]any)
+					if !ok {
+						continue
+					}
+					kind := strFromMap(hit, "entity_kind")
+					id := strFromMap(hit, "id")
+					title := firstNonEmpty(strFromMap(hit, "title"), id)
+					snippet := truncateRunes(strFromMap(hit, "snippet"), 90)
+					schemeKind := kind
+					if schemeKind == "" {
+						schemeKind = "asset"
+					}
+					line := fmt.Sprintf("- @[%s](weft://%s/%s) (`%s`)", assetLinkTitle(title), schemeKind, id, schemeKind)
+					if snippet != "" {
+						line += " · " + snippet
+					}
+					b.WriteString(line + "\n")
+				}
+			}
+		}
+	}
+
+	// 5. Explicit folder / collection creation intent (REAL native tool execution + folder artifact)
+	if toolCtx.Err() == nil && containsAny(low, "创建文件夹", "新建文件夹", "建个文件夹", "创建分组", "新建目录", "create folder", "new folder", "make folder", "create collection") {
+		handledFocus = true
+		folderName := extractPromptPayload(userPrompt,
+			"创建文件夹", "新建文件夹", "建个文件夹", "创建分组", "新建目录",
+			"create folder", "new folder", "make folder", "create collection",
+		)
+		if folderName == "" {
+			if isZH {
+				folderName = "新建素材文件夹"
+			} else {
+				folderName = "New Folder"
+			}
+		}
+		folderName = truncateRunes(folderName, 64)
+		colData, _, colErr := callTool("weft_collection_manage", map[string]any{
+			"action": "create",
+			"kind":   "folder",
+			"name":   folderName,
+		})
+		if !colErr && colData != nil {
+			if b.Len() > 0 {
+				b.WriteString("\n")
+			}
+			if st, _ := colData["status"].(string); st == "queued_for_approval" {
+				if isZH {
+					b.WriteString(fmt.Sprintf("### 已生成创建文件夹提案：「%s」\n\n请在下方确认应用。\n", folderName))
+				} else {
+					b.WriteString(fmt.Sprintf("### Queued Folder Creation Proposal: %q\n\nApprove below to create this folder.\n", folderName))
+				}
+			} else {
+				colID := strFromMap(colData, "id")
+				if isZH {
+					b.WriteString(fmt.Sprintf("### 已创建文件夹：「%s」\n\n- 文件夹 ID：`%s`（已同步到左侧素材库目录）\n", folderName, colID))
+				} else {
+					b.WriteString(fmt.Sprintf("### Created Folder: %q\n\n- Folder ID: `%s` (synced to your Library sidebar)\n", folderName, colID))
+				}
+			}
+		}
+	}
+
+	// 6. Explicit task creation intent (REAL native tool execution + task artifact, review-gated in confirm_all mode)
+	if toolCtx.Err() == nil && containsAny(low, "创建任务", "新建任务", "加个任务", "create task", "add task", "new task") {
+		handledFocus = true
+		taskTitle := extractPromptPayload(userPrompt,
+			"创建任务", "新建任务", "加个任务", "create task", "add task", "new task",
+		)
+		if taskTitle == "" {
+			taskTitle = "Follow-up creator action"
+		}
+		taskTitle = truncateRunes(taskTitle, 72)
+		args := map[string]any{
+			"action":   "create",
+			"title":    taskTitle,
+			"priority": "medium",
+			"status":   "todo",
+		}
+		if proj != nil {
+			args["project_id"] = proj.ID
+		}
+		tkData, _, tkErr := callTool("weft_task_manage", args)
+		if !tkErr && tkData != nil {
+			if b.Len() > 0 {
+				b.WriteString("\n")
+			}
+			if st, _ := tkData["status"].(string); st == "queued_for_approval" {
+				if isZH {
+					b.WriteString(fmt.Sprintf("### 已生成创建任务提案：「%s」\n\n请在下方确认应用。\n", taskTitle))
+				} else {
+					b.WriteString(fmt.Sprintf("### Queued Task Creation Proposal: %q\n\nApprove below to add this task.\n", taskTitle))
+				}
+			} else {
+				tkID := strFromMap(tkData, "id")
+				if isZH {
+					b.WriteString(fmt.Sprintf("### 已创建任务：「%s」\n\n- 任务 ID：`%s` · 状态：`todo` · 优先级：`medium`\n", taskTitle, tkID))
+				} else {
+					b.WriteString(fmt.Sprintf("### Created Task: %q\n\n- Task ID: `%s` · Status: `todo` · Priority: `medium`\n", taskTitle, tkID))
+				}
+			}
+		}
+	}
+
+	// 7. Standalone prototype creation intent (when not synthesizing from an active Build project)
+	if toolCtx.Err() == nil && proj == nil && protoID == "" && containsAny(low, "创建原型", "新建原型", "create prototype", "new prototype") {
+		handledFocus = true
+		protoTitle := extractPromptPayload(userPrompt,
+			"创建原型", "新建原型", "create prototype", "new prototype",
+		)
+		if protoTitle == "" {
+			if isZH {
+				protoTitle = "新建交互原型"
+			} else {
+				protoTitle = "Interactive Prototype"
+			}
+		}
+		protoTitle = truncateRunes(protoTitle, 72)
+		protoData, _, pErr := callTool("weft_prototype_manage", map[string]any{
+			"action":      "create",
+			"title":       protoTitle,
+			"device_type": "desktop",
+			"locale":      locale,
+		})
+		if !pErr && protoData != nil {
+			if b.Len() > 0 {
+				b.WriteString("\n")
+			}
+			pid := strFromMap(protoData, "id")
+			if isZH {
+				b.WriteString(fmt.Sprintf("### 已创建原型：「%s」\n\n- 原型 ID：`%s`（点击下方产物标签直接进入原型工作台）\n", protoTitle, pid))
+			} else {
+				b.WriteString(fmt.Sprintf("### Created Prototype: %q\n\n- Prototype ID: `%s` (click the artifact chip below to open Prototype Studio)\n", protoTitle, pid))
+			}
+		}
+	}
+
+	// 8. General workspace snapshot & overview if no specific focus or user asked for workspace overview
+	if toolCtx.Err() == nil && (!handledFocus || containsAny(low, "workspace", "overview", "insights", "工作台", "全局", "概览", "现状", "统计")) {
 		snapArgs := map[string]any{}
 		if proj != nil {
 			snapArgs["project_id"] = proj.ID
@@ -770,6 +1063,9 @@ func (m *Manager) runNativeToolOrchestrator(
 			projTotal, _ := projInfo["total"].(float64)
 			protoTotal, _ := protoInfo["total"].(float64)
 			openTasks, _ := taskInfo["open_count"].(float64)
+			if b.Len() > 0 {
+				b.WriteString("\n")
+			}
 			if isZH {
 				b.WriteString("### 当前工作台实时全景\n\n")
 				b.WriteString(fmt.Sprintf("- **素材库**：%d 项素材（%d 项待打标）\n- **项目文档**：%d 个 · **原型工作台**：%d 个 · **待办任务**：%d 项\n", int(totalAssets), int(untagged), int(projTotal), int(protoTotal), int(openTasks)))
@@ -786,44 +1082,31 @@ func (m *Manager) runNativeToolOrchestrator(
 		}
 	}
 
-	// 5. Explicit task creation intent
-	if containsAny(low, "创建任务", "新建任务", "加个任务", "create task", "add task", "new task") {
-		taskTitle := strings.TrimSpace(userPrompt)
-		for _, prefix := range []string{"创建任务", "新建任务", "加个任务", "create task", "add task", "new task", ":", "："} {
-			taskTitle = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(taskTitle), prefix))
-		}
-		if taskTitle == "" {
-			taskTitle = "Follow-up creator action"
-		}
-		taskTitle = truncateRunes(taskTitle, 72)
-		payload := map[string]any{
-			"title":    taskTitle,
-			"priority": "medium",
-			"status":   "todo",
-		}
-		if proj != nil {
-			payload["project_id"] = proj.ID
-		}
-		pTitle := fmt.Sprintf("Create task: %s", taskTitle)
-		if isZH {
-			pTitle = fmt.Sprintf("创建任务：%s", taskTitle)
-		}
-		proposals = append(proposals, domain.AgentProposal{
-			ID:           "prop_" + store.NewULID(),
-			Kind:         "task_create",
-			Title:        pTitle,
-			Summary:      "Add directly to Creator Tasks board",
-			TargetRef:    "tasks",
-			BeforeText:   "(new task)",
-			AfterText:    taskTitle,
-			PatchPayload: payload,
-		})
+	if intercepted := collectIntercepted(); len(intercepted) > 0 {
+		proposals = append(intercepted, proposals...)
 	}
 
 	if b.Len() == 0 {
 		return synthesizeOfflineAgentReply(locale, userPrompt, assets, proj), proposals, calls
 	}
 	return b.String(), proposals, calls
+}
+
+func extractPromptPayload(prompt string, prefixes ...string) string {
+	trimmed := strings.TrimSpace(prompt)
+	low := strings.ToLower(trimmed)
+	for _, p := range prefixes {
+		lp := strings.ToLower(p)
+		if idx := strings.Index(low, lp); idx >= 0 {
+			after := strings.TrimSpace(trimmed[idx+len(p):])
+			after = strings.TrimLeft(after, ":：-—\"'“”「」 ")
+			after = strings.TrimRight(after, "\"'“”「」 ")
+			if after != "" {
+				return after
+			}
+		}
+	}
+	return ""
 }
 
 func containsAny(s string, subs ...string) bool {

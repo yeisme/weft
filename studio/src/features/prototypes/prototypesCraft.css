@@ -1,0 +1,28 @@
+@layer components {
+  .l8-prototypes-grid { container-type: inline-size; }
+  .l8-prototype-card { border-radius: var(--radius-card) !important; box-shadow: var(--shadow-card); transition: transform var(--dur-micro) var(--ease-spring); }
+  .l8-prototype-card:hover { transform: translateY(-1px); box-shadow: var(--shadow-card-hover); }
+  .l8-workbench { background: var(--bg-canvas); }
+  .l8-workbench-header { background: var(--bg-surface) !important; box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-1); }
+  .l8-screen-rail { background: var(--bg-rail) !important; box-shadow: inset -1px 0 var(--line), var(--lift-1); }
+  .l8-preview-stage {
+    background-color: var(--bg-rail) !important;
+    box-shadow:
+      inset 0 14px 30px rgb(var(--shadow-rgb) / calc(0.12 * var(--depth))),
+      inset 0 0 0 1px var(--line);
+  }
+  .l8-preview-device { box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-3) !important; }
+  .l8-inspector { background: var(--bg-surface); box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-2); }
+  .l8-inspector-callout {
+    border-color: transparent !important;
+    background: var(--bg-well) !important;
+    box-shadow: var(--deboss);
+  }
+  .l8-inspector-actions { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); gap: 0.25rem; padding: 0.25rem 0; }
+  .l8-inspector-action { border-color: transparent !important; background: transparent !important; box-shadow: none !important; border-radius: var(--radius-chip) !important; }
+  .l8-inspector-action + .l8-inspector-action { border-left: 1px solid var(--line) !important; border-radius: 0 var(--radius-chip) var(--radius-chip) 0 !important; }
+  .l8-inspector-textarea { border-color: transparent !important; box-shadow: var(--deboss); }
+  .l8-inspector-secondary { border-color: transparent !important; background: transparent !important; box-shadow: none !important; }
+}
+@media (prefers-reduced-motion: reduce) { .l8-prototype-card { transition: none; } .l8-prototype-card:hover { transform: none; } }
+:root[data-reduced-motion="true"] .l8-prototype-card { transition: none; }

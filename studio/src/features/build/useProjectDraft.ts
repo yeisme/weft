@@ -84,15 +84,19 @@ export function useProjectDraft(project: CreatorProjectDTO, readOnly: boolean, o
     [project.assets, vaultCatalogQuery.data?.items],
   )
 
+  const saveSeqRef = useRef(0)
   const performSave = useCallback(
     async (silent = false) => {
       if (readOnly || saving || !dirty) return false
+      const seq = (saveSeqRef.current += 1)
       setSaving(true)
       const nextTitle = title.trim() || project.title
       try {
         await updateProject(project.id, { title: nextTitle, summary, markdown_doc: doc })
-        setSavedSnapshot({ title: nextTitle, summary, doc })
-        if (nextTitle !== title) setTitle(nextTitle)
+        if (seq === saveSeqRef.current) {
+          setSavedSnapshot({ title: nextTitle, summary, doc })
+          if (nextTitle !== title) setTitle(nextTitle)
+        }
         onUpdated()
         void qc.invalidateQueries({ queryKey: translationQueryKeys.entity('project', project.id) })
         if (!silent) pushToast({ tone: 'success', title: t('common.saved') })
@@ -101,10 +105,33 @@ export function useProjectDraft(project: CreatorProjectDTO, readOnly: boolean, o
         pushToast({ tone: 'error', title: t('common.actionFailed') })
         return false
       } finally {
-        setSaving(false)
+        if (seq === saveSeqRef.current) setSaving(false)
       }
     },
     [dirty, doc, onUpdated, project.id, project.title, pushToast, qc, readOnly, saving, summary, t, title],
+  )
+
+  const persistDocNow = useCallback(
+    async (nextDoc: string) => {
+      if (readOnly || externalUpdate) return false
+      const seq = (saveSeqRef.current += 1)
+      setSaving(true)
+      const nextTitle = title.trim() || project.title
+      try {
+        await updateProject(project.id, { title: nextTitle, summary, markdown_doc: nextDoc })
+        if (seq === saveSeqRef.current) {
+          setSavedSnapshot({ title: nextTitle, summary, doc: nextDoc })
+        }
+        onUpdated()
+        return true
+      } catch {
+        pushToast({ tone: 'error', title: t('common.actionFailed') })
+        return false
+      } finally {
+        if (seq === saveSeqRef.current) setSaving(false)
+      }
+    },
+    [externalUpdate, onUpdated, project.id, project.title, pushToast, readOnly, summary, t, title],
   )
 
   const applySnapshot = useCallback(
@@ -275,7 +302,7 @@ export function useProjectDraft(project: CreatorProjectDTO, readOnly: boolean, o
     saving, syncingTasks, runningSkill, historyOpen, setHistoryOpen,
     externalUpdate, acceptExternalUpdate, dismissExternalUpdate,
     translations, translationsUnavailable: translationQuery.isError, retryTranslations: () => void translationQuery.refetch(), dirty, saveState, assetTitleMap, assetMetaMap,
-    performSave, applySnapshot, handleChangeStage, handleSyncTasks, handleRunBlueprintSkill,
+    performSave, persistDocNow, applySnapshot, handleChangeStage, handleSyncTasks, handleRunBlueprintSkill,
     handleExportMarkdown, handlePromote, openAsset: (assetId: string) => navigate(buildLibraryUrl({ asset: assetId })),
     locale,
   }

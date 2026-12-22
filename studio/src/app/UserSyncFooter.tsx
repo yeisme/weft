@@ -55,7 +55,7 @@ export function UserSyncFooter({
   }
 
   return (
-    <footer className="shrink-0 space-y-1.5 border-t border-[var(--line)] p-2">
+    <footer className="at-paper shrink-0 space-y-1.5 border-t border-[var(--line)] p-2">
       {statusUnavailable && (
         <div className="flex items-center justify-between gap-1.5 rounded-[var(--radius-control-sm,8px)] border border-[var(--line)] bg-[var(--bg-well)] px-2 py-1 text-[10px] text-[var(--ink-2)]">
           <span className="min-w-0 flex-1 truncate" title={t('sync.dataUnavailable')}>

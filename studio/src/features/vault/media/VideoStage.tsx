@@ -77,7 +77,7 @@ export function VideoStage({ src, poster, title, readOnly = false }: VideoStageP
   return (
     <div
       data-testid="media-stage-video"
-      className="relative flex h-full w-full flex-col items-center justify-center bg-[#0d0d0c] p-6 pb-20"
+      className="relative flex h-full w-full flex-col items-center justify-center bg-[#0d0d0c] p-6 pb-[max(5rem,calc(var(--lightbox-bottom-clear,0px)+2.25rem))] [container-type:size]"
     >
       <video
         ref={videoRef}
@@ -87,10 +87,10 @@ export function VideoStage({ src, poster, title, readOnly = false }: VideoStageP
         loop={loop}
         playsInline
         crossOrigin="anonymous"
-        className="max-h-[74vh] max-w-full rounded-[6px] bg-black"
+        className="max-h-[min(74vh,100cqh)] max-w-full rounded-[6px] bg-black"
       />
 
-      <div className="weft-glass absolute bottom-14 left-1/2 flex -translate-x-1/2 flex-wrap items-center gap-1.5 rounded-[6px] px-2.5 py-1 text-[11px]">
+      <div className="weft-glass absolute bottom-[max(3.5rem,var(--lightbox-bottom-clear,0px))] left-1/2 flex -translate-x-1/2 flex-wrap items-center gap-1.5 rounded-[6px] px-2.5 py-1 text-[11px]">
         <div className="flex items-center gap-0.5">
           {SPEEDS.map((sp) => (
             <button

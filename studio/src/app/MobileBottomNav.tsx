@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CheckSquare, Hammer, Home, Plus, UserRound, type LucideIcon } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import { DynamicPill } from '../components/ui/DynamicPill'
 import { useMusicMobileT, type MusicMobileKey } from '../i18n/m17MusicMobileCopy'
 import { useI18n } from '../i18n'
 import { useUIStore } from '../state/ui'
+import { useRailIndicator } from './useRailIndicator'
 
 interface NavTarget {
   key: 'home' | 'build' | 'tasks' | 'profile'
@@ -49,21 +50,18 @@ const PROFILE_TARGET: NavTarget = {
 function NavLinkItem({
   target,
   active,
-  itemRef,
 }: {
   target: NavTarget
   active: boolean
-  itemRef: (el: HTMLAnchorElement | null) => void
 }) {
   return (
     <Link
-      ref={itemRef}
       to={target.to}
       aria-current={active ? 'page' : undefined}
-      className="relative z-[1] flex min-h-11 min-w-[4.25rem] flex-col items-center justify-center gap-0.5 rounded-full px-3 py-1 text-[11px] font-medium text-[var(--ink)] transition-transform duration-[var(--dur-micro)] active:scale-[0.96]"
+      className="relative z-[1] flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-0.5 py-1 text-[11px] font-medium text-[var(--ink)] weft-mobile-target"
     >
       <target.Icon className="h-[20px] w-[20px]" strokeWidth={active ? 2.4 : 1.8} />
-      <span className={active ? 'font-semibold' : 'text-[var(--ink-2)]'}>{target.label}</span>
+      <span className={`max-w-full truncate ${active ? 'font-semibold' : 'text-[var(--ink-2)]'}`}>{target.label}</span>
     </Link>
   )
 }
@@ -76,13 +74,11 @@ export function MobileBottomNav() {
   const { t: shellT } = useI18n()
   const { pathname } = useLocation()
   const daemonReadonly = useUIStore((state) => state.daemonReadonly)
-  const openQuickCreate = useUIStore((state) => state.openQuickCreate)
+  const openCaptureModal = useUIStore((state) => state.openCaptureModal)
 
-  const pillRef = useRef<HTMLDivElement | null>(null)
-  const itemRefs = useRef<Record<string, HTMLAnchorElement | null>>({})
-  const [indicator, setIndicator] = useState<{ left: number; width: number }>({ left: 0, width: 0 })
-  const [ready, setReady] = useState(false)
   const [keyboardOpen, setKeyboardOpen] = useState(false)
+
+  const indicatorRef = useRailIndicator('horizontal', keyboardOpen)
 
   const targets = LEFT_TARGETS.map((target) => ({
     ...target,
@@ -96,34 +92,6 @@ export function MobileBottomNav() {
 
   const activeKey =
     [...targets, { ...PROFILE_TARGET, label: t(PROFILE_TARGET.label as MusicMobileKey) }].find((item) => item.isActive(pathname))?.key ?? null
-
-  useEffect(() => {
-    const measure = () => {
-      if (!activeKey) {
-        setIndicator((prev) => (prev.width === 0 ? prev : { left: 0, width: 0 }))
-        return
-      }
-      const el = itemRefs.current[activeKey]
-      if (!el) return
-      const left = el.offsetLeft + Math.max(0, (el.offsetWidth - 56) / 2)
-      const width = Math.min(56, el.offsetWidth)
-      setIndicator((prev) => (prev.left === left && prev.width === width ? prev : { left, width }))
-    }
-    const raf = requestAnimationFrame(() => {
-      measure()
-      setReady(true)
-    })
-    const el = pillRef.current
-    if (!el || typeof ResizeObserver === 'undefined') {
-      return () => cancelAnimationFrame(raf)
-    }
-    const observer = new ResizeObserver(measure)
-    observer.observe(el)
-    return () => {
-      cancelAnimationFrame(raf)
-      observer.disconnect()
-    }
-  }, [activeKey])
 
   useEffect(() => {
     const vv = typeof window !== 'undefined' ? window.visualViewport : null
@@ -140,36 +108,20 @@ export function MobileBottomNav() {
     <nav
       aria-label={t('mainNav')}
       data-testid="mobile-bottom-nav"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-[50] px-4 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:hidden"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-[50] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:hidden"
     >
-      <div ref={pillRef} className="mx-auto max-w-md">
+      <div className="mx-auto max-w-md">
         <DynamicPill
           state="engaged"
-          className="pointer-events-auto relative h-14 w-full justify-around px-2 shadow-[var(--shadow-float)]"
+          className="at-float pointer-events-auto relative h-14 w-full justify-around px-2 shadow-[var(--shadow-float)]"
         >
-          {indicator.width > 0 && (
-            <span
-              aria-hidden="true"
-              style={{
-                transform: `translateX(${indicator.left}px)`,
-                width: `${indicator.width}px`,
-              }}
-              className={`pointer-events-none absolute top-1.5 left-0 h-8 rounded-full bg-[var(--bg-active)] motion-reduce:transition-none ${
-                ready
-                  ? 'transition-[transform,width] duration-[var(--dur-drawer)] ease-[var(--ease-spring)]'
-                  : ''
-              }`}
-            />
-          )}
+          <span ref={indicatorRef} aria-hidden="true" className="weft-mobile-indicator" />
 
           {targets.map((target) => (
             <NavLinkItem
               key={target.key}
               target={target}
               active={activeKey === target.key}
-              itemRef={(el) => {
-                itemRefs.current[target.key] = el
-              }}
             />
           ))}
 
@@ -178,8 +130,8 @@ export function MobileBottomNav() {
             data-testid="mobile-create"
             aria-label={t('mobileCreate')}
             disabled={daemonReadonly}
-            onClick={() => openQuickCreate('menu')}
-            className="relative z-[1] flex h-11 w-11 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-fg)] shadow-[var(--shadow-card)] transition-transform duration-[var(--dur-micro)] active:scale-[0.96] disabled:opacity-40 cursor-pointer"
+            onClick={() => openCaptureModal('local')}
+            className="relative z-[1] flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-fg)] shadow-[var(--shadow-card)] transition-transform active:scale-95 weft-mobile-target disabled:opacity-40 cursor-pointer"
           >
             <Plus className="h-5 w-5" strokeWidth={2.4} />
           </button>
@@ -187,9 +139,6 @@ export function MobileBottomNav() {
           <NavLinkItem
             target={{ ...PROFILE_TARGET, label: t(PROFILE_TARGET.label as MusicMobileKey) }}
             active={activeKey === PROFILE_TARGET.key}
-            itemRef={(el) => {
-              itemRefs.current[PROFILE_TARGET.key] = el
-            }}
           />
         </DynamicPill>
       </div>

@@ -9,6 +9,7 @@ export interface ScreenTreeRailProps {
   screens: PrototypeScreenDTO[]
   activeScreenId: string
   designSystem?: DesignSystemDTO
+  width?: number
   busy?: boolean
   onSelectScreen: (screenId: string) => void
   onAddScreen: (title: string) => void
@@ -20,6 +21,7 @@ export function ScreenTreeRail({
   screens,
   activeScreenId,
   designSystem,
+  width = 188,
   busy = false,
   onSelectScreen,
   onAddScreen,
@@ -53,18 +55,20 @@ export function ScreenTreeRail({
   return (
     <aside
       data-testid="proto-screen-rail"
-      className="flex w-56 shrink-0 flex-col border-r border-[var(--line)] bg-[var(--bg-rail)]"
+      style={{ width }}
+      className="l8-screen-rail @container flex shrink-0 flex-col border-r border-[var(--line)] bg-[var(--bg-rail)]"
     >
       <div className="border-b border-[var(--line)] p-3 space-y-2">
         <div className="flex items-center justify-between gap-1">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
-            <Layers className="h-3 w-3" />
-            <span>{t('proto.screensCount', { count: screens.length })}</span>
+          <span className="inline-flex min-w-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
+            <Layers className="h-3 w-3 shrink-0" />
+            <span className="truncate">{t('proto.screensCount', { count: screens.length })}</span>
           </span>
           <Button
             size="xs"
             variant="ghost"
             data-testid="proto-add-screen-toggle"
+            className="shrink-0 whitespace-nowrap"
             onClick={() => setAdding((v) => !v)}
           >
             <Plus className="h-3 w-3" />
@@ -155,7 +159,7 @@ export function ScreenTreeRail({
         <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
           {t('proto.variants')}
         </div>
-        <div className="grid grid-cols-3 gap-1">
+        <div className="grid grid-cols-3 gap-1 @max-[179px]:grid-cols-1">
           {(['refine', 'explore', 'reimagine'] as const).map((range) => (
             <Button
               key={range}

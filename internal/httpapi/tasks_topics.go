@@ -313,7 +313,36 @@ func (s *Server) handleGetTask(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, toTaskDTO(t))
+	runs, err := st.TaskAgentRuns(r.Context(), t.ID)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	dto := toTaskDTO(t)
+	for _, run := range runs {
+		// A process exit can leave an admitted run without a completion
+		// callback. Never show an inactive, interrupted turn as still running.
+		if run.Status == "running" && s.acpMgr != nil {
+			live, err := s.acpMgr.GetSessionStatus(r.Context(), run.SessionID)
+			if err != nil {
+				WriteError(w, err)
+				return
+			}
+			if !live.Active {
+				switch live.Status {
+				case "completed", "cancelled", "failed":
+					run.Status = live.Status
+				default:
+					run.Status = "failed"
+				}
+			}
+		}
+		dto.AgentRuns = append(dto.AgentRuns, apitypes.TaskAgentRunDTO{
+			SessionID: run.SessionID, RunID: run.RunID, AgentID: run.AgentID, Status: run.Status, CreatedAt: run.CreatedAt,
+			AgentName: SanitizeString(run.AgentName), ProviderID: run.ProviderID, Model: SanitizeString(run.Model),
+		})
+	}
+	WriteJSON(w, http.StatusOK, dto)
 }
 
 func (s *Server) handlePatchTask(w http.ResponseWriter, r *http.Request) {
@@ -375,11 +404,39 @@ func (s *Server) handleTaskAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch action {
+	case "move":
+		s.handleMoveTask(w, r, id)
 	case "run-agent":
 		s.handleRunTaskAgent(w, r, id)
 	default:
 		writeErrorCode(w, domain.ErrNotFound, "unknown task action", nil)
 	}
+}
+
+func (s *Server) handleMoveTask(w http.ResponseWriter, r *http.Request, id string) {
+	st, ok := s.storeOrErr(w)
+	if !ok {
+		return
+	}
+	var req apitypes.MoveTaskRequest
+	if !decodeOrErr(w, r, &req) {
+		return
+	}
+	status := domain.TaskStatus(req.Status)
+	patch := store.TaskPatch{
+		SourceMDLine: req.SourceMDLine, Status: &status, MoveBeforeID: &req.BeforeID, ExpectedUpdatedAt: req.ExpectedUpdatedAt,
+		TopicID: req.TopicID, ModuleID: req.ModuleID, ProjectID: req.ProjectID,
+		Priority: (*domain.TaskPriority)(req.Priority), AssigneeKind: (*domain.AssigneeKind)(req.AssigneeKind),
+		AssigneeAgentID: req.AssigneeAgentID,
+	}
+	updated, err := st.UpdateTask(r.Context(), id, patch)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	s.publishEvent(r.Context(), domain.EventCreatorTask, map[string]string{"op": "updated", "id": id, "status": string(updated.Status)})
+	s.invalidateCacheDomains(projectMutationDomains...)
+	WriteJSON(w, http.StatusOK, toTaskDTO(updated))
 }
 
 func (s *Server) handleRunTaskAgent(w http.ResponseWriter, r *http.Request, taskID string) {
@@ -402,7 +459,7 @@ func (s *Server) handleRunTaskAgent(w http.ResponseWriter, r *http.Request, task
 	}
 
 	agentRef := strings.TrimSpace(req.AgentID)
-	if agentRef == "" {
+	if agentRef == "" && task.AssigneeKind == domain.AssigneeAgent {
 		agentRef = strings.TrimSpace(task.AssigneeAgentID)
 	}
 	if agentRef == "" {
@@ -410,13 +467,8 @@ func (s *Server) handleRunTaskAgent(w http.ResponseWriter, r *http.Request, task
 	}
 	ag, err := st.GetACPAgent(r.Context(), agentRef)
 	if err != nil {
-		if strings.TrimSpace(req.AgentID) == "" && agentRef != "weft-byok" {
-			ag, err = st.GetACPAgent(r.Context(), "weft-byok")
-		}
-		if err != nil {
-			WriteError(w, err)
-			return
-		}
+		WriteError(w, err)
+		return
 	}
 
 	loc := strings.TrimSpace(req.Locale)
@@ -440,7 +492,7 @@ func (s *Server) handleRunTaskAgent(w http.ResponseWriter, r *http.Request, task
 		}
 	}
 	if task.ModuleID != "" {
-		if mod, mErr := st.GetModule(r.Context(), task.ModuleID); mErr == nil {
+		if mod, mErr := st.GetModule(r.Context(), task.ModuleID); mErr == nil && mod.TopicID == task.TopicID {
 			moduleName = mod.Name
 			moduleSummary = mod.Summary
 			for _, aid := range mod.AssetIDs {
@@ -520,26 +572,45 @@ func (s *Server) handleRunTaskAgent(w http.ResponseWriter, r *http.Request, task
 		return
 	}
 
+	snapshot := task
+	admitted := false
+	admit := func(_, runID string) error {
+		err := st.LinkTaskSession(r.Context(), snapshot, sess.ID, runID)
+		admitted = err == nil
+		return err
+	}
 	complete := func(msg domain.AgentMessage) {
-		if msg.Status != "done" {
+		ctx := context.Background()
+		status := "failed"
+		switch msg.Status {
+		case "done":
+			status = "completed"
+		case "cancelled":
+			status = "cancelled"
+		}
+		if err := st.FinishDispatchedTask(ctx, snapshot, sess.ID, status); err != nil {
 			return
 		}
-		ctx := context.Background()
 		current, err := st.GetTask(ctx, taskID)
 		if err != nil {
 			return
 		}
-		if current.Status == domain.TaskTodo || current.Status == domain.TaskInProgress {
-			rev := domain.TaskReview
-			current, err = st.UpdateTask(ctx, taskID, store.TaskPatch{Status: &rev})
-			if err != nil {
-				return
-			}
-		}
+		s.invalidateCacheDomains(projectMutationDomains...)
 		s.publishEvent(ctx, domain.EventCreatorTask, map[string]any{"op": "agent_ran", "id": taskID, "status": string(current.Status), "session_id": sess.ID})
 	}
-	turn, runErr := s.acpMgr.Submit(r.Context(), sess.ID, apitypes.AgentPromptRequest{Prompt: pb.String(), AssetIDs: assetIDs, ProjectID: task.ProjectID, Locale: loc, Async: req.Async}, complete)
+	turn, runErr := s.acpMgr.SubmitWithAdmission(r.Context(), sess.ID, apitypes.AgentPromptRequest{
+		WorkspaceContext: req.WorkspaceContext,
+		Prompt:           pb.String(), AssetIDs: assetIDs, ProjectID: task.ProjectID, Locale: loc, Async: req.Async,
+		ProviderID: strings.TrimSpace(req.ProviderID), Model: strings.TrimSpace(req.Model),
+	}, admit, complete)
 	if runErr != nil && turn.Message == nil {
+		// Admission may have succeeded before preparation failed.
+		if admitted {
+			_ = st.FinishDispatchedTask(context.Background(), snapshot, sess.ID, "failed")
+		} else {
+			_ = st.DiscardUnstartedTaskSession(context.Background(), sess.ID)
+		}
+		s.invalidateCacheDomains(projectMutationDomains...)
 		WriteError(w, runErr)
 		return
 	}
@@ -549,11 +620,10 @@ func (s *Server) handleRunTaskAgent(w http.ResponseWriter, r *http.Request, task
 			task = updated
 		}
 	}
-	msgMD, provMode, runID := "", "", ""
+	msgMD, provMode := "", ""
 	if msg != nil {
 		msgMD = msg.ContentMarkdown
 		provMode = msg.ProviderMode
-		runID = msg.RunID
 	}
 	var message *apitypes.AgentMessageDTO
 	if msg != nil {
@@ -562,13 +632,14 @@ func (s *Server) handleRunTaskAgent(w http.ResponseWriter, r *http.Request, task
 	}
 	status := 200
 	if turn.Async {
+		s.invalidateCacheDomains(projectMutationDomains...)
 		status = 202
 	}
 	WriteJSON(w, status, apitypes.RunTaskAgentResponse{
 		Session: toAgentSessionDTO(updatedSess), Message: message, Async: turn.Async,
 		Task:            toTaskDTO(task),
 		SessionID:       updatedSess.ID,
-		RunID:           runID,
+		RunID:           turn.RunID,
 		MessageMarkdown: msgMD,
 		ProviderMode:    provMode,
 	})

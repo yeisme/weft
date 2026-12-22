@@ -364,4 +364,43 @@ describe('M24 Markdown Pro Upgrades', () => {
     expect(screen.getByTestId('m24-live-doc').textContent).not.toContain('[^note1]:')
     expect(screen.getByTestId('m24-live-doc')).toHaveTextContent('[^2]: 新增补充说明')
   })
+
+  it('5. parses prototype refs, navigates on click, and opens HoverDwellPreview on EntityRefChip hover dwell', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: 'proto_1',
+          title: 'Launchpad Prototype',
+          summary: 'Interactive onboarding flow',
+          device_type: 'desktop',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    )
+
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <MemoryRouter initialEntries={['/build']}>
+          <WeftMarkdown content="Review @[Launchpad Prototype](weft://prototype/proto_1) now." showToolbar={false} />
+          <LocationProbe />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    const chip = screen.getByTestId('weft-prototype-chip-proto_1')
+    expect(chip).toBeInTheDocument()
+
+    // Hover dwell shows dwell ring, then opens glass preview dialog after 420ms.
+    fireEvent.mouseEnter(chip.parentElement!)
+    expect(screen.getByTestId('weft-prototype-dwell-proto_1')).toHaveAttribute('data-dwelling', 'true')
+    act(() => {
+      vi.advanceTimersByTime(450)
+    })
+    expect(screen.getByTestId('weft-prototype-preview-proto_1')).toBeInTheDocument()
+
+    // Clicking the chip navigates cleanly to `/prototypes/proto_1`.
+    fireEvent.click(chip)
+    expect(screen.getByTestId('m24-location-probe')).toHaveTextContent('/prototypes/proto_1')
+  })
 })

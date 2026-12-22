@@ -59,11 +59,11 @@ export function InsightsGoalCard({ dailyVelocity, buildsThisWeek = 0 }: Insights
   return (
     <section
       data-testid="insights-goal-card"
-      className="weft-card flex flex-wrap items-center justify-between gap-4 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
+      className="insights-goal-card at-paper weft-card flex flex-wrap items-center justify-between gap-4 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4"
     >
       <div className="flex items-center gap-4">
         <div className="relative flex h-16 w-16 shrink-0 items-center justify-center">
-          <svg viewBox="0 0 64 64" className="h-16 w-16 -rotate-90" aria-hidden>
+          <svg viewBox="0 0 64 64" className="insights-goal-ring h-16 w-16 overflow-visible -rotate-90" aria-hidden>
             <circle
               cx="32"
               cy="32"
@@ -82,7 +82,6 @@ export function InsightsGoalCard({ dailyVelocity, buildsThisWeek = 0 }: Insights
               strokeLinecap="round"
               strokeDasharray={circumference}
               strokeDashoffset={dashOffset}
-              className="transition-all duration-[var(--dur-drawer)]"
             />
           </svg>
           <span

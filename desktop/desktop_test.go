@@ -77,6 +77,7 @@ func TestCSPAndSPAFallback(t *testing.T) {
 			"connect-src 'self' http://127.0.0.1:*",
 			"img-src 'self' data: blob: http://127.0.0.1:*",
 			"media-src 'self' blob: http://127.0.0.1:*",
+			"frame-src 'self' blob: data: http://127.0.0.1:* https:",
 			"style-src 'self' 'unsafe-inline'",
 			"object-src 'none'",
 			"base-uri 'self'",
@@ -109,6 +110,31 @@ func TestCSPAndSPAFallback(t *testing.T) {
 	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "mygo://localhost/assets/app.js", nil))
 	if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Content-Type"), "javascript") {
 		t.Fatalf("assets/app.js status=%d ct=%q", w.Code, w.Header().Get("Content-Type"))
+	}
+}
+
+func TestMainWindowOptions(t *testing.T) {
+	opts := mainWindowOptions(false)
+	if opts.TitleBarStyle != mygo.TitleBarHiddenInset {
+		t.Fatalf("TitleBarStyle=%q, want %q", opts.TitleBarStyle, mygo.TitleBarHiddenInset)
+	}
+	if opts.TrafficLightPosition == nil || opts.TrafficLightPosition.X != 16 || opts.TrafficLightPosition.Y != 18 {
+		t.Fatalf("TrafficLightPosition=%+v, want {X:16 Y:18}", opts.TrafficLightPosition)
+	}
+	if opts.TitleBarHeight != 44 {
+		t.Fatalf("TitleBarHeight=%d, want 44", opts.TitleBarHeight)
+	}
+	if opts.MinWidth != 960 || opts.MinHeight != 620 {
+		t.Fatalf("MinSize=%dx%d, want 960x620", opts.MinWidth, opts.MinHeight)
+	}
+	if opts.BackgroundColor != "light-dark(#f3efe8, #141413)" {
+		t.Fatalf("BackgroundColor=%q", opts.BackgroundColor)
+	}
+	if opts.Page.DevTools != mygo.DevToolsDisabled {
+		t.Fatalf("prod DevTools=%v, want disabled", opts.Page.DevTools)
+	}
+	if devOpts := mainWindowOptions(true); devOpts.Page.DevTools != mygo.DevToolsEnabled {
+		t.Fatalf("dev DevTools=%v, want enabled", devOpts.Page.DevTools)
 	}
 }
 
@@ -251,6 +277,11 @@ func TestBindMethodsRequireTrustedCtx(t *testing.T) {
 		"Capabilities":          true,
 		"ImportFiles":           true,
 		"PasteClipboardToVault": true,
+		"CaptureRegion":         true,
+		"StartScreenEyedropper": true,
+		"InspectClipboard":      true,
+		"SetCapsuleMode":        true,
+		"SetCapsulePinned":      true,
 		"CopyText":              true,
 		"CopyAsset":             true,
 		"DragAssetOut":          true,
@@ -312,12 +343,14 @@ func TestBindMethodsRequireTrustedCtx(t *testing.T) {
 }
 
 type fakeDaemonForHost struct {
-	pngBytes []byte
-	sha      string
+	pngBytes       []byte
+	sha            string
+	ingestedNames  []string
 }
 
-func (f *fakeDaemonForHost) IngestAsset(_ context.Context, r io.Reader, _ string, opts client.IngestAssetOptions) (apitypes.IngestAssetResponse, error) {
+func (f *fakeDaemonForHost) IngestAsset(_ context.Context, r io.Reader, filename string, opts client.IngestAssetOptions) (apitypes.IngestAssetResponse, error) {
 	_, _ = io.Copy(io.Discard, r)
+	f.ingestedNames = append(f.ingestedNames, filename)
 	return apitypes.IngestAssetResponse{
 		Asset: apitypes.AssetDTO{
 			ID:          "ast_01INGESTED",
@@ -352,20 +385,47 @@ func (f *fakeDaemonForHost) OpenAssetContent(_ context.Context, _ string, _ stri
 	}, nil
 }
 
+func (f *fakeDaemonForHost) ListAssets(_ context.Context, _ client.ListAssetsOptions) (apitypes.ListAssetsResponse, error) {
+	return apitypes.ListAssetsResponse{
+		Total: 1,
+		Items: []apitypes.AssetDTO{
+			{ID: "ast_01INGESTED", Title: "ingested", Stage: "spark"},
+		},
+	}, nil
+}
+
 type fakeClipboard struct {
 	files       []string
 	png         []byte
+	text        string
 	writtenText string
 	writtenPNG  []byte
 }
 
 func (f *fakeClipboard) ReadFiles() ([]string, error) { return f.files, nil }
 func (f *fakeClipboard) ReadPNG() ([]byte, error)     { return f.png, nil }
+func (f *fakeClipboard) ReadText() (string, error)    { return f.text, nil }
 func (f *fakeClipboard) WriteText(t string) error     { f.writtenText = t; return nil }
 func (f *fakeClipboard) WritePNG(b []byte) error {
 	f.writtenPNG = append([]byte(nil), b...)
 	return nil
 }
+
+type fakeCapturer struct {
+	regionPNG     []byte
+	regionErr     error
+	fullscreenPNG []byte
+	fullscreenErr error
+	supported     bool
+}
+
+func (f *fakeCapturer) CaptureRegionPNG(context.Context) ([]byte, error) {
+	return f.regionPNG, f.regionErr
+}
+func (f *fakeCapturer) CaptureFullscreenPNG(context.Context) ([]byte, error) {
+	return f.fullscreenPNG, f.fullscreenErr
+}
+func (f *fakeCapturer) Supported() bool { return f.supported }
 
 // TestBindResultsHaveNoAbsolutePaths verifies via static reflection over ALL
 // *Host return struct definitions AND runtime JSON output checks that ZERO
@@ -438,7 +498,8 @@ func TestBindResultsHaveNoAbsolutePaths(t *testing.T) {
 		dataDir:    tmpDir,
 		authorizer: func(context.Context, pageScope) bool { return true },
 		daemon:     &fakeDaemonForHost{pngBytes: pngData, sha: sha},
-		clipboard:  &fakeClipboard{png: pngData},
+		clipboard:  &fakeClipboard{files: []string{imgPath}, png: pngData},
+		capturer:   &fakeCapturer{regionPNG: pngData, fullscreenPNG: pngData, supported: true},
 		openDialog: func(_ context.Context, opts mygo.OpenDialogOptions) ([]string, error) {
 			if opts.Directory {
 				return []string{repoDir}, nil
@@ -458,14 +519,38 @@ func TestBindResultsHaveNoAbsolutePaths(t *testing.T) {
 		t.Fatalf("PasteClipboardToVault = (%+v, %v)", pasted, err)
 	}
 	caps, err := h.Capabilities(ctx)
-	if err != nil || caps.DragOut {
-		t.Fatalf("Capabilities = (%+v, %v), want DragOut=false", caps, err)
+	if err != nil || caps.DragOut || !caps.NativeCapture || !caps.ScreenEyedropper {
+		t.Fatalf("Capabilities = (%+v, %v), want DragOut=false NativeCapture=true", caps, err)
+	}
+	inspected, err := h.InspectClipboard(ctx)
+	if err != nil || inspected.Kind != "files" || inspected.FileCount != 1 {
+		t.Fatalf("InspectClipboard = (%+v, %v)", inspected, err)
+	}
+	captured, err := h.CaptureRegion(ctx, CaptureRegionOptions{Stage: "spark"})
+	if err != nil || captured == nil || captured.Cancelled || captured.Asset == nil || captured.Asset.Asset.SourceLabel != "screenshot" {
+		t.Fatalf("CaptureRegion = (%+v, %v)", captured, err)
+	}
+	freeze, err := h.StartScreenEyedropper(ctx)
+	if err != nil || freeze == nil || !strings.HasPrefix(freeze.DataURL, "data:image/png;base64,") {
+		t.Fatalf("StartScreenEyedropper = (%+v, %v)", freeze, err)
+	}
+	modeState, err := h.SetCapsuleMode(ctx, capsuleModeDrop)
+	if err != nil || modeState.Mode != capsuleModeDrop {
+		t.Fatalf("SetCapsuleMode = (%+v, %v)", modeState, err)
+	}
+	pinned, err := h.SetCapsulePinned(ctx, true)
+	if err != nil || !pinned {
+		t.Fatalf("SetCapsulePinned = (%v, %v)", pinned, err)
 	}
 
 	for name, val := range map[string]any{
 		"Capabilities":          caps,
 		"ImportFiles":           jobRef,
 		"PasteClipboardToVault": pasted,
+		"InspectClipboard":      inspected,
+		"CaptureRegion":         captured,
+		"StartScreenEyedropper": freeze,
+		"SetCapsuleMode":        modeState,
 	} {
 		raw, err := json.Marshal(val)
 		if err != nil {
@@ -859,4 +944,239 @@ func TestDesktopMediaProxyAgainstLiveUDSDaemon(t *testing.T) {
 		t.Fatalf("AdminDrain live daemon = (%+v, %v)", drainResp, err)
 	}
 	waitForDaemonExit(context.Background(), ep, tok, 300*time.Millisecond, 3*time.Second)
+}
+
+func TestCapsule2ModesPinAndBlur(t *testing.T) {
+	var shown, hidden, lastW, lastH int
+	var loupeShown, loupeHidden bool
+	var lastState CapsuleStateEvent
+
+	ctrl := &capsuleController{
+		mode: capsuleModeSearch,
+		show: func() { shown++ },
+		hide: func() { hidden++ },
+		resize: func(w, h int) {
+			lastW, lastH = w, h
+		},
+		emitState: func(st CapsuleStateEvent) { lastState = st },
+		showLoupe: func(ScreenFreezeResult) bool { loupeShown = true; return true },
+		hideLoupe: func() { loupeHidden = true },
+	}
+
+	// Open Capsule -> blur hides it when unpinned.
+	if !ctrl.toggle() || !ctrl.isVisible() || shown != 1 {
+		t.Fatalf("initial toggle failed: vis=%v shown=%d", ctrl.isVisible(), shown)
+	}
+	if !ctrl.handleBlur() || ctrl.isVisible() || hidden != 1 {
+		t.Fatalf("expected unpinned blur to hide capsule: vis=%v hidden=%d", ctrl.isVisible(), hidden)
+	}
+
+	// Toggle Drop Shelf -> switches to drop mode, resizes to 360x360, shows Capsule, disables auto-ingest on window drop.
+	if !ctrl.shouldAutoIngestWindowDrop() {
+		t.Fatal("expected search mode to allow window drop auto-ingest")
+	}
+	if !ctrl.toggleDropShelf() || ctrl.currentMode() != capsuleModeDrop || lastW != 360 || lastH != capsuleDropShelfHeight {
+		t.Fatalf("toggleDropShelf state=(mode=%q size=%dx%d vis=%v)", ctrl.currentMode(), lastW, lastH, ctrl.isVisible())
+	}
+	if ctrl.shouldAutoIngestWindowDrop() {
+		t.Fatal("expected drop mode to disable window drop auto-ingest so CapsuleDropShelf handles staging")
+	}
+
+	// Pinning keeps Capsule visible on blur!
+	ctrl.setPinned(true)
+	if ctrl.handleBlur() || !ctrl.isVisible() {
+		t.Fatalf("pinned capsule must stay visible on blur: vis=%v pinned=%v", ctrl.isVisible(), ctrl.isPinned())
+	}
+
+	// Switch to recent mode -> resizes to 360x420.
+	st, err := ctrl.setMode(capsuleModeRecent)
+	if err != nil || st.Mode != capsuleModeRecent || lastH != capsuleExpandedHeight || lastState.Mode != capsuleModeRecent {
+		t.Fatalf("setMode(recent) = (%+v, %v, h=%d)", st, err, lastH)
+	}
+
+	// Invalid mode rejected.
+	if _, err := ctrl.setMode("shell-exec"); !errors.Is(err, errInvalidArgument) {
+		t.Fatalf("expected errInvalidArgument for bad mode, got %v", err)
+	}
+
+	// Loupe overlay present & close-loupe dismissal.
+	if !ctrl.presentLoupe(ScreenFreezeResult{DataURL: "data:image/png;base64,AA==", Width: 4, Height: 4}) || !loupeShown {
+		t.Fatal("expected presentLoupe to invoke showLoupe")
+	}
+	if _, err := ctrl.setMode(capsuleModeCloseLoupe); err != nil || !loupeHidden {
+		t.Fatalf("close-loupe failed: err=%v loupeHidden=%v", err, loupeHidden)
+	}
+}
+
+func TestClipboardInspectionSmartDetection(t *testing.T) {
+	cases := []struct {
+		name      string
+		text      string
+		wantKind  string
+		wantHex   string
+		wantLang  string
+		wantURL   string
+	}{
+		{"empty", "   ", "empty", "", "", ""},
+		{"hex color 6", "#A8482A", "color", "#a8482a", "", ""},
+		{"hex color 3", "#f0a", "color", "#ff00aa", "", ""},
+		{"rgb color", "rgb(22, 21, 19)", "color", "#161513", "", ""},
+		{"oklch color", "oklch(0.56 0.11 32)", "color", "", "", ""},
+		{"https url", "https://weft.studio/docs/capsule", "url", "", "", "https://weft.studio/docs/capsule"},
+		{"go code", "package main\nfunc hello() { println(1) }", "code", "", "go", ""},
+		{"json code", `{"name":"weft","version":2}`, "code", "", "json", ""},
+		{"plain text", "Warm paper editorial typography inspiration", "text", "", "", ""},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := classifyClipboardText(tc.text)
+			if got.Kind != tc.wantKind {
+				t.Fatalf("kind=%q, want %q (%+v)", got.Kind, tc.wantKind, got)
+			}
+			if tc.wantHex != "" && got.ColorHex != tc.wantHex {
+				t.Fatalf("color_hex=%q, want %q", got.ColorHex, tc.wantHex)
+			}
+			if tc.name == "oklch color" && !strings.HasPrefix(got.ColorHex, "#") {
+				t.Fatalf("expected oklch converted to #rrggbb, got %q", got.ColorHex)
+			}
+			if tc.wantLang != "" && got.Language != tc.wantLang {
+				t.Fatalf("language=%q, want %q", got.Language, tc.wantLang)
+			}
+			if tc.wantURL != "" && got.URL != tc.wantURL {
+				t.Fatalf("url=%q, want %q", got.URL, tc.wantURL)
+			}
+		})
+	}
+}
+
+func TestTrayEnhancedMenuAndRecentSubmenu(t *testing.T) {
+	var copiedRef string
+	var dropShelfClicked, regionClicked, eyeClicked, pasteClicked bool
+
+	actions := TrayActions{
+		CaptureRegion:    func() { regionClicked = true },
+		ScreenEyedropper: func() { eyeClicked = true },
+		PasteClipboard:   func() { pasteClicked = true },
+		ToggleDropShelf:  func() { dropShelfClicked = true },
+		CopyAssetRef:     func(id string) { copiedRef = id },
+	}
+
+	// Empty recent submenu shows disabled placeholder.
+	emptyMenu := buildTrayMenu(actions, nil, false, nil)
+	recentItem := emptyMenu.ItemByID("recent-captures")
+	if recentItem == nil || len(recentItem.Submenu) != 1 || !recentItem.Submenu[0].Disabled {
+		t.Fatalf("expected disabled placeholder in empty recent submenu, got %+v", recentItem)
+	}
+
+	// Populated recent submenu caps to 3 items and click triggers CopyAssetRef.
+	menu := buildTrayMenu(actions, []TrayRecentItem{
+		{ID: "ast_1", Title: "Warm Paper"},
+		{ID: "ast_2", Title: "Hero Shot\nWith Newline"},
+		{ID: "ast_3", Title: "Third Capture"},
+		{ID: "ast_4", Title: "Overflow Ignored"},
+	}, true, nil)
+
+	for _, id := range []string{"capture-region", "screen-eyedropper", "paste-clipboard", "toggle-drop-shelf", "toggle-capsule", "recent-captures"} {
+		if menu.ItemByID(id) == nil {
+			t.Fatalf("tray menu missing expected item %q", id)
+		}
+	}
+	menu.ItemByID("capture-region").Click(nil, nil)
+	menu.ItemByID("screen-eyedropper").Click(nil, nil)
+	menu.ItemByID("paste-clipboard").Click(nil, nil)
+	menu.ItemByID("toggle-drop-shelf").Click(nil, nil)
+	if !regionClicked || !eyeClicked || !pasteClicked || !dropShelfClicked {
+		t.Fatalf("tray click handlers not wired: region=%v eye=%v paste=%v drop=%v", regionClicked, eyeClicked, pasteClicked, dropShelfClicked)
+	}
+
+	sub := menu.ItemByID("recent-captures").Submenu
+	if len(sub) != 3 {
+		t.Fatalf("recent submenu len=%d, want 3", len(sub))
+	}
+	if strings.Contains(sub[1].Label, "\n") {
+		t.Fatalf("expected sanitized label without newline, got %q", sub[1].Label)
+	}
+	sub[0].Click(nil, nil)
+	if copiedRef != "ast_1" {
+		t.Fatalf("recent click copiedRef=%q, want ast_1", copiedRef)
+	}
+	if !menu.ItemByID("pause-background-jobs").Checked {
+		t.Fatal("expected pause checkbox to preserve paused=true state")
+	}
+
+	// Shortcut resolvers support disable flags and custom valid accelerators.
+	if got := resolveCaptureRegionHotkey(func(string) string { return "off" }); got != "" {
+		t.Fatalf("expected disabled capture hotkey, got %q", got)
+	}
+	if got := resolveEyedropperHotkey(func(string) string { return "CmdOrCtrl+Alt+C" }); got != "CmdOrCtrl+Alt+C" {
+		t.Fatalf("expected custom eyedropper hotkey, got %q", got)
+	}
+}
+
+func TestHostCaptureCancelAndUnsupportedGraceful(t *testing.T) {
+	ctx := context.Background()
+	pngData := samplePNGBytes(t)
+
+	h := &Host{
+		authorizer: func(context.Context, pageScope) bool { return true },
+		daemon:     &fakeDaemonForHost{pngBytes: pngData, sha: strings.Repeat("c", 64)},
+		capturer:   &fakeCapturer{regionErr: errCaptureCancelled, fullscreenErr: errCaptureUnsupported, supported: false},
+	}
+
+	res, err := h.CaptureRegion(ctx, CaptureRegionOptions{})
+	if err != nil || res == nil || !res.Cancelled {
+		t.Fatalf("cancelled CaptureRegion = (%+v, %v), want Cancelled=true nil err", res, err)
+	}
+
+	eye, err := h.StartScreenEyedropper(ctx)
+	if err != nil || eye == nil || !eye.Unsupported {
+		t.Fatalf("unsupported StartScreenEyedropper = (%+v, %v), want Unsupported=true nil err", eye, err)
+	}
+}
+
+func TestClipboardMultiLineContentAndMultiFilePaste(t *testing.T) {
+	multiLine := "package main\n\nfunc greet() string {\n\treturn \"warm paper\"\n}\n"
+	inspected := classifyClipboardText(multiLine)
+	if inspected.Kind != "code" || inspected.Language != "go" {
+		t.Fatalf("unexpected code inspection: %+v", inspected)
+	}
+	if inspected.Content != strings.TrimSpace(multiLine) {
+		t.Fatalf("expected full multi-line content preserved, got %q", inspected.Content)
+	}
+	if strings.Contains(inspected.Preview, "\n") {
+		t.Fatalf("expected single-line preview, got %q", inspected.Preview)
+	}
+
+	// Verify 16 KiB bound preserves valid UTF-8.
+	huge := strings.Repeat("a", maxClipboardTextContentBytes+512)
+	bounded := classifyClipboardText(huge)
+	if len(bounded.Content) != maxClipboardTextContentBytes {
+		t.Fatalf("bounded content len=%d, want %d", len(bounded.Content), maxClipboardTextContentBytes)
+	}
+
+	// Multi-file clipboard paste ingests ALL eligible files, not just the first.
+	tmpDir := t.TempDir()
+	pngData := samplePNGBytes(t)
+	f1 := filepath.Join(tmpDir, "first.png")
+	f2 := filepath.Join(tmpDir, "second.png")
+	if err := os.WriteFile(f1, pngData, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f2, pngData, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	daemon := &fakeDaemonForHost{pngBytes: pngData, sha: strings.Repeat("d", 64)}
+	h := &Host{
+		authorizer: func(context.Context, pageScope) bool { return true },
+		daemon:     daemon,
+		clipboard:  &fakeClipboard{files: []string{f1, f2}},
+	}
+	resp, err := h.PasteClipboardToVault(context.Background())
+	if err != nil || resp == nil {
+		t.Fatalf("PasteClipboardToVault multi-file = (%+v, %v)", resp, err)
+	}
+	if len(daemon.ingestedNames) != 2 || daemon.ingestedNames[0] != "first.png" || daemon.ingestedNames[1] != "second.png" {
+		t.Fatalf("ingestedNames=%v, want [first.png second.png]", daemon.ingestedNames)
+	}
 }

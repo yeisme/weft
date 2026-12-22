@@ -2,6 +2,7 @@ import {
   ArrowRightCircle,
   ExternalLink,
   Eye,
+  FolderMinus,
   LayoutDashboard,
   Radar,
   Star,
@@ -25,6 +26,7 @@ export interface AssetContextActions {
   onSetStage: (asset: AssetDTO, stage: AssetStage) => void
   onAddToCanvas: (asset: AssetDTO) => void
   onStartResearchWatch: (asset: AssetDTO) => void
+  onRemoveFromFolder?: (asset: AssetDTO) => void
   onDelete: (asset: AssetDTO) => void
 }
 
@@ -39,6 +41,7 @@ export function buildAssetContextMenuItems({
   onSetStage,
   onAddToCanvas,
   onStartResearchWatch,
+  onRemoveFromFolder,
   onDelete,
 }: AssetContextActions): ContextMenuItem[] {
   const nextStage = getNextAssetStage(asset.stage)
@@ -101,6 +104,14 @@ export function buildAssetContextMenuItems({
       icon: <Radar className="h-3.5 w-3.5" />,
       onSelect: () => onStartResearchWatch(asset),
     })
+    if (onRemoveFromFolder) {
+      items.push({
+        id: 'remove-from-folder',
+        label: t('folder.removeAsset'),
+        icon: <FolderMinus className="h-3.5 w-3.5" />,
+        onSelect: () => onRemoveFromFolder(asset),
+      })
+    }
     items.push({ id: 'div-3', divider: true })
     items.push({
       id: 'delete-asset',

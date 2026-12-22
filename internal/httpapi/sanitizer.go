@@ -131,19 +131,20 @@ func acceptsStudioV2(raw string) bool {
 }
 
 var defaultErrMessages = map[domain.ErrorCode]string{
-	domain.ErrInvalidArgument:      "invalid request argument",
-	domain.ErrPathDenied:           "path denied",
-	domain.ErrMetadataFileReadonly: "metadata file is read-only",
-	domain.ErrForbiddenOrigin:      "forbidden origin or credentials",
-	domain.ErrNotFound:             "resource not found",
-	domain.ErrSolutionExists:       "solution already exists",
-	domain.ErrRepoBusy:             "repository is busy",
-	domain.ErrRevisionConflict:     "revision conflict",
-	domain.ErrPayloadTooLarge:      "request body too large",
-	domain.ErrUnsupportedMedia:     "unsupported media type",
-	domain.ErrRegistryFailed:       "registry command failed",
-	domain.ErrPreconditionRequired: "If-Match header is required",
-	domain.ErrDaemonRequired:       "daemon control plane is required",
+	domain.ErrInvalidArgument:             "invalid request argument",
+	domain.ErrPathDenied:                  "path denied",
+	domain.ErrMetadataFileReadonly:        "metadata file is read-only",
+	domain.ErrForbiddenOrigin:             "forbidden origin or credentials",
+	domain.ErrNotFound:                    "resource not found",
+	domain.ErrSolutionExists:              "solution already exists",
+	domain.ErrRepoBusy:                    "repository is busy",
+	domain.ErrRevisionConflict:            "revision conflict",
+	domain.ErrPayloadTooLarge:             "request body too large",
+	domain.ErrUnsupportedMedia:            "unsupported media type",
+	domain.ErrRegistryFailed:              "registry command failed",
+	domain.ErrPreconditionRequired:        "If-Match header is required",
+	domain.ErrHistoryConfirmationRequired: "refresh and confirm history sharing before sending",
+	domain.ErrDaemonRequired:              "daemon control plane is required",
 }
 
 func defaultMessageForCode(code domain.ErrorCode) string {

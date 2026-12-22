@@ -16,6 +16,7 @@ import (
 
 // StdioConfig specifies how to spawn an ACP stdio JSON-RPC peer.
 type StdioConfig struct {
+	Model   string
 	Command string
 	Args    []string
 	Workdir string
@@ -191,19 +192,103 @@ func (c *StdioClient) Initialize(ctx context.Context) (json.RawMessage, error) {
 
 // NewSession calls ACP "session/new" and returns the peer session ID.
 func (c *StdioClient) NewSession(ctx context.Context, cwd string) (string, error) {
+	return c.newSession(ctx, cwd, "")
+}
+
+// acpText decodes a JSON string and ignores any other JSON type, so descriptive fields that a peer
+// sends in an unexpected shape never make session/new fail the way a malformed value does.
+type acpText string
+
+func (t *acpText) UnmarshalJSON(b []byte) error {
+	var s string
+	if json.Unmarshal(b, &s) == nil {
+		*t = acpText(s)
+	}
+	return nil
+}
+
+// modelOptionValue is one selectable value of an ACP select option.
+type modelOptionValue struct {
+	Value       string
+	Name        acpText
+	Description acpText
+}
+
+// modelOptionEntry is either a selectable value or, in ACP's grouped form, a group
+// ({group, name, options:[...]}) whose Options are the values it holds.
+type modelOptionEntry struct {
+	Value       string
+	Name        acpText
+	Description acpText
+	Group       acpText
+	Options     []modelOptionValue
+}
+
+type modelOption struct {
+	ID, Type, Category string
+	CurrentValue       any
+	Options            []modelOptionEntry
+}
+
+func (opt modelOption) offers(model string) bool {
+	for _, choice := range opt.Options {
+		if choice.Value == model {
+			return true
+		}
+		for _, grouped := range choice.Options {
+			if grouped.Value == model {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Negotiate the requested model before disclosing any prompt to the peer.
+func (c *StdioClient) newSession(ctx context.Context, cwd, model string) (string, error) {
 	res, err := c.call(ctx, "session/new", map[string]any{"cwd": cwd, "mcpServers": []any{}})
 	if err != nil {
 		return "", err
 	}
 	var parsed struct {
-		SessionID string `json:"sessionId"`
-		ID        string `json:"id"`
+		SessionID, ID string
+		ConfigOptions []modelOption
 	}
-	_ = json.Unmarshal(res, &parsed)
-	if parsed.SessionID != "" {
-		return parsed.SessionID, nil
+	if json.Unmarshal(res, &parsed) != nil {
+		return "", errors.New("invalid ACP session response")
 	}
-	return parsed.ID, nil
+	sessionID := firstNonEmpty(parsed.SessionID, parsed.ID)
+	if sessionID == "" {
+		return "", errors.New("missing ACP session id")
+	}
+	if model == "" {
+		return sessionID, nil
+	}
+	for _, opt := range parsed.ConfigOptions {
+		if opt.Category != "model" || opt.Type != "select" || opt.ID == "" {
+			continue
+		}
+		if opt.CurrentValue == model {
+			return sessionID, nil
+		}
+		if !opt.offers(model) {
+			continue
+		}
+		reply, err := c.call(ctx, "session/set_config_option", map[string]string{"sessionId": sessionID, "configId": opt.ID, "value": model})
+		if err != nil {
+			return "", err
+		}
+		var updated struct{ ConfigOptions []modelOption }
+		if json.Unmarshal(reply, &updated) == nil {
+			for _, confirmed := range updated.ConfigOptions {
+				if confirmed.ID == opt.ID && confirmed.CurrentValue == model {
+					return sessionID, nil
+				}
+			}
+		}
+		return "", errors.New("ACP peer did not confirm model selection")
+	}
+	return "", errors.New("ACP peer does not offer selected model")
 }
 
 // Prompt sends ACP "session/prompt", streaming notifications via onChunk until completion or cancel.
@@ -279,7 +364,7 @@ func RunACPPrompt(ctx context.Context, cfg StdioConfig, prompt string, onChunk f
 	if _, err := cli.Initialize(runCtx); err != nil {
 		return "", fmt.Errorf("acp initialize: %w", err)
 	}
-	sessID, err := cli.NewSession(runCtx, cfg.Workdir)
+	sessID, err := cli.newSession(runCtx, cfg.Workdir, cfg.Model)
 	if err != nil {
 		return "", fmt.Errorf("acp session/new: %w", err)
 	}

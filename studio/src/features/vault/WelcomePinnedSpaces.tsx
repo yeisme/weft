@@ -82,7 +82,7 @@ export function WelcomePinnedSpaces() {
   return (
     <div
       data-testid="welcome-pinned-spaces"
-      className="mt-4 w-full max-w-[568px] rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] px-4 py-3"
+      className="mt-5 w-full max-w-[568px] px-1"
     >
       <div className="mb-2 flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--ink-2)]">
@@ -107,12 +107,12 @@ export function WelcomePinnedSpaces() {
           {v('pinned.empty')}
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,222px),1fr))] gap-x-5">
           {items.map((item, idx) => (
             <div
               key={item.id}
               data-testid={`pinned-item-${item.id}`}
-              className="flex items-center justify-between gap-1 rounded-[9px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 py-1.5"
+              className="group flex items-center justify-between gap-1 border-b border-[var(--line)] py-1.5"
             >
               <button
                 type="button"
@@ -121,7 +121,7 @@ export function WelcomePinnedSpaces() {
               >
                 {v(item.labelKey)}
               </button>
-              <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+              <div className="flex shrink-0 items-center gap-0.5 pointer-fine:opacity-0 transition-opacity ease-[var(--ease-spring)] group-hover:opacity-100 group-focus-within:opacity-100">
                 <button
                   type="button"
                   data-testid={`pinned-up-${item.id}`}

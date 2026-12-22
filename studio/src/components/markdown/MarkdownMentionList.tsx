@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   CheckSquare,
   FileText,
@@ -7,6 +7,7 @@ import {
   Heading1,
   Image as ImageIcon,
   Layers,
+  LayoutTemplate,
   Music,
   Sparkles,
 } from 'lucide-react'
@@ -52,8 +53,14 @@ export function MentionCandidateList({
   onHoverIndex: (idx: number) => void
   onSelect: (item: MentionCandidate) => void
 }) {
-  const { mbt } = useMdBuildT()
+  const { isZh, mbt } = useMdBuildT()
   const [brokenThumbs, setBrokenThumbs] = useState<Record<string, boolean>>({})
+  const listRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const activeEl = listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')
+    activeEl?.scrollIntoView?.({ block: 'nearest' })
+  }, [activeIndex, items.length])
 
   const statusText = (status?: string) => {
     if (status === 'in_progress') return mbt('mention.taskInProgress')
@@ -65,6 +72,8 @@ export function MentionCandidateList({
 
   const kindLabel = (kind: MentionCandidate['kind']) => {
     if (kind === 'asset') return mbt('mention.kindAsset')
+    if (kind === 'project') return isZh ? '项目' : 'Project'
+    if (kind === 'prototype') return isZh ? '原型' : 'Prototype'
     if (kind === 'task') return mbt('mention.kindTask')
     if (kind === 'topic') return mbt('mention.kindTopic')
     if (kind === 'module') return mbt('mention.kindModule')
@@ -88,7 +97,7 @@ export function MentionCandidateList({
   }
 
   return (
-    <div className="max-h-56 space-y-0.5 overflow-y-auto pr-0.5">
+    <div ref={listRef} className="max-h-56 space-y-0.5 overflow-y-auto pr-0.5">
       {items.map((item, idx) => {
         const selected = idx === activeIndex
         const showThumb =
@@ -128,6 +137,10 @@ export function MentionCandidateList({
                 />
               ) : item.kind === 'asset' ? (
                 <MediaIcon kind={item.mediaKind} />
+              ) : item.kind === 'project' ? (
+                <FileText className="h-3.5 w-3.5 text-[var(--signal)]" />
+              ) : item.kind === 'prototype' ? (
+                <LayoutTemplate className="h-3.5 w-3.5 text-[var(--signal)]" />
               ) : item.kind === 'task' ? (
                 <CheckSquare className="h-3.5 w-3.5 text-[var(--ok)]" />
               ) : item.kind === 'topic' ? (

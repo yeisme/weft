@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
+import { MagneticFace } from './MagneticFace'
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger'
 export type ButtonSize = 'xs' | 'sm' | 'md' | 'touch'
@@ -13,14 +14,13 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
-  primary:
-    'bg-[var(--accent)] text-[var(--accent-fg)] border-transparent shadow-[var(--shadow-card)] hover:opacity-92',
+  primary: 'weft-magnetic at-press',
   secondary:
-    'bg-[var(--bg-surface)] text-[var(--ink)] border-[var(--line-strong)]/80 shadow-[var(--specular-top),var(--shadow-card)] hover:bg-[var(--bg-elevated)] hover:border-[var(--line-control)] active:bg-[var(--bg-active)] aria-[pressed=true]:bg-[var(--bg-active)] aria-[pressed=true]:border-[var(--line-strong)]',
+    'at-sheet at-press bg-[var(--bg-surface)] text-[var(--ink)] border-[var(--line-strong)]/80 shadow-[var(--specular-top),var(--shadow-card)] hover:bg-[var(--bg-elevated)] hover:border-[var(--line-control)] active:bg-[var(--bg-active)] aria-[pressed=true]:bg-[var(--bg-active)] aria-[pressed=true]:border-[var(--line-strong)]',
   ghost:
-    'bg-transparent text-[var(--ink-2)] border-transparent hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] active:bg-[var(--bg-active)] aria-[pressed=true]:bg-[var(--bg-active)] aria-[pressed=true]:text-[var(--ink)]',
+    'at-press bg-transparent text-[var(--ink-2)] border-transparent hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] active:bg-[var(--bg-active)] aria-[pressed=true]:bg-[var(--bg-active)] aria-[pressed=true]:text-[var(--ink)]',
   danger:
-    'bg-[var(--danger-bg)] text-[var(--danger)] border-[var(--danger-border)] hover:border-[var(--danger)]/50 hover:opacity-92',
+    'at-sheet at-press bg-[var(--danger-bg)] text-[var(--danger)] border-[var(--danger-border)] hover:border-[var(--danger)]/50 hover:opacity-92',
 }
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
@@ -48,16 +48,24 @@ export function Button({
   children,
   ...rest
 }: ButtonProps) {
+  const primary = variant === 'primary'
+  const content = (
+    <>
+      {loading && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />}
+      {children}
+    </>
+  )
   return (
     <button
       type={type}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
-      className={`inline-flex items-center justify-center border font-medium transition-[background-color,border-color,color,opacity,transform] duration-[var(--dur-micro)] ease-[var(--ease-spring)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 cursor-pointer ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${pill ? 'rounded-full' : RADIUS_CLASSES[size]} ${className}`}
+      className={`inline-flex items-center justify-center font-medium weft-button disabled:pointer-events-none disabled:opacity-40 cursor-pointer ${VARIANT_CLASSES[variant]} ${primary ? '' : `border ${SIZE_CLASSES[size]}`} ${pill ? 'rounded-full' : RADIUS_CLASSES[size]} ${className}`}
       {...rest}
     >
-      {loading && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />}
-      {children}
+      {primary ? (
+        <MagneticFace className={`at-ink border border-transparent ${SIZE_CLASSES[size]}`}>{content}</MagneticFace>
+      ) : content}
     </button>
   )
 }

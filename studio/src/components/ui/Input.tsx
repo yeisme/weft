@@ -53,7 +53,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         ref={ref}
         disabled={disabled}
         aria-invalid={invalid || rest['aria-invalid'] || undefined}
-        className={`weft-field w-full min-w-0 ${INPUT_SIZE_CLASSES[size]} ${INPUT_PAD_CLASSES[size]} ${monoClass} ${className}`.trim()}
+        className={`weft-field at-well w-full min-w-0 ${INPUT_SIZE_CLASSES[size]} ${INPUT_PAD_CLASSES[size]} ${monoClass} ${className}`.trim()}
         {...rest}
       />
     )
@@ -63,7 +63,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
     <div
       data-invalid={invalid ? 'true' : undefined}
       data-disabled={disabled ? 'true' : undefined}
-      className={`weft-field flex w-full min-w-0 items-center gap-1.5 ${INPUT_SIZE_CLASSES[size]} ${INPUT_PAD_CLASSES[size]} ${wrapperClassName}`.trim()}
+      className={`weft-field at-well flex w-full min-w-0 items-center gap-1.5 ${INPUT_SIZE_CLASSES[size]} ${INPUT_PAD_CLASSES[size]} ${wrapperClassName}`.trim()}
     >
       {leadingIcon && (
         <span className="flex shrink-0 items-center text-[var(--ink-3)]" aria-hidden="true">
@@ -137,7 +137,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
     <textarea
       ref={ref}
       aria-invalid={invalid || rest['aria-invalid'] || undefined}
-      className={`weft-field w-full min-w-0 rounded-[var(--radius-control,10px)] px-3 py-2 text-xs leading-relaxed ${mono ? 'font-mono' : ''} ${className}`.trim()}
+      className={`weft-field at-well w-full min-w-0 rounded-[var(--radius-control,10px)] px-3 py-2 text-xs leading-relaxed ${mono ? 'font-mono' : ''} ${className}`.trim()}
       {...rest}
     />
   )

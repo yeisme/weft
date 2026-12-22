@@ -340,3 +340,91 @@ func TestCreatorPackReadableAssetRefRewriteAndPrivateRedaction(t *testing.T) {
 		t.Fatalf("unexpected imported EN translation markdown_doc: %+v", trs)
 	}
 }
+
+func TestPackIncludesAssetRegionsAndExcludesCompanionClients(t *testing.T) {
+	ctx := t.Context()
+	src, err := ingest.NewService(ctx, ingest.Config{VaultDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	dst, err := ingest.NewService(ctx, ingest.Config{VaultDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dst.Close()
+
+	var img bytes.Buffer
+	if err := png.Encode(&img, image.NewNRGBA(image.Rect(0, 0, 16, 16))); err != nil {
+		t.Fatal(err)
+	}
+	pub, _, err := src.IngestAsset(ctx, kernel.IngestAssetInput{
+		FilenameHint: "hero.png", Title: "Public Hero", Reader: bytes.NewReader(img.Bytes()), Rights: domain.RightsLicensed,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	priv, _, err := src.IngestAsset(ctx, kernel.IngestAssetInput{
+		FilenameHint: "priv.md", Title: "Private Asset", Reader: strings.NewReader("secret"), Rights: domain.RightsUserPrivate,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := src.Store().CreateAssetRegion(ctx, domain.AssetRegion{
+		AssetID: pub.ID, Kind: domain.RegionKindRect, X: 0.1, Y: 0.2, W: 0.3, H: 0.4,
+		Label: "Hero Header", Note: "Editorial grid", ColorHex: "#A8482A", Tags: []string{"nav", "hero"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := src.Store().CreateAssetRegion(ctx, domain.AssetRegion{
+		AssetID: priv.ID, Kind: domain.RegionKindPin, X: 0.5, Y: 0.5, Label: "Private Pin Secret",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rawTok := "wft_cmp_secret_pack_token_never_export_1234567890abcdef"
+	cmpClient, err := src.Store().CreateCompanionClient(ctx, domain.CompanionClient{
+		Name: "My Local Clipper", Kind: domain.CompanionClipper,
+		AllowedOrigin: "chrome-extension://bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		Scopes:        []domain.CompanionScope{domain.ScopeCapture, domain.ScopeRead},
+	}, rawTok)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	exporter, _ := pack.NewPackerFromService(src)
+	importer, _ := pack.NewPackerFromService(dst)
+	var archive bytes.Buffer
+	if _, err := exporter.ExportToWriter(ctx, &archive, pack.ExportOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, forbidden := range []string{cmpClient.ID, cmpClient.Name, cmpClient.AllowedOrigin, cmpClient.TokenHash, rawTok, "Private Pin Secret"} {
+		if bytes.Contains(archive.Bytes(), []byte(forbidden)) {
+			t.Fatalf("forbidden secret or private data %q leaked into weftpack archive", forbidden)
+		}
+	}
+
+	imp, err := importer.ImportFromReaderAt(ctx, bytes.NewReader(archive.Bytes()), int64(archive.Len()), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mappedPub := imp.AssetIDMap[pub.ID]
+	regions, err := dst.Store().ListAssetRegions(ctx, mappedPub)
+	if err != nil || len(regions) != 1 || regions[0].Label != "Hero Header" || regions[0].ColorHex != "#A8482A" {
+		t.Fatalf("expected 1 imported region on mapped asset, got %+v err=%v", regions, err)
+	}
+
+	// Re-import must be idempotent (no duplicate regions created).
+	if _, err := importer.ImportFromReaderAt(ctx, bytes.NewReader(archive.Bytes()), int64(archive.Len()), false); err != nil {
+		t.Fatal(err)
+	}
+	regions, err = dst.Store().ListAssetRegions(ctx, mappedPub)
+	if err != nil || len(regions) != 1 {
+		t.Fatalf("expected idempotent region count 1 on re-import, got %d err=%v", len(regions), err)
+	}
+	// Destination vault must have zero companion clients.
+	dstClients, err := dst.Store().ListCompanionClients(ctx, true)
+	if err != nil || len(dstClients) != 0 {
+		t.Fatalf("expected 0 companion clients in destination vault, got %+v err=%v", dstClients, err)
+	}
+}

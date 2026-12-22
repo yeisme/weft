@@ -1,28 +1,18 @@
+import { useQuery } from '@tanstack/react-query'
+import { identityQuery } from '../../api/endpoints/auth'
+import { runtimeQuery } from '../../api/endpoints/sync'
+import { ProjectFilter, TaskBoardControls } from './TaskBoardControls'
+import { useTaskBoard } from './useTaskBoard'
+import { manualOrder, matchesTaskFilters, useTaskBoardPreferences } from './taskBoardPreferences'
 import { useCallback, useMemo, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { canvasQueryKeys, createCanvasNode } from '../../api/endpoints/canvas'
-import {
-  createTask,
-  deleteTask,
-  tasksQueryKeys,
-  updateTask,
-  type CreateTaskRequest,
-  type TaskDTO,
-  type TaskPriority,
-  type TaskStatus,
-  type UpdateTaskRequest,
-} from '../../api/endpoints/tasks'
-import { topicsQueryKeys } from '../../api/endpoints/topics'
-import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import type { TaskDTO, TaskStatus } from '../../api/endpoints/tasks'
+import { useInspectorHost } from '../../app/InspectorSelection'
 import { buildBuildUrl, buildLibraryUrl } from '../../app/router'
-import { MENTION_CANDIDATES_QUERY_KEY } from '../../components/markdown/mentionSources'
 import { AsyncState } from '../../components/ui/AsyncState'
 import { PageFrame } from '../../components/ui/PageFrame'
 import { PartialDataNotice } from '../../components/ui/PartialDataNotice'
 import { useI18n } from '../../i18n'
-import { agentCopy } from '../../i18n/m15AgentCopy'
-import { splitEntityText } from '../ai/agentEntities'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { useUIStore } from '../../state/ui'
 import { resolveCanvasBoardMeta } from './CanvasBoardSelector'
@@ -30,30 +20,47 @@ import { SpatialCanvas } from './SpatialCanvas'
 import { TaskDetailModal } from './TaskDetailModal'
 import { sortTasksForDisplay } from './taskHelpers'
 import { TaskListView } from './TaskListView'
+import { TasksChecklistToolbar } from './TasksChecklistToolbar'
 import { TasksKanbanView } from './TasksKanbanView'
-import {
-  TasksChecklistToolbar,
-  type TasksAssigneeFilter,
-} from './TasksChecklistToolbar'
 import { TasksPageHeaderActions, type TasksViewMode } from './TasksPageHeaderActions'
+import { TasksSwimlaneView } from './TasksSwimlaneView'
+import { TasksTimelineView } from './TasksTimelineView'
+import {
+  persistTasksViewMode,
+  resolveInitialTasksViewMode,
+  useTasksPageActions,
+} from './useTasksPageActions'
 import { useTasksPageData } from './useTasksPageData'
+import './atelierTasks.css'
 
 export function TasksPage() {
-  const { locale, t } = useI18n()
+  const identity = useQuery({ ...identityQuery, retry: false })
+  const workspace = identity.data?.workspace?.id
+  const runtime = useQuery({ ...runtimeQuery, enabled: !identity.isPending && !workspace, retry: false })
+  const device = identity.data?.device_id || runtime.data?.device_id
+  const scope = workspace || device ? ':' + location.origin + ':' + (workspace || device) : ''
+  return <AsyncState isLoading={identity.isPending || (!workspace && !device && runtime.isPending)}>
+    <ScopedTasksPage key={scope} scope={scope}/>
+  </AsyncState>
+}
+
+function ScopedTasksPage({ scope }: { scope: string }) {
+  const { t, locale } = useI18n()
+  const zh = locale === 'zh-CN'
   const { st } = useM13SpatialT()
-  const qc = useQueryClient()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
-  const pushToast = useUIStore((s) => s.pushToast)
-  const stageTaskDispatch = useUIStore((s) => s.stageTaskDispatch)
   const runningTaskId = useUIStore((s) => s.dispatchingTaskId)
 
-  const [viewMode, setViewMode] = useState<TasksViewMode>('canvas')
-  const [priorityFilter, setPriorityFilter] = useState<TaskPriority | 'all'>('all')
-  const [topicFilter, setTopicFilter] = useState<string>('all')
-  const [assigneeFilter, setAssigneeFilter] = useState<TasksAssigneeFilter>('all')
+  const [viewMode, setViewMode] = useState<TasksViewMode>(() =>
+    resolveInitialTasksViewMode(searchParams, scope),
+  )
+  const settings = useTaskBoardPreferences(scope)
+  const { prefs, change } = settings
+  const { priority: priorityFilter, topic: topicFilter, project, assignee: assigneeFilter } = prefs
+  const isBoard = viewMode === 'kanban' || viewMode === 'swimlane'
   const [search, setSearch] = useState('')
   const [activeBoardNodeCount, setActiveBoardNodeCount] = useState<number | undefined>(undefined)
   const [boardHydrating, setBoardHydrating] = useState(false)
@@ -85,10 +92,24 @@ export function TasksPage() {
     [activeBoardId, projects, st, topics],
   )
 
+  const handleChangeViewMode = useCallback(
+    (nextMode: TasksViewMode) => {
+      setViewMode(nextMode)
+      persistTasksViewMode(nextMode, scope)
+      if (searchParams.has('view')) {
+        const next = new URLSearchParams(searchParams)
+        if (nextMode === 'canvas') next.delete('view')
+        else next.set('view', nextMode)
+        setSearchParams(next, { replace: true })
+      }
+    },
+    [scope, searchParams, setSearchParams],
+  )
+
   const handleSelectBoard = useCallback(
     (nextBoardId: string) => {
       const normalized = nextBoardId.trim() || 'default'
-      setViewMode('canvas')
+      handleChangeViewMode('canvas')
       setActiveBoardNodeCount(undefined)
       const next = new URLSearchParams(searchParams)
       if (normalized === 'default') next.delete('board')
@@ -96,7 +117,7 @@ export function TasksPage() {
       next.delete('node')
       setSearchParams(next, { replace: true })
     },
-    [searchParams, setSearchParams],
+    [handleChangeViewMode, searchParams, setSearchParams],
   )
 
   const deepLinkTaskId = searchParams.get('task')
@@ -117,31 +138,12 @@ export function TasksPage() {
   }, [topics])
 
   const filteredTasks = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    const list = allTasks.filter((item) => {
-      if (priorityFilter !== 'all' && item.priority !== priorityFilter) return false
-      if (topicFilter !== 'all' && item.topic_id !== topicFilter) return false
-      if (assigneeFilter !== 'all' && item.assignee_kind !== assigneeFilter) return false
-      if (q) {
-        const hay = `${item.title} ${item.description_md ?? ''} ${(item.tags ?? []).join(' ')}`.toLowerCase()
-        if (!hay.includes(q)) return false
-      }
-      return true
-    })
-    return sortTasksForDisplay(list)
-  }, [allTasks, assigneeFilter, priorityFilter, search, topicFilter])
+    const list = allTasks.filter(item => matchesTaskFilters(item, prefs, search))
+    return isBoard && prefs.manual ? list.sort(manualOrder) : sortTasksForDisplay(list)
+  }, [allTasks, prefs, search, isBoard])
 
   const openCount = useMemo(() => allTasks.filter((i) => i.status !== 'done').length, [allTasks])
   const doneCount = allTasks.length - openCount
-
-  const invalidate = () => {
-    void qc.invalidateQueries({ queryKey: tasksQueryKeys.all })
-    void qc.invalidateQueries({ queryKey: topicsQueryKeys.all })
-    void qc.invalidateQueries({ queryKey: canvasQueryKeys.board(activeBoardId) })
-    void qc.invalidateQueries({ queryKey: canvasQueryKeys.boards })
-    void qc.invalidateQueries({ queryKey: ['tagEntities'] })
-    void qc.invalidateQueries({ queryKey: MENTION_CANDIDATES_QUERY_KEY })
-  }
 
   const closeModal = () => {
     setModalState({ open: false, task: null, initialStatus: 'todo' })
@@ -153,78 +155,60 @@ export function TasksPage() {
     }
   }
 
-  const handleCreate = async (payload: CreateTaskRequest) => {
-    const created = await createTask(payload)
-    if (viewMode === 'canvas') {
-      await createCanvasNode({
-        board_id: activeBoardId,
-        kind: 'task',
-        ref_id: created.id,
-        title: created.title,
-        body_md: created.description_md || '',
-        x: 120 + (allTasks.length % 4) * 72,
-        y: 100 + (allTasks.length % 3) * 64,
-        w: 268,
-        h: 146,
-      }).catch(() => {})
+  const {
+    invalidate,
+    handleCreate,
+    handleUpdate,
+    handleDelete,
+    handlePatchTask,
+    handleToggleDone,
+    handleMoveStatus,
+    stageTask,
+  } = useTasksPageActions({
+    activeBoardId,
+    viewMode,
+    allTasksCount: allTasks.length,
+    matchesFilters: task => matchesTaskFilters(task, prefs, search),
+    topics,
+    assets,
+    readOnly: daemonReadonly,
+  })
+
+  const inspector = useInspectorHost()
+  const board = useTaskBoard(settings, allTasks, filteredTasks, daemonReadonly, invalidate)
+  const filtered = !!search.trim() || [priorityFilter, topicFilter, assigneeFilter, project].some(v => v !== 'all')
+  const quickDefaults = {
+    priority: priorityFilter === 'all' ? 'p2' as const : priorityFilter,
+    assignee_kind: assigneeFilter === 'all' ? 'user' as const : assigneeFilter,
+    topic_id: topicFilter === 'all' ? undefined : topicFilter,
+    project_id: project === 'all' ? undefined : project,
+  }
+
+  const openTaskModal = (task: TaskDTO) => {
+    if (!inspector) {
+      setModalState({ open: true, task, initialStatus: task.status })
+      return
     }
-    invalidate()
-    pushToast({ tone: 'success', title: t('tasks.createdToast') })
-  }
-
-  const handleUpdate = async (id: string, payload: UpdateTaskRequest) => {
-    await updateTask(id, payload)
-    invalidate()
-    pushToast({ tone: 'success', title: t('tasks.updatedToast') })
-  }
-
-  const handleDelete = async (id: string) => {
-    await deleteTask(id)
-    invalidate()
-    pushToast({ tone: 'success', title: t('tasks.deletedToast') })
-  }
-
-  const handleToggleDone = async (task: TaskDTO) => {
-    if (daemonReadonly) return
-    try {
-      await updateTask(task.id, { status: task.status === 'done' ? 'todo' : 'done' })
-      invalidate()
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
-    }
-  }
-
-  const handleMoveStatus = async (task: TaskDTO, nextStatus: TaskStatus) => {
-    if (daemonReadonly || task.status === nextStatus) return
-    try {
-      await updateTask(task.id, { status: nextStatus })
-      invalidate()
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
-    }
-  }
-
-  const stageTask = (task: TaskDTO) => {
-    if (daemonReadonly) return
-    const topic = topics.find((item) => item.id === task.topic_id)
-    const title = splitEntityText(task.title).map((part) => typeof part === 'string' ? part : part.title).join('')
-    stageTaskDispatch({
-      taskId: task.id, taskTitle: title, priority: task.priority,
-      topicName: topic?.name, moduleName: topic?.modules?.find((m) => m.id === task.module_id)?.name,
-      prompt: agentCopy(locale, task.asset_ids?.length ? 'promptWithAssets' : 'prompt', { title }),
-      attachedAssets: (task.asset_ids ?? []).map((id) => {
-        const asset = assets.find((a) => a.id === id)
-        return { id, title: asset?.title || id, thumbUrl: asset?.thumb_url || (asset?.blob?.media_kind === 'image' ? resolveAssetMediaUrl(id, 'thumb256') : undefined) }
-      }),
-      agentId: task.assignee_agent_id,
-    })
+    const next = new URLSearchParams(searchParams)
+    next.set('task', task.id)
+    next.delete('new')
+    setSearchParams(next)
+    const state = useUIStore.getState()
+    state.setInspectorTab(state.agentLocked ? 'ai' : 'details')
   }
 
   return (
     <PageFrame
+      compact
       testId="tasks-page"
-      title={t('tasks.title')}
-      subtitle={`${st('canvas.subtitle')} · ${t('tasks.openCountSummary', { open: openCount, done: doneCount })}`}
+      title={
+        <span className="inline-flex items-center gap-2">
+          <span className="md:sr-only">{t('tasks.title')}</span>
+          <span className="hidden text-xs font-medium tabular-nums text-[var(--ink-2)] sm:inline-flex">
+            {t('tasks.openCountSummary', { open: openCount, done: doneCount })}
+          </span>
+        </span>
+      }
       noPadding={viewMode === 'canvas'}
       scrollBody={viewMode !== 'canvas'}
       bottomClearance={viewMode !== 'canvas'}
@@ -241,26 +225,11 @@ export function TasksPage() {
           viewMode={viewMode}
           openCount={openCount}
           onSelectBoard={handleSelectBoard}
-          onChangeViewMode={setViewMode}
+          onChangeViewMode={handleChangeViewMode}
           onJumpTopic={(tid) => navigate(`/topics?topic=${encodeURIComponent(tid)}`)}
           onJumpProject={(pid) => navigate(buildBuildUrl(pid))}
           onNewTask={() => setModalState({ open: true, task: null, initialStatus: 'todo' })}
         />
-      }
-      toolbar={
-        viewMode !== 'canvas' ? (
-          <TasksChecklistToolbar
-            search={search}
-            priorityFilter={priorityFilter}
-            topicFilter={topicFilter}
-            assigneeFilter={assigneeFilter}
-            topics={topics}
-            onSearchChange={setSearch}
-            onPriorityChange={setPriorityFilter}
-            onTopicChange={setTopicFilter}
-            onAssigneeChange={setAssigneeFilter}
-          />
-        ) : undefined
       }
     >
       <AsyncState
@@ -269,83 +238,144 @@ export function TasksPage() {
         onRetry={refetch}
         className="flex min-h-0 flex-1 flex-col"
       >
-      {isPartialError && (
-        <PartialDataNotice
-          testId="tasks-partial-warning"
-          body={t('tasks.partialData')}
-          retryLabel={t('tasks.retryPartialData')}
-          onRetry={refetch}
-        />
-      )}
-      {viewMode === 'canvas' ? (
-        <SpatialCanvas
-          key={activeBoardId}
-          boardId={activeBoardId}
-          boardTitle={activeBoardMeta.label}
-          focusNodeId={deepLinkNodeId}
-          hydratedAttemptedSet={hydratedAttemptedSet}
-          tasks={allTasks}
-          topics={topics}
-          assets={assets}
-          digests={digests}
-          readOnly={daemonReadonly}
-          runningTaskId={runningTaskId}
-          onToggleTaskDone={(task) => void handleToggleDone(task)}
-          onRunAgent={stageTask}
-          onOpenTask={(task) => setModalState({ open: true, task, initialStatus: task.status })}
-          onOpenAsset={(aid) => navigate(buildLibraryUrl({ asset: aid }))}
-          onOpenTopic={(tid) => navigate(`/topics?topic=${encodeURIComponent(tid)}`)}
-          onExportedProject={(pid) => navigate(`/build?project=${encodeURIComponent(pid)}`)}
-          onBoardNodeCountChange={setActiveBoardNodeCount}
-          onHydratingChange={setBoardHydrating}
-        />
-      ) : viewMode === 'kanban' ? (
-        <TasksKanbanView
-          tasks={filteredTasks}
-          topicLookup={topicLookup}
-          readOnly={daemonReadonly}
-          runningTaskId={runningTaskId}
-          onSelectTask={(task) => setModalState({ open: true, task, initialStatus: task.status })}
-          onMoveStatus={(task, next) => void handleMoveStatus(task, next)}
-          onStageDispatch={stageTask}
-          onQuickAddTask={(title, status) => handleCreate({ title, status, priority: 'p2', assignee_kind: 'user' })}
-        />
-      ) : (
-        <TaskListView
-          testId="tasks-compact-checklist"
-          tasks={filteredTasks}
-          emptyText={t('tasks.emptyAll')}
-          topicLookup={topicLookup}
-          readOnly={daemonReadonly}
-          runningTaskId={runningTaskId}
-          onSelectTask={(task) => setModalState({ open: true, task, initialStatus: task.status })}
-          onToggleDone={(task) => void handleToggleDone(task)}
-          onMoveStatus={(task, next) => void handleMoveStatus(task, next)}
-          onStageDispatch={stageTask}
-          onQuickAddTask={async (title) => {
-            await handleCreate({ title, status: 'todo', priority: 'p2', assignee_kind: 'user' })
-          }}
-        />
-      )}
+        {isPartialError && (
+          <PartialDataNotice
+            testId="tasks-partial-warning"
+            body={t('tasks.partialData')}
+            retryLabel={t('tasks.retryPartialData')}
+            onRetry={refetch}
+          />
+        )}
 
-      {activeModalOpen && (
-        <TaskDetailModal
-          key={activeModalTask ? activeModalTask.id : `new-${modalState.initialStatus}`}
-          open={activeModalOpen}
-          task={activeModalTask}
-          initialStatus={modalState.initialStatus}
-          topics={topics}
-          agents={agents}
-          readOnly={daemonReadonly}
-          runningAgent={Boolean(activeModalTask && runningTaskId === activeModalTask.id)}
-          onClose={closeModal}
-          onCreate={handleCreate}
-          onUpdate={handleUpdate}
-          onDelete={handleDelete}
-          onStageDispatch={stageTask}
-          onOpenProject={(pid) => navigate(buildBuildUrl(pid))}
-        />
-      )}
+        {viewMode !== 'canvas' && (
+          <TasksChecklistToolbar
+              filtered={filtered}
+              search={search}
+              priorityFilter={priorityFilter}
+              topicFilter={topicFilter}
+              assigneeFilter={assigneeFilter}
+              topics={topics}
+              onSearchChange={setSearch}
+              onPriorityChange={priority => change({ priority })}
+              onTopicChange={topic => change({ topic })}
+              onAssigneeChange={assignee => change({ assignee })}
+          >
+            <ProjectFilter projects={projects} project={project} onChange={project => change({ project })}/>
+            {filtered && <button className="text-xs text-[var(--signal)]" type="button" onClick={() => {
+              setSearch('')
+              change({ priority: 'all', assignee: 'all', topic: 'all', project: 'all' })
+            }}>
+              {filteredTasks.length === 0 && (zh ? '无匹配 · ' : 'No matches · ')}
+              {zh ? '清除筛选' : 'Clear filters'} ({filteredTasks.length}/{allTasks.length})
+            </button>}
+            {isBoard && <TaskBoardControls board={board} agents={agents} tasks={filteredTasks} readOnly={daemonReadonly}/>}
+          </TasksChecklistToolbar>
+        )}
+
+        {viewMode === 'canvas' ? (
+          <SpatialCanvas
+            key={activeBoardId}
+            boardId={activeBoardId}
+            boardTitle={activeBoardMeta.label}
+            focusNodeId={deepLinkNodeId}
+            taskDetailOpen={activeModalOpen}
+            onClearTaskDetail={closeModal}
+            hydratedAttemptedSet={hydratedAttemptedSet}
+            tasks={allTasks}
+            topics={topics}
+            assets={assets}
+            digests={digests}
+            readOnly={daemonReadonly}
+            runningTaskId={runningTaskId}
+            onToggleTaskDone={(task) => void handleToggleDone(task)}
+            onRunAgent={stageTask}
+            onOpenTask={openTaskModal}
+            onOpenAsset={(aid) => navigate(buildLibraryUrl({ asset: aid }))}
+            onOpenTopic={(tid) => navigate(`/topics?topic=${encodeURIComponent(tid)}`)}
+            onExportedProject={(pid) => navigate(`/build?project=${encodeURIComponent(pid)}`)}
+            onBoardNodeCountChange={setActiveBoardNodeCount}
+            onHydratingChange={setBoardHydrating}
+          />
+        ) : viewMode === 'timeline' ? (
+          <TasksTimelineView
+            tasks={filteredTasks}
+            topicLookup={topicLookup}
+            readOnly={daemonReadonly}
+            runningTaskId={runningTaskId}
+            onSelectTask={openTaskModal}
+            onToggleDone={(task) => void handleToggleDone(task)}
+            onPatchTask={(task, patch) => void handlePatchTask(task, patch)}
+            onStageDispatch={stageTask}
+            onCreateTask={handleCreate}
+            onSwitchChecklist={() => handleChangeViewMode('checklist')}
+          />
+        ) : viewMode === 'kanban' ? (
+          <TasksKanbanView
+            board={board}
+            tasks={filteredTasks}
+            topicLookup={topicLookup}
+            readOnly={daemonReadonly}
+            runningTaskId={runningTaskId}
+            onSelectTask={openTaskModal}
+            onMoveStatus={(task, next) => void handleMoveStatus(task, next)}
+            onStageDispatch={stageTask}
+            onQuickAddTask={(title, status) =>
+              handleCreate({ title, status, ...quickDefaults })
+            }
+          />
+        ) : viewMode === 'swimlane' ? (
+          <TasksSwimlaneView
+            board={board}
+            projects={projects}
+            quickDefaults={quickDefaults}
+            tasks={filteredTasks}
+            topics={topics}
+            topicLookup={topicLookup}
+            readOnly={daemonReadonly}
+            runningTaskId={runningTaskId}
+            onSelectTask={openTaskModal}
+            onPatchTask={(task, patch) => void handlePatchTask(task, patch)}
+            onStageDispatch={stageTask}
+            onQuickAddTask={handleCreate}
+          />
+        ) : (
+          <TaskListView
+            testId="tasks-compact-checklist"
+            tasks={filteredTasks}
+            emptyText={t('tasks.emptyAll')}
+            topicLookup={topicLookup}
+            readOnly={daemonReadonly}
+            runningTaskId={runningTaskId}
+            onSelectTask={openTaskModal}
+            onToggleDone={(task) => void handleToggleDone(task)}
+            onMoveStatus={(task, next) => void handleMoveStatus(task, next)}
+            onStageDispatch={stageTask}
+            onQuickAddTask={async (title) => {
+              await handleCreate({ title, status: 'todo', ...quickDefaults })
+            }}
+          />
+        )}
+
+        {activeModalOpen && (
+          <TaskDetailModal
+            key={activeModalTask ? activeModalTask.id : `new-${modalState.initialStatus}`}
+            open={activeModalOpen}
+            task={activeModalTask}
+            projects={projects}
+            assets={assets}
+            initialStatus={modalState.initialStatus}
+            topics={topics}
+            agents={agents}
+            readOnly={daemonReadonly}
+            runningAgent={Boolean(activeModalTask && runningTaskId === activeModalTask.id)}
+            onClose={closeModal}
+            onCreate={handleCreate}
+            onUpdate={handleUpdate}
+            onDelete={handleDelete}
+            onStageDispatch={stageTask}
+            onOpenProject={(pid) => navigate(buildBuildUrl(pid))}
+          />
+        )}
       </AsyncState>
     </PageFrame>
   )

@@ -192,12 +192,12 @@ export function RemoteAcpPanel() {
           action={{ label: t('ai.retryData'), onClick: () => void enginesQuery.refetch() }}
         />
       ) : engines.length > 0 ? (
-        <div className="space-y-2">
+        <div className="@container space-y-2">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--ink)]">
             <Cpu className="h-3.5 w-3.5 text-[var(--ink-3)]" />
             <span>{t('remoteAcp.enginesTitle')}</span>
           </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2 @md:grid-cols-2 @2xl:grid-cols-3">
             {engines.map((eng) => (
               <div
                 key={eng.id}
@@ -286,11 +286,11 @@ export function RemoteAcpPanel() {
         <form
           data-testid="bind-remote-agent-form"
           onSubmit={(e) => void handleBindRemoteAgent(e)}
-          className="space-y-2.5 rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] p-3"
+          className="@container space-y-2.5 rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] p-3"
         >
           <div className="font-semibold text-[var(--ink)]">{t('remoteAcp.bindAgentTitle')}</div>
           <p className="text-[11px] text-[var(--ink-2)]">{t('remoteAcp.bindAgentSubtitle')}</p>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 @md:grid-cols-2">
             <input
               required
               data-testid="bind-remote-agent-name"

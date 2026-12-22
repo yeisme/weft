@@ -226,7 +226,7 @@ export function MusicPage() {
         onPlayEntity={playEntity}
       />
 
-      <div className="flex flex-wrap items-center gap-2 px-4 pb-3 md:gap-3 md:px-8">
+      <div className="@container flex flex-wrap items-center gap-2 px-4 pb-3 md:gap-3 md:px-8">
         <SegmentedPill
           value={tab}
           onChange={(next) => setParams({ tab: next }, { replace: true })}
@@ -259,7 +259,7 @@ export function MusicPage() {
             <span className="font-mono tabular-nums opacity-80">{data.hires_count}</span>
           </button>
         </Tooltip>
-        <div className="ml-auto hidden lg:block">
+        <div className="ml-auto hidden @min-[720px]:block">
           <AudioEqSelector compact />
         </div>
       </div>
@@ -322,7 +322,7 @@ export function MusicPage() {
 /** Own scroll container (the shell's `<main>` is overflow-hidden); bottom padding clears the mini-player. */
 function PageFrame({ children }: { children: React.ReactNode }) {
   return (
-    <div data-testid="music-page" className="weft-paper h-full overflow-y-auto overscroll-contain pb-36">
+    <div data-testid="music-page" className="music-page weft-reveal-body weft-paper h-full overflow-y-auto overscroll-contain pb-36">
       <div className="mx-auto max-w-6xl">{children}</div>
     </div>
   )

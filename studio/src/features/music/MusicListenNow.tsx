@@ -109,7 +109,7 @@ export function MusicListenNow({
     >
       <div
         data-testid="music-soundstage"
-        className="overflow-hidden rounded-[var(--radius-stage)] border border-[var(--line)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)]"
+        className="music-deck at-sheet overflow-hidden rounded-[var(--radius-stage)] border border-[var(--line)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)]"
       >
         <div style={tonalStyle(accentColor)} className="music-tonal-hero relative p-3 md:p-4">
           <div
@@ -191,7 +191,7 @@ export function MusicListenNow({
                       : `${t17('play')} ${heroTitle}`
                   }
                   onClick={() => (isCurrent ? togglePlay() : playFeatured(false))}
-                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-xs font-semibold text-[var(--accent-fg)] shadow-[var(--shadow-card)] transition-transform active:scale-[0.98]"
+                  className="music-deck-key at-ink at-press inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-xs font-semibold text-[var(--accent-fg)] shadow-[var(--shadow-card)] transition-transform active:scale-[0.98]"
                 >
                   {isCurrent && playing ? (
                     <Pause className="h-4 w-4 fill-current" />
@@ -205,7 +205,7 @@ export function MusicListenNow({
                     type="button"
                     aria-label={t17('shuffle')}
                     onClick={() => playFeatured(true)}
-                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)]/70 text-[var(--ink)] transition-colors hover:bg-[var(--bg-surface)]"
+                    className="music-deck-key at-press inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--bg-surface)]/70 text-[var(--ink)] transition-colors hover:bg-[var(--bg-surface)]"
                   >
                     <Shuffle className="h-4 w-4" />
                   </button>

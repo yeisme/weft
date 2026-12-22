@@ -71,5 +71,16 @@ Studio negotiates response envelopes with `Accept: application/vnd.weft.studio.v
 | ACP / Headless CLI → subprocess | External binaries are opt-in (`enabled=0` until registered/enabled). Subprocesses inherit only minimal `PATH`/`HOME`/`LANG` + `env_allowlist`, validate `workdir` against `allowed_dirs`/Vault root, enforce `max_concurrency` and `timeout_sec` with `Setpgid` process-group cleanup, and emit Approve-Before-Apply proposals instead of silently mutating SQLite. |
 | Dynamic engine → rules | 30-second `(rule_id, entity_id)` deduplication, `depth <= 2` recursion cap, auditable `actor="engine:<slug>"` entries in `change_log` (undoable via `⌘Z`), and non-mutating `:test` dry-runs. |
 | Project → buyer & static host | Public pack export, audit, single-language/bilingual `showcase.html` and offline `deploy/bundle.zip` exclude `user-private` rights and non-normal sensitivity, validate HTTPS checkout URLs, and enforce zero `allow-same-origin` sandbox CSP. |
+| External MCP client → network | Validate `http`/`https` scheme, non-empty host, and zero embedded URL credentials before saving or dialing; support both loopback and Tailnet Streamable HTTP endpoints while keeping Bearer tokens outside `mcp_clients.json` in `0600` `provider_credentials.json`. |
+
+## External Media Connectors Boundary
+
+Weft stays strictly focused as the local-first **inspiration asset library, design token/prototype hub, and manuscript SSOT** (`/library` sparks, reference assets, tags, `TASTE.md`/`DESIGN.md`/W3C DTCG, DOM prototypes, `/build` canonical manuscripts and revision history, and `.weftpack` / static sharing). Logged-in social crawling, real-time multi-platform trending boards, isolated multi-account browser pools, 7-platform matrix publishing, inbox CRM, and cross-platform attribution analytics are intentionally kept out of the MIT core and SQLite schema.
+
+Those heavy distribution and scraping workflows delegate cleanly to external Streamable HTTP MCP connectors (such as **Astralis**, pre-wired via the built-in `astralis` MCP client preset over loopback or Tailnet with Bearer Token authentication):
+
+- **Inbound sparks & research** enter Weft via standard MCP tools (`weft_capture`, `weft_project_manage`) without custom sync endpoints or schema changes.
+- **Canonical manuscripts & read-only tokens** remain owned in Weft `/build` & Design Systems and are pulled read-only by connectors via `weft_project_manage` / `weft_project_get` / `yeisme.design-token.v1`.
+- **Publish receipts** are written back idempotently via `weft_project_manage(action: "patch_doc")` into a dedicated fenced Markdown block (`<!-- astralis:receipts:start -->` ... `<!-- astralis:receipts:end -->`) at the bottom of the manuscript, preserving full Weft revision history and clean `.weftpack` / Markdown exports.
 
 [Request middleware](../internal/httpapi/middleware.go) · [Media server](../internal/httpapi/media.go) · [Clipper](../internal/capture/capture.go) · [Credential storage](../internal/agent/credentials.go) · [Commercial contract](../openspec/specs/commercial-pack-and-showcase/spec.md)

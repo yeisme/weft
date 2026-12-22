@@ -7,7 +7,7 @@ import { matchQuickRoutes, SpotlightPreviewPopover } from '../features/search/Sp
 import {
   extractPredicateTokens,
   parseQueryTokens,
-  removeQueryToken,
+  type QueryToken,
 } from '../features/vault/querySyntax'
 import { useI18n } from '../i18n'
 import { QuerySyntaxPopover } from './QuerySyntaxPopover'
@@ -17,6 +17,30 @@ export interface TopSearchCapsuleProps {
   searchInputRef: React.RefObject<HTMLInputElement | null>
   isMobile: boolean
   compact?: boolean
+}
+
+const SINGLE_VALUE_FIELDS = new Set(['stage', 'type', 'source', 'color', 'rating'])
+
+function mergePredicatesWithInput(existingPredicates: readonly QueryToken[], rawInput: string): string {
+  const inputTokens = parseQueryTokens(rawInput)
+  const newPredicates = inputTokens.filter((tok) => tok.isPredicate)
+  const freeTokens = inputTokens.filter((tok) => !tok.isPredicate)
+  const merged = [...existingPredicates]
+
+  for (const nextTok of newPredicates) {
+    if (!nextTok.negated && SINGLE_VALUE_FIELDS.has(nextTok.field)) {
+      for (let i = merged.length - 1; i >= 0; i -= 1) {
+        if (!merged[i].negated && merged[i].field === nextTok.field) {
+          merged.splice(i, 1)
+        }
+      }
+    }
+    if (!merged.some((tok) => tok.raw.toLowerCase() === nextTok.raw.toLowerCase())) {
+      merged.push(nextTok)
+    }
+  }
+
+  return [...merged.map((tok) => tok.raw), ...freeTokens.map((tok) => tok.raw)].join(' ').trim()
 }
 
 export function TopSearchCapsule({ searchInputRef, isMobile, compact = false }: TopSearchCapsuleProps) {
@@ -94,7 +118,16 @@ export function TopSearchCapsule({ searchInputRef, isMobile, compact = false }: 
   }
 
   const combineWithPredicates = (freePart: string) =>
-    [...predicates.map((p) => p.raw), freePart.trim()].filter(Boolean).join(' ')
+    mergePredicatesWithInput(predicates, freePart)
+
+  const clearKeywordsOnly = () => {
+    setInputValue('')
+    setSpotlightQuery('')
+    setSpotlightOpen(false)
+    if (isLibrary) {
+      commitQuery(predicates.map((p) => p.raw).join(' '))
+    }
+  }
 
   const openFullSearch = (rawQuery: string) => {
     const clean = rawQuery.trim()
@@ -114,19 +147,19 @@ export function TopSearchCapsule({ searchInputRef, isMobile, compact = false }: 
 
   const showSpotlight =
     spotlightOpen && !syntaxOpen && !isSearchPage && Boolean(spotlightQuery.trim())
-  const compactCollapsed = compact && !isMobile && !focused && !inputValue && !urlQ && !syntaxOpen && !spotlightOpen
+  const compactCollapsed = compact && !isMobile && !focused && !inputValue && !syntaxOpen && !spotlightOpen
 
   return (
     <div
       ref={searchWrapRef}
-      className={`relative flex items-center justify-center transition-[width] duration-[var(--dur-micro)] ${
+      className={`relative flex items-center justify-center ${
         isMobile
           ? 'min-w-0 flex-1'
           : compactCollapsed
             ? 'w-8 shrink-0'
             : compact
               ? 'w-[216px] shrink-0'
-              : 'min-w-[200px] flex-1'
+              : 'min-w-[108px] flex-1'
       }`}
     >
       <div
@@ -134,7 +167,7 @@ export function TopSearchCapsule({ searchInputRef, isMobile, compact = false }: 
         onClick={() => {
           if (compactCollapsed) searchInputRef.current?.focus()
         }}
-        className={`flex w-full max-w-[480px] items-center rounded-full border border-[var(--line)] bg-[var(--bg-surface)] shadow-2xs transition-all focus-within:border-[var(--line-strong)] focus-within:shadow-xs ${
+        className={`at-well flex w-full max-w-[480px] items-center rounded-full border border-[var(--line)] bg-[var(--bg-surface)] shadow-2xs focus-within:border-[var(--line-strong)] focus-within:shadow-xs ${
           isMobile
             ? 'h-11 gap-1.5 px-3'
             : compactCollapsed
@@ -144,41 +177,10 @@ export function TopSearchCapsule({ searchInputRef, isMobile, compact = false }: 
       >
         <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
 
-        {predicates.length > 0 && (
-          <div className="hidden max-w-[45%] items-center gap-1 overflow-x-auto sm:flex">
-            {predicates.slice(0, 4).map((tok, idx) => (
-              <span
-                key={`${tok.raw}-${idx}`}
-                data-testid={`query-token-${tok.field}`}
-                className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px] ${
-                  tok.negated
-                    ? 'bg-[var(--danger-bg)] text-[var(--danger)]'
-                    : 'bg-[var(--signal-bg)] text-[var(--signal)]'
-                }`}
-              >
-                {tok.field === 'color' && (
-                  <span
-                    className="inline-block h-2 w-2 rounded-full border border-black/15"
-                    style={{ backgroundColor: tok.value }}
-                  />
-                )}
-                <span>{tok.raw}</span>
-                <button
-                  type="button"
-                  aria-label={`Remove ${tok.raw}`}
-                  onClick={() => commitQuery(removeQueryToken(urlQ, tok.raw))}
-                  className="hover:opacity-70 cursor-pointer"
-                >
-                  <X className="h-2.5 w-2.5" />
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
-
         <input
           ref={searchInputRef}
           data-testid="sooty-query-input"
+          aria-label={t('nav.search')}
           value={inputValue}
           onFocus={() => {
             setFocused(true)
@@ -247,53 +249,41 @@ export function TopSearchCapsule({ searchInputRef, isMobile, compact = false }: 
                 openFullSearch(trimmed.slice(1).trim())
                 return
               }
+              const inputHasPredicate = parseQueryTokens(inputValue).some((tok) => tok.isPredicate)
               const full = combineWithPredicates(inputValue)
-              if (!isLibrary || (!full.includes(':') && spotlightOpen)) {
+              if (!isLibrary || (!inputHasPredicate && !full.includes(':') && spotlightOpen)) {
                 openFullSearch(full)
               } else {
                 setSpotlightOpen(false)
                 commitQuery(full)
               }
-            } else if (e.key === 'Backspace' && !inputValue && predicates.length > 0) {
-              e.preventDefault()
-              const last = predicates[predicates.length - 1]
-              commitQuery(removeQueryToken(urlQ, last.raw))
             } else if (e.key === 'Escape') {
               setSpotlightOpen(false)
               setSyntaxOpen(false)
-              if (inputValue || urlQ) {
-                setInputValue('')
-                if (isLibrary) commitQuery('')
+              if (inputValue) {
+                clearKeywordsOnly()
               }
               e.currentTarget.blur()
             }
           }}
           placeholder={
-            predicates.length > 0
-              ? ''
-              : isMobile
-                ? t('nav.search')
-                : t('search.spotlightPlaceholder')
+            isMobile
+              ? t('nav.search')
+              : t('search.spotlightPlaceholder')
           }
           className={`weft-bare-input bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none ${
             compactCollapsed
               ? 'w-0 min-w-0 opacity-0'
-              : isMobile || compact
-                ? 'min-w-0 flex-1'
-                : 'min-w-[130px] flex-1'
+              : 'min-w-0 flex-1'
           }`}
         />
 
-        {!compactCollapsed && (inputValue || urlQ) ? (
+        {!compactCollapsed && inputValue ? (
           <button
             type="button"
+            data-testid="search-clear-keywords"
             aria-label={t('query.clearAll')}
-            onClick={() => {
-              setInputValue('')
-              setSpotlightQuery('')
-              setSpotlightOpen(false)
-              if (isLibrary) commitQuery('')
-            }}
+            onClick={clearKeywordsOnly}
             className="rounded-full p-0.5 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
           >
             <X className="h-3 w-3" />

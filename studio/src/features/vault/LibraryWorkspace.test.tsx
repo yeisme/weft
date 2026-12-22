@@ -172,10 +172,13 @@ describe('SOOTY Query Syntax & 3-Pane Creator Workbench', () => {
     expect(screen.getByTestId('top-query-bar')).toBeInTheDocument()
     expect(screen.getByTestId('right-inspector')).toBeInTheDocument()
 
-    // Live query token chips parsed from URL
-    expect(screen.getAllByTestId('query-token-tag').length).toBe(2)
+    // Top search capsule stays pure (no clipped predicate chips in TopQueryBar)
+    expect(screen.getByTestId('top-query-bar').querySelector('[data-testid="query-token-tag"]')).toBeNull()
 
     await waitFor(() => {
+      // Live query token chips render unclipped inside LibraryActiveFilterBar
+      expect(screen.getByTestId('library-active-filter-bar')).toBeInTheDocument()
+      expect(screen.getAllByTestId('query-token-tag').length).toBe(2)
       expect(screen.getByTestId('asset-tile-ast_img_1')).toBeInTheDocument()
       expect(screen.getByTestId('audio-tile-wave-ast_aud_2')).toBeInTheDocument()
       expect(screen.getByText('bitset.go')).toBeInTheDocument()
@@ -305,6 +308,15 @@ describe('SOOTY Query Syntax & 3-Pane Creator Workbench', () => {
       expect(screen.getByTestId('asset-tile-ast_img_1')).toBeInTheDocument()
     })
 
+    // A handled resize or other sidebar key must not move the grid selection.
+    const resizer = screen.getByTestId('right-drawer-resizer')
+    const width = useUIStore.getState().rightDrawerWidth
+    fireEvent.keyDown(resizer, { key: 'ArrowLeft' })
+    expect(useUIStore.getState().rightDrawerWidth).toBeGreaterThan(width)
+    fireEvent.keyDown(screen.getByTestId('right-inspector'), { key: 'j' })
+    expect(useUIStore.getState().selectedAssetId).toBeNull()
+    fireEvent.keyDown(resizer, { key: 'ArrowRight' })
+
     // ArrowRight selects first, then second tile
     fireEvent.keyDown(window, { key: 'ArrowRight' })
     expect(useUIStore.getState().selectedAssetId).toBe('ast_img_1')
@@ -340,6 +352,10 @@ describe('SOOTY Query Syntax & 3-Pane Creator Workbench', () => {
     await waitFor(() => {
       expect(undoCalled).toBe(true)
     })
+
+    // Pressing '/' focuses the top search capsule input directly
+    fireEvent.keyDown(window, { key: '/' })
+    expect(document.activeElement).toBe(screen.getByTestId('sooty-query-input'))
   })
 
   it('supports AssetCardHoverBar 5 quick actions, inline audio toggle, cardScale zoom, and pb-24 clearance', async () => {

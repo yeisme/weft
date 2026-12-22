@@ -121,7 +121,7 @@ export function RemoteAcpSecurityLab({ defaultOpen = false }: RemoteAcpSecurityL
   return (
     <div
       data-testid="remote-acp-security-lab"
-      className="rounded-[12px] border border-[var(--line)] bg-[var(--bg-canvas)] text-xs"
+      className="@container rounded-[12px] border border-[var(--line)] bg-[var(--bg-canvas)] text-xs"
     >
       <button
         type="button"
@@ -146,7 +146,7 @@ export function RemoteAcpSecurityLab({ defaultOpen = false }: RemoteAcpSecurityL
       </button>
 
       {open && (
-        <div className="grid grid-cols-1 gap-3 border-t border-[var(--line)] p-3.5 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 border-t border-[var(--line)] p-3.5 @2xl:grid-cols-2">
           {/* Card 1: R0-R4 Risk Classifier */}
           <div
             data-testid="risk-classifier-lab"

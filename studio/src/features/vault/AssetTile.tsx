@@ -1,6 +1,7 @@
 import { useRef, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { Check } from 'lucide-react'
 import type { AssetDTO, AssetStage } from '../../api/types.gen'
+import { Spotlight } from '../../components/ui/Spotlight'
 import { useLibraryCraftT } from '../../i18n/libraryCraftCopy'
 import { useGalleryT } from '../../i18n/m18GalleryCopy'
 import type { TileDensity } from '../../state/libraryZoom'
@@ -62,9 +63,9 @@ export function AssetTile({
   // Media fills the tile edge-to-edge, so its radius is the tile radius (#09, #10).
   const radiusClass = isCompact ? 'rounded-[10px]' : isVisualTile ? 'rounded-[16px]' : 'rounded-[var(--radius-card)]'
 
-  const ringClass = active
+  const ringClass = active && !isVisualTile
     ? 'ring-2 ring-[var(--signal)] ring-offset-1 ring-offset-[var(--bg-canvas)]'
-    : checked
+    : checked && !isVisualTile
       ? 'ring-2 ring-[var(--ink)]'
       : ''
 
@@ -98,8 +99,9 @@ export function AssetTile({
       data-density={density ?? 'standard'}
       data-selected={active ? 'true' : undefined}
       style={height ? { height } : undefined}
-      className={`weft-card-interactive group relative flex w-full flex-col overflow-hidden bg-[var(--bg-surface)] text-left ${radiusClass} ${ringClass}`}
+      className={`weft-card-interactive ${isVisualTile ? 'weft-media-tile' : ''} at-paper at-press group relative flex w-full flex-col overflow-hidden bg-[var(--bg-surface)] text-left ${radiusClass} ${ringClass}`}
     >
+      <Spotlight />
       {/* Multi-select checkbox */}
       <button
         type="button"
@@ -110,7 +112,7 @@ export function AssetTile({
         }}
         className={`absolute ${
           isVisualTile || isCompact ? 'left-2 top-2' : 'bottom-2 right-2'
-        } z-20 flex h-4.5 w-4.5 items-center justify-center rounded-[5px] border border-[var(--line-control)] transition-opacity cursor-pointer ${
+        } z-20 flex h-4.5 w-4.5 items-center justify-center rounded-[5px] border border-[var(--line-control)] transition-opacity duration-[var(--dur-micro)] ease-[var(--ease-spring)] cursor-pointer ${
           checked
             ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--accent-fg)] opacity-100'
             : anyChecked
@@ -125,12 +127,13 @@ export function AssetTile({
       <AssetCardHoverBar
         asset={asset}
         readOnly={readOnly}
+        aboveFooter={kind === 'document' && !isCompact}
         onOpen={onOpen}
         onQuickRate={onQuickRate}
         onAdvanceStage={onAdvanceStage}
       />
 
-      {/* Interactive Card Surface — keeps a visible inset focus ring (#09) */}
+      {/* The activation surface and preview controls are siblings so each has its own keyboard action. */}
       <div
         role="button"
         tabIndex={0}
@@ -145,8 +148,9 @@ export function AssetTile({
             onOpen()
           }
         }}
-        className="flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-[inherit] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)] focus-visible:shadow-[inset_0_0_0_6px_var(--focus-halo)]"
-      >
+        className="absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)] focus-visible:shadow-[inset_0_0_0_6px_var(--focus-halo)]"
+      />
+      <div className="weft-tile-preview pointer-events-none relative flex h-full w-full flex-col overflow-hidden rounded-[inherit]">
         <AssetCardPreview asset={asset} cardScale={cardScale} density={density} frameless={frameless} />
       </div>
     </div>

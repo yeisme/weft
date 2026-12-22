@@ -61,7 +61,7 @@ export function EmptyState({
       <div
         data-testid={testId}
         data-variant={variant}
-        className={`flex items-center gap-3 px-3 py-2 text-left ${className}`}
+        className={`at-paper flex items-center gap-3 rounded-[var(--radius-card,14px)] px-3 py-2 text-left ${className}`}
       >
         {icon && (
           <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--bg-well)] text-[var(--ink-3)]">
@@ -80,13 +80,13 @@ export function EmptyState({
   const badgeTone =
     variant === 'error'
       ? 'bg-[var(--danger-bg)] text-[var(--danger)]'
-      : 'bg-[var(--bg-well)] text-[var(--ink-3)]'
+      : 'bg-[var(--bg-surface)] text-[var(--ink-2)]'
 
   return (
     <div
       data-testid={testId}
       data-variant={variant}
-      className={`flex flex-col items-center justify-center px-6 py-10 text-center ${className}`}
+      className={`at-sheet at-fold relative mx-auto flex w-full max-w-[520px] flex-col items-center justify-center rounded-[var(--radius-card,14px)] border border-[var(--line)] bg-[var(--bg-elevated)] px-6 py-10 text-center ${className}`}
     >
       {icon && (
         <div
@@ -95,9 +95,9 @@ export function EmptyState({
           {icon}
         </div>
       )}
-      <h2 className="text-[14px] font-semibold leading-snug text-[var(--ink)]">{title}</h2>
+      <h2 className="at-title text-[14px] leading-snug">{title}</h2>
       {body && (
-        <p className="mt-1.5 max-w-[320px] text-xs leading-relaxed text-[var(--ink-2)]">
+        <p className="at-standfirst mt-1.5 max-w-[320px] text-xs">
           {body}
         </p>
       )}

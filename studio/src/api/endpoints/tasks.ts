@@ -1,7 +1,7 @@
 import { useI18nStore, type StudioLocale } from '../../i18n'
 import { encodePathSegment, request } from '../client'
 import type { AssetDTO } from '../types.gen'
-import type { AgentMessageDTO, AgentSessionDTO } from './acp'
+import type { AgentMessageDTO, AgentSessionDTO, WorkspaceContextDTO } from './acp'
 import type { TopicDTO, TopicModuleDTO } from './topics'
 
 const BASE = '/api/v1'
@@ -73,6 +73,9 @@ export interface UpdateTaskRequest {
 }
 
 export interface RunTaskAgentRequest {
+  workspace_context?: WorkspaceContextDTO
+  provider_id?: string
+  model?: string
   agent_id?: string
   prompt_override?: string
   asset_ids?: string[]
@@ -120,6 +123,21 @@ export function listTasks(
   if (params?.tag) sp.set('tag', params.tag)
   const qs = sp.toString()
   return request<{ items: TaskDTO[] }>(`${BASE}/tasks${qs ? `?${qs}` : ''}`, { signal })
+}
+
+export interface TaskAgentRun {
+  session_id: string
+  run_id?: string
+  agent_id: string
+  agent_name?: string
+  provider_id?: string
+  model?: string
+  status: string
+  created_at: string
+}
+
+export function getTask(id: string, signal?: AbortSignal) {
+  return request<TaskDTO & { agent_runs?: TaskAgentRun[] }>(`${BASE}/tasks/${encodePathSegment(id)}`, { signal })
 }
 
 export function createTask(body: CreateTaskRequest): Promise<TaskDTO> {

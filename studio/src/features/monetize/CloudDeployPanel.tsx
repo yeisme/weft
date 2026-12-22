@@ -345,7 +345,7 @@ export function CloudDeployPanel({ projects, readOnly }: CloudDeployPanelProps) 
             </div>
             {latestProgress?.percent !== undefined && (
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-well)]">
-                <div className="h-full rounded-full bg-[var(--signal)] transition-all duration-300" style={{ width: `${Math.min(100, Math.max(4, latestProgress.percent))}%` }} />
+                <div className="h-full rounded-full bg-[var(--signal)]" style={{ width: `${Math.min(100, Math.max(4, latestProgress.percent))}%` }} />
               </div>
             )}
             <div className="space-y-1">

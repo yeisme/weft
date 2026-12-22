@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
 import type { AssetDTO } from '../../api/types.gen'
 import { resolveAssetMediaKind } from './media/mediaKind'
 
@@ -24,9 +24,18 @@ function isEditable(target: EventTarget | null): boolean {
   )
 }
 
+/** The global right sidebar stays interactive beside Quick Look and keeps its own keyboard. */
+const SIDEBAR = '[data-testid="right-inspector"]'
+const POPOVER = '[data-popover-open="true"]'
+
 /**
  * Quick Look keyboard contract (#16): `←/→` step, `i` toggles the inspector, `Esc` / `Space` close,
  * `0–5` rate — where `0` ONLY clears the rating — and `⌘0` (or `Ctrl+0`) resets the zoom.
+ *
+ * Quick Look no longer covers the shell, so the Agent sidebar and its menus stay usable next to it:
+ * an `Esc` already handled by one of them, or an open popover, does not also close Quick Look; an
+ * `Esc` typed into a sidebar field first leaves the field; every other key is ignored while focus
+ * is inside the sidebar or a popover.
  */
 export function useLightboxShortcuts({
   asset,
@@ -41,16 +50,18 @@ export function useLightboxShortcuts({
   onQuickRate,
   enabled = true,
 }: UseLightboxShortcutsOptions) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!asset || !enabled) return
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target instanceof HTMLElement ? e.target : null
       if (e.key === 'Escape') {
+        if (e.defaultPrevented || document.querySelector(POPOVER)) return
         e.preventDefault()
-        onClose()
+        if (isEditable(target) && target?.closest(SIDEBAR)) target.blur()
+        else onClose()
         return
       }
-      if (isEditable(target)) return
+      if (isEditable(target) || target?.closest(`${SIDEBAR}, ${POPOVER}`)) return
       const kind = resolveAssetMediaKind(asset)
       const hasModifier = e.metaKey || e.ctrlKey || e.altKey
 
@@ -65,10 +76,7 @@ export function useLightboxShortcuts({
         onClose()
         return
       }
-      if (e.key.toLowerCase() === 'i' && !hasModifier) {
-        e.preventDefault()
-        onToggleInspector()
-      } else if (e.key === 'ArrowLeft' && hasPrev) {
+      if (e.key === 'ArrowLeft' && hasPrev) {
         e.preventDefault()
         onPrev()
       } else if (e.key === 'ArrowRight' && hasNext) {
@@ -82,5 +90,22 @@ export function useLightboxShortcuts({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [asset, enabled, hasNext, hasPrev, onClose, onNext, onPrev, onQuickRate, onResetZoom, onToggleInspector, readOnly])
+  }, [asset, enabled, hasNext, hasPrev, onClose, onNext, onPrev, onQuickRate, onResetZoom, readOnly])
+
+  // Bare `i` is also the shell's window shortcut for the right sidebar. Quick Look owns it while open
+  // (Pixel Loupe on images, the sidebar elsewhere), so claim it in the capture phase before the shell's
+  // bubbling listener sees it; otherwise both would fire and undo each other on the same drawer.
+  useLayoutEffect(() => {
+    if (!asset || !enabled) return
+    const claimInspectorKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'i' || e.metaKey || e.ctrlKey || e.altKey) return
+      const target = e.target instanceof HTMLElement ? e.target : null
+      if (isEditable(target) || target?.closest(`${SIDEBAR}, ${POPOVER}`)) return
+      e.preventDefault()
+      e.stopPropagation()
+      onToggleInspector()
+    }
+    window.addEventListener('keydown', claimInspectorKey, true)
+    return () => window.removeEventListener('keydown', claimInspectorKey, true)
+  }, [asset, enabled, onToggleInspector])
 }

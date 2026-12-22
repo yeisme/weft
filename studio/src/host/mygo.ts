@@ -1,11 +1,19 @@
 import type { IngestAssetResponse } from '../api/types.gen'
 import type {
+  CapsuleMode,
+  CapsuleStatePayload,
+  CaptureRegionOptions,
+  CaptureRegionResult,
+  ClipboardContentKind,
+  ClipboardInspection,
+  DeepLinkCapturePayload,
   HostAdapter,
   HostCaps,
   HostEvent,
   ImportFilesOptions,
   ImportFilesResult,
   RevealTarget,
+  ScreenFreezeResult,
 } from './types'
 
 interface MyGoBridge {
@@ -23,7 +31,21 @@ const DEFAULT_MYGO_CAPS: HostCaps = Object.freeze({
   dragOut: false,
   reveal: true,
   capsule: true,
+  nativeCapture: true,
+  screenEyedropper: true,
 })
+
+const VALID_CLIPBOARD_KINDS = new Set<ClipboardContentKind>([
+  'empty',
+  'files',
+  'image',
+  'color',
+  'url',
+  'code',
+  'text',
+])
+
+const VALID_CAPSULE_MODES = new Set<CapsuleMode>(['search', 'drop', 'recent', 'close-loupe'])
 
 function resolveBridge(scope: unknown = globalThis): MyGoBridge | null {
   if (!scope || typeof scope !== 'object') return null
@@ -56,7 +78,108 @@ function parseHostCaps(raw: unknown): HostCaps {
     dragOut: bool('dragOut', 'drag_out', false),
     reveal: bool('reveal', 'reveal', true),
     capsule: bool('capsule', 'capsule', true),
+    nativeCapture: bool('nativeCapture', 'native_capture', true),
+    screenEyedropper: bool('screenEyedropper', 'screen_eyedropper', true),
   })
+}
+
+function parseCaptureRegionResult(raw: unknown): CaptureRegionResult {
+  if (!raw || typeof raw !== 'object') return { cancelled: true }
+  const obj = raw as Record<string, unknown>
+  return {
+    cancelled: Boolean(obj.cancelled),
+    unsupported: Boolean(obj.unsupported),
+    asset: (obj.asset as IngestAssetResponse | null | undefined) ?? null,
+  }
+}
+
+function parseScreenFreezeResult(raw: unknown): ScreenFreezeResult {
+  if (!raw || typeof raw !== 'object') return { cancelled: true }
+  const obj = raw as Record<string, unknown>
+  const dataUrl =
+    typeof obj.dataUrl === 'string'
+      ? obj.dataUrl
+      : typeof obj.data_url === 'string'
+        ? obj.data_url
+        : undefined
+  return {
+    cancelled: Boolean(obj.cancelled),
+    unsupported: Boolean(obj.unsupported),
+    overlayOpened: Boolean(obj.overlayOpened ?? obj.overlay_opened),
+    dataUrl,
+    width: typeof obj.width === 'number' ? obj.width : undefined,
+    height: typeof obj.height === 'number' ? obj.height : undefined,
+  }
+}
+
+function parseClipboardInspection(raw: unknown): ClipboardInspection {
+  if (!raw || typeof raw !== 'object') return { kind: 'empty' }
+  const obj = raw as Record<string, unknown>
+  const rawKind = typeof obj.kind === 'string' ? (obj.kind as ClipboardContentKind) : 'empty'
+  const kind: ClipboardContentKind = VALID_CLIPBOARD_KINDS.has(rawKind) ? rawKind : 'empty'
+  return {
+    kind,
+    preview: typeof obj.preview === 'string' ? obj.preview : undefined,
+    content: typeof obj.content === 'string' ? obj.content : undefined,
+    url: typeof obj.url === 'string' ? obj.url : undefined,
+    colorHex:
+      typeof obj.colorHex === 'string'
+        ? obj.colorHex
+        : typeof obj.color_hex === 'string'
+          ? obj.color_hex
+          : undefined,
+    colorRaw:
+      typeof obj.colorRaw === 'string'
+        ? obj.colorRaw
+        : typeof obj.color_raw === 'string'
+          ? obj.color_raw
+          : undefined,
+    language: typeof obj.language === 'string' ? obj.language : undefined,
+    fileCount:
+      typeof obj.fileCount === 'number'
+        ? obj.fileCount
+        : typeof obj.file_count === 'number'
+          ? obj.file_count
+          : undefined,
+    byteLength:
+      typeof obj.byteLength === 'number'
+        ? obj.byteLength
+        : typeof obj.byte_length === 'number'
+          ? obj.byte_length
+          : undefined,
+  }
+}
+
+function parseCapsuleState(raw: unknown, fallbackMode: CapsuleMode = 'search'): CapsuleStatePayload {
+  if (!raw || typeof raw !== 'object') {
+    return { mode: fallbackMode, pinned: false, visible: true }
+  }
+  const obj = raw as Record<string, unknown>
+  const modeRaw = typeof obj.mode === 'string' ? (obj.mode as CapsuleMode) : fallbackMode
+  return {
+    mode: VALID_CAPSULE_MODES.has(modeRaw) ? modeRaw : fallbackMode,
+    pinned: Boolean(obj.pinned),
+    visible: typeof obj.visible === 'boolean' ? obj.visible : true,
+  }
+}
+
+function parseDeepLinkCapture(raw: unknown): DeepLinkCapturePayload | null {
+  if (!raw || typeof raw !== 'object') return null
+  const obj = raw as Record<string, unknown>
+  if (obj.kind !== 'thought' && obj.kind !== 'url') return null
+  return {
+    kind: obj.kind,
+    text: typeof obj.text === 'string' ? obj.text : undefined,
+    url: typeof obj.url === 'string' ? obj.url : undefined,
+    title: typeof obj.title === 'string' ? obj.title : undefined,
+    tags: Array.isArray(obj.tags) ? obj.tags.filter((t): t is string => typeof t === 'string') : undefined,
+    collectionId:
+      typeof obj.collectionId === 'string'
+        ? obj.collectionId
+        : typeof obj.collection_id === 'string'
+          ? obj.collection_id
+          : undefined,
+  }
 }
 
 function isSafeExternalUrl(rawUrl: string): boolean {
@@ -104,9 +227,7 @@ function extractHandoffRoute(payload: unknown): string | null {
 }
 
 /**
- * Creates the MyGo desktop HostAdapter bound to the 10-method Go Host facade:
- * Capabilities, ImportFiles, PasteClipboardToVault, CopyText, CopyAsset,
- * DragAssetOut, RevealAsset, OpenExternal, ToggleCapsule, OpenMain.
+ * Creates the MyGo desktop HostAdapter bound to the vetted Go Host facade.
  */
 export function createMygoHost(scope: unknown = globalThis): HostAdapter {
   const bridge = resolveBridge(scope)
@@ -144,6 +265,34 @@ export function createMygoHost(scope: unknown = globalThis): HostAdapter {
     async pasteToVault(): Promise<IngestAssetResponse | null> {
       const res = await callHost<IngestAssetResponse | null>('PasteClipboardToVault')
       return res ?? null
+    },
+
+    async captureRegion(opts?: CaptureRegionOptions): Promise<CaptureRegionResult> {
+      const raw = await callHost<unknown>('CaptureRegion', opts ?? {})
+      return parseCaptureRegionResult(raw)
+    },
+
+    async startScreenEyedropper(): Promise<ScreenFreezeResult> {
+      const raw = await callHost<unknown>('StartScreenEyedropper')
+      return parseScreenFreezeResult(raw)
+    },
+
+    async inspectClipboard(): Promise<ClipboardInspection> {
+      const raw = await callHost<unknown>('InspectClipboard')
+      return parseClipboardInspection(raw)
+    },
+
+    async setCapsuleMode(mode: CapsuleMode): Promise<CapsuleStatePayload> {
+      if (!VALID_CAPSULE_MODES.has(mode)) {
+        throw new Error(`Unsupported capsule mode: ${mode}`)
+      }
+      const raw = await callHost<unknown>('SetCapsuleMode', mode)
+      return parseCapsuleState(raw, mode)
+    },
+
+    async setCapsulePinned(pinned: boolean): Promise<boolean> {
+      const res = await callHost<boolean>('SetCapsulePinned', Boolean(pinned))
+      return Boolean(res)
     },
 
     async copyText(text: string): Promise<void> {
@@ -204,11 +353,49 @@ export function createMygoHost(scope: unknown = globalThis): HostAdapter {
         const online = typeof record.online === 'boolean' ? record.online : true
         cb({ type: 'host.state', online })
       }
+      const handleCapsuleState = (payload: unknown) => {
+        cb({ type: 'capsule.state', state: parseCapsuleState(payload) })
+      }
+      const handleCapsuleCaptured = (payload: unknown) => {
+        if (!payload || typeof payload !== 'object') return
+        const rec = payload as Record<string, unknown>
+        const assetId =
+          typeof rec.assetId === 'string'
+            ? rec.assetId
+            : typeof rec.asset_id === 'string'
+              ? rec.asset_id
+              : ''
+        if (!assetId) return
+        const sourceLabel =
+          typeof rec.sourceLabel === 'string'
+            ? rec.sourceLabel
+            : typeof rec.source_label === 'string'
+              ? rec.source_label
+              : ''
+        cb({ type: 'capsule.captured', assetId, sourceLabel })
+      }
+      const handleLoupeReady = (payload: unknown) => {
+        const frame = parseScreenFreezeResult(payload)
+        if (frame.dataUrl) {
+          cb({ type: 'capsule.loupe_ready', frame })
+        }
+      }
+      const handleDeepLinkCapture = (payload: unknown) => {
+        const capture = parseDeepLinkCapture(payload)
+        if (capture) {
+          cb({ type: 'capsule.deeplink_capture', capture })
+        }
+      }
+
       const unsubs = [
         bridge.on('capsule.handoff', handleHandoff),
         bridge.on('CapsuleHandoff', handleHandoff),
         bridge.on('host.state', handleHostState),
         bridge.on('HostState', handleHostState),
+        bridge.on('capsule.state', handleCapsuleState),
+        bridge.on('capsule.captured', handleCapsuleCaptured),
+        bridge.on('capsule.loupe_ready', handleLoupeReady),
+        bridge.on('capsule.deeplink_capture', handleDeepLinkCapture),
       ]
       return () => {
         for (const off of unsubs) {

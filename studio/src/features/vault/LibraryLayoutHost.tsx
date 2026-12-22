@@ -4,12 +4,11 @@ import type { LibraryViewMode } from '../../state/ui'
 import { AssetDeckView } from './AssetDeckView'
 import { AssetLedgerView } from './AssetLedgerView'
 import { AssetTimelineView } from './AssetTimelineView'
-import type { LibraryLayoutMode } from './LibraryToolbarControls'
 import { VirtualAssetGrid } from './VirtualAssetGrid'
 
 export interface LibraryLayoutHostProps {
-  layoutMode: LibraryLayoutMode
   viewMode: LibraryViewMode
+  onChangeViewMode?: (mode: LibraryViewMode) => void
   frameless: boolean
   items: AssetDTO[]
   selectedAssetId: string | null
@@ -25,26 +24,16 @@ export interface LibraryLayoutHostProps {
   footer?: ReactNode
 }
 
-export function loadSavedLibraryLayout(): LibraryLayoutMode {
-  try {
-    const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('weft-library-layout') : null
-    if (saved === 'gallery' || saved === 'deck' || saved === 'ledger' || saved === 'timeline') return saved
-  } catch {
-    // Ignore storage errors.
-  }
-  return 'gallery'
-}
-
 export function LibraryLayoutHost({
-  layoutMode,
   viewMode,
+  onChangeViewMode,
   frameless,
   onColumnsChange,
   ...viewProps
 }: LibraryLayoutHostProps) {
-  if (layoutMode === 'deck') return <AssetDeckView {...viewProps} />
-  if (layoutMode === 'ledger') return <AssetLedgerView {...viewProps} />
-  if (layoutMode === 'timeline') return <AssetTimelineView {...viewProps} />
+  if (viewMode === 'deck') return <AssetDeckView {...viewProps} />
+  if (viewMode === 'ledger') return <AssetLedgerView {...viewProps} onSwitchView={onChangeViewMode} />
+  if (viewMode === 'timeline') return <AssetTimelineView {...viewProps} onSwitchView={onChangeViewMode} />
   return (
     <VirtualAssetGrid
       {...viewProps}

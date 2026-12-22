@@ -52,7 +52,7 @@ export function MarkdownTableBlock({
   return (
     <div
       data-testid="weft-md-table"
-      className="group relative my-3 overflow-x-auto rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)]"
+      className="group relative my-3 overflow-x-auto rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)]"
     >
       <div className="flex items-center justify-end gap-1 border-b border-[var(--line)] bg-[var(--bg-rail)] px-2 py-1 opacity-85 transition-opacity group-hover:opacity-100">
         <button

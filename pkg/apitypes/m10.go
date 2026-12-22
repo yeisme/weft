@@ -5,6 +5,8 @@ import "time"
 // --- M10 ACP / Headless Agents & Sessions DTOs ---
 
 type ACPAgentDTO struct {
+	ProviderID     string    `json:"provider_id,omitempty"`
+	Model          string    `json:"model,omitempty"`
 	ID             string    `json:"id"`
 	Slug           string    `json:"slug"`
 	Name           string    `json:"name"`
@@ -45,6 +47,8 @@ type ListACPAgentsResponse struct {
 }
 
 type CreateACPAgentRequest struct {
+	ProviderID     string   `json:"provider_id,omitempty"`
+	Model          string   `json:"model,omitempty"`
 	Slug           string   `json:"slug"`
 	Name           string   `json:"name"`
 	Kind           string   `json:"kind"`
@@ -62,6 +66,8 @@ type CreateACPAgentRequest struct {
 }
 
 type PatchACPAgentRequest struct {
+	ProviderID     *string   `json:"provider_id,omitempty"`
+	Model          *string   `json:"model,omitempty"`
 	Name           *string   `json:"name,omitempty"`
 	Kind           *string   `json:"kind,omitempty"`
 	Command        *string   `json:"command,omitempty"`
@@ -87,7 +93,59 @@ type ACPAgentHealthResponse struct {
 	CheckedAt string `json:"checked_at"`
 }
 
+// ACP agent model catalogue sources reported in ACPAgentModelsResponse.Source.
+const (
+	// ACPModelsSourceProbe: the agent was started just now and advertised these models.
+	ACPModelsSourceProbe = "probe"
+	// ACPModelsSourceCache: an earlier probe of the same agent configuration answered.
+	ACPModelsSourceCache = "cache"
+	// ACPModelsSourcePreset: nothing to probe for this agent kind; the client falls back to its presets.
+	ACPModelsSourcePreset = "preset"
+	// ACPModelsSourceUnavailable: the probe could not run or the agent advertises no model choice.
+	ACPModelsSourceUnavailable = "unavailable"
+)
+
+// ACPAgentModelChoice is one model an ACP peer offers through its `model` select option.
+type ACPAgentModelChoice struct {
+	ID          string `json:"id"`
+	Name        string `json:"name,omitempty"`
+	Description string `json:"description,omitempty"`
+	Group       string `json:"group,omitempty"`
+}
+
+// ACPAgentModelsResponse answers POST /api/v1/acp/agents/{id}:models. Conditions such as a missing
+// command, a refused workdir, a timeout or a peer without a model option are not HTTP errors:
+// they return Source "unavailable" with a user-safe Message so clients can fall back to presets.
+type ACPAgentModelsResponse struct {
+	ID        string                `json:"id"`
+	Slug      string                `json:"slug"`
+	Source    string                `json:"source"` // probe | cache | preset | unavailable
+	Current   string                `json:"current,omitempty"`
+	Models    []ACPAgentModelChoice `json:"models"` // never null
+	Message   string                `json:"message,omitempty"`
+	CheckedAt string                `json:"checked_at,omitempty"`
+}
+
+// ProviderModelsRequest asks POST /api/v1/agent/providers:models for a model catalogue. Send either
+// ProviderID (a saved provider, queried with its stored key) or Kind with optional BaseURL and
+// APIKey (an unsaved provider). The two forms cannot be mixed, so a saved key is never sent to an
+// endpoint chosen in the request. The key is used for this one call and is never stored or echoed.
+type ProviderModelsRequest struct {
+	ProviderID string `json:"provider_id,omitempty"`
+	Kind       string `json:"kind,omitempty"`
+	BaseURL    string `json:"base_url,omitempty"`
+	APIKey     string `json:"api_key,omitempty"`
+}
+
+// ProviderModelsResponse lists model IDs, matching GET /api/v1/agent/providers/{id}/models.
+type ProviderModelsResponse struct {
+	Models []string `json:"models"`
+}
+
 type AgentMessageDTO struct {
+	ProviderID      string             `json:"provider_id,omitempty"`
+	Model           string             `json:"model,omitempty"`
+	AgentID         string             `json:"agent_id,omitempty"`
 	ID              string             `json:"id"`
 	SessionID       string             `json:"session_id"`
 	Role            string             `json:"role"`
@@ -103,36 +161,46 @@ type AgentMessageDTO struct {
 }
 
 type AgentSessionDTO struct {
-	ID        string            `json:"id"`
-	AgentID   string            `json:"agent_id"`
-	AgentSlug string            `json:"agent_slug"`
-	Title     string            `json:"title"`
-	Status    string            `json:"status"`
-	AssetIDs  []string          `json:"asset_ids"`
-	ProjectID string            `json:"project_id,omitempty"`
-	Query     string            `json:"query,omitempty"`
-	Locale    string            `json:"locale"`
-	Headless  bool              `json:"headless"`
-	Messages  []AgentMessageDTO `json:"messages,omitempty"`
-	CreatedAt time.Time         `json:"created_at"`
-	UpdatedAt time.Time         `json:"updated_at"`
+	ProviderID string            `json:"provider_id,omitempty"`
+	Model      string            `json:"model,omitempty"`
+	ID         string            `json:"id"`
+	AgentID    string            `json:"agent_id"`
+	AgentSlug  string            `json:"agent_slug"`
+	Title      string            `json:"title"`
+	Status     string            `json:"status"`
+	AssetIDs   []string          `json:"asset_ids"`
+	ProjectID  string            `json:"project_id,omitempty"`
+	Query      string            `json:"query,omitempty"`
+	Locale     string            `json:"locale"`
+	Headless   bool              `json:"headless"`
+	Messages   []AgentMessageDTO `json:"messages,omitempty"`
+	CreatedAt  time.Time         `json:"created_at"`
+	UpdatedAt  time.Time         `json:"updated_at"`
 }
 
 type ListAgentSessionsResponse struct {
 	Items []AgentSessionDTO `json:"items"`
 }
 
+type WorkspaceReferenceDTO struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+}
+
 type WorkspaceContextDTO struct {
-	Route            string   `json:"route,omitempty"`
-	ProjectID        string   `json:"project_id,omitempty"`
-	PrototypeID      string   `json:"prototype_id,omitempty"`
-	ScreenID         string   `json:"screen_id,omitempty"`
-	CanvasBoardID    string   `json:"canvas_board_id,omitempty"`
-	TopicID          string   `json:"topic_id,omitempty"`
-	SelectedAssetIDs []string `json:"selected_asset_ids,omitempty"`
+	References       []WorkspaceReferenceDTO `json:"references,omitempty"`
+	Route            string                  `json:"route,omitempty"`
+	ProjectID        string                  `json:"project_id,omitempty"`
+	PrototypeID      string                  `json:"prototype_id,omitempty"`
+	ScreenID         string                  `json:"screen_id,omitempty"`
+	CanvasBoardID    string                  `json:"canvas_board_id,omitempty"`
+	TopicID          string                  `json:"topic_id,omitempty"`
+	SelectedAssetIDs []string                `json:"selected_asset_ids,omitempty"`
 }
 
 type CreateAgentSessionRequest struct {
+	ProviderID       string               `json:"provider_id,omitempty"`
+	Model            string               `json:"model,omitempty"`
 	AgentID          string               `json:"agent_id,omitempty"`
 	AgentSlug        string               `json:"agent_slug,omitempty"`
 	Title            string               `json:"title,omitempty"`
@@ -145,6 +213,10 @@ type CreateAgentSessionRequest struct {
 }
 
 type AgentPromptRequest struct {
+	ProviderID       string               `json:"provider_id,omitempty"`
+	Model            string               `json:"model,omitempty"`
+	AgentID          string               `json:"agent_id,omitempty"`
+	HistoryToken     string               `json:"history_token,omitempty"`
 	Async            bool                 `json:"async,omitempty"`
 	Queue            bool                 `json:"queue,omitempty"`
 	Prompt           string               `json:"prompt"`
@@ -165,6 +237,55 @@ type AgentPromptResponse struct {
 	Queued      bool             `json:"queued"`
 	JobID       string           `json:"job_id,omitempty"`
 	RunID       string           `json:"run_id,omitempty"`
+}
+
+type AgentRunStepDTO struct {
+	ID            string `json:"id"`
+	Kind          string `json:"kind"`
+	Label         string `json:"label"`
+	Tool          string `json:"tool,omitempty"`
+	ArgsSummary   string `json:"args_summary,omitempty"`
+	ResultPreview string `json:"result_preview,omitempty"`
+	Status        string `json:"status"`
+	DurationMS    int64  `json:"duration_ms,omitempty"`
+	StartedAt     string `json:"started_at,omitempty"`
+	FinishedAt    string `json:"finished_at,omitempty"`
+}
+
+type AgentRunArtifactDTO struct {
+	ID     string `json:"id"`
+	Kind   string `json:"kind"`
+	Title  string `json:"title"`
+	Action string `json:"action,omitempty"`
+	Href   string `json:"href,omitempty"`
+}
+
+type AgentSessionStatusResponse struct {
+	SessionID   string                `json:"session_id"`
+	RunID       string                `json:"run_id,omitempty"`
+	Active      bool                  `json:"active"`
+	Goal        string                `json:"goal,omitempty"`
+	LastPrompt  string                `json:"last_prompt,omitempty"`
+	AgentID     string                `json:"agent_id,omitempty"`
+	AgentSlug   string                `json:"agent_slug,omitempty"`
+	AgentName   string                `json:"agent_name,omitempty"`
+	Phase       string                `json:"phase"`
+	Status      string                `json:"status"`
+	StartedAt   string                `json:"started_at,omitempty"`
+	UpdatedAt   string                `json:"updated_at,omitempty"`
+	FinishedAt  string                `json:"finished_at,omitempty"`
+	DurationMS  int64                 `json:"duration_ms,omitempty"`
+	Steps       []AgentRunStepDTO     `json:"steps"`
+	Artifacts   []AgentRunArtifactDTO `json:"artifacts"`
+	QueuedCount int                   `json:"queued_count,omitempty"`
+	Error       string                `json:"error,omitempty"`
+}
+
+type CancelAgentSessionResponse struct {
+	Cancelled bool   `json:"cancelled"`
+	SessionID string `json:"session_id"`
+	RunID     string `json:"run_id,omitempty"`
+	Status    string `json:"status,omitempty"`
 }
 
 // --- M10 Event-Driven Dynamic Automation Engine DTOs ---

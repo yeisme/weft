@@ -27,12 +27,13 @@ export function useProjectDocUndo(projectId: string, doc: string, setDoc: (next:
   useEffect(() => () => purgeMarkdownUndo(undoKey), [undoKey])
 
   const commitDoc = useCallback(
-    (next: string | ((prev: string) => string), label: string, channel: string) => {
+    (next: string | ((prev: string) => string), label: string, channel: string): string => {
       const prev = docRef.current
       const nextDoc = typeof next === 'function' ? next(prev) : next
       registerMarkdownUndo({ label, coalesceKey: `${undoKey}:${channel}`, prev, next: nextDoc, apply: setDoc })
       docRef.current = nextDoc // two commands in one tick must chain, not share a stale baseline
       setDoc(nextDoc)
+      return nextDoc
     },
     [setDoc, undoKey],
   )

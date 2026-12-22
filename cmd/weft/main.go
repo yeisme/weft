@@ -53,6 +53,14 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 		return runDaemon(ctx, args[1:], stdout, stderr)
 	case "capture":
 		return runCapture(ctx, args[1:], stdin, stdout, stderr)
+	case "clip":
+		return runClip(ctx, args[1:], stdin, stdout, stderr)
+	case "watch":
+		return runWatchCLI(ctx, args[1:], stdout, stderr)
+	case "open":
+		return runOpenCLI(ctx, args[1:], stdout, stderr)
+	case "clipper":
+		return runClipperCLI(ctx, args[1:], stdin, stdout, stderr)
 	case "find", "ls":
 		return runFind(ctx, args[1:], stdout, stderr)
 	case "search":
@@ -68,6 +76,9 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 	case "insight", "insights":
 		return runInsight(ctx, args[1:], stdout, stderr)
 	case "skill":
+		if len(args) > 1 && args[1] == "pack" {
+			return runSkillPackCLI(args[2:], stdout, stderr)
+		}
 		return runSkill(ctx, args[1:], stdout, stderr)
 	case "agent":
 		return runAgent(ctx, args[1:], stdout, stderr)
@@ -96,9 +107,21 @@ func runWithIO(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 	case "trash":
 		return runTrash(ctx, args[1:], stdout, stderr)
 	case "design":
+		if len(args) > 1 && (args[1] == "export-dtcg" || args[1] == "import-dtcg" || args[1] == "brand-extract") {
+			return runDesignV3CLI(ctx, args[1:], stdin, stdout, stderr)
+		}
 		return runDesignCLI(ctx, args[1:], stdout, stderr)
 	case "proto", "prototype":
+		if len(args) > 1 && args[1] == "lint" {
+			return runProtoLintCLI(ctx, args[2:], stdout, stderr)
+		}
 		return runProtoCLI(ctx, args[1:], stdout, stderr)
+	case "connect":
+		return runConnectCLI(args[1:], stdout, stderr)
+	case "plugin", "plugins":
+		return runPluginCLI(args[1:], stdout, stderr)
+	case "call":
+		return runCallCLI(ctx, args[1:], stdin, stdout, stderr)
 	case "playbook":
 		return runPlaybookCLI(ctx, args[1:], stdout, stderr)
 	case "share":
@@ -145,6 +168,11 @@ Usage:
 	fmt.Fprintln(w, "  weft import <eagle|obsidian|bookmarks|dir> <PATH> [--dry-run] [--recursive] [--tags a,b] [--json]")
 	fmt.Fprintln(w, "  weft init [--json] | weft completion <zsh|bash|fish>")
 	fmt.Fprintln(w, "  weft playbook <patterns|prompts|taste|inbox|synthesize|taxonomy> [--tag T] [--save-build] [--json]")
+	fmt.Fprintln(w, "  weft clip [--screenshot | --clipboard | --text S | --url U] [--folder F] [--tags a,b] [--stage S] [--no-daemon] [--json]")
+	fmt.Fprintln(w, "  weft watch <ls|add|rm|enable|disable|run> [DIR|ID] [--folder F] [--tags a,b] [--recursive] [--interval 5s] [--once] [--json]")
+	fmt.Fprintln(w, "  weft open <asset_id|route> [--region RID] [--browser] [--dry-run] [--json]")
+	fmt.Fprintln(w, "  weft clipper <pair|install-host|native-host|clients|revoke> [--extension-id ID] [--browser chrome|arc|brave|edge|all] [--dry-run] [--json]")
+	fmt.Fprintln(w, "  weft doctor [--bundle] [--out weft-diagnostics.zip] [--json]")
 }
 
 type strList []string

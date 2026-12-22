@@ -18,6 +18,7 @@ import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { Switch } from '../../components/ui/Switch'
 import { useI18nStore } from '../../i18n'
 import { useUIStore } from '../../state/ui'
+import { EcosystemConnectorsStrip } from './EcosystemConnectorsStrip'
 
 export function ExternalMcpPanel() {
   const locale = useI18nStore((s) => s.locale)
@@ -134,7 +135,7 @@ export function ExternalMcpPanel() {
   return (
     <section
       data-testid="external-mcp-panel"
-      className="mt-6 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 space-y-4"
+      className="l8-ai-module mt-6 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 space-y-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-0.5">
@@ -165,7 +166,7 @@ export function ExternalMcpPanel() {
       {showForm && (
         <div
           data-testid="external-mcp-form"
-          className="rounded-[12px] border border-[var(--line)] bg-[var(--bg-well)] p-3 space-y-2.5"
+          className="@container rounded-[12px] border border-[var(--line)] bg-[var(--bg-well)] p-3 space-y-2.5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <SegmentedPill
@@ -183,7 +184,7 @@ export function ExternalMcpPanel() {
               {zh ? '凭据仅存本地 0600 密钥库' : 'Secrets stay in local 0600 store'}
             </span>
           </div>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-2 @md:grid-cols-2">
             <input
               type="text"
               placeholder="server-id (e.g. figma-local)"
@@ -200,7 +201,7 @@ export function ExternalMcpPanel() {
             />
           </div>
           {transport === 'http' ? (
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid gap-2 @md:grid-cols-2">
               <input
                 type="url"
                 placeholder="https://... or http://127.0.0.1:3845/mcp"
@@ -217,7 +218,7 @@ export function ExternalMcpPanel() {
               />
             </div>
           ) : (
-            <div className="grid gap-2 sm:grid-cols-3">
+            <div className="grid gap-2 @2xl:grid-cols-3">
               <input
                 type="text"
                 placeholder="command (e.g. npx)"
@@ -259,42 +260,12 @@ export function ExternalMcpPanel() {
       )}
 
       {presets.length > 0 && (
-        <div className="space-y-1.5">
-          <div className="text-[11px] font-medium text-[var(--ink-3)]">
-            {zh ? '一键接入推荐预设' : 'Curated 1-Click Presets'}
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {presets.map((p) => {
-              const configured = clients.some((c) => c.id === p.id)
-              return (
-                <div
-                  key={p.id}
-                  data-testid={`external-mcp-preset-${p.id}`}
-                  className="flex flex-col justify-between gap-2 rounded-[10px] border border-[var(--line)] bg-[var(--bg-well)] p-2.5"
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-xs font-medium text-[var(--ink)]">{p.name}</span>
-                      <Badge tone="neutral">{p.transport.toUpperCase()}</Badge>
-                    </div>
-                    <p className="line-clamp-2 text-[11px] leading-relaxed text-[var(--ink-2)]">{p.description}</p>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-[10px] text-[var(--ink-3)]">{p.category}</span>
-                    <Button
-                      size="xs"
-                      variant={configured ? 'ghost' : 'secondary'}
-                      disabled={configured || upsertMut.isPending}
-                      onClick={() => handleAddPreset(p)}
-                    >
-                      {configured ? (zh ? '已添加' : 'Added') : zh ? '+ 接入' : '+ Connect'}
-                    </Button>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </div>
+        <EcosystemConnectorsStrip
+          presets={presets}
+          clients={clients}
+          adding={upsertMut.isPending}
+          onAddPreset={handleAddPreset}
+        />
       )}
 
       <div className="space-y-2">
@@ -316,7 +287,7 @@ export function ExternalMcpPanel() {
               <div
                 key={c.id}
                 data-testid={`external-mcp-row-${c.id}`}
-                className="rounded-[10px] border border-[var(--line)] bg-[var(--bg-well)] p-3 space-y-2"
+                className="at-paper rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] p-3 space-y-2"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0 space-y-0.5">

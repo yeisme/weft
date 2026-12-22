@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, MessageSquare, Play, Sparkles } from 'lucide-react'
 import { acpQueryKeys, listAgentSessions } from '../../api/endpoints/acp'
 import { applySkillProposal, listSkills, runSkill } from '../../api/endpoints/ai'
+import { formatActionError } from '../../api/errorMessage'
 import { redoChange, undoChange } from '../../api/endpoints/changes'
 import { getAsset } from '../../api/endpoints/vault'
 import type { SkillRunDTO } from '../../api/types.gen'
@@ -20,6 +21,7 @@ import { useUIStore, type AiDockTab } from '../../state/ui'
 import { useUndoStore } from '../../state/undoStore'
 import { AgentThreadView } from './AgentThreadView'
 import { AiDockJobsTab } from './AiDockJobsTab'
+import './agentDock.css'
 import { ProposalBatchGroup } from './ProposalDiffCard'
 
 interface AiDockPanelProps {
@@ -123,8 +125,8 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
       })
       setLastRun(res)
       void qc.invalidateQueries({ queryKey: queryKeys.skillRunsAll })
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     } finally {
       setRunning(false)
     }
@@ -170,8 +172,8 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
           },
         })
       }
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } catch (err) {
+      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     } finally {
       setApplyingId(null)
     }
@@ -182,9 +184,10 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
     : null
 
   return (
-    <div data-testid="ai-dock-panel" className="flex h-full flex-col overflow-hidden text-xs">
-      <div className="flex shrink-0 items-center justify-center border-b border-[var(--line)] bg-[var(--bg-canvas)]/40 px-2.5 py-2">
+    <div data-testid="ai-dock-panel" className="at-paper weft-agent-dock flex h-full min-w-0 flex-col overflow-hidden text-xs">
+      <div className="flex shrink-0 items-center border-b border-[var(--line)] px-3">
         <SegmentedPill
+          className="weft-agent-tabs"
           value={aiDockTab}
           onChange={setAiDockTab}
           options={tabOptions}
@@ -275,7 +278,7 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
               className="w-full"
             >
               {running ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" />
               ) : (
                 <Play className="h-3 w-3" />
               )}

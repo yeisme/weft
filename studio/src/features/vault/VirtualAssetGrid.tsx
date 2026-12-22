@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useRef, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import type { AssetDTO, AssetStage } from '../../api/types.gen'
 import { useIsMobile } from '../../app/useIsMobile'
+import { ProgressiveBlurScrim } from '../../components/ui/ProgressiveBlurScrim'
 import {
   tileSizeToCardScale,
   useLibraryZoomStore,
 } from '../../state/libraryZoom'
-import type { LibraryViewMode } from '../../state/ui'
+import { useUIStore, type LibraryViewMode } from '../../state/ui'
 import { AssetListHeader, AssetListView } from './AssetListView'
 import { AssetTile } from './AssetTile'
 import { computeAdaptiveMetrics, isEditableTarget, tileAspectRatio } from './gridMetrics'
+import { MarqueeSelectionLayer } from './MarqueeSelectionLayer'
+import { useMarqueeSelection } from './useMarqueeSelection'
 import { useVirtualGrid } from './useVirtualGrid'
 
 interface VirtualAssetGridProps {
@@ -21,6 +24,7 @@ interface VirtualAssetGridProps {
   onSelectAsset: (asset: AssetDTO) => void
   onOpenAsset: (asset: AssetDTO) => void
   onToggleCheck: (assetId: string) => void
+  onMarqueeSelectionChange?: (assetIds: string[]) => void
   onQuickRate?: (asset: AssetDTO, rating: number) => void
   onAdvanceStage?: (asset: AssetDTO, nextStage: AssetStage) => void
   onContextMenuAsset?: (e: ReactMouseEvent, asset: AssetDTO) => void
@@ -38,6 +42,7 @@ export function VirtualAssetGrid({
   onSelectAsset,
   onOpenAsset,
   onToggleCheck,
+  onMarqueeSelectionChange,
   onQuickRate,
   onAdvanceStage,
   onContextMenuAsset,
@@ -48,8 +53,37 @@ export function VirtualAssetGrid({
   const rawTileSizePx = useLibraryZoomStore((s) => s.tileSizePx)
   const tileSizePx = isMobile ? Math.min(rawTileSizePx, 176) : rawTileSizePx
   const stepZoom = useLibraryZoomStore((s) => s.stepZoom)
+  const reducedMotion = useUIStore((s) => s.reducedMotion)
+  const setSelectedAssetIds = useUIStore((s) => s.setSelectedAssetIds)
 
   const scrollRef = useRef<HTMLDivElement>(null)
+  const itemIds = useMemo(() => items.map((a) => a.id), [items])
+  const handleMarqueeChange = useCallback(
+    (nextIds: string[]) => {
+      if (onMarqueeSelectionChange) {
+        onMarqueeSelectionChange(nextIds)
+      } else {
+        setSelectedAssetIds(nextIds)
+      }
+    },
+    [onMarqueeSelectionChange, setSelectedAssetIds],
+  )
+  const prefetchBatchDock = useCallback(() => {
+    void import('./LibraryBatchDock')
+  }, [])
+  const prefersReducedMotion =
+    reducedMotion ||
+    (typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches))
+  const marquee = useMarqueeSelection({
+    containerRef: scrollRef,
+    itemIds,
+    selectedIds: selectedAssetIds,
+    enabled: !isMobile && items.length > 0,
+    reducedMotion: prefersReducedMotion,
+    onSelectionChange: handleMarqueeChange,
+    onPrefetchDock: prefetchBatchDock,
+  })
   const checkedSet = useMemo(() => new Set(selectedAssetIds), [selectedAssetIds])
   const anyChecked = selectedAssetIds.length > 0
   // The stack a checked tile drags along (#15): every selected tile, in grid order.
@@ -149,16 +183,27 @@ export function VirtualAssetGrid({
   )
 
   return (
-    <div
-      ref={scrollRef}
-      data-testid="library-virtual-canvas"
-      data-card-scale={cardScale}
-      data-tile-size={tileSizePx}
-      data-tile-density={density}
-      className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-24"
-    >
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+      <ProgressiveBlurScrim
+        edge="top"
+        size={18}
+        tone="canvas"
+        intensity="subtle"
+        testId="gallery-scroll-blur-scrim"
+        className="inset-x-0 top-0 z-[15]"
+      />
+      <div
+        ref={scrollRef}
+        data-testid="library-virtual-canvas"
+        data-card-scale={cardScale}
+        data-tile-size={tileSizePx}
+        data-tile-density={density}
+        data-marquee-active={marquee.active ? 'true' : undefined}
+        onPointerDown={marquee.handlePointerDown}
+        className={`relative min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-24 ${marquee.active ? 'select-none' : ''}`}
+      >
       {isList ? (
-        <div className="min-w-0 overflow-hidden rounded-[14px] bg-[var(--bg-surface)] shadow-[var(--shadow-card)]">
+        <div className="min-w-0">
           <AssetListHeader />
           <AssetListView
             items={visibleSlice}
@@ -166,9 +211,11 @@ export function VirtualAssetGrid({
             offsetTop={win.offsetTop}
             selectedAssetId={selectedAssetId}
             selectedAssetIds={selectedAssetIds}
+            readOnly={readOnly}
             onSelectAsset={onSelectAsset}
             onOpenAsset={onOpenAsset}
             onToggleCheck={onToggleCheck}
+            onQuickRate={onQuickRate}
             onContextMenuAsset={onContextMenuAsset}
           />
         </div>
@@ -203,6 +250,16 @@ export function VirtualAssetGrid({
       )}
 
       {footer && <div className="mt-5 flex justify-center">{footer}</div>}
+        <MarqueeSelectionLayer
+          active={marquee.active}
+          rect={marquee.rect}
+          cursor={marquee.cursor}
+          mode={marquee.mode}
+          liveCount={marquee.liveCount}
+          settle={marquee.settle}
+          reducedMotion={prefersReducedMotion}
+        />
+      </div>
     </div>
   )
 }

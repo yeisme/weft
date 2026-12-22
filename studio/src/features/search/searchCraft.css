@@ -1,0 +1,22 @@
+@layer components {
+  .l8-search-toolbar {
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    background: var(--bg-surface);
+    box-shadow: var(--edge-hi), var(--edge-lo), var(--lift-1);
+  }
+  .l8-search-input { background: var(--bg-well) !important; box-shadow: var(--deboss); border-color: transparent !important; }
+  .l8-search-recent { border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+  .l8-search-results { container-type: inline-size; }
+  .l8-search-card { border-radius: var(--radius-card) !important; box-shadow: var(--shadow-card); transition: transform var(--dur-micro) var(--ease-spring); }
+  .l8-search-card:hover { transform: translateY(-1px); }
+  .l8-search-card h3, .l8-search-card [data-search-title] { font-family: var(--font-serif); font-size: var(--text-body); font-weight: 650; }
+  .l8-search-card mark {
+    color: var(--ink);
+    background: color-mix(in oklab, var(--signal) 16%, var(--bg-surface));
+    box-decoration-break: clone;
+  }
+}
+@media (prefers-reduced-motion: reduce) { .l8-search-card { transition: none; } .l8-search-card:hover { transform: none; } }
+:root[data-reduced-motion="true"] .l8-search-card { transition: none; }

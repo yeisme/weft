@@ -3,7 +3,8 @@ import { useAudioPlayerStore } from '../../state/audioPlayerStore'
 
 export interface PageFrameProps {
   testId?: string
-  title: ReactNode
+  kicker?: ReactNode
+  title?: ReactNode
   subtitle?: ReactNode
   leading?: ReactNode
   actions?: ReactNode
@@ -12,10 +13,15 @@ export interface PageFrameProps {
   noPadding?: boolean
   scrollBody?: boolean
   bottomClearance?: boolean
+  /** Single slim 42px inline header bar (title + toolbar + actions, no subtitle bloat) for canvas-first workspaces. */
+  compact?: boolean
+  /** Omit the inner page header completely when TopQueryBar and canvas controls own the chrome. */
+  hideHeader?: boolean
 }
 
 export function PageFrame({
   testId,
+  kicker,
   title,
   subtitle,
   leading,
@@ -25,6 +31,8 @@ export function PageFrame({
   noPadding = false,
   scrollBody = true,
   bottomClearance = true,
+  compact = false,
+  hideHeader = false,
 }: PageFrameProps) {
   const hasMiniPlayer = useAudioPlayerStore((s) => Boolean(s.currentTrack()) && !s.sheetOpen)
   const clearanceClass = hasMiniPlayer ? 'pb-40' : 'pb-24'
@@ -37,46 +45,80 @@ export function PageFrame({
     ? bottomClearance
       ? clearanceClass
       : ''
-    : `px-4 sm:px-6 pt-4 ${bottomClearance ? clearanceClass : 'pb-6'}`
+    : compact
+      ? `px-4 pt-3 ${bottomClearance ? clearanceClass : 'pb-4'}`
+      : `px-4 sm:px-6 pt-3 ${bottomClearance ? clearanceClass : 'pb-5'}`
 
   return (
     <div
       data-testid={testId}
-      className="flex h-full min-h-0 flex-col bg-[var(--bg-canvas)] text-[var(--ink)]"
+      className="weft-canvas flex h-full min-h-0 flex-col bg-[var(--bg-canvas)] text-[var(--ink)]"
     >
-      <div className="shrink-0 border-b border-[var(--line)]">
-        <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 pt-4 pb-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            {leading && <div className="flex shrink-0 items-center">{leading}</div>}
-            <div className="min-w-0">
-              <h1 className="truncate text-[16px] font-semibold leading-snug tracking-tight text-[var(--ink)]">
-                {title}
-              </h1>
-              {subtitle && (
-                <p className="mt-0.5 truncate text-xs leading-relaxed text-[var(--ink-2)]">
-                  {subtitle}
-                </p>
+      {!hideHeader &&
+        (compact ? (
+          <header
+            data-testid={testId ? `${testId}-header` : 'page-frame-header'}
+            className="weft-reveal flex min-h-[42px] shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-[var(--line)] px-4 py-1.5"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              {leading && <div className="flex shrink-0 items-center">{leading}</div>}
+              {title && (
+                <h1 className="at-title truncate text-[14px] leading-tight tracking-tight">
+                  {title}
+                </h1>
               )}
             </div>
-          </div>
-          {actions && (
-            <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>
-          )}
-        </header>
+            {toolbar && (
+              <div
+                data-testid={testId ? `${testId}-toolbar` : 'page-frame-toolbar'}
+                className="flex min-w-0 flex-1 flex-wrap items-center gap-2"
+              >
+                {toolbar}
+              </div>
+            )}
+            {actions && (
+              <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5">{actions}</div>
+            )}
+          </header>
+        ) : (
+          <div className="weft-reveal shrink-0">
+            <header className="flex flex-wrap items-center justify-between gap-2.5 px-4 sm:px-6 pt-3 pb-2.5">
+              <div className="flex min-w-0 items-center gap-2.5">
+                {leading && <div className="flex shrink-0 items-center">{leading}</div>}
+                <div className="min-w-0">
+                  {kicker && <div className="mb-1 at-kicker">{kicker}</div>}
+                  {title && (
+                    <h1 className="at-section min-w-0 max-w-full break-words leading-snug">
+                      {title}
+                    </h1>
+                  )}
+                  {subtitle && (
+                    <p className="at-standfirst mt-0.5 truncate">
+                      {subtitle}
+                    </p>
+                  )}
+                </div>
+              </div>
+              {actions && (
+                <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>
+              )}
+            </header>
 
-        {toolbar && (
-          <div
-            data-testid={testId ? `${testId}-toolbar` : 'page-frame-toolbar'}
-            className="flex flex-wrap items-center justify-between gap-2.5 px-4 sm:px-6 pb-3"
-          >
-            {toolbar}
+            {toolbar && (
+              <div
+                data-testid={testId ? `${testId}-toolbar` : 'page-frame-toolbar'}
+                className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 pb-2.5"
+              >
+                {toolbar}
+              </div>
+            )}
+            <div className="at-rule mx-4 mt-1.5 mb-2 sm:mx-6" aria-hidden="true" />
           </div>
-        )}
-      </div>
+        ))}
 
       <div
         data-testid={testId ? `${testId}-body` : 'page-frame-body'}
-        className={`${scrollClass} ${paddingClass}`.trim()}
+        className={`weft-reveal-body ${scrollClass} ${paddingClass}`.trim()}
       >
         {children}
       </div>

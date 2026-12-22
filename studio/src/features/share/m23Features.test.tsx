@@ -130,9 +130,11 @@ describe('M23 Source Syntax Highlight, Two-Tier Agent Composer, Icons, TOC & Sha
     expect(screen.getByTestId('floating-context-pill')).toHaveTextContent('声景交互设计系统')
     expect(screen.getByTestId('floating-context-pill')).not.toHaveTextContent('prj_01M9QR21XYZ')
 
-    // Focusing input switches to two-tier bar with clickable @ and / buttons in top rail.
+    // Focusing input engages the capsule bar with clickable @ and / triggers.
     fireEvent.focus(screen.getByTestId('floating-agent-input'))
-    expect(screen.getByTestId('floating-agent-top-rail')).toBeInTheDocument()
+    expect(screen.getByTestId('floating-agent-bar')).toHaveAttribute('data-engaged', 'true')
+    expect(screen.getByTestId('floating-trigger-at')).toBeInTheDocument()
+    expect(screen.getByTestId('floating-trigger-slash')).toBeInTheDocument()
 
     fireEvent.click(screen.getByTestId('floating-trigger-slash'))
     await waitFor(() => {

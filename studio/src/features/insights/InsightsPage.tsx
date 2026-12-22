@@ -38,6 +38,7 @@ import { InsightsWorkLineageSection } from './InsightsWorkLineageSection'
 import { useInsightsCopyT } from './insightsCopy'
 import { StudioPulseSection } from './StudioPulseSection'
 import { HorizontalBarList } from './SvgCharts'
+import './insightsCraft.css'
 
 export function InsightsPage() {
   const { locale, t } = useI18n()
@@ -130,10 +131,12 @@ export function InsightsPage() {
       >
         <span className="sr-only">{ic('insightsCopy.loading')}</span>
         <Skeleton shape="block" h={132} />
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} shape="block" h={92} />
-          ))}
+        <div className="@container">
+          <div className="grid grid-cols-1 gap-3 @md:grid-cols-2 @min-[800px]:grid-cols-4">
+            {[0, 1, 2, 3].map((i) => (
+              <Skeleton key={i} shape="block" h={92} />
+            ))}
+          </div>
         </div>
         <Skeleton shape="block" h={220} />
       </div>
@@ -180,6 +183,7 @@ export function InsightsPage() {
   return (
     <PageFrame
       testId="insights-page"
+      kicker={t('nav.creator')}
       title={t('insights.title')}
       subtitle={t('insights.subtitle')}
       bottomClearance
@@ -248,6 +252,7 @@ export function InsightsPage() {
         </>
       }
     >
+      <div className="insights-report @container">
       {partialQueries.length > 0 && (
         <div
           data-testid="insights-partial-warning"
@@ -313,7 +318,7 @@ export function InsightsPage() {
         </section>
 
         {/* 4. Clickable relationship charts — every mark routes back to real content. */}
-        <section data-testid="insights-relations-section" className="space-y-4">
+        <section data-testid="insights-relations-section" className="@container space-y-4">
           <div className="space-y-1">
             <h2 className="text-xs font-semibold tracking-tight text-[var(--ink-2)]">
               {ic('insightsCopy.relationsTitle')}
@@ -321,7 +326,7 @@ export function InsightsPage() {
             <p className="text-[11px] text-[var(--ink-3)]">{ic('insightsCopy.relationsHint')}</p>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-2">
             <InteractiveRingChart
               mediaSlices={mediaSlices}
               stageSlices={stageSlices}
@@ -334,7 +339,7 @@ export function InsightsPage() {
               onSelectPair={(a, b) => navigate(buildLibraryUrl({ q: `tag:${a} tag:${b}` }))}
             />
 
-            <div className="weft-card flex flex-col justify-between gap-4 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 lg:col-span-2">
+            <div className="weft-card flex flex-col justify-between gap-4 rounded-[14px] border border-[var(--line)] bg-[var(--bg-surface)] p-4 @3xl:col-span-2">
               <div>
                 <h3 className="mb-2.5 text-xs font-semibold text-[var(--ink)]">
                   {ct('charts.paletteSpectrum')}
@@ -384,6 +389,7 @@ export function InsightsPage() {
           readOnly={daemonReadonly}
           onUndo={(changeId) => void handleUndo(changeId)}
         />
+      </div>
       </div>
     </PageFrame>
   )

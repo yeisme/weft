@@ -255,7 +255,7 @@ export function StorefrontPreviewModal({
                 srcDoc={html}
                 sandbox="allow-scripts"
                 style={{ width: viewport === 'mobile' ? '390px' : '100%' }}
-                className="h-full rounded-[6px] border border-[var(--line-strong)] bg-white transition-[width] duration-150"
+                className="h-full rounded-[6px] border border-[var(--line-strong)] bg-white"
               />
             )}
           </div>

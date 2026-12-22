@@ -39,7 +39,7 @@ export function ProposalDiffCard({
   return (
     <div
       data-testid={`proposal-card-${proposal.id}`}
-      className="space-y-2 rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--bg-surface)] p-3"
+      className="at-paper space-y-2 rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--bg-surface)] p-3"
     >
       <div className="flex items-start gap-2">
         {selectable && !proposal.applied && (

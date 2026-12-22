@@ -1,4 +1,5 @@
 import { useM20ShellAiT } from '../../i18n/m20ShellAiCopy'
+import type { CSSProperties } from 'react'
 
 const TOKEN_BUDGET_WARN = 3000
 
@@ -25,7 +26,8 @@ export function ContextBudgetMeter({
   return (
     <div
       data-testid="context-budget-meter"
-      className={`mt-1 flex items-center gap-2 font-mono text-[10px] tabular-nums ${
+      style={{ '--budget-ratio': Math.min(1, tokens / TOKEN_BUDGET_WARN) } as CSSProperties}
+      className={`at-well mt-1 flex items-center gap-2 font-mono text-[10px] tabular-nums ${
         nearLimit ? 'text-[var(--star)]' : 'text-[var(--ink-3)]'
       } ${className}`}
     >
