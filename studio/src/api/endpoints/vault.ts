@@ -232,6 +232,10 @@ export function listCollections(
   return request<ListCollectionsResponse>(`${BASE}/collections${qs ? `?${qs}` : ''}`, { signal })
 }
 
+export function getCollection(collectionId: string, signal?: AbortSignal): Promise<CollectionDTO> {
+  return request<CollectionDTO>(`${BASE}/collections/${encodePathSegment(collectionId)}`, { signal })
+}
+
 export function createCollection(body: CreateCollectionRequest): Promise<CollectionDTO> {
   return request<CollectionDTO>(`${BASE}/collections`, { method: 'POST', body })
 }
@@ -246,8 +250,9 @@ export function patchCollection(
   })
 }
 
-export function deleteCollection(collectionId: string): Promise<{ deleted: string }> {
-  return request<{ deleted: string }>(`${BASE}/collections/${encodePathSegment(collectionId)}`, {
+/** `change_id` names the undo snapshot; daemons that predate reversible folder deletion omit it. */
+export function deleteCollection(collectionId: string): Promise<{ deleted: string; change_id?: string }> {
+  return request<{ deleted: string; change_id?: string }>(`${BASE}/collections/${encodePathSegment(collectionId)}`, {
     method: 'DELETE',
   })
 }

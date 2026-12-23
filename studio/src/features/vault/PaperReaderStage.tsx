@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Eye, FileCode2, Minus, Plus, Settings2 } from 'lucide-react'
 import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
 import { useI18n } from '../../i18n'
+import { isKeyClaimedElsewhere } from './useLightboxShortcuts'
 import './paperReader.css'
 
 interface PaperReaderStageProps {
@@ -58,6 +59,24 @@ function stripMarkdown(text: string) {
     .trim()
 }
 
+/** The page a key asks for, or null when it is not a page key. */
+function pageForKey(key: string, current: number, last: number): number | null {
+  if (key === 'ArrowRight' || key === 'PageDown') return Math.min(last, current + 1)
+  if (key === 'ArrowLeft' || key === 'PageUp') return Math.max(0, current - 1)
+  if (key === 'Home') return 0
+  if (key === 'End') return last
+  return null
+}
+
+/** Beyond fields, the sidebar and popovers: splitters, sliders and a dialog stacked over the reader keep their keys. */
+function belongsElsewhere(target: EventTarget | null, stage: HTMLElement | null): boolean {
+  if (isKeyClaimedElsewhere(target)) return true
+  if (!(target instanceof Element)) return false
+  if (target.closest('[role="separator"], [role="slider"]')) return true
+  const dialog = target.closest('[role="dialog"]')
+  return dialog !== null && !dialog.contains(stage)
+}
+
 export function PaperReaderStage({ content, title, onAssetClick }: PaperReaderStageProps) {
   const { locale } = useI18n()
   const zh = locale === 'zh-CN'
@@ -67,25 +86,23 @@ export function PaperReaderStage({ content, title, onAssetClick }: PaperReaderSt
   const [toolsOpen, setToolsOpen] = useState(false)
   const [sourceMode, setSourceMode] = useState(false)
   const [typeScale, setTypeScale] = useState<'small' | 'large'>('small')
+  const stageRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
+  // Quick Look also steps assets with the arrows, on `window`. The reader listens in the capture phase and
+  // keeps a key only when the page would change, so the first and last page hand it back to Quick Look.
+  useLayoutEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'ArrowRight' || event.key === 'PageDown') {
-        event.preventDefault()
-        setTurnDirection('next')
-        setPageIndex((current) => Math.min(pages.length, current + 1))
-      }
-      if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
-        event.preventDefault()
-        setTurnDirection('prev')
-        setPageIndex((current) => Math.max(0, current - 1))
-      }
-      if (event.key === 'Home') setPageIndex(0)
-      if (event.key === 'End') setPageIndex(pages.length)
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+      const next = pageForKey(event.key, pageIndex, pages.length)
+      if (next === null || next === pageIndex || belongsElsewhere(event.target, stageRef.current)) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      setTurnDirection(next > pageIndex ? 'next' : 'prev')
+      setPageIndex(next)
     }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [pages.length])
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [pageIndex, pages.length])
 
   const goToPage = (next: number) => {
     const bounded = Math.max(0, Math.min(pages.length, next))
@@ -99,7 +116,7 @@ export function PaperReaderStage({ content, title, onAssetClick }: PaperReaderSt
   const pageCountLabel = `${String(pageIndex).padStart(2, '0')} / ${String(pages.length).padStart(2, '0')}`
 
   return (
-    <div data-testid="paper-reader-stage" className="weft-reader-stage">
+    <div ref={stageRef} data-testid="paper-reader-stage" className="weft-reader-stage">
       <div className="weft-reader-shell">
         <header className="weft-reader-header">
           <div className="weft-reader-brand">
@@ -137,7 +154,7 @@ export function PaperReaderStage({ content, title, onAssetClick }: PaperReaderSt
             </ol>
             <div className="weft-reader-index-footer">
               <span>{zh ? '← / → 翻页' : '← / → TURN PAGES'}</span>
-              <span>{zh ? '空格 · 阅读' : 'SPACE · READ'}</span>
+              <span>{zh ? '空格 · 收起' : 'SPACE · CLOSE'}</span>
             </div>
           </aside>
 
@@ -145,15 +162,21 @@ export function PaperReaderStage({ content, title, onAssetClick }: PaperReaderSt
             <div className="weft-reader-book-shadow" aria-hidden="true" />
             {pageIndex === 0 ? (
               <>
-                <article className="weft-reader-cover" data-turn-direction={turnDirection}>
-                  <div className="weft-reader-cover-stamp">OBJECT / {new Date().getFullYear()}</div>
-                  <div className="weft-reader-cover-title">{title || 'UNTITLED'}</div>
-                  <div className="weft-reader-cover-subtitle">{zh ? '一份被保存的思考' : 'A saved thought, held in paper'}</div>
-                  <div className="weft-reader-cover-footer">
+                <button
+                  type="button"
+                  className="weft-reader-cover"
+                  data-turn-direction={turnDirection}
+                  aria-label={zh ? `打开第 1 页：${title || '未命名'}` : `Open page 1 of ${title || 'Untitled'}`}
+                  onClick={() => goToPage(1)}
+                >
+                  <span className="weft-reader-cover-stamp">OBJECT / {new Date().getFullYear()}</span>
+                  <span className="weft-reader-cover-title">{title || 'UNTITLED'}</span>
+                  <span className="weft-reader-cover-subtitle">{zh ? '一份被保存的思考' : 'A saved thought, held in paper'}</span>
+                  <span className="weft-reader-cover-footer">
                     <span>WEFT</span>
                     <span>{zh ? '向右翻阅' : 'TURN RIGHT TO READ'} →</span>
-                  </div>
-                </article>
+                  </span>
+                </button>
                 {/* Keep the first render semantically warm for existing markdown affordance tests and assistive tooling. */}
                 <div hidden aria-hidden="true">
                   <WeftMarkdown content={content} showToolbar={false} showMetaStrip={false} onAssetClick={onAssetClick} />

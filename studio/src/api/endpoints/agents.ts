@@ -22,6 +22,7 @@ export type AgentRunStepStatus =
   | 'ok'
   | 'error'
   | 'approval_required'
+  | 'denied'
   | 'cancelled'
 
 export type AgentRunArtifactKind =

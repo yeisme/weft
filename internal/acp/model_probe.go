@@ -340,7 +340,7 @@ func (m *Manager) ListAgentModels(ctx context.Context, idOrSlug string) (apitype
 	if _, lpErr := exec.LookPath(ag.Command); lpErr != nil {
 		return unavailable("Command not found in PATH.")
 	}
-	wd, wdErr := ValidateWorkdir(ag.Workdir, ag.AllowedDirs, m.dataDir)
+	wd, _, wdErr := m.agentDir(ag)
 	if wdErr != nil {
 		return unavailable("Workdir is not permitted for this agent.")
 	}

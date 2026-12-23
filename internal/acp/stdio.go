@@ -12,6 +12,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/yeisme/weft/internal/domain"
 )
 
 // StdioConfig specifies how to spawn an ACP stdio JSON-RPC peer.
@@ -22,6 +24,12 @@ type StdioConfig struct {
 	Workdir string
 	Env     []string
 	Timeout time.Duration
+	// Permission is the agent's sandbox_mode, used to answer session/request_permission. Anything
+	// but workspace_write, the zero value included, rejects requests that change something.
+	Permission domain.SandboxMode
+	// OnToolCall, if set, receives every tool call of the turn once with its outcome, in the order the
+	// calls appeared, before RunACPPrompt returns.
+	OnToolCall func(domain.AgentToolCall)
 }
 
 // StdioClient manages a single ACP JSON-RPC 2.0 stdio subprocess lifecycle.
@@ -35,7 +43,11 @@ type StdioClient struct {
 	pendingMu sync.Mutex
 	pending   map[int64]chan RPCFrame
 
-	onChunk  func(StreamChunk)
+	permission domain.SandboxMode
+	onChunk    func(StreamChunk)
+	steps      toolSteps      // used by the read loop, then by RunACPPrompt once that has ended
+	replies    sync.WaitGroup // answers to peer requests being written
+
 	readDone chan struct{}
 	readErr  error
 	closeMu  sync.Once
@@ -69,12 +81,13 @@ func StartStdio(ctx context.Context, cfg StdioConfig, onChunk func(StreamChunk))
 		return nil, fmt.Errorf("start acp command: %w", err)
 	}
 	c := &StdioClient{
-		cmd:      cmd,
-		stdin:    stdin,
-		stdout:   stdout,
-		pending:  make(map[int64]chan RPCFrame),
-		onChunk:  onChunk,
-		readDone: make(chan struct{}),
+		cmd:        cmd,
+		stdin:      stdin,
+		stdout:     stdout,
+		pending:    make(map[int64]chan RPCFrame),
+		permission: cfg.Permission,
+		onChunk:    onChunk,
+		readDone:   make(chan struct{}),
 	}
 	go c.readLoop()
 	go func() {
@@ -100,22 +113,21 @@ func (c *StdioClient) readLoop() {
 		if err := json.Unmarshal([]byte(line), &frame); err != nil {
 			continue
 		}
-		if frame.ID != nil {
-			c.pendingMu.Lock()
-			ch, ok := c.pending[*frame.ID]
-			if ok {
-				delete(c.pending, *frame.ID)
-			}
-			c.pendingMu.Unlock()
-			if ok {
-				ch <- frame
-				close(ch)
-			}
-			continue
-		}
-		if frame.Method == "session/update" && c.onChunk != nil {
+		switch {
+		case frame.Method == "":
+			c.deliver(frame)
+		case len(frame.ID) > 0 && string(frame.ID) != "null": // some notifications carry "id":null
+			// Decided here, in wire order, so a later update cannot overtake a refusal. Written off
+			// this loop, so a slow write cannot block reading.
+			reply := c.answer(frame)
+			c.replies.Add(1)
+			go func() {
+				defer c.replies.Done()
+				_ = c.write(reply) // a peer that has gone away needs no answer
+			}()
+		case frame.Method == "session/update":
 			if chunk, ok := ParseSessionUpdate(frame.Params); ok {
-				c.onChunk(chunk)
+				c.emit(chunk)
 			}
 		}
 	}
@@ -128,6 +140,62 @@ func (c *StdioClient) readLoop() {
 	c.pendingMu.Unlock()
 }
 
+// deliver hands a response to the call waiting for its ID. Our IDs are integers.
+func (c *StdioClient) deliver(frame RPCFrame) {
+	var id int64
+	if json.Unmarshal(frame.ID, &id) != nil {
+		return
+	}
+	c.pendingMu.Lock()
+	ch, ok := c.pending[id]
+	if ok {
+		delete(c.pending, id)
+	}
+	c.pendingMu.Unlock()
+	if ok {
+		ch <- frame
+		close(ch)
+	}
+}
+
+// answer decides one peer request. The reply carries the ID the peer sent.
+func (c *StdioClient) answer(req RPCFrame) rpcReply {
+	reply := rpcReply{JSONRPC: "2.0", ID: req.ID}
+	if req.Method != "session/request_permission" {
+		reply.Error = &RPCError{Code: -32601, Message: "method not found"}
+		return reply
+	}
+	result, report := answerPermission(c.permission, req.Params)
+	c.emit(report)
+	reply.Result = result
+	return reply
+}
+
+// emit publishes one chunk. A report on a tool call goes through its step first.
+func (c *StdioClient) emit(chunk StreamChunk) {
+	if chunk.toolCall {
+		var ok bool
+		if chunk, ok = c.steps.report(chunk); !ok {
+			return
+		}
+	}
+	if c.onChunk != nil {
+		c.onChunk(chunk)
+	}
+}
+
+// write sends one JSON-RPC frame on its own line.
+func (c *StdioClient) write(frame any) error {
+	raw, err := json.Marshal(frame)
+	if err != nil {
+		return err
+	}
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	_, err = c.stdin.Write(append(raw, '\n'))
+	return err
+}
+
 func (c *StdioClient) call(ctx context.Context, method string, params any) (json.RawMessage, error) {
 	id := c.nextID.Add(1)
 	ch := make(chan RPCFrame, 1)
@@ -135,18 +203,11 @@ func (c *StdioClient) call(ctx context.Context, method string, params any) (json
 	c.pending[id] = ch
 	c.pendingMu.Unlock()
 
-	raw, err := json.Marshal(RPCRequest{JSONRPC: "2.0", ID: &id, Method: method, Params: params})
-	if err != nil {
-		return nil, err
-	}
-	c.writeMu.Lock()
-	_, wErr := c.stdin.Write(append(raw, '\n'))
-	c.writeMu.Unlock()
-	if wErr != nil {
+	if err := c.write(RPCRequest{JSONRPC: "2.0", ID: &id, Method: method, Params: params}); err != nil {
 		c.pendingMu.Lock()
 		delete(c.pending, id)
 		c.pendingMu.Unlock()
-		return nil, wErr
+		return nil, err
 	}
 
 	select {
@@ -170,13 +231,7 @@ func (c *StdioClient) call(ctx context.Context, method string, params any) (json
 }
 
 func (c *StdioClient) notify(method string, params any) {
-	raw, err := json.Marshal(RPCRequest{JSONRPC: "2.0", Method: method, Params: params})
-	if err != nil {
-		return
-	}
-	c.writeMu.Lock()
-	_, _ = c.stdin.Write(append(raw, '\n'))
-	c.writeMu.Unlock()
+	_ = c.write(RPCRequest{JSONRPC: "2.0", Method: method, Params: params})
 }
 
 // Initialize performs the ACP "initialize" handshake.
@@ -322,7 +377,8 @@ func (c *StdioClient) Cancel(sessionID string) {
 	c.notify("session/cancel", map[string]any{"sessionId": sessionID})
 }
 
-// Close closes stdin, kills the process group, and waits for process exit.
+// Close closes stdin, kills the process group, and waits for process exit. No chunk is published
+// after it returns.
 func (c *StdioClient) Close() error {
 	var err error
 	c.closeMu.Do(func() {
@@ -333,6 +389,8 @@ func (c *StdioClient) Close() error {
 		if c.cmd != nil {
 			err = c.cmd.Wait()
 		}
+		<-c.readDone // the read loop starts the writes, so it has to finish first
+		c.replies.Wait()
 	})
 	return err
 }
@@ -369,6 +427,12 @@ func RunACPPrompt(ctx context.Context, cfg StdioConfig, prompt string, onChunk f
 		return "", fmt.Errorf("acp session/new: %w", err)
 	}
 	finalText, err := cli.Prompt(runCtx, sessID, prompt)
+	_ = cli.Close() // ends chunk delivery before collected and the steps are read
+	outcome := "ok"
+	if err != nil {
+		outcome = "error"
+	}
+	cli.steps.finish(outcome, wrapChunk, cfg.OnToolCall)
 	if err != nil {
 		return collected.String(), fmt.Errorf("acp session/prompt: %w", err)
 	}

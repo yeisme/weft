@@ -9,8 +9,11 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/yeisme/weft/internal/domain"
 )
 
 // HeadlessConfig configures a bounded headless CLI invocation.
@@ -20,6 +23,10 @@ type HeadlessConfig struct {
 	Workdir string
 	Env     []string
 	Timeout time.Duration
+	// Permission is the agent's sandbox_mode; it decides the flags of the CLIs Weft knows.
+	Permission domain.SandboxMode
+	// OwnDir says Workdir is the folder Weft made for this agent, not one the creator chose.
+	OwnDir bool
 }
 
 // RunHeadlessCLI invokes a headless CLI agent (`claude`, `codex`, `agy`, or custom command),
@@ -36,7 +43,7 @@ func RunHeadlessCLI(ctx context.Context, cfg HeadlessConfig, prompt string, onCh
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	args, passViaStdin := buildHeadlessArgs(cfg.Command, cfg.Args, prompt)
+	args, passViaStdin := buildHeadlessArgs(cfg.Command, permissionArgs(cfg.Command, cfg.Args, cfg.Permission, cfg.OwnDir), prompt)
 	cmd := exec.Command(cfg.Command, args...)
 	if cfg.Workdir != "" {
 		cmd.Dir = cfg.Workdir
@@ -79,6 +86,7 @@ func RunHeadlessCLI(ctx context.Context, cfg HeadlessConfig, prompt string, onCh
 	}()
 
 	var collected strings.Builder
+	answered := false // text of the answer itself has arrived
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 64*1024), 2*1024*1024)
 	for sc.Scan() {
@@ -88,6 +96,20 @@ func RunHeadlessCLI(ctx context.Context, cfg HeadlessConfig, prompt string, onCh
 			continue
 		}
 		if chunk.Kind == "text" {
+			// The stream and the saved reply get the same text, breaks included.
+			switch chunk.line {
+			case lineResult:
+				if answered { // claude repeats its last message here
+					continue
+				}
+				chunk.Content = paragraph(collected.String(), chunk.Content)
+				answered = true
+			case lineMessage:
+				chunk.Content = paragraph(collected.String(), chunk.Content)
+				answered = true
+			case lineDelta:
+				answered = true
+			}
 			if collected.Len() > 0 && !strings.HasSuffix(collected.String(), "\n") && !strings.HasPrefix(chunk.Content, "\n") && !strings.HasPrefix(chunk.Content, " ") {
 				// Preserve clean line breaks for line-oriented streams while keeping token deltas tight.
 				if chunk.Metadata != nil && chunk.Metadata["line_mode"] == true {
@@ -121,8 +143,51 @@ func RunHeadlessCLI(ctx context.Context, cfg HeadlessConfig, prompt string, onCh
 	return strings.TrimSpace(collected.String()), nil
 }
 
+// paragraph starts text as a new paragraph after before, with one blank line between them.
+func paragraph(before, text string) string {
+	if before == "" {
+		return text
+	}
+	text = strings.TrimLeft(text, "\n")
+	switch {
+	case strings.HasSuffix(before, "\n\n"):
+		return text
+	case strings.HasSuffix(before, "\n"):
+		return "\n" + text
+	}
+	return "\n\n" + text
+}
+
+// claudeVerbose adds --verbose after stream-json output in print mode, which claude refuses to
+// run without. Agents registered without it are repaired the same way.
+func claudeVerbose(args []string) []string {
+	printMode, at := false, 0
+	for i, a := range args {
+		if a == "--" {
+			break
+		}
+		switch {
+		case a == "--verbose":
+			return args
+		case a == "-p" || a == "--print":
+			printMode = true
+		case a == "--output-format=stream-json":
+			at = i + 1
+		case a == "--output-format" && i+1 < len(args) && args[i+1] == "stream-json":
+			at = i + 2
+		}
+	}
+	if !printMode || at == 0 {
+		return args
+	}
+	return slices.Insert(slices.Clone(args), at, "--verbose")
+}
+
 func buildHeadlessArgs(command string, configuredArgs []string, prompt string) ([]string, bool) {
 	base := strings.ToLower(strings.TrimSuffix(filepath.Base(command), filepath.Ext(command)))
+	if base == "claude" {
+		configuredArgs = claudeVerbose(configuredArgs)
+	}
 	args := make([]string, 0, len(configuredArgs)+4)
 	hasPlaceholder := false
 	for _, a := range configuredArgs {
@@ -148,7 +213,7 @@ func buildHeadlessArgs(command string, configuredArgs []string, prompt string) (
 	}
 	switch base {
 	case "claude":
-		return []string{"-p", "--output-format", "stream-json", prompt}, false
+		return []string{"-p", "--output-format", "stream-json", "--verbose", prompt}, false
 	case "codex":
 		return []string{"exec", "--json", prompt}, false
 	case "agy":
@@ -178,32 +243,55 @@ func ParseHeadlessLine(line string) (StreamChunk, bool) {
 	}, true
 }
 
+// headlessLine says how the text of one stdout line joins the reply.
+type headlessLine int
+
+const (
+	lineOther   headlessLine = iota
+	lineDelta                // part of a message, joined tight
+	lineMessage              // a whole message, a paragraph of its own
+	lineResult               // claude's closing line, which repeats its last message
+)
+
 func parseHeadlessJSON(obj map[string]any) (StreamChunk, bool) {
 	typ, _ := obj["type"].(string)
 	switch typ {
 	case "content_block_delta":
 		if delta, ok := obj["delta"].(map[string]any); ok {
 			if txt, _ := delta["text"].(string); txt != "" {
-				return StreamChunk{Kind: "text", Content: txt}, true
+				return StreamChunk{Kind: "text", Content: txt, line: lineDelta}, true
 			}
 		}
 	case "assistant":
 		if msg, ok := obj["message"].(map[string]any); ok {
 			if txt := extractAnyText(msg["content"]); txt != "" {
-				return StreamChunk{Kind: "text", Content: txt}, true
+				return StreamChunk{Kind: "text", Content: txt, line: lineMessage}, true
 			}
 		}
 	case "result":
 		if txt, _ := obj["result"].(string); txt != "" {
-			return StreamChunk{Kind: "text", Content: txt}, true
+			return StreamChunk{Kind: "text", Content: txt, line: lineResult}, true
+		}
+	case "system":
+		if _, ok := obj["subtype"]; ok { // claude's own events; a hook's output is not the answer
+			return StreamChunk{}, false
 		}
 	case "item.completed", "item.updated", "agent_message":
 		if item, ok := obj["item"].(map[string]any); ok {
+			line := lineOther
+			// codex names the kind of each item. Only its messages are the reply, not its reasoning
+			// or errors, and each arrives whole once it is completed.
+			if kind, _ := item["type"].(string); kind != "" {
+				if kind != "agent_message" || typ == "item.updated" {
+					return StreamChunk{}, false
+				}
+				line = lineMessage
+			}
 			if txt := extractAnyText(item["text"]); txt != "" {
-				return StreamChunk{Kind: "text", Content: txt}, true
+				return StreamChunk{Kind: "text", Content: txt, line: line}, true
 			}
 			if txt := extractAnyText(item["content"]); txt != "" {
-				return StreamChunk{Kind: "text", Content: txt}, true
+				return StreamChunk{Kind: "text", Content: txt, line: line}, true
 			}
 		}
 	case "tool_use", "tool_call":

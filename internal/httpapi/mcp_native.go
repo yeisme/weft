@@ -928,8 +928,10 @@ func makeHistoryUndoHandler(st *store.Store, idx *index.Engine, hub kernel.Event
 				for _, id := range ids {
 					idx.SyncAssetFromStore(ctx, st, id)
 				}
+				idx.SyncCollections(ctx, st)
 			}
 			emitMCPEvent(ctx, hub, domain.EventCreatorChange, map[string]any{"op": "undo", "change_id": a.ChangeID, "affected": len(ids)})
+			emitMCPEvent(ctx, hub, domain.EventVaultCollection, map[string]string{"op": "undo", "change_id": a.ChangeID})
 			return map[string]any{"undone": true, "change_id": a.ChangeID, "summary": summary, "affected_ids": ids}, nil
 		case "redo":
 			if strings.TrimSpace(a.ChangeID) == "" {
@@ -943,8 +945,10 @@ func makeHistoryUndoHandler(st *store.Store, idx *index.Engine, hub kernel.Event
 				for _, id := range ids {
 					idx.SyncAssetFromStore(ctx, st, id)
 				}
+				idx.SyncCollections(ctx, st)
 			}
 			emitMCPEvent(ctx, hub, domain.EventCreatorChange, map[string]any{"op": "redo", "change_id": a.ChangeID, "affected": len(ids)})
+			emitMCPEvent(ctx, hub, domain.EventVaultCollection, map[string]string{"op": "redo", "change_id": a.ChangeID})
 			return map[string]any{"redone": true, "change_id": a.ChangeID, "summary": summary, "affected_ids": ids}, nil
 		default:
 			return nil, domain.NewError(domain.ErrInvalidArgument, "action must be list, undo, or redo")

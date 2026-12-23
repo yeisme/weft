@@ -103,7 +103,7 @@ flowchart LR
   Research --> Agents
   Audio --> Vault
   Vault --> CAS["SHA-256 media & prototype HTML objects"]
-  Vault --> SQL["SQLite WAL metadata (Migrations 001–017)"]
+  Vault --> SQL["SQLite WAL metadata (Migrations 001–018)"]
   Vault --> History["Bidirectional change_log, Trash & project revisions"]
   SQL --> Index["RAM bitsets and text index"]
   HTTP --> Index

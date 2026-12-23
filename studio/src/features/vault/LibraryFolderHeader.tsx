@@ -2,7 +2,7 @@ import { useMemo, useState, type DragEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { ChevronRight, FolderInput, FolderOpen, FolderPlus, Home, Pencil, Trash2, Upload } from 'lucide-react'
-import { addCollectionItem, createCollection, deleteCollection, patchCollection } from '../../api/endpoints/vault'
+import { patchCollection } from '../../api/endpoints/vault'
 import { formatActionError } from '../../api/errorMessage'
 import type { CollectionDTO } from '../../api/types.gen'
 import { buildLibraryUrl } from '../../app/router'
@@ -11,7 +11,8 @@ import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { dispatchRegisterUndo } from '../../state/undoStore'
-import { ASSET_ID_MIME, ASSET_IDS_MIME, decodeAssetIdsPayload, FOLDER_ID_MIME } from './dragPayload'
+import { ASSET_ID_MIME, ASSET_IDS_MIME, FOLDER_ID_MIME, readDraggedAssetIds } from './dragPayload'
+import { deleteFolderWithUndo, fileAssetsIntoFolder } from './folderUndo'
 import { buildFolderTree, canReparentFolder, findFolderTreeNode, getDirectSubfolders, getFolderAncestors } from './folderTree'
 import { ImportWizardModal } from './ImportWizardModal'
 import { useImportWizardT } from './importWizardCopy'
@@ -25,13 +26,6 @@ export interface LibraryFolderHeaderProps {
   readOnly: boolean
   onImportHere: () => void
   onMutated: () => void
-}
-
-function readDraggedAssetIds(e: DragEvent): string[] {
-  const multi = decodeAssetIdsPayload(e.dataTransfer.getData(ASSET_IDS_MIME))
-  if (multi && multi.length > 0) return multi
-  const single = e.dataTransfer.getData(ASSET_ID_MIME)
-  return single ? [single] : []
 }
 
 export function LibraryFolderHeader({
@@ -110,13 +104,14 @@ export function LibraryFolderHeader({
       await moveFolder(movedFolderId, targetId)
       return
     }
-    const assetIds = readDraggedAssetIds(e)
+    const assetIds = readDraggedAssetIds(e.dataTransfer)
     if (assetIds.length === 0 || !targetId) return
     e.preventDefault()
+    const message = t('library.droppedToFolder', { name: targetName })
     try {
-      await Promise.all(assetIds.map((assetId) => addCollectionItem(targetId, assetId)))
-      invalidateCollections()
-      pushToast({ tone: 'success', title: t('library.droppedToFolder', { name: targetName }) })
+      await fileAssetsIntoFolder(qc, targetId, assetIds, message)
+      onMutated()
+      pushToast({ tone: 'success', title: message })
     } catch (err) {
       pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     }
@@ -149,27 +144,8 @@ export function LibraryFolderHeader({
     }
     setConfirmDelete(false)
     try {
-      await deleteCollection(folder.id)
-      invalidateCollections()
-      let restoredId = ''
-      dispatchRegisterUndo({
-        label: `${t('folder.delete')}: ${folder.name}`,
-        undo: async () => {
-          const recreated = await createCollection({
-            name: folder.name,
-            kind: 'folder',
-            parent_id: folder.parent_id || undefined,
-            color: folder.color,
-          })
-          restoredId = recreated.id
-          invalidateCollections()
-        },
-        redo: async () => {
-          if (!restoredId) return
-          await deleteCollection(restoredId)
-          invalidateCollections()
-        },
-      })
+      await deleteFolderWithUndo(qc, folder.id, `${t('folder.delete')}: ${folder.name}`)
+      onMutated()
       pushToast({ tone: 'success', title: t('folder.deletedToast', { name: folder.name }) })
       navigate(folder.parent_id ? buildLibraryUrl({ folder: folder.parent_id }) : '/library')
     } catch (err) {

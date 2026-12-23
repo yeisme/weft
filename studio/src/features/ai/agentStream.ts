@@ -71,23 +71,29 @@ function mergeChunk(turn: StreamTurn, event: AgentChunkEventDTO): StreamTurn {
   if (event.kind === 'step' || event.kind === 'tool') {
     const isTool = event.kind === 'tool'
     const meta = (event.metadata ?? {}) as Record<string, unknown>
-    const label = isTool
-      ? event.content || event.tool_name || event.delta
-      : event.step_label || event.tool_name || event.content || event.delta
+    // The title is the action. A tool's `content` is its output, so it only titles a row that has nothing else.
+    const label = event.step_label || event.tool_name || event.content || event.delta
     const id = isTool
-      ? `tool-${next.steps.length}-${event.tool_name || 'call'}`
+      ? event.step_id || `tool-${next.steps.length}-${event.tool_name || 'call'}`
       : event.step_id || label || event.kind
-    const previous = !isTool ? next.steps.find((step) => step.id === id) : undefined
+    // A call reported again, as when it is refused after being announced, updates its own row.
+    const previous = next.steps.find((step) => step.id === id && (!isTool || step.kind === 'tool'))
+    const output = [meta.output_preview, event.result_preview, event.content].find(
+      (text): text is string => typeof text === 'string' && text !== '',
+    )
+    // The daemon puts a tool's status in `step_status`; some payloads only carry it in the metadata.
+    const status = event.step_status ?? (typeof meta.status === 'string' ? meta.status : undefined)
+    const durationMs = typeof meta.duration_ms === 'number' ? meta.duration_ms : undefined
     const step: StreamStep = {
       id,
       kind: event.kind as StreamStep['kind'],
       label: label || previous?.label,
       done: isTool ? true : event.step_status === 'done',
-      toolName: event.tool_name,
+      toolName: event.tool_name || previous?.toolName,
       detail: isTool ? event.content : undefined,
-      status: typeof meta.status === 'string' ? meta.status : undefined,
-      durationMs: typeof meta.duration_ms === 'number' ? meta.duration_ms : undefined,
-      outputPreview: typeof meta.output_preview === 'string' ? meta.output_preview : undefined,
+      status: status ?? previous?.status,
+      durationMs: durationMs ?? previous?.durationMs,
+      outputPreview: (output !== label ? output : undefined) ?? previous?.outputPreview,
     }
     next.steps = previous ? next.steps.map((s) => s.id === id ? step : s) : [...next.steps, step]
   } else if (event.kind === 'text' || !event.kind) {

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { agentPromptLabel } from './agentPromptLabel'
 import {
   AlertCircle,
+  Ban,
   CheckCircle2,
   ExternalLink,
   Loader2,
@@ -185,6 +186,9 @@ export function LiveAgentRunStrip({
       ? run!.goal
       : ''
 
+  // The run can finish fine after a refused step; its name must not read as done beside the run's check.
+  const refused = activeStep?.status === 'denied'
+
   const artifactBadge =
     showStoreRun && run!.artifacts.length > 0
       ? isZh
@@ -242,12 +246,15 @@ export function LiveAgentRunStrip({
             data-testid="live-run-step-badge"
             className="inline-flex min-w-0 max-w-[200px] items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[10px] text-[var(--ink-2)]"
           >
-            {activeStep?.kind === 'tool' ? (
+            {refused ? (
+              <Ban className="h-2.5 w-2.5 shrink-0 text-[var(--ink-2)]" aria-hidden="true" />
+            ) : activeStep?.kind === 'tool' ? (
               <Wrench className="h-2.5 w-2.5 shrink-0 text-[var(--signal)]" />
             ) : (
               <Sparkles className="h-2.5 w-2.5 shrink-0 text-[var(--ink-3)]" />
             )}
             <span className="truncate">{agentPromptLabel(activeStepText)}</span>
+            {refused && <span className="shrink-0 font-medium">{agentCopy(locale, 'refused')}</span>}
           </span>
         )}
 

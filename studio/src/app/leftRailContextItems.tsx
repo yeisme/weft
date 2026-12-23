@@ -2,10 +2,11 @@ import { useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { CornerLeftUp, FolderOpen, FolderPlus, Pencil, Trash2 } from 'lucide-react'
-import { createCollection, deleteCollection, patchCollection } from '../api/endpoints/vault'
+import { patchCollection } from '../api/endpoints/vault'
 import { formatActionError } from '../api/errorMessage'
 import type { CollectionDTO } from '../api/types.gen'
 import { useContextMenu, type ContextMenuItem } from '../components/ui/ContextMenu'
+import { deleteFolderWithUndo } from '../features/vault/folderUndo'
 import { localizeSmartFolderName, useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
@@ -113,30 +114,9 @@ export function useLeftRailCollectionMenu(opts: {
           icon: <Trash2 className="h-3.5 w-3.5" />,
           danger: true,
           onSelect: () => {
-            void deleteCollection(col.id)
+            const displayName = isSmart ? localizeSmartFolderName(col, t) : col.name
+            void deleteFolderWithUndo(qc, col.id, `${t('folder.delete')}: ${displayName}`)
               .then(() => {
-                invalidate()
-                const displayName = isSmart ? localizeSmartFolderName(col, t) : col.name
-                let restoredId = ''
-                dispatchRegisterUndo({
-                  label: `${t('folder.delete')}: ${displayName}`,
-                  undo: async () => {
-                    const recreated = await createCollection({
-                      name: col.name,
-                      kind: isSmart ? 'smart' : 'folder',
-                      parent_id: isSmart ? undefined : col.parent_id || undefined,
-                      query_expr: isSmart ? col.query_expr : undefined,
-                      color: col.color,
-                    })
-                    restoredId = recreated.id
-                    invalidate()
-                  },
-                  redo: async () => {
-                    if (!restoredId) return
-                    await deleteCollection(restoredId)
-                    invalidate()
-                  },
-                })
                 if (opts.isLibrary && opts.activeFolderId === col.id) {
                   navigate(col.parent_id ? buildLibraryUrl({ folder: col.parent_id }) : '/library')
                 }

@@ -6,10 +6,12 @@ import { listProjects } from '../api/endpoints/projects'
 import { listTasks, tasksQueryKeys } from '../api/endpoints/tasks'
 import { listTopics, topicsQueryKeys } from '../api/endpoints/topics'
 import { formatActionError } from '../api/errorMessage'
-import { addCollectionItem, getVaultFacets, listCollections, patchCollection } from '../api/endpoints/vault'
+import { getVaultFacets, listCollections, patchCollection } from '../api/endpoints/vault'
 import { WeftMarkIcon } from '../components/icons/WeftIcons'
 import { ContextMenu } from '../components/ui/ContextMenu'
 import { Tooltip } from '../components/ui/Tooltip'
+import { readDraggedAssetIds } from '../features/vault/dragPayload'
+import { fileAssetsIntoFolder } from '../features/vault/folderUndo'
 import { useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
@@ -31,23 +33,6 @@ export interface LeftRailProps {
   resizing?: boolean
   resizer?: ReactNode
   onClosePeek?: () => void
-}
-
-function parseDraggedAssetIds(e: DragEvent): string[] {
-  const multi = e.dataTransfer.getData('application/x-weft-asset-ids')
-  if (multi) {
-    try {
-      const parsed = JSON.parse(multi) as unknown
-      if (Array.isArray(parsed)) {
-        const ids = parsed.filter((id): id is string => typeof id === 'string' && id.length > 0)
-        if (ids.length > 0) return ids
-      }
-    } catch {
-      // Fall through to single-id payload.
-    }
-  }
-  const single = e.dataTransfer.getData('application/x-weft-asset-id')
-  return single ? [single] : []
 }
 
 export function LeftRail({ mode = 'pinned', width, resizing = false, resizer, onClosePeek }: LeftRailProps) {
@@ -123,16 +108,12 @@ export function LeftRail({ mode = 'pinned', width, resizing = false, resizer, on
 
   const handleFolderDrop = async (e: DragEvent, folderId: string, folderName: string) => {
     e.preventDefault()
-    const assetIds = parseDraggedAssetIds(e)
+    const assetIds = readDraggedAssetIds(e.dataTransfer)
     if (assetIds.length === 0 || daemonReadonly) return
+    const message = t('library.droppedToFolder', { name: folderName })
     try {
-      await Promise.all(assetIds.map((assetId) => addCollectionItem(folderId, assetId)))
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
-      pushToast({
-        tone: 'success',
-        title: t('library.droppedToFolder', { name: folderName }),
-      })
+      await fileAssetsIntoFolder(qc, folderId, assetIds, message)
+      pushToast({ tone: 'success', title: message })
     } catch (err) {
       pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     }

@@ -42,6 +42,19 @@ describe('Bilingual i18n (zh-CN default + EN toggle + de-AI-slop & de-dramatizat
     }
   })
 
+  it('names each permission mode in agent settings the way the session bar does', () => {
+    const pairs = [
+      ['agentMgr.sandboxReadOnly', 'permission.readOnly'],
+      ['agentMgr.sandboxConfirmAll', 'permission.review'],
+      ['agentMgr.sandboxWorkspaceWrite', 'permission.collab'],
+    ] as const
+    for (const [setting, bar] of pairs) {
+      for (const dict of [zhCN, en]) expect(dict[setting].startsWith(dict[bar]), `${setting}: ${dict[setting]}`).toBe(true)
+    }
+    expect(pairs.map(([setting]) => zhCN[setting])).toEqual(['只读', '审阅：改动先给你确认', '协作：可直接修改'])
+    expect(pairs.map(([setting]) => en[setting])).toEqual(['Read-only', 'Review: confirm changes first', 'Collaborate: edit directly'])
+  })
+
   it('toggles locale, persists to localStorage, and interpolates parameters cleanly', () => {
     setStudioLocale('zh-CN')
     expect(formatTranslation('zh-CN', 'library.selectedCount', { count: 12 })).toBe('已选 12 项')

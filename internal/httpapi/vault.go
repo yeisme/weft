@@ -603,7 +603,8 @@ func (s *Server) handleDeleteCollection(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	id := r.PathValue("id")
-	if err := st.DeleteCollection(r.Context(), id, 0); err != nil {
+	changeID, err := st.DeleteCollectionWithUndo(r.Context(), id, 0, "user")
+	if err != nil {
 		WriteError(w, err)
 		return
 	}
@@ -612,7 +613,7 @@ func (s *Server) handleDeleteCollection(w http.ResponseWriter, r *http.Request) 
 	}
 	s.invalidateCacheDomains(assetMutationDomains...)
 	s.publishEvent(r.Context(), domain.EventVaultCollection, map[string]string{"op": "deleted", "id": id})
-	WriteJSON(w, http.StatusOK, map[string]string{"deleted": id})
+	WriteJSON(w, http.StatusOK, map[string]string{"deleted": id, "change_id": changeID})
 }
 
 func (s *Server) handleUpsertCollectionItem(w http.ResponseWriter, r *http.Request) {

@@ -43,6 +43,7 @@ func (s *Store) LinkTaskSession(ctx context.Context, task domain.CreatorTask, se
 
 // Only the newest dispatch can advance a task, and only if its original
 // snapshot is still current. Human edits and later retries take precedence.
+// Newest means last written (rowid): created_at text does not sort by time.
 func (s *Store) FinishDispatchedTask(ctx context.Context, task domain.CreatorTask, sessionID, status string) error {
 	return s.withWriteTx(ctx, func(conn *sql.Conn) error {
 		res, err := conn.ExecContext(ctx, `UPDATE creator_task_sessions SET status=?
@@ -55,7 +56,7 @@ func (s *Store) FinishDispatchedTask(ctx context.Context, task domain.CreatorTas
 		}
 		_, err = conn.ExecContext(ctx, `UPDATE creator_tasks SET status='review', updated_at=?
 			WHERE id=? AND updated_at=? AND status IN ('todo','in_progress')
-			AND ?=(SELECT session_id FROM creator_task_sessions WHERE task_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1)`,
+			AND ?=(SELECT session_id FROM creator_task_sessions WHERE task_id=? ORDER BY rowid DESC LIMIT 1)`,
 			formatTime(time.Now()), task.ID, formatTime(task.UpdatedAt), sessionID, task.ID)
 		return err
 	})
@@ -76,7 +77,7 @@ func (s *Store) TaskAgentRuns(ctx context.Context, taskID string) ([]TaskAgentRu
 			SELECT rowid FROM agent_messages WHERE session_id=l.session_id AND role='assistant'
 			AND run_id=l.run_id AND l.run_id<>'' ORDER BY created_at,rowid LIMIT 1)
 		LEFT JOIN acp_agents a ON a.id=COALESCE(NULLIF(u.agent_id,''),NULLIF(r.agent_id,''),s.agent_id)
-		WHERE l.task_id=? ORDER BY l.created_at DESC,l.rowid DESC`, taskID)
+		WHERE l.task_id=? ORDER BY l.rowid DESC`, taskID)
 	if err != nil {
 		return nil, err
 	}

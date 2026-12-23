@@ -28,7 +28,7 @@ func TestLoadVisionImagesAndProviderBuilders(t *testing.T) {
 	}
 	sum := sha256.Sum256(pngBytes)
 	sha := hex.EncodeToString(sum[:])
-	objPath := filepath.Join(dir, "objects", "sha256", sha[:2], sha[2:4], sha)
+	objPath := filepath.Join(dir, "vault", "objects", "sha256", sha[:2], sha[2:4], sha)
 	if err := os.MkdirAll(filepath.Dir(objPath), 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -1,7 +1,7 @@
 import { AgentModelField, ProviderFields } from './ModelSelect'
 import { supportsModel } from './agentTarget'
 import { Shield } from 'lucide-react'
-import type { AcpAgentKind, AcpSandboxMode } from '../../api/endpoints/acp'
+import type { AcpAgentKind, AcpPermissionSupport, AcpSandboxMode } from '../../api/endpoints/acp'
 import type { RemoteAcpNodeDTO, RemoteEngineDTO } from '../../api/endpoints/remoteAcp'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
@@ -9,6 +9,7 @@ import { Disclosure } from '../../components/ui/Disclosure'
 import { Input } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
 import { useI18n } from '../../i18n'
+import { permissionNoteKey } from './agentLabels'
 
 export interface AgentFormState {
   editingId: string | null
@@ -53,6 +54,8 @@ interface AgentEditModalProps {
   remoteNodes?: RemoteAcpNodeDTO[]
   remoteEngines?: RemoteEngineDTO[]
   remoteDataUnavailable?: boolean
+  /** The daemon's verdict on the saved agent, when the form still describes it. */
+  permissionSupport?: AcpPermissionSupport
   onChange: (updater: (prev: AgentFormState) => AgentFormState) => void
   onClose: () => void
   onSubmit: (e: React.FormEvent) => void
@@ -65,6 +68,7 @@ export function AgentEditModal({
   remoteNodes = [],
   remoteEngines = [],
   remoteDataUnavailable = false,
+  permissionSupport,
   onChange,
   onClose,
   onSubmit,
@@ -73,6 +77,7 @@ export function AgentEditModal({
   const zh = locale === 'zh-CN'
   const eligibleEngines = remoteEngines.filter((e) => !e.local_only_non_route)
   const onlineNodes = remoteNodes.filter((n) => n.state === 'online')
+  const noteKey = permissionNoteKey(permissionSupport)
 
   return (
     <Modal
@@ -93,7 +98,8 @@ export function AgentEditModal({
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
+        {/* One row each: the longest permission choice and its note do not fit half of this dialog. */}
+        <div className="space-y-3">
           <div>
             <label className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">
               {t('agentMgr.fieldKind')}
@@ -127,6 +133,7 @@ export function AgentEditModal({
                 { value: 'workspace_write', label: t('agentMgr.sandboxWorkspaceWrite') },
               ]}
             />
+            {noteKey && <p className="mt-1 text-[10px] leading-snug text-[var(--ink-2)]">{t(noteKey)}</p>}
           </div>
         </div>
 
@@ -226,6 +233,10 @@ export function AgentEditModal({
                 value={form.workdir}
                 onChange={(e) => onChange((f) => ({ ...f, workdir: e.target.value }))}
               />
+              {/* Only agents Weft starts on this machine get a folder of their own. */}
+              {(form.kind === 'headless_cli' || form.kind === 'acp_stdio') && (
+                <p className="mt-1 text-[10px] leading-snug text-[var(--ink-2)]">{t('agentMgr.workdirHint')}</p>
+              )}
             </div>
             <div>
               <label className="mb-1 block text-[11px] text-[var(--ink-2)]">

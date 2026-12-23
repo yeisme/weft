@@ -28,6 +28,11 @@ function isEditable(target: EventTarget | null): boolean {
 const SIDEBAR = '[data-testid="right-inspector"]'
 const POPOVER = '[data-popover-open="true"]'
 
+/** A key typed in a field, in the right sidebar or in an open popover belongs there. */
+export function isKeyClaimedElsewhere(target: EventTarget | null): boolean {
+  return isEditable(target) || (target instanceof Element && target.closest(`${SIDEBAR}, ${POPOVER}`) !== null)
+}
+
 /**
  * Quick Look keyboard contract (#16): `←/→` step, `i` toggles the inspector, `Esc` / `Space` close,
  * `0–5` rate — where `0` ONLY clears the rating — and `⌘0` (or `Ctrl+0`) resets the zoom.
@@ -61,7 +66,7 @@ export function useLightboxShortcuts({
         else onClose()
         return
       }
-      if (isEditable(target) || target?.closest(`${SIDEBAR}, ${POPOVER}`)) return
+      if (isKeyClaimedElsewhere(target)) return
       const kind = resolveAssetMediaKind(asset)
       const hasModifier = e.metaKey || e.ctrlKey || e.altKey
 
@@ -99,8 +104,7 @@ export function useLightboxShortcuts({
     if (!asset || !enabled) return
     const claimInspectorKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== 'i' || e.metaKey || e.ctrlKey || e.altKey) return
-      const target = e.target instanceof HTMLElement ? e.target : null
-      if (isEditable(target) || target?.closest(`${SIDEBAR}, ${POPOVER}`)) return
+      if (isKeyClaimedElsewhere(e.target)) return
       e.preventDefault()
       e.stopPropagation()
       onToggleInspector()

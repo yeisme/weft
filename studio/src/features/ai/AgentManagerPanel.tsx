@@ -85,6 +85,13 @@ export function AgentManagerPanel() {
     (d) => d.available && !d.registered && !agents.some((a) => a.slug === d.slug),
   )
 
+  // The daemon judged the saved kind and command; a different one in the form is unknown until saved.
+  const editing = agents.find((a) => a.id === form.editingId)
+  const permissionSupport =
+    editing && editing.kind === form.kind && (editing.command || '') === form.command.trim()
+      ? editing.permission_support
+      : undefined
+
   const openCreateModal = () => {
     setForm({
       ...EMPTY_AGENT_FORM,
@@ -341,6 +348,7 @@ export function AgentManagerPanel() {
         remoteNodes={remoteNodes}
         remoteEngines={remoteEngines}
         remoteDataUnavailable={remoteDataUnavailable}
+        permissionSupport={permissionSupport}
         onChange={setForm}
         onClose={() => setModalOpen(false)}
         onSubmit={(e) => void handleSave(e)}

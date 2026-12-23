@@ -1,16 +1,14 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { agentPromptLabel } from './agentPromptLabel'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ChevronDown, History, Plus, ShieldCheck, Square, Trash2, Zap } from 'lucide-react'
+import { AlertTriangle, ChevronDown, History, Plus, Square, Trash2 } from 'lucide-react'
 import {
   acpQueryKeys,
   listAgentSessions,
-  updateAcpAgent,
   type AcpAgentDTO,
   type AgentSessionDTO,
 } from '../../api/endpoints/acp'
 import { cancelAgentSessionRun } from '../../api/endpoints/agents'
-import { formatActionError } from '../../api/errorMessage'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { agentCopy } from '../../i18n/m15AgentCopy'
@@ -20,17 +18,10 @@ import { emitWeftUndo } from '../vault/undoEvent'
 import { isAgentRunRunning, type AgentRunPhase } from '../../state/agentRunStore'
 import { formatRunPhaseLabel } from './AgentRunTimeline'
 import { formatSessionStatus, sessionStatusTone } from './agentLabels'
+import { AgentPermissionToggle } from './AgentPermissionToggle'
 import { DecisionLensStrip } from './DecisionLensControls'
 
 const HIDDEN_SESSIONS_KEY = 'weft-hidden-agent-sessions'
-const BYOK_SANDBOX_KEY = 'weft-byok-sandbox-mode'
-
-function readByokSandbox(): 'workspace_write' | 'confirm_all' {
-  try {
-    return typeof localStorage !== 'undefined' && localStorage.getItem(BYOK_SANDBOX_KEY) === 'confirm_all' ? 'confirm_all' : 'workspace_write'
-  } catch { return 'workspace_write' }
-}
-
 function readHiddenSessions(): string[] {
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(HIDDEN_SESSIONS_KEY) : null
@@ -76,41 +67,10 @@ export function AgentSessionBar({
   const pushToast = useUIStore((s) => s.pushToast)
 
   const [menuOpen, setMenuOpen] = useState(false)
-  const [togglingTrust, setTogglingTrust] = useState(false)
-  const [byokSandbox, setByokSandbox] = useState<'workspace_write' | 'confirm_all'>(readByokSandbox)
   const [hiddenIds, setHiddenIds] = useState<string[]>(readHiddenSessions)
   const listId = useId()
   const switchRef = useRef<HTMLButtonElement>(null)
   const popRef = useRef<HTMLDivElement>(null)
-
-  const isSyntheticByok = currentAgent?.id === 'weft-byok'
-  const isReviewMode = (isSyntheticByok ? byokSandbox : currentAgent?.sandbox_mode) === 'confirm_all'
-
-  const handleToggleTrustMode = async () => {
-    if (!currentAgent || daemonReadonly || togglingTrust) return
-    const nextMode = isReviewMode ? 'workspace_write' : 'confirm_all'
-    const successTitle = nextMode === 'confirm_all'
-      ? (locale === 'zh-CN' ? '已切换为审阅模式（写操作需确认）' : 'Switched to Review mode (Approve-Before-Apply)')
-      : (locale === 'zh-CN' ? '已切换为流畅协作模式' : 'Switched to Collaborative mode')
-
-    if (isSyntheticByok) {
-      setByokSandbox(nextMode)
-      try { if (typeof localStorage !== 'undefined') localStorage.setItem(BYOK_SANDBOX_KEY, nextMode) } catch { /* ignore */ }
-      pushToast({ tone: 'success', title: successTitle })
-      return
-    }
-
-    setTogglingTrust(true)
-    try {
-      await updateAcpAgent(currentAgent.id, { sandbox_mode: nextMode })
-      void qc.invalidateQueries({ queryKey: acpQueryKeys.agents })
-      pushToast({ tone: 'success', title: successTitle })
-    } catch (err) {
-      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
-    } finally {
-      setTogglingTrust(false)
-    }
-  }
 
   const sessionsQuery = useQuery({
     queryKey: acpQueryKeys.sessions,
@@ -312,33 +272,7 @@ export function AgentSessionBar({
           title={locale === 'zh-CN' ? '在输入栏切换 Agent 与模型' : 'Switch agent and model in the composer'}>
           {currentAgent?.name ?? (activeSessionId && activeSession ? t('ai.dataUnavailable') : t('common.loading'))}
         </div>
-        {currentAgent && !isRunning && (
-          <button
-            type="button"
-            data-testid="agent-trust-mode-toggle"
-            aria-pressed={isReviewMode}
-            aria-label={locale === 'zh-CN' ? '审阅模式' : 'Review mode'}
-            disabled={daemonReadonly || togglingTrust}
-            onClick={() => void handleToggleTrustMode()}
-            title={
-              isReviewMode
-                ? locale === 'zh-CN'
-                  ? '审阅模式：写操作会先生成审批卡片，点击切换为流畅协作'
-                  : 'Review mode: writes queue Approve-Before-Apply proposals. Click to switch.'
-                : locale === 'zh-CN'
-                  ? '流畅协作：允许工具直接执行可撤销编辑，点击切换为审阅模式'
-                  : 'Collaborative mode: reversible edits apply directly. Click for Review mode.'
-            }
-            className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-[var(--radius-control-sm)] px-1.5 text-[11px] font-medium hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-50 ${
-              isReviewMode
-                ? 'text-[var(--ok)]'
-                : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-            }`}
-          >
-            {isReviewMode ? <ShieldCheck className="h-3 w-3" /> : <Zap className="h-3 w-3" />}
-            <span>{isReviewMode ? (locale === 'zh-CN' ? '审阅' : 'Review') : (locale === 'zh-CN' ? '协作' : 'Collab')}</span>
-          </button>
-        )}
+        {currentAgent && <AgentPermissionToggle agent={currentAgent} isRunning={isRunning} daemonReadonly={daemonReadonly} />}
         <DecisionLensStrip disabled={daemonReadonly} />
         {isRunning && activeSessionId && (
           <Button size="xs" variant="danger" data-testid="agent-run-stop-btn" disabled={daemonReadonly || cancelling} onClick={onCancel}>

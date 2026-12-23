@@ -1,17 +1,8 @@
 import type { AgentStreamEventDTO } from '../../api/endpoints/agents'
 import {
-  isAgentRunRunning, normalizeAgentRunPhase, useAgentRunStore,
+  isAgentRunRunning, normalizeAgentRunPhase, parseStepStatus, useAgentRunStore,
   type AgentRunArtifact, type AgentRunPhase, type AgentRunStepStatus,
 } from '../../state/agentRunStore'
-
-function parseStepStatus(raw?: string, fallback: AgentRunStepStatus = 'running'): AgentRunStepStatus {
-  const v = (raw ?? '').trim().toLowerCase()
-  if (v === 'ok' || v === 'done' || v === 'completed' || v === 'success') return 'ok'
-  if (v === 'error' || v === 'failed') return 'error'
-  if (v === 'approval_required' || v === 'awaiting_approval' || v === 'pending_approval') return 'approval_required'
-  if (v === 'cancelled' || v === 'canceled') return 'cancelled'
-  return v === 'running' ? 'running' : fallback
-}
 
 export function applyAgentStreamEventToStore(evt: AgentStreamEventDTO, isStatusEvent = false): void {
   const sid = evt.session_id

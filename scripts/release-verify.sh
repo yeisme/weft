@@ -41,15 +41,20 @@ else
 fi
 echo "PASS 0 native <select> in non-test .tsx"
 
-if git grep --untracked -nIE 'allow-same-[o]rigin' -- cmd internal pkg desktop studio/src \
-    ':!*_test.go' ':!studio/**/*.test.ts' ':!studio/**/*.test.tsx' ':!studio/**/*.spec.ts' ':!studio/**/*.spec.tsx'; then
-  echo "FAIL allow-same-origin found in non-test source" >&2
+# A comment or a line of interface copy that says a frame never gets allow-same-origin is not a use of it.
+# Everything else counts: an attribute, a CSP directive, a constant that ends up in either.
+rc=0
+same_origin="$(git grep --untracked -nIE 'allow-same-[o]rigin' -- cmd internal pkg desktop studio/src \
+    ':!*_test.go' ':!studio/**/*.test.ts' ':!studio/**/*.test.tsx' ':!studio/**/*.spec.ts' ':!studio/**/*.spec.tsx' \
+    ':!studio/src/i18n/**')" || rc=$?
+[[ $rc == 0 || $rc == 1 ]] || exit "$rc"
+same_origin="$(grep -vE '^[^:]+:[0-9]+:[[:space:]]*(//|/\*|\*)' <<<"$same_origin" || true)"
+if [[ -n "$same_origin" ]]; then
+  printf '%s\n' "$same_origin"
+  echo "FAIL allow-same-origin used in non-test source" >&2
   exit 1
-else
-  rc=$?
-  [[ $rc == 1 ]] || exit "$rc"
 fi
-echo "PASS 0 allow-same-origin in non-test source"
+echo "PASS 0 uses of allow-same-origin in non-test source"
 
 if git grep --untracked -nIE '"net/[h]ttp"' -- internal/mcpserver ':!*_test.go'; then
   echo "FAIL net/http import found in non-test internal/mcpserver" >&2
@@ -886,7 +891,7 @@ assert all(c["id"] != conflict["id"] for c in (remaining["conflicts"] or []))
 assert remaining["open_count"] == conflicts["open_count"] - 1
 sync_status, _ = run_cli_json("sync", "status", "--no-daemon", "--json")
 assert isinstance(sync_status, dict) and sync_status, "expected local sync diagnostics"
-assert cli_doctor["schema_version"] == 17, "expected schema 17 from weft doctor --json"
+assert cli_doctor["schema_version"] == 18, "expected schema 18 from weft doctor --json"
 assert isinstance(cli_doctor.get("audio_tracks"), int), (
     f"expected integer audio_tracks from weft doctor --json, got {cli_doctor}"
 )
@@ -895,7 +900,7 @@ assert isinstance(cli_doctor.get("trash_count"), int), (
 )
 assert projects and projects[0].get("id"), f"expected at least one project for later checks, got {projects}"
 project_id = projects[0]["id"]
-print("PASS M15/M17 embedded runtime, six-digit pairing, HLC title conflict and resolution, sync CLI, schema 17, audio and trash diagnostics")
+print("PASS M15/M17 embedded runtime, six-digit pairing, HLC title conflict and resolution, sync CLI, schema 18, audio and trash diagnostics")
 
 # 4u. Link an actual HTML specimen, dispatch asynchronously and inspect the durable reply.
 first_task = tasks[0]

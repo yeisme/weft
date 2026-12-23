@@ -1,11 +1,12 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CollectionDTO } from '../../api/types.gen'
 import { LeftRailFolderTree } from '../../app/LeftRailFolderTree'
-import { createStudioQueryClient } from '../../state/queryClient'
+import { createStudioQueryClient, queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { useUndoStore } from '../../state/undoStore'
 import { AssetInspectorTags } from './AssetInspectorTags'
 import {
   buildFolderPathOptions,
@@ -187,5 +188,169 @@ describe('Folder hierarchy helpers & explorer UI', () => {
         calls.some((c) => c.url === '/api/v1/vault/collections/col_child/items/ast_1' && c.method === 'DELETE'),
       ).toBe(true)
     })
+  })
+})
+
+interface VaultCall {
+  method: string
+  url: string
+  body?: Record<string, unknown>
+}
+
+/** A small daemon: it remembers who is in `col_child` and answers folder deletion with a change id. */
+function installVault({ changeId, members = ['ast_1'], refuse }: { changeId?: string; members?: string[]; refuse?: string } = {}) {
+  const held = new Set(members)
+  const calls: VaultCall[] = []
+  const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status })
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = String(input)
+    const method = init?.method ?? 'GET'
+    const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined
+    calls.push({ method, url, body })
+    if (url === '/api/v1/vault/collections/col_root' && method === 'DELETE') {
+      return json({ deleted: 'col_root', change_id: changeId })
+    }
+    if (url === '/api/v1/vault/collections/col_child' && method === 'GET') {
+      return json({ ...SAMPLE_FOLDERS[1], items: [...held].map((asset_id, position) => ({ asset_id, position })) })
+    }
+    if (url === '/api/v1/vault/collections/col_child/items' && method === 'POST') {
+      const assetId = String(body?.asset_id)
+      if (assetId === refuse) return json({ error: { code: 'NOT_FOUND', message: 'asset not found' } }, 404)
+      held.add(assetId)
+      return json(SAMPLE_FOLDERS[1])
+    }
+    const item = url.match(/^\/api\/v1\/vault\/collections\/col_child\/items\/([^/]+)$/)
+    if (item && method === 'DELETE') {
+      if (!held.delete(item[1]!)) return json({ error: { code: 'NOT_FOUND', message: 'collection item not found' } }, 404)
+      return json({ removed: item[1] })
+    }
+    if (url.startsWith('/api/v1/changes:')) return json({ change_id: changeId, restored_count: 1 })
+    return json({ items: [] })
+  })
+  const writes = () => calls.filter((c) => c.method !== 'GET')
+  return { held, calls, writes }
+}
+
+function renderHeader(folderId = 'col_root') {
+  const qc = createStudioQueryClient()
+  const invalidate = vi.spyOn(qc, 'invalidateQueries')
+  const view = render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={[`/library?folder=${folderId}`]}>
+        <LibraryFolderHeader
+          folderId={folderId}
+          folders={SAMPLE_FOLDERS}
+          directAssetCount={0}
+          hasSearchQuery={false}
+          readOnly={false}
+          onImportHere={vi.fn()}
+          onMutated={vi.fn()}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  const refreshed = () => invalidate.mock.calls.map(([filters]) => filters?.queryKey)
+  return { ...view, invalidate, refreshed }
+}
+
+function assetDrop(...ids: string[]) {
+  const data: Record<string, string> = {
+    'application/x-weft-asset-ids': JSON.stringify(ids),
+    'application/x-weft-asset-id': ids[0]!,
+  }
+  return { dataTransfer: { types: Object.keys(data), getData: (type: string) => data[type] ?? '' } }
+}
+
+const deleteCurrentFolder = () => {
+  // The first press arms the button, the second deletes.
+  fireEvent.click(screen.getByTestId('folder-delete-btn'))
+  fireEvent.click(screen.getByTestId('folder-delete-btn'))
+}
+
+const dropOnChild = (...ids: string[]) => fireEvent.drop(screen.getByTestId('folder-card-col_child'), assetDrop(...ids))
+const toastTitles = (tone: string) => useUIStore.getState().toasts.filter((t) => t.tone === tone)
+
+describe('Deleting a folder and filing into one can be undone', () => {
+  beforeEach(() => {
+    useUndoStore.getState().clear()
+    useUIStore.setState({ toasts: [] })
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    localStorage.clear()
+  })
+
+  it('undoes and redoes a folder deletion through the daemon change log', async () => {
+    const vault = installVault({ changeId: 'chg_folder' })
+    const { refreshed, invalidate } = renderHeader()
+    deleteCurrentFolder()
+    await waitFor(() => expect(useUndoStore.getState().past).toHaveLength(1))
+    expect(useUndoStore.getState().past[0]!.serverChangeId).toBe('chg_folder')
+
+    invalidate.mockClear()
+    await useUndoStore.getState().undo()
+    expect(vault.writes().at(-1)).toEqual({ method: 'POST', url: '/api/v1/changes:undo', body: { change_id: 'chg_folder' } })
+    expect(refreshed()).toEqual(expect.arrayContaining([queryKeys.vaultCollectionsAll, queryKeys.vaultFacets, queryKeys.vaultAssetsAll]))
+
+    await useUndoStore.getState().redo()
+    expect(vault.writes().at(-1)).toEqual({ method: 'POST', url: '/api/v1/changes:redo', body: { change_id: 'chg_folder' } })
+    // Nothing is recreated by name.
+    expect(vault.writes().filter((c) => c.url === '/api/v1/vault/collections')).toHaveLength(0)
+  })
+
+  it('offers no undo when an older daemon returns no change id', async () => {
+    const vault = installVault()
+    renderHeader()
+    deleteCurrentFolder()
+    await waitFor(() => expect(toastTitles('success')).toHaveLength(1))
+    expect(vault.writes().map((c) => c.method)).toEqual(['DELETE'])
+    expect(useUndoStore.getState().past).toHaveLength(0)
+  })
+
+  it('files a drop as one step and undo removes only what the drop added', async () => {
+    const vault = installVault({ members: ['ast_1'] })
+    renderHeader()
+    dropOnChild('ast_1', 'ast_2', 'ast_3')
+    await waitFor(() => expect(useUndoStore.getState().past).toHaveLength(1))
+    // The member it already had is not added again, which would reset its position.
+    expect(vault.writes().map((c) => c.body?.asset_id)).toEqual(['ast_2', 'ast_3'])
+    expect([...vault.held]).toEqual(['ast_1', 'ast_2', 'ast_3'])
+
+    await useUndoStore.getState().undo()
+    expect([...vault.held]).toEqual(['ast_1'])
+    await useUndoStore.getState().redo()
+    expect([...vault.held]).toEqual(['ast_1', 'ast_2', 'ast_3'])
+  })
+
+  it('records nothing when the folder already holds everything dropped', async () => {
+    const vault = installVault({ members: ['ast_1', 'ast_2'] })
+    renderHeader()
+    dropOnChild('ast_2', 'ast_1')
+    await waitFor(() => expect(toastTitles('success')).toHaveLength(1))
+    expect(vault.writes()).toHaveLength(0)
+    expect(useUndoStore.getState().past).toHaveLength(0)
+  })
+
+  it('can still undo after one of the added assets was taken out by hand', async () => {
+    const vault = installVault({ members: [] })
+    renderHeader()
+    dropOnChild('ast_2', 'ast_3')
+    await waitFor(() => expect(useUndoStore.getState().past).toHaveLength(1))
+    vault.held.delete('ast_2')
+
+    await useUndoStore.getState().undo()
+    expect([...vault.held]).toEqual([])
+    expect(useUndoStore.getState().past).toHaveLength(0)
+  })
+
+  it('keeps the assets that did land undoable when another one is refused', async () => {
+    const vault = installVault({ members: ['ast_1'], refuse: 'ast_gone' })
+    renderHeader()
+    dropOnChild('ast_2', 'ast_gone')
+    await waitFor(() => expect(toastTitles('error')).toHaveLength(1))
+    expect(useUndoStore.getState().past).toHaveLength(1)
+
+    await useUndoStore.getState().undo()
+    expect([...vault.held]).toEqual(['ast_1'])
   })
 })

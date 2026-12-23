@@ -116,6 +116,14 @@ export function decodeAssetIdsPayload(raw: string | null | undefined): string[] 
   }
 }
 
+/** The asset ids a drop carries: the multi-select list, else the single dragged asset. */
+export function readDraggedAssetIds(dataTransfer: DataTransfer): string[] {
+  const multi = decodeAssetIdsPayload(dataTransfer.getData(ASSET_IDS_MIME))
+  if (multi) return multi
+  const single = dataTransfer.getData(ASSET_ID_MIME)
+  return single ? [single] : []
+}
+
 /** Writes both payload types. `ids` always contains the dragged asset, multi-select order preserved. */
 export function writeAssetDragPayload(
   dataTransfer: DataTransfer,

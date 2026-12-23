@@ -478,7 +478,11 @@ func (s *Server) handleUndoChanges(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.syncIndexAssets(r.Context(), st, restoredIDs)
-	s.publishEvent(r.Context(), domain.EventCreatorChange, map[string]any{"undone_change_id": undoneID})
+	if s.index != nil {
+		s.index.SyncCollections(r.Context(), st)
+	}
 	s.invalidateCacheDomains(vaultWideMutationDomains...)
+	s.publishEvent(r.Context(), domain.EventCreatorChange, map[string]any{"undone_change_id": undoneID})
+	s.publishEvent(r.Context(), domain.EventVaultCollection, map[string]string{"op": "undo", "change_id": undoneID})
 	WriteJSON(w, http.StatusOK, apitypes.UndoChangeResponse{UndoneChangeID: undoneID, RestoredCount: len(restoredIDs)})
 }

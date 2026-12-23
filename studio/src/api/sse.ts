@@ -33,13 +33,14 @@ export interface AgentChunkEventDTO {
   agent_id?: string
   run_id?: string
   step_id?: string
-  step_status?: 'running' | 'done'
+  step_status?: 'running' | 'done' | string
   step_label?: string
   message_id?: string
   kind?: 'step' | 'text' | 'tool' | 'proposal' | 'status' | 'error' | 'done' | string
   content?: string
   delta?: string
   tool_name?: string
+  result_preview?: string
   provider_mode?: string
   duration_ms?: number
   proposals?: SkillProposalDTO[]

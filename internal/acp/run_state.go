@@ -146,6 +146,20 @@ func (m *Manager) currentRunPhase(sessID, runID string) string {
 	return st.Phase
 }
 
+// runStepLabel returns the label a step already has, so a later report without a title keeps it.
+func (m *Manager) runStepLabel(sessID, runID, stepID string) string {
+	m.runMu.RLock()
+	defer m.runMu.RUnlock()
+	if st := m.runs[sessID]; st != nil && st.RunID == runID {
+		for _, step := range st.Steps {
+			if step.ID == stepID {
+				return step.Label
+			}
+		}
+	}
+	return ""
+}
+
 func (m *Manager) upsertRunStep(sessID, runID string, step apitypes.AgentRunStepDTO) {
 	if strings.TrimSpace(step.ID) == "" {
 		return
@@ -177,9 +191,7 @@ func (m *Manager) upsertRunStep(sessID, runID string, step apitypes.AgentRunStep
 			if step.ResultPreview == "" {
 				step.ResultPreview = prev.ResultPreview
 			}
-			if step.StartedAt == "" {
-				step.StartedAt = prev.StartedAt
-			}
+			step.StartedAt = firstNonEmpty(prev.StartedAt, step.StartedAt) // a repeated report does not restart it
 			if step.Status != "running" && step.FinishedAt == "" {
 				step.FinishedAt = nowStr
 			}

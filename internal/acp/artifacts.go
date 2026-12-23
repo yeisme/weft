@@ -17,8 +17,11 @@ func toolStatusFromOutput(out string, isErr bool) string {
 	}
 	var obj map[string]any
 	if json.Unmarshal([]byte(out), &obj) == nil && obj != nil {
-		if st, _ := obj["status"].(string); st == "queued_for_approval" || st == "approval_required" {
+		switch st, _ := obj["status"].(string); st {
+		case "queued_for_approval", "approval_required":
 			return "approval_required"
+		case StatusBlockedReadOnly:
+			return toolStatusDenied
 		}
 	}
 	return "ok"
@@ -111,7 +114,7 @@ func extractToolArtifacts(toolName string, args map[string]any, rawOut string, i
 	if err := json.Unmarshal([]byte(rawOut), &obj); err != nil || obj == nil {
 		return nil
 	}
-	if st, _ := obj["status"].(string); st == "queued_for_approval" || st == "approval_required" {
+	if st, _ := obj["status"].(string); st == "queued_for_approval" || st == "approval_required" || st == StatusBlockedReadOnly {
 		return nil
 	}
 

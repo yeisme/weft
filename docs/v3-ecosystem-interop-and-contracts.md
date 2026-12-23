@@ -76,7 +76,7 @@
   ```
 
 ### 4. `yeisme.handoff.v1`
-- Online local discovery: `yeisme-loopback-discovery/v1` (`weftd.json` + `GET /api/v1/discovery`, strictly redacted — zero `token_path`, zero raw tokens, zero `/Users/...` or `/home/...` host paths).
+- Online local discovery: `yeisme-loopback-discovery/v1` (`weftd.json` + `GET /api/v1/discovery`, strictly redacted — zero `token_path`, zero raw tokens, zero absolute host paths, such as a macOS or Linux home directory).
 - Cross-machine transport: Streamable HTTP MCP over loopback or Tailnet (`http://` or `https://`, zero embedded URL credentials, Bearer Token in headers stored in `0600` credential store).
 - Controlled manuscript writeback: idempotent fenced blocks `<!-- <owner>:<kind>:start --> ... <!-- <owner>:<kind>:end -->` with SHA-256 baseline guard.
 - Offline archive compatibility: `.weftpack` (`weft.pack.v3`) stays Weft's portable archive; inter-app ZIP handoffs align `ecosystem-handoff/v1` and `ecosystem-handoff/v2` with per-target revisions and provenance (`source_app`, `source_uri`, `source_sha256`, `relation: inspired_by | refined_from | derived_from`).

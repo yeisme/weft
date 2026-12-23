@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/yeisme/weft/internal/acp"
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
@@ -52,6 +53,7 @@ func toACPAgentDTO(a domain.ACPAgent) apitypes.ACPAgentDTO {
 		LastHealthAt: a.LastHealthAt, LastError: a.LastError,
 		RemoteNodeID: a.RemoteNodeID, EngineID: a.EngineID,
 		CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt,
+		PermissionSupport: acp.PermissionSupport(a),
 	}
 }
 

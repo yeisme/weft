@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yeisme/weft/internal/acp"
 	"github.com/yeisme/weft/internal/app"
 	"github.com/yeisme/weft/internal/client"
 	"github.com/yeisme/weft/internal/domain"
@@ -68,6 +69,7 @@ func runAgent(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 				Enabled: a.Enabled, Builtin: a.Builtin, Status: a.Status,
 				LastHealthAt: a.LastHealthAt, LastError: a.LastError,
 				CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt,
+				PermissionSupport: acp.PermissionSupport(a),
 			}
 		}
 		return renderAgentList(stdout, stderr, *jsonOut, apitypes.ListACPAgentsResponse{

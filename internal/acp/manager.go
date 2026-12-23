@@ -176,7 +176,7 @@ func (m *Manager) DiscoverLocalCLIs(ctx context.Context) []apitypes.DiscoveredCL
 		slug, name, kind, cmd string
 		args                  []string
 	}{
-		{"claude-code", "Claude Code CLI", string(domain.AgentKindHeadlessCLI), "claude", []string{"-p", "--output-format", "stream-json"}},
+		{"claude-code", "Claude Code CLI", string(domain.AgentKindHeadlessCLI), "claude", []string{"-p", "--output-format", "stream-json", "--verbose"}},
 		{"codex-cli", "Codex CLI", string(domain.AgentKindHeadlessCLI), "codex", []string{"exec", "--json"}},
 		{"agy-cli", "Antigravity CLI", string(domain.AgentKindHeadlessCLI), "agy", []string{}},
 	}
@@ -224,7 +224,7 @@ func (m *Manager) CheckHealth(ctx context.Context, idOrSlug string) (apitypes.AC
 			status, lastErr, msg = "error", "command is empty", "ACP stdio command is empty"
 		} else if _, lpErr := exec.LookPath(ag.Command); lpErr != nil {
 			status, lastErr, msg = "unavailable", "command not found in PATH", "Command not found in PATH"
-		} else if wd, wdErr := ValidateWorkdir(ag.Workdir, ag.AllowedDirs, m.dataDir); wdErr != nil {
+		} else if wd, _, wdErr := m.agentDir(ag); wdErr != nil {
 			status, lastErr, msg = "error", wdErr.Error(), wdErr.Error()
 		} else {
 			probeErr := ProbeACP(ctx, StdioConfig{
@@ -242,7 +242,7 @@ func (m *Manager) CheckHealth(ctx context.Context, idOrSlug string) (apitypes.AC
 			status, lastErr, msg = "error", "command is empty", "Headless CLI command is empty"
 		} else if _, lpErr := exec.LookPath(ag.Command); lpErr != nil {
 			status, lastErr, msg = "unavailable", "command not found in PATH", "Command not found in PATH"
-		} else if _, wdErr := ValidateWorkdir(ag.Workdir, ag.AllowedDirs, m.dataDir); wdErr != nil {
+		} else if _, _, wdErr := m.agentDir(ag); wdErr != nil {
 			status, lastErr, msg = "error", wdErr.Error(), wdErr.Error()
 		} else {
 			ok, status, msg = true, "ready", fmt.Sprintf("Headless CLI %q found in PATH", filepath.Base(ag.Command))
@@ -456,6 +456,8 @@ func (m *Manager) nextTurn(id string) {
 			current, resolveErr := m.resolveTarget(ctx, sess, apitypes.AgentPromptRequest{AgentID: t.target.agent.ID, ProviderID: t.target.agent.ProviderID, Model: t.target.agent.Model})
 			if resolveErr != nil || current.hash != t.target.hash {
 				err = domain.NewError(domain.ErrPreconditionRequired, "queued agent configuration changed")
+			} else {
+				t.target.agent.SandboxMode = current.agent.SandboxMode // permissions apply as set now
 			}
 		}
 		if err == nil {
@@ -655,7 +657,7 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 		case "tool_start":
 			emitPhase(PhaseTools, "tools", "Running tools")
 			stepID := firstNonEmpty(ch.StepID, "tool_"+store.NewULID())
-			label := firstNonEmpty(ch.StepLabel, ch.ToolName, "Tool call")
+			label := firstNonEmpty(ch.StepLabel, ch.ToolName, m.runStepLabel(sess.ID, runID, stepID), "Tool call")
 			m.upsertRunStep(sess.ID, runID, apitypes.AgentRunStepDTO{
 				ID:          stepID,
 				Kind:        "tool",
@@ -686,7 +688,7 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 			emitPhase(PhaseTools, "tools", "Running tools")
 			safe := domain.RedactSensitiveText(ch.Content)
 			stepID := firstNonEmpty(ch.StepID, "tool_"+store.NewULID())
-			label := firstNonEmpty(ch.StepLabel, ch.ToolName, "Tool call")
+			label := firstNonEmpty(ch.StepLabel, ch.ToolName, m.runStepLabel(sess.ID, runID, stepID), "Tool call")
 			toolStatus := firstNonEmpty(ch.Status, "ok")
 			preview := firstNonEmpty(domain.RedactSensitiveText(ch.ResultPreview), safe)
 			m.upsertRunStep(sess.ID, runID, apitypes.AgentRunStepDTO{
@@ -820,28 +822,32 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 			return fail(errors.New("model stream interrupted"))
 		}
 	case domain.AgentKindACPStdio:
-		wd, wdErr := ValidateWorkdir(ag.Workdir, ag.AllowedDirs, m.dataDir)
+		wd, _, wdErr := m.agentDir(ag)
 		if wdErr != nil {
 			return fail(wdErr)
 		}
+		var calls []domain.AgentToolCall // saved with the reply, so a reload shows the same steps
 		out, runErr := RunACPPrompt(ctx, StdioConfig{
 			Model:   ag.Model,
 			Command: ag.Command, Args: ag.Args, Workdir: wd,
 			Env: BuildSanitizedEnv(ag.EnvAllowlist), Timeout: time.Duration(ag.TimeoutSec) * time.Second,
+			Permission: ag.SandboxMode,
+			OnToolCall: func(call domain.AgentToolCall) { calls = append(calls, call) },
 		}, cliPrompt, onChunk)
 		if runErr != nil {
 			return fail(runErr)
 		}
-		replyMD, providerMode = domain.RedactSensitiveText(out), "acp_stdio"
+		replyMD, providerMode, toolCalls = domain.RedactSensitiveText(out), "acp_stdio", calls
 
 	case domain.AgentKindHeadlessCLI:
-		wd, wdErr := ValidateWorkdir(ag.Workdir, ag.AllowedDirs, m.dataDir)
+		wd, own, wdErr := m.agentDir(ag)
 		if wdErr != nil {
 			return fail(wdErr)
 		}
 		out, runErr := RunHeadlessCLI(ctx, HeadlessConfig{
 			Command: ag.Command, Args: ag.Args, Workdir: wd,
 			Env: BuildSanitizedEnv(ag.EnvAllowlist), Timeout: time.Duration(ag.TimeoutSec) * time.Second,
+			Permission: ag.SandboxMode, OwnDir: own,
 		}, cliPrompt, onChunk)
 		if runErr != nil {
 			return fail(runErr)
@@ -890,7 +896,7 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 			AgentID:          ag.Slug,
 			ContextKind:      "agent_session",
 			ContextRef:       sess.ID,
-			Prompt:           promptText,
+			Prompt:           domain.RedactSensitiveText(promptText), // a host path would reject the whole record
 			Mode:             providerMode,
 			Status:           "ok",
 			ResponseMarkdown: replyMD,
@@ -1018,7 +1024,7 @@ func (m *Manager) CompleteWithAgent(ctx context.Context, agentIDOrSlug, systemPr
 		}
 		return "", "offline_fallback", nil
 	case domain.AgentKindACPStdio:
-		wd, err := ValidateWorkdir(ag.Workdir, ag.AllowedDirs, m.dataDir)
+		wd, _, err := m.agentDir(ag)
 		if err != nil {
 			return "", "", err
 		}
@@ -1026,16 +1032,18 @@ func (m *Manager) CompleteWithAgent(ctx context.Context, agentIDOrSlug, systemPr
 			Model:   ag.Model,
 			Command: ag.Command, Args: ag.Args, Workdir: wd,
 			Env: BuildSanitizedEnv(ag.EnvAllowlist), Timeout: time.Duration(ag.TimeoutSec) * time.Second,
+			Permission: ag.SandboxMode,
 		}, combined, nil)
 		return domain.RedactSensitiveText(out), "acp_stdio", err
 	case domain.AgentKindHeadlessCLI:
-		wd, err := ValidateWorkdir(ag.Workdir, ag.AllowedDirs, m.dataDir)
+		wd, own, err := m.agentDir(ag)
 		if err != nil {
 			return "", "", err
 		}
 		out, err := RunHeadlessCLI(ctx, HeadlessConfig{
 			Command: ag.Command, Args: ag.Args, Workdir: wd,
 			Env: BuildSanitizedEnv(ag.EnvAllowlist), Timeout: time.Duration(ag.TimeoutSec) * time.Second,
+			Permission: ag.SandboxMode, OwnDir: own,
 		}, combined, nil)
 		return domain.RedactSensitiveText(out), "headless_cli", err
 	case domain.AgentKindACPRemote:
@@ -1067,10 +1075,7 @@ func (m *Manager) runBYOK(ctx context.Context, target *turnTarget, locale, userP
 	}
 	proposals := buildSafeProposals(locale, assets, proj)
 	visionImgs := loadVisionImages(m.dataDir, assets)
-	approvalMode := ApprovalModeDirect
-	if target.agent.SandboxMode == domain.SandboxConfirmAll {
-		approvalMode = ApprovalModeReview
-	}
+	approvalMode := builtinApprovalMode(target.agent.SandboxMode)
 	if m.tools != nil {
 		if reply, used, gatedProps, toolCalls, err := m.runBYOKToolLoop(ctx, target.providers, approvalMode, sys, fullPrompt, history, visionImgs, onChunk); used {
 			if len(gatedProps) > 0 {

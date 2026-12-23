@@ -639,8 +639,12 @@ export function useAgentComposerController({
       const pos = extractInlineEntityRefs(next.slice(0, nextCaret)).text.length
       setCaretPos(pos); requestAnimationFrame(() => textareaRef.current?.setSelectionRange(pos, pos))
     } else setCaretPos(nextCaret)
+    // Typed text is already in the focused field with its caret. Setting the caret again a frame later would
+    // undo an arrow key pressed in between, so only text that Weft puts there needs it.
+    const field = textareaRef.current
+    const typed = field !== null && field === document.activeElement && field.value === text
     onChange(text)
-    if (nextCaret !== undefined && !hasRichMarkdown(text)) {
+    if (nextCaret !== undefined && !typed && !hasRichMarkdown(text)) {
       requestAnimationFrame(() => {
         const el = textareaRef.current
         if (el && el.value === text) { el.focus(); el.setSelectionRange(nextCaret, nextCaret) }

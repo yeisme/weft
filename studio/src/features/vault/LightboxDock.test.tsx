@@ -67,9 +67,15 @@ const PIN: AssetRegionDTO = {
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } })
 
-function installApi(regions: AssetRegionDTO[] = []) {
+function installApi(
+  regions: AssetRegionDTO[] = [],
+  assets: AssetDTO[] = ASSETS,
+  documents: Record<string, string> = {},
+) {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = String(input)
+    const contentOf = url.match(/^\/api\/v1\/vault\/assets\/([^/?]+)\/content/)
+    if (contentOf && documents[contentOf[1]!]) return new Response(documents[contentOf[1]!])
     if (url.startsWith('/api/v1/auth/status')) {
       return json({ auth_required: false, authenticated: true, readonly_mode: false })
     }
@@ -77,11 +83,11 @@ function installApi(regions: AssetRegionDTO[] = []) {
     if (regionsOf) return json({ items: regions.filter((region) => region.asset_id === regionsOf[1]) })
     const single = url.match(/^\/api\/v1\/vault\/assets\/([^/?:]+)(\?.*)?$/)
     if (single) {
-      const found = ASSETS.find((asset) => asset.id === single[1])
+      const found = assets.find((asset) => asset.id === single[1])
       return found ? json(found) : json({ error: 'not found' }, 404)
     }
     if (url.startsWith('/api/v1/vault/assets')) {
-      return json({ items: ASSETS, total: ASSETS.length, query_ms: 0.1 })
+      return json({ items: assets, total: assets.length, query_ms: 0.1 })
     }
     return json({ items: [] })
   })
@@ -411,6 +417,68 @@ describe('Quick Look keyboard beside the sidebar', () => {
 
     fireEvent.keyDown(window, { key: 'ArrowRight' })
     await waitFor(() => expect(useUIStore.getState().selectedAssetId).toBe('ast_img_2'))
+  })
+})
+
+describe('Quick Look on a paged document', () => {
+  /** Two pages: the paginator starts a new one once a page holds 980 characters. */
+  const PAGES = `# Direction\n\n${'alpha '.repeat(100)}\n\n## Texture\n\n${'bravo '.repeat(100)}`
+  const selected = () => useUIStore.getState().selectedAssetId
+  const counter = () => document.querySelector('.weft-reader-page-current')?.textContent
+
+  async function openDocument(assets: AssetDTO[] = [DOC, IMG_2]) {
+    installApi([], assets, { [DOC.id]: PAGES })
+    await openQuickLook('/library?asset=ast_doc_1')
+    const stage = await screen.findByTestId('paper-reader-stage')
+    await waitFor(() => expect(counter()).toBe('00 / 02'))
+    return stage
+  }
+
+  it('reads page 1 and page 2 before the third press steps to the next asset', async () => {
+    await openDocument()
+    const press = () => fireEvent.keyDown(screen.getByTestId('paper-reader-stage'), { key: 'ArrowRight' })
+
+    press()
+    expect(counter()).toBe('01 / 02')
+    expect(selected()).toBe('ast_doc_1')
+    press()
+    expect(counter()).toBe('02 / 02')
+    expect(selected()).toBe('ast_doc_1')
+    press()
+    await waitFor(() => expect(selected()).toBe('ast_img_2'))
+  })
+
+  it('steps to the previous asset from the cover', async () => {
+    const stage = await openDocument([IMG_1, DOC, IMG_2])
+    fireEvent.keyDown(stage, { key: 'ArrowLeft' })
+    await waitFor(() => expect(selected()).toBe('ast_img_1'))
+  })
+
+  it('keeps arrows typed beside the open document with the composer and the sidebar', async () => {
+    const stage = await openDocument([IMG_1, DOC, IMG_2])
+    fireEvent.keyDown(stage, { key: 'ArrowRight' })
+    expect(counter()).toBe('01 / 02')
+
+    const composer = await screen.findByTestId('drawer-thread-input')
+    expect(screen.getByTestId('right-inspector')).toContainElement(composer)
+    composer.focus()
+    // Not default-prevented, so the caret moves.
+    expect(fireEvent.keyDown(composer, { key: 'ArrowLeft' })).toBe(true)
+    expect(fireEvent.keyDown(composer, { key: 'ArrowRight' })).toBe(true)
+    expect(counter()).toBe('01 / 02')
+    expect(selected()).toBe('ast_doc_1')
+
+    // A plain button in the sidebar still moves the sidebar's own segmented control.
+    fireEvent.keyDown(screen.getByTestId('inspector-tab-ai'), { key: 'ArrowRight' })
+    expect(useUIStore.getState().inspectorTab).toBe('details')
+    expect(counter()).toBe('01 / 02')
+    expect(selected()).toBe('ast_doc_1')
+  })
+
+  it('leaves Space closing Quick Look', async () => {
+    await openDocument()
+    fireEvent.keyDown(document.body, { key: ' ' })
+    await waitFor(() => expect(screen.queryByTestId('asset-lightbox')).toBeNull())
   })
 })
 

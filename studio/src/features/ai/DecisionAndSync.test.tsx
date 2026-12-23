@@ -1,9 +1,10 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AssetDTO } from '../../api/types.gen'
 import { setStudioLocale } from '../../i18n'
+import type { AcpAgentDTO } from '../../api/endpoints/acp'
 import { createStudioQueryClient, queryKeys } from '../../state/queryClient'
 import { useDecisionStore } from '../../state/decisionStore'
 import { useUIStore } from '../../state/ui'
@@ -12,6 +13,8 @@ import { AssetInspector } from '../vault/AssetInspector'
 import { QuickCaptureModal } from '../vault/QuickCaptureModal'
 import { removeEntityToken, type AttachedEntity } from './agentEntities'
 import { AGENT_MENTION_QUERY_KEY } from './agentMentionData'
+import { AgentManagerPanel } from './AgentManagerPanel'
+import { AgentSessionBar } from './AgentSessionBar'
 import { AgentThreadView } from './AgentThreadView'
 import {
   analyzeCaptureInput,
@@ -561,5 +564,214 @@ describe('4. Right Sidebar Decision Model Lens, Synthetic BYOK Toggle & AssetIns
     expect(useUIStore.getState().agentContextPrompt).toContain(`weft://asset/${assetV1.id}`)
     expect(useUIStore.getState().agentContextPrompt).toContain('盲区质询')
     expect(localStorage.getItem(DECISION_MODEL_STORAGE_KEY)).toBe('google')
+  })
+})
+
+const agent = (over: Partial<AcpAgentDTO>): AcpAgentDTO => ({
+  id: 'agt_weft_byok',
+  slug: 'weft-byok',
+  name: 'Weft',
+  kind: 'byok',
+  command: '',
+  sandbox_mode: 'read_only',
+  permission_support: 'enforced',
+  max_concurrency: 2,
+  timeout_sec: 120,
+  enabled: true,
+  builtin: true,
+  status: 'idle',
+  ...over,
+})
+
+describe('5. Permission labels say what the setting does', () => {
+  function renderSessionBar(first: AcpAgentDTO, daemonReadonly = false) {
+    const patches: Array<{ url: string; body: unknown }> = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (init?.method === 'PATCH') patches.push({ url: String(input), body: JSON.parse(String(init.body)) })
+      return Response.json({ items: [] })
+    })
+    const qc = createStudioQueryClient()
+    const bar = (current: AcpAgentDTO) => (
+      <QueryClientProvider client={qc}>
+        <AgentSessionBar
+          enabledAgents={[current]}
+          currentAgent={current}
+          activeSessionId={null}
+          isRunning={false}
+          daemonReadonly={daemonReadonly}
+          onSelectSession={vi.fn()}
+          onNewSession={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      </QueryClientProvider>
+    )
+    const view = render(bar(first))
+    const toggle = screen.getByTestId('agent-trust-mode-toggle')
+    return { toggle, patches, show: (next: AcpAgentDTO) => view.rerender(bar(next)) }
+  }
+
+  it('reads 只读, 审阅 or 协作 and never clicks into read-only', async () => {
+    const { toggle, patches, show } = renderSessionBar(agent({ sandbox_mode: 'read_only' }))
+    const steps = [
+      { mode: 'read_only', label: '只读', next: 'confirm_all' },
+      { mode: 'confirm_all', label: '审阅', next: 'workspace_write' },
+      { mode: 'workspace_write', label: '协作', next: 'confirm_all' },
+    ] as const
+    for (const [index, step] of steps.entries()) {
+      show(agent({ sandbox_mode: step.mode }))
+      expect(toggle).toHaveTextContent(step.label)
+      expect(toggle).toHaveAccessibleName(`权限：${step.label}`)
+      await waitFor(() => expect(toggle).toBeEnabled())
+      fireEvent.click(toggle)
+      await waitFor(() => expect(patches).toHaveLength(index + 1))
+      expect(patches[index]).toEqual({ url: '/api/v1/acp/agents/agt_weft_byok', body: { sandbox_mode: step.next } })
+    }
+  })
+
+  it('tells the truth about review mode for tools outside Weft', () => {
+    const cli = { id: 'agt_cli', slug: 'claude', kind: 'headless_cli', command: 'claude', builtin: false } as const
+    const { toggle, show } = renderSessionBar(agent({ ...cli, sandbox_mode: 'confirm_all' }))
+    expect(toggle.title).toContain('Agent 只读运行，给出修改建议')
+    expect(toggle.title).not.toContain('审批卡片')
+
+    show(agent({ ...cli, sandbox_mode: 'confirm_all', permission_support: 'unsupported' }))
+    expect(toggle.title).toBe('Weft 控制不了这个命令行工具，它可能直接改动文件')
+
+    show(agent({ ...cli, kind: 'acp_remote', sandbox_mode: 'workspace_write', permission_support: 'remote_policy' }))
+    expect(toggle.title).toBe('由远程节点的策略决定')
+  })
+
+  it.each([
+    {
+      support: 'unsupported', icon: '.lucide-triangle-alert',
+      zh: ['不受控', 'Weft 控制不了这个命令行工具，它可能直接改动文件'],
+      en: ['Uncontrolled', 'Weft cannot control this command-line tool; it may change files directly'],
+    },
+    {
+      support: 'remote_policy', icon: '.lucide-globe',
+      zh: ['远程策略', '由远程节点的策略决定'],
+      en: ['Remote policy', 'Decided by the remote node’s policy'],
+    },
+  ] as const)('does not repeat a setting that has no effect ($support)', async ({ support, icon, zh, en }) => {
+    const external = (sandbox_mode: AcpAgentDTO['sandbox_mode']) =>
+      agent({ id: 'agt_x', slug: 'x', kind: 'headless_cli', command: 'x', builtin: false, permission_support: support, sandbox_mode })
+    // A read-only daemon still answers: the press changes nothing.
+    const { toggle, patches, show } = renderSessionBar(external('read_only'), true)
+
+    for (const [locale, [label, note], name] of [
+      ['zh-CN', zh, `权限：${zh[0]}。${zh[1]}`],
+      ['en', en, `Permissions: ${en[0]}. ${en[1]}`],
+    ] as const) {
+      act(() => setStudioLocale(locale))
+      for (const mode of ['read_only', 'confirm_all', 'workspace_write'] as const) {
+        show(external(mode))
+        expect(toggle.textContent).toBe(label)
+        expect(toggle).toHaveAccessibleName(name)
+      }
+      expect(toggle.querySelector(icon)).not.toBeNull()
+      expect(toggle.className).not.toContain('var(--danger)')
+      expect(toggle).toBeEnabled()
+
+      useUIStore.setState({ toasts: [] })
+      await act(async () => { fireEvent.click(toggle) })
+      expect(useUIStore.getState().toasts).toMatchObject([{ tone: 'info', title: label, description: note }])
+    }
+    expect(patches).toEqual([])
+  })
+
+  it.each(['on_request', undefined] as const)('keeps switching when support is %s', async (permission_support) => {
+    const peer = (sandbox_mode: AcpAgentDTO['sandbox_mode']) =>
+      agent({ id: 'agt_p', slug: 'p', kind: 'acp_stdio', command: 'p', builtin: false, permission_support, sandbox_mode })
+    const { toggle, patches, show } = renderSessionBar(peer('confirm_all'))
+    expect(toggle).toHaveTextContent('审阅')
+    fireEvent.click(toggle)
+    await waitFor(() => expect(patches).toEqual([{ url: '/api/v1/acp/agents/agt_p', body: { sandbox_mode: 'workspace_write' } }]))
+
+    show(peer('workspace_write'))
+    expect(toggle).toHaveTextContent('协作')
+    await waitFor(() => expect(toggle).toBeEnabled())
+    fireEvent.click(toggle)
+    await waitFor(() => expect(patches.at(-1)?.body).toEqual({ sandbox_mode: 'confirm_all' }))
+  })
+
+  it('notes in agent settings when Weft cannot enforce the setting itself', async () => {
+    const agents = [
+      agent({}),
+      agent({ id: 'a_acp', slug: 'peer', kind: 'acp_stdio', command: 'peer', builtin: false, permission_support: 'on_request' }),
+      agent({ id: 'a_cli', slug: 'tool', kind: 'headless_cli', command: 'tool', builtin: false, permission_support: 'unsupported' }),
+      agent({ id: 'a_far', slug: 'node', kind: 'acp_remote', builtin: false, permission_support: 'remote_policy' }),
+    ]
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      Response.json(String(input) === '/api/v1/acp/agents' ? { items: agents } : { items: [], engines: [] }),
+    )
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <AgentManagerPanel />
+      </QueryClientProvider>,
+    )
+    const card = await screen.findByTestId('agent-card-tool')
+    expect(card).toHaveTextContent('Weft 控制不了这个命令行工具，它可能直接改动文件')
+    expect(screen.getByTestId('agent-card-peer')).toHaveTextContent('改动前由 Agent 询问，Weft 按此设置答复')
+    expect(screen.getByTestId('agent-card-node')).toHaveTextContent('由远程节点的策略决定')
+    expect(screen.queryByTestId('agent-permission-note-weft-byok')).toBeNull()
+
+    fireEvent.click(within(card).getByRole('button', { name: '编辑' }))
+    const form = screen.getByRole('dialog')
+    expect(form).toHaveTextContent('Weft 控制不了这个命令行工具，它可能直接改动文件')
+    expect(form).toHaveTextContent('留空时使用 Weft 为它单独准备的文件夹')
+    // The permission choice has a row to itself, so its longest option is not cut off.
+    expect(within(form).getByRole('combobox', { name: '权限' }).closest('.grid-cols-2')).toBeNull()
+    // The daemon judged the saved command; a different one is unknown until it is saved.
+    fireEvent.change(within(form).getByPlaceholderText('claude'), { target: { value: 'claude' } })
+    expect(form).not.toHaveTextContent('Weft 控制不了这个命令行工具')
+
+    act(() => setStudioLocale('en'))
+    expect(card).toHaveTextContent('Weft cannot control this command-line tool; it may change files directly')
+    expect(form).toHaveTextContent('Leave empty to use a folder Weft keeps for this agent')
+  })
+
+  it('sums up each agent with the word the session bar uses', async () => {
+    const rows = [
+      { slug: 'ro', sandbox_mode: 'read_only', permission_support: 'enforced', zh: '只读', en: 'Read-only' },
+      { slug: 'review', sandbox_mode: 'confirm_all', permission_support: 'on_request', zh: '审阅', en: 'Review' },
+      { slug: 'collab', sandbox_mode: 'workspace_write', permission_support: undefined, zh: '协作', en: 'Collab' },
+      { slug: 'loose', sandbox_mode: 'read_only', permission_support: 'unsupported', zh: '不受控', en: 'Uncontrolled' },
+      { slug: 'far', sandbox_mode: 'read_only', permission_support: 'remote_policy', zh: '远程策略', en: 'Remote policy' },
+    ] as const
+    const agents = rows.map(({ slug, sandbox_mode, permission_support }) =>
+      agent({ id: `a_${slug}`, slug, kind: 'headless_cli', command: slug, builtin: false, sandbox_mode, permission_support }),
+    )
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      Response.json(String(input) === '/api/v1/acp/agents' ? { items: agents } : { items: [], engines: [] }),
+    )
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <AgentManagerPanel />
+      </QueryClientProvider>,
+    )
+    await screen.findByTestId('agent-card-ro')
+    const summary = (slug: string) => screen.getByTestId(`agent-summary-${slug}`).textContent
+    for (const { slug, zh } of rows) expect(summary(slug)).toBe(`权限：${zh} · 并发上限 2 · 超时 120s · ${slug}`)
+    act(() => setStudioLocale('en'))
+    for (const { slug, en } of rows) expect(summary(slug)).toBe(`Permissions: ${en} · Max concurrency 2 · Timeout 120s · ${slug}`)
+  })
+
+  it('promises a folder of its own only to agents Weft runs on this machine', async () => {
+    const agents = [agent({}), agent({ id: 'a_far', slug: 'node', kind: 'acp_remote', builtin: false, permission_support: 'remote_policy' })]
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      Response.json(String(input) === '/api/v1/acp/agents' ? { items: agents } : { items: [], engines: [] }),
+    )
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <AgentManagerPanel />
+      </QueryClientProvider>,
+    )
+    for (const slug of ['weft-byok', 'node']) {
+      fireEvent.click(within(await screen.findByTestId(`agent-card-${slug}`)).getByRole('button', { name: '编辑' }))
+      const form = screen.getByRole('dialog')
+      expect(form, slug).not.toHaveTextContent('留空时使用 Weft 为它单独准备的文件夹')
+      fireEvent.click(within(form).getByRole('button', { name: '取消' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    }
   })
 })

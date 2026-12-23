@@ -652,7 +652,8 @@ func (s *Server) handleCollectionManage(ctx context.Context, rawArgs json.RawMes
 			QueryExpr: a.QueryExpr,
 		})
 	case "delete":
-		err, out = s.store.DeleteCollection(ctx, a.CollectionID, 0), map[string]string{"deleted": a.CollectionID}
+		_, err = s.store.DeleteCollectionWithUndo(ctx, a.CollectionID, 0, "mcp")
+		out = map[string]string{"deleted": a.CollectionID}
 	case "add_item":
 		if err = s.store.UpsertCollectionItem(ctx, domain.CollectionItem{CollectionID: a.CollectionID, AssetID: a.AssetID}); err == nil {
 			out, err = s.store.GetCollection(ctx, a.CollectionID)

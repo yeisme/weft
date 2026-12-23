@@ -3,6 +3,7 @@ package migrate_test
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,8 +31,8 @@ func TestMigrationsUpDown(t *testing.T) {
 	}
 
 	ver, err := migrate.Version(ctx, db)
-	if err != nil || ver != 17 {
-		t.Fatalf("Version = (%d, %v), want (17, nil)", ver, err)
+	if err != nil || ver != 18 {
+		t.Fatalf("Version = (%d, %v), want (18, nil)", ver, err)
 	}
 
 	expectedTables := []string{
@@ -60,6 +61,10 @@ func TestMigrationsUpDown(t *testing.T) {
 	var acpCnt int
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM acp_agents WHERE slug='weft-byok' AND builtin=1`).Scan(&acpCnt); err != nil || acpCnt != 1 {
 		t.Fatalf("expected builtin weft-byok agent, got %d err=%v", acpCnt, err)
+	}
+	var sandbox string
+	if err := db.QueryRowContext(ctx, `SELECT sandbox_mode FROM acp_agents WHERE id='agt_weft_byok'`).Scan(&sandbox); err != nil || sandbox != "workspace_write" {
+		t.Fatalf("fresh builtin sandbox_mode = (%q, %v), want workspace_write (migration 018)", sandbox, err)
 	}
 	var ruleCnt int
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM automation_rules WHERE builtin=1 AND enabled=0`).Scan(&ruleCnt); err != nil || ruleCnt != 3 {
@@ -307,5 +312,64 @@ func TestUpgrade007To008PreservesACPAgents(t *testing.T) {
 	var remNode, engID string
 	if err := db.QueryRowContext(ctx, `SELECT remote_node_id, engine_id FROM acp_agents WHERE id='agt_stdio_1'`).Scan(&remNode, &engID); err != nil || remNode != "" || engID != "" {
 		t.Fatalf("unexpected default remote columns: (%q, %q) err=%v", remNode, engID, err)
+	}
+}
+
+// 018 moves only the built-in agent off its seeded read_only, now that the mode is enforced.
+func TestMigration018BuiltinAgentPermission(t *testing.T) {
+	for seeded, want := range map[string]string{
+		"read_only":       "workspace_write",
+		"confirm_all":     "confirm_all",
+		"workspace_write": "workspace_write",
+	} {
+		t.Run(seeded, func(t *testing.T) {
+			ctx := context.Background()
+			db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "upgrade018.db")+"?_pragma=foreign_keys(ON)")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			upgradeTo(t, db, 17)
+			if _, err := db.ExecContext(ctx, `UPDATE acp_agents SET sandbox_mode=? WHERE id='agt_weft_byok'`, seeded); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.ExecContext(ctx, `INSERT INTO acp_agents(id,slug,name,kind,sandbox_mode,created_at,updated_at) VALUES
+				('agt_mine','mine','Mine','byok','read_only','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`); err != nil {
+				t.Fatal(err)
+			}
+			if err := migrate.Up(ctx, db); err != nil {
+				t.Fatal(err)
+			}
+			for id, expected := range map[string]string{"agt_weft_byok": want, "agt_mine": "read_only"} {
+				var got string
+				if err := db.QueryRowContext(ctx, `SELECT sandbox_mode FROM acp_agents WHERE id=?`, id).Scan(&got); err != nil || got != expected {
+					t.Fatalf("%s sandbox_mode = (%q, %v), want %q", id, got, err, expected)
+				}
+			}
+		})
+	}
+}
+
+// upgradeTo leaves db as an install at the given schema version would.
+func upgradeTo(t *testing.T, db *sql.DB, version int) {
+	t.Helper()
+	if _, err := db.Exec(`CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	for v := 1; v <= version; v++ {
+		files, err := filepath.Glob(fmt.Sprintf("migrations/%03d_*.up.sql", v))
+		if err != nil || len(files) != 1 {
+			t.Fatalf("migration %d: %v %v", v, files, err)
+		}
+		raw, err := os.ReadFile(files[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(string(raw)); err != nil {
+			t.Fatalf("exec %s: %v", files[0], err)
+		}
+		if _, err := db.Exec(`INSERT INTO schema_migrations(version, applied_at) VALUES (?, '2026-01-01T00:00:00Z')`, v); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

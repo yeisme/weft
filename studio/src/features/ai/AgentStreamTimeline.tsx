@@ -1,8 +1,10 @@
 import { useState } from 'react'
-import { AlertCircle, Check, ChevronDown, Circle, Wrench } from 'lucide-react'
+import { AlertCircle, Ban, Check, ChevronDown, Circle, Wrench, XCircle } from 'lucide-react'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { agentCopy } from '../../i18n/m15AgentCopy'
 import { useI18n } from '../../i18n'
+import { parseStepStatus } from '../../state/agentRunStore'
+import { RefusedPill } from './AgentRunTimeline'
 import type { StreamTurn } from './agentStream'
 
 export function AgentStepTimeline({ turn, inThread = false }: { turn: StreamTurn; inThread?: boolean }) {
@@ -40,19 +42,25 @@ export function AgentStepTimeline({ turn, inThread = false }: { turn: StreamTurn
         <ol className="space-y-1 border-l border-[var(--line)] pl-3">
           {turn.steps.map((step) => {
             if (step.kind === 'tool') {
-              const isErr = step.status === 'error'
+              // Stream and saved messages carry the daemon's own status text.
+              const status = parseStepStatus(step.status, 'ok')
+              const state = status === 'error' || status === 'denied' || status === 'cancelled' ? status : 'done'
               return (
                 <li
                   key={step.id}
                   data-testid={`agent-tool-step-${step.toolName || 'tool'}`}
-                  data-state={isErr ? 'error' : 'done'}
+                  data-state={state}
                   className="py-0.5"
                 >
                   <Disclosure
                     variant="ghost"
                     icon={
-                      isErr ? (
+                      state === 'error' ? (
                         <AlertCircle size={12} className="text-[var(--danger)]" />
+                      ) : state === 'denied' ? (
+                        <Ban size={12} className="text-[var(--ink-2)]" aria-hidden="true" />
+                      ) : state === 'cancelled' ? (
+                        <XCircle size={12} className="text-[var(--ink-3)]" />
                       ) : (
                         <Wrench size={11} className="text-[var(--signal)]" />
                       )
@@ -63,16 +71,22 @@ export function AgentStepTimeline({ turn, inThread = false }: { turn: StreamTurn
                       </span>
                     }
                     badge={
-                      typeof step.durationMs === 'number' ? (
-                        <span className="font-mono text-[9.5px] text-[var(--ink-3)] tabular-nums">
-                          {step.durationMs}ms
-                        </span>
-                      ) : undefined
+                      <>
+                        {state === 'denied' && <RefusedPill locale={locale} />}
+                        {typeof step.durationMs === 'number' && (
+                          <span className="font-mono text-[9.5px] text-[var(--ink-3)] tabular-nums">
+                            {step.durationMs}ms
+                          </span>
+                        )}
+                      </>
                     }
                     summaryClassName="!px-2 !py-1"
                     contentClassName="!px-2 !py-1.5"
                   >
-                    {step.outputPreview ? (
+                    {state === 'denied' ? (
+                      // What the daemon sends with a refusal is an internal note, so say it in our own words.
+                      <p className="text-[10.5px] leading-relaxed text-[var(--ink-2)]">{agentCopy(locale, 'refusedNote')}</p>
+                    ) : step.outputPreview ? (
                       <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all font-mono text-[10px] text-[var(--ink-3)]">
                         {step.outputPreview}
                       </pre>

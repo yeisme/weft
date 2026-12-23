@@ -4,7 +4,7 @@ import { agentTimeoutLabel } from './agentLabels'
 import { agentPromptLabel } from './agentPromptLabel'
 import { UNSAFE_NavigationContext } from 'react-router-dom'
 import {
-  AlertCircle, BookOpen, Check, CheckSquare, ChevronDown, FileText, Folder,
+  AlertCircle, Ban, BookOpen, Check, CheckSquare, ChevronDown, FileText, Folder,
   Image as ImageIcon, Layers, Loader2, RotateCcw, ShieldAlert, Sparkles, Square, Wrench, XCircle,
 } from 'lucide-react'
 import { formatActionError } from '../../api/errorMessage'
@@ -73,11 +73,21 @@ function formatStepDuration(ms?: number): string | null {
   return ms < 1000 ? `${Math.round(ms)}ms` : `${(ms / 1000).toFixed(1)}s`
 }
 
+/** Neutral on purpose: a refusal is the permission setting at work, not a failure of the agent. */
+export function RefusedPill({ locale }: { locale: StudioLocale }) {
+  return (
+    <span className="shrink-0 rounded-full border border-[var(--line)] bg-[var(--bg-surface)] px-1.5 py-px text-[9.5px] font-medium text-[var(--ink-2)]">
+      {agentCopy(locale, 'refused')}
+    </span>
+  )
+}
+
 function StepIcon({ status }: { status: AgentRunStepStatus }) {
   if (status === 'running') return <Loader2 className="h-3 w-3 shrink-0 text-[var(--signal)] motion-safe:animate-spin" aria-hidden="true" />
   if (status === 'ok') return <Check className="h-3 w-3 shrink-0 text-[var(--ok)]" aria-hidden="true" />
   if (status === 'error') return <AlertCircle className="h-3 w-3 shrink-0 text-[var(--danger)]" aria-hidden="true" />
   if (status === 'approval_required') return <ShieldAlert className="h-3 w-3 shrink-0 text-[var(--star)]" aria-hidden="true" />
+  if (status === 'denied') return <Ban className="h-3 w-3 shrink-0 text-[var(--ink-2)]" aria-hidden="true" />
   return <XCircle className="h-3 w-3 shrink-0 text-[var(--ink-3)]" aria-hidden="true" />
 }
 
@@ -93,7 +103,10 @@ function ArtifactIcon({ kind }: { kind: string }) {
 
 function StepRow({ step, locale }: { step: AgentRunStep; locale: StudioLocale }) {
   const [expanded, setExpanded] = useState(false)
-  const hasDetails = Boolean(step.argsSummary || step.resultPreview)
+  // What the daemon sends with a refusal is an internal note, so a refused row says it in our own words.
+  const refused = step.status === 'denied'
+  const preview = refused ? undefined : step.resultPreview
+  const hasDetails = refused || Boolean(step.argsSummary || preview)
   const duration = formatStepDuration(step.durationMs)
   const isZh = locale === 'zh-CN'
   const dataState = step.status === 'ok' ? 'done' : step.status
@@ -121,6 +134,7 @@ function StepRow({ step, locale }: { step: AgentRunStep; locale: StudioLocale })
             {isZh ? '待审批' : 'Approval'}
           </span>
         )}
+        {step.status === 'denied' && <RefusedPill locale={locale} />}
         {duration && <span className="shrink-0 font-mono text-[10px] text-[var(--ink-3)] tabular-nums">{duration}</span>}
         {hasDetails && <ChevronDown className={`h-3 w-3 shrink-0 text-[var(--ink-3)] transition-transform duration-[var(--dur-micro)] ${expanded ? 'rotate-180' : ''}`} />}
       </button>
@@ -129,9 +143,10 @@ function StepRow({ step, locale }: { step: AgentRunStep; locale: StudioLocale })
           {step.argsSummary && (
             <div className="break-words"><span className="text-[var(--ink-3)]">{isZh ? '参数：' : 'Args: '}</span><span>{step.argsSummary}</span></div>
           )}
-          {step.resultPreview && (
+          {refused && <p className="font-sans text-[10.5px] leading-relaxed">{agentCopy(locale, 'refusedNote')}</p>}
+          {preview && (
             <pre className="max-h-28 overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-chip)] bg-[var(--bg-surface)] p-1.5 text-[10px] text-[var(--ink-2)]">
-              {step.resultPreview}
+              {preview}
             </pre>
           )}
         </div>

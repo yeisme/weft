@@ -6,6 +6,8 @@ const BASE = '/api/v1'
 
 export type AcpAgentKind = 'byok' | 'acp_stdio' | 'headless_cli' | 'acp_remote'
 export type AcpSandboxMode = 'read_only' | 'workspace_write' | 'confirm_all'
+/** How far Weft can hold an agent to its sandbox mode. */
+export type AcpPermissionSupport = 'enforced' | 'on_request' | 'unsupported' | 'remote_policy'
 export type AgentSessionStatus = 'idle' | 'running' | 'completed' | 'failed' | 'cancelled'
 
 export interface AcpAgentDTO {
@@ -21,6 +23,8 @@ export interface AcpAgentDTO {
   provider_id?: string
   model?: string
   sandbox_mode: AcpSandboxMode
+  /** Absent from daemons that predate permission enforcement. */
+  permission_support?: AcpPermissionSupport
   max_concurrency: number
   timeout_sec: number
   allowed_dirs?: string[]

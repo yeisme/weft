@@ -113,6 +113,8 @@ GET /api/v1/changes?limit=40
 
 每条 `change_log` 记录保存变更前后的状态、操作者、摘要和影响数量，以及 `undone` 标记。撤销会恢复变更前的状态，包括把被删除的素材找回来，并标记该记录已撤销。重做重新写入变更后的状态并清除标记。自动化规则写入的标签变更会记为 `engine:<slug>`，同样可以撤销。项目文档的修改不走这一层，由下面的「历史版本」负责。
 
+删除文件夹或智能文件夹也会记入 `change_log`，`DELETE /api/v1/vault/collections/{id}` 返回 `{"deleted": "<id>", "change_id": "<id>"}`。撤销用原来的 ID、名称、类型、查询条件、图标、颜色和创建时间重建它，所以它回到列表里原来的位置。原上级文件夹还在就放回其中，否则放到根目录。成员按原顺序放回，回收站里的素材仍算成员，已永久删除的素材会跳过。删除时上移的子文件夹，仍停在上移位置的会移回来，之后挪走的保持现状。同一 ID 的文件夹已经存在时，撤销返回 `REVISION_CONFLICT`，什么也不写入。重做会再次删除，并按当时的内容更新撤销快照，再次撤销能找回重做删掉的内容。这类记录的 `restored_count` 包含文件夹本身。用 HTTP 接口或 `weft_history_undo` 撤销、重做后，文件夹索引会一并刷新。
+
 ## 回收站
 
 删除素材是软删除：素材设置 `deleted_at`，从素材库、搜索和音乐库里消失，但仍保存在 vault 里。顶栏「操作历史」面板的第二个标签「回收站 (N)」列出这些素材，显示删除时间和「剩余 N 天」，保留期为 30 天。每一项可以「还原」，也可以「永久删除」，永久删除需要再点一次「确认删除」。
@@ -122,6 +124,8 @@ GET /api/v1/changes?limit=40
 | `GET /api/v1/vault/trash` | 返回 `{items, total}`，每项含 `deleted_at` 和 `retention_days_left` |
 | `POST /api/v1/vault/trash:restore` | 请求 `{"asset_ids": [...]}`，返回 `{restored_ids, restored_count}` |
 | `DELETE /api/v1/vault/trash/{id}` | 永久删除一个已在回收站的素材，返回 `{"deleted": "<id>"}` |
+
+永久删除会同时把素材从所在的文件夹里移除。被渲染证据记录为输出的素材不能永久删除，接口返回 409 `EVIDENCE_IMMUTABLE`，什么也不改。
 
 命令行：
 

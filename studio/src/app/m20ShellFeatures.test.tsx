@@ -16,6 +16,7 @@ import { AgentThreadBubble } from '../features/ai/AgentThreadBubble'
 import { ContextBudgetMeter, estimateContextTokens } from '../features/ai/ContextBudgetMeter'
 import { extractFencedBlocks } from '../features/ai/replyBlockExtractor'
 import { PackAuditRing } from '../features/monetize/PackAuditRing'
+import { setStudioLocale } from '../i18n'
 import { LocalCacheDiagnosticsPanel } from '../features/sync/LocalCacheDiagnosticsPanel'
 import { useAudioPlayerStore } from '../state/audioPlayerStore'
 import { useUIStore } from '../state/ui'
@@ -149,6 +150,39 @@ describe('M20 Lane 4 Shell, Music, AI, Monetize & Sync features', () => {
     expect(screen.getByText('Rename Note')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('history-quick-undo'))
     await waitFor(() => expect(undoFn).toHaveBeenCalledTimes(1))
+  })
+
+  it('shows server-side folder deletions in Chinese and keeps each name exactly as sent', async () => {
+    const rows = [
+      ['Deleted folder 瑞士  海报 「v2」 $1', '删除文件夹「瑞士  海报 「v2」 $1」'],
+      ['Deleted smart folder 高分 / 本周', '删除智能文件夹「高分 / 本周」'],
+      ['Deleted folder folder X', '删除文件夹「folder X」'],
+      ['Deleted folder smart folder', '删除文件夹「smart folder」'],
+      ['Deleted 3 assets', '移入回收站 3 项资产'],
+    ]
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      Response.json({
+        items: String(input).startsWith('/api/v1/changes')
+          ? rows.map(([summary], index) => ({ id: `chg_${index}`, actor: 'user', summary, affected_count: 1, undone: false, created_at: '' }))
+          : [],
+      }),
+    )
+    setStudioLocale('zh-CN')
+    render(
+      <QueryClientProvider client={makeQc()}>
+        <UndoHistoryPopover />
+      </QueryClientProvider>,
+    )
+    fireEvent.click(screen.getByTestId('undo-history-trigger'))
+    await screen.findByTestId('undo-server-item-chg_0')
+    const textOf = (index: number) => screen.getByTestId(`undo-server-item-chg_${index}`).textContent
+    rows.forEach(([, chinese], index) => expect(textOf(index)).toContain(chinese))
+
+    // English keeps the daemon's own wording.
+    act(() => setStudioLocale('en'))
+    rows.forEach(([summary], index) => expect(textOf(index)).toContain(summary))
+    act(() => setStudioLocale('zh-CN'))
+    fetchSpy.mockRestore()
   })
 
   it('#50 ToastInboxPopover logs toasts, marks read on open, and clears all', () => {

@@ -13,7 +13,7 @@ Every configured agent lives in SQLite table `acp_agents` (Migration `006_m10_ac
 | `headless_cli` | Local CLI subprocess with normalized stdout streaming (`claude`, `codex`, `agy` or generic line-stream template) | Running local coding/research CLIs in sync or background headless jobs |
 | `acp_remote` | Paired `lares-node` / `yeisme-agent` worker over `acp.remote.v1` (`wss` / `https_sse`) with 14-rule RE2 scrubbing and R0–R4 gating | Offloading non-AGY engines (`claude-acp`, `codex-acp`, `pi-acp`, `opencode-acp`, `mcp-native`) to paired hosts (`agy-acp` is hard-blocked; see [Remote ACP](remote-acp.md)) |
 
-All four kinds normalize incremental output into `StreamChunk{kind, content, metadata}` (`kind` in `text`, `tool`, `proposal`, `status`) and publish `agent.chunk` and `agent.status` events over `GET /api/v1/events`.
+All four kinds normalize incremental output into `StreamChunk{kind, content, metadata}` (`kind` such as `text`, `tool_start`, `tool`, `proposal` and `status`) and publish `agent.chunk` and `agent.status` events over `GET /api/v1/events`.
 
 In Studio (`v1.4.0`), `AgentThreadView` embeds `AgentSessionBar` (opaque popover session switcher, New Session and Delete Session) plus a 1-click **Save to Canvas** button on every assistant message bubble (creating an undoable sticky `note` on board `default`). `FloatingAgentBar` adds direct `/canvas` (instant sticky note + undo) and `/research` (opens `QuickCreateModal('url')` or prefills research prompt) slash commands.
 
@@ -27,11 +27,53 @@ Each agent record enforces five runtime guardrails:
 
 | Field | Allowed values / default | Enforcement |
 | --- | --- | --- |
-| `sandbox_mode` | `read_only` (default), `workspace_write`, `confirm_all` | Controls whether an agent may request workspace writes or must prompt on every action. Vault database changes always pass through Approve-Before-Apply diff proposals rather than silent writes. |
+| `sandbox_mode` | `read_only` (default), `workspace_write`, `confirm_all` | What the agent may change. See [Permissions](#permissions). |
 | `max_concurrency` | Integer `1..8` (default `2`) | Per-agent semaphore limiting simultaneous subprocesses or runs. |
 | `timeout_sec` | Integer seconds (default `120`) | Hard deadline per run. Unix subprocesses launch in their own process group (`Setpgid`) so timeout or `:cancel` terminates child trees cleanly. |
-| `allowed_dirs_json` | JSON array of permitted roots | Requested `workdir` must fall within `allowed_dirs` or the active Vault data directory. |
+| `allowed_dirs_json` | JSON array of permitted roots | A configured `workdir` must fall within `allowed_dirs` or the active Vault data directory. See [Where an external agent runs](#where-an-external-agent-runs). |
 | `env_allowlist_json` | JSON array of variable names | Subprocesses receive only minimal `PATH`, `HOME` and `LANG` plus explicitly allowlisted keys. Unlisted host secrets and BYOK credential files are never inherited. |
+
+### Permissions
+
+`sandbox_mode` is applied to every prompt and every single completion (translation, research, automation). `GET /api/v1/acp/agents` reports how far Weft can hold each agent to it as `permission_support`.
+
+| Agent | `read_only` | `confirm_all` | `workspace_write` | `permission_support` |
+| --- | --- | --- | --- | --- |
+| Built-in (`byok`) | Writes are refused with `blocked_read_only`; reads run | Writes become proposals | Writes run | `enforced` |
+| `claude` | `--permission-mode dontAsk --tools=Read,Glob,Grep,WebFetch,WebSearch --disallowedTools=mcp__*` | Same as `read_only` | `--permission-mode acceptEdits` | `enforced` |
+| `codex` | `--sandbox read-only` | Same as `read_only` | `--sandbox workspace-write` | `enforced` |
+| `agy` | `--settings` with deny rules for `write_file(*)`, `command(*)`, `execute_url(*)` and `mcp(*)` | Same as `read_only` | `--mode accept-edits` | `enforced` |
+| Any other headless CLI, `gemini` included | Arguments unchanged | Unchanged | Unchanged | `unsupported` |
+| `acp_stdio` | Requests that change something are rejected | Same as `read_only` | Allowed once | `on_request` |
+| `acp_remote` | The paired node applies its own R0–R4 policy | Same | Same | `remote_policy` |
+
+- A headless CLI cannot stop to ask in print mode, so `confirm_all` runs it read-only.
+- The setting wins over the agent's own arguments. These are removed first, as `--flag value` or `--flag=value`; everything after `--` is left alone.
+  - `claude`: `--permission-mode`, `--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`, and under read-only `--tools` with all of its values.
+  - `codex`: `-s`, `--sandbox`, `--full-auto`, `--dangerously-bypass-approvals-and-sandbox`, `--yolo`, and a `-c` / `--config` override of `sandbox_mode`. Weft's options follow `exec`, which is added if missing.
+  - `agy`: `--mode`, `--dangerously-skip-permissions`, and under read-only `--settings`, in one-dash spellings too.
+- Weft never adds a flag that bypasses permissions or sandboxing.
+- For the built-in agent, a write is a native tool action that changes data, or an external MCP tool without `readOnlyHint`.
+- A queued prompt runs under the setting in force when it starts.
+- The built-in agent is `workspace_write` after migration `018_builtin_agent_permission`, which also moves an existing built-in agent off `read_only`. Other agents keep their value.
+
+### Where an external agent runs
+
+Without a `workdir`, an `acp_stdio` or `headless_cli` agent runs in `<data>/agents/<agent id>`, created on demand with mode `0700`. This covers prompts, single completions, health checks and model listing, so these processes do not start beside the vault database, the login token or the provider keys. A configured `workdir` is validated as described above. `codex` refuses to start outside a Git repository, so in Weft's own folder, and only there, it also gets `--skip-git-repo-check`; the sandbox is unaffected.
+
+### ACP requests and tool steps
+
+- A message with `method` and `id` is a request, with `method` alone a notification, and without `method` a response. Request IDs may be strings or numbers and are echoed unchanged. A request Weft does not implement is answered with JSON-RPC error `-32601`.
+- In `session/request_permission`, the kinds `read`, `search`, `think` and `fetch` change nothing. Every other kind, and a request without a kind, does.
+- Allowing picks the `allow_once` option; without one the request is rejected, and `allow_always` is never chosen. Rejecting picks `reject_once`, then `reject_always`, and otherwise answers `cancelled`.
+- `tool_call`, `tool_call_update` and the permission request with the same `toolCallId` are one step: `tool_start` while it runs, then one `tool` event with `ok`, `error` or `denied`. A refused call stays `denied` whatever the agent reports later. A call still running when the turn ends takes the turn's outcome. The steps are saved with a successful reply.
+- Reply text comes from `agent_message_chunk` (or an update that names no type). Thoughts and echoed user messages are left out.
+
+### Headless CLI replies
+
+- `claude` needs `--verbose` for `-p` with `stream-json`. Weft adds it when it is missing, so agents registered without it work.
+- Each `claude` assistant message and each `codex` `agent_message` item is a paragraph of its own, separated by a blank line in the stream and in the saved reply. Partial `content_block_delta` text is joined as it comes.
+- The `claude` `result` line repeats the last message, so it is used only when no assistant text came before it. Other `codex` items (reasoning, commands, errors) and `claude` `system` events are not reply text.
 
 ### Model selection and history sharing
 
@@ -52,7 +94,7 @@ Set provider credentials and endpoint in **AI & Connections**. Studio lists a pr
 | `POST /api/v1/agent/providers:models` | List model IDs for a provider that is not saved yet, or whose endpoint or key changed in a form. Body: `{"provider_id"}` or `{"kind","base_url?","api_key?"}`. The key is never stored or echoed. |
 | `POST /api/v1/acp/sessions/{id}:preview` | Check history sharing locally without submitting a turn. |
 | `POST /api/v1/acp/sessions/{id}:prompt` | Submit a prompt with optional `agent_id`, `provider_id`, `model`, `history_token` and `async`. Track the returned `run_id` and `turn_id`. |
-| `GET /api/v1/acp/agents` | List registered agents (`items`) plus local CLI discovery (`discovered`). |
+| `GET /api/v1/acp/agents` | List registered agents (`items`, each with `permission_support`) plus local CLI discovery (`discovered`). |
 | `POST /api/v1/acp/agents` | Register an `acp_stdio`, `headless_cli` or `byok` agent. |
 | `PATCH /api/v1/acp/agents/{id}` | Update provider, model, command, args, sandbox mode, concurrency, timeout, `allowed_dirs`, `env_allowlist` or `enabled`. |
 | `DELETE /api/v1/acp/agents/{id}` | Remove a custom agent (built-in `weft-byok` is protected). |

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
@@ -25,6 +26,9 @@ type StreamChunk struct {
 	DurationMS    int64                          `json:"duration_ms,omitempty"`
 	Artifacts     []apitypes.AgentRunArtifactDTO `json:"artifacts,omitempty"`
 	Metadata      map[string]any                 `json:"metadata,omitempty"`
+
+	toolCall bool         // an ACP report on a tool call, folded into one step per ID
+	line     headlessLine // what a headless CLI line held
 }
 
 // RPCRequest is a JSON-RPC 2.0 request or notification frame.
@@ -49,13 +53,23 @@ func (e *RPCError) Error() string {
 	return e.Message
 }
 
-// RPCFrame parses either a response (has ID) or notification (has Method) from an ACP peer.
+// RPCFrame parses any message from an ACP peer. With Method and ID it is a request, with Method
+// alone a notification, and without Method a response. ID stays raw: a peer may use strings, and a
+// reply has to echo exactly what it sent.
 type RPCFrame struct {
 	JSONRPC string          `json:"jsonrpc"`
-	ID      *int64          `json:"id,omitempty"`
+	ID      json.RawMessage `json:"id,omitempty"`
 	Method  string          `json:"method,omitempty"`
 	Params  json.RawMessage `json:"params,omitempty"`
 	Result  json.RawMessage `json:"result,omitempty"`
+	Error   *RPCError       `json:"error,omitempty"`
+}
+
+// rpcReply answers a peer request.
+type rpcReply struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id"`
+	Result  any             `json:"result,omitempty"`
 	Error   *RPCError       `json:"error,omitempty"`
 }
 
@@ -70,20 +84,18 @@ func ParseSessionUpdate(params json.RawMessage) (StreamChunk, bool) {
 	}
 	// Standard ACP shape: { sessionId, update: { sessionUpdate, content: { type, text }, title, toolCallId } }
 	if upd, ok := payload["update"].(map[string]any); ok {
-		updType, _ := upd["sessionUpdate"].(string)
-		if text := extractAnyText(upd["content"]); text != "" {
-			kind := "text"
-			if strings.Contains(updType, "tool") {
-				kind = "tool"
+		switch updType, _ := upd["sessionUpdate"].(string); updType {
+		case "agent_message_chunk":
+			text := extractAnyText(upd["content"])
+			return StreamChunk{Kind: "text", Content: text}, text != ""
+		case "tool_call", "tool_call_update":
+			return parseToolCall(upd, updType)
+		case "": // a peer that names no update type: take the text it sends
+			if text := firstNonEmpty(extractAnyText(upd["content"]), extractAnyText(upd["text"])); text != "" {
+				return StreamChunk{Kind: "text", Content: text}, true
 			}
-			toolName, _ := upd["title"].(string)
-			return StreamChunk{Kind: kind, Content: text, ToolName: toolName}, true
-		}
-		if title, _ := upd["title"].(string); title != "" && strings.Contains(updType, "tool") {
-			return StreamChunk{Kind: "tool", ToolName: title, Content: title}, true
-		}
-		if text, _ := upd["text"].(string); text != "" {
-			return StreamChunk{Kind: "text", Content: text}, true
+		default: // thoughts, the echoed prompt, plans and modes are not reply text
+			return StreamChunk{}, false
 		}
 	}
 	// Compact shape: { kind, text | delta | content, tool_name }
@@ -98,6 +110,56 @@ func ParseSessionUpdate(params json.RawMessage) (StreamChunk, bool) {
 		}
 	}
 	return StreamChunk{}, false
+}
+
+// parseToolCall reads an ACP tool_call or tool_call_update. An update carries only what changed, so
+// without a status it leaves the call as it was; a new call without one is running.
+func parseToolCall(upd map[string]any, updType string) (StreamChunk, bool) {
+	str := func(key string) string {
+		s, _ := upd[key].(string)
+		return s
+	}
+	kind, status := "tool_start", ""
+	switch str("status") {
+	case "pending", "in_progress":
+		status = toolStatusRunning
+	case "completed":
+		kind, status = "tool", "ok"
+	case "failed":
+		kind, status = "tool", "error"
+	default:
+		if updType == "tool_call" {
+			status = toolStatusRunning
+		}
+	}
+	id, title := str("toolCallId"), probeText(str("title"), 120)
+	output := truncateRunes(domain.RedactSensitiveText(toolOutput(upd["content"])), 360)
+	if id == "" && title == "" && output == "" {
+		return StreamChunk{}, false
+	}
+	return StreamChunk{
+		Kind: kind, toolCall: true, StepID: id, ToolName: title, StepLabel: title,
+		ArgsSummary: probeText(str("kind"), 32), Status: status, Content: output, ResultPreview: output,
+	}, true
+}
+
+// toolOutput gathers the text of a tool call's content, which ACP wraps as
+// {type: "content", content: {type: "text", text}}.
+func toolOutput(content any) string {
+	items, ok := content.([]any)
+	if !ok {
+		return extractAnyText(content)
+	}
+	var b strings.Builder
+	for _, item := range items {
+		if m, ok := item.(map[string]any); ok {
+			if inner, ok := m["content"].(map[string]any); ok {
+				item = inner
+			}
+		}
+		b.WriteString(extractAnyText(item))
+	}
+	return b.String()
 }
 
 func extractAnyText(v any) string {

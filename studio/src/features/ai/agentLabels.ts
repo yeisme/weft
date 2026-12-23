@@ -83,17 +83,27 @@ export function agentKindTag(kind: string): 'BYOK' | 'ACP' | 'CLI' {
   return kind === 'acp_stdio' || kind === 'acp_remote' ? 'ACP' : 'CLI'
 }
 
-export function formatSandboxMode(mode: string, t: TranslatorFn): string {
-  switch (mode) {
-    case 'read_only':
-      return t('agentMgr.sandboxReadOnly')
-    case 'workspace_write':
-      return t('agentMgr.sandboxWorkspaceWrite')
-    case 'confirm_all':
-      return t('agentMgr.sandboxConfirmAll')
-    default:
-      return t('agentMgr.sandboxReadOnly')
-  }
+/**
+ * The word for an agent's permission state. The session bar and the agent list both use it, so they cannot
+ * drift apart. Where the setting has no effect it names that instead: a mode would promise what Weft cannot keep.
+ */
+export function permissionLabelKey(
+  mode: AcpAgentDTO['sandbox_mode'],
+  support: AcpAgentDTO['permission_support'],
+): TranslationKey {
+  if (support === 'unsupported') return 'permission.uncontrolled'
+  if (support === 'remote_policy') return 'permission.remote'
+  if (mode === 'confirm_all') return 'permission.review'
+  if (mode === 'workspace_write') return 'permission.collab'
+  return 'permission.readOnly'
+}
+
+/** The one-line caveat for a setting Weft does not enforce itself; nothing for `enforced`. */
+export function permissionNoteKey(support: AcpAgentDTO['permission_support']): TranslationKey | undefined {
+  if (support === 'on_request') return 'permission.onRequest'
+  if (support === 'unsupported') return 'permission.unsupported'
+  if (support === 'remote_policy') return 'permission.remotePolicy'
+  return undefined
 }
 
 export function formatAgentStatus(status: string, t: TranslatorFn): string {

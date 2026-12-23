@@ -145,11 +145,7 @@ func (m *Manager) runBYOKToolLoop(ctx context.Context, ps []store.ProviderRecord
 		return "", false, nil, nil, keyErr
 	}
 
-	reviewCtx := ctx
-	collectProposals := func() []domain.AgentProposal { return nil }
-	if approvalMode == ApprovalModeReview {
-		reviewCtx, collectProposals = WithReviewApprovalCollector(ctx)
-	}
+	reviewCtx, collectProposals := gateContext(ctx, approvalMode)
 	schemas := m.tools.ListTools()
 	switch provider.Kind {
 	case "anthropic":
@@ -527,12 +523,9 @@ func (m *Manager) runNativeToolOrchestrator(
 	var calls []domain.AgentToolCall
 	var proposals []domain.AgentProposal
 	var b strings.Builder
+	blocked := false
 
-	toolCtx := ctx
-	collectIntercepted := func() []domain.AgentProposal { return nil }
-	if approvalMode == ApprovalModeReview {
-		toolCtx, collectIntercepted = WithReviewApprovalCollector(ctx)
-	}
+	toolCtx, collectIntercepted := gateContext(ctx, approvalMode)
 
 	callTool := func(name string, args map[string]any) (map[string]any, string, bool) {
 		if toolCtx.Err() != nil {
@@ -543,8 +536,11 @@ func (m *Manager) runNativeToolOrchestrator(
 		calls = append(calls, rec)
 		var parsed map[string]any
 		_ = json.Unmarshal([]byte(out), &parsed)
+		blocked = blocked || rec.Status == toolStatusDenied
 		return parsed, out, rec.Status == "error"
 	}
+	// A refused write is not a result: the reply must not say it happened.
+	refused := func(data map[string]any) bool { return data["status"] == StatusBlockedReadOnly }
 
 	handledFocus := false
 
@@ -580,7 +576,7 @@ func (m *Manager) runNativeToolOrchestrator(
 					"screen_id":         sid,
 					"apply_queued_pins": len(queuedPins) > 0,
 				})
-				if !fixErr && fixData != nil {
+				if !fixErr && fixData != nil && !refused(fixData) {
 					if st, _ := fixData["status"].(string); st == "queued_for_approval" {
 						proposals = append(proposals, collectIntercepted()...)
 						if isZH {
@@ -783,7 +779,7 @@ func (m *Manager) runNativeToolOrchestrator(
 				"append_md":  appendText,
 				"reason":     "agent_native_edit",
 			})
-			if !patchErr && patchRes != nil {
+			if !patchErr && patchRes != nil && !refused(patchRes) {
 				if st, _ := patchRes["status"].(string); st == "queued_for_approval" {
 					if isZH {
 						b.WriteString(fmt.Sprintf("### 已生成项目文档「%s」的修改提案\n\n请在下方审阅并确认应用。\n\n", proj.Title))
@@ -948,7 +944,7 @@ func (m *Manager) runNativeToolOrchestrator(
 			"kind":   "folder",
 			"name":   folderName,
 		})
-		if !colErr && colData != nil {
+		if !colErr && colData != nil && !refused(colData) {
 			if b.Len() > 0 {
 				b.WriteString("\n")
 			}
@@ -989,7 +985,7 @@ func (m *Manager) runNativeToolOrchestrator(
 			args["project_id"] = proj.ID
 		}
 		tkData, _, tkErr := callTool("weft_task_manage", args)
-		if !tkErr && tkData != nil {
+		if !tkErr && tkData != nil && !refused(tkData) {
 			if b.Len() > 0 {
 				b.WriteString("\n")
 			}
@@ -1030,7 +1026,7 @@ func (m *Manager) runNativeToolOrchestrator(
 			"device_type": "desktop",
 			"locale":      locale,
 		})
-		if !pErr && protoData != nil {
+		if !pErr && protoData != nil && !refused(protoData) {
 			if b.Len() > 0 {
 				b.WriteString("\n")
 			}
@@ -1084,6 +1080,16 @@ func (m *Manager) runNativeToolOrchestrator(
 
 	if intercepted := collectIntercepted(); len(intercepted) > 0 {
 		proposals = append(intercepted, proposals...)
+	}
+	if blocked {
+		if b.Len() > 0 {
+			b.WriteString("\n")
+		}
+		if isZH {
+			b.WriteString("> 当前 Agent 为只读模式，改动没有执行。需要改动时，请把它切换为「审阅」或「协作」。\n")
+		} else {
+			b.WriteString("> This agent is read-only, so nothing was changed. Switch it to Review or Collaborate to make changes.\n")
+		}
 	}
 
 	if b.Len() == 0 {

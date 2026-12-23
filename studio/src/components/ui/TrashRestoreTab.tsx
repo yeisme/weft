@@ -52,6 +52,11 @@ export function formatAge(iso: string, now = Date.now(), locale = 'en'): string 
 
 function localizeServerSummary(summary: string, locale: string): string {
   if (locale !== 'zh-CN') return summary
+  // A folder name is everything after the prefix, kept as sent: it may hold spaces, quotes or the word "folder".
+  const smart = /^Deleted smart folder (.*)$/s.exec(summary)
+  if (smart) return `删除智能文件夹「${smart[1]}」`
+  const folder = /^Deleted folder (.*)$/s.exec(summary)
+  if (folder) return `删除文件夹「${folder[1]}」`
   const del = /^Deleted\s+(\d+)\s+assets?$/i.exec(summary.trim())
   if (del) return `移入回收站 ${del[1]} 项资产`
   const upd = /^Updated\s+(\d+)\s+assets?$/i.exec(summary.trim())
@@ -67,6 +72,7 @@ export function invalidateLibraryQueries(qc: QueryClient): void {
     historyQueryKeys.trash,
     historyQueryKeys.changes,
     queryKeys.vaultAssetsAll,
+    queryKeys.vaultCollectionsAll,
     queryKeys.vaultFacets,
     queryKeys.tags,
     queryKeys.insights,

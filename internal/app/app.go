@@ -600,7 +600,7 @@ func NewLocalMCPServerWithToolset(b *LocalBundle, allowWrite bool, allowIngestDi
 		Skills:          b.Skills,
 		AllowWrite:      allowWrite,
 		AllowIngestDirs: allowIngestDirs,
-		DataDir:         b.Paths.DataDir,
+		DataDir:         b.Vault.CAS().Root(), // the vault, where the pictures are
 		Toolset:         toolset,
 		Telemetry: func(ctx context.Context, name, status string, elapsed time.Duration) {
 			_ = b.Vault.Store().RecordTelemetry(ctx, domain.TelemetryEvent{Kind: "mcp_call", Name: name, Status: status, DurationMS: elapsed.Milliseconds()})

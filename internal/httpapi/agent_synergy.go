@@ -50,9 +50,13 @@ func (b mcpToolBridge) ListTools() []acp.ToolSchema {
 }
 
 func (b mcpToolBridge) CallTool(ctx context.Context, name string, rawArgs json.RawMessage) (string, bool) {
+	readOnly := acp.ApprovalModeFromContext(ctx) == acp.ApprovalModeReadOnly
 	if serverID, toolName, isExt := mcpclient.ParsePrefixedToolName(name); isExt {
 		if b.srv.mcpClients == nil {
 			return `{"error":{"message":"external MCP client manager unavailable"}}`, true
+		}
+		if readOnly && !b.srv.mcpClients.IsToolReadOnly(name) {
+			return acp.BlockedReadOnlyResult(name), false
 		}
 		if acp.ApprovalModeFromContext(ctx) == acp.ApprovalModeReview && !b.srv.mcpClients.IsToolReadOnly(name) {
 			var argsObj map[string]any
@@ -86,6 +90,9 @@ func (b mcpToolBridge) CallTool(ctx context.Context, name string, rawArgs json.R
 			return string(out), false
 		}
 		return b.srv.mcpClients.CallPrefixedTool(ctx, name, rawArgs)
+	}
+	if readOnly && mcpserver.RequiresWrite(name, rawArgs) {
+		return acp.BlockedReadOnlyResult(name), false
 	}
 	if acp.ApprovalModeFromContext(ctx) == acp.ApprovalModeReview && mcpserver.RequiresWrite(name, rawArgs) {
 		if prop, ok := buildInterceptedWriteProposal(name, rawArgs); ok {

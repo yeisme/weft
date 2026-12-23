@@ -25,7 +25,12 @@ func (s *Server) handleRedoChanges(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.syncIndexAssets(r.Context(), st, restoredIDs)
+	if s.index != nil {
+		s.index.SyncCollections(r.Context(), st)
+	}
+	s.invalidateCacheDomains(vaultWideMutationDomains...)
 	s.publishEvent(r.Context(), domain.EventCreatorChange, map[string]any{"redone_change_id": redoneID})
+	s.publishEvent(r.Context(), domain.EventVaultCollection, map[string]string{"op": "redo", "change_id": redoneID})
 	WriteJSON(w, http.StatusOK, apitypes.ChangesRedoResponse{
 		ChangeID:      redoneID,
 		RestoredCount: len(restoredIDs),
@@ -80,11 +85,18 @@ func (s *Server) handlePurgeTrashItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	if err := st.PurgeTrashItem(r.Context(), id); err != nil {
+	folderIDs, err := st.PurgeTrashItem(r.Context(), id)
+	if err != nil {
 		WriteError(w, err)
 		return
 	}
+	if len(folderIDs) > 0 && s.index != nil {
+		s.index.SyncCollections(r.Context(), st)
+	}
 	s.invalidateCacheDomains(assetMutationDomains...)
+	for _, folderID := range folderIDs {
+		s.publishEvent(r.Context(), domain.EventVaultCollection, map[string]string{"op": "item_removed", "id": folderID})
+	}
 	WriteJSON(w, http.StatusOK, map[string]string{"deleted": id})
 }
 

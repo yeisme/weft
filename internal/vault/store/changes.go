@@ -192,6 +192,12 @@ func (s *Store) UndoChange(ctx context.Context, changeID string) (string, []stri
 			if applyErr != nil {
 				return applyErr
 			}
+		} else if entityKind == entityKindCollection {
+			var applyErr error
+			restoredIDs, applyErr = undoCollectionChangeTx(ctx, conn, payload, now)
+			if applyErr != nil {
+				return applyErr
+			}
 		} else {
 			var snaps []domain.AssetUndoSnapshot
 			if err := json.Unmarshal([]byte(payload), &snaps); err != nil {
@@ -237,6 +243,12 @@ func (s *Store) RedoChange(ctx context.Context, changeID string) (string, []stri
 			}
 			var applyErr error
 			restoredIDs, applyErr = applyRegionSnapshotsTx(ctx, conn, snaps, now)
+			if applyErr != nil {
+				return applyErr
+			}
+		} else if entityKind == entityKindCollection {
+			var applyErr error
+			restoredIDs, applyErr = redoCollectionChangeTx(ctx, conn, redoneID, payload)
 			if applyErr != nil {
 				return applyErr
 			}

@@ -14,6 +14,8 @@ const en = {
   queued: 'Queued follow-ups ({count})',
   proposalPending: 'The proposal is still being saved. Try again shortly.',
   cancelled: 'Generation stopped',
+  refused: 'Refused',
+  refusedNote: 'Not allowed by the permission setting, so it was not run',
   failed: 'Generation failed',
 }
 
@@ -31,6 +33,8 @@ const zhCN: Record<keyof typeof en, string> = {
   queued: '已排队追问（{count} 条）',
   proposalPending: '建议正在保存，请稍后再试。',
   cancelled: '已停止生成',
+  refused: '已拒绝',
+  refusedNote: '权限设置不允许，没有执行',
   failed: '生成失败',
 }
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased · Drawer cabinet, batch 0: nothing gets lost, permissions hold
+
+- **Folders come back whole.** Undoing a folder deletion restores the same folder: its ID, place in the list, colour, members in order (trashed ones included) and the subfolders the deletion had moved up. A subfolder you have moved since stays where you put it. It works from the toast, `⌘Z`, History, `POST /api/v1/changes:undo` and the MCP history tool; `DELETE /api/v1/vault/collections/{id}` now returns `change_id`. Dropping assets on a folder can be undone too, and removes only what the drop added.
+- **A read-only agent is read-only.** The setting used to be ignored by command-line and ACP agents, and by the built-in agent in read-only mode. Now the built-in agent refuses its writing tools, `codex` runs in its read-only sandbox, and `claude` and `agy` start without any tool that can write, run a command or call an MCP server, whatever their own settings allow. Each was checked with the real tool and a prompt that insisted on writing. **An agent you left on read-only stops writing**; the built-in agent that ships with Weft moves to "Collaborate", which is how it has behaved so far (migration 018).
+- **Honest labels.** The session bar shows Read-only, Review or Collaborate, and says Uncontrolled for a command-line tool Weft cannot hold to the setting. Agent settings use the same words. A refused step reads "Refused" in the timeline instead of carrying a check mark. On a phone the agent card keeps its name and permission readable, with the buttons below.
+- **External agents moved out of the data directory.** Without a working directory they used to run beside the database, the login token and the provider keys. Each now gets a folder of its own, `${WEFT_DATA}/agents/<agent id>`.
+- **Discovered agents start.** The Claude Code and Codex agents that Weft offers to add failed on their first prompt; both now start with their default arguments, and Claude's answer is no longer repeated.
+- **ACP agents that ask for permission no longer break the turn.** Requests, responses and notifications are told apart, permission requests are answered from the agent's setting, and anything Weft does not implement gets a proper error instead of silence. One tool call is one step in the timeline, and an agent's thoughts are not mixed into its reply.
+- **The built-in agent can see pictures.** An attached image never reached the model because Weft looked for it in the wrong folder. `weft mcp serve` had the same fault and now returns pictures too.
+- **The paged reader does what it says.** The cover opens on click, tap or `Enter`; `←` / `→` turn pages and move to the next asset only at the first or last page; the hint now says that Space closes. Arrow keys typed in the Agent composer beside an open document move the caret again. The composer also stopped pulling the caret back when an arrow key follows quickly after typing.
+- Deleting an asset forever works while a folder still holds it (it answered 500). A task is no longer advanced, about once in a hundred runs, by an older dispatch.
+
 ## Unreleased · Agent results and paper surfaces
 
 - Studio, the desktop capsule and the share reader now use the same five paper palettes. Related rows share one bound sheet. Independent assets and tasks keep their own cards.

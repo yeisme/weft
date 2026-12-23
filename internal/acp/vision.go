@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/platform"
 )
 
 // VisionImage holds a bounded, MIME-validated base64 image ready for multimodal LLM APIs.
@@ -31,6 +32,8 @@ func loadVisionImages(dataDir string, assets []domain.Asset) []VisionImage {
 	if strings.TrimSpace(dataDir) == "" || len(assets) == 0 {
 		return nil
 	}
+	// dataDir is Weft's data directory; the blobs are in the vault inside it.
+	objectsDir := platform.ResolvePathsFor(dataDir).ObjectsDir
 	var out []VisionImage
 	for _, a := range assets {
 		if len(out) >= maxVisionImages {
@@ -43,7 +46,7 @@ func loadVisionImages(dataDir string, assets []domain.Asset) []VisionImage {
 		if len(sha) != 64 {
 			continue
 		}
-		blobPath := filepath.Join(dataDir, "objects", "sha256", sha[:2], sha[2:4], sha)
+		blobPath := filepath.Join(objectsDir, "sha256", sha[:2], sha[2:4], sha)
 		info, err := os.Stat(blobPath)
 		if err != nil || info.IsDir() || info.Size() <= 0 || info.Size() > maxVisionBlobBytes {
 			continue

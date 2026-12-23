@@ -169,22 +169,10 @@ func (s *Store) UpdateCollection(ctx context.Context, id string, expectedRev int
 	return updated, err
 }
 
+// DeleteCollection deletes a folder and records an undoable change.
 func (s *Store) DeleteCollection(ctx context.Context, id string, expectedRev int64) error {
-	return s.withWriteTx(ctx, func(conn *sql.Conn) error {
-		if err := checkCollectionRevision(ctx, conn, id, expectedRev); err != nil {
-			return err
-		}
-		var parentID string
-		_ = conn.QueryRowContext(ctx, `SELECT parent_id FROM collections WHERE id=?`, id).Scan(&parentID)
-		if _, err := conn.ExecContext(ctx,
-			`UPDATE collections SET parent_id=?, revision=revision+1, updated_at=? WHERE parent_id=?`,
-			strings.TrimSpace(parentID), formatTime(time.Now().UTC()), id,
-		); err != nil {
-			return err
-		}
-		_, err := conn.ExecContext(ctx, "DELETE FROM collections WHERE id=?", id)
-		return err
-	})
+	_, err := s.DeleteCollectionWithUndo(ctx, id, expectedRev, "")
+	return err
 }
 
 func (s *Store) ListCollections(ctx context.Context, kind domain.CollectionKind) ([]domain.Collection, error) {

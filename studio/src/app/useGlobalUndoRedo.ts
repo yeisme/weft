@@ -22,6 +22,7 @@ const ALT_SHORTCUTS: Record<string, { action: AltShortcutAction; shift: boolean 
 /** Query keys that a server-side undo can invalidate. */
 const UNDO_INVALIDATIONS = [
   queryKeys.vaultAssetsAll,
+  queryKeys.vaultCollectionsAll,
   queryKeys.vaultFacets,
   queryKeys.tags,
   queryKeys.changes,

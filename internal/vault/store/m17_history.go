@@ -98,17 +98,45 @@ func (s *Store) RestoreTrash(ctx context.Context, assetIDs []string) ([]string, 
 	return restored, err
 }
 
-func (s *Store) PurgeTrashItem(ctx context.Context, assetID string) error {
-	return s.withWriteTx(ctx, func(conn *sql.Conn) error {
-		res, err := conn.ExecContext(ctx, `DELETE FROM assets WHERE id=? AND deleted_at IS NOT NULL`, strings.TrimSpace(assetID))
-		if err != nil {
+// PurgeTrashItem deletes a trashed asset for good and returns the folders it was filed in.
+// Render evidence is an immutable record, so the asset it names as output stays.
+func (s *Store) PurgeTrashItem(ctx context.Context, assetID string) ([]string, error) {
+	assetID = strings.TrimSpace(assetID)
+	var folderIDs []string
+	err := s.withWriteTx(ctx, func(conn *sql.Conn) error {
+		// A live asset keeps its memberships, so look in the trash before removing anything.
+		var trashed, pinned int
+		if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM assets WHERE id=? AND deleted_at IS NOT NULL`, assetID).Scan(&trashed); err != nil {
 			return err
 		}
-		if n, _ := res.RowsAffected(); n == 0 {
+		if trashed == 0 {
 			return domain.NewError(domain.ErrNotFound, "trash item not found")
+		}
+		if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM render_evidence WHERE output_asset_id=?`, assetID).Scan(&pinned); err != nil {
+			return err
+		}
+		if pinned > 0 {
+			return domain.NewError(domain.ErrEvidenceImmutable, "this asset is the output of a render evidence record and cannot be permanently deleted")
+		}
+		var err error
+		if folderIDs, err = loadStringCol(ctx, conn, `SELECT collection_id FROM collection_items WHERE asset_id=? ORDER BY collection_id`, assetID); err != nil {
+			return err
+		}
+		for _, query := range []string{
+			`DELETE FROM collection_items WHERE asset_id=?`,
+			`DELETE FROM template_asset_links WHERE asset_id=?`,
+			`DELETE FROM assets WHERE id=?`,
+		} {
+			if _, err := conn.ExecContext(ctx, query, assetID); err != nil {
+				return err
+			}
 		}
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return folderIDs, nil
 }
 
 func (s *Store) SaveProjectRevision(ctx context.Context, projectID, title, summary, markdownDoc, actor, reason string) (domain.ProjectRevision, error) {

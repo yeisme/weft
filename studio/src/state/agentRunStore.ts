@@ -18,6 +18,7 @@ export type AgentRunStepStatus =
   | 'ok'
   | 'error'
   | 'approval_required'
+  | 'denied'
   | 'cancelled'
 
 export type AgentRunArtifactKind =
@@ -199,8 +200,19 @@ function parseTimestamp(value: number | string | null | undefined, fallback: num
   return fallback
 }
 
-function normalizeStepStatus(raw?: string): AgentRunStepStatus {
+/**
+ * The one reading of a step status from the daemon, shared by every path that shows a step. A missing status
+ * takes `fallback`, which depends on the event. A status Studio does not know ends the step without claiming
+ * success or failure: it reads as cancelled, which no later settling turns into a success.
+ */
+export function parseStepStatus(raw: string | undefined, fallback: AgentRunStepStatus): AgentRunStepStatus {
   switch ((raw ?? '').trim().toLowerCase()) {
+    case '':
+      return fallback
+    case 'running':
+    case 'pending':
+    case 'in_progress':
+      return 'running'
     case 'ok':
     case 'done':
     case 'completed':
@@ -213,16 +225,17 @@ function normalizeStepStatus(raw?: string): AgentRunStepStatus {
     case 'awaiting_approval':
     case 'pending_approval':
       return 'approval_required'
+    case 'denied':
+      return 'denied'
     case 'cancelled':
     case 'canceled':
-      return 'cancelled'
     default:
-      return 'running'
+      return 'cancelled'
   }
 }
 
 function buildStep(input: AgentRunStepInput, existing: AgentRunStep | undefined, now: number): AgentRunStep {
-  const status = input.status ? normalizeStepStatus(input.status) : existing?.status ?? 'running'
+  const status = input.status ? parseStepStatus(input.status, 'running') : existing?.status ?? 'running'
   const startedAt = input.startedAt ?? existing?.startedAt ?? now
   const finishedAt =
     input.finishedAt ??
@@ -575,20 +588,6 @@ export const useAgentRunStore = create<AgentRunStoreState>((set) => ({
   },
 }))
 
-function parseEventStepStatus(
-  raw?: string,
-  fallback: AgentRunStepStatus = 'running',
-): AgentRunStepStatus {
-  const v = (raw ?? '').trim().toLowerCase()
-  if (v === 'ok' || v === 'done' || v === 'completed' || v === 'success') return 'ok'
-  if (v === 'error' || v === 'failed') return 'error'
-  if (v === 'approval_required' || v === 'awaiting_approval' || v === 'pending_approval') {
-    return 'approval_required'
-  }
-  if (v === 'cancelled' || v === 'canceled') return 'cancelled'
-  return v === 'running' ? 'running' : fallback
-}
-
 /**
  * Applies a live `agent.chunk` or `agent.status` SSE event into `useAgentRunStore`
  * without creating synthetic `phase:*` step rows.
@@ -692,11 +691,11 @@ export function applyAgentSSEToRunStore(
   } else if (kind === 'tool' || kind === 'tool_result') {
     upsertFromEvent(
       'tool',
-      parseEventStepStatus(evt.step_status ?? evt.status ?? str(meta.status), 'ok'),
+      parseStepStatus(evt.step_status ?? evt.status ?? str(meta.status), 'ok'),
     )
     pushArtifacts()
   } else if (kind === 'step') {
-    const status = parseEventStepStatus(
+    const status = parseStepStatus(
       evt.step_status ?? evt.status ?? str(meta.status),
       'running',
     )

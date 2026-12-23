@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { canvasQueryKeys } from '../api/endpoints/canvas'
@@ -7,11 +7,12 @@ import { remoteAcpQueryKeys } from '../api/endpoints/remoteAcp'
 import { researchQueryKeys } from '../api/endpoints/research'
 import { handleSSEPayload } from '../api/sse'
 import { setStudioLocale } from '../i18n'
-import { createStudioQueryClient } from '../state/queryClient'
+import { createStudioQueryClient, queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
 import { useUndoStore } from '../state/undoStore'
 import { StudioRoutes } from './AppRoutes'
 import { LeftRail } from './LeftRail'
+import { useGlobalUndoRedo } from './useGlobalUndoRedo'
 
 beforeEach(() => {
   localStorage.clear()
@@ -82,11 +83,11 @@ describe('M13 Cross-Lane Integration Seams', () => {
   })
 
   it('wires ContextMenu on LeftRail folders & smart folders (open, rename, delete + undo)', async () => {
-    const calls: Array<{ url: string; method: string }> = []
+    const calls: Array<{ url: string; method: string; body?: string }> = []
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input)
       const method = init?.method ?? 'GET'
-      calls.push({ url, method })
+      calls.push({ url, method, body: init?.body ? String(init.body) : undefined })
       if (url.startsWith('/api/v1/vault/collections') && method === 'GET') {
         return new Response(
           JSON.stringify({
@@ -111,20 +112,10 @@ describe('M13 Cross-Lane Integration Seams', () => {
         )
       }
       if (url === '/api/v1/vault/collections/col_fld_1' && method === 'DELETE') {
-        return new Response(JSON.stringify({ deleted: 'col_fld_1' }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        })
+        return Response.json({ deleted: 'col_fld_1', change_id: 'chg_rail' })
       }
-      if (url === '/api/v1/vault/collections' && method === 'POST') {
-        return new Response(
-          JSON.stringify({
-            id: 'col_fld_restored',
-            name: '瑞士海报灵感',
-            kind: 'folder',
-          }),
-          { status: 201, headers: { 'Content-Type': 'application/json' } },
-        )
+      if (url.startsWith('/api/v1/changes:')) {
+        return Response.json({ change_id: 'chg_rail', restored_count: 1 })
       }
       return new Response(JSON.stringify({ items: [] }), {
         status: 200,
@@ -164,11 +155,60 @@ describe('M13 Cross-Lane Integration Seams', () => {
       expect(useUndoStore.getState().past).toHaveLength(1)
     })
 
-    // Undo recreates the deleted folder
+    // Undo and redo replay the daemon's change; no folder is recreated by name.
+    expect(useUndoStore.getState().past[0]!.serverChangeId).toBe('chg_rail')
+    const lastWrite = () => calls.filter((c) => c.method !== 'GET').at(-1)
     await useUndoStore.getState().undo()
-    expect(calls.some((c) => c.url === '/api/v1/vault/collections' && c.method === 'POST')).toBe(
-      true,
+    expect(lastWrite()).toMatchObject({ url: '/api/v1/changes:undo', body: JSON.stringify({ change_id: 'chg_rail' }) })
+    await useUndoStore.getState().redo()
+    expect(lastWrite()).toMatchObject({ url: '/api/v1/changes:redo', body: JSON.stringify({ change_id: 'chg_rail' }) })
+    expect(calls.some((c) => c.url === '/api/v1/vault/collections' && c.method === 'POST')).toBe(false)
+  })
+
+  it('files assets dropped on a rail folder as one step and undoes only what the drop added', async () => {
+    const writes: Array<{ method: string; url: string }> = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (method !== 'GET') writes.push({ method, url })
+      const folder = { id: 'col_fld_1', name: '瑞士海报灵感', kind: 'folder', item_count: 1, items: [{ asset_id: 'ast_old', position: 0 }] }
+      if (url === '/api/v1/vault/collections/col_fld_1') return Response.json(folder)
+      if (url === '/api/v1/vault/collections') return Response.json({ items: [folder] })
+      return Response.json({ items: [] })
+    })
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <MemoryRouter initialEntries={['/library']}>
+          <LeftRail />
+        </MemoryRouter>
+      </QueryClientProvider>,
     )
+
+    fireEvent.drop(await screen.findByTestId('left-rail-folder-col_fld_1'), {
+      dataTransfer: {
+        types: ['application/x-weft-asset-ids'],
+        getData: (type: string) => (type === 'application/x-weft-asset-ids' ? '["ast_old","ast_new"]' : ''),
+      },
+    })
+    await waitFor(() => expect(useUndoStore.getState().past).toHaveLength(1))
+    expect(writes).toEqual([{ method: 'POST', url: '/api/v1/vault/collections/col_fld_1/items' }])
+
+    writes.length = 0
+    await useUndoStore.getState().undo()
+    expect(writes).toEqual([{ method: 'DELETE', url: '/api/v1/vault/collections/col_fld_1/items/ast_new' }])
+  })
+
+  it('refreshes folders when ⌘Z falls back to the daemon change log', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ change_id: 'chg_1', restored_count: 2 }))
+    const qc = createStudioQueryClient()
+    qc.setQueryData(queryKeys.vaultCollectionsAll, { items: [] })
+    const { result } = renderHook(
+      () => useGlobalUndoRedo({ daemonReadonly: false, searchInputRef: { current: null }, openQuickCreate: () => {} }),
+      { wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider> },
+    )
+
+    await act(() => result.current.handleUndo())
+    expect(qc.getQueryState(queryKeys.vaultCollectionsAll)?.isInvalidated).toBe(true)
   })
 
   it('keeps the left rail usable and exposes retry when a supporting query fails', async () => {

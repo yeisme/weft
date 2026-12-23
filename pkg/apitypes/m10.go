@@ -4,6 +4,18 @@ import "time"
 
 // --- M10 ACP / Headless Agents & Sessions DTOs ---
 
+// Values of ACPAgentDTO.PermissionSupport: how far Weft can hold an agent to its sandbox_mode.
+const (
+	// ACPPermissionEnforced: Weft applies the setting itself, by tool gate or CLI flags.
+	ACPPermissionEnforced = "enforced"
+	// ACPPermissionOnRequest: the agent asks before a change and Weft answers from the setting.
+	ACPPermissionOnRequest = "on_request"
+	// ACPPermissionUnsupported: the tool has no permission control Weft knows.
+	ACPPermissionUnsupported = "unsupported"
+	// ACPPermissionRemotePolicy: the paired node applies its own policy.
+	ACPPermissionRemotePolicy = "remote_policy"
+)
+
 type ACPAgentDTO struct {
 	ProviderID     string    `json:"provider_id,omitempty"`
 	Model          string    `json:"model,omitempty"`
@@ -28,6 +40,9 @@ type ACPAgentDTO struct {
 	EngineID       string    `json:"engine_id,omitempty"`
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
+
+	// PermissionSupport is one of the ACPPermission* values.
+	PermissionSupport string `json:"permission_support,omitempty"`
 }
 
 type DiscoveredCLIDTO struct {

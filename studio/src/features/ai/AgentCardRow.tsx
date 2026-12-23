@@ -9,7 +9,8 @@ import {
   agentStatusDotClass,
   formatAgentKind,
   formatAgentStatus,
-  formatSandboxMode,
+  permissionLabelKey,
+  permissionNoteKey,
 } from './agentLabels'
 
 interface AgentCardRowProps {
@@ -51,6 +52,7 @@ export function AgentCardRow({
   onDelete,
 }: AgentCardRowProps) {
   const { t } = useI18n()
+  const noteKey = permissionNoteKey(agent.permission_support)
 
   return (
     <div
@@ -58,7 +60,8 @@ export function AgentCardRow({
       className="at-card at-card-link at-press p-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0 flex-1">
+        {/* The name and permission keep a readable width; on a phone the buttons wrap below them. */}
+        <div className="min-w-[min(100%,15rem)] flex-1">
           <div className="flex items-center gap-2">
             <span
               title={formatAgentStatus(agent.status, t)}
@@ -72,14 +75,17 @@ export function AgentCardRow({
             <Badge tone="neutral">{formatAgentKind(agent.kind, t)}</Badge>
             {isActive && <Badge tone="signal">{t('agentMgr.defaultActive')}</Badge>}
           </div>
-          <div className="mt-1 truncate text-[11px] text-[var(--ink-2)]">
-            {t('agentMgr.metaLine', {
-              sandbox: formatSandboxMode(agent.sandbox_mode, t),
-              concurrency: agent.max_concurrency,
-              timeout: agent.timeout_sec,
-            })}
+          <div data-testid={`agent-summary-${agent.slug}`} className="mt-1 truncate text-[11px] text-[var(--ink-2)]">
+            {t('permission.name', { mode: t(permissionLabelKey(agent.sandbox_mode, agent.permission_support)) })}
+            {' · '}
+            {t('agentMgr.metaLine', { concurrency: agent.max_concurrency, timeout: agent.timeout_sec })}
             {agent.engine_id ? ` · ${agent.engine_id}` : agent.command ? ` · ${agent.command}` : ''}
           </div>
+          {noteKey && (
+            <div data-testid={`agent-permission-note-${agent.slug}`} className="mt-1 text-[11px] text-[var(--ink-2)]">
+              {t(noteKey)}
+            </div>
+          )}
           {(agent.provider_id || agent.model) && <div className="mt-1 truncate font-mono text-[11px] text-[var(--ink-2)]">
             {[agent.provider_id, agent.model].filter(Boolean).join(' · ')}
           </div>}
@@ -88,7 +94,7 @@ export function AgentCardRow({
           )}
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5">
           {agent.enabled && (
             <Button
               size="xs"
