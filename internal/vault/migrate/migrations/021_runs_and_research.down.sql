@@ -1,0 +1,15 @@
+DROP TABLE IF EXISTS research_settings;
+DROP TABLE IF EXISTS research_run_links;
+DROP TABLE IF EXISTS research_runs;
+DROP TABLE IF EXISTS agent_queue;
+DROP INDEX IF EXISTS agent_runs_recent;
+DROP INDEX IF EXISTS agent_runs_open;
+DROP INDEX IF EXISTS agent_runs_session;
+ALTER TABLE agent_runs DROP COLUMN read_at;
+ALTER TABLE agent_runs DROP COLUMN error;
+ALTER TABLE agent_runs DROP COLUMN usage_json;
+ALTER TABLE agent_runs DROP COLUMN artifacts_json;
+ALTER TABLE agent_runs DROP COLUMN steps_json;
+ALTER TABLE agent_runs DROP COLUMN phase;
+ALTER TABLE agent_runs DROP COLUMN turn_id;
+ALTER TABLE agent_runs DROP COLUMN session_id;

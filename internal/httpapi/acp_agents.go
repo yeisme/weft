@@ -351,6 +351,10 @@ func (s *Server) handleAgentSessionAction(w http.ResponseWriter, r *http.Request
 		if strings.TrimSpace(req.Locale) == "" {
 			req.Locale = requestLocale(r)
 		}
+		if runID, handled, err := s.steerOpenResearch(r.Context(), id, req.Prompt); handled || err != nil {
+			s.writeSteered(w, r, id, runID, err)
+			return
+		}
 		turn, err := s.acpMgr.Submit(r.Context(), id, req, nil)
 		sess, msg, queued := turn.Session, turn.Message, turn.Async
 		if err != nil && msg == nil {

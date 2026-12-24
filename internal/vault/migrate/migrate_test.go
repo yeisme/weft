@@ -31,8 +31,8 @@ func TestMigrationsUpDown(t *testing.T) {
 	}
 
 	ver, err := migrate.Version(ctx, db)
-	if err != nil || ver != 20 {
-		t.Fatalf("Version = (%d, %v), want (20, nil)", ver, err)
+	if err != nil || ver != 21 {
+		t.Fatalf("Version = (%d, %v), want (21, nil)", ver, err)
 	}
 
 	expectedTables := []string{
@@ -50,6 +50,7 @@ func TestMigrationsUpDown(t *testing.T) {
 		"pattern_cards", "prompt_recipes", "taste_rules", "distill_inbox", "tag_aliases",
 		"asset_regions", "companion_clients",
 		"blob_facts", "blob_text",
+		"agent_queue", "research_runs", "research_run_links", "research_settings",
 		"schema_migrations",
 	}
 	for _, tbl := range expectedTables {
@@ -446,5 +447,78 @@ func TestMigrations019And020KeepExistingRows(t *testing.T) {
 	var category string
 	if err := db.QueryRowContext(ctx, `SELECT category FROM prompt_recipes WHERE id='p3'`).Scan(&category); err != nil || category != "prototype" {
 		t.Fatalf("synthesis prompt after going back = (%q, %v)", category, err)
+	}
+}
+
+// 021 widens agent_runs in place: old runs keep everything, count as read, and know their conversation. A watch that was cut
+// off is no longer stuck.
+func TestMigration021KeepsRunsAndFreesStuckWatches(t *testing.T) {
+	ctx := context.Background()
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "upgrade021.db")+"?_pragma=foreign_keys(ON)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := migrate.Up(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(q string, args ...any) error { _, err := db.ExecContext(ctx, q, args...); return err }
+	must := func(q string, args ...any) {
+		t.Helper()
+		if err := exec(q, args...); err != nil {
+			t.Fatalf("%v\n%s", err, q)
+		}
+	}
+	apply := func(name string) {
+		t.Helper()
+		raw, err := os.ReadFile(filepath.Join("migrations", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		must(string(raw))
+	}
+	apply("021_runs_and_research.down.sql")
+
+	now := "2026-12-24T00:00:00Z"
+	run := `INSERT INTO agent_runs(id,agent_id,context_kind,context_ref,prompt,mode,status,response_markdown,tool_calls_json,proposals_json,duration_ms,created_at,completed_at) VALUES(?,'weft-byok',?,?,'Hello','live_llm','ok','Hi','[]','[]',5,?,?)`
+	must(run, "r1", "agent_session", "s1", now, now)
+	must(run, "r2", "assets", "a1", now, now)
+	watch := `INSERT INTO research_watches(id,target_kind,target_id,name,last_status,created_at,updated_at) VALUES(?,'topic','t1','W',?,?,?)`
+	must(watch, "w1", "running", now, now)
+	must(watch, "w2", "succeeded", now, now)
+
+	apply("021_runs_and_research.up.sql")
+
+	var sess, read, reply string
+	if err := db.QueryRowContext(ctx, `SELECT session_id, read_at, response_markdown FROM agent_runs WHERE id='r1'`).Scan(&sess, &read, &reply); err != nil || sess != "s1" || read != now || reply != "Hi" {
+		t.Fatalf("run of a conversation = (%q, %q, %q, %v)", sess, read, reply, err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT session_id FROM agent_runs WHERE id='r2'`).Scan(&sess); err != nil || sess != "" {
+		t.Fatalf("run without a conversation = (%q, %v)", sess, err)
+	}
+	var stuck, others int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FILTER (WHERE last_status='running'), COUNT(*) FILTER (WHERE last_status='succeeded') FROM research_watches`).Scan(&stuck, &others); err != nil || stuck != 0 || others != 1 {
+		t.Fatalf("watches after 021 = (%d running, %d succeeded, %v)", stuck, others, err)
+	}
+	var auto, pages int
+	if err := db.QueryRowContext(ctx, `SELECT auto, max_pages FROM research_settings WHERE id=1`).Scan(&auto, &pages); err != nil || auto != 1 || pages != 12 {
+		t.Fatalf("research settings = (%d, %d, %v)", auto, pages, err)
+	}
+
+	// The links of a run go with it.
+	must(`INSERT INTO research_runs(id,origin,status,created_at,updated_at) VALUES('rr1','library','queued',?,?)`, now, now)
+	must(`INSERT INTO research_run_links(run_id,position,url) VALUES('rr1',0,'https://example.com/')`)
+	if exec(`INSERT INTO research_runs(id,origin,status,created_at,updated_at) VALUES('rr2','elsewhere','queued',?,?)`, now, now) == nil {
+		t.Fatal("an unknown origin was accepted")
+	}
+	must(`DELETE FROM research_runs WHERE id='rr1'`)
+	var left int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM research_run_links`).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("links left behind = (%d, %v)", left, err)
+	}
+
+	apply("021_runs_and_research.down.sql")
+	if err := db.QueryRowContext(ctx, `SELECT response_markdown FROM agent_runs WHERE id='r1'`).Scan(&reply); err != nil || reply != "Hi" {
+		t.Fatalf("run after going back = (%q, %v)", reply, err)
 	}
 }

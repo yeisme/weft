@@ -62,6 +62,7 @@ type Server struct {
 	acpMgr          *acp.Manager
 	remoteHub       *remote.Hub
 	researchRunner  *research.Runner
+	linkRunner      *research.LinkRunner
 	translateSvc    *translate.Service
 	autoEng         *engine.Engine
 	deployEng       *deploy.Engine
@@ -183,6 +184,10 @@ func NewServer(svc kernel.Service, opts Options, runtimeOptions ...RuntimeOption
 			Store: vaultSvc.Store(), Vault: vaultSvc, Index: idx, ACP: acpMgr, Hub: hub,
 		})
 	}
+	linkRunner := opts.LinkResearch
+	if linkRunner == nil && vaultSvc != nil {
+		linkRunner = research.NewLinkRunner(research.LinkRunnerConfig{Vault: vaultSvc, Capture: capSvc, Index: idx, ACP: acpMgr, MCP: mcpClients, Hub: hub})
+	}
 	previewSecret := make([]byte, 32)
 	_, _ = rand.Read(previewSecret)
 	var protoSvc *prototype.Service
@@ -203,7 +208,7 @@ func NewServer(svc kernel.Service, opts Options, runtimeOptions ...RuntimeOption
 	}
 	s := &Server{
 		svc: svc, vaultSvc: vaultSvc, index: idx, capture: capSvc, skills: skillEng,
-		acpMgr: acpMgr, remoteHub: remoteHub, researchRunner: researchRunner,
+		acpMgr: acpMgr, remoteHub: remoteHub, researchRunner: researchRunner, linkRunner: linkRunner,
 		translateSvc: transSvc, autoEng: autoEng, deployEng: deployEng,
 		creds: creds, agentHTTPClient: opts.AgentHTTPClient, hub: hub, mux: http.NewServeMux(),
 		uiHandler: opts.UIHandler, auth: authMgr, requireAuth: requireAuth,
@@ -257,6 +262,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.handler.S
 
 func (s *Server) registerRoutes() {
 	m := s.mux
+	s.registerResearchRunRoutes(m)
+	s.registerAgentActivityRoutes(m)
 	m.HandleFunc("GET /auth/login", s.handleAuthLogin)
 	m.HandleFunc("GET /api/v1/auth/status", s.handleAuthStatus)
 	m.HandleFunc("POST /api/v1/auth/session", s.handleAuthSession)
@@ -474,7 +481,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	}
 	WriteJSON(w, http.StatusOK, apitypes.HealthResponse{
 		OK: true, Version: h.Version, API: apitypes.APIVersion, Role: h.Role, Mode: h.Mode,
-		ActiveJobs: h.ActiveJobs, IndexedAssets: indexed, IndexGen: gen, StartedAt: h.StartedAt,
+		ActiveJobs: max(h.ActiveJobs, s.activeWork()), IndexedAssets: indexed, IndexGen: gen, StartedAt: h.StartedAt,
 	})
 }
 

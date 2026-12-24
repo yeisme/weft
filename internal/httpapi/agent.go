@@ -395,6 +395,11 @@ func (s *Server) handleAgentSessionMessages(w http.ResponseWriter, r *http.Reque
 		req.Locale = requestLocale(r)
 	}
 
+	if runID, handled, err := s.steerOpenResearch(r.Context(), id, req.Prompt); handled || err != nil {
+		s.writeSteered(w, r, id, runID, err)
+		return
+	}
+
 	wantsSSE := strings.Contains(strings.ToLower(r.Header.Get("Accept")), "text/event-stream") ||
 		strings.EqualFold(r.URL.Query().Get("stream"), "true") ||
 		body.Stream

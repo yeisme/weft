@@ -25,6 +25,7 @@ const (
 	EventTranslation         EventType = "translation.updated"
 	EventCanvasUpdated       EventType = "canvas.updated"
 	EventResearchDigest      EventType = "research.digest"
+	EventResearchRun         EventType = "research.run"
 	EventRemoteACPNode       EventType = "acp.remote.node"
 	EventDaemonState         EventType = "daemon.state"
 	EventResync              EventType = "resync"

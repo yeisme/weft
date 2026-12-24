@@ -24,6 +24,9 @@ func (s *Server) StartDiscovery(ctx context.Context) error {
 	return s.replica.StartLAN(ctx)
 }
 func (s *Server) Close() {
+	if s.linkRunner != nil { // first: a run that stops still writes to its conversation
+		s.linkRunner.Close()
+	}
 	if s.acpMgr != nil {
 		s.acpMgr.Close()
 	}

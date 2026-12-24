@@ -308,6 +308,15 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 		Store: vaultSvc.Store(), Vault: vaultSvc, Index: idx, ACP: acpMgr, Hub: hub,
 	})
 	researchSched := research.NewScheduler(vaultSvc.Store(), researchRunner, cfg.ResearchTickInterval)
+	linkRunner := research.NewLinkRunner(research.LinkRunnerConfig{
+		Vault: vaultSvc, Capture: capSvc, Index: idx, ACP: acpMgr, MCP: mcpClients, Hub: hub,
+	})
+	cleanups = append(cleanups, linkRunner.Close)
+	if !cfg.ReadOnly {
+		if err := linkRunner.Recover(ctx); err != nil {
+			return nil, err
+		}
+	}
 	core := kernel.NewCoreService(kernel.CoreServiceConfig{Version: ver, ReadOnly: cfg.ReadOnly, Vault: vaultSvc, Events: hub})
 
 	var (
@@ -406,7 +415,10 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 		rt.shutdownTimeout = DefaultShutdownTimeout
 	}
 	if cfg.IdleTimeout > 0 {
-		rt.idleMonitor = daemon.NewIdleMonitor(daemon.IdleMonitorOptions{Timeout: cfg.IdleTimeout, OnIdle: rt.triggerDrain})
+		rt.idleMonitor = daemon.NewIdleMonitor(daemon.IdleMonitorOptions{
+			Timeout: cfg.IdleTimeout, OnIdle: rt.triggerDrain,
+			ActiveJobsFunc: func() int { return acpMgr.ActiveTurns() + linkRunner.Active() },
+		})
 	}
 	if !cfg.ReadOnly {
 		_ = autoEng.Start(baseCtx)
@@ -431,7 +443,7 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 	rt.api = httpapi.NewServer(core, httpapi.Options{
 		DataDir: paths.DataDir, AllowedOrigins: extraOrigins, Auth: authMgr, RequireToken: requireToken,
 		EventHub: hub, UIHandler: uiHandler, VaultService: vaultSvc, Index: idx, Capture: capSvc, Skills: skillEng,
-		ACP: acpMgr, RemoteACP: acpMgr.RemoteHub(), Research: researchRunner, Translate: transSvc, Engine: autoEng, Deploy: deployEng,
+		ACP: acpMgr, RemoteACP: acpMgr.RemoteHub(), Research: researchRunner, LinkResearch: linkRunner, Translate: transSvc, Engine: autoEng, Deploy: deployEng,
 		Plugins: pluginMgr, MCPClients: mcpClients,
 		Credentials: creds, MediaServer: mediaSrv, Watcher: watchSvc,
 		Drain: func(context.Context) (apitypes.DrainResponse, error) {
