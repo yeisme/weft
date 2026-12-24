@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, Check, Clock, Film, FileText, Globe, Image as ImageIcon, Music, Star, Table2 } from 'lucide-react'
 import type { AssetDTO, AssetStage } from '../../api/types.gen'
-import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import { getStageColor } from '../../design/stageColors'
 import { useI18n } from '../../i18n'
 import type { LibraryViewMode } from '../../state/ui'
 import { markInternalDragEnd, resolveDraggedAssetIds, writeAssetDragPayload } from './dragPayload'
+import { coverCrop, pictureUrl } from './media/mediaKind'
 
 type SortKey = 'updated' | 'title' | 'size' | 'rating'
 
@@ -175,7 +175,7 @@ export function AssetLedgerView({
             {sorted.map((asset) => {
               const checked = selectedAssetIds.includes(asset.id)
               const active = selectedAssetId === asset.id
-              const isImg = asset.blob?.media_kind === 'image'
+              const thumbUrl = pictureUrl(asset)
               const stageKey = `stage.${asset.stage || 'spark'}` as const
               const tags = (asset.tags ?? [])
                 .map((tg) => (typeof tg === 'string' ? tg : tg.value))
@@ -217,13 +217,13 @@ export function AssetLedgerView({
                   </td>
                   <td className="max-w-[280px] px-2.5 py-2.5">
                     <div className="flex items-center gap-2.5">
-                      {isImg ? (
+                      {thumbUrl ? (
                         <img
-                          src={asset.thumb_url || resolveAssetMediaUrl(asset.id, 'thumb256')}
+                          src={thumbUrl}
                           alt=""
                           loading="lazy"
                           draggable={false}
-                          className="h-8 w-8 shrink-0 rounded-[var(--radius-chip)] bg-[var(--bg-well)] object-cover"
+                          className={`h-8 w-8 shrink-0 rounded-[var(--radius-chip)] bg-[var(--bg-well)] ${coverCrop(asset)}`}
                         />
                       ) : (
                         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-chip)] bg-[var(--bg-well)]">

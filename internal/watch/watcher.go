@@ -12,6 +12,7 @@ import (
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/kernel"
 	"github.com/yeisme/weft/internal/vault/cas"
+	"github.com/yeisme/weft/internal/vault/format"
 	"github.com/yeisme/weft/internal/vault/index"
 	"github.com/yeisme/weft/internal/vault/ingest"
 	"github.com/yeisme/weft/internal/vault/phash"
@@ -22,17 +23,6 @@ const (
 	DefaultPollInterval   = 5 * time.Second
 	DefaultDebounceWindow = 1500 * time.Millisecond
 )
-
-var allowedWatchExts = map[string]struct{}{
-	".png": {}, ".jpg": {}, ".jpeg": {}, ".webp": {}, ".gif": {}, ".svg": {},
-	".mp4": {}, ".webm": {}, ".mov": {},
-	".mp3": {}, ".wav": {}, ".ogg": {}, ".m4a": {},
-	".pdf": {}, ".md": {}, ".markdown": {}, ".txt": {}, ".html": {}, ".json": {},
-}
-
-var ignoredTempExts = map[string]struct{}{
-	".tmp": {}, ".part": {}, ".crdownload": {}, ".download": {}, ".partial": {}, ".swp": {},
-}
 
 // Options configures background polling and debounce timing for watch.Service.
 type Options struct {
@@ -121,20 +111,25 @@ func (s *Service) Run(ctx context.Context) error {
 	}
 }
 
+type ScanResult struct {
+	apitypes.WatchScanResultDTO
+	SkippedTypes format.Skipped `json:"skipped_types,omitempty"`
+}
+
 // ScanAll scans every enabled watch folder rule. When immediate is true, stable-file
 // debounce is bypassed (used for explicit --once CLI scans).
-func (s *Service) ScanAll(ctx context.Context, immediate bool) (apitypes.WatchScanResultDTO, error) {
+func (s *Service) ScanAll(ctx context.Context, immediate bool) (ScanResult, error) {
 	if s == nil || s.vault == nil {
-		return apitypes.WatchScanResultDTO{}, domain.NewError(domain.ErrDaemonRequired, "watch service unavailable")
+		return ScanResult{}, domain.NewError(domain.ErrDaemonRequired, "watch service unavailable")
 	}
 	if s.vault.ReadOnly() {
-		return apitypes.WatchScanResultDTO{}, domain.NewError(domain.ErrDaemonRequired, "vault is read-only")
+		return ScanResult{}, domain.NewError(domain.ErrDaemonRequired, "vault is read-only")
 	}
 	rules, err := s.store.List()
 	if err != nil {
-		return apitypes.WatchScanResultDTO{}, err
+		return ScanResult{}, err
 	}
-	var total apitypes.WatchScanResultDTO
+	var total ScanResult
 	for _, r := range rules {
 		if ctx.Err() != nil {
 			return total, ctx.Err()
@@ -147,6 +142,9 @@ func (s *Service) ScanAll(ctx context.Context, immediate bool) (apitypes.WatchSc
 		total.Ingested += res.Ingested
 		total.Deduplicated += res.Deduplicated
 		total.Skipped += res.Skipped
+		for ext, n := range res.SkippedTypes {
+			total.SkippedTypes.Count(ext, n)
+		}
 		total.Rejected += res.Rejected
 		total.Errors += res.Errors
 		total.AssetIDs = append(total.AssetIDs, res.AssetIDs...)
@@ -158,38 +156,38 @@ func (s *Service) ScanAll(ctx context.Context, immediate bool) (apitypes.WatchSc
 }
 
 // ScanRule scans a single configured watch folder by ID immediately.
-func (s *Service) ScanRule(ctx context.Context, id string) (apitypes.WatchScanResultDTO, error) {
+func (s *Service) ScanRule(ctx context.Context, id string) (ScanResult, error) {
 	if s == nil || s.vault == nil {
-		return apitypes.WatchScanResultDTO{}, domain.NewError(domain.ErrDaemonRequired, "watch service unavailable")
+		return ScanResult{}, domain.NewError(domain.ErrDaemonRequired, "watch service unavailable")
 	}
 	if s.vault.ReadOnly() {
-		return apitypes.WatchScanResultDTO{}, domain.NewError(domain.ErrDaemonRequired, "vault is read-only")
+		return ScanResult{}, domain.NewError(domain.ErrDaemonRequired, "vault is read-only")
 	}
 	rule, err := s.store.Get(id)
 	if err != nil {
-		return apitypes.WatchScanResultDTO{}, err
+		return ScanResult{}, err
 	}
 	return s.scanRule(ctx, rule, true, true)
 }
 
 // ScanAdHoc scans a single ad-hoc rule without persisting it to watch_folders.json.
-func (s *Service) ScanAdHoc(ctx context.Context, rule FolderRule, immediate bool) (apitypes.WatchScanResultDTO, error) {
+func (s *Service) ScanAdHoc(ctx context.Context, rule FolderRule, immediate bool) (ScanResult, error) {
 	if s == nil || s.vault == nil {
-		return apitypes.WatchScanResultDTO{}, domain.NewError(domain.ErrDaemonRequired, "watch service unavailable")
+		return ScanResult{}, domain.NewError(domain.ErrDaemonRequired, "watch service unavailable")
 	}
 	if s.vault.ReadOnly() {
-		return apitypes.WatchScanResultDTO{}, domain.NewError(domain.ErrDaemonRequired, "vault is read-only")
+		return ScanResult{}, domain.NewError(domain.ErrDaemonRequired, "vault is read-only")
 	}
 	canon, err := ValidateWatchDir(rule.Path, s.store.DataDir())
 	if err != nil {
-		return apitypes.WatchScanResultDTO{}, err
+		return ScanResult{}, err
 	}
 	rule.Path = canon
 	return s.scanRule(ctx, rule, immediate, false)
 }
 
-func (s *Service) scanRule(ctx context.Context, rule FolderRule, immediate, persistStats bool) (apitypes.WatchScanResultDTO, error) {
-	res := apitypes.WatchScanResultDTO{FolderID: rule.ID}
+func (s *Service) scanRule(ctx context.Context, rule FolderRule, immediate, persistStats bool) (ScanResult, error) {
+	res := ScanResult{WatchScanResultDTO: apitypes.WatchScanResultDTO{FolderID: rule.ID}}
 	root, err := ValidateWatchDir(rule.Path, s.store.DataDir())
 	if err != nil {
 		return res, err
@@ -224,6 +222,7 @@ func (s *Service) scanRule(ctx context.Context, rule FolderRule, immediate, pers
 				return filepath.SkipDir
 			}
 			res.Skipped++
+			res.SkippedTypes.Add(base)
 			return nil
 		}
 		if phash.IsSensitivePath(path) {
@@ -272,13 +271,9 @@ func (s *Service) scanRule(ctx context.Context, rule FolderRule, immediate, pers
 		}
 
 		res.Scanned++
-		ext := strings.ToLower(filepath.Ext(realPath))
-		if _, tempExt := ignoredTempExts[ext]; tempExt {
+		if !format.Known(realPath) || !format.Known(base) {
 			res.Skipped++
-			return nil
-		}
-		if _, ok := allowedWatchExts[ext]; !ok {
-			res.Skipped++
+			res.SkippedTypes.Add(base)
 			return nil
 		}
 		info, statErr := os.Stat(realPath)

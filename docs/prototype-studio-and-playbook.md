@@ -58,6 +58,29 @@ Raw inspirations stay clean in `/library` (`assets`), while distilled reusable k
 3. **Six-Dimensional Tag Taxonomy (`tag_aliases`)**: combines freeform `#tag` freedom with six canonical namespaces—`feature:`, `pattern:`, `component:`, `style:`, `domain:`, `platform:`—backed by 31 seeded bilingual aliases (e.g., `定价页` / `pricing-page` -> `feature:pricing`).
 4. **Personal Taste Memory (`taste_rules` / `TASTE.md`)**: explicit `prefer`, `avoid`, and `craft` guardrails marked **`private_only` by default**, compiled live at `GET /api/v1/playbook/taste.md`, and excluded from public `.weftpack` / storefront exports and unauthorized MCP reads.
 
+### Read, edit and reuse a card
+
+Open a title in the current tab or a new one. The address keeps the drawer, card and filters. For example, `/playbook?drawer=patterns&item=pricing-cadence-matrix&ns=feature&tag=feature%3Apricing&q=pricing` opens the pricing pattern in English. The default drawer is `patterns`. The other drawers are `prompts`, `taste` and `inbox`. Below 900 px the sheet replaces the list.
+
+| Keys | Action |
+| --- | --- |
+| `/` | Focus search |
+| `↑` / `↓` or `k` / `j`, then `Enter` | Move through cards and open one |
+| `←` / `→` | Read the previous or next card in the same history entry |
+| `e`, then `⌘S` or `⌘Enter` | Edit and save |
+| `Esc` | Leave the editor, confirming unsaved changes, or return to the list |
+| `⌘Z` | Undo a save, deletion or reset outside text fields |
+
+A pattern shows every step, state, layout note and check. Switch between sandboxed HTML and its source, open reference images in the library, or copy the requirements. A prompt shows fields inside its text. Repeated names share a value. Leave a field blank to use its default. For example, `{{size:small|large}}` offers two choices and defaults to small. Chinese field names work too. The preview updates locally. Copying or sending to the Agent calls `:render` once. Sending fills the Agent draft for review. Once you have a document in Build, **Put into a document** adds the finished prompt at its end; what somebody else has typed there meanwhile stays.
+
+In the Agent prompt panel, the most used Playbook prompts come first. Search covers the full collection. Select a prompt, fill its fields and press Enter in the last field to insert it. A prompt without fields goes straight into the draft. Custom prompts saved in this browser remain available.
+
+### Playbook HTTP details
+
+- List and single reads under `/api/v1/playbook/{patterns,prompts,taste}` accept `locale=zh-CN` or `locale=en`. The response marks shipped cards with `builtin` and edits with `modified`. Search uses the displayed language. Edited cards keep the saved text across language changes. Pass the same locale to `:render` to use the displayed defaults.
+- `POST /api/v1/playbook/{patterns,prompts}/{id}:restore` brings back the deleted row. `:reset` restores shipped content and retains the rating and use count. Resetting a custom card returns HTTP 409.
+- Pattern patches accept `source_asset_ids`, including an empty array to clear the references. A prompt body patch without `variables` rediscovers fields and keeps metadata for surviving names. The `synthesis` category can be saved and filtered directly.
+
 ### Approve-Before-Apply Distill Inbox, Reverse Prompting & Domain Synthesis
 
 - **Distill Inbox (`distill_inbox`)**: automated extraction (`POST /api/v1/playbook:distill`, or **Distill to Playbook** inside `/prototypes/:id`) and **Reverse Prompt** (`POST /api/v1/playbook:reverse-prompt`) queue reviewable proposals first. Designers review and click **Approve & Commit** (`:approve`) or **Dismiss** (`:dismiss`).

@@ -495,6 +495,8 @@ Tooltip 时序：指针悬停 500ms 后出现；800ms 内移到下一个触发�
 
 ### 4.11 材质与光：Tactile Atelier（拟物质感层）
 
+> 新观感正在用样张试看：给素材库地址加上 `?look=next`，只影响当前窗口。获得认可后本节和 4.10 节会按[变更说明](../openspec/changes/modern-objects-look/design.md)重写；在那之前，新页面仍按本节施工。
+
 工作区使用一套纸张、装订与键帽材质。`studio/src/styles/atelier.css` 从主题变量派生阴影、纸边和压痕，`design/atelierContract.test.ts` 校验这些规则。文字使用系统字体。
 
 **光来自左上。** 卡片和页面使用纸面，主操作使用墨色键帽。悬浮菜单有实色底和抬高的阴影。媒体用裱边，半透明遮罩只在需要看见底图的查看器中使用。

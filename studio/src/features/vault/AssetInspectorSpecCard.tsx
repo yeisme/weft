@@ -1,3 +1,5 @@
+import { factRows } from '../../i18n/formatCopy'
+import { labelFor } from '../../formats/registry'
 import { useState } from 'react'
 import { Check, ChevronRight, Copy } from 'lucide-react'
 import type { AssetDTO } from '../../api/types.gen'
@@ -32,7 +34,7 @@ interface AssetInspectorSpecCardProps {
 }
 
 export function AssetInspectorSpecCard({ asset }: AssetInspectorSpecCardProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const v = useM20VaultT()
   const pushToast = useUIStore((s) => s.pushToast)
   const [copiedHash, setCopiedHash] = useState(false)
@@ -68,7 +70,7 @@ export function AssetInspectorSpecCard({ asset }: AssetInspectorSpecCardProps) {
           data-testid="spec-kind-pill"
           className="ml-auto text-[11px] font-medium text-[var(--ink-2)]"
         >
-          {t(`media.${kind}` as 'media.image')}
+          {asset.blob?.format ? labelFor(asset.blob.format) : t(`media.${kind}` as 'media.image')}
         </span>
       </summary>
 
@@ -97,6 +99,12 @@ export function AssetInspectorSpecCard({ asset }: AssetInspectorSpecCardProps) {
             {formatDate(asset.created_at)}
           </dd>
         </div>
+        {factRows(asset.blob?.facts, locale).map(({ label, text }) => (
+          <div key={label} className="min-w-0">
+            <dt className="text-[11px] text-[var(--ink-3)]">{label}</dt>
+            <dd className="whitespace-pre-wrap break-words">{text}</dd>
+          </div>
+        ))}
       </dl>
 
       {sha && (

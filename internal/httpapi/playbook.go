@@ -18,6 +18,7 @@ func (s *Server) registerPlaybookRoutes() {
 	m.HandleFunc("GET /api/v1/playbook/patterns/{id}", s.handleGetPattern)
 	m.HandleFunc("PATCH /api/v1/playbook/patterns/{id}", s.handlePatchPattern)
 	m.HandleFunc("DELETE /api/v1/playbook/patterns/{id}", s.handleDeletePattern)
+	m.HandleFunc("POST /api/v1/playbook/patterns/{id}", s.handlePatternAction)
 
 	// Parameterized SQLite Prompt Recipes
 	m.HandleFunc("GET /api/v1/playbook/prompts", s.handleListPrompts)
@@ -29,6 +30,7 @@ func (s *Server) registerPlaybookRoutes() {
 
 	// Taste Memory (TASTE.md)
 	m.HandleFunc("GET /api/v1/playbook/taste", s.handleListTasteRules)
+	m.HandleFunc("GET /api/v1/playbook/taste/{id}", s.handleGetTasteRule)
 	m.HandleFunc("POST /api/v1/playbook/taste", s.handleCreateTasteRule)
 	m.HandleFunc("PATCH /api/v1/playbook/taste/{id}", s.handlePatchTasteRule)
 	m.HandleFunc("DELETE /api/v1/playbook/taste/{id}", s.handleDeleteTasteRule)
@@ -67,7 +69,7 @@ func (s *Server) handleListPatterns(w http.ResponseWriter, r *http.Request) {
 	_ = svc.EnsureDefaults(r.Context())
 	q := r.URL.Query()
 	items, err := st.ListPatternCards(r.Context(), store.PlaybookFilter{
-		Tag: q.Get("tag"), Query: q.Get("q"), IncludePrivate: true,
+		Tag: st.ResolveTagAlias(r.Context(), q.Get("tag")), IncludePrivate: true,
 	})
 	if err != nil {
 		WriteError(w, err)
@@ -76,7 +78,17 @@ func (s *Server) handleListPatterns(w http.ResponseWriter, r *http.Request) {
 	dtos := make([]apitypes.PatternCardDTO, 0, len(items))
 	for _, it := range items {
 		it.SnippetHTML = svc.ReadSnippetHTML(it.SnippetHTMLBlobSHA256)
-		dtos = append(dtos, toPatternCardDTO(it))
+		dto := toPatternCardDTO(it, q.Get("locale"))
+		fields := []string{dto.Title, dto.Summary, dto.LayoutNotesMD, dto.SnippetHTML}
+		fields = append(fields, dto.UserFlow...)
+		fields = append(fields, dto.Acceptance...)
+		for k, v := range dto.StatesMatrix {
+			fields = append(fields, k, v)
+		}
+		fields = append(fields, dto.Tags...)
+		if matchesText(q.Get("q"), fields) {
+			dtos = append(dtos, dto)
+		}
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{"items": dtos, "total": len(dtos)})
 }
@@ -95,7 +107,7 @@ func (s *Server) handleCreatePattern(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
-	WriteJSON(w, http.StatusCreated, toPatternCardDTO(card))
+	WriteJSON(w, http.StatusCreated, toPatternCardDTO(card, r.URL.Query().Get("locale")))
 }
 
 func (s *Server) handleGetPattern(w http.ResponseWriter, r *http.Request) {
@@ -107,13 +119,20 @@ func (s *Server) handleGetPattern(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	_ = svc.EnsureDefaults(r.Context())
 	card, err := st.GetPatternCard(r.Context(), r.PathValue("id"))
 	if err != nil {
 		WriteError(w, err)
 		return
 	}
 	card.SnippetHTML = svc.ReadSnippetHTML(card.SnippetHTMLBlobSHA256)
-	WriteJSON(w, http.StatusOK, toPatternCardDTO(card))
+	dto := toPatternCardDTO(card, r.URL.Query().Get("locale"))
+	if card.SourceScreenID != "" {
+		if screen, err := st.GetPrototypeScreen(r.Context(), card.SourceScreenID); err == nil {
+			dto.SourcePrototypeID = screen.PrototypeID
+		}
+	}
+	WriteJSON(w, http.StatusOK, dto)
 }
 
 func (s *Server) handlePatchPattern(w http.ResponseWriter, r *http.Request) {
@@ -130,7 +149,8 @@ func (s *Server) handlePatchPattern(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	patch := store.PatternCardPatch{
-		Title: req.Title, Summary: req.Summary, StatesMatrix: req.StatesMatrix,
+		SourceAssetIDs: req.SourceAssetIDs,
+		Title:          req.Title, Summary: req.Summary, StatesMatrix: req.StatesMatrix,
 		LayoutNotesMD: req.LayoutNotesMD, Rating: req.Rating,
 	}
 	if req.UserFlow != nil {
@@ -161,7 +181,7 @@ func (s *Server) handlePatchPattern(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	upd.SnippetHTML = svc.ReadSnippetHTML(upd.SnippetHTMLBlobSHA256)
-	WriteJSON(w, http.StatusOK, toPatternCardDTO(upd))
+	WriteJSON(w, http.StatusOK, toPatternCardDTO(upd, r.URL.Query().Get("locale")))
 }
 
 func (s *Server) handleDeletePattern(w http.ResponseWriter, r *http.Request) {
@@ -176,6 +196,24 @@ func (s *Server) handleDeletePattern(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, map[string]any{"deleted": true})
 }
 
+func (s *Server) handlePatternAction(w http.ResponseWriter, r *http.Request) {
+	svc, ok := s.ensurePlaybookSvc(w)
+	if !ok {
+		return
+	}
+	id, action, _ := strings.Cut(r.PathValue("id"), ":")
+	if action != "restore" && action != "reset" {
+		writeErrorCode(w, domain.ErrInvalidArgument, "expected restore or reset", nil)
+		return
+	}
+	if err := svc.ChangePattern(r.Context(), id, action); err != nil {
+		WriteError(w, err)
+		return
+	}
+	r.SetPathValue("id", id)
+	s.handleGetPattern(w, r)
+}
+
 func (s *Server) handleListPrompts(w http.ResponseWriter, r *http.Request) {
 	svc, ok := s.ensurePlaybookSvc(w)
 	if !ok {
@@ -188,7 +226,7 @@ func (s *Server) handleListPrompts(w http.ResponseWriter, r *http.Request) {
 	_ = svc.EnsureDefaults(r.Context())
 	q := r.URL.Query()
 	items, err := st.ListPromptRecipes(r.Context(), store.PlaybookFilter{
-		Category: q.Get("category"), Tag: q.Get("tag"), Query: q.Get("q"), IncludePrivate: true,
+		Category: q.Get("category"), Tag: st.ResolveTagAlias(r.Context(), q.Get("tag")), IncludePrivate: true,
 	})
 	if err != nil {
 		WriteError(w, err)
@@ -196,7 +234,16 @@ func (s *Server) handleListPrompts(w http.ResponseWriter, r *http.Request) {
 	}
 	dtos := make([]apitypes.PromptRecipeDTO, 0, len(items))
 	for _, it := range items {
-		dtos = append(dtos, toPromptRecipeDTO(it))
+		dto := toPromptRecipeDTO(it, q.Get("locale"))
+		fields := []string{dto.Title, dto.Summary, dto.TemplateBody, dto.NegativeConstraints, dto.ModelHint, dto.Category}
+		for _, v := range dto.Variables {
+			fields = append(fields, v.Label, v.Default, v.Description)
+			fields = append(fields, v.Options...)
+		}
+		fields = append(fields, dto.Tags...)
+		if matchesText(q.Get("q"), fields) {
+			dtos = append(dtos, dto)
+		}
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{"items": dtos, "total": len(dtos)})
 }
@@ -215,7 +262,7 @@ func (s *Server) handleCreatePrompt(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
-	WriteJSON(w, http.StatusCreated, toPromptRecipeDTO(rec))
+	WriteJSON(w, http.StatusCreated, toPromptRecipeDTO(rec, r.URL.Query().Get("locale")))
 }
 
 func (s *Server) handleGetPrompt(w http.ResponseWriter, r *http.Request) {
@@ -223,12 +270,15 @@ func (s *Server) handleGetPrompt(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if s.playbookSvc != nil {
+		_ = s.playbookSvc.EnsureDefaults(r.Context())
+	}
 	rec, err := st.GetPromptRecipe(r.Context(), r.PathValue("id"))
 	if err != nil {
 		WriteError(w, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, toPromptRecipeDTO(rec))
+	WriteJSON(w, http.StatusOK, toPromptRecipeDTO(rec, r.URL.Query().Get("locale")))
 }
 
 func (s *Server) handlePatchPrompt(w http.ResponseWriter, r *http.Request) {
@@ -238,6 +288,10 @@ func (s *Server) handlePatchPrompt(w http.ResponseWriter, r *http.Request) {
 	}
 	var req apitypes.UpdatePromptRecipeRequest
 	if !decodeOrErr(w, r, &req) {
+		return
+	}
+	if req.TemplateBody != nil && strings.TrimSpace(*req.TemplateBody) == "" {
+		writeErrorCode(w, domain.ErrInvalidArgument, "prompt body required", nil)
 		return
 	}
 	patch := store.PromptRecipePatch{
@@ -266,13 +320,23 @@ func (s *Server) handlePatchPrompt(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 		patch.Variables = &vars
+	} else if req.TemplateBody != nil {
+		old, err := st.GetPromptRecipe(r.Context(), r.PathValue("id"))
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		if *req.TemplateBody != old.TemplateBody {
+			vars := playbook.RefreshVariables(*req.TemplateBody, old.Variables)
+			patch.Variables = &vars
+		}
 	}
 	upd, err := st.UpdatePromptRecipe(r.Context(), r.PathValue("id"), patch)
 	if err != nil {
 		WriteError(w, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, toPromptRecipeDTO(upd))
+	WriteJSON(w, http.StatusOK, toPromptRecipeDTO(upd, r.URL.Query().Get("locale")))
 }
 
 func (s *Server) handleDeletePrompt(w http.ResponseWriter, r *http.Request) {
@@ -293,13 +357,22 @@ func (s *Server) handlePromptAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, action, hasColon := strings.Cut(r.PathValue("id"), ":")
+	if action == "reset" || action == "restore" {
+		if err := svc.ChangePrompt(r.Context(), id, action); err != nil {
+			WriteError(w, err)
+			return
+		}
+		r.SetPathValue("id", id)
+		s.handleGetPrompt(w, r)
+		return
+	}
 	if !hasColon || action != "render" {
 		writeErrorCode(w, domain.ErrInvalidArgument, "expected /api/v1/playbook/prompts/{id}:render", nil)
 		return
 	}
 	var req apitypes.RenderPromptRecipeRequest
 	_ = decodeJSONBody(r, &req)
-	res, err := svc.RenderPromptRecipe(r.Context(), id, req.Values)
+	res, err := svc.RenderLocalized(r.Context(), id, req.Values, r.URL.Query().Get("locale"))
 	if err != nil {
 		WriteError(w, err)
 		return
@@ -317,16 +390,34 @@ func (s *Server) handleListTasteRules(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = svc.EnsureDefaults(r.Context())
-	items, err := st.ListTasteRules(r.Context(), r.URL.Query().Get("scope"), r.URL.Query().Get("enabled_only") == "1", true)
+	q := r.URL.Query()
+	items, err := st.ListTasteRules(r.Context(), q.Get("scope"), q.Get("enabled_only") == "1", true)
 	if err != nil {
 		WriteError(w, err)
 		return
 	}
 	dtos := make([]apitypes.TasteRuleDTO, 0, len(items))
 	for _, it := range items {
-		dtos = append(dtos, toTasteRuleDTO(it))
+		dto := toTasteRuleDTO(it, q.Get("locale"))
+		fields := []string{dto.Title, dto.RuleText, dto.Rationale}
+		if matchesText(q.Get("q"), fields) {
+			dtos = append(dtos, dto)
+		}
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{"items": dtos, "total": len(dtos)})
+}
+
+func (s *Server) handleGetTasteRule(w http.ResponseWriter, r *http.Request) {
+	st, ok := s.storeOrErr(w)
+	if !ok {
+		return
+	}
+	rule, err := st.GetTasteRule(r.Context(), r.PathValue("id"))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, toTasteRuleDTO(rule, r.URL.Query().Get("locale")))
 }
 
 func (s *Server) handleCreateTasteRule(w http.ResponseWriter, r *http.Request) {
@@ -355,7 +446,7 @@ func (s *Server) handleCreateTasteRule(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
-	WriteJSON(w, http.StatusCreated, toTasteRuleDTO(rule))
+	WriteJSON(w, http.StatusCreated, toTasteRuleDTO(rule, r.URL.Query().Get("locale")))
 }
 
 func (s *Server) handlePatchTasteRule(w http.ResponseWriter, r *http.Request) {
@@ -380,7 +471,7 @@ func (s *Server) handlePatchTasteRule(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, toTasteRuleDTO(upd))
+	WriteJSON(w, http.StatusOK, toTasteRuleDTO(upd, r.URL.Query().Get("locale")))
 }
 
 func (s *Server) handleDeleteTasteRule(w http.ResponseWriter, r *http.Request) {
@@ -400,7 +491,7 @@ func (s *Server) handleGetTasteMD(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	md, err := svc.CompileTasteMD(r.Context(), r.URL.Query().Get("scope"), true)
+	md, err := svc.LocalizedTasteMD(r.Context(), r.URL.Query().Get("scope"), true, r.URL.Query().Get("locale"))
 	if err != nil {
 		WriteError(w, err)
 		return
@@ -575,10 +666,25 @@ func (s *Server) handleDeleteTagAlias(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, map[string]any{"deleted": true})
 }
 
+func matchesText(query string, fields []string) bool {
+	needle := strings.ToLower(strings.TrimSpace(query))
+	if needle == "" {
+		return true
+	}
+	for _, field := range fields {
+		if strings.Contains(strings.ToLower(field), needle) {
+			return true
+		}
+	}
+	return false
+}
+
 // --- DTO Mappers ---
 
-func toPatternCardDTO(c domain.PatternCard) apitypes.PatternCardDTO {
+func toPatternCardDTO(c domain.PatternCard, locale string) apitypes.PatternCardDTO {
+	c, builtin, modified := playbook.PatternView(c, locale)
 	return apitypes.PatternCardDTO{
+		Builtin: builtin, Modified: modified,
 		ID: c.ID, Slug: c.Slug, Title: c.Title, Summary: c.Summary,
 		UserFlow: c.UserFlow, StatesMatrix: c.StatesMatrix, LayoutNotesMD: c.LayoutNotesMD,
 		Acceptance: c.Acceptance, SnippetHTMLBlobSHA256: c.SnippetHTMLBlobSHA256,
@@ -588,7 +694,8 @@ func toPatternCardDTO(c domain.PatternCard) apitypes.PatternCardDTO {
 	}
 }
 
-func toPromptRecipeDTO(r domain.PromptRecipe) apitypes.PromptRecipeDTO {
+func toPromptRecipeDTO(r domain.PromptRecipe, locale string) apitypes.PromptRecipeDTO {
+	r, builtin, modified := playbook.PromptView(r, locale)
 	vars := make([]apitypes.PromptVariableDTO, 0, len(r.Variables))
 	for _, v := range r.Variables {
 		vars = append(vars, apitypes.PromptVariableDTO{
@@ -596,6 +703,7 @@ func toPromptRecipeDTO(r domain.PromptRecipe) apitypes.PromptRecipeDTO {
 		})
 	}
 	return apitypes.PromptRecipeDTO{
+		Builtin: builtin, Modified: modified,
 		ID: r.ID, Slug: r.Slug, Title: r.Title, Summary: r.Summary, Category: string(r.Category),
 		TemplateBody: r.TemplateBody, Variables: vars, NegativeConstraints: r.NegativeConstraints,
 		TargetSurface: r.TargetSurface, ModelHint: r.ModelHint, ProofAssetID: r.ProofAssetID,
@@ -605,8 +713,10 @@ func toPromptRecipeDTO(r domain.PromptRecipe) apitypes.PromptRecipeDTO {
 	}
 }
 
-func toTasteRuleDTO(r domain.TasteRule) apitypes.TasteRuleDTO {
+func toTasteRuleDTO(r domain.TasteRule, locale string) apitypes.TasteRuleDTO {
+	r, builtin, modified := playbook.TasteView(r, locale)
 	return apitypes.TasteRuleDTO{
+		Builtin: builtin, Modified: modified,
 		ID: r.ID, Kind: string(r.Kind), Scope: r.Scope, Title: r.Title, RuleText: r.RuleText,
 		Rationale: r.Rationale, EvidenceRefs: r.EvidenceRefs, Confidence: r.Confidence,
 		Enabled: r.Enabled, PrivateOnly: r.PrivateOnly, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,

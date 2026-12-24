@@ -21,12 +21,13 @@ function generateFallbackPeaks(seed: string): number[] {
 
 interface AudioStageProps {
   src: string
+  onError?: () => void
   title: string
   mime?: string
   durationMs?: number
 }
 
-export function AudioStage({ src, title, mime, durationMs }: AudioStageProps) {
+export function AudioStage({ onError, src, title, mime, durationMs }: AudioStageProps) {
   const { t } = useI18n()
   const audioRef = useRef<HTMLAudioElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -173,6 +174,7 @@ export function AudioStage({ src, title, mime, durationMs }: AudioStageProps) {
         <audio
           ref={audioRef}
           src={src}
+          onError={onError}
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
           onLoadedMetadata={(e) => {

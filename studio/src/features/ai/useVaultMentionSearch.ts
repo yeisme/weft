@@ -1,7 +1,8 @@
 import { useContext, useEffect, useState } from 'react'
 import { QueryClientContext, useQuery, type QueryClient } from '@tanstack/react-query'
-import { listAssets, resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { listAssets } from '../../api/endpoints/vault'
 import type { AgentMentionItem } from './agentMentionData'
+import { pictureUrl } from '../vault/media/mediaKind'
 
 // The quick picker preloads one page. Query the local index only when that page was full.
 export function useVaultMentionSearch(query: string, base: AgentMentionItem[], fallback: QueryClient) {
@@ -24,7 +25,7 @@ export function useVaultMentionSearch(query: string, base: AgentMentionItem[], f
       return (page.items ?? []).map((item) => ({
         kind: 'asset', id: item.id, title: item.title?.trim() || item.id,
         subtitle: item.summary?.trim() || undefined, mediaKind: item.blob?.media_kind,
-        thumbUrl: item.thumb_url || resolveAssetMediaUrl(item.id, 'thumb256'),
+        thumbUrl: pictureUrl(item),
         sourceType: item.source_type,
       }))
     },

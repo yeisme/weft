@@ -123,6 +123,7 @@ func (s *Store) CreatePatternCard(ctx context.Context, c domain.PatternCard) (do
 }
 
 type PatternCardPatch struct {
+	SourceAssetIDs        []string
 	Title                 *string
 	Summary               *string
 	UserFlow              *[]string
@@ -145,6 +146,9 @@ func (s *Store) UpdatePatternCard(ctx context.Context, id string, patch PatternC
 	}
 	if patch.Summary != nil {
 		cur.Summary = *patch.Summary
+	}
+	if patch.SourceAssetIDs != nil {
+		cur.SourceAssetIDs = patch.SourceAssetIDs
 	}
 	if patch.UserFlow != nil {
 		cur.UserFlow = *patch.UserFlow
@@ -175,11 +179,11 @@ func (s *Store) UpdatePatternCard(ctx context.Context, id string, patch PatternC
 		_, err := conn.ExecContext(ctx, `
 			UPDATE pattern_cards SET
 				title=?, summary=?, user_flow_json=?, states_matrix_json=?, layout_notes_md=?,
-				acceptance_json=?, snippet_html_blob_sha256=?, tags_json=?, rating=?, visibility=?, updated_at=?
+				acceptance_json=?, snippet_html_blob_sha256=?, source_asset_ids_json=?, tags_json=?, rating=?, visibility=?, updated_at=?
 			WHERE id=?`,
 			cur.Title, cur.Summary, marshalJSONString(cur.UserFlow, "[]"),
 			marshalJSONString(cur.StatesMatrix, "{}"), cur.LayoutNotesMD,
-			marshalJSONString(cur.Acceptance, "[]"), cur.SnippetHTMLBlobSHA256,
+			marshalJSONString(cur.Acceptance, "[]"), cur.SnippetHTMLBlobSHA256, marshalJSONString(cur.SourceAssetIDs, "[]"),
 			marshalJSONString(cur.Tags, "[]"), cur.Rating, string(cur.Visibility),
 			formatTime(cur.UpdatedAt), cur.ID,
 		)
@@ -842,4 +846,30 @@ func (s *Store) ResolveTagAlias(ctx context.Context, raw string) string {
 		return canon
 	}
 	return norm
+}
+
+func (s *Store) RestorePatternCard(ctx context.Context, id string) error {
+	return s.withWriteTx(ctx, func(conn *sql.Conn) error {
+		res, err := conn.ExecContext(ctx, `UPDATE pattern_cards SET deleted_at=NULL, updated_at=? WHERE (id=? OR slug=?) AND deleted_at IS NOT NULL`, formatTime(time.Now().UTC()), id, id)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return domain.NewError(domain.ErrNotFound, "deleted card not found")
+		}
+		return nil
+	})
+}
+
+func (s *Store) RestorePromptRecipe(ctx context.Context, id string) error {
+	return s.withWriteTx(ctx, func(conn *sql.Conn) error {
+		res, err := conn.ExecContext(ctx, `UPDATE prompt_recipes SET deleted_at=NULL, updated_at=? WHERE (id=? OR slug=?) AND deleted_at IS NOT NULL`, formatTime(time.Now().UTC()), id, id)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return domain.NewError(domain.ErrNotFound, "deleted card not found")
+		}
+		return nil
+	})
 }

@@ -20,6 +20,7 @@ import (
 
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/importer"
+	"github.com/yeisme/weft/internal/vault/format"
 	"github.com/yeisme/weft/internal/vault/phash"
 	"github.com/yeisme/weft/internal/vault/store"
 )
@@ -52,6 +53,8 @@ type vaultImportSampleItem struct {
 }
 
 type vaultImportResponse struct {
+	SkippedTypes format.Skipped `json:"skipped_types,omitempty"`
+
 	Source         string                  `json:"source"`
 	DryRun         bool                    `json:"dry_run"`
 	Scanned        int                     `json:"scanned"`
@@ -71,6 +74,8 @@ type vaultImportResponse struct {
 }
 
 type importScanSummary struct {
+	SkippedTypes format.Skipped `json:"skipped_types,omitempty"`
+
 	Scanned       int
 	EstimatedNew  int
 	Deduplicated  int
@@ -179,7 +184,7 @@ func (s *Server) handleVaultImport(w http.ResponseWriter, r *http.Request) {
 			Scanned:      preview.Scanned,
 			Imported:     preview.EstimatedNew,
 			Deduplicated: preview.Deduplicated,
-			Skipped:      preview.Skipped,
+			Skipped:      preview.Skipped, SkippedTypes: preview.SkippedTypes,
 		}, colID, colName, 0)
 		WriteJSON(w, http.StatusOK, resp)
 		return
@@ -255,12 +260,12 @@ func buildVaultImportResponse(
 		}
 	}
 	return vaultImportResponse{
-		Source:         source,
-		DryRun:         dryRun,
-		Scanned:        rep.Scanned,
-		Imported:       rep.Imported,
-		Deduplicated:   rep.Deduplicated,
-		Skipped:        rep.Skipped,
+		Source:       source,
+		DryRun:       dryRun,
+		Scanned:      rep.Scanned,
+		Imported:     rep.Imported,
+		Deduplicated: rep.Deduplicated,
+		Skipped:      rep.Skipped, SkippedTypes: rep.SkippedTypes,
 		FoldersCount:   len(preview.Folders),
 		TagsCount:      len(preview.Tags),
 		SampleFolders:  sampleFolders,
@@ -496,14 +501,6 @@ func validateImportLocalPath(rawPath, source string) (string, error) {
 
 // --- Read-only dry-run & metadata scanner (mirrors internal/importer rules) ---
 
-var importSupportedExts = map[string]string{
-	".png": "image", ".jpg": "image", ".jpeg": "image", ".webp": "image", ".gif": "image", ".svg": "image",
-	".md": "document", ".txt": "document", ".pdf": "document",
-	".mp3": "audio", ".wav": "audio", ".flac": "audio", ".m4a": "audio", ".ogg": "audio",
-	".mp4": "video", ".webm": "video", ".mov": "video",
-	".html": "code", ".htm": "code", ".json": "code", ".css": "code", ".js": "code", ".ts": "code", ".tsx": "code", ".go": "code",
-}
-
 var (
 	importInlineTagRe = regexp.MustCompile(`(?:^|\s)#([\p{L}\p{N}_/-]{1,48})`)
 	importBmFolderRe  = regexp.MustCompile(`(?i)<h3[^>]*>(.*?)</h3>`)
@@ -671,7 +668,8 @@ func scanEaglePreview(ctx context.Context, st *store.Store, libraryDir string, o
 			continue
 		}
 		mediaPath := findPreviewEagleMediaFile(infoDir, meta.Name, meta.Ext)
-		if mediaPath == "" || isSensitiveFileTarget(mediaPath) {
+		if !format.Known(mediaPath) || isSensitiveFileTarget(mediaPath) {
+			sum.SkippedTypes.Add(mediaPath)
 			sum.Skipped++
 			continue
 		}
@@ -692,7 +690,8 @@ func scanEaglePreview(ctx context.Context, st *store.Store, libraryDir string, o
 		if title == "" {
 			title = strings.TrimSuffix(filepath.Base(mediaPath), filepath.Ext(mediaPath))
 		}
-		kind := importSupportedExts[strings.ToLower(filepath.Ext(mediaPath))]
+		hint, _ := format.ForName(mediaPath)
+		kind := hint.Kind
 		sum.recordCandidate(ctx, st, shaHex, title, kind, primaryFolder, rawTags)
 	}
 	return sum, nil
@@ -712,8 +711,10 @@ func scanObsidianPreview(ctx context.Context, st *store.Store, vaultDir string, 
 			return nil
 		}
 		ext := strings.ToLower(filepath.Ext(d.Name()))
-		kind, ok := importSupportedExts[ext]
-		if !ok || isSensitiveFileTarget(path) {
+		hint, _ := format.ForName(d.Name())
+		kind := hint.Kind
+		if !format.Known(d.Name()) || isSensitiveFileTarget(path) {
+			sum.SkippedTypes.Add(d.Name())
 			sum.Skipped++
 			return nil
 		}
@@ -799,9 +800,11 @@ func scanDirPreview(ctx context.Context, st *store.Store, dirPath string, opts i
 			}
 			return nil
 		}
-		ext := strings.ToLower(filepath.Ext(d.Name()))
-		kind, ok := importSupportedExts[ext]
-		if !ok || isSensitiveFileTarget(path) {
+
+		hint, _ := format.ForName(d.Name())
+		kind := hint.Kind
+		if !format.Known(d.Name()) || isSensitiveFileTarget(path) {
+			sum.SkippedTypes.Add(d.Name())
 			sum.Skipped++
 			return nil
 		}

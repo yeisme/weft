@@ -9,12 +9,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/vault/cas"
 	"github.com/yeisme/weft/internal/vault/index"
 	"github.com/yeisme/weft/internal/vault/store"
 )
@@ -615,21 +614,11 @@ func (s *Server) buildBoundedThumbnail(a domain.Asset) MCPAppThumbnail {
 		th.Height = max(0, a.Blob.Height)
 		th.SizeBytes = max(int64(0), a.Blob.Size)
 	}
-	if s != nil && s.dataDir != "" && a.Blob != nil && strings.EqualFold(a.Blob.MediaKind, "image") && len(a.BlobSHA256) == 64 {
-		sha := strings.ToLower(a.BlobSHA256)
-		objPath := filepath.Join(s.dataDir, "objects", "sha256", sha[:2], sha[2:4], sha)
-		if info, err := os.Stat(objPath); err == nil && !info.IsDir() && info.Size() > 0 && info.Size() <= maxFallbackThumbnailBytes {
-			if raw, rErr := os.ReadFile(objPath); rErr == nil && len(raw) > 0 && len(raw) <= maxFallbackThumbnailBytes {
-				mime := strings.TrimSpace(a.Blob.MIME)
-				if mime == "" {
-					mime = sniffImageMIME(raw)
-				}
-				if strings.HasPrefix(strings.ToLower(mime), "image/") {
-					th.MimeType = mime
-					th.SizeBytes = int64(len(raw))
-					th.DataBase64 = base64.StdEncoding.EncodeToString(raw)
-				}
-			}
+	if s != nil {
+		if raw, mime := cas.ReadPicture(s.dataDir, a, "thumb256", maxFallbackThumbnailBytes); len(raw) > 0 {
+			th.MimeType = mime
+			th.SizeBytes = int64(len(raw))
+			th.DataBase64 = base64.StdEncoding.EncodeToString(raw)
 		}
 	}
 	return th

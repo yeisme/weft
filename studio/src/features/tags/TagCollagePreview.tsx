@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { FileCode2, FileText, Film, Globe, Hash, Music } from 'lucide-react'
 import type { TagPreviewAssetDTO } from '../../api/endpoints/tags'
-import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import { useCraftT } from '../../i18n/craftCopy'
 import { localizeMediaBadge, useLibraryCraftT } from '../../i18n/libraryCraftCopy'
 
@@ -28,8 +27,8 @@ function PreviewTile({
 }) {
   const { locale } = useLibraryCraftT()
   const [imgFailed, setImgFailed] = useState(false)
-  const isImage = asset.media_kind === 'image' && !imgFailed
-  const thumbSrc = asset.thumb_url || resolveAssetMediaUrl(asset.id, 'thumb256')
+  const isImage = asset.thumb_url && !imgFailed
+  const thumbSrc = asset.thumb_url
   const code = isCodeLike(asset)
 
   if (isImage) {

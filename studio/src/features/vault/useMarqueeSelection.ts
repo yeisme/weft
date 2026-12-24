@@ -84,7 +84,8 @@ export function computeMarqueeSelection(
   return ordered
 }
 
-function extractTileAssetId(el: HTMLElement): string | null {
+/** The asset a tile or a row stands for. */
+export function extractTileAssetId(el: HTMLElement): string | null {
   if (el.dataset.assetId) return el.dataset.assetId
   const tid = el.dataset.testid
   if (!tid) return null

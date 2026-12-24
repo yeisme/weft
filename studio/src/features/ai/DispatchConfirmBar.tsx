@@ -1,11 +1,10 @@
-import { ModelPicker, useAgentTarget } from './ModelPicker'
 import { useEffect, useRef, useState } from 'react'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { ArrowUp, Loader2, X } from 'lucide-react'
 import { acpQueryKeys, type AcpAgentDTO } from '../../api/endpoints/acp'
 import { canvasQueryKeys } from '../../api/endpoints/canvas'
 import { runTaskWithAgent, tasksQueryKeys } from '../../api/endpoints/tasks'
-import { getAsset, resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { getAsset } from '../../api/endpoints/vault'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { useI18n } from '../../i18n'
 import { agentCopy } from '../../i18n/m15AgentCopy'
@@ -14,6 +13,8 @@ import { useUIStore, type StagedAgentDispatch } from '../../state/ui'
 import { entityPrompt, isBareComposerTrigger, workspaceReferences, type AttachedEntity } from './agentEntities'
 import { readStream, recordAgentEvent } from './agentStream'
 import { RichMentionComposer } from './RichMentionComposer'
+import { pictureUrl } from '../vault/media/mediaKind'
+import { ModelPicker, useAgentTarget } from './ModelPicker'
 
 interface Props {
   draft: StagedAgentDispatch
@@ -55,7 +56,7 @@ export function DispatchConfirmBar({
   const assets: AttachedEntity[] = draft.attachedAssets.map((asset, index) => {
     const data = metadata[index]?.data
     return { ...asset, kind: 'asset', title: data?.title || asset.title,
-      thumbUrl: data?.thumb_url || asset.thumbUrl || (data?.blob?.media_kind === 'image' ? resolveAssetMediaUrl(asset.id, 'thumb256') : undefined) }
+      thumbUrl: data ? pictureUrl(data) : asset.thumbUrl }
   })
   const entities = draft.entities?.map((item) => assets.find((a) => item.kind === 'asset' && a.id === item.id) ?? item) ?? assets
 

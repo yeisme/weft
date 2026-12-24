@@ -9,10 +9,10 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react'
-import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { CreatorProjectDTO } from '../../api/types.gen'
 import { useI18n } from '../../i18n'
 import { useMdBuildT } from '../../i18n/mdBuildCopy'
+import { pictureUrl } from '../vault/media/mediaKind'
 import { ProjectAssetAttachModal, ProjectAssetStrip } from './ProjectAssetStrip'
 
 function calcAnchoredRect(el: HTMLElement | null, width: number, height: number) {
@@ -77,7 +77,7 @@ export function LinkedAssetsPopoverButton({
   }, [open])
 
   const linkedAssets = project.assets ?? []
-  const previewThumbs = linkedAssets.slice(0, 2)
+  const previewThumbs = linkedAssets.filter(link => pictureUrl(link.asset)).slice(0, 2)
 
   const popoverNode = open ? (
     <div
@@ -124,7 +124,7 @@ export function LinkedAssetsPopoverButton({
             {previewThumbs.map((item) => (
               <img
                 key={item.asset_id}
-                src={item.asset?.thumb_url || resolveAssetMediaUrl(item.asset_id, 'thumb256')}
+                src={pictureUrl(item.asset)}
                 alt=""
                 onError={(e) => {
                   e.currentTarget.style.display = 'none'

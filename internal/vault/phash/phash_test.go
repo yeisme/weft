@@ -318,14 +318,14 @@ func TestWatchFolderAllowlistSymlinkEscapeAndCASDedupe(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ScanOnce: %v", err)
 	}
-	if rep.Ingested != 1 || rep.Deduplicated != 1 {
-		t.Fatalf("expected 1 ingested + 1 CAS deduplicated, got %+v", rep)
+	if rep.Ingested != 2 || rep.Deduplicated != 1 {
+		t.Fatalf("expected 2 ingested + 1 CAS deduplicated, got %+v", rep)
 	}
 	if rep.Rejected < 3 {
 		t.Fatalf("expected >=3 rejected entries (.env, secret.pem, .ssh/, escape_link.png), got %+v", rep)
 	}
 
-	// Verify only 1 asset exists in Vault, its SourceLabel has zero paths, and its pHash was persisted!
+	// Check both files and the image hash.
 	page, err := svc.ListAssets(ctx, kernel.ListAssetsQuery{
 		IncludeRestricted:  true,
 		IncludeUserPrivate: true,
@@ -333,10 +333,15 @@ func TestWatchFolderAllowlistSymlinkEscapeAndCASDedupe(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListAssets: %v", err)
 	}
-	if page.Total != 1 {
-		t.Fatalf("expected exactly 1 asset in vault, got %d", page.Total)
+	if page.Total != 2 {
+		t.Fatalf("expected exactly 2 assets in vault, got %d", page.Total)
 	}
 	asset := page.Items[0]
+	if asset.OriginalName == "notes.txt" {
+		asset = page.Items[1]
+	} else if page.Items[1].OriginalName != "notes.txt" {
+		t.Fatal("missing text file")
+	}
 	if asset.SourceLabel != "watch_folder" {
 		t.Fatalf("expected sanitized source_label 'watch_folder', got %q", asset.SourceLabel)
 	}

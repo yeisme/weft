@@ -3,17 +3,14 @@ import { getSessionToken } from '../../api/client'
 import { formatTagLabel, resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO } from '../../api/types.gen'
 import type { AttachedEntity } from '../ai/agentEntities'
+import { pictureUrl } from './media/mediaKind'
 
 export function buildSelectedAgentEntities(assets: readonly AssetDTO[]): AttachedEntity[] {
   return assets.map((a) => ({
     kind: 'asset',
     id: a.id,
     title: a.title || a.id,
-    thumbUrl:
-      a.thumb_url ||
-      (a.blob?.media_kind === 'image' || a.blob?.media_kind === 'video'
-        ? resolveAssetMediaUrl(a.id, 'thumb256')
-        : undefined),
+    thumbUrl: pictureUrl(a),
     mediaKind: a.blob?.media_kind,
     sourceType: a.source_type,
   }))

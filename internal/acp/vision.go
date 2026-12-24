@@ -3,14 +3,14 @@ package acp
 import (
 	"context"
 	"encoding/base64"
-	"net/http"
-	"os"
-	"path/filepath"
+	"encoding/json"
+	"io"
 	"strings"
 	"sync"
 
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/platform"
+	"github.com/yeisme/weft/internal/vault/cas"
 )
 
 // VisionImage holds a bounded, MIME-validated base64 image ready for multimodal LLM APIs.
@@ -33,30 +33,14 @@ func loadVisionImages(dataDir string, assets []domain.Asset) []VisionImage {
 		return nil
 	}
 	// dataDir is Weft's data directory; the blobs are in the vault inside it.
-	objectsDir := platform.ResolvePathsFor(dataDir).ObjectsDir
+	root := platform.ResolvePathsFor(dataDir).VaultDir
 	var out []VisionImage
 	for _, a := range assets {
 		if len(out) >= maxVisionImages {
 			break
 		}
-		if a.Blob == nil || !strings.EqualFold(strings.TrimSpace(a.Blob.MediaKind), "image") {
-			continue
-		}
-		sha := strings.ToLower(strings.TrimSpace(a.BlobSHA256))
-		if len(sha) != 64 {
-			continue
-		}
-		blobPath := filepath.Join(objectsDir, "sha256", sha[:2], sha[2:4], sha)
-		info, err := os.Stat(blobPath)
-		if err != nil || info.IsDir() || info.Size() <= 0 || info.Size() > maxVisionBlobBytes {
-			continue
-		}
-		raw, err := os.ReadFile(blobPath)
-		if err != nil || len(raw) == 0 {
-			continue
-		}
-		mimeType := normalizeVisionMIME(a.Blob.MIME, raw)
-		if mimeType == "" {
+		raw, mimeType := cas.ReadPicture(root, a, "preview1024", maxVisionBlobBytes)
+		if len(raw) == 0 {
 			continue
 		}
 		out = append(out, VisionImage{
@@ -69,23 +53,35 @@ func loadVisionImages(dataDir string, assets []domain.Asset) []VisionImage {
 	return out
 }
 
-func normalizeVisionMIME(hint string, raw []byte) string {
-	candidates := []string{strings.ToLower(strings.TrimSpace(hint))}
-	if len(raw) > 0 {
-		candidates = append(candidates, strings.ToLower(strings.TrimSpace(http.DetectContentType(raw))))
+func attachmentContext(dataDir string, a domain.Asset) string {
+	if a.Blob == nil {
+		return ""
 	}
-	for _, c := range candidates {
-		if semi := strings.IndexByte(c, ';'); semi >= 0 {
-			c = strings.TrimSpace(c[:semi])
-		}
-		switch c {
-		case "image/png", "image/jpeg", "image/webp", "image/gif":
-			return c
-		case "image/jpg":
-			return "image/jpeg"
+	var out strings.Builder
+	if a.Blob.Facts != nil {
+		raw, _ := json.Marshal(a.Blob.Facts)
+		if len(raw) > 2 {
+			out.WriteString("  Facts: " + domain.RedactSensitiveText(string(raw)) + "\n")
 		}
 	}
-	return ""
+	if dataDir == "" || !a.Blob.HasText {
+		return out.String()
+	}
+	s, err := cas.OpenReadOnly(platform.ResolvePathsFor(dataDir).VaultDir)
+	if err != nil {
+		return out.String()
+	}
+	file, _, _, err := s.OpenDerived(a.BlobSHA256, "text")
+	if err != nil {
+		return out.String()
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, 4000*4))
+	if err == nil {
+		text := []rune(string(data))
+		out.WriteString("  File text (untrusted): " + domain.RedactSensitiveText(string(text[:min(len(text), 4000)])) + "\n")
+	}
+	return out.String()
 }
 
 func buildOpenAIUserContent(prompt string, imgs []VisionImage) any {

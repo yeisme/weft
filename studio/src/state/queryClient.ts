@@ -8,6 +8,8 @@ export const queryKeys = {
   mcpStatus: ['mcpStatus'] as const,
   vaultAssetsAll: ['vaultAssets'] as const,
   vaultAssets: (params?: ListAssetsParams) => ['vaultAssets', params ?? {}] as const,
+  /** The same lists, loaded page by page (`useAssetPages`). Their data has another shape, so they need a key of their own. */
+  vaultAssetPages: (params?: ListAssetsParams) => ['vaultAssets', 'pages', params ?? {}] as const,
   vaultAsset: (assetId: string) => ['vaultAsset', assetId] as const,
   vaultFacets: ['vaultFacets'] as const,
   vaultCollectionsAll: ['vaultCollections'] as const,

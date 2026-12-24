@@ -414,7 +414,7 @@ func runWatchCLI(ctx context.Context, args []string, stdout, stderr io.Writer) i
 			PollInterval: *interval,
 		})
 		if *once {
-			var res apitypes.WatchScanResultDTO
+			var res watch.ScanResult
 			if adHoc != nil {
 				res, err = svc.ScanAdHoc(ctx, *adHoc, true)
 			} else {

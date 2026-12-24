@@ -1,3 +1,6 @@
+import { clipboardFiles } from './media/mediaKind'
+import { formatCopy } from '../../i18n/formatCopy'
+import { isWeftAPIError } from '../../api/client'
 import { useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { captureSnippet, captureThought, captureUrl } from '../../api/endpoints/capture'
@@ -9,9 +12,7 @@ import { useDecisionStore } from '../../state/decisionStore'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore, type CaptureTab } from '../../state/ui'
 import {
-  analyzeCaptureInput,
-  evaluateWithOverrides,
-  useDecisionModelSync,
+  analyzeCaptureInput, evaluateWithOverrides, useDecisionModelSync,
   type DecisionWeightPreset,
 } from '../ai/decisionModels'
 
@@ -19,9 +20,7 @@ const parseTagList = (raw: string) =>
   raw.split(/[,，]/).map((s) => s.trim().replace(/^#/, '')).filter(Boolean)
 
 const SNIPPET_MIME: Record<string, CaptureSnippetRequest['mime']> = {
-  markdown: 'text/markdown',
-  json: 'application/json',
-  html: 'text/html',
+  markdown: 'text/markdown', json: 'application/json', html: 'text/html',
 }
 
 interface CaptureDecisionDraft {
@@ -87,17 +86,19 @@ export function useQuickCapture() {
   }
 
   const handlePaste = (e: React.ClipboardEvent) => {
-    const items = Array.from(e.clipboardData?.items ?? [])
-    const file =
-      items.find((item) => item.type.startsWith('image/'))?.getAsFile() ??
-      Array.from(e.clipboardData?.files ?? []).find((f) => f.type.startsWith('image/'))
+    const files = clipboardFiles(e.clipboardData)
+    const file = files[0]
     if (!file) return
     e.preventDefault()
-    if (pastedImage?.previewUrl) URL.revokeObjectURL(pastedImage.previewUrl)
+    if (files.length > 1 || queuedFiles.length || !/^image\/(png|jpeg|webp|gif)$/i.test(file.type)) return handleFilesSelected(files)
+    clearPastedImage()
     setPastedImage({ file, previewUrl: URL.createObjectURL(file) })
   }
   const handleFilesSelected = (files: FileList | File[] | null) => {
-    if (files && files.length > 0) setQueuedFiles((prev) => [...prev, ...Array.from(files)])
+    if (!files?.length) return
+    const extra = pastedImage ? [pastedImage.file] : []
+    clearPastedImage()
+    setQueuedFiles(prev => [...prev, ...extra, ...Array.from(files)])
   }
   const removeQueuedFile = (idx: number) => setQueuedFiles((prev) => prev.filter((_, i) => i !== idx))
   const togglePresetTag = (tag: string) => {
@@ -123,6 +124,7 @@ export function useQuickCapture() {
     const stage: AssetStage = selectedStage ?? 'spark'
     const evalNote = draft.attach ? liveEvaluation.summaryMarkdown : ''
     const mergedNote = [rawInput.trim(), evalNote].filter(Boolean).join('\n\n') || undefined
+    let filename = pastedImage?.file.name
     setBusy(true)
     try {
       let importedTitle = ''
@@ -137,6 +139,7 @@ export function useQuickCapture() {
         importedTitle = res.asset.title; importedId = res.asset.id
       } else if (queuedFiles.length > 0) {
         for (const file of queuedFiles) {
+          filename = file.name
           const fallbackName = file.name.replace(/\.[^/.]+$/, '').slice(0, 80)
           const res = await ingestAsset({
             file, filename: file.name,
@@ -180,7 +183,9 @@ export function useQuickCapture() {
       pushToast({ tone: fetchNote ? 'warning' : 'success', title: t('library.importedOne', { title: importedTitle }), description: fetchNote })
       resetAndClose()
     } catch (err) {
-      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
+      if (filename && isWeftAPIError(err) && (err.status === 413 || err.code === 'PAYLOAD_TOO_LARGE')) {
+        pushToast({ tone: 'error', title: formatCopy(locale).tooLarge(filename) })
+      } else pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
     } finally { setBusy(false) }
   }
 

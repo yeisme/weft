@@ -19,6 +19,22 @@ export function DistillInboxPanel({ items }: { items: DistillInboxItemDTO[] }) {
   const pushToast = useUIStore((s) => s.pushToast)
   const qc = useQueryClient()
 
+  const zh = locale === 'zh-CN'
+  const kinds: Record<string, string> = zh
+    ? {
+        pattern_card: '模式卡',
+        prompt_recipe: '提示词',
+        taste_rule: '品味守则',
+        tag_normalize: '标签',
+        design_system: '设计系统',
+      }
+    : {
+        pattern_card: 'Pattern',
+        prompt_recipe: 'Prompt',
+        taste_rule: 'Taste rule',
+        tag_normalize: 'Tags',
+        design_system: 'Design system',
+      }
   const invalidateAll = () => {
     void qc.invalidateQueries({ queryKey: ['playbook-inbox'] })
     void qc.invalidateQueries({ queryKey: ['playbook-patterns'] })
@@ -39,7 +55,10 @@ export function DistillInboxPanel({ items }: { items: DistillInboxItemDTO[] }) {
     mutationFn: (id: string) => approveDistillInbox(id),
     onSuccess: () => {
       invalidateAll()
-      pushToast({ tone: 'success', title: locale === 'zh-CN' ? '已批准并收编入沉淀库' : 'Approved and committed' })
+      pushToast({
+        tone: 'success',
+        title: locale === 'zh-CN' ? '已加入沉淀库' : 'Added to Playbook',
+      })
     },
   })
 
@@ -49,12 +68,15 @@ export function DistillInboxPanel({ items }: { items: DistillInboxItemDTO[] }) {
   })
 
   return (
-    <div data-testid="playbook-inbox-panel" className="space-y-3">
+    <div data-testid="playbook-inbox-panel" className="space-y-3 [&_button]:min-h-11">
+      {(distillMut.isError || approveMut.isError || dismissMut.isError) && (
+        <p role="alert">{locale === 'zh-CN' ? '操作失败，请重试' : 'Action failed. Try again.'}</p>
+      )}
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs text-[var(--ink-2)]">
           {locale === 'zh-CN'
-            ? 'Approve-Before-Apply：所有自动提炼提案都先进入此处，经设计师审核后再写入正式资产库。'
-            : 'Approve-Before-Apply: distilled proposals queue here before committing into your Playbook.'}
+            ? '提炼的内容经你确认后才会存入沉淀库。'
+            : 'Review suggestions before adding them to your Playbook.'}
         </span>
         <Button
           size="xs"
@@ -78,15 +100,11 @@ export function DistillInboxPanel({ items }: { items: DistillInboxItemDTO[] }) {
       ) : (
         <div className="space-y-2.5">
           {items.map((item) => (
-            <div
-              key={item.id}
-              data-testid={`pb-inbox-item-${item.id}`}
-              className="at-card p-4 space-y-2.5"
-            >
+            <div key={item.id} data-testid={`pb-inbox-item-${item.id}`} className="at-card p-4 space-y-2.5">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="space-y-1">
                   <div className="flex items-center gap-1.5">
-                    <Badge tone="signal">{item.proposal_kind}</Badge>
+                    <Badge tone="signal">{kinds[item.proposal_kind] ?? item.proposal_kind}</Badge>
                     <Badge tone="neutral">{item.trigger_source}</Badge>
                   </div>
                   <h3 className="text-sm font-semibold text-[var(--ink)]">{item.title}</h3>

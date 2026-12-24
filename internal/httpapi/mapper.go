@@ -1,10 +1,13 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/vault/format"
+	"github.com/yeisme/weft/internal/vault/store"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
@@ -23,19 +26,38 @@ func toAssetDTO(a domain.Asset) apitypes.AssetDTO {
 	var blobDTO *apitypes.BlobMetaDTO
 	if b := a.Blob; b != nil {
 		blobDTO = &apitypes.BlobMetaDTO{
-			SHA256: b.SHA256, Size: b.Size, MIME: b.MIME, MediaKind: b.MediaKind, Width: b.Width, Height: b.Height,
+			Format: b.Format, Family: b.Family, Preview: string(b.Preview), PreviewWidth: b.PreviewWidth, PreviewHeight: b.PreviewHeight, PreviewNote: b.PreviewNote, HasText: b.HasText, SHA256: b.SHA256, Size: b.Size, MIME: b.MIME, MediaKind: b.MediaKind, Width: b.Width, Height: b.Height,
 			DurationMS: b.DurationMS, HasAlpha: b.HasAlpha, AlphaCoverage: b.AlphaCoverage, EdgeFringeRatio: b.EdgeFringeRatio,
 			FakeAlphaSuspect: b.FakeAlphaSuspect, Palette: nonNilStrs(b.Palette), AnalysisVersion: b.AnalysisVersion, CreatedAt: b.CreatedAt,
 		}
+		if b.Facts != nil {
+			blobDTO.Facts, _ = json.Marshal(b.Facts)
+		}
 	}
 	base := fmt.Sprintf("/api/v1/vault/assets/%s/content", url.PathEscape(a.ID))
-	return apitypes.AssetDTO{
+	display := ""
+	if b := a.Blob; b != nil {
+		f, ok := format.ByID(b.Format)
+		switch {
+		case ok && f.Kind == "video":
+			if f.Browser != format.No {
+				display = base
+			}
+		case !ok, format.ShowsOriginal(f, b.Width, b.Height):
+			display = base
+		case b.Preview == domain.PreviewReady && f.Family != format.Audio:
+			display = base + store.DerivedQuery("display")
+		case f.Browser == format.Some && (f.Kind != "image" || b.Height <= 0 || int64(b.Width) <= 50000000/int64(b.Height)):
+			display = base
+		}
+	}
+	return apitypes.AssetDTO{OriginalName: a.OriginalName, DisplayURL: display,
 		ID: a.ID, BlobSHA256: a.BlobSHA256, Title: SanitizeString(a.Title), Note: SanitizeString(a.Note),
 		Summary: SanitizeString(a.Summary), Excerpt: SanitizeString(a.Excerpt), Language: a.Language,
 		Stage: string(a.Stage), Rating: a.Rating, SourceType: string(a.SourceType), SourceURL: a.SourceURL,
 		SourceLabel: SanitizeString(a.SourceLabel), Rights: string(a.Rights), Sensitivity: string(a.Sensitivity),
 		QAStatus: string(a.QAStatus), Tags: tags, CollectionIDs: nonNilStrs(a.CollectionIDs), ProjectIDs: nonNilStrs(a.ProjectIDs),
-		Blob: blobDTO, ContentURL: base, ThumbURL: base + "?variant=thumb256", PreviewURL: base + "?variant=preview1024",
+		Blob: blobDTO, ContentURL: base, ThumbURL: base + store.DerivedQuery("thumb256"), PreviewURL: base + store.DerivedQuery("preview1024"),
 		Revision: a.Revision, ETag: fmt.Sprintf(`W/"%d"`, a.Revision), CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt, LastUsedAt: a.LastUsedAt,
 	}
 }
@@ -55,21 +77,21 @@ func toCollectionDTO(c domain.Collection, liveCount int) apitypes.CollectionDTO 
 	}
 }
 
-func toProjectDTO(p domain.CreatorProject) apitypes.CreatorProjectDTO {
+func (s *Server) projectDTO(p domain.CreatorProject) apitypes.CreatorProjectDTO {
 	counts := map[string]int{"inspiration": 0, "prototype": 0, "deliverable": 0, "pack_item": 0}
 	assets := make([]apitypes.ProjectAssetDTO, len(p.Assets))
 	for i, pa := range p.Assets {
 		counts[string(pa.Role)]++
 		dto := apitypes.ProjectAssetDTO{AssetID: pa.AssetID, Role: string(pa.Role), Position: pa.Position}
 		if pa.Asset != nil {
-			a := toAssetDTO(*pa.Asset)
+			a := s.assetDTO(*pa.Asset)
 			dto.Asset = &a
 		}
 		assets[i] = dto
 	}
 	coverURL := ""
 	if p.CoverAssetID != "" {
-		coverURL = fmt.Sprintf("/api/v1/vault/assets/%s/content?variant=preview1024", url.PathEscape(p.CoverAssetID))
+		coverURL = store.DerivedURL(p.CoverAssetID, "preview1024")
 	}
 	return apitypes.CreatorProjectDTO{
 		ID: p.ID, Slug: p.Slug, Title: SanitizeString(p.Title), Summary: SanitizeString(p.Summary),

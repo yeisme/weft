@@ -21,6 +21,16 @@ type BlobMetaDTO struct {
 	Palette          []string  `json:"palette,omitempty"`
 	AnalysisVersion  int       `json:"analysis_version"`
 	CreatedAt        time.Time `json:"created_at"`
+
+	// Format and Family come from the one format list (internal/vault/format). Preview is pending, ready, client or none.
+	Format        string          `json:"format,omitempty"`
+	Family        string          `json:"family,omitempty"`
+	Preview       string          `json:"preview,omitempty"`
+	PreviewWidth  int             `json:"preview_width,omitempty"`
+	PreviewHeight int             `json:"preview_height,omitempty"`
+	PreviewNote   string          `json:"preview_note,omitempty"`
+	HasText       bool            `json:"has_text,omitempty"`
+	Facts         json.RawMessage `json:"facts,omitempty"` // domain.BlobFacts, passed through as stored
 }
 
 // AssetTagDTO is a flat (ns="tag") or namespaced tag attached to an asset.
@@ -76,14 +86,18 @@ type AssetDTO struct {
 	CollectionIDs []string      `json:"collection_ids"`
 	ProjectIDs    []string      `json:"project_ids"`
 	Blob          *BlobMetaDTO  `json:"blob,omitempty"`
+	OriginalName  string        `json:"original_name,omitempty"`
 	ContentURL    string        `json:"content_url"`
 	ThumbURL      string        `json:"thumb_url"`
 	PreviewURL    string        `json:"preview_url"`
-	Revision      int64         `json:"revision"`
-	ETag          string        `json:"etag,omitempty"`
-	CreatedAt     time.Time     `json:"created_at"`
-	UpdatedAt     time.Time     `json:"updated_at"`
-	LastUsedAt    *time.Time    `json:"last_used_at,omitempty"`
+	// DisplayURL is the largest version a browser can show or play: the original when it can, a derived copy when it cannot.
+	// Empty when there is neither.
+	DisplayURL string     `json:"display_url,omitempty"`
+	Revision   int64      `json:"revision"`
+	ETag       string     `json:"etag,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
 }
 
 // QueryTokenDTO describes one parsed SOOTY query syntax token for UI chips.

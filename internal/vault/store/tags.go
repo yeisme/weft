@@ -236,11 +236,12 @@ func findAssetsWithTag(ctx context.Context, q dbExecQuerier, tg domain.AssetTag)
 
 // TagPreviewAsset holds lightweight media metadata for a tag's visual gallery card.
 type TagPreviewAsset struct {
-	ID        string
-	Title     string
-	MediaKind string
-	MIMEType  string
-	Palette   []string
+	HasPicture bool
+	ID         string
+	Title      string
+	MediaKind  string
+	MIMEType   string
+	Palette    []string
 }
 
 // TagPreviewSummary holds up to 4 preview assets and up to 5 dominant hex palette colors for a tag key.
@@ -259,16 +260,16 @@ WITH ranked AS (
     a.title,
     COALESCE(b.media_kind, 'document') AS media_kind,
     COALESCE(b.mime, 'application/octet-stream') AS mime_type,
-    COALESCE(b.palette, '[]') AS palette_json,
+    COALESCE(b.palette, '[]') AS palette_json,COALESCE(f.preview='ready',b.media_kind='image',0) AS has_picture,
     ROW_NUMBER() OVER (
       PARTITION BY CASE WHEN t.ns = 'tag' THEN LOWER(t.value) ELSE LOWER(t.ns || ':' || t.value) END
-      ORDER BY CASE WHEN COALESCE(b.media_kind,'')='image' THEN 0 ELSE 1 END ASC, a.rating DESC, a.updated_at DESC, a.id DESC
+      ORDER BY CASE WHEN COALESCE(f.preview='ready',b.media_kind='image',0) THEN 0 ELSE 1 END ASC, a.rating DESC, a.updated_at DESC, a.id DESC
     ) AS rn
   FROM asset_tags t
   JOIN assets a ON a.id = t.asset_id AND a.deleted_at IS NULL
-  LEFT JOIN blobs b ON b.sha256 = a.blob_sha256
+  LEFT JOIN blobs b ON b.sha256 = a.blob_sha256 LEFT JOIN blob_facts f ON f.blob_sha256=b.sha256
 )
-SELECT tag_key, asset_id, title, media_kind, mime_type, palette_json
+SELECT tag_key, asset_id, title, media_kind, mime_type, palette_json,has_picture
 FROM ranked
 WHERE rn <= 4
 ORDER BY tag_key ASC, rn ASC`)
@@ -280,8 +281,9 @@ ORDER BY tag_key ASC, rn ASC`)
 	out := make(map[string]TagPreviewSummary)
 	seenPalette := make(map[string]map[string]bool)
 	for rows.Next() {
+		var hasPicture bool
 		var tagKey, assetID, title, mediaKind, mimeType, palJSON string
-		if err := rows.Scan(&tagKey, &assetID, &title, &mediaKind, &mimeType, &palJSON); err != nil {
+		if err := rows.Scan(&tagKey, &assetID, &title, &mediaKind, &mimeType, &palJSON, &hasPicture); err != nil {
 			return nil, err
 		}
 		var pal []string
@@ -298,7 +300,7 @@ ORDER BY tag_key ASC, rn ASC`)
 		}
 		sum := out[tagKey]
 		sum.Assets = append(sum.Assets, TagPreviewAsset{
-			ID: assetID, Title: title, MediaKind: mediaKind, MIMEType: mimeType, Palette: cleanPal,
+			HasPicture: hasPicture, ID: assetID, Title: title, MediaKind: mediaKind, MIMEType: mimeType, Palette: cleanPal,
 		})
 		if seenPalette[tagKey] == nil {
 			seenPalette[tagKey] = make(map[string]bool)

@@ -129,19 +129,16 @@ function classifyBrowserClipboardText(raw: string): ClipboardInspection {
   }
 }
 
-function extractClipboardImage(event?: ClipboardEvent): File | null {
+function extractClipboardFile(event?: ClipboardEvent): File | null {
   const dt = event?.clipboardData
   if (!dt) return null
   for (const item of Array.from(dt.items ?? [])) {
-    if (item.kind === 'file' && item.type.startsWith('image/')) {
+    if (item.kind === 'file') {
       const file = item.getAsFile()
       if (file) return file
     }
   }
-  for (const file of Array.from(dt.files ?? [])) {
-    if (file.type.startsWith('image/')) return file
-  }
-  return null
+  return dt.files?.[0] ?? null
 }
 
 export function createBrowserHost(): HostAdapter {
@@ -161,7 +158,7 @@ export function createBrowserHost(): HostAdapter {
     },
 
     async pasteToVault(e?: ClipboardEvent) {
-      const file = extractClipboardImage(e)
+      const file = extractClipboardFile(e)
       if (!file) return null
       const form = new FormData()
       form.append('source_label', 'clipboard')

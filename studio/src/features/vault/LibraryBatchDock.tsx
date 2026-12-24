@@ -8,6 +8,7 @@ import { useUIStore } from '../../state/ui'
 import { mergeEntities } from '../ai/agentEntities'
 import { AgentDraftContext, useAgentThreadDraft } from '../ai/useAgentThreadDraft'
 import { buildFolderPathOptions } from './folderTree'
+import { isEditableTarget } from './gridMetrics'
 import {
   buildSelectedAgentEntities,
   packSelectedAssets,
@@ -23,6 +24,8 @@ const RING_C = 2 * Math.PI * RING_R
 
 export interface LibraryBatchDockProps {
   selectedAssets: AssetDTO[]
+  /** Selected things it takes to show up. */
+  from?: number
   folders?: CollectionDTO[]
   activeFolderId?: string
   settledNonce?: number
@@ -52,6 +55,7 @@ function PackProgressRing({ ratio }: { ratio: number }) {
 
 export function LibraryBatchDock({
   selectedAssets,
+  from = 2,
   folders = [],
   activeFolderId,
   settledNonce = 0,
@@ -110,10 +114,9 @@ export function LibraryBatchDock({
       }
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setOpenPopover(null)
-        setConfirmDelete(false)
-      }
+      if (e.key !== 'Escape') return
+      setOpenPopover(null)
+      setConfirmDelete(false)
     }
     document.addEventListener('mousedown', onPointerDown)
     window.addEventListener('keydown', onKeyDown)
@@ -123,7 +126,20 @@ export function LibraryBatchDock({
     }
   }, [confirmDelete, openPopover])
 
-  if (count < 2) return null
+  // Escape first closes what is open, then lets go of the selection.
+  useEffect(() => {
+    if (openPopover || confirmDelete || count < from) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || isEditableTarget(e.target)) return
+      if (!document.querySelector('[data-popover-open="true"], [role="menu"], [data-testid="asset-lightbox"], [aria-modal="true"]')) onClearSelection()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [confirmDelete, count, from, onClearSelection, openPopover])
+
+  if (count < from) return null
+  // One thing is no batch.
+  const word = (text: string) => (count === 1 ? text.replace('批量', '') : text)
 
   const dockBtn =
     'inline-flex min-h-7 items-center gap-1 rounded-[var(--radius-control-sm)] px-2.5 text-[11px] font-medium transition-colors cursor-pointer'
@@ -220,18 +236,20 @@ export function LibraryBatchDock({
         </span>
         <span className="h-3.5 w-px bg-[var(--line)]" />
 
-        <button
-          type="button" data-testid="batch-compare"
-          className="inline-flex min-h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium text-[var(--signal)] hover:bg-[var(--signal-bg)] cursor-pointer"
-          onClick={() => { setOpenPopover(null); setConfirmDelete(false); useUIStore.getState().openAssetComparison(selectedAssets) }}
-        >
-          <Columns2 size={13} />
-          {locale === 'zh-CN' ? '对照' : 'Compare'}
-        </button>
+        {count > 1 && (
+          <button
+            type="button" data-testid="batch-compare"
+            className="inline-flex min-h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium text-[var(--signal)] hover:bg-[var(--signal-bg)] cursor-pointer"
+            onClick={() => { setOpenPopover(null); setConfirmDelete(false); useUIStore.getState().openAssetComparison(selectedAssets) }}
+          >
+            <Columns2 size={13} />
+            {locale === 'zh-CN' ? '对照' : 'Compare'}
+          </button>
+        )}
 
         <div className="relative">
           <button type="button" data-testid="batch-dock-tag-btn" aria-expanded={openPopover === 'tag'} onClick={() => togglePop('tag')} className={tabBtn(openPopover === 'tag')}>
-            <Tag className="h-3 w-3" /><span>{t('library.batchTagBtn')}</span>
+            <Tag className="h-3 w-3" /><span>{word(t('library.batchTagBtn'))}</span>
           </button>
           {openPopover === 'tag' && (
             <form data-testid="batch-dock-tag-popover" onSubmit={(e) => void handleApplyTag(e)} className={`${popCls} flex w-60 items-center gap-1.5 p-2`}>
@@ -249,7 +267,7 @@ export function LibraryBatchDock({
 
         <div className="relative">
           <button type="button" data-testid="batch-dock-stage-btn" aria-expanded={openPopover === 'stage'} onClick={() => togglePop('stage')} className={tabBtn(openPopover === 'stage')}>
-            <Layers className="h-3 w-3" /><span>{t('library.batchStageBtn')}</span>
+            <Layers className="h-3 w-3" /><span>{word(t('library.batchStageBtn'))}</span>
           </button>
           {openPopover === 'stage' && (
             <div data-testid="batch-dock-stage-popover" role="menu" className={`${popCls} w-40 p-1`}>
@@ -327,7 +345,7 @@ export function LibraryBatchDock({
           className={`${dockBtn} ${confirmDelete ? 'bg-[var(--danger)] text-[var(--accent-fg)]' : 'text-[var(--danger)] hover:bg-[var(--danger-bg)]'}`}
         >
           <Trash2 className="h-3 w-3" />
-          <span>{confirmDelete ? t('library.batchDeleteConfirm', { count }) : t('library.batchDeleteBtn')}</span>
+          <span>{confirmDelete ? t('library.batchDeleteConfirm', { count }) : word(t('library.batchDeleteBtn'))}</span>
         </button>
 
         <button

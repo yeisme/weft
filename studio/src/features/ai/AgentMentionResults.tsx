@@ -140,10 +140,9 @@ function MentionVisual({ item }: { item: AgentMentionItem }) {
   const [imgFailed, setImgFailed] = useState(false)
   const canShowThumb =
     Boolean(item.thumbUrl) &&
-    !imgFailed &&
-    (item.mediaKind === 'image' || item.mediaKind === 'video' || !item.mediaKind)
+    !imgFailed
 
-  if (canShowThumb && item.mediaKind === 'image') {
+  if (canShowThumb) {
     return (
       <img
         src={item.thumbUrl}

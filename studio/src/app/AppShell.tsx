@@ -1,3 +1,4 @@
+import { usePreviewPainter } from '../formats/previewPainter'
 import { lazy, Suspense, useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
@@ -9,6 +10,7 @@ import { useDockStack } from '../components/ui/useDockStack'
 import { AgentDraftProvider } from '../features/ai/AgentDraftProvider'
 import { AuthModal } from '../features/auth/AuthModal'
 import { host } from '../host'
+import { useLookRoute } from '../look/nextLook'
 import { useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
@@ -52,6 +54,7 @@ const ShortcutsModal = lazy(() =>
 const FloatingAgentBar = lazy(() =>
   import('../features/ai/FloatingAgentBar').then((m) => ({ default: m.FloatingAgentBar })),
 )
+const LookSwitch = lazy(() => import('../look/LookSwitch').then((m) => ({ default: m.LookSwitch })))
 const CompanionPairingListener = lazy(() =>
   import('../features/sync/CompanionPairingModal').then((m) => ({
     default: m.CompanionPairingListener,
@@ -63,6 +66,8 @@ export function AppShell() {
 }
 
 function StudioShell() {
+  usePreviewPainter()
+  const nextLook = useLookRoute()
   const { t } = useI18n()
   const navigate = useNavigate()
   const location = useLocation()
@@ -199,6 +204,7 @@ function StudioShell() {
             />
           )}
           <Outlet />
+          {nextLook && <Suspense fallback={null}><LookSwitch /></Suspense>}
         </main>
 
         {dockStack.agentBar.visible && (

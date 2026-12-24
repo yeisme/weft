@@ -1,3 +1,5 @@
+import { useI18n } from '../../i18n'
+import { formatCopy } from '../../i18n/formatCopy'
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
@@ -42,6 +44,7 @@ export function ImportWizardModal(props: ImportWizardModalProps) {
 
 function ImportWizardModalInner({ open, onClose, folders, defaultCollectionId, onImported }: ImportWizardModalProps) {
   const wt = useImportWizardT()
+  const { locale } = useI18n()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
@@ -247,6 +250,11 @@ function ImportWizardModalInner({ open, onClose, folders, defaultCollectionId, o
               <p className="text-[11px] text-[var(--ink-3)]">{wt('sampleEmpty')}</p>
             )}
 
+            {activeSummary.skipped_types && (
+              <p className="text-[11px] text-[var(--ink-3)]">
+                {formatCopy(locale).skipped} · {Object.entries(activeSummary.skipped_types).map(([ext, n]) => ext + ' × ' + n).join(' · ')}
+              </p>
+            )}
             {activeSummary.errors && activeSummary.errors.length > 0 && (
               <p className="text-[11px] text-[var(--danger)]">{wt('errorsCount', { count: activeSummary.errors.length })}</p>
             )}

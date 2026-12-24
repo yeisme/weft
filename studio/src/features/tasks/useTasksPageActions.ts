@@ -1,4 +1,3 @@
-import { pendingMountKey, rememberTaskMount, type TaskMount } from './canvasTaskMount'
 import { useQueryClient } from '@tanstack/react-query'
 import { canvasQueryKeys, createCanvasNode } from '../../api/endpoints/canvas'
 import {
@@ -12,7 +11,6 @@ import {
   type UpdateTaskRequest,
 } from '../../api/endpoints/tasks'
 import { topicsQueryKeys, type TopicDTO } from '../../api/endpoints/topics'
-import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import { formatActionError } from '../../api/errorMessage'
 import type { AssetDTO } from '../../api/types.gen'
 import { MENTION_CANDIDATES_QUERY_KEY } from '../../components/markdown/mentionSources'
@@ -21,6 +19,8 @@ import { agentCopy } from '../../i18n/m15AgentCopy'
 import { useUIStore } from '../../state/ui'
 import { splitEntityText } from '../ai/agentEntities'
 import type { TasksViewMode } from './TasksPageHeaderActions'
+import { pictureUrl } from '../vault/media/mediaKind'
+import { pendingMountKey, rememberTaskMount, type TaskMount } from './canvasTaskMount'
 
 export const TASKS_VIEW_STORAGE_KEY = 'weft-tasks-view-mode'
 const VALID_VIEW_MODES = new Set<TasksViewMode>([
@@ -170,9 +170,7 @@ export function useTasksPageActions({
         return {
           id,
           title: asset?.title || id,
-          thumbUrl:
-            asset?.thumb_url ||
-            (asset?.blob?.media_kind === 'image' ? resolveAssetMediaUrl(id, 'thumb256') : undefined),
+          thumbUrl: pictureUrl(asset),
         }
       }),
       agentId: task.assignee_agent_id,

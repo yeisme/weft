@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ingestAsset } from '../../api/endpoints/vault'
+import { PREVIEW_VERSION } from '../../formats/registry'
 import { host } from '../../host'
 import { setStudioLocale } from '../../i18n'
 import { useAudioPlayerStore } from '../../state/audioPlayerStore'
@@ -731,7 +732,7 @@ describe('MarkdownVideoEmbed · weft://asset video', () => {
     expect(video.controls).toBe(true)
     expect(video.hasAttribute('playsinline')).toBe(true)
     expect(video.getAttribute('preload')).toBe('metadata')
-    expect(video.getAttribute('poster')).toBe('/api/v1/vault/assets/ast_v1/content?variant=thumb256')
+    expect(video.getAttribute('poster')).toBe(`/api/v1/vault/assets/ast_v1/content?variant=thumb256&v=${PREVIEW_VERSION}`)
     expect(video.getAttribute('src')).toBe('/api/v1/vault/assets/ast_v1/content?variant=original')
     expect(video).toHaveClass('aspect-video', 'w-full', 'max-w-full')
     expect(card).toHaveClass('max-w-full')

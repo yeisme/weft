@@ -171,12 +171,20 @@ func (s *Service) CreatePromptRecipe(ctx context.Context, req apitypes.CreatePro
 }
 
 func (s *Service) RenderPromptRecipe(ctx context.Context, id string, values map[string]string) (apitypes.RenderPromptRecipeResponse, error) {
+	return s.RenderLocalized(ctx, id, values, "")
+}
+
+func (s *Service) RenderLocalized(ctx context.Context, id string, values map[string]string, locale string) (apitypes.RenderPromptRecipeResponse, error) {
 	rec, err := s.store.GetPromptRecipe(ctx, id)
 	if err != nil {
 		return apitypes.RenderPromptRecipeResponse{}, err
 	}
+	rec, _, _ = PromptView(rec, locale)
 	rendered, used := RenderPromptTemplate(rec, values)
-	cnt, _ := s.store.IncrementPromptRecipeUse(ctx, rec.ID)
+	cnt, err := s.store.IncrementPromptRecipeUse(ctx, rec.ID)
+	if err != nil {
+		return apitypes.RenderPromptRecipeResponse{}, err
+	}
 	return apitypes.RenderPromptRecipeResponse{
 		RecipeID: rec.ID,
 		Rendered: rendered,
@@ -187,27 +195,38 @@ func (s *Service) RenderPromptRecipe(ctx context.Context, id string, values map[
 
 // CompileTasteMD exports enabled Taste Memory rules as a readable TASTE.md document.
 func (s *Service) CompileTasteMD(ctx context.Context, scope string, includePrivate bool) (string, error) {
+	return s.LocalizedTasteMD(ctx, scope, includePrivate, "")
+}
+
+func (s *Service) LocalizedTasteMD(ctx context.Context, scope string, includePrivate bool, locale string) (string, error) {
 	_ = s.EnsureDefaults(ctx)
 	rules, err := s.store.ListTasteRules(ctx, scope, true, includePrivate)
 	if err != nil {
 		return "", err
 	}
+	text := func(en, zh string) string {
+		if isChinese(locale) {
+			return zh
+		}
+		return en
+	}
 	var b strings.Builder
-	b.WriteString("# TASTE.md — Designer Craft & Aesthetic Memory\n\n")
+	b.WriteString(text("# TASTE.md — Designer Craft & Aesthetic Memory\n\n", "# TASTE.md — 设计偏好与规范\n\n"))
 	if len(rules) == 0 {
-		b.WriteString("_No active taste rules matching this scope._\n")
+		b.WriteString(text("_No active taste rules matching this scope._\n", "_这个范围内没有启用的守则。_\n"))
 		return b.String(), nil
 	}
 	for _, section := range []struct {
 		kind  domain.TasteRuleKind
 		title string
 	}{
-		{domain.TastePrefer, "## Preferences (Prefer)"},
-		{domain.TasteAvoid, "## Anti-Patterns (Avoid)"},
-		{domain.TasteCraft, "## Craft Standards (Craft)"},
+		{domain.TastePrefer, text("## Preferences (Prefer)", "## 偏好")},
+		{domain.TasteAvoid, text("## Anti-Patterns (Avoid)", "## 避免")},
+		{domain.TasteCraft, text("## Craft Standards (Craft)", "## 制作规范")},
 	} {
 		var group []domain.TasteRule
 		for _, r := range rules {
+			r, _, _ = TasteView(r, locale)
 			if r.Kind == section.kind {
 				group = append(group, r)
 			}

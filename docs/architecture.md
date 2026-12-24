@@ -22,6 +22,18 @@
   - `deployments` recording `vercel`, `cloudflare` and offline `bundle` runs for single-pack storefronts and full Creator Hubs, with automatic `creator_projects.showcase_url` writeback on HTTPS project deploys
 - **Migrations `008`–`014`** add Spatial Canvas, Research Watches, Remote ACP (`008`), local identity/sync OpLog (`009`), storefront metadata (`010`), audio library & reversible history (`011`), legacy share links (`012`), **Migration `013_prototype_and_playbook`** adding 10 tables (`design_systems`, `prototypes`, `prototype_screens`, `prototype_revisions`, `prototype_annotations`, `pattern_cards`, `prompt_recipes`, `taste_rules`, `distill_inbox`, `tag_aliases`) plus `prototype` canvas nodes and `flow` canvas edges, and the export-only share ledger (`014`). [Migration 014 SQL](../internal/vault/migrate/migrations/014_share_exports.up.sql)
 
+## Formats and previews
+
+Manual ingest keeps every nonempty file within the byte limit. The [format list](../internal/vault/format/format.go) maps signatures, container contents and name hints to a MIME type, a family and one of the five existing media kinds. The original name belongs to the asset. A digest shares one set of facts and previews across assets.
+
+Migration 019 adds `blob_facts` and the FTS5 table `blob_text`. Workers read immutable objects outside write transactions, then publish an `analyzed` event. On startup the vault revisits missing and outdated results, newest first. A preview starts as `pending` and ends as `ready`, `client` (a visible Studio window can draw it) or `none`. Plain text and sound need no missing-cover message. A ready picture carries `preview_width` and `preview_height`, independent of the source dimensions. Catch-up reuses current raster and sound analysis when its files exist. EXIF orientation can replace an old picture and correct the stored dimensions. Unchanged pictures, MIME types and media kinds need no event during reuse. The list reads facts with one primary-key join. Search asks SQLite for matches in file text and combines the returned IDs with the in-memory index.
+
+Use `display_url` for viewing or playback and `content_url` for the original. The picture variants `thumb256` and `preview1024` return a picture or 404. Only PNG, JPEG, GIF, WebP and audio requests may wait for a worker, for up to three seconds. Missing pictures return a non-cacheable 404. For video, `display_url` points to the original if playback is possible and is absent otherwise. The still lives at `preview_url`. Studio requests `previews:pending?for=video,woff2` so the server filters by family or format before limiting results.
+
+Studio keeps specialized cards and readers. PDF uses the browser viewer. Text files under 2 MiB use `variant=text` when available. Other documents can show extracted UTF-8 text beside a choice of cover. The local open action rejects forwarded requests and startup removes temporary open directories older than a day.
+
+Unknown files download as sandboxed attachments. Public pages can show a picture of artwork without exposing its source file.
+
 ## Why browsing stays fast
 
 Each indexed asset has an ordinal. A dense `[]uint64` encodes membership in a tag, stage, source, aspect, QA or collection bucket with one bit per ordinal. Intersection, union and exclusion operate a machine word at a time. A color query narrows candidates by RGB bucket and checks actual swatches. Size and date ranges visit active documents.

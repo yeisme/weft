@@ -19,6 +19,7 @@ export type ImageStageToolMode = 'view' | 'region' | 'loupe'
 
 interface ImageStageProps {
   src: string
+  onSourceError?: () => void
   alt: string
   compareUrl?: string
   backdrop: LightboxBackdrop
@@ -48,6 +49,7 @@ const clampZoom = (value: number) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.
 
 export function ImageStage({
   src,
+  onSourceError,
   alt,
   compareUrl,
   backdrop,
@@ -219,7 +221,7 @@ export function ImageStage({
           }}
           className="relative flex max-h-[min(82vh,calc(100cqh-1.5rem))] max-w-[90%] cursor-ew-resize items-center justify-center overflow-hidden rounded-[6px]"
         >
-          <img src={src} alt={alt} draggable={false} className="block max-h-[min(82vh,calc(100cqh-1.5rem))] max-w-full object-contain" />
+          <img src={src} onError={onSourceError} alt={alt} draggable={false} className="block max-h-[min(82vh,calc(100cqh-1.5rem))] max-w-full object-contain" />
           <div className="absolute inset-0 overflow-hidden" style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}>
             <img src={compareUrl} alt={`${alt} compare`} draggable={false} className="block h-full w-full object-contain" />
           </div>
@@ -252,7 +254,7 @@ export function ImageStage({
           <div className="relative inline-block leading-none">
             <img
               ref={setImgEl}
-              src={src}
+              src={src} onError={onSourceError}
               alt={alt}
               draggable={false}
               className={`block max-h-[min(82vh,calc(100cqh-3rem))] max-w-full object-contain ${controlled ? 'max-md:max-h-[62vh]' : ''}`}

@@ -1,7 +1,7 @@
 import { Command, FileText, Hammer, Music } from 'lucide-react'
-import { resolveAssetMediaUrl } from '../api/endpoints/vault'
 import { useShellT } from '../i18n/m18ShellCopy'
 import type { CommandItem } from './commandPaletteItems'
+import { pictureUrl } from '../features/vault/media/mediaKind'
 
 export interface CommandPalettePreviewProps {
   item?: CommandItem
@@ -76,15 +76,14 @@ export function CommandPalettePreview({ item }: CommandPalettePreviewProps) {
       .split('\n')
       .slice(0, 12)
       .join('\n')
-    const imgSrc =
-      asset.blob?.media_kind === 'image' ? resolveAssetMediaUrl(asset.id, 'thumb256') : undefined
+    const imgSrc = pictureUrl(asset)
 
     return (
       <div
         data-testid="command-palette-preview"
         className="hidden flex-col gap-2.5 p-3 md:flex"
       >
-        {asset.blob?.media_kind === 'image' && imgSrc ? (
+        {imgSrc ? (
           <div className="overflow-hidden rounded-[var(--radius-card,14px)] bg-[var(--bg-well)]">
             <img
               src={imgSrc}

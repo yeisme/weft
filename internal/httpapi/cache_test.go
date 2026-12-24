@@ -22,6 +22,7 @@ import (
 	"github.com/yeisme/weft/internal/kernel"
 	"github.com/yeisme/weft/internal/vault/cas"
 	"github.com/yeisme/weft/internal/vault/ingest"
+	"github.com/yeisme/weft/internal/vault/store"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
@@ -651,15 +652,30 @@ func TestDerivedVariantIsImmutable(t *testing.T) {
 	if thumb == nil || thumb.Code != http.StatusOK {
 		t.Fatalf("thumb256 never became available: %d", thumb.Code)
 	}
-	if cc := thumb.Header().Get("Cache-Control"); cc != "public, max-age=31536000, immutable" {
-		t.Fatalf("derived variant must be immutable, got %q", cc)
+	// An upgrade can draw a cover again. Only an address that names the edition may be kept for good, and those are the
+	// addresses Weft hands out.
+	if cc := thumb.Header().Get("Cache-Control"); cc != "private, max-age=60" {
+		t.Fatalf("an address without an edition must not be kept, got %q", cc)
+	}
+	var dto apitypes.AssetDTO
+	if err := json.Unmarshal(doReq(t, srv, http.MethodGet, "/api/v1/vault/assets/"+asset.ID, "", nil, nil).Body.Bytes(), &dto); err != nil {
+		t.Fatal(err)
+	}
+	for _, address := range []string{dto.ThumbURL, dto.PreviewURL} {
+		if cc := doReq(t, srv, http.MethodGet, address, "", nil, nil).Header().Get("Cache-Control"); cc != "public, max-age=31536000, immutable" {
+			t.Fatalf("%s must be immutable, got %q", address, cc)
+		}
+	}
+	old := fmt.Sprintf("/api/v1/vault/assets/%s/content?variant=thumb256&v=%d", asset.ID, store.PreviewVersion-1)
+	if cc := doReq(t, srv, http.MethodGet, old, "", nil, nil).Header().Get("Cache-Control"); cc != "private, max-age=60" {
+		t.Fatalf("the address of an older edition must not be kept, got %q", cc)
 	}
 	if ar := thumb.Header().Get("Accept-Ranges"); ar != "bytes" {
 		t.Fatalf("derived variant must advertise Accept-Ranges, got %q", ar)
 	}
 	etag := thumb.Header().Get("ETag")
 	if !strings.Contains(etag, ":thumb256:v") {
-		t.Fatalf("derived ETag should encode variant + analysis version, got %q", etag)
+		t.Fatalf("derived ETag should encode variant + edition, got %q", etag)
 	}
 	if rec := doReq(t, srv, http.MethodGet, "/api/v1/vault/assets/"+asset.ID+"/content?variant=thumb256", "", nil, map[string]string{"If-None-Match": etag}); rec.Code != http.StatusNotModified {
 		t.Fatalf("derived variant should 304 on If-None-Match, got %d", rec.Code)

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Maximize2, Pause, Play, Plus, Star } from 'lucide-react'
-import { patchAsset, resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { patchAsset } from '../../api/endpoints/vault'
 import type { AssetDTO, AssetStage } from '../../api/types.gen'
 import { MobileBottomSheet } from '../../components/ui/MobileBottomSheet'
 import { useI18n } from '../../i18n'
@@ -12,7 +12,7 @@ import { trackFromAsset } from '../music/audioPeaks'
 import { clampAccent, tonalStyle } from '../music/musicTint'
 import { AUDIO_TINT_BG } from './cardTokens'
 import { ColorSwatchCopy } from './ColorSwatchCopy'
-import { resolveAssetMediaKind } from './media/mediaKind'
+import { pictureUrl, resolveAssetMediaKind } from './media/mediaKind'
 
 const STAGES: readonly AssetStage[] = ['spark', 'curated', 'building', 'realized', 'monetized']
 
@@ -50,6 +50,7 @@ export function MobileAssetSheet({
 
   if (!asset) return null
   const kind = resolveAssetMediaKind(asset)
+  const thumbUrl = pictureUrl(asset, 'preview1024')
   const accent = clampAccent(asset.blob?.palette?.[0])
   const tagLabels = (asset.tags ?? []).map((tag) => (!tag.ns || tag.ns === 'tag' ? tag.value : `${tag.ns}:${tag.value}`))
 
@@ -95,9 +96,9 @@ export function MobileAssetSheet({
           className="relative w-full overflow-hidden rounded-[16px] bg-[var(--bg-well)]"
           style={kind === 'audio' ? { backgroundColor: AUDIO_TINT_BG, ...tonalStyle(accent) } : undefined}
         >
-          {kind === 'image' || kind === 'video' ? (
+          {thumbUrl ? (
             <img
-              src={asset.preview_url || resolveAssetMediaUrl(asset.id, 'preview1024')}
+              src={thumbUrl}
               alt={asset.title || asset.id}
               className="max-h-[50dvh] w-full object-cover"
             />

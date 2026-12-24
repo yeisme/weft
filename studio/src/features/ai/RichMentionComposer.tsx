@@ -38,8 +38,7 @@ export function EntityPill({ entity, onRemove }: { entity: AttachedEntity; onRem
   const useThumb =
     Boolean(entity.thumbUrl) &&
     !failed &&
-    !entity.entityType &&
-    (entity.mediaKind === 'image' || !entity.mediaKind)
+    !entity.entityType
 
   const clearPreview = () => {
     if (hoverTimerRef.current !== null) { clearTimeout(hoverTimerRef.current); hoverTimerRef.current = null }

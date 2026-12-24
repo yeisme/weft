@@ -19,7 +19,7 @@ import {
 import { CARD_BUTTON_CLASS, CardFooter, CardHeader } from './CardChrome'
 import { SourceBadge } from './cardHelpers'
 import { AUDIO_TINT_BG } from './cardTokens'
-import { formatDurationMs, formatTimeSeconds } from './media/mediaKind'
+import { formatDurationMs, formatTimeSeconds, pictureUrl } from './media/mediaKind'
 
 export interface AudioCardPreviewProps {
   asset: AssetDTO
@@ -84,9 +84,9 @@ export function AudioCardPreview({
   )
 
   const accent = clampAccent(asset.blob?.palette?.[0])
-  const rawCoverUrl = asset.thumb_url
+  const rawCoverUrl = asset.blob?.format ? pictureUrl(asset) : asset.thumb_url
   const coverUrl =
-    rawCoverUrl && !rawCoverUrl.includes('thumb256') && failedCoverUrl !== rawCoverUrl
+    rawCoverUrl && (asset.blob?.preview === 'ready' || !rawCoverUrl.includes('thumb256')) && failedCoverUrl !== rawCoverUrl
       ? rawCoverUrl
       : undefined
 

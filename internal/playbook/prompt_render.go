@@ -3,11 +3,13 @@ package playbook
 import (
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/yeisme/weft/internal/domain"
 )
 
-var promptVarRe = regexp.MustCompile(`\{\{\s*([a-zA-Z0-9_.-]+)(?::([^}]*))?\s*\}\}`)
+var promptVarRe = regexp.MustCompile(`\{\{\s*([\p{L}\p{N}_.-]+)(?::([^}]*))?\s*\}\}`)
 
 // ExtractTemplateVariables parses {{name}} and {{name:default|opt2}} placeholders from a prompt body.
 func ExtractTemplateVariables(body string) []domain.PromptVariable {
@@ -70,7 +72,11 @@ func RenderPromptTemplate(recipe domain.PromptRecipe, values map[string]string) 
 		return val
 	})
 	if neg := strings.TrimSpace(recipe.NegativeConstraints); neg != "" {
-		rendered = strings.TrimSpace(rendered) + "\n\nConstraints / Avoid:\n" + neg
+		label := "Constraints / Avoid:"
+		if strings.ContainsFunc(neg, func(r rune) bool { return unicode.Is(unicode.Han, r) }) {
+			label = "避免："
+		}
+		rendered = strings.TrimSpace(rendered) + "\n\n" + label + "\n" + neg
 	}
 	return rendered, used
 }
@@ -79,8 +85,33 @@ func humanizeVarName(raw string) string {
 	parts := strings.FieldsFunc(raw, func(r rune) bool { return r == '_' || r == '-' || r == '.' })
 	for i, p := range parts {
 		if len(p) > 0 {
-			parts[i] = strings.ToUpper(p[:1]) + p[1:]
+			r, n := utf8.DecodeRuneInString(p)
+			parts[i] = string(unicode.ToUpper(r)) + p[n:]
 		}
 	}
 	return strings.Join(parts, " ")
+}
+
+func RefreshVariables(body string, previous []domain.PromptVariable) []domain.PromptVariable {
+	byName := map[string]domain.PromptVariable{}
+	for _, v := range previous {
+		byName[v.Name] = v
+	}
+	vars := ExtractTemplateVariables(body)
+	for i, v := range vars {
+		if old, ok := byName[v.Name]; ok {
+			if old.Label != "" {
+				v.Label = old.Label
+			}
+			if old.Default != "" {
+				v.Default = old.Default
+			}
+			if len(old.Options) > 0 {
+				v.Options = old.Options
+			}
+			v.Description = old.Description
+			vars[i] = v
+		}
+	}
+	return vars
 }

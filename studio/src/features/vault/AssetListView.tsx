@@ -1,13 +1,13 @@
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import { Check, Columns2, Eye, Star } from 'lucide-react'
-import { formatTagLabel, resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { formatTagLabel } from '../../api/endpoints/vault'
 import type { AssetDTO } from '../../api/types.gen'
 import { Tooltip } from '../../components/ui/Tooltip'
 import { getStageColor } from '../../design/stageColors'
 import { useI18n } from '../../i18n'
 import { localizeMediaBadge, useLibraryCraftT } from '../../i18n/libraryCraftCopy'
 import { useUIStore } from '../../state/ui'
-import { resolveAssetMediaKind } from './media/mediaKind'
+import { coverCrop, pictureUrl, resolveAssetMediaKind } from './media/mediaKind'
 
 const GRID_COLS = 'grid-cols-[24px_34px_minmax(0,1fr)_96px_54px_108px]'
 const ROW_HEIGHT = 52
@@ -53,6 +53,7 @@ export function AssetListView({
           const isSelected = asset.id === selectedAssetId
           const isChecked = checkedSet.has(asset.id)
           const kind = resolveAssetMediaKind(asset)
+          const thumbUrl = pictureUrl(asset)
           const lang = (asset.language ?? '').toLowerCase()
           const isCode = kind === 'document' && Boolean(lang) && lang !== 'markdown' && lang !== 'md' && lang !== 'text'
           const srcKey = `source.${asset.source_type}` as 'source.local'
@@ -103,12 +104,12 @@ export function AssetListView({
               </button>
 
               <div className="h-8 w-8 overflow-hidden rounded-[6px] bg-[var(--bg-well)]">
-                {kind === 'image' || kind === 'video' ? (
+                {thumbUrl ? (
                   <img
-                    src={asset.thumb_url || resolveAssetMediaUrl(asset.id, 'thumb256')}
+                    src={thumbUrl}
                     alt={asset.title}
                     loading="lazy"
-                    className="h-full w-full object-cover"
+                    className={`h-full w-full ${coverCrop(asset)}`}
                   />
                 ) : (
                   <div className="flex h-full w-full items-center justify-center px-0.5 text-[9.5px] font-medium text-[var(--ink-2)]">

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/vault/cas"
 	"github.com/yeisme/weft/internal/vault/index"
 	"github.com/yeisme/weft/internal/vault/store"
 	"github.com/yeisme/weft/pkg/apitypes"
@@ -131,8 +132,8 @@ func ExecuteUnifiedSearch(ctx context.Context, st *store.Store, idx *index.Engin
 			if a.Blob != nil {
 				meta["media_kind"] = a.Blob.MediaKind
 				meta["mime"] = a.Blob.MIME
-				if a.Blob.MediaKind == "image" {
-					meta["thumb_url"] = fmt.Sprintf("/api/v1/vault/assets/%s/content?variant=thumb256", url.PathEscape(a.ID))
+				if cas.HasPicture(a.Blob) {
+					meta["thumb_url"] = store.DerivedURL(a.ID, "preview1024")
 				}
 			}
 			score := 100
@@ -223,7 +224,7 @@ func ExecuteUnifiedSearch(ctx context.Context, st *store.Store, idx *index.Engin
 					"tags":             nonNilStrs(tp.Tags),
 				}
 				if tp.CoverAssetID != "" {
-					meta["cover_url"] = fmt.Sprintf("/api/v1/vault/assets/%s/content?variant=thumb256", url.PathEscape(tp.CoverAssetID))
+					meta["cover_url"] = store.DerivedURL(tp.CoverAssetID, "preview1024")
 				}
 				topicHits = append(topicHits, scoredHit{
 					score: score,

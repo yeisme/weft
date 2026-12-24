@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 import type { TagWithPreviewDTO } from '../../api/endpoints/tags'
 import { getTagEntities, tasksQueryKeys } from '../../api/endpoints/tasks'
-import { listAssets, resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { listAssets } from '../../api/endpoints/vault'
 import type { AssetDTO } from '../../api/types.gen'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
@@ -19,7 +19,7 @@ import { useM18SpacesT } from '../../i18n/m18SpacesCopy'
 import { localizeMediaBadge, useLibraryCraftT } from '../../i18n/libraryCraftCopy'
 import { queryKeys } from '../../state/queryClient'
 import { taskPriorityLabelKey, taskPriorityTone, taskStatusLabelKey, taskStatusTone } from '../tasks/taskHelpers'
-import { resolveAssetMediaKind } from '../vault/media/mediaKind'
+import { pictureUrl, resolveAssetMediaKind } from '../vault/media/mediaKind'
 import { TagDrawerTopicsList } from './TagDrawerTopicsList'
 import { TagPalettePicker } from './TagPalettePicker'
 
@@ -45,15 +45,16 @@ function DrawerAssetThumb({ asset }: { asset: AssetDTO }) {
   const { locale } = useLibraryCraftT()
   const [imgFailed, setImgFailed] = useState(false)
   const kind = resolveAssetMediaKind(asset)
+  const thumbUrl = pictureUrl(asset)
   const isCode =
     kind === 'document' &&
     Boolean(asset.language) &&
     !['markdown', 'md', 'text'].includes(asset.language ?? '')
 
-  if ((kind === 'image' || kind === 'video') && !imgFailed) {
+  if (thumbUrl && !imgFailed) {
     return (
       <img
-        src={asset.thumb_url || resolveAssetMediaUrl(asset.id, 'thumb256')}
+        src={thumbUrl}
         alt={asset.title || asset.id}
         loading="lazy"
         onError={() => setImgFailed(true)}

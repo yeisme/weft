@@ -24,12 +24,13 @@ const (
 	PromptCatCopy      PromptCategory = "copy"
 	PromptCatCritique  PromptCategory = "critique"
 	PromptCatReverse   PromptCategory = "reverse"
+	PromptCatSynthesis PromptCategory = "synthesis"
 	PromptCatGeneral   PromptCategory = "general"
 )
 
 func (c PromptCategory) Valid() bool {
 	switch c {
-	case PromptCatPrototype, PromptCatVisual, PromptCatDeck, PromptCatCopy, PromptCatCritique, PromptCatReverse, PromptCatGeneral:
+	case PromptCatPrototype, PromptCatVisual, PromptCatDeck, PromptCatCopy, PromptCatCritique, PromptCatReverse, PromptCatSynthesis, PromptCatGeneral:
 		return true
 	default:
 		return false

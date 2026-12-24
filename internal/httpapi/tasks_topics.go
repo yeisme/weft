@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/yeisme/weft/internal/domain"
@@ -56,7 +55,7 @@ func toTopicDTO(t domain.Topic) apitypes.TopicDTO {
 	}
 	coverURL := ""
 	if t.CoverAssetID != "" {
-		coverURL = fmt.Sprintf("/api/v1/vault/assets/%s/content?variant=preview1024", url.PathEscape(t.CoverAssetID))
+		coverURL = store.DerivedURL(t.CoverAssetID, "preview1024")
 	}
 	return apitypes.TopicDTO{
 		ID: t.ID, Slug: t.Slug, Name: SanitizeString(t.Name), Description: SanitizeString(t.Description),
@@ -699,7 +698,7 @@ func (s *Server) handleGetTagEntities(w http.ResponseWriter, r *http.Request) {
 	}
 	assets := make([]apitypes.AssetDTO, len(res.Assets))
 	for i, a := range res.Assets {
-		assets[i] = toAssetDTO(a)
+		assets[i] = s.assetDTO(a)
 	}
 	tasks := make([]apitypes.TaskDTO, len(res.Tasks))
 	for i, t := range res.Tasks {

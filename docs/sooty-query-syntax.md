@@ -12,14 +12,15 @@ atom        = "(" expression ")" | quoted-text | word
 word        = "#" tag-value | field ":" value | bare-text
 ```
 
-Adjacency means AND. Negation binds first, adjacency next and OR last. Use `NOT (...)` to negate a group. `OR` and `NOT` are uppercase keywords. The word `AND` is ordinary search text. Double quotes preserve spaces in phrases and field values. In a quoted text phrase, a backslash quotes the next character. Predicate values separated by commas mean **any** of those values.
+Adjacency means AND. Negation binds first, adjacency next and OR last. Use `NOT (...)` to negate a group. `OR` and `NOT` are uppercase keywords. The word `AND` is ordinary search text. Double quotes preserve spaces in phrases and field values. In a quoted text phrase, a backslash quotes the next character. Except in `text:`, predicate values separated by commas mean **any** of those values.
 
 | Field | Matching rule | Example |
 | --- | --- | --- |
 | `tag` | Canonical key or value across namespaces. A trailing `*` matches a prefix. `#` is shorthand. | `tag:topic:ai`, `tag:style:*`, `#灵感` |
 | `stage` | Asset stage | `stage:spark,curated`, `stage:building`, `stage:realized`, `stage:monetized` |
-| `type` | Indexed media kind | `type:image,video`, `type:audio`, `type:document,interactive` |
-| `format` | File extension inferred from MIME or title. Leading dot optional. | `format:.jpg,png` |
+| `type` | Media kind or format family | `type:font`, `type:raw`, `type:image,video`, `type:audio`, `type:document,interactive` |
+| `format` | Detected format ID or extension. Leading dot optional. | `format:.jpg,png`, `format:jpeg`, `format:psb` |
+| `text` | Word or phrase inside a file | `text:"paper grid"`, `text:海报` |
 | `source` | Capture provenance | `source:local,web`, `source:ai_chat,cli,mcp,skill` |
 | `folder` | Explicit collection membership by ID or name | `folder:"Mood Board"` |
 | `project` | Project membership by ID, slug or title | `project:"Editorial Kit"` |
@@ -30,13 +31,13 @@ Adjacency means AND. Negation binds first, adjacency next and OR last. Use `NOT 
 | `shape` | Alias for aspect | `shape:portrait` |
 | `size` | Inclusive blob byte range. `b`, `kb`, `mb`, `gb` use powers of 1024. | `size:>=1.5mb`, `size:4kb..2mb` |
 | `added` | UTC creation time. Accepts relative time, calendar day/month/year or two full dates. | `added:today`, `added:yesterday`, `added:24h`, `added:7d`, `added:2026-12-01..2026-12-07` |
-| `has` | Field presence. Accepts `tag/tags`, `note/notes`, `url` or `summary`. | `-has:tag`, `has:url` |
+| `has` | Field presence. Accepts `tag/tags`, `note/notes`, `url`, `summary`, `text` (extracted text) or `preview` (a picture). | `-has:tag`, `has:url` |
 | `title` | Case-insensitive title substring | `title:"paper grid"` |
 | `note` | Case-insensitive note substring | `note:contrast` |
 | `url` | Case-insensitive source URL substring | `url:github.com` |
 | `lang` | Language stored on the asset | `lang:go,typescript` |
 
-Both numeric fields accept `n`, `=n`, `<n`, `<=n`, `>n`, `>=n` and `a..b`. Calendar inputs also accept `added:2026`, `added:2026-12` and `added:2026-12-07`. The matcher compares inclusive Unix-second bounds, including the next midnight for a calendar day. Text searches lowercased title, note, summary, excerpt, URL and tags.
+Both numeric fields accept `n`, `=n`, `<n`, `<=n`, `>n`, `>=n` and `a..b`. Calendar inputs also accept `added:2026`, `added:2026-12` and `added:2026-12-07`. The matcher compares inclusive Unix-second bounds, including the next midnight for a calendar day. A plain word searches title, note, summary, excerpt, URL, tags and extracted file text. Use `text:` to search only inside files. The final word of a file query matches a prefix, so `text:"warm post"` finds “warm poster”. A single Latin letter matches a whole token. Overlapping pairs let both `海报` and `海` find `暖色海报`. Try `type:doc has:text -has:preview` for documents you can search even without a picture.
 
 ```text
 (type:image OR type:video) -qa:rejected rating:>=4
@@ -64,10 +65,11 @@ A manual folder stores explicit asset links. A Smart Folder stores a SOOTY expre
 | `⌘K` / `Ctrl+K` | Focus and select the SOOTY query bar. `⌘P` / `Ctrl+P` opens live command palette search across assets, tags, Smart Folders and projects. |
 | `⌘N` / `Ctrl+N` | Open local capture in a writable workspace. |
 | `⌘J` / `⌘/` | Expand or focus the bottom Floating Agent Command Bar (`@` assets, `/` skills) and link live streaming to the right Agent drawer. |
-| `Space` | Open Quick Look Lightbox on the selected Library asset. In the lightbox, close a non-audio/video preview when focus permits. |
+| `Space` / `Enter` | Open Quick Look Lightbox on the selected Library asset. In the lightbox, `Space` closes a non-audio/video preview when focus permits. |
+| `Esc` | Close what is open; in the Library, then clear the selection. |
 | `1`–`5` / `0` | Set the selected asset's star rating in Library or Quick Look (`0` clears). |
 | `⌘Z` / `Ctrl+Z` | Undo a logged change outside text inputs in a writable workspace. |
 | `I` | Toggle the right drawer (`pinned` / `collapsed` hover-peek) or the lightbox inspector outside text inputs. |
-| `←` / `→` | Move within the Library grid or navigate to neighboring assets in Quick Look Lightbox. |
+| `←` / `→` | Move within the Library grid (the focus goes along) or navigate to neighboring assets in Quick Look Lightbox. |
 
 See also: [Creator workflow](creator-workflow.md) · [SOOTY query and tags spec](../openspec/specs/sooty-query-and-tags/spec.md) · [Shell keys](../studio/src/app/AppShell.tsx) · [Library keys](../studio/src/features/vault/useLibraryKeyboard.ts) · [Lightbox keys](../studio/src/features/vault/AssetLightbox.tsx)

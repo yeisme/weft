@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { ArrowUpRight, Check, Circle, FileText, Pencil, Plus } from 'lucide-react'
 import type { TaskDTO } from '../../api/endpoints/tasks'
 import type { TopicModuleDTO } from '../../api/endpoints/topics'
-import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO, CreatorProjectDTO } from '../../api/types.gen'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
@@ -14,6 +13,7 @@ import {
   moduleStatusLabelKey,
   moduleStatusTone,
 } from './topicHelpers'
+import { pictureUrl } from '../vault/media/mediaKind'
 
 export interface TopicModuleCardProps {
   mod: TopicModuleDTO
@@ -40,7 +40,7 @@ function AssetMiniThumb({
   onClick: () => void
 }) {
   const [failed, setFailed] = useState(false)
-  const isVisual = asset?.blob?.media_kind === 'image' || asset?.blob?.media_kind === 'video'
+  const thumbUrl = pictureUrl(asset)
   const label = asset?.title || assetId
 
   return (
@@ -50,9 +50,9 @@ function AssetMiniThumb({
       onClick={onClick}
       className="relative h-11 w-14 shrink-0 overflow-hidden rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] transition-opacity hover:opacity-85 cursor-pointer"
     >
-      {isVisual && !failed ? (
+      {thumbUrl && !failed ? (
         <img
-          src={asset?.thumb_url || resolveAssetMediaUrl(assetId, 'thumb256')}
+          src={thumbUrl}
           alt={label}
           loading="lazy"
           onError={() => setFailed(true)}

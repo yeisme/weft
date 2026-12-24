@@ -5,6 +5,7 @@ import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within }
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { host } from '../../host'
+import { PREVIEW_VERSION } from '../../formats/registry'
 import { formatTranslation, setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useAudioPlayerStore } from '../../state/audioPlayerStore'
@@ -97,7 +98,7 @@ describe('WeftMarkdown creator rendering engine', () => {
   it('renders weft asset image syntax and falls back cleanly on load error', () => {
     render(<WeftMarkdown content="![Swiss Cover](weft://asset/ast_123)" showToolbar={false} showMetaStrip={false} />)
     const image = screen.getByAltText('Swiss Cover')
-    expect(image).toHaveAttribute('src', '/api/v1/vault/assets/ast_123/content?variant=preview1024')
+    expect(image).toHaveAttribute('src', `/api/v1/vault/assets/ast_123/content?variant=preview1024&v=${PREVIEW_VERSION}`)
     fireEvent.error(image)
     expect(screen.getByText('Swiss Cover')).toBeInTheDocument()
   })

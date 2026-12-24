@@ -76,6 +76,7 @@ func (m *Manager) buildRichContextPrompt(ctx context.Context, prompt, locale str
 		b.WriteString(fmt.Sprintf("\n\nReferenced Assets (%d):\n", len(assets)))
 		for _, a := range assets {
 			b.WriteString(fmt.Sprintf("- [%s] %s (stage=%s): %s\n", a.ID, domain.RedactSensitiveText(a.Title), a.Stage, cleanAssetSummaryForAgent(a, locale)))
+			b.WriteString(attachmentContext(m.dataDir, a))
 		}
 	}
 

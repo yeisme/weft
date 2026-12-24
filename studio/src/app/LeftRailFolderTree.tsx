@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import { ChevronDown, ChevronRight, Folder, FolderOpen, Plus } from 'lucide-react'
 import type { CollectionDTO } from '../api/types.gen'
+import { FolderPocket } from '../components/tactile/FolderPocket'
 import { useI18n } from '../i18n'
 import { useShellT } from '../i18n/m18ShellCopy'
 import {
@@ -10,6 +11,8 @@ import {
   markInternalDragEnd,
   markInternalDragStart,
 } from '../features/vault/dragPayload'
+import { extractFolderPreviewIds } from '../features/vault/FanningFolderCard'
+import { useNextLook } from '../look/nextLook'
 import {
   buildFolderTree,
   canReparentFolder,
@@ -68,6 +71,7 @@ export function LeftRailFolderTree({
 }: LeftRailFolderTreeProps) {
   const { t } = useI18n()
   const st = useShellT()
+  const next = useNextLook()
   const [expanded, setExpanded] = useState<Record<string, boolean>>(loadExpandedIds)
   const [dropTargetId, setDropTargetId] = useState<string | null>(null)
   const [draggingFolderId, setDraggingFolderId] = useState<string | null>(null)
@@ -213,7 +217,7 @@ export function LeftRailFolderTree({
               ) : (
                 <span className="h-4 w-3 shrink-0" aria-hidden="true" />
               )}
-              <span
+              {next ? <FolderPocket ids={extractFolderPreviewIds(folder)} color={folder.color} open={dropActive} /> : <span
                 className="shrink-0"
                 style={folder.color ? { color: folder.color } : undefined}
               >
@@ -222,7 +226,7 @@ export function LeftRailFolderTree({
                 ) : (
                   <Folder className="h-3.5 w-3.5" />
                 )}
-              </span>
+              </span>}
               <span className="truncate">{folder.name}</span>
             </span>
 

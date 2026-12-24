@@ -5,7 +5,6 @@ import {
   type SearchEntityKind,
   type SearchHitDTO,
 } from '../../api/endpoints/search'
-import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -92,7 +91,7 @@ export function SearchPreviewPane({ hit, query, onOpen, t }: SearchPreviewPanePr
 
   const kind = normalizeSearchEntityKind(hit.entity_kind)
   const mediaKind = typeof hit.meta?.media_kind === 'string' ? hit.meta.media_kind : ''
-  const hasVisual = kind === 'asset' && (mediaKind === 'image' || mediaKind === 'video')
+  const hasVisual = kind === 'asset' && typeof hit.meta?.thumb_url === 'string' && hit.meta.thumb_url
   const readableSnippet = formatReadableSnippet(hit.snippet)
   const chips = formatSearchMetaChips(kind, hit.meta, t, locale)
   const terms =
@@ -132,7 +131,7 @@ export function SearchPreviewPane({ hit, query, onOpen, t }: SearchPreviewPanePr
         {hasVisual ? (
           <div className="relative h-full w-full">
             <img
-              src={resolveAssetMediaUrl(hit.id, 'preview1024')}
+              src={hasVisual}
               alt={hit.title || hit.id}
               className="h-full w-full object-cover"
             />

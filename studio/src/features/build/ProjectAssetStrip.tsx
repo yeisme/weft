@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Check, Plus, Search, Star, X } from 'lucide-react'
 import { addProjectAsset, removeProjectAsset, updateProject } from '../../api/endpoints/projects'
-import { listAssets, resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { listAssets } from '../../api/endpoints/vault'
 import type { CreatorProjectDTO, ProjectAssetRole } from '../../api/types.gen'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
@@ -12,6 +12,7 @@ import { useCraftT } from '../../i18n/craftCopy'
 import { useMdBuildT } from '../../i18n/mdBuildCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { pictureUrl } from '../vault/media/mediaKind'
 
 interface ProjectAssetStripProps {
   project: CreatorProjectDTO
@@ -205,6 +206,7 @@ export function ProjectAssetStrip({
           >
             {linked.map((link) => {
               const title = link.asset?.title || link.asset_id
+              const thumb = pictureUrl(link.asset)
               return (
                 <div
                   key={link.asset_id}
@@ -212,14 +214,14 @@ export function ProjectAssetStrip({
                     isPopover ? 'w-full' : 'w-48 shrink-0'
                   }`}
                 >
-                  <img
-                    src={link.asset?.thumb_url || resolveAssetMediaUrl(link.asset_id, 'thumb256')}
+                  {thumb && <img
+                    src={thumb}
                     alt={title}
                     onError={(e) => {
                       e.currentTarget.style.display = 'none'
                     }}
                     className="h-8 w-8 shrink-0 rounded-[7px] bg-[var(--bg-rail)] object-cover"
-                  />
+                  />}
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-medium text-[var(--ink)]">{title}</div>
                     <div className="flex items-center gap-1.5 text-[10px] text-[var(--ink-3)]">
@@ -235,7 +237,7 @@ export function ProjectAssetStrip({
                           {ct('build.insertRefShort')}
                         </button>
                       )}
-                      {!readOnly && link.asset?.blob?.media_kind === 'image' && (
+                      {!readOnly && thumb && (
                         <button
                           type="button"
                           title={

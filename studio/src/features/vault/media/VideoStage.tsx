@@ -11,12 +11,13 @@ const FRAME_STEP_SEC = 1 / 24
 
 interface VideoStageProps {
   src: string
+  onError?: () => void
   poster?: string
   title: string
   readOnly?: boolean
 }
 
-export function VideoStage({ src, poster, title, readOnly = false }: VideoStageProps) {
+export function VideoStage({ onError, src, poster, title, readOnly = false }: VideoStageProps) {
   const { t } = useI18n()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
@@ -82,6 +83,7 @@ export function VideoStage({ src, poster, title, readOnly = false }: VideoStageP
       <video
         ref={videoRef}
         src={src}
+        onError={onError}
         poster={poster}
         controls
         loop={loop}

@@ -4,11 +4,11 @@ import { listProjects } from '../../api/endpoints/projects'
 import { listResearchWatches, researchQueryKeys } from '../../api/endpoints/research'
 import { listTasks, tasksQueryKeys, type TaskDTO } from '../../api/endpoints/tasks'
 import { listTopics, topicsQueryKeys, type TopicDTO } from '../../api/endpoints/topics'
-import { listAssets, resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { listAssets } from '../../api/endpoints/vault'
 import type { AssetDTO, CreatorProjectDTO } from '../../api/types.gen'
 import { queryKeys } from '../../state/queryClient'
-import { resolveAssetMediaKind } from '../vault/media/mediaKind'
 import type { TopicWatchStatus } from './TopicMoodboardCover'
+import { pictureUrl } from '../vault/media/mediaKind'
 
 const THUMB_SLOTS = 4
 
@@ -144,9 +144,8 @@ export function useTopicsPageData(searchParams: URLSearchParams) {
         for (const assetId of mod.asset_ids ?? []) {
           if (urls.length >= THUMB_SLOTS) break
           const asset = assetsById.get(assetId)
-          if (asset && resolveAssetMediaKind(asset) !== 'image') continue
-          const url = resolveAssetMediaUrl(assetId, 'thumb256')
-          if (!urls.includes(url)) urls.push(url)
+          const url = pictureUrl(asset)
+          if (url && !urls.includes(url)) urls.push(url)
         }
         if (urls.length >= THUMB_SLOTS) break
       }

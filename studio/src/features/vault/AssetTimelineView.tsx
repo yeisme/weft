@@ -1,12 +1,13 @@
 import { useMemo } from 'react'
 import { ArrowRight, Clock, FileText, Film, Globe, Image as ImageIcon, Music, Star, Table2 } from 'lucide-react'
 import type { AssetDTO, AssetStage } from '../../api/types.gen'
-import { formatTagLabel, resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { formatTagLabel } from '../../api/endpoints/vault'
 import { HoverDwellPreview } from '../../components/ui/HoverDwellPreview'
 import { getStageColor } from '../../design/stageColors'
 import { useI18n } from '../../i18n'
 import type { StructuralAssetViewProps } from './AssetLedgerView'
 import { markInternalDragEnd, resolveDraggedAssetIds, writeAssetDragPayload } from './dragPayload'
+import { coverCrop, pictureUrl } from './media/mediaKind'
 
 type TimeBucket = 'today' | 'week' | 'month' | 'earlier'
 
@@ -97,7 +98,7 @@ export function AssetTimelineView({
             <div className="at-card divide-y divide-[var(--line)] overflow-hidden">
               {group.assets.map((asset) => {
                 const active = selectedAssetId === asset.id
-                const isImg = asset.blob?.media_kind === 'image'
+                const thumbUrl = pictureUrl(asset)
                 const isAudio = asset.blob?.media_kind === 'audio'
                 const isVideo = asset.blob?.media_kind === 'video'
                 const isWeb = Boolean(asset.source_url && (asset.source_type === 'web' || !asset.blob))
@@ -144,13 +145,13 @@ export function AssetTimelineView({
                           active ? 'bg-[var(--bg-active)]' : 'hover:bg-[var(--bg-hover)]'
                         }`}
                       >
-                        {isImg ? (
+                        {thumbUrl ? (
                           <img
-                            src={asset.thumb_url || resolveAssetMediaUrl(asset.id, 'thumb256')}
+                            src={thumbUrl}
                             alt=""
                             loading="lazy"
                             draggable={false}
-                            className="h-12 w-16 shrink-0 rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] object-cover"
+                            className={`h-12 w-16 shrink-0 rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] ${coverCrop(asset)}`}
                           />
                         ) : (
                           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[var(--radius-control-sm)] bg-[var(--bg-well)]">

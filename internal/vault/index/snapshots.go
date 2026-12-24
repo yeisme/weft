@@ -55,7 +55,10 @@ func (e *Engine) Facets() (apitypes.VaultFacetsResponse, []byte) {
 		TopColors:         e.topColorsLocked(8),
 		SmartFolderCounts: smart,
 	}
-	e.facetsCacheGen, e.facetsCacheDTO, e.facetsCacheJSON = e.generation, dto, marshalCompact(dto)
+	e.facetsCacheGen, e.facetsCacheDTO, e.facetsCacheJSON = e.generation, dto, marshalCompact(struct {
+		apitypes.VaultFacetsResponse
+		ByFamily map[string]int `json:"by_family"`
+	}{dto, countMap(nil, e.byFamily)})
 	return dto, e.facetsCacheJSON
 }
 

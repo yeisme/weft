@@ -100,16 +100,16 @@ export function AgentPromptLibrary({
     if (!open) return
     const onDown = (e: MouseEvent) => {
       const target = e.target as HTMLElement
-      if (target.closest?.('[data-testid="prompt-icon-picker-popover"]')) return
+      if (target.closest?.('[data-testid="prompt-icon-picker-popover"],[role="listbox"]')) return
       if (!rootRef.current?.contains(target) && !popRef.current?.contains(target)) {
         setIconOpen(false)
         setOpen(false)
       }
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role=listbox]')) {
         if (iconOpen) setIconOpen(false)
-        else setOpen(false)
+        else {setOpen(false); triggerRef.current?.focus()}
       }
     }
     window.addEventListener('mousedown', onDown)
@@ -213,8 +213,8 @@ export function AgentPromptLibrary({
       data-popover-open="true"
       role="dialog"
       aria-label={t('promptLibTitle')}
-      style={{ left: popPos.left, top: popPos.top, bottom: popPos.bottom, width: 300 }}
-      className="fixed z-[var(--z-popover)] rounded-[var(--radius-card)] border border-[var(--line-strong)] bg-[var(--bg-elevated)] p-2.5 text-xs shadow-[var(--shadow-float)]"
+      style={{ left: popPos.left, top: popPos.top, bottom: popPos.bottom, width: 300, maxHeight: `calc(100dvh - ${(popPos.top ?? popPos.bottom ?? 0)+8}px)` }}
+      className="fixed overflow-y-auto [&_button]:min-h-11 [&_button]:min-w-11 z-[var(--z-popover)] rounded-[var(--radius-card)] border border-[var(--line-strong)] bg-[var(--bg-elevated)] p-2.5 text-xs shadow-[var(--shadow-float)]"
     >
       <div className="mb-2 flex items-center justify-between border-b border-[var(--line)] pb-1.5">
         <span className="font-semibold text-[var(--ink)]">{t('promptLibTitle')}</span>
@@ -254,7 +254,7 @@ export function AgentPromptLibrary({
               data-testid="prompt-custom-title"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder={t('promptTitlePlaceholder')}
+              aria-label={t('promptTitlePlaceholder')} placeholder={t('promptTitlePlaceholder')}
               className="weft-bare-input h-7 min-w-0 flex-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 text-[11px] text-[var(--ink)]"
             />
           </div>
@@ -271,7 +271,7 @@ export function AgentPromptLibrary({
             data-testid="prompt-custom-body"
             value={body}
             onChange={(e) => setBody(e.target.value)}
-            placeholder={t('promptBodyPlaceholder')}
+            aria-label={t('promptBodyPlaceholder')} placeholder={t('promptBodyPlaceholder')}
             className="weft-bare-input w-full resize-none rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] p-1.5 text-[11px] text-[var(--ink)]"
           />
           <div className="flex justify-end gap-1">
@@ -288,6 +288,14 @@ export function AgentPromptLibrary({
       )}
 
       <div className="max-h-56 space-y-2 overflow-y-auto pr-0.5">
+        <PlaybookPromptSection
+          open={open}
+          onSelect={(text) => {
+            onInsert(text)
+            setOpen(false)
+          }}
+        />
+
         {customs.length > 0 && (
           <div>
             <div className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
@@ -331,14 +339,6 @@ export function AgentPromptLibrary({
             </div>
           </div>
         )}
-
-        <PlaybookPromptSection
-          open={open}
-          onSelect={(text) => {
-            onInsert(text)
-            setOpen(false)
-          }}
-        />
 
         <div>
           <div className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">

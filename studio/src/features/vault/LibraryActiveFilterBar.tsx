@@ -2,6 +2,7 @@ import { BookmarkPlus, Star, X } from 'lucide-react'
 import type { AssetSortMode } from '../../api/types.gen'
 import { Tooltip } from '../../components/ui/Tooltip'
 import { getSwatchLabel } from '../../design/swatches'
+import { familyName } from '../../i18n/formatCopy'
 import { useI18n } from '../../i18n'
 import {
   extractPredicateTokens,
@@ -53,7 +54,7 @@ export function formatPredicateLabel(
       .split(',')
       .map((part) => {
         const key = part.trim().toLowerCase()
-        return VALID_MEDIA.has(key) ? t(`media.${key}`) : part.trim()
+        return VALID_MEDIA.has(key) ? t(`media.${key}`) : familyName(key, locale) ?? part.trim()
       })
       .filter(Boolean)
     return `${negPrefix}${zh ? '类型：' : 'Type: '}${parts.join(zh ? ' / ' : ', ')}`

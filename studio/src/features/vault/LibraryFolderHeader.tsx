@@ -6,9 +6,11 @@ import { patchCollection } from '../../api/endpoints/vault'
 import { formatActionError } from '../../api/errorMessage'
 import type { CollectionDTO } from '../../api/types.gen'
 import { buildLibraryUrl } from '../../app/router'
+import { FolderPocket } from '../../components/tactile/FolderPocket'
 import { Button } from '../../components/ui/Button'
 import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
+import { useNextLook } from '../../look/nextLook'
 import { useUIStore } from '../../state/ui'
 import { dispatchRegisterUndo } from '../../state/undoStore'
 import { ASSET_ID_MIME, ASSET_IDS_MIME, FOLDER_ID_MIME, readDraggedAssetIds } from './dragPayload'
@@ -16,6 +18,7 @@ import { deleteFolderWithUndo, fileAssetsIntoFolder } from './folderUndo'
 import { buildFolderTree, canReparentFolder, findFolderTreeNode, getDirectSubfolders, getFolderAncestors } from './folderTree'
 import { ImportWizardModal } from './ImportWizardModal'
 import { useImportWizardT } from './importWizardCopy'
+import { extractFolderPreviewIds } from './FanningFolderCard'
 import { LibrarySubfolderGrid } from './LibrarySubfolderGrid'
 
 export interface LibraryFolderHeaderProps {
@@ -37,6 +40,7 @@ export function LibraryFolderHeader({
   onImportHere,
   onMutated,
 }: LibraryFolderHeaderProps) {
+  const next = useNextLook()
   const { t } = useI18n()
   const wt = useImportWizardT()
   const navigate = useNavigate()
@@ -224,12 +228,12 @@ export function LibraryFolderHeader({
 
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span
+            {next ? <FolderPocket ids={extractFolderPreviewIds(folder)} color={folder.color} /> : <span
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control-sm)] bg-[var(--bg-well)]"
               style={folder.color ? { color: folder.color } : undefined}
             >
               <FolderOpen className="h-4 w-4" />
-            </span>
+            </span>}
             <div className="min-w-0">
               <h2 className="truncate text-[14px] font-semibold tracking-tight text-[var(--ink)]">
                 {folder.name}

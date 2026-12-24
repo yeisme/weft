@@ -12,6 +12,7 @@ import (
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/kernel"
 	"github.com/yeisme/weft/internal/vault/cas"
+	"github.com/yeisme/weft/internal/vault/format"
 	"github.com/yeisme/weft/internal/vault/ingest"
 )
 
@@ -21,8 +22,6 @@ var sensitivePathPatterns = []string{
 	".ssh/", ".env*", "*.pem", "*.key", ".gnupg/", ".aws/credentials", ".kube/config",
 	"Keychains/", "id_rsa", "id_rsa.*", "id_ed25519", "id_ed25519.*",
 }
-
-var allowedMediaExts = map[string]struct{}{".png": {}, ".jpg": {}, ".jpeg": {}, ".webp": {}, ".gif": {}}
 
 func IsSensitivePath(raw string) bool {
 	norm := strings.TrimLeft(strings.TrimSpace(strings.ReplaceAll(raw, "\\", "/")), "/")
@@ -81,8 +80,7 @@ func IsSensitivePath(raw string) bool {
 }
 
 func IsAllowedMediaExt(p string) bool {
-	_, ok := allowedMediaExts[strings.ToLower(filepath.Ext(strings.TrimSpace(p)))]
-	return ok
+	return format.Known(p)
 }
 
 func CanonicalizeAllowedDirs(dirs []string) ([]string, error) {
@@ -164,7 +162,7 @@ func ValidateAllowedFile(rawPath string, canonicalRoots []string) (string, error
 		return "", domain.NewError(domain.ErrPathDenied, "file path is outside allowlisted directories")
 	}
 	if !IsAllowedMediaExt(trimmed) || !IsAllowedMediaExt(realPath) {
-		return "", domain.NewError(domain.ErrUnsupportedMedia, "file extension is not in the media allowlist (.png, .jpg, .jpeg, .webp, .gif)")
+		return "", domain.NewError(domain.ErrUnsupportedMedia, "unknown or hidden file")
 	}
 	info, err := os.Stat(realPath)
 	if err != nil {
@@ -192,6 +190,8 @@ type WatchConfig struct {
 }
 
 type ScanReport struct {
+	SkippedTypes format.Skipped `json:"skipped_types,omitempty"`
+
 	Scanned      int      `json:"scanned"`
 	Ingested     int      `json:"ingested"`
 	Deduplicated int      `json:"deduplicated"`
@@ -278,6 +278,9 @@ func (w *WatchFolder) ScanOnce(ctx context.Context) (ScanReport, error) {
 				return nil
 			}
 			if d.IsDir() {
+				if strings.HasPrefix(d.Name(), ".") {
+					return filepath.SkipDir
+				}
 				if d.Type()&os.ModeSymlink != 0 {
 					if realDir, symErr := filepath.EvalSymlinks(path); symErr != nil || IsSensitivePath(realDir) || !isPathWithinRoot(root, filepath.Clean(realDir)) {
 						report.Rejected++
@@ -288,6 +291,7 @@ func (w *WatchFolder) ScanOnce(ctx context.Context) (ScanReport, error) {
 			}
 			report.Scanned++
 			if !IsAllowedMediaExt(path) {
+				report.SkippedTypes.Add(path)
 				if d.Type()&os.ModeSymlink != 0 {
 					if realTarget, symErr := filepath.EvalSymlinks(path); symErr != nil || IsSensitivePath(realTarget) || !isPathWithinRoot(root, filepath.Clean(realTarget)) {
 						report.Rejected++

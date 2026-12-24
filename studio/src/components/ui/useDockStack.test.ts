@@ -13,7 +13,7 @@ describe('calculateDockStack', () => {
   it('keeps the desktop stack above the agent and player', () => {
     const layout = calculateDockStack({ isMobile: false, ...baseInput })
 
-    expect(layout.batchDock).toMatchObject({ offset: 'above-agent', className: 'bottom-[68px] z-[45]' })
+    expect(layout.batchDock).toMatchObject({ offset: 'above-agent', className: 'bottom-[var(--composer-clear,100px)] z-[45]' })
     expect(layout.miniPlayer).toMatchObject({ liftForAgentBar: true, island: false })
     expect(layout.toastViewport.className).toContain('bottom-[10.5rem]')
 

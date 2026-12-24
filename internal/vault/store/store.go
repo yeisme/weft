@@ -29,6 +29,7 @@ type dbExecQuerier interface {
 }
 
 type Store struct {
+	OnCreate func(domain.Asset)
 	db       *sql.DB
 	readOnly bool
 }

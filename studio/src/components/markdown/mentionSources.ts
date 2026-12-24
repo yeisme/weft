@@ -1,9 +1,10 @@
 import { useContext, useMemo } from 'react'
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query'
 import { encodePathSegment, request } from '../../api/client'
-import { formatTagLabel, resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { formatTagLabel } from '../../api/endpoints/vault'
 import type { AssetDTO, MediaKind, ProjectAssetLinkDTO, TagItemDTO } from '../../api/types.gen'
 import { formatReadableWeftRef } from './markdownTokens'
+import { pictureUrl } from '../../features/vault/media/mediaKind'
 
 const FALLBACK_QUERY_CLIENT = new QueryClient()
 
@@ -112,7 +113,7 @@ export async function fetchMentionAssets(signal?: AbortSignal): Promise<BaseMent
         id: a.id,
         title: a.title?.trim() || a.id,
         subtitle: a.summary?.trim() || undefined,
-        thumbUrl: a.thumb_url || resolveAssetMediaUrl(a.id, 'thumb256'),
+        thumbUrl: pictureUrl(a),
         mediaKind: a.blob?.media_kind,
         sourceType: a.source_type,
       }))
@@ -333,7 +334,7 @@ export function useMentionCandidates(
       id: link.asset_id,
       title: link.asset?.title?.trim() || link.asset_id,
       subtitle: link.asset?.summary?.trim() || undefined,
-      thumbUrl: link.asset?.thumb_url || resolveAssetMediaUrl(link.asset_id, 'thumb256'),
+      thumbUrl: pictureUrl(link.asset),
       mediaKind: link.asset?.blob?.media_kind,
     }))
     const seenAssets = new Set(projectAssetCandidates.map((c) => c.id))

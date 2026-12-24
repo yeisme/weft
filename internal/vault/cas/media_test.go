@@ -2,6 +2,10 @@ package cas_test
 
 import (
 	"bytes"
+	"image"
+	"image/png"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/yeisme/weft/internal/vault/cas"
@@ -31,7 +35,51 @@ func TestM7MediaClassification(t *testing.T) {
 			}
 		})
 	}
-	if _, e := s.PutMedia(bytes.NewReader([]byte{0, 1, 0, 3}), "bait.html"); e == nil {
+	if b, e := s.PutMedia(bytes.NewReader([]byte{0, 1, 0, 3}), "bait.html"); e != nil || b.Format != "other" || b.MIME != "application/octet-stream" {
 		t.Fatal("binary accepted as HTML")
+	}
+}
+
+func TestPutMediaEnforcesBytesButLeavesPixelsForPreview(t *testing.T) {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, 32, 32))); err != nil {
+		t.Fatal(err)
+	}
+	s, err := cas.NewWithLimits(t.TempDir(), int64(buf.Len()), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := buf.Bytes()
+	if _, err := s.Put(bytes.NewReader(data)); err == nil {
+		t.Fatal("strict upload accepted too many pixels")
+	}
+	b, err := s.PutMedia(bytes.NewReader(data), "photo.jpg")
+	if err != nil || b.Format != "png" || b.Width != 32 || b.Height != 32 {
+		t.Fatal(b, err)
+	}
+	for _, input := range [][]byte{nil, append(data, 0)} {
+		if _, err := s.PutMedia(bytes.NewReader(input), "test"); err == nil {
+			t.Fatal("invalid size", len(input))
+		}
+	}
+}
+
+func TestPictureExtensionReplacement(t *testing.T) {
+	s, err := cas.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sha := strings.Repeat("a", 64)
+	dir, _ := s.DerivedDir(sha)
+	for _, v := range []string{"thumb256", "preview1024", "display"} {
+		for _, ext := range []string{"png", "jpg", "png"} {
+			if err := s.WriteDerivedAtomic(sha, v+"."+ext, []byte(ext)); err != nil {
+				t.Fatal(err)
+			}
+			matches, _ := filepath.Glob(filepath.Join(dir, v+".*"))
+			if len(matches) != 1 || !strings.HasSuffix(matches[0], "."+ext) {
+				t.Fatal(matches)
+			}
+		}
 	}
 }

@@ -103,14 +103,22 @@ func TestProjectShareLinksLifecycleSecurityAndPublicView(t *testing.T) {
 	if privContent.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 for private asset content on public share, got %d", privContent.Code)
 	}
-	// Non-private linked asset content (if present) MUST succeed.
-	if len(view.Assets) > 0 {
-		okContent := doJSONReq(t, srv, http.MethodGet, view.Assets[0].ContentURL, "", nil)
-		if okContent.Code != http.StatusOK {
-			t.Fatalf("expected 200 for public linked asset %s, got %d: %s", view.Assets[0].ContentURL, okContent.Code, okContent.Body.String())
+	for _, asset := range view.Assets {
+		if asset.MediaKind != "image" {
+			if asset.ContentURL != "" {
+				t.Fatal("non-picture exposed")
+			}
+			if got := doJSONReq(t, srv, http.MethodGet, "/api/v1/public/shares/"+created.Token+"/assets/"+asset.AssetID+"/content", "", nil); got.Code != 404 {
+				t.Fatal(got.Code)
+			}
+			continue
+		}
+		if asset.ContentURL != "" {
+			if got := doJSONReq(t, srv, http.MethodGet, asset.ContentURL, "", nil); got.Code != 200 {
+				t.Fatal(got.Code)
+			}
 		}
 	}
-
 	// Markdown download enabled by default.
 	dlRec := doJSONReq(t, srv, http.MethodGet, "/api/v1/public/shares/"+created.Token+"/download.md", "", nil)
 	if dlRec.Code != http.StatusOK || !strings.Contains(dlRec.Header().Get("Content-Type"), "text/markdown") {

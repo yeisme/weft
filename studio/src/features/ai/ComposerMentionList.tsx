@@ -20,7 +20,7 @@ export function useMentionLabels(): Record<ComposerMentionTab, string> {
 
 function OptionAvatar({ item }: { item: ComposerMentionOption }) {
   const [failed, setFailed] = useState(false)
-  if (item.thumbUrl && !failed && item.mediaKind === 'image' && !item.entityType) {
+  if (item.thumbUrl && !failed && !item.entityType) {
     return <img src={item.thumbUrl} alt="" loading="lazy" onError={() => setFailed(true)} className="size-7 shrink-0 rounded-[6px] object-cover" />
   }
   return (

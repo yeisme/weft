@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query'
 import { useInRouterContext, useNavigate } from 'react-router-dom'
 import { ArrowUpRight, FileCode2, FileText, Film, Globe, Image as ImageIcon, Music } from 'lucide-react'
-import { formatTagLabel, getAsset, resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { formatTagLabel, getAsset } from '../../api/endpoints/vault'
 import { buildLibraryUrl } from '../../app/router'
 import { useI18n } from '../../i18n'
 import { useCraftT } from '../../i18n/craftCopy'
@@ -11,6 +11,7 @@ import { queryKeys } from '../../state/queryClient'
 import { HoverDwellRing } from '../ui/HoverDwellPreview'
 import { AssetPreviewPopover, ASSET_PREVIEW_HEIGHT, ASSET_PREVIEW_WIDTH } from './AssetPreviewPopover'
 import { HOVER_PREVIEW_DELAY_MS, useHoverPreview } from './useHoverPreview'
+import { pictureUrl } from '../../features/vault/media/mediaKind'
 
 const FALLBACK_QUERY_CLIENT = new QueryClient()
 
@@ -63,10 +64,8 @@ function AssetRefChipInner({
 
   const cleanTitle = explicitTitle || assetQuery.data?.title?.trim()
   const kind = meta?.media_kind || assetQuery.data?.blob?.media_kind || 'image'
-  const thumbUrl = meta?.thumb_url || assetQuery.data?.thumb_url || resolveAssetMediaUrl(assetId, 'thumb256')
-  const showImageThumb =
-    (kind !== 'document' || Boolean(meta?.thumb_url || assetQuery.data?.thumb_url)) &&
-    failedThumbUrl !== thumbUrl
+  const thumbUrl = meta?.thumb_url || pictureUrl(assetQuery.data)
+  const showImageThumb = thumbUrl && failedThumbUrl !== thumbUrl
   const displayLabel = cleanTitle || (assetId.length > 16 ? `${assetId.slice(0, 12)}…` : assetId)
   const KindIcon =
     kind === 'audio'
@@ -196,7 +195,7 @@ export function AssetPreviewCard({ assetId, title, meta, onInspect }: AssetPrevi
     assetQuery.data?.title?.trim() ||
     (assetId.length > 16 ? `${assetId.slice(0, 12)}…` : assetId)
   const thumbUrl =
-    meta?.thumb_url || assetQuery.data?.thumb_url || resolveAssetMediaUrl(assetId, 'thumb256')
+    meta?.thumb_url || pictureUrl(assetQuery.data)
   const thumbFailed = failedThumbUrl === thumbUrl
   const kind = meta?.media_kind || assetQuery.data?.blob?.media_kind || 'image'
   const tags = (
@@ -231,7 +230,7 @@ export function AssetPreviewCard({ assetId, title, meta, onInspect }: AssetPrevi
       className="weft-card-interactive group my-2 flex w-full items-center gap-3 rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)] p-2 text-left cursor-pointer"
     >
       <span className="flex h-12 w-16 shrink-0 items-center justify-center overflow-hidden rounded-[7px] border border-[var(--line)] bg-[var(--bg-canvas)]">
-        {!thumbFailed ? (
+        {thumbUrl && !thumbFailed ? (
           <img
             src={thumbUrl}
             alt={resolvedTitle}

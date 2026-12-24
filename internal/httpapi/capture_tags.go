@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"regexp"
 	"sort"
 	"strings"
@@ -42,7 +41,7 @@ func (s *Server) handleCaptureSnippet(w http.ResponseWriter, r *http.Request) {
 	s.syncColAfterCapture(r, req.CollectionID)
 	s.invalidateCacheDomains(assetMutationDomains...)
 	s.recordTelemetry(r.Context(), "capture", "snippet", "ok", time.Since(started))
-	WriteJSON(w, http.StatusCreated, apitypes.CaptureSnippetResponse{Asset: toAssetDTO(res.Asset), Deduplicated: res.Deduplicated, AutoTags: res.AutoTags})
+	WriteJSON(w, http.StatusCreated, apitypes.CaptureSnippetResponse{Asset: s.assetDTO(res.Asset), Deduplicated: res.Deduplicated, AutoTags: res.AutoTags})
 }
 
 func (s *Server) handleCaptureURL(w http.ResponseWriter, r *http.Request) {
@@ -64,7 +63,7 @@ func (s *Server) handleCaptureURL(w http.ResponseWriter, r *http.Request) {
 	s.invalidateCacheDomains(assetMutationDomains...)
 	s.recordTelemetry(r.Context(), "capture", "web_url", "ok", time.Since(started))
 	WriteJSON(w, http.StatusCreated, apitypes.CaptureURLResponse{
-		Asset: toAssetDTO(res.Asset), Deduplicated: res.Deduplicated, Fetched: res.Fetched, FetchNote: res.FetchNote, AutoTags: res.AutoTags,
+		Asset: s.assetDTO(res.Asset), Deduplicated: res.Deduplicated, Fetched: res.Fetched, FetchNote: res.FetchNote, AutoTags: res.AutoTags,
 	})
 }
 
@@ -87,7 +86,7 @@ func (s *Server) handleCaptureThought(w http.ResponseWriter, r *http.Request) {
 	s.invalidateCacheDomains(assetMutationDomains...)
 	s.recordTelemetry(r.Context(), "capture", "ai_thought", "ok", time.Since(started))
 	WriteJSON(w, http.StatusCreated, apitypes.CaptureThoughtResponse{
-		Asset: toAssetDTO(res.Asset), Deduplicated: res.Deduplicated, AutoTags: res.AutoTags, Summary: res.Summary,
+		Asset: s.assetDTO(res.Asset), Deduplicated: res.Deduplicated, AutoTags: res.AutoTags, Summary: res.Summary,
 	})
 }
 
@@ -144,8 +143,8 @@ func (s *Server) renderListTags(r *http.Request, st *store.Store) ([]byte, error
 			paDTOs := make([]apitypes.TagPreviewAssetDTO, 0, len(prev.Assets))
 			for _, a := range prev.Assets {
 				thumbURL := ""
-				if a.MediaKind == "image" {
-					thumbURL = fmt.Sprintf("/api/v1/vault/assets/%s/content?variant=thumb256", url.PathEscape(a.ID))
+				if a.HasPicture {
+					thumbURL = store.DerivedURL(a.ID, "thumb256")
 				}
 				paDTOs = append(paDTOs, apitypes.TagPreviewAssetDTO{
 					ID: a.ID, Title: SanitizeString(a.Title), MediaKind: a.MediaKind, MIMEType: a.MIMEType,

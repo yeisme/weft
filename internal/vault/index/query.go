@@ -42,7 +42,7 @@ type lexToken struct {
 }
 
 var knownFields = map[string]bool{
-	"tag": true, "stage": true, "type": true, "format": true, "source": true,
+	"tag": true, "stage": true, "type": true, "format": true, "text": true, "source": true,
 	"folder": true, "project": true, "rating": true, "qa": true, "color": true,
 	"aspect": true, "shape": true, "size": true, "added": true, "has": true,
 	"title": true, "note": true, "url": true, "lang": true,

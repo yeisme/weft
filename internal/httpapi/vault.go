@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"github.com/yeisme/weft/internal/capture"
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/kernel"
+	"github.com/yeisme/weft/internal/vault/cas"
 	"github.com/yeisme/weft/internal/vault/index"
 	"github.com/yeisme/weft/internal/vault/ingest"
 	"github.com/yeisme/weft/internal/vault/store"
@@ -33,7 +35,7 @@ func (s *Server) handleListAssets(w http.ResponseWriter, r *http.Request) {
 	})
 	items := make([]apitypes.AssetDTO, len(res.Items))
 	for i, a := range res.Items {
-		items[i] = toAssetDTO(a)
+		items[i] = s.assetDTO(a)
 	}
 	WriteJSON(w, http.StatusOK, apitypes.ListAssetsResponse{
 		Items: items, Total: res.Total, NextCursor: res.NextCursor, QueryMS: res.QueryMS, ParsedTokens: res.ParsedTokens,
@@ -64,6 +66,11 @@ func (s *Server) handleIngestAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
+		var large *http.MaxBytesError
+		if errors.As(err, &large) {
+			writeErrorCode(w, domain.ErrPayloadTooLarge, "file exceeds upload limit", nil)
+			return
+		}
 		WriteError(w, domain.NewError(domain.ErrInvalidArgument, "invalid multipart upload"))
 		return
 	}
@@ -110,7 +117,7 @@ func (s *Server) handleIngestAsset(w http.ResponseWriter, r *http.Request) {
 	}
 	s.invalidateCacheDomains(assetMutationDomains...)
 	s.recordTelemetry(r.Context(), "capture", "local_file", "ok", 0)
-	WriteJSON(w, http.StatusCreated, apitypes.IngestAssetResponse{Asset: toAssetDTO(asset), Deduplicated: dedupe})
+	WriteJSON(w, http.StatusCreated, apitypes.IngestAssetResponse{Asset: s.assetDTO(asset), Deduplicated: dedupe})
 }
 
 func (s *Server) handleGetAsset(w http.ResponseWriter, r *http.Request) {
@@ -122,7 +129,7 @@ func (s *Server) handleGetAsset(w http.ResponseWriter, r *http.Request) {
 	if s.index != nil {
 		if a, ok := s.index.GetAsset(id); ok {
 			w.Header().Set("ETag", fmt.Sprintf(`W/"%d"`, a.Revision))
-			WriteJSON(w, http.StatusOK, toAssetDTO(a))
+			WriteJSON(w, http.StatusOK, s.assetDTO(a))
 			return
 		}
 	}
@@ -136,7 +143,7 @@ func (s *Server) handleGetAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("ETag", fmt.Sprintf(`W/"%d"`, a.Revision))
-	WriteJSON(w, http.StatusOK, toAssetDTO(a))
+	WriteJSON(w, http.StatusOK, s.assetDTO(a))
 }
 
 func (s *Server) handlePatchAsset(w http.ResponseWriter, r *http.Request) {
@@ -188,7 +195,7 @@ func (s *Server) handlePatchAsset(w http.ResponseWriter, r *http.Request) {
 	}
 	s.invalidateCacheDomains(assetMutationDomains...)
 	w.Header().Set("ETag", fmt.Sprintf(`W/"%d"`, updated.Revision))
-	WriteJSON(w, http.StatusOK, toAssetDTO(updated))
+	WriteJSON(w, http.StatusOK, s.assetDTO(updated))
 }
 
 func (s *Server) handleDeleteAsset(w http.ResponseWriter, r *http.Request) {
@@ -286,6 +293,8 @@ func (s *Server) handleAssetAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch action {
+	case "open":
+		s.openAsset(w, r, asset)
 	case "refresh-url":
 		if strings.TrimSpace(asset.SourceURL) == "" {
 			WriteError(w, domain.NewError(domain.ErrInvalidArgument, "asset source URL is required"))
@@ -326,7 +335,7 @@ func (s *Server) handleAssetAction(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, updateErr)
 			return
 		}
-		WriteJSON(w, http.StatusOK, apitypes.AssetRefreshURLResponse{Asset: toAssetDTO(updated), Fetched: refreshed.Fetched, FetchNote: refreshed.FetchNote})
+		WriteJSON(w, http.StatusOK, apitypes.AssetRefreshURLResponse{Asset: s.assetDTO(updated), Fetched: refreshed.Fetched, FetchNote: refreshed.FetchNote})
 	case "auto-tag":
 		var req apitypes.AssetAutoTagRequest
 		_ = decodeJSONBody(r, &req)
@@ -360,7 +369,7 @@ func (s *Server) handleAssetAction(w http.ResponseWriter, r *http.Request) {
 				patch.Summary = &summary
 			}
 			if upd, err := s.vaultSvc.UpdateAsset(r.Context(), asset.ID, 0, patch); err == nil {
-				d := toAssetDTO(upd)
+				d := s.assetDTO(upd)
 				updatedDTO = &d
 			}
 		}
@@ -377,7 +386,7 @@ func (s *Server) handleAssetAction(w http.ResponseWriter, r *http.Request) {
 		var updatedDTO *apitypes.AssetDTO
 		if req.Apply && summary != "" {
 			if upd, err := s.vaultSvc.UpdateAsset(r.Context(), asset.ID, 0, kernel.UpdateAssetPatch{Summary: &summary}); err == nil {
-				d := toAssetDTO(upd)
+				d := s.assetDTO(upd)
 				updatedDTO = &d
 			}
 		}
@@ -394,6 +403,7 @@ func (s *Server) handleAssetAction(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAssetContent(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if s.vaultSvc == nil {
 		writeErrorCode(w, domain.ErrDaemonRequired, "vault unavailable", nil)
 		return
@@ -413,13 +423,16 @@ func (s *Server) handleAssetContent(w http.ResponseWriter, r *http.Request) {
 // Accept-Ranges explicitly (ServeContent only sets it on 206 responses) so
 // video players discover byte-range support from the first probe request.
 func writeAssetContent(w http.ResponseWriter, r *http.Request, rsc io.ReadSeeker, meta ingest.ContentMeta) {
+	if meta.MIME == "video/quicktime" {
+		meta.MIME = "video/mp4"
+	}
 	w.Header().Set("Content-Type", meta.MIME)
 	if meta.ETag != "" {
 		w.Header().Set("ETag", meta.ETag)
 	}
-	if meta.Immutable {
-		// Derived variants (thumb256 / preview1024) are content-addressed by
-		// blob sha + analysis version, so they can be cached forever.
+	if meta.Immutable && r.URL.Query().Get("v") == strconv.Itoa(store.PreviewVersion) {
+		// A derived picture whose address names the edition never changes: an upgrade that draws it again uses a new
+		// address. Without the edition the browser has to ask again.
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	} else {
 		// Originals carry a strong sha256 ETag; allow a short private cache and
@@ -428,6 +441,7 @@ func writeAssetContent(w http.ResponseWriter, r *http.Request, rsc io.ReadSeeker
 	}
 	w.Header().Set("Accept-Ranges", "bytes")
 	setMediaSecurity(w, meta.MIME)
+	contentDisposition(w, r, meta.Variant, meta.Format, meta.OriginalName, meta.MIME)
 	http.ServeContent(w, r, "", meta.ModTime, rsc)
 }
 
@@ -469,12 +483,12 @@ func (s *Server) collectionPreviewAssetIDs(c domain.Collection) []string {
 	var items []domain.Asset
 	if c.Kind == domain.CollectionSmart {
 		items = s.index.Search(index.SearchRequest{
-			Query: c.QueryExpr, MediaKind: "image", Sort: "newest", Limit: maxPreviewAssets,
+			Query: c.QueryExpr, Sort: "newest", Limit: 60,
 			IncludeRestricted: true, IncludeUserPrivate: true,
 		}).Items
 	} else {
 		items = s.index.Search(index.SearchRequest{
-			CollectionID: c.ID, MediaKind: "image", Sort: "newest", Limit: maxPreviewAssets,
+			CollectionID: c.ID, Sort: "newest", Limit: 60,
 			IncludeRestricted: true, IncludeUserPrivate: true,
 		}).Items
 		if len(items) == 0 && len(c.Items) > 0 {
@@ -499,7 +513,12 @@ func (s *Server) collectionPreviewAssetIDs(c domain.Collection) []string {
 	}
 	out := make([]string, 0, len(items))
 	for _, a := range items {
-		out = append(out, a.ID)
+		if isVisualPreviewAsset(a) {
+			out = append(out, a.ID)
+			if len(out) == maxPreviewAssets {
+				break
+			}
+		}
 	}
 	return out
 }
@@ -508,10 +527,7 @@ func isVisualPreviewAsset(a domain.Asset) bool {
 	if a.Blob == nil {
 		return false
 	}
-	if strings.EqualFold(a.Blob.MediaKind, "image") {
-		return true
-	}
-	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(a.Blob.MIME)), "image/")
+	return cas.HasPicture(a.Blob)
 }
 
 func (s *Server) handleListCollections(w http.ResponseWriter, r *http.Request) {

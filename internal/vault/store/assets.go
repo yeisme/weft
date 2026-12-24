@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/yeisme/weft/internal/domain"
@@ -20,16 +22,38 @@ import (
 const (
 	defaultListLimit = 60
 	maxListLimit     = 200
-	assetSelectCols  = `a.id,a.blob_sha256,a.title,a.note,a.summary,a.excerpt,a.language,a.stage,a.rating,a.source_type,a.source_url,a.rights,a.sensitivity,a.qa_status,a.source_label,a.revision,a.created_at,a.updated_at,a.last_used_at,a.deleted_at,b.sha256,b.size,b.mime,b.media_kind,b.duration_ms,b.width,b.height,b.has_alpha,b.alpha_coverage,b.edge_fringe_ratio,b.fake_alpha_suspect,b.palette,b.phash,b.analysis_version,b.created_at`
+	assetSelectCols  = `a.id,a.blob_sha256,a.title,a.note,a.summary,a.excerpt,a.language,a.stage,a.rating,a.source_type,a.source_url,a.rights,a.sensitivity,a.qa_status,a.source_label,a.revision,a.created_at,a.updated_at,a.last_used_at,a.deleted_at,a.original_name,` + blobCols
+	blobCols         = `b.sha256,b.size,b.mime,b.media_kind,b.duration_ms,b.width,b.height,b.has_alpha,b.alpha_coverage,b.edge_fringe_ratio,b.fake_alpha_suspect,b.palette,b.phash,b.analysis_version,b.created_at,coalesce(f.format,''),coalesce(f.family,''),coalesce(f.preview,''),coalesce(f.preview_w,0),coalesce(f.preview_h,0),coalesce(f.note,''),coalesce(f.text_rowid,0)>0,coalesce(f.facts_json,'')`
 )
+
+func OriginalName(name string) string {
+	name = path.Base(strings.ReplaceAll(name, "\\", "/"))
+	name = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, name))
+	for i, r := range name {
+		if i+utf8.RuneLen(r) > 255 {
+			name = name[:i]
+			break
+		}
+	}
+	if name == "." || name == ".." || name == "/" {
+		return ""
+	}
+	return name
+}
 
 func (s *Store) CreateAsset(ctx context.Context, asset domain.Asset, blob domain.BlobMeta) (domain.Asset, error) {
 	if !cas.IsValidSHA256(blob.SHA256) {
 		return domain.Asset{}, domain.NewError(domain.ErrInvalidArgument, "valid 64-char sha256 digest is required")
 	}
-	if !cas.AllowedMIME(blob.MIME) {
-		return domain.Asset{}, domain.NewError(domain.ErrUnsupportedMedia, "unsupported blob MIME")
+	if blob.MediaKind == "" {
+		blob.MediaKind = cas.MediaKind(blob.MIME)
 	}
+	asset.OriginalName = OriginalName(asset.OriginalName)
 	if blob.Size <= 0 || strings.TrimSpace(blob.MIME) == "" {
 		return domain.Asset{}, domain.NewError(domain.ErrInvalidArgument, "blob size and mime are required")
 	}
@@ -81,19 +105,24 @@ func (s *Store) CreateAsset(ctx context.Context, asset domain.Asset, blob domain
 	err = s.withWriteTx(ctx, func(conn *sql.Conn) error {
 		if _, err := conn.ExecContext(ctx,
 			`INSERT OR IGNORE INTO blobs(sha256,size,mime,media_kind,duration_ms,width,height,has_alpha,alpha_coverage,edge_fringe_ratio,fake_alpha_suspect,palette,phash,analysis_version,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			blob.SHA256, blob.Size, blob.MIME, cas.MediaKind(blob.MIME), blob.DurationMS,
+			blob.SHA256, blob.Size, blob.MIME, blob.MediaKind, blob.DurationMS,
 			nullInt(blob.Width), nullInt(blob.Height), nullBoolPtr(blob.HasAlpha), nullFloatPtr(blob.AlphaCoverage),
 			nullFloatPtr(blob.EdgeFringeRatio), nullBoolPtr(blob.FakeAlphaSuspect), paletteJSON, nullUint64Ptr(blob.PHash), blob.AnalysisVersion, formatTime(blob.CreatedAt),
 		); err != nil {
 			return domain.WrapError(domain.ErrInternal, "insert blob", err)
+		}
+		if blob.Format != "" {
+			if _, err := conn.ExecContext(ctx, `INSERT OR IGNORE INTO blob_facts(blob_sha256,format,family,updated_at) VALUES(?,?,?,?)`, blob.SHA256, blob.Format, blob.Family, formatTime(now)); err != nil {
+				return err
+			}
 		}
 		var lastUsed sql.NullString
 		if asset.LastUsedAt != nil && !asset.LastUsedAt.IsZero() {
 			lastUsed = sql.NullString{String: formatTime(*asset.LastUsedAt), Valid: true}
 		}
 		if _, err := conn.ExecContext(ctx,
-			`INSERT INTO assets(id,blob_sha256,kind,title,note,summary,excerpt,language,stage,rating,source_type,source_url,rights,sensitivity,qa_status,source_label,revision,created_at,updated_at,last_used_at) VALUES(?,?,'reference',?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?)`,
-			asset.ID, asset.BlobSHA256, asset.Title, asset.Note, asset.Summary, asset.Excerpt, asset.Language,
+			`INSERT INTO assets(id,blob_sha256,original_name,kind,title,note,summary,excerpt,language,stage,rating,source_type,source_url,rights,sensitivity,qa_status,source_label,revision,created_at,updated_at,last_used_at) VALUES(?,?,?,'reference',?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?)`,
+			asset.ID, asset.BlobSHA256, asset.OriginalName, asset.Title, asset.Note, asset.Summary, asset.Excerpt, asset.Language,
 			string(asset.Stage), asset.Rating, string(asset.SourceType), asset.SourceURL,
 			string(asset.Rights), string(asset.Sensitivity), string(asset.QAStatus),
 			nullIfEmpty(asset.SourceLabel), formatTime(asset.CreatedAt), formatTime(asset.UpdatedAt), lastUsed,
@@ -116,6 +145,9 @@ func (s *Store) CreateAsset(ctx context.Context, asset domain.Asset, blob domain
 		created, err = loadAssetByID(ctx, conn, asset.ID)
 		return err
 	})
+	if err == nil && s.OnCreate != nil {
+		s.OnCreate(created)
+	}
 	return created, err
 }
 
@@ -146,7 +178,7 @@ func (s *Store) GetBlob(ctx context.Context, sha string) (domain.BlobMeta, error
 	if !cas.IsValidSHA256(sha) {
 		return domain.BlobMeta{}, domain.NewError(domain.ErrInvalidArgument, "invalid sha256 digest")
 	}
-	b, err := scanBlobMeta(s.db.QueryRowContext(ctx, `SELECT sha256,size,mime,media_kind,duration_ms,width,height,has_alpha,alpha_coverage,edge_fringe_ratio,fake_alpha_suspect,palette,phash,analysis_version,created_at FROM blobs WHERE sha256=?`, sha))
+	b, err := scanBlobMeta(s.db.QueryRowContext(ctx, `SELECT `+blobCols+` FROM blobs b LEFT JOIN blob_facts f ON f.blob_sha256=b.sha256 WHERE b.sha256=?`, sha))
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.BlobMeta{}, domain.NewError(domain.ErrNotFound, "blob not found")
 	}
@@ -326,7 +358,7 @@ func (s *Store) ListAssets(ctx context.Context, q kernel.ListAssetsQuery) (kerne
 		}
 		offset = n
 	}
-	joins, where, args := []string{`JOIN blobs b ON b.sha256=a.blob_sha256`}, []string{`a.deleted_at IS NULL`}, make([]any, 0, 8)
+	joins, where, args := []string{`JOIN blobs b ON b.sha256=a.blob_sha256 LEFT JOIN blob_facts f ON f.blob_sha256=b.sha256`}, []string{`a.deleted_at IS NULL`}, make([]any, 0, 8)
 	if q.Stage != "" {
 		where, args = append(where, `a.stage=?`), append(args, string(q.Stage))
 	}
@@ -417,7 +449,7 @@ func (s *Store) HydrateAllForIndex(ctx context.Context) (HydrateSnapshot, error)
 		return HydrateSnapshot{}, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, `SELECT `+assetSelectCols+` FROM assets a JOIN blobs b ON b.sha256=a.blob_sha256 WHERE a.deleted_at IS NULL ORDER BY a.created_at DESC,a.id DESC`)
+	rows, err := tx.QueryContext(ctx, `SELECT `+assetSelectCols+` FROM assets a JOIN blobs b ON b.sha256=a.blob_sha256 LEFT JOIN blob_facts f ON f.blob_sha256=b.sha256 WHERE a.deleted_at IS NULL ORDER BY a.created_at DESC,a.id DESC`)
 	if err != nil {
 		return HydrateSnapshot{}, err
 	}
@@ -471,7 +503,7 @@ func (s *Store) HydrateAllForIndex(ctx context.Context) (HydrateSnapshot, error)
 }
 
 func loadAssetByID(ctx context.Context, q dbExecQuerier, id string) (domain.Asset, error) {
-	a, err := scanAssetWithBlob(q.QueryRowContext(ctx, `SELECT `+assetSelectCols+` FROM assets a JOIN blobs b ON b.sha256=a.blob_sha256 WHERE a.id=? AND a.deleted_at IS NULL`, id))
+	a, err := scanAssetWithBlob(q.QueryRowContext(ctx, `SELECT `+assetSelectCols+` FROM assets a JOIN blobs b ON b.sha256=a.blob_sha256 LEFT JOIN blob_facts f ON f.blob_sha256=b.sha256 WHERE a.id=? AND a.deleted_at IS NULL`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Asset{}, domain.NewError(domain.ErrNotFound, "asset not found")
 	}
@@ -549,12 +581,16 @@ type rowScanner interface{ Scan(dest ...any) error }
 
 func scanBlobMeta(sc rowScanner) (domain.BlobMeta, error) {
 	var b domain.BlobMeta
+	var facts string
 	var w, h, ha, fa, ph sql.NullInt64
 	var ac, fr sql.NullFloat64
 	var pal sql.NullString
 	var cr string
-	if err := sc.Scan(&b.SHA256, &b.Size, &b.MIME, &b.MediaKind, &b.DurationMS, &w, &h, &ha, &ac, &fr, &fa, &pal, &ph, &b.AnalysisVersion, &cr); err != nil {
+	if err := sc.Scan(&b.SHA256, &b.Size, &b.MIME, &b.MediaKind, &b.DurationMS, &w, &h, &ha, &ac, &fr, &fa, &pal, &ph, &b.AnalysisVersion, &cr, &b.Format, &b.Family, &b.Preview, &b.PreviewWidth, &b.PreviewHeight, &b.PreviewNote, &b.HasText, &facts); err != nil {
 		return domain.BlobMeta{}, err
+	}
+	if facts != "" && facts != "{}" {
+		_ = json.Unmarshal([]byte(facts), &b.Facts)
 	}
 	populateBlobNullableFields(&b, w, h, ha, ac, fr, fa, pal, ph, cr)
 	return b, nil
@@ -563,14 +599,15 @@ func scanBlobMeta(sc rowScanner) (domain.BlobMeta, error) {
 func scanAssetWithBlob(sc rowScanner) (domain.Asset, error) {
 	var a domain.Asset
 	var b domain.BlobMeta
+	var facts string
 	var stage, srcType, rights, sens, qa, cr, up, bCr string
 	var srcLabel, lastUsed, delAt, pal sql.NullString
 	var w, h, ha, fa, ph sql.NullInt64
 	var ac, fr sql.NullFloat64
 	if err := sc.Scan(
 		&a.ID, &a.BlobSHA256, &a.Title, &a.Note, &a.Summary, &a.Excerpt, &a.Language,
-		&stage, &a.Rating, &srcType, &a.SourceURL, &rights, &sens, &qa, &srcLabel, &a.Revision, &cr, &up, &lastUsed, &delAt,
-		&b.SHA256, &b.Size, &b.MIME, &b.MediaKind, &b.DurationMS, &w, &h, &ha, &ac, &fr, &fa, &pal, &ph, &b.AnalysisVersion, &bCr,
+		&stage, &a.Rating, &srcType, &a.SourceURL, &rights, &sens, &qa, &srcLabel, &a.Revision, &cr, &up, &lastUsed, &delAt, &a.OriginalName,
+		&b.SHA256, &b.Size, &b.MIME, &b.MediaKind, &b.DurationMS, &w, &h, &ha, &ac, &fr, &fa, &pal, &ph, &b.AnalysisVersion, &bCr, &b.Format, &b.Family, &b.Preview, &b.PreviewWidth, &b.PreviewHeight, &b.PreviewNote, &b.HasText, &facts,
 	); err != nil {
 		return domain.Asset{}, err
 	}
@@ -593,6 +630,9 @@ func scanAssetWithBlob(sc rowScanner) (domain.Asset, error) {
 	if delAt.Valid && delAt.String != "" {
 		t := parseTime(delAt.String)
 		a.DeletedAt = &t
+	}
+	if facts != "" && facts != "{}" {
+		_ = json.Unmarshal([]byte(facts), &b.Facts)
 	}
 	populateBlobNullableFields(&b, w, h, ha, ac, fr, fa, pal, ph, bCr)
 	a.Blob = &b

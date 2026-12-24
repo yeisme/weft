@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { PREVIEW_VERSION } from '../../formats/registry'
 import type { HostAdapter, HostEvent } from '../../host'
 import { CapsuleApp } from './CapsuleApp'
 
@@ -144,7 +145,7 @@ describe('Weft Capsule 2.0 polymorphic workflow, privacy redaction, Drop Shelf &
     expect(restrictedRow.querySelectorAll('img').length).toBe(0)
 
     const publicRow = screen.getByTestId('capsule-item-ast_public_1')
-    expect(publicRow.querySelector('img')?.getAttribute('src')).toBe('/media/ast_public_1/thumb256')
+    expect(publicRow.querySelector('img')?.getAttribute('src')).toBe(`/media/ast_public_1/thumb256?v=${PREVIEW_VERSION}`)
 
     fireEvent.error(publicRow.querySelector('img')!)
     expect(publicRow.querySelector('img')).toBeNull()

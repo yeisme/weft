@@ -1,0 +1,13 @@
+[
+ {"case":"plain","body":"Hi {{ name }}","values":{"name":" Sam "},"result":"Hi Sam"},
+ {"case":"default","body":"{{day: Monday }}","result":"Monday"},
+ {"case":"option","body":"{{size:S|M|L}}","values":{"size":"M"},"result":"M"},
+ {"case":"repeat","body":"{{a:one}} and {{a}}","result":"one and one"},
+ {"case":"unknown","body":"{{ missing }}","values":{"another":"ok"},"result":"{{missing}}"},
+ {"case":"empty","body":"{{a:A}}","values":{"a":"  "},"result":"A"},
+ {"case":"literal braces","body":"{} {{}} {{a b}} {x}","result":"{} {{}} {{a b}} {x}"},
+ {"case":"Chinese name","body":"画{{主题:山}}","values":{"主题":"海"},"result":"画海"},
+ {"case":"line breaks","body":"{{lines}}","values":{"lines":"one\ntwo"},"result":"one\ntwo"},
+ {"case":"Chinese constraints","body":" 画{{a:山}} ","negative":"不要紫色","result":"画山\n\n避免：\n不要紫色"},
+ {"case":"explicit default","body":"{{constructor:x}} ","variables":[{"name":"constructor","default":"y"}],"negative":" clutter ","result":"y\n\nConstraints / Avoid:\nclutter"}
+]

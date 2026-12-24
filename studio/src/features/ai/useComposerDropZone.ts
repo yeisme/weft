@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type DragEvent, type RefObject } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
-import { getAsset, ingestAsset, resolveAssetMediaUrl } from '../../api/endpoints/vault'
-import type { AssetDTO, ListAssetsResponse, MediaKind } from '../../api/types.gen'
+import { getAsset, ingestAsset } from '../../api/endpoints/vault'
+import type { AssetDTO, MediaKind } from '../../api/types.gen'
 import type { TranslatorFn } from '../../i18n'
+import { cachedAssets } from '../../state/assetLists'
 import { queryKeys } from '../../state/queryClient'
 import type { ToastTone } from '../../state/ui'
 import {
@@ -13,6 +14,7 @@ import {
 import { setPaperDragTargetActive } from '../vault/DragStackGhost'
 import { mergeEntities, type AttachedEntity } from './agentEntities'
 import { AGENT_MENTION_QUERY_KEY, type AgentMentionKind } from './agentMentionData'
+import { pictureUrl } from '../vault/media/mediaKind'
 
 export const WEFT_ENTITY_MIME = 'application/x-weft-entity'
 
@@ -95,11 +97,7 @@ export function detectDropKind(dt: DataTransfer | null | undefined): ComposerDro
 
 function assetToEntity(asset: AssetDTO): AttachedEntity {
   const mediaKind = asset.blob?.media_kind
-  const thumbUrl =
-    asset.thumb_url ||
-    (mediaKind === 'image' || mediaKind === 'video'
-      ? resolveAssetMediaUrl(asset.id, 'thumb256')
-      : undefined)
+  const thumbUrl = pictureUrl(asset)
   return {
     kind: 'asset',
     id: asset.id,
@@ -114,10 +112,7 @@ function assetToEntity(asset: AssetDTO): AttachedEntity {
 function findCachedAsset(qc: QueryClient, id: string): AssetDTO | undefined {
   const direct = qc.getQueryData<AssetDTO>(queryKeys.vaultAsset(id))
   if (direct && direct.id === id) return direct
-  return qc
-    .getQueriesData<ListAssetsResponse>({ queryKey: queryKeys.vaultAssetsAll })
-    .flatMap(([, data]) => data?.items ?? [])
-    .find((item) => item.id === id)
+  return cachedAssets(qc).find((item) => item.id === id)
 }
 
 function formatBlockquote(raw: string): string {

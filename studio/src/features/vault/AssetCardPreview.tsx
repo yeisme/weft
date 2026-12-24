@@ -14,9 +14,10 @@ import { getAssetBody, getCharCount, isCodeDocument, isWebClip } from './cardHel
 import { htmlToPreviewText } from './cardText'
 import { CodeStageCard } from './CodeStageCard'
 import { CompactDocCardPreview } from './AssetCardDocPreviews'
+import { FileCard } from './FileCard'
 import { AssetMediaCaption } from './AssetMediaCaption'
 import { LottieLazyTile } from './media/LottieLazyTile'
-import { isLottieJsonAsset, isSvgAsset, resolveAssetMediaKind } from './media/mediaKind'
+import { isLottieJsonAsset, isSvgAsset, isTextFormat, needsFileCard, pictureUrl, resolveAssetMediaKind } from './media/mediaKind'
 import { SandboxedAnimatedSvgTile } from './media/SandboxedAnimatedSvgTile'
 import { VideoHoverScrubPreview } from './media/VideoHoverScrubPreview'
 import { PaperNoteCard } from './PaperNoteCard'
@@ -42,7 +43,7 @@ export function AssetCardPreview({ asset, cardScale = 'md', density, frameless =
   const kind = resolveAssetMediaKind(asset)
   const [failedThumb, setFailedThumb] = useState<string | null>(null)
   const stageColor = getStageColor(asset.stage)
-  const thumbUrl = asset.thumb_url || resolveAssetMediaUrl(asset.id, 'thumb256')
+  const thumbUrl = pictureUrl(asset) || asset.thumb_url || resolveAssetMediaUrl(asset.id, 'thumb256')
   const thumbFailed = failedThumb === thumbUrl
   const isCode = isCodeDocument(asset)
   const allTags = (asset.tags ?? []).filter((tag) => tag.ns !== 'lang').map(formatTagLabel)
@@ -50,6 +51,10 @@ export function AssetCardPreview({ asset, cardScale = 'md', density, frameless =
   const extraTagCount = Math.max(0, allTags.length - topTags.length)
   // Captions surface at most five palette dots (#10), for every density.
   const palette = (asset.blob?.palette ?? []).slice(0, 5)
+
+  if (needsFileCard(asset)) {
+    return <FileCard asset={asset} />
+  }
 
   if (kind === 'video') {
     return (
@@ -123,6 +128,10 @@ export function AssetCardPreview({ asset, cardScale = 'md', density, frameless =
         cardScale={isCompact ? 'sm' : isHero ? 'lg' : 'md'}
       />
     )
+  }
+
+  if (kind === 'document' && asset.blob?.format && !isTextFormat(asset.blob.format)) {
+    return <PaperNoteCard asset={asset} isHero={isHero} topTags={topTags} extraTagCount={extraTagCount} charCount={getCharCount(asset)} />
   }
 
   if (isCompact) {

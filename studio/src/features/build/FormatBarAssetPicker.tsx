@@ -105,8 +105,7 @@ export function FormatBarAssetPicker({
           items.map((item) => {
             const showImg =
               Boolean(item.thumbUrl) &&
-              !brokenThumbs[item.id] &&
-              (item.mediaKind === 'image' || item.mediaKind === 'video' || !item.mediaKind)
+              !brokenThumbs[item.id]
             return (
               <button
                 key={item.id}

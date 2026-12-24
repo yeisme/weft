@@ -19,6 +19,7 @@ import (
 	_ "golang.org/x/image/webp"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/vault/format"
 )
 
 const (
@@ -27,10 +28,10 @@ const (
 )
 
 type BlobInfo struct {
-	MediaKind, SHA256, MIME string
-	DurationMS, Size        int64
-	Width, Height           int
-	DedupeHit               bool
+	MediaKind, SHA256, MIME, Format, Family string
+	DurationMS, Size                        int64
+	Width, Height                           int
+	DedupeHit                               bool
 }
 
 type Store struct {
@@ -159,9 +160,18 @@ func (s *Store) put(r io.Reader, hint string, allowMedia bool) (BlobInfo, error)
 	if err := tmpFile.Sync(); err != nil {
 		return BlobInfo{}, domain.WrapError(domain.ErrInternal, "failed to sync staged media blob", err)
 	}
-	mimeType, width, height, err := s.inspectFile(tmpFile, hint, allowMedia)
-	if err != nil {
-		return BlobInfo{}, err
+	detected := format.Detect(tmpFile, written, hint)
+	mimeType := detected.MIME
+	var width, height int
+	if !allowMedia {
+		mimeType, width, height, err = s.inspectImageFile(tmpFile)
+		if err != nil {
+			return BlobInfo{}, err
+		}
+	} else if IsRaster(mimeType) {
+		if cfg, _, e := image.DecodeConfig(io.NewSectionReader(tmpFile, 0, written)); e == nil {
+			width, height = cfg.Width, cfg.Height
+		}
 	}
 	var duration int64
 	if mimeType == "audio/wav" {
@@ -181,7 +191,7 @@ func (s *Store) put(r io.Reader, hint string, allowMedia bool) (BlobInfo, error)
 	if err := os.MkdirAll(dstDir, 0o755); err != nil {
 		return BlobInfo{}, domain.WrapError(domain.ErrInternal, "failed to create blob directory", err)
 	}
-	info := BlobInfo{SHA256: digest, Size: written, MIME: mimeType, MediaKind: MediaKind(mimeType), DurationMS: duration, Width: width, Height: height}
+	info := BlobInfo{SHA256: digest, Size: written, MIME: mimeType, MediaKind: detected.Kind, Format: detected.ID, Family: string(detected.Family), DurationMS: duration, Width: width, Height: height}
 	if st, statErr := os.Stat(dstPath); statErr == nil && st.Mode().IsRegular() {
 		info.DedupeHit = true
 		return info, nil
@@ -345,6 +355,16 @@ func (s *Store) WriteDerivedAtomic(sha, filename string, data []byte) error {
 		return domain.WrapError(domain.ErrInternal, "failed to commit derived artifact", err)
 	}
 	cleanup = false
+	base, ext, _ := strings.Cut(filename, ".")
+	if (base == "display" || base == "thumb256" || base == "preview1024") && (ext == "png" || ext == "jpg") {
+		old := "png"
+		if ext == "png" {
+			old = "jpg"
+		}
+		if err := os.Remove(filepath.Join(dir, base+"."+old)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
 	syncDirBestEffort(dir)
 	return nil
 }
@@ -356,7 +376,19 @@ func (s *Store) OpenDerived(sha, variant string) (*os.File, string, int64, error
 	}
 	type cand struct{ name, mime string }
 	var cands []cand
-	if variant == "thumb256" || variant == "preview1024" {
+	switch variant {
+	case "text":
+		variant = "text.txt"
+	case "sheet":
+		variant = "sheet.json"
+	case "turntable":
+		variant = "turntable.png"
+	case "strip":
+		variant = "strip.jpg"
+	}
+	if variant == "display" {
+		cands = []cand{{"play.m4a", "audio/mp4"}, {"display.png", "image/png"}, {"display.jpg", "image/jpeg"}}
+	} else if variant == "thumb256" || variant == "preview1024" {
 		cands = []cand{{variant + ".png", "image/png"}, {variant + ".jpg", "image/jpeg"}}
 	} else if !isSafeDerivedFilename(variant) {
 		return nil, "", 0, domain.NewError(domain.ErrInvalidArgument, "invalid derived variant")
@@ -410,6 +442,8 @@ func mimeFromExt(name string) string {
 		return "image/png"
 	case ".jpg", ".jpeg":
 		return "image/jpeg"
+	case ".txt":
+		return "text/plain; charset=utf-8"
 	case ".json":
 		return "application/json"
 	}

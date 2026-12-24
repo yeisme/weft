@@ -7,7 +7,6 @@ import type {
   TopicModuleDTO,
   UpdateTopicModuleRequest,
 } from '../../api/endpoints/topics'
-import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO, CreatorProjectDTO } from '../../api/types.gen'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
@@ -21,6 +20,7 @@ import {
   moduleKindLabelKey,
   moduleStatusLabelKey,
 } from './topicHelpers'
+import { pictureUrl } from '../vault/media/mediaKind'
 
 export interface ModuleEditModalProps {
   open: boolean
@@ -167,6 +167,7 @@ export function ModuleEditModal({
             <div className="grid max-h-32 grid-cols-2 gap-1.5 overflow-y-auto rounded-[var(--radius-control)] bg-[var(--bg-well)] p-2">
               {assets.slice(0, 18).map((asset) => {
                 const picked = assetIds.includes(asset.id)
+                const thumbUrl = pictureUrl(asset)
                 return (
                   <button
                     key={asset.id}
@@ -179,8 +180,8 @@ export function ModuleEditModal({
                         : 'border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:border-[var(--line-strong)]'
                     }`}
                   >
-                    {asset.blob?.media_kind === 'image' ? (
-                      <img src={asset.thumb_url || resolveAssetMediaUrl(asset.id, 'thumb256')} alt="" className="h-5 w-5 shrink-0 rounded-[4px] object-cover" />
+                    {thumbUrl ? (
+                      <img src={thumbUrl} alt="" className="h-5 w-5 shrink-0 rounded-[4px] object-cover" />
                     ) : (
                       <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] bg-[var(--bg-well)] text-[9px] text-[var(--ink-3)]">
                         {picked ? <Check className="h-3 w-3 text-[var(--signal)]" /> : '·'}

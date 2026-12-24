@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { acpQueryKeys, getAgentSession, listAcpAgents } from '../../api/endpoints/acp'
 import { formatActionError } from '../../api/errorMessage'
+import { useComposerClearance } from '../../components/ui/useComposerClearance'
 import { useI18n } from '../../i18n'
 import { isAgentRunRunning, useAgentRunStore } from '../../state/agentRunStore'
 import { useUIStore } from '../../state/ui'
@@ -107,6 +108,10 @@ export function FloatingAgentBar({ activeQuery }: { activeQuery?: string }) {
   }
   const hasActiveContext = Boolean(useFloatingContextSpec(contextSpecProps))
 
+  const hasVisibleIslandEntity = draft.entities.some((e) => !isEntityMentionedInline(draft.input, e))
+  const hasIslandAbove = hasActiveContext || Boolean(draft.selectedSkillSlug) || hasVisibleIslandEntity
+  useComposerClearance(containerRef, hasIslandAbove, !rightAgentDrawerVisible && !staged)
+
   if (rightAgentDrawerVisible) return null
 
   const runStripNode = (
@@ -191,8 +196,6 @@ export function FloatingAgentBar({ activeQuery }: { activeQuery?: string }) {
     !controlsDisabled && !picker.unavailable && !isBareComposerTrigger(draft.input) &&
     !draft.submitting && !draft.mentionOpen &&
     Boolean(draft.input.trim() || draft.selectedSkillSlug || draft.entities.length || draft.outputFormat)
-  const hasVisibleIslandEntity = draft.entities.some((e) => !isEntityMentionedInline(draft.input, e))
-  const hasIslandAbove = hasActiveContext || Boolean(draft.selectedSkillSlug) || hasVisibleIslandEntity
   const showQuickIntents = draft.isEngaged && !draft.mentionOpen && !draft.input.trim()
   const showRunStrip = shouldShowRunStripFor(visibleRun) || Boolean((agentStreaming || stream.running) && activeSessionId)
 

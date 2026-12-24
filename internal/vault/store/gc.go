@@ -93,6 +93,9 @@ func (s *Store) SweepUnreferencedBlobs(
 				DELETE FROM assets WHERE blob_sha256 = ? AND deleted_at IS NOT NULL`, sha); err != nil {
 				return domain.WrapError(domain.ErrInternal, "failed to purge expired soft-deleted assets during GC", err)
 			}
+			if _, err := conn.ExecContext(ctx, `DELETE FROM blob_text WHERE rowid=(SELECT text_rowid FROM blob_facts WHERE blob_sha256=?)`, sha); err != nil {
+				return err
+			}
 			if _, err := conn.ExecContext(ctx, `DELETE FROM blobs WHERE sha256 = ?`, sha); err != nil {
 				return domain.WrapError(domain.ErrInternal, "failed to purge unreferenced blob row", err)
 			}

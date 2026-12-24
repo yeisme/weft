@@ -1,6 +1,4 @@
-import { targetKey, type AgentTarget, type HistoryDecision } from './ModelPicker'
 import { useState } from 'react'
-import { agentPromptLabel } from './agentPromptLabel'
 import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { CheckSquare, FileText, Languages, Tag, Wand2 } from 'lucide-react'
 import {
@@ -14,14 +12,18 @@ import {
   type WorkspaceContextDTO,
 } from '../../api/endpoints/acp'
 import { agentRunQueryKeys, cancelAgentSessionRun } from '../../api/endpoints/agents'
-import { getAsset, resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { getAsset } from '../../api/endpoints/vault'
 import { formatActionError } from '../../api/errorMessage'
-import type { AssetDTO, ListAssetsResponse } from '../../api/types.gen'
+import type { AssetDTO } from '../../api/types.gen'
 import { translate, type StudioLocale, type TranslatorFn } from '../../i18n'
 import { useAgentRunStore } from '../../state/agentRunStore'
+import { cachedAssets } from '../../state/assetLists'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { acceptPrompt, readStream, recordAgentEvent } from './agentStream'
+import { pictureUrl } from '../vault/media/mediaKind'
+import { targetKey, type AgentTarget, type HistoryDecision } from './ModelPicker'
+import { agentPromptLabel } from './agentPromptLabel'
 
 export async function stopAgentTurn(qc: QueryClient, sid: string) {
   try {
@@ -54,10 +56,7 @@ export function useSelectedAssetPreview(
   qc: QueryClient,
 ): { title?: string; thumbUrl?: string; eligible: boolean } {
   const cachedListAsset: AssetDTO | undefined = selectedAssetId
-    ? qc
-        .getQueriesData<ListAssetsResponse>({ queryKey: queryKeys.vaultAssetsAll })
-        .flatMap(([, data]) => data?.items ?? [])
-        .find((item) => item.id === selectedAssetId)
+    ? cachedAssets(qc).find((item) => item.id === selectedAssetId)
     : undefined
 
   const query = useQuery({
@@ -74,11 +73,7 @@ export function useSelectedAssetPreview(
 
   const asset = cachedListAsset ?? query.data
   const title = selectedAssetId ? asset?.title?.trim() || selectedAssetId : undefined
-  const thumbUrl =
-    asset?.thumb_url ||
-    (asset && (asset.blob?.media_kind === 'image' || asset.blob?.media_kind === 'video')
-      ? resolveAssetMediaUrl(asset.id, 'thumb256')
-      : undefined)
+  const thumbUrl = pictureUrl(asset)
   return { title, thumbUrl, eligible: asset?.sensitivity === 'normal' || asset?.sensitivity === 'personal' }
 }
 

@@ -2,7 +2,8 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query'
 import { ExternalLink, FileCode2, FileText, Film, Globe, Image as ImageIcon, Music, Play, Square } from 'lucide-react'
 import { formatTagLabel, getAsset, resolveAssetMediaUrl } from '../../api/endpoints/vault'
-import { isSandboxedHtmlOrSvg } from '../../features/vault/media/mediaKind'
+import { FileCover } from '../../features/vault/FileCard'
+import { needsFileCard, pictureUrl, isSandboxedHtmlOrSvg } from '../../features/vault/media/mediaKind'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { useDocsT } from '../../i18n/m18DocsCopy'
@@ -50,7 +51,7 @@ export function AssetPreviewPopover({
     {
       queryKey: queryKeys.vaultAsset(assetId),
       queryFn: ({ signal }) => getAsset(assetId, signal),
-      enabled: Boolean(ctxQueryClient) && Boolean(assetId) && !(meta?.media_kind && (meta?.summary || meta?.excerpt)),
+      enabled: Boolean(ctxQueryClient) && Boolean(assetId),
       staleTime: 60_000,
       retry: false,
     },
@@ -68,14 +69,15 @@ export function AssetPreviewPopover({
   const isDoc = kind === 'document' && !isPdf && !isWeb
   const isAudio = kind === 'audio'
 
-  const previewUrl = meta?.preview_url || asset?.preview_url || resolveAssetMediaUrl(assetId, 'preview1024')
+  const previewUrl = meta?.preview_url || pictureUrl(asset, 'preview1024') || asset?.preview_url || resolveAssetMediaUrl(assetId, 'preview1024')
   const thumbUrl = meta?.thumb_url || asset?.thumb_url || resolveAssetMediaUrl(assetId, 'thumb256')
   const originalUrl = asset?.content_url || resolveAssetMediaUrl(assetId, 'original')
   const audioRef = useRef<HTMLAudioElement | null>(null)
 
   const activeImgUrl = imgState.url === thumbUrl ? thumbUrl : previewUrl
   const imgLoading = imgState.url !== activeImgUrl || imgState.status === 'loading'
-  const imgFailed = imgState.url === thumbUrl && imgState.status === 'error'
+  const noCover = asset?.blob?.format && isAudio && !pictureUrl(asset)
+  const imgFailed = noCover || (imgState.url === thumbUrl && imgState.status === 'error')
   const excerpt = (meta?.summary || meta?.excerpt || asset?.summary || asset?.excerpt || asset?.note || '').trim()
   const tags = (meta?.tags ?? (asset?.tags ? asset.tags.map(formatTagLabel) : [])).slice(0, 4)
   const hostLabel = extractHostname(sourceUrl)
@@ -148,7 +150,7 @@ export function AssetPreviewPopover({
               />
             </>
           )
-        ) : isDoc ? (
+        ) : asset && needsFileCard(asset) ? <FileCover asset={asset} /> : isDoc ? (
           <div data-testid={`weft-asset-preview-doc-${assetId}`} className="flex h-full flex-col justify-between bg-[var(--bg-surface)] p-2.5 text-left">
             <div className="flex items-center gap-1 border-b border-[var(--line)] pb-1 font-mono text-[9.5px] text-[var(--ink-3)]">
               {asset?.language ? <FileCode2 className="h-3 w-3 text-[var(--signal)]" /> : <FileText className="h-3 w-3" />}
@@ -205,7 +207,7 @@ export function AssetPreviewPopover({
         {isAudio && (
           <audio
             ref={audioRef}
-            src={originalUrl}
+            src={asset?.display_url || originalUrl}
             preload="none"
             onPlay={() => setPlaying(true)}
             onPause={() => setPlaying(false)}

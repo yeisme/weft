@@ -11,7 +11,7 @@ import {
   Info,
   Layers,
 } from 'lucide-react'
-import { listAssets, resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { listAssets } from '../../api/endpoints/vault'
 import type { AssetDTO, ProjectAssetLinkDTO } from '../../api/types.gen'
 import { formatReadableWeftRef } from '../../components/markdown/markdownTokens'
 import { useCraftT } from '../../i18n/craftCopy'
@@ -23,6 +23,7 @@ import {
   type MarkdownInsertAction,
 } from './buildMarkdownUtils'
 import { FormatBarAssetPicker, type AssetPickerItem } from './FormatBarAssetPicker'
+import { pictureUrl } from '../vault/media/mediaKind'
 
 export interface MarkdownFormatBarProps {
   textareaRef: RefObject<HTMLTextAreaElement | null>
@@ -106,7 +107,7 @@ export function MarkdownFormatBar({
         id: link.asset_id,
         title: link.asset?.title || link.asset_id,
         mediaKind: link.asset?.blob?.media_kind,
-        thumbUrl: link.asset?.thumb_url || resolveAssetMediaUrl(link.asset_id, 'thumb256'),
+        thumbUrl: pictureUrl(link.asset),
         summary: link.asset?.summary,
       }))
       .filter((item) => !q || item.title.toLowerCase().includes(q))
@@ -118,7 +119,7 @@ export function MarkdownFormatBar({
       id: a.id,
       title: a.title || a.id,
       mediaKind: a.blob?.media_kind,
-      thumbUrl: a.thumb_url || resolveAssetMediaUrl(a.id, 'thumb256'),
+      thumbUrl: pictureUrl(a),
       summary: a.summary,
     }))
   }, [vaultQuery.data?.items])

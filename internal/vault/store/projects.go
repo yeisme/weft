@@ -14,7 +14,7 @@ import (
 
 type ProjectPatch struct {
 	Title, Summary, MarkdownDoc, CoverAssetID, Currency, ShowcaseURL *string
-	CustomFooter                                                     *string
+	CustomFooter, AppendMarkdown                                     *string
 	HideBranding                                                     *bool
 	Stage                                                            *domain.ProjectStage
 	LicenseTier                                                      *domain.LicenseTier
@@ -191,6 +191,11 @@ func (s *Store) UpdateProject(ctx context.Context, id string, patch ProjectPatch
 		}
 		if patch.MarkdownDoc != nil {
 			cur.MarkdownDoc = *patch.MarkdownDoc
+		}
+		if patch.AppendMarkdown != nil {
+			if text := strings.TrimSpace(*patch.AppendMarkdown); text != "" {
+				cur.MarkdownDoc = strings.TrimLeft(strings.TrimRight(cur.MarkdownDoc, " \t\n")+"\n\n"+text+"\n", "\n")
+			}
 		}
 		if patch.CoverAssetID != nil {
 			cur.CoverAssetID = strings.TrimSpace(*patch.CoverAssetID)

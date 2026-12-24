@@ -196,11 +196,13 @@ describe('Cross-Entity SearchPage (/search)', () => {
   it('polishes SearchPreviewPane with tight self-start positioning, media-kind icons, and highlighted title/snippet', () => {
     function PreviewHarness({
       mediaKind,
+      thumbUrl,
       title,
       snippet,
       query,
     }: {
       mediaKind: string
+      thumbUrl?: string
       title: string
       snippet: string
       query: string
@@ -214,7 +216,7 @@ describe('Cross-Entity SearchPage (/search)', () => {
             title,
             snippet,
             matched_terms: [query],
-            meta: { media_kind: mediaKind },
+            meta: { media_kind: mediaKind, thumb_url: thumbUrl },
             route: `/library?asset=ast_${mediaKind}`,
           }}
           query={query}
@@ -276,6 +278,10 @@ describe('Cross-Entity SearchPage (/search)', () => {
       />,
     )
     expect(screen.getByTestId('search-preview-pane').querySelector('svg[class*="lucide-file-code"]')).toBeInTheDocument()
+    rerender(<PreviewHarness mediaKind="document" thumbUrl="/book-cover" title="Book" snippet="Paper" query="Paper" />)
+    expect(screen.getByTestId('search-preview-pane').querySelector('img')).toHaveAttribute('src', '/book-cover')
+    rerender(<PreviewHarness mediaKind="video" title="Film" snippet="Scene" query="Scene" />)
+    expect(screen.getByTestId('search-preview-pane').querySelector('img')).toBeNull()
   })
 })
 

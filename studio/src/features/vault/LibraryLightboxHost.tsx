@@ -11,6 +11,8 @@ const AssetLightbox = lazy(() =>
 interface LibraryLightboxHostProps {
   asset?: AssetDTO
   siblings: AssetDTO[]
+  /** Length of the whole list, loaded or not. */
+  total?: number
   /** Current multi-selection. With exactly two images checked, Quick Look opens in compare mode (#16). */
   selectedAssets: AssetDTO[]
   readOnly: boolean
@@ -32,6 +34,7 @@ interface LibraryLightboxHostProps {
 export function LibraryLightboxHost({
   asset,
   siblings,
+  total,
   selectedAssets,
   readOnly,
   query,
@@ -60,6 +63,7 @@ export function LibraryLightboxHost({
       <AssetLightbox
         asset={asset}
         siblings={siblings}
+        total={total}
         compareUrl={compareUrl}
         hasPrev={index > 0}
         hasNext={index >= 0 && index < siblings.length - 1}

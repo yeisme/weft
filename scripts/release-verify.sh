@@ -891,7 +891,7 @@ assert all(c["id"] != conflict["id"] for c in (remaining["conflicts"] or []))
 assert remaining["open_count"] == conflicts["open_count"] - 1
 sync_status, _ = run_cli_json("sync", "status", "--no-daemon", "--json")
 assert isinstance(sync_status, dict) and sync_status, "expected local sync diagnostics"
-assert cli_doctor["schema_version"] == 18, "expected schema 18 from weft doctor --json"
+assert cli_doctor["schema_version"] == 20, "expected schema 20 from weft doctor --json"
 assert isinstance(cli_doctor.get("audio_tracks"), int), (
     f"expected integer audio_tracks from weft doctor --json, got {cli_doctor}"
 )
@@ -900,7 +900,7 @@ assert isinstance(cli_doctor.get("trash_count"), int), (
 )
 assert projects and projects[0].get("id"), f"expected at least one project for later checks, got {projects}"
 project_id = projects[0]["id"]
-print("PASS M15/M17 embedded runtime, six-digit pairing, HLC title conflict and resolution, sync CLI, schema 18, audio and trash diagnostics")
+print("PASS M15/M17 embedded runtime, six-digit pairing, HLC title conflict and resolution, sync CLI, schema 20, audio and trash diagnostics")
 
 # 4u. Link an actual HTML specimen, dispatch asynchronously and inspect the durable reply.
 first_task = tasks[0]

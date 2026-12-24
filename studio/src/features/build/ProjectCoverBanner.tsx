@@ -1,12 +1,12 @@
 import { useMemo, useRef, useState, type Ref } from 'react'
 import { Camera, ChevronDown, ImagePlus, Smile } from 'lucide-react'
-import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { CreatorProjectDTO } from '../../api/types.gen'
 import { IconPickerPopover, WeftIconDisplay } from '../../components/icons/IconPicker'
 import { getStageColor } from '../../design/stageColors'
 import { useI18n } from '../../i18n'
 import { useDocsT } from '../../i18n/m18DocsCopy'
 import { readDocFrontmatter } from '../../components/markdown/markdownBlocks'
+import { pictureUrl } from '../vault/media/mediaKind'
 
 /** Curated cover gradients when the project has no cover asset — warm Swiss + dark editorial. */
 export const COVER_GRADIENTS: readonly string[] = [
@@ -78,14 +78,12 @@ export function ProjectCoverBanner({
   const iconBtnRef = useRef<HTMLButtonElement>(null)
 
   const coverAsset = project.assets?.find((a) => a.asset_id === project.cover_asset_id)?.asset
-  const imageCoverAsset = coverAsset?.blob?.media_kind === 'image' ? coverAsset : undefined
-  const rawCoverSrc = project.cover_url?.trim() || imageCoverAsset?.preview_url?.trim() ||
-    (imageCoverAsset && project.cover_asset_id ? resolveAssetMediaUrl(project.cover_asset_id, 'preview1024') : undefined)
+  const rawCoverSrc = project.cover_url?.trim() || pictureUrl(coverAsset, 'preview1024')
   const cssCover = project.cover_url?.trim() && /^(?:linear|radial|conic)-gradient\(/i.test(project.cover_url.trim())
     ? project.cover_url.trim()
     : undefined
   const coverSrc = cssCover ? undefined : rawCoverSrc
-  const imageAssets = (project.assets ?? []).filter((a) => a.asset?.blob?.media_kind === 'image')
+  const imageAssets = (project.assets ?? []).filter((a) => pictureUrl(a.asset))
   const gradient = pickCoverGradient(project.id + project.slug)
   const [failedCover, setFailedCover] = useState<{ src: string; failed: boolean } | null>(null)
   const hasCover = Boolean(coverSrc && !(failedCover?.failed && failedCover.src === coverSrc))
@@ -276,7 +274,7 @@ function CoverPicker({
           ) : (
             <div className="grid max-h-40 grid-cols-3 gap-1 overflow-y-auto">
               {images.map((link) => {
-                const src = link.asset?.thumb_url || resolveAssetMediaUrl(link.asset_id, 'thumb256')
+                const src = pictureUrl(link.asset)
                 const active = link.asset_id === currentId
                 return (
                   <button

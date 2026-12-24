@@ -48,6 +48,7 @@ func setMediaSecurity(w http.ResponseWriter, m string) {
 type RuntimeOptions struct{ Mode, Version, ListenAddr, PublicURL string }
 
 type Server struct {
+	opener          desktopOpener
 	providerMu      sync.Mutex
 	shareExportMu   sync.Mutex
 	oauth           *identity.OAuth
@@ -83,6 +84,7 @@ type Server struct {
 	vaultGCFn       func(ctx context.Context, retention time.Duration) ([]string, error)
 	onSSEStream     func() func()
 	onTelemetry     func(context.Context, domain.TelemetryEvent)
+
 	protoSvc         *prototype.Service
 	playbookSvc      *playbook.Service
 	pluginMgr        *plugins.Manager
@@ -270,6 +272,8 @@ func (s *Server) registerRoutes() {
 	m.HandleFunc("PATCH /api/v1/vault/assets/{id}", s.handlePatchAsset)
 	m.HandleFunc("DELETE /api/v1/vault/assets/{id}", s.handleDeleteAsset)
 	m.HandleFunc("POST /api/v1/vault/assets/{id}", s.handleAssetAction)
+	m.HandleFunc("GET /api/v1/vault/previews:pending", s.pendingPreviews)
+	m.HandleFunc("PUT /api/v1/vault/assets/{id}/preview", s.putPreview)
 	m.HandleFunc("GET /api/v1/vault/assets/{id}/content", s.handleAssetContent)
 	m.HandleFunc("GET /api/v1/vault/assets/{id}/similar", s.handleSimilarAssets)
 	m.HandleFunc("GET /api/v1/vault/assets/{id}/regions", s.handleListAssetRegions)
@@ -376,6 +380,9 @@ func (s *Server) registerRoutes() {
 }
 
 func (s *Server) bodyLimitForRequest(r *http.Request) int64 {
+	if r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/api/v1/vault/assets/") && strings.HasSuffix(r.URL.Path, "/preview") {
+		return 9 << 20
+	}
 	if strings.HasPrefix(r.URL.Path, "/api/v1/sync/blobs/") || r.URL.Path == "/api/v1/vault/assets:ingest" || r.URL.Path == "/api/v1/packs:import" {
 		return MaxUploadBodyBytes
 	}

@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/vault/format"
 	"github.com/yeisme/weft/internal/vault/store"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
@@ -53,6 +54,8 @@ type SearchResult struct {
 }
 
 type Engine struct {
+	fileMatches              func(string) []string
+	hasText, hasPreview      *bitset
 	mu                       sync.RWMutex
 	docs                     []assetDoc
 	idToOrd                  map[string]uint32
@@ -61,7 +64,7 @@ type Engine struct {
 	lastQueryNS              atomic.Int64
 
 	allActive, isRestricted, isUserPrivate, hasTag, hasNote, hasURL, hasSummary *bitset
-	byStage, byMediaKind, bySourceType, byAspect, byQA                          map[string]*bitset
+	byFamily, byStage, byMediaKind, bySourceType, byAspect, byQA                map[string]*bitset
 	byExt, byLang, byTag, byTagValue, byCollection, byProject, byColorTone      map[string]*bitset
 	byRating                                                                    [6]*bitset
 	byColorBucket                                                               [64]*bitset
@@ -96,6 +99,8 @@ func (e *Engine) resetLocked(capHint int) {
 	e.docs, e.idToOrd, e.freeOrds = make([]assetDoc, 0, capHint), make(map[string]uint32, capHint), nil
 	e.allActive, e.isRestricted, e.isUserPrivate = newBitset(capHint), newBitset(capHint), newBitset(capHint)
 	e.hasTag, e.hasNote, e.hasURL, e.hasSummary = newBitset(capHint), newBitset(capHint), newBitset(capHint), newBitset(capHint)
+	e.hasText, e.hasPreview = &bitset{}, &bitset{}
+	e.byFamily = make(map[string]*bitset)
 	e.byStage, e.byMediaKind, e.bySourceType = make(map[string]*bitset, 8), make(map[string]*bitset, 8), make(map[string]*bitset, 8)
 	e.byAspect, e.byQA, e.byExt, e.byLang = make(map[string]*bitset, 6), make(map[string]*bitset, 4), make(map[string]*bitset, 16), make(map[string]*bitset, 16)
 	e.byTag, e.byTagValue = make(map[string]*bitset, 128), make(map[string]*bitset, 128)
@@ -122,6 +127,7 @@ func (e *Engine) Hydrate(ctx context.Context, st *store.Store) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.resetLocked(len(snap.Assets) + 64)
+	e.fileMatches = st.MatchFileText
 	e.setCollectionsLocked(snap.Collections)
 	e.setProjectsLocked(snap.Projects)
 	for _, a := range snap.Assets {
@@ -326,6 +332,17 @@ func (e *Engine) upsertAssetLocked(a domain.Asset) {
 		e.hasSummary.set(ord)
 	}
 	e.setMapBit(e.byStage, string(a.Stage), ord)
+	if a.Blob != nil {
+		if a.Blob.HasText {
+			e.hasText.set(ord)
+		}
+		if a.Blob.Preview == domain.PreviewReady {
+			e.hasPreview.set(ord)
+		}
+	}
+	if a.Blob != nil && a.Blob.Family != "" {
+		e.setMapBit(e.byFamily, a.Blob.Family, ord)
+	}
 	e.setMapBit(e.byMediaKind, doc.mediaKind, ord)
 	e.setMapBit(e.bySourceType, string(a.SourceType), ord)
 	e.setMapBit(e.byAspect, doc.aspect, ord)
@@ -375,10 +392,13 @@ func (e *Engine) removeDocLocked(ord uint32) {
 			bs.clear(ord)
 		}
 	}
-	for _, bs := range []*bitset{e.allActive, e.isRestricted, e.isUserPrivate, e.hasTag, e.hasNote, e.hasURL, e.hasSummary} {
+	for _, bs := range []*bitset{e.allActive, e.isRestricted, e.isUserPrivate, e.hasTag, e.hasText, e.hasPreview, e.hasNote, e.hasURL, e.hasSummary} {
 		bs.clear(ord)
 	}
 	clr(e.byStage, string(a.Stage))
+	if doc.asset.Blob != nil {
+		clr(e.byFamily, doc.asset.Blob.Family)
+	}
 	clr(e.byMediaKind, doc.mediaKind)
 	clr(e.bySourceType, string(a.SourceType))
 	clr(e.byAspect, doc.aspect)
@@ -589,14 +609,28 @@ func (e *Engine) evalExprLocked(expr *queryExpr, words int) *bitset {
 	case exprPred:
 		return e.evalPredLocked(expr.field, expr.value, words)
 	case exprText:
-		return e.evalTextLocked(expr.value, words)
+		out := e.evalTextLocked(expr.value, words)
+		out.orWith(e.matchFiles(expr.value, words))
+		return out
 	default:
 		return e.allActive.clone(words)
 	}
 }
 
+func (e *Engine) matchFiles(term string, words int) *bitset {
+	out := &bitset{words: make([]uint64, words)}
+	if e.fileMatches != nil {
+		for _, id := range e.fileMatches(term) {
+			if ord, ok := e.idToOrd[id]; ok {
+				out.set(ord)
+			}
+		}
+	}
+	return out
+}
+
 func (e *Engine) evalPredLocked(field, value string, words int) *bitset {
-	if strings.Contains(value, ",") {
+	if field != "text" && strings.Contains(value, ",") {
 		out := &bitset{words: make([]uint64, words)}
 		for _, part := range strings.Split(value, ",") {
 			if part = strings.TrimSpace(part); part != "" {
@@ -641,9 +675,23 @@ func (e *Engine) evalSinglePredLocked(field, val string, words int) *bitset {
 	case "stage":
 		return clone(e.byStage[val])
 	case "type":
-		return clone(e.byMediaKind[val])
+		out := clone(e.byMediaKind[val])
+		out.orWith(e.byFamily[val])
+		return out
+	case "text":
+		return e.matchFiles(val, words)
 	case "format":
-		return clone(e.byExt[strings.TrimPrefix(val, ".")])
+		val = strings.TrimPrefix(val, ".")
+		if f, ok := format.ForName("x." + val); ok {
+			val = f.ID
+		}
+		out := clone(e.byExt[val])
+		if f, ok := format.ByID(val); ok {
+			for _, ext := range f.Exts {
+				out.orWith(e.byExt[ext[1:]])
+			}
+		}
+		return out
 	case "lang":
 		return clone(e.byLang[val])
 	case "source":
@@ -664,6 +712,10 @@ func (e *Engine) evalSinglePredLocked(field, val string, words int) *bitset {
 		return clone(e.byProject[val])
 	case "has":
 		switch val {
+		case "text":
+			return clone(e.hasText)
+		case "preview":
+			return clone(e.hasPreview)
 		case "tag", "tags":
 			return clone(e.hasTag)
 		case "note", "notes":
@@ -821,6 +873,9 @@ func buildAssetDoc(a domain.Asset) assetDoc {
 	}
 	if a.Blob != nil {
 		doc.size, doc.ext, doc.aspect = a.Blob.Size, extForMIME(a.Blob.MIME, a.Title), computeAspect(a.Blob.Width, a.Blob.Height)
+		if a.Blob.Format != "" {
+			doc.ext = a.Blob.Format
+		}
 		if a.Blob.MediaKind != "" {
 			doc.mediaKind = a.Blob.MediaKind
 		}

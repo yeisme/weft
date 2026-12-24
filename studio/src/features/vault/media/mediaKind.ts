@@ -1,34 +1,8 @@
+import { resolveAssetMediaUrl } from '../../../api/endpoints/vault'
+import { formats } from '../../../formats/registry'
 import type { AssetDTO, MediaKind } from '../../../api/types.gen'
 
-export const UNIVERSAL_MEDIA_ACCEPT = [
-  'image/png',
-  'image/jpeg',
-  'image/webp',
-  'image/gif',
-  'image/svg+xml',
-  'video/mp4',
-  'video/webm',
-  'audio/mpeg',
-  'audio/wav',
-  'audio/ogg',
-  'audio/mp4',
-  'application/pdf',
-  'text/markdown',
-  'text/plain',
-  'application/json',
-  'text/html',
-  '.md',
-  '.json',
-  '.html',
-  '.htm',
-  '.svg',
-  '.pdf',
-  '.mp4',
-  '.webm',
-  '.mp3',
-  '.wav',
-  '.ogg',
-].join(',')
+export const UNIVERSAL_MEDIA_ACCEPT = ''
 
 export function inferMediaKindFromMime(mime?: string, explicitKind?: string): MediaKind {
   if (
@@ -60,6 +34,57 @@ export function resolveAssetMediaKind(asset: Pick<AssetDTO, 'blob'>): MediaKind 
   return inferMediaKindFromMime(asset.blob?.mime, asset.blob?.media_kind)
 }
 
+export function pictureUrl(asset: AssetDTO | undefined, size: 'thumb256' | 'preview1024' = 'thumb256') {
+  if (!asset?.blob) return undefined
+  const { format, preview } = asset.blob
+  const kind = resolveAssetMediaKind(asset)
+  if (preview !== 'ready') {
+    if (!format) {
+      if (kind !== 'image' && kind !== 'video') return undefined
+    } else if (kind === 'image' && formats[format]?.browser === 'yes') {
+      return asset.display_url || asset.content_url || resolveAssetMediaUrl(asset.id, 'original')
+    } else return undefined
+  }
+  return (size === 'thumb256' ? asset.thumb_url : asset.preview_url) || resolveAssetMediaUrl(asset.id, size)
+}
+
+/** How a cover fills a small frame. A page is cut at its foot, never in the middle, where it may be empty. */
+export function coverCrop(asset: Pick<AssetDTO, 'blob'>): string {
+  return resolveAssetMediaKind(asset) === 'document' ? 'object-cover object-top' : 'object-cover'
+}
+
+// The registry also marks containers with extractable text, such as Word and EPUB.
+export function isTextFormat(id?: string) {
+  const f = formats[id ?? '']
+  return f?.text && f.browser === 'yes' && id !== 'pdf'
+}
+
+export function needsFileStage(asset: AssetDTO, failed = false) {
+  const id = asset.blob?.format
+  if (!id) return false
+  const kind = resolveAssetMediaKind(asset)
+  if (kind === 'document') return id !== 'pdf' && !isTextFormat(id)
+  if (kind === 'interactive') return false
+  return failed || !asset.display_url || (kind === 'video' && formats[id]?.browser === 'no')
+}
+
+export function documentUrl(asset: AssetDTO) {
+  const b = asset.blob
+  if (b?.has_text && b.size < 2 * 1024 ** 2 && isTextFormat(b.format) && resolveAssetMediaKind(asset) === 'document') {
+    return resolveAssetMediaUrl(asset.id, 'text')
+  }
+  return asset.content_url || resolveAssetMediaUrl(asset.id, 'original')
+}
+
+export function needsFileCard(asset: AssetDTO) {
+  const b = asset.blob
+  if (!b?.format) return false
+  const kind = resolveAssetMediaKind(asset)
+  if (kind === 'image') return b.preview !== 'pending' && !pictureUrl(asset)
+  if (kind === 'video') return formats[b.format]?.browser === 'no'
+  return kind === 'document' && !isTextFormat(b.format) && (b.preview === 'ready' || !b.has_text)
+}
+
 export function isSandboxedHtmlOrSvg(mime?: string, mediaKind?: string): boolean {
   const m = (mime ?? '').toLowerCase()
   return m === 'text/html' || m === 'image/svg+xml' || mediaKind === 'interactive'
@@ -68,6 +93,7 @@ export function isSandboxedHtmlOrSvg(mime?: string, mediaKind?: string): boolean
 /** Returns true when the asset is an SVG vector image (`image/svg+xml` or `.svg` filename). */
 export function isSvgAsset(asset: Pick<AssetDTO, 'blob' | 'title'>): boolean {
   const mime = (asset.blob?.mime ?? '').toLowerCase()
+  if (asset.blob?.format) return asset.blob.format === 'svg'
   if (mime === 'image/svg+xml') return true
   return (asset.title ?? '').trim().toLowerCase().endsWith('.svg')
 }
@@ -154,4 +180,12 @@ export function formatTimeSeconds(sec: number): string {
   const min = Math.floor(s / 60)
   const rem = s % 60
   return `${min}:${rem.toString().padStart(2, '0')}`
+}
+
+export function clipboardFiles(data: DataTransfer | null | undefined): File[] {
+  if (data?.files?.length) return Array.from(data.files)
+  return Array.from(data?.items ?? []).flatMap(item => {
+    const file = item.kind === 'file' ? item.getAsFile() : null
+    return file ? [file] : []
+  })
 }

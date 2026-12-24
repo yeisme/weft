@@ -11,7 +11,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/yeisme/weft/internal/vault/analyze"
 	"io"
 	"os"
 	"path/filepath"
@@ -21,6 +20,7 @@ import (
 	"time"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/vault/analyze"
 	"github.com/yeisme/weft/internal/vault/cas"
 	"github.com/yeisme/weft/internal/vault/ingest"
 	"github.com/yeisme/weft/internal/vault/store"
@@ -329,8 +329,10 @@ func (p *Packer) ImportFromReaderAt(ctx context.Context, r io.ReaderAt, size int
 	for _, b := range manifest.Blobs {
 		blobMetaMap[b.SHA256] = b
 	}
+	names := map[string]string{}
 	// Older manifests can carry the only MIME hint on the asset itself.
 	for _, a := range manifest.Assets {
+		names[a.BlobSHA256] = a.OriginalName
 		if a.Blob != nil && blobMetaMap[a.BlobSHA256].MIME == "" {
 			blobMetaMap[a.BlobSHA256] = *a.Blob
 		}
@@ -359,7 +361,11 @@ func (p *Packer) ImportFromReaderAt(ctx context.Context, r io.ReaderAt, size int
 			continue
 		}
 		if !dryRun {
-			info, err := p.cas.PutMedia(&buf, hintForMIME(blobMetaMap[sha].MIME))
+			hint := names[sha]
+			if hint == "" {
+				hint = hintForMIME(blobMetaMap[sha].MIME)
+			}
+			info, err := p.cas.PutMedia(&buf, hint)
 			if err != nil {
 				return res, err
 			}
@@ -395,18 +401,19 @@ func (p *Packer) ImportFromReaderAt(ctx context.Context, r io.ReaderAt, size int
 		}
 		bm.SHA256 = a.BlobSHA256
 		if info, ok := verified[a.BlobSHA256]; ok {
+			bm.MediaKind, bm.Format, bm.Family, bm.Width, bm.Height = info.MediaKind, info.Format, info.Family, info.Width, info.Height
 			bm.MIME, bm.Size, bm.DurationMS = info.MIME, info.Size, info.DurationMS
 		} else if existingMeta, err := p.store.GetBlob(ctx, a.BlobSHA256); err == nil {
 			bm = existingMeta
 		}
-		if cas.IsRaster(bm.MIME) {
+		if p.store.OnCreate == nil && cas.IsRaster(bm.MIME) && bm.Height > 0 && int64(bm.Width) <= p.cas.MaxPixels()/int64(bm.Height) {
 			analysis, err := analyze.AnalyzeAndPersist(p.cas, cas.BlobInfo{SHA256: bm.SHA256, MIME: bm.MIME})
-			if err != nil {
-				return res, err
+			if err == nil {
+				derived := analysis.BlobAnalysis()
+				derived.Format, derived.Family, derived.MediaKind = bm.Format, bm.Family, bm.MediaKind
+				derived.MIME, derived.Size, derived.CreatedAt, derived.PHash = bm.MIME, bm.Size, bm.CreatedAt, bm.PHash
+				bm = derived
 			}
-			derived := analysis.BlobAnalysis()
-			derived.MIME, derived.Size, derived.CreatedAt, derived.PHash = bm.MIME, bm.Size, bm.CreatedAt, bm.PHash
-			bm = derived
 		}
 		origID := a.ID
 		a.ID, a.SourceLabel = store.NewAssetID(), store.SanitizeSourceLabel(a.SourceLabel)

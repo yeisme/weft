@@ -197,7 +197,7 @@ WHERE a.deleted_at IS NULL AND b.media_kind = 'audio'`
 		tr.IsHiRes = isHiResInt != 0 || tr.SampleRate >= 48000 || tr.BitDepth >= 24 || tr.Codec == "flac"
 		tr.AudioURL = "/api/v1/vault/assets/" + tr.AssetID + "/content?variant=original"
 		if tr.CoverAssetID != "" {
-			tr.CoverURL = "/api/v1/vault/assets/" + tr.CoverAssetID + "/content?variant=thumb256"
+			tr.CoverURL = DerivedURL(tr.CoverAssetID, "thumb256")
 		}
 		if paletteRaw != "" {
 			_ = json.Unmarshal([]byte(paletteRaw), &tr.Palette)
@@ -520,7 +520,7 @@ func (s *Store) ListAudioPlaylists(ctx context.Context) ([]apitypes.AudioPlaylis
 			return nil, err
 		}
 		if pl.CoverAssetID != "" {
-			pl.CoverURL = "/api/v1/vault/assets/" + pl.CoverAssetID + "/content?variant=thumb256"
+			pl.CoverURL = DerivedURL(pl.CoverAssetID, "thumb256")
 		}
 		if pl.AccentColor == "" {
 			pl.AccentColor = defaultAudioAccent(pl.ID)

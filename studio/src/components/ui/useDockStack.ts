@@ -79,7 +79,7 @@ export function calculateDockStack({
     batchClassName = `${COMPACT_PLAYER_BATCH_BOTTOM} z-[45]`
   } else if (!isMobile && agentVisible) {
     batchOffset = 'above-agent'
-    batchClassName = 'bottom-[68px] z-[45]'
+    batchClassName = 'bottom-[var(--composer-clear,100px)] z-[45]' // published by useComposerClearance
   }
 
   const miniPlayerClassName = agentVisible

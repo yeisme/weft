@@ -207,6 +207,8 @@ type PatchProjectRequest struct {
 	Tags         *[]string `json:"tags,omitempty"`
 	HideBranding *bool     `json:"hide_branding,omitempty"`
 	CustomFooter *string   `json:"custom_footer,omitempty"`
+	// AppendMarkdown goes to the end of the document as it is when the request arrives. Not together with MarkdownDoc.
+	AppendMarkdown *string `json:"append_markdown,omitempty"`
 }
 
 type LinkProjectAssetRequest struct {

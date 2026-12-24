@@ -1,4 +1,5 @@
 import { host } from '../../host'
+import { PREVIEW_VERSION } from '../../formats/registry'
 import { useI18nStore, type StudioLocale } from '../../i18n'
 import { encodePathSegment, request, requestWithMeta } from '../client'
 import type {
@@ -72,7 +73,7 @@ export interface IngestAssetInput {
 function sanitizeDisplayFilename(name?: string): string {
   if (!name) return 'upload.bin'
   const base = name.split(/[\\/]/).pop()?.trim() || 'upload.bin'
-  return base.slice(0, 128)
+  return base
 }
 
 function sanitizeSourceLabel(label?: string): string {
@@ -208,7 +209,7 @@ export function summarizeAsset(
   })
 }
 
-export function getVaultFacets(signal?: AbortSignal): Promise<VaultFacetsResponse> {
+export function getVaultFacets(signal?: AbortSignal): Promise<VaultFacetsResponse & { by_family?: Record<string, number> }> {
   return request<VaultFacetsResponse>(`${BASE}/facets`, { signal })
 }
 
@@ -292,14 +293,15 @@ export function requestMediaCap(
 
 export function resolveAssetMediaUrl(
   assetId: string,
-  variant: MediaVariant = 'thumb256',
+  variant: MediaVariant | 'display' | 'turntable' | 'strip' | 'sheet' | 'text' = 'thumb256',
   hostKind: 'browser' | 'mygo' = host.kind,
 ): string {
   const encodedId = encodePathSegment(assetId)
   if (hostKind === 'mygo' && (variant === 'thumb256' || variant === 'preview1024')) {
-    return `/media/${encodedId}/${variant}`
+    return `/media/${encodedId}/${variant}?v=${PREVIEW_VERSION}`
   }
-  return `${BASE}/assets/${encodedId}/content?variant=${encodeURIComponent(variant)}`
+  const edition = variant === 'original' ? '' : `&v=${PREVIEW_VERSION}`
+  return `${BASE}/assets/${encodedId}/content?variant=${encodeURIComponent(variant)}${edition}`
 }
 
 export function formatWeftAssetRef(assetId: string): string {
@@ -308,4 +310,21 @@ export function formatWeftAssetRef(assetId: string): string {
 
 export function formatTagLabel(tag: { ns: string; value: string }): string {
   return !tag.ns || tag.ns === 'tag' ? tag.value : `${tag.ns}:${tag.value}`
+}
+
+export function openAsset(id: string) {
+  return request<{ ok: boolean }>(BASE + '/assets/' + encodePathSegment(id) + ':open', { method: 'POST' })
+}
+
+export function pendingPreviews(signal: AbortSignal) {
+  return request<{ items: AssetDTO[] }>(BASE + '/previews:pending?limit=20&for=video,woff2', { signal })
+}
+
+export function submitPreview(id: string, image: Blob, facts: Record<string, number>, signal: AbortSignal) {
+  const body = new FormData()
+  body.append('image', image, 'preview.png')
+  body.append('facts', JSON.stringify(facts))
+  return request<{ ok: boolean }>(BASE + '/assets/' + encodePathSegment(id) + '/preview', {
+    method: 'PUT', body, signal,
+  })
 }

@@ -51,8 +51,11 @@ export function SynthesisBriefModal({
 
   return (
     <Modal open={open} onClose={onClose} title={t('pb.synthModalTitle')} widthClass="max-w-2xl">
-      <div data-testid="pb-synth-modal" className="space-y-3">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div
+        data-testid="pb-synth-modal"
+        className="@container space-y-3 [&_button]:min-h-11 [&_input]:min-h-11"
+      >
+        <div className="grid grid-cols-1 gap-3 @md:grid-cols-2">
           <div>
             <label className="mb-1.5 block text-[11px] font-medium text-[var(--ink-2)]">
               {t('pb.synthTagLabel')}
@@ -60,6 +63,7 @@ export function SynthesisBriefModal({
             <Input
               type="text"
               mono
+              aria-label={t('pb.synthTagLabel')}
               data-testid="pb-synth-tag-input"
               value={tag}
               onChange={(e) => setTag(e.target.value)}
@@ -72,6 +76,7 @@ export function SynthesisBriefModal({
             </label>
             <Input
               type="text"
+              aria-label={t('pb.synthQueryLabel')}
               data-testid="pb-synth-query-input"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -102,6 +107,11 @@ export function SynthesisBriefModal({
           </Button>
         </div>
 
+        {synthMut.isError && (
+          <p role="alert">
+            {locale === 'zh-CN' ? '生成失败，请重试' : 'Could not generate brief. Try again.'}
+          </p>
+        )}
         {result && (
           <div className="space-y-2.5 border-t border-[var(--line)] pt-3">
             <div className="flex flex-wrap items-center justify-between gap-2">

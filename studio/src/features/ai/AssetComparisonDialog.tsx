@@ -10,13 +10,14 @@ import { Modal } from '../../components/ui/Modal'
 import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore, type ComparisonChoice } from '../../state/ui'
-import { resolveAssetMediaKind } from '../vault/media/mediaKind'
+import { pictureUrl, resolveAssetMediaKind } from '../vault/media/mediaKind'
 import { DecisionMatrixModal } from './DecisionMatrixModal'
 
 const max = 6
 
 function FileIcon({ asset }: { asset: AssetDTO }) {
   const kind = resolveAssetMediaKind(asset)
+  const thumbUrl = pictureUrl(asset)
   const Icon = kind === 'audio' ? Music : kind === 'image' ? Image : FileText
   return (
     <span
@@ -24,11 +25,11 @@ function FileIcon({ asset }: { asset: AssetDTO }) {
       className="relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-md bg-[var(--bg-well)] text-[var(--ink-2)]"
     >
       <Icon size={16} />
-      {kind === 'image' && asset.thumb_url?.startsWith('/api/') && (
+      {thumbUrl && (thumbUrl.startsWith('/api/') || thumbUrl.startsWith('/media/')) && (
         <img
           alt=""
           className="absolute inset-0 size-full object-cover"
-          src={asset.thumb_url}
+          src={thumbUrl}
           onError={(e) => {
             e.currentTarget.hidden = true
           }}

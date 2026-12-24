@@ -25,8 +25,13 @@ func (c *Client) DeleteWatchFolder(ctx context.Context, id string) error {
 	return err
 }
 
-func (c *Client) ScanWatchFolder(ctx context.Context, id string) (apitypes.WatchScanResultDTO, error) {
-	return doTyped[apitypes.WatchScanResultDTO](c, ctx, http.MethodPost, "/api/v1/watch/folders/"+url.PathEscape(id)+":scan", nil)
+type WatchScanResult struct {
+	apitypes.WatchScanResultDTO
+	SkippedTypes map[string]int `json:"skipped_types,omitempty"`
+}
+
+func (c *Client) ScanWatchFolder(ctx context.Context, id string) (WatchScanResult, error) {
+	return doTyped[WatchScanResult](c, ctx, http.MethodPost, "/api/v1/watch/folders/"+url.PathEscape(id)+":scan", nil)
 }
 
 func (c *Client) StartCompanionPairing(ctx context.Context, req apitypes.CreatePairingChallengeRequest) (apitypes.PairingChallengeDTO, error) {

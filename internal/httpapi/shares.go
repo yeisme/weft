@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/vault/cas"
 	"github.com/yeisme/weft/internal/vault/store"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
@@ -178,9 +179,12 @@ func (s *Server) handlePublicShareGet(w http.ResponseWriter, r *http.Request) {
 		contentURL := tokenPrefix + a.ID + "/content"
 		thumbURL := ""
 		previewURL := ""
-		if a.Blob.MediaKind == "image" {
-			thumbURL = contentURL + "?variant=thumb256"
-			previewURL = contentURL + "?variant=preview1024"
+		if a.Blob.MediaKind == "image" && cas.HasPicture(a.Blob) {
+			thumbURL = contentURL + store.DerivedQuery("thumb256")
+			previewURL = contentURL + store.DerivedQuery("preview1024")
+		}
+		if !cas.PublicOriginal(a.Blob) {
+			contentURL = previewURL
 		}
 		if a.ID == p.CoverAssetID {
 			if previewURL != "" {
@@ -268,7 +272,16 @@ func (s *Server) handlePublicShareAssetContent(w http.ResponseWriter, r *http.Re
 		writeErrorCode(w, domain.ErrNotFound, "shared asset not found or restricted", nil)
 		return
 	}
-	rsc, meta, err := s.vaultSvc.OpenContent(r.Context(), assetID, r.URL.Query().Get("variant"))
+	a, err := st.GetAsset(r.Context(), assetID)
+	variant := r.URL.Query().Get("variant")
+	if err != nil || a.Blob == nil || a.Blob.MediaKind != "image" || variant != "" && variant != "original" && variant != "thumb256" && variant != "preview1024" {
+		writeErrorCode(w, domain.ErrNotFound, "shared picture unavailable", nil)
+		return
+	}
+	if !cas.PublicOriginal(a.Blob) && (variant == "" || variant == "original") {
+		variant = "preview1024"
+	}
+	rsc, meta, err := s.vaultSvc.OpenContent(r.Context(), assetID, variant)
 	if err != nil {
 		WriteError(w, err)
 		return

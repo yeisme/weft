@@ -14,14 +14,18 @@ import {
   Music,
   Tag,
 } from 'lucide-react'
-import type { CollectionDTO, ListAssetsResponse, VaultFacetsResponse } from '../api/types.gen'
+import type { CollectionDTO, VaultFacetsResponse } from '../api/types.gen'
+import { FolderPocket } from '../components/tactile/FolderPocket'
+import { pictureUrl } from '../features/vault/media/mediaKind'
+import { useNextLook } from '../look/nextLook'
+import { useUnfiled } from '../look/useUnfiled'
 import { filterUnfiledSparkAssets, OPEN_INBOX_TRIAGE_EVENT } from '../features/vault/TriageCardDeck'
 import { localizeSmartFolderName, useI18n } from '../i18n'
 import { useGalleryCraftT } from '../i18n/galleryCraftCopy'
 import { useShellT } from '../i18n/m18ShellCopy'
 import { useMusicMobileT } from '../i18n/m17MusicMobileCopy'
 import { useProtoPlaybookT } from '../i18n/protoPlaybookCopy'
-import { queryKeys } from '../state/queryClient'
+import { cachedAssets } from '../state/assetLists'
 import { LeftRailFolderTree } from './LeftRailFolderTree'
 import { LeftRailNavRow as NavRow, LeftRailSectionHeader } from './LeftRailNavRow'
 import { buildLibraryUrl, type LibraryUrlParams } from './router'
@@ -71,15 +75,13 @@ export function LeftRailGroups({
   const isLibrary = location.pathname === '/' || location.pathname === '/library'
   const q = urlParams.q ?? ''
 
-  const cachedAssetLists = queryClient?.getQueriesData<ListAssetsResponse>({
-    queryKey: queryKeys.vaultAssetsAll,
-  })
-  const cachedItems = cachedAssetLists?.flatMap(([, data]) => data?.items ?? []) ?? []
-  const uniqueCached = cachedItems.length > 0
-    ? Array.from(new Map(cachedItems.map((item) => [item.id, item])).values())
-    : []
-  const unfiledCount =
-    uniqueCached.length > 0
+  const uniqueCached = queryClient ? cachedAssets(queryClient) : []
+  const next = useNextLook()
+  const loose = useUnfiled(next)
+  const pile = (loose ?? []).filter((asset) => pictureUrl(asset)).slice(0, 3).map((asset) => asset.id)
+  const unfiledCount = loose
+    ? loose.length
+    : uniqueCached.length > 0
       ? filterUnfiledSparkAssets(uniqueCached).length
       : (facets?.by_stage?.spark ?? 0)
 
@@ -128,7 +130,7 @@ export function LeftRailGroups({
                 label={gc('triage.trigger')}
                 count={unfiledCount}
                 active={false}
-                icon={<ListChecks className="h-3.5 w-3.5" />}
+                icon={pile.length ? <FolderPocket pile ids={pile} /> : <ListChecks className="h-3.5 w-3.5" />}
                 onClick={handleOpenTriage}
               />
             )}

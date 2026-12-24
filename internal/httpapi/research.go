@@ -182,7 +182,7 @@ func (s *Server) handleResearchWatchAction(w http.ResponseWriter, r *http.Reques
 	}
 	attDTOs := make([]apitypes.AssetDTO, len(res.AttachedAssets))
 	for i, a := range res.AttachedAssets {
-		attDTOs[i] = toAssetDTO(a)
+		attDTOs[i] = s.assetDTO(a)
 	}
 	WriteJSON(w, http.StatusOK, apitypes.RunResearchWatchResponse{
 		Watch:          toResearchWatchDTO(res.Watch),

@@ -1,11 +1,10 @@
 import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { FileText, Search, Star, X } from 'lucide-react'
-import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO } from '../../api/types.gen'
 import { useI18n } from '../../i18n'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
-import { resolveAssetMediaKind } from '../vault/media/mediaKind'
+import { pictureUrl } from '../vault/media/mediaKind'
 
 export interface CanvasMountAssetModalProps {
   open: boolean
@@ -83,8 +82,7 @@ export function CanvasMountAssetModal({
               </div>
             ) : (
               filtered.map((asset) => {
-                const kind = resolveAssetMediaKind(asset)
-                const isVisual = kind === 'image' || kind === 'video'
+                const thumbUrl = pictureUrl(asset)
                 return (
                   <button
                     key={asset.id}
@@ -97,9 +95,9 @@ export function CanvasMountAssetModal({
                     className="flex w-full items-center gap-2.5 rounded-[10px] border border-transparent px-2 py-1.5 text-left transition-colors hover:border-[var(--line)] hover:bg-[var(--bg-hover)] cursor-pointer"
                   >
                     <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[8px] border border-[var(--line)] bg-[var(--bg-rail)]">
-                      {isVisual ? (
+                      {thumbUrl ? (
                         <img
-                          src={asset.thumb_url || resolveAssetMediaUrl(asset.id, 'thumb256')}
+                          src={thumbUrl}
                           alt={asset.title}
                           className="h-full w-full object-cover"
                         />

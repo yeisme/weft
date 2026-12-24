@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Film, Image as ImageIcon, Star } from 'lucide-react'
-import { formatTagLabel, resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { formatTagLabel } from '../../api/endpoints/vault'
 import { getStageColor } from '../../design/stageColors'
 import { useI18n } from '../../i18n'
 import { useLibraryCraftT } from '../../i18n/libraryCraftCopy'
 import { AssetCardPreview } from './AssetCardPreview'
 import type { StructuralAssetViewProps } from './AssetLedgerView'
 import { markInternalDragEnd, resolveDraggedAssetIds, writeAssetDragPayload } from './dragPayload'
-import { resolveAssetMediaKind } from './media/mediaKind'
+import { coverCrop, pictureUrl, resolveAssetMediaKind } from './media/mediaKind'
 
 /**
  * Editorial Specimen Deck: clean, adaptive specimen cards with uniform 1px outer borders,
@@ -45,8 +45,7 @@ export function AssetDeckView({
             const active = selectedAssetId === asset.id
             const checked = checkedSet.has(asset.id)
             const kind = resolveAssetMediaKind(asset)
-            const isVisual = kind === 'image' || kind === 'video'
-            const thumbUrl = asset.thumb_url || resolveAssetMediaUrl(asset.id, 'thumb256')
+            const thumbUrl = pictureUrl(asset)
             const stageColor = getStageColor(asset.stage)
             const stageKey = `stage.${asset.stage || 'spark'}` as const
             const tags = (asset.tags ?? [])
@@ -93,7 +92,7 @@ export function AssetDeckView({
                     onToggleCheck(asset.id)
                   }}
                   className={`absolute ${
-                    isVisual ? 'left-2.5 top-2.5' : 'bottom-2.5 right-2.5'
+                    thumbUrl ? 'left-2.5 top-2.5' : 'bottom-2.5 right-2.5'
                   } z-20 flex h-4.5 w-4.5 cursor-pointer items-center justify-center rounded-[5px] border border-[var(--line-control)] transition-opacity duration-[var(--dur-micro)] ${
                     checked
                       ? 'border-[var(--ink)] bg-[var(--ink)] text-[var(--accent-fg)] opacity-100'
@@ -105,7 +104,7 @@ export function AssetDeckView({
                   {checked && <Check className="h-2.5 w-2.5 stroke-[3]" />}
                 </button>
 
-                {isVisual ? (
+                {thumbUrl ? (
                   <>
                     <div className="at-mat w-full shrink-0">
                       <div data-mat-window="" className="relative aspect-[16/10] overflow-hidden bg-[var(--bg-well)]">
@@ -119,7 +118,7 @@ export function AssetDeckView({
                             alt={asset.title || asset.id}
                             loading="lazy"
                             onError={() => setFailedThumbs((prev) => ({ ...prev, [asset.id]: true }))}
-                            className="h-full w-full object-cover"
+                            className={`h-full w-full ${coverCrop(asset)}`}
                           />
                         )}
                         {kind === 'video' && (

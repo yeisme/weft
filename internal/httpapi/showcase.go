@@ -418,6 +418,9 @@ func (s *Server) embedImage(ctx context.Context, asset *domain.Asset, budget *in
 		return ""
 	}
 	for _, variant := range variants {
+		if variant == "original" && !cas.PublicOriginal(asset.Blob) {
+			continue
+		}
 		f, meta, err := s.vaultSvc.OpenContent(ctx, asset.ID, variant)
 		if err != nil {
 			continue
@@ -536,7 +539,7 @@ func (s *Server) handleProjectShowcaseHTML(w http.ResponseWriter, r *http.Reques
 		var thumb template.URL
 		if a.Blob.MediaKind == "image" {
 			if thumbs < 8 {
-				thumb = s.embedImage(r.Context(), a, &budget, "thumb256", "original")
+				thumb = s.embedImage(r.Context(), a, &budget, "thumb256", "preview1024", "original")
 				if thumb != "" {
 					thumbs++
 				}

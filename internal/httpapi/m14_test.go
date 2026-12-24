@@ -236,7 +236,7 @@ func TestM14SimilarAssetsEndpoint(t *testing.T) {
 		}, domain.BlobMeta{
 			SHA256:    strings.Repeat(shaChar, 64),
 			Size:      512,
-			MIME:      "image/png",
+			MIME:      map[string]string{"image": "image/png", "document": "text/plain"}[mediaKind],
 			MediaKind: mediaKind,
 			Palette:   palette,
 			PHash:     hash,
@@ -258,7 +258,7 @@ func TestM14SimilarAssetsEndpoint(t *testing.T) {
 
 	target := makeAsset("Target Poster", "1", "image", []string{"swiss", "grid", "paper"}, []string{"#F5F2EB", "#1A1A1A"}, &hTarget)
 	nearVisual := makeAsset("Near Visual Poster", "2", "image", []string{"swiss"}, []string{"#F4F1EA"}, &hNear)
-	tagTwin := makeAsset("Tag Twin Snippet", "3", "code", []string{"swiss", "grid", "paper"}, nil, nil)
+	tagTwin := makeAsset("Tag Twin Snippet", "3", "document", []string{"swiss", "grid", "paper"}, nil, nil)
 	paletteMate := makeAsset("Same Palette Photo", "4", "image", []string{"nature"}, []string{"#F5F2EB"}, &hFar)
 
 	rec := doJSONReq(t, srv, http.MethodGet, "/api/v1/vault/assets/"+target.ID+"/similar?limit=8", "", nil)

@@ -3,6 +3,9 @@ package apitypes
 import "time"
 
 type PatternCardDTO struct {
+	SourcePrototypeID     string            `json:"source_prototype_id,omitempty"`
+	Builtin               bool              `json:"builtin"`
+	Modified              bool              `json:"modified"`
 	ID                    string            `json:"id"`
 	Slug                  string            `json:"slug"`
 	Title                 string            `json:"title"`
@@ -40,16 +43,17 @@ type CreatePatternCardRequest struct {
 }
 
 type UpdatePatternCardRequest struct {
-	Title         *string           `json:"title,omitempty"`
-	Summary       *string           `json:"summary,omitempty"`
-	UserFlow      []string          `json:"user_flow,omitempty"`
-	StatesMatrix  map[string]string `json:"states_matrix,omitempty"`
-	LayoutNotesMD *string           `json:"layout_notes_md,omitempty"`
-	Acceptance    []string          `json:"acceptance,omitempty"`
-	SnippetHTML   *string           `json:"snippet_html,omitempty"`
-	Tags          []string          `json:"tags,omitempty"`
-	Rating        *int              `json:"rating,omitempty"`
-	Visibility    *string           `json:"visibility,omitempty"`
+	SourceAssetIDs []string          `json:"source_asset_ids,omitempty"`
+	Title          *string           `json:"title,omitempty"`
+	Summary        *string           `json:"summary,omitempty"`
+	UserFlow       []string          `json:"user_flow,omitempty"`
+	StatesMatrix   map[string]string `json:"states_matrix,omitempty"`
+	LayoutNotesMD  *string           `json:"layout_notes_md,omitempty"`
+	Acceptance     []string          `json:"acceptance,omitempty"`
+	SnippetHTML    *string           `json:"snippet_html,omitempty"`
+	Tags           []string          `json:"tags,omitempty"`
+	Rating         *int              `json:"rating,omitempty"`
+	Visibility     *string           `json:"visibility,omitempty"`
 }
 
 type PromptVariableDTO struct {
@@ -61,6 +65,8 @@ type PromptVariableDTO struct {
 }
 
 type PromptRecipeDTO struct {
+	Builtin             bool                `json:"builtin"`
+	Modified            bool                `json:"modified"`
 	ID                  string              `json:"id"`
 	Slug                string              `json:"slug"`
 	Title               string              `json:"title"`
@@ -129,6 +135,8 @@ type RenderPromptRecipeResponse struct {
 }
 
 type TasteRuleDTO struct {
+	Builtin      bool      `json:"builtin"`
+	Modified     bool      `json:"modified"`
 	ID           string    `json:"id"`
 	Kind         string    `json:"kind"`
 	Scope        string    `json:"scope"`

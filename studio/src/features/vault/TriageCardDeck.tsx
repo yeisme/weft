@@ -7,7 +7,7 @@ import { useI18n } from '../../i18n'
 import { useGalleryCraftT } from '../../i18n/galleryCraftCopy'
 import { localizeMediaBadge } from '../../i18n/libraryCraftCopy'
 import type { FolderOption } from './folderTree'
-import { resolveAssetMediaKind } from './media/mediaKind'
+import { pictureUrl, resolveAssetMediaKind } from './media/mediaKind'
 import './triageDeck.css'
 
 export const OPEN_INBOX_TRIAGE_EVENT = 'weft:open-inbox-triage'
@@ -197,8 +197,9 @@ function AssetStagePreview({ asset }: { asset: AssetDTO }) {
   const kind = resolveAssetMediaKind(asset)
   const domain = extractDomain(asset.source_url)
 
-  if (kind === 'image' && !imgFailed) {
-    const src = asset.preview_url || asset.content_url || resolveAssetMediaUrl(asset.id, 'preview1024')
+  const src = pictureUrl(asset, 'preview1024')
+  const playable = !asset.blob?.format || Boolean(asset.display_url)
+  if (src && !imgFailed && (!playable || (kind !== 'audio' && kind !== 'video'))) {
     return (
       <div className="flex h-[240px] w-full items-center justify-center overflow-hidden rounded-[var(--radius-control,10px)] bg-[var(--bg-well)]">
         <img src={src} alt={asset.title || asset.id} draggable={false} onError={() => setImgFailed(true)} className="max-h-full max-w-full object-contain" />
@@ -206,12 +207,12 @@ function AssetStagePreview({ asset }: { asset: AssetDTO }) {
     )
   }
 
-  if (kind === 'video') {
+  if (kind === 'video' && playable) {
     return (
       <div className="relative flex h-[240px] w-full items-center justify-center overflow-hidden rounded-[var(--radius-control,10px)] bg-[var(--bg-well)]">
         <video
-          src={asset.content_url || resolveAssetMediaUrl(asset.id, 'original')}
-          poster={asset.thumb_url || resolveAssetMediaUrl(asset.id, 'thumb256')}
+          src={asset.display_url || asset.content_url || resolveAssetMediaUrl(asset.id, 'original')}
+          poster={pictureUrl(asset)}
           controls muted playsInline preload="metadata" className="max-h-full max-w-full object-contain"
         />
         <span className="pointer-events-none absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-[var(--bg-glass-strong)] px-2 py-0.5 text-[length:var(--text-micro)] leading-[var(--leading-micro)] font-semibold text-[var(--ink)]">
@@ -234,7 +235,7 @@ function AssetStagePreview({ asset }: { asset: AssetDTO }) {
             {dur && <div className="font-mono text-[length:var(--text-meta)] leading-[var(--leading-meta)] tabular-nums text-[var(--ink-3)]">{dur}</div>}
           </div>
         </div>
-        <audio src={asset.content_url || resolveAssetMediaUrl(asset.id, 'original')} controls preload="metadata" className="w-full max-w-md" />
+        <audio src={asset.display_url || asset.content_url || resolveAssetMediaUrl(asset.id, 'original')} controls preload="metadata" className="w-full max-w-md" />
       </div>
     )
   }

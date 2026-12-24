@@ -31,8 +31,8 @@ func TestMigrationsUpDown(t *testing.T) {
 	}
 
 	ver, err := migrate.Version(ctx, db)
-	if err != nil || ver != 18 {
-		t.Fatalf("Version = (%d, %v), want (18, nil)", ver, err)
+	if err != nil || ver != 20 {
+		t.Fatalf("Version = (%d, %v), want (20, nil)", ver, err)
 	}
 
 	expectedTables := []string{
@@ -49,6 +49,7 @@ func TestMigrationsUpDown(t *testing.T) {
 		"design_systems", "prototypes", "prototype_screens", "prototype_revisions", "prototype_annotations",
 		"pattern_cards", "prompt_recipes", "taste_rules", "distill_inbox", "tag_aliases",
 		"asset_regions", "companion_clients",
+		"blob_facts", "blob_text",
 		"schema_migrations",
 	}
 	for _, tbl := range expectedTables {
@@ -371,5 +372,79 @@ func upgradeTo(t *testing.T, db *sql.DB, version int) {
 		if _, err := db.Exec(`INSERT INTO schema_migrations(version, applied_at) VALUES (?, '2026-01-01T00:00:00Z')`, v); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// 019 adds tables beside the old ones: an existing library keeps every row, and its files simply have no facts yet.
+// 020 rebuilds prompt_recipes and must carry every prompt across, deleted ones included.
+func TestMigrations019And020KeepExistingRows(t *testing.T) {
+	ctx := context.Background()
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "upgrade020.db")+"?_pragma=foreign_keys(ON)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := migrate.Up(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(q string, args ...any) error { _, err := db.ExecContext(ctx, q, args...); return err }
+	must := func(q string, args ...any) {
+		t.Helper()
+		if err := exec(q, args...); err != nil {
+			t.Fatalf("%v\n%s", err, q)
+		}
+	}
+	apply := func(name string) {
+		t.Helper()
+		raw, err := os.ReadFile(filepath.Join("migrations", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		must(string(raw))
+	}
+	apply("020_prompt_synthesis_category.down.sql")
+	apply("019_any_format.down.sql")
+
+	sha := strings.Repeat("a", 64)
+	now := "2026-12-23T00:00:00Z"
+	must(`INSERT INTO blobs(sha256,size,mime,created_at) VALUES(?,1,'image/png',?)`, sha, now)
+	must(`INSERT INTO assets(id,blob_sha256,kind,title,created_at,updated_at) VALUES('a1',?,'reference','Old picture',?,?)`, sha, now, now)
+	add := `INSERT INTO prompt_recipes(id,slug,title,category,template_body,use_count,created_at,updated_at,deleted_at) VALUES(?,?,?,?,'Draw {{thing}}',7,?,?,?)`
+	must(add, "p1", "kept", "Kept", "visual", now, now, nil)
+	must(add, "p2", "trashed", "Trashed", "general", now, now, now)
+	if exec(add, "p3", "refused", "Refused", "synthesis", now, now, nil) == nil {
+		t.Fatal("the older table accepted synthesis, so this test proves nothing")
+	}
+
+	apply("019_any_format.up.sql")
+	apply("020_prompt_synthesis_category.up.sql")
+
+	var title, name string
+	if err := db.QueryRowContext(ctx, `SELECT title, original_name FROM assets WHERE id='a1'`).Scan(&title, &name); err != nil || title != "Old picture" || name != "" {
+		t.Fatalf("asset after 019 = (%q, %q, %v)", title, name, err)
+	}
+	var rows, deleted, uses int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(deleted_at), SUM(use_count) FROM prompt_recipes`).Scan(&rows, &deleted, &uses); err != nil || rows != 2 || deleted != 1 || uses != 14 {
+		t.Fatalf("prompts after 020 = (%d rows, %d deleted, %d uses, %v)", rows, deleted, uses, err)
+	}
+	must(add, "p3", "accepted", "Accepted", "synthesis", now, now, nil)
+
+	// Facts go with their file, and text pairs are searchable.
+	must(`INSERT INTO blob_text(rowid, body) VALUES(5, '暖色 色海 海报')`)
+	must(`INSERT INTO blob_facts(blob_sha256,format,family,text_rowid,updated_at) VALUES(?,'pdf','book',5,?)`, sha, now)
+	var hit int
+	if err := db.QueryRowContext(ctx, `SELECT rowid FROM blob_text WHERE blob_text MATCH '"海报"'`).Scan(&hit); err != nil || hit != 5 {
+		t.Fatalf("two-character search = (%d, %v)", hit, err)
+	}
+	must(`DELETE FROM assets WHERE id='a1'`)
+	must(`DELETE FROM blobs WHERE sha256=?`, sha)
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM blob_facts`).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("facts left behind = (%d, %v)", rows, err)
+	}
+
+	apply("020_prompt_synthesis_category.down.sql")
+	var category string
+	if err := db.QueryRowContext(ctx, `SELECT category FROM prompt_recipes WHERE id='p3'`).Scan(&category); err != nil || category != "prototype" {
+		t.Fatalf("synthesis prompt after going back = (%q, %v)", category, err)
 	}
 }

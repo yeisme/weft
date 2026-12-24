@@ -29,7 +29,7 @@ func (s *Server) handleListProjects(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]apitypes.CreatorProjectDTO, len(list))
 	for i, p := range list {
-		items[i] = toProjectDTO(p)
+		items[i] = s.projectDTO(p)
 	}
 	WriteJSON(w, http.StatusOK, apitypes.ListProjectsResponse{Items: items})
 }
@@ -57,7 +57,7 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 	}
 	s.publishEvent(r.Context(), domain.EventCreatorProject, map[string]string{"op": "created", "id": p.ID})
 	s.invalidateCacheDomains(projectMutationDomains...)
-	WriteJSON(w, http.StatusCreated, toProjectDTO(p))
+	WriteJSON(w, http.StatusCreated, s.projectDTO(p))
 }
 
 func (s *Server) handleGetProject(w http.ResponseWriter, r *http.Request) {
@@ -70,7 +70,7 @@ func (s *Server) handleGetProject(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, toProjectDTO(p))
+	WriteJSON(w, http.StatusOK, s.projectDTO(p))
 }
 
 func validCheckout(raw string) bool {
@@ -110,6 +110,11 @@ func (s *Server) handlePatchProject(w http.ResponseWriter, r *http.Request) {
 		Title: req.Title, Summary: req.Summary, MarkdownDoc: req.MarkdownDoc, CoverAssetID: req.CoverAssetID,
 		PriceCents: req.PriceCents, Currency: req.Currency, SalesCount: req.SalesCount, RevenueCents: req.RevenueCents,
 		ShowcaseURL: req.ShowcaseURL, HideBranding: req.HideBranding, CustomFooter: req.CustomFooter, Tags: req.Tags,
+		AppendMarkdown: req.AppendMarkdown,
+	}
+	if req.AppendMarkdown != nil && req.MarkdownDoc != nil {
+		writeErrorCode(w, domain.ErrInvalidArgument, "send markdown_doc or append_markdown, not both", nil)
+		return
 	}
 	if req.Stage != nil {
 		v := domain.ProjectStage(*req.Stage)
@@ -119,7 +124,7 @@ func (s *Server) handlePatchProject(w http.ResponseWriter, r *http.Request) {
 		v := domain.LicenseTier(*req.LicenseTier)
 		patch.LicenseTier = &v
 	}
-	if req.Title != nil || req.Summary != nil || req.MarkdownDoc != nil {
+	if req.Title != nil || req.Summary != nil || req.MarkdownDoc != nil || req.AppendMarkdown != nil {
 		cur, getErr := st.GetProject(r.Context(), r.PathValue("id"))
 		if getErr != nil {
 			WriteError(w, getErr)
@@ -127,7 +132,8 @@ func (s *Server) handlePatchProject(w http.ResponseWriter, r *http.Request) {
 		}
 		changed := (req.Title != nil && *req.Title != cur.Title) ||
 			(req.Summary != nil && *req.Summary != cur.Summary) ||
-			(req.MarkdownDoc != nil && *req.MarkdownDoc != cur.MarkdownDoc)
+			(req.MarkdownDoc != nil && *req.MarkdownDoc != cur.MarkdownDoc) ||
+			(req.AppendMarkdown != nil && strings.TrimSpace(*req.AppendMarkdown) != "")
 		if changed {
 			if _, saveErr := st.SaveProjectRevision(r.Context(), cur.ID, cur.Title, cur.Summary, cur.MarkdownDoc, "user", "edit"); saveErr != nil {
 				WriteError(w, saveErr)
@@ -148,7 +154,7 @@ func (s *Server) handlePatchProject(w http.ResponseWriter, r *http.Request) {
 	// direction, and a title change alters every wikiBase match, so all
 	// backlinks are busted.
 	s.invalidateCacheDomains(projectMutationDomains...)
-	WriteJSON(w, http.StatusOK, toProjectDTO(p))
+	WriteJSON(w, http.StatusOK, s.projectDTO(p))
 }
 
 func (s *Server) handleDeleteProject(w http.ResponseWriter, r *http.Request) {
@@ -188,7 +194,7 @@ func (s *Server) handleLinkProjectAsset(w http.ResponseWriter, r *http.Request) 
 	s.publishEvent(r.Context(), domain.EventCreatorProject, map[string]string{"op": "updated", "id": p.ID, "stage": string(p.Stage)})
 	// Shared assets are a backlink source across projects.
 	s.invalidateCacheDomains(projectMutationDomains...)
-	WriteJSON(w, http.StatusOK, toProjectDTO(p))
+	WriteJSON(w, http.StatusOK, s.projectDTO(p))
 }
 
 func (s *Server) handleUnlinkProjectAsset(w http.ResponseWriter, r *http.Request) {
@@ -235,7 +241,7 @@ func (s *Server) handleProjectAction(w http.ResponseWriter, r *http.Request) {
 		}
 		s.publishEvent(r.Context(), domain.EventCreatorProject, map[string]string{"op": "promoted", "id": p.ID, "stage": string(p.Stage)})
 		s.invalidateCacheDomains(projectMutationDomains...)
-		WriteJSON(w, http.StatusOK, toProjectDTO(p))
+		WriteJSON(w, http.StatusOK, s.projectDTO(p))
 	case "export-pack":
 		if s.vaultSvc == nil {
 			writeErrorCode(w, domain.ErrDaemonRequired, "vault unavailable", nil)

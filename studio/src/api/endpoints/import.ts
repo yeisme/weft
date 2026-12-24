@@ -28,6 +28,7 @@ export interface VaultImportResponse {
   imported: number
   deduplicated: number
   skipped: number
+  skipped_types?: Record<string, number>
   folders_count: number
   tags_count: number
   sample_folders: string[]

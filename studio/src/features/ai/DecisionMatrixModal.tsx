@@ -15,7 +15,7 @@ import { useI18n } from '../../i18n'
 import { decisionOverrideKey, useDecisionStore } from '../../state/decisionStore'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
-import { resolveAssetMediaKind } from '../vault/media/mediaKind'
+import { pictureUrl, resolveAssetMediaKind } from '../vault/media/mediaKind'
 import { saveMarkdownNoteToCanvas } from './canvasNoteHelper'
 import {
   buildDecisionMatrixMarkdown, buildMatrixFinalReviewPrompt, computePairwiseRanking,
@@ -40,6 +40,7 @@ function CandidateCard({
   verdictLabel: string; stageLabel: string; highlighted: boolean
 }) {
   const kind = resolveAssetMediaKind(asset)
+  const thumbUrl = pictureUrl(asset)
   const Icon = kind === 'audio' ? Music : kind === 'image' ? Image : FileText
   const tags = (asset.tags ?? []).slice(0, 4).map(formatTagLabel)
   const palette = asset.blob?.palette?.slice(0, 5) ?? []
@@ -48,8 +49,8 @@ function CandidateCard({
       <div className="flex items-start gap-2.5">
         <span className="relative grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-[8px] bg-[var(--bg-well)] text-[var(--ink-2)]">
           <Icon className="h-4 w-4" />
-          {kind === 'image' && asset.thumb_url?.startsWith('/api/') && (
-            <img src={asset.thumb_url} alt="" className="absolute inset-0 h-full w-full object-cover" onError={(e) => { e.currentTarget.hidden = true }} />
+          {thumbUrl && (thumbUrl.startsWith('/api/') || thumbUrl.startsWith('/media/')) && (
+            <img src={thumbUrl} alt="" className="absolute inset-0 h-full w-full object-cover" onError={(e) => { e.currentTarget.hidden = true }} />
           )}
         </span>
         <div className="min-w-0 flex-1">

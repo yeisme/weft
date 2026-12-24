@@ -3,10 +3,10 @@ package httpapi
 import (
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/vault/cas"
 	"github.com/yeisme/weft/internal/vault/store"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
@@ -64,9 +64,9 @@ func (s *Server) toCanvasNodeDTO(r *http.Request, n domain.CanvasNode) apitypes.
 				if _, has := meta["media_kind"]; !has {
 					meta["media_kind"] = a.Blob.MediaKind
 				}
-				if a.Blob.MediaKind == "image" {
+				if cas.HasPicture(a.Blob) {
 					if _, has := meta["thumb_url"]; !has {
-						meta["thumb_url"] = fmt.Sprintf("/api/v1/vault/assets/%s/content?variant=thumb256", url.PathEscape(a.ID))
+						meta["thumb_url"] = store.DerivedURL(a.ID, "preview1024")
 					}
 				}
 			}
@@ -486,7 +486,7 @@ func (s *Server) handleCanvasBoardExportProject(w http.ResponseWriter, r *http.R
 		seen[aid] = true
 		assetIDs = append(assetIDs, aid)
 		if coverID == "" {
-			if asset, aErr := st.GetAsset(r.Context(), aid); aErr == nil && asset.Blob != nil && asset.Blob.MediaKind == "image" {
+			if asset, aErr := st.GetAsset(r.Context(), aid); aErr == nil && asset.Blob != nil && cas.HasPicture(asset.Blob) {
 				coverID = aid
 			}
 		}
@@ -513,7 +513,7 @@ func (s *Server) handleCanvasBoardExportProject(w http.ResponseWriter, r *http.R
 	})
 	s.invalidateCacheDomains(projectMutationDomains...)
 	WriteJSON(w, http.StatusCreated, apitypes.ExportCanvasProjectResponse{
-		Project:          toProjectDTO(proj),
+		Project:          s.projectDTO(proj),
 		LinkedAssetCount: len(proj.Assets),
 		Markdown:         md,
 	})

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased · Drawer cabinet, batch 1: every file has a place, the Playbook can be read
+
+- **Keep the file even when there’s no preview.** Drop a camera negative, a layered drawing, a font or a spreadsheet into the library. Weft keeps the original name, shows a picture when it can and tells you when it can’t. Search with `type:font` or look inside files with `text:"海报"`. A thumbnail request for a film used to send the whole film. It now sends a picture or answers 404.
+- Quick Look opens PDFs in the browser and reads small text files in UTF-8, including Chinese files saved as GBK. Notes, clips, code, songs and playable films keep their familiar cards. Phone pictures appear upright, also in a browser that still remembers the old ones. A document cover can be a project cover.
+- **The Playbook remembers your place.** Open a pattern to read every step and try its example, or fill in a prompt right where the words go. Copy it or send it to the Agent. Reloading brings back the same card. You can edit a card, undo a deletion and put a built-in card back as it came. Built-ins now read in Chinese and English. The Agent searches every saved Playbook prompt, including the ones you rarely use.
+- **Large libraries open to the last asset.** Lists stopped at 200 however often you pressed Load more, so in a larger library the older files could only be found by searching. The library and Quick Look now go on to the end, and Quick Look counts the whole list.
+- **Arrow, Enter, done.** Enter opens the asset the arrow keys have picked. Quick Look has the keyboard while it is open, so Space, Escape and Tab no longer act on what lies behind it, and closing it puts you back on the asset you saw last. Escape clears a selection. The bar with actions for selected assets moves up when the Agent composer grows or carries chips.
+- **A look ahead, if you ask for it.** Add `?look=next` to the library's address to try the new look in one window: every kind of file is an object of its own, folders are drawers of index cards, and a sample shows how several agents will work on one request. The cross at the bottom right brings the current look back. Nothing else changes until the new look is approved.
+
 ## Unreleased · Drawer cabinet, batch 0: nothing gets lost, permissions hold
 
 - **Folders come back whole.** Undoing a folder deletion restores the same folder: its ID, place in the list, colour, members in order (trashed ones included) and the subfolders the deletion had moved up. A subfolder you have moved since stays where you put it. It works from the toast, `⌘Z`, History, `POST /api/v1/changes:undo` and the MCP history tool; `DELETE /api/v1/vault/collections/{id}` now returns `change_id`. Dropping assets on a folder can be undone too, and removes only what the drop added.

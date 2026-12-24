@@ -1,9 +1,12 @@
 package acp
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -79,5 +82,33 @@ func TestReviewApprovalCollectorContext(t *testing.T) {
 	got := collect()
 	if len(got) != 1 || got[0].ID != "prop_1" {
 		t.Fatalf("collected proposals = %+v, want 1 item", got)
+	}
+}
+
+func TestDocumentVisionAndText(t *testing.T) {
+	root := t.TempDir()
+	sha := strings.Repeat("a", 64)
+	dir := filepath.Join(root, "vault", "derived", "aa", sha)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	var pngData bytes.Buffer
+	if err := png.Encode(&pngData, image.NewRGBA(image.Rect(0, 0, 4, 4))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "preview1024.png"), pngData.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "text.txt"), []byte(strings.Repeat("页", 4000)+"end"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	asset := domain.Asset{ID: "book", BlobSHA256: sha, Blob: &domain.BlobMeta{Format: "pdf", MediaKind: "document", MIME: "application/pdf", HasText: true, Facts: &domain.BlobFacts{Pages: 12}}}
+	images := loadVisionImages(root, []domain.Asset{asset})
+	if len(images) != 1 || images[0].MIME != "image/png" || images[0].AssetID != "book" {
+		t.Fatal(images)
+	}
+	text := attachmentContext(root, asset)
+	if !strings.Contains(text, `"pages":12`) || strings.Count(text, "页") != 4000 || strings.Contains(text, "end") {
+		t.Fatal("wrong attachment context")
 	}
 }

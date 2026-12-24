@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { AssetDTO, QAStatus } from '../../api/types.gen'
 import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import { InspectorContent, useInspectorHost } from '../../app/InspectorSelection'
@@ -12,16 +12,18 @@ import { AssetInspector } from './AssetInspector'
 import { AssetShareQrModal } from './AssetShareQrModal'
 import { ImageQuickAdjustModal } from './ImageQuickAdjustModal'
 import { AudioStage } from './media/AudioStage'
+import { FileStage } from './media/FileStage'
 import { DocumentStage } from './media/DocumentStage'
 import { ImageStage, type LightboxBackdrop } from './media/ImageStage'
 import { useLightboxRegions } from './media/useLightboxRegions'
 import { VideoStage } from './media/VideoStage'
-import { isSandboxedHtmlOrSvg, resolveAssetMediaKind } from './media/mediaKind'
+import { documentUrl, needsFileStage, isSandboxedHtmlOrSvg, resolveAssetMediaKind } from './media/mediaKind'
 import { LightboxAmbient } from './LightboxAmbient'
 import { LightboxChrome } from './LightboxChrome'
 import { LightboxDocumentPane } from './LightboxDocumentPane'
 import { LightboxFilmstrip } from './LightboxFilmstrip'
 import { hasLightboxActionBar, hasLightboxFilmstrip, useLightboxBottomInset } from './lightboxLayout'
+import { useBorrowedFocus } from './useBorrowedFocus'
 import { useLightboxDrawerDock } from './useLightboxDrawerDock'
 import { useLightboxShortcuts } from './useLightboxShortcuts'
 
@@ -33,6 +35,8 @@ interface AssetLightboxProps {
   readOnly: boolean
   /** Listed siblings around `asset` (drives the filmstrip and the position counter). */
   siblings?: AssetDTO[]
+  /** Length of the whole list, which may be longer than the siblings that are loaded. */
+  total?: number
   onClose: () => void
   onPrev: () => void
   onNext: () => void
@@ -60,6 +64,7 @@ export function AssetLightbox({
   hasNext,
   readOnly,
   siblings,
+  total,
   onClose,
   onPrev,
   onNext,
@@ -91,11 +96,16 @@ export function AssetLightbox({
   const mediaKind = asset ? resolveAssetMediaKind(asset) : 'image'
   const isHtmlOrSvg = asset ? isSandboxedHtmlOrSvg(blob?.mime, mediaKind) : false
   const isPdf = (blob?.mime ?? '').toLowerCase() === 'application/pdf'
-  const supportsBilingualDoc = Boolean(asset) && mediaKind === 'document' && !isHtmlOrSvg && !isPdf
+  const [failedId, setFailedId] = useState('')
+  const playback = mediaKind === 'video' || mediaKind === 'audio'
+  const fileStage = asset && needsFileStage(asset, failedId === asset.id)
+  const supportsBilingualDoc = !fileStage && Boolean(asset) && mediaKind === 'document' && !isHtmlOrSvg && !isPdf
   const useSandboxedDocument = mediaKind === 'document' || mediaKind === 'interactive' || isHtmlOrSvg
-  const isImageStage = Boolean(asset) && mediaKind === 'image' && !isHtmlOrSvg
+  const isImageStage = !fileStage && Boolean(asset) && mediaKind === 'image' && !isHtmlOrSvg
 
   const assetId = asset?.id ?? ''
+  const root = useRef<HTMLDivElement>(null)
+  useBorrowedFocus(root, assetId)
   const zoom = zoomState.id === assetId ? zoomState.zoom : 1
   const setZoom = (next: number) => {
     if (asset) setZoomState({ id: asset.id, zoom: Math.max(0.25, Math.min(4, Math.round(next * 100) / 100)) })
@@ -110,7 +120,7 @@ export function AssetLightbox({
   const regionCtl = useLightboxRegions({ assetId, isImageStage, shortcutsEnabled })
 
   const currentIndex = asset && siblings ? siblings.findIndex((item) => item.id === asset.id) : -1
-  const position = currentIndex >= 0 && siblings ? { index: currentIndex + 1, total: siblings.length } : null
+  const position = currentIndex >= 0 && siblings ? { index: currentIndex + 1, total: Math.max(total ?? 0, siblings.length) } : null
   const bottomInset = useLightboxBottomInset({
     docked: !isMobile,
     actionBar: hasLightboxActionBar(isImageStage, readOnly),
@@ -143,7 +153,8 @@ export function AssetLightbox({
   if (!asset) return null
 
   const originalUrl = asset.content_url || resolveAssetMediaUrl(asset.id, 'original')
-  const imageUrl = asset.preview_url || resolveAssetMediaUrl(asset.id, 'preview1024')
+  const videoUrl = asset.display_url || originalUrl
+  const imageUrl = asset.display_url || asset.preview_url || resolveAssetMediaUrl(asset.id, 'preview1024')
   const mediaKindLabel = t(`media.${mediaKind}` as 'media.image')
 
   const inspector = (
@@ -167,6 +178,8 @@ export function AssetLightbox({
 
   return (
     <div
+      ref={root}
+      tabIndex={-1}
       data-testid="asset-lightbox"
       data-docked={isMobile ? undefined : 'true'}
       role="dialog"
@@ -177,7 +190,7 @@ export function AssetLightbox({
         if (e.target === e.currentTarget) onClose()
       }}
       style={bottomInset}
-      className={`flex items-stretch bg-black/80 ${
+      className={`flex items-stretch bg-black/80 outline-none focus-visible:shadow-none ${
         isMobile ? 'fixed inset-0 z-[65]' : 'absolute inset-0 z-[var(--z-lightbox-stage)]'
       }`}
     >
@@ -185,10 +198,13 @@ export function AssetLightbox({
         {isImageStage && <LightboxAmbient color={blob?.palette?.[0]} />}
 
         <div className="relative z-[1] flex h-full w-full min-w-0">
-          {mediaKind === 'video' ? (
-            <VideoStage src={originalUrl} title={asset.title || asset.id} readOnly={readOnly} />
+          {fileStage ? (
+            <FileStage key={asset.id} asset={asset} playback={playback} readOnly={readOnly} />
+          ) : mediaKind === 'video' ? (
+            <VideoStage key={asset.id} src={videoUrl} poster={blob?.preview === 'ready' ? asset.preview_url : undefined}
+              onError={() => setFailedId(asset.id)} title={asset.title || asset.id} readOnly={readOnly} />
           ) : mediaKind === 'audio' ? (
-            <AudioStage src={originalUrl} title={asset.title || asset.id} mime={blob?.mime} durationMs={blob?.duration_ms} />
+            <AudioStage src={asset.display_url || originalUrl} onError={() => setFailedId(asset.id)} title={asset.title || asset.id} mime={blob?.mime} durationMs={blob?.duration_ms} />
           ) : supportsBilingualDoc && bilingualView !== 'original' ? (
             <LightboxDocumentPane
               asset={asset}
@@ -199,7 +215,7 @@ export function AssetLightbox({
             />
           ) : useSandboxedDocument ? (
             <DocumentStage
-              src={originalUrl}
+              src={documentUrl(asset)}
               mime={blob?.mime}
               mediaKind={mediaKind}
               title={asset.title || asset.id}
@@ -209,6 +225,7 @@ export function AssetLightbox({
             <ImageStage
               key={asset.id}
               src={imageUrl}
+              onSourceError={() => setFailedId(asset.id)}
               alt={asset.title || asset.id}
               compareUrl={compareUrl}
               backdrop={backdrop}

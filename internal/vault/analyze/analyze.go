@@ -84,12 +84,17 @@ func AnalyzeAndPersist(casStore *cas.Store, blob cas.BlobInfo) (Result, error) {
 	if err != nil {
 		return Result{}, domain.WrapError(domain.ErrUnsupportedMedia, "failed to decode image payload", err)
 	}
+	if blob.MIME == "" {
+		blob.MIME = "image/" + format
+	}
+	return PersistImage(casStore, blob, img)
+}
+
+// PersistImage also accepts a decoded, upright photo from the EXIF reader.
+func PersistImage(casStore *cas.Store, blob cas.BlobInfo, img image.Image) (Result, error) {
 	nrgba := toNRGBA(img)
 	res := AnalyzeImage(nrgba)
 	res.SHA256, res.MIME = blob.SHA256, blob.MIME
-	if res.MIME == "" {
-		res.MIME = "image/" + format
-	}
 	thumbBytes, previewBytes, ext, err := GenerateVariants(nrgba, res.HasAlpha)
 	if err != nil {
 		return Result{}, err

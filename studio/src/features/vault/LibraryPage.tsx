@@ -8,6 +8,7 @@ import { Button } from '../../components/ui/Button'
 import { AsyncState } from '../../components/ui/AsyncState'
 import { ContextMenu, useContextMenu } from '../../components/ui/ContextMenu'
 import { host } from '../../host'
+import { useNextLook } from '../../look/nextLook'
 import { useI18n } from '../../i18n'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { queryKeys } from '../../state/queryClient'
@@ -19,7 +20,7 @@ import { LibraryDropOverlay } from './LibraryDropOverlay'
 import { LibraryFolderHeader } from './LibraryFolderHeader'
 import { LibraryLightboxHost } from './LibraryLightboxHost'
 import { LibraryEmptyState } from './LibraryOverlays'
-import { LibraryLayoutHost } from './LibraryLayoutHost'
+import { LibraryLayoutHost, type LibraryLayoutHostProps } from './LibraryLayoutHost'
 import { VaultKeyboardHintBar } from './LibraryToolbarControls'
 import { MobileAssetSheet } from './MobileAssetSheet'
 import { PaperDragOverlay } from './PaperDragOverlay'
@@ -31,6 +32,7 @@ import { useLibraryKeyboard } from './useLibraryKeyboard'
 import { useLibraryPageData } from './useLibraryPageData'
 import { MARQUEE_SETTLED_EVENT } from './useMarqueeSelection'
 
+const NextLibrary = lazy(() => import('../../look/NextLibrary').then((m) => ({ default: m.NextLibrary })))
 const LibraryWelcomeCanvas = lazy(() =>
   import('./LibraryWelcomeCanvas').then((m) => ({ default: m.LibraryWelcomeCanvas })),
 )
@@ -53,7 +55,7 @@ export function LibraryPage() {
   const isMobile = useIsMobile()
   const {
     urlParams, query, updateUrl, items, total, folders, isLoading, isError, error,
-    isPartialError, isFoldersError, refetch, retryAssets, retryFolders, lightboxAsset, lightboxIndex, loadMore,
+    isPartialError, isFoldersError, refetch, retryAssets, retryFolders, lightboxAsset, lightboxIndex, hasMore, loadMore, loadAhead,
   } = useLibraryPageData()
 
   const viewMode = useUIStore((s) => s.viewMode)
@@ -194,7 +196,40 @@ export function LibraryPage() {
   const selectAndOpen = (asset: AssetDTO) => { setSelectedAssetId(asset.id); updateUrl({ asset: asset.id }) }
   const handleChangeQuery = (nextQ: string) => updateUrl({ q: nextQ || undefined })
   const handleChangeSort = (nextSort: AssetSortMode) => updateUrl({ sort: nextSort === 'newest' ? undefined : nextSort })
+  const next = useNextLook()
+  const folderHeader = urlParams.folder && (
+    <LibraryFolderHeader
+      folderId={urlParams.folder} folders={folders} directAssetCount={items.length}
+      hasSearchQuery={Boolean(query)} readOnly={daemonReadonly}
+      onImportHere={() => void handleImportTrigger()} onMutated={invalidateVault}
+    />
+  )
+  const layout: LibraryLayoutHostProps = {
+    viewMode, onChangeViewMode: setViewMode, frameless, items, selectedAssetId, selectedAssetIds, readOnly: daemonReadonly,
+    onSelectAsset: (asset) => inspectAsset(asset.id),
+    onOpenAsset: selectAndOpen,
+    onToggleCheck: toggleSelectAssetId,
+    onQuickRate: (asset, rating) => void handleQuickRate(asset, rating),
+    onAdvanceStage: (asset, nextStage) => void handleAdvanceStage(asset, nextStage),
+    onContextMenuAsset: (e, asset) => { setSelectedAssetId(asset.id); ctxMenu.openMenu(e, asset) },
+    onColumnsChange: setGridColumns,
+    footer: hasMore ? (
+      <Button size="sm" variant="secondary" pill onClick={loadMore}>
+        {t('library.loadMore', { shown: items.length, total })}
+      </Button>
+    ) : undefined,
+  }
   const clearAllFilters = () => (urlParams.folder ? updateUrl({ q: undefined, sort: undefined }) : navigate('/library'))
+
+  const filterBar = hasActiveFilters && !selectedAssetIds.length && (
+    <LibraryActiveFilterBar
+      query={query} sort={sort} total={total} vaultTotal={vaultTotal} readOnly={daemonReadonly}
+      onChangeQuery={handleChangeQuery} onChangeSort={handleChangeSort} onClearAll={clearAllFilters}
+      onSaveSmartFolder={() => openSmartFolderModal({ kind: 'smart', initialQuery: query })}
+    />
+  )
+  // In the new look both scroll along with the wall.
+  const inWall = next && items.length > 0
 
   return (
     // `.weft-paper` is mounted once on the Library canvas (design system §4.2).
@@ -211,7 +246,7 @@ export function LibraryPage() {
         }}
       />
 
-      {selectedAssetIds.length === 1 && !daemonReadonly && (
+      {selectedAssetIds.length === 1 && !daemonReadonly && !next && (
         <Suspense fallback={null}>
           <LibraryBatchBar
             selectedCount={selectedAssetIds.length} folders={folders} activeFolderId={urlParams.folder}
@@ -230,22 +265,10 @@ export function LibraryPage() {
         />
       )}
 
-      {hasActiveFilters && !selectedAssetIds.length && (
-        <LibraryActiveFilterBar
-          query={query} sort={sort} total={total} vaultTotal={vaultTotal} readOnly={daemonReadonly}
-          onChangeQuery={handleChangeQuery} onChangeSort={handleChangeSort} onClearAll={clearAllFilters}
-          onSaveSmartFolder={() => openSmartFolderModal({ kind: 'smart', initialQuery: query })}
-        />
-      )}
+      {!inWall && filterBar}
 
       <AsyncState isLoading={isLoading && items.length === 0} error={isError ? error : undefined} onRetry={refetch} className="flex-1">
-        {urlParams.folder && (
-          <LibraryFolderHeader
-            folderId={urlParams.folder} folders={folders} directAssetCount={items.length}
-            hasSearchQuery={Boolean(query)} readOnly={daemonReadonly}
-            onImportHere={() => void handleImportTrigger()} onMutated={invalidateVault}
-          />
-        )}
+        {!inWall && folderHeader}
         {items.length === 0 ? (
           hasActiveFilters ? (
             <LibraryEmptyState
@@ -272,30 +295,19 @@ export function LibraryPage() {
                 <Button size="xs" variant="secondary" onClick={retryFolders}>{t('common.refresh')}</Button>
               </div>
             )}
-            <LibraryLayoutHost
-              viewMode={viewMode} onChangeViewMode={setViewMode} frameless={frameless} items={items}
-              selectedAssetId={selectedAssetId} selectedAssetIds={selectedAssetIds} readOnly={daemonReadonly}
-              onSelectAsset={(asset) => inspectAsset(asset.id)} onOpenAsset={selectAndOpen} onToggleCheck={toggleSelectAssetId}
-              onQuickRate={(asset, rating) => void handleQuickRate(asset, rating)}
-              onAdvanceStage={(asset, nextStage) => void handleAdvanceStage(asset, nextStage)}
-              onContextMenuAsset={(e, asset) => { setSelectedAssetId(asset.id); ctxMenu.openMenu(e, asset) }}
-              onColumnsChange={setGridColumns}
-              footer={
-                items.length < total ? (
-                  <Button size="sm" variant="secondary" pill onClick={loadMore}>
-                    {t('library.loadMore', { shown: items.length, total })}
-                  </Button>
-                ) : undefined
-              }
-            />
+            {next ? (
+              <Suspense fallback={null}>
+                <NextLibrary {...layout} folders={folders} onNearEnd={loadAhead} header={<>{filterBar}{folderHeader}</>} onShowFolder={(folder) => updateUrl({ folder })} />
+              </Suspense>
+            ) : <LibraryLayoutHost {...layout} />}
           </>
         )}
       </AsyncState>
 
-      {selectedAssets.length >= 2 && !daemonReadonly && (
+      {selectedAssets.length >= (next ? 1 : 2) && !daemonReadonly && (
         <Suspense fallback={null}>
           <LibraryBatchDock
-            selectedAssets={selectedAssets} folders={folders} activeFolderId={urlParams.folder}
+            selectedAssets={selectedAssets} from={next ? 1 : 2} folders={folders} activeFolderId={urlParams.folder}
             settledNonce={marqueeSettleNonce} onRunBatch={runBatch} onClearSelection={clearSelection}
           />
         </Suspense>
@@ -324,7 +336,7 @@ export function LibraryPage() {
       )}
 
       <LibraryLightboxHost
-        asset={lightboxAsset} siblings={items} selectedAssets={selectedAssets} readOnly={daemonReadonly} query={query}
+        asset={lightboxAsset} siblings={items} total={total} selectedAssets={selectedAssets} readOnly={daemonReadonly} query={query}
         onClose={closeLightbox}
         onPrev={() => stepLightbox(lightboxIndex > 0 ? items[lightboxIndex - 1] : undefined)}
         onNext={() => stepLightbox(items[lightboxIndex + 1])}

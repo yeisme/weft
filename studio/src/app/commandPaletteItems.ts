@@ -10,6 +10,7 @@ import type {
 import { localizeSmartFolderName, type TranslationKey } from '../i18n'
 import { STUDIO_THEMES, type StudioTheme } from '../state/ui'
 import { buildBuildUrl, buildLibraryUrl } from './router'
+import { pictureUrl } from '../features/vault/media/mediaKind'
 
 function fuzzyFilter<T>(items: readonly T[], query: string, keys: Array<string | { name: string; weight: number }>): T[] {
   if (!query) return [...items]
@@ -85,7 +86,7 @@ export function buildCommandItems({
           .slice(0, 2)
           .map((tg) => `#${formatTagLabel(tg)}`)
           .join(' ')}`,
-        icon: asset.blob?.media_kind === 'image' ? 'asset-img' : 'asset-doc',
+        icon: pictureUrl(asset) ? 'asset-img' : 'asset-doc',
         asset,
         copyRef: `[[asset:${asset.id}]]`,
         primaryRun: openAsset,

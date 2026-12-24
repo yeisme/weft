@@ -81,6 +81,54 @@ export interface AssetTagDTO {
   value: string
 }
 
+export interface SheetFactDTO {
+  name: string
+  rows: number
+  cols: number
+}
+
+export interface FontAxisDTO {
+  tag: string
+  min: number
+  default: number
+  max: number
+}
+
+/** What a file says about itself (domain.BlobFacts). A missing field means the file does not carry it. */
+export interface BlobFactsDTO {
+  camera?: string
+  lens?: string
+  shutter?: string
+  aperture?: number
+  iso?: number
+  focal_mm?: number
+  taken_at?: string
+  layers?: string[]
+  frames?: number
+  fps?: number
+  video_codec?: string
+  audio_codec?: string
+  title?: string
+  author?: string
+  pages?: number
+  slides?: number
+  words?: number
+  sheets?: SheetFactDTO[]
+  grid?: string[][]
+  font_family?: string
+  font_style?: string
+  faces?: number
+  glyphs?: number
+  axes?: FontAxisDTO[]
+  triangles?: number
+  vertices?: number
+  materials?: number
+  animations?: number
+  entries?: number
+  /** Other views kept next to the cover, by their content variant: strip, turntable, sheet. */
+  views?: string[]
+}
+
 export interface BlobDTO {
   sha256: string
   size: number
@@ -93,6 +141,16 @@ export interface BlobDTO {
   palette?: string[]
   analysis_version?: number
   created_at: string
+  /** ID from the format list (`src/formats/registry.ts`). Missing until an older file has been looked at again. */
+  format?: string
+  family?: string
+  /** `pending` is being drawn, `client` waits for an open window, `none` has no picture (see `preview_note`). */
+  preview?: 'pending' | 'ready' | 'client' | 'none'
+  preview_width?: number
+  preview_height?: number
+  preview_note?: string
+  has_text?: boolean
+  facts?: BlobFactsDTO
 }
 
 export interface AssetDTO {
@@ -115,9 +173,13 @@ export interface AssetDTO {
   collection_ids?: string[]
   project_ids?: string[]
   blob?: BlobDTO
+  /** The file name it arrived with, extension included. */
+  original_name?: string
   content_url?: string
   thumb_url?: string
   preview_url?: string
+  /** Largest version a browser can show or play. Missing when there is none. */
+  display_url?: string
   revision: number
   etag?: string
   created_at: string
@@ -443,6 +505,8 @@ export interface UpdateProjectRequest {
   hide_branding?: boolean
   custom_footer?: string
   tags?: string[]
+  /** Goes to the end of the document as it is on the server. Not together with `markdown_doc`. */
+  append_markdown?: string
 }
 
 export interface PackAuditItemDTO {

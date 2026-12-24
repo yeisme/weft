@@ -103,8 +103,7 @@ export function MentionCandidateList({
         const showThumb =
           item.kind === 'asset' &&
           Boolean(item.thumbUrl) &&
-          !brokenThumbs[item.id] &&
-          (item.mediaKind === 'image' || item.mediaKind === 'video' || !item.mediaKind)
+          !brokenThumbs[item.id]
         const secondary =
           item.kind === 'task'
             ? statusText(item.status)

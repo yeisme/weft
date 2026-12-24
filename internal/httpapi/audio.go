@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/vault/store"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
@@ -26,7 +27,7 @@ func (s *Server) enrichTrackCoverURL(r *http.Request, tr *apitypes.AudioTrackDTO
 	}
 	if f, _, _, openErr := s.vaultSvc.CAS().OpenDerived(asset.BlobSHA256, "thumb256"); openErr == nil {
 		_ = f.Close()
-		tr.CoverURL = "/api/v1/vault/assets/" + tr.AssetID + "/content?variant=thumb256"
+		tr.CoverURL = store.DerivedURL(tr.AssetID, "thumb256")
 	}
 }
 

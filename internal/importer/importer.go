@@ -5,11 +5,11 @@
 package importer
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"html"
+	"io"
 	"io/fs"
 	"net/url"
 	"os"
@@ -19,6 +19,7 @@ import (
 
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/kernel"
+	"github.com/yeisme/weft/internal/vault/format"
 	"github.com/yeisme/weft/internal/vault/ingest"
 )
 
@@ -33,6 +34,8 @@ type Options struct {
 
 // Report summarizes an import run without exposing host-absolute secrets.
 type Report struct {
+	SkippedTypes format.Skipped `json:"skipped_types,omitempty"`
+
 	Source       string   `json:"source"`
 	DryRun       bool     `json:"dry_run"`
 	Scanned      int      `json:"scanned"`
@@ -40,14 +43,6 @@ type Report struct {
 	Deduplicated int      `json:"deduplicated"`
 	Skipped      int      `json:"skipped"`
 	Errors       []string `json:"errors,omitempty"`
-}
-
-var supportedMediaExts = map[string]bool{
-	".png": true, ".jpg": true, ".jpeg": true, ".webp": true, ".gif": true, ".svg": true,
-	".md": true, ".txt": true, ".pdf": true,
-	".mp3": true, ".wav": true, ".flac": true, ".m4a": true, ".ogg": true,
-	".mp4": true, ".webm": true, ".mov": true,
-	".html": true, ".htm": true, ".json": true, ".css": true, ".js": true, ".ts": true, ".tsx": true, ".go": true,
 }
 
 func defaultStage(s domain.AssetStage) domain.AssetStage {
@@ -130,7 +125,8 @@ func ImportEagle(ctx context.Context, svc *ingest.Service, libraryDir string, op
 			continue
 		}
 		mediaPath := findEagleMediaFile(infoDir, meta.Name, meta.Ext)
-		if mediaPath == "" {
+		if !format.Known(mediaPath) {
+			rep.SkippedTypes.Add(mediaPath)
 			rep.Skipped++
 			continue
 		}
@@ -255,7 +251,8 @@ func ImportObsidian(ctx context.Context, svc *ingest.Service, vaultDir string, o
 			return nil
 		}
 		ext := strings.ToLower(filepath.Ext(d.Name()))
-		if !supportedMediaExts[ext] {
+		if !format.Known(d.Name()) {
+			rep.SkippedTypes.Add(d.Name())
 			rep.Skipped++
 			return nil
 		}
@@ -267,23 +264,25 @@ func ImportObsidian(ctx context.Context, svc *ingest.Service, vaultDir string, o
 			rep.Imported++
 			return nil
 		}
-		raw, err := os.ReadFile(path)
+		file, err := os.Open(path)
 		if err != nil {
 			rep.Errors = append(rep.Errors, fmt.Sprintf("%s: %v", d.Name(), err))
 			return nil
 		}
+		defer file.Close()
 		tags := append([]string{"import:obsidian"}, opts.ExtraTags...)
 		relDir := filepath.Dir(path)
 		if rel, rErr := filepath.Rel(vaultDir, relDir); rErr == nil && rel != "." && rel != "" {
 			tags = append(tags, "folder:"+sanitizeTagValue(filepath.Base(rel)))
 		}
 		if ext == ".md" {
+			raw, _ := io.ReadAll(io.NewSectionReader(file, 0, 2<<20))
 			tags = append(tags, extractMarkdownTags(string(raw))...)
 		}
 		title := strings.TrimSuffix(d.Name(), filepath.Ext(d.Name()))
 		_, dedupe, ingErr := svc.IngestAsset(ctx, kernel.IngestAssetInput{
 			FilenameHint: d.Name(),
-			Reader:       bytes.NewReader(raw),
+			Reader:       file,
 			Title:        title,
 			Stage:        stage,
 			SourceType:   domain.SourceLocal,
@@ -391,8 +390,9 @@ func ImportDir(ctx context.Context, svc *ingest.Service, dirPath string, opts Op
 			}
 			return nil
 		}
-		ext := strings.ToLower(filepath.Ext(d.Name()))
-		if !supportedMediaExts[ext] {
+
+		if !format.Known(d.Name()) {
+			rep.SkippedTypes.Add(d.Name())
 			rep.Skipped++
 			return nil
 		}

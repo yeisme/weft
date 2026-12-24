@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { ExternalLink, FileCode2, FileText, Film, Globe, Image as ImageIcon, Maximize2, Music, Play, Square } from 'lucide-react'
 import { formatTagLabel, resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO } from '../../api/types.gen'
-import { formatDurationMs, isSandboxedHtmlOrSvg, resolveAssetMediaKind } from '../../features/vault/media/mediaKind'
+import { FileCover } from '../../features/vault/FileCard'
+import { needsFileCard, pictureUrl, formatDurationMs, isSandboxedHtmlOrSvg, resolveAssetMediaKind } from '../../features/vault/media/mediaKind'
 import { host } from '../../host'
 
 export const DEFAULT_DWELL_MS = 520
@@ -136,7 +137,7 @@ export function HoverDwellPreviewBody({
   const hostLabel = extractHostname(sourceUrl)
   const tags = (asset.tags ?? []).map(formatTagLabel).slice(0, 4)
   const excerpt = (asset.note || asset.excerpt || asset.summary || '').trim()
-  const previewSrc = asset.preview_url || resolveAssetMediaUrl(asset.id, 'preview1024')
+  const previewSrc = pictureUrl(asset, 'preview1024') || asset.preview_url || resolveAssetMediaUrl(asset.id, 'preview1024')
   const thumbSrc = asset.thumb_url || resolveAssetMediaUrl(asset.id, 'thumb256')
   const originalSrc = asset.content_url || resolveAssetMediaUrl(asset.id, 'original')
 
@@ -175,7 +176,7 @@ export function HoverDwellPreviewBody({
   return (
     <div className="flex flex-col">
       <div className="relative h-[186px] w-full overflow-hidden rounded-[var(--radius-control)] bg-[var(--bg-well)]">
-        {mode === 'image' || mode === 'video' ? (
+        {mode !== 'web' && mode !== 'interactive' && mode !== 'pdf' && needsFileCard(asset) ? <FileCover asset={asset} /> : mode === 'image' || mode === 'video' ? (
           <>
             {imgStatus === 'loading' && (
               <div className="absolute inset-0 z-10">
@@ -255,7 +256,7 @@ export function HoverDwellPreviewBody({
                 <div className="font-mono text-[10px] text-[var(--ink-3)]">{asset.blob?.mime || 'audio'}</div>
               </div>
             </div>
-            <audio ref={audioRef} src={originalSrc} preload="none" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} className="hidden" />
+            <audio ref={audioRef} src={asset.display_url || originalSrc} preload="none" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} className="hidden" />
           </div>
         ) : (
           <div className="flex h-full flex-col justify-between bg-[var(--bg-surface)] p-3 text-left">

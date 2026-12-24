@@ -24,7 +24,7 @@ Select **Compare assets** to compare local metadata, switch the active pair and 
 
 The right sidebar opens to **Details** or **Agent**. Drag the divider or focus it and use the arrow keys to resize. Double-click it to return to 340 pixels. On narrow screens the sidebar overlays the workspace. Select a task or tag to open its details. Lock **Agent** to keep the conversation visible and choose when to reference the selection.
 
-Press **Space** on a selected asset to open Quick Look. On desktop it opens beside the sidebar instead of covering it: the file stays on the left and the Agent on the right. The sidebar switches to **Agent** with the asset attached as context, and **Details** shows the asset's inspector, including image regions. Closing Quick Look puts the sidebar back unless you used it in the meantime. On phones Quick Look stays full screen.
+Press **Space** or **Enter** on a selected asset to open Quick Look. On desktop it opens beside the sidebar instead of covering it: the file stays on the left and the Agent on the right. The sidebar switches to **Agent** with the asset attached as context, and **Details** shows the asset's inspector, including image regions. Closing Quick Look puts the sidebar back unless you used it in the meantime. On phones Quick Look stays full screen.
 
 Use the floating bar or sidebar to edit the same session draft, insert workspace references with `@`, choose commands with `/` and choose the agent, provider and model from the menu on the model button. Pick models from the list; type an ID only through the **Use “…”** row. Both composers keep one fixed shape. Read [Streaming and dispatch](agent-streaming-and-dispatch.md) for keyboard shortcuts, cross-provider history sharing and task review.
 

@@ -13,7 +13,6 @@ import (
 
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/kernel"
-	"github.com/yeisme/weft/internal/vault/analyze"
 	"github.com/yeisme/weft/internal/vault/cas"
 	"github.com/yeisme/weft/internal/vault/store"
 )
@@ -21,6 +20,7 @@ import (
 var _ kernel.VaultStore = (*Service)(nil)
 
 type Config struct {
+	Maker          PreviewMaker
 	VaultDir       string
 	EventHub       kernel.EventHub
 	Workers        int
@@ -32,6 +32,7 @@ type Config struct {
 }
 
 type ContentMeta struct {
+	OriginalName, Format                     string
 	AssetID, BlobSHA256, Variant, MIME, ETag string
 	Size                                     int64
 	ModTime                                  time.Time
@@ -45,23 +46,28 @@ type analyzeTask struct {
 }
 
 type Service struct {
-	cas        *cas.Store
-	store      *store.Store
-	events     kernel.EventHub
-	readOnly   bool
-	workers    int
-	onAnalyzed func(ctx context.Context, casStore *cas.Store, sqlStore *store.Store, sha256Hex string)
-	onMutate   func(op, assetID string)
-	mutateMu   sync.RWMutex
-	ctx        context.Context
-	cancel     context.CancelFunc
-	wg         sync.WaitGroup
-	queueMu    sync.Mutex
-	closed     bool
-	pending    []analyzeTask
-	inFlight   map[string]chan struct{}
-	active     int
-	cond       *sync.Cond
+	maker        PreviewMaker
+	extra        []analyzeTask
+	previewLocks [64]sync.Mutex
+	cas          *cas.Store
+	store        *store.Store
+	events       kernel.EventHub
+	readOnly     bool
+	workers      int
+	onAnalyzed   func(ctx context.Context, casStore *cas.Store, sqlStore *store.Store, sha256Hex string)
+	onMutate     func(op, assetID string)
+	unheard      [][2]string // changes nobody was told about yet: operation and asset
+	mutateMu     sync.Mutex
+	ctx          context.Context
+	cancel       context.CancelFunc
+	wg           sync.WaitGroup
+	queueMu      sync.Mutex
+	closed       bool
+	pending      []analyzeTask
+	inFlight     map[string]chan struct{}
+	refresh      map[string]analyzeTask
+	active       int
+	cond         *sync.Cond
 }
 
 func NewService(ctx context.Context, cfg Config) (*Service, error) {
@@ -96,13 +102,14 @@ func NewService(ctx context.Context, cfg Config) (*Service, error) {
 	svcCtx, cancel := context.WithCancel(context.Background())
 	s := &Service{
 		cas: casStore, store: sqlStore, events: cfg.EventHub, readOnly: cfg.ReadOnly, workers: workers,
-		onAnalyzed: cfg.OnAnalyzed, onMutate: cfg.OnMutate, ctx: svcCtx, cancel: cancel, inFlight: map[string]chan struct{}{},
+		onAnalyzed: cfg.OnAnalyzed, onMutate: cfg.OnMutate, ctx: svcCtx, cancel: cancel, inFlight: map[string]chan struct{}{}, refresh: map[string]analyzeTask{},
 	}
 	s.cond = sync.NewCond(&s.queueMu)
 	if !cfg.ReadOnly {
+		s.startPreviews(cfg.Maker)
 		for i := 0; i < workers; i++ {
 			s.wg.Add(1)
-			go s.workerLoop()
+			go s.workerLoop(false)
 		}
 	}
 	return s, nil
@@ -113,16 +120,27 @@ func (s *Service) Store() *store.Store { return s.store }
 func (s *Service) Workers() int        { return s.workers }
 func (s *Service) ReadOnly() bool      { return s.readOnly }
 
+// SetOnMutate names who hears about changes. Work left over from before a restart begins with the service, and the index
+// is filled only after that, so what changed in between is told again here.
 func (s *Service) SetOnMutate(fn func(op, assetID string)) {
 	s.mutateMu.Lock()
-	s.onMutate = fn
+	early := s.unheard
+	s.onMutate, s.unheard = fn, nil
 	s.mutateMu.Unlock()
+	if fn != nil {
+		for _, m := range early {
+			fn(m[0], m[1])
+		}
+	}
 }
 
 func (s *Service) notifyMutate(op, assetID string) {
-	s.mutateMu.RLock()
+	s.mutateMu.Lock()
 	fn := s.onMutate
-	s.mutateMu.RUnlock()
+	if fn == nil {
+		s.unheard = append(s.unheard, [2]string{op, assetID})
+	}
+	s.mutateMu.Unlock()
 	if fn != nil {
 		fn(op, assetID)
 	}
@@ -131,7 +149,11 @@ func (s *Service) notifyMutate(op, assetID string) {
 func (s *Service) Close() error {
 	s.queueMu.Lock()
 	if !s.closed {
-		s.closed, s.pending = true, nil
+		s.closed, s.pending, s.extra = true, nil, nil
+		for sha, ch := range s.inFlight {
+			close(ch)
+			delete(s.inFlight, sha)
+		}
 		s.cancel()
 		s.cond.Broadcast()
 	}
@@ -141,28 +163,22 @@ func (s *Service) Close() error {
 }
 
 func (s *Service) WaitIdle(ctx context.Context) error {
-	done := make(chan struct{})
-	go func() {
-		s.queueMu.Lock()
-		for !s.closed && (len(s.pending) > 0 || s.active > 0) {
-			s.cond.Wait()
-		}
-		s.queueMu.Unlock()
-		close(done)
-	}()
-	select {
-	case <-done:
-		return nil
-	case <-ctx.Done():
+	stop := context.AfterFunc(ctx, func() {
 		s.queueMu.Lock()
 		s.cond.Broadcast()
 		s.queueMu.Unlock()
-		return ctx.Err()
+	})
+	defer stop()
+	s.queueMu.Lock()
+	defer s.queueMu.Unlock()
+	for ctx.Err() == nil && !s.closed && (len(s.pending)+len(s.extra) > 0 || s.active > 0) {
+		s.cond.Wait()
 	}
+	return ctx.Err()
 }
 
 func (s *Service) enqueueAnalysis(task analyzeTask) {
-	if s.readOnly || (!cas.IsRaster(task.blob.MIME) && task.blob.MediaKind != domain.MediaAudio && !strings.HasPrefix(task.blob.MIME, "audio/")) {
+	if s.readOnly {
 		return
 	}
 	s.queueMu.Lock()
@@ -171,95 +187,52 @@ func (s *Service) enqueueAnalysis(task analyzeTask) {
 		return
 	}
 	if _, already := s.inFlight[task.blob.SHA256]; already {
+		s.refresh[task.blob.SHA256] = task
 		return
 	}
 	s.inFlight[task.blob.SHA256] = make(chan struct{})
-	s.pending = append(s.pending, task)
-	s.cond.Signal()
+	if cas.IsRaster(task.blob.MIME) || task.blob.MediaKind == domain.MediaAudio {
+		s.pending = append(s.pending, task)
+	} else {
+		s.extra = append(s.extra, task)
+	}
+	s.cond.Broadcast()
 }
 
-func (s *Service) workerLoop() {
+func (s *Service) workerLoop(extra bool) {
+	queue := &s.pending
+	if extra {
+		queue = &s.extra
+		s.catchUp()
+	}
 	defer s.wg.Done()
 	for {
 		s.queueMu.Lock()
-		for !s.closed && len(s.pending) == 0 {
+		for !s.closed && len(*queue) == 0 {
 			s.cond.Wait()
 		}
 		if s.closed {
 			s.queueMu.Unlock()
 			return
 		}
-		task := s.pending[0]
-		s.pending = s.pending[1:]
+		task := (*queue)[0]
+		*queue = (*queue)[1:]
 		s.active++
 		s.queueMu.Unlock()
 
 		s.runAnalysisTask(task)
 
 		s.queueMu.Lock()
-		if ch, ok := s.inFlight[task.blob.SHA256]; ok {
+		if again, ok := s.refresh[task.blob.SHA256]; ok && !s.closed {
+			delete(s.refresh, task.blob.SHA256)
+			*queue = append(*queue, again)
+		} else if ch, ok := s.inFlight[task.blob.SHA256]; ok {
 			close(ch)
 			delete(s.inFlight, task.blob.SHA256)
 		}
 		s.active--
 		s.cond.Broadcast()
 		s.queueMu.Unlock()
-	}
-}
-
-func (s *Service) runAnalysisTask(task analyzeTask) {
-	if s.ctx.Err() != nil {
-		return
-	}
-	if task.blob.MediaKind == domain.MediaAudio || strings.HasPrefix(task.blob.MIME, "audio/") {
-		res, err := analyze.AnalyzeAudioAndPersist(s.cas, task.blob)
-		if err != nil {
-			return
-		}
-		_ = s.store.UpsertAudioAnalysis(s.ctx, task.assetID, task.blob.SHA256, res.DurationMS, res.Palette, analyze.AnalysisVersion, domain.AudioTrack{
-			AssetID:       task.assetID,
-			Title:         res.Title,
-			Artist:        res.Artist,
-			Album:         res.Album,
-			AlbumArtist:   res.AlbumArtist,
-			Genre:         res.Genre,
-			Codec:         res.Codec,
-			AccentColor:   res.AccentColor,
-			LyricsLRC:     res.LyricsLRC,
-			TrackNum:      res.TrackNum,
-			DiscNum:       res.DiscNum,
-			ReleaseYear:   res.ReleaseYear,
-			SampleRate:    res.SampleRate,
-			BitDepth:      res.BitDepth,
-			BitrateKbps:   res.BitrateKbps,
-			Channels:      res.Channels,
-			IsHiRes:       res.IsHiRes,
-			DurationMS:    res.DurationMS,
-			WaveformPeaks: res.WaveformPeaks,
-		})
-		if s.onAnalyzed != nil && !s.readOnly && s.ctx.Err() == nil {
-			s.onAnalyzed(s.ctx, s.cas, s.store, task.blob.SHA256)
-		}
-		if task.assetID != "" {
-			s.notifyMutate("analyzed", task.assetID)
-			s.publishAssetEvent(s.ctx, "analyzed", task.assetID, task.revision)
-			if s.events != nil {
-				_, _ = s.events.Publish(s.ctx, domain.EventAudioUpdated, map[string]string{"asset_id": task.assetID})
-			}
-		}
-		return
-	}
-	res, err := analyze.AnalyzeAndPersist(s.cas, task.blob)
-	if err != nil {
-		return
-	}
-	_ = s.store.UpdateBlobAnalysis(s.ctx, res.BlobAnalysis())
-	if s.onAnalyzed != nil && !s.readOnly && s.ctx.Err() == nil {
-		s.onAnalyzed(s.ctx, s.cas, s.store, task.blob.SHA256)
-	}
-	if task.assetID != "" {
-		s.notifyMutate("analyzed", task.assetID)
-		s.publishAssetEvent(s.ctx, "analyzed", task.assetID, task.revision)
 	}
 }
 
@@ -286,8 +259,8 @@ func (s *Service) IngestAsset(ctx context.Context, in kernel.IngestAssetInput) (
 			return domain.Asset{}, false, findErr
 		}
 		if found {
-			if existing.Blob == nil || existing.Blob.AnalysisVersion < analyze.AnalysisVersion {
-				s.enqueueAnalysis(analyzeTask{blob: blobInfo, assetID: existing.ID, revision: existing.Revision})
+			if err := s.refine(ctx, &existing, blobInfo, in.FilenameHint); err != nil {
+				return domain.Asset{}, false, err
 			}
 			return existing, true, nil
 		}
@@ -315,12 +288,12 @@ func (s *Service) IngestAsset(ctx context.Context, in kernel.IngestAssetInput) (
 	}
 	now := time.Now().UTC()
 	asset, err := s.store.CreateAsset(ctx, domain.Asset{
-		Title: title, Note: strings.TrimSpace(in.Note), Summary: strings.TrimSpace(in.Summary), Excerpt: excerpt, Language: lang,
+		OriginalName: in.FilenameHint, Title: title, Note: strings.TrimSpace(in.Note), Summary: strings.TrimSpace(in.Summary), Excerpt: excerpt, Language: lang,
 		Stage: in.Stage, Rating: in.Rating, SourceType: in.SourceType, SourceURL: strings.TrimSpace(in.SourceURL),
 		SourceLabel: store.SanitizeSourceLabel(in.SourceLabel), Rights: in.Rights, Sensitivity: in.Sensitivity,
 		QAStatus: in.QAStatus, Tags: tags, CreatedAt: now, UpdatedAt: now,
 	}, domain.BlobMeta{
-		SHA256: blobInfo.SHA256, Size: blobInfo.Size, MIME: blobInfo.MIME, MediaKind: blobInfo.MediaKind,
+		Format: blobInfo.Format, Family: blobInfo.Family, SHA256: blobInfo.SHA256, Size: blobInfo.Size, MIME: blobInfo.MIME, MediaKind: blobInfo.MediaKind,
 		DurationMS: blobInfo.DurationMS, Width: blobInfo.Width, Height: blobInfo.Height, CreatedAt: now,
 	})
 	if err != nil {
@@ -334,9 +307,7 @@ func (s *Service) IngestAsset(ctx context.Context, in kernel.IngestAssetInput) (
 	}
 	s.notifyMutate("created", asset.ID)
 	s.publishAssetEvent(ctx, "created", asset.ID, asset.Revision)
-	if asset.Blob == nil || asset.Blob.AnalysisVersion < analyze.AnalysisVersion {
-		s.enqueueAnalysis(analyzeTask{blob: blobInfo, assetID: asset.ID, revision: asset.Revision})
-	}
+
 	return asset, blobInfo.DedupeHit, nil
 }
 
@@ -350,7 +321,7 @@ func (s *Service) extractTextExcerpt(sha string, maxRunes int) string {
 	n, _ := io.ReadFull(f, buf)
 	raw := string(buf[:n])
 	if !utf8.ValidString(raw) {
-		raw = strings.ToValidUTF8(raw, "")
+		return ""
 	}
 	raw = domain.RedactSensitiveText(strings.TrimSpace(raw))
 	if runes := []rune(raw); len(runes) > maxRunes {
@@ -403,12 +374,7 @@ func (s *Service) OpenContent(ctx context.Context, id, variant string) (io.ReadS
 	if asset.Blob == nil {
 		return nil, ContentMeta{}, domain.NewError(domain.ErrNotFound, "asset blob metadata not found")
 	}
-	if !cas.IsRaster(asset.Blob.MIME) {
-		if asset.Blob.MediaKind == domain.MediaAudio && normVariant == "thumb256" {
-			if f, mimeType, size, openErr := s.cas.OpenDerived(asset.BlobSHA256, normVariant); openErr == nil {
-				return f, derivedMeta(asset, normVariant, mimeType, size), nil
-			}
-		}
+	if asset.Blob.MIME == "image/svg+xml" && (normVariant == "thumb256" || normVariant == "preview1024") {
 		normVariant = "original"
 	}
 	if normVariant == "original" {
@@ -424,30 +390,31 @@ func (s *Service) OpenContent(ctx context.Context, id, variant string) (io.ReadS
 			}
 		}
 		return f, ContentMeta{
-			AssetID: asset.ID, BlobSHA256: asset.BlobSHA256, Variant: normVariant, MIME: asset.Blob.MIME,
+			OriginalName: asset.OriginalName, Format: asset.Blob.Format, AssetID: asset.ID, BlobSHA256: asset.BlobSHA256, Variant: normVariant, MIME: asset.Blob.MIME,
 			Size: size, ModTime: modTime, ETag: fmt.Sprintf(`"sha256:%s:original"`, asset.BlobSHA256),
 		}, nil
 	}
-	if f, mimeType, size, openErr := s.cas.OpenDerived(asset.BlobSHA256, normVariant); openErr == nil {
-		return f, derivedMeta(asset, normVariant, mimeType, size), nil
+	// Capture the signal first so completion between the file lookup and the wait cannot be missed.
+	var waitCh <-chan struct{}
+	if cas.IsRaster(asset.Blob.MIME) || asset.Blob.MediaKind == domain.MediaAudio {
+		waitCh = s.inFlightWait(asset.BlobSHA256)
 	}
-	if waitCh := s.inFlightWait(asset.BlobSHA256); waitCh != nil {
+	for {
+		if f, mimeType, size, openErr := s.cas.OpenDerived(asset.BlobSHA256, normVariant); openErr == nil {
+			return f, derivedMeta(asset, normVariant, mimeType, size), nil
+		}
+		if waitCh == nil {
+			break
+		}
 		select {
 		case <-waitCh:
+		case <-time.After(3 * time.Second):
+		case <-s.ctx.Done():
+			return nil, ContentMeta{}, s.ctx.Err()
 		case <-ctx.Done():
 			return nil, ContentMeta{}, ctx.Err()
 		}
-	} else if !s.readOnly {
-		s.runAnalysisTask(analyzeTask{
-			blob:    cas.BlobInfo{SHA256: asset.BlobSHA256, Size: asset.Blob.Size, MIME: asset.Blob.MIME, Width: asset.Blob.Width, Height: asset.Blob.Height},
-			assetID: asset.ID, revision: asset.Revision,
-		})
-	}
-	if f, mimeType, size, openErr := s.cas.OpenDerived(asset.BlobSHA256, normVariant); openErr == nil {
-		return f, derivedMeta(asset, normVariant, mimeType, size), nil
-	}
-	if s.readOnly {
-		return s.OpenContent(ctx, id, "original")
+		waitCh = nil
 	}
 	return nil, ContentMeta{}, domain.NewError(domain.ErrNotFound, "derived media variant not available")
 }
@@ -455,7 +422,7 @@ func (s *Service) OpenContent(ctx context.Context, id, variant string) (io.ReadS
 func derivedMeta(asset domain.Asset, variant, mimeType string, size int64) ContentMeta {
 	return ContentMeta{
 		AssetID: asset.ID, BlobSHA256: asset.BlobSHA256, Variant: variant, MIME: mimeType, Size: size, ModTime: asset.Blob.CreatedAt,
-		ETag: fmt.Sprintf(`"sha256:%s:%s:v%d"`, asset.BlobSHA256, variant, analyze.AnalysisVersion), Immutable: true,
+		ETag: fmt.Sprintf(`"sha256:%s:%s:v%d"`, asset.BlobSHA256, variant, store.PreviewVersion), Immutable: true,
 	}
 }
 
@@ -469,10 +436,10 @@ func normalizeVariant(v string) (string, error) {
 	switch strings.ToLower(strings.TrimSpace(v)) {
 	case "", "original":
 		return "original", nil
-	case "thumb256", "preview1024":
+	case "thumb256", "preview1024", "display", "sheet", "text", "turntable", "strip":
 		return strings.ToLower(strings.TrimSpace(v)), nil
 	default:
-		return "", domain.NewError(domain.ErrInvalidArgument, "variant must be one of original, thumb256, preview1024")
+		return "", domain.NewError(domain.ErrInvalidArgument, "unknown content variant")
 	}
 }
 

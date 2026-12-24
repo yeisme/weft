@@ -1,16 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useCallback, useEffect, useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { getAsset, listAssets, listCollections } from '../../api/endpoints/vault'
+import { getAsset, listCollections } from '../../api/endpoints/vault'
 import type { AssetSortMode } from '../../api/types.gen'
 import { buildLibraryUrl, parseLibraryUrlParams } from '../../app/router'
+import { useAssetPages } from '../../state/assetLists'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 
-const PAGE_SIZE = 120
-
 /**
- * Data layer of the Library route: URL params, the asset list (paged, 120 at a time), folders,
+ * Data layer of the Library route: URL params, the asset list (loaded page by page), folders,
  * and the asset Quick Look should show (list position or a deep-linked `?asset=` fetch).
  */
 export function useLibraryPageData() {
@@ -18,7 +17,6 @@ export function useLibraryPageData() {
   const [searchParams] = useSearchParams()
   const urlParams = useMemo(() => parseLibraryUrlParams(searchParams), [searchParams])
   const setLastQueryMs = useUIStore((s) => s.setLastQueryMs)
-  const [limit, setLimit] = useState(PAGE_SIZE)
 
   const query = urlParams.q ?? ''
   const sort: AssetSortMode = urlParams.sort ?? 'newest'
@@ -27,16 +25,11 @@ export function useLibraryPageData() {
       q: query || undefined,
       collection_id: urlParams.folder || undefined,
       sort,
-      limit,
     }),
-    [limit, query, sort, urlParams.folder],
+    [query, sort, urlParams.folder],
   )
 
-  const assetsQuery = useQuery({
-    queryKey: queryKeys.vaultAssets(listParams),
-    queryFn: ({ signal }) => listAssets(listParams, signal),
-    placeholderData: keepPreviousData,
-  })
+  const { query: assetsQuery, items, total, hasMore, loadMore, loadAhead } = useAssetPages(listParams)
 
   const foldersQuery = useQuery({
     queryKey: queryKeys.vaultCollections('folder'),
@@ -45,14 +38,11 @@ export function useLibraryPageData() {
     retry: false,
   })
 
+  const queryMs = assetsQuery.data?.pages[0]?.query_ms
   useEffect(() => {
-    if (assetsQuery.data?.query_ms !== undefined) {
-      setLastQueryMs(assetsQuery.data.query_ms)
-    }
-  }, [assetsQuery.data?.query_ms, setLastQueryMs])
+    if (queryMs !== undefined) setLastQueryMs(queryMs)
+  }, [queryMs, setLastQueryMs])
 
-  const items = useMemo(() => assetsQuery.data?.items ?? [], [assetsQuery.data?.items])
-  const total = assetsQuery.data?.total ?? items.length
   const folders = foldersQuery.data?.items ?? []
   const assetListBlocked = assetsQuery.isError && items.length === 0
 
@@ -72,6 +62,10 @@ export function useLibraryPageData() {
   })
   const lightboxAsset = lightboxIndex >= 0 ? items[lightboxIndex] : deepLinkAssetQuery.data
 
+  // Quick Look goes on where the loaded pages end.
+  const nearEnd = hasMore && lightboxIndex >= 0 && lightboxIndex > items.length - 12
+  useEffect(() => { if (nearEnd) loadAhead() })
+
   return {
     urlParams,
     query,
@@ -89,13 +83,15 @@ export function useLibraryPageData() {
       void foldersQuery.refetch()
     },
     retryAssets: () => {
-      void assetsQuery.refetch()
+      void (assetsQuery.isFetchNextPageError ? assetsQuery.fetchNextPage() : assetsQuery.refetch())
     },
     retryFolders: () => {
       void foldersQuery.refetch()
     },
     lightboxAsset,
     lightboxIndex,
-    loadMore: () => setLimit((n) => n + PAGE_SIZE),
+    hasMore,
+    loadMore,
+    loadAhead,
   }
 }

@@ -1,3 +1,6 @@
+import { clipboardFiles } from './media/mediaKind'
+import { formatCopy } from '../../i18n/formatCopy'
+import { isWeftAPIError } from '../../api/client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ingestAsset } from '../../api/endpoints/vault'
 import { formatActionError } from '../../api/errorMessage'
@@ -30,7 +33,7 @@ export function useLibraryIngest({
   writeDisabled,
   onIngested,
 }: UseLibraryIngestOptions) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const pushToast = useUIStore((s) => s.pushToast)
 
   const [draggingOver, setDraggingOver] = useState(false)
@@ -46,6 +49,7 @@ export function useLibraryIngest({
       setUploadProgress({ done: 0, total: files.length })
       let lastAsset: AssetDTO | undefined
       let dedupeCount = 0
+      let imported = 0
       try {
         for (let i = 0; i < files.length; i += 1) {
           const file = files[i]!
@@ -58,11 +62,18 @@ export function useLibraryIngest({
             source_type: 'local',
             source_label: sourceLabel,
             collection_id: collectionId || undefined,
+          }).catch(err => {
+            if (!isWeftAPIError(err) || (err.status !== 413 && err.code !== 'PAYLOAD_TOO_LARGE')) throw err
+            pushToast({ tone: 'error', title: formatCopy(locale).tooLarge(file.name) })
+            return null
           })
+          setUploadProgress({ done: i + 1, total: files.length })
+          if (!res) continue
+          imported++
           lastAsset = res.asset
           if (res.deduplicated || res.dedupe_hit) dedupeCount += 1
-          setUploadProgress({ done: i + 1, total: files.length })
         }
+        if (!imported) return
         onIngested(lastAsset)
         pushToast({
           tone: 'success',
@@ -71,7 +82,7 @@ export function useLibraryIngest({
               ? dedupeCount > 0
                 ? t('library.deduplicated')
                 : t('library.importedOne', { title: lastAsset?.title || 'Asset' })
-              : t('library.importedMany', { count: files.length }),
+              : t('library.importedMany', { count: imported }),
         })
       } catch (err) {
         pushToast({
@@ -83,7 +94,7 @@ export function useLibraryIngest({
         setUploadProgress(null)
       }
     },
-    [collectionId, onIngested, pushToast, t, writeDisabled],
+    [collectionId, locale, onIngested, pushToast, t, writeDisabled],
   )
 
   const handleImportTrigger = useCallback(async () => {
@@ -135,15 +146,13 @@ export function useLibraryIngest({
 
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
-      if (isEditableTarget(e.target) || writeDisabled) return
+      if (e.defaultPrevented || isEditableTarget(e.target) || writeDisabled) return
       if (host.kind === 'mygo') {
         e.preventDefault()
         void handlePaste()
         return
       }
-      const files = Array.from(e.clipboardData?.files ?? []).filter((f) =>
-        f.type.startsWith('image/'),
-      )
+      const files = clipboardFiles(e.clipboardData)
       if (files.length > 0) {
         e.preventDefault()
         void uploadFiles(files, 'clipboard')

@@ -250,6 +250,9 @@ func (e *Engine) embedImage(ctx context.Context, asset *domain.Asset, budget *in
 		return ""
 	}
 	for _, variant := range variants {
+		if variant == "original" && !cas.PublicOriginal(asset.Blob) {
+			continue
+		}
 		f, meta, err := e.vault.OpenContent(ctx, asset.ID, variant)
 		if err != nil {
 			continue
@@ -419,7 +422,7 @@ func (e *Engine) renderProjectSite(ctx context.Context, projectID, customSiteNam
 		var thumb template.URL
 		if a.Blob.MediaKind == "image" {
 			if thumbs < 8 {
-				thumb = e.embedImage(ctx, a, &budget, "thumb256", "original")
+				thumb = e.embedImage(ctx, a, &budget, "thumb256", "preview1024", "original")
 				if thumb != "" {
 					thumbs++
 				}

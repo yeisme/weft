@@ -1,11 +1,10 @@
 import { useEffect, useRef } from 'react'
 import type { AssetDTO } from '../../api/types.gen'
-import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import { ProgressiveBlurScrim } from '../../components/ui/ProgressiveBlurScrim'
 import { useGalleryT } from '../../i18n/m18GalleryCopy'
 import { localizeMediaBadge, useLibraryCraftT } from '../../i18n/libraryCraftCopy'
 import { hasLightboxFilmstrip } from './lightboxLayout'
-import { resolveAssetMediaKind } from './media/mediaKind'
+import { coverCrop, pictureUrl, resolveAssetMediaKind } from './media/mediaKind'
 
 /** Thumbnails shown on each side of the current asset. */
 const FILMSTRIP_RANGE = 6
@@ -61,6 +60,7 @@ export function LightboxFilmstrip({ items, currentIndex, onSelect }: LightboxFil
           if (!asset) return <span key={offset} aria-hidden="true" className="h-14 w-14 shrink-0" />
           const current = offset === 0
           const kind = resolveAssetMediaKind(asset)
+          const thumbUrl = pictureUrl(asset)
           const title = asset.title || asset.id
           return (
             <button
@@ -78,12 +78,12 @@ export function LightboxFilmstrip({ items, currentIndex, onSelect }: LightboxFil
                   : 'opacity-65 hover:opacity-100'
               }`}
             >
-              {kind === 'image' || kind === 'video' ? (
+              {thumbUrl ? (
                 <img
-                  src={asset.thumb_url || resolveAssetMediaUrl(asset.id, 'thumb256')}
+                  src={thumbUrl}
                   alt=""
                   loading="lazy"
-                  className="h-full w-full rounded-[4px] object-cover"
+                  className={`h-full w-full rounded-[4px] ${coverCrop(asset)}`}
                 />
               ) : (
                 <span className="flex h-full w-full items-center justify-center rounded-[4px] bg-[var(--bg-well)] px-1 text-center text-[9px] font-medium text-[var(--ink-2)]">

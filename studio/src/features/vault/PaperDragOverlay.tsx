@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO } from '../../api/types.gen'
 import { useSpringPointer, type SpringPointerState } from '../../components/ui/useSpringPointer'
 import { useGalleryCraftT } from '../../i18n/galleryCraftCopy'
@@ -10,7 +9,7 @@ import {
   subscribePaperDragSession,
   type PaperDragSession,
 } from './DragStackGhost'
-import { resolveAssetMediaKind } from './media/mediaKind'
+import { pictureUrl, resolveAssetMediaKind } from './media/mediaKind'
 import './paperDrag.css'
 
 const MAX_VISIBLE_CARDS = 3
@@ -38,11 +37,11 @@ function PaperCardThumb({
   onFail: (id: string) => void
 }) {
   const kind = resolveAssetMediaKind(asset)
-  const isVisual = kind === 'image' || kind === 'video'
-  if (isVisual && !failed) {
+  const thumbUrl = pictureUrl(asset)
+  if (thumbUrl && !failed) {
     return (
       <img
-        src={asset.thumb_url || resolveAssetMediaUrl(asset.id, 'thumb256')}
+        src={thumbUrl}
         alt=""
         draggable={false}
         onError={() => onFail(asset.id)}

@@ -1,0 +1,116 @@
+/* The Playbook's reading desk. Colours, lines and shadows come from the shared tokens. */
+
+/* A field inside the text of a prompt is a gap in the sentence, exactly as long as what stands in it: ::before holds a
+   hidden copy that gives the size, and the textarea lies over it. */
+.pb-text {
+  line-height: 1.95;
+}
+
+.pb-blank,
+.pb-choice button {
+  border: 0;
+  border-radius: 7px;
+  background: var(--signal-bg);
+  box-shadow: inset 0 -1.5px 0 var(--signal-border);
+}
+
+.pb-blank {
+  position: relative;
+  display: inline-grid;
+  max-width: 100%;
+  margin: 1px 3px;
+  line-height: 1.5;
+  vertical-align: baseline;
+  cursor: text;
+}
+
+.pb-blank::before {
+  content: attr(data-text) ' ';
+  visibility: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pb-blank::before,
+.pb-blank > textarea {
+  grid-area: 1 / 1;
+  padding: 2px 7px;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+/* Zero width with a full minimum: the textarea's own 20 columns must not count. */
+.pb-blank > textarea {
+  width: 0;
+  min-width: 100%;
+  border: 0;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  background: none;
+  color: var(--ink);
+}
+
+.pb-blank > textarea::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+
+.pb-choice {
+  display: inline-block;
+  max-width: 100%;
+  margin: 1px 3px;
+  vertical-align: baseline;
+}
+
+.pb-choice button {
+  height: auto;
+  padding: 2px 7px;
+  font: inherit;
+  line-height: 1.5;
+}
+
+.pb-blank:focus-within,
+.pb-choice button:focus-visible,
+.pb-choice button[data-open='true'] {
+  box-shadow: 0 0 0 1px var(--focus-ring), 0 0 0 4px var(--focus-halo);
+}
+
+/* Outside a sentence, in the composer's panel, a field takes the whole line. */
+.pb-field .pb-blank,
+.pb-field .pb-choice,
+.pb-field .pb-choice > * {
+  display: grid;
+  width: 100%;
+  margin: 0;
+}
+
+/* What was filled in, marked in the finished prompt. */
+.pb-filled {
+  border-radius: 4px;
+  background: var(--signal-bg);
+  color: inherit;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* A finger needs 44 px. The gaps stay as high as the line, their reach grows, and the lines make room for it. */
+@media (pointer: coarse) {
+  .pb-text {
+    line-height: 2.7;
+  }
+
+  .pb-blank::after {
+    content: '';
+    position: absolute;
+    inset: -8px -3px;
+  }
+
+  .pb-blank > textarea {
+    z-index: 1;
+  }
+
+  .pb-choice button {
+    min-height: 44px;
+  }
+}

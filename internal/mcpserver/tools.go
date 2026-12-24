@@ -6,14 +6,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/kernel"
+	"github.com/yeisme/weft/internal/vault/cas"
 	"github.com/yeisme/weft/internal/vault/index"
 	"github.com/yeisme/weft/internal/vault/store"
 	"github.com/yeisme/weft/pkg/apitypes"
@@ -450,41 +449,12 @@ func (s *Server) handleAssetGet(ctx context.Context, rawArgs json.RawMessage) To
 		return errorToolResult(domain.NewError(domain.ErrPathDenied, "restricted asset cannot be read via MCP"))
 	}
 	res := okToolResult(asset)
-	if a.IncludeImage && s.dataDir != "" && asset.Blob != nil && strings.EqualFold(asset.Blob.MediaKind, "image") && len(asset.BlobSHA256) == 64 {
-		sha := strings.ToLower(asset.BlobSHA256)
-		objPath := filepath.Join(s.dataDir, "objects", "sha256", sha[:2], sha[2:4], sha)
-		if info, err := os.Stat(objPath); err == nil && !info.IsDir() && info.Size() > 0 && info.Size() <= 2<<20 {
-			if raw, rErr := os.ReadFile(objPath); rErr == nil && len(raw) > 0 {
-				mime := strings.TrimSpace(asset.Blob.MIME)
-				if mime == "" {
-					mime = sniffImageMIME(raw)
-				}
-				if strings.HasPrefix(strings.ToLower(mime), "image/") {
-					res.Content = append(res.Content, ToolContent{
-						Type:     "image",
-						Data:     base64.StdEncoding.EncodeToString(raw),
-						MimeType: mime,
-					})
-				}
-			}
+	if a.IncludeImage {
+		if raw, mime := cas.ReadPicture(s.dataDir, asset, "preview1024", 2<<20); len(raw) > 0 {
+			res.Content = append(res.Content, ToolContent{Type: "image", Data: base64.StdEncoding.EncodeToString(raw), MimeType: mime})
 		}
 	}
 	return res
-}
-
-func sniffImageMIME(raw []byte) string {
-	switch {
-	case len(raw) >= 8 && bytes.HasPrefix(raw, []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a}):
-		return "image/png"
-	case len(raw) >= 3 && raw[0] == 0xff && raw[1] == 0xd8 && raw[2] == 0xff:
-		return "image/jpeg"
-	case len(raw) >= 12 && bytes.HasPrefix(raw, []byte("RIFF")) && bytes.Equal(raw[8:12], []byte("WEBP")):
-		return "image/webp"
-	case len(raw) >= 6 && (bytes.HasPrefix(raw, []byte("GIF87a")) || bytes.HasPrefix(raw, []byte("GIF89a"))):
-		return "image/gif"
-	default:
-		return ""
-	}
 }
 
 func (s *Server) handleTagList(ctx context.Context) ToolResult {

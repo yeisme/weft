@@ -176,6 +176,9 @@ func TestWatcherDebounceDedupeRecursiveAndSymlinkEscape(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ScanAll(1): %v", err)
 	}
+	if r1.SkippedTypes[".crdownload"] != 1 || r1.SkippedTypes[".png"] != 1 {
+		t.Fatalf("missing skipped extensions: %+v", r1)
+	}
 	if r1.Ingested != 0 || r1.Rejected < 1 {
 		t.Fatalf("expected 0 ingested (debounced) and >=1 rejected (symlink), got %+v", r1)
 	}

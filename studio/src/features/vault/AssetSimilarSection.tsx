@@ -6,14 +6,14 @@ import {
   getSimilarAssets,
   type SimilarAssetReason,
 } from '../../api/endpoints/assets'
-import { formatTagLabel, patchAsset, resolveAssetMediaUrl } from '../../api/endpoints/vault'
+import { formatTagLabel, patchAsset } from '../../api/endpoints/vault'
 import type { AssetDTO } from '../../api/types.gen'
 import { useI18n, type TranslatorFn } from '../../i18n'
 import { useM20VaultT } from '../../i18n/m20VaultCopy'
 import { useCraftT } from '../../i18n/m18CraftCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
-import { resolveAssetMediaKind } from './media/mediaKind'
+import { coverCrop, pictureUrl, resolveAssetMediaKind } from './media/mediaKind'
 
 export interface AssetSimilarSectionProps {
   assetId: string
@@ -227,10 +227,7 @@ export function AssetSimilarSection({
           const kind = resolveAssetMediaKind(item.asset)
           const pct = Math.round(Math.min(1, Math.max(0, item.similarity_score)) * 100)
           const reasonLabel = formatSimilarReason(item.reason, t)
-          const thumbSrc =
-            kind === 'image' || kind === 'video'
-              ? item.asset.thumb_url || resolveAssetMediaUrl(item.asset.id, 'thumb256')
-              : null
+          const thumbSrc = pictureUrl(item.asset)
           const primaryHex = item.asset.blob?.palette?.[0]
 
           return (
@@ -247,7 +244,7 @@ export function AssetSimilarSection({
                     src={thumbSrc}
                     alt={item.asset.title || item.asset.id}
                     loading="lazy"
-                    className="h-full w-full object-cover"
+                    className={`h-full w-full ${coverCrop(item.asset)}`}
                   />
                 ) : (
                   <div className="flex h-full w-full items-center justify-center gap-1.5 px-2 text-[var(--ink-3)]">

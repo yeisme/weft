@@ -98,7 +98,7 @@ func TestCreatorPackExportPrivacyAndRoundTrip(t *testing.T) {
 					t.Fatalf("link %d: %+v", i, pa)
 				}
 				imported, err := dst.Store().GetAsset(ctx, pa.AssetID)
-				if err != nil || imported.BlobSHA256 != a.BlobSHA256 {
+				if err != nil || imported.BlobSHA256 != a.BlobSHA256 || imported.OriginalName != a.OriginalName || imported.Blob.Format != a.Blob.Format {
 					t.Fatalf("asset %d digest: %+v %v", i, imported, err)
 				}
 				want = strings.ReplaceAll(want, refs[i], domain.AssetRefPrefix+pa.AssetID)

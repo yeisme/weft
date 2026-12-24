@@ -4,7 +4,6 @@ import type { CanvasNodeDTO } from '../../api/endpoints/canvas'
 import type { ResearchDigestDTO } from '../../api/endpoints/research'
 import type { TaskDTO } from '../../api/endpoints/tasks'
 import type { TopicDTO } from '../../api/endpoints/topics'
-import { resolveAssetMediaUrl } from '../../api/endpoints/vault'
 import type { AssetDTO } from '../../api/types.gen'
 import type { NonAssetEntityKind } from '../../components/markdown/markdownTokens'
 import {
@@ -15,7 +14,7 @@ import { Badge } from '../../components/ui/Badge'
 import { useI18n } from '../../i18n'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { computeTopicProgress } from '../topics/topicHelpers'
-import { resolveAssetMediaKind } from '../vault/media/mediaKind'
+import { pictureUrl } from '../vault/media/mediaKind'
 import { CanvasNoteBody } from './CanvasNoteBody'
 import {
   taskPriorityLabelKey,
@@ -126,17 +125,11 @@ export function CanvasNodeBody({
   }
 
   if (node.kind === 'asset') {
-    const mk = linkedAsset ? resolveAssetMediaKind(linkedAsset) : 'document'
-    const visual = mk === 'image' || mk === 'video'
-    const thumb = linkedAsset
-      ? linkedAsset.thumb_url || resolveAssetMediaUrl(linkedAsset.id, 'thumb256')
-      : node.ref_id
-        ? resolveAssetMediaUrl(node.ref_id, 'thumb256')
-        : ''
+    const thumb = pictureUrl(linkedAsset)
     const assetRaw = (linkedAsset?.summary || linkedAsset?.excerpt || node.body_md || '').trim()
     return (
       <>
-        {visual && thumb ? (
+        {thumb ? (
           <div className="min-h-0 flex-1 overflow-hidden rounded-[9px] border border-[var(--line)] bg-[var(--bg-rail)]">
             <img
               src={thumb}

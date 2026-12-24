@@ -284,7 +284,11 @@ func (m *MediaServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer rsc.Close()
 	var modTime time.Time
+	var formatID, name string
 	if asset, aErr := m.vault.GetAsset(r.Context(), capInfo.AssetID); aErr == nil {
+		if asset.Blob != nil {
+			formatID, name = asset.Blob.Format, asset.OriginalName
+		}
 		if asset.Blob != nil && !asset.Blob.CreatedAt.IsZero() {
 			modTime = asset.Blob.CreatedAt
 		} else {
@@ -293,6 +297,9 @@ func (m *MediaServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if asset.BlobSHA256 != "" {
 			w.Header().Set("ETag", fmt.Sprintf(`"sha256:%s:%s"`, asset.BlobSHA256, capInfo.Variant))
 		}
+	}
+	if mimeType == "video/quicktime" {
+		mimeType = "video/mp4"
 	}
 	if mimeType != "" {
 		w.Header().Set("Content-Type", mimeType)
@@ -303,6 +310,7 @@ func (m *MediaServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Accept-Ranges", "bytes")
 	setMediaSecurity(w, mimeType)
+	contentDisposition(w, r, capInfo.Variant, formatID, name, mimeType)
 	http.ServeContent(w, r, "", modTime, rsc)
 }
 
@@ -322,9 +330,9 @@ func normalizeMediaVariant(variant string) (string, error) {
 	switch strings.ToLower(strings.TrimSpace(variant)) {
 	case "", "original":
 		return "original", nil
-	case "thumb256", "preview1024":
+	case "thumb256", "preview1024", "display", "sheet", "text", "turntable", "strip":
 		return strings.ToLower(strings.TrimSpace(variant)), nil
 	default:
-		return "", domain.NewError(domain.ErrInvalidArgument, "variant must be one of original, thumb256, preview1024")
+		return "", domain.NewError(domain.ErrInvalidArgument, "unknown content variant")
 	}
 }

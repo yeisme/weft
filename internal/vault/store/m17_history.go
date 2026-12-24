@@ -38,7 +38,7 @@ ORDER BY a.deleted_at DESC`)
 			return apitypes.ListTrashResponse{}, err
 		}
 		if item.MediaKind == "image" {
-			item.ThumbURL = "/api/v1/vault/assets/" + item.ID + "/content?variant=thumb256"
+			item.ThumbURL = DerivedURL(item.ID, "thumb256")
 		}
 		deletedAt := parseTime(item.DeletedAt)
 		elapsedDays := int(now.Sub(deletedAt).Hours() / 24)

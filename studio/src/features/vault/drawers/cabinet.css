@@ -1,0 +1,191 @@
+/* The card cabinet: painted steel, a label holder and a cup pull on every drawer. A drawer with a colour is painted in it. */
+
+.cab-room {
+  --cabinet: color-mix(in oklab, var(--bg-shell) 66%, #cdbf9f);
+  --steel: linear-gradient(#e9e6df, #b9b4a9 46%, #98938a 54%, #cfcbc1);
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  padding: 92px 40px 150px;
+}
+
+@media (max-width: 767px) {
+  .cab-room { padding: 30px 14px 170px; }
+  .cab-room .cab-stage { bottom: 128px; }
+  .cab-room .cab-hand p { position: absolute; bottom: calc(100% + 6px); }
+  .cab-room .cab-hand button { height: 44px; }
+}
+
+:is([data-theme="dark"], [data-theme="midnight"]) .cab-room { --cabinet: color-mix(in oklab, var(--bg-elevated) 78%, #6d6555); }
+
+.cab-body {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr));
+  gap: 7px;
+  max-width: 1090px;
+  margin-inline: auto;
+  padding: 12px;
+  border-radius: 6px 6px 9px 9px;
+  background: linear-gradient(100deg, rgb(255 255 255 / .2), transparent 40%), var(--cabinet);
+  box-shadow:
+    inset 0 0 0 .5px rgb(0 0 0 / .18), inset 0 1.5px 0 rgb(255 255 255 / .5),
+    0 2px 3px rgb(var(--shadow-rgb) / .12), 6px 40px 60px -30px rgb(var(--shadow-rgb) / calc(.5 * var(--depth)));
+}
+
+/* The top board, seen from slightly above. */
+.cab-body::before {
+  content: '';
+  position: absolute;
+  inset: -15px 0 auto;
+  height: 15.5px;
+  clip-path: polygon(1.1% 0, 98.9% 0, 100% 100%, 0 100%);
+  background: linear-gradient(rgb(255 255 255 / .5), rgb(255 255 255 / .26)), var(--cabinet);
+}
+
+.cab-slot {
+  position: relative;
+  height: 148px;
+  border-radius: 3px;
+  background: linear-gradient(rgb(0 0 0 / .5), rgb(0 0 0 / .16) 30%), color-mix(in oklab, var(--cabinet) 44%, #1d1811);
+  box-shadow: inset 0 2px 5px rgb(0 0 0 / .5);
+}
+
+/* The first things in the drawer look over its edge when it comes out a little. */
+.cab-peek { position: absolute; inset: 5px 0 auto; display: flex; justify-content: center; gap: 9px; height: 60px; overflow: hidden; }
+.cab-peek img { width: 27%; height: 72px; border-radius: 3px 3px 0 0; object-fit: cover; opacity: .94; box-shadow: 0 0 0 2px #fbf9f3, 0 1px 4px 2px rgb(0 0 0 / .4); }
+
+.cab-front {
+  position: absolute;
+  inset: 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 15px;
+  border-radius: 2.5px;
+  color: #29251e;
+  background: linear-gradient(158deg, rgb(255 255 255 / .42), transparent 46%, rgb(0 0 0 / .05)), color-mix(in oklab, var(--paint, var(--cabinet)) 58%, #f3eee3);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .75), inset 0 0 0 .5px rgb(0 0 0 / .16), inset 0 -1.5px 1px rgb(0 0 0 / .12), 0 1px 2px rgb(0 0 0 / .4);
+  transform: translateY(var(--out, 0)) scale(calc(1 + var(--grow, 0)));
+  cursor: grab;
+  touch-action: pan-x;
+}
+
+:is([data-theme="dark"], [data-theme="midnight"]) .cab-front { color: #f1ede4; background: linear-gradient(158deg, rgb(255 255 255 / .1), transparent 46%), color-mix(in oklab, var(--paint, var(--cabinet)) 62%, #2a2620); box-shadow: inset 0 1px 0 rgb(255 255 255 / .2), inset 0 0 0 .5px rgb(0 0 0 / .5), 0 1px 3px rgb(0 0 0 / .6); }
+
+.cab-front:active { cursor: grabbing; }
+.cab-front:focus-visible { z-index: 2; outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+
+.cab-label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-width: 156px;
+  max-width: 82%;
+  height: 36px;
+  padding-inline: 15px;
+  border: 3px solid transparent;
+  border-radius: 4px;
+  color: #26221b;
+  background: linear-gradient(#fdfcf7, #f3efe4) padding-box, var(--steel) border-box;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .32), inset 0 1.5px 2.5px rgb(0 0 0 / .24);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.cab-label b { overflow: hidden; font-weight: 620; text-overflow: ellipsis; }
+.cab-label i { color: #7a7264; font: 500 11px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+
+/* The cup pull: fingers go in from below. */
+.cab-pull { width: 74px; height: 21px; border-radius: 5px 5px 37px 37px / 4px 4px 20px 20px; background: linear-gradient(rgb(255 255 255 / .65), transparent 24%), var(--steel); box-shadow: 0 0 0 .5px rgb(0 0 0 / .3), 0 5px 7px -3px rgb(0 0 0 / .42), inset 0 -4px 5px -2px rgb(0 0 0 / .34); }
+
+@media (hover: hover) and (pointer: fine) {
+  .cab-slot:hover { z-index: 2; }
+  .cab-slot:hover > .cab-front { --grow: .012; transform: translateY(calc(25px + var(--out, 0px))) scale(1.012); box-shadow: inset 0 1px 0 rgb(255 255 255 / .75), inset 0 0 0 .5px rgb(0 0 0 / .16), 0 2px 3px rgb(0 0 0 / .3), 0 22px 26px -14px rgb(0 0 0 / .5); }
+}
+
+.cab-front[data-over] { transform: translateY(30px) scale(1.02); outline: 2px solid var(--signal); outline-offset: 2px; }
+.cab-slot:has(> [data-over]) { z-index: 2; }
+.cab-slot[data-empty] > .cab-front, .cab-slot[data-empty] > .cab-peek { visibility: hidden; }
+
+/* ---- Pulled out ------------------------------------------------------------------------------------------------ */
+
+.cab-stage {
+  position: absolute;
+  inset: 0 0 96px;
+  z-index: 4;
+  overflow: hidden;
+  perspective: 1500px;
+  perspective-origin: 50% 46%;
+  outline: none;
+  user-select: none;
+}
+
+.cab-stage:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
+.cab-room[data-pulled] { overflow: hidden; }
+.cab-back { position: absolute; inset: 0; background: radial-gradient(70% 70% at 50% 60%, color-mix(in srgb, var(--desk) 90%, transparent), color-mix(in srgb, var(--desk) 62%, transparent)); opacity: var(--open, 0); cursor: default; }
+
+.cab-scene, .cab-cards { transform-style: preserve-3d; }
+.cab-scene { position: absolute; left: 0; top: 0; width: var(--w); height: var(--front); will-change: transform; }
+
+.cab-scene > .cab-front { inset: 0; cursor: default; touch-action: none; box-shadow: inset 0 1px 0 rgb(255 255 255 / .75), inset 0 0 0 .5px rgb(0 0 0 / .2), inset 0 -2px 2px rgb(0 0 0 / .14), 0 46px 50px -26px rgb(var(--shadow-rgb) / .7); }
+
+/* The front is a board with a thickness: its upper edge catches the light. */
+.cab-rim { position: absolute; inset: 0 0 auto; height: 13px; border-radius: 2px 2px 0 0; background: linear-gradient(to top, rgb(255 255 255 / .62), rgb(255 255 255 / .3)), color-mix(in oklab, var(--paint, var(--cabinet)) 58%, #f3eee3); transform-origin: 50% 0; transform: rotateX(-90deg); }
+
+.cab-floor { position: absolute; left: 0; top: 100%; width: 100%; height: var(--deep); background: linear-gradient(rgb(0 0 0 / .62), rgb(0 0 0 / .86)), var(--cabinet); transform-origin: 50% 0; transform: rotateX(-90deg); }
+.cab-rear { position: absolute; inset: 9% 0 0; background: linear-gradient(rgb(0 0 0 / .2), rgb(0 0 0 / .6)), color-mix(in oklab, var(--paint, var(--cabinet)) 46%, #b9ae99); transform: translateZ(calc(var(--deep) * -1)); }
+.cab-side { position: absolute; top: 9%; left: 0; width: var(--deep); height: 91%; background: linear-gradient(to right, rgb(255 255 255 / .28), rgb(0 0 0 / .32)), color-mix(in oklab, var(--paint, var(--cabinet)) 46%, #b9ae99); box-shadow: inset 0 2px 0 rgb(255 255 255 / .5); transform-origin: 0 50%; transform: rotateY(90deg); }
+.cab-side[data-side="right"] { left: 100%; }
+
+/* The plane the cards stand on lies in front of them all. It must not catch what is meant for a card. */
+.cab-cards { position: absolute; left: 13px; right: 13px; bottom: 38px; height: var(--card); pointer-events: none; }
+
+.cab-card {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 4px 4px 2px 2px;
+  color: #26221b;
+  background: linear-gradient(transparent 37px, rgb(196 74 62 / .6) 37px 38px, transparent 38px), repeating-linear-gradient(transparent 0 23px, rgb(86 132 168 / .22) 23px 24px) 0 38px / 100% calc(100% - 38px) no-repeat, linear-gradient(#fdfbf5, #f5f1e6);
+  box-shadow: 0 0 0 .5px rgb(0 0 0 / .26), 0 -2px 7px rgb(0 0 0 / .16);
+  transform-origin: 50% 100%;
+  backface-visibility: hidden;
+  cursor: ns-resize;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.cab-card header { display: flex; flex: none; justify-content: space-between; gap: 14px; height: 37px; padding: 7px 15px 0; font-size: 14.5px; line-height: 21px; }
+.cab-card header b { overflow: hidden; font-weight: 620; text-overflow: ellipsis; white-space: nowrap; }
+.cab-card header span { flex: none; color: #7a7264; font: 500 10.5px/21px var(--font-mono); font-variant-numeric: tabular-nums; }
+.cab-card img { flex: 1; min-height: 0; width: calc(100% - 22px); margin: 11px; border-radius: 1.5px; object-fit: cover; background: #ebe6da; box-shadow: 0 0 0 .5px rgb(0 0 0 / .2); }
+.cab-card p { overflow: hidden; padding: 11px 17px; font: 450 16px/24px var(--font-serif); white-space: pre-line; }
+
+/* Further back it gets darker, as it does in a drawer. */
+.cab-card::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgb(30 22 10 / .05), rgb(30 22 10 / .34)); pointer-events: none; }
+.cab-card[data-focused]::after { opacity: 0; }
+.cab-card[data-focused] { cursor: pointer; }
+
+.cab-hand { position: absolute; inset: auto 0 6px; display: flex; align-items: center; justify-content: center; gap: 8px; opacity: var(--open, 0); font-size: var(--text-body); }
+.cab-hand button { white-space: nowrap; }
+.cab-hand p { display: flex; gap: 10px; min-width: 220px; justify-content: flex-end; margin-right: 8px; }
+.cab-hand p b { overflow: hidden; max-width: 260px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.cab-hand p span { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.cab-hand button { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding-inline: 14px; border-radius: var(--radius-pill); color: var(--ink); background: var(--leaf); box-shadow: var(--lift-1); font-size: var(--text-ui); font-weight: 550; cursor: pointer; }
+.cab-hand button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduced-motion="true"]) {
+    & .cab-slot > .cab-front { transition: transform var(--dur-drawer) var(--ease-spring); }
+    & .cab-slot > .cab-front:active { transition: none; }
+    & .cab-body { transition: opacity var(--dur-sheet) var(--ease-spring), transform var(--dur-sheet) var(--ease-spring); }
+    & .cab-card::after { transition: opacity var(--dur-popover) var(--ease-spring); }
+  }
+}

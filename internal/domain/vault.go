@@ -138,6 +138,16 @@ type BlobMeta struct {
 	PHash            *uint64   `json:"phash,omitempty"`
 	AnalysisVersion  int       `json:"analysis_version"`
 	CreatedAt        time.Time `json:"created_at"`
+
+	// From blob_facts. Empty for a file stored before migration 019 until it has been looked at again.
+	Format        string       `json:"format,omitempty"` // an ID from internal/vault/format
+	Family        string       `json:"family,omitempty"`
+	Preview       PreviewState `json:"preview,omitempty"`
+	PreviewWidth  int          `json:"preview_width,omitempty"`
+	PreviewHeight int          `json:"preview_height,omitempty"`
+	PreviewNote   string       `json:"preview_note,omitempty"`
+	HasText       bool         `json:"has_text,omitempty"`
+	Facts         *BlobFacts   `json:"facts,omitempty"`
 }
 
 // AssetTag is a flat (ns="tag") or scoped (ns:value) Unicode/CJK-native tag.
@@ -216,6 +226,7 @@ type Asset struct {
 	SourceType    SourceType       `json:"source_type"`
 	SourceURL     string           `json:"source_url,omitempty"`
 	SourceLabel   string           `json:"source_label,omitempty"`
+	OriginalName  string           `json:"original_name,omitempty"` // the file name it arrived with, no folders
 	Rights        AssetRights      `json:"rights"`
 	Sensitivity   AssetSensitivity `json:"sensitivity"`
 	QAStatus      QAStatus         `json:"qa_status"`

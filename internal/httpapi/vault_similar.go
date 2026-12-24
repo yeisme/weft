@@ -122,7 +122,7 @@ func (s *Server) handleSimilarAssets(w http.ResponseWriter, r *http.Request) {
 
 		scored = append(scored, ranked{
 			item: apitypes.SimilarAssetItemDTO{
-				Asset:           toAssetDTO(cand),
+				Asset:           s.assetDTO(cand),
 				SimilarityScore: total,
 				Reason:          reason,
 			},
