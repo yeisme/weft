@@ -3,6 +3,7 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { audioQueryKeys } from '../../../api/endpoints/audio'
 import { emptyTrash, putInTrash, restoreTrash, setTrashSettings, trashQueryKeys, type AutoClearDays, type EmptyTrashRequest, type TrashRequest } from '../../../api/endpoints/trash'
 import { formatActionError } from '../../../api/errorMessage'
+import type { ListCollectionsResponse } from '../../../api/types.gen'
 import { useI18n } from '../../../i18n'
 import { queryKeys } from '../../../state/queryClient'
 import { useUIStore } from '../../../state/ui'
@@ -16,9 +17,10 @@ function refresh(qc: QueryClient, assetIds: readonly string[] = []) {
   for (const queryKey of [queryKeys.tags, queryKeys.insights, audioQueryKeys.all]) void qc.invalidateQueries({ queryKey })
 }
 
-/** What went or came back, the way somebody would say it. `name` is used when it was one thing. */
+/** What went or came back, the way somebody would say it. `name` is used when it was one thing, or one folder with what lay in it. */
 function said(zh: boolean, assets: number, folders: number, name?: string): string {
   if (name && assets + folders === 1) return zh ? `「${name}」` : `“${name}”`
+  if (name && folders === 1) return zh ? `「${name}」和里面的 ${assets} 个素材` : `“${name}” and the ${assets} item${assets === 1 ? '' : 's'} in it`
   const parts = [
     folders > 0 && (zh ? `${folders} 个文件夹` : `${folders} folder${folders === 1 ? '' : 's'}`),
     assets > 0 && (zh ? `${assets} 个素材` : `${assets} item${assets === 1 ? '' : 's'}`),
@@ -43,6 +45,8 @@ function makeTrash(qc: QueryClient, zh: boolean) {
         const res = await putInTrash(what)
         if (!res.asset_ids.length && !res.folder_ids.length) return false
         letGo(res.asset_ids)
+        // They are gone from the side bar at once, not only when the list has been read again.
+        if (res.folder_ids.length) qc.setQueriesData<ListCollectionsResponse>({ queryKey: queryKeys.vaultCollectionsAll }, (old) => old && { ...old, items: old.items.filter((c) => !res.folder_ids.includes(c.id)) })
         refresh(qc, res.asset_ids)
         // Subfolders go along with their folder, so the folders that were asked for are the ones to name.
         const what0 = said(zh, res.asset_ids.length, what.folder_ids?.length ?? 0, name)

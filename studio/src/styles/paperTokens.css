@@ -116,6 +116,8 @@
   --shadow-card-hover: var(--flat);
   --shadow-stage: var(--flat);
   --shadow-float: var(--float);
+  /* Behind a dialog. */
+  --scrim: rgb(12 16 24 / .26);
   --shadow-popover: var(--float);
   --chart-1: #0a60d6;
   --chart-2: #0f8a80;
@@ -180,6 +182,8 @@
   --shadow-card-hover: var(--flat);
   --shadow-stage: var(--flat);
   --shadow-float: var(--float);
+  /* Behind a dialog. */
+  --scrim: rgb(0 0 0 / .52);
   --shadow-popover: var(--float);
   --chart-1: #7fb0ff;
   --chart-2: #4fc4b6;
@@ -244,6 +248,8 @@
   --shadow-card-hover: var(--flat);
   --shadow-stage: var(--flat);
   --shadow-float: var(--float);
+  /* Behind a dialog. */
+  --scrim: rgb(12 16 24 / .26);
   --shadow-popover: var(--float);
   --chart-1: #1d6b56;
   --chart-2: #2f6cb3;
@@ -308,6 +314,8 @@
   --shadow-card-hover: var(--flat);
   --shadow-stage: var(--flat);
   --shadow-float: var(--float);
+  /* Behind a dialog. */
+  --scrim: rgb(12 16 24 / .26);
   --shadow-popover: var(--float);
   --chart-1: #95521d;
   --chart-2: #2f6f8f;
@@ -372,6 +380,8 @@
   --shadow-card-hover: var(--flat);
   --shadow-stage: var(--flat);
   --shadow-float: var(--float);
+  /* Behind a dialog. */
+  --scrim: rgb(0 0 0 / .52);
   --shadow-popover: var(--float);
   --chart-1: #93aefc;
   --chart-2: #55c3c8;

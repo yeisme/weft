@@ -33,7 +33,7 @@
 }
 .weft-stack-drag-name { display: -webkit-box; overflow: hidden; height: 100%; padding: 9px 10px; color: var(--ink); font-size: 12px; line-height: 16px; font-weight: 500; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
 .weft-stack-drag-count { position: absolute; right: -9px; top: -9px; z-index: 10; min-width: 22px; padding-inline: 6px; border-radius: 11px; color: var(--bg-surface); background: var(--danger); font-size: 12px; line-height: 22px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
-.weft-stack-drag-words { position: absolute; left: 0; top: calc(100% + 10px); z-index: 10; display: inline-flex; align-items: baseline; gap: 8px; max-width: 280px; padding: 3px 9px; border-radius: 7px; color: var(--accent-fg); background: var(--accent); font-size: 12px; line-height: 18px; font-weight: 500; white-space: nowrap; }
+.weft-stack-drag-words { position: absolute; left: 11px; top: 78px; z-index: 10; display: inline-flex; align-items: baseline; gap: 8px; max-width: 280px; padding: 3px 9px; border-radius: 7px; color: var(--accent-fg); background: var(--accent); font-size: 12px; line-height: 18px; font-weight: 500; white-space: nowrap; }
 .weft-stack-drag-words small { opacity: .66; font-size: inherit; font-weight: 400; }
 
 /* Back-to-front paper scatter with velocity-coupled trailing lag. */
@@ -108,3 +108,6 @@
 :root[data-reduced-motion='true'] .weft-stack-drag-card[data-stack-depth='2'] {
   transform: translate3d(3px, 5px, 0);
 }
+
+/* Over the trash it hangs above the can, so that the open lid and the words beside it stay in sight. */
+:root .weft-stack-drag-root[data-over-trash] .weft-stack-drag-stack { transform: translateY(-62px) rotate(-5deg) scale(.5); }

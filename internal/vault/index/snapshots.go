@@ -258,33 +258,7 @@ func (e *Engine) topTagsLocked(limit int) []apitypes.FacetBucketDTO {
 }
 
 func (e *Engine) topColorsLocked(limit int) []string {
-	freq := make(map[string]int, 32)
-	e.allActive.forEach(func(ord uint32) {
-		if b := e.docs[ord].asset.Blob; b != nil {
-			for _, hx := range b.Palette {
-				if norm := strings.ToUpper(strings.TrimSpace(hx)); len(norm) == 7 && norm[0] == '#' {
-					freq[norm]++
-				}
-			}
-		}
-	})
-	type kv struct {
-		c string
-		n int
-	}
-	list := make([]kv, 0, len(freq))
-	for c, n := range freq {
-		list = append(list, kv{c, n})
-	}
-	sort.Slice(list, func(i, j int) bool {
-		if list[i].n != list[j].n {
-			return list[i].n > list[j].n
-		}
-		return list[i].c < list[j].c
-	})
-	out := make([]string, min(limit, len(list)))
-	for i := range out {
-		out[i] = list[i].c
-	}
-	return out
+	colors := colorTally{}
+	e.allActive.forEach(func(ord uint32) { colors.add(e.docs[ord].paletteRGB) })
+	return colors.top(limit)
 }

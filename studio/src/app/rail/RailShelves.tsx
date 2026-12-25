@@ -31,7 +31,7 @@ const urlOf = (folder: CollectionDTO) => (folder.kind === 'smart' ? buildLibrary
 
 /**
  * A flat list of folders that can be put in order by dragging: the pinned ones, or the smart ones. Dropping a folder from
- * elsewhere on the pinned list pins it.
+ * elsewhere between the pinned ones pins it there.
  */
 function Shelf({ list, kind, all, facets, activeId, readOnly }: ShelfProps & { list: CollectionDTO[]; kind: 'pinned' | 'smart' }) {
   const { locale, t } = useI18n()
@@ -40,7 +40,6 @@ function Shelf({ list, kind, all, facets, activeId, readOnly }: ShelfProps & { l
   const actions = useFolderActions()
   const trash = useTrash()
   const putInTrash = useTrashFolders()
-  const dragging = useDragSession((s) => s.now)
   const openRules = useUIStore((s) => s.openSmartFolderModal)
   const menu = useContextMenu<CollectionDTO[]>()
   const [spot, setSpot] = useState<{ id: string; at: 'into' | 'before' | 'after' } | null>(null)
@@ -112,20 +111,27 @@ function Shelf({ list, kind, all, facets, activeId, readOnly }: ShelfProps & { l
               e.preventDefault()
               e.stopPropagation()
               if (drag.kind === 'assets') void actions.file(drag.assetIds, folder, drag.from, e.altKey)
-              else if (drag.kind === 'trashed') void trash.restore({ asset_ids: drag.assetIds, folder_ids: drag.folderIds, into: folder })
+              else if (drag.kind === 'trashed') void trash.restore({ asset_ids: drag.assetIds, folder_ids: drag.folderIds, into: folder }, drag.name)
               else place(land.at === 'before' ? folder.id : list[i + 1]?.id)
             }} />
         )
       })}
-      {kind === 'pinned' && !readOnly && dragging?.kind === 'folders' && dragging.folderIds.some((id) => !all.find((c) => c.id === id)?.pinned) && (
-        <div className="weft-rail-invite" data-testid="left-rail-pin-here" data-over={spot?.id === '' || undefined}
-          onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setSpot({ id: '', at: 'into' }) }} onDragLeave={() => setSpot(null)}
-          onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setSpot(null); place() }}>
-          {zh ? '拖到这里置顶' : 'Drop here to pin'}
-        </div>
-      )}
       <ContextMenu open={menu.menu.open} x={menu.menu.x} y={menu.menu.y} items={items} onClose={menu.closeMenu} ariaLabel={zh ? '文件夹操作' : 'Folder actions'} testId={`left-rail-${kind}-menu`} />
     </>
+  )
+}
+
+/** Takes the place of the heading while a folder is in the air, so that no row moves away from the pointer. */
+function PinHere() {
+  const zh = useI18n().locale === 'zh-CN'
+  const actions = useFolderActions()
+  const [over, setOver] = useState(false)
+  return (
+    <div className="weft-rail-invite" data-testid="left-rail-pin-here" data-over={over || undefined}
+      onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOver(true) }} onDragLeave={() => setOver(false)}
+      onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setOver(false); void actions.pin(dragNow()?.folderIds ?? [], true) }}>
+      {zh ? '拖到这里置顶' : 'Drop here to pin'}
+    </div>
   )
 }
 
@@ -133,11 +139,12 @@ function Shelf({ list, kind, all, facets, activeId, readOnly }: ShelfProps & { l
 export function PinnedShelf(props: ShelfProps) {
   const zh = useI18n().locale === 'zh-CN'
   const list = useMemo(() => props.all.filter((c) => c.pinned).sort(byPin), [props.all])
-  const carried = useDragSession((s) => s.now?.kind === 'folders')
-  if (!list.length && !(carried && !props.readOnly)) return null
+  const loose = useDragSession((s) => s.now?.kind === 'folders' && s.now.folderIds.some((id) => !list.some((c) => c.id === id)))
+  const invite = loose && !props.readOnly && <PinHere />
+  if (!list.length) return <div className="weft-rail-group" data-empty>{invite}</div>
   return (
     <div className="weft-rail-group">
-      <div className="weft-rail-heading"><span>{zh ? '置顶' : 'Pinned'}</span></div>
+      {invite || <div className="weft-rail-heading"><span>{zh ? '置顶' : 'Pinned'}</span></div>}
       <Shelf {...props} list={list} kind="pinned" />
     </div>
   )

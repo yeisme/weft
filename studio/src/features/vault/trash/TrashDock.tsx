@@ -48,7 +48,7 @@ export function TrashDock({ count = 0, active, readOnly }: { count?: number; act
     e.stopPropagation()
     if (now.kind === 'assets') {
       swallow(e.clientX, e.clientY, zone.current?.querySelector('.weft-trash') ?? null, now.assetIds)
-      void trash.put({ asset_ids: now.assetIds })
+      void trash.put({ asset_ids: now.assetIds }, now.name)
       return
     }
     const all = qc.getQueriesData<ListCollectionsResponse>({ queryKey: queryKeys.vaultCollectionsAll }).flatMap(([, data]) => data?.items ?? [])
@@ -58,13 +58,13 @@ export function TrashDock({ count = 0, active, readOnly }: { count?: number; act
 
   return (
     <>
-      <button ref={rowRef} type="button" data-testid="left-rail-trash" className="weft-rail-row" aria-current={active ? 'page' : undefined} onClick={() => navigate('/trash')} onContextMenu={(e) => menu.openMenu(e)}
+      <button ref={rowRef} type="button" data-testid="left-rail-trash" data-drop-trash className="weft-rail-row" aria-current={active ? 'page' : undefined} onClick={() => navigate('/trash')} onContextMenu={(e) => menu.openMenu(e)}
         onDragOver={hold} onDrop={drop}>
         <TrashGlyph state={count > 0 ? 'full' : 'empty'} />
         <span className="weft-rail-name">{zh ? '回收站' : 'Trash'}</span>
         <span className="weft-rail-end">{count > 0 && <span className="weft-rail-count">{count.toLocaleString()}</span>}</span>
       </button>
-      <div ref={zone} className="weft-trash-zone" data-testid="left-rail-trash-zone" data-takes={takes || undefined} data-over={over || undefined} aria-hidden={!takes}
+      <div ref={zone} className="weft-trash-zone" data-testid="left-rail-trash-zone" data-drop-trash data-takes={takes || undefined} data-over={over || undefined} aria-hidden={!takes}
         onDragEnter={hold} onDragOver={hold} onDragLeave={(e) => { if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setOver(false) }} onDrop={drop}>
         <TrashGlyph size={34} state={over ? 'open' : count > 0 ? 'full' : 'empty'} />
         <span>{over

@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -79,15 +80,62 @@ func TestFacetsKeepTheirFamiliesBesideTheTrashCount(t *testing.T) {
 	}
 }
 
+// A site is named by its address, not by the tag Weft writes for it, and a plain tag counts once although it can be
+// searched for in two ways.
 func TestSummaryNamesTheSitesThingsAreFrom(t *testing.T) {
 	h := newTrashHTTP(t)
-	if _, err := h.vault.Store().DB().Exec(`INSERT INTO asset_tags(asset_id,ns,value) VALUES(?,'site','github'),(?,'site','github'),(?,'lang','go')`, h.a1.ID, h.a2.ID, h.a2.ID); err != nil {
+	db := h.vault.Store().DB()
+	if _, err := db.Exec(`INSERT INTO asset_tags(asset_id,ns,value) VALUES(?,'site','github'),(?,'site','github'),(?,'lang','go'),(?,'tag','blue')`, h.a1.ID, h.a2.ID, h.a2.ID, h.a2.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE assets SET source_url=CASE id WHEN ? THEN 'https://www.github.com/a' ELSE 'https://github.com/b?x=1' END WHERE id IN (?,?)`, h.a1.ID, h.a1.ID, h.a2.ID); err != nil {
 		t.Fatal(err)
 	}
 	h.srv.Index().Hydrate(t.Context(), h.vault.Store())
 	s := h.summary("?collection_id=" + h.bronze.ID)
-	if len(s.Sites) != 1 || s.Sites[0].Value != "site:github" || s.Sites[0].Count != 2 || len(s.Tags) != 0 {
-		t.Fatalf("sites = %+v, tags = %+v", s.Sites, s.Tags)
+	if len(s.Sites) != 1 || s.Sites[0].Value != "github.com" || s.Sites[0].Count != 2 {
+		t.Fatalf("sites = %+v", s.Sites)
+	}
+	if len(s.Tags) != 1 || s.Tags[0].Value != "blue" || s.Tags[0].Count != 1 {
+		t.Fatalf("tags = %+v", s.Tags)
+	}
+}
+
+// What lies in a folder is known from the start, not only after somebody has touched a folder, and it stays right when a
+// single asset is read again.
+func TestFoldersAreKnownAfterAStart(t *testing.T) {
+	h := newTrashHTTP(t)
+	queries := []string{"q=has%3Afolder", "q=-has%3Afolder", "q=stage%3Aspark+-has%3Afolder", "deep=1&collection_id=" + h.objects.ID, "collection_id=" + h.bronze.ID}
+	ask := func() (out []int) {
+		for _, q := range queries {
+			out = append(out, h.hits(q))
+		}
+		return out
+	}
+	want := ask()
+	if want[0] == 0 || want[1] == 0 || want[0]+want[1] != int(h.facets().Total) {
+		t.Fatalf("in folders %d, in none %d, of %d", want[0], want[1], h.facets().Total)
+	}
+	h.srv.Index().Hydrate(t.Context(), h.vault.Store())
+	if got := ask(); !slices.Equal(got, want) {
+		t.Fatalf("after a start %v, before %v", got, want)
+	}
+	// One asset is edited, one leaves, and a new one takes the free place in the index.
+	h.call(http.MethodPatch, "/api/v1/vault/assets/"+h.a1.ID, map[string]any{"title": "renamed"}, http.StatusOK, nil)
+	if got := ask(); !slices.Equal(got, want) {
+		t.Fatalf("after an edit %v, before %v", got, want)
+	}
+	h.putIn(apitypes.TrashRequest{AssetIDs: []string{h.a1.ID}})
+	if got := h.hits("q=has%3Afolder"); got != want[0]-1 {
+		t.Fatalf("with one in the trash %d lie in folders, want %d", got, want[0]-1)
+	}
+	fresh, _, err := h.vault.IngestAsset(t.Context(), kernel.IngestAssetInput{Reader: strings.NewReader("a new note"), FilenameHint: "new.txt", Title: "new", SourceType: domain.SourceLocal})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.srv.Index().SyncAssetFromStore(t.Context(), h.vault.Store(), fresh.ID)
+	if got := h.hits("q=has%3Afolder"); got != want[0]-1 {
+		t.Fatalf("a new one took over the folder of the one that left: %d, want %d", got, want[0]-1)
 	}
 }
 

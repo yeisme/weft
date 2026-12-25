@@ -60,6 +60,11 @@ export function Popover({
     }
   }, [align, anchorRef, open, side, width])
 
+  // What is marked to be used first gets the focus, so that Enter answers the sheet and not what lies behind it.
+  useEffect(() => {
+    if (open) panel.current?.querySelector<HTMLElement>('[autofocus]')?.focus({ preventScroll: true })
+  }, [open])
+
   useEffect(() => {
     if (!open) return
     window.dispatchEvent(new CustomEvent('weft:close-popovers', { detail: { except: name } }))

@@ -42,6 +42,11 @@ export interface UndoStoreState {
   clear: () => void
 }
 
+/** Thrown by a step when nothing is left of what it changed. It leaves the list, or it would stand in the way of the ones before it. */
+export class StepGone extends Error {}
+
+const stays = (step: UndoEntry, err: unknown): UndoEntry[] => (err instanceof StepGone ? [] : [step])
+
 let undoSeq = 0
 
 function makeEntry(input: UndoEntryInput): UndoEntry {
@@ -112,7 +117,7 @@ export const useUndoStore = create<UndoStoreState>((set, get) => ({
       return target
     } catch (err) {
       set((s) => ({
-        past: [...s.past, target].slice(-MAX_UNDO_ENTRIES),
+        past: [...s.past, ...stays(target, err)].slice(-MAX_UNDO_ENTRIES),
         busy: false,
       }))
       throw err
@@ -136,7 +141,7 @@ export const useUndoStore = create<UndoStoreState>((set, get) => ({
       return target
     } catch (err) {
       set((s) => ({
-        future: [...s.future, target].slice(-MAX_UNDO_ENTRIES),
+        future: [...s.future, ...stays(target, err)].slice(-MAX_UNDO_ENTRIES),
         busy: false,
       }))
       throw err
@@ -153,7 +158,7 @@ export const useUndoStore = create<UndoStoreState>((set, get) => ({
       set((s) => ({ future: [...s.future, target].slice(-MAX_UNDO_ENTRIES), busy: false }))
       return target
     } catch (err) {
-      set((s) => ({ past: [...s.past, target].slice(-MAX_UNDO_ENTRIES), busy: false }))
+      set((s) => ({ past: [...s.past, ...stays(target, err)].slice(-MAX_UNDO_ENTRIES), busy: false }))
       throw err
     }
   },

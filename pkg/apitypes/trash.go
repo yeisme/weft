@@ -37,8 +37,8 @@ type TrashFolderDTO struct {
 	// ParentPath is where it goes back to, "" for the top level.
 	ParentPath string `json:"parent_path,omitempty"`
 	DeletedAt  string `json:"deleted_at"`
-	// ItemCount counts what is filed in it and its subfolders, wherever that is now. AssetCount counts only what went into
-	// the trash with it, FolderCount the subfolders.
+	// AssetCount and FolderCount count what went into the trash with it, at any depth below it. ItemCount counts the assets
+	// filed there that stayed in the library.
 	ItemCount         int      `json:"item_count"`
 	AssetCount        int      `json:"asset_count"`
 	FolderCount       int      `json:"folder_count"`
@@ -46,13 +46,23 @@ type TrashFolderDTO struct {
 	RetentionDaysLeft *int     `json:"retention_days_left,omitempty"`
 }
 
+// TrashStepDTO is a folder on the way to the one that is shown.
+type TrashStepDTO struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 // ListTrashResponse is returned by GET /api/v1/vault/trash. Things that went in with a folder are not listed one by one:
-// ?in=<folder id> lists the inside of that folder.
+// ?in=<folder id> lists what lies right inside that folder, which may itself lie in another one.
 type ListTrashResponse struct {
 	Items      []TrashAssetDTO  `json:"items"`
 	Folders    []TrashFolderDTO `json:"folders"` // all of them on the first page, none on later ones
 	Total      int              `json:"total"`   // entries in this list: items and folders, not only this page
 	NextCursor string           `json:"next_cursor,omitempty"`
+
+	// With ?in= only: the folder itself, and those above it, from the entry of the trash down.
+	Folder *TrashFolderDTO `json:"folder,omitempty"`
+	Trail  []TrashStepDTO  `json:"trail,omitempty"`
 
 	// About the whole trash, whatever part was asked for.
 	EntryCount    int   `json:"entry_count"` // what lies here on its own; the number beside the trash in Studio

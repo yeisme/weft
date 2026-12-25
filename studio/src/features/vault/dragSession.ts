@@ -10,6 +10,8 @@ export interface DragSession {
   folderIds: string[]
   /** The folder the assets are shown in. Dropping them on another one moves them. */
   from?: string
+  /** What to call it when it is one thing. */
+  name?: string
   /** Pinned folders and smart folders are dragged to put them in order, too. */
   smart?: boolean
 }

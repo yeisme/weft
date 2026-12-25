@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
+import { Fragment, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import { ChevronRight, Ellipsis } from 'lucide-react'
 import type { CollectionDTO } from '../../../api/types.gen'
 import { FolderGlyph } from '../../../components/icons/places'
@@ -133,7 +133,7 @@ export function FolderTree({ folders, activeId, readOnly, onOpen, onImport }: Fo
 
   const nameless = zh ? '未命名文件夹' : 'Untitled folder'
   const newRow = (parentId: string, depth: number) => editing && 'parentId' in editing && editing.parentId === parentId && (
-    <div key="new" className="weft-rail-row" data-editing="" style={{ '--depth': depth } as CSSProperties}>
+    <div className="weft-rail-row" data-editing="" style={{ '--depth': depth } as CSSProperties}>
       <span className="weft-rail-twist" aria-hidden="true" />
       <FolderGlyph />
       <FolderNameField value="" onDone={(name) => {
@@ -151,8 +151,8 @@ export function FolderTree({ folders, activeId, readOnly, onOpen, onImport }: Fo
         const over = drop.spot?.id === folder.id ? drop.spot.at : undefined
         const renaming = editing && 'id' in editing && editing.id === folder.id
         const count = folder.deep_count ?? line.node.recursiveCount
-        return [
-          <div key={folder.id} role="treeitem" tabIndex={folder.id === tabStop ? 0 : -1} aria-level={depth + 1} aria-selected={here || marked.includes(folder.id)}
+        return <Fragment key={folder.id}>
+          <div role="treeitem" tabIndex={folder.id === tabStop ? 0 : -1} aria-level={depth + 1} aria-selected={here || marked.includes(folder.id)}
             aria-expanded={children.length ? line.open : undefined} aria-current={here ? 'page' : undefined}
             data-testid={`left-rail-folder-${folder.id}`} data-folder-row={folder.id} data-drop-name={folder.name} data-marked={marked.includes(folder.id) || undefined} data-spot={over}
             data-lifted={(dragging?.kind === 'folders' && dragging.folderIds.includes(folder.id)) || undefined} data-editing={renaming || undefined}
@@ -181,10 +181,10 @@ export function FolderTree({ folders, activeId, readOnly, onOpen, onImport }: Fo
                 <button type="button" tabIndex={-1} className="weft-rail-more" aria-label={zh ? `「${folder.name}」的更多操作` : `More about “${folder.name}”`} aria-haspopup="menu" onClick={(e) => menuFor(e, folder)}><Ellipsis size={14} /></button>
               </span>
             )}
-          </div>,
-          // A new subfolder is named right below its parent, a new folder at the end of the list.
-          newRow(folder.id, depth + 1),
-        ]
+          </div>
+          {/* A new subfolder is named right below its parent, a new folder at the end of the list. */}
+          {newRow(folder.id, depth + 1)}
+        </Fragment>
       })}
       {newRow('', 0)}
       <ContextMenu open={menu.menu.open} x={menu.menu.x} y={menu.menu.y} items={items} onClose={menu.closeMenu} ariaLabel={zh ? '文件夹操作' : 'Folder actions'} testId="left-rail-context-menu" />

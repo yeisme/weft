@@ -10,6 +10,7 @@ import { FolderPocket } from '../folders/FolderPocket'
 import { ObjectStand } from '../objects/InspectorParts'
 import { formatName } from '../objects/objectFacts'
 import { Facts } from '../place/Facts'
+import { itemsSaid, wentAlong } from './trashWords'
 
 interface TrashPanelProps {
   items: TrashAssetDTO[]
@@ -39,12 +40,12 @@ export function TrashPanel({ items, folders, about, readOnly, onPutBack, onDestr
       <div className="weft-panel" data-testid="trash-panel">
         <div className="flex items-center gap-3"><TrashGlyph size={40} state={about?.entry_count ? 'full' : 'empty'} className="text-[var(--ink-2)]" /><h2 className="weft-panel-name">{zh ? '回收站' : 'Trash'}</h2></div>
         <Facts rows={[
-          [zh ? '素材' : 'Assets', (about?.asset_count ?? 0).toLocaleString()],
-          [zh ? '文件夹' : 'Folders', (about?.folder_count ?? 0).toLocaleString()],
-          [zh ? '清空可腾出' : 'Emptying frees', fileSize(about?.frees_bytes ?? 0)],
+          [zh ? '素材' : 'Assets', about?.asset_count ? about.asset_count.toLocaleString() : ''],
+          [zh ? '文件夹' : 'Folders', about?.folder_count ? about.folder_count.toLocaleString() : ''],
+          [zh ? '清空可腾出' : 'Emptying frees', about?.frees_bytes ? fileSize(about.frees_bytes) : ''],
           [zh ? '自动清除' : 'Cleared by itself', days ? (zh ? `${days} 天后` : `after ${days} days`) : zh ? '从不' : 'never'],
         ]} />
-        <p className="mt-3 text-[13px] leading-5 text-[var(--ink-3)]">{zh ? '拖到左侧的文件夹上，可以直接放回到那里。' : 'Drag something onto a folder on the left to put it back right there.'}</p>
+        {Boolean(about?.entry_count) && !readOnly && <p className="mt-3 text-[13px] leading-5 text-[var(--ink-3)]">{zh ? '拖到左侧的文件夹上，可以直接放回到那里。' : 'Drag something onto a folder on the left to put it back right there.'}</p>}
       </div>
     )
   }
@@ -69,10 +70,9 @@ export function TrashPanel({ items, folders, about, readOnly, onPutBack, onDestr
         {folder.note && <p className="mt-1 text-[13px] leading-5 text-[var(--ink-2)]">{folder.note}</p>}
         {ways}
         <Facts rows={[
-          [zh ? '放回到' : 'Goes back to', folder.parent_path || (zh ? '最外层' : 'the top level')],
-          [zh ? '里面的素材' : 'Filed in it', String(folder.item_count)],
-          [zh ? '一起移走的素材' : 'Assets that went along', folder.asset_count ? String(folder.asset_count) : ''],
-          [zh ? '一起移走的子文件夹' : 'Folders that went along', folder.folder_count ? String(folder.folder_count) : ''],
+          [zh ? '原来在' : 'Was in', folder.parent_path || (zh ? '最外层' : 'the top level')],
+          [zh ? '一起移走' : 'Went along', wentAlong(folder, zh) || (zh ? '没有' : 'nothing')],
+          [zh ? '留在库里' : 'Stayed', folder.item_count ? itemsSaid(folder.item_count, zh) : ''],
           [zh ? '移走时间' : 'Thrown away', stamp(folder.deleted_at)],
           [zh ? '自动清除' : 'Cleared', left(folder.retention_days_left)],
         ]} />

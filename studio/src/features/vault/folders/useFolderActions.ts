@@ -9,7 +9,8 @@ import type { CollectionDTO, ListCollectionsResponse, UpdateCollectionRequest } 
 import { useI18n } from '../../../i18n'
 import { queryKeys } from '../../../state/queryClient'
 import { useUIStore } from '../../../state/ui'
-import { useUndoStore, type UndoEntryInput } from '../../../state/undoStore'
+import { StepGone, useUndoStore, type UndoEntryInput } from '../../../state/undoStore'
+import { undoTrouble } from '../../../state/undoTrouble'
 import { moved, pinned, topmost } from './folderOrder'
 import { useFolderTree } from './folderStore'
 
@@ -26,15 +27,16 @@ const remember = (step: UndoEntryInput) => useUndoStore.getState().push({ scope:
 /** One step that the server can take back and do again. Gives the button that takes it back. */
 export function rememberChange(qc: QueryClient, zh: boolean, label: string, changeId: string | undefined, assetIds: readonly string[] = []) {
   if (!changeId) return
-  const id = remember({
-    label, serverChangeId: changeId,
-    undo: async () => { await undoChange(changeId); refreshFolders(qc, assetIds) },
-    redo: async () => { await redoChange(changeId); refreshFolders(qc, assetIds) },
-  })
+  const step = (run: typeof undoChange | typeof redoChange) => async () => {
+    const res = await run(changeId)
+    refreshFolders(qc, assetIds)
+    if (res?.restored_count === 0) throw new StepGone(zh ? '没有可以恢复的：之后被永久删除，或者又改过了' : 'Nothing is left to bring back: it was deleted for good or changed since')
+  }
+  const id = remember({ label, serverChangeId: changeId, undo: step(undoChange), redo: step(redoChange) })
   return {
     label: zh ? '撤销' : 'Undo',
     run: () => void useUndoStore.getState().undoStep(id).catch((err: unknown) =>
-      useUIStore.getState().pushToast({ tone: 'error', ...formatActionError(err, zh ? '没能撤销' : 'Could not undo that') })),
+      useUIStore.getState().pushToast(undoTrouble(err, zh ? '没能撤销' : 'Could not undo that'))),
   }
 }
 

@@ -7,6 +7,7 @@ import { useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore, type QuickCreateActionId } from '../state/ui'
 import { installUndoEventBridge, useUndoStore } from '../state/undoStore'
+import { undoTrouble } from '../state/undoTrouble'
 
 type AltShortcutAction = Extract<QuickCreateActionId, 'menu' | 'task' | 'topic' | 'url' | 'project'>
 
@@ -76,7 +77,7 @@ export function useGlobalUndoRedo({
         const undone = await stack.undo()
         if (undone) pushToast({ tone: 'success', title: t('undo.undidToast', { label: undone.label }) })
       } catch (err) {
-        pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
+        pushToast(undoTrouble(err, t('common.actionFailed')))
       }
       return
     }
@@ -111,7 +112,7 @@ export function useGlobalUndoRedo({
       const redone = await stack.redo()
       if (redone) pushToast({ tone: 'success', title: t('undo.redidToast', { label: redone.label }) })
     } catch (err) {
-      pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
+      pushToast(undoTrouble(err, t('common.actionFailed')))
     }
   }, [daemonReadonly, pushToast, t])
 

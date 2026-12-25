@@ -1,15 +1,19 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { listTrash, trashQueryKeys } from '../../../api/endpoints/trash'
+import { listCollections } from '../../../api/endpoints/vault'
+import { buildLibraryUrl } from '../../../app/router'
 import { TrashGlyph } from '../../../components/icons/places'
 import { Button } from '../../../components/ui/Button'
 import { Modal } from '../../../components/ui/Modal'
 import { Popover } from '../../../components/ui/Popover'
 import { useI18n } from '../../../i18n'
+import { queryKeys } from '../../../state/queryClient'
 import { fileSize } from '../FileCard'
 import { useDestroyQuestion } from './useEmptyTrash'
 import { useTrash } from './useTrash'
-import { useTrashQuestion } from './useTrashFolders'
+import { keepPlace, useTrashQuestion } from './useTrashFolders'
 import './trash.css'
 
 /** A folder with assets in it was thrown away: do they go along? */
@@ -21,9 +25,10 @@ function FolderQuestion() {
   if (!asking) return null
   const { folders } = asking
   const close = () => useTrashQuestion.setState({ asking: null })
-  const go = (withAssets: boolean) => {
+  const go = async (withAssets: boolean) => {
+    const back = keepPlace(asking.near)
     close()
-    void trash.put({ folder_ids: folders.map((c) => c.id), with_assets: withAssets || undefined }, !withAssets && folders.length === 1 ? folders[0].name : undefined)
+    if (await trash.put({ folder_ids: folders.map((c) => c.id), with_assets: withAssets || undefined }, folders.length === 1 ? folders[0].name : undefined)) back()
   }
   // A folder that goes along inside another one is counted there. Smart folders hold nothing themselves.
   const count = folders.filter((c) => c.kind !== 'smart' && !folders.some((other) => other.id === c.parent_id)).reduce((sum, c) => sum + (c.deep_count ?? c.item_count), 0)
@@ -36,8 +41,8 @@ function FolderQuestion() {
       </h3>
       <p className="mt-1 text-[13px] leading-5 text-[var(--ink-2)]">{zh ? '同时在别的文件夹里的素材总会留下。两种都能从回收站放回来。' : 'Items that are in another folder too always stay. Both can be put back from the trash.'}</p>
       <div className="mt-3 flex flex-col gap-1.5">
-        <Button autoFocus variant="primary" size="sm" onClick={() => go(false)}>{zh ? '只移走文件夹，素材留在库里' : 'Only the folder, keep the items'}</Button>
-        <Button variant="secondary" size="sm" onClick={() => go(true)}>{zh ? '连同素材一起移走' : 'The items as well'}</Button>
+        <Button autoFocus variant="primary" size="sm" onClick={() => void go(false)}>{zh ? '只移走文件夹，素材留在库里' : 'Only the folder, keep the items'}</Button>
+        <Button variant="secondary" size="sm" onClick={() => void go(true)}>{zh ? '连同素材一起移走' : 'The items as well'}</Button>
       </div>
     </Popover>
   )
@@ -58,27 +63,47 @@ function DestroyQuestion() {
     close()
     void trash.destroy(all ? { all: true, before } : { asset_ids: asking.assetIds, folder_ids: asking.folderIds })
   }
+  const title = all
+    ? zh ? '清空回收站？' : 'Empty the trash?'
+    : asking.name ? (zh ? `永久删除「${asking.name}」？` : `Delete “${asking.name}” for good?`) : zh ? `永久删除这 ${count} 项？` : `Delete these ${count} items for good?`
+  const frees = all && data?.frees_bytes ? fileSize(data.frees_bytes) : ''
   return (
-    <Modal open onClose={close} title={all ? (zh ? '清空回收站？' : 'Empty the trash?') : zh ? '永久删除？' : 'Delete for good?'} widthClass="max-w-[400px]">
-      <div className="flex gap-4" data-testid="trash-destroy-question">
-        <TrashGlyph size={44} state="full" className="mt-0.5 text-[var(--ink-3)]" />
-        <div className="min-w-0 text-[14px] leading-[22px] text-[var(--ink-2)]">
-          <p>
-            {all
-              ? zh ? `${count.toLocaleString()} 项会永久删除${data?.frees_bytes ? `，腾出 ${fileSize(data.frees_bytes)}` : ''}。` : `${count.toLocaleString()} item${count === 1 ? '' : 's'} will be deleted for good${data?.frees_bytes ? `, freeing ${fileSize(data.frees_bytes)}` : ''}.`
-              : asking.name ? (zh ? `「${asking.name}」会永久删除。` : `“${asking.name}” will be deleted for good.`) : zh ? `选中的 ${count} 项会永久删除。` : `The ${count} selected items will be deleted for good.`}
-          </p>
-          <p className="mt-1 text-[var(--ink-3)]">{zh ? '这一步不能撤销。' : 'This cannot be undone.'}</p>
+    <Modal open question onClose={close} title={title} widthClass="max-w-[300px]">
+      <div className="flex flex-col items-center text-center" data-testid="trash-destroy-question">
+        <TrashGlyph size={52} state="full" className="text-[var(--ink-2)]" style={{ '--ground': 'var(--bg-elevated)' } as React.CSSProperties} />
+        <p className="mt-3 text-[15px] leading-[22px] font-semibold text-balance text-[var(--ink)]" aria-hidden="true">{title}</p>
+        <p className="mt-1 text-[13px] leading-5 text-pretty text-[var(--ink-2)]">
+          {all && (zh ? `${count.toLocaleString()} 项会永久删除${frees ? `，腾出 ${frees}` : ''}。` : `${count.toLocaleString()} item${count === 1 ? '' : 's'} will be deleted for good${frees ? `, freeing ${frees}` : ''}. `)}
+          {zh ? '这一步不能撤销。' : 'This cannot be undone.'}
+        </p>
+        <div className="mt-4 grid w-full grid-cols-2 gap-2">
+          <Button variant="secondary" size="sm" autoFocus onClick={close}>{zh ? '取消' : 'Cancel'}</Button>
+          <Button variant="danger" size="sm" data-testid="trash-destroy-confirm" disabled={count === 0 || (all && !before)} onClick={go}>{all ? (zh ? '清空' : 'Empty') : zh ? '永久删除' : 'Delete'}</Button>
         </div>
-      </div>
-      <div className="mt-5 flex justify-end gap-2">
-        <Button variant="secondary" size="sm" autoFocus onClick={close}>{zh ? '取消' : 'Cancel'}</Button>
-        <Button variant="danger" size="sm" data-testid="trash-destroy-confirm" disabled={count === 0 || (all && !before)} onClick={go}>{all ? (zh ? '清空' : 'Empty') : zh ? '永久删除' : 'Delete'}</Button>
       </div>
     </Modal>
   )
 }
 
+/** The folder on screen was thrown away, here or by somebody else. The one above it is shown instead. */
+function LeaveLostFolder() {
+  const { pathname, search } = useLocation()
+  const navigate = useNavigate()
+  const id = pathname === '/library' || pathname === '/' ? new URLSearchParams(search).get('folder') ?? undefined : undefined
+  const { data } = useQuery({ queryKey: queryKeys.vaultCollectionsAll, queryFn: ({ signal }) => listCollections(undefined, signal), staleTime: 20_000, enabled: Boolean(id) })
+  const seen = useRef<{ id: string; above: string } | null>(null)
+  useEffect(() => {
+    if (!id || !data) return
+    const here = data.items.find((c) => c.id === id)
+    if (here) { seen.current = { id, above: here.parent_id ?? '' }; return }
+    if (seen.current?.id !== id) return
+    const { above } = seen.current
+    seen.current = null
+    navigate(buildLibraryUrl({ folder: data.items.some((c) => c.id === above) ? above : undefined }), { replace: true })
+  }, [data, id, navigate])
+  return null
+}
+
 export function TrashQuestions() {
-  return <><FolderQuestion /><DestroyQuestion /></>
+  return <><FolderQuestion /><DestroyQuestion /><LeaveLostFolder /></>
 }

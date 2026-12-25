@@ -9,6 +9,7 @@ import { ago } from '../../i18n/ago'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { useUndoStore, type UndoEntry } from '../../state/undoStore'
+import { undoTrouble } from '../../state/undoTrouble'
 import { TrashGlyph } from '../icons/places'
 import { Popover } from './Popover'
 import { ServerChanges } from './ServerChanges'
@@ -37,8 +38,8 @@ export function UndoHistoryPopover() {
       const entry = await run()
       if (entry) pushToast({ tone: 'success', title: t(way === 'past' ? 'undo.undidToast' : 'undo.redidToast', { label: entry.label }) })
       return true
-    } catch {
-      pushToast({ tone: 'error', title: t('common.actionFailed') })
+    } catch (err) {
+      pushToast(undoTrouble(err, t('common.actionFailed')))
       return false
     }
   }

@@ -30,7 +30,7 @@ type assetDoc struct {
 	active                                            bool
 	asset                                             domain.Asset
 	titleLower, noteLower, summaryLower, excerptLower string
-	urlLower, fullLower, mediaKind, ext, aspect       string
+	urlLower, fullLower, mediaKind, ext, aspect, host string
 	size, createdUnix, updatedUnix, lastUsedUnix      int64
 	paletteRGB                                        []rgb
 	colorBuckets                                      []uint8
@@ -457,6 +457,7 @@ func (e *Engine) upsertAssetLocked(a domain.Asset) {
 	}
 	for _, cid := range a.CollectionIDs {
 		e.setMapBit(e.byCollection, cid, ord)
+		e.hasFolder.set(ord)
 	}
 	for _, pid := range a.ProjectIDs {
 		e.setMapBit(e.byProject, pid, ord)
@@ -489,7 +490,7 @@ func (e *Engine) removeDocLocked(ord uint32) {
 			bs.clear(ord)
 		}
 	}
-	for _, bs := range []*bitset{e.allActive, e.isRestricted, e.isUserPrivate, e.hasTag, e.hasText, e.hasPreview, e.hasNote, e.hasURL, e.hasSummary} {
+	for _, bs := range []*bitset{e.allActive, e.isRestricted, e.isUserPrivate, e.hasTag, e.hasText, e.hasPreview, e.hasNote, e.hasURL, e.hasSummary, e.hasFolder} {
 		bs.clear(ord)
 	}
 	clr(e.byStage, string(a.Stage))
@@ -721,144 +722,6 @@ func (e *Engine) Search(req SearchRequest) SearchResult {
 		Items: items, Total: total, NextCursor: nextCursor,
 		QueryMS: float64(elapsed.Microseconds()) / 1000.0, ParsedTokens: parsedTokens,
 	}
-}
-
-// Summarize answers what lies in the place a request describes, from the same reading of the request as Search. It
-// walks the whole result once, so it does not page.
-func (e *Engine) Summarize(req SearchRequest) apitypes.PlaceSummaryResponse {
-	start := time.Now()
-	e.ensureOrders()
-	e.mu.RLock()
-	defer e.mu.RUnlock()
-	words := len(e.allActive.words)
-	res := e.filterLocked(req, words)
-	out := apitypes.PlaceSummaryResponse{Kinds: []apitypes.PlaceShareDTO{}, Formats: []apitypes.PlaceShareDTO{}, Tags: []apitypes.FacetBucketDTO{}, Sites: []apitypes.FacetBucketDTO{}, Colors: []string{}, PreviewAssetIDs: []string{}}
-	kindCount, kindSize, formatCount, formatSize := map[string]int{}, map[string]int64{}, map[string]int{}, map[string]int64{}
-	tagCount, siteCount, colorCount := map[string]int{}, map[string]int{}, map[string]int{}
-	var previews []uint32
-	setIf := func(dst **time.Time, unix int64, keepOlder bool) {
-		if unix == 0 {
-			return
-		}
-		if *dst == nil || (keepOlder && unix < (*dst).Unix()) || (!keepOlder && unix > (*dst).Unix()) {
-			t := time.Unix(unix, 0).UTC()
-			*dst = &t
-		}
-	}
-	res.forEach(func(ord uint32) {
-		d := &e.docs[ord]
-		out.Total++
-		out.SizeBytes += d.size
-		kind := d.mediaKind
-		if kind == "" {
-			kind = "document"
-		}
-		kindCount[kind], kindSize[kind] = kindCount[kind]+1, kindSize[kind]+d.size
-		if d.ext != "" {
-			formatCount[d.ext], formatSize[d.ext] = formatCount[d.ext]+1, formatSize[d.ext]+d.size
-		}
-		for _, k := range d.tagKeys {
-			// The site is one of the tags Weft writes itself, and the only one of them that a place is asked about.
-			if strings.HasPrefix(k, "site:") {
-				siteCount[k]++
-				continue
-			}
-			if !domain.IsSelfWrittenTagKey(k) {
-				tagCount[k]++
-			}
-		}
-		if len(d.tagKeys) == 0 {
-			out.Untagged++
-		}
-		if b := d.asset.Blob; b != nil {
-			for _, hx := range b.Palette {
-				if norm := strings.ToUpper(strings.TrimSpace(hx)); len(norm) == 7 && norm[0] == '#' {
-					colorCount[norm]++
-				}
-			}
-		}
-		setIf(&out.OldestAt, d.createdUnix, true)
-		setIf(&out.NewestAt, d.createdUnix, false)
-		setIf(&out.ChangedAt, d.updatedUnix, false)
-		if d.asset.Blob != nil && cas.HasPicture(d.asset.Blob) {
-			previews = append(previews, ord)
-		}
-	})
-	out.Colors = topKeys(colorCount, 8)
-	out.Kinds = topShares(kindCount, kindSize, 0)
-	out.Formats = topShares(formatCount, formatSize, 8)
-	out.Tags = topBuckets(tagCount, 12)
-	out.Sites = topBuckets(siteCount, 6)
-	// Up to six that have a picture, newest first.
-	sort.Slice(previews, func(i, j int) bool {
-		a, b := &e.docs[previews[i]], &e.docs[previews[j]]
-		if a.createdUnix != b.createdUnix {
-			return a.createdUnix > b.createdUnix
-		}
-		return a.asset.ID > b.asset.ID
-	})
-	for _, ord := range previews {
-		if len(out.PreviewAssetIDs) == 6 {
-			break
-		}
-		out.PreviewAssetIDs = append(out.PreviewAssetIDs, e.docs[ord].asset.ID)
-	}
-	elapsed := time.Since(start)
-	e.lastQueryNS.Store(elapsed.Nanoseconds())
-	return out
-}
-
-// topShares sorts by count, largest first, and cuts at limit (all when limit is 0).
-func topShares(count map[string]int, size map[string]int64, limit int) []apitypes.PlaceShareDTO {
-	out := make([]apitypes.PlaceShareDTO, 0, len(count))
-	for k, n := range count {
-		out = append(out, apitypes.PlaceShareDTO{Value: k, Count: n, SizeBytes: size[k]})
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Count != out[j].Count {
-			return out[i].Count > out[j].Count
-		}
-		return out[i].Value < out[j].Value
-	})
-	if limit > 0 && len(out) > limit {
-		out = out[:limit]
-	}
-	return out
-}
-
-// topKeys names the most frequent keys, ties by name.
-func topKeys(count map[string]int, limit int) []string {
-	list := make([]string, 0, len(count))
-	for k := range count {
-		list = append(list, k)
-	}
-	sort.Slice(list, func(i, j int) bool {
-		if count[list[i]] != count[list[j]] {
-			return count[list[i]] > count[list[j]]
-		}
-		return list[i] < list[j]
-	})
-	if len(list) > limit {
-		list = list[:limit]
-	}
-	return list
-}
-
-func topBuckets(count map[string]int, limit int) []apitypes.FacetBucketDTO {
-	out := make([]apitypes.FacetBucketDTO, 0, len(count))
-	for k, n := range count {
-		out = append(out, apitypes.FacetBucketDTO{Value: k, Count: n})
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Count != out[j].Count {
-			return out[i].Count > out[j].Count
-		}
-		return out[i].Value < out[j].Value
-	})
-	if len(out) > limit {
-		out = out[:limit]
-	}
-	return out
 }
 
 func (e *Engine) EvalCount(queryExpr string) int {
@@ -1153,7 +1016,7 @@ func buildAssetDoc(a domain.Asset) assetDoc {
 		active: true, asset: a, mediaKind: "document",
 		titleLower: strings.ToLower(a.Title), noteLower: strings.ToLower(a.Note),
 		summaryLower: strings.ToLower(a.Summary), excerptLower: strings.ToLower(a.Excerpt),
-		urlLower: strings.ToLower(a.SourceURL), createdUnix: a.CreatedAt.Unix(), updatedUnix: a.UpdatedAt.Unix(),
+		urlLower: strings.ToLower(a.SourceURL), host: siteOf(a.SourceURL), createdUnix: a.CreatedAt.Unix(), updatedUnix: a.UpdatedAt.Unix(),
 	}
 	if a.LastUsedAt != nil {
 		doc.lastUsedUnix = a.LastUsedAt.Unix()

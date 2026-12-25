@@ -18,12 +18,17 @@ const MAX_VISIBLE_CARDS = 3
 
 /** Folders carry their name, so that the words at the pointer can say what letting go will do. */
 const FOLDER = '[data-drop-name]'
+const TRASH = '[data-drop-trash]'
 const OTHERS = '[data-drop-active="true"], [data-testid="floating-agent-bar"], [data-testid="agent-thread-view"], [data-testid="spatial-canvas"]'
 
-/** The folder under the pointer, `''` for another place that takes things, `null` for nowhere. */
-function landing(target: EventTarget | null): string | null {
+type Landing = { folder?: string; trash?: boolean } | null
+
+/** Where the pointer is: over a folder, over the trash, over another place that takes things (`{}`), or nowhere. */
+function landing(target: EventTarget | null): Landing {
   if (!(target instanceof Element)) return null
-  return target.closest<HTMLElement>(FOLDER)?.dataset.dropName ?? (target.closest(OTHERS) ? '' : null)
+  if (target.closest(TRASH)) return { trash: true }
+  const folder = target.closest<HTMLElement>(FOLDER)?.dataset.dropName
+  return folder ? { folder } : target.closest(OTHERS) ? {} : null
 }
 
 function PaperCardThumb({
@@ -60,7 +65,7 @@ export function PaperDragOverlay() {
   const zh = useI18n().locale === 'zh-CN'
   const storeReducedMotion = useUIStore((s) => s.reducedMotion)
   const [session, setSession] = useState<PaperDragSession | null>(null)
-  const [over, setOver] = useState<string | null>(null)
+  const [over, setOver] = useState<Landing>(null)
   const [both, setBoth] = useState(false)
   const [failedThumbs, setFailedThumbs] = useState<Record<string, true>>({})
   const rootRef = useRef<HTMLDivElement>(null)
@@ -92,7 +97,10 @@ export function PaperDragOverlay() {
     node.style.setProperty('--paper-lag-y', `${Math.round(sample.lagY * 10) / 10}px`)
   }, [])
 
-  const handlePointerTarget = useCallback((target: EventTarget | null) => setOver(landing(target)), [])
+  const handlePointerTarget = useCallback((target: EventTarget | null) => setOver((was) => {
+    const now = landing(target)
+    return was?.folder === now?.folder && was?.trash === now?.trash && Boolean(was) === Boolean(now) ? was : now
+  }), [])
   // ⌥ can be pressed at any moment while something is in the air.
   useEffect(() => {
     if (!session) return
@@ -114,9 +122,12 @@ export function PaperDragOverlay() {
 
   const totalCount = session.assets.length
   const visibleCards = session.assets.slice(0, MAX_VISIBLE_CARDS)
-  const overTarget = session.overTarget || over !== null
-  const leaves = Boolean(dragNow()?.from) && !both
-  const words = over ? (zh ? `${leaves ? '移到' : '放进'}「${over}」` : `${leaves ? 'Move to' : 'Add to'} “${over}”`) : gc('paperDrag.dropReady')
+  const trash = Boolean(over?.trash)
+  const overTarget = !trash && (session.overTarget || over !== null)
+  const now = dragNow()
+  const leaves = Boolean(now?.from) && !both
+  const verb = now?.kind === 'trashed' ? ['放回到', 'Put back into'] : leaves ? ['移到', 'Move to'] : ['放进', 'Add to']
+  const words = over?.folder ? (zh ? `${verb[0]}「${over.folder}」` : `${verb[1]} “${over.folder}”`) : gc('paperDrag.dropReady')
   const ariaLabel =
     totalCount === 1
       ? gc('paperDrag.draggingOne')
@@ -129,6 +140,7 @@ export function PaperDragOverlay() {
       aria-label={ariaLabel}
       data-testid="paper-drag-overlay"
       data-over-target={overTarget ? 'true' : undefined}
+      data-over-trash={trash || undefined}
       data-reduced-motion={reducedMotion ? 'true' : undefined}
       style={
         {
@@ -160,11 +172,11 @@ export function PaperDragOverlay() {
           )
         })}
 
-        {(totalCount > 1 || !overTarget) && <span data-testid="paper-drag-count" className="weft-stack-drag-count">{totalCount}</span>}
-        {overTarget && (
-          <span data-testid="paper-drag-drop-ready" className="weft-stack-drag-words">{words}{over && dragNow()?.from && !both && <small>{zh ? '⌥ 两边都留' : '⌥ keeps both'}</small>}</span>
-        )}
+        {totalCount > 1 && <span data-testid="paper-drag-count" className="weft-stack-drag-count">{totalCount}</span>}
       </div>
+      {overTarget && (
+        <span data-testid="paper-drag-drop-ready" className="weft-stack-drag-words">{words}{over?.folder && leaves && <small>{zh ? '⌥ 两边都留' : '⌥ keeps both'}</small>}</span>
+      )}
     </div>
   )
 

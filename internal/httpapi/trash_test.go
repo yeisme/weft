@@ -179,6 +179,8 @@ func (h *trashHTTP) putIn(body apitypes.TrashRequest) apitypes.TrashResponse {
 	h.t.Helper()
 	var res apitypes.TrashResponse
 	h.call(http.MethodPost, "/api/v1/vault/trash", body, http.StatusOK, &res)
+	// Times are kept to the millisecond, and the newest comes first. Nobody throws two things away within one.
+	time.Sleep(2 * time.Millisecond)
 	return res
 }
 
@@ -328,9 +330,13 @@ func TestTrashTableRowsOverHTTP(t *testing.T) {
 	if list.AssetCount != 3 || list.FolderCount != 3 || list.FreesBytes != h.a1.Blob.Size+h.a2.Blob.Size+h.a5.Blob.Size {
 		t.Fatalf("whole trash = %+v", list)
 	}
-	inside := h.trashList("?in=" + h.objects.ID)
-	if inside.Total != 3 || len(inside.Folders) != 1 || len(inside.Items) != 2 || inside.EntryCount != 3 {
+	// Right inside Objects lies only Bronze; the two assets are one step further in.
+	if inside := h.trashList("?in=" + h.objects.ID); inside.Total != 1 || len(inside.Folders) != 1 || inside.Folders[0].AssetCount != 2 || len(inside.Items) != 0 || inside.EntryCount != 3 {
 		t.Fatalf("inside objects = %+v", inside)
+	}
+	inside := h.trashList("?in=" + h.bronze.ID)
+	if inside.Total != 2 || len(inside.Folders) != 0 || len(inside.Items) != 2 || inside.EntryCount != 3 {
+		t.Fatalf("inside bronze = %+v", inside)
 	}
 	for _, it := range inside.Items {
 		if len(it.From) == 0 || it.From[0].Live || it.Asset.ID != it.ID || it.Asset.ContentURL == "" {

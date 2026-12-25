@@ -9,20 +9,7 @@ import { useI18n } from '../../i18n'
 import { ago } from '../../i18n/ago'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
-
-/** The server writes its log in English. A folder name is everything after the prefix: it may hold spaces, quotes or the word "folder". */
-function inChinese(summary: string): string {
-  for (const [pattern, words] of [
-    [/^Deleted smart folder (.*)$/s, '删除智能文件夹「$1」'], [/^Deleted folder (.*)$/s, '删除文件夹「$1」'],
-    [/^Moved folder (.*) to the trash$/s, '把文件夹「$1」移到回收站'], [/^Moved (\d+) items? to the trash$/s, '把 $1 项移到回收站'],
-    [/^Put back folder (.*)$/s, '放回文件夹「$1」'], [/^Put back (\d+) items?$/s, '放回 $1 项'],
-    [/^Moved (\d+) folders?$/s, '移动 $1 个文件夹'], [/^Moved folder (.*)$/s, '移动文件夹「$1」'],
-    [/^Deleted\s+(\d+)\s+assets?$/i, '把 $1 个素材移到回收站'], [/^Updated\s+(\d+)\s+assets?$/i, '修改 $1 个素材'], [/^Tagged\s+(\d+)\s+assets?$/i, '给 $1 个素材加标签'],
-  ] as const) {
-    if (pattern.test(summary.trim())) return summary.trim().replace(pattern, words)
-  }
-  return summary
-}
+import { sayActor, sayChange } from './changeWords'
 
 export function invalidateLibraryQueries(qc: QueryClient): void {
   refreshFolders(qc)
@@ -44,7 +31,8 @@ export function ServerChanges({ readOnly, hiddenIds }: { readOnly: boolean; hidd
     try {
       const res = item.undone ? await redoChange(item.id) : await undoChange(item.id)
       invalidateLibraryQueries(qc)
-      pushToast({ tone: 'success', title: t(item.undone ? 'undo.serverRedoneToast' : 'undo.serverUndoneToast', { count: res.restored_count }) })
+      if (res.restored_count === 0) pushToast({ tone: 'info', title: t('undo.serverNothingLeft') })
+      else pushToast({ tone: 'success', title: t(item.undone ? 'undo.redidToast' : 'undo.undidToast', { label: sayChange(item.summary, zh) }) })
     } catch {
       pushToast({ tone: 'error', title: t('common.actionFailed') })
     } finally {
@@ -59,8 +47,8 @@ export function ServerChanges({ readOnly, hiddenIds }: { readOnly: boolean; hidd
       {items.map((item) => (
         <div key={item.id} data-testid={`undo-server-item-${item.id}`} className="weft-history-row" data-undone={item.undone || undefined}>
           <span className="min-w-0 flex-1">
-            <b>{zh ? inChinese(item.summary) : item.summary}</b>
-            <small>{[item.actor === 'user' ? (zh ? '你' : 'You') : item.actor, ago(item.created_at, zh)].filter(Boolean).join(' · ')}</small>
+            <b>{sayChange(item.summary, zh)}</b>
+            <small>{[sayActor(item.actor, zh), ago(item.created_at, zh)].filter(Boolean).join(' · ')}</small>
           </span>
           <button type="button" className="weft-icon-btn" data-size="sm" disabled={readOnly || busy !== null} data-testid={`undo-server-${item.undone ? 'redo' : 'undo'}-${item.id}`}
             aria-label={item.undone ? t('undo.redo') : t('undo.undo')} title={item.undone ? t('undo.redo') : t('undo.undo')} onClick={() => void toggle(item)}>

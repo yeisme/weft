@@ -605,6 +605,11 @@ func (s *Store) RestoreTrash(ctx context.Context, spec RestoreSpec) (RestoreResu
 			if err != nil {
 				return err
 			}
+			// Everything that went with it, or, for a folder inside another one, the branch that starts here.
+			part, err := trashPartTx(ctx, conn, fid)
+			if err != nil {
+				return err
+			}
 			parent := st.ParentID
 			if into != "" {
 				parent = into
@@ -615,12 +620,8 @@ func (s *Store) RestoreTrash(ctx context.Context, spec RestoreSpec) (RestoreResu
 				return err
 			}
 			res.RestoredFolders = append(res.RestoredFolders, fid)
-			// The subfolders that went with it stay where they were, under folders that are coming back too.
-			subs, err := loadStringCol(ctx, conn, `SELECT id FROM collections WHERE trash_root=? AND id!=? AND deleted_at!=''`, fid, fid)
-			if err != nil {
-				return err
-			}
-			for _, sid := range subs {
+			// The folders below it stay where they were, under folders that are coming back too.
+			for _, sid := range part.Folders[1:] {
 				sname, _, sst, err := folderRowTx(ctx, conn, sid)
 				if err != nil {
 					return err
@@ -630,12 +631,7 @@ func (s *Store) RestoreTrash(ctx context.Context, spec RestoreSpec) (RestoreResu
 				}
 				res.RestoredFolders = append(res.RestoredFolders, sid)
 			}
-			// The assets that went with it.
-			withAssets, err := loadStringCol(ctx, conn, `SELECT id FROM assets WHERE trash_root=? AND deleted_at IS NOT NULL ORDER BY id`, fid)
-			if err != nil {
-				return err
-			}
-			for _, aid := range withAssets {
+			for _, aid := range part.Assets {
 				if seenAsset[aid] {
 					continue
 				}
@@ -765,7 +761,20 @@ func applyTrashPayloadTx(ctx context.Context, conn *sql.Conn, payload string, un
 	}
 	var touched []string
 	toTrash := []string{}
-	for _, row := range p.Rows {
+	// A folder that leads a group goes first, so that the rest finds it in the trash.
+	rows := make([]trashRow, 0, len(p.Rows))
+	for _, first := range []bool{true, false} {
+		for _, row := range p.Rows {
+			want := row.Before
+			if !undo {
+				want = row.After
+			}
+			if (want.DeletedAt != "" && want.TrashRoot == row.ID) == first {
+				rows = append(rows, row)
+			}
+		}
+	}
+	for _, row := range rows {
 		want, expect := row.Before, row.After
 		if !undo {
 			want, expect = row.After, row.Before
@@ -783,8 +792,13 @@ func applyTrashPayloadTx(ctx context.Context, conn *sql.Conn, payload string, un
 		if err != nil {
 			return nil, err
 		}
-		if current != expect {
+		if current.TrashRoot = expect.TrashRoot; current != expect {
 			continue // somebody has done something else with it since
+		}
+		if want.DeletedAt != "" {
+			if want.TrashRoot, err = trashPlaceTx(ctx, conn, row, want); err != nil {
+				return nil, err
+			}
 		}
 		if row.Kind == "folder" {
 			parent := want.ParentID
@@ -922,8 +936,8 @@ func (s *Store) ListTrash(ctx context.Context, in string, limit int, cursor stri
 func listTrashInTx(ctx context.Context, q dbExecQuerier, folderID string, offset, limit int) (apitypes.ListTrashResponse, []domain.Asset, error) {
 	autoClear := trashAutoClearDaysTx(ctx, q)
 	resp := apitypes.ListTrashResponse{Items: []apitypes.TrashAssetDTO{}, Folders: []apitypes.TrashFolderDTO{}, AutoClearDays: autoClear}
-	var deleted string
-	if err := q.QueryRowContext(ctx, `SELECT deleted_at FROM collections WHERE id=?`, folderID).Scan(&deleted); err != nil {
+	var deleted, root string
+	if err := q.QueryRowContext(ctx, `SELECT deleted_at,trash_root FROM collections WHERE id=?`, folderID).Scan(&deleted, &root); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return resp, nil, domain.NewError(domain.ErrNotFound, "folder not found in the trash")
 		}
@@ -932,12 +946,19 @@ func listTrashInTx(ctx context.Context, q dbExecQuerier, folderID string, offset
 	if deleted == "" {
 		return resp, nil, domain.NewError(domain.ErrNotFound, "folder is not in the trash")
 	}
-	ids, err := loadStringCol(ctx, q, `SELECT id FROM assets WHERE trash_root=? AND deleted_at IS NOT NULL ORDER BY deleted_at DESC,id DESC`, folderID)
+	if root == "" {
+		root = folderID
+	}
+	subs, ids, err := trashInside(ctx, q, folderID, root)
 	if err != nil {
 		return resp, nil, err
 	}
-	subs, err := loadStringCol(ctx, q, `SELECT id FROM collections WHERE trash_root=? AND id!=? AND deleted_at!='' ORDER BY name`, folderID, folderID)
+	here, err := trashFolderDTO(ctx, q, folderID, autoClear)
 	if err != nil {
+		return resp, nil, err
+	}
+	resp.Folder = &here
+	if resp.Trail, err = trashTrailTx(ctx, q, folderID, root); err != nil {
 		return resp, nil, err
 	}
 	resp.Total = len(ids) + len(subs)
@@ -1070,19 +1091,21 @@ func trashFolderDTO(ctx context.Context, q dbExecQuerier, id string, autoClear i
 	if p := strings.TrimSpace(parent); p != "" {
 		dto.ParentPath = collectionPathTx(ctx, q, p)
 	}
-	if err := q.QueryRowContext(ctx, `SELECT
-	  (SELECT COUNT(*) FROM collection_items ci JOIN collections c ON c.id=ci.collection_id
-	    WHERE (c.id=? OR c.trash_root=?) AND c.deleted_at!='' AND ci.asset_id IN (SELECT id FROM assets WHERE deleted_at IS NULL)),
-	  (SELECT COUNT(*) FROM assets WHERE trash_root=? AND deleted_at IS NOT NULL),
-	  (SELECT COUNT(*) FROM collections WHERE trash_root=? AND id!=? AND deleted_at!='')`, id, id, id, id, id).Scan(&dto.ItemCount, &dto.AssetCount, &dto.FolderCount); err != nil {
+	part, err := trashPartTx(ctx, q, id)
+	if err != nil {
 		return apitypes.TrashFolderDTO{}, err
 	}
-	// Up to four small pictures of what lies inside, newest first.
+	dto.AssetCount, dto.FolderCount = len(part.Assets), len(part.Folders)-1
+	in := placeholders(len(part.Folders))
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(DISTINCT ci.asset_id) FROM collection_items ci JOIN assets a ON a.id=ci.asset_id
+	  WHERE ci.collection_id IN (`+in+`) AND a.deleted_at IS NULL`, toAny(part.Folders)...).Scan(&dto.ItemCount); err != nil {
+		return apitypes.TrashFolderDTO{}, err
+	}
+	// Up to four small pictures of what lies inside, newest first: of what went along, and of what stayed in the library.
 	ids, err := loadStringCol(ctx, q, `SELECT a.id FROM assets a JOIN blobs b ON b.sha256=a.blob_sha256
-	  WHERE b.media_kind='image' AND a.id IN (
-	    SELECT id FROM assets WHERE trash_root=? AND deleted_at IS NOT NULL
-	    UNION SELECT ci.asset_id FROM collection_items ci JOIN collections c ON c.id=ci.collection_id WHERE (c.id=? OR c.trash_root=?) AND c.deleted_at!='')
-	  ORDER BY a.created_at DESC,a.id DESC`, id, id, id)
+	  WHERE b.media_kind='image' AND a.id IN (SELECT asset_id FROM collection_items WHERE collection_id IN (`+in+`))
+	    AND (a.deleted_at IS NULL OR a.trash_root=?)
+	  ORDER BY a.created_at DESC,a.id DESC LIMIT ?`, append(toAny(part.Folders), part.Root, trashFolderPreviews)...)
 	if err != nil {
 		return apitypes.TrashFolderDTO{}, err
 	}
@@ -1273,19 +1296,25 @@ func deleteBlobRowsTx(ctx context.Context, conn *sql.Conn, sha string) error {
 	return err
 }
 
-// purgeFolderTx deletes a folder for good, with everything that went with it. A subfolder's memberships go with its row.
+// purgeFolderTx deletes a folder for good, with everything that went with it. For a folder inside another one that is the
+// branch that starts with it, without the assets that lie in the rest of the group as well. The memberships go with the
+// rows.
 func purgeFolderTx(ctx context.Context, conn *sql.Conn, id string, res *PurgeResult) error {
-	var deleted sql.NullString
-	if err := conn.QueryRowContext(ctx, `SELECT deleted_at FROM collections WHERE id=?`, id).Scan(&deleted); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
+	part, err := trashPartTx(ctx, conn, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		var n int
+		if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM collections WHERE id=?`, id).Scan(&n); err != nil {
+			return err
 		}
+		if n > 0 {
+			return domain.NewError(domain.ErrInvalidArgument, "only what lies in the trash can be deleted for good")
+		}
+		return nil // already gone
+	}
+	if err != nil {
 		return err
 	}
-	if deleted.String == "" {
-		return domain.NewError(domain.ErrInvalidArgument, "only what lies in the trash can be deleted for good")
-	}
-	ids, err := loadStringCol(ctx, conn, `SELECT id FROM assets WHERE trash_root=? AND deleted_at IS NOT NULL ORDER BY id`, id)
+	ids, err := part.onlyHereTx(ctx, conn)
 	if err != nil {
 		return err
 	}
@@ -1294,20 +1323,12 @@ func purgeFolderTx(ctx context.Context, conn *sql.Conn, id string, res *PurgeRes
 			return err
 		}
 	}
-	subs, err := loadStringCol(ctx, conn, `SELECT id FROM collections WHERE trash_root=? AND id!=? AND deleted_at!=''`, id, id)
-	if err != nil {
-		return err
-	}
-	for _, sid := range subs {
-		if _, err := conn.ExecContext(ctx, `DELETE FROM collections WHERE id=?`, sid); err != nil {
+	for i := len(part.Folders) - 1; i >= 0; i-- {
+		if _, err := conn.ExecContext(ctx, `DELETE FROM collections WHERE id=?`, part.Folders[i]); err != nil {
 			return err
 		}
 		res.FolderCount++
 	}
-	if _, err := conn.ExecContext(ctx, `DELETE FROM collections WHERE id=?`, id); err != nil {
-		return err
-	}
-	res.FolderCount++
 	return nil
 }
 

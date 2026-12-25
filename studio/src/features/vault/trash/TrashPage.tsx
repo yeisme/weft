@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, ChevronDown, RotateCcw } from 'lucide-react'
+import { ArrowUp, ChevronDown, RotateCcw } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { isWeftAPIError } from '../../../api/client'
 import type { AutoClearDays, TrashFolderDTO } from '../../../api/endpoints/trash'
 import type { AssetDTO } from '../../../api/types.gen'
 import { InspectorContent } from '../../../app/InspectorSelection'
@@ -18,11 +19,14 @@ import { FolderPocket } from '../folders/FolderPocket'
 import { isEditableTarget } from '../gridMetrics'
 import { LibraryLightboxHost } from '../LibraryLightboxHost'
 import { ObjectWall } from '../objects/ObjectWall'
+import { PaperDragOverlay } from '../PaperDragOverlay'
 import { TrashDockBar } from './TrashDockBar'
 import { TrashPanel } from './TrashPanel'
+import { itemsSaid, trashUrl, wentAlong } from './trashWords'
 import { askDestroy } from './useEmptyTrash'
 import { useTrash } from './useTrash'
 import { useTrashPages } from './useTrashPages'
+import '../libraryWorkspace.css'
 import './trash.css'
 
 const CLEAR: readonly AutoClearDays[] = [0, 7, 30, 90]
@@ -49,14 +53,26 @@ export function TrashPage() {
   const chosen = picked.filter((id) => byId.has(id))
   const chosenFolders = folders.filter((folder) => pickedFolders.includes(folder.id))
   const count = chosen.length + chosenFolders.length
+  // The folder that is open, and the way out of it.
+  const here = inside && about?.folder?.id === inside ? about.folder : undefined
+  const up = trashUrl(about?.trail?.at(-1)?.id)
+  const open = (folder: TrashFolderDTO) => { pick([]); navigate(trashUrl(folder.id)) }
 
   const pick = useCallback((ids: string[], folderIds: string[] = []) => { setPicked(ids); setPickedFolders(folderIds) }, [])
   const nameOf = (ids: string[], some: TrashFolderDTO[]) => (ids.length + some.length === 1 ? byId.get(ids[0])?.title ?? some[0]?.name : undefined)
-  const putBack = (ids: string[], some: TrashFolderDTO[]) => { pick([]); void trash.restore({ asset_ids: ids, folder_ids: some.map((f) => f.id) }, nameOf(ids, some)) }
+  const putBack = (ids: string[], some: TrashFolderDTO[]) => {
+    pick([])
+    if (here && some.includes(here)) navigate(up)
+    void trash.restore({ asset_ids: ids, folder_ids: some.map((f) => f.id) }, nameOf(ids, some))
+  }
   const destroy = (ids: string[], some: TrashFolderDTO[]) => askDestroy({ assetIds: ids, folderIds: some.map((f) => f.id), name: nameOf(ids, some) })
   const restoreOne = trash.restore
 
-  // ⌘⌫ puts back, as in the Finder. With ⌥ it deletes for good, with ⇧ it empties the whole trash.
+  // The open folder was put back or deleted: there is nothing to look at any more.
+  const lost = Boolean(inside) && isWeftAPIError(query.error) && query.error.status === 404
+  useEffect(() => { if (lost) navigate('/trash', { replace: true }) }, [lost, navigate])
+
+  // ⌘⌫ puts back, as in the Finder. With ⌥ it deletes for good, with ⇧ it empties the whole trash. ⌘↓ goes in, ⌘↑ out.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || isEditableTarget(e.target) || document.querySelector('[role="dialog"][aria-modal="true"], [data-popover-open="true"]')) return
@@ -68,6 +84,8 @@ export function TrashPage() {
       }
       if (mod && e.key.toLowerCase() === 'a' && !(e.target instanceof Element && e.target.closest('aside'))) { e.preventDefault(); pick(items.map((item) => item.id), folders.map((f) => f.id)) }
       if (e.key === 'Escape' && count) pick([])
+      else if (inside && (e.key === 'Escape' || (mod && e.key === 'ArrowUp'))) { e.preventDefault(); navigate(up) }
+      if (mod && e.key === 'ArrowDown' && chosenFolders.length === 1) { e.preventDefault(); open(chosenFolders[0]) }
       if (e.key === ' ' && chosen.length === 1 && !look) { e.preventDefault(); setLook(chosen[0]) }
     }
     window.addEventListener('keydown', onKey)
@@ -84,17 +102,19 @@ export function TrashPage() {
     <div className="weft-pockets" data-testid="trash-folders">
       {folders.map((folder) => (
         <FolderPocket key={folder.id} testId={`trash-folder-${folder.id}`} name={folder.name} color={folder.color} smart={folder.kind === 'smart'} pictures={folder.preview_urls}
-          note={[ago(folder.deleted_at, zh), folder.asset_count > 0 && (zh ? `连同 ${folder.asset_count} 个素材` : `with ${folder.asset_count} items`)].filter(Boolean).join(' · ')}
+          note={inside
+            ? itemsSaid(folder.asset_count, zh)
+            : [ago(folder.deleted_at, zh), folder.asset_count > 0 && `${zh ? '连同 ' : 'with '}${itemsSaid(folder.asset_count, zh)}`].filter(Boolean).join(' · ')}
           label={`${zh ? '文件夹' : 'Folder'} ${folder.name}`} picked={pickedFolders.includes(folder.id)}
           onPick={(e) => (e.metaKey || e.ctrlKey || e.shiftKey ? setPickedFolders((was) => (was.includes(folder.id) ? was.filter((id) => id !== folder.id) : [...was, folder.id])) : pick([], [folder.id]))}
-          onOpen={() => { if (folder.asset_count + folder.folder_count > 0) navigate(`/trash?in=${encodeURIComponent(folder.id)}`) }}
+          onOpen={() => open(folder)}
           onContextMenu={(e) => { const all = pickedFolders.includes(folder.id); if (!all) pick([], [folder.id]); menu.openMenu(e, all ? { assets: chosen, folders: pickedFolders } : { assets: [], folders: [folder.id] }) }}
           draggable={!readOnly} onDragEnd={markInternalDragEnd}
           onDragStart={(e) => {
             markInternalDragStart()
             e.dataTransfer.setData('text/plain', folder.name)
             e.dataTransfer.effectAllowed = 'move'
-            beginDrag({ kind: 'trashed', assetIds: [], folderIds: [folder.id] })
+            beginDrag({ kind: 'trashed', assetIds: [], folderIds: [folder.id], name: folder.name })
           }} />
       ))}
     </div>
@@ -106,18 +126,24 @@ export function TrashPage() {
   const days = (about?.auto_clear_days ?? 0) as AutoClearDays
   const clearName = (n: AutoClearDays) => (n === 0 ? (zh ? '从不' : 'Never') : zh ? `${n} 天后` : `After ${n} days`)
   const nothing = query.isSuccess && !items.length && !folders.length
+  const numbers = here
+    ? [wentAlong(here, zh) || (zh ? '空文件夹' : 'Empty'), zh ? `${ago(here.deleted_at, zh)}移走` : `thrown away ${ago(here.deleted_at, zh)}`]
+    : about ? [zh ? `${about.entry_count.toLocaleString()} 项` : `${about.entry_count.toLocaleString()} item${about.entry_count === 1 ? '' : 's'}`, about.frees_bytes > 0 && (zh ? `清空可腾出 ${fileSize(about.frees_bytes)}` : `emptying frees ${fileSize(about.frees_bytes)}`)] : []
 
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-[var(--bg-canvas)]" data-testid="trash-page">
-      {!nothing && about && (
+      {(!nothing || inside) && about && (
         <div className="weft-library-bar">
-          <div className="flex min-w-0 items-center gap-2 text-[13px] text-[var(--ink-3)]">
-            {inside ? (
-              <button type="button" className="weft-tool" onClick={() => navigate('/trash')}><ArrowLeft className="h-4 w-4" /><span>{zh ? '回收站' : 'Trash'}</span></button>
-            ) : (
-              <span data-testid="trash-numbers" className="truncate">{[zh ? `${about.entry_count.toLocaleString()} 项` : `${about.entry_count.toLocaleString()} item${about.entry_count === 1 ? '' : 's'}`, about.frees_bytes > 0 && (zh ? `占 ${fileSize(about.frees_bytes)}` : fileSize(about.frees_bytes))].filter(Boolean).join(' · ')}</span>
-            )}
+          <div className="flex min-w-0 flex-1 items-center gap-2 text-[13px] text-[var(--ink-3)]">
+            {inside && <button type="button" className="weft-icon-btn -ml-1.5" data-size="sm" data-testid="trash-up" aria-label={zh ? '上一层' : 'Up'} title={zh ? '上一层  ⌘↑' : 'Up  ⌘↑'} onClick={() => navigate(up)}><ArrowUp size={15} /></button>}
+            <span data-testid="trash-numbers" className="truncate">{numbers.filter(Boolean).join(' · ')}</span>
           </div>
+          {here && !readOnly && (
+            <div className="library-tools">
+              <button type="button" className="weft-tool" data-testid="trash-restore-here" onClick={() => putBack([], [here])}><RotateCcw className="h-4 w-4" /><span>{zh ? '放回这个文件夹' : 'Put this folder back'}</span></button>
+              <button type="button" className="weft-tool" data-danger="" data-testid="trash-destroy-here" onClick={() => destroy([], [here])}><TrashGlyph size={16} /><span>{zh ? '永久删除' : 'Delete for good'}</span></button>
+            </div>
+          )}
           {!inside && !readOnly && (
             <div className="library-tools">
               <button type="button" className="weft-tool" data-testid="trash-auto-clear" aria-haspopup="menu" onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); clearMenu.openAt(box.left, box.bottom + 5) }}>
@@ -134,8 +160,9 @@ export function TrashPage() {
         {nothing ? (
           <div data-testid="trash-nothing" className="flex flex-1 flex-col items-center justify-center gap-2 px-8 pb-40 text-center">
             <TrashGlyph size={72} className="mb-2 text-[var(--ink-3)]" style={{ '--ground': 'var(--bg-canvas)' } as React.CSSProperties} />
-            <h2 className="text-[17px] leading-6 font-semibold text-[var(--ink)]">{inside ? (zh ? '这个文件夹里没有东西跟着进来' : 'Nothing went along with this folder') : zh ? '回收站是空的' : 'The trash is empty'}</h2>
-            <p className="max-w-[340px] text-[14px] leading-[22px] text-[var(--ink-2)]">{zh ? '把素材或文件夹拖到左下角就会进来，也可以选中后按 ⌘⌫。放回来之前，它们都不会丢。' : 'Drag assets or folders to the bottom left, or press ⌘⌫. Nothing is lost until you delete it here.'}</p>
+            <h2 className="text-[17px] leading-6 font-semibold text-[var(--ink)]">{inside ? (zh ? '里面没有东西' : 'Nothing in here') : zh ? '回收站是空的' : 'The trash is empty'}</h2>
+            {!inside && <p className="max-w-[340px] text-[14px] leading-[22px] text-[var(--ink-2)]">{zh ? '把素材或文件夹拖到左下角就会进来，也可以选中后按 ⌘⌫。放回来之前，它们都不会丢。' : 'Drag assets or folders to the bottom left, or press ⌘⌫. Nothing is lost until you delete it here.'}</p>}
+            {Boolean(here?.item_count) && <p className="max-w-[340px] text-[14px] leading-[22px] text-[var(--ink-2)]">{zh ? `原来放在这里的 ${here!.item_count} 个素材没有移走，还在素材库里。` : `The ${here!.item_count} item${here!.item_count === 1 ? '' : 's'} filed here stayed in the library.`}</p>}
           </div>
         ) : items.length ? (
           <ObjectWall items={assets} scope={inside ?? 'trash'} place={place} selectedAssetId={chosen.length === 1 ? chosen[0] : null} selectedAssetIds={chosen.length > 1 ? chosen : []}
@@ -146,6 +173,7 @@ export function TrashPage() {
         ) : <div className="obj-wall">{pockets}</div>}
       </AsyncState>
 
+      <PaperDragOverlay />
       {count > 1 && !readOnly && <TrashDockBar count={count} onPutBack={() => putBack(chosen, chosenFolders)} onDestroy={() => destroy(chosen, chosenFolders)} onClear={() => pick([])} />}
 
       <ContextMenu open={clearMenu.menu.open} x={clearMenu.menu.x} y={clearMenu.menu.y} onClose={clearMenu.closeMenu} ariaLabel={zh ? '自动清除' : 'Clear by itself'} testId="trash-clear-menu"
@@ -158,8 +186,8 @@ export function TrashPage() {
           { id: 'destroy', label: zh ? '永久删除…' : 'Delete for good…', icon: <TrashGlyph size={16} state="open" />, shortcut: '⌥⌘⌫', danger: true, disabled: readOnly, onSelect: () => destroy(of.assets, ofFolders) },
         ]} />
       <InspectorContent title={zh ? '回收站' : 'Trash'} activate={false}>
-        <TrashPanel items={chosen.map((id) => byId.get(id)!)} folders={chosenFolders} about={about} readOnly={readOnly}
-          onPutBack={() => putBack(chosen, chosenFolders)} onDestroy={() => destroy(chosen, chosenFolders)} onLook={(id) => setLook(id)} />
+        <TrashPanel items={chosen.map((id) => byId.get(id)!)} folders={count || !here ? chosenFolders : [here]} about={about} readOnly={readOnly}
+          onPutBack={() => (count || !here ? putBack(chosen, chosenFolders) : putBack([], [here]))} onDestroy={() => (count || !here ? destroy(chosen, chosenFolders) : destroy([], [here]))} onLook={(id) => setLook(id)} />
       </InspectorContent>
       <LibraryLightboxHost asset={at >= 0 ? assets[at] : undefined} siblings={assets} total={about?.total} selectedAssets={[]} readOnly query=""
         onClose={() => setLook(null)} onPrev={() => setLook(assets[Math.max(0, at - 1)]?.id ?? null)} onNext={() => setLook(assets[Math.min(assets.length - 1, at + 1)]?.id ?? null)}

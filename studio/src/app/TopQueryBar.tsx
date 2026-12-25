@@ -14,6 +14,7 @@ import { MobileMenuButton } from './MobileShellChrome'
 import { formatShortcutKeys, usePlatformInfo } from './platform'
 import { parseLibraryUrlParams } from './router'
 import { ShellGlobalActions } from './ShellGlobalActions'
+import { TrashTitle } from '../features/vault/trash/TrashTitle'
 import { PlaceTitle } from './PlaceTitle'
 import { TopSearchCapsule } from './TopSearchCapsule'
 import { useIsMobile } from './useIsMobile'
@@ -130,7 +131,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
           isBuild ? 'flex-1 gap-1' : 'shrink gap-2 overflow-hidden'
         } items-center`}
       >
-        {isLibrary ? <PlaceTitle url={urlParams} fallback={title} /> : <span
+        {isLibrary ? <PlaceTitle url={urlParams} fallback={title} /> : location.pathname === '/trash' ? <TrashTitle /> : <span
           key={location.pathname}
           className={`truncate text-[17px] font-semibold tracking-[-0.02em] text-[var(--ink)] ${
             isBuild ? 'hidden 2xl:inline' : ''

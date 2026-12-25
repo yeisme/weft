@@ -72,7 +72,7 @@ export function useFolderDrop(folders: readonly CollectionDTO[], actions: Folder
         e.preventDefault()
         e.stopPropagation()
         if (drag.kind === 'assets') void actions.file(drag.assetIds, folder, drag.from, e.altKey)
-        else if (drag.kind === 'trashed') void trash.restore({ asset_ids: drag.assetIds, folder_ids: drag.folderIds, into: folder })
+        else if (drag.kind === 'trashed') void trash.restore({ asset_ids: drag.assetIds, folder_ids: drag.folderIds, into: folder }, drag.name)
         else if (land.at === 'into') void actions.move(folders, drag.folderIds, folder.id)
         else void actions.move(folders, drag.folderIds, folder.parent_id ?? '', land.at === 'before' ? folder.id : info.next)
       },

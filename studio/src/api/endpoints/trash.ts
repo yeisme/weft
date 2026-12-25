@@ -29,7 +29,9 @@ export interface TrashFolderDTO {
   note?: string
   parent_path?: string
   deleted_at: string
+  /** Filed in it or below, and still in the library. */
   item_count: number
+  /** What went into the trash with it, at any depth. */
   asset_count: number
   folder_count: number
   preview_urls: string[]
@@ -41,6 +43,9 @@ export interface ListTrashResponse {
   folders: TrashFolderDTO[]
   total: number
   next_cursor?: string
+  /** With `in`: the folder that is shown, and those above it from the entry of the trash down. */
+  folder?: TrashFolderDTO
+  trail?: { id: string; name: string }[]
   entry_count: number
   asset_count: number
   folder_count: number

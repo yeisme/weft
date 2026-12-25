@@ -13,6 +13,6 @@ export function dragAssets(e: DragEvent<HTMLElement>, asset: AssetDTO, stack: re
     e.dataTransfer.setData('text/plain', asset.title || asset.id)
     e.dataTransfer.effectAllowed = 'move'
   } else writeAssetDragPayload(e.dataTransfer, ids, asset.id)
-  beginDrag({ kind: from.trashed ? 'trashed' : 'assets', assetIds: ids, folderIds: [], from: from.folderId })
+  beginDrag({ kind: from.trashed ? 'trashed' : 'assets', assetIds: ids, folderIds: [], from: from.folderId, name: ids.length === 1 ? asset.title : undefined })
   return attachDragStackGhost(e, [asset, ...stack.filter((item) => item.id !== asset.id)], label)
 }
