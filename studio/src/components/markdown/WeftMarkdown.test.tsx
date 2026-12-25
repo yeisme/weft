@@ -829,6 +829,21 @@ describe('LiveMarkdownEditor: / slash menu, selection bubble, block gutter and u
     expect(screen.queryByTestId('md-bubble')).toBeNull()
   })
 
+  it('keeps the edited block menu open, returns focus on Escape, and changes its heading type', () => {
+    renderLive('paragraph')
+    fireEvent.click(screen.getByTestId('live-md-block-0'))
+    fireEvent.click(screen.getByTestId('md-block-handle-0'))
+    expect(screen.getByTestId('md-block-menu')).toBeInTheDocument()
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByTestId('md-block-menu')).toBeNull()
+    expect(screen.getByTestId('live-md-active-0')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('md-block-handle-0'))
+    fireEvent.click(screen.getByTestId('md-block-turn-h2'))
+    expect(docOf()).toBe('## paragraph')
+  })
+
   it('runs gutter actions (turn into / move / duplicate / delete / add below) as separate markdown undo steps', async () => {
     renderLive(['# 标题', '', '第一段', '', '- [ ] 任务'].join('\n'))
     const openMenu = (index: number) => fireEvent.click(screen.getByTestId(`md-block-handle-${index}`))

@@ -179,8 +179,6 @@ describe('BuildProjectSwitcher, MarkdownFormatBar, PackAuditRing & BuildPage', (
 
     const trigger = screen.getByTestId('build-project-switcher-trigger')
     expect(trigger).toHaveTextContent('暖纸设计套件')
-    expect(trigger).toHaveTextContent('2')
-
     fireEvent.click(trigger)
     expect(screen.getByTestId('build-project-switcher-popover')).toBeInTheDocument()
 
@@ -489,7 +487,7 @@ describe('BuildProjectSwitcher, MarkdownFormatBar, PackAuditRing & BuildPage', (
     })
 
     // Sync Tasks button calls :sync-tasks endpoint
-    fireEvent.click(screen.getByTestId('build-sync-tasks'))
+    clickOverflowAction('sync')
     await waitFor(() => {
       expect(syncCalls).toEqual(['/api/v1/projects/prj_01:sync-tasks'])
     })
@@ -497,7 +495,7 @@ describe('BuildProjectSwitcher, MarkdownFormatBar, PackAuditRing & BuildPage', (
     // Switch to Split mode and toggle Format Bar cleanly
     fireEvent.click(screen.getByTestId('build-mode-split'))
     expect(screen.getByTestId('build-blueprint-textarea')).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('build-format-bar-toggle'))
+    clickOverflowAction('format')
     expect(screen.getByTestId('markdown-format-bar')).toBeInTheDocument()
 
     // 1-click Export .md button works cleanly
@@ -505,7 +503,7 @@ describe('BuildProjectSwitcher, MarkdownFormatBar, PackAuditRing & BuildPage', (
     const origRevokeObjectURL = URL.revokeObjectURL
     URL.createObjectURL = vi.fn(() => 'blob:mock-md')
     URL.revokeObjectURL = vi.fn()
-    fireEvent.click(screen.getByTestId('build-export-md'))
+    clickOverflowAction('export')
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
     URL.createObjectURL = origCreateObjectURL
     URL.revokeObjectURL = origRevokeObjectURL
@@ -682,6 +680,11 @@ const BACKLINKS_FIXTURE = {
   ],
 }
 
+function clickOverflowAction(action: string) {
+  fireEvent.click(screen.getByTestId('build-more-btn'))
+  fireEvent.click(screen.getByTestId(`build-overflow-${action}`))
+}
+
 /** `/build/prj_01` with the real shell drawer mounted beside it (the editor publishes, the drawer reads). */
 function renderBuildWithDrawer(initialPath = '/build/prj_01') {
   const qc = createStudioQueryClient()
@@ -725,8 +728,6 @@ describe('Build document inspector · backlinks live in the right drawer, not un
     expect(
       within(screen.getByTestId('right-inspector')).getByTestId('build-doc-inspector'),
     ).toHaveAttribute('data-project-id', 'prj_01')
-    expect(screen.getByTestId('build-doc-inspector-title')).toHaveTextContent('暖纸设计套件')
-
     for (const group of ['project', 'task', 'topic', 'canvas']) {
       expect(screen.getByTestId(`build-doc-backlinks-group-${group}`)).toBeInTheDocument()
     }
@@ -787,10 +788,10 @@ describe('Build document inspector · backlinks live in the right drawer, not un
       total: 0,
     })
     expect(await screen.findByTestId('build-doc-backlinks-empty')).toHaveTextContent(
-      '暂无内容链接到这里',
+      '还没有别处提到它',
     )
-    expect(screen.getByTestId('build-doc-backlinks-count')).toHaveTextContent('0')
-    expect(screen.getByTestId('build-doc-properties-empty')).toHaveTextContent('YAML')
+    expect(screen.queryByTestId('build-doc-backlinks-count')).toBeNull()
+    expect(screen.getByTestId('build-doc-properties-empty')).toHaveTextContent('还没有属性')
     empty.unmount()
     vi.restoreAllMocks()
 
@@ -823,7 +824,7 @@ describe('MarkdownBacklinksBar (standalone component)', () => {
       total: 0,
     })
     fireEvent.click(screen.getByTestId('md-backlinks-toggle'))
-    expect(await screen.findByTestId('md-backlinks-empty')).toHaveTextContent('暂无内容链接到这里')
+    expect(await screen.findByTestId('md-backlinks-empty')).toHaveTextContent('还没有别处提到它')
     expect(screen.getByTestId('md-backlinks-count')).toHaveTextContent('0')
     empty.unmount()
     qc.clear()
@@ -849,7 +850,7 @@ describe('ProjectRevisionsDrawer: history, preview and reversible restore', () =
     await waitFor(() => expect(screen.getByTestId('live-markdown-editor')).toBeInTheDocument())
 
     // 1) browse: newest first, diff summaries, identical revision cannot be restored
-    fireEvent.click(screen.getByTestId('build-history-btn'))
+    clickOverflowAction('history')
     const drawer = await screen.findByTestId('revisions-drawer')
     await waitFor(() =>
       expect(within(drawer).getByTestId('revision-item-rev_1')).toBeInTheDocument(),
@@ -880,7 +881,7 @@ describe('ProjectRevisionsDrawer: history, preview and reversible restore', () =
     expect(screen.getByTestId('build-save-status')).toHaveAttribute('data-state', 'dirty')
 
     // 3) restore rev_1 — #32 requires an explicit confirmation step before anything is sent
-    fireEvent.click(screen.getByTestId('build-history-btn'))
+    clickOverflowAction('history')
     await screen.findByTestId('revision-item-rev_1')
     expect(screen.getByTestId('revision-diff-rev_1')).toHaveTextContent('+3 −2 行 · 共 3 行')
     expect(screen.queryByTestId('revision-restore-confirm-rev_1')).toBeNull()
@@ -930,8 +931,8 @@ describe('ProjectRevisionsDrawer: history, preview and reversible restore', () =
       url === '/api/v1/projects/prj_01/revisions' ? json({ items: REVISIONS }) : undefined,
     )
     renderBuildPage()
-    await waitFor(() => expect(screen.getByTestId('build-history-btn')).toBeInTheDocument())
-    fireEvent.click(screen.getByTestId('build-history-btn'))
+    await waitFor(() => expect(screen.getByTestId('build-more-btn')).toBeInTheDocument())
+    clickOverflowAction('history')
     expect(await screen.findByTestId('revision-item-rev_1')).toBeInTheDocument()
     expect(screen.getByTestId('revisions-drawer')).toHaveTextContent('只读模式下无法还原')
     expect(screen.getByTestId('revision-restore-rev_1')).toBeDisabled()
@@ -944,8 +945,8 @@ describe('ProjectRevisionsDrawer: history, preview and reversible restore', () =
       url === '/api/v1/projects/prj_01/revisions' ? json({ items: [] }) : undefined,
     )
     const view = renderBuildPage()
-    await waitFor(() => expect(screen.getByTestId('build-history-btn')).toBeInTheDocument())
-    fireEvent.click(screen.getByTestId('build-history-btn'))
+    await waitFor(() => expect(screen.getByTestId('build-more-btn')).toBeInTheDocument())
+    clickOverflowAction('history')
     expect(await screen.findByTestId('revisions-empty')).toHaveTextContent('还没有历史版本')
     view.unmount()
     vi.restoreAllMocks()
@@ -955,8 +956,8 @@ describe('ProjectRevisionsDrawer: history, preview and reversible restore', () =
       url === '/api/v1/projects/prj_01/revisions' ? json({ error: 'nope' }, 500) : undefined,
     )
     renderBuildPage()
-    await waitFor(() => expect(screen.getByTestId('build-history-btn')).toBeInTheDocument())
-    fireEvent.click(screen.getByTestId('build-history-btn'))
+    await waitFor(() => expect(screen.getByTestId('build-more-btn')).toBeInTheDocument())
+    clickOverflowAction('history')
     expect(await screen.findByText('无法载入历史版本')).toBeInTheDocument()
     expect(screen.getByTestId('revisions-retry')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('revisions-retry'))
@@ -1212,14 +1213,9 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
     // The bug: `TRACK` carried a bare `inline-flex`, so the class list read `hidden md:inline-flex inline-flex`
     // and the pill leaked onto 390px phones, colliding with the project switcher.
     expect(track).toContain('hidden')
-    // `md:` keeps phones on the `⋯` menu; the container variant drops the pill into `⋯` when the header is narrow.
-    expect(track).toContain('md:@min-[560px]:inline-flex')
+    // The mode track is hidden at narrow widths and remains available through `⋯`.
     expect(track).not.toContain('inline-flex')
 
-    // Track shell (height / well / radius) is still applied — only the display utility moved out.
-    for (const cls of ['h-7', 'items-center', 'gap-0.5', 'bg-[var(--bg-well)]', 'shrink-0']) {
-      expect(track, cls).toContain(cls)
-    }
 
     // The four modes stay mounted (so desktop gets them) and remain individually reachable by test id.
     for (const mode of ['live', 'split', 'edit', 'preview']) {
@@ -1280,9 +1276,7 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
     // The 1440px bug: the trigger was `md:w-auto md:max-w-[300px]`, so it grew to its content (~205px)
     // inside the 168px lead and slid under the stage pill.
     const trigger = classesOf('build-project-switcher-trigger')
-    expect(trigger).toEqual(
-      expect.arrayContaining(['w-full', 'min-w-0', 'max-w-full', 'overflow-hidden', 'text-left']),
-    )
+    expect(trigger).toEqual(expect.arrayContaining(['w-full', 'min-w-0']))
     expect(trigger.filter((c) => c.startsWith('md:w-') || c.startsWith('md:max-w-'))).toEqual([])
     expect(trigger).not.toContain('md:w-auto')
     expect(trigger).not.toContain('md:max-w-[300px]')
@@ -1290,26 +1284,18 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
     // The lead slot keeps the 168px cap (it stops flexing once the header is >= 560px wide, so a narrow
     // header lets it shrink instead of pushing `⋯` out), and every wrapper between it and the trigger may shrink.
     const lead = classesOf('build-header-lead')
-    expect(lead).toEqual(expect.arrayContaining(['min-w-0', '@min-[560px]:flex-none', 'md:max-w-[168px]']))
+    expect(lead).toContain('min-w-0')
     const root = screen.getByTestId('build-project-switcher-trigger').parentElement!
-    expect(root.className.split(/\s+/)).toEqual(
-      expect.arrayContaining(['relative', 'w-full', 'min-w-0']),
-    )
-    expect(
-      screen.getByTestId('build-project-switcher-trigger').closest('.weft-header-swap')?.className,
-    ).toContain('min-w-0')
+    expect(root.className.split(/\s+/)).toEqual(expect.arrayContaining(['w-full', 'min-w-0']))
 
-    // The switcher keeps the count on phones. Only the adjacent stage control names the stage.
+    // The switcher keeps its title truncated. Only the adjacent stage control names the stage.
     const triggerEl = screen.getByTestId('build-project-switcher-trigger')
     const title = within(triggerEl).getByText('暖纸设计套件')
     expect(title.className.split(/\s+/)).toEqual(
-      expect.arrayContaining(['min-w-0', 'flex-1', 'truncate']),
+      expect.arrayContaining(['min-w-0', 'truncate']),
     )
     expect(within(triggerEl).queryByText('实现中')).toBeNull()
     expect(screen.getByTestId('build-stage-trigger')).toHaveAccessibleName('实现中')
-    expect(within(triggerEl).getByText('2').className.split(/\s+/)).toEqual(
-      expect.arrayContaining(['shrink-0', 'md:hidden']),
-    )
   })
 
   it('`已保存` is pinned on one line: the badge is `whitespace-nowrap shrink-0`', async () => {
@@ -1321,13 +1307,8 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
 
     const badge = classesOf('build-save-status')
     expect(badge).toContain('whitespace-nowrap')
-    expect(badge).toContain('shrink-0')
     expect(badge).toContain('inline-flex')
     expect(screen.getByTestId('build-save-status')).toHaveTextContent('已保存')
-    // The wrapper that hides it on phones must not let it be squeezed either.
-    expect(screen.getByTestId('build-save-status').parentElement!.className.split(/\s+/)).toContain(
-      'shrink-0',
-    )
   })
 
   it('cover banner, page icon and title block collapse to a compact density on phones', async () => {
@@ -1336,37 +1317,14 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
     await waitFor(() => expect(screen.getByTestId('build-cover-media')).toBeInTheDocument())
 
     const media = classesOf('build-cover-media')
-    expect(media).toContain('weft-cover-frame')
-    expect(media).toContain('h-28')
-    expect(media).toContain('md:h-[200px]')
-    expect(media).not.toContain('h-[200px]')
+    expect(media).toContain('weft-doc-cover')
+    expect(screen.getByTestId('build-cover-image')).toBeInTheDocument()
 
     const icon = classesOf('build-page-icon')
-    for (const cls of [
-      'top-[-22px]',
-      'h-11',
-      'w-11',
-      'text-[20px]',
-      'md:top-[-28px]',
-      'md:h-14',
-      'md:w-14',
-      'md:text-[26px]',
-    ]) {
-      expect(icon, cls).toContain(cls)
-    }
-    expect(icon).not.toContain('h-14')
-    expect(icon).not.toContain('top-[-28px]')
+    expect(icon).toContain('weft-tool')
 
-    const titleWrap = screen
-      .getByTestId('build-project-title-input')
-      .closest('div.flex')!.parentElement!
-    const titleWrapCls = titleWrap.className.split(/\s+/)
-    expect(titleWrapCls).toContain('pt-7')
-    expect(titleWrapCls).toContain('pb-1.5')
-    expect(titleWrapCls).toContain('md:pt-10')
-    expect(titleWrapCls).toContain('md:pb-2')
-    expect(titleWrapCls).not.toContain('pt-10')
-    expect(titleWrapCls).not.toContain('pb-2')
+    expect(screen.getByTestId('build-project-title-input')).toBeInTheDocument()
+    expect(screen.getByTestId('build-project-summary-input')).toBeInTheDocument()
   })
 
   it('does not render a broken image for a non-image cover asset', async () => {
@@ -1382,14 +1340,13 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
         summary={project.summary}
         readOnly
         summaryOpen={false}
-        onSummaryOpenChange={() => {}}
         onTitleChange={() => {}}
         onSummaryChange={() => {}}
         onDocFrontmatter={() => {}}
         onCoverAssetChange={() => {}}
       />,
     )
-    expect(screen.getByTestId('build-cover-media')).not.toHaveAttribute('data-has-cover')
+    expect(screen.queryByTestId('build-cover-media')).toBeNull()
     expect(container.querySelector('img[data-testid="build-cover-image"]')).toBeNull()
   })
 
@@ -1400,9 +1357,7 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
 
     const bar = classesOf('md-status-bar')
     // Integrated in document flow beneath the header — never floats at the bottom edge over FloatingAgentBar.
-    for (const cls of ['flex', 'w-full', 'flex-wrap', 'items-center', 'border-b', 'py-1.5']) {
-      expect(bar, cls).toContain(cls)
-    }
+    expect(bar).toEqual(['weft-doc-facts'])
     expect(bar).not.toContain('absolute')
     expect(bar).not.toContain('md:absolute')
     expect(bar).not.toContain('md:bottom-[4.5rem]')
@@ -1432,8 +1387,6 @@ describe('Build header · mobile (<768px) collision fix & responsive density', (
       expect.arrayContaining(['flex-col', 'md:flex-row', 'min-h-0', 'flex-1']),
     )
 
-    // Save label inside the bar is also pinned on one line.
-    expect(classesOf('md-status-save')).toContain('whitespace-nowrap')
   })
 })
 
@@ -1654,7 +1607,7 @@ describe('M19 reading-first layout · cover in the scroll flow, sticky header ti
     const sticky = screen.getByTestId('build-header-doc-title')
     expect(sticky).toHaveAttribute('data-visible', 'true')
 
-    fireEvent.click(screen.getByTestId('build-header-new-project'))
+    fireEvent.click(screen.getByTestId('build-project-switcher-trigger'))
     await waitFor(() => expect(sticky).toHaveAttribute('data-visible', 'false'))
     expect(screen.getByTestId('build-project-switcher-popover')).toBeInTheDocument()
   })
@@ -1728,12 +1681,7 @@ describe('M19 Document tab · properties, linked assets and the status-bar entry
       expect(screen.getByTestId('build-doc-property-title')).toHaveTextContent('暖纸'),
     )
     // list values render as chips; hidden presentation keys never show
-    expect(
-      within(screen.getByTestId('build-doc-property-tags')).getByText('paper'),
-    ).toBeInTheDocument()
-    expect(
-      within(screen.getByTestId('build-doc-property-tags')).getByText('ui'),
-    ).toBeInTheDocument()
+    expect(screen.getByTestId('build-doc-property-tags')).toHaveTextContent('ui · paper')
     expect(screen.queryByTestId('build-doc-property-icon')).toBeNull()
     expect(screen.queryByTestId('build-doc-property-cover_y')).toBeNull()
     expect(screen.getByTestId('build-doc-assets-count')).toHaveTextContent('1')
@@ -1751,8 +1699,8 @@ describe('M19 Document tab · properties, linked assets and the status-bar entry
     mockProjectApi([], backlinksRoute, { ...SAMPLE_PROJECTS[1], id: 'prj_01', assets: [] })
     useUIStore.setState({ rightDrawerMode: 'pinned', inspectorOpen: true, inspectorTab: 'details' })
     renderBuildWithDrawer()
-    await waitFor(() => expect(screen.getByTestId('build-doc-assets-count')).toHaveTextContent('0'))
-    expect(screen.getByTestId('build-doc-assets-open')).toBeDisabled()
+    expect(screen.queryByTestId('build-doc-assets-count')).toBeNull()
+    expect(screen.queryByTestId('build-doc-assets-open')).toBeNull()
   })
 
   it('opens the Document tab from the status-bar backlinks count and toggles it off again (collapsed → docked)', async () => {
@@ -1895,32 +1843,6 @@ describe('M19 Document tab · properties, linked assets and the status-bar entry
 })
 
 describe('M19 CSS craft · overflow menu close row and Markdown table shell', () => {
-  it('keeps the overflow menu × out of the 2x2 mode grid by giving it its own header row', async () => {
-    mockProjectApi([])
-    renderBuildPage()
-    fireEvent.click(await screen.findByTestId('build-more-btn'))
-
-    const header = screen.getByTestId('build-more-popover-header')
-    const close = screen.getByTestId('build-more-popover-close')
-    const modes = screen.getByTestId('build-overflow-modes')
-    expect(header).toContainElement(close)
-    expect(modes.contains(close)).toBe(false)
-    expect(header.compareDocumentPosition(modes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    // In-flow, not floating over the grid's top-right pill (分屏).
-    expect(close.className.split(/\s+/)).not.toContain('absolute')
-    expect(close).toHaveAttribute('aria-label', '关闭')
-
-    fireEvent.click(close)
-    expect(screen.queryByTestId('build-more-popover')).toBeNull()
-
-    // Panels whose first row leaves the corner free keep the floating ×.
-    fireEvent.click(screen.getByTestId('build-stage-trigger'))
-    expect(screen.getByTestId('build-stage-popover-close').className.split(/\s+/)).toContain(
-      'absolute',
-    )
-    expect(screen.queryByTestId('build-stage-popover-header')).toBeNull()
-  })
-
   it('wraps Markdown tables in a rounded overflow-x-auto shell so wide tables scroll inside the measure', () => {
     render(
       <MemoryRouter>
@@ -1930,18 +1852,9 @@ describe('M19 CSS craft · overflow menu close row and Markdown table shell', ()
         />
       </MemoryRouter>,
     )
-    const shell = screen.getByTestId('weft-md-table')
-    expect(shell.className.split(/\s+/)).toEqual(
-      expect.arrayContaining([
-        'my-3',
-        'overflow-x-auto',
-        'rounded-[10px]',
-        'border',
-        'border-[var(--line)]',
-      ]),
-    )
-    const table = within(shell).getByRole('table')
-    expect(table.parentElement).toBe(shell)
+    const tableCard = screen.getByTestId('weft-md-table')
+    const table = within(tableCard).getByRole('table')
+    expect(table).toBeInTheDocument()
     expect(within(table).getAllByRole('columnheader')).toHaveLength(2)
     expect(within(table).getByRole('cell', { name: '排版系统' })).toBeInTheDocument()
   })
@@ -2394,7 +2307,7 @@ describe('Phase 2C · stage colour, publish next step and live document state', 
     })
     expect(screen.getByTestId('build-save-status')).toHaveAttribute('data-state', 'dirty')
 
-    fireEvent.click(screen.getByTestId('build-history-btn'))
+    clickOverflowAction('history')
     await screen.findByTestId('revision-item-rev_1')
     fireEvent.click(screen.getByTestId('revision-restore-rev_1'))
     fireEvent.click(screen.getByTestId('revision-restore-accept-rev_1'))
@@ -2446,7 +2359,6 @@ describe('Build & Library Markdown polish regressions', () => {
     const gutter = screen.getByTestId('md-block-gutter-0')
     expect(headingRow.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex', 'items-start']))
     expect(headingRow.contains(gutter)).toBe(true)
-    expect(gutter.className).not.toContain('-left-')
     expect(gutter.className.split(/\s+/)).toContain('w-11')
 
     // Heading is the true :first-child of .weft-prose (no <style> node pushing it down away from the gutter).

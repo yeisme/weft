@@ -1,5 +1,6 @@
+import { useRef } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createStudioQueryClient } from '../../state/queryClient'
@@ -9,7 +10,7 @@ import { MarkdownTocBlock } from '../../components/markdown/MarkdownTocBlock'
 import { AgentMentionResults } from '../ai/AgentMentionResults'
 import { buildAgentSlashItems } from '../ai/agentMentionData'
 import { AgentPromptLibrary } from '../ai/AgentPromptLibrary'
-import { FloatingAgentBar } from '../ai/FloatingAgentBar'
+import { AgentLayer } from '../ai/layer/AgentLayer'
 import { SharedDocumentPage } from './SharedDocumentPage'
 import { formatTranslation, useI18nStore, type TranslatorFn } from '../../i18n'
 
@@ -118,36 +119,33 @@ describe('M23 Source Syntax Highlight, Two-Tier Agent Composer, Icons, TOC & Sha
     })
 
     const qc = createStudioQueryClient()
+    function AgentHarness() {
+      const stageRef = useRef<HTMLElement>(null)
+      return <AgentLayer stageRef={stageRef} />
+    }
     render(
       <QueryClientProvider client={qc}>
         <MemoryRouter initialEntries={['/build/prj_01M9QR21XYZ']}>
-          <FloatingAgentBar />
+          <AgentHarness />
         </MemoryRouter>
       </QueryClientProvider>,
     )
 
-    // Context pill displays document title rather than raw ULID.
-    expect(screen.getByTestId('floating-context-pill')).toHaveTextContent('声景交互设计系统')
-    expect(screen.getByTestId('floating-context-pill')).not.toHaveTextContent('prj_01M9QR21XYZ')
+    // The scope control carries the human document title and omits the raw project id.
+    const scope = screen.getByTestId('agent-scope')
+    expect(scope).toHaveAccessibleName(/声景交互设计系统/)
+    expect(scope).not.toHaveAccessibleName(/prj_01M9QR21XYZ/)
 
-    // Focusing input engages the capsule bar with clickable @ and / triggers.
     fireEvent.focus(screen.getByTestId('floating-agent-input'))
-    expect(screen.getByTestId('floating-agent-bar')).toHaveAttribute('data-engaged', 'true')
-    expect(screen.getByTestId('floating-trigger-at')).toBeInTheDocument()
-    expect(screen.getByTestId('floating-trigger-slash')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByTestId('floating-trigger-slash'))
-    await waitFor(() => {
-      const pop = screen.getByTestId('agent-mention-popover')
-      expect(pop).toHaveAttribute('data-mode', 'slash')
-      expect(pop.parentElement).toBe(document.body)
-    })
+    expect(screen.getByTestId('floating-agent-bar')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('agent-plus'))
+    expect(screen.getByTestId('agent-plus-menu')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /技能和命令/ })).toBeInTheDocument()
   })
 
   it('allows picking custom icons for saved Prompt Templates in portaled library', async () => {
     render(<AgentPromptLibrary currentInput="" onInsert={() => undefined} />)
-    fireEvent.click(screen.getByTestId('prompt-library-btn'))
-    fireEvent.click(await screen.findByTestId('prompt-library-new-btn'))
+    fireEvent.click(screen.getByTestId('prompt-library-new-btn'))
     fireEvent.click(screen.getByTestId('prompt-custom-icon-trigger'))
     fireEvent.click(await screen.findByTestId('icon-pick-music'))
 
