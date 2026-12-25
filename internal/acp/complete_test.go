@@ -518,13 +518,11 @@ func TestToolFreeAgentsSayWhyTheyCannotBeUsed(t *testing.T) {
 		{byID[missing.ID], "codex", false, acp.ToolFreeNotInstalled, false},
 		{byID[custom.ID], "", false, acp.ToolFreeHasTools, false},
 		{byID[peer.ID], "", false, acp.ToolFreeHasTools, false},
+		{byID[off.ID], "codex", false, acp.ToolFreeNotInstalled, false},
 	} {
 		if tc.a.Kind != tc.kind || tc.a.Usable != tc.usable || tc.a.Reason != tc.reason || tc.a.CanSearch != tc.search || tc.a.Name == "" {
 			t.Errorf("%s: %+v", tc.a.Name, tc.a)
 		}
-	}
-	if _, listed := byID[off.ID]; listed {
-		t.Error("an Agent that is switched off is not a choice")
 	}
 	for _, id := range []string{missing.ID, custom.ID, peer.ID, off.ID} {
 		if _, err := h.mgr.CompleteWithoutTools(context.Background(), acp.ToolFreeRequest{AgentID: id, Prompt: "p"}); err == nil {

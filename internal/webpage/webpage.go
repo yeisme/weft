@@ -38,7 +38,7 @@ type Page struct {
 	CoverURL    string    // the picture the page wants to be shown with
 	IconURL     string    //
 	Text        string    // at most MaxText runes
-	Links       []Link    // those of the content in reading order, then those of menus and footers; each once, at most 400
+	Links       []Link    // those of the content in reading order, then those of menus and footers; each once, at most MaxLinks
 	Kind        string    // article, listing or file
 	ContentType string    //
 	Notice      string    // empty when the page was read as a browser would show it
@@ -56,8 +56,10 @@ type Link struct {
 }
 
 const (
-	MaxText  = 200_000 // runes
-	MaxLinks = 400
+	MaxText = 200_000 // runes
+	// MaxLinks leaves room for an index page: a real "all entries, A to Z" page holds more than 700, and research can only
+	// open what a page it read links to.
+	MaxLinks = 1200
 )
 
 // ReadOptions changes how one page is read.

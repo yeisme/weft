@@ -121,7 +121,7 @@ func card(p webpage.Page, req apitypes.CaptureURLRequest, zh bool) (in kernel.In
 func (s *Service) saveOnce(ctx context.Context, in kernel.IngestAssetInput) (domain.Asset, bool, error) {
 	s.saving.Lock()
 	defer s.saving.Unlock()
-	if asset, found, err := s.saved(ctx, in.SourceURL); found || err != nil {
+	if asset, found, err := s.Saved(ctx, in.SourceURL); found || err != nil {
 		return asset, found, err
 	}
 	// The store says it had the content already also when a deleted card is saved again. That is a new card: only one
@@ -130,8 +130,8 @@ func (s *Service) saveOnce(ctx context.Context, in kernel.IngestAssetInput) (dom
 	return asset, had && asset.SourceURL != in.SourceURL, err
 }
 
-// saved finds the card of an address, comparing in the form webpage.Key gives. Only rows that name the host are read.
-func (s *Service) saved(ctx context.Context, address string) (domain.Asset, bool, error) {
+// Saved finds the card of an address, comparing in the form webpage.Key gives. Only rows that name the host are read.
+func (s *Service) Saved(ctx context.Context, address string) (domain.Asset, bool, error) {
 	u, err := url.Parse(address)
 	if err != nil || u.Hostname() == "" {
 		return domain.Asset{}, false, nil

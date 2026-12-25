@@ -47,6 +47,9 @@ func NewServiceWithReader(vault *ingest.Service, reader webpage.Reader) *Service
 	return &Service{vault: vault, reader: reader}
 }
 
+// Reader is what pages are captured with, for whoever else reads pages to share its pace and its robots.txt memory.
+func (s *Service) Reader() webpage.Reader { return s.reader }
+
 // IsPublicIP says whether Weft may connect to this address.
 func IsPublicIP(ip net.IP) bool { return webpage.PublicIP(ip) }
 

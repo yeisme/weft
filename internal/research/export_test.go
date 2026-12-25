@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/yeisme/weft/internal/webpage"
 )
@@ -71,4 +72,15 @@ func (l *localNames) RoundTrip(req *http.Request) (*http.Response, error) {
 		resp.Request = req // the reader goes on from the name it knows
 	}
 	return resp, err
+}
+
+// NewFetcherWithReaderForTest builds a Fetcher on a test's own reader.
+func NewFetcherWithReaderForTest(r webpage.Reader) *Fetcher { return &Fetcher{reader: r} }
+
+// SetLinkClock replaces the clock of a runner that has no runs yet.
+func SetLinkClock(r *LinkRunner, c interface {
+	Now() time.Time
+	After(time.Duration) <-chan time.Time
+}) {
+	r.clock = c
 }

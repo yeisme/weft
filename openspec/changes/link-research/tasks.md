@@ -26,12 +26,13 @@
 
 ## 4. Lane `links`: research runs
 
-- [ ] 4.1 Store, engine, phases, events, two at once
-- [ ] 4.2 `CompleteWithoutTools`, `PickAgent`, search
-- [ ] 4.3 Steer, cancel, retry, interrupted
+- [x] 4.1 Store, engine, phases, events, two at once
+- [x] 4.2 `CompleteWithoutTools`, `PickAgent`, search
+- [x] 4.3 Steer, cancel, retry, interrupted
 - [ ] 4.4 Matching, suggestions, applying and undoing
-- [ ] 4.5 Routes, settings, `weft research link`, search finds reports
-- [ ] 4.6 The three defects of watches
+  - Done except one undo: a weekly look has no history entry, like a watch made in the interface, and is removed by deleting the watch. A folder made for a suggestion stays, empty, when its cards are taken out again.
+- [x] 4.5 Routes, settings, `weft research link`, search finds reports
+- [x] 4.6 The three defects of watches
 
 ## 5. Studio
 

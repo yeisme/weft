@@ -2,6 +2,7 @@ package webpage_test
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -129,8 +130,8 @@ func TestCommentThreads(t *testing.T) {
 func TestLinks(t *testing.T) {
 	w := newWeb(t)
 	var many strings.Builder
-	for i := range 500 {
-		many.WriteString(`<li><a href="/item/` + string(rune('a'+i%26)) + `/` + strings.Repeat("x", i/26+1) + `">Item</a></li>`)
+	for i := range webpage.MaxLinks + 100 {
+		many.WriteString(`<li><a href="/item/` + strconv.Itoa(i) + `">Item</a></li>`)
 	}
 	w.html("shop.test/all", `<header><a href="/home">Home</a></header><main><h1>All</h1><p>
 <a href="/a?utm_source=x#frag">First <em>thing</em></a>, <a href="https://other.test/b">second</a>, <a href="http://www.shop.test/c">third</a>,

@@ -3,6 +3,7 @@ package research
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -82,10 +83,18 @@ func (r *Runner) RunWatchWithLocale(ctx context.Context, watchID string, force b
 
 	isZH := shouldUseChineseDigest(locale, watch)
 	started := time.Now().UTC()
-	_ = r.store.MarkResearchWatchStatus(ctx, watch.ID, domain.ResearchStatusRunning, "", "", "", 0)
+	// What a run finds out is kept even when whoever asked for it has gone away.
+	wctx := context.WithoutCancel(ctx)
+	_ = r.store.MarkResearchWatchStatus(wctx, watch.ID, domain.ResearchStatusRunning, "", "", "", 0)
 
 	// 1. Fetch watch URLs with bounded concurrency <= 2.
 	sources, fetchedPages := r.fetchAllURLs(ctx, watch.URLs)
+	if ctx.Err() != nil {
+		return RunResult{}, r.cutOff(wctx, ctx.Err(), watch.ID, isZH)
+	}
+	if len(watch.URLs) > 0 && len(fetchedPages) == 0 {
+		return r.readNothing(wctx, watch, isZH)
+	}
 
 	// 2. Load previous digest for diff highlights.
 	prevDigest, hasPrev, _ := r.store.GetLatestResearchDigest(ctx, watch.ID)
@@ -100,9 +109,12 @@ func (r *Runner) RunWatchWithLocale(ctx context.Context, watchID string, force b
 
 	// 4. Invoke bound Agent (if configured & available) or synthesize structured offline_digest.
 	summaryMD, providerMode := r.synthesizeDigest(ctx, watch, sources, fetchedPages, diffs, attachedAssets, isZH)
+	if ctx.Err() != nil {
+		return RunResult{}, r.cutOff(wctx, ctx.Err(), watch.ID, isZH)
+	}
 	digestTitle := fmt.Sprintf("%s — %s", watch.Name, started.Format("2006-01-02 15:04 UTC"))
 
-	digest, err := r.store.CreateResearchDigest(ctx, domain.ResearchDigest{
+	digest, err := r.store.CreateResearchDigest(wctx, domain.ResearchDigest{
 		WatchID:          watch.ID,
 		TargetKind:       string(watch.TargetKind),
 		TargetID:         watch.TargetID,
@@ -116,17 +128,17 @@ func (r *Runner) RunWatchWithLocale(ctx context.Context, watchID string, force b
 		CreatedAt:        time.Now().UTC(),
 	})
 	if err != nil {
-		_ = r.store.MarkResearchWatchStatus(ctx, watch.ID, domain.ResearchStatusFailed, domain.RedactSensitiveText(err.Error()), started.Format(time.RFC3339Nano), store.ComputeNextResearchRun(watch.Schedule, time.Now().UTC()), 0)
+		_ = r.store.MarkResearchWatchStatus(wctx, watch.ID, domain.ResearchStatusFailed, domain.RedactSensitiveText(err.Error()), started.Format(time.RFC3339Nano), store.ComputeNextResearchRun(watch.Schedule, time.Now().UTC()), 0)
 		return RunResult{}, err
 	}
 
 	finished := time.Now().UTC()
 	nextRun := store.ComputeNextResearchRun(watch.Schedule, finished)
-	_ = r.store.MarkResearchWatchStatus(ctx, watch.ID, domain.ResearchStatusSucceeded, "", finished.Format(time.RFC3339Nano), nextRun, 1)
-	updatedWatch, _ := r.store.GetResearchWatch(ctx, watch.ID)
+	_ = r.store.MarkResearchWatchStatus(wctx, watch.ID, domain.ResearchStatusSucceeded, "", finished.Format(time.RFC3339Nano), nextRun, 1)
+	updatedWatch, _ := r.store.GetResearchWatch(wctx, watch.ID)
 
 	if r.hub != nil {
-		_, _ = r.hub.Publish(ctx, domain.EventResearchDigest, map[string]any{
+		_, _ = r.hub.Publish(wctx, domain.EventResearchDigest, map[string]any{
 			"watch_id":       updatedWatch.ID,
 			"digest_id":      digest.ID,
 			"target_kind":    digest.TargetKind,
@@ -142,6 +154,35 @@ func (r *Runner) RunWatchWithLocale(ctx context.Context, watchID string, force b
 		Digest:         digest,
 		AttachedAssets: attachedAssets,
 	}, nil
+}
+
+// cutOff stores a run that was stopped as failed. Its next run stays where it was, so it is due again.
+func (r *Runner) cutOff(ctx context.Context, cause error, watchID string, isZH bool) error {
+	reason := "the run was cut off before it finished"
+	if isZH {
+		reason = "还没跑完就被中断了"
+	}
+	return errors.Join(cause, r.store.MarkResearchWatchStatus(ctx, watchID, domain.ResearchStatusFailed, reason, "", "", 0))
+}
+
+// readNothing stores a run in which no page could be read as failed. It makes no digest, so the last one stays and
+// nothing new is unread. The next try is at the usual time.
+func (r *Runner) readNothing(ctx context.Context, watch domain.ResearchWatch, isZH bool) (RunResult, error) {
+	reason := "none of the watched pages could be read"
+	if isZH {
+		reason = "监测的页面一个都没读到"
+	}
+	now := time.Now().UTC()
+	err := r.store.MarkResearchWatchStatus(ctx, watch.ID, domain.ResearchStatusFailed, reason, now.Format(time.RFC3339Nano),
+		store.ComputeNextResearchRun(watch.Schedule, now), 0)
+	if err != nil {
+		return RunResult{}, err
+	}
+	updated, err := r.store.GetResearchWatch(ctx, watch.ID)
+	if err != nil {
+		return RunResult{}, err
+	}
+	return RunResult{Watch: updated}, domain.NewError(domain.ErrValidationFailed, reason)
 }
 
 func (r *Runner) fetchAllURLs(ctx context.Context, urls []string) ([]domain.ResearchSource, []FetchedPage) {
@@ -462,7 +503,7 @@ func (r *Runner) synthesizeDigest(ctx context.Context, watch domain.ResearchWatc
 		}
 		prompt.WriteString("\nSources:\n")
 		for _, s := range sources {
-			prompt.WriteString(fmt.Sprintf("- %s (%s): %s\n", s.Title, s.URL, truncateRunes(s.Excerpt, 1600)))
+			prompt.WriteString(fmt.Sprintf("- %s (%s): %s\n", s.Title, s.URL, truncateRunes(s.Excerpt, maxExcerptRunes)))
 		}
 		out, mode, err := r.acpMgr.CompleteWithAgent(ctx, agentID, sys, prompt.String())
 		if err == nil && strings.TrimSpace(out) != "" && mode != "offline_fallback" {

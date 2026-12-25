@@ -312,3 +312,20 @@ func TestManualWatchesAreNotScheduledByCreation(t *testing.T) {
 		}
 	}
 }
+
+func TestAListReachesAsFarBackAsAskedUpToTwoHundred(t *testing.T) {
+	st := openStore(t)
+	ctx := context.Background()
+	for range 205 {
+		if _, err := st.CreateResearchRun(ctx, domain.ResearchRun{ID: store.NewResearchRunID(), Origin: domain.ResearchFromComposer,
+			Status: domain.ResearchRunQueued, Phase: domain.ResearchPhaseQueued}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for limit, want := range map[int]int{0: 50, 120: 120, 200: 200, 1000: 200} {
+		got, err := st.ListResearchRuns(ctx, store.ResearchRunFilter{Limit: limit})
+		if err != nil || len(got) != want {
+			t.Fatalf("limit %d: %d, %v", limit, len(got), err)
+		}
+	}
+}

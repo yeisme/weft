@@ -37,7 +37,7 @@ type ToolFreeAgent struct {
 	Model      string
 }
 
-// ToolFreeAgents lists the Agents that are switched on, each with whether research can use it.
+// ToolFreeAgents lists every Agent, each with whether research can use it.
 func (m *Manager) ToolFreeAgents(ctx context.Context) ([]ToolFreeAgent, error) {
 	if m == nil || m.store == nil {
 		return nil, domain.NewError(domain.ErrDaemonRequired, "no Agent can be used")
@@ -48,9 +48,11 @@ func (m *Manager) ToolFreeAgents(ctx context.Context) ([]ToolFreeAgent, error) {
 	}
 	out := []ToolFreeAgent{}
 	for _, ag := range agents {
-		if ag.Enabled {
-			out = append(out, m.toolFreeAgent(ctx, ag))
+		a := m.toolFreeAgent(ctx, ag)
+		if !ag.Enabled {
+			a.Reason, a.Usable, a.CanSearch = ToolFreeNotInstalled, false, false
 		}
+		out = append(out, a)
 	}
 	return out, nil
 }

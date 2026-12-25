@@ -361,10 +361,18 @@ func (s *Server) handleCancelAgentSessionRun(w http.ResponseWriter, r *http.Requ
 		writeErrorCode(w, domain.ErrInvalidArgument, "session id is required", nil)
 		return
 	}
+	stopped, err := s.linkRunner.CancelSession(r.Context(), id) // a research run is stopped by the same button
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
 	res, _, err := s.acpMgr.CancelSessionRun(r.Context(), id)
 	if err != nil {
 		WriteError(w, err)
 		return
+	}
+	if stopped {
+		res.Cancelled, res.Status = true, "cancelled"
 	}
 	WriteJSON(w, http.StatusOK, res)
 }

@@ -219,11 +219,15 @@ func (s *Store) queryResearchRuns(ctx context.Context, tail string, args ...any)
 	return out, s.loadRunLinks(ctx, out)
 }
 
+// maxListedRuns is as far back as one list, and so search, looks.
+const maxListedRuns = 200
+
 // ListResearchRuns returns runs newest first.
 func (s *Store) ListResearchRuns(ctx context.Context, f ResearchRunFilter) ([]domain.ResearchRun, error) {
-	if f.Limit <= 0 || f.Limit > 100 {
+	if f.Limit <= 0 {
 		f.Limit = 50
 	}
+	f.Limit = min(f.Limit, maxListedRuns)
 	where, args := []string{"1=1"}, []any{}
 	if f.Status != "" {
 		where, args = append(where, "status=?"), append(args, f.Status)
