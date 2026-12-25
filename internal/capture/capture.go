@@ -6,108 +6,64 @@ package capture
 
 import (
 	"context"
-	"fmt"
-	"html"
-	"io"
 	"net"
 	"net/http"
 	"net/url"
 	"regexp"
 	"sort"
 	"strings"
-	"time"
+	"sync"
 	"unicode"
 
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/kernel"
-	"github.com/yeisme/weft/internal/ssrftransport"
 	"github.com/yeisme/weft/internal/vault/ingest"
+	"github.com/yeisme/weft/internal/webpage"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
 const (
-	maxWebBodyBytes = 2 << 20
-	maxWebRedirects = 3
-	webFetchTimeout = 8 * time.Second
 	maxSnippetBytes = 16 << 20
 	maxThoughtRunes = 320
 )
 
 type Service struct {
-	vault      *ingest.Service
-	httpClient *http.Client
+	vault  *ingest.Service
+	reader webpage.Reader
+	saving sync.Mutex // one address is looked up and stored at a time
 }
 
 func NewService(vault *ingest.Service) *Service {
-	return &Service{vault: vault, httpClient: newSSRFGuardedClient()}
+	return NewServiceWithReader(vault, webpage.New(webpage.Options{}))
 }
 
+// NewServiceWithClient reads pages through the given client. Without a transport of its own it reaches public addresses only.
 func NewServiceWithClient(vault *ingest.Service, cli *http.Client) *Service {
-	if cli == nil {
-		cli = newSSRFGuardedClient()
-	}
-	return &Service{vault: vault, httpClient: cli}
+	return NewServiceWithReader(vault, webpage.New(webpage.Options{Client: cli}))
 }
 
-func newSSRFGuardedClient() *http.Client {
-	return &http.Client{
-		Timeout: webFetchTimeout,
-		Transport: ssrftransport.New(4*time.Second, IsPublicIP, func(net.IP) error {
-			return domain.NewError(domain.ErrForbiddenOrigin, "blocked private or loopback network target")
-		}),
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= maxWebRedirects {
-				return fmt.Errorf("too many redirects")
-			}
-			_, err := ValidatePublicURL(req.URL.String())
-			return err
-		},
-	}
+// NewServiceWithReader shares a reader, and with it the pace of its requests, with whoever else reads pages.
+func NewServiceWithReader(vault *ingest.Service, reader webpage.Reader) *Service {
+	return &Service{vault: vault, reader: reader}
 }
 
-func IsPublicIP(ip net.IP) bool {
-	if ip == nil {
-		return false
-	}
-	if ip4 := ip.To4(); ip4 != nil {
-		ip = ip4
-		if ip[0] == 0 || (ip[0] == 100 && ip[1] >= 64 && ip[1] <= 127) {
-			return false
-		}
-	}
-	return !(ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified())
-}
+// IsPublicIP says whether Weft may connect to this address.
+func IsPublicIP(ip net.IP) bool { return webpage.PublicIP(ip) }
 
+// ValidatePublicURL checks an address the way the reader does and gives it back without the parameters that only count
+// visitors.
 func ValidatePublicURL(raw string) (*url.URL, error) {
-	s := strings.TrimSpace(raw)
-	if s == "" || strings.ContainsAny(s, "\r\n\x00") {
-		return nil, domain.NewError(domain.ErrInvalidArgument, "url is required")
+	address, err := webpage.Normalize(raw)
+	if err != nil {
+		return nil, err
 	}
-	u, err := url.Parse(s)
-	if err != nil || u.Hostname() == "" || u.User != nil || u.Opaque != "" {
+	u, err := url.Parse(address)
+	if err != nil {
 		return nil, domain.NewError(domain.ErrInvalidArgument, "invalid URL")
 	}
-	if sc := strings.ToLower(u.Scheme); sc != "http" && sc != "https" {
-		return nil, domain.NewError(domain.ErrForbiddenOrigin, "only http and https URLs are allowed")
+	if given, err := url.Parse(strings.TrimSpace(raw)); err == nil && given.Path == "" {
+		u.Path = "" // a site's address without a slash stays without one
 	}
-	host := strings.ToLower(u.Hostname())
-	if host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal") {
-		return nil, domain.NewError(domain.ErrForbiddenOrigin, "loopback and local hostnames are blocked")
-	}
-	if ip := net.ParseIP(host); ip != nil && !IsPublicIP(ip) {
-		return nil, domain.NewError(domain.ErrForbiddenOrigin, "private and loopback IP addresses are blocked")
-	}
-	if u.RawQuery != "" {
-		q := u.Query()
-		for k := range q {
-			kl := strings.ToLower(k)
-			if strings.HasPrefix(kl, "utm_") || kl == "fbclid" || kl == "gclid" || kl == "mc_cid" || kl == "mc_eid" {
-				q.Del(k)
-			}
-		}
-		u.RawQuery = q.Encode()
-	}
-	u.Fragment = ""
 	return u, nil
 }
 
@@ -164,45 +120,40 @@ type URLRefreshResult struct {
 	BodyMarkdown            string
 }
 
-// CaptureRefresh re-fetches a web asset source and extracts local metadata.
+// CaptureRefresh re-fetches a web asset source and extracts local metadata. When the page cannot be read, nothing about
+// the asset is to change, and FetchNote says why.
 func (s *Service) CaptureRefresh(ctx context.Context, sourceURL, currentTitle string) (URLRefreshResult, error) {
-	u, err := ValidatePublicURL(sourceURL)
+	p, err := s.reader.Read(ctx, sourceURL, webpage.ReadOptions{})
 	if err != nil {
 		return URLRefreshResult{}, err
 	}
-	r := URLRefreshResult{}
-	raw, err := s.fetchPublicHTML(ctx, u.String())
-	if err != nil {
-		if apiErr, ok := domain.AsAPIError(err); ok && apiErr.Code == domain.ErrForbiddenOrigin {
-			return r, apiErr
-		}
-		r.FetchNote = "Source page unavailable"
-		return r, nil
+	if p.Forbidden {
+		return URLRefreshResult{}, errForbiddenTarget()
 	}
-	title, desc, body := extractHTMLToMarkdown(raw)
-	title = strings.TrimSpace(title)
-	if title == "" {
-		title = strings.TrimSpace(currentTitle)
+	if !p.OK() {
+		zh := chinese(ctx, currentTitle)
+		return URLRefreshResult{FetchNote: reason(p.Notice, zh) + pick(zh, "，原来的内容没有改动。", ", so nothing was changed.")}, nil
 	}
-	if title == "" {
-		title = strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.") + u.Path
+	title := p.Title
+	if current := strings.TrimSpace(currentTitle); title == "" || title == p.Host && current != "" {
+		title = current
 	}
-	summary := strings.TrimSpace(desc)
+	words := webpage.PlainText(p.Text)
+	summary := strings.TrimSpace(p.Description)
 	if summary == "" {
-		summary = SummarizeLocal(title, body)
+		summary = SummarizeLocal(title, words)
 	}
-	excerpt := makeExcerpt(body, maxThoughtRunes)
+	excerpt := makeExcerpt(words, maxThoughtRunes)
 	if excerpt == "" {
 		excerpt = makeExcerpt(summary, maxThoughtRunes)
 	}
-	host := strings.ToLower(strings.TrimPrefix(u.Hostname(), "www."))
-	r.Title, r.Summary, r.Excerpt = domain.RedactSensitiveText(title), domain.RedactSensitiveText(summary), domain.RedactSensitiveText(excerpt)
-	r.BodyMarkdown = domain.RedactSensitiveText(body)
-	if tag := siteTagForHost(host); tag != "" {
+	r := URLRefreshResult{
+		Title: withoutSecrets(title), Summary: redact(summary), Excerpt: redact(excerpt), BodyMarkdown: redact(p.Text), Fetched: true,
+	}
+	if tag := siteTagForHost(p.Host); tag != "" {
 		r.AutoTags = append(r.AutoTags, tag)
 	}
-	r.AutoTags = dedupeStrings(append(r.AutoTags, SuggestTagsLocal(r.Title, r.BodyMarkdown, "markdown", u.String(), nil)...))
-	r.Fetched = true
+	r.AutoTags = dedupeStrings(append(r.AutoTags, SuggestTagsLocal(r.Title, words, "markdown", p.URL, nil)...))
 	return r, nil
 }
 
@@ -214,115 +165,21 @@ type URLResult struct {
 	AutoTags     []string
 }
 
+// CaptureURL reads a page and saves it as a card. A page that cannot be read is saved as a bookmark; an address that points
+// inside a computer or a private network is an error.
 func (s *Service) CaptureURL(ctx context.Context, req apitypes.CaptureURLRequest) (URLResult, error) {
-	u, err := ValidatePublicURL(req.URL)
+	p, err := s.reader.Read(ctx, req.URL, webpage.ReadOptions{Snapshot: strings.TrimSpace(req.HTMLSnapshot)})
 	if err != nil {
 		return URLResult{}, err
 	}
-	cleanURL, host := u.String(), strings.ToLower(strings.TrimPrefix(u.Hostname(), "www."))
-	var fetched bool
-	var fetchNote, pageTitle, pageDesc, bodyMD string
-	if strings.TrimSpace(req.HTMLSnapshot) != "" {
-		pageTitle, pageDesc, bodyMD = extractHTMLToMarkdown(req.HTMLSnapshot)
-		fetched = true
-	} else if rawHTML, fErr := s.fetchPublicHTML(ctx, cleanURL); fErr != nil {
-		if apiErr, ok := domain.AsAPIError(fErr); ok && apiErr.Code == domain.ErrForbiddenOrigin {
-			return URLResult{}, apiErr
-		}
-		fetchNote = "Saved as bookmark (remote page unavailable offline)"
-	} else {
-		pageTitle, pageDesc, bodyMD = extractHTMLToMarkdown(rawHTML)
-		fetched = true
+	if p.Forbidden {
+		return URLResult{}, errForbiddenTarget()
 	}
-	title := strings.TrimSpace(req.Title)
-	if title == "" {
-		title = pageTitle
-	}
-	if title == "" {
-		title = host + u.Path
-		if len(title) > 80 {
-			title = title[:80]
-		}
-	}
-	summary := strings.TrimSpace(pageDesc)
-	if summary == "" && bodyMD != "" {
-		summary = SummarizeLocal(title, bodyMD)
-	}
-	var doc strings.Builder
-	doc.WriteString("# " + title + "\n\nSource: " + cleanURL + "\n\n")
-	if n := strings.TrimSpace(req.Note); n != "" {
-		doc.WriteString("> " + n + "\n\n")
-	}
-	switch {
-	case bodyMD != "":
-		doc.WriteString(bodyMD)
-	case strings.TrimSpace(req.Excerpt) != "":
-		doc.WriteString(strings.TrimSpace(req.Excerpt))
-	case summary != "":
-		doc.WriteString(summary)
-	}
-	md := domain.RedactSensitiveText(doc.String())
-	tags, err := parseTagsList(req.Tags)
-	if err != nil {
-		return URLResult{}, err
-	}
-	autoTags := []string{}
-	if st := siteTagForHost(host); st != "" {
-		autoTags = append(autoTags, st)
-	}
-	if req.AutoTag {
-		autoTags = append(autoTags, SuggestTagsLocal(title, md, "markdown", cleanURL, nil)...)
-	}
-	autoTags = dedupeStrings(autoTags)
-	tags = mergeParsedTags(tags, autoTags)
-	excerpt := strings.TrimSpace(req.Excerpt)
-	if excerpt == "" {
-		if excerpt = makeExcerpt(bodyMD, maxThoughtRunes); excerpt == "" {
-			excerpt = makeExcerpt(summary, maxThoughtRunes)
-		}
-	}
-	asset, dup, err := s.vault.IngestAsset(ctx, kernel.IngestAssetInput{
-		FilenameHint: "clip.md", Reader: strings.NewReader(md), Title: title, Note: strings.TrimSpace(req.Note),
-		Summary: summary, Excerpt: excerpt, Language: "markdown", Stage: defaultStage(req.Stage), SourceType: domain.SourceWeb,
-		SourceURL: cleanURL, SourceLabel: host, Rights: domain.RightsUserPrivate, Sensitivity: domain.SensitivityNormal,
-		Tags: tags, CollectionID: strings.TrimSpace(req.CollectionID),
-	})
-	return URLResult{Asset: asset, Deduplicated: dup, Fetched: fetched, FetchNote: fetchNote, AutoTags: autoTags}, err
+	return s.SavePage(ctx, p, req)
 }
 
-func (s *Service) fetchPublicHTML(ctx context.Context, rawURL string) (string, error) {
-	current := rawURL
-	for hop := 0; hop <= 2; hop++ {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, current, nil)
-		if err != nil {
-			return "", err
-		}
-		req.Header.Set("User-Agent", "WeftClipper/0.8 (+https://weft.local)")
-		req.Header.Set("Accept", "text/html,application/xhtml+xml,text/plain;q=0.9")
-		resp, err := s.httpClient.Do(req)
-		if err != nil {
-			return "", err
-		}
-		raw, readErr := io.ReadAll(io.LimitReader(resp.Body, maxWebBodyBytes))
-		_ = resp.Body.Close()
-		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			return "", fmt.Errorf("upstream status %d", resp.StatusCode)
-		}
-		if readErr != nil {
-			return "", readErr
-		}
-		body := string(raw)
-		if nextURL, ok := ssrftransport.MetaRefreshTarget(current, body); ok && hop < 2 {
-			validated, vErr := ValidatePublicURL(nextURL)
-			if vErr != nil {
-				return "", vErr
-			}
-			current = validated.String()
-			continue
-		}
-		return body, nil
-	}
-	return "", fmt.Errorf("too many meta refreshes")
+func errForbiddenTarget() error {
+	return domain.NewError(domain.ErrForbiddenOrigin, "blocked private or loopback network target")
 }
 
 type ThoughtResult struct {
@@ -384,15 +241,9 @@ func (s *Service) CaptureThought(ctx context.Context, req apitypes.CaptureThough
 }
 
 var (
-	hashtagRe     = regexp.MustCompile(`(?:^|\s)#([\p{L}\p{N}][\p{L}\p{N}_-]{1,31})`)
-	codeFenceRe   = regexp.MustCompile("(?m)^```([a-zA-Z0-9+#.-]{1,16})")
-	scriptStyleRe = regexp.MustCompile(`(?is)<(script|style|noscript|svg)[^>]*>.*?</(script|style|noscript|svg)>`)
-	htmlTagRe     = regexp.MustCompile(`<[^>]+>`)
-	titleTagRe    = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
-	metaOGRe      = regexp.MustCompile(`(?is)<meta[^>]+(?:property|name)=["'](og:title|og:description|description)["'][^>]+content=["']([^"']+)["']`)
-	multiSpaceRe  = regexp.MustCompile(`[ \t]+`)
-	multiNLRe     = regexp.MustCompile(`\n{3,}`)
-	stopWords     = map[string]bool{
+	hashtagRe   = regexp.MustCompile(`(?:^|\s)#([\p{L}\p{N}][\p{L}\p{N}_-]{1,31})`)
+	codeFenceRe = regexp.MustCompile("(?m)^```([a-zA-Z0-9+#.-]{1,16})")
+	stopWords   = map[string]bool{
 		"the": true, "and": true, "for": true, "with": true, "that": true, "this": true, "from": true,
 		"your": true, "into": true, "about": true, "http": true, "https": true, "www": true, "com": true,
 		"org": true, "note": true, "source": true, "untitled": true, "spark": true, "captured": true,
@@ -480,29 +331,6 @@ func SummarizeLocal(title, body string) string {
 		return makeExcerpt(clean, 180)
 	}
 	return makeExcerpt(strings.Join(kept, " — "), 220)
-}
-
-func extractHTMLToMarkdown(raw string) (title, desc, body string) {
-	for _, m := range metaOGRe.FindAllStringSubmatch(raw, 8) {
-		k, v := strings.ToLower(m[1]), strings.TrimSpace(html.UnescapeString(m[2]))
-		if k == "og:title" && title == "" {
-			title = v
-		} else if (k == "og:description" || k == "description") && desc == "" {
-			desc = v
-		}
-	}
-	if title == "" {
-		if m := titleTagRe.FindStringSubmatch(raw); len(m) > 1 {
-			title = strings.TrimSpace(html.UnescapeString(m[1]))
-		}
-	}
-	s := scriptStyleRe.ReplaceAllString(raw, " ")
-	s = strings.NewReplacer("</p>", "\n\n", "</div>", "\n", "</h1>", "\n\n", "</h2>", "\n\n", "</h3>", "\n\n", "</li>", "\n", "<br>", "\n", "<br/>", "\n", "<br />", "\n").Replace(s)
-	s = multiNLRe.ReplaceAllString(multiSpaceRe.ReplaceAllString(html.UnescapeString(htmlTagRe.ReplaceAllString(s, " ")), " "), "\n\n")
-	if body = strings.TrimSpace(s); len(body) > 16000 {
-		body = body[:16000]
-	}
-	return
 }
 
 func siteTagForHost(host string) string {
