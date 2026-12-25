@@ -6,28 +6,28 @@
 
 ## 2. Trash
 
-- [ ] 2.1 Folders in use: every query on `collections` and `collection_items` leaves out trashed ones (store, index, mentions, counts, previews, sync, export)
-- [ ] 2.2 `POST vault/trash`: assets, folders, with assets, keep subfolders; one change-log entry
-- [ ] 2.3 `DELETE vault/collections/{id}` and the MCP tool go through the same code
-- [ ] 2.4 `GET vault/trash`: entries, `in`, pages, counts, bytes, places to go back to
-- [ ] 2.5 `POST vault/trash:restore`: assets, folders, all, into
-- [ ] 2.6 Undo and redo of both; old `collection` entries still work
-- [ ] 2.7 `trash:empty` and `DELETE vault/trash/{id}`: rows, files, evidence, `before`
-- [ ] 2.8 Settings and the daily look
-- [ ] 2.9 Reading with `trashed=1`
-- [ ] 2.10 `facets.trash_count`
-- [ ] 2.11 `weft trash ls | restore | rm | empty`
+- [x] 2.1 Folders in use: every query on `collections` and `collection_items` leaves out trashed ones (store, index, mentions, counts, previews, sync, export)
+- [x] 2.2 `POST vault/trash`: assets, folders, with assets, keep subfolders; one change-log entry
+- [x] 2.3 `DELETE vault/collections/{id}` and the MCP tool go through the same code
+- [x] 2.4 `GET vault/trash`: entries, `in`, pages, counts, bytes, places to go back to
+- [x] 2.5 `POST vault/trash:restore`: assets, folders, all, into
+- [x] 2.6 Undo and redo of both; old `collection` entries still work
+- [x] 2.7 `trash:empty` and `DELETE vault/trash/{id}`: rows, files, evidence, `before`
+- [x] 2.8 Settings and the daily look
+- [x] 2.9 Reading with `trashed=1`
+- [x] 2.10 `facets.trash_count`
+- [x] 2.11 `weft trash ls | restore | rm | empty`
 
 ## 3. Folders
 
-- [ ] 3.1 `position`, `pinned`, `note`, `item_count`, `deep_count` in the folder list; note in PATCH
-- [ ] 3.2 `collections:move` with undo
-- [ ] 3.3 `collections:pin` with undo
-- [ ] 3.4 `deep`, `reverse`, `sort=size|format`, `has:folder`
+- [x] 3.1 `position`, `pinned`, `note`, `item_count`, `deep_count` in the folder list; note in PATCH
+- [x] 3.2 `collections:move` with undo
+- [x] 3.3 `collections:pin` with undo
+- [x] 3.4 `deep`, `reverse`, `sort=size|format`, `has:folder`
 
 ## 4. Summary
 
-- [ ] 4.1 `GET vault/summary`
+- [x] 4.1 `GET vault/summary`
 
 ## 5. Studio
 
@@ -40,4 +40,4 @@
 
 - [ ] 6.1 Against a real daemon: put in, look, put back, undo, redo, empty, restart in between
 - [ ] 6.2 Disk space before and after emptying, with two assets that share a file
-- [ ] 6.3 10,000 assets: list, summary and folder list stay fast
+- [x] 6.3 10,000 assets: list, summary and folder list stay fast

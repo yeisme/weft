@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/yeisme/weft/internal/domain"
@@ -173,7 +172,8 @@ func TestDeleteCollectionUndoRedoOverHTTP(t *testing.T) {
 
 	var undone apitypes.UndoChangeResponse
 	h.call(http.MethodPost, "/api/v1/changes:undo", map[string]any{"change_id": deleted.ChangeID}, http.StatusOK, &undone)
-	if undone.UndoneChangeID != deleted.ChangeID || undone.RestoredCount != 4 {
+	// The folder keeps its row in the trash, so undo names the folder and the subfolder that moved up, not the members.
+	if undone.UndoneChangeID != deleted.ChangeID || undone.RestoredCount != 2 {
 		t.Fatalf("undo response = %+v", undone)
 	}
 	h.wantFolderRestored()
@@ -186,7 +186,7 @@ func TestDeleteCollectionUndoRedoOverHTTP(t *testing.T) {
 
 	var redone apitypes.ChangesRedoResponse
 	h.call(http.MethodPost, "/api/v1/changes:redo", map[string]any{"change_id": deleted.ChangeID}, http.StatusOK, &redone)
-	if redone.ChangeID != deleted.ChangeID || redone.RestoredCount != 4 {
+	if redone.ChangeID != deleted.ChangeID || redone.RestoredCount != 2 {
 		t.Fatalf("redo response = %+v", redone)
 	}
 	h.call(http.MethodGet, "/api/v1/vault/collections/"+h.folder.ID, nil, http.StatusNotFound, nil)
@@ -247,7 +247,7 @@ func TestMCPHistoryUndoRedoRestoresCollection(t *testing.T) {
 		Items []domain.ChangeLogEntry `json:"items"`
 	}
 	h.mcpCall("weft_history_undo", map[string]any{"action": "list"}, &list)
-	if len(list.Items) != 1 || list.Items[0].EntityKind != "collection" || list.Items[0].Actor != "mcp" {
+	if len(list.Items) != 1 || list.Items[0].EntityKind != "trash" || list.Items[0].Actor != "mcp" {
 		t.Fatalf("history = %+v", list.Items)
 	}
 	changeID := list.Items[0].ID
@@ -256,7 +256,7 @@ func TestMCPHistoryUndoRedoRestoresCollection(t *testing.T) {
 	var res struct {
 		AffectedIDs []string `json:"affected_ids"`
 	}
-	want := append([]string{h.folder.ID}, h.assets...)
+	want := []string{h.folder.ID, h.sub.ID}
 	h.mcpCall("weft_history_undo", map[string]any{"action": "undo", "change_id": changeID}, &res)
 	if !reflect.DeepEqual(res.AffectedIDs, want) {
 		t.Fatalf("undo affected_ids = %v, want %v", res.AffectedIDs, want)
@@ -328,8 +328,9 @@ func TestPurgeTrashedFolderMemberOverHTTP(t *testing.T) {
 	h := newFolderUndoHTTP(t)
 	filed := h.assets[0]
 	h.trash(filed)
-	if n := h.listedItemCount(); n != 3 {
-		t.Fatalf("item_count with a trashed member = %d, want 3", n)
+	// A folder counts only the members that are in use.
+	if n := h.listedItemCount(); n != 2 {
+		t.Fatalf("item_count with a trashed member = %d, want 2", n)
 	}
 	h.collectionEvents()
 
@@ -362,13 +363,14 @@ func TestPurgeRenderEvidenceOutputOverHTTP(t *testing.T) {
 	h.trash(pinned)
 	h.collectionEvents()
 
-	var res apitypes.ErrorEnvelope
-	h.call(http.MethodDelete, "/api/v1/vault/trash/"+pinned, nil, http.StatusConflict, &res)
-	if res.Error.Code != string(domain.ErrEvidenceImmutable) || !strings.Contains(res.Error.Message, "render evidence") {
-		t.Fatalf("error = %+v", res.Error)
+	// What must be kept as evidence stays in the trash, and the answer says why.
+	var res apitypes.EmptyTrashResponse
+	h.call(http.MethodDelete, "/api/v1/vault/trash/"+pinned, nil, http.StatusOK, &res)
+	if res.AssetCount != 0 || len(res.Kept) != 1 || res.Kept[0].ID != pinned || res.Kept[0].Reason != "evidence" {
+		t.Fatalf("purge answer = %+v", res)
 	}
-	if n := h.listedItemCount(); n != 3 {
-		t.Fatalf("item_count after a refused purge = %d, want 3", n)
+	if n := h.listedItemCount(); n != 2 {
+		t.Fatalf("item_count after a purge that kept the evidence = %d, want 2: the evidence is still in the trash", n)
 	}
 	if got := h.collectionEvents(); len(got) != 0 {
 		t.Fatalf("collection events = %v, want none", got)

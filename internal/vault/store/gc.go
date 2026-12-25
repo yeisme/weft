@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"time"
 
 	"github.com/yeisme/weft/internal/domain"
@@ -12,10 +13,17 @@ import (
 // are swept from SQLite and CAS storage.
 const DefaultBlobGCRetention = 30 * 24 * time.Hour
 
+// contentKeptElsewhere is true for content that something other than an asset still shows: a screen of a prototype, an
+// earlier revision of one, or the snippet of a pattern card. They keep their HTML in the same files as the assets, by
+// the same hash, so an asset with the same content must not take the file along. %s stands for the hash.
+const contentKeptElsewhere = `(EXISTS(SELECT 1 FROM prototype_screens k WHERE k.html_blob_sha256=%[1]s)
+  OR EXISTS(SELECT 1 FROM prototype_revisions k WHERE k.html_blob_sha256=%[1]s)
+  OR EXISTS(SELECT 1 FROM pattern_cards k WHERE k.snippet_html_blob_sha256=%[1]s))`
+
 // SweepUnreferencedBlobs performs mark-and-sweep GC for blobs with zero active
 // asset references whose last soft-delete (or creation, if orphaned) occurred
 // at least retention ago (defaults to 30 days). Blobs still pinned by immutable
-// render_evidence lineage records are never deleted.
+// render_evidence lineage records, or shown by a prototype or a pattern card, are never deleted.
 // After committing SQLite deletions, deleteBlob is invoked for each swept SHA.
 func (s *Store) SweepUnreferencedBlobs(
 	ctx context.Context,
@@ -45,6 +53,7 @@ func (s *Store) SweepUnreferencedBlobs(
 				SELECT 1 FROM assets a
 				WHERE a.blob_sha256 = b.sha256 AND a.deleted_at IS NULL
 			)
+			AND NOT `+fmt.Sprintf(contentKeptElsewhere, "b.sha256")+`
 			AND NOT EXISTS (
 				SELECT 1 FROM assets a
 				JOIN render_evidence e ON e.output_asset_id = a.id

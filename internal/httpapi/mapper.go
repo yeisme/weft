@@ -73,7 +73,8 @@ func toCollectionDTO(c domain.Collection, liveCount int) apitypes.CollectionDTO 
 	}
 	return apitypes.CollectionDTO{
 		ID: c.ID, Kind: string(c.Kind), Name: SanitizeString(c.Name), ParentID: c.ParentID, QueryExpr: c.QueryExpr,
-		Icon: c.Icon, Color: c.Color, ItemCount: cnt, Items: items, Revision: c.Revision, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
+		Icon: c.Icon, Color: c.Color, Note: SanitizeString(c.Note), Position: c.Position, Pinned: c.PinPosition > 0, PinPosition: c.PinPosition,
+		ItemCount: cnt, Items: items, Revision: c.Revision, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
 	}
 }
 

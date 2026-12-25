@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/vault/cas"
 	"github.com/yeisme/weft/internal/vault/format"
 	"github.com/yeisme/weft/internal/vault/store"
 	"github.com/yeisme/weft/pkg/apitypes"
@@ -43,6 +44,10 @@ type SearchRequest struct {
 	Color, Aspect, QAStatus, Sort, Cursor                             string
 	RatingMin, Limit                                                  int
 	IncludeRestricted, IncludeUserPrivate                             bool
+	// Deep lists a folder with everything below it.
+	Deep bool
+	// Reverse turns the order around.
+	Reverse bool
 }
 
 type SearchResult struct {
@@ -64,6 +69,7 @@ type Engine struct {
 	lastQueryNS              atomic.Int64
 
 	allActive, isRestricted, isUserPrivate, hasTag, hasNote, hasURL, hasSummary *bitset
+	hasFolder                                                                   *bitset // lies in at least one folder in use
 	byFamily, byStage, byMediaKind, bySourceType, byAspect, byQA                map[string]*bitset
 	byExt, byLang, byTag, byTagValue, byCollection, byProject, byColorTone      map[string]*bitset
 	byRating                                                                    [6]*bitset
@@ -79,7 +85,7 @@ type Engine struct {
 	ordersDirty                         bool
 	orderNewest, orderUpdated           []uint32
 	orderRating, orderTitle             []uint32
-	orderRecent                         []uint32
+	orderRecent, orderSize, orderFormat []uint32
 	facetsCacheGen                      uint64
 	facetsCacheDTO                      apitypes.VaultFacetsResponse
 	facetsCacheJSON                     []byte
@@ -99,6 +105,7 @@ func (e *Engine) resetLocked(capHint int) {
 	e.docs, e.idToOrd, e.freeOrds = make([]assetDoc, 0, capHint), make(map[string]uint32, capHint), nil
 	e.allActive, e.isRestricted, e.isUserPrivate = newBitset(capHint), newBitset(capHint), newBitset(capHint)
 	e.hasTag, e.hasNote, e.hasURL, e.hasSummary = newBitset(capHint), newBitset(capHint), newBitset(capHint), newBitset(capHint)
+	e.hasFolder = newBitset(capHint)
 	e.hasText, e.hasPreview = &bitset{}, &bitset{}
 	e.byFamily = make(map[string]*bitset)
 	e.byStage, e.byMediaKind, e.bySourceType = make(map[string]*bitset, 8), make(map[string]*bitset, 8), make(map[string]*bitset, 8)
@@ -207,15 +214,105 @@ func (e *Engine) SyncCollections(ctx context.Context, st *store.Store) {
 			e.docs[i].asset.CollectionIDs = nil
 		}
 	}
+	e.hasFolder = newBitset(max(len(e.docs), 64))
 	for _, c := range cols {
 		for _, it := range c.Items {
 			if ord, ok := e.idToOrd[it.AssetID]; ok {
 				e.setMapBit(e.byCollection, c.ID, ord)
+				e.hasFolder.set(ord)
 				e.docs[ord].asset.CollectionIDs = append(e.docs[ord].asset.CollectionIDs, c.ID)
 			}
 		}
 	}
+	// By folder ID, as a direct read from the store gives them.
+	for i := range e.docs {
+		if e.docs[i].active {
+			sort.Strings(e.docs[i].asset.CollectionIDs)
+		}
+	}
 	e.generation++
+}
+
+// Collections returns the folders in use, in list order.
+func (e *Engine) Collections() []domain.Collection {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return append([]domain.Collection(nil), e.collections...)
+}
+
+// folderSubtree returns the ID and everything below it, each once: a loop with a visited set.
+func (e *Engine) folderSubtree(id string) []string {
+	children := make(map[string][]string, len(e.collections))
+	for _, c := range e.collections {
+		if c.ParentID != "" {
+			children[c.ParentID] = append(children[c.ParentID], c.ID)
+		}
+	}
+	out := []string{id}
+	seen := map[string]bool{id: true}
+	for i := 0; i < len(out); i++ {
+		for _, ch := range children[out[i]] {
+			if !seen[ch] {
+				seen[ch] = true
+				out = append(out, ch)
+			}
+		}
+	}
+	return out
+}
+
+// FolderPreviewIDs names up to n assets with a picture that lie directly in a folder, newest first. It walks the
+// folder's own bits, not the whole library, so a folder list stays fast with many folders.
+func (e *Engine) FolderPreviewIDs(id string, n int) []string {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	bs := e.byCollection[id]
+	if bs == nil || n <= 0 {
+		return nil
+	}
+	ords := make([]uint32, 0, bs.count())
+	bs.forEach(func(ord uint32) {
+		if cas.HasPicture(e.docs[ord].asset.Blob) {
+			ords = append(ords, ord)
+		}
+	})
+	sort.Slice(ords, func(i, j int) bool {
+		a, b := &e.docs[ords[i]], &e.docs[ords[j]]
+		if a.createdUnix != b.createdUnix {
+			return a.createdUnix > b.createdUnix
+		}
+		return a.asset.ID > b.asset.ID
+	})
+	if len(ords) > n {
+		ords = ords[:n]
+	}
+	out := make([]string, len(ords))
+	for i, ord := range ords {
+		out[i] = e.docs[ord].asset.ID
+	}
+	return out
+}
+
+// FolderCounts says how many assets in use lie directly in a folder, and how many lie in it and everything below it,
+// each asset once. A folder that is not in use counts nothing.
+func (e *Engine) FolderCounts(id string) (direct, deep int) {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if bs := e.byCollection[id]; bs != nil {
+		direct = bs.count()
+	}
+	union := &bitset{}
+	for _, fid := range e.folderSubtree(id) {
+		if bs := e.byCollection[fid]; bs != nil {
+			if union.words == nil {
+				union = bs.clone(len(bs.words))
+				continue
+			}
+			union.orWith(bs)
+		}
+	}
+	deep = union.count()
+	return direct, deep
 }
 
 func (e *Engine) SyncProjects(ctx context.Context, st *store.Store) {
@@ -495,16 +592,24 @@ func (e *Engine) rebuildOrdersLocked() {
 		}
 		return a.updatedUnix > b.updatedUnix
 	})
+	// Size: largest first. Format: by format name, then newest.
+	e.orderSize = sortCopy(func(a, b *assetDoc) bool {
+		if a.size != b.size {
+			return a.size > b.size
+		}
+		return a.createdUnix > b.createdUnix
+	})
+	e.orderFormat = sortCopy(func(a, b *assetDoc) bool {
+		if a.ext != b.ext {
+			return a.ext < b.ext
+		}
+		return a.createdUnix > b.createdUnix
+	})
 	e.ordersDirty = false
 }
 
-func (e *Engine) Search(req SearchRequest) SearchResult {
-	start := time.Now()
-	e.ensureOrders()
-	e.mu.RLock()
-	defer e.mu.RUnlock()
-
-	words := len(e.allActive.words)
+// filterLocked is the one reading of a request: the bitset of everything it asks for, whatever the order or the page.
+func (e *Engine) filterLocked(req SearchRequest, words int) *bitset {
 	res := e.allActive.clone(words)
 	if !req.IncludeRestricted {
 		res.andNotWith(e.isRestricted)
@@ -512,7 +617,7 @@ func (e *Engine) Search(req SearchRequest) SearchResult {
 	if !req.IncludeUserPrivate {
 		res.andNotWith(e.isUserPrivate)
 	}
-	expr, parsedTokens := ParseQuery(req.Query)
+	expr, _ := ParseQuery(req.Query)
 	if expr != nil {
 		res.andWith(e.evalExprLocked(expr, words))
 	}
@@ -521,14 +626,45 @@ func (e *Engine) Search(req SearchRequest) SearchResult {
 		{"folder", req.CollectionID}, {"project", req.ProjectID}, {"color", req.Color}, {"aspect", req.Aspect}, {"qa", req.QAStatus},
 	} {
 		if v := strings.ToLower(strings.TrimSpace(kv[1])); v != "" {
+			if kv[0] == "folder" && req.Deep {
+				// The folder and everything below it.
+				union := &bitset{words: make([]uint64, words)}
+				for _, fid := range e.folderSubtree(e.resolveCollection(v)) {
+					if bs := e.byCollection[fid]; bs != nil {
+						union.orWith(bs)
+					}
+				}
+				res.andWith(union)
+				continue
+			}
 			res.andWith(e.evalPredLocked(kv[0], v, words))
 		}
 	}
 	if req.RatingMin > 0 {
 		res.andWith(e.evalPredLocked("rating", ">="+strconv.Itoa(req.RatingMin), words))
 	}
+	return res
+}
 
-	total, limit, offset := res.count(), req.Limit, 0
+// resolveCollection names a folder by ID or by name, as the folder filter does.
+func (e *Engine) resolveCollection(val string) string {
+	if id, ok := e.colNameToID[val]; ok {
+		return id
+	}
+	return val
+}
+
+func (e *Engine) Search(req SearchRequest) SearchResult {
+	start := time.Now()
+	e.ensureOrders()
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+
+	_, parsedTokens := ParseQuery(req.Query)
+	words := len(e.allActive.words)
+	res := e.filterLocked(req, words)
+	total := res.count()
+	limit, offset := req.Limit, 0
 	if limit <= 0 {
 		limit = 60
 	}
@@ -547,11 +683,22 @@ func (e *Engine) Search(req SearchRequest) SearchResult {
 		order = e.orderTitle
 	case "recent":
 		order = e.orderRecent
+	case "size":
+		order = e.orderSize
+	case "format":
+		order = e.orderFormat
+	}
+	visit := order
+	if req.Reverse {
+		visit = make([]uint32, len(order))
+		for i, ord := range order {
+			visit[len(order)-1-i] = ord
+		}
 	}
 
 	items := make([]domain.Asset, 0, min(limit, max(0, total-offset)))
 	skipped := 0
-	for _, ord := range order {
+	for _, ord := range visit {
 		if !res.has(ord) {
 			continue
 		}
@@ -574,6 +721,144 @@ func (e *Engine) Search(req SearchRequest) SearchResult {
 		Items: items, Total: total, NextCursor: nextCursor,
 		QueryMS: float64(elapsed.Microseconds()) / 1000.0, ParsedTokens: parsedTokens,
 	}
+}
+
+// Summarize answers what lies in the place a request describes, from the same reading of the request as Search. It
+// walks the whole result once, so it does not page.
+func (e *Engine) Summarize(req SearchRequest) apitypes.PlaceSummaryResponse {
+	start := time.Now()
+	e.ensureOrders()
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	words := len(e.allActive.words)
+	res := e.filterLocked(req, words)
+	out := apitypes.PlaceSummaryResponse{Kinds: []apitypes.PlaceShareDTO{}, Formats: []apitypes.PlaceShareDTO{}, Tags: []apitypes.FacetBucketDTO{}, Sites: []apitypes.FacetBucketDTO{}, Colors: []string{}, PreviewAssetIDs: []string{}}
+	kindCount, kindSize, formatCount, formatSize := map[string]int{}, map[string]int64{}, map[string]int{}, map[string]int64{}
+	tagCount, siteCount, colorCount := map[string]int{}, map[string]int{}, map[string]int{}
+	var previews []uint32
+	setIf := func(dst **time.Time, unix int64, keepOlder bool) {
+		if unix == 0 {
+			return
+		}
+		if *dst == nil || (keepOlder && unix < (*dst).Unix()) || (!keepOlder && unix > (*dst).Unix()) {
+			t := time.Unix(unix, 0).UTC()
+			*dst = &t
+		}
+	}
+	res.forEach(func(ord uint32) {
+		d := &e.docs[ord]
+		out.Total++
+		out.SizeBytes += d.size
+		kind := d.mediaKind
+		if kind == "" {
+			kind = "document"
+		}
+		kindCount[kind], kindSize[kind] = kindCount[kind]+1, kindSize[kind]+d.size
+		if d.ext != "" {
+			formatCount[d.ext], formatSize[d.ext] = formatCount[d.ext]+1, formatSize[d.ext]+d.size
+		}
+		for _, k := range d.tagKeys {
+			// The site is one of the tags Weft writes itself, and the only one of them that a place is asked about.
+			if strings.HasPrefix(k, "site:") {
+				siteCount[k]++
+				continue
+			}
+			if !domain.IsSelfWrittenTagKey(k) {
+				tagCount[k]++
+			}
+		}
+		if len(d.tagKeys) == 0 {
+			out.Untagged++
+		}
+		if b := d.asset.Blob; b != nil {
+			for _, hx := range b.Palette {
+				if norm := strings.ToUpper(strings.TrimSpace(hx)); len(norm) == 7 && norm[0] == '#' {
+					colorCount[norm]++
+				}
+			}
+		}
+		setIf(&out.OldestAt, d.createdUnix, true)
+		setIf(&out.NewestAt, d.createdUnix, false)
+		setIf(&out.ChangedAt, d.updatedUnix, false)
+		if d.asset.Blob != nil && cas.HasPicture(d.asset.Blob) {
+			previews = append(previews, ord)
+		}
+	})
+	out.Colors = topKeys(colorCount, 8)
+	out.Kinds = topShares(kindCount, kindSize, 0)
+	out.Formats = topShares(formatCount, formatSize, 8)
+	out.Tags = topBuckets(tagCount, 12)
+	out.Sites = topBuckets(siteCount, 6)
+	// Up to six that have a picture, newest first.
+	sort.Slice(previews, func(i, j int) bool {
+		a, b := &e.docs[previews[i]], &e.docs[previews[j]]
+		if a.createdUnix != b.createdUnix {
+			return a.createdUnix > b.createdUnix
+		}
+		return a.asset.ID > b.asset.ID
+	})
+	for _, ord := range previews {
+		if len(out.PreviewAssetIDs) == 6 {
+			break
+		}
+		out.PreviewAssetIDs = append(out.PreviewAssetIDs, e.docs[ord].asset.ID)
+	}
+	elapsed := time.Since(start)
+	e.lastQueryNS.Store(elapsed.Nanoseconds())
+	return out
+}
+
+// topShares sorts by count, largest first, and cuts at limit (all when limit is 0).
+func topShares(count map[string]int, size map[string]int64, limit int) []apitypes.PlaceShareDTO {
+	out := make([]apitypes.PlaceShareDTO, 0, len(count))
+	for k, n := range count {
+		out = append(out, apitypes.PlaceShareDTO{Value: k, Count: n, SizeBytes: size[k]})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Count != out[j].Count {
+			return out[i].Count > out[j].Count
+		}
+		return out[i].Value < out[j].Value
+	})
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out
+}
+
+// topKeys names the most frequent keys, ties by name.
+func topKeys(count map[string]int, limit int) []string {
+	list := make([]string, 0, len(count))
+	for k := range count {
+		list = append(list, k)
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if count[list[i]] != count[list[j]] {
+			return count[list[i]] > count[list[j]]
+		}
+		return list[i] < list[j]
+	})
+	if len(list) > limit {
+		list = list[:limit]
+	}
+	return list
+}
+
+func topBuckets(count map[string]int, limit int) []apitypes.FacetBucketDTO {
+	out := make([]apitypes.FacetBucketDTO, 0, len(count))
+	for k, n := range count {
+		out = append(out, apitypes.FacetBucketDTO{Value: k, Count: n})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Count != out[j].Count {
+			return out[i].Count > out[j].Count
+		}
+		return out[i].Value < out[j].Value
+	})
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out
 }
 
 func (e *Engine) EvalCount(queryExpr string) int {
@@ -724,6 +1009,8 @@ func (e *Engine) evalSinglePredLocked(field, val string, words int) *bitset {
 			return clone(e.hasURL)
 		case "summary":
 			return clone(e.hasSummary)
+		case "folder", "folders":
+			return clone(e.hasFolder)
 		default:
 			return empty()
 		}

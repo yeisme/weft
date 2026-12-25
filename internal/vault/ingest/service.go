@@ -58,16 +58,20 @@ type Service struct {
 	onMutate     func(op, assetID string)
 	unheard      [][2]string // changes nobody was told about yet: operation and asset
 	mutateMu     sync.Mutex
-	ctx          context.Context
-	cancel       context.CancelFunc
-	wg           sync.WaitGroup
-	queueMu      sync.Mutex
-	closed       bool
-	pending      []analyzeTask
-	inFlight     map[string]chan struct{}
-	refresh      map[string]analyzeTask
-	active       int
-	cond         *sync.Cond
+	logf         func(format string, args ...any) // hears one line when the trash changed; the standard log unless SetLogf
+	// contentLock: an import (Put + insert) takes the read side, deleting for good the write side, so an import can
+	// never find and reuse a file that is about to go.
+	contentLock sync.RWMutex
+	ctx         context.Context
+	cancel      context.CancelFunc
+	wg          sync.WaitGroup
+	queueMu     sync.Mutex
+	closed      bool
+	pending     []analyzeTask
+	inFlight    map[string]chan struct{}
+	refresh     map[string]analyzeTask
+	active      int
+	cond        *sync.Cond
 }
 
 func NewService(ctx context.Context, cfg Config) (*Service, error) {
@@ -132,6 +136,13 @@ func (s *Service) SetOnMutate(fn func(op, assetID string)) {
 			fn(m[0], m[1])
 		}
 	}
+}
+
+// SetLogf names who hears one line when something went, or could not go, in the trash.
+func (s *Service) SetLogf(fn func(format string, args ...any)) {
+	s.mutateMu.Lock()
+	s.logf = fn
+	s.mutateMu.Unlock()
 }
 
 func (s *Service) notifyMutate(op, assetID string) {
@@ -249,6 +260,10 @@ func (s *Service) IngestAsset(ctx context.Context, in kernel.IngestAssetInput) (
 	if in.Reader == nil {
 		return domain.Asset{}, false, domain.NewError(domain.ErrInvalidArgument, "asset reader is required")
 	}
+	// An import and deleting for good exclude each other through this lock: a file that is found here is not one
+	// that is about to go.
+	s.contentLock.RLock()
+	defer s.contentLock.RUnlock()
 	blobInfo, err := s.cas.PutMedia(in.Reader, in.FilenameHint)
 	if err != nil {
 		return domain.Asset{}, false, err
@@ -333,6 +348,11 @@ func (s *Service) extractTextExcerpt(sha string, maxRunes int) string {
 func (s *Service) GetAsset(ctx context.Context, id string) (domain.Asset, error) {
 	return s.store.GetAsset(ctx, id)
 }
+
+// GetTrashedAsset reads an asset that lies in the trash.
+func (s *Service) GetTrashedAsset(ctx context.Context, id string) (domain.Asset, error) {
+	return s.store.GetTrashedAsset(ctx, id)
+}
 func (s *Service) ListAssets(ctx context.Context, q kernel.ListAssetsQuery) (kernel.AssetPage, error) {
 	return s.store.ListAssets(ctx, q)
 }
@@ -363,11 +383,25 @@ func (s *Service) OpenAssetContent(ctx context.Context, id, variant string) (io.
 }
 
 func (s *Service) OpenContent(ctx context.Context, id, variant string) (io.ReadSeekCloser, ContentMeta, error) {
+	return s.openContent(ctx, id, variant, false)
+}
+
+// OpenTrashedContent serves an asset that lies in the trash, for the addresses in the trash list that carry trashed=1.
+func (s *Service) OpenTrashedContent(ctx context.Context, id, variant string) (io.ReadSeekCloser, ContentMeta, error) {
+	return s.openContent(ctx, id, variant, true)
+}
+
+func (s *Service) openContent(ctx context.Context, id, variant string, trashed bool) (io.ReadSeekCloser, ContentMeta, error) {
 	normVariant, err := normalizeVariant(variant)
 	if err != nil {
 		return nil, ContentMeta{}, err
 	}
-	asset, err := s.store.GetAsset(ctx, id)
+	var asset domain.Asset
+	if trashed {
+		asset, err = s.store.GetTrashedAsset(ctx, id)
+	} else {
+		asset, err = s.store.GetAsset(ctx, id)
+	}
 	if err != nil {
 		return nil, ContentMeta{}, err
 	}
@@ -465,5 +499,7 @@ func (s *Service) RemoveCollectionItem(ctx context.Context, collectionID, assetI
 	return s.store.RemoveCollectionItem(ctx, collectionID, assetID)
 }
 func (s *Service) SweepUnreferencedBlobs(ctx context.Context, retention time.Duration) ([]string, error) {
+	s.contentLock.Lock()
+	defer s.contentLock.Unlock()
 	return s.store.SweepUnreferencedBlobs(ctx, time.Now().UTC(), retention, s.cas.DeleteBlob)
 }

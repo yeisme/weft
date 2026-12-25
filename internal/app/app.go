@@ -427,6 +427,11 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 			researchSched.Start(baseCtx)
 			cleanups = append(cleanups, func() { researchSched.Stop() })
 		}
+		// The daily look at the trash: it looks once some minutes after the start and then once a day, and only
+		// clears what the person has asked to be cleared on its own.
+		autoClear := ingest.NewAutoClear(vaultSvc, ingest.AutoClearOptions{}, nil, nil, nil)
+		autoClear.Start(baseCtx)
+		cleanups = append(cleanups, func() { autoClear.Stop() })
 	}
 
 	publicURL := strings.TrimRight(cfg.PublicURL, "/")

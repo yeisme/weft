@@ -31,8 +31,8 @@ func TestMigrationsUpDown(t *testing.T) {
 	}
 
 	ver, err := migrate.Version(ctx, db)
-	if err != nil || ver != 21 {
-		t.Fatalf("Version = (%d, %v), want (21, nil)", ver, err)
+	if err != nil || ver != 22 {
+		t.Fatalf("Version = (%d, %v), want (22, nil)", ver, err)
 	}
 
 	expectedTables := []string{
@@ -520,5 +520,88 @@ func TestMigration021KeepsRunsAndFreesStuckWatches(t *testing.T) {
 	apply("021_runs_and_research.down.sql")
 	if err := db.QueryRowContext(ctx, `SELECT response_markdown FROM agent_runs WHERE id='r1'`).Scan(&reply); err != nil || reply != "Hi" {
 		t.Fatalf("run after going back = (%q, %v)", reply, err)
+	}
+}
+
+// 022 gives folders an order, a pin and a note, and lets them lie in the trash as they are. Coming up from 21, the
+// order people saw is kept: smart folders first, then folders, each by the time they were made. Going down, the
+// folders in the trash come back into use rather than being lost.
+func TestMigration022KeepsOrderAndBringsTrashedFoldersBack(t *testing.T) {
+	ctx := context.Background()
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "upgrade022.db")+"?_pragma=foreign_keys(ON)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := migrate.Up(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(q string, args ...any) error { _, err := db.ExecContext(ctx, q, args...); return err }
+	must := func(q string, args ...any) {
+		t.Helper()
+		if err := exec(q, args...); err != nil {
+			t.Fatalf("%v\n%s", err, q)
+		}
+	}
+	apply := func(name string) {
+		t.Helper()
+		raw, err := os.ReadFile(filepath.Join("migrations", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		must(string(raw))
+	}
+	apply("022_trash_and_folders.down.sql")
+
+	col := func(id, kind, createdAt string) {
+		must(`INSERT INTO collections(id,kind,name,parent_id,query_expr,icon,color,revision,created_at,updated_at) VALUES(?,?,?,'','','','',1,?,?)`, id, kind, id, createdAt, createdAt)
+	}
+	col("c_late", "folder", "2026-03-01T00:00:00.000Z")
+	col("c_early", "folder", "2026-01-01T00:00:00.000Z")
+	col("c_smart_late", "smart", "2026-03-01T00:00:00.000Z")
+	col("c_smart_early", "smart", "2026-01-01T00:00:00.000Z")
+
+	apply("022_trash_and_folders.up.sql")
+	var n int
+
+	rows, err := db.QueryContext(ctx, `SELECT id,position FROM collections ORDER BY CASE WHEN kind='smart' THEN 0 ELSE 1 END,position,created_at,id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var order []string
+	for rows.Next() {
+		var id string
+		var pos float64
+		if err := rows.Scan(&id, &pos); err != nil {
+			t.Fatal(err)
+		}
+		if pos <= 0 {
+			t.Fatalf("folder %s has no place: %v", id, pos)
+		}
+		if strings.HasPrefix(id, "c_") {
+			order = append(order, id)
+		}
+	}
+	rows.Close()
+	// Among the four of this test, the order people saw: smart folders first, each by the time it was made.
+	if want := []string{"c_smart_early", "c_smart_late", "c_early", "c_late"}; strings.Join(order, ",") != strings.Join(want, ",") {
+		t.Fatalf("order after 022 = %v, want the order people saw %v", order, want)
+	}
+	var settings int
+	if err := db.QueryRowContext(ctx, `SELECT auto_clear_days FROM trash_settings WHERE id=1`).Scan(&settings); err != nil || settings != 0 {
+		t.Fatalf("clearing on its own = (%d, %v), want off", settings, err)
+	}
+
+	// A folder in the trash survives going down: it comes back into use.
+	must(`UPDATE collections SET deleted_at='2026-06-01T00:00:00.000Z', trash_root=id, note='keep me', pin_position=2048 WHERE id='c_late'`)
+	apply("022_trash_and_folders.down.sql")
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM collections WHERE id='c_late'`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("the folder that was in the trash after down = (%d, %v), want it kept", n, err)
+	}
+	// The old columns know nothing of the trash, so every folder is in use again after the round trip.
+	apply("022_trash_and_folders.up.sql")
+	var deleted string
+	if err := db.QueryRowContext(ctx, `SELECT deleted_at FROM collections WHERE id='c_late'`).Scan(&deleted); err != nil || deleted != "" {
+		t.Fatalf("c_late after down and up = (deleted_at %q, %v), want in use", deleted, err)
 	}
 }
