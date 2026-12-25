@@ -14,6 +14,7 @@ import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { AssetDecisionSection } from '../ai/DecisionLensControls'
 import { upsertDecisionSectionInNote } from '../ai/decisionModels'
+import { LinkResearch } from '../ai/layer/LinkResearch'
 import { AssetInspectorHeader } from './AssetInspectorHeader'
 import { PropertyCard } from './objects/InspectorParts'
 import { AssetInspectorTags } from './AssetInspectorTags'
@@ -204,6 +205,8 @@ export function AssetInspector({
         onOpenLightbox={onOpenLightbox} onFilterByColor={onFilterByColor} onDelete={() => void handleDelete()}
       />
 
+      <LinkResearch key={`research-${asset.id}`} asset={asset} readOnly={readOnly} />
+
       <PropertyCard asset={asset} />
 
       <AssetRegionsSection
@@ -217,20 +220,9 @@ export function AssetInspector({
         <div className="mb-1.5 flex items-center justify-between">
           <span className="text-xs font-medium text-[var(--ink-2)]">{t('inspector.stage')}</span>
         </div>
-        <div className="flex flex-wrap gap-1">
+        <div role="group" aria-label={t('inspector.stage')} className="weft-seg w-full overflow-x-auto [scrollbar-width:none]">
           {STAGES.map((st) => (
-            <button
-              key={st}
-              type="button"
-              aria-pressed={asset.stage === st}
-              disabled={readOnly}
-              onClick={() => void savePatch({ stage: st })}
-              className={`min-h-7 grow cursor-pointer rounded-[5px] px-1.5 py-1 text-[11px] disabled:opacity-40 ${
-                asset.stage === st
-                  ? 'bg-[var(--signal)] font-medium text-[var(--signal-fg)]'
-                  : 'bg-[var(--bg-well)] text-[var(--ink-2)] hover:text-[var(--ink)]'
-              }`}
-            >
+            <button key={st} type="button" aria-pressed={asset.stage === st} disabled={readOnly} onClick={() => void savePatch({ stage: st })} className="!px-1.5">
               {t(`stage.${st}` as const)}
             </button>
           ))}

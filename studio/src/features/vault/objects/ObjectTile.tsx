@@ -11,6 +11,7 @@ import { markInternalDragEnd, writeAssetDragPayload } from '../dragPayload'
 import { vars } from './objectMedia'
 import { speaksForItself, type ObjectKind } from './objectKind'
 import { labelFacts } from './objectFacts'
+import { LinkMark } from './LinkMark'
 import { ObjectThing } from './ObjectThing'
 
 export interface ObjectTileProps {
@@ -85,7 +86,7 @@ export const ObjectTile = memo(function ObjectTile({
           onOpen(asset)
         }}
       />
-      <div className="obj-body"><ObjectThing asset={asset} kind={kind} height={height} /></div>
+      <div className="obj-body"><ObjectThing asset={asset} kind={kind} height={height} />{asset.source_url && <LinkMark assetId={asset.id} />}</div>
       <button type="button" className="obj-round" data-spot="check" data-on={anyChecked || undefined} aria-pressed={checked}
         aria-label={lct('library.selectAssetAria', { title: asset.title || asset.id })} {...quiet(() => onToggleCheck(asset.id))}>
         <Check className="h-3.5 w-3.5 stroke-[3]" />

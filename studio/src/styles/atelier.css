@@ -227,6 +227,9 @@
     :is(.weft-tool, .weft-icon-btn):not([aria-expanded="true"]):hover { color: var(--ink); background-color: var(--bg-hover); }
   }
 
+  /* How many, on the corner of a button. */
+  .weft-count { position: absolute; top: 1px; right: 0; min-width: 16px; padding-inline: 4px; border-radius: 8px; color: var(--signal-fg); background-color: var(--signal); font-size: 10px; line-height: 16px; font-weight: 650; text-align: center; font-variant-numeric: tabular-nums; }
+
   /* A choice of a few with one always on: a track, and a face on the one that is. */
   .weft-seg { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: var(--radius-pill); background-color: var(--bg-well); }
   .weft-seg > :is(button, a) { display: inline-flex; flex: 1 0 auto; align-items: center; justify-content: center; gap: 5px; height: 26px; padding-inline: 12px; border-radius: var(--radius-pill); color: var(--ink-2); font-size: 12px; line-height: 18px; font-weight: 500; white-space: nowrap; cursor: pointer; touch-action: manipulation; }
@@ -236,6 +239,16 @@
 
   @media (hover: hover) and (pointer: fine) {
     .weft-seg > :hover { color: var(--ink); }
+  }
+
+  /* One of many: the chosen one, and a list behind it. */
+  .weft-select { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; border-radius: var(--radius-control); color: var(--ink); background-color: var(--bg-well); font-weight: 500; text-align: left; cursor: pointer; touch-action: manipulation; }
+  .weft-select[data-open="true"] { background-color: var(--bg-active); }
+  .weft-select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; box-shadow: none; }
+  .weft-select:disabled { opacity: .45; pointer-events: none; }
+
+  @media (hover: hover) and (pointer: fine) {
+    .weft-select:not([data-open="true"]):hover { background-color: var(--bg-hover); }
   }
 
   /* A line in a menu or a sheet that does something. */
@@ -265,6 +278,7 @@
     .weft-chip { height: 36px; padding-inline: 15px; }
     .weft-tool, .weft-icon-btn { min-width: 44px; height: 44px; }
     .weft-seg > :is(button, a) { height: 38px; font-size: 13px; }
+    .weft-select { min-height: 44px; font-size: 15px; }
     .weft-menu-row { min-height: 44px; font-size: 15px; }
   }
 

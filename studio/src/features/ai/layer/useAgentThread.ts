@@ -3,13 +3,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { acpQueryKeys, listAcpAgents } from '../../../api/endpoints/acp'
 import { agentActivityKeys, rewindAgentSession } from '../../../api/endpoints/agentActivity'
 import { agentRunQueryKeys, getAgentSessionStatus, mapSessionStatusToHydrateInput, type AgentStreamEventDTO } from '../../../api/endpoints/agents'
-import { getResearchSettings, isResearchOpen, researchRunKeys, startResearchRun } from '../../../api/endpoints/researchRuns'
+import { isResearchOpen, researchRunKeys } from '../../../api/endpoints/researchRuns'
 import { formatActionError } from '../../../api/errorMessage'
 import { isWeftAPIError } from '../../../api/client'
 import { subscribeAgentSSE } from '../../../api/sse'
 import { useI18n } from '../../../i18n'
 import { isAgentRunRunning, normalizeAgentRunPhase, selectRunBySession, useAgentRunStore } from '../../../state/agentRunStore'
-import { queryKeys } from '../../../state/queryClient'
 import { useUIStore } from '../../../state/ui'
 import { assetIds, comparisonAssets, entityPrompt, isBareComposerTrigger, splitEntityText, workspaceReferences, type AttachedEntity } from '../agentEntities'
 import { makeDefaultByokAgent, sessionAgent } from '../agentLabels'
@@ -25,6 +24,7 @@ import { threadPages } from '../threadLayout'
 import { useAgentThreadDraft } from '../useAgentThreadDraft'
 import { mergeLinks, splitLinks } from './pasted'
 import { useAgentScope } from './useAgentScope'
+import { useResearchSettings, useStartResearch } from './useStartResearch'
 import { useResearchRuns } from './useResearchRuns'
 
 /**
@@ -90,7 +90,8 @@ export function useAgentThread({ activeQuery }: { activeQuery?: string }) {
     ?? (visible.at(-1)?.msg.role === 'assistant' && !visible.at(-1)?.msg.run_id ? visible.at(-1) : undefined)
   const research = useResearchRuns(sessionId)
   const openResearch = research.find((item) => isResearchOpen(item.status))
-  const settings = useQuery({ queryKey: researchRunKeys.settings, queryFn: ({ signal }) => getResearchSettings(signal), staleTime: 60_000, retry: false }).data
+  const settings = useResearchSettings().data
+  const startResearch = useStartResearch()
   const keepLinks = draft.keepLinks ?? settings?.auto === false
 
   useEffect(() => {
@@ -142,17 +143,13 @@ export function useAgentThread({ activeQuery }: { activeQuery?: string }) {
     try {
       if (goes) {
         const words = entityPrompt([typed.rest ? written.replace(/^\/research\b\s*/i, '') : '', ...draft.texts.map((piece) => piece.text)].filter(Boolean).join('\n\n'), draft.entities)
-        const { run: started } = await startResearchRun({
+        const started = await startResearch({
           urls: links.map((link) => link.url), question: words || undefined, origin: 'composer', session_id: sessionId ?? undefined,
-          agent_id: picker.target?.agent_id, provider_id: picker.target?.provider_id, model: picker.target?.model, locale,
+          agent_id: picker.target?.agent_id, provider_id: picker.target?.provider_id, model: picker.target?.model,
         })
         if (started.session_id && !sessionId) draft.onSessionCreated(started.session_id)
         if (started.session_id) setSession(started.session_id)
         draft.clear()
-        void qc.invalidateQueries({ queryKey: researchRunKeys.all })
-        void qc.invalidateQueries({ queryKey: agentActivityKeys.list })
-        void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
-        if (started.session_id) void qc.invalidateQueries({ queryKey: acpQueryKeys.session(started.session_id) })
         return true
       }
       const words = entityPrompt([written, ...draft.texts.map((piece) => piece.text), ...draft.links.map((link) => link.url)].filter(Boolean).join('\n\n'), draft.entities)

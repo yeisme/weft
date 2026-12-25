@@ -20,8 +20,11 @@ function StepMark({ step }: { step: ResearchStep }) {
   return <Check size={14} />
 }
 
-/** One research run in the conversation: what it is doing while it runs, the report when it is done. */
-export function ResearchCard({ run, onAsk }: { run: ResearchRun; onAsk?: (words: string) => void }) {
+/**
+ * One research run: what it is doing while it runs, the report when it is done. `plain` is the form under the link itself,
+ * which needs no list of links and no ground of its own.
+ */
+export function ResearchCard({ run, onAsk, plain = false }: { run: ResearchRun; onAsk?: (words: string) => void; plain?: boolean }) {
   const zh = useI18n().locale === 'zh-CN'
   const readonly = useUIStore((s) => s.daemonReadonly)
   const { again, seen } = useResearchActions(run)
@@ -34,9 +37,28 @@ export function ResearchCard({ run, onAsk }: { run: ResearchRun; onAsk?: (words:
   const steps = all ? run.steps : live ? run.steps.slice(-TAIL) : []
   const hidden = run.steps.length - steps.length
   const broken = run.status === 'failed' || run.status === 'interrupted' || run.status === 'cancelled'
+  const how = run.steps.length > 0 && (
+    <div className="research-steps">
+      {hidden > 0 && (
+        <button type="button" className="research-fold" aria-expanded={all} onClick={() => setAll(true)}>
+          <ChevronRight size={14} />{live ? (zh ? `前面还有 ${hidden} 步` : `${hidden} earlier steps`) : zh ? `怎么查的 · ${run.steps.length} 步` : `How it went · ${run.steps.length} steps`}
+        </button>
+      )}
+      {all && <button type="button" className="research-fold" aria-expanded onClick={() => setAll(false)}><ChevronRight size={14} />{zh ? '收起过程' : 'Hide the steps'}</button>}
+      {steps.length > 0 && (
+        <ol>
+          {steps.map((step) => (
+            <li key={step.id} data-kind={step.kind} data-status={step.status}>
+              <StepMark step={step} /><span>{step.label}{step.note && <em>{step.note}</em>}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  )
   return (
-    <article className="research-card" data-status={run.status} data-testid="research-card" aria-busy={live}>
-      <ul className="research-links">
+    <article className="research-card" data-plain={plain || undefined} data-status={run.status} data-testid="research-card" aria-busy={live}>
+      {!plain && <ul className="research-links">
         {run.links.map((link) => (
           <li key={link.url} data-status={link.status}>
             {link.icon ? <img src={link.icon} alt="" /> : <Link2 size={16} />}
@@ -46,27 +68,10 @@ export function ResearchCard({ run, onAsk }: { run: ResearchRun; onAsk?: (words:
             {link.asset_id && <button type="button" className="weft-tool" onClick={() => useUIStore.getState().setSelectedAssetId(link.asset_id!)}>{zh ? '已存进库' : 'In library'}</button>}
           </li>
         ))}
-      </ul>
-      {run.steps.length > 0 && (
-        <div className="research-steps">
-          {hidden > 0 && (
-            <button type="button" className="research-fold" aria-expanded={all} onClick={() => setAll(true)}>
-              <ChevronRight size={14} />{live ? (zh ? `前面还有 ${hidden} 步` : `${hidden} earlier steps`) : zh ? `怎么查的 · ${run.steps.length} 步` : `How it went · ${run.steps.length} steps`}
-            </button>
-          )}
-          {all && <button type="button" className="research-fold" aria-expanded onClick={() => setAll(false)}><ChevronRight size={14} />{zh ? '收起过程' : 'Hide the steps'}</button>}
-          {steps.length > 0 && (
-            <ol>
-              {steps.map((step) => (
-                <li key={step.id} data-kind={step.kind} data-status={step.status}>
-                  <StepMark step={step} /><span>{step.label}{step.note && <em>{step.note}</em>}</span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </div>
-      )}
+      </ul>}
+      {!(plain && !live) && how}
       <ResearchReport run={run} onAsk={onAsk} />
+      {plain && !live && how}
       {broken && (
         <p className="research-broken" role="status">
           <span>

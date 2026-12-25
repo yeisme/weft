@@ -57,16 +57,15 @@ export interface CustomSelectProps {
 }
 
 const TRIGGER_VARIANT_CLASSES: Record<CustomSelectVariant, string> = {
-  well: 'weft-field at-well h-8 rounded-[var(--radius-control,10px)] px-3 text-xs',
-  glass:
-    'at-press h-8 rounded-[var(--radius-control,10px)] border border-[var(--line)] bg-[var(--bg-glass-strong)] px-3 text-xs shadow-[var(--specular-top)] backdrop-blur-md transition-[border-color,background-color,box-shadow] duration-[var(--dur-micro)] ease-[var(--ease-spring)] hover:border-[var(--line-strong)] data-[open=true]:border-[var(--focus-ring)] data-[open=true]:ring-[3px] data-[open=true]:ring-[var(--focus-halo)]',
-  compact: 'weft-field at-well h-7 rounded-[var(--radius-control-sm,8px)] px-2.5 text-[11px]',
+  well: 'h-[34px] px-3 text-[13px]',
+  glass: 'h-[34px] px-3 text-[13px]',
+  compact: 'h-[30px] px-2.5 text-[12px]',
 }
 
 const SIZE_HEIGHT_CLASSES: Record<CustomSelectSize, string> = {
-  sm: '!h-7 !rounded-[var(--radius-control-sm,8px)] !px-2.5 !text-[11px]',
-  md: '!h-8 !rounded-[var(--radius-control,10px)] !px-3 !text-xs',
-  lg: '!h-9 !rounded-[var(--radius-control,10px)] !px-3 !text-xs',
+  sm: '!h-[30px] !px-2.5 !text-[12px]',
+  md: '!h-[34px] !px-3 !text-[13px]',
+  lg: '!h-9 !px-3.5 !text-[13px]',
 }
 
 export function CustomSelect({
@@ -299,7 +298,7 @@ export function CustomSelect({
         onKeyDown={(e) => {
           if (!disabled) handleNavigationKey(e, true)
         }}
-        className={`flex w-full items-center justify-between gap-2 text-left font-medium text-[var(--ink)] disabled:pointer-events-none disabled:opacity-45 cursor-pointer ${TRIGGER_VARIANT_CLASSES[variant]} ${size ? SIZE_HEIGHT_CLASSES[size] : ''}`}
+        className={`weft-select ${TRIGGER_VARIANT_CLASSES[variant]} ${size ? SIZE_HEIGHT_CLASSES[size] : ''}`}
       >
         <span className="flex min-w-0 flex-1 items-center gap-1.5">
           {leadingIcon ? (

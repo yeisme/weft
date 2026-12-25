@@ -17,6 +17,9 @@ export function useAgentActivity() {
 
 const live = (item: AgentActivityItem) => item.status === 'running' || item.status === 'queued'
 
+/** What a person has not seen yet: something ended while they were elsewhere, or waits for their answer. */
+export const isNews = (item: AgentActivityItem) => item.needs_you || (!item.read && !live(item))
+
 function stateOf(item: AgentActivityItem): FigureState {
   if (item.needs_you || item.status === 'interrupted') return 'waiting'
   if (item.status === 'failed') return 'error'
@@ -33,34 +36,60 @@ function wordsOf(item: AgentActivityItem, zh: boolean): string {
     case 'cancelled': return zh ? '停下了' : 'Stopped'
     case 'interrupted': return zh ? '被打断了，可以接着做' : 'Interrupted'
     case 'partial': return zh ? '做完了一部分' : 'Partly done'
-    default: return zh ? '做完了' : 'Done'
+    default: return item.kind === 'research' ? (zh ? '报告好了' : 'The report is ready') : zh ? '做完了' : 'Done'
   }
+}
+
+/** Some of the things Agents did, each opening the place where it happened. */
+export function ActivityList({ items, agents, onOpened }: { items: readonly AgentActivityItem[]; agents: readonly AcpAgentDTO[]; onOpened: (item: AgentActivityItem) => void }) {
+  const { locale, t } = useI18n()
+  const zh = locale === 'zh-CN'
+  const qc = useQueryClient()
+  const readonly = useUIStore((s) => s.daemonReadonly)
+  const read = useMarkRead()
+  const open = (item: AgentActivityItem) => {
+    if (!item.read) read.mutate({ ids: [item.id] })
+    if (item.session_id) useUIStore.getState().setActiveSessionId(item.session_id)
+    else if (item.asset_ids[0]) useUIStore.getState().setSelectedAssetId(item.asset_ids[0])
+    onOpened(item)
+  }
+  const stop = (item: AgentActivityItem) => {
+    const work = item.kind === 'research' ? cancelResearchRun(item.id) : item.session_id ? stopAgentTurn(qc, item.session_id) : Promise.resolve()
+    void work.then(() => qc.invalidateQueries({ queryKey: agentActivityKeys.list }), (err) => useUIStore.getState().pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) }))
+  }
+  return (
+    <ul className="agent-activity-list">
+      {items.map((item) => (
+        <li key={item.id} data-unread={isNews(item) || undefined}>
+          <button type="button" onClick={() => open(item)}>
+            <AgentFigure size={26} state={stateOf(item)} yarn={yarnOf(agents.find((a) => a.id === item.agent_id))} />
+            <span><b>{agentPromptLabel(item.title) || (zh ? '没有标题' : 'Untitled')}</b><em>{wordsOf(item, zh)}</em></span>
+            <time>{ago(item.finished_at ?? item.created_at, zh)}</time>
+          </button>
+          {live(item) && <button type="button" className="weft-icon-btn" data-size="sm" disabled={readonly} aria-label={zh ? `停止：${item.title}` : `Stop: ${item.title}`} title={zh ? '停止' : 'Stop'} onClick={() => stop(item)}><Square size={11} fill="currentColor" /></button>}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export function useMarkRead() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: markActivityRead, onSuccess: (next) => { qc.setQueryData(agentActivityKeys.list, next) } })
 }
 
 /** What every Agent is doing, what waits for the person, and what is finished. */
 export function AgentActivity({ agents, onOpen }: { agents: readonly AcpAgentDTO[]; onOpen: () => void }) {
   const { locale, t } = useI18n()
   const zh = locale === 'zh-CN'
-  const qc = useQueryClient()
-  const readonly = useUIStore((s) => s.daemonReadonly)
   const query = useQuery({ queryKey: agentActivityKeys.list, queryFn: ({ signal }) => getAgentActivity(40, signal), staleTime: 10_000, retry: false })
-  const read = useMutation({ mutationFn: markActivityRead, onSuccess: (next) => { qc.setQueryData(agentActivityKeys.list, next) } })
+  const read = useMarkRead()
   const items = query.data?.items ?? []
   const groups = [
     { name: zh ? '等你' : 'Waiting for you', items: items.filter((item) => item.needs_you) },
     { name: zh ? '在做' : 'Going on', items: items.filter((item) => !item.needs_you && live(item)) },
     { name: zh ? '做过' : 'Before', items: items.filter((item) => !item.needs_you && !live(item)) },
   ].filter((group) => group.items.length > 0)
-
-  const open = (item: AgentActivityItem) => {
-    if (!item.read) read.mutate({ ids: [item.id] })
-    if (item.session_id) { useUIStore.getState().setActiveSessionId(item.session_id); onOpen() }
-    else if (item.asset_ids[0]) useUIStore.getState().setSelectedAssetId(item.asset_ids[0])
-  }
-  const stop = (item: AgentActivityItem) => {
-    const work = item.kind === 'research' ? cancelResearchRun(item.id) : item.session_id ? stopAgentTurn(qc, item.session_id) : Promise.resolve()
-    void work.then(() => qc.invalidateQueries({ queryKey: agentActivityKeys.list }), (err) => useUIStore.getState().pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) }))
-  }
   return (
     <div className="agent-activity" data-testid="agent-activity">
       {query.isPending ? <div className="agent-sessions-wait" aria-busy="true"><i /><i /><i /></div>
@@ -68,18 +97,7 @@ export function AgentActivity({ agents, onOpen }: { agents: readonly AcpAgentDTO
           : groups.length === 0 ? <p>{zh ? '还没有交代过它做什么。' : 'Nothing has been asked of it yet.'}</p> : groups.map((group) => (
             <section key={group.name}>
               <h5>{group.name}</h5>
-              <ul>
-                {group.items.map((item) => (
-                  <li key={item.id} data-unread={!item.read && !live(item) || undefined}>
-                    <button type="button" onClick={() => open(item)}>
-                      <AgentFigure size={26} state={stateOf(item)} yarn={yarnOf(agents.find((a) => a.id === item.agent_id))} />
-                      <span><b>{agentPromptLabel(item.title) || (zh ? '没有标题' : 'Untitled')}</b><em>{wordsOf(item, zh)}</em></span>
-                      <time>{ago(item.finished_at ?? item.created_at, zh)}</time>
-                    </button>
-                    {live(item) && <button type="button" className="weft-icon-btn" data-size="sm" disabled={readonly} aria-label={zh ? `停止：${item.title}` : `Stop: ${item.title}`} title={zh ? '停止' : 'Stop'} onClick={() => stop(item)}><Square size={11} fill="currentColor" /></button>}
-                  </li>
-                ))}
-              </ul>
+              <ActivityList items={group.items} agents={agents} onOpened={(item) => { if (item.session_id) onOpen() }} />
             </section>
           ))}
       {(query.data?.unread ?? 0) > 0 && (

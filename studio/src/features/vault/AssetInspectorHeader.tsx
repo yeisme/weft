@@ -3,6 +3,7 @@ import { Copy, FolderOpen, Maximize2, QrCode, SlidersHorizontal, Star, Trash2 } 
 import { formatWeftAssetRef } from '../../api/endpoints/vault'
 import { formatActionError } from '../../api/errorMessage'
 import type { AssetDTO } from '../../api/types.gen'
+import { GrowingLine } from '../../components/ui/GrowingLine'
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { useGalleryT } from '../../i18n/m18GalleryCopy'
@@ -52,14 +53,13 @@ export function AssetInspectorHeader({
     <>
       <ObjectStand asset={asset} onOpen={onOpenLightbox && (() => onOpenLightbox(asset))} />
 
-      <input
+      <GrowingLine
         value={titleDraft}
-        title={titleDraft}
         disabled={readOnly}
         aria-label={g('inspector.title')}
-        onChange={(e) => onTitleChange(e.target.value)}
+        onChange={onTitleChange}
         onBlur={onTitleCommit}
-        className="w-full rounded-[5px] border border-transparent bg-transparent px-1 py-0.5 text-[16px] leading-6 font-semibold text-[var(--ink)] hover:border-[var(--line)] focus:border-[var(--line-strong)] focus:bg-[var(--bg-surface)] focus:outline-none"
+        className="-mx-1.5 block w-[calc(100%+12px)] resize-none overflow-hidden rounded-[8px] border border-transparent bg-transparent px-1.5 py-0.5 text-[16px] leading-6 font-semibold break-words text-[var(--ink)] hover:bg-[var(--bg-hover)] focus:border-[var(--line-control)] focus:bg-[var(--bg-surface)] focus:outline-none"
       />
 
       <div className="my-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">

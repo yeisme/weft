@@ -1,10 +1,11 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type Ref } from 'react'
+import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type Ref } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ImagePlus, MoveVertical, Smile } from 'lucide-react'
 import { listAssets } from '../../api/endpoints/vault'
 import type { CreatorProjectDTO } from '../../api/types.gen'
 import { IconPickerPopover, WeftIconDisplay } from '../../components/icons/IconPicker'
 import { readDocFrontmatter } from '../../components/markdown/markdownBlocks'
+import { GrowingLine } from '../../components/ui/GrowingLine'
 import { Popover } from '../../components/ui/Popover'
 import { useI18n } from '../../i18n'
 import { useDocsT } from '../../i18n/m18DocsCopy'
@@ -25,24 +26,6 @@ export interface ProjectCoverBannerProps {
   onCoverAssetChange: (assetId: string | undefined) => void
   /** Measured by the scroll region to know when the in-page title has left the viewport. */
   titleAnchorRef?: Ref<HTMLDivElement>
-}
-
-/** One line that grows with its words. Return goes on instead of breaking the line. */
-function GrowingLine({ value, onChange, ...rest }: { value: string; onChange: (next: string) => void } & Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'>) {
-  const ref = useRef<HTMLTextAreaElement>(null)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const fit = () => { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px` }
-    fit()
-    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit)
-    if (el.parentElement) watch?.observe(el.parentElement)
-    return () => watch?.disconnect()
-  }, [value])
-  return (
-    <textarea ref={ref} rows={1} value={value} onChange={(e) => onChange(e.target.value.replace(/\s*\n\s*/g, ' '))}
-      onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.blur() } }} {...rest} />
-  )
 }
 
 /**

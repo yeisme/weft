@@ -11,6 +11,7 @@ import { useI18n } from '../../i18n'
 import { useDecisionStore } from '../../state/decisionStore'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore, type CaptureTab } from '../../state/ui'
+import { openResearch, useResearchSettings, useStartResearch } from '../ai/layer/useStartResearch'
 import {
   analyzeCaptureInput, evaluateWithOverrides, useDecisionModelSync,
   type DecisionWeightPreset,
@@ -53,6 +54,10 @@ export function useQuickCapture() {
   const [draft, setDraft] = useState<CaptureDecisionDraft>(EMPTY_DRAFT)
   const [autoTag, setAutoTag] = useState(true)
   const [autoSummarize, setAutoSummarize] = useState(false)
+  const [readOn, setReadOn] = useState<boolean | null>(null)
+  const settings = useResearchSettings().data
+  const readsOn = readOn ?? settings?.auto ?? false
+  const startResearch = useStartResearch()
   const [pastedImage, setPastedImage] = useState<{ file: File; previewUrl: string } | null>(null)
   const [queuedFiles, setQueuedFiles] = useState<File[]>([])
   const [appliedSuggestions, setAppliedSuggestions] = useState(false)
@@ -154,9 +159,17 @@ export function useQuickCapture() {
       } else if (tab === 'url') {
         const url = analysis.extractedUrl ?? rawInput.trim()
         if (!url) return
+        // The Agent keeps the page by itself. Only what a person wrote about it needs the card first.
+        const about = [analysis.extractedNote, evalNote].filter(Boolean).join('\n\n')
+        const reading = readsOn ? await startResearch({ urls: [url], origin: 'capture', question: analysis.extractedNote || undefined, tags }).catch(() => null) : null
+        if (reading && !customTitle.trim() && !evalNote && stage === 'spark') {
+          invalidateAll()
+          pushToast({ tone: 'success', title: locale === 'zh-CN' ? '收到，Agent 去读了' : 'Got it, the Agent is reading', description: locale === 'zh-CN' ? '报告会挂在链接下面。' : 'The report will be under the link.', action: { label: locale === 'zh-CN' ? '看看' : 'Look', run: () => openResearch(reading) } })
+          resetAndClose(); return
+        }
         const res = await captureUrl({
           url, title: customTitle.trim() || undefined,
-          note: [analysis.extractedNote, evalNote].filter(Boolean).join('\n\n') || undefined,
+          note: about || undefined,
           tags, stage, auto_tag: autoTag,
         })
         importedTitle = res.asset.title; importedId = res.asset.id; fetchNote = res.fetch_note
@@ -210,7 +223,7 @@ export function useQuickCapture() {
       setDraft((d) => ({ ...d, scores: { ...d.scores, [key]: score }, attach: d.attachTouched ? d.attach : true })),
     resetDecisionDraft: () =>
       setDraft((d) => ({ ...d, scores: {}, preset: 'balanced', rationale: '', attach: d.attachTouched ? d.attach : false })),
-    autoTag, setAutoTag, autoSummarize, setAutoSummarize, pastedImage, clearPastedImage,
+    autoTag, setAutoTag, autoSummarize, setAutoSummarize, readsOn, setReadOn, pastedImage, clearPastedImage,
     queuedFiles, removeQueuedFile, queuedCount: queuedFiles.length,
     evalModel, setEvalModel: (next: typeof evalModel) => { setEvalModel(next); setDraft((d) => ({ ...d, scores: {} })) },
     analysis, liveEvaluation, appliedSuggestions, applySuggestedMeta,

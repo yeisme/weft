@@ -34,6 +34,7 @@ function textName(piece: PastedText, zh: boolean): string {
 /** What goes along with the words: links, folded texts, library items, a skill. All in the box, all removable. */
 export function ComposerPieces({ thread }: { thread: AgentThread }) {
   const { zh, draft, openResearch, keepLinks, readonly } = thread
+  const pages = thread.settings?.limits.max_pages
   const { lens, setLens } = useDecisionModelSync()
   const written = splitLinks(draft.reply).links
   const links = mergeLinks(draft.links, written)
@@ -79,7 +80,7 @@ export function ComposerPieces({ thread }: { thread: AgentThread }) {
       {links.length > 0 && !openResearch && (
         <label className="agent-links-hint">
           <span>{reads
-            ? (zh ? '发出后先存好，再去读这一页和它指向的内容' : 'Saves it first, then reads the page and what it points to')
+            ? (zh ? `发出后先存好，再去读这一页和它指向的内容${pages ? `，最多 ${pages} 页` : ''}` : `Saves it first, then reads the page and what it points to${pages ? `, ${pages} pages at most` : ''}`)
             : zh ? '只当文字发过去，不去读' : 'Sent as words only, nothing is opened'}</span>
           <Switch size="sm" checked={reads} disabled={readonly} onCheckedChange={(on) => draft.setKeepLinks(!on)} ariaLabel={zh ? '自己去读链接' : 'Read the links'} />
         </label>

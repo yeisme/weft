@@ -10,6 +10,7 @@ import { AutomationRulesPanel } from './AutomationRulesPanel'
 import { MCP_HUB_VIEWS, McpHubTab, type McpHubView } from './McpHubTab'
 import { PluginsPacksPanel } from './PluginsPacksPanel'
 import { ProvidersPanel } from './ProvidersPanel'
+import { ResearchSettingsPanel } from './ResearchSettingsPanel'
 import { SkillsPanel } from './SkillsPanel'
 
 type AiHubTab = 'skills' | 'agents' | 'rules' | 'providers' | 'mcp' | 'extensions'
@@ -101,7 +102,10 @@ export function AiHubPage() {
         {tab === 'agents' ? (
           <AgentManagerPanel />
         ) : tab === 'rules' ? (
-          <AutomationRulesPanel />
+          <div className="space-y-10">
+            <ResearchSettingsPanel />
+            <AutomationRulesPanel />
+          </div>
         ) : tab === 'providers' ? (
           <ProvidersPanel />
         ) : tab === 'mcp' ? (

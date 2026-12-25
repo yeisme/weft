@@ -5,6 +5,7 @@ import { applyResearchEvent } from '../features/ai/layer/useResearchRuns'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
 import { acpQueryKeys } from './endpoints/acp'
+import { agentActivityKeys } from './endpoints/agentActivity'
 import { audioQueryKeys } from './endpoints/audio'
 import { canvasQueryKeys } from './endpoints/canvas'
 import { historyQueryKeys } from './endpoints/changes'
@@ -366,6 +367,7 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       if (!payload) return
       recordAgentEvent(qc, payload)
       emitLiveEvent({ type: 'agent.status', payload })
+      void qc.invalidateQueries({ queryKey: agentActivityKeys.list })
       void qc.invalidateQueries({ queryKey: acpQueryKeys.sessions })
       void qc.invalidateQueries({ queryKey: acpQueryKeys.agents })
       if (payload.session_id) {

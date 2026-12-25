@@ -74,15 +74,14 @@ function ToastCard({ toast, indexFromFront, expanded, dismissLabel, onDismiss }:
         !expanded && indexFromFront > 0 ? 'absolute inset-x-0 bottom-0' : 'relative'
       }`}
     >
-      <Icon className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${TONE_COLOR[toast.tone]}`} />
-      <div className="min-w-0 flex-1">
-        <div className="text-xs font-medium text-[var(--ink)]">{toast.title}</div>
-        {toast.description && (
-          <div className="mt-0.5 text-[11px] leading-relaxed text-[var(--ink-2)]">
-            {toast.description}
-          </div>
-        )}
+      <Icon size={16} className={`mt-0.5 shrink-0 ${TONE_COLOR[toast.tone]}`} />
+      <div className="min-w-0 flex-1 text-[13px] leading-5">
+        <div className="font-medium break-words text-[var(--ink)]">{toast.title}</div>
+        {toast.description && <div className="text-[12px] leading-[18px] text-[var(--ink-2)]">{toast.description}</div>}
       </div>
+      {toast.action && (
+        <button type="button" className="weft-tool !h-7 !px-2.5 !text-[var(--signal)]" onPointerDown={(e) => e.stopPropagation()} onClick={() => { toast.action!.run(); onDismiss(toast.id) }}>{toast.action.label}</button>
+      )}
       <button
         type="button"
         onClick={() => onDismiss(toast.id)}

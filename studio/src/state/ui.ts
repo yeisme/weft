@@ -36,6 +36,8 @@ export interface ToastItem {
   tone: ToastTone
   title: string
   description?: string
+  /** One thing that can be done about it, as long as it is on screen. */
+  action?: { label: string; run: () => void }
   createdAt: number
 }
 

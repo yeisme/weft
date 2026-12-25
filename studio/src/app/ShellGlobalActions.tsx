@@ -1,12 +1,12 @@
 import { PanelRightOpen, Plus } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
-import { ToastInboxPopover } from '../components/ui/ToastInboxPopover'
 import { Tooltip } from '../components/ui/Tooltip'
 import { UndoHistoryPopover } from '../components/ui/UndoHistoryPopover'
 import { useI18n } from '../i18n'
 import { useUIStore } from '../state/ui'
 import { formatShortcutKeys, usePlatformInfo } from './platform'
 import { useInspectorHost } from './InspectorSelection'
+import { NotificationBell } from './NotificationBell'
 import { canOpenRightDetails } from './router'
 
 export interface ShellGlobalActionsProps {
@@ -35,7 +35,7 @@ export function ShellGlobalActions({ isMobile }: ShellGlobalActionsProps) {
   return (
     <>
       <UndoHistoryPopover />
-      <ToastInboxPopover />
+      <NotificationBell />
 
       {/* On a phone both of these are in the bar at the bottom. */}
       {!isMobile && !daemonReadonly && (

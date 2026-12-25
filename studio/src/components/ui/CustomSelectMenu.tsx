@@ -66,11 +66,11 @@ export function CustomSelectMenu({
             }
           : { position: 'fixed', top: 0, left: 0, minWidth: 168 }
       }
-      className={`weft-elevated-surface at-float weft-popover-enter z-[var(--z-nested-popover)] overflow-hidden rounded-[var(--radius-card,14px)] p-1.5 ${menuClassName}`}
+      className={`weft-popover weft-popover-enter z-[var(--z-nested-popover)] overflow-hidden rounded-[var(--radius-card,14px)] p-1.5 ${menuClassName}`}
     >
       {showSearch && (
-        <div className="weft-field mb-1.5 flex items-center gap-1.5 rounded-[var(--radius-control-sm,8px)] px-2.5 py-1">
-          <Search className="h-3 w-3 shrink-0 text-[var(--ink-3)]" aria-hidden="true" />
+        <div className="weft-search mb-1.5">
+          <Search size={14} aria-hidden="true" />
           <input
             type="text"
             value={searchQuery}
@@ -78,7 +78,7 @@ export function CustomSelectMenu({
             onKeyDown={onSearchKeyDown}
             placeholder={searchPlaceholder}
             aria-label={searchPlaceholder}
-            className="weft-bare-input h-5 min-w-0 flex-1 bg-transparent text-[11px] text-[var(--ink)] placeholder:text-[var(--ink-3)]"
+            className="weft-bare-input"
           />
         </div>
       )}
@@ -88,7 +88,7 @@ export function CustomSelectMenu({
         className="max-h-64 space-y-0.5 overflow-y-auto"
       >
         {options.length === 0 ? (
-          <div className="px-2.5 py-3 text-center text-[11px] text-[var(--ink-3)]">
+          <div className="px-2.5 py-3 text-center text-[13px] text-[var(--ink-3)]">
             {emptyLabel}
           </div>
         ) : (
@@ -120,13 +120,8 @@ export function CustomSelectMenu({
                     if (!opt.disabled) onHoverIndex(idx)
                   }}
                   onClick={() => onSelectIndex(idx)}
-                  className={`flex w-full items-center justify-between gap-2 rounded-[var(--radius-control-sm,8px)] px-2.5 py-1.5 text-left text-xs transition-colors duration-[var(--dur-micro)] disabled:pointer-events-none disabled:opacity-40 cursor-pointer ${
-                    isSelected
-                      ? 'bg-[var(--bg-active)]/80 font-medium text-[var(--ink)]'
-                      : isActive
-                        ? 'bg-[var(--bg-well)] text-[var(--ink)]'
-                        : 'text-[var(--ink-2)] hover:bg-[var(--bg-well)] hover:text-[var(--ink)]'
-                  }`}
+                  data-active={isActive || undefined}
+                  className={`weft-menu-row justify-between !min-h-8 !py-1 ${isSelected ? 'font-medium' : ''}`}
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-2">
                     {opt.dotColor && (
@@ -144,7 +139,7 @@ export function CustomSelectMenu({
                     <div className="min-w-0 flex-1">
                       <div className="truncate leading-snug">{opt.label}</div>
                       {opt.description && (
-                        <div className="mt-0.5 truncate text-[10px] leading-snug text-[var(--ink-3)]">
+                        <div className="truncate text-[12px] leading-[18px] font-normal text-[var(--ink-3)]">
                           {opt.description}
                         </div>
                       )}

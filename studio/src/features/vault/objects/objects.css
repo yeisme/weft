@@ -288,3 +288,7 @@
     & .obj-lane { transition: transform var(--dur-micro) var(--ease-spring), opacity var(--dur-micro) linear; }
   }
 }
+
+/* What the Agent is doing with a saved link, at the foot of its tile until somebody has looked. */
+.obj-mark { position: absolute; right: 8px; bottom: 8px; left: 8px; z-index: 2; display: flex; align-items: center; gap: 7px; width: fit-content; max-width: calc(100% - 16px); height: 30px; padding: 0 12px 0 6px; border-radius: 15px; color: var(--ink); background: var(--bg-elevated); box-shadow: 0 0 0 1px var(--line); font-size: 12px; line-height: 18px; pointer-events: none; }
+.obj-mark > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

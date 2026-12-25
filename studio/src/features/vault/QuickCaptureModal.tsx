@@ -332,6 +332,9 @@ export function QuickCaptureModal() {
               onCheckedChange={cap.setAutoTag}
               label={t('capture.autoTag')}
             />
+            {cap.tab === 'url' && (
+              <Checkbox checked={cap.readsOn} onCheckedChange={cap.setReadOn} label={isZh ? '让 Agent 接着读' : 'Let the Agent read on'} />
+            )}
             {cap.tab === 'thought' && (
               <Checkbox
                 checked={cap.autoSummarize}

@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useAgentRunStore } from '../../../state/agentRunStore'
-import { useAgentActivity } from './AgentActivity'
+import { useAgentActivity, useMarkRead } from './AgentActivity'
 import { researchNow, runNow, type AgentNow } from './agentNow'
 import type { AgentThread } from './useAgentThread'
 
@@ -18,6 +18,11 @@ export function useAgentNow(thread: AgentThread, shown: boolean): { now: AgentNo
   const activity = useAgentActivity()
   const ended = run && !running && run.phase !== 'idle' ? run.runId : null
   useEffect(() => { if (shown && ended) dismiss(ended) }, [dismiss, ended, shown])
+
+  // A result that appears in front of the person is not news.
+  const seen = shown && !running ? (activity?.items ?? []).filter((item) => item.session_id === sessionId && !item.read && item.status !== 'running' && item.status !== 'queued').map((item) => item.id).join(' ') : ''
+  const markRead = useMarkRead().mutate
+  useEffect(() => { if (seen && document.visibilityState === 'visible') markRead({ ids: seen.split(' ') }) }, [markRead, seen])
 
   const unread = activity?.unread ?? 0
   if (openResearch) return { now: { ...researchNow(openResearch, zh), since: Date.parse(openResearch.started_at ?? openResearch.created_at) || undefined }, elsewhere: null, unread }
