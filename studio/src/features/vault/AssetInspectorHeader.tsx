@@ -1,19 +1,15 @@
 import { useRef, useState } from 'react'
 import { AtSign, Copy, Download, Ellipsis, ExternalLink, FolderOpen, Maximize2, QrCode, SlidersHorizontal } from 'lucide-react'
-import { formatWeftAssetRef, openAsset, resolveAssetMediaUrl } from '../../api/endpoints/vault'
-import { formatActionError } from '../../api/errorMessage'
 import type { AssetDTO } from '../../api/types.gen'
 import { TrashGlyph } from '../../components/icons/places'
 import { ContextMenu, useContextMenu, type ContextMenuItem } from '../../components/ui/ContextMenu'
 import { GrowingLine } from '../../components/ui/GrowingLine'
-import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { formatCopy } from '../../i18n/formatCopy'
 import { useGalleryT } from '../../i18n/m18GalleryCopy'
 import { useM20VaultT } from '../../i18n/m20VaultCopy'
 import { useUIStore } from '../../state/ui'
 import { AssetShareQrModal } from './AssetShareQrModal'
-import { copyAsset } from './copyAsset'
 import { fileSize } from './FileCard'
 import { ImageQuickAdjustModal } from './ImageQuickAdjustModal'
 import { resolveAssetMediaKind } from './media/mediaKind'
@@ -22,6 +18,7 @@ import { ObjectStand, useShares } from './objects/InspectorParts'
 import { formatName } from './objects/objectFacts'
 import { ColorDots } from './place/ColorDots'
 import { Stars } from './place/Stars'
+import { useFileActions } from './useFileActions'
 
 interface AssetInspectorHeaderProps {
   asset: AssetDTO
@@ -41,7 +38,6 @@ export function AssetInspectorHeader({ asset, titleDraft, readOnly, onTitleChang
   const zh = locale === 'zh-CN'
   const g = useGalleryT()
   const v = useM20VaultT()
-  const pushToast = useUIStore((s) => s.pushToast)
   const [qrOpen, setQrOpen] = useState(false)
   const [adjustOpen, setAdjustOpen] = useState(false)
   const more = useContextMenu()
@@ -51,28 +47,16 @@ export function AssetInspectorHeader({ asset, titleDraft, readOnly, onTitleChang
   const colors = (b?.palette ?? []).slice(0, 7)
   const shares = useShares(asset, colors)
 
-  const attempt = (what: Promise<unknown>) => void what.catch((err: unknown) => pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) }))
-  const copy = () => attempt(copyAsset(asset).then((how) => pushToast({
-    tone: 'success',
-    title: { file: zh ? '已复制文件' : 'File copied', picture: zh ? '已复制图片' : 'Picture copied', link: zh ? '已复制链接' : 'Link copied' }[how],
-  })))
-  const copyReference = () => attempt(host.copyText(formatWeftAssetRef(asset.id)).then(() => pushToast({ tone: 'success', title: t('common.copied') })))
-  const download = () => {
-    const original = asset.content_url || resolveAssetMediaUrl(asset.id, 'original')
-    const link = document.createElement('a')
-    link.href = `${original}${original.includes('?') ? '&' : '?'}download=1`
-    link.download = asset.original_name || asset.title
-    link.click()
-  }
+  const file = useFileActions()
   const words = formatCopy(locale)
   const icon = (Glyph: typeof Copy) => <Glyph size={15} strokeWidth={1.8} />
   const items: ContextMenuItem[] = [
-    ...(onOpenLightbox ? [{ id: 'open', label: t('inspector.openLightbox'), icon: icon(Maximize2), shortcut: 'Space', onSelect: () => onOpenLightbox(asset) }] : []),
-    ...(!readOnly && opensInApp(asset) ? [{ id: 'open-app', label: words.open, icon: icon(ExternalLink), onSelect: () => void openAsset(asset.id).catch(() => pushToast({ tone: 'error', title: words.unavailable })) }] : []),
-    ...(host.caps.reveal && host.reveal ? [{ id: 'reveal', label: t('inspector.reveal'), icon: icon(FolderOpen), onSelect: () => attempt(Promise.resolve(host.reveal?.({ kind: 'asset', assetId: asset.id }))) }] : []),
-    { id: 'download', label: words.download, icon: icon(Download), onSelect: download },
+    ...(onOpenLightbox ? [{ id: 'open', label: t('inspector.openLightbox'), icon: icon(Maximize2), shortcut: zh ? '空格' : 'Space', onSelect: () => onOpenLightbox(asset) }] : []),
+    ...(!readOnly && opensInApp(asset) ? [{ id: 'open-app', label: words.open, icon: icon(ExternalLink), onSelect: () => file.open(asset) }] : []),
+    ...(file.canReveal ? [{ id: 'reveal', label: t('inspector.reveal'), icon: icon(FolderOpen), onSelect: () => file.reveal(asset) }] : []),
+    { id: 'download', label: words.download, icon: icon(Download), onSelect: () => file.download([asset]) },
     { id: 'div-1', divider: true },
-    { id: 'reference', label: zh ? '复制引用' : 'Copy reference', icon: icon(Copy), onSelect: copyReference },
+    { id: 'reference', label: zh ? '拷贝引用' : 'Copy reference', icon: icon(Copy), onSelect: () => file.copyReference(asset) },
     { id: 'qr', label: v('qr.trigger'), icon: icon(QrCode), onSelect: () => setQrOpen(true) },
     ...(picture ? [{ id: 'adjust', label: v('adjust.trigger'), icon: icon(SlidersHorizontal), onSelect: () => setAdjustOpen(true) }] : []),
     ...(readOnly ? [] : [{ id: 'div-2', divider: true }, { id: 'trash', label: zh ? '移到回收站' : 'Move to trash', icon: <TrashGlyph size={16} />, shortcut: '⌘⌫', onSelect: onDelete }]),
@@ -92,7 +76,7 @@ export function AssetInspectorHeader({ asset, titleDraft, readOnly, onTitleChang
         <Stars value={asset.rating} readOnly={readOnly} onRate={onRate} />
         <span>
           <button type="button" className="weft-icon-btn" aria-label={zh ? '问 Agent' : 'Ask the Agent'} title={zh ? '问 Agent' : 'Ask the Agent'} onClick={() => useUIStore.getState().sendAssetToAgent(asset.id)}><AtSign size={16} strokeWidth={1.8} /></button>
-          <button type="button" className="weft-icon-btn" aria-label={t('common.copy')} title={t('common.copy')} onClick={copy}><Copy size={15} strokeWidth={1.8} /></button>
+          <button type="button" className="weft-icon-btn" aria-label={zh ? '拷贝' : 'Copy'} title={zh ? '拷贝  ⌘C' : 'Copy  ⌘C'} onClick={() => file.copy([asset])}><Copy size={15} strokeWidth={1.8} /></button>
           <button ref={moreRef} type="button" className="weft-icon-btn" data-testid="panel-more" aria-haspopup="menu" aria-expanded={more.menu.open} aria-label={zh ? '更多' : 'More'} title={zh ? '更多' : 'More'} onClick={() => (more.menu.open ? more.closeMenu() : openMore())}><Ellipsis size={17} strokeWidth={1.9} /></button>
         </span>
       </div>

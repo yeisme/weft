@@ -73,7 +73,7 @@ function DestroyQuestion() {
         <TrashGlyph size={52} state="full" className="text-[var(--ink-2)]" style={{ '--ground': 'var(--bg-elevated)' } as React.CSSProperties} />
         <p className="mt-3 text-[15px] leading-[22px] font-semibold text-balance text-[var(--ink)]" aria-hidden="true">{title}</p>
         <p className="mt-1 text-[13px] leading-5 text-pretty text-[var(--ink-2)]">
-          {all && (zh ? `${count.toLocaleString()} 项会永久删除${frees ? `，腾出 ${frees}` : ''}。` : `${count.toLocaleString()} item${count === 1 ? '' : 's'} will be deleted for good${frees ? `, freeing ${frees}` : ''}. `)}
+          {all && <>{zh ? `${count.toLocaleString()} 项会永久删除${frees ? `，腾出 ${frees}` : ''}。` : `${count.toLocaleString()} item${count === 1 ? '' : 's'} will be deleted for good${frees ? `, freeing ${frees}` : ''}.`}<br /></>}
           {zh ? '这一步不能撤销。' : 'This cannot be undone.'}
         </p>
         <div className="mt-4 grid w-full grid-cols-2 gap-2">

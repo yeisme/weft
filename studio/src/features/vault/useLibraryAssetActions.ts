@@ -3,10 +3,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { isWeftAPIError } from '../../api/client'
 import { canvasQueryKeys, createCanvasNode, deleteCanvasNode } from '../../api/endpoints/canvas'
 import {
-  addCollectionItem,
   getAsset,
   patchAsset,
-  removeCollectionItem,
 } from '../../api/endpoints/vault'
 import { formatActionError } from '../../api/errorMessage'
 import type { AssetDTO, AssetStage, QAStatus } from '../../api/types.gen'
@@ -184,40 +182,11 @@ export function useLibraryAssetActions() {
     [daemonReadonly, pushToast, qc, reportError, st],
   )
 
-  const handleRemoveFromFolder = useCallback(
-    async (asset: AssetDTO, folderId: string, folderName: string) => {
-      if (daemonReadonly || !folderId) return
-      try {
-        await removeCollectionItem(folderId, asset.id)
-        invalidateVault()
-        void qc.invalidateQueries({ queryKey: queryKeys.vaultAsset(asset.id) })
-        pushToast({ tone: 'success', title: t('folder.removedAssetToast', { name: folderName }) })
-        emitWeftUndo({
-          label: `${t('folder.removeAsset')}: ${asset.title || asset.id}`,
-          undo: async () => {
-            await addCollectionItem(folderId, asset.id)
-            invalidateVault()
-            void qc.invalidateQueries({ queryKey: queryKeys.vaultAsset(asset.id) })
-          },
-          redo: async () => {
-            await removeCollectionItem(folderId, asset.id)
-            invalidateVault()
-            void qc.invalidateQueries({ queryKey: queryKeys.vaultAsset(asset.id) })
-          },
-        })
-      } catch (err) {
-        reportError(err)
-      }
-    },
-    [daemonReadonly, invalidateVault, pushToast, qc, reportError, t],
-  )
-
   return {
     invalidateVault,
     handleQuickQA,
     handleQuickRate,
     handleAdvanceStage,
     handleAddAssetToCanvas,
-    handleRemoveFromFolder,
   }
 }

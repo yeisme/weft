@@ -107,8 +107,14 @@ export const SHORTCUT_CATALOG: ReadonlyArray<ShortcutEntry> = [
   {
     id: 'library-file',
     section: 'library',
-    keys: ['F'],
-    label: { 'zh-CN': '放进文件夹', en: 'Put in a folder' },
+    keys: ['F', 'T'],
+    label: { 'zh-CN': '放进文件夹 / 加标签', en: 'Put in a folder / add tags' },
+  },
+  {
+    id: 'library-copy',
+    section: 'library',
+    keys: ['⌘C'],
+    label: { 'zh-CN': '拷贝选中的素材', en: 'Copy what is picked' },
   },
   {
     id: 'library-trash',

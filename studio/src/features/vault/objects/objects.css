@@ -234,7 +234,9 @@
   pointer-events: none;
 }
 .obj-label b { flex: 0 1 auto; overflow: hidden; color: var(--ink-2); font-weight: 500; text-overflow: ellipsis; }
-.obj-label span { flex: 0 1 auto; overflow: hidden; font-variant-numeric: tabular-nums; text-overflow: ellipsis; }
+.obj-label span { flex: 0 1 auto; min-width: 0; overflow: hidden; font-variant-numeric: tabular-nums; text-overflow: ellipsis; }
+/* The name comes first: what stands beside it gives way until nothing is left of it. */
+.obj-label b + span { flex-shrink: 9999; }
 .obj-wall[data-names] .obj-label b { pointer-events: auto; }
 .obj-label b + span { opacity: 0; }
 .obj:is(:hover, :focus-within, [data-selected]) .obj-label b { color: var(--ink); }

@@ -23,6 +23,8 @@ export interface ContextMenuItem {
   checked?: boolean
   /** A row of colours instead of a line to press. `value` is the current one, undefined when they differ. */
   swatches?: { value: string | undefined; options: readonly { value: string; label: string }[]; onPick: (value: string) => void }
+  /** Something to press on right in the line, such as five stars. It closes the menu itself. */
+  row?: (close: () => void) => ReactNode
   onSelect?: () => void
 }
 
@@ -89,7 +91,7 @@ export function ContextMenu({
   const actionableIndices = useMemo(
     () =>
       items
-        .map((item, idx) => (item.divider || item.disabled || item.swatches ? -1 : idx))
+        .map((item, idx) => (item.divider || item.disabled || item.swatches || item.row ? -1 : idx))
         .filter((idx) => idx >= 0),
     [items],
   )
@@ -208,6 +210,15 @@ export function ContextMenu({
             </div>
           )
         }
+        if (item.row) {
+          return (
+            <div key={item.id} role="group" aria-label={item.label} data-testid={`context-menu-item-${item.id}`} className="flex min-h-8 items-center gap-2.5 px-2.5 text-[13px] text-[var(--ink)] max-md:min-h-11">
+              <span className="flex h-4 w-4 shrink-0 items-center justify-center text-[var(--ink-2)]">{item.icon}</span>
+              <span className="mr-auto">{item.label}</span>
+              {item.row(onClose)}
+            </div>
+          )
+        }
         const isActive = idx === activeIdx && !item.disabled
         return (
           <button
@@ -254,7 +265,7 @@ export function ContextMenu({
             </span>
             {item.icon && item.checked && <Check className="h-4 w-4 shrink-0 text-[var(--signal)]" aria-hidden="true" />}
             {item.shortcut && (
-              <kbd className="weft-kbd shrink-0 text-[10px]">
+              <kbd className="shrink-0 font-sans text-[12px] text-[var(--ink-3)] max-md:hidden">
                 {item.shortcut}
               </kbd>
             )}

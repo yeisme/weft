@@ -25,7 +25,7 @@
 .library-tools { display: flex; flex: none; align-items: center; gap: 2px; }
 
 @container library-tools (max-width: 640px) {
-  .library-tools .weft-tool > :is(span, svg + svg) { display: none; }
+  .library-tools .weft-tool > :is(span, svg ~ svg), .library-tools .weft-wide { display: none; }
   .library-tools .weft-tool { min-width: 36px; padding-inline: 9px; }
 }
 

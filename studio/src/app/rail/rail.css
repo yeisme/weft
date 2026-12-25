@@ -154,3 +154,8 @@
 .weft-place-here > svg:last-child { flex: none; color: var(--ink-3); }
 .weft-place-here[data-still] { min-width: 0; padding-right: 0; cursor: default; }
 .weft-place-here:is(:hover:enabled, [aria-expanded="true"]) { background: var(--bg-hover); }
+.weft-phone-place { display: flex; flex: none; align-items: center; min-height: 40px; padding: 0 14px 0 10px; }
+.weft-phone-place .weft-place { font-size: 17px; }
+.weft-phone-place :is(.weft-place-step > button, .weft-place-here) { min-height: 40px; font-size: 15px; }
+.weft-phone-place .weft-place-here { font-size: 17px; }
+.weft-phone-place > h1:not([data-testid]) { padding-left: 6px; }

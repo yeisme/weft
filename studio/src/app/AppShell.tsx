@@ -18,6 +18,7 @@ import { LeftDrawerHost } from './LeftDrawerHost'
 import { TrashQuestions } from '../features/vault/trash/TrashQuestions'
 import { MobileShellChrome } from './MobileShellChrome'
 import { RightDrawerHost } from './RightDrawerHost'
+import { PhonePlace } from './PhonePlace'
 import { TopQueryBar } from './TopQueryBar'
 import {
   formatShortcutCombo,
@@ -158,6 +159,7 @@ function StudioShell() {
         className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg-canvas)]"
       >
         {!zenMode && <TopQueryBar searchInputRef={searchInputRef} />}
+        {!zenMode && <PhonePlace />}
 
         {undoBanner && (
           <div

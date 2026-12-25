@@ -15,6 +15,8 @@ interface UseLibraryKeyboardOptions {
   onToggleCheck?: (assetId: string) => void
   /** ⌘⌫, as in the Finder. */
   onTrash?: (assetIds: string[]) => void
+  /** ⌘C on what is picked. Marked text on the page is copied as text, as everywhere. */
+  onCopy?: (assetIds: string[]) => void
   onFocusSearch?: () => void
   onToggleHint?: () => void
 }
@@ -57,6 +59,7 @@ export function useLibraryKeyboard({
   onRateAsset,
   onToggleCheck,
   onTrash,
+  onCopy,
   onFocusSearch,
   onToggleHint,
 }: UseLibraryKeyboardOptions) {
@@ -83,13 +86,23 @@ export function useLibraryKeyboard({
       focusAssetTile(asset.id)
     }
 
+    const meant = () => {
+      const checked = useUIStore.getState().selectedAssetIds
+      return checked.length ? checked : selectedAssetId ? [selectedAssetId] : []
+    }
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (onTrash && !readOnly && !e.defaultPrevented && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key === 'Backspace' && !isEditableElement(e.target)) {
-        const checked = useUIStore.getState().selectedAssetIds
-        const ids = checked.length ? checked : selectedAssetId ? [selectedAssetId] : []
+        const ids = meant()
         if (!ids.length) return
         e.preventDefault()
         return onTrash(ids)
+      }
+      if (onCopy && !e.defaultPrevented && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'c' && !isEditableElement(e.target) && window.getSelection()?.isCollapsed !== false) {
+        const ids = meant()
+        if (!ids.length) return
+        e.preventDefault()
+        return onCopy(ids)
       }
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && !e.defaultPrevented && e.key.toLowerCase() === 'a' && !isEditableElement(e.target) && !(e.target instanceof Element && e.target.closest('aside, [role="dialog"]'))) {
         e.preventDefault()
@@ -179,6 +192,7 @@ export function useLibraryKeyboard({
     columns,
     items,
     modalBlocking,
+    onCopy,
     onOpenQuickLook,
     onRateAsset,
     onSelectAsset,

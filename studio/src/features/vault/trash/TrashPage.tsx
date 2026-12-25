@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowUp, ChevronDown, RotateCcw } from 'lucide-react'
+import { ArrowUp, ChevronDown, RotateCcw, Timer } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { isWeftAPIError } from '../../../api/client'
 import type { AutoClearDays, TrashFolderDTO } from '../../../api/endpoints/trash'
@@ -140,17 +140,17 @@ export function TrashPage() {
           </div>
           {here && !readOnly && (
             <div className="library-tools">
-              <button type="button" className="weft-tool" data-testid="trash-restore-here" onClick={() => putBack([], [here])}><RotateCcw className="h-4 w-4" /><span>{zh ? '放回这个文件夹' : 'Put this folder back'}</span></button>
-              <button type="button" className="weft-tool" data-danger="" data-testid="trash-destroy-here" onClick={() => destroy([], [here])}><TrashGlyph size={16} /><span>{zh ? '永久删除' : 'Delete for good'}</span></button>
+              <button type="button" className="weft-tool" data-testid="trash-restore-here" aria-label={zh ? '放回这个文件夹' : 'Put this folder back'} onClick={() => putBack([], [here])}><RotateCcw className="h-4 w-4" /><span>{zh ? '放回这个文件夹' : 'Put this folder back'}</span></button>
+              <button type="button" className="weft-tool" data-danger="" data-testid="trash-destroy-here" aria-label={zh ? '永久删除' : 'Delete for good'} onClick={() => destroy([], [here])}><TrashGlyph size={16} /><span>{zh ? '永久删除' : 'Delete for good'}</span></button>
             </div>
           )}
           {!inside && !readOnly && (
             <div className="library-tools">
-              <button type="button" className="weft-tool" data-testid="trash-auto-clear" aria-haspopup="menu" onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); clearMenu.openAt(box.left, box.bottom + 5) }}>
-                <span className="text-[var(--ink-3)]">{zh ? '自动清除' : 'Clear by itself'}</span><span>{clearName(days)}</span><ChevronDown className="h-3.5 w-3.5" />
+              <button type="button" className="weft-tool" data-testid="trash-auto-clear" aria-haspopup="menu" aria-label={zh ? `自动清除：${clearName(days)}` : `Clear by itself: ${clearName(days)}`} onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); clearMenu.openAt(box.left, box.bottom + 5) }}>
+                <Timer className="h-4 w-4" /><span className="text-[var(--ink-3)]">{zh ? '自动清除' : 'Clear by itself'}</span><span>{clearName(days)}</span><ChevronDown className="h-3.5 w-3.5" />
               </button>
-              <button type="button" className="weft-tool" data-testid="trash-restore-all" onClick={() => void trash.restore({ all: true })}>{zh ? '全部放回' : 'Put all back'}</button>
-              <Button size="sm" variant="secondary" data-testid="trash-empty-all" onClick={() => askDestroy({ all: true })}>{zh ? '清空回收站' : 'Empty the trash'}</Button>
+              <button type="button" className="weft-tool" data-testid="trash-restore-all" aria-label={zh ? '全部放回' : 'Put all back'} onClick={() => void trash.restore({ all: true })}><RotateCcw className="h-4 w-4" /><span>{zh ? '全部放回' : 'Put all back'}</span></button>
+              <Button size="sm" variant="secondary" className="ml-1 max-md:mr-2" data-testid="trash-empty-all" onClick={() => askDestroy({ all: true })}><span>{zh ? '清空' : 'Empty'}<span className="weft-wide">{zh ? '回收站' : ' the trash'}</span></span></Button>
             </div>
           )}
         </div>
