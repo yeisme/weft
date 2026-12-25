@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/kernel"
@@ -112,7 +113,9 @@ func TestDeleteFolderUndoRestoresMembersOrderAndSubfolder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UndoChange: %v", err)
 	}
-	if want := append([]string{f.folder.ID}, f.assets...); !reflect.DeepEqual(restored, want) {
+	// The folder keeps its row in the trash, memberships included, so the step names the folder and the
+	// subfolder that moved up, not the members.
+	if want := []string{f.folder.ID, f.sub.ID}; !reflect.DeepEqual(restored, want) {
 		t.Fatalf("restored = %v, want %v", restored, want)
 	}
 
@@ -123,8 +126,8 @@ func TestDeleteFolderUndoRestoresMembersOrderAndSubfolder(t *testing.T) {
 	if !got.CreatedAt.Equal(want.CreatedAt) {
 		t.Fatalf("created_at = %v, want %v", got.CreatedAt, want.CreatedAt)
 	}
-	if got.Revision != want.Revision+1 {
-		t.Fatalf("revision = %d, want %d", got.Revision, want.Revision+1)
+	if got.Revision != want.Revision+2 {
+		t.Fatalf("revision = %d, want %d: going to the trash and coming back are two writes", got.Revision, want.Revision+2)
 	}
 	if !reflect.DeepEqual(got.Items, want.Items) {
 		t.Fatalf("items = %+v, want %+v", got.Items, want.Items)
@@ -201,15 +204,37 @@ func TestDeleteFolderRecordsSnapshot(t *testing.T) {
 		t.Fatalf("DeleteCollectionWithUndo: %v", err)
 	}
 	entry := changeByID(t, f.st, changeID)
-	if entry.EntityKind != "collection" || entry.Actor != "mcp" || entry.Summary != "Deleted folder Folder" || entry.AffectedCount != 4 || entry.Undone {
+	// A deletion is a trash step now: the folder and the subfolder that moved up, each with its state before and after.
+	if entry.EntityKind != "trash" || entry.Actor != "mcp" || entry.Summary != "Deleted folder Folder" || entry.AffectedCount != 2 || entry.Undone {
 		t.Fatalf("change = %+v", entry)
 	}
-	var snaps []domain.CollectionUndoSnapshot
-	if err := json.Unmarshal([]byte(entry.UndoPayloadJSON), &snaps); err != nil || len(snaps) != 1 {
+	var payload struct {
+		Rows []struct {
+			Kind   string `json:"kind"`
+			ID     string `json:"id"`
+			Before struct {
+				DeletedAt string `json:"deleted_at"`
+				ParentID  string `json:"parent_id"`
+			} `json:"before"`
+			After struct {
+				DeletedAt string `json:"deleted_at"`
+				TrashRoot string `json:"trash_root"`
+				ParentID  string `json:"parent_id"`
+			} `json:"after"`
+		} `json:"rows"`
+	}
+	if err := json.Unmarshal([]byte(entry.UndoPayloadJSON), &payload); err != nil || len(payload.Rows) != 2 {
 		t.Fatalf("payload = %q: %v", entry.UndoPayloadJSON, err)
 	}
-	if snaps[0].Collection.ID != f.folder.ID || !reflect.DeepEqual(snaps[0].Collection.Items, f.folder.Items) || !reflect.DeepEqual(snaps[0].ChildIDs, []string{f.sub.ID}) {
-		t.Fatalf("snapshot = %+v", snaps[0])
+	folder, sub := payload.Rows[0], payload.Rows[1]
+	if folder.ID != f.folder.ID || folder.After.DeletedAt == "" || folder.After.TrashRoot != f.folder.ID || folder.After.ParentID != f.parent.ID {
+		t.Fatalf("folder row = %+v", folder)
+	}
+	if sub.ID != f.sub.ID || sub.After.DeletedAt != "" || sub.Before.ParentID != f.folder.ID || sub.After.ParentID != f.parent.ID {
+		t.Fatalf("subfolder row = %+v", sub)
+	}
+	if col, err := f.st.GetCollectionInTrash(ctx, f.folder.ID); err != nil || col.DeletedAt == nil || !reflect.DeepEqual(itemIDs(col), f.assets) {
+		t.Fatalf("folder in the trash = (%+v, %v), want its three members kept", col, err)
 	}
 
 	_, err = f.st.DeleteCollectionWithUndo(ctx, f.folder.ID, 0, "user")
@@ -225,8 +250,8 @@ func TestDeleteFolderUndoLeavesMovedSubfolder(t *testing.T) {
 	mustMoveFolder(t, f.st, f.sub.ID, elsewhere.ID)
 	restored := mustUndo(t, f.st, changeID)
 
-	if len(restored) != 4 {
-		t.Fatalf("restored = %v, want the folder and three assets", restored)
+	if len(restored) != 2 {
+		t.Fatalf("restored = %v, want the folder and the subfolder it named", restored)
 	}
 	if got := mustGetFolder(t, f.st, f.sub.ID).ParentID; got != elsewhere.ID {
 		t.Fatalf("moved subfolder parent = %q, want %q", got, elsewhere.ID)
@@ -280,13 +305,17 @@ func TestDeleteFolderUndoKeepsTrashedMemberAndSkipsPurged(t *testing.T) {
 		t.Fatalf("PurgeTrashItem: %v", err)
 	}
 
-	if restored, want := mustUndo(t, f.st, changeID), []string{f.folder.ID, trashed, live}; !reflect.DeepEqual(restored, want) {
+	if restored, want := mustUndo(t, f.st, changeID), []string{f.folder.ID, f.sub.ID}; !reflect.DeepEqual(restored, want) {
 		t.Fatalf("restored = %v, want %v", restored, want)
 	}
-	if got := itemIDs(mustGetFolder(t, f.st, f.folder.ID)); !reflect.DeepEqual(got, []string{trashed, live}) {
+	// A folder in use lists only the members in use; the trashed one keeps its row until it comes back.
+	if got := itemIDs(mustGetFolder(t, f.st, f.folder.ID)); !reflect.DeepEqual(got, []string{live}) {
 		t.Fatalf("members = %v", got)
 	}
-	if _, err := f.st.RestoreTrash(ctx, []string{trashed}); err != nil {
+	if n := rowCount(t, f.st, `SELECT COUNT(*) FROM collection_items WHERE collection_id=? AND asset_id=?`, f.folder.ID, trashed); n != 1 {
+		t.Fatalf("membership rows for the trashed member = %d, want 1", n)
+	}
+	if _, err := f.st.RestoreTrash(ctx, store.RestoreSpec{AssetIDs: []string{trashed}}); err != nil {
 		t.Fatalf("RestoreTrash: %v", err)
 	}
 	if a, err := f.st.GetAsset(ctx, trashed); err != nil || !reflect.DeepEqual(a.CollectionIDs, []string{f.folder.ID}) {
@@ -311,7 +340,7 @@ func TestDeleteSmartFolderUndo(t *testing.T) {
 		t.Fatalf("GetCollection: %v", err)
 	}
 	if got.Kind != smart.Kind || got.Name != smart.Name || got.QueryExpr != smart.QueryExpr || got.Icon != smart.Icon || got.Color != smart.Color ||
-		!got.CreatedAt.Equal(smart.CreatedAt) || got.Revision != smart.Revision+1 {
+		!got.CreatedAt.Equal(smart.CreatedAt) || got.Revision != smart.Revision+2 {
 		t.Fatalf("restored smart folder = %+v, want %+v", got, smart)
 	}
 }
@@ -358,17 +387,18 @@ func TestDeleteFolderUndoRedoUndo(t *testing.T) {
 	mustMoveFolder(t, f.st, f.sub.ID, "")
 	added := mustCreateFolder(t, f.st, domain.Collection{Name: "Added", ParentID: f.folder.ID})
 	beforeRedo := mustGetFolder(t, f.st, f.folder.ID)
-	members := append(append([]string{}, f.assets...), extra.ID)
 
 	redoneID, removed, err := f.st.RedoChange(ctx, changeID)
 	if err != nil || redoneID != changeID {
 		t.Fatalf("RedoChange = (%q, %v)", redoneID, err)
 	}
-	if want := append([]string{f.folder.ID}, members...); !reflect.DeepEqual(removed, want) {
+	// The subfolder had moved on and was left alone; the one made since moved up, as the step did the first time.
+	if want := []string{f.folder.ID, added.ID}; !reflect.DeepEqual(removed, want) {
 		t.Fatalf("removed = %v, want %v", removed, want)
 	}
 	_, err = f.st.GetCollection(ctx, f.folder.ID)
 	wantCode(t, err, domain.ErrNotFound)
+	// It moved up, so it is in use under the grandparent.
 	if got := mustGetFolder(t, f.st, added.ID).ParentID; got != f.parent.ID {
 		t.Fatalf("added subfolder parent after redo = %q, want %q", got, f.parent.ID)
 	}
@@ -378,11 +408,14 @@ func TestDeleteFolderUndoRedoUndo(t *testing.T) {
 
 	mustUndo(t, f.st, changeID)
 	got := mustGetFolder(t, f.st, f.folder.ID)
-	if got.Name != name || !reflect.DeepEqual(got.Items, beforeRedo.Items) || got.Revision != beforeRedo.Revision+1 {
+	if got.Name != name || !reflect.DeepEqual(got.Items, beforeRedo.Items) || got.Revision != beforeRedo.Revision+2 {
 		t.Fatalf("after second undo = %+v, want %+v", got, beforeRedo)
 	}
 	if got := mustGetFolder(t, f.st, added.ID).ParentID; got != f.folder.ID {
 		t.Fatalf("added subfolder parent after second undo = %q", got)
+	}
+	if got := mustGetFolder(t, f.st, f.folder.ID); len(got.Items) != 4 {
+		t.Fatalf("members after second undo = %v, want the four the folder had before redo", itemIDs(got))
 	}
 	if got := mustGetFolder(t, f.st, f.sub.ID).ParentID; got != "" {
 		t.Fatalf("sub moved out before redo, parent = %q, want root", got)
@@ -395,10 +428,15 @@ func TestDeleteFolderRedoWhenAlreadyDeleted(t *testing.T) {
 	mustUndo(t, f.st, changeID)
 	mustDeleteFolder(t, f.st, f.folder.ID)
 
-	_, _, err := f.st.RedoChange(context.Background(), changeID)
-	wantCode(t, err, domain.ErrNotFound)
-	if !changeByID(t, f.st, changeID).Undone {
-		t.Fatal("refused redo marked the change as redone")
+	// The second deletion is the newer state of the folder, so the first step's redo leaves it alone.
+	if _, _, err := f.st.RedoChange(context.Background(), changeID); err != nil {
+		t.Fatalf("RedoChange: %v", err)
+	}
+	if _, err := f.st.GetCollection(context.Background(), f.folder.ID); err == nil {
+		t.Fatal("redone first deletion took the folder out of the trash")
+	}
+	if changeByID(t, f.st, changeID).Undone {
+		t.Fatal("redo marked the change as still undone")
 	}
 }
 
@@ -406,20 +444,124 @@ func TestDeleteFolderUndoConflictsWhenIDExists(t *testing.T) {
 	ctx := context.Background()
 	f := newFolderFixture(t)
 	changeID := mustDeleteFolder(t, f.st, f.folder.ID)
-	other := mustCreateFolder(t, f.st, domain.Collection{ID: f.folder.ID, Name: "Same ID"})
+	// The row stays while the folder is in the trash, so the ID cannot be taken again until it is deleted for good.
+	_, err := f.st.CreateCollection(ctx, domain.Collection{ID: f.folder.ID, Name: "Same ID"})
+	wantCode(t, err, domain.ErrRevisionConflict)
 
 	_, restored, err := f.st.UndoChange(ctx, changeID)
-	wantCode(t, err, domain.ErrRevisionConflict)
-	if len(restored) != 0 {
-		t.Fatalf("restored = %v on conflict", restored)
+	if err != nil || !reflect.DeepEqual(restored, []string{f.folder.ID, f.sub.ID}) {
+		t.Fatalf("undo = (%v, %v)", restored, err)
 	}
-	if got := mustGetFolder(t, f.st, f.folder.ID); got.Name != other.Name || got.Revision != other.Revision || len(got.Items) != 0 {
-		t.Fatalf("existing folder changed: %+v", got)
+	if got := mustGetFolder(t, f.st, f.folder.ID); got.Name != f.folder.Name || !reflect.DeepEqual(itemIDs(got), f.assets) {
+		t.Fatalf("restored folder changed: %+v", got)
 	}
-	if got := mustGetFolder(t, f.st, f.sub.ID).ParentID; got != f.parent.ID {
-		t.Fatalf("sub moved on conflict: %q", got)
+	if got := mustGetFolder(t, f.st, f.sub.ID).ParentID; got != f.folder.ID {
+		t.Fatalf("sub not back under the folder: %q", got)
 	}
-	if changeByID(t, f.st, changeID).Undone {
-		t.Fatal("conflicting undo marked the change as undone")
+}
+
+// An entry as commit 441ccf5 wrote it: the folder's row was deleted, and the payload is the snapshot it kept. Such an
+// entry must still undo and redo.
+func TestOldCollectionEntryStillUndoesAndRedoes(t *testing.T) {
+	ctx := context.Background()
+	f := newFolderFixture(t)
+	orderBefore := listedIDs(t, f.st)
+
+	// Delete the way the old code did: subfolders up, members and row gone, one entry of kind "collection".
+	if _, err := f.st.DB().Exec(`UPDATE collections SET parent_id=? WHERE parent_id=?`, f.parent.ID, f.folder.ID); err != nil {
+		t.Fatal(err)
 	}
+	if _, err := f.st.DB().Exec(`DELETE FROM collections WHERE id=?`, f.folder.ID); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := []collectionUndoRecordOld{
+		{Collection: oldCollection(f.folder), ChildIDs: []string{f.sub.ID}, CreatedAtText: formatOld(f.folder.CreatedAt)},
+	}
+	raw, _ := json.Marshal(snapshot)
+	changeID, err := insertChangeLogOld(f.st, "collection", string(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.st.DB().Exec(`DELETE FROM collection_items WHERE collection_id=?`, f.folder.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Undo rebuilds the folder with its members and its subfolder; redo takes it away again.
+	want := []string{f.folder.ID, f.assets[0], f.assets[1], f.assets[2]}
+	_, restored, err := f.st.UndoChange(ctx, changeID)
+	if err != nil {
+		t.Fatalf("UndoChange of an old entry: %v", err)
+	}
+	if !reflect.DeepEqual(restored, want) {
+		t.Fatalf("restored = %v, want %v", restored, want)
+	}
+	got := mustGetFolder(t, f.st, f.folder.ID)
+	if got.Name != f.folder.Name || got.ParentID != f.parent.ID || got.Icon != f.folder.Icon || got.Color != f.folder.Color || !reflect.DeepEqual(got.Items, f.folder.Items) {
+		t.Fatalf("rebuilt folder = %+v, want %+v", got, f.folder)
+	}
+	if got := mustGetFolder(t, f.st, f.sub.ID).ParentID; got != f.folder.ID {
+		t.Fatalf("subfolder parent after undo = %q", got)
+	}
+	// The old entries knew no order; the folder goes to the end of its level, after its parent.
+	if !(got.Position > mustGetFolder(t, f.st, f.parent.ID).Position) {
+		t.Fatalf("the rebuilt folder does not stand after its parent: %+v", got)
+	}
+	if _, _, err := f.st.RedoChange(ctx, changeID); err != nil {
+		t.Fatalf("RedoChange of an old entry: %v", err)
+	}
+	if _, err := f.st.GetCollection(ctx, f.folder.ID); err == nil {
+		t.Fatal("folder still there after redo")
+	}
+	if _, restored, err := f.st.UndoChange(ctx, changeID); err != nil || !reflect.DeepEqual(restored, want) {
+		t.Fatalf("second undo = (%v, %v)", restored, err)
+	}
+	// The old entries knew no order, so the folder comes back at the end of its level, after its parent, rather than
+	// exactly where it stood.
+	if ids := listedIDs(t, f.st); !contains(ids, f.folder.ID) || !beforeIn(ids, f.parent.ID, f.folder.ID) {
+		t.Fatalf("list after the round trip = %v, want the parent before the folder", ids)
+	}
+	_ = orderBefore
+}
+
+func beforeIn(ss []string, a, b string) bool {
+	seenA := false
+	for _, s := range ss {
+		if s == a {
+			seenA = true
+		}
+		if s == b {
+			return seenA
+		}
+	}
+	return false
+}
+
+func contains(ss []string, s string) bool {
+	for _, x := range ss {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// collectionUndoRecordOld and oldCollection build a payload of the old shape through the public JSON.
+type collectionUndoRecordOld struct {
+	Collection    domain.Collection `json:"collection"`
+	ChildIDs      []string          `json:"child_ids,omitempty"`
+	CreatedAtText string            `json:"created_at_text,omitempty"`
+}
+
+func oldCollection(c domain.Collection) domain.Collection {
+	c.DeletedAt, c.TrashRoot = nil, ""
+	return c
+}
+
+func formatOld(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
+
+func insertChangeLogOld(st *store.Store, kind, payload string) (string, error) {
+	id := "chg_" + store.NewULID()
+	_, err := st.DB().Exec(`INSERT INTO change_log(id,actor,summary,affected_count,undo_payload_json,redo_payload_json,entity_kind,undone,undone_at,created_at) VALUES(?,?,?,?,?,?,?,0,'',?)`,
+		id, "user", "Deleted folder Folder", 4, payload, payload, kind, time.Now().UTC().Format(time.RFC3339Nano))
+	return id, err
 }

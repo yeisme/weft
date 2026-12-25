@@ -164,6 +164,25 @@ func (t AssetTag) Key() string {
 	return t.NS + ":" + t.Value
 }
 
+// SelfWrittenTagNamespaces are the tag namespaces Weft writes itself while capturing and importing: where a thing
+// came from, what language it is in, what made it. They say nothing about what somebody collected, so a summary of a
+// place leaves them out. Keep this the one list.
+var SelfWrittenTagNamespaces = []string{"lang", "site", "source", "kind", "model", "tool", "related"}
+
+// IsSelfWrittenTagKey says whether a lower-case tag key such as "lang:go" or "site:github" is one Weft wrote itself.
+func IsSelfWrittenTagKey(key string) bool {
+	ns, _, _ := strings.Cut(key, ":")
+	if ns == key {
+		return false
+	}
+	for _, n := range SelfWrittenTagNamespaces {
+		if ns == n {
+			return true
+		}
+	}
+	return false
+}
+
 // ParseTag normalizes either a flat tag ("ai", "#灵感") or scoped tag ("site:github").
 func ParseTag(raw string) (AssetTag, error) {
 	s := strings.TrimSpace(raw)
@@ -242,18 +261,25 @@ type Asset struct {
 
 // Collection groups assets into a manual Folder or a live SOOTY Smart Folder.
 type Collection struct {
-	ID        string           `json:"id"`
-	Kind      CollectionKind   `json:"kind"`
-	Name      string           `json:"name"`
-	ParentID  string           `json:"parent_id,omitempty"`
-	QueryExpr string           `json:"query_expr,omitempty"`
-	Icon      string           `json:"icon,omitempty"`
-	Color     string           `json:"color,omitempty"`
-	ItemCount int              `json:"item_count"`
-	Items     []CollectionItem `json:"items,omitempty"`
-	Revision  int64            `json:"revision"`
-	CreatedAt time.Time        `json:"created_at"`
-	UpdatedAt time.Time        `json:"updated_at"`
+	ID        string         `json:"id"`
+	Kind      CollectionKind `json:"kind"`
+	Name      string         `json:"name"`
+	ParentID  string         `json:"parent_id,omitempty"`
+	QueryExpr string         `json:"query_expr,omitempty"`
+	Icon      string         `json:"icon,omitempty"`
+	Color     string         `json:"color,omitempty"`
+	Note      string         `json:"note,omitempty"`
+	// Position orders the folder among its siblings, PinPosition among the pinned ones (0 when not pinned).
+	Position    float64          `json:"position"`
+	PinPosition float64          `json:"pin_position,omitempty"`
+	ItemCount   int              `json:"item_count"`
+	Items       []CollectionItem `json:"items,omitempty"`
+	Revision    int64            `json:"revision"`
+	CreatedAt   time.Time        `json:"created_at"`
+	UpdatedAt   time.Time        `json:"updated_at"`
+	// DeletedAt is set while the folder lies in the trash; TrashRoot names the folder it went in with.
+	DeletedAt *time.Time `json:"deleted_at,omitempty"`
+	TrashRoot string     `json:"-"`
 }
 
 // CollectionItem places an asset inside a manual folder with fractional ordering.

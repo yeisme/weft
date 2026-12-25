@@ -170,7 +170,7 @@ func TestM17_UndoRedoTrashRevisionsAndBacklinks(t *testing.T) {
 	}
 	var trashResp apitypes.ListTrashResponse
 	_ = json.Unmarshal(rec.Body.Bytes(), &trashResp)
-	if trashResp.Total != 1 || trashResp.Items[0].ID != assetID || trashResp.Items[0].RetentionDaysLeft < 29 {
+	if trashResp.Total != 1 || trashResp.Items[0].ID != assetID || trashResp.Items[0].RetentionDaysLeft != nil {
 		t.Fatalf("unexpected trash resp: %+v", trashResp)
 	}
 

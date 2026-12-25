@@ -68,6 +68,9 @@ func (s *Store) BatchMutateAssets(ctx context.Context, spec BatchMutationSpec) (
 		if len(validIDs) == 0 {
 			return nil
 		}
+		if err := requireFilingFolderTx(ctx, conn, spec.AddCollectionID); err != nil {
+			return err
+		}
 		snaps, err := captureAssetSnapshots(ctx, conn, validIDs)
 		if err != nil {
 			return err
@@ -77,7 +80,7 @@ func (s *Store) BatchMutateAssets(ctx context.Context, spec BatchMutationSpec) (
 			if spec.Delete {
 				var rowID int64
 				_ = conn.QueryRowContext(ctx, `SELECT rowid FROM assets WHERE id=?`, id).Scan(&rowID)
-				if _, err := conn.ExecContext(ctx, `UPDATE assets SET deleted_at=?,updated_at=?,revision=revision+1 WHERE id=?`, now, now, id); err != nil {
+				if _, err := conn.ExecContext(ctx, `UPDATE assets SET deleted_at=?,trash_root='',updated_at=?,revision=revision+1 WHERE id=?`, now, now, id); err != nil {
 					return err
 				}
 				_, _ = conn.ExecContext(ctx, `DELETE FROM asset_fts WHERE rowid=?`, rowID)
@@ -164,6 +167,25 @@ func (s *Store) ListChanges(ctx context.Context, limit int) ([]domain.ChangeLogE
 	return out, rows.Err()
 }
 
+// requireFilingFolderTx refuses to file things where they could not be found again: in a folder that is gone, that lies
+// in the trash, or that finds its own contents.
+func requireFilingFolderTx(ctx context.Context, conn *sql.Conn, id string) error {
+	if id == "" {
+		return nil
+	}
+	_, kind, state, err := folderRowTx(ctx, conn, id)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && state.DeletedAt != "" {
+		return domain.NewError(domain.ErrNotFound, "folder not found")
+	}
+	if err != nil {
+		return err
+	}
+	if kind == string(domain.CollectionSmart) {
+		return domain.NewError(domain.ErrInvalidArgument, "things cannot be put into a smart folder")
+	}
+	return nil
+}
+
 func (s *Store) UndoChange(ctx context.Context, changeID string) (string, []string, error) {
 	var undoneID string
 	var restoredIDs []string
@@ -195,6 +217,18 @@ func (s *Store) UndoChange(ctx context.Context, changeID string) (string, []stri
 		} else if entityKind == entityKindCollection {
 			var applyErr error
 			restoredIDs, applyErr = undoCollectionChangeTx(ctx, conn, payload, now)
+			if applyErr != nil {
+				return applyErr
+			}
+		} else if entityKind == entityKindFolderPlace {
+			var applyErr error
+			restoredIDs, applyErr = applyPlacePayloadTx(ctx, conn, payload, true, now)
+			if applyErr != nil {
+				return applyErr
+			}
+		} else if entityKind == entityKindTrash {
+			var applyErr error
+			restoredIDs, applyErr = applyTrashPayloadTx(ctx, conn, payload, true, now, undoneID)
 			if applyErr != nil {
 				return applyErr
 			}
@@ -252,6 +286,18 @@ func (s *Store) RedoChange(ctx context.Context, changeID string) (string, []stri
 			if applyErr != nil {
 				return applyErr
 			}
+		} else if entityKind == entityKindFolderPlace {
+			var applyErr error
+			restoredIDs, applyErr = applyPlacePayloadTx(ctx, conn, payload, false, now)
+			if applyErr != nil {
+				return applyErr
+			}
+		} else if entityKind == entityKindTrash {
+			var applyErr error
+			restoredIDs, applyErr = applyTrashPayloadTx(ctx, conn, payload, false, now, redoneID)
+			if applyErr != nil {
+				return applyErr
+			}
 		} else {
 			var snaps []domain.AssetUndoSnapshot
 			if err := json.Unmarshal([]byte(payload), &snaps); err != nil {
@@ -285,7 +331,7 @@ func applyAssetSnapshotsTx(ctx context.Context, conn *sql.Conn, snaps []domain.A
 			restoredIDs = append(restoredIDs, snap.AssetID)
 			continue
 		}
-		if _, err := conn.ExecContext(ctx, `UPDATE assets SET stage=?,rating=?,qa_status=?,deleted_at=NULL,revision=revision+1,updated_at=? WHERE id=?`, string(snap.Stage), snap.Rating, string(snap.QA), now, snap.AssetID); err != nil {
+		if _, err := conn.ExecContext(ctx, `UPDATE assets SET stage=?,rating=?,qa_status=?,deleted_at=NULL,trash_root='',revision=revision+1,updated_at=? WHERE id=?`, string(snap.Stage), snap.Rating, string(snap.QA), now, snap.AssetID); err != nil {
 			return nil, err
 		}
 		_, _ = conn.ExecContext(ctx, `DELETE FROM asset_tags WHERE asset_id=?`, snap.AssetID)

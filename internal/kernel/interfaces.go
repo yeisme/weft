@@ -88,6 +88,7 @@ type UpdateCollectionPatch struct {
 	QueryExpr *string
 	Icon      *string
 	Color     *string
+	Note      *string
 }
 
 // AssetStore is the core Vault asset & collection interface.

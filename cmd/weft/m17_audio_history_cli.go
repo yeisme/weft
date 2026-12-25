@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/yeisme/weft/internal/app"
+	"github.com/yeisme/weft/internal/vault/ingest"
 	"github.com/yeisme/weft/internal/vault/store"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
@@ -98,7 +99,7 @@ func runMusic(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 
 func runTrash(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: weft trash <ls|restore <id...>> [--json] [--no-daemon]")
+		fmt.Fprintln(stderr, "usage: weft trash <ls [--in <folder id>] | restore <id...> [--all] [--into <folder id>] | rm <id...> | empty [--all --before <time>]> [--json] [--no-daemon]")
 		return 2
 	}
 	sub := args[0]
@@ -106,16 +107,25 @@ func runTrash(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	fs.SetOutput(stderr)
 	jsonOut := fs.Bool("json", false, "")
 	noDaemon := fs.Bool("no-daemon", false, "")
+	all := fs.Bool("all", false, "")
+	into := fs.String("into", "", "")
+	in := fs.String("in", "", "")
+	before := fs.String("before", "", "")
 	if err := fs.Parse(args[1:]); err != nil {
 		return flagExit(err)
 	}
+	ids := fs.Args()
 
 	switch sub {
 	case "ls":
 		var resp apitypes.ListTrashResponse
 		if cli := tryLeader(ctx, *noDaemon); cli != nil {
 			defer cli.CloseIdleConnections()
-			if err := daemonJSON(ctx, cli, "GET", "/api/v1/vault/trash", nil, &resp); err != nil {
+			path := "/api/v1/vault/trash"
+			if *in != "" {
+				path += "?in=" + *in
+			}
+			if err := daemonJSON(ctx, cli, "GET", path, nil, &resp); err != nil {
 				fmt.Fprintln(stderr, err)
 				return 1
 			}
@@ -131,7 +141,7 @@ func runTrash(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 				return 1
 			}
 			defer st.Close()
-			resp, err = st.ListTrash(ctx)
+			resp, _, err = st.ListTrash(ctx, *in, 0, "")
 			if err != nil {
 				fmt.Fprintln(stderr, err)
 				return 1
@@ -140,20 +150,31 @@ func runTrash(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		if *jsonOut {
 			return writeJSON(stdout, stderr, resp)
 		}
+		for _, f := range resp.Folders {
+			fmt.Fprintf(stdout, "%s\t%s\t%s\t%s\t%d items\n", f.ID, f.Name, f.Kind, f.DeletedAt, f.ItemCount)
+		}
 		for _, item := range resp.Items {
-			fmt.Fprintf(stdout, "%s\t%s\t%s\t%dd left\n", item.ID, item.Title, item.MediaKind, item.RetentionDaysLeft)
+			left := "kept until removed"
+			if item.RetentionDaysLeft != nil {
+				left = fmt.Sprintf("%d days left", *item.RetentionDaysLeft)
+			}
+			fmt.Fprintf(stdout, "%s\t%s\t%s\t%s\t%s\n", item.ID, item.Title, item.MediaKind, item.DeletedAt, left)
 		}
 		return 0
 	case "restore":
-		ids := fs.Args()
-		if len(ids) == 0 {
-			fmt.Fprintln(stderr, "usage: weft trash restore <id...> [--json] [--no-daemon]")
+		if len(ids) == 0 && !*all {
+			fmt.Fprintln(stderr, "usage: weft trash restore <id...> [--all] [--into <folder id>] [--json] [--no-daemon]")
 			return 2
 		}
+		if *all && len(ids) > 0 {
+			fmt.Fprintln(stderr, "restore takes either ids or --all, not both")
+			return 2
+		}
+		req := apitypes.RestoreTrashRequest{AssetIDs: ids, All: *all, Into: *into}
 		var resp apitypes.RestoreTrashResponse
 		if cli := tryLeader(ctx, *noDaemon); cli != nil {
 			defer cli.CloseIdleConnections()
-			if err := daemonJSON(ctx, cli, "POST", "/api/v1/vault/trash:restore", apitypes.RestoreTrashRequest{AssetIDs: ids}, &resp); err != nil {
+			if err := daemonJSON(ctx, cli, "POST", "/api/v1/vault/trash:restore", req, &resp); err != nil {
 				fmt.Fprintln(stderr, err)
 				return 1
 			}
@@ -169,20 +190,68 @@ func runTrash(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 				return 1
 			}
 			defer st.Close()
-			restored, err := st.RestoreTrash(ctx, ids)
+			res, err := st.RestoreTrash(ctx, store.RestoreSpec{AssetIDs: ids, All: *all, Into: *into, Actor: "cli"})
 			if err != nil {
 				fmt.Fprintln(stderr, err)
 				return 1
 			}
-			resp = apitypes.RestoreTrashResponse{RestoredIDs: restored, RestoredCount: len(restored)}
+			resp = apitypes.RestoreTrashResponse{RestoredIDs: res.RestoredIDs, RestoredCount: len(res.RestoredIDs), RestoredFolders: res.RestoredFolders, ChangeID: res.ChangeID}
 		}
 		if *jsonOut {
 			return writeJSON(stdout, stderr, resp)
 		}
-		fmt.Fprintf(stdout, "restored %d item(s)\n", resp.RestoredCount)
+		fmt.Fprintf(stdout, "restored %d asset(s) and %d folder(s)\n", resp.RestoredCount, len(resp.RestoredFolders))
 		return 0
+	case "rm":
+		if len(ids) == 0 {
+			fmt.Fprintln(stderr, "usage: weft trash rm <id...> [--json] [--no-daemon]")
+			return 2
+		}
+		return runTrashPurge(ctx, stdout, stderr, apitypes.EmptyTrashRequest{AssetIDs: ids}, *jsonOut, *noDaemon)
+	case "empty":
+		if !*all || *before == "" {
+			fmt.Fprintln(stderr, "usage: weft trash empty --all --before <newest deleted_at you have seen> [--json] [--no-daemon]")
+			return 2
+		}
+		return runTrashPurge(ctx, stdout, stderr, apitypes.EmptyTrashRequest{All: true, Before: *before}, *jsonOut, *noDaemon)
 	default:
 		fmt.Fprintf(stderr, "unknown trash subcommand %q\n", sub)
 		return 2
 	}
+}
+
+// runTrashPurge deletes for good. Without a daemon it opens the vault as a service, so the files go with the rows.
+func runTrashPurge(ctx context.Context, stdout, stderr io.Writer, req apitypes.EmptyTrashRequest, jsonOut, noDaemon bool) int {
+	var resp apitypes.EmptyTrashResponse
+	if cli := tryLeader(ctx, noDaemon); cli != nil {
+		defer cli.CloseIdleConnections()
+		if err := daemonJSON(ctx, cli, "POST", "/api/v1/vault/trash:empty", req, &resp); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+	} else {
+		paths, err := app.ResolvePaths("")
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		svc, err := ingest.NewService(ctx, ingest.Config{VaultDir: paths.VaultDir, Workers: 1})
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		defer svc.Close()
+		// An id can be an asset or a folder; the store sorts it out by asking for both.
+		out, err := svc.PurgeTrash(ctx, store.PurgeSpec{AssetIDs: req.AssetIDs, FolderIDs: req.AssetIDs, All: req.All, Before: req.Before})
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		resp = out.Response
+	}
+	if jsonOut {
+		return writeJSON(stdout, stderr, resp)
+	}
+	fmt.Fprintf(stdout, "deleted %d asset(s) and %d folder(s) for good, %d bytes freed, %d kept\n", resp.AssetCount, resp.FolderCount, resp.FreedBytes, len(resp.Kept))
+	return 0
 }

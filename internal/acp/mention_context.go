@@ -27,7 +27,7 @@ var mentionQueries = map[string]string{
 	"topic":     "SELECT name,status,description FROM topics WHERE id=?",
 	"module":    "SELECT name,status,summary FROM topic_modules WHERE id=?",
 	"prototype": "SELECT title,artifact_kind,summary FROM prototypes WHERE id=?",
-	"folder":    "SELECT name,kind,'' FROM collections WHERE id=?",
+	"folder":    "SELECT name,kind,'' FROM collections WHERE id=? AND deleted_at=''", // a folder in the trash is not mentioned
 }
 
 var tagLink = regexp.MustCompile(`@\[([^\]\r\n]+)\]\(weft://tag/([^\s()/]{1,1000})\)`)
