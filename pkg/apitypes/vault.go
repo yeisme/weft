@@ -204,6 +204,7 @@ type VaultFacetsResponse struct {
 	Tags              []FacetBucketDTO `json:"tags"`
 	TopColors         []string         `json:"top_colors"`
 	SmartFolderCounts map[string]int   `json:"smart_folder_counts"`
+	TrashCount        int              `json:"trash_count"` // what lies in the trash on its own
 }
 
 // CollectionItemDTO places an asset inside a manual folder.
@@ -221,7 +222,12 @@ type CollectionDTO struct {
 	QueryExpr       string              `json:"query_expr,omitempty"`
 	Icon            string              `json:"icon,omitempty"`
 	Color           string              `json:"color,omitempty"`
-	ItemCount       int                 `json:"item_count"`
+	Note            string              `json:"note,omitempty"`
+	Position        float64             `json:"position"` // among its siblings
+	Pinned          bool                `json:"pinned"`
+	PinPosition     float64             `json:"pin_position,omitempty"`
+	ItemCount       int                 `json:"item_count"` // assets in use that lie directly in it
+	DeepCount       int                 `json:"deep_count"` // the same for it and everything below, each asset once
 	PreviewAssetIDs []string            `json:"preview_asset_ids,omitempty"`
 	Items           []CollectionItemDTO `json:"items"`
 	Revision        int64               `json:"revision"`
@@ -251,6 +257,7 @@ type UpdateCollectionRequest struct {
 	QueryExpr *string `json:"query_expr,omitempty"`
 	Icon      *string `json:"icon,omitempty"`
 	Color     *string `json:"color,omitempty"`
+	Note      *string `json:"note,omitempty"`
 }
 
 // UpsertCollectionItemRequest is the body for POST/PUT /api/v1/vault/collections/{id}/items.
