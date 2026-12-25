@@ -89,7 +89,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
   const title = location.pathname === '/music' ? mt('music') : routeTitle
 
   const desktopPaddingClass = `${
-    macCollapsedInset ? 'pl-[max(var(--mygo-titlebar-inset-left,var(--mygo-titlebar-left,76px)),76px)]' : 'pl-3'
+    macCollapsedInset ? 'pl-[max(var(--mygo-titlebar-inset-left,var(--mygo-titlebar-left,76px)),76px)]' : 'pl-6'
   } ${
     winRightInset ? 'pr-[max(var(--mygo-titlebar-inset-right,var(--mygo-titlebar-right,138px)),138px)]' : 'pr-3'
   }`
@@ -99,8 +99,8 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
       data-testid="top-query-bar"
       data-sidebar-collapsed={!isMobile && sidebarCollapsed ? 'true' : undefined}
       data-right-pinned={!isMobile ? (isRightPinned ? 'true' : 'false') : undefined}
-      className={`weft-query-bar weft-header relative z-20 flex shrink-0 items-center border-b border-[var(--line)] ${
-        isMobile ? 'h-[56px] gap-1.5 px-2.5' : `weft-titlebar-drag h-[44px] gap-2 ${desktopPaddingClass}`
+      className={`weft-query-bar weft-header relative z-20 flex shrink-0 items-center ${
+        isMobile ? 'h-[56px] gap-1 px-1.5' : `weft-titlebar-drag h-[52px] gap-3 ${desktopPaddingClass}`
       }`}
     >
       {isMobile && <MobileMenuButton />}
@@ -116,9 +116,9 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
               recordSidebarMeltOrigin(rect && rect.width > 0 ? rect.left : null)
               setSidebarCollapsed(false)
             }}
-            className="weft-melting-toggle flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control-sm,8px)] text-[var(--ink-2)] hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer"
+            className="weft-melting-toggle weft-icon-btn -ml-2"
           >
-            <PanelLeftOpen className="h-3.5 w-3.5" />
+            <PanelLeftOpen size={16} strokeWidth={1.75} />
           </button>
         </Tooltip>
       )}
@@ -129,7 +129,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
       >
         <span
           key={location.pathname}
-          className={`truncate text-[13px] font-semibold tracking-tight text-[var(--ink)] ${
+          className={`truncate text-[17px] font-semibold tracking-[-0.02em] text-[var(--ink)] ${
             isBuild ? 'hidden 2xl:inline' : ''
           }`}
         >
@@ -138,7 +138,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
         {daemonReadonly && (
           <span
             data-testid="top-readonly-pill"
-            className="rounded-full bg-[var(--bg-well)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink-2)]"
+            className="shrink-0 rounded-full bg-[var(--bg-well)] px-2.5 text-[12px] leading-6 text-[var(--ink-2)]"
           >
             {st('readOnlyPill')}
           </span>

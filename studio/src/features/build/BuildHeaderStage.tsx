@@ -42,26 +42,14 @@ export function PublishNextStep({ stage, label }: { stage: ProjectStage; label: 
   )
 }
 
-/** Save state of the document: saving spinner, amber unsaved dot, or a quiet saved check. */
+/** Whether the document is on the disk, in a word. It stays quiet unless there is something to save. */
 export function SaveStatusBadge({ state }: { state: SaveState }) {
   const { ct } = useCraftT()
   const label = state === 'saving' ? ct('build.statusSaving') : state === 'dirty' ? ct('build.statusUnsaved') : ct('build.statusSaved')
   return (
-    <span
-      data-testid="build-save-status"
-      data-state={state}
-      className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2 text-[11px] font-medium whitespace-nowrap ${
-        state === 'dirty' ? 'border-[var(--star-border)] bg-[var(--star-bg)] text-[var(--star)]' : 'border-transparent bg-transparent text-[var(--ink-2)]'
-      }`}
-    >
-      {state === 'saving' ? (
-        <Loader2 className="h-3 w-3 animate-spin" />
-      ) : state === 'dirty' ? (
-        <span className="h-1.5 w-1.5 rounded-full bg-[var(--star)]" />
-      ) : (
-        <Check className="h-3 w-3 text-[var(--ok)]" />
-      )}
-      <span>{label}</span>
+    <span data-testid="build-save-status" data-state={state} role="status" className={`inline-flex items-center gap-1.5 whitespace-nowrap ${state === 'dirty' ? 'text-[var(--star)]' : 'text-[var(--ink-3)]'}`}>
+      {state === 'saving' ? <Loader2 size={14} className="motion-safe:animate-spin" /> : state === 'dirty' ? <i className="h-1.5 w-1.5 rounded-full bg-[var(--star)]" /> : <Check size={14} />}
+      <span className="hidden @min-[760px]:inline">{label}</span>
     </span>
   )
 }

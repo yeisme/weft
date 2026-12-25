@@ -46,6 +46,7 @@ func (e *Engine) Facets() (apitypes.VaultFacetsResponse, []byte) {
 	dto := apitypes.VaultFacetsResponse{
 		Total:             total,
 		UntaggedCount:     total - e.hasTag.count(),
+		UnfiledCount:      e.unfiledLocked(),
 		ByStage:           countMap([]string{"spark", "curated", "building", "realized", "monetized"}, e.byStage),
 		ByMediaKind:       countMap([]string{"image", "video", "audio", "document", "interactive"}, e.byMediaKind),
 		BySourceType:      countMap([]string{"local", "web", "ai_chat", "cli", "mcp", "skill"}, e.bySourceType),
@@ -60,6 +61,19 @@ func (e *Engine) Facets() (apitypes.VaultFacetsResponse, []byte) {
 		ByFamily map[string]int `json:"by_family"`
 	}{dto, countMap(nil, e.byFamily)})
 	return dto, e.facetsCacheJSON
+}
+
+// unfiledLocked counts what still waits to be sorted: sparks that lie in no folder.
+func (e *Engine) unfiledLocked() int {
+	sparks := e.byStage[string(domain.StageSpark)]
+	if sparks == nil {
+		return 0
+	}
+	loose := sparks.clone(len(sparks.words))
+	for _, inFolder := range e.byCollection {
+		loose.andNotWith(inFolder)
+	}
+	return loose.count()
 }
 
 func (e *Engine) TagCounts() (map[string]int, int) {

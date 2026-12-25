@@ -8,7 +8,6 @@ import { Button } from '../../components/ui/Button'
 import { AsyncState } from '../../components/ui/AsyncState'
 import { ContextMenu, useContextMenu } from '../../components/ui/ContextMenu'
 import { host } from '../../host'
-import { useNextLook } from '../../look/nextLook'
 import { useI18n } from '../../i18n'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { queryKeys } from '../../state/queryClient'
@@ -21,7 +20,7 @@ import { LibraryFolderHeader } from './LibraryFolderHeader'
 import { LibraryLightboxHost } from './LibraryLightboxHost'
 import { LibraryEmptyState } from './LibraryOverlays'
 import { LibraryLayoutHost, type LibraryLayoutHostProps } from './LibraryLayoutHost'
-import { VaultKeyboardHintBar } from './LibraryToolbarControls'
+import { VaultKeyboardHintBar } from './LibraryDisplayMenu'
 import { MobileAssetSheet } from './MobileAssetSheet'
 import { PaperDragOverlay } from './PaperDragOverlay'
 import { filterUnfiledSparkAssets, OPEN_INBOX_TRIAGE_EVENT } from './TriageCardDeck'
@@ -32,12 +31,8 @@ import { useLibraryKeyboard } from './useLibraryKeyboard'
 import { useLibraryPageData } from './useLibraryPageData'
 import { MARQUEE_SETTLED_EVENT } from './useMarqueeSelection'
 
-const NextLibrary = lazy(() => import('../../look/NextLibrary').then((m) => ({ default: m.NextLibrary })))
 const LibraryWelcomeCanvas = lazy(() =>
   import('./LibraryWelcomeCanvas').then((m) => ({ default: m.LibraryWelcomeCanvas })),
-)
-const LibraryBatchBar = lazy(() =>
-  import('./LibraryBatchBar').then((m) => ({ default: m.LibraryBatchBar })),
 )
 const LibraryBatchDock = lazy(() =>
   import('./LibraryBatchDock').then((m) => ({ default: m.LibraryBatchDock })),
@@ -65,7 +60,6 @@ export function LibraryPage() {
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const setSelectedAssetId = useUIStore((s) => s.setSelectedAssetId)
   const toggleSelectAssetId = useUIStore((s) => s.toggleSelectAssetId)
-  const setSelectedAssetIds = useUIStore((s) => s.setSelectedAssetIds)
   const clearSelection = useUIStore((s) => s.clearSelection)
   const openCaptureModal = useUIStore((s) => s.openCaptureModal)
   const openSmartFolderModal = useUIStore((s) => s.openSmartFolderModal)
@@ -196,7 +190,6 @@ export function LibraryPage() {
   const selectAndOpen = (asset: AssetDTO) => { setSelectedAssetId(asset.id); updateUrl({ asset: asset.id }) }
   const handleChangeQuery = (nextQ: string) => updateUrl({ q: nextQ || undefined })
   const handleChangeSort = (nextSort: AssetSortMode) => updateUrl({ sort: nextSort === 'newest' ? undefined : nextSort })
-  const next = useNextLook()
   const folderHeader = urlParams.folder && (
     <LibraryFolderHeader
       folderId={urlParams.folder} folders={folders} directAssetCount={items.length}
@@ -205,7 +198,7 @@ export function LibraryPage() {
     />
   )
   const layout: LibraryLayoutHostProps = {
-    viewMode, onChangeViewMode: setViewMode, frameless, items, selectedAssetId, selectedAssetIds, readOnly: daemonReadonly,
+    viewMode, onChangeViewMode: setViewMode, names: !frameless, items, selectedAssetId, selectedAssetIds, readOnly: daemonReadonly,
     onSelectAsset: (asset) => inspectAsset(asset.id),
     onOpenAsset: selectAndOpen,
     onToggleCheck: toggleSelectAssetId,
@@ -213,8 +206,10 @@ export function LibraryPage() {
     onAdvanceStage: (asset, nextStage) => void handleAdvanceStage(asset, nextStage),
     onContextMenuAsset: (e, asset) => { setSelectedAssetId(asset.id); ctxMenu.openMenu(e, asset) },
     onColumnsChange: setGridColumns,
+    onNearEnd: loadAhead,
+    scope: [query, urlParams.folder ?? '', sort].join('\n'),
     footer: hasMore ? (
-      <Button size="sm" variant="secondary" pill onClick={loadMore}>
+      <Button size="sm" variant="secondary" onClick={loadMore}>
         {t('library.loadMore', { shown: items.length, total })}
       </Button>
     ) : undefined,
@@ -228,12 +223,11 @@ export function LibraryPage() {
       onSaveSmartFolder={() => openSmartFolderModal({ kind: 'smart', initialQuery: query })}
     />
   )
-  // In the new look both scroll along with the wall.
-  const inWall = next && items.length > 0
+  // Both scroll along with the wall. The other views keep them in place.
+  const inWall = items.length > 0 && (viewMode === 'justified' || viewMode === 'grid')
 
   return (
-    // `.weft-paper` is mounted once on the Library canvas (design system §4.2).
-    <div className="weft-canvas weft-paper relative flex h-full min-h-0 flex-col bg-[var(--bg-canvas)]">
+    <div className="weft-canvas relative flex h-full min-h-0 flex-col bg-[var(--bg-canvas)]">
       <input
         ref={fileInputRef}
         type="file"
@@ -246,22 +240,11 @@ export function LibraryPage() {
         }}
       />
 
-      {selectedAssetIds.length === 1 && !daemonReadonly && !next && (
-        <Suspense fallback={null}>
-          <LibraryBatchBar
-            selectedCount={selectedAssetIds.length} folders={folders} activeFolderId={urlParams.folder}
-            foldersUnavailable={isFoldersError} onSelectAll={() => setSelectedAssetIds(items.map((a) => a.id))}
-            onClearSelection={clearSelection} onRunBatch={runBatch}
-          />
-        </Suspense>
-      )}
-
       {(items.length > 0 || hasActiveFilters) && (
         <LibraryWorkspaceBar
           query={query} sort={sort} items={items} onChangeQuery={handleChangeQuery} onChangeSort={handleChangeSort}
-          viewMode={viewMode} onChangeViewMode={setViewMode} frameless={frameless} onToggleFrameless={toggleFrameless}
+          viewMode={viewMode} onChangeViewMode={setViewMode} names={!frameless} onToggleNames={toggleFrameless}
           kbdHintOpen={kbdHintOpen} onToggleKbdHint={() => setKbdHintOpen((o) => !o)}
-          unfiledCount={unfiledAssets.length} onOpenTriage={() => setTriageOpen(true)}
         />
       )}
 
@@ -295,19 +278,15 @@ export function LibraryPage() {
                 <Button size="xs" variant="secondary" onClick={retryFolders}>{t('common.refresh')}</Button>
               </div>
             )}
-            {next ? (
-              <Suspense fallback={null}>
-                <NextLibrary {...layout} folders={folders} onNearEnd={loadAhead} header={<>{filterBar}{folderHeader}</>} onShowFolder={(folder) => updateUrl({ folder })} />
-              </Suspense>
-            ) : <LibraryLayoutHost {...layout} />}
+            <LibraryLayoutHost {...layout} header={inWall ? <>{filterBar}{folderHeader}</> : undefined} />
           </>
         )}
       </AsyncState>
 
-      {selectedAssets.length >= (next ? 1 : 2) && !daemonReadonly && (
+      {selectedAssets.length > 0 && !daemonReadonly && (
         <Suspense fallback={null}>
           <LibraryBatchDock
-            selectedAssets={selectedAssets} from={next ? 1 : 2} folders={folders} activeFolderId={urlParams.folder}
+            selectedAssets={selectedAssets} from={1} folders={folders} activeFolderId={urlParams.folder}
             settledNonce={marqueeSettleNonce} onRunBatch={runBatch} onClearSelection={clearSelection}
           />
         </Suspense>

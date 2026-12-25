@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { CheckSquare, Hammer, Home, Plus, UserRound, type LucideIcon } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import { DynamicPill } from '../components/ui/DynamicPill'
+import { MobileAgentItem } from '../features/ai/layer/MobileAgentItem'
 import { useMusicMobileT, type MusicMobileKey } from '../i18n/m17MusicMobileCopy'
 import { useI18n } from '../i18n'
 import { useUIStore } from '../state/ui'
@@ -135,6 +136,8 @@ export function MobileBottomNav() {
           >
             <Plus className="h-5 w-5" strokeWidth={2.4} />
           </button>
+
+          <MobileAgentItem />
 
           <NavLinkItem
             target={{ ...PROFILE_TARGET, label: t(PROFILE_TARGET.label as MusicMobileKey) }}

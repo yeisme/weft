@@ -12,8 +12,7 @@
   [data-testid="tasks-page-header"] { padding-inline: 12px; }
   [data-testid="tasks-page-header"] > :first-child { display: none; }
   [data-testid="tasks-page-header"] > :last-child { width: 100%; justify-content: space-between; }
-  [data-testid="tasks-new-btn"] .weft-magnetic-face { min-height: 44px; min-width: 44px; }
-  [data-testid="tasks-new-btn"] .weft-magnetic-face > span { display: none; }
+  [data-testid="tasks-new-btn"] > span { display: none; }
   [data-testid="tasks-swimlane-view"] > :first-child > span { display: none; }
 }
 @media (pointer: coarse) {

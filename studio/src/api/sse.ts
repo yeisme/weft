@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { MENTION_CANDIDATES_QUERY_KEY } from '../components/markdown/mentionSources'
 import { recordAgentEvent } from '../features/ai/agentStream'
+import { applyResearchEvent } from '../features/ai/layer/useResearchRuns'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
 import { acpQueryKeys } from './endpoints/acp'
@@ -14,6 +15,7 @@ import { prototypeQueryKeys } from './endpoints/prototypes'
 import { regionQueryKeys } from './endpoints/regions'
 import { remoteAcpQueryKeys } from './endpoints/remoteAcp'
 import { researchQueryKeys } from './endpoints/research'
+import type { ResearchRunEvent } from './endpoints/researchRuns'
 import { searchQueryKeys } from './endpoints/search'
 import { tasksQueryKeys } from './endpoints/tasks'
 import { topicsQueryKeys } from './endpoints/topics'
@@ -498,6 +500,12 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       return
     }
 
+    case 'research.run': {
+      const payload = parseEventPayload<ResearchRunEvent>(rawData)
+      if (payload?.run_id) applyResearchEvent(qc, payload)
+      return
+    }
+
     case 'companion.client':
     case 'companion.clients': {
       void qc.invalidateQueries({ queryKey: companionQueryKeys.clients })
@@ -597,6 +605,7 @@ export class WeftEventStream {
       'engine.run',
       'translation.updated',
       'research.digest',
+      'research.run',
       'canvas.updated',
       'acp.remote.node',
       'audio.updated',

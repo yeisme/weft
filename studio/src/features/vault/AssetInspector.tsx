@@ -11,12 +11,10 @@ import type { BilingualViewMode } from '../../components/translation/BilingualBa
 import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { queryKeys } from '../../state/queryClient'
-import { useNextLook } from '../../look/nextLook'
 import { useUIStore } from '../../state/ui'
 import { AssetDecisionSection } from '../ai/DecisionLensControls'
 import { upsertDecisionSectionInNote } from '../ai/decisionModels'
 import { AssetInspectorHeader } from './AssetInspectorHeader'
-import { AssetInspectorSpecCard } from './AssetInspectorSpecCard'
 import { PropertyCard } from './objects/InspectorParts'
 import { AssetInspectorTags } from './AssetInspectorTags'
 import { AssetResearchSection } from './AssetResearchSection'
@@ -49,7 +47,6 @@ export function AssetInspector({
   onOpenLightbox, onFilterByTag, onFilterByColor, onSelectAsset, onDeleted, onUpdated,
 }: AssetInspectorProps) {
   const { t } = useI18n()
-  const next = useNextLook()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
   const setSelectedAssetId = useUIStore((s) => s.setSelectedAssetId)
@@ -207,7 +204,7 @@ export function AssetInspector({
         onOpenLightbox={onOpenLightbox} onFilterByColor={onFilterByColor} onDelete={() => void handleDelete()}
       />
 
-      {next ? <PropertyCard asset={asset} /> : <AssetInspectorSpecCard asset={asset} />}
+      <PropertyCard asset={asset} />
 
       <AssetRegionsSection
         asset={asset} readOnly={readOnly} activeRegionId={activeRegionId}

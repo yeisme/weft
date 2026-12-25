@@ -444,9 +444,7 @@ export function computeTriggerPortalPos(
   const width = Math.max(0, Math.min(vw - 16, mode === 'slash' ? 640 : 480, hasBox ? rect.width : 380))
   const left = Math.max(vx + 8, Math.min(rect.left, vx + vw - width - 8))
   if (!hasBox) return { left, width, bottom: 72, resolvedPlacement: placement }
-  const island = targetEl.querySelector<HTMLElement>('[data-testid$="-entity-island"]')?.getBoundingClientRect()
-  const top = island?.height ? Math.min(rect.top, island.top) : rect.top
-  const edgeTop = Math.min(top, vy + vh)
+  const edgeTop = Math.min(rect.top, vy + vh)
   const edgeBottom = Math.max(rect.bottom, vy)
   const above = edgeTop - vy - 16
   const below = vy + vh - edgeBottom - 16

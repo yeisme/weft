@@ -1,0 +1,90 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Square } from 'lucide-react'
+import { agentActivityKeys, getAgentActivity, markActivityRead, type AgentActivityItem } from '../../../api/endpoints/agentActivity'
+import { cancelResearchRun } from '../../../api/endpoints/researchRuns'
+import type { AcpAgentDTO } from '../../../api/endpoints/acp'
+import { formatActionError } from '../../../api/errorMessage'
+import { useI18n } from '../../../i18n'
+import { useUIStore } from '../../../state/ui'
+import { agentPromptLabel } from '../agentPromptLabel'
+import { stopAgentTurn } from '../FloatingAgentIslandParts'
+import { AgentFigure, yarnOf } from './AgentFigure'
+import { ago, type FigureState } from './agentNow'
+
+export function useAgentActivity() {
+  return useQuery({ queryKey: agentActivityKeys.list, queryFn: ({ signal }) => getAgentActivity(40, signal), staleTime: 10_000, retry: false }).data
+}
+
+const live = (item: AgentActivityItem) => item.status === 'running' || item.status === 'queued'
+
+function stateOf(item: AgentActivityItem): FigureState {
+  if (item.needs_you || item.status === 'interrupted') return 'waiting'
+  if (item.status === 'failed') return 'error'
+  if (item.status === 'running') return item.phase === 'searching' || item.phase === 'matching' ? 'searching' : item.phase === 'writing' || item.phase === 'synthesizing' ? 'writing' : 'reading'
+  return item.status === 'ok' || item.status === 'partial' ? 'done' : 'idle'
+}
+
+function wordsOf(item: AgentActivityItem, zh: boolean): string {
+  if (item.needs_you) return zh ? '在等你' : 'Waiting for you'
+  switch (item.status) {
+    case 'queued': return zh ? '在排队' : 'Waiting its turn'
+    case 'running': return item.note || (zh ? '在做' : 'Working')
+    case 'failed': return item.error || (zh ? '没做成' : 'Failed')
+    case 'cancelled': return zh ? '停下了' : 'Stopped'
+    case 'interrupted': return zh ? '被打断了，可以接着做' : 'Interrupted'
+    case 'partial': return zh ? '做完了一部分' : 'Partly done'
+    default: return zh ? '做完了' : 'Done'
+  }
+}
+
+/** What every Agent is doing, what waits for the person, and what is finished. */
+export function AgentActivity({ agents, onOpen }: { agents: readonly AcpAgentDTO[]; onOpen: () => void }) {
+  const { locale, t } = useI18n()
+  const zh = locale === 'zh-CN'
+  const qc = useQueryClient()
+  const readonly = useUIStore((s) => s.daemonReadonly)
+  const query = useQuery({ queryKey: agentActivityKeys.list, queryFn: ({ signal }) => getAgentActivity(40, signal), staleTime: 10_000, retry: false })
+  const read = useMutation({ mutationFn: markActivityRead, onSuccess: (next) => { qc.setQueryData(agentActivityKeys.list, next) } })
+  const items = query.data?.items ?? []
+  const groups = [
+    { name: zh ? '等你' : 'Waiting for you', items: items.filter((item) => item.needs_you) },
+    { name: zh ? '在做' : 'Going on', items: items.filter((item) => !item.needs_you && live(item)) },
+    { name: zh ? '做过' : 'Before', items: items.filter((item) => !item.needs_you && !live(item)) },
+  ].filter((group) => group.items.length > 0)
+
+  const open = (item: AgentActivityItem) => {
+    if (!item.read) read.mutate({ ids: [item.id] })
+    if (item.session_id) { useUIStore.getState().setActiveSessionId(item.session_id); onOpen() }
+    else if (item.asset_ids[0]) useUIStore.getState().setSelectedAssetId(item.asset_ids[0])
+  }
+  const stop = (item: AgentActivityItem) => {
+    const work = item.kind === 'research' ? cancelResearchRun(item.id) : item.session_id ? stopAgentTurn(qc, item.session_id) : Promise.resolve()
+    void work.then(() => qc.invalidateQueries({ queryKey: agentActivityKeys.list }), (err) => useUIStore.getState().pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) }))
+  }
+  return (
+    <div className="agent-activity" data-testid="agent-activity">
+      {query.isPending ? <div className="agent-sessions-wait" aria-busy="true"><i /><i /><i /></div>
+        : query.isError ? <p role="status">{t('ai.dataUnavailable')} <button type="button" onClick={() => void query.refetch()}>{t('ai.retryData')}</button></p>
+          : groups.length === 0 ? <p>{zh ? '还没有交代过它做什么。' : 'Nothing has been asked of it yet.'}</p> : groups.map((group) => (
+            <section key={group.name}>
+              <h5>{group.name}</h5>
+              <ul>
+                {group.items.map((item) => (
+                  <li key={item.id} data-unread={!item.read && !live(item) || undefined}>
+                    <button type="button" onClick={() => open(item)}>
+                      <AgentFigure size={26} state={stateOf(item)} yarn={yarnOf(agents.find((a) => a.id === item.agent_id))} />
+                      <span><b>{agentPromptLabel(item.title) || (zh ? '没有标题' : 'Untitled')}</b><em>{wordsOf(item, zh)}</em></span>
+                      <time>{ago(item.finished_at ?? item.created_at, zh)}</time>
+                    </button>
+                    {live(item) && <button type="button" className="weft-icon-btn" data-size="sm" disabled={readonly} aria-label={zh ? `停止：${item.title}` : `Stop: ${item.title}`} title={zh ? '停止' : 'Stop'} onClick={() => stop(item)}><Square size={11} fill="currentColor" /></button>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+      {(query.data?.unread ?? 0) > 0 && (
+        <button type="button" className="agent-activity-read" disabled={read.isPending} onClick={() => read.mutate({ all: true })}>{zh ? '都看过了' : 'Mark all as read'}</button>
+      )}
+    </div>
+  )
+}

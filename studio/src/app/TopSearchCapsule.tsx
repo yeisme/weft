@@ -167,15 +167,15 @@ export function TopSearchCapsule({ searchInputRef, isMobile, compact = false }: 
         onClick={() => {
           if (compactCollapsed) searchInputRef.current?.focus()
         }}
-        className={`at-well flex w-full max-w-[480px] items-center rounded-full border border-[var(--line)] bg-[var(--bg-surface)] shadow-2xs focus-within:border-[var(--line-strong)] focus-within:shadow-xs ${
+        className={`weft-search flex w-full max-w-[460px] items-center ${
           isMobile
-            ? 'h-11 gap-1.5 px-3'
+            ? 'h-10 gap-2 px-3.5'
             : compactCollapsed
-              ? 'h-8 cursor-pointer justify-center gap-0 px-0 hover:bg-[var(--bg-hover)]'
-              : 'h-8 gap-1.5 px-2.5'
+              ? 'h-9 cursor-pointer justify-center gap-0 px-0'
+              : 'h-9 gap-2 px-3.5'
         }`}
       >
-        <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
+        <Search className="h-4 w-4 shrink-0 text-[var(--ink-3)]" strokeWidth={1.9} />
 
         <input
           ref={searchInputRef}
@@ -271,9 +271,9 @@ export function TopSearchCapsule({ searchInputRef, isMobile, compact = false }: 
               ? t('nav.search')
               : t('search.spotlightPlaceholder')
           }
-          className={`weft-bare-input bg-transparent text-xs text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none ${
+          className={`weft-bare-input bg-transparent text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none ${
             compactCollapsed
-              ? 'w-0 min-w-0 opacity-0'
+              ? 'w-0 min-w-0 flex-none opacity-0'
               : 'min-w-0 flex-1'
           }`}
         />
@@ -301,9 +301,10 @@ export function TopSearchCapsule({ searchInputRef, isMobile, compact = false }: 
                 setSpotlightOpen(false)
                 setSyntaxOpen((v) => !v)
               }}
-              className="rounded-full p-0.5 text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+              className="weft-icon-btn -mr-2"
+              data-size="sm"
             >
-              <HelpCircle className="h-3.5 w-3.5" />
+              <HelpCircle className="h-4 w-4" strokeWidth={1.75} />
             </button>
           </Tooltip>
         )}

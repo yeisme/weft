@@ -10,6 +10,7 @@ import { MarkdownFootnotesBlock, type FootnoteItem } from './MarkdownFootnotesBl
 import { isGenerativeFence, MarkdownGenerativeUiBlock } from './MarkdownGenerativeUiBlock'
 import { MarkdownMath } from './MarkdownMath'
 import { MarkdownSvgBlock } from './MarkdownSvgBlock'
+import { MarkdownListBlock } from './MarkdownListBlock'
 import { MarkdownTableBlock } from './MarkdownTableBlock'
 import { MarkdownTocBlock, type TocHeading } from './MarkdownTocBlock'
 import { MarkdownVideoEmbed } from './MarkdownVideoEmbed'
@@ -137,15 +138,15 @@ export function WeftMarkdownBlocks({
             <div
               key={k}
               data-testid="weft-md-frontmatter"
-              className="weft-frontmatter-card at-paper mb-3 flex flex-wrap items-center gap-1.5 rounded-[var(--radius-chip)] border border-[var(--line)] bg-[var(--bg-canvas)] px-2.5 py-2"
+              className="weft-frontmatter-card mb-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px]"
             >
               {blk.entries.map((entry) => (
                 <span
                   key={`${entry.key}-${entry.value}`}
-                  className="inline-flex items-center gap-1 rounded-[var(--radius-micro)] border border-[var(--line)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px]"
+                  className="inline-flex gap-1.5"
                 >
-                  <span className="font-mono text-[10px] text-[var(--ink-3)]">{entry.key}</span>
-                  <span className="font-medium text-[var(--ink)]">{entry.value}</span>
+                  <span className="text-[var(--ink-3)]">{entry.key}</span>
+                  <span className="text-[var(--ink)]">{entry.value}</span>
                 </span>
               ))}
             </div>
@@ -215,16 +216,16 @@ export function WeftMarkdownBlocks({
             <details
               key={k}
               data-testid="weft-md-details"
-              className="group my-2.5 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--bg-canvas)]"
+              className="weft-md-details group"
             >
               <summary
                 onClick={(e) => e.stopPropagation()}
-                className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2 text-xs font-medium text-[var(--ink)] select-none [&::-webkit-details-marker]:hidden"
+                className="flex cursor-pointer list-none items-center gap-1.5 font-medium select-none [&::-webkit-details-marker]:hidden"
               >
                 <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)] transition-transform group-open:rotate-90" />
                 <span>{renderInlineMarkdown(blk.summary, `${k}-sum`, inlineHandlers)}</span>
               </summary>
-              <div className="border-t border-[var(--line)] px-3 py-2.5 text-xs">
+              <div className="pl-5">
                 {renderNested(blk.body, `${k}-d`)}
               </div>
             </details>
@@ -249,10 +250,9 @@ export function WeftMarkdownBlocks({
                       e.stopPropagation()
                       onCopySection(sec.rawMarkdown)
                     }}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-micro)] border border-[var(--line)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] font-normal text-[var(--ink-3)] opacity-0 transition-opacity hover:text-[var(--ink)] group-hover:opacity-100 cursor-pointer"
+                    className="weft-tool !h-[26px] !px-2 !font-sans !text-[12px] !tracking-normal opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                   >
-                    <Copy className="h-2.5 w-2.5" />
-                    <span>{t('markdown.copySection')}</span>
+                    <Copy size={13} />{t('markdown.copySection')}
                   </button>
                 )}
               </h2>
@@ -265,9 +265,7 @@ export function WeftMarkdownBlocks({
         if (blk.type === 'alert') {
           const meta = ALERT_META[blk.kind]
           const body = blk.body.trim() ? (
-            <div className="text-[var(--ink)] [&>p:first-child]:mt-0 [&>p:last-child]:mb-0">
-              {renderNested(blk.body, `${k}-al`)}
-            </div>
+            renderNested(blk.body, `${k}-al`)
           ) : null
           return (
             <CalloutShell
@@ -278,7 +276,7 @@ export function WeftMarkdownBlocks({
               label={blk.title ? renderInlineMarkdown(blk.title, `${k}-at`, inlineHandlers) : isZh ? meta.labelZh : meta.labelEn}
               icon={renderAlertIcon(blk.kind)}
               body={body}
-              bodyClassName="px-3 pb-2.5 empty:hidden"
+              bodyClassName="empty:hidden"
             />
           )
         }
@@ -288,7 +286,7 @@ export function WeftMarkdownBlocks({
             <blockquote
               key={k}
               data-testid="weft-md-quote-card"
-              className="weft-pull-quote !my-1.5 rounded-[10px] border border-[var(--line)] !border-l-[3px] !border-l-[var(--signal)]/60 !bg-[var(--bg-surface)]/90 !px-3.5 !py-2.5 text-[var(--ink-2)] shadow-[var(--shadow-card)]"
+              className="weft-pull-quote"
             >
               {renderInlineMarkdown(blk.text, `${k}-bq`, inlineHandlers)}
             </blockquote>
@@ -328,52 +326,14 @@ export function WeftMarkdownBlocks({
               key={k}
               headers={blk.headers}
               rows={blk.rows}
+              aligns={blk.aligns}
               renderInline={(txt, prefix) => renderInlineMarkdown(txt, prefix, inlineHandlers)}
             />
           )
         }
 
         if (blk.type === 'list') {
-          const ListTag = blk.ordered ? 'ol' : 'ul'
-          const isChecklist = !blk.ordered && blk.items.some((item) => item.checked !== undefined)
-          return (
-            <ListTag
-              key={k}
-              data-testid={isChecklist ? 'weft-checklist-card' : undefined}
-              start={blk.ordered && blk.start && blk.start !== 1 ? blk.start : undefined}
-              className={
-                isChecklist
-                  ? 'weft-task-list at-paper !my-1.5 space-y-1 rounded-[10px] border border-[var(--line)] bg-[var(--bg-surface)]/85 !px-3 !py-2 shadow-[var(--shadow-card)]'
-                  : undefined
-              }
-            >
-              {blk.items.map((item, iIdx) => (
-                <li
-                  key={iIdx}
-                  className={
-                    item.checked !== undefined
-                      ? 'task-list-item !ml-0 flex items-start gap-2 rounded-[6px] px-1.5 py-0.5 transition-colors hover:bg-[var(--bg-hover)]/60'
-                      : undefined
-                  }
-                >
-                  {item.checked !== undefined && (
-                    <input
-                      type="checkbox"
-                      data-testid={`weft-task-checkbox-${item.lineIndex}`}
-                      checked={item.checked}
-                      readOnly={!onToggleTask}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={onToggleTask ? () => onToggleTask(item.lineIndex, !item.checked) : undefined}
-                      className={`mt-[3px] h-3.5 w-3.5 shrink-0 rounded-[3px] accent-[var(--signal)] ${onToggleTask ? 'cursor-pointer' : ''}`}
-                    />
-                  )}
-                  <span className={item.checked ? 'text-[var(--ink-3)] line-through' : undefined}>
-                    {renderInlineMarkdown(item.text, `${k}-li-${iIdx}`, inlineHandlers)}
-                  </span>
-                </li>
-              ))}
-            </ListTag>
-          )
+          return <MarkdownListBlock key={k} ordered={blk.ordered} start={blk.start} items={blk.items} renderInline={(txt, prefix) => renderInlineMarkdown(txt, `${k}-${prefix}`, inlineHandlers)} onToggleTask={onToggleTask} />
         }
 
         return (

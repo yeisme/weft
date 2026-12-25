@@ -7,8 +7,8 @@ export type CalloutTone = 'note' | 'tip' | 'warn' | 'info' | 'important' | 'caut
 
 /** Soft tinted background + accent ink per tone; tokens come from the M18 five-theme table. */
 const TONE_STYLE: Record<CalloutTone, { bg: string; fg: string }> = {
-  note: { bg: 'var(--signal-bg)', fg: 'var(--signal-fg)' },
-  info: { bg: 'var(--signal-bg)', fg: 'var(--signal-fg)' },
+  note: { bg: 'var(--signal-bg)', fg: 'var(--signal)' },
+  info: { bg: 'var(--signal-bg)', fg: 'var(--signal)' },
   tip: { bg: 'var(--ok-bg)', fg: 'var(--ok)' },
   warn: { bg: 'var(--star-bg)', fg: 'var(--star)' },
   warning: { bg: 'var(--star-bg)', fg: 'var(--star)' },
@@ -47,8 +47,8 @@ export interface CalloutShellProps {
 }
 
 /**
- * #30 Callout 2.0 — one shell for `:::note|tip|warn` and `> [!kind]±`. Soft tinted accent strip
- * on the left, tinted label row, and a smooth height animation for the collapsible flavour.
+ * A remark set apart from the text: a tint of its tone and a label with its sign, nothing drawn around it. One shell for
+ * `:::note|tip|warn` and `> [!kind]±`; the collapsible kind opens with a height animation.
  */
 export function CalloutShell({
   tone,
@@ -58,7 +58,7 @@ export function CalloutShell({
   icon,
   headerExtra,
   body,
-  bodyClassName = 'px-3 pb-2.5',
+  bodyClassName = '',
   className = '',
 }: CalloutShellProps) {
   const { t } = useI18n()
@@ -66,56 +66,38 @@ export function CalloutShell({
   const style = TONE_STYLE[tone]
   const collapsible = fold !== null
   const header = (
-    <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold tracking-wide" style={{ color: style.fg }}>
+    <span className="flex min-w-0 flex-1 items-center gap-2 text-[13px] leading-5 font-semibold" style={{ color: style.fg }}>
       {icon}
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {headerExtra}
       {collapsible && (
         <ChevronRight
           aria-hidden="true"
-          className="h-3 w-3 shrink-0 transition-transform duration-[var(--dur-popover)] group-open:rotate-90 motion-reduce:transition-none"
+          className="h-3.5 w-3.5 shrink-0 transition-transform duration-[var(--dur-popover)] group-open:rotate-90 motion-reduce:transition-none"
         />
       )}
     </span>
   )
 
+  const tint = { backgroundColor: `color-mix(in oklab, ${style.bg} 80%, var(--bg-surface))` }
+
   if (!collapsible) {
     return (
-      <div
-        data-testid={testId}
-        className={`weft-callout-shell at-paper at-fold relative my-1.5 overflow-hidden rounded-[10px] border border-[var(--line)] p-3 pl-4 text-xs leading-relaxed shadow-[var(--shadow-card)] ${className}`}
-        style={{ backgroundColor: `color-mix(in oklab, ${style.bg} 70%, var(--bg-surface))` }}
-      >
-        <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px]" style={{ backgroundColor: style.fg }} />
-        <div className="mb-1">{header}</div>
-        <div className="text-[var(--ink)]">{body}</div>
+      <div data-testid={testId} data-tone={tone} className={`weft-callout-shell weft-callout ${className}`} style={tint}>
+        {header}
+        <div className={`weft-callout-body ${bodyClassName}`}>{body}</div>
       </div>
     )
   }
 
   return (
-    <details
-      open={fold === 'open'}
-      data-testid={testId}
-      data-collapsible="true"
-      data-tone={tone}
-      className={`weft-callout-shell at-paper at-fold group relative my-1.5 overflow-hidden rounded-[10px] border border-[var(--line)] text-xs leading-relaxed shadow-[var(--shadow-card)] ${className}`}
-      style={{ backgroundColor: `color-mix(in oklab, ${style.bg} 70%, var(--bg-surface))` }}
-    >
-      <summary
-        title={t('mdx.calloutToggle')}
-        aria-expanded={fold === 'open'}
-        onClick={(e) => e.stopPropagation()}
-        className="flex cursor-pointer list-none items-center p-2.5 pl-4 select-none [&::-webkit-details-marker]:hidden"
-      >
+    <details open={fold === 'open'} data-testid={testId} data-collapsible="true" data-tone={tone} className={`weft-callout-shell weft-callout group ${className}`} style={tint}>
+      <summary title={t('mdx.calloutToggle')} aria-expanded={fold === 'open'} onClick={(e) => e.stopPropagation()} className="flex cursor-pointer list-none items-center select-none [&::-webkit-details-marker]:hidden">
         {header}
         <span className="sr-only">{fold === 'open' ? dt('calloutCollapse') : dt('calloutExpand')}</span>
       </summary>
-      <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px]" style={{ backgroundColor: style.fg }} />
       <div className={COLLAPSE_BODY_CLASS}>
-        <div className={`min-h-0 overflow-hidden text-[var(--ink)] [&>p:first-child]:mt-0 [&>p:last-child]:mb-0 ${bodyClassName}`}>
-          {body}
-        </div>
+        <div className={`weft-callout-body min-h-0 overflow-hidden ${bodyClassName}`}>{body}</div>
       </div>
     </details>
   )

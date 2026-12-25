@@ -2094,13 +2094,13 @@ describe('LiveMarkdownEditor · LaTeX and prices through the rich surface', () =
     expect(useUndoStore.getState().past).toHaveLength(0)
   })
 
-  it('preserves ordered list start attribute across interrupted items and keeps code header badges nowrap', () => {
+  it('preserves ordered list start attribute across interrupted items and names the wrap switch', () => {
     const md = ['1. First', '', '- sub', '', '2. Second', '', '```json', '{"a": 1}', '```'].join('\n')
     render(<WeftMarkdown content={md} />)
     const ols = Array.from(document.querySelectorAll('ol'))
     expect(ols).toHaveLength(2)
     expect(ols[0]).not.toHaveAttribute('start')
     expect(ols[1]).toHaveAttribute('start', '2')
-    expect(screen.getByTestId('weft-code-wrap-btn').className).toContain('whitespace-nowrap')
+    expect(screen.getByTestId('weft-code-wrap-btn')).toHaveAccessibleName(/换行|wrap/i)
   })
 })

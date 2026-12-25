@@ -173,10 +173,11 @@ export function getAgentSessionStatus(
   )
 }
 
-export function cancelAgentSessionRun(sessionId: string): Promise<CancelAgentSessionResponse> {
+/** Stops the turn that runs. With `queue` the messages that wait behind it go too. */
+export function cancelAgentSessionRun(sessionId: string, opts: { queue?: boolean } = {}): Promise<CancelAgentSessionResponse> {
   return request<CancelAgentSessionResponse>(
     `${BASE}/agent/sessions/${encodePathSegment(sessionId)}/cancel`,
-    { method: 'POST', body: {} },
+    { method: 'POST', body: opts.queue ? { queue: true } : {} },
   )
 }
 

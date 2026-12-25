@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { ChevronRight, Plus, SlidersHorizontal, X } from 'lucide-react'
+import { ChevronRight, Plus, X } from 'lucide-react'
 import { useDocsT, type M18DocsKey } from '../../i18n/m18DocsCopy'
 import { useM20EditorT } from '../../i18n/m20EditorCopy'
 import {
@@ -46,16 +46,13 @@ const TYPE_LABEL: Record<PropertyType, M18DocsKey> = {
   url: 'propsTypeUrl',
 }
 
-const GHOST_BTN =
-  // 44px touch target on phones (where the panel is tapped), the quiet 24px chip from 768px up.
-  'inline-flex h-6 items-center gap-1 rounded-[7px] px-1.5 text-[11px] font-medium text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer max-md:h-11 max-md:px-2.5'
+const GHOST_BTN = 'weft-tool !h-[30px] !px-2.5 !text-[var(--ink-3)] hover:!text-[var(--ink)] max-md:!h-11'
 
 /**
- * Notion-style property table for the document's leading YAML frontmatter (M19). It owns that block
- * on `/build`: the Live editor hides its raw frontmatter card, and every edit here is a line-level
- * patch of the Markdown (`yamlFrontmatter.ts`) routed through the host's unified undo — so comments,
- * unknown keys and the `icon` / `cover_y` presentation keys are never touched. With no properties it
- * is a single quiet "+ Add property" affordance.
+ * The document's leading YAML as rows under its title: name on the left, value on the right, nothing drawn around them.
+ * It owns that block on `/build` — the Live editor hides its raw form — and every edit is a line-level patch
+ * (`yamlFrontmatter.ts`) through the host's undo, so comments, unknown keys and `icon` / `cover_y` stay untouched. With no
+ * properties there is only a way to add one, shown when the pointer is near.
  */
 export function DocumentPropertiesPanel({ doc, readOnly = false, onCommit, className = '' }: DocumentPropertiesPanelProps) {
   const dt = useDocsT()
@@ -143,11 +140,11 @@ export function DocumentPropertiesPanel({ doc, readOnly = false, onCommit, class
       <section
         data-testid="doc-properties"
         data-state="empty"
-        className={`weft-doc-measure mx-auto w-full max-w-[820px] shrink-0 pt-2 pr-6 pl-14 ${className}`}
+        className={`weft-doc-column shrink-0 ${className}`}
       >
-        <div className="inline-flex items-center gap-1">
+        <div className="-ml-2.5 flex items-center gap-0.5">
           <button type="button" data-testid="doc-properties-add" onClick={handleAdd} className={GHOST_BTN}>
-            <Plus className="h-3 w-3" />
+            <Plus size={14} />
             <span>{dt('propsAdd')}</span>
           </button>
           <PropertyPresetMenu
@@ -162,175 +159,89 @@ export function DocumentPropertiesPanel({ doc, readOnly = false, onCommit, class
   }
 
   return (
-    <section
-      data-testid="doc-properties"
-      data-state={open ? 'open' : 'collapsed'}
-      role="group"
-      aria-label={dt('propsTitle')}
-      className={`weft-doc-measure weft-properties-card mx-auto w-full max-w-[820px] shrink-0 pt-3 pr-6 pl-14 ${className}`}
-    >
-      <div className="rounded-[12px] border border-[var(--line)] bg-[var(--bg-surface)]">
-        <header className="flex h-8 items-center gap-1 px-1.5">
-          <button
-            type="button"
-            data-testid="doc-properties-toggle"
-            aria-expanded={open}
-            aria-label={open ? dt('propsCollapse') : dt('propsExpand')}
-            onClick={() => setCollapsed(open)}
-            className={`${GHOST_BTN} !text-[var(--ink-2)]`}
-          >
-            <ChevronRight className={`h-3 w-3 transition-transform duration-150 ${open ? 'rotate-90' : ''}`} />
-            <SlidersHorizontal className="h-3 w-3" />
-            <span className="font-semibold">{dt('propsTitle')}</span>
-            <span
-              data-testid="doc-properties-count"
-              className="rounded-full bg-[var(--bg-well)] px-1.5 py-px font-mono text-[10px] tabular-nums text-[var(--ink-3)]"
-            >
-              {properties.length}
-            </span>
-          </button>
-          <span className="flex-1" />
-          {!readOnly && open && (
-            <div className="flex items-center gap-0.5">
-              <PropertyPresetMenu
-                doc={doc}
-                onApply={handleApplyPreset}
-                onApplyCustom={handleApplyCustomPreset}
-                buttonClassName={GHOST_BTN}
-              />
-              <button type="button" data-testid="doc-properties-add" onClick={handleAdd} className={GHOST_BTN}>
-                <Plus className="h-3 w-3" />
-                <span>{dt('propsAdd')}</span>
-              </button>
-            </div>
-          )}
-        </header>
-
-        {open && (
-          <div data-testid="doc-properties-rows" className="border-t border-[var(--line)] px-1.5 py-1.5">
-            {properties.map((prop) => {
-              const type = typeOf(prop)
-              const Icon = PROPERTY_TYPE_ICON[type]
-              const typeOpen = typeOpenKey === prop.key
-              const error = keyError?.key === prop.key ? keyError.message : null
-              return (
-                <div
-                  key={prop.key}
-                  data-testid={`doc-property-${prop.key}`}
-                  data-type={type}
-                  className="group/prop grid grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)_1.5rem] items-start gap-x-1.5 rounded-[8px] px-1 py-px hover:bg-[var(--bg-hover)]/40 sm:grid-cols-[minmax(0,8.5rem)_minmax(0,1fr)_1.75rem]"
-                >
-                  <div className="flex min-w-0 items-center gap-0.5">
-                    <button
-                      type="button"
-                      data-testid={`doc-property-type-${prop.key}`}
-                      aria-label={dt('propsTypeLabel', { type: dt(TYPE_LABEL[type]) })}
-                      title={dt(TYPE_LABEL[type])}
-                      aria-expanded={typeOpen}
-                      disabled={readOnly || prop.opaque}
-                      onClick={() => setTypeOpenKey(typeOpen ? null : prop.key)}
-                      className="flex h-7 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:cursor-default disabled:hover:bg-transparent cursor-pointer"
-                    >
-                      <Icon className="h-3.5 w-3.5" />
-                    </button>
-                    <input
-                      key={prop.key}
-                      ref={(el) => {
-                        if (el && pendingFocus.current === prop.key) {
-                          pendingFocus.current = null
-                          queueMicrotask(() => {
-                            el.focus()
-                            el.select()
-                          })
-                        }
-                      }}
-                      data-testid={`doc-property-key-${prop.key}`}
-                      aria-label={dt('propsKeyLabel')}
-                      aria-invalid={error ? true : undefined}
-                      defaultValue={prop.key}
-                      readOnly={readOnly}
-                      spellCheck={false}
-                      onBlur={(e) => handleRename(prop.key, e.currentTarget)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Escape') e.currentTarget.value = prop.key
-                        if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur()
-                      }}
-                      className="h-7 min-w-0 flex-1 truncate rounded-[6px] border border-transparent bg-transparent px-1 text-[12px] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] focus:border-[var(--line-strong)] focus:bg-[var(--bg-surface)] focus:text-[var(--ink)] focus:outline-none read-only:cursor-default read-only:hover:bg-transparent"
-                    />
-                  </div>
-
-                  {prop.opaque ? (
-                    <span
-                      data-testid={`doc-property-value-${prop.key}`}
-                      data-type="structured"
-                      title={dt('propsStructured')}
-                      className="block min-w-0 truncate px-1.5 py-1 text-[12px] leading-5 text-[var(--ink-3)]"
-                    >
-                      {prop.display || '…'}
-                    </span>
-                  ) : (
-                    <PropertyValueEditor
-                      propKey={prop.key}
-                      type={type}
-                      value={prop.value as PropertyValue}
-                      readOnly={readOnly}
-                      onChange={(value) =>
-                        commit((prev) => setProperty(prev, prop.key, value, type), 'propsUndoEdit', `prop:${prop.key}`)
-                      }
-                    />
-                  )}
-
-                  {!readOnly ? (
-                    <button
-                      type="button"
-                      data-testid={`doc-property-remove-${prop.key}`}
-                      aria-label={dt('propsRemove', { key: prop.key })}
-                      title={dt('propsRemove', { key: prop.key })}
-                      onClick={() => handleRemove(prop.key)}
-                      className="flex h-7 w-6 items-center justify-center rounded-[6px] text-[var(--ink-3)] opacity-0 transition-opacity hover:bg-[var(--bg-hover)] hover:text-[var(--danger)] focus-visible:opacity-100 focus-visible:outline-none group-hover/prop:opacity-100 max-md:opacity-60 cursor-pointer"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  ) : (
-                    <span />
-                  )}
-
-                  {error && (
-                    <p role="alert" data-testid={`doc-property-error-${prop.key}`} className="col-span-3 px-8 pb-1 text-[11px] text-[var(--danger)]">
-                      {error}
-                    </p>
-                  )}
-                  {typeOpen && (
-                    <div role="menu" aria-label={dt('propsTypeLabel', { type: dt(TYPE_LABEL[type]) })} className="col-span-3 flex flex-wrap gap-1 pt-0.5 pb-1.5 pl-7">
-                      {PROPERTY_TYPES.map((candidate) => {
-                        const CandidateIcon = PROPERTY_TYPE_ICON[candidate]
-                        return (
-                          <button
-                            key={candidate}
-                            type="button"
-                            role="menuitemradio"
-                            aria-checked={candidate === type}
-                            data-testid={`doc-property-type-option-${prop.key}-${candidate}`}
-                            onClick={() => handlePickType(prop.key, candidate)}
-                            className={`inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[11px] transition-colors cursor-pointer ${
-                              candidate === type
-                                ? 'border-[var(--line-strong)] bg-[var(--bg-well)] font-medium text-[var(--ink)]'
-                                : 'border-[var(--line)] text-[var(--ink-2)] hover:border-[var(--line-strong)] hover:text-[var(--ink)]'
-                            }`}
-                          >
-                            <CandidateIcon className="h-3 w-3" />
-                            <span>{dt(TYPE_LABEL[candidate])}</span>
-                          </button>
-                        )
-                      })}
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-          </div>
+    <section data-testid="doc-properties" data-state={open ? 'open' : 'collapsed'} role="group" aria-label={dt('propsTitle')} className={`weft-doc-column weft-doc-props shrink-0 ${className}`}>
+      <header>
+        <button type="button" data-testid="doc-properties-toggle" aria-expanded={open} aria-label={open ? dt('propsCollapse') : dt('propsExpand')} onClick={() => setCollapsed(open)}>
+          {dt('propsTitle')}
+          <span data-testid="doc-properties-count" className="tabular-nums">{properties.length}</span>
+          <ChevronRight size={14} className={`transition-transform duration-[var(--dur-micro)] ${open ? 'rotate-90' : ''}`} />
+        </button>
+        {!readOnly && open && (
+          <span className="weft-doc-props-tools">
+            <button type="button" data-testid="doc-properties-add" onClick={handleAdd} className={GHOST_BTN}><Plus size={14} />{dt('propsAdd')}</button>
+            <PropertyPresetMenu doc={doc} onApply={handleApplyPreset} onApplyCustom={handleApplyCustomPreset} buttonClassName={GHOST_BTN} />
+          </span>
         )}
-      </div>
+      </header>
+
+      {open && (
+        <div data-testid="doc-properties-rows">
+          {properties.map((prop) => {
+            const type = typeOf(prop)
+            const Icon = PROPERTY_TYPE_ICON[type]
+            const typeOpen = typeOpenKey === prop.key
+            const error = keyError?.key === prop.key ? keyError.message : null
+            return (
+              <div key={prop.key} data-testid={`doc-property-${prop.key}`} data-type={type} className="weft-doc-prop">
+                <div className="flex min-w-0 items-center">
+                  <button type="button" data-testid={`doc-property-type-${prop.key}`} aria-label={dt('propsTypeLabel', { type: dt(TYPE_LABEL[type]) })} title={dt(TYPE_LABEL[type])} aria-expanded={typeOpen}
+                    disabled={readOnly || prop.opaque} onClick={() => setTypeOpenKey(typeOpen ? null : prop.key)} className="weft-icon-btn disabled:!opacity-100" data-size="sm">
+                    <Icon size={14} />
+                  </button>
+                  <input
+                    key={prop.key}
+                    ref={(el) => {
+                      if (el && pendingFocus.current === prop.key) {
+                        pendingFocus.current = null
+                        queueMicrotask(() => {
+                          el.focus()
+                          el.select()
+                        })
+                      }
+                    }}
+                    data-testid={`doc-property-key-${prop.key}`}
+                    aria-label={dt('propsKeyLabel')}
+                    aria-invalid={error ? true : undefined}
+                    defaultValue={prop.key}
+                    readOnly={readOnly}
+                    spellCheck={false}
+                    onBlur={(e) => handleRename(prop.key, e.currentTarget)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') e.currentTarget.value = prop.key
+                      if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur()
+                    }}
+                    className="weft-doc-prop-field truncate !text-[var(--ink-3)] focus:!text-[var(--ink)]"
+                  />
+                </div>
+
+                {prop.opaque ? (
+                  <span data-testid={`doc-property-value-${prop.key}`} data-type="structured" title={dt('propsStructured')} className="block min-w-0 truncate px-1.5 leading-[30px] text-[var(--ink-3)]">{prop.display || '…'}</span>
+                ) : (
+                  <PropertyValueEditor propKey={prop.key} type={type} value={prop.value as PropertyValue} readOnly={readOnly}
+                    onChange={(value) => commit((prev) => setProperty(prev, prop.key, value, type), 'propsUndoEdit', `prop:${prop.key}`)} />
+                )}
+
+                {readOnly ? <span /> : (
+                  <button type="button" data-testid={`doc-property-remove-${prop.key}`} aria-label={dt('propsRemove', { key: prop.key })} title={dt('propsRemove', { key: prop.key })} onClick={() => handleRemove(prop.key)} className="weft-icon-btn weft-doc-prop-x" data-size="sm"><X size={14} /></button>
+                )}
+                {error && <p role="alert" data-testid={`doc-property-error-${prop.key}`} className="col-span-3 pb-1 pl-[26px] text-[12px] leading-[18px] text-[var(--danger)]">{error}</p>}
+                {typeOpen && (
+                  <div role="menu" aria-label={dt('propsTypeLabel', { type: dt(TYPE_LABEL[type]) })} className="col-span-3 flex flex-wrap gap-1 pb-2 pl-[26px]">
+                    {PROPERTY_TYPES.map((candidate) => {
+                      const CandidateIcon = PROPERTY_TYPE_ICON[candidate]
+                      return (
+                        <button key={candidate} type="button" role="menuitemradio" aria-checked={candidate === type} aria-pressed={candidate === type} data-testid={`doc-property-type-option-${prop.key}-${candidate}`} onClick={() => handlePickType(prop.key, candidate)} className="weft-chip" data-size="sm">
+                          <CandidateIcon size={13} />{dt(TYPE_LABEL[candidate])}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
     </section>
   )
 }

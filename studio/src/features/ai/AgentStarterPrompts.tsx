@@ -1,9 +1,13 @@
-import { ArrowUpRight, Columns2 } from 'lucide-react'
+import { Columns2, MessageCircle, Sparkle, SquarePen } from 'lucide-react'
+import type { AgentSessionDTO } from '../../api/endpoints/acp'
 import { useI18n } from '../../i18n'
+import { agentPromptLabel } from './agentPromptLabel'
 
-interface StarterAction {
+export interface StarterAction {
   label: string
   prompt: string
+  /** The skill this goes to. */
+  skill?: string
 }
 
 type StarterSet = {
@@ -12,6 +16,30 @@ type StarterSet = {
 }
 
 const ROUTE_STARTERS: Record<string, StarterSet> = {
+  prototype: {
+    'zh-CN': [
+      { label: '看一遍，挑出问题', prompt: '实时观察当前原型页面的 DOM 状态、对比度与可访问性问题' },
+      { label: '把能修的问题修掉', prompt: '自动修复当前原型页面的可访问性、外链与布局问题并复验' },
+      { label: '整理开发交接清单', prompt: '把当前原型整理成给开发 Agent 的交接清单' },
+    ],
+    en: [
+      { label: 'Look for problems', prompt: 'Observe this prototype screen live DOM telemetry, contrast, and accessibility issues' },
+      { label: 'Fix what can be fixed', prompt: 'Auto-fix accessibility, CDN, token, and layout issues on this screen and re-verify' },
+      { label: 'Draft handoff checklist', prompt: 'Prepare an engineering handoff checklist for this flow' },
+    ],
+  },
+  share: {
+    'zh-CN': [
+      { label: '起草上架文案', prompt: '为当前作品起草简洁的上架介绍与核心卖点。', skill: 'monetize-pack' },
+      { label: '检查交付项', prompt: '检查当前项目的交付清单、封面、摘要、正文文档与非私密素材就绪度。', skill: 'monetize-pack' },
+      { label: '补全双语文案', prompt: '补全当前项目与产品包缺失的中英文双语文案。' },
+    ],
+    en: [
+      { label: 'Draft the listing', prompt: 'Draft a concise listing intro and key selling points for this work.', skill: 'monetize-pack' },
+      { label: 'Check deliverables', prompt: 'Check the deliverables, cover, summary, documents and non-private assets of this project.', skill: 'monetize-pack' },
+      { label: 'Fill in both languages', prompt: 'Fill in the missing Chinese and English copy of this project and its pack.' },
+    ],
+  },
   prototypes: {
     'zh-CN': [
       { label: '体检对比度与布局', prompt: '体检当前原型的对比度与布局，给出修改建议' },
@@ -40,11 +68,13 @@ const ROUTE_STARTERS: Record<string, StarterSet> = {
     'zh-CN': [
       { label: '定位受阻任务', prompt: '找出看板上受阻的任务并列出下一步' },
       { label: '画布汇总为蓝图', prompt: '把当前画布卡片汇总成一篇项目蓝图' },
+      { label: '把画布排整齐', prompt: '检查当前空间画布是否存在卡片重叠并给出自动整理方案' },
       { label: '排定本周优先级', prompt: '按优先级排出本周要完成的任务' },
     ],
     en: [
       { label: 'Find blocked tasks', prompt: 'Find blocked tasks on the board and suggest next steps' },
       { label: 'Turn canvas into blueprint', prompt: 'Synthesize this canvas board into a Build blueprint' },
+      { label: 'Tidy up the canvas', prompt: 'Inspect this spatial canvas board for overlapping cards and arrange the layout' },
       { label: 'Prioritize this week', prompt: "Prioritize this week's tasks" },
     ],
   },
@@ -75,23 +105,23 @@ const ROUTE_STARTERS: Record<string, StarterSet> = {
   library: {
     'zh-CN': [
       { label: '按主题归纳素材', prompt: '按主题归纳最近收集的素材' },
-      { label: '清理未标记项', prompt: '找出未标记的素材，建议一组标签' },
+      { label: '给没标签的补上标签', prompt: '找出未标记的素材，建议一组标签', skill: 'auto-tagger' },
       { label: '对比配色与构图', prompt: '比较同风格参考图的配色与构图' },
     ],
     en: [
       { label: 'Group recent assets', prompt: 'Group recent assets by theme' },
-      { label: 'Tag untagged items', prompt: 'Find untagged assets and suggest tags' },
+      { label: 'Tag untagged items', prompt: 'Find untagged assets and suggest tags', skill: 'auto-tagger' },
       { label: 'Compare references', prompt: 'Compare color and composition in similar references' },
     ],
   },
   librarySelected: {
     'zh-CN': [
-      { label: '提炼视觉特征', prompt: '提炼当前选中素材的核心灵感与视觉特征' },
+      { label: '提炼视觉特征', prompt: '提炼当前选中素材的核心灵感与视觉特征', skill: 'distill-sparks' },
       { label: '提取 DESIGN.md', prompt: '基于选中参考图提取 DESIGN.md 配色与字体规范' },
       { label: '补充标签与模式', prompt: '为选中素材补充六维标签与模式沉淀' },
     ],
     en: [
-      { label: 'Distill visual traits', prompt: 'Distill key visual insights from selection' },
+      { label: 'Distill visual traits', prompt: 'Distill key visual insights from selection', skill: 'distill-sparks' },
       { label: 'Extract DESIGN.md', prompt: 'Extract a DESIGN.md palette and type spec from selection' },
       { label: 'Suggest tags & patterns', prompt: 'Propose tags and pattern notes for selection' },
     ],
@@ -110,12 +140,11 @@ const ROUTE_STARTERS: Record<string, StarterSet> = {
   },
 }
 
-const STARTER_ROW_CLASS =
-  'weft-entry flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 px-1 py-2 text-left text-[length:var(--text-body)] leading-5 text-[var(--ink)] transition-colors enabled:hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50'
-
 function pickStarterSet(pathname?: string, hasSelection?: boolean): StarterSet {
   const path = (pathname ?? '').toLowerCase()
+  if (path.startsWith('/prototypes/')) return ROUTE_STARTERS.prototype
   if (path.startsWith('/prototypes')) return ROUTE_STARTERS.prototypes
+  if (path === '/share' || path === '/monetize') return ROUTE_STARTERS.share
   if (path.startsWith('/build')) return ROUTE_STARTERS.build
   if (path.startsWith('/tasks')) return ROUTE_STARTERS.tasks
   if (path.startsWith('/playbook')) return ROUTE_STARTERS.playbook
@@ -125,60 +154,48 @@ function pickStarterSet(pathname?: string, hasSelection?: boolean): StarterSet {
   return ROUTE_STARTERS.default
 }
 
-export function AgentStarterPrompts({
-  disabled,
-  pathname,
-  hasSelection,
-  onPick,
-  onCompare,
-}: {
+interface Props {
   disabled: boolean
   pathname?: string
   hasSelection?: boolean
-  onPick: (prompt: string) => void
+  onPick: (action: StarterAction) => void
   onCompare?: () => void
-}) {
-  const { locale } = useI18n()
-  const isZh = locale === 'zh-CN'
-  const prompts = pickStarterSet(pathname, hasSelection)
-  const heading =
-    prompts === ROUTE_STARTERS.librarySelected
-      ? isZh ? '使用选中素材' : 'Work with selection'
-      : prompts === ROUTE_STARTERS.library
-        ? isZh ? '整理素材库' : 'Organize your library'
-        : isZh ? '从这里开始' : 'Start here'
+  /** Conversations to go back to. The first one is the one that is open. */
+  sessions?: readonly AgentSessionDTO[]
+  activeId?: string | null
+  onSession?: (id: string | null) => void
+}
 
+/** A few ways to begin, for the page that is open and what is picked on it. */
+export function AgentStarterPrompts({ disabled, pathname, hasSelection, onPick, onCompare, sessions = [], activeId, onSession }: Props) {
+  const zh = useI18n().locale === 'zh-CN'
+  const prompts = pickStarterSet(pathname, hasSelection)
+  const library = prompts === ROUTE_STARTERS.library || prompts === ROUTE_STARTERS.librarySelected
   return (
-    <div className="at-agent-starters at-card at-bound at-stack min-w-0 text-left">
-      <h3 className="at-title mb-1">{heading}</h3>
-      <div data-testid="agent-starter-prompts" className="divide-y divide-[var(--line)]">
-        {(isZh ? prompts['zh-CN'] : prompts.en).map((action, idx) => (
-          <button
-            key={action.label}
-            type="button"
-            disabled={disabled}
-            data-testid={`agent-starter-prompt-${idx}`}
-            onClick={() => onPick(action.prompt)}
-            className={STARTER_ROW_CLASS}
-          >
-            <span className="min-w-0 flex-1 truncate">{action.label}</span>
-            <ArrowUpRight aria-hidden="true" className="weft-entry-arrow h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" />
+    <div className="agent-starters">
+      {sessions.length > 0 && (
+        <div>
+          {activeId && <button type="button" className="weft-menu-row" onClick={() => onSession?.(null)}><SquarePen size={16} /><span>{zh ? '开始新对话' : 'Start a new conversation'}</span></button>}
+          {sessions.map((session) => (
+            <button key={session.id} type="button" className="weft-menu-row" onClick={() => onSession?.(session.id)}>
+              <MessageCircle size={16} /><span>{agentPromptLabel(session.title?.trim()) || (zh ? '没有标题的对话' : 'Untitled conversation')}</span>
+              {session.id === activeId && <em>{zh ? '正在聊' : 'Open'}</em>}
+            </button>
+          ))}
+        </div>
+      )}
+      <div data-testid="agent-starter-prompts">
+        {(zh ? prompts['zh-CN'] : prompts.en).map((action, i) => (
+          <button key={action.label} type="button" className="weft-menu-row" disabled={disabled} data-testid={`agent-starter-prompt-${i}`} onClick={() => onPick(action)}>
+            <Sparkle size={16} /><span>{action.label}</span>
           </button>
         ))}
+        {onCompare && library && (
+          <button type="button" className="weft-menu-row" disabled={disabled} data-testid="agent-starter-compare" onClick={onCompare}>
+            <Columns2 size={16} /><span>{zh ? '对照几件素材' : 'Compare assets'}</span>
+          </button>
+        )}
       </div>
-      {onCompare && (prompts === ROUTE_STARTERS.library || prompts === ROUTE_STARTERS.librarySelected) && (
-        <button
-          type="button"
-          onClick={onCompare}
-          disabled={disabled}
-          data-testid="agent-starter-compare"
-          className={`border-t border-[var(--line)] ${STARTER_ROW_CLASS}`}
-        >
-          <Columns2 size={14} className="shrink-0 text-[var(--ink-3)]" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate">{isZh ? '对照素材' : 'Compare assets'}</span>
-          <span className="text-[11px] text-[var(--ink-3)]">{isZh ? '本地' : 'Local'}</span>
-        </button>
-      )}
     </div>
   )
 }

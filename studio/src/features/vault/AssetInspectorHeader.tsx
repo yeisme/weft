@@ -7,20 +7,11 @@ import { host } from '../../host'
 import { useI18n } from '../../i18n'
 import { useGalleryT } from '../../i18n/m18GalleryCopy'
 import { useM20VaultT } from '../../i18n/m20VaultCopy'
-import { useNextLook } from '../../look/nextLook'
 import { useUIStore } from '../../state/ui'
 import { AssetShareQrModal } from './AssetShareQrModal'
-import { ColorSwatchCopy } from './ColorSwatchCopy'
 import { ImageQuickAdjustModal } from './ImageQuickAdjustModal'
 import { ObjectStand, PaintChips } from './objects/InspectorParts'
-import { pictureUrl, formatDurationMs, resolveAssetMediaKind } from './media/mediaKind'
-
-function formatBytes(bytes?: number): string {
-  if (!bytes || bytes <= 0) return '—'
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
+import { resolveAssetMediaKind } from './media/mediaKind'
 
 interface AssetInspectorHeaderProps {
   asset: AssetDTO
@@ -54,51 +45,12 @@ export function AssetInspectorHeader({
   const [qrOpen, setQrOpen] = useState(false)
   const [adjustOpen, setAdjustOpen] = useState(false)
   const kind = resolveAssetMediaKind(asset)
-  const next = useNextLook()
-  const previewUrl = pictureUrl(asset, 'preview1024')
-  const [failedPreview, setFailedPreview] = useState<string>()
-  const metadata = [
-    (asset.blob?.mime?.split('/')[1] || kind).toUpperCase(),
-    asset.blob?.width && asset.blob.height ? `${asset.blob.width}×${asset.blob.height}` : null,
-    asset.blob?.duration_ms ? formatDurationMs(asset.blob.duration_ms) : null,
-    asset.blob?.size ? formatBytes(asset.blob.size) : null,
-  ].filter(Boolean).join(' · ')
-  const palette = asset.blob?.palette ?? []
   const iconBtn =
     'cursor-pointer rounded-[5px] p-1.5 text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
 
   return (
     <>
-      {next ? <ObjectStand asset={asset} onOpen={onOpenLightbox && (() => onOpenLightbox(asset))} /> : <button
-        type="button"
-        disabled={!onOpenLightbox}
-        aria-label={onOpenLightbox ? `${t('inspector.openLightbox')} · ${asset.title}` : asset.title}
-        onClick={() => onOpenLightbox?.(asset)}
-        className="group relative mb-2.5 block w-full overflow-hidden rounded-[var(--radius-control)] bg-[var(--bg-well)] text-left enabled:cursor-pointer"
-      >
-        {previewUrl && failedPreview !== previewUrl ? (
-          <img
-            src={previewUrl}
-            onError={() => setFailedPreview(previewUrl)}
-            alt={asset.title}
-            className="aspect-[16/10] max-h-[32vh] w-full object-contain"
-          />
-        ) : (
-          <span className="block p-4 [overflow-wrap:anywhere]">
-            <span className="block pr-6 font-mono text-[11px] uppercase tracking-wider text-[var(--signal)]">
-              {asset.language || asset.blob?.mime || kind}
-            </span>
-            <span className="mt-2 line-clamp-4 text-[13px] leading-relaxed text-[var(--ink-2)]">
-              {asset.summary || asset.excerpt || asset.note || asset.title}
-            </span>
-          </span>
-        )}
-        {onOpenLightbox && (
-          <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-[5px] bg-black/55 text-white opacity-75 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
-            <Maximize2 className="h-3 w-3" />
-          </span>
-        )}
-      </button>}
+      <ObjectStand asset={asset} onOpen={onOpenLightbox && (() => onOpenLightbox(asset))} />
 
       <input
         value={titleDraft}
@@ -109,9 +61,6 @@ export function AssetInspectorHeader({
         onBlur={onTitleCommit}
         className="w-full rounded-[5px] border border-transparent bg-transparent px-1 py-0.5 text-[16px] leading-6 font-semibold text-[var(--ink)] hover:border-[var(--line)] focus:border-[var(--line-strong)] focus:bg-[var(--bg-surface)] focus:outline-none"
       />
-      {!next && <div className="mt-0.5 px-1 font-mono text-[11px] text-[var(--ink-2)] [overflow-wrap:anywhere]">
-        {metadata}
-      </div>}
 
       <div className="my-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <div role="group" aria-label={g('inspector.rating')} className="flex items-center gap-0.5">
@@ -219,12 +168,7 @@ export function AssetInspectorHeader({
         </div>
       </div>
 
-      {next && <PaintChips asset={asset} onFilterByColor={onFilterByColor} />}
-      {!next && palette.length > 0 && (
-        <div className="[&>div>div:first-child]:flex-wrap [&>div>div:first-child>div]:flex-wrap">
-          <ColorSwatchCopy palette={palette} onFilterByColor={onFilterByColor} />
-        </div>
-      )}
+      <PaintChips asset={asset} onFilterByColor={onFilterByColor} />
 
       {qrOpen && (
         <AssetShareQrModal

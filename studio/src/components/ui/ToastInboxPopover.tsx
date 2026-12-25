@@ -95,13 +95,13 @@ export function ToastInboxPopover() {
           aria-label={t('inboxButtonLabel')}
           aria-expanded={open}
           onClick={handleToggle}
-          className="relative flex h-11 w-11 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer md:h-7 md:w-7 md:rounded-[var(--radius-control-sm,8px)]"
+          className="weft-icon-btn"
         >
-          <Bell className="h-3.5 w-3.5" />
+          <Bell className="h-4 w-4 max-md:h-5 max-md:w-5" strokeWidth={1.75} />
           {unread > 0 && (
             <span
               data-testid="toast-inbox-unread-dot"
-              className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[var(--signal)]"
+              className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[var(--signal)]"
             />
           )}
         </button>

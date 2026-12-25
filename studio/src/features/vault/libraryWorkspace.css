@@ -1,181 +1,45 @@
+/* The line above the library. */
 .weft-library-bar {
   container: library-tools / inline-size;
-  margin-inline: 20px;
-  flex-shrink: 0;
   position: relative;
   z-index: 6;
-}
-.library-tools,
-.library-types,
-.library-tools-secondary,
-.library-compare,
-.library-filter-btn {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
-}
-.library-tools {
-  gap: 6px 12px;
-  flex-wrap: wrap;
-  min-height: 44px;
-  padding-block: 6px 2px;
-  color: var(--ink-2);
-}
-.library-types {
-  gap: clamp(10px, 1.5cqw, 22px);
-  margin-right: auto;
-}
-.library-types button {
-  position: relative;
-  padding: 7px 0;
-  font-size: var(--text-ui);
-  white-space: nowrap;
-  cursor: pointer;
-}
-.library-types button[aria-pressed="true"] {
-  color: var(--ink);
-  font-weight: 600;
-}
-.library-types button::after {
-  content: '';
-  position: absolute;
-  inset: auto 1px 1px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--signal);
-  opacity: 0;
-  transform: scaleX(0.35);
-}
-.library-types button:hover::after {
-  opacity: 0.35;
-  transform: scaleX(0.75);
-}
-.library-types button[aria-pressed="true"]::after {
-  opacity: 1;
-  transform: scaleX(1);
-}
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-reduced-motion="true"]) .library-types button::after {
-    transition: transform var(--dur-popover) var(--ease-spring), opacity var(--dur-micro) var(--ease-spring);
-  }
-}
-.library-tools-secondary {
-  gap: 2px;
-  min-width: 0;
-}
-.library-tools-secondary :is([aria-expanded], .library-compare, .library-filter-btn) {
-  background-color: transparent;
-  border: none;
-  border-radius: 7px;
-  gap: 5px;
-  padding-inline: 8px;
-  min-height: 30px;
-  color: var(--ink-2);
-  font-size: 11.5px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: none;
-}
-.library-tools-secondary :is(button:hover, [aria-expanded="true"], .library-filter-btn.is-active) {
-  background-color: var(--bg-hover);
-  color: var(--ink);
-}
-.library-tools-secondary .library-filter-btn.is-active {
-  background-color: var(--bg-active);
-}
-.library-tools-secondary [data-testid="library-color-ribbon-toggle"] [aria-hidden] {
-  gap: 0;
-}
-.library-tools-secondary [data-testid="library-color-ribbon-toggle"] [aria-hidden] span {
-  height: 12px;
-  width: 12px;
-  box-shadow: 0 0 0 1px var(--bg-canvas);
-}
-.library-tools-secondary [data-testid="library-color-ribbon-toggle"] [aria-hidden] span + span {
-  margin-left: -4px;
-}
-.library-tools-secondary #library-color-spectrum {
-  left: auto;
-  right: 0;
-  min-width: 0;
-  max-width: min(600px, 100cqw);
-}
-.library-tools-secondary [data-testid="library-color-ribbon"] {
-  position: static;
-}
-.library-tools-secondary > .library-compare {
-  color: var(--ink);
-}
-.weft-library-bar [data-testid="library-layout-group"] button[aria-pressed="true"] {
-  box-shadow: var(--shadow-card), inset 0 0 0 1px var(--line);
+  gap: 12px;
+  min-height: 48px;
+  padding: 2px 16px 8px 24px;
 }
 
-@container library-tools (min-width: 799px) {
-  .library-tools-secondary {
-    position: relative;
-  }
+.library-types {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
-@container library-tools (max-width: 1160px) {
-  .weft-library-bar .library-zoom-inline {
-    display: none;
-  }
+.library-types .weft-chip:not([aria-pressed="true"]) { background-color: transparent; }
+.library-types .weft-chip:not([aria-pressed="true"]):hover { background-color: var(--bg-hover); }
+
+.library-tools { display: flex; flex: none; align-items: center; gap: 2px; }
+
+@container library-tools (max-width: 640px) {
+  .library-tools .weft-tool > :is(span, svg + svg) { display: none; }
+  .library-tools .weft-tool { min-width: 36px; padding-inline: 9px; }
 }
-@container library-tools (max-width: 1020px) {
-  .weft-library-bar [data-testid="library-layout-group"] button span,
-  .weft-library-bar .library-display-btn span {
-    display: none;
-  }
-  .weft-library-bar [data-testid="library-layout-group"] button {
-    padding-inline: 7px;
-  }
-  .weft-library-bar .library-display-btn {
-    padding-inline: 7px;
-  }
-}
-@container library-tools (max-width: 798px) {
-  .library-types {
-    width: 100%;
-    gap: 18px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .library-tools {
-    justify-content: space-between;
-    row-gap: 3px;
-  }
-  .library-types button {
-    padding-block: 6px;
-  }
-}
-@container library-tools (max-width: 560px) {
-  .library-tools {
-    column-gap: 4px;
-  }
-  .library-types {
-    justify-content: space-between;
-    gap: 10px;
-  }
-  .library-tools-secondary [data-testid="library-color-ribbon-toggle"] > :not([aria-hidden]),
-  .library-tools-secondary .library-filter-btn > span:not([data-testid="filter-active-count"]),
-  .library-tools-secondary .library-compare span {
-    display: none;
-  }
-  .library-tools-secondary [data-testid="library-color-ribbon-toggle"] > svg {
-    display: none;
-  }
-  .library-tools-secondary :is([aria-expanded], .library-compare, .library-filter-btn) {
-    padding-inline: 6px;
-  }
-  .weft-library-bar [data-testid="library-layout-group"] button {
-    padding-inline: 6px;
-  }
-  .library-tools-secondary #library-color-spectrum {
-    left: 0;
-    right: auto;
-  }
-}
+
 @media (max-width: 767px) {
-  .weft-batch-bar,
+  .weft-library-bar { gap: 4px; padding: 2px 6px 6px 14px; }
+  /* The pill is small, the place to touch is not. */
+  .library-types .weft-chip { position: relative; height: 32px; min-block-size: 0; padding-inline: 13px; }
+  .library-types .weft-chip::after { content: ''; position: absolute; inset: -6px 0; }
+  .library-types { gap: 2px; padding-block: 6px; -webkit-mask: linear-gradient(to right, #000 calc(100% - 20px), transparent); mask: linear-gradient(to right, #000 calc(100% - 20px), transparent); }
+  .library-tools { gap: 0; }
+  .library-tools .weft-tool { min-width: 40px; }
+}
+
+@media (max-width: 767px) {
   .weft-batch-dock {
     display: grid;
     align-items: center;
@@ -183,25 +47,11 @@
     padding: 6px 8px;
   }
 
-  .weft-batch-bar {
-    margin-inline: 12px;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-    flex-shrink: 0;
-  }
-  .weft-batch-bar > button:last-child { grid-column: 3; grid-row: 1; }
-  .weft-batch-bar > button:first-of-type { justify-self: end; }
-  .weft-batch-bar > div { min-width: 0; width: 100%; }
-  .weft-batch-bar > div:has(input) { grid-column: 1 / -1; }
-  .weft-batch-bar input { width: 100%; }
-  .weft-batch-bar > button { max-width: 100%; }
-  .weft-batch-bar > span:first-child { padding-inline-start: 8px; }
 
-  .weft-batch-bar > span:empty,
   .weft-batch-dock > span:empty { display: none; }
   .weft-batch-dock {
     width: 100%;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    background-image: var(--paper-face), var(--grain-url);
   }
   .weft-batch-dock > div { position: static; }
   .weft-batch-dock > button,
@@ -217,55 +67,5 @@
     max-width: 100%;
     max-height: min(36dvh, 240px);
     overflow-y: auto;
-  }
-
-  .weft-library-bar {
-    margin-inline: 12px;
-  }
-  .library-tools {
-    padding-top: 2px;
-  }
-  .weft-library-bar [data-testid="library-layout-group"] {
-    height: 48px;
-  }
-  .weft-library-bar [data-testid="library-layout-group"] button,
-  .library-tools-secondary :is([aria-expanded], .library-compare, .library-filter-btn),
-  .weft-library-bar .library-display-btn {
-    min-height: 44px;
-    min-width: 44px;
-  }
-  .library-types { gap: 4px; }
-  .library-types button {
-    min-height: 44px;
-    min-width: 44px;
-  }
-}
-
-@layer components {
-  .weft-library-bar {
-    border-bottom: 1px solid var(--line);
-  }
-
-  .library-types button,
-  .library-tools-secondary :is([aria-expanded], .library-compare, .library-filter-btn) {
-    min-height: 32px;
-    border-radius: var(--radius-control-sm);
-  }
-
-  .library-types button:focus-visible,
-  .library-tools-secondary :is(button, [aria-expanded]):focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 2px;
-  }
-
-  /* The layout switch is the same track and thumb as SegmentedPill. */
-  .weft-library-bar [data-testid='library-layout-group'] {
-    background: var(--bg-well);
-    border-radius: var(--radius-control);
-    padding: 2px;
-  }
-
-  .weft-library-bar [data-testid='library-layout-group'] button[aria-pressed='true'] {
-    background: var(--bg-elevated);
   }
 }

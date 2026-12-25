@@ -18,7 +18,6 @@ import { useUIStore } from '../state/ui'
 import { dispatchRegisterUndo } from '../state/undoStore'
 import { useLeftRailCollectionMenu } from './leftRailContextItems'
 import { LeftRailGroups } from './LeftRailGroups'
-import { PinnedSpacesGrid } from './PinnedSpacesGrid'
 import { useLeftRailSections } from './useLeftRailSections'
 import { useRailIndicator } from './useRailIndicator'
 import { UserSyncFooter } from './UserSyncFooter'
@@ -36,7 +35,7 @@ export interface LeftRailProps {
 }
 
 export function LeftRail({ mode = 'pinned', width, resizing = false, resizer, onClosePeek }: LeftRailProps) {
-  const { locale, toggleLocale, t } = useI18n()
+  const { locale, t } = useI18n()
   const platform = usePlatformInfo()
   const qc = useQueryClient()
   const navigate = useNavigate()
@@ -99,7 +98,6 @@ export function LeftRail({ mode = 'pinned', width, resizing = false, resizer, on
   const activeTopicsCount = topics.filter((tp) => tp.status !== 'archived').length
 
   const isLibrary = location.pathname === '/' || location.pathname === '/library'
-  const q = urlParams.q ?? ''
   const { ctxMenu, contextItems } = useLeftRailCollectionMenu({
     isLibrary,
     activeFolderId: urlParams.folder,
@@ -154,9 +152,6 @@ export function LeftRail({ mode = 'pinned', width, resizing = false, resizer, on
     }
   }
 
-  const iconBtnCls =
-    'flex h-6 w-6 items-center justify-center rounded-[var(--radius-control-sm,8px)] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer'
-
   const sidebarShortcutKeys = formatShortcutKeys(['mod', 'B'], platform.platform)
   const collapseLabel = locale === 'zh-CN' ? '收起左侧栏' : 'Collapse left sidebar'
 
@@ -164,10 +159,8 @@ export function LeftRail({ mode = 'pinned', width, resizing = false, resizer, on
     <>
       <div
         data-testid="left-rail-header"
-        className={`relative z-10 flex shrink-0 items-center justify-between gap-1 border-b border-[var(--line)] ${
-          mode === 'pinned'
-            ? `weft-titlebar-drag h-[44px] ${platform.isDesktopMac ? 'pl-0 pr-2.5' : 'px-3'}`
-            : 'h-[56px] pl-3 pr-14'
+        className={`relative z-10 flex shrink-0 items-center justify-between gap-1 ${
+          mode === 'pinned' ? `weft-titlebar-drag h-[52px] ${platform.isDesktopMac ? 'pl-0 pr-2.5' : 'pl-4 pr-2.5'}` : 'h-[56px] pl-4 pr-14'
         }`}
       >
         <div className="flex min-w-0 items-center">
@@ -176,57 +169,32 @@ export function LeftRail({ mode = 'pinned', width, resizing = false, resizer, on
               aria-hidden="true"
               data-testid="left-rail-mac-drag-strip"
               className={`weft-mac-traffic-strip weft-titlebar-drag shrink-0 ${
-                platform.isDesktopMac ? '!block h-[44px] w-[max(var(--mygo-titlebar-inset-left,78px),78px)]' : ''
+                platform.isDesktopMac ? '!block h-[52px] w-[max(var(--mygo-titlebar-inset-left,78px),78px)]' : ''
               }`}
             />
           )}
-          <button
-            type="button"
-            onClick={() => navigate('/library')}
-            className="flex min-w-0 items-center gap-2 text-[15px] font-semibold tracking-[-0.035em] text-[var(--ink)] cursor-pointer"
-          >
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs">
-              <WeftMarkIcon size={15} />
-            </span>
+          <button type="button" onClick={() => navigate('/library')} className="flex min-w-0 cursor-pointer items-center gap-2 text-[16px] font-semibold tracking-[-0.03em] text-[var(--ink)]">
+            <WeftMarkIcon size={20} className="shrink-0" />
             <span className="truncate">Weft</span>
           </button>
         </div>
-
-        <div className="flex shrink-0 items-center gap-0.5">
-          <Tooltip label={t('nav.switchLanguage')} side="bottom">
-            <button
-              type="button"
-              aria-label={t('nav.switchLanguage')}
-              onClick={toggleLocale}
-              className="flex h-6 items-center justify-center rounded-[7px] px-1.5 font-mono text-[10px] font-medium text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-            >
-              {locale === 'zh-CN' ? 'EN' : '中'}
+        {mode !== 'sheet' && (
+          <Tooltip label={collapseLabel} keys={sidebarShortcutKeys} side="bottom">
+            <button type="button" data-testid="left-rail-collapse-btn" aria-label={collapseLabel} onClick={toggleSidebar} className="weft-icon-btn">
+              <PanelLeftClose size={16} strokeWidth={1.75} />
             </button>
           </Tooltip>
-          {mode !== 'sheet' && (
-            <Tooltip label={collapseLabel} keys={sidebarShortcutKeys} side="bottom">
-              <button
-                type="button"
-                data-testid="left-rail-collapse-btn"
-                aria-label={collapseLabel}
-                onClick={toggleSidebar}
-                className={iconBtnCls}
-              >
-                <PanelLeftClose size={14} />
-              </button>
-            </Tooltip>
-          )}
-        </div>
+        )}
       </div>
 
-      <nav className="relative min-h-0 flex-1 overflow-y-auto px-2 py-3">
+      <nav className="relative min-h-0 flex-1 overflow-y-auto px-2.5 pt-1 pb-4">
         <span ref={indicatorRef} aria-hidden="true" className="weft-rail-indicator" />
-        <div className="space-y-4">
+        <div>
           {hasNavigationError && (
             <div
               data-testid="left-rail-query-error"
               role="status"
-              className="rounded-[var(--radius-control,10px)] border border-[var(--danger-border)] bg-[var(--danger-bg)] px-2.5 py-2 text-[11px] text-[var(--danger)]"
+              className="mb-2 rounded-[var(--radius-control)] bg-[var(--danger-bg)] px-2.5 py-2 text-[12px] text-[var(--danger)]"
             >
               <div className="flex items-start gap-2">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -251,23 +219,14 @@ export function LeftRail({ mode = 'pinned', width, resizing = false, resizer, on
               </div>
             </div>
           )}
-          <PinnedSpacesGrid
-            totalAssets={facets?.total}
-            projectsCount={projects.length}
-            openTasksCount={openTasksCount}
-            isAllActive={isLibrary && !q && !urlParams.folder && urlParams.sort !== 'recent'}
-            isBuildActive={location.pathname.startsWith('/build')}
-            isTasksActive={location.pathname === '/tasks'}
-            isMonetizeActive={location.pathname === '/monetize' || location.pathname === '/share'}
-            monetizedCount={projects.filter((p) => p.stage === 'realized' || p.stage === 'monetized').length}
-            onNavigate={navigateClose}
-          />
-
           <LeftRailGroups
             facets={facets}
             smartFolders={smartFolders}
             folders={folders}
             activeTopicsCount={activeTopicsCount}
+            openTasksCount={openTasksCount}
+            projectsCount={projects.length}
+            deliveredCount={projects.filter((p) => p.stage === 'realized' || p.stage === 'monetized').length}
             urlParams={urlParams}
             daemonReadonly={daemonReadonly}
             openSections={openSections}
@@ -297,7 +256,7 @@ export function LeftRail({ mode = 'pinned', width, resizing = false, resizer, on
     return (
       <div
         data-testid="left-rail"
-      className="weft-rail weft-paper flex h-full w-full flex-col overflow-hidden select-none"
+        className="weft-rail flex h-full w-full flex-col overflow-hidden select-none"
       >
         {content}
       </div>
@@ -309,7 +268,7 @@ export function LeftRail({ mode = 'pinned', width, resizing = false, resizer, on
       data-testid="left-rail"
       data-resizing={resizing ? 'true' : undefined}
       style={{ width: `${resolvedWidth}px` }}
-      className="weft-rail weft-paper relative flex h-full shrink-0 flex-col overflow-hidden rounded-none select-none transition-none"
+      className="weft-rail relative flex h-full shrink-0 flex-col overflow-hidden rounded-none select-none transition-none"
     >
       {content}
       {resizer}

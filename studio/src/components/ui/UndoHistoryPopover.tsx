@@ -280,74 +280,29 @@ export function UndoHistoryPopover() {
     if (ok) setOpen(false)
   }
 
-  const buttonClass =
-    'flex h-5.5 w-5.5 items-center justify-center rounded-[6px] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:pointer-events-none disabled:opacity-35 cursor-pointer'
-
   return (
     <div ref={containerRef} className="weft-history-anchor relative flex shrink-0 items-center">
-      {isMobile ? (
-        <button
-          type="button"
-          data-testid="undo-history-trigger"
-          aria-expanded={open}
-          title={t('undo.historyTooltip')}
-          aria-label={t('undo.historyTitle')}
-          onClick={() => setOpen((v) => !v)}
-          className={`flex h-11 w-11 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--bg-surface)]/80 transition-colors cursor-pointer ${
-            open
-              ? 'border-[var(--line-strong)] bg-[var(--bg-active)] text-[var(--ink)]'
-              : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
-          }`}
-        >
-          <History className="h-4 w-4" />
-        </button>
-      ) : (
-        <div className="inline-flex h-7 items-center gap-0.5">
+      {!isMobile && pastCount + futureCount > 0 && (
+        <>
           <Tooltip label={t('undo.undo')} keys={['⌘', 'Z']} side="bottom">
-            <button
-              type="button"
-              data-testid="top-undo-btn"
-              disabled={daemonReadonly || busy || pastCount === 0}
-              aria-label={t('undo.undo')}
-              onClick={() => void step(undo, 'undo.undidToast')}
-              className={buttonClass}
-            >
-              <Undo2 className="h-3.5 w-3.5" />
+            <button type="button" data-testid="top-undo-btn" disabled={daemonReadonly || busy || pastCount === 0} aria-label={t('undo.undo')}
+              onClick={() => void step(undo, 'undo.undidToast')} className="weft-icon-btn">
+              <Undo2 size={16} strokeWidth={1.75} />
             </button>
           </Tooltip>
           <Tooltip label={t('undo.redo')} keys={['⇧', '⌘', 'Z']} side="bottom">
-            <button
-              type="button"
-              data-testid="top-redo-btn"
-              disabled={daemonReadonly || busy || futureCount === 0}
-              aria-label={t('undo.redo')}
-              onClick={() => void step(redo, 'undo.redidToast')}
-              className={buttonClass}
-            >
-              <Redo2 className="h-3.5 w-3.5" />
+            <button type="button" data-testid="top-redo-btn" disabled={daemonReadonly || busy || futureCount === 0} aria-label={t('undo.redo')}
+              onClick={() => void step(redo, 'undo.redidToast')} className="weft-icon-btn">
+              <Redo2 size={16} strokeWidth={1.75} />
             </button>
           </Tooltip>
-          <Tooltip label={t('undo.historyTooltip')} side="bottom" disabled={open}>
-            <button
-              type="button"
-              data-testid="undo-history-trigger"
-              aria-expanded={open}
-              aria-label={t('undo.historyTitle')}
-              onClick={() => setOpen((v) => !v)}
-              className={`flex h-6 items-center gap-0.5 rounded-[var(--radius-control-sm,8px)] px-1.5 text-[10px] transition-colors cursor-pointer ${
-                open
-                  ? 'bg-[var(--bg-active)] text-[var(--ink)]'
-                  : 'text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]'
-              }`}
-            >
-              <History className="h-3.5 w-3.5" />
-              {pastCount + futureCount > 0 && (
-                <span className="font-mono tabular-nums">{pastCount}</span>
-              )}
-            </button>
-          </Tooltip>
-        </div>
+        </>
       )}
+      <Tooltip label={t('undo.historyTooltip')} side="bottom" disabled={open}>
+        <button type="button" data-testid="undo-history-trigger" aria-expanded={open} aria-label={t('undo.historyTitle')} onClick={() => setOpen((v) => !v)} className="weft-icon-btn">
+          <History size={isMobile ? 20 : 16} strokeWidth={1.75} />
+        </button>
+      </Tooltip>
 
       {open && (
         <div

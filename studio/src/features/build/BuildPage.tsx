@@ -105,7 +105,6 @@ export function BuildPage() {
           onCreatingChange={setCreating}
           onSelectProject={(projectId) => navigate(buildBuildUrl(projectId))}
           onCreateProject={handleCreateProject}
-          onOpenQuickCreate={openQuickCreate}
           onUpdated={invalidate}
           onDelete={() => void handleDelete(detailQuery.data.id)}
         />

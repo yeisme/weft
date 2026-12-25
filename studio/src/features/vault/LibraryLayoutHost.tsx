@@ -4,12 +4,14 @@ import type { LibraryViewMode } from '../../state/ui'
 import { AssetDeckView } from './AssetDeckView'
 import { AssetLedgerView } from './AssetLedgerView'
 import { AssetTimelineView } from './AssetTimelineView'
+import { ObjectWall } from './objects/ObjectWall'
 import { VirtualAssetGrid } from './VirtualAssetGrid'
 
 export interface LibraryLayoutHostProps {
   viewMode: LibraryViewMode
   onChangeViewMode?: (mode: LibraryViewMode) => void
-  frameless: boolean
+  /** Names under the pictures of the wall. */
+  names?: boolean
   items: AssetDTO[]
   selectedAssetId: string | null
   selectedAssetIds: string[]
@@ -21,25 +23,22 @@ export interface LibraryLayoutHostProps {
   onAdvanceStage: (asset: AssetDTO, nextStage: AssetStage) => void
   onContextMenuAsset: (e: React.MouseEvent, asset: AssetDTO) => void
   onColumnsChange: (cols: number) => void
+  /** Folder, search and order: another list starts at the top. */
+  scope?: string
+  onNearEnd?: () => void
+  /** Scrolls away with the wall. The other views leave it out. */
+  header?: ReactNode
   footer?: ReactNode
 }
 
 export function LibraryLayoutHost({
-  viewMode,
-  onChangeViewMode,
-  frameless,
-  onColumnsChange,
-  ...viewProps
+  viewMode, onChangeViewMode, names, scope, onNearEnd, header, onColumnsChange, ...view
 }: LibraryLayoutHostProps) {
-  if (viewMode === 'deck') return <AssetDeckView {...viewProps} />
-  if (viewMode === 'ledger') return <AssetLedgerView {...viewProps} onSwitchView={onChangeViewMode} />
-  if (viewMode === 'timeline') return <AssetTimelineView {...viewProps} onSwitchView={onChangeViewMode} />
+  if (viewMode === 'deck') return <AssetDeckView {...view} />
+  if (viewMode === 'list') return <VirtualAssetGrid {...view} viewMode="list" onColumnsChange={onColumnsChange} />
+  if (viewMode === 'ledger') return <AssetLedgerView {...view} onSwitchView={onChangeViewMode} />
+  if (viewMode === 'timeline') return <AssetTimelineView {...view} onSwitchView={onChangeViewMode} />
   return (
-    <VirtualAssetGrid
-      {...viewProps}
-      viewMode={viewMode}
-      frameless={frameless}
-      onColumnsChange={onColumnsChange}
-    />
+    <ObjectWall {...view} square={viewMode === 'grid'} names={names} scope={scope} onNearEnd={onNearEnd} header={header} onColumnsChange={onColumnsChange} />
   )
 }

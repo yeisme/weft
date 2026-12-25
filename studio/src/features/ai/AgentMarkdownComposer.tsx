@@ -1,6 +1,6 @@
 import { Fragment, useRef, type RefObject, type TextareaHTMLAttributes } from 'react'
 import { createPortal } from 'react-dom'
-import { Clock3, Eye, FileCode2, PenLine, Slash } from 'lucide-react'
+import { Clock3, Eye, FileCode2, PenLine } from 'lucide-react'
 import { LiveRichBlock } from '../../components/markdown/LiveRichBlock'
 import { deleteSourceBlock, replaceSourceBlock } from '../../components/markdown/liveMarkdownBlocks'
 import { toggleMarkdownTaskAtLine } from '../../components/markdown/markdownBlocks'
@@ -31,40 +31,29 @@ function PopoverPanel(props: ComposerPopoverConfig & { trigger: AgentComposerTri
   const p = useComposerPopoverPanel({ ...props, popoverRef })
   if (!p.position) return null
   const { resolvedPlacement, ...style } = p.position
+  const { slot } = props
   const wide = p.position.width >= 520
   const isZh = p.locale === 'zh-CN'
 
-  const renderSlashOption = (item: AgentSlashItem, flatIdx: number) => (
+  const option = (item: AgentSlashItem, at: number) => (
     <button
-      key={item.id} id={`${p.listId}-${flatIdx}`} tabIndex={-1} type="button" role="option"
-      aria-selected={flatIdx === p.index} data-testid={`agent-slash-option-${item.id}`}
-      data-recent={(!p.query && p.recent.includes(item.id)) || undefined} title={item.description || item.label}
-      onMouseMove={() => { if (flatIdx !== p.index) p.select(flatIdx) }} onClick={() => p.applySlash(item)}
-      className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-[9px] px-2 py-1.5 text-left ${
-        flatIdx === p.index ? 'bg-[var(--bg-active)] text-[var(--ink)]' : 'text-[var(--ink-2)] hover:bg-[var(--bg-hover)]'
-      }`}
+      key={item.id} id={`${p.listId}-${at}`} tabIndex={-1} type="button" role="option" aria-selected={at === p.index} data-active={at === p.index}
+      data-testid={`agent-slash-option-${item.id}`} data-recent={(!p.query && p.recent.includes(item.id)) || undefined} title={item.description || item.label}
+      onMouseMove={() => { if (at !== p.index) p.select(at) }} onClick={() => p.applySlash(item)} className="weft-command-option"
     >
-      <span className="flex min-w-0 items-center gap-2">
-        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-chip)] bg-[var(--bg-well)]">
-          {renderSlashCommandIcon(item)}
-        </span>
-        <span className="min-w-0">
-          <span className="block truncate font-medium text-[var(--ink)]">{item.label}</span>
-          {item.description && <span className="block truncate text-[length:var(--text-meta)] text-[var(--ink-2)]">{item.description}</span>}
-        </span>
-      </span>
-      {!p.query && p.recent.includes(item.id) && (
-        <span className="shrink-0 text-[var(--ink-3)]" title={p.t('nav.recent')}><Clock3 aria-hidden size={13} /></span>
-      )}
+      {renderSlashCommandIcon(item)}
+      <span><b>{item.label}</b>{item.description && <em>{item.description}</em>}</span>
+      {!p.query && p.recent.includes(item.id) && <Clock3 aria-label={p.t('nav.recent')} />}
     </button>
   )
+  const { agentItems, markdownItems } = p.groupedSlash
 
   return createPortal(
     <div
       ref={popoverRef} lang={p.locale} data-testid="agent-mention-popover" data-mode={props.trigger.mode}
       data-side={resolvedPlacement} data-placement={resolvedPlacement} data-popover-open="true"
-      onMouseDown={(e) => e.preventDefault()} style={style}
-      className="weft-picker weft-popover-enter fixed z-[var(--z-popover)]"
+      onMouseDown={(e) => e.preventDefault()} style={slot ? undefined : style}
+      className={slot ? 'weft-picker' : 'weft-picker weft-popover-enter fixed z-[var(--z-popover)]'} data-slotted={slot ? true : undefined}
     >
       {p.mention ? (
         <ComposerMentionList
@@ -78,36 +67,20 @@ function PopoverPanel(props: ComposerPopoverConfig & { trigger: AgentComposerTri
       ) : (
         <>
           <div className={wide ? 'grid min-h-[60px] grid-cols-[1.15fr_0.85fr] gap-2' : 'flex min-h-[60px] flex-col'}>
-            <div className="flex min-h-0 min-w-0 flex-col">
-              <div className="mb-1 flex items-center gap-1 px-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
-                <Slash className="h-3 w-3 text-[var(--signal)]" /><span>{p.t('agentBar.slashTitle')}</span>
-              </div>
-              <div id={p.listId} role="listbox" aria-label={p.t('agentBar.slashTitle')} className="weft-command-list max-h-60 space-y-0.5 overflow-y-auto pr-0.5">
-                {p.skills.error && (
-                  <div data-testid="agent-slash-query-error" role="status" className="mb-1 flex items-center gap-2 px-2 py-2 text-[11px] text-[var(--danger)]">
-                    <span className="min-w-0 flex-1">{p.t('ai.dataUnavailable')}</span>
-                    <button type="button" className="cursor-pointer font-medium underline underline-offset-2" onClick={p.skills.retry}>{p.t('ai.retryData')}</button>
-                  </div>
-                )}
-                {p.commands.length === 0 ? (
-                  <div className="py-4 text-center text-[11px] text-[var(--ink-3)]">{p.t('agentBar.noMatches')}</div>
-                ) : (
-                  <>
-                    {p.groupedSlash.agentItems.length > 0 && (
-                      <div data-testid="slash-group-agent">
-                        <div className="px-2 pb-0.5 pt-1 text-[10px] font-medium text-[var(--ink-3)]">{isZh ? 'Agent 命令与技能' : 'Agent commands & skills'}</div>
-                        {p.groupedSlash.agentItems.map((item, i) => renderSlashOption(item, i))}
-                      </div>
-                    )}
-                    {p.groupedSlash.markdownItems.length > 0 && (
-                      <div data-testid="slash-group-markdown" className={p.groupedSlash.agentItems.length > 0 ? 'mt-1 border-t border-[var(--line)] pt-1' : ''}>
-                        <div className="px-2 pb-0.5 pt-1 text-[10px] font-medium text-[var(--ink-3)]">{isZh ? '插入 Markdown 块' : 'Insert Markdown block'}</div>
-                        {p.groupedSlash.markdownItems.map((item, i) => renderSlashOption(item, p.groupedSlash.agentItems.length + i))}
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
+            <div id={p.listId} role="listbox" aria-label={p.t('agentBar.slashTitle')} className="weft-command-list max-h-[300px] min-w-0">
+              {p.skills.error && (
+                <div data-testid="agent-slash-query-error" role="status" className="mb-1 flex items-center gap-2 px-2 py-2 text-[12px] text-[var(--danger)]">
+                  <span className="min-w-0 flex-1">{p.t('ai.dataUnavailable')}</span>
+                  <button type="button" className="cursor-pointer font-medium underline underline-offset-2" onClick={p.skills.retry}>{p.t('ai.retryData')}</button>
+                </div>
+              )}
+              {p.commands.length === 0 && <div className="py-4 text-center text-[var(--ink-3)]">{p.t('agentBar.noMatches')}</div>}
+              {agentItems.length > 0 && (
+                <div data-testid="slash-group-agent"><h5>{isZh ? '技能和命令' : 'Skills and commands'}</h5>{agentItems.map(option)}</div>
+              )}
+              {markdownItems.length > 0 && (
+                <div data-testid="slash-group-markdown"><h5>{isZh ? '插入一块内容' : 'Insert a block'}</h5>{markdownItems.map((item, i) => option(item, agentItems.length + i))}</div>
+              )}
             </div>
             {wide && <SlashCommandPreview item={p.commands[p.index]} />}
           </div>
@@ -115,18 +88,20 @@ function PopoverPanel(props: ComposerPopoverConfig & { trigger: AgentComposerTri
         </>
       )}
     </div>,
-    document.body,
+    slot ?? document.body,
   )
 }
 
 export interface AgentMarkdownComposerProps
-  extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange' | 'onSubmit'> {
+  extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange' | 'onSubmit' | 'slot'> {
   value: string
   onChange: (value: string) => void
   entities: AttachedEntity[]
   onEntities: (entities: AttachedEntity[]) => void
   textareaRef: RefObject<HTMLTextAreaElement | null>
   anchorRef?: RefObject<HTMLElement | null>
+  /** The lists for `@` and `/` open in here instead of floating at the box. */
+  slot?: HTMLElement | null
   reopenKey?: number
   onSubmit: () => void
   onOpenChange?: (open: boolean) => void
@@ -143,7 +118,7 @@ export interface AgentMarkdownComposerProps
 }
 
 export function AgentMarkdownComposer({
-  value, onChange, entities, onEntities, textareaRef, anchorRef, reopenKey, onSubmit,
+  value, onChange, entities, onEntities, textareaRef, anchorRef, slot, reopenKey, onSubmit,
   onOpenChange, onMultilineChange, onSelectSlash, skillsOnly, testId, onRemoveContext,
   showBudget = true, hideInlineEntities = false, variant = 'drawer',
   outputFormat = null, onClearOutputFormat, className = '', onKeyDown, onFocus, onBlur,
@@ -171,7 +146,7 @@ export function AgentMarkdownComposer({
   return (
     <div ref={rootRef} className="weft-composer relative min-w-0 flex-1" data-composer-mode={c.richActive ? 'rich' : c.surfaceMode}>
       <AgentComposerPopover
-        targetRef={activePopoverTargetRef} reopenSourceRef={textareaRef} anchorRef={anchorRef}
+        targetRef={activePopoverTargetRef} reopenSourceRef={textareaRef} anchorRef={anchorRef} slot={slot}
         reopenKey={reopenKey} value={c.activeSurfaceText} caretPos={c.caretPos} composing={c.composing}
         onChange={(next, caret) => (c.richActive ? c.updateActiveBlock(next, caret) : c.commitText(next, caret))}
         disabled={disabled} entities={entities} onCaret={c.setCaretPos}

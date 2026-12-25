@@ -1,113 +1,104 @@
+/* The sidebar is one list. Where you are is a grey ground that glides from line to line. */
 .weft-rail-indicator,
 .weft-mobile-indicator {
   position: absolute;
   pointer-events: none;
-  left: 0;
-  border-radius: 999px;
+  background: var(--bg-active);
 }
 
 .weft-rail-indicator {
-  /* Keep the marker outside the nav’s space-y rhythm. */
-  margin: 0;
   top: 0;
-  z-index: 1;
-  width: 2px;
-  height: 14px;
-  background: var(--signal);
+  left: 10px;
+  right: 10px;
+  height: 32px;
+  border-radius: 8px;
 }
 
 .weft-mobile-indicator {
   top: 6px;
+  left: 0;
   width: 56px;
   height: 32px;
-  background: var(--bg-active);
+  border-radius: 999px;
 }
 
-.weft-rail-row,
-.weft-rail-tile {
-  position: relative;
-  isolation: isolate;
-}
+@layer components {
+  .weft-rail { background: var(--bg-rail); }
+  .weft-rail nav { scrollbar-color: var(--line-strong) transparent; }
+  .weft-rail-group + .weft-rail-group { margin-top: 18px; }
 
-.weft-rail-row::before {
-  content: '';
-  position: absolute;
-  pointer-events: none;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  opacity: 0;
-  background: var(--bg-hover);
-}
+  .weft-rail-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 28px;
+    padding-left: 10px;
+    color: var(--ink-3);
+  }
+  .weft-rail-heading > button:first-child { display: inline-flex; align-items: center; gap: 3px; border-radius: 6px; font-size: 12px; line-height: 20px; font-weight: 500; cursor: pointer; }
+  .weft-rail-heading > button:first-child:hover { color: var(--ink); }
+  .weft-rail-heading svg { opacity: .7; }
+  .weft-rail-heading > button[aria-expanded="true"] svg { transform: rotate(90deg); }
+  .weft-rail-heading > .weft-icon-btn { opacity: 0; }
+  .weft-rail-group:is(:hover, :focus-within) .weft-rail-heading > .weft-icon-btn { opacity: 1; }
+  @media (hover: none) { .weft-rail-heading > .weft-icon-btn { opacity: 1; } }
 
-/* The four shortcuts are plain cards (`.at-card`), so only the current one needs to say anything. */
-.weft-rail-tile[aria-current] .weft-tile-label { color: var(--ink); font-weight: 600; }
+  .weft-rail-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    height: 32px;
+    padding: 0 9px 0 10px;
+    border-radius: 8px;
+    color: var(--ink-2);
+    font-size: 13px;
+    line-height: 20px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .weft-rail-icon { position: relative; display: inline-flex; flex: none; color: var(--ink-3); }
+  .weft-rail-dot { position: absolute; right: -2px; bottom: -1px; width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--bg-rail); }
+  .weft-rail-count { flex: none; color: var(--ink-3); font-size: 12px; line-height: 20px; font-variant-numeric: tabular-nums; }
+  .weft-rail-row:is([aria-current="page"], [data-active]) { color: var(--ink); font-weight: 550; }
+  .weft-rail-row:is([aria-current="page"], [data-active]) .weft-rail-icon { color: var(--ink); }
+  .weft-rail-extra { color: var(--ink-3); font-size: 12px; }
+  .weft-rail-row[data-drop-active] { color: var(--signal); background: var(--signal-bg); outline: 1.5px solid var(--signal); outline-offset: -1.5px; }
+  .weft-rail-row[data-drop-active] .weft-rail-icon { color: inherit; }
+  .weft-rail-row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; box-shadow: none; }
 
-.weft-rail-arrow {
-  pointer-events: none;
-  color: var(--ink-3);
-  width: 0;
-  overflow: hidden;
-  opacity: 0;
-}
-
-.weft-rail-row:not([data-drop-active]):focus-visible .weft-rail-arrow {
-  width: 12px;
-  opacity: 1;
-}
-
-.weft-rail-row:not([data-drop-active]):focus-visible .weft-rail-arrow:not(:last-child) {
-  margin-right: 2px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .weft-rail-row:not([aria-current], [data-drop-active]):hover {
-    color: var(--ink);
+  @media (hover: hover) and (pointer: fine) {
+    .weft-rail-row:not([aria-current], [data-drop-active]):hover { color: var(--ink); background: var(--bg-hover); }
   }
 
-  .weft-rail-row:not([aria-current], [data-drop-active]):hover::before {
-    opacity: 1;
-  }
-
-  .weft-rail-row:not([data-drop-active]):hover .weft-rail-arrow {
-    width: 12px;
-    opacity: 1;
-  }
-
-  .weft-rail-row:not([data-drop-active]):hover .weft-rail-arrow:not(:last-child) {
-    margin-right: 2px;
+  @media (max-width: 767px) {
+    .weft-rail-row { height: 44px; font-size: 15px; }
+    .weft-rail-indicator { height: 44px; }
+    .weft-rail-heading { height: 36px; }
   }
 }
 
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   :is(.weft-rail-indicator, .weft-mobile-indicator):not([data-reduced-motion="true"] *) {
-    transition: transform var(--dur-drawer) var(--ease-spring);
+    transition: transform var(--dur-popover) var(--ease-spring);
   }
 
-  :is(.weft-rail-row, .weft-rail-tile, .weft-mobile-target):not([data-reduced-motion="true"] *) {
+  .weft-mobile-target:not([data-reduced-motion="true"] *) {
     transition: transform var(--dur-micro) var(--ease-spring);
-  }
-
-  .weft-rail-row:not([data-reduced-motion="true"] *)::before {
-    transition: opacity var(--dur-micro) var(--ease-spring);
-  }
-
-  :is(.weft-rail-row, .weft-rail-tile):not([data-reduced-motion="true"] *):active {
-    transform: scale(0.98);
   }
 
   .weft-mobile-target:not([data-reduced-motion="true"] *, :disabled):active {
     transform: scale(0.96);
   }
 
-  .weft-rail-arrow:not([data-reduced-motion="true"] *) {
-    transition: opacity var(--dur-micro) var(--ease-spring);
+  .weft-rail-heading svg:not([data-reduced-motion="true"] *) {
+    transition: transform var(--dur-micro) var(--ease-spring);
   }
-
 }
 
 @media (forced-colors: active) {
-  :is(.weft-rail-row, .weft-rail-tile, .weft-mobile-target)[aria-current="page"] {
+  :is(.weft-rail-row, .weft-mobile-target)[aria-current="page"] {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
@@ -115,41 +106,5 @@
   .weft-rail-indicator,
   .weft-mobile-indicator {
     display: none;
-  }
-}
-
-@layer components {
-  .weft-rail {
-    background: var(--bg-rail);
-  }
-
-  .weft-rail nav {
-    scrollbar-color: var(--line-strong) transparent;
-  }
-
-  /* The current row is the same card as the shortcuts above it: surface, hairline, resting shadow. The gliding
-     marker is the only accent, so the row carries no stripe of its own. */
-  .weft-rail-row {
-    border-color: transparent;
-  }
-
-  .weft-rail-tile {
-    box-shadow: var(--keycap);
-  }
-
-  .weft-rail-tile[aria-current="page"] {
-    box-shadow: var(--deboss);
-  }
-
-  .weft-rail-row[aria-current="page"] {
-    background: var(--key-face);
-    border-color: var(--line);
-    box-shadow: var(--shadow-card);
-  }
-
-  .weft-rail-row:focus-visible,
-  .weft-rail-tile:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 2px;
   }
 }

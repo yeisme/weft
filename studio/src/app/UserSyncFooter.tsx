@@ -1,12 +1,11 @@
 import { useIsMutating, useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, LogIn, RefreshCw, UserCheck } from 'lucide-react'
+import { AlertTriangle, RefreshCw } from 'lucide-react'
 import { identityQuery } from '../api/endpoints/auth'
 import { peerSyncKey, runtimeQuery } from '../api/endpoints/sync'
 import { Tooltip } from '../components/ui/Tooltip'
 import { useI18n } from '../i18n'
-import { useAuthT } from '../i18n/m16AuthCopy'
-import { useUIStore } from '../state/ui'
+import { ThemeSwitcher } from './ThemeSwitcher'
 
 export function UserSyncFooter({
   assetCount,
@@ -16,17 +15,13 @@ export function UserSyncFooter({
   onNavigate?: () => void
 }) {
   const { t } = useI18n()
-  const authT = useAuthT()
   const identityQueryState = useQuery({ ...identityQuery, retry: false })
   const runtimeQueryState = useQuery({ ...runtimeQuery, retry: false })
   const identity = identityQueryState.data
   const runtime = runtimeQueryState.data
   const statusUnavailable = identityQueryState.isError || runtimeQueryState.isError
   const syncing = useIsMutating({ mutationKey: peerSyncKey }) > 0
-  const shortcuts = useUIStore((s) => s.setShortcutsOpen)
-  const openAuthModal = useUIStore((s) => s.openAuthModal)
 
-  const signedIn = Boolean(identity?.user && identity.user.auth_kind !== 'local')
   const name = identity?.user?.display_name || t('sync.localCreator')
   const mode = runtime?.mode ?? identity?.runtime_mode
   const conflicts = runtime?.open_conflicts
@@ -55,7 +50,7 @@ export function UserSyncFooter({
   }
 
   return (
-    <footer className="shrink-0 space-y-1.5 border-t border-[var(--line)] p-2">
+    <footer className="shrink-0 space-y-1.5 px-2.5 pt-1.5 pb-2.5">
       {statusUnavailable && (
         <div className="flex items-center justify-between gap-1.5 rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] px-2 py-1 text-[10px] text-[var(--ink-2)]">
           <span className="min-w-0 flex-1 truncate" title={t('sync.dataUnavailable')}>
@@ -96,10 +91,10 @@ export function UserSyncFooter({
         <Link
           to="/sync"
           onClick={onNavigate}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-control,10px)] px-1.5 py-1 transition-colors duration-[var(--dur-micro)] hover:bg-[var(--bg-hover)]"
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-[8px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
         >
           <span className="relative shrink-0">
-            <span className="flex size-7 items-center justify-center overflow-hidden whitespace-nowrap rounded-full border border-[var(--line)] bg-[var(--bg-surface)] text-xs font-semibold leading-none text-[var(--ink)] shadow-2xs">
+            <span className="flex size-7 items-center justify-center overflow-hidden whitespace-nowrap rounded-full bg-[var(--bg-active)] text-[12px] font-semibold leading-none text-[var(--ink)]">
               {identity?.user?.avatar_url ? (
                 <img
                   src={identity.user.avatar_url}
@@ -118,11 +113,11 @@ export function UserSyncFooter({
             />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-xs font-medium leading-tight text-[var(--ink)]">
+            <span className="block truncate text-[13px] leading-4 font-medium text-[var(--ink)]">
               {name}
             </span>
             <span
-              className="mt-0.5 block truncate text-[10px] leading-tight text-[var(--ink-3)]"
+              className="block truncate text-[11px] leading-4 text-[var(--ink-3)]"
               title={subtitle || t(`sync.${status}`)}
             >
               {subtitle || t(`sync.${status}`)}
@@ -137,40 +132,7 @@ export function UserSyncFooter({
           </span>
         </Link>
 
-        {signedIn ? (
-          <Tooltip label={authT('title')} side="top">
-            <button
-              type="button"
-              aria-label={authT('title')}
-              onClick={() => openAuthModal('login')}
-              className="flex size-6 shrink-0 items-center justify-center rounded-full border border-[var(--ok-border)] bg-[var(--ok-bg)] text-[var(--ok)] transition-opacity hover:opacity-85 cursor-pointer"
-            >
-              <UserCheck className="size-3" />
-            </button>
-          </Tooltip>
-        ) : (
-          <Tooltip label={authT('signIn')} side="top">
-            <button
-              type="button"
-              aria-label={authT('signIn')}
-              onClick={() => openAuthModal('login')}
-              className="flex size-6 shrink-0 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--bg-surface)] text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-            >
-              <LogIn className="size-3" />
-            </button>
-          </Tooltip>
-        )}
-
-        <Tooltip label={t('nav.shortcuts')} keys={['?']} side="top">
-          <button
-            type="button"
-            aria-label={t('nav.shortcuts')}
-            onClick={() => shortcuts(true)}
-            className="flex size-6 shrink-0 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--bg-surface)] text-[11px] font-medium text-[var(--ink-2)] shadow-2xs transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-          >
-            ?
-          </button>
-        </Tooltip>
+        <ThemeSwitcher />
       </div>
     </footer>
   )

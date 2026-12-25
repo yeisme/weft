@@ -155,7 +155,7 @@ function PairDevices({
             <Radio size={13} className="text-[var(--signal)]" />
             <span>{t('sync.discovered')}</span>
             {beacons.map((b) => (
-              <Button key={b.device_id} size="xs" pill variant="secondary" onClick={() => setEndpoint(b.endpoint_url)}>
+              <Button key={b.device_id} size="xs" variant="secondary" onClick={() => setEndpoint(b.endpoint_url)}>
                 {b.device_name}
               </Button>
             ))}

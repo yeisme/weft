@@ -9,6 +9,7 @@ import { useMdBuildT } from '../../i18n/mdBuildCopy'
 import { LiveLinkPopover } from './LiveLinkPopover'
 import { RichContent } from './LiveRichContent'
 import { MarkdownEditorOverlays } from './MarkdownSlashMenu'
+import { isBlockHandle } from './LiveBlockGutter'
 import {
   backspaceInModel, enterInModel, firstTextOffset, parseRichBlock,
   richSignature, scanInlineFormats, type RichModel,
@@ -255,7 +256,7 @@ export function LiveRichBlock({
 
   const handleBlur = (e: ReactFocusEvent<HTMLDivElement>) => {
     if (link || overlayRef.current) return // the link popover and the `/` `@` menus may hold focus
-    if (e.relatedTarget && wrapRef.current?.contains(e.relatedTarget as Node)) return
+    if ((e.relatedTarget && wrapRef.current?.contains(e.relatedTarget as Node)) || isBlockHandle(e.relatedTarget)) return
     onBlur()
   }
 
@@ -277,7 +278,7 @@ export function LiveRichBlock({
       className={
         compact
           ? 'group/rich relative'
-          : 'group/rich relative rounded-[8px] bg-[color-mix(in_srgb,var(--bg-surface)_72%,transparent)] px-2.5 py-0.5 transition-colors before:pointer-events-none before:absolute before:inset-y-1 before:left-0 before:w-[2px] before:rounded-full before:bg-[var(--signal)]/55'
+          : 'group/rich relative rounded-[8px] px-2.5 py-0.5'
       }
     >
       <div className="relative flex min-h-0 flex-col">

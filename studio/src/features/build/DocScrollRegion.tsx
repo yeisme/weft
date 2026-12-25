@@ -20,13 +20,11 @@ export function DocScrollRegion({
   scrollRef,
   titleAnchorRef,
   header,
-  surface = 'canvas',
   children,
 }: {
   scrollRef: RefObject<HTMLDivElement | null>
   titleAnchorRef?: RefObject<HTMLDivElement | null>
   header?: ReactNode
-  surface?: 'canvas' | 'surface'
   children: ReactNode
 }) {
   const setScrolledPastTitle = useUIStore((s) => s.setBuildScrolledPastTitle)
@@ -83,9 +81,7 @@ export function DocScrollRegion({
     <div
       ref={scrollRef}
       data-testid="build-doc-scroll"
-      className={`weft-paper relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto scroll-pb-40 ${
-        surface === 'surface' ? 'bg-[var(--bg-surface)]' : 'bg-[var(--bg-canvas)]'
-      }`}
+      className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto scroll-pb-40 bg-[var(--bg-canvas)]"
     >
       <div
         role="group"
@@ -104,7 +100,7 @@ export function DocScrollRegion({
           {header}
         </div>
       )}
-      <div className="weft-doc-page at-card at-bound at-stack flex min-w-0 flex-1 flex-col">
+      <div className="weft-doc-page flex min-w-0 flex-1 flex-col">
         {children}
       </div>
     </div>

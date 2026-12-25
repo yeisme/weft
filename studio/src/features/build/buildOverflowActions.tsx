@@ -4,6 +4,7 @@ import {
   ArrowRight,
   ArrowUpToLine,
   Download,
+  FileDown,
   History,
   Languages,
   Layers,
@@ -13,15 +14,12 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Type,
 } from 'lucide-react'
 import type { OverflowAction, OverflowActionId } from './BuildHeaderOverflowMenu'
 
-/**
- * The `⋯` overflow list of the single-row Build header (#25). Kept in its own module so every P1/P2
- * action stays reachable from the menu while it is hidden from the row itself.
- */
 export interface BuildOverflowContext {
-  /** Closes the ⋯ menu before each action runs, exactly as the inline list did. */
+  /** Closes the ⋯ menu before each action runs. */
   closeMenu: () => void
   projectStage: string
   projectAssetCount: number
@@ -71,56 +69,42 @@ export interface BuildOverflowContext {
   }
 }
 
-const item = (id: OverflowActionId, label: string, icon: ReactNode, onSelect: () => void, extra?: Partial<OverflowAction>): OverflowAction => ({
-  id,
-  label,
-  icon,
-  onSelect,
-  ...extra,
-})
+const item = (id: OverflowActionId, label: string, icon: ReactNode, onSelect: () => void, extra?: Partial<OverflowAction>): OverflowAction => ({ id, label, icon, onSelect, ...extra })
 
-export function buildOverflowActions(ctx: BuildOverflowContext): OverflowAction[] {
+/** What `⋯` holds, in the order a writer needs it: the page, the words, what they can become, a copy, and the way out. */
+export function buildOverflowActions(ctx: BuildOverflowContext): OverflowAction[][] {
   const { labels: l, actions: a } = ctx
-  const close =
-    (fn: () => void) =>
-    () => {
-      ctx.closeMenu()
-      fn()
-    }
+  const close = (fn: () => void) => () => {
+    ctx.closeMenu()
+    fn()
+  }
+  const drafting = ctx.projectStage === 'idea' || ctx.projectStage === 'building'
   return [
-    item('language', l.language, <Languages className="h-3.5 w-3.5" />, close(a.onLanguage)),
-    item('assets', l.linkedAssets, <Layers className="h-3.5 w-3.5" />, close(a.onLinkedAssets), {
-      trailing: <span className="font-mono text-[10px] tabular-nums text-[var(--ink-3)]">{ctx.projectAssetCount}</span>,
-    }),
-    item('sync', l.syncTasks, <ListChecks className="h-3.5 w-3.5" />, close(a.onSyncTasks), { disabled: ctx.readOnly || ctx.syncingTasks }),
-    ...(ctx.hasToPrototype && a.onToPrototype && l.toPrototype
-      ? [
-          item('toPrototype', l.toPrototype, <LayoutTemplate className="h-3.5 w-3.5 text-[var(--signal)]" />, close(a.onToPrototype), {
-            disabled: ctx.readOnly || Boolean(ctx.synthesizingPrototype),
-          }),
-        ]
-      : []),
-    item('export', l.export, <Download className="h-3.5 w-3.5" />, close(a.onExport)),
-    ...(ctx.hasExportModal ? [item('exportModal', l.exportModal, <Download className="h-3.5 w-3.5" />, close(a.onExportModal))] : []),
-    ...(ctx.hasFindReplace ? [item('find', l.find, <Search className="h-3.5 w-3.5" />, close(a.onFind))] : []),
-    item('jumpTop', l.jumpTop, <ArrowUpToLine className="h-3.5 w-3.5" />, close(a.onJumpTop)),
-    ...(ctx.hasScrollToBottom ? [item('jumpBottom', l.jumpBottom, <ArrowDownToLine className="h-3.5 w-3.5" />, close(a.onJumpBottom))] : []),
-    item('format', l.formatBar, <Pilcrow className="h-3.5 w-3.5" />, close(a.onToggleFormatBar), {
-      trailing: <span className="font-mono text-[10px] text-[var(--ink-3)]">{ctx.formatBarOpen ? '●' : '○'}</span>,
-      disabled: !ctx.canFormat,
-    }),
-    item('history', l.history, <History className="h-3.5 w-3.5" />, close(a.onHistory)),
-    item('summary', l.editSummary, <Pilcrow className="h-3.5 w-3.5" />, close(a.onToggleSummary), { disabled: ctx.readOnly }),
-    ...(!ctx.readOnly
-      ? [
-          item('skill', l.runSkill, <Sparkles className="h-3.5 w-3.5 text-[var(--signal)]" />, close(a.onRunSkill), { disabled: ctx.runningSkill }),
-          // Promotion is offered only while the work is still being built; once it is realized the
-          // header's single publish CTA (→ /monetize) is the next step, so the menu must not duplicate it.
-          ...(ctx.projectStage === 'idea' || ctx.projectStage === 'building'
-            ? [item('monetize', l.promoteMonetize, <ArrowRight className="h-3.5 w-3.5" />, close(a.onPromoteMonetize))]
-            : []),
-          item('delete', l.delete, <Trash2 className="h-3.5 w-3.5" />, close(a.onDelete), { danger: true }),
-        ]
-      : []),
+    [
+      ...(ctx.hasFindReplace ? [item('find', l.find, <Search size={16} />, close(a.onFind))] : []),
+      item('format', l.formatBar, <Type size={16} />, close(a.onToggleFormatBar), { checked: ctx.formatBarOpen, disabled: !ctx.canFormat }),
+      item('language', l.language, <Languages size={16} />, close(a.onLanguage)),
+      item('assets', l.linkedAssets, <Layers size={16} />, close(a.onLinkedAssets), {
+        trailing: ctx.projectAssetCount > 0 ? <span className="text-[12px] tabular-nums text-[var(--ink-3)]">{ctx.projectAssetCount}</span> : undefined,
+      }),
+      item('summary', l.editSummary, <Pilcrow size={16} />, close(a.onToggleSummary), { disabled: ctx.readOnly }),
+      item('history', l.history, <History size={16} />, close(a.onHistory)),
+    ],
+    [
+      item('sync', l.syncTasks, <ListChecks size={16} />, close(a.onSyncTasks), { disabled: ctx.readOnly || ctx.syncingTasks }),
+      ...(ctx.hasToPrototype && a.onToPrototype && l.toPrototype
+        ? [item('toPrototype', l.toPrototype, <LayoutTemplate size={16} />, close(a.onToPrototype), { disabled: ctx.readOnly || Boolean(ctx.synthesizingPrototype) })]
+        : []),
+      ...(ctx.readOnly ? [] : [item('skill', l.runSkill, <Sparkles size={16} />, close(a.onRunSkill), { disabled: ctx.runningSkill })]),
+      // Offered while the work is still being built. Once it is realized the row's own button is the next step.
+      ...(!ctx.readOnly && drafting ? [item('monetize', l.promoteMonetize, <ArrowRight size={16} />, close(a.onPromoteMonetize))] : []),
+    ],
+    [
+      item('export', l.export, <FileDown size={16} />, close(a.onExport)),
+      ...(ctx.hasExportModal ? [item('exportModal', l.exportModal, <Download size={16} />, close(a.onExportModal))] : []),
+      item('jumpTop', l.jumpTop, <ArrowUpToLine size={16} />, close(a.onJumpTop)),
+      ...(ctx.hasScrollToBottom ? [item('jumpBottom', l.jumpBottom, <ArrowDownToLine size={16} />, close(a.onJumpBottom))] : []),
+    ],
+    ctx.readOnly ? [] : [item('delete', l.delete, <Trash2 size={16} />, close(a.onDelete), { danger: true })],
   ]
 }

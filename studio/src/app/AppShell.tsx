@@ -5,12 +5,10 @@ import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-
 import { RotateCcw, X } from 'lucide-react'
 import { getAuthStatus } from '../api/endpoints/auth'
 import { Button } from '../components/ui/Button'
-import { ProgressiveBlurScrim } from '../components/ui/ProgressiveBlurScrim'
 import { useDockStack } from '../components/ui/useDockStack'
 import { AgentDraftProvider } from '../features/ai/AgentDraftProvider'
 import { AuthModal } from '../features/auth/AuthModal'
 import { host } from '../host'
-import { useLookRoute } from '../look/nextLook'
 import { useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
@@ -51,10 +49,9 @@ const CommandPalette = lazy(() =>
 const ShortcutsModal = lazy(() =>
   import('../components/ui/ShortcutsModal').then((m) => ({ default: m.ShortcutsModal })),
 )
-const FloatingAgentBar = lazy(() =>
-  import('../features/ai/FloatingAgentBar').then((m) => ({ default: m.FloatingAgentBar })),
+const AgentLayer = lazy(() =>
+  import('../features/ai/layer/AgentLayer').then((m) => ({ default: m.AgentLayer })),
 )
-const LookSwitch = lazy(() => import('../look/LookSwitch').then((m) => ({ default: m.LookSwitch })))
 const CompanionPairingListener = lazy(() =>
   import('../features/sync/CompanionPairingModal').then((m) => ({
     default: m.CompanionPairingListener,
@@ -67,7 +64,6 @@ export function AppShell() {
 
 function StudioShell() {
   usePreviewPainter()
-  const nextLook = useLookRoute()
   const { t } = useI18n()
   const navigate = useNavigate()
   const location = useLocation()
@@ -140,7 +136,7 @@ function StudioShell() {
   }, [navigate])
 
   const shellClass = isMobile
-    ? 'flex h-dvh w-screen overflow-hidden bg-[var(--bg-shell)] pb-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] text-[var(--ink)]'
+    ? 'flex h-dvh w-screen overflow-hidden bg-[var(--bg-canvas)] pb-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] text-[var(--ink)]'
     : 'flex h-screen w-screen gap-0 overflow-hidden bg-[var(--bg-shell)] p-0 text-[var(--ink)]'
   const rightDrawer = <RightDrawerHost isLibraryRoute={isLibraryRoute} urlParams={urlParams} />
 
@@ -158,7 +154,7 @@ function StudioShell() {
       <div
         ref={stageRef}
         data-testid="weft-center-stage"
-        className="weft-stage at-sheet relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-none"
+        className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg-canvas)]"
       >
         {!zenMode && <TopQueryBar searchInputRef={searchInputRef} />}
 
@@ -193,35 +189,10 @@ function StudioShell() {
         )}
 
         <main className="relative min-h-0 flex-1 overflow-hidden">
-          {!zenMode && (
-            <ProgressiveBlurScrim
-              edge="top"
-              size={8}
-              tone="canvas"
-              intensity="subtle"
-              testId="top-bar-blur-scrim"
-              className="inset-x-0 top-0 z-[5]"
-            />
-          )}
           <Outlet />
-          {nextLook && <Suspense fallback={null}><LookSwitch /></Suspense>}
         </main>
 
-        {dockStack.agentBar.visible && (
-          <>
-            <ProgressiveBlurScrim
-              edge="bottom"
-              size={76}
-              tone="canvas"
-              intensity="normal"
-              testId="bottom-agent-blur-scrim"
-              className="inset-x-0 bottom-0 z-[35]"
-            />
-            <Suspense fallback={null}>
-              <FloatingAgentBar activeQuery={urlParams.q} />
-            </Suspense>
-          </>
-        )}
+        {dockStack.agentBar.visible && <div aria-hidden="true" data-testid="stage-foot" className="weft-stage-foot" />}
         <Suspense fallback={null}>
           <AudioRuntime
             liftForAgentBar={dockStack.miniPlayer.liftForAgentBar}
@@ -246,6 +217,12 @@ function StudioShell() {
       )}
 
       {isMobile && <MobileShellChrome />}
+
+      {!zenMode && !rightAgentDrawerVisible && (
+        <Suspense fallback={null}>
+          <AgentLayer activeQuery={urlParams.q} stageRef={stageRef} />
+        </Suspense>
+      )}
 
       {comparisonChoices && <Suspense fallback={null}>
         <AssetComparisonDialog initial={comparisonChoices} />

@@ -1,24 +1,23 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { ThemeSwatchIcon } from '../components/icons/WeftIcons'
+import { Keyboard, LogIn, Settings2, UserCheck } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { identityQuery } from '../api/endpoints/auth'
 import { Tooltip } from '../components/ui/Tooltip'
 import { useI18n, type TranslationKey } from '../i18n'
+import { useAuthT } from '../i18n/m16AuthCopy'
+import { useShellT } from '../i18n/m18ShellCopy'
 import { STUDIO_THEMES, useUIStore, type StudioTheme } from '../state/ui'
 import { AppearancePrefsSection } from './AppearancePrefsSection'
 import { ThemePreviewCard } from './ThemePreviewCard'
 
-export interface ThemeSwitcherProps {
-  triggerTestId?: string
-  popoverAlign?: 'left' | 'right'
-  compact?: boolean
-}
-
-export function ThemeSwitcher({
-  triggerTestId = 'theme-switcher-btn',
-  popoverAlign = 'right',
-  compact = false,
-}: ThemeSwitcherProps) {
+/** Everything about how Weft looks: theme, language, letters and movement. */
+export function ThemeSwitcher() {
   const { t } = useI18n()
+  const st = useShellT()
+  const authT = useAuthT()
+  const user = useQuery({ ...identityQuery, retry: false }).data?.user
+  const signedIn = Boolean(user && user.auth_kind !== 'local')
   const theme = useUIStore((s) => s.theme)
   const setTheme = useUIStore((s) => s.setTheme)
   const [open, setOpen] = useState(false)
@@ -36,8 +35,7 @@ export function ThemeSwitcher({
       const rect = triggerEl.getBoundingClientRect()
       const popWidth = 336
       const popHeight = popoverRef.current?.offsetHeight || 136
-      const rawLeft = popoverAlign === 'left' ? rect.left : rect.right - popWidth
-      const left = Math.max(12, Math.min(rawLeft, window.innerWidth - popWidth - 12))
+      const left = Math.max(12, Math.min(rect.left, window.innerWidth - popWidth - 12))
       let top = rect.bottom + 8
       if (top + popHeight > window.innerHeight - 12 && rect.top - popHeight - 8 >= 12) {
         top = rect.top - popHeight - 8
@@ -52,7 +50,7 @@ export function ThemeSwitcher({
       window.removeEventListener('resize', update)
       window.removeEventListener('scroll', update, true)
     }
-  }, [open, popoverAlign])
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -116,30 +114,11 @@ export function ThemeSwitcher({
     optionRefs.current[nextTheme]?.focus()
   }
 
-  const activeLabel = t(`theme.${theme}` as TranslationKey)
-
   return (
     <div ref={rootRef} className="relative">
-      <Tooltip label={`${t('theme.selectorTitle')} · ${activeLabel}`} side="bottom">
-        <button
-          ref={triggerRef}
-          type="button"
-          data-testid={triggerTestId}
-          aria-label={t('theme.selectorTitle')}
-          aria-expanded={open}
-          aria-haspopup="menu"
-          onClick={handleToggle}
-          className={`flex items-center justify-center rounded-[var(--radius-control-sm,8px)] text-[var(--ink-2)] transition-colors duration-[var(--dur-micro)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] active:scale-[0.98] cursor-pointer ${
-            compact ? 'h-7 w-7' : 'h-7 gap-1 px-1.5'
-          }`}
-        >
-          <ThemeSwatchIcon size={14} className="shrink-0" />
-          {!compact && (
-            <span
-              data-theme={theme}
-              className="h-2.5 w-2.5 rounded-full border border-[var(--line-strong)] bg-[var(--signal)]"
-            />
-          )}
+      <Tooltip label={st('settings')} side="top" disabled={open}>
+        <button ref={triggerRef} type="button" data-testid="theme-switcher-btn" aria-label={st('settings')} aria-expanded={open} aria-haspopup="menu" onClick={handleToggle} className="weft-icon-btn">
+          <Settings2 size={16} strokeWidth={1.75} />
         </button>
       </Tooltip>
 
@@ -153,9 +132,9 @@ export function ThemeSwitcher({
             data-testid="theme-switcher-popover"
             data-popover-open="true"
             style={{ position: 'fixed', top: popoverPos.top, left: popoverPos.left, zIndex: 80 }}
-            className="weft-glass-float weft-popover-enter w-[336px] max-w-[calc(100vw-24px)] rounded-[var(--radius-card,14px)] border border-[var(--line-strong)] p-2.5"
+            className="weft-popover weft-popover-enter w-[336px] max-w-[calc(100vw-24px)] rounded-[var(--radius-card)] p-3"
           >
-            <div className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-3)]">
+            <div className="mb-2 px-1 text-[12px] font-medium text-[var(--ink-3)]">
               {t('theme.selectorTitle')}
             </div>
             <div className="grid grid-cols-5 gap-1">
@@ -174,6 +153,14 @@ export function ThemeSwitcher({
               ))}
             </div>
             <AppearancePrefsSection />
+            <div className="mt-2 border-t border-[var(--line)] pt-2">
+              <button type="button" className="weft-menu-row" onClick={() => { setOpen(false); useUIStore.getState().setShortcutsOpen(true) }}>
+                <Keyboard size={16} strokeWidth={1.75} /><span>{t('nav.shortcuts')}</span><kbd className="weft-kbd ml-auto">?</kbd>
+              </button>
+              <button type="button" className="weft-menu-row" onClick={() => { setOpen(false); useUIStore.getState().openAuthModal('login') }}>
+                {signedIn ? <UserCheck size={16} strokeWidth={1.75} /> : <LogIn size={16} strokeWidth={1.75} />}<span>{signedIn ? authT('title') : authT('signIn')}</span>
+              </button>
+            </div>
           </div>,
           document.body,
         )}

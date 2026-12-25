@@ -1,7 +1,7 @@
 import type { HTMLAttributes, ReactNode } from 'react'
 import { Check, PenLine } from 'lucide-react'
 import { useMdBuildT } from '../../i18n/mdBuildCopy'
-import { LiveBlockGutter, type BlockAction } from './LiveBlockGutter'
+import { isBlockHandle, LiveBlockGutter, type BlockAction } from './LiveBlockGutter'
 import { blockRowSpacingClass, classifyLiveBlock, gutterTopOffsetClass } from './liveBlockLayout'
 import { MarkdownEditorOverlays } from './MarkdownSlashMenu'
 
@@ -31,7 +31,7 @@ export function LiveActiveBlockRow({
 }) {
   const kind = classifyLiveBlock(draft)
   return (
-    <div className={`group/blk relative flex items-start ${blockRowSpacingClass(kind, isFirstVisible)}`}>
+    <div data-md-active-row="" className={`group/blk relative flex items-start ${blockRowSpacingClass(kind, isFirstVisible)}`}>
       {!readOnly && (
         <LiveBlockGutter
           index={index}
@@ -100,7 +100,7 @@ export function LiveBlockEditor({
         placeholder={placeholder || mbt('live.emptyHint')}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={onKeyDown}
-        onBlur={onBlur}
+        onBlur={(e) => { if (!isBlockHandle(e.relatedTarget)) onBlur() }}
         className="w-full resize-none overflow-hidden bg-transparent font-mono text-[13px] leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
       />
       <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-[var(--line)] pt-1.5 text-[10px] text-[var(--ink-3)]">

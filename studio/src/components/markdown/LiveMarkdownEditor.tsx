@@ -282,9 +282,9 @@ export function LiveMarkdownEditor({
       data-paragraph-focus={dimOthers ? 'true' : undefined}
       className={`weft-doc min-h-0 flex-1 overflow-y-auto scroll-pb-40 bg-[var(--bg-canvas)] ${className}`}
     >
-      <div className={`weft-doc-measure mx-auto w-full max-w-[820px] pt-5 pr-6 pb-40 ${readOnly ? 'pl-14' : 'pl-3'}`}>
+      <div data-readonly={readOnly || undefined} className={`weft-doc-measure mx-auto w-full max-w-[820px] pt-5 pr-6 pb-40 ${readOnly ? 'pl-14' : 'pl-3'}`}>
         {visibleBlocks.length === 0 && !activeSession && (
-          <div className={readOnly ? '' : 'pl-11'}>
+          <div className={readOnly ? '' : 'pl-11 max-md:pl-0'}>
             <button
               type="button"
               disabled={readOnly}
@@ -356,15 +356,14 @@ export function LiveMarkdownEditor({
         {activeSession?.kind === 'new' && activeSession.anchor === null && renderNewRow(activeSession)}
 
         {!readOnly && activeSession?.kind !== 'new' && (
-          <div className="pl-11">
+          <div className="mt-3 pl-11 max-md:pl-0">
             <button
               type="button"
               data-testid="live-md-add-block"
               onClick={() => openNewBlock()}
-              className="mt-4 flex w-full items-center gap-1.5 rounded-[10px] border border-dashed border-transparent px-2.5 py-2 text-xs text-[var(--ink-3)] transition-colors hover:border-[var(--line)] hover:bg-[var(--bg-canvas)]/70 hover:text-[var(--ink-2)] cursor-pointer"
+              className="weft-tool !px-2.5 !text-[var(--ink-3)] hover:!text-[var(--ink)]"
             >
-              <Plus className="h-3.5 w-3.5" />
-              <span>{mbt('live.addBlock')}</span>
+              <Plus size={15} />{mbt('live.addBlock')}
             </button>
           </div>
         )}

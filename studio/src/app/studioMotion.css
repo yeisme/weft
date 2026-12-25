@@ -1,23 +1,6 @@
-@media screen and (forced-colors: none) {
-  [data-weft-shell] {
-    background-image: var(--paper-face), var(--grain-url);
-  }
-
-  .weft-canvas {
-    background-image: var(--grain-url);
-    background-size: 160px 160px;
-  }
-
-  .weft-header,
-  .weft-rail {
-    position: relative;
-  }
-
-  .weft-header {
-    background-color: var(--bg-canvas);
-  }
-
-}
+.weft-header,
+.weft-rail { position: relative; }
+.weft-header { background-color: var(--bg-canvas); }
 
 /* A routed page paints fully on its first frame. Background WebViews may suspend animations. */
 @keyframes weft-arrange {
@@ -78,18 +61,12 @@
     }
 
     .weft-entry-arrow,
-    .weft-button:not(.weft-magnetic),
-    .weft-magnetic-face {
+    .weft-button {
       transition: transform var(--dur-popover) var(--ease-spring), opacity var(--dur-micro) var(--ease-spring);
     }
 
-    .weft-button:not(.weft-magnetic):enabled:active {
+    .weft-button:enabled:active {
       transform: scale(0.98);
-    }
-
-    .weft-magnetic:enabled:active > .weft-magnetic-face {
-      transform: translateY(1px);
-      transition-duration: var(--dur-micro);
     }
   }
 }

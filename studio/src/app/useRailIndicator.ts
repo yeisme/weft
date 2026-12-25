@@ -13,12 +13,10 @@ export function useRailIndicator(axis: 'vertical' | 'horizontal', mountKey: stri
     marker.hidden = true
     const measure = () => {
       const target = container.querySelector<HTMLElement>('[aria-current="page"]')
-      // 2x2 pinned space tiles render their own active card treatment; never draw a floating side bar on them.
-      const suppressOnTile = axis === 'vertical' && Boolean(target?.classList.contains('weft-rail-tile'))
-      marker.hidden = !target?.offsetWidth || suppressOnTile
+      marker.hidden = !target?.offsetWidth
       if (!target || marker.hidden) return
       marker.style.transform = axis === 'vertical'
-        ? `translate(${target.offsetLeft + 3}px, ${target.offsetTop + target.offsetHeight / 2}px) translateY(-50%)`
+        ? `translateY(${target.offsetTop + target.offsetHeight / 2}px) translateY(-50%)`
         : `translateX(${target.offsetLeft + target.offsetWidth / 2}px) translateX(-50%)`
     }
 

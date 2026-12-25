@@ -2,15 +2,15 @@ export type WeftStage = 'spark' | 'idea' | 'curated' | 'building' | 'realized' |
 
 /**
  * Unified stage color map shared by library assets (spark -> monetized) and build projects
- * (idea -> monetized), per design system §2.7.
+ * (idea -> monetized). Grey until something happens to it, then cooler to warmer; no stage is ever red: red means trouble.
  */
 export const STAGE_COLORS: Record<WeftStage, string> = {
   spark: 'var(--ink-3)',
   idea: 'var(--ink-3)',
-  curated: '#5e6fb5',
-  building: '#ab5a4a',
-  realized: '#3a8753',
-  monetized: '#bc7c40',
+  curated: 'var(--stage-curated)',
+  building: 'var(--stage-building)',
+  realized: 'var(--stage-realized)',
+  monetized: 'var(--stage-monetized)',
 }
 
 export function getStageColor(stage: string | null | undefined): string {

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import type { AssetDTO } from '../../../api/types.gen'
 import { useIsMobile } from '../../../app/useIsMobile'
-import { ProgressiveBlurScrim } from '../../../components/ui/ProgressiveBlurScrim'
 import { useLibraryZoomStore } from '../../../state/libraryZoom'
 import { useUIStore } from '../../../state/ui'
 import { isEditableTarget } from '../gridMetrics'
@@ -26,13 +25,17 @@ export interface ObjectWallProps {
   onColumnsChange: (columns: number) => void
   /** The last rows come into reach: time to load more. */
   onNearEnd?: () => void
+  /** Every tile a square, for looking things over instead of looking at them. */
+  square?: boolean
+  /** Names under the tiles. Without them the one under the pointer is named. */
+  names?: boolean
   /** Scrolls away with the wall, above the first row. */
   header?: ReactNode
   footer?: ReactNode
 }
 
 export function ObjectWall({
-  items, scope = '', selectedAssetId, selectedAssetIds, onSelectAsset, onOpenAsset, onToggleCheck, onContextMenuAsset, onColumnsChange, onNearEnd, header, footer,
+  items, scope = '', selectedAssetId, selectedAssetIds, onSelectAsset, onOpenAsset, onToggleCheck, onContextMenuAsset, onColumnsChange, onNearEnd, square = false, names = true, header, footer,
 }: ObjectWallProps) {
   const isMobile = useIsMobile()
   const tile = useLibraryZoomStore((s) => s.tileSizePx)
@@ -43,12 +46,13 @@ export function ObjectWall({
   const canvas = useRef<HTMLDivElement>(null)
 
   const kinds = useMemo(() => items.map(objectKind), [items])
-  const ratios = useMemo(() => items.map((asset, i) => objectRatio(asset, kinds[i])), [items, kinds])
-  const gap = isMobile ? 12 : tile < 168 ? 14 : tile > 290 ? 26 : 20
+  const ratios = useMemo(() => items.map((asset, i) => (square ? 1 : objectRatio(asset, kinds[i]))), [items, kinds, square])
+  const gap = isMobile ? 10 : tile < 168 ? 12 : tile > 290 ? 22 : 16
+  const rowGap = names ? 40 : gap
   const target = isMobile ? Math.min(tile * 0.62, 150) : tile * 0.92
   const ids = useMemo(() => items.map((a) => a.id), [items])
   const picked = useMemo(() => (selectedAssetId ? ids.indexOf(selectedAssetId) : -1), [ids, selectedAssetId])
-  const lay = useCallback((width: number) => layoutWall(ratios, width, target, gap, gap + (isMobile ? 8 : 14)), [gap, isMobile, ratios, target])
+  const lay = useCallback((width: number) => layoutWall(ratios, width, target, gap, rowGap), [gap, ratios, rowGap, target])
   const { rows, height, ready, from, to, front, holdOn } = useWall(scroller, canvas, { lay, ids, picked, scope })
 
   // Without a focused object the arrow keys move by the number of objects in a row. Rows differ, so the average has to do.
@@ -122,8 +126,7 @@ export function ObjectWall({
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <ProgressiveBlurScrim edge="top" size={isMobile ? 20 : 118} tone="backdrop" className="inset-x-0 top-0 z-[5]" />
-      <div ref={scroller} data-testid="library-virtual-canvas" data-object-wall="" onPointerDown={marquee.handlePointerDown} onKeyDown={onKeyDown}
+      <div ref={scroller} data-testid="library-virtual-canvas" data-object-wall="" data-names={names || undefined} onPointerDown={marquee.handlePointerDown} onKeyDown={onKeyDown}
         className={`obj-wall ${marquee.active ? 'select-none' : ''}`}>
         {header}
         <div ref={canvas} className="relative" style={{ height }}>{tiles}</div>

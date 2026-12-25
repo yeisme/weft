@@ -170,29 +170,13 @@ export interface EntityChipPreviewPos {
 const PREVIEW_WIDTH = 236
 const PREVIEW_GAP = 8
 
-/** Rows that can already lie between a chip and the page above it: quick intents and the live run strip. */
-const ROWS_ABOVE_CHIP = '[data-testid="floating-quick-intents"], [data-testid="floating-live-run-strip"]'
-
-/**
- * Anchors the preview above its chip. When one of the rows above the composer crosses the same columns the
- * preview is held above that row instead, so it never covers (or is cut by) the quick intents.
- */
+/** Above its chip, inside the window. */
 export function computeChipPreviewPos(anchor: HTMLElement): EntityChipPreviewPos {
   const rect = anchor.getBoundingClientRect()
-  const vw = typeof window !== 'undefined' ? window.innerWidth || 1280 : 1280
-  const vh = typeof window !== 'undefined' ? window.innerHeight || 800 : 800
-  const left = Math.max(PREVIEW_GAP, Math.min(rect.left, vw - PREVIEW_WIDTH - PREVIEW_GAP))
-  const right = left + PREVIEW_WIDTH
-
-  let ceiling = rect.top
-  if (typeof document !== 'undefined') {
-    for (const row of document.querySelectorAll(ROWS_ABOVE_CHIP)) {
-      const r = row.getBoundingClientRect()
-      const crosses = r.width > 0 && r.left < right + PREVIEW_GAP && r.right > left - PREVIEW_GAP
-      if (crosses && r.top < rect.top) ceiling = Math.min(ceiling, r.top)
-    }
+  return {
+    left: Math.max(PREVIEW_GAP, Math.min(rect.left, (window.innerWidth || 1280) - PREVIEW_WIDTH - PREVIEW_GAP)),
+    bottom: Math.max(PREVIEW_GAP, (window.innerHeight || 800) - rect.top + PREVIEW_GAP),
   }
-  return { left, bottom: Math.max(PREVIEW_GAP, vh - ceiling + PREVIEW_GAP) }
 }
 
 export function EntityChipPreviewCard({

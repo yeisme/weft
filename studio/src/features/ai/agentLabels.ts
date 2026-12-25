@@ -11,6 +11,12 @@ export const FALLBACK_BUILTIN_SKILLS = [
   { slug: 'ai-session-digest', name: 'AI Session Digest', description: '', builtin: true },
 ] as const
 
+/** The built-in Agent is simply Weft, unless somebody gave it a name. */
+export function agentName(agent: Pick<AcpAgentDTO, 'name' | 'kind'> | undefined): string {
+  if (!agent) return 'Agent'
+  return agent.kind === 'byok' && /byok/i.test(agent.name) ? 'Weft' : agent.name
+}
+
 // An existing session is bound by the daemon. The saved preference only chooses new sessions.
 export function sessionAgent(agents: AcpAgentDTO[], preferred: string, session?: AgentSessionDTO) {
   if (session?.agent_id || session?.agent_slug) {

@@ -82,7 +82,6 @@ function LiveStatusBar({
           doc={draft.doc}
           projectId={draft.projectId}
           linkedAssets={linkedAssets}
-          saveState={draft.saveState}
           outlineOpen={outlineOpen}
           onToggleOutline={onToggleOutline}
           backlinksOpen={isMobile ? sheetOpen : documentPanelOpen}
@@ -181,8 +180,8 @@ export function ProjectDocumentBody({
                 />
               </div>
             ) : draft.editorMode === 'preview' ? (
-              <DocScrollRegion scrollRef={docScrollRef} titleAnchorRef={titleAnchorRef} header={header} surface="surface">
-                <div className="px-5 pt-4 pb-40">
+              <DocScrollRegion scrollRef={docScrollRef} titleAnchorRef={titleAnchorRef} header={header}>
+                <div className="weft-doc-column pt-4 pb-40">
                   <PreviewMarkdown draft={draft} readOnly={readOnly} toggleTask={toggleTask} onAssetClick={onAssetClick} />
                 </div>
               </DocScrollRegion>
@@ -261,7 +260,7 @@ function SplitPanes({
           editorMode === 'split' ? 'grid grid-cols-1 divide-y @min-[760px]:grid-cols-2 @min-[760px]:divide-x @min-[760px]:divide-y-0' : 'flex'
         }`}
       >
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--bg-canvas)] weft-paper">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--bg-canvas)]">
           <MarkdownSourceEditor
             textareaRef={textareaRef}
             value={doc}
@@ -274,7 +273,7 @@ function SplitPanes({
         {editorMode === 'split' && (
           <div
             data-testid="build-split-preview-pane"
-            className="weft-doc-page at-card at-bound min-h-0 flex-1 overflow-y-auto scroll-pb-40 px-5 pt-4 pb-40"
+            className="min-h-0 flex-1 overflow-y-auto scroll-pb-40 px-6 pt-4 pb-40"
           >
             <PreviewMarkdown draft={draft} readOnly={readOnly} toggleTask={toggleTask} onAssetClick={onAssetClick} />
           </div>

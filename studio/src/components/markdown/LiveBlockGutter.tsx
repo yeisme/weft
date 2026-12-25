@@ -34,7 +34,7 @@ export type BlockAction =
 
 const DRAG_MIME = 'application/x-weft-md-block'
 const MENU_WIDTH = 208
-const MENU_HEIGHT = 372
+const MENU_HEIGHT = 480
 
 const TURN_INTO: ReadonlyArray<{ kind: SourceBlockKind; label?: TranslationKey; m20Label?: M20EditorCopyKey; icon: LucideIcon }> = [
   { kind: 'paragraph', label: 'mdx.gutter.text', icon: Pilcrow },
@@ -47,6 +47,9 @@ const TURN_INTO: ReadonlyArray<{ kind: SourceBlockKind; label?: TranslationKey; 
   { kind: 'quote', label: 'mdx.gutter.quote', icon: Quote },
   { kind: 'code', label: 'mdx.gutter.code', icon: Code2 },
 ]
+
+/** Going from the text to its own handle, or into the menu that opens there, is not leaving the block. */
+export const isBlockHandle = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest('[data-md-block-menu], [data-md-gutter]'))
 
 const menuItems = () =>
   Array.from(
@@ -140,14 +143,17 @@ export function LiveBlockGutter({
   useEffect(() => {
     if (!menu) return
     menuItems()[0]?.focus()
+    // Closing without choosing puts the cursor back into the block it came from.
+    const close = () => {
+      setMenu(null)
+      gripRef.current?.closest('[data-md-active-row]')?.querySelector<HTMLElement>('[contenteditable="true"], textarea')?.focus()
+    }
     const onPointerDown = (e: MouseEvent) => {
       const target = e.target as Element | null
-      if (!target?.closest('[data-md-block-menu]') && !gripRef.current?.contains(target)) {
-        setMenu(null)
-      }
+      if (!target?.closest('[data-md-block-menu]') && !gripRef.current?.contains(target)) close()
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenu(null)
+      if (e.key === 'Escape') close()
     }
     document.addEventListener('mousedown', onPointerDown)
     window.addEventListener('keydown', onKeyDown)
@@ -175,14 +181,14 @@ export function LiveBlockGutter({
     onAction(action)
   }
 
-  const itemClass =
-    'flex w-full items-center gap-2 rounded-[8px] px-2 py-1.5 text-left text-xs text-[var(--ink-2)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] disabled:pointer-events-none disabled:opacity-35 cursor-pointer'
+  const itemClass = 'weft-menu-row !min-h-[30px] max-md:!min-h-11'
   const gutterButton =
     'flex h-5 w-5 items-center justify-center rounded-[5px] text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-active)] hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer'
 
   return (
     <div
       data-testid={`md-block-gutter-${index}`}
+      data-md-gutter=""
       data-open={menu ? 'true' : 'false'}
       data-active={active ? 'true' : 'false'}
       onKeyDown={(e) => {
@@ -190,7 +196,7 @@ export function LiveBlockGutter({
         e.stopPropagation()
         if (e.key === 'Escape') {
           setMenu(null)
-          gripRef.current?.focus()
+          if (!active) gripRef.current?.focus()
         } else if (menu && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
           e.preventDefault()
           const items = menuItems()
@@ -200,7 +206,7 @@ export function LiveBlockGutter({
           items[(at + step + items.length) % items.length]?.focus()
         }
       }}
-      className={`flex w-11 shrink-0 items-center justify-end gap-0.5 md:pr-1.5 opacity-0 max-md:opacity-70 transition-opacity duration-[var(--dur-micro)] group-hover/blk:opacity-100 group-focus-within/blk:opacity-100 data-[active=true]:opacity-75 data-[open=true]:opacity-100 ${offsetClass}`}
+      className={`flex w-11 shrink-0 items-center justify-end gap-0.5 pr-1.5 opacity-0 max-md:not-data-[active=true]:not-data-[open=true]:hidden max-md:absolute max-md:z-10 max-md:top-0 max-md:-left-2.5 max-md:w-5 max-md:justify-center max-md:pr-0 max-md:opacity-100 transition-opacity duration-[var(--dur-micro)] group-hover/blk:opacity-100 group-focus-within/blk:opacity-100 data-[active=true]:opacity-75 data-[open=true]:opacity-100 ${offsetClass}`}
     >
       {!mobile && (
         <button
@@ -227,11 +233,13 @@ export function LiveBlockGutter({
         aria-haspopup="menu"
         aria-expanded={menu !== null}
         {...(pinned ? {} : handleProps)}
+        // On a phone the handle belongs to the block being edited: taking the focus away would close both.
+        onMouseDown={mobile ? (e) => e.preventDefault() : undefined}
         onClick={(e) => {
           e.stopPropagation()
           toggleMenu()
         }}
-        className={`${gutterButton} max-md:min-h-11 max-md:min-w-11 ${pinned ? '' : 'cursor-grab active:cursor-grabbing'}`}
+        className={`${gutterButton} max-md:h-11 max-md:w-9 max-md:-translate-y-2 ${pinned ? '' : 'cursor-grab active:cursor-grabbing'}`}
       >
         <GripVertical className="h-3.5 w-3.5" />
       </button>
@@ -246,18 +254,18 @@ export function LiveBlockGutter({
             onMouseDown={(e) => e.preventDefault()}
             onClick={(e) => e.stopPropagation()}
             style={{ top: menu.top, left: menu.left, width: MENU_WIDTH }}
-            className="fixed z-[70] max-h-[min(372px,calc(100dvh-24px))] overflow-y-auto rounded-[12px] border border-[var(--line-strong)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-float)]"
+            className="weft-popover fixed z-[var(--z-popover)] max-h-[min(480px,calc(100dvh-24px))] overflow-y-auto rounded-[var(--radius-card)] p-1.5"
           >
             {mobile && (
               <button type="button" role="menuitem" data-testid={`md-block-insert-${index}`}
                 onClick={() => run({ type: 'insert' })} className={itemClass}>
-                <Plus className="h-3.5 w-3.5 shrink-0" />
+                <Plus size={16} />
                 {t('mdx.gutter.insert')}
               </button>
             )}
             {!pinned && (
               <>
-                <div className="px-2 pt-1 pb-0.5 text-[10px] font-semibold tracking-wide text-[var(--ink-3)]">
+                <div className="px-2 pt-1 pb-0.5 text-[12px] leading-5 text-[var(--ink-3)]">
                   {t('mdx.gutter.turnInto')}
                 </div>
                 {TURN_INTO.map(({ kind, label, m20Label, icon: Icon }) => (
@@ -269,7 +277,7 @@ export function LiveBlockGutter({
                     onClick={() => run({ type: 'convert', kind })}
                     className={itemClass}
                   >
-                    <Icon className="h-3.5 w-3.5 shrink-0" />
+                    <Icon size={16} />
                     <span className="truncate">{m20Label ? mt(m20Label) : t(label!)}</span>
                   </button>
                 ))}
@@ -282,7 +290,7 @@ export function LiveBlockGutter({
                   onClick={() => run({ type: 'move', delta: -1 })}
                   className={itemClass}
                 >
-                  <ArrowUp className="h-3.5 w-3.5 shrink-0" />
+                  <ArrowUp size={16} />
                   <span>{t('mdx.gutter.moveUp')}</span>
                 </button>
                 <button
@@ -293,7 +301,7 @@ export function LiveBlockGutter({
                   onClick={() => run({ type: 'move', delta: 1 })}
                   className={itemClass}
                 >
-                  <ArrowDown className="h-3.5 w-3.5 shrink-0" />
+                  <ArrowDown size={16} />
                   <span>{t('mdx.gutter.moveDown')}</span>
                 </button>
                 <button
@@ -303,7 +311,7 @@ export function LiveBlockGutter({
                   onClick={() => run({ type: 'copy' })}
                   className={itemClass}
                 >
-                  <Clipboard className="h-3.5 w-3.5 shrink-0" />
+                  <Clipboard size={16} />
                   <span>{t('common.copy')}</span>
                 </button>
                 <button
@@ -313,7 +321,7 @@ export function LiveBlockGutter({
                   onClick={() => run({ type: 'duplicate' })}
                   className={itemClass}
                 >
-                  <Copy className="h-3.5 w-3.5 shrink-0" />
+                  <Copy size={16} />
                   <span>{t('mdx.gutter.duplicate')}</span>
                 </button>
               </>
@@ -325,7 +333,7 @@ export function LiveBlockGutter({
               onClick={() => run({ type: 'delete' })}
               className={`${itemClass} hover:!text-[var(--danger)]`}
             >
-              <Trash2 className="h-3.5 w-3.5 shrink-0" />
+              <Trash2 size={16} />
               <span>{t('mdx.gutter.delete')}</span>
             </button>
           </div>,

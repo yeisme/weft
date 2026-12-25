@@ -2,6 +2,7 @@ import type { AssetDTO } from '../../../api/types.gen'
 import { labelFor } from '../../../formats/registry'
 import { extractDomain } from '../cardHelpers'
 import { formatDurationMs } from '../media/mediaKind'
+import { speaksForItself, type ObjectKind } from './objectKind'
 
 export type Fact = [value: string, label: string]
 
@@ -30,8 +31,17 @@ export function headFacts(asset: AssetDTO, zh: boolean): Fact[] {
   return (all[family] ?? []).flatMap(([value, cn, en]) => (value ? [[value, zh ? cn : en] as Fact] : []))
 }
 
-/** One line under the thing: the camera or the format, then the same numbers. */
-export function labelFacts(asset: AssetDTO, zh: boolean): string {
+/** The day it was added. The year only when it is not this one. */
+export function addedOn(asset: AssetDTO, zh: boolean): string {
+  const day = new Date(asset.created_at)
+  if (Number.isNaN(day.getTime())) return ''
+  const year = day.getFullYear() === new Date().getFullYear() ? undefined : 'numeric'
+  return day.toLocaleDateString(zh ? 'zh-CN' : 'en-US', { year, month: zh ? 'long' : 'short', day: 'numeric' })
+}
+
+/** One line under a tile: the camera or the format, then the same numbers. A tile that already says it in words gets its day. */
+export function labelFacts(asset: AssetDTO, zh: boolean, kind?: ObjectKind): string {
+  if (kind && speaksForItself(kind)) return addedOn(asset, zh)
   if (asset.source_url) return extractDomain(asset.source_url, asset.source_label)
   const b = asset.blob
   const head = headFacts(asset, zh)

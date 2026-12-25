@@ -50,7 +50,6 @@ export interface ProjectEditorProps {
   onCreatingChange: (next: boolean) => void
   onSelectProject: (projectId: string) => void
   onCreateProject: (title: string, summary: string) => Promise<void>
-  onOpenQuickCreate: () => void
   onUpdated: () => void
   onDelete: () => void
 }
@@ -313,7 +312,6 @@ export function ProjectEditor(props: ProjectEditorProps) {
             summary={draft.summary}
             readOnly={readOnly}
             summaryOpen={summaryOpen}
-            onSummaryOpenChange={setSummaryOpen}
             onTitleChange={draft.setTitle}
             onSummaryChange={draft.setSummary}
             onDocFrontmatter={setDocFrontmatter}

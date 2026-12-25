@@ -14,7 +14,6 @@ import {
   splitEntityText,
   type AttachedEntity,
 } from './agentEntities'
-import { COMPOSER_CHIP_CLASS } from './ComposerControls'
 import { ComposerInlineMirror, hasInlineHighlights } from './ComposerInlineMirror'
 import { ContextBudgetMeter } from './ContextBudgetMeter'
 import {
@@ -80,7 +79,7 @@ export function EntityPill({ entity, onRemove }: { entity: AttachedEntity; onRem
       ref={pillRef}
       data-entity-kind={entity.entityType || entity.mediaKind || entity.kind}
       data-testid={`entity-pill-${entity.entityType ?? entity.kind}-${entity.id}`}
-      className={`${COMPOSER_CHIP_CLASS} max-w-[200px] pl-1.5 align-middle ${onRemove ? 'pr-1' : 'pr-2'}`}
+      className={`weft-context-chip inline-flex shrink-0 items-center gap-1 text-[13px] max-w-[240px] pl-1.5 align-middle ${onRemove ? 'pr-1' : 'pr-2'}`}
     >
       <button
         type="button"

@@ -10,8 +10,8 @@ interface Hold { id: string; off: number }
 const STEP = 160
 const OVERSCAN = 700
 /** Room taken by the bars that float over the wall. */
-const ABOVE = 110
-const BELOW = 110
+const ABOVE = 20
+const BELOW = 130
 
 export interface WallOptions {
   /** Lays the objects out for a width. */

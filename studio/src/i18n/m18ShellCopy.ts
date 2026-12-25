@@ -27,6 +27,9 @@ const en = {
   // Left rail & Pinned spaces (#03)
   pinnedSpacesLabel: 'Pinned spaces',
   showAllItems: 'Show all {count} items',
+  railMore: 'More',
+  settings: 'Appearance and language',
+  language: 'Language',
   showFewerItems: 'Show fewer',
   expandSection: 'Expand {section}',
   collapseSection: 'Collapse {section}',
@@ -100,6 +103,9 @@ const zhCN: Record<M18ShellKey, string> = {
   // Left rail & Pinned spaces (#03)
   pinnedSpacesLabel: '常用空间',
   showAllItems: '显示全部 {count} 项',
+  railMore: '更多',
+  settings: '外观与语言',
+  language: '语言',
   showFewerItems: '收起部分',
   expandSection: '展开{section}',
   collapseSection: '收起{section}',

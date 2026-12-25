@@ -1,7 +1,6 @@
 import { useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import { ChevronDown, ChevronRight, Folder, FolderOpen, Plus } from 'lucide-react'
 import type { CollectionDTO } from '../api/types.gen'
-import { FolderPocket } from '../components/tactile/FolderPocket'
 import { useI18n } from '../i18n'
 import { useShellT } from '../i18n/m18ShellCopy'
 import {
@@ -11,8 +10,6 @@ import {
   markInternalDragEnd,
   markInternalDragStart,
 } from '../features/vault/dragPayload'
-import { extractFolderPreviewIds } from '../features/vault/FanningFolderCard'
-import { useNextLook } from '../look/nextLook'
 import {
   buildFolderTree,
   canReparentFolder,
@@ -71,7 +68,6 @@ export function LeftRailFolderTree({
 }: LeftRailFolderTreeProps) {
   const { t } = useI18n()
   const st = useShellT()
-  const next = useNextLook()
   const [expanded, setExpanded] = useState<Record<string, boolean>>(loadExpandedIds)
   const [dropTargetId, setDropTargetId] = useState<string | null>(null)
   const [draggingFolderId, setDraggingFolderId] = useState<string | null>(null)
@@ -116,10 +112,10 @@ export function LeftRailFolderTree({
     const open = isExpanded(folder.id)
     const active = isLibrary && activeFolderId === folder.id
     const dropActive = dropTargetId === folder.id
-    const indentPx = Math.min(depth, 5) * 14
+    const indentPx = Math.min(depth, 5) * 16
 
     return (
-      <div key={folder.id} className="space-y-0.5">
+      <div key={folder.id}>
         <div
           className="group relative flex items-center"
           style={{ paddingLeft: `${indentPx}px` }}
@@ -191,16 +187,15 @@ export function LeftRailFolderTree({
               }
               onFolderDrop(e, folder.id, folder.name)
             }}
-            className={`weft-rail-row flex h-[30px] min-w-0 flex-1 items-center justify-between gap-1.5 rounded-[var(--radius-control,10px)] border px-2 text-left text-[12px] cursor-pointer ${
-              dropActive
-                ? 'border-[var(--signal-border)] bg-[var(--signal-bg)] text-[var(--signal)] ring-1 ring-[var(--signal)]'
-                : active
-                  ? 'border-[var(--line)] bg-[var(--bg-surface)] font-medium text-[var(--ink)] shadow-[var(--shadow-card)]'
-                  : 'border-transparent text-[var(--ink-2)]'
-            }`}
+            className="weft-rail-row"
           >
-            <span className="flex min-w-0 items-center gap-1.5">
-              {hasChildren ? (
+            <span className="weft-rail-icon relative">
+              {active || (hasChildren && open) || dropActive ? <FolderOpen className="h-4 w-4" strokeWidth={1.75} /> : <Folder className="h-4 w-4" strokeWidth={1.75} />}
+              {folder.color && <i aria-hidden="true" className="weft-rail-dot" style={{ backgroundColor: folder.color }} />}
+            </span>
+            <span className="min-w-0 flex-1 truncate">{folder.name}</span>
+            <span className="flex shrink-0 items-center gap-1">
+              {hasChildren && (
                 <span
                   role="button"
                   tabIndex={-1}
@@ -210,27 +205,11 @@ export function LeftRailFolderTree({
                     e.stopPropagation()
                     toggleExpand(folder.id)
                   }}
-                  className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
+                  className="flex h-5 w-5 items-center justify-center rounded-[5px] text-[var(--ink-3)] hover:bg-[var(--bg-active)] hover:text-[var(--ink)]"
                 >
                   {open ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
                 </span>
-              ) : (
-                <span className="h-4 w-3 shrink-0" aria-hidden="true" />
               )}
-              {next ? <FolderPocket ids={extractFolderPreviewIds(folder)} color={folder.color} open={dropActive} /> : <span
-                className="shrink-0"
-                style={folder.color ? { color: folder.color } : undefined}
-              >
-                {active || (hasChildren && open) ? (
-                  <FolderOpen className="h-3.5 w-3.5" />
-                ) : (
-                  <Folder className="h-3.5 w-3.5" />
-                )}
-              </span>}
-              <span className="truncate">{folder.name}</span>
-            </span>
-
-            <span className="flex shrink-0 items-center gap-1">
               {!daemonReadonly && (
                 <span
                   role="button"
@@ -242,7 +221,7 @@ export function LeftRailFolderTree({
                     e.stopPropagation()
                     onCreateSubfolder(folder.id)
                   }}
-                  className="hidden h-4 w-4 items-center justify-center rounded-[4px] text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] group-hover:flex"
+                  className="hidden h-5 w-5 items-center justify-center rounded-[5px] text-[var(--ink-3)] hover:bg-[var(--bg-active)] hover:text-[var(--ink)] group-hover:flex"
                 >
                   <Plus className="h-3 w-3" />
                 </span>
@@ -257,25 +236,23 @@ export function LeftRailFolderTree({
                       })
                     : undefined
                 }
-                className={`shrink-0 rounded-full px-1.5 py-px font-mono text-[10px] tabular-nums ${
-                  active ? 'bg-[var(--bg-well)] text-[var(--ink-2)]' : 'text-[var(--ink-3)]'
-                }`}
+                className="weft-rail-count"
               >
-                {recursiveCount.toLocaleString()}
+                {recursiveCount > 0 && recursiveCount.toLocaleString()}
               </span>
             </span>
           </button>
         </div>
 
         {hasChildren && open && (
-          <div className="space-y-0.5">{children.map((child) => renderNode(child))}</div>
+          <div>{children.map((child) => renderNode(child))}</div>
         )}
       </div>
     )
   }
 
   return (
-    <div className="space-y-0.5">
+    <div>
       {draggingFolderId && canReparentFolder(folders, draggingFolderId, '') && (
         <div
           data-testid="left-rail-folder-root-drop"
@@ -308,7 +285,7 @@ export function LeftRailFolderTree({
         <button
           type="button"
           onClick={() => setShowAllRoots((v) => !v)}
-          className="w-full px-2 py-1 text-left text-[11px] text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
+          className="weft-rail-row weft-rail-extra"
         >
           {showAllRoots
             ? st('showFewerItems')

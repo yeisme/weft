@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 
-export type LeftRailSectionKey = 'workspace' | 'smart' | 'folders' | 'creator' | 'types'
+export type LeftRailSectionKey = 'smart' | 'folders' | 'creator' | 'more'
 
 interface PersistedSections {
   v: 1
@@ -10,12 +10,12 @@ interface PersistedSections {
 const STORAGE_KEY = 'weft-left-rail-sections:v1'
 
 const DEFAULT_OPEN: Record<LeftRailSectionKey, boolean> = {
-  workspace: true,
-  smart: true,
-  folders: true,
   creator: true,
-  types: false,
+  folders: true,
+  smart: true,
+  more: true,
 }
+const KEYS = Object.keys(DEFAULT_OPEN) as LeftRailSectionKey[]
 
 function loadInitialSections(): Record<LeftRailSectionKey, boolean> {
   try {
@@ -24,13 +24,7 @@ function loadInitialSections(): Record<LeftRailSectionKey, boolean> {
     if (!raw) return { ...DEFAULT_OPEN }
     const parsed = JSON.parse(raw) as Partial<PersistedSections>
     if (parsed?.v !== 1 || !parsed.open) return { ...DEFAULT_OPEN }
-    return {
-      workspace: typeof parsed.open.workspace === 'boolean' ? parsed.open.workspace : DEFAULT_OPEN.workspace,
-      smart: typeof parsed.open.smart === 'boolean' ? parsed.open.smart : DEFAULT_OPEN.smart,
-      folders: typeof parsed.open.folders === 'boolean' ? parsed.open.folders : DEFAULT_OPEN.folders,
-      creator: typeof parsed.open.creator === 'boolean' ? parsed.open.creator : DEFAULT_OPEN.creator,
-      types: typeof parsed.open.types === 'boolean' ? parsed.open.types : DEFAULT_OPEN.types,
-    }
+    return Object.fromEntries(KEYS.map((key) => [key, typeof parsed.open?.[key] === 'boolean' ? parsed.open[key] : DEFAULT_OPEN[key]])) as Record<LeftRailSectionKey, boolean>
   } catch {
     return { ...DEFAULT_OPEN }
   }

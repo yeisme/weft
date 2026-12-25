@@ -9,7 +9,7 @@ import { useUIStore } from '../../../state/ui'
 import { attachDragStackGhost } from '../DragStackGhost'
 import { markInternalDragEnd, writeAssetDragPayload } from '../dragPayload'
 import { vars } from './objectMedia'
-import type { ObjectKind } from './objectKind'
+import { speaksForItself, type ObjectKind } from './objectKind'
 import { labelFacts } from './objectFacts'
 import { ObjectThing } from './ObjectThing'
 
@@ -39,8 +39,8 @@ export const ObjectTile = memo(function ObjectTile({
   const g = useGalleryT()
   const zh = useI18nStore((s) => s.locale) === 'zh-CN'
   const ghost = useRef<(() => void) | null>(null)
-  const playing = useAudioPlayerStore((s) => kind === 'sleeve' && s.playing && s.currentTrack()?.asset_id === asset.id)
-  const facts = labelFacts(asset, zh)
+  const playing = useAudioPlayerStore((s) => kind === 'audio' && s.playing && s.currentTrack()?.asset_id === asset.id)
+  const facts = labelFacts(asset, zh, kind)
 
   const dragStart = (e: DragEvent<HTMLDivElement>) => {
     if (e.target instanceof Element && e.target.closest('[data-weft-no-drag]')) return e.preventDefault()
@@ -100,7 +100,7 @@ export const ObjectTile = memo(function ObjectTile({
           <Ellipsis className="h-3.5 w-3.5" />
         </button>
       </div>
-      <p className="obj-label" aria-hidden="true"><b>{asset.title || asset.id}</b><span>{facts}</span></p>
+      <p className="obj-label" aria-hidden="true">{!speaksForItself(kind) && <b>{asset.title || asset.id}</b>}<span>{facts}</span></p>
     </div>
   )
 })

@@ -15,7 +15,7 @@ export interface VaultOverviewPanelProps {
 }
 
 const KIND_ORDER = ['image', 'document', 'audio', 'video', 'interactive'] as const
-const sectionTitle = 'mb-2.5 text-[12px] font-semibold text-[var(--ink)]'
+const sectionTitle = 'mb-2 text-[12px] leading-[18px] font-semibold text-[var(--ink-3)]'
 
 export function VaultOverviewPanel({ onFilterByTag, onFilterByColor, onFilterByKind }: VaultOverviewPanelProps) {
   const st = useShellT()
@@ -57,12 +57,12 @@ export function VaultOverviewPanel({ onFilterByTag, onFilterByColor, onFilterByK
   return (
     <div
       data-testid="vault-overview-panel"
-      className="@container flex h-full flex-col gap-5 overflow-y-auto p-3 text-xs text-[var(--ink)]"
+      className="@container flex h-full flex-col gap-6 overflow-y-auto px-5 pt-3 pb-5 text-[13px] text-[var(--ink)]"
     >
-      <div className="at-card at-bound at-stack flex shrink-0 flex-col gap-4 py-4 pr-4">
+      <div className="flex shrink-0 flex-col gap-6">
         <header className="flex flex-wrap items-baseline justify-between gap-2">
           <h3 className="at-title">{t('folder.allAssetsRoot')}</h3>
-          <span className="font-mono text-[13px] tabular-nums text-[var(--ink-2)]">
+          <span className="text-[13px] tabular-nums text-[var(--ink-2)]">
             {unavailable ? st('overviewUnavailable') : st('overviewCount', { count: facets.total.toLocaleString() })}
           </span>
         </header>
@@ -89,7 +89,7 @@ export function VaultOverviewPanel({ onFilterByTag, onFilterByColor, onFilterByK
             {mix.length > 0 && (
               <section>
                 <h4 className={sectionTitle}>{st('overviewTypes')}</h4>
-                <div className="mb-2 flex h-2.5 gap-0.5 overflow-hidden rounded-sm bg-[var(--bg-well)]" aria-hidden="true">
+                <div className="mb-2 flex h-2 gap-0.5 overflow-hidden rounded-full bg-[var(--bg-well)]" aria-hidden="true">
                   {mix.map(({ kind, count, color }) => (
                     <span key={kind} className="min-w-px" style={{ flex: count, backgroundColor: color }} />
                   ))}
@@ -102,13 +102,13 @@ export function VaultOverviewPanel({ onFilterByTag, onFilterByColor, onFilterByK
                       aria-label={`${labels[kind]} · ${st('overviewCount', { count: count.toLocaleString() })} · ${share(count)}`}
                       disabled={!onFilterByKind}
                       onClick={() => onFilterByKind?.(kind)}
-                      className="group -mx-1 flex min-h-8 items-center gap-2 rounded-md px-1 text-[var(--ink-2)] enabled:cursor-pointer enabled:hover:bg-[var(--bg-hover)] enabled:hover:text-[var(--ink)]"
+                      className="group -mx-2 flex min-h-9 items-center gap-2.5 rounded-lg px-2 text-[var(--ink)] enabled:cursor-pointer enabled:hover:bg-[var(--bg-hover)] enabled:hover:text-[var(--ink)]"
                     >
-                      <span className="size-2 rounded-sm" style={{ backgroundColor: color }} />
+                      <span className="size-2 rounded-full" style={{ backgroundColor: color }} />
                       {labels[kind]}
                       {onFilterByKind && <ArrowUpRight aria-hidden className="size-3 text-[var(--signal)] opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />}
-                      <span className="ml-auto font-mono tabular-nums text-[var(--ink)]">{count.toLocaleString()}</span>
-                      <span className="w-10 text-right font-mono text-[11px] tabular-nums text-[var(--ink-3)]">
+                      <span className="ml-auto tabular-nums text-[var(--ink)]">{count.toLocaleString()}</span>
+                      <span className="w-10 text-right text-[12px] tabular-nums text-[var(--ink-3)]">
                         {share(count)}
                       </span>
                     </button>
@@ -118,9 +118,9 @@ export function VaultOverviewPanel({ onFilterByTag, onFilterByColor, onFilterByK
             )}
 
             {colors.length > 0 && (
-              <section className="border-t border-[var(--line)] pt-4">
+              <section>
                 <h4 className={sectionTitle}>{st('overviewSpectrum')}</h4>
-                <div className="grid grid-cols-[repeat(auto-fit,minmax(24px,1fr))] gap-1">
+                <div className="flex flex-wrap gap-2">
                   {colors.map(hex => (
                     <button
                       key={hex}
@@ -128,7 +128,7 @@ export function VaultOverviewPanel({ onFilterByTag, onFilterByColor, onFilterByK
                       aria-label={hex}
                       title={hex}
                       onClick={() => onFilterByColor(hex)}
-                      className="h-9 cursor-pointer rounded border border-[var(--line)] hover:outline-2 hover:outline-offset-1 hover:outline-[var(--ink)]"
+                      className="weft-swatch"
                       style={{ backgroundColor: hex }}
                     />
                   ))}
@@ -137,7 +137,7 @@ export function VaultOverviewPanel({ onFilterByTag, onFilterByColor, onFilterByK
             )}
 
             {topTags.length > 0 && (
-              <section className="border-t border-[var(--line)] pt-4">
+              <section>
                 <h4 className={sectionTitle}>{st('overviewTopTags')}</h4>
                 <div className="flex flex-wrap gap-1.5">
                   {topTags.map(tag => {
@@ -149,10 +149,10 @@ export function VaultOverviewPanel({ onFilterByTag, onFilterByColor, onFilterByK
                         title={clean}
                         aria-label={`#${clean} · ${st('overviewCount', { count: tag.count.toLocaleString() })}`}
                         onClick={() => onFilterByTag(clean)}
-                        className="inline-flex min-h-7 max-w-full cursor-pointer items-center gap-2 rounded-[var(--radius-chip,6px)] bg-[var(--bg-well)] px-2 text-[var(--ink-2)] hover:bg-[var(--signal-bg)] hover:text-[var(--signal)]"
+                        className="weft-chip max-w-full"
                       >
                         <span className="truncate">#{clean}</span>
-                        <span className="font-mono text-[11px] tabular-nums text-[var(--ink-3)]">{tag.count}</span>
+                        <span className="text-[12px] tabular-nums text-[var(--ink-3)]">{tag.count}</span>
                       </button>
                     )
                   })}
@@ -170,11 +170,11 @@ export function VaultOverviewPanel({ onFilterByTag, onFilterByColor, onFilterByK
         <button
           type="button"
           onClick={() => openCaptureModal('local')}
-          className="at-well mt-auto flex min-h-12 shrink-0 cursor-pointer flex-wrap items-center gap-2 rounded-[var(--radius-control,10px)] border border-dashed border-[var(--line-control)] px-3 py-2 text-left hover:border-[var(--signal)] hover:bg-[var(--signal-bg)]"
+          className="mt-auto flex min-h-12 shrink-0 cursor-pointer flex-wrap items-center gap-2.5 rounded-[var(--radius-card)] border border-dashed border-[var(--line-control)] px-4 py-2 text-left text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
         >
-          <Upload className="size-4 text-[var(--signal)]" />
+          <Upload className="size-4" />
           <span className="font-medium">{st('overviewDropHint')}</span>
-          <span className="ml-auto text-[11px] text-[var(--ink-3)]">{st('overviewDropShortcut')}</span>
+          <span className="ml-auto text-[12px] text-[var(--ink-3)]">{st('overviewDropShortcut')}</span>
         </button>
       )}
     </div>

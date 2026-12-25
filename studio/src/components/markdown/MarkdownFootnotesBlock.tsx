@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, CornerUpLeft, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { CornerUpLeft, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { useI18n } from '../../i18n'
 import { useM20EditorT } from '../../i18n/m20EditorCopy'
 
@@ -116,12 +116,10 @@ export function MarkdownFootnotesBlock({
       data-testid="md-footnotes-block"
       data-md-interactive={editable ? 'true' : undefined}
       onClick={editable ? (e) => e.stopPropagation() : undefined}
-      className="mt-5 border-t border-[var(--line)] pt-3 text-[12px] text-[var(--ink-2)]"
+      className="weft-footnotes"
     >
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
-          {mt('footnotes.title')}
-        </span>
+      <div className="flex min-h-8 items-center justify-between gap-2">
+        <span className="font-medium text-[var(--ink-3)]">{mt('footnotes.title')}</span>
         {editable && onAddFootnote && (
           <button
             type="button"
@@ -130,15 +128,14 @@ export function MarkdownFootnotesBlock({
               e.stopPropagation()
               openAdd()
             }}
-            className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--ink-2)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--ink)] cursor-pointer"
+            className="weft-tool weft-footnote-tool !h-[28px] !px-2.5"
           >
-            <Plus className="h-3 w-3" />
-            <span>{isZh ? '添加脚注' : 'Add footnote'}</span>
+            <Plus size={14} />{isZh ? '添加脚注' : 'Add footnote'}
           </button>
         )}
       </div>
 
-      <ol className="space-y-1.5 pl-4">
+      <ol className="!my-0 !list-none !pl-0">
         {items.map((item, idx) => {
           const isEditing = editable && editingIdx === idx
           return (
@@ -146,7 +143,7 @@ export function MarkdownFootnotesBlock({
               key={`${item.id}-${idx}`}
               id={`fn-${item.id}`}
               data-testid={`md-footnote-item-${item.id}`}
-              className="group/fn flex items-baseline gap-2 rounded-[6px] px-1.5 py-0.5 leading-relaxed transition-colors hover:bg-[var(--bg-hover)]/60"
+              className="flex items-baseline gap-2.5 !m-0 !p-0"
             >
               {isEditing ? (
                 <div className="flex flex-1 flex-wrap items-center gap-1.5 py-0.5">
@@ -165,7 +162,7 @@ export function MarkdownFootnotesBlock({
                         setEditingIdx(null)
                       }
                     }}
-                    className="h-6 w-16 rounded-[5px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] px-1.5 font-mono text-[11px] text-[var(--signal)] focus:border-[var(--signal)]"
+                    className="weft-field h-8 w-16 rounded-[8px] px-2.5 text-[13px]"
                   />
                   <input
                     type="text"
@@ -183,40 +180,38 @@ export function MarkdownFootnotesBlock({
                         setEditingIdx(null)
                       }
                     }}
-                    className="h-6 min-w-[160px] flex-1 rounded-[5px] border border-[var(--line-strong)] bg-[var(--bg-canvas)] px-2 text-[12px] text-[var(--ink)] focus:border-[var(--signal)]"
+                    className="weft-field h-8 min-w-[160px] flex-1 rounded-[8px] px-2.5 text-[13px]"
                   />
                   <button
                     type="button"
                     data-testid={`md-footnote-save-${item.id}`}
                     aria-label={isZh ? '保存脚注' : 'Save footnote'}
                     onClick={() => commitEdit(idx, item)}
-                    className="inline-flex h-6 items-center gap-1 rounded-[5px] bg-[var(--accent)] px-2 text-[10.5px] font-medium text-[var(--accent-fg)] hover:opacity-90 cursor-pointer"
-                  >
-                    <Check className="h-3 w-3" />
-                    <span>{isZh ? '保存' : 'Save'}</span>
+                    className="at-ink inline-flex h-8 items-center rounded-full px-3.5 text-[13px] font-medium cursor-pointer"
+          >
+            {isZh ? '保存' : 'Save'}
                   </button>
                   <button
                     type="button"
                     data-testid={`md-footnote-cancel-${item.id}`}
                     aria-label={isZh ? '取消' : 'Cancel'}
                     onClick={() => setEditingIdx(null)}
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-                  >
-                    <X className="h-3 w-3" />
+                    className="weft-icon-btn"
+            data-size="sm"
+          >
+            <X size={14} />
                   </button>
                 </div>
               ) : (
                 <>
-                  <span className="shrink-0 font-mono text-[10px] font-semibold text-[var(--signal)]">
-                    [{item.id}]
-                  </span>
+                  <span className="shrink-0 tabular-nums text-[var(--signal)]">{item.id}</span>
                   <span
                     onClick={editable ? () => startEdit(idx, item) : undefined}
                     className={`min-w-0 flex-1 ${editable ? 'cursor-text' : ''}`}
                   >
                     {renderInline(item.text, `fn-${item.id}-${idx}`)}
                   </span>
-                  <div className="flex shrink-0 items-center gap-0.5">
+                  <div className="weft-footnote-tool flex shrink-0 items-center self-start">
                     {editable && onUpdateFootnote && (
                       <button
                         type="button"
@@ -224,10 +219,10 @@ export function MarkdownFootnotesBlock({
                         onClick={() => startEdit(idx, item)}
                         title={isZh ? '编辑脚注' : 'Edit footnote'}
                         aria-label={isZh ? `编辑脚注 ${item.id}` : `Edit footnote ${item.id}`}
-                        className="inline-flex items-center gap-0.5 rounded-[4px] px-1.5 py-0.5 text-[10px] text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+                        className="weft-icon-btn"
+                        data-size="sm"
                       >
-                        <Pencil className="h-2.5 w-2.5" />
-                        <span>{isZh ? '编辑' : 'Edit'}</span>
+                        <Pencil size={13} />
                       </button>
                     )}
                     {editable && onDeleteFootnote && (
@@ -237,9 +232,10 @@ export function MarkdownFootnotesBlock({
                         onClick={() => onDeleteFootnote(idx)}
                         title={isZh ? '删除脚注' : 'Delete footnote'}
                         aria-label={isZh ? `删除脚注 ${item.id}` : `Delete footnote ${item.id}`}
-                        className="inline-flex items-center rounded-[4px] p-1 text-[var(--ink-3)] transition-colors hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] cursor-pointer"
+                        className="weft-icon-btn"
+                        data-size="sm"
                       >
-                        <Trash2 className="h-3 w-3" />
+                        <Trash2 size={13} />
                       </button>
                     )}
                     <button
@@ -248,9 +244,10 @@ export function MarkdownFootnotesBlock({
                       onClick={() => jumpBack(item.id)}
                       title={mt('footnotes.backToRef')}
                       aria-label={mt('footnotes.backToRef')}
-                      className="inline-flex shrink-0 items-center rounded-[4px] p-1 text-[var(--ink-3)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+                      className="weft-icon-btn"
+                      data-size="sm"
                     >
-                      <CornerUpLeft className="h-3 w-3" />
+                      <CornerUpLeft size={13} />
                     </button>
                   </div>
                 </>
@@ -263,7 +260,7 @@ export function MarkdownFootnotesBlock({
       {editable && adding && (
         <div
           data-testid="md-footnote-add-form"
-          className="mt-2 flex flex-wrap items-center gap-1.5 rounded-[8px] border border-[var(--line)] bg-[var(--bg-surface)] p-2"
+          className="mt-1 flex flex-wrap items-center gap-1.5"
         >
           <input
             type="text"
@@ -281,7 +278,7 @@ export function MarkdownFootnotesBlock({
                 setAdding(false)
               }
             }}
-            className="h-6 w-16 rounded-[5px] border border-[var(--line)] bg-[var(--bg-canvas)] px-1.5 font-mono text-[11px] text-[var(--signal)] focus:border-[var(--signal)]"
+            className="weft-field h-8 w-16 rounded-[8px] px-2.5 text-[13px]"
           />
           <input
             type="text"
@@ -300,25 +297,25 @@ export function MarkdownFootnotesBlock({
                 setAdding(false)
               }
             }}
-            className="h-6 min-w-[160px] flex-1 rounded-[5px] border border-[var(--line)] bg-[var(--bg-canvas)] px-2 text-[12px] text-[var(--ink)] focus:border-[var(--signal)]"
+            className="weft-field h-8 min-w-[160px] flex-1 rounded-[8px] px-2.5 text-[13px]"
           />
           <button
             type="button"
             data-testid="md-footnote-add-save"
             onClick={commitAdd}
-            className="inline-flex h-6 items-center gap-1 rounded-[5px] bg-[var(--accent)] px-2 text-[10.5px] font-medium text-[var(--accent-fg)] hover:opacity-90 cursor-pointer"
+            className="at-ink inline-flex h-8 items-center rounded-full px-3.5 text-[13px] font-medium cursor-pointer"
           >
-            <Check className="h-3 w-3" />
-            <span>{isZh ? '添加' : 'Add'}</span>
+            {isZh ? '添加' : 'Add'}
           </button>
           <button
             type="button"
             data-testid="md-footnote-add-cancel"
             onClick={() => setAdding(false)}
             aria-label={isZh ? '取消' : 'Cancel'}
-            className="inline-flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+            className="weft-icon-btn"
+            data-size="sm"
           >
-            <X className="h-3 w-3" />
+            <X size={14} />
           </button>
         </div>
       )}

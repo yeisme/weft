@@ -277,6 +277,7 @@ export interface MediaCapResponse {
 export interface VaultFacetsResponse {
   total: number
   untagged_count: number
+  unfiled_count?: number
   by_stage: Record<string, number>
   by_media_kind: Record<string, number>
   by_source_type: Record<string, number>

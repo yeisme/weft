@@ -31,7 +31,7 @@ export function ObjectStand({ asset, onOpen }: { asset: AssetDTO; onOpen?: () =>
   }, [])
   const kind = objectKind(asset)
   const ratio = objectRatio(asset, kind)
-  const height = Math.min(178, (width - 56) / ratio)
+  const height = Math.min(260, width / ratio)
   return (
     <div ref={stand} className="insp-stand">
       <div className="obj" data-object={kind} style={{ ...vars({ '--h': `${height}px` }), width: height * ratio }}>

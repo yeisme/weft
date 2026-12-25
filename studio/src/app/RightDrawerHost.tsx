@@ -75,6 +75,7 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const agentStreaming = useUIStore((s) => s.agentStreaming)
   const setInspectorTab = useUIStore((s) => s.setInspectorTab)
+  const dockAgent = useUIStore((s) => s.dockAgent)
   const setRightDrawerMode = useUIStore((s) => s.setRightDrawerMode)
   const setRightDrawerWidth = useUIStore((s) => s.setRightDrawerWidth)
   const setSelectedAssetId = useUIStore((s) => s.setSelectedAssetId)
@@ -197,7 +198,7 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
       data-overlay={overlay || undefined}
       data-resizing={resizing ? 'true' : undefined}
       style={drawerWidthStyle}
-      className={`weft-stage at-sheet ${
+      className={`${
         overlay
           ? `fixed inset-y-0 right-0 ${quickLookInspecting ? 'z-[calc(var(--z-lightbox-stage)_+_1)]' : 'z-40'} shadow-[var(--shadow-float)]`
           : 'relative'
@@ -242,19 +243,20 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
       <div
         data-testid="right-drawer-header"
         data-pinned="true"
-        className={`weft-header relative z-10 flex h-[44px] max-md:h-14 shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] ${
+        className={`weft-header relative z-10 flex h-[52px] max-md:h-14 shrink-0 items-center justify-between gap-2 ${
           !isMobile ? 'weft-titlebar-drag' : ''
         } ${
           !isMobile && platform.isDesktopWinOrLinux
             ? 'pl-2.5 pr-[max(var(--mygo-titlebar-inset-right,var(--mygo-titlebar-right,138px)),138px)]'
-            : 'px-2.5'
+            : 'px-3'
         }`}
       >
         <div className="flex min-w-0 items-center gap-1">
           <SegmentedPill
             value={detailsIsPanel ? inspectorTab : 'ai'}
             onChange={tab => {
-              if (tab === 'details') useUIStore.setState({ agentLocked: false })
+              if (tab === 'ai') return dockAgent(true)
+              useUIStore.setState({ agentLocked: false })
               setInspectorTab(tab)
             }}
             options={detailsIsPanel ? tabOptions : tabOptions.slice(1)}
@@ -270,9 +272,9 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
               data-testid="right-drawer-collapse-btn"
               aria-label={collapseLabel}
               onClick={() => setRightDrawerMode('collapsed')}
-              className="flex h-7 w-7 max-md:h-11 max-md:w-11 shrink-0 items-center justify-center rounded-[var(--radius-control-sm,8px)] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
+              className="weft-icon-btn"
             >
-              <PanelRightClose size={14} />
+              <PanelRightClose size={16} strokeWidth={1.75} />
             </button>
           </Tooltip>
         </div>

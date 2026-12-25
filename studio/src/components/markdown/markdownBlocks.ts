@@ -1,4 +1,5 @@
 // Zero-dependency pure-TS magazine-grade GFM & dynamic block parser
+import { readList, type MdListItem } from './listSyntax'
 import { matchDisplayMath, startsDisplayMath } from './mathSyntax'
 import { isMdxUiRootLine } from './mdxGenerativeUi'
 import { sourceAt, isUiLanguage } from './uiSource'
@@ -7,6 +8,7 @@ import { parseAlertMarker, slugifyHeading, type AlertKind } from './markdownToke
 import { findFrontmatterEnd, HIDDEN_FRONTMATTER_KEYS, listFrontmatterEntries } from './yamlFrontmatter'
 
 export { HIDDEN_FRONTMATTER_KEYS }
+export type { MdListItem }
 
 export interface FrontmatterEntry {
   key: string
@@ -15,11 +17,8 @@ export interface FrontmatterEntry {
 
 export type CalloutKind = 'note' | 'tip' | 'warn'
 
-export interface MdListItem {
-  text: string
-  checked?: boolean
-  lineIndex: number
-}
+/** How a table column is set, when its source says so. */
+export type MdAlign = 'left' | 'center' | 'right' | undefined
 
 export type MdBlock =
   | { type: 'frontmatter'; entries: FrontmatterEntry[] }
@@ -41,7 +40,7 @@ export type MdBlock =
   | { type: 'callout'; kind: CalloutKind; title?: string; body: string }
   | { type: 'details'; summary: string; body: string }
   | { type: 'asset_card'; assetId: string; label?: string }
-  | { type: 'table'; headers: string[]; rows: string[][] }
+  | { type: 'table'; headers: string[]; rows: string[][]; aligns?: MdAlign[] }
   | { type: 'list'; ordered: boolean; start?: number; items: MdListItem[] }
   | { type: 'toc' }
   | { type: 'footnotes'; items: Array<{ id: string; text: string }> }
@@ -60,7 +59,7 @@ const STANDALONE_ASSET_RE = /^weft:\/\/asset\/([a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+
 const STANDALONE_READABLE_ASSET_RE =
   /^@\[([^\]]+)\]\(weft:\/\/asset\/([a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*)\)$/
 const CALLOUT_START_RE = /^:::(note|tip|warn|warning)(?:\s+(.*))?$/i
-const DETAILS_OPEN_RE = /^<details(?:\s+open)?\s*>$/i
+const DETAILS_OPEN_RE = /^<details(?:\s+open)?\s*>(?:\s*<summary>.*)?$/i
 const TOC_MARKER_RE = /^\[(?:\[toc\]|toc)\]$/i
 const FOOTNOTE_DEF_RE = /^\[\^([a-zA-Z0-9_-]+)\]:\s*(.+)$/
 
@@ -266,13 +265,17 @@ export function parseMarkdownBlocks(markdown: string, lineOffset = 0): MdBlock[]
     // GFM Table
     if (trimmed.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
       const headers = splitTableRow(line)
+      const aligns = splitTableRow(lines[i + 1]).map((cell): MdAlign => {
+        const [left, right] = [cell.trim().startsWith(':'), cell.trim().endsWith(':')]
+        return left && right ? 'center' : right ? 'right' : left ? 'left' : undefined
+      })
       i += 2
       const rows: string[][] = []
       while (i < lines.length && lines[i].trim() && lines[i].includes('|')) {
         rows.push(splitTableRow(lines[i]))
         i += 1
       }
-      blocks.push({ type: 'table', headers, rows })
+      blocks.push({ type: 'table', headers, rows, ...(aligns.some(Boolean) ? { aligns } : {}) })
       continue
     }
 
@@ -299,40 +302,12 @@ export function parseMarkdownBlocks(markdown: string, lineOffset = 0): MdBlock[]
       continue
     }
 
-    // Unordered or task list (preserves original 0-based lineIndex)
-    if (/^[-*+]\s+/.test(trimmed)) {
-      const items: MdListItem[] = []
-      while (i < lines.length && /^[-*+]\s+/.test(lines[i].trim())) {
-        const body = lines[i].trim().replace(/^[-*+]\s+/, '')
-        const task = /^\[(x|X| )\](?:\s+(.*))?$/.exec(body)
-        if (task) {
-          items.push({
-            text: task[2] ?? '',
-            checked: task[1].toLowerCase() === 'x',
-            lineIndex: lineOffset + i,
-          })
-        } else {
-          items.push({ text: body, lineIndex: lineOffset + i })
-        }
-        i += 1
-      }
-      blocks.push({ type: 'list', ordered: false, items })
-      continue
-    }
-
-    // Ordered list
-    if (/^\d+\.\s+/.test(trimmed)) {
-      const startMatch = /^(\d+)\.\s+/.exec(trimmed)
-      const start = startMatch ? Number.parseInt(startMatch[1], 10) : 1
-      const items: MdListItem[] = []
-      while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
-        items.push({
-          text: lines[i].trim().replace(/^\d+\.\s+/, ''),
-          lineIndex: lineOffset + i,
-        })
-        i += 1
-      }
-      blocks.push({ type: 'list', ordered: true, start: Number.isFinite(start) ? start : 1, items })
+    // List: bullets, tasks (they keep their original 0-based lineIndex) or numbers, with what is set in under them
+    const list = readList(lines, i, lineOffset)
+    if (list) {
+      const { end, ...rest } = list
+      blocks.push({ type: 'list', ...rest })
+      i = end
       continue
     }
 

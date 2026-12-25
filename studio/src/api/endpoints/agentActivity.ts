@@ -1,5 +1,5 @@
 import { encodePathSegment, request } from '../client'
-import type { AgentSessionDTO } from './acp'
+import type { AgentSessionDTO, PromptAgentSessionRequest, PromptAgentSessionResponse } from './acp'
 import type { AgentUsage } from './researchRuns'
 
 const BASE = '/api/v1/agent'
@@ -56,6 +56,11 @@ export function editQueuedTurn(sessionId: string, turnId: string, prompt: string
 
 export function removeQueuedTurn(sessionId: string, turnId: string): Promise<AgentQueue> {
   return request(`${session(sessionId)}/queue/${encodePathSegment(turnId)}`, { method: 'DELETE' })
+}
+
+/** Stops the turn that runs and answers this message instead. What was written so far stays. */
+export function redirectAgentSession(sessionId: string, body: PromptAgentSessionRequest): Promise<PromptAgentSessionResponse> {
+  return request(`${session(sessionId)}:redirect`, { method: 'POST', body })
 }
 
 /** After a restart nothing that waited runs by itself. */

@@ -339,6 +339,7 @@ export interface ComposerPopoverConfig {
   targetRef: RefObject<HTMLElement | null>
   reopenSourceRef?: RefObject<HTMLElement | null>
   anchorRef?: RefObject<HTMLElement | null>
+  slot?: HTMLElement | null
   value: string
   entities: AttachedEntity[]
   caretPos?: number
@@ -356,7 +357,8 @@ export interface ComposerPopoverConfig {
 export function useComposerTriggerGate({
   targetRef, reopenSourceRef, value, entities, caretPos, onCaret, disabled, reopenKey, onOpenChange,
 }: ComposerPopoverConfig) {
-  const [dismissed, setDismissed] = useState<{ value: string; reopenKey?: number } | null>(null)
+  // Words that were there before anybody typed, like a kept draft, open nothing by themselves.
+  const [dismissed, setDismissed] = useState<{ value: string; reopenKey?: number } | null>(value ? { value, reopenKey } : null)
   if (dismissed && dismissed.value !== value) setDismissed(null)
   const trigger = useMemo(() => {
     if (disabled || (dismissed?.value === value && dismissed.reopenKey === reopenKey)) return null

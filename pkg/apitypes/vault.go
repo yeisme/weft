@@ -195,6 +195,7 @@ type AssetSummarizeResponse struct {
 type VaultFacetsResponse struct {
 	Total             int              `json:"total"`
 	UntaggedCount     int              `json:"untagged_count"`
+	UnfiledCount      int              `json:"unfiled_count"`
 	ByStage           map[string]int   `json:"by_stage"`
 	ByMediaKind       map[string]int   `json:"by_media_kind"`
 	BySourceType      map[string]int   `json:"by_source_type"`

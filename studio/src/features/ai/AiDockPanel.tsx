@@ -1,27 +1,24 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2, MessageSquare, Play, Sparkles } from 'lucide-react'
-import { acpQueryKeys, listAgentSessions } from '../../api/endpoints/acp'
+import { ChevronLeft, Loader2, Play, Sparkles } from 'lucide-react'
+import { acpQueryKeys, listAcpAgents } from '../../api/endpoints/acp'
 import { applySkillProposal, listSkills, runSkill } from '../../api/endpoints/ai'
 import { formatActionError } from '../../api/errorMessage'
 import { redoChange, undoChange } from '../../api/endpoints/changes'
 import { getAsset } from '../../api/endpoints/vault'
 import type { SkillRunDTO } from '../../api/types.gen'
-import { HeadlessTermIcon } from '../../components/icons/WeftIcons'
 import { WeftMarkdown } from '../../components/markdown/WeftMarkdown'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { CustomSelect } from '../../components/ui/CustomSelect'
 import { EmptyState } from '../../components/ui/EmptyState'
-import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { localizeSkillMeta, useI18n } from '../../i18n'
 import { useAgentT } from '../../i18n/m18AgentCopy'
 import { queryKeys } from '../../state/queryClient'
-import { useUIStore, type AiDockTab } from '../../state/ui'
+import { useUIStore } from '../../state/ui'
 import { useUndoStore } from '../../state/undoStore'
 import { AgentThreadView } from './AgentThreadView'
-import { AiDockJobsTab } from './AiDockJobsTab'
-import './agentDock.css'
+import { AgentActivity } from './layer/AgentActivity'
 import { ProposalBatchGroup } from './ProposalDiffCard'
 
 interface AiDockPanelProps {
@@ -49,7 +46,6 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
   const pushToast = useUIStore((s) => s.pushToast)
   const aiDockTab = useUIStore((s) => s.aiDockTab)
   const setAiDockTab = useUIStore((s) => s.setAiDockTab)
-  const setActiveSessionId = useUIStore((s) => s.setActiveSessionId)
 
   const [selectedSlug, setSelectedSlug] = useState('distill-sparks')
   const [prompt, setPrompt] = useState('')
@@ -71,46 +67,12 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
     staleTime: 30_000,
   })
 
-  const sessionsQuery = useQuery({
-    queryKey: acpQueryKeys.sessions,
-    queryFn: ({ signal }) => listAgentSessions({ limit: 20 }, signal),
-    staleTime: 10_000,
-    retry: false,
-  })
+  const agentsQuery = useQuery({ queryKey: acpQueryKeys.agents, queryFn: ({ signal }) => listAcpAgents(signal), staleTime: 20_000, retry: false })
 
   const skills = skillsQuery.data?.items ?? []
   const currentSkill = skills.find((s) => s.slug === selectedSlug) ?? skills[0]
   const activeSlug = currentSkill?.slug ?? selectedSlug
   const currentSkillMeta = currentSkill ? localizeSkillMeta(currentSkill, t) : null
-
-  const sessions = sessionsQuery.data?.items ?? []
-  const runningJobCount = sessions.filter((s) => s.status === 'running').length
-
-  const tabOptions = useMemo(
-    () =>
-      [
-        {
-          value: 'thread' as AiDockTab,
-          label: t('dock.tabThread'),
-          icon: <MessageSquare className="h-3 w-3" />,
-          testId: 'ai-dock-tab-thread',
-        },
-        {
-          value: 'skills' as AiDockTab,
-          label: t('dock.tabSkills'),
-          icon: <Sparkles className="h-3 w-3" />,
-          testId: 'ai-dock-tab-skills',
-        },
-        {
-          value: 'jobs' as AiDockTab,
-          label: t('dock.tabJobs'),
-          icon: <HeadlessTermIcon size={12} />,
-          count: runningJobCount > 0 ? runningJobCount : undefined,
-          testId: 'ai-dock-tab-jobs',
-        },
-      ] as const,
-    [runningJobCount, t],
-  )
 
   const handleRun = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -185,29 +147,20 @@ export function AiDockPanel({ activeQuery, selectedAssetId }: AiDockPanelProps) 
 
   return (
     <div data-testid="ai-dock-panel" className="weft-agent-dock flex h-full min-w-0 flex-col overflow-hidden text-xs">
-      <div className="flex shrink-0 items-center border-b border-[var(--line)] px-3 py-2">
-        <SegmentedPill
-          value={aiDockTab}
-          onChange={setAiDockTab}
-          options={tabOptions}
-          size="xs"
-          ariaLabel={t('inspector.ai')}
-        />
-      </div>
+      {aiDockTab !== 'thread' && (
+        <header className="agent-head">
+          <button type="button" className="weft-tool" data-testid="ai-dock-back" onClick={() => setAiDockTab('thread')}>
+            <ChevronLeft size={16} /><span>{aiDockTab === 'jobs' ? (locale === 'zh-CN' ? '在做和做过的事' : 'What is going on') : t('dock.tabSkills')}</span>
+          </button>
+        </header>
+      )}
 
       {aiDockTab === 'thread' ? (
         <div className="min-h-0 flex-1 overflow-hidden">
-          <AgentThreadView activeQuery={activeQuery} selectedAssetId={selectedAssetId} />
+          <AgentThreadView activeQuery={activeQuery} />
         </div>
       ) : aiDockTab === 'jobs' ? (
-        <AiDockJobsTab
-          sessions={sessions}
-          sessionsUnavailable={sessionsQuery.isError}
-          onRetrySessions={() => void sessionsQuery.refetch()}
-          daemonReadonly={daemonReadonly}
-          setActiveSessionId={setActiveSessionId}
-          setAiDockTab={setAiDockTab}
-        />
+        <AgentActivity agents={agentsQuery.data?.items ?? []} onOpen={() => setAiDockTab('thread')} />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {skillsQuery.isError && (

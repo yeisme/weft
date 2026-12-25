@@ -8,6 +8,8 @@ export type LibraryViewMode = 'justified' | 'grid' | 'deck' | 'list' | 'ledger' 
 export type CardScale = 'sm' | 'md' | 'lg'
 export type InspectorTab = 'details' | 'ai'
 export type RightDrawerMode = 'pinned' | 'collapsed'
+/** The conversation, or everything the Agents did and do. */
+export type AgentPanelView = 'thread' | 'activity'
 export type AiDockTab = 'thread' | 'skills' | 'jobs'
 export type CaptureTab = 'local' | 'url' | 'thought'
 export type AuthModalTab = 'login' | 'headless'
@@ -410,6 +412,12 @@ export interface UIState {
   toggleRightDrawerMode: () => void
   openAiDock: () => void
   revealAiDrawer: (tab?: AiDockTab) => void
+  /** What is unfolded above the Agent's box, over the page. */
+  agentPanel: AgentPanelView | null
+  /** The conversation lives in the right drawer instead. Remembered. */
+  agentDocked: boolean
+  setAgentPanel: (view: AgentPanelView | null) => void
+  dockAgent: (docked: boolean) => void
   setFloatingComposerOpen: (open: boolean) => void
   toggleFloatingComposer: () => void
   setAgentContextPrompt: (prompt: string | null) => void
@@ -457,6 +465,10 @@ export interface UIState {
 let toastSeq = 0
 const initialRightMode = loadInitialRightDrawerMode()
 
+const AGENT_DOCKED_KEY = 'weft-agent-docked'
+const AGENT_SESSION_KEY = 'weft-agent-session'
+const stored = (key: string): string | null => { try { return localStorage.getItem(key) } catch { return null } }
+
 export const useUIStore = create<UIState>((set, get) => ({
   stagedDispatch: null,
   dispatchingTaskId: null,
@@ -490,7 +502,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   agentContextPrompt: null,
   agentFocusNonce: 0,
   activeAgentId: loadInitialActiveAgentId(),
-  activeSessionId: null,
+  activeSessionId: stored(AGENT_SESSION_KEY),
   aiDockTab: 'thread',
   agentStreaming: false,
   filterStripOpen: false,
@@ -622,7 +634,25 @@ export const useUIStore = create<UIState>((set, get) => ({
       }
     }),
 
+  agentPanel: null,
+  agentDocked: stored(AGENT_DOCKED_KEY) === 'true',
+  setAgentPanel: (view) => set({ agentPanel: view }),
+  dockAgent: (docked) => {
+    safeSetStorage(AGENT_DOCKED_KEY, String(docked))
+    set({ agentDocked: docked })
+    if (docked) get().revealAiDrawer('thread')
+    else {
+      if (get().inspectorTab === 'ai') get().setRightDrawerMode('collapsed')
+      set({ agentPanel: 'thread', agentFocusNonce: get().agentFocusNonce + 1 })
+    }
+  },
+
+  // Every "open the conversation" in Studio comes through here.
   revealAiDrawer: (tab = 'thread') => {
+    if (tab === 'thread' && !get().agentDocked) {
+      set({ agentPanel: 'thread', aiDockTab: 'thread' })
+      return
+    }
     safeSetStorage(RIGHT_DRAWER_MODE_KEY, 'pinned')
     set({
       inspectorTab: 'ai',
@@ -652,7 +682,9 @@ export const useUIStore = create<UIState>((set, get) => ({
   },
 
   setActiveSessionId: (id) => {
-    if (id !== get().activeSessionId) set({ activeSessionId: id, agentStreaming: false })
+    if (id === get().activeSessionId) return
+    try { if (id) localStorage.setItem(AGENT_SESSION_KEY, id); else localStorage.removeItem(AGENT_SESSION_KEY) } catch { /* only this window remembers it then */ }
+    set({ activeSessionId: id, agentStreaming: false })
   },
   setAiDockTab: (tab) => set({ aiDockTab: tab }),
   setAgentStreaming: (streaming) => set({ agentStreaming: streaming }),

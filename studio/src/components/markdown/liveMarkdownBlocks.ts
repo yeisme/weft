@@ -1,5 +1,6 @@
 // Lossless source-preserving block splitter for Obsidian-style Live Preview editing
 import { useUndoStore, type UndoEntry } from '../../state/undoStore'
+import { listEnd } from './listSyntax'
 import { matchDisplayMath, startsDisplayMath } from './mathSyntax'
 import { isMdxUiRootLine } from './mdxGenerativeUi'
 import { sourceAt } from './uiSource'
@@ -16,7 +17,7 @@ const STANDALONE_ASSET_RE = /^weft:\/\/asset\/([a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+
 const STANDALONE_READABLE_ASSET_RE =
   /^@\[([^\]]+)\]\(weft:\/\/asset\/([a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*)\)$/
 const CALLOUT_START_RE = /^:::(note|tip|warn|warning)(?:\s+(.*))?$/i
-const DETAILS_OPEN_RE = /^<details(?:\s+open)?\s*>$/i
+const DETAILS_OPEN_RE = /^<details(?:\s+open)?\s*>(?:\s*<summary>.*)?$/i
 const TOC_MARKER_RE = /^\[(?:\[toc\]|toc)\]$/i
 const FOOTNOTE_DEF_RE = /^\[\^([a-zA-Z0-9_-]+)\]:(?:\s*(.*))$/
 
@@ -164,17 +165,11 @@ export function splitMarkdownIntoSourceBlocks(markdown: string): SourceBlock[] {
       continue
     }
 
-    // Unordered / checklist
-    if (/^[-*+]\s+/.test(trimmed)) {
-      while (i < lines.length && /^[-*+]\s+/.test(lines[i].trim())) i += 1
-      pushBlock(start, i - 1)
-      continue
-    }
-
-    // Ordered list
-    if (/^\d+\.\s+/.test(trimmed)) {
-      while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) i += 1
-      pushBlock(start, i - 1)
+    // A list with everything set in under it
+    const end = listEnd(lines, i)
+    if (end > i) {
+      pushBlock(start, end - 1)
+      i = end
       continue
     }
 
