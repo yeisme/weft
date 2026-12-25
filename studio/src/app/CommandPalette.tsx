@@ -5,7 +5,7 @@ import {
   AlertTriangle,
   Command,
   FileText,
-  FolderSearch,
+  Folder, FolderSearch,
   Hammer,
   Image as ImageIcon,
   Music,
@@ -175,6 +175,7 @@ export function CommandPalette() {
     if (kind === 'asset-doc') return <FileText className={cls} />
     if (kind === 'track') return <Music className={cls} />
     if (kind === 'project') return <Hammer className={cls} />
+    if (kind === 'folder') return <Folder className={cls} />
     if (kind === 'smart') return <FolderSearch className={cls} />
     if (kind === 'tag') return <Tag className={cls} />
     return <Command className={cls} />

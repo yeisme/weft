@@ -18,7 +18,8 @@ import {
   type InspectorTab,
 } from '../state/ui'
 import { AgentLockButton, AgentSelectionBar, InspectorOutlet, useInspectorHost } from './InspectorSelection'
-import { VaultOverviewPanel } from './VaultOverviewPanel'
+import { PlacePanel } from '../features/vault/place/PlacePanel'
+import { SelectionPanel } from '../features/vault/place/SelectionPanel'
 import { formatShortcutKeys, usePlatformInfo } from './platform'
 import { buildLibraryUrl, canOpenRightDetails, hasRightDetailsPanel, type LibraryUrlParams } from './router'
 import { useIsMobile } from './useIsMobile'
@@ -59,7 +60,7 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
   const { pathname } = useLocation()
   const isBuildRoute = pathname === '/build' || pathname.startsWith('/build/')
   const selection = useInspectorHost()?.selection
-  const contextual = pathname === '/tasks' || pathname === '/tags'
+  const contextual = pathname === '/tasks' || pathname === '/tags' || pathname === '/trash'
   // On the Library route the only page that registers a selection is Quick Look, which hands its
   // region-aware inspector to the Details tab so the drawer stays the one global sidebar beside it.
   const quickLookInspecting = isLibraryRoute && Boolean(selection)
@@ -72,6 +73,7 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
   const inspectorOpen = useUIStore((s) => s.inspectorOpen)
   const inspectorTab = useUIStore((s) => s.inspectorTab)
   const selectedAssetId = useUIStore((s) => s.selectedAssetId)
+  const selectedAssetIds = useUIStore((s) => s.selectedAssetIds)
   const daemonReadonly = useUIStore((s) => s.daemonReadonly)
   const agentStreaming = useUIStore((s) => s.agentStreaming)
   const setInspectorTab = useUIStore((s) => s.setInspectorTab)
@@ -294,6 +296,8 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
             <BuildDocumentInspector />
           ) : quickLookInspecting ? (
             <InspectorOutlet />
+          ) : selectedAssetIds.length > 1 ? (
+            <SelectionPanel ids={selectedAssetIds} readOnly={daemonReadonly} onFilterByTag={(tag) => handleFilterField('tag', tag)} />
           ) : selectedAssetId ? (
             <Suspense fallback={<DrawerFallback />}>
               <AssetInspector
@@ -306,11 +310,7 @@ export function RightDrawerHost({ isLibraryRoute, urlParams }: RightDrawerHostPr
               />
             </Suspense>
           ) : (
-            <VaultOverviewPanel
-              onFilterByKind={kind => handleFilterField('type', kind)}
-              onFilterByTag={(tag) => handleFilterField('tag', tag)}
-              onFilterByColor={(hex) => handleFilterField('color', hex)}
-            />
+            <PlacePanel url={urlParams} onFilter={handleFilterField} />
           )
         ) : (
           <div className="flex h-full min-w-0 flex-col">

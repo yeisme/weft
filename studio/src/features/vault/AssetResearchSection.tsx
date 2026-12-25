@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Loader2, Play, Plus, Radar } from 'lucide-react'
+import { Loader2, Play, Plus } from 'lucide-react'
 import {
   listResearchDigests,
   listResearchWatches,
@@ -11,9 +11,9 @@ import {
 import type { AssetDTO } from '../../api/types.gen'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { useI18n } from '../../i18n'
-import { useCraftT } from '../../i18n/m18CraftCopy'
 import { useUIStore } from '../../state/ui'
 import { ResearchWatchModal } from '../topics/ResearchWatchModal'
+import { Fold } from './place/Fold'
 
 export interface AssetResearchSectionProps {
   asset: AssetDTO
@@ -22,8 +22,7 @@ export interface AssetResearchSectionProps {
 
 export function AssetResearchSection({ asset, readOnly = false }: AssetResearchSectionProps) {
   const { st } = useM13SpatialT()
-  const { t } = useI18n()
-  const ct = useCraftT()
+  const { t, locale } = useI18n()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
   const [modalOpen, setModalOpen] = useState(false)
@@ -71,110 +70,34 @@ export function AssetResearchSection({ asset, readOnly = false }: AssetResearchS
     }
   }
 
-  return (
-    <section
-      data-testid="asset-inspector-research"
-      className="space-y-2 border-b border-[var(--line)] py-3"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-[var(--ink-3)]">
-          <Radar className="h-3 w-3 text-[var(--signal)]" />
-          <span>{st('research.inspectorSectionTitle')}</span>
-        </span>
-        {!readOnly && (
-          <button
-            type="button"
-            data-testid="asset-inspector-start-watch"
-            onClick={() => {
-              setEditingWatch(null)
-              setModalOpen(true)
-            }}
-            className="inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[10px] font-medium text-[var(--signal)] hover:bg-[var(--signal-bg)] cursor-pointer"
-          >
-            <Plus className="h-3 w-3" />
-            <span>{st('research.inspectorStartBtn')}</span>
-          </button>
-        )}
-      </div>
+  const every = (watch: ResearchWatchDTO) => ({ '6h': st('research.schedule6h'), weekly: st('research.scheduleWeekly'), manual: st('research.scheduleManual') }[watch.schedule as string] ?? st('research.scheduleDaily'))
+  const zh = locale === 'zh-CN'
+  const edit = (watch: ResearchWatchDTO | null) => { setEditingWatch(watch); setModalOpen(true) }
 
-      {watches.length > 0 ? (
-        <div className="space-y-1.5">
-          {watches.map((w) => (
-            <div
-              key={w.id}
-              className="flex items-center justify-between gap-2 rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] px-2.5 py-1.5"
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingWatch(w)
-                  setModalOpen(true)
-                }}
-                className="min-w-0 flex-1 text-left cursor-pointer"
-              >
-                <div className="truncate text-[11px] font-medium text-[var(--ink)]">{w.name}</div>
-                <div className="text-[10px] text-[var(--ink-3)]">
-                  {w.schedule === '6h'
-                    ? st('research.schedule6h')
-                    : w.schedule === 'weekly'
-                      ? st('research.scheduleWeekly')
-                      : w.schedule === 'manual'
-                        ? st('research.scheduleManual')
-                        : st('research.scheduleDaily')}
-                  {w.unread_count > 0
-                    ? ` · ${st('research.unreadCount', { count: w.unread_count })}`
-                    : ''}
-                </div>
-              </button>
+  return (
+    <Fold id="watch" title={zh ? '定期看看' : 'Keep an eye on it'} testId="asset-inspector-research" hint={watches[0] && every(watches[0])}>
+      {watchesQuery.isError ? (
+        <p data-testid="asset-research-error" role="alert" className="weft-panel-none">
+          {zh ? '没能读到计划。' : 'Could not load the schedule.'} <button type="button" onClick={() => void watchesQuery.refetch()}>{t('common.refresh')}</button>
+        </p>
+      ) : !watches.length ? (
+        <p className="weft-panel-none">{zh ? '到时间就再读一遍，有变化就告诉你。' : 'Reads it again on a schedule and tells you what changed.'}</p>
+      ) : (
+        <div className="weft-panel-rows">
+          {watches.map((watch) => (
+            <div key={watch.id} className="weft-fold-row">
+              <button type="button" className="weft-watch" onClick={() => edit(watch)}><b>{watch.name}</b><small>{every(watch)}{watch.unread_count > 0 ? ` · ${st('research.unreadCount', { count: watch.unread_count })}` : ''}</small></button>
               {!readOnly && (
-                <button
-                  type="button"
-                  disabled={runningId === w.id}
-                  data-testid={`asset-watch-run-${w.id}`}
-                  onClick={() => void handleRunNow(w)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-[6px] border border-[var(--line)] bg-[var(--bg-surface)] px-2 py-1 text-[10px] font-medium text-[var(--ink)] hover:border-[var(--line-strong)] disabled:opacity-45 cursor-pointer"
-                >
-                  {runningId === w.id ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : (
-                    <Play className="h-3 w-3" />
-                  )}
-                  <span>{st('research.runNow')}</span>
+                <button type="button" className="weft-icon-btn" data-size="sm" disabled={runningId === watch.id} data-testid={`asset-watch-run-${watch.id}`} aria-label={st('research.runNow')} title={st('research.runNow')} onClick={() => void handleRunNow(watch)}>
+                  {runningId === watch.id ? <Loader2 size={14} className="animate-spin" /> : <Play size={13} strokeWidth={2} />}
                 </button>
               )}
             </div>
           ))}
-
-          {latestDigest && (
-            <div className="rounded-[var(--radius-control-sm)] bg-[var(--bg-well)] p-2 text-[10.5px]">
-              <div className="truncate font-medium text-[var(--ink)]">{latestDigest.title}</div>
-              <p className="mt-0.5 line-clamp-2 leading-relaxed text-[var(--ink-2)]">
-                {latestDigest.diff_highlights?.[0] || latestDigest.summary_md}
-              </p>
-            </div>
-          )}
+          {latestDigest && <p className="weft-watch-news"><b>{latestDigest.title}</b>{latestDigest.diff_highlights?.[0] || latestDigest.summary_md}</p>}
         </div>
-      ) : watchesQuery.isError ? (
-        <div
-          data-testid="asset-research-error"
-          role="alert"
-          className="flex items-center gap-2 text-[10.5px] text-[var(--danger)]"
-        >
-          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-          <span className="min-w-0 flex-1">{ct('errorBody')}</span>
-          <button
-            type="button"
-            className="font-medium underline underline-offset-2 cursor-pointer"
-            onClick={() => void watchesQuery.refetch()}
-          >
-            {ct('retry')}
-          </button>
-        </div>
-      ) : (
-        <p className="text-[10.5px] leading-relaxed text-[var(--ink-3)]">
-          {st('research.panelSubtitle')}
-        </p>
       )}
+      {!readOnly && !watchesQuery.isError && <button type="button" className="weft-tool" data-testid="asset-inspector-start-watch" onClick={() => edit(null)}><Plus size={14} strokeWidth={2} aria-hidden="true" />{st('research.inspectorStartBtn')}</button>}
 
       {modalOpen && (
         <ResearchWatchModal
@@ -192,6 +115,6 @@ export function AssetResearchSection({ asset, readOnly = false }: AssetResearchS
           }}
         />
       )}
-    </section>
+    </Fold>
   )
 }

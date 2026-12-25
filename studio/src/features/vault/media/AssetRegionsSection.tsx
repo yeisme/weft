@@ -13,6 +13,7 @@ import { Tooltip } from '../../../components/ui/Tooltip'
 import { host } from '../../../host'
 import { useRegionCompanionT } from '../../../i18n/regionCompanionCopy'
 import { useUIStore } from '../../../state/ui'
+import { Fold } from '../place/Fold'
 import { contrastInkForHex } from './colorSpace'
 import { isSandboxedHtmlOrSvg, resolveAssetMediaKind } from './mediaKind'
 
@@ -100,32 +101,8 @@ export function AssetRegionsSection({
   }
 
   return (
-    <section data-testid="inspector-regions-section" className="border-b border-[var(--line)] py-3">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <span className="text-xs font-medium text-[var(--ink-2)]">{rc('regions.heading')}</span>
-          {regions.length > 0 && (
-            <span
-              data-testid="inspector-regions-count"
-              className="rounded-full bg-[var(--bg-well)] px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-[var(--ink-2)]"
-            >
-              {rc('regions.count', { count: regions.length })}
-            </span>
-          )}
-        </div>
-        {!readOnly && (onEnterRegionMode || onOpenLightbox) && (
-          <button
-            type="button"
-            data-testid="inspector-regions-add"
-            onClick={() => (onEnterRegionMode ? onEnterRegionMode() : onOpenLightbox?.(asset))}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-[var(--radius-chip,6px)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--signal)] hover:bg-[var(--bg-hover)]"
-          >
-            <Plus className="h-3 w-3" />
-            <span>{rc('regions.addInLightbox')}</span>
-          </button>
-        )}
-      </div>
-
+    <Fold id="regions" title={rc('regions.heading')} open={Boolean(onEnterRegionMode)} testId="inspector-regions-toggle"
+      hint={regions.length > 0 && <span data-testid="inspector-regions-count">{rc('regions.count', { count: regions.length })}</span>}>
       {regionsQuery.isError ? (
         <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--danger)]">
           <span>{rc('regions.loadError')}</span>
@@ -138,7 +115,7 @@ export function AssetRegionsSection({
           </button>
         </div>
       ) : regions.length === 0 ? (
-        <p data-testid="inspector-regions-empty" className="text-[11px] leading-relaxed text-[var(--ink-3)]">
+        <p data-testid="inspector-regions-empty" className="weft-panel-none">
           {rc('regions.empty')}
         </p>
       ) : (
@@ -258,6 +235,11 @@ export function AssetRegionsSection({
           })}
         </ul>
       )}
-    </section>
+      {!readOnly && (onEnterRegionMode || onOpenLightbox) && (
+        <button type="button" data-testid="inspector-regions-add" className="weft-tool mt-2" onClick={() => (onEnterRegionMode ? onEnterRegionMode() : onOpenLightbox?.(asset))}>
+          <Plus size={14} strokeWidth={2} aria-hidden="true" />{rc('regions.addInLightbox')}
+        </button>
+      )}
+    </Fold>
   )
 }

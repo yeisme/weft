@@ -99,6 +99,30 @@ export const SHORTCUT_CATALOG: ReadonlyArray<ShortcutEntry> = [
     label: { 'zh-CN': '星级评分（0 清除）', en: 'Rate asset (0 clears)' },
   },
   {
+    id: 'library-pick',
+    section: 'library',
+    keys: ['X', '⌘A'],
+    label: { 'zh-CN': '勾选当前素材 / 全选', en: 'Tick the current item / select all' },
+  },
+  {
+    id: 'library-file',
+    section: 'library',
+    keys: ['F'],
+    label: { 'zh-CN': '放进文件夹', en: 'Put in a folder' },
+  },
+  {
+    id: 'library-trash',
+    section: 'library',
+    keys: ['⌘⌫'],
+    label: { 'zh-CN': '移到回收站；在回收站里是放回原处', en: 'Move to trash. In the trash: put back' },
+  },
+  {
+    id: 'library-destroy',
+    section: 'library',
+    keys: ['⌥⌘⌫', '⇧⌘⌫'],
+    label: { 'zh-CN': '在回收站里：永久删除 / 清空', en: 'In the trash: delete for good / empty it' },
+  },
+  {
     id: 'library-zoom',
     section: 'library',
     keys: ['⌘+', '⌘−'],

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Check, FolderInput, RotateCcw, SkipForward, Tag, Trash2, X } from 'lucide-react'
-import { restoreTrash } from '../../api/endpoints/changes'
+import { restoreTrash } from '../../api/endpoints/trash'
 import { addCollectionItem, deleteAsset, formatTagLabel, listAssets, patchAsset, removeCollectionItem } from '../../api/endpoints/vault'
 import { formatActionError } from '../../api/errorMessage'
 import type { AssetDTO, AssetStage, CollectionDTO } from '../../api/types.gen'
@@ -210,7 +210,7 @@ function InboxTriageSession({ initialAssets, folders, readOnly = false, onMutate
         await removeCollectionItem(last.folderId, last.asset.id)
         restored = { ...last.asset, etag: undefined }
       } else if (last.action === 'trash') {
-        await restoreTrash([last.asset.id])
+        await restoreTrash({ asset_ids: [last.asset.id] })
         restored = { ...last.asset, etag: undefined }
       }
       const key = ACTION_COUNTER_KEY[last.action]

@@ -1,4 +1,4 @@
-/* Tactile Paper Stack — spring-damped multi-card drag overlay (Editorial Atelier L1 & 5 themes). */
+/* What is being dragged, behind the pointer. */
 
 .weft-stack-drag-root {
   position: fixed;
@@ -26,12 +26,15 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
-  border-radius: var(--radius-control, 10px);
+  border-radius: 9px;
   background: var(--bg-surface);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-float);
+  box-shadow: 0 0 0 1px var(--line-strong), 0 8px 22px rgb(0 0 0 / .2);
   transform-origin: 50% 88%;
 }
+.weft-stack-drag-name { display: -webkit-box; overflow: hidden; height: 100%; padding: 9px 10px; color: var(--ink); font-size: 12px; line-height: 16px; font-weight: 500; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
+.weft-stack-drag-count { position: absolute; right: -9px; top: -9px; z-index: 10; min-width: 22px; padding-inline: 6px; border-radius: 11px; color: var(--bg-surface); background: var(--danger); font-size: 12px; line-height: 22px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
+.weft-stack-drag-words { position: absolute; left: 0; top: calc(100% + 10px); z-index: 10; display: inline-flex; align-items: baseline; gap: 8px; max-width: 280px; padding: 3px 9px; border-radius: 7px; color: var(--accent-fg); background: var(--accent); font-size: 12px; line-height: 18px; font-weight: 500; white-space: nowrap; }
+.weft-stack-drag-words small { opacity: .66; font-size: inherit; font-weight: 400; }
 
 /* Back-to-front paper scatter with velocity-coupled trailing lag. */
 .weft-stack-drag-card[data-stack-depth='0'] {
@@ -59,14 +62,9 @@
     rotate(6deg);
 }
 
-/* Over a valid drop target (Agent bar / FanningFolderCard / folder tree): stack tucks neatly & lifts. */
+/* Over a place that takes it the stack closes and gets out of the way of the name below it. */
 .weft-stack-drag-root[data-over-target='true'] .weft-stack-drag-stack {
-  transform: rotate(calc(var(--paper-tilt, 0deg) * 0.35)) scale(0.94);
-}
-
-.weft-stack-drag-root[data-over-target='true'] .weft-stack-drag-card[data-stack-depth='0'] {
-  border-color: var(--signal);
-  box-shadow: 0 0 0 2px var(--signal), 0 0 0 6px var(--focus-halo), var(--shadow-float);
+  transform: rotate(calc(var(--paper-tilt, 0deg) * 0.35)) scale(0.72);
 }
 
 .weft-stack-drag-root[data-over-target='true'] .weft-stack-drag-card[data-stack-depth='1'] {

@@ -15,6 +15,7 @@ import { useUIStore } from '../state/ui'
 import { AuthUnlockModal } from './AuthUnlockModal'
 import { InspectorProvider } from './InspectorSelection'
 import { LeftDrawerHost } from './LeftDrawerHost'
+import { TrashQuestions } from '../features/vault/trash/TrashQuestions'
 import { MobileShellChrome } from './MobileShellChrome'
 import { RightDrawerHost } from './RightDrawerHost'
 import { TopQueryBar } from './TopQueryBar'
@@ -253,6 +254,7 @@ function StudioShell() {
         </Suspense>
       )}
 
+      <TrashQuestions />
       <AuthModal />
       <AuthUnlockModal />
       <Suspense fallback={null}>

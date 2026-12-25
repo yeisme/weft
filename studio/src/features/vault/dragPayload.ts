@@ -134,5 +134,5 @@ export function writeAssetDragPayload(
   dataTransfer.setData(ASSET_ID_MIME, draggedId)
   dataTransfer.setData(ASSET_IDS_MIME, encodeAssetIdsPayload(ids))
   dataTransfer.setData('text/plain', ids.map((id) => `weft://asset/${id}`).join('\n'))
-  dataTransfer.effectAllowed = 'copyLink'
+  dataTransfer.effectAllowed = 'all'
 }

@@ -258,8 +258,10 @@
 /* A finger needs more room than a pointer. */
 @media (pointer: coarse) { .obj-round::after { content: ''; position: absolute; inset: -8px; } }
 .obj-round:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.obj-round[data-spot="check"] { position: absolute; top: 8px; left: 8px; z-index: 4; color: rgb(20 24 31 / .34); }
-.obj-round[data-spot="check"][aria-pressed="true"] { color: var(--signal-fg); background: var(--signal); }
+/* The tick sits on the corner, half outside, so that it never lies on the first words of a note. */
+.obj-round[data-spot="check"] { position: absolute; top: -8px; left: -8px; z-index: 4; width: 24px; height: 24px; color: var(--line-control); background: var(--bg-elevated); box-shadow: 0 0 0 1px var(--line-strong); }
+.obj-round[data-spot="check"]:hover { color: var(--ink); }
+.obj-round[data-spot="check"][aria-pressed="true"] { color: var(--signal-fg); background: var(--signal); box-shadow: 0 0 0 2px var(--bg-canvas); }
 .obj-tools { position: absolute; top: 8px; right: 8px; z-index: 4; display: flex; gap: 6px; }
 .obj[data-object="audio"] .obj-tools { top: auto; bottom: 8px; }
 /* As long as nobody sees them, they must not catch the pointer. */

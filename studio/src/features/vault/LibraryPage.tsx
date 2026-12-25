@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { formatActionError } from '../../api/errorMessage'
 import type { AssetDTO, AssetSortMode, VaultFacetsResponse } from '../../api/types.gen'
+import { IMPORT_HERE } from '../../app/PlaceTitle'
 import { useIsMobile } from '../../app/useIsMobile'
 import { Button } from '../../components/ui/Button'
 import { AsyncState } from '../../components/ui/AsyncState'
@@ -16,7 +17,10 @@ import { ResearchWatchModal } from '../topics/ResearchWatchModal'
 import { LibraryActiveFilterBar } from './LibraryActiveFilterBar'
 import { LibraryWorkspaceBar } from './LibraryWorkspaceBar'
 import { LibraryDropOverlay } from './LibraryDropOverlay'
-import { LibraryFolderHeader } from './LibraryFolderHeader'
+import { EmptyFolder, GoneFolder, NothingLoose } from './folders/EmptyFolder'
+import { QuickFile } from './folders/QuickFile'
+import { SubfolderPockets } from './folders/SubfolderPockets'
+import { getDirectSubfolders } from './folderTree'
 import { LibraryLightboxHost } from './LibraryLightboxHost'
 import { LibraryEmptyState } from './LibraryOverlays'
 import { LibraryLayoutHost, type LibraryLayoutHostProps } from './LibraryLayoutHost'
@@ -29,13 +33,16 @@ import { useLibraryContextMenu } from './useLibraryContextMenu'
 import { useLibraryIngest } from './useLibraryIngest'
 import { useLibraryKeyboard } from './useLibraryKeyboard'
 import { useLibraryPageData } from './useLibraryPageData'
-import { MARQUEE_SETTLED_EVENT } from './useMarqueeSelection'
+import { useTrash } from './trash/useTrash'
 
 const LibraryWelcomeCanvas = lazy(() =>
   import('./LibraryWelcomeCanvas').then((m) => ({ default: m.LibraryWelcomeCanvas })),
 )
 const LibraryBatchDock = lazy(() =>
   import('./LibraryBatchDock').then((m) => ({ default: m.LibraryBatchDock })),
+)
+const ImportWizardModal = lazy(() =>
+  import('./ImportWizardModal').then((m) => ({ default: m.ImportWizardModal })),
 )
 const InboxTriageModal = lazy(() =>
   import('./InboxTriageModal').then((m) => ({ default: m.InboxTriageModal })),
@@ -71,20 +78,14 @@ export function LibraryPage() {
   })
   const [kbdHintOpen, setKbdHintOpen] = useState(false)
   const [triageOpen, setTriageOpen] = useState(() => searchParams.get('triage') === '1')
-  const [marqueeSettleNonce, setMarqueeSettleNonce] = useState(0)
   const ctxMenu = useContextMenu<AssetDTO>()
 
   const unfiledAssets = useMemo(() => filterUnfiledSparkAssets(items), [items])
 
   useEffect(() => {
-    const onSettled = () => setMarqueeSettleNonce((n) => n + 1)
     const onOpenTriage = () => setTriageOpen(true)
-    window.addEventListener(MARQUEE_SETTLED_EVENT, onSettled)
     window.addEventListener(OPEN_INBOX_TRIAGE_EVENT, onOpenTriage)
-    return () => {
-      window.removeEventListener(MARQUEE_SETTLED_EVENT, onSettled)
-      window.removeEventListener(OPEN_INBOX_TRIAGE_EVENT, onOpenTriage)
-    }
+    return () => window.removeEventListener(OPEN_INBOX_TRIAGE_EVENT, onOpenTriage)
   }, [])
 
   useEffect(() => {
@@ -95,7 +96,8 @@ export function LibraryPage() {
   }, [searchParams, setSearchParams])
 
   const sort: AssetSortMode = urlParams.sort ?? 'newest'
-  const hasActiveFilters = Boolean(query) || sort !== 'newest'
+  // The headings of a list say the order themselves.
+  const hasActiveFilters = Boolean(query) || (sort !== 'newest' && viewMode !== 'list' && viewMode !== 'ledger')
   const vaultTotal = qc.getQueryData<VaultFacetsResponse>(queryKeys.vaultFacets)?.total
 
   const toggleFrameless = () => setFrameless((prev) => {
@@ -106,13 +108,18 @@ export function LibraryPage() {
 
   const {
     invalidateVault, handleQuickQA, handleQuickRate, handleAdvanceStage,
-    handleAddAssetToCanvas, handleRemoveFromFolder, handleDeleteAsset, runBatch,
+    handleAddAssetToCanvas, handleRemoveFromFolder,
   } = useLibraryAssetActions()
+  const trash = useTrash()
 
   const activeFolder = useMemo(
     () => (urlParams.folder ? folders.find((f) => f.id === urlParams.folder) : undefined),
     [folders, urlParams.folder],
   )
+
+  const place = useMemo(() => ({ folderId: urlParams.folder }), [urlParams.folder])
+  const hasFolders = Boolean(activeFolder && getDirectSubfolders(folders, activeFolder.id).length)
+  const [wizardOpen, setWizardOpen] = useState(false)
 
   const handleOpenExternal = (url: string) => {
     void host.openExternal(url).catch((err) => {
@@ -130,6 +137,12 @@ export function LibraryPage() {
       },
     })
 
+  useEffect(() => {
+    const onImport = (e: Event) => ((e as CustomEvent<string>).detail === 'move' ? setWizardOpen(true) : void handleImportTrigger())
+    window.addEventListener(IMPORT_HERE, onImport)
+    return () => window.removeEventListener(IMPORT_HERE, onImport)
+  }, [handleImportTrigger])
+
   const selectedAssets = useMemo(() => {
     if (selectedAssetIds.length === 0) return []
     const byId = new Map(items.map((a) => [a.id, a]))
@@ -142,6 +155,7 @@ export function LibraryPage() {
 
   const inspectAsset = (id: string | null) => {
     setSelectedAssetId(id)
+    if (selectedAssetIds.length) clearSelection()
     const ui = useUIStore.getState()
     if (id && !isMobile && ui.inspectorOpen && !ui.agentLocked && ui.inspectorTab === 'ai') {
       ui.setInspectorTab('details')
@@ -158,6 +172,7 @@ export function LibraryPage() {
     onSelectAsset: inspectAsset,
     onOpenQuickLook: (id) => updateUrl({ asset: id }),
     onRateAsset: (asset, rating) => void handleQuickRate(asset, rating),
+    onTrash: (ids) => void trash.put({ asset_ids: ids }, ids.length === 1 ? items.find((a) => a.id === ids[0])?.title : undefined),
     onToggleCheck: toggleSelectAssetId,
     onFocusSearch: () => {
       document.querySelector<HTMLInputElement>('[data-testid="sooty-query-input"], input[type="search"]')?.focus()
@@ -177,7 +192,7 @@ export function LibraryPage() {
     onRemoveFromFolder: urlParams.folder
       ? (a) => void handleRemoveFromFolder(a, urlParams.folder!, activeFolder?.name || urlParams.folder!)
       : undefined,
-    onDelete: (a) => void handleDeleteAsset(a),
+    onDelete: (a) => void trash.put({ asset_ids: selectedAssetIds.includes(a.id) ? selectedAssetIds : [a.id] }, a.title),
   })
 
   const sheetAsset =
@@ -189,16 +204,10 @@ export function LibraryPage() {
   const closeLightbox = () => { updateUrl({ asset: undefined }); if (isMobile) setSelectedAssetId(null) }
   const selectAndOpen = (asset: AssetDTO) => { setSelectedAssetId(asset.id); updateUrl({ asset: asset.id }) }
   const handleChangeQuery = (nextQ: string) => updateUrl({ q: nextQ || undefined })
-  const handleChangeSort = (nextSort: AssetSortMode) => updateUrl({ sort: nextSort === 'newest' ? undefined : nextSort })
-  const folderHeader = urlParams.folder && (
-    <LibraryFolderHeader
-      folderId={urlParams.folder} folders={folders} directAssetCount={items.length}
-      hasSearchQuery={Boolean(query)} readOnly={daemonReadonly}
-      onImportHere={() => void handleImportTrigger()} onMutated={invalidateVault}
-    />
-  )
+  const handleChangeSort = (nextSort: AssetSortMode) => updateUrl({ sort: nextSort === 'newest' ? undefined : nextSort, reverse: undefined })
+  const folderHeader = activeFolder && !query && <SubfolderPockets parentId={activeFolder.id} folders={folders} readOnly={daemonReadonly} />
   const layout: LibraryLayoutHostProps = {
-    viewMode, onChangeViewMode: setViewMode, names: !frameless, items, selectedAssetId, selectedAssetIds, readOnly: daemonReadonly,
+    viewMode, onChangeViewMode: setViewMode, names: !frameless, place, items, selectedAssetId, selectedAssetIds, readOnly: daemonReadonly,
     onSelectAsset: (asset) => inspectAsset(asset.id),
     onOpenAsset: selectAndOpen,
     onToggleCheck: toggleSelectAssetId,
@@ -206,8 +215,9 @@ export function LibraryPage() {
     onAdvanceStage: (asset, nextStage) => void handleAdvanceStage(asset, nextStage),
     onContextMenuAsset: (e, asset) => { setSelectedAssetId(asset.id); ctxMenu.openMenu(e, asset) },
     onColumnsChange: setGridColumns,
+    sort, reverse: urlParams.reverse, onSort: (next, reverse) => updateUrl({ sort: next === 'newest' ? undefined : next, reverse: reverse || undefined }),
     onNearEnd: loadAhead,
-    scope: [query, urlParams.folder ?? '', sort].join('\n'),
+    scope: [query, urlParams.folder ?? '', urlParams.view ?? '', sort, urlParams.reverse, urlParams.deep].join('\n'),
     footer: hasMore ? (
       <Button size="sm" variant="secondary" onClick={loadMore}>
         {t('library.loadMore', { shown: items.length, total })}
@@ -243,6 +253,8 @@ export function LibraryPage() {
       {(items.length > 0 || hasActiveFilters) && (
         <LibraryWorkspaceBar
           query={query} sort={sort} items={items} onChangeQuery={handleChangeQuery} onChangeSort={handleChangeSort}
+          reverse={urlParams.reverse} onReverse={(on) => updateUrl({ reverse: on || undefined })}
+          deep={hasFolders ? Boolean(urlParams.deep) : undefined} onDeep={(on) => updateUrl({ deep: on || undefined })}
           viewMode={viewMode} onChangeViewMode={setViewMode} names={!frameless} onToggleNames={toggleFrameless}
           kbdHintOpen={kbdHintOpen} onToggleKbdHint={() => setKbdHintOpen((o) => !o)}
         />
@@ -251,14 +263,20 @@ export function LibraryPage() {
       {!inWall && filterBar}
 
       <AsyncState isLoading={isLoading && items.length === 0} error={isError ? error : undefined} onRetry={refetch} className="flex-1">
-        {!inWall && folderHeader}
+        {!inWall && folderHeader && <div className="shrink-0 px-6 pt-2">{folderHeader}</div>}
         {items.length === 0 ? (
           hasActiveFilters ? (
             <LibraryEmptyState
               filtered query={query} sort={sort}
               onChangeQuery={handleChangeQuery} onChangeSort={handleChangeSort} onClear={clearAllFilters}
             />
-          ) : urlParams.folder ? null : (
+          ) : activeFolder ? (
+            <EmptyFolder folder={activeFolder} hasFolders={hasFolders} readOnly={daemonReadonly} onImport={() => void handleImportTrigger()} />
+          ) : urlParams.folder ? (
+            <GoneFolder onBack={() => navigate('/library')} />
+          ) : urlParams.view ? (
+            <NothingLoose />
+          ) : (
             <Suspense fallback={null}>
               <LibraryWelcomeCanvas readOnly={daemonReadonly} onCaptureSpark={() => openCaptureModal('local')} onPickFiles={() => void handleImportTrigger()} />
             </Suspense>
@@ -285,15 +303,18 @@ export function LibraryPage() {
 
       {selectedAssets.length > 0 && !daemonReadonly && (
         <Suspense fallback={null}>
-          <LibraryBatchDock
-            selectedAssets={selectedAssets} from={1} folders={folders} activeFolderId={urlParams.folder}
-            settledNonce={marqueeSettleNonce} onRunBatch={runBatch} onClearSelection={clearSelection}
-          />
+          <LibraryBatchDock selectedAssets={selectedAssets} from={1} onClearSelection={clearSelection} />
         </Suspense>
       )}
 
+      {!daemonReadonly && <QuickFile assets={selectedAssets.length || !selectedAssetId ? selectedAssets : items.filter((a) => a.id === selectedAssetId)} />}
       <LibraryDropOverlay draggingOver={draggingOver} uploading={uploading} uploadProgress={uploadProgress} />
       <PaperDragOverlay />
+      {wizardOpen && (
+        <Suspense fallback={null}>
+          <ImportWizardModal open onClose={() => setWizardOpen(false)} folders={folders} defaultCollectionId={urlParams.folder} onImported={invalidateVault} />
+        </Suspense>
+      )}
       {triageOpen && (
         <Suspense fallback={null}>
           <InboxTriageModal

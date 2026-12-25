@@ -14,6 +14,7 @@ import { MobileMenuButton } from './MobileShellChrome'
 import { formatShortcutKeys, usePlatformInfo } from './platform'
 import { parseLibraryUrlParams } from './router'
 import { ShellGlobalActions } from './ShellGlobalActions'
+import { PlaceTitle } from './PlaceTitle'
 import { TopSearchCapsule } from './TopSearchCapsule'
 import { useIsMobile } from './useIsMobile'
 
@@ -22,7 +23,7 @@ interface TopQueryBarProps {
 }
 
 export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const mt = useMusicMobileT()
   const st = useShellT()
   const pt = useProtoPlaybookT()
@@ -68,10 +69,12 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
 
   const isBuild = location.pathname === '/build' || location.pathname.startsWith('/build/')
   const isSearch = location.pathname === '/search'
+  const isLibrary = location.pathname === '/' || location.pathname === '/library'
 
   const routeTitle = useMemo(() => {
     if (location.pathname === '/search') return t('nav.search')
     if (location.pathname === '/tags') return t('nav.tags')
+    if (location.pathname === '/trash') return locale === 'zh-CN' ? '回收站' : 'Trash'
     if (location.pathname === '/tasks') return t('nav.tasks')
     if (location.pathname === '/topics') return t('nav.topics')
     if (location.pathname.startsWith('/build')) return t('nav.build')
@@ -81,10 +84,10 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
     if (location.pathname === '/ai') return t('nav.aiMcp')
     if (location.pathname === '/prototypes' || location.pathname.startsWith('/prototypes/')) return pt('proto.title')
     if (location.pathname === '/playbook' || location.pathname.startsWith('/playbook/')) return pt('pb.title')
-    if (urlParams.q === 'stage:spark') return t('nav.sparks')
+    if (urlParams.view === 'unsorted') return locale === 'zh-CN' ? '未整理' : 'Unsorted'
     if (urlParams.sort === 'recent') return t('nav.recent')
     return t('nav.all')
-  }, [location.pathname, pt, t, urlParams.q, urlParams.sort])
+  }, [locale, location.pathname, pt, t, urlParams.sort, urlParams.view])
 
   const title = location.pathname === '/music' ? mt('music') : routeTitle
 
@@ -127,14 +130,14 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
           isBuild ? 'flex-1 gap-1' : 'shrink gap-2 overflow-hidden'
         } items-center`}
       >
-        <span
+        {isLibrary ? <PlaceTitle url={urlParams} fallback={title} /> : <span
           key={location.pathname}
           className={`truncate text-[17px] font-semibold tracking-[-0.02em] text-[var(--ink)] ${
             isBuild ? 'hidden 2xl:inline' : ''
           }`}
         >
           {title}
-        </span>
+        </span>}
         {daemonReadonly && (
           <span
             data-testid="top-readonly-pill"

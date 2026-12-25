@@ -1,17 +1,18 @@
 import type { ReactNode } from 'react'
-import type { AssetDTO, AssetStage } from '../../api/types.gen'
+import type { AssetDTO, AssetSortMode, AssetStage } from '../../api/types.gen'
 import type { LibraryViewMode } from '../../state/ui'
 import { AssetDeckView } from './AssetDeckView'
-import { AssetLedgerView } from './AssetLedgerView'
 import { AssetTimelineView } from './AssetTimelineView'
+import type { WallPlace } from './objects/ObjectTile'
 import { ObjectWall } from './objects/ObjectWall'
-import { VirtualAssetGrid } from './VirtualAssetGrid'
+import { AssetTable } from './table/AssetTable'
 
 export interface LibraryLayoutHostProps {
   viewMode: LibraryViewMode
   onChangeViewMode?: (mode: LibraryViewMode) => void
   /** Names under the pictures of the wall. */
   names?: boolean
+  place?: WallPlace
   items: AssetDTO[]
   selectedAssetId: string | null
   selectedAssetIds: string[]
@@ -25,6 +26,9 @@ export interface LibraryLayoutHostProps {
   onColumnsChange: (cols: number) => void
   /** Folder, search and order: another list starts at the top. */
   scope?: string
+  sort?: AssetSortMode
+  reverse?: boolean
+  onSort?: (sort: AssetSortMode, reverse: boolean) => void
   onNearEnd?: () => void
   /** Scrolls away with the wall. The other views leave it out. */
   header?: ReactNode
@@ -32,13 +36,12 @@ export interface LibraryLayoutHostProps {
 }
 
 export function LibraryLayoutHost({
-  viewMode, onChangeViewMode, names, scope, onNearEnd, header, onColumnsChange, ...view
+  viewMode, onChangeViewMode, names, place, scope, sort, reverse, onSort, onNearEnd, header, onColumnsChange, ...view
 }: LibraryLayoutHostProps) {
   if (viewMode === 'deck') return <AssetDeckView {...view} />
-  if (viewMode === 'list') return <VirtualAssetGrid {...view} viewMode="list" onColumnsChange={onColumnsChange} />
-  if (viewMode === 'ledger') return <AssetLedgerView {...view} onSwitchView={onChangeViewMode} />
+  if (viewMode === 'list' || viewMode === 'ledger') return <AssetTable {...view} wide={viewMode === 'ledger'} place={place} scope={scope} sort={sort} reverse={reverse} onSort={onSort} onNearEnd={onNearEnd} />
   if (viewMode === 'timeline') return <AssetTimelineView {...view} onSwitchView={onChangeViewMode} />
   return (
-    <ObjectWall {...view} square={viewMode === 'grid'} names={names} scope={scope} onNearEnd={onNearEnd} header={header} onColumnsChange={onColumnsChange} />
+    <ObjectWall {...view} square={viewMode === 'grid'} names={names} place={place} scope={scope} onNearEnd={onNearEnd} header={header} onColumnsChange={onColumnsChange} />
   )
 }

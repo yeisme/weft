@@ -1,0 +1,19 @@
+/* A folder in two tones of its own colour: the back is the colour, the front a lighter sheet of it. */
+.weft-folder { --folder: color-mix(in oklab, var(--ink-2) 78%, var(--ground, var(--bg-rail))); flex: none; }
+.weft-folder-back { fill: color-mix(in oklab, var(--folder) 92%, black); }
+.weft-folder-front { fill: color-mix(in oklab, var(--folder) 44%, var(--ground, var(--bg-rail))); transform-box: view-box; transform-origin: 10px 16.5px; }
+.weft-folder[data-open] .weft-folder-front { transform: skewX(-14deg) scaleY(.8); }
+.weft-folder-badge { fill: var(--ink); }
+
+.weft-trash { flex: none; }
+.weft-trash-lid, .weft-trash-paper { transform-box: view-box; transform-origin: 16.4px 5.4px; }
+.weft-trash-paper { opacity: 0; transform-origin: 10px 9px; transform: translateY(3px); }
+.weft-trash[data-state="full"] .weft-trash-paper { opacity: 1; transform: none; }
+.weft-trash[data-state="full"] .weft-trash-lid { transform: translateY(-1.9px) rotate(7deg); }
+.weft-trash[data-state="open"] .weft-trash-lid { transform: translateY(-1.4px) rotate(34deg); }
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.weft-folder-front, .weft-trash-lid, .weft-trash-paper):not([data-reduced-motion="true"] *) {
+    transition: transform var(--dur-popover) var(--ease-spring), opacity var(--dur-popover) var(--ease-spring);
+  }
+}

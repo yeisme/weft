@@ -6,6 +6,9 @@ import { AppShell } from './AppShell'
 const LibraryPage = lazy(() =>
   import('../features/vault/LibraryPage').then((m) => ({ default: m.LibraryPage })),
 )
+const TrashPage = lazy(() =>
+  import('../features/vault/trash/TrashPage').then((m) => ({ default: m.TrashPage })),
+)
 const TagsPage = lazy(() =>
   import('../features/tags/TagsPage').then((m) => ({ default: m.TagsPage })),
 )
@@ -91,6 +94,14 @@ export function StudioRoutes() {
           element={
             <Suspense fallback={<RouteFallback />}>
               <LibraryPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/trash"
+          element={
+            <Suspense fallback={<RouteFallback />}>
+              <TrashPage />
             </Suspense>
           }
         />

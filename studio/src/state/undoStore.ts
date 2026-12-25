@@ -35,6 +35,8 @@ export interface UndoStoreState {
   push: (entry: UndoEntryInput) => string
   undo: () => Promise<UndoEntry | null>
   redo: () => Promise<UndoEntry | null>
+  /** Takes back one step wherever it is in the list, for the button in its own notice. Nothing happens if it is gone. */
+  undoStep: (id: string) => Promise<UndoEntry | null>
   jumpToPast: (countFromTop: number) => Promise<UndoEntry | null>
   jumpToFuture: (countFromTop: number) => Promise<UndoEntry | null>
   clear: () => void
@@ -137,6 +139,21 @@ export const useUndoStore = create<UndoStoreState>((set, get) => ({
         future: [...s.future, target].slice(-MAX_UNDO_ENTRIES),
         busy: false,
       }))
+      throw err
+    }
+  },
+
+  undoStep: async (id) => {
+    const { past, busy } = get()
+    const target = past.find((entry) => entry.id === id)
+    if (busy || !target) return null
+    set({ past: past.filter((entry) => entry !== target), busy: true })
+    try {
+      await target.undo()
+      set((s) => ({ future: [...s.future, target].slice(-MAX_UNDO_ENTRIES), busy: false }))
+      return target
+    } catch (err) {
+      set((s) => ({ past: [...s.past, target].slice(-MAX_UNDO_ENTRIES), busy: false }))
       throw err
     }
   },

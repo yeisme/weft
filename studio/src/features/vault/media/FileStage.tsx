@@ -3,13 +3,14 @@ import type { AssetDTO } from '../../../api/types.gen'
 import { openAsset, resolveAssetMediaUrl } from '../../../api/endpoints/vault'
 import { SegmentedPill } from '../../../components/ui/SegmentedPill'
 import { Button } from '../../../components/ui/Button'
-import { formats, labelFor, noteText } from '../../../formats/registry'
+import { labelFor, noteText } from '../../../formats/registry'
 import { useI18n } from '../../../i18n'
 import { factRows, formatCopy } from '../../../i18n/formatCopy'
 import { useUIStore } from '../../../state/ui'
 import { fileReason, fileSize } from '../FileCard'
 import { DocumentStage } from './DocumentStage'
 import { isTextFormat, pictureUrl } from './mediaKind'
+import { opensInApp } from './opensInApp'
 
 /**
  * A file no viewer here can play or page through: its cover as large as the stage allows, its text when it has some, and
@@ -28,9 +29,7 @@ export function FileStage({ asset, playback = false, readOnly = false }: {
   const hasText = Boolean(b?.has_text && !isTextFormat(b.format))
   const [view, setView] = useState<'cover' | 'text'>('cover')
   const name = asset.original_name || asset.title
-  const format = formats[b?.format ?? 'other']
-  const canOpen = !readOnly && format?.open && !/\.(docm|xlsm|pptm)$/i.test(name) &&
-    (format.extensions.some(ext => name.toLowerCase().endsWith(ext)) || b?.format === 'alac')
+  const canOpen = !readOnly && opensInApp(asset)
   const original = asset.content_url || resolveAssetMediaUrl(asset.id, 'original')
   const download = original + (original.includes('?') ? '&' : '?') + 'download=1'
   const reason = noteText(failed ? 'not_loaded' : fileReason(asset), locale)

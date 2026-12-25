@@ -1,0 +1,152 @@
+/* The side bar: one list on a grey ground. Where you are is a white key that glides from line to line. */
+.weft-rail-indicator,
+.weft-mobile-indicator { position: absolute; pointer-events: none; }
+
+.weft-rail-indicator {
+  top: 0;
+  left: 8px;
+  right: 8px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--seg-on);
+  box-shadow: var(--raised);
+}
+
+.weft-mobile-indicator { top: 6px; left: 0; width: 56px; height: 32px; border-radius: 999px; background: var(--bg-active); }
+
+@layer components {
+  .weft-rail { --ground: var(--bg-rail); background: var(--bg-rail); }
+  .weft-rail nav { scrollbar-color: transparent transparent; scrollbar-width: thin; }
+  .weft-rail nav:hover { scrollbar-color: var(--line-strong) transparent; }
+  .weft-rail-group + .weft-rail-group { margin-top: 20px; }
+
+  /* ---- Pages ---- */
+  .weft-rail-pages { display: flex; flex: none; gap: 1px; margin: 2px 10px 10px; padding: 3px; border-radius: 11px; background: var(--bg-well); }
+  .weft-rail-pages > * { display: flex; flex: 1 1 28px; min-width: 28px; }
+  .weft-rail-pages > :has(> [aria-current]) { flex: 0 1 auto; }
+  .weft-rail-pages button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1 1 auto; min-width: 28px; height: 28px; border-radius: 8px; color: var(--ink-2); font-size: 13px; line-height: 18px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+  .weft-rail-pages button[aria-current] { --ground: var(--seg-on); padding: 0 11px 0 9px; color: var(--ink); background: var(--seg-on); box-shadow: var(--raised); }
+  .weft-rail-pages button > svg { flex: none; }
+
+  /* ---- Lines ---- */
+  .weft-rail-heading { display: flex; align-items: center; justify-content: space-between; height: 28px; padding: 0 2px 0 10px; color: var(--ink-3); font-size: 12px; line-height: 18px; font-weight: 500; }
+  .weft-rail-heading > button { display: inline-flex; align-items: center; gap: 4px; border-radius: 5px; cursor: pointer; }
+  .weft-rail-heading > button > svg { opacity: 0; }
+  .weft-rail-heading > button[aria-expanded="true"] > svg { transform: rotate(90deg); }
+  .weft-rail-heading > button[aria-expanded="false"] > svg { opacity: .8; }
+  .weft-rail-tools { display: inline-flex; gap: 1px; opacity: 0; }
+  .weft-rail-group:is(:hover, :focus-within) .weft-rail-tools,
+  .weft-rail-tools:has([data-over]) { opacity: 1; }
+  .weft-rail-tools [data-over] { color: var(--signal); background: var(--signal-bg); outline: 1.5px solid var(--signal); }
+  @media (hover: none) { .weft-rail-tools { opacity: 1; } .weft-rail-heading > button > svg { opacity: .8; } }
+
+  .weft-rail-row {
+    position: relative; display: flex; align-items: center; gap: 9px; width: 100%; height: 32px; padding: 0 9px 0 9px; border-radius: 9px;
+    color: var(--ink-2); font-size: 13px; line-height: 20px; text-align: left; cursor: pointer; outline: none;
+  }
+  .weft-rail-row > svg { flex: none; }
+  .weft-rail-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .weft-rail-name small { color: var(--ink-3); font-size: inherit; font-weight: 400; }
+  .weft-rail-end { position: relative; display: inline-flex; flex: none; align-items: center; gap: 8px; }
+  .weft-rail-count { color: var(--ink-3); font-size: 12px; line-height: 20px; font-variant-numeric: tabular-nums; }
+  .weft-rail-row[aria-current="page"] { --ground: var(--seg-on); color: var(--ink); font-weight: 550; }
+  .weft-rail-row[aria-current="page"] .weft-rail-count { color: var(--ink-2); }
+  .weft-rail-row:focus-visible { box-shadow: inset 0 0 0 2px var(--focus-ring); }
+  .weft-rail-extra, .weft-rail-empty { color: var(--ink-3); font-size: 12px; }
+  .weft-rail-empty { width: 100%; padding: 6px 10px 6px 36px; border-radius: 9px; text-align: left; cursor: pointer; }
+  .weft-rail-empty:hover { color: var(--ink); background: var(--bg-hover); }
+  @media (hover: hover) and (pointer: fine) {
+    .weft-rail-row:not([aria-current="page"], [data-spot], [data-marked], [data-editing]):hover { color: var(--ink); background: var(--bg-hover); }
+  }
+
+  /* ---- The tree ---- */
+  [data-folder-tree] .weft-rail-row { gap: 7px; padding-left: calc(3px + var(--depth, 0) * 15px); }
+  [data-folder-tree][data-flat] .weft-rail-twist { display: none; }
+  [data-folder-tree][data-flat] .weft-rail-row { gap: 9px; padding-left: 9px; }
+  .weft-rail-twist { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 16px; height: 20px; margin-right: -3px; border-radius: 5px; color: var(--ink-3); }
+  button.weft-rail-twist { cursor: pointer; }
+  button.weft-rail-twist:hover { color: var(--ink); }
+  [aria-expanded="true"] > .weft-rail-twist > svg { transform: rotate(90deg); }
+  /* The menu button takes the place of the number, so nothing moves when the pointer comes by. */
+  .weft-rail-more { position: absolute; right: -5px; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 22px; border-radius: 6px; color: var(--ink-2); opacity: 0; cursor: pointer; }
+  .weft-rail-more:hover { color: var(--ink); background: var(--bg-hover); }
+  @media (hover: hover) and (pointer: fine) {
+    [data-folder-tree]:not([data-dragging]) .weft-rail-row:hover .weft-rail-more { opacity: 1; }
+    [data-folder-tree]:not([data-dragging]) .weft-rail-row:hover .weft-rail-count { opacity: 0; }
+  }
+  .weft-rail-row[data-marked] { background: var(--signal-bg); color: var(--ink); }
+  .weft-rail-row[data-lifted] { opacity: .42; }
+  .weft-rail-field { flex: 1 1 auto; min-width: 0; height: 24px; margin: 0 -3px 0 -6px; padding: 0 5px; border: 0; border-radius: 6px; color: var(--ink); background: var(--bg-surface); font: inherit; outline: 2px solid var(--focus-ring); outline-offset: -1px; user-select: text; }
+
+  /* ---- Where a dragged thing will land ---- */
+  .weft-rail-row[data-spot="into"] { color: var(--ink); background: var(--signal-bg); box-shadow: inset 0 0 0 2px var(--signal); }
+  .weft-rail-row:is([data-spot="before"], [data-spot="after"])::after {
+    content: ""; position: absolute; left: calc(20px + var(--depth, 0) * 15px); right: 6px; height: 2px; border-radius: 2px; background: var(--signal); box-shadow: -4px 0 0 1px var(--signal); pointer-events: none;
+  }
+  .weft-rail-row[data-spot="before"]::after { top: -1px; }
+  .weft-rail-row[data-spot="after"]::after { bottom: -1px; }
+  .weft-rail-invite { margin: 2px; padding: 8px 10px; border-radius: 9px; border: 1.5px dashed var(--line-control); color: var(--ink-3); font-size: 12px; text-align: center; }
+  .weft-rail-invite[data-over] { color: var(--signal); border-color: var(--signal); background: var(--signal-bg); }
+
+  /* ---- Pictures ---- */
+  .weft-rail-fan { display: inline-flex; padding-left: 8px; }
+  .weft-rail-fan img { width: 19px; height: 15px; margin-left: -8px; border-radius: 3px; object-fit: cover; box-shadow: 0 0 0 1.5px var(--bg-surface), 0 1px 3px rgb(0 0 0 / .28); }
+  .weft-rail-fan img:nth-child(1) { transform: rotate(-7deg); }
+  .weft-rail-fan img:nth-child(2) { transform: rotate(4deg); }
+  .weft-rail-fan img:nth-child(3) { transform: rotate(-2deg); }
+  .weft-rail-strip { display: flex; width: 100%; height: 31px; margin: 1px 0 5px; padding: 3px 0 3px 38px; overflow: hidden; cursor: pointer; mask-image: linear-gradient(90deg, black 82%, transparent); }
+  .weft-rail-strip img { flex: none; height: 24px; margin-left: -5px; border-radius: 4px; object-fit: cover; box-shadow: 0 0 0 1.5px var(--bg-surface), 0 1px 3px rgb(0 0 0 / .26); }
+  .weft-rail-strip img:nth-child(odd) { transform: rotate(-3deg); }
+  .weft-rail-strip img:nth-child(even) { transform: rotate(2.5deg) translateY(1px); }
+
+  /* ---- The foot ---- */
+  .weft-rail-foot { position: relative; flex: none; padding: 6px 8px 0; box-shadow: 0 -1px 0 var(--line); }
+  .weft-rail-foot > footer { margin: 0 -8px; }
+
+  @media (max-width: 767px) {
+    .weft-rail-row { height: 44px; font-size: 15px; }
+    .weft-rail-indicator { height: 44px; }
+    .weft-rail-heading { height: 36px; font-size: 13px; }
+    .weft-rail-pages button { height: 40px; min-width: 40px; }
+    .weft-rail-twist { width: 28px; height: 44px; }
+  }
+}
+
+/* A colour in a menu: a dot, with a ring when it is the current one. */
+.weft-dot-pick { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 28px; cursor: pointer; }
+.weft-dot-pick::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: currentcolor; box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .18); }
+.weft-dot-pick[data-plain]::before { color: var(--ink-3); opacity: .55; }
+.weft-dot-pick:hover::before { box-shadow: 0 0 0 2px var(--bg-elevated), 0 0 0 3.5px var(--line-control); }
+.weft-dot-pick[aria-checked="true"]::before { box-shadow: 0 0 0 2px var(--bg-elevated), 0 0 0 3.5px var(--ink); }
+
+/* The picture under the pointer while folders are dragged. */
+.weft-folder-ghost { position: fixed; top: -200px; left: 0; display: inline-flex; align-items: center; gap: 7px; max-width: 220px; height: 32px; padding: 0 12px 0 9px; border-radius: 9px; color: var(--ink); background: var(--bg-surface); box-shadow: 0 0 0 1px var(--line-strong); font: 550 13px/20px var(--font-sans); }
+.weft-folder-ghost span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.weft-folder-ghost b { min-width: 18px; padding: 0 5px; border-radius: 9px; color: var(--signal-fg); background: var(--signal); font-size: 11px; line-height: 18px; text-align: center; }
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  :is(.weft-rail-indicator, .weft-mobile-indicator):not([data-reduced-motion="true"] *) { transition: transform var(--dur-popover) var(--ease-spring); }
+  :is(.weft-rail-heading > button > svg, .weft-rail-twist > svg):not([data-reduced-motion="true"] *) { transition: transform var(--dur-micro) var(--ease-spring), opacity var(--dur-micro) var(--ease-spring); }
+  .weft-rail-tools:not([data-reduced-motion="true"] *) { transition: opacity var(--dur-micro) var(--ease-spring); }
+  .weft-mobile-target:not([data-reduced-motion="true"] *) { transition: transform var(--dur-micro) var(--ease-spring); }
+  .weft-mobile-target:not([data-reduced-motion="true"] *, :disabled):active { transform: scale(0.96); }
+}
+
+@media (forced-colors: active) {
+  :is(.weft-rail-row, .weft-mobile-target)[aria-current="page"] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .weft-rail-indicator, .weft-mobile-indicator { display: none; }
+}
+
+/* Where you are, as the title of the window. */
+.weft-place { --ground: var(--bg-canvas); display: flex; align-items: center; min-width: 0; color: var(--ink); font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: -.012em; white-space: nowrap; }
+.weft-place > small { margin-left: 8px; color: var(--ink-3); font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.weft-place-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.weft-place-way { display: inline-flex; flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.weft-place-step { display: inline-flex; align-items: center; min-width: 0; color: var(--ink-3); font-size: 13px; font-weight: 450; }
+.weft-place-step > button { min-width: 0; padding: 2px 6px; overflow: hidden; border-radius: 6px; text-overflow: ellipsis; cursor: pointer; }
+.weft-place-step > button:hover { color: var(--ink); background: var(--bg-hover); }
+.weft-place-step > button[data-over] { color: var(--signal); background: var(--signal-bg); box-shadow: inset 0 0 0 1.5px var(--signal); }
+.weft-place-step > svg { flex: none; opacity: .7; }
+.weft-place-here { display: inline-flex; align-items: center; gap: 7px; flex: 0 1 auto; min-width: 72px; height: 32px; padding: 0 6px 0 7px; border-radius: 9px; cursor: pointer; }
+.weft-place-here > svg:last-child { flex: none; color: var(--ink-3); }
+.weft-place-here:is(:hover:enabled, [aria-expanded="true"]) { background: var(--bg-hover); }

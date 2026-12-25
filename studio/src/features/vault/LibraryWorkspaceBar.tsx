@@ -19,6 +19,10 @@ export interface LibraryWorkspaceBarProps {
   sort?: AssetSortMode
   onChangeQuery: (q: string) => void
   onChangeSort: (sort: AssetSortMode) => void
+  reverse?: boolean
+  onReverse: (on: boolean) => void
+  deep?: boolean
+  onDeep: (on: boolean) => void
   viewMode: LibraryViewMode
   onChangeViewMode: (mode: LibraryViewMode) => void
   names: boolean
@@ -32,7 +36,7 @@ const isType = (token: Token) => token.isPredicate && token.field === 'type' && 
 
 /** One line above the library: what kind of files on the left, how to look at them on the right. */
 export function LibraryWorkspaceBar({
-  items, query, sort = 'newest', onChangeQuery, onChangeSort, viewMode, onChangeViewMode, names, onToggleNames, kbdHintOpen, onToggleKbdHint,
+  items, query, sort = 'newest', onChangeQuery, onChangeSort, reverse = false, onReverse, deep, onDeep, viewMode, onChangeViewMode, names, onToggleNames, kbdHintOpen, onToggleKbdHint,
 }: LibraryWorkspaceBarProps) {
   const { locale, t } = useI18n()
   const zh = locale === 'zh-CN'
@@ -73,7 +77,7 @@ export function LibraryWorkspaceBar({
           {count > 0 && <b data-testid="filter-active-count">{count}</b>}
         </button>
         <LibraryViewMenu value={viewMode} onChange={onChangeViewMode} onCompare={readonly ? undefined : compare} />
-        <LibraryDisplayMenu viewMode={viewMode} sort={sort} onChangeSort={onChangeSort} names={names} onToggleNames={onToggleNames} kbdHintOpen={kbdHintOpen} onToggleKbdHint={onToggleKbdHint} />
+        <LibraryDisplayMenu viewMode={viewMode} sort={sort} onChangeSort={onChangeSort} reverse={reverse} onReverse={onReverse} deep={deep} onDeep={onDeep} names={names} onToggleNames={onToggleNames} kbdHintOpen={kbdHintOpen} onToggleKbdHint={onToggleKbdHint} />
       </div>
       <LibraryFilterPopover open={open} anchorRef={filterButton} query={query} activeCount={count} onChangeQuery={onChangeQuery}
         onReset={() => onChangeQuery(clearLibraryFilterPredicates(query))} onClose={close} />

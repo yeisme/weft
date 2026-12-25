@@ -27,13 +27,16 @@ html[data-host="desktop"] body {
   overscroll-behavior: none;
 }
 
-/* A pale grey list beside white pages. One hairline between them, nothing else. */
+/* The white page between two pale grey lists. One hairline on either side, nothing else. */
 [data-weft-shell] > [data-testid="weft-center-stage"],
 [data-weft-shell] > [data-testid="right-inspector"] {
   height: auto;
   border: 0;
   background-color: var(--bg-canvas);
 }
+
+[data-weft-shell] > [data-testid="right-inspector"],
+[data-weft-shell] > [data-testid="right-inspector"] > .weft-header { background-color: var(--bg-rail); }
 
 [data-weft-shell] > [data-testid="left-rail"] ~ [data-testid="weft-center-stage"],
 [data-weft-shell] > [data-testid="right-inspector"] {

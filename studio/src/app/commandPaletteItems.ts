@@ -10,6 +10,7 @@ import type {
 import { localizeSmartFolderName, type TranslationKey } from '../i18n'
 import { STUDIO_THEMES, type StudioTheme } from '../state/ui'
 import { buildBuildUrl, buildLibraryUrl } from './router'
+import { getFolderBreadcrumbLabel } from '../features/vault/folderTree'
 import { pictureUrl } from '../features/vault/media/mediaKind'
 
 function fuzzyFilter<T>(items: readonly T[], query: string, keys: Array<string | { name: string; weight: number }>): T[] {
@@ -25,7 +26,7 @@ export interface CommandItem {
   section: PaletteSection
   label: string
   hint?: string
-  icon: 'asset-img' | 'asset-doc' | 'track' | 'project' | 'smart' | 'tag' | 'action'
+  icon: 'asset-img' | 'asset-doc' | 'track' | 'project' | 'folder' | 'smart' | 'tag' | 'action'
   asset?: AssetDTO
   track?: AudioTrackDTO
   project?: CreatorProjectDTO
@@ -154,6 +155,14 @@ export function buildCommandItems({
     })
   }
 
+  // Folders by their name or by the way to them. Without a word there would be no reason to show these and not those.
+  if (q) {
+    const plain = collections.filter((c) => c.kind === 'folder').map((c) => ({ c, path: getFolderBreadcrumbLabel(collections, c.id) || c.name }))
+    for (const { c, path } of fuzzyFilter(plain, q, [{ name: 'c.name', weight: 0.7 }, { name: 'path', weight: 0.3 }]).slice(0, 5)) {
+      out.push({ id: `folder:${c.id}`, section: 'smartFolders', label: c.name, hint: path === c.name ? undefined : path, icon: 'folder', run: () => navigate(buildLibraryUrl({ folder: c.id })) })
+    }
+  }
+
   if (q) {
     const cleanQ = q.replace(/^#/, '')
     const tags = fuzzyFilter(facets?.tags ?? [], cleanQ, ['value'])
@@ -175,6 +184,8 @@ export function buildCommandItems({
     { id: 'all', section: 'actions', label: t('nav.all'), hint: '/library', icon: 'action', run: () => navigate('/library') },
     { id: 'music', section: 'actions', label: t('media.audio'), hint: '/music', icon: 'action', run: () => navigate('/music') },
     { id: 'sparks', section: 'actions', label: t('nav.sparks'), hint: 'stage:spark', icon: 'action', run: () => navigate(buildLibraryUrl({ q: 'stage:spark' })) },
+    { id: 'unsorted', section: 'actions', label: t('nav.unsorted'), icon: 'action', run: () => navigate(buildLibraryUrl({ view: 'unsorted' })) },
+    { id: 'trash', section: 'actions', label: t('nav.trash'), hint: '/trash', icon: 'action', run: () => navigate('/trash') },
     { id: 'untagged', section: 'actions', label: t('tags.untagged'), hint: '-has:tag', icon: 'action', run: () => navigate(buildLibraryUrl({ q: '-has:tag' })) },
     { id: 'tags', section: 'actions', label: t('nav.tags'), hint: '/tags', icon: 'action', run: () => navigate('/tags') },
     { id: 'tasks', section: 'actions', label: t('nav.tasks'), hint: '/tasks', icon: 'action', run: () => navigate('/tasks') },

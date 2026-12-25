@@ -8,10 +8,10 @@ import { acpQueryKeys } from './endpoints/acp'
 import { agentActivityKeys } from './endpoints/agentActivity'
 import { audioQueryKeys } from './endpoints/audio'
 import { canvasQueryKeys } from './endpoints/canvas'
-import { historyQueryKeys } from './endpoints/changes'
 import { companionQueryKeys } from './endpoints/companion'
 import { deployQueryKeys } from './endpoints/deploy'
 import { engineQueryKeys } from './endpoints/engine'
+import { placeQueryKeys } from './endpoints/folders'
 import { prototypeQueryKeys } from './endpoints/prototypes'
 import { regionQueryKeys } from './endpoints/regions'
 import { remoteAcpQueryKeys } from './endpoints/remoteAcp'
@@ -21,6 +21,7 @@ import { searchQueryKeys } from './endpoints/search'
 import { tasksQueryKeys } from './endpoints/tasks'
 import { topicsQueryKeys } from './endpoints/topics'
 import { translationQueryKeys } from './endpoints/translate'
+import { trashQueryKeys } from './endpoints/trash'
 import type {
   DaemonStateEventDTO,
   ResyncEventDTO,
@@ -255,6 +256,8 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
   switch (eventType) {
     case 'vault.asset': {
       const payload = parseEventPayload<VaultAssetEventDTO>(rawData)
+      void qc.invalidateQueries({ queryKey: placeQueryKeys.all })
+      void qc.invalidateQueries({ queryKey: trashQueryKeys.all })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
@@ -272,6 +275,8 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
     }
 
     case 'vault.collection': {
+      void qc.invalidateQueries({ queryKey: placeQueryKeys.all })
+      void qc.invalidateQueries({ queryKey: trashQueryKeys.all })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
       return
@@ -297,7 +302,8 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
 
     case 'creator.change': {
       void qc.invalidateQueries({ queryKey: queryKeys.changes })
-      void qc.invalidateQueries({ queryKey: historyQueryKeys.trash })
+      void qc.invalidateQueries({ queryKey: trashQueryKeys.all })
+      void qc.invalidateQueries({ queryKey: placeQueryKeys.all })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
       void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
       void qc.invalidateQueries({ queryKey: queryKeys.tags })

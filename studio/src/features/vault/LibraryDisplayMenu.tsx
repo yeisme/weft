@@ -16,6 +16,11 @@ export interface LibraryDisplayMenuProps {
   viewMode: LibraryViewMode
   sort: AssetSortMode
   onChangeSort: (sort: AssetSortMode) => void
+  reverse: boolean
+  onReverse: (on: boolean) => void
+  /** Whether what lies further down is shown, too. Undefined where there is nothing further down. */
+  deep?: boolean
+  onDeep: (on: boolean) => void
   names: boolean
   onToggleNames: () => void
   kbdHintOpen: boolean
@@ -25,7 +30,7 @@ export interface LibraryDisplayMenuProps {
 const row = 'flex min-h-8 items-center justify-between gap-4 text-[13px] text-[var(--ink)]'
 
 /** How the files are shown: order, size and names. Nothing in here changes which files there are. */
-export function LibraryDisplayMenu({ viewMode, sort, onChangeSort, names, onToggleNames, kbdHintOpen, onToggleKbdHint }: LibraryDisplayMenuProps) {
+export function LibraryDisplayMenu({ viewMode, sort, onChangeSort, reverse, onReverse, deep, onDeep, names, onToggleNames, kbdHintOpen, onToggleKbdHint }: LibraryDisplayMenuProps) {
   const { t, locale } = useI18n()
   const zh = locale === 'zh-CN'
   const st = useShellT()
@@ -60,9 +65,21 @@ export function LibraryDisplayMenu({ viewMode, sort, onChangeSort, names, onTogg
                   { value: 'rating', label: t('query.sortRating') },
                   { value: 'title', label: t('query.sortTitle') },
                   { value: 'recent', label: t('query.sortRecent') },
+                  { value: 'size', label: zh ? '大小' : 'Size' },
+                  { value: 'format', label: zh ? '种类' : 'Kind' },
                 ]} />
             </div>
           </div>
+          <div className={row}>
+            <span>{zh ? '倒过来排' : 'From the other end'}</span>
+            <Switch checked={reverse} ariaLabel={zh ? '倒过来排' : 'From the other end'} dataTestId="library-reverse-toggle" onCheckedChange={() => onReverse(!reverse)} />
+          </div>
+          {deep !== undefined && (
+            <div className={row}>
+              <span>{zh ? '包含子文件夹里的' : 'With what is in subfolders'}</span>
+              <Switch checked={deep} ariaLabel={zh ? '包含子文件夹里的' : 'With what is in subfolders'} dataTestId="library-deep-toggle" onCheckedChange={() => onDeep(!deep)} />
+            </div>
+          )}
           {(wall || viewMode === 'deck') && (
             <div className={row}>
               <span>{zh ? '大小' : 'Size'}</span>

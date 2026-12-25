@@ -13,6 +13,8 @@ interface UseLibraryKeyboardOptions {
   onOpenQuickLook: (assetId: string) => void
   onRateAsset: (asset: AssetDTO, rating: number) => void
   onToggleCheck?: (assetId: string) => void
+  /** ⌘⌫, as in the Finder. */
+  onTrash?: (assetIds: string[]) => void
   onFocusSearch?: () => void
   onToggleHint?: () => void
 }
@@ -39,7 +41,7 @@ function isInteractiveControl(target: EventTarget | null): boolean {
 export function focusAssetTile(id: string, tries = 8) {
   const now = document.activeElement
   if (now && now !== document.body && !now.closest('[data-asset-tile]')) return
-  const hit = document.querySelector<HTMLElement>(`[data-testid="asset-tile-${id}"] [role="button"][tabindex]`)
+  const hit = document.querySelector<HTMLElement>(`:is([data-testid="asset-tile-${id}"], [data-testid="asset-row-${id}"]) [role="button"][tabindex]`)
   if (hit) hit.focus({ preventScroll: true })
   else if (tries > 0) requestAnimationFrame(() => focusAssetTile(id, tries - 1))
 }
@@ -54,6 +56,7 @@ export function useLibraryKeyboard({
   onOpenQuickLook,
   onRateAsset,
   onToggleCheck,
+  onTrash,
   onFocusSearch,
   onToggleHint,
 }: UseLibraryKeyboardOptions) {
@@ -81,6 +84,17 @@ export function useLibraryKeyboard({
     }
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (onTrash && !readOnly && !e.defaultPrevented && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key === 'Backspace' && !isEditableElement(e.target)) {
+        const checked = useUIStore.getState().selectedAssetIds
+        const ids = checked.length ? checked : selectedAssetId ? [selectedAssetId] : []
+        if (!ids.length) return
+        e.preventDefault()
+        return onTrash(ids)
+      }
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && !e.defaultPrevented && e.key.toLowerCase() === 'a' && !isEditableElement(e.target) && !(e.target instanceof Element && e.target.closest('aside, [role="dialog"]'))) {
+        e.preventDefault()
+        return useUIStore.getState().setSelectedAssetIds(items.map((item) => item.id))
+      }
       if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return
       // Splitters, the inspector and portal menus own their keyboard events.
       // An arrow used to resize a rail must never replace a conversation.
@@ -169,6 +183,7 @@ export function useLibraryKeyboard({
     onRateAsset,
     onSelectAsset,
     onToggleCheck,
+    onTrash,
     onFocusSearch,
     onToggleHint,
     readOnly,

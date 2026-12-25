@@ -1,0 +1,14 @@
+.weft-history-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border-radius: 9px; color: var(--ink-3); text-align: left; }
+button.weft-history-row { cursor: pointer; }
+.weft-history-row b { display: block; overflow: hidden; color: var(--ink); font-size: 13px; line-height: 19px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.weft-history-row small { display: block; font-size: 12px; line-height: 17px; }
+.weft-history-row > svg { flex: none; opacity: 0; }
+.weft-history-row:is(:hover, :focus-visible) { background: var(--bg-hover); }
+.weft-history-row:is(:hover, :focus-visible) > svg { opacity: 1; }
+.weft-history-row[data-way="future"] b { color: var(--ink-2); }
+.weft-history-row[data-undone] b { color: var(--ink-3); text-decoration: line-through; }
+.weft-history-row:disabled { opacity: .5; cursor: default; }
+.weft-history-trash { --ground: var(--bg-elevated); display: flex; align-items: center; gap: 10px; width: 100%; height: 44px; padding: 0 14px 0 16px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 13px; text-align: left; cursor: pointer; }
+.weft-history-trash:hover { color: var(--ink); background: var(--bg-hover); }
+.weft-history-trash small { font-size: 12px; font-variant-numeric: tabular-nums; }
+@media (hover: none) { .weft-history-row > svg { opacity: 1; } }

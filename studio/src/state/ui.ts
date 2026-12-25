@@ -120,8 +120,8 @@ const RIGHT_DRAWER_WIDTH_KEY = 'weft-right-drawer-width'
 const LEFT_DRAWER_WIDTH_KEY = 'weft-left-drawer-width'
 const ACTIVE_AGENT_KEY = 'weft-active-agent-id'
 
-export const LEFT_DRAWER_WIDTH_DEFAULT = 216
-export const LEFT_DRAWER_WIDTH_MIN = 180
+export const LEFT_DRAWER_WIDTH_DEFAULT = 240
+export const LEFT_DRAWER_WIDTH_MIN = 200
 export const LEFT_DRAWER_WIDTH_MAX = 340
 
 export const RIGHT_DRAWER_WIDTH_DEFAULT = 340
@@ -716,7 +716,8 @@ export const useUIStore = create<UIState>((set, get) => ({
       const next = exists
         ? s.selectedAssetIds.filter((item) => item !== id)
         : [...s.selectedAssetIds, id]
-      return { selectedAssetIds: next }
+      // One thing that is ticked is the thing the details are about.
+      return next.length === 1 ? { selectedAssetIds: next, selectedAssetId: next[0] } : { selectedAssetIds: next }
     }),
 
   setSelectedAssetIds: (ids) => set({ selectedAssetIds: ids }),

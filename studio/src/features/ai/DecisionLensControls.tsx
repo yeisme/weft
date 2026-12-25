@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight, Compass } from 'lucide-react'
+import { Compass } from 'lucide-react'
 import { createTask, tasksQueryKeys } from '../../api/endpoints/tasks'
 import { formatActionError } from '../../api/errorMessage'
 import type { AssetDTO, AssetStage } from '../../api/types.gen'
 import { useI18n } from '../../i18n'
 import { decisionOverrideKey, useDecisionStore } from '../../state/decisionStore'
 import { useUIStore } from '../../state/ui'
+import { Fold } from '../vault/place/Fold'
 import { mergeEntities, splitEntityText, type AttachedEntity } from './agentEntities'
 import { saveMarkdownNoteToCanvas } from './canvasNoteHelper'
 import { DecisionEvalPanel, type ExecutedDecisionPayload } from './DecisionEvalPanel'
@@ -117,7 +118,6 @@ export function AssetDecisionSection({
   const setRationale = useDecisionStore((s) => s.setRationale)
   const resetOverride = useDecisionStore((s) => s.resetOverride)
 
-  const [expanded, setExpanded] = useState(false)
   const [applying, setApplying] = useState(false)
   const [applied, setApplied] = useState(false)
   const [savingCanvas, setSavingCanvas] = useState(false)
@@ -203,38 +203,9 @@ export function AssetDecisionSection({
   }
 
   return (
-    <section data-testid="inspector-decision-section" className="border-b border-[var(--line)] py-3">
-      <button
-        type="button"
-        data-testid="inspector-decision-toggle"
-        aria-expanded={expanded}
-        onClick={() => setExpanded((v) => !v)}
-        className="flex w-full cursor-pointer items-center justify-between gap-2 text-left"
-      >
-        <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
-          {expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-          <Compass className="h-3 w-3 text-[var(--signal)]" />
-          <span>{isZh ? '决策评估' : 'Decision Model'}</span>
-          {evaluation.isOverridden && (
-            <span
-              data-testid="inspector-decision-tuned-dot"
-              className="h-1.5 w-1.5 rounded-full bg-[var(--signal)]"
-              aria-label={isZh ? '已手调' : 'Customized'}
-            />
-          )}
-        </span>
-        <span className="inline-flex items-center gap-1.5 text-[11px]">
-          <span className="font-mono font-semibold tabular-nums text-[var(--ink)]">
-            {evaluation.totalScore}
-          </span>
-          <span className="rounded-full bg-[var(--bg-well)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ink-2)]">
-            {evaluation.modelId.toUpperCase()} · {evaluation.verdictLabel}
-          </span>
-        </span>
-      </button>
-
-      {expanded && (
-        <div className="mt-2.5">
+    <Fold id="decision" title={isZh ? '判断' : 'Decision'} testId="inspector-decision-toggle" hint={(
+      <span className="tabular-nums" data-tuned={evaluation.isOverridden || undefined}>{evaluation.totalScore} · {evaluation.verdictLabel}</span>
+    )}>
           <DecisionEvalPanel
             evaluation={evaluation}
             modelId={evalModel}
@@ -273,9 +244,7 @@ export function AssetDecisionSection({
             creatingTask={creatingTask}
             createdTask={createdTask}
           />
-        </div>
-      )}
-    </section>
+    </Fold>
   )
 }
 

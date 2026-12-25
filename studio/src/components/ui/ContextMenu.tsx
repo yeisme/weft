@@ -21,6 +21,8 @@ export interface ContextMenuItem {
   disabled?: boolean
   divider?: boolean
   checked?: boolean
+  /** A row of colours instead of a line to press. `value` is the current one, undefined when they differ. */
+  swatches?: { value: string | undefined; options: readonly { value: string; label: string }[]; onPick: (value: string) => void }
   onSelect?: () => void
 }
 
@@ -87,7 +89,7 @@ export function ContextMenu({
   const actionableIndices = useMemo(
     () =>
       items
-        .map((item, idx) => (item.divider || item.disabled ? -1 : idx))
+        .map((item, idx) => (item.divider || item.disabled || item.swatches ? -1 : idx))
         .filter((idx) => idx >= 0),
     [items],
   )
@@ -193,6 +195,18 @@ export function ContextMenu({
       {items.map((item, idx) => {
         if (item.divider) {
           return <div key={item.id} role="separator" className="my-1 h-px bg-[var(--line)]" />
+        }
+        if (item.swatches) {
+          const { value, options, onPick } = item.swatches
+          return (
+            <div key={item.id} role="group" aria-label={item.label} data-testid={`context-menu-item-${item.id}`} className="flex min-h-9 items-center gap-0.5 px-1">
+              {options.map((color) => (
+                <button key={color.value || 'none'} type="button" role="menuitemradio" aria-checked={value === color.value} aria-label={color.label} title={color.label}
+                  onClick={(e) => { e.stopPropagation(); onClose(); onPick(color.value) }}
+                  className="weft-dot-pick" style={color.value ? { color: color.value } : undefined} data-plain={!color.value || undefined} />
+              ))}
+            </div>
+          )
         }
         const isActive = idx === activeIdx && !item.disabled
         return (
