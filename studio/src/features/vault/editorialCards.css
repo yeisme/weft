@@ -102,20 +102,6 @@
     }
   }
 
-  [data-testid='asset-lightbox'][data-docked='true'] > :first-child {
-    border-right: 1px solid var(--line-strong);
-    box-shadow: var(--shadow-stage);
-  }
-
-  [data-testid='asset-lightbox'][data-docked='true'] .weft-lightbox-bar {
-    background-color: color-mix(in oklab, var(--bg-glass-strong) 86%, var(--bg-surface));
-    border-color: var(--line-strong);
-  }
-
-  [data-testid='asset-lightbox'][data-docked='true'] .weft-lightbox-filmstrip {
-    padding-block: 8px;
-  }
-
   /* A narrow thumbnail keeps the entire tool strip within its own edge. */
   @media (max-width: 767px) {
     [data-asset-tile] .weft-tile-commands {

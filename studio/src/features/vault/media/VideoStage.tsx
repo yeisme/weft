@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Camera, Loader2, Repeat, SkipBack, SkipForward } from 'lucide-react'
+import { Camera, Repeat, StepBack, StepForward } from 'lucide-react'
 import { ingestAsset } from '../../../api/endpoints/vault'
 import { useI18n } from '../../../i18n'
 import { queryKeys } from '../../../state/queryClient'
 import { useUIStore } from '../../../state/ui'
+import { SpeedPicker } from '../look/SpeedPicker'
+import '../look/look.css'
 
-const SPEEDS = [0.5, 1, 1.5, 2] as const
 const FRAME_STEP_SEC = 1 / 24
 
 interface VideoStageProps {
@@ -17,8 +18,10 @@ interface VideoStageProps {
   readOnly?: boolean
 }
 
+/** A film, with what is needed to look at it closely: slower, frame by frame, and a frame as a picture of its own. */
 export function VideoStage({ onError, src, poster, title, readOnly = false }: VideoStageProps) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
+  const zh = locale === 'zh-CN'
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -76,93 +79,19 @@ export function VideoStage({ onError, src, poster, title, readOnly = false }: Vi
   }
 
   return (
-    <div
-      data-testid="media-stage-video"
-      className="relative flex h-full w-full flex-col items-center justify-center bg-[#0d0d0c] p-6 pb-[max(5rem,calc(var(--lightbox-bottom-clear,0px)+2.25rem))] [container-type:size]"
-    >
-      <video
-        ref={videoRef}
-        src={src}
-        onError={onError}
-        poster={poster}
-        controls
-        loop={loop}
-        playsInline
-        crossOrigin="anonymous"
-        className="max-h-[min(74vh,100cqh)] max-w-full rounded-[6px] bg-black"
-      />
-
-      <div className="weft-glass absolute bottom-[max(3.5rem,var(--lightbox-bottom-clear,0px))] left-1/2 flex -translate-x-1/2 flex-wrap items-center gap-1.5 rounded-[6px] px-2.5 py-1 text-[11px]">
-        <div className="flex items-center gap-0.5">
-          {SPEEDS.map((sp) => (
-            <button
-              key={sp}
-              type="button"
-              data-testid={`video-speed-${sp}`}
-              onClick={() => handleSetSpeed(sp)}
-              className={`rounded-[4px] px-1.5 py-0.5 font-mono text-[10px] transition-colors cursor-pointer ${
-                speed === sp
-                  ? 'bg-[var(--accent)] font-semibold text-[var(--accent-fg)]'
-                  : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-              }`}
-            >
-              {sp}x
-            </button>
-          ))}
-        </div>
-
-        <span className="h-3.5 w-px bg-[var(--line-strong)]" />
-
-        <button
-          type="button"
-          data-testid="video-frame-back"
-          title={t('lightbox.frameBack')}
-          onClick={() => handleStepFrame(-1)}
-          className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-        >
-          <SkipBack className="h-3 w-3" />
-          <span className="font-mono text-[10px]">-1f</span>
-        </button>
-        <button
-          type="button"
-          data-testid="video-frame-forward"
-          title={t('lightbox.frameForward')}
-          onClick={() => handleStepFrame(1)}
-          className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)] cursor-pointer"
-        >
-          <span className="font-mono text-[10px]">+1f</span>
-          <SkipForward className="h-3 w-3" />
-        </button>
-
-        <button
-          type="button"
-          data-testid="video-loop-toggle"
-          aria-pressed={loop}
-          onClick={() => setLoop((v) => !v)}
-          className={`inline-flex items-center gap-1 rounded-[4px] px-2 py-0.5 transition-colors cursor-pointer ${
-            loop
-              ? 'bg-[var(--ok-bg)] text-[var(--ok)]'
-              : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-          }`}
-        >
-          <Repeat className="h-3 w-3" />
-          <span>{t('lightbox.loopToggle')}</span>
-        </button>
-
+    <div data-testid="media-stage-video" className="weft-look-player">
+      <div className="weft-look-player-body">
+        <video ref={videoRef} src={src} onError={onError} poster={poster} controls loop={loop} playsInline crossOrigin="anonymous" />
+      </div>
+      <div className="weft-look-tools" role="group" aria-label={zh ? '播放' : 'Playback'}>
+        <SpeedPicker value={speed} onChange={handleSetSpeed} testId="video-speed" />
+        <button type="button" className="weft-icon-btn" data-testid="video-frame-back" aria-label={t('lightbox.frameBack')} title={t('lightbox.frameBack')} onClick={() => handleStepFrame(-1)}><StepBack size={16} strokeWidth={1.8} /></button>
+        <button type="button" className="weft-icon-btn" data-testid="video-frame-forward" aria-label={t('lightbox.frameForward')} title={t('lightbox.frameForward')} onClick={() => handleStepFrame(1)}><StepForward size={16} strokeWidth={1.8} /></button>
+        <button type="button" className="weft-icon-btn" data-testid="video-loop-toggle" aria-pressed={loop} aria-label={t('lightbox.loopToggle')} title={t('lightbox.loopToggle')} onClick={() => setLoop((v) => !v)}><Repeat size={16} strokeWidth={1.8} /></button>
         {!readOnly && (
-          <>
-            <span className="h-3.5 w-px bg-[var(--line-strong)]" />
-            <button
-              type="button"
-              data-testid="video-capture-frame-btn"
-              disabled={capturing}
-              onClick={() => void handleCaptureFrame()}
-              className="inline-flex items-center gap-1 rounded-[4px] bg-[var(--accent)] px-2.5 py-0.5 font-medium text-[var(--accent-fg)] hover:opacity-90 disabled:opacity-50 cursor-pointer"
-            >
-              {capturing ? <Loader2 className="h-3 w-3 animate-spin" /> : <Camera className="h-3 w-3" />}
-              <span>{capturing ? t('lightbox.capturingFrame') : t('lightbox.captureFrame')}</span>
-            </button>
-          </>
+          <button type="button" className="weft-tool" data-testid="video-capture-frame-btn" disabled={capturing} onClick={() => void handleCaptureFrame()}>
+            <Camera size={16} strokeWidth={1.8} /><span>{capturing ? t('lightbox.capturingFrame') : t('lightbox.captureFrame')}</span>
+          </button>
         )}
       </div>
     </div>

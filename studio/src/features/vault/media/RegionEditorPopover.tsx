@@ -1,13 +1,13 @@
-import { useEffect, useRef, type FormEvent } from 'react'
-import { MapPin, Square, Trash2, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, type FormEvent } from 'react'
+import { Trash2 } from 'lucide-react'
 import type { AssetRegionKind } from '../../../api/types.gen'
 import { Button } from '../../../components/ui/Button'
-import { Tooltip } from '../../../components/ui/Tooltip'
 import { getSwatchLabel, PAPER_SWATCHES } from '../../../design/swatches'
 import { useI18n } from '../../../i18n'
 import { useRegionCompanionT } from '../../../i18n/regionCompanionCopy'
+import '../look/marks.css'
+import '../place/place.css'
 
-const QUICK_TAGS = ['nav', 'cta', 'typography', 'color'] as const
 const REGION_SWATCHES = PAPER_SWATCHES.slice(0, 8)
 
 export interface RegionDraftShape {
@@ -49,32 +49,65 @@ interface RegionEditorPopoverProps {
   onCancel: () => void
 }
 
-/** Floating Editorial Atelier popover for naming, tagging, noting, and colouring a pinned region. */
-export function RegionEditorPopover({
-  editor,
-  invScale,
-  saving,
-  canDelete,
-  onChange,
-  onSubmit,
-  onDelete,
-  onCancel,
-}: RegionEditorPopoverProps) {
+const GAP = 14
+const EDGE = 8
+
+interface Box { left: number; top: number; right: number; bottom: number }
+
+/** Beside the mark, on the side with room, and never outside what can be seen. All in client pixels. */
+export function besideMark(mark: Box, seen: Box, size: { width: number; height: number }): { x: number; y: number } {
+  const within = (at: number, from: number, to: number) => Math.max(from, Math.min(at, to))
+  const right = mark.right + GAP
+  const left = mark.left - GAP - size.width
+  const x = right + size.width <= seen.right - EDGE || left < seen.left + EDGE ? right : left
+  return {
+    x: within(x, seen.left + EDGE, seen.right - EDGE - size.width),
+    y: within((mark.top + mark.bottom - size.height) / 2, seen.top + EDGE, seen.bottom - EDGE - size.height),
+  }
+}
+
+/** What a mark is called, what there is to say about it, and its colour. */
+export function RegionEditorPopover({ editor, invScale, saving, canDelete, onChange, onSubmit, onDelete, onCancel }: RegionEditorPopoverProps) {
   const { locale } = useI18n()
   const rc = useRegionCompanionT()
   const labelInputRef = useRef<HTMLInputElement>(null)
+  const formRef = useRef<HTMLFormElement>(null)
+
+  // It stands in the enlarged picture, so its place is worked out on the screen and carried back.
+  const { x, y, w, h } = editor.shape
+  useLayoutEffect(() => {
+    const form = formRef.current
+    const picture = form?.parentElement
+    if (!form || !picture) return
+    const at = picture.getBoundingClientRect()
+    const zoom = at.width / (picture.offsetWidth || 1) || 1
+    const stage = form.closest<HTMLElement>('.weft-look-stage')
+    const room = stage?.getBoundingClientRect() ?? at
+    const clear = stage ? parseFloat(getComputedStyle(stage).getPropertyValue('--lightbox-bottom-clear')) || 0 : 0
+    const left = at.left + x * at.width
+    const top = at.top + y * at.height
+    const place = besideMark(
+      { left, top, right: left + w * at.width, bottom: top + h * at.height },
+      { left: room.left, top: room.top, right: room.right, bottom: room.bottom - clear },
+      { width: form.offsetWidth * invScale * zoom, height: form.offsetHeight * invScale * zoom },
+    )
+    form.style.left = `${(place.x - at.left) / zoom}px`
+    form.style.top = `${(place.y - at.top) / zoom}px`
+  }, [h, invScale, w, x, y])
 
   useEffect(() => {
     labelInputRef.current?.focus()
   }, [editor.regionId, editor.shape.x, editor.shape.y])
 
-  const anchorX = editor.shape.kind === 'rect' ? editor.shape.x + editor.shape.w / 2 : editor.shape.x
-  const anchorY = editor.shape.kind === 'rect' ? editor.shape.y + editor.shape.h : editor.shape.y
+  const set = (change: Partial<RegionEditorState>) => onChange((prev) => (prev ? { ...prev, ...change } : null))
 
   return (
     <form
+      ref={formRef}
+      className="weft-mark-form"
       data-region-interactive="true"
       data-testid="region-editor-popover"
+      aria-label={rc(editor.regionId ? 'region.editorTitleEdit' : 'region.editorTitleNew')}
       onSubmit={onSubmit}
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
@@ -85,139 +118,22 @@ export function RegionEditorPopover({
           onCancel()
         }
       }}
-      style={{
-        left: `${Math.min(76, Math.max(24, anchorX * 100))}%`,
-        top: `${Math.min(78, Math.max(18, anchorY * 100))}%`,
-        transform: `translate(-50%, ${anchorY > 0.62 ? '-108%' : '12px'}) scale(${invScale})`,
-      }}
-      className="weft-glass-float pointer-events-auto absolute z-30 w-[264px] space-y-2.5 rounded-[var(--radius-card,14px)] border border-[var(--line-strong)] p-3 text-left text-xs text-[var(--ink)] shadow-[var(--shadow-float)]"
+      style={{ transform: `scale(${invScale})` }}
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold">
-          {editor.shape.kind === 'pin' ? (
-            <MapPin className="h-3.5 w-3.5 text-[var(--signal)]" />
-          ) : (
-            <Square className="h-3.5 w-3.5 text-[var(--signal)]" />
-          )}
-          <span>{rc(editor.regionId ? 'region.editorTitleEdit' : 'region.editorTitleNew')}</span>
-        </span>
-        <Tooltip label={rc('region.cancel')}>
-          <button
-            type="button"
-            aria-label={rc('region.cancel')}
-            onClick={onCancel}
-            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-[6px] text-[var(--ink-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </Tooltip>
+      <h3>{rc(editor.regionId ? 'region.editorTitleEdit' : 'region.editorTitleNew')}</h3>
+      <input ref={labelInputRef} type="text" className="weft-panel-field" data-testid="region-input-label" aria-label={rc('region.label')} value={editor.label} placeholder={rc('region.labelPlaceholder')} onChange={(e) => set({ label: e.target.value })} />
+      <textarea rows={2} className="weft-panel-field" data-testid="region-input-note" aria-label={rc('region.note')} value={editor.note} placeholder={rc('region.notePlaceholder')} onChange={(e) => set({ note: e.target.value })} />
+      <input type="text" className="weft-panel-field" data-testid="region-input-tags" aria-label={rc('region.tags')} value={editor.tagsText} placeholder={rc('region.tagsPlaceholder')} onChange={(e) => set({ tagsText: e.target.value })} />
+      <div role="group" aria-label={rc('region.color')}>
+        <button type="button" className="weft-swatch" data-none="" aria-label={rc('region.colorNone')} title={rc('region.colorNone')} aria-pressed={editor.colorHex === ''} onClick={() => set({ colorHex: '' })} />
+        {REGION_SWATCHES.map((sw) => (
+          <button key={sw.id} type="button" className="weft-swatch" aria-label={getSwatchLabel(sw.hex, locale)} title={getSwatchLabel(sw.hex, locale)} aria-pressed={editor.colorHex.toLowerCase() === sw.hex.toLowerCase()} onClick={() => set({ colorHex: sw.hex })} style={{ backgroundColor: sw.hex }} />
+        ))}
       </div>
-
-      <label className="block space-y-1">
-        <span className="text-[11px] text-[var(--ink-2)]">{rc('region.label')}</span>
-        <input
-          ref={labelInputRef}
-          data-testid="region-input-label"
-          type="text"
-          value={editor.label}
-          onChange={(e) => onChange((prev) => (prev ? { ...prev, label: e.target.value } : null))}
-          placeholder={rc('region.labelPlaceholder')}
-          className="w-full weft-field rounded-[var(--radius-control-sm)] px-2.5 py-1.5 text-xs placeholder:text-[var(--ink-3)]"
-        />
-      </label>
-
-      <label className="block space-y-1">
-        <span className="text-[11px] text-[var(--ink-2)]">{rc('region.tags')}</span>
-        <input
-          data-testid="region-input-tags"
-          type="text"
-          value={editor.tagsText}
-          onChange={(e) => onChange((prev) => (prev ? { ...prev, tagsText: e.target.value } : null))}
-          placeholder={rc('region.tagsPlaceholder')}
-          className="w-full weft-field rounded-[var(--radius-control-sm)] px-2.5 py-1.5 text-xs placeholder:text-[var(--ink-3)]"
-        />
-        <div className="flex flex-wrap gap-1 pt-0.5">
-          {QUICK_TAGS.map((tg) => (
-            <button
-              key={tg}
-              type="button"
-              onClick={() =>
-                onChange((prev) => {
-                  if (!prev) return null
-                  const existing = parseRegionTags(prev.tagsText)
-                  if (existing.includes(tg)) return prev
-                  return { ...prev, tagsText: [...existing, tg].join(', ') }
-                })
-              }
-              className="cursor-pointer rounded-[var(--radius-chip,6px)] bg-[var(--bg-well)] px-1.5 py-0.5 text-[10px] text-[var(--ink-2)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink)]"
-            >
-              +{tg}
-            </button>
-          ))}
-        </div>
-      </label>
-
-      <label className="block space-y-1">
-        <span className="text-[11px] text-[var(--ink-2)]">{rc('region.note')}</span>
-        <textarea
-          data-testid="region-input-note"
-          rows={2}
-          value={editor.note}
-          onChange={(e) => onChange((prev) => (prev ? { ...prev, note: e.target.value } : null))}
-          placeholder={rc('region.notePlaceholder')}
-          className="w-full resize-none weft-field rounded-[var(--radius-control-sm)] px-2.5 py-1.5 text-xs placeholder:text-[var(--ink-3)]"
-        />
-      </label>
-
-      <div className="space-y-1">
-        <span className="text-[11px] text-[var(--ink-2)]">{rc('region.color')}</span>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            aria-label={rc('region.colorNone')}
-            aria-pressed={editor.colorHex === ''}
-            onClick={() => onChange((prev) => (prev ? { ...prev, colorHex: '' } : null))}
-            className={`h-5 w-5 cursor-pointer rounded-full bg-[var(--bg-well)] text-[10px] text-[var(--ink-3)] ${
-              editor.colorHex === '' ? 'ring-2 ring-[var(--focus-ring)] ring-offset-1 ring-offset-[var(--bg-elevated)]' : ''
-            }`}
-          >
-            /
-          </button>
-          {REGION_SWATCHES.map((sw) => (
-            <button
-              key={sw.id}
-              type="button"
-              aria-label={getSwatchLabel(sw.hex, locale)}
-              aria-pressed={editor.colorHex.toLowerCase() === sw.hex.toLowerCase()}
-              onClick={() => onChange((prev) => (prev ? { ...prev, colorHex: sw.hex } : null))}
-              style={{ backgroundColor: sw.hex }}
-              className={`h-5 w-5 cursor-pointer rounded-full ${
-                editor.colorHex.toLowerCase() === sw.hex.toLowerCase()
-                  ? 'ring-2 ring-[var(--focus-ring)] ring-offset-1 ring-offset-[var(--bg-elevated)]'
-                  : ''
-              }`}
-            />
-          ))}
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between gap-2 border-t border-[var(--line)] pt-2">
-        {canDelete ? (
-          <Button type="button" size="xs" variant="danger" data-testid="region-delete-btn" disabled={saving} onClick={onDelete}>
-            <Trash2 className="h-3 w-3" />
-            <span>{rc('region.delete')}</span>
-          </Button>
-        ) : (
-          <span />
-        )}
-        <div className="flex items-center gap-1.5">
-          <Button type="button" size="xs" variant="ghost" data-testid="region-cancel-btn" onClick={onCancel}>
-            {rc('region.cancel')}
-          </Button>
-          <Button type="submit" size="xs" variant="primary" data-testid="region-save-btn" disabled={saving}>
-            {rc('region.save')}
-          </Button>
-        </div>
+      <div>
+        {canDelete && <button type="button" className="weft-icon-btn -ml-2" data-testid="region-delete-btn" aria-label={rc('region.delete')} title={rc('region.delete')} disabled={saving} onClick={onDelete}><Trash2 size={15} strokeWidth={1.8} /></button>}
+        <Button type="button" size="sm" variant="ghost" className="ml-auto" data-testid="region-cancel-btn" onClick={onCancel}>{rc('region.cancel')}</Button>
+        <Button type="submit" size="sm" variant="primary" data-testid="region-save-btn" disabled={saving}>{rc('region.save')}</Button>
       </div>
     </form>
   )

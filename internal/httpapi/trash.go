@@ -107,7 +107,11 @@ func withTrashed(raw string) string {
 	if raw == "" {
 		return ""
 	}
-	return raw + "&trashed=1"
+	sep := "?"
+	if strings.Contains(raw, "?") {
+		sep = "&"
+	}
+	return raw + sep + "trashed=1"
 }
 
 func (s *Server) handleRestoreTrash(w http.ResponseWriter, r *http.Request) {

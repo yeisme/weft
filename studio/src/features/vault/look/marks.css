@@ -1,0 +1,46 @@
+/* Marks on a picture, their list, and the colour that was picked. */
+.weft-mark { --mark: var(--signal); --mark-ink: var(--signal-fg); position: absolute; pointer-events: auto; cursor: pointer; }
+.weft-mark > b { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: var(--mark-ink); background: var(--mark); box-shadow: 0 0 0 2px white, 0 1px 5px rgb(0 0 0 / .4); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
+/* Its name comes up when it is pointed at or chosen, so that the picture stays free. */
+.weft-mark > span { position: absolute; left: 30px; top: 0; max-width: 200px; overflow: hidden; padding: 0 9px; border-radius: 7px; color: white; background: rgb(20 20 22 / .82); font-size: 13px; line-height: 24px; text-overflow: ellipsis; white-space: nowrap; opacity: 0; pointer-events: none; }
+.weft-mark:is(:hover, :focus-visible, [data-active]) > span { opacity: 1; }
+.weft-mark:is(:hover, [data-active]) { z-index: 2; }
+.weft-mark:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; box-shadow: none; }
+.weft-mark[data-kind="rect"] { border-radius: 4px; box-shadow: 0 0 0 2px white, 0 0 0 3px rgb(0 0 0 / .35); }
+.weft-mark[data-kind="rect"]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--mark); opacity: 0; }
+.weft-mark[data-kind="rect"]:is(:hover, [data-active])::after { opacity: .16; }
+.weft-mark[data-kind="rect"] > b { position: absolute; left: -12px; top: -12px; z-index: 1; }
+.weft-mark[data-kind="rect"] > span { left: 18px; top: -12px; z-index: 1; }
+.weft-mark-draft { position: absolute; border-radius: 4px; background: rgb(255 255 255 / .18); box-shadow: 0 0 0 2px white, 0 0 0 3px rgb(0 0 0 / .35); pointer-events: none; }
+
+.weft-mark-form { position: absolute; left: 0; top: 0; z-index: 30; transform-origin: 0 0; width: 272px; padding: 14px; border-radius: 16px; color: var(--ink); background: var(--bg-elevated); box-shadow: 0 0 0 1px var(--line), var(--shadow-float); font-size: 13px; line-height: 20px; text-align: left; pointer-events: auto; cursor: default; }
+.weft-mark-form > h3 { font-weight: 600; }
+.weft-mark-form .weft-panel-field { margin-block: 8px 0; background: var(--bg-well); box-shadow: none; }
+.weft-mark-form > div { display: flex; align-items: center; gap: 7px; margin-top: 12px; }
+.weft-mark-form .weft-swatch { flex: none; width: 21px; height: 21px; }
+.weft-mark-form .weft-swatch[data-none] { background: linear-gradient(135deg, transparent 47%, var(--ink-3) 47% 53%, transparent 53%); }
+
+.weft-marks { display: grid; gap: 2px; margin-inline: -8px; }
+.weft-marks > li { position: relative; padding: 5px 8px; border-radius: 9px; }
+.weft-marks > li:is(:hover, :focus-within, [data-active]) { background: var(--bg-hover); }
+.weft-marks > li > button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 24px; text-align: left; cursor: pointer; }
+.weft-marks > li > button > b { display: grid; flex: none; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: var(--signal-fg); background: var(--signal); font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.weft-marks > li > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.weft-marks > li > p { padding: 1px 0 3px 29px; color: var(--ink-2); overflow-wrap: anywhere; }
+.weft-marks > li > p > i { margin-right: 6px; color: var(--ink-3); font-style: normal; }
+.weft-marks-tools { position: absolute; right: 5px; top: 4px; display: flex; border-radius: 999px; background: var(--ground, var(--bg-rail)); opacity: 0; }
+.weft-marks > li:is(:hover, :focus-within) > .weft-marks-tools { opacity: 1; }
+@media (hover: none) { .weft-marks-tools { opacity: 1; } }
+
+.weft-lens { position: absolute; left: 0; top: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; gap: 12px; width: 196px; pointer-events: none; }
+.weft-lens > div { overflow: hidden; border-radius: 50%; box-shadow: 0 0 0 3px white, 0 0 0 4px rgb(0 0 0 / .2), 0 6px 22px rgb(0 0 0 / .28); }
+.weft-lens canvas { display: block; width: 100%; height: 100%; }
+.weft-lens > p { display: grid; padding: 7px 13px 8px; border-radius: 11px; color: rgb(255 255 255 / .72); background: rgb(20 20 22 / .88); font-size: 12px; line-height: 17px; text-align: center; font-variant-numeric: tabular-nums; }
+.weft-lens b { display: flex; align-items: center; justify-content: center; gap: 7px; color: white; font-size: 14px; line-height: 20px; font-weight: 600; }
+.weft-lens b > i { width: 13px; height: 13px; border-radius: 50%; box-shadow: 0 0 0 1px rgb(255 255 255 / .5); }
+
+.weft-picked { position: absolute; left: 50%; bottom: calc(var(--lightbox-bottom-clear, 0px) + 10px); z-index: 30; display: flex; align-items: center; gap: 4px; max-width: calc(100% - 24px); padding: 7px 8px 7px 10px; border-radius: 14px; color: var(--ink); background: var(--bg-elevated); box-shadow: 0 0 0 1px var(--line), var(--shadow-float); cursor: default; transform: translateX(-50%); }
+.weft-picked > i { flex: none; width: 30px; height: 30px; margin-right: 4px; border-radius: 9px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 14%, transparent); }
+.weft-picked .weft-tool { padding-inline: 9px; font-variant-numeric: tabular-nums; }
+.weft-picked > hr { width: 1px; height: 18px; margin: 0 5px; border: 0; background: var(--line); }
+@media (max-width: 767px) { .weft-picked { flex-wrap: wrap; justify-content: center; } .weft-picked > hr { display: none; } }

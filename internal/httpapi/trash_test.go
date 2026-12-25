@@ -540,6 +540,10 @@ func TestTrashUndoRedoOverHTTP(t *testing.T) {
 	if trashed.Title != "Renamed by hand" || !bytes.Contains([]byte(trashed.ContentURL), []byte("trashed=1")) {
 		t.Fatalf("trashed asset = %+v", trashed)
 	}
+	// Each of its addresses opens, the one of the original without a variant included.
+	for _, url := range []string{trashed.ContentURL, trashed.DisplayURL, trashed.PreviewURL, trashed.ThumbURL} {
+		h.call(http.MethodGet, url, nil, http.StatusOK, nil)
+	}
 }
 
 // 4. For good: two assets with one file; evidence; a folder that holds evidence; before; an import of the same

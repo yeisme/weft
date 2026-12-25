@@ -134,7 +134,7 @@ const zhCN: Record<M18GalleryKey, string> = {
   'lightbox.filmstrip': '胶片条',
   'lightbox.filmstripItem': '显示 {title}',
   'lightbox.zoomPill': '缩放 {percent}%，按 ⌘0 复位',
-  'lightbox.zoomFit': '适配',
+  'lightbox.zoomFit': '适合',
   'lightbox.zoomIn': '放大',
   'lightbox.zoomOut': '缩小',
   'lightbox.zoomResetAria': '复位缩放（⌘0）',

@@ -68,10 +68,20 @@ export function needsFileStage(asset: AssetDTO, failed = false) {
   return failed || !asset.display_url || (kind === 'video' && formats[id]?.browser === 'no')
 }
 
+/** The addresses that come with an asset say whether it lies in the trash. */
+export function inTrash(asset: Pick<AssetDTO, 'content_url'>): boolean {
+  return Boolean(asset.content_url?.includes('trashed=1'))
+}
+
+/** What lies in the trash is only handed out to somebody who asks for it there. */
+export function trashed(url: string, asset: Pick<AssetDTO, 'content_url'>): string {
+  return inTrash(asset) && !url.includes('trashed=1') ? `${url}${url.includes('?') ? '&' : '?'}trashed=1` : url
+}
+
 export function documentUrl(asset: AssetDTO) {
   const b = asset.blob
   if (b?.has_text && b.size < 2 * 1024 ** 2 && isTextFormat(b.format) && resolveAssetMediaKind(asset) === 'document') {
-    return resolveAssetMediaUrl(asset.id, 'text')
+    return trashed(resolveAssetMediaUrl(asset.id, 'text'), asset)
   }
   return asset.content_url || resolveAssetMediaUrl(asset.id, 'original')
 }

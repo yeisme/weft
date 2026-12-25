@@ -86,17 +86,15 @@ html[data-host="desktop"] body {
   padding-right: max(var(--mygo-titlebar-inset-right, var(--mygo-titlebar-right, 138px)), 138px);
 }
 
-/* Lightbox macOS traffic-light clearance (prevents red/yellow/green dots colliding with meta pill). */
+/* In a narrow window Quick Look covers the title bar: its line keeps clear of the traffic lights. */
 [data-host="desktop"][data-platform="mac"] .weft-lightbox-meta {
-  left: max(var(--mygo-titlebar-inset-left, 86px), 86px);
-  top: 10px;
+  padding-left: max(var(--mygo-titlebar-inset-left, 86px), 86px);
 }
 
 /* Lightbox Windows & Linux top-right caption button clearance. */
 [data-host="desktop"][data-platform="windows"] .weft-lightbox-actions,
 [data-host="desktop"][data-platform="linux"] .weft-lightbox-actions {
-  right: max(var(--mygo-titlebar-inset-right, 146px), 146px);
-  top: 8px;
+  padding-right: max(var(--mygo-titlebar-inset-right, 146px), 146px);
 }
 
 /* Mobile touch feel: crisp tap response without unintended double-tap zoom. */

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import type {
   AssetRegionDTO,
   CreateAssetRegionRequest,
@@ -6,6 +6,7 @@ import type {
 } from '../../../api/types.gen'
 import { useRegionCompanionT } from '../../../i18n/regionCompanionCopy'
 import { contrastInkForHex } from './colorSpace'
+import '../look/marks.css'
 import {
   parseRegionTags,
   RegionEditorPopover,
@@ -192,6 +193,8 @@ export function ImageRegionOverlay({
     }
   }
 
+  // What is being drawn, and what was drawn while it is being described.
+  const drawn = editor && !editor.regionId ? editor.shape : null
   const liveRect = drag
     ? {
         x: Math.min(drag.x0, drag.x1),
@@ -199,7 +202,7 @@ export function ImageRegionOverlay({
         w: Math.abs(drag.x1 - drag.x0),
         h: Math.abs(drag.y1 - drag.y0),
       }
-    : null
+    : drawn?.kind === 'rect' ? drawn : null
 
   return (
     <div
@@ -213,63 +216,23 @@ export function ImageRegionOverlay({
       }`}
     >
       {regions.map((region, idx) => {
-        const isActive = region.id === activeRegionId
-        const accent = region.color_hex || 'var(--signal)'
-        const accentInk = contrastInkForHex(region.color_hex)
         const label =
           region.label ||
           (region.kind === 'pin'
             ? rc('region.defaultPinLabel', { index: idx + 1 })
             : rc('region.defaultLabel', { index: idx + 1 }))
-
-        if (region.kind === 'rect') {
-          return (
-            <button
-              key={region.id}
-              type="button"
-              data-region-interactive="true"
-              data-testid={`region-marker-${region.id}`}
-              data-active={isActive ? 'true' : undefined}
-              aria-label={label}
-              onClick={(e) => {
-                e.stopPropagation()
-                onSelectRegion?.(region)
-                if (drawingEnabled) openEditorForExisting(region)
-              }}
-              onDoubleClick={(e) => {
-                e.stopPropagation()
-                openEditorForExisting(region)
-              }}
-              style={{
-                left: `${region.x * 100}%`,
-                top: `${region.y * 100}%`,
-                width: `${Math.max(region.w * 100, 1)}%`,
-                height: `${Math.max(region.h * 100, 1)}%`,
-                borderColor: accent,
-                backgroundColor: isActive ? 'color-mix(in srgb, var(--signal) 14%, transparent)' : 'transparent',
-              }}
-              className={`pointer-events-auto absolute cursor-pointer rounded-[4px] border-2 transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
-                isActive ? 'shadow-[0_0_0_3px_var(--focus-halo)]' : 'hover:shadow-[0_0_0_2px_var(--focus-halo)]'
-              }`}
-            >
-              <span
-                style={{ transform: `scale(${invScale})`, transformOrigin: 'top left', backgroundColor: accent, color: accentInk }}
-                className="absolute -top-5 left-0 inline-flex items-center gap-1 whitespace-nowrap rounded-[4px] px-1.5 py-0.5 text-[10px] font-semibold shadow-sm"
-              >
-                <span className="tabular-nums">{idx + 1}</span>
-                <span className="max-w-[110px] truncate">{label}</span>
-              </span>
-            </button>
-          )
-        }
-
+        const rect = region.kind === 'rect'
+        // Whatever the zoom, the number keeps its size.
+        const steady = { transform: `scale(${invScale})`, transformOrigin: rect ? '12px 12px' : undefined }
         return (
           <button
             key={region.id}
             type="button"
+            className="weft-mark"
             data-region-interactive="true"
+            data-kind={region.kind}
             data-testid={`region-marker-${region.id}`}
-            data-active={isActive ? 'true' : undefined}
+            data-active={region.id === activeRegionId ? 'true' : undefined}
             aria-label={label}
             onClick={(e) => {
               e.stopPropagation()
@@ -283,21 +246,14 @@ export function ImageRegionOverlay({
             style={{
               left: `${region.x * 100}%`,
               top: `${region.y * 100}%`,
-              transform: `translate(-50%, -50%) scale(${invScale})`,
-            }}
-            className="pointer-events-auto absolute flex cursor-pointer items-center gap-1 focus-visible:outline-none"
+              ...(rect
+                ? { width: `${Math.max(region.w * 100, 1)}%`, height: `${Math.max(region.h * 100, 1)}%` }
+                : { transform: `translate(-50%, -50%) scale(${invScale})` }),
+              ...(region.color_hex ? { '--mark': region.color_hex, '--mark-ink': contrastInkForHex(region.color_hex) } : undefined),
+            } as CSSProperties}
           >
-            <span
-              style={{ backgroundColor: accent, color: accentInk }}
-              className={`flex h-6 w-6 items-center justify-center rounded-full border-2 border-[var(--bg-elevated)] font-mono text-[10px] font-semibold tabular-nums shadow-md ${
-                isActive ? 'ring-2 ring-[var(--focus-ring)]' : ''
-              }`}
-            >
-              {idx + 1}
-            </span>
-            <span className="weft-glass-float max-w-[120px] truncate rounded-[var(--radius-chip,6px)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ink)] shadow-sm">
-              {label}
-            </span>
+            <b style={rect ? steady : undefined}>{idx + 1}</b>
+            <span style={rect ? steady : undefined}>{label}</span>
           </button>
         )
       })}
@@ -311,8 +267,12 @@ export function ImageRegionOverlay({
             width: `${liveRect.w * 100}%`,
             height: `${liveRect.h * 100}%`,
           }}
-          className="pointer-events-none absolute rounded-[4px] border-2 border-[var(--signal)] bg-[var(--signal-bg)] shadow-[0_0_0_2px_var(--focus-halo)]"
+          className="weft-mark-draft"
         />
+      )}
+
+      {drawn?.kind === 'pin' && !drag && (
+        <span className="weft-mark" style={{ left: `${drawn.x * 100}%`, top: `${drawn.y * 100}%`, transform: `translate(-50%, -50%) scale(${invScale})` }}><b>{regions.length + 1}</b></span>
       )}
 
       {editor && (

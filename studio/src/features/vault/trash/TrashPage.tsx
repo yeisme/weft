@@ -67,6 +67,8 @@ export function TrashPage() {
   }
   const destroy = (ids: string[], some: TrashFolderDTO[]) => askDestroy({ assetIds: ids, folderIds: some.map((f) => f.id), name: nameOf(ids, some) })
   const restoreOne = trash.restore
+  // What is looked at is also what the panel describes.
+  const lookAt = (id?: string) => { setLook(id ?? null); if (id) pick([id]) }
 
   // The open folder was put back or deleted: there is nothing to look at any more.
   const lost = Boolean(inside) && isWeftAPIError(query.error) && query.error.status === 404
@@ -86,7 +88,7 @@ export function TrashPage() {
       if (e.key === 'Escape' && count) pick([])
       else if (inside && (e.key === 'Escape' || (mod && e.key === 'ArrowUp'))) { e.preventDefault(); navigate(up) }
       if (mod && e.key === 'ArrowDown' && chosenFolders.length === 1) { e.preventDefault(); open(chosenFolders[0]) }
-      if (e.key === ' ' && chosen.length === 1 && !look) { e.preventDefault(); setLook(chosen[0]) }
+      if (e.key === ' ' && chosen.length === 1 && !look) { e.preventDefault(); lookAt(chosen[0]) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -166,7 +168,7 @@ export function TrashPage() {
           </div>
         ) : items.length ? (
           <ObjectWall items={assets} scope={inside ?? 'trash'} place={place} selectedAssetId={chosen.length === 1 ? chosen[0] : null} selectedAssetIds={chosen.length > 1 ? chosen : []}
-            onSelectAsset={(asset) => pick([asset.id])} onOpenAsset={(asset) => setLook(asset.id)} onPickMany={(ids) => pick(ids)}
+            onSelectAsset={(asset) => pick([asset.id])} onOpenAsset={(asset) => lookAt(asset.id)} onPickMany={(ids) => pick(ids)}
             onToggleCheck={(id) => setPicked((was) => (was.includes(id) ? was.filter((one) => one !== id) : [...was, id]))}
             onContextMenuAsset={(e, asset) => { const all = chosen.includes(asset.id); if (!all) pick([asset.id]); menu.openMenu(e, all ? { assets: chosen, folders: pickedFolders } : { assets: [asset.id], folders: [] }) }}
             onColumnsChange={none} onNearEnd={loadAhead} header={pockets || undefined} />
@@ -180,18 +182,18 @@ export function TrashPage() {
         items={CLEAR.map((n) => ({ id: String(n), label: clearName(n), checked: n === days, onSelect: () => void trash.clearAfter(n) }))} />
       <ContextMenu open={menu.menu.open} x={menu.menu.x} y={menu.menu.y} onClose={menu.closeMenu} ariaLabel={zh ? '操作' : 'Actions'} testId="trash-item-menu"
         items={[
-          { id: 'look', label: zh ? '快速查看' : 'Quick Look', shortcut: zh ? '空格' : 'Space', disabled: of.assets.length !== 1 || of.folders.length > 0, onSelect: () => setLook(of.assets[0]) },
+          { id: 'look', label: zh ? '快速查看' : 'Quick Look', shortcut: zh ? '空格' : 'Space', disabled: of.assets.length !== 1 || of.folders.length > 0, onSelect: () => lookAt(of.assets[0]) },
           { id: 'back', label: zh ? '放回原处' : 'Put back', icon: <RotateCcw size={15} />, shortcut: '⌘⌫', disabled: readOnly, onSelect: () => putBack(of.assets, ofFolders) },
           { id: 'line', divider: true },
           { id: 'destroy', label: zh ? '永久删除…' : 'Delete for good…', icon: <TrashGlyph size={16} state="open" />, shortcut: '⌥⌘⌫', danger: true, disabled: readOnly, onSelect: () => destroy(of.assets, ofFolders) },
         ]} />
       <InspectorContent title={zh ? '回收站' : 'Trash'} activate={false}>
         <TrashPanel items={chosen.map((id) => byId.get(id)!)} folders={count || !here ? chosenFolders : [here]} about={about} readOnly={readOnly}
-          onPutBack={() => (count || !here ? putBack(chosen, chosenFolders) : putBack([], [here]))} onDestroy={() => (count || !here ? destroy(chosen, chosenFolders) : destroy([], [here]))} onLook={(id) => setLook(id)} />
+          onPutBack={() => (count || !here ? putBack(chosen, chosenFolders) : putBack([], [here]))} onDestroy={() => (count || !here ? destroy(chosen, chosenFolders) : destroy([], [here]))} onLook={lookAt} />
       </InspectorContent>
-      <LibraryLightboxHost asset={at >= 0 ? assets[at] : undefined} siblings={assets} total={about?.total} selectedAssets={[]} readOnly query=""
-        onClose={() => setLook(null)} onPrev={() => setLook(assets[Math.max(0, at - 1)]?.id ?? null)} onNext={() => setLook(assets[Math.min(assets.length - 1, at + 1)]?.id ?? null)}
-        onSelectAssetId={setLook} onQuickQA={none} onQuickRate={none} onUpdated={none} onDeleted={none} onExitToQuery={none} />
+      <LibraryLightboxHost asset={at >= 0 ? assets[at] : undefined} siblings={assets} total={about && about.total - folders.length} selectedAssets={[]} readOnly details={false} query=""
+        onClose={() => lookAt()} onPrev={() => lookAt(assets[Math.max(0, at - 1)]?.id)} onNext={() => lookAt(assets[Math.min(assets.length - 1, at + 1)]?.id)}
+        onSelectAssetId={lookAt} onQuickQA={none} onQuickRate={none} onUpdated={none} onDeleted={none} onExitToQuery={none} />
     </div>
   )
 }

@@ -16,6 +16,8 @@ interface LibraryLightboxHostProps {
   /** Current multi-selection. With exactly two images checked, Quick Look opens in compare mode (#16). */
   selectedAssets: AssetDTO[]
   readOnly: boolean
+  /** Off when the page describes the asset itself, as the trash does. */
+  details?: boolean
   /** Current library query; colour and tag filters from the inspector are merged into it. */
   query: string
   onClose: () => void
@@ -37,6 +39,7 @@ export function LibraryLightboxHost({
   total,
   selectedAssets,
   readOnly,
+  details,
   query,
   onClose,
   onPrev,
@@ -68,6 +71,7 @@ export function LibraryLightboxHost({
         hasPrev={index > 0}
         hasNext={index >= 0 && index < siblings.length - 1}
         readOnly={readOnly}
+        details={details}
         onClose={onClose}
         onPrev={onPrev}
         onNext={onNext}
