@@ -183,9 +183,13 @@ func (m *Manager) runBYOKToolLoop(ctx context.Context, ps []store.ProviderRecord
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 	var recordedCalls []domain.AgentToolCall
-	const maxRounds = 6
+	const maxRounds = 40
+	deadline := time.Now().Add(20 * time.Minute)
 
 	for round := 0; round < maxRounds; round++ {
+		if time.Now().After(deadline) {
+			break
+		}
 		if reviewCtx.Err() != nil {
 			return "", true, collectProposals(), recordedCalls, reviewCtx.Err()
 		}
@@ -393,7 +397,7 @@ func (m *Manager) runBYOKToolLoop(ctx context.Context, ps []store.ProviderRecord
 	}
 
 	// Safety net if all rounds ended on tool calls
-	fallbackText := "Completed native tool actions across the workspace."
+	fallbackText := toolLimitSummary(system)
 	emit(StreamChunk{Kind: "text", Content: fallbackText})
 	return fallbackText, true, collectProposals(), recordedCalls, nil
 }

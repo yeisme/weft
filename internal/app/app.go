@@ -448,7 +448,7 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 		Credentials: creds, MediaServer: mediaSrv, Watcher: watchSvc,
 		Drain: func(context.Context) (apitypes.DrainResponse, error) {
 			rt.triggerDrain()
-			return apitypes.DrainResponse{Draining: true}, nil
+			return apitypes.DrainResponse{Draining: true, ActiveJobs: acpMgr.ActiveTurns() + linkRunner.Active()}, nil
 		},
 		OnSSEStream: func() func() {
 			if rt.idleMonitor != nil {

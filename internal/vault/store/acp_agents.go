@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -302,6 +303,10 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sess domain.AgentSession
 	if err := s.requireWritable(); err != nil {
 		return err
 	}
+	return updateAgentSession(ctx, s.db, sess)
+}
+
+func updateAgentSession(ctx context.Context, q dbExecQuerier, sess domain.AgentSession) error {
 	if sess.AssetIDs == nil {
 		sess.AssetIDs = []string{}
 	}
@@ -310,11 +315,102 @@ func (s *Store) UpdateAgentSession(ctx context.Context, sess domain.AgentSession
 	if sess.Headless {
 		headlessInt = 1
 	}
-	_, err := s.db.ExecContext(ctx, `
+	_, err := q.ExecContext(ctx, `
 UPDATE agent_sessions SET agent_id=?, agent_slug=?, provider_id=?, model=?, target_hash=?, title=?, status=?, asset_ids_json=?, project_id=?, query=?, locale=?, headless=?, updated_at=? WHERE id=?`,
 		sess.AgentID, sess.AgentSlug, sess.ProviderID, sess.Model, sess.TargetHash, sess.Title, sess.Status, string(assetJSON), sess.ProjectID, sess.Query, sess.Locale, headlessInt, formatTime(time.Now().UTC()), sess.ID,
 	)
 	return err
+}
+
+// SetSessionOutcome writes how a conversation stands and whom it talks to, and nothing the person may have
+// changed meanwhile, like its title.
+func (s *Store) SetSessionOutcome(ctx context.Context, sess domain.AgentSession) error {
+	if err := s.requireWritable(); err != nil {
+		return err
+	}
+	return setSessionOutcome(ctx, s.db, sess)
+}
+
+func setSessionOutcome(ctx context.Context, q dbExecQuerier, sess domain.AgentSession) error {
+	_, err := q.ExecContext(ctx, `UPDATE agent_sessions SET status=?, provider_id=?, model=?, target_hash=?, updated_at=? WHERE id=?`,
+		sess.Status, sess.ProviderID, sess.Model, sess.TargetHash, formatTime(time.Now().UTC()), sess.ID)
+	return err
+}
+
+func (s *Store) RenameAgentSession(ctx context.Context, id, title string) error {
+	if err := s.requireWritable(); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE agent_sessions SET title=?, updated_at=? WHERE id=?`, title, formatTime(time.Now().UTC()), id)
+	return err
+}
+
+// DeleteAgentSession removes a conversation with its messages, runs and waiting messages. Its tasks and
+// research runs stay, without it. The schema takes messages, queue and task links with the session.
+func (s *Store) DeleteAgentSession(ctx context.Context, id string) error {
+	return s.withWriteTx(ctx, func(c *sql.Conn) error {
+		if _, err := c.ExecContext(ctx, `UPDATE research_runs SET session_id='' WHERE session_id=?`, id); err != nil {
+			return err
+		}
+		if _, err := c.ExecContext(ctx, `DELETE FROM agent_runs WHERE session_id=? OR (context_kind='agent_session' AND context_ref=?)`, id, id); err != nil {
+			return err
+		}
+		res, err := c.ExecContext(ctx, `DELETE FROM agent_sessions WHERE id=?`, id)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			return domain.NewError(domain.ErrNotFound, "agent session not found")
+		}
+		return nil
+	})
+}
+
+// RewindAgentSession removes a message and everything after it, with their runs, and returns what is left.
+// Messages are in the order they were written, whatever their times say.
+func (s *Store) RewindAgentSession(ctx context.Context, sessionID, messageID string) (removed []domain.AgentMessage, err error) {
+	all, err := s.ListAgentMessages(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	at := slices.IndexFunc(all, func(m domain.AgentMessage) bool { return m.ID == messageID })
+	if at < 0 {
+		return nil, domain.NewError(domain.ErrNotFound, "message not found in this conversation")
+	}
+	removed = all[at:]
+	status := "idle"
+	for _, m := range all[:at] {
+		if m.Role != "assistant" {
+			continue
+		}
+		switch m.Status {
+		case "cancelled":
+			status = "cancelled"
+		case "failed", "interrupted":
+			status = "failed"
+		default:
+			status = "completed"
+		}
+	}
+	err = s.withWriteTx(ctx, func(c *sql.Conn) error {
+		// The run of a turn that left no reply is found by when it began.
+		if _, err := c.ExecContext(ctx, `DELETE FROM agent_runs WHERE session_id=? AND julianday(created_at)>=julianday(?)`, sessionID, fixedStamp(removed[0].CreatedAt)); err != nil {
+			return err
+		}
+		for _, m := range removed {
+			if m.RunID != "" {
+				if _, err := c.ExecContext(ctx, `DELETE FROM agent_runs WHERE id=?`, m.RunID); err != nil {
+					return err
+				}
+			}
+			if _, err := c.ExecContext(ctx, `DELETE FROM agent_messages WHERE id=?`, m.ID); err != nil {
+				return err
+			}
+		}
+		_, err := c.ExecContext(ctx, `UPDATE agent_sessions SET status=?, updated_at=? WHERE id=?`, status, formatTime(time.Now().UTC()), sessionID)
+		return err
+	})
+	return removed, err
 }
 
 func (s *Store) ListAgentMessages(ctx context.Context, sessionID string) ([]domain.AgentMessage, error) {
@@ -322,7 +418,7 @@ func (s *Store) ListAgentMessages(ctx context.Context, sessionID string) ([]doma
 SELECT m.id,m.session_id,m.role,m.content_markdown,m.tool_name,m.status,m.duration_ms,m.provider_mode,m.agent_id,m.provider_id,m.model,m.proposals_json,m.run_id,m.created_at,COALESCE(r.tool_calls_json,'[]')
 FROM agent_messages m
 LEFT JOIN agent_runs r ON r.id = m.run_id AND m.run_id != ''
-WHERE m.session_id=? ORDER BY m.created_at ASC, m.id ASC`, sessionID)
+WHERE m.session_id=? ORDER BY m.rowid`, sessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -349,6 +445,10 @@ func (s *Store) AppendAgentMessage(ctx context.Context, m domain.AgentMessage) (
 	if err := s.requireWritable(); err != nil {
 		return domain.AgentMessage{}, err
 	}
+	return insertAgentMessage(ctx, s.db, m)
+}
+
+func insertAgentMessage(ctx context.Context, q dbExecQuerier, m domain.AgentMessage) (domain.AgentMessage, error) {
 	if m.ID == "" {
 		m.ID = NewAgentMessageID()
 	}
@@ -362,7 +462,7 @@ func (s *Store) AppendAgentMessage(ctx context.Context, m domain.AgentMessage) (
 		m.CreatedAt = time.Now().UTC()
 	}
 	propsJSON, _ := json.Marshal(m.Proposals)
-	_, err := s.db.ExecContext(ctx, `
+	_, err := q.ExecContext(ctx, `
 INSERT INTO agent_messages(id,session_id,role,content_markdown,tool_name,status,duration_ms,provider_mode,agent_id,provider_id,model,proposals_json,run_id,created_at)
 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		m.ID, m.SessionID, m.Role, m.ContentMarkdown, m.ToolName, m.Status, m.DurationMS, m.ProviderMode, m.AgentID, m.ProviderID, m.Model, string(propsJSON), m.RunID, formatTime(m.CreatedAt),
@@ -370,8 +470,8 @@ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 	if err != nil {
 		return domain.AgentMessage{}, err
 	}
-	_, _ = s.db.ExecContext(ctx, `UPDATE agent_sessions SET updated_at=? WHERE id=?`, formatTime(time.Now().UTC()), m.SessionID)
-	return m, nil
+	_, err = q.ExecContext(ctx, `UPDATE agent_sessions SET updated_at=? WHERE id=?`, formatTime(time.Now().UTC()), m.SessionID)
+	return m, err
 }
 
 func (s *Store) SyncAgentMessageProposalsByRun(ctx context.Context, runID string, proposals []domain.AgentProposal) error {

@@ -111,9 +111,13 @@ func (m *Manager) runAnthropicToolLoop(
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 	var recorded []domain.AgentToolCall
-	const maxRounds = 6
+	const maxRounds = 40
+	deadline := time.Now().Add(20 * time.Minute)
 
 	for round := 0; round < maxRounds; round++ {
+		if time.Now().After(deadline) {
+			break
+		}
 		if ctx.Err() != nil {
 			return "", true, recorded, ctx.Err()
 		}
@@ -381,7 +385,7 @@ func (m *Manager) runAnthropicToolLoop(
 		messages = append(messages, map[string]any{"role": "user", "content": toolResults})
 	}
 
-	fallback := "Completed native tool actions across the workspace."
+	fallback := toolLimitSummary(system)
 	emit(StreamChunk{Kind: "text", Content: fallback})
 	return fallback, true, recorded, nil
 }
@@ -432,10 +436,14 @@ func (m *Manager) runGeminiToolLoop(
 	fallbackEndpoint := provider.BaseURL + "/models/" + url.PathEscape(provider.DefaultModel) + ":generateContent"
 
 	var recorded []domain.AgentToolCall
-	const maxRounds = 6
+	const maxRounds = 40
+	deadline := time.Now().Add(20 * time.Minute)
 	useFallbackEndpoint := false
 
 	for round := 0; round < maxRounds; round++ {
+		if time.Now().After(deadline) {
+			break
+		}
 		if ctx.Err() != nil {
 			return "", true, recorded, ctx.Err()
 		}
@@ -624,7 +632,7 @@ func (m *Manager) runGeminiToolLoop(
 		contents = append(contents, map[string]any{"role": "user", "parts": respParts})
 	}
 
-	fallback := "Completed native tool actions across the workspace."
+	fallback := toolLimitSummary(system)
 	emit(StreamChunk{Kind: "text", Content: fallback})
 	return fallback, true, recorded, nil
 }

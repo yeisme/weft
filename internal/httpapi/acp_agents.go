@@ -22,6 +22,7 @@ func (s *Server) registerM10Routes() {
 	m.HandleFunc("GET /api/v1/agent/sessions", s.handleListAgentSessions)
 	m.HandleFunc("POST /api/v1/agent/sessions", s.handleCreateAgentSession)
 	m.HandleFunc("GET /api/v1/agent/sessions/{id}", s.handleGetAgentSession)
+	m.HandleFunc("DELETE /api/v1/agent/sessions/{id}", s.handleDeleteAgentSession)
 	m.HandleFunc("POST /api/v1/agent/sessions/{id}", s.handleAgentSessionAction)
 
 	// Event-Driven Automation Engine
@@ -376,13 +377,49 @@ func (s *Server) handleAgentSessionAction(w http.ResponseWriter, r *http.Request
 		}
 		WriteJSON(w, status, resp)
 	case "cancel":
+		var req apitypes.CancelRunRequest
+		if r.ContentLength != 0 && !decodeOrErr(w, r, &req) {
+			return
+		}
 		sess, err := s.acpMgr.CancelSession(r.Context(), id)
 		if err != nil {
 			WriteError(w, err)
 			return
 		}
+		if req.Queue {
+			_ = s.acpMgr.DropQueued(r.Context(), id)
+		}
 		WriteJSON(w, http.StatusOK, toAgentSessionDTO(sess))
 	default:
 		writeErrorCode(w, domain.ErrNotFound, "unknown agent session action", nil)
 	}
+}
+
+func (s *Server) handleDeleteAgentSession(w http.ResponseWriter, r *http.Request) {
+	if s.acpMgr == nil {
+		writeErrorCode(w, domain.ErrDaemonRequired, "agent manager unavailable", nil)
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		writeErrorCode(w, domain.ErrInvalidArgument, "session id is required", nil)
+		return
+	}
+	if _, err := s.acpMgr.CancelSession(r.Context(), id); err != nil {
+		WriteError(w, err)
+		return
+	}
+	if err := s.acpMgr.DropQueued(r.Context(), id); err != nil {
+		WriteError(w, err)
+		return
+	}
+	st, ok := s.storeOrErr(w)
+	if !ok {
+		return
+	}
+	if err := st.DeleteAgentSession(r.Context(), id); err != nil {
+		WriteError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

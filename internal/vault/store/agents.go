@@ -102,6 +102,8 @@ func (s *Store) DeleteProfile(ctx context.Context, id string) error {
 	return err
 }
 
+// SaveRun writes a run that somebody has already seen the end of, or writes it again. What the person has
+// decided since, an applied proposal or a read mark, stays.
 func (s *Store) SaveRun(ctx context.Context, r domain.AgentRun) error {
 	if err := s.requireWritable(); err != nil {
 		return err
@@ -117,16 +119,30 @@ func (s *Store) SaveRun(ctx context.Context, r domain.AgentRun) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO agent_runs(id,agent_id,context_kind,context_ref,prompt,mode,status,response_markdown,tool_calls_json,proposals_json,applied_count,duration_ms,created_at,completed_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		r.ID, r.AgentID, r.ContextKind, r.ContextRef, r.Prompt, r.Mode, r.Status, r.ResponseMarkdown, string(calls), string(props), r.AppliedCount, r.DurationMS, formatTime(r.CreatedAt), formatTime(r.CompletedAt))
+	read := ""
+	if r.ContextKind != "agent_session" {
+		read = formatTime(r.CompletedAt)
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO agent_runs(id,agent_id,context_kind,context_ref,prompt,mode,status,response_markdown,tool_calls_json,proposals_json,applied_count,duration_ms,created_at,completed_at,read_at)
+VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+ON CONFLICT(id) DO UPDATE SET agent_id=excluded.agent_id,context_kind=excluded.context_kind,context_ref=excluded.context_ref,
+prompt=excluded.prompt,mode=excluded.mode,status=excluded.status,response_markdown=excluded.response_markdown,
+tool_calls_json=excluded.tool_calls_json,duration_ms=excluded.duration_ms,completed_at=excluded.completed_at,
+proposals_json=CASE WHEN agent_runs.applied_count>0 THEN agent_runs.proposals_json ELSE excluded.proposals_json END`,
+		r.ID, r.AgentID, r.ContextKind, r.ContextRef, r.Prompt, r.Mode, r.Status, r.ResponseMarkdown, string(calls), string(props), r.AppliedCount, r.DurationMS, formatTime(r.CreatedAt), formatTime(r.CompletedAt), read)
 	return err
 }
 
+// listedRuns leaves out what the run list never held: chat turns that still run, did not end well, or have
+// nothing to look at or decide.
+const listedRuns = `(context_kind<>'agent_session' OR (status='ok' AND (tool_calls_json NOT IN ('','null','[]') OR proposals_json NOT IN ('','null','[]'))))`
+
+// Runs lists runs, newest first. Asked for one run by its id, it gives that one whatever it is.
 func (s *Store) Runs(ctx context.Context, skillID, id string, limit int) ([]domain.AgentRun, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 20
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id,agent_id,context_kind,context_ref,prompt,mode,status,response_markdown,tool_calls_json,proposals_json,applied_count,duration_ms,created_at,completed_at FROM agent_runs WHERE (?='' OR agent_id=?) AND (?='' OR id=?) ORDER BY created_at DESC LIMIT ?`,
+	rows, err := s.db.QueryContext(ctx, `SELECT id,agent_id,context_kind,context_ref,prompt,mode,status,response_markdown,tool_calls_json,proposals_json,applied_count,duration_ms,created_at,completed_at FROM agent_runs WHERE (?='' OR agent_id=?) AND (id=? OR (?='' AND `+listedRuns+`)) ORDER BY created_at DESC LIMIT ?`,
 		skillID, skillID, id, id, limit)
 	if err != nil {
 		return nil, err

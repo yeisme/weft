@@ -62,7 +62,7 @@ func NewManager(st *store.Store, idx *index.Engine, creds *agent.Credentials, hu
 	if st != nil {
 		rHub = remote.NewHub(st, creds, remote.NewClient(cli), remote.NewRegistry(""), hub)
 	}
-	return &Manager{
+	m := &Manager{
 		store:      st,
 		index:      idx,
 		creds:      creds,
@@ -76,6 +76,10 @@ func NewManager(st *store.Store, idx *index.Engine, creds *agent.Credentials, hu
 		queues:     make(map[string][]queuedTurn),
 		runs:       make(map[string]*activeRunState),
 	}
+	if st != nil && !st.ReadOnly() {
+		_ = st.RecoverAgentRuns(context.Background())
+	}
+	return m
 }
 
 // RemoteHub returns the paired acp.remote.v1 Hub manager.
@@ -386,6 +390,7 @@ func (m *Manager) SubmitWithAdmission(ctx context.Context, id string, req apityp
 	if busy {
 		v.Session = sess
 		m.queues[id] = append(m.queues[id], t)
+		_ = m.store.EnqueueAgentTurn(ctx, t.id, id, t.runID, len(m.queues[id])-1, req, time.Now().UTC())
 		v.QueuedCount = len(m.queues[id])
 		v.Queued, v.Async = true, true
 		m.publish(ctx, domain.EventAgentStatus, map[string]any{"session_id": id, "status": "running", "queued_count": v.QueuedCount})
@@ -431,11 +436,23 @@ func (m *Manager) SubmitWithAdmission(ctx context.Context, id string, req apityp
 func (m *Manager) Close() {
 	m.cancelMu.Lock()
 	m.closed = true
+	dropped := make([]queuedTurn, 0)
+	for sessionID, queued := range m.queues {
+		dropped = append(dropped, queued...)
+		if m.store != nil {
+			_ = m.store.ClearAgentQueue(context.Background(), sessionID)
+		}
+	}
 	clear(m.queues)
 	for _, cancel := range m.cancels {
 		cancel()
 	}
 	m.cancelMu.Unlock()
+	for _, t := range dropped {
+		if t.done != nil {
+			go t.done(domain.AgentMessage{RunID: t.runID, Status: "cancelled"})
+		}
+	}
 	m.turns.Wait()
 }
 func (m *Manager) nextTurn(id string) {
@@ -444,6 +461,7 @@ func (m *Manager) nextTurn(id string) {
 	for len(m.queues[id]) > 0 {
 		t := m.queues[id][0]
 		m.queues[id] = m.queues[id][1:]
+		_ = m.store.RemoveAgentQueue(context.Background(), t.id)
 		ctx := context.Background()
 		sess, err := m.store.GetAgentSession(ctx, id)
 		var ag domain.ACPAgent
@@ -533,6 +551,10 @@ func (m *Manager) prepareTurn(ctx context.Context, sess domain.AgentSession, t q
 		return domain.AgentSession{}, domain.ACPAgent{}, "", err
 	}
 	snap := m.startRunState(sess, ag, promptText, runID, turnID)
+	if !m.store.ReadOnly() {
+		_ = m.store.SaveRun(ctx, domain.AgentRun{ID: runID, AgentID: ag.Slug, ContextKind: "agent_session", ContextRef: sess.ID, Prompt: domain.RedactSensitiveText(promptText), Mode: string(ag.Kind), Status: "running", CreatedAt: snap.StartedAt})
+		_ = m.store.UpdateAgentRunTelemetry(ctx, runID, sess.ID, turnID, PhaseContext, "running", "", snap.Steps, snap.Artifacts, domain.AgentUsage{}, "", time.Time{})
+	}
 	m.publish(ctx, domain.EventAgentStatus, map[string]any{
 		"session_id": sess.ID, "run_id": runID, "turn_id": turnID,
 		"agent_id": ag.ID, "agent_slug": ag.Slug, "agent_name": snap.AgentName,
@@ -642,10 +664,16 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 	step("assets", "Mount assets", "done", tAssets)
 
 	var partial strings.Builder
+	var reportedUsage domain.AgentUsage
 	var streamMu sync.Mutex
 	onChunk := func(ch StreamChunk) {
 		streamMu.Lock()
 		defer streamMu.Unlock()
+		if ch.Metadata != nil {
+			if usage, ok := ch.Metadata["usage"].(domain.AgentUsage); ok {
+				reportedUsage = reportedUsage.Add(usage)
+			}
+		}
 		if ctx.Err() != nil {
 			return
 		}
@@ -926,6 +954,11 @@ func (m *Manager) executeTurn(ctx context.Context, sess domain.AgentSession, ag 
 	if saveErr != nil {
 		return fail(saveErr)
 	}
+	if !m.store.ReadOnly() {
+		_ = m.store.SaveRun(ctx, domain.AgentRun{ID: runID, AgentID: ag.Slug, ContextKind: "agent_session", ContextRef: sess.ID, Prompt: domain.RedactSensitiveText(promptText), Mode: providerMode, Status: "ok", ResponseMarkdown: domain.RedactSensitiveText(replyMD), ToolCalls: redactedToolCalls(toolCalls), Proposals: proposals, DurationMS: elapsedMS, CreatedAt: started.UTC(), CompletedAt: time.Now().UTC()})
+		_, finalSnap := m.finishRunState(sess.ID, runID, PhaseDone, "completed", "")
+		_ = m.store.UpdateAgentRunTelemetry(ctx, runID, sess.ID, turnID, PhaseDone, "ok", replyMD, finalSnap.Steps, finalSnap.Artifacts, reportedUsage, "", time.Now().UTC())
+	}
 	msg.ToolCalls = toolCalls
 	sess.Status = "completed"
 	_ = m.store.UpdateAgentSession(ctx, sess)
@@ -971,9 +1004,13 @@ func (m *Manager) finishFailedTurn(ctx context.Context, sess domain.AgentSession
 		DurationMS:      dur,
 		ProviderMode:    string(ag.Kind), RunID: runID,
 	})
+	alreadyCancelled, snap := m.finishRunState(sess.ID, runID, phase, status, safeErr)
+	if !m.store.ReadOnly() {
+		_ = m.store.SaveRun(context.Background(), domain.AgentRun{ID: runID, AgentID: ag.Slug, ContextKind: "agent_session", ContextRef: sess.ID, Prompt: domain.RedactSensitiveText(snap.Goal), Mode: string(ag.Kind), Status: status, ResponseMarkdown: content, DurationMS: dur, CreatedAt: started.UTC(), CompletedAt: time.Now().UTC()})
+		_ = m.store.UpdateAgentRunTelemetry(context.Background(), runID, sess.ID, turnID, phase, status, content, snap.Steps, snap.Artifacts, domain.AgentUsage{}, safeErr, time.Now().UTC())
+	}
 	sess.Status = status
 	_ = m.store.UpdateAgentSession(context.Background(), sess)
-	alreadyCancelled, snap := m.finishRunState(sess.ID, runID, phase, status, safeErr)
 	agentName := firstNonEmpty(ag.Name, ag.Slug, sess.AgentSlug)
 	if !alreadyCancelled {
 		m.publish(context.Background(), domain.EventAgentChunk, map[string]any{
