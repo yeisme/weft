@@ -213,6 +213,9 @@ func runResearch(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		return usageErr(stderr, "weft research <list|add|run|digests> [--topic ID | --asset ID] [--name N] [--url U]... [--schedule manual|6h|daily|weekly] [--force] [--no-daemon] [--json]")
 	}
 	sub := args[0]
+	if sub == "link" {
+		return runResearchLink(ctx, args[1:], stdout, stderr)
+	}
 	fs := flag.NewFlagSet("research", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	topicID := fs.String("topic", "", "")
@@ -935,4 +938,54 @@ func cliRemoteACPNodeDTO(n domain.RemoteACPNode, hasToken bool) apitypes.RemoteA
 		HasToken: hasToken, LastHeartbeatAt: n.LastHeartbeatAt, LastError: n.LastError,
 		CreatedAt: n.CreatedAt, UpdatedAt: n.UpdatedAt,
 	}
+}
+
+func runResearchLink(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("research link", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	question := fs.String("question", "", "")
+	wait := fs.Bool("wait", false, "")
+	jsonOut := fs.Bool("json", false, "")
+	noDaemon := fs.Bool("no-daemon", false, "")
+	if err := fs.Parse(args); err != nil {
+		return flagExit(err)
+	}
+	if fs.NArg() == 0 {
+		return usageErr(stderr, "weft research link <url>... [--question Q] [--wait] [--json]")
+	}
+	req := apitypes.StartResearchRunRequest{URLs: fs.Args(), Question: *question, Origin: string(domain.ResearchFromCLI), Locale: "en"}
+	var run apitypes.ResearchRunDTO
+	if cli := tryLeader(ctx, *noDaemon); cli != nil {
+		defer cli.CloseIdleConnections()
+		var resp apitypes.StartResearchRunResponse
+		if err := daemonJSON(ctx, cli, http.MethodPost, "/api/v1/research/runs", req, &resp); err != nil {
+			return failErr(stderr, err)
+		}
+		run = resp.Run
+		if *wait {
+			for run.Status == "queued" || run.Status == "running" {
+				time.Sleep(20 * time.Millisecond)
+				if err := daemonJSON(ctx, cli, http.MethodGet, "/api/v1/research/runs/"+url.PathEscape(run.ID), nil, &run); err != nil {
+					return failErr(stderr, err)
+				}
+			}
+		}
+	} else {
+		b, err := openLocalForAgent(ctx, false)
+		if err != nil {
+			return failErr(stderr, err)
+		}
+		defer b.Close()
+		lr := research.NewLinkRunner(research.LinkRunnerConfig{Vault: b.Vault, Index: b.Index, ACP: b.ACP})
+		rr, _, err := lr.Start(ctx, req)
+		if err != nil {
+			return failErr(stderr, err)
+		}
+		run = apitypes.ResearchRunDTO{ID: rr.ID, SessionID: rr.SessionID, Status: string(rr.Status), Phase: string(rr.Phase), Links: []apitypes.ResearchLinkDTO{}}
+	}
+	if *jsonOut {
+		return writeJSON(stdout, stderr, run)
+	}
+	fmt.Fprintf(stdout, "%s %s\n", run.ID, run.Status)
+	return 0
 }
