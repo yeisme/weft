@@ -38,11 +38,12 @@ type Page struct {
 	CoverURL    string    // the picture the page wants to be shown with
 	IconURL     string    //
 	Text        string    // at most MaxText runes
-	Links       []Link    // in reading order, each address once, at most 400
+	Links       []Link    // those of the content in reading order, then those of menus and footers; each once, at most MaxLinks
 	Kind        string    // article, listing or file
 	ContentType string    //
 	Notice      string    // empty when the page was read as a browser would show it
 	Truncated   bool      // Text or the download stopped at a limit
+	Forbidden   bool      // it led to a private address, which is never opened; Notice is blocked
 }
 
 // OK says there is text worth reading, even when a notice says that some of it is missing.
@@ -55,8 +56,10 @@ type Link struct {
 }
 
 const (
-	MaxText  = 200_000 // runes
-	MaxLinks = 400
+	MaxText = 200_000 // runes
+	// MaxLinks leaves room for an index page: a real "all entries, A to Z" page holds more than 700, and research can only
+	// open what a page it read links to.
+	MaxLinks = 1200
 )
 
 // ReadOptions changes how one page is read.
@@ -70,7 +73,8 @@ type ReadOptions struct {
 // Reader is what other packages use. New returns the real one; tests bring their own.
 type Reader interface {
 	// Read never returns an error for a page that cannot be read: Page.Notice says why. The error is for a cancelled context
-	// and for an address that is not allowed at all.
+	// and for an address that is not allowed at all. An address that only leads somewhere forbidden, by a redirect or by
+	// the name it resolves to, is a page with Forbidden set.
 	Read(ctx context.Context, rawURL string, opt ReadOptions) (Page, error)
 	// Cover downloads the picture of a page, scaled to at most 1600 pixels. It returns nil without an error when there is none.
 	Cover(ctx context.Context, p Page) (image.Image, error)

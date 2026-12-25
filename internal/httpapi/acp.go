@@ -44,6 +44,10 @@ func (s *Server) registerACPSessions() {
 			WriteJSON(w, http.StatusOK, value)
 			return
 		}
+		if runID, handled, err := s.steerOpenResearch(r.Context(), id, req.Prompt); handled || err != nil {
+			s.writeSteered(w, r, id, runID, err)
+			return
+		}
 		turn, err := s.acpMgr.Submit(r.Context(), id, req, nil)
 		if err != nil && turn.Message == nil {
 			WriteError(w, err)

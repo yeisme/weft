@@ -2,21 +2,27 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"os/signal"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/yeisme/weft/internal/acp/remote"
 	"github.com/yeisme/weft/internal/app"
+	"github.com/yeisme/weft/internal/capture"
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/httpapi"
 	"github.com/yeisme/weft/internal/research"
 	"github.com/yeisme/weft/internal/vault/store"
+	"github.com/yeisme/weft/internal/webpage"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
@@ -210,9 +216,12 @@ func runSearch(ctx context.Context, args []string, stdout, stderr io.Writer) int
 
 func runResearch(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		return usageErr(stderr, "weft research <list|add|run|digests> [--topic ID | --asset ID] [--name N] [--url U]... [--schedule manual|6h|daily|weekly] [--force] [--no-daemon] [--json]")
+		return usageErr(stderr, "weft research link <url>... | weft research <list|add|run|digests> [--topic ID | --asset ID] [--name N] [--url U]... [--schedule manual|6h|daily|weekly] [--force] [--no-daemon] [--json]")
 	}
 	sub := args[0]
+	if sub == "link" {
+		return runResearchLink(ctx, args[1:], stdout, stderr)
+	}
 	fs := flag.NewFlagSet("research", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	topicID := fs.String("topic", "", "")
@@ -444,7 +453,7 @@ func runResearch(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		return 0
 
 	default:
-		return usageErr(stderr, "weft research <list|add|run|digests> [flags]")
+		return usageErr(stderr, "weft research <link|list|add|run|digests> [flags]")
 	}
 }
 
@@ -935,4 +944,140 @@ func cliRemoteACPNodeDTO(n domain.RemoteACPNode, hasToken bool) apitypes.RemoteA
 		HasToken: hasToken, LastHeartbeatAt: n.LastHeartbeatAt, LastError: n.LastError,
 		CreatedAt: n.CreatedAt, UpdatedAt: n.UpdatedAt,
 	}
+}
+
+// researchReader gives the tests an invented web in place of the real one.
+var researchReader func() webpage.Reader
+
+// researchPoll is how often a waiting command looks at its run.
+const researchPoll = 200 * time.Millisecond
+
+func runResearchLink(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("research link", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	question := fs.String("question", "", "")
+	locale := fs.String("locale", localeFromEnv(), "")
+	wait := fs.Bool("wait", false, "")
+	jsonOut := fs.Bool("json", false, "")
+	noDaemon := fs.Bool("no-daemon", false, "")
+	if err := fs.Parse(reorderFlags(args, map[string]bool{"question": true, "locale": true})); err != nil {
+		return flagExit(err)
+	}
+	if fs.NArg() == 0 {
+		return usageErr(stderr, "weft research link <url>... [--question Q] [--wait] [--json] [--locale zh-CN|en] [--no-daemon]")
+	}
+	req := apitypes.StartResearchRunRequest{URLs: fs.Args(), Question: *question, Origin: string(domain.ResearchFromCLI), Locale: *locale}
+	say := func(zh, en string) string {
+		if strings.HasPrefix(strings.ToLower(*locale), "zh") {
+			return zh
+		}
+		return en
+	}
+
+	var run apitypes.ResearchRunDTO
+	var err error
+	if cli := tryLeader(ctx, *noDaemon); cli != nil {
+		defer cli.CloseIdleConnections()
+		var started apitypes.StartResearchRunResponse
+		if err = daemonJSON(ctx, cli, http.MethodPost, "/api/v1/research/runs", req, &started); err != nil {
+			return failErr(stderr, err)
+		}
+		run = started.Run
+		if *wait {
+			run, err = followRun(ctx, run, stderr, func() (next apitypes.ResearchRunDTO, err error) {
+				err = daemonJSON(ctx, cli, http.MethodGet, "/api/v1/research/runs/"+url.PathEscape(run.ID), nil, &next)
+				return next, err
+			})
+		}
+	} else {
+		fmt.Fprintln(stderr, say("Weft 没有在运行，这个命令会等到报告写完。", "Weft is not running, so this command waits for the report."))
+		run, err = researchHere(ctx, req, stderr)
+	}
+	if errors.Is(err, context.Canceled) {
+		fmt.Fprintln(stderr, say("已停止，读过的链接已经保存。", "Stopped; the links that were read are saved."))
+		return 1
+	}
+	if err != nil {
+		return failErr(stderr, err)
+	}
+
+	switch {
+	case *jsonOut:
+		if code := writeJSON(stdout, stderr, run); code != 0 {
+			return code
+		}
+	case run.Status == "queued" || run.Status == "running":
+		fmt.Fprintf(stdout, "%s\n%s\n", run.ID, say("Weft 会继续处理，报告会出现在链接下面。", "Weft keeps working on it; the report will appear under the link."))
+	default:
+		if run.Report != nil {
+			fmt.Fprintf(stdout, "%s\n\n", strings.TrimSpace(run.Report.Markdown))
+		}
+		fmt.Fprintf(stdout, "%s · %s\n", run.ID, run.Note)
+	}
+	switch run.Status {
+	case "failed", "cancelled", "interrupted":
+		return 1
+	}
+	return 0
+}
+
+// researchHere does a run inside this command, for when no daemon can carry it.
+func researchHere(ctx context.Context, req apitypes.StartResearchRunRequest, stderr io.Writer) (apitypes.ResearchRunDTO, error) {
+	// Ctrl-C has to reach the run: an Agent started for it has a process group of its own and would go on alone.
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	b, err := openLocalForAgent(ctx, false)
+	if err != nil {
+		return apitypes.ResearchRunDTO{}, err
+	}
+	defer b.Close()
+	cards := b.Capture
+	if researchReader != nil {
+		cards = capture.NewServiceWithReader(b.Vault, researchReader())
+	}
+	runner := research.NewLinkRunner(research.LinkRunnerConfig{Vault: b.Vault, Capture: cards, Index: b.Index, ACP: b.ACP, MCP: b.MCPClients})
+	defer runner.Close()
+	started, _, err := runner.Start(ctx, req)
+	if err != nil {
+		return apitypes.ResearchRunDTO{}, err
+	}
+	return followRun(ctx, research.RunDTO(started), stderr, func() (apitypes.ResearchRunDTO, error) {
+		run, err := b.Vault.Store().GetResearchRun(ctx, started.ID)
+		return research.RunDTO(run), err
+	})
+}
+
+// followRun waits until a run has ended, saying on stderr what it is doing.
+func followRun(ctx context.Context, run apitypes.ResearchRunDTO, stderr io.Writer, get func() (apitypes.ResearchRunDTO, error)) (apitypes.ResearchRunDTO, error) {
+	said := ""
+	for run.Status == "queued" || run.Status == "running" {
+		if run.Note != said {
+			said = run.Note
+			fmt.Fprintln(stderr, said)
+		}
+		select {
+		case <-ctx.Done():
+			return run, ctx.Err()
+		case <-time.After(researchPoll):
+		}
+		next, err := get()
+		if err != nil {
+			return run, err
+		}
+		run = next
+	}
+	return run, nil
+}
+
+// localeFromEnv is the language the terminal is set to: Chinese or English.
+func localeFromEnv() string {
+	for _, name := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
+		if v := os.Getenv(name); v != "" {
+			if strings.HasPrefix(strings.ToLower(v), "zh") {
+				return "zh-CN"
+			}
+			break
+		}
+	}
+	return "en"
 }

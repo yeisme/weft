@@ -75,6 +75,10 @@ func (s *Store) BatchMutateAssets(ctx context.Context, spec BatchMutationSpec) (
 		if err != nil {
 			return err
 		}
+		before, err := folderPlaces(ctx, conn, validIDs, spec.AddCollectionID, spec.RemoveCollectionID)
+		if err != nil {
+			return err
+		}
 		now := formatTime(time.Now().UTC())
 		for _, id := range validIDs {
 			if spec.Delete {
@@ -121,7 +125,6 @@ func (s *Store) BatchMutateAssets(ctx context.Context, spec BatchMutationSpec) (
 				summary = fmt.Sprintf("Updated %d assets", len(res.UpdatedIDs))
 			}
 		}
-		payload, _ := json.Marshal(snaps)
 		var redoSnaps []domain.AssetUndoSnapshot
 		if spec.Delete {
 			redoSnaps = make([]domain.AssetUndoSnapshot, len(snaps))
@@ -135,6 +138,16 @@ func (s *Store) BatchMutateAssets(ctx context.Context, spec BatchMutationSpec) (
 				return err
 			}
 		}
+		after, err := folderPlaces(ctx, conn, validIDs, spec.AddCollectionID, spec.RemoveCollectionID)
+		if err != nil {
+			return err
+		}
+		noteFolderChanges(snaps, before, after)
+		noteFolderChanges(redoSnaps, after, before)
+		if !spec.Delete && spec.Stage == nil && spec.Rating == nil && spec.QAStatus == nil && len(addTags)+len(remTags) == 0 {
+			markFoldersOnly(snaps, redoSnaps)
+		}
+		payload, _ := json.Marshal(snaps)
 		redoPayload, _ := json.Marshal(redoSnaps)
 		res.ChangeID, err = insertChangeLogWithRedoTx(ctx, conn, actor, summary, len(validIDs), string(payload), string(redoPayload))
 		return err
@@ -238,9 +251,12 @@ func (s *Store) UndoChange(ctx context.Context, changeID string) (string, []stri
 				return domain.WrapError(domain.ErrInternal, "corrupt undo payload", err)
 			}
 			var applyErr error
-			restoredIDs, applyErr = applyAssetSnapshotsTx(ctx, conn, snaps, now)
+			restoredIDs, applyErr = applyAssetSnapshotsTx(ctx, conn, undoneID, redoPayloadColumn, snaps, now)
 			if applyErr != nil {
 				return applyErr
+			}
+			if err := replayFoldersTx(ctx, conn, undoneID, redoPayloadColumn, snaps); err != nil {
+				return err
 			}
 		}
 		_, err := conn.ExecContext(ctx, `UPDATE change_log SET undone=1, undone_at=? WHERE id=?`, now, undoneID)
@@ -307,9 +323,12 @@ func (s *Store) RedoChange(ctx context.Context, changeID string) (string, []stri
 				return domain.NewError(domain.ErrNotFound, "no redoable snapshot payload")
 			}
 			var applyErr error
-			restoredIDs, applyErr = applyAssetSnapshotsTx(ctx, conn, snaps, now)
+			restoredIDs, applyErr = applyAssetSnapshotsTx(ctx, conn, redoneID, undoPayloadColumn, snaps, now)
 			if applyErr != nil {
 				return applyErr
+			}
+			if err := replayFoldersTx(ctx, conn, redoneID, undoPayloadColumn, snaps); err != nil {
+				return err
 			}
 		}
 		_, err := conn.ExecContext(ctx, `UPDATE change_log SET undone=0, undone_at='' WHERE id=?`, redoneID)
@@ -318,25 +337,48 @@ func (s *Store) RedoChange(ctx context.Context, changeID string) (string, []stri
 	return redoneID, restoredIDs, err
 }
 
-func applyAssetSnapshotsTx(ctx context.Context, conn *sql.Conn, snaps []domain.AssetUndoSnapshot, now string) ([]string, error) {
+// applyAssetSnapshotsTx writes the state a change noted for each asset. What the other direction of the change puts in
+// the trash, this one takes out again. Anything else stays where it lies: undoing an old tag must not bring back what was
+// thrown away since.
+func applyAssetSnapshotsTx(ctx context.Context, conn *sql.Conn, changeID, otherColumn string, snaps []domain.AssetUndoSnapshot, now string) ([]string, error) {
+	var raw string
+	if err := conn.QueryRowContext(ctx, `SELECT `+otherColumn+` FROM change_log WHERE id=?`, changeID).Scan(&raw); err != nil {
+		return nil, err
+	}
+	var other []domain.AssetUndoSnapshot
+	if err := json.Unmarshal([]byte(raw), &other); err != nil {
+		return nil, domain.WrapError(domain.ErrInternal, "corrupt change payload", err)
+	}
+	takesOut := make(map[string]bool, len(other))
+	for _, snap := range other {
+		takesOut[snap.AssetID] = snap.Deleted
+	}
 	restoredIDs := make([]string, 0, len(snaps))
 	for _, snap := range snaps {
 		if snap.Deleted {
 			var rowID int64
 			_ = conn.QueryRowContext(ctx, `SELECT rowid FROM assets WHERE id=?`, snap.AssetID).Scan(&rowID)
-			if _, err := conn.ExecContext(ctx, `UPDATE assets SET deleted_at=?,updated_at=?,revision=revision+1 WHERE id=?`, now, now, snap.AssetID); err != nil {
+			// One that lies in the trash already stays there as it went in.
+			if _, err := conn.ExecContext(ctx, `UPDATE assets SET deleted_at=?,trash_root='',updated_at=?,revision=revision+1 WHERE id=? AND deleted_at IS NULL`, now, now, snap.AssetID); err != nil {
 				return nil, err
 			}
 			_, _ = conn.ExecContext(ctx, `DELETE FROM asset_fts WHERE rowid=?`, rowID)
 			restoredIDs = append(restoredIDs, snap.AssetID)
 			continue
 		}
-		if _, err := conn.ExecContext(ctx, `UPDATE assets SET stage=?,rating=?,qa_status=?,deleted_at=NULL,trash_root='',revision=revision+1,updated_at=? WHERE id=?`, string(snap.Stage), snap.Rating, string(snap.QA), now, snap.AssetID); err != nil {
-			return nil, err
+		if takesOut[snap.AssetID] {
+			if _, err := conn.ExecContext(ctx, `UPDATE assets SET deleted_at=NULL,trash_root='' WHERE id=?`, snap.AssetID); err != nil {
+				return nil, err
+			}
 		}
-		_, _ = conn.ExecContext(ctx, `DELETE FROM asset_tags WHERE asset_id=?`, snap.AssetID)
-		for _, t := range snap.Tags {
-			_, _ = conn.ExecContext(ctx, `INSERT OR IGNORE INTO asset_tags(asset_id,ns,value) VALUES(?,?,?)`, snap.AssetID, t.NS, t.Value)
+		if !snap.FoldersOnly {
+			if _, err := conn.ExecContext(ctx, `UPDATE assets SET stage=?,rating=?,qa_status=?,revision=revision+1,updated_at=? WHERE id=?`, string(snap.Stage), snap.Rating, string(snap.QA), now, snap.AssetID); err != nil {
+				return nil, err
+			}
+			_, _ = conn.ExecContext(ctx, `DELETE FROM asset_tags WHERE asset_id=?`, snap.AssetID)
+			for _, t := range snap.Tags {
+				_, _ = conn.ExecContext(ctx, `INSERT OR IGNORE INTO asset_tags(asset_id,ns,value) VALUES(?,?,?)`, snap.AssetID, t.NS, t.Value)
+			}
 		}
 		_ = refreshAssetRevisionAndFTS(ctx, conn, snap.AssetID, now)
 		restoredIDs = append(restoredIDs, snap.AssetID)

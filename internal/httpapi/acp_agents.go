@@ -376,6 +376,10 @@ func (s *Server) handleAgentSessionAction(w http.ResponseWriter, r *http.Request
 		}
 		WriteJSON(w, status, resp)
 	case "cancel":
+		if _, err := s.linkRunner.CancelSession(r.Context(), id); err != nil { // a research run is stopped by the same button
+			WriteError(w, err)
+			return
+		}
 		sess, err := s.acpMgr.CancelSession(r.Context(), id)
 		if err != nil {
 			WriteError(w, err)
