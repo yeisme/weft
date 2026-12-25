@@ -6,6 +6,11 @@ import { host } from '../../../host'
 import { setStudioLocale } from '../../../i18n'
 import { regionCompanionCopy } from '../../../i18n/regionCompanionCopy'
 import { createStudioQueryClient } from '../../../state/queryClient'
+
+vi.mock('../../ai/layer/useStartResearch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../features/ai/layer/useStartResearch')>()),
+  useResearchSettings: () => ({ data: { auto: false, limits: { max_pages: 10 } } }),
+}))
 import { useUIStore } from '../../../state/ui'
 import { AssetLightbox } from '../AssetLightbox'
 import {
@@ -121,6 +126,7 @@ beforeEach(() => {
     selectedAssetId: null,
     agentContextPrompt: null,
     floatingComposerOpen: false,
+    agentDocked: true,
     toasts: [],
     daemonReadonly: false,
     reducedMotion: false,

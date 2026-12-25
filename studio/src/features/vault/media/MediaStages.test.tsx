@@ -4,6 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AssetDTO } from '../../../api/types.gen'
 import { setStudioLocale } from '../../../i18n'
 import { createStudioQueryClient } from '../../../state/queryClient'
+import { useUIStore } from '../../../state/ui'
+
+vi.mock('../../ai/layer/useStartResearch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../features/ai/layer/useStartResearch')>()),
+  useResearchSettings: () => ({ data: { auto: false, limits: { max_pages: 10 } } }),
+}))
 import { AssetLightbox } from '../AssetLightbox'
 import { AudioStage } from './AudioStage'
 import { DocumentStage } from './DocumentStage'
@@ -13,6 +19,7 @@ import { VideoStage } from './VideoStage'
 
 beforeEach(() => {
   setStudioLocale('zh-CN')
+  useUIStore.setState({ agentDocked: true, inspectorOpen: true, rightDrawerMode: 'pinned' })
 })
 
 afterEach(() => {

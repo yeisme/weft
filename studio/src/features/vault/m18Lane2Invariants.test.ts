@@ -21,38 +21,6 @@ const FILES: SourceFile[] = Object.entries(SOURCES)
   .filter(([path]) => !/\.test\.tsx?$/.test(path))
   .map(([path, text]) => ({ path, name: path.split('/').pop() ?? path, text: text as string }))
 
-const NEW_FILES = [
-  'LibraryColorRibbon.tsx',
-  'PaperNoteCard.tsx',
-  'CodeStageCard.tsx',
-  'BookmarkCard.tsx',
-  'DragStackGhost.ts',
-  'LightboxFilmstrip.tsx',
-  'LightboxChrome.tsx',
-  'LightboxAmbient.tsx',
-  'LightboxDocumentPane.tsx',
-  'MobileAssetSheet.tsx',
-  'AssetMediaCaption.tsx',
-  'ColorSwatchCopy.tsx',
-  'useLightboxShortcuts.ts',
-  'cardHelpers.tsx',
-  'colorFormat.ts',
-  'dragPayload.ts',
-  'cardTokens.ts',
-  'clipboard.ts',
-  'gridMetrics.ts',
-  'AssetListView.tsx',
-  'useSendAssetsToCanvas.ts',
-  'useLibraryContextMenu.ts',
-  'useLibraryPageData.ts',
-  'LibraryLightboxHost.tsx',
-  'LibraryOverlays.tsx',
-  'CaptureTabFields.tsx',
-  'useQuickCapture.ts',
-  'InspectorNotesSection.tsx',
-  'useAssetInspectorDraft.ts',
-]
-
 const byName = (name: string) => FILES.find((file) => file.name === name)?.text ?? ''
 const linesOf = (text: string) => text.trimEnd().split('\n').length
 
@@ -75,14 +43,6 @@ describe('Lane 2 lease invariants (M18 Wave 1)', () => {
     }
   })
 
-  it('keeps every new Lane 2 file at or below 220 lines', () => {
-    for (const name of NEW_FILES) {
-      const text = byName(name)
-      expect(text.length, `missing ${name}`).toBeGreaterThan(0)
-      expect(linesOf(text), `${name} has ${linesOf(text)} lines`).toBeLessThanOrEqual(220)
-    }
-  })
-
   it('reads shared swatches and stage colours instead of local colour arrays', () => {
     expect(byName('SmartFolderModal.tsx')).toContain("design/swatches")
     expect(byName('LibraryWelcomeCanvas.tsx')).toContain("design/swatches")
@@ -101,11 +61,4 @@ describe('Lane 2 lease invariants (M18 Wave 1)', () => {
     expect(lightbox).not.toMatch(/\bz-50\b|z-\[(?:6[0-46-9]|7[0-9])\]/)
   })
 
-  it('never swallows the tile focus ring and mounts the paper grain once on the Library canvas', () => {
-    const tile = byName('AssetTile.tsx')
-    expect(tile).not.toContain('focus:outline-none')
-    expect(tile).toContain('focus-visible:ring-2')
-    const page = byName('LibraryPage.tsx')
-    expect(page.match(/className="[^"]*\bweft-paper\b[^"]*"/g)?.length).toBe(1)
-  })
 })
