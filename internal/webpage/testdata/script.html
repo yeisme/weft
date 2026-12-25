@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Moodboard — Inkwell</title>
+  <meta property="og:site_name" content="Inkwell">
+  <meta name="description" content="Collect pictures with your team.">
+  <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="preload" href="/assets/app.js" as="script">
+  <style>
+    body { margin: 0; }
+    .spinner { width: 40px; height: 40px; }
+  </style>
+  <script>
+    window.__CONFIG__ = {"api": "/api", "flags": {"newBoard": true}};
+  </script>
+</head>
+<body>
+  <noscript>
+    <p>You need to enable JavaScript to run this app.</p>
+  </noscript>
+  <noscript>
+    <img src="https://stats.example/pixel.gif" height="1" width="1" alt="">
+  </noscript>
+  <div id="root">
+    <div class="spinner" aria-label="Loading"></div>
+    <p>Loading your board</p>
+  </div>
+  <script src="/assets/runtime.js" defer></script>
+  <script src="/assets/vendor.js" defer></script>
+  <script src="/assets/app.js" defer></script>
+  <script>
+    (function () {
+      var t = document.createElement("script");
+      t.src = "/assets/metrics.js";
+      document.body.appendChild(t);
+    })();
+  </script>
+  <!-- The board itself is drawn by the application. -->
+  <!-- Nothing of it is in this document. -->
+</body>
+</html>

@@ -1,0 +1,42 @@
+package webpage
+
+import (
+	"regexp"
+	"strings"
+)
+
+var (
+	markdownTargets = regexp.MustCompile(`!?\[([^\]]*)\]\([^)]*\)`)
+	markdownLines   = regexp.MustCompile("(?m)^[ \t]*(```.*|~~~.*|\\|[ :|-]+\\||---)[ \t]*$")
+	markdownStarts  = regexp.MustCompile(`(?m)^[ \t]*((#{1,6}|>|-|\*|\d+\.)[ \t]+)+`)
+	markdownMarks   = strings.NewReplacer("**", "", "~~", "", "`", "", `\|`, "|", `\#`, "#", `\>`, ">", `\<`, "<", "| ", "", " |", "")
+	blankLines      = regexp.MustCompile(`[ \t]*\n\s*\n`)
+)
+
+// PlainText is the Markdown of a page as words only: what an excerpt shows and a summary is made of.
+func PlainText(markdown string) string {
+	markdown = markdownTargets.ReplaceAllString(markdown, "$1")
+	markdown = markdownStarts.ReplaceAllString(markdownLines.ReplaceAllString(markdown, ""), "")
+	return strings.TrimSpace(blankLines.ReplaceAllString(markdownMarks.Replace(markdown), "\n"))
+}
+
+var reasons = map[string][2]string{
+	NoticeLogin:       {"这个网页要登录后才能看到内容", "This page can only be read after signing in"},
+	NoticeScript:      {"这个网页的内容要靠脚本加载", "This page builds its content with scripts"},
+	NoticeMissing:     {"这个网页已经不存在了", "This page is no longer there"},
+	NoticeBlocked:     {"网站拒绝了访问", "The site refused to show this page"},
+	NoticeRobots:      {"网站不希望程序打开这个网页", "The site asks programs to stay away from this page"},
+	NoticeTooLarge:    {"这个文件太大，读不下来", "This file is too large to read"},
+	NoticeTimeout:     {"网页打开太慢，没有读到内容", "The page took too long to answer"},
+	NoticeUnsupported: {"这个链接里没有可以读取的文字", "There is no text to read at this link"},
+	NoticeUnreachable: {"暂时打不开这个网页", "This page could not be reached"},
+}
+
+// Why says a notice in words for a person, in Chinese and in English, without a full stop.
+func Why(notice string) (chinese, english string) {
+	words, ok := reasons[notice]
+	if !ok {
+		words = reasons[NoticeUnsupported]
+	}
+	return words[0], words[1]
+}

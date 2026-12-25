@@ -7,12 +7,12 @@
 
 ## 2. Lane `web`: reading a page
 
-- [ ] 2.1 `Normalize`, the guarded client, limits, character sets
-- [ ] 2.2 Main text as Markdown, facts, links, `Kind`
-- [ ] 2.3 Notices: login, script, missing, blocked, robots, too large, timeout, unsupported, unreachable
-- [ ] 2.4 PDF, plain text, snapshots from the browser extension
-- [ ] 2.5 Cover and icon; `ingest.Service.SetCover`
-- [ ] 2.6 `internal/capture` and `internal/research` use it; saved links have a cover
+- [x] 2.1 `Normalize`, the guarded client, limits, character sets
+- [x] 2.2 Main text as Markdown, facts, links, `Kind`
+- [x] 2.3 Notices: login, script, missing, blocked, robots, too large, timeout, unsupported, unreachable
+- [x] 2.4 PDF, plain text, snapshots from the browser extension
+- [x] 2.5 Cover and icon; `ingest.Service.SetCover`
+- [x] 2.6 `internal/capture` and `internal/research` use it; saved links have a cover
 
 ## 3. Lane `runs`: turns that are kept
 
