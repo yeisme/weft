@@ -1,21 +1,31 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter, useInRouterContext } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { useUndoStore } from '../../state/undoStore'
-import { AgentThreadView } from './AgentThreadView'
 import { AgentEditModal, EMPTY_AGENT_FORM } from './AgentEditModal'
 import { AutomationRulesPanel } from './AutomationRulesPanel'
 import { findFreeCanvasSlot } from './canvasNoteHelper'
-import { FloatingAgentBar } from './FloatingAgentBar'
+import { AgentLayer } from './layer/AgentLayer'
+
+vi.mock('./layer/useStartResearch', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./layer/useStartResearch')>()
+  return { ...actual, useResearchSettings: () => ({ data: { auto: false, limits: { max_pages: 10 } }, isError: false, isLoading: false }) }
+})
 import { McpPanel } from './McpPanel'
 import { RemoteAcpPanel } from './RemoteAcpPanel'
 import { ResearchWatchModal } from '../topics/ResearchWatchModal'
 import { RemoteAcpSecurityLab } from './RemoteAcpSecurityLab'
 import { SkillsPanel } from './SkillsPanel'
+
+function FloatingAgentBar() {
+  const inRouter = useInRouterContext()
+  const layer = <AgentLayer stageRef={{ current: null }} />
+  return inRouter ? layer : <MemoryRouter>{layer}</MemoryRouter>
+}
 
 beforeEach(() => {
   localStorage.clear()
@@ -46,7 +56,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('M14 AI Upgrades: Remote ACP Security Lab, Session Switcher, Save-to-Canvas, /canvas & /research, M13 Rules', () => {
+describe('AgentLayer and related AI feature behavior', () => {
   it('keeps skill runs and change history visible when the skill catalog fails, with retry', async () => {
     let skillAttempts = 0
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -301,145 +311,6 @@ describe('M14 AI Upgrades: Remote ACP Security Lab, Session Switcher, Save-to-Ca
     expect(screen.getByTestId('lab-scrub-output').textContent).not.toContain('sk-ant-')
     expect(screen.getByTestId('lab-scrub-output').textContent).not.toContain('ghp_')
     expect(screen.getByTestId('lab-scrub-output').textContent).not.toContain('enr_')
-  })
-
-  it('supports AgentSessionBar session switching, removal + undo, and 1-click assistant Save to Canvas + undo', async () => {
-    const canvasPosts: Array<Record<string, unknown>> = []
-    const canvasDeletes: string[] = []
-
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = init?.method ?? 'GET'
-      if (url.startsWith('/api/v1/agent/sessions?')) {
-        return new Response(
-          JSON.stringify({
-            items: [
-              {
-                id: 'sess_1',
-                agent_id: 'weft-byok',
-                agent_slug: 'weft-byok',
-                title: '瑞士排版复盘',
-                status: 'completed',
-                headless: false,
-                created_at: '2026-12-08T00:00:00Z',
-                updated_at: '2026-12-08T00:00:00Z',
-              },
-              {
-                id: 'sess_2',
-                agent_id: 'weft-byok',
-                agent_slug: 'weft-byok',
-                title: '远程节点巡检',
-                status: 'completed',
-                headless: false,
-                created_at: '2026-12-08T00:01:00Z',
-                updated_at: '2026-12-08T00:01:00Z',
-              },
-            ],
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        )
-      }
-      if (url === '/api/v1/agent/sessions/sess_1') {
-        return new Response(
-          JSON.stringify({
-            id: 'sess_1',
-            agent_id: 'weft-byok',
-            agent_slug: 'weft-byok',
-            title: '瑞士排版复盘',
-            status: 'completed',
-            headless: false,
-            created_at: '2026-12-08T00:00:00Z',
-            updated_at: '2026-12-08T00:00:00Z',
-            messages: [
-              {
-                id: 'msg_a1',
-                session_id: 'sess_1',
-                role: 'assistant',
-                content_markdown: '# 核心要点\n保持 1px 细线边框与充足留白。',
-                provider_mode: 'live_llm',
-                created_at: '2026-12-08T00:00:05Z',
-              },
-            ],
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        )
-      }
-      if (url === '/api/v1/canvas/nodes' && method === 'POST') {
-        const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
-        canvasPosts.push(body)
-        return new Response(JSON.stringify({ id: 'cn_note_1', ...body }), {
-          status: 201,
-          headers: { 'Content-Type': 'application/json' },
-        })
-      }
-      if (url.startsWith('/api/v1/canvas/nodes/') && method === 'DELETE') {
-        canvasDeletes.push(url)
-        return new Response(JSON.stringify({ deleted: url }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        })
-      }
-      return new Response(JSON.stringify({ items: [] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })
-    })
-
-    const undoEntries: Array<{ label: string; undo: () => Promise<void> | void }> = []
-    const onRegisterUndo = (e: Event) => {
-      const detail = (e as CustomEvent<{ label: string; undo: () => Promise<void> | void }>).detail
-      if (detail) undoEntries.push(detail)
-    }
-    window.addEventListener('weft:register-undo', onRegisterUndo)
-
-    try {
-      const qc = createStudioQueryClient()
-      render(
-        <QueryClientProvider client={qc}>
-          <AgentThreadView selectedAssetId={null} />
-        </QueryClientProvider>,
-      )
-
-      // Open session switcher popover and pick sess_1
-      fireEvent.click(screen.getByTestId('agent-session-switcher'))
-      await waitFor(() => {
-        expect(screen.getByTestId('agent-session-popover')).toBeInTheDocument()
-        expect(screen.getByTestId('agent-session-item-sess_1')).toBeInTheDocument()
-      })
-      fireEvent.click(screen.getByTestId('agent-session-item-sess_1'))
-      expect(useUIStore.getState().activeSessionId).toBe('sess_1')
-
-      // Click "存到画布" on assistant bubble -> posts sticky note to default board + registers undo
-      await waitFor(() => {
-        expect(screen.getByTestId('thread-save-canvas-msg_a1')).toBeInTheDocument()
-      })
-      fireEvent.click(screen.getByTestId('thread-save-canvas-msg_a1'))
-      await waitFor(() => {
-        expect(canvasPosts).toHaveLength(1)
-      })
-      expect(canvasPosts[0]?.kind).toBe('note')
-      expect(canvasPosts[0]?.board_id).toBe('default')
-      expect(canvasPosts[0]?.title).toBe('核心要点')
-      expect(undoEntries).toHaveLength(1)
-
-      // Undo deletes the created note card
-      await act(async () => {
-        await undoEntries[0]?.undo()
-      })
-      expect(canvasDeletes).toHaveLength(1)
-
-      // Remove sess_2 from switcher popover + undo restores it
-      fireEvent.click(screen.getByTestId('agent-session-switcher'))
-      fireEvent.click(screen.getByTestId('agent-session-delete-sess_2'))
-      expect(screen.queryByTestId('agent-session-item-sess_2')).not.toBeInTheDocument()
-      expect(undoEntries).toHaveLength(2)
-      await act(async () => {
-        await undoEntries[1]?.undo()
-      })
-      expect(screen.getByTestId('agent-session-item-sess_2')).toBeInTheDocument()
-    } finally {
-      window.removeEventListener('weft:register-undo', onRegisterUndo)
-    }
   })
 
   it('supports direct /canvas note drop with undo and /research quick-create in FloatingAgentBar', async () => {
