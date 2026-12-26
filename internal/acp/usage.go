@@ -23,7 +23,7 @@ func cliUsage(line []byte) (domain.AgentUsage, bool) {
 	if json.Unmarshal(line, &l) != nil || l.Usage == nil {
 		return domain.AgentUsage{}, false
 	}
-	u := domain.AgentUsage{OutputTokens: l.Usage.Output, Reported: true}
+	u := domain.AgentUsage{OutputTokens: l.Usage.Output}
 	switch l.Type {
 	case "result": // claude
 		u.InputTokens = l.Usage.Input + l.Usage.CacheRead + l.Usage.CacheWrite
@@ -37,5 +37,12 @@ func cliUsage(line []byte) (domain.AgentUsage, bool) {
 	if l.Cost != nil {
 		u.CostUSD = *l.Cost
 	}
-	return u, true
+	u = counted(u)
+	return u, u.Reported
+}
+
+// counted marks a report as one, unless it counts nothing at all.
+func counted(u domain.AgentUsage) domain.AgentUsage {
+	u.Reported = u.InputTokens > 0 || u.OutputTokens > 0 || u.CostUSD > 0
+	return u
 }

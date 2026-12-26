@@ -8,6 +8,7 @@ import (
 	"errors"
 	"html"
 	"io"
+	"maps"
 	"net/http"
 	"regexp"
 	"strings"
@@ -99,6 +100,59 @@ func smoothText(ctx context.Context, text string, emit func(string)) {
 		emit(text[start:])
 	}
 }
+
+// openAIUsage is the count an OpenAI shaped server sends, with a stream in its last chunk.
+type openAIUsage struct {
+	Prompt     int64 `json:"prompt_tokens"`
+	Completion int64 `json:"completion_tokens"`
+	Details    struct {
+		Cached int64 `json:"cached_tokens"`
+	} `json:"prompt_tokens_details"`
+}
+
+func (u openAIUsage) usage() domain.AgentUsage {
+	return counted(domain.AgentUsage{InputTokens: u.Prompt, OutputTokens: u.Completion, CachedTokens: u.Details.Cached})
+}
+
+// A refusal that is about a parameter the server does not have, in the words servers use for it.
+var unknownParameter = regexp.MustCompile(`(?i)stream_options|include_usage|(unknown|unrecognized|unsupported|unexpected|extra)[^"{}]{0,60}(parameter|argument|field|input|property)`)
+
+// postChat sends one chat completions request that asks for the usage with the stream. A server that refuses
+// the request over a parameter it does not know is asked again without that, and without is set so that the
+// rest of the turn does not ask again.
+func postChat(ctx context.Context, client *http.Client, endpoint, key, accept string, body map[string]any, without *bool) (*http.Response, error) {
+	for {
+		sent := maps.Clone(body)
+		if !*without {
+			sent["stream_options"] = map[string]any{"include_usage": true}
+		}
+		raw, err := json.Marshal(sent)
+		if err != nil {
+			return nil, err
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(raw))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", accept)
+		if key != "" {
+			req.Header.Set("Authorization", "Bearer "+key)
+		}
+		resp, err := client.Do(req)
+		if err != nil || *without || resp.StatusCode != http.StatusBadRequest && resp.StatusCode != http.StatusUnprocessableEntity {
+			return resp, err
+		}
+		said, _ := io.ReadAll(io.LimitReader(resp.Body, 32<<10))
+		resp.Body.Close()
+		if !unknownParameter.Match(said) {
+			resp.Body = io.NopCloser(bytes.NewReader(said))
+			return resp, nil
+		}
+		*without = true
+	}
+}
+
 func (m *Manager) streamProvider(ctx context.Context, target *turnTarget, system, prompt string, history []chatTurn, emit func(StreamChunk)) (string, bool, error) {
 	var lastErr error
 	attempted := false
@@ -132,27 +186,13 @@ func (m *Manager) streamProvider(ctx context.Context, target *turnTarget, system
 			msgs = append(msgs, map[string]string{"role": h.Role, "content": h.Content})
 		}
 		msgs = append(msgs, map[string]string{"role": "user", "content": prompt})
-		raw, marshalErr := json.Marshal(map[string]any{"model": p.DefaultModel, "stream": true, "messages": msgs})
-		if marshalErr != nil {
-			lastErr = marshalErr
-			continue
-		}
-		req, requestErr := http.NewRequestWithContext(ctx, "POST", p.BaseURL+"/chat/completions", bytes.NewReader(raw))
-		if requestErr != nil {
-			lastErr = requestErr
-			continue
-		}
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Accept", "text/event-stream")
-		if key != "" {
-			req.Header.Set("Authorization", "Bearer "+key)
-		}
 		c := http.Client{Timeout: 90 * time.Second}
 		if m.httpClient != nil {
 			c = *m.httpClient
 		}
 		c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-		resp, doErr := c.Do(req)
+		var without bool
+		resp, doErr := postChat(ctx, &c, p.BaseURL+"/chat/completions", key, "text/event-stream", map[string]any{"model": p.DefaultModel, "stream": true, "messages": msgs}, &without)
 		if doErr != nil {
 			lastErr = doErr
 			continue
@@ -165,6 +205,7 @@ func (m *Manager) streamProvider(ctx context.Context, target *turnTarget, system
 		if !strings.Contains(resp.Header.Get("Content-Type"), "text/event-stream") {
 			var v struct {
 				Choices []struct{ Message struct{ Content string } }
+				Usage   openAIUsage
 			}
 			decodeErr := json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&v)
 			resp.Body.Close()
@@ -181,11 +222,15 @@ func (m *Manager) streamProvider(ctx context.Context, target *turnTarget, system
 				lastErr = errors.New("empty model response")
 				continue
 			}
+			reportUsage(emit, v.Usage.usage())
 			emit(StreamChunk{Kind: "text", Content: text})
 			return text, true, nil
 		}
 		var emitted bool
-		text, _, streamErr := readModelStream(resp.Body, key, func(chunk StreamChunk) { emitted = true; emit(chunk) })
+		text, _, streamErr := readModelStream(resp.Body, key, func(chunk StreamChunk) {
+			emitted = emitted || chunk.Kind == "text"
+			emit(chunk)
+		})
 		resp.Body.Close()
 		if streamErr == nil {
 			return text, true, nil
@@ -226,6 +271,8 @@ func readModelStream(r io.Reader, key string, emit func(StreamChunk)) (string, b
 		}
 	}
 	finished := false
+	var used domain.AgentUsage // the last count of this stream; some servers repeat a running one
+	defer func() { reportUsage(emit, used) }()
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if !strings.HasPrefix(line, "data:") {
@@ -241,10 +288,14 @@ func readModelStream(r io.Reader, key string, emit func(StreamChunk)) (string, b
 				Delta  struct{ Content string }
 				Finish string `json:"finish_reason"`
 			}
+			Usage openAIUsage
 			Error json.RawMessage
 		}
 		if json.Unmarshal([]byte(data), &v) != nil || len(v.Error) > 0 {
 			return full.String(), true, errors.New("invalid model stream")
+		}
+		if u := v.Usage.usage(); u.Reported {
+			used = u
 		}
 		if len(v.Choices) > 0 {
 			emitSafe(v.Choices[0].Delta.Content, false)

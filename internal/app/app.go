@@ -149,6 +149,7 @@ type Runtime struct {
 	baseCancel                            context.CancelFunc
 	draining                              atomic.Bool
 	drainOnce, shutdownOnce               sync.Once
+	endStreams                            context.CancelFunc
 	drainCh                               chan struct{}
 	serveErrCh                            chan error
 }
@@ -297,6 +298,12 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 	capSvc := capture.NewService(vaultSvc)
 	skillEng := skills.NewEngine(vaultSvc.Store(), idx, creds, nil)
 	acpMgr := acp.NewManager(vaultSvc.Store(), idx, creds, hub, paths.DataDir, nil)
+	if !cfg.ReadOnly {
+		// Only the daemon that holds the lock may say that the turns found open are over.
+		if err := acpMgr.Recover(ctx); err != nil {
+			return nil, err
+		}
+	}
 	transSvc := translate.NewService(vaultSvc.Store(), creds, acpMgr, hub, nil)
 	autoEng := engine.New(engine.Config{
 		Store: vaultSvc.Store(), Index: idx, Hub: hub, Skills: skillEng, ACP: acpMgr, Translate: transSvc, MCPCaller: mcpClients, DataDir: paths.DataDir,
@@ -451,9 +458,13 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 		ACP: acpMgr, RemoteACP: acpMgr.RemoteHub(), Research: researchRunner, LinkResearch: linkRunner, Translate: transSvc, Engine: autoEng, Deploy: deployEng,
 		Plugins: pluginMgr, MCPClients: mcpClients,
 		Credentials: creds, MediaServer: mediaSrv, Watcher: watchSvc,
-		Drain: func(context.Context) (apitypes.DrainResponse, error) {
+		Drain: func(ctx context.Context) (apitypes.DrainResponse, error) {
+			busy := acpMgr.ActiveTurns() + linkRunner.Active()
+			if busy > 0 && daemon.DrainOnlyIfIdle(ctx) {
+				return apitypes.DrainResponse{ActiveJobs: busy}, nil // an upgrade waits; a person's stop does not
+			}
 			rt.triggerDrain()
-			return apitypes.DrainResponse{Draining: true}, nil
+			return apitypes.DrainResponse{Draining: true, ActiveJobs: busy}, nil
 		},
 		OnSSEStream: func() func() {
 			if rt.idleMonitor != nil {
@@ -469,7 +480,9 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 		}
 	}
 	cleanups = append(cleanups, rt.api.Close)
-	var handler http.Handler = rt.api
+	streams, endStreams := context.WithCancel(context.Background())
+	rt.endStreams = endStreams
+	handler := daemon.MarkDrainIfIdle(endableStreams(streams, rt.api))
 	if rt.idleMonitor != nil {
 		handler = rt.idleMonitor.WrapHTTP(handler)
 	}
@@ -511,6 +524,20 @@ func StartServer(ctx context.Context, cfg ServerConfig) (_ *Runtime, retErr erro
 	return rt, nil
 }
 
+// endableStreams lets a stopping daemon end the event streams, which would otherwise keep it alive for as long
+// as Studio is open.
+func endableStreams(streams context.Context, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/events" {
+			ctx, cancel := context.WithCancel(r.Context())
+			defer cancel()
+			defer context.AfterFunc(streams, cancel)()
+			r = r.WithContext(ctx)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func (r *Runtime) Endpoint() string         { return r.endpoint }
 func (r *Runtime) LoginURL() string         { return r.loginURL }
 func (r *Runtime) APIToken() string         { return r.apiToken }
@@ -545,9 +572,18 @@ func (r *Runtime) Shutdown(ctx context.Context) error {
 			ctx, cancel = context.WithTimeout(context.Background(), r.shutdownTimeout)
 			defer cancel()
 		}
-		if r.httpServer != nil {
-			_ = r.httpServer.Shutdown(ctx)
+		closed := make(chan struct{})
+		go func() {
+			defer close(closed)
+			if r.httpServer != nil {
+				_ = r.httpServer.Shutdown(ctx) // no new requests from here on; those under way finish
+			}
+		}()
+		r.endStreams() // an event stream stays open for as long as somebody watches
+		if r.api != nil {
+			r.api.Close() // turns and research end, and write down that they were cut off
 		}
+		<-closed
 		if r.mediaServer != nil {
 			_ = r.mediaServer.Close()
 		}
@@ -565,9 +601,6 @@ func (r *Runtime) Shutdown(ctx context.Context) error {
 		}
 		if r.ctrlListener != nil {
 			_ = r.ctrlListener.Close()
-		}
-		if r.api != nil {
-			r.api.Close()
 		}
 		if r.vaultSvc != nil {
 			_ = r.vaultSvc.Close()

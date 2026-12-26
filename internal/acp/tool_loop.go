@@ -2,7 +2,6 @@ package acp
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -135,31 +135,78 @@ func (m *Manager) buildRichContextPrompt(ctx context.Context, prompt, locale str
 
 // runBYOKToolLoop executes a multi-step native tool-calling loop across OpenAI, OpenAI-compatible,
 // Anthropic Messages API, and Google Gemini API providers with multi-turn conversation memory,
-// multimodal Vision image mounting, and Approve-Before-Apply write gating.
-func (m *Manager) runBYOKToolLoop(ctx context.Context, ps []store.ProviderRecord, approvalMode ApprovalMode, system, prompt string, history []chatTurn, imgs []VisionImage, emit func(StreamChunk)) (string, bool, []domain.AgentProposal, []domain.AgentToolCall, error) {
-	if m.tools == nil || len(ps) == 0 {
+// multimodal Vision image mounting, and Approve-Before-Apply write gating. When the first round of one
+// provider does not get through, the next one is tried with its tools; target then says which answered.
+func (m *Manager) runBYOKToolLoop(ctx context.Context, target *turnTarget, approvalMode ApprovalMode, locale, system, prompt string, history []chatTurn, imgs []VisionImage, emit func(StreamChunk)) (string, bool, []domain.AgentProposal, []domain.AgentToolCall, error) {
+	if m.tools == nil || len(target.providers) == 0 {
 		return "", false, nil, nil, nil
 	}
-	provider := ps[0].AgentProvider
-	apiKey, keyErr := m.creds.GetToken(ps[0].CredentialRef)
-	if keyErr != nil || (apiKey == "" && provider.Kind != "openai_compatible") {
-		return "", false, nil, nil, keyErr
-	}
-
 	reviewCtx, collectProposals := gateContext(ctx, approvalMode)
 	schemas := m.tools.ListTools()
-	switch provider.Kind {
-	case "anthropic":
-		reply, used, calls, runErr := m.runAnthropicToolLoop(reviewCtx, provider, apiKey, system, prompt, history, imgs, schemas, emit)
-		return reply, used, collectProposals(), calls, runErr
-	case "gemini":
-		reply, used, calls, runErr := m.runGeminiToolLoop(reviewCtx, provider, apiKey, system, prompt, history, imgs, schemas, emit)
-		return reply, used, collectProposals(), calls, runErr
+	job := toolJob{readOnly: map[string]bool{}, closing: closingFor(locale)}
+	for _, sc := range schemas {
+		job.readOnly[sc.Name] = sc.ReadOnly
 	}
 
-	openAITools := make([]map[string]any, 0, len(schemas))
+	client := http.Client{Timeout: 90 * time.Second}
+	if m.httpClient != nil {
+		client = *m.httpClient
+	}
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+	for _, entry := range target.providers {
+		provider := entry.AgentProvider
+		apiKey, keyErr := m.creds.GetToken(entry.CredentialRef)
+		if keyErr != nil || (apiKey == "" && provider.Kind != "openai_compatible") {
+			continue
+		}
+		var d dialect
+		switch provider.Kind {
+		case "anthropic":
+			d = newAnthropicChat(client, provider, apiKey, system, prompt, history, imgs, schemas)
+		case "gemini":
+			if strings.ContainsAny(provider.DefaultModel, "/\\?#") {
+				continue
+			}
+			d = newGeminiChat(client, provider, apiKey, system, prompt, history, imgs, schemas)
+		default:
+			d = newOpenAIChat(client, provider, apiKey, system, prompt, history, imgs, schemas)
+		}
+		job.key = apiKey
+		reply, used, calls, err := m.runToolRounds(reviewCtx, d, job, emit)
+		if errors.Is(err, errNextProvider) {
+			continue
+		}
+		if used {
+			target.agent.ProviderID, target.agent.Model = provider.ID, provider.DefaultModel
+		}
+		return reply, used, collectProposals(), calls, err
+	}
+	return "", false, nil, nil, nil
+}
+
+// openAIChat speaks the chat completions API that most servers offer.
+type openAIChat struct {
+	client              http.Client
+	url, model, key     string
+	tools               []map[string]any
+	messages            []map[string]any
+	withoutStreamOption bool // the server does not know stream_options
+}
+
+type openAIToolCall struct {
+	ID       string `json:"id"`
+	Type     string `json:"type"`
+	Function struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	} `json:"function"`
+}
+
+func newOpenAIChat(client http.Client, provider domain.AgentProvider, apiKey, system, prompt string, history []chatTurn, imgs []VisionImage, schemas []ToolSchema) *openAIChat {
+	c := &openAIChat{client: client, url: provider.BaseURL + "/chat/completions", model: provider.DefaultModel, key: apiKey}
 	for _, sc := range schemas {
-		openAITools = append(openAITools, map[string]any{
+		c.tools = append(c.tools, map[string]any{
 			"type": "function",
 			"function": map[string]any{
 				"name":        sc.Name,
@@ -168,237 +215,171 @@ func (m *Manager) runBYOKToolLoop(ctx context.Context, ps []store.ProviderRecord
 			},
 		})
 	}
-
-	messages := make([]map[string]any, 0, len(history)+2)
-	messages = append(messages, map[string]any{"role": "system", "content": system})
+	c.messages = append(c.messages, map[string]any{"role": "system", "content": system})
 	for _, h := range history {
-		messages = append(messages, map[string]any{"role": h.Role, "content": h.Content})
+		c.messages = append(c.messages, map[string]any{"role": h.Role, "content": h.Content})
 	}
-	messages = append(messages, map[string]any{"role": "user", "content": buildOpenAIUserContent(prompt, imgs)})
+	c.messages = append(c.messages, map[string]any{"role": "user", "content": buildOpenAIUserContent(prompt, imgs)})
+	return c
+}
 
-	client := http.Client{Timeout: 90 * time.Second}
-	if m.httpClient != nil {
-		client = *m.httpClient
+func (c *openAIChat) send(ctx context.Context, closing string) (*http.Response, error) {
+	body := map[string]any{"model": c.model, "messages": c.messages, "stream": true}
+	post := func() (*http.Response, error) {
+		return postChat(ctx, &c.client, c.url, c.key, "text/event-stream, application/json", body, &c.withoutStreamOption)
 	}
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	if closing == "" {
+		body["tools"], body["tool_choice"] = c.tools, "auto"
+		return post()
+	}
+	body["messages"] = append(slices.Clone(c.messages), map[string]any{"role": "user", "content": closing})
+	resp, err := post()
+	if err != nil || resp.StatusCode/100 != 4 {
+		return resp, err
+	}
+	// Some gateways insist that tools are declared wherever there are results of them.
+	resp.Body.Close()
+	body["tools"], body["tool_choice"] = c.tools, "none"
+	return post()
+}
 
-	var recordedCalls []domain.AgentToolCall
-	const maxRounds = 6
+func (c *openAIChat) read(ctx context.Context, resp *http.Response, emit func(StreamChunk)) (modelReply, error) {
+	defer resp.Body.Close()
+	var reply modelReply
+	var content string
+	var calls []openAIToolCall
 
-	for round := 0; round < maxRounds; round++ {
-		if reviewCtx.Err() != nil {
-			return "", true, collectProposals(), recordedCalls, reviewCtx.Err()
-		}
-		if round > 0 {
-			emit(StreamChunk{Kind: "phase", Phase: PhaseThinking, StepID: "thinking", StepLabel: "Analyzing tool results"})
-		}
-		reqBody := map[string]any{
-			"model":       provider.DefaultModel,
-			"messages":    messages,
-			"tools":       openAITools,
-			"tool_choice": "auto",
-			"stream":      true,
-		}
-		raw, err := json.Marshal(reqBody)
-		if err != nil {
-			return "", false, collectProposals(), recordedCalls, err
-		}
-		httpReq, err := http.NewRequestWithContext(reviewCtx, http.MethodPost, provider.BaseURL+"/chat/completions", bytes.NewReader(raw))
-		if err != nil {
-			return "", false, collectProposals(), recordedCalls, err
-		}
-		httpReq.Header.Set("Content-Type", "application/json")
-		httpReq.Header.Set("Accept", "text/event-stream, application/json")
-		if apiKey != "" {
-			httpReq.Header.Set("Authorization", "Bearer "+apiKey)
-		}
-		resp, err := client.Do(httpReq)
-		if err != nil {
-			if reviewCtx.Err() != nil {
-				return "", true, collectProposals(), recordedCalls, reviewCtx.Err()
+	if strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") {
+		var contentBuf strings.Builder
+		byIndex := map[int]*openAIToolCall{}
+		maxIdx := -1
+		scanner := bufio.NewScanner(io.LimitReader(resp.Body, 8<<20))
+		scanner.Buffer(make([]byte, 0, 64*1024), 1<<20)
+		for scanner.Scan() {
+			if ctx.Err() != nil {
+				return reply, ctx.Err()
 			}
-			if round == 0 {
-				return "", false, nil, nil, nil
+			line := strings.TrimSpace(scanner.Text())
+			if !strings.HasPrefix(line, "data:") {
+				continue
 			}
-			return "", true, collectProposals(), recordedCalls, err
-		}
-
-		if resp.StatusCode/100 != 2 {
-			resp.Body.Close()
-			// If first call rejected multimodal or `tools` parameter, fall back gracefully.
-			if round == 0 {
-				return "", false, nil, nil, nil
+			payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+			if payload == "" || payload == "[DONE]" {
+				continue
 			}
-			return "", true, collectProposals(), recordedCalls, errors.New("model provider rejected tool-loop step")
-		}
-
-		type openAIToolCall struct {
-			ID       string `json:"id"`
-			Type     string `json:"type"`
-			Function struct {
-				Name      string `json:"name"`
-				Arguments string `json:"arguments"`
-			} `json:"function"`
-		}
-		var msgContent string
-		var msgToolCalls []openAIToolCall
-		streamedText := false
-
-		if strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") {
-			var contentBuf strings.Builder
-			tcByIndex := map[int]*openAIToolCall{}
-			maxIdx := -1
-			scanner := bufio.NewScanner(io.LimitReader(resp.Body, 8<<20))
-			scanner.Buffer(make([]byte, 0, 64*1024), 1<<20)
-			for scanner.Scan() {
-				if reviewCtx.Err() != nil {
-					resp.Body.Close()
-					return contentBuf.String(), true, collectProposals(), recordedCalls, reviewCtx.Err()
-				}
-				line := strings.TrimSpace(scanner.Text())
-				if !strings.HasPrefix(line, "data:") {
-					continue
-				}
-				payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-				if payload == "" || payload == "[DONE]" {
-					continue
-				}
-				var ev struct {
-					Choices []struct {
-						Delta struct {
-							Content   string `json:"content"`
-							ToolCalls []struct {
-								Index    int    `json:"index"`
-								ID       string `json:"id"`
-								Type     string `json:"type"`
-								Function struct {
-									Name      string `json:"name"`
-									Arguments string `json:"arguments"`
-								} `json:"function"`
-							} `json:"tool_calls"`
-						} `json:"delta"`
-					} `json:"choices"`
-				}
-				if json.Unmarshal([]byte(payload), &ev) != nil || len(ev.Choices) == 0 {
-					continue
-				}
-				d := ev.Choices[0].Delta
-				if d.Content != "" {
-					delta := d.Content
-					if apiKey != "" {
-						delta = strings.ReplaceAll(delta, apiKey, "[REDACTED]")
-					}
-					contentBuf.WriteString(delta)
-					emit(StreamChunk{Kind: "text", Content: delta})
-					streamedText = true
-				}
-				for _, dtc := range d.ToolCalls {
-					idx := dtc.Index
-					if idx < 0 {
-						idx = 0
-					}
-					entry, ok := tcByIndex[idx]
-					if !ok {
-						entry = &openAIToolCall{Type: "function"}
-						tcByIndex[idx] = entry
-					}
-					if idx > maxIdx {
-						maxIdx = idx
-					}
-					if dtc.ID != "" {
-						entry.ID = dtc.ID
-					}
-					if dtc.Type != "" {
-						entry.Type = dtc.Type
-					}
-					if dtc.Function.Name != "" {
-						entry.Function.Name += dtc.Function.Name
-					}
-					if dtc.Function.Arguments != "" {
-						entry.Function.Arguments += dtc.Function.Arguments
-					}
-				}
-			}
-			resp.Body.Close()
-			msgContent = contentBuf.String()
-			for idx := 0; idx <= maxIdx; idx++ {
-				if tc, ok := tcByIndex[idx]; ok && strings.TrimSpace(tc.Function.Name) != "" {
-					if tc.ID == "" {
-						tc.ID = fmt.Sprintf("call_%d_%d", round, idx)
-					}
-					msgToolCalls = append(msgToolCalls, *tc)
-				}
-			}
-		} else {
-			bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-			resp.Body.Close()
-			var parsed struct {
+			var ev struct {
 				Choices []struct {
-					Message struct {
-						Role      string           `json:"role"`
-						Content   string           `json:"content"`
-						ToolCalls []openAIToolCall `json:"tool_calls"`
-					} `json:"message"`
+					Delta struct {
+						Content   string `json:"content"`
+						ToolCalls []struct {
+							Index    int    `json:"index"`
+							ID       string `json:"id"`
+							Type     string `json:"type"`
+							Function struct {
+								Name      string `json:"name"`
+								Arguments string `json:"arguments"`
+							} `json:"function"`
+						} `json:"tool_calls"`
+					} `json:"delta"`
 				} `json:"choices"`
+				Usage *openAIUsage `json:"usage"`
 			}
-			if err := json.Unmarshal(bodyBytes, &parsed); err != nil || len(parsed.Choices) == 0 {
-				if round == 0 {
-					return "", false, nil, nil, nil
+			if json.Unmarshal([]byte(payload), &ev) != nil {
+				continue
+			}
+			if ev.Usage != nil {
+				reply.usage = ev.Usage.usage()
+			}
+			if len(ev.Choices) == 0 {
+				continue
+			}
+			d := ev.Choices[0].Delta
+			if d.Content != "" {
+				delta := d.Content
+				if c.key != "" {
+					delta = strings.ReplaceAll(delta, c.key, "[REDACTED]")
 				}
-				return "", true, collectProposals(), recordedCalls, errors.New("invalid tool-loop response")
+				contentBuf.WriteString(delta)
+				emit(StreamChunk{Kind: "text", Content: delta})
+				reply.streamed = true
 			}
-			msgContent = parsed.Choices[0].Message.Content
-			msgToolCalls = parsed.Choices[0].Message.ToolCalls
+			for _, part := range d.ToolCalls {
+				idx := max(part.Index, 0)
+				entry, ok := byIndex[idx]
+				if !ok {
+					entry = &openAIToolCall{Type: "function"}
+					byIndex[idx] = entry
+				}
+				maxIdx = max(maxIdx, idx)
+				if part.ID != "" {
+					entry.ID = part.ID
+				}
+				if part.Type != "" {
+					entry.Type = part.Type
+				}
+				entry.Function.Name += part.Function.Name
+				entry.Function.Arguments += part.Function.Arguments
+			}
 		}
-
-		if len(msgToolCalls) == 0 {
-			reply := strings.TrimSpace(msgContent)
-			if apiKey != "" {
-				reply = strings.ReplaceAll(reply, apiKey, "[REDACTED]")
+		content = contentBuf.String()
+		for idx := 0; idx <= maxIdx; idx++ {
+			if tc, ok := byIndex[idx]; ok && strings.TrimSpace(tc.Function.Name) != "" {
+				if tc.ID == "" {
+					tc.ID = fmt.Sprintf("call_%d_%d", len(c.messages), idx)
+				}
+				calls = append(calls, *tc)
 			}
-			if reply == "" {
-				return "", true, collectProposals(), recordedCalls, errors.New("empty tool-loop reply")
-			}
-			if !streamedText {
-				emit(StreamChunk{Kind: "text", Content: reply})
-			}
-			return reply, true, collectProposals(), recordedCalls, nil
 		}
-
-		assistantEntry := map[string]any{
-			"role":       "assistant",
-			"content":    msgContent,
-			"tool_calls": msgToolCalls,
+	} else {
+		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		var parsed struct {
+			Choices []struct {
+				Message struct {
+					Role      string           `json:"role"`
+					Content   string           `json:"content"`
+					ToolCalls []openAIToolCall `json:"tool_calls"`
+				} `json:"message"`
+			} `json:"choices"`
+			Usage *openAIUsage `json:"usage"`
 		}
-		messages = append(messages, assistantEntry)
-
-		for _, tc := range msgToolCalls {
-			rawArgs := json.RawMessage(strings.TrimSpace(tc.Function.Arguments))
-			if len(rawArgs) == 0 {
-				rawArgs = json.RawMessage(`{}`)
-			}
-			out, callRec := m.invokeAndTraceTool(reviewCtx, tc.Function.Name, rawArgs, emit)
-			recordedCalls = append(recordedCalls, callRec)
-
-			toolContent := out
-			if len(toolContent) > 6000 {
-				toolContent = toolContent[:6000] + "\n...[truncated]"
-			}
-			messages = append(messages, map[string]any{
-				"role":         "tool",
-				"tool_call_id": tc.ID,
-				"content":      toolContent,
-			})
+		if err := json.Unmarshal(bodyBytes, &parsed); err != nil || len(parsed.Choices) == 0 {
+			return reply, errors.New("invalid tool-loop response")
+		}
+		content = parsed.Choices[0].Message.Content
+		calls = parsed.Choices[0].Message.ToolCalls
+		if parsed.Usage != nil {
+			reply.usage = parsed.Usage.usage()
 		}
 	}
 
-	// Safety net if all rounds ended on tool calls
-	fallbackText := "Completed native tool actions across the workspace."
-	emit(StreamChunk{Kind: "text", Content: fallbackText})
-	return fallbackText, true, collectProposals(), recordedCalls, nil
+	for _, tc := range calls {
+		args := json.RawMessage(strings.TrimSpace(tc.Function.Arguments))
+		if len(args) == 0 {
+			args = json.RawMessage(`{}`)
+		}
+		reply.calls = append(reply.calls, askedTool{id: tc.ID, name: tc.Function.Name, args: args})
+	}
+	reply.text, reply.turn = content, calls
+	return reply, nil
+}
+
+func (c *openAIChat) add(reply modelReply, results []toolResult) {
+	c.messages = append(c.messages, map[string]any{"role": "assistant", "content": reply.text, "tool_calls": reply.turn})
+	for i, r := range results {
+		c.messages = append(c.messages, map[string]any{
+			"role":         "tool",
+			"tool_call_id": reply.calls[i].id,
+			"content":      shortened(r.out),
+		})
+	}
 }
 
 func (m *Manager) invokeAndTraceTool(ctx context.Context, name string, rawArgs json.RawMessage, emit func(StreamChunk)) (string, domain.AgentToolCall) {
+	return m.beginTool(ctx, name, rawArgs, emit)()
+}
+
+// beginTool announces a call and returns the function that makes it and reports how it went.
+func (m *Manager) beginTool(ctx context.Context, name string, rawArgs json.RawMessage, emit func(StreamChunk)) func() (string, domain.AgentToolCall) {
 	stepID := "tool_" + store.NewULID()
 	var argsMap map[string]any
 	_ = json.Unmarshal(rawArgs, &argsMap)
@@ -415,52 +396,54 @@ func (m *Manager) invokeAndTraceTool(ctx context.Context, name string, rawArgs j
 		Status:      "running",
 	})
 
-	t0 := time.Now()
-	out, isErr := m.tools.CallTool(ctx, name, rawArgs)
-	dur := time.Since(t0).Milliseconds()
-	status := toolStatusFromOutput(out, isErr)
-	if ctx.Err() != nil {
-		status = "cancelled"
-	}
-	preview := summarizeToolOutput(name, argsMap, out, isErr)
-	var artifacts []apitypes.AgentRunArtifactDTO
-	if status != "cancelled" {
-		artifacts = extractToolArtifacts(name, argsMap, out, isErr)
-	}
-	redactedOut := truncateRunes(domain.RedactSensitiveText(out), 360)
+	return func() (string, domain.AgentToolCall) {
+		t0 := time.Now()
+		out, isErr := m.tools.CallTool(ctx, name, rawArgs)
+		dur := time.Since(t0).Milliseconds()
+		status := toolStatusFromOutput(out, isErr)
+		if ctx.Err() != nil {
+			status = "cancelled"
+		}
+		preview := summarizeToolOutput(name, argsMap, out, isErr)
+		var artifacts []apitypes.AgentRunArtifactDTO
+		if status != "cancelled" {
+			artifacts = extractToolArtifacts(name, argsMap, out, isErr)
+		}
+		redactedOut := truncateRunes(domain.RedactSensitiveText(out), 360)
 
-	meta := map[string]any{
-		"status":         status,
-		"duration_ms":    dur,
-		"args":           argsMap,
-		"args_summary":   argsSummary,
-		"output_preview": redactedOut,
-		"result_preview": preview,
-	}
-	if len(artifacts) > 0 {
-		meta["artifacts"] = artifacts
-	}
+		meta := map[string]any{
+			"status":         status,
+			"duration_ms":    dur,
+			"args":           argsMap,
+			"args_summary":   argsSummary,
+			"output_preview": redactedOut,
+			"result_preview": preview,
+		}
+		if len(artifacts) > 0 {
+			meta["artifacts"] = artifacts
+		}
 
-	emit(StreamChunk{
-		Kind:          "tool",
-		ToolName:      name,
-		StepID:        stepID,
-		StepLabel:     label,
-		Phase:         PhaseTools,
-		Content:       preview,
-		ArgsSummary:   argsSummary,
-		ResultPreview: preview,
-		Status:        status,
-		DurationMS:    dur,
-		Artifacts:     artifacts,
-		Metadata:      meta,
-	})
-	return out, domain.AgentToolCall{
-		Tool:          name,
-		ArgsSummary:   argsSummary,
-		ResultPreview: preview,
-		Status:        status,
-		DurationMS:    dur,
+		emit(StreamChunk{
+			Kind:          "tool",
+			ToolName:      name,
+			StepID:        stepID,
+			StepLabel:     label,
+			Phase:         PhaseTools,
+			Content:       preview,
+			ArgsSummary:   argsSummary,
+			ResultPreview: preview,
+			Status:        status,
+			DurationMS:    dur,
+			Artifacts:     artifacts,
+			Metadata:      meta,
+		})
+		return out, domain.AgentToolCall{
+			Tool:          name,
+			ArgsSummary:   argsSummary,
+			ResultPreview: preview,
+			Status:        status,
+			DurationMS:    dur,
+		}
 	}
 }
 
