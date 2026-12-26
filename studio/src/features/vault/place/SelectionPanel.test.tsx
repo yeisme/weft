@@ -51,7 +51,8 @@ async function pick(titles: string[], { readonly = false } = {}) {
 }
 
 const sent = (server: Awaited<ReturnType<typeof pick>>['server']) => server.writes().map((w) => w.body)
-const chip = (panel: Awaited<ReturnType<typeof pick>>['panel'], name: string) => panel.getByText(name, { selector: '.weft-tagchip span' }).closest<HTMLElement>('.weft-tagchip')!
+/** A tag with its cross, found by the word on it. */
+const chip = (panel: Awaited<ReturnType<typeof pick>>['panel'], name: string) => panel.getByText(name).closest('button')!.parentElement!
 const status = (panel: Awaited<ReturnType<typeof pick>>['panel']) => within(panel.getByRole('group', { name: 'Stage' })).queryAllByRole('button', { pressed: true }).map((b) => b.textContent)
 const stars = (panel: Awaited<ReturnType<typeof pick>>['panel']) => within(panel.getByRole('group', { name: 'Rating' })).queryAllByRole('button', { pressed: true }).length
 

@@ -118,7 +118,8 @@ describe('F files and T tags', () => {
     pick('ast_3')
     press('t')
     await option(/^dusk/)
-    expect(screen.getAllByRole('option').map((o) => o.querySelector('b')!.textContent)).toEqual(['dusk', 'coast', 'blue'])
+    // Each with how many carry it.
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['dusk5', 'coast2', 'blue1'])
   })
 
   it('opens the same lists from the menu under the pointer', async () => {
