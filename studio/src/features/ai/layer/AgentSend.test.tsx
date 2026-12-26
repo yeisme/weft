@@ -6,6 +6,7 @@ import { ASSET_ID_MIME } from '../../vault/dragPayload'
 import { AgentThreadView } from '../AgentThreadView'
 import { buildDecisionAgentInstruction } from '../decisionModels'
 import { fakeDaemon, mount, resetAgent, Sheet, type Call } from './agentTestKit'
+import { AgentLayer } from './AgentLayer'
 
 beforeEach(() => resetAgent())
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
@@ -158,6 +159,24 @@ describe('the box itself', () => {
     expect(input).not.toHaveFocus()
     fireEvent.mouseDown(screen.getByTestId('agent-box'))
     expect(input).toHaveFocus()
+  })
+
+  it('sits centred over the page, and keeps clear of a drawer that lies over it', () => {
+    fakeDaemon()
+    const stage = document.createElement('div')
+    stage.getBoundingClientRect = () => new DOMRect(216, 0, 1064, 800)
+    const drawer = document.createElement('aside')
+    drawer.dataset.testid = 'right-inspector'
+    drawer.dataset.overlay = 'true'
+    drawer.getBoundingClientRect = () => new DOMRect(700, 0, 580, 800)
+    mount(<AgentLayer stageRef={{ current: stage }} />)
+    const place = () => { const { left, width } = screen.getByTestId('agent-layer').style; return { left, width } }
+    expect(place()).toEqual({ left: '748px', width: '640px' })
+
+    document.body.append(drawer)
+    act(() => useUIStore.getState().setRightDrawerWidth(580))
+    expect(place()).toEqual({ left: '458px', width: '452px' })
+    drawer.remove()
   })
 
   it('starts a comparison from the asset on screen', async () => {
