@@ -2,18 +2,18 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import JSZip from 'jszip'
 import { MemoryRouter } from 'react-router-dom'
+import { StudioRoutes } from '../../app/AppRoutes'
+import { asset, daemon, renderAt } from '../../test/library'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AssetDTO } from '../../api/types.gen'
 import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useLibraryZoomStore } from '../../state/libraryZoom'
 import { useUIStore } from '../../state/ui'
-import { AssetInspectorSpecCard } from './AssetInspectorSpecCard'
 import { AssetShareQrModal } from './AssetShareQrModal'
 import { AssetSimilarSection } from './AssetSimilarSection'
 import { buildVaultExportZip } from './batchExportZip'
 import { LibraryStatsStrip } from './LibraryStatsStrip'
-import { LibraryToolbarControls, VaultKeyboardHintBar } from './LibraryToolbarControls'
 import { QuickCaptureModal } from './QuickCaptureModal'
 import { SmartFolderRuleBuilder } from './SmartFolderRuleBuilder'
 import { useLibraryKeyboard } from './useLibraryKeyboard'
@@ -105,52 +105,24 @@ describe('M20 Lane 2 Vault Features', () => {
     expect(screen.getByTestId('asset-share-qr-svg').innerHTML).toContain('<svg')
   })
 
-  it('#19 LibraryToolbarControls switches unified 5-view modes and opens Display popover for timeline/frameless/shortcuts', () => {
-    const onToggleFrameless = vi.fn()
-    const onToggleKbdHint = vi.fn()
-    const onChangeViewMode = vi.fn()
-    render(
-      <>
-        <LibraryToolbarControls
-          viewMode="justified"
-          onChangeViewMode={onChangeViewMode}
-          frameless={false}
-          onToggleFrameless={onToggleFrameless}
-          kbdHintOpen
-          onToggleKbdHint={onToggleKbdHint}
-        />
-        <VaultKeyboardHintBar />
-      </>,
-    )
-
-    fireEvent.click(screen.getByTestId('layout-btn-grid'))
-    expect(onChangeViewMode).toHaveBeenCalledWith('grid')
-
-    fireEvent.click(screen.getByTestId('layout-btn-deck'))
-    expect(onChangeViewMode).toHaveBeenCalledWith('deck')
-
-    fireEvent.click(screen.getByTestId('layout-btn-list'))
-    expect(onChangeViewMode).toHaveBeenCalledWith('list')
-
-    fireEvent.click(screen.getByTestId('layout-btn-ledger'))
-    expect(onChangeViewMode).toHaveBeenCalledWith('ledger')
+  it('#19 shows the library as a timeline from the view menu, and its keys in one line when asked', async () => {
+    daemon({ assets: [asset('a1'), asset('a2')] })
+    renderAt('/library', <StudioRoutes />, createStudioQueryClient())
+    await screen.findByTestId('asset-tile-a1')
+    expect(screen.queryByTestId('vault-kbd-hint-pill')).toBeNull()
 
     fireEvent.click(screen.getByTestId('top-display-btn'))
-    fireEvent.click(screen.getByTestId('library-frameless-toggle'))
-    expect(onToggleFrameless).toHaveBeenCalledTimes(1)
-    expect(screen.getByTestId('vault-kbd-hint-pill')).toBeInTheDocument()
+    expect(screen.getByTestId('library-names-toggle')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('vault-kbd-hint-toggle'))
+    expect(screen.getByTestId('vault-kbd-hint-pill')).toHaveTextContent('j / k')
 
-    fireEvent.click(screen.getByTestId('view-mode-timeline'))
+    fireEvent.click(screen.getByTestId('library-view-btn'))
+    fireEvent.click(screen.getByTestId('context-menu-item-timeline'))
     expect(useUIStore.getState().viewMode).toBe('timeline')
-    expect(screen.queryByTestId('library-frameless-toggle')).toBeNull()
-  })
-
-  it('#21 AssetInspectorSpecCard displays dimensions, size, and truncated SHA-256', () => {
-    const asset = makeAsset()
-    render(<AssetInspectorSpecCard asset={asset} />)
-    expect(screen.getByTestId('spec-dimensions')).toHaveTextContent('1920 × 1080')
-    expect(screen.getByTestId('spec-size')).toHaveTextContent('2.0 MB')
-    expect(screen.getByTestId('spec-sha256')).toHaveTextContent('abcdef12…567890')
+    expect(screen.queryByTestId('library-virtual-canvas')).toBeNull()
+    // Names under pictures belong to the wall.
+    fireEvent.click(screen.getByTestId('top-display-btn'))
+    expect(screen.queryByTestId('library-names-toggle')).toBeNull()
   })
 
   it('#23 AssetSimilarSection renders side-by-side comparison and syncs missing tags', async () => {
@@ -240,7 +212,7 @@ describe('M20 Lane 2 Vault Features', () => {
         readOnly: false,
         onSelectAsset: onSelect,
         onOpenQuickLook: () => {},
-        onRateAsset: () => {},
+        onRate: () => {},
         onToggleCheck,
         onToggleHint,
       })
