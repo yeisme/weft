@@ -43,7 +43,7 @@ export function useFolderDrop(folders: readonly CollectionDTO[], actions: Folder
 
   return {
     spot,
-    row: (folder: CollectionDTO, info: { closed: boolean; next?: string }) => ({
+    row: (folder: CollectionDTO, info: { closed: boolean; after?: string[] }) => ({
       onDragOver: (e: DragEvent) => {
         const next = spotFor(e, folder)
         if (next) {
@@ -74,7 +74,8 @@ export function useFolderDrop(folders: readonly CollectionDTO[], actions: Folder
         if (drag.kind === 'assets') void actions.file(drag.assetIds, folder, drag.from, e.altKey)
         else if (drag.kind === 'trashed') void trash.restore({ asset_ids: drag.assetIds, folder_ids: drag.folderIds, into: folder }, drag.name)
         else if (land.at === 'into') void actions.move(folders, drag.folderIds, folder.id)
-        else void actions.move(folders, drag.folderIds, folder.parent_id ?? '', land.at === 'before' ? folder.id : info.next)
+        // Behind it means in front of the next one that stays where it is.
+        else void actions.move(folders, drag.folderIds, folder.parent_id ?? '', land.at === 'before' ? folder.id : info.after?.find((id) => !drag.folderIds.includes(id)))
       },
     }),
   }
