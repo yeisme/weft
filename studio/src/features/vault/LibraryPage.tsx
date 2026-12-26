@@ -24,6 +24,7 @@ import { LibraryLayoutHost, type LibraryLayoutHostProps } from './LibraryLayoutH
 import { VaultKeyboardHintBar } from './LibraryDisplayMenu'
 import { MobileAssetSheet } from './MobileAssetSheet'
 import { PaperDragOverlay } from './PaperDragOverlay'
+import { useRate } from './place/useChange'
 import { QuickPicker } from './QuickPicker'
 import { filterUnfiledSparkAssets, OPEN_INBOX_TRIAGE_EVENT } from './TriageCardDeck'
 import { useLibraryAssetActions } from './useLibraryAssetActions'
@@ -54,7 +55,7 @@ export function LibraryPage() {
   const isMobile = useIsMobile()
   const {
     urlParams, query, updateUrl, items, total, folders, isLoading, isError, error,
-    isPartialError, isFoldersError, refetch, retryAssets, retryFolders, lightboxAsset, lightboxIndex, hasMore, loadMore, loadAhead,
+    isPartialError, isFoldersError, refetch, retryAssets, retryFolders, lightboxAsset, hasMore, loadMore, loadAhead,
   } = useLibraryPageData()
 
   const viewMode = useUIStore((s) => s.viewMode)
@@ -109,6 +110,7 @@ export function LibraryPage() {
   } = useLibraryAssetActions()
   const trash = useTrash()
   const file = useFileActions()
+  const rate = useRate()
 
   const activeFolder = useMemo(
     () => (urlParams.folder ? folders.find((f) => f.id === urlParams.folder) : undefined),
@@ -145,15 +147,17 @@ export function LibraryPage() {
     if (urlParams.asset) setSelectedAssetId(urlParams.asset)
   }, [setSelectedAssetId, urlParams.asset])
 
-  const inspectAsset = (id: string | null) => {
+  /** With `keep` what is ticked stays ticked, as the keyboard wants it. A plain click starts over. */
+  const inspectAsset = (id: string | null, keep = false) => {
     setSelectedAssetId(id)
-    if (selectedAssetIds.length) clearSelection()
+    if (selectedAssetIds.length && !keep) clearSelection()
     const ui = useUIStore.getState()
     if (id && !isMobile && ui.inspectorOpen && !ui.agentLocked && ui.inspectorTab === 'ai') {
       ui.setInspectorTab('details')
     }
   }
 
+  const lookAt = (id: string) => { setSelectedAssetId(id); updateUrl({ asset: id }) }
   const isSingleColumn = viewMode === 'list' || viewMode === 'ledger' || viewMode === 'timeline'
   useLibraryKeyboard({
     items,
@@ -161,9 +165,9 @@ export function LibraryPage() {
     selectedAssetId,
     lightboxOpen: Boolean(lightboxAsset),
     readOnly: daemonReadonly,
-    onSelectAsset: inspectAsset,
-    onOpenQuickLook: (id) => updateUrl({ asset: id }),
-    onRateAsset: (asset, rating) => void handleQuickRate(asset, rating),
+    onSelectAsset: (id) => inspectAsset(id, true),
+    onOpenQuickLook: lookAt,
+    onRate: (ids, stars) => void rate(ids, stars),
     onTrash: (ids) => void trash.put({ asset_ids: ids }, ids.length === 1 ? items.find((a) => a.id === ids[0])?.title : undefined),
     onCopy: (ids) => file.copy(items.filter((a) => ids.includes(a.id))),
     onToggleCheck: toggleSelectAssetId,
@@ -178,16 +182,15 @@ export function LibraryPage() {
       ? (items.find((a) => a.id === selectedAssetId) ?? null)
       : null
 
-  const stepLightbox = (target: AssetDTO | undefined) => { if (target) { setSelectedAssetId(target.id); updateUrl({ asset: target.id }) } }
   const closeLightbox = () => { updateUrl({ asset: undefined }); if (isMobile) setSelectedAssetId(null) }
-  const selectAndOpen = (asset: AssetDTO) => { setSelectedAssetId(asset.id); updateUrl({ asset: asset.id }) }
   const handleChangeQuery = (nextQ: string) => updateUrl({ q: nextQ || undefined })
   const handleChangeSort = (nextSort: AssetSortMode) => updateUrl({ sort: nextSort === 'newest' ? undefined : nextSort, reverse: undefined })
   const folderHeader = activeFolder && !query && <SubfolderPockets parentId={activeFolder.id} folders={folders} readOnly={daemonReadonly} />
   const layout: LibraryLayoutHostProps = {
     viewMode, onChangeViewMode: setViewMode, names: !frameless, place, items, selectedAssetId, selectedAssetIds, readOnly: daemonReadonly,
     onSelectAsset: (asset) => inspectAsset(asset.id),
-    onOpenAsset: selectAndOpen,
+    onMoveTo: (asset) => inspectAsset(asset.id, true),
+    onOpenAsset: (asset) => lookAt(asset.id),
     onToggleCheck: toggleSelectAssetId,
     onQuickRate: (asset, rating) => void handleQuickRate(asset, rating),
     onAdvanceStage: (asset, nextStage) => void handleAdvanceStage(asset, nextStage),
@@ -301,7 +304,7 @@ export function LibraryPage() {
           />
         </Suspense>
       )}
-      <AssetMenu menu={ctxMenu.menu} onClose={ctxMenu.closeMenu} picked={selectedAssets} folder={activeFolder} readOnly={daemonReadonly} onLook={selectAndOpen}
+      <AssetMenu menu={ctxMenu.menu} onClose={ctxMenu.closeMenu} picked={selectedAssets} folder={activeFolder} readOnly={daemonReadonly} onLook={(asset) => lookAt(asset.id)}
         onStage={(asset, stage) => void handleAdvanceStage(asset, stage)} onCanvas={(asset) => void handleAddAssetToCanvas(asset)} onWatch={setWatchTargetAsset} />
 
       {watchTargetAsset && (
@@ -317,9 +320,7 @@ export function LibraryPage() {
       <LibraryLightboxHost
         asset={lightboxAsset} siblings={items} total={total} selectedAssets={selectedAssets} readOnly={daemonReadonly} query={query}
         onClose={closeLightbox}
-        onPrev={() => stepLightbox(lightboxIndex > 0 ? items[lightboxIndex - 1] : undefined)}
-        onNext={() => stepLightbox(items[lightboxIndex + 1])}
-        onSelectAssetId={(id) => stepLightbox(items.find((a) => a.id === id))}
+        onLookAt={lookAt}
         onQuickQA={handleQuickQA} onQuickRate={handleQuickRate} onUpdated={() => invalidateVault()}
         onDeleted={() => { invalidateVault(); updateUrl({ asset: undefined }) }}
         onExitToQuery={(q) => updateUrl({ asset: undefined, q })}

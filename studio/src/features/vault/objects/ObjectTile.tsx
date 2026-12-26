@@ -95,7 +95,6 @@ export const ObjectTile = memo(function ObjectTile({
           if (e.key !== 'Enter' && e.key !== ' ') return
           e.preventDefault()
           e.stopPropagation()
-          onSelect(asset)
           onOpen(asset)
         }}
       />

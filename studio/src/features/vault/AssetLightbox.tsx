@@ -29,7 +29,9 @@ import { useLightboxShortcuts } from './useLightboxShortcuts'
 
 interface AssetLightboxProps {
   asset?: AssetDTO
+  /** The other one of two pictures that are ticked. */
   compareUrl?: string
+  compareTitle?: string
   hasPrev: boolean
   hasNext: boolean
   readOnly: boolean
@@ -62,6 +64,7 @@ export const MAX_ZOOM = 8
 export function AssetLightbox({
   asset,
   compareUrl,
+  compareTitle,
   hasPrev,
   hasNext,
   readOnly,
@@ -235,6 +238,7 @@ export function AssetLightbox({
               alt={asset.title || asset.id}
               vectorRatio={vector ? (blob?.width || 1) / (blob?.height || 1) : undefined}
               compareUrl={comparing ? compareUrl : undefined}
+              compareTitle={compareTitle}
               checkered={ground === 'checker'}
               zoom={zoom}
               onZoomChange={setZoom}

@@ -192,8 +192,8 @@ export function TrashPage() {
           onPutBack={() => (count || !here ? putBack(chosen, chosenFolders) : putBack([], [here]))} onDestroy={() => (count || !here ? destroy(chosen, chosenFolders) : destroy([], [here]))} onLook={lookAt} />
       </InspectorContent>
       <LibraryLightboxHost asset={at >= 0 ? assets[at] : undefined} siblings={assets} total={about && about.total - folders.length} selectedAssets={[]} readOnly details={false} query=""
-        onClose={() => lookAt()} onPrev={() => lookAt(assets[Math.max(0, at - 1)]?.id)} onNext={() => lookAt(assets[Math.min(assets.length - 1, at + 1)]?.id)}
-        onSelectAssetId={lookAt} onQuickQA={none} onQuickRate={none} onUpdated={none} onDeleted={none} onExitToQuery={none} />
+        onClose={() => lookAt()} onLookAt={lookAt}
+        onQuickQA={none} onQuickRate={none} onUpdated={none} onDeleted={none} onExitToQuery={none} />
     </div>
   )
 }

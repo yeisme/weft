@@ -9,9 +9,11 @@ interface UseLibraryKeyboardOptions {
   selectedAssetId: string | null
   lightboxOpen: boolean
   readOnly: boolean
+  /** Where the keyboard is. What is ticked stays ticked. */
   onSelectAsset: (assetId: string) => void
   onOpenQuickLook: (assetId: string) => void
-  onRateAsset: (asset: AssetDTO, rating: number) => void
+  /** For everything that is ticked, or else for the one the keyboard is on. */
+  onRate: (assetIds: string[], rating: number) => void
   onToggleCheck?: (assetId: string) => void
   /** ⌘⌫, as in the Finder. */
   onTrash?: (assetIds: string[]) => void
@@ -56,7 +58,7 @@ export function useLibraryKeyboard({
   readOnly,
   onSelectAsset,
   onOpenQuickLook,
-  onRateAsset,
+  onRate,
   onToggleCheck,
   onTrash,
   onCopy,
@@ -122,17 +124,22 @@ export function useLibraryKeyboard({
       const current = (tile && extractTileAssetId(tile)) || selectedAssetId
       const currentIdx = current ? items.findIndex((item) => item.id === current) : -1
       const step = Math.max(1, columns)
+      // With ⇧ everything on the way there is ticked too.
+      const goTo = (at: number) => {
+        e.preventDefault()
+        if (e.shiftKey && currentIdx >= 0) {
+          const { selectedAssetIds, setSelectedAssetIds } = useUIStore.getState()
+          setSelectedAssetIds([...new Set([...selectedAssetIds, ...items.slice(Math.min(currentIdx, at), Math.max(currentIdx, at) + 1).map((item) => item.id)])])
+        }
+        pick(items[at])
+      }
 
       if (e.key === 'ArrowRight' || e.key === 'j') {
-        e.preventDefault()
-        pick(items[currentIdx < 0 ? 0 : Math.min(items.length - 1, currentIdx + 1)])
-        return
+        return goTo(currentIdx < 0 ? 0 : Math.min(items.length - 1, currentIdx + 1))
       }
 
       if (e.key === 'ArrowLeft' || e.key === 'k') {
-        e.preventDefault()
-        pick(items[currentIdx < 0 ? 0 : Math.max(0, currentIdx - 1)])
-        return
+        return goTo(currentIdx < 0 ? 0 : Math.max(0, currentIdx - 1))
       }
 
       if (e.key === 'x' && onToggleCheck) {
@@ -157,15 +164,11 @@ export function useLibraryKeyboard({
       }
 
       if (e.key === 'ArrowDown') {
-        e.preventDefault()
-        pick(items[currentIdx < 0 ? 0 : Math.min(items.length - 1, currentIdx + step)])
-        return
+        return goTo(currentIdx < 0 ? 0 : Math.min(items.length - 1, currentIdx + step))
       }
 
       if (e.key === 'ArrowUp') {
-        e.preventDefault()
-        pick(items[currentIdx < 0 ? 0 : Math.max(0, currentIdx - step)])
-        return
+        return goTo(currentIdx < 0 ? 0 : Math.max(0, currentIdx - step))
       }
 
       if (e.key === ' ' || e.key === 'Enter') {
@@ -178,11 +181,10 @@ export function useLibraryKeyboard({
       }
 
       if (!readOnly && /^[0-5]$/.test(e.key)) {
-        if (currentIdx < 0) return
-        const targetAsset = items[currentIdx]
-        if (!targetAsset) return
+        const ids = useUIStore.getState().selectedAssetIds.length ? meant() : currentIdx >= 0 ? [items[currentIdx].id] : []
+        if (!ids.length) return
         e.preventDefault()
-        onRateAsset(targetAsset, Number(e.key))
+        onRate(ids, Number(e.key))
       }
     }
 
@@ -194,7 +196,7 @@ export function useLibraryKeyboard({
     modalBlocking,
     onCopy,
     onOpenQuickLook,
-    onRateAsset,
+    onRate,
     onSelectAsset,
     onToggleCheck,
     onTrash,

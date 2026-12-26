@@ -120,11 +120,13 @@
 
 .weft-look-lost { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 60%; color: var(--ink-2); font-size: 14px; text-align: center; }
 
-.weft-look-frame { display: flex; flex-direction: column; width: 100%; height: calc(100% - var(--lightbox-bottom-clear, 0px)); padding: 0 20px 8px; }
+.weft-look-frame { display: flex; flex-direction: column; width: 100%; height: calc(100% - var(--lightbox-bottom-clear, 0px)); padding: 2px 20px 8px; }
 .weft-look-frame-bar { display: flex; flex: none; align-items: center; justify-content: center; gap: 8px; height: 44px; }
 .weft-look-frame-body { position: relative; display: flex; flex: 1; justify-content: center; min-height: 0; }
 .weft-look-frame-body > .weft-look-lost { position: absolute; inset: 0; min-height: 0; }
-.weft-look-frame iframe { max-width: 100%; height: 100%; border: 0; border-radius: 10px; background: white; box-shadow: 0 0 0 1px var(--line); }
+.weft-look-frame-body:has(> iframe:not([sandbox])) { width: 100%; max-width: 940px; margin: 0 auto; overflow: hidden; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); }
+.weft-look-frame iframe[sandbox] { max-width: 100%; }
+.weft-look-frame iframe { flex: none; height: 100%; border: 0; border-radius: 10px; background: white; box-shadow: 0 0 0 1px var(--line); }
 .weft-look-frame iframe[data-waiting] { opacity: 0; }
 
 @media (max-width: 767px) {

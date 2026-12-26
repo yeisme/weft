@@ -5,7 +5,6 @@ import type {
   CreateAssetRegionRequest,
   UpdateAssetRegionRequest,
 } from '../../../api/types.gen'
-import { useGalleryT } from '../../../i18n/m18GalleryCopy'
 import { useUIStore } from '../../../state/ui'
 import type { SampledColor } from './colorSpace'
 import { ImageRegionOverlay } from './ImageRegionOverlay'
@@ -19,6 +18,7 @@ interface ImageStageProps {
   alt: string
   /** Another picture that lies on top of this one, up to a line that can be dragged. */
   compareUrl?: string
+  compareTitle?: string
   /** Width over height of a drawing. It has no size of its own and fills the stage. */
   vectorRatio?: number
   /** Squares behind the picture, to see what is transparent. */
@@ -51,6 +51,7 @@ export function ImageStage({
   onSourceError,
   alt,
   compareUrl,
+  compareTitle,
   vectorRatio,
   checkered = false,
   zoom,
@@ -69,7 +70,6 @@ export function ImageStage({
   onFindSimilarColor,
   onSaveSwatch,
 }: ImageStageProps) {
-  const g = useGalleryT()
   const reducedMotion = useUIStore((s) => s.reducedMotion)
 
   const [pan, setPan] = useState({ x: 0, y: 0 })
@@ -229,17 +229,17 @@ export function ImageStage({
           className="weft-look-picture relative flex max-h-[calc(100cqh-2rem)] max-w-[calc(100cqw-9rem)] cursor-ew-resize items-center justify-center overflow-hidden"
         >
           <img src={src} onError={onSourceError} alt={alt} draggable={false} className="block max-h-[calc(100cqh-2rem)] max-w-full object-contain" />
-          <div className="absolute inset-0 overflow-hidden" style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}>
-            <img src={compareUrl} alt={`${alt} compare`} draggable={false} className="block h-full w-full object-contain" />
+          <div className="absolute inset-0 overflow-hidden bg-[var(--bg-canvas)]" style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}>
+            <img src={compareUrl} alt={compareTitle ?? ''} draggable={false} className="block h-full w-full object-contain" />
           </div>
           <div className="pointer-events-none absolute bottom-0 top-0 w-0.5 bg-white shadow" style={{ left: `${splitPct}%` }}>
             <span className="absolute left-1/2 top-1/2 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[#141413] shadow"><MoveHorizontal size={16} /></span>
           </div>
-          <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-black/60 px-2.5 text-[12px] leading-6 font-medium text-white">
-            {g('lightbox.compareBefore')}
+          <span className="pointer-events-none absolute left-3 top-3 max-w-[calc(50%-18px)] truncate rounded-full bg-black/60 px-2.5 text-[12px] leading-6 font-medium text-white">
+            {compareTitle}
           </span>
-          <span className="pointer-events-none absolute right-3 top-3 rounded-full bg-black/60 px-2.5 text-[12px] leading-6 font-medium text-white">
-            {g('lightbox.compareAfter')}
+          <span className="pointer-events-none absolute right-3 top-3 max-w-[calc(50%-18px)] truncate rounded-full bg-black/60 px-2.5 text-[12px] leading-6 font-medium text-white">
+            {alt}
           </span>
         </div>
       ) : (

@@ -20,6 +20,8 @@ export interface ObjectWallProps {
   selectedAssetId: string | null
   selectedAssetIds: string[]
   onSelectAsset: (asset: AssetDTO) => void
+  /** The keyboard goes there, and what is ticked stays ticked. Without it a key selects like a click. */
+  onMoveTo?: (asset: AssetDTO) => void
   onOpenAsset: (asset: AssetDTO) => void
   onToggleCheck: (id: string) => void
   onContextMenuAsset: (e: ReactMouseEvent, asset: AssetDTO) => void
@@ -40,7 +42,7 @@ export interface ObjectWallProps {
 }
 
 export function ObjectWall({
-  items, scope = '', selectedAssetId, selectedAssetIds, onSelectAsset, onOpenAsset, onToggleCheck, onContextMenuAsset, onColumnsChange, onNearEnd, place, onPickMany, square = false, names = true, header, footer,
+  items, scope = '', selectedAssetId, selectedAssetIds, onSelectAsset, onMoveTo = onSelectAsset, onOpenAsset, onToggleCheck, onContextMenuAsset, onColumnsChange, onNearEnd, place, onPickMany, square = false, names = true, header, footer,
 }: ObjectWallProps) {
   const isMobile = useIsMobile()
   const tile = useLibraryZoomStore((s) => s.tileSizePx)
@@ -114,8 +116,12 @@ export function ObjectWall({
     if (!step || at < 0 || e.metaKey || e.ctrlKey || e.altKey) return
     e.preventDefault()
     const x = line.current.at === at ? line.current.x : middleOf(rows, ratios, gap, at)
-    line.current = { at: stepRow(rows, ratios, gap, at, step, x), x }
-    select(items[line.current.at])
+    const to = stepRow(rows, ratios, gap, at, step, x)
+    line.current = { at: to, x }
+    // With ⇧ everything on the way there is ticked too.
+    if (e.shiftKey) pickMany([...new Set([...selectedAssetIds, ...ids.slice(Math.min(at, to), Math.max(at, to) + 1)])])
+    onMoveTo(items[to])
+    focusAssetTile(ids[to])
   }
 
   // Tiles lie side by side in one list, not in rows, so a new layout moves them and does not build them again.

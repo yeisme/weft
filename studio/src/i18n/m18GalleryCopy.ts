@@ -58,8 +58,6 @@ const en = {
   'lightbox.zoomResetAria': 'Reset zoom (⌘0)',
   'lightbox.backdropAria': 'Backdrop',
   'lightbox.backdropAmbient': 'Ambient',
-  'lightbox.compareBefore': 'Before',
-  'lightbox.compareAfter': 'After',
   'lightbox.rate': 'Rate {rating} stars',
   'lightbox.rateShortcutHint':
     '←/→ to step · 0–5 to rate (0 clears) · ⌘0 resets zoom · I toggles the inspector · Space closes',
@@ -140,8 +138,6 @@ const zhCN: Record<M18GalleryKey, string> = {
   'lightbox.zoomResetAria': '复位缩放（⌘0）',
   'lightbox.backdropAria': '背景',
   'lightbox.backdropAmbient': '环境光',
-  'lightbox.compareBefore': '对比图',
-  'lightbox.compareAfter': '成品图',
   'lightbox.rate': '评为 {rating} 星',
   'lightbox.rateShortcutHint': '←/→ 切换 · 0–5 评分（0 清除）· ⌘0 复位缩放 · I 检视栏 · Space 关闭',
   'lightbox.inspectorSheet': '资产详情',

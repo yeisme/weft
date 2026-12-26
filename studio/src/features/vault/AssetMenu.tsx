@@ -9,7 +9,7 @@ import { getNextAssetStage } from './AssetCardHoverBar'
 import { useFolderActions } from './folders/useFolderActions'
 import { opensInApp } from './media/opensInApp'
 import { Stars } from './place/Stars'
-import { useChange } from './place/useChange'
+import { useRate } from './place/useChange'
 import { quickPick } from './quickPick'
 import { useTrash } from './trash/useTrash'
 import { useFileActions } from './useFileActions'
@@ -37,7 +37,7 @@ export function AssetMenu({ menu, onClose, picked, folder, readOnly, onLook, onS
   const file = useFileActions()
   const folders = useFolderActions()
   const trash = useTrash()
-  const change = useChange()
+  const rate = useRate()
   const under = menu.data
   if (!under) return null
 
@@ -47,7 +47,6 @@ export function AssetMenu({ menu, onClose, picked, folder, readOnly, onLook, onS
   const many = assets.length > 1
   const rating = assets.every((one) => one.rating === asset.rating) ? asset.rating : 0
   const next = getNextAssetStage(asset.stage)
-  const rate = (stars: number) => void change(ids, { rating: stars }, stars ? (zh ? `评为 ${stars} 星` : `${stars} star${stars === 1 ? '' : 's'}`) : zh ? '取消评分' : 'Clear the rating')
 
   const list: (ContextMenuItem | false)[] = [
     !many && { id: 'look', label: zh ? '快速查看' : 'Quick Look', icon: icon(Eye), shortcut: zh ? '空格' : 'Space', onSelect: () => onLook(asset) },
@@ -57,7 +56,7 @@ export function AssetMenu({ menu, onClose, picked, folder, readOnly, onLook, onS
     !many && !readOnly && { id: 'line-1', divider: true },
     !readOnly && { id: 'folder', label: zh ? '放进文件夹…' : 'Put in a folder…', icon: icon(FolderInput), shortcut: 'F', onSelect: () => quickPick('folder') },
     !readOnly && { id: 'tag', label: zh ? '加标签…' : 'Add tags…', icon: icon(Tag), shortcut: 'T', onSelect: () => quickPick('tag') },
-    !readOnly && { id: 'rate', label: zh ? '评分' : 'Rating', icon: icon(Star), row: (close) => <Stars value={rating} onRate={(stars) => { close(); rate(stars) }} /> },
+    !readOnly && { id: 'rate', label: zh ? '评分' : 'Rating', icon: icon(Star), row: (close) => <Stars value={rating} onRate={(stars) => { close(); void rate(ids, stars) }} /> },
     !many && !readOnly && Boolean(next) && { id: 'stage', label: zh ? `标为「${t(`stage.${next!}` as const)}」` : `Mark as ${t(`stage.${next!}` as const)}`, icon: icon(ArrowRightCircle), onSelect: () => onStage(asset, next!) },
     { id: 'line-2', divider: true },
     { id: 'copy', label: many ? (zh ? '拷贝链接' : 'Copy links') : zh ? '拷贝' : 'Copy', icon: icon(Copy), shortcut: '⌘C', onSelect: () => file.copy(assets) },

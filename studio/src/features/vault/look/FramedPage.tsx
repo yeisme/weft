@@ -4,6 +4,8 @@ import { useI18n } from '../../../i18n'
 import './look.css'
 
 const SLOW_MS = 6000
+/** Chromium's own PDF viewer leaves a dark strip around the pages. The frame reaches out by as much. */
+const [SIDE, TOP] = typeof navigator !== 'undefined' && 'userAgentData' in navigator ? [15, 6] : [0, 0]
 
 /**
  * A web page or a PDF, drawn by the browser itself. A page can run its scripts but never reaches Weft: the frame has no origin
@@ -44,7 +46,7 @@ export function FramedPage({ src, title, pdf = false }: { src: string; title: st
             {slow === src && <div data-testid="document-stage-stall-banner">{outside}</div>}
           </div>
         )}
-        <iframe data-testid={pdf ? undefined : 'sandboxed-media-iframe'} title={title} src={address} sandbox={pdf ? undefined : 'allow-scripts'} onLoad={() => setLoaded(src)} style={{ width: phone && !pdf ? '390px' : '100%' }} data-waiting={waiting || undefined} />
+        <iframe data-testid={pdf ? undefined : 'sandboxed-media-iframe'} title={title} src={address} sandbox={pdf ? undefined : 'allow-scripts'} onLoad={() => setLoaded(src)} style={pdf ? { width: `calc(100% + ${SIDE * 2}px)`, height: `calc(100% + ${TOP}px)`, margin: `${-TOP}px ${-SIDE}px 0` } : { width: phone ? '390px' : '100%' }} data-waiting={waiting || undefined} />
       </div>
     </div>
   )

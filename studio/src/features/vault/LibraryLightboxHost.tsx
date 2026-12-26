@@ -21,9 +21,7 @@ interface LibraryLightboxHostProps {
   /** Current library query; colour and tag filters from the inspector are merged into it. */
   query: string
   onClose: () => void
-  onPrev: () => void
-  onNext: () => void
-  onSelectAssetId: (assetId: string) => void
+  onLookAt: (assetId: string) => void
   onQuickQA: (asset: AssetDTO, qa: QAStatus) => Promise<void> | void
   onQuickRate: (asset: AssetDTO, rating: number) => Promise<void> | void
   onUpdated: (asset: AssetDTO) => void
@@ -42,9 +40,7 @@ export function LibraryLightboxHost({
   details,
   query,
   onClose,
-  onPrev,
-  onNext,
-  onSelectAssetId,
+  onLookAt,
   onQuickQA,
   onQuickRate,
   onUpdated,
@@ -52,11 +48,14 @@ export function LibraryLightboxHost({
   onExitToQuery,
 }: LibraryLightboxHostProps) {
   if (!asset) return null
-  const index = siblings.findIndex((item) => item.id === asset.id)
+  // Opened on one of several that are ticked, it goes through those, as in the Finder.
+  const ticked = new Set(selectedAssets.map((item) => item.id))
+  const among = ticked.size > 1 && ticked.has(asset.id) ? siblings.filter((item) => ticked.has(item.id)) : siblings
+  const index = among.findIndex((item) => item.id === asset.id)
   const isPlainImage = (item: AssetDTO) =>
     resolveAssetMediaKind(item) === 'image' && !isSandboxedHtmlOrSvg(item.blob?.mime, 'image')
-  const compareWith = selectedAssets.length === 2 && isPlainImage(asset)
-    ? selectedAssets.find((item) => item.id !== asset.id && isPlainImage(item))
+  const compareWith = among !== siblings && among.length === 2 && isPlainImage(asset)
+    ? among.find((item) => item.id !== asset.id && isPlainImage(item))
     : undefined
   const compareUrl = compareWith
     ? compareWith.preview_url || resolveAssetMediaUrl(compareWith.id, 'preview1024')
@@ -65,23 +64,24 @@ export function LibraryLightboxHost({
     <Suspense fallback={null}>
       <AssetLightbox
         asset={asset}
-        siblings={siblings}
-        total={total}
+        siblings={among}
+        total={among === siblings ? total : among.length}
         compareUrl={compareUrl}
+        compareTitle={compareWith?.title}
         hasPrev={index > 0}
-        hasNext={index >= 0 && index < siblings.length - 1}
+        hasNext={index >= 0 && index < among.length - 1}
         readOnly={readOnly}
         details={details}
         onClose={onClose}
-        onPrev={onPrev}
-        onNext={onNext}
+        onPrev={() => { if (index > 0) onLookAt(among[index - 1].id) }}
+        onNext={() => { if (index >= 0 && index < among.length - 1) onLookAt(among[index + 1].id) }}
         onQuickQA={onQuickQA}
         onQuickRate={onQuickRate}
         onUpdated={onUpdated}
         onDeleted={onDeleted}
         onFindSimilarColor={(hex) => onExitToQuery(toggleQueryPredicate(query, 'color', hex))}
         onFilterByTag={(tag) => onExitToQuery(toggleQueryPredicate(query, 'tag', tag))}
-        onSelectAssetId={onSelectAssetId}
+        onSelectAssetId={onLookAt}
       />
     </Suspense>
   )

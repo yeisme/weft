@@ -177,7 +177,6 @@ const Row = memo(function Row({ asset, index, columns, folders, zh, place, activ
                 if (e.key !== 'Enter' && e.key !== ' ') return
                 e.preventDefault()
                 e.stopPropagation()
-                onSelect(asset)
                 onOpen(asset)
               }} />
           )}

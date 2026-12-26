@@ -18,6 +18,7 @@ export interface LibraryLayoutHostProps {
   selectedAssetIds: string[]
   readOnly: boolean
   onSelectAsset: (asset: AssetDTO) => void
+  onMoveTo?: (asset: AssetDTO) => void
   onOpenAsset: (asset: AssetDTO) => void
   onToggleCheck: (id: string) => void
   onQuickRate: (asset: AssetDTO, rating: number) => void
@@ -36,12 +37,12 @@ export interface LibraryLayoutHostProps {
 }
 
 export function LibraryLayoutHost({
-  viewMode, onChangeViewMode, names, place, scope, sort, reverse, onSort, onNearEnd, header, onColumnsChange, ...view
+  viewMode, onChangeViewMode, names, place, scope, sort, reverse, onSort, onNearEnd, header, onColumnsChange, onMoveTo, ...view
 }: LibraryLayoutHostProps) {
   if (viewMode === 'deck') return <AssetDeckView {...view} />
   if (viewMode === 'list' || viewMode === 'ledger') return <AssetTable {...view} wide={viewMode === 'ledger'} place={place} scope={scope} sort={sort} reverse={reverse} onSort={onSort} onNearEnd={onNearEnd} />
   if (viewMode === 'timeline') return <AssetTimelineView {...view} onSwitchView={onChangeViewMode} />
   return (
-    <ObjectWall {...view} square={viewMode === 'grid'} names={names} place={place} scope={scope} onNearEnd={onNearEnd} header={header} onColumnsChange={onColumnsChange} />
+    <ObjectWall {...view} onMoveTo={onMoveTo} square={viewMode === 'grid'} names={names} place={place} scope={scope} onNearEnd={onNearEnd} header={header} onColumnsChange={onColumnsChange} />
   )
 }

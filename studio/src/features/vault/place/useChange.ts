@@ -31,3 +31,11 @@ export function useChange() {
     }
   }, [qc, zh])
 }
+
+/** Stars for one asset or for many. */
+export function useRate() {
+  const change = useChange()
+  const zh = useI18n().locale === 'zh-CN'
+  return useCallback((ids: readonly string[], stars: number) =>
+    change(ids, { rating: stars }, stars ? (zh ? `评为 ${stars} 星` : `${stars} star${stars === 1 ? '' : 's'}`) : zh ? '取消评分' : 'Clear the rating'), [change, zh])
+}
