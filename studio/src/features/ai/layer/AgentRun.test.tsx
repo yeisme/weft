@@ -115,6 +115,21 @@ describe('a run, from the first step to the saved answer', () => {
     expect(within(status()).queryByRole('button', { name: 'Stop' })).toBeNull()
   })
 
+  it('says that it finished while nobody looked, until somebody has', async () => {
+    useUIStore.setState({ activeSessionId: 'live' })
+    fakeDaemon()
+    const { emit } = mount(<Sheet />)
+    const chunk = (data: object) => emit('agent.chunk', { session_id: 'live', run_id: 'r', ...data })
+    chunk({ kind: 'tool_start', step_id: 't', tool_name: 'weft_tag', step_label: 'Tag the posters' })
+    expect(status()).toHaveTextContent('Tag the posters')
+    chunk({ kind: 'done' })
+    expect(status()).toHaveTextContent('Done')
+    fireEvent.click(within(status()).getByRole('button', { name: 'Look' }))
+    expect(screen.getByTestId('thread-scroll')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('agent-panel-collapse'))
+    expect(screen.queryByTestId('agent-status')).toBeNull()
+  })
+
   it('can be watched and stopped from the list of what is going on', async () => {
     const item = { id: 'r1', kind: 'chat', title: 'Tidy posters', status: 'running', note: 'Reading the library', session_id: 'other', asset_ids: [], needs_you: false, read: true, created_at: new Date().toISOString() }
     const daemon = fakeDaemon(({ path }) => {

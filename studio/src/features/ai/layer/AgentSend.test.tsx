@@ -4,6 +4,7 @@ import { setStudioLocale } from '../../../i18n'
 import { useUIStore } from '../../../state/ui'
 import { ASSET_ID_MIME } from '../../vault/dragPayload'
 import { AgentThreadView } from '../AgentThreadView'
+import { buildDecisionAgentInstruction } from '../decisionModels'
 import { fakeDaemon, mount, resetAgent, Sheet, type Call } from './agentTestKit'
 
 beforeEach(() => resetAgent())
@@ -86,6 +87,32 @@ describe('the shape of the answer', () => {
     fireEvent.click(await screen.findByTestId(`agent-slash-option-${command}`))
     expect(pieces()).toHaveTextContent(label)
     expect(input()).toHaveValue('the Q3 plan ')
+  })
+})
+
+describe('a way of judging', () => {
+  it('chosen beside the words, goes along as instructions until it is taken off', async () => {
+    const daemon = fakeDaemon(remembering())
+    mount(<AgentThreadView />)
+    const input = () => screen.getByTestId('drawer-thread-input')
+    fireEvent.click(screen.getByRole('button', { name: 'Add something' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Decision lens/ }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'ICE priority' }))
+    expect(pieces()).toHaveTextContent('ICE priority')
+    expect(input()).toHaveValue('')
+
+    fireEvent.change(input(), { target: { value: 'Rank the ideas' } })
+    fireEvent.keyDown(input(), { key: 'Enter' })
+    await waitFor(() => expect(daemon.sent(':prompt')).toHaveLength(1))
+    expect(daemon.sent(':prompt')[0].body?.prompt).toBe(`Rank the ideas\n\n${buildDecisionAgentInstruction('ice', 'en')}`)
+    // What was said reads back as it was written.
+    expect((await screen.findByTestId('agent-user-message')).textContent).toBe('Rank the ideas')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove: ICE priority' }))
+    fireEvent.change(input(), { target: { value: 'And the rest' } })
+    fireEvent.keyDown(input(), { key: 'Enter' })
+    await waitFor(() => expect(daemon.sent(':prompt')).toHaveLength(2))
+    expect(daemon.sent(':prompt')[1].body?.prompt).toBe('And the rest')
   })
 })
 

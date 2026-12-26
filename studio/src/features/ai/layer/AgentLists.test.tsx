@@ -138,6 +138,8 @@ describe.each(surfaces)('the lists for @ and / (%s)', (_name, Surface, inputId, 
     expect(input()).toHaveValue('Label @Poster ')
     press('Enter')
     await waitFor(() => expect(daemon.sent(':prompt')).toHaveLength(1))
+    // Sending shows the conversation.
+    expect(await screen.findByTestId('thread-scroll')).toBeInTheDocument()
     expect(daemon.sent(':prompt')[0].body).toMatchObject({ skill_slug: 'auto-tagger', asset_ids: ['a1'], prompt: 'Label @[Poster](weft://asset/a1)' })
   })
 })

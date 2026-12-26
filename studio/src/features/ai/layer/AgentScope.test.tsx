@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppShell } from '../../../app/AppShell'
+import { useAudioPlayerStore } from '../../../state/audioPlayerStore'
 import { createStudioQueryClient, queryKeys } from '../../../state/queryClient'
 import { useUIStore } from '../../../state/ui'
 import { ASSET_ID_MIME } from '../../vault/dragPayload'
@@ -98,6 +99,53 @@ describe('what goes along with a message', () => {
     expect(chip()).toHaveAttribute('aria-pressed', 'false')
   })
 
+  it('gives the box back over the page when the drawer turns to Details', async () => {
+    fakeDaemon((call) => (call.path.endsWith('/auth/status') ? { auth_required: false, authenticated: true, readonly_mode: false } : library(call)))
+    useUIStore.setState({ agentPanel: 'thread' })
+    mount(<Routes><Route element={<AppShell />}><Route path="/library" element={<p>Gallery</p>} /></Route></Routes>, { qc: onTheLibrary() })
+    fireEvent.click(await screen.findByRole('button', { name: 'Dock to the right' }))
+    await screen.findByTestId('drawer-thread-input')
+    await waitFor(() => expect(screen.queryByTestId('floating-agent-input')).toBeNull())
+
+    fireEvent.click(within(screen.getByTestId('right-drawer-header')).getByRole('button', { name: 'Details' }))
+    expect(await screen.findByTestId('floating-agent-input')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByTestId('drawer-thread-input')).toBeNull())
+  })
+
+  it('keeps a task that waits for confirmation, as edited, when the conversation is docked', async () => {
+    const daemon = fakeDaemon((call) => {
+      if (call.path.endsWith('/auth/status')) return { auth_required: false, authenticated: true, readonly_mode: false }
+      if (call.path.endsWith(':run-agent')) return { task: { id: 'task' }, session: { id: 'thread', status: 'running' }, async: true }
+      return library(call)
+    })
+    mount(<Routes><Route element={<AppShell />}><Route path="/library" element={<p>Gallery</p>} /></Route></Routes>)
+    await screen.findByTestId('floating-agent-input')
+    act(() => useUIStore.getState().stageTaskDispatch({ taskId: 'task', taskTitle: 'Check the list', priority: 'p1', prompt: 'Check the list', attachedAssets: [] }))
+    fireEvent.change(screen.getByTestId('dispatch-prompt'), { target: { value: 'Check the first item only' } })
+
+    act(() => useUIStore.getState().dockAgent(true))
+    await screen.findByTestId('agent-thread-view')
+    await waitFor(() => expect(screen.queryByTestId('agent-layer')).toBeNull())
+    expect(screen.getAllByTestId('dispatch-confirm-bar')).toHaveLength(1)
+    expect(screen.getByTestId('dispatch-prompt')).toHaveValue('Check the first item only')
+    expect(daemon.sent(':run-agent')).toEqual([])
+
+    fireEvent.keyDown(screen.getByTestId('dispatch-prompt'), { key: 'Enter' })
+    await waitFor(() => expect(useUIStore.getState().activeSessionId).toBe('thread'))
+    expect(daemon.sent(':run-agent').map((call) => call.body?.prompt_override)).toEqual(['Check the first item only'])
+  })
+
+  it('shows an asset again that was taken off, once it is asked about', () => {
+    fakeDaemon(library)
+    mount(<Sheet />, { qc: onTheLibrary() })
+    fireEvent.click(chip())
+    expect(chip()).toHaveAttribute('aria-pressed', 'false')
+    // What "Ask the Agent" in the menu of the asset does.
+    act(() => useUIStore.getState().sendAssetToAgent('a1'))
+    expect(chip()).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('floating-agent-input')).toHaveFocus()
+  })
+
   it('does not take the asset on screen while the Agent is locked', async () => {
     useUIStore.setState({ agentLocked: true })
     const daemon = fakeDaemon(library)
@@ -118,6 +166,41 @@ describe('what goes along with a message', () => {
     say(screen.getByTestId('floating-agent-input'), 'Compare them')
     await waitFor(() => expect(daemon.sent(':prompt')).toHaveLength(1))
     expect(daemon.sent(':prompt')[0].body?.asset_ids).toEqual(['a1', 'a2'])
+  })
+
+  it.each([
+    ['the open document', '/build/prj_1', { activeBuildDocument: { projectId: 'prj_1', title: 'Launch brief', frontmatterEntries: [], linkedAssetsCount: 0 } },
+      'Launch brief', { project_id: 'prj_1', workspace_context: { project_id: 'prj_1', route: '/build/prj_1' } }],
+    ['the prototype screen', '/prototypes/prt_1', { activePrototypeContext: { prototypeId: 'prt_1', prototypeTitle: 'Shop', screenId: 'home', screenTitle: 'Home', screenSlug: 'home', device: 'desktop' } },
+      'Shop · Home', { workspace_context: { prototype_id: 'prt_1', screen_id: 'home' } }],
+  ] as const)('names %s, sends it along, and can be told not to', async (_name, route, state, label, goes) => {
+    const daemon = fakeDaemon(library)
+    useUIStore.setState(state)
+    mount(<Sheet />, { route })
+    const input = () => screen.getByTestId('floating-agent-input')
+    expect(chip()).toHaveTextContent(label)
+    say(input(), 'With it')
+    await waitFor(() => expect(daemon.sent(':prompt')).toHaveLength(1))
+    expect(daemon.sent(':prompt')[0].body).toMatchObject(goes)
+
+    fireEvent.click(chip())
+    await waitFor(() => expect(input()).toHaveValue(''))
+    say(input(), 'Without it')
+    await waitFor(() => expect(daemon.sent(':prompt')).toHaveLength(2))
+    expect(daemon.sent(':prompt')[1].body).not.toHaveProperty('project_id')
+    expect(daemon.sent(':prompt')[1].body).not.toHaveProperty('workspace_context')
+  })
+
+  it.each([
+    ['a canvas', () => useUIStore.setState({ activeCanvasBoardId: 'board' }), 'This canvas'],
+    ['the track that plays', () => useAudioPlayerStore.setState({ queue: [{ asset_id: 't1', title: 'Midnight Rain' } as never], currentIndex: 0 }), 'Midnight Rain'],
+  ] as const)('names %s when there is nothing else to show', (_name, arrange, label) => {
+    fakeDaemon()
+    arrange()
+    mount(<Sheet />, { route: '/music' })
+    expect(chip()).toHaveTextContent(label)
+    expect(chip()).toHaveAccessibleName(`It sees “${label}”. Click to hide it`)
+    useAudioPlayerStore.setState({ queue: [], currentIndex: -1 })
   })
 
   it.each(surfaces)('takes an asset once however it is added, and undo brings a removed one back (%s)', async (_name, Surface, inputId) => {
@@ -181,6 +264,9 @@ describe('what goes along with a message', () => {
     expect(scrolled).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId('asset-tile-a1')).toHaveClass('weft-jump-flash')
     expect(screen.getByTestId('where')).toHaveTextContent('/library')
+    // Pressing it also selects it, and still it is there once.
+    expect(screen.getAllByText('Poster')).toHaveLength(1)
+    expect(screen.queryByTestId('agent-scope')).toBeNull()
     await later(1400)
     expect(screen.getByTestId('asset-tile-a1')).not.toHaveClass('weft-jump-flash')
   })
