@@ -1,9 +1,8 @@
 import { createRef } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ToastInboxPopover } from '../components/ui/ToastInboxPopover'
 import { ShortcutsModal } from '../components/ui/ShortcutsModal'
 import { UndoHistoryPopover } from '../components/ui/UndoHistoryPopover'
 import { ABLoopControl } from '../features/music/ABLoopControl'
@@ -21,7 +20,9 @@ import { LocalCacheDiagnosticsPanel } from '../features/sync/LocalCacheDiagnosti
 import { useAudioPlayerStore } from '../state/audioPlayerStore'
 import { useUIStore } from '../state/ui'
 import { useUndoStore } from '../state/undoStore'
+import { daemon } from '../test/library'
 import { AppearancePrefsSection } from './AppearancePrefsSection'
+import { NotificationBell } from './NotificationBell'
 import { PomodoroWidget } from './PomodoroWidget'
 import { TopDisplayPopover } from './TopDisplayPopover'
 
@@ -143,13 +144,16 @@ describe('M20 Lane 4 Shell, Music, AI, Monetize & Sync features', () => {
     const qc = makeQc()
     render(
       <QueryClientProvider client={qc}>
-        <UndoHistoryPopover />
+        <MemoryRouter><UndoHistoryPopover /></MemoryRouter>
       </QueryClientProvider>,
     )
     fireEvent.click(screen.getByTestId('undo-history-trigger'))
     expect(screen.getByText('Rename Note')).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('history-quick-undo'))
+    fireEvent.click(screen.getByTestId('top-undo-btn'))
     await waitFor(() => expect(undoFn).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByTestId('top-redo-btn')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('top-redo-btn'))
+    await waitFor(() => expect(redoFn).toHaveBeenCalledTimes(1))
   })
 
   it('shows server-side folder deletions in Chinese and keeps each name exactly as sent', async () => {
@@ -158,7 +162,7 @@ describe('M20 Lane 4 Shell, Music, AI, Monetize & Sync features', () => {
       ['Deleted smart folder 高分 / 本周', '删除智能文件夹「高分 / 本周」'],
       ['Deleted folder folder X', '删除文件夹「folder X」'],
       ['Deleted folder smart folder', '删除文件夹「smart folder」'],
-      ['Deleted 3 assets', '移入回收站 3 项资产'],
+      ['Deleted 3 assets', '把 3 个素材移到回收站'],
     ]
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
       Response.json({
@@ -170,7 +174,7 @@ describe('M20 Lane 4 Shell, Music, AI, Monetize & Sync features', () => {
     setStudioLocale('zh-CN')
     render(
       <QueryClientProvider client={makeQc()}>
-        <UndoHistoryPopover />
+        <MemoryRouter><UndoHistoryPopover /></MemoryRouter>
       </QueryClientProvider>,
     )
     fireEvent.click(screen.getByTestId('undo-history-trigger'))
@@ -185,9 +189,10 @@ describe('M20 Lane 4 Shell, Music, AI, Monetize & Sync features', () => {
     fetchSpy.mockRestore()
   })
 
-  it('#50 ToastInboxPopover logs toasts, marks read on open, and clears all', () => {
+  it('#50 the bell keeps what this page said, takes the dot away when opened and can be cleared', () => {
+    daemon()
     useUIStore.getState().pushToast({ tone: 'info', title: 'Sync complete' })
-    render(<ToastInboxPopover />)
+    render(<QueryClientProvider client={makeQc()}><NotificationBell /></QueryClientProvider>)
     expect(screen.getByTestId('toast-inbox-unread-dot')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('toast-inbox-btn'))
     expect(screen.getByText('Sync complete')).toBeInTheDocument()
@@ -198,12 +203,11 @@ describe('M20 Lane 4 Shell, Music, AI, Monetize & Sync features', () => {
 
   it('#51 AgentPromptLibrary inserts curated templates and saves custom prompts', () => {
     const onInsert = vi.fn()
-    render(<AgentPromptLibrary currentInput="" onInsert={onInsert} />)
-    fireEvent.click(screen.getByTestId('prompt-library-btn'))
-    fireEvent.click(screen.getByTestId('prompt-item-builtin-arch'))
-    expect(onInsert).toHaveBeenCalledTimes(1)
+    daemon()
+    render(<QueryClientProvider client={makeQc()}><AgentPromptLibrary currentInput="" onInsert={onInsert} /></QueryClientProvider>)
+    fireEvent.click(within(screen.getByTestId('prompt-item-builtin-arch')).getByRole('button'))
+    expect(onInsert).toHaveBeenCalledWith(expect.stringMatching(/模块边界|module boundaries/))
 
-    fireEvent.click(screen.getByTestId('prompt-library-btn'))
     fireEvent.click(screen.getByTestId('prompt-library-new-btn'))
     fireEvent.change(screen.getByTestId('prompt-custom-title'), { target: { value: 'My Persona' } })
     fireEvent.change(screen.getByTestId('prompt-custom-body'), { target: { value: 'Act as reviewer' } })
