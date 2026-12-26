@@ -20,6 +20,9 @@ import './place.css'
 const STAGES: readonly AssetStage[] = ['spark', 'curated', 'building', 'realized', 'monetized']
 const KINDS: Record<string, [string, string]> = { image: ['张图片', 'pictures'], video: ['个视频', 'videos'], audio: ['段音频', 'sounds'], document: ['份文档', 'documents'], interactive: ['个网页', 'pages'] }
 
+/** A reference the Agent's box shows by name. */
+const mention = (a: { id: string; title: string }) => `@[${(a.title || a.id).replace(/[\r\n[\]]+/g, ' ').trim()}](weft://asset/${a.id})`
+
 /** Assets by their id, as the lists on screen know them. */
 function useKnownAssets(ids: readonly string[]) {
   const qc = useQueryClient()
@@ -64,7 +67,7 @@ export function SelectionPanel({ ids, readOnly, onFilterByTag }: { ids: readonly
         <Stars value={rating ?? 0} readOnly={readOnly} onRate={(next) => void change(ids, { rating: next }, zh ? `评分 ${next} 星` : `Rate ${next} stars`, true)} />
         <span>
           <button type="button" className="weft-icon-btn" aria-label={zh ? '并排对照' : 'Compare'} title={zh ? '并排对照' : 'Compare'} onClick={() => useUIStore.getState().openAssetComparison(assets)}><Columns2 size={16} strokeWidth={1.8} /></button>
-          <button type="button" className="weft-icon-btn" aria-label={zh ? '一起交给 Agent' : 'Give them to the Agent'} title={zh ? '一起交给 Agent' : 'Give them to the Agent'} onClick={() => assets[0] && useUIStore.getState().sendAssetToAgent(assets[0].id, assets.map((a) => `weft://asset/${a.id}`).join(' '))}><AtSign size={16} strokeWidth={1.8} /></button>
+          <button type="button" className="weft-icon-btn" aria-label={zh ? '一起交给 Agent' : 'Give them to the Agent'} title={zh ? '一起交给 Agent' : 'Give them to the Agent'} onClick={() => assets[0] && useUIStore.getState().sendAssetToAgent(assets[0].id, assets.map(mention).join(' '))}><AtSign size={16} strokeWidth={1.8} /></button>
         </span>
       </div>
       <div className="weft-panel-card">
