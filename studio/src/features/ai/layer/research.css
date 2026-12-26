@@ -1,5 +1,6 @@
 .research-card { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 14px; border-radius: 16px; background: var(--bg-tile); font-size: 13px; line-height: 20px; }
 .research-card :is(ul, ol) { margin: 0; padding: 0; list-style: none; }
+:is(.research-card, .research-report) :is(ul, ol) { grid-template-columns: minmax(0, 1fr); }
 
 .research-hello { font-size: 14px; line-height: 22px; color: var(--ink); }
 
@@ -9,7 +10,7 @@
 .research-links a { display: flex; flex: 1; gap: 8px; align-items: baseline; min-width: 0; }
 .research-links a > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .research-links a > b { flex: 0 1 auto; font-weight: 600; color: var(--ink); }
-.research-links a > span { flex: 0 1 auto; color: var(--ink-3); font-size: 12px; }
+.research-links a > span { flex: 0 9 auto; color: var(--ink-3); font-size: 12px; }
 .research-links em { flex: none; font-style: normal; font-size: 12px; color: var(--star); }
 .research-links .weft-tool { height: 26px; padding-inline: 9px; font-size: 12px; color: var(--ink-2); }
 
@@ -25,7 +26,7 @@
 .research-steps li[data-kind="steer"] { color: var(--ink); font-weight: 500; }
 .research-steps em { margin-left: 8px; font-style: normal; color: var(--ink-3); font-size: 12px; }
 
-.research-report { display: flex; flex-direction: column; gap: 16px; }
+.research-report { display: flex; flex-direction: column; gap: 16px; container: research / inline-size; }
 .research-card > .research-report { padding: 16px; border-radius: 12px; background: var(--bg-surface); }
 .research-report h4 { font-size: 16px; line-height: 24px; font-weight: 620; letter-spacing: -.006em; text-wrap: pretty; color: var(--ink); }
 .research-report h5 { margin-bottom: 6px; font-size: 12px; line-height: 18px; font-weight: 600; color: var(--ink-3); }
@@ -59,6 +60,12 @@
 .research-suggestions em { display: block; font-style: normal; font-size: 12px; line-height: 18px; color: var(--ink-3); }
 .research-suggestions .weft-chip { background: var(--bg-surface); border: 1px solid var(--line-strong); color: var(--ink); }
 .research-suggestions i { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; font-style: normal; font-size: 12px; font-weight: 500; color: var(--ok); }
+/* In the panel at the side and on a phone the words get the whole line, the answers stand below them. */
+@container research (width < 400px) {
+  .research-suggestions li { flex-wrap: wrap; row-gap: 6px; padding: 10px 8px 8px 12px; }
+  .research-suggestions li > span { flex-basis: calc(100% - 26px); }
+  .research-suggestions li > :is(.weft-chip, i) { margin-left: 26px; }
+}
 .research-all { margin-top: 6px; min-height: 28px; font-size: 12px; font-weight: 550; color: var(--signal); cursor: pointer; }
 .research-all:hover { text-decoration: underline; text-underline-offset: 3px; }
 .research-all:disabled { opacity: .4; }

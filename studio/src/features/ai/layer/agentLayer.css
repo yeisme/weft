@@ -241,6 +241,11 @@
 .agent-dock { display: flex; flex-direction: column; height: 100%; min-width: 0; overflow: hidden; color: var(--ink); font-size: 13px; line-height: 20px; }
 .agent-dock > .agent-sheet { flex: none; margin: 0 12px 12px; border-radius: 20px; box-shadow: none; }
 .agent-dock .agent-box { border-radius: 19px; }
+/* The panel at the side is grey itself, so what is grey over the page needs another ground there. */
+.agent-dock .agent-ask-words { background: var(--bg-surface); }
+.agent-dock .research-card:not([data-plain]) { padding: 10px; }
+.agent-dock .research-card:not([data-plain]) > .research-report { padding: 14px 12px; }
+.agent-dock :is(.research-card:not([data-plain]), .weft-reply-more, .research-suggestions li) { background: var(--bg-well); }
 
 /* ---- Phones: the whole screen ------------------------------------------------------------------- */
 
