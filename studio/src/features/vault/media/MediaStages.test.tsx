@@ -93,49 +93,81 @@ describe('Universal Web-Media Stages & Security Sandboxing', () => {
       return new Response(JSON.stringify({ theme: 'paper', fps: 60 }), { status: 200 })
     })
 
-    const { rerender } = render(
-      <DocumentStage src="/doc.md" mime="text/markdown" mediaKind="document" title="Spec.md" />,
+    const client = createStudioQueryClient()
+    const stage = (src: string, mime: string, title: string) => (
+      <QueryClientProvider client={client}>
+        <DocumentStage src={src} mime={mime} mediaKind="document" title={title} />
+      </QueryClientProvider>
     )
+    const { rerender } = render(stage('/doc.md', 'text/markdown', 'Spec.md'))
     await waitFor(() => {
       expect(screen.getByTestId('weft-var-pill-palette_name')).toHaveTextContent('{{palette_name}}')
     })
 
-    rerender(
-      <DocumentStage src="/meta.json" mime="application/json" mediaKind="document" title="Meta.json" />,
-    )
+    rerender(stage('/meta.json', 'application/json', 'Meta.json'))
     await waitFor(() => {
       expect(screen.getByTestId('json-tree-viewer')).toHaveTextContent('paper')
     })
   })
 
-  it('supports ImageStage zoom + compare slider, VideoStage speed/loop, and AudioStage A-B loop', () => {
-    const qc = createStudioQueryClient()
+  it('lays the other ticked picture over this one, and takes it away again from the line above', () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ items: [] })))
     render(
-      <QueryClientProvider client={qc}>
-        <ImageStage
-          src="/img.png"
-          alt="Frame"
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <AssetLightbox
+          asset={{ ...HTML_ASSET, id: 'ast_img_01', title: 'Frame', blob: { ...HTML_ASSET.blob!, mime: 'image/png', media_kind: 'image' } }}
           compareUrl="/before.png"
-          backdrop="checker"
-          onChangeBackdrop={vi.fn()}
+          compareTitle="Before"
+          hasPrev={false}
+          hasNext={false}
+          readOnly={false}
+          onClose={vi.fn()}
+          onPrev={vi.fn()}
+          onNext={vi.fn()}
+          onUpdated={vi.fn()}
+          onDeleted={vi.fn()}
+          onFindSimilarColor={vi.fn()}
         />
+      </QueryClientProvider>,
+    )
+    const toggle = screen.getByTestId('image-compare-toggle')
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByAltText('Before')).toHaveAttribute('src', '/before.png')
+    // Two pictures on top of each other have no zoom of their own.
+    expect(screen.queryByTestId('image-zoom-readout')).toBeNull()
+
+    fireEvent.click(toggle)
+    expect(screen.queryByTestId('image-compare-slider')).toBeNull()
+    expect(screen.queryByAltText('Before')).toBeNull()
+    expect(screen.getByTestId('image-zoom-readout')).toHaveTextContent('适合')
+
+    fireEvent.click(toggle)
+    expect(screen.getByTestId('image-compare-slider')).toBeInTheDocument()
+  })
+
+  it('plays a film slower or faster, and marks a part of a sound to hear again', () => {
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
         <VideoStage src="/clip.mp4" title="Clip" readOnly={false} />
-        <AudioStage src="/voice.wav" title="Voice" mime="audio/wav" durationMs={12000} />
+        <AudioStage src="/voice.wav" title="Voice" durationMs={12000} />
       </QueryClientProvider>,
     )
 
-    expect(screen.getByTestId('image-compare-slider')).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('image-compare-toggle'))
-    expect(screen.queryByTestId('image-compare-slider')).toBeNull()
-    expect(screen.getByTestId('image-zoom-readout')).toHaveTextContent('100%')
-
+    const film = screen.getByTestId('media-stage-video').querySelector('video')!
     fireEvent.click(screen.getByTestId('video-speed-1.5'))
+    expect(screen.getByTestId('video-speed-1.5')).toHaveAttribute('aria-pressed', 'true')
+    expect(film.playbackRate).toBe(1.5)
     expect(screen.getByTestId('video-capture-frame-btn')).toBeInTheDocument()
 
-    expect(screen.getByTestId('audio-waveform-canvas')).toBeInTheDocument()
+    expect(screen.getByTestId('audio-waveform')).toBeInTheDocument()
+    expect(screen.queryByTestId('audio-ab-clear')).toBeNull()
     fireEvent.click(screen.getByTestId('audio-ab-set-a'))
     fireEvent.click(screen.getByTestId('audio-ab-set-b'))
-    expect(screen.getByTestId('audio-ab-clear')).toBeInTheDocument()
+    expect(screen.getByTestId('audio-ab-set-a')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('audio-ab-set-b')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByTestId('audio-ab-clear'))
+    expect(screen.getByTestId('audio-ab-set-a')).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryByTestId('audio-ab-clear')).toBeNull()
   })
 
   it('renders AssetLightbox with collapsible hairline inspector toggled via shortcut I', async () => {
