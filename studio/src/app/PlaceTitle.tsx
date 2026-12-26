@@ -16,6 +16,7 @@ import { localizeSmartFolderName, useI18n } from '../i18n'
 import { queryKeys } from '../state/queryClient'
 import { useUIStore } from '../state/ui'
 import { buildLibraryUrl, type LibraryUrlParams } from './router'
+import { useWindowTitle } from './windowTitle'
 
 export const IMPORT_HERE = 'weft:import-here'
 
@@ -37,6 +38,9 @@ export function PlaceTitle({ url, fallback }: { url: LibraryUrlParams; fallback:
   const { data } = useQuery({ queryKey: queryKeys.vaultCollectionsAll, queryFn: ({ signal }) => listCollections(undefined, signal), staleTime: 20_000 })
   const all = data?.items ?? []
   const here = url.folder ? all.find((c) => c.id === url.folder) : url.q ? all.find((c) => c.kind === 'smart' && c.query_expr === url.q) : undefined
+
+  const name = here?.kind === 'smart' ? localizeSmartFolderName(here, t) : here?.name
+  useWindowTitle(name, 2)
 
   if (!here) {
     const count = url.q || url.folder ? undefined : url.view === 'unsorted' ? facets?.unfiled_count : url.sort === 'recent' ? undefined : facets?.total
@@ -86,7 +90,7 @@ export function PlaceTitle({ url, fallback }: { url: LibraryUrlParams; fallback:
       <button type="button" className="weft-place-here" data-testid="place-menu" disabled={readOnly} aria-haspopup="menu" aria-expanded={menu.menu.open}
         onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); menu.openAt(box.left, box.bottom + 5) }}>
         {smart ? <SmartFolderGlyph size={18} color={here.color} /> : <FolderGlyph size={18} color={here.color} open />}
-        <span className="weft-place-name">{smart ? localizeSmartFolderName(here, t) : here.name}</span>
+        <span className="weft-place-name">{name}</span>
         <ChevronDown size={14} strokeWidth={2} aria-hidden="true" />
       </button>
       {Boolean(count) && <small>{count!.toLocaleString()}</small>}

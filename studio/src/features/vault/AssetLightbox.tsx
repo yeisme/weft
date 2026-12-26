@@ -9,6 +9,7 @@ import { useI18n } from '../../i18n'
 import { useGalleryT } from '../../i18n/m18GalleryCopy'
 import { useRegionCompanionT } from '../../i18n/regionCompanionCopy'
 import { useUIStore } from '../../state/ui'
+import { useWindowTitle } from '../../app/windowTitle'
 import { AssetInspector } from './AssetInspector'
 import { AssetShareQrModal } from './AssetShareQrModal'
 import { ImageQuickAdjustModal } from './ImageQuickAdjustModal'
@@ -113,6 +114,7 @@ export function AssetLightbox({
   const isImageStage = !fileStage && Boolean(asset) && mediaKind === 'image' && !framed
 
   const assetId = asset?.id ?? ''
+  useWindowTitle(asset?.title || assetId, 3)
   const root = useRef<HTMLDivElement>(null)
   useBorrowedFocus(root, assetId)
   const zoom = zoomState.id === assetId ? zoomState.zoom : 1

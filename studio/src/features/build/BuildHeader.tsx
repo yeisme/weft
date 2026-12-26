@@ -10,6 +10,7 @@ import { useDocsT } from '../../i18n/m18DocsCopy'
 import { useM20EditorT } from '../../i18n/m20EditorCopy'
 import { useMdBuildT } from '../../i18n/mdBuildCopy'
 import { useUIStore } from '../../state/ui'
+import { useWindowTitle } from '../../app/windowTitle'
 import { LinkedAssetsPopover } from './BuildHeaderPopovers'
 import { BuildHeaderOverflowMenu, HeaderIconBtn, HeaderPopoverSurface } from './BuildHeaderOverflowMenu'
 import { BuildProjectSwitcher } from './BuildProjectSwitcher'
@@ -112,6 +113,7 @@ export function BuildHeader(props: BuildHeaderProps) {
   // Never hide the switcher while its popover is open: the popover is held at it.
   const showStickyTitle = titleStuck && !switcherOpen
   const stickyLabel = docTitle.trim() || dt('headerUntitled')
+  useWindowTitle(stickyLabel, 2)
   const translated = translations.length > 0 || bilingualView !== 'original'
 
   const canFormat = !readOnly && editorMode !== 'preview' && bilingualView === 'original'

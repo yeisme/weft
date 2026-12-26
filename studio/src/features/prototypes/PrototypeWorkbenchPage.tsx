@@ -19,6 +19,7 @@ import { useI18nStore } from '../../i18n'
 import { useProtoPlaybookT } from '../../i18n/protoPlaybookCopy'
 import { queryKeys } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { useWindowTitle } from '../../app/windowTitle'
 import { HandoffExportModal } from './HandoffExportModal'
 import type { PrototypeEngineInfo } from './PrototypeBlockKit'
 import { PrototypeInspectorTabs } from './PrototypeInspectorTabs'
@@ -58,6 +59,7 @@ export function PrototypeWorkbenchPage() {
 
   const screens = useMemo(() => proto?.screens ?? [], [proto?.screens])
   const designSystems = dsRes?.items ?? []
+  useWindowTitle(proto?.title, 2)
 
   const engine = useMemo<PrototypeEngineInfo>(() => {
     const usable = (providersRes?.items ?? []).filter(

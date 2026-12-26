@@ -18,6 +18,7 @@ import { TrashTitle } from '../features/vault/trash/TrashTitle'
 import { PlaceTitle } from './PlaceTitle'
 import { TopSearchCapsule } from './TopSearchCapsule'
 import { useIsMobile } from './useIsMobile'
+import { useWindowTitle } from './windowTitle'
 
 interface TopQueryBarProps {
   searchInputRef: React.RefObject<HTMLInputElement | null>
@@ -91,6 +92,7 @@ export function TopQueryBar({ searchInputRef }: TopQueryBarProps) {
   }, [locale, location.pathname, pt, t, urlParams.sort, urlParams.view])
 
   const title = location.pathname === '/music' ? mt('music') : routeTitle
+  useWindowTitle(title, 1)
 
   const desktopPaddingClass = `${
     macCollapsedInset ? 'pl-[max(var(--mygo-titlebar-inset-left,var(--mygo-titlebar-left,76px)),76px)]' : 'pl-6'

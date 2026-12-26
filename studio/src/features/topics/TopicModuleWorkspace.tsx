@@ -10,6 +10,7 @@ import { SegmentedPill } from '../../components/ui/SegmentedPill'
 import { useI18n } from '../../i18n'
 import { useM13SpatialT } from '../../i18n/m13SpatialCopy'
 import { useM20CanvasT } from '../../i18n/m20CanvasCopy'
+import { useWindowTitle } from '../../app/windowTitle'
 import {
   computeTopicProgress,
   MODULE_KINDS,
@@ -67,6 +68,7 @@ export function TopicModuleWorkspace({
   const { st } = useM13SpatialT()
   const { m20t } = useM20CanvasT()
   const [kindFilter, setKindFilter] = useState<KindFilter>('all')
+  useWindowTitle(topic.name, 2)
 
   const modules = useMemo(() => topic.modules ?? [], [topic.modules])
   const filteredModules = useMemo(
