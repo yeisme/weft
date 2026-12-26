@@ -25,6 +25,11 @@ vi.mock('../../api/endpoints/vault', async (importOriginal) => {
   }
 })
 
+vi.mock('../ai/layer/useStartResearch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../ai/layer/useStartResearch')>()),
+  useTakeLinks: () => vi.fn(),
+}))
+
 const imageBlob: BlobDTO = {
   sha256: 'a'.repeat(64),
   size: 4096,

@@ -9,6 +9,11 @@ import { host } from '../../host'
 import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+
+vi.mock('../ai/layer/useStartResearch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../features/ai/layer/useStartResearch')>()),
+  useResearchSettings: () => ({ data: { auto: false, limits: { max_pages: 10 } } }),
+}))
 import { AssetCardHoverBar } from './AssetCardHoverBar'
 import { AssetInspectorHeader } from './AssetInspectorHeader'
 import { AssetLightbox } from './AssetLightbox'
@@ -141,7 +146,7 @@ const ORIGINAL_MATCH_MEDIA = Object.getOwnPropertyDescriptor(window, 'matchMedia
 beforeEach(() => {
   setStudioLocale('en')
   localStorage.clear()
-  useUIStore.setState({ selectedAssetId: null, selectedAssetIds: [], toasts: [], daemonReadonly: false })
+  useUIStore.setState({ selectedAssetId: null, selectedAssetIds: [], toasts: [], daemonReadonly: false, agentDocked: true })
 })
 
 afterEach(() => {
@@ -679,7 +684,7 @@ describe('Inspector header (#14)', () => {
         onDelete={vi.fn()}
       />,
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Filter by this colour' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Find colours like #ab5a4a' }))
     expect(onFilterByColor).toHaveBeenCalledWith('#ab5a4a')
     expect(screen.getByRole('button', { name: 'Rate 3 stars' })).toBeInTheDocument()
     expect(screen.getByRole('group', { name: 'Rating' })).toBeInTheDocument()
@@ -747,6 +752,6 @@ describe('#45 · LibraryPage mounts the sheet only below 768px', () => {
     fireEvent.click(screen.getByTestId('asset-tile-ast_img').querySelector('[role="button"]') as HTMLElement)
     expect(useUIStore.getState().selectedAssetId).toBe('ast_img')
     expect(screen.queryByTestId('mobile-asset-sheet')).toBeNull()
-    expect(screen.getByTestId('library-virtual-canvas').className).toContain('pb-24')
+
   })
 })

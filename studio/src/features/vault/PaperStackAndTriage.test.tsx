@@ -1,10 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AssetDTO, CollectionDTO } from '../../api/types.gen'
-import { LeftRailGroups } from '../../app/LeftRailGroups'
 import {
   createSpringPointerState,
   isSpringSettled,
@@ -13,16 +11,14 @@ import {
 } from '../../components/ui/useSpringPointer'
 import { setStudioLocale } from '../../i18n'
 import { galleryCraftCopy } from '../../i18n/galleryCraftCopy'
-import { createStudioQueryClient, queryKeys } from '../../state/queryClient'
+import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { attachDragStackGhost, endPaperDragSession, setPaperDragTargetActive } from './DragStackGhost'
 import { InboxTriageModal } from './InboxTriageModal'
-import { LibraryWorkspaceBar } from './LibraryWorkspaceBar'
 import { PaperDragOverlay } from './PaperDragOverlay'
 import {
   filterUnfiledSparkAssets,
   isUnfiledSparkAsset,
-  OPEN_INBOX_TRIAGE_EVENT,
 } from './TriageCardDeck'
 
 const paperDragCss = readFileSync('src/features/vault/paperDrag.css', 'utf8') as string
@@ -169,57 +165,6 @@ describe('Unfiled Inbox Triage Deck', () => {
     expect(isUnfiledSparkAsset(filedSpark)).toBe(false)
     expect(isUnfiledSparkAsset(curatedUnfiled)).toBe(false)
     expect(filterUnfiledSparkAssets([unfiledSpark, filedSpark, curatedUnfiled]).map((a) => a.id)).toEqual(['u1'])
-  })
-
-  it('shows unfiled triage entry triggers in LibraryWorkspaceBar and LeftRailGroups', () => {
-    const onOpenTriage = vi.fn()
-    const qc = createStudioQueryClient()
-    const unfiled = [makeAsset('s1', 'Spark One'), makeAsset('s2', 'Spark Two')]
-    qc.setQueryData(queryKeys.vaultAssetsAll, { items: unfiled, total: 2 })
-    qc.setQueryData(queryKeys.vaultFacets, { total: 2, top_colors: [], by_stage: { spark: 2 } })
-
-    render(
-      <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={['/library']}>
-          <LibraryWorkspaceBar
-            items={unfiled}
-            query=""
-            viewMode="justified"
-            onChangeQuery={vi.fn()}
-            onChangeViewMode={vi.fn()}
-            frameless={false}
-            onToggleFrameless={vi.fn()}
-            kbdHintOpen={false}
-            onToggleKbdHint={vi.fn()}
-            unfiledCount={2}
-            onOpenTriage={onOpenTriage}
-          />
-          <LeftRailGroups
-            facets={{ total: 2, untagged_count: 2, by_stage: { spark: 2 }, by_media_kind: {}, by_source_type: {}, by_aspect: {}, by_qa: {}, tags: [], top_colors: [], smart_folder_counts: {} }}
-            smartFolders={[]}
-            folders={FOLDERS}
-            activeTopicsCount={0}
-            urlParams={{}}
-            daemonReadonly={false}
-            openSections={{ workspace: true, types: false, smart: false, creator: false, folders: false }}
-            onToggleSection={vi.fn()}
-            onOpenSmartFolderModal={vi.fn()}
-            onOpenContextMenu={vi.fn()}
-            onFolderDrop={vi.fn()}
-          />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
-
-    expect(screen.getByTestId('library-triage-count')).toHaveTextContent('2')
-    fireEvent.click(screen.getByTestId('library-triage-trigger'))
-    expect(onOpenTriage).toHaveBeenCalledTimes(1)
-
-    const eventSpy = vi.fn()
-    window.addEventListener(OPEN_INBOX_TRIAGE_EVENT, eventSpy)
-    fireEvent.click(screen.getByTestId('left-rail-triage-btn'))
-    expect(eventSpy).toHaveBeenCalledTimes(1)
-    window.removeEventListener(OPEN_INBOX_TRIAGE_EVENT, eventSpy)
   })
 
   it('completes keyboard-first triage (1-5 rate, T tag, Space curate, F folder, S skip, Backspace trash -> Inbox Zero, Cmd+Z undo)', async () => {

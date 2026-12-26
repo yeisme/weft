@@ -8,6 +8,11 @@ import type { AssetDTO, AssetRegionDTO, BlobDTO } from '../../api/types.gen'
 import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+
+vi.mock('../ai/layer/useStartResearch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../features/ai/layer/useStartResearch')>()),
+  useResearchSettings: () => ({ data: { auto: false, limits: { max_pages: 10 } } }),
+}))
 import { AssetLightbox } from './AssetLightbox'
 import { lightboxBottomInset } from './lightboxLayout'
 
@@ -104,6 +109,7 @@ function resetStore(over: Partial<ReturnType<typeof useUIStore.getState>> = {}) 
     inspectorTab: 'details',
     aiDockTab: 'thread',
     agentLocked: false,
+    agentDocked: true,
     activeSessionId: null,
     agentStreaming: false,
     agentContextPrompt: null,
@@ -190,7 +196,7 @@ describe('Quick Look beside the global right sidebar', () => {
     expect(sidebar).toContainElement(input)
     fireEvent.change(input, { target: { value: 'what is in this picture?' } })
     expect(input).toHaveValue('what is in this picture?')
-    expect(await screen.findByTestId('drawer-asset-context')).toHaveTextContent('Lake Poster')
+    expect(await screen.findByTestId('agent-scope')).toHaveTextContent('Lake Poster')
     expect(screen.getByTestId('asset-lightbox')).toBeInTheDocument()
   })
 
@@ -217,7 +223,7 @@ describe('Quick Look beside the global right sidebar', () => {
     await openQuickLook()
     fireEvent.click(screen.getByTestId('inspector-tab-details'))
     const rail = screen.getByTestId('lightbox-inspector-rail')
-    fireEvent.click((await within(rail).findAllByRole('button', { name: 'Filter by this colour' }))[0])
+    fireEvent.click((await within(rail).findAllByRole('button', { name: /Find colours like/ }))[0])
     await waitFor(() => expect(screen.queryByTestId('asset-lightbox')).toBeNull())
     expect((await screen.findAllByTestId('query-token-color')).length).toBeGreaterThan(0)
   })
