@@ -8,6 +8,7 @@ import { setStudioLocale } from '../../../i18n'
 import { useAgentRunStore } from '../../../state/agentRunStore'
 import { createStudioQueryClient } from '../../../state/queryClient'
 import { useUIStore } from '../../../state/ui'
+import { useUndoStore } from '../../../state/undoStore'
 import { AgentDraftProvider } from '../AgentDraftProvider'
 import { AgentLayer } from './AgentLayer'
 
@@ -52,6 +53,7 @@ export function resetAgent(locale: 'en' | 'zh-CN' = 'en') {
   localStorage.clear()
   setStudioLocale(locale)
   useAgentRunStore.getState().clearRun()
+  useUndoStore.getState().clear()
   useUIStore.setState(initialUi, true)
 }
 
