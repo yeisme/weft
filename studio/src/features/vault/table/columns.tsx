@@ -7,8 +7,7 @@ import { stamp } from '../../../i18n/ago'
 import { extractDomain } from '../cardHelpers'
 import { fileSize } from '../FileCard'
 import { coverCrop, pictureUrl } from '../media/mediaKind'
-import { formatName, headFacts } from '../objects/objectFacts'
-import { isLink } from '../objects/objectKind'
+import { formatName, headFacts, kindName } from '../objects/objectFacts'
 import { Stars } from '../place/Stars'
 import { isOwnTag } from '../place/tagWords'
 
@@ -31,8 +30,6 @@ export interface Column {
   end?: boolean
   cell: (cell: Cell) => ReactNode
 }
-
-const kindWord = (asset: AssetDTO, zh: boolean) => (isLink(asset) ? (zh ? '网页' : 'Web page') : formatName(asset))
 
 /** The picture, or the first letters of the format in the same square. */
 function Thumb({ asset }: { asset: AssetDTO }) {
@@ -57,7 +54,7 @@ const details = (asset: AssetDTO, zh: boolean) => {
 export function columnsFor(wide: boolean, zh: boolean): Column[] {
   const say = (cn: string, en: string) => (zh ? cn : en)
   const name: Column = { id: 'name', label: say('名称', 'Name'), width: 'minmax(180px, 1fr)', sortBy: 'title', cell: ({ asset }) => <><Thumb asset={asset} /><b>{asset.title || asset.id}</b></> }
-  const kind: Column = { id: 'kind', label: say('种类', 'Kind'), width: '84px', sortBy: 'format', cell: ({ asset }) => kindWord(asset, zh) }
+  const kind: Column = { id: 'kind', label: say('种类', 'Kind'), width: '84px', sortBy: 'format', cell: ({ asset }) => kindName(asset, zh) }
   const size: Column = { id: 'size', label: say('大小', 'Size'), width: '78px', sortBy: 'size', falls: true, end: true, cell: ({ asset }) => (asset.blob?.size ? fileSize(asset.blob.size) : '') }
   const folder: Column = { id: 'folder', label: say('文件夹', 'Folder'), width: 'minmax(84px, .32fr)', cell: (cell) => <Folders {...cell} /> }
   const added: Column = { id: 'added', label: say('收入时间', 'Added'), width: '128px', sortBy: 'newest', falls: true, cell: ({ asset }) => stamp(asset.created_at) }

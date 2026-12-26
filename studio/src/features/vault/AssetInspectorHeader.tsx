@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { AtSign, Copy, Download, Ellipsis, ExternalLink, FolderOpen, Maximize2, QrCode, SlidersHorizontal } from 'lucide-react'
+import { ArrowUpRight, AtSign, Copy, Download, Ellipsis, ExternalLink, FolderOpen, Maximize2, QrCode, SlidersHorizontal } from 'lucide-react'
 import type { AssetDTO } from '../../api/types.gen'
 import { TrashGlyph } from '../../components/icons/places'
 import { ContextMenu, useContextMenu, type ContextMenuItem } from '../../components/ui/ContextMenu'
@@ -10,18 +10,21 @@ import { useGalleryT } from '../../i18n/m18GalleryCopy'
 import { useM20VaultT } from '../../i18n/m20VaultCopy'
 import { useUIStore } from '../../state/ui'
 import { AssetShareQrModal } from './AssetShareQrModal'
+import { extractDomain } from './cardHelpers'
 import { fileSize } from './FileCard'
 import { ImageQuickAdjustModal } from './ImageQuickAdjustModal'
 import { resolveAssetMediaKind } from './media/mediaKind'
 import { opensInApp } from './media/opensInApp'
 import { ObjectStand, useShares } from './objects/InspectorParts'
-import { formatName } from './objects/objectFacts'
+import { kindName } from './objects/objectFacts'
+import { isLink } from './objects/objectKind'
 import { ColorDots } from './place/ColorDots'
 import { Stars } from './place/Stars'
 import { useFileActions } from './useFileActions'
 
 interface AssetInspectorHeaderProps {
   asset: AssetDTO
+  beside?: boolean
   titleDraft: string
   readOnly: boolean
   onTitleChange: (val: string) => void
@@ -33,7 +36,7 @@ interface AssetInspectorHeaderProps {
 }
 
 /** The thing itself: its picture, its colours, its name, what kind of file it is, and what can be done with it. */
-export function AssetInspectorHeader({ asset, titleDraft, readOnly, onTitleChange, onTitleCommit, onRate, onOpenLightbox, onFilterByColor, onDelete }: AssetInspectorHeaderProps) {
+export function AssetInspectorHeader({ asset, beside, titleDraft, readOnly, onTitleChange, onTitleCommit, onRate, onOpenLightbox, onFilterByColor, onDelete }: AssetInspectorHeaderProps) {
   const { t, locale } = useI18n()
   const zh = locale === 'zh-CN'
   const g = useGalleryT()
@@ -68,10 +71,13 @@ export function AssetInspectorHeader({ asset, titleDraft, readOnly, onTitleChang
 
   return (
     <>
-      <ObjectStand asset={asset} onOpen={onOpenLightbox && (() => onOpenLightbox(asset))} />
+      {!beside && <ObjectStand asset={asset} onOpen={onOpenLightbox && (() => onOpenLightbox(asset))} />}
       {colors.length > 0 && <div className="weft-panel-colors"><ColorDots colors={colors} shares={shares} onFind={onFilterByColor} /></div>}
       <GrowingLine value={titleDraft} disabled={readOnly} aria-label={g('inspector.title')} onChange={onTitleChange} onBlur={onTitleCommit} className="weft-panel-name weft-panel-title" />
-      <p className="weft-panel-sub">{[formatName(asset), b?.width && b.height ? `${b.width} × ${b.height}` : '', b?.size ? fileSize(b.size) : ''].filter(Boolean).join(' · ')}</p>
+      <p className="weft-panel-sub">
+        {[kindName(asset, zh), b?.width && b.height ? `${b.width} × ${b.height}` : '', b?.size && !isLink(asset) ? fileSize(b.size) : ''].filter(Boolean).join(' · ')}
+        {asset.source_url && <> · <button type="button" title={asset.source_url} onClick={() => file.visit(asset.source_url!)}>{extractDomain(asset.source_url, asset.source_label)}<ArrowUpRight size={13} strokeWidth={2} /></button></>}
+      </p>
       <div className="weft-panel-acts">
         <Stars value={asset.rating} readOnly={readOnly} onRate={onRate} />
         <span>

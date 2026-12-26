@@ -2,12 +2,15 @@ import type { AssetDTO } from '../../../api/types.gen'
 import { labelFor } from '../../../formats/registry'
 import { extractDomain } from '../cardHelpers'
 import { formatDurationMs } from '../media/mediaKind'
-import { speaksForItself, type ObjectKind } from './objectKind'
+import { isLink, speaksForItself, type ObjectKind } from './objectKind'
 
 export type Fact = [value: string, label: string]
 
 const extension = (asset: AssetDTO) => /\.([a-z0-9]{1,6})$/i.exec(asset.original_name ?? '')?.[1]?.toUpperCase()
 export const formatName = (asset: AssetDTO) => (asset.blob?.format === 'other' && extension(asset)) || labelFor(asset.blob?.format)
+
+/** What it is, in the words people use: a saved page is a page, whatever file holds it. */
+export const kindName = (asset: AssetDTO, zh: boolean) => (isLink(asset) ? (zh ? '网页' : 'Web page') : formatName(asset))
 
 /** Up to four numbers that say most about this kind of file: exposure for a photograph, length and codec for a film. */
 export function headFacts(asset: AssetDTO, zh: boolean): Fact[] {

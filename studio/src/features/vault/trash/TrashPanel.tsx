@@ -8,7 +8,7 @@ import { ago, stamp } from '../../../i18n/ago'
 import { fileSize } from '../FileCard'
 import { FolderPocket } from '../folders/FolderPocket'
 import { ObjectStand } from '../objects/InspectorParts'
-import { formatName } from '../objects/objectFacts'
+import { kindName } from '../objects/objectFacts'
 import { Facts } from '../place/Facts'
 import { itemsSaid, wentAlong } from './trashWords'
 
@@ -86,7 +86,7 @@ export function TrashPanel({ items, folders, about, readOnly, onPutBack, onDestr
     <div className="weft-panel" data-testid="trash-panel">
       <ObjectStand asset={item.asset} onOpen={() => onLook(item.id)} />
       <h2 className="weft-panel-name">{item.title || item.id}</h2>
-      <p className="mt-0.5 text-[13px] leading-5 text-[var(--ink-3)]">{[formatName(item.asset), blob?.width && blob.height ? `${blob.width} × ${blob.height}` : '', blob ? fileSize(blob.size) : ''].filter(Boolean).join(' · ')}</p>
+      <p className="mt-0.5 text-[13px] leading-5 text-[var(--ink-3)]">{[kindName(item.asset, zh), blob?.width && blob.height ? `${blob.width} × ${blob.height}` : '', blob ? fileSize(blob.size) : ''].filter(Boolean).join(' · ')}</p>
       {ways}
       <section className="weft-panel-card mt-4">
         <h3>{zh ? '放回到' : 'Goes back to'}</h3>

@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { ChevronRight } from 'lucide-react'
 import { WeftMarkdown } from '../../../components/markdown/WeftMarkdown'
 import { Button } from '../../../components/ui/Button'
@@ -7,6 +6,7 @@ import { Skeleton } from '../../../components/ui/Skeleton'
 import { useI18n } from '../../../i18n'
 import { codeTokens } from '../objects/codeTokens'
 import { isNumber, tableRows } from './tableText'
+import { useFileText } from './useFileText'
 import './look.css'
 
 export interface TextPageProps {
@@ -53,15 +53,7 @@ function Table({ text }: { text: string }) {
 export function TextPage({ src, title, mime = '', language = '', onAssetClick }: TextPageProps) {
   const { locale, t } = useI18n()
   const zh = locale === 'zh-CN'
-  const query = useQuery({
-    queryKey: ['vault', 'text', src],
-    queryFn: async ({ signal }) => {
-      const res = await fetch(src, { signal, credentials: 'same-origin' })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      return res.text()
-    },
-    staleTime: 60_000, retry: false,
-  })
+  const query = useFileText(src)
   const text = query.data ?? ''
   const kind = mime.toLowerCase().split(';')[0]
   const json = useMemo(() => {

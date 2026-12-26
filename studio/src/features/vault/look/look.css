@@ -79,6 +79,27 @@
 .weft-look-file > h2 { margin-top: 28px; font-size: 17px; line-height: 24px; font-weight: 600; overflow-wrap: anywhere; }
 .weft-look-file > p { margin-top: 4px; color: var(--ink-2); font-size: 13px; line-height: 20px; }
 
+/* ---- A page from the web -------------------------------------------------------------------------------- */
+.weft-look-saved { container: saved / inline-size; max-width: 720px; margin: 14px auto 0; }
+.weft-look-saved > header { display: flex; align-items: center; gap: 24px; margin-bottom: 26px; }
+.weft-look-saved > header > button { flex: none; width: 44%; max-width: 304px; aspect-ratio: 1200 / 630; overflow: hidden; border-radius: 12px; background: var(--bg-tile); box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+.weft-look-saved > header img { width: 100%; height: 100%; object-fit: cover; }
+.weft-look-saved > header > div { flex: 1; min-width: 0; }
+.weft-look-saved h1 { font-size: 22px; line-height: 30px; font-weight: 650; letter-spacing: -.016em; overflow-wrap: anywhere; text-wrap: balance; }
+.weft-look-saved > header p { margin: 4px 0 14px; overflow: hidden; color: var(--ink-3); font-size: 13px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.weft-look-saved > .weft-look-prose { max-width: none; margin-top: 18px; }
+.weft-look-saved > .weft-look-prose { font-size: 15px; line-height: 27px; }
+.weft-look-saved > [aria-busy] { margin-top: 26px; }
+.weft-look-none { margin-top: 24px; color: var(--ink-2); font-size: 14px; }
+
+/* The report is read here, not looked up, so it is set larger than beside a picture. */
+.weft-look-saved > .link-research { gap: 16px; padding: 0; border: 0; font-size: 15px; line-height: 26px; }
+
+@container saved (max-width: 520px) {
+  .weft-look-saved > header { flex-direction: column; align-items: stretch; gap: 16px; }
+  .weft-look-saved > header > button { width: 100%; max-width: none; }
+}
+
 /* ---- Writing -------------------------------------------------------------------------------------------- */
 .weft-look-page { width: 100%; height: calc(100% - var(--lightbox-bottom-clear, 0px)); padding: 4px 76px 56px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; mask-image: linear-gradient(black calc(100% - 28px), transparent); }
 .weft-look-prose { max-width: 680px; margin: 12px auto 0; color: var(--ink); font-size: 16px; line-height: 28px; overflow-wrap: anywhere; }

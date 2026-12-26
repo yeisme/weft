@@ -5,6 +5,9 @@
 .weft-panel:hover { scrollbar-color: var(--line-strong) transparent; }
 .weft-panel-name { overflow-wrap: anywhere; color: var(--ink); font-size: 16px; line-height: 22px; font-weight: 600; letter-spacing: -.012em; }
 .weft-panel-sub { margin-top: 2px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.weft-panel-sub button { display: inline-flex; align-items: center; gap: 2px; border-radius: 4px; color: var(--signal); cursor: pointer; }
+.weft-panel-sub button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.weft-panel-sub button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 .weft-panel-colors { margin: 12px 0 4px; }
 .weft-panel-title { display: block; width: calc(100% + 16px); margin: 6px -8px 0; padding: 2px 8px; border-radius: 8px; resize: none; overflow: hidden; background: transparent; }

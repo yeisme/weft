@@ -6,7 +6,7 @@
   [data-testid="shared-document-page"] :is(header button, header a, .weft-field),
   .weft-stage :is(.weft-field, .weft-bare-input, [role="combobox"]),
   .weft-stage .at-well > :is(button, [role="tab"]),
-  .weft-canvas :where(button, input:not([type="checkbox"], [type="radio"], [type="range"]), summary):not(:where([data-node-kind] *, [data-testid="canvas-viewport"] *)),
+  .weft-canvas :where(button, input:not([type="checkbox"], [type="radio"], [type="range"]), summary):not(:where([data-node-kind] *, [data-testid="canvas-viewport"] *, .research-points *)),
   [data-testid="prototype-workbench"] :where(button, summary),
   [data-testid="canvas-toolbar"] button,
   [data-testid="canvas-zoom-pct"],

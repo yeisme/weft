@@ -10,7 +10,7 @@ import { useM20VaultT } from '../../../i18n/m20VaultCopy'
 import { useRegionCompanionT } from '../../../i18n/regionCompanionCopy'
 import { inTrash } from '../media/mediaKind'
 import { opensInApp } from '../media/opensInApp'
-import { formatName } from '../objects/objectFacts'
+import { kindName } from '../objects/objectFacts'
 import { useFileActions } from '../useFileActions'
 
 export type LookGround = 'plain' | 'checker' | 'dark' | 'light'
@@ -91,7 +91,7 @@ export function LookBar({ asset, position, readOnly, picture, panel, onQA, onQr,
     <header className={`weft-look-bar ${covers ? 'weft-lightbox-meta weft-lightbox-actions weft-titlebar-drag' : ''}`} data-testid="lightbox-bar">
       <span className="weft-look-name" data-testid="lightbox-name" title={asset.title}>{asset.title || asset.id}</span>
       <span className="weft-look-facts">
-        {[formatName(asset), b?.width && b.height ? `${b.width} × ${b.height}` : ''].filter(Boolean).join(' · ')}
+        {[kindName(asset, zh), b?.width && b.height ? `${b.width} × ${b.height}` : ''].filter(Boolean).join(' · ')}
         {position && <span aria-label={g('lightbox.position', { index: position.index, total: position.total })}> · {position.index.toLocaleString()} / {position.total.toLocaleString()}</span>}
       </span>
       {onQA && !readOnly && (

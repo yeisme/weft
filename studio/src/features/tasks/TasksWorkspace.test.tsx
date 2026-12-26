@@ -359,7 +359,7 @@ describe('TasksPage (/tasks) — Infinite Spatial Canvas & Compact Checklist', (
     // Canvas dispatch only stages. Enter sends the edited instruction.
     fireEvent.click(screen.getByTestId('canvas-node-run-agent-cn_task_2'))
     const dispatch = await screen.findByTestId('dispatch-prompt')
-    expect(dispatch).toHaveFocus()
+    await waitFor(() => expect(dispatch).toHaveFocus())
     expect(calls.filter((c) => c.url.endsWith(':run-agent'))).toHaveLength(0)
     fireEvent.change(dispatch, { target: { value: '请先概括素材，再列出建议。' } })
     fireEvent.keyDown(dispatch, { key: 'Enter' })
@@ -497,7 +497,7 @@ describe('TasksPage (/tasks) — Infinite Spatial Canvas & Compact Checklist', (
     expect(bar).toHaveTextContent('完成双语展示页验收')
     expect(bar).toHaveTextContent('瑞士暖纸设计体系')
     expect(bar).toHaveTextContent('栅格与令牌规范')
-    expect(within(bar).getByTestId('dispatch-prompt')).toHaveFocus()
+    await waitFor(() => expect(within(bar).getByTestId('dispatch-prompt')).toHaveFocus())
     // Nothing has run yet, and the task stays where it was.
     expect(sent.filter((url) => url.endsWith(':run-agent'))).toHaveLength(0)
     expect(screen.getByTestId('task-detail-panel')).toBeInTheDocument()

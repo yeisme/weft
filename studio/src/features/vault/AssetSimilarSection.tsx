@@ -9,7 +9,7 @@ import { useM20VaultT } from '../../i18n/m20VaultCopy'
 import { useUIStore } from '../../state/ui'
 import { fileSize } from './FileCard'
 import { coverCrop, pictureUrl } from './media/mediaKind'
-import { formatName } from './objects/objectFacts'
+import { kindName } from './objects/objectFacts'
 import { isOwnTag } from './place/tagWords'
 import './place/place.css'
 
@@ -33,11 +33,12 @@ function Cover({ asset }: { asset: AssetDTO }) {
 }
 
 function Side({ asset }: { asset: AssetDTO }) {
+  const zh = useI18n().locale === 'zh-CN'
   const b = asset.blob
   return (
     <figure>
       <span className="weft-similar-cover"><Cover asset={asset} /></span>
-      <figcaption><b>{asset.title}</b>{[formatName(asset), b?.width && b.height ? `${b.width} × ${b.height}` : '', b?.size ? fileSize(b.size) : ''].filter(Boolean).map((line) => <span key={line}>{line}</span>)}</figcaption>
+      <figcaption><b>{asset.title}</b>{[kindName(asset, zh), b?.width && b.height ? `${b.width} × ${b.height}` : '', b?.size ? fileSize(b.size) : ''].filter(Boolean).map((line) => <span key={line}>{line}</span>)}</figcaption>
     </figure>
   )
 }

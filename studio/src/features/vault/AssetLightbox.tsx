@@ -22,7 +22,9 @@ import { documentUrl, inTrash, isSandboxedHtmlOrSvg, isScriptedSvgAsset, isSvgAs
 import { useLookInset } from './lightboxLayout'
 import { LookBar, type LookGround } from './look/LookBar'
 import { LookStrip } from './look/LookStrip'
+import { SavedPage } from './look/SavedPage'
 import './look/look.css'
+import { isLink } from './objects/objectKind'
 import { useBorrowedFocus } from './useBorrowedFocus'
 import { useLightboxDrawerDock } from './useLightboxDrawerDock'
 import { useLightboxShortcuts } from './useLightboxShortcuts'
@@ -164,6 +166,7 @@ export function AssetLightbox({
       assetId={asset.id}
       initialAsset={asset}
       readOnly={readOnly}
+      beside
       activeRegionId={regionCtl.focusedRegionId}
       onFocusRegion={isImageStage ? regionCtl.focusRegion : undefined}
       onEnterRegionMode={isImageStage ? () => regionCtl.setToolMode('region') : undefined}
@@ -221,6 +224,8 @@ export function AssetLightbox({
               onError={() => setFailedId(asset.id)} title={asset.title || asset.id} readOnly={readOnly} />
           ) : mediaKind === 'audio' ? (
             <AudioStage src={asset.display_url || originalUrl} onError={() => setFailedId(asset.id)} title={asset.title || asset.id} durationMs={blob?.duration_ms} />
+          ) : mediaKind === 'document' && isLink(asset) ? (
+            <SavedPage key={asset.id} asset={asset} readOnly={readOnly} onAssetClick={onSelectAssetId} />
           ) : useSandboxedDocument ? (
             <DocumentStage
               src={documentUrl(asset)}

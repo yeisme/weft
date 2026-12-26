@@ -2,6 +2,7 @@ import type { AssetDTO } from '../../../api/types.gen'
 import { stamp } from '../../../i18n/ago'
 import { factRows } from '../../../i18n/formatCopy'
 import { formatDurationMs } from '../media/mediaKind'
+import { isLink } from '../objects/objectKind'
 
 type Row = readonly [label: string, value: string]
 
@@ -21,7 +22,7 @@ export function fileFacts(asset: AssetDTO, locale: string): Row[] {
     [zh ? '时长' : 'Length', b?.duration_ms ? formatDurationMs(b.duration_ms) : ''],
     [zh ? '曝光' : 'Exposure', exposure],
     ...factRows(f, locale).filter(({ key, text }) => !told.has(key) && !text.includes('\n')).map(({ label, text }): Row => [label, text]),
-    [zh ? '原文件名' : 'File name', asset.original_name && asset.original_name !== asset.title ? asset.original_name : ''],
+    [zh ? '原文件名' : 'File name', asset.original_name && asset.original_name !== asset.title && !isLink(asset) ? asset.original_name : ''],
   ]
   return rows.filter(([, value]) => value)
 }

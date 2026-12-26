@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowUp, Square } from 'lucide-react'
 import { isResearchOpen, steerResearchRun, type ResearchRun } from '../../../api/endpoints/researchRuns'
 import type { AssetDTO } from '../../../api/types.gen'
@@ -15,9 +15,9 @@ import { useQueryClient } from '@tanstack/react-query'
 
 /**
  * Under a saved link: what the Agent found out about it. While it reads, a word changes its direction; afterwards the
- * report stays here, and the next question starts from it.
+ * report stays here, and the next question starts from it. `heading` stands where the title would be.
  */
-export function LinkResearch({ asset, readOnly = false }: { asset: AssetDTO; readOnly?: boolean }) {
+export function LinkResearch({ asset, readOnly = false, heading }: { asset: AssetDTO; readOnly?: boolean; heading?: ReactNode }) {
   const { locale, t } = useI18n()
   const zh = locale === 'zh-CN'
   const { data, isError, refetch } = useAssetResearch(asset.id)
@@ -29,7 +29,7 @@ export function LinkResearch({ asset, readOnly = false }: { asset: AssetDTO; rea
   return (
     <section className="link-research" data-testid="link-research">
       <header>
-        <h3>{zh ? '调研' : 'Research'}</h3>
+        {heading ?? <h3>{zh ? '调研' : 'Research'}</h3>}
         {run?.session_id && <button type="button" className="weft-tool" onClick={() => openResearch(run)}>{zh ? '看对话' : 'Conversation'}</button>}
       </header>
       {isError ? (

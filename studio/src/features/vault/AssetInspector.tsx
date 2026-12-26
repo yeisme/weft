@@ -35,6 +35,8 @@ interface AssetInspectorProps {
   assetId: string | null
   initialAsset?: AssetDTO
   readOnly?: boolean
+  /** It stands beside the thing itself, large: neither its picture nor the report about it is needed twice. */
+  beside?: boolean
   activeRegionId?: string | null
   onFocusRegion?: (region: AssetRegionDTO) => void
   onEnterRegionMode?: () => void
@@ -52,7 +54,7 @@ interface AssetInspectorProps {
  * from. The facts follow as plain lines, and what is needed now and then is folded in below.
  */
 export function AssetInspector({
-  assetId, initialAsset, readOnly = false, activeRegionId,
+  assetId, initialAsset, readOnly = false, beside = false, activeRegionId,
   onFocusRegion, onEnterRegionMode, onAfterMentionRegion,
   onOpenLightbox, onFilterByTag, onFilterByColor, onSelectAsset, onDeleted, onUpdated,
 }: AssetInspectorProps) {
@@ -149,14 +151,14 @@ export function AssetInspector({
   return (
     <div data-testid="asset-inspector-details" className="weft-panel @container">
       <AssetInspectorHeader key={asset.id}
-        asset={asset} titleDraft={activeDraft.title} readOnly={readOnly}
+        asset={asset} beside={beside} titleDraft={activeDraft.title} readOnly={readOnly}
         onTitleChange={(title) => patch({ title })}
         onTitleCommit={() => { if (activeDraft.title.trim() && activeDraft.title !== asset.title) void savePatch({ title: activeDraft.title.trim() }) }}
         onRate={(rating) => void savePatch({ rating })}
         onOpenLightbox={onOpenLightbox} onFilterByColor={onFilterByColor} onDelete={() => void discard()}
       />
 
-      <LinkResearch key={`research-${asset.id}`} asset={asset} readOnly={readOnly} />
+      {!beside && <LinkResearch key={`research-${asset.id}`} asset={asset} readOnly={readOnly} />}
 
       <div className="weft-panel-card">
         <TagsBlock assets={several} readOnly={readOnly} onFilter={onFilterByTag} busy={busyAi} onSuggest={() => void suggestTags()} suggested={activeDraft.suggested}
