@@ -5,10 +5,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resetTooltipWarmState } from '../components/ui/Tooltip'
-import { LightboxChrome } from '../features/vault/LightboxChrome'
+import { AssetLightbox } from '../features/vault/AssetLightbox'
 import { host } from '../host'
 import { useUIStore } from '../state/ui'
 import { useUndoStore } from '../state/undoStore'
+import { asset, daemon } from '../test/library'
 import { AppShell } from './AppShell'
 import { LeftRail } from './LeftRail'
 import { MobileBottomNav } from './MobileBottomNav'
@@ -24,6 +25,7 @@ import { RightDrawerHost } from './RightDrawerHost'
 import { ShellGlobalActions } from './ShellGlobalActions'
 import { TopQueryBar } from './TopQueryBar'
 import { useGlobalUndoRedo } from './useGlobalUndoRedo'
+import { MOBILE_MEDIA_QUERY } from './useIsMobile'
 
 const originalHostKindDescriptor = Object.getOwnPropertyDescriptor(host, 'kind')
 const originalPlatformDescriptor = Object.getOwnPropertyDescriptor(navigator, 'platform')
@@ -77,6 +79,7 @@ function makeQc() {
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   restoreRuntime()
   resetTooltipWarmState()
   delete document.documentElement.dataset.platform
@@ -145,12 +148,7 @@ describe('platform detection & shortcut formatting', () => {
 describe('desktop native chrome insets & shortcut badges', () => {
   it('adds macOS traffic-light clearance on LeftRail and collapsed TopQueryBar in MyGo desktop', () => {
     mockRuntime({ hostKind: 'mygo', platform: 'macOS' })
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-      new Response(JSON.stringify({ items: [] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    )
+    daemon()
 
     const qc = makeQc()
     const { unmount } = render(
@@ -164,7 +162,7 @@ describe('desktop native chrome insets & shortcut badges', () => {
     const strip = screen.getByTestId('left-rail-mac-drag-strip')
     expect(strip.className).toContain('weft-titlebar-drag')
     expect(strip.className).toContain('!block')
-    expect(screen.getByTestId('left-rail-header')).toHaveClass('h-[44px]')
+    expect(screen.getByTestId('left-rail-header')).toHaveClass('weft-titlebar-drag')
     unmount()
 
     useUIStore.setState({ sidebarCollapsed: true, rightDrawerMode: 'collapsed', inspectorOpen: false })
@@ -232,10 +230,13 @@ describe('desktop native chrome insets & shortcut badges', () => {
 
   it('uses macOS ⌘ badge on ShellGlobalActions when platform is mac', () => {
     mockRuntime({ hostKind: 'browser', platform: 'macOS' })
+    daemon()
     render(
-      <MemoryRouter>
-        <ShellGlobalActions isMobile={false} />
-      </MemoryRouter>,
+      <QueryClientProvider client={makeQc()}>
+        <MemoryRouter>
+          <ShellGlobalActions isMobile={false} />
+        </MemoryRouter>
+      </QueryClientProvider>,
     )
     fireEvent.focus(screen.getByTestId('top-capture-btn'))
     expect(screen.getByRole('tooltip')).toHaveTextContent('⌘')
@@ -243,15 +244,7 @@ describe('desktop native chrome insets & shortcut badges', () => {
 
   it('syncs data-platform and data-host attributes and mounts desktop top drag strip in AppShell', () => {
     mockRuntime({ hostKind: 'mygo', platform: 'macOS' })
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-      new Response(
-        JSON.stringify({ items: [], authenticated: true, auth_required: false, readonly_mode: false }),
-        {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        },
-      ),
-    )
+    daemon()
     const qc = makeQc()
     render(
       <QueryClientProvider client={qc}>
@@ -271,93 +264,36 @@ describe('desktop native chrome insets & shortcut badges', () => {
     expect(screen.getByTestId('weft-shell')).toHaveClass('gap-0', 'p-0')
   })
 
-  it('clears macOS traffic lights and Windows captions in Lightbox chrome and provides a top drag band', () => {
-    render(
-      <LightboxChrome
-        asset={{
-          id: 'ast_lb_1',
-          blob_sha256: 'abc',
-          title: 'Live Synergy Brief',
-          stage: 'spark',
-          rating: 0,
-          source_type: 'local',
-          rights: 'internal',
-          sensitivity: 'normal',
-          qa_status: 'approved',
-          tags: [],
-          revision: 1,
-          created_at: '',
-          updated_at: '',
-        }}
-        mediaKindLabel="文档"
-        position={{ index: 1, total: 1 }}
-        inspectorOpen={false}
-        inspectorLabel="检视栏"
-        readOnly={false}
-        zoom={null}
-        onToggleInspector={vi.fn()}
-        onClose={vi.fn()}
-        hasPrev={false}
-        hasNext={false}
-        onPrev={vi.fn()}
-        onNext={vi.fn()}
-        onQuickQA={vi.fn()}
-      />,
-    )
+  const quickLook = () => render(
+    <QueryClientProvider client={makeQc()}>
+      <AssetLightbox asset={asset('ast_lb', { title: 'Live Synergy Brief' })} hasPrev={false} hasNext={false} readOnly={false}
+        onClose={vi.fn()} onPrev={vi.fn()} onNext={vi.fn()} onUpdated={vi.fn()} onDeleted={vi.fn()} onFindSimilarColor={vi.fn()} />
+    </QueryClientProvider>,
+  )
 
-    expect(screen.getByTestId('lightbox-meta-bar')).toHaveClass('weft-lightbox-meta')
-    expect(screen.getByTestId('lightbox-actions-bar')).toHaveClass('weft-lightbox-actions')
-    const dragBand = screen.getByTestId('lightbox-top-drag-strip')
-    expect(dragBand).toHaveClass('weft-titlebar-drag', 'h-9')
+  it('keeps Quick Look clear of the window buttons, and the window movable, when a narrow window lets it cover the title bar', () => {
+    daemon()
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === MOBILE_MEDIA_QUERY, media: query, addEventListener: () => {}, removeEventListener: () => {} }))
+    quickLook()
 
+    // What the desktop stylesheet hooks on. jsdom loads no stylesheet, so both halves are read.
+    const bar = screen.getByTestId('lightbox-bar')
+    expect(bar).toHaveClass('weft-lightbox-meta', 'weft-lightbox-actions', 'weft-titlebar-drag')
     const chromeCss = readFileSync('src/app/desktopChrome.css', 'utf8')
     expect(chromeCss).toContain('[data-host="desktop"][data-platform="mac"] .weft-lightbox-meta')
     expect(chromeCss).toContain('left: max(var(--mygo-titlebar-inset-left, 86px), 86px)')
     expect(chromeCss).toContain('[data-host="desktop"][data-platform="windows"] .weft-lightbox-actions')
     expect(chromeCss).toContain('right: max(var(--mygo-titlebar-inset-right, 146px), 146px)')
+    expect(chromeCss).toMatch(/\.weft-titlebar-drag button,[^{]*\{[^}]*app-region: no-drag/)
   })
 
-  it('drops the titlebar clearance and drag band when Quick Look is docked below the window title bar', () => {
-    render(
-      <LightboxChrome
-        asset={{
-          id: 'ast_lb_2',
-          blob_sha256: 'abc',
-          title: 'Docked Brief',
-          stage: 'spark',
-          rating: 0,
-          source_type: 'local',
-          rights: 'internal',
-          sensitivity: 'normal',
-          qa_status: 'approved',
-          tags: [],
-          revision: 1,
-          created_at: '',
-          updated_at: '',
-        }}
-        mediaKindLabel="文档"
-        position={null}
-        inspectorOpen
-        inspectorLabel="检视栏"
-        readOnly={false}
-        zoom={null}
-        onToggleInspector={vi.fn()}
-        onClose={vi.fn()}
-        hasPrev={false}
-        hasNext={false}
-        onPrev={vi.fn()}
-        onNext={vi.fn()}
-        onQuickQA={vi.fn()}
-        docked
-      />,
-    )
-
-    // The stage already sits under the (draggable) top bar, so neither the drag band nor the
-    // traffic-light / caption-button insets apply.
-    expect(screen.queryByTestId('lightbox-top-drag-strip')).toBeNull()
-    expect(screen.getByTestId('lightbox-meta-bar')).not.toHaveClass('weft-lightbox-meta')
-    expect(screen.getByTestId('lightbox-actions-bar')).not.toHaveClass('weft-lightbox-actions')
-    expect(screen.getByTestId('lightbox-toggle-inspector')).toHaveAttribute('aria-pressed', 'true')
+  it('leaves the title bar alone while Quick Look lies below it', () => {
+    daemon()
+    quickLook()
+    const bar = screen.getByTestId('lightbox-bar')
+    expect(bar).not.toHaveClass('weft-lightbox-meta')
+    expect(bar).not.toHaveClass('weft-lightbox-actions')
+    expect(bar).not.toHaveClass('weft-titlebar-drag')
   })
 })
 
@@ -408,11 +344,15 @@ describe('unified Ctrl+N / ⌘N capture, MobileBottomNav +, and action error sur
   })
 
   it('mobile center + opens unified Quick Capture directly and respects daemonReadonly', () => {
-    const { rerender } = render(
-      <MemoryRouter initialEntries={['/library']}>
-        <MobileBottomNav />
-      </MemoryRouter>,
+    daemon()
+    const nav = (
+      <QueryClientProvider client={makeQc()}>
+        <MemoryRouter initialEntries={['/library']}>
+          <MobileBottomNav />
+        </MemoryRouter>
+      </QueryClientProvider>
     )
+    const { rerender } = render(nav)
 
     fireEvent.click(screen.getByTestId('mobile-create'))
     expect(useUIStore.getState().captureModalOpen).toBe(true)
@@ -421,11 +361,7 @@ describe('unified Ctrl+N / ⌘N capture, MobileBottomNav +, and action error sur
     act(() => {
       useUIStore.setState({ daemonReadonly: true })
     })
-    rerender(
-      <MemoryRouter initialEntries={['/library']}>
-        <MobileBottomNav />
-      </MemoryRouter>,
-    )
+    rerender(nav)
     expect(screen.getByTestId('mobile-create')).toBeDisabled()
   })
 })

@@ -25,13 +25,13 @@ export interface FolderTreeProps {
   onImport?: (id: string) => void
 }
 
-interface Line { node: FolderTreeNode; open: boolean; next?: string }
+interface Line { node: FolderTreeNode; open: boolean; after: string[] }
 
 /** The rows that are on screen, from top to bottom. */
 function linesOf(forest: readonly FolderTreeNode[], isOpen: (id: string) => boolean): Line[] {
   return forest.flatMap((node, i) => {
     const open = node.children.length > 0 && isOpen(node.folder.id)
-    return [{ node, open, next: forest[i + 1]?.folder.id }, ...(open ? linesOf(node.children, isOpen) : [])]
+    return [{ node, open, after: forest.slice(i + 1).map((n) => n.folder.id) }, ...(open ? linesOf(node.children, isOpen) : [])]
   })
 }
 
@@ -165,7 +165,7 @@ export function FolderTree({ folders, activeId, readOnly, onOpen, onImport }: Fo
             data-lifted={(dragging?.kind === 'folders' && dragging.folderIds.includes(folder.id)) || undefined} data-editing={renaming || undefined}
             className="weft-rail-row" style={{ '--depth': depth } as CSSProperties} draggable={!readOnly && !renaming}
             onClick={(e) => !renaming && onClick(e, folder)} onKeyDown={(e) => !renaming && onKeyDown(e, line)} onContextMenu={(e) => menuFor(e, folder)}
-            onDragStart={(e) => onDragStart(e, folder)} onDragEnd={markInternalDragEnd} {...drop.row(folder, { closed: children.length > 0 && !line.open, next: line.next })}>
+            onDragStart={(e) => onDragStart(e, folder)} onDragEnd={markInternalDragEnd} {...drop.row(folder, { closed: children.length > 0 && !line.open, after: line.after })}>
             {children.length ? (
               <button type="button" tabIndex={-1} className="weft-rail-twist" data-testid={`left-rail-folder-toggle-${folder.id}`}
                 aria-label={line.open ? (zh ? `收起「${folder.name}」` : `Close “${folder.name}”`) : zh ? `展开「${folder.name}」` : `Open “${folder.name}”`}

@@ -3,6 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AssetDTO, CollectionDTO } from '../../api/types.gen'
+import { StudioRoutes } from '../../app/AppRoutes'
 import {
   createSpringPointerState,
   isSpringSettled,
@@ -13,6 +14,7 @@ import { setStudioLocale } from '../../i18n'
 import { galleryCraftCopy } from '../../i18n/galleryCraftCopy'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { daemon, renderAt } from '../../test/library'
 import { attachDragStackGhost, endPaperDragSession, setPaperDragTargetActive } from './DragStackGhost'
 import { InboxTriageModal } from './InboxTriageModal'
 import { PaperDragOverlay } from './PaperDragOverlay'
@@ -165,6 +167,27 @@ describe('Unfiled Inbox Triage Deck', () => {
     expect(isUnfiledSparkAsset(filedSpark)).toBe(false)
     expect(isUnfiledSparkAsset(curatedUnfiled)).toBe(false)
     expect(filterUnfiledSparkAssets([unfiledSpark, filedSpark, curatedUnfiled]).map((a) => a.id)).toEqual(['u1'])
+  })
+
+  it('offers to sort the loose ones one by one, from Unsorted in the side bar', async () => {
+    const loose = [makeAsset('s1', 'Spark One'), makeAsset('s2', 'Spark Two')]
+    daemon({ assets: [...loose, makeAsset('s3', 'Filed Spark', { collection_ids: ['col_brand'] })], folders: FOLDERS, facets: { unfiled_count: 2 } })
+    useUIStore.setState({ inspectorTab: 'details', inspectorOpen: true, rightDrawerMode: 'pinned' })
+    renderAt('/library', <StudioRoutes />, createStudioQueryClient())
+
+    const row = await screen.findByTestId('left-rail-unsorted')
+    await waitFor(() => expect(row).toHaveTextContent('2'))
+    expect(screen.queryByTestId('start-triage')).toBeNull()
+    fireEvent.click(row)
+    expect(screen.getByTestId('address')).toHaveTextContent('view=unsorted')
+    // The page behind listens for it, so wait until its wall is there.
+    await screen.findByTestId('asset-tile-s1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Sort them one by one' }))
+    expect(await screen.findByTestId('inbox-triage-modal')).toBeInTheDocument()
+    expect(screen.getByTestId('triage-active-card-s1')).toBeInTheDocument()
+    // Only what lies loose is in the pile.
+    expect(screen.queryByTestId('triage-active-card-s3')).toBeNull()
+    expect(screen.getByTestId('triage-progress-ring')).toHaveAttribute('data-total', '2')
   })
 
   it('completes keyboard-first triage (1-5 rate, T tag, Space curate, F folder, S skip, Backspace trash -> Inbox Zero, Cmd+Z undo)', async () => {

@@ -51,7 +51,7 @@ export function SubfolderPockets({ parentId, folders, readOnly }: { parentId: st
     <div className="weft-pockets" data-testid="subfolder-pockets">
       {inside.map((folder) => {
         const below = getDirectSubfolders(folders, folder.id).length
-        const { onDragOver, onDragLeave, onDrop } = drop.row(folder, { closed: false })
+        const { onDragOver, onDragLeave, onDrop } = drop.row(folder, { closed: false, whole: true })
         return (
           <FolderPocket key={folder.id} testId={`folder-card-${folder.id}`} data-drop-name={folder.name} name={folder.name} note={folderNote(folder, below, zh)} color={folder.color}
             label={`${zh ? '文件夹' : 'Folder'} ${folder.name}, ${folderNote(folder, below, zh)}`} pictures={(folder.preview_asset_ids ?? []).map((id) => resolveAssetMediaUrl(id))}

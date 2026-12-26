@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StudioRoutes } from '../../app/AppRoutes'
 import { MOBILE_MEDIA_QUERY } from '../../app/useIsMobile'
@@ -23,6 +23,7 @@ import { CodeStageCard } from './CodeStageCard'
 import { ASSET_ID_MIME, ASSET_IDS_MIME } from './dragPayload'
 import { LibraryColorRibbon } from './LibraryColorRibbon'
 import { MobileAssetSheet } from './MobileAssetSheet'
+import { ObjectWall } from './objects/ObjectWall'
 import { AssetTile } from './AssetTile'
 
 const base = {
@@ -310,23 +311,35 @@ describe('#15 · hover star scrub and stacked drag ghost', () => {
     expect(onQuickRate).toHaveBeenCalledTimes(1)
     expect(onQuickRate).toHaveBeenCalledWith(IMAGE, 5)
   })
+})
+
+describe('#15 · carrying tiles off the wall', () => {
+  function renderWall(checked: string[] = []) {
+    render(
+      <QueryClientProvider client={createStudioQueryClient()}>
+        <ObjectWall items={[IMAGE, AUDIO, WEB]} selectedAssetId={null} selectedAssetIds={checked} onSelectAsset={vi.fn()} onOpenAsset={vi.fn()} onToggleCheck={vi.fn()} onContextMenuAsset={vi.fn()} onColumnsChange={vi.fn()} />
+      </QueryClientProvider>,
+    )
+  }
+
+  function transferSpy() {
+    const data: Record<string, string> = {}
+    const setDragImage = vi.fn()
+    const setData = vi.fn((type: string, value: string) => { data[type] = value })
+    return { data, setData, setDragImage, transfer: { setData, setDragImage, effectAllowed: 'none' } }
+  }
 
   it('writes both payload types and renders a stacked ghost with the item count', () => {
-    const setDragImage = vi.fn()
-    const data: Record<string, string> = {}
-    const dataTransfer = {
-      setData: vi.fn((type: string, value: string) => {
-        data[type] = value
-      }),
-      setDragImage,
-      effectAllowed: 'none',
-    }
-    const { tile } = renderTile(IMAGE, { checked: true, dragSelection: [IMAGE, AUDIO, WEB] })
-    fireEvent.dragStart(tile, { dataTransfer })
+    mockFetch()
+    renderWall(['ast_img', 'ast_aud', 'ast_web'])
+    const { data, setDragImage, transfer } = transferSpy()
+    const tile = screen.getByTestId('asset-tile-ast_img')
+    fireEvent.dragStart(tile, { dataTransfer: transfer })
     expect(data[ASSET_ID_MIME]).toBe('ast_img')
     expect(JSON.parse(data[ASSET_IDS_MIME])).toEqual(['ast_img', 'ast_aud', 'ast_web'])
     expect(data['text/plain']).toContain('weft://asset/ast_aud')
-    expect(dataTransfer.effectAllowed).toBe('copyLink')
+    // A folder moves them or, with ⌥, adds them; another app takes a link.
+    expect(transfer.effectAllowed).toBe('all')
 
     expect(setDragImage).toHaveBeenCalledTimes(1)
     const ghost = setDragImage.mock.calls[0][0] as HTMLElement
@@ -339,25 +352,27 @@ describe('#15 · hover star scrub and stacked drag ghost', () => {
   })
 
   it('drags a lone tile with a single id and an upright card', () => {
-    const setDragImage = vi.fn()
-    const dataTransfer = { setData: vi.fn(), setDragImage, effectAllowed: 'none' }
-    const { tile } = renderTile(IMAGE)
-    fireEvent.dragStart(tile, { dataTransfer })
-    expect(dataTransfer.setData).toHaveBeenCalledWith(ASSET_IDS_MIME, '["ast_img"]')
+    mockFetch()
+    renderWall()
+    const { data, setDragImage, transfer } = transferSpy()
+    fireEvent.dragStart(screen.getByTestId('asset-tile-ast_img'), { dataTransfer: transfer })
+    expect(data[ASSET_IDS_MIME]).toBe('["ast_img"]')
     const ghost = setDragImage.mock.calls[0][0] as HTMLElement
     const cards = ghost.querySelectorAll('[style*="border-radius: 10px"]')
     expect(cards).toHaveLength(1)
     expect((cards[0] as HTMLElement).style.transform).toBe('rotate(0deg)')
+    fireEvent.dragEnd(screen.getByTestId('asset-tile-ast_img'))
   })
 
-  it('does not start a tile drag from inside the star scrubber', () => {
-    renderTile(IMAGE, { onQuickRate: vi.fn() })
-    fireEvent.click(screen.getByTestId('hover-rate-ast_img'))
-    const setData = vi.fn()
-    const evt = new MouseEvent('dragstart', { bubbles: true, cancelable: true })
-    Object.assign(evt, { dataTransfer: { setData, setDragImage: vi.fn(), effectAllowed: 'none' } })
-    screen.getByTestId('hover-rate-star-ast_img-3').dispatchEvent(evt)
-    expect(evt.defaultPrevented).toBe(true)
+  it('does not carry a sound off by its play button', async () => {
+    mockFetch()
+    renderWall()
+    const { setData, transfer } = transferSpy()
+    const play = await within(screen.getByTestId('asset-tile-ast_aud')).findByRole('button', { name: /Play audio/ })
+    const event = new MouseEvent('dragstart', { bubbles: true, cancelable: true })
+    Object.assign(event, { dataTransfer: transfer })
+    fireEvent(play, event)
+    expect(event.defaultPrevented).toBe(true)
     expect(setData).not.toHaveBeenCalled()
   })
 })
@@ -520,7 +535,7 @@ describe('#16 · Quick Look 2.0', () => {
     return { ...utils, onQuickRate, root: utils.container.querySelector('[data-testid="asset-lightbox"]') as HTMLElement }
   }
 
-  it('docks in the stage under the Agent bar with the ambient glow, filmstrip, zoom pill and localized labels', async () => {
+  it('docks in the stage under the Agent bar with the filmstrip, zoom pill and localized labels', async () => {
     mockFetch()
     const { root } = renderLightbox(IMAGE)
     // Desktop: absolute inside <main> on the stage token (58, under the floating Agent bar at 60).
@@ -529,12 +544,11 @@ describe('#16 · Quick Look 2.0', () => {
     expect(root.className).not.toContain('fixed')
     expect(root).toHaveAttribute('data-docked', 'true')
     expect(root).not.toHaveAttribute('aria-modal')
-    expect(screen.getByTestId('lightbox-ambient')).toBeInTheDocument()
     expect(screen.getByTestId('lightbox-filmstrip')).toBeInTheDocument()
     expect(screen.getByTestId('lightbox-filmstrip-ast_aud')).toBeInTheDocument()
     expect(screen.getByTestId('lightbox-filmstrip-ast_img')).toHaveAttribute('aria-current', 'true')
     expect(screen.getByTestId('lightbox-zoom-pill')).toBeInTheDocument()
-    expect(screen.getByTestId('image-zoom-readout')).toHaveTextContent('100%')
+    expect(screen.getByTestId('image-zoom-readout')).toHaveTextContent('Fit')
     expect(screen.getByTestId('lightbox-inspector-rail')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Close Quick Look' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Next asset' })).toBeInTheDocument()
@@ -552,14 +566,14 @@ describe('#16 · Quick Look 2.0', () => {
 
     fireEvent.keyDown(window, { key: '0', metaKey: true })
     expect(onQuickRate).not.toHaveBeenCalled()
-    expect(screen.getByTestId('image-zoom-readout')).toHaveTextContent('100%')
+    expect(screen.getByTestId('image-zoom-readout')).toHaveTextContent('Fit')
 
     fireEvent.keyDown(window, { key: '0' })
     expect(onQuickRate).toHaveBeenCalledTimes(1)
     expect(onQuickRate).toHaveBeenCalledWith(IMAGE, 0)
 
     fireEvent.click(screen.getByTestId('lightbox-zoom-pill'))
-    expect(screen.getByTestId('image-zoom-readout')).toHaveTextContent('100%')
+    expect(screen.getByTestId('image-zoom-readout')).toHaveTextContent('Fit')
   })
 
   it('exposes an explicit zoom reset control beside the zoom steppers', () => {
@@ -569,7 +583,7 @@ describe('#16 · Quick Look 2.0', () => {
     expect(screen.getByTestId('image-zoom-readout')).toHaveTextContent('125%')
     // The bare `0` key only clears the rating, so reset lives on its own labelled control.
     fireEvent.click(screen.getByRole('button', { name: 'Reset zoom (⌘0)' }))
-    expect(screen.getByTestId('image-zoom-readout')).toHaveTextContent('100%')
+    expect(screen.getByTestId('image-zoom-readout')).toHaveTextContent('Fit')
   })
 
   it('hides the filmstrip and counter for a deep-linked asset outside the list', () => {
@@ -676,7 +690,6 @@ describe('Inspector header (#14)', () => {
         asset={IMAGE}
         titleDraft="Lake Poster"
         readOnly={false}
-        confirmDel={false}
         onTitleChange={vi.fn()}
         onTitleCommit={vi.fn()}
         onRate={vi.fn()}

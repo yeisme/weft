@@ -168,7 +168,7 @@ export function AssetInspector({
 
       <Facts rows={fileFacts(asset, locale)} />
 
-      <div className="weft-folds" key={asset.id}>
+      <div className="weft-folds" key={`folds-${asset.id}`}>
         <SummaryFold asset={asset} draft={activeDraft.summary} readOnly={readOnly} busy={busyAi} onDraft={(summary) => patch({ summary })}
           onCommit={(summary) => { if (summary !== (asset.summary ?? '')) void savePatch({ summary }) }} onSummarize={() => void summarize()} />
         <StatusFold asset={asset} readOnly={readOnly} onSave={(change) => void savePatch(change)} />

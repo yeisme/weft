@@ -75,7 +75,8 @@ export function AssetSimilarSection({ assetId, currentAsset, readOnly = false, o
     if (!currentAsset || busy || !missing.length) return
     setBusy(true)
     try {
-      onSyncedTags?.(await patchAsset(currentAsset.id, { tags: [...own, ...missing] }, currentAsset.etag))
+      const next = await patchAsset(currentAsset.id, { tags: [...own, ...missing] }, currentAsset.etag)
+      onSyncedTags?.(next)
       pushToast({ tone: 'success', title: v('similar.syncedTags', { count: missing.length }) })
     } catch {
       pushToast({ tone: 'error', title: t('common.actionFailed') })

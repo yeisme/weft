@@ -6,7 +6,7 @@ import type { AssetDTO } from '../api/types.gen'
 import { AssetPreviewPopover } from '../components/markdown/AssetPreviewPopover'
 import { HoverDwellPreviewBody } from '../components/ui/HoverDwellPreviewBody'
 import { AssetCardPreview } from '../features/vault/AssetCardPreview'
-import { LightboxFilmstrip } from '../features/vault/LightboxFilmstrip'
+import { LookStrip } from '../features/vault/look/LookStrip'
 import { tileAspectRatio } from '../features/vault/gridMetrics'
 import { DocumentStage } from '../features/vault/media/DocumentStage'
 import { queryKeys } from '../state/queryClient'
@@ -119,7 +119,7 @@ it('selects document readers and uses UTF-8 text only below the limit', async ()
   const a = asset('csv')
   const fetchText = vi.fn(async () => new Response('中文'))
   vi.stubGlobal('fetch', fetchText)
-  render(<DocumentStage src={documentUrl(a)} mime={a.blob?.mime} title="csv" />)
+  render(<QueryClientProvider client={new QueryClient()}><DocumentStage src={documentUrl(a)} mime={a.blob?.mime} title="csv" /></QueryClientProvider>)
   expect(await screen.findByText('中文')).toBeTruthy()
   expect(fetchText).toHaveBeenCalledWith(expect.stringContaining('?variant=text'), expect.anything())
   a.blob!.size = 2 * 1024 ** 2
@@ -129,17 +129,18 @@ it('selects document readers and uses UTF-8 text only below the limit', async ()
   expect(documentUrl(a)).toBe('/original')
 })
 
-it('opens extracted text directly or switches from a cover to a copyable reader', async () => {
+it('opens extracted text directly or switches from a cover to a reader', async () => {
   setStudioLocale('en')
   vi.stubGlobal('fetch', vi.fn(async () => new Response('Inside the book')))
-  const { rerender } = render(<FileStage asset={asset('epub', 'ready')} />)
+  const client = new QueryClient()
+  const stage = (a: AssetDTO) => <QueryClientProvider client={client}><FileStage key={a.id} asset={a} /></QueryClientProvider>
+  const { rerender } = render(stage(asset('epub', 'ready')))
   expect(screen.getByRole('img').getAttribute('src')).toBe('/cover')
   fireEvent.click(screen.getByText('Text'))
   expect(await screen.findByText('Inside the book')).toBeTruthy()
-  expect(screen.getByTestId('media-stage-document').querySelector('button')).toBeTruthy()
   fireEvent.click(screen.getByText('Cover'))
   expect(screen.queryByText('Inside the book')).toBeNull()
-  rerender(<FileStage asset={asset('rtf')} />)
+  rerender(stage(asset('rtf')))
   expect(await screen.findByText('Inside the book')).toBeTruthy()
   expect(screen.queryByText('Cover')).toBeNull()
 })
@@ -154,7 +155,7 @@ it('uses available pictures in the strip and fits the cover to a document tile',
   expect(pictureUrl(asset('png'))).toBe('/original')
   expect(pictureUrl(asset('woff2', 'ready'), 'preview1024')).toBe('/cover')
   expect(pictureUrl(asset('glb', 'ready'))).toBe('/thumb')
-  const { rerender, container } = render(<LightboxFilmstrip items={[book, asset('docx')]} currentIndex={0} onSelect={vi.fn()} />)
+  const { rerender, container } = render(<LookStrip items={[book, asset('docx')]} currentIndex={0} onSelect={vi.fn()} />)
   expect(container.querySelectorAll('img[src="/thumb"]')).toHaveLength(1)
   rerender(<AssetCardPreview asset={book} />)
   expect(screen.getByRole('img', { name: 'Letter' }).className).toContain('object-contain')
