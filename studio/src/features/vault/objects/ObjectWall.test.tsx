@@ -4,6 +4,7 @@ import { useLibraryZoomStore } from '../../../state/libraryZoom'
 import { useUIStore } from '../../../state/ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ObjectWall } from './ObjectWall'
+import { expectFocusRing } from '../../../test/focusRing'
 
 vi.mock('./ObjectThing', () => ({ ObjectThing: () => <div data-testid="object-thing" /> }))
 
@@ -82,6 +83,12 @@ describe('ObjectWall', () => {
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Enter' })
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: ' ' })
     expect(onOpen).toHaveBeenCalledTimes(2)
+  })
+
+  it('gives the tile the keyboard reaches a ring, and nothing takes it away', () => {
+    render(<ObjectWall items={[asset('a')]} selectedAssetId={null} selectedAssetIds={[]} onSelectAsset={vi.fn()} onOpenAsset={vi.fn()} onToggleCheck={vi.fn()} onContextMenuAsset={vi.fn()} onColumnsChange={vi.fn()} />)
+    const hit = within(screen.getByTestId('asset-tile-a')).getByRole('button', { name: /^Asset a,/ })
+    expectFocusRing(hit, 'src/features/vault/objects/objects.css')
   })
 
   it('drags every checked asset when the checked tile starts the drag', () => {
