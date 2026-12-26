@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StudioRoutes } from '../../app/AppRoutes'
@@ -32,6 +32,10 @@ function mockApiFetch(requestedUrls?: string[], options: { failChanges?: boolean
     requestedUrls?.push(url)
     if (options.failChanges && url.startsWith('/api/v1/changes')) {
       return new Response(JSON.stringify({ error: 'changes unavailable' }), { status: 503 })
+    }
+    // The Agent sheet lies over every page and asks for these.
+    if (url.startsWith('/api/v1/research/settings')) {
+      return Response.json({ auto: true, agent_id: '', provider_id: '', model: '', limits: { max_pages: 10, max_searches: 2, max_minutes: 5 }, choices: [] })
     }
     if (url.startsWith('/api/v1/auth/status')) {
       return new Response(
@@ -434,8 +438,9 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
     fireEvent.click(screen.getByTestId('tags-view-table'))
     expect(screen.getByTestId('tag-row-ai')).toBeInTheDocument()
 
-    // Navigate to Deliver & Packs via left rail
-    fireEvent.click(screen.getByRole('link', { name: /Deliver & Packs/i }))
+    // Deliver & packs is one of the pages behind "More pages" at the top of the side bar
+    fireEvent.click(screen.getByRole('button', { name: 'More pages' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Deliver & packs/ }))
     await waitFor(() => {
       expect(screen.getByTestId('monetize-page')).toBeInTheDocument()
       const kpi = screen.getByTestId('monetize-kpi-bento')
@@ -489,8 +494,9 @@ describe('Creator Insights, Tags, Monetize & AI/MCP lazy routes', () => {
       expect(screen.queryByTestId('storefront-preview-modal')).not.toBeInTheDocument()
     })
 
-    // Navigate to AI & Connections via left rail
-    fireEvent.click(screen.getByRole('button', { name: /AI & Connections/i }))
+    // The button of that menu now says which of its pages is open
+    fireEvent.click(within(screen.getByRole('group', { name: 'Pages' })).getByRole('button', { name: 'Deliver & packs' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /^AI & connections/ }))
     await waitFor(() => {
       expect(screen.getByTestId('ai-hub-page')).toBeInTheDocument()
     })
