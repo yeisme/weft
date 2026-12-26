@@ -142,6 +142,8 @@
 .obj-link-words { display: flex; flex-direction: column; gap: calc(var(--h) * .03); min-height: 0; padding: calc(var(--h) * .085); }
 .obj-link:not([data-cover]) .obj-link-words { flex: 1; }
 .obj-link[data-cover] .obj-link-words { flex: none; gap: 3px; padding: 10px 12px; }
+/* Many covers are white, like the page they lie on. */
+.obj-link[data-cover]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line); pointer-events: none; }
 .obj-link[data-cover] h3 { font-size: clamp(12px, calc(var(--h) * .058), 14px); }
 .obj-link p { flex: 1; min-height: 0; overflow: hidden; color: var(--ink-2); font-size: clamp(10.5px, calc(var(--h) * .056), 14px); line-height: 1.62; -webkit-mask: linear-gradient(#000 60%, transparent 96%); mask: linear-gradient(#000 60%, transparent 96%); }
 .obj-link footer { display: flex; align-items: center; gap: 6px; margin-top: auto; min-width: 0; color: var(--ink-3); font-size: 11.5px; line-height: 16px; }
