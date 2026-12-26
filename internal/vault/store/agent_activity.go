@@ -228,7 +228,6 @@ type ActivityRow struct {
 	ID, Kind, TaskTitle, Prompt, Status, Phase, Note, Result, Error string
 	SessionID, AgentID, AgentSlug, AgentName, Locale                string
 	AssetIDs                                                        []string
-	Steps                                                           []apitypes.AgentRunStepDTO
 	NeedsYou, Read                                                  bool
 	Usage                                                           domain.AgentUsage
 	DurationMS                                                      int64
@@ -241,7 +240,7 @@ func (r ActivityRow) Open() bool { return r.Status == "queued" || r.Status == "r
 // julianday orders times written with different precision, which text order does not.
 const turnActivity = `SELECT r.id, CASE WHEN t.task_id IS NULL THEN 'chat' ELSE 'task' END, COALESCE(k.title,''), r.prompt, r.status, r.phase, r.response_markdown, r.error,
  COALESCE(s.id,''), COALESCE(a.id,''), COALESCE(a.slug,r.agent_id), COALESCE(a.name,p.name,''), COALESCE(s.locale,''), COALESCE(s.asset_ids_json,'[]'),
- r.steps_json, r.proposals_json, r.read_at, r.usage_json, r.duration_ms, r.created_at, r.completed_at
+ r.proposals_json, r.read_at<>'' OR r.turn_id='', r.usage_json, r.duration_ms, r.created_at, r.completed_at
 FROM agent_runs r
 LEFT JOIN creator_task_sessions t ON t.run_id=r.id
 LEFT JOIN creator_tasks k ON k.id=t.task_id
@@ -310,19 +309,18 @@ func (s *Store) turnRows(ctx context.Context, query string, args ...any) ([]Acti
 	var out []ActivityRow
 	for rows.Next() {
 		var r ActivityRow
-		var assets, steps, proposals, readAt, usage, created, completed string
+		var assets, proposals, usage, created, completed string
 		if err := rows.Scan(&r.ID, &r.Kind, &r.TaskTitle, &r.Prompt, &r.Status, &r.Phase, &r.Result, &r.Error,
 			&r.SessionID, &r.AgentID, &r.AgentSlug, &r.AgentName, &r.Locale, &assets,
-			&steps, &proposals, &readAt, &usage, &r.DurationMS, &created, &completed); err != nil {
+			&proposals, &r.Read, &usage, &r.DurationMS, &created, &completed); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(assets), &r.AssetIDs)
-		_ = json.Unmarshal([]byte(steps), &r.Steps)
 		_ = json.Unmarshal([]byte(usage), &r.Usage)
 		var open []domain.AgentProposal
 		_ = json.Unmarshal([]byte(proposals), &open)
 		r.NeedsYou = slices.ContainsFunc(open, func(p domain.AgentProposal) bool { return !p.Applied })
-		r.Read, r.CreatedAt, r.FinishedAt = readAt != "", parseTime(created), parseTime(completed)
+		r.CreatedAt, r.FinishedAt = parseTime(created), parseTime(completed)
 		if r.Open() {
 			r.FinishedAt = time.Time{}
 		}
@@ -369,11 +367,12 @@ func (s *Store) researchRows(ctx context.Context, query string, args ...any) ([]
 	return out, rows.Err()
 }
 
-// ActivityCounts counts all open runs, and all finished ones nobody has looked at.
+// ActivityCounts counts all open runs, and all finished ones nobody has looked at. Only a turn can be missed:
+// what a skill or a comparison finds is shown to whoever asked for it.
 func (s *Store) ActivityCounts(ctx context.Context) (active, unread int, err error) {
 	err = s.db.QueryRowContext(ctx, `SELECT
  (SELECT COUNT(*) FROM agent_runs WHERE status='running') + (SELECT COUNT(*) FROM research_runs WHERE status IN ('queued','running')),
- (SELECT COUNT(*) FROM agent_runs WHERE status<>'running' AND read_at='') + (SELECT COUNT(*) FROM research_runs WHERE status NOT IN ('queued','running') AND read_at='')`).Scan(&active, &unread)
+ (SELECT COUNT(*) FROM agent_runs WHERE status<>'running' AND read_at='' AND turn_id<>'') + (SELECT COUNT(*) FROM research_runs WHERE status NOT IN ('queued','running') AND read_at='')`).Scan(&active, &unread)
 	return active, unread, err
 }
 

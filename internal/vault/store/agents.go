@@ -119,17 +119,13 @@ func (s *Store) SaveRun(ctx context.Context, r domain.AgentRun) error {
 	if err != nil {
 		return err
 	}
-	read := ""
-	if r.ContextKind != "agent_session" {
-		read = formatTime(r.CompletedAt)
-	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO agent_runs(id,agent_id,context_kind,context_ref,prompt,mode,status,response_markdown,tool_calls_json,proposals_json,applied_count,duration_ms,created_at,completed_at,read_at)
-VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+	_, err = s.db.ExecContext(ctx, `INSERT INTO agent_runs(id,agent_id,context_kind,context_ref,prompt,mode,status,response_markdown,tool_calls_json,proposals_json,applied_count,duration_ms,created_at,completed_at)
+VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(id) DO UPDATE SET agent_id=excluded.agent_id,context_kind=excluded.context_kind,context_ref=excluded.context_ref,
 prompt=excluded.prompt,mode=excluded.mode,status=excluded.status,response_markdown=excluded.response_markdown,
 tool_calls_json=excluded.tool_calls_json,duration_ms=excluded.duration_ms,completed_at=excluded.completed_at,
 proposals_json=CASE WHEN agent_runs.applied_count>0 THEN agent_runs.proposals_json ELSE excluded.proposals_json END`,
-		r.ID, r.AgentID, r.ContextKind, r.ContextRef, r.Prompt, r.Mode, r.Status, r.ResponseMarkdown, string(calls), string(props), r.AppliedCount, r.DurationMS, formatTime(r.CreatedAt), formatTime(r.CompletedAt), read)
+		r.ID, r.AgentID, r.ContextKind, r.ContextRef, r.Prompt, r.Mode, r.Status, r.ResponseMarkdown, string(calls), string(props), r.AppliedCount, r.DurationMS, formatTime(r.CreatedAt), formatTime(r.CompletedAt))
 	return err
 }
 

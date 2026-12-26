@@ -69,6 +69,7 @@ type modelAnswer struct {
 	status  int // other than zero: answer with this status and body
 	body    string
 	first   string        // written at once, before hold
+	paced   []string      // written one by one, 20 ms apart, before hold
 	hold    chan struct{} // wait for it before writing the rest
 	text    string
 	tools   []toolAsk
@@ -87,7 +88,10 @@ func newTurnModel(t *testing.T, script func(int, modelBody) modelAnswer) *turnMo
 	t.Helper()
 	m := &turnModel{script: script, stop: make(chan struct{})}
 	m.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		raw, _ := io.ReadAll(r.Body)
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			return // the Agent gave the request up while it was still being sent
+		}
 		var body modelBody
 		if err := json.Unmarshal(raw, &body); err != nil {
 			t.Errorf("model request: %v", err)
@@ -120,6 +124,10 @@ func (m *turnModel) write(w http.ResponseWriter, r *http.Request, a modelAnswer)
 	delta := func(d map[string]any) { send(map[string]any{"choices": []any{map[string]any{"delta": d}}}) }
 	if a.first != "" {
 		delta(map[string]any{"content": a.first})
+	}
+	for _, part := range a.paced {
+		delta(map[string]any{"content": part})
+		time.Sleep(20 * time.Millisecond)
 	}
 	if a.hold != nil {
 		select {
@@ -179,18 +187,19 @@ func eventually(t *testing.T, what string, ok func() bool) {
 
 // turnRig is a server with the built-in Agent talking to a scripted model.
 type turnRig struct {
-	t     *testing.T
-	dir   string
-	vault *ingest.Service
-	hub   *events.Hub
-	mgr   *acp.Manager
-	srv   *httpapi.Server
-	model *turnModel
+	t       *testing.T
+	dir     string
+	vault   *ingest.Service
+	hub     *events.Hub
+	mgr     *acp.Manager
+	srv     *httpapi.Server
+	model   *turnModel
+	locales map[string]string // of the conversations made here
 }
 
 func newTurnRig(t *testing.T, script func(int, modelBody) modelAnswer) *turnRig {
 	t.Helper()
-	r := &turnRig{t: t, dir: t.TempDir(), hub: events.NewHub(1024), model: newTurnModel(t, script)}
+	r := &turnRig{t: t, dir: t.TempDir(), hub: events.NewHub(1024), model: newTurnModel(t, script), locales: map[string]string{}}
 	vault, err := ingest.NewService(context.Background(), ingest.Config{VaultDir: filepath.Join(r.dir, "vault"), EventHub: r.hub, Workers: 1})
 	if err != nil {
 		t.Fatal(err)
@@ -261,6 +270,7 @@ func (r *turnRig) newSession(locale string) string {
 	r.t.Helper()
 	var s apitypes.AgentSessionDTO
 	r.do("POST", "/api/v1/agent/sessions", map[string]any{"locale": locale}, 201, &s)
+	r.locales[s.ID] = locale
 	return s.ID
 }
 
@@ -268,7 +278,7 @@ func (r *turnRig) newSession(locale string) string {
 func (r *turnRig) send(sid, prompt string) apitypes.AgentPromptResponse {
 	r.t.Helper()
 	var out apitypes.AgentPromptResponse
-	r.do("POST", sessions+sid+":prompt", map[string]any{"prompt": prompt, "async": true, "queue": true}, 202, &out)
+	r.do("POST", sessions+sid+":prompt", map[string]any{"prompt": prompt, "async": true, "queue": true, "locale": r.locales[sid]}, 202, &out)
 	return out
 }
 
@@ -339,7 +349,7 @@ func roles(s apitypes.AgentSessionDTO) []string {
 }
 
 // streamed waits until the Agent has passed on text containing want.
-func streamed(t *testing.T, sub *events.Subscription, want string) {
+func streamed(t *testing.T, sub events.Subscription, want string) {
 	t.Helper()
 	var got strings.Builder
 	timeout := time.After(10 * time.Second)

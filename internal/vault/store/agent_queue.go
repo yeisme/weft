@@ -22,7 +22,7 @@ type AgentQueueRow struct {
 // Enqueue adds a waiting message at the end, or in front of all others. A task that asked for it shows as
 // waiting until it starts.
 func (s *Store) Enqueue(ctx context.Context, row AgentQueueRow, front bool) error {
-	raw, err := json.Marshal(row.Request)
+	raw, err := queuedJSON(row.Request)
 	if err != nil {
 		return err
 	}
@@ -72,12 +72,24 @@ func (s *Store) SetQueuedRequest(ctx context.Context, turnID string, req apitype
 	if err := s.requireWritable(); err != nil {
 		return err
 	}
-	raw, err := json.Marshal(req)
+	raw, err := queuedJSON(req)
 	if err != nil {
 		return err
 	}
 	_, err = s.db.ExecContext(ctx, `UPDATE agent_queue SET request_json=? WHERE turn_id=?`, string(raw), turnID)
 	return err
+}
+
+// queuedJSON writes a request so that it reads back the same: an empty list of assets takes them out of the
+// conversation, and no list keeps them.
+func queuedJSON(req apitypes.AgentPromptRequest) ([]byte, error) {
+	if req.AssetIDs == nil || len(req.AssetIDs) > 0 {
+		return json.Marshal(req)
+	}
+	return json.Marshal(struct {
+		apitypes.AgentPromptRequest
+		AssetIDs []string `json:"asset_ids"`
+	}{req, req.AssetIDs})
 }
 
 // Dequeue removes a waiting message.

@@ -343,7 +343,7 @@ func (s *Server) handleGetAgentSessionStatus(w http.ResponseWriter, r *http.Requ
 		writeErrorCode(w, domain.ErrInvalidArgument, "session id is required", nil)
 		return
 	}
-	res, err := s.acpMgr.GetSessionStatus(r.Context(), id)
+	res, err := s.acpMgr.Status(r.Context(), id)
 	if err != nil {
 		WriteError(w, err)
 		return
@@ -361,7 +361,22 @@ func (s *Server) handleCancelAgentSessionRun(w http.ResponseWriter, r *http.Requ
 		writeErrorCode(w, domain.ErrInvalidArgument, "session id is required", nil)
 		return
 	}
-	res, _, err := s.acpMgr.CancelSessionRun(r.Context(), id)
+	var req apitypes.CancelRunRequest
+	if !decodeOrErr(w, r, &req) {
+		return
+	}
+	handled, err := s.cancelOpenResearch(r.Context(), id)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	res := apitypes.CancelAgentSessionResponse{Cancelled: true, SessionID: id, Status: "cancelled"}
+	switch {
+	case !handled:
+		res, _, err = s.acpMgr.CancelRun(r.Context(), id, req.Queue)
+	case req.Queue:
+		err = s.acpMgr.DropQueued(r.Context(), id)
+	}
 	if err != nil {
 		WriteError(w, err)
 		return
@@ -496,6 +511,11 @@ func (s *Server) handleAgentSessionMessages(w http.ResponseWriter, r *http.Reque
 			}
 			if rid, _ := payload["run_id"].(string); rid != "" && turn.RunID != "" && rid != turn.RunID {
 				continue
+			}
+			// A message removed while it waited never starts, so nothing else would end this stream.
+			if turn.Queued && payload["turn_id"] == nil && s.acpMgr.Dropped(r.Context(), id, turn.TurnID) {
+				writeSSE("cancelled", map[string]any{"session_id": id, "turn_id": turn.TurnID, "run_id": turn.RunID, "kind": "cancelled", "status": "cancelled"})
+				return
 			}
 
 			if ev.Type == domain.EventAgentChunk {

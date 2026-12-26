@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/events"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
@@ -35,6 +36,26 @@ func holdPrompts(release chan struct{}, prompts ...string) func(int, modelBody) 
 			return modelAnswer{hold: release, text: "ok"}
 		}
 		return modelAnswer{text: "ok"}
+	}
+}
+
+// announced waits for a status event of a conversation that counts this many waiting messages.
+func announced(t *testing.T, sub events.Subscription, sid string, queued int) {
+	t.Helper()
+	timeout := time.After(5 * time.Second)
+	for {
+		select {
+		case ev := <-sub.Events:
+			var p struct {
+				SessionID   string `json:"session_id"`
+				QueuedCount *int   `json:"queued_count"`
+			}
+			if ev.Type == domain.EventAgentStatus && json.Unmarshal(ev.Data, &p) == nil && p.SessionID == sid && p.QueuedCount != nil && *p.QueuedCount == queued {
+				return
+			}
+		case <-timeout:
+			t.Fatalf("no event counted %d waiting messages", queued)
+		}
 	}
 }
 
@@ -154,6 +175,21 @@ func TestTurnQuotingAPathIsStillStored(t *testing.T) {
 	if strings.Contains(all, "/Users/me") {
 		t.Fatalf("stored a host path: %s", all)
 	}
+
+	// Without a model Weft answers by itself and quotes what was asked.
+	rig.exec(`DELETE FROM agent_providers`)
+	own := rig.newSession("en")
+	rig.send(own, "search /Users/me/secret.txt")
+	rig.settle()
+	if reply := rig.get(own).Messages[1].ContentMarkdown; !strings.Contains(reply, "/Users/me") {
+		t.Fatalf("this reply was meant to quote the path: %q", reply)
+	}
+	if err := rig.vault.Store().DB().QueryRow(`SELECT prompt||response_markdown||tool_calls_json||steps_json||proposals_json FROM agent_runs WHERE session_id=? AND status='ok'`, own).Scan(&all); err != nil {
+		t.Fatalf("the turn was not stored: %v", err)
+	}
+	if strings.Contains(all, "/Users/me") {
+		t.Fatalf("stored a host path: %s", all)
+	}
 }
 
 func TestRunListShowsWhatItShowedBefore(t *testing.T) {
@@ -178,6 +214,10 @@ func TestRunListShowsWhatItShowedBefore(t *testing.T) {
 	plain, looked, made := run("plain question"), run("look around"), run("make a task")
 	var skill apitypes.SkillRunDTO
 	rig.do("POST", "/api/v1/skills/distill-sparks:run", map[string]any{"locale": "en"}, 200, &skill)
+	// What a skill found was shown to whoever ran it; only the three turns wait to be looked at.
+	if a := rig.activity(""); len(a.Items) != 4 || a.Unread != 3 {
+		t.Fatalf("activity: %d items, %d unread", len(a.Items), a.Unread)
+	}
 
 	list := func(query string) []string {
 		var out struct{ Items []apitypes.SkillRunDTO }
@@ -238,7 +278,7 @@ func TestRunListShowsWhatItShowedBefore(t *testing.T) {
 func TestTaskKeepsItsRuns(t *testing.T) {
 	rig := newTurnRig(t, answer("Wrote it."))
 	var task apitypes.TaskDTO
-	rig.do("POST", "/api/v1/tasks", map[string]any{"title": "Write the intro", "description_md": "Two paragraphs", "priority": "medium"}, 201, &task)
+	rig.do("POST", "/api/v1/tasks", map[string]any{"title": "Write the intro", "description_md": "Two paragraphs", "priority": "p2"}, 201, &task)
 	var run apitypes.RunTaskAgentResponse
 	rig.do("POST", "/api/v1/tasks/"+task.ID+":run-agent", map[string]any{"locale": "en"}, 200, &run)
 	var got apitypes.TaskDTO
@@ -265,6 +305,11 @@ func TestQueuedMessagesCanBeChangedAndRemoved(t *testing.T) {
 		t.Fatalf("queue = %+v", q)
 	}
 	path := sessions + sid + "/queue/"
+	sub, err := rig.hub.Subscribe(context.Background(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sub.Cancel()
 	var after apitypes.AgentQueueResponse
 	rig.do("PATCH", path+a.TurnID, map[string]any{"prompt": "  second, edited "}, 200, &after)
 	if len(after.Items) != 3 || after.Items[0].Prompt != "second, edited" {
@@ -281,8 +326,11 @@ func TestQueuedMessagesCanBeChangedAndRemoved(t *testing.T) {
 	if len(after.Items) != 2 || after.Items[0].TurnID != a.TurnID || after.Items[1].TurnID != c.TurnID {
 		t.Fatalf("after removal = %+v", after)
 	}
+	announced(t, sub, sid, 2) // other windows show the same count
 
 	close(release)
+	announced(t, sub, sid, 1) // each message that starts says how many still wait
+	announced(t, sub, sid, 0)
 	rig.settle()
 	if got := rig.model.prompts(); !slices.Equal(got, []string{"first", "second, edited", "fourth"}) {
 		t.Fatalf("ran %q", got)
@@ -367,7 +415,7 @@ func TestWaitingMessagesWaitOutARestart(t *testing.T) {
 	rig.do("POST", sessions+"ses_nope:resume", nil, 404, nil)
 }
 
-func TestNewMessageAfterARestartRunsFirst(t *testing.T) {
+func TestLeftOverMessagesWaitForResume(t *testing.T) {
 	release := make(chan struct{})
 	rig := newTurnRig(t, holdFirst(release))
 	sid := rig.newSession("en")
@@ -377,8 +425,17 @@ func TestNewMessageAfterARestartRunsFirst(t *testing.T) {
 	rig.restart()
 	rig.send(sid, "again")
 	rig.settle()
-	if got := rig.model.prompts(); !slices.Equal(got, []string{"first", "again", "second"}) {
+	// What was left over waits for :resume, also when something new has been sent and answered.
+	if got := rig.model.prompts(); !slices.Equal(got, []string{"first", "again"}) {
 		t.Fatalf("ran %q", got)
+	}
+	if q := rig.queue(sid); !q.Paused || len(q.Items) != 1 || q.Items[0].Prompt != "second" {
+		t.Fatalf("queue = %+v", q)
+	}
+	rig.do("POST", sessions+sid+":resume", nil, 200, nil)
+	rig.settle()
+	if got := rig.model.prompts(); !slices.Equal(got, []string{"first", "again", "second"}) {
+		t.Fatalf("after resume ran %q", got)
 	}
 }
 
@@ -386,7 +443,7 @@ func TestRedirectReplacesTheRunningTurn(t *testing.T) {
 	hang := make(chan struct{})
 	rig := newTurnRig(t, func(n int, _ modelBody) modelAnswer {
 		if n == 0 {
-			return modelAnswer{first: "I am halfway, ", hold: hang}
+			return modelAnswer{first: "I am halfway,", hold: hang}
 		}
 		return modelAnswer{text: "ok"}
 	})
@@ -406,7 +463,7 @@ func TestRedirectReplacesTheRunningTurn(t *testing.T) {
 	}
 	rig.settle()
 	got := roles(rig.get(sid))
-	want := []string{"user:done:first", "assistant:cancelled:I am halfway, ", "user:done:instead", "assistant:done:ok", "user:done:later", "assistant:done:ok"}
+	want := []string{"user:done:first", "assistant:cancelled:I am halfway,", "user:done:instead", "assistant:done:ok", "user:done:later", "assistant:done:ok"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("conversation = %q, want %q", got, want)
 	}
@@ -443,7 +500,15 @@ func TestRewindRemovesFromAMessageOn(t *testing.T) {
 	rig.do("POST", sessions+sid+":rewind", map[string]any{"message_id": second.ID}, 409, nil)
 	close(release)
 	rig.settle()
-	rig.do("POST", sessions+sid+":rewind", map[string]any{"message_id": "msg_nope"}, 404, nil)
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	rig.exec(`INSERT INTO research_runs(id,session_id,origin,status,created_at,updated_at) VALUES('rr_1',?,'composer','running',?,?)`, sid, now, now)
+	rig.do("POST", sessions+sid+":rewind", map[string]any{"message_id": second.ID}, 409, nil)
+	rig.exec(`UPDATE research_runs SET status='done' WHERE id='rr_1'`)
+	var missing apitypes.ErrorEnvelope
+	rig.do("POST", sessions+sid+":rewind", map[string]any{"message_id": "msg_nope"}, 404, &missing)
+	if missing.Error.Message != "This message is not in the conversation." {
+		t.Fatalf("rewind to nothing = %q", missing.Error.Message)
+	}
 	rig.do("POST", sessions+"ses_nope:rewind", map[string]any{"message_id": second.ID}, 404, nil)
 
 	var res apitypes.RewindSessionResponse
@@ -466,6 +531,64 @@ func TestRewindRemovesFromAMessageOn(t *testing.T) {
 	if res.Removed != 3 || res.Prompt != "fourth" || len(res.Session.Messages) != 1 {
 		t.Fatalf("rewind to a reply = %+v", res)
 	}
+	if n := rig.count(`SELECT COUNT(*) FROM agent_runs WHERE session_id=?`, sid); n != 0 {
+		t.Fatalf("the runs of the removed replies are still there: %d", n)
+	}
+}
+
+// A turn can be left without a reply, when the reply could not be saved.
+func TestRewindRemovesTheRunOfATurnWithoutReply(t *testing.T) {
+	rig := newTurnRig(t, answer("answer"))
+	sid := rig.newSession("en")
+	rig.send(sid, "first")
+	rig.settle()
+	rig.exec(`CREATE TRIGGER reply_full BEFORE INSERT ON agent_messages WHEN NEW.role='assistant' BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	rig.send(sid, "second")
+	rig.settle()
+	s := rig.get(sid)
+	if got := roles(s); len(got) != 3 {
+		t.Fatalf("conversation = %q", got)
+	}
+	var res apitypes.RewindSessionResponse
+	rig.do("POST", sessions+sid+":rewind", map[string]any{"message_id": s.Messages[2].ID}, 200, &res)
+	if res.Removed != 1 || rig.count(`SELECT COUNT(*) FROM agent_runs WHERE session_id=?`, sid) != 1 {
+		t.Fatalf("rewind = %+v, %d runs", res, rig.count(`SELECT COUNT(*) FROM agent_runs WHERE session_id=?`, sid))
+	}
+}
+
+func TestWaitingMessageThatCanNoLongerRunStaysInTheConversation(t *testing.T) {
+	release := make(chan struct{})
+	rig := newTurnRig(t, holdFirst(release))
+	elsewhere := newTurnModel(t, answer("from elsewhere"))
+	sid := rig.newSession("zh-CN")
+	rig.send(sid, "first")
+	rig.model.wait(t, 1)
+	rig.send(sid, "second")
+	// Meanwhile the provider of the conversation is pointed somewhere else.
+	var providers struct{ Items []apitypes.AgentProviderDTO }
+	rig.do("GET", "/api/v1/agent/providers", nil, 200, &providers)
+	rig.do("PATCH", "/api/v1/agent/providers/"+providers.Items[0].ID, map[string]any{"base_url": elsewhere.URL + "/v1"}, 200, nil)
+	close(release)
+	rig.settle()
+
+	const why = "这条消息等待期间，对话要发往的地方变了。请重新发送。"
+	want := []string{"user:done:first", "assistant:done:ok", "user:done:second", "assistant:failed:Agent execution failed: " + why}
+	if got := roles(rig.get(sid)); !slices.Equal(got, want) {
+		t.Fatalf("conversation = %q", got)
+	}
+	status := rig.status(sid)
+	if status.Status != "failed" || status.LastPrompt != "second" || status.Error != why {
+		t.Fatalf("status = %+v", status)
+	}
+	if q := rig.queue(sid); len(q.Items) != 0 {
+		t.Fatalf("still waiting: %+v", q)
+	}
+	if items := rig.activity("").Items; len(items) != 2 || items[0].Title != "second" || items[0].Status != "failed" {
+		t.Fatalf("activity = %+v", items)
+	}
+	if n := len(elsewhere.requests()); n != 0 {
+		t.Fatalf("the conversation went to the new place without being asked: %d requests", n)
+	}
 }
 
 func TestRenamingAConversationSticks(t *testing.T) {
@@ -474,10 +597,11 @@ func TestRenamingAConversationSticks(t *testing.T) {
 	sid := rig.newSession("en")
 	rig.send(sid, "first")
 	rig.model.wait(t, 1)
+	before := rig.get(sid).UpdatedAt
 	var s apitypes.AgentSessionDTO
 	rig.do("PATCH", "/api/v1/agent/sessions/"+sid, map[string]any{"title": "  Launch \n  notes "}, 200, &s)
-	if s.Title != "Launch notes" {
-		t.Fatalf("title = %q", s.Title)
+	if s.Title != "Launch notes" || !s.UpdatedAt.Equal(before) || !rig.get(sid).UpdatedAt.Equal(before) {
+		t.Fatalf("title = %q, updated %s, was %s", s.Title, rig.get(sid).UpdatedAt, before)
 	}
 	close(release)
 	rig.settle()
@@ -493,7 +617,7 @@ func TestDeletingAConversationTakesEverythingWithIt(t *testing.T) {
 	hang := make(chan struct{})
 	rig := newTurnRig(t, func(int, modelBody) modelAnswer { return modelAnswer{hold: hang, text: "never"} })
 	var task apitypes.TaskDTO
-	rig.do("POST", "/api/v1/tasks", map[string]any{"title": "Draft", "priority": "medium"}, 201, &task)
+	rig.do("POST", "/api/v1/tasks", map[string]any{"title": "Draft", "priority": "p2"}, 201, &task)
 	var run apitypes.RunTaskAgentResponse
 	rig.do("POST", "/api/v1/tasks/"+task.ID+":run-agent", map[string]any{"locale": "en", "async": true}, 202, &run)
 	sid := run.SessionID
@@ -540,7 +664,7 @@ func TestTaskTurnThatWaitsAcrossARestartSaysSo(t *testing.T) {
 	rig.send(sid, "first")
 	rig.model.wait(t, 1)
 	var task apitypes.TaskDTO
-	rig.do("POST", "/api/v1/tasks", map[string]any{"title": "Follow up", "priority": "medium"}, 201, &task)
+	rig.do("POST", "/api/v1/tasks", map[string]any{"title": "Follow up", "priority": "p2"}, 201, &task)
 	st := rig.vault.Store()
 	stored, err := st.GetTask(ctx, task.ID)
 	if err != nil {

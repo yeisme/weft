@@ -341,7 +341,8 @@ func (s *Store) RenameAgentSession(ctx context.Context, id, title string) error 
 	if err := s.requireWritable(); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, `UPDATE agent_sessions SET title=?, updated_at=? WHERE id=?`, title, formatTime(time.Now().UTC()), id)
+	// updated_at stays: a new name is not new work, and the list of conversations is in that order.
+	_, err := s.db.ExecContext(ctx, `UPDATE agent_sessions SET title=? WHERE id=?`, title, id)
 	return err
 }
 
@@ -393,10 +394,6 @@ func (s *Store) RewindAgentSession(ctx context.Context, sessionID, messageID str
 		}
 	}
 	err = s.withWriteTx(ctx, func(c *sql.Conn) error {
-		// The run of a turn that left no reply is found by when it began.
-		if _, err := c.ExecContext(ctx, `DELETE FROM agent_runs WHERE session_id=? AND julianday(created_at)>=julianday(?)`, sessionID, fixedStamp(removed[0].CreatedAt)); err != nil {
-			return err
-		}
 		for _, m := range removed {
 			if m.RunID != "" {
 				if _, err := c.ExecContext(ctx, `DELETE FROM agent_runs WHERE id=?`, m.RunID); err != nil {
@@ -406,6 +403,11 @@ func (s *Store) RewindAgentSession(ctx context.Context, sessionID, messageID str
 			if _, err := c.ExecContext(ctx, `DELETE FROM agent_messages WHERE id=?`, m.ID); err != nil {
 				return err
 			}
+		}
+		// A turn that left no reply has no message that names its run; it is found by when it began.
+		if _, err := c.ExecContext(ctx, `DELETE FROM agent_runs WHERE session_id=? AND julianday(created_at)>=julianday(?)
+AND id NOT IN (SELECT run_id FROM agent_messages WHERE session_id=?)`, sessionID, fixedStamp(removed[0].CreatedAt), sessionID); err != nil {
+			return err
 		}
 		_, err := c.ExecContext(ctx, `UPDATE agent_sessions SET status=?, updated_at=? WHERE id=?`, status, formatTime(time.Now().UTC()), sessionID)
 		return err

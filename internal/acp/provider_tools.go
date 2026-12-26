@@ -7,10 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
-	"time"
 
 	"github.com/yeisme/weft/internal/domain"
 )
@@ -19,6 +20,9 @@ type chatTurn struct {
 	Role    string
 	Content string
 }
+
+// cutOffNote tells the model that its last answer was stopped before the end.
+const cutOffNote = "[This answer was stopped before it was finished.]"
 
 // collectConversationHistory extracts a bounded window of recent user/assistant turns from the
 // persisted session so follow-up messages retain real multi-turn context across every provider.
@@ -31,20 +35,36 @@ func collectConversationHistory(msgs []domain.AgentMessage) []chatTurn {
 		maxPerTurn  = 1400
 		maxTotalLen = 8000
 	)
+	cut := -1 // the newest answer, when the person stopped it
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i].Role == "assistant" {
+			if msgs[i].Status == "cancelled" {
+				cut = i
+			}
+			break
+		}
+	}
 	var filtered []chatTurn
-	for _, msg := range msgs {
+	for i, msg := range msgs {
 		role := strings.ToLower(strings.TrimSpace(msg.Role))
 		if role != "user" && role != "assistant" {
 			continue
 		}
-		if msg.Status == "failed" || msg.Status == "cancelled" {
+		if msg.Status == "failed" || msg.Status == "cancelled" && i != cut {
 			continue
 		}
 		text := strings.TrimSpace(msg.ContentMarkdown)
+		if strings.HasPrefix(text, "Agent execution cancelled: ") {
+			text = "" // a receipt, not something the model said
+		}
+		text = truncateRunes(text, maxPerTurn)
+		if i == cut {
+			text = strings.TrimSpace(text + "\n\n" + cutOffNote)
+		}
 		if text == "" {
 			continue
 		}
-		filtered = append(filtered, chatTurn{Role: role, Content: truncateRunes(text, maxPerTurn)})
+		filtered = append(filtered, chatTurn{Role: role, Content: text})
 	}
 	if len(filtered) > maxTurns {
 		filtered = filtered[len(filtered)-maxTurns:]
@@ -73,566 +93,463 @@ func appendHistoryBlockForCLI(prompt string, history []chatTurn) string {
 		if h.Role == "assistant" {
 			label = "Assistant"
 		}
-		b.WriteString(label + ": " + truncateRunes(h.Content, 600) + "\n")
+		said, cut := strings.CutSuffix(h.Content, cutOffNote)
+		said = truncateRunes(said, 600)
+		if cut { // the note is at the end, where shortening would take it off
+			said = strings.TrimSpace(said + "\n\n" + cutOffNote)
+		}
+		b.WriteString(label + ": " + said + "\n")
 	}
 	b.WriteString("\nCurrent Request:\n")
 	b.WriteString(prompt)
 	return b.String()
 }
 
-// runAnthropicToolLoop executes Anthropic Messages API native tool_use / tool_result multi-step loops.
-func (m *Manager) runAnthropicToolLoop(
-	ctx context.Context,
-	provider domain.AgentProvider,
-	apiKey, system, prompt string,
-	history []chatTurn,
-	imgs []VisionImage,
-	schemas []ToolSchema,
-	emit func(StreamChunk),
-) (string, bool, []domain.AgentToolCall, error) {
-	tools := make([]map[string]any, 0, len(schemas))
+// anthropicChat speaks the Anthropic Messages API with its tool_use and tool_result blocks.
+type anthropicChat struct {
+	client                   http.Client
+	baseURL, model, key, sys string
+	tools                    []map[string]any
+	messages                 []map[string]any
+}
+
+func newAnthropicChat(client http.Client, provider domain.AgentProvider, apiKey, system, prompt string, history []chatTurn, imgs []VisionImage, schemas []ToolSchema) *anthropicChat {
+	c := &anthropicChat{client: client, baseURL: provider.BaseURL, model: provider.DefaultModel, key: apiKey, sys: system}
 	for _, sc := range schemas {
-		tools = append(tools, map[string]any{
+		c.tools = append(c.tools, map[string]any{
 			"name":         sc.Name,
 			"description":  sc.Description,
 			"input_schema": sc.InputSchema,
 		})
 	}
-	messages := make([]map[string]any, 0, len(history)+1)
 	for _, h := range history {
-		messages = append(messages, map[string]any{"role": h.Role, "content": h.Content})
+		c.messages = append(c.messages, map[string]any{"role": h.Role, "content": h.Content})
 	}
-	messages = append(messages, map[string]any{"role": "user", "content": buildAnthropicUserContent(prompt, imgs)})
+	c.messages = append(c.messages, map[string]any{"role": "user", "content": buildAnthropicUserContent(prompt, imgs)})
+	return c
+}
 
-	client := http.Client{Timeout: 90 * time.Second}
-	if m.httpClient != nil {
-		client = *m.httpClient
+func (c *anthropicChat) send(ctx context.Context, closing string) (*http.Response, error) {
+	body := map[string]any{
+		"model":      c.model,
+		"max_tokens": 4096,
+		"system":     c.sys,
+		"tools":      c.tools,
+		"messages":   c.messages,
+		"stream":     true,
 	}
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	if closing != "" {
+		// Tool results may only be sent where the tools are declared, so they are, and calling them is ruled out.
+		body["tool_choice"] = map[string]any{"type": "none"}
+		body["messages"] = withWords(c.messages, "content", map[string]any{"type": "text", "text": closing})
+	}
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/messages", bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "text/event-stream, application/json")
+	req.Header.Set("anthropic-version", "2023-06-01")
+	req.Header.Set("x-api-key", c.key)
+	return c.client.Do(req)
+}
 
-	var recorded []domain.AgentToolCall
-	const maxRounds = 40
-	deadline := time.Now().Add(20 * time.Minute)
+// withWords adds a part to the last message of the person, which after a round of tools holds their results.
+func withWords(messages []map[string]any, field string, part map[string]any) []map[string]any {
+	out := slices.Clone(messages)
+	last := maps.Clone(out[len(out)-1])
+	if parts, ok := last[field].([]map[string]any); ok && last["role"] == "user" {
+		last[field] = append(slices.Clone(parts), part)
+		out[len(out)-1] = last
+		return out
+	}
+	return append(out, map[string]any{"role": "user", field: []map[string]any{part}})
+}
 
-	for round := 0; round < maxRounds; round++ {
-		if time.Now().After(deadline) {
-			break
-		}
-		if ctx.Err() != nil {
-			return "", true, recorded, ctx.Err()
-		}
-		if round > 0 {
-			emit(StreamChunk{Kind: "phase", Phase: PhaseThinking, StepID: "thinking", StepLabel: "Analyzing tool results"})
-		}
-		raw, err := json.Marshal(map[string]any{
-			"model":      provider.DefaultModel,
-			"max_tokens": 4096,
-			"system":     system,
-			"tools":      tools,
-			"messages":   messages,
-			"stream":     true,
-		})
-		if err != nil {
-			return "", false, recorded, err
-		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, provider.BaseURL+"/messages", bytes.NewReader(raw))
-		if err != nil {
-			return "", false, recorded, err
-		}
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Accept", "text/event-stream, application/json")
-		req.Header.Set("anthropic-version", "2023-06-01")
-		req.Header.Set("x-api-key", apiKey)
+type anthropicUsage struct {
+	Input      int64 `json:"input_tokens"`
+	Output     int64 `json:"output_tokens"`
+	CacheRead  int64 `json:"cache_read_input_tokens"`
+	CacheWrite int64 `json:"cache_creation_input_tokens"`
+}
 
-		resp, err := client.Do(req)
-		if err != nil {
+// anthropicCount gathers the counts of one answer, which arrive in parts and only grow.
+type anthropicCount struct{ anthropicUsage }
+
+func (n *anthropicCount) add(u *anthropicUsage) {
+	if u == nil {
+		return
+	}
+	n.Input, n.Output = max(n.Input, u.Input), max(n.Output, u.Output)
+	n.CacheRead, n.CacheWrite = max(n.CacheRead, u.CacheRead), max(n.CacheWrite, u.CacheWrite)
+}
+
+// usage counts cached tokens as part of what went in, as the other providers do.
+func (n anthropicCount) usage() domain.AgentUsage {
+	return counted(domain.AgentUsage{InputTokens: n.Input + n.CacheRead + n.CacheWrite, OutputTokens: n.Output, CachedTokens: n.CacheRead})
+}
+
+func (c *anthropicChat) read(ctx context.Context, resp *http.Response, emit func(StreamChunk)) (modelReply, error) {
+	defer resp.Body.Close()
+	var reply modelReply
+	var count anthropicCount
+	var textParts []string
+	var blocksOut []map[string]any
+	useTool := func(id, name string, input json.RawMessage) {
+		if len(input) == 0 {
+			input = json.RawMessage(`{}`)
+		}
+		reply.calls = append(reply.calls, askedTool{id: id, name: name, args: input})
+		var inObj any
+		_ = json.Unmarshal(input, &inObj)
+		if inObj == nil {
+			inObj = map[string]any{}
+		}
+		blocksOut = append(blocksOut, map[string]any{"type": "tool_use", "id": id, "name": name, "input": inObj})
+	}
+	say := func(text string) {
+		if strings.TrimSpace(text) != "" {
+			textParts = append(textParts, text)
+			blocksOut = append(blocksOut, map[string]any{"type": "text", "text": text})
+		}
+	}
+	safe := func(delta string) string {
+		if c.key != "" {
+			delta = strings.ReplaceAll(delta, c.key, "[REDACTED]")
+		}
+		return delta
+	}
+
+	if strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") {
+		type sseBlock struct {
+			Kind     string
+			ID       string
+			Name     string
+			Text     strings.Builder
+			InputBuf strings.Builder
+		}
+		blocks := map[int]*sseBlock{}
+		maxIdx := -1
+		scanner := bufio.NewScanner(io.LimitReader(resp.Body, 8<<20))
+		scanner.Buffer(make([]byte, 0, 64*1024), 1<<20)
+		for scanner.Scan() {
 			if ctx.Err() != nil {
-				return "", true, recorded, ctx.Err()
+				return reply, ctx.Err()
 			}
-			if round == 0 {
-				return "", false, nil, nil
+			line := strings.TrimSpace(scanner.Text())
+			if !strings.HasPrefix(line, "data:") {
+				continue
 			}
-			return "", true, recorded, err
-		}
-		if resp.StatusCode/100 != 2 {
-			resp.Body.Close()
-			if round == 0 {
-				return "", false, nil, nil
+			payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+			if payload == "" || payload == "[DONE]" {
+				continue
 			}
-			return "", true, recorded, errors.New("anthropic provider rejected tool-loop step")
-		}
-
-		var textParts []string
-		var toolUses []struct {
-			ID    string
-			Name  string
-			Input json.RawMessage
-		}
-		var rawAssistantBlocks []map[string]any
-		streamedText := false
-
-		if strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") {
-			type sseBlock struct {
-				Kind     string
-				ID       string
-				Name     string
-				Text     strings.Builder
-				InputBuf strings.Builder
-			}
-			blocks := map[int]*sseBlock{}
-			maxIdx := -1
-			scanner := bufio.NewScanner(io.LimitReader(resp.Body, 8<<20))
-			scanner.Buffer(make([]byte, 0, 64*1024), 1<<20)
-			for scanner.Scan() {
-				if ctx.Err() != nil {
-					resp.Body.Close()
-					return "", true, recorded, ctx.Err()
-				}
-				line := strings.TrimSpace(scanner.Text())
-				if !strings.HasPrefix(line, "data:") {
-					continue
-				}
-				payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-				if payload == "" || payload == "[DONE]" {
-					continue
-				}
-				var ev struct {
-					Type         string `json:"type"`
-					Index        int    `json:"index"`
-					ContentBlock *struct {
-						Type  string          `json:"type"`
-						Text  string          `json:"text"`
-						ID    string          `json:"id"`
-						Name  string          `json:"name"`
-						Input json.RawMessage `json:"input"`
-					} `json:"content_block"`
-					Delta *struct {
-						Type        string `json:"type"`
-						Text        string `json:"text"`
-						PartialJSON string `json:"partial_json"`
-					} `json:"delta"`
-				}
-				if json.Unmarshal([]byte(payload), &ev) != nil {
-					continue
-				}
-				switch ev.Type {
-				case "content_block_start":
-					if ev.ContentBlock == nil {
-						continue
-					}
-					blk := &sseBlock{
-						Kind: ev.ContentBlock.Type,
-						ID:   ev.ContentBlock.ID,
-						Name: ev.ContentBlock.Name,
-					}
-					if ev.ContentBlock.Text != "" {
-						delta := ev.ContentBlock.Text
-						if apiKey != "" {
-							delta = strings.ReplaceAll(delta, apiKey, "[REDACTED]")
-						}
-						blk.Text.WriteString(delta)
-						emit(StreamChunk{Kind: "text", Content: delta})
-						streamedText = true
-					}
-					if len(ev.ContentBlock.Input) > 0 && string(ev.ContentBlock.Input) != "{}" {
-						blk.InputBuf.Write(ev.ContentBlock.Input)
-					}
-					blocks[ev.Index] = blk
-					if ev.Index > maxIdx {
-						maxIdx = ev.Index
-					}
-				case "content_block_delta":
-					if ev.Delta == nil {
-						continue
-					}
-					blk := blocks[ev.Index]
-					if blk == nil {
-						blk = &sseBlock{Kind: "text"}
-						blocks[ev.Index] = blk
-						if ev.Index > maxIdx {
-							maxIdx = ev.Index
-						}
-					}
-					switch ev.Delta.Type {
-					case "text_delta":
-						if ev.Delta.Text != "" {
-							delta := ev.Delta.Text
-							if apiKey != "" {
-								delta = strings.ReplaceAll(delta, apiKey, "[REDACTED]")
-							}
-							blk.Text.WriteString(delta)
-							emit(StreamChunk{Kind: "text", Content: delta})
-							streamedText = true
-						}
-					case "input_json_delta":
-						blk.InputBuf.WriteString(ev.Delta.PartialJSON)
-					}
-				}
-			}
-			resp.Body.Close()
-			for i := 0; i <= maxIdx; i++ {
-				blk := blocks[i]
-				if blk == nil {
-					continue
-				}
-				switch blk.Kind {
-				case "text":
-					txt := blk.Text.String()
-					if strings.TrimSpace(txt) != "" {
-						textParts = append(textParts, txt)
-						rawAssistantBlocks = append(rawAssistantBlocks, map[string]any{"type": "text", "text": txt})
-					}
-				case "tool_use":
-					rawIn := strings.TrimSpace(blk.InputBuf.String())
-					if rawIn == "" {
-						rawIn = "{}"
-					}
-					in := json.RawMessage(rawIn)
-					toolUses = append(toolUses, struct {
-						ID    string
-						Name  string
-						Input json.RawMessage
-					}{ID: blk.ID, Name: blk.Name, Input: in})
-					var inObj any
-					_ = json.Unmarshal(in, &inObj)
-					if inObj == nil {
-						inObj = map[string]any{}
-					}
-					rawAssistantBlocks = append(rawAssistantBlocks, map[string]any{
-						"type": "tool_use", "id": blk.ID, "name": blk.Name, "input": inObj,
-					})
-				}
-			}
-		} else {
-			bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-			resp.Body.Close()
-
-			var parsed struct {
-				Content []struct {
+			var ev struct {
+				Type    string `json:"type"`
+				Index   int    `json:"index"`
+				Message *struct {
+					Usage *anthropicUsage `json:"usage"`
+				} `json:"message"`
+				Usage        *anthropicUsage `json:"usage"`
+				ContentBlock *struct {
 					Type  string          `json:"type"`
 					Text  string          `json:"text"`
 					ID    string          `json:"id"`
 					Name  string          `json:"name"`
 					Input json.RawMessage `json:"input"`
-				} `json:"content"`
+				} `json:"content_block"`
+				Delta *struct {
+					Type        string `json:"type"`
+					Text        string `json:"text"`
+					PartialJSON string `json:"partial_json"`
+				} `json:"delta"`
 			}
-			if err := json.Unmarshal(bodyBytes, &parsed); err != nil {
-				if round == 0 {
-					return "", false, nil, nil
+			if json.Unmarshal([]byte(payload), &ev) != nil {
+				continue
+			}
+			if ev.Message != nil {
+				count.add(ev.Message.Usage)
+			}
+			count.add(ev.Usage)
+			switch ev.Type {
+			case "content_block_start":
+				if ev.ContentBlock == nil {
+					continue
 				}
-				return "", true, recorded, errors.New("invalid anthropic tool response")
-			}
-
-			rawAssistantBlocks = make([]map[string]any, 0, len(parsed.Content))
-			for _, blk := range parsed.Content {
-				switch blk.Type {
-				case "text":
-					if strings.TrimSpace(blk.Text) != "" {
-						textParts = append(textParts, blk.Text)
-						rawAssistantBlocks = append(rawAssistantBlocks, map[string]any{"type": "text", "text": blk.Text})
+				blk := &sseBlock{
+					Kind: ev.ContentBlock.Type,
+					ID:   ev.ContentBlock.ID,
+					Name: ev.ContentBlock.Name,
+				}
+				if ev.ContentBlock.Text != "" {
+					delta := safe(ev.ContentBlock.Text)
+					blk.Text.WriteString(delta)
+					emit(StreamChunk{Kind: "text", Content: delta})
+					reply.streamed = true
+				}
+				if len(ev.ContentBlock.Input) > 0 && string(ev.ContentBlock.Input) != "{}" {
+					blk.InputBuf.Write(ev.ContentBlock.Input)
+				}
+				blocks[ev.Index] = blk
+				maxIdx = max(maxIdx, ev.Index)
+			case "content_block_delta":
+				if ev.Delta == nil {
+					continue
+				}
+				blk := blocks[ev.Index]
+				if blk == nil {
+					blk = &sseBlock{Kind: "text"}
+					blocks[ev.Index] = blk
+					maxIdx = max(maxIdx, ev.Index)
+				}
+				switch ev.Delta.Type {
+				case "text_delta":
+					if ev.Delta.Text != "" {
+						delta := safe(ev.Delta.Text)
+						blk.Text.WriteString(delta)
+						emit(StreamChunk{Kind: "text", Content: delta})
+						reply.streamed = true
 					}
-				case "tool_use":
-					in := blk.Input
-					if len(in) == 0 {
-						in = json.RawMessage(`{}`)
-					}
-					toolUses = append(toolUses, struct {
-						ID    string
-						Name  string
-						Input json.RawMessage
-					}{ID: blk.ID, Name: blk.Name, Input: in})
-					var inObj any
-					_ = json.Unmarshal(in, &inObj)
-					if inObj == nil {
-						inObj = map[string]any{}
-					}
-					rawAssistantBlocks = append(rawAssistantBlocks, map[string]any{
-						"type": "tool_use", "id": blk.ID, "name": blk.Name, "input": inObj,
-					})
+				case "input_json_delta":
+					blk.InputBuf.WriteString(ev.Delta.PartialJSON)
 				}
 			}
 		}
-
-		if len(toolUses) == 0 {
-			reply := strings.TrimSpace(strings.Join(textParts, "\n"))
-			if apiKey != "" {
-				reply = strings.ReplaceAll(reply, apiKey, "[REDACTED]")
+		for i := 0; i <= maxIdx; i++ {
+			blk := blocks[i]
+			if blk == nil {
+				continue
 			}
-			if reply == "" {
-				return "", true, recorded, errors.New("empty anthropic tool-loop reply")
+			switch blk.Kind {
+			case "text":
+				say(blk.Text.String())
+			case "tool_use":
+				useTool(blk.ID, blk.Name, json.RawMessage(strings.TrimSpace(blk.InputBuf.String())))
 			}
-			if !streamedText {
-				emit(StreamChunk{Kind: "text", Content: reply})
-			}
-			return reply, true, recorded, nil
 		}
-
-		messages = append(messages, map[string]any{"role": "assistant", "content": rawAssistantBlocks})
-		toolResults := make([]map[string]any, 0, len(toolUses))
-		for _, tu := range toolUses {
-			out, rec := m.invokeAndTraceTool(ctx, tu.Name, tu.Input, emit)
-			recorded = append(recorded, rec)
-			if len(out) > 6000 {
-				out = out[:6000] + "\n...[truncated]"
-			}
-			toolResults = append(toolResults, map[string]any{
-				"type":        "tool_result",
-				"tool_use_id": tu.ID,
-				"content":     out,
-				"is_error":    rec.Status == "error",
-			})
+	} else {
+		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		var parsed struct {
+			Content []struct {
+				Type  string          `json:"type"`
+				Text  string          `json:"text"`
+				ID    string          `json:"id"`
+				Name  string          `json:"name"`
+				Input json.RawMessage `json:"input"`
+			} `json:"content"`
+			Usage *anthropicUsage `json:"usage"`
 		}
-		messages = append(messages, map[string]any{"role": "user", "content": toolResults})
+		if err := json.Unmarshal(bodyBytes, &parsed); err != nil {
+			return reply, errors.New("invalid anthropic tool response")
+		}
+		count.add(parsed.Usage)
+		for _, blk := range parsed.Content {
+			switch blk.Type {
+			case "text":
+				say(blk.Text)
+			case "tool_use":
+				useTool(blk.ID, blk.Name, blk.Input)
+			}
+		}
 	}
-
-	fallback := toolLimitSummary(system)
-	emit(StreamChunk{Kind: "text", Content: fallback})
-	return fallback, true, recorded, nil
+	reply.text, reply.turn, reply.usage = strings.Join(textParts, "\n"), blocksOut, count.usage()
+	return reply, nil
 }
 
-// runGeminiToolLoop executes Google Gemini API native functionDeclarations / functionCall loops.
-func (m *Manager) runGeminiToolLoop(
-	ctx context.Context,
-	provider domain.AgentProvider,
-	apiKey, system, prompt string,
-	history []chatTurn,
-	imgs []VisionImage,
-	schemas []ToolSchema,
-	emit func(StreamChunk),
-) (string, bool, []domain.AgentToolCall, error) {
-	if strings.ContainsAny(provider.DefaultModel, "/\\?#") {
-		return "", false, nil, nil
+func (c *anthropicChat) add(reply modelReply, results []toolResult) {
+	c.messages = append(c.messages, map[string]any{"role": "assistant", "content": reply.turn})
+	out := make([]map[string]any, 0, len(results))
+	for i, r := range results {
+		out = append(out, map[string]any{
+			"type":        "tool_result",
+			"tool_use_id": reply.calls[i].id,
+			"content":     shortened(r.out),
+			"is_error":    r.rec.Status == "error",
+		})
 	}
-	decls := make([]map[string]any, 0, len(schemas))
+	c.messages = append(c.messages, map[string]any{"role": "user", "content": out})
+}
+
+// geminiChat speaks the Google Gemini API with its functionDeclarations and functionCall parts.
+type geminiChat struct {
+	client                   http.Client
+	baseURL, model, key, sys string
+	decls                    []map[string]any
+	contents                 []map[string]any
+	whole                    bool // the server has no streaming endpoint
+}
+
+func newGeminiChat(client http.Client, provider domain.AgentProvider, apiKey, system, prompt string, history []chatTurn, imgs []VisionImage, schemas []ToolSchema) *geminiChat {
+	c := &geminiChat{client: client, baseURL: provider.BaseURL, model: provider.DefaultModel, key: apiKey, sys: system}
 	for _, sc := range schemas {
-		decls = append(decls, map[string]any{
+		c.decls = append(c.decls, map[string]any{
 			"name":        sc.Name,
 			"description": sc.Description,
 			"parameters":  sc.InputSchema,
 		})
 	}
-	contents := make([]map[string]any, 0, len(history)+1)
 	for _, h := range history {
 		role := "user"
 		if h.Role == "assistant" {
 			role = "model"
 		}
-		contents = append(contents, map[string]any{
+		c.contents = append(c.contents, map[string]any{
 			"role":  role,
 			"parts": []map[string]any{{"text": h.Content}},
 		})
 	}
-	contents = append(contents, map[string]any{
-		"role":  "user",
-		"parts": buildGeminiUserParts(prompt, imgs),
-	})
+	c.contents = append(c.contents, map[string]any{"role": "user", "parts": buildGeminiUserParts(prompt, imgs)})
+	return c
+}
 
-	client := http.Client{Timeout: 90 * time.Second}
-	if m.httpClient != nil {
-		client = *m.httpClient
+func (c *geminiChat) send(ctx context.Context, closing string) (*http.Response, error) {
+	body := map[string]any{
+		"systemInstruction": map[string]any{"parts": []map[string]any{{"text": c.sys}}},
+		"tools":             []map[string]any{{"functionDeclarations": c.decls}},
+		"contents":          c.contents,
 	}
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	streamEndpoint := provider.BaseURL + "/models/" + url.PathEscape(provider.DefaultModel) + ":streamGenerateContent?alt=sse"
-	fallbackEndpoint := provider.BaseURL + "/models/" + url.PathEscape(provider.DefaultModel) + ":generateContent"
-
-	var recorded []domain.AgentToolCall
-	const maxRounds = 40
-	deadline := time.Now().Add(20 * time.Minute)
-	useFallbackEndpoint := false
-
-	for round := 0; round < maxRounds; round++ {
-		if time.Now().After(deadline) {
-			break
-		}
-		if ctx.Err() != nil {
-			return "", true, recorded, ctx.Err()
-		}
-		if round > 0 {
-			emit(StreamChunk{Kind: "phase", Phase: PhaseThinking, StepID: "thinking", StepLabel: "Analyzing tool results"})
-		}
-		raw, err := json.Marshal(map[string]any{
-			"systemInstruction": map[string]any{"parts": []map[string]any{{"text": system}}},
-			"tools":             []map[string]any{{"functionDeclarations": decls}},
-			"contents":          contents,
-		})
+	if closing != "" {
+		body["toolConfig"] = map[string]any{"functionCallingConfig": map[string]any{"mode": "NONE"}}
+		body["contents"] = withWords(c.contents, "parts", map[string]any{"text": closing})
+	}
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	post := func(method string) (*http.Response, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/models/"+url.PathEscape(c.model)+method, bytes.NewReader(raw))
 		if err != nil {
-			return "", false, recorded, err
-		}
-		targetURL := streamEndpoint
-		if useFallbackEndpoint {
-			targetURL = fallbackEndpoint
-		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(raw))
-		if err != nil {
-			return "", false, recorded, err
+			return nil, err
 		}
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Accept", "text/event-stream, application/json")
-		req.Header.Set("x-goog-api-key", apiKey)
+		req.Header.Set("x-goog-api-key", c.key)
+		return c.client.Do(req)
+	}
+	if !c.whole {
+		resp, err := post(":streamGenerateContent?alt=sse")
+		// A custom proxy may not have the streaming method; ask the plain one from then on.
+		if err != nil || resp.StatusCode != http.StatusNotFound && resp.StatusCode != http.StatusMethodNotAllowed {
+			return resp, err
+		}
+		resp.Body.Close()
+		c.whole = true
+	}
+	return post(":generateContent")
+}
 
-		resp, err := client.Do(req)
-		if err != nil {
-			if ctx.Err() != nil {
-				return "", true, recorded, ctx.Err()
-			}
-			if round == 0 {
-				return "", false, nil, nil
-			}
-			return "", true, recorded, err
-		}
-		// If a custom proxy does not expose :streamGenerateContent, retry seamlessly on :generateContent.
-		if !useFallbackEndpoint && (resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusMethodNotAllowed) {
-			resp.Body.Close()
-			useFallbackEndpoint = true
-			req2, err2 := http.NewRequestWithContext(ctx, http.MethodPost, fallbackEndpoint, bytes.NewReader(raw))
-			if err2 != nil {
-				return "", false, recorded, err2
-			}
-			req2.Header.Set("Content-Type", "application/json")
-			req2.Header.Set("x-goog-api-key", apiKey)
-			resp, err = client.Do(req2)
-			if err != nil {
-				if round == 0 {
-					return "", false, nil, nil
-				}
-				return "", true, recorded, err
-			}
-		}
-		if resp.StatusCode/100 != 2 {
-			resp.Body.Close()
-			if round == 0 {
-				return "", false, nil, nil
-			}
-			return "", true, recorded, errors.New("gemini provider rejected tool-loop step")
-		}
+type geminiChunk struct {
+	Candidates []struct {
+		Content struct {
+			Parts []struct {
+				Text         string `json:"text"`
+				FunctionCall *struct {
+					Name string         `json:"name"`
+					Args map[string]any `json:"args"`
+				} `json:"functionCall"`
+			} `json:"parts"`
+		} `json:"content"`
+	} `json:"candidates"`
+	Usage *struct {
+		Prompt     int64 `json:"promptTokenCount"`
+		Candidates int64 `json:"candidatesTokenCount"`
+		Thoughts   int64 `json:"thoughtsTokenCount"`
+		Cached     int64 `json:"cachedContentTokenCount"`
+	} `json:"usageMetadata"`
+}
 
-		type geminiChunk struct {
-			Candidates []struct {
-				Content struct {
-					Parts []struct {
-						Text         string `json:"text"`
-						FunctionCall *struct {
-							Name string         `json:"name"`
-							Args map[string]any `json:"args"`
-						} `json:"functionCall"`
-					} `json:"parts"`
-				} `json:"content"`
-			} `json:"candidates"`
+func (c *geminiChat) read(ctx context.Context, resp *http.Response, emit func(StreamChunk)) (modelReply, error) {
+	defer resp.Body.Close()
+	var reply modelReply
+	var textParts []string
+	var modelParts []map[string]any
+	collect := func(ch *geminiChunk, stream bool) {
+		if u := ch.Usage; u != nil { // every chunk has the counts so far
+			reply.usage = counted(domain.AgentUsage{InputTokens: u.Prompt, OutputTokens: u.Candidates + u.Thoughts, CachedTokens: u.Cached})
 		}
-
-		var textParts []string
-		var modelParts []map[string]any
-		var fnCalls []struct {
-			Name string
-			Args map[string]any
+		if len(ch.Candidates) == 0 {
+			return
 		}
-		streamedText := false
-		collectChunk := func(ch *geminiChunk, stream bool) {
-			if len(ch.Candidates) == 0 {
-				return
-			}
-			for _, pt := range ch.Candidates[0].Content.Parts {
-				if pt.FunctionCall != nil && strings.TrimSpace(pt.FunctionCall.Name) != "" {
-					args := pt.FunctionCall.Args
-					if args == nil {
-						args = map[string]any{}
-					}
-					fnCalls = append(fnCalls, struct {
-						Name string
-						Args map[string]any
-					}{Name: pt.FunctionCall.Name, Args: args})
-					modelParts = append(modelParts, map[string]any{
-						"functionCall": map[string]any{"name": pt.FunctionCall.Name, "args": args},
-					})
-				} else if pt.Text != "" {
-					delta := pt.Text
-					if apiKey != "" {
-						delta = strings.ReplaceAll(delta, apiKey, "[REDACTED]")
-					}
-					textParts = append(textParts, delta)
-					modelParts = append(modelParts, map[string]any{"text": delta})
-					if stream {
-						emit(StreamChunk{Kind: "text", Content: delta})
-						streamedText = true
-					}
+		for _, pt := range ch.Candidates[0].Content.Parts {
+			if pt.FunctionCall != nil && strings.TrimSpace(pt.FunctionCall.Name) != "" {
+				args := pt.FunctionCall.Args
+				if args == nil {
+					args = map[string]any{}
+				}
+				raw, _ := json.Marshal(args)
+				reply.calls = append(reply.calls, askedTool{name: pt.FunctionCall.Name, args: raw})
+				modelParts = append(modelParts, map[string]any{
+					"functionCall": map[string]any{"name": pt.FunctionCall.Name, "args": args},
+				})
+			} else if pt.Text != "" {
+				delta := pt.Text
+				if c.key != "" {
+					delta = strings.ReplaceAll(delta, c.key, "[REDACTED]")
+				}
+				textParts = append(textParts, delta)
+				modelParts = append(modelParts, map[string]any{"text": delta})
+				if stream {
+					emit(StreamChunk{Kind: "text", Content: delta})
+					reply.streamed = true
 				}
 			}
 		}
-
-		if strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") {
-			scanner := bufio.NewScanner(io.LimitReader(resp.Body, 8<<20))
-			scanner.Buffer(make([]byte, 0, 64*1024), 1<<20)
-			for scanner.Scan() {
-				if ctx.Err() != nil {
-					resp.Body.Close()
-					return "", true, recorded, ctx.Err()
-				}
-				line := strings.TrimSpace(scanner.Text())
-				if !strings.HasPrefix(line, "data:") {
-					continue
-				}
-				payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-				if payload == "" || payload == "[DONE]" {
-					continue
-				}
-				var ch geminiChunk
-				if json.Unmarshal([]byte(payload), &ch) == nil {
-					collectChunk(&ch, true)
-				}
-			}
-			resp.Body.Close()
-		} else {
-			bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-			resp.Body.Close()
-			var parsed geminiChunk
-			if err := json.Unmarshal(bodyBytes, &parsed); err != nil || len(parsed.Candidates) == 0 {
-				if round == 0 {
-					return "", false, nil, nil
-				}
-				return "", true, recorded, errors.New("invalid gemini tool response")
-			}
-			collectChunk(&parsed, false)
-		}
-
-		if len(fnCalls) == 0 {
-			reply := strings.TrimSpace(strings.Join(textParts, ""))
-			if apiKey != "" {
-				reply = strings.ReplaceAll(reply, apiKey, "[REDACTED]")
-			}
-			if reply == "" {
-				return "", true, recorded, errors.New("empty gemini tool-loop reply")
-			}
-			if !streamedText {
-				emit(StreamChunk{Kind: "text", Content: reply})
-			}
-			return reply, true, recorded, nil
-		}
-
-		contents = append(contents, map[string]any{"role": "model", "parts": modelParts})
-		respParts := make([]map[string]any, 0, len(fnCalls))
-		for _, fc := range fnCalls {
-			rawArgs, _ := json.Marshal(fc.Args)
-			out, rec := m.invokeAndTraceTool(ctx, fc.Name, rawArgs, emit)
-			recorded = append(recorded, rec)
-			var parsedOut any
-			if json.Unmarshal([]byte(out), &parsedOut) != nil {
-				parsedOut = map[string]any{"output": truncateRunes(out, 5000)}
-			}
-			respObj, ok := parsedOut.(map[string]any)
-			if !ok {
-				respObj = map[string]any{"result": parsedOut}
-			}
-			respParts = append(respParts, map[string]any{
-				"functionResponse": map[string]any{
-					"name":     fc.Name,
-					"response": respObj,
-				},
-			})
-		}
-		contents = append(contents, map[string]any{"role": "user", "parts": respParts})
 	}
 
-	fallback := toolLimitSummary(system)
-	emit(StreamChunk{Kind: "text", Content: fallback})
-	return fallback, true, recorded, nil
+	if strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") {
+		scanner := bufio.NewScanner(io.LimitReader(resp.Body, 8<<20))
+		scanner.Buffer(make([]byte, 0, 64*1024), 1<<20)
+		for scanner.Scan() {
+			if ctx.Err() != nil {
+				return reply, ctx.Err()
+			}
+			line := strings.TrimSpace(scanner.Text())
+			if !strings.HasPrefix(line, "data:") {
+				continue
+			}
+			payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+			if payload == "" || payload == "[DONE]" {
+				continue
+			}
+			var ch geminiChunk
+			if json.Unmarshal([]byte(payload), &ch) == nil {
+				collect(&ch, true)
+			}
+		}
+	} else {
+		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		var parsed geminiChunk
+		if err := json.Unmarshal(bodyBytes, &parsed); err != nil || len(parsed.Candidates) == 0 {
+			return reply, errors.New("invalid gemini tool response")
+		}
+		collect(&parsed, false)
+	}
+	reply.text, reply.turn = strings.Join(textParts, ""), modelParts
+	return reply, nil
+}
+
+func (c *geminiChat) add(reply modelReply, results []toolResult) {
+	c.contents = append(c.contents, map[string]any{"role": "model", "parts": reply.turn})
+	parts := make([]map[string]any, 0, len(results))
+	for i, r := range results {
+		var parsedOut any
+		if json.Unmarshal([]byte(r.out), &parsedOut) != nil {
+			parsedOut = map[string]any{"output": truncateRunes(r.out, 5000)}
+		}
+		respObj, ok := parsedOut.(map[string]any)
+		if !ok {
+			respObj = map[string]any{"result": parsedOut}
+		}
+		parts = append(parts, map[string]any{
+			"functionResponse": map[string]any{
+				"name":     reply.calls[i].name,
+				"response": respObj,
+			},
+		})
+	}
+	c.contents = append(c.contents, map[string]any{"role": "user", "parts": parts})
 }

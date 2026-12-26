@@ -1,11 +1,13 @@
 package acp
 
 import (
+	"context"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/yeisme/weft/internal/domain"
+	"github.com/yeisme/weft/internal/vault/store"
 )
 
 // progressEvery is the most often the stored row of a running turn is written.
@@ -22,7 +24,7 @@ type turnRecorder struct {
 }
 
 // recordTurn starts writing: at once after the first change, then at most every progressEvery.
-func recordTurn(write func()) *turnRecorder {
+func recordTurn(write func(*turnRecorder)) *turnRecorder {
 	r := &turnRecorder{changed: make(chan struct{}, 1), quit: make(chan struct{}), done: make(chan struct{})}
 	go func() {
 		defer close(r.done)
@@ -32,7 +34,7 @@ func recordTurn(write func()) *turnRecorder {
 				return
 			case <-r.changed:
 			}
-			write()
+			write(r)
 			select {
 			case <-r.quit:
 				return
@@ -74,4 +76,15 @@ func (r *turnRecorder) sofar() (string, domain.AgentUsage) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.text.String(), r.usage
+}
+
+// saveProgress writes what a running turn has done, so that a crash does not lose it.
+func (m *Manager) saveProgress(sessionID, runID string, rec *turnRecorder) {
+	snap := m.runSnapshot(sessionID, runID)
+	text, usage := rec.sofar()
+	// The end of the turn writes all of this again, so a write that fails here loses nothing.
+	_ = m.store.SaveTurnProgress(context.Background(), store.AgentTurn{
+		RunID: runID, Phase: snap.Phase, Steps: publicCopy(snap.Steps), Artifacts: publicCopy(snap.Artifacts),
+		Response: domain.RedactSensitiveText(text), Usage: usage,
+	})
 }

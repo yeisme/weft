@@ -86,19 +86,18 @@ func RunHeadlessCLI(ctx context.Context, cfg HeadlessConfig, prompt string, onCh
 	}()
 
 	var collected strings.Builder
+	var tools headlessTools
 	answered := false // text of the answer itself has arrived
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 64*1024), 2*1024*1024)
 	for sc.Scan() {
 		line := sc.Text()
-		if usage, ok := cliUsage([]byte(line)); ok {
-			if onChunk != nil {
-				onChunk(StreamChunk{Kind: "status", Metadata: map[string]any{"usage": usage}})
+		if onChunk != nil {
+			if usage, ok := cliUsage([]byte(line)); ok {
+				reportUsage(onChunk, usage)
 			}
-		}
-		for _, toolChunk := range headlessToolChunks(line) {
-			if onChunk != nil {
-				onChunk(toolChunk)
+			for _, step := range tools.chunks(line) {
+				onChunk(step)
 			}
 		}
 		chunk, ok := ParseHeadlessLine(line)
@@ -151,54 +150,6 @@ func RunHeadlessCLI(ctx context.Context, cfg HeadlessConfig, prompt string, onCh
 		return strings.TrimSpace(collected.String()), fmt.Errorf("headless cli exited with error: %s", msg)
 	}
 	return strings.TrimSpace(collected.String()), nil
-}
-
-func headlessToolChunks(line string) []StreamChunk {
-	var obj map[string]any
-	if json.Unmarshal([]byte(strings.TrimSpace(line)), &obj) != nil {
-		return nil
-	}
-	typ, _ := obj["type"].(string)
-	var out []StreamChunk
-	add := func(kind, name, args, result string) {
-		out = append(out, StreamChunk{Kind: kind, ToolName: name, ArgsSummary: domain.RedactSensitiveText(truncateRunes(args, 240)), ResultPreview: domain.RedactSensitiveText(truncateRunes(result, 360)), Content: domain.RedactSensitiveText(truncateRunes(result, 360)), Status: "ok"})
-	}
-	if typ == "assistant" {
-		if msg, ok := obj["message"].(map[string]any); ok {
-			if blocks, ok := msg["content"].([]any); ok {
-				for _, raw := range blocks {
-					if block, ok := raw.(map[string]any); ok && block["type"] == "tool_use" {
-						name, _ := block["name"].(string)
-						args, _ := json.Marshal(block["input"])
-						add("tool_start", name, string(args), "")
-					}
-				}
-			}
-		}
-	}
-	if typ == "item.started" || typ == "item.completed" || typ == "item.updated" {
-		if item, ok := obj["item"].(map[string]any); ok {
-			kind, _ := item["type"].(string)
-			switch kind {
-			case "command_execution", "web_search", "mcp_tool_call", "file_change":
-				name := kind
-				if n, _ := item["name"].(string); n != "" {
-					name = n
-				}
-				args, _ := json.Marshal(item["command"])
-				result := extractAnyText(item["aggregated_output"])
-				if result == "" {
-					result = extractAnyText(item["output"])
-				}
-				if typ == "item.completed" || typ == "item.updated" {
-					add("tool", name, string(args), result)
-				} else {
-					add("tool_start", name, string(args), "")
-				}
-			}
-		}
-	}
-	return out
 }
 
 // paragraph starts text as a new paragraph after before, with one blank line between them.
