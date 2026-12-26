@@ -273,6 +273,12 @@ function setupM14FetchMock(calls: RecordedCall[], failHydration = false) {
         headers: { 'Content-Type': 'application/json' },
       })
     }
+    if (url === '/api/v1/research/settings') {
+      return new Response(
+        JSON.stringify({ auto: false, agent_id: '', provider_id: '', model: '', limits: { max_pages: 10, max_searches: 2, max_minutes: 5 }, choices: [] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+    }
     if (url.startsWith('/api/v1/topics')) {
       return new Response(JSON.stringify({ items: MOCK_TOPICS }), {
         status: 200,

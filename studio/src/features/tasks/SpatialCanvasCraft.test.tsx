@@ -10,6 +10,7 @@ import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
 import { useUndoStore, type UndoEntryInput } from '../../state/undoStore'
+import { mount, resetAgent, Sheet } from '../ai/layer/agentTestKit'
 import { CanvasBoardSelector, resolveCanvasBoardMeta } from './CanvasBoardSelector'
 import { CanvasJsonPreview } from './CanvasJsonPreview'
 import { CANVAS_ENTITY_MIME } from './canvasEntityPayload'
@@ -158,6 +159,9 @@ function setupFetch(calls: RecordedCall[], board: BoardState = { nodes: [...BOAR
       )
     }
     if (url.startsWith('/api/v1/topics')) return json({ items: [] })
+    if (url === '/api/v1/research/settings') {
+      return json({ auto: false, agent_id: '', provider_id: '', model: '', limits: { max_pages: 10, max_searches: 2, max_minutes: 5 }, choices: [] })
+    }
     return json({ items: [], digests: [] })
   })
 }
@@ -646,10 +650,33 @@ describe('M24 Canvas Pro rich rendering, mentions, entity drag & project binding
     })
   })
 
-  it('supports dragging entity payload (application/x-weft-entity) and sending card to Right Drawer Agent', async () => {
+  it('lets a card be dragged out, or sent to the Agent, which opens holding what it says and sends nothing', async () => {
     const calls: RecordedCall[] = []
     setupFetch(calls)
-    renderCanvas()
+    resetAgent()
+    setStudioLocale('zh-CN')
+    mount(
+      <>
+        <SpatialCanvas
+          boardId="default"
+          boardTitle="Main Spatial Canvas"
+          tasks={[]}
+          topics={[]}
+          assets={[]}
+          digests={[]}
+          readOnly={false}
+          runningTaskId={null}
+          onToggleTaskDone={vi.fn()}
+          onRunAgent={vi.fn()}
+          onOpenTask={vi.fn()}
+          onOpenAsset={vi.fn()}
+          onOpenTopic={vi.fn()}
+          onExportedProject={vi.fn()}
+        />
+        <Sheet />
+      </>,
+      { route: '/tasks' },
+    )
 
     await waitFor(() => {
       expect(screen.getByTestId('canvas-node-n_child')).toBeInTheDocument()
@@ -667,10 +694,14 @@ describe('M24 Canvas Pro rich rendering, mentions, entity drag & project binding
       expect.stringContaining('"sectionMarkdown":"## Child note\\n\\ninside the frame"'),
     )
 
+    expect(screen.getByTestId('agent-layer')).toHaveAttribute('data-view', 'box')
     fireEvent.click(screen.getByTestId('canvas-node-send-agent-n_child'))
-    expect(useUIStore.getState().inspectorTab).toBe('ai')
-    expect(useUIStore.getState().rightDrawerPeeking || useUIStore.getState().inspectorOpen).toBe(true)
-    expect(useUIStore.getState().agentContextPrompt).toContain('inside the frame')
+    await waitFor(() => expect(screen.getByTestId('agent-layer')).toHaveAttribute('data-view', 'thread'))
+    await waitFor(() =>
+      expect((screen.getByTestId('floating-agent-input') as HTMLTextAreaElement).value).toContain('inside the frame'),
+    )
+    // Waiting in the box for the person to send it.
+    expect(calls.filter((c) => c.url.startsWith('/api/v1/agent/'))).toHaveLength(0)
   })
 
   it('renders project:<id> boards in CanvasBoardSelector and quick-jump pill in TasksPage', async () => {

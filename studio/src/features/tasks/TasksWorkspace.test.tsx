@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StudioRoutes } from '../../app/AppRoutes'
@@ -272,6 +272,12 @@ describe('TasksPage (/tasks) — Infinite Spatial Canvas & Compact Checklist', (
           headers: { 'Content-Type': 'application/json' },
         })
       }
+      if (url === '/api/v1/research/settings') {
+        return new Response(
+          JSON.stringify({ auto: false, agent_id: '', provider_id: '', model: '', limits: { max_pages: 10, max_searches: 2, max_minutes: 5 }, choices: [] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
       if (url.startsWith('/api/v1/topics')) {
         return new Response(JSON.stringify({ items: MOCK_TOPICS }), {
           status: 200,
@@ -363,7 +369,7 @@ describe('TasksPage (/tasks) — Infinite Spatial Canvas & Compact Checklist', (
       },
     }]))
     expect(useUIStore.getState().activeSessionId).toBe('ses_agent_task_2')
-    expect(useUIStore.getState().inspectorTab).toBe('ai')
+    await waitFor(() => expect(screen.getByTestId('agent-layer')).toHaveAttribute('data-view', 'thread'))
 
     // Right-click blank canvas -> ContextMenu -> create Sticky Note
     fireEvent.contextMenu(screen.getByTestId('spatial-canvas'), { clientX: 300, clientY: 220 })
@@ -419,9 +425,11 @@ describe('TasksPage (/tasks) — Infinite Spatial Canvas & Compact Checklist', (
     expect(screen.queryByTestId('task-row-tsk_3')).not.toBeInTheDocument()
   })
 
-  it('opens TaskDetailModal via /tasks?task=<id> deep link with blueprint jump button', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+  it('shows a task from its address in the side panel, with its blueprint and @ names, and Run with Agent only asks first', async () => {
+    const sent: string[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input)
+      if ((init?.method || 'GET') !== 'GET') sent.push(url)
       if (url.startsWith('/api/v1/auth/status')) {
         return new Response(
           JSON.stringify({ auth_required: false, authenticated: true, readonly_mode: false }),
@@ -439,6 +447,12 @@ describe('TasksPage (/tasks) — Infinite Spatial Canvas & Compact Checklist', (
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         })
+      }
+      if (url === '/api/v1/research/settings') {
+        return new Response(
+          JSON.stringify({ auto: false, agent_id: '', provider_id: '', model: '', limits: { max_pages: 10, max_searches: 2, max_minutes: 5 }, choices: [] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
       }
       if (url.startsWith('/api/v1/topics')) {
         return new Response(JSON.stringify({ items: MOCK_TOPICS }), {
@@ -462,7 +476,7 @@ describe('TasksPage (/tasks) — Infinite Spatial Canvas & Compact Checklist', (
     )
 
     await waitFor(() => {
-      expect(screen.getByTestId('task-detail-form')).toBeInTheDocument()
+      expect(within(screen.getByTestId('task-detail-panel')).getByTestId('task-detail-form')).toBeInTheDocument()
       expect(screen.getByTestId('task-title-input')).toHaveValue('完成双语展示页验收')
       expect(screen.getByTestId('task-open-project-btn')).toBeInTheDocument()
     })
@@ -479,10 +493,13 @@ describe('TasksPage (/tasks) — Infinite Spatial Canvas & Compact Checklist', (
     fireEvent.click(screen.getByTestId('mention-option-topic-top_swiss'))
     expect(descInput.value).toContain('@[瑞士暖纸设计体系](weft://topic/top_swiss)')
     fireEvent.click(screen.getByTestId('task-modal-run-agent-btn'))
-    expect(screen.queryByTestId('task-detail-form')).toBeNull()
-    expect(await screen.findByTestId('dispatch-prompt')).toHaveFocus()
-    expect(useUIStore.getState().stagedDispatch).toMatchObject({
-      taskId: 'tsk_1', topicName: '瑞士暖纸设计体系', moduleName: '栅格与令牌规范',
-    })
+    const bar = await screen.findByTestId('dispatch-confirm-bar')
+    expect(bar).toHaveTextContent('完成双语展示页验收')
+    expect(bar).toHaveTextContent('瑞士暖纸设计体系')
+    expect(bar).toHaveTextContent('栅格与令牌规范')
+    expect(within(bar).getByTestId('dispatch-prompt')).toHaveFocus()
+    // Nothing has run yet, and the task stays where it was.
+    expect(sent.filter((url) => url.endsWith(':run-agent'))).toHaveLength(0)
+    expect(screen.getByTestId('task-detail-panel')).toBeInTheDocument()
   })
 })
