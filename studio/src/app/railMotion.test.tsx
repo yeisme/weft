@@ -1,12 +1,16 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
-import { LeftRailGroups } from './LeftRailGroups'
-import { LeftRailNavRow } from './LeftRailNavRow'
+import { daemon, folder, renderAt, testClient } from '../test/library'
+import { LeftRail } from './LeftRail'
 import { MobileBottomNav } from './MobileBottomNav'
+import { RailRow } from './rail/RailRow'
 import { useRailIndicator } from './useRailIndicator'
 
 afterEach(() => {
+  cleanup()
+  localStorage.clear()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -19,7 +23,7 @@ function Rail({ current }: { current: 'tile' | 'row' | null }) {
       <div><a aria-current={current === 'tile' ? 'page' : undefined}>All</a></div>
       <div>
         {current && (
-          <LeftRailNavRow active={current === 'row'} label="Tags" icon={null} onClick={() => {}} />
+          <RailRow active={current === 'row'} label="Tags" icon={null} onClick={() => {}} />
         )}
       </div>
     </nav>
@@ -53,11 +57,12 @@ it('tracks content offsets across groups, resize and collapse, independently of 
 })
 
 it('centers the mobile marker on the last selected link after rapid switches', async () => {
+  daemon()
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(68)
   vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
     return this.getAttribute('href') === '/sync' ? 280 : 0
   })
-  render(<MemoryRouter initialEntries={['/library']}><MobileBottomNav /></MemoryRouter>)
+  render(<QueryClientProvider client={testClient()}><MemoryRouter initialEntries={['/library']}><MobileBottomNav /></MemoryRouter></QueryClientProvider>)
   const marker = screen.getByTestId('mobile-bottom-nav').querySelector<HTMLElement>('.weft-mobile-indicator')!
   expect(marker.style.transform).toContain('34px')
   const links = screen.getAllByRole('link')
@@ -68,51 +73,26 @@ it('centers the mobile marker on the last selected link after rapid switches', a
   expect(marker.style.width).toBe('')
 })
 
-it('suppresses the vertical indicator on 2x2 PinnedSpacesGrid tiles while tracking nav rows', async () => {
-  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(90)
-  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(30)
-  vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockReturnValue(120)
+/** The lines of the side bar that say "you are here". The pages at the top are not among them. */
+const currentLines = () => within(screen.getByRole('navigation', { name: '素材库' })).queryAllByRole('button', { current: 'page' })
+const tree = () => screen.getByRole('tree', { name: '文件夹' })
 
-  function PinnedTileRail({ activeTile }: { activeTile: boolean }) {
-    const ref = useRailIndicator('vertical', 'pinned')
-    return (
-      <nav>
-        <span data-testid="tile-marker" ref={ref} />
-        <div>
-          <a className="weft-rail-tile" aria-current={activeTile ? 'page' : undefined}>All</a>
-          <LeftRailNavRow active={!activeTile} label="Playbook" icon={null} onClick={() => {}} />
-        </div>
-      </nav>
-    )
-  }
+it('marks the pinned line, and only that one, while a pinned folder is open', async () => {
+  daemon({ folders: [folder('col_pin', '海报', { pinned: true, pin_position: 1 }), folder('col_other', '声音')] })
+  renderAt('/library?folder=col_pin', <LeftRail />)
 
-  const { rerender } = render(<PinnedTileRail activeTile />)
-  const marker = screen.getByTestId('tile-marker')
-  expect(marker.hidden).toBe(true)
-
-  rerender(<PinnedTileRail activeTile={false} />)
-  await waitFor(() => expect(marker.hidden).toBe(false))
+  const pinned = await screen.findByTestId('left-rail-pinned-col_pin')
+  expect(pinned).toHaveAttribute('aria-current', 'page')
+  // It stands in the tree as well, and is not marked a second time there.
+  expect(within(tree()).getByRole('treeitem', { name: /海报/ })).not.toHaveAttribute('aria-current')
+  expect(currentLines()).toEqual([pinned])
 })
 
-it('omits the duplicate media-type section and marks one current destination when sparks and recent sort both apply', () => {
-  const { container } = render(
-    <MemoryRouter initialEntries={['/library?q=stage:spark&sort=recent']}>
-      <LeftRailGroups
-        smartFolders={[]}
-        folders={[]}
-        activeTopicsCount={0}
-        urlParams={{ q: 'stage:spark', sort: 'recent' }}
-        daemonReadonly
-        openSections={{ workspace: true, types: true, smart: false, creator: false, folders: false }}
-        onToggleSection={vi.fn()}
-        onOpenSmartFolderModal={vi.fn()}
-        onOpenContextMenu={vi.fn()}
-        onFolderDrop={vi.fn()}
-      />
-    </MemoryRouter>,
-  )
-  const current = container.querySelectorAll('[aria-current="page"]')
-  expect(current).toHaveLength(1)
-  expect(current[0].querySelector('.lucide-inbox')).toBeTruthy()
-  expect(container.querySelector('.lucide-image')).toBeNull()
+it('marks one destination when two things in the address apply, and leaves file types to the library', async () => {
+  daemon()
+  renderAt('/library?q=stage:spark&sort=recent', <LeftRail />)
+
+  const recent = await screen.findByTestId('left-rail-recent')
+  await waitFor(() => expect(currentLines()).toEqual([recent]))
+  expect(within(screen.getByRole('navigation', { name: '素材库' })).queryByRole('button', { name: /图片|视频|音频/ })).toBeNull()
 })
