@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { useState } from 'react'
 import type { AssetDTO } from '../../../api/types.gen'
 import { useLibraryZoomStore } from '../../../state/libraryZoom'
 import { useUIStore } from '../../../state/ui'
@@ -83,6 +84,32 @@ describe('ObjectWall', () => {
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Enter' })
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: ' ' })
     expect(onOpen).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps what the arrow keys reach clear of the bars that float over the wall, going down and back up', () => {
+    const items = Array.from({ length: 60 }, (_, i) => asset(String(i)))
+    function Wall() {
+      const [picked, setPicked] = useState<string | null>(null)
+      return <ObjectWall items={items} selectedAssetId={picked} selectedAssetIds={[]} onSelectAsset={(a) => setPicked(a.id)} onOpenAsset={vi.fn()} onToggleCheck={vi.fn()} onContextMenuAsset={vi.fn()} onColumnsChange={vi.fn()} />
+    }
+    render(<Wall />)
+    const wall = screen.getByTestId('library-virtual-canvas')
+    const press = (key: string) => fireEvent.keyDown(document.activeElement as HTMLElement, { key })
+    // Where the focused tile ends and begins, counted from the upper edge of what is on screen.
+    const inView = () => {
+      const tile = (document.activeElement as HTMLElement).closest<HTMLElement>('[data-asset-tile]')!
+      const top = parseFloat(tile.style.top) - wall.scrollTop
+      return { top, bottom: top + parseFloat(tile.style.getPropertyValue('--h')) }
+    }
+    act(() => within(screen.getByTestId('asset-tile-0')).getByRole('button', { name: /^Asset 0,/ }).focus())
+    for (let row = 0; row < 6; row++) press('ArrowDown')
+    expect(wall.scrollTop).toBeGreaterThan(0)
+    expect(inView().top).toBeGreaterThanOrEqual(0)
+    // 800px of wall: the lower 120 lie under the bars.
+    expect(inView().bottom).toBeLessThanOrEqual(800 - 120)
+    for (let row = 0; row < 6; row++) press('ArrowUp')
+    expect(wall.scrollTop).toBe(0)
+    expect(inView().top).toBeGreaterThanOrEqual(0)
   })
 
   it('gives the tile the keyboard reaches a ring, and nothing takes it away', () => {
