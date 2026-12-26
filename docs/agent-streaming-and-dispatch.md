@@ -62,6 +62,15 @@ Expand the steps within the turn to see the timeline. As the Agent loads context
 
 API clients subscribe to `GET /api/v1/events` and match events by `session_id`. A `202` acknowledges an asynchronous request. Use session status and the stored assistant message to determine its outcome.
 
+### Keep the stream without losing anything
+
+- The first event of every stream is `stream.open`. Its `id` says where the stream stands, even when nothing has happened yet.
+- Remember the `id` of the last event. When you open the stream again, pass it as `GET /api/v1/events?since=<id>`, or send the `Last-Event-ID` header as browsers do when they reconnect by themselves. What you missed comes first, in order.
+- The daemon keeps the last 1,024 events. When more were missed, or the daemon was restarted, you get `resync` instead: read again whatever you show.
+- An event can report something that you already read a moment ago. A chunk whose `run_id` belongs to a finished run changes nothing.
+
+A browser allows six connections to one address, and an open stream takes one of them for as long as it lasts. Studio therefore closes its stream when a page is left. Of all hidden Weft tabs only one goes on listening; the others go on where they were as soon as you look at them.
+
 | Event | What to render |
 | --- | --- |
 | `agent.chunk`, kind `step` | Update the row identified by `step_id` with its label and running/done state. |

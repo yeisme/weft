@@ -8,8 +8,8 @@ window.weftCheck = (() => {
   const seen = (el) => {
     const box = el.getBoundingClientRect()
     if (box.width < 1 || box.height < 1) return null
-    const style = getComputedStyle(el)
-    return style.visibility === 'hidden' || Number(style.opacity) === 0 || el.closest('[inert],[aria-hidden="true"]') ? null : box
+    // Tools that wait for the pointer are not there yet.
+    return !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || el.closest('[inert],[aria-hidden="true"]') ? null : box
   }
 
   /** Every point of the Agent layer has to belong to it, whatever the page shows. With a dialog open, none of them may. */
@@ -86,5 +86,61 @@ window.weftCheck = (() => {
     }
   }
 
-  return { layer, page, focus }
+  const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+  const seenColors = new Map()
+  /** Any colour CSS can write, as red, green, blue and opacity between 0 and 1. */
+  function rgba(color) {
+    if (!seenColors.has(color)) {
+      pen.canvas.width = pen.canvas.height = 1
+      pen.fillStyle = color
+      pen.fillRect(0, 0, 1, 1)
+      seenColors.set(color, [...pen.getImageData(0, 0, 1, 1).data].map((v) => v / 255))
+    }
+    return seenColors.get(color)
+  }
+  const over = (top, ground) => [0, 1, 2].map((i) => top[i] * top[3] + ground[i] * (1 - top[3])).concat(1)
+  const light = (c) => [0, 1, 2].map((i) => (c[i] <= 0.03928 ? c[i] / 12.92 : ((c[i] + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0)
+  const ratio = (a, b) => { const [hi, lo] = [light(a), light(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05) }
+
+  /** Words that are too faint for what lies behind them. Words on a picture cannot be judged this way and are left out. */
+  function contrast() {
+    const faint = new Map()
+    let words = 0
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    while (walk.nextNode()) {
+      const el = walk.currentNode.parentElement
+      if (!walk.currentNode.textContent.trim() || !el || /^(SCRIPT|STYLE|NOSCRIPT|OPTION)$/.test(el.tagName)) continue
+      const box = seen(el)
+      if (!box || box.top >= innerHeight || box.bottom <= 0 || el.closest(':disabled, [aria-disabled="true"]')) continue
+      const x = Math.min(Math.max(box.left + Math.min(box.width / 2, 30), 1), innerWidth - 1), y = Math.min(Math.max(box.top + box.height / 2, 1), innerHeight - 1)
+      const stack = document.elementsFromPoint(x, y)
+      const at = stack.findIndex((node) => node === el || el.contains(node))
+      if (at < 0) continue
+      const layers = []
+      let pictured = false, dim = 1
+      for (let node = el; node; node = node.parentElement) dim *= Number(getComputedStyle(node).opacity)
+      for (const node of stack.slice(at)) {
+        const style = getComputedStyle(node)
+        if (/^(IMG|VIDEO|CANVAS|IFRAME)$/.test(node.tagName) || style.backgroundImage !== 'none') { pictured = true; break }
+        const c = rgba(style.backgroundColor)
+        if (c[3] > 0) layers.push(c)
+        if (c[3] > 0.995) break
+      }
+      if (pictured) continue
+      words += 1
+      const ground = layers.reverse().reduce((below, c) => over(c, below), rgba(getComputedStyle(document.documentElement).backgroundColor).slice(0, 3).concat(1))
+      const style = getComputedStyle(el)
+      const ink = rgba(style.color).slice()
+      ink[3] *= dim
+      const size = parseFloat(style.fontSize), large = size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700)
+      const got = ratio(over(ink, ground), ground)
+      if (got < (large ? 3 : 4.5) - 0.02) {
+        const key = `${got.toFixed(2)} ${name(el)}`
+        if (!faint.has(key)) faint.set(key, walk.currentNode.textContent.trim().slice(0, 24))
+      }
+    }
+    return { words, faint: Object.fromEntries([...faint].sort((a, b) => parseFloat(a[0]) - parseFloat(b[0])).slice(0, 12)) }
+  }
+
+  return { layer, page, focus, contrast }
 })()

@@ -3,6 +3,7 @@ import { isResearchOpen, listResearchRuns, researchRunKeys, type ResearchRun, ty
 import { acpQueryKeys } from '../../../api/endpoints/acp'
 import { agentActivityKeys } from '../../../api/endpoints/agentActivity'
 import { queryKeys } from '../../../state/queryClient'
+import { refreshSoon } from '../../../state/refreshSoon'
 
 type List = Awaited<ReturnType<typeof listResearchRuns>>
 const NONE: ResearchRun[] = []
@@ -23,12 +24,12 @@ export function applyResearchEvent(qc: QueryClient, evt: ResearchRunEvent): void
   }
   qc.setQueryData<ResearchRun>(researchRunKeys.run(evt.run_id), (run) => run && patch(run))
   if (known && isResearchOpen(evt.status)) return
-  void qc.invalidateQueries({ queryKey: researchRunKeys.all })
-  void qc.invalidateQueries({ queryKey: agentActivityKeys.list })
+  refreshSoon(qc, researchRunKeys.all)
+  refreshSoon(qc, agentActivityKeys.list)
   if (isResearchOpen(evt.status)) return
-  void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
-  void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
-  if (evt.session_id) void qc.invalidateQueries({ queryKey: acpQueryKeys.session(evt.session_id) })
+  refreshSoon(qc, queryKeys.vaultAssetsAll)
+  refreshSoon(qc, queryKeys.vaultFacets)
+  if (evt.session_id) refreshSoon(qc, acpQueryKeys.session(evt.session_id))
 }
 
 /** Puts a run that has just begun where people look for it, before the service has said another word. */

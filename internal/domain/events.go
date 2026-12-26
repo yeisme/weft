@@ -29,6 +29,7 @@ const (
 	EventRemoteACPNode       EventType = "acp.remote.node"
 	EventDaemonState         EventType = "daemon.state"
 	EventResync              EventType = "resync"
+	EventStreamOpen          EventType = "stream.open" // the first thing on a stream: the id it goes on from
 	EventAudioUpdated        EventType = "audio.updated"
 	EventPrototypeUpdated    EventType = "prototype.updated"
 	EventDesignSystemUpdated EventType = "design_system.updated"

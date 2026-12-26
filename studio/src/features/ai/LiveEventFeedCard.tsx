@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Activity, Trash2 } from 'lucide-react'
-import { subscribeAgentSSE } from '../../api/sse'
+import { subscribeAgentSSE, subscribeEveryEvent } from '../../api/sse'
 import { Badge, type BadgeTone } from '../../components/ui/Badge'
 import { useI18n, type TranslatorFn } from '../../i18n'
 import { useUIStore } from '../../state/ui'
@@ -13,13 +13,13 @@ interface LiveFeedEntry {
 }
 
 const MAX_FEED_ENTRIES = 15
-const VAULT_TOPICS = [
+const VAULT_TOPICS = new Set([
   'vault.asset',
   'vault.collection',
   'creator.tags',
   'creator.project',
   'creator.change',
-] as const
+])
 
 function formatClock(date: Date): string {
   const hh = String(date.getHours()).padStart(2, '0')
@@ -104,28 +104,12 @@ export function LiveEventFeedCard() {
       }
     })
 
-    if (typeof EventSource === 'undefined') {
-      return offLive
-    }
-
-    const es = new EventSource('/api/v1/events')
-    const listeners: Array<{ type: string; handler: EventListener }> = []
-
-    for (const topic of VAULT_TOPICS) {
-      const handler: EventListener = (rawEvt) => {
-        const msg = rawEvt as MessageEvent<string>
-        pushEntry(topic, summarizeRawPayload(msg.data ?? ''))
-      }
-      es.addEventListener(topic, handler)
-      listeners.push({ type: topic, handler })
-    }
-
+    const offVault = subscribeEveryEvent((topic, raw) => {
+      if (VAULT_TOPICS.has(topic)) pushEntry(topic, summarizeRawPayload(raw))
+    })
     return () => {
       offLive()
-      for (const l of listeners) {
-        es.removeEventListener(l.type, l.handler)
-      }
-      es.close()
+      offVault()
     }
   }, [t])
 

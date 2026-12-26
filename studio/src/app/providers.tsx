@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, type ReactNode } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { WeftEventStream } from '../api/sse'
+import { WeftEventStream } from '../api/eventStream'
 import { ToastViewport } from '../components/ui/Toast'
 import { host } from '../host'
 import { useI18nStore } from '../i18n'

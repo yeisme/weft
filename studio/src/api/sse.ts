@@ -3,6 +3,7 @@ import { MENTION_CANDIDATES_QUERY_KEY } from '../components/markdown/mentionSour
 import { recordAgentEvent } from '../features/ai/agentStream'
 import { applyResearchEvent } from '../features/ai/layer/useResearchRuns'
 import { queryKeys } from '../state/queryClient'
+import { refreshSoon } from '../state/refreshSoon'
 import { useUIStore } from '../state/ui'
 import { acpQueryKeys } from './endpoints/acp'
 import { agentActivityKeys } from './endpoints/agentActivity'
@@ -24,13 +25,9 @@ import { translationQueryKeys } from './endpoints/translate'
 import { trashQueryKeys } from './endpoints/trash'
 import type {
   DaemonStateEventDTO,
-  ResyncEventDTO,
   SkillProposalDTO,
   VaultAssetEventDTO,
 } from './types.gen'
-
-const SSE_ENDPOINT = '/api/v1/events'
-const MAX_BACKOFF_MS = 15_000
 
 export interface AgentChunkEventDTO {
   session_id: string
@@ -169,10 +166,17 @@ type LiveSSEListener = (event: LiveSSEEvent) => void
 type DeployProgressListener = (payload: DeployProgressEventDTO) => void
 type CompanionPairingListenerFn = (payload: CompanionPairRequestedEventDTO) => void
 
+const everyEventListeners = new Set<(type: string, raw: string) => void>()
 const liveListeners = new Set<LiveSSEListener>()
 const deployListeners = new Set<DeployProgressListener>()
 const shareProgressListeners = new Set<(payload: ShareProgressEventDTO) => void>()
 const companionPairListeners = new Set<CompanionPairingListenerFn>()
+
+/** Every event as it comes in. The page has one stream; whoever wants to show it listens here. */
+export function subscribeEveryEvent(listener: (type: string, raw: string) => void): () => void {
+  everyEventListeners.add(listener)
+  return () => { everyEventListeners.delete(listener) }
+}
 
 export function subscribeAgentSSE(listener: LiveSSEListener): () => void {
   liveListeners.add(listener)
@@ -252,87 +256,86 @@ function parseEventPayload<T>(raw: string): T | null {
 
 export function handleSSEPayload(eventType: string, rawData: string, qc: QueryClient): void {
   const ui = useUIStore.getState()
+  for (const listener of everyEventListeners) listener(eventType, rawData)
 
   switch (eventType) {
     case 'vault.asset': {
       const payload = parseEventPayload<VaultAssetEventDTO>(rawData)
-      void qc.invalidateQueries({ queryKey: placeQueryKeys.all })
-      void qc.invalidateQueries({ queryKey: trashQueryKeys.all })
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
-      void qc.invalidateQueries({ queryKey: queryKeys.tags })
-      void qc.invalidateQueries({ queryKey: queryKeys.insights })
-      void qc.invalidateQueries({ queryKey: MENTION_CANDIDATES_QUERY_KEY })
-      void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
+      refreshSoon(qc, placeQueryKeys.all)
+      refreshSoon(qc, trashQueryKeys.all)
+      refreshSoon(qc, queryKeys.vaultAssetsAll)
+      refreshSoon(qc, queryKeys.vaultFacets)
+      refreshSoon(qc, queryKeys.vaultCollectionsAll)
+      refreshSoon(qc, queryKeys.tags)
+      refreshSoon(qc, queryKeys.insights)
+      refreshSoon(qc, MENTION_CANDIDATES_QUERY_KEY)
+      refreshSoon(qc, searchQueryKeys.all)
       if (payload?.asset_id) {
-        void qc.invalidateQueries({ queryKey: queryKeys.vaultAsset(payload.asset_id) })
-        void qc.invalidateQueries({
-          queryKey: translationQueryKeys.entity('asset', payload.asset_id),
-        })
+        refreshSoon(qc, queryKeys.vaultAsset(payload.asset_id))
+        refreshSoon(qc, translationQueryKeys.entity('asset', payload.asset_id))
       }
       return
     }
 
     case 'vault.collection': {
-      void qc.invalidateQueries({ queryKey: placeQueryKeys.all })
-      void qc.invalidateQueries({ queryKey: trashQueryKeys.all })
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultCollectionsAll })
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
+      refreshSoon(qc, placeQueryKeys.all)
+      refreshSoon(qc, trashQueryKeys.all)
+      refreshSoon(qc, queryKeys.vaultCollectionsAll)
+      refreshSoon(qc, queryKeys.vaultFacets)
       return
     }
 
     case 'creator.project': {
-      void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
-      void qc.invalidateQueries({ queryKey: ['project'] })
-      void qc.invalidateQueries({ queryKey: translationQueryKeys.byType('project') })
-      void qc.invalidateQueries({ queryKey: queryKeys.insights })
-      void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
+      refreshSoon(qc, queryKeys.projectsAll)
+      refreshSoon(qc, ['project'])
+      refreshSoon(qc, translationQueryKeys.byType('project'))
+      refreshSoon(qc, queryKeys.insights)
+      refreshSoon(qc, searchQueryKeys.all)
       return
     }
 
     case 'creator.tags': {
-      void qc.invalidateQueries({ queryKey: queryKeys.tags })
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
-      void qc.invalidateQueries({ queryKey: MENTION_CANDIDATES_QUERY_KEY })
-      void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
+      refreshSoon(qc, queryKeys.tags)
+      refreshSoon(qc, queryKeys.vaultFacets)
+      refreshSoon(qc, queryKeys.vaultAssetsAll)
+      refreshSoon(qc, MENTION_CANDIDATES_QUERY_KEY)
+      refreshSoon(qc, searchQueryKeys.all)
       return
     }
 
     case 'creator.change': {
-      void qc.invalidateQueries({ queryKey: queryKeys.changes })
-      void qc.invalidateQueries({ queryKey: trashQueryKeys.all })
-      void qc.invalidateQueries({ queryKey: placeQueryKeys.all })
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
-      void qc.invalidateQueries({ queryKey: queryKeys.tags })
-      void qc.invalidateQueries({ queryKey: queryKeys.insights })
-      void qc.invalidateQueries({ queryKey: audioQueryKeys.library })
-      void qc.invalidateQueries({ queryKey: MENTION_CANDIDATES_QUERY_KEY })
-      void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
+      refreshSoon(qc, queryKeys.changes)
+      refreshSoon(qc, trashQueryKeys.all)
+      refreshSoon(qc, placeQueryKeys.all)
+      refreshSoon(qc, queryKeys.vaultAssetsAll)
+      refreshSoon(qc, queryKeys.vaultFacets)
+      refreshSoon(qc, queryKeys.tags)
+      refreshSoon(qc, queryKeys.insights)
+      refreshSoon(qc, audioQueryKeys.library)
+      refreshSoon(qc, MENTION_CANDIDATES_QUERY_KEY)
+      refreshSoon(qc, searchQueryKeys.all)
       return
     }
 
     case 'creator.task': {
-      void qc.invalidateQueries({ queryKey: tasksQueryKeys.all })
-      void qc.invalidateQueries({ queryKey: topicsQueryKeys.all })
-      void qc.invalidateQueries({ queryKey: ['tagEntities'] })
-      void qc.invalidateQueries({ queryKey: queryKeys.tags })
-      void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
-      void qc.invalidateQueries({ queryKey: MENTION_CANDIDATES_QUERY_KEY })
-      void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
+      refreshSoon(qc, tasksQueryKeys.all)
+      refreshSoon(qc, topicsQueryKeys.all)
+      refreshSoon(qc, ['tagEntities'])
+      refreshSoon(qc, queryKeys.tags)
+      refreshSoon(qc, queryKeys.projectsAll)
+      refreshSoon(qc, MENTION_CANDIDATES_QUERY_KEY)
+      refreshSoon(qc, searchQueryKeys.all)
       return
     }
 
     case 'creator.topic': {
-      void qc.invalidateQueries({ queryKey: topicsQueryKeys.all })
-      void qc.invalidateQueries({ queryKey: ['topic'] })
-      void qc.invalidateQueries({ queryKey: tasksQueryKeys.all })
-      void qc.invalidateQueries({ queryKey: ['tagEntities'] })
-      void qc.invalidateQueries({ queryKey: queryKeys.tags })
-      void qc.invalidateQueries({ queryKey: MENTION_CANDIDATES_QUERY_KEY })
-      void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
+      refreshSoon(qc, topicsQueryKeys.all)
+      refreshSoon(qc, ['topic'])
+      refreshSoon(qc, tasksQueryKeys.all)
+      refreshSoon(qc, ['tagEntities'])
+      refreshSoon(qc, queryKeys.tags)
+      refreshSoon(qc, MENTION_CANDIDATES_QUERY_KEY)
+      refreshSoon(qc, searchQueryKeys.all)
       return
     }
 
@@ -345,11 +348,11 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
             : payload
         emitLiveEvent({ type: 'deploy.progress', payload: normalized })
       }
-      void qc.invalidateQueries({ queryKey: deployQueryKeys.history })
-      void qc.invalidateQueries({ queryKey: deployQueryKeys.providers })
+      refreshSoon(qc, deployQueryKeys.history)
+      refreshSoon(qc, deployQueryKeys.providers)
       if (payload?.status === 'ready' || payload?.url) {
-        void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
-        void qc.invalidateQueries({ queryKey: ['project'] })
+        refreshSoon(qc, queryKeys.projectsAll)
+        refreshSoon(qc, ['project'])
       }
       return
     }
@@ -373,11 +376,11 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       if (!payload) return
       recordAgentEvent(qc, payload)
       emitLiveEvent({ type: 'agent.status', payload })
-      void qc.invalidateQueries({ queryKey: agentActivityKeys.list })
-      void qc.invalidateQueries({ queryKey: acpQueryKeys.sessions })
-      void qc.invalidateQueries({ queryKey: acpQueryKeys.agents })
+      refreshSoon(qc, agentActivityKeys.list)
+      refreshSoon(qc, acpQueryKeys.sessions)
+      refreshSoon(qc, acpQueryKeys.agents)
       if (payload.session_id) {
-        void qc.invalidateQueries({ queryKey: acpQueryKeys.session(payload.session_id) })
+        refreshSoon(qc, acpQueryKeys.session(payload.session_id))
       }
       return
     }
@@ -387,13 +390,13 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       if (payload) {
         emitLiveEvent({ type: 'engine.run', payload })
       }
-      void qc.invalidateQueries({ queryKey: engineQueryKeys.runs })
-      void qc.invalidateQueries({ queryKey: engineQueryKeys.rules })
-      void qc.invalidateQueries({ queryKey: queryKeys.changes })
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
-      void qc.invalidateQueries({ queryKey: queryKeys.tags })
-      void qc.invalidateQueries({ queryKey: queryKeys.insights })
+      refreshSoon(qc, engineQueryKeys.runs)
+      refreshSoon(qc, engineQueryKeys.rules)
+      refreshSoon(qc, queryKeys.changes)
+      refreshSoon(qc, queryKeys.vaultAssetsAll)
+      refreshSoon(qc, queryKeys.vaultFacets)
+      refreshSoon(qc, queryKeys.tags)
+      refreshSoon(qc, queryKeys.insights)
       return
     }
 
@@ -402,13 +405,13 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       if (payload) {
         emitLiveEvent({ type: 'translation.updated', payload })
       }
-      void qc.invalidateQueries({ queryKey: translationQueryKeys.all })
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
-      void qc.invalidateQueries({ queryKey: queryKeys.projectsAll })
+      refreshSoon(qc, translationQueryKeys.all)
+      refreshSoon(qc, queryKeys.vaultAssetsAll)
+      refreshSoon(qc, queryKeys.projectsAll)
       if (payload?.entity_type === 'asset' && payload.entity_id) {
-        void qc.invalidateQueries({ queryKey: queryKeys.vaultAsset(payload.entity_id) })
+        refreshSoon(qc, queryKeys.vaultAsset(payload.entity_id))
       } else if (payload?.entity_type === 'project' && payload.entity_id) {
-        void qc.invalidateQueries({ queryKey: queryKeys.project(payload.entity_id) })
+        refreshSoon(qc, queryKeys.project(payload.entity_id))
       }
       return
     }
@@ -418,13 +421,13 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       if (payload) {
         emitLiveEvent({ type: 'research.digest', payload })
       }
-      void qc.invalidateQueries({ queryKey: researchQueryKeys.watchesAll })
-      void qc.invalidateQueries({ queryKey: researchQueryKeys.digestsAll })
-      void qc.invalidateQueries({ queryKey: topicsQueryKeys.all })
-      void qc.invalidateQueries({ queryKey: ['topic'] })
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultAssetsAll })
-      void qc.invalidateQueries({ queryKey: queryKeys.vaultFacets })
-      void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
+      refreshSoon(qc, researchQueryKeys.watchesAll)
+      refreshSoon(qc, researchQueryKeys.digestsAll)
+      refreshSoon(qc, topicsQueryKeys.all)
+      refreshSoon(qc, ['topic'])
+      refreshSoon(qc, queryKeys.vaultAssetsAll)
+      refreshSoon(qc, queryKeys.vaultFacets)
+      refreshSoon(qc, searchQueryKeys.all)
       return
     }
 
@@ -433,13 +436,13 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       if (payload) {
         emitLiveEvent({ type: 'canvas.updated', payload })
       }
-      void qc.invalidateQueries({ queryKey: canvasQueryKeys.boards })
-      void qc.invalidateQueries({ queryKey: ['canvasBoard'] })
+      refreshSoon(qc, canvasQueryKeys.boards)
+      refreshSoon(qc, ['canvasBoard'])
       if (payload?.board_id) {
-        void qc.invalidateQueries({ queryKey: canvasQueryKeys.board(payload.board_id) })
+        refreshSoon(qc, canvasQueryKeys.board(payload.board_id))
       }
-      void qc.invalidateQueries({ queryKey: tasksQueryKeys.all })
-      void qc.invalidateQueries({ queryKey: searchQueryKeys.all })
+      refreshSoon(qc, tasksQueryKeys.all)
+      refreshSoon(qc, searchQueryKeys.all)
       return
     }
 
@@ -448,55 +451,49 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       if (payload) {
         emitLiveEvent({ type: 'acp.remote.node', payload })
       }
-      void qc.invalidateQueries({ queryKey: remoteAcpQueryKeys.nodes })
-      void qc.invalidateQueries({ queryKey: remoteAcpQueryKeys.engines })
-      void qc.invalidateQueries({ queryKey: acpQueryKeys.agents })
+      refreshSoon(qc, remoteAcpQueryKeys.nodes)
+      refreshSoon(qc, remoteAcpQueryKeys.engines)
+      refreshSoon(qc, acpQueryKeys.agents)
       return
     }
 
     case 'audio.updated': {
-      void qc.invalidateQueries({ queryKey: audioQueryKeys.library })
-      void qc.invalidateQueries({ queryKey: audioQueryKeys.playlists })
+      refreshSoon(qc, audioQueryKeys.library)
+      refreshSoon(qc, audioQueryKeys.playlists)
       return
     }
 
     case 'prototype.updated': {
       const payload = parseEventPayload<{ id?: string; screen_id?: string; op?: string }>(rawData)
-      void qc.invalidateQueries({ queryKey: ['prototypes'] })
+      refreshSoon(qc, ['prototypes'])
       if (payload?.id) {
-        void qc.invalidateQueries({ queryKey: prototypeQueryKeys.prototype(payload.id) })
+        refreshSoon(qc, prototypeQueryKeys.prototype(payload.id))
         if (payload.screen_id) {
-          void qc.invalidateQueries({
-            queryKey: prototypeQueryKeys.observation(payload.id, payload.screen_id),
-          })
-          void qc.invalidateQueries({
-            queryKey: prototypeQueryKeys.revisions(payload.id, payload.screen_id),
-          })
-          void qc.invalidateQueries({
-            queryKey: prototypeQueryKeys.annotations(payload.id, payload.screen_id),
-          })
+          refreshSoon(qc, prototypeQueryKeys.observation(payload.id, payload.screen_id))
+          refreshSoon(qc, prototypeQueryKeys.revisions(payload.id, payload.screen_id))
+          refreshSoon(qc, prototypeQueryKeys.annotations(payload.id, payload.screen_id))
         }
       }
       return
     }
 
     case 'design_system.updated': {
-      void qc.invalidateQueries({ queryKey: prototypeQueryKeys.designSystems })
+      refreshSoon(qc, prototypeQueryKeys.designSystems)
       return
     }
 
     case 'playbook.updated': {
-      void qc.invalidateQueries({ queryKey: ['playbook-inbox'] })
-      void qc.invalidateQueries({ queryKey: ['playbook-patterns'] })
-      void qc.invalidateQueries({ queryKey: ['playbook-prompts'] })
-      void qc.invalidateQueries({ queryKey: ['playbook-taste'] })
+      refreshSoon(qc, ['playbook-inbox'])
+      refreshSoon(qc, ['playbook-patterns'])
+      refreshSoon(qc, ['playbook-prompts'])
+      refreshSoon(qc, ['playbook-taste'])
       return
     }
 
     case 'sync.status':
     case 'sync.conflict': {
-      void qc.invalidateQueries({ queryKey: ['runtime', 'info'] })
-      void qc.invalidateQueries({ queryKey: ['sync', eventType === 'sync.status' ? 'peers' : 'conflicts'] })
+      refreshSoon(qc, ['runtime', 'info'])
+      refreshSoon(qc, ['sync', eventType === 'sync.status' ? 'peers' : 'conflicts'])
       return
     }
 
@@ -516,16 +513,16 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
 
     case 'companion.client':
     case 'companion.clients': {
-      void qc.invalidateQueries({ queryKey: companionQueryKeys.clients })
+      refreshSoon(qc, companionQueryKeys.clients)
       return
     }
 
     case 'vault.region': {
       const payload = parseEventPayload<VaultRegionEventDTO>(rawData)
       if (payload?.asset_id) {
-        void qc.invalidateQueries({ queryKey: regionQueryKeys.byAsset(payload.asset_id) })
+        refreshSoon(qc, regionQueryKeys.byAsset(payload.asset_id))
       } else {
-        void qc.invalidateQueries({ queryKey: regionQueryKeys.all })
+        refreshSoon(qc, regionQueryKeys.all)
       }
       return
     }
@@ -537,117 +534,12 @@ export function handleSSEPayload(eventType: string, rawData: string, qc: QueryCl
       return
     }
 
-    case 'resync': {
-      const payload = parseEventPayload<ResyncEventDTO>(rawData)
-      if (payload?.reason) {
-        ui.pushToast({
-          tone: 'info',
-          title: 'Workspace resynchronized',
-          description: payload.reason,
-        })
-      }
+    case 'resync':
+      // More was missed than the daemon keeps, or it was started anew: everything is asked for again.
       void qc.invalidateQueries()
       return
-    }
 
     default:
       return
-  }
-}
-
-export class WeftEventStream {
-  private source: EventSource | null = null
-  private reconnectTimer: ReturnType<typeof setTimeout> | null = null
-  private attempt = 0
-  private stopped = false
-  private readonly qc: QueryClient
-
-  constructor(qc: QueryClient) {
-    this.qc = qc
-  }
-
-  start(): void {
-    if (typeof EventSource === 'undefined') return
-    this.stopped = false
-    this.connect()
-  }
-
-  stop(): void {
-    this.stopped = true
-    if (this.reconnectTimer !== null) {
-      clearTimeout(this.reconnectTimer)
-      this.reconnectTimer = null
-    }
-    if (this.source) {
-      this.source.close()
-      this.source = null
-    }
-    useUIStore.getState().setSseConnected(false)
-  }
-
-  private connect(): void {
-    if (this.stopped || typeof EventSource === 'undefined') return
-    if (this.source) this.source.close()
-
-    const es = new EventSource(SSE_ENDPOINT)
-    this.source = es
-
-    es.onopen = () => {
-      if (this.attempt) void this.qc.invalidateQueries({ queryKey: ['agentSession'] })
-      this.attempt = 0
-      useUIStore.getState().setSseConnected(true)
-    }
-
-    const eventTypes = [
-      'vault.asset',
-      'vault.collection',
-      'creator.project',
-      'creator.tags',
-      'creator.change',
-      'creator.task',
-      'creator.topic',
-      'deploy.progress',
-      'share.progress',
-      'agent.chunk',
-      'agent.status',
-      'engine.run',
-      'translation.updated',
-      'research.digest',
-      'research.run',
-      'canvas.updated',
-      'acp.remote.node',
-      'audio.updated',
-      'prototype.updated',
-      'design_system.updated',
-      'playbook.updated',
-      'sync.status',
-      'sync.conflict',
-      'companion.pair_requested',
-      'companion.client',
-      'companion.clients',
-      'vault.region',
-      'daemon.state',
-      'resync',
-    ]
-
-    for (const type of eventTypes) {
-      es.addEventListener(type, (evt) => {
-        const messageEvent = evt as MessageEvent<string>
-        handleSSEPayload(type, messageEvent.data, this.qc)
-      })
-    }
-
-    es.onerror = () => {
-      useUIStore.getState().setSseConnected(false)
-      es.close()
-      this.source = null
-      if (this.stopped) return
-      const delay = Math.min(1000 * 2 ** this.attempt, MAX_BACKOFF_MS)
-      this.attempt += 1
-      this.reconnectTimer = setTimeout(() => {
-        this.reconnectTimer = null
-        this.connect()
-      }, delay)
-    }
   }
 }

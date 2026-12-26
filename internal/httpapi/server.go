@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -544,7 +545,9 @@ func (s *Server) handleEventsSSE(w http.ResponseWriter, r *http.Request) {
 		writeErrorCode(w, domain.ErrInternal, "streaming unsupported", nil)
 		return
 	}
-	lastID, _ := strconv.ParseUint(strings.TrimSpace(r.Header.Get("Last-Event-ID")), 10, 64)
+	// A browser sends the header only when it reconnects by itself. A page that opens its stream anew says it here.
+	last := cmp.Or(strings.TrimSpace(r.Header.Get("Last-Event-ID")), strings.TrimSpace(r.URL.Query().Get("since")))
+	lastID, _ := strconv.ParseUint(last, 10, 64)
 	sub, err := s.hub.Subscribe(r.Context(), lastID)
 	if err != nil {
 		WriteError(w, err)
@@ -560,8 +563,12 @@ func (s *Server) handleEventsSSE(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusOK)
-	_, _ = io.WriteString(w, ": connected\n\n")
-	flusher.Flush()
+	send := func(ev domain.Event) {
+		raw, _ := json.Marshal(apitypes.SSEEventDTO{ID: ev.ID, Type: string(ev.Type), Timestamp: ev.Timestamp, Data: ev.Data})
+		_, _ = fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", ev.ID, ev.Type, raw)
+		flusher.Flush()
+	}
+	send(domain.Event{ID: sub.After, Type: domain.EventStreamOpen, Timestamp: time.Now().UTC(), Data: json.RawMessage(`{}`)})
 
 	ticker := time.NewTicker(s.sseHeartbeat)
 	defer ticker.Stop()
@@ -576,9 +583,7 @@ func (s *Server) handleEventsSSE(w http.ResponseWriter, r *http.Request) {
 			if !open {
 				return
 			}
-			raw, _ := json.Marshal(apitypes.SSEEventDTO{ID: ev.ID, Type: string(ev.Type), Timestamp: ev.Timestamp, Data: ev.Data})
-			_, _ = fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", ev.ID, ev.Type, raw)
-			flusher.Flush()
+			send(ev)
 		}
 	}
 }

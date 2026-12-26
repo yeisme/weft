@@ -114,6 +114,9 @@ export function recordAgentEvent(qc: QueryClient, event: (AgentChunkEventDTO | A
   const previous = current.turns.at(-1)
   const isStatus = 'status' in event
   const status = isStatus ? event.status : event.kind === 'error' ? 'error' : event.kind === 'done' ? 'completed' : 'running'
+  // Words can come after the answer was fetched whole. They do not start a finished run again: only a research goes on
+  // under the id it had, and it says so with its status.
+  if (!isStatus && status === 'running' && event.run_id && event.run_id === previous?.runId && previous.status !== 'running') return
   const newTurn = !previous || (previous.status !== 'running' && status === 'running')
   const base = newTurn ? freshTurn(qc, sid) : previous
   const turn = isStatus ? { ...base, messageId: event.message_id || base.messageId, error: event.error || base.error } : mergeChunk(base, event)
@@ -158,11 +161,14 @@ export async function refreshAgentSession(qc: QueryClient, sid: string, signal: 
   const before = readStream(qc, sid)
   const session = await getAgentSession(sid, signal)
   const active = before.turns.at(-1)
-  // Reconcile a missed terminal event without rolling back chunks received during the GET.
+  // Reconcile a missed terminal event without rolling back chunks received during the GET. A turn that has ended keeps
+  // its end: the last answer may be that of a later run, of which nothing was heard here.
   const last = session.messages?.at(-1)
-  const finalId = session.status !== 'running' && last?.role === 'assistant' ? last.id : undefined
+  const ofAnother = Boolean(last?.run_id && active?.runId && last.run_id !== active.runId)
+  const finalId = session.status !== 'running' && last?.role === 'assistant' && !ofAnother ? last.id : undefined
+  const open = active?.status === 'running' || session.status === 'running'
   if (active && before === readStream(qc, sid) && session.status &&
-      (session.status !== active.status || (finalId && !active.messageId))) {
+      ((open && session.status !== active.status) || (finalId && !active.messageId))) {
     recordAgentEvent(qc, {
       session_id: sid, status: session.status,
       message_id: finalId,
