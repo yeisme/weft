@@ -373,6 +373,11 @@ func (s *Server) handleAssetAction(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, updateErr)
 			return
 		}
+		if s.capture.RefreshCover(r.Context(), updated, refreshed) {
+			if fresh, err := s.vaultSvc.GetAsset(r.Context(), asset.ID); err == nil {
+				updated = fresh
+			}
+		}
 		WriteJSON(w, http.StatusOK, apitypes.AssetRefreshURLResponse{Asset: s.assetDTO(updated), Fetched: refreshed.Fetched, FetchNote: refreshed.FetchNote})
 	case "auto-tag":
 		var req apitypes.AssetAutoTagRequest

@@ -383,6 +383,32 @@ func TestCaptureRefresh(t *testing.T) {
 	}
 }
 
+// Cards from before pages had covers get theirs when the page is read again. A cover that is there stays.
+func TestARefreshBringsTheCover(t *testing.T) {
+	s := newShelf(t)
+	s.page("field.test/paper", 200, essay)
+	res, err := s.svc.CaptureURL(context.Background(), apitypes.CaptureURLRequest{URL: "http://field.test/paper"})
+	if err != nil || s.stored(res.Asset.ID).Blob.Preview == domain.PreviewReady {
+		t.Fatalf("a cover without a picture: %+v %v", res.Asset.Blob, err)
+	}
+	s.picture("field.test/cover.png", color.RGBA{20, 120, 200, 255})
+	r, err := s.svc.CaptureRefresh(context.Background(), "http://field.test/paper", res.Asset.Title)
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := s.stored(res.Asset.ID)
+	local.SourceType = domain.SourceLocal
+	if s.svc.RefreshCover(context.Background(), local, r) {
+		t.Fatal("a file of one's own got the picture of a web page")
+	}
+	if !s.svc.RefreshCover(context.Background(), s.stored(res.Asset.ID), r) || s.stored(res.Asset.ID).Blob.Preview != domain.PreviewReady {
+		t.Fatalf("no cover after the refresh: %+v", s.stored(res.Asset.ID).Blob)
+	}
+	if s.svc.RefreshCover(context.Background(), s.stored(res.Asset.ID), r) {
+		t.Fatal("the cover was replaced")
+	}
+}
+
 // Secrets and local paths are taken out of what is saved, but not out of web addresses or code.
 func TestACardKeepsItsAddressesAndCode(t *testing.T) {
 	s := newShelf(t)

@@ -181,6 +181,14 @@ func (s *Service) giveCover(ctx context.Context, id string, p webpage.Page) bool
 	return s.vault.SetCover(ctx, id, img) == nil
 }
 
+// RefreshCover gives a saved page that has no picture the one its page has now, and says whether it did.
+func (s *Service) RefreshCover(ctx context.Context, asset domain.Asset, r URLRefreshResult) bool {
+	if asset.SourceType != domain.SourceWeb || asset.Blob == nil || asset.Blob.Preview == domain.PreviewReady || r.page.CoverURL == "" {
+		return false
+	}
+	return s.giveCover(ctx, asset.ID, r.page)
+}
+
 type localeKey struct{}
 
 // WithLocale says which language the words Weft adds are in: the notes of CaptureURL, SavePage and CaptureRefresh.

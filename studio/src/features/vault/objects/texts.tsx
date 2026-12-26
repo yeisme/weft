@@ -53,7 +53,7 @@ export function NoteObject({ asset }: ObjectProps) {
 export function QuoteObject({ asset }: ObjectProps) {
   return (
     <div className="obj-face obj-ground obj-quote">
-      <p className="line-clamp-4">{plain(objectText(asset).replace(/^[>#\-*\s]+/, ''))}</p>
+      <p className="line-clamp-4">{plain(dropRepeatedTitle(objectText(asset), asset.title).replace(/^[>#\-*\s]+/, ''))}</p>
     </div>
   )
 }

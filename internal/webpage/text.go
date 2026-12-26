@@ -3,6 +3,7 @@ package webpage
 import (
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/net/html"
@@ -156,6 +157,7 @@ func (r *renderer) node(c *collector, n *html.Node) {
 	if r.sift.drop(n) {
 		return
 	}
+	c.line.space = c.line.space || labelBeside(n)
 	switch n.DataAtom {
 	case atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:
 		r.heading(c, n)
@@ -198,6 +200,21 @@ func (r *renderer) node(c *collector, n *html.Node) {
 	default:
 		r.children(c, n)
 	}
+}
+
+// labelBeside says whether n is one of several links or labels in a row that only the style sheet keeps apart. Without
+// that, "News" and "Fonts" would read "NewsFonts". Single letters and words that go on belong together.
+func labelBeside(n *html.Node) bool {
+	prev := n.PrevSibling
+	if prev == nil || prev.DataAtom != n.DataAtom || n.DataAtom != atom.Span && n.DataAtom != atom.A || attr(prev, "class") != attr(n, "class") {
+		return false
+	}
+	before, after := []rune(strings.TrimSpace(textContent(prev))), []rune(strings.TrimSpace(textContent(n)))
+	if len(before) < 2 || len(after) < 2 {
+		return false
+	}
+	last := before[len(before)-1]
+	return (unicode.IsLower(last) || unicode.IsDigit(last)) && unicode.IsUpper(after[0])
 }
 
 // within renders what is inside an inline element on its own, so that marks can go around it.

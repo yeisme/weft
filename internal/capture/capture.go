@@ -121,6 +121,7 @@ type URLRefreshResult struct {
 	Fetched                 bool
 	FetchNote               string
 	BodyMarkdown            string
+	page                    webpage.Page
 }
 
 // CaptureRefresh re-fetches a web asset source and extracts local metadata. When the page cannot be read, nothing about
@@ -151,12 +152,12 @@ func (s *Service) CaptureRefresh(ctx context.Context, sourceURL, currentTitle st
 		excerpt = makeExcerpt(summary, maxThoughtRunes)
 	}
 	r := URLRefreshResult{
-		Title: withoutSecrets(title), Summary: redact(summary), Excerpt: redact(excerpt), BodyMarkdown: redact(p.Text), Fetched: true,
+		Title: withoutSecrets(title), Summary: redact(summary), Excerpt: redact(excerpt), BodyMarkdown: redact(p.Text), Fetched: true, page: p,
 	}
 	if tag := siteTagForHost(p.Host); tag != "" {
 		r.AutoTags = append(r.AutoTags, tag)
 	}
-	r.AutoTags = dedupeStrings(append(r.AutoTags, SuggestTagsLocal(r.Title, words, "markdown", p.URL, nil)...))
+	// No guessed tags: reading a page again must not put the tags in disorder that its owner gave it.
 	return r, nil
 }
 
