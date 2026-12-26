@@ -68,4 +68,11 @@ describe('what lies in the trash', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(daemon.calls.filter((call) => call.method !== 'GET')).toEqual([])
   })
+
+  it('says that it is empty', async () => {
+    fakeDaemon(({ path }) => (path.startsWith('/api/v1/vault/trash') ? { items: [], folders: [], total: 0, entry_count: 0, asset_count: 0, folder_count: 0, frees_bytes: 0, auto_clear_days: 30 } : undefined))
+    open()
+    expect(await screen.findByRole('heading', { name: '回收站是空的' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '清空回收站' })).toBeNull()
+  })
 })
