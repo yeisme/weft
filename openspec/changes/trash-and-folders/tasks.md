@@ -31,13 +31,13 @@
 
 ## 5. Studio
 
-- [ ] 5.1 Side bar: the trash, the tree, pins (with `gallery-white-and-agent-layer`)
-- [ ] 5.2 The trash page
-- [ ] 5.3 What a place holds, in the details panel
-- [ ] 5.4 The trash tab of the history popover leads to the page
+- [x] 5.1 Side bar: the trash, the tree, pins (with `gallery-white-and-agent-layer`)
+- [x] 5.2 The trash page: level by level, Quick Look, put back, delete, empty, clear by itself
+- [x] 5.3 What a place holds, in the details panel
+- [x] 5.4 The trash tab of the history popover leads to the page
 
 ## 6. Acceptance
 
-- [ ] 6.1 Against a real daemon: put in, look, put back, undo, redo, empty, restart in between
-- [ ] 6.2 Disk space before and after emptying, with two assets that share a file
+- [x] 6.1 Against a real daemon: put in, look, put back, undo, redo, empty, restart in between
+- [x] 6.2 Disk space before and after emptying, with two assets that share a file
 - [x] 6.3 10,000 assets: list, summary and folder list stay fast

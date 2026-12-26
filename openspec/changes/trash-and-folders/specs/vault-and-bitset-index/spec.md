@@ -28,6 +28,20 @@ Restoring SHALL bring a folder back with everything that went with it, under its
 - **WHEN** an asset is restored into a named folder
 - **THEN** it is in use again, in its old folders and in that one
 
+### Requirement: Look through a trashed folder level by level
+
+`GET /api/v1/vault/trash?in=<folder>` SHALL list what lies directly in a trashed folder and SHALL name the folders above it. Every address in the answer MUST open while the thing lies in the trash. A folder inside a trashed folder SHALL be restorable and deletable on its own, together with what lies below it and nothing else.
+
+#### Scenario: One level at a time
+
+- **WHEN** a folder with a subfolder and assets in both lies in the trash and is asked for with `in`
+- **THEN** the answer lists the subfolder and the assets of the folder itself, not those of the subfolder
+
+#### Scenario: Only the subfolder comes back
+
+- **WHEN** the subfolder is restored on its own
+- **THEN** it is in use again with its assets, and the folder it was in is still in the trash
+
 ### Requirement: Folder order, pins and notes
 
 A folder SHALL have a place among its siblings, MAY be pinned at a place among the pinned ones, and MAY have a note. Moving or pinning several folders MUST be one step to undo. A folder MUST NOT end up below itself.

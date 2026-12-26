@@ -36,13 +36,13 @@
 
 ## 5. Studio
 
-- [ ] 5.1 Paste into the composer, the library and the capture window
-- [ ] 5.2 Progress, report, suggestions under the link and in the conversation
-- [ ] 5.3 Activity and unread marks
+- [x] 5.1 Paste into the composer, the library and the capture window
+- [x] 5.2 Progress, report, suggestions under the link and in the conversation
+- [x] 5.3 Activity and unread marks
 
 ## 6. Acceptance
 
-- [ ] 6.1 The owner's two identical links, end to end, with a real Agent
-- [ ] 6.2 PDF, 404, sign-in page, script page, private address, a page with instructions for the Agent
-- [ ] 6.3 Steer, stop, reload, restart, leaving the page
+- [x] 6.1 The owner's two identical links, end to end, with a real Agent (Claude Code, Sonnet: 6 pages in 3 min 5 s, 8 points with sources, 6 suggestions, nothing applied by itself)
+- [x] 6.2 PDF, 404, sign-in page, script page, private address, a page with instructions for the Agent (the real model behind the owner's gateway refused that last page; Weft then wrote the report itself, without the library)
+- [x] 6.3 Steer, stop, reload, restart, leaving the page
 - [ ] 6.4 Docs and changelog

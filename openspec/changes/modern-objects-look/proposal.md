@@ -1,5 +1,7 @@
 # Modern objects: the interface gets lighter, the things get real
 
+> **Superseded on 2026-12-25 by `gallery-white-and-agent-layer`.** The owner did not take up this sample and chose a flat look. The switch, the cabinet and the paper objects are gone from the code. The wall, lists of any length and the keyboard rules went into the new change. This change is not to be archived into the specifications.
+
 ## Why
 
 The library shows every file as the same card. Pictures are cropped to fit, text cards take most of the space, and the tactile feeling comes from bevels, folded corners and thick keys, not from what a person has collected. The owner asked for a modern look with a skeuomorphic core, chose a card cabinet as the signature interaction, one recognisable object for every kind of file, and the whole product in the new look at once. They want to see a sample first.
