@@ -63,6 +63,19 @@ describe('the details of one asset', () => {
     for (const absent of ['Length', 'Exposure', 'File name', 'Changed', 'Last used']) expect(fact(absent)).toBeUndefined()
   })
 
+  it('says format, pixels and weight under the name, and leaves out what it does not know', () => {
+    const whole = asset('ast_whole', { blob: blob({ format: 'png' }) })
+    daemon({ assets: [whole] })
+    renderAt('/library', <AssetInspector assetId={whole.id} initialAsset={whole} />)
+    expect(screen.getByText('PNG · 1600 × 1000 · 2.0 KB')).toBeInTheDocument()
+    cleanup()
+
+    const flat = asset('ast_flat', { blob: blob({ format: 'png', height: undefined }) })
+    daemon({ assets: [flat] })
+    renderAt('/library', <AssetInspector assetId={flat.id} initialAsset={flat} />)
+    expect(screen.getByText('PNG · 2.0 KB')).toBeInTheDocument()
+  })
+
   it('finds more of a colour with one press, and copies it with ⌥ or from its number', async () => {
     daemon({ assets: [poster] })
     const copy = vi.spyOn(host, 'copyText').mockResolvedValue(undefined)
