@@ -1,6 +1,4 @@
-import { QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StudioRoutes } from '../../app/AppRoutes'
 import { setStudioLocale } from '../../i18n'
@@ -8,12 +6,10 @@ import { createStudioQueryClient } from '../../state/queryClient'
 import { TILE_SIZE_DEFAULT, useLibraryZoomStore } from '../../state/libraryZoom'
 import { useUIStore } from '../../state/ui'
 import { useUndoStore } from '../../state/undoStore'
+import { host } from '../../host'
+import { daemon, json, renderAt } from '../../test/library'
+import type { AssetDTO } from '../../api/types.gen'
 import { extractPredicateTokens, removeQueryToken, toggleQueryPredicate } from './querySyntax'
-
-vi.mock('../ai/layer/useStartResearch', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../features/ai/layer/useStartResearch')>()),
-  useResearchSettings: () => ({ data: { auto: false, limits: { max_pages: 10 } } }),
-}))
 
 beforeEach(() => {
   setStudioLocale('en')
@@ -32,6 +28,7 @@ beforeEach(() => {
     undoBanner: null,
     daemonReadonly: false,
     authLocked: false,
+    toasts: [],
   })
 })
 
@@ -125,77 +122,33 @@ describe('SOOTY Query Syntax & 3-Pane Creator Workbench', () => {
     expect(toggleQueryPredicate('tag:ai stage:spark', 'stage', 'spark')).toBe('tag:ai')
   })
 
-  it('renders 3-pane SOOTY shell with micro-preview tiles (image, audio waveform, code, web clip) and live query tokens', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
-      if (url.startsWith('/api/v1/auth/status')) {
-        return new Response(
-          JSON.stringify({ auth_required: false, authenticated: true, readonly_mode: false }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        )
-      }
-      if (url.startsWith('/api/v1/vault/facets')) {
-        return new Response(
-          JSON.stringify({
-            total: 4,
-            untagged_count: 1,
-            by_stage: { spark: 1, curated: 2, building: 1, realized: 0, monetized: 0 },
-            by_media_kind: { image: 1, audio: 1, document: 2, video: 0, interactive: 0 },
-            by_source_type: { local: 2, web: 1, cli: 1 },
-            by_aspect: {},
-            by_qa: {},
-            tags: [{ value: 'ui', count: 1 }],
-            top_colors: ['#6AA68D'],
-            smart_folder_counts: {},
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        )
-      }
-      if (url.startsWith('/api/v1/vault/assets')) {
-        return new Response(
-          JSON.stringify({ items: MOCK_ASSETS, total: 4, query_ms: 0.14 }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        )
-      }
-      return new Response(JSON.stringify({ items: [] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })
-    })
+  const assets = MOCK_ASSETS as unknown as AssetDTO[]
+  const library = (at = '/library') => renderAt(at, <StudioRoutes />, createStudioQueryClient())
+  const press = (key: string, more: Record<string, boolean> = {}) => fireEvent.keyDown(window, { key, ...more })
 
-    const qc = createStudioQueryClient()
-    render(
-      <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={['/library?q=tag:ui+-tag:archive']}>
-          <StudioRoutes />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
+  it('shows the shell with the side bar, the wall and the details, and the predicates of the address as chips', async () => {
+    daemon({
+      assets,
+      facets: { total: 4, by_media_kind: { image: 1, audio: 1, document: 2 }, tags: [{ value: 'ui', count: 1 }], top_colors: ['#6AA68D'] },
+    })
+    library('/library?q=tag:ui+-tag:archive')
 
     expect(screen.getByTestId('weft-shell')).toBeInTheDocument()
     expect(screen.getByTestId('left-rail')).toBeInTheDocument()
     expect(screen.getByTestId('top-query-bar')).toBeInTheDocument()
     expect(screen.getByTestId('right-inspector')).toBeInTheDocument()
-
-    // Top search capsule stays pure (no clipped predicate chips in TopQueryBar)
-    expect(screen.getByTestId('top-query-bar').querySelector('[data-testid="query-token-tag"]')).toBeNull()
+    // The search capsule at the top stays free of chips, they stand above the wall.
+    expect(within(screen.getByTestId('top-query-bar')).queryByTestId('query-token-tag')).toBeNull()
 
     await waitFor(() => {
-      // Live query token chips render unclipped inside LibraryActiveFilterBar
       expect(screen.getByTestId('library-active-filter-bar')).toBeInTheDocument()
-      expect(screen.getAllByTestId('query-token-tag').length).toBe(2)
-      expect(screen.getByTestId('asset-tile-ast_img_1')).toBeInTheDocument()
-      expect(screen.getByTestId('asset-tile-ast_aud_2')).toBeInTheDocument()
-      expect(screen.getByText('sooty.app')).toBeInTheDocument()
+      expect(screen.getAllByTestId('query-token-tag')).toHaveLength(2)
+      for (const item of assets) expect(screen.getByTestId(`asset-tile-${item.id}`)).toBeInTheDocument()
+      expect(within(screen.getByTestId('asset-tile-ast_web_4')).getByText('sooty.app')).toBeInTheDocument()
     })
 
-    // Toggle zero-shift downward floating filter popover & open 3-source Quick Capture Modal
     fireEvent.click(screen.getByTestId('toggle-filter-strip'))
-    const filterPopover = screen.getByTestId('library-filter-popover')
-    expect(filterPopover).toBeInTheDocument()
-    expect(filterPopover.className).toContain('weft-popover')
-    expect(screen.queryByTestId('library-filter-strip')).toBeNull()
-
+    expect(screen.getByTestId('library-filter-popover')).toHaveAttribute('role', 'dialog')
     fireEvent.click(screen.getByTestId('top-capture-btn'))
     await waitFor(() => {
       expect(screen.getByTestId('capture-tab-local')).toBeInTheDocument()
@@ -204,113 +157,40 @@ describe('SOOTY Query Syntax & 3-Pane Creator Workbench', () => {
     })
   })
 
-  it('shows First-Launch Welcome Canvas on empty library and seeds curated starter workspace on click', async () => {
-    let seeded = false
-    const calls: string[] = []
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      calls.push(`${init?.method ?? 'GET'} ${url}`)
-      if (url.startsWith('/api/v1/auth/status')) {
-        return new Response(
-          JSON.stringify({ auth_required: false, authenticated: true, readonly_mode: false }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        )
-      }
-      if (url === '/api/v1/vault/starter:seed' && init?.method === 'POST') {
-        seeded = true
-        return new Response(
-          JSON.stringify({ seeded: true, asset_count: 4, project_count: 2 }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        )
-      }
-      if (url.startsWith('/api/v1/vault/assets')) {
-        return new Response(
-          JSON.stringify({ items: seeded ? MOCK_ASSETS : [], total: seeded ? 4 : 0, query_ms: 0.1 }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        )
-      }
-      return new Response(JSON.stringify({ items: [] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })
+  it('welcomes somebody with an empty library and puts a few examples in it on request', async () => {
+    const library_: AssetDTO[] = []
+    const api = daemon({
+      assets: library_,
+      answer: ({ url }) => {
+        if (url !== '/api/v1/vault/starter:seed') return undefined
+        library_.push(...assets)
+        return json({ seeded: true, asset_count: 4, project_count: 2 })
+      },
     })
+    library()
 
-    const qc = createStudioQueryClient()
-    render(
-      <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={['/library']}>
-          <StudioRoutes />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
-
-    await waitFor(() => {
-      expect(screen.getByTestId('library-welcome-canvas')).toBeInTheDocument()
-    })
+    expect(await screen.findByTestId('library-welcome-canvas')).toBeInTheDocument()
     expect(screen.getByTestId('welcome-capture-btn')).toBeInTheDocument()
     expect(screen.getByTestId('welcome-import-pack-btn')).toBeInTheDocument()
-
     fireEvent.click(screen.getByTestId('welcome-seed-btn'))
 
-    await waitFor(() => {
-      expect(screen.getByTestId('asset-tile-ast_img_1')).toBeInTheDocument()
-    })
-    expect(calls).toContain('POST /api/v1/vault/starter:seed')
+    expect(await screen.findByTestId('asset-tile-ast_img_1')).toBeInTheDocument()
+    expect(api.writes().map((call) => `${call.method} ${call.url}`)).toEqual(['POST /api/v1/vault/starter:seed'])
   })
 
-  it('supports Arrow navigation, 1-5 rating, Space Quick Look, and Cmd+Z undo in library', async () => {
-    const patchBodies: Array<{ url: string; body: unknown }> = []
-    let undoCalled = false
-
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      if (url.startsWith('/api/v1/auth/status')) {
-        return new Response(
-          JSON.stringify({ auth_required: false, authenticated: true, readonly_mode: false }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        )
-      }
-      if (url.startsWith('/api/v1/vault/assets/ast_aud_2') && init?.method === 'PATCH') {
-        const parsed = JSON.parse(String(init.body ?? '{}')) as Record<string, unknown>
-        patchBodies.push({ url, body: parsed })
-        return new Response(
-          JSON.stringify({ ...MOCK_ASSETS[1], rating: parsed.rating ?? 4 }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        )
-      }
-      if (url === '/api/v1/changes:undo' && init?.method === 'POST') {
-        undoCalled = true
-        return new Response(
-          JSON.stringify({ undone_change_id: 'chg_1', restored_count: 1 }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        )
-      }
-      if (url.startsWith('/api/v1/vault/assets')) {
-        return new Response(
-          JSON.stringify({ items: MOCK_ASSETS, total: 4, query_ms: 0.12 }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        )
-      }
-      return new Response(JSON.stringify({ items: [] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })
+  it('walks with the arrows, rates with a digit, looks with Space and takes the rating back with ⌘Z', async () => {
+    const api = daemon({
+      assets,
+      answer: ({ url }) => {
+        if (url === '/api/v1/vault/assets:batch') return json({ updated: 1, deleted: 0, change_id: 'chg_rate' })
+        if (url.startsWith('/api/v1/changes:')) return json({ change_id: 'chg_rate', restored_count: 1 })
+        return undefined
+      },
     })
+    library()
+    await screen.findByTestId('asset-tile-ast_img_1')
 
-    const qc = createStudioQueryClient()
-    render(
-      <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={['/library']}>
-          <StudioRoutes />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
-
-    await waitFor(() => {
-      expect(screen.getByTestId('asset-tile-ast_img_1')).toBeInTheDocument()
-    })
-
-    // A handled resize or other sidebar key must not move the grid selection.
+    // A key that the right side bar has used must not move the selection of the wall.
     const resizer = screen.getByTestId('right-drawer-resizer')
     const width = useUIStore.getState().rightDrawerWidth
     fireEvent.keyDown(resizer, { key: 'ArrowLeft' })
@@ -319,280 +199,123 @@ describe('SOOTY Query Syntax & 3-Pane Creator Workbench', () => {
     expect(useUIStore.getState().selectedAssetId).toBeNull()
     fireEvent.keyDown(resizer, { key: 'ArrowRight' })
 
-    // ArrowRight selects first, then second tile
-    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    press('ArrowRight')
     expect(useUIStore.getState().selectedAssetId).toBe('ast_img_1')
-    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    press('ArrowRight')
     expect(useUIStore.getState().selectedAssetId).toBe('ast_aud_2')
 
-    // Digit '5' immediately patches star rating on selected asset
-    fireEvent.keyDown(window, { key: '5' })
-    await waitFor(() => {
-      expect(patchBodies.some((p) => p.url.includes('ast_aud_2'))).toBe(true)
-    })
-    expect(patchBodies[0]?.body).toEqual({ rating: 5 })
+    press('5')
+    await waitFor(() => expect(api.writes()).toEqual([{ method: 'POST', url: '/api/v1/vault/assets:batch', body: { asset_ids: ['ast_aud_2'], rating: 5 } }]))
+    await waitFor(() => expect(useUndoStore.getState().past).toHaveLength(1))
 
-    // Space opens Quick Look Lightbox
-    fireEvent.keyDown(window, { key: ' ' })
-    await waitFor(() => {
-      expect(screen.getByTestId('asset-lightbox')).toBeInTheDocument()
-    })
+    press(' ')
+    expect(await screen.findByTestId('asset-lightbox')).toBeInTheDocument()
+    press('Escape')
+    await waitFor(() => expect(screen.queryByTestId('asset-lightbox')).not.toBeInTheDocument())
 
-    // Escape closes Lightbox, then first Cmd+Z runs M13 global reversible undo (restores previous rating)
-    fireEvent.keyDown(window, { key: 'Escape' })
-    await waitFor(() => {
-      expect(screen.queryByTestId('asset-lightbox')).not.toBeInTheDocument()
-    })
-    fireEvent.keyDown(window, { key: 'z', metaKey: true })
-    await waitFor(() => {
-      expect(patchBodies).toHaveLength(2)
-    })
-    expect(patchBodies[1]?.body).toEqual({ rating: MOCK_ASSETS[1].rating })
+    press('z', { metaKey: true })
+    await waitFor(() => expect(api.writes().at(-1)).toMatchObject({ url: '/api/v1/changes:undo', body: { change_id: 'chg_rate' } }))
+    // With nothing left of its own, ⌘Z takes back what the server changed last.
+    await waitFor(() => expect(useUndoStore.getState().past).toHaveLength(0))
+    const before = api.writes().length
+    press('z', { metaKey: true })
+    await waitFor(() => expect(api.writes()).toHaveLength(before + 1))
+    expect(api.writes().at(-1)).toMatchObject({ url: '/api/v1/changes:undo' })
+    expect(api.writes().at(-1)!.body?.change_id).toBeUndefined()
 
-    // Second Cmd+Z (now that local undo stack is empty) falls back to /api/v1/changes:undo
-    fireEvent.keyDown(window, { key: 'z', metaKey: true })
-    await waitFor(() => {
-      expect(undoCalled).toBe(true)
-    })
-
-    // Pressing '/' focuses the top search capsule input directly
-    fireEvent.keyDown(window, { key: '/' })
+    press('/')
     expect(document.activeElement).toBe(screen.getByTestId('sooty-query-input'))
   })
 
-  it('supports current ObjectWall context actions', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
-      if (url.startsWith('/api/v1/auth/status')) {
-        return new Response(
-          JSON.stringify({ auth_required: false, authenticated: true, readonly_mode: false }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        )
-      }
-      if (url.startsWith('/api/v1/vault/assets')) {
-        return new Response(
-          JSON.stringify({ items: MOCK_ASSETS, total: 4, query_ms: 0.15 }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        )
-      }
-      return new Response(JSON.stringify({ items: [] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })
-    })
-
-    const qc = createStudioQueryClient()
-    render(
-      <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={['/library']}>
-          <StudioRoutes />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
-
-    await waitFor(() => {
-      expect(screen.getByTestId('asset-tile-ast_img_1')).toBeInTheDocument()
-    })
-
-    // The current object wall exposes its density metadata.
+  it('has a menu under the pointer that knows where a link came from, and Escape closes it', async () => {
+    daemon({ assets })
+    const visit = vi.spyOn(host, 'openExternal').mockResolvedValue(undefined)
+    library()
+    await screen.findByTestId('asset-tile-ast_img_1')
 
     fireEvent.contextMenu(screen.getByTestId('asset-tile-ast_web_4'), { clientX: 240, clientY: 180 })
+    const menu = within(screen.getByTestId('asset-context-menu'))
+    fireEvent.click(menu.getByRole('menuitem', { name: 'Open the page' }))
+    expect(visit).toHaveBeenCalledWith('https://sooty.app/help/search/')
+
+    fireEvent.contextMenu(screen.getByTestId('asset-tile-ast_img_1'), { clientX: 40, clientY: 60 })
     expect(screen.getByTestId('asset-context-menu')).toBeInTheDocument()
-    expect(screen.getByTestId('context-menu-item-open-url')).toBeInTheDocument()
-    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('menuitem', { name: 'Open the page' })).toBeNull()
+    press('Escape')
     expect(screen.queryByTestId('asset-context-menu')).toBeNull()
   })
 
-  it('supports M14 LibraryBatchDock, full-window drag-drop ingest, Lightbox 1-5 rating & Space toggle, and AssetSimilarSection', async () => {
-    const batchCalls: Array<Record<string, unknown>> = []
-    const canvasPosts: Array<Record<string, unknown>> = []
-    const canvasDeletes: string[] = []
-    const patchCalls: Array<{ url: string; body: Record<string, unknown> }> = []
-    let ingestCount = 0
-
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = init?.method ?? 'GET'
-      if (url.startsWith('/api/v1/auth/status')) {
-        return new Response(
-          JSON.stringify({ auth_required: false, authenticated: true, readonly_mode: false }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        )
-      }
-      if (url === '/api/v1/vault/assets:batch' && method === 'POST') {
-        const parsed = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
-        batchCalls.push(parsed)
-        const ids = Array.isArray(parsed.asset_ids) ? parsed.asset_ids : []
-        return new Response(
-          JSON.stringify({
-            updated: parsed.delete ? 0 : ids.length,
-            deleted: parsed.delete ? ids.length : 0,
-            change_id: 'chg_batch_1',
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        )
-      }
-      if (url === '/api/v1/vault/assets:ingest' && method === 'POST') {
-        ingestCount += 1
-        return new Response(
-          JSON.stringify({
-            asset: {
-              ...MOCK_ASSETS[0],
-              id: `ast_drop_${ingestCount}`,
-              title: `Dropped File ${ingestCount}`,
-            },
-          }),
-          { status: 201, headers: { 'Content-Type': 'application/json' } },
-        )
-      }
-      if (url.startsWith('/api/v1/vault/assets/ast_img_1/similar')) {
-        return new Response(
-          JSON.stringify({
-            asset_id: 'ast_img_1',
-            items: [
-              { asset: MOCK_ASSETS[3], similarity_score: 0.89, reason: 'visual_phash' },
-              { asset: MOCK_ASSETS[2], similarity_score: 0.64, reason: 'shared_tags' },
-            ],
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        )
-      }
-      if (url.startsWith('/api/v1/vault/assets/') && method === 'PATCH') {
-        const parsed = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
-        patchCalls.push({ url, body: parsed })
-        const found = MOCK_ASSETS.find((a) => url.includes(a.id)) ?? MOCK_ASSETS[0]
-        return new Response(JSON.stringify({ ...found, ...parsed }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        })
-      }
-      if (url === '/api/v1/canvas/nodes' && method === 'POST') {
-        const parsed = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
-        canvasPosts.push(parsed)
-        return new Response(
-          JSON.stringify({ id: `cn_${canvasPosts.length}`, ...parsed }),
-          { status: 201, headers: { 'Content-Type': 'application/json' } },
-        )
-      }
-      if (url.startsWith('/api/v1/canvas/nodes/') && method === 'DELETE') {
-        canvasDeletes.push(url)
-        return new Response(JSON.stringify({ deleted: url }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        })
-      }
-      if (url.startsWith('/api/v1/vault/assets/') && method === 'GET' && !url.includes('/similar')) {
-        const found = MOCK_ASSETS.find((a) => url.endsWith(`/${a.id}`)) ?? MOCK_ASSETS[0]
-        return new Response(JSON.stringify(found), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        })
-      }
-      if (url.startsWith('/api/v1/vault/assets')) {
-        return new Response(
-          JSON.stringify({ items: MOCK_ASSETS, total: 4, query_ms: 0.11 }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        )
-      }
-      return new Response(JSON.stringify({ items: [] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })
+  it('works on two ticked things at once: tags, status, the canvas and the trash, then takes files that are dropped', async () => {
+    let nodes = 0
+    const api = daemon({
+      assets,
+      answer: ({ url, method, body }) => {
+        if (url === '/api/v1/vault/assets:batch') return json({ updated: 2, deleted: 0, change_id: 'chg_batch' })
+        if (url === '/api/v1/vault/trash' && method === 'POST') return json({ change_id: 'chg_trash', asset_ids: body.asset_ids, folder_ids: [], kept_assets: 0 })
+        if (url === '/api/v1/canvas/nodes' && method === 'POST') return json({ id: `cn_${++nodes}`, ...body }, 201)
+        if (url.startsWith('/api/v1/canvas/nodes/') && method === 'DELETE') return json({ deleted: url })
+        if (url === '/api/v1/vault/assets:ingest') return json({ asset: { ...assets[0], id: 'ast_drop', title: 'Dropped File' } }, 201)
+        return undefined
+      },
     })
-
-    const qc = createStudioQueryClient()
-    render(
-      <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={['/library']}>
-          <StudioRoutes />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
-
-    await waitFor(() => {
-      expect(screen.getByTestId('asset-tile-ast_img_1')).toBeInTheDocument()
-    })
-
-    // 1. Selecting 2 assets renders floating LibraryBatchDock offset above FloatingAgentBar
-    act(() => {
-      useUIStore.setState({ selectedAssetIds: ['ast_img_1', 'ast_aud_2'] })
-    })
-    await waitFor(() => {
-      expect(screen.getByTestId('library-batch-dock')).toBeInTheDocument()
-    })
-    expect(screen.getByTestId('library-batch-dock')).toHaveAttribute('data-offset', 'above-agent')
+    library()
+    await screen.findByTestId('asset-tile-ast_img_1')
+    const pickTwo = async () => {
+      act(() => { useUIStore.setState({ selectedAssetIds: ['ast_img_1', 'ast_aud_2'] }) })
+      return screen.findByTestId('library-batch-dock')
+    }
+    const dock = await pickTwo()
+    // It keeps clear of the Agent's box below.
+    expect(dock).toHaveAttribute('data-offset', 'above-agent')
     expect(screen.getByTestId('batch-dock-count')).toHaveTextContent('2 selected')
 
-    // Batch Tag opaque popover
     fireEvent.click(screen.getByTestId('batch-dock-tag-btn'))
-    const tagPop = screen.getByTestId('batch-dock-tag-popover')
-    expect(tagPop.className).toContain('weft-popover')
-    fireEvent.change(screen.getByTestId('batch-dock-tag-input'), { target: { value: 'swiss' } })
-    fireEvent.click(screen.getByTestId('batch-dock-tag-apply'))
-    await waitFor(() => {
-      expect(batchCalls.some((b) => Array.isArray(b.add_tags) && b.add_tags[0] === 'swiss')).toBe(
-        true,
-      )
-    })
+    const field = screen.getByRole('combobox', { name: 'Add tags' })
+    fireEvent.change(field, { target: { value: 'swiss' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    await waitFor(() => expect(api.writes().at(-1)?.body).toEqual({ asset_ids: ['ast_img_1', 'ast_aud_2'], add_tags: ['swiss'] }))
+    press('Escape')
 
-    // Batch Stage + Send to Spatial Canvas + Undo
-    act(() => {
-      useUIStore.setState({ selectedAssetIds: ['ast_img_1', 'ast_aud_2'] })
-    })
-    await waitFor(() => {
-      expect(screen.getByTestId('batch-dock-stage-btn')).toBeInTheDocument()
-    })
+    await pickTwo()
     fireEvent.click(screen.getByTestId('batch-dock-stage-btn'))
     fireEvent.click(screen.getByTestId('batch-dock-stage-building'))
-    await waitFor(() => {
-      expect(batchCalls.some((b) => b.stage === 'building')).toBe(true)
-    })
+    await waitFor(() => expect(api.writes().at(-1)?.body).toEqual({ asset_ids: ['ast_img_1', 'ast_aud_2'], stage: 'building' }))
 
-    act(() => {
-      useUIStore.setState({ selectedAssetIds: ['ast_img_1', 'ast_aud_2'] })
-    })
-    await waitFor(() => {
-      expect(screen.getByTestId('batch-dock-canvas-btn')).toBeInTheDocument()
-    })
+    await pickTwo()
     fireEvent.click(screen.getByTestId('batch-dock-canvas-btn'))
-    await waitFor(() => {
-      expect(canvasPosts).toHaveLength(2)
-    })
-    expect(canvasPosts[0]?.x).not.toBe(canvasPosts[1]?.x)
+    await waitFor(() => expect(api.writes().filter((call) => call.url === '/api/v1/canvas/nodes')).toHaveLength(2))
+    const [left, right] = api.writes().filter((call) => call.url === '/api/v1/canvas/nodes')
+    expect(left.body.x).not.toBe(right.body.x)
+    await waitFor(() => expect(useUndoStore.getState().past.at(-1)?.scope).not.toBe('vault'))
+    await act(async () => { await useUndoStore.getState().undo() })
+    expect(api.writes().filter((call) => call.method === 'DELETE')).toHaveLength(2)
 
-    // Undo restores canvas nodes via DELETE
-    await act(async () => {
-      await useUndoStore.getState().undo()
-    })
-    expect(canvasDeletes).toHaveLength(2)
-
-    // Batch Delete 2-step confirmation
-    act(() => {
-      useUIStore.setState({ selectedAssetIds: ['ast_img_1', 'ast_aud_2'] })
-    })
-    await waitFor(() => {
-      expect(screen.getByTestId('batch-dock-delete-btn')).toBeInTheDocument()
-    })
+    await pickTwo()
     fireEvent.click(screen.getByTestId('batch-dock-delete-btn'))
-    expect(batchCalls.some((b) => b.delete === true)).toBe(false)
-    fireEvent.click(screen.getByTestId('batch-dock-delete-btn'))
-    await waitFor(() => {
-      expect(batchCalls.some((b) => b.delete === true)).toBe(true)
-    })
+    await waitFor(() => expect(api.writes().at(-1)).toEqual({ method: 'POST', url: '/api/v1/vault/trash', body: { asset_ids: ['ast_img_1', 'ast_aud_2'] } }))
 
-    // 2. Full-window drag-and-drop overlay & sequential file ingest
-    const dragFile = new File(['hello'], 'poster.png', { type: 'image/png' })
-    fireEvent.dragEnter(window, { dataTransfer: { types: ['Files'], files: [dragFile] } })
+    const file = new File(['hello'], 'poster.png', { type: 'image/png' })
+    fireEvent.dragEnter(window, { dataTransfer: { types: ['Files'], files: [file] } })
     expect(screen.getByTestId('library-drop-overlay')).toBeInTheDocument()
-    fireEvent.drop(window, { dataTransfer: { types: ['Files'], files: [dragFile] } })
-    await waitFor(() => {
-      expect(ingestCount).toBe(1)
-    })
+    fireEvent.drop(window, { dataTransfer: { types: ['Files'], files: [file] } })
+    await waitFor(() => expect(api.writes().filter((call) => call.url === '/api/v1/vault/assets:ingest')).toHaveLength(1))
+  })
 
-    // 3. AssetSimilarSection in AssetInspector + click-to-select
-    act(() => {
-      useUIStore.setState({ selectedAssetId: 'ast_img_1', inspectorOpen: true, inspectorTab: 'details' })
+  it('shows what is like the picked one, and looks, rates and steps along in Quick Look', async () => {
+    const api = daemon({
+      assets,
+      answer: ({ url, method, body }) => {
+        if (url.startsWith('/api/v1/vault/assets/ast_img_1/similar')) {
+          return json({ asset_id: 'ast_img_1', items: [{ asset: assets[3], similarity_score: 0.89, reason: 'visual_phash' }, { asset: assets[2], similarity_score: 0.64, reason: 'shared_tags' }] })
+        }
+        if (url.startsWith('/api/v1/vault/assets/') && method === 'PATCH') return json({ ...assets[0], ...body })
+        return undefined
+      },
     })
+    library()
+    await screen.findByTestId('asset-tile-ast_img_1')
+
+    act(() => { useUIStore.setState({ selectedAssetId: 'ast_img_1', inspectorOpen: true, inspectorTab: 'details' }) })
     await waitFor(() => {
       expect(screen.getByTestId('asset-similar-section')).toBeInTheDocument()
       expect(screen.getByTestId('similar-score-ast_web_4')).toHaveTextContent('89%')
@@ -600,30 +323,18 @@ describe('SOOTY Query Syntax & 3-Pane Creator Workbench', () => {
       expect(screen.getByTestId('similar-reason-ast_code_3')).toHaveTextContent('Shared Tags')
     })
 
-    // 4. Space toggles AssetLightbox open -> 1-5 rating & ArrowRight stepping -> Space closes
-    fireEvent.keyDown(window, { key: ' ' })
-    await waitFor(() => {
-      expect(screen.getByTestId('asset-lightbox')).toBeInTheDocument()
-    })
-    fireEvent.keyDown(window, { key: '4' })
-    await waitFor(() => {
-      expect(patchCalls.some((p) => p.url.includes('ast_img_1') && p.body.rating === 4)).toBe(true)
-    })
-    fireEvent.keyDown(window, { key: 'ArrowRight' })
-    await waitFor(() => {
-      expect(useUIStore.getState().selectedAssetId).toBe('ast_aud_2')
-    })
-    fireEvent.keyDown(window, { key: 'ArrowLeft' })
-    await waitFor(() => {
-      expect(useUIStore.getState().selectedAssetId).toBe('ast_img_1')
-    })
-    fireEvent.keyDown(window, { key: ' ' })
-    await waitFor(() => {
-      expect(screen.queryByTestId('asset-lightbox')).not.toBeInTheDocument()
-    })
+    press(' ')
+    expect(await screen.findByTestId('asset-lightbox')).toBeInTheDocument()
+    press('4')
+    await waitFor(() => expect(api.writes()).toEqual([{ method: 'PATCH', url: '/api/v1/vault/assets/ast_img_1', body: { rating: 4 } }]))
+    press('ArrowRight')
+    await waitFor(() => expect(useUIStore.getState().selectedAssetId).toBe('ast_aud_2'))
+    press('ArrowLeft')
+    await waitFor(() => expect(useUIStore.getState().selectedAssetId).toBe('ast_img_1'))
+    press(' ')
+    await waitFor(() => expect(screen.queryByTestId('asset-lightbox')).not.toBeInTheDocument())
 
-    // Clicking similar asset selects it
-    fireEvent.click(screen.getByTestId('similar-asset-ast_web_4'))
+    fireEvent.click(await screen.findByTestId('similar-asset-ast_web_4'))
     expect(useUIStore.getState().selectedAssetId).toBe('ast_web_4')
   })
 })
