@@ -248,9 +248,15 @@ LEFT JOIN agent_sessions s ON s.id=CASE WHEN r.session_id<>'' THEN r.session_id 
 LEFT JOIN acp_agents a ON a.id=(SELECT id FROM acp_agents WHERE slug=r.agent_id OR id=r.agent_id LIMIT 1)
 LEFT JOIN agent_profiles p ON p.slug=r.agent_id`
 
+// liveLinks are the cards of a research that are still in the library. What lies in the trash cannot be opened.
+const liveLinks = `FROM research_run_links l JOIN assets x ON x.id=l.asset_id AND x.deleted_at IS NULL WHERE l.run_id=r.id`
+
+// researchToOpen leaves out what is finished and has nothing left to show: its conversation is deleted, and so are its links.
+const researchToOpen = `(r.status IN ('queued','running') OR r.session_id<>'' OR EXISTS(SELECT 1 ` + liveLinks + `))`
+
 // The research table is written by internal/research; the list only reads it and keeps its read mark.
 const researchActivity = `SELECT r.id, r.title, r.question, r.status, r.phase, r.note, r.error, r.session_id, r.agent_id, COALESCE(a.slug,''), COALESCE(a.name,''), r.locale,
- COALESCE((SELECT group_concat(asset_id,' ') FROM research_run_links l WHERE l.run_id=r.id AND asset_id<>''),''),
+ COALESCE((SELECT group_concat(l.asset_id,' ') ` + liveLinks + `),''),
  COALESCE((SELECT url FROM research_run_links l WHERE l.run_id=r.id ORDER BY position LIMIT 1),''),
  r.report_json, r.suggestions_json, r.read_at, r.usage_json, r.created_at, r.started_at, r.finished_at
 FROM research_runs r LEFT JOIN acp_agents a ON a.id=r.agent_id`
@@ -291,7 +297,7 @@ func (s *Store) activity(ctx context.Context, where string, limit int, args ...a
 	if err != nil {
 		return nil, err
 	}
-	research, err := s.researchRows(ctx, researchActivity+where+order, args...)
+	research, err := s.researchRows(ctx, researchActivity+where+` AND `+researchToOpen+order, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -373,7 +379,7 @@ func (s *Store) researchRows(ctx context.Context, query string, args ...any) ([]
 func (s *Store) ActivityCounts(ctx context.Context) (active, unread int, err error) {
 	err = s.db.QueryRowContext(ctx, `SELECT
  (SELECT COUNT(*) FROM agent_runs WHERE status='running') + (SELECT COUNT(*) FROM research_runs WHERE status IN ('queued','running')),
- (SELECT COUNT(*) FROM agent_runs WHERE status<>'running' AND read_at='' AND turn_id<>'') + (SELECT COUNT(*) FROM research_runs WHERE status NOT IN ('queued','running') AND read_at='')`).Scan(&active, &unread)
+ (SELECT COUNT(*) FROM agent_runs WHERE status<>'running' AND read_at='' AND turn_id<>'') + (SELECT COUNT(*) FROM research_runs r WHERE status NOT IN ('queued','running') AND read_at='' AND `+researchToOpen+`)`).Scan(&active, &unread)
 	return active, unread, err
 }
 

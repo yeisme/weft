@@ -1,5 +1,8 @@
+import { useContext } from 'react'
+import { UNSAFE_NavigationContext } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Square } from 'lucide-react'
+import { buildLibraryUrl } from '../../../app/router'
 import { agentActivityKeys, getAgentActivity, markActivityRead, type AgentActivityItem } from '../../../api/endpoints/agentActivity'
 import { cancelResearchRun } from '../../../api/endpoints/researchRuns'
 import type { AcpAgentDTO } from '../../../api/endpoints/acp'
@@ -44,17 +47,18 @@ function wordsOf(item: AgentActivityItem, zh: boolean): string {
   }
 }
 
-/** Some of the things Agents did, each opening the place where it happened. */
+/** Some of the things Agents did, each opening the place where it happened: the conversation, or the card a report belongs to. */
 export function ActivityList({ items, agents, onOpened }: { items: readonly AgentActivityItem[]; agents: readonly AcpAgentDTO[]; onOpened: (item: AgentActivityItem) => void }) {
   const { locale, t } = useI18n()
   const zh = locale === 'zh-CN'
   const qc = useQueryClient()
   const readonly = useUIStore((s) => s.daemonReadonly)
   const read = useMarkRead()
+  const router = useContext(UNSAFE_NavigationContext)
   const open = (item: AgentActivityItem) => {
     if (!item.read) read.mutate({ ids: [item.id] })
     if (item.session_id) useUIStore.getState().setActiveSessionId(item.session_id)
-    else if (item.asset_ids[0]) useUIStore.getState().setSelectedAssetId(item.asset_ids[0])
+    else router?.navigator?.push(buildLibraryUrl({ asset: item.asset_ids[0] }))
     onOpened(item)
   }
   const stop = (item: AgentActivityItem) => {
@@ -65,7 +69,7 @@ export function ActivityList({ items, agents, onOpened }: { items: readonly Agen
     <ul className="agent-activity-list">
       {items.map((item) => (
         <li key={item.id} data-unread={isNews(item) || undefined}>
-          <button type="button" onClick={() => open(item)}>
+          <button type="button" disabled={!item.session_id && !item.asset_ids.length} onClick={() => open(item)}>
             <AgentFigure size={26} state={stateOf(item)} yarn={yarnOf(agents.find((a) => a.id === item.agent_id))} />
             <span><b>{agentPromptLabel(item.title) || (zh ? '没有标题' : 'Untitled')}</b><em>{wordsOf(item, zh)}</em></span>
             <time>{ago(item.finished_at ?? item.created_at, zh)}</time>

@@ -11,6 +11,7 @@ import (
 
 	"github.com/yeisme/weft/internal/domain"
 	"github.com/yeisme/weft/internal/events"
+	"github.com/yeisme/weft/internal/kernel"
 	"github.com/yeisme/weft/pkg/apitypes"
 )
 
@@ -725,9 +726,20 @@ func TestActivityListsWhatAllAgentsDid(t *testing.T) {
 	rig.model.wait(t, 2)
 
 	at := func(d time.Duration) string { return time.Now().Add(d).UTC().Format(time.RFC3339Nano) }
+	card := func(title string) string {
+		a, _, err := rig.vault.IngestAsset(t.Context(), kernel.IngestAssetInput{Title: title, FilenameHint: title + ".md", Reader: strings.NewReader(title)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.ID
+	}
+	oldCard, newCard, goneCard := card("Old card"), card("New card"), card("Gone card")
 	rig.exec(`INSERT INTO research_runs(id,origin,status,phase,title,note,suggestions_json,read_at,created_at,started_at,finished_at,updated_at) VALUES('rr_old','library','done','finished','Old links','','[{"id":"s1","state":"open"}]','',?,?,?,?)`, at(-time.Hour), at(-time.Hour), at(-time.Hour+time.Minute), at(-time.Hour))
 	rig.exec(`INSERT INTO research_runs(id,origin,status,phase,title,note,usage_json,created_at,updated_at) VALUES('rr_now','composer','running','reading','New links','reading a page','{"input_tokens":5,"output_tokens":1,"reported":true}',?,?)`, at(-30*time.Minute), at(0))
-	rig.exec(`INSERT INTO research_run_links(run_id,position,url,asset_id) VALUES('rr_now',0,'https://example.com/a','ast_9')`)
+	rig.exec(`INSERT INTO research_runs(id,origin,status,phase,title,note,created_at,finished_at,updated_at) VALUES('rr_gone','library','done','finished','Gone links','',?,?,?)`, at(-50*time.Minute), at(-49*time.Minute), at(-49*time.Minute))
+	rig.exec(`INSERT INTO research_run_links(run_id,position,url,asset_id) VALUES('rr_now',0,'https://example.com/a',?),('rr_old',0,'https://example.com/b',?),('rr_gone',0,'https://example.com/c',?)`, newCard, oldCard, goneCard)
+	// Its card lies in the trash and it has no conversation: there is nothing to open, so it is not listed or counted.
+	rig.do("POST", "/api/v1/vault/trash", map[string]any{"asset_ids": []string{goneCard}}, 200, nil)
 
 	list := rig.activity("")
 	var order []string
@@ -749,7 +761,7 @@ func TestActivityListsWhatAllAgentsDid(t *testing.T) {
 		t.Fatalf("running item = %+v", running)
 	}
 	research := byID["New links"]
-	if research.Kind != "research" || research.Note != "reading a page" || research.Phase != "reading" || !slices.Equal(research.AssetIDs, []string{"ast_9"}) || research.Usage == nil || research.Usage.InputTokens != 5 {
+	if research.Kind != "research" || research.Note != "reading a page" || research.Phase != "reading" || !slices.Equal(research.AssetIDs, []string{newCard}) || research.Usage == nil || research.Usage.InputTokens != 5 {
 		t.Fatalf("research item = %+v", research)
 	}
 	if old := byID["Old links"]; old.Status != "ok" || !old.NeedsYou || old.Read || old.DurationMS != int64(time.Minute/time.Millisecond) {
@@ -783,5 +795,13 @@ func TestActivityListsWhatAllAgentsDid(t *testing.T) {
 	// Marking it while it ran did not hide what it came to.
 	if after := rig.activity(""); after.Unread != 1 || after.Active != 1 {
 		t.Fatalf("after the slow one ended: unread %d active %d", after.Unread, after.Active)
+	}
+
+	// Put back, the card can be opened again, and what was found out about it is listed again.
+	rig.do("POST", "/api/v1/vault/trash:restore", map[string]any{"asset_ids": []string{goneCard}}, 200, nil)
+	if after := rig.activity(""); !slices.ContainsFunc(after.Items, func(i apitypes.AgentActivityItemDTO) bool {
+		return i.Title == "Gone links" && slices.Equal(i.AssetIDs, []string{goneCard})
+	}) {
+		t.Fatalf("after putting the card back: %+v", after.Items)
 	}
 }

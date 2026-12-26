@@ -2,7 +2,9 @@ package apitypes
 
 import "time"
 
-// What the Agents did, are doing and wait for, newest first. Routes, all under /api/v1:
+// What the Agents did, are doing and wait for, newest first. Every entry can be opened by its conversation or by its
+// first asset, except what a skill was asked outside of a conversation. A finished research is left out when both its
+// conversation and its cards are gone. Routes, all under /api/v1:
 //
 //	GET    agent/activity                       ?limit=&before=<created_at>  -> AgentActivityResponse
 //	POST   agent/activity:mark-read             MarkActivityReadRequest      -> AgentActivityResponse
@@ -26,7 +28,7 @@ type AgentActivityItemDTO struct {
 	AgentID    string         `json:"agent_id,omitempty"`
 	AgentSlug  string         `json:"agent_slug,omitempty"`
 	AgentName  string         `json:"agent_name,omitempty"`
-	AssetIDs   []string       `json:"asset_ids"`
+	AssetIDs   []string       `json:"asset_ids"` // of a research: its cards that are still in the library
 	NeedsYou   bool           `json:"needs_you"` // proposals or suggestions nobody has decided on
 	Read       bool           `json:"read"`
 	Usage      *AgentUsageDTO `json:"usage,omitempty"`

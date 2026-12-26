@@ -1,10 +1,12 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import type { ReactElement } from 'react'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentActivityItem } from '../../../api/endpoints/agentActivity'
 import { setStudioLocale } from '../../../i18n'
 import { createStudioQueryClient } from '../../../state/queryClient'
+import { useUIStore } from '../../../state/ui'
 import { AgentActivity } from './AgentActivity'
 import { MobileAgentItem } from './MobileAgentItem'
 
@@ -56,6 +58,31 @@ describe('what the Agents did', () => {
     show(<AgentActivity agents={[]} onOpen={() => {}} />)
     expect(await row('读一页')).toHaveTextContent('这个网页打不开')
     expect(await row('读两页')).toHaveTextContent('只做完一部分 · 只有目录')
+  })
+})
+
+describe('opening what was done', () => {
+  const Place = () => { const at = useLocation(); return <output>{at.pathname + at.search}</output> }
+  const press = async (title: string) => fireEvent.click(within(await row(title)).getAllByRole('button')[0])
+  beforeEach(() => useUIStore.setState({ activeSessionId: null }))
+
+  it('goes to the conversation, or to the card when the conversation is gone', async () => {
+    serve(item({ id: 'a', title: '聊过的', session_id: 's7' }), item({ id: 'b', title: '只剩卡片', kind: 'research', session_id: '', asset_ids: ['ast 1'] }))
+    const opened = vi.fn()
+    show(<MemoryRouter initialEntries={['/tasks']}><AgentActivity agents={[]} onOpen={opened} /><Place /></MemoryRouter>)
+    await press('聊过的')
+    expect(useUIStore.getState().activeSessionId).toBe('s7')
+    expect(opened).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('/tasks')).toBeInTheDocument()
+    await press('只剩卡片')
+    expect(screen.getByText('/library?asset=ast+1')).toBeInTheDocument()
+    expect(opened).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers no way to a place that is not there', async () => {
+    serve(item({ id: 'a', title: '一次技能', session_id: '' }))
+    show(<AgentActivity agents={[]} onOpen={() => {}} />)
+    expect(within(await row('一次技能')).getByRole('button')).toBeDisabled()
   })
 })
 
