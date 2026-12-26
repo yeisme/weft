@@ -35,7 +35,7 @@ const REQUIRED_FAMILIES: Record<string, RegExp> = {
   'type line heights': /^--leading-(micro|meta|ui|body|emph|title|section|hero|display)$/,
   'motion durations': /^--dur-(micro|popover|drawer|sheet)$/,
   'semantic radii': /^--radius-(micro|chip|control-sm|control|card|stage|overlay|art|sheet|pill)$/,
-  'named z layers': /^--z-(card-overlay|header|canvas-tool|edge-sensor|peek-drawer|batch-dock|mobile-nav|mini-player|agent-bar|lightbox|mobile-drawer|sheet|modal|popover|canvas-popover|toast|nested-popover)$/,
+  'named z layers': /^--z-(card-overlay|header|canvas-tool|edge-sensor|peek-drawer|batch-dock|mobile-nav|mini-player|agent-layer|lightbox-stage|lightbox|mobile-drawer|sheet|modal|popover|canvas-popover|toast|nested-popover)$/,
 }
 
 describe('design token contract', () => {

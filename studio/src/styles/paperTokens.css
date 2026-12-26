@@ -144,9 +144,9 @@
   --bg-rail: #1c1c1f;
   --bg-canvas: #141416;
   --bg-surface: #1f1f22;
-  --bg-elevated: #2a2a2d;
-  --bg-glass: rgb(42 42 45 / 0.86);
-  --bg-glass-strong: rgb(42 42 45 / 0.95);
+  --bg-elevated: #27272a;
+  --bg-glass: rgb(39 39 42 / 0.86);
+  --bg-glass-strong: rgb(39 39 42 / 0.98);
   --glass-idle: var(--bg-glass-strong);
   --glass-hover: var(--bg-elevated);
   --glass-solid: var(--bg-surface);

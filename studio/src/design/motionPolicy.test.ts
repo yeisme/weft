@@ -61,7 +61,7 @@ describe('motion policy contract', () => {
 
   it('keeps the shell and rail motion on the shared curve and compositor properties', () => {
     expect(css).toContain('--ease-spring: cubic-bezier(0.16, 1, 0.3, 1)')
-    for (const file of ['src/app/studioMotion.css', 'src/app/railMotion.css']) {
+    for (const file of ['src/app/studioMotion.css', 'src/app/rail/rail.css']) {
       const source = readFileSync(file, 'utf8')
       expect(source).toContain('prefers-reduced-motion: no-preference')
       expect(source).toContain('data-reduced-motion="true"')
