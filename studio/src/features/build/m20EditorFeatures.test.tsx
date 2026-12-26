@@ -177,7 +177,6 @@ describe('M20 Lane 1 Editor Features (1..15)', () => {
           doc={'# Hi\n- [x] Done\n- [ ] Todo\nHello world'}
           projectId="p1"
           linkedAssets={2}
-          saveState="saved"
           outlineOpen={false}
           onToggleOutline={vi.fn()}
           backlinksOpen={false}
