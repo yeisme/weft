@@ -1450,7 +1450,6 @@ export const zhCN: TranslationDict = {
   'mdx.bubble.polish': '让 Agent 润色',
   'mdx.bubble.polishPrompt':
     '请润色下面这段文字，保留原意、Markdown 语法与链接，只返回修改后的正文：\n\n{text}',
-  'mdx.bubble.polishToast': '已将选中文字发送到 Agent 栏',
   'mdx.audio.play': '播放',
   'mdx.audio.pause': '暂停',
   'mdx.audio.untitled': '未命名音频',

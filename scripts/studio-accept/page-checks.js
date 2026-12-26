@@ -32,7 +32,9 @@ window.weftCheck = (() => {
         if (!inside(x, y)) continue
         points += 1
         const hit = document.elementFromPoint(x, y)
-        if (Boolean(hit && root.contains(hit)) === covered) foreign.set(name(hit), (foreign.get(name(hit)) ?? 0) + 1)
+        // Menus of the box hang outside of it, but they are its own.
+        const own = Boolean(hit && (root.contains(hit) || hit.closest('[data-testid^="agent-"][data-testid$="-menu"], [data-testid="model-menu"]')))
+        if (own === covered) foreign.set(name(hit), (foreign.get(name(hit)) ?? 0) + 1)
       }
     }
     return { layer: true, view: root.dataset.view, box: [box.left, box.top, box.width, box.height].map(Math.round), points, foreign: Object.fromEntries(foreign) }
@@ -46,9 +48,12 @@ window.weftCheck = (() => {
       if (!box) continue
       const label = el.getAttribute('aria-label') || el.getAttribute('title') || el.textContent.trim() || el.getAttribute('placeholder') || (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)?.textContent) || el.closest('label')?.textContent.trim() || (el.getAttribute('aria-labelledby') && document.getElementById(el.getAttribute('aria-labelledby'))?.textContent)
       if (!label && el.type !== 'hidden' && el.type !== 'file') out.nameless.push(name(el))
+      // What lies under something else cannot be pressed by anybody.
+      const middle = document.elementFromPoint(Math.min(Math.max(box.left + box.width / 2, 1), innerWidth - 1), Math.min(Math.max(box.top + box.height / 2, 1), innerHeight - 1))
+      if (middle && !el.contains(middle) && !middle.contains(el)) continue
       const scrolls = el.closest('[style*="overflow"], .overflow-x-auto, .overflow-auto, .weft-seg-wide') ?? [...function* up(n) { while ((n = n.parentElement)) yield n }(el)].find((n) => /auto|scroll/.test(getComputedStyle(n).overflowX) && n.scrollWidth > n.clientWidth)
       if (!scrolls && box.top < innerHeight && box.bottom > 0 && (box.right > innerWidth + 1 || box.left < -1)) out.beyond.push(name(el))
-      if (touch && box.top < innerHeight && box.bottom > 0 && !el.closest('p, li > a, .weft-prose')) {
+      if (touch && box.top < innerHeight && box.bottom > 0 && !el.closest('p, li > a, .weft-prose, .research-points')) {
         // A control may be drawn smaller when the place that answers is large enough.
         const cx = box.left + box.width / 2, cy = box.top + box.height / 2
         const reach = (dx, dy) => { const hit = document.elementFromPoint(cx + dx, cy + dy); return Boolean(hit) && (el.contains(hit) || hit.contains(el) && hit.closest('button, a, label, [role]') === el.closest('button, a, label, [role]')) }

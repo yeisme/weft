@@ -9,6 +9,7 @@ import { useGalleryCraftT } from '../../i18n/galleryCraftCopy'
 import { useUIStore } from '../../state/ui'
 import { mergeEntities } from '../ai/agentEntities'
 import { AgentDraftContext, useAgentThreadDraft } from '../ai/useAgentThreadDraft'
+import { assetMention } from './assetMention'
 import { FolderPicker } from './folders/FolderPicker'
 import { isEditableTarget } from './gridMetrics'
 import { buildSelectedAgentEntities, packSelectedAssets, triggerZipDownload, type PackProgress } from './packSelectedAssets'
@@ -108,9 +109,8 @@ export function LibraryBatchDock({ selectedAssets, from = 2, onClearSelection }:
       setEntities((prev) => mergeEntities(prev, buildSelectedAgentEntities(selectedAssets)))
       sendAssetToAgent(ids[0])
     } else {
-      sendAssetToAgent(ids[0], ids.map((id) => `weft://asset/${id}`).join(' '))
+      sendAssetToAgent(ids[0], selectedAssets.map(assetMention).join(' '))
     }
-    pushToast({ tone: 'success', title: gc('pack.agentToast', { count }) })
   }
   const packing = packProgress && gc('pack.packing', { done: packProgress.done, total: packProgress.total })
   const discard = zh ? '移到回收站' : 'Move to trash'

@@ -283,11 +283,7 @@ export function SandboxedPreviewStage({
     const note = pinText.trim() || 'Improve this element styling and accessibility'
     const htmlCtx = pendingPin.outerHTML ? `\nHTML: ${pendingPin.outerHTML}` : ''
     const prompt = `Edit element \`${pendingPin.selector}\`${dims} on screen "${screen.title}": ${note}${htmlCtx}`
-    useUIStore.setState((s) => ({
-      floatingComposerOpen: true,
-      agentContextPrompt: prompt,
-      agentFocusNonce: s.agentFocusNonce + 1,
-    }))
+    useUIStore.getState().writeToAgent(prompt)
     setPendingPin(null)
     setPinText('')
   }

@@ -9,10 +9,7 @@ import { host } from '../../host'
 import { useDeskCopy } from '../../i18n/playbookDeskCopy'
 
 export function sendToAgent(text: string) {
-  const ui = useUIStore.getState()
-  ui.setFloatingComposerOpen(true)
-  ui.setAgentContextPrompt(text)
-  useUIStore.setState((s) => ({ agentFocusNonce: s.agentFocusNonce + 1 }))
+  useUIStore.getState().writeToAgent(text)
 }
 
 export function useCopyText() {

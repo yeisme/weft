@@ -78,7 +78,7 @@ describe('what can be done with everything that is picked', () => {
     api()
     dock([one, two])
     fireEvent.click(screen.getByRole('button', { name: /Send 2 .*Agent/i }))
-    expect(useUIStore.getState().agentContextPrompt).toBe('weft://asset/one weft://asset/two')
+    expect(useUIStore.getState().agentContextPrompt).toBe('@[One](weft://asset/one) @[Two](weft://asset/two)')
     fireEvent.click(screen.getByRole('button', { name: 'Compare' }))
     expect(useUIStore.getState().comparisonChoices?.map((choice) => choice.id)).toEqual(['one', 'two'])
   })

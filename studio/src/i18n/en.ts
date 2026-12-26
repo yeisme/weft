@@ -1493,7 +1493,6 @@ export const en = {
   'mdx.bubble.polish': 'Ask Agent to polish',
   'mdx.bubble.polishPrompt':
     'Polish the passage below. Keep the meaning, Markdown syntax and links intact, and reply with the revised text only:\n\n{text}',
-  'mdx.bubble.polishToast': 'Sent the selection to the Agent bar',
   'mdx.audio.play': 'Play',
   'mdx.audio.pause': 'Pause',
   'mdx.audio.untitled': 'Untitled track',

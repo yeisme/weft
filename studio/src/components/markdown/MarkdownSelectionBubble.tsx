@@ -104,7 +104,6 @@ export function MarkdownSelectionBubble({
   disabled = false,
 }: MarkdownSelectionBubbleProps) {
   const { t } = useI18n()
-  const pushToast = useUIStore((s) => s.pushToast)
   const valueRef = useRef(value)
   const onChangeRef = useRef(onChange)
   const [sel, setSel] = useState<{ start: number; end: number } | null>(null)
@@ -164,12 +163,7 @@ export function MarkdownSelectionBubble({
 
   const polish = () => {
     const text = valueRef.current.slice(sel.start, sel.end)
-    useUIStore.setState((s) => ({
-      floatingComposerOpen: true,
-      agentContextPrompt: t('mdx.bubble.polishPrompt', { text }),
-      agentFocusNonce: s.agentFocusNonce + 1,
-    }))
-    pushToast({ tone: 'info', title: t('mdx.bubble.polishToast') })
+    useUIStore.getState().writeToAgent(t('mdx.bubble.polishPrompt', { text }))
     setSel(null)
   }
 

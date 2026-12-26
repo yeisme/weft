@@ -425,6 +425,8 @@ export interface UIState {
   setFloatingComposerOpen: (open: boolean) => void
   toggleFloatingComposer: () => void
   setAgentContextPrompt: (prompt: string | null) => void
+  /** Puts words into the Agent's box, and the keyboard with them. Sending is up to the person. */
+  writeToAgent: (words: string) => void
   sendAssetToAgent: (assetId: string, prompt?: string) => void
   setActiveAgentId: (id: string) => void
   setActiveSessionId: (id: string | null) => void
@@ -471,6 +473,8 @@ const initialRightMode = loadInitialRightDrawerMode()
 
 const AGENT_DOCKED_KEY = 'weft-agent-docked'
 const AGENT_SESSION_KEY = 'weft-agent-session'
+/** A phone has no box on the page. What puts something into it opens the conversation instead. */
+const onPhone = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 767px)').matches)
 const stored = (key: string): string | null => { try { return localStorage.getItem(key) } catch { return null } }
 
 export const useUIStore = create<UIState>((set, get) => ({
@@ -479,9 +483,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   stageTaskDispatch: (payload) => {
     if (get().dispatchingTaskId) return
     set({ stagedDispatch: payload, aiDockTab: 'thread' })
-    if (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 767px)').matches) {
-      get().revealAiDrawer('thread')
-    }
+    if (onPhone()) get().revealAiDrawer('thread')
   },
   clearStagedDispatch: () => set({ stagedDispatch: null }),
   theme: loadInitialTheme(),
@@ -672,14 +674,20 @@ export const useUIStore = create<UIState>((set, get) => ({
   toggleFloatingComposer: () => set((s) => ({ floatingComposerOpen: !s.floatingComposerOpen })),
   setAgentContextPrompt: (prompt) => set({ agentContextPrompt: prompt }),
 
-  sendAssetToAgent: (assetId, prompt) =>
+  writeToAgent: (words) => {
+    set((s) => ({ floatingComposerOpen: true, agentContextPrompt: words, agentFocusNonce: s.agentFocusNonce + 1 }))
+    if (onPhone()) get().revealAiDrawer('thread')
+  },
+  sendAssetToAgent: (assetId, prompt) => {
     set((s) => ({
       selectedAssetId: assetId,
       agentScopeOff: null,
       floatingComposerOpen: true,
       agentContextPrompt: prompt !== undefined ? prompt : s.agentContextPrompt,
       agentFocusNonce: s.agentFocusNonce + 1,
-    })),
+    }))
+    if (onPhone()) get().revealAiDrawer('thread')
+  },
 
   setActiveAgentId: (id) => {
     const next = id.trim() || 'weft-byok'

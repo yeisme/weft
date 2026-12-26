@@ -191,11 +191,7 @@ export function PrototypeWorkbenchPage() {
       locale === 'zh-CN'
         ? `修复页面「${activeScreen.title}」中的 [${issue.axis}] 问题${targetLoc}：${issue.message}${issue.suggestion ? `。建议：${issue.suggestion}` : ''}`
         : `Fix the [${issue.axis}] issue on screen "${activeScreen.title}"${targetLoc}: ${issue.message}.${fixHint}`
-    useUIStore.setState((s) => ({
-      floatingComposerOpen: true,
-      agentContextPrompt: promptText,
-      agentFocusNonce: s.agentFocusNonce + 1,
-    }))
+    useUIStore.getState().writeToAgent(promptText)
   }
 
   if (isLoading || !proto) {

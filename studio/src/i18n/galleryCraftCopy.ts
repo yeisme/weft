@@ -26,7 +26,6 @@ const en = {
   'pack.manifestNote': 'Packed from Weft Studio selection',
   'pack.agentBtn': '@Agent',
   'pack.agentAria': 'Send {count} selected items to Agent',
-  'pack.agentToast': 'Sent {count} items to Agent',
 
   // Interactive Fanning Folders
   'folder.emptySheet': 'Empty folder',
@@ -95,7 +94,6 @@ const zhCN: Record<GalleryCraftKey, string> = {
   'pack.manifestNote': '由 Weft Studio 框选打包导出',
   'pack.agentBtn': '@Agent',
   'pack.agentAria': '将选中的 {count} 项发送给 Agent',
-  'pack.agentToast': '已将 {count} 项附加到 Agent',
 
   // 扇形展开文件夹
   'folder.emptySheet': '空文件夹',
