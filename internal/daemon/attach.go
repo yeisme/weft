@@ -137,7 +137,7 @@ func versionSkewErr(daemonAPI, clientAPI int) error {
 
 func drainAndUpgrade(ctx context.Context, cli *client.Client, paths platform.Paths, opts AttachOptions) (AttachResult, error) {
 	drainCtx, cancel := context.WithTimeout(ctx, max(opts.HealthTimeout, 2*time.Second))
-	drainResp, err := cli.AdminDrain(drainCtx)
+	drainResp, err := drainIfIdle(drainCtx, cli)
 	cancel()
 	cli.CloseIdleConnections()
 	if err != nil {

@@ -86,11 +86,20 @@ func RunHeadlessCLI(ctx context.Context, cfg HeadlessConfig, prompt string, onCh
 	}()
 
 	var collected strings.Builder
+	var tools headlessTools
 	answered := false // text of the answer itself has arrived
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 64*1024), 2*1024*1024)
 	for sc.Scan() {
 		line := sc.Text()
+		if onChunk != nil {
+			if usage, ok := cliUsage([]byte(line)); ok {
+				reportUsage(onChunk, usage)
+			}
+			for _, step := range tools.chunks(line) {
+				onChunk(step)
+			}
+		}
 		chunk, ok := ParseHeadlessLine(line)
 		if !ok {
 			continue

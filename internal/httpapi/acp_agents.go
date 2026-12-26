@@ -375,18 +375,99 @@ func (s *Server) handleAgentSessionAction(w http.ResponseWriter, r *http.Request
 			status = http.StatusAccepted
 		}
 		WriteJSON(w, status, resp)
+	case "redirect":
+		s.handleRedirectAgentSession(w, r, id)
+	case "resume":
+		queue, err := s.acpMgr.Resume(r.Context(), id)
+		s.writeQueue(w, queue, err)
+	case "rewind":
+		s.handleRewindAgentSession(w, r, id)
 	case "cancel":
-		if _, err := s.linkRunner.CancelSession(r.Context(), id); err != nil { // a research run is stopped by the same button
-			WriteError(w, err)
-			return
-		}
-		sess, err := s.acpMgr.CancelSession(r.Context(), id)
-		if err != nil {
-			WriteError(w, err)
-			return
-		}
-		WriteJSON(w, http.StatusOK, toAgentSessionDTO(sess))
+		s.handleStopAgentSession(w, r, id)
 	default:
 		writeErrorCode(w, domain.ErrNotFound, "unknown agent session action", nil)
 	}
+}
+
+// handleStopAgentSession stops what works in a conversation: its research run, or else its turn. It answers
+// with the conversation.
+func (s *Server) handleStopAgentSession(w http.ResponseWriter, r *http.Request, id string) {
+	var req apitypes.CancelRunRequest
+	if !decodeOrErr(w, r, &req) {
+		return
+	}
+	handled, err := s.cancelOpenResearch(r.Context(), id)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	var sess domain.AgentSession
+	if !handled {
+		sess, err = s.acpMgr.StopSession(r.Context(), id, req.Queue)
+	} else {
+		st, ok := s.storeOrErr(w)
+		if !ok {
+			return
+		}
+		if req.Queue {
+			err = s.acpMgr.DropQueued(r.Context(), id)
+		}
+		if err == nil {
+			sess, err = st.GetAgentSession(r.Context(), id)
+		}
+	}
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, toAgentSessionDTO(sess))
+}
+
+// handleRedirectAgentSession sends a message that takes the place of the running turn.
+func (s *Server) handleRedirectAgentSession(w http.ResponseWriter, r *http.Request, id string) {
+	var req apitypes.AgentPromptRequest
+	if !decodeOrErr(w, r, &req) {
+		return
+	}
+	if strings.TrimSpace(req.Locale) == "" {
+		req.Locale = requestLocale(r)
+	}
+	if runID, handled, err := s.steerOpenResearch(r.Context(), id, req.Prompt); handled || err != nil {
+		s.writeSteered(w, r, id, runID, err)
+		return
+	}
+	turn, err := s.acpMgr.Redirect(r.Context(), id, req)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	WriteJSON(w, http.StatusAccepted, apitypes.AgentPromptResponse{
+		Session: toAgentSessionDTO(turn.Session), Queued: true, JobID: turn.Session.ID,
+		RunID: turn.RunID, TurnID: turn.TurnID, QueuedCount: turn.QueuedCount,
+	})
+}
+
+// handleRewindAgentSession takes a conversation back to before one of its messages.
+func (s *Server) handleRewindAgentSession(w http.ResponseWriter, r *http.Request, id string) {
+	var req apitypes.RewindSessionRequest
+	if !decodeOrErr(w, r, &req) {
+		return
+	}
+	if strings.TrimSpace(req.MessageID) == "" {
+		refuse(w, r, "请指定要回到哪一条消息。", "Choose the message to go back to.")
+		return
+	}
+	sess, removed, err := s.acpMgr.Rewind(r.Context(), id, strings.TrimSpace(req.MessageID))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	resp := apitypes.RewindSessionResponse{Session: toAgentSessionDTO(sess), Removed: len(removed)}
+	for _, m := range removed {
+		if m.Role == "user" {
+			resp.Prompt = m.ContentMarkdown
+			break
+		}
+	}
+	WriteJSON(w, http.StatusOK, resp)
 }

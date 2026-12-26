@@ -16,13 +16,13 @@
 
 ## 3. Lane `runs`: turns that are kept
 
-- [ ] 3.1 Store every turn; reconcile at start; status after a restart
-- [ ] 3.2 Queue: list, change, remove, drop on cancel, pause after a restart
-- [ ] 3.3 Redirect, rewind, rename, delete
-- [ ] 3.4 Idle monitor and health count open work
-- [ ] 3.5 Limits, parallel read-only tools, closing summary, next provider with tools
-- [ ] 3.6 Usage of all providers and command line Agents
-- [ ] 3.7 Activity list and unread marks
+- [x] 3.1 Store every turn; reconcile at start; status after a restart
+- [x] 3.2 Queue: list, change, remove, drop on cancel, pause after a restart
+- [x] 3.3 Redirect, rewind, rename, delete
+- [x] 3.4 Idle monitor and health count open work
+- [x] 3.5 Limits, parallel read-only tools, closing summary, next provider with tools
+- [x] 3.6 Usage of all providers and command line Agents
+- [x] 3.7 Activity list and unread marks
 
 ## 4. Lane `links`: research runs
 
