@@ -1,4 +1,4 @@
-import { useContext, useMemo, useState } from 'react'
+import { useContext, useMemo } from 'react'
 import { UNSAFE_LocationContext } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { useI18n } from '../../../i18n'
@@ -42,7 +42,7 @@ export function useAgentScope(entities: readonly AttachedEntity[]): AgentScope {
   const document = useUIStore((s) => s.activeBuildDocument)
   const track = useAudioPlayerStore((s) => s.currentTrack())
   const preview = useSelectedAssetPreview(picked, qc)
-  const [offFor, setOffFor] = useState<string | null>(null)
+  const offFor = useUIStore((s) => s.agentScopeOff)
 
   const found = useMemo(() => {
     const mentioned = new Set(entities.filter((e) => e.kind === 'asset' && !e.entityType).map((e) => e.id))
@@ -75,7 +75,7 @@ export function useAgentScope(entities: readonly AttachedEntity[]): AgentScope {
     assetIds: off ? [] : found.assetIds,
     projectId: off || !('projectId' in found) ? undefined : found.projectId,
     off,
-    toggle: () => setOffFor(off ? null : key),
+    toggle: () => useUIStore.setState({ agentScopeOff: off ? null : key }),
     workspace: () => (off ? null : collectLiveWorkspaceContext({ pathname, projectId: 'projectId' in found ? found.projectId : undefined, assetIds: found.assetIds }) ?? null),
   }
 }
