@@ -343,13 +343,16 @@ func (s *Server) handleAssetAction(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, fetchErr)
 			return
 		}
+		if full, filled := s.capture.Fill(r.Context(), asset, refreshed); filled {
+			asset = full
+		}
 		patch := kernel.UpdateAssetPatch{}
 		if refreshed.Fetched {
 			title := strings.TrimSpace(asset.Title)
 			fallback := title == "" || title == asset.SourceURL || title == strings.TrimPrefix(strings.TrimPrefix(asset.SourceURL, "https://"), "http://")
 			if parsed, parseErr := capture.ValidatePublicURL(asset.SourceURL); parseErr == nil {
-				hostPath := strings.TrimPrefix(strings.ToLower(parsed.Hostname()), "www.") + parsed.Path
-				fallback = fallback || strings.EqualFold(title, hostPath)
+				hostPath := strings.TrimPrefix(strings.ToLower(parsed.Hostname()), "www.") + strings.TrimSuffix(parsed.Path, "/")
+				fallback = fallback || strings.EqualFold(strings.TrimSuffix(title, "/"), hostPath)
 			}
 			if fallback && refreshed.Title != "" {
 				patch.Title = &refreshed.Title

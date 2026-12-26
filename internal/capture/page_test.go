@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -281,7 +282,7 @@ func TestAPageThatCannotBeReadIsKeptAsABookmark(t *testing.T) {
 				if stored := s.stored(res.Asset.ID); stored.Excerpt != want {
 					t.Fatalf("excerpt %q", stored.Excerpt)
 				}
-				if c.name != "sign in" && c.name != "scripts" && res.Asset.Title != "site.test/deep/page" {
+				if res.Asset.Title != "site.test/deep/page" {
 					t.Fatalf("title %q", res.Asset.Title)
 				}
 			})
@@ -434,6 +435,75 @@ export API_KEY=plain</pre><pre>export API_KEY=`+key+`</pre><p>My key is `+key+` 
 	}
 }
 
+// A link is worth keeping before its page can be read. When it can, the text, the title and the cover come to the same card.
+func TestAPageThatOpensLaterFillsItsCard(t *testing.T) {
+	ctx := context.Background()
+	for name, read := range map[string]func(*shelf, domain.Asset) domain.Asset{
+		"saved again": func(s *shelf, _ domain.Asset) domain.Asset {
+			res, err := s.svc.CaptureURL(ctx, apitypes.CaptureURLRequest{URL: "http://field.test/paper"})
+			if err != nil || !res.Deduplicated {
+				s.t.Fatalf("%+v %v", res, err)
+			}
+			return res.Asset
+		},
+		"read again": func(s *shelf, a domain.Asset) domain.Asset {
+			r, err := s.svc.CaptureRefresh(ctx, a.SourceURL, a.Title)
+			if err != nil {
+				s.t.Fatal(err)
+			}
+			full, filled := s.svc.Fill(ctx, a, r)
+			if !filled || !s.svc.RefreshCover(ctx, full, r) {
+				s.t.Fatalf("filled %v", filled)
+			}
+			return full
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newShelf(t)
+			s.page("field.test/paper", 502, "<p>oops</p>")
+			first, err := s.svc.CaptureURL(ctx, apitypes.CaptureURLRequest{URL: "http://field.test/paper", Tags: []string{"paper"}, Note: "for the poster"})
+			if err != nil || first.Fetched {
+				t.Fatalf("%+v %v", first, err)
+			}
+			s.page("field.test/paper", 200, essay)
+			s.picture("field.test/cover.png", color.RGBA{20, 120, 200, 255})
+			full := s.stored(read(s, first.Asset).ID)
+			if full.ID != first.Asset.ID || s.count() != 1 || full.Title != "Paper that lasts" || full.Blob.Preview != domain.PreviewReady {
+				t.Fatalf("%d cards, %+v", s.count(), full)
+			}
+			if text := s.content(full); !strings.Contains(text, "Cotton paper keeps its colour") || strings.Contains(text, "只保存了链接") || strings.Contains(full.Excerpt, "只保存了链接") {
+				t.Fatalf("excerpt %q, content:\n%s", full.Excerpt, text)
+			}
+			if full.Note != "for the poster" || !slices.ContainsFunc(full.Tags, func(t domain.AssetTag) bool { return t.Key() == "paper" }) {
+				t.Fatalf("note %q, tags %v", full.Note, full.Tags)
+			}
+		})
+	}
+}
+
+func TestFillingACardKeepsWhatIsInIt(t *testing.T) {
+	ctx, s := context.Background(), newShelf(t)
+	s.page("field.test/paper", 502, "<p>oops</p>")
+	link, err := s.svc.CaptureURL(ctx, apitypes.CaptureURLRequest{URL: "http://field.test/paper", Title: "Paper for the poster"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.page("field.test/paper", 200, essay)
+	again, err := s.svc.CaptureURL(ctx, apitypes.CaptureURLRequest{URL: "http://field.test/paper"})
+	if err != nil || again.Asset.Title != "Paper for the poster" || !strings.Contains(s.content(again.Asset), "Cotton paper") {
+		t.Fatalf("title %q %v", again.Asset.Title, err)
+	}
+	// A card that has its text is left alone, whatever the page says by now.
+	before := s.stored(link.Asset.ID)
+	s.page("field.test/paper", 200, "<title>Moved</title><article><h1>Moved</h1><p>"+strings.Repeat("Something else entirely. ", 20)+"</p></article>")
+	if _, err := s.svc.CaptureURL(ctx, apitypes.CaptureURLRequest{URL: "http://field.test/paper"}); err != nil {
+		t.Fatal(err)
+	}
+	if after := s.stored(link.Asset.ID); after.Revision != before.Revision || after.BlobSHA256 != before.BlobSHA256 {
+		t.Fatalf("changed from %d to %d", before.Revision, after.Revision)
+	}
+}
+
 // The refresh route knows that a card still has no real title when it is the host and path of its address.
 func TestABookmarkIsNamedAfterItsHostAndPath(t *testing.T) {
 	s := newShelf(t)
@@ -446,7 +516,7 @@ func TestABookmarkIsNamedAfterItsHostAndPath(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := strings.TrimPrefix(u.Hostname(), "www.") + u.Path; res.Asset.Title != want {
+		if want := strings.TrimPrefix(u.Hostname(), "www.") + strings.TrimSuffix(u.Path, "/"); res.Asset.Title != want {
 			t.Errorf("%s: title %q, want %q", address, res.Asset.Title, want)
 		}
 	}

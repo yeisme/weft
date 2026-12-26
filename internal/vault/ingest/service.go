@@ -326,6 +326,28 @@ func (s *Service) IngestAsset(ctx context.Context, in kernel.IngestAssetInput) (
 	return asset, blobInfo.DedupeHit, nil
 }
 
+// ReplaceFile gives an asset the file, title, summary and excerpt of in, as when the text of a page arrives after its link
+// was saved. What the person did with the asset stays: its tags, folders and note.
+func (s *Service) ReplaceFile(ctx context.Context, id string, in kernel.IngestAssetInput) (domain.Asset, error) {
+	if s.readOnly {
+		return domain.Asset{}, domain.NewError(domain.ErrDaemonRequired, "vault is running in read-only mode; leader daemon required for ingest")
+	}
+	s.contentLock.RLock() // as in IngestAsset
+	defer s.contentLock.RUnlock()
+	file, err := s.cas.PutMedia(in.Reader, in.FilenameHint)
+	if err != nil {
+		return domain.Asset{}, err
+	}
+	if err := s.store.PutAssetFile(ctx, id, domain.BlobMeta{
+		Format: file.Format, Family: file.Family, SHA256: file.SHA256, Size: file.Size, MIME: file.MIME, MediaKind: file.MediaKind,
+		DurationMS: file.DurationMS, Width: file.Width, Height: file.Height, CreatedAt: time.Now().UTC(),
+	}); err != nil {
+		return domain.Asset{}, err
+	}
+	title, summary, excerpt := strings.TrimSpace(in.Title), strings.TrimSpace(in.Summary), strings.TrimSpace(in.Excerpt)
+	return s.UpdateAsset(ctx, id, 0, kernel.UpdateAssetPatch{Title: &title, Summary: &summary, Excerpt: &excerpt})
+}
+
 func (s *Service) extractTextExcerpt(sha string, maxRunes int) string {
 	f, err := s.cas.OpenObject(sha)
 	if err != nil {

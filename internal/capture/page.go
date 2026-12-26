@@ -37,14 +37,48 @@ func (s *Service) SavePage(ctx context.Context, p webpage.Page, req apitypes.Cap
 		return URLResult{}, err
 	}
 	if dup {
-		return URLResult{Asset: asset, Deduplicated: true, Fetched: p.OK()}, nil
+		full, filled := s.fill(ctx, asset, p, in)
+		if !filled {
+			return URLResult{Asset: asset, Deduplicated: true, Fetched: p.OK()}, nil
+		}
+		asset = full
 	}
 	if p.CoverURL != "" && s.giveCover(ctx, asset.ID, p) {
 		if fresh, err := s.vault.GetAsset(ctx, asset.ID); err == nil {
 			asset = fresh
 		}
 	}
-	return URLResult{Asset: asset, Fetched: p.OK(), FetchNote: remark, AutoTags: autoTags}, nil
+	return URLResult{Asset: asset, Deduplicated: dup, Fetched: p.OK(), FetchNote: remark, AutoTags: autoTags}, nil
+}
+
+const onlyLinkZH, onlyLinkEN = "，只保存了链接。", ", so only the link was saved."
+
+// fill puts the text of a page into the card of its address, when the card holds nothing else because the page could not be
+// read at first. A title the person gave stays.
+func (s *Service) fill(ctx context.Context, asset domain.Asset, p webpage.Page, in kernel.IngestAssetInput) (domain.Asset, bool) {
+	if !p.OK() || asset.SourceType != domain.SourceWeb || !strings.HasSuffix(asset.Excerpt, onlyLinkZH) && !strings.HasSuffix(asset.Excerpt, onlyLinkEN) {
+		return asset, false
+	}
+	if u, err := url.Parse(asset.SourceURL); err != nil || strings.TrimSuffix(asset.Title, "/") != addressTitle(asset.SourceLabel, u) {
+		in.Title = asset.Title
+	}
+	full, err := s.vault.ReplaceFile(ctx, asset.ID, in)
+	if err != nil {
+		return asset, false
+	}
+	return full, true
+}
+
+// Fill does the same after CaptureRefresh, and says whether the card was such a one.
+func (s *Service) Fill(ctx context.Context, asset domain.Asset, r URLRefreshResult) (domain.Asset, bool) {
+	in, _, _ := card(r.page, apitypes.CaptureURLRequest{Note: asset.Note}, chinese(ctx, asset.Note, asset.Title))
+	return s.fill(ctx, asset, r.page, in)
+}
+
+// addressTitle names a page nothing else is known about.
+func addressTitle(host string, u *url.URL) string {
+	title := []rune(host + strings.TrimSuffix(u.Path, "/"))
+	return string(title[:min(len(title), 80)])
 }
 
 // card is what a page looks like in the library. remark tells the person how much of the page is not in it.
@@ -58,14 +92,11 @@ func card(p webpage.Page, req apitypes.CaptureURLRequest, zh bool) (in kernel.In
 		host = strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
 	}
 	title := strings.TrimSpace(req.Title)
-	if title == "" && p.Title != p.Host {
+	if title == "" && p.Title != p.Host && p.Notice != webpage.NoticeLogin { // a sign-in form's name is not the page's
 		title = strings.TrimSpace(p.Title)
 	}
 	if title == "" {
-		title = host + u.Path
-		if r := []rune(title); len(r) > 80 {
-			title = string(r[:80])
-		}
+		title = addressTitle(host, u)
 	}
 	body := ""
 	if p.OK() {
@@ -226,7 +257,7 @@ func reason(notice string, zh bool) string {
 func remarkOn(p webpage.Page, zh bool) string {
 	switch {
 	case !p.OK():
-		return reason(p.Notice, zh) + pick(zh, "，只保存了链接。", ", so only the link was saved.")
+		return reason(p.Notice, zh) + pick(zh, onlyLinkZH, onlyLinkEN)
 	case p.Notice == webpage.NoticeScript:
 		return pick(zh, "这个网页有一部分内容要靠脚本加载，这里可能不完整。", "Part of this page is loaded by scripts, so this may not be all of it.")
 	case p.Truncated:

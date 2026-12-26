@@ -299,3 +299,6 @@
 /* What the Agent is doing with a saved link, at the foot of its tile until somebody has looked. */
 .obj-mark { position: absolute; right: 8px; bottom: 8px; left: 8px; z-index: 2; display: flex; align-items: center; gap: 7px; width: fit-content; max-width: calc(100% - 16px); height: 30px; padding: 0 12px 0 6px; border-radius: 15px; color: var(--ink); background: var(--bg-elevated); box-shadow: 0 0 0 1px var(--line); font-size: 12px; line-height: 18px; pointer-events: none; }
 .obj-mark > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* On a saved link it takes the place of the line with the site, so it never lies over words. */
+.obj-link + .obj-mark { right: 0; bottom: 0; left: 0; width: auto; max-width: none; height: calc(var(--h) * .085 + 22px); padding: 0 calc(var(--h) * .085) calc(var(--h) * .085 - 6px); border-radius: 0 0 var(--r) var(--r); background: var(--bg-tile); box-shadow: none; }
+.obj-link[data-cover] + .obj-mark { height: 30px; padding: 0 12px 7px; box-shadow: inset 1px 0 var(--line), inset -1px 0 var(--line), inset 0 -1px var(--line); }

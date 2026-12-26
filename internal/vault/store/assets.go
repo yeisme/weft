@@ -96,25 +96,10 @@ func (s *Store) CreateAsset(ctx context.Context, asset domain.Asset, blob domain
 		blob.CreatedAt = asset.CreatedAt
 	}
 	asset.Revision = 1
-	var paletteJSON sql.NullString
-	if len(blob.Palette) > 0 {
-		raw, _ := json.Marshal(blob.Palette)
-		paletteJSON = sql.NullString{String: string(raw), Valid: true}
-	}
 	var created domain.Asset
 	err = s.withWriteTx(ctx, func(conn *sql.Conn) error {
-		if _, err := conn.ExecContext(ctx,
-			`INSERT OR IGNORE INTO blobs(sha256,size,mime,media_kind,duration_ms,width,height,has_alpha,alpha_coverage,edge_fringe_ratio,fake_alpha_suspect,palette,phash,analysis_version,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			blob.SHA256, blob.Size, blob.MIME, blob.MediaKind, blob.DurationMS,
-			nullInt(blob.Width), nullInt(blob.Height), nullBoolPtr(blob.HasAlpha), nullFloatPtr(blob.AlphaCoverage),
-			nullFloatPtr(blob.EdgeFringeRatio), nullBoolPtr(blob.FakeAlphaSuspect), paletteJSON, nullUint64Ptr(blob.PHash), blob.AnalysisVersion, formatTime(blob.CreatedAt),
-		); err != nil {
-			return domain.WrapError(domain.ErrInternal, "insert blob", err)
-		}
-		if blob.Format != "" {
-			if _, err := conn.ExecContext(ctx, `INSERT OR IGNORE INTO blob_facts(blob_sha256,format,family,updated_at) VALUES(?,?,?,?)`, blob.SHA256, blob.Format, blob.Family, formatTime(now)); err != nil {
-				return err
-			}
+		if err := putBlob(ctx, conn, blob, now); err != nil {
+			return err
 		}
 		var lastUsed sql.NullString
 		if asset.LastUsedAt != nil && !asset.LastUsedAt.IsZero() {
@@ -149,6 +134,45 @@ func (s *Store) CreateAsset(ctx context.Context, asset domain.Asset, blob domain
 		s.OnCreate(created)
 	}
 	return created, err
+}
+
+// putBlob notes a file, unless it is known already.
+func putBlob(ctx context.Context, conn *sql.Conn, blob domain.BlobMeta, now time.Time) error {
+	var paletteJSON sql.NullString
+	if len(blob.Palette) > 0 {
+		raw, _ := json.Marshal(blob.Palette)
+		paletteJSON = sql.NullString{String: string(raw), Valid: true}
+	}
+	if _, err := conn.ExecContext(ctx,
+		`INSERT OR IGNORE INTO blobs(sha256,size,mime,media_kind,duration_ms,width,height,has_alpha,alpha_coverage,edge_fringe_ratio,fake_alpha_suspect,palette,phash,analysis_version,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		blob.SHA256, blob.Size, blob.MIME, blob.MediaKind, blob.DurationMS,
+		nullInt(blob.Width), nullInt(blob.Height), nullBoolPtr(blob.HasAlpha), nullFloatPtr(blob.AlphaCoverage),
+		nullFloatPtr(blob.EdgeFringeRatio), nullBoolPtr(blob.FakeAlphaSuspect), paletteJSON, nullUint64Ptr(blob.PHash), blob.AnalysisVersion, formatTime(blob.CreatedAt),
+	); err != nil {
+		return domain.WrapError(domain.ErrInternal, "insert blob", err)
+	}
+	if blob.Format == "" {
+		return nil
+	}
+	_, err := conn.ExecContext(ctx, `INSERT OR IGNORE INTO blob_facts(blob_sha256,format,family,updated_at) VALUES(?,?,?,?)`, blob.SHA256, blob.Format, blob.Family, formatTime(now))
+	return err
+}
+
+// PutAssetFile gives an asset another file. Its tags, folders, note and everything that points to it stay.
+func (s *Store) PutAssetFile(ctx context.Context, id string, blob domain.BlobMeta) error {
+	return s.withWriteTx(ctx, func(conn *sql.Conn) error {
+		if err := putBlob(ctx, conn, blob, blob.CreatedAt); err != nil {
+			return err
+		}
+		res, err := conn.ExecContext(ctx, `UPDATE assets SET blob_sha256=? WHERE id=? AND deleted_at IS NULL`, blob.SHA256, id)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return domain.NewError(domain.ErrNotFound, "asset not found")
+		}
+		return nil
+	})
 }
 
 func (s *Store) FindActiveAssetByBlobSHA(ctx context.Context, sha string) (domain.Asset, bool, error) {
