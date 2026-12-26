@@ -87,7 +87,7 @@ export function LookBar({ asset, position, readOnly, picture, panel, onQA, onQr,
   )
 
   return (
-    <header className={`weft-look-bar ${covers ? 'weft-lightbox-meta weft-lightbox-actions' : ''}`} data-testid="lightbox-bar">
+    <header className={`weft-look-bar ${covers ? 'weft-lightbox-meta weft-lightbox-actions weft-titlebar-drag' : ''}`} data-testid="lightbox-bar">
       <span className="weft-look-name" data-testid="lightbox-name" title={asset.title}>{asset.title || asset.id}</span>
       <span className="weft-look-facts">
         {[formatName(asset), b?.width && b.height ? `${b.width} × ${b.height}` : ''].filter(Boolean).join(' · ')}
