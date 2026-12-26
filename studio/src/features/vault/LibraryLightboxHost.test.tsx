@@ -41,16 +41,18 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); useUIStore.setState({ selecte
 describe('what Quick Look goes through', () => {
   it('goes through the ticked ones only, in the order of the list, when it is opened on one of them', async () => {
     await library()
-    tick('Dune', 'Harbour', 'Tide')
-    await lookAt('ast_film')
+    tick('Dune', 'Harbour', 'Lake')
+    await lookAt('ast_lake')
 
-    expect(neighbours()).toEqual(['Harbour', 'Tide', 'Dune'])
+    expect(neighbours()).toEqual(['Harbour', 'Lake', 'Dune'])
     expect(screen.getByLabelText('2 of 3')).toBeInTheDocument()
     step('ArrowRight')
     await waitFor(() => expect(lookingAt()).toBe('Dune'))
+    // The last one of the ticked ones is the end.
     step('ArrowRight')
     expect(lookingAt()).toBe('Dune')
     step('ArrowLeft')
+    await waitFor(() => expect(lookingAt()).toBe('Lake'))
     step('ArrowLeft')
     await waitFor(() => expect(lookingAt()).toBe('Harbour'))
   })
