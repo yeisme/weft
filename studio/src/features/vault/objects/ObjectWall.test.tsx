@@ -5,7 +5,7 @@ import { useLibraryZoomStore } from '../../../state/libraryZoom'
 import { useUIStore } from '../../../state/ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ObjectWall } from './ObjectWall'
-import { expectFocusRing } from '../../../test/focusRing'
+import { expectFocusRing } from '../../../test/stylesheet'
 
 vi.mock('./ObjectThing', () => ({ ObjectThing: () => <div data-testid="object-thing" /> }))
 
