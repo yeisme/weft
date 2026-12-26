@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useRef, type ComponentProps } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -1380,8 +1381,10 @@ describe('Mobile PWA shell (< 768px) and desktop parity', () => {
     const bar = screen.getByTestId('top-query-bar')
     expect(within(bar).getByTestId('mobile-menu-btn')).toBeInTheDocument()
     expect(within(bar).queryByTestId('theme-switcher-btn')).toBeNull()
-    const capture = within(bar).getByRole('button', { name: 'Capture' })
-    expect(capture.textContent).toBe('')
+    // Capturing is in the bar at the bottom, so the top bar has no button of its own for it.
+    expect(within(bar).queryByRole('button', { name: 'Capture' })).toBeNull()
+    fireEvent.click(within(screen.getByTestId('mobile-bottom-nav')).getByRole('button', { name: 'Create' }))
+    expect(useUIStore.getState().captureModalOpen).toBe(true)
   })
 
   it('phone: the hamburger opens the full navigation as a drawer that closes on Escape, scrim and navigation', async () => {
@@ -1410,12 +1413,13 @@ describe('Mobile PWA shell (< 768px) and desktop parity', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/library')
   })
 
-  it('phone: the Creator Flow "Music" row leads to /music', async () => {
+  it('phone: the drawer\'s More pages leads to /music', async () => {
     installMatchMedia(true)
     mockAudioApi()
     renderShell('/library')
     fireEvent.click(await screen.findByTestId('mobile-menu-btn'))
-    fireEvent.click(within(await screen.findByTestId('mobile-nav-drawer')).getByText('Music'))
+    fireEvent.click(within(await screen.findByTestId('mobile-nav-drawer')).getByRole('button', { name: 'More pages' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Music/ }))
     expect(await screen.findByTestId('music-tab-songs')).toBeInTheDocument()
     expect(screen.getByTestId('location')).toHaveTextContent('/music')
   })
@@ -1466,8 +1470,12 @@ describe('Mobile PWA shell (< 768px) and desktop parity', () => {
     const mini = screen.getByTestId('floating-mini-player')
     expect(screen.getByTestId('weft-center-stage').contains(mini)).toBe(true)
     expect(mini.className).toContain('md:bottom-[5.5rem]')
-    const agentBar = await screen.findByTestId('floating-agent-bar')
-    expect(zIndexOf(mini)).toBeLessThan(zIndexOf(agentBar.parentElement as Element))
+    // The Agent sheet lies over it. jsdom applies no stylesheet, so the sheet's layer is read from the token it uses.
+    const sheet = (await screen.findByTestId('floating-agent-bar')).parentElement!
+    const layer = /--z-agent-layer:\s*(\d+)/.exec(readFileSync('src/styles/paperTokens.css', 'utf8'))![1]
+    expect(sheet).toHaveClass('agent-layer')
+    expect(readFileSync('src/features/ai/layer/agentLayer.css', 'utf8')).toMatch(/\.agent-layer \{[^}]*z-index: var\(--z-agent-layer\)/)
+    expect(zIndexOf(mini)).toBeLessThan(Number(layer))
   })
 
   it('keeps the mini-player alive across route changes (the engine is not tied to /music)', async () => {
@@ -1483,7 +1491,7 @@ describe('Mobile PWA shell (< 768px) and desktop parity', () => {
     expect(screen.getByTestId('floating-mini-player')).toHaveTextContent('Glass Harbor')
   })
 
-  it('desktop: uses edge-to-edge docked shell, plus a localised Music row and title', async () => {
+  it('desktop: uses edge-to-edge docked shell, plus a localised Music page and title', async () => {
     mockAudioApi()
     renderShell('/library')
 
@@ -1495,16 +1503,20 @@ describe('Mobile PWA shell (< 768px) and desktop parity', () => {
       expect(screen.queryByTestId(id), id).toBeNull()
     }
 
-    fireEvent.click(within(rail).getByText('Music'))
+    fireEvent.click(within(rail).getByRole('button', { name: 'More pages' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Music/ }))
     await screen.findByTestId('music-tab-songs')
     expect(screen.getByTestId('location')).toHaveTextContent('/music')
     expect(within(screen.getByTestId('top-query-bar')).getByText('Music')).toBeInTheDocument()
-    expect(within(screen.getByTestId('top-query-bar')).getByTestId('theme-switcher-btn')).toBeInTheDocument()
+    // Appearance and language moved from the top bar to the foot of the side bar.
+    expect(within(screen.getByTestId('top-query-bar')).queryByTestId('theme-switcher-btn')).toBeNull()
+    expect(within(screen.getByTestId('left-rail')).getByRole('button', { name: 'Appearance and language' })).toBeInTheDocument()
 
     cleanup()
     setStudioLocale('zh-CN')
     renderShell('/library')
-    expect(await within(await screen.findByTestId('left-rail')).findByText('音乐')).toBeInTheDocument()
+    fireEvent.click(within(await screen.findByTestId('left-rail')).getByRole('button', { name: '更多页面' }))
+    expect(screen.getByRole('menuitem', { name: /^音乐/ })).toBeInTheDocument()
   })
 
   it('keeps <meta name="theme-color"> in step with the active theme on phones', async () => {
