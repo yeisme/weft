@@ -27,14 +27,14 @@ export function useFolderDrop(folders: readonly CollectionDTO[], actions: Folder
   }, [])
   useEffect(() => relax, [relax])
 
-  const spotFor = (e: DragEvent, folder: CollectionDTO): Spot => {
+  const spotFor = (e: DragEvent, folder: CollectionDTO, whole = false): Spot => {
     const drag = dragNow()
     if (!drag || readOnly || drag.smart) return null
     if (drag.kind !== 'folders') return { id: folder.id, at: 'into' }
     if (drag.folderIds.includes(folder.id)) return null
     const box = e.currentTarget.getBoundingClientRect()
     const y = (e.clientY - box.top) / Math.max(1, box.height)
-    const at = y < 0.27 ? 'before' : y > 0.73 ? 'after' : 'into'
+    const at = whole ? 'into' : y < 0.27 ? 'before' : y > 0.73 ? 'after' : 'into'
     const parent = at === 'into' ? folder.id : folder.parent_id ?? ''
     // Never below itself. Staying under the same parent is fine: that is putting folders in order.
     const ok = drag.folderIds.every((id) => parent === (folders.find((c) => c.id === id)?.parent_id ?? '') ? at !== 'into' : canReparentFolder(folders, id, parent))
@@ -43,9 +43,10 @@ export function useFolderDrop(folders: readonly CollectionDTO[], actions: Folder
 
   return {
     spot,
-    row: (folder: CollectionDTO, info: { closed: boolean; after?: string[] }) => ({
+    /** `whole`: all of the place means inside, as on a folder that is not a row of a list. */
+    row: (folder: CollectionDTO, info: { closed: boolean; after?: string[]; whole?: boolean }) => ({
       onDragOver: (e: DragEvent) => {
-        const next = spotFor(e, folder)
+        const next = spotFor(e, folder, info.whole)
         if (next) {
           e.preventDefault()
           e.stopPropagation()
@@ -65,7 +66,7 @@ export function useFolderDrop(folders: readonly CollectionDTO[], actions: Folder
       },
       onDrop: (e: DragEvent) => {
         const drag = dragNow()
-        const land = spotFor(e, folder)
+        const land = spotFor(e, folder, info.whole)
         relax()
         setSpot(null)
         if (!drag || !land) return
