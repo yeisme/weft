@@ -163,7 +163,7 @@ export function TrashPage() {
           <div data-testid="trash-nothing" className="flex flex-1 flex-col items-center justify-center gap-2 px-8 pb-40 text-center">
             <TrashGlyph size={72} className="mb-2 text-[var(--ink-3)]" style={{ '--ground': 'var(--bg-canvas)' } as React.CSSProperties} />
             <h2 className="text-[17px] leading-6 font-semibold text-[var(--ink)]">{inside ? (zh ? '里面没有东西' : 'Nothing in here') : zh ? '回收站是空的' : 'The trash is empty'}</h2>
-            {!inside && <p className="max-w-[340px] text-[14px] leading-[22px] text-[var(--ink-2)]">{zh ? '把素材或文件夹拖到左下角就会进来，也可以选中后按 ⌘⌫。放回来之前，它们都不会丢。' : 'Drag assets or folders to the bottom left, or press ⌘⌫. Nothing is lost until you delete it here.'}</p>}
+            {!inside && <p className="max-w-[340px] text-[14px] leading-[22px] text-[var(--ink-2)]">{zh ? '把素材或文件夹拖到左下角，或选中后按 ⌘⌫。清空之前，随时都能放回去。' : 'Drag assets or folders to the bottom left, or press ⌘⌫. They can be put back until you empty the trash.'}</p>}
             {Boolean(here?.item_count) && <p className="max-w-[340px] text-[14px] leading-[22px] text-[var(--ink-2)]">{zh ? `原来放在这里的 ${here!.item_count} 个素材没有移走，还在素材库里。` : `The ${here!.item_count} item${here!.item_count === 1 ? '' : 's'} filed here stayed in the library.`}</p>}
           </div>
         ) : items.length ? (

@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import { ChevronRight, Ellipsis } from 'lucide-react'
 import type { CollectionDTO } from '../../../api/types.gen'
 import { FolderGlyph } from '../../../components/icons/places'
@@ -47,6 +47,7 @@ export function FolderTree({ folders, activeId, readOnly, onOpen, onImport }: Fo
   const treeRef = useRef<HTMLDivElement>(null)
   const [focusId, setFocusId] = useState<string>()
   const typed = useRef({ text: '', at: 0 })
+  const freshRef = useRef<string | null>(null)
 
   const forest = useMemo(() => buildFolderTree([...folders].sort(byPlace)), [folders])
   const above = useMemo(() => new Set(activeId ? getFolderAncestorIds(folders, activeId) : []), [activeId, folders])
@@ -54,11 +55,17 @@ export function FolderTree({ folders, activeId, readOnly, onOpen, onImport }: Fo
   const ids = lines.map((line) => line.node.folder.id)
   const tabStop = [focusId, activeId].find((id) => id && ids.includes(id)) ?? ids[0]
 
+  const rowOf = (id: string) => treeRef.current?.querySelector<HTMLElement>(`[data-folder-row="${CSS.escape(id)}"]`)
   const focus = (id: string | undefined) => {
     if (!id) return
     setFocusId(id)
-    treeRef.current?.querySelector<HTMLElement>(`[data-folder-row="${CSS.escape(id)}"]`)?.focus()
+    rowOf(id)?.focus()
   }
+  // The keyboard goes on from a folder that was just made, as soon as its row is there.
+  useEffect(() => {
+    const row = freshRef.current && rowOf(freshRef.current)
+    if (row) { row.focus(); freshRef.current = null }
+  })
   /** What an action on this row is about: all marked ones when it is one of them. */
   const meant = (folder: CollectionDTO) => (marked.includes(folder.id) ? folders.filter((c) => marked.includes(c.id)) : [folder])
 
@@ -138,7 +145,7 @@ export function FolderTree({ folders, activeId, readOnly, onOpen, onImport }: Fo
       <FolderGlyph />
       <FolderNameField value="" onDone={(name) => {
         edit(null)
-        void actions.create(name ?? nameless, parentId).then((made) => { if (made) { onOpen(made.id); setFocusId(made.id) } })
+        void actions.create(name ?? nameless, parentId).then((made) => { if (made) { onOpen(made.id); setFocusId(made.id); freshRef.current = made.id } })
       }} />
     </div>
   )
