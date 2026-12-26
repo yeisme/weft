@@ -675,6 +675,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   sendAssetToAgent: (assetId, prompt) =>
     set((s) => ({
       selectedAssetId: assetId,
+      agentScopeOff: null,
       floatingComposerOpen: true,
       agentContextPrompt: prompt !== undefined ? prompt : s.agentContextPrompt,
       agentFocusNonce: s.agentFocusNonce + 1,
