@@ -17,26 +17,30 @@ export function useAgentActivity() {
 
 const live = (item: AgentActivityItem) => item.status === 'running' || item.status === 'queued'
 
-/** What a person has not seen yet: something ended while they were elsewhere, or waits for their answer. */
-export const isNews = (item: AgentActivityItem) => item.needs_you || (!item.read && !live(item))
+/** Waits for the person to decide. What a report suggests can be taken or left, so a report waits for nobody. */
+export const asks = (item: AgentActivityItem) => item.needs_you && item.kind !== 'research'
+
+/** What a person has not seen yet: something ended while they were elsewhere, or stands still until they answer. */
+export const isNews = (item: AgentActivityItem) => (live(item) ? item.needs_you : !item.read)
 
 function stateOf(item: AgentActivityItem): FigureState {
-  if (item.needs_you || item.status === 'interrupted') return 'waiting'
+  if (asks(item) || item.status === 'interrupted') return 'waiting'
   if (item.status === 'failed') return 'error'
   if (item.status === 'running') return item.phase === 'searching' || item.phase === 'matching' ? 'searching' : item.phase === 'writing' || item.phase === 'synthesizing' ? 'writing' : 'reading'
   return item.status === 'ok' || item.status === 'partial' ? 'done' : 'idle'
 }
 
 function wordsOf(item: AgentActivityItem, zh: boolean): string {
-  if (item.needs_you) return zh ? '在等你' : 'Waiting for you'
+  if (asks(item)) return live(item) ? (zh ? '在等你' : 'Waiting for you') : zh ? '有改动等你确认' : 'Changes wait for your OK'
   switch (item.status) {
     case 'queued': return zh ? '在排队' : 'Waiting its turn'
     case 'running': return item.note || (zh ? '在做' : 'Working')
     case 'failed': return item.error || (zh ? '没做成' : 'Failed')
     case 'cancelled': return zh ? '停下了' : 'Stopped'
     case 'interrupted': return zh ? '被打断了，可以接着做' : 'Interrupted'
-    case 'partial': return zh ? '做完了一部分' : 'Partly done'
-    default: return item.kind === 'research' ? (zh ? '报告好了' : 'The report is ready') : zh ? '做完了' : 'Done'
+    case 'partial': return [zh ? '只做完一部分' : 'Partly done', item.note].filter(Boolean).join(' · ')
+    // How the result begins says more than that there is one.
+    default: return [item.needs_you && (zh ? '有整理建议' : 'Has suggestions'), item.note || (item.kind === 'research' ? (zh ? '报告好了' : 'The report is ready') : zh ? '做完了' : 'Done')].filter(Boolean).join(' · ')
   }
 }
 
@@ -86,9 +90,9 @@ export function AgentActivity({ agents, onOpen }: { agents: readonly AcpAgentDTO
   const read = useMarkRead()
   const items = query.data?.items ?? []
   const groups = [
-    { name: zh ? '等你' : 'Waiting for you', items: items.filter((item) => item.needs_you) },
-    { name: zh ? '在做' : 'Going on', items: items.filter((item) => !item.needs_you && live(item)) },
-    { name: zh ? '做过' : 'Before', items: items.filter((item) => !item.needs_you && !live(item)) },
+    { name: zh ? '等你' : 'Waiting for you', items: items.filter(asks) },
+    { name: zh ? '在做' : 'Going on', items: items.filter((item) => !asks(item) && live(item)) },
+    { name: zh ? '做过' : 'Before', items: items.filter((item) => !asks(item) && !live(item)) },
   ].filter((group) => group.items.length > 0)
   return (
     <div className="agent-activity" data-testid="agent-activity">

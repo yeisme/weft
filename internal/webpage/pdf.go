@@ -21,12 +21,6 @@ func writePDF(p *Page, data []byte) {
 		return
 	}
 	info := f.dict(f.trailer["Info"])
-	p.Title = oneLine(pdfText(f.resolve(info["Title"])))
-	if !meaningfulAlt(p.Title) {
-		if at, err := url.Parse(p.FinalURL); err == nil {
-			p.Title = fileTitle(at)
-		}
-	}
 	p.Author = clip(oneLine(pdfText(f.resolve(info["Author"]))), 80)
 
 	reader := &pdfReading{file: f, fonts: map[pdfRef]*pdfFont{}, steps: 4_000_000, input: 4 * maxPDFUnpacked}
@@ -38,6 +32,16 @@ func writePDF(p *Page, data []byte) {
 		if reader.written > MaxText {
 			p.Truncated = true
 			break
+		}
+	}
+	p.Title = oneLine(pdfText(f.resolve(info["Title"])))
+	if !meaningfulAlt(p.Title) || leftByPrograms.MatchString(p.Title) {
+		p.Title = ""
+		if len(pages) > 0 {
+			p.Title = titleOnPage(pages[0])
+		}
+		if at, err := url.Parse(p.FinalURL); p.Title == "" && err == nil {
+			p.Title = fileTitle(at)
 		}
 	}
 	setMargins(pages)

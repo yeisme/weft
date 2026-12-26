@@ -54,7 +54,7 @@ function Scope({ scope, zh }: { scope: AgentScope; zh: boolean }) {
 /** The box: who answers and what it is doing, what goes along, the words, and one row of controls. */
 export function AgentComposer({ thread, now, slot, inputRef, testId, look, onFigure, onSent, onMenu }: AgentComposerProps) {
   const { t } = useI18n()
-  const { zh, draft, scope, picker, running, stopping, canSend, readonly, agentsQuery, session, sessionId, messages, queued } = thread
+  const { zh, draft, scope, picker, running, stopping, canSend, readonly, agentsQuery, session, sessionId, messages, queued, openResearch } = thread
   const qc = useQueryClient()
   const boxRef = useRef<HTMLDivElement>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -113,8 +113,9 @@ export function AgentComposer({ thread, now, slot, inputRef, testId, look, onFig
   const placeholder = readonly ? (zh ? 'Weft 现在只读，解锁后可以发' : 'Weft is read-only right now')
     : draft.selectedSkillSlug ? (zh ? '给这个技能写点要求' : 'Tell the skill what you want')
       : draft.mode === 'research' ? (zh ? '想弄清什么？可以附上链接' : 'What do you want to find out?')
-        : busy ? (zh ? '接着说，回车排队，⌘↵ 立刻改方向' : 'Add to it: ↵ waits in line, ⌘↵ takes over')
-          : messages.length > 0 ? (zh ? '接着问' : 'Ask on') : zh ? '问点什么，或者贴个链接让它去读' : 'Ask something, or paste a link for it to read'
+        : openResearch ? (zh ? '补充一句，它马上照着改' : 'Add a word and it changes course')
+          : busy ? (zh ? '接着说，回车排队，⌘↵ 立刻改方向' : 'Add to it: ↵ waits in line, ⌘↵ takes over')
+            : messages.length > 0 ? (zh ? '接着问' : 'Ask on') : zh ? '问点什么，或者贴个链接让它去读' : 'Ask something, or paste a link for it to read'
   const words: ReactNode = now?.words
   return (
     <div ref={boxRef} {...drop.dropHandlers} className="agent-box" data-testid="agent-box" data-busy={busy || undefined} data-drag-over={drop.isDragOver || undefined}
@@ -136,6 +137,7 @@ export function AgentComposer({ thread, now, slot, inputRef, testId, look, onFig
         )}
         <ComposerQueue thread={thread} />
         <ComposerPieces thread={thread} />
+        {thread.trouble && <p className="agent-trouble" role="alert" data-testid="agent-trouble">{thread.trouble}</p>}
         {agentsQuery.isError && (
           <p className="agent-trouble" role="status" data-testid="agent-agents-query-error">{t('ai.dataUnavailable')} <button type="button" onClick={() => void agentsQuery.refetch()}>{t('ai.retryData')}</button></p>
         )}

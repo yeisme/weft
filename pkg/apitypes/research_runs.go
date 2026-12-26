@@ -117,7 +117,7 @@ type ResearchLinkDTO struct {
 	Icon    string `json:"icon,omitempty"`
 	AssetID string `json:"asset_id,omitempty"`
 	Status  string `json:"status"`           // waiting, reading, ready, failed
-	Notice  string `json:"notice,omitempty"` // login, script, missing, blocked, robots, too_large, timeout, unsupported, unreachable
+	Notice  string `json:"notice,omitempty"` // login, script, missing, blocked, robots, too_large, timeout, unsupported, certificate, unreachable
 }
 
 type ResearchStepDTO struct {

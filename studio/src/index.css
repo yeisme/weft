@@ -623,6 +623,23 @@
     animation: weft-modal-in var(--dur-popover) var(--ease-spring) both;
   }
 
+  /* Its own transform follows the finger and the stack, so the way in uses `translate`. */
+  .weft-toast {
+    animation: weft-toast-in var(--dur-drawer) var(--ease-spring);
+  }
+
+  .weft-toast[data-from="top"] {
+    --toast-in: 28px 0;
+  }
+
+  .weft-toast > * {
+    transition: opacity var(--dur-micro);
+  }
+
+  .weft-toast[data-behind] > * {
+    opacity: 0;
+  }
+
   .weft-backdrop-enter {
     animation: weft-backdrop-in var(--dur-micro) var(--ease-spring) both;
   }
@@ -681,6 +698,13 @@
   to {
     opacity: 1;
     transform: none;
+  }
+}
+
+@keyframes weft-toast-in {
+  from {
+    opacity: 0;
+    translate: var(--toast-in, 0 16px);
   }
 }
 
@@ -770,6 +794,10 @@
     transform: none !important;
   }
 
+  .weft-toast {
+    animation: none !important;
+  }
+
   .weft-jump-flash {
     animation: none !important;
     outline: 2px solid var(--signal);
@@ -827,6 +855,10 @@
 [data-reduced-motion="true"] .weft-backdrop-enter {
   animation: none !important;
   transform: none !important;
+}
+
+[data-reduced-motion="true"] .weft-toast {
+  animation: none !important;
 }
 
 [data-reduced-motion="true"] .weft-jump-flash {

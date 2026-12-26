@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowDown } from 'lucide-react'
 import type { AgentMessageDTO } from '../../../api/endpoints/acp'
-import type { ResearchRun } from '../../../api/endpoints/researchRuns'
+import { isResearchOpen, type ResearchRun } from '../../../api/endpoints/researchRuns'
 import { host } from '../../../host'
 import { useI18n } from '../../../i18n'
 import { useUIStore } from '../../../state/ui'
@@ -43,7 +43,7 @@ export function AgentThreadLog({ thread, empty, onAsk }: { thread: AgentThread; 
   const reading = research[0]
   const { viewport, onScroll, away, jump } = useThreadScroll(sessionId, comparison, [
     visible.length, visible.at(-1)?.msg.content_markdown?.length, run?.steps.length, run?.phase, reading?.steps.length, reading?.status,
-  ].join(':'))
+  ].join(':'), reading && !isResearchOpen(reading.status) && visible.at(-1)?.msg.run_id === reading.id ? reading.id : null)
 
   const copy = (msg: AgentMessageDTO) => {
     if (msg.content_markdown) void host.copyText(msg.content_markdown).then(() => flashCopied(msg.id), fail)

@@ -3,6 +3,7 @@ package webpage
 import (
 	"cmp"
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -46,6 +47,44 @@ func (r *pdfReading) show(text string, x0, x1, y, size float64, measured bool) {
 	line.b.WriteString(text)
 	line.x1 = max(x1, line.x1)
 	r.written += utf8.RuneCountInString(text)
+}
+
+// leftByPrograms are titles that say how a file was made and not what it is.
+var leftByPrograms = regexp.MustCompile(`(?i)^(microsoft (word|powerpoint|excel) - |powerpoint presentation$|untitled|无标题|未命名)`)
+
+// titleOnPage is the largest text of the first page, when it stands out from the rest. Many files carry no title besides.
+func titleOnPage(lines []*pdfLine) string {
+	upright := slices.DeleteFunc(slices.Clone(lines), func(l *pdfLine) bool { return l.x1-l.x0 < l.size }) // a stamp along the edge
+	written := map[int]int{}                                                                               // characters of each size
+	usual := 0
+	for _, l := range upright {
+		size := int(math.Round(l.size))
+		if written[size] += utf8.RuneCountInString(l.b.String()); written[size] > written[usual] {
+			usual = size
+		}
+	}
+	first := -1
+	for i, l := range upright {
+		if l.size > 1.2*float64(usual) && (first < 0 || l.size > 1.05*upright[first].size) {
+			first = i
+		}
+	}
+	if first < 0 {
+		return ""
+	}
+	var title strings.Builder
+	title.WriteString(oneLine(upright[first].b.String()))
+	for i := first + 1; i < len(upright); i++ { // a long title runs over several lines
+		before, line := upright[i-1], upright[i]
+		if math.Abs(line.size-before.size) > 0.05*before.size || math.Abs(line.y-before.y) > 1.7*line.size {
+			break
+		}
+		join(&title, oneLine(line.b.String()))
+	}
+	if words := title.String(); meaningfulAlt(words) && utf8.RuneCountInString(words) <= 200 {
+		return words
+	}
+	return ""
 }
 
 func isCJK(r rune) bool {

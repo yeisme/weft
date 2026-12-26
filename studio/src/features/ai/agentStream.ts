@@ -142,8 +142,10 @@ export function recordAgentEvent(qc: QueryClient, event: (AgentChunkEventDTO | A
 export function acceptPrompt(qc: QueryClient, sid: string, res: PromptAgentSessionResponse, before: SessionStream) {
   const current = readStream(qc, sid)
   if (res.queued) {
+    // Without a turn of its own the message went into the research that runs. It was taken, so nothing waits.
+    const waiting = res.queued_count ?? current.queued + (res.turn_id ? 1 : 0)
     if (before.queueRevision === current.queueRevision) {
-      qc.setQueryData(streamKey(sid), { ...current, queued: res.queued_count ?? current.queued + 1, queueRevision: current.queueRevision + 1 })
+      qc.setQueryData(streamKey(sid), { ...current, queued: waiting, queueRevision: current.queueRevision + 1 })
     }
   } else if (current === before) {
     recordAgentEvent(qc, { session_id: sid, status: res.session?.status ?? res.status ?? 'running', queued_count: res.queued_count })

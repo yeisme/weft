@@ -2,7 +2,11 @@ package webpage_test
 
 import (
 	"context"
+	"io"
+	"log"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -135,6 +139,20 @@ func TestSlowAndAbsentSites(t *testing.T) {
 	w.server.Close()
 	if p := w.read("http://slow.test/page"); p.Notice != webpage.NoticeUnreachable {
 		t.Fatalf("nobody listening: notice %q", p.Notice)
+	}
+}
+
+func TestABadCertificateIsNamed(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.NotFoundHandler())
+	server.Config.ErrorLog = log.New(io.Discard, "", 0)
+	server.StartTLS()
+	defer server.Close()
+	client := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "tcp", server.Listener.Addr().String())
+	}}}
+	p, err := webpage.New(webpage.Options{Client: client, Clock: &hurriedClock{}}).Read(context.Background(), "https://expired.test/", webpage.ReadOptions{})
+	if err != nil || p.Notice != webpage.NoticeCertificate {
+		t.Fatalf("notice %q, %v", p.Notice, err)
 	}
 }
 

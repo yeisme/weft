@@ -13,9 +13,10 @@ const makeRun = (): ResearchRun => ({
   id: 'research-1', origin: 'composer', title: 'Question', status: 'done', phase: 'finished', note: '',
   links: [], steps: [], sources: [
     { n: 1, url: 'https://one.example', title: 'One page', site: 'one.example', from: 'given', status: 'ok' },
-    { n: 2, url: 'https://two.example', title: 'Two page', site: 'two.example', from: 'given', status: 'timeout' },
+    { n: 2, url: 'https://two.example', title: 'Two page', site: 'two.example', from: 'linked', status: 'timeout' },
+    { n: 3, url: 'https://three.example', title: 'Three page', site: 'three.example', from: 'given', status: 'certificate' },
   ],
-  report: { headline: 'A report', points: [{ text: 'First point', sources: [1], inferred: false }], related: [], gaps: [], next: [], markdown: '', by: 'agent' },
+  report: { headline: 'A report', points: [{ text: 'First point', sources: [1], inferred: false }], related: [], gaps: ['Could not read: three.example'], next: [], markdown: '', by: 'agent' },
   suggestions: [
     { id: 'tag', kind: 'tags', title: 'Add tags', detail: 'Useful tags', asset_ids: [], payload: {}, state: 'open' },
     { id: 'note', kind: 'note', title: 'Save a note', asset_ids: [], payload: {}, state: 'open' },
@@ -43,6 +44,12 @@ describe('ResearchReport', () => {
     renderReport()
     expect(screen.getByText('Two page')).toBeInTheDocument()
     expect(screen.getByText('Took too long')).toBeInTheDocument()
+  })
+
+  it('does not say twice that a pasted link could not be read', () => {
+    renderReport()
+    expect(screen.getByText('Could not read: three.example')).toBeInTheDocument()
+    expect(screen.queryByText('Three page')).toBeNull()
   })
 
   it('applies one suggestion while leaving the other open', async () => {

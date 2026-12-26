@@ -9,6 +9,7 @@ const NOTICE: Record<WebNotice, [string, string]> = {
   too_large: ['文件太大', 'Too large'],
   timeout: ['等太久没回应', 'Took too long'],
   unsupported: ['这种格式读不了', 'This format cannot be read'],
+  certificate: ['安全证书有问题', 'Its certificate is not valid'],
   unreachable: ['打不开', 'Could not be opened'],
 }
 
@@ -22,10 +23,19 @@ export function sourceName(source: Pick<ResearchSource, 'title' | 'site' | 'url'
   return source.title.trim() || source.site || source.url
 }
 
+function secondsOf(run: ResearchRun): number {
+  return Math.round(((run.finished_at ? Date.parse(run.finished_at) : NaN) - Date.parse(run.started_at ?? run.created_at)) / 1000)
+}
+
+/** Whether going on could bring more. A page that is gone or wants a sign-in stays that way. */
+export function canGoOn(run: ResearchRun): boolean {
+  if (run.status !== 'partial') return run.status === 'failed' || run.status === 'interrupted' || run.status === 'cancelled'
+  return run.report?.by === 'weft' || secondsOf(run) >= run.limits.max_minutes * 60 - 5
+    || run.sources.some((source) => source.status === 'timeout' || source.status === 'unreachable')
+}
+
 export function spent(run: ResearchRun, zh: boolean): string {
-  const from = Date.parse(run.started_at ?? run.created_at)
-  const until = run.finished_at ? Date.parse(run.finished_at) : NaN
-  const seconds = Math.round((until - from) / 1000)
+  const seconds = secondsOf(run)
   const parts = [zh ? `读了 ${run.counts.read} 页` : `${run.counts.read} pages read`]
   if (run.counts.searches > 0) parts.push(zh ? `搜了 ${run.counts.searches} 次` : `${run.counts.searches} searches`)
   if (seconds > 0) parts.push(seconds < 60 ? (zh ? `${seconds} 秒` : `${seconds} s`) : zh ? `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`)

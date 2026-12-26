@@ -15,11 +15,11 @@ describe('calculateDockStack', () => {
 
     expect(layout.batchDock).toMatchObject({ offset: 'above-agent', className: 'bottom-[var(--composer-clear,100px)] z-[45]' })
     expect(layout.miniPlayer).toMatchObject({ liftForAgentBar: true, island: false })
-    expect(layout.toastViewport.className).toContain('bottom-[10.5rem]')
+    expect(layout.toastViewport).toMatchObject({ from: 'top', className: 'top-16 right-4 z-[85]' })
 
     const pinned = calculateDockStack({ isMobile: false, ...baseInput, inspectorPinned: true })
     expect(pinned.miniPlayer.liftForAgentBar).toBe(false)
-    expect(pinned.toastViewport.className).toContain('bottom-24')
+    expect(pinned.toastViewport.from).toBe('top')
   })
 
   it('uses the compact desktop island lane when the player and batch dock coexist', () => {
@@ -27,7 +27,7 @@ describe('calculateDockStack', () => {
 
     expect(layout.batchDock).toMatchObject({ offset: 'above-player', className: 'bottom-[10rem] z-[45]' })
     expect(layout.miniPlayer.island).toBe(true)
-    expect(layout.toastViewport.className).toContain('bottom-[12rem]')
+    expect(layout.toastViewport.from).toBe('top')
   })
 
   it('keeps mobile batch and toast surfaces above the mobile player lane', () => {

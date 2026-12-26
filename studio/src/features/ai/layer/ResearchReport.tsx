@@ -22,7 +22,8 @@ export function ResearchReport({ run, onAsk }: { run: ResearchRun; onAsk?: (word
     requestAnimationFrame(() => document.getElementById(`source-${run.id}-${n}`)?.focus())
   }
   const read = run.sources.filter((source) => source.status === 'ok')
-  const missed = run.sources.filter((source) => source.status !== 'ok')
+  // Links that were pasted and could not be read are already among the gaps, with the reason.
+  const missed = run.sources.filter((source) => source.status !== 'ok' && source.from !== 'given')
   const names = new Map(run.sources.map((source) => [source.n, sourceName(source)]))
   return (
     <div className="research-report" data-testid="research-report">
@@ -66,7 +67,7 @@ export function ResearchReport({ run, onAsk }: { run: ResearchRun; onAsk?: (word
           <h5>{zh ? '接着可以' : 'What could follow'}</h5>
           <ul className="research-next">
             {report.next.map((words, i) => (
-              <li key={i}>{onAsk ? <button type="button" onClick={() => onAsk(words)}><span>{words}</span><ChevronRight size={14} /></button> : words}</li>
+              <li key={i}>{onAsk && report.by === 'agent' ? <button type="button" onClick={() => onAsk(words)}><span>{words}</span><ChevronRight size={14} /></button> : words}</li>
             ))}
           </ul>
         </section>

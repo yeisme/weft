@@ -37,7 +37,12 @@ func (w words) tooManyLinks() error {
 func (w words) badAddress(raw string, err error) error {
 	var refused *domain.APIError
 	if errors.As(err, &refused) && refused.Code == domain.ErrForbiddenOrigin {
-		return w.problem(domain.ErrForbiddenOrigin, "只能打开公开的网页地址："+clipRunes(raw, 80), "only public web addresses can be opened: "+clipRunes(raw, 80))
+		_, address, found := strings.Cut(raw, "://")
+		if !found {
+			address = raw
+		}
+		address = clipRunes(strings.TrimSuffix(address, "/"), 80)
+		return w.problem(domain.ErrForbiddenOrigin, address+" 在本机或内网里，Weft 只打开公开的网页", address+" is on this computer or a private network. Weft only opens public pages")
 	}
 	return w.notAnAddress(raw)
 }
@@ -201,10 +206,12 @@ func (w words) modelFailed() string {
 }
 
 func (w words) connectModel() string {
-	return w.pick("在设置里接一个模型，再点重试", "Connect a model in Settings, then retry")
+	return w.pick("在设置里接一个模型，再回来接着查", "Connect a model in Settings, then carry on from here")
 }
 
-func (w words) retryLater() string { return w.pick("稍后点重试", "Retry in a little while") }
+func (w words) retryLater() string {
+	return w.pick("过一会儿再接着查", "Carry on in a little while")
+}
 
 func (w words) nothingHeadline() string {
 	return w.pick("这些链接都没能读到内容", "None of these links could be read")
@@ -225,8 +232,8 @@ func (w words) cancelled(saved int) string {
 }
 
 func (w words) interrupted() string {
-	return w.pick("Weft 关闭时调研还没做完，已经保存的内容还在，点重试可以接着做。",
-		"Weft closed before the research was done; what was saved is kept, and retry goes on from there.")
+	return w.pick("Weft 关闭时调研还没做完。读过的都还在，可以接着查。",
+		"Weft closed before the research was done. What was read is kept, and it can carry on.")
 }
 
 func (w words) notStored() string {

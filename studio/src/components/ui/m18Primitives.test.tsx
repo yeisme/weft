@@ -8,7 +8,7 @@ import { EmptyState } from './EmptyState'
 import { Skeleton } from './Skeleton'
 import { Tooltip, resetTooltipWarmState } from './Tooltip'
 import { TopBarSlot, TopBarSlotHost } from './TopBarSlot'
-import { useDockStack } from './useDockStack'
+import { calculateDockStack, useDockStack } from './useDockStack'
 import { useSwipeDismiss } from './useSwipeDismiss'
 
 beforeEach(() => {
@@ -212,14 +212,21 @@ describe('useDockStack', () => {
     expect(wide.current.miniPlayer.island).toBe(false)
     expect(wide.current.miniPlayer.className).toContain('bottom-[4.5rem]')
     expect(wide.current.miniPlayer.className).toContain('md:bottom-[5.5rem]')
-    expect(wide.current.toastViewport.className).toContain('bottom-[10.5rem]')
+    // The bottom of a desk is taken, so messages come in at the top.
+    expect(wide.current.toastViewport).toMatchObject({ from: 'top', className: expect.stringContaining('top-16') })
 
     const { result: narrow } = renderHook(() => useDockStack({ stageWidth: 1024 }))
     expect(narrow.current.miniPlayer.island).toBe(true)
 
     useAudioPlayerStore.setState({ queue: [], currentIndex: -1, sheetOpen: false })
     const { result: idle } = renderHook(() => useDockStack({ stageWidth: 1440 }))
-    expect(idle.current.toastViewport.className).toContain('bottom-[5.5rem]')
+    expect(idle.current.toastViewport.from).toBe('top')
+  })
+
+  it('keeps messages near the thumb on a phone, but off the box of an open conversation', () => {
+    const phone = { isMobile: true, stageWidth: 390, selectedCount: 0, inspectorPinned: false, hasTrack: false, sheetOpen: false }
+    expect(calculateDockStack(phone).toastViewport.from).toBe('bottom')
+    expect(calculateDockStack({ ...phone, agentSheetOpen: true }).toastViewport.from).toBe('top')
   })
 })
 

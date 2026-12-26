@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"compress/zlib"
 	"context"
+	"crypto/tls"
 	"errors"
 	"io"
 	"net"
@@ -88,6 +89,7 @@ func noticeFor(ctx context.Context, err error) (notice string, forbidden bool) {
 		return NoticeBlocked, true
 	}
 	var timeout net.Error
+	var untrusted *tls.CertificateVerificationError
 	switch {
 	case errors.Is(err, errRobots):
 		return NoticeRobots, false
@@ -96,6 +98,8 @@ func noticeFor(ctx context.Context, err error) (notice string, forbidden bool) {
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(ctx.Err(), context.DeadlineExceeded),
 		errors.As(err, &timeout) && timeout.Timeout():
 		return NoticeTimeout, false
+	case errors.As(err, &untrusted):
+		return NoticeCertificate, false
 	}
 	return NoticeUnreachable, false
 }

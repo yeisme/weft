@@ -21,6 +21,7 @@ const (
 	NoticeTooLarge    = "too_large"   //
 	NoticeTimeout     = "timeout"     //
 	NoticeUnsupported = "unsupported" // not a page and not a document whose text Weft can take
+	NoticeCertificate = "certificate" // the site cannot prove that it is who it says it is
 	NoticeUnreachable = "unreachable" // no such host, no connection, a server error
 )
 

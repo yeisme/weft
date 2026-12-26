@@ -29,6 +29,7 @@ var reasons = map[string][2]string{
 	NoticeTooLarge:    {"这个文件太大，读不下来", "This file is too large to read"},
 	NoticeTimeout:     {"网页打开太慢，没有读到内容", "The page took too long to answer"},
 	NoticeUnsupported: {"这个链接里没有可以读取的文字", "There is no text to read at this link"},
+	NoticeCertificate: {"网站的安全证书有问题，没有打开", "The site's security certificate is not valid, so it was not opened"},
 	NoticeUnreachable: {"暂时打不开这个网页", "This page could not be reached"},
 }
 

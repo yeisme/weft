@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { acpQueryKeys, listAcpAgents } from '../../../api/endpoints/acp'
 import { agentActivityKeys, rewindAgentSession } from '../../../api/endpoints/agentActivity'
@@ -44,6 +44,12 @@ export function useAgentThread({ activeQuery }: { activeQuery?: string }) {
   const draft = useAgentThreadDraft(sessionId)
   const scope = useAgentScope(draft.entities)
   const [stopping, setStopping] = useState(false)
+  // What kept the last words from being sent stands in the box with them, and goes when they are changed.
+  const [trouble, setTrouble] = useState<{ said: string; of: string } | null>(null)
+  const written = draft.reply.trim()
+  const asWritten = [sessionId, written, draft.texts.length, ...draft.links.map((link) => link.url)].join('\n')
+  const inTheBox = useRef(asWritten)
+  useEffect(() => { inTheBox.current = asWritten })
 
   const agentsQuery = useQuery({ queryKey: acpQueryKeys.agents, queryFn: ({ signal }) => listAcpAgents(signal), staleTime: 20_000, retry: false })
   const sessionQuery = useQuery({
@@ -123,7 +129,6 @@ export function useAgentThread({ activeQuery }: { activeQuery?: string }) {
     currentAgent: payload.target ? agents.find((agent) => agent.id === payload.target?.agent_id) : picker.current,
   })
 
-  const written = draft.reply.trim()
   const typed = splitLinks(written.replace(/^\/research\b\s*/i, ''))
   const links = mergeLinks(draft.links, typed.links)
   const asked = draft.mode === 'research' || /^\/research\b/i.test(written)
@@ -140,6 +145,7 @@ export function useAgentThread({ activeQuery }: { activeQuery?: string }) {
     const note = /^\/canvas(?:\s+([\s\S]*))?$/i.exec(written)
     if (note) { await toCanvas(note[1] ?? ''); return false }
     if (!draft.beginSend()) return false
+    setTrouble(null)
     try {
       if (goes) {
         const words = entityPrompt([typed.rest ? written.replace(/^\/research\b\s*/i, '') : '', ...draft.texts.map((piece) => piece.text)].filter(Boolean).join('\n\n'), draft.entities)
@@ -147,8 +153,10 @@ export function useAgentThread({ activeQuery }: { activeQuery?: string }) {
           urls: links.map((link) => link.url), question: words || undefined, origin: 'composer', session_id: sessionId ?? undefined,
           agent_id: picker.target?.agent_id, provider_id: picker.target?.provider_id, model: picker.target?.model,
         })
-        if (started.session_id && !sessionId) draft.onSessionCreated(started.session_id)
-        if (started.session_id) setSession(started.session_id)
+        // In a new conversation the draft moves there first, and is emptied where it lies then. Whoever went somewhere else
+        // in the meantime is not fetched back.
+        if (started.session_id && (sessionId || draft.onSessionCreated(started.session_id))) setSession(started.session_id)
+        if (started.session_id) draft.acknowledgeSend(started.session_id)
         draft.clear()
         return true
       }
@@ -164,7 +172,12 @@ export function useAgentThread({ activeQuery }: { activeQuery?: string }) {
       draft.acknowledgeSend(sid)
       if (running) void qc.invalidateQueries({ queryKey: agentActivityKeys.queue(sid) })
       return true
-    } catch (err) { fail(err); return false } finally { draft.endSend() }
+    } catch (err) {
+      const { title, description } = formatActionError(err, t('common.actionFailed'))
+      // About a link the service says what is wrong in the person's own language.
+      setTrouble({ of: inTheBox.current, said: goes && isWeftAPIError(err) && err.status < 500 ? err.message : description ?? title })
+      return false
+    } finally { draft.endSend() }
   }
 
   const end = async (opts: { queue?: boolean }) => {
@@ -208,6 +221,7 @@ export function useAgentThread({ activeQuery }: { activeQuery?: string }) {
   return {
     zh, sessionId, setSession, session: sessionQuery.data, agents, agentsQuery, picker, draft, scope, messages, pages, visible, current,
     run, running, stopping, queued: stream.queued, research, openResearch, keepLinks, settings, canSend, blocked, readonly, activeQuery,
+    trouble: trouble?.of === asWritten ? trouble.said : null,
     send, stop, stopAll, retry, rewind, slash, compare, fail,
   }
 }

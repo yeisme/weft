@@ -2,7 +2,8 @@
 """A model that answers from a script, for looking at Weft without spending anybody's quota.
 
 It speaks the Messages API that Weft's built-in Agent uses: streamed text, tool calls and usage. The answer is chosen by a
-word in the question, so the same question always gives the same conversation.
+word in the question, so the same question always gives the same conversation. It also answers what a link research asks,
+from the pages Weft read: it opens the first links it is shown until four pages were read, then writes the report.
 
     python3 -I scripts/studio-accept/fake_model.py --port 18997 --pace 0.03
 
@@ -10,6 +11,7 @@ Then add a provider of the kind `anthropic` with the address http://127.0.0.1:18
 """
 import argparse
 import json
+import re
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -53,6 +55,39 @@ def script(question: str, tools: bool, seen_tool: bool):
     return [("text", SHORT)]
 
 
+def lines_after(prompt: str, *headings: str):
+    """The `a | b | c` lines of one section of a research prompt."""
+    for heading in headings:
+        if heading in prompt:
+            section = prompt.split(heading, 1)[1].split("\n## ", 1)[0]
+            return [line.split(" | ") for line in section.splitlines()[1:] if " | " in line]
+    return []
+
+
+def research(prompt: str):
+    """One of the three answers of a link research, or None when this is an ordinary question."""
+    zh = "对方想知道的" in prompt or "刚写好的报告" in prompt
+    said = re.findall(r"(?:以这条为准：|takes priority: )(.*?)[）)]\n", prompt)
+    if "\n## 你要决定的" in prompt or "\n## What to decide" in prompt:
+        fresh = re.findall(r"^⟦\D*(\d+)", prompt, re.M)
+        left = int((re.findall(r"还能读 (\d+) 页|(\d+) more pages in all", prompt) or [("0", "")])[0][0 if zh else 1] or 0)
+        links = [cells[0] for cells in lines_after(prompt, "## 可以打开的链接", "## Links you can open") if cells[0].isdigit()]
+        done = left <= 8 or not links
+        say = (f"按你说的找「{said[-1][:12]}」" if said else "再看看它指向的几页") if zh else (f"Looking for “{said[-1][:24]}”" if said else "Reading what it points to")
+        notes = [{"source": int(n), "text": "这一页读到了" if zh else "This page was read"} for n in dict.fromkeys(fresh)]
+        return {"say": say, "notes": notes, "open": [] if done else [int(n) for n in links[:2]], "search": [], "enough": done}
+    if "写一份给对方看的简短报告" in prompt or "Write a short report for the person" in prompt:
+        pages = lines_after(prompt, "## 已经读到的网页", "## Pages read")
+        about = (said[-1] if said else pages[0][1] if pages else "")[:28]
+        points = [{"text": f"「{cells[1][:40]}」在 {cells[-1]} 上，正文能直接读到。" if zh else f"“{cells[1][:40]}” is on {cells[-1]} and can be read directly.", "sources": [int(cells[0])], "inferred": False} for cells in pages[:5]]
+        points.append({"text": "这几页放在一起看，更像一份目录，不是一篇文章。" if zh else "Together these pages are more of an index than an article.", "sources": [int(cells[0]) for cells in pages[:2]], "inferred": True})
+        return {"headline": f"脚本写的报告：{about}" if zh else f"A scripted report: {about}", "points": points, "gaps": ["没写什么时候更新"] if zh else ["When it was last updated"], "next": ["挑一页存成笔记"] if zh else ["Keep one page as a note"]}
+    if "说说这份报告和素材库里的哪些内容有关" in prompt or "Say which of these the report really has to do with" in prompt:
+        items = lines_after(prompt, "## 素材库里可能相关的内容", "## Items in their library")
+        return {"related": [{"asset_id": cells[0], "why": "主题接近" if zh else "A similar subject"} for cells in items[:2]], "tags": ["参考"] if zh else ["reference"], "folder": "参考资料" if zh else "References"}
+    return None
+
+
 def asked(messages):
     """The person's last words, and whether a tool has answered since."""
     seen = False
@@ -90,7 +125,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
         question, seen = asked(body.get("messages", []))
-        blocks = script(question, bool(body.get("tools")), seen)
+        found = research(question)
+        if found:
+            time.sleep(self.pace * 60)  # long enough to watch, to add a word and to stop it
+        blocks = [("text", json.dumps(found, ensure_ascii=False))] if found else script(question, bool(body.get("tools")), seen)
         if not body.get("stream"):
             text = "\n".join(block[1] for block in blocks if block[0] == "text")
             self.reply({"id": "msg_1", "type": "message", "role": "assistant", "model": body.get("model"), "stop_reason": "end_turn", "content": [{"type": "text", "text": text}], "usage": {"input_tokens": 900, "output_tokens": 300}})

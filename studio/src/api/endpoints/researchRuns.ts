@@ -7,7 +7,7 @@ export type ResearchRunStatus = 'queued' | 'running' | 'done' | 'partial' | 'fai
 export type ResearchRunPhase = 'queued' | 'reading' | 'choosing' | 'searching' | 'writing' | 'matching' | 'finished'
 export type ResearchRunOrigin = 'composer' | 'library' | 'capture' | 'extension' | 'cli'
 /** Why a page could not be read, or not completely. */
-export type WebNotice = 'login' | 'script' | 'missing' | 'blocked' | 'robots' | 'too_large' | 'timeout' | 'unsupported' | 'unreachable'
+export type WebNotice = 'login' | 'script' | 'missing' | 'blocked' | 'robots' | 'too_large' | 'timeout' | 'unsupported' | 'certificate' | 'unreachable'
 
 export interface ResearchLimits { max_pages: number; max_searches: number; max_minutes: number }
 export interface ResearchCounts { read: number; failed: number; searches: number }

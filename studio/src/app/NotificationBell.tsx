@@ -5,7 +5,7 @@ import { acpQueryKeys, listAcpAgents } from '../api/endpoints/acp'
 import type { AgentActivityItem } from '../api/endpoints/agentActivity'
 import { Popover } from '../components/ui/Popover'
 import { Tooltip } from '../components/ui/Tooltip'
-import { ActivityList, isNews, useAgentActivity, useMarkRead } from '../features/ai/layer/AgentActivity'
+import { ActivityList, asks, isNews, useAgentActivity, useMarkRead } from '../features/ai/layer/AgentActivity'
 import '../features/ai/layer/agentLayer.css'
 import { useI18n } from '../i18n'
 import { useM20ShellAiT } from '../i18n/m20ShellAiCopy'
@@ -34,7 +34,7 @@ export function NotificationBell() {
   const button = useRef<HTMLButtonElement>(null)
   const close = useCallback(() => setOpen(false), [])
   const when = (item: AgentActivityItem) => Date.parse(item.finished_at ?? item.created_at) || 0
-  const news = (activity?.items ?? []).filter(isNews).sort((a, b) => Number(b.needs_you) - Number(a.needs_you) || when(b) - when(a))
+  const news = (activity?.items ?? []).filter(isNews).sort((a, b) => Number(asks(b)) - Number(asks(a)) || when(b) - when(a))
   const count = news.length
   const label = count + fresh > 0 ? `${t('inboxButtonLabel')} · ${t('inboxUnreadCount', { count: count + fresh })}` : t('inboxButtonLabel')
 

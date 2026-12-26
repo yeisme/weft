@@ -141,6 +141,25 @@ func TestPDFWithObjectStreamsAndForms(t *testing.T) {
 	}
 }
 
+func TestPDFTitleFromThePage(t *testing.T) {
+	body := "/F1 11 Tf 0 -40 Td (Prose in the size most of the page is set in, long enough to be the usual one.) Tj "
+	info := func(title, content string) string {
+		return pdfOf("/Info 6 0 R", catalog, onePage, page, helvetica, streamOf("", content), "<< /Title ("+title+") >>")
+	}
+	for name, c := range map[string]struct{ pdf, want string }{
+		"the largest text":            {onePagePDF("BT /F1 11 Tf 72 740 Td (A note on top.) Tj /F1 18 Tf 0 -50 Td (Attention to detail) Tj " + body + "ET"), "Attention to detail"},
+		"over two lines":              {onePagePDF("BT /F1 18 Tf 72 720 Td (Attention to detail) Tj 0 -22 Td (in everyday work) Tj " + body + "ET"), "Attention to detail in everyday work"},
+		"not a stamp along the edge":  {onePagePDF("BT /F1 24 Tf 0 1 -1 0 30 200 Tm (Preprint 2023) Tj 1 0 0 1 72 720 Tm /F1 18 Tf (Attention to detail) Tj " + body + "ET"), "Attention to detail"},
+		"nothing stands out":          {onePagePDF("BT 72 720 Td " + body + "ET"), "doc.pdf"},
+		"instead of a program's name": {info("Microsoft Word - draft3.doc", "BT /F1 18 Tf 72 720 Td (Attention to detail) Tj "+body+"ET"), "Attention to detail"},
+		"the file's own comes first":  {info("The proper title", "BT /F1 18 Tf 72 720 Td (Attention to detail) Tj "+body+"ET"), "The proper title"},
+	} {
+		if p := readPDF(t, c.pdf); p.Title != c.want {
+			t.Errorf("%s: %q, want %q", name, p.Title, c.want)
+		}
+	}
+}
+
 func TestPDFFactsAndRefusals(t *testing.T) {
 	titled := pdfOf("/Info 6 0 R", catalog, onePage, page, helvetica, streamOf("", "BT /F1 12 Tf 72 700 Td (Body.) Tj ET"),
 		"<< /Title <FEFF5E745EA662A5544A> /Author (M. Lindqvist) >>")

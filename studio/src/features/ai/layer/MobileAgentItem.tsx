@@ -2,7 +2,7 @@ import { useI18n } from '../../../i18n'
 import { selectRunBySession, useAgentRunStore } from '../../../state/agentRunStore'
 import { useUIStore } from '../../../state/ui'
 import { AgentFigure } from './AgentFigure'
-import { useAgentActivity } from './AgentActivity'
+import { asks, isNews, useAgentActivity } from './AgentActivity'
 import { runNow } from './agentNow'
 
 /** On a phone the Agent waits in the bar at the bottom, and still shows there what it is doing. */
@@ -14,7 +14,7 @@ export function MobileAgentItem() {
   const activity = useAgentActivity()
   const now = runNow(run, zh)
   const other = activity?.items.find((item) => item.status === 'running')
-  const waits = activity?.items.some((item) => item.needs_you)
+  const waits = activity?.items.some((item) => asks(item) && isNews(item))
   const state = waits ? 'waiting' : now?.busy ? now.state : other ? 'reading' : 'idle'
   const words = waits ? (zh ? '等你' : 'Your turn') : now?.busy || other ? (zh ? '在做' : 'Working') : 'Agent'
   const unread = activity?.unread ?? 0

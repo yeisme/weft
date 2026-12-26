@@ -23,11 +23,12 @@ interface ToastCardProps {
   toast: ToastItem
   indexFromFront: number
   expanded: boolean
+  from: 'top' | 'bottom'
   dismissLabel: string
   onDismiss: (id: string) => void
 }
 
-function ToastCard({ toast, indexFromFront, expanded, dismissLabel, onDismiss }: ToastCardProps) {
+function ToastCard({ toast, indexFromFront, expanded, from, dismissLabel, onDismiss }: ToastCardProps) {
   const Icon = TONE_ICON[toast.tone]
   const startX = useRef<number | null>(null)
   const startTime = useRef(0)
@@ -53,9 +54,10 @@ function ToastCard({ toast, indexFromFront, expanded, dismissLabel, onDismiss }:
     }
   }
 
-  const stackScale = expanded ? 1 : Math.max(0.85, 1 - 0.05 * indexFromFront)
-  const stackY = expanded ? 0 : -10 * indexFromFront
-  const stackOpacity = expanded ? 1 : Math.max(0.76, 1 - 0.08 * indexFromFront)
+  // Older ones lie behind the newest with only an edge showing, until somebody points at the stack.
+  const behind = !expanded && indexFromFront > 0
+  const stackScale = behind ? 1 - 0.05 * indexFromFront : 1
+  const stackY = behind ? (from === 'top' ? 10 : -10) * indexFromFront : 0
 
   return (
     <div
@@ -67,11 +69,13 @@ function ToastCard({ toast, indexFromFront, expanded, dismissLabel, onDismiss }:
       onPointerCancel={onPointerEnd}
       style={{
         transform: `translate3d(${dragX}px, ${stackY}px, 0) scale(${stackScale})`,
-        opacity: stackOpacity,
+        transformOrigin: from,
         zIndex: 85 - indexFromFront,
       }}
-      className={`weft-glass-float relative pointer-events-auto z-[85] flex items-start gap-2.5 rounded-[var(--radius-card,14px)] px-3.5 py-2.5 transition-[transform,opacity] duration-[var(--dur-drawer)] ease-[var(--ease-spring)] motion-reduce:transition-none ${
-        !expanded && indexFromFront > 0 ? 'absolute inset-x-0 bottom-0' : 'relative'
+      data-from={from}
+      data-behind={behind || undefined}
+      className={`weft-glass-float weft-toast pointer-events-auto z-[85] flex items-start gap-2.5 rounded-[var(--radius-card,14px)] px-3.5 py-2.5 transition-transform duration-[var(--dur-drawer)] ease-[var(--ease-spring)] motion-reduce:transition-none ${
+        behind ? 'absolute inset-0 overflow-hidden' : 'relative'
       }`}
     >
       <Icon size={16} className={`mt-0.5 shrink-0 ${TONE_COLOR[toast.tone]}`} />
@@ -109,6 +113,8 @@ export function ToastViewport() {
 
   if (visibleToasts.length === 0) return null
 
+  // The newest lies in front. Fanned out, it stays where it came in and the older ones go on from there.
+  const { className, from } = dockStack.toastViewport
   const ordered = [...visibleToasts].reverse()
 
   return (
@@ -124,7 +130,7 @@ export function ToastViewport() {
           setExpanded(false)
         }
       }}
-      className={`pointer-events-none fixed flex flex-col gap-2 md:w-[356px] ${dockStack.toastViewport.className}`}
+      className={`pointer-events-none fixed flex ${from === 'top' ? 'flex-col' : 'flex-col-reverse'} gap-2 md:w-[356px] ${className}`}
     >
       {ordered.map((toast, idx) => (
         <ToastCard
@@ -132,6 +138,7 @@ export function ToastViewport() {
           toast={toast}
           indexFromFront={idx}
           expanded={expanded}
+          from={from}
           dismissLabel={st('toastDismiss')}
           onDismiss={dismissToast}
         />
