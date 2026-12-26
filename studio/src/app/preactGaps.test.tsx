@@ -44,3 +44,11 @@ describe('autoFocus', () => {
     expect(given.mock.calls.map(([el]) => (el ? 'here' : 'gone'))).toEqual(['here', 'gone', 'here'])
   })
 })
+
+describe('tabIndex in a drawing', () => {
+  it('makes the part a stop for the Tab key', () => {
+    render(<svg><g role="button" tabIndex={0} aria-label="Remove the line" /></svg>)
+    // In SVG names are case-sensitive: `tabIndex` would mean nothing.
+    expect(screen.getByRole('button', { name: 'Remove the line' }).getAttribute('tabindex')).toBe('0')
+  })
+})

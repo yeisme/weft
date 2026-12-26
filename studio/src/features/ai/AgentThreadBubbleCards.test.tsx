@@ -157,8 +157,7 @@ it('auto-resets savedProto and savedPlaybook indicators after 1800ms and cleans 
   await act(async () => {
     fireEvent.click(protoBtn)
     fireEvent.click(playbookBtn)
-    await Promise.resolve()
-    await Promise.resolve()
+    await vi.advanceTimersByTimeAsync(1)
   })
 
   expect(protoBtn).toHaveAttribute('data-saved', 'true')
@@ -176,8 +175,7 @@ it('auto-resets savedProto and savedPlaybook indicators after 1800ms and cleans 
   const clearSpy = vi.spyOn(globalThis, 'clearTimeout')
   await act(async () => {
     fireEvent.click(protoBtn)
-    await Promise.resolve()
-    await Promise.resolve()
+    await vi.advanceTimersByTimeAsync(1)
   })
   unmount()
   expect(clearSpy).toHaveBeenCalled()

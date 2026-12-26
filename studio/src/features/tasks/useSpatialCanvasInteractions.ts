@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
@@ -216,7 +217,8 @@ export function useSpatialCanvasInteractions({
     return () => cancelAnimationFrame(raf)
   }, [fitView, focusNodeId, nodes, stageRef, stageSize.h, stageSize.w])
 
-  useEffect(() => {
+  // Before the first picture, or the cards would jump into place.
+  useLayoutEffect(() => {
     if (!didInitialFitRef.current && !focusNodeId && nodes.length > 0) {
       didInitialFitRef.current = true
       fitView()

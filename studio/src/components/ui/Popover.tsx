@@ -26,6 +26,9 @@ export function Popover({
 }: PopoverProps) {
   const panel = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState({ top: 56, left: EDGE, side, wide: width })
+  // What it is now, before any listener hears of the next one: the effects of the one that opens may run before this one cleans up.
+  const now = useRef({ open, onClose })
+  useLayoutEffect(() => { now.current = { open, onClose } })
 
   useLayoutEffect(() => {
     if (!open) return
@@ -65,23 +68,25 @@ export function Popover({
     if (open) panel.current?.querySelector<HTMLElement>('[autofocus]')?.focus({ preventScroll: true })
   }, [open])
 
+  // Said once, when it opens. Said again with every change of the page, it would close the one that opens next.
   useEffect(() => {
     if (!open) return
+    const close = () => now.current.onClose()
     window.dispatchEvent(new CustomEvent('weft:close-popovers', { detail: { except: name } }))
     const onDown = (e: MouseEvent) => {
       const target = e.target as Element
       if (panel.current?.contains(target) || anchorRef.current?.contains(target)) return
       if (target instanceof Element && target.closest('[data-weft-select-listbox="true"]')) return
-      onClose()
+      close()
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return
       e.stopPropagation()
-      onClose()
+      close()
       anchorRef.current?.focus()
     }
     const onOther = (e: Event) => {
-      if ((e as CustomEvent<{ except?: string }>).detail?.except !== name) onClose()
+      if (now.current.open && (e as CustomEvent<{ except?: string }>).detail?.except !== name) close()
     }
     window.addEventListener('mousedown', onDown, true)
     window.addEventListener('keydown', onKey)
@@ -91,7 +96,7 @@ export function Popover({
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('weft:close-popovers', onOther)
     }
-  }, [anchorRef, name, onClose, open])
+  }, [anchorRef, name, open])
 
   if (!open || typeof document === 'undefined') return null
   return createPortal(

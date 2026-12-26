@@ -53,6 +53,15 @@ describe('the keyboard', () => {
     expect(box).toHaveFocus()
   })
 
+  it('is in the instruction of a task that waits, also when the layer only appears now', async () => {
+    fakeDaemon()
+    useUIStore.setState({ stagedDispatch: { taskId: 't1', taskTitle: 'Poster', priority: 'high', prompt: 'Draft three posters', attachedAssets: [] } })
+    mount(<Sheet />)
+    const words = await screen.findByTestId('dispatch-prompt')
+    await act(async () => { await new Promise((done) => setTimeout(done, 30)) })
+    expect(words).toHaveFocus()
+  })
+
   it('goes back to where it was on the page, by Escape and by the shortcut', async () => {
     fakeDaemon()
     mount(<><button type="button">A tile</button><Sheet /></>)

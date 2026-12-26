@@ -37,7 +37,7 @@ export function Modal({
   useLayoutEffect(() => {
     if (!open) return
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCloseRef.current()
+      if (e.key === 'Escape' && !e.defaultPrevented) onCloseRef.current()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -58,6 +58,13 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape' || e.defaultPrevented || e.nativeEvent.isComposing) return
+          // It closes this one, and nothing behind it hears of the key.
+          e.preventDefault()
+          e.stopPropagation()
+          onClose()
+        }}
         className={`weft-glass-float weft-modal-enter flex max-h-[calc(100dvh-2rem)] w-full flex-col ${widthClass} overflow-hidden rounded-[var(--radius-overlay,18px)] outline-none`}
       >
         {question ? <h2 id={titleId} className="sr-only">{title}</h2> : <div className="flex shrink-0 items-start justify-between gap-3 px-5 pt-4 pb-1">

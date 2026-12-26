@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { useRef, useState } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Popover } from './Popover'
 
 function Demo({ second = false }: { second?: boolean }) {
@@ -50,6 +50,36 @@ describe('Popover', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Second' }))
     expect(screen.queryByTestId('first-popover')).toBeNull()
     expect(screen.getByTestId('second-popover')).toBeInTheDocument()
+  })
+
+  it('stays open when the page is drawn again, and does not close one that opens beside it', () => {
+    const sent = vi.fn()
+    window.addEventListener('weft:close-popovers', sent)
+    const Two = () => {
+      const first = useRef<HTMLButtonElement>(null)
+      const other = useRef<HTMLButtonElement>(null)
+      const [a, setA] = useState(false)
+      const [b, setB] = useState(false)
+      const [n, setN] = useState(0)
+      return (
+        <>
+          <button ref={first} type="button" onClick={() => setA(!a)}>First</button>
+          <button ref={other} type="button" onClick={() => setB(!b)}>Second</button>
+          <button type="button" onClick={() => setN(n + 1)}>Draw again {n}</button>
+          <Popover open={a} anchorRef={first} onClose={() => setA(false)} name="a" label="A" testId="a">A</Popover>
+          <Popover open={b} anchorRef={other} onClose={() => setB(false)} name="b" label="B" testId="b">B</Popover>
+        </>
+      )
+    }
+    render(<Two />)
+    fireEvent.click(screen.getByRole('button', { name: 'First' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Draw again 0' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Draw again 1' }))
+    expect(sent).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Second' }))
+    expect(screen.queryByTestId('a')).toBeNull()
+    expect(screen.getByTestId('b')).toBeInTheDocument()
+    window.removeEventListener('weft:close-popovers', sent)
   })
 
   it('turns upwards when there is no room below the button', () => {

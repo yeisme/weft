@@ -60,8 +60,12 @@ export function AgentLayer({ activeQuery, stageRef }: { activeQuery?: string; st
   useComposerClearance(boxRef, false, !phone && !staged)
 
   useEffect(() => { if (nonce > 0) inputRef.current?.focus() }, [nonce])
+  const wasWanted = useRef(false)
   useEffect(() => {
-    if (wanted) { inputRef.current?.focus(); return }
+    const leaves = wasWanted.current && !wanted
+    wasWanted.current = wanted
+    if (wanted) inputRef.current?.focus()
+    if (!leaves) return
     // Asked to go away with its shortcut while somebody is in it: fold up and give the keyboard back to the page.
     const inside = document.activeElement
     if (inside instanceof HTMLElement && layerRef.current?.contains(inside)) { goBack(inside, before.current); useUIStore.getState().setAgentPanel(null) }

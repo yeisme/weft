@@ -492,6 +492,8 @@ describe('TasksPage (/tasks) — Infinite Spatial Canvas & Compact Checklist', (
     })
     fireEvent.click(screen.getByTestId('mention-option-topic-top_swiss'))
     expect(descInput.value).toContain('@[瑞士暖纸设计体系](weft://topic/top_swiss)')
+    // The caret goes behind the name a frame later. Nobody presses the next button before that.
+    await waitFor(() => expect(descInput).toHaveFocus())
     fireEvent.click(screen.getByTestId('task-modal-run-agent-btn'))
     const bar = await screen.findByTestId('dispatch-confirm-bar')
     expect(bar).toHaveTextContent('完成双语展示页验收')

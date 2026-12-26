@@ -171,7 +171,7 @@ describe('DesignLintPanel', () => {
     expect(ring).toHaveAttribute('aria-label', 'Lint score 72 out of 100')
     const arc = ring.querySelector('.v3-ring-arc') as SVGCircleElement
     expect(arc.getAttribute('pathLength')).toBe('100')
-    expect(arc.style.strokeDashoffset).toBe('28')
+    expect(parseFloat(arc.style.strokeDashoffset)).toBe(28)
 
     const gate = screen.getByTestId('lint-gate-pill')
     expect(gate).toHaveTextContent('Fail')
