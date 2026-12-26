@@ -87,7 +87,7 @@ describe('AssetComparisonDialog', () => {
     resolve(Response.json(session))
     await waitFor(() => expect(useUIStore.getState()).toMatchObject({
       activeSessionId: session.id, comparisonChoices: null, floatingComposerOpen: false,
-      inspectorOpen: true, inspectorTab: 'ai', aiDockTab: 'thread', rightDrawerMode: 'pinned',
+      agentPanel: 'thread', aiDockTab: 'thread', rightDrawerMode: 'collapsed',
     }))
     expect(client.getQueryData(acpQueryKeys.session(session.id))).toEqual(session)
   })

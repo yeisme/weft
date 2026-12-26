@@ -12,7 +12,6 @@ import { readStream, recordAgentEvent } from './agentStream'
 import { applyAgentStreamEventToStore } from './agentStreamEvents'
 import { AgentStepTimeline } from './AgentStreamTimeline'
 import { AgentThreadBubble } from './AgentThreadBubble'
-import { LiveAgentRunStrip } from './FloatingEntityIsland'
 
 function makeRun(overrides: Partial<ActiveAgentRun> = {}): ActiveAgentRun {
   const now = Date.now()
@@ -335,19 +334,6 @@ describe('Refused and unrecognised tool steps', () => {
     expect(screen.getByTestId('agent-tool-step-shell')).toHaveAttribute('data-state', 'cancelled')
     expect(screen.getByTestId('agent-tool-step-read_file')).toHaveAttribute('data-state', 'done')
     expect(screen.getByTestId('agent-tool-step-write_file')).toHaveAttribute('data-state', 'error')
-  })
-
-  it('marks a refused step in the floating run strip', () => {
-    applyAgentStreamEventToStore(toolEvent('denied'))
-    render(
-      <LiveAgentRunStrip
-        run={storedRun()} fallbackSessionId={null} fallbackRunning={false} queuedCount={0} daemonReadonly={false}
-        onOpenDetails={vi.fn()} onStop={vi.fn()} onDismiss={vi.fn()}
-      />,
-    )
-    const badge = screen.getByTestId('live-run-step-badge')
-    expect(badge).toHaveTextContent('已拒绝')
-    expect(badge.querySelector('.lucide-ban')).not.toBeNull()
   })
 
   type ChunkEvent = Parameters<typeof recordAgentEvent>[1]

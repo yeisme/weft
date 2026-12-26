@@ -150,7 +150,9 @@ describe('DecisionMatrixModal', () => {
 
     // 3. Send to Agent final review
     fireEvent.click(screen.getByTestId('matrix-send-agent'))
-    expect(useUIStore.getState().inspectorTab).toBe('ai')
+    expect(useUIStore.getState()).toMatchObject({
+      agentPanel: 'thread', aiDockTab: 'thread', rightDrawerMode: 'collapsed',
+    })
     expect(useUIStore.getState().agentContextPrompt).toContain('weft://asset/c1')
     expect(onClose).toHaveBeenCalledTimes(1)
   })

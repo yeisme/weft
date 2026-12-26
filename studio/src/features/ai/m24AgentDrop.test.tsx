@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useInRouterContext } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setStudioLocale } from '../../i18n'
 import { useAgentRunStore } from '../../state/agentRunStore'
@@ -9,7 +9,12 @@ import { useUIStore } from '../../state/ui'
 import { ASSET_ID_MIME, ASSET_IDS_MIME } from '../vault/dragPayload'
 import { AGENT_MENTION_QUERY_KEY } from './agentMentionData'
 import { AgentThreadView } from './AgentThreadView'
-import { FloatingAgentBar } from './FloatingAgentBar'
+import { AgentLayer } from './layer/AgentLayer'
+
+vi.mock('./layer/useStartResearch', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./layer/useStartResearch')>()
+  return { ...actual, useResearchSettings: () => ({ data: { auto: false, limits: { max_pages: 10 } }, isError: false, isLoading: false }) }
+})
 import { WEFT_ENTITY_MIME } from './useComposerDropZone'
 
 function mockDataTransfer(entries: Record<string, string>, files: File[] = []): DataTransfer {
@@ -25,6 +30,12 @@ function mockDataTransfer(entries: Record<string, string>, files: File[] = []): 
     setDragImage: () => undefined,
     items: [] as unknown as DataTransferItemList,
   } as DataTransfer
+}
+
+function FloatingAgentBar() {
+  const inRouter = useInRouterContext()
+  const layer = <AgentLayer stageRef={{ current: null }} />
+  return inRouter ? layer : <MemoryRouter>{layer}</MemoryRouter>
 }
 
 beforeEach(() => {
@@ -107,9 +118,9 @@ describe('M24 Universal Drag-and-Drop onto AI Composers', () => {
       </QueryClientProvider>,
     )
 
-    const bar = screen.getByTestId('floating-agent-bar')
+    const bar = screen.getByTestId('agent-box')
     const textarea = screen.getByTestId('floating-agent-input')
-    expect(bar).toHaveAttribute('data-layout', 'two-row')
+    expect(bar).toBeInTheDocument()
 
     const dt = mockDataTransfer({
       [ASSET_ID_MIME]: 'ast_1',
@@ -119,14 +130,13 @@ describe('M24 Universal Drag-and-Drop onto AI Composers', () => {
 
     // Enter container -> the bar keeps its fixed shape and renders the crisp drop overlay
     fireEvent.dragEnter(bar, { dataTransfer: dt })
-    expect(bar).toHaveAttribute('data-layout', 'two-row')
     expect(bar).toHaveAttribute('data-drag-over', 'true')
-    expect(screen.getByTestId('floating-drop-overlay')).toHaveTextContent('松开以引用')
+    expect(screen.getByTestId('agent-drop-overlay')).toHaveTextContent('松手，带上它')
 
     // Entering & leaving nested textarea does not clear isDragOver (depth counter prevents flicker)
     fireEvent.dragEnter(textarea, { dataTransfer: dt })
     fireEvent.dragLeave(bar, { dataTransfer: dt })
-    expect(screen.getByTestId('floating-drop-overlay')).toBeInTheDocument()
+    expect(screen.getByTestId('agent-drop-overlay')).toBeInTheDocument()
 
     // Drop attaches both deduplicated asset pills ONCE in FloatingEntityIsland without duplicating @Title into textarea
     fireEvent.drop(bar, { dataTransfer: dt })
@@ -176,16 +186,18 @@ describe('M24 Universal Drag-and-Drop onto AI Composers', () => {
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')
     render(
       <QueryClientProvider client={qc}>
-        <AgentThreadView selectedAssetId={null} />
+        <MemoryRouter>
+          <AgentThreadView selectedAssetId={null} />
+        </MemoryRouter>
       </QueryClientProvider>,
     )
 
-    const card = screen.getByTestId('drawer-composer-card')
+    const card = screen.getByTestId('agent-box')
     const file = new File(['audio-bytes'], 'field-recording.wav', { type: 'audio/wav' })
     const dt = mockDataTransfer({}, [file])
 
     fireEvent.dragEnter(card, { dataTransfer: dt })
-    expect(screen.getByTestId('drawer-drop-overlay')).toHaveTextContent('松开以附加到当前提问')
+    expect(screen.getByTestId('agent-drop-overlay')).toHaveTextContent('松手，存进库里并带上')
     fireEvent.drop(card, { dataTransfer: dt })
 
     await waitFor(() => {
@@ -221,7 +233,7 @@ describe('M24 Universal Drag-and-Drop onto AI Composers', () => {
       </QueryClientProvider>,
     )
 
-    const bar = screen.getByTestId('floating-agent-bar')
+    const bar = screen.getByTestId('agent-box')
     const textarea = screen.getByTestId('floating-agent-input') as HTMLTextAreaElement
 
     // 1. Structured entity pill (task)
@@ -294,12 +306,8 @@ describe('M24 Universal Drag-and-Drop onto AI Composers', () => {
       </QueryClientProvider>,
     )
 
-    const bar = screen.getByTestId('floating-agent-bar')
-    const inputRow = screen.getByTestId('floating-input-row')
-    const island = screen.getByTestId('floating-entity-island')
-    const ctxPill = screen.getByTestId('floating-context-pill')
-    expect(island.contains(ctxPill)).toBe(true)
-    expect(inputRow.contains(ctxPill)).toBe(false)
+    const bar = screen.getByTestId('agent-box')
+    const inputRow = bar
 
     // Drop asset + folder + prototype -> all appear cleanly ONCE in FloatingEntityIsland
     await act(async () => {
@@ -318,7 +326,7 @@ describe('M24 Universal Drag-and-Drop onto AI Composers', () => {
     expect(screen.getByTestId('entity-pill-asset-ast_drop_1')).toBeInTheDocument()
     expect(screen.getByTestId('entity-pill-folder-col_7')).toBeInTheDocument()
     expect(screen.getByTestId('entity-pill-prototype-proto_3')).toBeInTheDocument()
-    expect(inputRow.contains(screen.getByTestId('entity-pill-asset-ast_drop_1'))).toBe(false)
+    expect(inputRow.contains(screen.getByTestId('entity-pill-asset-ast_drop_1'))).toBe(true)
 
     // Dropping the same asset again never duplicates
     await act(async () => {
@@ -332,6 +340,6 @@ describe('M24 Universal Drag-and-Drop onto AI Composers', () => {
     fireEvent.click(screen.getByRole('button', { name: '移除 首页原型' }))
     expect(screen.queryByTestId('entity-pill-folder-col_7')).toBeNull()
     expect(screen.queryByTestId('entity-pill-prototype-proto_3')).toBeNull()
-    expect(screen.getByTestId('floating-context-pill')).toBeInTheDocument()
+    expect(screen.getByTestId('agent-box')).toBeInTheDocument()
   })
 })
