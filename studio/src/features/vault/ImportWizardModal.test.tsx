@@ -1,12 +1,14 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CollectionDTO } from '../../api/types.gen'
+import { StudioRoutes } from '../../app/AppRoutes'
+import { setStudioLocale } from '../../i18n'
 import { createStudioQueryClient } from '../../state/queryClient'
 import { useUIStore } from '../../state/ui'
+import { asset, daemon, renderAt } from '../../test/library'
 import { ImportWizardModal } from './ImportWizardModal'
-import { LibraryFolderHeader } from './LibraryFolderHeader'
 import { LibraryWelcomeCanvas } from './LibraryWelcomeCanvas'
 
 const NOW = '2026-12-17T00:00:00Z'
@@ -22,7 +24,9 @@ function LocationProbe() {
 }
 
 describe('ImportWizardModal & triggers', () => {
+  beforeEach(() => setStudioLocale('en'))
   afterEach(() => {
+    cleanup()
     vi.restoreAllMocks()
     useUIStore.setState({ toasts: [] })
   })
@@ -192,43 +196,19 @@ describe('ImportWizardModal & triggers', () => {
     })
   })
 
-  it('wires migration trigger into LibraryFolderHeader and LibraryWelcomeCanvas', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify({ items: FOLDERS }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    )
+  it('is reached from the details of a folder, with that folder chosen already', async () => {
+    daemon({ folders: FOLDERS, assets: [asset('ast_1', { collection_ids: ['col_root'] })] })
+    useUIStore.setState({ inspectorTab: 'details', inspectorOpen: true, rightDrawerMode: 'pinned', selectedAssetId: null, selectedAssetIds: [] })
+    renderAt('/library?folder=col_root', <StudioRoutes />, createStudioQueryClient())
 
-    const qc = createStudioQueryClient()
-    const { unmount } = render(
-      <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={['/library?folder=col_root']}>
-          <LibraryFolderHeader
-            folderId="col_root"
-            folders={FOLDERS}
-            directAssetCount={1}
-            hasSearchQuery={false}
-            readOnly={false}
-            onImportHere={vi.fn()}
-            onMutated={vi.fn()}
-          />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Move in' }))
+    const wizard = await screen.findByTestId('import-wizard-modal')
+    await waitFor(() => expect(within(wizard).getByTestId('import-wizard-folder-select')).toHaveTextContent('Brand Assets'))
+  })
 
-    fireEvent.click(screen.getByTestId('folder-migrate-import-btn'))
-    expect(await screen.findByTestId('import-wizard-modal')).toBeInTheDocument()
-    expect(screen.getByTestId('import-wizard-folder-select')).toHaveTextContent('Brand Assets')
-    unmount()
-
-    render(
-      <QueryClientProvider client={qc}>
-        <MemoryRouter>
-          <LibraryWelcomeCanvas readOnly={false} onCaptureSpark={vi.fn()} onPickFiles={vi.fn()} />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    )
+  it('is offered on the first screen of an empty library', async () => {
+    daemon()
+    renderAt('/library', <LibraryWelcomeCanvas readOnly={false} onCaptureSpark={vi.fn()} onPickFiles={vi.fn()} />)
 
     fireEvent.click(screen.getByTestId('welcome-migrate-import-btn'))
     expect(await screen.findByTestId('import-wizard-modal')).toBeInTheDocument()
