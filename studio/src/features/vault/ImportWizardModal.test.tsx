@@ -201,6 +201,8 @@ describe('ImportWizardModal & triggers', () => {
     useUIStore.setState({ inspectorTab: 'details', inspectorOpen: true, rightDrawerMode: 'pinned', selectedAssetId: null, selectedAssetIds: [] })
     renderAt('/library?folder=col_root', <StudioRoutes />, createStudioQueryClient())
 
+    // The page listens for the button, so it has to be there before the press.
+    await screen.findByTestId('asset-tile-ast_1')
     fireEvent.click(await screen.findByRole('button', { name: 'Move in' }))
     const wizard = await screen.findByTestId('import-wizard-modal')
     await waitFor(() => expect(within(wizard).getByTestId('import-wizard-folder-select')).toHaveTextContent('Brand Assets'))
