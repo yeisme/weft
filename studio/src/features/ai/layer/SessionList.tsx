@@ -28,6 +28,7 @@ function Row({ session, agent, active, onPick, onGone }: { session: AgentSession
   const readonly = useUIStore((s) => s.daemonReadonly)
   const [mode, setMode] = useState<'row' | 'name' | 'delete'>('row')
   const [name, setName] = useState('')
+  const [back, setBack] = useState(false) // the row gets the focus back after its question
   const refresh = () => { void qc.invalidateQueries({ queryKey: acpQueryKeys.sessions }); void qc.invalidateQueries({ queryKey: agentActivityKeys.list }) }
   const onError = (err: unknown) => useUIStore.getState().pushToast({ tone: 'error', ...formatActionError(err, t('common.actionFailed')) })
   const rename = useMutation({ mutationFn: (title: string) => renameAgentSession(session.id, title), onSuccess: () => { setMode('row'); refresh(); void qc.invalidateQueries({ queryKey: acpQueryKeys.session(session.id) }) }, onError })
@@ -38,7 +39,7 @@ function Row({ session, agent, active, onPick, onGone }: { session: AgentSession
     return (
       <form className="agent-session" onSubmit={(e) => { e.preventDefault(); if (name.trim()) rename.mutate(name.trim()) }}>
         <input autoFocus value={name} maxLength={120} aria-label={zh ? '对话的名字' : 'Name of the conversation'} className="weft-bare-input"
-          onChange={(e) => setName(e.currentTarget.value)}
+          onFocus={(e) => e.currentTarget.select()} onChange={(e) => setName(e.currentTarget.value)}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setMode('row') } }} />
         <button type="submit" className="weft-icon-btn" data-size="sm" disabled={!name.trim() || rename.isPending} aria-label={zh ? '保存名字' : 'Save name'}><Check size={14} /></button>
         <button type="button" className="weft-icon-btn" data-size="sm" aria-label={zh ? '不改了' : 'Cancel'} onClick={() => setMode('row')}><X size={14} /></button>
@@ -49,22 +50,22 @@ function Row({ session, agent, active, onPick, onGone }: { session: AgentSession
     return (
       <div className="agent-session" role="alertdialog" aria-label={zh ? `删除「${title}」？` : `Delete “${title}”?`}>
         <span>{zh ? '删掉这段对话？找不回来。' : 'Delete this conversation? It cannot be brought back.'}</span>
-        <button type="button" className="weft-chip" onClick={() => setMode('row')}>{zh ? '留着' : 'Keep'}</button>
-        <button type="button" autoFocus className="weft-chip" data-danger disabled={remove.isPending} onClick={() => remove.mutate()}>{zh ? '删除' : 'Delete'}</button>
+        <button type="button" autoFocus className="weft-chip" onClick={() => setMode('row')}>{zh ? '留着' : 'Keep'}</button>
+        <button type="button" className="weft-chip" data-danger disabled={remove.isPending} onClick={() => remove.mutate()}>{zh ? '删除' : 'Delete'}</button>
       </div>
     )
   }
   return (
     <div className="agent-session" data-active={active || undefined}>
-      <button type="button" className="agent-session-pick" data-testid={`agent-session-item-${session.id}`} aria-current={active || undefined} onClick={onPick}>
+      <button type="button" autoFocus={back} className="agent-session-pick" data-testid={`agent-session-item-${session.id}`} aria-current={active || undefined} onClick={onPick}>
         <AgentFigure size={20} yarn={yarnOf(agent)} state={session.status === 'running' ? 'reading' : session.status === 'failed' ? 'error' : 'idle'} />
         <span>{title}</span>
         <time>{ago(session.updated_at ?? session.created_at, zh)}</time>
       </button>
       {!readonly && (
         <span className="agent-session-tools">
-          <button type="button" className="weft-icon-btn" data-size="sm" aria-label={zh ? `改名：${title}` : `Rename: ${title}`} title={zh ? '改名' : 'Rename'} onClick={() => { setName(title); setMode('name') }}><Pencil size={14} /></button>
-          <button type="button" className="weft-icon-btn" data-size="sm" data-testid={`agent-session-delete-${session.id}`} aria-label={zh ? `删除：${title}` : `Delete: ${title}`} title={zh ? '删除' : 'Delete'} onClick={() => setMode('delete')}><Trash2 size={14} /></button>
+          <button type="button" className="weft-icon-btn" data-size="sm" aria-label={zh ? `改名：${title}` : `Rename: ${title}`} title={zh ? '改名' : 'Rename'} onClick={() => { setName(title); setBack(true); setMode('name') }}><Pencil size={14} /></button>
+          <button type="button" className="weft-icon-btn" data-size="sm" data-testid={`agent-session-delete-${session.id}`} aria-label={zh ? `删除：${title}` : `Delete: ${title}`} title={zh ? '删除' : 'Delete'} onClick={() => { setBack(true); setMode('delete') }}><Trash2 size={14} /></button>
         </span>
       )}
     </div>

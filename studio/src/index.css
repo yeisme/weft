@@ -107,6 +107,11 @@
 }
 
 /* Everything held above the page (menus, popovers, modals, toasts) is one sheet: solid, one hairline, one shadow. */
+.weft-popover {
+  font-size: 13px;
+  line-height: 20px;
+}
+
 .weft-popover,
 .weft-glass-float {
   background-color: var(--bg-elevated);

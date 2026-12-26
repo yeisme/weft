@@ -170,9 +170,10 @@
     cursor: text;
   }
   .weft-search > svg { flex: none; }
-  .weft-search > input { flex: 1; min-width: 0; color: var(--ink); background: transparent; outline: none; }
+  .weft-search > input { flex: 1; min-width: 0; color: var(--ink); background: transparent; outline: none; box-shadow: none; }
   .weft-search:hover { background-color: var(--bg-hover); }
-  .weft-search:focus-within { border-color: var(--line-control); background-color: var(--bg-surface); }
+  /* The field is outlined, never the bare input inside it. */
+  .weft-search:focus-within { border-color: transparent; background-color: var(--bg-surface); outline: 2px solid var(--focus-ring); outline-offset: -1px; }
 
   /* A choice among a few. The chosen one is filled. */
   .weft-chip {

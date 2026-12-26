@@ -346,7 +346,8 @@ func (s *Store) researchRows(ctx context.Context, query string, args ...any) ([]
 		if r.Status == "done" {
 			r.Status = "ok"
 		}
-		r.Prompt = firstOf(title, firstOf(question, link))
+		_, address, _ := strings.Cut(link, "://")
+		r.Prompt = firstOf(title, firstOf(question, strings.TrimSuffix(address, "/")))
 		r.AssetIDs = strings.Fields(assets)
 		_ = json.Unmarshal([]byte(usage), &r.Usage)
 		var found domain.ResearchReport

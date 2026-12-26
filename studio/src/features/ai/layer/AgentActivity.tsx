@@ -35,7 +35,7 @@ function wordsOf(item: AgentActivityItem, zh: boolean): string {
   switch (item.status) {
     case 'queued': return zh ? '在排队' : 'Waiting its turn'
     case 'running': return item.note || (zh ? '在做' : 'Working')
-    case 'failed': return item.error || (zh ? '没做成' : 'Failed')
+    case 'failed': return item.error || item.note || (zh ? '没做成' : 'Failed')
     case 'cancelled': return zh ? '停下了' : 'Stopped'
     case 'interrupted': return zh ? '被打断了，可以接着做' : 'Interrupted'
     case 'partial': return [zh ? '只做完一部分' : 'Partly done', item.note].filter(Boolean).join(' · ')
