@@ -22,7 +22,8 @@ export interface WallPlace {
   trashed?: boolean
   /** The quiet half of the line under a thing. */
   note?: (asset: AssetDTO) => string
-  action?: { label: string; icon: ReactNode; run: (asset: AssetDTO) => void }
+  /** The first button on a thing. Left out, it hands the thing to the Agent; `null` offers none. */
+  action?: { label: string; icon: ReactNode; run: (asset: AssetDTO) => void } | null
 }
 
 export interface ObjectTileProps {
@@ -55,7 +56,7 @@ export const ObjectTile = memo(function ObjectTile({
   const ghost = useRef<(() => void) | null>(null)
   const playing = useAudioPlayerStore((s) => kind === 'audio' && s.playing && s.currentTrack()?.asset_id === asset.id)
   const facts = place?.note ? place.note(asset) : labelFacts(asset, zh, kind)
-  const action = place?.action ?? { label: lct('hover.sendToAgent'), icon: <Sparkles className="h-3.5 w-3.5" />, run: () => useUIStore.getState().sendAssetToAgent(asset.id) }
+  const action = place?.action !== undefined ? place.action : { label: lct('hover.sendToAgent'), icon: <Sparkles className="h-3.5 w-3.5" />, run: () => useUIStore.getState().sendAssetToAgent(asset.id) }
 
   const dragStart = (e: DragEvent<HTMLDivElement>) => {
     if (e.target instanceof Element && e.target.closest('[data-weft-no-drag]')) return e.preventDefault()
@@ -104,7 +105,7 @@ export const ObjectTile = memo(function ObjectTile({
         <Check className="h-3.5 w-3.5 stroke-[3]" />
       </button>
       <div className="obj-tools">
-        <button type="button" className="obj-round" title={action.label} aria-label={action.label} {...quiet(() => action.run(asset))}>{action.icon}</button>
+        {action && <button type="button" className="obj-round" title={action.label} aria-label={action.label} {...quiet(() => action.run(asset))}>{action.icon}</button>}
         <button type="button" className="obj-round" title={zh ? '更多' : 'More'} aria-label={zh ? '更多操作' : 'More actions'} aria-haspopup="menu"
           {...quiet((e) => onContextMenu?.(e, asset))}>
           <Ellipsis className="h-3.5 w-3.5" />

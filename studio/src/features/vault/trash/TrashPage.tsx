@@ -97,8 +97,8 @@ export function TrashPage() {
   const place = useMemo(() => ({
     trashed: true,
     note: (asset: AssetDTO) => ago(byId.get(asset.id)?.deleted_at, zh),
-    action: { label: zh ? '放回原处' : 'Put back', icon: <RotateCcw className="h-3.5 w-3.5" />, run: (asset: AssetDTO) => void restoreOne({ asset_ids: [asset.id] }, asset.title) },
-  }), [byId, restoreOne, zh])
+    action: readOnly ? null : { label: zh ? '放回原处' : 'Put back', icon: <RotateCcw className="h-3.5 w-3.5" />, run: (asset: AssetDTO) => void restoreOne({ asset_ids: [asset.id] }, asset.title) },
+  }), [byId, readOnly, restoreOne, zh])
 
   const pockets = folders.length > 0 && (
     <div className="weft-pockets" data-testid="trash-folders">
