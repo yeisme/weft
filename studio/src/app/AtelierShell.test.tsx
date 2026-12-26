@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 import { calculateDockStack } from '../components/ui/useDockStack'
@@ -54,16 +54,18 @@ afterEach(() => {
 })
 
 describe('Atelier shell layout contract', () => {
-  it('keeps the top bar at 44px on desktop with pure search capsule and global actions (no crowded library filter/display)', () => {
+  it('holds search, capture, history, news and the right side bar in the line at the top, and no filters', () => {
     renderTopBar()
-    const bar = screen.getByTestId('top-query-bar')
-    expect(bar).toHaveClass('h-[44px]')
-    expect(within(bar).getByTestId('sooty-query-input')).toBeInTheDocument()
-    expect(within(bar).getByTestId('top-capture-btn')).toBeInTheDocument()
-    expect(within(bar).queryByTestId('toggle-filter-strip')).toBeNull()
-    expect(within(bar).queryByTestId('top-display-btn')).toBeNull()
-    expect(within(bar).queryByTestId('theme-switcher-btn')).toBeInTheDocument()
-    expect(within(bar).queryByTestId('top-expand-right-btn')).toBeInTheDocument()
+    const bar = within(screen.getByTestId('top-query-bar'))
+    expect(bar.getByTestId('sooty-query-input')).toBeInTheDocument()
+    expect(bar.getByTestId('top-capture-btn')).toHaveAccessibleName('采集')
+    expect(bar.getByTestId('undo-history-trigger')).toBeInTheDocument()
+    expect(bar.getByTestId('toast-inbox-btn')).toBeInTheDocument()
+    expect(bar.getByTestId('top-expand-right-btn')).toBeInTheDocument()
+    // Filtering and the look of the wall belong to the library's own line, the theme to the foot of the side bar.
+    expect(bar.queryByTestId('toggle-filter-strip')).toBeNull()
+    expect(bar.queryByTestId('top-display-btn')).toBeNull()
+    expect(bar.queryByTestId('theme-switcher-btn')).toBeNull()
   })
 
   it('keeps TopSearchCapsule free of clipped predicate chips and shows only free-text keywords', () => {
@@ -96,10 +98,19 @@ describe('Atelier shell layout contract', () => {
     expect(screen.getByTestId('top-query-bar')).not.toHaveTextContent('全部资产')
   })
 
-  it('hides the right-drawer expand control while the AI drawer is pinned', () => {
-    useUIStore.setState({ inspectorTab: 'ai', inspectorOpen: true, rightDrawerMode: 'pinned' })
-    render(<MemoryRouter><ShellGlobalActions isMobile={false} /></MemoryRouter>)
-    expect(screen.queryByTestId('top-expand-right-btn')).not.toBeInTheDocument()
+  it.each([
+    ['on the library it opens the details', '/library', 'details'],
+    ['on a page without details it opens the Agent there', '/topics', 'ai'],
+  ] as const)('offers the right side bar only while it is closed: %s', (_what, route, tab) => {
+    useUIStore.setState({ inspectorTab: 'details', inspectorOpen: false, rightDrawerMode: 'collapsed', agentDocked: false })
+    render(
+      <QueryClientProvider client={makeQc()}>
+        <MemoryRouter initialEntries={[route]}><ShellGlobalActions isMobile={false} /></MemoryRouter>
+      </QueryClientProvider>,
+    )
+    fireEvent.click(screen.getByTestId('top-expand-right-btn'))
+    expect(useUIStore.getState()).toMatchObject({ rightDrawerMode: 'pinned', inspectorOpen: true, inspectorTab: tab })
+    expect(screen.queryByTestId('top-expand-right-btn')).toBeNull()
   })
 
   it('renders the mobile top bar at 56px without the theme switcher', () => {
