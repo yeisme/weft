@@ -6,6 +6,7 @@ import { createStudioQueryClient } from '../../state/queryClient'
 import { TILE_SIZE_DEFAULT, useLibraryZoomStore } from '../../state/libraryZoom'
 import { useUIStore } from '../../state/ui'
 import { useUndoStore } from '../../state/undoStore'
+import { useAudioPlayerStore } from '../../state/audioPlayerStore'
 import { host } from '../../host'
 import { daemon, json, renderAt } from '../../test/library'
 import type { AssetDTO } from '../../api/types.gen'
@@ -243,6 +244,65 @@ describe('SOOTY Query Syntax & 3-Pane Creator Workbench', () => {
     expect(screen.queryByRole('menuitem', { name: 'Open the page' })).toBeNull()
     press('Escape')
     expect(screen.queryByTestId('asset-context-menu')).toBeNull()
+  })
+
+  it('keeps the Agent and a sound within reach on the tile itself, without picking anything else', async () => {
+    daemon({ assets })
+    library()
+    const tile = within(await screen.findByTestId('asset-tile-ast_aud_2'))
+
+    const play = tile.getByRole('button', { name: 'Play audio' })
+    fireEvent.click(play)
+    expect(useAudioPlayerStore.getState().currentTrack()?.asset_id).toBe('ast_aud_2')
+    expect(await tile.findByRole('button', { name: 'Pause audio' })).toHaveAttribute('aria-pressed', 'true')
+    expect(useUIStore.getState().selectedAssetId).toBeNull()
+
+    const nonce = useUIStore.getState().agentFocusNonce
+    fireEvent.click(tile.getByRole('button', { name: 'Send to Agent' }))
+    expect(useUIStore.getState()).toMatchObject({ selectedAssetId: 'ast_aud_2', floatingComposerOpen: true, agentFocusNonce: nonce + 1 })
+    useAudioPlayerStore.getState().stopAndClear()
+  })
+
+  it('rates, moves on a stage and copies from the menu of one tile', async () => {
+    const api = daemon({
+      assets,
+      answer: ({ url, method, body }) => {
+        if (url === '/api/v1/vault/assets:batch') return json({ updated: 1, deleted: 0, change_id: 'chg_rate' })
+        if (url.startsWith('/api/v1/vault/assets/') && method === 'PATCH') return json({ ...assets[1], ...body })
+        return undefined
+      },
+    })
+    const copy = vi.spyOn(host, 'copyText').mockResolvedValue(undefined)
+    library()
+    const tile = within(await screen.findByTestId('asset-tile-ast_web_4'))
+    const menu = () => {
+      fireEvent.click(tile.getByRole('button', { name: 'More actions' }))
+      return within(screen.getByTestId('asset-context-menu'))
+    }
+
+    fireEvent.click(menu().getByRole('button', { name: 'Rate 3 stars' }))
+    await waitFor(() => expect(api.writes().at(-1)).toMatchObject({ url: '/api/v1/vault/assets:batch', body: { asset_ids: ['ast_web_4'], rating: 3 } }))
+
+    fireEvent.click(menu().getByRole('menuitem', { name: 'Mark as Building' }))
+    await waitFor(() => expect(api.writes().at(-1)).toMatchObject({ method: 'PATCH', url: '/api/v1/vault/assets/ast_web_4', body: { stage: 'building' } }))
+    await waitFor(() => expect(useUndoStore.getState().past).toHaveLength(2))
+
+    fireEvent.click(menu().getByRole('menuitem', { name: /^Copy/ }))
+    await waitFor(() => expect(copy).toHaveBeenCalledWith('https://sooty.app/help/search/'))
+  })
+
+  it('makes the pictures of the wall larger and smaller from the view options', async () => {
+    daemon({ assets })
+    library()
+    const width = () => parseFloat(screen.getByTestId('asset-tile-ast_img_1').style.width)
+    await screen.findByTestId('asset-tile-ast_img_1')
+    const before = width()
+
+    fireEvent.click(screen.getByTestId('top-display-btn'))
+    fireEvent.change(screen.getByRole('slider', { name: /size/i }), { target: { value: '400' } })
+    await waitFor(() => expect(width()).toBeGreaterThan(before))
+    fireEvent.change(screen.getByRole('slider', { name: /size/i }), { target: { value: '128' } })
+    await waitFor(() => expect(width()).toBeLessThan(before))
   })
 
   it('works on two ticked things at once: tags, status, the canvas and the trash, then takes files that are dropped', async () => {
