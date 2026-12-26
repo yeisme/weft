@@ -83,7 +83,12 @@ export function useAgentThread({ activeQuery }: { activeQuery?: string }) {
     const list = (agentsQuery.data?.items ?? []).filter((agent) => agent.enabled)
     return agentsQuery.isError ? [] : list.length > 0 ? list : [makeDefaultByokAgent(t)]
   }, [agentsQuery.data?.items, agentsQuery.isError, t])
-  const picker = useAgentTarget(sessionId, sessionQuery.data, sessionAgent(agents, agentId, sessionQuery.data), agents)
+  const research = useResearchRuns(sessionId)
+  const openResearch = research.find((item) => isResearchOpen(item.status))
+  // Whoever reads the links is who answers here. The conversation itself takes that over when the report is in it.
+  const session = sessionQuery.data && !sessionQuery.data.agent_id && openResearch?.agent_id
+    ? { ...sessionQuery.data, agent_id: openResearch.agent_id, model: openResearch.model } : sessionQuery.data
+  const picker = useAgentTarget(sessionId, session, sessionAgent(agents, agentId, session), agents)
 
   const messages = useMemo(() => sessionQuery.data?.messages ?? [], [sessionQuery.data?.messages])
   const stream = useSessionStream(sessionId, sessionQuery.data?.status)
@@ -94,8 +99,6 @@ export function useAgentThread({ activeQuery }: { activeQuery?: string }) {
   const pages = threadPages(visible, sessionId ?? '')
   const current = [...visible].reverse().find((row) => row.msg.role === 'assistant' && run && row.msg.run_id === run.runId)
     ?? (visible.at(-1)?.msg.role === 'assistant' && !visible.at(-1)?.msg.run_id ? visible.at(-1) : undefined)
-  const research = useResearchRuns(sessionId)
-  const openResearch = research.find((item) => isResearchOpen(item.status))
   const settings = useResearchSettings().data
   const startResearch = useStartResearch()
   const keepLinks = draft.keepLinks ?? settings?.auto === false

@@ -3,6 +3,7 @@ package research
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/yeisme/weft/internal/domain"
@@ -241,6 +242,14 @@ func (w words) notStored() string {
 }
 
 // Why, for the run's error.
+
+// forPrograms is what an error says to programs only: codes and the number of the request.
+var forPrograms = regexp.MustCompile(`(?i)^\s*API Error:\s*(?:\d{3}\s*)?|\s*\([^()]*\b(?:request id|HTTP \d{3})\b[^()]*\)`)
+
+func (w words) modelProblem(err error) string {
+	said := oneLine(forPrograms.ReplaceAllString(domain.RedactSensitiveText(err.Error()), ""))
+	return w.pick("模型没有回答：", "The model did not answer: ") + clipRunes(said, 200)
+}
 
 func (w words) notInShape() string {
 	return w.pick("模型没有按要求的格式回答", "The model did not answer in the shape asked for")

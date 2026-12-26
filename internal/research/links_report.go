@@ -59,7 +59,7 @@ func (s *runState) writeReport() *findings {
 			f = s.textReport(bad.text)
 		case err != nil:
 			f = s.weftReport(s.say.modelFailed(), s.say.retryLater())
-			f.err = domain.RedactSensitiveText(err.Error())
+			f.err = s.say.modelProblem(err)
 		default:
 			s.markShown(sent)
 			f = s.report(w)

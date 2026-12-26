@@ -494,7 +494,7 @@ func (s *runState) investigate() {
 		case errors.As(err, new(errNotJSON)):
 			return // the report is written from what there is
 		case err != nil:
-			s.modelErr = domain.RedactSensitiveText(err.Error())
+			s.modelErr = s.say.modelProblem(err)
 			return
 		}
 		s.markShown(sent)
@@ -744,7 +744,7 @@ func (s *runState) fail(err error) {
 		s.j.cancel(errStopped)
 		return
 	}
-	s.modelErr = domain.RedactSensitiveText(err.Error())
+	s.modelErr = s.say.modelProblem(err)
 	s.j.cancel(errNotStored)
 }
 

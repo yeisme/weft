@@ -127,6 +127,9 @@ func (r *reader) fetch(ctx context.Context, p *Page, u *url.URL, followed bool) 
 			return
 		}
 		resp, err := r.get(ctx, u, acceptPage)
+		if err != nil && worthAnotherTry(ctx, err) {
+			resp, err = r.get(ctx, u, acceptPage)
+		}
 		if err != nil {
 			p.Notice, p.Forbidden = noticeFor(ctx, err)
 			return

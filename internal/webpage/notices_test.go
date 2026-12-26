@@ -142,6 +142,29 @@ func TestSlowAndAbsentSites(t *testing.T) {
 	}
 }
 
+// A connection that breaks is tried once more. One that keeps breaking is not asked for again and again.
+func TestABrokenConnectionIsTriedOnceMore(t *testing.T) {
+	w := newWeb(t)
+	breaks := 1
+	w.handle("shaky.test/page", func(rw http.ResponseWriter, _ *http.Request) {
+		if breaks > 0 {
+			breaks--
+			conn, _, _ := http.NewResponseController(rw).Hijack()
+			_ = conn.Close()
+			return
+		}
+		rw.Header().Set("Content-Type", "text/html")
+		_, _ = io.WriteString(rw, article("Still here", prose))
+	})
+	if p := w.read("http://shaky.test/page"); !p.OK() || p.Title != "Still here" {
+		t.Fatalf("notice %q, title %q", p.Notice, p.Title)
+	}
+	breaks = 9
+	if p := w.read("http://shaky.test/page"); p.Notice != webpage.NoticeUnreachable || len(w.requests()) != 4 {
+		t.Fatalf("notice %q after %d requests; want unreachable after two more", p.Notice, len(w.requests()))
+	}
+}
+
 func TestABadCertificateIsNamed(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.NotFoundHandler())
 	server.Config.ErrorLog = log.New(io.Discard, "", 0)

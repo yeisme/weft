@@ -23,6 +23,7 @@ const (
 	userAgent      = "WeftReader/1.0"
 	connectTimeout = 5 * time.Second
 	pageTimeout    = 15 * time.Second
+	retryNeeds     = 2 * time.Second
 	maxRedirects   = 5
 	maxMetaRefresh = 2
 	maxHTMLBytes   = 4 << 20
@@ -81,6 +82,16 @@ func (r *reader) get(ctx context.Context, u *url.URL, accept string) (*http.Resp
 		req.Header.Set("Accept-Language", r.language)
 	}
 	return r.client.Do(req)
+}
+
+// worthAnotherTry says that a request failed because its connection did, as happens on a poor network, and that there is
+// time to ask again.
+func worthAnotherTry(ctx context.Context, err error) bool {
+	if deadline, ok := ctx.Deadline(); ctx.Err() != nil || ok && time.Until(deadline) < retryNeeds {
+		return false
+	}
+	notice, _ := noticeFor(ctx, err)
+	return (notice == NoticeTimeout || notice == NoticeUnreachable) && !errors.Is(err, errTooManyRedirects)
 }
 
 // noticeFor says why a request or the reading of its answer failed, and whether it was about to go somewhere forbidden.
