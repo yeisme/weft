@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AssetDTO } from '../../api/types.gen'
 import { ThemeSwitcher } from '../../app/ThemeSwitcher'
@@ -254,7 +254,7 @@ describe('TagCloud single-#, DocumentStage orbital loader, and mutually exclusiv
     expect(screen.queryByTestId('theme-switcher-popover')).toBeNull()
   })
 
-  it('shows DocumentStage orbital overlay until iframe loads and displays stall banner if loading stalls', () => {
+  it('says a page is loading until it has, offers a new tab when that takes long, and then gets out of the way', () => {
     vi.useFakeTimers()
     render(
       <DocumentStage
@@ -265,17 +265,22 @@ describe('TagCloud single-#, DocumentStage orbital loader, and mutually exclusiv
       />,
     )
 
-    expect(screen.getByTestId('document-stage-iframe-loader')).toBeInTheDocument()
-    expect(screen.getByTestId('preview-loading-orbit')).toBeInTheDocument()
-    expect(screen.queryByTestId('document-stage-stall-banner')).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('加载中')
+    expect(within(screen.getByRole('status')).queryByRole('link')).not.toBeInTheDocument()
 
     act(() => {
-      vi.advanceTimersByTime(6100)
+      vi.advanceTimersByTime(5900)
     })
-    expect(screen.getByTestId('document-stage-stall-banner')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('加载中')
+    act(() => {
+      vi.advanceTimersByTime(200)
+    })
+    const slow = screen.getByRole('status')
+    expect(slow).toHaveTextContent('比平时慢')
+    expect(within(slow).getByRole('link', { name: '新标签打开' })).toHaveAttribute('href', '/api/v1/vault/assets/ast_demo/content')
 
-    fireEvent.load(screen.getByTestId('sandboxed-media-iframe'))
-    expect(screen.queryByTestId('document-stage-iframe-loader')).toBeNull()
+    fireEvent.load(screen.getByTitle('Demo Interactive'))
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
   it('wires radial dwell ring preview onto AssetTimelineView rows', () => {
