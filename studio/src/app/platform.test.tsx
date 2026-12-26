@@ -148,12 +148,7 @@ describe('platform detection & shortcut formatting', () => {
 describe('desktop native chrome insets & shortcut badges', () => {
   it('adds macOS traffic-light clearance on LeftRail and collapsed TopQueryBar in MyGo desktop', () => {
     mockRuntime({ hostKind: 'mygo', platform: 'macOS' })
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-      new Response(JSON.stringify({ items: [] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    )
+    daemon()
 
     const qc = makeQc()
     const { unmount } = render(
@@ -249,15 +244,7 @@ describe('desktop native chrome insets & shortcut badges', () => {
 
   it('syncs data-platform and data-host attributes and mounts desktop top drag strip in AppShell', () => {
     mockRuntime({ hostKind: 'mygo', platform: 'macOS' })
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-      new Response(
-        JSON.stringify({ items: [], authenticated: true, auth_required: false, readonly_mode: false }),
-        {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        },
-      ),
-    )
+    daemon()
     const qc = makeQc()
     render(
       <QueryClientProvider client={qc}>
