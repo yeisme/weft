@@ -143,3 +143,16 @@ describe('the box itself', () => {
     expect(useUIStore.getState().comparisonChoices).toEqual([{ id: 'a1', title: 'Poster' }])
   })
 })
+
+describe('who may do what', () => {
+  it('offers a permission only for an Agent that was set up, not for the built-in one', async () => {
+    const writer = { id: 'writer', slug: 'writer', name: 'Writer', kind: 'headless_cli', command: 'writer', sandbox_mode: 'read_only', permission_support: 'enforced', enabled: true }
+    const builtIn = { id: 'weft-byok', slug: 'weft-byok', name: 'Weft', kind: 'byok', sandbox_mode: 'read_only', enabled: true, builtin: true }
+    fakeDaemon(({ path }) => (path === '/api/v1/acp/agents' ? { items: [builtIn, writer] } : undefined))
+    mount(<Sheet />)
+    await waitFor(() => expect(screen.getByTestId('agent-figure')).toHaveAccessibleName('Weft'))
+    expect(screen.queryByTestId('agent-trust-mode-toggle')).toBeNull()
+    act(() => useUIStore.getState().setActiveAgentId('writer'))
+    expect(screen.getByTestId('agent-trust-mode-toggle')).toHaveAccessibleName('Permission: Look only')
+  })
+})
